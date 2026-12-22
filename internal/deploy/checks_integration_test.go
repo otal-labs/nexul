@@ -441,3 +441,40 @@ func TestChecks_OnlyAChangeWakesTheScheduler(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, deploy.Woken(rig.svc))
 }
+
+// TestChecks_InAnArchivedWorkspaceWait: nobody there can be told of an outage, so one that opened would stay untold after
+// a restore; and the jobs that ping its heartbeats skip their times.
+func TestChecks_InAnArchivedWorkspaceWait(t *testing.T) {
+	store := migrated.Store(t)
+	seedExposedStack(t, store)
+	rig := newCheckRig(t, store)
+	_, err := rig.svc.CreateCheck(t.Context(), "svc-1", deploy.CheckInput{Kind: deploy.CheckHTTP, Hostname: ptr("app.example.com"), IntervalSeconds: ptr(60), Enabled: on()})
+	require.NoError(t, err)
+	beat, err := rig.svc.CreateCheck(t.Context(), "svc-1", deploy.CheckInput{Kind: deploy.CheckHeartbeat, IntervalSeconds: ptr(3600), GraceSeconds: ptr(60), Enabled: on()})
+	require.NoError(t, err)
+	require.NoError(t, rig.svc.RecordHeartbeat(t.Context(), strings.TrimPrefix(beat.PingURL, "https://nexul.example.com/api/heartbeats/")))
+	stack, err := store.Stacks.GetByID(t.Context(), "svc-1")
+	require.NoError(t, err)
+	project, err := store.Projects.Get(t.Context(), stack.ProjectID)
+	require.NoError(t, err)
+	down := deploy.ProbeResult{Status: deploy.CheckDown, Code: http.StatusBadGateway}
+	rig.tick(t, deploy.ProbeResult{Status: deploy.CheckUp, Code: http.StatusOK})
+	probed := len(rig.probed)
+
+	require.NoError(t, store.Workspaces.SetArchived(t.Context(), project.WorkspaceID, &rig.now, rig.now))
+	for range 119 {
+		rig.now = rig.now.Add(time.Minute)
+		rig.answers = []deploy.ProbeResult{down}
+		_, err := rig.svc.RunDueChecks(t.Context())
+		require.NoError(t, err)
+	}
+	assert.Len(t, rig.probed, probed, "nothing is probed while the workspace is archived")
+	assert.Zero(t, countTopic(t, store, deploy.TopicCheckFailed))
+
+	require.NoError(t, store.Workspaces.SetArchived(t.Context(), project.WorkspaceID, nil, rig.now))
+	rig.answers = nil
+	for range deploy.FailuresToOpen {
+		rig.tick(t, down)
+	}
+	assert.Equal(t, 1, countTopic(t, store, deploy.TopicCheckFailed), "an outage still going after the restore is told")
+}

@@ -30,7 +30,10 @@ WHERE id = ?;
 DELETE FROM stack_checks WHERE id = ?;
 
 -- name: DueStackChecks :many
-SELECT * FROM stack_checks WHERE enabled = 1 AND next_run_at <= ? ORDER BY next_run_at, id LIMIT ?;
+SELECT sqlc.embed(c), EXISTS (
+    SELECT 1 FROM stacks s JOIN projects p ON p.id = s.project_id JOIN workspaces w ON w.id = p.workspace_id
+    WHERE s.id = c.stack_id AND w.archived_at IS NOT NULL) AS workspace_archived
+FROM stack_checks c WHERE c.enabled = 1 AND c.next_run_at <= ? ORDER BY c.next_run_at, c.id LIMIT ?;
 
 -- name: NextStackCheckDue :one
 SELECT MIN(next_run_at) FROM stack_checks WHERE enabled = 1;
@@ -41,6 +44,11 @@ UPDATE stack_checks SET next_run_at = CASE
     ELSE sqlc.arg(now) + abs(random()) % 60
 END
 WHERE enabled = 1 AND (kind = 'heartbeat' OR next_run_at < sqlc.arg(now));
+
+-- name: RestartHeartbeatsInWorkspace :exec
+UPDATE stack_checks SET next_run_at = sqlc.arg(now) + interval_seconds + grace_seconds
+WHERE enabled = 1 AND kind = 'heartbeat' AND stack_id IN (
+    SELECT s.id FROM stacks s JOIN projects p ON p.id = s.project_id WHERE p.workspace_id = sqlc.arg(workspace_id));
 
 -- name: ListUptimeReach :many
 SELECT c.id, c.stack_id, s.machine, c.hostname, c.status, c.fail_streak, c.failing_since
