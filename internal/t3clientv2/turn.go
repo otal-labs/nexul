@@ -142,6 +142,8 @@ type turn struct {
 	// snapshot is the thread's first snapshot, which says how a pending answer reaches T3.
 	snapshot projection
 	prompted bool
+	// sent is whether T3 may have the prompt: it went out and T3 did not refuse it.
+	sent bool
 	// adopt makes the turn a Watch: its first snapshot names the run to follow instead of a message it sends.
 	adopt bool
 	// caught is what the first snapshot's batch emitted, and over the turn's end if that batch already ended it.
@@ -163,7 +165,7 @@ func (h *Harness) StartTurn(ctx context.Context, target harness.Target, title st
 	}
 	if err != nil {
 		t.close()
-		return harness.StartResult{}, err
+		return harness.StartResult{}, t.promptOut(err)
 	}
 	return harness.StartResult{SessionID: t.threadID, TurnID: t.messageID, Updates: t.follow(ctx, src, w, notes), PromptSent: t.prompted}, nil
 }
@@ -216,6 +218,13 @@ const (
 	arrivesWithinWorktree = 10 * time.Minute
 )
 
+func (t *turn) arrivesWithin() time.Duration {
+	if t.target.Worktree {
+		return arrivesWithinWorktree
+	}
+	return arrivesWithin
+}
+
 // arrived is src and w once the thread shows the turn a Watch looks for, or errNeverPrompted: other runs without it say
 // the prompt never came, and so does a thread that stays empty.
 func (t *turn) arrived(ctx context.Context, src source, w *watch) (source, *watch, error) {
@@ -227,11 +236,7 @@ func (t *turn) arrived(ctx context.Context, src source, w *watch) (source, *watc
 		src.Close()
 		return nil, nil, errNeverPrompted
 	}
-	within := arrivesWithin
-	if t.target.Worktree {
-		within = arrivesWithinWorktree
-	}
-	bounded, cancel := context.WithTimeout(ctx, within)
+	bounded, cancel := context.WithTimeout(ctx, t.arrivesWithin())
 	defer cancel()
 	for w.run.ID == "" && t.over == nil {
 		if err := t.next(bounded, src, w); err != nil {
@@ -364,28 +369,40 @@ func (t *turn) follow(ctx context.Context, src source, w *watch, first []harness
 	return updates
 }
 
-// start creates or reuses the thread, reads its snapshot, and dispatches the prompt that snapshot calls for.
-func (t *turn) start(ctx context.Context, title string, prompts harness.TurnPrompts) (source, *watch, []harness.Update, error) {
-	fresh := t.target.SessionID == ""
+// onThread creates or reuses the thread and reads its snapshot; fresh is a thread created for this turn.
+func (t *turn) onThread(ctx context.Context, title string, prompts harness.TurnPrompts) (src source, w *watch, notes []harness.Update, fresh bool, err error) {
+	fresh = t.target.SessionID == ""
 	t.threadID = t.target.SessionID
-	var notes []harness.Update
-	var err error
 	if fresh {
 		if notes, err = t.create(ctx, title, prompts); err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, fresh, err
 		}
 	}
-	src, w, err := t.subscribe(ctx)
+	src, w, err = t.subscribe(ctx)
 	if errors.Is(err, errThreadGone) && !fresh && !t.target.KeepSession {
 		t.h.log().Info("t3clientv2: reused thread is gone, creating a new one", "thread", t.threadID)
 		fresh = true
 		if notes, err = t.create(ctx, title, prompts); err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, fresh, err
 		}
 		src, w, err = t.subscribe(ctx)
 	}
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("watch t3 thread %s: %w", t.threadID, err)
+		return nil, nil, nil, fresh, fmt.Errorf("watch t3 thread %s: %w", t.threadID, err)
+	}
+	// A thread that ran nothing holds nothing to carry on: an earlier start was given up on it before T3 had its prompt.
+	if t.target.KeepSession && len(w.runs) == 0 && w.thread.HistoryOrigin == "" {
+		src.Close()
+		return nil, nil, nil, fresh, fmt.Errorf("t3 thread %s: %w", t.threadID, errNeverPrompted)
+	}
+	return src, w, notes, fresh, nil
+}
+
+// start puts the turn on its thread and dispatches the prompt that thread's snapshot calls for.
+func (t *turn) start(ctx context.Context, title string, prompts harness.TurnPrompts) (source, *watch, []harness.Update, error) {
+	src, w, notes, fresh, err := t.onThread(ctx, title, prompts)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	if t.needsOwnThread(fresh, prompts) {
 		src.Close()
@@ -625,11 +642,21 @@ func (t *turn) send(ctx context.Context, method string, payload any) error {
 		opening = func(string) {}
 	}
 	opening(t.threadID)
+	t.sent = true
 	_, err := t.conn.Call(ctx, method, payload)
 	if errors.As(err, new(*t3rpc.ExitError)) {
+		t.sent = false
 		opening("")
 	}
 	return err
+}
+
+// promptOut is err as StartTurn returns it: marked when T3 may have the prompt all the same.
+func (t *turn) promptOut(err error) error {
+	if !t.sent {
+		return err
+	}
+	return &harness.UnansweredError{Err: err}
 }
 
 // selection is what a reused thread must switch to for the target, nil if it already runs on it; switched is another provider instance.

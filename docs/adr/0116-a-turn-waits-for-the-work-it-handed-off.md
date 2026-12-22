@@ -51,6 +51,17 @@ Decision: a turn follows the runs its own run's handed-off work caused, and repl
   fails with the first refusal rather than saying nothing is running. Once Stop has stopped anything, the turn ends
   interrupted at once: a stopped waiting run can stay waiting, and dropped work reports no end, so nothing is followed
   after Stop.
+- **Stop while T3 is still opening the turn.** T3 takes a prompt before it answers, and starts one sent with a new
+  worktree only once the worktree is ready, so giving up on the call leaves the agent at work. A Stop then gives the
+  opening up and ends the turn at once, and so do the silence window, a timeout and a lost connection. If the prompt had
+  gone out and T3 had not refused it, Nexul then goes back to the thread, waits for the run that carries its message and
+  interrupts that run and no other. It gives up after ten seconds on an empty thread (ten minutes while a worktree is
+  made), and after two on a thread that has run others, where the prompt can't be on its way any more. It keeps trying
+  for a minute to reach a computer that dropped, and then says in the thread that the agent may still work. News on the
+  thread waits meanwhile and is looked at when the look ends, so what someone does there themselves still shows.
+  Protocol 1 names no runs, so there the thread's active turn is interrupted only while the prompt is the last message
+  anyone sent. A stopping server cannot reach T3, so the stopped play run keeps the thread its prompt went to, and the
+  next boot looks for the runs stopped in its last hour the same way. A run found already over is left alone.
 - **What the reply carries.** Each handed-off agent is a hand-off on the reply: its provider, model, title, prompt,
   state (running, done, failed, interrupted, or left running when the turn stopped waiting), final reply and steps,
   read from its subagent row and its own thread with the same step mapping as the turn's. A helper's own hand-offs are

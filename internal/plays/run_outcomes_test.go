@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -883,4 +884,64 @@ func (h *hangingTurns) Interrupt(ctx context.Context, conversationID string) err
 	case <-ctx.Done():
 	}
 	return h.fakeTurns.Interrupt(ctx, conversationID)
+}
+
+// A Stop while the harness starts the agent ends the run at once, and the server may stop before that agent is found: the
+// run keeps the thread, and the next boot stops the agent by the id its prompt went out under.
+func TestStop_WhileOpening_IsFinishedByTheNextBoot(t *testing.T) {
+	f := newRunnerFixture()
+	convs := &threadConvs{agentConvs: &agentConvs{ticketID: ticketID}}
+	sent, takenBack := make(chan harness.Target, 1), make(chan harness.Target, 2)
+	client := &harnesstest.Client{
+		StartTurnFn: func(ctx context.Context, tgt harness.Target, _ string, _ harness.TurnPrompts) (harness.StartResult, error) {
+			tgt.Opening("th-new")
+			sent <- tgt
+			<-ctx.Done()
+			return harness.StartResult{}, &harness.UnansweredError{Err: ctx.Err()}
+		},
+		TakeBackFn: func(ctx context.Context, tgt harness.Target) (string, error) {
+			takenBack <- tgt
+			return "", errors.New("T3 connection lost")
+		},
+	}
+	f.runner.turns = agent.NewService(agent.Config{Conversations: convs, Targets: agentTargets{}, Harnesses: harnesstest.Registry(client), Tickets: agentTickets{}, Live: agentLive{}})
+	trail, err := f.runner.Run(ctxAs(starter), ticketRun())
+	require.NoError(t, err)
+	prompt := <-sent
+	_, err = f.runner.Stop(ctxAs(starter), trail.ID)
+	require.NoError(t, err)
+	ended := <-f.trails.terminal
+	assert.Equal(t, []any{TrailInterrupted, "th-new"}, []any{ended.State, ended.HarnessSessionID})
+	assert.Equal(t, prompt.TurnID, (<-takenBack).TurnID)
+
+	require.NoError(t, f.runner.ResumeRunsAfterRestart(t.Context()))
+	again := <-takenBack
+	assert.Equal(t, []string{"th-new", prompt.TurnID}, []string{again.SessionID, again.TurnID})
+}
+
+func TestResumeRunsAfterRestart_TakesUpOnlyTheStopsTheRestartMayHaveCut(t *testing.T) {
+	f := newRunnerFixture()
+	stopped := func(id string, ago time.Duration, change func(*Trail)) {
+		seedTrail(f, id, TrailInterrupted, "th-"+id)
+		at := fixedNow.Add(-ago)
+		f.trails.byID[id].EndedAt, f.trails.byID[id].Worktree = &at, true
+		change(f.trails.byID[id])
+	}
+	continued := fixedNow.Add(-2 * time.Minute)
+	stopped("first", time.Minute, func(*Trail) {})
+	stopped("continued", time.Minute, func(tr *Trail) {
+		tr.Activity = []ActivityEntry{{Kind: harness.ActivityUserMessage, At: continued}}
+	})
+	stopped("answered", time.Minute, func(tr *Trail) {
+		tr.Question = &TrailQuestion{Question: askedQuestion(), Answer: &harness.QuestionAnswer{}, AskedAt: fixedNow}
+	})
+	stopped("yesterday", 24*time.Hour, func(*Trail) {})
+
+	require.NoError(t, f.runner.ResumeRunsAfterRestart(t.Context()))
+	got := map[string]bool{}
+	for _, req := range f.turns.takenBack {
+		got[req.TurnID] = req.Target.Worktree
+	}
+	assert.Equal(t, map[string]bool{"first": true, "continued-" + strconv.FormatInt(continued.UnixNano(), 36): false}, got,
+		"only a first turn may still wait for its worktree")
 }

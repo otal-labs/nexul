@@ -316,6 +316,32 @@ func TestPlayTrailsRepo_ListRunning_SkipsWaitingAndEnded(t *testing.T) {
 	assert.ElementsMatch(t, []string{"starting", "running"}, ids)
 }
 
+func TestPlayTrailsRepo_ListStopped_FindsOnlyRecentlyStoppedRunsWithAThread(t *testing.T) {
+	t.Parallel()
+	s := newTrailStore(t)
+	now := time.Now()
+	for id, tt := range map[string]struct {
+		state  plays.TrailState
+		thread string
+		ago    time.Duration
+	}{
+		"stopped": {plays.TrailInterrupted, "th-1", time.Minute},
+		"unsent":  {plays.TrailInterrupted, "", time.Minute},
+		"old":     {plays.TrailInterrupted, "th-1", 2 * time.Hour},
+		"failed":  {plays.TrailFailed, "th-1", time.Minute},
+	} {
+		tr := newTestTrail(id, now.Add(-3*time.Hour))
+		ended := now.Add(-tt.ago)
+		tr.State, tr.HarnessSessionID, tr.EndedAt = tt.state, tt.thread, &ended
+		require.NoError(t, s.PlayTrails.CreateTrail(t.Context(), tr))
+	}
+
+	got, err := s.PlayTrails.ListStoppedTrails(t.Context(), now.Add(-time.Hour))
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "stopped", got[0].ID)
+}
+
 func TestPlayTrailsRepo_RunningOn_FindsOnlyTheStartersOwnLiveRunOnTheTarget(t *testing.T) {
 	t.Parallel()
 	s := newTrailStore(t)

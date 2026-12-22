@@ -121,8 +121,10 @@ func (h *Harness) Interrupt(ctx context.Context, target harness.Target) (err err
 	found, _ := h.turns.Load(turnKey{target.SessionID, target.TurnID})
 	l, ok := found.(*runningTurn)
 	if !ok {
+		// Nobody follows the turn, or not yet after a restart, when its id is still the caller's.
 		if target.OnlyTurn {
-			return errNothingToStop
+			own := nexulMessagePrefix + strings.TrimPrefix(target.TurnID, nexulMessagePrefix)
+			return stopRun(ctx, c, target.SessionID, p.Runs, own, true)
 		}
 		return stopRun(ctx, c, target.SessionID, p.Runs, "", false)
 	}

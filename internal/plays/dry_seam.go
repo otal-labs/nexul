@@ -410,6 +410,8 @@ func (t dryTurns) RunTurn(_ context.Context, req agent.TurnRequest) {
 
 func (dryTurns) Interrupt(context.Context, string) error { return nil }
 
+func (dryTurns) TakeBack(context.Context, agent.TurnRequest) {}
+
 func (dryTurns) Answer(context.Context, string, string, harness.QuestionAnswer) error {
 	return apperrs.ErrNotFound
 }

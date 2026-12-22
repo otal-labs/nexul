@@ -68,6 +68,9 @@ type Server struct {
 	// CommandCauses fails only the dispatchCommands of the command types it names, and the image upload, the thread
 	// launch, the clone, the project mutation or the secret answer when it names that RPC; set it before connect.
 	CommandCauses map[string]any
+	// Unanswered takes the thread launch and the dispatchCommands of the types it names and never answers them; set it
+	// before connect.
+	Unanswered map[string]bool
 	// CloneError ends each clone in phase failed with this error; empty ends it done. Set it before connect.
 	CloneError string
 	// CloneRetired lists no clones at all, as T3 does once a finished clone is retired; set it before connect.
@@ -484,7 +487,9 @@ func (f *Server) handleDispatch(env clientEnv) {
 		f.writeFailure(env, cause)
 		return
 	}
-	f.Write(ExitSuccess(idString(env.ID), map[string]any{"sequence": 1}))
+	if !f.Unanswered[fmt.Sprint(cmd["type"])] {
+		f.Write(ExitSuccess(idString(env.ID), map[string]any{"sequence": 1}))
+	}
 	f.Dispatched <- cmd
 }
 
@@ -540,7 +545,9 @@ func (f *Server) handleLaunch(env clientEnv) {
 		f.writeFailure(env, cause)
 		return
 	}
-	f.Write(ExitSuccess(idString(env.ID), map[string]any{"threadId": in["threadId"], "resumed": false}))
+	if !f.Unanswered[launchRPC] {
+		f.Write(ExitSuccess(idString(env.ID), map[string]any{"threadId": in["threadId"], "resumed": false}))
+	}
 	f.Launched <- in
 }
 

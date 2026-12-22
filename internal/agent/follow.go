@@ -81,7 +81,7 @@ func (s *Service) OnSessionUpdate(userID, computerID string, u harness.SessionUp
 	if u.Background {
 		s.noteBackground(ctx, u.SessionID, computerID, conv)
 	}
-	if !s.claimFollow(conv.ID) {
+	if s.keepNews(conv.ID, userID, computerID, u) || !s.claimFollow(conv.ID) {
 		return
 	}
 	if s.hasCut(conv.ID) {

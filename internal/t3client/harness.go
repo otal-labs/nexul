@@ -2,6 +2,7 @@
 package t3client
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -233,7 +234,8 @@ func (h *Harness) StartTurn(ctx context.Context, target harness.Target, title st
 	}
 
 	sub, err := h.subscribeAndStart(ctx, client, threadID, checkedProject(target, usedStored, prompts), prompt, attachments, target)
-	if err != nil && usedStored {
+	// Not once the turn is given up: a second thread would hold nothing.
+	if err != nil && usedStored && ctx.Err() == nil {
 		// A stored thread id may be stale server-side; any failure on reuse gets exactly one retry with a fresh thread.
 		logger(h.Options).Info("t3client: reused thread failed, creating a new one", "thread", threadID, "error", err)
 		threadID, err = h.createThread(ctx, client, target, title)
@@ -335,8 +337,9 @@ func (h *Harness) subscribeAndStart(ctx context.Context, client rpcConn, threadI
 		sub.Close()
 		if errors.As(err, new(*t3rpc.ExitError)) {
 			opening("")
+			return nil, fmt.Errorf("start t3 turn: %w", err)
 		}
-		return nil, fmt.Errorf("start t3 turn: %w", err)
+		return nil, &harness.UnansweredError{Err: fmt.Errorf("start t3 turn: %w", err)}
 	}
 	return sub, nil
 }
@@ -521,6 +524,48 @@ func (h *Harness) Interrupt(ctx context.Context, target harness.Target) error {
 		return fmt.Errorf("interrupt t3 thread: %w", err)
 	}
 	return nil
+}
+
+// TakeBack implements harness.Client; protocol 1 aborts only whatever is active on a thread, so it reads first whose turn
+// that is, and looks again while the turn has yet to begin.
+func (h *Harness) TakeBack(ctx context.Context, target harness.Target) (string, error) {
+	arrives := time.Now().Add(arrivesWithin)
+	for {
+		turn, err := h.readOwn(ctx, target)
+		if err == nil && turn == ownRunning {
+			err = h.Interrupt(ctx, target)
+		}
+		if err == nil && turn != ownUnseen {
+			return "", nil
+		}
+		if errors.Is(err, errNeverPrompted) && time.Now().After(arrives) {
+			return "", err
+		}
+		select {
+		case <-ctx.Done():
+			return "", fmt.Errorf("take back the t3 turn: %w", cmp.Or(err, ctx.Err()))
+		case <-time.After(arrivesEvery):
+		}
+	}
+}
+
+// readOwn is how target.TurnID's turn stands on its thread now.
+func (h *Harness) readOwn(ctx context.Context, target harness.Target) (ownTurn, error) {
+	client, err := h.connect(ctx, target.Session, h.Options)
+	if err != nil {
+		return ownUnseen, fmt.Errorf("connect t3: %w", err)
+	}
+	defer func() { _ = client.Close() }() //nolint:errcheck // the read's own error is the one worth reporting
+	w := &turnWatch{follow: true, own: target.TurnID, onlyOwn: true}
+	sub, err := client.ResumeThread(ctx, target.SessionID, w)
+	if err != nil {
+		return ownUnseen, fmt.Errorf("subscribe t3 thread: %w", err)
+	}
+	defer sub.Close()
+	if err := sub.Ready(ctx); err != nil {
+		return ownUnseen, fmt.Errorf("read t3 thread %s: %w", target.SessionID, err)
+	}
+	return w.turn, nil
 }
 
 // Answer resolves the pending question on target's thread; like Interrupt it opens its own connection, since the

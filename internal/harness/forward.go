@@ -92,6 +92,10 @@ func (f forward) Interrupt(ctx context.Context, t Target) error {
 	return err
 }
 
+func (f forward) TakeBack(ctx context.Context, t Target) (string, error) {
+	return follow(ctx, f, t.Session, func(c Client) (string, error) { return c.TakeBack(ctx, t) })
+}
+
 func (f forward) Answer(ctx context.Context, t Target, requestID string, answer QuestionAnswer) error {
 	_, err := follow(ctx, f, t.Session, func(c Client) (struct{}, error) { return struct{}{}, c.Answer(ctx, t, requestID, answer) })
 	return err

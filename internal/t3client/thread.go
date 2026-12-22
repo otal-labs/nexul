@@ -444,6 +444,8 @@ type turnWatch struct {
 	onlyOwn bool
 	// missing is a first snapshot without own's message, though it holds others or, when empty is set, none at all.
 	missing, empty bool
+	// turn is how own's turn stood in the first snapshot.
+	turn ownTurn
 }
 
 func (w *turnWatch) see(id string) {
@@ -791,7 +793,11 @@ func (w *turnWatch) awaitsOwn(s threadSnapshot) bool {
 	}
 	w.empty = last == ""
 	w.missing = !held && (w.onlyOwn || w.empty)
-	return w.missing || (last == w.own && !began(s, asked))
+	awaits := last == w.own && !began(s, asked)
+	if held && !awaits {
+		w.turn = ownTurnIn(s, w.own)
+	}
+	return w.missing || awaits
 }
 
 // began is whether the thread shows anything of the turn its last message asked for, at asked: it runs, it failed or was
@@ -801,6 +807,30 @@ func began(s threadSnapshot, asked string) bool {
 		return true
 	}
 	return slices.ContainsFunc(s.Thread.Activities, func(a wireActivity) bool { return a.CreatedAt > asked })
+}
+
+// ownTurn is how the turn a message started stands: not begun as far as the thread shows, running, or over.
+type ownTurn int
+
+const (
+	ownUnseen ownTurn = iota
+	ownRunning
+	ownOver
+)
+
+// ownTurnIn is how own's turn, which has begun, stands: over once a later prompt is there, else as the session does.
+func ownTurnIn(s threadSnapshot, own string) ownTurn {
+	asked := ""
+	for _, m := range s.Thread.Messages {
+		if m.Role == "user" {
+			asked = m.ID
+		}
+	}
+	session := s.Thread.Session
+	if asked == own && session != nil && (session.ActiveTurnID != nil || session.Status == "running" || session.Status == "starting") {
+		return ownRunning
+	}
+	return ownOver
 }
 
 // followSnapshot picks up the turn s shows in flight with its reply so far, or ends at once with the thread's last reply.

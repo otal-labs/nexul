@@ -25,7 +25,7 @@ func (s *Service) HandleComputerGrantChanged(ctx context.Context, ev eventbus.Ev
 	if p.UserID == "" || slices.Contains(p.Permissions, string(permissions.ComputersAgents)) {
 		return nil
 	}
-	for _, t := range s.guestTurns(p.ComputerID, p.UserID) {
+	for _, t := range s.endGuestTurns(p.ComputerID, p.UserID) {
 		if err := t.client.Interrupt(ctx, t.target); err != nil {
 			s.log.Warn("agent: interrupt a turn whose share ended", "computer_id", p.ComputerID, "error", err)
 		}
@@ -33,14 +33,14 @@ func (s *Service) HandleComputerGrantChanged(ctx context.Context, ev eventbus.Ev
 	return nil
 }
 
-// guestTurns are the in-flight turns userID runs on computerID, which someone else owns.
-func (s *Service) guestTurns(computerID, userID string) []*activeTurn {
+// endGuestTurns gives up the turns userID is opening on computerID, which someone else owns, and returns those open there.
+func (s *Service) endGuestTurns(computerID, userID string) []*activeTurn {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []*activeTurn
 	for _, turns := range s.active {
 		for _, t := range turns {
-			if t.computerID == computerID && t.viaUserID == userID && t.ownerID != userID {
+			if t.computerID == computerID && t.viaUserID == userID && t.ownerID != userID && !t.giveUp() {
 				out = append(out, t)
 			}
 		}

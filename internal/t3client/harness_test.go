@@ -11,6 +11,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/t3rpc"
 )
 
 // fakeSubscription is a threadSub test double: pump reads it in a
@@ -95,7 +96,7 @@ func (f *fakeT3Client) StartTurn(_ context.Context, _, _, text, _ string, attach
 	f.sentPrompts = append(f.sentPrompts, text)
 	f.sentAttachments = append(f.sentAttachments, attachments)
 	if f.startTurnFailOnce && f.startTurnCalls == 1 {
-		return errors.New("turn start failed")
+		return &t3rpc.ExitError{Method: "thread.turn.start"} // T3's refusal: it has no turn to take back
 	}
 	return f.startTurnErr
 }

@@ -190,15 +190,7 @@ func (r *PlayTrailsRepo) ListTrailsByTarget(ctx context.Context, targetType play
 	if err != nil {
 		return nil, fmt.Errorf("list trails for %s %s: %w", targetType, targetID, err)
 	}
-	out := make([]*plays.Trail, 0, len(rows))
-	for _, row := range rows {
-		t, err := toTrail(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, t)
-	}
-	return out, nil
+	return toTrails(rows)
 }
 
 func (r *PlayTrailsRepo) TrailPlaysOnTarget(ctx context.Context, targetType plays.TargetType, targetID string) (map[string][]string, error) {
@@ -253,15 +245,7 @@ func (r *PlayTrailsRepo) ListActiveTrailsByTargets(ctx context.Context, targetTy
 	if err != nil {
 		return nil, fmt.Errorf("list active trails for %s: %w", targetType, err)
 	}
-	out := make([]*plays.Trail, 0, len(rows))
-	for _, row := range rows {
-		t, err := toTrail(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, t)
-	}
-	return out, nil
+	return toTrails(rows)
 }
 
 // LatestTrailInConversation is the newest trail that ran in a conversation; ErrNotFound for none.
@@ -278,15 +262,15 @@ func (r *PlayTrailsRepo) ListRunningTrails(ctx context.Context) ([]*plays.Trail,
 	if err != nil {
 		return nil, fmt.Errorf("list running trails: %w", err)
 	}
-	out := make([]*plays.Trail, 0, len(rows))
-	for _, row := range rows {
-		t, err := toTrail(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, t)
+	return toTrails(rows)
+}
+
+func (r *PlayTrailsRepo) ListStoppedTrails(ctx context.Context, since time.Time) ([]*plays.Trail, error) {
+	rows, err := r.q.ListStoppedPlayTrails(ctx, sql.NullInt64{Int64: since.Unix(), Valid: true})
+	if err != nil {
+		return nil, fmt.Errorf("list stopped trails: %w", err)
 	}
-	return out, nil
+	return toTrails(rows)
 }
 
 func (r *PlayTrailsRepo) ListEndedTrailsWithRunningRound(ctx context.Context) ([]*plays.Trail, error) {
@@ -376,6 +360,18 @@ func marshalQuestion(q *plays.TrailQuestion) (sql.NullString, error) {
 		return sql.NullString{}, err
 	}
 	return sql.NullString{String: string(b), Valid: true}, nil
+}
+
+func toTrails(rows []sqlcgen.PlayTrail) ([]*plays.Trail, error) {
+	out := make([]*plays.Trail, 0, len(rows))
+	for _, row := range rows {
+		t, err := toTrail(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, nil
 }
 
 func toTrail(row sqlcgen.PlayTrail) (*plays.Trail, error) {

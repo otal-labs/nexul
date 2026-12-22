@@ -1217,3 +1217,28 @@ func TestStartSetup_CutByTheServersShutdown_LeavesTheTurnForTheNextBoot(t *testi
 	}
 	assert.Len(t, f.outboxTopic(TopicSetupFinished), 1)
 }
+
+func TestStopSetupProvider_WhileItsSessionOpens_StopsTheAgentItMayHaveStarted(t *testing.T) {
+	f := newSetupFixture(t)
+	started, takenBack := make(chan harness.Target, 1), make(chan harness.Target, 1)
+	f.exch.StartTurnFn = func(ctx context.Context, tgt harness.Target, _ string, _ harness.TurnPrompts) (harness.StartResult, error) {
+		tgt.Opening("th-1")
+		started <- tgt
+		<-ctx.Done()
+		return harness.StartResult{}, &harness.UnansweredError{Err: ctx.Err()}
+	}
+	f.exch.TakeBackFn = func(ctx context.Context, tgt harness.Target) (string, error) {
+		takenBack <- tgt
+		return "", ctx.Err()
+	}
+	run, err := f.svc.StartSetup(t.Context(), "u1", f.computer.ID, nil, nil, "", []string{"claudeAgent"})
+	require.NoError(t, err)
+	prompt := <-started
+	require.NoError(t, f.svc.StopSetupProvider(t.Context(), "u1", f.computer.ID, "claudeAgent"))
+	f.svc.setupRuns.Wait()
+
+	assert.Equal(t, "Stopped", f.turns(run.RunID)["claudeagent"].Status)
+	got := <-takenBack
+	assert.NotEmpty(t, prompt.TurnID)
+	assert.Equal(t, []string{"th-1", prompt.TurnID}, []string{got.SessionID, got.TurnID})
+}
