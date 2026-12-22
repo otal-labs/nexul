@@ -18,7 +18,7 @@ import {
   type VaultState,
 } from "./state";
 import { loadVault, saveVault, type KVStore } from "./vault";
-import { isAllowedNavigation } from "./navigation";
+import { isAllowedNavigation, isAllowedRedirect, isLauncher } from "./navigation";
 
 // The shell's own page; everything else the window shows is the server's SPA at the active instance origin.
 const LAUNCHER_PATH = path.join(__dirname, "..", "dist", "index.html");
@@ -77,6 +77,9 @@ function createWindow(): void {
       event.preventDefault();
     }
   });
+  win.webContents.on("will-redirect", (event) => {
+    if (event.isMainFrame && !isAllowedRedirect(event.url, activeInstance(vault)?.instanceUrl ?? null)) event.preventDefault();
+  });
   win.on("closed", () => {
     win = null;
   });
@@ -88,8 +91,16 @@ function showLauncher(): void {
   void win.loadFile(LAUNCHER_PATH);
 }
 
+// Every page the window shows gets the bridge, so each call is answered for the launcher alone.
+function handleFromLauncher<T>(channel: string, handler: (arg: unknown) => T): void {
+  ipcMain.handle(channel, (event, arg: unknown): T => {
+    if (!isLauncher(event.senderFrame?.url, LAUNCHER_PATH)) throw new Error("only the launcher can do this");
+    return handler(arg);
+  });
+}
+
 function registerIpc(): void {
-  ipcMain.handle(IpcChannels.importToken, (_event, rawToken: unknown): ImportTokenResult => {
+  handleFromLauncher(IpcChannels.importToken, (rawToken): ImportTokenResult => {
     if (typeof rawToken !== "string" || rawToken.trim() === "") {
       return { ok: false, error: "no token given" };
     }
@@ -108,9 +119,9 @@ function registerIpc(): void {
     return { ok: true, id: entry.id };
   });
 
-  ipcMain.handle(IpcChannels.listInstances, (): PublicVaultState => publicState(vault));
+  handleFromLauncher(IpcChannels.listInstances, (): PublicVaultState => publicState(vault));
 
-  ipcMain.handle(IpcChannels.connect, (_event, id: unknown): Result => {
+  handleFromLauncher(IpcChannels.connect, (id): Result => {
     if (typeof id !== "string") return { ok: false, error: "bad instance id" };
     const entry = vault.instances.find((i) => i.id === id);
     if (entry === undefined) return { ok: false, error: "unknown instance" };
@@ -118,7 +129,7 @@ function registerIpc(): void {
     return { ok: true };
   });
 
-  ipcMain.handle(IpcChannels.remove, (_event, id: unknown): Result => {
+  handleFromLauncher(IpcChannels.remove, (id): Result => {
     if (typeof id !== "string") return { ok: false, error: "bad instance id" };
     const wasActive = vault.activeId === id;
     dispatch({ type: "INSTANCE_REMOVED", id });
@@ -128,10 +139,11 @@ function registerIpc(): void {
     return { ok: true };
   });
 
-  ipcMain.handle(IpcChannels.refresh, (): Promise<void> => refreshAll());
+  handleFromLauncher(IpcChannels.refresh, (): Promise<void> => refreshAll());
 }
 
 // Navigates the window only once the probe succeeds; on failure the launcher stays "unreachable" to retry.
+// A probe takes seconds: one that answers after another instance was picked updates its badge and leaves the window alone.
 async function loadInstance(entry: InstanceEntry): Promise<void> {
   dispatch({ type: "ACTIVE_SET", id: entry.id });
   dispatch({ type: "CONNECT_STARTED", id: entry.id });
@@ -141,7 +153,7 @@ async function loadInstance(entry: InstanceEntry): Promise<void> {
   if (outcome.kind === "connected") {
     dispatch({ type: "CONNECT_SUCCEEDED", id: entry.id });
     broadcast();
-    if (win !== null) void win.loadURL(entry.instanceUrl);
+    if (win !== null && vault.activeId === entry.id) void win.loadURL(entry.instanceUrl);
     return;
   }
   dispatch({
@@ -153,7 +165,7 @@ async function loadInstance(entry: InstanceEntry): Promise<void> {
         : outcome.error,
   });
   broadcast();
-  showLauncher();
+  if (vault.activeId === entry.id) showLauncher();
 }
 
 async function refreshAll(): Promise<void> {
@@ -246,7 +258,10 @@ function dispatch(action: Parameters<typeof vaultReducer>[1]): void {
 }
 
 function broadcast(): void {
-  win?.webContents.send(IpcChannels.stateChanged, publicState(vault));
+  // The state names every server, so an instance's page is never sent it; the launcher reads it afresh when it loads.
+  if (win !== null && isLauncher(win.webContents.getURL(), LAUNCHER_PATH)) {
+    win.webContents.send(IpcChannels.stateChanged, publicState(vault));
+  }
   buildMenu();
 }
 
@@ -260,6 +275,12 @@ function fileKV(filePath: string): KVStore {
         return null;
       }
     },
-    set: (_key: string, value: string) => fs.writeFileSync(filePath, value, "utf8"),
+    // Connection tokens: owner-only, and renamed into place so a write cut short never empties the vault.
+    set: (_key: string, value: string) => {
+      const next = `${filePath}.new`;
+      fs.rmSync(next, { force: true });
+      fs.writeFileSync(next, value, { encoding: "utf8", mode: 0o600, flush: true });
+      fs.renameSync(next, filePath);
+    },
   };
 }

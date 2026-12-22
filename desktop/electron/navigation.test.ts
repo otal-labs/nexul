@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { isAllowedNavigation } from "./navigation";
+import { isAllowedNavigation, isAllowedRedirect, isLauncher } from "./navigation";
 
 const INSTANCE = "https://deploy.example.com";
 const FILE_URL = "file:///home/dev/dist/index.html";
@@ -53,6 +53,11 @@ describe("isAllowedNavigation", () => {
       expect(isAllowedNavigation("https://githubusercontent.com/x", current, INSTANCE)).toBe(false);
     });
 
+    it("allows github.com over https on its own port alone", () => {
+      expect(isAllowedNavigation("http://github.com/login", current, INSTANCE)).toBe(false);
+      expect(isAllowedNavigation("https://github.com:8443/login", current, INSTANCE)).toBe(false);
+    });
+
     it("blocks any other origin", () => {
       expect(isAllowedNavigation("https://attacker.example", current, INSTANCE)).toBe(false);
       expect(isAllowedNavigation("http://localhost:9000", current, INSTANCE)).toBe(false);
@@ -70,5 +75,32 @@ describe("isAllowedNavigation", () => {
   it("rejects unparseable target URLs", () => {
     expect(isAllowedNavigation("", FILE_URL, null)).toBe(false);
     expect(isAllowedNavigation("not a url", FILE_URL, null)).toBe(false);
+  });
+});
+
+describe("isAllowedRedirect", () => {
+  it.each([
+    ["back to an instance served over http", "http://10.0.0.5:5123/login", "http://10.0.0.5:5123", true],
+    ["to a company's sign-in", "https://login.example.com/authorize", INSTANCE, true],
+    ["to another http page", "http://github.com/login", INSTANCE, false],
+    ["to a local file", "file:///etc/passwd", INSTANCE, false],
+    ["to no address", "", INSTANCE, false],
+  ])("%s", (_, target, active, allowed) => {
+    expect(isAllowedRedirect(target, active)).toBe(allowed);
+  });
+});
+
+describe("isLauncher", () => {
+  const launcher = "/opt/Nexul Beta/dist/index.html";
+
+  it("knows its own page however the address spells it", () => {
+    expect(isLauncher("file:///opt/Nexul%20Beta/dist/index.html", launcher)).toBe(true);
+    expect(isLauncher("file:///opt/Nexul%20Beta/dist/index.html#top", launcher)).toBe(true);
+  });
+
+  it("refuses any other page and a frame that is gone", () => {
+    expect(isLauncher("file:///opt/Nexul%20Beta/dist/other.html", launcher)).toBe(false);
+    expect(isLauncher(`${INSTANCE}/opt/Nexul%20Beta/dist/index.html`, launcher)).toBe(false);
+    expect(isLauncher(undefined, launcher)).toBe(false);
   });
 });
