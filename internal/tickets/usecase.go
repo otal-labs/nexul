@@ -45,6 +45,7 @@ type Service struct {
 	runs     RunningPlays
 	views    ViewRepo
 	fields   FieldRepo
+	visuals  VisualRepo
 	releases ReleaseRepo
 	notes    NotesDocs
 	merges   MergeRepo

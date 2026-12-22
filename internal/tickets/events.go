@@ -50,6 +50,8 @@ const (
 	TopicFieldChanged = "ticket.field_changed"
 	// TopicFieldsChanged is a project's custom field added, changed, removed or restored.
 	TopicFieldsChanged = "ticket_field.changed"
+	// TopicVisualChanged is a project's visual check moving: its pages, a ticket's picture or a baseline (ADR 0430).
+	TopicVisualChanged = "visual_check.changed"
 )
 
 // Topics returns every topic the tickets domain publishes.
@@ -91,6 +93,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicIntakeFormChanged, Payload: IntakeFormChangedEvent{}, Description: "A project's intake form was saved, or switched on or off. A submission files a ticket, which publishes ticket.created with reporter kind form."},
 		{Name: TopicFieldChanged, Payload: FieldChangedEvent{}, Description: "A ticket's value in one of its project's custom fields was set, changed or cleared; the same value again publishes nothing."},
 		{Name: TopicFieldsChanged, Payload: FieldsChangedEvent{}, Description: "A custom field of a project's tickets was added, renamed, given other options, removed or restored. A removed field hides its values from every ticket without an event of their own."},
+		{Name: TopicVisualChanged, Payload: VisualChangedEvent{}, Description: "A project's visual check changed: its list of pages was saved, a ticket got a picture of a page, or a person approved one as the baseline or undid that. It carries no picture; reading one takes tickets:read in the project."},
 		{Name: TopicUnblocked, Payload: UnblockedEvent{}, Description: "A ticket not in a done stage lost its last open blocked-by ticket: the blocker finished (its pull request merged), entered a done-stage column, had its link removed, or was deleted. A finished blocker stays cleared; an unfinished one unblocks again on each entry into done. A column redefined as done publishes nothing."},
 	}
 }
@@ -224,6 +227,16 @@ type FieldChangedEvent struct {
 type FieldsChangedEvent struct {
 	ProjectID string `json:"project_id"`
 	FieldID   string `json:"field_id"`
+}
+
+// VisualChangedEvent is the payload for visual_check.changed; readers fetch the check again.
+type VisualChangedEvent struct {
+	ProjectID string `json:"project_id"`
+	TicketID  string `json:"ticket_id,omitempty" jsonschema:"The ticket the picture is on; empty when the pages changed."`
+	Path      string `json:"path,omitempty" jsonschema:"The page, such as /settings; empty when the pages changed."`
+	Width     int    `json:"width,omitempty" jsonschema:"The viewport width in pixels; left out when the pages changed."`
+	Change    string `json:"change" enum:"pages,captured,approved,undone" jsonschema:"What happened: the page list was saved, a picture was handed over, or a baseline was approved or undone."`
+	Actor     Actor  `json:"actor,omitzero" jsonschema:"Who did it: a member, or an automation."`
 }
 
 // DeletedEvent's ticket is already gone (hard delete), so consumers get identity only.

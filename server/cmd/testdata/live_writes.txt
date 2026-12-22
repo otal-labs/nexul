@@ -460,11 +460,15 @@ PATCH /api/tickets/{id}/tester live ticket.tester_changed
 PUT /api/tickets/{id}/tests/{resultID}/classification live ticket.evidence_changed
 PATCH /api/tickets/{id}/type live ticket.updated
 POST /api/tickets/{id}/versions/{version}/restore live ticket.updated
+POST /api/tickets/{id}/visual live visual_check.changed
+POST /api/tickets/{id}/visual/approve live visual_check.changed
 PUT /api/topology silent the canvas consumer pushes the topology frame after it
 POST /api/topology/edges silent the canvas consumer pushes the topology frame after it
 DELETE /api/topology/edges/{id} silent the canvas consumer pushes the topology frame after it
 POST /api/topology/nodes silent the canvas consumer pushes the topology frame after it
 DELETE /api/topology/nodes/{id} silent the canvas consumer pushes the topology frame after it
+DELETE /api/visual/baselines/{id} live visual_check.changed
+PUT /api/visual/pages live visual_check.changed
 POST /api/voice/{conversationID}/leave live voice.occupancy.changed
 POST /api/voice/{conversationID}/listen silent answers with a one-time code, ticket or link and stores nothing a page lists
 POST /api/voice/{conversationID}/token live voice.occupancy.changed

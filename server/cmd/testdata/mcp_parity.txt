@@ -734,6 +734,9 @@ GET /api/tickets/{id}/ticket-links tool ticket_get
 PATCH /api/tickets/{id}/type tool ticket_update
 GET /api/tickets/{id}/versions/{version} tool ticket_get
 POST /api/tickets/{id}/versions/{version}/restore tool ticket_update
+GET /api/tickets/{id}/visual tool ticket_get
+POST /api/tickets/{id}/visual tool attachment_create
+POST /api/tickets/{id}/visual/approve session ApproveVisual takes identity.OwnDevice
 GET /api/topology tool topology_get
 PUT /api/topology legacy
 POST /api/topology/edges tool topology_update
@@ -741,6 +744,10 @@ DELETE /api/topology/edges/{id} tool topology_update
 POST /api/topology/nodes tool topology_update
 DELETE /api/topology/nodes/{id} tool topology_update
 GET /api/version tool instance_get
+DELETE /api/visual/baselines/{id} session UndoVisualBaseline takes identity.OwnDevice
+GET /api/visual/pages tool project_get
+PUT /api/visual/pages tool project_update
+GET /api/visual/pictures/{id} tool attachment_get
 GET /api/voice/occupancy legacy
 POST /api/voice/{conversationID}/leave legacy
 POST /api/voice/{conversationID}/listen legacy

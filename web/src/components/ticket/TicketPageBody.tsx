@@ -10,9 +10,11 @@ import { TicketDetailsToggle } from "@/components/ticket/TicketDetailsToggle";
 import { ticketBodyLayout, ticketPageLayout } from "@/components/ticket/ticketPageLayout";
 import { TicketRail } from "@/components/ticket/TicketRail";
 import { TicketThreadPreview } from "@/components/ticket/TicketThreadPreview";
+import { TicketVisualTab } from "@/components/visual/TicketVisualTab";
 import { useFetchTicketNotes } from "@/hooks/NoteHooks";
 import { useFetchTicketLinks } from "@/hooks/TicketHooks";
 import { useTicketRunState } from "@/hooks/TrailHooks";
+import { useFetchVisualCheck } from "@/hooks/VisualCheckHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useTabPath } from "@/hooks/useTabPath";
 import type { Project } from "@/models/Project";
@@ -44,7 +46,11 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
   const onNotes = hasNotes && current === "notes";
   const showsChanges = useActionState({ permission: "repos:code", projectId: ticket.project_id }).state === "live" && prs.length > 0;
   const onChanges = showsChanges && current === "changes";
-  const wide = onNotes || onChanges;
+  const { data: visual } = useFetchVisualCheck(ticket.id);
+  const hasVisual = !!visual && visual.pages.length > 0;
+  const onVisual = hasVisual && current === "visual";
+  const unapproved = visual?.shots.some((shot) => shot.state !== "same") ?? false;
+  const wide = onNotes || onChanges || onVisual;
   const onThread = hasThread && current === "thread";
   const body = ticketBodyLayout(onThread);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -54,6 +60,7 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
     { value: "ticket", label: "Ticket" },
     { value: "thread", label: "Thread", hidden: !hasThread, dot: waiting ? "needs your answer" : undefined },
     { value: "changes", label: "Changes", hidden: !showsChanges },
+    { value: "visual", label: "Visual", hidden: !hasVisual, dot: unapproved ? "pictures to approve" : undefined },
     { value: "notes", label: "Notes", hidden: !hasNotes },
   ];
   return (
@@ -92,6 +99,11 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
               {showsChanges && (
                 <PageTabsContent value="changes" className={layout.ticketTab}>
                   <TicketChangesTab ticket={ticket} workspaceId={workspaceId} prs={prs} />
+                </PageTabsContent>
+              )}
+              {visual && hasVisual && (
+                <PageTabsContent value="visual" className={layout.ticketTab}>
+                  <TicketVisualTab ticket={ticket} check={visual} />
                 </PageTabsContent>
               )}
               {notes && hasNotes && (

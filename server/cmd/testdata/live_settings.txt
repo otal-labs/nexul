@@ -42,4 +42,5 @@ PUT /api/stacks/{id}/ownership stack.ownership_changed
 PUT /api/templates/{kind} instance_template.updated
 PUT /api/tickets/{id}/release release.updated
 PUT /api/topology topology
+PUT /api/visual/pages visual_check.changed
 PUT /api/workspaces/{workspaceID}/access access.grant.changed

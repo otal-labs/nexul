@@ -1534,6 +1534,12 @@ whoever may edit a ticket sets its value there, and a removed one keeps its valu
 publishes `ticket.field_changed`, the field itself `ticket_field.changed`. ADR 0380.
 _Avoid_: Custom property, attribute, label
 
+**Visual check**:
+The pages a project lists, pictured at 768, 1024 and 1440 pixels by whoever tests a ticket's preview and shown on the
+ticket beside each page's **baseline**, the picture a person last approved for that page and width. The server takes no
+pictures. Any move publishes `visual_check.changed`. ADR 0430.
+_Avoid_: Snapshot test, visual regression run, golden
+
 **Claim** (ticket):
 A lease on a ticket that an agent or a person takes before working it, so nobody else picks it up: its holder renews
 it with the claim's id, and it lapses by itself when the lease ends, leaving the ticket ready again and in the holder's

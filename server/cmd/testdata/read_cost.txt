@@ -100,7 +100,7 @@ GET /api/plays/{id}/versions/{n} 0 1 # answers the play's versions
 GET /api/projects 0 4 # answers the workspace's projects
 GET /api/projects/{id}/campaigns 0 2 # answers a campaign a rule, of which there are six; reads the project's stacks to count those failing each rule, as each one's access decides whether it counts
 GET /api/projects/{id}/ci-tests answers 404 # no CI report names the test
-GET /api/projects/{id}/detail 0 12 # answers the project's categories, the project's issue syncs, the project's label colours, the project's repositories, the project's label names, the project's secret scans, the project's saved views, its ticket fields, 50 at most, and a page of 100 releases; reads each repository's open secret findings and every doc of the project without answering them; reads the workspace's projects to find the ones the caller sees
+GET /api/projects/{id}/detail 0 13 # answers the project's categories, the project's issue syncs, the project's label colours, the project's repositories, the project's label names, the project's secret scans, the project's saved views, its ticket fields, 50 at most, its visual pages, 20 at most, and a page of 100 releases; reads each repository's open secret findings and every doc of the project without answering them; reads the workspace's projects to find the ones the caller sees
 GET /api/projects/{id}/feedback-board 0 1 # answers a page of 200 feedback requests
 GET /api/projects/{id}/issue-sync 0 1 # answers the project's issue syncs
 GET /api/projects/{id}/repos 0 1 # answers the project's repositories
@@ -156,7 +156,9 @@ GET /api/tickets/{id}/release 0 1 # reads the ticket's labels without answering 
 GET /api/tickets/{id}/test-target 0 3 # reads the project's stacks, the ticket's branches and the ticket's labels without answering them
 GET /api/tickets/{id}/ticket-links 0 3 # reads the ticket's labels and the ticket's links without answering them
 GET /api/tickets/{id}/versions/{version} 0 1 # reads the ticket's labels without answering them
+GET /api/tickets/{id}/visual 0 3 # answers the project's visual pages, 20 at most, and the ticket's pictures beside the baselines, one per page and width of each; reads the ticket's labels without answering them
 GET /api/topology 1 6 # reads the exposures, the gateways and the workspace's stacks without answering them; reads the workspace's projects to find the ones the caller sees; a statement per stack for its containers
+GET /api/visual/pages 0 1 # answers the project's visual pages, 20 at most
 GET /api/workspaces/{workspaceID}/access 0 8 # answers the workspace's channels, the workspace's projects and the workspace's roles; reads the workspace's members without answering them; reads the workspace's projects to find the ones the caller sees
 GET /api/workspaces/{workspaceID}/me 0 2 # reads the workspace's projects to find the ones the caller sees
 GET /api/workspaces/{workspaceID}/meetings 0 10 # answers those meetings' invitees, the meetings in the window and the moved dates of repeating meetings
@@ -192,7 +194,7 @@ tool mention_search 0 8 # reads every account's sign-ins, every account, every m
 tool notification_list 0 2 # reads the workspace's projects to find the ones the caller sees
 tool pipeline_list 0 3 # answers the workspace's pipelines, 100 at most; reads the workspace's plays to name their steps
 tool play_list 0 4 # pages in Go over the workspace's plays; reads the workspace's projects to find the ones the caller sees
-tool project_get 0 12 longer # answers each repository's open secret findings, the project's categories, the project's issue syncs, the project's label colours, the project's repositories, the project's label names, the project's secret scans, the project's saved views, its ticket fields, 50 at most,, a page of 100 releases and every doc of the project; reads the workspace's projects to find the ones the caller sees
+tool project_get 0 13 longer # answers each repository's open secret findings, the project's categories, the project's issue syncs, the project's label colours, the project's repositories, the project's label names, the project's secret scans, the project's saved views, its ticket fields, 50 at most, its visual pages, 20 at most,, a page of 100 releases and every doc of the project; reads the workspace's projects to find the ones the caller sees
 tool project_list 0 4 # pages in Go over the workspace's projects
 tool pull_request_get uncalled # asks another server
 tool pull_request_list uncalled # asks another server
@@ -200,7 +202,7 @@ tool repository_list uncalled # asks another server
 tool repository_scan uncalled # asks another server
 tool stack_get 0 11 longer # answers the stack's containers, the exposures, the gateways, the stack's open outages, the stack's checks and its jobs, 20 at most
 tool stack_list 0 2 # reads the workspace's projects to find the ones the caller sees
-tool ticket_get 0 21 longer # answers the project's categories, the review's checks, the project's stacks, the ticket's branches, the ticket's description versions, the ticket's labels, the ticket's links, the linked pull requests, the ticket's pull requests and the ticket's last 100 test results, and the ticket's field values
+tool ticket_get 0 24 longer # answers the project's categories, the review's checks, the project's stacks, the ticket's branches, the ticket's description versions, the ticket's labels, the ticket's links, the linked pull requests, the ticket's pull requests and the ticket's last 100 test results, and the ticket's field values, and the project's visual pages with the ticket's pictures and their baselines
 tool ticket_list 0 5 longer # answers the labels of the tickets listed; reads the project's categories without answering them; reads the workspace's projects to find the ones the caller sees
 tool topology_get 1 6 # reads the exposures, the gateways and the workspace's stacks without answering them; reads the workspace's projects to find the ones the caller sees; a statement per stack for its containers
 tool trail_list 0 2 # reads the workspace's projects to find the ones the caller sees

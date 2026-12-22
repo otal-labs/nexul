@@ -16,7 +16,7 @@ import (
 // AttachmentTools upload and read the files people attach to docs, tickets, chat, and memories; they take a ticket
 // key, so they reach into the tickets domain.
 func AttachmentTools(a *attachments.Service, t *tickets.Service) []mcptool.Tool {
-	return []mcptool.Tool{attachmentCreateTool(a, t), attachmentGetTool(a)}
+	return []mcptool.Tool{attachmentCreateTool(a, t), attachmentGetTool(a, t)}
 }
 
 const attachmentPath = "/api/attachments/"
@@ -67,6 +67,8 @@ type attachmentCreateInput struct {
 	Name             string `json:"name,omitempty" jsonschema:"The file name, such as logo.png. Required with content; with from_attachment_id it defaults to the copied file's name."`
 	Content          string `json:"content,omitempty" jsonschema:"The file's bytes, base64-encoded. Send this or from_attachment_id."`
 	FromAttachmentID string `json:"from_attachment_id,omitempty" jsonschema:"An attachment to copy, by id or /api/attachments/<id> link; the bytes are copied on the server."`
+	VisualPage       string `json:"visual_page,omitempty" jsonschema:"With ticket_id: keeps a PNG as its visual check's picture of this page instead."`
+	VisualWidth      int    `json:"visual_width,omitempty" jsonschema:"768, 1024 or 1440."`
 }
 
 func attachmentCreateTool(a *attachments.Service, t *tickets.Service) mcptool.Tool {
@@ -87,6 +89,9 @@ func attachmentCreateTool(a *attachments.Service, t *tickets.Service) mcptool.To
 					return nil, err
 				}
 				owner.TicketID = tk.ID
+			}
+			if in.VisualPage != "" || in.VisualWidth != 0 {
+				return t.CaptureVisual(tickets.WithViaMCP(ctx), owner.TicketID, in.VisualPage, in.VisualWidth, data)
 			}
 			created, err := a.Upload(ctx, owner, name, data)
 			if err != nil {
@@ -133,13 +138,29 @@ type attachmentGetInput struct {
 	ID string `json:"id" jsonschema:"The attachment's id, or the /api/attachments/<id> link from a body or message."`
 }
 
-func attachmentGetTool(a *attachments.Service) mcptool.Tool {
+// visualPicture reads a visual check's picture by the src ticket_get gives it; false is a reference to an attachment.
+func visualPicture(ctx context.Context, t *tickets.Service, ref string) (mcptool.File, bool, error) {
+	_, id, ok := strings.Cut(ref, tickets.VisualPicturePath)
+	if !ok {
+		return mcptool.File{}, false, nil
+	}
+	file, err := t.VisualPicture(ctx, id)
+	if err != nil {
+		return mcptool.File{}, true, err
+	}
+	return mcptool.File{Meta: tickets.NewVisualImage(file.ID, file.Width, file.Height), URI: "visual://" + file.ID, MIMEType: "image/png", Data: file.Data}, true, nil
+}
+
+func attachmentGetTool(a *attachments.Service, t *tickets.Service) mcptool.Tool {
 	return mcptool.New("attachment_get", "Get an attachment",
 		"Returns one attachment's name, content type, and size, then its contents: an image you can look at, a text file as text, a Playwright trace zip as its steps and errors, or any other file as a base64 resource. "+
 			"Use it to read a screenshot or file people attached to a doc, ticket, conversation, or memory. "+
 			"To put a copy of the file somewhere else, use attachment_create with from_attachment_id instead of reading the bytes.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in attachmentGetInput) (any, error) {
+			if picture, ok, err := visualPicture(ctx, t, in.ID); ok {
+				return picture, err
+			}
 			got, err := getAttachment(ctx, a, in.ID)
 			if err != nil {
 				return nil, err
