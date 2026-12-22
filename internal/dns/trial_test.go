@@ -165,15 +165,12 @@ func TestTrial_AnUnconfirmedChangeIsRemovedByTheLoopOfARestartedServer(t *testin
 
 	// A new process past the deadline, never woken by a commit: its first pass reads the stored deadline.
 	restarted := trialService(store, prov, start.Add(dns.TrialWindow+time.Second))
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	never := make(chan struct{})
-	go restarted.RunTrialLoop(ctx, func() <-chan struct{} { return never }, slog.New(slog.DiscardHandler))
-
-	require.Eventually(t, func() bool {
-		tr, err := store.DNS.GetTrial(t.Context(), g.Trial.ID)
-		return err == nil && tr.State == dns.TrialReverted
-	}, 5*time.Second, 10*time.Millisecond)
+	passes, commit := runTrialLoop(t, restarted)
+	<-passes
+	commit <- struct{}{} // taken only once the loop sleeps, so its first pass is done
+	tr, err := store.DNS.GetTrial(t.Context(), g.Trial.ID)
+	require.NoError(t, err)
+	require.Equal(t, dns.TrialReverted, tr.State)
 	_, err = store.DNS.GetGateway(t.Context(), g.ID)
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "the gateway that did not exist before the change is gone again")
 	assert.Equal(t, []string{"stack-traefik"}, prov.removedIDs(), "its backing stack is torn down")
@@ -282,25 +279,26 @@ func TestTrial_ARevertKeepsWhatTheChangeDidNotCreate(t *testing.T) {
 }
 
 func TestTrial_TheLoopWaitsOnTheDeadlineAndTheCommitNeverOnATick(t *testing.T) {
-	store := openStore(t)
-	start := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	s := trialService(store, &trialProvisioner{}, start)
-	var mu sync.Mutex
-	wakes := 0
-	commit := make(chan struct{})
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	go s.RunTrialLoop(ctx, func() <-chan struct{} {
-		mu.Lock()
-		defer mu.Unlock()
-		wakes++
-		return commit
-	}, slog.New(slog.DiscardHandler))
-	count := func() int { mu.Lock(); defer mu.Unlock(); return wakes }
+	passes, commit := runTrialLoop(t, trialService(openStore(t), &trialProvisioner{}, time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)))
+	<-passes
+	select {
+	case <-passes:
+		t.Fatal("with nothing due the loop sleeps; it does not poll")
+	case <-time.After(200 * time.Millisecond):
+	}
+	commit <- struct{}{}
+	<-passes
+}
 
-	require.Eventually(t, func() bool { return count() == 1 }, time.Second, time.Millisecond)
-	time.Sleep(200 * time.Millisecond)
-	assert.Equal(t, 1, count(), "with nothing due the loop sleeps; it does not poll")
-	close(commit)
-	require.Eventually(t, func() bool { return count() >= 2 }, time.Second, time.Millisecond, "a commit wakes it")
+// runTrialLoop runs s's loop until the test ends: passes hears each pass begin, and the loop takes a commit only while it sleeps.
+func runTrialLoop(t *testing.T, s *dns.Service) (passes <-chan struct{}, commit chan<- struct{}) {
+	began, committed := make(chan struct{}), make(chan struct{})
+	go s.RunTrialLoop(t.Context(), func() <-chan struct{} {
+		select {
+		case began <- struct{}{}:
+		case <-t.Context().Done():
+		}
+		return committed
+	}, slog.New(slog.DiscardHandler))
+	return began, committed
 }
