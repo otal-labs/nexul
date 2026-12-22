@@ -1307,10 +1307,10 @@ func (s *Service) SetPosition(ctx context.Context, id string, position int) (*Ti
 	updated.Position = position
 	// The row keeps seconds, so the frame carries what a fresh read shows.
 	updated.UpdatedAt = s.now().UTC().Truncate(time.Second)
-	updated.Revision++
 	moved := func(at Cell) eventbus.OutboxEvent {
+		updated.Revision = at.Revision
 		return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicPositionChanged, Payload: PositionChangedEvent{
-			TicketID: current.ID, ProjectID: at.ProjectID, Status: at.Status, CategoryID: at.CategoryID, Position: position, UpdatedAt: updated.UpdatedAt, Actor: ActorOf(ctx),
+			TicketID: current.ID, ProjectID: at.ProjectID, Status: at.Status, CategoryID: at.CategoryID, Position: position, Revision: at.Revision, UpdatedAt: updated.UpdatedAt, Actor: ActorOf(ctx),
 		}}
 	}
 	if err := s.repo.SetPosition(ctx, id, position, updated.UpdatedAt, moved); err != nil {

@@ -417,19 +417,25 @@ func (q *Queries) GetTicket(ctx context.Context, id string) (GetTicketRow, error
 }
 
 const getTicketStatusAndCategory = `-- name: GetTicketStatusAndCategory :one
-SELECT status, category_id, project_id FROM tickets WHERE id = ?
+SELECT status, category_id, project_id, revision FROM tickets WHERE id = ?
 `
 
 type GetTicketStatusAndCategoryRow struct {
 	Status     string
 	CategoryID sql.NullString
 	ProjectID  sql.NullString
+	Revision   int64
 }
 
 func (q *Queries) GetTicketStatusAndCategory(ctx context.Context, id string) (GetTicketStatusAndCategoryRow, error) {
 	row := q.db.QueryRowContext(ctx, getTicketStatusAndCategory, id)
 	var i GetTicketStatusAndCategoryRow
-	err := row.Scan(&i.Status, &i.CategoryID, &i.ProjectID)
+	err := row.Scan(
+		&i.Status,
+		&i.CategoryID,
+		&i.ProjectID,
+		&i.Revision,
+	)
 	return i, err
 }
 

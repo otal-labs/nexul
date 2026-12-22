@@ -172,11 +172,13 @@ type FinishedEvent struct {
 	Ticket Ticket `json:"ticket"`
 }
 
-// Cell is the column and category a ticket is ordered within, and the project they belong to.
+// Cell is the column and category a ticket is ordered within, and the project they belong to, as a move there found
+// them; Revision is the ticket's after that move.
 type Cell struct {
 	ProjectID  string
 	Status     Status
 	CategoryID string
+	Revision   int
 }
 
 // PositionChangedEvent is the payload for ticket.position_changed; it carries the place alone, read in the write.
@@ -186,6 +188,7 @@ type PositionChangedEvent struct {
 	Status     Status    `json:"status" jsonschema:"The column the ticket is ordered in, by id."`
 	CategoryID string    `json:"category_id" jsonschema:"The category the ticket is ordered in, by id; empty for none."`
 	Position   int       `json:"position" jsonschema:"Its place there, counted from 0; places may have gaps."`
+	Revision   int       `json:"revision" jsonschema:"The ticket's revision after the move: a copy that takes the place takes this too, or its next save with expected_revision is refused."`
 	UpdatedAt  time.Time `json:"updated_at"`
 	Actor      Actor     `json:"actor,omitzero" jsonschema:"Who moved it: a member, or an automation."`
 }

@@ -396,7 +396,7 @@ func TestTicketsRepo_ListByProjectWithoutBody_ReturnsEmptyBodiesAndNeverSelectsT
 // positionMoved is the event a reorder of id publishes, one per call.
 func positionMoved(id string) func(tickets.Cell) eventbus.OutboxEvent {
 	return func(at tickets.Cell) eventbus.OutboxEvent {
-		return eventbus.OutboxEvent{ID: ids.New(), Topic: tickets.TopicPositionChanged, Payload: tickets.PositionChangedEvent{TicketID: id, ProjectID: at.ProjectID, Status: at.Status, CategoryID: at.CategoryID}}
+		return eventbus.OutboxEvent{ID: ids.New(), Topic: tickets.TopicPositionChanged, Payload: tickets.PositionChangedEvent{TicketID: id, ProjectID: at.ProjectID, Status: at.Status, CategoryID: at.CategoryID, Revision: at.Revision}}
 	}
 }
 
@@ -425,7 +425,10 @@ func TestTicketsRepo_SetPosition_PublishesThePlaceTheWriteFound(t *testing.T) {
 	require.Len(t, payloads, 1)
 	var got tickets.PositionChangedEvent
 	require.NoError(t, json.Unmarshal([]byte(payloads[0]), &got))
-	assert.Equal(t, tickets.Cell{ProjectID: "p-1", Status: created.Status, CategoryID: "c-1"}, tickets.Cell{ProjectID: got.ProjectID, Status: got.Status, CategoryID: got.CategoryID})
+	stored, err := s.Tickets.GetByID(ctx, "t-1")
+	require.NoError(t, err)
+	assert.Equal(t, tickets.Cell{ProjectID: "p-1", Status: created.Status, CategoryID: "c-1", Revision: stored.Revision},
+		tickets.Cell{ProjectID: got.ProjectID, Status: got.Status, CategoryID: got.CategoryID, Revision: got.Revision})
 }
 
 // Two people reorder one column from the same view; the web sends one position call per card, so their calls interleave.
