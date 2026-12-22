@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -113,6 +114,47 @@ func TestStackEnvironment_AWriterRevealsAndEditsTheValues(t *testing.T) {
 	rules, err := f.store.Stacks.GetByID(context.Background(), stackEnv)
 	require.NoError(t, err)
 	assert.Equal(t, qaDatabase, rules.BranchDeployRules[0].Overrides["DATABASE_URL"], "the rule's overrides survive the round trip")
+}
+
+// Two people save one stack from the page as each opened it: the second is refused, or the first one's variable is gone.
+func TestStackEnvironment_ASaveOverANewerOneIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	withStackEnvironment(t, f)
+	routes := stackRoutes(f)
+	read := func() map[string]any {
+		rec := serveAs(routes, uOps, http.MethodGet, "/api/stacks/"+stackEnv, "")
+		require.Equal(t, http.StatusOK, rec.Code)
+		var stack map[string]any
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &stack))
+		stack["expected_updated_at"] = stack["updated_at"]
+		return stack
+	}
+	save := func(stack map[string]any) *httptest.ResponseRecorder {
+		body, err := json.Marshal(stack)
+		require.NoError(t, err)
+		return serveAs(routes, uOps, http.MethodPatch, "/api/stacks/"+stackEnv, string(body))
+	}
+	// The row is older than the second it is saved in, as a page someone has had open is.
+	_, err := f.db.ExecContext(t.Context(), `UPDATE stacks SET updated_at = updated_at - 60 WHERE id = ?`, stackEnv)
+	require.NoError(t, err)
+	first, second := read(), read()
+	first["env"].(map[string]any)["PAYMENT_KEY"] = "k"
+	require.Equal(t, http.StatusOK, save(first).Code)
+
+	second["crash_tickets"] = true
+	refused := save(second)
+	assert.Equal(t, http.StatusConflict, refused.Code, refused.Body.String())
+	assert.Contains(t, refused.Body.String(), "someone else just changed this stack")
+	assert.Equal(t, "k", storedEnv(t, f, stackEnv)["PAYMENT_KEY"])
+
+	again := read()
+	again["crash_tickets"] = true
+	assert.Equal(t, http.StatusOK, save(again).Code)
+	assert.Equal(t, "k", storedEnv(t, f, stackEnv)["PAYMENT_KEY"])
+
+	delete(second, "expected_updated_at")
+	assert.Equal(t, http.StatusOK, save(second).Code, "a client that doesn't say what it read saves as before")
 }
 
 // TestStackEnvironment_RemovingAKeyOrBlankingAValueSticks: an edit replaces the env as sent, so a key left out is gone.

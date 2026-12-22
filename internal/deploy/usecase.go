@@ -890,6 +890,22 @@ func (s *Service) BranchDeploymentsWithHostnames(ctx context.Context, baseStackI
 	return out, nil
 }
 
+// UpdateStackReadAt is UpdateStack for a caller who sends the stack whole as they read it at readAt: it is refused once
+// someone saved it after that, since every field they left alone would go back. A zero readAt skips the check.
+func (s *Service) UpdateStackReadAt(ctx context.Context, stack Stack, readAt time.Time) (*Stack, error) {
+	if !readAt.IsZero() {
+		existing, err := s.loadStack(ctx, stack.ID, permissions.StacksWrite)
+		if err != nil {
+			return nil, fmt.Errorf("update stack %s: %w", stack.ID, err)
+		}
+		// Stored to the second, while the answer to a save carries its fraction.
+		if existing.UpdatedAt.Unix() != readAt.Unix() {
+			return nil, fmt.Errorf("%w: someone else just changed this stack; look at it as it is now and save again", apperrs.ErrConflict)
+		}
+	}
+	return s.UpdateStack(ctx, stack)
+}
+
 // UpdateStack validates and persists a definition change and publishes stack.updated via the outbox.
 func (s *Service) UpdateStack(ctx context.Context, stack Stack) (*Stack, error) {
 	if strings.TrimSpace(stack.ID) == "" {

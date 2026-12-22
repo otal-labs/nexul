@@ -119,12 +119,15 @@ export const useFetchStackDeployHistory = (stackId: string, failedOnly: boolean)
   });
 
 // Every field on Stack is required by the backend's full-replace PATCH (spec: no partial merge), so callers pass
-// the whole record with their change applied, not a partial payload.
+// the whole record with their change applied, not a partial payload; it is refused once someone else saved over what they read.
+const replaceStack = requires("stacks:write", async (stack: Stack) =>
+  (await api.patch<Stack>(`/api/stacks/${stack.id}`, { ...stack, expected_updated_at: stack.updated_at })).data);
+
 // inline: the caller shows a refused secret reference under its field, so the toast would say it twice.
 export const useUpdateStack = ({ inline = false }: { inline?: boolean } = {}) => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("stacks:write", async (stack: Stack) => (await api.patch<Stack>(`/api/stacks/${stack.id}`, stack)).data),
+    mutationFn: replaceStack,
     onSuccess: async (_data, stack) => {
       await client.invalidateQueries({ queryKey: [getStackKey, stack.id] });
       await client.invalidateQueries({ queryKey: [getStacksKey] });
@@ -272,7 +275,7 @@ export const useFetchMachineNetworks = (machine: string, ownNetwork: string) => 
 export const useUpdateStackEnv = ({ quiet = false, inline = false }: { quiet?: boolean; inline?: boolean } = {}) => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("stacks:write", async (stack: Stack) => (await api.patch<Stack>(`/api/stacks/${stack.id}`, stack)).data),
+    mutationFn: replaceStack,
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: [getStackKey] });
       if (!quiet) toast.success("Environment saved");
