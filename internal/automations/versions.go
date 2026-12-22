@@ -141,39 +141,34 @@ func (s *VersionsService) Diff(ctx context.Context, actorID, automationID string
 		return nil, nil, err
 	}
 	active, err = s.repo.Active(ctx, automationID)
-	if err != nil {
-		if !errors.Is(err, apperrs.ErrNotFound) {
-			return nil, nil, fmt.Errorf("get active version for automation %s: %w", automationID, err)
-		}
-		active = nil
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return nil, nil, fmt.Errorf("get active version for automation %s: %w", automationID, err)
 	}
-	pending, perr := s.repo.Pending(ctx, automationID)
-	if perr != nil {
-		if !errors.Is(perr, apperrs.ErrNotFound) {
-			return nil, nil, fmt.Errorf("get pending version for automation %s: %w", automationID, perr)
-		}
-		pending = nil
+	pending, err = s.repo.Pending(ctx, automationID)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return nil, nil, fmt.Errorf("get pending version for automation %s: %w", automationID, err)
 	}
 	return active, pending, nil
 }
 
 // SeedVersion lands shipped code at startup: the first version activates, later ones land pending so an upgrade never silently changes a default's behaviour; ungated.
 func (s *VersionsService) SeedVersion(ctx context.Context, automationID, code, source, message string) (*Version, error) {
+	v := &Version{
+		ID:           ids.New(),
+		AutomationID: automationID,
+		Code:         code,
+		Source:       source,
+		PusherID:     seedPusherID,
+		Message:      message,
+		Status:       VersionPending,
+		CreatedAt:    s.now().UTC(),
+	}
 	active, err := s.repo.Active(ctx, automationID)
 	if err != nil {
 		if !errors.Is(err, apperrs.ErrNotFound) {
 			return nil, fmt.Errorf("get active version for automation %s: %w", automationID, err)
 		}
-		v := &Version{
-			ID:           ids.New(),
-			AutomationID: automationID,
-			Code:         code,
-			Source:       source,
-			PusherID:     seedPusherID,
-			Message:      message,
-			Status:       VersionActive,
-			CreatedAt:    s.now().UTC(),
-		}
+		v.Status = VersionActive
 		if err := s.repo.InsertActive(ctx, v); err != nil {
 			return nil, fmt.Errorf("seed initial version for automation %s: %w", automationID, err)
 		}
@@ -195,16 +190,6 @@ func (s *VersionsService) SeedVersion(ctx context.Context, automationID, code, s
 	}
 	if err == nil && pending.Code == code && pending.Source == source && pending.Message == message {
 		return nil, nil
-	}
-	v := &Version{
-		ID:           ids.New(),
-		AutomationID: automationID,
-		Code:         code,
-		Source:       source,
-		PusherID:     seedPusherID,
-		Message:      message,
-		Status:       VersionPending,
-		CreatedAt:    s.now().UTC(),
 	}
 	if err := s.repo.ReplacePending(ctx, v); err != nil {
 		return nil, fmt.Errorf("land upgrade version for automation %s: %w", automationID, err)

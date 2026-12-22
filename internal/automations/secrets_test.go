@@ -55,7 +55,7 @@ func TestSecretsService_Set(t *testing.T) {
 		require.Len(t, list, 1)
 		assert.Equal(t, "API_KEY", list[0].Name)
 
-		all, err := s.Secrets(context.Background(), "ws-1")
+		all, err := s.AllSecrets(context.Background(), "ws-1")
 		require.NoError(t, err)
 		assert.Equal(t, "sk-123", all["API_KEY"])
 	})
@@ -65,7 +65,7 @@ func TestSecretsService_Set(t *testing.T) {
 		require.NoError(t, s.Set(context.Background(), "owner", "ws-1", "API_KEY", "old"))
 		require.NoError(t, s.Set(context.Background(), "owner", "ws-1", "API_KEY", "new"))
 
-		all, err := s.Secrets(context.Background(), "ws-1")
+		all, err := s.AllSecrets(context.Background(), "ws-1")
 		require.NoError(t, err)
 		assert.Equal(t, "new", all["API_KEY"])
 		list, err := s.List(context.Background(), "owner", "ws-1")
@@ -124,7 +124,7 @@ func TestSecretsService_Secrets(t *testing.T) {
 		repo := newFakeSecretsRepo()
 		require.NoError(t, repo.Set(context.Background(), "ws-1", "API_KEY", "sk-123", time.Now()))
 		s := newTestSecretsService(repo, newFakePerm(nil))
-		all, err := s.Secrets(context.Background(), "ws-1")
+		all, err := s.AllSecrets(context.Background(), "ws-1")
 		require.NoError(t, err)
 		assert.Equal(t, "sk-123", all["API_KEY"])
 	})
@@ -133,7 +133,7 @@ func TestSecretsService_Secrets(t *testing.T) {
 		repo := newErroringSecretsRepo()
 		repo.allErr = errBoom
 		s := newTestSecretsService(repo, newFakePerm(nil))
-		_, err := s.Secrets(context.Background(), "ws-1")
+		_, err := s.AllSecrets(context.Background(), "ws-1")
 		require.ErrorIs(t, err, errBoom)
 	})
 }

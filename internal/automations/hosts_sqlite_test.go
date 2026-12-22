@@ -713,6 +713,9 @@ func TestHostWorkspaceLookup_KeysTheTokenByIDThroughARename(t *testing.T) {
 
 	status, _ = lookup("initech")
 	assert.Equal(t, http.StatusNotFound, status, "an unknown slug")
+	status, body := f.do(t, http.MethodGet, "/api/automation-hosts/self/workspace?slug=%20", jobsCred, nil)
+	assert.Equal(t, http.StatusNotFound, status, "a blank slug")
+	assert.Contains(t, string(body), `no workspace has the slug \"\"`)
 	status, _ = f.do(t, http.MethodGet, "/api/automation-hosts/self/workspace?slug=acme", "nxa_unknown", nil)
 	assert.Equal(t, http.StatusUnauthorized, status, "an unknown credential")
 	status, _ = f.do(t, http.MethodPost, "/api/automation-hosts/self/remove", jobsCred, nil)

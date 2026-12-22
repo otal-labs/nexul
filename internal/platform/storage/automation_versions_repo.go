@@ -28,10 +28,7 @@ func (r *AutomationVersionsRepo) InsertActive(ctx context.Context, v *automation
 			return err
 		}
 		v.Sequence = seq
-		if err := q.InsertAutomationVersion(ctx, insertAutomationVersionParams(v)); err != nil {
-			return classifyWriteErr(err)
-		}
-		return nil
+		return classifyWriteErr(q.InsertAutomationVersion(ctx, insertAutomationVersionParams(v)))
 	})
 }
 
@@ -49,10 +46,7 @@ func (r *AutomationVersionsRepo) ReplacePending(ctx context.Context, v *automati
 		}); err != nil {
 			return fmt.Errorf("discard previous pending version for automation %s: %w", v.AutomationID, err)
 		}
-		if err := q.InsertAutomationVersion(ctx, insertAutomationVersionParams(v)); err != nil {
-			return classifyWriteErr(err)
-		}
-		return nil
+		return classifyWriteErr(q.InsertAutomationVersion(ctx, insertAutomationVersionParams(v)))
 	})
 }
 
@@ -63,7 +57,7 @@ func (r *AutomationVersionsRepo) FillSource(ctx context.Context, versionID, sour
 }
 
 func (r *AutomationVersionsRepo) Activate(ctx context.Context, automationID, versionID string) (*automations.Version, error) {
-	var result *automations.Version
+	var activated *automations.Version
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		count, err := q.CountAutomationVersionForAutomation(ctx, sqlcgen.CountAutomationVersionForAutomationParams{
@@ -90,13 +84,10 @@ func (r *AutomationVersionsRepo) Activate(ctx context.Context, automationID, ver
 		if err != nil {
 			return fmt.Errorf("read activated version %s: %w", versionID, err)
 		}
-		result = toAutomationVersion(row)
+		activated = toAutomationVersion(row)
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return result, nil
+	return activated, err
 }
 
 func (r *AutomationVersionsRepo) Get(ctx context.Context, automationID, versionID string) (*automations.Version, error) {

@@ -64,9 +64,9 @@ func TestRequireAutomation(t *testing.T) {
 		svc, raw := newGatewaySvc(t, "tickets:read", true)
 		var gotActor string
 		next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			aa := AutomationFromCtx(r.Context())
-			require.NotNil(t, aa)
-			gotActor = aa.Automation.CreatedBy
+			a := AutomationFromCtx(r.Context())
+			require.NotNil(t, a)
+			gotActor = a.CreatedBy
 			w.WriteHeader(http.StatusOK)
 		})
 		handler := svc.RequireAutomation(fakeUserAuth, next)

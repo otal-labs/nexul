@@ -28,13 +28,9 @@ func (r *AutomationSecretsRepo) Set(ctx context.Context, workspaceID, name, valu
 		return fmt.Errorf("encrypt secret %s: %w", name, err)
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).SetAutomationSecret(ctx, sqlcgen.SetAutomationSecretParams{
+		return classifyWriteErr(r.q.WithTx(tx).SetAutomationSecret(ctx, sqlcgen.SetAutomationSecretParams{
 			WorkspaceID: workspaceID, Name: name, Value: enc, CreatedAt: now.Unix(), UpdatedAt: now.Unix(),
-		})
-		if err != nil {
-			return classifyWriteErr(err)
-		}
-		return nil
+		}))
 	})
 }
 

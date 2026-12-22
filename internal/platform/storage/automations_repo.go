@@ -30,7 +30,7 @@ func (r *AutomationsRepo) Create(ctx context.Context, a *automations.Automation)
 		if err != nil {
 			return err
 		}
-		err = r.q.WithTx(tx).CreateAutomation(ctx, sqlcgen.CreateAutomationParams{
+		return classifyWriteErr(r.q.WithTx(tx).CreateAutomation(ctx, sqlcgen.CreateAutomationParams{
 			ID:             a.ID,
 			WorkspaceID:    a.WorkspaceID,
 			Name:           a.Name,
@@ -44,15 +44,11 @@ func (r *AutomationsRepo) Create(ctx context.Context, a *automations.Automation)
 			CreatedBy:      a.CreatedBy,
 			TokenHash:      a.TokenHash,
 			TokenPrefix:    a.TokenPrefix,
-			TokenRevokedAt: tokenRevokedAtParam(a.TokenRevokedAt),
-			HostID:         hostIDParam(a.HostID),
+			TokenRevokedAt: nullUnixPtr(a.TokenRevokedAt),
+			HostID:         nullStringPtr(a.HostID),
 			CreatedAt:      a.CreatedAt.Unix(),
 			UpdatedAt:      a.UpdatedAt.Unix(),
-		})
-		if err != nil {
-			return classifyWriteErr(err)
-		}
-		return nil
+		}))
 	})
 }
 
@@ -96,7 +92,10 @@ func (r *AutomationsRepo) ListHealth(ctx context.Context, ids []string, since ti
 	}
 	out := make(map[string]automations.Health, len(rows))
 	for _, row := range rows {
-		h := automations.Health{Runs7d: automations.RunCounts{Total: int(row.RunsTotal), Failed: int(row.RunsFailed)}}
+		h := automations.Health{
+			Runs7d:         automations.RunCounts{Total: int(row.RunsTotal), Failed: int(row.RunsFailed)},
+			PendingVersion: nullableInt(row.PendingSequence),
+		}
 		if row.LastOutcome.Valid {
 			h.LastRun = &automations.LastRun{
 				ID:        row.LastRunID.String,
@@ -104,10 +103,6 @@ func (r *AutomationsRepo) ListHealth(ctx context.Context, ids []string, since ti
 				StartedAt: time.Unix(row.LastStartedAt.Int64, 0).UTC(),
 				Error:     row.LastError.String,
 			}
-		}
-		if row.PendingSequence.Valid {
-			seq := int(row.PendingSequence.Int64)
-			h.PendingVersion = &seq
 		}
 		out[row.ID] = h
 	}
@@ -135,8 +130,8 @@ func (r *AutomationsRepo) Update(ctx context.Context, a *automations.Automation)
 			Scopes:         scopes,
 			TokenHash:      a.TokenHash,
 			TokenPrefix:    a.TokenPrefix,
-			TokenRevokedAt: tokenRevokedAtParam(a.TokenRevokedAt),
-			HostID:         hostIDParam(a.HostID),
+			TokenRevokedAt: nullUnixPtr(a.TokenRevokedAt),
+			HostID:         nullStringPtr(a.HostID),
 			UpdatedAt:      a.UpdatedAt.Unix(),
 			ID:             a.ID,
 		})
@@ -175,33 +170,29 @@ func toAutomationIn(row sqlcgen.Automation, workspaceArchived, creatorInactive b
 
 func toAutomation(row sqlcgen.Automation) (*automations.Automation, error) {
 	a := &automations.Automation{
-		ID:          row.ID,
-		WorkspaceID: row.WorkspaceID,
-		Name:        row.Name,
-		Description: row.Description,
-		Kind:        automations.Kind(row.Kind),
-		Enabled:     row.Enabled != 0,
-		CreatedBy:   row.CreatedBy,
-		TokenHash:   row.TokenHash,
-		TokenPrefix: row.TokenPrefix,
-		CreatedAt:   time.Unix(row.CreatedAt, 0).UTC(),
-		UpdatedAt:   time.Unix(row.UpdatedAt, 0).UTC(),
+		ID:             row.ID,
+		WorkspaceID:    row.WorkspaceID,
+		Name:           row.Name,
+		Description:    row.Description,
+		Kind:           automations.Kind(row.Kind),
+		Enabled:        row.Enabled != 0,
+		CreatedBy:      row.CreatedBy,
+		TokenHash:      row.TokenHash,
+		TokenPrefix:    row.TokenPrefix,
+		TokenRevokedAt: unixPtrFromNull(row.TokenRevokedAt),
+		// NULL is an unplaced automation, which runs on the instance host.
+		HostID:       nullable(row.HostID),
+		ConfigSchema: json.RawMessage(row.ConfigSchema),
+		ConfigValues: json.RawMessage(row.ConfigValues),
+		CreatedAt:    time.Unix(row.CreatedAt, 0).UTC(),
+		UpdatedAt:    time.Unix(row.UpdatedAt, 0).UTC(),
 	}
 	var err error
 	if a.Subscriptions, err = decodeStringList(row.Subscriptions); err != nil {
 		return nil, fmt.Errorf("decode subscriptions for automation %s: %w", a.ID, err)
 	}
-	a.ConfigSchema = json.RawMessage(row.ConfigSchema)
-	a.ConfigValues = json.RawMessage(row.ConfigValues)
 	if a.Scopes, err = decodeStringList(row.Scopes); err != nil {
 		return nil, fmt.Errorf("decode scopes for automation %s: %w", a.ID, err)
-	}
-	if row.HostID.Valid {
-		a.HostID = &row.HostID.String
-	}
-	if row.TokenRevokedAt.Valid {
-		t := time.Unix(row.TokenRevokedAt.Int64, 0).UTC()
-		a.TokenRevokedAt = &t
 	}
 	return a, nil
 }
@@ -223,20 +214,4 @@ func nullableJSON(v json.RawMessage) []byte {
 		return []byte(`{}`)
 	}
 	return v
-}
-
-// tokenRevokedAtParam builds the nullable column sqlc types as sql.NullInt64 from the domain's optional timestamp.
-func tokenRevokedAtParam(t *time.Time) sql.NullInt64 {
-	if t == nil {
-		return sql.NullInt64{}
-	}
-	return sql.NullInt64{Int64: t.Unix(), Valid: true}
-}
-
-// hostIDParam stores an unplaced automation's host as NULL, which the schema reads as the instance host.
-func hostIDParam(id *string) sql.NullString {
-	if id == nil {
-		return sql.NullString{}
-	}
-	return sql.NullString{String: *id, Valid: true}
 }

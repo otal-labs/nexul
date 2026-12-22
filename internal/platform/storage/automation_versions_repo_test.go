@@ -116,10 +116,12 @@ func TestAutomationVersionsRepo_PendingAndActive_NotFound(t *testing.T) {
 	s := newTestStore(t)
 	seedTestAutomation(t, s, "a1")
 
-	_, err := s.AutomationVersions.Pending(context.Background(), "a1")
+	none, err := s.AutomationVersions.Pending(context.Background(), "a1")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
-	_, err = s.AutomationVersions.Active(context.Background(), "a1")
+	assert.Nil(t, none, "the Versions tab shows whatever version it is handed")
+	none, err = s.AutomationVersions.Active(context.Background(), "a1")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	assert.Nil(t, none)
 }
 
 func TestAutomationVersionsRepo_OnePendingOnePerAutomation_Enforced(t *testing.T) {

@@ -351,16 +351,9 @@ func (h *HostsService) remove(ctx context.Context, host *Host) error {
 // Assignments authenticates a host by its credential, records the poll with the version it reported, and returns the
 // enabled automations placed on it, each with its worker's token. A removed host gets errHostRemoved.
 func (h *HostsService) Assignments(ctx context.Context, credential, version string) (Assignments, error) {
-	cred, err := h.authenticate(ctx, credential)
+	host, credHash, err := h.liveHost(ctx, credential)
 	if err != nil {
 		return Assignments{}, err
-	}
-	if cred.Revoked {
-		return Assignments{}, errHostRemoved
-	}
-	host, err := h.repo.GetHost(ctx, cred.HostID)
-	if err != nil {
-		return Assignments{}, fmt.Errorf("get automations host %s: %w", cred.HostID, err)
 	}
 	// A host older than the version report sends none; it keeps the version it enrolled with.
 	version = strings.TrimSpace(version)
@@ -380,7 +373,7 @@ func (h *HostsService) Assignments(ctx context.Context, credential, version stri
 			continue
 		}
 		out.Automations = append(out.Automations, Assignment{
-			ID: a.ID, Name: a.Name, Token: hostToken(h.key, a.ID, cred.Hash, a.TokenHash), WorkspaceID: a.WorkspaceID, Workspace: a.WorkspaceSlug,
+			ID: a.ID, Name: a.Name, Token: hostToken(h.key, a.ID, credHash, a.TokenHash), WorkspaceID: a.WorkspaceID, Workspace: a.WorkspaceSlug,
 		})
 	}
 	return out, nil
@@ -389,12 +382,9 @@ func (h *HostsService) Assignments(ctx context.Context, credential, version stri
 // LookupWorkspace answers a host's token command: the id of the workspace slug names now, and each workspace with
 // automations placed on the host, so the command can refuse a token for a second one. A removed host gets errHostRemoved.
 func (h *HostsService) LookupWorkspace(ctx context.Context, credential, slug string) (HostWorkspaceLookup, error) {
-	cred, err := h.authenticate(ctx, credential)
+	host, _, err := h.liveHost(ctx, credential)
 	if err != nil {
 		return HostWorkspaceLookup{}, err
-	}
-	if cred.Revoked {
-		return HostWorkspaceLookup{}, errHostRemoved
 	}
 	slug = strings.TrimSpace(slug)
 	id, err := h.repo.WorkspaceIDBySlug(ctx, slug)
@@ -403,10 +393,6 @@ func (h *HostsService) LookupWorkspace(ctx context.Context, credential, slug str
 	}
 	if err != nil {
 		return HostWorkspaceLookup{}, fmt.Errorf("look up workspace %s: %w", slug, err)
-	}
-	host, err := h.repo.GetHost(ctx, cred.HostID)
-	if err != nil {
-		return HostWorkspaceLookup{}, fmt.Errorf("get automations host %s: %w", cred.HostID, err)
 	}
 	placed, err := h.placedOn(ctx, host)
 	if err != nil {
@@ -445,19 +431,12 @@ func (h *HostsService) requirePlaceable(ctx context.Context, hostID *string, wor
 // ReportManagers stores the managers a host holds tokens for and how each token fared, replacing what it reported
 // before. A removed host gets errHostRemoved.
 func (h *HostsService) ReportManagers(ctx context.Context, credential string, managers []HostManager) error {
-	cred, err := h.authenticate(ctx, credential)
+	host, _, err := h.liveHost(ctx, credential)
 	if err != nil {
 		return err
-	}
-	if cred.Revoked {
-		return errHostRemoved
 	}
 	if err := validateManagers(managers); err != nil {
 		return err
-	}
-	host, err := h.repo.GetHost(ctx, cred.HostID)
-	if err != nil {
-		return fmt.Errorf("get automations host %s: %w", cred.HostID, err)
 	}
 	slugs := map[string]string{}
 	for _, m := range managers {
@@ -471,7 +450,7 @@ func (h *HostsService) ReportManagers(ctx context.Context, credential string, ma
 		slugs[m.WorkspaceID] = slug
 	}
 	if err := h.repo.SetHostManagers(ctx, host.ID, managers, rejectedEvents(host, managers, slugs)); err != nil {
-		return fmt.Errorf("set automations host %s managers: %w", cred.HostID, err)
+		return fmt.Errorf("set automations host %s managers: %w", host.ID, err)
 	}
 	return nil
 }
@@ -518,16 +497,9 @@ func validateManagers(managers []HostManager) error {
 // RelayLogs writes a host's own log records to the log store, stamped with the host its credential names; nothing in
 // recs says where they came from. A removed host gets errHostRemoved.
 func (h *HostsService) RelayLogs(ctx context.Context, credential string, recs []logging.Record) error {
-	cred, err := h.authenticate(ctx, credential)
+	host, _, err := h.liveHost(ctx, credential)
 	if err != nil {
 		return err
-	}
-	if cred.Revoked {
-		return errHostRemoved
-	}
-	host, err := h.repo.GetHost(ctx, cred.HostID)
-	if err != nil {
-		return fmt.Errorf("get automations host %s: %w", cred.HostID, err)
 	}
 	h.logs.Emit(ctx, logging.Stamp{Source: "automations", Name: host.Name, ID: host.ID, Machine: host.Machine, Version: host.Version}, recs)
 	return nil
@@ -575,7 +547,7 @@ func (h *HostsService) authenticateToken(ctx context.Context, raw string) (*Auto
 	if !a.Runs() {
 		return nil, refusalWhyNotRunning(a)
 	}
-	host, err := h.placement(ctx, a)
+	host, err := h.hostOf(ctx, a.HostID)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return nil, errInvalidToken
 	}
@@ -593,11 +565,6 @@ func (h *HostsService) authenticateToken(ctx context.Context, raw string) (*Auto
 		return nil, errInvalidToken
 	}
 	return a, nil
-}
-
-// placement resolves the host an automation runs on; an unplaced one runs on the instance host.
-func (h *HostsService) placement(ctx context.Context, a *Automation) (*Host, error) {
-	return h.hostOf(ctx, a.HostID)
 }
 
 // hostOf is the host hostID names; nil is the instance host.
@@ -622,6 +589,22 @@ func (h *HostsService) authenticate(ctx context.Context, raw string) (*HostCrede
 		return nil, err
 	}
 	return cred, nil
+}
+
+// liveHost is the host raw is the credential of, with the credential's hash; a removed host gets errHostRemoved.
+func (h *HostsService) liveHost(ctx context.Context, raw string) (*Host, string, error) {
+	cred, err := h.authenticate(ctx, raw)
+	if err != nil {
+		return nil, "", err
+	}
+	if cred.Revoked {
+		return nil, "", errHostRemoved
+	}
+	host, err := h.repo.GetHost(ctx, cred.HostID)
+	if err != nil {
+		return nil, "", fmt.Errorf("get automations host %s: %w", cred.HostID, err)
+	}
+	return host, cred.Hash, nil
 }
 
 func (h *HostsService) disconnect(automationID, reason string) {

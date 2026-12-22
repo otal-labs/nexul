@@ -282,9 +282,7 @@ func (s *Service) SetEnabled(ctx context.Context, actorID, id string, enabled bo
 		return nil, fmt.Errorf("set automation %s enabled: %w", id, err)
 	}
 	// A live connection was handed what the old switch allowed (secrets, events); it reconnects under the new one.
-	if s.conns != nil {
-		s.conns.Disconnect(id, "switched on or off")
-	}
+	s.disconnect(id, "switched on or off")
 	return a, nil
 }
 
@@ -300,7 +298,7 @@ func (s *Service) SetHost(ctx context.Context, actorID, id, hostID string) (*Aut
 	if err != nil {
 		return nil, err
 	}
-	if equalHost(a.HostID, next) {
+	if deref(a.HostID) == deref(next) {
 		return a, nil
 	}
 	if err := s.requirePlaceable(ctx, next, a.WorkspaceID); err != nil {
@@ -311,9 +309,7 @@ func (s *Service) SetHost(ctx context.Context, actorID, id, hostID string) (*Aut
 	if err := s.repo.Update(ctx, a); err != nil {
 		return nil, fmt.Errorf("set automation %s host: %w", id, err)
 	}
-	if s.conns != nil {
-		s.conns.Disconnect(id, "moved to another automations host")
-	}
+	s.disconnect(id, "moved to another automations host")
 	return a, nil
 }
 
@@ -349,13 +345,6 @@ func (s *Service) requirePlaceable(ctx context.Context, hostID *string, workspac
 	return s.hosts.requirePlaceable(ctx, hostID, workspaceID)
 }
 
-func equalHost(a, b *string) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return *a == *b
-}
-
 // UpdateConfigValues' schema validation is the SDK's job, not this one's.
 func (s *Service) UpdateConfigValues(ctx context.Context, actorID, id string, values json.RawMessage) (*Automation, error) {
 	if !json.Valid(values) {
@@ -386,9 +375,7 @@ func (s *Service) Delete(ctx context.Context, actorID, id string) error {
 	if err := s.repo.Delete(ctx, id); err != nil {
 		return fmt.Errorf("delete automation %s: %w", id, err)
 	}
-	if s.conns != nil {
-		s.conns.Disconnect(id, "automation deleted")
-	}
+	s.disconnect(id, "automation deleted")
 	return nil
 }
 
@@ -413,9 +400,7 @@ func (s *Service) MintToken(ctx context.Context, actorID, id string) (*Automatio
 		return nil, "", fmt.Errorf("mint token for automation %s: %w", id, err)
 	}
 	// A rotation is usually a response to a leaked credential — a live dial-in on the old token must not outlive it.
-	if s.conns != nil {
-		s.conns.Disconnect(id, "token rotated")
-	}
+	s.disconnect(id, "token rotated")
 	return a, raw, nil
 }
 
@@ -434,15 +419,13 @@ func (s *Service) RevokeToken(ctx context.Context, actorID, id string) (*Automat
 	if err := s.repo.Update(ctx, a); err != nil {
 		return nil, fmt.Errorf("revoke token for automation %s: %w", id, err)
 	}
-	if s.conns != nil {
-		s.conns.Disconnect(id, "token revoked")
-	}
+	s.disconnect(id, "token revoked")
 	return a, nil
 }
 
 // SyncFromCode overwrites the code-declared surface at dial-in; ungated since the caller already is the automation.
 func (s *Service) SyncFromCode(ctx context.Context, id, name, description string, subscriptions []string, configSchema json.RawMessage) (*Automation, error) {
-	a, err := s.getByID(ctx, id)
+	a, err := getByID(ctx, s.repo, id)
 	if err != nil {
 		return nil, err
 	}
@@ -469,11 +452,18 @@ func (s *Service) SyncFromCode(ctx context.Context, id, name, description string
 	return a, nil
 }
 
-func (s *Service) getByID(ctx context.Context, id string) (*Automation, error) {
+// disconnect drops an automation's live connection, if it has one.
+func (s *Service) disconnect(id, reason string) {
+	if s.conns != nil {
+		s.conns.Disconnect(id, reason)
+	}
+}
+
+func getByID(ctx context.Context, repo Repo, id string) (*Automation, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("%w: automation id is required", apperrs.ErrInvalid)
 	}
-	a, err := s.repo.Get(ctx, id)
+	a, err := repo.Get(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("get automation %s: %w", id, err)
 	}
@@ -491,12 +481,9 @@ func (s *Service) require(ctx context.Context, actorID, workspaceID string, acti
 
 // requireOn reads automationID and checks action in the workspace it belongs to.
 func requireOn(ctx context.Context, perm PermissionGate, repo Repo, actorID, automationID string, action permissions.Action) (*Automation, error) {
-	if strings.TrimSpace(automationID) == "" {
-		return nil, fmt.Errorf("%w: automation id is required", apperrs.ErrInvalid)
-	}
-	a, err := repo.Get(ctx, automationID)
+	a, err := getByID(ctx, repo, automationID)
 	if err != nil {
-		return nil, fmt.Errorf("get automation %s: %w", automationID, err)
+		return nil, err
 	}
 	if err := requirePermission(ctx, perm, actorID, a.WorkspaceID, action); err != nil {
 		return nil, err

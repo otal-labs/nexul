@@ -44,16 +44,12 @@ func (r *AutomationRunsRepo) Settle(ctx context.Context, run *automations.Run, c
 }
 
 func createAutomationRun(ctx context.Context, q *sqlcgen.Queries, run *automations.Run) error {
-	err := q.CreateAutomationRun(ctx, sqlcgen.CreateAutomationRunParams{
+	return classifyWriteErr(q.CreateAutomationRun(ctx, sqlcgen.CreateAutomationRunParams{
 		ID: run.ID, AutomationID: run.AutomationID, EventTopic: run.EventTopic, EventID: run.EventID,
 		Outcome: string(run.Outcome), Error: run.Error,
 		StartedAt: run.StartedAt.Unix(), FinishedAt: run.FinishedAt.Unix(), DurationMs: int64(run.DurationMS),
 		Logs: run.Logs, CreatedAt: run.CreatedAt.Unix(),
-	})
-	if err != nil {
-		return classifyWriteErr(err)
-	}
-	return nil
+	}))
 }
 
 func (r *AutomationRunsRepo) Get(ctx context.Context, id string) (*automations.Run, error) {
@@ -72,11 +68,7 @@ func (r *AutomationRunsRepo) ListByAutomation(ctx context.Context, automationID 
 	if err != nil {
 		return nil, fmt.Errorf("list automation runs for %s: %w", automationID, err)
 	}
-	var out []automations.Run
-	for _, row := range rows {
-		out = append(out, toAutomationRun(row))
-	}
-	return out, nil
+	return toAutomationRuns(rows), nil
 }
 
 func (r *AutomationRunsRepo) ListFailedByAutomation(ctx context.Context, automationID string, limit int) ([]automations.Run, error) {
@@ -86,11 +78,7 @@ func (r *AutomationRunsRepo) ListFailedByAutomation(ctx context.Context, automat
 	if err != nil {
 		return nil, fmt.Errorf("list failed automation runs for %s: %w", automationID, err)
 	}
-	var out []automations.Run
-	for _, row := range rows {
-		out = append(out, toAutomationRun(row))
-	}
-	return out, nil
+	return toAutomationRuns(rows), nil
 }
 
 func (r *AutomationRunsRepo) DeleteOlderThan(ctx context.Context, before time.Time, limit int) (int64, error) {
@@ -109,6 +97,14 @@ func (r *AutomationRunsRepo) DeleteOlderThan(ctx context.Context, before time.Ti
 		return nil
 	})
 	return n, err
+}
+
+func toAutomationRuns(rows []sqlcgen.AutomationRun) []automations.Run {
+	var out []automations.Run
+	for _, row := range rows {
+		out = append(out, toAutomationRun(row))
+	}
+	return out
 }
 
 func toAutomationRun(row sqlcgen.AutomationRun) automations.Run {
@@ -134,15 +130,11 @@ func (r *AutomationRunsRepo) SaveStep(ctx context.Context, automationID, eventID
 		if err := trimAutomationSteps(ctx, q, automationID, eventID); err != nil {
 			return err
 		}
-		err = q.SaveAutomationStep(ctx, sqlcgen.SaveAutomationStepParams{
+		return classifyWriteErr(q.SaveAutomationStep(ctx, sqlcgen.SaveAutomationStepParams{
 			AutomationID: automationID, EventID: eventID, Name: s.Name, RunID: s.RunID, Status: string(s.Status),
 			Result: string(s.Result), Error: s.Error, Attempts: int64(s.Attempts),
 			StartedAt: s.StartedAt.UnixMilli(), FinishedAt: s.FinishedAt.UnixMilli(),
-		})
-		if err != nil {
-			return classifyWriteErr(err)
-		}
-		return nil
+		}))
 	})
 }
 
