@@ -44,7 +44,7 @@ func TestShellExecutor_Build_ContainerEnvReachesTheContainersAndNoBuild(t *testi
 				// The compose file was in another folder then, and a container keeps data of its own that nobody else may read.
 				elsewhere, data := filepath.Join(checkout, "deploy", ".env"), filepath.Join(checkout, "data")
 				require.NoError(t, os.MkdirAll(filepath.Dir(elsewhere), 0o755))
-				require.NoError(t, os.WriteFile(elsewhere, []byte(envMark+"A=1\n"+containerEnvMark+"NEXUL_STACK_TOKEN=nxst_older\n"), 0o600))
+				require.NoError(t, os.WriteFile(elsewhere, []byte("A=1\n"+containerEnvMark+"NEXUL_STACK_TOKEN=nxst_older\n"), 0o600))
 				require.NoError(t, os.Mkdir(data, 0o000))
 				t.Cleanup(func() { _ = os.Chmod(data, 0o755) }) //nolint:errcheck,gosec // so the test's folder can be removed
 				built, started := "", false
@@ -73,7 +73,7 @@ func TestShellExecutor_Build_ContainerEnvReachesTheContainersAndNoBuild(t *testi
 				require.Equal(t, DeployStatusHealthy, rec.last().Status, rec.last().Error)
 				require.NotEmpty(t, built)
 				assert.NotContains(t, built, "nxst_", "a build sees no token, this deploy's or an earlier one's")
-				assert.Contains(t, built, "A=1", "and everything else in a .env stays")
+				assert.Contains(t, built, "A=1", "and everything else in a .env of the repository stays")
 				assert.True(t, started, "its containers start with it")
 				assert.NotContains(t, rec.logText(LogPhaseDeploy)+rec.logText(LogPhaseBuild), theToken)
 				if strategy != "compose" {

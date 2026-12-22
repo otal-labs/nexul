@@ -190,3 +190,58 @@ func TestClient_startJob_TheNextJobWaitsForTheCancelledOneToReturn(t *testing.T)
 	assert.Equal(t, "d-1 returned", <-started)
 	assert.Equal(t, "d-2", <-started)
 }
+
+// TestCheckout_LeavesNoEarlierDeploysVariables: a stack that deployed a compose file builds a Dockerfile now, whose image
+// may copy the whole folder.
+func TestCheckout_LeavesNoEarlierDeploysVariables(t *testing.T) {
+	h := newGitHost(t)
+	require.NoError(t, os.WriteFile(filepath.Join(h.src, ".env"), []byte("SHIPPED=1\n"), 0o600))
+	h.commit("two")
+	require.NoError(t, h.build(t.Context()))
+	h.req.Env = map[string]string{"DB_PASSWORD": "s3cret"}
+	for _, compose := range []string{"docker-compose.yml", "deploy/docker-compose.yml"} {
+		h.req.ComposePath = compose
+		require.NoError(t, writeComposeEnv(h.checkout, h.req))
+	}
+	theirs, data := filepath.Join(h.checkout, "web", ".env"), filepath.Join(h.checkout, "data")
+	require.NoError(t, os.MkdirAll(filepath.Dir(theirs), 0o755)) //nolint:gosec // a test folder
+	require.NoError(t, os.WriteFile(theirs, []byte("BY_HAND=1\n"), 0o600))
+	require.NoError(t, os.Mkdir(data, 0o000))
+	t.Cleanup(func() { _ = os.Chmod(data, 0o700) }) //nolint:errcheck,gosec // so the test's folder can be removed
+
+	h.commit("three")
+	require.NoError(t, h.build(t.Context()))
+	h.requireCheckedOut("three")
+	shipped, err := os.ReadFile(filepath.Join(h.checkout, ".env"))
+	require.NoError(t, err)
+	assert.Equal(t, "SHIPPED=1\n", string(shipped), "the repository's own is back")
+	assert.NoFileExists(t, filepath.Join(h.checkout, "deploy", ".env"))
+	assert.FileExists(t, theirs, "one a person made stays")
+}
+
+// TestEachEnvFile_PassesByWhatItMayNotReadAndWhatGoesMeanwhile: a container has a private .env of its own in a mounted
+// folder, and another deletes a folder while the runner is looking.
+func TestEachEnvFile_PassesByWhatItMayNotReadAndWhatGoesMeanwhile(t *testing.T) {
+	checkout := t.TempDir()
+	write := func(name, text string, mode os.FileMode) string {
+		path := filepath.Join(checkout, name, ".env")
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755)) //nolint:gosec // a test folder
+		require.NoError(t, os.WriteFile(path, []byte(text), mode))
+		return path
+	}
+	private := write("data", "THEIRS=1\n", 0o000)
+	write("a", envMark+"KEY=value\n", 0o600)
+	write("b", envMark+"KEY=value\n", 0o600)
+	last := write("z", envMark+"KEY=value\n", 0o600)
+	e := newTestExecutor(nil)
+	require.NoError(t, e.eachEnvFile(checkout, func(path string) error {
+		if filepath.Base(filepath.Dir(path)) == "a" {
+			require.NoError(t, os.RemoveAll(filepath.Join(checkout, "b")))
+		}
+		return forgetVariables(path)
+	}))
+	assert.NoFileExists(t, last, "the walk goes on after a folder that is gone")
+	assert.FileExists(t, private)
+	require.NoError(t, writeComposeEnv(filepath.Dir(private), DeployRequestedEvent{ComposePath: "docker-compose.yml"}))
+	require.NoError(t, e.eachEnvFile(filepath.Join(checkout, "never"), forgetVariables))
+}
