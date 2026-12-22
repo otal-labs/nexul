@@ -30,6 +30,7 @@ func (h *Handler) bootstrapStatus(w http.ResponseWriter, r *http.Request) {
 		"instance_url":       st.InstanceURL,
 		"local":              h.svc.cfg.Local,
 		"passkeys":           h.svc.PasskeysAvailable(h.spaOrigin(r)),
+		"github_permissions": gitHubAppPermissions,
 	})
 }
 

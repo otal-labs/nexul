@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SetupFlow } from "@/components/setup/SetupFlow";
@@ -109,7 +109,9 @@ describe("SetupFlow", () => {
   it("shows the GitHub step creating the App on GitHub first, and an existing App with the instance URL fixed once on the domain", async () => {
     const user = userEvent.setup();
     withPass();
-    renderFlow({ configured: false, setup_open: true, instance_url: window.location.origin });
+    const status: BootstrapStatus = { configured: false, setup_open: true, instance_url: window.location.origin, github_permissions: { checks: "read", issues: "write" } };
+    mocks.get.mockResolvedValue({ data: status });
+    renderFlow(status);
 
     expect(screen.getByRole("heading", { name: /connect a github app/i })).toBeInTheDocument();
     expect(screen.getByRole("status", { name: "Step 3 of 3" })).toBeInTheDocument();
@@ -117,5 +119,11 @@ describe("SetupFlow", () => {
     await user.click(screen.getByRole("radio", { name: /use an existing app/i }));
     expect(screen.queryByRole("textbox", { name: /instance url/i })).not.toBeInTheDocument();
     expect(screen.getByText(`${window.location.origin}/auth/callback`)).toBeInTheDocument();
+    expect(screen.getByText(`${window.location.origin}/auth/connectors/github/callback`)).toBeInTheDocument();
+    await screen.findByText("Checks");
+    expect(within(screen.getByRole("list", { name: "Repository permissions" })).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+      "Checks · to show a pull request's checksread",
+      "Issues · to sync them with ticketsread and write",
+    ]);
   });
 });

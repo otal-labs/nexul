@@ -35,6 +35,9 @@ type GitHubManifestStore interface {
 
 const manifestTTL = 15 * time.Minute
 
+// gitHubAppPermissions is what an App needs: the manifest asks for it, and setup lists it to whoever registers one by hand.
+var gitHubAppPermissions = map[string]string{"checks": "read", "contents": "read", "issues": "write", "pull_requests": "write", "repository_hooks": "write"}
+
 // StartGitHubManifest binds registration to the exact setup pass, rather than the shared setup identity.
 func (s *Service) StartGitHubManifest(ctx context.Context, callerID, pass string) (map[string]any, error) {
 	if err := s.requireManifestSetup(ctx, callerID, pass); err != nil {
@@ -64,7 +67,7 @@ func (s *Service) StartGitHubManifest(ctx context.Context, callerID, pass string
 			"callback_urls":   []string{base + "/auth/callback", base + "/auth/connectors/github/callback"},
 			"hook_attributes": map[string]any{"url": base + "/hooks/github", "active": false},
 			"public":          true, "request_oauth_on_install": true,
-			"default_permissions": map[string]string{"checks": "read", "contents": "read", "issues": "write", "pull_requests": "write", "repository_hooks": "write"},
+			"default_permissions": gitHubAppPermissions,
 		},
 	}, nil
 }
