@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { Controller, useForm } from "react-hook-form";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { ActionSwitch } from "@/components/action/ActionSwitch";
@@ -12,6 +12,11 @@ import { useFetchProjectRepos } from "@/hooks/ProjectHooks";
 import type { DocsMirror } from "@/models/DocsMirror";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
+interface DocsMirrorFields {
+  repository: string;
+  path: string;
+}
+
 interface ProjectDocsMirrorCardProps {
   projectId: string;
 }
@@ -23,7 +28,7 @@ const pushState = (m: DocsMirror | null | undefined) => {
   return `Pushed ${m.pushed_docs} ${m.pushed_docs === 1 ? "doc" : "docs"} to ${m.branch} ${formatRelativeTime(m.pushed_at)}`;
 };
 
-// The fields stay uncontrolled: the form is read when the switch or Save is pressed, so no draft state mirrors them.
+// The switch and Save both send the fields as they stand.
 export const ProjectDocsMirrorCard = ({ projectId }: ProjectDocsMirrorCardProps) => {
   const action = useActionState({ permission: "docs:publish", projectId, verb: "mirror docs to git" });
   const { data: mirror } = useFetchDocsMirror(projectId, action.state !== "hidden");
@@ -31,13 +36,23 @@ export const ProjectDocsMirrorCard = ({ projectId }: ProjectDocsMirrorCardProps)
   const save = useSaveDocsMirror(projectId);
   const sync = useSyncDocsMirror(projectId);
   const remove = useDeleteDocsMirror(projectId);
-  const form = useRef<HTMLFormElement>(null);
+  const names = (repos ?? []).map((r) => `${r.owner}/${r.name}`);
+  const form = useForm<DocsMirrorFields>({
+    values: { repository: mirror?.repository ?? names[0] ?? "", path: mirror?.path ?? "docs/nexul" },
+    resetOptions: { keepDirtyValues: true },
+  });
   if (action.state === "hidden") return null;
 
-  const names = (repos ?? []).map((r) => `${r.owner}/${r.name}`);
   const submit = (enabled: boolean) => {
-    const f = new FormData(form.current ?? undefined);
-    save.mutate({ repository: String(f.get("repository") ?? ""), path: String(f.get("path") ?? ""), enabled });
+    const sent = { ...form.getValues() };
+    save.mutate({ ...sent, enabled }, {
+      onSuccess: () => {
+        // A field typed in since stays unsaved.
+        for (const name of ["repository", "path"] as const) {
+          if (form.getValues(name) === sent[name]) form.resetField(name, { defaultValue: sent[name] });
+        }
+      },
+    });
   };
 
   return (
@@ -63,24 +78,30 @@ export const ProjectDocsMirrorCard = ({ projectId }: ProjectDocsMirrorCardProps)
         </div>
       }
     >
-      <form ref={form} key={`${mirror?.repository}-${mirror?.path}`} onSubmit={(e) => e.preventDefault()}>
+      <form onSubmit={(e) => e.preventDefault()}>
         <SettingsRows>
           <SettingsRow label="Repository" description={names.length === 0 ? "Attach a repository first." : undefined}>
-            <Select name="repository" defaultValue={mirror?.repository ?? names[0]} disabled={names.length === 0}>
-              <SelectTrigger aria-label="Repository" className="w-56">
-                <SelectValue placeholder="Pick a repository" />
-              </SelectTrigger>
-              <SelectContent>
-                {names.map((n) => (
-                  <SelectItem key={n} value={n} className="font-mono text-xs">
-                    {n}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Controller
+              control={form.control}
+              name="repository"
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange} disabled={names.length === 0}>
+                  <SelectTrigger aria-label="Repository" className="w-56" onBlur={field.onBlur}>
+                    <SelectValue placeholder="Pick a repository" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {names.map((n) => (
+                      <SelectItem key={n} value={n} className="font-mono text-xs">
+                        {n}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
           </SettingsRow>
           <SettingsRow label="Folder" description="Replaced on every push." htmlFor="docs-mirror-path">
-            <Input id="docs-mirror-path" name="path" defaultValue={mirror?.path ?? "docs/nexul"} className="w-56 font-mono text-xs" />
+            <Input id="docs-mirror-path" {...form.register("path")} className="w-56 font-mono text-xs" />
           </SettingsRow>
           <SettingsRow
             label="Mirror docs"

@@ -136,7 +136,7 @@ const tooltipJoinedVariable = {
 
 // A key that changes with every save rebuilds the form under it, and what someone is typing there is gone.
 const keyedByContent = {
-  selector: `JSXAttribute[name.name="key"] :matches(MemberExpression[property.name=/^(updated_at|settings_version|body|summary|edited|config_schema|config_values|mention_chip_template)$/]:not(MemberExpression > MemberExpression.object), CallExpression[callee.object.name="JSON"])`,
+  selector: `JSXOpeningElement[name.name="form"] > JSXAttribute[name.name="key"], JSXAttribute[name.name="key"] :matches(MemberExpression[property.name=/^(updated_at|settings_version|body|summary|edited|config_schema|config_values|mention_chip_template)$/]:not(MemberExpression > MemberExpression.object), CallExpression[callee.object.name="JSON"])`,
   message: "Don't key by a record's content: anyone's save would drop unsaved typing. Use useDraftText for one text field, values with keepDirtyValues for a form.",
 };
 // Defaults are read once, so a record edited over them saves back what it was when the form opened.

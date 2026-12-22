@@ -35,7 +35,7 @@ export const PairingDefaultsForm = ({ defaults, onSaved }: PairingDefaultsFormPr
   const update = useUpdatePairingDefaults();
   const modelComputer = useModelComputerId();
   const form = useForm<PairingDefaultsFormData>({ defaultValues: formValues(defaults), resolver: zodResolver(PairingDefaultsFormSchema) });
-  useAutoSaveForm(form, async (values) => formValues(await update.mutateAsync(values)), onSaved);
+  useAutoSaveForm(form, formValues(defaults), async (values) => formValues(await update.mutateAsync(values)), onSaved);
 
   return (
     <div className="@container divide-y divide-border rounded-lg border border-border px-4">
