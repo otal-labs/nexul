@@ -19,6 +19,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 // shellGate holds, per person, what they hold on machine m-1; a person it does not name can't see it.
@@ -336,6 +337,39 @@ func TestMachineShell_AQueuedCommandIsCheckedAgainAtTheFront(t *testing.T) {
 	f.svc.DrainShells()
 	assert.Equal(t, shelljob.Cancelled, f.jobs.job(queued.ID).Status)
 	assert.Equal(t, "access revoked", f.jobs.job(queued.ID).Error)
+}
+
+// TestMachineShell_LosingRunCommandsStopsWhatRuns: whoever loses Run commands on a machine, or their account, loses the
+// commands they have running there too; someone who still holds it keeps theirs, and nothing is read while none runs.
+func TestMachineShell_LosingRunCommandsStopsWhatRuns(t *testing.T) {
+	for name, lose := range map[string]func(*testing.T, machineShellFixture, *wake.Broadcast){
+		"the rule goes": func(_ *testing.T, f machineShellFixture, changed *wake.Broadcast) {
+			f.gate.set("ops", permissions.MachinesSee)
+			changed.Notify()
+		},
+		"the account closes": func(t *testing.T, f machineShellFixture, _ *wake.Broadcast) {
+			require.NoError(t, f.svc.HandleAccountClosed(t.Context(), eventbus.Event{Topic: "account.disabled", Payload: []byte(`{"account_id":"ops"}`)}))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newMachineShellFixture(t)
+			f.gate.set("sam", permissions.MachinesSee, permissions.MachinesShell)
+			var changed wake.Broadcast
+			go f.svc.RunShellAccess(t.Context(), changed.Next)
+			theirs, err := f.svc.RunCommand(as("ops"), "r-edge", shelljob.Input{Command: "sleep 99"})
+			require.NoError(t, err)
+			f.waitStarted(t)
+			others, err := f.svc.RunCommand(as("sam"), "r-edge", shelljob.Input{Command: "sleep 99"})
+			require.NoError(t, err)
+			f.waitStarted(t)
+
+			lose(t, f, &changed)
+
+			require.Eventually(t, func() bool { return f.jobs.job(theirs.ID).Status == shelljob.Cancelled }, 5*time.Second, 5*time.Millisecond)
+			assert.Equal(t, "access revoked", f.jobs.job(theirs.ID).Error)
+			assert.Equal(t, shelljob.Running, f.jobs.job(others.ID).Status)
+		})
+	}
 }
 
 func TestMachineShell_AComputersCommandIsNotAMachines(t *testing.T) {

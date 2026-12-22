@@ -10,6 +10,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/opensocket"
 )
 
 type ctxKey string
@@ -189,7 +190,11 @@ func (s *Service) authenticate(r *http.Request, token string) (*User, *Session, 
 	return user, ses, nil, err
 }
 
-// RequireWS guards a WS endpoint: a browser can't set Authorization on a WS upgrade, so the SPA uses a query param.
+// Sockets is the open sockets RequireWS let through, for the composition root to say what ends one.
+func (s *Service) Sockets() *opensocket.Registry { return &s.sockets }
+
+// RequireWS guards a WS endpoint and holds its socket: opensocket.Accept opens one only under it. A browser can't set
+// Authorization on a WS upgrade, so the SPA uses a query param.
 func (s *Service) RequireWS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.cfg.Users == nil {
@@ -206,15 +211,20 @@ func (s *Service) RequireWS(next http.Handler) http.Handler {
 			httpx.WriteError(w, apperrs.ErrUnauthorized)
 			return
 		}
+		// A setup pass is neither, and holds no socket's credential.
 		credential := ""
 		switch {
 		case ses != nil:
-			credential = sessionCredential(ses.ID)
+			credential = ses.ID
 		case pat != nil:
-			credential = tokenCredential(pat.ID)
+			credential = pat.ID
 		}
-		ctx, release := s.sockets.hold(withPrincipal(r.Context(), user, ses), user.ID, credential)
+		ctx, release := s.sockets.Hold(withPrincipal(r.Context(), user, ses), credential)
 		defer release()
+		if ctx.Err() != nil {
+			httpx.WriteError(w, apperrs.ErrUnauthorized)
+			return
+		}
 		if pat != nil {
 			ctx = context.WithValue(ctx, tokenCtxKey, pat)
 		}
@@ -231,16 +241,4 @@ func (s *Service) socketCredential(r *http.Request) (string, bool) {
 	}
 	token := strings.TrimSpace(q.Get("token"))
 	return token, token != ""
-}
-
-// CredentialID is the id of the session or token the request came in on, for a holder that must end when it does,
-// such as a live socket; "" for a setup pass.
-func CredentialID(ctx context.Context) string {
-	if ses := SessionFromCtx(ctx); ses != nil {
-		return ses.ID
-	}
-	if pat := tokenFromCtx(ctx); pat != nil {
-		return pat.ID
-	}
-	return ""
 }

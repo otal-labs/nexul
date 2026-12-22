@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/opensocket"
 )
 
 // Frame is the wire shape pushed to browser clients. The SPA parses
@@ -33,19 +34,6 @@ const sendBuffer = 64
 // the check's ctx carries them as the actor, and one frame's checks run on one goroutine.
 type Audience func(topic string, payload any) func(ctx context.Context) bool
 
-// Socket names who holds one open socket and the session or token they opened it with.
-type Socket struct {
-	UserID     string
-	Credential string
-}
-
-type credentialKey struct{}
-
-// WithCredential names the session or token a socket is opened with, so Drop can close it when that ends.
-func WithCredential(ctx context.Context, credential string) context.Context {
-	return context.WithValue(ctx, credentialKey{}, credential)
-}
-
 // Hub manages browser WS connections and pushes each frame to the ones its audience allows.
 type Hub struct {
 	log      *slog.Logger
@@ -53,15 +41,13 @@ type Hub struct {
 	clients  map[*client]struct{}
 	sockets  map[string]int
 	audience Audience
-	before   func(context.Context)
 	gone     func(userID string)
 }
 
 type client struct {
-	ws         *websocket.Conn
-	userID     string
-	credential string
-	send       chan []byte
+	ws     *opensocket.Conn
+	userID string
+	send   chan []byte
 }
 
 // New wires a hub. A nil logger defaults to slog.Default().
@@ -72,42 +58,9 @@ func New(logger *slog.Logger) *Hub {
 	return &Hub{log: logger, clients: make(map[*client]struct{}), sockets: map[string]int{}}
 }
 
-// SetBeforeFrame wires what runs before each frame is sent to anyone, such as closing the sockets whose sign-in ended.
-func (h *Hub) SetBeforeFrame(before func(context.Context)) {
-	h.before = before
-}
-
 // SetGone wires what hears of a person whose last socket closed.
 func (h *Hub) SetGone(gone func(userID string)) {
 	h.gone = gone
-}
-
-// Sockets lists who holds each open socket.
-func (h *Hub) Sockets() []Socket {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	out := make([]Socket, 0, len(h.clients))
-	for c := range h.clients {
-		out = append(out, Socket{UserID: c.userID, Credential: c.credential})
-	}
-	return out
-}
-
-// Drop closes every socket ended accepts and returns how many; a browser reconnects, and is refused at sign-in.
-func (h *Hub) Drop(ended func(Socket) bool) int {
-	h.mu.Lock()
-	var drop []*client
-	for c := range h.clients {
-		if ended(Socket{UserID: c.userID, Credential: c.credential}) {
-			drop = append(drop, c)
-		}
-	}
-	h.mu.Unlock()
-	for _, c := range drop {
-		h.remove(c)
-		_ = c.ws.CloseNow() //nolint:errcheck // the read loop sees the close and ends the connection
-	}
-	return len(drop)
 }
 
 // SetAudience wires the per-socket check every frame passes; unset, no socket receives any frame.
@@ -116,16 +69,15 @@ func (h *Hub) SetAudience(a Audience) {
 }
 
 // ServeHTTP upgrades a browser connection and pushes to it until it closes.
-// Authentication is the caller's job (mount behind a RequireWS-style guard that attaches the actor).
+// Authentication is the caller's job: mount it behind RequireWS, which holds the socket, with the actor attached.
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	conn, err := websocket.Accept(w, r, nil)
+	conn, err := opensocket.Accept(w, r, opensocket.EachFrameChecked)
 	if err != nil {
 		h.log.Warn("browser ws upgrade failed", "error", err)
 		return
 	}
 	actor, _ := identity.ActorFromCtx(r.Context())
-	credential, _ := r.Context().Value(credentialKey{}).(string)
-	c := &client{ws: conn, userID: actor.ID, credential: credential, send: make(chan []byte, sendBuffer)}
+	c := &client{ws: conn, userID: actor.ID, send: make(chan []byte, sendBuffer)}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	logging.Go(h.log, "live write loop", func() { h.writeLoop(ctx, c) })
@@ -148,9 +100,6 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *Hub) Publish(ctx context.Context, topic string, payload any) error {
 	if h.audience == nil {
 		return nil
-	}
-	if h.before != nil {
-		h.before(ctx)
 	}
 	data, err := jsonx.Marshal(Frame{Topic: topic, Type: "event", Payload: payload})
 	if err != nil {

@@ -95,6 +95,9 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 		runnerSvc.WithLogs(logstore.New(logstore.Config{URL: cfg.LogsURL, Email: cfg.LogsEmail, Password: cfg.LogsPassword}))
 	}
 	svc.computers.svc.Store(runnerSvc)
+	logging.Loop(ctx, logger, "runnerSvc.RunShellAccess", func(ctx context.Context) {
+		runnerSvc.RunShellAccess(ctx, store.CommitsTo(storage.AccessPeopleWrites...).Next)
+	})
 	// `nexul install` enrolls the bundled runner from this file; it goes away once that runner is enrolled.
 	if err := runnerSvc.WriteInstanceEnrollment(ctx); err != nil {
 		fail(fmt.Errorf("write instance runner enrollment: %w", err))

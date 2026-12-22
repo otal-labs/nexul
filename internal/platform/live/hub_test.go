@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/opensocket/opensockettest"
 )
 
 func testLogger() *slog.Logger {
@@ -26,9 +27,7 @@ func testLogger() *slog.Logger {
 // read loop until the client disconnects, so Close is how tests end it.
 func serveHub(t *testing.T, hub *Hub) *httptest.Server {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hub.ServeHTTP(w, r)
-	}))
+	srv := httptest.NewServer(opensockettest.Hold(hub))
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -120,10 +119,10 @@ func TestHub_AudienceKeepsAFrameFromSocketsItRefuses(t *testing.T) {
 			return topic == "public" || actor.ID == "alice"
 		}
 	})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(opensockettest.Hold(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := identity.WithActor(r.Context(), identity.Actor{ID: r.URL.Query().Get("user")})
 		hub.ServeHTTP(w, r.WithContext(ctx))
-	}))
+	})))
 	t.Cleanup(srv.Close)
 	dial := func(user string) *websocket.Conn {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -231,22 +230,28 @@ func TestHub_Publish_ASocketThatStopsReadingHoldsUpNobody(t *testing.T) {
 	assert.Len(t, hub.clients, 1, "the stalled socket was dropped")
 }
 
-// serveAs serves hub to sockets that name their person and credential in the query, and dials them.
-func serveAs(t *testing.T, hub *Hub) func(user, credential string) *websocket.Conn {
+// openSockets is how many sockets hub knows.
+func openSockets(hub *Hub) int {
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	return len(hub.clients)
+}
+
+// serveAs serves hub to sockets that name their person in the query, and dials them.
+func serveAs(t *testing.T, hub *Hub) func(user string) *websocket.Conn {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := identity.WithActor(r.Context(), identity.Actor{ID: r.URL.Query().Get("user")})
-		hub.ServeHTTP(w, r.WithContext(WithCredential(ctx, r.URL.Query().Get("credential"))))
-	}))
+	srv := httptest.NewServer(opensockettest.Hold(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hub.ServeHTTP(w, r.WithContext(identity.WithActor(r.Context(), identity.Actor{ID: r.URL.Query().Get("user")})))
+	})))
 	t.Cleanup(srv.Close)
-	return func(user, credential string) *websocket.Conn {
+	return func(user string) *websocket.Conn {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		t.Cleanup(cancel)
-		before := len(hub.Sockets())
-		conn, _, err := websocket.Dial(ctx, "ws"+srv.URL[len("http"):]+"?user="+user+"&credential="+credential, nil)
+		before := openSockets(hub)
+		conn, _, err := websocket.Dial(ctx, "ws"+srv.URL[len("http"):]+"?user="+user, nil)
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
-		require.Eventually(t, func() bool { return len(hub.Sockets()) == before+1 }, 3*time.Second, 5*time.Millisecond)
+		require.Eventually(t, func() bool { return openSockets(hub) == before+1 }, 3*time.Second, 5*time.Millisecond)
 		return conn
 	}
 }
@@ -256,11 +261,11 @@ func TestHub_GoneHearsOfAPersonOnlyWhenTheirLastSocketCloses(t *testing.T) {
 	gone := make(chan string, 4)
 	hub.SetGone(func(userID string) { gone <- userID })
 	dial := serveAs(t, hub)
-	tab, phone := dial("alice", "session-1"), dial("alice", "session-2")
-	dial("bob", "session-3")
+	tab, phone := dial("alice"), dial("alice")
+	dial("bob")
 
 	require.NoError(t, tab.Close(websocket.StatusNormalClosure, ""))
-	require.Eventually(t, func() bool { return len(hub.Sockets()) == 2 }, 3*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return openSockets(hub) == 2 }, 3*time.Second, 5*time.Millisecond)
 	assert.Empty(t, gone, "alice still has her phone connected")
 
 	require.NoError(t, phone.Close(websocket.StatusNormalClosure, ""))
@@ -271,31 +276,4 @@ func TestHub_GoneHearsOfAPersonOnlyWhenTheirLastSocketCloses(t *testing.T) {
 		t.Fatal("nobody heard that alice's last socket closed")
 	}
 	assert.Empty(t, gone)
-}
-
-// TestHub_BeforeFrameDropsASocketBeforeTheFrameReachesIt: what runs before a frame may close sockets, and a socket it
-// closed gets neither that frame nor any later one, while the others still do.
-func TestHub_BeforeFrameDropsASocketBeforeTheFrameReachesIt(t *testing.T) {
-	hub := New(testLogger())
-	hub.SetAudience(everyone)
-	var ended string
-	hub.SetBeforeFrame(func(context.Context) {
-		hub.Drop(func(s Socket) bool { return s.Credential == ended })
-	})
-	dial := serveAs(t, hub)
-	revoked, kept := dial("alice", "session-1"), dial("alice", "session-2")
-
-	require.NoError(t, hub.Publish(context.Background(), "first", nil))
-	assert.Equal(t, "first", readFrame(t, revoked).Topic)
-	assert.Equal(t, "first", readFrame(t, kept).Topic)
-
-	ended = "session-1"
-	require.NoError(t, hub.Publish(context.Background(), "second", nil))
-
-	assert.Equal(t, "second", readFrame(t, kept).Topic)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	_, _, err := revoked.Read(ctx)
-	require.Error(t, err, "the socket of the ended session was closed, not sent the frame")
-	assert.Equal(t, []Socket{{UserID: "alice", Credential: "session-2"}}, hub.Sockets())
 }

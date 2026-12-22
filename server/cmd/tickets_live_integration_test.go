@@ -13,6 +13,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/collab"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/opensocket/opensockettest"
 )
 
 // TestIntegration_LiveTicket edits one ticket's title and body live through the wired tickets hub.
@@ -25,7 +26,7 @@ func TestIntegration_LiveTicket(t *testing.T) {
 	mux.Handle("GET /ws/collab/tickets/{id}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.ticketsHub.ServeHTTP(w, r.WithContext(identity.WithActor(r.Context(), identity.Actor{ID: r.URL.Query().Get("as")})))
 	}))
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewServer(opensockettest.Hold(mux))
 	t.Cleanup(srv.Close)
 	stored := func() (string, string) {
 		got, err := s.ticketsSvc.Get(as(uWriter), ticketID)

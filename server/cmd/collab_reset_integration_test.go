@@ -14,6 +14,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/collab"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/opensocket/opensockettest"
 )
 
 func paragraphBody(text string) string {
@@ -62,7 +63,7 @@ func TestCollabReset_ServerWriteWinsOverLiveSession(t *testing.T) {
 	mux.Handle("GET /ws/collab/{id}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		svc.collabHub.ServeHTTP(w, r.WithContext(identity.WithActor(r.Context(), identity.Actor{ID: "u-onik"})))
 	}))
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewServer(opensockettest.Hold(mux))
 	t.Cleanup(srv.Close)
 
 	editor := dialCollab(t, srv, doc.ID, "edit")
@@ -120,7 +121,7 @@ func TestCollabReset_SavesTheOpenSittingBeforeTheServerWrite(t *testing.T) {
 	mux.Handle("GET /ws/collab/{id}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		svc.collabHub.ServeHTTP(w, r.WithContext(identity.WithActor(r.Context(), identity.Actor{ID: "u-onik"})))
 	}))
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewServer(opensockettest.Hold(mux))
 	t.Cleanup(srv.Close)
 
 	editor := dialCollab(t, srv, doc.ID, "edit")

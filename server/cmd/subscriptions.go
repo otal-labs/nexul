@@ -382,11 +382,8 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	// An archived workspace's automations drop their connections; a restore skips what they missed.
 	mustSubscribe(ctx, bus, "automations.workspace_archived", tenancy.TopicWorkspaceArchived, "", svc.automationsSvc.HandleWorkspaceArchived)
 	mustSubscribe(ctx, bus, "automations.workspace_restored", tenancy.TopicWorkspaceRestored, "", svc.automationsSvc.HandleWorkspaceRestored)
-	// A socket outlives the request that opened it: a revoked session or token, or a closed account, ends its sockets.
-	for _, topic := range []string{auth.TopicSessionRevoked, auth.TopicTokenRevoked, auth.TopicAccountDisabled, auth.TopicAccountRemoved} {
-		mustSubscribe(ctx, bus, "auth.end_sockets", topic, "", svc.authSvc.HandleCredentialGone)
-	}
-	// A disabled or removed account's computers lose their runners, which uninstall themselves.
+	// A disabled or removed account's computers lose their runners, which uninstall themselves, and its commands on
+	// machines stop.
 	for _, topic := range []string{auth.TopicAccountDisabled, auth.TopicAccountRemoved} {
 		mustSubscribe(ctx, bus, "runner.revoke_personal", topic, "", svc.computers.HandleAccountClosed)
 	}
@@ -434,7 +431,7 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	audience, memo := liveAudienceMemo(svc)
 	liveHub.SetAudience(audience)
 	liveHub.SetGone(memo.Forget)
-	liveHub.SetBeforeFrame(newSocketGate(liveHub, store.Sessions, store.CommitsTo(storage.SocketHolderWrites...), logger).beforeFrame)
+	watchOpenSockets(ctx, bus, store, svc, logger)
 	for _, topic := range bridgedLiveTopics {
 		mustSubscribe(ctx, bus, "live.push", topic, " for live push", func(ctx context.Context, ev eventbus.Event) error {
 			for _, frame := range liveFrames(ev.Topic, ev.Payload) {

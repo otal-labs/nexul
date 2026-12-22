@@ -136,10 +136,10 @@ func (q *Queries) GetSessionByHash(ctx context.Context, tokenHash string) (Sessi
 }
 
 const listLiveSocketHolders = `-- name: ListLiveSocketHolders :many
-SELECT s.id FROM sessions s JOIN users u ON u.id = s.user_id AND u.account_status = 'active'
+SELECT s.id, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id AND u.account_status = 'active'
 WHERE s.expires_at > ?1 AND s.id IN (SELECT value FROM json_each(?2))
 UNION ALL
-SELECT p.id FROM personal_access_tokens p JOIN users u ON u.id = p.user_id AND u.account_status = 'active'
+SELECT p.id, COALESCE(p.expires_at, 0) FROM personal_access_tokens p JOIN users u ON u.id = p.user_id AND u.account_status = 'active'
 WHERE p.revoked_at IS NULL AND (p.expires_at IS NULL OR p.expires_at > ?1)
   AND p.oauth_client_id = '' AND p.ask_tools = '[]' AND p.project_ids = '[]' AND p.toolset IN ('', 'full')
   AND p.id IN (SELECT value FROM json_each(?2))
@@ -150,19 +150,24 @@ type ListLiveSocketHoldersParams struct {
 	Ids interface{}
 }
 
-func (q *Queries) ListLiveSocketHolders(ctx context.Context, arg ListLiveSocketHoldersParams) ([]string, error) {
+type ListLiveSocketHoldersRow struct {
+	ID        string
+	ExpiresAt int64
+}
+
+func (q *Queries) ListLiveSocketHolders(ctx context.Context, arg ListLiveSocketHoldersParams) ([]ListLiveSocketHoldersRow, error) {
 	rows, err := q.db.QueryContext(ctx, listLiveSocketHolders, arg.Now, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []ListLiveSocketHoldersRow
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var i ListLiveSocketHoldersRow
+		if err := rows.Scan(&i.ID, &i.ExpiresAt); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

@@ -169,16 +169,20 @@ func toSession(row sqlcgen.Session) *auth.Session {
 	}
 }
 
-// LiveSocketHolders reports which of ids, sessions and tokens alike, still sign their person in for a live socket: the
-// account active, the session unexpired, the token neither revoked, expired nor held to MCP.
-func (r *SessionsRepo) LiveSocketHolders(ctx context.Context, ids []string, now time.Time) (map[string]bool, error) {
+// LiveSocketHolders reports which of ids, sessions and tokens alike, still sign their person in for a socket, and until
+// when, zero for never: the account active, the session unexpired, the token neither revoked, expired nor held to MCP.
+func (r *SessionsRepo) LiveSocketHolders(ctx context.Context, ids []string, now time.Time) (map[string]time.Time, error) {
 	live, err := r.q.ListLiveSocketHolders(ctx, sqlcgen.ListLiveSocketHoldersParams{Now: now.Unix(), Ids: idsJSON(ids)})
 	if err != nil {
 		return nil, fmt.Errorf("list live socket holders: %w", err)
 	}
-	out := make(map[string]bool, len(live))
-	for _, id := range live {
-		out[id] = true
+	out := make(map[string]time.Time, len(live))
+	for _, h := range live {
+		until := time.Time{}
+		if h.ExpiresAt > 0 {
+			until = time.Unix(h.ExpiresAt, 0)
+		}
+		out[h.ID] = until
 	}
 	return out, nil
 }

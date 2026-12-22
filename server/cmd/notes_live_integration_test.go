@@ -17,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/collab"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/opensocket/opensockettest"
 )
 
 // TestIntegration_LiveNote edits one note's file live through the wired notes hub, from joining to deleting the note.
@@ -33,7 +34,7 @@ func TestIntegration_LiveNote(t *testing.T) {
 	mux.Handle("GET /ws/collab/notes/{id}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.notesHub.ServeHTTP(w, r.WithContext(identity.WithActor(r.Context(), identity.Actor{ID: r.URL.Query().Get("as")})))
 	}))
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewServer(opensockettest.Hold(mux))
 	t.Cleanup(srv.Close)
 	file := func() string {
 		files, err := s.chatSvc.NoteFiles(context.Background(), []*chat.Message{note})

@@ -31,3 +31,14 @@ func (s *Service) OpenTerminal(ctx context.Context, userID, computerID string, s
 func (s *Service) AttachTerminal(ctx context.Context, userID, jobID string, accept func() (shelljob.TerminalStream, error)) error {
 	return s.terminals.Attach(ctx, jobID, userID, accept)
 }
+
+// mayUseTerminal is whether userID may still hold the terminal jobID open: they own its computer, or it is shared with
+// them by Run commands.
+func (s *Service) mayUseTerminal(ctx context.Context, userID, jobID string) error {
+	job, err := s.GetShellJob(ctx, userID, jobID)
+	if err != nil {
+		return err
+	}
+	_, err = s.commandsComputer(ctx, userID, job.ComputerID)
+	return err
+}

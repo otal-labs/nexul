@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/opensocket/opensockettest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -26,7 +27,7 @@ func serveHub(t *testing.T, hub *Hub, actorID string) *httptest.Server {
 		r = r.WithContext(identity.WithActor(r.Context(), identity.Actor{ID: actorID}))
 		hub.ServeHTTP(w, r)
 	}))
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewServer(opensockettest.Hold(mux))
 	t.Cleanup(srv.Close)
 	return srv
 }

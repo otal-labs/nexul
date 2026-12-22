@@ -22,6 +22,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/hostcred"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
+	"github.com/otal-labs/nexul/internal/platform/opensocket/opensockettest"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/runner"
 )
@@ -142,7 +143,7 @@ func TestIntegration_ContainerLogs(t *testing.T) {
 
 	t.Run("closing the live socket cancels the runner's stream", func(t *testing.T) {
 		mux := http.NewServeMux()
-		mux.Handle("GET /ws/stacks/{id}/services/{name}/logs", asUser(uOwner, http.HandlerFunc(deploy.NewHandler(f.svc.deploySvc).LogsSocket)))
+		mux.Handle("GET /ws/stacks/{id}/services/{name}/logs", asUser(uOwner, opensockettest.Hold(http.HandlerFunc(deploy.NewHandler(f.svc.deploySvc).LogsSocket))))
 		srv := httptest.NewServer(mux)
 		t.Cleanup(srv.Close)
 		wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -170,7 +171,7 @@ func TestIntegration_ContainerLogs(t *testing.T) {
 
 	t.Run("the live socket refuses a reader without stacks:logs before upgrading", func(t *testing.T) {
 		mux := http.NewServeMux()
-		mux.Handle("GET /ws/stacks/{id}/services/{name}/logs", asUser(uReader, http.HandlerFunc(deploy.NewHandler(f.svc.deploySvc).LogsSocket)))
+		mux.Handle("GET /ws/stacks/{id}/services/{name}/logs", asUser(uReader, opensockettest.Hold(http.HandlerFunc(deploy.NewHandler(f.svc.deploySvc).LogsSocket))))
 		srv := httptest.NewServer(mux)
 		t.Cleanup(srv.Close)
 		_, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws/stacks/stack-shop/services/web/logs", nil)
