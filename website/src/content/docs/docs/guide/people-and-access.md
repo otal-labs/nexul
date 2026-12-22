@@ -75,7 +75,7 @@ Roles are given from the role. Open **Access → Roles and people** and pick a r
 
 - **Add people** lists everyone you can see who doesn't hold the role, the workspace's members first, then people **Not in** the workspace **yet**, whom picking also adds to it. Search narrows the list, and it stays open so you can add several in a row.
 - **Invite** makes a link for someone without an account that starts with the role ticked ([Invite someone](#invite-someone)). The role's open links list under its people as **Invited**, each with a **…** menu to revoke it.
-- A person's **…** menu takes the role from them, views Nexul as them ([Check what someone can see](#check-what-someone-can-see)), or removes them from the workspace, which asks first and takes every role they hold there; their account stays.
+- A person's **…** menu takes the role from them, views Nexul as them ([Check what someone can see](#check-what-someone-can-see)), or removes them from the workspace, which asks first and takes every role they hold there, every rule naming them on something in it, and their place in its private channels; their account stays. Added again later, they start with what their new role gives.
 
 Each change saves at once and says so. If one is refused, the message names the person and the role. You can't give a role holding more than you hold, or take one you couldn't give: its page says why, with a lock, instead of offering Add people. The Owner role is never given or taken here.
 
