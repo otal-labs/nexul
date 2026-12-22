@@ -1,6 +1,7 @@
 package tickets_test
 
 import (
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -22,7 +23,11 @@ import (
 
 func boardService(t *testing.T) (*tickets.Service, string) {
 	t.Helper()
-	db := migrated.DB(t)
+	return boardServiceOn(t, migrated.DB(t))
+}
+
+func boardServiceOn(t *testing.T, db *sql.DB) (*tickets.Service, string) {
+	t.Helper()
 	_, err := db.ExecContext(t.Context(), `INSERT INTO users (id, login, created_at, updated_at) VALUES ('alice', 'alice', 1, 1)`)
 	require.NoError(t, err)
 	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
@@ -116,6 +121,26 @@ func TestBoard_PromotedRequestIsAStrangersTicket(t *testing.T) {
 	board, err := svc.PublicFeedbackBoard(t.Context(), site)
 	require.NoError(t, err)
 	require.Len(t, board.Requests, 1)
+}
+
+// TestBoard_APromoteThatStoppedHalfwayFilesNoSecondTicket: the ticket is filed and then linked, in two writes.
+func TestBoard_APromoteThatStoppedHalfwayFilesNoSecondTicket(t *testing.T) {
+	db := migrated.DB(t)
+	svc, site := boardServiceOn(t, db)
+	id, err := svc.PostFeedbackRequest(t.Context(), site, "203.0.113.7", "Export to CSV", "")
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `CREATE TRIGGER stop BEFORE UPDATE OF ticket_id ON feedback_requests BEGIN SELECT RAISE(ABORT, 'stopped'); END`)
+	require.NoError(t, err)
+	_, err = svc.PromoteFeedbackRequest(identitytest.OwnDevice(person()), "project-general", id)
+	require.Error(t, err)
+	_, err = db.ExecContext(t.Context(), `DROP TRIGGER stop`)
+	require.NoError(t, err)
+
+	_, err = svc.PromoteFeedbackRequest(identitytest.OwnDevice(person()), "project-general", id)
+	require.NoError(t, err)
+	var filed int
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM tickets WHERE title = 'Export to CSV'`).Scan(&filed))
+	assert.Equal(t, 1, filed)
 }
 
 // TestBoard_AMergedRequestReadsTheTicketThatHoldsItsWork: a merge closes the request's ticket with nothing built, so the
