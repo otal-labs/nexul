@@ -280,6 +280,28 @@ func (q *Queries) RenameSecretScansRepo(ctx context.Context, arg RenameSecretSca
 	return err
 }
 
+const renameStackSyncsRepo = `-- name: RenameStackSyncsRepo :exec
+UPDATE stack_syncs SET owner = ?1, repo = ?2
+WHERE lower(owner) = lower(?3) AND lower(repo) = lower(?4)
+`
+
+type RenameStackSyncsRepoParams struct {
+	NewOwner string
+	NewName  string
+	OldOwner string
+	OldName  string
+}
+
+func (q *Queries) RenameStackSyncsRepo(ctx context.Context, arg RenameStackSyncsRepoParams) error {
+	_, err := q.db.ExecContext(ctx, renameStackSyncsRepo,
+		arg.NewOwner,
+		arg.NewName,
+		arg.OldOwner,
+		arg.OldName,
+	)
+	return err
+}
+
 const renameStacksBuildRepo = `-- name: RenameStacksBuildRepo :exec
 UPDATE stacks SET build_repo_owner = ?1, build_repo_name = ?2
 WHERE lower(build_repo_owner) = lower(?3) AND lower(build_repo_name) = lower(?4)

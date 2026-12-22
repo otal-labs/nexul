@@ -360,6 +360,9 @@ DELETE /api/projects/{id}/secret-findings/{finding}/dismiss live secret_scan.cha
 POST /api/projects/{id}/secret-findings/{finding}/dismiss live secret_scan.changed
 PUT /api/projects/{id}/secret-scans live secret_scan.changed
 PUT /api/projects/{id}/setup live project.setup_changed
+DELETE /api/projects/{id}/stack-sync live stack_sync.changed
+PUT /api/projects/{id}/stack-sync live stack_sync.changed
+POST /api/projects/{id}/stack-sync/apply live stack_sync.changed
 PUT /api/projects/{id}/status-page live stack.status_page_changed
 PUT /api/projects/{id}/status-page/incidents/{incident_id} live stack.status_page_changed
 PUT /api/projects/{id}/tests-location gap the project's settings keep its old repositories, tests answer or switch

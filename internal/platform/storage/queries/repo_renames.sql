@@ -26,6 +26,10 @@ WHERE lower(owner) = lower(sqlc.arg(old_owner)) AND lower(repo) = lower(sqlc.arg
 UPDATE OR IGNORE secret_findings SET owner = sqlc.arg(new_owner), repo = sqlc.arg(new_name)
 WHERE lower(owner) = lower(sqlc.arg(old_owner)) AND lower(repo) = lower(sqlc.arg(old_name));
 
+-- name: RenameStackSyncsRepo :exec
+UPDATE stack_syncs SET owner = sqlc.arg(new_owner), repo = sqlc.arg(new_name)
+WHERE lower(owner) = lower(sqlc.arg(old_owner)) AND lower(repo) = lower(sqlc.arg(old_name));
+
 -- name: RenameStacksBuildRepo :exec
 UPDATE stacks SET build_repo_owner = sqlc.arg(new_owner), build_repo_name = sqlc.arg(new_name)
 WHERE lower(build_repo_owner) = lower(sqlc.arg(old_owner)) AND lower(build_repo_name) = lower(sqlc.arg(old_name));

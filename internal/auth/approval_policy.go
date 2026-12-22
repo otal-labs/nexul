@@ -111,8 +111,12 @@ var toolRules = map[string]ToolRule{
 		}},
 	"campaign_update": {Class: Mapped, Why: "switched on, it files a ticket for each stack failing the rule, now and later.",
 		StandsFor: func(a CallArgs) []string { return when(a.is("enabled", "true"), "ticket_create") }},
-	"stack_delete":     {Class: Plain},
-	"stack_deploy":     {Class: Plain},
+	"stack_delete": {Class: Plain},
+	"stack_deploy": {Class: Plain},
+	"stack_sync": {Class: Mapped, Why: "apply creates and changes stacks and adds hostnames; without it the tool only reads.",
+		StandsFor: func(a CallArgs) []string {
+			return when(a.given("apply"), "stack_create", "stack_update", "stack_deploy", "exposure_create")
+		}},
 	"machine_import":   {Class: Plain},
 	"machine_update":   {Class: Plain},
 	"instance_upgrade": {Class: Always, Why: "replaces the server's own code."},
@@ -325,11 +329,11 @@ func publishesFolder(a CallArgs) bool {
 	})
 }
 
-func when(cond bool, tool string) []string {
+func when(cond bool, tools ...string) []string {
 	if !cond {
 		return nil
 	}
-	return []string{tool}
+	return tools
 }
 
 // refusedFor reports whether a gated token is refused tool with args outright.

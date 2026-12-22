@@ -402,6 +402,7 @@ var asksOutside = map[string]string{
 
 // unwalked is every read the walk gets no answer from, with why; the routes a view refuses as personal are left out.
 var unwalked = map[string]string{
+	"/api/projects/{id}/stack-sync/plan":                     "reads a file from the git host, which the walk has none of; it writes nothing",
 	"/api/attachments/{id}/trace":                            "needs a Playwright trace; a file's own read is walked",
 	"/api/automation-hosts/self/assignments":                 "takes an automations host's credential, never a session",
 	"/api/automation-hosts/self/workspace":                   "takes an automations host's credential, never a session",

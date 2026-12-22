@@ -17,6 +17,8 @@ var (
 		Writes("docs"), Writes("doc_folders"), Writes("permission_overwrites"), Writes("workspace_members"), Writes("member_roles"), Writes("roles"),
 		Writes("docs_git_mirrors"),
 	}
+	// StackSyncWrites wakes the stacks comparison for a push or a save that asked for one, and for its own outcome, which finds nothing new.
+	StackSyncWrites = []TableWrite{Writes("stack_syncs")}
 	// IssueSweepWrites wakes the issue sweep to backfill a sync just turned on; the sweep itself runs on a timer.
 	IssueSweepWrites = []TableWrite{Writes("github_issue_sync")}
 	// ImportWrites includes the loop's own progress writes, which wake it again after a run for nothing new.

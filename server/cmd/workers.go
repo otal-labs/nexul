@@ -163,6 +163,9 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	})
 	logging.Loop(ctx, logger, "pairingSvc.RunShellUpkeep", func(ctx context.Context) { svc.pairingSvc.RunShellUpkeep(ctx, logger) })
 	logging.Loop(ctx, logger, "secretScanSvc.Run", func(ctx context.Context) { svc.secretScanSvc.Run(ctx, logger) })
+	logging.Loop(ctx, logger, "stackSyncSvc.Run", func(ctx context.Context) {
+		svc.stackSyncSvc.Run(ctx, store.CommitsTo(storage.StackSyncWrites...).Next, logger)
+	})
 	logging.Loop(ctx, logger, "docs.RunSettleLoop", func(ctx context.Context) {
 		docs.RunSettleLoop(ctx, store.Docs, store.CommitsTo(storage.SettleWrites...).Next, logger)
 	})

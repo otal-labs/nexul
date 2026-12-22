@@ -39,6 +39,7 @@ import (
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/runner"
 	"github.com/otal-labs/nexul/internal/secretscan"
+	"github.com/otal-labs/nexul/internal/stacksync"
 	"github.com/otal-labs/nexul/internal/templates"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -200,6 +201,7 @@ var liveRules = map[string]liveRule{
 	workspace.TopicProjectReordered:    workspaceFrame,
 	secretscan.TopicFound:              findingsFrame,
 	secretscan.TopicChanged:            repositoriesFrame,
+	stacksync.TopicChanged:             stackSyncFrame,
 
 	docs.TopicCreated:                        docFrame,
 	docs.TopicUpdated:                        docFrame,
@@ -704,6 +706,11 @@ var findingsFrame = perPerson(func(ctx context.Context, a liveAudience, p projec
 // repositoriesFrame names a repository whose scan switch or findings changed, for whoever reads its row to refetch.
 var repositoriesFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
 	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.RepositoriesRead) == nil
+})
+
+// stackSyncFrame tells whoever reads the project's stacks that its file was compared, applied or set up again.
+var stackSyncFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
+	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.StacksRead) == nil
 })
 
 // projectFrame reaches whoever may open the project, the people whose sidebar lists it.

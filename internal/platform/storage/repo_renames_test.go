@@ -59,6 +59,7 @@ func TestRenameRepo_MovesTheAttachmentAndWhatHangsOffIt(t *testing.T) {
 	for _, stmt := range []string{
 		`INSERT INTO github_issue_sync (project_id, owner, repo) VALUES ('project-general', 'acme', 'app')`,
 		`INSERT INTO secret_scans (project_id, owner, repo, changed_at) VALUES ('project-general', 'acme', 'app', 0)`,
+		`INSERT INTO stack_syncs (project_id, owner, repo, path, updated_at) VALUES ('project-general', 'acme', 'app', 'nexul.yml', 0)`,
 		`INSERT INTO docs_git_mirrors (project_id, repository, path, updated_at) VALUES ('project-general', 'Acme/App', 'docs', 0)`,
 		`INSERT INTO play_queue (id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, run_on, moment,
 			via, priority, status, queued_at, not_before, repository, lock_key)
@@ -77,6 +78,7 @@ func TestRenameRepo_MovesTheAttachmentAndWhatHangsOffIt(t *testing.T) {
 	for query, want := range map[string]string{
 		`SELECT owner || '/' || repo FROM github_issue_sync`:                               "globex/web",
 		`SELECT owner || '/' || repo FROM secret_scans`:                                    "globex/web",
+		`SELECT owner || '/' || repo FROM stack_syncs`:                                     "globex/web",
 		`SELECT repository FROM docs_git_mirrors`:                                          "globex/web",
 		`SELECT build_repo_owner || '/' || build_repo_name FROM stacks WHERE id = 'svc-1'`: "globex/web",
 		`SELECT repository || ' ' || lock_key FROM play_queue`:                             "globex/web pull_request:workspace-default:globex/web#7",

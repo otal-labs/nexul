@@ -58,6 +58,7 @@ import { feedbackBoardFollower } from "@/hooks/FeedbackBoardHooks";
 import { serviceFollower } from "@/hooks/ServiceHooks";
 import { stackCheckFollower } from "@/hooks/StackCheckHooks";
 import { stackJobFollower } from "@/hooks/StackJobHooks";
+import { stackSyncFollower } from "@/hooks/StackSyncHooks";
 import { stackFollower } from "@/hooks/StackHooks";
 import { episodeFollower } from "@/hooks/EpisodeHooks";
 import { intakeFormFollower } from "@/hooks/IntakeFormHooks";
@@ -181,6 +182,7 @@ const followers: LiveFollower[] = [
   stackFollower,
   stackCheckFollower,
   stackJobFollower,
+  stackSyncFollower,
   episodeFollower,
   statusPageFollower,
   campaignFollower,

@@ -108,6 +108,43 @@ A stack built from a Dockerfile also gets these values at build time: each varia
 
 A value can also be a 1Password reference, read by the runner at deploy: see [External secrets](/docs/guide/external-secrets/).
 
+## Keeping stacks in a file
+
+A project's stacks can be written down in a YAML file in one of its repositories, so changing them is a reviewed diff. Open **Project settings → Services → Stacks file**. It is off until someone switches it on.
+
+1. Press **Copy as a file** and commit what you get, as `nexul.yml` for example.
+2. Pick the repository and the file, then switch on **Compare on push**. This takes `stacks:write` in the project and your own sign-in; a token can't do it.
+3. Press **Show differences** to see what the file would change: each value in Nexul beside the one in the file. **Apply** makes those changes.
+
+```yaml
+version: 1
+stacks:
+  - name: shop
+    machine: m1
+    strategy: compose
+    repository: acme/shop
+    branch: main
+    compose_path: compose.yml
+    env:
+      - DATABASE_URL
+    hostnames:
+      - hostname: shop.example.com
+        service: web
+        port: 3000
+```
+
+- **A push only compares.** After a push to the default branch, the card says how many differences there are. Nothing changes until someone presses **Apply**. Other branches and forks are not read.
+- **Applying is your own act.** It does only what you may do by hand. If the file or a stack changed since you looked, it is refused and you see the new differences. One change that can't be made holds back all of them, with its reason.
+- **An applied change is used by the stack's next deploy.** Applying starts none. A new hostname works at once.
+- **Nothing is removed.** What Nexul has and the file does not is listed under **Not in the file, kept**. Delete it yourself if you mean to.
+- **A key you leave out keeps what Nexul has.** `dockerfile` and, for a run stack, `ports` can be set too.
+- **`env` holds names only.** Set the values in the app. A file with a value or a secret in it is refused, with the line.
+- **A file with a mistake changes nothing.** The card names the line.
+- **Some things stay in the app:** mounts, commands, Docker networks, branch deploy rules, moving a hostname to another service, creating a run stack, and stacks made from a template.
+- **It stops by itself** when the person who switched it on may no longer change the project's stacks. The card says so, and someone who may can switch it on again.
+
+To go back, revert the commit and apply again. Agents use the `stack_sync` MCP tool: it returns the plan, `apply` with the plan's digest applies it, and `export` returns the file.
+
 ## Retrying a failed deploy
 
 A failed deploy's page has **Retry**. It starts a new deploy of the same commit the failed one built, with the stack's settings as they are now. Change what made it fail, such as a missing environment variable on the stack, click **Retry**, and the build runs again on the same code with the new value.
