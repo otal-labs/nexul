@@ -142,6 +142,14 @@ func (r *DocsRepo) ListByProject(ctx context.Context, projectID string) ([]*docs
 	return out, nil
 }
 
+func (r *DocsRepo) IDsInProject(ctx context.Context, projectID string, ids []string) ([]string, error) {
+	kept, err := r.q.ListDocIDsInProject(ctx, sqlcgen.ListDocIDsInProjectParams{ProjectID: nullString(projectID), Ids: idsJSON(ids)})
+	if err != nil {
+		return nil, fmt.Errorf("docs in project %s: %w", projectID, err)
+	}
+	return kept, nil
+}
+
 func (r *DocsRepo) Update(ctx context.Context, d *docs.Doc, editorID, via string, events docs.SavedEvents) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)

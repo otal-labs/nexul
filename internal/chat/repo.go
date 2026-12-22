@@ -65,6 +65,8 @@ type Repo interface {
 	GetTicketThread(ctx context.Context, ticketID string) (*Conversation, error)
 	// HasTicketThreads batches the exists-check for many ticket ids into one query.
 	HasTicketThreads(ctx context.Context, ticketIDs []string) (map[string]bool, error)
+	// TicketThreadsIn is HasTicketThreads for every ticket of a project.
+	TicketThreadsIn(ctx context.Context, projectID string) (map[string]bool, error)
 	// GetDocThread returns ErrNotFound if the thread hasn't been lazily created yet.
 	GetDocThread(ctx context.Context, docID string) (*Conversation, error)
 	// GetInterviewThread returns ErrNotFound if the project's interview thread hasn't been lazily created yet.

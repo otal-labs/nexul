@@ -27,6 +27,9 @@ SELECT * FROM docs WHERE id IN (sqlc.slice('ids'));
 SELECT id, project_id, folder_id, title, snippet, version, archived, locked, created_by, created_at, updated_at
 FROM docs WHERE project_id = ? AND deleted_at IS NULL ORDER BY created_at;
 
+-- name: ListDocIDsInProject :many
+SELECT id FROM docs WHERE project_id = sqlc.arg(project_id) AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(sqlc.arg(ids)));
+
 -- name: ListDocScopes :many
 SELECT d.id, COALESCE(d.project_id, '') AS project_id, COALESCE(p.workspace_id, '') AS workspace_id, d.folder_id, d.deleted_at IS NOT NULL AS trashed
 FROM docs d LEFT JOIN projects p ON p.id = d.project_id

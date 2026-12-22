@@ -52,6 +52,9 @@ SELECT * FROM conversations WHERE stack_id = ?;
 -- name: ListTicketIDsWithThreads :many
 SELECT ticket_id FROM conversations WHERE ticket_id IN (sqlc.slice('ids'));
 
+-- name: ListTicketIDsWithThreadsInProject :many
+SELECT c.ticket_id FROM tickets t JOIN conversations c ON c.ticket_id = t.id WHERE t.project_id = ?;
+
 -- name: ListConversationsForUser :many
 -- every_kind lists all of them; otherwise only kinds, so a client that shows channels never reads the ticket threads.
 WITH listed AS (

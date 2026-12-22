@@ -35,13 +35,12 @@ func TestOnSessionUpdate_BackgroundWork_ShowsOnTheTicketUntilItEndsOrTheComputer
 	svc.OnSessionUpdate("u-1", "c-2", monitoring)
 	now = started.Add(time.Minute)
 	svc.OnSessionUpdate("u-1", "c-2", monitoring)
-	assert.Equal(t, map[string]time.Time{"t-1": started}, svc.BackgroundTickets([]string{"t-1", "t-9"}), "a repeat report keeps when the work started")
-	assert.Empty(t, svc.BackgroundTickets([]string{"t-9"}), "only the tickets asked about")
+	assert.Equal(t, map[string]time.Time{"t-1": started}, svc.BackgroundTickets(), "a repeat report keeps when the work started")
 
 	dropped, err := json.Marshal(presenceChanged{ComputerID: "c-2", State: "connecting"})
 	require.NoError(t, err)
 	require.NoError(t, svc.HandlePresenceChanged(t.Context(), eventbus.Event{Topic: "computer.presence_changed", Payload: dropped}))
-	assert.Empty(t, svc.BackgroundTickets([]string{"t-1"}), "a computer no longer heard says nothing runs")
+	assert.Empty(t, svc.BackgroundTickets(), "a computer no longer heard says nothing runs")
 
 	svc.OnSessionUpdate("u-1", "c-2", monitoring)
 	svc.OnSessionUpdate("u-1", "c-2", harness.SessionUpdate{SessionID: "th-1", Latest: "run-7"})
@@ -49,7 +48,7 @@ func TestOnSessionUpdate_BackgroundWork_ShowsOnTheTicketUntilItEndsOrTheComputer
 	svc.OnSessionUpdate("u-1", "c-2", harness.SessionUpdate{SessionID: "th-1", Gone: true})
 
 	assert.Equal(t, []bool{true, false, true, false, true, false}, backgroundFrames(live), "one frame per change, none for a repeat")
-	assert.Empty(t, svc.BackgroundTickets([]string{"t-1"}))
+	assert.Empty(t, svc.BackgroundTickets())
 }
 
 func TestOnSessionUpdate_BackgroundWorkOnAThreadNotOnATicket_IsNotShown(t *testing.T) {

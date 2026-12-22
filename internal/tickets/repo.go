@@ -102,6 +102,8 @@ type Repo interface {
 	// column, "" for none.
 	OpenFeedbackTicket(ctx context.Context, projectID, docID string) (string, error)
 	ListByProject(ctx context.Context, projectID string) ([]*Ticket, error)
+	// ProjectsOf maps each of ids naming a ticket to its project; an unknown id is left out.
+	ProjectsOf(ctx context.Context, ids []string) (map[string]string, error)
 	// ListByProjectWithoutBody is ListByProject with every body empty and never read from storage.
 	ListByProjectWithoutBody(ctx context.Context, projectID string) ([]*Ticket, error)
 	// Page reads one window of the tickets f and scope keep, oldest first or by relevance with a query, and how many

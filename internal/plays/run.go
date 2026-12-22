@@ -309,7 +309,7 @@ type RunnerConfig struct {
 
 // BackgroundReader says which tickets' threads have harness work running after their turn ended, and since when.
 type BackgroundReader interface {
-	BackgroundTickets(ticketIDs []string) map[string]time.Time
+	BackgroundTickets() map[string]time.Time
 }
 
 // Runner starts play runs and keeps their trails (ADR 0055).

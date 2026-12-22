@@ -164,6 +164,18 @@ func (f *fakeRepo) ListByProject(_ context.Context, projectID string) ([]*Ticket
 	return out, nil
 }
 
+func (f *fakeRepo) ProjectsOf(_ context.Context, ids []string) (map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]string{}
+	for _, t := range f.tickets {
+		if slices.Contains(ids, t.ID) {
+			out[t.ID] = t.ProjectID
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeRepo) ListByProjectWithoutBody(ctx context.Context, projectID string) ([]*Ticket, error) {
 	ts, _ := f.ListByProject(ctx, projectID) //nolint:errcheck // the in-memory fake never fails
 	out := make([]*Ticket, len(ts))

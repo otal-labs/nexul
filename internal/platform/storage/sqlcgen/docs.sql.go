@@ -383,6 +383,38 @@ func (q *Queries) ListDocHeadsByIDs(ctx context.Context, ids interface{}) ([]Lis
 	return items, nil
 }
 
+const listDocIDsInProject = `-- name: ListDocIDsInProject :many
+SELECT id FROM docs WHERE project_id = ?1 AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?2))
+`
+
+type ListDocIDsInProjectParams struct {
+	ProjectID sql.NullString
+	Ids       interface{}
+}
+
+func (q *Queries) ListDocIDsInProject(ctx context.Context, arg ListDocIDsInProjectParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listDocIDsInProject, arg.ProjectID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDocScopes = `-- name: ListDocScopes :many
 SELECT d.id, COALESCE(d.project_id, '') AS project_id, COALESCE(p.workspace_id, '') AS workspace_id, d.folder_id, d.deleted_at IS NOT NULL AS trashed
 FROM docs d LEFT JOIN projects p ON p.id = d.project_id

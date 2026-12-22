@@ -125,6 +125,18 @@ func (f *fakeTrailRepo) notifyTerminal(t Trail) {
 	}
 }
 
+func (f *fakeTrailRepo) ListRunTargets(_ context.Context, targetType TargetType) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, t := range f.byID {
+		if t.TargetType == targetType && t.State.Active() {
+			out = append(out, t.TargetID)
+		}
+	}
+	return out, f.listErr
+}
+
 func (f *fakeTrailRepo) TrailPlaysOnTarget(ctx context.Context, targetType TargetType, targetID string) (map[string][]string, error) {
 	list, err := f.ListTrailsByTarget(ctx, targetType, targetID)
 	out := map[string][]string{}

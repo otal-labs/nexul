@@ -1430,6 +1430,33 @@ func (q *Queries) ListTicketIDsWithThreads(ctx context.Context, ids []sql.NullSt
 	return items, nil
 }
 
+const listTicketIDsWithThreadsInProject = `-- name: ListTicketIDsWithThreadsInProject :many
+SELECT c.ticket_id FROM tickets t JOIN conversations c ON c.ticket_id = t.id WHERE t.project_id = ?
+`
+
+func (q *Queries) ListTicketIDsWithThreadsInProject(ctx context.Context, projectID sql.NullString) ([]sql.NullString, error) {
+	rows, err := q.db.QueryContext(ctx, listTicketIDsWithThreadsInProject, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []sql.NullString
+	for rows.Next() {
+		var ticket_id sql.NullString
+		if err := rows.Scan(&ticket_id); err != nil {
+			return nil, err
+		}
+		items = append(items, ticket_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markRead = `-- name: MarkRead :exec
 INSERT INTO conversation_unread_state (user_id, conversation_id, last_read_at) VALUES (?, ?, ?)
     ON CONFLICT(user_id, conversation_id) DO UPDATE SET last_read_at = excluded.last_read_at
