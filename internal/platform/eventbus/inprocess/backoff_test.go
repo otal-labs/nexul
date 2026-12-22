@@ -2,6 +2,7 @@ package inprocess
 
 import (
 	"math/rand"
+	"sync"
 	"testing"
 	"time"
 
@@ -50,4 +51,18 @@ func TestBackoff_Delay_NoRngIsPure(t *testing.T) {
 func TestBackoff_Delay_ZeroInitialIsZero(t *testing.T) {
 	b := NewBackoff(0, time.Second, rand.New(rand.NewSource(1)))
 	require.Zero(t, b.Delay(3))
+}
+
+func TestBackoff_Delay_IsSafeForSubscribersThatRetryAtOnce(t *testing.T) {
+	b := NewBackoff(100*time.Millisecond, time.Second, rand.New(rand.NewSource(1)))
+	var subscribers sync.WaitGroup
+	for range 8 {
+		subscribers.Go(func() {
+			for range 1000 {
+				d := b.Delay(0)
+				assert.True(t, d >= 100*time.Millisecond && d < 150*time.Millisecond, d)
+			}
+		})
+	}
+	subscribers.Wait()
 }
