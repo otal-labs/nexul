@@ -222,8 +222,11 @@ func (s *Service) RunRequestCounts(ctx context.Context, commits func() <-chan st
 	}
 	ticker := time.NewTicker(requestEvery)
 	defer ticker.Stop()
+	var looked <-chan struct{}
 	for counting := true; ; {
 		if counting {
+			// Taken before the rules are read, so a rule switched on after that read is not waited past.
+			looked = commits()
 			if err := s.pollRequestCounts(ctx, log); err != nil && ctx.Err() == nil {
 				log.Warn("request counts poll failed", "error", err)
 			}
@@ -231,7 +234,7 @@ func (s *Service) RunRequestCounts(ctx context.Context, commits func() <-chan st
 		}
 		if !counting {
 			var live bool
-			if counting, live = s.awaitErrorRateRule(ctx, commits, log); !live {
+			if counting, live = s.awaitErrorRateRule(ctx, looked, commits, log); !live {
 				return
 			}
 			continue
@@ -245,12 +248,12 @@ func (s *Service) RunRequestCounts(ctx context.Context, commits func() <-chan st
 }
 
 // awaitErrorRateRule sleeps until a commit switches an error-rate rule on, reading only the rules at each commit, and
-// drops the minutes already stored once they pass requestRetention. live is false once ctx ends.
-func (s *Service) awaitErrorRateRule(ctx context.Context, commits func() <-chan struct{}, log *slog.Logger) (counting, live bool) {
+// drops the minutes already stored once they pass requestRetention. committed closes at the first commit since the rules
+// were last read. live is false once ctx ends.
+func (s *Service) awaitErrorRateRule(ctx context.Context, committed <-chan struct{}, commits func() <-chan struct{}, log *slog.Logger) (counting, live bool) {
 	expire := time.NewTimer(requestRetention)
 	defer expire.Stop()
 	for {
-		committed := commits()
 		select {
 		case <-ctx.Done():
 			return false, false
@@ -259,6 +262,7 @@ func (s *Service) awaitErrorRateRule(ctx context.Context, commits func() <-chan 
 				log.Warn("prune request counts", "error", err)
 			}
 		case <-committed:
+			committed = commits()
 			stacks, err := s.stacks.ListWithErrorRate(ctx)
 			if err != nil || len(stacks) > 0 {
 				return true, true

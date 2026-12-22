@@ -542,6 +542,55 @@ func TestRunRequestCounts_StopsWhenItsContextEnds(t *testing.T) {
 
 func noCommits() <-chan struct{} { return nil }
 
+// switchedOnAfterRead switches the rule on as soon as the nth read of the rules returned, before the loop waits.
+type switchedOnAfterRead struct {
+	*fakeStackRepo
+	n        int
+	switchOn func()
+}
+
+func (s *switchedOnAfterRead) ListWithErrorRate(ctx context.Context) ([]*Stack, error) {
+	out, err := s.fakeStackRepo.ListWithErrorRate(ctx)
+	if s.n--; s.n == 0 {
+		s.switchOn()
+	}
+	return out, err
+}
+
+func TestRunRequestCounts_ARuleSwitchedOnRightAfterTheLoopLooked_StartsCounting(t *testing.T) {
+	for read, when := range map[int]string{1: "after the first pass", 2: "after a look at another commit"} {
+		t.Run(when, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				env := newErrorRateEnv(t)
+				env.svc.now = time.Now
+				stacks := env.svc.stacks.(*fakeStackRepo)
+				stack, err := stacks.GetByID(t.Context(), "svc-1")
+				require.NoError(t, err)
+				stack.ErrorRate.Enabled = false
+				require.NoError(t, stacks.Update(t.Context(), stack))
+				var commits wake.Broadcast
+				env.svc.stacks = &switchedOnAfterRead{fakeStackRepo: stacks, n: read, switchOn: func() {
+					stack.ErrorRate.Enabled = true
+					assert.NoError(t, stacks.Update(t.Context(), stack))
+					commits.Notify()
+				}}
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				go env.svc.RunRequestCounts(ctx, commits.Next, slog.New(slog.DiscardHandler))
+				synctest.Wait()
+				if read == 2 {
+					commits.Notify()
+				}
+
+				time.Sleep(10*requestEvery + time.Second)
+				synctest.Wait()
+
+				assert.GreaterOrEqual(t, env.sources.reads.Load(), int32(10), "it counts every minute, with no other commit")
+			})
+		})
+	}
+}
+
 // NEXUL-506: counting used to read routes and rules every minute on an instance where no stack is counted.
 func TestRunRequestCounts_WithNoErrorRateRuleReadsNothingUntilACommitSwitchesOneOn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
