@@ -782,7 +782,7 @@ func (f *fakeExecutor) SetRoutes(ctx context.Context, gatewayContainer, routes s
 	send(Frame{Type: FrameGatewayRoutesResult, GatewayContainer: gatewayContainer, Status: BuildStatusSuccess})
 }
 
-func (f *fakeExecutor) Teardown(ctx context.Context, slug, strategy string, send func(Frame)) {
+func (f *fakeExecutor) Teardown(ctx context.Context, _, slug, strategy string, send func(Frame)) {
 	f.mu.Lock()
 	f.teardowns = append(f.teardowns, strategy+" "+slug)
 	f.mu.Unlock()

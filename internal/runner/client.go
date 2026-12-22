@@ -525,7 +525,7 @@ func (c *Client) teardownStack(ctx context.Context, conn *websocket.Conn, f Fram
 	})
 	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), stackTeardownTimeout)
 	defer cancel()
-	c.cfg.Executor.Teardown(work, f.StackSlug, f.Strategy, func(fr Frame) {
+	c.cfg.Executor.Teardown(work, f.StackRoot, f.StackSlug, f.Strategy, func(fr Frame) {
 		// A runner that is stopped takes its commands along. Unanswered, the server asks again as it comes back.
 		if ctx.Err() != nil && fr.Status == BuildStatusFailed {
 			return
