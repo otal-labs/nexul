@@ -16,18 +16,16 @@ import { SweepNoticeDetail } from "@/components/notifications/SweepNoticeDetail"
 import { ticketPageLayout } from "@/components/ticket/ticketPageLayout";
 import { TicketSkeleton } from "@/components/ticket/TicketSkeleton";
 import type { Notification } from "@/models/Notification";
-import { TicketPage } from "@/pageChunks";
+import { DocPage, TicketPage } from "@/pageChunks";
 
-// Lazy: DocPage pulls in @tiptap/* and yjs, which would otherwise bloat InboxPage's eager chunk.
-const DocPage = lazy(() => import("@/pages/DocPage").then((m) => ({ default: m.DocPage })));
-// MemoryPage shares DocPage's tiptap editor, so it stays out of the eager chunk for the same reason.
+// Lazy: MemoryPage pulls in the tiptap editor, which would otherwise bloat InboxPage's eager chunk.
 const MemoryPage = lazy(() => import("@/pages/MemoryPage").then((m) => ({ default: m.MemoryPage })));
 
 interface NotificationDetailPanelProps {
   selected: Notification | undefined;
 }
 
-// TicketPage is the page chunk rather than a lazy() of its own, so once warm it renders without a held fallback.
+// TicketPage and DocPage are the page chunks rather than a lazy() of their own, so once warm they render without a held fallback.
 export const NotificationDetailPanel = ({ selected }: NotificationDetailPanelProps) => (
   <div className="h-full">
     {selected && selected.subject_type === SubjectType.Ticket && (

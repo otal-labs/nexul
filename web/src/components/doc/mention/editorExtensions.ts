@@ -18,7 +18,8 @@ import { DiscordTimes } from "@/components/doc/discordTime/discordTimeExtension"
 import { EditorLoopGuard } from "@/components/doc/editorLoopGuard";
 import { AttachmentImageView, type OutsideImageOptions } from "@/components/doc/image/AttachmentImageView";
 import { AttachmentUpload, type AttachmentUploadOptions } from "@/components/doc/image/attachmentUpload";
-import { lowlight } from "@/components/doc/codeBlock/lowlight";
+import { codeBlockLowlight } from "@/components/doc/codeBlock/lowlight";
+import { PageSource } from "@/components/doc/codeBlock/pageSource";
 import { ResizableTable } from "@/components/doc/table/resizableTable";
 import { ResizableTableRow } from "@/components/doc/table/resizableTableRow";
 import {
@@ -128,7 +129,8 @@ export function buildEditorExtensions({
       addNodeView() {
         return ReactNodeViewRenderer(CodeBlockView);
       },
-    }).configure({ lowlight, pageAuthor }),
+    }).configure({ lowlight: codeBlockLowlight, pageAuthor }),
+    PageSource,
     Markdown,
     ResizableTable,
     ResizableTableRow,

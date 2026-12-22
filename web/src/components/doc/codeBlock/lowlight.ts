@@ -7,6 +7,13 @@ export const lowlight = createLowlight(common);
 // An HTML page's source highlights as HTML.
 lowlight.registerAlias({ xml: [HTML_PAGE_LANGUAGE] });
 
+// What a body's code blocks are coloured with as it loads: every block but an HTML page's source, which PageSource
+// colours once it is on screen.
+export const codeBlockLowlight: typeof lowlight = {
+  ...lowlight,
+  highlight: (language, text, options) => (language === HTML_PAGE_LANGUAGE ? { type: "root", children: [], data: { language, relevance: 0 } } : lowlight.highlight(language, text, options)),
+};
+
 export interface CodeLanguageOption {
   value: string;
   label: string;
