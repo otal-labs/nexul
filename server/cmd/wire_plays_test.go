@@ -291,7 +291,8 @@ func TestIntegration_PlaysPullRequests_ReadsLinksHeadAndState(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, plays.PullRequest{Open: true, HeadSHA: "aaa", Checks: []plays.PullRequestCheck{{Name: "lint", Conclusion: "failure", URL: "https://example.com/runs/2"}}}, open)
 
-	require.NoError(t, s.CodeReviews.UpdateStatus(ctx, "rev-7", codereview.StatusMerged, ""))
+	_, err = s.CodeReviews.UpdateStatus(ctx, "rev-7", codereview.StatusMerged, "")
+	require.NoError(t, err)
 	merged, err := prs.PullRequest(ctx, "acme/app", 7)
 	require.NoError(t, err)
 	assert.False(t, merged.Open)

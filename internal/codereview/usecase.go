@@ -202,8 +202,12 @@ func (s *Service) setStatus(ctx context.Context, r *CodeReview, status Status, r
 	}
 	ev := StatusChangedEvent{ID: r.ID, Repo: r.Repo, PRNumber: r.PRNumber, Status: string(status), Reviewer: reviewer}
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicStatusChanged, Payload: ev}
-	if err := s.repo.UpdateStatus(ctx, r.ID, status, reviewer, evt); err != nil {
+	moved, err := s.repo.UpdateStatus(ctx, r.ID, status, reviewer, evt)
+	if err != nil {
 		return nil, fmt.Errorf("update review %s status: %w", r.ID, err)
+	}
+	if !moved {
+		return s.repo.Get(ctx, r.ID)
 	}
 	r.Status = status
 	r.Reviewer = reviewer

@@ -70,15 +70,32 @@ func TestCodeReviewsRepo_UpdateStatus(t *testing.T) {
 	require.NoError(t, s.CodeReviews.Create(ctx, validReview("r-1", 42)))
 
 	t.Run("persists status and reviewer", func(t *testing.T) {
-		require.NoError(t, s.CodeReviews.UpdateStatus(ctx, "r-1", codereview.StatusApproved, "alice"))
+		moved, err := s.CodeReviews.UpdateStatus(ctx, "r-1", codereview.StatusApproved, "alice")
+		require.NoError(t, err)
+		assert.True(t, moved)
 		got, err := s.CodeReviews.Get(ctx, "r-1")
 		require.NoError(t, err)
 		assert.Equal(t, codereview.StatusApproved, got.Status)
 		assert.Equal(t, "alice", got.Reviewer)
 	})
 
+	t.Run("a merge is final, and what comes after it is not announced", func(t *testing.T) {
+		moved, err := s.CodeReviews.UpdateStatus(ctx, "r-1", codereview.StatusMerged, "")
+		require.NoError(t, err)
+		require.True(t, moved)
+		moved, err = s.CodeReviews.UpdateStatus(ctx, "r-1", codereview.StatusChangesRequested, "alice", eventbus.OutboxEvent{ID: "e-late", Topic: codereview.TopicStatusChanged, Payload: codereview.StatusChangedEvent{ID: "r-1"}})
+		require.NoError(t, err)
+		assert.False(t, moved)
+		got, err := s.CodeReviews.Get(ctx, "r-1")
+		require.NoError(t, err)
+		assert.Equal(t, codereview.StatusMerged, got.Status)
+		pending, err := s.Outbox.Unpublished(ctx, 10)
+		require.NoError(t, err)
+		assert.Empty(t, pending)
+	})
+
 	t.Run("missing review is not found", func(t *testing.T) {
-		err := s.CodeReviews.UpdateStatus(ctx, "nope", codereview.StatusMerged, "")
+		_, err := s.CodeReviews.UpdateStatus(ctx, "nope", codereview.StatusMerged, "")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	})
@@ -92,7 +109,8 @@ func TestCodeReviewsRepo_List(t *testing.T) {
 
 	require.NoError(t, s.CodeReviews.Create(ctx, validReview("r-1", 42)))
 	require.NoError(t, s.CodeReviews.Create(ctx, validReview("r-2", 43)))
-	require.NoError(t, s.CodeReviews.UpdateStatus(ctx, "r-2", codereview.StatusMerged, ""))
+	_, err := s.CodeReviews.UpdateStatus(ctx, "r-2", codereview.StatusMerged, "")
+	require.NoError(t, err)
 
 	t.Run("lists by ticket through the pr links", func(t *testing.T) {
 		require.NoError(t, s.Tickets.LinkPR(ctx, t1, tickets.PRRef{Owner: "acme", Repo: "app", Number: 42}, tickets.PRStateOpen))

@@ -268,7 +268,7 @@ func (q *Queries) ListCodeReviewsByTickets(ctx context.Context, ticketIds []stri
 }
 
 const updateCodeReviewStatus = `-- name: UpdateCodeReviewStatus :execrows
-UPDATE code_reviews SET status = ?, reviewer = ? WHERE id = ?
+UPDATE code_reviews SET status = ?, reviewer = ? WHERE id = ? AND status <> 'merged'
 `
 
 type UpdateCodeReviewStatusParams struct {
@@ -277,6 +277,7 @@ type UpdateCodeReviewStatusParams struct {
 	ID       string
 }
 
+// A merge is final: GitHub still takes a review on a merged pull request, and an event may arrive late.
 func (q *Queries) UpdateCodeReviewStatus(ctx context.Context, arg UpdateCodeReviewStatusParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, updateCodeReviewStatus, arg.Status, arg.Reviewer, arg.ID)
 	if err != nil {

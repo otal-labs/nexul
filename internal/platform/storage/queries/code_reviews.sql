@@ -6,7 +6,8 @@ ON CONFLICT(repo, pr_number) DO NOTHING;
 SELECT * FROM code_reviews WHERE id = ?;
 
 -- name: UpdateCodeReviewStatus :execrows
-UPDATE code_reviews SET status = ?, reviewer = ? WHERE id = ?;
+-- A merge is final: GitHub still takes a review on a merged pull request, and an event may arrive late.
+UPDATE code_reviews SET status = ?, reviewer = ? WHERE id = ? AND status <> 'merged';
 
 -- name: ListCodeReviewsByTicket :many
 SELECT r.* FROM code_reviews r

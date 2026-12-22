@@ -72,20 +72,23 @@ func (f *fakeRepo) Get(_ context.Context, id string) (*CodeReview, error) {
 	return r, nil
 }
 
-func (f *fakeRepo) UpdateStatus(_ context.Context, id string, status Status, reviewer string, evts ...eventbus.OutboxEvent) error {
+func (f *fakeRepo) UpdateStatus(_ context.Context, id string, status Status, reviewer string, evts ...eventbus.OutboxEvent) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.statusErr != nil {
-		return f.statusErr
+		return false, f.statusErr
 	}
 	r, ok := f.reviews[id]
 	if !ok {
-		return apperrs.ErrNotFound
+		return false, apperrs.ErrNotFound
+	}
+	if r.Status == StatusMerged {
+		return false, nil
 	}
 	r.Status = status
 	r.Reviewer = reviewer
 	f.outbox = append(f.outbox, evts...)
-	return nil
+	return true, nil
 }
 
 func (f *fakeRepo) SetChecks(_ context.Context, id string, runs []CheckRun, evts ...eventbus.OutboxEvent) error {
@@ -253,7 +256,8 @@ func TestApplyReviewSubmitted(t *testing.T) {
 	t.Run("changes_requested flips the status", func(t *testing.T) {
 		s := newTestService(newFakeRepo())
 		created := mustCreate(t, s, "acme/app", 7)
-		require.NoError(t, s.repo.(*fakeRepo).UpdateStatus(context.Background(), created.ID, StatusApproved, ""))
+		_, err := s.repo.(*fakeRepo).UpdateStatus(context.Background(), created.ID, StatusApproved, "")
+		require.NoError(t, err)
 		got, err := s.ApplyReviewSubmitted(context.Background(), "acme/app", 7, "changes_requested", "bob")
 		require.NoError(t, err)
 		assert.Equal(t, StatusChangesRequested, got.Status)
@@ -262,12 +266,26 @@ func TestApplyReviewSubmitted(t *testing.T) {
 		repo := newFakeRepo()
 		s := newTestService(repo)
 		created := mustCreate(t, s, "acme/app", 7)
-		require.NoError(t, repo.UpdateStatus(context.Background(), created.ID, StatusApproved, "alice"))
+		_, err := repo.UpdateStatus(context.Background(), created.ID, StatusApproved, "alice")
+		require.NoError(t, err)
 		got, err := s.ApplyReviewSubmitted(context.Background(), "acme/app", 7, "commented", "carol")
 		require.NoError(t, err)
 		assert.Equal(t, StatusApproved, got.Status)
 		assert.Equal(t, "alice", got.Reviewer)
 		assert.Empty(t, repo.of(TopicStatusChanged).Payload, "no event for a no-op review")
+	})
+	t.Run("a review after the merge leaves it merged", func(t *testing.T) {
+		repo := newFakeRepo()
+		s := newTestService(repo)
+		mustCreate(t, s, "acme/app", 7)
+		_, err := s.ApplyPRMerged(t.Context(), "acme/app", 7)
+		require.NoError(t, err)
+		for _, state := range []string{"changes_requested", "approved"} {
+			got, err := s.ApplyReviewSubmitted(t.Context(), "acme/app", 7, state, "alice")
+			require.NoError(t, err)
+			assert.Equal(t, StatusMerged, got.Status)
+		}
+		assert.Len(t, repo.outbox, 1, "only the merge was announced")
 	})
 	t.Run("unknown pr creates a record from the event", func(t *testing.T) {
 		s := newTestService(newFakeRepo())
@@ -280,7 +298,8 @@ func TestApplyReviewSubmitted(t *testing.T) {
 		repo := newFakeRepo()
 		s := newTestService(repo)
 		created := mustCreate(t, s, "acme/app", 7)
-		require.NoError(t, repo.UpdateStatus(context.Background(), created.ID, StatusApproved, "alice"))
+		_, err := repo.UpdateStatus(context.Background(), created.ID, StatusApproved, "alice")
+		require.NoError(t, err)
 		got, err := s.ApplyReviewSubmitted(context.Background(), "acme/app", 7, "approved", "alice")
 		require.NoError(t, err)
 		assert.Equal(t, StatusApproved, got.Status)
