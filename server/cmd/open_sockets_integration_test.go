@@ -19,6 +19,7 @@ import (
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/opensocket"
 	"github.com/otal-labs/nexul/internal/platform/opensocket/opensockettest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -210,37 +211,58 @@ func connectShellRunner(t *testing.T, c socketCast) (runnerID, machineID string)
 	return enrolled.ID, m.ID
 }
 
-// TestOpenLogTail_EndsWhenItsViewerLosesTheLogs: the tail carries production logs, and its runner stops streaming too.
+// TestOpenLogTail_EndsWhenItsViewerLosesTheLogs: the tail carries production logs, and its runner stops streaming too,
+// whether a rule takes them or the stack moves to a project its viewer is not in.
 func TestOpenLogTail_EndsWhenItsViewerLosesTheLogs(t *testing.T) {
 	t.Parallel()
-	f := newPermFixture(t)
-	ctx, now := t.Context(), time.Now()
-	require.NoError(t, f.store.Stacks.Create(ctx, &deploy.Stack{ID: "stack-shop", ProjectID: pGeneral, Name: "shop", Slug: "shop", Machine: "m1", Strategy: deploy.StrategyRun, CreatedAt: now, UpdatedAt: now}))
-	require.NoError(t, f.store.Services.Create(ctx, &deploy.Container{ID: "ctr-web", StackID: "stack-shop", Name: "web", ContainerName: "shop-web-1", Status: deploy.ServiceStatusRunning}))
-	require.NoError(t, f.store.Access.Set(ctx, "stack", "stack-shop", uReader, grant("stacks:logs"), nil))
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	runners := runner.NewHandler(runner.HandlerConfig{Bus: logsBus{}, Repo: f.store.Runners, Machines: f.store.Machines, Logger: logger})
-	f.svc.deploySvc.SetLogSource(deployLogSourceAdapter{handler: runners})
-	fake := connectFakeRunner(t, f.store, runners)
-	reg := &opensocket.Registry{}
-	reg.Watch(opensocket.Changes{SignIns: f.store.Sessions, SignIn: f.store.CommitsTo(storage.SocketHolderWrites...), Access: f.store.CommitsTo(storage.AccessPeopleWrites...), Log: logger})
-	go reg.Run(ctx)
-	mux := http.NewServeMux()
-	mux.Handle("GET /ws/stacks/{id}/services/{name}/logs", opensockettest.HoldIn(reg, asUser(uReader, http.HandlerFunc(deploy.NewHandler(f.svc.deploySvc).LogsSocket))))
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-	viewer, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws/stacks/stack-shop/services/web/logs?tail=20", nil)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = viewer.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
-	require.True(t, readsUntil(t, viewer, `"lines"`))
-	<-fake.requests
+	for name, lose := range map[string]func(t *testing.T, f permFixture, stack deploy.Stack, shut string){
+		"a rule denies them": func(t *testing.T, f permFixture, stack deploy.Stack, _ string) {
+			require.NoError(t, f.store.Access.Set(t.Context(), "stack", stack.ID, uReader, nil, grant("stacks:logs")))
+		},
+		"the stack moves": func(t *testing.T, f permFixture, stack deploy.Stack, shut string) {
+			stack.ProjectID = shut
+			_, err := f.svc.deploySvc.UpdateStack(as(uOwner), stack)
+			require.NoError(t, err)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newPermFixture(t)
+			ctx, now := t.Context(), time.Now()
+			stack := deploy.Stack{ID: "stack-shop", ProjectID: pGeneral, Name: "shop", Slug: "shop", Machine: "m1", Strategy: deploy.StrategyRun, DockerNetwork: "web", CreatedAt: now, UpdatedAt: now}
+			require.NoError(t, f.store.Stacks.Create(ctx, &stack))
+			require.NoError(t, f.store.Services.Create(ctx, &deploy.Container{ID: "ctr-web", StackID: stack.ID, Name: "web", ContainerName: "shop-web-1", Status: deploy.ServiceStatusRunning}))
+			require.NoError(t, f.store.Access.Set(ctx, "stack", stack.ID, uReader, grant("stacks:logs"), nil))
+			// Made before the socket opens: a new project writes its creator's rule, which would ask by itself.
+			shut, err := f.svc.workspaceSvc.Create(as(uOwner), wsDefault, "Payroll", "PAY", "")
+			require.NoError(t, err)
+			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+			runners := runner.NewHandler(runner.HandlerConfig{Bus: logsBus{}, Repo: f.store.Runners, Machines: f.store.Machines, Logger: logger})
+			f.svc.deploySvc.SetLogSource(deployLogSourceAdapter{handler: runners})
+			fake := connectFakeRunner(t, f.store, runners)
+			bus := inprocess.New(inprocess.Options{Logger: logger})
+			t.Cleanup(func() { _ = bus.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
+			watchOpenSockets(ctx, bus, f.store, f.svc, logger)
+			mux := http.NewServeMux()
+			mux.Handle("GET /ws/stacks/{id}/services/{name}/logs", opensockettest.HoldIn(f.svc.authSvc.Sockets(), asUser(uReader, http.HandlerFunc(deploy.NewHandler(f.svc.deploySvc).LogsSocket))))
+			srv := httptest.NewServer(mux)
+			t.Cleanup(srv.Close)
+			viewer, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws/stacks/stack-shop/services/web/logs?tail=20", nil)
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = viewer.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
+			require.True(t, readsUntil(t, viewer, `"lines"`))
+			<-fake.requests
 
-	require.NoError(t, f.store.Access.Set(ctx, "stack", "stack-shop", uReader, nil, grant("stacks:logs")))
+			lose(t, f, stack, shut.ID)
 
-	select {
-	case <-fake.cancelled:
-	case <-time.After(loopWait):
-		t.Fatal("the runner still streams the logs to someone who may no longer read them")
+			_, err = f.svc.deploySvc.ServiceLogs(as(uReader), stack.ID, "web", 1, false)
+			require.Error(t, err, "a request is refused")
+			select {
+			case <-fake.cancelled:
+			case <-time.After(loopWait):
+				t.Fatal("the runner still streams the logs to someone who may no longer read them")
+			}
+		})
 	}
 }
 
@@ -280,6 +302,12 @@ func TestOpenSockets_AnOrdinaryCommitAsksNothing(t *testing.T) {
 	_, err = f.svc.ticketsSvc.Create(as(uOwner), pGeneral, "Checkout is slow", "", "", "")
 	require.NoError(t, err)
 	_, err = f.svc.docsSvc.Update(as(uOwner), f.doc, "Runbook", `{"type":"doc","content":[]}`)
+	require.NoError(t, err)
+	f.svc.deploySvc.SetStackMoved(reg.AskAccess)
+	stack, err := f.store.Stacks.GetByID(ctx, f.stack)
+	require.NoError(t, err)
+	stack.DockerNetwork, stack.Env = "web", map[string]string{"LOG_LEVEL": "debug"}
+	_, err = f.svc.deploySvc.UpdateStack(as(uOwner), *stack)
 	require.NoError(t, err)
 	require.NoError(t, f.store.Deploys.Create(ctx, &deploy.Deploy{ID: "deploy-2", StackID: f.stack, Service: "web", Status: deploy.StatusHealthy, CreatedAt: now, UpdatedAt: now}))
 	echo()

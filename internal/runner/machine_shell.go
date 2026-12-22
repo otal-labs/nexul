@@ -199,6 +199,9 @@ func (s *Service) SetMachineShell(ctx context.Context, machineID string, enabled
 	return s.machines.Get(ctx, machineID)
 }
 
+// shellAccessRetry is how soon a check of Run commands that could not be read is made again.
+const shellAccessRetry = 5 * time.Second
+
 // stopShells stops the live commands and terminals on machines that match picks, saying why.
 func (s *Service) stopShells(ctx context.Context, match func(shelljob.Job) bool, why string) {
 	if s.shellQueue == nil {
@@ -213,16 +216,21 @@ func (s *Service) stopShells(ctx context.Context, match func(shelljob.Job) bool,
 func (s *Service) RunShellAccess(ctx context.Context, changed func() <-chan struct{}) {
 	for {
 		next := changed()
-		s.stopRefusedShells(ctx)
-		if !wake.Sleep(ctx, -1, next) {
+		wait := time.Duration(-1)
+		if !s.stopRefusedShells(ctx) {
+			wait = shellAccessRetry
+		}
+		if !wake.Sleep(ctx, wait, next) {
 			return
 		}
 	}
 }
 
-func (s *Service) stopRefusedShells(ctx context.Context) {
+// stopRefusedShells reports false when a check could not be read: that stops nothing, since the person may well still
+// hold Run commands, and is asked again.
+func (s *Service) stopRefusedShells(ctx context.Context) bool {
 	if s.shellQueue == nil {
-		return
+		return true
 	}
 	type hold struct{ requester, machine string }
 	ran := map[hold][]string{}
@@ -233,14 +241,19 @@ func (s *Service) stopRefusedShells(ctx context.Context) {
 	}
 	s.shellQueue.Matching(note)
 	s.terminals.Matching(note)
+	answered := true
 	for h, jobs := range ran {
 		end, ok := machineRunners{s}.StillAllowed(ctx, shelljob.Job{RequesterID: h.requester, MachineID: h.machine})
-		if ok {
+		if end.Status == shelljob.Failed {
+			answered = false
+		}
+		if ok || end.Status == shelljob.Failed {
 			continue
 		}
 		// Only what ran before the read: a newer rule may allow what started since.
 		s.stopShells(ctx, func(job shelljob.Job) bool { return slices.Contains(jobs, job.ID) }, end.Error)
 	}
+	return answered
 }
 
 // machineRunners hands queued commands to their machines' runners.

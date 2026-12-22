@@ -10,11 +10,12 @@ import (
 )
 
 // programSockets are the sockets no person's sign-in opens, by "path:Func", each with the credential that admits it and
-// what ends it once that credential is gone.
+// what ends it once that credential is gone; a reverse proxy counts, since it carries an upgrade through.
 var programSockets = map[string]string{
 	"internal/automations/dialin.go:DialinHandler.ServeHTTP": "an automation's own token; Disconnect ends it when the token is revoked or rotated, or the automation stops",
 	"internal/platform/opensocket/opensocket.go:Accept":      "the one door every person's socket opens through",
 	"internal/runner/handler.go:Handler.ServeHTTP":           "a runner's own credential; removing or revoking the runner closes its connection",
+	"server/cmd/logs_proxy.go:logsProxy":                     "OpenObserve's own sign-in, not Nexul's: OpenObserve admits each request and decides how long it lasts",
 	"internal/runner/streams.go:Handler.ServeStream":         "a runner's own credential, for a stream its server asked it to open; it ends with the runner's connection",
 }
 
@@ -42,7 +43,8 @@ func TestSockets_EveryPersonsSocketOpensThroughOpensocket(t *testing.T) {
 	}
 }
 
-// upgradeSites is every function of file that takes a connection over: websocket.Accept, or a Hijack of its own.
+// upgradeSites is every function of file that takes a connection over: websocket.Accept, a Hijack of its own, or a
+// reverse proxy, which hands an upgrade on.
 func upgradeSites(file *ast.File, rel string) []string {
 	var keys []string
 	for _, decl := range file.Decls {
@@ -56,7 +58,7 @@ func upgradeSites(file *ast.File, rel string) []string {
 				return true
 			}
 			pkg, _ := sel.X.(*ast.Ident)
-			if sel.Sel.Name == "Accept" && pkg != nil && pkg.Name == "websocket" || sel.Sel.Name == "Hijack" && fn.Name.Name != "Hijack" {
+			if sel.Sel.Name == "Accept" && pkg != nil && pkg.Name == "websocket" || strings.Contains(sel.Sel.Name, "ReverseProxy") && pkg != nil && pkg.Name == "httputil" || sel.Sel.Name == "Hijack" && fn.Name.Name != "Hijack" {
 				keys = append(keys, rel+":"+funcKey(fn))
 			}
 			return true
@@ -70,6 +72,8 @@ func TestSocketsGuard_FlagsEachWayToTakeAConnection(t *testing.T) {
 		`func f() { _, _ = websocket.Accept(w, r, nil) }`:                                                 true,
 		`func f() { accept := websocket.Accept; _ = accept }`:                                             true,
 		`func f() { _, _, _ = http.NewResponseController(w).Hijack() }`:                                   true,
+		`func f() http.Handler { return &httputil.ReverseProxy{} }`:                                       true,
+		`func f() http.Handler { return httputil.NewSingleHostReverseProxy(u) }`:                          true,
 		`func f() { _, _ = opensocket.Accept(w, r, may) }`:                                                false,
 		`func (o *observed) Hijack() { _, _, _ = http.NewResponseController(o.ResponseWriter).Hijack() }`: false,
 	} {

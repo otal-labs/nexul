@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -23,26 +24,39 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
-// people answers for every sign-in and every room, and counts how often each is asked.
+// people answers for every sign-in and every room, and counts how often each is asked. fail makes that many reads fail
+// before the next answers.
 type people struct {
+	fail                  int
 	mu                    sync.Mutex
 	signInReads, roomAsks int
 	signedOut, shutOut    map[string]bool
 	until                 time.Time
-	err                   error
 }
 
 func (p *people) LiveSocketHolders(_ context.Context, ids []string, now time.Time) (map[string]time.Time, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.signInReads++
+	if p.failed() {
+		return nil, errors.New("database is locked")
+	}
 	out := map[string]time.Time{}
 	for _, id := range ids {
 		if !p.signedOut[id] && (p.until.IsZero() || now.Before(p.until)) {
 			out[id] = p.until
 		}
 	}
-	return out, p.err
+	return out, nil
+}
+
+// failed spends one of the failures; the caller holds mu.
+func (p *people) failed() bool {
+	if p.fail == 0 {
+		return false
+	}
+	p.fail--
+	return true
 }
 
 func (p *people) may(person string) opensocket.Check {
@@ -50,6 +64,9 @@ func (p *people) may(person string) opensocket.Check {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		p.roomAsks++
+		if p.failed() {
+			return errors.New("database is locked")
+		}
 		if p.shutOut[person] {
 			return apperrs.ErrNotFound
 		}
@@ -145,7 +162,7 @@ func TestSockets_AskAgainOnlyAfterACommitThatCouldChangeTheAnswer(t *testing.T) 
 	assert.True(t, echoes(t, conns["carol"]))
 	signIns, asks = f.people.counts()
 	assert.Zero(t, signIns, "a role or a rule ends no sign-in")
-	assert.Equal(t, 3, asks, "each socket once")
+	assert.Equal(t, 4, asks, "each socket once, and a refusal confirmed")
 
 	f.people.set(func() { f.people.signedOut["carol"] = true })
 	f.signIn.Notify()
@@ -202,16 +219,56 @@ func TestHold_ASignInThatRunsOut_EndsTheSocketThen(t *testing.T) {
 	})
 }
 
-func TestSockets_AnAnswerThatCannotBeRead_EndsTheSocket(t *testing.T) {
+// TestSockets_AReadThatFailsOnce_EndsNothing: whoever still has access must not notice one failed read, and one that
+// keeps failing closes the socket, since nobody can say its person still holds it.
+func TestSockets_AReadThatFailsOnce_EndsNothing(t *testing.T) {
+	t.Parallel()
+	for name, commit := range map[string]func(fixture) *wake.Broadcast{
+		"the sign-in": func(f fixture) *wake.Broadcast { return f.signIn },
+		"the room":    func(f fixture) *wake.Broadcast { return f.access },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture()
+			conn := f.dial(t, "alice")["alice"]
+			f.people.set(func() { f.people.fail = 1 })
+			commit(f).Notify()
+			assert.True(t, echoes(t, conn))
+			f.people.set(func() { f.people.fail = 2 })
+			commit(f).Notify()
+			assert.False(t, echoes(t, conn))
+		})
+	}
+}
+
+// TestWriteWithin_TheTimeStartsOnceTheSocketMayCarryTheMessage: a check that is slow for somebody else's socket holds
+// the message back, and must not count as this peer being too slow to take it.
+func TestWriteWithin_TheTimeStartsOnceTheSocketMayCarryTheMessage(t *testing.T) {
 	t.Parallel()
 	f := newFixture()
-	conn := f.dial(t, "alice")["alice"]
-	f.people.set(func() {
-		f.people.err = errors.New("database is locked")
-		f.people.signedOut["alice"] = true
-	})
-	f.signIn.Notify()
-	assert.False(t, echoes(t, conn))
+	const limit = time.Second
+	var slow atomic.Bool
+	written := make(chan error, 1)
+	srv := httptest.NewServer(opensockettest.HoldIn(f.reg, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := opensocket.Accept(w, r, func(context.Context) error {
+			if slow.Load() {
+				// However late this wakes, the check has outlasted the limit; the write behind it only fills a buffer.
+				<-time.After(limit + limit/2)
+			}
+			return nil
+		})
+		if err != nil {
+			return
+		}
+		slow.Store(true)
+		f.access.Notify()
+		written <- conn.WriteWithin(r.Context(), limit, websocket.MessageText, []byte("hi"))
+	})))
+	t.Cleanup(srv.Close)
+	conn, _, err := websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
+	assert.NoError(t, <-written)
 }
 
 func TestAccept_OutsideAHoldOrRefused_OpensNothing(t *testing.T) {

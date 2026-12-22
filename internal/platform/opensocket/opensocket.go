@@ -199,6 +199,9 @@ func (r *Registry) askSignIns(sockets []*socket) {
 	now := time.Now()
 	still, err := r.changes.SignIns.LiveSocketHolders(context.Background(), ids, now)
 	if err != nil {
+		still, err = r.changes.SignIns.LiveSocketHolders(context.Background(), ids, now)
+	}
+	if err != nil {
 		// Fail closed: a sign-in that cannot be checked is not kept open; a browser reconnects and signs in again.
 		r.changes.Log.Warn("open sockets: sign-ins could not be checked; closing them", "error", err)
 	}
@@ -249,7 +252,12 @@ func (r *Registry) askAccess() {
 		if may == nil || s.ctx.Err() != nil {
 			continue
 		}
-		if err := may(share(viewer)); err != nil {
+		ctx := share(viewer)
+		if may(ctx) == nil {
+			continue
+		}
+		// Asked once more, since a check may answer a read that failed as a refusal; a real one comes from the memo.
+		if err := may(ctx); err != nil {
 			s.end()
 			r.changes.Log.Info("open socket closed: its person may no longer hold it", "reason", err)
 		}
@@ -280,7 +288,18 @@ func (c *Conn) Read(ctx context.Context) (websocket.MessageType, []byte, error) 
 	return typ, p, nil
 }
 
-// Write sends one message.
+// WriteWithin is Write that gives the peer d to take the message. The time starts once the socket may carry it, so a
+// slow check of another socket never counts against this one.
+func (c *Conn) WriteWithin(ctx context.Context, d time.Duration, typ websocket.MessageType, p []byte) error {
+	if !c.s.admitted() {
+		return ErrEnded
+	}
+	ctx, cancel := context.WithTimeout(ctx, d)
+	defer cancel()
+	return c.ws.Write(ctx, typ, p)
+}
+
+// Write sends one message, waiting as long as ctx lets the peer take to read it.
 func (c *Conn) Write(ctx context.Context, typ websocket.MessageType, p []byte) error {
 	if !c.s.admitted() {
 		return ErrEnded

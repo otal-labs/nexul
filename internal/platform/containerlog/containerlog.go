@@ -167,10 +167,7 @@ func ServeSocket(w http.ResponseWriter, r *http.Request, may opensocket.Check, o
 			closeSocket(conn, err)
 			return
 		}
-		writeCtx, cancel := context.WithTimeout(ctx, writeTimeout)
-		err = conn.Write(writeCtx, websocket.MessageText, data)
-		cancel()
-		if err != nil {
+		if err := conn.WriteWithin(ctx, writeTimeout, websocket.MessageText, data); err != nil {
 			_ = conn.CloseNow() //nolint:errcheck // the viewer is gone or stuck; nothing is left to tell it
 			return
 		}

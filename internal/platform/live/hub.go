@@ -169,10 +169,7 @@ func (h *Hub) writeLoop(ctx context.Context, c *client) {
 		case <-ctx.Done():
 			return
 		case data := <-c.send:
-			wctx, cancel := context.WithTimeout(ctx, WriteTimeout)
-			err := c.ws.Write(wctx, websocket.MessageText, data)
-			cancel()
-			if err != nil {
+			if err := c.ws.WriteWithin(ctx, WriteTimeout, websocket.MessageText, data); err != nil {
 				h.log.Warn("browser ws write failed; dropping client", "error", err)
 				h.remove(c)
 				_ = c.ws.CloseNow() //nolint:errcheck // the read loop sees the close and ends the connection

@@ -168,9 +168,7 @@ func (h *Hub) pump(ctx context.Context, c *client, conn *opensocket.Conn, s *ses
 }
 
 func writeFrame(conn *opensocket.Conn, data []byte) error {
-	ctx, cancel := context.WithTimeout(context.Background(), WriteTimeout)
-	defer cancel()
-	return conn.Write(ctx, websocket.MessageText, data)
+	return conn.WriteWithin(context.Background(), WriteTimeout, websocket.MessageText, data)
 }
 
 // dispatch routes one inbound frame; malformed frames are dropped with a log rather than killing the session.
