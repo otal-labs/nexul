@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
@@ -21,25 +23,11 @@ func (a workspaceUserStore) GetUserByLogin(ctx context.Context, login string) (*
 }
 
 func (a workspaceUserStore) LoginForUserID(ctx context.Context, userID string) (string, error) {
-	u, err := a.users.GetUserByID(ctx, userID)
-	if err != nil {
-		return "", err
-	}
-	return u.Login, nil
+	return fieldOf(ctx, userID, a.users.GetUserByID, func(u *auth.User) string { return u.Login })
 }
 
 func (a workspaceUserStore) NameForUserID(ctx context.Context, userID string) (string, error) {
-	u, err := a.users.GetUserByID(ctx, userID)
-	if err != nil {
-		return "", err
-	}
-	if u.DisplayName != nil && *u.DisplayName != "" {
-		return *u.DisplayName, nil
-	}
-	if u.Name != "" {
-		return u.Name, nil
-	}
-	return u.Login, nil
+	return fieldOf(ctx, userID, a.users.GetUserByID, personName)
 }
 
 // workspaceMembersStore adapts tenancy's raw membership store to workspace's WorkspaceMemberStore seam
@@ -67,11 +55,7 @@ type pushWorkspaceNamer struct {
 }
 
 func (a pushWorkspaceNamer) WorkspaceName(ctx context.Context, workspaceID string) (string, error) {
-	w, err := a.workspaces.Get(ctx, workspaceID)
-	if err != nil {
-		return "", err
-	}
-	return w.Name, nil
+	return fieldOf(ctx, workspaceID, a.workspaces.Get, func(w *tenancy.Workspace) string { return w.Name })
 }
 
 // docWatchersAdapter names a doc's watchers to the inbox, which may not import docs (ADR 0017).

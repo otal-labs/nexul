@@ -30,11 +30,7 @@ type accessPlayWorkspaceResolver struct {
 }
 
 func (a accessPlayWorkspaceResolver) WorkspaceIDForPlay(ctx context.Context, playID string) (string, error) {
-	p, err := a.plays.Get(ctx, playID)
-	if err != nil {
-		return "", err
-	}
-	return p.WorkspaceID, nil
+	return fieldOf(ctx, playID, a.plays.Get, func(p *plays.Play) string { return p.WorkspaceID })
 }
 
 // accessChannelWorkspaceResolver reads a channel from the repo directly, past the chat domain's own checks; a DM or a
@@ -60,11 +56,7 @@ type accessRoleWorkspaceResolver struct {
 }
 
 func (a accessRoleWorkspaceResolver) WorkspaceIDForRole(ctx context.Context, roleID string) (string, error) {
-	r, err := a.roles.Get(ctx, roleID)
-	if err != nil {
-		return "", err
-	}
-	return r.WorkspaceID, nil
+	return fieldOf(ctx, roleID, a.roles.Get, func(r *roles.Role) string { return r.WorkspaceID })
 }
 
 func (a accessRoleWorkspaceResolver) HeldRole(ctx context.Context, roleID string) (access.HeldRole, error) {
@@ -84,30 +76,31 @@ type accessNames struct {
 func (a accessNames) Name(ctx context.Context, entityType, id string) (string, error) {
 	switch entityType {
 	case "workspace":
-		return named(ctx, id, a.store.Workspaces.Get, func(w *tenancy.Workspace) string { return w.Name })
+		return fieldOf(ctx, id, a.store.Workspaces.Get, func(w *tenancy.Workspace) string { return w.Name })
 	case "project":
-		return named(ctx, id, a.store.Projects.Get, func(p *workspace.Project) string { return p.Name })
+		return fieldOf(ctx, id, a.store.Projects.Get, func(p *workspace.Project) string { return p.Name })
 	case "doc":
-		return named(ctx, id, a.store.Docs.GetByID, func(d *docs.Doc) string { return d.Title })
+		return fieldOf(ctx, id, a.store.Docs.GetByID, func(d *docs.Doc) string { return d.Title })
 	case "folder":
-		return named(ctx, id, a.store.Docs.GetFolder, func(f *docs.Folder) string { return f.Name })
+		return fieldOf(ctx, id, a.store.Docs.GetFolder, func(f *docs.Folder) string { return f.Name })
 	case "machine":
-		return named(ctx, id, a.store.Machines.Get, func(m *runner.Machine) string { return m.Name })
+		return fieldOf(ctx, id, a.store.Machines.Get, func(m *runner.Machine) string { return m.Name })
 	case "stack":
-		return named(ctx, id, a.store.Stacks.GetByID, func(st *deploy.Stack) string { return st.Name })
+		return fieldOf(ctx, id, a.store.Stacks.GetByID, func(st *deploy.Stack) string { return st.Name })
 	case "play":
-		return named(ctx, id, a.store.Plays.Get, func(p *plays.Play) string { return p.Label })
+		return fieldOf(ctx, id, a.store.Plays.Get, func(p *plays.Play) string { return p.Label })
 	case "channel":
-		return named(ctx, id, a.store.Chat.GetConversation, func(c *chat.Conversation) string { return "#" + c.Name })
+		return fieldOf(ctx, id, a.store.Chat.GetConversation, func(c *chat.Conversation) string { return "#" + c.Name })
 	case access.TargetRole:
-		return named(ctx, id, a.store.Roles.Get, func(r *roles.Role) string { return r.Name })
+		return fieldOf(ctx, id, a.store.Roles.Get, func(r *roles.Role) string { return r.Name })
 	case access.TargetPerson:
-		return named(ctx, id, a.store.Users.GetUserByID, personName)
+		return fieldOf(ctx, id, a.store.Users.GetUserByID, personName)
 	}
 	return "", nil
 }
 
-// personName is how a sentence names someone: never their login, which is the email of a Google or Discord account.
+// personName is how someone is shown: the name they set, else their provider's, and their login only with neither,
+// since that is the email of a Google or Discord account.
 func personName(u *auth.User) string {
 	if u.DisplayName != nil && *u.DisplayName != "" {
 		return *u.DisplayName
@@ -118,14 +111,16 @@ func personName(u *auth.User) string {
 	return u.Login
 }
 
-// named reads one entity with get and names it with name.
-func named[T any](ctx context.Context, id string, get func(context.Context, string) (T, error), name func(T) string) (string, error) {
+// fieldOf reads one record with get and returns the field asked for.
+func fieldOf[T any](ctx context.Context, id string, get func(context.Context, string) (T, error), field func(T) string) (string, error) {
 	v, err := get(ctx, id)
 	if err != nil {
 		return "", err
 	}
-	return name(v), nil
+	return field(v), nil
 }
+
+func workspaceOfProject(p *workspace.Project) string { return p.WorkspaceID }
 
 // accessDocWorkspaceResolver reads from the repo directly to avoid recursing into a permission check.
 type accessDocWorkspaceResolver struct {
@@ -167,11 +162,7 @@ func (a accessMachines) MachineIDs(ctx context.Context) ([]string, error) {
 }
 
 func (a accessMachines) MachineIDByName(ctx context.Context, name string) (string, error) {
-	m, err := a.machines.GetByName(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return m.ID, nil
+	return fieldOf(ctx, name, a.machines.GetByName, func(m *runner.Machine) string { return m.ID })
 }
 
 // accessUsers adapts UsersRepo to access's Users interface, mapping auth.User to access.User (ADR 0017).
@@ -215,11 +206,7 @@ type accessScopes struct {
 }
 
 func (a accessScopes) WorkspaceIDForProject(ctx context.Context, projectID string) (string, error) {
-	p, err := a.projects.Get(ctx, projectID)
-	if err != nil {
-		return "", err
-	}
-	return p.WorkspaceID, nil
+	return fieldOf(ctx, projectID, a.projects.Get, workspaceOfProject)
 }
 
 func (a accessScopes) ProjectIDs(ctx context.Context, workspaceID string) ([]string, error) {
@@ -244,11 +231,7 @@ type workspaceTicketProjects struct {
 }
 
 func (a workspaceTicketProjects) ProjectOfTicket(ctx context.Context, ticketID string) (string, error) {
-	t, err := a.tickets.GetByID(ctx, ticketID)
-	if err != nil {
-		return "", err
-	}
-	return t.ProjectID, nil
+	return fieldOf(ctx, ticketID, a.tickets.GetByID, func(t *tickets.Ticket) string { return t.ProjectID })
 }
 
 // projectEntityGate resolves a repository or a ticket to its project from storage, then asks access for the action

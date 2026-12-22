@@ -220,6 +220,18 @@ func mountGateway(mux *httpx.ServeMux, prefix string, h http.Handler) {
 	mux.Mount(prefix, h)
 }
 
+// mountExact serves each of h's own routes at its exact pattern, for a handler whose paths lie under a prefix another
+// one holds: the more specific pattern wins.
+func mountExact(mux *httpx.ServeMux, h http.Handler) {
+	routes := httpx.RoutesOf(h)
+	if len(routes) == 0 {
+		panic("API gateway handlers must expose tracked routes")
+	}
+	for _, route := range routes {
+		mux.Handle(route.Method+" "+route.Path, h)
+	}
+}
+
 // withIdentity attaches the user as the acting identity so permission checks (docs, access) see who is calling.
 func withIdentity(next http.Handler) http.Handler { return attachIdentity(next, false) }
 

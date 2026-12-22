@@ -57,11 +57,7 @@ type deployMachineLookupAdapter struct {
 }
 
 func (a deployMachineLookupAdapter) MachineName(ctx context.Context, machineID string) (string, error) {
-	m, err := a.runner.GetMachine(ctx, machineID)
-	if err != nil {
-		return "", err
-	}
-	return m.Name, nil
+	return fieldOf(ctx, machineID, a.runner.GetMachine, func(m *runner.Machine) string { return m.Name })
 }
 
 // Machines lists every machine from storage, past the runner domain's own checks; DeployTargets filters them.
