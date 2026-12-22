@@ -330,6 +330,8 @@ type SessionRow struct {
 	OwnToken bool
 	// ByAgent is a line an agent opened by itself, on whichever instance.
 	ByAgent bool
+	// ByPerson is a session a person opened, at the root of its line too: never one an agent or the harness opened.
+	ByPerson bool
 }
 
 // MarkerOrderer is a Client that can tell which of two TurnResult.Markers of one session came later: the higher; 0 is a

@@ -444,6 +444,26 @@ func Tokens(s string) string {
 	return out
 }
 
+// cutToken is a credential's known start running to the end of a text that may have been cut inside it, with the ellipsis.
+var cutToken = regexp.MustCompile(`(?:^|[^A-Za-z0-9_])(` + strings.Join([]string{
+	`(?:depr?_|ses_|dat_|dit_|nx(?:a|e|r|s|sp|ci)_|gh[pousr]_|github_pat_|glpat-|AKIA|ASIA|xox[abposr]-|AIza|eyJ|[sr]k_|sk-)[A-Za-z0-9_.-]+`,
+	`[Bb]earer\s+[A-Za-z._~+/=-]*[0-9][A-Za-z0-9._~+/=-]*`,
+	`-----BEGIN.*`,
+	`(?i:[a-z0-9_.-]*(?:secret|token|password|passwd|api_?key|private_key|access_key))["']?\s*[=:]\s*\S+`,
+	`[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]*[^\s/@0-9.…][^\s/@]*`,
+}, "|") + `)(?:\.\.\.|…)?$`)
+
+// CutTokens is Tokens for a text somebody else may have cut, such as a title: it also masks a credential that lost its end,
+// which has too few characters left for its shape. It guesses more than Tokens, so nothing that must keep its text uses it.
+func CutTokens(s string) string {
+	s = strings.TrimSpace(Tokens(s))
+	m := cutToken.FindStringSubmatchIndex(s)
+	if m == nil {
+		return s
+	}
+	return s[:m[2]] + Masked
+}
+
 // Count is how many placeholders saved text holds, which is how many secrets were hidden before it was saved.
 func Count(s string) int {
 	return strings.Count(s, Placeholder) + strings.Count(s, Masked)

@@ -14,6 +14,12 @@ func New() string {
 	return id.String()
 }
 
+// Minted reports whether id is one New makes, rather than an id some other program chose.
+func Minted(id string) bool {
+	parsed, err := uuid.Parse(id)
+	return err == nil && parsed.Version() == 7
+}
+
 // derived namespaces From's ids, so they never collide with a UUID minted any other way.
 var derived = uuid.MustParse("6f0b8a52-0c4e-4f43-9d0f-2b7c1f6e9a31")
 

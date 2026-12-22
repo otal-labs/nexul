@@ -300,6 +300,7 @@ POST /api/pairing/computers/{id}/setup/providers/{provider}/retry live computer.
 POST /api/pairing/computers/{id}/setup/providers/{provider}/stop silent stops the run; its end arrives as computer.setup_finished
 POST /api/pairing/computers/{id}/setup/runs live computer.setup_turn_changed
 POST /api/pairing/computers/{id}/setup/skills live computer.setup_turn_changed
+PUT /api/pairing/computers/{id}/show-sessions live computer.sessions_changed computer.team_sessions_changed
 POST /api/pairing/computers/{id}/terminals silent the terminal's own stream shows it
 POST /api/pairing/computers/{id}/tools silent asks the computer; what it then does arrives as computer.facts_changed
 PUT /api/pairing/defaults gap the person's other tabs keep the old computer order, defaults or project link

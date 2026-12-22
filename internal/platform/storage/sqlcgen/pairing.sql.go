@@ -222,7 +222,7 @@ func (q *Queries) ForgetPairingComputerSession(ctx context.Context, arg ForgetPa
 }
 
 const getPairingComputer = `-- name: GetPairingComputer :one
-SELECT id, user_id, name, server_url, bearer_token, token_expires_at, harness_version, created_at, updated_at, kind, setup_confirmed_at, tunnel_id, tunnel_hostname, tunnel_zone_id, tunnel_record_id, tunnel_access_app_id, setup_mcp_token, setup_skipped_providers, setup_models, setup_model_options, setup_folder, facts, facts_at, position, runs_at_once, chat_project_id, shell_enabled, plays_off, labels, auto_plays_off, skip_when_spent FROM pairing_computers WHERE id = ? AND user_id = ?
+SELECT id, user_id, name, server_url, bearer_token, token_expires_at, harness_version, created_at, updated_at, kind, setup_confirmed_at, tunnel_id, tunnel_hostname, tunnel_zone_id, tunnel_record_id, tunnel_access_app_id, setup_mcp_token, setup_skipped_providers, setup_models, setup_model_options, setup_folder, facts, facts_at, position, runs_at_once, chat_project_id, shell_enabled, plays_off, labels, auto_plays_off, skip_when_spent, show_sessions FROM pairing_computers WHERE id = ? AND user_id = ?
 `
 
 type GetPairingComputerParams struct {
@@ -265,6 +265,7 @@ func (q *Queries) GetPairingComputer(ctx context.Context, arg GetPairingComputer
 		&i.Labels,
 		&i.AutoPlaysOff,
 		&i.SkipWhenSpent,
+		&i.ShowSessions,
 	)
 	return i, err
 }
@@ -352,8 +353,49 @@ func (q *Queries) InsertPairingOrderShare(ctx context.Context, arg InsertPairing
 	return err
 }
 
+const listPairingComputerCheckouts = `-- name: ListPairingComputerCheckouts :many
+SELECT user_id, project_id, computer_id, repository, harness_project_id FROM pairing_project_checkouts
+WHERE user_id IN (SELECT value FROM json_each(?1)) AND computer_id IN (SELECT value FROM json_each(?2))
+ORDER BY project_id, repository
+`
+
+type ListPairingComputerCheckoutsParams struct {
+	UserIds     interface{}
+	ComputerIds interface{}
+}
+
+// Served by the primary key, whose first column is the computer's owner.
+func (q *Queries) ListPairingComputerCheckouts(ctx context.Context, arg ListPairingComputerCheckoutsParams) ([]PairingProjectCheckout, error) {
+	rows, err := q.db.QueryContext(ctx, listPairingComputerCheckouts, arg.UserIds, arg.ComputerIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PairingProjectCheckout
+	for rows.Next() {
+		var i PairingProjectCheckout
+		if err := rows.Scan(
+			&i.UserID,
+			&i.ProjectID,
+			&i.ComputerID,
+			&i.Repository,
+			&i.HarnessProjectID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPairingComputers = `-- name: ListPairingComputers :many
-SELECT id, user_id, name, server_url, bearer_token, token_expires_at, harness_version, created_at, updated_at, kind, setup_confirmed_at, tunnel_id, tunnel_hostname, tunnel_zone_id, tunnel_record_id, tunnel_access_app_id, setup_mcp_token, setup_skipped_providers, setup_models, setup_model_options, setup_folder, facts, facts_at, position, runs_at_once, chat_project_id, shell_enabled, plays_off, labels, auto_plays_off, skip_when_spent FROM pairing_computers WHERE user_id = ? ORDER BY position, created_at DESC
+SELECT id, user_id, name, server_url, bearer_token, token_expires_at, harness_version, created_at, updated_at, kind, setup_confirmed_at, tunnel_id, tunnel_hostname, tunnel_zone_id, tunnel_record_id, tunnel_access_app_id, setup_mcp_token, setup_skipped_providers, setup_models, setup_model_options, setup_folder, facts, facts_at, position, runs_at_once, chat_project_id, shell_enabled, plays_off, labels, auto_plays_off, skip_when_spent, show_sessions FROM pairing_computers WHERE user_id = ? ORDER BY position, created_at DESC
 `
 
 func (q *Queries) ListPairingComputers(ctx context.Context, userID string) ([]PairingComputer, error) {
@@ -397,6 +439,7 @@ func (q *Queries) ListPairingComputers(ctx context.Context, userID string) ([]Pa
 			&i.Labels,
 			&i.AutoPlaysOff,
 			&i.SkipWhenSpent,
+			&i.ShowSessions,
 		); err != nil {
 			return nil, err
 		}
@@ -412,7 +455,7 @@ func (q *Queries) ListPairingComputers(ctx context.Context, userID string) ([]Pa
 }
 
 const listPairingComputersFor = `-- name: ListPairingComputersFor :many
-SELECT c.id, c.user_id, c.name, c.server_url, c.bearer_token, c.token_expires_at, c.harness_version, c.created_at, c.updated_at, c.kind, c.setup_confirmed_at, c.tunnel_id, c.tunnel_hostname, c.tunnel_zone_id, c.tunnel_record_id, c.tunnel_access_app_id, c.setup_mcp_token, c.setup_skipped_providers, c.setup_models, c.setup_model_options, c.setup_folder, c.facts, c.facts_at, c.position, c.runs_at_once, c.chat_project_id, c.shell_enabled, c.plays_off, c.labels, c.auto_plays_off, c.skip_when_spent, CAST(coalesce(po.allow, '') AS TEXT) AS rule_allow,
+SELECT c.id, c.user_id, c.name, c.server_url, c.bearer_token, c.token_expires_at, c.harness_version, c.created_at, c.updated_at, c.kind, c.setup_confirmed_at, c.tunnel_id, c.tunnel_hostname, c.tunnel_zone_id, c.tunnel_record_id, c.tunnel_access_app_id, c.setup_mcp_token, c.setup_skipped_providers, c.setup_models, c.setup_model_options, c.setup_folder, c.facts, c.facts_at, c.position, c.runs_at_once, c.chat_project_id, c.shell_enabled, c.plays_off, c.labels, c.auto_plays_off, c.skip_when_spent, c.show_sessions, CAST(coalesce(po.allow, '') AS TEXT) AS rule_allow,
     CAST(coalesce(nullif(o.display_name, ''), nullif(o.name, ''), o.login) AS TEXT) AS owner_name,
     s.position AS order_position
 FROM pairing_computers c
@@ -478,6 +521,7 @@ func (q *Queries) ListPairingComputersFor(ctx context.Context, userID string) ([
 			&i.PairingComputer.Labels,
 			&i.PairingComputer.AutoPlaysOff,
 			&i.PairingComputer.SkipWhenSpent,
+			&i.PairingComputer.ShowSessions,
 			&i.RuleAllow,
 			&i.OwnerName,
 			&i.OrderPosition,
@@ -556,6 +600,51 @@ func (q *Queries) ListPairingComputersWithOutdatedSkills(ctx context.Context, ar
 			return nil, err
 		}
 		items = append(items, computer_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPairingConversationTargets = `-- name: ListPairingConversationTargets :many
+SELECT DISTINCT c.agent_thread_id AS session_id, CAST(coalesce(t.project_id, '') AS TEXT) AS ticket_project_id
+FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id
+WHERE c.agent_thread_id != '' AND c.agent_thread_id IN (/*SLICE:session_ids*/?)
+`
+
+type ListPairingConversationTargetsRow struct {
+	SessionID       string
+	TicketProjectID string
+}
+
+// Served by idx_conversations_agent_thread: the same for the conversations whose Agent answers on these sessions.
+func (q *Queries) ListPairingConversationTargets(ctx context.Context, sessionIds []string) ([]ListPairingConversationTargetsRow, error) {
+	query := listPairingConversationTargets
+	var queryParams []interface{}
+	if len(sessionIds) > 0 {
+		for _, v := range sessionIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:session_ids*/?", strings.Repeat(",?", len(sessionIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:session_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPairingConversationTargetsRow
+	for rows.Next() {
+		var i ListPairingConversationTargetsRow
+		if err := rows.Scan(&i.SessionID, &i.TicketProjectID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -824,6 +913,38 @@ func (q *Queries) ListPairingProjectLinks(ctx context.Context, userID string) ([
 	return items, nil
 }
 
+const listPairingProjectNames = `-- name: ListPairingProjectNames :many
+SELECT id, name FROM projects WHERE id IN (SELECT value FROM json_each(?1))
+`
+
+type ListPairingProjectNamesRow struct {
+	ID   string
+	Name string
+}
+
+func (q *Queries) ListPairingProjectNames(ctx context.Context, projectIds interface{}) ([]ListPairingProjectNamesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPairingProjectNames, projectIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPairingProjectNamesRow
+	for rows.Next() {
+		var i ListPairingProjectNamesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPairingProviderSetups = `-- name: ListPairingProviderSetups :many
 SELECT computer_id, provider, confirmed_at, skills_json, updated_at, skills_version FROM pairing_provider_setups WHERE computer_id = ? ORDER BY provider
 `
@@ -844,6 +965,92 @@ func (q *Queries) ListPairingProviderSetups(ctx context.Context, computerID stri
 			&i.SkillsJson,
 			&i.UpdatedAt,
 			&i.SkillsVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPairingRepositoryProjects = `-- name: ListPairingRepositoryProjects :many
+SELECT project_id, CAST(lower(owner || '/' || name) AS TEXT) AS repository FROM project_repos
+WHERE connector_id = 'github' AND lower(owner || '/' || name) IN (SELECT value FROM json_each(?1))
+`
+
+type ListPairingRepositoryProjectsRow struct {
+	ProjectID  string
+	Repository string
+}
+
+func (q *Queries) ListPairingRepositoryProjects(ctx context.Context, repositories interface{}) ([]ListPairingRepositoryProjectsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPairingRepositoryProjects, repositories)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPairingRepositoryProjectsRow
+	for rows.Next() {
+		var i ListPairingRepositoryProjectsRow
+		if err := rows.Scan(&i.ProjectID, &i.Repository); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPairingRunTargets = `-- name: ListPairingRunTargets :many
+SELECT DISTINCT r.harness_session_id AS session_id, r.starter_id, r.computer_id, CAST(coalesce(t.project_id, '') AS TEXT) AS ticket_project_id
+FROM play_trails r LEFT JOIN tickets t ON r.target_type = 'ticket' AND t.id = r.target_id
+WHERE r.harness_session_id != '' AND r.harness_session_id IN (/*SLICE:session_ids*/?)
+`
+
+type ListPairingRunTargetsRow struct {
+	SessionID       string
+	StarterID       string
+	ComputerID      string
+	TicketProjectID string
+}
+
+// Served by idx_play_trails_session: each session's runs, who started them where, and the project of the ticket each is on,
+// empty for a run on anything else or on a ticket that is gone.
+func (q *Queries) ListPairingRunTargets(ctx context.Context, sessionIds []string) ([]ListPairingRunTargetsRow, error) {
+	query := listPairingRunTargets
+	var queryParams []interface{}
+	if len(sessionIds) > 0 {
+		for _, v := range sessionIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:session_ids*/?", strings.Repeat(",?", len(sessionIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:session_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPairingRunTargetsRow
+	for rows.Next() {
+		var i ListPairingRunTargetsRow
+		if err := rows.Scan(
+			&i.SessionID,
+			&i.StarterID,
+			&i.ComputerID,
+			&i.TicketProjectID,
 		); err != nil {
 			return nil, err
 		}
@@ -969,8 +1176,77 @@ func (q *Queries) ListPairingSharedRuns(ctx context.Context, arg ListPairingShar
 	return items, nil
 }
 
+const listPairingShowingComputers = `-- name: ListPairingShowingComputers :many
+SELECT c.id, c.user_id, c.name, c.server_url, c.bearer_token, c.token_expires_at, c.harness_version, c.created_at, c.updated_at, c.kind, c.setup_confirmed_at, c.tunnel_id, c.tunnel_hostname, c.tunnel_zone_id, c.tunnel_record_id, c.tunnel_access_app_id, c.setup_mcp_token, c.setup_skipped_providers, c.setup_models, c.setup_model_options, c.setup_folder, c.facts, c.facts_at, c.position, c.runs_at_once, c.chat_project_id, c.shell_enabled, c.plays_off, c.labels, c.auto_plays_off, c.skip_when_spent, c.show_sessions, CAST(coalesce(nullif(o.display_name, ''), nullif(o.name, ''), o.login) AS TEXT) AS owner_name
+FROM pairing_computers c JOIN users o ON o.id = c.user_id
+WHERE c.show_sessions = 1 AND o.account_status = 'active' AND c.id IN (SELECT value FROM json_each(?1))
+`
+
+type ListPairingShowingComputersRow struct {
+	PairingComputer PairingComputer
+	OwnerName       string
+}
+
+// The computers among these whose owner shows their sessions to teammates and may still act, with the owner's name.
+func (q *Queries) ListPairingShowingComputers(ctx context.Context, computerIds interface{}) ([]ListPairingShowingComputersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPairingShowingComputers, computerIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPairingShowingComputersRow
+	for rows.Next() {
+		var i ListPairingShowingComputersRow
+		if err := rows.Scan(
+			&i.PairingComputer.ID,
+			&i.PairingComputer.UserID,
+			&i.PairingComputer.Name,
+			&i.PairingComputer.ServerUrl,
+			&i.PairingComputer.BearerToken,
+			&i.PairingComputer.TokenExpiresAt,
+			&i.PairingComputer.HarnessVersion,
+			&i.PairingComputer.CreatedAt,
+			&i.PairingComputer.UpdatedAt,
+			&i.PairingComputer.Kind,
+			&i.PairingComputer.SetupConfirmedAt,
+			&i.PairingComputer.TunnelID,
+			&i.PairingComputer.TunnelHostname,
+			&i.PairingComputer.TunnelZoneID,
+			&i.PairingComputer.TunnelRecordID,
+			&i.PairingComputer.TunnelAccessAppID,
+			&i.PairingComputer.SetupMcpToken,
+			&i.PairingComputer.SetupSkippedProviders,
+			&i.PairingComputer.SetupModels,
+			&i.PairingComputer.SetupModelOptions,
+			&i.PairingComputer.SetupFolder,
+			&i.PairingComputer.Facts,
+			&i.PairingComputer.FactsAt,
+			&i.PairingComputer.Position,
+			&i.PairingComputer.RunsAtOnce,
+			&i.PairingComputer.ChatProjectID,
+			&i.PairingComputer.ShellEnabled,
+			&i.PairingComputer.PlaysOff,
+			&i.PairingComputer.Labels,
+			&i.PairingComputer.AutoPlaysOff,
+			&i.PairingComputer.SkipWhenSpent,
+			&i.PairingComputer.ShowSessions,
+			&i.OwnerName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPairingTunnelComputers = `-- name: ListPairingTunnelComputers :many
-SELECT id, user_id, name, server_url, bearer_token, token_expires_at, harness_version, created_at, updated_at, kind, setup_confirmed_at, tunnel_id, tunnel_hostname, tunnel_zone_id, tunnel_record_id, tunnel_access_app_id, setup_mcp_token, setup_skipped_providers, setup_models, setup_model_options, setup_folder, facts, facts_at, position, runs_at_once, chat_project_id, shell_enabled, plays_off, labels, auto_plays_off, skip_when_spent FROM pairing_computers WHERE tunnel_id != '' ORDER BY created_at, id
+SELECT id, user_id, name, server_url, bearer_token, token_expires_at, harness_version, created_at, updated_at, kind, setup_confirmed_at, tunnel_id, tunnel_hostname, tunnel_zone_id, tunnel_record_id, tunnel_access_app_id, setup_mcp_token, setup_skipped_providers, setup_models, setup_model_options, setup_folder, facts, facts_at, position, runs_at_once, chat_project_id, shell_enabled, plays_off, labels, auto_plays_off, skip_when_spent, show_sessions FROM pairing_computers WHERE tunnel_id != '' ORDER BY created_at, id
 `
 
 func (q *Queries) ListPairingTunnelComputers(ctx context.Context) ([]PairingComputer, error) {
@@ -1014,6 +1290,7 @@ func (q *Queries) ListPairingTunnelComputers(ctx context.Context) ([]PairingComp
 			&i.Labels,
 			&i.AutoPlaysOff,
 			&i.SkipWhenSpent,
+			&i.ShowSessions,
 		); err != nil {
 			return nil, err
 		}
@@ -1573,6 +1850,30 @@ type SetPairingComputerSetupMCPTokenParams struct {
 
 func (q *Queries) SetPairingComputerSetupMCPToken(ctx context.Context, arg SetPairingComputerSetupMCPTokenParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setPairingComputerSetupMCPToken, arg.SetupMcpToken, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setPairingComputerShowSessions = `-- name: SetPairingComputerShowSessions :execrows
+UPDATE pairing_computers SET show_sessions = ?, updated_at = ? WHERE id = ? AND user_id = ?
+`
+
+type SetPairingComputerShowSessionsParams struct {
+	ShowSessions int64
+	UpdatedAt    int64
+	ID           string
+	UserID       string
+}
+
+func (q *Queries) SetPairingComputerShowSessions(ctx context.Context, arg SetPairingComputerShowSessionsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setPairingComputerShowSessions,
+		arg.ShowSessions,
+		arg.UpdatedAt,
+		arg.ID,
+		arg.UserID,
+	)
 	if err != nil {
 		return 0, err
 	}

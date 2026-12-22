@@ -15,7 +15,7 @@ import (
 // shellRow is a thread's sidebar row as T3's shell sends it, with only what the row needs to say; the rest is noise.
 func shellRow(id string, latest, activity any, items int) map[string]any {
 	return map[string]any{"id": id, "projectId": "pr-1", "title": "Fix login", "latestRunId": latest, "activeRunId": nil,
-		"activityRunStatus": activity, "status": "idle", "itemCount": items, "deletedAt": nil,
+		"activityRunStatus": activity, "status": "idle", "itemCount": items, "deletedAt": nil, "createdBy": "user",
 		"lineage": map[string]any{"parentThreadId": nil, "relationshipToParent": nil, "rootThreadId": id}}
 }
 
@@ -183,33 +183,36 @@ func TestListSessions_AThreadIsJudgedByTheRootOfItsLine(t *testing.T) {
 	guest["providerInstanceId"] = "nexul-guest-01a2"
 	byAgent := shellRow("th-launched", "run-1", "running", 1)
 	byAgent["createdBy"] = "agent"
+	forkedByAgent := lineRow("th-forked-by-agent", "fork", "th-1")
+	forkedByAgent["createdBy"] = "agent"
 	noLineage := shellRow("th-old", "run-1", "running", 1)
 	delete(noLineage, "lineage")
 	f.ShellThreads = []any{
 		lineRow("th-delegated", "subagent", "th-guest"), lineRow("th-fork", "fork", "th-guest"), lineRow("th-orphan", "fork", "th-gone"),
-		lineRow("th-own-fork", "fork", "th-1"), guest, shellRow("th-1", "run-1", nil, 1), byAgent, noLineage,
+		lineRow("th-own-fork", "fork", "th-1"), guest, shellRow("th-1", "run-1", nil, 1), byAgent, noLineage, forkedByAgent,
 	}
 
 	got, err := h.ListSessions(t.Context(), laptop(f))
 
 	require.NoError(t, err)
 	type judged struct {
-		root                          string
-		subagent, own, byAgent, known bool
+		root                             string
+		subagent, own, byAgent, byPerson bool
 	}
 	out := map[string]judged{}
 	for _, u := range got {
-		out[u.SessionID] = judged{u.Row.RootID, u.Row.Subagent, u.Row.OwnToken, u.Row.ByAgent, u.Row.RootID != ""}
+		out[u.SessionID] = judged{u.Row.RootID, u.Row.Subagent, u.Row.OwnToken, u.Row.ByAgent, u.Row.ByPerson}
 	}
 	assert.Equal(t, map[string]judged{
-		"th-delegated": {"th-guest", true, true, false, true},
-		"th-fork":      {"th-guest", false, true, false, true},
-		"th-orphan":    {"", false, false, false, false},
-		"th-own-fork":  {"th-1", false, false, false, true},
-		"th-guest":     {"th-guest", false, true, false, true},
-		"th-1":         {"th-1", false, false, false, true},
-		"th-launched":  {"th-launched", false, false, true, true},
-		"th-old":       {"", false, false, false, false},
+		"th-delegated":       {"th-guest", true, true, false, true},
+		"th-fork":            {"th-guest", false, true, false, true},
+		"th-orphan":          {"", false, false, false, false},
+		"th-own-fork":        {"th-1", false, false, false, true},
+		"th-guest":           {"th-guest", false, true, false, true},
+		"th-1":               {"th-1", false, false, false, true},
+		"th-launched":        {"th-launched", false, false, true, false},
+		"th-old":             {"", false, false, false, false},
+		"th-forked-by-agent": {"th-1", false, false, false, false},
 	}, out)
 }
 

@@ -44,6 +44,8 @@ export interface Computer {
   auto_plays_off?: boolean;
   // Its owner's switch passing it over while its provider has no usage left (ADR 0400).
   skip_when_spent?: boolean;
+  // Its owner's switch showing the sessions on it to teammates (ADR 0485).
+  show_sessions?: boolean;
   // A setup that never enrolled: no name, no session, no runner; in no run order (ADR 0213).
   unfinished?: boolean;
   // What its owner set, and what its facts give it (docker, its OS); a play's needs match both (ADR 0197).

@@ -386,7 +386,8 @@ _Avoid_: Quota, rate limit, credits
 
 **Live session**:
 An agent session going on now on a computer: working, waiting for its person, or with background work left running,
-started from Nexul or in T3 Code itself. Only the computer's owner sees them (ADR 0401).
+started from Nexul or in T3 Code itself. Only the computer's owner sees them (ADR 0401), and with their switch
+`show_sessions` on, teammates who can open the session's project (ADR 0485).
 _Avoid_: Active thread, running agent
 
 **Unfinished setup**:

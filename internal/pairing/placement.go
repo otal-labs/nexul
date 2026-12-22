@@ -351,6 +351,7 @@ func (s *Service) tryOption(ctx context.Context, p *plan, o option, live bool) (
 		if err := s.repo.SaveCheckout(ctx, p.req.UserID, p.req.ProjectID, pick); err != nil {
 			return nil, nil, err
 		}
+		s.announceShown(ctx, c.ID)
 	}
 	decrypted, err := crypto.Decrypt(s.key, c.BearerToken)
 	if err != nil {

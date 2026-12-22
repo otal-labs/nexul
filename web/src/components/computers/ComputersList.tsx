@@ -64,17 +64,18 @@ interface LiveSessionsRowProps {
 }
 
 const LiveSessionsRow = ({ selected }: LiveSessionsRowProps) => {
-  const { data: computers } = useFetchLiveSessions();
-  const sessions = computers?.flatMap((c) => c.sessions) ?? [];
+  const { data } = useFetchLiveSessions();
+  const sessions = data?.computers.flatMap((c) => c.sessions) ?? [];
+  const team = data?.team?.length ?? 0;
   const waiting = sessions.filter((s) => s.state === "waiting").length;
 
   return (
-    <ListPaneGroup plain label="Going on now" count={sessions.length}>
+    <ListPaneGroup plain label="Going on now" count={sessions.length + team}>
       <ListPaneRow
         to={computersSearch(SESSIONS_ID)}
         title="Live sessions"
         leading={<ActivityIcon aria-hidden className="size-3.5 text-muted-foreground" />}
-        snippet={waiting > 0 ? `${waiting} waiting for you` : ""}
+        snippet={[waiting > 0 && `${waiting} waiting for you`, team > 0 && `${team} from your team`].filter(Boolean).join(" · ")}
         trailing={<DrillChevron />}
         selected={selected}
       />
@@ -120,7 +121,7 @@ export const ComputersList = ({ current }: ComputersListProps) => {
         </ListPaneGroup>
       )}
       <UnfinishedSetupsRow />
-      {computers && computers.length > 0 && <LiveSessionsRow selected={current === SESSIONS_ID} />}
+      {computers && <LiveSessionsRow selected={current === SESSIONS_ID} />}
       <div className="px-3 empty:hidden">
         <OpenComputerCodes />
       </div>

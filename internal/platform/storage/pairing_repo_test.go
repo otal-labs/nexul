@@ -235,6 +235,67 @@ func TestPairingRepo_OwnSessions_AreTheOnesTheirPersonsRunsWentOn(t *testing.T) 
 	assert.Equal(t, []string{"mine"}, own)
 }
 
+func TestPairingRepo_SessionTargets_AreTheTicketsProjectOrNoneForAnythingElse(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	seedPlays(t, s, "play-1")
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "u1", "u1"))
+	require.NoError(t, err)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO projects (id, name, workspace_id, position, created_at, updated_at) VALUES ('proj-1', 'Shop', 'ws-1', 0, 1, 1);
+INSERT INTO project_repos (project_id, owner, name, added_at) VALUES ('proj-1', 'Acme', 'App', 1);
+INSERT INTO tickets (id, project_id, title, status, created_at, updated_at) VALUES ('t-1', 'proj-1', 'Fix login', 'open', 1, 1);
+INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at, agent_thread_id) VALUES
+ ('conv-ticket', 'ws-1', 'ticket', 't-1', 'u1', 1, 1, 'on a ticket'), ('conv-dm', 'ws-1', 'dm', NULL, 'u1', 1, 1, 'in a DM'), ('conv-none', 'ws-1', 'dm', NULL, 'u1', 1, 1, '')`)
+	require.NoError(t, err)
+	for id, target := range map[string]struct {
+		kind plays.TargetType
+		id   string
+	}{"ticket run": {plays.TargetTicket, "t-1"}, "gone ticket run": {plays.TargetTicket, "t-gone"}, "doc run": {plays.TargetDoc, "t-1"}} {
+		require.NoError(t, s.PlayTrails.CreateTrail(ctx, &plays.Trail{
+			ID: "tr-" + id, WorkspaceID: "ws-1", PlayID: "play-1", TargetType: target.kind, TargetID: target.id, StarterID: "u1", Via: plays.ViaWeb,
+			SelectedMemoryIDs: []string{}, State: plays.TrailDone, StartedAt: time.Now(), ComputerID: "c1", HarnessSessionID: id,
+		}))
+	}
+
+	got, err := s.Pairing.SessionTargets(ctx, []string{"on a ticket", "in a DM", "ticket run", "gone ticket run", "doc run", "typed in T3", ""})
+
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []pairing.SessionTarget{
+		{SessionID: "on a ticket", TicketProjectID: "proj-1"}, {SessionID: "ticket run", StarterID: "u1", ComputerID: "c1", TicketProjectID: "proj-1"},
+		{SessionID: "in a DM"}, {SessionID: "gone ticket run", StarterID: "u1", ComputerID: "c1"}, {SessionID: "doc run", StarterID: "u1", ComputerID: "c1"},
+	}, got)
+	projects, err := s.Pairing.ProjectsOfRepositories(ctx, []string{"acme/app", "acme/other"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"acme/app": "proj-1"}, projects)
+	names, err := s.Pairing.ProjectNames(ctx, []string{"proj-1", "gone"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"proj-1": "Shop"}, names)
+}
+
+func TestPairingRepo_ListShowingComputers_AreOnlyThoseSwitchedOn(t *testing.T) {
+	t.Parallel()
+	s := newSetupTestStore(t)
+	ctx := t.Context()
+	none, err := s.Pairing.ListShowingComputers(ctx, []string{"c1"})
+	require.NoError(t, err)
+	assert.Empty(t, none, "off for every computer until its owner switches it on")
+
+	require.NoError(t, s.Pairing.SetComputerShowSessions(ctx, "u1", "c1", true, time.Now()))
+	require.ErrorIs(t, s.Pairing.SetComputerShowSessions(ctx, "u2", "c1", false, time.Now()), apperrs.ErrNotFound)
+	on, err := s.Pairing.ListShowingComputers(ctx, []string{"c1", "c2"})
+	require.NoError(t, err)
+	require.Len(t, on, 1)
+	assert.Equal(t, "u1", on[0].Shared.OwnerID)
+	assert.NotEmpty(t, on[0].Shared.OwnerName)
+
+	_, err = s.db.ExecContext(ctx, `UPDATE users SET account_status = 'disabled' WHERE id = 'u1'`)
+	require.NoError(t, err)
+	none, err = s.Pairing.ListShowingComputers(ctx, []string{"c1"})
+	require.NoError(t, err)
+	assert.Empty(t, none, "its owner's account is disabled")
+}
+
 func TestPairingRepo_ListComputers_Empty(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

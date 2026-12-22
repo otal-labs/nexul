@@ -93,6 +93,12 @@ func TestComputerEvents_AreMembersOnly(t *testing.T) {
 		check(TopicSessionsChanged, p)
 	}
 
+	team := newTeamFixture(t)
+	team.note("app", harness.SessionRow{ProjectID: "t3-app-laptop"})
+	for _, p := range team.bus.team {
+		check(TopicTeamSessionsChanged, p)
+	}
+
 	commands, commandsRepo, shells := newShellService(t)
 	job, err := commands.RunCommand(ctx, "alice", "c-laptop", shelljob.Input{Command: "ls"})
 	require.NoError(t, err)

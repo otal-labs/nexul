@@ -28,13 +28,19 @@ type fakeRepo struct {
 	sessionStarters map[string]string
 	// sharedWithAnyone is whether every computer here is shared.
 	sharedWithAnyone bool
-	computers        map[string]Computer
-	defaults         map[string]Defaults
-	projectLinks     map[string]ProjectLink
-	setups           map[string][]ProviderSetup
-	turns            map[string]SetupTurn
-	outbox           []eventbus.OutboxEvent
-	toMove           []Computer
+	// targets are what the sessions Nexul started work on, repositoryProjects the project each repository is attached to.
+	targets            []SessionTarget
+	repositoryProjects map[string]string
+	showingErr         error
+	// disabled are the people whose account is.
+	disabled     map[string]bool
+	computers    map[string]Computer
+	defaults     map[string]Defaults
+	projectLinks map[string]ProjectLink
+	setups       map[string][]ProviderSetup
+	turns        map[string]SetupTurn
+	outbox       []eventbus.OutboxEvent
+	toMove       []Computer
 	// sharedWith is, per person, the computers others share with them, as the list query returns them.
 	sharedWith  map[string][]Computer
 	moveNotices map[string]time.Time
@@ -200,6 +206,61 @@ func (f *fakeRepo) SetComputerSkipWhenSpent(_ context.Context, userID, computerI
 	c.SkipWhenSpent = on
 	f.computers[computerID] = c
 	return nil
+}
+
+func (f *fakeRepo) SetComputerShowSessions(_ context.Context, userID, computerID string, on bool, at time.Time) error {
+	return f.updateComputer(userID, computerID, func(row *Computer) bool {
+		row.ShowSessions, row.UpdatedAt = on, at
+		return true
+	})
+}
+
+func (f *fakeRepo) ListShowingComputers(_ context.Context, computerIDs []string) ([]Computer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.showingErr != nil {
+		return nil, f.showingErr
+	}
+	var out []Computer
+	for _, id := range computerIDs {
+		if c, ok := f.computers[id]; ok && c.ShowSessions && !f.disabled[c.UserID] {
+			c.Shared = &SharedComputer{OwnerID: c.UserID, OwnerName: "name of " + c.UserID}
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeRepo) SessionTargets(_ context.Context, sessionIDs []string) ([]SessionTarget, error) {
+	return slices.DeleteFunc(slices.Clone(f.targets), func(t SessionTarget) bool { return !slices.Contains(sessionIDs, t.SessionID) }), nil
+}
+
+func (f *fakeRepo) ComputerCheckouts(_ context.Context, ownerIDs, computerIDs []string) ([]PickedFolder, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []PickedFolder
+	for _, link := range f.projectLinks {
+		for _, c := range link.Checkouts {
+			if slices.Contains(ownerIDs, link.UserID) && slices.Contains(computerIDs, c.ComputerID) {
+				out = append(out, PickedFolder{ComputerID: c.ComputerID, FolderID: c.HarnessProjectID, ProjectID: link.ProjectID})
+			}
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeRepo) ProjectsOfRepositories(_ context.Context, repositories []string) (map[string]string, error) {
+	out := maps.Clone(f.repositoryProjects)
+	maps.DeleteFunc(out, func(repository, _ string) bool { return !slices.Contains(repositories, repository) })
+	return out, nil
+}
+
+func (f *fakeRepo) ProjectNames(_ context.Context, projectIDs []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, id := range projectIDs {
+		out[id] = "name of " + id
+	}
+	return out, nil
 }
 
 func (f *fakeRepo) SetComputerAutoPlaysOff(_ context.Context, userID, computerID string, off bool, _ time.Time) error {

@@ -12,7 +12,7 @@ computer's id.
   again; meanwhile the computer reads as not connected, never as idle. No table, no poll.
 - **`computer.sessions_changed`** tells the owner's open pages to read the list again. It names the computer and nothing of
   the session, and only when a listed session began, ended or changed.
-- **Its owner's alone.** A session's title says what somebody works on, so nobody the computer is shared with, no
+- **Its owner's alone**, until they show them to their team (ADR 0485). A session's title says what somebody works on, so nobody the computer is shared with, no
   teammate and no admin reads the list.
 - **Never a session someone else started there, nor one it opened.** A run on a shared computer (ADR 0210) may be about a
   ticket the computer's owner cannot open. Such a run, and a narrowed run of one's own, uses a provider instance made for
@@ -27,7 +27,7 @@ computer's id.
   computer's threads once and hangs up.
 
 Not here: messaging or stopping a session from the list, links to its run or ticket, and a hint that two share a branch.
-Whether teammates may see each other's sessions is a choice about people's privacy, left open.
+Teammates' sessions came after, by a switch of their owner's (ADR 0485).
 
 Rejected: storing sessions (stale the moment a computer drops), and a permission to read others' (nothing asks for it yet).
 

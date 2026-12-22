@@ -345,6 +345,7 @@ func (s *Service) recordFacts(ctx context.Context, userID, computerID string, re
 	if err := s.repo.SetFacts(ctx, userID, computerID, next, at, evt); err != nil {
 		return fmt.Errorf("save facts of computer %s: %w", computerID, err)
 	}
+	s.announceShown(ctx, computerID)
 	return nil
 }
 

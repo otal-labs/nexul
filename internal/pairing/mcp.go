@@ -27,12 +27,13 @@ func MCPTools(s *Service) []mcptool.Tool {
 }
 
 type computerListIn struct {
-	ID            string                   `json:"id,omitempty" jsonschema:"One computer's id, to read it alone with its T3 projects and containers. Omit to list all."`
-	ContainerLogs *computerContainerLogsIn `json:"container_logs,omitzero" jsonschema:"With id only: also returns one Docker container's last log lines."`
-	RunnerLogs    *computerRunnerLogsIn    `json:"runner_logs,omitzero" jsonschema:"With id only: also returns the Nexul app's (the runner's) last log lines."`
+	ID            string                   `json:"id,omitempty" jsonschema:"One computer's id, to read it alone with its T3 projects and containers."`
+	ContainerLogs *computerContainerLogsIn `json:"container_logs,omitzero" jsonschema:"With id only: also one Docker container's last log lines."`
+	RunnerLogs    *computerRunnerLogsIn    `json:"runner_logs,omitzero" jsonschema:"With id only: also its Nexul app's (runner's) last log lines."`
 	Commands      *computerCommandsIn      `json:"commands,omitzero" jsonschema:"With id only: also returns the commands run on it."`
 	ProjectID     string                   `json:"project_id,omitempty" jsonschema:"Instead returns answers: where a run in this project would land now per set of needs, and computers passed_over, from stored facts."`
 	Needs         [][]string               `json:"needs,omitempty" jsonschema:"With project_id: up to 20 sets of labels, such as [[], [\"gpu\"]]. Omit for a play needing none."`
+	TeamSessions  bool                     `json:"team_sessions,omitempty" jsonschema:"true instead lists the live sessions teammates show, in projects you can open."`
 	mcptool.PageArgs
 }
 
@@ -150,6 +151,7 @@ type computerResult struct {
 	PlaysOff         bool                   `json:"plays_off,omitempty"`
 	AutoPlaysOff     bool                   `json:"auto_plays_off,omitempty"`
 	SkipWhenSpent    bool                   `json:"skip_when_spent,omitempty"`
+	ShowSessions     bool                   `json:"show_sessions,omitempty"`
 	Unfinished       bool                   `json:"unfinished,omitempty"`
 	CreatedAt        *time.Time             `json:"created_at,omitempty"`
 	Labels           []string               `json:"labels,omitempty"`
@@ -167,7 +169,7 @@ func toComputerResult(c Computer) computerResult {
 	r := computerResult{
 		ID: c.ID, Name: c.Name, Kind: c.Kind, ServerURL: c.ServerURL, Paired: c.Paired(), HarnessVersion: c.HarnessVersion, Runner: c.Runner,
 		PairError: c.PairError, Facts: c.Facts, FactsAt: c.FactsAt, Position: c.Position, RunsAtOnce: c.RunsAtOnce, Running: c.Running,
-		ChatProjectID: c.ChatProjectID, ShellEnabled: c.ShellEnabled, PlaysOff: c.PlaysOff, AutoPlaysOff: c.AutoPlaysOff, SkipWhenSpent: c.SkipWhenSpent, Labels: c.Labels, DerivedLabels: c.DerivedLabels,
+		ChatProjectID: c.ChatProjectID, ShellEnabled: c.ShellEnabled, PlaysOff: c.PlaysOff, AutoPlaysOff: c.AutoPlaysOff, SkipWhenSpent: c.SkipWhenSpent, ShowSessions: c.ShowSessions, Labels: c.Labels, DerivedLabels: c.DerivedLabels,
 	}
 	if c.Unfinished {
 		r.Unfinished, r.CreatedAt = true, &c.CreatedAt
@@ -184,9 +186,9 @@ func computerListTool(s *Service) mcptool.Tool {
 			"position, runs_at_once, running, chat_project_id, setup confirmation (overall, per provider, newest "+
 			"setup turn) and its MCP token's metadata, never the token. With id it adds its picked checkouts and the agent sessions going on there. "+
 			"paired false means no harness session yet (pair_error says why); "+
-			"no runner means it predates the Nexul app and runs no agent work until its person moves it in the "+
-			"web app; no setup.confirmed_at needs computer_setup_run first. A computer with a runner carries facts "+
-			"only you can read. With id and docker in its facts it also lists Docker containers; "+
+			"no runner means it runs no agent work until its person moves it to the Nexul app in the "+
+			"web app; no setup.confirmed_at needs computer_setup_run first. One with a runner carries facts "+
+			"only you can read. With id it also lists its Docker containers; "+
 			"container_logs and runner_logs (lines cut at 2000 characters) need its Nexul app connected. Computers shared with you follow, named "+
 			"\"<owner>'s <computer> (shared)\", with runner state and shared (owner and your permissions: "+
 			"computers:see, computers:run_agents, computers:run_commands, computers:read_logs); computers:read_logs "+
@@ -195,6 +197,13 @@ func computerListTool(s *Service) mcptool.Tool {
 		mcptool.Hints{ReadOnly: true},
 		func(ctx context.Context, in computerListIn) (any, error) {
 			userID := mcpActorID(ctx)
+			if in.TeamSessions {
+				team, err := s.TeamSessions(ctx)
+				if err != nil {
+					return nil, err
+				}
+				return mcptool.Paginate(team, in.PageArgs), nil
+			}
 			if in.ProjectID != "" {
 				answers, err := s.PlacementAnswers(ctx, userID, in.ProjectID, in.Needs)
 				if err != nil {
@@ -228,6 +237,7 @@ func computerListTool(s *Service) mcptool.Tool {
 			return mcptool.Paginate(out, in.PageArgs), nil
 		}).With(
 		mcptool.Only("project_id", "needs"),
+		mcptool.Only("team_sessions", "limit", "offset"),
 		mcptool.Needs("needs", "project_id"),
 		mcptool.Needs("container_logs", "id"),
 		mcptool.Needs("runner_logs", "id"),

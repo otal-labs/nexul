@@ -22,6 +22,8 @@ let setup: Record<string, unknown> = unconfirmed;
 let presence: Record<string, string> = {};
 let computers: unknown[] = [];
 let sessions: unknown[] = [];
+let team: unknown[] = [];
+let teamUnread = false;
 let extra: (url: string) => unknown = () => undefined;
 
 // Every read the page makes, with the computers as the list and the open pane both see them.
@@ -30,7 +32,7 @@ const rest = (url: string) => {
   if (own !== undefined) return own;
   if (url === "/api/pairing/computers") return { computers };
   if (url === "/api/pairing/presence") return { computers: presence };
-  if (url === "/api/pairing/sessions") return { computers: sessions };
+  if (url === "/api/pairing/sessions") return { computers: sessions, team, team_unread: teamUnread };
   if (url === "/api/runners/enrollments") return [];
   if (url === "/api/pairing/defaults") return {};
   if (url === "/api/pairing/projects") return { links: [] };
@@ -67,6 +69,8 @@ describe("the computers on the Agent page", () => {
     presence = {};
     computers = [];
     sessions = [];
+    team = [];
+    teamUnread = false;
     extra = () => undefined;
   });
 
@@ -88,6 +92,27 @@ describe("the computers on the Agent page", () => {
     sessions = [{ computer_id: "c1", name: "Home", sessions: [] }];
     await act(() => followFrame(pairingFollower, "computer.sessions_changed", { computer_id: "c1", user_id: "u1" }, client));
     await waitFor(() => expect(screen.getByRole("region", { name: "Home" })).toHaveTextContent("Nothing going on"));
+  });
+
+  it("lists teammates' sessions to someone with no computer, and drops them when the frame says so", async () => {
+    team = [{ person: "Bob", computer: "studio", title: "Fix checkout", projects: ["Shop"], state: "waiting" }];
+    const { client } = renderComputers("/acme/agent?computers=sessions");
+
+    const theirs = await screen.findByRole("region", { name: "Your team" });
+    await waitFor(() => expect(theirs).toHaveTextContent(/Fix checkout.*Bob.*studio.*Shop.*Waiting for them/));
+    expect(screen.getByRole("link", { name: /Live sessions/ })).toHaveTextContent("1 from your team");
+
+    team = [];
+    const before = mocks.get.mock.calls.length;
+    await act(async () => {
+      for (let i = 0; i < 5; i++) await followFrame(pairingFollower, "computer.team_sessions_changed", { project_ids: ["p1"], members_only: true }, client);
+    });
+    await waitFor(() => expect(screen.getByRole("region", { name: "Your team" })).toHaveTextContent("Nobody shows a session you can see"));
+    expect(mocks.get.mock.calls.length - before, "a burst of frames is one read").toBe(1);
+
+    teamUnread = true;
+    await act(() => followFrame(pairingFollower, "computer.grant_changed", { computer_id: "c1", owner_id: "u1" }, client));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Your team" })).toHaveTextContent("Couldn't load your team's sessions"));
   });
 
   it("lists a computer someone shares with you under yours, by its owner's name and online state only", async () => {

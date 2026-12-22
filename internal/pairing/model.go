@@ -61,6 +61,8 @@ type Computer struct {
 	AutoPlaysOff bool `json:"auto_plays_off"`
 	// SkipWhenSpent is its owner's switch passing it over while its provider has no usage left (ADR 0400).
 	SkipWhenSpent bool `json:"skip_when_spent"`
+	// ShowSessions is its owner's switch showing the sessions on it to people who can open their project (ADR 0485).
+	ShowSessions bool `json:"show_sessions"`
 	// Unfinished is a setup that never enrolled: no name, no session, no runner; it is in no run order (ADR 0213).
 	Unfinished bool `json:"unfinished"`
 	// Labels are what its owner set on it; DerivedLabels come from its facts (ADR 0197). A play's needs match both.

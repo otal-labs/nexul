@@ -55,6 +55,7 @@
   "computer.setup_turn_changed",
   "computer.setup_unconfirmed",
   "computer.shell_job_changed",
+  "computer.team_sessions_changed",
   "computer.tunnel_removed",
   "deploy.build_completed",
   "deploy.build_progress",

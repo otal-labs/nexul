@@ -16,6 +16,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/t3rpc/t3rpctest"
 )
 
@@ -100,7 +101,7 @@ func TestStartTurn_NewThread_CreatesItWithEveryRequiredKeyAndWatchesItsRun(t *te
 
 	create := t3rpctest.WaitFor(t, f.Dispatched, "thread.create")
 	threadID, _ := create["threadId"].(string)
-	require.NotEmpty(t, threadID)
+	require.True(t, ids.Minted(threadID), "the id alone tells it was opened from here (ADR 0485)")
 	require.NotEmpty(t, create["commandId"])
 	assert.Equal(t, map[string]any{
 		"type": "thread.create", "createdBy": "user", "creationSource": "web", "commandId": create["commandId"],

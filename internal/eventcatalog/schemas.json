@@ -3122,7 +3122,11 @@
       },
       "user_id": {
         "type": "string",
-        "description": "The computer's owner, the only person who reads its sessions."
+        "description": "The computer's owner, the only person told."
+      },
+      "shown": {
+        "type": "boolean",
+        "description": "Set when the owner just switched showing its sessions to their team on or off."
       },
       "members_only": {
         "type": "boolean",
@@ -3420,6 +3424,31 @@
       "owner_id",
       "user_id",
       "status",
+      "members_only"
+    ]
+  },
+  "computer.team_sessions_changed": {
+    "type": "object",
+    "properties": {
+      "project_ids": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The projects the session's folder belongs to; its reader can open every one."
+      },
+      "ticket_project_id": {
+        "type": "string",
+        "description": "The project whose ticket the session is about, where its reader reads tickets."
+      },
+      "members_only": {
+        "type": "boolean",
+        "description": "Always true: a person's computer is never delivered to integrations or automations."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "project_ids",
       "members_only"
     ]
   },
