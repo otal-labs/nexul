@@ -532,6 +532,46 @@ func (q *Queries) ListRecentDeploysByStackID(ctx context.Context, arg ListRecent
 	return items, nil
 }
 
+const rollbackDeploy = `-- name: RollbackDeploy :one
+SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys AS d WHERE d.stack_id = ?1 AND +d.status = 'healthy' AND d.created_at < COALESCE((
+    SELECT MIN(same.created_at) FROM deploys AS ended
+    JOIN deploys AS same ON same.stack_id = ended.stack_id AND +same.status = 'healthy' AND same.image = ''
+      AND COALESCE(NULLIF(same.commit_sha, ''), same.ref) = COALESCE(NULLIF(ended.commit_sha, ''), ended.ref)
+    WHERE ended.status = 'healthy' AND ended.image = '' AND ended.id = (
+        SELECT n.id FROM deploys AS n WHERE n.stack_id = ?1 AND +n.status IN ('healthy', 'failed')
+        ORDER BY n.created_at DESC, n.id DESC LIMIT 1)
+), 9223372036854775807) ORDER BY d.created_at DESC, d.id DESC LIMIT 1
+`
+
+// The newest healthy deploy, or, while the last deploy to end is a healthy build, the newest from before that version was first
+// deployed: building what is up again, or going back to what was just left, is no rollback. An image deploy is its own target.
+func (q *Queries) RollbackDeploy(ctx context.Context, stackID sql.NullString) (Deploy, error) {
+	row := q.db.QueryRowContext(ctx, rollbackDeploy, stackID)
+	var i Deploy
+	err := row.Scan(
+		&i.ID,
+		&i.Service,
+		&i.Target,
+		&i.Image,
+		&i.Status,
+		&i.Strategy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StackID,
+		&i.ServiceID,
+		&i.TriggeredBy,
+		&i.RuleID,
+		&i.RuleName,
+		&i.TicketID,
+		&i.PrNumber,
+		&i.Kind,
+		&i.Address,
+		&i.Ref,
+		&i.CommitSha,
+	)
+	return i, err
+}
+
 const setDeployAddress = `-- name: SetDeployAddress :execrows
 UPDATE deploys SET address = ?, updated_at = ? WHERE id = ?
 `

@@ -20,7 +20,14 @@ A deploy also starts on every push to a branch that matches one of the stack's [
 
 ### Roll back
 
-**Rollback**, under the same button, deploys the image of the last deploy that came up healthy, which it names. It shows only when that deploy has an image to go back to. A build leaves none, so a stack that builds from a repository has no Rollback: **Build & deploy** the earlier ref instead.
+**Rollback**, under the same button, goes back to the last version that came up healthy, which it names.
+
+- **A stack that builds from a repository** builds that version's commit again, on the machine it always builds on, with the stack's settings as they are now. That takes as long as a build does, though Docker reuses the steps that have not changed, and the repository must be reachable. The deploy's log starts with the commit and the deploy it came from. When the last deploy came up healthy, Rollback goes to the version before it, and pressing it again goes back one more.
+- **A single container with no repository** starts the image of its last healthy deploy again.
+
+Rollback shows only when there is something to go back to. A stack made from a template has none. To pick another version, **Build & deploy** its commit. The version is only the code: a database keeps the changes a newer version made to it.
+
+A failed deploy starts no rollback by itself. A service that is [swapped](#deploys-without-downtime) keeps its old container when the new one fails; one that restarts in place is down until you deploy again or roll back.
 
 ### Cancel
 

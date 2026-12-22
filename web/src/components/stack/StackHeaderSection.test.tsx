@@ -30,7 +30,7 @@ const stack: Stack = {
 const renderHeader = () =>
   renderWithClient(
     <MemoryRouter>
-      <StackHeaderSection stack={stack} lastHealthy={undefined} image={undefined} />
+      <StackHeaderSection stack={stack} rollbackTo={undefined} image={undefined} />
     </MemoryRouter>,
   );
 

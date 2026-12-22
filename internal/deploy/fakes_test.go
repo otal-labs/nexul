@@ -191,6 +191,11 @@ func (f *fakeRepo) HealthyAt(_ context.Context, stackID string, at time.Time) (*
 	return newest, nil
 }
 
+// RollbackTarget is LastHealthy here; the rule for a build is the query's, and its test runs on the store.
+func (f *fakeRepo) RollbackTarget(ctx context.Context, stackID string) (*Deploy, error) {
+	return f.LastHealthy(ctx, stackID)
+}
+
 func (f *fakeRepo) LastHealthy(_ context.Context, stackID string) (*Deploy, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

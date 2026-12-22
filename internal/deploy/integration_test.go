@@ -3,6 +3,7 @@ package deploy_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,9 +14,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/deploy"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/testutil"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/tenancy"
@@ -428,4 +431,69 @@ func TestIntegration_RecoverAfterRestart(t *testing.T) {
 		assert.Equal(t, deploy.StatusFailed, status(t, store, d.ID))
 		assert.Empty(t, outboxTopics(t, store)[deploy.TopicDeployRequested], "the request must not run the cancelled deploy")
 	})
+}
+
+// TestIntegration_RollbackOfABuiltStackBuildsTheCommitAgain: a build records the commit it checked out, and never an image.
+func TestIntegration_RollbackOfABuiltStackBuildsTheCommitAgain(t *testing.T) {
+	const v1, v2, v3 = "1111111111111111111111111111111111111111", "2222222222222222222222222222222222222222", "3333333333333333333333333333333333333333"
+	type past struct {
+		ref, commit, image string
+		status             deploy.Status
+	}
+	ok, failed := deploy.StatusHealthy, deploy.StatusFailed
+	for name, tc := range map[string]struct {
+		history    []past
+		ref, image string
+		err        error
+		says       string
+	}{
+		"after a failed deploy":                                {history: []past{{"main", v1, "", ok}, {"main", v2, "", ok}, {"main", v3, "", failed}}, ref: v2},
+		"while the newest one is up":                           {history: []past{{"main", v1, "", ok}, {"main", v2, "", ok}}, ref: v1},
+		"past the same commit deployed twice":                  {history: []past{{"main", v1, "", ok}, {"main", v2, "", ok}, {v2, v2, "", ok}}, ref: v1},
+		"again after a rollback, not to the version just left": {history: []past{{"main", v1, "", ok}, {"main", v2, "", ok}, {"main", v3, "", ok}, {v2, v2, "", ok}}, ref: v1},
+		"a push records the commit as its ref":                 {history: []past{{v1, "", "", ok}, {"main", v3, "", failed}}, ref: v1},
+		"to an image from before it had a repository":          {history: []past{{"", "", "img:1", ok}, {"main", v1, "", ok}}, image: "img:1"},
+		"an image deploy goes back to its image, as ever":      {history: []past{{"", "", "img:1", ok}, {"", "", "img:2", ok}}, image: "img:2"},
+		"nothing but the version that is up":                   {history: []past{{"main", v1, "", ok}}, err: apperrs.ErrNotFound, says: "no earlier healthy version"},
+		"a commit nobody recorded":                             {history: []past{{"main", "", "", ok}, {"main", v3, "", failed}}, err: apperrs.ErrConflict, says: "did not record its commit"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := openStore(t)
+			svc := newService(t, store)
+			stack := seedStack(t, store)
+			stack.BuildSource = &deploy.BuildSource{RepoOwner: "acme", RepoName: "api", ComposePath: "docker-compose.yml"}
+			require.NoError(t, store.Stacks.Update(t.Context(), stack))
+			at := time.Now().UTC().Add(-time.Hour)
+			for i, p := range tc.history {
+				id := fmt.Sprintf("d%d", i+1)
+				when := at.Add(time.Duration(i) * time.Minute)
+				require.NoError(t, store.Deploys.Create(t.Context(), &deploy.Deploy{ID: id, StackID: "svc-1", Service: "api", Ref: p.ref, Image: p.image, Status: p.status, CreatedAt: when, UpdatedAt: when}))
+				if p.commit != "" {
+					require.NoError(t, store.Deploys.SetCommit(t.Context(), id, p.commit))
+				}
+			}
+			page, err := svc.PageStackDeploys(t.Context(), "svc-1", "", paging.Window{Limit: 1})
+			require.NoError(t, err)
+
+			got, err := svc.Rollback(t.Context(), "svc-1", "user-1")
+			if tc.err != nil {
+				require.ErrorIs(t, err, tc.err)
+				assert.ErrorContains(t, err, tc.says)
+				assert.Nil(t, page.RollbackTo, "the page offers only what the server does")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, []string{tc.ref, tc.image, "user-1"}, []string{got.Ref, got.Image, got.TriggeredBy})
+			require.NotNil(t, page.RollbackTo)
+			assert.Equal(t, tc.image, page.RollbackTo.Image)
+			lines, err := svc.Log(t.Context(), got.ID, 0)
+			require.NoError(t, err)
+			if tc.ref == "" {
+				assert.Empty(t, lines)
+				return
+			}
+			require.Len(t, lines, 1)
+			assert.Contains(t, lines[0].Text, "rollback to commit "+tc.ref[:7])
+		})
+	}
 }

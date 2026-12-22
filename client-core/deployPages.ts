@@ -3,6 +3,8 @@ export interface DeployPage<D> {
   items: D[];
   total: number;
   last_healthy: D | null;
+  // What Rollback goes back to; absent or null when the server would refuse it.
+  rollback_to?: D | null;
 }
 
 // A screen of rows; the newest are the ones read after a deploy.

@@ -72,7 +72,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
       {error && <DetailErrorDisplay error={error} />}
       {stack && (
         <div className="space-y-6">
-          <StackHeaderSection stack={stack} lastHealthy={lastHealthy} image={image} />
+          <StackHeaderSection stack={stack} rollbackTo={deploys?.rollback_to ?? undefined} image={image} />
           <StackSecretsChangedNotice stack={stack} image={image} />
           <StackTabs
             stackId={stack.id}

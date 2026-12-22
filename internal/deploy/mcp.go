@@ -1159,14 +1159,14 @@ type stackDeployIn struct {
 	ID       string `json:"id" jsonschema:"Its id, from stack_list."`
 	Ref      string `json:"ref,omitempty" jsonschema:"Build and deploy this branch, tag, or commit of the stack's repository."`
 	Image    string `json:"image,omitempty" jsonschema:"An already-built image to redeploy, such as ghcr.io/acme/api:1.4.0."`
-	Rollback bool   `json:"rollback,omitzero" jsonschema:"Redeploy the last healthy image; send it alone."`
+	Rollback bool   `json:"rollback,omitzero" jsonschema:"Redeploy the last healthy image, or build its commit again; send it alone."`
 	Retry    string `json:"retry,omitempty" jsonschema:"A failed deploy of it, from deploy_list: runs its commit again with today's settings; send it alone."`
 }
 
 func stackDeployTool(s *Service) mcptool.Tool {
 	return mcptool.New("stack_deploy", "Deploy stack",
 		"Starts a deploy of a stack on its machine. Choose one source: ref builds a "+
-			"branch, tag, or commit, image redeploys an already-built image, rollback reuses the last healthy image, "+
+			"branch, tag, or commit, image redeploys an already-built image, rollback returns to the last healthy version, "+
 			"retry runs a failed deploy again; a template's stack takes none. Poll deploy_list with the new deploy's id "+
 			"until it is healthy or failed.",
 		mcptool.Hints{},
@@ -1190,7 +1190,7 @@ func startDeploy(ctx context.Context, s *Service, in stackDeployIn) (*Deploy, er
 	}
 	if in.Rollback {
 		d, err := s.Rollback(ctx, in.ID, mcpTriggeredBy(ctx))
-		return d, withHint(err, "a rollback needs a healthy deploy of an existing stack; deploy_list with stack_id shows its deploys")
+		return d, withHint(err, "a rollback needs an earlier healthy deploy of an existing stack; deploy_list with stack_id shows its deploys")
 	}
 	d, err := s.Deploy(ctx, DeployRequest{StackID: in.ID, Ref: in.Ref, Image: in.Image, TriggeredBy: mcpTriggeredBy(ctx)})
 	if in.Ref == "" && in.Image == "" && errors.Is(err, apperrs.ErrInvalid) {
