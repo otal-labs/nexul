@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
@@ -43,4 +44,38 @@ func TestWeekEnd_IsTheLastMondayMidnightInTheReadersZone(t *testing.T) {
 	assert.Equal(t, time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC), weekEnd(wed, "Not/AZone").UTC(), "an unknown zone reads as UTC")
 	mondayInTokyo := time.Date(2026, 12, 6, 16, 0, 0, 0, time.UTC)
 	assert.Equal(t, time.Date(2026, 12, 6, 15, 0, 0, 0, time.UTC), weekEnd(mondayInTokyo, "Asia/Tokyo").UTC(), "Monday 01:00 in Tokyo is already the new week")
+}
+
+// Someone moves between two timezones at any hour: each digest starts exactly where the last one ended, so nothing that
+// shipped is counted twice or in none.
+func TestShippedWeek_AcrossATimezoneMove_LeavesNoGapAndNoOverlap(t *testing.T) {
+	zone := rapid.SampledFrom([]string{"UTC", "Asia/Tokyo", "Asia/Kathmandu", "Europe/Copenhagen", "America/Santiago", "America/Los_Angeles", "Pacific/Kiritimati", "Pacific/Pago_Pago"})
+	rapid.Check(t, func(t *rapid.T) {
+		from, to := zone.Draw(t, "from"), zone.Draw(t, "to")
+		start := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC).AddDate(0, 0, rapid.IntRange(0, 364).Draw(t, "day"))
+		moved := start.Add(time.Duration(rapid.IntRange(0, 7*24).Draw(t, "hours until the move")) * time.Hour)
+		sent, filed := weekEnd(start, from), 0
+		for now := start; now.Before(start.AddDate(0, 0, 28)); now = now.Add(time.Hour) {
+			in := from
+			if !now.Before(moved) {
+				in = to
+			}
+			w, due := shippedWeek(weekEnd(now, in), sent)
+			if !due {
+				continue
+			}
+			require.Truef(t, w.Since.Equal(sent), "filed through %s, the next starts at %s", sent.UTC(), w.Since)
+			sent, filed = w.Until, filed+1
+		}
+		require.GreaterOrEqual(t, filed, 3, "a digest every week")
+	})
+}
+
+func TestShippedWeek_BehindByWeeks_FilesTheLatestAlone(t *testing.T) {
+	end := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	for _, sent := range []time.Time{{}, end.AddDate(0, 0, -14)} {
+		w, due := shippedWeek(end, sent)
+		require.True(t, due)
+		assert.Equal(t, end.AddDate(0, 0, -7), w.Since)
+	}
 }
