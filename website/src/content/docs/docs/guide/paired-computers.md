@@ -244,7 +244,7 @@ Under **Provider CLIs** in the computer's details, each provider that reports it
 
 **Live sessions** in Computers lists the agent sessions going on now on each of your own computers: its title, T3 project, branch and how it stands. **Working** has a turn under way, **Waiting for you** stopped on a question or an approval, and **Background work** ended its turn with a command or a subagent still running. A session you started in T3 Code itself is listed like one from Nexul, and the list follows them as they come and go. A computer Nexul has no connection to says so. The page only shows sessions: answer or stop one from its thread, its run, or T3 Code.
 
-Only you see your sessions. A run someone else started on a computer you share isn't in the list, since its title may name something you can't open; **Runs by others** on the computer says who ran which play. Agents read the same list with `computer_list` and the computer's `id`.
+Only you see your sessions. A run someone else started on a computer you share isn't in the list, nor is anything it opened, since a title may name something you can't open; on a shared computer that also leaves out a thread your own agent opened by itself, which nothing tells apart. Subagents aren't listed apart from the session they work for; **Runs by others** on the computer says who ran which play. Agents read the same list with `computer_list` and the computer's `id`.
 
 ### Defaults and each project
 

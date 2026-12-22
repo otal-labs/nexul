@@ -203,8 +203,14 @@ WHERE t.computer_id = sqlc.arg(computer_id) AND t.starter_id != sqlc.arg(owner_i
 ORDER BY t.started_at DESC, t.id DESC LIMIT sqlc.arg(lim);
 
 -- name: ListPairingOwnSessions :many
+-- Served by idx_play_trails_session: the runs on these sessions alone, however many the computer ran. The + keeps SQLite
+-- from walking every run of the computer instead.
 SELECT DISTINCT harness_session_id FROM play_trails
-WHERE computer_id = sqlc.arg(computer_id) AND starter_id = sqlc.arg(starter_id) AND harness_session_id IN (sqlc.slice('session_ids'));
+WHERE +computer_id = sqlc.arg(computer_id) AND +starter_id = sqlc.arg(starter_id)
+  AND harness_session_id != '' AND harness_session_id IN (sqlc.slice('session_ids'));
+
+-- name: IsPairingComputerShared :one
+SELECT CAST(EXISTS (SELECT 1 FROM permission_overwrites WHERE resource_type = 'computer' AND resource_id = sqlc.arg(computer_id)) AS INTEGER);
 
 -- name: SetPairingComputerPlaysOff :execrows
 UPDATE pairing_computers SET plays_off = ?, updated_at = ? WHERE id = ? AND user_id = ?;

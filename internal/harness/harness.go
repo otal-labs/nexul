@@ -319,8 +319,15 @@ type SessionRow struct {
 	Asking bool
 	// Since is when the work under way began; zero without any.
 	Since time.Time
-	// OwnToken is a session on an instance made for one run, which may be somebody else's on a shared computer.
+	// RootID is the session at the root of its line, itself for one nobody forked or delegated; "" when that is not known.
+	RootID string
+	// Subagent is a session a turn of another delegated work to.
+	Subagent bool
+	// OwnToken is a line whose root, or the session itself, runs on an instance made for one run, which may be somebody
+	// else's on a shared computer.
 	OwnToken bool
+	// ByAgent is a line an agent opened by itself, on whichever instance.
+	ByAgent bool
 }
 
 // MarkerOrderer is a Client that can tell which of two TurnResult.Markers of one session came later: the higher; 0 is a

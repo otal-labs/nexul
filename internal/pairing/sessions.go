@@ -50,8 +50,10 @@ type heldSessions struct {
 	rows      map[string]harness.SessionUpdate
 }
 
+// isLive is whether u is a session of its own going on now: a subagent's is part of the one that delegated to it, and one
+// whose line has no known root could be anybody's.
 func isLive(u harness.SessionUpdate) bool {
-	return !u.Gone && (u.Working || u.Background || u.Row.Asking)
+	return !u.Gone && !u.Row.Subagent && u.Row.RootID != "" && (u.Working || u.Background || u.Row.Asking)
 }
 
 // noteHeld follows Nexul's connection to a computer: each new one reports every session again, so an ended one keeps none.
@@ -170,25 +172,30 @@ func (s *Service) sessionsOn(ctx context.Context, c Computer) (ComputerSessions,
 	return out, err
 }
 
-// liveSessions is rows as c's owner reads them, longest under way first. A session with a token of its own is left out
-// unless the run is the owner's: its title may name what the person who started it can open and the owner cannot.
+// liveSessions is rows as c's owner reads them, longest under way first. One that may be somebody else's is left out unless
+// a run of the owner's is at the root of its line: its title may name what they can open and the owner cannot.
 func (s *Service) liveSessions(ctx context.Context, c Computer, rows []harness.SessionUpdate) ([]LiveSession, error) {
+	shared, err := s.repo.SharedWithAnyone(ctx, c.ID)
+	if err != nil {
+		return nil, fmt.Errorf("read who %s is shared with: %w", c.Name, err)
+	}
+	// Nothing on a thread an agent opened by itself says whose agent it was.
+	doubtful := func(u harness.SessionUpdate) bool { return u.Row.OwnToken || shared && u.Row.ByAgent }
 	var asked []string
 	for _, u := range rows {
-		if u.Row.OwnToken {
-			asked = append(asked, u.SessionID)
+		if doubtful(u) {
+			asked = append(asked, u.Row.RootID)
 		}
 	}
 	var own []string
 	if len(asked) > 0 {
-		var err error
 		if own, err = s.repo.OwnSessions(ctx, c.ID, c.UserID, asked); err != nil {
 			return nil, fmt.Errorf("read whose sessions run on %s: %w", c.Name, err)
 		}
 	}
 	out := []LiveSession{}
 	for _, u := range rows {
-		if u.Row.OwnToken && !slices.Contains(own, u.SessionID) {
+		if doubtful(u) && !slices.Contains(own, u.Row.RootID) {
 			continue
 		}
 		out = append(out, liveSession(c, u))

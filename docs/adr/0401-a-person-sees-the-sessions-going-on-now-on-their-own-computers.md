@@ -14,10 +14,15 @@ computer's id.
   the session, and only when a listed session began, ended or changed.
 - **Its owner's alone.** A session's title says what somebody works on, so nobody the computer is shared with, no
   teammate and no admin reads the list.
-- **Never a session someone else started there.** A run on a shared computer (ADR 0210) may be about a ticket the
-  computer's owner cannot open. Such a run, and a narrowed run of one's own, uses a provider instance made for it, which
-  T3 Code names on the thread; a session on one is listed only when a run on record says the owner started it, so one not
-  yet recorded is left out rather than named. "Runs by others" still says who ran which play.
+- **Never a session someone else started there, nor one it opened.** A run on a shared computer (ADR 0210) may be about a
+  ticket the computer's owner cannot open. Such a run, and a narrowed run of one's own, uses a provider instance made for
+  it, which T3 Code names on the thread. A thread that run delegates to or forks may take any instance, so each thread is
+  judged by the root of its line, which T3 Code names too: when that is on such an instance, the session is listed only if
+  a run on record says the owner started it. One whose root is not known, or not yet recorded, is left out rather than
+  named. "Runs by others" still says who ran which play.
+- **Nor a thread an agent opened by itself, on a computer that is shared.** It is the root of its own line, and nothing on
+  it says whose agent that was. On a computer shared with nobody it is listed.
+- **A subagent is not a session.** Its work is part of the session that delegated it.
 - **An agent may ask while no page is open.** Then no connection is held, so `computer_list` with an id reads the
   computer's threads once and hangs up.
 

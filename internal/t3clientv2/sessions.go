@@ -26,6 +26,8 @@ type shellItem struct {
 	Kind     string `json:"kind"`
 	Snapshot struct {
 		Threads []shellThread `json:"threads"`
+		// ArchivedThreads are read only as the roots of threads still open.
+		ArchivedThreads []shellThread `json:"archivedThreads"`
 	} `json:"snapshot"`
 	Thread   shellThread `json:"thread"`
 	ThreadID string      `json:"threadId"`
@@ -42,10 +44,15 @@ type shellThread struct {
 	LatestRunStartedAt     *string           `json:"latestRunStartedAt"`
 	PendingBackgroundTasks []json.RawMessage `json:"pendingBackgroundTasks"`
 
-	Title                 string          `json:"title"`
-	ProjectID             string          `json:"projectId"`
-	Branch                string          `json:"branch"`
-	ProviderInstanceID    string          `json:"providerInstanceId"`
+	Title              string `json:"title"`
+	ProjectID          string `json:"projectId"`
+	Branch             string `json:"branch"`
+	ProviderInstanceID string `json:"providerInstanceId"`
+	CreatedBy          string `json:"createdBy"`
+	Lineage            struct {
+		RelationshipToParent string `json:"relationshipToParent"`
+		RootThreadID         string `json:"rootThreadId"`
+	} `json:"lineage"`
 	ActivityRunStartedAt  string          `json:"activityRunStartedAt"`
 	PendingRuntimeRequest *map[string]any `json:"pendingRuntimeRequest"`
 }
@@ -60,7 +67,7 @@ func (t shellThread) update() harness.SessionUpdate {
 	}
 	u.Row = harness.SessionRow{
 		Title: t.Title, ProjectID: t.ProjectID, Branch: t.Branch, Asking: t.PendingRuntimeRequest != nil,
-		OwnToken: strings.HasPrefix(t.ProviderInstanceID, guestInstancePrefix),
+		Subagent: t.Lineage.RelationshipToParent == "subagent",
 	}
 	if at, err := time.Parse(time.RFC3339Nano, t.ActivityRunStartedAt); err == nil {
 		u.Row.Since = at.UTC()
@@ -114,7 +121,7 @@ func (h *Harness) ListSessions(ctx context.Context, s harness.Session) (out []ha
 		for _, raw := range values {
 			var item shellItem
 			if json.Unmarshal(raw, &item) == nil && item.Kind == "snapshot" {
-				return shellUpdates(item), nil
+				return lines{}.updates(item), nil
 			}
 		}
 	}
@@ -123,6 +130,7 @@ func (h *Harness) ListSessions(ctx context.Context, s harness.Session) (out []ha
 // readShell reports each thread's change in what Nexul follows it by, until the stream or ctx ends.
 func readShell(ctx context.Context, stream *t3rpc.Stream, log *slog.Logger, onUpdate func(harness.SessionUpdate)) {
 	last := map[string]harness.SessionUpdate{}
+	seen := lines{}
 	report := func(u harness.SessionUpdate) {
 		was, known := last[u.SessionID]
 		if u.SessionID == "" || known && was == u {
@@ -146,11 +154,46 @@ func readShell(ctx context.Context, stream *t3rpc.Stream, log *slog.Logger, onUp
 			if json.Unmarshal(raw, &item) != nil {
 				continue
 			}
-			for _, u := range shellUpdates(item) {
+			for _, u := range seen.updates(item) {
 				report(u)
 			}
 		}
 	}
+}
+
+// line is what the thread at the root of a line says about whose every thread of it is.
+type line struct{ ownToken, byAgent bool }
+
+func (t shellThread) line() line {
+	return line{ownToken: strings.HasPrefix(t.ProviderInstanceID, guestInstancePrefix), byAgent: t.CreatedBy == "agent"}
+}
+
+// lines are the threads a stream named so far, by id. They stay once their thread is gone: a child outlives its root.
+type lines map[string]line
+
+// updates are the thread changes one shell item carries, each judged by the root of its line: a thread a run delegates to
+// or forks takes any instance, so its own says nothing of whose it is.
+func (l lines) updates(item shellItem) []harness.SessionUpdate {
+	threads := append(slices.Clone(item.Snapshot.Threads), item.Thread)
+	for _, t := range append(slices.Clone(threads), item.Snapshot.ArchivedThreads...) {
+		if t.ID != "" {
+			l[t.ID] = t.line()
+		}
+	}
+	out := shellUpdates(item)
+	for i := range out {
+		at := slices.IndexFunc(threads, func(t shellThread) bool { return t.ID == out[i].SessionID })
+		if at < 0 {
+			continue
+		}
+		root, known := l[threads[at].Lineage.RootThreadID]
+		if !known {
+			continue
+		}
+		row := &out[i].Row
+		row.RootID, row.OwnToken, row.ByAgent = threads[at].Lineage.RootThreadID, root.ownToken || l[out[i].SessionID].ownToken, root.byAgent
+	}
+	return out
 }
 
 // shellUpdates are the thread changes one shell item carries.

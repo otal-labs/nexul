@@ -59,6 +59,8 @@ type Repo interface {
 	SetComputerLabels(ctx context.Context, userID, computerID string, labels []string, at time.Time) error
 	// ListSharedRuns returns the newest limit play runs people other than ownerID ran on computerID.
 	ListSharedRuns(ctx context.Context, computerID, ownerID string, limit int) ([]SharedRun, error)
+	// SharedWithAnyone is whether computerID's owner lets anyone else use it.
+	SharedWithAnyone(ctx context.Context, computerID string) (bool, error)
 	// OwnSessions returns which of sessionIDs on computerID play runs of userID's went on.
 	OwnSessions(ctx context.Context, computerID, userID string, sessionIDs []string) ([]string, error)
 	// CountRunning returns how many play runs are going on each of computerIDs, leaving out the idle ones.

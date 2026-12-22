@@ -66,9 +66,9 @@ func TestLiveSessions_AreTheOnesGoingOnNow(t *testing.T) {
 	f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: "idle", Latest: "run-1"})
 	require.Empty(t, f.bus.sessions, "a thread with nothing under way is no news to the list")
 
-	f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: "busy", Working: true, Row: harness.SessionRow{Title: "Fix login", ProjectID: "t3-app-laptop", Branch: "fix-login", Since: since}})
-	f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: "asks", Working: true, Row: harness.SessionRow{Asking: true}})
-	f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: "monitor", Background: true})
+	f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: "busy", Working: true, Row: harness.SessionRow{RootID: "busy", Title: "Fix login", ProjectID: "t3-app-laptop", Branch: "fix-login", Since: since}})
+	f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: "asks", Working: true, Row: harness.SessionRow{RootID: "asks", Asking: true}})
+	f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: "monitor", Background: true, Row: harness.SessionRow{RootID: "monitor"}})
 	assert.Equal(t, map[string]SessionState{"busy": SessionWorking, "asks": SessionWaiting, "monitor": SessionBackground}, f.states(t))
 	computers, err := f.svc.LiveSessions(t.Context(), "u1")
 	require.NoError(t, err)
@@ -85,14 +85,14 @@ func TestLiveSessions_ADroppedConnectionForgetsThem(t *testing.T) {
 	t.Parallel()
 	f := newSessionsFixture(t)
 	f.svc.PublishPresence("u1", "laptop", "connected")
-	f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: "busy", Working: true})
+	f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: "busy", Working: true, Row: harness.SessionRow{RootID: "busy"}})
 
 	f.svc.PublishPresence("u1", "laptop", "connecting")
 	computers, err := f.svc.LiveSessions(t.Context(), "u1")
 	require.NoError(t, err)
 	assert.Equal(t, []ComputerSessions{{ComputerID: "laptop", Name: "laptop", Unread: "T3 Code on laptop isn't connected", Sessions: []LiveSession{}}}, computers)
 
-	f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: "new", Working: true})
+	f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: "new", Working: true, Row: harness.SessionRow{RootID: "new"}})
 	f.svc.PublishPresence("u1", "laptop", "connected")
 	assert.Equal(t, map[string]SessionState{"new": SessionWorking}, f.states(t), "what the new connection says before it counts as connected stays, what the old one said is gone")
 }
@@ -103,17 +103,41 @@ func TestLiveSessions_LeaveOutARunSomeoneElseStarted(t *testing.T) {
 	f.repo.sessionStarters = map[string]string{"mine": "u1", "theirs": "u2"}
 	f.svc.PublishPresence("u1", "laptop", "connected")
 	for _, id := range []string{"mine", "theirs", "not recorded yet"} {
-		f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: id, Working: true, Row: harness.SessionRow{OwnToken: true, Title: "Secret plan"}})
+		f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: id, Working: true, Row: harness.SessionRow{RootID: id, OwnToken: true, Title: "Secret plan"}})
 	}
 
 	assert.Equal(t, map[string]SessionState{"mine": SessionWorking}, f.states(t))
+}
+
+func TestLiveSessions_LeaveOutWhatSomeoneElsesRunOpened(t *testing.T) {
+	t.Parallel()
+	f := newSessionsFixture(t)
+	f.repo.sessionStarters = map[string]string{"mine": "u1", "theirs": "u2"}
+	f.svc.PublishPresence("u1", "laptop", "connected")
+	for id, row := range map[string]harness.SessionRow{
+		"delegated by theirs": {RootID: "theirs", OwnToken: true, Subagent: true},
+		"forked from theirs":  {RootID: "theirs", OwnToken: true},
+		"forked from mine":    {RootID: "mine", OwnToken: true},
+		"my own subagent":     {RootID: "typed", Subagent: true},
+		"root not known":      {},
+		"typed":               {RootID: "typed"},
+		"opened by an agent":  {RootID: "opened by an agent", ByAgent: true},
+	} {
+		row.Title = "Secret plan"
+		f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: id, Working: true, Row: row})
+	}
+
+	assert.Equal(t, map[string]SessionState{"forked from mine": SessionWorking, "typed": SessionWorking, "opened by an agent": SessionWorking}, f.states(t))
+	f.repo.sharedWithAnyone = true
+	assert.Equal(t, map[string]SessionState{"forked from mine": SessionWorking, "typed": SessionWorking}, f.states(t),
+		"on a computer others may run on, nobody can say whose agent opened a thread of its own")
 }
 
 func TestLiveSessions_AreTheirOwnersAlone(t *testing.T) {
 	t.Parallel()
 	f := newSessionsFixture(t)
 	f.svc.PublishPresence("u1", "laptop", "connected")
-	f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: "busy", Working: true})
+	f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: "busy", Working: true, Row: harness.SessionRow{RootID: "busy"}})
 
 	others, err := f.svc.LiveSessions(t.Context(), "u2")
 	require.NoError(t, err)
@@ -133,7 +157,7 @@ func TestComputerSessions_AsksAComputerNobodyHolds(t *testing.T) {
 	assert.Equal(t, "T3 Code on laptop isn't connected", got.Unread, "a computer that does not answer is unread, not idle")
 
 	f.list = func() ([]harness.SessionUpdate, error) {
-		return []harness.SessionUpdate{{SessionID: "busy", Working: true}, {SessionID: "idle"}}, nil
+		return []harness.SessionUpdate{{SessionID: "busy", Working: true, Row: harness.SessionRow{RootID: "busy"}}, {SessionID: "idle"}}, nil
 	}
 	got, err = f.svc.ComputerSessions(t.Context(), "u1", "laptop")
 	require.NoError(t, err)
