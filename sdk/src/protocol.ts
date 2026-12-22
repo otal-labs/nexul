@@ -9,6 +9,7 @@ export type FrameType =
   | "announce"
   | "hello"
   | "event"
+  | "ping"
   | "run_started"
   | "run_log"
   | "run_finished"
@@ -32,7 +33,7 @@ export interface Frame {
   log?: string;
   outcome?: RunOutcome;
   error?: string;
-  // What the server supports, on a hello; "steps" means it stores step results.
+  // What the server supports, on a hello; "steps" means it stores step results, "pings" that it sends a frame every 30 s.
   features?: string[];
   // The done steps' results by name, on an event.
   steps?: Record<string, unknown>;

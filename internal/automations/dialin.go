@@ -46,6 +46,8 @@ type DialinConfig struct {
 	Wake func() <-chan struct{}
 	// BatchSize bounds one poll's catch-up read; defaults to 50.
 	BatchSize int
+	// PingInterval is how often a connection is sent a ping; defaults to the protocol's PingInterval.
+	PingInterval time.Duration
 	// WriteTimeout bounds each frame write; defaults to 10s.
 	WriteTimeout time.Duration
 	// ReadLimit caps a single inbound frame; defaults to 2MiB.
@@ -78,6 +80,9 @@ func NewDialinHandler(svc *Service, cfg DialinConfig) *DialinHandler {
 	}
 	if cfg.BatchSize <= 0 {
 		cfg.BatchSize = 50
+	}
+	if cfg.PingInterval <= 0 {
+		cfg.PingInterval = PingInterval
 	}
 	if cfg.WriteTimeout <= 0 {
 		cfg.WriteTimeout = 10 * time.Second
@@ -214,17 +219,36 @@ func (h *DialinHandler) handleConn(ctx context.Context, automationID string, ws 
 		h.log.Warn("load workspace secrets failed", "automation_id", automationID, "error", err)
 		secrets = map[string]string{}
 	}
-	hello := Frame{Type: FrameHello, ConfigValues: automation.ConfigValues, Secrets: secrets, Features: []string{FeatureSteps}}
+	hello := Frame{Type: FrameHello, ConfigValues: automation.ConfigValues, Secrets: secrets, Features: []string{FeatureSteps, FeaturePings}}
 	if err := h.sendFrame(ctx, c, hello); err != nil {
 		h.log.Warn("automation hello send failed", "automation_id", automationID, "error", err)
 		return
 	}
+
+	logging.Go(h.log, "automation pings", func() { h.pingLoop(ctx, c) })
 
 	// Switching on or restoring drops this connection, so one that did not run at hello never delivers.
 	if automation.Runs() {
 		logging.Go(h.log, "automation delivery", func() { h.deliverAfter(ctx, c, replaced) })
 	}
 	h.readLoop(ctx, c)
+}
+
+// pingLoop lets the automation tell an idle connection from one whose server vanished without closing it. It is a frame
+// because a WebSocket client in a script never sees the protocol's own pings.
+func (h *DialinHandler) pingLoop(ctx context.Context, c *automationConn) {
+	ticker := time.NewTicker(h.cfg.PingInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		if err := h.sendFrame(ctx, c, Frame{Type: FramePing}); err != nil {
+			return
+		}
+	}
 }
 
 // deliverAfter starts delivery once the replaced connection is done: a step frame or a run report it was still storing
