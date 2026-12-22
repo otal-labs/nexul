@@ -387,3 +387,49 @@ func TestPage(t *testing.T) {
 	assert.Equal(t, 1, total)
 	assert.Len(t, ms, 1)
 }
+
+func TestUpdate_AfterWhatItNamesIsGone(t *testing.T) {
+	gone := []struct {
+		name string
+		take func(h *harness)
+	}{
+		{"an invitee left the workspace", func(h *harness) { h.svc.members = fakeMembers{"alice", "dave"} }},
+		{"its voice channel was deleted", func(h *harness) { h.svc.channels = fakeChannels{} }},
+		{"an invitee left its private channel", func(h *harness) {
+			h.svc.channels = fakeChannels{"vc-private": {ID: "vc-private", WorkspaceID: "ws-1", Voice: true, Private: true, MemberIDs: []string{"alice"}}}
+		}},
+	}
+	slot := at("2026-11-09T10:00:00Z")
+	// The web's form sends the whole meeting back, so the invitees and channel it had are named again.
+	same := Details{InviteeIDs: ptr([]string{"bob"}), VoiceChannelID: ptr("vc-private")}
+	moved := same
+	moved.StartsAt, moved.EndsAt = ptr(at("2026-11-02T14:00:00Z")), ptr(at("2026-11-02T14:30:00Z"))
+	for _, tt := range gone {
+		t.Run(tt.name, func(t *testing.T) {
+			planned := func() (*harness, *Meeting) {
+				h := newHarness()
+				d := standup()
+				d.VoiceChannelID, d.Repeats = ptr("vc-private"), ptr(RepeatWeekly)
+				m := mustCreate(t, h, d)
+				tt.take(h)
+				return h, m
+			}
+			for name, c := range map[string]Change{
+				"move it":                  {Details: moved},
+				"call off one date":        {Cancelled: ptr(true), Slot: &slot, Scope: ScopeThis},
+				"call off the rest":        {Cancelled: ptr(true), Slot: &slot, Scope: ScopeFollowing},
+				"call off the whole of it": {Cancelled: ptr(true)},
+				"take them off it":         {Details: Details{InviteeIDs: ptr([]string{}), VoiceChannelID: ptr("")}},
+			} {
+				h, m := planned()
+				_, err := h.svc.Update(as(t, "alice"), m.ID, c)
+				assert.NoError(t, err, name)
+			}
+			h, m := planned()
+			_, err := h.svc.Update(as(t, "alice"), m.ID, Change{Details: Details{InviteeIDs: ptr([]string{"bob", "mallory"})}})
+			assert.ErrorIs(t, err, apperrs.ErrInvalid, "someone new is still asked about")
+			_, err = h.svc.Update(as(t, "alice"), m.ID, Change{Details: Details{VoiceChannelID: ptr("vc-other")}})
+			assert.ErrorIs(t, err, apperrs.ErrInvalid, "a new channel is still asked about")
+		})
+	}
+}

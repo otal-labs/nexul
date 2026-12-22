@@ -108,7 +108,7 @@ func (s *Service) Create(ctx context.Context, workspaceID string, d Details) (*M
 		CreatedAt: now, UpdatedAt: now,
 	}
 	d.apply(m)
-	if err := s.check(ctx, m); err != nil {
+	if err := s.check(ctx, &Meeting{}, m); err != nil {
 		return nil, err
 	}
 	m.planReminder(now, nil)
@@ -325,7 +325,7 @@ func (s *Service) store(ctx context.Context, m *Meeting, replacements []*Meeting
 	if err != nil {
 		return nil, err
 	}
-	if err := s.check(ctx, changed); err != nil {
+	if err := s.check(ctx, m, changed); err != nil {
 		return nil, err
 	}
 	err = s.changeSeen(ctx, m.ID, func(m *Meeting, replacements []*Meeting) (out Changed, err error) {
@@ -484,25 +484,28 @@ func (s *Service) Reply(ctx context.Context, id string, reply Reply) (*Meeting, 
 	return m, nil
 }
 
-// check normalizes m and validates it: its fields, that every invitee belongs to its workspace, and that its voice
-// channel is one the organiser sees there, holding every invitee when it is private.
-func (s *Service) check(ctx context.Context, m *Meeting) error {
+// check normalizes m and validates its fields, that everyone it newly invites belongs to its workspace, and that its voice
+// channel is one the caller sees there, holding everyone invited when it is private. What before already named isn't asked
+// again: people leave and channels are deleted, and the meeting still has to be moved or called off.
+func (s *Service) check(ctx context.Context, before, m *Meeting) error {
 	m.normalize()
 	if err := m.validate(); err != nil {
 		return err
 	}
-	if len(m.Invitees) > 0 {
+	had := before.InviteeIDs()
+	added := slices.DeleteFunc(m.InviteeIDs(), func(id string) bool { return slices.Contains(had, id) })
+	if len(added) > 0 {
 		members, err := s.members.ListMemberUserIDs(ctx, m.WorkspaceID)
 		if err != nil {
 			return fmt.Errorf("list members of workspace %s: %w", m.WorkspaceID, err)
 		}
-		for _, id := range m.InviteeIDs() {
+		for _, id := range added {
 			if !slices.Contains(members, id) {
 				return fmt.Errorf("%w: invitee %s is not a member of this workspace; account_list lists members", apperrs.ErrInvalid, id)
 			}
 		}
 	}
-	if m.VoiceChannelID == "" {
+	if m.VoiceChannelID == "" || (m.VoiceChannelID == before.VoiceChannelID && len(added) == 0) {
 		return nil
 	}
 	return s.checkChannel(ctx, m)
