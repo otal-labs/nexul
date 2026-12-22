@@ -167,8 +167,11 @@ export const notificationFollower: LiveFollower = {
   // Marking several at once sends a frame each, so the inbox and its count are read once when they stop.
   "notification.read_changed": (_payload: unknown, { client }) => afterReads("inbox", () => void refreshInbox(client)),
   "doc.moved": ({ doc }: { doc: { id: string } }, { client }) => refetchInboxes(client, (n) => n.subject_type === SubjectType.Doc && n.subject_id === doc.id),
+  // Without a name the folder moved out of this person's sight.
   "doc.folder.updated": ({ folder }: FolderPayload, { client }) =>
-    client.setQueriesData<Notification[]>({ queryKey: [getNotificationsKey] }, (rows) =>
+    folder.name === undefined
+      ? refetchInboxes(client, (n) => n.folder_id === folder.id)
+      : client.setQueriesData<Notification[]>({ queryKey: [getNotificationsKey] }, (rows) =>
       rows?.some((n) => n.folder_id === folder.id) ? rows.map((n) => (n.folder_id === folder.id ? { ...n, folder_name: folder.name, folder_is_default: folder.is_default } : n)) : rows,
     ),
   "doc.folder.deleted": ({ folder }: FolderPayload, { client }) => refetchInboxes(client, (n) => n.folder_id === folder.id),

@@ -79,19 +79,21 @@ type Service struct {
 	logs        LogSource
 	gate        Gate
 	stackMoved  func()
-	now         func() time.Time
-	outages     OutageRepo
-	desk        TicketDesk
-	crashLinks  CrashTicketRepo
-	notices     NoticeDesk
-	watchers    StackWatchRepo
-	requests    *requestState
-	stats       *statsState
-	errorRates  ErrorRateRepo
-	checks      CheckRepo
-	probe       Prober
-	instanceURL func(context.Context) (string, error)
-	checkWake   chan struct{}
+	// stackReaders is who can read a stack; see SetStackReaders.
+	stackReaders func(ctx context.Context, stack Stack) ([]string, error)
+	now          func() time.Time
+	outages      OutageRepo
+	desk         TicketDesk
+	crashLinks   CrashTicketRepo
+	notices      NoticeDesk
+	watchers     StackWatchRepo
+	requests     *requestState
+	stats        *statsState
+	errorRates   ErrorRateRepo
+	checks       CheckRepo
+	probe        Prober
+	instanceURL  func(context.Context) (string, error)
+	checkWake    chan struct{}
 	// outageMu serializes outage changes with the recovery timers; recoveries are the steady-state waits in flight.
 	outageMu   sync.Mutex
 	recoveries map[string]*recovery
@@ -141,6 +143,12 @@ func (s *Service) SetGate(g Gate) { s.gate = g }
 
 // SetStackMoved wires what runs once a stack has changed project, where other rules decide who reads it.
 func (s *Service) SetStackMoved(moved func()) { s.stackMoved = moved }
+
+// SetStackReaders wires who can read a stack: the audience of its deleted event, asked before the delete takes the
+// stack's rules with it. Unset, that event's live frame reaches nobody.
+func (s *Service) SetStackReaders(readers func(ctx context.Context, stack Stack) ([]string, error)) {
+	s.stackReaders = readers
+}
 
 // requireIn checks action where a stack lives: its project's workspace, or any workspace for one outside every
 // project, the instance's own gateways (ADR 0079).
@@ -739,14 +747,18 @@ func (s *Service) DeleteStack(ctx context.Context, id string) error {
 			return fmt.Errorf("remove exposures for stack %s: %w", stack.Name, err)
 		}
 	}
-	evt := eventbus.OutboxEvent{
-		ID:    ids.New(),
-		Topic: TopicStackDeleted,
-		Payload: StackDeletedEvent{
-			ID: stack.ID, Name: stack.Name, ServiceIDs: serviceIDs, ProjectID: stack.ProjectID,
-			Machine: stack.Machine, Slug: stack.Slug, Strategy: stack.Strategy, Managed: stack.Managed,
-		},
+	var payload any = StackDeletedEvent{
+		ID: stack.ID, Name: stack.Name, ServiceIDs: serviceIDs, ProjectID: stack.ProjectID,
+		Machine: stack.Machine, Slug: stack.Slug, Strategy: stack.Strategy, Managed: stack.Managed,
 	}
+	if s.stackReaders != nil {
+		readers, err := s.stackReaders(ctx, *stack)
+		if err != nil {
+			return fmt.Errorf("who reads stack %s: %w", stack.Name, err)
+		}
+		payload = eventbus.ToPeople(payload, readers)
+	}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicStackDeleted, Payload: payload}
 	if err := s.stacks.Delete(ctx, id, evt); err != nil {
 		return fmt.Errorf("delete stack %s: %w", id, err)
 	}

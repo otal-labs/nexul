@@ -232,3 +232,24 @@ func TestStorage_NoHandWrittenStatementChangesRowsOutsideATransaction(t *testing
 		}
 	}
 }
+
+// TestGeneratedQueries_AStoredEventIsReadOnlyWhereItsAudienceComesOff: an outbox payload may hold the people its live
+// frame reaches, for the server alone, so a new query that hands payloads out goes through eventbus.SplitAudience first.
+func TestGeneratedQueries_AStoredEventIsReadOnlyWhereItsAudienceComesOff(t *testing.T) {
+	readers := map[string]string{
+		"ListUnpublishedOutbox": "the relay hands it to the bus, whose buildEvent takes the audience off for every subscriber",
+		"ListOutboxAfterCursor": "AutomationEventLogRepo.After takes it off for the automations",
+	}
+	selects := regexp.MustCompile(`(?is)select\s+([^;]*?)\s+from\s+outbox\b`)
+	found := map[string]bool{}
+	for name, q := range generatedQueries(t) {
+		for _, m := range selects.FindAllStringSubmatch(q[1], -1) {
+			if !strings.Contains(m[1], "payload") && !strings.Contains(m[1], "*") {
+				continue
+			}
+			found[name] = true
+			assert.Contains(t, readers, name, "%s reads events' payloads: take the audience off with eventbus.SplitAudience, then list it here", name)
+		}
+	}
+	assert.Len(t, found, len(readers), "a query listed here reads no payload any more")
+}

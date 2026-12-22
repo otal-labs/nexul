@@ -8,8 +8,9 @@ import (
 
 // Entry is one row of the outbox table awaiting relay.
 type Entry struct {
-	ID        string
-	Topic     string
+	ID    string
+	Topic string
+	// Payload is as stored; the bus takes an audience off it before any subscriber sees the event.
 	Payload   []byte
 	CreatedAt time.Time
 	// HeldTo are the ask-first tools the row was written under; its event carries them.

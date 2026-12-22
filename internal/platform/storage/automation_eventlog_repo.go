@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/automations"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -35,8 +36,9 @@ func (r *AutomationEventLogRepo) After(ctx context.Context, topics []string, cur
 	}
 	var out []automations.LogEvent
 	for _, row := range rows {
+		payload, _ := eventbus.SplitAudience(row.Payload)
 		out = append(out, automations.LogEvent{
-			ID: row.ID, Topic: row.Topic, Payload: row.Payload,
+			ID: row.ID, Topic: row.Topic, Payload: payload,
 			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
 		})
 	}

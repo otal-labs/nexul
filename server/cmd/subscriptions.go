@@ -421,7 +421,7 @@ func wireIntegrationFanout(ctx context.Context, bus *inprocess.Bus, store *stora
 // at token rate, and a commit that could change an answer drops it, so no frame is checked against an answer a write
 // has changed (ADR 0135, ADR 0304). The hub tells the memo of each person whose last socket closed.
 func liveAudienceMemo(svc *coreServices) (live.Audience, *access.Memo) {
-	audience, memo := liveAudience{access: svc.accessSvc, tickets: svc.ticketsSvc, chat: svc.chatSvc, deploy: svc.deploySvc}, svc.accessSvc.NewMemo()
+	audience, memo := liveAudience{access: svc.accessSvc, tickets: svc.ticketsSvc, chat: svc.chatSvc, deploy: svc.deploySvc, docs: svc.docsSvc}, svc.accessSvc.NewMemo()
 	return func(topic string, payload any) func(context.Context) bool {
 		check := audience.frame(topic, payload)
 		return func(ctx context.Context) bool { return check(access.WithMemo(ctx, memo)) }
@@ -441,7 +441,7 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	watchOpenSockets(ctx, bus, store, svc, logger)
 	for _, topic := range bridgedLiveTopics {
 		mustSubscribe(ctx, bus, "live.push", topic, " for live push", func(ctx context.Context, ev eventbus.Event) error {
-			for _, frame := range liveFrames(ev.Topic, ev.Payload) {
+			for _, frame := range liveFrames(ev) {
 				if err := liveHub.Publish(ctx, ev.Topic, frame); err != nil {
 					return err
 				}
