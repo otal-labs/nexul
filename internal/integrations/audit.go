@@ -82,10 +82,11 @@ func Audited(r *http.Request) bool {
 func (s *Service) AuditLog(resolve ActorResolver, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r = r.WithContext(auditnote.With(r.Context()))
-		next.ServeHTTP(w, r)
 		if Audited(r) {
-			s.record(r.Context(), resolve, r.Method+" "+r.URL.Path)
+			// Deferred, because a handler that panics may already have made its change.
+			defer s.record(r.Context(), resolve, r.Method+" "+r.URL.Path)
 		}
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -113,7 +114,8 @@ func (s *Service) record(ctx context.Context, resolve ActorResolver, action stri
 		ComputerID: note.ComputerID, ComputerOwnerID: note.OwnerID, JobID: note.JobID,
 		Via: actor.Via, ViaComputerID: actor.ViaComputerID, ViaTrailID: actor.ViaTrailID,
 	}
-	if err := s.cfg.Audit.Append(ctx, entry); err != nil {
+	// The change is already made, so a caller that hung up does not stop its row.
+	if err := s.cfg.Audit.Append(context.WithoutCancel(ctx), entry); err != nil {
 		logging.FromCtx(ctx).Error("audit append failed", "action", entry.Action, "err", err)
 	}
 }

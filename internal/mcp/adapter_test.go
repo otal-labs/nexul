@@ -556,3 +556,17 @@ func TestAdapter_ANarrowedToolsetNeitherListsNorRunsTheToolsItLeavesOut(t *testi
 		})
 	}
 }
+
+func TestToolHandler_AChangingToolThatPanics_IsStillAudited(t *testing.T) {
+	tool := mcptool.New("thing_update", "Update thing", "Panics after its change. Used by the adapter tests. Never returns.",
+		mcptool.Hints{Local: true}, func(context.Context, struct{}) (any, error) { panic("tool bug") })
+	var audited []string
+	record := func(_ context.Context, name string) { audited = append(audited, name) }
+	handler := toolHandler(tool, &limiters{byActor: map[string]*rate.Limiter{}}, record, nil, slog.New(slog.DiscardHandler))
+
+	assert.Panics(t, func() {
+		_, _ = handler(t.Context(), &sdk.CallToolRequest{Params: &sdk.CallToolParamsRaw{Name: "thing_update", Arguments: json.RawMessage(`{}`)}}) //nolint:errcheck // it panics before it returns
+	})
+
+	assert.Equal(t, []string{"thing_update"}, audited)
+}

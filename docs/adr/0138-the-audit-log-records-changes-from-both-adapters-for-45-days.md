@@ -18,6 +18,9 @@ Decision: the log records changes, from both adapters, and keeps them 45 days.
   row names the user and no token, as it does for the same token on the gateway. The tool's own read-only hint
   decides, the same hint clients use to skip confirmation. A call that runs and fails is recorded, as a refused HTTP
   request is; a rate-limited call never ran and is not.
+- **However the call ends.** The row is written once the handler is done, under a context the caller's hanging up does
+  not end, and a handler that panics gets one too: by then the change may be committed. It is a second write, so only a
+  server killed between the two leaves a change with no row; the append's own failure is logged.
 - **45 days.** A loop started by the composition root deletes older rows at start and every 24 hours, 500 rows per
   write through the storage serializer, so other writes interleave with a large first purge. The period is a
   constant, not a setting, because the install takes none. Migration 0079 indexes `created_at` so the purge and the
