@@ -44,7 +44,9 @@ type Attempts struct {
 	// Notice is what keeping one, or taking that back, could not do; never stored.
 	Notice string `json:"notice,omitempty"`
 
-	Via       Via           `json:"-"`
+	Via Via `json:"-"`
+	// OwnDevice is whether its person, on their own device, pressed on a ticket a stranger had written by then, so its
+	// attempts start there; text a stranger adds later takes a new press.
 	OwnDevice bool          `json:"-"`
 	HeldTo    []string      `json:"-"`
 	Branch    string        `json:"-"`
@@ -175,10 +177,14 @@ func (r *Runner) RunAttempts(ctx context.Context, in RunInput, wanted int) (*Att
 	if own != nil {
 		return nil, fmt.Errorf("%w: you have a run queued on this ticket; cancel it first", apperrs.ErrConflict)
 	}
+	f, err := r.facts.Facts(ctx, TargetTicket, ticketID)
+	if err != nil {
+		return nil, fmt.Errorf("get ticket %s: %w", ticketID, err)
+	}
 	id := ids.New()
 	a := &Attempts{
 		ID: id, WorkspaceID: play.WorkspaceID, ProjectID: tgt.projectID, TicketID: ticketID, PlayID: play.ID, PlayLabel: play.Label, PersonID: actor.ID,
-		Wanted: wanted, CreatedAt: r.now().UTC(), Via: in.Via, OwnDevice: actor.OnOwnDevice(), HeldTo: eventbus.HeldTo(ctx), Press: press,
+		Wanted: wanted, CreatedAt: r.now().UTC(), Via: in.Via, OwnDevice: actor.OnOwnDevice() && f.Stranger, HeldTo: eventbus.HeldTo(ctx), Press: press,
 		Branch: strings.ToLower(tgt.title) + "-attempt-" + id[len(id)-6:],
 	}
 	it := r.attemptItem(a, 1)
