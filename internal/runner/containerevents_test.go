@@ -310,6 +310,23 @@ func TestContainerStates_KeepsRunningAndCrashedContainers(t *testing.T) {
 	}
 }
 
+func TestContainerStates_SaysHowLongARunningContainerHasBeenUp(t *testing.T) {
+	line := func(state string) string {
+		started := time.Now().Add(-90 * time.Second).UTC().Format(time.RFC3339Nano)
+		return strings.Replace(inspectLine("api", state, 1, false, "2026-10-01T10:42:00Z", nil), "{", `{"started_at":"`+started+`",`, 1)
+	}
+	docker := &fakeHostDocker{ps: "id1\nid2\n", inspect: func([]string) string { return line("running") + line("exited") }}
+	c := newTestClient("ws://unused", &fakeExecutor{})
+	c.cfg.Containers = docker.watch()
+
+	got, err := c.containerStates(t.Context())
+
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.InDelta(t, 90_000, got[0].UpMS, 10_000)
+	assert.Zero(t, got[1].UpMS)
+}
+
 func TestContainerStates_ReadsInChunksAndSurvivesAVanishedContainer(t *testing.T) {
 	var ids []string
 	for i := range 120 {

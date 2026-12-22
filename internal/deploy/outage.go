@@ -110,6 +110,8 @@ type containerState struct {
 	ExitCode   int    `json:"exit_code,omitempty"`
 	OOM        bool   `json:"oom,omitempty"`
 	FinishedAt int64  `json:"finished_at,omitempty"`
+	// UpMS is how long it had been running, 0 from a runner that does not say.
+	UpMS int64 `json:"up_ms,omitempty"`
 }
 
 // recovery is one pending steady-state timer; a fired timer that is no longer the registered one was superseded.
@@ -159,6 +161,7 @@ func (s *Service) HandleContainerEvent(ctx context.Context, ev eventbus.Event) e
 	case containerOOM, containerKill, containerStop:
 		s.markContainer(p.Action, stack.ID, p.Container)
 	case containerDie:
+		s.markContainer(containerDie, stack.ID, p.Container)
 		if stopped, err := s.stoppedOnPurpose(ctx, stack.ID, s.now()); err != nil || stopped {
 			return err
 		}
@@ -331,16 +334,15 @@ func (s *Service) containerStarted(ctx context.Context, stack *Stack, service st
 	return nil
 }
 
-// settleState applies one reported container to its service: running ends an open outage, an exit that no outage
-// holds yet opens one unless the service has been up since it happened.
+// settleState applies one reported container to its service: one that runs steadily ends an open outage, an exit that no
+// outage holds yet opens one unless the service has been up since it happened.
 func (s *Service) settleState(ctx context.Context, stack *Stack, service string, st containerState) error {
 	open, err := s.outages.GetOpen(ctx, stack.ID, service)
 	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
 		return fmt.Errorf("get open outage of %s: %w", service, err)
 	}
 	if st.State == snapshotRunning && open != nil {
-		s.cancelRecovery(stack.ID, service)
-		return s.closeOutage(ctx, stack, open, false)
+		return s.settleRunning(ctx, stack, open, st)
 	}
 	if st.State != snapshotExited || open != nil || (st.ExitCode == 0 && !st.OOM) {
 		return nil
@@ -360,6 +362,22 @@ func (s *Service) settleState(ctx context.Context, stack *Stack, service string,
 		ID: ids.New(), StackID: stack.ID, Service: service, Container: st.Container,
 		StartedAt: finished, ExitCode: st.ExitCode, OOM: st.OOM,
 	})
+}
+
+// settleRunning ends an open outage whose container is reported running, once it has been up for the steady wait. A report
+// read before the container's last death can be handled after it, and says nothing about now.
+func (s *Service) settleRunning(ctx context.Context, stack *Stack, open *Outage, st containerState) error {
+	up := time.Duration(st.UpMS) * time.Millisecond
+	died, dead := s.containerMarks[markKey(containerDie, stack.ID, st.Container)]
+	if up > 0 && dead && s.now().Add(-up).Before(died) {
+		return nil
+	}
+	if up > 0 && up < outageSteady {
+		s.armRecovery(stack, open)
+		return nil
+	}
+	s.cancelRecovery(stack.ID, open.Service)
+	return s.closeOutage(ctx, stack, open, false)
 }
 
 // closeOutage ends open: its service is steady again, or removed, when a deploy took it out of the stack.

@@ -342,6 +342,8 @@ type ContainerState struct {
 	ExitCode   int    `json:"exit_code,omitempty"`
 	OOM        bool   `json:"oom,omitempty"`
 	FinishedAt int64  `json:"finished_at,omitempty"`
+	// UpMS is how long a running one had been up when it was read.
+	UpMS int64 `json:"up_ms,omitempty"`
 }
 
 // ContainerLogLine is one line a container printed: Docker's RFC 3339 timestamp, stdout or stderr, and the text.
