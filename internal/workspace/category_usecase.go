@@ -91,18 +91,17 @@ func (s *Service) UpdateCategory(ctx context.Context, id, name string, color col
 	if err := s.requireOn(ctx, current.ProjectID, permissions.ProjectsWrite); err != nil {
 		return nil, err
 	}
-	updated := *current
-	updated.Name = name
-	updated.Color = color
-	if days != nil {
-		updated.StartsOn, updated.EndsOn = days.StartsOn, days.EndsOn
-	}
-	updated.UpdatedAt = s.now().UTC()
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCategoryUpdated, Payload: CategoryEvent{Category: updated}}
-	if err := s.cats.Update(ctx, &updated, evt); err != nil {
+	updated, err := s.cats.Update(ctx, id, func(c *Category) ([]eventbus.OutboxEvent, error) {
+		c.Name, c.Color, c.UpdatedAt = name, color, s.now().UTC()
+		if days != nil {
+			c.StartsOn, c.EndsOn = days.StartsOn, days.EndsOn
+		}
+		return []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicCategoryUpdated, Payload: CategoryEvent{Category: *c}}}, nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("update category %s: %w", id, err)
 	}
-	return &updated, nil
+	return updated, nil
 }
 
 // ReorderCategories sets a project's category display order (projects:write); every category appears exactly once.

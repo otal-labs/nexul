@@ -93,7 +93,9 @@ func TestRepos_AnIdNobodyStoredIsNotFound(t *testing.T) {
 		{"InstanceUpgradesRepo.Latest", func(ctx context.Context) error { return ign(s.InstanceUpgrades.Latest(ctx)) }},
 		{"InstanceUpgradesRepo.SetStatus", func(ctx context.Context) error { return s.InstanceUpgrades.SetStatus(ctx, "missing", "failed", "boom") }},
 		{"ProjectsRepo.Get", func(ctx context.Context) error { return ign(s.Projects.Get(ctx, "missing")) }},
-		{"ProjectsRepo.Update", func(ctx context.Context) error { return s.Projects.Update(ctx, newTestProject("missing", "X", 0)) }},
+		{"ProjectsRepo.Update", func(ctx context.Context) error {
+			return putWhole(ctx, s.Projects.Update, "missing", newTestProject("missing", "X", 0))
+		}},
 		{"ProjectsRepo.Delete", func(ctx context.Context) error { return s.Projects.Delete(ctx, "missing") }},
 		{"ProjectsRepo.RemoveRepo", func(ctx context.Context) error { return s.Projects.RemoveRepo(ctx, "acme", "app") }},
 	}

@@ -156,7 +156,7 @@ func TestProjectsRepo_UpdatePersistsNameAndIcon(t *testing.T) {
 	updated := *got
 	updated.Name = "Renamed"
 	updated.Icon = workspace.ProjectIconGlobe
-	require.NoError(t, s.Projects.Update(context.Background(), &updated))
+	require.NoError(t, putWhole(context.Background(), s.Projects.Update, updated.ID, &updated))
 	got, err = s.Projects.Get(context.Background(), "p-1")
 	require.NoError(t, err)
 	assert.Equal(t, "Renamed", got.Name)
@@ -326,7 +326,7 @@ func TestProjectsRepo_TestsRepository_RoundTrips(t *testing.T) {
 	require.NoError(t, s.Projects.AddRepo(ctx, "p-1",
 		workspace.RepoRef{Owner: "acme", Name: "e2e", FullName: "acme/e2e", ConnectorID: "github", Role: workspace.RepoRoleTests}))
 	p.TestsLocation = workspace.TestsLocationSeparate
-	require.NoError(t, s.Projects.Update(ctx, p))
+	require.NoError(t, putWhole(ctx, s.Projects.Update, p.ID, p))
 
 	repos, err := s.Projects.ListRepos(ctx, "p-1")
 	require.NoError(t, err)

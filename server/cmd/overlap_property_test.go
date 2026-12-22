@@ -44,6 +44,7 @@ type overlapStart struct {
 	claimed      bool
 	reportsToday int
 	prs          [2]string
+	unprefixed   bool
 }
 
 // overlapCase is writes that meet on the same rows of one world.
@@ -62,6 +63,7 @@ type overlapWorld struct {
 	project, release, channel, thread, repo string
 	cards, lanes                            []string
 	spareColumn, backlog, secondBacklog     string
+	view, series                            string
 }
 
 var overlapCards = []string{"card A", "card B", "card C", "card D"}
@@ -112,6 +114,14 @@ func newOverlapWorld(o *overlapRun, n int, start overlapStart) *overlapWorld {
 	}
 	// Something of card D's own, which goes along when it is merged and has to come back.
 	exec(`INSERT INTO ticket_pr_links (ticket_id, pr_owner, pr_repo, pr_number, pr_state, linked_at) VALUES (?, 'acme', ?, 3, 'open', 1)`, w.cards[3], w.repo)
+	// What people save field by field: a view card A's own people share, and a weekly meeting, tied to the world by its link.
+	exec(`INSERT INTO ticket_views (id, project_id, owner_id, name, shared, created_at, updated_at) VALUES (?, ?, ?, 'Mine', 1, 1, 1)`, id("view"), w.project, simAlice)
+	exec(`INSERT INTO meetings (id, workspace_id, organiser_id, title, link, starts_at, ends_at, repeats, created_at, updated_at) VALUES (?, ?, ?, 'Standup', ?, ?, ?, 'weekly', 1, 1)`,
+		id("series"), w.workspace, simOwner, "https://example.com/"+w.project, overlapStandup.Unix(), overlapStandup.Add(time.Hour).Unix())
+	w.view, w.series = id("view"), id("series")
+	if start.unprefixed {
+		exec(`UPDATE projects SET prefix = '' WHERE id = ?`, w.project)
+	}
 	require.NoError(t, tx.Commit())
 	if start.mergedInto > 0 {
 		_, err := s.svc.ticketsSvc.Merge(s.as(s.actors[0]), w.cards[3], w.cards[start.mergedInto])
@@ -145,12 +155,7 @@ func (w *overlapWorld) report(ctx context.Context, title string) error {
 
 // overlapFamilies are the groups of writes that meet on the same rows, each with how its worlds begin. A case starts some of
 // a group's writes at once, in any order.
-var overlapFamilies = map[string]struct {
-	writes draws
-	start  func(t *rapid.T) overlapStart
-	// anyone may make these, not only the Owner, whom lanes, columns and releases need.
-	anyone bool
-}{
+var overlapFamilies = map[string]overlapFamily{
 	"adds":      {writes: draws{addColumn, addColumn, addLane, addLane, addType, addType}},
 	"board":     {writes: draws{moveToSlot, moveToSlot, moveToSlot, moveToLane, moveToLane, deleteLane, fileCard}},
 	"columns":   {writes: draws{deleteSpare, deleteSecondBacklog, restageFirst, restageSecond, cardAToSpare, fileInSpare}},
@@ -166,6 +171,13 @@ var overlapFamilies = map[string]struct {
 	"intake":    {writes: draws{fileReport, fileReport, fileReport, fileReport}, start: someReports},
 	"release":   {writes: draws{shipRelease, renameRelease, archiveRelease, draftRelease, putInRelease}},
 	"ask":       {writes: draws{askAgent, askAgent, askAgent}, anyone: true},
+}
+
+type overlapFamily struct {
+	writes draws
+	start  func(t *rapid.T) overlapStart
+	// anyone may make these, not only the Owner, whom lanes, columns and releases need.
+	anyone bool
 }
 
 type draws = []func(t *rapid.T) overlapWrite
@@ -191,8 +203,8 @@ func someReports(t *rapid.T) overlapStart {
 	return overlapStart{reportsToday: rapid.IntRange(0, 1).Draw(t, "reports already filed today")}
 }
 
-func drawOverlap(t *rapid.T, family string) overlapCase {
-	f, c := overlapFamilies[family], overlapCase{family: family}
+func drawOverlap(t *rapid.T, family string, f overlapFamily) overlapCase {
+	c := overlapCase{family: family}
 	if f.start != nil {
 		c.start = f.start(t)
 	}
@@ -536,9 +548,11 @@ func askAgent(t *rapid.T) overlapWrite {
 	}}
 }
 
+type overlapFact struct{ what, query string }
+
 // overlapDump is what the world holds, by name: every fact a write above can change, each query one line per row.
 // A merged ticket's finish date is left out: it is closed either way, and un-merging settles the date again.
-var overlapDump = []struct{ what, query string }{
+var overlapDump = []overlapFact{
 	{"columns", `SELECT kind || ' ' || name FROM statuses WHERE project_id = :project ORDER BY position, id`},
 	{"lanes", `SELECT name FROM categories WHERE project_id = :project ORDER BY position, id`},
 	{"types", `SELECT name FROM ticket_types WHERE project_id = :project ORDER BY position, id`},
@@ -564,7 +578,7 @@ func (w *overlapWorld) dump() string {
 	var b strings.Builder
 	cards, err := json.Marshal(w.cards)
 	require.NoError(w.t, err)
-	for _, d := range overlapDump {
+	for _, d := range w.dumps {
 		query := `WITH mine(id) AS (SELECT id FROM tickets WHERE project_id = :project UNION SELECT value FROM json_each(:cards)), asked AS (SELECT :channel) ` + d.query
 		fmt.Fprintf(&b, "%s:\n", d.what)
 		for _, line := range w.column(strings.NewReplacer(":project", "?1", ":cards", "?2", ":channel", "?3").Replace(query), w.project, string(cards), w.channel) {
@@ -704,15 +718,17 @@ func (w *overlapWorld) serial(writes []overlapWrite) bool {
 // ones accepted end where the same ones would, run one after another in some order, and no listed rule breaks.
 func TestOverlap_WritesAtOnce_EndAsSomeOrderOfThemWould(t *testing.T) {
 	t.Parallel()
-	families := slices.Sorted(maps.Keys(overlapFamilies))
-	overlapping(t, func(o *overlapRun) {
-		rapid.Check(bubbled{t}, func(rt *rapid.T) {
-			var cases []overlapCase
-			for _, family := range rapid.SliceOfNDistinct(rapid.SampledFrom(families), 1, len(families), rapid.ID[string]).Draw(rt, "families") {
-				cases = append(cases, drawOverlap(rt, family))
-			}
-			o.check(rt, cases...)
-		})
+	overlapping(t, func(o *overlapRun) { o.endAsSomeOrder(t, overlapFamilies) })
+}
+
+func (o *overlapRun) endAsSomeOrder(t *testing.T, groups map[string]overlapFamily) {
+	names := slices.Sorted(maps.Keys(groups))
+	rapid.Check(bubbled{t}, func(rt *rapid.T) {
+		var cases []overlapCase
+		for _, family := range rapid.SliceOfNDistinct(rapid.SampledFrom(names), 1, len(names), rapid.ID[string]).Draw(rt, "families") {
+			cases = append(cases, drawOverlap(rt, family, groups[family]))
+		}
+		o.check(rt, cases...)
 	})
 }
 
@@ -743,6 +759,8 @@ type overlapRun struct {
 	// known are the rows found broken so far.
 	known map[string]bool
 	stmts map[string]*sql.Stmt
+	// dumps are what a world is compared by.
+	dumps []overlapFact
 }
 
 func overlapping(t *testing.T, run func(o *overlapRun)) {
@@ -759,7 +777,7 @@ func overlapping(t *testing.T, run func(o *overlapRun)) {
 		// An auto play starting on every card would share the cast's computers across worlds.
 		_, err = s.db.Exec(`DELETE FROM auto_plays`)
 		require.NoError(t, err)
-		o := &overlapRun{simWorld: s, elsewhere: far.ID, template: template.ID, known: map[string]bool{}, stmts: map[string]*sql.Stmt{}}
+		o := &overlapRun{simWorld: s, elsewhere: far.ID, template: template.ID, known: map[string]bool{}, stmts: map[string]*sql.Stmt{}, dumps: overlapDump}
 		_, err = s.db.Exec(`INSERT INTO categories (id, project_id, name, position, created_at, updated_at) VALUES ('lane-1', ?1, 'lane 1', 0, 1, 1), ('lane-2', ?1, 'lane 2', 1, 1, 1)`, o.template)
 		require.NoError(t, err)
 		_, err = s.db.Exec(`INSERT INTO statuses (id, project_id, name, position, kind, created_at, updated_at) VALUES ('spare', ?1, 'spare', 10, 'progress', 1, 1), ('backlog-2', ?1, 'second backlog', 11, 'backlog', 1, 1)`, o.template)
@@ -802,7 +820,7 @@ type failer interface {
 
 func (o *overlapRun) check(t failer, cases ...overlapCase) {
 	// The last case's worlds go: a rule reads every row there is, and asks count per pair of people wherever they were asked.
-	for _, query := range []string{`DELETE FROM messages WHERE via != ''`, `DELETE FROM tickets WHERE project_id LIKE 'w%' OR project_id = ?`,
+	for _, query := range []string{`DELETE FROM messages WHERE via != ''`, `DELETE FROM meetings WHERE link LIKE 'https://example.com/w%'`, `DELETE FROM tickets WHERE project_id LIKE 'w%' OR project_id = ?`,
 		`DELETE FROM permission_overwrites WHERE resource_type = 'project' AND resource_id LIKE 'w%' AND resource_id != ?`, `DELETE FROM projects WHERE id LIKE 'w%' AND id != ?`} {
 		_, err := o.stmt(query).Exec(slices.Repeat([]any{o.elsewhere}, strings.Count(query, "?"))...)
 		require.NoError(o.t, err)

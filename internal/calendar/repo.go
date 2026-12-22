@@ -24,6 +24,10 @@ type Repo interface {
 	// Save inserts or updates each meeting with its invitees, keeping a reply already stored, in one transaction. A new
 	// meeting standing in for an occurrence another one already stands in for is ErrConflict.
 	Save(ctx context.Context, meetings []*Meeting, evts ...eventbus.OutboxEvent) error
+	// SaveOccurrence stores one in place of an occurrence of its series, as Save does, and then the series' next reminder as
+	// plan sets it on the series as stored, given every meeting standing in for an occurrence. Nothing else of the series is
+	// written, and an error from plan stores nothing.
+	SaveOccurrence(ctx context.Context, one *Meeting, plan func(series *Meeting, replacements []*Meeting) error, evts ...eventbus.OutboxEvent) error
 	// SaveCallNotes stores meetings as Save does, then each write's call notes, in one transaction. A checked write
 	// whose meeting's notes were saved after its Base is ErrConflict, one whose meeting is gone ErrNotFound.
 	SaveCallNotes(ctx context.Context, meetings []*Meeting, writes []NotesWrite, evts ...eventbus.OutboxEvent) error

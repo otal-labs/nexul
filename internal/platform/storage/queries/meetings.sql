@@ -53,6 +53,9 @@ SELECT * FROM meetings WHERE next_remind_at IS NOT NULL AND next_remind_at <= ? 
 -- name: MeetingMarkReminded :execrows
 UPDATE meetings SET next_remind_at = ?, next_occurrence = ? WHERE id = ? AND next_remind_at = ?;
 
+-- name: MeetingPlanReminder :exec
+UPDATE meetings SET next_remind_at = ?, next_occurrence = ? WHERE id = ?;
+
 -- name: MeetingDueTickets :many
 SELECT t.id, t.project_id, p.workspace_id, p.prefix, t.number, t.title, t.due_on, u.id AS developer_id, u.timezone
 FROM tickets t

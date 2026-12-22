@@ -249,11 +249,11 @@ func (s *Service) Update(ctx context.Context, id string, c Change) (*Meeting, er
 		return nil, fmt.Errorf("read changed occurrences of meeting %s: %w", m.ID, err)
 	}
 	if !m.HasSlot(slot, slotSet(replacements)) {
-		return nil, fmt.Errorf("%w: %s is not an occurrence of meeting %s; meeting_list lists its occurrences", apperrs.ErrInvalid, slot.Format(time.RFC3339), m.ID)
+		return nil, notAnOccurrence(m.ID, slot)
 	}
 	switch c.Scope {
 	case ScopeThis:
-		return s.changeOne(ctx, m, slot, replacements, c)
+		return s.changeOne(ctx, m, slot, c)
 	case ScopeFollowing:
 		if slot.Equal(m.StartsAt) {
 			return s.changeWhole(ctx, m, c)
@@ -261,6 +261,10 @@ func (s *Service) Update(ctx context.Context, id string, c Change) (*Meeting, er
 		return s.changeFollowing(ctx, m, slot, replacements, c)
 	}
 	return nil, fmt.Errorf("%w: a change to one occurrence has scope this or following", apperrs.ErrInvalid)
+}
+
+func notAnOccurrence(meetingID string, slot time.Time) error {
+	return fmt.Errorf("%w: %s is not an occurrence of meeting %s; meeting_list lists its occurrences", apperrs.ErrInvalid, slot.Format(time.RFC3339), meetingID)
 }
 
 // requireChange lets the organiser change their meeting with calendar:write, and anyone holding calendar:delete.
@@ -343,7 +347,7 @@ func moveNotesOffSeries(before, m *Meeting, now time.Time) *Meeting {
 }
 
 // changeOne changes one occurrence of the series m alone, as a meeting of its own standing in for slot.
-func (s *Service) changeOne(ctx context.Context, m *Meeting, slot time.Time, replacements []*Meeting, c Change) (*Meeting, error) {
+func (s *Service) changeOne(ctx context.Context, m *Meeting, slot time.Time, c Change) (*Meeting, error) {
 	if c.Repeats != nil && *c.Repeats != RepeatNone {
 		return nil, fmt.Errorf("%w: one occurrence can't repeat; change this and the following ones instead", apperrs.ErrInvalid)
 	}
@@ -360,9 +364,6 @@ func (s *Service) changeOne(ctx context.Context, m *Meeting, slot time.Time, rep
 		return nil, err
 	}
 	one.planReminder(now, nil)
-	replaced := slotSet(replacements)
-	replaced[slot.Unix()] = true
-	m.planReminder(now, replaced)
 
 	topic := TopicMeetingUpdated
 	if one.Cancelled() {
@@ -372,7 +373,14 @@ func (s *Service) changeOne(ctx context.Context, m *Meeting, slot time.Time, rep
 		Meeting: refOf(one), ActorID: actorID(ctx), UserIDs: union(m.Audience(), one.Audience()),
 		InvitedIDs: newlyInvited(before, one),
 	}
-	if err := s.repo.Save(ctx, []*Meeting{m, one}, outboxEvent(topic, ev)); err != nil {
+	plan := func(series *Meeting, replacements []*Meeting) error {
+		if !series.HasSlot(slot, nil) {
+			return notAnOccurrence(series.ID, slot)
+		}
+		series.planReminder(now, slotSet(replacements))
+		return nil
+	}
+	if err := s.repo.SaveOccurrence(ctx, one, plan, outboxEvent(topic, ev)); err != nil {
 		return nil, fmt.Errorf("change one occurrence of meeting %s: %w", m.ID, err)
 	}
 	return one, nil

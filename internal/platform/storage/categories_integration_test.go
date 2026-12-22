@@ -11,6 +11,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/platform/colors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -48,7 +49,7 @@ func TestCategoriesRepo_RoundTrip(t *testing.T) {
 
 	updated := *got
 	updated.Color = colors.Emerald
-	require.NoError(t, s.Categories.Update(ctx, &updated))
+	require.NoError(t, putWhole(ctx, s.Categories.Update, updated.ID, &updated))
 	got, err = s.Categories.Get(ctx, "c-1")
 	require.NoError(t, err)
 	assert.Equal(t, colors.Emerald, got.Color)
@@ -185,7 +186,7 @@ func TestTicketTypesRepo_TemplateEdit_LeavesExistingTicketsAlone(t *testing.T) {
 
 	edited := *bug
 	edited.BodyTemplate = "## Something else\n\n"
-	require.NoError(t, s.TicketTypes.Update(ctx, &edited))
+	require.NoError(t, putWhole(ctx, s.TicketTypes.Update, edited.ID, &edited))
 
 	got, err := s.Tickets.GetByID(ctx, "t-1")
 	require.NoError(t, err)
@@ -451,21 +452,21 @@ func TestTicketTypesRepo_UpdateDeleteReorder(t *testing.T) {
 	updated := *tt
 	updated.Name = "ops"
 	updated.Color = colors.Emerald
-	require.NoError(t, s.TicketTypes.Update(ctx, &updated))
+	require.NoError(t, putWhole(ctx, s.TicketTypes.Update, updated.ID, &updated))
 	got, err := s.TicketTypes.Get(ctx, "tt-9")
 	require.NoError(t, err)
 	assert.Equal(t, "ops", got.Name)
 	assert.Equal(t, colors.Emerald, got.Color)
 
 	updated.BodyTemplate = "## What needs doing\n\n"
-	require.NoError(t, s.TicketTypes.Update(ctx, &updated))
+	require.NoError(t, putWhole(ctx, s.TicketTypes.Update, updated.ID, &updated))
 	template, err := s.TicketTypes.BodyTemplate(ctx, "tt-9")
 	require.NoError(t, err)
 	assert.Equal(t, "## What needs doing\n\n", template)
 	_, err = s.TicketTypes.BodyTemplate(ctx, "nope")
 	assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	updated.DoneChecklist = []string{"Tests added", "Docs updated"}
-	require.NoError(t, s.TicketTypes.Update(ctx, &updated))
+	require.NoError(t, putWhole(ctx, s.TicketTypes.Update, updated.ID, &updated))
 	lines, err := s.TicketTypes.DoneChecklist(ctx, "tt-9")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Tests added", "Docs updated"}, lines, "one line per item survives the newline-joined column")
@@ -492,11 +493,20 @@ func TestTicketTypesRepo_UpdateDeleteReorder(t *testing.T) {
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 
-	require.NoError(t, s.TicketTypes.Update(ctx, &workspace.TicketType{ID: "tt-10", Name: "x", UpdatedAt: now}))
+	require.NoError(t, putWhole(ctx, s.TicketTypes.Update, "tt-10", &workspace.TicketType{ID: "tt-10", Name: "x", UpdatedAt: now}))
 	require.NoError(t, s.TicketTypes.Delete(ctx, "tt-10"))
 	err = s.TicketTypes.Delete(ctx, "tt-10")
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, apperrs.ErrNotFound))
+}
+
+// putWhole saves row over what is stored under id.
+func putWhole[T any](ctx context.Context, update func(context.Context, string, workspace.ChangeOf[T]) (*T, error), id string, row *T) error {
+	_, err := update(ctx, id, func(stored *T) ([]eventbus.OutboxEvent, error) {
+		*stored = *row
+		return nil, nil
+	})
+	return err
 }
 
 func TestCategoriesRepo_UpdateList(t *testing.T) {
@@ -509,7 +519,7 @@ func TestCategoriesRepo_UpdateList(t *testing.T) {
 	require.NoError(t, s.Categories.Create(ctx, newTestCategory("c-2", "p-2", "Sprint 1", 0)))
 
 	updated := newTestCategory("c-1", "p-1", "Sprint 2", 0)
-	require.NoError(t, s.Categories.Update(ctx, updated))
+	require.NoError(t, putWhole(ctx, s.Categories.Update, updated.ID, updated))
 	got, err := s.Categories.Get(ctx, "c-1")
 	require.NoError(t, err)
 	assert.Equal(t, "Sprint 2", got.Name)
@@ -518,7 +528,7 @@ func TestCategoriesRepo_UpdateList(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, all, 2)
 
-	err = s.Categories.Update(ctx, &workspace.Category{ID: "nope", Name: "x", UpdatedAt: time.Now()})
+	err = putWhole(ctx, s.Categories.Update, "nope", &workspace.Category{ID: "nope", Name: "x", UpdatedAt: time.Now()})
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 }
@@ -575,7 +585,7 @@ func TestTicketsRepo_Page_CurrentCycle(t *testing.T) {
 		cat := newTestCategory(c.id, "project-general", c.id, 0)
 		require.NoError(t, s.Categories.Create(ctx, cat))
 		cat.StartsOn, cat.EndsOn = c.starts, c.ends
-		require.NoError(t, s.Categories.Update(ctx, cat))
+		require.NoError(t, putWhole(ctx, s.Categories.Update, cat.ID, cat))
 		ticket := newTestTicket("t-"+c.id, "")
 		ticket.CategoryID = c.id
 		require.NoError(t, s.Tickets.Create(ctx, ticket))
@@ -622,7 +632,7 @@ func TestCategoriesRepo_ACycleOverlappingAnotherIsRefusedInTheWrite(t *testing.T
 		go func() {
 			c := newTestCategory(id, "p-1", id, 2)
 			c.StartsOn, c.EndsOn = "2027-01-04", "2027-01-15"
-			errs <- s.Categories.Update(ctx, c)
+			errs <- putWhole(ctx, s.Categories.Update, c.ID, c)
 		}()
 	}
 	first, second := <-errs, <-errs

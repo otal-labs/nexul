@@ -76,16 +76,21 @@ func (s *Service) changeTicketType(ctx context.Context, id, doing string, change
 	if err := s.requireOn(ctx, current.ProjectID, permissions.ProjectsWrite); err != nil {
 		return nil, err
 	}
-	updated := *current
-	if err := change(&updated); err != nil {
+	probe := *current
+	if err := change(&probe); err != nil {
 		return nil, err
 	}
-	updated.UpdatedAt = s.now().UTC()
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTicketTypeUpdated, Payload: TicketTypeEvent{TicketType: updated}}
-	if err := s.types.Update(ctx, &updated, evt); err != nil {
+	updated, err := s.types.Update(ctx, id, func(t *TicketType) ([]eventbus.OutboxEvent, error) {
+		if err := change(t); err != nil {
+			return nil, err
+		}
+		t.UpdatedAt = s.now().UTC()
+		return []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicTicketTypeUpdated, Payload: TicketTypeEvent{TicketType: *t}}}, nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("%s %s: %w", doing, id, err)
 	}
-	return &updated, nil
+	return updated, nil
 }
 
 // seedTicketTypes is DefaultTicketTypes with the instance's body templates, copied into the project once (ADR 0103).

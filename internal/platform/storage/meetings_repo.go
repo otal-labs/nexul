@@ -107,6 +107,34 @@ func (r *MeetingsRepo) Save(ctx context.Context, meetings []*calendar.Meeting, e
 	})
 }
 
+func (r *MeetingsRepo) SaveOccurrence(ctx context.Context, one *calendar.Meeting, plan func(series *calendar.Meeting, replacements []*calendar.Meeting) error, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		if err := saveMeetings(ctx, q, []*calendar.Meeting{one}); err != nil {
+			return err
+		}
+		row, err := q.MeetingGet(ctx, one.SeriesID)
+		if err != nil {
+			return fmt.Errorf("read meeting %s: %w", one.SeriesID, notFoundIfNoRows(err))
+		}
+		rows, err := q.MeetingReplacements(ctx, idsJSON([]string{one.SeriesID}))
+		if err != nil {
+			return fmt.Errorf("read changed occurrences: %w", err)
+		}
+		series, replacements := toMeeting(row), make([]*calendar.Meeting, len(rows))
+		for i, row := range rows {
+			replacements[i] = toMeeting(row)
+		}
+		if err := plan(series, replacements); err != nil {
+			return err
+		}
+		if err := q.MeetingPlanReminder(ctx, sqlcgen.MeetingPlanReminderParams{NextRemindAt: nullUnixPtr(series.NextRemindAt), NextOccurrence: nullUnixPtr(series.NextOccurrence), ID: series.ID}); err != nil {
+			return fmt.Errorf("plan the reminder of meeting %s: %w", series.ID, err)
+		}
+		return insertOutboxRows(ctx, tx, evts)
+	})
+}
+
 func (r *MeetingsRepo) SaveCallNotes(ctx context.Context, meetings []*calendar.Meeting, writes []calendar.NotesWrite, evts ...eventbus.OutboxEvent) error {
 	links := make([][]byte, len(writes))
 	for i, w := range writes {
