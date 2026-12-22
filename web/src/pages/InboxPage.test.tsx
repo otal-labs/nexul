@@ -97,7 +97,7 @@ const mockApiResponse = (url: string) => {
     if (url.endsWith("/watchers")) return Promise.resolve({ data: { watchers: [], watching: false } });
     if (url.endsWith("/clarification")) return Promise.resolve({ data: { rounds: [], running: false, closed: false, can_answer: true, can_close: false } });
     if (url.endsWith("/notes")) return Promise.resolve({ data: { conversation_id: "", notes: [] } });
-    if (url.endsWith("/evidence")) return Promise.resolve({ data: null });
+    if (/\/(evidence|visual)$/.test(url)) return Promise.resolve({ data: null });
     return Promise.resolve({ data: [] });
 };
 

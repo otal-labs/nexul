@@ -188,6 +188,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	logging.Loop(ctx, logger, "ticketsSvc.RunBoardMail", func(ctx context.Context) {
 		svc.ticketsSvc.RunBoardMail(ctx, store.CommitsTo(storage.BoardMailWrites...).Next, logger)
 	})
+	logging.Loop(ctx, logger, "ticketsSvc.RunVisualSweep", func(ctx context.Context) { svc.ticketsSvc.RunVisualSweep(ctx, logger) })
 	logging.Loop(ctx, logger, "ticketsSvc.RunClaimExpiry", func(ctx context.Context) {
 		svc.ticketsSvc.RunClaimExpiry(ctx, store.CommitsTo(storage.ClaimExpiryWrites...).Next, logger)
 	})

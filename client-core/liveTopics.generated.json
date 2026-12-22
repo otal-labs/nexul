@@ -254,6 +254,7 @@
   "ticket_type.updated",
   "ticket_view.changed",
   "topology",
+  "visual_check.changed",
   "voice.occupancy.changed",
   "welcome.progress_changed",
   "workspace.archived",

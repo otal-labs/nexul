@@ -161,6 +161,7 @@ var liveRules = map[string]liveRule{
 	tickets.TopicViewChanged:             ticketViewFrame,
 	tickets.TopicFieldChanged:            ticketFrame,
 	tickets.TopicFieldsChanged:           projectTicketsFrame,
+	tickets.TopicVisualChanged:           projectTicketsFrame,
 	tickets.TopicClaimed:                 ticketFrame,
 	tickets.TopicClaimReleased:           ticketFrame,
 	tickets.TopicClaimExpired:            ticketFrame,

@@ -445,14 +445,18 @@ var routePermissions = map[string][]string{
 	"POST /api/imports/{id}/confirm": none,
 
 	// Listing a release into a doc writes a doc of its project, so it needs docs:write there as well.
-	"POST /api/releases":             {"tickets:write"},
-	"PATCH /api/releases/{id}":       {"tickets:write"},
-	"DELETE /api/releases/{id}":      {"tickets:delete"},
-	"POST /api/releases/{id}/notes":  {"tickets:write", "docs:write"},
-	"PUT /api/tickets/{id}/release":  {"tickets:write"},
-	"POST /api/ticket-fields":        {"projects:write"},
-	"PATCH /api/ticket-fields/{id}":  {"projects:write"},
-	"PATCH /api/tickets/{id}/fields": {"tickets:write"},
+	"POST /api/releases":                    {"tickets:write"},
+	"PATCH /api/releases/{id}":              {"tickets:write"},
+	"DELETE /api/releases/{id}":             {"tickets:delete"},
+	"POST /api/releases/{id}/notes":         {"tickets:write", "docs:write"},
+	"PUT /api/tickets/{id}/release":         {"tickets:write"},
+	"POST /api/ticket-fields":               {"projects:write"},
+	"PATCH /api/ticket-fields/{id}":         {"projects:write"},
+	"PATCH /api/tickets/{id}/fields":        {"tickets:write"},
+	"PUT /api/visual/pages":                 {"projects:write"},
+	"DELETE /api/visual/baselines/{id}":     {"tickets:write"},
+	"POST /api/tickets/{id}/visual":         {"tickets:write"},
+	"POST /api/tickets/{id}/visual/approve": {"tickets:write"},
 
 	"POST /api/tickets": {"tickets:write"},
 	// A private view needs tickets:read in its project, sharing one tickets:write; its owner changes it, as does projects:write once shared.
@@ -535,6 +539,8 @@ var routePermissions = map[string][]string{
 // consentRoutes are the acts that mean a person decided: each serves only that person signed in to their own web or
 // phone session, and refuses every token, grant, automation, integration and view-as (consent_routes_test.go).
 var consentRoutes = []string{
+	"POST /api/tickets/{id}/visual/approve",
+	"DELETE /api/visual/baselines/{id}",
 	"DELETE /api/auth/github-link",
 	"DELETE /api/auth/identities/{provider}",
 	"DELETE /api/auth/passkeys/{id}",

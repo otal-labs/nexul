@@ -15,6 +15,7 @@ import { ProjectMailCard } from "@/components/settings/ProjectMailCard";
 import { ProjectOnCallCard } from "@/components/settings/ProjectOnCallCard";
 import { ProjectPeopleSection } from "@/components/settings/ProjectPeopleSection";
 import { ProjectSettingsNav, type ProjectSettingsSection } from "@/components/settings/ProjectSettingsNav";
+import { ProjectVisualPagesCard } from "@/components/settings/ProjectVisualPagesCard";
 import { SettingsShell } from "@/components/settings/SettingsShell";
 import { StatusPageSection } from "@/components/status/StatusPageSection";
 import type { Project } from "@/models/Project";
@@ -38,6 +39,7 @@ export const ProjectSettingsContent = ({ project, section, canManageAccess }: Pr
     {section === "labels" && <BoardLabelColorsSection projectId={project.id} />}
     {section === "repositories" && <ProjectRepos projectId={project.id} />}
     {section === "repositories" && <ProjectCIReportsCard projectId={project.id} />}
+    {section === "repositories" && <ProjectVisualPagesCard projectId={project.id} />}
     {section === "repositories" && <ProjectDocsMirrorCard projectId={project.id} />}
     {section === "services" && <ProjectServices projectId={project.id} />}
     {section === "services" && <ProjectOnCallCard projectId={project.id} />}

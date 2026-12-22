@@ -306,6 +306,7 @@ export interface EventPayloads {
   "ticket_type.updated": { "ticket_type": { "id": string; "project_id": string; "name": string; "position": number; "color": string; "body_template": string; "done_checklist": string[]; "created_at": string; "updated_at": string; }; };
   "ticket_view.changed": { "view_id": string; "project_id": string; "owner_id": string; "shared": boolean; "deleted"?: boolean; };
   "topology.updated": { "environment": string; "workspace_id"?: string; "canvas": { "schema_version": number; "nodes": { "id": string; "type": string; "position": { "x": number; "y": number; }; "data": { "service_id"?: string; "name"?: string; "runtime"?: string; "url"?: string; "status"?: string; "replicas"?: number; "volume"?: string; "address"?: string; "label"?: string; }; }[]; "edges": { "id": string; "source": string; "target": string; "type": string; "data": { "kind": string; }; }[]; "viewport"?: { "x": number; "y": number; "zoom": number; "width"?: number; }; "layout"?: number; }; };
+  "visual_check.changed": { "project_id": string; "ticket_id"?: string; "path"?: string; "width"?: number; "change": "pages" | "captured" | "approved" | "undone"; "actor"?: { "kind": "user" | "user:mcp" | "automation" | "play" | "play:mcp"; "automation_id"?: string; "automation_name"?: string; "play_label"?: string; "trail_id"?: string; "user_id"?: string; }; };
   "voice.huddle.ended": { "conversation_id": string; "started_by": string; "started_at": string; "ended_at": string; "people": { "identity": string; "name": string; }[]; "members_only"?: boolean; };
   "voice.huddle.started": { "conversation_id": string; "started_by": string; "started_at": string; "members_only"?: boolean; };
   "voice.occupancy.changed": { "conversation_id": string; "occupants": { "identity": string; "name": string; }[]; "members_only"?: boolean; };
@@ -624,6 +625,7 @@ export const TOPICS: Topic[] = [
   "ticket_type.updated",
   "ticket_view.changed",
   "topology.updated",
+  "visual_check.changed",
   "voice.huddle.ended",
   "voice.huddle.started",
   "voice.occupancy.changed",
@@ -940,6 +942,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "ticket_type.updated": {"ticket_type":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","position":1,"color":"fixture-color","body_template":"fixture-body_template","done_checklist":["fixture-done_checklist"],"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
   "ticket_view.changed": {"view_id":"fixture-view_id","project_id":"fixture-project_id","owner_id":"fixture-owner_id","shared":false,"deleted":false},
   "topology.updated": {"environment":"fixture-environment","workspace_id":"fixture-workspace_id","canvas":{"schema_version":1,"nodes":[{"id":"fixture-id","type":"fixture-type","position":{"x":1,"y":1},"data":{"service_id":"fixture-service_id","name":"fixture-name","runtime":"fixture-runtime","url":"fixture-url","status":"fixture-status","replicas":1,"volume":"fixture-volume","address":"fixture-address","label":"fixture-label"}}],"edges":[{"id":"fixture-id","source":"fixture-source","target":"fixture-target","type":"fixture-type","data":{"kind":"fixture-kind"}}],"viewport":{"x":1,"y":1,"zoom":1,"width":1},"layout":1}},
+  "visual_check.changed": {"project_id":"fixture-project_id","ticket_id":"fixture-ticket_id","path":"fixture-path","width":1,"change":"pages","actor":{"kind":"user","automation_id":"fixture-automation_id","automation_name":"fixture-automation_name","play_label":"fixture-play_label","trail_id":"fixture-trail_id","user_id":"fixture-user_id"}},
   "voice.huddle.ended": {"conversation_id":"fixture-conversation_id","started_by":"fixture-started_by","started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:00Z","people":[{"identity":"fixture-identity","name":"fixture-name"}],"members_only":false},
   "voice.huddle.started": {"conversation_id":"fixture-conversation_id","started_by":"fixture-started_by","started_at":"2026-01-01T00:00:00Z","members_only":false},
   "voice.occupancy.changed": {"conversation_id":"fixture-conversation_id","occupants":[{"identity":"fixture-identity","name":"fixture-name"}],"members_only":false},

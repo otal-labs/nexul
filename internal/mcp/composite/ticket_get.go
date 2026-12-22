@@ -59,7 +59,18 @@ type ticketDetail struct {
 	Evidence       *tickets.Evidence     `json:"evidence"`
 	// Fields are the custom fields holding a value, by name.
 	Fields map[string]string `json:"fields,omitempty"`
+	// Visual is the ticket's visual check, left out when its project lists no pages.
+	Visual *visualResult `json:"visual,omitempty"`
 }
+
+// visualResult says how to hand over a picture beside what was handed over, so the text costs nothing where no page is listed.
+type visualResult struct {
+	*tickets.VisualCheck
+	Hint string `json:"hint"`
+}
+
+const visualHint = "Picture each page at each width on test_target as a PNG of the viewport, and hand it over with attachment_create: ticket_id, visual_page and visual_width. " +
+	"attachment_get reads a picture by its src. A person approves; on a fail, name the pages whose change is wrong."
 
 type pullRequestResult struct {
 	Owner  string          `json:"owner"`
@@ -128,6 +139,13 @@ func ticketGetTool(t *tickets.Service, w *workspace.Service, r *codereview.Servi
 			d.Fields = make(map[string]string, len(values))
 			for _, v := range values {
 				d.Fields[v.Name] = v.Value
+			}
+			check, err := t.VisualCheck(ctx, tk.ID)
+			if err != nil {
+				return nil, err
+			}
+			if len(check.Pages) > 0 {
+				d.Visual = &visualResult{VisualCheck: check, Hint: visualHint}
 			}
 			e, err := t.Evidence(ctx, tk.ID)
 			if err != nil {

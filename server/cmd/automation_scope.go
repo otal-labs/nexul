@@ -73,6 +73,7 @@ var scopeRules = map[string]scopeRule{
 	"status.reordered":           projectScope,
 	"ticket_view.changed":        projectScope,
 	"ticket_field.changed":       projectScope,
+	"visual_check.changed":       projectScope,
 	"interview_template.updated": workspaceScope, "memory.deleted": workspaceScope, "play.deleted": workspaceScope,
 	"interview_answer.saved": workspaceScope, "interview_answer.cleared": workspaceScope,
 	"interview_source.added": workspaceScope, "interview_source.changed": workspaceScope,

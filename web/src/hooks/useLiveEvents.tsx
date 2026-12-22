@@ -88,6 +88,7 @@ import { pipelineFollower } from "@/hooks/PipelineHooks";
 import { playQueueFollower } from "@/hooks/PlayQueueHooks";
 import { runCapsFollower } from "@/hooks/RunCapsHooks";
 import { trailFollower } from "@/hooks/TrailHooks";
+import { visualCheckFollower } from "@/hooks/VisualCheckHooks";
 import { notifyIfServerUpdated, pollServerStart } from "@/hooks/VersionHooks";
 import { voiceFollower } from "@/hooks/VoiceHooks";
 import { welcomeFollower } from "@/hooks/WelcomeHooks";
@@ -200,6 +201,7 @@ const followers: LiveFollower[] = [
   ticketMergeFollower,
   ticketTypeFollower,
   ticketFieldFollower,
+  visualCheckFollower,
   ticketViewFollower,
   topologyFollower,
   trailFollower,

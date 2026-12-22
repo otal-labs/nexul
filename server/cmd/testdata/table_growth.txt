@@ -219,6 +219,10 @@ trail_memory_reads kept # which memories each run read, for the run's page
 user_identities one-per # one per person in each
 user_passkeys person # someone adds each one and can delete or archive it
 users person # someone adds each one and can delete or archive it
+visual_baselines deleted:TrimVisualBaselines # the last 3 approvals of each page and width
+visual_pages person # someone lists each one; one taken off goes after 30 days
+visual_pictures deleted:DeleteUnusedVisualPictures # goes once no ticket shows it and no baseline holds it
+visual_shots deleted:DeleteOldVisualShots # kept 30 days, and less past 512 MiB a project
 welcome_step_states one-per # one per person in each
 workspace_invites person # someone adds each one and can delete or archive it
 workspace_members one-per # one per person in each

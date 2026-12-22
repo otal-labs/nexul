@@ -14,9 +14,9 @@ import { usePlayRunStore } from "@/stores/playRunStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { memberWho, settle, withOwner as asOwner } from "@/test/viewer";
 
-// Every read here falls back to [], which no evidence read answers; null is what a server without the block returns.
+// Every read here falls back to [], which no evidence or visual check read answers; null is what a server without the block returns.
 const withOwner = (get: (url: string) => unknown) =>
-  asOwner((url: string) => (url.endsWith("/evidence") ? Promise.resolve({ data: null }) : get(url)));
+  asOwner((url: string) => (/\/(evidence|visual)$/.test(url) ? Promise.resolve({ data: null }) : get(url)));
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },

@@ -102,6 +102,7 @@ type ProjectDetail struct {
 	Categories   []categoryResult                  `json:"categories"`
 	TicketTypes  []ticketTypeResult                `json:"ticket_types"`
 	TicketFields []*tickets.Field                  `json:"ticket_fields"`
+	VisualPages  []string                          `json:"visual_pages"`
 	Labels       []labelResult                     `json:"labels"`
 	DocFolders   []docFolderResult                 `json:"doc_folders"`
 	DocsMirror   *docs.Mirror                      `json:"docs_mirror,omitempty"`
@@ -259,6 +260,7 @@ func projectView(ctx context.Context, w *workspace.Service, t *tickets.Service, 
 		{"repositories", func() (err error) { d.Repositories, err = w.ListRepos(ctx, id); return err }},
 		{"statuses", func() error { return d.addBoard(ctx, w, id) }},
 		{"ticket_fields", func() (err error) { d.TicketFields, err = t.ListFields(ctx, p.ID, true); return err }},
+		{"visual_pages", func() (err error) { d.VisualPages, err = t.VisualPages(ctx, p.ID); return err }},
 		{"labels", func() (err error) { d.Labels, err = projectLabels(ctx, t, id); return err }},
 		{"doc_folders", func() (err error) { d.DocFolders, err = projectDocFolders(ctx, r.folders, id); return err }},
 		{"docs_mirror", func() (err error) { d.DocsMirror, err = r.folders.GetMirror(ctx, id); return err }},
@@ -439,6 +441,7 @@ type projectUpdateIn struct {
 	Categories    *categoryChanges    `json:"categories,omitempty" jsonschema:"Categories."`
 	TicketTypes   *ticketTypeChanges  `json:"ticket_types,omitempty" jsonschema:"Ticket types."`
 	TicketFields  *ticketFieldChanges `json:"ticket_fields,omitempty" jsonschema:"Custom fields on its tickets."`
+	VisualPages   *[]string           `json:"visual_pages,omitempty" jsonschema:"Replaces the paths, such as /settings, a visual check pictures."`
 	LabelColors   []labelColorIn      `json:"label_colors,omitempty" jsonschema:"Label colors; coloring a new label makes it."`
 	RemoveLabels  []string            `json:"remove_labels,omitempty" jsonschema:"Labels to delete; one a ticket carries is refused."`
 	DocFolders    *docFolderChanges   `json:"doc_folders,omitempty" jsonschema:"Doc folders; the default, Main, takes new docs and is never deleted."`
@@ -676,6 +679,11 @@ func (u projectUpdate) steps(in projectUpdateIn) []step {
 	steps = append(steps, u.categorySteps(in.Categories)...)
 	steps = append(steps, u.ticketTypeSteps(in.TicketTypes)...)
 	steps = append(steps, u.ticketFieldSteps(in.TicketFields)...)
+	if in.VisualPages != nil {
+		steps = append(steps, step{"visual_pages", "", func(ctx context.Context) error {
+			return discard(u.t.SetVisualPages(ctx, u.id, *in.VisualPages))
+		}})
+	}
 	for i, lc := range in.LabelColors {
 		steps = append(steps, step{fmt.Sprintf("label_colors[%d]", i), "", func(ctx context.Context) error {
 			return discard(u.t.SetLabelColor(ctx, u.id, lc.Label, colors.Color(lc.Color)))

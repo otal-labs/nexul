@@ -18902,6 +18902,76 @@
       "canvas"
     ]
   },
+  "visual_check.changed": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string"
+      },
+      "ticket_id": {
+        "type": "string",
+        "description": "The ticket the picture is on; empty when the pages changed."
+      },
+      "path": {
+        "type": "string",
+        "description": "The page, such as /settings; empty when the pages changed."
+      },
+      "width": {
+        "type": "integer",
+        "description": "The viewport width in pixels; left out when the pages changed."
+      },
+      "change": {
+        "type": "string",
+        "description": "What happened: the page list was saved, a picture was handed over, or a baseline was approved or undone.",
+        "enum": [
+          "pages",
+          "captured",
+          "approved",
+          "undone"
+        ]
+      },
+      "actor": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "user:mcp",
+              "automation",
+              "play",
+              "play:mcp"
+            ]
+          },
+          "automation_id": {
+            "type": "string"
+          },
+          "automation_name": {
+            "type": "string"
+          },
+          "play_label": {
+            "type": "string"
+          },
+          "trail_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "description": "Who did it: a member, or an automation.",
+        "required": [
+          "kind"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A project's visual check changed: its list of pages was saved, a ticket got a picture of a page, or a person approved one as the baseline or undid that. It carries no picture; reading one takes tickets:read in the project.",
+    "required": [
+      "project_id",
+      "change"
+    ]
+  },
   "voice.huddle.ended": {
     "type": "object",
     "properties": {

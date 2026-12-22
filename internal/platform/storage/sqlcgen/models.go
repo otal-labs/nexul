@@ -2607,6 +2607,51 @@ type UserPasskey struct {
 	LastUsedAt sql.NullInt64
 }
 
+type VisualBaseline struct {
+	ID         string
+	ProjectID  string
+	Path       string
+	Width      int64
+	PictureID  string
+	TicketID   string
+	ApprovedBy string
+	CreatedAt  int64
+}
+
+type VisualPage struct {
+	ProjectID string
+	Path      string
+	Position  int64
+	RemovedAt int64
+	CreatedAt int64
+}
+
+type VisualPicture struct {
+	ID        string
+	ProjectID string
+	Pixels    string
+	Width     int64
+	Height    int64
+	Size      int64
+	Data      []byte
+	CreatedAt int64
+}
+
+type VisualShot struct {
+	TicketID      string
+	ProjectID     string
+	Path          string
+	Width         int64
+	PictureID     string
+	ComparedTo    string
+	ChangedPixels int64
+	DeployID      string
+	DeployCommit  string
+	Author        string
+	ByAgent       int64
+	CreatedAt     int64
+}
+
 type WelcomeStepState struct {
 	UserID    string
 	Step      string

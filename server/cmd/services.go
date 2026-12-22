@@ -175,6 +175,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	ticketsSvc.SetGate(accessSvc)
 	ticketsSvc.SetViews(store.Tickets)
 	ticketsSvc.SetFields(store.Tickets)
+	ticketsSvc.SetVisuals(store.Tickets)
 	ticketsSvc.SetMerges(store.Tickets)
 	ticketsSvc.SetSourceDocs(ticketSourceDocs{svc: docsSvc})
 	recordDocs := releaseDocs{

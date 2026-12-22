@@ -1090,6 +1090,15 @@ Evidence shows each suite's counts and failed tests on its pull request's head
 or linked branch, greyed once the head moves; a report only shows and never
 proves. The board mark, traces and the phone view come later. ADR 0280.
 
+### Visual checks on the ticket
+
+A project lists pages, whoever tests a ticket's preview hands over a picture of
+each at 768, 1024 and 1440 pixels, and the ticket's Visual tab shows it beside
+the approved one with the differences marked. Only a person approves or undoes
+a baseline. The server takes no pictures itself. Light and dark runs, touch,
+masks for moving parts, component baselines and the phone view come later.
+ADR 0430.
+
 ### Playwright traces on a Fail
 
 A failed test can carry a Playwright trace zip. It stays on the ticket as a

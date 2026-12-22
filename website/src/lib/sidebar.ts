@@ -16,6 +16,7 @@ export const guideGroups = [
 			guide('what-shipped'),
 			guide('releases'),
 			guide('ci-test-reports'),
+			guide('visual-checks'),
 			guide('public-docs'),
 			guide('feedback-board'),
 			guide('chat-and-voice'),

@@ -91,6 +91,7 @@
   "DELETE /api/tickets/{id}/prs": ["tickets:write"],
   "DELETE /api/topology/edges/{id}": ["topology:delete"],
   "DELETE /api/topology/nodes/{id}": ["topology:delete"],
+  "DELETE /api/visual/baselines/{id}": ["tickets:write"],
   "DELETE /api/workspaces/{workspaceID}/invites/{login}": ["members:write","members:delete"],
   "DELETE /api/workspaces/{workspaceID}/members/{userID}": ["members:write","members:delete"],
   "DELETE /api/workspaces/{workspaceID}/plays/{playID}": ["plays:delete"],
@@ -383,6 +384,8 @@
   "POST /api/tickets/{id}/test/fail": ["tickets:write"],
   "POST /api/tickets/{id}/test/pass": ["tickets:write"],
   "POST /api/tickets/{id}/versions/{version}/restore": ["tickets:write"],
+  "POST /api/tickets/{id}/visual": ["tickets:write"],
+  "POST /api/tickets/{id}/visual/approve": ["tickets:write"],
   "POST /api/topology/edges": ["topology:write"],
   "POST /api/topology/nodes": ["topology:write"],
   "POST /api/voice/{conversationID}/leave": ["none"],
@@ -484,6 +487,7 @@
   "PUT /api/tickets/{id}/release": ["tickets:write"],
   "PUT /api/tickets/{id}/tests/{resultID}/classification": ["tickets:write"],
   "PUT /api/topology": ["topology:write"],
+  "PUT /api/visual/pages": ["projects:write"],
   "PUT /api/workspaces/{workspaceID}/access": ["projects:access"],
   "PUT /api/workspaces/{workspaceID}/members/{userID}": ["members:write"]
 }
