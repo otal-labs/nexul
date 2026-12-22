@@ -615,6 +615,46 @@ func (s *Service) UpdateMemberRoles(ctx context.Context, actorID, workspaceID, u
 	return nil
 }
 
+// LeavesWithoutOwner is the live workspaces userID is the one active Owner of, for whoever may disable or remove accounts.
+// It names those actorID is in, every one for a holder of accounts:read, and counts the rest.
+func (s *Service) LeavesWithoutOwner(ctx context.Context, actorID, userID string) (*WithoutOwner, error) {
+	holds := func(action permissions.Action) (bool, error) {
+		ok, err := s.perm.HoldsAnywhere(ctx, actorID, action)
+		if err != nil {
+			return false, fmt.Errorf("check %s: %w", action, err)
+		}
+		return ok, nil
+	}
+	disables, err := holds(permissions.AccountsWrite)
+	if err != nil {
+		return nil, err
+	}
+	removes, err := holds(permissions.AccountsDelete)
+	if err != nil {
+		return nil, err
+	}
+	if !disables && !removes {
+		return nil, fmt.Errorf("%w: accounts:write or accounts:delete required", apperrs.ErrForbidden)
+	}
+	everyone, err := holds(permissions.AccountsRead)
+	if err != nil {
+		return nil, err
+	}
+	owned, err := s.members.OnlyOwnerOf(ctx, userID, actorID)
+	if err != nil {
+		return nil, err
+	}
+	left := &WithoutOwner{Workspaces: []NamedWorkspace{}}
+	for _, w := range owned {
+		if !everyone && !w.ActorIn {
+			left.Others++
+			continue
+		}
+		left.Workspaces = append(left.Workspaces, w.NamedWorkspace)
+	}
+	return left, nil
+}
+
 // ListTeam is every account with its access for a holder of accounts:read; anyone else holding members:write
 // somewhere sees only the workspaces they manage and the people in them.
 func (s *Service) ListTeam(ctx context.Context, actorID string) (*Team, error) {

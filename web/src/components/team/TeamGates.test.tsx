@@ -77,7 +77,8 @@ describe.each([
 });
 
 it("Remove account confirms with the destructive button, as Disable does", async () => {
-  mocks.get.mockImplementation(asOwner());
+  const owner = asOwner();
+  mocks.get.mockImplementation((url: string) => (url.endsWith("/without-owner") ? Promise.resolve({ data: { workspaces: [], others: 0 } }) : owner(url)));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ContextAwareConfirmation.ConfirmationRoot />
@@ -90,4 +91,24 @@ it("Remove account confirms with the destructive button, as Disable does", async
   const confirm = within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove account" });
 
   expect(confirm).toHaveAttribute("data-variant", "destructive");
+});
+
+it.each([
+  { what: "names the workspaces and counts the rest", answer: async () => ({ data: { workspaces: [{ id: "ws-2", name: "Globex" }], others: 2 } }), says: "This leaves Globex and 2 workspaces you can't see without an active Owner." },
+  { what: "still asks when that can't be read", answer: () => Promise.reject(new Error("offline")), says: "Couldn't check whether this leaves a workspace without an active Owner." },
+])("Disable $what", async ({ answer, says }) => {
+  const owner = asOwner();
+  mocks.get.mockImplementation((url: string) => (url === "/api/team/u-bob/without-owner" ? answer() : owner(url)));
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ContextAwareConfirmation.ConfirmationRoot />
+      <TeamAccountActions person={person("active")} />
+    </QueryClientProvider>,
+  );
+
+  await userEvent.setup().click(await screen.findByRole("button", { name: "Disable" }));
+
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText(new RegExp(says.replace(".", "\\.")))).toBeInTheDocument();
+  expect(dialog.getByRole("button", { name: "Disable" })).toBeEnabled();
 });

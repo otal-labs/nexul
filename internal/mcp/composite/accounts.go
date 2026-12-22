@@ -16,14 +16,16 @@ import (
 	"github.com/otal-labs/nexul/internal/tenancy"
 )
 
-// AccountStatusSetter is the slice of the auth use-cases account_update calls.
+// AccountStatusSetter is the slice of the auth use-cases account_update and account_delete call.
 type AccountStatusSetter interface {
 	UpdateAccountStatus(ctx context.Context, actorID, targetID string, status auth.AccountStatus) error
+	RemoveAccount(ctx context.Context, actorID, targetID string) error
 }
 
 // Team is the slice of the tenancy use-cases the account tools read and change workspace access through.
 type Team interface {
 	ListTeam(ctx context.Context, actorID string) (*tenancy.Team, error)
+	LeavesWithoutOwner(ctx context.Context, actorID, userID string) (*tenancy.WithoutOwner, error)
 	MemberRoleID(ctx context.Context, workspaceID, userID string) (string, error)
 	AddMember(ctx context.Context, actorID, workspaceID, userID string, roleIDs ...string) error
 	UpdateMemberRoles(ctx context.Context, actorID, workspaceID, userID string, add, remove []string) error
@@ -40,7 +42,7 @@ type SignInMover interface {
 
 // AccountTools are the account tools that carry workspace access, which the tenancy domain owns.
 func AccountTools(a AccountStatusSetter, t Team, m SignInMover) []mcptool.Tool {
-	return []mcptool.Tool{accountListTool(t, m), accountUpdateTool(a, t, m)}
+	return []mcptool.Tool{accountListTool(t, m), accountUpdateTool(a, t, m), accountDeleteTool(a, t)}
 }
 
 // accountResult is one person on the Team: the account with the providers it signs in through but none of their identities, plus its workspace access.
@@ -101,6 +103,22 @@ type accountUpdateIn struct {
 type accountUpdateResult struct {
 	Applied []string       `json:"applied"`
 	Account *accountResult `json:"account,omitempty"`
+	ownersLeft
+}
+
+// ownersLeft is the workspaces the change left without an active Owner, or that they could not be read.
+type ownersLeft struct {
+	WithoutOwner          *tenancy.WithoutOwner `json:"without_owner,omitempty"`
+	WithoutOwnerUnchecked bool                  `json:"without_owner_unchecked,omitempty"`
+}
+
+type accountDeleteIn struct {
+	ID string `json:"id" jsonschema:"The account's id, from account_list."`
+}
+
+type accountDeleteResult struct {
+	mcptool.Deleted
+	ownersLeft
 }
 
 func accountListTool(t Team, m SignInMover) mcptool.Tool {
@@ -141,19 +159,52 @@ func accountUpdateTool(a AccountStatusSetter, t Team, m SignInMover) mcptool.Too
 			"given or taken. Someone left with no role stays a member and sees no project; which projects a person is "+
 			"in is set on each project with permission_overwrite_update. Changes apply in order and stop at the "+
 			"first failure, whose message names the field and those applied. "+
-			"Returns the fields applied and the account as account_list shows it to you.",
+			"Returns the fields applied, the account, and without_owner: workspaces left with no active Owner.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in accountUpdateIn) (any, error) {
 			if in.Status == "" && len(in.Workspaces) == 0 && len(in.RemoveWorkspaceIDs) == 0 && in.SSOFrom == "" && in.ExpectSignIn == nil {
 				return nil, fmt.Errorf("%w: send status, workspaces, remove_workspace_ids, sso_from, or expect_sign_in", apperrs.ErrInvalid)
 			}
 			actor := accountActor(ctx)
+			var left ownersLeft
+			if in.Status == auth.AccountDisabled {
+				left = leavesWithoutOwner(ctx, t, actor, in.ID)
+			}
 			applied, err := runSteps(ctx, accountUpdateSteps(a, t, m, actor, in))
 			if err != nil {
 				return nil, err
 			}
-			return accountUpdateResult{Applied: applied, Account: readAccount(ctx, t, actor, in.ID)}, nil
+			return accountUpdateResult{Applied: applied, Account: readAccount(ctx, t, actor, in.ID), ownersLeft: left}, nil
 		})
+}
+
+func accountDeleteTool(a AccountStatusSetter, t Team) mcptool.Tool {
+	return mcptool.New("account_delete", "Remove account",
+		"Removes an account: it can't sign in, its credentials and workspace memberships are deleted, "+
+			"and its computers are disconnected, while what it wrote stays. It stays listed as "+
+			"removed; account_update with status active restores it, without the deleted access. Needs accounts:delete "+
+			"in any workspace; the last active Owner cannot be removed. Returns without_owner, as account_update does.",
+		mcptool.Hints{Idempotent: true, Local: true},
+		func(ctx context.Context, in accountDeleteIn) (any, error) {
+			actor := accountActor(ctx)
+			left := leavesWithoutOwner(ctx, t, actor, in.ID)
+			if err := a.RemoveAccount(ctx, actor, in.ID); err != nil {
+				return nil, err
+			}
+			return accountDeleteResult{Deleted: mcptool.Gone(in.ID), ownersLeft: left}, nil
+		})
+}
+
+// leavesWithoutOwner is read before the change takes the ownership; a failed read never stops shutting an account out.
+func leavesWithoutOwner(ctx context.Context, t Team, actor, id string) ownersLeft {
+	left, err := t.LeavesWithoutOwner(ctx, actor, id)
+	if err != nil {
+		return ownersLeft{WithoutOwnerUnchecked: true}
+	}
+	if len(left.Workspaces)+left.Others == 0 {
+		return ownersLeft{}
+	}
+	return ownersLeft{WithoutOwner: left}
 }
 
 func accountUpdateSteps(a AccountStatusSetter, t Team, m SignInMover, actor string, in accountUpdateIn) []step {

@@ -278,6 +278,25 @@ type Team struct {
 	CanManageAccounts bool             `json:"can_manage_accounts"`
 }
 
+// NamedWorkspace is a workspace by id and name.
+type NamedWorkspace struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// OwnedAlone is a live workspace whose one active Owner is the person asked about, and whether the asker is in it.
+type OwnedAlone struct {
+	NamedWorkspace
+	ActorIn bool
+}
+
+// WithoutOwner is the workspaces disabling or removing an account leaves without an active Owner: those the asker may
+// know of by name, and how many more there are.
+type WithoutOwner struct {
+	Workspaces []NamedWorkspace `json:"workspaces"`
+	Others     int              `json:"others"`
+}
+
 // maxSlugLength keeps a slug short enough to read in a URL; migration 0039 cuts backfilled slugs the same way.
 const maxSlugLength = 48
 

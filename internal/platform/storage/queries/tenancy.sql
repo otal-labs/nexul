@@ -133,3 +133,18 @@ SELECT id, name FROM workspaces WHERE archived_at IS NULL ORDER BY created_at, i
 
 -- name: ListTeamRoles :many
 SELECT id, workspace_id, name, description, is_owner_role FROM roles ORDER BY is_owner_role DESC, created_at, id;
+
+-- name: ListOnlyOwnerOf :many
+-- The live workspaces whose one active Owner is user_id, and whether actor_id is in each.
+SELECT w.id, w.name, EXISTS (SELECT 1 FROM workspace_members wm WHERE wm.workspace_id = w.id AND wm.user_id = sqlc.arg(actor_id)) AS actor_in
+FROM member_roles mr
+JOIN roles r ON r.id = mr.role_id AND r.is_owner_role = 1
+JOIN users u ON u.id = mr.user_id AND u.account_status = 'active'
+JOIN workspaces w ON w.id = mr.workspace_id AND w.archived_at IS NULL
+WHERE mr.user_id = sqlc.arg(user_id)
+  AND NOT EXISTS (
+    SELECT 1 FROM member_roles omr
+    JOIN roles o ON o.id = omr.role_id AND o.is_owner_role = 1
+    JOIN users ou ON ou.id = omr.user_id AND ou.account_status = 'active'
+    WHERE omr.workspace_id = w.id AND omr.user_id <> mr.user_id)
+ORDER BY w.created_at, w.id;

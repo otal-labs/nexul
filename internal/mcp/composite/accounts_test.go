@@ -3,6 +3,7 @@ package composite
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -25,7 +26,9 @@ type fakeTeam struct {
 	members map[string][]string
 	failOn  string
 	failErr error
-	calls   []string
+	// ownersErr fails the read of the workspaces left without an Owner.
+	ownersErr error
+	calls     []string
 }
 
 func (f *fakeTeam) record(call string) error {
@@ -44,6 +47,13 @@ func (f *fakeTeam) ListTeam(context.Context, string) (*tenancy.Team, error) {
 		return nil, apperrs.ErrForbidden
 	}
 	return f.team, nil
+}
+
+func (f *fakeTeam) LeavesWithoutOwner(context.Context, string, string) (*tenancy.WithoutOwner, error) {
+	if f.ownersErr != nil {
+		return nil, f.ownersErr
+	}
+	return &tenancy.WithoutOwner{}, nil
 }
 
 func (f *fakeTeam) MemberRoleID(_ context.Context, workspaceID, userID string) (string, error) {
@@ -92,7 +102,15 @@ func (f *fakeTeam) RemoveMember(_ context.Context, _, workspaceID, _ string) err
 	return f.record("remove " + workspaceID)
 }
 
-type fakeStatusSetter struct{ calls []auth.AccountStatus }
+type fakeStatusSetter struct {
+	calls   []auth.AccountStatus
+	removed []string
+}
+
+func (f *fakeStatusSetter) RemoveAccount(_ context.Context, _, id string) error {
+	f.removed = append(f.removed, id)
+	return nil
+}
 
 func (f *fakeStatusSetter) UpdateAccountStatus(_ context.Context, _, _ string, status auth.AccountStatus) error {
 	f.calls = append(f.calls, status)
@@ -143,6 +161,20 @@ func TestAccountList_CarriesPresenceProvidersAndEachMembershipWithTheViewersMana
 	for _, gone := range []string{"role_id", "role_name", "allow", "deny", "every_project", "projects"} {
 		assert.NotContains(t, string(raw), `"`+gone+`"`, "the single role and the per-person fields are gone")
 	}
+}
+
+func TestAccountTools_GoThroughWhenTheWorkspacesLeftWithoutAnOwnerCannotBeRead(t *testing.T) {
+	team, accounts := &fakeTeam{ownersErr: errors.New("disk I/O error")}, &fakeStatusSetter{}
+	for tool, args := range map[string]string{"account_update": `{"id":"bob","status":"disabled"}`, "account_delete": `{"id":"bob"}`} {
+		got, err := callAccountTool(t, AccountTools(accounts, team, team), tool, args)
+		require.NoError(t, err, tool)
+		raw, err := json.Marshal(got)
+		require.NoError(t, err)
+		assert.Contains(t, string(raw), `"without_owner_unchecked":true`, tool)
+		assert.NotContains(t, string(raw), "disk", tool)
+	}
+	assert.Equal(t, []auth.AccountStatus{auth.AccountDisabled}, accounts.calls)
+	assert.Equal(t, []string{"bob"}, accounts.removed)
 }
 
 func TestAccountUpdate_RoutesEachWorkspaceToAddOrChangeAndStopsAtTheFirstFailure(t *testing.T) {

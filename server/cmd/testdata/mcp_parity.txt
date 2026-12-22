@@ -612,6 +612,7 @@ DELETE /api/statuses/{id} tool project_update
 GET /api/statuses/{id} legacy
 PATCH /api/statuses/{id} tool project_update
 GET /api/team legacy
+GET /api/team/{userID}/without-owner tool account_update
 GET /api/templates legacy
 POST /api/templates/clone tool template_update
 POST /api/templates/delete tool template_update

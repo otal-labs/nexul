@@ -228,6 +228,10 @@ func (f *fakeRepo) ListAllMemberships(context.Context) ([]*TeamMembership, error
 	return out, nil
 }
 
+func (f *fakeRepo) OnlyOwnerOf(context.Context, string, string) ([]OwnedAlone, error) {
+	return nil, nil
+}
+
 func (f *fakeRepo) Member(_ context.Context, workspaceID, userID string) (*Member, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

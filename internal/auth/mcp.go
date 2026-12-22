@@ -10,17 +10,13 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
 
-// MCPTools reads and removes accounts; account_list and account_update carry workspace access, so they are composite tools.
+// MCPTools reads one account; the account tools that carry workspace access are composite tools.
 func MCPTools(s *Service) []mcptool.Tool {
-	return []mcptool.Tool{accountGetTool(s), accountDeleteTool(s)}
+	return []mcptool.Tool{accountGetTool(s)}
 }
 
 type accountGetIn struct {
 	ID string `json:"id,omitempty" jsonschema:"The account's id, from account_list. Omit for the account this connection acts as."`
-}
-
-type accountDeleteIn struct {
-	ID string `json:"id" jsonschema:"The account's id, from account_list."`
 }
 
 // accountResult is an account without its sign-in identities and onboarding bookkeeping.
@@ -74,21 +70,6 @@ func accountGetTool(s *Service) mcptool.Tool {
 				return nil, err
 			}
 			return r, nil
-		})
-}
-
-func accountDeleteTool(s *Service) mcptool.Tool {
-	return mcptool.New("account_delete", "Remove account",
-		"Removes an account: it can no longer sign in, its credentials and workspace memberships are deleted, "+
-			"and its computers are disconnected, while everything it authored stays. The account remains listed as "+
-			"removed; account_update with status active restores it, without the deleted access. Needs accounts:delete "+
-			"in any workspace, and the last active Owner cannot be removed.",
-		mcptool.Hints{Idempotent: true, Local: true},
-		func(ctx context.Context, in accountDeleteIn) (any, error) {
-			if err := s.RemoveAccount(ctx, actorID(ctx), in.ID); err != nil {
-				return nil, err
-			}
-			return mcptool.Gone(in.ID), nil
 		})
 }
 

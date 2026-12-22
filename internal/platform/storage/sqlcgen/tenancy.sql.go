@@ -323,6 +323,56 @@ func (q *Queries) ListMemberRoleIDs(ctx context.Context, arg ListMemberRoleIDsPa
 	return items, nil
 }
 
+const listOnlyOwnerOf = `-- name: ListOnlyOwnerOf :many
+SELECT w.id, w.name, EXISTS (SELECT 1 FROM workspace_members wm WHERE wm.workspace_id = w.id AND wm.user_id = ?1) AS actor_in
+FROM member_roles mr
+JOIN roles r ON r.id = mr.role_id AND r.is_owner_role = 1
+JOIN users u ON u.id = mr.user_id AND u.account_status = 'active'
+JOIN workspaces w ON w.id = mr.workspace_id AND w.archived_at IS NULL
+WHERE mr.user_id = ?2
+  AND NOT EXISTS (
+    SELECT 1 FROM member_roles omr
+    JOIN roles o ON o.id = omr.role_id AND o.is_owner_role = 1
+    JOIN users ou ON ou.id = omr.user_id AND ou.account_status = 'active'
+    WHERE omr.workspace_id = w.id AND omr.user_id <> mr.user_id)
+ORDER BY w.created_at, w.id
+`
+
+type ListOnlyOwnerOfParams struct {
+	ActorID string
+	UserID  string
+}
+
+type ListOnlyOwnerOfRow struct {
+	ID      string
+	Name    string
+	ActorIn bool
+}
+
+// The live workspaces whose one active Owner is user_id, and whether actor_id is in each.
+func (q *Queries) ListOnlyOwnerOf(ctx context.Context, arg ListOnlyOwnerOfParams) ([]ListOnlyOwnerOfRow, error) {
+	rows, err := q.db.QueryContext(ctx, listOnlyOwnerOf, arg.ActorID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOnlyOwnerOfRow
+	for rows.Next() {
+		var i ListOnlyOwnerOfRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.ActorIn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectMemberIDs = `-- name: ListProjectMemberIDs :many
 SELECT m.user_id FROM workspace_members m
 WHERE m.workspace_id = ?1
