@@ -687,3 +687,62 @@ func TestPageConversations_AnAccessReadThatFailsListsNothing(t *testing.T) {
 		})
 	}
 }
+
+// downRepo fails every thread lookup.
+type downRepo struct{ *fakeRepo }
+
+var errDown = errors.New("disk failed")
+
+func (downRepo) GetTicketThread(context.Context, string) (*Conversation, error) { return nil, errDown }
+func (downRepo) GetDocThread(context.Context, string) (*Conversation, error)    { return nil, errDown }
+func (downRepo) GetInterviewThread(context.Context, string) (*Conversation, error) {
+	return nil, errDown
+}
+func (downRepo) GetStackThread(context.Context, string) (*Conversation, error) { return nil, errDown }
+
+func TestGetOrCreateThread_OnlyAMissingThreadIsStarted(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		get  func(s *Service, ctx context.Context, userID string) (*Conversation, error)
+		want string
+	}{
+		{"ticket", func(s *Service, ctx context.Context, userID string) (*Conversation, error) {
+			return s.GetOrCreateTicketThread(ctx, "w-1", "t-1", userID)
+		}, "get ticket thread for ticket t-1: disk failed"},
+		{"doc", func(s *Service, ctx context.Context, userID string) (*Conversation, error) {
+			return s.GetOrCreateDocThread(ctx, "w-1", "doc-1", userID)
+		}, "get doc thread for doc doc-1: disk failed"},
+		{"interview", func(s *Service, ctx context.Context, userID string) (*Conversation, error) {
+			return s.GetOrCreateInterviewThread(ctx, "w-1", "p-1", userID)
+		}, "get interview thread for project p-1: disk failed"},
+		{"stack", func(s *Service, ctx context.Context, userID string) (*Conversation, error) {
+			return s.GetOrCreateStackThread(ctx, "w-1", "p-1", "st-1", userID)
+		}, "get stack thread for stack st-1: disk failed"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := newFakeRepo()
+			s := newTestServiceWithDocAccess(repo, newFakeDocAccess("u-1:doc-1"))
+			_, err := tt.get(s, t.Context(), "u-1")
+			require.NoError(t, err)
+
+			s.threads = fakeThreads{hiddenTickets: []string{"t-1"}, hiddenProjects: []string{"p-1"}}
+			_, err = tt.get(s, as("u-2"), "u-2")
+			require.ErrorIs(t, err, apperrs.ErrNotFound, "one that exists is refused to a person who cannot read it")
+
+			s.repo = downRepo{repo}
+			_, err = tt.get(s, t.Context(), "u-1")
+			require.EqualError(t, err, tt.want)
+			assert.Len(t, repo.eventsFor(TopicConversationCreated), 1, "a lookup that failed starts nothing")
+		})
+	}
+}
+
+func TestChannelRefusals_SayWhatOnlyAChannelDoes(t *testing.T) {
+	s := newTestService(newFakeRepo())
+	dm, err := s.CreateDM(t.Context(), "w-1", "u-1", []string{"u-2"})
+	require.NoError(t, err)
+	_, err = s.RenameChannel(t.Context(), dm.ID, "renamed")
+	require.ErrorContains(t, err, "only a channel or voice channel can be renamed or deleted, not a dm")
+	_, err = s.RemoveChannelMembers(t.Context(), dm.ID, []string{"u-2"})
+	require.ErrorContains(t, err, "only a channel or voice channel has members to manage, not a dm")
+}
