@@ -34,6 +34,7 @@ import { licenseFollower } from "@/ee/hooks/LicenseHooks";
 import { signInMoveFollower } from "@/ee/hooks/SignInMoveHooks";
 import { ssoFollower } from "@/ee/hooks/SsoHooks";
 import { interviewSourceFollower } from "@/hooks/InterviewSourceHooks";
+import { labelFollower } from "@/hooks/LabelHooks";
 import { machineCommandFollower } from "@/hooks/MachineCommandHooks";
 import { machineFollower } from "@/hooks/MachineHooks";
 import { memoryFollower } from "@/hooks/MemoryHooks";
@@ -158,6 +159,7 @@ const followers: LiveFollower[] = [
   notificationDestinationFollower,
   backupFollower,
   interviewSourceFollower,
+  labelFollower,
   machineCommandFollower,
   machineFollower,
   memoryFollower,
