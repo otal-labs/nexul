@@ -294,7 +294,7 @@ func (h *Handler) serviceTemplates(w http.ResponseWriter, _ *http.Request) {
 // stackResponse wraps a stack with its branch deployments so the SPA renders both from one fetch.
 type stackResponse struct {
 	*Stack
-	BranchDeployments []*Stack `json:"branch_deployments,omitempty"`
+	BranchDeployments []BranchDeployment `json:"branch_deployments,omitempty"`
 	// Outages are the services that are down now; a stack with none has an empty list.
 	Outages []*Outage `json:"outages"`
 	// ErrorRateEpisode is set while the stack's 5xx share is over its rule, and ErrorRateRecoveredAt when the last
@@ -342,7 +342,7 @@ func (h *Handler) getStack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if stack.DerivedFrom == "" {
-		branches, err := h.svc.ListBranchDeployments(r.Context(), stack.ID)
+		branches, err := h.svc.BranchDeploymentsWithHostnames(r.Context(), stack.ID)
 		if err != nil {
 			httpx.WriteError(w, err)
 			return

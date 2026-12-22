@@ -624,9 +624,9 @@ func (s *Service) StackExposures(ctx context.Context, stackID string) ([]*Exposu
 	return exps, nil
 }
 
-// RepairExposure points e at the stack's container when its own is gone, was never named, or is the stack's placeholder,
-// and keeps the row. It fails when nothing serves e and the stack does not say which container should.
-func (s *Service) RepairExposure(ctx context.Context, e *Exposure, stackID string) error {
+// RepairExposure points e at containerID, the one that should serve it, when its own is gone, was never named, or is the
+// stack's placeholder, and keeps the row.
+func (s *Service) RepairExposure(ctx context.Context, e *Exposure, containerID string) error {
 	if err := s.require(ctx, permissions.DNSWrite); err != nil {
 		return err
 	}
@@ -639,7 +639,7 @@ func (s *Service) RepairExposure(ctx context.Context, e *Exposure, stackID strin
 			return nil
 		}
 	}
-	target, err := s.containers.ContainerByStackID(ctx, stackID)
+	target, err := s.containers.ContainerByID(ctx, containerID)
 	if err != nil {
 		return fmt.Errorf("%s points at %s, which does not run: %w", e.Hostname, e.Service, err)
 	}

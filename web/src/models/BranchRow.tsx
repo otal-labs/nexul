@@ -17,6 +17,8 @@ const BranchRowShape = z.object({
   port: z.string().trim(),
   // KEY=value lines, the same text block the env editors use.
   overrides: z.string(),
+  // Set on the stack's settings and kept here, since saving the rows replaces the rules.
+  exposeAll: z.boolean(),
 });
 
 export type BranchRow = z.infer<typeof BranchRowShape>;
@@ -57,7 +59,7 @@ export const ruleFromRow = (row: BranchRow, served: boolean): BranchDeployRule =
     pattern,
     docker_network: row.network,
     ...(!pattern.endsWith("*") && { name_suffix: slugify(pattern) }),
-    ...(hostname && { hostname_template: hostname.replaceAll("*", "{branch}"), port: Number(row.port) }),
+    ...(hostname && { hostname_template: hostname.replaceAll("*", "{branch}"), port: Number(row.port), ...(row.exposeAll && { expose_all: true }) }),
     ...(Object.keys(overrides).length > 0 && { overrides }),
   };
 };
@@ -68,6 +70,7 @@ export const rowFromRule = (rule: BranchDeployRule, fallbackPort: string): Branc
   network: rule.docker_network,
   port: rule.port ? String(rule.port) : fallbackPort,
   overrides: formatEnv(rule.overrides),
+  exposeAll: rule.expose_all ?? false,
 });
 
 // Testers are never sent to a row that reaches production's services: its network with nothing overridden.

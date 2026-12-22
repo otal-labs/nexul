@@ -28,12 +28,24 @@ func (a deployGatewayLookupAdapter) NetworkHasGateway(ctx context.Context, docke
 	return true, nil
 }
 
-// deployExposureAdapter adapts dns to deploy's ExposureManager seam; EnsureExposure is idempotent, updating in place.
+// deployExposureAdapter adapts dns to deploy's ExposureManager seam.
 type deployExposureAdapter struct {
 	dns *dns.Service
 }
 
-func (a deployExposureAdapter) EnsureExposure(ctx context.Context, hostname string, stack *deploy.Stack, port int, dockerNetwork string) error {
+func (a deployExposureAdapter) HostnamesOf(ctx context.Context, stackID string) ([]deploy.HostnameRoute, error) {
+	exposures, err := a.dns.StackExposures(ctx, stackID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]deploy.HostnameRoute, 0, len(exposures))
+	for _, e := range exposures {
+		out = append(out, deploy.HostnameRoute{Hostname: e.Hostname, ContainerID: e.ServiceID, Port: e.Port})
+	}
+	return out, nil
+}
+
+func (a deployExposureAdapter) EnsureExposures(ctx context.Context, stack *deploy.Stack, dockerNetwork string, want []deploy.HostnameRoute) error {
 	gw, err := a.dns.GatewayForNetwork(ctx, dockerNetwork)
 	if err != nil {
 		return fmt.Errorf("resolve gateway for network %s: %w", dockerNetwork, err)
@@ -42,24 +54,35 @@ func (a deployExposureAdapter) EnsureExposure(ctx context.Context, hostname stri
 	if err != nil {
 		return fmt.Errorf("check existing exposures of stack %s: %w", stack.Name, err)
 	}
-	if i := slices.IndexFunc(existing, func(e *dns.Exposure) bool { return e.Hostname == hostname && e.Port == port }); i >= 0 {
-		if err := a.dns.RepairExposure(ctx, existing[i], stack.ID); err != nil {
-			return fmt.Errorf("check exposure of stack %s: %w", stack.Name, err)
+	// One hostname that is refused, taken by another stack say, leaves the others.
+	var errs []error
+	for i, w := range want {
+		if at := slices.IndexFunc(existing, func(e *dns.Exposure) bool { return e.Hostname == w.Hostname && e.Port == w.Port }); at >= 0 {
+			if err := a.dns.RepairExposure(ctx, existing[at], w.ContainerID); err != nil {
+				errs = append(errs, fmt.Errorf("check exposure of stack %s: %w", stack.Name, err))
+			}
+			continue
 		}
-		return nil
-	}
-	// A compose container's own hostname, added by a person, is not the rule's to replace.
-	if i := slices.IndexFunc(existing, func(e *dns.Exposure) bool { return e.Service == stack.Name }); i >= 0 {
-		if err := a.dns.DeleteExposure(ctx, existing[i].ID); err != nil {
-			return fmt.Errorf("replace exposure of stack %s: %w", stack.Name, err)
+		// The hostname on its old port, or the rule's own earlier one; any other was added by a person.
+		if at := slices.IndexFunc(existing, func(e *dns.Exposure) bool {
+			return e.Hostname == w.Hostname || (i == 0 && e.Service == stack.Name && !wants(want, e.Hostname))
+		}); at >= 0 {
+			if err := a.dns.DeleteExposure(ctx, existing[at].ID); err != nil {
+				errs = append(errs, fmt.Errorf("replace exposure of stack %s: %w", stack.Name, err))
+				continue
+			}
+		}
+		if _, err := a.dns.CreateExposure(ctx, dns.CreateExposureInput{
+			GatewayID: gw.ID, Hostname: w.Hostname, ServiceID: w.ContainerID, Port: w.Port, ZoneID: gw.ZoneID, Zone: gw.Zone,
+		}); err != nil {
+			errs = append(errs, fmt.Errorf("create exposure for stack %s: %w", stack.Name, err))
 		}
 	}
-	if _, err := a.dns.CreateExposure(ctx, dns.CreateExposureInput{
-		GatewayID: gw.ID, Hostname: hostname, StackID: stack.ID, Port: port, ZoneID: gw.ZoneID, Zone: gw.Zone,
-	}); err != nil {
-		return fmt.Errorf("create exposure for stack %s: %w", stack.Name, err)
-	}
-	return nil
+	return errors.Join(errs...)
+}
+
+func wants(want []deploy.HostnameRoute, hostname string) bool {
+	return slices.ContainsFunc(want, func(w deploy.HostnameRoute) bool { return w.Hostname == hostname })
 }
 
 // deployGatewayJoinAdapter adapts dns to deploy's GatewayJoin seam (deploy must never import dns), so a

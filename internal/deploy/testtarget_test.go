@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +16,14 @@ func newTargetStack(rules ...BranchDeployRule) *Stack {
 		BuildSource:       &BuildSource{RepoOwner: "acme", RepoName: "app", Branch: "main", Dockerfile: "Dockerfile"},
 		BranchDeployRules: rules,
 	}
+}
+
+// firstCandidate is the address the rules put first, before asking whether the copy holds it.
+func firstCandidate(stacks []*Stack, branches []BranchRef) TestTarget {
+	for _, c := range targetCandidates(stacks, branches) {
+		return c.TestTarget
+	}
+	return TestTarget{}
 }
 
 func TestTestTarget(t *testing.T) {
@@ -49,7 +58,7 @@ func TestTestTarget(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, _ := testTarget([]*Stack{tt.stack}, tt.branches)
+			got := firstCandidate([]*Stack{tt.stack}, tt.branches)
 			assert.Equal(t, tt.want, got)
 		})
 	}
@@ -59,7 +68,7 @@ func TestTestTarget_ComposeStackUsesItsProjectNetwork(t *testing.T) {
 	stack := newTargetStack(BranchDeployRule{Pattern: "feature/*", DockerNetwork: "web_default", HostnameTemplate: "{branch}.example.com", Port: 80})
 	stack.Strategy = StrategyCompose
 
-	got, _ := testTarget([]*Stack{stack}, []BranchRef{{Owner: "acme", Repo: "app", Branch: "feature/a"}})
+	got := firstCandidate([]*Stack{stack}, []BranchRef{{Owner: "acme", Repo: "app", Branch: "feature/a"}})
 	assert.Equal(t, TestTarget{}, got)
 }
 
@@ -67,8 +76,21 @@ func TestTestTarget_ImageOnlyStackDefaultsToMain(t *testing.T) {
 	stack := newTargetStack(BranchDeployRule{Pattern: "main", DockerNetwork: "qa_net", NameSuffix: "qa", HostnameTemplate: "qa.example.com", Port: 80})
 	stack.BuildSource = nil
 
-	got, _ := testTarget([]*Stack{stack}, nil)
+	got := firstCandidate([]*Stack{stack}, nil)
 	assert.Equal(t, TestTarget{}, got)
+}
+
+// targetService knows one container per stack in hostnames, with that hostname routed to it.
+func targetService(t *testing.T, deploys *fakeRepo, stacks *fakeStackRepo, hostnames map[string]string) *Service {
+	t.Helper()
+	containers, exposures := newFakeContainerRepo(), newFakeExposureManager()
+	for stackID, hostname := range hostnames {
+		require.NoError(t, containers.Create(t.Context(), &Container{ID: "c-" + stackID, StackID: stackID, Name: stackID}))
+		exposures.exposures[stackID] = []HostnameRoute{{Hostname: hostname, ContainerID: "c-" + stackID, Port: 80}}
+	}
+	s := NewService(deploys, stacks, containers, newFakeProjects())
+	s.SetExposureManager(exposures)
+	return s
 }
 
 func TestResolveTestTarget_SkipsBranchDeployments(t *testing.T) {
@@ -78,7 +100,8 @@ func TestResolveTestTarget_SkipsBranchDeployments(t *testing.T) {
 	clone := newTargetStack(BranchDeployRule{Pattern: "dev", DockerNetwork: "qa_net", NameSuffix: "dev", HostnameTemplate: "clone.example.com", Port: 80})
 	clone.ID, clone.DerivedFrom = "s2", "s1"
 	require.NoError(t, stacks.Create(t.Context(), clone))
-	s := NewService(newFakeRepo(), stacks, newFakeContainerRepo(), newFakeProjects())
+	require.NoError(t, stacks.Create(t.Context(), &Stack{ID: "s3", ProjectID: "p1", Name: "web-feature-a", DerivedFrom: "s1", Branch: "feature/a"}))
+	s := targetService(t, newFakeRepo(), stacks, map[string]string{"s3": "a.example.com"})
 
 	got, err := s.ResolveTestTarget(t.Context(), "p1", []BranchRef{{Owner: "acme", Repo: "app", Branch: "feature/a"}})
 
@@ -116,7 +139,8 @@ func TestResolveTestTarget_NamesTheBranchDeploymentsNewestHealthyDeploy(t *testi
 		d.CreatedAt = at.Add(time.Duration(i) * time.Minute)
 		require.NoError(t, deploys.Create(t.Context(), d))
 	}
-	s := NewService(deploys, stacks, newFakeContainerRepo(), newFakeProjects())
+	require.NoError(t, stacks.Create(t.Context(), &Stack{ID: "clone-new", ProjectID: "p1", Name: "clone-new", Slug: "clone-new", DerivedFrom: "s1", Branch: "feature/new"}))
+	s := targetService(t, deploys, stacks, map[string]string{"clone-a": "a.example.com", "clone-new": "new.example.com"})
 
 	got, err := s.ResolveTestTarget(t.Context(), "p1", []BranchRef{{Owner: "acme", Repo: "app", Branch: "feature/a"}})
 	require.NoError(t, err)
@@ -125,4 +149,48 @@ func TestResolveTestTarget_NamesTheBranchDeploymentsNewestHealthyDeploy(t *testi
 	got, err = s.ResolveTestTarget(t.Context(), "p1", []BranchRef{{Owner: "acme", Repo: "app", Branch: "feature/new"}})
 	require.NoError(t, err)
 	assert.Equal(t, TestTarget{URL: "https://new.example.com", Kind: TestTargetPreview, Branch: "feature/new"}, got, "a preview with no healthy deploy yet names none")
+}
+
+// A copy can be up without the hostname its rule names: the main stack has it, or another stack's copy of the branch came
+// first. The address then opens that one, so nobody may be sent there.
+func TestResolveTestTarget_OffersOnlyAHostnameTheCopyHolds(t *testing.T) {
+	rule := BranchDeployRule{Pattern: "feature/*", DockerNetwork: "qa_net", HostnameTemplate: "{branch}.example.com", Port: 80}
+	for name, tt := range map[string]struct {
+		holder string
+		copies []string
+		want   string
+	}{
+		"the copy":                              {holder: "copy-web", copies: []string{"web"}, want: "https://a.example.com"},
+		"the main stack":                        {holder: "web", copies: []string{"web"}},
+		"another branch's copy":                 {holder: "copy-other-branch", copies: []string{"web"}},
+		"nobody, as the provider refused it":    {copies: []string{"web"}},
+		"nobody, as no push made a copy":        {},
+		"the second of two rules that want one": {holder: "copy-admin", copies: []string{"web", "admin"}, want: "https://a.example.com"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stacks, deploys := newFakeStackRepo(), newFakeRepo()
+			for _, id := range []string{"web", "admin"} {
+				base := newTargetStack(rule)
+				base.ID, base.Name, base.Slug = id, id, id
+				require.NoError(t, stacks.Create(t.Context(), base))
+			}
+			for _, base := range tt.copies {
+				id := "copy-" + base
+				require.NoError(t, stacks.Create(t.Context(), &Stack{ID: id, ProjectID: "p1", Name: id, Slug: id, Strategy: StrategyRun, DerivedFrom: base, Branch: "feature/a"}))
+				require.NoError(t, deploys.Create(t.Context(), &Deploy{ID: "d-" + base, StackID: id, Status: StatusHealthy}))
+			}
+			s := targetService(t, deploys, stacks, map[string]string{tt.holder: "a.example.com"})
+
+			got, err := s.ResolveTestTarget(t.Context(), "p1", []BranchRef{{Owner: "acme", Repo: "app", Branch: "feature/a"}})
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got.URL)
+			assert.Equal(t, tt.want == "", got.Reason != "", "no address says why")
+			if tt.want == "" {
+				assert.Empty(t, got.DeployID)
+				return
+			}
+			assert.Equal(t, "d-"+strings.TrimPrefix(tt.holder, "copy-"), got.DeployID)
+		})
+	}
 }

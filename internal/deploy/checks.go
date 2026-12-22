@@ -295,6 +295,36 @@ func (s *Service) stackHostnames(ctx context.Context, stackID string) ([]string,
 	return slices.Compact(hosts), nil
 }
 
+// hostnamesByStack is stackHostnames for several stacks in one read.
+func (s *Service) hostnamesByStack(ctx context.Context, stacks []*Stack) (map[string][]string, error) {
+	out := make(map[string][]string, len(stacks))
+	if s.requests == nil || len(stacks) == 0 {
+		return out, nil
+	}
+	ids := make([]string, len(stacks))
+	for i, st := range stacks {
+		ids[i] = st.ID
+	}
+	containers, err := s.services.ListByStacks(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("list containers: %w", err)
+	}
+	stackOf := make(map[string]string, len(containers))
+	for _, c := range containers {
+		stackOf[c.ID] = c.StackID
+	}
+	routes, err := s.requests.sources.Routes(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list routes: %w", err)
+	}
+	for _, r := range routes {
+		if id := stackOf[r.ContainerID]; id != "" {
+			out[id] = append(out[id], r.Hostname)
+		}
+	}
+	return out, nil
+}
+
 // CreateCheck adds a check to a stack of a project, switched off unless the input switches it on.
 func (s *Service) CreateCheck(ctx context.Context, stackID string, in CheckInput) (*CheckSaved, error) {
 	if err := s.requireChecks(); err != nil {

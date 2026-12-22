@@ -131,4 +131,25 @@ describe("DevelopmentSection", () => {
     renderSection();
     expect(await screen.findByText("Couldn't load development links.")).toBeInTheDocument();
   });
+
+  it("links the branch's preview once it runs, and nothing for a shared environment or a copy not up yet", async () => {
+    const preview = { url: "https://x.example.com", kind: "preview", branch: "ticket/1" };
+    for (const [target, shown] of [
+      [{ ...preview, deploy_id: "d-1", commit: "9f2c1ab4e7d0" }, true],
+      [preview, false],
+      [{ url: "", kind: "preview", branch: "ticket/1", reason: "x.example.com does not lead to the copy of ticket/1." }, false],
+      [{ url: "https://staging.example.com", kind: "shared", deploy_id: "d-2" }, false],
+    ] as const) {
+      vi.mocked(api.get).mockImplementation(
+        asViewer(memberWho(["tickets:write"], false), (url: string) => (url.endsWith("/test-target") ? target : links)),
+      );
+      const { unmount } = renderSection();
+      await screen.findByRole("link", { name: "ticket/1" });
+      if (shown) expect(await screen.findByRole("link", { name: /^Preview/ })).toHaveAttribute("href", "https://x.example.com");
+      if (!shown) await waitFor(() => expect(vi.mocked(api.get)).toHaveBeenCalledWith("/api/tickets/t-1/test-target"));
+      if (!shown) expect(screen.queryByRole("link", { name: /^Preview/ })).not.toBeInTheDocument();
+      if ("reason" in target) expect(await screen.findByText(`No preview: ${target.reason}`)).toBeInTheDocument();
+      unmount();
+    }
+  });
 });

@@ -114,7 +114,7 @@ func TestTwoStacksOfOneName_ARulesHostnameReplacesOnlyItsOwnStacks(t *testing.T)
 	require.NoError(t, err)
 
 	for _, hostname := range []string{"old.example.com", "staging.example.com", "staging.example.com"} {
-		require.NoError(t, deployExposureAdapter{dns: dnsSvc}.EnsureExposure(ctx, hostname, bob, 8080, "edge-m1"))
+		require.NoError(t, deployExposureAdapter{dns: dnsSvc}.EnsureExposures(ctx, bob, "edge-m1", []deploy.HostnameRoute{{Hostname: hostname, ContainerID: "ctr-stack-bob", Port: 8080}}))
 	}
 
 	exps, err := f.store.DNS.ListExposures(ctx)

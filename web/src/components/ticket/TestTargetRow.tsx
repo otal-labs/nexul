@@ -19,7 +19,7 @@ export const TestTargetRow = ({ ticket }: TestTargetRowProps) => {
       <h3 className="px-2 text-xs text-muted-foreground">Where to test</h3>
       {isPending && <LoadingDisplay label="Finding a test environment…" className="p-3" />}
       {error && <ErrorDisplay error={error} title="Couldn't find a test environment." />}
-      {target && target.url === "" && <NoTestTargetRow projectId={ticket.project_id} />}
+      {target && target.url === "" && <NoTestTargetRow projectId={ticket.project_id} reason={target.reason} />}
       {target && target.url !== "" && (
         <div className="px-2">
           <a

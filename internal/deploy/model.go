@@ -183,6 +183,8 @@ type BranchDeployRule struct {
 	NameSuffix       string `json:"name_suffix,omitempty"`
 	// Port is the container port HostnameTemplate exposes; required whenever HostnameTemplate is set.
 	Port int `json:"port,omitempty"`
+	// ExposeAll gives a copy a hostname for each service the stack exposes, not only the one on Port.
+	ExposeAll bool `json:"expose_all,omitempty"`
 	// Overrides replace the base stack's env values in this rule's branch deployments only.
 	Overrides map[string]string `json:"overrides,omitempty"`
 }
@@ -211,6 +213,9 @@ func (r BranchDeployRule) Validate() error {
 	}
 	if r.HostnameTemplate != "" && r.Port <= 0 {
 		return fmt.Errorf("%w: branch deploy rule %q's hostname template requires a port", apperrs.ErrInvalid, r.Pattern)
+	}
+	if r.ExposeAll && (r.HostnameTemplate == "" || !r.DerivesClone()) {
+		return fmt.Errorf("%w: branch deploy rule %q can expose every service only on its own copy, with a hostname template", apperrs.ErrInvalid, r.Pattern)
 	}
 	return r.validateOverrides()
 }

@@ -2,10 +2,10 @@ import { ActionButton } from "@/components/action/ActionButton";
 import { useDeleteStack } from "@/hooks/StackHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useEntityActions } from "@/hooks/useEntityActions";
-import type { Stack } from "@/models/Stack";
+import type { BranchDeployment } from "@/models/Stack";
 
 interface BranchDeploymentRowProps {
-  deployment: Stack;
+  deployment: BranchDeployment;
 }
 
 export const BranchDeploymentRow = ({ deployment }: BranchDeploymentRowProps) => {
@@ -30,6 +30,17 @@ export const BranchDeploymentRow = ({ deployment }: BranchDeploymentRowProps) =>
           {deployment.name}
         </p>
         <p className="wrap-anywhere font-mono text-muted-foreground">branch {deployment.branch}</p>
+        {deployment.hostnames?.map((hostname) => (
+          <a
+            key={hostname}
+            href={`https://${hostname}`}
+            target="_blank"
+            rel="noreferrer"
+            className="block w-fit max-w-full py-0.5 font-mono wrap-anywhere underline-offset-4 hover:underline"
+          >
+            {hostname}
+          </a>
+        ))}
       </div>
       <ActionButton
         permission="stacks:delete"

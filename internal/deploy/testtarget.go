@@ -33,22 +33,44 @@ type TestTarget struct {
 	Branch   string         `json:"branch,omitempty"`
 	DeployID string         `json:"deploy_id,omitempty"`
 	Commit   string         `json:"commit,omitempty"`
+	// Reason is why a rule's address is not offered; empty with a URL, and when no rule names one.
+	Reason string `json:"reason,omitempty"`
 }
 
 // ResolveTestTarget offers the first branch's preview, else a shared test environment, and never production, with the
-// newest healthy deploy of its branch deployment. It reads stacks unchecked: the URL is part of the ticket, which its
-// caller has already been allowed to test.
+// newest healthy deploy of its branch deployment. An address is offered only while that deployment holds it, since the
+// same hostname may be the main stack's or another copy's. It reads stacks unchecked: the URL is part of the ticket,
+// which its caller has already been allowed to test.
 func (s *Service) ResolveTestTarget(ctx context.Context, projectID string, branches []BranchRef) (TestTarget, error) {
 	stacks, err := s.stacks.ListByProject(ctx, projectID)
 	if err != nil {
 		return TestTarget{}, fmt.Errorf("resolve test target: %w", err)
 	}
-	target, base := testTarget(baseStacks(stacks), branches)
-	i := slices.IndexFunc(stacks, func(st *Stack) bool { return base != nil && st.DerivedFrom == base.ID && st.Branch == target.Branch })
-	if i < 0 {
-		return target, nil
+	var refused TestTarget
+	for _, c := range targetCandidates(baseStacks(stacks), branches) {
+		i := slices.IndexFunc(stacks, func(st *Stack) bool { return st.DerivedFrom == c.base.ID && st.Branch == c.Branch })
+		held := false
+		if i >= 0 {
+			if held, err = s.holdsHostname(ctx, stacks[i], strings.TrimPrefix(c.URL, "https://")); err != nil {
+				return TestTarget{}, fmt.Errorf("resolve test target: %w", err)
+			}
+		}
+		if held {
+			return s.withLiveDeploy(ctx, c.TestTarget, stacks[i].ID)
+		}
+		if refused.Reason != "" {
+			continue
+		}
+		refused = TestTarget{Kind: c.Kind, Branch: c.Branch, Reason: c.Branch + " has no copy now; the next push to it makes one."}
+		if i >= 0 {
+			refused.Reason = fmt.Sprintf("%s does not lead to the copy of %s: another deployment has that hostname, or it could not be made.", strings.TrimPrefix(c.URL, "https://"), c.Branch)
+		}
 	}
-	d, err := s.repo.LastHealthy(ctx, stacks[i].ID)
+	return refused, nil
+}
+
+func (s *Service) withLiveDeploy(ctx context.Context, target TestTarget, stackID string) (TestTarget, error) {
+	d, err := s.repo.LastHealthy(ctx, stackID)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return target, nil
 	}
@@ -59,25 +81,41 @@ func (s *Service) ResolveTestTarget(ctx context.Context, projectID string, branc
 	return target, nil
 }
 
-// testTarget returns the target and the base stack whose rule offers it, nil when nothing is safe.
-func testTarget(stacks []*Stack, branches []BranchRef) (TestTarget, *Stack) {
+// holdsHostname reports whether hostname leads to a service of stack that runs, not to a placeholder left behind.
+func (s *Service) holdsHostname(ctx context.Context, stack *Stack, hostname string) (bool, error) {
+	route, err := s.ownRoute(ctx, stack, hostname)
+	return route != nil, err
+}
+
+// targetCandidate is an address a rule of base names for a branch.
+type targetCandidate struct {
+	TestTarget
+	base *Stack
+}
+
+// targetCandidates lists the previews the branches' rules name, else the shared environments; a branch with a preview of
+// its own is never sent to a shared environment, which lacks its changes.
+func targetCandidates(stacks []*Stack, branches []BranchRef) []targetCandidate {
+	var out []targetCandidate
 	for _, b := range branches {
-		if target, stack := previewTarget(stacks, b); stack != nil {
-			return target, stack
-		}
+		out = append(out, previewCandidates(stacks, b)...)
+	}
+	if len(out) > 0 {
+		return out
 	}
 	for _, stack := range stacks {
 		for _, rule := range stack.BranchDeployRules {
 			if rule.IsWildcard() || !testable(stack, rule, rule.Pattern) {
 				continue
 			}
-			return TestTarget{URL: ruleURL(rule, rule.Pattern), Kind: TestTargetShared, Branch: rule.Pattern}, stack
+			out = append(out, targetCandidate{TestTarget{URL: ruleURL(rule, rule.Pattern), Kind: TestTargetShared, Branch: rule.Pattern}, stack})
 		}
 	}
-	return TestTarget{}, nil
+	return out
 }
 
-func previewTarget(stacks []*Stack, b BranchRef) (TestTarget, *Stack) {
+func previewCandidates(stacks []*Stack, b BranchRef) []targetCandidate {
+	var out []targetCandidate
 	for _, stack := range stacks {
 		bs := stack.BuildSource
 		if bs == nil || !strings.EqualFold(bs.RepoOwner, b.Owner) || !strings.EqualFold(bs.RepoName, b.Repo) {
@@ -87,9 +125,9 @@ func previewTarget(stacks []*Stack, b BranchRef) (TestTarget, *Stack) {
 		if !ok || !rule.IsWildcard() || !testable(stack, rule, b.Branch) {
 			continue
 		}
-		return TestTarget{URL: ruleURL(rule, b.Branch), Kind: TestTargetPreview, Branch: b.Branch}, stack
+		out = append(out, targetCandidate{TestTarget{URL: ruleURL(rule, b.Branch), Kind: TestTargetPreview, Branch: b.Branch}, stack})
 	}
-	return TestTarget{}, nil
+	return out
 }
 
 // testable refuses production: the default branch's deployment, the base redeployed in place, or its network with nothing overridden.

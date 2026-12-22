@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/platform/mirrortest"
 
@@ -105,6 +106,14 @@ func TestBranchDeployRule_Validate(t *testing.T) {
 	t.Run("overrides on a cloning rule are valid", func(t *testing.T) {
 		assert.NoError(t, BranchDeployRule{Pattern: "dev", DockerNetwork: "qa-net", NameSuffix: "qa", Overrides: map[string]string{"DATABASE_URL": "x"}}.Validate())
 		assert.NoError(t, BranchDeployRule{Pattern: "feature/*", DockerNetwork: "qa-net", Overrides: map[string]string{"DATABASE_URL": "x"}}.Validate())
+	})
+	t.Run("every service's hostname needs a copy with a hostname", func(t *testing.T) {
+		for _, r := range []BranchDeployRule{
+			{Pattern: "feature/*", DockerNetwork: "app-net", ExposeAll: true},
+			{Pattern: "main", DockerNetwork: "app-net", HostnameTemplate: "app.example.com", Port: 80, ExposeAll: true},
+		} {
+			require.ErrorIs(t, r.Validate(), apperrs.ErrInvalid)
+		}
 	})
 }
 

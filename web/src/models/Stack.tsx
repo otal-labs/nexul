@@ -35,6 +35,8 @@ export interface BranchDeployRule {
   name_suffix?: string;
   // Port the hostname template exposes; required whenever hostname_template is set (spec §3).
   port?: number;
+  // A copy gets a hostname for each service the stack exposes, not only the one on port.
+  expose_all?: boolean;
   // Env values that replace the base stack's in this rule's branch deployments only.
   overrides?: Record<string, string>;
 }
@@ -98,9 +100,14 @@ export interface Stack {
   updated_at: string;
 }
 
+// A copy of a stack for one branch, with the hostnames that reach it, the rule's own first.
+export interface BranchDeployment extends Stack {
+  hostnames?: string[];
+}
+
 // GET /api/stacks/{id} attaches the base stack's live branch deployments (empty for a derived stack) and the services that are down now.
 export interface StackWithBranches extends Stack {
-  branch_deployments?: Stack[];
+  branch_deployments?: BranchDeployment[];
   outages?: ServiceOutage[];
   // Set while the stack's 5xx share is over its rule; the time the last episode ended when that was within the hour.
   error_rate_episode?: ErrorRateEpisode | null;

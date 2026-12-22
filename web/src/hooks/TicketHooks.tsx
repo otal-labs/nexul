@@ -25,6 +25,7 @@ import {
   ticketStagesMoved,
   type TicketEdit,
 } from "@/hooks/TicketCache";
+import { getTestTargetKey } from "@/hooks/TicketTestHooks";
 import { getAllLabelsKey } from "@/hooks/LabelHooks";
 import { getTicketLinkSetKey } from "@/hooks/TicketLinkHooks";
 import type { DocFeedbackFormData } from "@/models/Doc";
@@ -270,7 +271,7 @@ export const useLinkBranch = () =>
   useChange({
     mutationFn: requires("tickets:write", async ({ id, input }: { id: string; input: LinkBranchFormData }) =>
       (await api.post<TicketLinks>(`/api/tickets/${id}/branches`, input)).data),
-    refresh: (_, vars) => [[getTicketLinksKey, vars.id]],
+    refresh: (_, vars) => [[getTicketLinksKey, vars.id], [getTestTargetKey, vars.id]],
     done: "Branch linked",
   });
 
@@ -345,6 +346,9 @@ export const ticketFollower: LiveFollower = {
   // A column changing stage or going may add, drop or reorder the project's tickets on the viewer.
   "status.updated": ({ status, previous_kind }: StatusFrame, { client }) => previous_kind !== status.kind && ticketStagesMoved(client, status.project_id),
   "status.deleted": ({ status }: StatusFrame, { client }) => Promise.all([statusRemoved(client, status.id), ticketStagesMoved(client, status.project_id)]),
+  // A copy that came up or was torn down changes where an open ticket is previewed and tested.
+  "deploy.updated": ({ status }: { status: string }, { client }) => status === "healthy" && client.invalidateQueries({ queryKey: [getTestTargetKey] }),
+  "service.deleted": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getTestTargetKey] }),
   // A finished run has moved its ticket to its new column and may have linked a branch or pull request.
   "play.run": (run: RunFrame, { client }) =>
     run.target_type === "ticket" &&

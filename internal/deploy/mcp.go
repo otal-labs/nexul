@@ -528,11 +528,15 @@ func stackDetailFor(ctx context.Context, s *Service, stack *Stack, bodies bool) 
 	if stack.DerivedFrom != "" {
 		return out, nil
 	}
-	branches, err := s.ListBranchDeployments(ctx, stack.ID)
+	branches, err := s.BranchDeploymentsWithHostnames(ctx, stack.ID)
 	if err != nil {
 		return stackDetail{}, err
 	}
-	out.BranchDeployments = toStackSummaries(branches)
+	for _, b := range branches {
+		summary := toStackSummary(b.Stack)
+		summary.Hostnames = b.Hostnames
+		out.BranchDeployments = append(out.BranchDeployments, summary)
+	}
 	return out, nil
 }
 
@@ -612,12 +616,13 @@ type buildSourceIn struct {
 }
 
 type branchRuleIn struct {
-	Pattern          string            `json:"pattern" jsonschema:"A branch name, or one trailing wildcard such as feature/*."`
+	Pattern          string            `json:"pattern" jsonschema:"A branch name, or a prefix such as feature/*."`
 	DockerNetwork    string            `json:"docker_network" jsonschema:"The docker network it joins."`
-	HostnameTemplate string            `json:"hostname_template,omitempty" jsonschema:"Hostname to expose it on, such as {branch}.preview.example.com; {branch} becomes the branch as a hostname label. Needs port and a gateway on the network."`
-	Port             int               `json:"port,omitzero" jsonschema:"The container port the hostname template exposes."`
-	NameSuffix       string            `json:"name_suffix,omitempty" jsonschema:"Exact patterns only: deploys a clone named <stack>-<suffix>, not in place."`
-	Overrides        map[string]string `json:"overrides,omitempty" jsonschema:"Env values that replace the stack's own; clone rules only. On stack_update, omit to keep the rule's, {} clears them."`
+	HostnameTemplate string            `json:"hostname_template,omitempty" jsonschema:"Its hostname, such as {branch}.example.com, the branch as a label. Needs port and a gateway on the network."`
+	Port             int               `json:"port,omitzero" jsonschema:"The container port it exposes."`
+	ExposeAll        *bool             `json:"expose_all,omitempty" jsonschema:"Clones: a hostname per exposed service, such as x-api."`
+	NameSuffix       string            `json:"name_suffix,omitempty" jsonschema:"Exact patterns: deploys a clone, <stack>-<suffix>, not in place."`
+	Overrides        map[string]string `json:"overrides,omitempty" jsonschema:"Env values that replace the stack's; clones only. On stack_update, omit to keep the rule's, {} clears them."`
 }
 
 type candidateBuildIn struct {
@@ -660,7 +665,7 @@ type stackCreateIn struct {
 	Command           []string          `json:"command,omitempty" jsonschema:"Replaces the image's command for a run stack, one argument per item."`
 	Env               map[string]string `json:"env,omitempty" jsonschema:"Environment variables for the stack's containers."`
 	BuildSource       *buildSourceIn    `json:"build_source,omitempty" jsonschema:"The repository to build from; without it only images redeploy."`
-	BranchDeployRules []branchRuleIn    `json:"branch_deploy_rules,omitempty" jsonschema:"Rules that deploy pushed branches, each mapping a branch pattern to a network."`
+	BranchDeployRules []branchRuleIn    `json:"branch_deploy_rules,omitempty" jsonschema:"Rules that deploy pushed branches."`
 	Candidate         *candidateIn      `json:"candidate,omitempty" jsonschema:"A candidate from repository_scan, passed unchanged; it sets the strategy, compose path, and services."`
 	LinkRepository    bool              `json:"link_repository,omitzero" jsonschema:"Attach build_source's repository to the project first."`
 	Deploy            bool              `json:"deploy,omitzero" jsonschema:"Also start the first deploy."`
@@ -860,7 +865,7 @@ type stackUpdated struct {
 func stackUpdateTool(s *Service) mcptool.Tool {
 	return mcptool.New("stack_update", "Update stack",
 		"Changes a stack's definition. Env changes go through set and unset; branch_deploy_rules replaces the whole "+
-			"list, and a rule sent without overrides keeps the overrides of the rule with the same pattern. "+
+			"list, but a rule sent without overrides, port or expose_all keeps those of the rule with its pattern. "+
 			"crash_tickets, crash_notice_conversation_id and error_rate set up crash tickets, channel notices, and the "+
 			"5xx-rate rule; watching starts or stops your own notices and alone needs only read access. It does not "+
 			"redeploy: use stack_deploy.",
@@ -1064,25 +1069,33 @@ func patchBuildSource(cur *BuildSource, p *buildSourcePatchIn) *BuildSource {
 	return &bs
 }
 
-// toBranchRules converts rule inputs; a rule sent without overrides keeps those of the current rule with its pattern.
+// toBranchRules converts rule inputs; a rule sent without overrides, port or expose_all keeps those of the current rule
+// with its pattern, where they still apply.
 func toBranchRules(in []branchRuleIn, cur []BranchDeployRule) []BranchDeployRule {
 	if in == nil {
 		return nil
 	}
-	kept := make(map[string]map[string]string, len(cur))
+	kept := make(map[string]BranchDeployRule, len(cur))
 	for _, r := range cur {
-		kept[r.Pattern] = r.Overrides
+		kept[r.Pattern] = r
 	}
 	out := make([]BranchDeployRule, 0, len(in))
 	for _, r := range in {
-		rule := BranchDeployRule{
+		rule, was := BranchDeployRule{
 			Pattern: r.Pattern, DockerNetwork: r.DockerNetwork, HostnameTemplate: r.HostnameTemplate,
 			Port: r.Port, NameSuffix: r.NameSuffix, Overrides: r.Overrides,
+		}, kept[r.Pattern]
+		if rule.Port == 0 && rule.HostnameTemplate != "" {
+			rule.Port = was.Port
 		}
-		// Only a rule that deploys its own copy can carry overrides, so an in-place rule drops the stored ones.
+		// Only a rule that deploys its own copy can carry the rest, so an in-place rule drops the stored ones.
 		if rule.Overrides == nil && rule.DerivesClone() {
-			rule.Overrides = kept[r.Pattern]
+			rule.Overrides = was.Overrides
 		}
+		if rule.HostnameTemplate != "" && rule.DerivesClone() {
+			rule.ExposeAll = was.ExposeAll
+		}
+		set(&rule.ExposeAll, r.ExposeAll)
 		out = append(out, rule)
 	}
 	return out
@@ -1264,6 +1277,7 @@ type stackSummary struct {
 	Template    string       `json:"template,omitempty"`
 	BuildSource *BuildSource `json:"build_source,omitempty"`
 	Branch      string       `json:"branch,omitempty"`
+	Hostnames   []string     `json:"hostnames,omitempty"`
 	Scorecard   *Scorecard   `json:"scorecard,omitempty"`
 }
 
@@ -1288,6 +1302,7 @@ type branchRuleResult struct {
 	DockerNetwork    string   `json:"docker_network"`
 	HostnameTemplate string   `json:"hostname_template,omitempty"`
 	Port             int      `json:"port,omitempty"`
+	ExposeAll        bool     `json:"expose_all,omitempty"`
 	NameSuffix       string   `json:"name_suffix,omitempty"`
 	OverrideKeys     []string `json:"override_keys,omitempty"`
 }
@@ -1315,7 +1330,7 @@ func toStackResult(st *Stack) stackResult {
 	for _, r := range st.BranchDeployRules {
 		rules = append(rules, branchRuleResult{
 			Pattern: r.Pattern, DockerNetwork: r.DockerNetwork, HostnameTemplate: r.HostnameTemplate,
-			Port: r.Port, NameSuffix: r.NameSuffix, OverrideKeys: slices.Sorted(maps.Keys(r.Overrides)),
+			Port: r.Port, ExposeAll: r.ExposeAll, NameSuffix: r.NameSuffix, OverrideKeys: slices.Sorted(maps.Keys(r.Overrides)),
 		})
 	}
 	return stackResult{

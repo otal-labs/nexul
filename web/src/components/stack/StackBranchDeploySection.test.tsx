@@ -201,4 +201,17 @@ describe("StackBranchDeploySection removals", () => {
     await user.click(await screen.findByRole("button", { name: "Remove rule" }));
     expect(patchedRules()).toEqual([stack.branch_deploy_rules![1]]);
   });
+
+  it("offers a hostname for every service only on a copy that has one, and links the copy's hostnames", async () => {
+    const user = userEvent.setup();
+    const qa = { pattern: "feature/*", docker_network: "qa-net", hostname_template: "{branch}.example.com", port: 80 };
+    await renderSection({
+      ...stack,
+      branch_deploy_rules: [{ pattern: "main", docker_network: "prod-net", hostname_template: "app.example.com", port: 80 }, qa],
+      branch_deployments: [{ ...makeStack({ id: "s-x", name: "api-feature-x", branch: "feature/x" }), hostnames: ["x.example.com", "x-api.example.com"] }],
+    });
+    expect(screen.getByRole("link", { name: "x-api.example.com" })).toHaveAttribute("href", "https://x-api.example.com");
+    await user.click(screen.getByRole("switch"));
+    expect(patchedRules()[1]).toEqual({ ...qa, expose_all: true });
+  });
 });

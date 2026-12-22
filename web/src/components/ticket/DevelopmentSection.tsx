@@ -8,6 +8,7 @@ import { FormInput } from "@/components/FormInput";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { microheaderClass } from "@/components/Microheader";
+import { PreviewLink } from "@/components/ticket/PreviewLink";
 import { RepoLinksRow } from "@/components/ticket/RepoLinksRow";
 import { menuItemClass } from "@/components/ticket/ticketFormPillStyles";
 import { Button } from "@/components/ui/button";
@@ -157,6 +158,7 @@ export const DevelopmentSection = ({ ticketId }: DevelopmentSectionProps) => {
           )}
 
           {!hasLinks && <p className="px-2 text-xs text-muted-foreground">No branches or PRs linked yet.</p>}
+          {branches.length > 0 && <PreviewLink ticketId={ticketId} />}
           {hasLinks && (
             <ul className="flex flex-col">
               {groupLinksByRepo({ prs, branches }).map((links) => (

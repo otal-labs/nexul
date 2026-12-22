@@ -39,9 +39,20 @@ type GatewayLookup interface {
 	NetworkHasGateway(ctx context.Context, dockerNetwork string) (bool, error)
 }
 
-// ExposureManager is the dns seam for exposing/unexposing a hostname; EnsureExposure must be idempotent, not additive.
+// HostnameRoute sends a hostname to a port of one of a stack's containers.
+type HostnameRoute struct {
+	Hostname    string
+	ContainerID string
+	Port        int
+}
+
+// ExposureManager is the dns seam for exposing/unexposing a stack's hostnames.
 type ExposureManager interface {
-	EnsureExposure(ctx context.Context, hostname string, stack *Stack, port int, dockerNetwork string) error
+	// EnsureExposures routes each of want, the branch rule's own hostname first, through dockerNetwork's gateway. It must be
+	// idempotent, and replaces the rule's earlier hostname, not one a person added.
+	EnsureExposures(ctx context.Context, stack *Stack, dockerNetwork string, want []HostnameRoute) error
+	// HostnamesOf lists the hostnames routed to a stack, oldest first.
+	HostnamesOf(ctx context.Context, stackID string) ([]HostnameRoute, error)
 	// RemoveExposures releases every hostname routed to a stack, whose containers these are; it can hold several.
 	RemoveExposures(ctx context.Context, stack *Stack, containers []*Container) error
 }
@@ -775,6 +786,29 @@ func (s *Service) ListBranchDeployments(ctx context.Context, baseStackID string)
 		return nil, fmt.Errorf("list branch deployments for %s: %w", baseStackID, err)
 	}
 	return readable, nil
+}
+
+// BranchDeployment is a copy of a stack with the hostnames that reach it, the rule's own first.
+type BranchDeployment struct {
+	*Stack
+	Hostnames []string `json:"hostnames,omitempty"`
+}
+
+// BranchDeploymentsWithHostnames is ListBranchDeployments with each copy's hostnames.
+func (s *Service) BranchDeploymentsWithHostnames(ctx context.Context, baseStackID string) ([]BranchDeployment, error) {
+	copies, err := s.ListBranchDeployments(ctx, baseStackID)
+	if err != nil {
+		return nil, err
+	}
+	hostnames, err := s.hostnamesByStack(ctx, copies)
+	if err != nil {
+		return nil, fmt.Errorf("hostnames of the branch deployments of %s: %w", baseStackID, err)
+	}
+	out := make([]BranchDeployment, len(copies))
+	for i, c := range copies {
+		out[i] = BranchDeployment{Stack: c, Hostnames: hostnames[c.ID]}
+	}
+	return out, nil
 }
 
 // UpdateStack validates and persists a definition change and publishes stack.updated via the outbox.
