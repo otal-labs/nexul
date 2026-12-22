@@ -1,0 +1,198 @@
+# What each GET route and read-only tool adds per row of every table: statements, then rows the database hands back
+# (read_cost_test.go). "n/workspace" would be the statements it adds per workspace the caller belongs to, which no read
+# should. A read not listed costs the same at any size. A number may only go down. "answers <status>" is a read the test
+# server cannot answer, "uncalled" one that would ask another server.
+GET /api/attachments 0 2 # answers the ticket's files; reads the ticket's labels without answering them
+GET /api/attachments/{id} 0 1 # reads the ticket's labels without answering them
+GET /api/attachments/{id}/trace answers 400 # the file is no Playwright trace
+GET /api/auth/access-review 0 1 # answers every access token
+GET /api/auth/accounts 0 2 # answers every account
+GET /api/auth/members 0 1 # answers the allowlist
+GET /api/auth/oauth/authorize answers 400 # no OAuth client asked
+GET /api/auth/passkeys 0 1 # answers the person's passkeys
+GET /api/auth/sessions 0 1 # answers the person's sessions
+GET /api/automation-hosts 0 1 # answers the automation hosts
+GET /api/automation-hosts/self/assignments answers 401 # an automation host's token only
+GET /api/automation-hosts/self/workspace answers 401 # an automation host's token only
+GET /api/automation-secrets 0 1 # answers the workspace's automation secrets
+GET /api/automations 0 2 # answers each automation's health and the workspace's automations
+GET /api/automations/{id} 0 1 # reads the workspace's automation secrets without answering them
+GET /api/automations/{id}/history 0 1 # answers the automation's versions
+GET /api/automations/{id}/versions 0 1 # answers the automation's versions
+GET /api/booking-pages/{slug} 0 14 # reads every member's roles, the workspace's members, those meetings' invitees, the meetings in the window and the moved dates of repeating meetings without answering them
+GET /api/botwebhooks/media answers 404 # no message carries media
+GET /api/botwebhooks/{id}/avatar answers 404 # the bot has no picture
+GET /api/branding/logo answers 404 # no logo uploaded
+GET /api/calendar-feeds/{file} answers 404 # a feed's secret file name only
+GET /api/categories 0 1 # answers the project's categories
+GET /api/chat/conversations 0 6 # reads the caller's channels and direct messages and those conversations' people without answering them; reads the workspace's projects to find the ones the caller sees
+GET /api/chat/tickets/thread-status 0 1 # answers which of the project's tickets have a thread
+GET /api/chat/tickets/{ticketID}/notes 0 1 # reads the ticket's labels without answering them
+GET /api/connectors/{id}/oauth/start answers 404 # no connector has an app registered
+GET /api/conversations/{id}/botwebhooks 1 2 # answers the conversation's bots; a statement per bot for the instance settings
+GET /api/deploys 0 2 # reads the workspace's projects to find the ones the caller sees
+GET /api/deploys/{id}/log 0 1 # answers the deploy's log lines
+GET /api/dns/exposures 0 1 # answers the exposures
+GET /api/dns/gateways 0 1 # answers the gateways
+GET /api/dns/resolve uncalled # asks another server
+GET /api/dns/service-hostnames 0 1 # answers the service hostnames
+GET /api/dns/trials 0 1 # answers the open DNS trials
+GET /api/dns/tunnels 0 1 # answers the tunnels
+GET /api/dns/tunnels/{tunnelID}/status answers 503 # Cloudflare is not connected
+GET /api/dns/zones answers 503 # Cloudflare is not connected
+GET /api/dns/zones/{zoneID}/records answers 503 # Cloudflare is not connected
+GET /api/dns/zones/{zoneID}/records/{recordID}/propagation answers 503 # Cloudflare is not connected
+GET /api/docs 0 2 # answers every doc of the project
+GET /api/docs/folders 0 4 # reads every doc of the project without answering them; reads the workspace's projects to find the ones the caller sees
+GET /api/docs/search 1 0 # two statements per hit of a page of 20: where the doc sits and the rules above it
+GET /api/docs/trash 0 2 # reads the workspace's projects to find the ones the caller sees
+GET /api/docs/{id}/change-requests 0 1 # answers the doc's open suggestions
+GET /api/docs/{id}/clarification 0 4 # answers the doc's clarification questions and the doc's clarification rounds; reads the workspace's plays without answering them
+GET /api/docs/{id}/history 0 1 # answers the doc's versions
+GET /api/docs/{id}/versions 0 1 # answers the doc's versions
+GET /api/docs/{id}/watchers 0 1 # answers the doc's watchers
+GET /api/exports/{id}/download answers 404 # no export file on disk
+GET /api/heartbeats/{token} answers 204 # a check's ping, which answers nothing
+GET /api/instance/logs answers 400 # the test server keeps no logs
+GET /api/instance/sso/moves 0 2 # answers the accounts still on the other single sign-on protocol, with the ones expected to move
+GET /api/integrations 0 1 # answers the installed integrations
+GET /api/invitations 0 1 # reads the invitation's workspaces and roles without answering them
+GET /api/machines 0 2 # answers the machines
+GET /api/machines/deployable 0 2 # answers the machines
+GET /api/machines/{id}/commands 0 1 # reads the machines without answering them
+GET /api/machines/{id}/metrics 0 1 # reads the machines without answering them
+GET /api/me/welcome 0 1 # reads the welcome step states without answering them
+GET /api/meetings/{id} 0 1 # answers the meeting's invitees
+GET /api/memories 0 1 # answers the project's memories
+GET /api/memories/interview-answers 0 1 # answers the project's interview answers
+GET /api/memories/interview-sources 0 1 # answers the project's interview sources
+GET /api/memories/{id}/history 0 1 # answers the memory's versions
+GET /api/mentions/search 0 8 # reads every account's sign-ins, every account, every member's roles and the workspace's members without answering them
+GET /api/notifications 0 6 # reads every member's roles and the workspace's members without answering them; reads the workspace's projects to find the ones the caller sees
+GET /api/notifications/unread-count 0 2 # reads the workspace's projects to find the ones the caller sees
+GET /api/pairing/computers 1 2 # answers the caller's computers; a statement per computer for its runner
+GET /api/pairing/computers/{id}/containers answers 409 # no live computer to ask
+GET /api/pairing/computers/{id}/containers/{name}/logs answers 409 # no live computer to ask
+GET /api/pairing/computers/{id}/projects uncalled # asks another server
+GET /api/pairing/computers/{id}/providers uncalled # asks another server
+GET /api/pairing/computers/{id}/runner/logs answers 503 # no live computer to ask
+GET /api/pairing/computers/{id}/tunnel/status answers 410 # retired
+GET /api/pairing/computers/{id}/tunnel/token answers 410 # retired
+GET /api/pairing/projects 3 7 # answers the caller's checkouts; three statements per project they are in: the project and its two layers of rules
+GET /api/pairing/projects/{id} 0 3 # answers the caller's checkouts of the project
+GET /api/pairing/projects/{id}/placement 2 5 # reads the caller's computers, the caller's checkouts of the project and the project's repositories without answering them; two statements per checkout
+GET /api/pairing/resolve 2 5 # reads the caller's computers, the caller's checkouts of the project and the project's repositories without answering them; two statements per checkout
+GET /api/people/{userID}/avatar answers 404 # no picture uploaded
+GET /api/permissions/users 0 2 # answers every account
+GET /api/plays/queue 0 3 # reads the ticket's labels and the ticket's pull requests without answering them
+GET /api/plays/queued 0 2 # reads the workspace's projects to find the ones the caller sees
+GET /api/plays/runs 0 1 # answers every run on the ticket
+GET /api/plays/runs/{trailID} 0 1 # answers the memories the run read
+GET /api/plays/sweeps/{sweepID} 1 1 # answers the sweep's items; a statement per item for its ticket
+GET /api/plays/{id}/history 0 1 # answers the play's versions and changes
+GET /api/plays/{id}/versions/{n} 0 1 # answers the play's versions
+GET /api/projects 0 4 # answers the workspace's projects
+GET /api/projects/{id}/ci-tests answers 404 # no CI report names the test
+GET /api/projects/{id}/detail 0 11 # answers the project's categories, the project's issue syncs, the project's label colours, the project's repositories, the project's label names, the project's secret scans, the project's saved views and a page of 100 releases; reads each repository's open secret findings and every doc of the project without answering them; reads the workspace's projects to find the ones the caller sees
+GET /api/projects/{id}/feedback-board 0 1 # answers a page of 200 feedback requests
+GET /api/projects/{id}/issue-sync 0 1 # answers the project's issue syncs
+GET /api/projects/{id}/repos 0 1 # answers the project's repositories
+GET /api/projects/{id}/secret-scans 0 2 # answers the project's secret scans; reads each repository's open secret findings without answering them
+GET /api/projects/{id}/shipped 0 2 # reads the workspace's projects to find the ones the caller sees
+GET /api/projects/{id}/status-page 0 1 # reads at most 200 outages without answering them
+GET /api/projects/{id}/ticket-counts 0 1 # answers a count per label
+GET /api/projects/{projectID}/people 0 6 # answers every account's sign-ins and the project's people; reads every account without answering them
+GET /api/releases/{id}/tickets 0 4 # answers the linked pull requests; reads the labels of the tickets listed without answering them; reads the workspace's projects to find the ones the caller sees
+GET /api/repos/{owner}/{repo} answers 404 # no GitHub token
+GET /api/repos/{owner}/{repo}/change-context answers 404 # no GitHub token
+GET /api/repos/{owner}/{repo}/prs answers 404 # no GitHub token
+GET /api/repos/{owner}/{repo}/prs/{number} answers 404 # no GitHub token
+GET /api/repositories uncalled # asks another server
+GET /api/repositories/install-url answers 404 # no GitHub App registered
+GET /api/repositories/installations uncalled # asks another server
+GET /api/reviews 0 2 # answers the review's checks; reads the ticket's labels without answering them
+GET /api/reviews/{id} 0 1 # answers the review's checks
+GET /api/runners 0 2 # answers the runners; reads the machines without answering them
+GET /api/runners/commands/{jobID} 0 1 # reads the machines without answering them
+GET /api/runners/computer-steps/{token} answers 404 # a one-time link only
+GET /api/runners/download/{target} answers 401 # a runner's token only
+GET /api/runners/latest-version uncalled # asks another server
+GET /api/runners/streams/{id} answers 401 # a runner's token only
+GET /api/search 0 9 # reads each automation's health, the workspace's automations, the workspace's text channels, their people, the title of every memory of the workspace and every stack in reach without answering them; reads the workspace's projects to find the ones the caller sees
+GET /api/stacks 0 3 # answers every stack in reach; reads the workspace's projects to find the ones the caller sees
+GET /api/stacks/catalog 0 4 # answers every stack in reach; reads the workspace's projects to find the ones the caller sees
+GET /api/stacks/{id} 0 2 # answers the stack's open outages
+GET /api/stacks/{id}/checks 0 4 # answers the stack's checks; reads the stack's containers, the exposures and the gateways without answering them
+GET /api/stacks/{id}/requests 0 3 # reads the stack's containers, the exposures and the gateways without answering them
+GET /api/stacks/{id}/services 0 1 # answers the stack's containers
+GET /api/stacks/{id}/services/{name}/logs answers 409 # no live runner to ask
+GET /api/team 0 15 # answers every account's sign-ins, every member's welcome steps, every membership, every role, every workspace, the people in a project, the people with GitHub linked and every account; reads the welcome step states without answering them
+GET /api/templates 0 1 # reads the instance's templates without answering them
+GET /api/ticket-views 0 1 # answers the project's saved views
+GET /api/tickets 0 3 # answers the labels of the project's tickets and every ticket of the project
+GET /api/tickets/blockers 0 4 # answers every blocker still open; reads the workspace's projects to find the ones the caller sees
+GET /api/tickets/due 0 3 # answers the tickets due in the window; reads the workspace's projects to find the ones the caller sees
+GET /api/tickets/labels 0 2 # answers the project's label colours and the project's label names
+GET /api/tickets/lanes 0 2 # reads the workspace's projects to find the ones the caller sees
+GET /api/tickets/search 1 1 # two statements per hit of a page of 20: the ticket and its labels
+GET /api/tickets/sub-progress 0 2 # reads the workspace's projects to find the ones the caller sees
+GET /api/tickets/{id} 0 1 # answers the ticket's labels
+GET /api/tickets/{id}/evidence 0 4 # answers the linked pull requests and the ticket's last 100 test results; reads the review's checks, the ticket's branches and the ticket's labels without answering them
+GET /api/tickets/{id}/history 0 2 # answers the ticket's description versions; reads the ticket's labels without answering them
+GET /api/tickets/{id}/labels 0 2 # answers the ticket's labels
+GET /api/tickets/{id}/links 0 3 # answers the ticket's branches and the ticket's pull requests; reads the ticket's labels without answering them
+GET /api/tickets/{id}/release 0 1 # reads the ticket's labels without answering them
+GET /api/tickets/{id}/test-target 0 3 # reads the project's stacks, the ticket's branches and the ticket's labels without answering them
+GET /api/tickets/{id}/ticket-links 0 3 # reads the ticket's labels and the ticket's links without answering them
+GET /api/tickets/{id}/versions/{version} 0 1 # reads the ticket's labels without answering them
+GET /api/topology 1 6 # reads the exposures, the gateways and the workspace's stacks without answering them; reads the workspace's projects to find the ones the caller sees; a statement per stack for its containers
+GET /api/workspaces/{workspaceID}/access 0 8 # answers the workspace's channels, the workspace's projects and the workspace's roles; reads the workspace's members without answering them; reads the workspace's projects to find the ones the caller sees
+GET /api/workspaces/{workspaceID}/me 0 2 # reads the workspace's projects to find the ones the caller sees
+GET /api/workspaces/{workspaceID}/meetings 0 10 # answers those meetings' invitees, the meetings in the window and the moved dates of repeating meetings
+GET /api/workspaces/{workspaceID}/members 2 7 # answers the open invites and the workspace's members; reads every member's roles without answering them; a statement per member for the account
+GET /api/workspaces/{workspaceID}/notification-destinations 1 2 # answers the workspace's destinations; a statement per destination for the account
+GET /api/workspaces/{workspaceID}/people 0 8 # answers every account's sign-ins and the workspace's members; reads every account and every member's roles without answering them
+GET /api/workspaces/{workspaceID}/plays 0 6 # answers the plays' schedules and the workspace's plays; reads the workspace's projects to find the ones the caller sees
+GET /api/workspaces/{workspaceID}/plays/applicable 0 2 # reads the workspace's plays without answering them
+GET /api/workspaces/{workspaceID}/plays/{playID}/stats 0 2 # reads the workspace's projects to find the ones the caller sees
+GET /api/workspaces/{workspaceID}/roles 0 2 # answers the workspace's roles
+tool account_get 0 1 # reads the welcome step states without answering them
+tool account_list 0 15 # pages in Go over every account's sign-ins, every member's welcome steps, every membership, every role, every workspace, the people in a project, the people with GitHub linked, every account and the welcome step states
+tool attachment_get 0 1 # reads the ticket's labels without answering them
+tool automation_list 0 2 # pages in Go over each automation's health and the workspace's automations
+tool botwebhook_list 1 2 # pages in Go over the conversation's bots; a statement per bot for the instance settings
+tool computer_list 6 5 # answers the caller's computers; six statements per computer: the row twice, its runner, token, setups and last setup turn
+tool conversation_list 0 6 # reads the caller's channels and direct messages and those conversations' people without answering them; reads the workspace's projects to find the ones the caller sees
+tool deploy_list 0 2 # reads the workspace's projects to find the ones the caller sees
+tool dns_record_list uncalled # asks another server
+tool dns_tunnel_list 0 1 # pages in Go over the tunnels
+tool dns_zone_list uncalled # asks another server
+tool doc_get 0 6 # answers the doc's clarification questions, the doc's clarification rounds, the doc's versions and the doc's watchers; reads the workspace's plays without answering them
+tool doc_list 0 2 # reads the workspace's projects to find the ones the caller sees
+tool exposure_list 0 1 # pages in Go over the exposures
+tool gateway_list 0 1 # pages in Go over the gateways
+tool invitation_list 0 1 # reads the invitation's workspaces and roles without answering them
+tool machine_discover uncalled # asks another server
+tool machine_list 0 5 # answers the automation hosts, the machines and the runners
+tool meeting_list 0 6 # answers those meetings' invitees and the moved dates of repeating meetings
+tool memory_get 0 1 # reads the memory's versions without answering them
+tool mention_search 0 8 # reads every account's sign-ins, every account, every member's roles and the workspace's members without answering them
+tool notification_list 0 2 # reads the workspace's projects to find the ones the caller sees
+tool play_list 0 4 # pages in Go over the workspace's plays; reads the workspace's projects to find the ones the caller sees
+tool project_get 0 11 # answers each repository's open secret findings, the project's categories, the project's issue syncs, the project's label colours, the project's repositories, the project's label names, the project's secret scans, the project's saved views, a page of 100 releases and every doc of the project; reads the workspace's projects to find the ones the caller sees
+tool project_list 0 4 # pages in Go over the workspace's projects
+tool pull_request_get uncalled # asks another server
+tool pull_request_list uncalled # asks another server
+tool repository_list uncalled # asks another server
+tool repository_scan uncalled # asks another server
+tool stack_get 0 10 # answers the stack's containers, the exposures, the gateways, the stack's open outages and the stack's checks
+tool stack_list 0 4 # pages in Go over every stack in reach; reads the workspace's projects to find the ones the caller sees
+tool ticket_get 0 19 # answers the project's categories, the review's checks, the project's stacks, the ticket's branches, the ticket's description versions, the ticket's labels, the ticket's links, the linked pull requests, the ticket's pull requests and the ticket's last 100 test results
+tool ticket_list 0 5 # answers the labels of the tickets listed; reads the project's categories without answering them; reads the workspace's projects to find the ones the caller sees
+tool topology_get 1 6 # reads the exposures, the gateways and the workspace's stacks without answering them; reads the workspace's projects to find the ones the caller sees; a statement per stack for its containers
+tool trail_list 0 2 # reads the workspace's projects to find the ones the caller sees
+tool automation_list:id 0 1 # reads the workspace's automation secrets without answering them
+tool machine_list:id 0 5 # reads every machine, runner and automation host to answer one machine
+tool play_list:id 0 3 # answers the play's changes; reads the workspace's projects to find the ones the caller sees
+tool trail_list:id 0 1 # answers the memories the run read
+tool workspace_list:id 0 10 # answers the workspace's members and roles; reads every account and its sign-ins to name the members

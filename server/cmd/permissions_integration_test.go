@@ -228,8 +228,14 @@ func seedPermFixture(t *testing.T, db *sql.DB, svc *coreServices, store *storage
 		}
 		require.NoError(t, store.Roles.Create(ctx, r))
 	}
-	for user, role := range map[string]string{uOwner: "role-owner", uReader: "role-reader", uWriter: "role-writer", uPlain: "role-plain", uOverwrite: "role-plain",
-		uSteward: "role-steward", uClerk: "role-clerk", uManager: "role-manager", uCloner: "role-cloner", uEditor: "role-editor", uCopier: "role-copier"} {
+	roleOf := map[string]string{uOwner: "role-owner", uReader: "role-reader", uWriter: "role-writer", uPlain: "role-plain", uOverwrite: "role-plain",
+		uSteward: "role-steward", uClerk: "role-clerk", uManager: "role-manager", uCloner: "role-cloner", uEditor: "role-editor", uCopier: "role-copier"}
+	// In one order, so the newest member is the same one every run.
+	for _, user := range people {
+		role, ok := roleOf[user]
+		if !ok {
+			continue
+		}
 		require.NoError(t, store.WorkspaceMembers.AddMember(ctx, &tenancy.Member{UserID: user, WorkspaceID: "workspace-default", RoleID: role, CreatedAt: now}))
 	}
 	// What once was Team's per-person allow is now a rule naming them on the project, which carries no instance area.

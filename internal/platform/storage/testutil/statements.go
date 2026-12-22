@@ -14,6 +14,7 @@ import (
 // Statements counts what reaches the driver, so a guard can pin a query count, how many values a query binds, or how
 // many rows the queries handed back.
 type Statements struct {
+	only    atomic.Bool
 	n       atomic.Int64
 	rows    atomic.Int64
 	bytes   atomic.Int64
@@ -107,6 +108,22 @@ func (s *Statements) record(query string, args []driver.NamedValue) error {
 	return nil
 }
 
+type countedKey struct{}
+
+// Counted marks ctx for a Statements told CountOnly.
+func Counted(ctx context.Context) context.Context { return context.WithValue(ctx, countedKey{}, true) }
+
+// CountOnly counts nothing but statements run under a Counted context, so a server's background loops add none.
+func (s *Statements) CountOnly() { s.only.Store(true) }
+
+// of is where a statement run under ctx is counted: s, or nowhere anyone reads.
+func (s *Statements) of(ctx context.Context) *Statements {
+	if s.only.Load() && ctx.Value(countedKey{}) == nil {
+		return &Statements{}
+	}
+	return s
+}
+
 // OpenCounted opens a database through inner, recording every statement it runs.
 func OpenCounted(inner driver.Connector) (*sql.DB, *Statements) {
 	st := &Statements{}
@@ -134,18 +151,19 @@ type countingConn struct {
 }
 
 func (c countingConn) QueryContext(ctx context.Context, q string, a []driver.NamedValue) (driver.Rows, error) {
-	if err := c.st.record(q, a); err != nil {
+	st := c.st.of(ctx)
+	if err := st.record(q, a); err != nil {
 		return nil, err
 	}
 	rows, err := c.Conn.(driver.QueryerContext).QueryContext(ctx, q, a)
 	if err != nil {
 		return nil, err
 	}
-	return countingRows{rows, c.st}, nil
+	return countingRows{rows, st}, nil
 }
 
 func (c countingConn) ExecContext(ctx context.Context, q string, a []driver.NamedValue) (driver.Result, error) {
-	if err := c.st.record(q, a); err != nil {
+	if err := c.st.of(ctx).record(q, a); err != nil {
 		return nil, err
 	}
 	return c.Conn.(driver.ExecerContext).ExecContext(ctx, q, a)
@@ -176,18 +194,19 @@ type countingStmt struct {
 }
 
 func (s countingStmt) QueryContext(ctx context.Context, a []driver.NamedValue) (driver.Rows, error) {
-	if err := s.st.record(s.q, a); err != nil {
+	st := s.st.of(ctx)
+	if err := st.record(s.q, a); err != nil {
 		return nil, err
 	}
 	rows, err := s.Stmt.(driver.StmtQueryContext).QueryContext(ctx, a)
 	if err != nil {
 		return nil, err
 	}
-	return countingRows{rows, s.st}, nil
+	return countingRows{rows, st}, nil
 }
 
 func (s countingStmt) ExecContext(ctx context.Context, a []driver.NamedValue) (driver.Result, error) {
-	if err := s.st.record(s.q, a); err != nil {
+	if err := s.st.of(ctx).record(s.q, a); err != nil {
 		return nil, err
 	}
 	return s.Stmt.(driver.StmtExecContext).ExecContext(ctx, a)
