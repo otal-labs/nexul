@@ -35,6 +35,17 @@ it.each([
   expect(await screen.findByText(text)).toBeInTheDocument();
 });
 
+it("says it couldn't load instead of showing that nobody is on call", async () => {
+  mocks.get.mockRejectedValue(new Error("down"));
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ProjectOnCallCard projectId="p-1" />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("Couldn't load who is on call.")).toBeInTheDocument();
+  expect(screen.queryByText("Nobody")).not.toBeInTheDocument();
+});
+
 it("shows who is on call, but no way to change it, to someone who only reads the stacks", async () => {
   mocks.state["stacks:write"] = "hidden";
   show({ role_id: "r-ops", role: "Ops", on_now: "alice" });
