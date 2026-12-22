@@ -671,17 +671,20 @@ func (s *Service) ListTeam(ctx context.Context, actorID string) (*Team, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list workspaces: %w", err)
 	}
-	memberships, err := s.members.ListAllMemberships(ctx)
+	visible, err := s.visibleWorkspaces(ctx, actorID, workspaces, everyone)
 	if err != nil {
-		return nil, fmt.Errorf("list memberships: %w", err)
+		return nil, err
 	}
-	visible := s.visibleWorkspaces(ctx, actorID, workspaces, memberships, everyone)
 	if len(visible) == 0 && !everyone {
 		return nil, fmt.Errorf("%w: accounts:read or members:write in a workspace required", apperrs.ErrForbidden)
 	}
 	accounts, err := s.accounts.ListAccounts(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list accounts: %w", err)
+	}
+	memberships, err := s.members.ListAllMemberships(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list memberships: %w", err)
 	}
 	online, seen, err := s.accounts.Presence(ctx)
 	if err != nil {
@@ -703,21 +706,19 @@ func (s *Service) ListTeam(ctx context.Context, actorID string) (*Team, error) {
 
 // visibleWorkspaces is workspaces as actorID may see them, every one when everyone, each marked with whether they manage
 // its members. Reading every account is not managing a workspace (ADR 0024): each one they are in answers for itself.
-func (s *Service) visibleWorkspaces(ctx context.Context, actorID string, workspaces []*TeamWorkspace, memberships []*TeamMembership, everyone bool) []*TeamWorkspace {
-	mine := map[string]bool{}
-	for _, m := range memberships {
-		if m.UserID == actorID {
-			mine[m.WorkspaceID] = true
-		}
+func (s *Service) visibleWorkspaces(ctx context.Context, actorID string, workspaces []*TeamWorkspace, everyone bool) ([]*TeamWorkspace, error) {
+	mine, err := s.perm.WorkspacesOf(ctx, actorID)
+	if err != nil {
+		return nil, err
 	}
 	visible := make([]*TeamWorkspace, 0, len(workspaces))
 	for _, w := range workspaces {
-		w.CanManageMembers = mine[w.ID] && s.requireManageWorkspaceMembers(ctx, actorID, w.ID) == nil
+		w.CanManageMembers = slices.Contains(mine, w.ID) && s.requireManageWorkspaceMembers(ctx, actorID, w.ID) == nil
 		if everyone || w.CanManageMembers {
 			visible = append(visible, w)
 		}
 	}
-	return visible
+	return visible, nil
 }
 
 // addProgress gives each person their Welcome wizard progress and how they joined, read once for the whole list.

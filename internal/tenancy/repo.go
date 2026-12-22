@@ -81,9 +81,10 @@ type RoleGate interface {
 }
 
 // PermissionGate answers instance-level checks without tenancy importing access (ADR 0017): whether userID holds
-// action in any workspace they belong to (ADR 0087).
+// action in any workspace they belong to (ADR 0087), and which those are.
 type PermissionGate interface {
 	HoldsAnywhere(ctx context.Context, userID string, action permissions.Action) (bool, error)
+	WorkspacesOf(ctx context.Context, userID string) ([]string, error)
 }
 
 // RoleNameGate resolves a role's display name without tenancy importing roles (ADR 0017).

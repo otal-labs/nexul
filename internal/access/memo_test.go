@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -318,6 +319,35 @@ func TestMemo_WhatAPersonHoldsOutlivesACommitElsewhereAndEndsAtOneToItsTables(t 
 	people.Notify()
 	check()
 	assert.Equal(t, 2, roles.reads, "a commit that wrote one")
+}
+
+// oneIn is a person in n workspaces.
+type oneIn struct {
+	Scopes
+	n int
+}
+
+func (o oneIn) WorkspaceIDsForUser(context.Context, string) ([]string, error) {
+	ids := make([]string, o.n)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("ws-%d", i)
+	}
+	return ids, nil
+}
+
+// Once a person's workspaces are in the memo, asking for them walks none of them, however many there are.
+func TestMemo_WorkspacesKeptCostTheSameAtAnyNumber(t *testing.T) {
+	cost := func(n int) float64 {
+		s, _ := projectsFixture(t)
+		s.SetScopes(oneIn{n: n})
+		ctx := WithMemo(t.Context(), s.NewMemo())
+		return testing.AllocsPerRun(100, func() {
+			ids, err := s.WorkspacesOf(ctx, "team")
+			require.NoError(t, err)
+			require.Len(t, ids, n)
+		})
+	}
+	assert.InDelta(t, cost(2), cost(90), 0)
 }
 
 func TestMemo_ForgetDropsOnePersonsAnswersAndNobodyElses(t *testing.T) {

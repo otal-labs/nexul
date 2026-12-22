@@ -25,6 +25,7 @@ import (
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/mcp/composite"
 	"github.com/otal-labs/nexul/internal/memories"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/paging"
@@ -1049,6 +1050,64 @@ func TestStatements_TeamListCostsTheSameForAnyNumberOfPeople(t *testing.T) {
 	assert.Equal(t, cost(2), cost(40))
 }
 
+// hookedRoles runs after once, when a person's roles in all their workspaces were read and before anyone uses them.
+type hookedRoles struct {
+	access.RoleResolver
+	after func()
+}
+
+func (h *hookedRoles) MemberRolesIn(ctx context.Context, userID string, workspaceIDs []string) (map[string]access.RoleInfo, error) {
+	got, err := h.RoleResolver.MemberRolesIn(ctx, userID, workspaceIDs)
+	if run := h.after; run != nil {
+		h.after = nil
+		run()
+	}
+	return got, err
+}
+
+// A role lost between the read ahead and the check that uses it gives nothing, in that check or the next on the memo.
+func TestAccessMemo_ARoleLostRightAfterTheReadAheadGivesNothing(t *testing.T) {
+	t.Parallel()
+	checks := map[string]func(ctx context.Context, f permFixture) bool{
+		"an instance area": func(ctx context.Context, f permFixture) bool {
+			return f.svc.accessSvc.RequireArea(ctx, "accounts", permissions.AccountsRead) == nil
+		},
+		"a role held": func(ctx context.Context, f permFixture) bool {
+			held, err := f.svc.accessSvc.HoldsRole(ctx, uPlain, "role-desk")
+			require.NoError(t, err)
+			return held
+		},
+		"the Team list": func(ctx context.Context, f permFixture) bool {
+			_, err := f.svc.tenancySvc.ListTeam(ctx, uPlain)
+			return err == nil
+		},
+	}
+	for name, check := range checks {
+		for _, lost := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, lost %v", name, lost), func(t *testing.T) {
+				t.Parallel()
+				f, now := newPermFixture(t), time.Now()
+				require.NoError(t, f.store.Workspaces.Create(t.Context(), &tenancy.Workspace{ID: "ws-b", Name: "B", Slug: "b", CreatedAt: now, UpdatedAt: now}))
+				require.NoError(t, f.store.Roles.Create(t.Context(), &roles.Role{ID: "role-desk", WorkspaceID: "ws-b", Name: "Desk", Permissions: grant("accounts:read"), CreatedAt: now, UpdatedAt: now}))
+				require.NoError(t, f.store.WorkspaceMembers.AddMember(t.Context(), &tenancy.Member{UserID: uPlain, WorkspaceID: "ws-b", RoleID: "role-desk", CreatedAt: now}))
+				hook := &hookedRoles{RoleResolver: f.store.WorkspaceMembers}
+				f.svc.accessSvc.SetRoles(hook)
+				read := false
+				hook.after = func() {
+					read = true
+					if lost {
+						require.NoError(t, f.store.WorkspaceMembers.ChangeRoles(context.Background(), "ws-b", uPlain, nil, []string{"role-desk"}))
+					}
+				}
+				ctx := access.WithMemo(identity.WithActor(context.Background(), identity.Actor{ID: uPlain}), f.svc.accessSvc.NewMemo())
+				assert.Equal(t, !lost, check(ctx, f), "the check the change landed in")
+				assert.True(t, read, "it read ahead")
+				assert.Equal(t, !lost, check(ctx, f), "the next one")
+			})
+		}
+	}
+}
+
 // TestStatements_TeamListCostsTheSameForAnyNumberOfWorkspaces: whether the viewer is in every workspace or in one, the
 // Team list reads their roles in all of them at once.
 func TestStatements_TeamListCostsTheSameForAnyNumberOfWorkspaces(t *testing.T) {
@@ -1081,6 +1140,30 @@ func TestStatements_TeamListCostsTheSameForAnyNumberOfWorkspaces(t *testing.T) {
 			assert.Equal(t, cost(2), cost(40))
 		})
 	}
+}
+
+// TestStatements_ARefusedTeamListReadsNoMemberships: someone who may not see the Team is refused before the instance's
+// memberships and accounts are read, at the same cost however many workspaces there are.
+func TestStatements_ARefusedTeamListReadsNoMemberships(t *testing.T) {
+	t.Parallel()
+	cost := func(n int) int64 {
+		f, st, _ := newCountedFixtureDB(t)
+		now := time.Now()
+		for i := range n {
+			id := fmt.Sprintf("ws-%d", i)
+			require.NoError(t, f.store.Workspaces.Create(t.Context(), &tenancy.Workspace{ID: id, Name: id, Slug: id, CreatedAt: now, UpdatedAt: now}))
+		}
+		ctx := access.WithMemo(identity.WithActor(context.Background(), identity.Actor{ID: uPlain}), f.svc.accessSvc.NewMemo())
+		st.Reset()
+		_, err := f.svc.tenancySvc.ListTeam(ctx, uPlain)
+		require.ErrorIs(t, err, apperrs.ErrForbidden)
+		for _, text := range st.Texts() {
+			assert.NotContains(t, text, "ListTeamMemberships")
+			assert.NotContains(t, text, "ListUsers")
+		}
+		return st.Count()
+	}
+	assert.Equal(t, cost(2), cost(40))
 }
 
 // TestStatements_MachineRulesCostTheSameAtAnyLength: rules for roles and a person on every machine cost a machine check,

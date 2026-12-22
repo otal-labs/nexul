@@ -256,18 +256,23 @@ func (s *Service) workspacesOf(ctx context.Context, userID string) ([]string, er
 	return s.memberWorkspaces(ctx, userID)
 }
 
-// memberWorkspaces is the workspaces userID belongs to, from the memo, with their roles in each read ahead; a view-as
-// request is held to its one workspace after the lookup, so the memoised list stays the person's own (ADR 0160).
+// memberWorkspaces is the workspaces userID belongs to, from the memo, with their roles in each read ahead when the list
+// is; a view-as request is held to its one workspace after the lookup, so the memoised list stays the person's own
+// (ADR 0160).
 func (s *Service) memberWorkspaces(ctx context.Context, userID string) ([]string, error) {
+	justRead := false
 	workspaceIDs, err := remember(ctx, membershipKey{userID}, func() ([]string, error) {
+		justRead = true
 		return s.scopes.WorkspaceIDsForUser(ctx, userID)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list workspaces of %s: %w", userID, err)
 	}
 	pinned, viewing := viewedWorkspace(ctx)
-	if !viewing {
+	if !viewing && justRead {
 		s.readRolesAhead(ctx, userID, workspaceIDs)
+	}
+	if !viewing {
 		return workspaceIDs, nil
 	}
 	return slices.DeleteFunc(slices.Clone(workspaceIDs), func(id string) bool { return id != pinned }), nil
