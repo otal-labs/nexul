@@ -16,6 +16,8 @@ Amended: the log is read in the order its rows committed, which is the outbox's 
 
 Amended: a server that lost power or its network closes nothing, and an idle automation sends nothing, so its connection stayed open for good with no event ever arriving. The server now sends a `ping` frame at least every 30 seconds and lists `"pings"` in its hello; an SDK that hears nothing for three such intervals, or gets no hello in that time, dials again. An SDK connected to a server that doesn't list it waits as before, and an older SDK ignores the frame. The SDK never answers one, because an older server closes a connection that sends a frame it doesn't know.
 
+Amended: only an automation that can still be handed an event holds back the event log's 45-day retention: one that runs (switched on, in a live workspace, its creator's account active) and is subscribed to something. That includes one whose host is away, since it resumes where it left off. One subscribed to nothing used to keep the cursor of its first connection, and with it every row since. While it is connected its cursor now moves along with the log, so when its code later subscribes to a topic it hears of it from then on. One that subscribes only after its host was away starts from its old cursor, so it may be handed up to 45 days of earlier events.
+
 An automation opens one outbound WebSocket to the instance, authenticated by
 its own scoped token, announces the subscriptions declared in its code, and
 receives events down that connection; run reports ride back up it. It is the

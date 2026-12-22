@@ -68,6 +68,19 @@ func TestDialinHandler_RareTopicCursorFollowsTheLog(t *testing.T) {
 	}
 }
 
+// An automation connected with no subscriptions can be handed nothing, so its cursor follows the log like a rare
+// topic's instead of keeping every row since it first connected.
+func TestDialinHandler_WithoutSubscriptions_ItsCursorFollowsTheLog(t *testing.T) {
+	setup := newDialinSetup(t)
+	setup.seedOtherTopicRows(t, 100)
+	setup.seedEvent(t, "n-newest", "chat.message.posted", `{}`, time.Now())
+	id, token := setup.enabledFromTheStartOfTheLog(t)
+
+	dialAnnounce(t, setup.wsURL(token), automations.Frame{Subscriptions: []string{}})
+
+	require.Eventually(t, func() bool { return setup.rowsPastCursor(t, id) == 1 }, 10*time.Second, 10*time.Millisecond)
+}
+
 // TestDialinHandler_MatchAfterManyOtherRows_DeliveredOnceAcrossAReconnect: the cursor skipping past rows that do not
 // match never skips one that does, including a row that commits later with a lower id in the same second as the
 // newest row, and a delivered event is not delivered again when the automation reconnects.
