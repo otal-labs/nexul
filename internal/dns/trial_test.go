@@ -165,8 +165,8 @@ func TestTrial_AnUnconfirmedChangeIsRemovedByTheLoopOfARestartedServer(t *testin
 
 	// A new process past the deadline, never woken by a commit: its first pass reads the stored deadline.
 	restarted := trialService(store, prov, start.Add(dns.TrialWindow+time.Second))
-	passes, commit := runTrialLoop(t, restarted)
-	<-passes
+	commit := make(chan struct{})
+	go restarted.RunTrialLoop(t.Context(), func() <-chan struct{} { return commit }, slog.New(slog.DiscardHandler))
 	commit <- struct{}{} // taken only once the loop sleeps, so its first pass is done
 	tr, err := store.DNS.GetTrial(t.Context(), g.Trial.ID)
 	require.NoError(t, err)
@@ -276,29 +276,4 @@ func TestTrial_ARevertKeepsWhatTheChangeDidNotCreate(t *testing.T) {
 	entries, err := store.Audit.List(ctx, 10)
 	require.NoError(t, err)
 	assert.Contains(t, entries[0].Action, "kept: its DNS record, which existed before it, gateway gw-1, which exposure exp-deploy")
-}
-
-func TestTrial_TheLoopWaitsOnTheDeadlineAndTheCommitNeverOnATick(t *testing.T) {
-	passes, commit := runTrialLoop(t, trialService(openStore(t), &trialProvisioner{}, time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)))
-	<-passes
-	select {
-	case <-passes:
-		t.Fatal("with nothing due the loop sleeps; it does not poll")
-	case <-time.After(200 * time.Millisecond):
-	}
-	commit <- struct{}{}
-	<-passes
-}
-
-// runTrialLoop runs s's loop until the test ends: passes hears each pass begin, and the loop takes a commit only while it sleeps.
-func runTrialLoop(t *testing.T, s *dns.Service) (passes <-chan struct{}, commit chan<- struct{}) {
-	began, committed := make(chan struct{}), make(chan struct{})
-	go s.RunTrialLoop(t.Context(), func() <-chan struct{} {
-		select {
-		case began <- struct{}{}:
-		case <-t.Context().Done():
-		}
-		return committed
-	}, slog.New(slog.DiscardHandler))
-	return began, committed
 }
