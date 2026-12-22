@@ -640,6 +640,23 @@ describe("requests a live frame sends", () => {
     expect(await requestsAfter("role.updated", { role_id: "r-9", workspace_id: "ws-2" })).toEqual(["/api/auth/me"]);
   });
 
+  it("rereads the viewer's own role alone when it is renamed, and every open read once it gives them less", async () => {
+    let mine = { role_name: "Client", roles: [{ id: "r-9", name: "Client", is_owner: false }], permissions: ["docs:read", "tickets:read"] };
+    const { requestsAfter } = await mountLive(
+      view(() => {
+        useFetchMe();
+        useFetchMyRole("ws-1");
+        useFetchStack("s-1");
+      }),
+      (url) => (url === "/api/workspaces/ws-1/me" ? mine : respond(url)),
+    );
+    const frame = { role_id: "r-9", workspace_id: "ws-1" };
+    mine = { ...mine, role_name: "Guest", roles: [{ id: "r-9", name: "Guest", is_owner: false }] };
+    expect((await requestsAfter("role.updated", frame)).sort()).toEqual(["/api/auth/me", "/api/workspaces/ws-1/me"]);
+    mine = { ...mine, permissions: ["docs:read"] };
+    expect(await requestsAfter("role.updated", frame)).toContain("/api/stacks/s-1");
+  });
+
   it("refetches only the viewer's own permissions when a rule for one of their roles changes", async () => {
     const { requestsAfter } = await mountLive(
       view(() => {
