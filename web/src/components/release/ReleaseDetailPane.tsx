@@ -7,6 +7,7 @@ import { ReleaseStateMark } from "@/components/release/ReleaseStateMark";
 import { PageHeader } from "@/components/PageHeader";
 import { useFetchRelease } from "@/hooks/ReleaseHooks";
 import type { Project } from "@/models/Project";
+import { isMissing } from "@/utils/isMissing";
 
 interface ReleaseDetailPaneProps {
   releaseId: string | undefined;
@@ -19,7 +20,7 @@ export const ReleaseDetailPane = ({ releaseId, project }: ReleaseDetailPaneProps
     <Container className="py-8 sm:pr-3.5">
       {isPending && <LoadingDisplay />}
       {error && <DetailErrorDisplay error={error} />}
-      {release && (
+      {release && !isMissing(error) && (
         <div className="mx-auto w-full max-w-5xl space-y-6">
           <PageHeader
             title={release.name}

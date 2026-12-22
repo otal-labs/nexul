@@ -6,6 +6,7 @@ import { EpisodeHeader } from "@/components/episode/EpisodeHeader";
 import { EpisodeTimelineList } from "@/components/episode/EpisodeTimelineList";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { useFetchEpisode } from "@/hooks/EpisodeHooks";
+import { isMissing } from "@/utils/isMissing";
 
 // One outage or error-rate episode as one story: its state, its ticket and the deploy before it, then what happened.
 export const EpisodePage = () => {
@@ -17,8 +18,8 @@ export const EpisodePage = () => {
     <Container className="@container py-8">
       {isPending && <LoadingDisplay />}
       {error && <DetailErrorDisplay error={error} />}
-      {first && <EpisodeHeader timeline={first} />}
-      {first && data && <EpisodeTimelineList timeline={first} pages={data.pages} hasOlder={hasNextPage} loadingOlder={isFetchingNextPage} onOlder={() => void fetchNextPage()} />}
+      {first && !isMissing(error) && <EpisodeHeader timeline={first} />}
+      {first && data && !isMissing(error) && <EpisodeTimelineList timeline={first} pages={data.pages} hasOlder={hasNextPage} loadingOlder={isFetchingNextPage} onOlder={() => void fetchNextPage()} />}
     </Container>
   );
 };

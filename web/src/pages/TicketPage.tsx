@@ -14,6 +14,7 @@ import {
 } from "@/hooks/TicketHooks";
 import { useTicketPageResolution } from "@/hooks/useTicketPageResolution";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { isMissing } from "@/utils/isMissing";
 
 interface TicketPageProps {
   /** Overrides the route param — used to embed a ticket's detail without navigating (e.g. Inbox's split view). */
@@ -41,7 +42,7 @@ export const TicketPage = ({ ticketId: ticketIdProp }: TicketPageProps = {}) => 
     <Container className={ticketPageLayout(embedded).container}>
       {!error && isPending && <TicketSkeleton embedded={embedded} />}
       {error && <DetailErrorDisplay error={error} embedded={embedded} />}
-      {data && !error && (
+      {data && !isMissing(error) && (
         <TicketPageBody
           ticket={data}
           project={project || undefined}

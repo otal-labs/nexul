@@ -11,6 +11,7 @@ import { useCreateTicketDialog } from "@/hooks/useCreateTicketDialog";
 import { useOpenDoc } from "@/hooks/useOpenDoc";
 import { usePermissionsDialog } from "@/hooks/usePermissionsDialog";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { isMissing } from "@/utils/isMissing";
 
 interface DocPageProps {
   /** Test seam: forwarded to the doc's collaboration session. */
@@ -33,7 +34,7 @@ export const DocPage = ({ wsFactory, docId: docIdProp }: DocPageProps = {}) => {
     <Container className="py-8">
       {isPending && <DocSkeleton />}
       {error && <DetailErrorDisplay error={error} embedded={docIdProp !== undefined} />}
-      {doc && !error && (
+      {doc && !isMissing(error) && (
         <DocDetail
           doc={doc}
           workspaceId={workspaceId}

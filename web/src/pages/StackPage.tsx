@@ -30,6 +30,7 @@ import { useFetchStack, useFetchStackDeploys, useFetchStackServices } from "@/ho
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import type { Container as StackContainer } from "@/models/Stack";
 import { projectSettingsPath, projectTokenById } from "@/models/Project";
+import { isMissing } from "@/utils/isMissing";
 
 // A run stack's one container: its observed image, else the declared one. A compose stack has no single image.
 const imageOf = (c: StackContainer | undefined): string | undefined => c?.image || c?.declared.image;
@@ -70,7 +71,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
     <Container className="py-8">
       {isPending && <LoadingDisplay />}
       {error && <DetailErrorDisplay error={error} />}
-      {stack && (
+      {stack && !isMissing(error) && (
         <div className="space-y-6">
           <StackHeaderSection stack={stack} rollbackTo={deploys?.rollback_to ?? undefined} image={image} />
           <StackSecretsChangedNotice stack={stack} image={image} />
