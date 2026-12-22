@@ -308,6 +308,7 @@ type updateComputerRequest struct {
 	ShellEnabled  *bool     `json:"shell_enabled"`
 	PlaysOff      *bool     `json:"plays_off"`
 	AutoPlaysOff  *bool     `json:"auto_plays_off"`
+	SkipWhenSpent *bool     `json:"skip_when_spent"`
 	Labels        *[]string `json:"labels"`
 }
 

@@ -30,7 +30,7 @@ interface ComputerSettingsCardProps {
   setup: ComputerSetup | undefined;
 }
 
-// What its owner lets the computer do and how much: three switches that save at once, runs at once (ADR 0166, the only
+// What its owner lets the computer do and how much: four switches that save at once, runs at once (ADR 0166, the only
 // limit on how much runs), the model each confirmed provider runs on (picked in the Set up step), where chats outside a
 // project run, and labels.
 export const ComputerSettingsCard = ({ computer, setup }: ComputerSettingsCardProps) => {
@@ -57,6 +57,13 @@ export const ComputerSettingsCard = ({ computer, setup }: ComputerSettingsCardPr
         checked={!computer.auto_plays_off}
         disabled={update.isPending}
         onChange={(on) => update.mutate({ auto_plays_off: !on })}
+      />
+      <SwitchRow
+        label="Skip when out of usage"
+        description="Runs go to your next computer until its limit resets"
+        checked={computer.skip_when_spent ?? false}
+        disabled={update.isPending}
+        onChange={(on) => update.mutate({ skip_when_spent: on })}
       />
       <SwitchRow
         label="Terminal"

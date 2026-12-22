@@ -2,19 +2,45 @@ import { ComputerFact } from "@/components/settings/ComputerFact";
 import { ComputerGitIdentityFact } from "@/components/settings/ComputerGitIdentityFact";
 import { ComputerToolFacts } from "@/components/settings/ComputerToolFacts";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
+import { useFetchHarnessProviders } from "@/hooks/PairingHooks";
+import { cn } from "@/lib/utils";
 import { formatBytes } from "@/models/Attachment";
-import { GITHUB_SIGN_IN, SIGN_IN, type ComputerFacts, type MissingProviderFacts, type ProviderFacts } from "@/models/ComputerFacts";
+import { GITHUB_SIGN_IN, SIGN_IN, type ComputerFacts, type MissingProviderFacts, type ProviderFacts, type UsageWindow } from "@/models/ComputerFacts";
 import type { Computer } from "@/models/Pairing";
-import { formatRelativeTime } from "@/utils/TimeUtility";
+import { formatAheadTime, formatRelativeTime } from "@/utils/TimeUtility";
 
 // Past this many, a computer's T3 Code projects end in a count, so the fold stays a glance.
 const SHOWN_PROJECTS = 5;
 
-interface ProviderFactLineProps {
-  provider: ProviderFacts;
+interface UsageWindowLineProps {
+  usage: UsageWindow;
 }
 
-const ProviderFactLine = ({ provider }: ProviderFactLineProps) => {
+const UsageWindowLine = ({ usage }: UsageWindowLineProps) => {
+  const used = Math.floor(usage.used_percent);
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
+      <span className="truncate text-muted-foreground" title={usage.label}>
+        {usage.label}
+      </span>
+      <span className="font-mono text-muted-foreground tabular-nums">
+        {used}% used{usage.resets_at && ` · resets ${formatAheadTime(usage.resets_at)}`}
+      </span>
+      <span role="meter" aria-label={`${usage.label} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={used} className="col-span-2 h-1 overflow-hidden rounded-full bg-muted">
+        <span className={cn("block h-full", used >= 100 ? "bg-warning" : "bg-foreground/60")} style={{ width: `${used}%` }} />
+      </span>
+    </li>
+  );
+};
+
+interface ProviderFactLineProps {
+  provider: ProviderFacts;
+  // What the computer answers now; undefined until it does, or while it is offline.
+  live: UsageWindow[] | undefined;
+}
+
+const ProviderFactLine = ({ provider, live }: ProviderFactLineProps) => {
+  const usage = live ?? provider.usage ?? [];
   const signIn = SIGN_IN[provider.sign_in];
   const models = `${provider.models.length} ${provider.models.length === 1 ? "model" : "models"}`;
   return (
@@ -23,6 +49,13 @@ const ProviderFactLine = ({ provider }: ProviderFactLineProps) => {
       <SettingsStatus tone={signIn.tone} detail={<span className="font-mono tabular-nums">{[provider.version, models].filter(Boolean).join(" · ")}</span>}>
         {signIn.text}
       </SettingsStatus>
+      {usage.length > 0 && (
+        <ul aria-label={`${provider.name} usage`} className="w-full space-y-2 py-1.5">
+          {usage.map((window) => (
+            <UsageWindowLine key={window.id} usage={window} />
+          ))}
+        </ul>
+      )}
     </li>
   );
 };
@@ -61,13 +94,14 @@ export const ComputerFactRows = ({ computer, facts, factsAt }: ComputerFactRowsP
   const github = facts.github_sign_in && GITHUB_SIGN_IN[facts.github_sign_in];
   const hidden = facts.projects.length - SHOWN_PROJECTS;
   const missing = facts.missing_providers ?? [];
+  const { data: live } = useFetchHarnessProviders(computer.runner?.connected ? computer.id : "");
   return (
     <>
       {(facts.providers.length > 0 || missing.length > 0) && (
         <ComputerFact label="Provider CLIs">
           <ul className="space-y-1">
             {facts.providers.map((provider) => (
-              <ProviderFactLine key={provider.id} provider={provider} />
+              <ProviderFactLine key={provider.id} provider={provider} live={live?.find((p) => p.id === provider.id)?.usage} />
             ))}
             {missing.map((provider) => (
               <MissingProviderFactLine key={provider.id} provider={provider} />

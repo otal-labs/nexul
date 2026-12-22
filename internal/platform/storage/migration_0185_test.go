@@ -53,6 +53,8 @@ func TestPairingRepo_AutoPlaysOffAndUnfinishedRoundTrip(t *testing.T) {
 
 	require.NoError(t, s.Pairing.SetComputerAutoPlaysOff(ctx, "u1", "c1", true, time.Now()))
 	require.ErrorIs(t, s.Pairing.SetComputerAutoPlaysOff(ctx, "u2", "c1", false, time.Now()), apperrs.ErrNotFound)
+	require.NoError(t, s.Pairing.SetComputerSkipWhenSpent(ctx, "u1", "c1", true, time.Now()))
+	require.ErrorIs(t, s.Pairing.SetComputerSkipWhenSpent(ctx, "u2", "c1", false, time.Now()), apperrs.ErrNotFound)
 
 	home, err := s.Pairing.GetComputer(ctx, "u1", "c1")
 	require.NoError(t, err)
@@ -62,4 +64,6 @@ func TestPairingRepo_AutoPlaysOffAndUnfinishedRoundTrip(t *testing.T) {
 	setup, err := s.Pairing.GetComputer(ctx, "u1", "c2")
 	require.NoError(t, err)
 	assert.True(t, setup.Unfinished)
+	assert.True(t, home.SkipWhenSpent)
+	assert.False(t, setup.SkipWhenSpent, "off until its owner switches it on")
 }

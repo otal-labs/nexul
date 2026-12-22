@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -20,7 +22,44 @@ type configProvider struct {
 	Auth         struct {
 		Status string `json:"status"`
 	} `json:"auth"`
-	Models []configModel `json:"models"`
+	Models      []configModel `json:"models"`
+	UsageLimits struct {
+		Windows []configUsageWindow `json:"windows"`
+	} `json:"usageLimits"`
+}
+
+type configUsageWindow struct {
+	ID          string  `json:"id"`
+	Kind        string  `json:"kind"`
+	Label       string  `json:"label"`
+	UsedPercent float64 `json:"usedPercent"`
+	ResetsAt    string  `json:"resetsAt"`
+}
+
+// periods are the labels T3 Code gives a limit on the whole account by its kind; "Weekly · Sonnet" is one model's.
+var periods = map[string]string{"session": "Session", "weekly": "Weekly", "monthly": "Monthly"}
+
+// wholeAccount are the other labels that mean it, Grok's and Cursor's.
+var wholeAccount = []string{"Subscription", "Overall"}
+
+func usageWindow(w configUsageWindow) harness.UsageWindow {
+	out := harness.UsageWindow{ID: w.ID, Label: w.Label, UsedPercent: w.UsedPercent}
+	if at, err := time.Parse(time.RFC3339Nano, w.ResetsAt); err == nil {
+		at = at.UTC().Truncate(time.Second)
+		out.ResetsAt = &at
+	}
+	period := periods[w.Kind]
+	if period != "" && w.Label == period || slices.Contains(wholeAccount, w.Label) {
+		return out
+	}
+	model, ok := strings.CutPrefix(w.Label, period+" · ")
+	if period != "" && ok && strings.TrimSpace(model) != "" {
+		out.Model = model
+		return out
+	}
+	// "Go · Weekly" names a plan and "Gemini · Weekly" a family of models, neither of which a run's model can be held to.
+	out.ShownOnly = true
+	return out
 }
 
 // signIn maps T3 Code's provider auth status; one it does not report, or a status newer than this code, is unknown.
@@ -100,7 +139,11 @@ func (c *Conn) ProviderList() (harness.ProviderList, error) {
 			}
 			models = append(models, providerModel(m))
 		}
-		list.Usable = append(list.Usable, harness.Provider{ID: p.InstanceID, Driver: p.Driver, Name: name, Version: p.Version, SignIn: signIn(p.Auth.Status), Models: models})
+		var usage []harness.UsageWindow
+		for _, w := range p.UsageLimits.Windows {
+			usage = append(usage, usageWindow(w))
+		}
+		list.Usable = append(list.Usable, harness.Provider{ID: p.InstanceID, Driver: p.Driver, Name: name, Version: p.Version, SignIn: signIn(p.Auth.Status), Models: models, Usage: usage})
 	}
 	return list, nil
 }

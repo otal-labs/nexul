@@ -131,7 +131,7 @@ describe("Your computers", () => {
     expect(screen.queryByRole("button", { name: "Remove docker" }), "what its facts give it can't be removed").not.toBeInTheDocument();
   });
 
-  it("saves each of the three switches inverted or as is, apart from one another", async () => {
+  it("saves each of the four switches inverted or as is, apart from one another", async () => {
     const user = userEvent.setup();
     mocks.patch.mockImplementation(async (_url: string, body: object) => ({ data: { ...computers[0], ...body } }));
     renderComputers("/acme/agent?computers=c-laptop");
@@ -152,6 +152,12 @@ describe("Your computers", () => {
 
     await user.click(screen.getByRole("switch", { name: "Terminal" }));
     expect(mocks.patch).toHaveBeenLastCalledWith("/api/pairing/computers/c-laptop", { shell_enabled: false });
+
+    const skip = await screen.findByRole("switch", { name: "Skip when out of usage" });
+    expect(skip, "off until switched on").not.toBeChecked();
+    await waitFor(() => expect(skip).toBeEnabled());
+    await user.click(skip);
+    expect(mocks.patch).toHaveBeenLastCalledWith("/api/pairing/computers/c-laptop", { skip_when_spent: true });
   });
 
   it("offers Open terminal in the header only while the terminal is on and the computer online", async () => {

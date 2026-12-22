@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -192,6 +193,46 @@ type Provider struct {
 	Version string          `json:"-"` // the provider CLI's version, "" when unknown
 	SignIn  SignIn          `json:"-"`
 	Models  []ProviderModel `json:"models"`
+	// Usage is what the provider's account has used of each limit it reports; empty when it reports none.
+	Usage []UsageWindow `json:"usage,omitempty"`
+}
+
+// UsageWindow is one usage limit of a provider's account, and how much of it is gone.
+type UsageWindow struct {
+	ID          string     `json:"id"`
+	Label       string     `json:"label"`
+	UsedPercent float64    `json:"used_percent"`
+	ResetsAt    *time.Time `json:"resets_at,omitempty"`
+	// Model is the one model the window is for, as the provider names it; empty is every model.
+	Model string `json:"model,omitempty"`
+	// ShownOnly is a window whose runs nothing says, so it is shown and holds back none.
+	ShownOnly bool `json:"shown_only,omitempty"`
+}
+
+// SpentFor is whether nothing is left in w at now for a run on model, whose slug may be empty for the provider's default.
+// A window with no reset time is never spent: nothing would say when it lifts.
+func (w UsageWindow) SpentFor(model string, now time.Time) bool {
+	if w.ShownOnly || w.UsedPercent < 100 || w.ResetsAt == nil || !w.ResetsAt.After(now) {
+		return false
+	}
+	return w.Model == "" || names(words(model), words(w.Model))
+}
+
+// names is whether slug has name's words in a row, "Sonnet 5" in claude-sonnet-5 but not in claude-sonnet-5-6.
+func names(slug, name []string) bool {
+	number := func(s string) bool { return strings.Trim(s, "0123456789") == "" }
+	for i := range len(slug) - len(name) + 1 {
+		end := i + len(name)
+		longer := end < len(slug) && number(slug[end]) && number(slug[end-1])
+		if slices.Equal(slug[i:end], name) && !longer {
+			return true
+		}
+	}
+	return false
+}
+
+func words(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }
 
 // ProviderList is every provider a harness has switched on: Usable can run a turn, Missing has no CLI the harness can find.

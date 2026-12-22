@@ -378,6 +378,12 @@ _Avoid_: Disabled computer, paused computer
 A second owner switch, on by default: off, no run an auto play starts lands there (passed over as `no_auto_plays`), while a
 pressed run still does (ADR 0213). Stored as `auto_plays_off`.
 
+**Usage window**:
+One limit of the account a computer's provider is signed in to, as T3 Code reports it: how much is used and when it
+resets. With the computer's switch `skip_when_spent` on, a computer whose window for the run's model is used up is passed
+over as `spent` (ADR 0400).
+_Avoid_: Quota, rate limit, credits
+
 **Unfinished setup**:
 A computer added but never enrolled: no name, no session, no runner. It is in no run order and no passed-over list, and
 a client lists it as `unfinished` so it can be cleared (ADR 0213).

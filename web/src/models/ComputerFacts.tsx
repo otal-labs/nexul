@@ -56,6 +56,16 @@ export interface ProviderFacts {
   version?: string;
   sign_in: "signed_in" | "signed_out" | "unknown";
   models: { slug: string; name: string }[];
+  // Absent when its account reports no limits.
+  usage?: UsageWindow[];
+}
+
+// One usage limit of a provider's account, and how much of it is gone.
+export interface UsageWindow {
+  id: string;
+  label: string;
+  used_percent: number;
+  resets_at?: string;
 }
 
 export interface MissingProviderFacts {

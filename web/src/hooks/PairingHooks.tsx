@@ -334,6 +334,7 @@ export interface ComputerSettingsInput {
   shell_enabled?: boolean;
   plays_off?: boolean;
   auto_plays_off?: boolean;
+  skip_when_spent?: boolean;
   labels?: string[];
 }
 
@@ -351,7 +352,7 @@ export const useUpdateComputerSettings = (computerId: string) => {
   });
 };
 
-const pick = (c: Computer) => ({ runs_at_once: c.runs_at_once, chat_project_id: c.chat_project_id, shell_enabled: c.shell_enabled, plays_off: c.plays_off ?? false, auto_plays_off: c.auto_plays_off ?? false, labels: c.labels ?? [] });
+const pick = (c: Computer) => ({ runs_at_once: c.runs_at_once, chat_project_id: c.chat_project_id, shell_enabled: c.shell_enabled, plays_off: c.plays_off ?? false, auto_plays_off: c.auto_plays_off ?? false, skip_when_spent: c.skip_when_spent ?? false, labels: c.labels ?? [] });
 
 // Pairing frames name the computer they are about (internal/pairing/events.go).
 interface ComputerPayload {

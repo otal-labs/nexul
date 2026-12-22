@@ -114,6 +114,8 @@ type Service struct {
 	pairFailures map[string]string
 	// shutdown closes as the server begins to stop; nil never does.
 	shutdown <-chan struct{}
+	// usageAsked is when each computer last said what its accounts have used, guarded by pairMu.
+	usageAsked map[string]time.Time
 	// folderScope is each computer's session end known to hold filesystem:read or all its T3 grants; ponytail: in memory, so a T3 too old for it re-pairs once per start.
 	folderScope map[string]time.Time
 }
@@ -126,7 +128,7 @@ func NewService(cfg Config) *Service {
 	s := &Service{
 		repo: cfg.Repo, harnesses: cfg.Harnesses, key: cfg.EncryptionKey, now: cfg.Now, changed: cfg.OnComputersChanged,
 		tunnels: cfg.Tunnels, bus: cfg.Bus, tokens: cfg.Tokens, instance: cfg.Instance, projects: cfg.Projects, runners: cfg.Runners, containers: cfg.Containers, computerAccess: cfg.ComputerAccess, repositories: cfg.Repositories, cloner: cfg.Cloner, restarter: cfg.Restarter, tools: cfg.Tools, identities: cfg.Identities, shells: cfg.Shells, runTokens: cfg.RunTokens, settingUp: map[string]context.CancelCauseFunc{},
-		pairFailures: map[string]string{}, folderScope: map[string]time.Time{},
+		pairFailures: map[string]string{}, folderScope: map[string]time.Time{}, usageAsked: map[string]time.Time{},
 	}
 	s.shellQueue = newShellQueue(s)
 	s.terminals = shelljob.NewTerminals(shelljob.Config{Store: s.repo, Event: shellJobEvent, Now: s.now, StartError: shellStartError})
@@ -234,6 +236,7 @@ func (s *Service) ListProviders(ctx context.Context, userID, computerID string) 
 	if err != nil {
 		return nil, err
 	}
+	s.noteUsage(ctx, session, providers)
 	setups, err := s.repo.ListProviderSetups(ctx, session.ID)
 	if err != nil {
 		return nil, fmt.Errorf("list provider setups for %s: %w", session.ID, err)
@@ -662,6 +665,8 @@ type ResolvedTarget struct {
 	Worktree bool
 	// PassedOver are the computers before this one that could not take the turn, and why.
 	PassedOver []PassOver
+	// provider is the run's provider as T3 Code just listed it, or as the facts last had it.
+	provider ProviderFacts
 }
 
 // modelPick keeps a model's options beside it: they only mean something for the model they were picked with.
@@ -835,6 +840,7 @@ func (s *Service) requireSetup(ctx context.Context, target *ResolvedTarget) (*Re
 		nc.Why = stillStarting
 		return nil, nc
 	}
+	s.noteUsage(ctx, target.Computer, providers)
 	if listsMore(target.Computer.Facts, providers) {
 		if err := s.recordFacts(ctx, target.Computer.UserID, target.Computer.ID, nil); err != nil {
 			logging.FromCtx(ctx).Warn("computer facts not read again after T3 Code listed more providers", "computer_id", target.Computer.ID, "error", err)
@@ -863,7 +869,7 @@ func (s *Service) requireSetup(ctx context.Context, target *ResolvedTarget) (*Re
 		}
 		return nil, nc
 	}
-	target.Provider = provider.ID
+	target.Provider, target.provider = provider.ID, providerFacts([]harness.Provider{provider})[0]
 	return target, nil
 }
 
@@ -895,6 +901,48 @@ func starting(facts *Facts, providers []harness.Provider, pinned string) bool {
 	}
 	listed := slices.ContainsFunc(providers, func(p harness.Provider) bool { return p.ID == pinned })
 	return !listed && slices.ContainsFunc(facts.Providers, func(f ProviderFacts) bool { return f.ID == pinned })
+}
+
+// usageAskAgain is how often a queued run asks a computer that had no usage left again, whose limit may lift early.
+const usageAskAgain = 15 * time.Minute
+
+// noteUsage keeps what a computer just said of its accounts' usage: when, and in its facts once a limit ran out or has
+// room again, which wakes the runs waiting on it.
+func (s *Service) noteUsage(ctx context.Context, c Computer, providers []harness.Provider) {
+	s.pairMu.Lock()
+	s.usageAsked[c.ID] = s.now()
+	s.pairMu.Unlock()
+	if !spentChanged(c.Facts, providers, s.now()) {
+		return
+	}
+	if err := s.recordFacts(ctx, c.UserID, c.ID, nil); err != nil {
+		logging.FromCtx(ctx).Warn("computer facts not read again after its usage changed", "computer_id", c.ID, "error", err)
+	}
+}
+
+// usageStale is whether computerID has not said for a while what its accounts have used.
+func (s *Service) usageStale(computerID string) bool {
+	s.pairMu.Lock()
+	defer s.pairMu.Unlock()
+	return s.now().Sub(s.usageAsked[computerID]) >= usageAskAgain
+}
+
+// spentChanged is whether a limit ran out, or has room again, since facts were read; queued runs go by the facts.
+func spentChanged(facts *Facts, providers []harness.Provider, now time.Time) bool {
+	return facts != nil && slices.ContainsFunc(providers, func(p harness.Provider) bool {
+		i := slices.IndexFunc(facts.Providers, func(f ProviderFacts) bool { return f.ID == p.ID })
+		return i >= 0 && !slices.Equal(spentIDs(facts.Providers[i].Usage, now), spentIDs(p.Usage, now))
+	})
+}
+
+func spentIDs(windows []harness.UsageWindow, now time.Time) []string {
+	var ids []string
+	for _, w := range windows {
+		if w.SpentFor(w.Model, now) {
+			ids = append(ids, w.ID)
+		}
+	}
+	return ids
 }
 
 // pickProvider finds the stored instance id among the harness's providers; an empty one takes the first usable, else the harness default.
