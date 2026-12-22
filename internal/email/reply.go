@@ -2,15 +2,12 @@ package email
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base32"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/mail"
@@ -37,23 +34,14 @@ func (s *Service) replyAddress(ctx context.Context, p StoredPreference, it Item)
 	if err != nil || !in.Enabled || !in.Replies || in.Address == "" {
 		return "", err
 	}
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("make reply address: %w", err)
-	}
-	token := strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b))
+	token := crypto.RandomLower(16)
 	redact.Learn(token)
 	now := s.cfg.Now().UTC()
-	t := ReplyToken{Hash: tokenHash(token), UserID: p.UserID, TicketID: it.SubjectID, Address: p.Address, ExpiresAt: now.Add(ReplyTTL)}
+	t := ReplyToken{Hash: crypto.Digest(token), UserID: p.UserID, TicketID: it.SubjectID, Address: p.Address, ExpiresAt: now.Add(ReplyTTL)}
 	if err := s.cfg.Repo.MintReplyToken(ctx, t, now); err != nil {
 		return "", err
 	}
 	return plusAddress(in.Address, replyPrefix+token), nil
-}
-
-func tokenHash(token string) string {
-	sum := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(sum[:])
 }
 
 // reply posts a mail sent to a reply address as one comment on its ticket, as the person the address was mailed to.
@@ -66,7 +54,7 @@ func (s *Service) reply(ctx context.Context, in Inbound, token string, raw []byt
 		return s.dropped(ctx, "", "replies by email are off")
 	}
 	now := s.cfg.Now().UTC()
-	target, err := s.cfg.Repo.ReplyTarget(ctx, tokenHash(token), now)
+	target, err := s.cfg.Repo.ReplyTarget(ctx, crypto.Digest(token), now)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return s.dropped(ctx, "", "the reply address is unknown, expired or revoked")
 	}

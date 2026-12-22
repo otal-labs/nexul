@@ -231,11 +231,7 @@ func (s *Service) save(ctx context.Context, p Patch, at *listed) (next Settings,
 
 func (s *Service) store(ctx context.Context, next Settings) (Settings, error) {
 	if next.InstanceID == "" {
-		id, err := NewInstanceID()
-		if err != nil {
-			return next, err
-		}
-		next.InstanceID = id
+		next.InstanceID = NewInstanceID()
 	}
 	next.UpdatedBy, next.UpdatedAt = actorID(ctx), s.cfg.Now()
 	evt := s.settingsChanged(SettingsChangedEvent{Enabled: next.Enabled, Bucket: next.Bucket, Keep: next.Kept(), ChangedBy: next.UpdatedBy}, next.UpdatedAt)

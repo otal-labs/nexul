@@ -2,7 +2,6 @@ package botwebhook
 
 import (
 	"context"
-	"encoding/base32"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -448,7 +447,7 @@ func renew(b *Bot) {
 
 // newMailToken is a project address's token shape (ADR 0243): 80 random bits as 16 lowercase base32 characters.
 func newMailToken() string {
-	token := strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(crypto.Random(10)))
+	token := crypto.RandomLower(10)
 	redact.Learn(token)
 	return token
 }

@@ -123,7 +123,7 @@ func checkMint(t *testing.T, key string, learns bool) {
 var sources = map[string][]string{
 	"crypto/rand":            {"Read", "Text", "Reader"},
 	"github.com/google/uuid": {"New", "NewRandom", "NewString"},
-	"github.com/otal-labs/nexul/internal/platform/crypto": {"Random", "RandomToken", "RandomHex"},
+	"github.com/otal-labs/nexul/internal/platform/crypto": {"Random", "RandomToken", "RandomHex", "RandomLower"},
 }
 
 // randFuncs names each function or package-level function value in path that draws randomness, and whether it calls

@@ -3,9 +3,7 @@ package email
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base32"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -15,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/fence"
@@ -155,11 +154,7 @@ func (s *Service) SetProjectAddress(ctx context.Context, projectID string, on bo
 	}
 	token := ""
 	if on {
-		b := make([]byte, 10)
-		if _, err := rand.Read(b); err != nil {
-			return ProjectAddress{}, fmt.Errorf("make mail address: %w", err)
-		}
-		token = strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b))
+		token = crypto.RandomLower(10)
 		redact.Learn(token)
 	}
 	by := identity.UserID(ctx)

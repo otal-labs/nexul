@@ -20,6 +20,8 @@ func TestRandom_IsAsLongAsAskedAndNeverTheSame(t *testing.T) {
 	raw, err := hex.DecodeString(RandomHex(16))
 	require.NoError(t, err)
 	assert.Len(t, raw, 16)
+
+	assert.Regexp(t, "^[a-z2-7]{16}$", RandomLower(10), "a mail address keeps nothing but these")
 }
 
 // Stored credentials are looked up by it, so it never changes.

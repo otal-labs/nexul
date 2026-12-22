@@ -13,13 +13,13 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
-	"golang.org/x/time/rate"
 	"pgregory.net/rapid"
 
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/ratelimit"
 )
 
 // failure is an error a use-case returns, the status its class has, and the words a reader needs from it.
@@ -77,7 +77,7 @@ func TestFailure_HoweverItIsWrapped_BothDoorsGiveItsCauseAndItsStatus(t *testing
 		require.Equal(t, f.status, rec.Code, "%q", err)
 
 		tool := mcptool.New("thing_get", "Get thing", "Fails.", mcptool.Hints{ReadOnly: true, Local: true}, func(context.Context, struct{}) (any, error) { return nil, err })
-		handler := toolHandler(tool, &limiters{byActor: map[string]*rate.Limiter{}}, nil, nil, log)
+		handler := toolHandler(tool, ratelimit.NewKeyed(callsPerSecond, callBurst, 0), nil, nil, log)
 		res, callErr := handler(t.Context(), &sdk.CallToolRequest{Params: &sdk.CallToolParamsRaw{Name: tool.Name, Arguments: json.RawMessage(`{}`)}})
 		require.NoError(t, callErr)
 		require.True(t, res.IsError, "%q is answered as a success", err)
