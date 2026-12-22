@@ -17,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
@@ -536,23 +537,43 @@ func (s *Service) requireDeployToOf(ctx context.Context, stackID string) error {
 	return s.requireDeployTo(ctx, stack)
 }
 
-// Rollback redeploys the last healthy image as a normal record, so provenance tracks the acting user.
+// rollbackTarget is the healthy deploy the stack goes back to, refused when it recorded neither an image nor a commit.
+func (s *Service) rollbackTarget(ctx context.Context, stackID string) (*Deploy, error) {
+	to, err := s.repo.RollbackTarget(ctx, stackID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil, fmt.Errorf("%w: the stack has no earlier healthy version to roll back to", apperrs.ErrNotFound)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if to.Image == "" && to.builtCommit() == "" {
+		return nil, fmt.Errorf("%w: the last healthy deploy of %s did not record its commit; build and deploy an earlier ref instead", apperrs.ErrConflict, to.Service)
+	}
+	return to, nil
+}
+
+// Rollback deploys the version rollbackTarget names as a normal record, so provenance tracks the acting user: its image, or for a
+// stack that builds, its commit built again, since a build's image may be on another machine or gone by now (ADR 0424).
 func (s *Service) Rollback(ctx context.Context, stackID, triggeredBy string) (*Deploy, error) {
 	if strings.TrimSpace(stackID) == "" {
 		return nil, fmt.Errorf("%w: stack is required", apperrs.ErrInvalid)
 	}
-	last, err := s.repo.LastHealthy(ctx, stackID)
+	to, err := s.rollbackTarget(ctx, stackID)
 	if err != nil {
 		return nil, fmt.Errorf("rollback %s: %w", stackID, err)
 	}
-	if strings.TrimSpace(last.Image) == "" {
-		return nil, fmt.Errorf("%w: stack %s has no healthy image to roll back to", apperrs.ErrConflict, last.Service)
+	if to.Image != "" {
+		return s.Deploy(ctx, DeployRequest{StackID: stackID, Image: to.Image, TriggeredBy: triggeredBy})
 	}
-	return s.Deploy(ctx, DeployRequest{
-		StackID:     stackID,
-		Image:       last.Image,
-		TriggeredBy: triggeredBy,
-	})
+	d, err := s.Deploy(ctx, DeployRequest{StackID: stackID, Ref: to.builtCommit(), TriggeredBy: triggeredBy})
+	if err != nil {
+		return nil, err
+	}
+	line := LogLine{TS: s.now().UnixMilli(), Text: fmt.Sprintf("rollback to commit %.7s, which deploy %s ran: building it again, with the stack's settings as they are now", d.Ref, to.ID)}
+	if err := s.repo.AppendLogLines(ctx, d.ID, []LogLine{line}); err != nil {
+		logging.FromCtx(ctx).Warn("rollback not named in its log", "deploy_id", d.ID, "error", err)
+	}
+	return d, nil
 }
 
 // declaredServices resolves the pending Container rows a new stack starts with, keyed by compose service name
@@ -1542,6 +1563,8 @@ type StackDeployPage struct {
 	Items       []*Deploy `json:"items"`
 	Total       int       `json:"total"`
 	LastHealthy *Deploy   `json:"last_healthy"`
+	// RollbackTo is what Rollback goes back to, nil when there is nothing it can.
+	RollbackTo *Deploy `json:"rollback_to"`
 }
 
 // PageStackDeploys returns one window of a stack's deploys, newest first, and its last healthy deploy from an indexed
@@ -1558,7 +1581,11 @@ func (s *Service) PageStackDeploys(ctx context.Context, stackID string, status S
 	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
 		return StackDeployPage{}, fmt.Errorf("list deploys for stack %s: %w", stackID, err)
 	}
-	return StackDeployPage{Items: ds, Total: total, LastHealthy: last}, nil
+	to, err := s.rollbackTarget(ctx, stackID)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) && !errors.Is(err, apperrs.ErrConflict) {
+		return StackDeployPage{}, fmt.Errorf("list deploys for stack %s: %w", stackID, err)
+	}
+	return StackDeployPage{Items: ds, Total: total, LastHealthy: last, RollbackTo: to}, nil
 }
 
 // ListByStatus returns deploys in one state, newest first.

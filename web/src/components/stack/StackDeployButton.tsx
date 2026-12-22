@@ -13,12 +13,13 @@ import { SettingsHint } from "@/components/settings/SettingsHint";
 import { useDeployStack, useRollbackStack } from "@/hooks/StackHooks";
 import { useStackActions } from "@/hooks/useStackActions";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
-import { DeployRefFormSchema, deployPath, type Deploy, type DeployRefFormData, type Stack } from "@/models/Stack";
+import { DeployRefFormSchema, deployCommit, deployPath, type Deploy, type DeployRefFormData, type Stack } from "@/models/Stack";
 import { imageShortName } from "@/utils/ImageRefUtility";
 
 interface StackDeployButtonProps {
   stack: Stack;
-  lastHealthy: Deploy | undefined;
+  // The healthy deploy Rollback goes back to.
+  rollbackTo: Deploy | undefined;
   // The image this stack currently runs: the latest deploy's, else what the runner observed.
   image: string | undefined;
 }
@@ -110,12 +111,13 @@ const RedeployRow = ({ stack, image, deploy }: RedeployRowProps) => {
 
 interface RollbackButtonProps {
   stack: Stack;
-  image: string;
+  // The image or the commit it goes back to, in words.
+  target: string;
   deployPending: boolean;
   rollback: RollbackMutation;
 }
 
-const RollbackButton = ({ stack, image, deployPending, rollback }: RollbackButtonProps) => {
+const RollbackButton = ({ stack, target, deployPending, rollback }: RollbackButtonProps) => {
   const answer = useStackActions(stack);
   const navigate = useNavigate();
   const wsPath = useWorkspacePath();
@@ -131,7 +133,7 @@ const RollbackButton = ({ stack, image, deployPending, rollback }: RollbackButto
       onClick={() => rollback.mutate(stack.id, { onSuccess: (created) => void navigate(wsPath(deployPath(created))) })}
       loading={rollback.isPending}
       disabled={deployPending}
-      title={`Roll back to ${image}`}
+      title={`Roll back to ${target}`}
     >
       {rollback.isPending ? "Rolling back…" : "Rollback"}
     </ActionButton>
@@ -165,14 +167,15 @@ const NO_WAY = "This stack has no repository to build from and nothing running t
 // One way to get the next version per stack shape: build from a ref (repo attached), redeploy the running image
 // (run stack, no repo), or nothing until a repository is attached (compose always deploys from its repo); the way
 // back, Rollback, sits under it. The page's one primary action, so it has a fixed seat in the header.
-export const StackDeployButton = ({ stack, lastHealthy, image }: StackDeployButtonProps) => {
+export const StackDeployButton = ({ stack, rollbackTo, image }: StackDeployButtonProps) => {
   const deploy = useDeployStack();
   const rollback = useRollbackStack();
   const answer = useStackActions(stack);
   const canBuild = stack.build_source != null;
   const canRedeploy = !canBuild && stack.strategy === "run" && !!image;
-  // A build leaves no image and the server refuses a rollback without one.
-  const rollbackImage = lastHealthy?.image;
+  const rollbackImage = rollbackTo?.image;
+  // A build leaves no image to go back to, so its commit is built again, which takes the repository.
+  const rollbackCommit = rollbackTo && !rollbackImage && canBuild ? deployCommit(rollbackTo) : "";
   const nothing = !canBuild && !canRedeploy && !rollbackImage;
 
   if (stack.template) return <TemplateDeployButton stack={stack} deploy={deploy} />;
@@ -210,7 +213,16 @@ export const StackDeployButton = ({ stack, lastHealthy, image }: StackDeployButt
                   <span className="block font-sans">Last healthy image</span>
                   <MonoRef value={imageShortName(rollbackImage)} kind="image" title={rollbackImage} />
                 </p>
-                <RollbackButton stack={stack} image={rollbackImage} deployPending={deploy.isPending} rollback={rollback} />
+                <RollbackButton stack={stack} target={rollbackImage} deployPending={deploy.isPending} rollback={rollback} />
+              </div>
+            )}
+            {rollbackCommit && (
+              <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="text-xs text-foreground">Back to commit <span className="font-mono" title={rollbackCommit}>{rollbackCommit.slice(0, 7)}</span></p>
+                  <SettingsHint>Builds that commit again, with the settings as they are now.</SettingsHint>
+                </div>
+                <RollbackButton stack={stack} target={`commit ${rollbackCommit.slice(0, 7)}`} deployPending={deploy.isPending} rollback={rollback} />
               </div>
             )}
           </PopoverContent>

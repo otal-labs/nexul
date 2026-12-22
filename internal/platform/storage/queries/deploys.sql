@@ -31,6 +31,18 @@ SELECT COUNT(*) FROM deploys WHERE stack_id = ? AND status IN ('pending', 'runni
 -- +status keeps SQLite on the stack's index; the status index walks every healthy deploy on the instance first.
 SELECT * FROM deploys WHERE stack_id = ? AND +status = 'healthy' ORDER BY created_at DESC LIMIT 1;
 
+-- name: RollbackDeploy :one
+-- The newest healthy deploy, or, while the last deploy to end is a healthy build, the newest from before that version was first
+-- deployed: building what is up again, or going back to what was just left, is no rollback. An image deploy is its own target.
+SELECT * FROM deploys AS d WHERE d.stack_id = sqlc.arg(stack_id) AND +d.status = 'healthy' AND d.created_at < COALESCE((
+    SELECT MIN(same.created_at) FROM deploys AS ended
+    JOIN deploys AS same ON same.stack_id = ended.stack_id AND +same.status = 'healthy' AND same.image = ''
+      AND COALESCE(NULLIF(same.commit_sha, ''), same.ref) = COALESCE(NULLIF(ended.commit_sha, ''), ended.ref)
+    WHERE ended.status = 'healthy' AND ended.image = '' AND ended.id = (
+        SELECT n.id FROM deploys AS n WHERE n.stack_id = sqlc.arg(stack_id) AND +n.status IN ('healthy', 'failed')
+        ORDER BY n.created_at DESC, n.id DESC LIMIT 1)
+), 9223372036854775807) ORDER BY d.created_at DESC, d.id DESC LIMIT 1;
+
 -- name: HealthyDeployAt :one
 -- +status keeps SQLite on the stack's index, as LastHealthyDeploy does.
 SELECT * FROM deploys WHERE stack_id = ? AND +status = 'healthy' AND updated_at <= ? ORDER BY updated_at DESC, id DESC LIMIT 1;

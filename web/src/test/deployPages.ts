@@ -17,5 +17,6 @@ export const pagedDeploys =
     const kept = history.filter((d) => !q.get("status") || d.status === q.get("status"));
     const offset = Number(q.get("offset") ?? 0);
     const items = kept.slice(offset, offset + Number(q.get("limit")));
-    return { data: { items, total: kept.length, last_healthy: history.find((d) => d.status === "healthy") ?? null } };
+    const healthy = history.find((d) => d.status === "healthy") ?? null;
+    return { data: { items, total: kept.length, last_healthy: healthy, rollback_to: healthy } };
   };

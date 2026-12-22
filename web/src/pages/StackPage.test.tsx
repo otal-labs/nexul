@@ -394,12 +394,13 @@ describe("StackPage", () => {
       created_at: "2026-08-12T09:00:00Z",
       updated_at: "2026-08-12T09:00:00Z",
     };
-    const serve = (deploys: unknown[]) =>
+    const serve = (deploys: unknown[], shown: object = stack) =>
       mocks.get.mockImplementation((url: string) => {
-        if (url === "/api/stacks/stack-1") return Promise.resolve({ data: stack });
+        if (url === "/api/stacks/stack-1") return Promise.resolve({ data: shown });
         if (url === "/api/stacks/stack-1/deploys") return Promise.resolve({ data: deploys });
         return Promise.resolve({ data: [] });
       });
+    const built = { ...healthy, commit: "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" };
 
     it("offers Rollback to the image of the last healthy deploy under Deploy", async () => {
       const user = userEvent.setup();
@@ -412,8 +413,21 @@ describe("StackPage", () => {
       expect(screen.getAllByTitle("ghcr.io/onik/api:v1").length).toBeGreaterThan(0);
     });
 
-    it("offers no Rollback when the last healthy deploy left no image, which the server refuses", async () => {
-      serve([healthy]);
+    it("offers Rollback to the commit of a build, and says it is built again", async () => {
+      const user = userEvent.setup();
+      serve([built], { ...stack, build_source: { repo_owner: "acme", repo_name: "api", branch: "main" } });
+      mocks.post.mockResolvedValue({ data: { ...healthy, id: "d-2" } });
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "Deploy" }));
+      expect(await screen.findByText("1111111")).toBeInTheDocument();
+      expect(screen.getByText("Builds that commit again, with the settings as they are now.")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Rollback" }));
+      expect(mocks.post).toHaveBeenCalledWith("/api/stacks/stack-1/rollback");
+    });
+
+    it("offers no Rollback to a build once the repository is gone", async () => {
+      serve([built]);
       renderPage();
 
       await screen.findByRole("heading", { name: "api" });

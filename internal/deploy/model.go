@@ -95,6 +95,17 @@ type Deploy struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+// fullCommit is a git commit in full; a deploy a push started has it as its ref.
+var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// builtCommit is the commit d built, "" when it recorded none: a branch it was asked for has moved on since.
+func (d *Deploy) builtCommit() string {
+	if d.Commit == "" && fullCommit.MatchString(d.Ref) {
+		return d.Ref
+	}
+	return d.Commit
+}
+
 // LogLine is one line of a deploy's checkout, build, or deploy output; TS is unix milliseconds and Seq is the
 // insertion order that breaks ties between lines stamped in the same millisecond.
 type LogLine struct {
