@@ -1,0 +1,60 @@
+# Arguments an ask-first token may send without asking, by tool. A rule in internal/auth/approval_policy.go asks for the rest.
+account_delete: id
+account_update: id
+attachment_create: content conversation_id doc_id from_attachment_id memory_id name ticket_id visual_page visual_width workspace
+automation_delete: id
+automation_update: id revoke_token
+booking_page_update: buffer_minutes duration_minutes hours link notice_minutes slug timezone workspace_id
+campaign_update: play_id project_id rule
+computer_delete: id
+computer_mcp_token_delete: computer_id
+computer_setup_update: computer_id confirmed provider skills skills_version
+conversation_create: member_ids name private voice workspace_id
+conversation_delete: id
+conversation_update: id name remove_member_ids
+deploy_cancel: id
+dns_record_delete: id zone_id
+dns_tunnel_create: account_id name
+dns_tunnel_delete: id
+dns_tunnel_update: id rotate_credentials
+doc_create: body episode_id project_id title
+doc_delete: id
+doc_update: answers anything_else_reply body clarification_closed edits id locked no_gaps propose questions revert_to_version revoke_share_link title watch
+exposure_delete: id
+gateway_delete: id
+host_delete: code_id id kind
+import_run: cancel confirm credential from id project_id source
+instance_update: play_traces
+invitation_delete: id
+machine_import: gateways id project_id stacks standalone
+machine_update: disk_alert id
+meeting_create: ends_at invitee_ids link notes remind_minutes repeat_until repeats starts_at timezone title voice_channel_id workspace_id
+meeting_update: add_invitee_ids call_note_links call_notes call_notes_at cancelled ends_at id link notes remind_minutes remove_invitee_ids repeat_until repeats reply scope slot starts_at timezone title voice_channel_id
+memory_create: always_included body clone_from_id evidence kind project_id proposed_from_ticket title when_to_use
+memory_delete: id
+memory_update: add_sources always_included answers body dismiss_drafts drafts edits expected_version footer id remove_sources revert_to_version title update_sources when_to_use
+message_post: queue reaction.remove resolve.reopen schedule.cancel schedule.send_now
+notification_update: all email.level id shipped_digest unread workspace_id
+pipeline_delete: id
+play_create: description enabled excluded_project_ids inputs instructions label needs repository show_when_stage toolset type workspace_id writes_memories
+play_delete: id workspace_id
+play_update: description dry_run id inputs label needs remove_auto_plays repository show_when_stage workspace_id
+project_create: icon name prefix setup_finished workspace_id
+project_delete: id
+project_update: categories.create categories.delete categories.update doc_folders.create doc_folders.delete icon id label_colors mail_address name position prefix remove_labels remove_repos secret_scan.reason secret_scan.repository secret_scan.restore setup.env_keys setup.finished setup.stack_id setup.steps statuses.create statuses.delete statuses.update tests_location ticket_fields.create ticket_fields.update ticket_types.create ticket_types.delete ticket_types.update visual_pages
+release_update: archived date id name project_id state
+role_delete: id workspace_id
+role_update: description id name show_locked_actions welcome_steps workspace_id
+stack_create: build_source.branch build_source.compose_path build_source.dockerfile build_source.repo_name build_source.repo_owner candidate.kind candidate.name candidate.path candidate.reachable candidate.services command compose_path docker_network env machine mounts name ports project_id ref strategy template
+stack_delete: id
+stack_deploy: id image ref retry rollback
+stack_sync: export project_id
+stack_update: add_runbook_doc_ids crash_notice_bot_id crash_notice_conversation_id crash_tickets error_rate.enabled error_rate.min_requests error_rate.minutes error_rate.percent id name ownership.codeowners ownership.owner ownership.owner_role ownership.rules remove_check_id remove_job_id remove_runbook_doc_ids wake watching
+template_update: body clone_from.project_id clone_from.scope clone_from.workspace_id delete key project_id reset scope workspace_id
+ticket_create: blocker_ids body category_id developer doc_id feedback message_id origin_id origin_unknown parent_id priority project_id quote tester tickets title type_id
+ticket_delete: id workspace
+ticket_review_report: body head_sha id
+ticket_update: add_blocker_ids add_labels body category_id claim_id claim_minutes clear_found_in developer doc_id due_on edits expected_revision expected_updated_at fields found_in_id found_in_unknown id ids link_branch.branch link_branch.owner link_branch.repo link_pr.number link_pr.owner link_pr.repo link_pr.sha link_pr.title merge_into parent_id position priority project_id release_id remove_blocker_ids remove_labels revert_to_version status_id tester title type_id unlink_branch.branch unlink_branch.owner unlink_branch.repo unlink_pr.number unlink_pr.owner unlink_pr.repo workspace
+topology_update: add_edges add_nodes remove_edge_ids remove_node_ids workspace_id
+trail_update: cancel id stop teammates_steer
+workspace_update: export_id finish_access_setup id name remove_destination remove_github_accounts slug test_destination update_destination.id update_destination.name

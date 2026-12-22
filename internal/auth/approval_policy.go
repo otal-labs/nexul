@@ -139,9 +139,9 @@ var toolRules = map[string]ToolRule{
 		StandsFor: func(CallArgs) []string { return []string{"stack_deploy"} }},
 	"exposure_delete":   {Class: Plain},
 	"dns_tunnel_create": {Class: Plain},
-	"dns_tunnel_update": {Class: Mapped, Why: "a hostname or origin routes a public name to a service and redeploys the tunnel.",
+	"dns_tunnel_update": {Class: Mapped, Why: "a hostname, its zone or an origin routes a public name to a service and redeploys the tunnel.",
 		StandsFor: func(a CallArgs) []string {
-			if a.given("hostname", "origin_url") {
+			if a.given("hostname", "origin_url", "zone_id", "zone") {
 				return []string{"exposure_create", "stack_deploy"}
 			}
 			return nil
@@ -202,10 +202,12 @@ var toolRules = map[string]ToolRule{
 	"computer_mcp_token_create": {Class: Refused, Why: "returns a token."},
 	"computer_mcp_token_delete": {Class: Plain},
 	"play_create":               {Class: Plain},
-	"play_update": {Class: Mapped, Why: "instructions, toolset, writing memories and auto plays decide what later runs do, unasked.",
+	"play_update": {Class: Mapped, Why: "instructions, toolset, writing memories and auto plays decide what later runs do, unasked; switched on, or " +
+		"excluded from fewer projects, its auto plays start runs.",
 		StandsFor: func(a CallArgs) []string {
 			// A dry run saves and starts nothing, whatever else it names (ADR 0252).
-			return when(!a.is("dry_run", "true") && a.given("instructions", "edits", "revert_to_version", "toolset", "writes_memories", "add_auto_plays", "update_auto_plays"), "play_run")
+			return when(!a.is("dry_run", "true") && (a.is("enabled", "true") || a.sent("excluded_project_ids") ||
+				a.given("instructions", "edits", "revert_to_version", "toolset", "writes_memories", "add_auto_plays", "update_auto_plays")), "play_run")
 		}},
 	"play_delete":     {Class: Plain},
 	"pipeline_update": {Class: Always, Why: "decides what runs, in what order and past which gates, on the computer of whoever starts it."},
