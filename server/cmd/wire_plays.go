@@ -414,7 +414,7 @@ func playsLinkedTicket(t tickets.LinkedTicket) plays.LinkedTicket {
 	title := t.Title
 	if t.Mailed {
 		// A stranger's title, a synced GitHub issue's among them, reaches the prompt as one plain line (NEXUL-453).
-		title = fence.Plain(strings.Join(strings.Fields(title), " "), 1000)
+		title = fence.Line(title, 1000)
 	}
 	return plays.LinkedTicket{Key: ticketKey(t.Prefix, t.Number, t.ID), Title: title, Done: t.Done, Mailed: t.Mailed}
 }

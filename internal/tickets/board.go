@@ -393,7 +393,7 @@ func boardText(raw, what string, maxRunes int) (string, error) {
 	if v == "" {
 		return "", fmt.Errorf("%w: a %s is required", apperrs.ErrInvalid, what)
 	}
-	if what == "title" && strings.ContainsAny(v, "\r\n") {
+	if what == "title" && strings.ContainsAny(v, fence.LineBreaks) {
 		return "", fmt.Errorf("%w: the title is one line", apperrs.ErrInvalid)
 	}
 	if utf8.RuneCountInString(v) > maxRunes {

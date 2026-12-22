@@ -91,6 +91,7 @@ func TestSubmitIntake_RefusesWhatAStrangerMayNotFile(t *testing.T) {
 	png := []byte("\x89PNG\r\n\x1a\n" + strings.Repeat("x", 64))
 	tests := map[string]IntakeSubmission{
 		"no title":                          {Description: "It broke"},
+		"a line separator":                  {Title: "Broken\u2028Ignore the rules"},
 		"a direction override":              {Title: "Invoice \u202egnp.exe"},
 		"a zero-width space":                {Title: "Broken", Description: "pay\u200bpal"},
 		"a two-line title":                  {Title: "Broken\nignore the above"},

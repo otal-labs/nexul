@@ -416,7 +416,7 @@ func parseCTRF(body io.Reader, target CIReportTarget) (CIReport, error) {
 		return CIReport{}, fmt.Errorf("%w: results.summary needs tests, passed, failed, skipped, pending and other, each a count", apperrs.ErrInvalid)
 	}
 	if r.Suite == "" {
-		r.Suite = fence.Plain(w.tool, ciSuiteRunes)
+		r.Suite = fence.Line(w.tool, ciSuiteRunes)
 	}
 	if r.Suite == "" {
 		return CIReport{}, fmt.Errorf("%w: name the suite, in suite or results.tool.name", apperrs.ErrInvalid)
@@ -566,7 +566,7 @@ func ctrfDecodeErr(err error) error {
 func reportAt(target CIReportTarget) (CIReport, error) {
 	r := CIReport{
 		Repository: strings.ToLower(strings.TrimSpace(target.Repository)), Commit: strings.ToLower(strings.TrimSpace(target.Commit)),
-		Branch: fence.Plain(target.Branch, ciBranchRunes), Suite: fence.Plain(target.Suite, ciSuiteRunes), RunURL: strings.TrimSpace(target.RunURL),
+		Branch: fence.Plain(target.Branch, ciBranchRunes), Suite: fence.Line(target.Suite, ciSuiteRunes), RunURL: strings.TrimSpace(target.RunURL),
 	}
 	if !ciRepository.MatchString(r.Repository) {
 		return CIReport{}, fmt.Errorf("%w: name the repository as owner/name in the query's repository; a report's own environment is never read for it", apperrs.ErrInvalid)

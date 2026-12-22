@@ -129,7 +129,7 @@ func (t Ticket) ShownTitle() string {
 	if t.Reporter.Kind != ReporterKindGitHub {
 		return t.Title
 	}
-	return fence.Plain(strings.Join(strings.Fields(t.Title), " "), maxShownTitle)
+	return fence.Line(t.Title, maxShownTitle)
 }
 
 // maxShownTitle bounds a synced title as shown; GitHub's own limit is lower, so it cuts only a hostile one.

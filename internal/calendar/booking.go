@@ -237,7 +237,7 @@ func (r *BookingRequest) validate() error {
 	if len([]rune(r.Note)) > maxBookingNote {
 		return fmt.Errorf("%w: a note is at most %d characters", apperrs.ErrInvalid, maxBookingNote)
 	}
-	if strings.ContainsAny(r.Name+r.Company, "\r\n") {
+	if strings.ContainsAny(r.Name+r.Company, fence.LineBreaks) {
 		return fmt.Errorf("%w: a name and company are one line each", apperrs.ErrInvalid)
 	}
 	// A visitor is anyone, and the name lands in a member's calendar title: text nobody can see, such as a direction

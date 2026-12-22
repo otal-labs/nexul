@@ -481,7 +481,7 @@ func (k *sink) Checkpoint(ctx context.Context, cursor string) error {
 // plainLine is a title or a name from the source as one line a reader sees as written: another tool's text may hold
 // line breaks, controls and format characters such as a direction override, which would make it read as another.
 func plainLine(s string) string {
-	return fence.Plain(strings.Join(strings.Fields(s), " "), maxImportedLine)
+	return fence.Line(s, maxImportedLine)
 }
 
 // maxImportedLine bounds a title or name copied in; another tool's limits are lower, so it cuts only a hostile one.

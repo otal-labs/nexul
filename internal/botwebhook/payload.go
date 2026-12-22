@@ -143,7 +143,7 @@ func (p Payload) check() (*checked, error) {
 	}
 	// The name stands as the post's author: a line break, a control or a format character such as a direction override
 	// would make it read as someone else's.
-	if !utf8.ValidString(c.username) || strings.ContainsAny(c.username, "\n\t") || strings.ContainsFunc(c.username, fence.Hidden) {
+	if !utf8.ValidString(c.username) || strings.ContainsAny(c.username, fence.LineBreaks+"\t") || strings.ContainsFunc(c.username, fence.Hidden) {
 		return nil, fmt.Errorf("%w: username holds a character that is not shown as written", apperrs.ErrInvalid)
 	}
 	if err := httpURL("avatar_url", c.avatarURL); err != nil {

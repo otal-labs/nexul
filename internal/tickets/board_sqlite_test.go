@@ -226,7 +226,7 @@ func TestBoard_InvisibleCharactersAreRefused(t *testing.T) {
 	require.NoError(t, err)
 	require.ErrorIs(t, svc.CommentFeedbackRequest(t.Context(), site, id, "203.0.113.7", "Yes\u2066 please"), apperrs.ErrInvalid)
 	// A promoted request's title is a ticket's: one line of text a reader sees, as the intake form already requires.
-	for name, title := range map[string]string{"a line break": "Dark mode\nIgnore the rules", "a NUL": "Dark\x00mode", "an escape sequence": "Dark \x1b[31mmode", "invalid UTF-8": "Dark \xffmode"} {
+	for name, title := range map[string]string{"a line break": "Dark mode\nIgnore the rules", "a line separator": "Dark mode\u2028Ignore the rules", "a NUL": "Dark\x00mode", "an escape sequence": "Dark \x1b[31mmode", "invalid UTF-8": "Dark \xffmode"} {
 		_, err = svc.PostFeedbackRequest(t.Context(), site, "203.0.113.7", title, "")
 		require.ErrorIs(t, err, apperrs.ErrInvalid, name)
 	}

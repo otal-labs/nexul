@@ -3,6 +3,7 @@ package fence
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 	"unicode"
@@ -168,6 +169,18 @@ func stranger(origin, whose, kind, label, text string) string {
 // format character such as a direction override or a zero-width space.
 func Hidden(r rune) bool {
 	return (unicode.IsControl(r) && r != '\n' && r != '\t') || unicode.Is(unicode.Cf, r)
+}
+
+// LineBreaks are the characters some reader ends a line at that Hidden leaves alone, but for a tab; with Hidden they are
+// what a one-line name from outside is refused for.
+const LineBreaks = "\r\n\u2028\u2029"
+
+// Line is a name or a title from outside as one plain line of at most n runes: what a reader cannot see is dropped, and
+// a run of spaces or line breaks is one space, so cleaning it again changes nothing.
+func Line(s string, n int) string {
+	// Joined before Plain drops the controls a line may break at, and again after it, since what it drops leaves a gap.
+	oneLine := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	return Plain(oneLine(Plain(oneLine(s), math.MaxInt)), n)
 }
 
 // Plain keeps valid UTF-8 text with no control characters but line breaks and tabs, and no format characters (direction
