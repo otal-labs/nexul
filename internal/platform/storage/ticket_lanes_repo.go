@@ -66,7 +66,7 @@ func laneReason(login string) (string, []any) {
 // laneCandidates narrows the page to login's open tickets: those whose next move is theirs, as waitingOn reads it, those
 // carrying a run they started, and those they claimed.
 func (q *pageQuery) laneCandidates(login string) {
-	q.where(ticketStage + " != 'done'")
+	q.stillOpen()
 	q.where("((CASE "+ticketStage+" WHEN 'testing' THEN t.tester ELSE t.developer END) "+personIn+
 		" OR EXISTS ("+activeRun+" AND "+starterIn+") OR ("+claimedBy+"))", login, login, login, login)
 }
