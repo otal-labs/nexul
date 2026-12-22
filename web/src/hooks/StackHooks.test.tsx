@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { stackFollower } from "@/hooks/StackHooks";
+import { stackJobFollower } from "@/hooks/StackJobHooks";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 
 const histories = () =>
@@ -61,6 +62,12 @@ describe("the stack follower", () => {
     await followFrame(stackFollower, "deploy.updated", { id: "d-1", status: "building", stack_id: "s-1" }, client);
     await followFrame(stackFollower, "deploy.updated", { id: "d-2", status: "healthy", stack_id: "s-2" }, client);
     expect(catalogStale(client)).toBe(false);
+  });
+
+  it("rereads the jobs of a stack that was changed, which say that it moved to another machine", async () => {
+    const client = seeded([[["getStackJobs", "s-1"], []], [["getStackJobs", "s-2"], []]]);
+    await followFrame(stackJobFollower, "service.updated", { stack: { id: "s-1" } }, client);
+    expect([isStale(client, ["getStackJobs", "s-1"]), isStale(client, ["getStackJobs", "s-2"])]).toEqual([true, false]);
   });
 
   it("rereads the open page of a deleted stack, and no other stack's", async () => {

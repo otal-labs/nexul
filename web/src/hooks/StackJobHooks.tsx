@@ -75,4 +75,6 @@ export const stackJobFollower: LiveFollower = {
   ),
   // The jobs say while no runner is connected to run them.
   ...followEach(["runner.connected", "runner.disconnected"], (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getStackJobsKey] })),
+  // They say why none runs while the stack waits for its first deploy on another machine.
+  "service.updated": ({ stack }: { stack: { id: string } }, { client }) => client.invalidateQueries({ queryKey: [getStackJobsKey, stack.id] }),
 };
