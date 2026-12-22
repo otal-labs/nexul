@@ -518,6 +518,8 @@ type stackUpdate struct {
 		BranchDeployRule
 		RequireLogin *bool `json:"require_login"`
 	} `json:"branch_deploy_rules"`
+	// ExpectedUpdatedAt is the updated_at the stack was read with, so a newer save refuses this one; omitted skips the check.
+	ExpectedUpdatedAt time.Time `json:"expected_updated_at"`
 }
 
 func (u stackUpdate) stack() Stack {
@@ -539,7 +541,7 @@ func (h *Handler) updateStack(w http.ResponseWriter, r *http.Request) {
 	}
 	req := in.stack()
 	req.ID = r.PathValue("id")
-	stack, err := h.svc.UpdateStack(r.Context(), req)
+	stack, err := h.svc.UpdateStackReadAt(r.Context(), req, in.ExpectedUpdatedAt)
 	httpx.Reply(w, http.StatusOK, stack, err)
 }
 

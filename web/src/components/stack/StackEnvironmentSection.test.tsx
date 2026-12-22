@@ -87,6 +87,7 @@ describe("StackEnvironmentSection", () => {
 
     expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", {
       ...stack,
+      expected_updated_at: stack.updated_at,
       env: { DATABASE_URL: "postgres://acme:hunter2@db.example.com/app", LOG_LEVEL: "" },
     });
   });

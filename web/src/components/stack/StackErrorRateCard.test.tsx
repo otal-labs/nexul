@@ -70,7 +70,7 @@ describe("StackErrorRateCard", () => {
 
     await user.click(toggle);
 
-    expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", { ...stack, error_rate: { ...stack.error_rate, enabled: true } });
+    expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", { ...stack, expected_updated_at: stack.updated_at, error_rate: { ...stack.error_rate, enabled: true } });
   });
 
   it("switches a rule that is on off", async () => {
@@ -79,7 +79,7 @@ describe("StackErrorRateCard", () => {
 
     await user.click(screen.getByRole("switch", { name: SWITCH }));
 
-    expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", { ...stack, error_rate: { ...stack.error_rate, enabled: false } });
+    expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", { ...stack, expected_updated_at: stack.updated_at, error_rate: { ...stack.error_rate, enabled: false } });
   });
 
   it("saves the three numbers with the rule's switch left as it is", async () => {
@@ -99,7 +99,7 @@ describe("StackErrorRateCard", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await vi.waitFor(() =>
-      expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", { ...stack, error_rate: { enabled: true, percent: 2.5, minutes: 10, min_requests: 50 } }),
+      expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", { ...stack, expected_updated_at: stack.updated_at, error_rate: { enabled: true, percent: 2.5, minutes: 10, min_requests: 50 } }),
     );
   });
 
@@ -139,7 +139,7 @@ describe("StackErrorRateCard", () => {
     const toggle = screen.getByRole("switch", { name: SWITCH });
     expect(toggle).toBeEnabled();
     await user.click(toggle);
-    expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", { ...stack, error_rate: { ...stack.error_rate, enabled: false } });
+    expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", { ...stack, expected_updated_at: stack.updated_at, error_rate: { ...stack.error_rate, enabled: false } });
   });
 
   it("shows the state but does not flip for someone without stacks:write", async () => {

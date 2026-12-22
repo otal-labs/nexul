@@ -90,7 +90,7 @@ describe("StackAlertsSection", () => {
 
     await user.click(toggle);
 
-    expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", { ...stack, crash_tickets: true });
+    expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", { ...stack, expected_updated_at: stack.updated_at, crash_tickets: true });
   });
 
   it("switches off a stack that has it on", async () => {
@@ -99,7 +99,7 @@ describe("StackAlertsSection", () => {
 
     await user.click(screen.getByRole("switch", { name: SWITCH }));
 
-    expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", { ...stack, crash_tickets: false });
+    expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", { ...stack, expected_updated_at: stack.updated_at, crash_tickets: false });
   });
 
   it.each([
@@ -136,7 +136,7 @@ describe("StackAlertsSection", () => {
     await user.click(screen.getByRole("combobox", { name: "Channel" }));
     expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Off", "#eng"]);
     await user.click(screen.getByRole("option", { name: "#eng" }));
-    expect(mocks.patch).toHaveBeenLastCalledWith("/api/stacks/stack-1", { ...stack, crash_notice_conversation_id: "c-eng", crash_notice_bot_id: "" });
+    expect(mocks.patch).toHaveBeenLastCalledWith("/api/stacks/stack-1", { ...stack, expected_updated_at: stack.updated_at, crash_notice_conversation_id: "c-eng", crash_notice_bot_id: "" });
   });
 
   it("posts as a bot of the named channel, and Off clears both", async () => {
@@ -146,11 +146,11 @@ describe("StackAlertsSection", () => {
 
     await user.click(screen.getByRole("combobox", { name: "Post as" }));
     await user.click(await screen.findByRole("option", { name: "Alerts" }));
-    expect(mocks.patch).toHaveBeenLastCalledWith("/api/stacks/stack-1", { ...aimed, crash_notice_bot_id: "bot-1" });
+    expect(mocks.patch).toHaveBeenLastCalledWith("/api/stacks/stack-1", { ...aimed, expected_updated_at: aimed.updated_at, crash_notice_bot_id: "bot-1" });
 
     await user.click(screen.getByRole("combobox", { name: "Channel" }));
     await user.click(await screen.findByRole("option", { name: "Off" }));
-    expect(mocks.patch).toHaveBeenLastCalledWith("/api/stacks/stack-1", { ...aimed, crash_notice_conversation_id: "", crash_notice_bot_id: "" });
+    expect(mocks.patch).toHaveBeenLastCalledWith("/api/stacks/stack-1", { ...aimed, expected_updated_at: aimed.updated_at, crash_notice_conversation_id: "", crash_notice_bot_id: "" });
   });
 
   it("can't name a channel for a stack outside every project", async () => {
