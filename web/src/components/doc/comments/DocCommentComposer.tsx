@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useOneAtATime } from "@/hooks/useOneAtATime";
 
 interface DocCommentComposerProps {
   placeholder: string;
@@ -12,11 +13,11 @@ interface DocCommentComposerProps {
 
 export const DocCommentComposer = ({ placeholder, pending, onSubmit, onCancel }: DocCommentComposerProps) => {
   const [body, setBody] = useState("");
-  const send = async () => {
-    if (body.trim() === "") return;
+  const send = useOneAtATime(async () => {
+    if (pending || body.trim() === "") return;
     await onSubmit(body);
     setBody("");
-  };
+  });
   return (
     <form
       className="space-y-1.5"

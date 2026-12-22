@@ -50,6 +50,17 @@ describe("MentionChipLayoutSection", () => {
     expect(screen.getAllByText("ERF-1 · Fix login redirect loop")).toHaveLength(2);
   });
 
+  it("Enter saves a changed format once, and an unchanged one not at all", async () => {
+    mocks.patch.mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    renderSection();
+    await user.type(screen.getByLabelText("Format"), "{Enter}");
+    expect(mocks.patch).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText("Format"), "!{Enter>5/}");
+    expect(mocks.patch).toHaveBeenCalledTimes(1);
+  });
+
   it("inserts a token at the end of the input via the token button", async () => {
     const user = userEvent.setup();
     renderSection({ mention_chip_template: "" });

@@ -5,6 +5,7 @@ import { ActionInlineEdit } from "@/components/action/ActionInlineEdit";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useEntityActions } from "@/hooks/useEntityActions";
+import { useOneAtATime } from "@/hooks/useOneAtATime";
 import type { Project } from "@/models/Project";
 
 interface ProjectNameProps {
@@ -18,15 +19,16 @@ export const ProjectName = ({ project, onRename, className }: ProjectNameProps) 
   const answer = useEntityActions("project", project.id);
   const form = useForm<{ name: string }>({ values: { name: project.name }, resetOptions: { keepDirtyValues: true } });
 
-  const saveRename = () => {
-    void form.handleSubmit(async ({ name }) => {
+  // Enter saves, and so does the blur that follows it.
+  const saveRename = useOneAtATime(
+    form.handleSubmit(async ({ name }) => {
       const trimmed = name.trim();
       if (trimmed && trimmed !== project.name) {
         await onRename(trimmed);
       }
       setEditing(false);
-    })();
-  };
+    }),
+  );
 
   return (
     <>
@@ -41,9 +43,9 @@ export const ProjectName = ({ project, onRename, className }: ProjectNameProps) 
               aria-label="Project name"
               autoFocus
               {...field}
-              onBlur={saveRename}
+              onBlur={() => void saveRename()}
               onKeyDown={(event) => {
-                if (event.key === "Enter") saveRename();
+                if (event.key === "Enter") void saveRename();
                 if (event.key === "Escape") {
                   form.reset({ name: project.name });
                   setEditing(false);
