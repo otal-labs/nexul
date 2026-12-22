@@ -1,4 +1,4 @@
-import { linkedTicketKey } from "@nexul/client-core/ticketLinks";
+import { linkedTicketKey, type LinkedTicket } from "@nexul/client-core/ticketLinks";
 
 import { microheaderClass } from "@/components/Microheader";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -12,6 +12,9 @@ import { TicketSourceRow } from "@/components/ticket/TicketSourceRow";
 import { useSetTicketSource } from "@/hooks/TicketHooks";
 import { useFetchTicketLinkSet, useRemoveBlocker, useRemoveFoundIn, useRemoveParent } from "@/hooks/TicketLinkHooks";
 import type { Ticket } from "@/models/Ticket";
+
+// The link is the other ticket's own, which the server keeps as it is while that one is merged.
+const mergedAway = (ticket: LinkedTicket) => (ticket.merged ? `${linkedTicketKey(ticket)} is merged into another ticket. Un-merge it first.` : undefined);
 
 interface TicketLinksSectionProps {
   ticket: Ticket;
@@ -61,7 +64,13 @@ export const TicketLinksSection = ({ ticket }: TicketLinksSectionProps) => {
       {links && links.children.length > 0 && (
         <LinkGroupSection title={`Sub-tickets · ${childrenDone} of ${links.children.length} done`}>
           {links.children.map((t) => (
-            <LinkedTicketRow key={t.id} ticket={t} hostProjectId={t.project_id} onRemove={() => removeParent.mutate({ id: t.id })} />
+            <LinkedTicketRow
+              key={t.id}
+              ticket={t}
+              hostProjectId={t.project_id}
+              onRemove={() => removeParent.mutate({ id: t.id })}
+              blocked={mergedAway(t)}
+            />
           ))}
         </LinkGroupSection>
       )}
@@ -87,6 +96,7 @@ export const TicketLinksSection = ({ ticket }: TicketLinksSectionProps) => {
               ticket={t}
               hostProjectId={t.project_id}
               onRemove={() => removeBlocker.mutate({ id: t.id, blockerId: ticketId })}
+              blocked={mergedAway(t)}
             />
           ))}
         </LinkGroupSection>

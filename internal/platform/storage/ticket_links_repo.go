@@ -42,7 +42,7 @@ func (r *TicketsRepo) ListLinkEnds(ctx context.Context, id string) ([]tickets.Li
 	to := make([]tickets.LinkEnd, 0, len(toRows))
 	for _, row := range toRows {
 		to = append(to, tickets.LinkEnd{Kind: tickets.LinkKind(row.Kind), Ticket: &tickets.LinkedTicket{
-			ID: row.TicketID, ProjectID: row.ProjectID.String, Prefix: row.Prefix.String,
+			ID: row.TicketID, ProjectID: row.ProjectID.String, Prefix: row.Prefix.String, Merged: row.Merged,
 			Number: int(row.Number), Title: row.Title, Status: tickets.Status(row.Status), Done: isDoneStage(row.Stage), Finished: row.FinishedAt.Valid,
 		}})
 	}

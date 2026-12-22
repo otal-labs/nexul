@@ -107,6 +107,9 @@ func TestMergedDuplicate_ItsParentMovesToAnotherProject_ItIsDetached(t *testing.
 	require.NoError(t, err)
 	_, err = s.Merge(ctx, dup.ID, keep.ID)
 	require.NoError(t, err)
+	links, err := s.Links(ctx, parent.ID)
+	require.NoError(t, err)
+	assert.True(t, links.Children[0].Merged, "the parent's page locks the × beside it")
 
 	require.NoError(t, f.svc.workspaceSvc.MoveTicket(ctx, parent.ID, vault))
 	moved, err := json.Marshal(map[string]string{"ticket_id": parent.ID})
