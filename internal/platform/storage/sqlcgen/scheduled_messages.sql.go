@@ -131,14 +131,31 @@ func (q *Queries) ScheduledMessageInsert(ctx context.Context, arg ScheduledMessa
 }
 
 const scheduledMessageNext = `-- name: ScheduledMessageNext :one
-SELECT MIN(send_at) FROM scheduled_messages
+SELECT send_at FROM scheduled_messages WHERE send_at > 0
+  AND EXISTS (SELECT 1 FROM users u WHERE u.id = author_id AND u.account_status = 'active')
+ORDER BY send_at, id LIMIT 1
 `
 
-func (q *Queries) ScheduledMessageNext(ctx context.Context) (interface{}, error) {
+func (q *Queries) ScheduledMessageNext(ctx context.Context) (int64, error) {
 	row := q.db.QueryRowContext(ctx, scheduledMessageNext)
-	var min interface{}
-	err := row.Scan(&min)
-	return min, err
+	var send_at int64
+	err := row.Scan(&send_at)
+	return send_at, err
+}
+
+const scheduledMessageSetSendAt = `-- name: ScheduledMessageSetSendAt :exec
+UPDATE scheduled_messages SET send_at = ?, updated_at = ? WHERE id = ?
+`
+
+type ScheduledMessageSetSendAtParams struct {
+	SendAt    int64
+	UpdatedAt int64
+	ID        string
+}
+
+func (q *Queries) ScheduledMessageSetSendAt(ctx context.Context, arg ScheduledMessageSetSendAtParams) error {
+	_, err := q.db.ExecContext(ctx, scheduledMessageSetSendAt, arg.SendAt, arg.UpdatedAt, arg.ID)
+	return err
 }
 
 const scheduledMessageUpdate = `-- name: ScheduledMessageUpdate :execrows
@@ -188,7 +205,9 @@ func (q *Queries) ScheduledMessagesCount(ctx context.Context, arg ScheduledMessa
 }
 
 const scheduledMessagesDue = `-- name: ScheduledMessagesDue :many
-SELECT id, conversation_id, author_id, body, starts_at, send_at, repeats, timezone, created_at, updated_at FROM scheduled_messages WHERE send_at <= ? ORDER BY send_at, id LIMIT ?
+SELECT id, conversation_id, author_id, body, starts_at, send_at, repeats, timezone, created_at, updated_at FROM scheduled_messages WHERE send_at > 0 AND send_at <= ?
+  AND EXISTS (SELECT 1 FROM users u WHERE u.id = author_id AND u.account_status = 'active')
+ORDER BY send_at, id LIMIT ?
 `
 
 type ScheduledMessagesDueParams struct {
@@ -196,8 +215,52 @@ type ScheduledMessagesDueParams struct {
 	Limit  int64
 }
 
+// A send_at of 0 is a message missed while its author's account was closed: it waits for them to pick a time.
 func (q *Queries) ScheduledMessagesDue(ctx context.Context, arg ScheduledMessagesDueParams) ([]ScheduledMessage, error) {
 	rows, err := q.db.QueryContext(ctx, scheduledMessagesDue, arg.SendAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ScheduledMessage
+	for rows.Next() {
+		var i ScheduledMessage
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConversationID,
+			&i.AuthorID,
+			&i.Body,
+			&i.StartsAt,
+			&i.SendAt,
+			&i.Repeats,
+			&i.Timezone,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const scheduledMessagesMissedBy = `-- name: ScheduledMessagesMissedBy :many
+SELECT id, conversation_id, author_id, body, starts_at, send_at, repeats, timezone, created_at, updated_at FROM scheduled_messages WHERE author_id = ? AND send_at > 0 AND send_at <= ?
+`
+
+type ScheduledMessagesMissedByParams struct {
+	AuthorID string
+	SendAt   int64
+}
+
+func (q *Queries) ScheduledMessagesMissedBy(ctx context.Context, arg ScheduledMessagesMissedByParams) ([]ScheduledMessage, error) {
+	rows, err := q.db.QueryContext(ctx, scheduledMessagesMissedBy, arg.AuthorID, arg.SendAt)
 	if err != nil {
 		return nil, err
 	}

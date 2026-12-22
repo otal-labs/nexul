@@ -10,7 +10,7 @@ ordinary meeting on their calendar.
   calls land in (needs `calendar:write` there), a video link, the address the member's own invites go to, and the
   availability: weekly hours in a timezone, call length, a buffer kept around every meeting, and a notice period. Free
   slots run 30 days ahead, step by the call length from the start of each stretch of hours, and leave out every
-  meeting the member organises or hasn't declined in any workspace. A page whose member left its workspace, or that is
+  meeting the member organises or hasn't declined in any workspace. A page whose member left its workspace or has a disabled account, or that is
   offline, answers 404. Agents read and change it with `booking_page_get` and `booking_page_update`, which raise the
   tool budget.
 - **A booking is a meeting.** The member organises it, alone, with the visitor's name, company, email and note in its

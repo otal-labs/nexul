@@ -26,13 +26,13 @@ const scheduled: ScheduledMessage = {
   updated_at: "2029-12-31T09:00:00Z",
 };
 
-const renderRow = () =>
+const renderRow = (row = scheduled) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <TooltipProvider delayDuration={0}>
         <ContextAwareConfirmation.ConfirmationRoot />
         <ul>
-          <ScheduledMessageRow scheduled={scheduled} />
+          <ScheduledMessageRow scheduled={row} />
         </ul>
       </TooltipProvider>
     </QueryClientProvider>,
@@ -73,4 +73,10 @@ it("names each icon-only action in a tooltip on focus", async () => {
     await user.tab();
     expect(await screen.findByRole("tooltip", { name })).toBeInTheDocument();
   }
+});
+
+it("says a message missed while the account was closed was not sent, in place of its time", () => {
+  renderRow({ ...scheduled, missed: true });
+
+  expect(screen.getByText("Not sent: your account wasn't active. Edit it to pick a new time.")).toBeInTheDocument();
 });

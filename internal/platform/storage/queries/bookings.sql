@@ -2,7 +2,9 @@
 SELECT * FROM booking_pages WHERE user_id = ?;
 
 -- name: BookingPageBySlug :one
-SELECT * FROM booking_pages WHERE slug = ?;
+-- The page is open only while its member's account is active.
+SELECT * FROM booking_pages WHERE slug = ?
+  AND EXISTS (SELECT 1 FROM users u WHERE u.id = user_id AND u.account_status = 'active');
 
 -- name: BookingPageUpsert :exec
 INSERT INTO booking_pages (

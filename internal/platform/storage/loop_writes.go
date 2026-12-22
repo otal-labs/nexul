@@ -32,7 +32,7 @@ var (
 	// DestinationRelayWrites wakes the notification destination relay for a queued send, its own marks, and a
 	// destination switched on.
 	DestinationRelayWrites = []TableWrite{Writes("notification_deliveries"), Writes("notification_destinations")}
-	ScheduleWrites         = []TableWrite{Writes("scheduled_messages")}
+	ScheduleWrites         = []TableWrite{Writes("scheduled_messages"), Writes("users")}
 
 	// MissedMailWrites wakes missed-item mail for a new or read inbox item, a preference, the switch, the SMTP server,
 	// an account's status, or an episode acknowledged, withdrawn or over, which holds or frees its notice; the next due

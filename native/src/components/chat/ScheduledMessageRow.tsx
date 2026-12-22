@@ -3,7 +3,7 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { REPEAT_LABELS } from "@nexul/client-core/calendar";
-import type { ScheduledMessage } from "@nexul/client-core/chat";
+import { SCHEDULE_MISSED, type ScheduledMessage } from "@nexul/client-core/chat";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,7 @@ export const ScheduledMessageRow = ({ scheduled }: { scheduled: ScheduledMessage
 
   return (
     <View className="gap-2 rounded-md bg-surface-2 px-3 py-2.5">
-      <Text className="font-mono text-micro text-muted-foreground">{formatSendTime(scheduled.send_at)}{repeat}</Text>
+      <Text className="font-mono text-micro text-muted-foreground">{scheduled.missed ? SCHEDULE_MISSED : `${formatSendTime(scheduled.send_at)}${repeat}`}</Text>
       <Text className="text-body leading-[22px]" numberOfLines={4}>{scheduled.body}</Text>
       {error && <ErrorDisplay error={error} className="px-0" />}
       {!confirming && (

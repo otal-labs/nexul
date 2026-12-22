@@ -266,16 +266,25 @@ func (r *UsersRepo) SetAccountStatus(ctx context.Context, id string, status auth
 			return fmt.Errorf("set account status %s: %w", id, apperrs.ErrNotFound)
 		}
 		if status == auth.AccountActive && user.AccountStatus != string(auth.AccountActive) {
-			made, err := q.ListAutomationIDsMadeBy(ctx, id)
-			if err != nil {
-				return fmt.Errorf("list automations %s made: %w", id, err)
-			}
-			if err := skipBacklogs(ctx, q, made, time.Unix(now, 0)); err != nil {
+			if err := passWhatAccountMissed(ctx, q, id, time.Unix(now, 0).UTC()); err != nil {
 				return err
 			}
 		}
 		return enqueueAccountEvents(ctx, tx, id, events)
 	})
+}
+
+// passWhatAccountMissed settles what fell due while the account was closed: the events its automations would have
+// heard and the messages it had scheduled. None of it is caught up on.
+func passWhatAccountMissed(ctx context.Context, q *sqlcgen.Queries, id string, now time.Time) error {
+	made, err := q.ListAutomationIDsMadeBy(ctx, id)
+	if err != nil {
+		return fmt.Errorf("list automations %s made: %w", id, err)
+	}
+	if err := skipBacklogs(ctx, q, made, now); err != nil {
+		return err
+	}
+	return passMissedSchedules(ctx, q, id, now)
 }
 
 func validAccountStatus(status auth.AccountStatus) bool {

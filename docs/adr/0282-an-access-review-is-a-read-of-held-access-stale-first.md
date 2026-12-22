@@ -47,7 +47,8 @@ with its roles, its last sign-in and its live tokens, stale first.
   active: sessions, personal tokens, calendar feeds, bots and mail replies, and also integration and automation tokens,
   a project's CI report token, invitations and enrollment codes. Each is checked in the one query that looks the
   credential up, so no caller can skip it, and none is revoked, so it works again once the account is active. Public
-  pages (share links, published folders, status pages) act for nobody and stay. A guard test lists every credential
+  pages (share links, published folders, status pages) act for nobody and stay. What the account does by itself waits
+  too: its scheduled messages (ADR 0207) and its booking page (ADR 0217). A guard test lists every credential
   column and fails on a new one until someone says which it is.
 
 This is the first part of the doc's first version. It isn't a scheduled play that writes a review doc. Not covered
