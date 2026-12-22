@@ -490,16 +490,26 @@ func TestListAttempts_AsksTheGitHostOnceAndOnlyWhileThereIsSomethingToCompare(t 
 	assert.Zero(t, a.host.Reads)
 }
 
+// opens has the attempt going hear its harness thread, as its prompt goes out there: a run saves what it holds itself, so a
+// thread written into its row alone would be lost as it ends.
+func (a *attemptRig) opens(t *testing.T, n int, session string) {
+	t.Helper()
+	trail := a.one(t).Attempts[n-1].TrailID
+	require.Eventually(t, func() bool { return a.LastTurn().TurnID == trail }, time.Minute, time.Millisecond)
+	a.LastTurn().Observer.OnOpening(session)
+}
+
 // keepsTheFirstOfTwo is a press whose first attempt is kept while the second runs, each on a harness thread of its own.
 func (a *attemptRig) keepsTheFirstOfTwo(t *testing.T) (press *plays.Attempts, kept string) {
 	t.Helper()
 	press = a.ask(t, 2)
 	a.dispatch(t)
+	a.opens(t, 1, "thread-1")
 	a.clock = a.clock.Add(time.Minute)
 	a.next(t)
+	a.opens(t, 2, "thread-2")
 	a.exec(t, `INSERT INTO users (id, login, name, avatar_url, created_at, updated_at) VALUES (?, ?, 'Dev', '', 1, 1)`, dev, dev)
-	a.exec(t, `UPDATE play_trails SET harness_session_id = 'thread-' || attempt, conversation_id = 'conv-t-1'`)
-	a.exec(t, `INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at, agent_thread_id, agent_seen) VALUES ('conv-t-1', ?, 'ticket', 't-1', ?, 1, 1, 'thread-2', 'run-9')`, ws, dev)
+	a.exec(t, `INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at, agent_thread_id, agent_seen) VALUES ('conv-ticket-t-1', ?, 'ticket', 't-1', ?, 1, 1, 'thread-2', 'run-9')`, ws, dev)
 	kept = a.one(t).Attempts[0].TrailID
 	_, err := a.Runner.KeepAttempt(person(t.Context(), dev), press.ID, kept)
 	require.NoError(t, err)
@@ -528,7 +538,7 @@ func TestKeepAttempt_TheTicketsThreadGoesOnInIt(t *testing.T) {
 	a := newAttemptRig(t)
 	thread := func() (session, seen, run string) {
 		require.NoError(t, a.db.QueryRowContext(t.Context(), `SELECT agent_thread_id, agent_seen FROM conversations`).Scan(&session, &seen))
-		tr, err := a.store.PlayTrails.LatestTrailInConversation(t.Context(), "conv-t-1")
+		tr, err := a.store.PlayTrails.LatestTrailInConversation(t.Context(), "conv-ticket-t-1")
 		require.NoError(t, err)
 		return session, seen, tr.HarnessSessionID
 	}
