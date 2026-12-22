@@ -2,7 +2,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { Room } from "livekit-client";
 import type { ReactNode } from "react";
-import { MemoryRouter } from "react-router";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,6 +13,7 @@ import {
   useUpdateSettings,
   authFollower,
 } from "@/hooks/AuthHooks";
+import { startOver } from "@/lib/startOver";
 import type { MeResponse } from "@/models/User";
 import { useAccessSetupStore } from "@/stores/accessSetupStore";
 import { useChatDraftStore } from "@/stores/chatDraftStore";
@@ -21,6 +21,7 @@ import { useDeviceArrivalStore } from "@/stores/deviceArrivalStore";
 import { useHiddenThreadStore } from "@/stores/hiddenThreadStore";
 import { usePinnedDocStore } from "@/stores/pinnedDocStore";
 import { useSessionStore } from "@/stores/sessionStore";
+import { useSignInReturnStore } from "@/stores/signInReturnStore";
 import { useViewAsStore } from "@/stores/viewAsStore";
 import { useVoiceCallStore } from "@/stores/voiceCallStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -36,6 +37,8 @@ vi.mock("@/api/client", () => ({
   },
   errorMessage: vi.fn(),
 }));
+
+vi.mock("@/lib/startOver", () => ({ startOver: vi.fn() }));
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -154,9 +157,7 @@ describe("useLogout", () => {
     const disconnect = vi.fn();
     useVoiceCallStore.setState({ activeConversationId: "c-1", status: "connected", room: { disconnect } as unknown as Room, micEnabled: true });
     useSessionStore.getState().login("tok-alice");
-    const { result } = renderHook(() => useLogout(), {
-      wrapper: ({ children }: { children: ReactNode }) => <MemoryRouter>{wrapper({ children })}</MemoryRouter>,
-    });
+    const { result } = renderHook(() => useLogout(), { wrapper });
 
     act(() => result.current.mutate());
 
@@ -166,7 +167,7 @@ describe("useLogout", () => {
     expect(order).toEqual(["/api/voice/c-1/leave", "/api/auth/sessions/current"]);
   });
 
-  it("leaves none of the account's reads, workspace or sidebar state for the next sign-in in the tab, even when the session delete fails", async () => {
+  it("leaves none of the account's stored state for the next sign-in and starts the page over, even when the session delete fails", async () => {
     vi.mocked(api.delete).mockRejectedValue(new Error("offline"));
     const client = new QueryClient();
     client.setQueryData(["getWorkspaces"], [{ id: "ws-1", slug: "acme", name: "Acme" }]);
@@ -175,13 +176,10 @@ describe("useLogout", () => {
     useHiddenThreadStore.getState().toggleHidden("ws-1", "thread-1");
     usePinnedDocStore.getState().togglePin("ws-1", "doc-1");
     useAccessSetupStore.getState().markRedirected("ws-1");
+    useSignInReturnStore.getState().keep("/oauth/authorize?client_id=app-1");
     useSessionStore.getState().login("tok-alice");
     const { result } = renderHook(() => useLogout(), {
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <QueryClientProvider client={client}>
-          <MemoryRouter>{children}</MemoryRouter>
-        </QueryClientProvider>
-      ),
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
     });
 
     act(() => result.current.mutate());
@@ -193,6 +191,8 @@ describe("useLogout", () => {
     expect(useHiddenThreadStore.getState().hidden).toEqual({});
     expect(usePinnedDocStore.getState().pinned).toEqual({});
     expect(useAccessSetupStore.getState().redirected).toEqual([]);
+    expect(sessionStorage.getItem("sign-in-return")).not.toContain("app-1");
+    expect(startOver).toHaveBeenCalledWith("/");
   });
 });
 
