@@ -86,130 +86,80 @@ type dnsResolver interface {
 
 // Verify implements dns.DNSProvider: it checks the token is valid and active.
 func (c *Client) Verify(ctx context.Context) error {
-	var out apiResponse
-	if err := c.do(ctx, http.MethodGet, "user/tokens/verify", nil, &out); err != nil {
-		return err
-	}
-	return nil
+	return c.do(ctx, http.MethodGet, "user/tokens/verify", nil, nil)
 }
 
 // ListZones implements dns.DNSProvider.
 func (c *Client) ListZones(ctx context.Context) ([]dns.Zone, error) {
-	zones, err := c.listZones(ctx, 1)
-	if err != nil {
-		return nil, err
-	}
-	return zones, nil
-}
-
-func (c *Client) listZones(ctx context.Context, page int) ([]dns.Zone, error) {
-	var out apiResponse
-	path := fmt.Sprintf("zones?per_page=50&page=%d", page)
-	if err := c.do(ctx, http.MethodGet, path, nil, &out); err != nil {
-		return nil, err
-	}
-	var zones []struct {
-		ID      string `json:"id"`
-		Name    string `json:"name"`
-		Status  string `json:"status"`
-		Account struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		} `json:"account"`
-	}
-	if err := json.Unmarshal(out.Result, &zones); err != nil {
-		return nil, fmt.Errorf("decode zones: %w", err)
-	}
-	var outZones []dns.Zone
-	for _, z := range zones {
-		outZones = append(outZones, dns.Zone{ID: z.ID, Name: z.Name, Status: z.Status, AccountID: z.Account.ID, AccountName: z.Account.Name})
-	}
-	if len(outZones) == 50 {
-		next, err := c.listZones(ctx, page+1)
-		if err != nil {
+	const perPage = 50
+	var out []dns.Zone
+	for page := 1; ; page++ {
+		var zones []struct {
+			ID      string `json:"id"`
+			Name    string `json:"name"`
+			Status  string `json:"status"`
+			Account struct {
+				ID   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"account"`
+		}
+		if err := c.do(ctx, http.MethodGet, fmt.Sprintf("zones?per_page=%d&page=%d", perPage, page), nil, &zones); err != nil {
 			return nil, err
 		}
-		outZones = append(outZones, next...)
+		for _, z := range zones {
+			out = append(out, dns.Zone{ID: z.ID, Name: z.Name, Status: z.Status, AccountID: z.Account.ID, AccountName: z.Account.Name})
+		}
+		if len(zones) != perPage {
+			return out, nil
+		}
 	}
-	return outZones, nil
 }
 
 // ListRecords implements dns.DNSProvider.
 func (c *Client) ListRecords(ctx context.Context, zoneID string) ([]dns.Record, error) {
-	records, err := c.listRecords(ctx, zoneID, 1)
-	if err != nil {
-		return nil, err
-	}
-	return records, nil
-}
-
-func (c *Client) listRecords(ctx context.Context, zoneID string, page int) ([]dns.Record, error) {
-	var out apiResponse
-	path := fmt.Sprintf("zones/%s/dns_records?per_page=100&page=%d", url.PathEscape(zoneID), page)
-	if err := c.do(ctx, http.MethodGet, path, nil, &out); err != nil {
-		return nil, err
-	}
-	var records []struct {
-		ID      string `json:"id"`
-		Type    string `json:"type"`
-		Name    string `json:"name"`
-		TTL     int    `json:"ttl"`
-		Content string `json:"content"`
-		Proxied bool   `json:"proxied"`
-	}
-	if err := json.Unmarshal(out.Result, &records); err != nil {
-		return nil, fmt.Errorf("decode records: %w", err)
-	}
-	var outRecords []dns.Record
-	for _, r := range records {
-		outRecords = append(outRecords, dns.Record{
-			ID: r.ID, ZoneID: zoneID, Type: dns.RecordType(r.Type), Name: r.Name, Content: r.Content, TTL: r.TTL, Proxied: r.Proxied,
-		})
-	}
-	if len(outRecords) == 100 {
-		next, err := c.listRecords(ctx, zoneID, page+1)
-		if err != nil {
+	const perPage = 100
+	var out []dns.Record
+	for page := 1; ; page++ {
+		var records []record
+		path := fmt.Sprintf("zones/%s/dns_records?per_page=%d&page=%d", url.PathEscape(zoneID), perPage, page)
+		if err := c.do(ctx, http.MethodGet, path, nil, &records); err != nil {
 			return nil, err
 		}
-		outRecords = append(outRecords, next...)
+		for _, r := range records {
+			out = append(out, r.in(zoneID))
+		}
+		if len(records) != perPage {
+			return out, nil
+		}
 	}
-	return outRecords, nil
 }
 
 // CreateRecord implements dns.DNSProvider.
 func (c *Client) CreateRecord(ctx context.Context, zoneID string, in dns.RecordInput) (*dns.Record, error) {
-	body := recordBody{Type: string(in.Type), Name: in.Name, Content: in.Content, TTL: in.TTL, Proxied: in.Proxied}
-	var out apiResponse
-	path := fmt.Sprintf("zones/%s/dns_records", url.PathEscape(zoneID))
-	if err := c.do(ctx, http.MethodPost, path, body, &out); err != nil {
-		return nil, err
-	}
-	return decodeRecord(zoneID, out.Result)
+	return c.writeRecord(ctx, http.MethodPost, fmt.Sprintf("zones/%s/dns_records", url.PathEscape(zoneID)), zoneID, in)
 }
 
 // UpdateRecord implements dns.DNSProvider.
 func (c *Client) UpdateRecord(ctx context.Context, zoneID, recordID string, in dns.RecordInput) (*dns.Record, error) {
-	body := recordBody{Type: string(in.Type), Name: in.Name, Content: in.Content, TTL: in.TTL, Proxied: in.Proxied}
-	var out apiResponse
-	path := fmt.Sprintf("zones/%s/dns_records/%s", url.PathEscape(zoneID), url.PathEscape(recordID))
-	if err := c.do(ctx, http.MethodPatch, path, body, &out); err != nil {
-		return nil, err
-	}
-	return decodeRecord(zoneID, out.Result)
+	return c.writeRecord(ctx, http.MethodPatch, recordPath(zoneID, recordID), zoneID, in)
 }
 
-// DeleteRecord implements dns.DNSProvider. Cloudflare returns 404 for an
-// already-absent record; that is a no-op success (idempotent delete).
-func (c *Client) DeleteRecord(ctx context.Context, zoneID, recordID string) error {
-	var out apiResponse
-	path := fmt.Sprintf("zones/%s/dns_records/%s", url.PathEscape(zoneID), url.PathEscape(recordID))
-	if err := c.do(ctx, http.MethodDelete, path, nil, &out); err != nil {
-		if errors.Is(err, apperrs.ErrNotFound) {
-			return nil
-		}
-		return err
+func (c *Client) writeRecord(ctx context.Context, method, path, zoneID string, in dns.RecordInput) (*dns.Record, error) {
+	body := recordBody{Type: string(in.Type), Name: in.Name, Content: in.Content, TTL: in.TTL, Proxied: in.Proxied}
+	var r record
+	if err := c.do(ctx, method, path, body, &r); err != nil {
+		return nil, err
 	}
-	return nil
+	return new(r.in(zoneID)), nil
+}
+
+// DeleteRecord implements dns.DNSProvider; a record already gone is a no-op success (idempotent delete).
+func (c *Client) DeleteRecord(ctx context.Context, zoneID, recordID string) error {
+	return ignoreNotFound(c.do(ctx, http.MethodDelete, recordPath(zoneID, recordID), nil, nil))
+}
+
+func recordPath(zoneID, recordID string) string {
+	return fmt.Sprintf("zones/%s/dns_records/%s", url.PathEscape(zoneID), url.PathEscape(recordID))
 }
 
 // CheckPropagation resolves the record name through public DNS, retryable until the expected content shows up.
@@ -252,21 +202,16 @@ func (c *Client) CheckPropagation(ctx context.Context, zoneID string, rec dns.Re
 	}
 }
 
-func decodeRecord(zoneID string, raw json.RawMessage) (*dns.Record, error) {
-	var r struct {
-		ID      string `json:"id"`
-		Type    string `json:"type"`
-		Name    string `json:"name"`
-		Content string `json:"content"`
-		TTL     int    `json:"ttl"`
-		Proxied bool   `json:"proxied"`
-	}
-	if err := json.Unmarshal(raw, &r); err != nil {
-		return nil, fmt.Errorf("decode record: %w", err)
-	}
-	return &dns.Record{
+// record is a DNS record as Cloudflare answers it: what was written, and its id.
+type record struct {
+	ID string `json:"id"`
+	recordBody
+}
+
+func (r record) in(zoneID string) dns.Record {
+	return dns.Record{
 		ID: r.ID, ZoneID: zoneID, Type: dns.RecordType(r.Type), Name: r.Name, Content: r.Content, TTL: r.TTL, Proxied: r.Proxied,
-	}, nil
+	}
 }
 
 type recordBody struct {
@@ -288,9 +233,10 @@ type apiResponse struct {
 	} `json:"errors"`
 }
 
-// do performs an authenticated request and maps Cloudflare errors to the platform sentinels (unauthorized/not found/retryable).
+// do performs an authenticated request, decodes the answer's result into result unless it is nil, and maps Cloudflare
+// errors to the platform sentinels (unauthorized/not found/retryable).
 // A 401 or 403 asks reresolve for a fresh token once and sends the request again with it.
-func (c *Client) do(ctx context.Context, method, path string, body any, out *apiResponse) error {
+func (c *Client) do(ctx context.Context, method, path string, body, result any) error {
 	var payload []byte
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -310,7 +256,8 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out *api
 			}
 		}
 	}
-	if err := json.Unmarshal(respBody, out); err != nil {
+	var out apiResponse
+	if err := json.Unmarshal(respBody, &out); err != nil {
 		return fmt.Errorf("decode cloudflare response: %w", err)
 	}
 	if !out.Success {
@@ -318,6 +265,12 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out *api
 	}
 	if status >= 300 {
 		return apperrs.Retryable(fmt.Errorf("cloudflare %s %s: unexpected status %d", method, path, status))
+	}
+	if result == nil {
+		return nil
+	}
+	if err := json.Unmarshal(out.Result, result); err != nil {
+		return fmt.Errorf("decode the result of cloudflare %s %s: %w", method, strings.SplitN(path, "?", 2)[0], err)
 	}
 	return nil
 }
@@ -367,18 +320,16 @@ func mapAPIError(status int, errs []struct {
 	if len(errs) > 0 {
 		msg = fmt.Sprintf("cloudflare: %s", errs[0].Message)
 	}
-	switch {
-	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+	switch status {
+	case http.StatusUnauthorized, http.StatusForbidden:
 		// Not ErrUnauthorized: that maps to HTTP 401, which the web client treats as an expired session and logs out.
 		return fmt.Errorf("%w: Cloudflare rejected the connected token — %s", apperrs.ErrInvalid, msg)
-	case status == http.StatusNotFound:
+	case http.StatusNotFound:
 		return fmt.Errorf("%w: %s", apperrs.ErrNotFound, msg)
-	case status == http.StatusBadRequest:
+	case http.StatusBadRequest:
 		return fmt.Errorf("%w: %s", apperrs.ErrInvalid, msg)
-	case status == http.StatusConflict:
+	case http.StatusConflict:
 		return fmt.Errorf("%w: %s", apperrs.ErrConflict, msg)
-	case status >= 500:
-		return apperrs.Retryable(fmt.Errorf("%s", msg))
 	default:
 		return apperrs.Retryable(fmt.Errorf("%s", msg))
 	}

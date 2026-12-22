@@ -85,11 +85,7 @@ func (c *Client) ListPRs(ctx context.Context, owner, name string, opts gitprovid
 	if err != nil {
 		return nil, fmt.Errorf("list PRs %s/%s: %w", owner, name, mapErr(err))
 	}
-	out := make([]*gitprovider.PR, 0, len(prs))
-	for _, p := range prs {
-		out = append(out, toPR(p))
-	}
-	return out, nil
+	return toPRs(prs), nil
 }
 
 // GetPR implements gitprovider.GitProvider.
@@ -113,11 +109,7 @@ func (c *Client) PRsForCommit(ctx context.Context, owner, name, sha string) ([]*
 	if err != nil {
 		return nil, fmt.Errorf("list PRs for commit %s in %s/%s: %w", sha, owner, name, mapErr(err))
 	}
-	out := make([]*gitprovider.PR, 0, len(prs))
-	for _, p := range prs {
-		out = append(out, toPR(p))
-	}
-	return out, nil
+	return toPRs(prs), nil
 }
 
 // MergedInto implements gitprovider.GitProvider through GitHub's compare of the pull request's merge commit with sha.
@@ -299,8 +291,7 @@ func (c *Client) GetIssue(ctx context.Context, owner, name string, number int) (
 	if err != nil {
 		return nil, fmt.Errorf("get issue %s/%s#%d: %w", owner, name, number, mapErr(err))
 	}
-	issue := gitprovider.IssueFromGitHub(i)
-	return &issue, nil
+	return new(gitprovider.IssueFromGitHub(i)), nil
 }
 
 // CreateIssue implements gitprovider.GitProvider.
@@ -319,8 +310,7 @@ func (c *Client) CreateIssue(ctx context.Context, owner, name string, in gitprov
 	if err != nil {
 		return nil, fmt.Errorf("create issue in %s/%s: %w", owner, name, mapErr(err))
 	}
-	issue := gitprovider.IssueFromGitHub(i)
-	return &issue, nil
+	return new(gitprovider.IssueFromGitHub(i)), nil
 }
 
 // UpdateIssue implements gitprovider.GitProvider, sending only the fields the patch sets.
@@ -333,8 +323,7 @@ func (c *Client) UpdateIssue(ctx context.Context, owner, name string, number int
 	if err != nil {
 		return nil, fmt.Errorf("update issue %s/%s#%d: %w", owner, name, number, mapErr(err))
 	}
-	issue := gitprovider.IssueFromGitHub(i)
-	return &issue, nil
+	return new(gitprovider.IssueFromGitHub(i)), nil
 }
 
 // ListIssueComments implements gitprovider.GitProvider: every comment on issue number updated at or after since, all pages.
@@ -353,8 +342,7 @@ func (c *Client) ListIssueComments(ctx context.Context, owner, name string, numb
 			return nil, fmt.Errorf("list comments of %s/%s#%d: %w", owner, name, number, mapErr(err))
 		}
 		for _, cm := range comments {
-			comment := gitprovider.IssueCommentFromGitHub(cm)
-			out = append(out, &comment)
+			out = append(out, new(gitprovider.IssueCommentFromGitHub(cm)))
 		}
 		if resp.NextPage == 0 {
 			return out, nil
@@ -372,8 +360,7 @@ func (c *Client) CreateIssueComment(ctx context.Context, owner, name string, num
 	if err != nil {
 		return nil, fmt.Errorf("comment on %s/%s#%d: %w", owner, name, number, mapErr(err))
 	}
-	comment := gitprovider.IssueCommentFromGitHub(cm)
-	return &comment, nil
+	return new(gitprovider.IssueCommentFromGitHub(cm)), nil
 }
 
 // UpdateIssueComment implements gitprovider.GitProvider.
@@ -385,8 +372,7 @@ func (c *Client) UpdateIssueComment(ctx context.Context, owner, name string, com
 	if err != nil {
 		return nil, fmt.Errorf("update comment %d in %s/%s: %w", commentID, owner, name, mapErr(err))
 	}
-	comment := gitprovider.IssueCommentFromGitHub(cm)
-	return &comment, nil
+	return new(gitprovider.IssueCommentFromGitHub(cm)), nil
 }
 
 // DeleteIssueComment implements gitprovider.GitProvider.
@@ -616,6 +602,14 @@ func toRepo(r *githubapi.Repository) *gitprovider.Repo {
 		DefaultBranch: r.GetDefaultBranch(),
 		HTMLURL:       r.GetHTMLURL(),
 	}
+}
+
+func toPRs(prs []*githubapi.PullRequest) []*gitprovider.PR {
+	out := make([]*gitprovider.PR, 0, len(prs))
+	for _, p := range prs {
+		out = append(out, toPR(p))
+	}
+	return out
 }
 
 func toPR(p *githubapi.PullRequest) *gitprovider.PR {

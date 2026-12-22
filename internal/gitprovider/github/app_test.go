@@ -158,3 +158,47 @@ func TestApp_RejectedKey_IsReplacedByItsFreshValueAndTheCallSentOnceMore(t *test
 	assert.Equal(t, "ghs_new", tok)
 	assert.Equal(t, int32(2), attempts.Load())
 }
+
+func TestApp_ATokenHandedOutIsForOneRepositoryAndOneAccess(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	var asked map[string]any
+	var refuse bool
+	var lookups int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			lookups++
+			_, _ = fmt.Fprint(w, `{"id":42,"account":{"id":11,"login":"acme"}}`) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+			return
+		}
+		if refuse {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		asked = nil
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&asked))
+		_, _ = fmt.Fprint(w, `{"token":"ghs_1","expires_at":"2099-01-01T00:00:00Z"}`) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+	}))
+	t.Cleanup(srv.Close)
+	u, err := url.Parse(srv.URL)
+	require.NoError(t, err)
+
+	for access, mint := range map[string]func(*App, context.Context, string, string) (string, error){"read": (*App).CloneToken, "write": (*App).PushToken} {
+		t.Run(access, func(t *testing.T) {
+			app := NewApp("Iv1.acme", key, nil, WithBaseURL(u))
+			refuse, lookups = false, 0
+			tok, err := mint(app, t.Context(), "acme", "web")
+			require.NoError(t, err)
+			assert.Equal(t, "ghs_1", tok)
+			assert.Equal(t, map[string]any{"repositories": []any{"web"}, "permissions": map[string]any{"contents": access}}, asked)
+
+			refuse = true
+			_, err = mint(app, t.Context(), "acme", "web")
+			require.Error(t, err)
+			refuse = false
+			_, err = mint(app, t.Context(), "acme", "web")
+			require.NoError(t, err)
+			assert.Equal(t, 2, lookups, "a refused installation is looked up again")
+		})
+	}
+}

@@ -108,20 +108,8 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch eventType {
-	case "pull_request":
-		h.dispatchPullRequest(r.Context(), w, delivery, payload)
-	case "pull_request_review":
-		h.dispatchReview(r.Context(), w, delivery, payload)
-	case "issues":
-		h.dispatchIssue(r.Context(), w, delivery, payload)
-	case "issue_comment":
-		h.dispatchIssueComment(r.Context(), w, delivery, payload)
-	case "pull_request_review_comment":
-		h.dispatchReviewComment(r.Context(), w, delivery, payload)
-	case "push":
-		h.dispatchPush(r.Context(), w, delivery, payload)
-	case "check_run":
-		h.dispatchCheckRun(r.Context(), w, delivery, payload)
+	case "pull_request", "pull_request_review", "pull_request_review_comment", "issues", "issue_comment", "push", "check_run":
+		h.dispatch(r.Context(), w, eventType, delivery, payload)
 	default:
 		w.WriteHeader(http.StatusOK)
 	}
@@ -214,236 +202,103 @@ type repositoryBodyOwner struct {
 	Login string `json:"login"`
 }
 
-// dispatchPullRequest maps opened, merged close, and unmerged close to a git.pr_* event.
-func (h *WebhookHandler) dispatchPullRequest(ctx context.Context, w http.ResponseWriter, delivery string, payload []byte) {
-	logger := logging.FromCtx(ctx)
-	event, err := githubapi.ParseWebHook("pull_request", payload)
+// dispatch publishes the Nexul event a delivery stands for, if it stands for one.
+func (h *WebhookHandler) dispatch(ctx context.Context, w http.ResponseWriter, eventType, delivery string, payload []byte) {
+	parsed, err := githubapi.ParseWebHook(eventType, payload)
 	if err != nil {
-		logger.Warn("webhook payload parse failed", "error", err)
+		logging.FromCtx(ctx).Warn("webhook payload parse failed", "error", err)
 		http.Error(w, "invalid webhook payload", http.StatusBadRequest)
 		return
 	}
-	prEvent, ok := event.(*githubapi.PullRequestEvent)
-	if !ok {
-		logger.Warn("webhook delivered an unexpected pull_request payload")
+	if parsed == nil { // the body is JSON null
+		logging.FromCtx(ctx).Warn("webhook delivered an unexpected payload", "event_type", eventType)
 		http.Error(w, "unexpected webhook payload", http.StatusBadRequest)
 		return
 	}
-	ev, ok := mapPREvent(prEvent)
-	if !ok || (prEvent.GetAction() != "opened" && prEvent.GetAction() != "closed") {
-		w.WriteHeader(http.StatusOK)
+	topic, ev, ok, err := h.mapEvent(ctx, parsed)
+	if err == nil && ok {
+		err = h.publish(ctx, delivery, topic, ev)
+	}
+	if err != nil {
+		h.failDispatch(ctx, w, err)
 		return
 	}
-	pr := prEvent.GetPullRequest()
+	w.WriteHeader(http.StatusOK)
+}
+
+// mapEvent is the topic and payload a parsed delivery is published as; ok is false for one nothing listens for.
+func (h *WebhookHandler) mapEvent(ctx context.Context, parsed any) (topic string, ev any, ok bool, err error) {
+	switch e := parsed.(type) {
+	case *githubapi.PullRequestEvent:
+		return h.mapPullRequest(ctx, e)
+	case *githubapi.PullRequestReviewEvent:
+		ev, ok = mapReviewEvent(e)
+		return TopicPRReviewSubmitted, ev, ok, nil
+	case *githubapi.PullRequestReviewCommentEvent:
+		// An inline diff comment goes out on the same topic as a conversation comment.
+		ev, ok = mapReviewCommentEvent(e)
+		return TopicPRCommentCreated, ev, ok, nil
+	case *githubapi.IssuesEvent:
+		ev, ok = mapIssueEvent(e)
+		return TopicIssue, ev, ok, nil
+	case *githubapi.IssueCommentEvent:
+		topic, ev, ok = mapIssueCommentEvent(e)
+		return topic, ev, ok, nil
+	case *githubapi.PushEvent:
+		topic, ev, ok = mapPushEvent(e)
+		return topic, ev, ok, nil
+	case *githubapi.CheckRunEvent:
+		ev, ok = mapCheckRunEvent(e)
+		return TopicCheckRun, ev, ok, nil
+	}
+	return "", nil, false, fmt.Errorf("no event is mapped from a %T", parsed)
+}
+
+// mapPullRequest maps opened, merged close, and unmerged close to a git.pr_* event with the tickets it links.
+func (h *WebhookHandler) mapPullRequest(ctx context.Context, e *githubapi.PullRequestEvent) (string, any, bool, error) {
+	ev, ok := mapPREvent(e)
+	if !ok || (e.GetAction() != "opened" && e.GetAction() != "closed") {
+		return "", nil, false, nil
+	}
+	pr := e.GetPullRequest()
 	keys := []string{}
 	if linksByKey(pr) {
 		keys = TicketKeys(pr.GetTitle(), pr.GetBody(), pr.GetHead().GetRef())
 	}
 	ids, err := h.linkedTicketIDs(ctx, ev.Owner, ev.Repo, keys)
 	if err != nil {
-		h.failDispatch(ctx, w, err)
-		return
+		return "", nil, false, err
 	}
 	ev.PR.LinkedTicketIDs = ids
 	switch {
-	case prEvent.GetAction() == "opened":
-		if err := h.publish(ctx, delivery, TopicPROpened, ev); err != nil {
-			h.failDispatch(ctx, w, err)
-			return
-		}
-	case prEvent.GetAction() == "closed" && prEvent.GetPullRequest().GetMerged():
-		if err := h.publish(ctx, delivery, TopicPRMerged, ev); err != nil {
-			h.failDispatch(ctx, w, err)
-			return
-		}
-	case prEvent.GetAction() == "closed":
-		if err := h.publish(ctx, delivery, TopicPRClosed, ev); err != nil {
-			h.failDispatch(ctx, w, err)
-			return
-		}
+	case e.GetAction() == "opened":
+		return TopicPROpened, ev, true, nil
+	case pr.GetMerged():
+		return TopicPRMerged, ev, true, nil
 	}
-	w.WriteHeader(http.StatusOK)
-}
-
-// dispatchReview handles a pull_request_review delivery: a submitted review becomes git.pr_review_submitted.
-func (h *WebhookHandler) dispatchReview(ctx context.Context, w http.ResponseWriter, delivery string, payload []byte) {
-	logger := logging.FromCtx(ctx)
-	event, err := githubapi.ParseWebHook("pull_request_review", payload)
-	if err != nil {
-		logger.Warn("webhook payload parse failed", "error", err)
-		http.Error(w, "invalid webhook payload", http.StatusBadRequest)
-		return
-	}
-	reviewEvent, ok := event.(*githubapi.PullRequestReviewEvent)
-	if !ok {
-		logger.Warn("webhook delivered an unexpected pull_request_review payload")
-		http.Error(w, "unexpected webhook payload", http.StatusBadRequest)
-		return
-	}
-	ev, ok := mapReviewEvent(reviewEvent)
-	if !ok {
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-	if err := h.publish(ctx, delivery, TopicPRReviewSubmitted, ev); err != nil {
-		h.failDispatch(ctx, w, err)
-		return
-	}
-	w.WriteHeader(http.StatusOK)
-}
-
-// dispatchIssue maps an issue's lifecycle to git.issue; GitHub sends a pull request's on pull_request, so one here is skipped.
-func (h *WebhookHandler) dispatchIssue(ctx context.Context, w http.ResponseWriter, delivery string, payload []byte) {
-	logger := logging.FromCtx(ctx)
-	event, err := githubapi.ParseWebHook("issues", payload)
-	if err != nil {
-		logger.Warn("webhook payload parse failed", "error", err)
-		http.Error(w, "invalid webhook payload", http.StatusBadRequest)
-		return
-	}
-	issueEvent, ok := event.(*githubapi.IssuesEvent)
-	if !ok {
-		logger.Warn("webhook delivered an unexpected issues payload")
-		http.Error(w, "unexpected webhook payload", http.StatusBadRequest)
-		return
-	}
-	ev, ok := mapIssueEvent(issueEvent)
-	if !ok {
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-	if err := h.publish(ctx, delivery, TopicIssue, ev); err != nil {
-		h.failDispatch(ctx, w, err)
-		return
-	}
-	w.WriteHeader(http.StatusOK)
-}
-
-// dispatchIssueComment maps a pull request's comment to git.pr_comment and a plain issue's to git.issue_comment.
-func (h *WebhookHandler) dispatchIssueComment(ctx context.Context, w http.ResponseWriter, delivery string, payload []byte) {
-	logger := logging.FromCtx(ctx)
-	event, err := githubapi.ParseWebHook("issue_comment", payload)
-	if err != nil {
-		logger.Warn("webhook payload parse failed", "error", err)
-		http.Error(w, "invalid webhook payload", http.StatusBadRequest)
-		return
-	}
-	commentEvent, ok := event.(*githubapi.IssueCommentEvent)
-	if !ok {
-		logger.Warn("webhook delivered an unexpected issue_comment payload")
-		http.Error(w, "unexpected webhook payload", http.StatusBadRequest)
-		return
-	}
-	topic, ev, ok := mapIssueCommentEvent(commentEvent)
-	if !ok {
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-	if err := h.publish(ctx, delivery, topic, ev); err != nil {
-		h.failDispatch(ctx, w, err)
-		return
-	}
-	w.WriteHeader(http.StatusOK)
-}
-
-// dispatchReviewComment maps an inline diff comment to git.pr_comment too, same topic as a conversation comment.
-func (h *WebhookHandler) dispatchReviewComment(ctx context.Context, w http.ResponseWriter, delivery string, payload []byte) {
-	logger := logging.FromCtx(ctx)
-	event, err := githubapi.ParseWebHook("pull_request_review_comment", payload)
-	if err != nil {
-		logger.Warn("webhook payload parse failed", "error", err)
-		http.Error(w, "invalid webhook payload", http.StatusBadRequest)
-		return
-	}
-	commentEvent, ok := event.(*githubapi.PullRequestReviewCommentEvent)
-	if !ok {
-		logger.Warn("webhook delivered an unexpected pull_request_review_comment payload")
-		http.Error(w, "unexpected webhook payload", http.StatusBadRequest)
-		return
-	}
-	ev, ok := mapReviewCommentEvent(commentEvent)
-	if !ok {
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-	if err := h.publish(ctx, delivery, TopicPRCommentCreated, ev); err != nil {
-		h.failDispatch(ctx, w, err)
-		return
-	}
-	w.WriteHeader(http.StatusOK)
+	return TopicPRClosed, ev, true, nil
 }
 
 // branchRefPrefix is the git ref prefix for branches; a tag push carries no branch and is left as envelope-only.
 const branchRefPrefix = "refs/heads/"
 
-// dispatchPush maps a push to an existing branch to git.push, a deleted branch to git.branch_deleted.
-func (h *WebhookHandler) dispatchPush(ctx context.Context, w http.ResponseWriter, delivery string, payload []byte) {
-	logger := logging.FromCtx(ctx)
-	event, err := githubapi.ParseWebHook("push", payload)
-	if err != nil {
-		logger.Warn("webhook payload parse failed", "error", err)
-		http.Error(w, "invalid webhook payload", http.StatusBadRequest)
-		return
+// mapPushEvent maps a push to an existing branch to git.push, a deleted branch to git.branch_deleted.
+func mapPushEvent(e *githubapi.PushEvent) (string, any, bool) {
+	branch, ok := strings.CutPrefix(e.GetRef(), branchRefPrefix)
+	if !ok || e.Repo == nil {
+		return "", nil, false
 	}
-	pushEvent, ok := event.(*githubapi.PushEvent)
-	if !ok {
-		logger.Warn("webhook delivered an unexpected push payload")
-		http.Error(w, "unexpected webhook payload", http.StatusBadRequest)
-		return
+	owner, repo := e.Repo.GetOwner().GetLogin(), e.Repo.GetName()
+	if e.GetDeleted() {
+		return TopicBranchDeleted, BranchDeletedEvent{Owner: owner, Repo: repo, Branch: branch}, true
 	}
-	branch, ok := strings.CutPrefix(pushEvent.GetRef(), branchRefPrefix)
-	if !ok || pushEvent.Repo == nil {
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-	owner := pushEvent.Repo.GetOwner().GetLogin()
-	repo := pushEvent.Repo.GetName()
-	if pushEvent.GetDeleted() {
-		if err := h.publish(ctx, delivery, TopicBranchDeleted, BranchDeletedEvent{Owner: owner, Repo: repo, Branch: branch}); err != nil {
-			h.failDispatch(ctx, w, err)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-	ev := PushEvent{
-		Owner: owner, Repo: repo, Branch: branch, SHA: pushEvent.GetAfter(), Pusher: pushEvent.GetPusher().GetName(),
-		Before: pushEvent.GetBefore(), DefaultBranch: pushEvent.Repo.GetDefaultBranch(),
-	}
-	if err := h.publish(ctx, delivery, TopicPush, ev); err != nil {
-		h.failDispatch(ctx, w, err)
-		return
-	}
-	w.WriteHeader(http.StatusOK)
+	return TopicPush, PushEvent{
+		Owner: owner, Repo: repo, Branch: branch, SHA: e.GetAfter(), Pusher: e.GetPusher().GetName(),
+		Before: e.GetBefore(), DefaultBranch: e.Repo.GetDefaultBranch(),
+	}, true
 }
 
-// dispatchCheckRun maps a check run's created and completed deliveries, the two a repository webhook gets, to git.check_run.
-func (h *WebhookHandler) dispatchCheckRun(ctx context.Context, w http.ResponseWriter, delivery string, payload []byte) {
-	logger := logging.FromCtx(ctx)
-	event, err := githubapi.ParseWebHook("check_run", payload)
-	if err != nil {
-		logger.Warn("webhook payload parse failed", "error", err)
-		http.Error(w, "invalid webhook payload", http.StatusBadRequest)
-		return
-	}
-	runEvent, ok := event.(*githubapi.CheckRunEvent)
-	if !ok {
-		logger.Warn("webhook delivered an unexpected check_run payload")
-		http.Error(w, "unexpected webhook payload", http.StatusBadRequest)
-		return
-	}
-	ev, ok := mapCheckRunEvent(runEvent)
-	if !ok {
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-	if err := h.publish(ctx, delivery, TopicCheckRun, ev); err != nil {
-		h.failDispatch(ctx, w, err)
-		return
-	}
-	w.WriteHeader(http.StatusOK)
-}
-
+// mapCheckRunEvent maps a check run's created and completed deliveries, the two a repository webhook gets.
 func mapCheckRunEvent(e *githubapi.CheckRunEvent) (CheckRunEvent, bool) {
 	if e.Repo == nil || e.CheckRun == nil || (e.GetAction() != "created" && e.GetAction() != "completed") {
 		return CheckRunEvent{}, false
@@ -576,6 +431,7 @@ var issueActions = map[string]bool{
 	"assigned": true, "unassigned": true, "deleted": true, "transferred": true,
 }
 
+// mapIssueEvent skips a pull request: GitHub sends its lifecycle on pull_request.
 func mapIssueEvent(e *githubapi.IssuesEvent) (IssueEvent, bool) {
 	if e.Repo == nil || e.Issue == nil || e.Issue.IsPullRequest() || !issueActions[e.GetAction()] {
 		return IssueEvent{}, false

@@ -14,23 +14,21 @@ import (
 
 // DeleteAccessApp implements dns.AccessAppProvider.
 func (c *Client) DeleteAccessApp(ctx context.Context, appID string) error {
-	var out apiResponse
-	return ignoreNotFound(c.accessDo(ctx, http.MethodDelete, "access/apps/"+url.PathEscape(appID), nil, &out))
+	return ignoreNotFound(c.accessDo(ctx, http.MethodDelete, "access/apps/"+url.PathEscape(appID), nil))
 }
 
 // DeleteServiceToken implements dns.ServiceTokenProvider.
 func (c *Client) DeleteServiceToken(ctx context.Context, tokenID string) error {
-	var out apiResponse
-	return ignoreNotFound(c.accessDo(ctx, http.MethodDelete, "access/service_tokens/"+url.PathEscape(tokenID), nil, &out))
+	return ignoreNotFound(c.accessDo(ctx, http.MethodDelete, "access/service_tokens/"+url.PathEscape(tokenID), nil))
 }
 
 // accessDo runs an account-scoped Access call, turning a missing Zero Trust organization into its own error.
-func (c *Client) accessDo(ctx context.Context, method, path string, body any, out *apiResponse) error {
+func (c *Client) accessDo(ctx context.Context, method, path string, body any) error {
 	acct, err := c.accountID(ctx)
 	if err != nil {
 		return err
 	}
-	err = c.do(ctx, method, "accounts/"+url.PathEscape(acct)+"/"+path, body, out)
+	err = c.do(ctx, method, "accounts/"+url.PathEscape(acct)+"/"+path, body, nil)
 	if err == nil || !zeroTrustMissing(err.Error()) {
 		return err
 	}
