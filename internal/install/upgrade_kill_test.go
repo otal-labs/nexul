@@ -78,7 +78,7 @@ type inMemory struct{ release, instance http.Handler }
 
 func (i inMemory) RoundTrip(r *http.Request) (*http.Response, error) {
 	h := i.release
-	if strings.HasPrefix(r.URL.String(), "http://127.0.0.1") && !strings.Contains(r.URL.Path, "/v0.2.1/") {
+	if strings.HasPrefix(r.URL.String(), "http://127.0.0.1") && !strings.HasPrefix(r.URL.Path, "/v") {
 		h = i.instance
 	}
 	rec := httptest.NewRecorder()

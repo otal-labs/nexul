@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -311,10 +312,15 @@ func TestInstall_FailingStep_StopsTheRest(t *testing.T) {
 func TestInstall_ServerWritesNoCode_FailsNamingTheFile(t *testing.T) {
 	th := newTestHost(t)
 	withVersion(t, "v0.2.1")
-	th.HealthTimeout = 20 * time.Millisecond
-	dir := filepath.Join(th.root, "n")
+	th.HealthTimeout = time.Minute
+	th.HTTP = &http.Client{Transport: inMemory{release: th.release.handler(), instance: th.instance.handler()}}
+	logs := th.newUnit(kindLogs, "", th.OpenObserve.Version) // there already, so nothing is fetched over a real connection
+	require.NoError(t, os.MkdirAll(logs.Dir, 0o755))
+	require.NoError(t, th.saveUnit(logs))
+	dir, port := filepath.Join(th.root, "n"), th.webPort(t)
+	var err error
 
-	err := th.Install(t.Context(), Options{Dir: dir, Port: th.webPort(t), Yes: true})
+	synctest.Test(t, func(t *testing.T) { err = th.Install(t.Context(), Options{Dir: dir, Port: port, Yes: true}) })
 
 	require.ErrorContains(t, err, filepath.Join(dir, "data", "enroll", "runner-instance"))
 }
