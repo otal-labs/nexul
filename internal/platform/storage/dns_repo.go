@@ -62,11 +62,8 @@ func (r *DNSRepo) ListServiceHostnames(ctx context.Context) ([]*dns.ServiceHostn
 func (r *DNSRepo) DeleteServiceHostname(ctx context.Context, service string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteServiceHostname(ctx, service)
-		if err != nil {
-			return fmt.Errorf("delete service hostname %s: %w", service, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete service hostname %s: %w", service, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete service hostname %s", service); err != nil {
+			return err
 		}
 		for _, evt := range evts {
 			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
@@ -131,11 +128,8 @@ func (r *DNSRepo) UpdateTunnelStatus(ctx context.Context, tunnelID, status strin
 func (r *DNSRepo) DeleteTunnel(ctx context.Context, tunnelID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteTunnel(ctx, tunnelID)
-		if err != nil {
-			return fmt.Errorf("delete tunnel %s: %w", tunnelID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete tunnel %s: %w", tunnelID, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete tunnel %s", tunnelID); err != nil {
+			return err
 		}
 		for _, evt := range evts {
 			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
@@ -221,11 +215,8 @@ func (r *DNSRepo) ListGatewaysByMachine(ctx context.Context, machine string) ([]
 func (r *DNSRepo) DeleteGateway(ctx context.Context, gatewayID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteGateway(ctx, gatewayID)
-		if err != nil {
-			return fmt.Errorf("delete gateway %s: %w", gatewayID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete gateway %s: %w", gatewayID, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete gateway %s", gatewayID); err != nil {
+			return err
 		}
 		for _, evt := range evts {
 			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
@@ -406,11 +397,8 @@ func (r *DNSRepo) ListExposuresByStack(ctx context.Context, stackID string) ([]*
 func (r *DNSRepo) DeleteExposure(ctx context.Context, exposureID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteExposure(ctx, exposureID)
-		if err != nil {
-			return fmt.Errorf("delete exposure %s: %w", exposureID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete exposure %s: %w", exposureID, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete exposure %s", exposureID); err != nil {
+			return err
 		}
 		for _, evt := range evts {
 			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
@@ -535,13 +523,7 @@ func (r *DNSRepo) GetAccessServiceToken(ctx context.Context) (*dns.ServiceToken,
 func (r *DNSRepo) DeleteAccessServiceToken(ctx context.Context) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteAccessServiceToken(ctx)
-		if err != nil {
-			return fmt.Errorf("delete access service token: %w", err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete access service token: %w", apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "delete access service token")
 	})
 }
 

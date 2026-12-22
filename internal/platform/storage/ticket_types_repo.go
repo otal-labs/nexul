@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/colors"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -58,11 +57,8 @@ func (r *TicketTypesRepo) Update(ctx context.Context, t *workspace.TicketType, e
 			Name: t.Name, Color: string(t.Color), BodyTemplate: t.BodyTemplate, DoneChecklist: strings.Join(t.DoneChecklist, "\n"),
 			UpdatedAt: t.UpdatedAt.Unix(), ID: t.ID,
 		})
-		if err != nil {
-			return fmt.Errorf("update ticket type %s: %w", t.ID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("update ticket type %s: %w", t.ID, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "update ticket type %s", t.ID); err != nil {
+			return err
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
@@ -71,11 +67,8 @@ func (r *TicketTypesRepo) Update(ctx context.Context, t *workspace.TicketType, e
 func (r *TicketTypesRepo) Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteTicketType(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete ticket type %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete ticket type %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete ticket type %s", id); err != nil {
+			return err
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
@@ -88,11 +81,8 @@ func (r *TicketTypesRepo) Reorder(ctx context.Context, projectID string, ids []s
 			n, err := q.ReorderTicketTypePosition(ctx, sqlcgen.ReorderTicketTypePositionParams{
 				Position: int64(i), UpdatedAt: time.Now().Unix(), ID: id, ProjectID: projectID,
 			})
-			if err != nil {
-				return fmt.Errorf("reorder ticket type %s: %w", id, err)
-			}
-			if n == 0 {
-				return fmt.Errorf("reorder ticket type %s: %w", id, apperrs.ErrNotFound)
+			if err := affectedOne(n, err, "reorder ticket type %s", id); err != nil {
+				return err
 			}
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)

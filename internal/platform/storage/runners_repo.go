@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"time"
 
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
@@ -114,13 +113,7 @@ func (r *RunnersRepo) SetConnected(ctx context.Context, id string, connected boo
 func (r *RunnersRepo) SetVersion(ctx context.Context, id string, version string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetRunnerVersion(ctx, sqlcgen.SetRunnerVersionParams{Version: version, ID: id})
-		if err != nil {
-			return fmt.Errorf("set runner %s version: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set runner %s version: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "set runner %s version", id)
 	})
 }
 
@@ -150,13 +143,7 @@ func (r *RunnersRepo) update(ctx context.Context, id string, lastSeen int64, con
 		n, err := r.q.WithTx(tx).UpdateRunnerHeartbeat(ctx, sqlcgen.UpdateRunnerHeartbeatParams{
 			LastSeen: lastSeen, Connected: int64(boolInt(connected)), ID: id,
 		})
-		if err != nil {
-			return fmt.Errorf("update runner %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("update runner %s: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "update runner %s", id)
 	})
 }
 
@@ -226,13 +213,7 @@ func (r *RunnersRepo) ListEnrollments(ctx context.Context, userID string, now ti
 func (r *RunnersRepo) RevokeEnrollment(ctx context.Context, id string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteRunnerEnrollmentCodeByID(ctx, id)
-		if err != nil {
-			return fmt.Errorf("revoke runner enrollment code %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("revoke runner enrollment code %s: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "revoke runner enrollment code %s", id)
 	})
 }
 
@@ -248,11 +229,8 @@ func (r *RunnersRepo) Enroll(ctx context.Context, codeHash string, rn *runner.Ru
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		n, err := q.ConsumeRunnerEnrollmentCode(ctx, sqlcgen.ConsumeRunnerEnrollmentCodeParams{CodeHash: codeHash, ExpiresAt: now.Unix()})
-		if err != nil {
-			return fmt.Errorf("consume runner enrollment code: %w", err)
-		}
-		if n == 0 {
-			return fmt.Errorf("consume runner enrollment code: %w", apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "consume runner enrollment code"); err != nil {
+			return err
 		}
 		if created != nil {
 			if err := createMachineWithOwner(ctx, q, created, now); err != nil {
@@ -325,13 +303,7 @@ func (r *RunnersRepo) Remove(ctx context.Context, id string, at time.Time) error
 			return fmt.Errorf("revoke runner %s credentials: %w", id, err)
 		}
 		n, err := q.DeleteRunner(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete runner %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete runner %s: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "delete runner %s", id)
 	})
 }
 

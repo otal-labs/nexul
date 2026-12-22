@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/docs"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
@@ -100,11 +99,8 @@ func (r *DocsRepo) SaveClarification(ctx context.Context, changes []docs.RoundCh
 		q := r.q.WithTx(tx)
 		for _, c := range changes {
 			n, err := q.UpdateDocClarificationRound(ctx, roundChangeParams(c))
-			if err != nil {
-				return fmt.Errorf("update round %d of doc %s: %w", c.Round, c.DocID, err)
-			}
-			if n == 0 {
-				return fmt.Errorf("update round %d of doc %s: %w", c.Round, c.DocID, apperrs.ErrNotFound)
+			if err := affectedOne(n, err, "update round %d of doc %s", c.Round, c.DocID); err != nil {
+				return err
 			}
 		}
 		for _, p := range inserts {
@@ -133,11 +129,8 @@ func roundChangeParams(c docs.RoundChange) sqlcgen.UpdateDocClarificationRoundPa
 func (r *DocsRepo) DeleteClarificationRound(ctx context.Context, docID string, round int, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteDocClarificationRound(ctx, sqlcgen.DeleteDocClarificationRoundParams{DocID: docID, Round: int64(round)})
-		if err != nil {
-			return fmt.Errorf("delete round %d of doc %s: %w", round, docID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete round %d of doc %s: %w", round, docID, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete round %d of doc %s", round, docID); err != nil {
+			return err
 		}
 		return enqueueDocsOutbox(ctx, tx, evts)
 	})
@@ -154,11 +147,8 @@ func (r *DocsRepo) SaveClarificationAnswer(ctx context.Context, question *docs.C
 			Selected: string(selected), FreeText: question.Text, Skipped: int64(boolInt(question.Skipped)),
 			AnsweredBy: question.AnsweredBy, AnsweredAt: unixOrZero(question.AnsweredAt), ID: question.ID,
 		})
-		if err != nil {
-			return fmt.Errorf("save answer to question %s: %w", question.ID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("save answer to question %s: %w", question.ID, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "save answer to question %s", question.ID); err != nil {
+			return err
 		}
 		if roundAnswered != nil {
 			pending, err := q.CountPendingDocClarificationQuestions(ctx, sqlcgen.CountPendingDocClarificationQuestionsParams{DocID: question.DocID, Round: int64(question.Round)})

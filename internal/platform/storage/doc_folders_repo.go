@@ -95,11 +95,8 @@ func (r *DocsRepo) DeleteFolder(ctx context.Context, id, toFolderID string, evts
 			return fmt.Errorf("move docs out of folder %s: %w", id, err)
 		}
 		n, err := q.DeleteDocFolders(ctx, gone)
-		if err != nil {
-			return fmt.Errorf("delete folder %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete folder %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete folder %s", id); err != nil {
+			return err
 		}
 		if err := q.DeleteDocFolderRules(ctx, gone); err != nil {
 			return fmt.Errorf("delete the rules of folder %s: %w", id, err)
@@ -112,11 +109,8 @@ func (r *DocsRepo) DeleteFolder(ctx context.Context, id, toFolderID string, evts
 func (r *DocsRepo) SetDocFolder(ctx context.Context, docID, folderID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetDocFolder(ctx, sqlcgen.SetDocFolderParams{FolderID: folderID, ID: docID})
-		if err != nil {
-			return fmt.Errorf("move doc %s: %w", docID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("move doc %s: %w", docID, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "move doc %s", docID); err != nil {
+			return err
 		}
 		return enqueueDocsOutbox(ctx, tx, evts)
 	})

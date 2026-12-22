@@ -211,11 +211,8 @@ func (r *MemoriesRepo) Update(ctx context.Context, m *memories.Memory, authorVia
 			Version:        int64(m.Version),
 			UpdatedBy:      m.UpdatedBy, UpdatedAt: m.UpdatedAt.Unix(), ID: m.ID,
 		})
-		if err != nil {
-			return fmt.Errorf("update memory %s: %w", m.ID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("update memory %s: %w", m.ID, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "update memory %s", m.ID); err != nil {
+			return err
 		}
 		if err := writeSaveMemoryVersion(ctx, q, m, authorVia); err != nil {
 			return err
@@ -277,11 +274,8 @@ func discardDrafts(ctx context.Context, q *sqlcgen.Queries, m *memories.Memory, 
 func (r *MemoriesRepo) Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteMemory(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete memory %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete memory %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete memory %s", id); err != nil {
+			return err
 		}
 		return enqueueMemoriesOutbox(ctx, tx, evts)
 	})

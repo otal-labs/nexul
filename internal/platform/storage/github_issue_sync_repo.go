@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/issuesync"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -66,13 +65,7 @@ func (r *IssueSyncRepo) SetSwept(ctx context.Context, owner, repo string, at tim
 		n, err := r.q.WithTx(tx).SetIssueSyncSwept(ctx, sqlcgen.SetIssueSyncSweptParams{
 			LastSweptAt: sql.NullInt64{Int64: at.Unix(), Valid: true}, Owner: owner, Repo: repo,
 		})
-		if err != nil {
-			return fmt.Errorf("mark issue sync %s/%s swept: %w", owner, repo, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("mark issue sync %s/%s swept: %w", owner, repo, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "mark issue sync %s/%s swept", owner, repo)
 	})
 }
 

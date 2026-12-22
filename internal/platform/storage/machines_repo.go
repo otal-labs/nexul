@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"time"
 
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/runner"
@@ -119,13 +118,7 @@ func renameMachineRefs(ctx context.Context, q *sqlcgen.Queries, from, to string)
 func (r *MachinesRepo) SetShell(ctx context.Context, id string, enabled bool) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetMachineShell(ctx, sqlcgen.SetMachineShellParams{ShellEnabled: boolToInt(enabled), ID: id})
-		if err != nil {
-			return fmt.Errorf("set commands of machine %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set commands of machine %s: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "set commands of machine %s", id)
 	})
 }
 
@@ -134,13 +127,7 @@ func (r *MachinesRepo) Touch(ctx context.Context, id, reportedHostname string, a
 		n, err := r.q.WithTx(tx).TouchMachine(ctx, sqlcgen.TouchMachineParams{
 			LastSeen: at.Unix(), ReportedHostname: reportedHostname, ID: id,
 		})
-		if err != nil {
-			return fmt.Errorf("touch machine %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("touch machine %s: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "touch machine %s", id)
 	})
 }
 
@@ -161,11 +148,8 @@ func (r *MachinesRepo) Delete(ctx context.Context, m *runner.Machine, at time.Ti
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		n, err := q.DeleteMachine(ctx, m.ID)
-		if err != nil {
-			return fmt.Errorf("delete machine %s: %w", m.ID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete machine %s: %w", m.ID, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete machine %s", m.ID); err != nil {
+			return err
 		}
 		revoked := sqlcgen.RevokeMachineRunnerCredentialsParams{RevokedAt: sql.NullInt64{Int64: at.Unix(), Valid: true}, MachineID: m.ID}
 		if err := q.RevokeMachineRunnerCredentials(ctx, revoked); err != nil {

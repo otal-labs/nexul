@@ -86,11 +86,8 @@ func (r *TicketsRepo) UpdateView(ctx context.Context, v *tickets.View, evts ...e
 func (r *TicketsRepo) DeleteView(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteTicketView(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete view %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete view %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete view %s", id); err != nil {
+			return err
 		}
 		return enqueueTicketsOutbox(ctx, tx, evts)
 	})

@@ -209,11 +209,8 @@ func (r *DocsRepo) SetArchived(ctx context.Context, id string, archived bool, ev
 		n, err := r.q.WithTx(tx).SetDocArchived(ctx, sqlcgen.SetDocArchivedParams{
 			Archived: int64(boolInt(archived)), UpdatedAt: time.Now().Unix(), ID: id,
 		})
-		if err != nil {
-			return fmt.Errorf("set archived %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set archived %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "set archived %s", id); err != nil {
+			return err
 		}
 		return enqueueDocsOutbox(ctx, tx, evts)
 	})
@@ -223,11 +220,8 @@ func (r *DocsRepo) SetArchived(ctx context.Context, id string, archived bool, ev
 func (r *DocsRepo) SetLocked(ctx context.Context, id string, locked bool, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetDocLocked(ctx, sqlcgen.SetDocLockedParams{Locked: int64(boolInt(locked)), ID: id})
-		if err != nil {
-			return fmt.Errorf("set locked %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set locked %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "set locked %s", id); err != nil {
+			return err
 		}
 		return enqueueDocsOutbox(ctx, tx, evts)
 	})
@@ -339,11 +333,8 @@ func (r *DocsRepo) GetOrTrashed(ctx context.Context, id string) (*docs.Doc, erro
 func (r *DocsRepo) Trash(ctx context.Context, id, by string, at time.Time, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).TrashDoc(ctx, sqlcgen.TrashDocParams{ID: id, DeletedBy: by, DeletedAt: sql.NullInt64{Int64: at.Unix(), Valid: true}})
-		if err != nil {
-			return fmt.Errorf("trash doc %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("trash doc %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "trash doc %s", id); err != nil {
+			return err
 		}
 		return enqueueDocsOutbox(ctx, tx, evts)
 	})
@@ -352,11 +343,8 @@ func (r *DocsRepo) Trash(ctx context.Context, id, by string, at time.Time, evts 
 func (r *DocsRepo) RestoreFromTrash(ctx context.Context, id, folderID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).RestoreTrashedDoc(ctx, sqlcgen.RestoreTrashedDocParams{ID: id, FolderID: folderID})
-		if err != nil {
-			return fmt.Errorf("restore doc %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("restore doc %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "restore doc %s", id); err != nil {
+			return err
 		}
 		return enqueueDocsOutbox(ctx, tx, evts)
 	})

@@ -61,11 +61,8 @@ func (r *StatusesRepo) Update(ctx context.Context, s *workspace.Status, evts ...
 		n, err := r.q.WithTx(tx).UpdateStatus(ctx, sqlcgen.UpdateStatusParams{
 			Name: s.Name, Kind: string(s.Kind), Icon: string(s.Icon), UpdatedAt: s.UpdatedAt.Unix(), ID: s.ID,
 		})
-		if err != nil {
-			return fmt.Errorf("update status %s: %w", s.ID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("update status %s: %w", s.ID, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "update status %s", s.ID); err != nil {
+			return err
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
@@ -85,11 +82,8 @@ func (r *StatusesRepo) Delete(ctx context.Context, id string, evts ...eventbus.O
 			return err
 		}
 		n, err := r.q.WithTx(tx).DeleteStatus(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete status %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete status %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete status %s", id); err != nil {
+			return err
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
@@ -114,11 +108,8 @@ func (r *StatusesRepo) Reorder(ctx context.Context, projectID string, ids []stri
 			n, err := q.ReorderStatusPosition(ctx, sqlcgen.ReorderStatusPositionParams{
 				Position: int64(i), UpdatedAt: time.Now().Unix(), ID: id, ProjectID: projectID,
 			})
-			if err != nil {
-				return fmt.Errorf("reorder status %s: %w", id, err)
-			}
-			if n == 0 {
-				return fmt.Errorf("reorder status %s: %w", id, apperrs.ErrNotFound)
+			if err := affectedOne(n, err, "reorder status %s", id); err != nil {
+				return err
 			}
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)

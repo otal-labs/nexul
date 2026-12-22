@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/memories"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
@@ -78,11 +77,8 @@ func (r *MemoriesRepo) UpdateAnswer(ctx context.Context, a *memories.InterviewAn
 func (r *MemoriesRepo) DeleteAnswer(ctx context.Context, projectID string, round int, question string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteInterviewAnswer(ctx, sqlcgen.DeleteInterviewAnswerParams{ProjectID: projectID, Round: int64(round), Question: question})
-		if err != nil {
-			return fmt.Errorf("delete interview answer: %w", err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete interview answer: %w", apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete interview answer"); err != nil {
+			return err
 		}
 		return enqueueMemoriesOutbox(ctx, tx, evts)
 	})

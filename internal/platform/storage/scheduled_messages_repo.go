@@ -61,11 +61,8 @@ func (r *ChatRepo) UpdateScheduledMessage(ctx context.Context, m, read *chat.Sch
 func (r *ChatRepo) DeleteScheduledMessage(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).ScheduledMessageDelete(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete scheduled message %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete scheduled message %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete scheduled message %s", id); err != nil {
+			return err
 		}
 		return enqueueChatOutbox(ctx, tx, evts)
 	})

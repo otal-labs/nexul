@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/integrations"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -79,13 +78,7 @@ func (r *IntegrationInstallsRepo) Revoke(ctx context.Context, id string) error {
 		n, err := r.q.WithTx(tx).RevokeIntegrationInstall(ctx, sqlcgen.RevokeIntegrationInstallParams{
 			RevokedAt: nullUnixNow(), ID: id,
 		})
-		if err != nil {
-			return fmt.Errorf("revoke install %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("revoke install %s: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "revoke install %s", id)
 	})
 }
 

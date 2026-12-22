@@ -152,11 +152,8 @@ func (r *PairingRepo) ListComputersFor(ctx context.Context, userID string) ([]pa
 func (r *PairingRepo) DeleteComputer(ctx context.Context, userID, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeletePairingComputer(ctx, sqlcgen.DeletePairingComputerParams{ID: id, UserID: userID})
-		if err != nil {
-			return fmt.Errorf("delete computer %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete computer %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete computer %s", id); err != nil {
+			return err
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})
@@ -171,11 +168,8 @@ func (r *PairingRepo) SetFacts(ctx context.Context, userID, computerID string, f
 		n, err := r.q.WithTx(tx).SetPairingComputerFacts(ctx, sqlcgen.SetPairingComputerFactsParams{
 			Facts: string(raw), FactsAt: sql.NullInt64{Int64: at.Unix(), Valid: true}, ID: computerID, UserID: userID,
 		})
-		if err != nil {
-			return fmt.Errorf("set facts of computer %s: %w", computerID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set facts of computer %s: %w", computerID, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "set facts of computer %s", computerID); err != nil {
+			return err
 		}
 		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{evt})
 	})
@@ -184,11 +178,8 @@ func (r *PairingRepo) SetFacts(ctx context.Context, userID, computerID string, f
 func (r *PairingRepo) ClearTunnel(ctx context.Context, userID, computerID string, at time.Time, evt eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).ClearPairingComputerTunnel(ctx, sqlcgen.ClearPairingComputerTunnelParams{UpdatedAt: at.Unix(), ID: computerID, UserID: userID})
-		if err != nil {
-			return fmt.Errorf("clear tunnel of computer %s: %w", computerID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("clear tunnel of computer %s: %w", computerID, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "clear tunnel of computer %s", computerID); err != nil {
+			return err
 		}
 		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{evt})
 	})
@@ -266,39 +257,21 @@ func (r *PairingRepo) SetComputerLabels(ctx context.Context, userID, computerID 
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetPairingComputerLabels(ctx, sqlcgen.SetPairingComputerLabelsParams{Labels: string(encoded), UpdatedAt: at.Unix(), ID: computerID, UserID: userID})
-		if err != nil {
-			return fmt.Errorf("set labels of computer %s: %w", computerID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set labels of computer %s: %w", computerID, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "set labels of computer %s", computerID)
 	})
 }
 
 func (r *PairingRepo) SetComputerPlaysOff(ctx context.Context, userID, computerID string, off bool, at time.Time) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetPairingComputerPlaysOff(ctx, sqlcgen.SetPairingComputerPlaysOffParams{PlaysOff: boolToInt(off), UpdatedAt: at.Unix(), ID: computerID, UserID: userID})
-		if err != nil {
-			return fmt.Errorf("set plays of computer %s: %w", computerID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set plays of computer %s: %w", computerID, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "set plays of computer %s", computerID)
 	})
 }
 
 func (r *PairingRepo) SetComputerAutoPlaysOff(ctx context.Context, userID, computerID string, off bool, at time.Time) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetPairingComputerAutoPlaysOff(ctx, sqlcgen.SetPairingComputerAutoPlaysOffParams{AutoPlaysOff: boolToInt(off), UpdatedAt: at.Unix(), ID: computerID, UserID: userID})
-		if err != nil {
-			return fmt.Errorf("set auto plays of computer %s: %w", computerID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set auto plays of computer %s: %w", computerID, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "set auto plays of computer %s", computerID)
 	})
 }
 
@@ -307,13 +280,7 @@ func (r *PairingRepo) SetComputerPlacement(ctx context.Context, userID, computer
 		n, err := r.q.WithTx(tx).SetPairingComputerPlacement(ctx, sqlcgen.SetPairingComputerPlacementParams{
 			RunsAtOnce: int64(runsAtOnce), ChatProjectID: chatProjectID, UpdatedAt: at.Unix(), ID: computerID, UserID: userID,
 		})
-		if err != nil {
-			return fmt.Errorf("set runs at once of computer %s: %w", computerID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set runs at once of computer %s: %w", computerID, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "set runs at once of computer %s", computerID)
 	})
 }
 
@@ -551,11 +518,8 @@ func (r *PairingRepo) SetSetupConfirmedAt(ctx context.Context, userID, computerI
 		n, err := r.q.WithTx(tx).SetPairingComputerSetupConfirmedAt(ctx, sqlcgen.SetPairingComputerSetupConfirmedAtParams{
 			SetupConfirmedAt: nullUnixPtr(at), ID: computerID, UserID: userID,
 		})
-		if err != nil {
-			return fmt.Errorf("set setup confirmation for %s: %w", computerID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set setup confirmation for %s: %w", computerID, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "set setup confirmation for %s", computerID); err != nil {
+			return err
 		}
 		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{evt})
 	})
@@ -579,13 +543,7 @@ func (r *PairingRepo) SaveSetupChoices(ctx context.Context, userID, computerID s
 			SetupSkippedProviders: string(skipped), SetupModels: string(models), SetupModelOptions: string(options),
 			SetupFolder: c.Folder, ID: computerID, UserID: userID,
 		})
-		if err != nil {
-			return fmt.Errorf("save setup choices for %s: %w", computerID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("save setup choices for %s: %w", computerID, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "save setup choices for %s", computerID)
 	})
 }
 
@@ -700,13 +658,7 @@ func (r *PairingRepo) SetSetupMCPToken(ctx context.Context, userID, computerID, 
 		n, err := r.q.WithTx(tx).SetPairingComputerSetupMCPToken(ctx, sqlcgen.SetPairingComputerSetupMCPTokenParams{
 			SetupMcpToken: sealed, ID: computerID, UserID: userID,
 		})
-		if err != nil {
-			return fmt.Errorf("set setup mcp token for %s: %w", computerID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set setup mcp token for %s: %w", computerID, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "set setup mcp token for %s", computerID)
 	})
 }
 

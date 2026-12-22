@@ -272,6 +272,18 @@ func notFoundIfNoRows(err error) error {
 	return err
 }
 
+// affectedOne is the end of a write that names one row: err wrapped in what it was doing, or not found when no row was
+// there to change.
+func affectedOne(n int64, err error, format string, args ...any) error {
+	if n == 0 && err == nil {
+		err = apperrs.ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", fmt.Sprintf(format, args...), err)
+	}
+	return nil
+}
+
 // optionalInt reads a nullable integer aggregate; sqlc types MAX(...) as any because an empty set yields NULL.
 func optionalInt(v any) (int64, bool, error) {
 	if v == nil {

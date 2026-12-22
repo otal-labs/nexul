@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/crashintake"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
@@ -143,11 +142,8 @@ func (r *ErrorGroupsRepo) Group(ctx context.Context, id string) (crashintake.Gro
 func (r *ErrorGroupsRepo) SetStatus(ctx context.Context, id, status string, resolvedAt time.Time, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetErrorGroupStatus(ctx, sqlcgen.SetErrorGroupStatusParams{Status: status, ResolvedAt: resolvedAt.Unix(), ID: id})
-		if err != nil {
-			return fmt.Errorf("set status of error group %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set status of error group %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "set status of error group %s", id); err != nil {
+			return err
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})
