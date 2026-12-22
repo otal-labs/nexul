@@ -411,3 +411,28 @@ func (q *Queries) RenameTicketPRReviewsRepo(ctx context.Context, arg RenameTicke
 	)
 	return err
 }
+
+const renameWaitingPushesRepo = `-- name: RenameWaitingPushesRepo :exec
+UPDATE waiting_pushes SET rule_name = 'push:' || CAST(?1 AS TEXT) || '/' || CAST(?2 AS TEXT) || '@' ||
+  substr(rule_name, length('push:' || CAST(?3 AS TEXT) || '/' || CAST(?4 AS TEXT) || '@') + 1)
+WHERE lower(substr(rule_name, 1, length('push:' || CAST(?3 AS TEXT) || '/' || CAST(?4 AS TEXT) || '@')))
+  = lower('push:' || CAST(?3 AS TEXT) || '/' || CAST(?4 AS TEXT) || '@')
+`
+
+type RenameWaitingPushesRepoParams struct {
+	NewOwner string
+	NewName  string
+	OldOwner string
+	OldName  string
+}
+
+// A push that waits is matched with its rule by the repository in its name, push:owner/repo@branch.
+func (q *Queries) RenameWaitingPushesRepo(ctx context.Context, arg RenameWaitingPushesRepoParams) error {
+	_, err := q.db.ExecContext(ctx, renameWaitingPushesRepo,
+		arg.NewOwner,
+		arg.NewName,
+		arg.OldOwner,
+		arg.OldName,
+	)
+	return err
+}

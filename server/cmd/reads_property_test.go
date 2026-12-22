@@ -184,6 +184,7 @@ func TestStackGet_WithoutDeploysRead_LeavesThemOutAndSaysSo(t *testing.T) {
 	t.Parallel()
 	f := newPermFixture(t)
 	require.NoError(t, f.svc.accessSvc.SetRules(as(uOwner), uOwner, "stack", []string{f.stack}, access.Targets{UserIDs: []string{uReader}}, []permissions.Action{permissions.DeploysRead}, access.StateDeny))
+	require.NoError(t, f.store.Deploys.KeepPush(t.Context(), deploy.WaitingPush{StackID: f.stack, Ref: "fa31c2e", RuleName: "push:acme/web@main"}))
 	out, err := tool(t, deploy.MCPTools(f.svc.deploySvc), "stack_get").Call(as(uReader), json.RawMessage(`{"id":"`+f.stack+`"}`))
 	require.NoError(t, err)
 	raw, err := json.Marshal(out)
@@ -194,6 +195,7 @@ func TestStackGet_WithoutDeploysRead_LeavesThemOutAndSaysSo(t *testing.T) {
 		Omitted       []string `json:"omitted"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &detail))
+	require.NotContains(t, string(raw), "fa31c2e", "the commit that waits is a deploy's too")
 	require.Equal(t, "web", detail.Name)
 	require.Empty(t, detail.RecentDeploys)
 	require.Equal(t, []string{"recent_deploys"}, detail.Omitted)

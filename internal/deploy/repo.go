@@ -53,10 +53,10 @@ type Repo interface {
 	DropEndedRequests(ctx context.Context) error
 	// KeepPush keeps the newest push of a stack that has to wait, in place of an older one; WaitingPush reads it, ErrNotFound
 	// when none waits.
-	KeepPush(ctx context.Context, p WaitingPush) error
+	KeepPush(ctx context.Context, p WaitingPush, evts ...eventbus.OutboxEvent) error
 	WaitingPush(ctx context.Context, stackID string) (*WaitingPush, error)
 	StacksWithWaitingPush(ctx context.Context) ([]string, error)
-	DropPush(ctx context.Context, stackID string) error
+	DropPush(ctx context.Context, stackID string, evts ...eventbus.OutboxEvent) error
 }
 
 // StackRepo is the persistence contract for stacks; mutations write events atomically.

@@ -237,6 +237,7 @@
   "stack.slept",
   "stack.stats_sampled",
   "stack.status_page_changed",
+  "stack.waiting_push_changed",
   "stack.wake_failed",
   "stack.woke",
   "stack_sync.changed",

@@ -63,6 +63,8 @@ const (
 	TopicChecksResumed = "instance.checks_resumed"
 	// TopicChecksChanged is a stack's checks added, changed or removed, or one's status flipping; only open pages follow it.
 	TopicChecksChanged = "stack.checks_changed"
+	// TopicWaitingPushChanged is a push that began to wait on a stack, took an older one's place, or waits no longer.
+	TopicWaitingPushChanged = "stack.waiting_push_changed"
 	// TopicRunbooksChanged is a doc linked to or unlinked from a stack as a runbook; only open pages follow it.
 	TopicRunbooksChanged = "stack.runbooks_changed"
 	// TopicOwnershipChanged is a stack's owner, owner rules or CODEOWNERS switch changing; only open pages follow it.
@@ -111,6 +113,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicErrorRateCrossed, Payload: ErrorRateEvent{}},
 		{Name: TopicErrorRateRecovered, Payload: ErrorRateEvent{}},
 		{Name: TopicRunbooksChanged, Payload: RunbooksChangedEvent{}},
+		{Name: TopicWaitingPushChanged, Payload: WaitingPushChangedEvent{}},
 		{Name: TopicOwnershipChanged, Payload: OwnershipChangedEvent{}},
 		{Name: TopicOnCallChanged, Payload: OnCallChangedEvent{}},
 		{Name: TopicOnCallPaged, Payload: OnCallPagedEvent{}},
@@ -357,6 +360,13 @@ type ServiceStatusChangedEvent struct {
 	ServiceID string `json:"service_id" jsonschema:"The service's id."`
 	Service   string `json:"service" jsonschema:"The service's name in the stack."`
 	Stopped   bool   `json:"stopped" jsonschema:"True when somebody stopped its container on the machine; false when it was started again."`
+}
+
+// WaitingPushChangedEvent is the stack.waiting_push_changed payload: which stack to read again, never the commit, since
+// deploys have a permission of their own.
+type WaitingPushChangedEvent struct {
+	StackID   string `json:"stack_id" jsonschema:"The stack whose waiting push changed; its deploys say which commit waits now, if any."`
+	ProjectID string `json:"project_id,omitempty" jsonschema:"The stack's project; empty for an instance stack."`
 }
 
 // RunbooksChangedEvent is the stack.runbooks_changed payload: which stack to read again, never which doc, since a doc

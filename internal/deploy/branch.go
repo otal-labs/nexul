@@ -62,7 +62,7 @@ func (s *Service) HandleBranchDeleted(ctx context.Context, ev eventbus.Event) er
 			continue
 		}
 		if !rule.DerivesClone() {
-			errs = append(errs, s.dropPushOf(ctx, base.ID, pushRule(p.Owner, p.Repo, p.Branch)))
+			errs = append(errs, s.dropPushOf(ctx, base, pushRule(p.Owner, p.Repo, p.Branch)))
 			continue
 		}
 		copies, err := s.stacks.ListByDerivedFrom(ctx, base.ID)
@@ -221,9 +221,9 @@ func (s *Service) waitForDeploy(ctx context.Context, target *Stack, req DeployRe
 		return nil
 	}
 	if under.Ref == req.Ref {
-		return s.dropPushWhere(ctx, target.ID, func(p *WaitingPush) bool { return p.RuleName == req.RuleName && p.Ref == before })
+		return s.dropPushWhere(ctx, target, func(p *WaitingPush) bool { return p.RuleName == req.RuleName && p.Ref == before })
 	}
-	return s.repo.KeepPush(ctx, WaitingPush{StackID: target.ID, Ref: req.Ref, RuleName: req.RuleName, DeployID: under.ID})
+	return s.repo.KeepPush(ctx, WaitingPush{StackID: target.ID, Ref: req.Ref, RuleName: req.RuleName, DeployID: under.ID}, waitingPushChanged(target))
 }
 
 // newestDeploy is the last deploy of a stack that has had one.
@@ -252,8 +252,9 @@ func (s *Service) DeployWaitingPushes(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// deployWaitingPush starts the stack's waiting push once no deploy of it is under way, or drops it when a later deploy than
-// the one it waited for went well: someone deployed what they wanted to run, knowing of the push.
+// deployWaitingPush starts the stack's waiting push once no deploy of it is under way, or drops it when no rule deploys its
+// branch here any more, or when a later deploy than the one it waited for went well: someone deployed what they wanted to
+// run, knowing of the push.
 func (s *Service) deployWaitingPush(ctx context.Context, stackID string) error {
 	s.pushMu.Lock()
 	defer s.pushMu.Unlock()
@@ -267,12 +268,20 @@ func (s *Service) deployWaitingPush(ctx context.Context, stackID string) error {
 	if push.WorkspaceArchived {
 		return nil
 	}
+	stack, err := s.stacks.GetByID(ctx, stackID)
+	if err != nil {
+		return fmt.Errorf("get stack %s of a waiting push: %w", stackID, err)
+	}
 	last, err := s.newestDeploy(ctx, stackID)
 	if err != nil {
 		return err
 	}
-	if last.ID != push.DeployID && last.Status == StatusHealthy {
-		return s.repo.DropPush(ctx, stackID)
+	wanted, err := s.stillWanted(ctx, stack, push)
+	if err != nil {
+		return err
+	}
+	if !wanted || last.ID != push.DeployID && last.Status == StatusHealthy {
+		return s.repo.DropPush(ctx, stackID, waitingPushChanged(stack))
 	}
 	if push.Missed {
 		return s.recordMissedPush(ctx, push)
@@ -283,7 +292,7 @@ func (s *Service) deployWaitingPush(ctx context.Context, stackID string) error {
 		return nil
 	}
 	logging.FromCtx(ctx).Warn("a push that waited could not be deployed", "stack_id", stackID, "ref", push.Ref, "error", err)
-	return s.repo.DropPush(ctx, stackID)
+	return s.repo.DropPush(ctx, stackID, waitingPushChanged(stack))
 }
 
 // recordMissedPush puts a push that waited while its workspace was archived in the stack's history as a deploy that failed
@@ -301,7 +310,7 @@ func (s *Service) recordMissedPush(ctx context.Context, push *WaitingPush) error
 		ID: ids.New(), StackID: stack.ID, ServiceID: stack.ID, Service: stack.Name, Target: stack.Machine, Ref: push.Ref, Kind: KindBuild,
 		Status: StatusPending, Strategy: stack.Strategy, RuleName: push.RuleName, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := s.repo.Create(ctx, d); err != nil {
+	if err := s.repo.Create(ctx, d, waitingPushChanged(stack)); err != nil {
 		return fmt.Errorf("record the missed push of stack %s: %w", push.StackID, err)
 	}
 	line := LogLine{TS: now.UnixMilli(), Text: "deploy failed: this push was waiting when the workspace was archived, and was not deployed. " +
@@ -325,26 +334,29 @@ func (s *Service) deployPushBehind(ctx context.Context, deployID string) error {
 }
 
 // dropPushOf drops the stack's waiting push when it is of the branch, which is gone.
-func (s *Service) dropPushOf(ctx context.Context, stackID, rule string) error {
+func (s *Service) dropPushOf(ctx context.Context, stack *Stack, rule string) error {
 	s.pushMu.Lock()
 	defer s.pushMu.Unlock()
-	return s.dropPushWhere(ctx, stackID, func(p *WaitingPush) bool { return p.RuleName == rule })
+	return s.dropPushWhere(ctx, stack, func(p *WaitingPush) bool { return p.RuleName == rule })
 }
 
 // dropPushWhere drops the stack's waiting push when drop says so. Callers hold pushMu.
-func (s *Service) dropPushWhere(ctx context.Context, stackID string, drop func(*WaitingPush) bool) error {
-	push, err := s.repo.WaitingPush(ctx, stackID)
+func (s *Service) dropPushWhere(ctx context.Context, stack *Stack, drop func(*WaitingPush) bool) error {
+	push, err := s.repo.WaitingPush(ctx, stack.ID)
 	if errors.Is(err, apperrs.ErrNotFound) || (err == nil && !drop(push)) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	return s.repo.DropPush(ctx, stackID)
+	return s.repo.DropPush(ctx, stack.ID, waitingPushChanged(stack))
 }
 
+// pushRulePrefix starts the rule name of a deploy a push started.
+const pushRulePrefix = "push:"
+
 func pushRule(owner, repo, branch string) string {
-	return fmt.Sprintf("push:%s/%s@%s", owner, repo, branch)
+	return fmt.Sprintf("%s%s/%s@%s", pushRulePrefix, owner, repo, branch)
 }
 
 // ensureBranchExposure exposes target's hostname (rule template + HostnameLabel) on the rule's configured port, and with

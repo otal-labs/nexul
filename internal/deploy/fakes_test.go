@@ -731,7 +731,7 @@ func (f *fakeRepo) Orphaned(context.Context) ([]*Deploy, error) { return nil, ni
 
 func (f *fakeRepo) DropEndedRequests(context.Context) error { return nil }
 
-func (f *fakeRepo) KeepPush(_ context.Context, p WaitingPush) error {
+func (f *fakeRepo) KeepPush(_ context.Context, p WaitingPush, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.waiting[p.StackID] = p
@@ -754,7 +754,7 @@ func (f *fakeRepo) StacksWithWaitingPush(context.Context) ([]string, error) {
 	return slices.Sorted(maps.Keys(f.waiting)), nil
 }
 
-func (f *fakeRepo) DropPush(_ context.Context, stackID string) error {
+func (f *fakeRepo) DropPush(_ context.Context, stackID string, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	delete(f.waiting, stackID)

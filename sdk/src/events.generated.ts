@@ -277,6 +277,7 @@ export interface EventPayloads {
   "stack.slept": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "base_stack_id": string; "branch": string; "error"?: string; };
   "stack.stats_sampled": { "machine": string; "stack_ids": string[]; "minute": string; };
   "stack.status_page_changed": { "workspace_id": string; "project_id": string; "public": boolean; "actor_id": string; };
+  "stack.waiting_push_changed": { "stack_id": string; "project_id"?: string; };
   "stack.wake_failed": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "base_stack_id": string; "branch": string; "error"?: string; };
   "stack.woke": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "base_stack_id": string; "branch": string; "error"?: string; };
   "stack_sync.changed": { "project_id": string; "action": "saved" | "removed" | "compared" | "failed" | "stopped" | "applied"; "differences": number; "applied": number; "actor_id"?: string; };
@@ -614,6 +615,7 @@ export const TOPICS: Topic[] = [
   "stack.slept",
   "stack.stats_sampled",
   "stack.status_page_changed",
+  "stack.waiting_push_changed",
   "stack.wake_failed",
   "stack.woke",
   "stack_sync.changed",
@@ -949,6 +951,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "stack.slept": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","base_stack_id":"fixture-base_stack_id","branch":"fixture-branch","error":"fixture-error"},
   "stack.stats_sampled": {"machine":"fixture-machine","stack_ids":["fixture-stack_ids"],"minute":"2026-01-01T00:00:00Z"},
   "stack.status_page_changed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","public":false,"actor_id":"fixture-actor_id"},
+  "stack.waiting_push_changed": {"stack_id":"fixture-stack_id","project_id":"fixture-project_id"},
   "stack.wake_failed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","base_stack_id":"fixture-base_stack_id","branch":"fixture-branch","error":"fixture-error"},
   "stack.woke": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","base_stack_id":"fixture-base_stack_id","branch":"fixture-branch","error":"fixture-error"},
   "stack_sync.changed": {"project_id":"fixture-project_id","action":"saved","differences":1,"applied":1,"actor_id":"fixture-actor_id"},
