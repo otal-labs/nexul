@@ -241,7 +241,7 @@ func (w *caseWork) end(ctx context.Context, check CaseCheck, err error) error {
 	case stopped:
 		w.run.State = CaseRunStopped
 	case err != nil:
-		w.run.State, w.run.Error = CaseRunError, harness.Preview(strings.TrimPrefix(err.Error(), apperrs.ErrConflict.Error()+": "), 400)
+		w.run.State, w.run.Error = CaseRunError, harness.Preview(w.r.whyNot(ctx, w.run.PersonID, w.play.Label, TargetTicket, err), 400)
 	case check.Reason != "":
 		w.run.State, w.run.Error = CaseRunError, check.Reason
 	default:

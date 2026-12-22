@@ -222,7 +222,7 @@ func TestQueuePlay_RecheckAtTheFront(t *testing.T) {
 		}, plays.QueueSkipped, "the developer changed"},
 		{"developer excluded since", func(r *rig, _ *testing.T, p *plays.Play) {
 			r.Exclude(dev, p.ID)
-		}, plays.QueueDidntRun, "plays:run required"},
+		}, plays.QueueDidntRun, "may no longer run Fix it here"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

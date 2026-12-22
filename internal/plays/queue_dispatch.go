@@ -10,6 +10,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/wake"
@@ -400,7 +401,7 @@ func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt
 	if _, gerr := r.trails.GetTrail(ctx, it.TrailID); gerr != nil {
 		it.TrailID = ""
 	}
-	r.logDecide(ctx, it, QueueDispatching, QueueDidntRun, err.Error())
+	r.logDecide(ctx, it, QueueDispatching, QueueDidntRun, r.whyNot(ctx, it.PersonID, it.PlayLabel, it.TargetType, err))
 }
 
 // startSkip is why a start that failed with err is skipped for good, "" for any other failure.
@@ -454,10 +455,11 @@ func (r *Runner) recheck(ctx context.Context, it *QueueItem, trails []*Trail) (*
 		return nil, target{}, v, err
 	}
 	if err := r.checkPlay(ctx, it.PersonID, play, f.ProjectID); err != nil {
+		why := r.whyNot(ctx, it.PersonID, it.PlayLabel, it.TargetType, err)
 		if errors.Is(err, apperrs.ErrInvalid) {
-			return nil, target{}, skip(err.Error()), nil
+			return nil, target{}, skip(why), nil
 		}
-		return nil, target{}, verdict{status: QueueDidntRun, reason: err.Error()}, nil
+		return nil, target{}, verdict{status: QueueDidntRun, reason: why}, nil
 	}
 	if v := stillMatches(a, it, f); v != goAhead {
 		return nil, target{}, v, nil
@@ -509,7 +511,7 @@ func (r *Runner) recheckFacts(ctx context.Context, it *QueueItem) (Facts, verdic
 func (r *Runner) queuedTarget(ctx context.Context, it *QueueItem) (target, verdict, error) {
 	tgt, err := r.readTarget(identity.WithActor(ctx, identity.Actor{ID: it.PersonID}), it.TargetType, it.TargetID)
 	if err != nil {
-		return target{}, verdict{status: QueueDidntRun, reason: err.Error()}, nil
+		return target{}, verdict{status: QueueDidntRun, reason: r.whyNot(ctx, it.PersonID, it.PlayLabel, it.TargetType, err)}, nil
 	}
 	tgt.service, tgt.outageID, tgt.wake, tgt.deployID = it.Service, it.OutageID, it.Wake, it.DeployID
 	if it.TargetType != TargetStack {
@@ -517,7 +519,7 @@ func (r *Runner) queuedTarget(ctx context.Context, it *QueueItem) (target, verdi
 	}
 	err = r.readStack(ctx, it.PersonID, it.TargetID, &tgt)
 	if errors.Is(err, apperrs.ErrNotFound) || errors.Is(err, apperrs.ErrForbidden) || errors.Is(err, apperrs.ErrInvalid) {
-		return target{}, verdict{status: QueueDidntRun, reason: "could not read the stack: " + err.Error()}, nil
+		return target{}, verdict{status: QueueDidntRun, reason: "could not read the stack: " + httpx.Message(err)}, nil
 	}
 	return tgt, goAhead, err
 }
