@@ -9,10 +9,9 @@ import (
 
 // Repo is the consumer-side persistence contract for permission overwrites.
 type Repo interface {
-	// Get returns the rule naming userID on (resourceType, resourceID), or ErrNotFound when absent.
-	Get(ctx context.Context, resourceType, resourceID, userID string) (*Overwrite, error)
-	// GetRole returns the rule naming roleID on (resourceType, resourceID), or ErrNotFound when absent.
-	GetRole(ctx context.Context, resourceType, resourceID, roleID string) (*Overwrite, error)
+	// ChangeRules runs change in one write transaction, so what it reads is what its writes replace; an error stores
+	// nothing. change reads and writes through rules alone: another write inside it would wait on this one forever.
+	ChangeRules(ctx context.Context, change func(rules RuleTx) error) error
 	// Rules returns the rules naming userID or a role they hold on each of resourceIDs that has any, keyed by
 	// resource id, in one read.
 	Rules(ctx context.Context, resourceType string, resourceIDs []string, userID string) (map[string]*Rules, error)
@@ -35,8 +34,6 @@ type Repo interface {
 	ListByResource(ctx context.Context, resourceType, resourceID string) ([]*Overwrite, error)
 	// Set upserts the allow/deny sets of userID's rule on (resourceType, resourceID); both empty deletes the row.
 	Set(ctx context.Context, resourceType, resourceID, userID string, allow, deny permissions.Set, events ...eventbus.OutboxEvent) error
-	// SetRole is Set for the rule naming roleID.
-	SetRole(ctx context.Context, resourceType, resourceID, roleID string, allow, deny permissions.Set, events ...eventbus.OutboxEvent) error
 	// DeleteByResource removes every overwrite on one resource instance (doc delete/restore path).
 	DeleteByResource(ctx context.Context, resourceType, resourceID string) error
 	// HasAllowAny reports whether a rule on a resourceType naming userID or a role they hold allows action; it gates
@@ -44,8 +41,22 @@ type Repo interface {
 	HasAllowAny(ctx context.Context, resourceType, userID string, action permissions.Action) (bool, error)
 	// Grid reads what workspaceID's Access page is built from in the same statements at any size.
 	Grid(ctx context.Context, workspaceID string) (*GridSource, error)
+}
+
+// RuleTx is the rules as one write transaction sees them.
+type RuleTx interface {
+	// Get returns the rule naming userID on (resourceType, resourceID), or ErrNotFound when absent.
+	Get(ctx context.Context, resourceType, resourceID, userID string) (*Overwrite, error)
+	// GetRole returns the rule naming roleID on (resourceType, resourceID), or ErrNotFound when absent.
+	GetRole(ctx context.Context, resourceType, resourceID, roleID string) (*Overwrite, error)
+	// Set upserts the allow/deny sets of userID's rule on (resourceType, resourceID); both empty deletes the row.
+	Set(ctx context.Context, resourceType, resourceID, userID string, allow, deny permissions.Set, events ...eventbus.OutboxEvent) error
+	// SetRole is Set for the rule naming roleID.
+	SetRole(ctx context.Context, resourceType, resourceID, roleID string, allow, deny permissions.Set, events ...eventbus.OutboxEvent) error
+	// Grid reads what workspaceID's Access page is built from in the same statements at any size.
+	Grid(ctx context.Context, workspaceID string) (*GridSource, error)
 	// SaveGrid stores rules, deleting each whose sets are both empty, and with finishedBy set marks workspaceID's access
-	// setup finished by them, with events, in one transaction of the same statements at any size.
+	// setup finished by them, with events, in the same statements at any size.
 	SaveGrid(ctx context.Context, workspaceID string, rules []*Overwrite, finishedBy string, events ...eventbus.OutboxEvent) error
 }
 

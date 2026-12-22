@@ -27,6 +27,23 @@ type AccessRepo struct {
 	q  *sqlcgen.Queries
 	// hot runs the one-project reads every single check and live frame makes as prepared statements.
 	hot *sqlcgen.Queries
+	// tx is set on the copy ChangeRules hands out: its reads and writes are that transaction's.
+	tx *sql.Tx
+}
+
+// ChangeRules runs change over a copy of the repo bound to one write transaction.
+func (r *AccessRepo) ChangeRules(ctx context.Context, change func(access.RuleTx) error) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		return change(&AccessRepo{q: r.q.WithTx(tx), tx: tx})
+	})
+}
+
+// write runs fn in the transaction the repo is bound to, else in one of its own.
+func (r *AccessRepo) write(ctx context.Context, fn func(*sql.Tx) error) error {
+	if r.tx != nil {
+		return fn(r.tx)
+	}
+	return r.w.WithTx(ctx, r.db, fn)
 }
 
 func (r *AccessRepo) Get(ctx context.Context, resourceType, resourceID, userID string) (*access.Overwrite, error) {
@@ -282,7 +299,7 @@ func (r *AccessRepo) SetRole(ctx context.Context, resourceType, resourceID, role
 
 // set upserts one rule, or deletes it when both sets are empty, with its events in the same transaction.
 func (r *AccessRepo) set(ctx context.Context, name string, allow, deny permissions.Set, events []eventbus.OutboxEvent, del, upsert func(*sqlcgen.Queries) (int64, error)) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+	return r.write(ctx, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		if len(allow) == 0 && len(deny) == 0 {
 			n, err := del(q)

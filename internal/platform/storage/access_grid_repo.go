@@ -92,7 +92,7 @@ func (r *AccessRepo) SaveGrid(ctx context.Context, workspaceID string, rules []*
 		}
 		kept = append(kept, row)
 	}
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+	return r.write(ctx, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		if len(kept) > 0 {
 			if err := q.UpsertOverwritesFromJSON(ctx, sqlcgen.UpsertOverwritesFromJSONParams{Now: time.Now().Unix(), Rules: rulesJSON(kept)}); err != nil {

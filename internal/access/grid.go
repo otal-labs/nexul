@@ -85,9 +85,13 @@ type GridSave struct {
 
 // Grid is workspaceID's Access page for actorID, read in the same statements at any number of projects and channels.
 func (s *Service) Grid(ctx context.Context, actorID, workspaceID string) (*Grid, error) {
-	src, managed, owner, err := s.gridFor(ctx, actorID, workspaceID)
+	managed, owner, err := s.gridReach(ctx, actorID, workspaceID)
 	if err != nil {
 		return nil, err
+	}
+	src, err := s.repo.Grid(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("read the access of workspace %s: %w", workspaceID, err)
 	}
 	g := src.Grid
 	g.Projects = make([]GridProject, 0, len(managed))
@@ -113,12 +117,26 @@ func (s *Service) Grid(ctx context.Context, actorID, workspaceID string) (*Grid,
 // people given, each named channel is hidden from exactly the roles given, and Finish ends the setup. Only the
 // projects the actor manages may be named; channels and Finish are the Owner's.
 func (s *Service) SaveGrid(ctx context.Context, actorID, workspaceID string, in GridSave) error {
-	src, managed, owner, err := s.gridFor(ctx, actorID, workspaceID)
+	managed, owner, err := s.gridReach(ctx, actorID, workspaceID)
 	if err != nil {
 		return err
 	}
 	if !owner && (in.Finish || len(in.Channels) > 0) {
 		return fmt.Errorf("%w: only an Owner hides public channels or finishes the access setup", apperrs.ErrForbidden)
+	}
+	err = s.repo.ChangeRules(ctx, func(rules RuleTx) error { return saveGrid(ctx, rules, actorID, workspaceID, in, managed) })
+	if err != nil {
+		return fmt.Errorf("save the access of workspace %s: %w", workspaceID, err)
+	}
+	return nil
+}
+
+// saveGrid plans the save from the rules as the transaction reads them, so a rule changed since the page loaded keeps
+// what the save doesn't name.
+func saveGrid(ctx context.Context, rules RuleTx, actorID, workspaceID string, in GridSave, managed []string) error {
+	src, err := rules.Grid(ctx, workspaceID)
+	if err != nil {
+		return err
 	}
 	plan := src.newPlan()
 	for _, p := range in.Projects {
@@ -139,35 +157,28 @@ func (s *Service) SaveGrid(ctx context.Context, actorID, workspaceID string, in 
 		return nil
 	}
 	event := GrantEvent{ResourceType: resourceTypeWorkspace, ResourceID: workspaceID, Target: TargetRole, ActorID: actorID}
-	if err := s.repo.SaveGrid(ctx, workspaceID, plan.writes(), finishedBy, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicGrantChanged, Payload: event}); err != nil {
-		return fmt.Errorf("save the access of workspace %s: %w", workspaceID, err)
-	}
-	return nil
+	return rules.SaveGrid(ctx, workspaceID, plan.writes(), finishedBy, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicGrantChanged, Payload: event})
 }
 
-// gridFor reads the grid for a member who manages some of workspaceID's projects: the projects they manage, every one
-// for the Owner, and whether they are the Owner. Outside the workspace it is not found.
-func (s *Service) gridFor(ctx context.Context, actorID, workspaceID string) (*GridSource, []string, bool, error) {
+// gridReach lets in a member who manages some of workspaceID's projects: the projects they manage, every one for the
+// Owner, and whether they are the Owner. Outside the workspace it is not found.
+func (s *Service) gridReach(ctx context.Context, actorID, workspaceID string) ([]string, bool, error) {
 	if actorID == "" {
-		return nil, nil, false, fmt.Errorf("%w: actor is required", apperrs.ErrUnauthorized)
+		return nil, false, fmt.Errorf("%w: actor is required", apperrs.ErrUnauthorized)
 	}
 	ctx = s.memoized(ctx)
 	ws := s.layers(ctx, actorID, workspaceID, "")
 	if !ws.member {
-		return nil, nil, false, fmt.Errorf("%w: workspace %s", apperrs.ErrNotFound, workspaceID)
+		return nil, false, fmt.Errorf("%w: workspace %s", apperrs.ErrNotFound, workspaceID)
 	}
 	managed, err := s.ProjectsWith(ctx, actorID, workspaceID, permissions.ProjectsAccess)
 	if err != nil {
-		return nil, nil, false, err
+		return nil, false, err
 	}
 	if !ws.owner && len(managed) == 0 {
-		return nil, nil, false, fmt.Errorf("%w: manage access on a project required", apperrs.ErrForbidden)
+		return nil, false, fmt.Errorf("%w: manage access on a project required", apperrs.ErrForbidden)
 	}
-	src, err := s.repo.Grid(ctx, workspaceID)
-	if err != nil {
-		return nil, nil, false, fmt.Errorf("read the access of workspace %s: %w", workspaceID, err)
-	}
-	return src, managed, ws.owner, nil
+	return managed, ws.owner, nil
 }
 
 // listed is the roles and people a project's rules let in, roles in column order.
