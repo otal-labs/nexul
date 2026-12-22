@@ -5,13 +5,13 @@ sidebar:
   order: 4
 ---
 
-You create one GitHub App per instance, then paste its details into the [setup wizard](/docs/guide/setup-wizard/). It has to be a GitHub App, not an OAuth App: only a GitHub App has per-repository permissions and installations, and an OAuth App cannot be converted later.
+Each instance has one GitHub App. The [setup wizard](/docs/guide/setup-wizard/) creates it for you, or takes one you registered yourself. It has to be a GitHub App, not an OAuth App: only a GitHub App has per-repository permissions and installations, and an OAuth App cannot be converted later.
 
 ## Create an App during setup
 
-On the GitHub step, choose **Create App on GitHub**. GitHub opens a registration with the callback addresses and required permissions filled in. Choose a unique name and create it. Back in Nexul, press **Finish setup**. Nexul receives and stores the private key with the App credentials, then opens sign-in. Use the same browser and setup pass throughout; the return expires after fifteen minutes and can be used once. If registration fails or expires, start it again.
+On the wizard's GitHub step, choose **Create App on GitHub**. GitHub opens a registration with the callback addresses and required permissions filled in. Choose a unique name and create it. Back in Nexul, press **Finish setup**. Nexul receives and stores the private key with the App credentials, then opens sign-in. Use the same browser and setup pass throughout; the return expires after fifteen minutes and can be used once. If registration fails or expires, start it again.
 
-The manual form below remains available for an App you already registered. Its private key can be added in Settings after signing in.
+After you sign in, only [Install it](#2-install-it) and the **Connect** in step 2 of [Connect it to Nexul](#3-connect-it-to-nexul) are left. The rest of this page's steps are for registering an App by hand.
 
 ## 1. Create the App
 
@@ -51,7 +51,7 @@ On the App's page, click **Install App**, pick your account, and choose **All re
 
 ## 3. Connect it to Nexul
 
-1. In the setup wizard, paste the client ID, client secret and App slug.
+1. In the setup wizard, choose **Use an existing App** and paste the client ID, client secret and App slug.
 2. In the owner wizard's **Connect your tools** step, or later under **Settings → Connectors**, click **Connect** on GitHub and approve. If you already authorized the App while installing it, GitHub skips the approval screen.
 3. Open **Settings → Connectors → GitHub App**, click **Add private key**, paste the whole `.pem` file, then **Verify** and **Save**. Nexul checks the key with GitHub first and never shows it again; **Replace private key** swaps it and **Remove key** takes it away.
 
