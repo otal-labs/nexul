@@ -116,7 +116,7 @@ type automationUpdateIn struct {
 	SetSecrets      map[string]string `json:"set_secrets,omitempty" jsonschema:"Name to value; every automation in its workspace reads them as ctx.secrets.NAME. Never read back."`
 	DeleteSecrets   []string          `json:"delete_secrets,omitempty" jsonschema:"The workspace's secrets to delete, by name."`
 	PushVersion     *pushVersionIn    `json:"push_version,omitempty" jsonschema:"Uploads code as the pending version, replacing one already pending; it runs once activated."`
-	ActivateVersion string            `json:"activate_version,omitempty" jsonschema:"The id of the version to run, which merges it or rolls back to it; pending for the one push_version uploads here."`
+	ActivateVersion string            `json:"activate_version,omitempty" jsonschema:"The id of the version to run, which merges it or rolls back to it; pending for the one pushed here."`
 	ConfigValues    map[string]any    `json:"config_values,omitempty" jsonschema:"The owner-set config as a JSON object, replacing the current values whole and checked against its config_schema."`
 	Enabled         *bool             `json:"enabled,omitempty" jsonschema:"true delivers its workspace's events to the automation and runs its worker, false stops both and refuses its token until switched on again; other workspaces' copies keep their own switch."`
 	HostID          *string           `json:"host_id,omitempty" jsonschema:"The automations host to run it on, by id from machine_list, which needs Deploy to on its machine; an empty string moves it back to the bundled instance host."`
