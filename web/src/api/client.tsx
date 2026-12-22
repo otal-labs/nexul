@@ -105,6 +105,7 @@ export const errorMessage = (error: unknown): string => {
   if (failure) return failure;
   const sentence = refusalSentence(body);
   if (sentence) return sentence;
+  if (body?.code === "git_host_not_connected") return "This instance isn't connected to GitHub. Its Owner connects it under Settings → Connectors.";
   const firstField = body?.errors ? Object.values(body.errors)[0]?.[0] : undefined;
   return firstField || body?.message || e?.message || "Something went wrong";
 };

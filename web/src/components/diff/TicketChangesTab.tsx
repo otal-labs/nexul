@@ -87,7 +87,7 @@ const PRChanges = ({ ticket, workspaceId, pr }: Omit<TicketChangesTabProps, "prs
   return (
     <>
       {isPending && <LoadingDisplay />}
-      {error && !diff && <ErrorDisplay error={error} />}
+      {error && !diff && <ErrorDisplay error={error} title="Couldn't load the changes." />}
       {behind && (
         <div className="sticky top-0 z-10 flex items-center justify-between gap-2 rounded-lg border bg-(--panel-opaque) px-3 py-2 text-sm" role="status">
           <span>New commit</span>
