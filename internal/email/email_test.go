@@ -344,6 +344,7 @@ func TestSendMissed_AMailThatDidNotGo_GoesOnceTheServerTakesIt(t *testing.T) {
 		{"the server asks to send later", answer("451 greylisted, try later"), "", 1},
 		{"the server refuses the address", answer("550 no such mailbox"), "", 0},
 		{"the server takes the mail and hangs up", answer(mailtest.HangUp), "", 1},
+		{"the server drops the connection on the address", answer(mailtest.Drop), "", 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -448,19 +449,23 @@ func TestSendMissed_AMailAlwaysPutOff_IsGivenUpInTheEnd(t *testing.T) {
 }
 
 func TestSendMissed_OnePersonsMailPutOff_HoldsUpNobodyElse(t *testing.T) {
-	f := newFixture(t)
-	f.mailing(t, email.LevelAll)
-	f.sink.Answer("alice@example.com", "452 mailbox full")
-	f.notify(t, "mention", "ticket.mentioned", f.now.Add(time.Minute), false)
-	f.addZoe(t)
+	for _, answer := range []string{"452 mailbox full", mailtest.Drop} {
+		t.Run(answer, func(t *testing.T) {
+			f := newFixture(t)
+			f.mailing(t, email.LevelAll)
+			f.sink.Answer("alice@example.com", answer)
+			f.notify(t, "mention", "ticket.mentioned", f.now.Add(time.Minute), false)
+			f.addZoe(t)
 
-	f.now = f.now.Add(20 * time.Minute)
-	wait, err := f.svc.SendMissed(t.Context())
+			f.now = f.now.Add(20 * time.Minute)
+			wait, err := f.svc.SendMissed(t.Context())
 
-	require.NoError(t, err)
-	assert.Equal(t, 5*time.Minute, wait, "alice's is tried again")
-	require.Len(t, f.sink.Mails(), 1)
-	assert.Equal(t, "zoe@example.com", f.sink.Mails()[0].To)
+			require.NoError(t, err)
+			assert.Equal(t, 5*time.Minute, wait, "alice's is tried again")
+			require.Len(t, f.sink.Mails(), 1)
+			assert.Equal(t, "zoe@example.com", f.sink.Mails()[0].To)
+		})
+	}
 }
 
 // An item is stamped before its write waits its turn, so one can land behind items already read; a mail lists only what
@@ -517,6 +522,11 @@ func TestRunMissedLoop_AFailingPassWaitsLongerEachTimeWhateverCommits(t *testing
 		synctest.Wait()
 
 		assert.Equal(t, 7, repo.passes, "at 0, 5, 15, 35, 75, 135 and 195 minutes")
+		saved <- struct{}{} // another connector's
+		time.Sleep(time.Second)
+		synctest.Wait()
+		assert.Equal(t, 7, repo.passes, "another connector's change is not waited for")
+		require.NoError(t, conn.Save(ctx, "", map[string]string{"host": "mail.example.com"}))
 		saved <- struct{}{}
 		time.Sleep(5*time.Minute + time.Second)
 		synctest.Wait()

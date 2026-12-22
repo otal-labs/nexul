@@ -2,6 +2,8 @@ package email
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -32,10 +34,11 @@ const (
 )
 
 // RunMissedLoop mails each person their unread items once the oldest has waited MissedDelay, sleeping until the next is
-// due or a commit that may bring one, until ctx ends. A commit that changed the SMTP server ends every wait for it.
-func (s *Service) RunMissedLoop(ctx context.Context, wake, serverChanged func() <-chan struct{}, logger *slog.Logger) {
+// due or a commit that may bring one, until ctx ends. credentials wakes it on a change of any connector's; one that
+// changed the SMTP server ends every wait for it.
+func (s *Service) RunMissedLoop(ctx context.Context, wake, credentials func() <-chan struct{}, logger *slog.Logger) {
 	retry := missedRetry
-	changed := serverChanged()
+	changed, server := credentials(), s.serverSum(ctx)
 	for {
 		committed := wake()
 		wait, err := s.SendMissed(ctx)
@@ -49,24 +52,43 @@ func (s *Service) RunMissedLoop(ctx context.Context, wake, serverChanged func() 
 			retry = missedRetry
 		}
 		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-changed:
-			changed, retry = serverChanged(), missedRetry
-			clear(s.putOff)
-		case <-committed:
-		case <-timer.C:
+		for resting := true; resting; {
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-changed:
+				changed = credentials()
+				if now := s.serverSum(ctx); now != server {
+					server, retry, resting = now, missedRetry, false
+					clear(s.putOff)
+				}
+			case <-committed:
+				resting = false
+			case <-timer.C:
+				resting = false
+			}
 		}
 		timer.Stop()
 	}
 }
 
+// serverSum tells one SMTP server's settings from another's; it is empty with none set.
+func (s *Service) serverSum(ctx context.Context) string {
+	fields, err := s.cfg.Connector.Fields(ctx)
+	if err != nil {
+		return ""
+	}
+	raw, _ := json.Marshal(fields) //nolint:errcheck // a map of strings always encodes, its keys in order
+	sum := sha256.Sum256(raw)
+	return string(sum[:])
+}
+
 // mailTo is whose mail a wait is for; a new address starts without one.
 type mailTo struct{ userID, address string }
 
-// putOff is a person whose mail the server asked to have later. It is kept in memory: a restart tries them all again.
+// putOff is a person whose mail did not go and may go later.
+// shortcut: kept in memory, so a restart starts every count over, which holds nobody up; keeping it needs a column.
 type putOff struct {
 	tries int
 	next  time.Time
@@ -109,7 +131,7 @@ func (s *Service) SendMissed(ctx context.Context) (time.Duration, error) {
 			continue
 		}
 		through, err := s.mailMissed(ctx, p, items, now.Add(-missedSettle))
-		// The server's answer to one person's mail holds up nobody else's; anything else fails for the next one as well.
+		// What went wrong with one person's mail holds up nobody else's; a server that can't be used fails for the next as well.
 		if undelivered := (*mail.Undelivered)(nil); errors.As(err, &undelivered) {
 			until, err := s.later(ctx, p, through, now)
 			if err != nil {

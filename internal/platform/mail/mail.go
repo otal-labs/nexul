@@ -82,11 +82,11 @@ func (s Server) Check(ctx context.Context) error {
 	return c.Quit()
 }
 
-// Undelivered is a failed send that is about this one mail, so the next one may still go: the server let the sender in and
-// answered no to it, or it can't be written. Any other error of a send says only that the server could not be used.
+// Undelivered is a failed send that is about this one mail, so the next one may still go: it can't be written, or it failed
+// once the server had let the sender in. Any other error of a send says only that the server could not be used.
 type Undelivered struct {
 	// Final is a mail to not send again: a 5xx reply, one that can't be written, or one the server took and never answered.
-	// A mail that is not final got a 4xx reply, which asks for a later try.
+	// Any other is worth a later try: a 4xx reply, or a connection that dropped before the whole mail was there.
 	Final bool
 	err   error
 }
@@ -94,13 +94,9 @@ type Undelivered struct {
 func (u *Undelivered) Error() string { return u.err.Error() }
 func (u *Undelivered) Unwrap() error { return u.err }
 
-func answered(step string, err error) error {
-	err = fmt.Errorf("smtp %s: %w", step, err)
+func undelivered(step string, err error) error {
 	var code *textproto.Error
-	if errors.As(err, &code) {
-		return &Undelivered{Final: code.Code >= 500, err: err}
-	}
-	return err
+	return &Undelivered{Final: errors.As(err, &code) && code.Code >= 500, err: fmt.Errorf("smtp %s: %w", step, err)}
 }
 
 // QuoteAddress writes a parsed address so that it parses again, which one with a space in its local part needs quotes for.
@@ -140,20 +136,20 @@ func (s Server) Send(ctx context.Context, m Message) error {
 	}
 	defer closeQuietly(c)
 	if err := c.Mail(QuoteAddress(from.Address)); err != nil {
-		return answered("mail from", err)
+		return undelivered("mail from", err)
 	}
 	if err := c.Rcpt(QuoteAddress(to.Address)); err != nil {
-		return answered("rcpt to", err)
+		return undelivered("rcpt to", err)
 	}
 	w, err := c.Data()
 	if err != nil {
-		return answered("data", err)
+		return undelivered("data", err)
 	}
 	if _, err := w.Write(body); err != nil {
-		return fmt.Errorf("smtp write: %w", err)
+		return undelivered("write", err)
 	}
 	if err := c.Text.W.Flush(); err != nil {
-		return fmt.Errorf("smtp write: %w", err)
+		return undelivered("write", err)
 	}
 	if err := w.Close(); err != nil {
 		return ended(err)
@@ -166,7 +162,7 @@ func (s Server) Send(ctx context.Context, m Message) error {
 func ended(err error) error {
 	var code *textproto.Error
 	if errors.As(err, &code) {
-		return answered("end data", err)
+		return undelivered("end data", err)
 	}
 	return &Undelivered{Final: true, err: fmt.Errorf("the SMTP server took the mail and gave no answer, so it may have arrived: %w", err)}
 }

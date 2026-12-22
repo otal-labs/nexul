@@ -61,6 +61,9 @@ func (s *Sink) Fields(from string) map[string]string {
 // HangUp is an Answer that takes the mail whole, then closes the connection without a word.
 const HangUp = "hang up"
 
+// Drop is an Answer that closes the connection as soon as the address is named.
+const Drop = "drop"
+
 // Answer has the server say line, such as "451 try later", to mail for to; an empty line takes it again.
 func (s *Sink) Answer(to, line string) {
 	s.mu.Lock()
@@ -101,6 +104,9 @@ func (s *Sink) serve(conn net.Conn) {
 			s.mu.Lock()
 			line := s.answers[to]
 			s.mu.Unlock()
+			if line == Drop {
+				return
+			}
 			hangUp = line == HangUp
 			if hangUp {
 				line = ""
