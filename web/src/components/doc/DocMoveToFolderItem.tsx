@@ -29,7 +29,7 @@ export const DocMoveToFolderItem = ({ doc }: { doc: Doc }) => {
       </ActionMenuItem>
       {open && (
         <div role="group" aria-label="Folders" className="flex flex-col gap-0.5 pl-3">
-          {folderOptions(folders).map((folder) => (
+          {folderOptions(folders, doc.folder_id).map((folder) => (
             <button
               key={folder.id}
               type="button"

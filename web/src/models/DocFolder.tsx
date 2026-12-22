@@ -12,6 +12,8 @@ export interface DocFolder {
   review_required?: boolean;
   created_at: string;
   updated_at: string;
+  /** What the viewer may do with it, its own rules included; only the list says. */
+  actions?: string[];
   /** Set while the folder is published as a public site. */
   public?: DocPublication;
 }

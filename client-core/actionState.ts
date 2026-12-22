@@ -22,6 +22,10 @@ export const machineAnswer = (machine: { actions: readonly string[] }, permissio
   source: { sentence: "" },
 });
 
+// A doc folder answers the same way, since its own rules can refuse what the project allows (ADR 0205); a frame's folder says nothing.
+export const folderAnswer = (folder: { actions?: readonly string[] }, permission: PermissionAction): EntityAnswer | undefined =>
+  folder.actions && machineAnswer({ actions: folder.actions }, permission);
+
 export interface ActionGate {
   // Several mean the action writes through each, so the first one the viewer lacks decides.
   permission: PermissionAction | readonly PermissionAction[];

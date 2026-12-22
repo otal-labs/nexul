@@ -1,5 +1,7 @@
 import { useNavigate } from "react-router";
 
+import { folderAnswer } from "@nexul/client-core/actionState";
+
 import { DocFolderNameForm } from "@/components/doc/DocFolderNameForm";
 import { PublishFolderForm } from "@/components/doc/PublishFolderForm";
 import { useDeleteDocFolder, useFetchDocFolders, useMoveDocFolder, useSetDocFolderReview } from "@/hooks/DocFolderHooks";
@@ -32,15 +34,16 @@ const deleteMessage = (total: number, inside: number, to: string) => {
 // A folder row's actions, each locked or left out without its permission; the default folder offers no New doc, the header's + does.
 export const useDocFolderActions = (folder: DocFolder, total: number) => {
   const projectId = folder.project_id;
+  const answer = folderAnswer(folder, "docs:write");
   const { offered, gates, deleteGate } = useRowGates({
-    onNewDoc: { permission: "docs:write", projectId, verb: "create docs" },
-    onNewFolder: { permission: "docs:write", projectId, verb: "create folders" },
-    moveTo: { permission: "docs:write", projectId, verb: "move folders" },
-    onRename: { permission: "docs:write", projectId, verb: "rename folders" },
-    review: { permission: "docs:write", projectId, verb: "change a folder's review" },
-    onDelete: { permission: "docs:write", projectId, verb: "delete folders" },
+    onNewDoc: { permission: "docs:write", projectId, answer, verb: "create docs" },
+    onNewFolder: { permission: "docs:write", projectId, answer, verb: "create folders" },
+    moveTo: { permission: "docs:write", projectId, answer, verb: "move folders" },
+    onRename: { permission: "docs:write", projectId, answer, verb: "rename folders" },
+    review: { permission: "docs:write", projectId, answer, verb: "change a folder's review" },
+    onDelete: { permission: "docs:write", projectId, answer, verb: "delete folders" },
   });
-  const canPublish = useActionState({ permission: "docs:publish", projectId, verb: "publish folders" }).state === "live";
+  const canPublish = useActionState({ permission: "docs:publish", projectId, answer: folderAnswer(folder, "docs:publish"), verb: "publish folders" }).state === "live";
   const createDoc = useOpenCreateDoc(folder.project_id, folder.id);
   const navigate = useNavigate();
   const wsPath = useWorkspacePath();
@@ -99,12 +102,13 @@ export const useDocFolderActions = (folder: DocFolder, total: number) => {
   // A folder moves to the top or into any folder outside its own subtree.
   const moveTo = {
     label: "Move to folder",
-    options: [{ id: topLevel, name: "Top level" }, ...folderOptions(folders ?? []).filter((option) => !inside.has(option.id))],
+    options: [{ id: topLevel, name: "Top level" }, ...folderOptions(folders ?? [], folder.parent_id).filter((option) => !inside.has(option.id))],
     currentId: folder.parent_id || topLevel,
     onMove: (id: string) => moveFolder.mutate({ id: folder.id, parentId: id === topLevel ? "" : id }),
   };
 
   return {
+    answer,
     gates,
     deleteGate,
     onNewDoc: !folder.is_default && offered("onNewDoc") ? () => void onNewDoc() : undefined,

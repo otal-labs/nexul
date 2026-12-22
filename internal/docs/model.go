@@ -152,6 +152,13 @@ type Folder struct {
 	Public *Publication `json:"public,omitempty"`
 }
 
+// FolderView is a folder in one caller's list with what its rules let them do with it, of docs:write and docs:publish,
+// so a client shows the controls they can use.
+type FolderView struct {
+	*Folder
+	Actions permissions.Set `json:"actions"`
+}
+
 // Publication is a folder published as a public site: its docs, not those of the folders inside it, at an address
 // carrying Site, a random id a new publish replaces (ADR 0255).
 type Publication struct {

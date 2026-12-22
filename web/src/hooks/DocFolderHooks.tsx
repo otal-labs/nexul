@@ -102,7 +102,7 @@ export const usePublishDocFolder = () => {
         ? (await api.put<DocFolder>(`/api/docs/folders/${input.id}/publication`, { indexable: input.indexable })).data
         : (await api.delete<DocFolder>(`/api/docs/folders/${input.id}/publication`)).data),
     onSuccess: (folder) => {
-      client.setQueryData<DocFolder[]>([getDocFoldersKey, folder.project_id], (list) => list?.map((f) => (f.id === folder.id ? folder : f)));
+      client.setQueryData<DocFolder[]>([getDocFoldersKey, folder.project_id], (list) => list?.map((f) => (f.id === folder.id ? { ...folder, ...(f.actions && { actions: f.actions }) } : f)));
       toast.success(folder.public ? "Folder published" : "Folder unpublished");
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -176,7 +176,7 @@ export const docFolderFollower: LiveFollower = {
   // A move changes which folders' rules reach the docs inside, so what each viewer may see is read again.
   "doc.folder.updated": ({ folder, previous_parent_id: from }: FolderUpdatedPayload, { client }) =>
     (from ?? folder.parent_id) === folder.parent_id
-      ? client.setQueryData<DocFolder[]>([getDocFoldersKey, folder.project_id], (list) => list?.map((f) => (f.id === folder.id ? folder : f)))
+      ? client.setQueryData<DocFolder[]>([getDocFoldersKey, folder.project_id], (list) => list?.map((f) => (f.id === folder.id ? { ...folder, ...(f.actions && { actions: f.actions }) } : f)))
       : Promise.all([client.invalidateQueries({ queryKey: [getDocsKey] }), client.invalidateQueries({ queryKey: [getDocFoldersKey, folder.project_id], exact: true })]),
   "doc.folder.deleted": ({ folder }: FolderPayload, { client }) => dropRow(client, [getDocFoldersKey, folder.project_id], folder.id),
 };

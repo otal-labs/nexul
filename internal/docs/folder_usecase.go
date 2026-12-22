@@ -49,6 +49,34 @@ func (s *Service) ListFolders(ctx context.Context, projectID string) ([]*Folder,
 	return slices.DeleteFunc(folders, func(f *Folder) bool { return !holding[f.ID] && (!writes || slices.Contains(denied, f.ID)) }), nil
 }
 
+// ListFolderViews is ListFolders with what the caller may do with each folder, from one read of the rules per action:
+// changing it also takes docs:write in the project, as writableFolder asks (ADR 0205).
+func (s *Service) ListFolderViews(ctx context.Context, projectID string) ([]FolderView, error) {
+	folders, err := s.ListFolders(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]FolderView, 0, len(folders))
+	for _, f := range folders {
+		out = append(out, FolderView{Folder: f})
+	}
+	for _, action := range []permissions.Action{permissions.DocsWrite, permissions.DocsPublish} {
+		if action == permissions.DocsWrite && s.requireProject(ctx, projectID, action) != nil {
+			continue
+		}
+		answer, err := s.folderDocs(ctx, projectID, action)
+		if err != nil {
+			return nil, err
+		}
+		for i, f := range folders {
+			if answer(f.ID) == nil {
+				out[i].Actions = out[i].Actions.With(action)
+			}
+		}
+	}
+	return out, nil
+}
+
 // foldersHolding is the folders of projectID holding a doc the caller can open, and every folder those sit inside.
 func (s *Service) foldersHolding(ctx context.Context, projectID string, folders []*Folder) (map[string]bool, error) {
 	ds, err := s.repo.ListByProject(ctx, projectID)

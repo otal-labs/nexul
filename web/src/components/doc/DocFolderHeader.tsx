@@ -62,6 +62,7 @@ export const DocFolderHeader = ({ folder, total, open, onToggle }: DocFolderHead
             <ActionButton
               permission="docs:write"
               projectId={folder.project_id}
+              answer={menu.answer}
               verb="create docs"
               variant="ghost"
               size="icon"
