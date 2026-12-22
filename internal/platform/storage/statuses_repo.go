@@ -53,6 +53,11 @@ func (r *StatusesRepo) ListByProject(ctx context.Context, projectID string) ([]*
 
 func (r *StatusesRepo) Update(ctx context.Context, s *workspace.Status, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if s.Kind != workspace.StatusKindBacklog {
+			if err := keepsABacklog(ctx, r.q.WithTx(tx), s.ID); err != nil {
+				return err
+			}
+		}
 		n, err := r.q.WithTx(tx).UpdateStatus(ctx, sqlcgen.UpdateStatusParams{
 			Name: s.Name, Kind: string(s.Kind), Icon: string(s.Icon), UpdatedAt: s.UpdatedAt.Unix(), ID: s.ID,
 		})
@@ -76,6 +81,9 @@ func (r *StatusesRepo) Delete(ctx context.Context, id string, evts ...eventbus.O
 		if held > 0 {
 			return fmt.Errorf("%w: status %s holds %d ticket(s); move them to another column first", apperrs.ErrConflict, id, held)
 		}
+		if err := keepsABacklog(ctx, r.q.WithTx(tx), id); err != nil {
+			return err
+		}
 		n, err := r.q.WithTx(tx).DeleteStatus(ctx, id)
 		if err != nil {
 			return fmt.Errorf("delete status %s: %w", id, err)
@@ -85,6 +93,18 @@ func (r *StatusesRepo) Delete(ctx context.Context, id string, evts ...eventbus.O
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
+}
+
+// keepsABacklog refuses to take a project's last backlog column away, asked inside the write so two at once cannot both pass.
+func keepsABacklog(ctx context.Context, q *sqlcgen.Queries, id string) error {
+	last, err := q.LeavesNoBacklog(ctx, id)
+	if err != nil {
+		return fmt.Errorf("backlog columns beside %s: %w", id, err)
+	}
+	if last != 0 {
+		return fmt.Errorf("%w: this is the project's only backlog column, where new tickets land; add another one first", apperrs.ErrConflict)
+	}
+	return nil
 }
 
 func (r *StatusesRepo) Reorder(ctx context.Context, projectID string, ids []string) error {

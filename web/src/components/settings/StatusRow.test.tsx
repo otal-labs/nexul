@@ -59,4 +59,12 @@ describe("StatusRow", () => {
     await user.click(screen.getByRole("button", { name: "Actions for Open" }));
     expect(screen.getByRole("button", { name: /^Delete\s*Used by 2 tickets$/ })).toBeDisabled();
   });
+
+  it("keeps Delete off on the only backlog column, where new tickets land", async () => {
+    const user = userEvent.setup();
+    renderRow({ id: "ideas", name: "Ideas", kind: StatusKind.Backlog });
+
+    await user.click(await screen.findByRole("button", { name: "Actions for Ideas" }));
+    expect(screen.getByRole("button", { name: /^Delete\s*The only backlog column$/ })).toBeDisabled();
+  });
 });

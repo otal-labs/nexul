@@ -13,7 +13,9 @@ stable machine-readable meaning across any rename. The cost is that a
 workflow that doesn't fit the five stages cannot be expressed; a project
 that doesn't need a stage drops it by having no column in it (a repo whose
 PRs deploy straight off green CI has no `testing` column), and a fresh
-project seeds one column per stage.
+project seeds one column per stage. Backlog is the one stage a project keeps:
+its last column can't be deleted or given another stage, because a new
+ticket has nowhere else to land.
 
 Decided 2026-08-28, replacing the earlier active/completed kinds, which were
 remapped onto the stages in place.

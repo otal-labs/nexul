@@ -84,6 +84,19 @@ func (q *Queries) GetStatus(ctx context.Context, id string) (Status, error) {
 	return i, err
 }
 
+const leavesNoBacklog = `-- name: LeavesNoBacklog :one
+SELECT CAST(EXISTS (SELECT 1 FROM statuses s WHERE s.id = ?1 AND s.kind = 'backlog'
+    AND NOT EXISTS (SELECT 1 FROM statuses o WHERE o.project_id = s.project_id AND o.kind = 'backlog' AND o.id != s.id)) AS INTEGER) AS none_left
+`
+
+// Whether taking this column out of the backlog stage leaves its project none; false for a column of another stage.
+func (q *Queries) LeavesNoBacklog(ctx context.Context, id string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, leavesNoBacklog, id)
+	var none_left int64
+	err := row.Scan(&none_left)
+	return none_left, err
+}
+
 const listStatusesByProject = `-- name: ListStatusesByProject :many
 SELECT id, project_id, name, position, kind, icon, created_at, updated_at FROM statuses WHERE project_id = ?
     ORDER BY CASE kind WHEN 'backlog' THEN 0 WHEN 'progress' THEN 1 WHEN 'review' THEN 2 WHEN 'testing' THEN 3 ELSE 4 END, position, id
