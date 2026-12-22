@@ -35,6 +35,8 @@ beforeEach(() => {
     if (url === "/api/workspaces/ws-1/plays") return { data: plays };
     if (url === "/api/auth/me") return { data: { user: { id: "u-1" } } };
     if (url === "/api/plays/runs") return { data: trails };
+    if (url === "/api/pairing/resolve") return { data: { ok: false, reason: "unpaired" } };
+    if (url === "/api/pairing/presence") return { data: { computers: {} } };
     if (url === "/api/releases/r-1/tickets") return { data: { items: [], total: 3 } };
     return { data: [] };
   });
