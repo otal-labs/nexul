@@ -2,7 +2,7 @@ import type { ComponentType, ReactElement } from "react";
 import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { ContextAwareConfirmation } from "react-confirm";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -121,12 +121,21 @@ const renderWithRoot = (ui: ReactElement) =>
     </QueryClientProvider>,
   );
 
+const openForm = async (harness: FormHarnessProps) => {
+  const user = userEvent.setup();
+  renderWithRoot(<FormHarness {...harness} />);
+  await user.click(screen.getByRole("button", { name: "Open" }));
+  return user;
+};
+
+const saveAs = async (user: UserEvent, title: string) => {
+  await user.type(screen.getByPlaceholderText("Title"), title);
+  await user.click(screen.getByRole("button", { name: "Save" }));
+};
+
 describe("useFormDialog", () => {
   it("renders the title, description and a custom ok label", async () => {
-    const user = userEvent.setup();
-    renderWithRoot(<FormHarness form={<TestForm />} okLabel="Create" />);
-
-    await user.click(screen.getByRole("button", { name: "Open" }));
+    const user = await openForm({ form: <TestForm />, okLabel: "Create" });
 
     expect(screen.getByText("New ticket")).toBeInTheDocument();
     expect(screen.getByText("Fill the form")).toBeInTheDocument();
@@ -166,34 +175,22 @@ describe("useFormDialog", () => {
   });
 
   it("resolves the form data when the submit handler succeeds", async () => {
-    const user = userEvent.setup();
-    renderWithRoot(<FormHarness form={<TestForm />} />);
-
-    await user.click(screen.getByRole("button", { name: "Open" }));
-    await user.type(screen.getByPlaceholderText("Title"), "New ticket");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    const user = await openForm({ form: <TestForm /> });
+    await saveAs(user, "New ticket");
 
     expect(await screen.findByText('{"title":"New ticket"}')).toBeInTheDocument();
   });
 
   it("resolves the raw data when the form registers no submit handler", async () => {
-    const user = userEvent.setup();
-    renderWithRoot(<FormHarness form={<NoopForm />} />);
-
-    await user.click(screen.getByRole("button", { name: "Open" }));
-    await user.type(screen.getByPlaceholderText("Title"), "New ticket");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    const user = await openForm({ form: <NoopForm /> });
+    await saveAs(user, "New ticket");
 
     expect(await screen.findByText('{"title":"New ticket"}')).toBeInTheDocument();
   });
 
   it("keeps the dialog open on validation failure", async () => {
-    const user = userEvent.setup();
-    renderWithRoot(<FormHarness form={<TestForm />} />);
-
-    await user.click(screen.getByRole("button", { name: "Open" }));
-    await user.type(screen.getByPlaceholderText("Title"), "ab");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    const user = await openForm({ form: <TestForm /> });
+    await saveAs(user, "ab");
 
     expect(screen.getByText("Title is required")).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -202,12 +199,8 @@ describe("useFormDialog", () => {
   });
 
   it("keeps the dialog open and surfaces the error when the handler throws", async () => {
-    const user = userEvent.setup();
-    renderWithRoot(<FormHarness form={<TestForm fail />} />);
-
-    await user.click(screen.getByRole("button", { name: "Open" }));
-    await user.type(screen.getByPlaceholderText("Title"), "New ticket");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    const user = await openForm({ form: <TestForm fail /> });
+    await saveAs(user, "New ticket");
 
     expect(await screen.findByText("boom")).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -216,30 +209,21 @@ describe("useFormDialog", () => {
   });
 
   it("resolves cancelled when the cancel button is clicked", async () => {
-    const user = userEvent.setup();
-    renderWithRoot(<FormHarness form={<TestForm />} />);
-
-    await user.click(screen.getByRole("button", { name: "Open" }));
+    const user = await openForm({ form: <TestForm /> });
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(await screen.findByText("cancelled")).toBeInTheDocument();
   });
 
   it("resolves cancelled on Escape", async () => {
-    const user = userEvent.setup();
-    renderWithRoot(<FormHarness form={<TestForm />} />);
-
-    await user.click(screen.getByRole("button", { name: "Open" }));
+    const user = await openForm({ form: <TestForm /> });
     await user.keyboard("{Escape}");
 
     expect(await screen.findByText("cancelled")).toBeInTheDocument();
   });
 
   it("stays open with the typed input on a backdrop click", async () => {
-    const user = userEvent.setup();
-    renderWithRoot(<FormHarness form={<TestForm />} />);
-
-    await user.click(screen.getByRole("button", { name: "Open" }));
+    const user = await openForm({ form: <TestForm /> });
     await user.type(screen.getByPlaceholderText("Title"), "Half written");
     const overlay = document.querySelector("[data-slot='dialog-overlay']");
     expect(overlay).not.toBeNull();
@@ -252,31 +236,21 @@ describe("useFormDialog", () => {
   });
 
   it("renders a form passed as a component type", async () => {
-    const user = userEvent.setup();
-    renderWithRoot(<FormHarness form={TestForm} />);
-
-    await user.click(screen.getByRole("button", { name: "Open" }));
-    await user.type(screen.getByPlaceholderText("Title"), "New ticket");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    const user = await openForm({ form: TestForm });
+    await saveAs(user, "New ticket");
 
     expect(await screen.findByText('{"title":"New ticket"}')).toBeInTheDocument();
   });
 
   it("disables the ok button while setLoading is active", async () => {
-    const user = userEvent.setup();
-    renderWithRoot(<FormHarness form={<LoadingForm />} />);
-
-    await user.click(screen.getByRole("button", { name: "Open" }));
+    const user = await openForm({ form: <LoadingForm /> });
 
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     await user.keyboard("{Escape}");
   });
 
   it("renders a header in place of the title, keeping the title as the dialog's accessible name, and footerStart beside Cancel and OK", async () => {
-    const user = userEvent.setup();
-    renderWithRoot(<FormHarness form={<TestForm />} header={<div>Custom header</div>} footerStart={<span>Left content</span>} />);
-
-    await user.click(screen.getByRole("button", { name: "Open" }));
+    const user = await openForm({ form: <TestForm />, header: <div>Custom header</div>, footerStart: <span>Left content</span> });
 
     expect(screen.getByText("Custom header")).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "New ticket" })).toBeInTheDocument();
@@ -287,12 +261,8 @@ describe("useFormDialog", () => {
   });
 
   it("keeps the dialog open and runs the registered cleanup when the form flags stay-open", async () => {
-    const user = userEvent.setup();
-    renderWithRoot(<FormHarness form={<StayOpenForm />} />);
-
-    await user.click(screen.getByRole("button", { name: "Open" }));
-    await user.type(screen.getByPlaceholderText("Title"), "New ticket");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    const user = await openForm({ form: <StayOpenForm /> });
+    await saveAs(user, "New ticket");
 
     expect(await screen.findByText("cleaned up")).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();

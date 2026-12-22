@@ -50,29 +50,45 @@ const member = { user: {}, needs_owner_wizard: false, needs_first_login_wizard: 
 const serve = (list: unknown, account: unknown = owner) =>
   mocks.get.mockImplementation(async (url: string) => (url === "/api/auth/me" ? { data: account } : list));
 
+const cloudflare = {
+  id: "cloudflare",
+  name: "Cloudflare",
+  description: "Manages DNS records and tunnels for your deployed services",
+  category: "infrastructure",
+  icon: "cloudflare",
+};
+
+const livekit = {
+  id: "livekit",
+  name: "LiveKit",
+  description: "Powers voice channels with screen share and camera",
+  category: "communication",
+  icon: "livekit",
+  manual: [
+    { key: "ws_url", label: "WebSocket URL", secret: false },
+    { key: "api_key", label: "API key", secret: false },
+    { key: "api_secret", label: "API secret", secret: true },
+  ],
+};
+
+// Cloudflare connected by pasting a token, with the permissions Verify asks it about.
+const cloudflareByToken = (checks?: ConnectorStatus["connector"]["checks"]) => ({
+  ...cloudflare,
+  manual: [{ key: "api_token", label: "API token", secret: true }],
+  ...(checks && { checks }),
+});
+
 // Cloudflare wired for OAuth but with no app registration stored yet.
 const unregisteredCloudflare = (): ConnectorStatus =>
   connectorEntry({
-    connector: {
-      id: "cloudflare",
-      name: "Cloudflare",
-      description: "Manages DNS records and tunnels for your deployed services",
-      category: "infrastructure",
-      icon: "cloudflare",
-    },
+    connector: cloudflare,
     app_configured: false,
   });
 
 const registryConnectors = (): ConnectorStatus[] => [
   connectorEntry(),
   connectorEntry({
-    connector: {
-      id: "cloudflare",
-      name: "Cloudflare",
-      description: "Manages DNS records and tunnels for your deployed services",
-      category: "infrastructure",
-      icon: "cloudflare",
-    },
+    connector: cloudflare,
     available: false,
   }),
 ];
@@ -87,6 +103,13 @@ const renderSection = (initialEntries = ["/settings"]) => {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+};
+
+const openConnect = async () => {
+  const user = userEvent.setup();
+  renderSection();
+  await user.click(await screen.findByRole("button", { name: /^connect$/i }));
+  return { user, dialog: await screen.findByRole("dialog") };
 };
 
 describe("ConnectorsSection", () => {
@@ -229,30 +252,9 @@ describe("ConnectorsSection", () => {
   });
 
   it("opens a field form instead of the OAuth Connect for a manual-credential connector, then submits it and shows Connected on success", async () => {
-    serve({
-      data: [
-        connectorEntry({
-          connector: {
-            id: "livekit",
-            name: "LiveKit",
-            description: "Powers voice channels with screen share and camera",
-            category: "communication",
-            icon: "livekit",
-            manual: [
-              { key: "ws_url", label: "WebSocket URL", secret: false },
-              { key: "api_key", label: "API key", secret: false },
-              { key: "api_secret", label: "API secret", secret: true },
-            ],
-          },
-        }),
-      ],
-    });
+    serve({ data: [connectorEntry({ connector: livekit })] });
     mocks.post.mockResolvedValue({ data: { configured: true, connected_by: "u1" } });
-    const user = userEvent.setup();
-    renderSection();
-
-    await user.click(await screen.findByRole("button", { name: /^connect$/i }));
-    const dialog = await screen.findByRole("dialog");
+    const { user, dialog } = await openConnect();
     expect(within(dialog).getByLabelText(/api secret/i)).toHaveAttribute("type", "password");
     // The OAuth start route must never fire for a manual connector.
     expect(mocks.get).not.toHaveBeenCalledWith("/api/connectors/livekit/oauth/start");
@@ -275,33 +277,13 @@ describe("ConnectorsSection", () => {
   });
 
   it("tags a secret field that holds a secret reference, never a plain field, and shows a refused one under that field", async () => {
-    serve({
-      data: [
-        connectorEntry({
-          connector: {
-            id: "livekit",
-            name: "LiveKit",
-            description: "Powers voice channels with screen share and camera",
-            category: "communication",
-            icon: "livekit",
-            manual: [
-              { key: "ws_url", label: "WebSocket URL", secret: false },
-              { key: "api_secret", label: "API secret", secret: true },
-            ],
-          },
-        }),
-      ],
-    });
+    serve({ data: [connectorEntry({ connector: { ...livekit, manual: livekit.manual.filter((f) => f.key !== "api_key") } })] });
     mocks.post.mockImplementation(async (url: string) => {
       if (url.endsWith("/manual")) throw new Error("boom");
       return { data: undefined };
     });
     mocks.errorMessage.mockReturnValue("API secret is not a valid secret reference; it must read op://vault/item/field");
-    const user = userEvent.setup();
-    renderSection();
-
-    await user.click(await screen.findByRole("button", { name: /^connect$/i }));
-    const dialog = await screen.findByRole("dialog");
+    const { user, dialog } = await openConnect();
     await user.type(within(dialog).getByLabelText(/websocket url/i), "op://acme/lk/url");
     await user.type(within(dialog).getByLabelText(/api secret/i), "https://example.com/a/b/c");
     expect(within(dialog).queryByText("1Password")).not.toBeInTheDocument();
@@ -319,36 +301,19 @@ describe("ConnectorsSection", () => {
   });
 
   it("verifies each named permission in parallel and ticks rows as they land; a failed row blocks Confirm", async () => {
-    serve({
-      data: [
-        connectorEntry({
-          connector: {
-            id: "cloudflare",
-            name: "Cloudflare",
-            description: "Manages DNS records and tunnels for your deployed services",
-            category: "infrastructure",
-            icon: "cloudflare",
-            manual: [{ key: "api_token", label: "API token", secret: true }],
-            checks: [
-              { key: "token", label: "Token is active" },
-              { key: "zone_read", label: "Zone → Zone: Read" },
-              { key: "dns_edit", label: "Zone → DNS: Edit" },
-              { key: "tunnel_edit", label: "Account → Cloudflare Tunnel: Edit", why: "Creates the tunnel." },
-            ],
-          },
-        }),
-      ],
-    });
+    const connector = cloudflareByToken([
+      { key: "token", label: "Token is active" },
+      { key: "zone_read", label: "Zone → Zone: Read" },
+      { key: "dns_edit", label: "Zone → DNS: Edit" },
+      { key: "tunnel_edit", label: "Account → Cloudflare Tunnel: Edit", why: "Creates the tunnel." },
+    ]);
+    serve({ data: [connectorEntry({ connector })] });
     mocks.post.mockImplementation(async (_url: string, _body: unknown, config?: { params?: { check?: string } }) => {
       if (config?.params?.check === "tunnel_edit") throw new Error("missing");
       return { data: undefined };
     });
     mocks.errorMessage.mockReturnValue("the token is missing Account → Cloudflare Tunnel: Edit");
-    const user = userEvent.setup();
-    renderSection();
-
-    await user.click(await screen.findByRole("button", { name: /^connect$/i }));
-    const dialog = await screen.findByRole("dialog");
+    const { user, dialog } = await openConnect();
     // The permissions are listed with their reasons before anything is typed, so the token can be created right.
     expect(within(dialog).getAllByRole("status")).toHaveLength(4);
     expect(within(dialog).getByText("Creates the tunnel.")).toBeInTheDocument();
@@ -374,34 +339,17 @@ describe("ConnectorsSection", () => {
   });
 
   it("shows a failed advisory check as a warning and still unlocks Confirm", async () => {
-    serve({
-      data: [
-        connectorEntry({
-          connector: {
-            id: "cloudflare",
-            name: "Cloudflare",
-            description: "Manages DNS records and tunnels for your deployed services",
-            category: "infrastructure",
-            icon: "cloudflare",
-            manual: [{ key: "api_token", label: "API token", secret: true }],
-            checks: [
-              { key: "dns_edit", label: "Zone → DNS: Edit" },
-              { key: "access_apps_edit", label: "Account → Access: Apps and Policies: Edit", advisory: true },
-            ],
-          },
-        }),
-      ],
-    });
+    const connector = cloudflareByToken([
+      { key: "dns_edit", label: "Zone → DNS: Edit" },
+      { key: "access_apps_edit", label: "Account → Access: Apps and Policies: Edit", advisory: true },
+    ]);
+    serve({ data: [connectorEntry({ connector })] });
     mocks.post.mockImplementation(async (_url: string, _body: unknown, config?: { params?: { check?: string } }) => {
       if (config?.params?.check === "access_apps_edit") throw new Error("zero trust");
       return { data: undefined };
     });
     mocks.errorMessage.mockReturnValue("Zero Trust is not enabled on this Cloudflare account");
-    const user = userEvent.setup();
-    renderSection();
-
-    await user.click(await screen.findByRole("button", { name: /^connect$/i }));
-    const dialog = await screen.findByRole("dialog");
+    const { user, dialog } = await openConnect();
     await user.type(within(dialog).getByLabelText(/api token/i), "tok-1");
     await user.click(within(dialog).getByRole("button", { name: /^verify$/i }));
 
@@ -413,33 +361,16 @@ describe("ConnectorsSection", () => {
   });
 
   it("lists the domains a passing DNS check can edit under its row", async () => {
-    serve({
-      data: [
-        connectorEntry({
-          connector: {
-            id: "cloudflare",
-            name: "Cloudflare",
-            description: "Manages DNS records and tunnels for your deployed services",
-            category: "infrastructure",
-            icon: "cloudflare",
-            manual: [{ key: "api_token", label: "API token", secret: true }],
-            checks: [
-              { key: "token", label: "Token is active" },
-              { key: "dns_edit", label: "Zone → DNS: Edit" },
-            ],
-          },
-        }),
-      ],
-    });
+    const connector = cloudflareByToken([
+      { key: "token", label: "Token is active" },
+      { key: "dns_edit", label: "Zone → DNS: Edit" },
+    ]);
+    serve({ data: [connectorEntry({ connector })] });
     mocks.post.mockImplementation(async (_url: string, _body: unknown, config?: { params?: { check?: string } }) => {
       if (config?.params?.check === "dns_edit") return { data: { detail: "Can edit DNS on nexul.io, example.com" } };
       return { data: "" };
     });
-    const user = userEvent.setup();
-    renderSection();
-
-    await user.click(await screen.findByRole("button", { name: /^connect$/i }));
-    const dialog = await screen.findByRole("dialog");
+    const { user, dialog } = await openConnect();
     await user.type(within(dialog).getByLabelText(/api token/i), "tok-1");
     await user.click(within(dialog).getByRole("button", { name: /^verify$/i }));
 
@@ -450,26 +381,9 @@ describe("ConnectorsSection", () => {
   });
 
   it("puts the green light out again when a field changes after Verify", async () => {
-    serve({
-      data: [
-        connectorEntry({
-          connector: {
-            id: "cloudflare",
-            name: "Cloudflare",
-            description: "Manages DNS records and tunnels for your deployed services",
-            category: "infrastructure",
-            icon: "cloudflare",
-            manual: [{ key: "api_token", label: "API token", secret: true }],
-          },
-        }),
-      ],
-    });
+    serve({ data: [connectorEntry({ connector: cloudflareByToken() })] });
     mocks.post.mockResolvedValue({ data: undefined });
-    const user = userEvent.setup();
-    renderSection();
-
-    await user.click(await screen.findByRole("button", { name: /^connect$/i }));
-    const dialog = await screen.findByRole("dialog");
+    const { user, dialog } = await openConnect();
     await user.type(within(dialog).getByLabelText(/api token/i), "tok-1");
     await user.click(within(dialog).getByRole("button", { name: /^verify$/i }));
     expect(await within(dialog).findByRole("button", { name: /^confirm$/i })).toBeInTheDocument();
@@ -480,31 +394,10 @@ describe("ConnectorsSection", () => {
   });
 
   it("shows the verify error inline in the manual form on failure", async () => {
-    serve({
-      data: [
-        connectorEntry({
-          connector: {
-            id: "livekit",
-            name: "LiveKit",
-            description: "Powers voice channels with screen share and camera",
-            category: "communication",
-            icon: "livekit",
-            manual: [
-              { key: "ws_url", label: "WebSocket URL", secret: false },
-              { key: "api_key", label: "API key", secret: false },
-              { key: "api_secret", label: "API secret", secret: true },
-            ],
-          },
-        }),
-      ],
-    });
+    serve({ data: [connectorEntry({ connector: livekit })] });
     mocks.post.mockRejectedValue(new Error("failed"));
     mocks.errorMessage.mockReturnValue("bad api key");
-    const user = userEvent.setup();
-    renderSection();
-
-    await user.click(await screen.findByRole("button", { name: /^connect$/i }));
-    const dialog = await screen.findByRole("dialog");
+    const { user, dialog } = await openConnect();
     await user.type(within(dialog).getByLabelText(/websocket url/i), "wss://lk.example.com");
     await user.type(within(dialog).getByLabelText(/^api key$/i), "key1");
     await user.type(within(dialog).getByLabelText(/api secret/i), "wrong");
