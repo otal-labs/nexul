@@ -1,10 +1,10 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { requires } from "@nexul/client-core/requires";
 import type { LinkedTicket, SubProgressByTicket } from "@nexul/client-core/ticketLinks";
 
-import { api, errorMessage } from "@/api/client";
+import { api } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import type { BlockersByTicket, TicketLinkSet } from "@/models/TicketLink";
 import { followEach, refetchHolding, type LiveFollower } from "@/lib/live";
 
@@ -34,19 +34,12 @@ export const useFetchSubProgress = () =>
   });
 
 // A link changes both ends, so every cached link set refetches, not just this ticket's.
-const useLinkMutation = <TInput,>(request: (input: TInput) => Promise<unknown>, success: string) => {
-  const client = useQueryClient();
-  return useMutation({
+const useLinkMutation = <TInput,>(request: (input: TInput) => Promise<unknown>, success: string) =>
+  useChange({
     mutationFn: request,
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getTicketLinkSetKey] });
-      await client.invalidateQueries({ queryKey: [getBlockersKey] });
-      await client.invalidateQueries({ queryKey: [getSubProgressKey] });
-      toast.success(success);
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getTicketLinkSetKey], [getBlockersKey], [getSubProgressKey]],
+    done: success,
   });
-};
 
 export const useAddBlocker = () =>
   useLinkMutation(

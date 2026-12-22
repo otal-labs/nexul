@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { getAccessGridKey } from "@/hooks/AccessGridHooks";
 import { RepoRole, TestsLocation } from "@/enums/Project";
 import type { DeleteImpact, Project, TicketCounts, ProjectSetup, RepoRef, SetupMark } from "@/models/Project";
@@ -158,17 +159,12 @@ export const useRenameProject = () => {
   });
 };
 
-export const useDeleteProject = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDeleteProject = () =>
+  useChange({
     mutationFn: requires("projects:delete", async (id: string) => api.delete(`/api/projects/${id}`)),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getProjectsKey] });
-      toast.success("Project removed");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getProjectsKey]],
+    done: "Project removed",
   });
-};
 
 export const useFetchProjectRepos = (projectId: string | undefined) =>
   useQuery({
@@ -177,9 +173,8 @@ export const useFetchProjectRepos = (projectId: string | undefined) =>
     enabled: !!projectId,
   });
 
-export const useAddProjectRepo = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useAddProjectRepo = () =>
+  useChange({
     mutationFn: requires("projects:write", async ({
       projectId,
       owner,
@@ -191,14 +186,9 @@ export const useAddProjectRepo = () => {
       name: string;
       connectorId: string;
     }) => api.post(`/api/projects/${projectId}/repos`, { owner, name, connector_id: connectorId })),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getProjectReposKey] });
-      await client.invalidateQueries({ queryKey: [getProjectImpactKey] });
-      toast.success("Repository added");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getProjectReposKey], [getProjectImpactKey]],
+    done: "Repository added",
   });
-};
 
 interface SaveTestsAnswerInput {
   projectId: string;
@@ -208,9 +198,8 @@ interface SaveTestsAnswerInput {
 }
 
 // Attaching a tests repository records "separate" server-side; every other answer is recorded as it stands.
-export const useSaveTestsAnswer = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useSaveTestsAnswer = () =>
+  useChange({
     mutationFn: requires("projects:write", async ({ projectId, testsLocation, testsRepo, attached }: SaveTestsAnswerInput) => {
       const attach =
         testsLocation === TestsLocation.Separate &&
@@ -227,28 +216,16 @@ export const useSaveTestsAnswer = () => {
       }
       await api.put(`/api/projects/${projectId}/tests-location`, { tests_location: testsLocation });
     }),
-    onSuccess: async (_, { projectId }) => {
-      await client.invalidateQueries({ queryKey: [getProjectReposKey, projectId] });
-      await client.invalidateQueries({ queryKey: [getProjectKey, projectId] });
-      await client.invalidateQueries({ queryKey: [getProjectImpactKey, projectId] });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: (_, { projectId }) => [[getProjectReposKey, projectId], [getProjectKey, projectId], [getProjectImpactKey, projectId]],
   });
-};
 
-export const useRemoveProjectRepo = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRemoveProjectRepo = () =>
+  useChange({
     mutationFn: requires("projects:write", async ({ owner, name }: { owner: string; name: string }) =>
       api.delete(`/api/projects/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`)),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getProjectReposKey] });
-      await client.invalidateQueries({ queryKey: [getProjectImpactKey] });
-      toast.success("Repository removed");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getProjectReposKey], [getProjectImpactKey]],
+    done: "Repository removed",
   });
-};
 
 // Only a settings list on screen holds the counts, so a ticket frame refetches nothing anywhere else.
 const ticketCountsChanged = (_: unknown, { client }: { client: QueryClient }) =>
