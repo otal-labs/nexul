@@ -339,6 +339,8 @@ func (q *Queries) ListReachedStacks(ctx context.Context, arg ListReachedStacksPa
 const listStacksByBuildRepo = `-- name: ListStacksByBuildRepo :many
 SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine, require_login FROM stacks WHERE derived_from = '' AND build_repo_owner = ? AND build_repo_name = ?
   AND NOT EXISTS (SELECT 1 FROM projects p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = stacks.project_id AND w.archived_at IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM project_repos r JOIN projects rp ON rp.id = r.project_id JOIN projects sp ON sp.id = stacks.project_id
+    WHERE lower(r.owner) = lower(stacks.build_repo_owner) AND lower(r.name) = lower(stacks.build_repo_name) AND rp.workspace_id <> sp.workspace_id)
 ORDER BY name
 `
 

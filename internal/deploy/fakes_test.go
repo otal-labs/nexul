@@ -670,6 +670,10 @@ func (f *fakeProjects) LinkRepo(_ context.Context, projectID, owner, name string
 	return nil
 }
 
+func (f *fakeProjects) RepoElsewhere(context.Context, string, string, string) (bool, error) {
+	return false, nil
+}
+
 func (f *fakeProjects) IsTestsRepo(_ context.Context, owner, name string) (bool, error) {
 	if f.testsErr != nil {
 		return false, f.testsErr

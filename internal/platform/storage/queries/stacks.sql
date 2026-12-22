@@ -45,6 +45,8 @@ DELETE FROM permission_overwrites WHERE resource_type = 'stack' AND resource_id 
 -- name: ListStacksByBuildRepo :many
 SELECT * FROM stacks WHERE derived_from = '' AND build_repo_owner = ? AND build_repo_name = ?
   AND NOT EXISTS (SELECT 1 FROM projects p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = stacks.project_id AND w.archived_at IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM project_repos r JOIN projects rp ON rp.id = r.project_id JOIN projects sp ON sp.id = stacks.project_id
+    WHERE lower(r.owner) = lower(stacks.build_repo_owner) AND lower(r.name) = lower(stacks.build_repo_name) AND rp.workspace_id <> sp.workspace_id)
 ORDER BY name;
 
 -- name: ListStacksByDerivedFrom :many
