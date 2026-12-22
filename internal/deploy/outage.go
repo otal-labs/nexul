@@ -83,6 +83,7 @@ type OutageEvent struct {
 	RestartCount int        `json:"restart_count" jsonschema:"How many more times the container crashed after the first."`
 	StartedAt    time.Time  `json:"started_at" jsonschema:"When the service went down."`
 	EndedAt      *time.Time `json:"ended_at,omitempty" jsonschema:"When the service was steady again; sent only with service.container_recovered."`
+	Removed      bool       `json:"removed,omitempty" jsonschema:"True when it didn't come back: a deploy took the service out of the stack."`
 }
 
 // containerEvent mirrors the runner's container event independently (ADR 0017).
@@ -308,7 +309,7 @@ func (s *Service) continueOutage(ctx context.Context, open *Outage, p containerE
 }
 
 func (s *Service) openOutage(ctx context.Context, stack *Stack, o *Outage) error {
-	evt, err := s.outageEvent(ctx, TopicContainerStopped, stack, o)
+	evt, err := s.outageEvent(ctx, TopicContainerStopped, stack, o, false)
 	if err != nil {
 		return err
 	}
@@ -339,7 +340,7 @@ func (s *Service) settleState(ctx context.Context, stack *Stack, service string,
 	}
 	if st.State == snapshotRunning && open != nil {
 		s.cancelRecovery(stack.ID, service)
-		return s.closeOutage(ctx, stack, open)
+		return s.closeOutage(ctx, stack, open, false)
 	}
 	if st.State != snapshotExited || open != nil || (st.ExitCode == 0 && !st.OOM) {
 		return nil
@@ -361,14 +362,15 @@ func (s *Service) settleState(ctx context.Context, stack *Stack, service string,
 	})
 }
 
-func (s *Service) closeOutage(ctx context.Context, stack *Stack, open *Outage) error {
+// closeOutage ends open: its service is steady again, or removed, when a deploy took it out of the stack.
+func (s *Service) closeOutage(ctx context.Context, stack *Stack, open *Outage, removed bool) error {
 	end := s.now().UTC()
 	open.EndedAt = &end
-	evt, err := s.outageEvent(ctx, TopicContainerRecovered, stack, open)
+	evt, err := s.outageEvent(ctx, TopicContainerRecovered, stack, open, removed)
 	if err != nil {
 		return err
 	}
-	over, err := s.overEvents(ctx, stack, open)
+	over, err := s.overEvents(ctx, stack, open, removed)
 	if err != nil {
 		return err
 	}
@@ -417,7 +419,7 @@ func (s *Service) recoverSteady(key string, r *recovery, stack *Stack, service s
 		return
 	}
 	if err == nil {
-		err = s.closeOutage(ctx, stack, open)
+		err = s.closeOutage(ctx, stack, open, false)
 	}
 	if err != nil {
 		slog.Warn("end outage after steady wait failed", "stack_id", stack.ID, "service", service, "error", err)
@@ -425,8 +427,9 @@ func (s *Service) recoverSteady(key string, r *recovery, stack *Stack, service s
 }
 
 // recoverAfterDeploy starts the steady-state wait for every open outage of a stack whose deploy came up healthy: the
-// deploy recreated the containers while their events were held back, so no start would ever begin it.
-func (s *Service) recoverAfterDeploy(ctx context.Context, stackID string, observed []ObservedService) error {
+// deploy recreated the containers while their events were held back, so no start would ever begin it. A service the deploy
+// took out of the stack has nothing left to wait for, so its outage ends there.
+func (s *Service) recoverAfterDeploy(ctx context.Context, stackID string, p DeployStatusChangedEvent) error {
 	s.outageMu.Lock()
 	defer s.outageMu.Unlock()
 	open, err := s.outages.ListOpenByStack(ctx, stackID)
@@ -437,18 +440,26 @@ func (s *Service) recoverAfterDeploy(ctx context.Context, stackID string, observ
 	if err != nil {
 		return fmt.Errorf("get stack %s: %w", stackID, err)
 	}
+	whole := len(p.Services) > 0 && !p.ServicesPartial
+	var errs []error
 	for _, o := range open {
-		for _, svc := range observed {
-			if svc.Name == o.Service && (svc.Status == string(ServiceStatusRunning) || svc.Status == string(ServiceStatusHealthy)) {
-				s.armRecovery(stack, o)
-			}
+		there := slices.DeleteFunc(slices.Clone(p.Services), func(svc ObservedService) bool { return svc.Name != o.Service && svc.ContainerName != o.Container })
+		if len(there) == 0 && whole {
+			s.cancelRecovery(stack.ID, o.Service)
+			errs = append(errs, s.closeOutage(ctx, stack, o, true))
+			continue
+		}
+		if slices.ContainsFunc(there, func(svc ObservedService) bool {
+			return svc.Status == string(ServiceStatusRunning) || svc.Status == string(ServiceStatusHealthy)
+		}) {
+			s.armRecovery(stack, o)
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // outageEvent builds the outbox row announcing o, written in the same transaction as the outage itself.
-func (s *Service) outageEvent(ctx context.Context, topic string, stack *Stack, o *Outage) (eventbus.OutboxEvent, error) {
+func (s *Service) outageEvent(ctx context.Context, topic string, stack *Stack, o *Outage, removed bool) (eventbus.OutboxEvent, error) {
 	var workspaceID string
 	if stack.ProjectID != "" && s.projects != nil {
 		id, err := s.projects.WorkspaceOf(ctx, stack.ProjectID)
@@ -460,6 +471,6 @@ func (s *Service) outageEvent(ctx context.Context, topic string, stack *Stack, o
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: OutageEvent{
 		WorkspaceID: workspaceID, ProjectID: stack.ProjectID, StackID: stack.ID, StackName: stack.Name,
 		Service: o.Service, Container: o.Container, Machine: stack.Machine, OutageID: o.ID,
-		ExitCode: o.ExitCode, OOM: o.OOM, RestartCount: o.RestartCount, StartedAt: o.StartedAt, EndedAt: o.EndedAt,
+		ExitCode: o.ExitCode, OOM: o.OOM, RestartCount: o.RestartCount, StartedAt: o.StartedAt, EndedAt: o.EndedAt, Removed: removed,
 	}}, nil
 }

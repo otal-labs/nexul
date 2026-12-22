@@ -369,7 +369,7 @@ func (s *Service) AcknowledgePage(own identity.OwnDevice, stackID string) (int, 
 }
 
 // overEvents tells who was paged that closing o ended it: nothing else on the stack that sent a page is still down.
-func (s *Service) overEvents(ctx context.Context, stack *Stack, o *Outage) ([]eventbus.OutboxEvent, error) {
+func (s *Service) overEvents(ctx context.Context, stack *Stack, o *Outage, removed bool) ([]eventbus.OutboxEvent, error) {
 	if o.PageCount == 0 || o.PagedUserID == "" {
 		return nil, nil
 	}
@@ -385,7 +385,7 @@ func (s *Service) overEvents(ctx context.Context, stack *Stack, o *Outage) ([]ev
 		return nil, fmt.Errorf("find workspace of project %s: %w", stack.ProjectID, err)
 	}
 	return []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicOnCallOver, Payload: OnCallOverEvent{
-		WorkspaceID: workspaceID, ProjectID: stack.ProjectID, StackID: stack.ID, StackName: stack.Name, UserID: o.PagedUserID, Service: o.Service,
+		WorkspaceID: workspaceID, ProjectID: stack.ProjectID, StackID: stack.ID, StackName: stack.Name, UserID: o.PagedUserID, Service: o.Service, Removed: removed,
 	}}}, nil
 }
 

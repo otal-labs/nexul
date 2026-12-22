@@ -334,6 +334,7 @@ type OnCallOverEvent struct {
 	StackName   string `json:"stack_name" jsonschema:"The stack's name."`
 	UserID      string `json:"user_id" jsonschema:"Who was paged last."`
 	Service     string `json:"service" jsonschema:"The service that came back last."`
+	Removed     bool   `json:"removed,omitempty" jsonschema:"True when a deploy took that service out of the stack instead."`
 }
 
 // OnCallAssignedEvent is the stack.on_call_assigned payload.

@@ -11848,6 +11848,10 @@
         "type": "string",
         "description": "When the service was steady again; sent only with service.container_recovered.",
         "format": "date-time"
+      },
+      "removed": {
+        "type": "boolean",
+        "description": "True when it didn't come back: a deploy took the service out of the stack."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -11920,6 +11924,10 @@
         "type": "string",
         "description": "When the service was steady again; sent only with service.container_recovered.",
         "format": "date-time"
+      },
+      "removed": {
+        "type": "boolean",
+        "description": "True when it didn't come back: a deploy took the service out of the stack."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -13458,6 +13466,10 @@
       "service": {
         "type": "string",
         "description": "The service that came back last."
+      },
+      "removed": {
+        "type": "boolean",
+        "description": "True when a deploy took that service out of the stack instead."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
