@@ -14,6 +14,7 @@ import { SettingsCard } from "@/components/settings/SettingsCard";
 import { settingsListClass } from "@/components/settings/SettingsRow";
 import { Button } from "@/components/ui/button";
 import { useListPATs, useMintPAT } from "@/hooks/AuthHooks";
+import { useCappedRows } from "@/hooks/useCappedRows";
 import { PATNameFormSchema, type PATNameFormData } from "@/models/User";
 
 export const PersonalAccessTokensSection = () => {
@@ -22,6 +23,7 @@ export const PersonalAccessTokensSection = () => {
   const [newToken, setNewToken] = useState<string | null>(null);
 
   const tokens = data && [...data.tokens].sort((a, b) => Number(Boolean(a.revoked_at)) - Number(Boolean(b.revoked_at)));
+  const { shown, more } = useCappedRows(tokens ?? []);
 
   const form = useForm<PATNameFormData>({
     defaultValues: { name: "", project_ids: [] },
@@ -74,11 +76,14 @@ export const PersonalAccessTokensSection = () => {
           )}
           {tokens.length === 0 && <EmptyRow flush>No personal access tokens yet. Name one below to create it.</EmptyRow>}
           {tokens.length > 0 && (
-            <EnterList className={settingsListClass}>
-              {tokens.map((token) => (
-                <PATRow key={token.id} token={token} />
-              ))}
-            </EnterList>
+            <div>
+              <EnterList className={settingsListClass}>
+                {shown.map((token) => (
+                  <PATRow key={token.id} token={token} />
+                ))}
+              </EnterList>
+              {more}
+            </div>
           )}
         </div>
       )}

@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
@@ -61,5 +62,21 @@ describe("ServicesFeed", () => {
     );
     expect(screen.queryByText("prod-1")).not.toBeInTheDocument();
     expect(screen.getAllByText("acme/api")).toHaveLength(2);
+  });
+
+  it("keeps the rest behind Show N more past ten, and a single leftover row in sight", async () => {
+    const many = (count: number) => Array.from({ length: count }, (_, i) => ({ ...services[0], id: `svc-${i}`, name: `stack-${i}` })) as ServiceDef[];
+    const show = (count: number) => (
+      <MemoryRouter>
+        <ServicesFeed services={many(count)} />
+      </MemoryRouter>
+    );
+    const { rerender } = render(show(11));
+    expect(screen.getAllByRole("listitem")).toHaveLength(11);
+
+    rerender(show(56));
+    expect(screen.getAllByRole("listitem")).toHaveLength(10);
+    await userEvent.click(screen.getByRole("button", { name: "Show 46 more" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(56);
   });
 });
