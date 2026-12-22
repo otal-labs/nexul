@@ -174,6 +174,8 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 	}
 	release()
 	releaseTarget()
+	// The run is on record, so it goes on or ends whatever becomes of the request that pressed it.
+	ctx = context.WithoutCancel(ctx)
 	// Opening the harness turn can take seconds; without this frame a run nobody pressed for stays invisible until then.
 	r.publishLive(ctx, trail)
 	body := startedMessage(play.Label, trail.CustomInstructions)
@@ -512,6 +514,7 @@ func (r *Runner) resumeParked(ctx context.Context, trail *Trail, actor, body str
 	if !claimed {
 		return nil, fmt.Errorf("%w: the run is not waiting for an answer", apperrs.ErrConflict)
 	}
+	ctx = context.WithoutCancel(ctx) // the run is going again, whatever becomes of the request
 	trail.Question.Answer = &answer
 	trail.State = TrailRunning
 	r.save(ctx, trail)
@@ -622,6 +625,7 @@ func (r *Runner) resume(ctx context.Context, trail *Trail, message string, via V
 		release()
 		return nil, err
 	}
+	ctx = context.WithoutCancel(ctx) // the run is going again, and a gone thread's play starts again, whatever becomes of the request
 	before := *trail
 	trail.AppendActivity(ActivityEntry{Kind: harness.ActivityUserMessage, Summary: harness.Preview(message, 160), Detail: harness.CapDetail(message), At: r.now().UTC()})
 	trail.State, trail.EndedAt, trail.LastError = TrailRunning, nil, ""
@@ -643,7 +647,6 @@ func (r *Runner) resume(ctx context.Context, trail *Trail, message string, via V
 			return next, err
 		}
 	case <-wait.C:
-	case <-ctx.Done():
 	}
 	return &snapshot, nil
 }

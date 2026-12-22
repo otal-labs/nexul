@@ -34,13 +34,30 @@ type fakeTrailRepo struct {
 	found map[string][]FoundMemory
 	// reminded is when each trail's starter was last reminded of its question.
 	reminded map[string]time.Time
+	// afterWrite runs once, as the next trail write has landed.
+	afterWrite func()
+}
+
+// wrote runs afterWrite outside the lock.
+func (f *fakeTrailRepo) wrote() {
+	f.mu.Lock()
+	hook := f.afterWrite
+	f.afterWrite = nil
+	f.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 }
 
 func newFakeTrailRepo() *fakeTrailRepo {
 	return &fakeTrailRepo{byID: map[string]*Trail{}, terminal: make(chan Trail, 4)}
 }
 
-func (f *fakeTrailRepo) CreateTrail(_ context.Context, t *Trail, evts ...eventbus.OutboxEvent) error {
+func (f *fakeTrailRepo) CreateTrail(ctx context.Context, t *Trail, evts ...eventbus.OutboxEvent) error {
+	if err := ctx.Err(); err != nil {
+		return err // as SQLite, which writes nothing for an ended request
+	}
+	defer f.wrote()
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.createErr != nil {
@@ -65,7 +82,11 @@ func (f *fakeTrailRepo) GetTrail(_ context.Context, id string) (*Trail, error) {
 	return &cp, nil
 }
 
-func (f *fakeTrailRepo) UpdateTrail(_ context.Context, t *Trail, evts ...eventbus.OutboxEvent) error {
+func (f *fakeTrailRepo) UpdateTrail(ctx context.Context, t *Trail, evts ...eventbus.OutboxEvent) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	defer f.wrote()
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, ok := f.byID[t.ID]; !ok {
@@ -80,7 +101,11 @@ func (f *fakeTrailRepo) UpdateTrail(_ context.Context, t *Trail, evts ...eventbu
 	return nil
 }
 
-func (f *fakeTrailRepo) ClaimTrail(_ context.Context, id string, from, to TrailState) (bool, error) {
+func (f *fakeTrailRepo) ClaimTrail(ctx context.Context, id string, from, to TrailState) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	defer f.wrote()
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	t, ok := f.byID[id]
@@ -679,7 +704,10 @@ func (f *fakeThreads) GetOrCreateStackThread(_ context.Context, _, _, stackID, _
 	return "conv-stack-" + stackID, nil
 }
 
-func (f *fakeThreads) PostMessage(_ context.Context, conversationID, authorID, body string) (string, error) {
+func (f *fakeThreads) PostMessage(ctx context.Context, conversationID, authorID, body string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if f.postErr != nil {
 		return "", f.postErr
 	}

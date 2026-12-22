@@ -137,6 +137,10 @@ WHERE t.computer_id = sqlc.arg(computer_id) AND t.id = (
 )
 ORDER BY t.provider;
 
+-- name: ListRunningPairingSetupTurns :many
+SELECT sqlc.embed(t), c.user_id FROM pairing_setup_turns t JOIN pairing_computers c ON c.id = t.computer_id
+WHERE t.state = 'running' ORDER BY t.started_at, t.id;
+
 -- name: SetPairingComputerSetupChoices :execrows
 UPDATE pairing_computers SET setup_skipped_providers = ?, setup_models = ?, setup_model_options = ?, setup_folder = ? WHERE id = ? AND user_id = ?;
 

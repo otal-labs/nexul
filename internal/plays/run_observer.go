@@ -314,7 +314,7 @@ func (r *Runner) stopRun(ctx context.Context, trail *Trail, reason string) (*Tra
 		}
 		return r.stopRun(ctx, fresh, reason)
 	}
-	r.finish(ctx, trail, tgt.title, harness.TurnResult{State: harness.TurnInterrupted, LastError: reason}, "", "Run "+reason+".")
+	r.finish(context.WithoutCancel(ctx), trail, tgt.title, harness.TurnResult{State: harness.TurnInterrupted, LastError: reason}, "", "Run "+reason+".")
 	return trail, nil
 }
 

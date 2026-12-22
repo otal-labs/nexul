@@ -637,6 +637,23 @@ func (r *PairingRepo) ListLatestSetupTurns(ctx context.Context, computerID strin
 	return out, nil
 }
 
+func (r *PairingRepo) ListRunningSetupTurns(ctx context.Context) ([]pairing.SetupTurn, error) {
+	rows, err := r.q.ListRunningPairingSetupTurns(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list running setup turns: %w", err)
+	}
+	out := make([]pairing.SetupTurn, 0, len(rows))
+	for _, row := range rows {
+		t := row.PairingSetupTurn
+		out = append(out, pairing.SetupTurn{
+			ID: t.ID, RunID: t.RunID, ComputerID: t.ComputerID, UserID: row.UserID, Provider: t.Provider, ProviderName: t.ProviderName, Model: t.Model,
+			Kind: pairing.SetupTurnKind(t.Kind), State: pairing.SetupTurnState(t.State), Status: t.Status, Transcript: decodeJSON(t.Transcript, []harness.Activity{}),
+			StartedAt: time.Unix(t.StartedAt, 0).UTC(), UpdatedAt: time.Unix(t.UpdatedAt, 0).UTC(), EndedAt: unixPtrFromNull(t.EndedAt),
+		})
+	}
+	return out, nil
+}
+
 func (r *PairingRepo) SetSetupMCPToken(ctx context.Context, userID, computerID, sealed string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetPairingComputerSetupMCPToken(ctx, sqlcgen.SetPairingComputerSetupMCPTokenParams{
