@@ -6,7 +6,7 @@ Thanks for taking the time. This is the short version; the
 ## Before your first pull request
 
 - Read the [Contributor License Agreement](CLA.md). Nexul is open core
-  (AGPL-3.0 outside `ee/`, commercial inside), and the CLA lets the project
+  (AGPL-3.0 outside `ee/` and `web/src/ee/`, commercial inside), and the CLA lets the project
   keep licensing both parts. Tick the box in the pull request template to
   agree. See [Licensing](https://nexul.io/docs/contributing/licensing/).
 - For anything bigger than a bug fix, open an issue or a discussion first so

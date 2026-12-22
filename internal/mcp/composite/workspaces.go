@@ -88,30 +88,40 @@ type workspaceResult struct {
 }
 
 type workspaceUpdateIn struct {
-	ID                   string                      `json:"id" jsonschema:"The workspace to change, from workspace_list."`
-	Name                 *string                     `json:"name,omitempty" jsonschema:"The new display name."`
-	Slug                 *string                     `json:"slug,omitempty" jsonschema:"The new name in web links: lowercase letters and digits joined by single dashes, at most 48 characters, not a reserved path such as settings, and not taken by another workspace."`
-	RemoveGitHubAccounts []string                    `json:"remove_github_accounts,omitempty" jsonschema:"GitHub accounts or organisations, by login such as acme, to detach: background work there stops reading their repositories as the GitHub App until someone attaches one again with project_update."`
-	Archived             *bool                       `json:"archived,omitempty" jsonschema:"true archives the workspace: it leaves every list, search and live update for its members until the instance Owner restores it; false restores it, which is the instance Owner's to do. The instance's own workspace can't be archived."`
-	ExportProjectID      string                      `json:"export_project_id,omitempty" jsonschema:"Alone: starts a zip of this project's tickets, comments, docs and files as you read them; workspaces:export, the Owner's."`
-	ExportID             string                      `json:"export_id,omitempty" jsonschema:"Alone: returns that export; once completed, its download_url, which opens in the web app, for 24 hours."`
-	FinishAccessSetup    bool                        `json:"finish_access_setup,omitempty" jsonschema:"true ends the workspace's one-time access setup, after an upgrade wiped who is in each project: the Owners' Set up access prompt goes and members waiting on their projects stop waiting. List roles and people on projects first with permission_overwrite_update (projects:open allow); a project left listing nobody is seen only by Owners."`
-	AutoRunCaps          *capsIn                     `json:"auto_run_caps,omitempty" jsonschema:"Caps on automatic runs, 0 for none."`
-	AddDestination       *workspace.DestinationInput `json:"add_destination,omitempty" jsonschema:"A new destination."`
-	UpdateDestination    *destinationChange          `json:"update_destination,omitempty" jsonschema:"Changes to one."`
-	TestDestination      string                      `json:"test_destination,omitempty" jsonschema:"A destination's id to send a test message to."`
-	RemoveDestination    string                      `json:"remove_destination,omitempty" jsonschema:"A destination's id to delete."`
+	ID                   string              `json:"id" jsonschema:"The workspace to change, from workspace_list."`
+	Name                 *string             `json:"name,omitempty" jsonschema:"The new display name."`
+	Slug                 *string             `json:"slug,omitempty" jsonschema:"The new name in web links: lowercase letters and digits joined by single dashes, at most 48 characters, not a reserved path such as settings, and not taken by another workspace."`
+	RemoveGitHubAccounts []string            `json:"remove_github_accounts,omitempty" jsonschema:"GitHub accounts or organisations, by login such as acme, to detach: background work there stops reading their repositories as the GitHub App until someone attaches one again with project_update."`
+	Archived             *bool               `json:"archived,omitempty" jsonschema:"true archives the workspace: it leaves every list, search and live update for its members until the instance Owner restores it; false restores it, which is the instance Owner's to do. The instance's own workspace can't be archived."`
+	ExportProjectID      string              `json:"export_project_id,omitempty" jsonschema:"Alone: starts a zip of this project's tickets, comments, docs and files as you read them; workspaces:export, the Owner's."`
+	ExportID             string              `json:"export_id,omitempty" jsonschema:"Alone: returns that export; once completed, its download_url, which opens in the web app, for 24 hours."`
+	FinishAccessSetup    bool                `json:"finish_access_setup,omitempty" jsonschema:"true ends the workspace's one-time access setup, after an upgrade wiped who is in each project: the Owners' Set up access prompt goes and members waiting on their projects stop waiting. List roles and people on projects first with permission_overwrite_update (projects:open allow); a project left listing nobody is seen only by Owners."`
+	AutoRunCaps          *capsIn             `json:"auto_run_caps,omitempty" jsonschema:"Caps on automatic runs, 0 for none."`
+	AddDestination       *refusedDestination `json:"add_destination,omitempty" jsonschema:"Refused: a person adds one in the web app."`
+	UpdateDestination    *destinationChange  `json:"update_destination,omitempty" jsonschema:"Refused: a person changes one in the web app."`
+	TestDestination      string              `json:"test_destination,omitempty" jsonschema:"A destination's id to send a test message to."`
+	RemoveDestination    string              `json:"remove_destination,omitempty" jsonschema:"A destination's id to delete."`
 }
 
-// destinationChange is update_destination: the destination's id and its patch.
+// refusedDestination is add_destination, which a released version took and every call is now refused (ADR 0309).
+type refusedDestination struct {
+	Name      string                 `json:"name,omitempty" jsonschema:"Refused."`
+	Kind      string                 `json:"kind,omitempty" jsonschema:"Refused."`
+	URL       string                 `json:"url,omitempty" jsonschema:"Refused."`
+	Events    []workspace.AlertEvent `json:"events,omitempty" jsonschema:"Refused."`
+	ProjectID string                 `json:"project_id,omitempty" jsonschema:"Refused."`
+	Secret    string                 `json:"secret,omitempty" jsonschema:"Refused."`
+}
+
+// destinationChange is update_destination, refused like add_destination.
 type destinationChange struct {
-	ID           string                  `json:"id" jsonschema:"The destination's id."`
-	Name         *string                 `json:"name,omitempty" jsonschema:"New name."`
-	URL          *string                 `json:"url,omitempty" jsonschema:"New URL."`
-	Events       *[]workspace.AlertEvent `json:"events,omitempty" jsonschema:"Events it gets; its sends then check your access."`
-	ProjectID    *string                 `json:"project_id,omitempty" jsonschema:"Only this project's events; empty for all."`
-	Enabled      *bool                   `json:"enabled,omitempty" jsonschema:"false stops its sends."`
-	RotateSecret bool                    `json:"rotate_secret,omitempty" jsonschema:"true gives a webhook a new signing secret, returned once as new_secret."`
+	ID           string                  `json:"id,omitempty" jsonschema:"Refused."`
+	Name         *string                 `json:"name,omitempty" jsonschema:"Refused."`
+	URL          *string                 `json:"url,omitempty" jsonschema:"Refused."`
+	Events       *[]workspace.AlertEvent `json:"events,omitempty" jsonschema:"Refused."`
+	ProjectID    *string                 `json:"project_id,omitempty" jsonschema:"Refused."`
+	Enabled      *bool                   `json:"enabled,omitempty" jsonschema:"Refused."`
+	RotateSecret bool                    `json:"rotate_secret,omitempty" jsonschema:"Refused."`
 }
 
 type capsIn struct {
@@ -142,7 +152,7 @@ func WorkspaceTools(w WorkspaceService, r RoleReader, accounts GitHubAccounts, s
 func workspaceUpdateTool(w WorkspaceService, accounts GitHubAccounts, setup AccessSetup, dests Destinations, ex Exports, caps RunCaps) mcptool.Tool {
 	return mcptool.New("workspace_update", "Rename workspace or change its settings",
 		"Changes a workspace's display name, slug, caps on automatic runs, detaches GitHub accounts, finishes its one-time access setup, archives or restores it, or several. "+
-			"Also adds, changes, tests and removes notification destinations. "+
+			"Also tests and removes notification destinations. "+
 			"Changing the slug moves every web link into the workspace, so links using the old slug stop working and are not redirected; a rename that keeps the slug leaves every link working. "+
 			"A restore applies first and an archive last. "+
 			"Returns the workspace's id, name, and slug as they now stand, with the GitHub accounts when they changed.",

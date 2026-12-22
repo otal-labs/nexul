@@ -22,7 +22,7 @@ export const BotUrlBlock = ({ bot, note }: BotUrlBlockProps) => {
       <div className="space-y-1.5">
         <p className="text-sm font-medium">{label}</p>
         {value && <BotUrlField label={`${bot.name}'s ${email ? "mail address" : "webhook URL"}`} url={value} />}
-        {email && !value && <p className="text-xs text-muted-foreground">Inbound mail is off, so this bot has no address. An admin turns it on under Settings, Email.</p>}
+        {email && !value && <p className="text-xs text-muted-foreground">Inbound mail is off, so this bot has no address. An admin turns it on under Settings, Connectors, Email.</p>}
         {!!bot.dropped_last_hour && (
           <p className="text-xs text-muted-foreground">
             {bot.dropped_last_hour} {bot.dropped_last_hour === 1 ? "mail" : "mails"} dropped in the last hour

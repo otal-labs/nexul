@@ -119,12 +119,13 @@ people. [`ROADMAP.md`](ROADMAP.md) is where the product is going,
 
 Nexul is open core: one repository, two licenses.
 
-- Everything outside `ee/` is AGPL-3.0-or-later. Run it, change it, and
+- Everything outside `ee/` and `web/src/ee/` is AGPL-3.0-or-later. Run it, change it, and
   self-host it at any company size. If you offer a modified copy over a
   network, publish your changes.
-- Everything inside `ee/` is under a commercial license (`ee/LICENSE.md`). You
-  can read and patch it, but running it in production needs a subscription.
-  It holds the license key check, and `web/src/ee/` its settings page.
+- Everything inside those two folders is under a commercial license
+  (`ee/LICENSE.md`). You can read and patch it, but running it in production
+  needs a subscription. They hold the license key check, single sign-on,
+  branding, and the audit log's longer retention and streaming.
 
 Outside contributions need the [Contributor License Agreement](CLA.md) so the
 project can keep licensing both parts. Tick the box in the pull request
