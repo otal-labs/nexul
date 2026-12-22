@@ -16,11 +16,7 @@ import (
 
 func (h *Handler) getBoard(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.FeedbackBoard(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 func (h *Handler) saveBoard(w http.ResponseWriter, r *http.Request) {
@@ -34,11 +30,7 @@ func (h *Handler) saveBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.svc.SaveFeedbackBoard(own, r.PathValue("id"), in)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 func (h *Handler) archiveBoardRequest(w http.ResponseWriter, r *http.Request) {
@@ -53,11 +45,7 @@ func (h *Handler) archiveBoardRequest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.svc.ArchiveFeedbackRequest(own, r.PathValue("id"), r.PathValue("request_id"), in.Archived); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.ArchiveFeedbackRequest(own, r.PathValue("id"), r.PathValue("request_id"), in.Archived))
 }
 
 func (h *Handler) promoteBoardRequest(w http.ResponseWriter, r *http.Request) {
@@ -66,11 +54,7 @@ func (h *Handler) promoteBoardRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.PromoteFeedbackRequest(own, r.PathValue("id"), r.PathValue("request_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, t)
+	httpx.Reply(w, http.StatusCreated, t, err)
 }
 
 // maxBoardForm bounds a stranger's form before it is parsed: the longest request with room for its encoding.

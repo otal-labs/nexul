@@ -30,11 +30,7 @@ func (h *Handler) Routes() http.Handler {
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	c, err := h.svc.Get(r.Context(), workspaceParam(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, c)
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -44,11 +40,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := h.svc.Update(r.Context(), workspaceParam(r), &req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, c)
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 func (h *Handler) addNode(w http.ResponseWriter, r *http.Request) {
@@ -58,20 +50,12 @@ func (h *Handler) addNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := h.svc.AddNode(r.Context(), workspaceParam(r), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, c)
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 func (h *Handler) removeNode(w http.ResponseWriter, r *http.Request) {
 	c, err := h.svc.RemoveNode(r.Context(), workspaceParam(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, c)
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 func (h *Handler) addEdge(w http.ResponseWriter, r *http.Request) {
@@ -81,20 +65,12 @@ func (h *Handler) addEdge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := h.svc.AddEdge(r.Context(), workspaceParam(r), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, c)
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 func (h *Handler) removeEdge(w http.ResponseWriter, r *http.Request) {
 	c, err := h.svc.RemoveEdge(r.Context(), workspaceParam(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, c)
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 // workspaceParam falls back to the first workspace for clients older than per-workspace canvases (ADR 0082).

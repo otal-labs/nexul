@@ -8,20 +8,12 @@ import (
 
 func (h *Handler) testTarget(w http.ResponseWriter, r *http.Request) {
 	target, err := h.svc.TestTarget(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, target)
+	httpx.Reply(w, http.StatusOK, target, err)
 }
 
 func (h *Handler) testPass(w http.ResponseWriter, r *http.Request) {
 	t, err := h.svc.TestPass(r.Context(), r.PathValue("id"), TestReport{}, false)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *Handler) testFail(w http.ResponseWriter, r *http.Request) {
@@ -31,11 +23,7 @@ func (h *Handler) testFail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.TestFail(r.Context(), r.PathValue("id"), req, false)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *Handler) classifyTest(w http.ResponseWriter, r *http.Request) {
@@ -47,11 +35,7 @@ func (h *Handler) classifyTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.ClassifyTest(r.Context(), r.PathValue("id"), r.PathValue("resultID"), req.Classification, false)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 type reviewRequest struct {
@@ -66,9 +50,5 @@ func (h *Handler) reviewPR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	review, err := h.svc.ReviewPR(r.Context(), r.PathValue("id"), req.HeadSHA, req.Body)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, review)
+	httpx.Reply(w, http.StatusCreated, review, err)
 }

@@ -50,7 +50,7 @@ type resetRequest struct {
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	list, err := h.svc.List(r.Context())
-	respond(w, list, err)
+	httpx.Reply(w, http.StatusOK, list, err)
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
@@ -60,7 +60,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		at = Location{Scope: Scope(scope), WorkspaceID: q.Get("workspace_id"), ProjectID: q.Get("project_id")}
 	}
 	t, err := h.svc.Get(r.Context(), r.PathValue("kind"), q.Get("key"), at)
-	respond(w, t, err)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -70,12 +70,12 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.Update(r.Context(), r.PathValue("kind"), req.Key, Instance, req.Body)
-	respond(w, t, err)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *Handler) resetInstance(w http.ResponseWriter, r *http.Request) {
 	t, err := h.svc.Reset(r.Context(), r.PathValue("kind"), r.URL.Query().Get("key"), Instance)
-	respond(w, t, err)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *Handler) clone(w http.ResponseWriter, r *http.Request) {
@@ -85,7 +85,7 @@ func (h *Handler) clone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.Clone(r.Context(), req.Kind, req.Key, req.From, req.To)
-	respond(w, t, err)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *Handler) reset(w http.ResponseWriter, r *http.Request) {
@@ -95,7 +95,7 @@ func (h *Handler) reset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.Reset(r.Context(), req.Kind, req.Key, req.At)
-	respond(w, t, err)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
@@ -104,7 +104,7 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	respond(w, deleted{Kind: req.Kind, Key: req.Key, Deleted: true}, h.svc.Delete(r.Context(), req.Kind, req.Key))
+	httpx.Reply(w, http.StatusOK, deleted{Kind: req.Kind, Key: req.Key, Deleted: true}, h.svc.Delete(r.Context(), req.Kind, req.Key))
 }
 
 // deleted is what a delete answers with, so the caller can confirm the effect.
@@ -112,12 +112,4 @@ type deleted struct {
 	Kind    string `json:"kind"`
 	Key     string `json:"key"`
 	Deleted bool   `json:"deleted"`
-}
-
-func respond(w http.ResponseWriter, v any, err error) {
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
 }

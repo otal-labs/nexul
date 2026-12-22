@@ -30,11 +30,7 @@ func (h *DestinationHandler) Routes() http.Handler {
 
 func (h *DestinationHandler) list(w http.ResponseWriter, r *http.Request) {
 	ds, err := h.svc.ListDestinations(r.Context(), r.PathValue("workspaceID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ds)
+	httpx.Reply(w, http.StatusOK, ds, err)
 }
 
 func (h *DestinationHandler) create(w http.ResponseWriter, r *http.Request) {
@@ -48,11 +44,7 @@ func (h *DestinationHandler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	saved, err := h.svc.CreateDestination(own, r.PathValue("workspaceID"), in)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, saved)
+	httpx.Reply(w, http.StatusCreated, saved, err)
 }
 
 func (h *DestinationHandler) update(w http.ResponseWriter, r *http.Request) {
@@ -66,35 +58,19 @@ func (h *DestinationHandler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := h.svc.UpdateDestination(own, r.PathValue("id"), p)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, d)
+	httpx.Reply(w, http.StatusOK, d, err)
 }
 
 func (h *DestinationHandler) remove(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteDestination(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.DeleteDestination(r.Context(), r.PathValue("id")))
 }
 
 func (h *DestinationHandler) test(w http.ResponseWriter, r *http.Request) {
 	d, err := h.svc.TestDestination(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, d)
+	httpx.Reply(w, http.StatusOK, d, err)
 }
 
 func (h *DestinationHandler) deliveries(w http.ResponseWriter, r *http.Request) {
 	ds, err := h.svc.DestinationDeliveries(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ds)
+	httpx.Reply(w, http.StatusOK, ds, err)
 }

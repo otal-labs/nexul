@@ -76,20 +76,12 @@ func (h *Handler) createRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rel, err := h.svc.CreateRelease(r.Context(), req.ProjectID, req.Name, req.Date)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, rel)
+	httpx.Reply(w, http.StatusCreated, rel, err)
 }
 
 func (h *Handler) getRelease(w http.ResponseWriter, r *http.Request) {
 	rel, err := h.svc.GetRelease(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, rel)
+	httpx.Reply(w, http.StatusOK, rel, err)
 }
 
 func (h *Handler) updateRelease(w http.ResponseWriter, r *http.Request) {
@@ -99,11 +91,7 @@ func (h *Handler) updateRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rel, err := h.svc.UpdateRelease(r.Context(), r.PathValue("id"), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, rel)
+	httpx.Reply(w, http.StatusOK, rel, err)
 }
 
 func (h *Handler) releaseTickets(w http.ResponseWriter, r *http.Request) {
@@ -123,21 +111,13 @@ func (h *Handler) releaseTickets(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) draftNotes(w http.ResponseWriter, r *http.Request) {
 	rel, err := h.svc.DraftNotes(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, rel)
+	httpx.Reply(w, http.StatusOK, rel, err)
 }
 
 // ticketRelease answers the release a ticket is in, or null.
 func (h *Handler) ticketRelease(w http.ResponseWriter, r *http.Request) {
 	rel, err := h.svc.TicketRelease(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, rel)
+	httpx.Reply(w, http.StatusOK, rel, err)
 }
 
 func (h *Handler) setRelease(w http.ResponseWriter, r *http.Request) {
@@ -147,9 +127,5 @@ func (h *Handler) setRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rel, err := h.svc.SetRelease(r.Context(), r.PathValue("id"), req.ReleaseID)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, rel)
+	httpx.Reply(w, http.StatusOK, rel, err)
 }

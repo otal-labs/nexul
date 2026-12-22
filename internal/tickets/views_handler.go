@@ -25,11 +25,7 @@ func (h *Handler) ViewRoutes() http.Handler {
 
 func (h *Handler) listViews(w http.ResponseWriter, r *http.Request) {
 	vs, err := h.svc.ListViews(r.Context(), r.URL.Query().Get("project_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, vs)
+	httpx.Reply(w, http.StatusOK, vs, err)
 }
 
 func (h *Handler) createView(w http.ResponseWriter, r *http.Request) {
@@ -39,11 +35,7 @@ func (h *Handler) createView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.svc.CreateView(r.Context(), req.ProjectID, req.Name, req.Shared, req.Filter)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, v)
+	httpx.Reply(w, http.StatusCreated, v, err)
 }
 
 func (h *Handler) updateView(w http.ResponseWriter, r *http.Request) {
@@ -53,17 +45,9 @@ func (h *Handler) updateView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.svc.UpdateView(r.Context(), r.PathValue("id"), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 func (h *Handler) deleteView(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteView(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.DeleteView(r.Context(), r.PathValue("id")))
 }

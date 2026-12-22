@@ -67,9 +67,5 @@ func (h *Handler) deleteMirror(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.svc.DeleteMirror(own, r.URL.Query().Get("project_id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.DeleteMirror(own, r.URL.Query().Get("project_id")))
 }

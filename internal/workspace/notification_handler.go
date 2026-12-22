@@ -43,11 +43,7 @@ func (h *NotificationHandler) list(w http.ResponseWriter, r *http.Request) {
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset")) //nolint:errcheck // not a number reads as the first page
 	f := InboxFilter{WorkspaceID: r.URL.Query().Get("workspace_id"), UnreadOnly: r.URL.Query().Get("unread_only") == "true"}
 	ns, _, err := h.svc.Page(r.Context(), userID, f, paging.Window{Offset: offset, Limit: limit})
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ns)
+	httpx.Reply(w, http.StatusOK, ns, err)
 }
 
 type unreadCountResponse struct {
@@ -79,11 +75,7 @@ func (h *NotificationHandler) markRead(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, apperrs.ErrUnauthorized)
 		return
 	}
-	if err := h.svc.MarkRead(r.Context(), userID, r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.MarkRead(r.Context(), userID, r.PathValue("id")))
 }
 
 func (h *NotificationHandler) markUnread(w http.ResponseWriter, r *http.Request) {
@@ -92,11 +84,7 @@ func (h *NotificationHandler) markUnread(w http.ResponseWriter, r *http.Request)
 		httpx.WriteError(w, apperrs.ErrUnauthorized)
 		return
 	}
-	if err := h.svc.MarkUnread(r.Context(), userID, r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.MarkUnread(r.Context(), userID, r.PathValue("id")))
 }
 
 func (h *NotificationHandler) markAllRead(w http.ResponseWriter, r *http.Request) {
@@ -105,11 +93,7 @@ func (h *NotificationHandler) markAllRead(w http.ResponseWriter, r *http.Request
 		httpx.WriteError(w, apperrs.ErrUnauthorized)
 		return
 	}
-	if err := h.svc.MarkAllRead(r.Context(), userID, r.URL.Query().Get("workspace_id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.MarkAllRead(r.Context(), userID, r.URL.Query().Get("workspace_id")))
 }
 
 // shippedDigestState is whether the caller gets the weekly what-shipped notice.

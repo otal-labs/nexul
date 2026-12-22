@@ -35,11 +35,7 @@ func (h *Handler) Routes() http.Handler {
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	syncs, err := h.svc.Syncs(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, syncs)
+	httpx.Reply(w, http.StatusOK, syncs, err)
 }
 
 func (h *Handler) set(w http.ResponseWriter, r *http.Request) {
@@ -49,9 +45,5 @@ func (h *Handler) set(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sy, err := h.svc.Set(r.Context(), r.PathValue("id"), Change(req))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, sy)
+	httpx.Reply(w, http.StatusOK, sy, err)
 }

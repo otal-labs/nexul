@@ -45,11 +45,7 @@ func (h *Handler) unskip(w http.ResponseWriter, r *http.Request) {
 
 func respond(w http.ResponseWriter) func(Progress, error) {
 	return func(p Progress, err error) {
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, p)
+		httpx.Reply(w, http.StatusOK, p, err)
 	}
 }
 

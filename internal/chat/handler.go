@@ -167,11 +167,7 @@ func (h *Handler) listConversations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cs, err := h.svc.ListConversations(r.Context(), q.Get("workspace_id"), identity.UserID(r.Context()), kinds...)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, cs)
+	httpx.Reply(w, http.StatusOK, cs, err)
 }
 
 func (h *Handler) createChannel(w http.ResponseWriter, r *http.Request) {
@@ -189,11 +185,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, kind Kind, publ
 		return
 	}
 	c, err := h.createAs(r.Context(), req, kind, public)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, c)
+	httpx.Reply(w, http.StatusCreated, c, err)
 }
 
 func (h *Handler) createAs(ctx context.Context, req createChannelRequest, kind Kind, public func(ctx context.Context, workspaceID, creatorUserID, name string) (*Conversation, error)) (*Conversation, error) {
@@ -247,11 +239,7 @@ func (h *Handler) renameConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := h.svc.RenameChannel(r.Context(), r.PathValue("id"), req.Name)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, c)
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 func (h *Handler) deleteConversation(w http.ResponseWriter, r *http.Request) {
@@ -269,11 +257,7 @@ func (h *Handler) createDM(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := h.svc.CreateDM(r.Context(), req.WorkspaceID, identity.UserID(r.Context()), req.ParticipantIDs)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, c)
+	httpx.Reply(w, http.StatusCreated, c, err)
 }
 
 func (h *Handler) getOrCreateTicketThread(w http.ResponseWriter, r *http.Request) {
@@ -283,11 +267,7 @@ func (h *Handler) getOrCreateTicketThread(w http.ResponseWriter, r *http.Request
 		return
 	}
 	c, err := h.svc.GetOrCreateTicketThread(r.Context(), req.WorkspaceID, r.PathValue("ticketID"), identity.UserID(r.Context()))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, c)
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 func (h *Handler) getOrCreateDocThread(w http.ResponseWriter, r *http.Request) {
@@ -297,11 +277,7 @@ func (h *Handler) getOrCreateDocThread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := h.svc.GetOrCreateDocThread(r.Context(), req.WorkspaceID, r.PathValue("docID"), identity.UserID(r.Context()))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, c)
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 func (h *Handler) getOrCreateInterviewThread(w http.ResponseWriter, r *http.Request) {
@@ -311,11 +287,7 @@ func (h *Handler) getOrCreateInterviewThread(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	c, err := h.svc.GetOrCreateInterviewThread(r.Context(), req.WorkspaceID, r.PathValue("projectID"), identity.UserID(r.Context()))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, c)
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 // hasTicketThreads takes ticket_ids, or project_id for every ticket in the project, so a board's URL stays one size.
@@ -347,21 +319,13 @@ func (h *Handler) hasTicketThreads(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ticketNotes(w http.ResponseWriter, r *http.Request) {
 	notes, err := h.svc.TicketNotes(r.Context(), r.PathValue("ticketID"), identity.UserID(r.Context()))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, notes)
+	httpx.Reply(w, http.StatusOK, notes, err)
 }
 
 func (h *Handler) listMessages(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit")) //nolint:errcheck // not a number reads as the default size
 	ms, err := h.svc.ListMessages(r.Context(), r.PathValue("id"), identity.UserID(r.Context()), limit)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ms)
+	httpx.Reply(w, http.StatusOK, ms, err)
 }
 
 func (h *Handler) postMessage(w http.ResponseWriter, r *http.Request) {
@@ -371,11 +335,7 @@ func (h *Handler) postMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.post(r.Context(), r.PathValue("id"), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, m)
+	httpx.Reply(w, http.StatusCreated, m, err)
 }
 
 func (h *Handler) post(ctx context.Context, conversationID string, req postMessageRequest) (*Message, error) {
@@ -399,11 +359,7 @@ func (h *Handler) editMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.EditMessage(r.Context(), r.PathValue("id"), identity.UserID(r.Context()), req.Body)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }
 
 func (h *Handler) react(w http.ResponseWriter, r *http.Request) {
@@ -413,11 +369,7 @@ func (h *Handler) react(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.React(r.Context(), r.PathValue("id"), identity.UserID(r.Context()), req.Emoji, req.Reacted)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }
 
 func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
@@ -427,20 +379,12 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.ResolveComment(r.Context(), r.PathValue("id"), identity.UserID(r.Context()), req.Resolved)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }
 
 func (h *Handler) docComments(w http.ResponseWriter, r *http.Request) {
 	ms, err := h.svc.CommentsOfDoc(r.Context(), r.PathValue("docID"), identity.UserID(r.Context()), r.URL.Query().Get("open") == "true")
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ms)
+	httpx.Reply(w, http.StatusOK, ms, err)
 }
 
 func (h *Handler) replaceNote(w http.ResponseWriter, r *http.Request) {
@@ -450,46 +394,26 @@ func (h *Handler) replaceNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, _, err := h.svc.ReplaceNote(r.Context(), r.PathValue("id"), identity.UserID(r.Context()), req.Markdown)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }
 
 func (h *Handler) deleteMessage(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteMessage(r.Context(), r.PathValue("id"), identity.UserID(r.Context())); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.DeleteMessage(r.Context(), r.PathValue("id"), identity.UserID(r.Context())))
 }
 
 func (h *Handler) markRead(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.MarkRead(r.Context(), r.PathValue("id"), identity.UserID(r.Context())); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.MarkRead(r.Context(), r.PathValue("id"), identity.UserID(r.Context())))
 }
 
 func (h *Handler) unreadCounts(w http.ResponseWriter, r *http.Request) {
 	counts, err := h.svc.UnreadCounts(r.Context(), r.URL.Query().Get("workspace_id"), identity.UserID(r.Context()))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, counts)
+	httpx.Reply(w, http.StatusOK, counts, err)
 }
 
 // listScheduled is the caller's own scheduled messages in the conversation, soonest first.
 func (h *Handler) listScheduled(w http.ResponseWriter, r *http.Request) {
 	ms, _, err := h.svc.PageScheduledMessages(r.Context(), r.PathValue("id"), identity.UserID(r.Context()), paging.Window{Limit: paging.MaxLimit})
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ms)
+	httpx.Reply(w, http.StatusOK, ms, err)
 }
 
 func (h *Handler) schedule(w http.ResponseWriter, r *http.Request) {
@@ -500,11 +424,7 @@ func (h *Handler) schedule(w http.ResponseWriter, r *http.Request) {
 	}
 	in := ScheduleInput{Body: valueOf(req.Body), SendAt: valueOf(req.SendAt), Repeats: valueOf(req.Repeats), Timezone: valueOf(req.Timezone)}
 	m, err := h.svc.ScheduleMessage(r.Context(), r.PathValue("id"), identity.UserID(r.Context()), in)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, m)
+	httpx.Reply(w, http.StatusCreated, m, err)
 }
 
 func (h *Handler) updateScheduled(w http.ResponseWriter, r *http.Request) {
@@ -514,19 +434,11 @@ func (h *Handler) updateScheduled(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.UpdateScheduledMessage(r.Context(), r.PathValue("id"), identity.UserID(r.Context()), ScheduleChange(req))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }
 
 func (h *Handler) cancelScheduled(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.CancelScheduledMessage(r.Context(), r.PathValue("id"), identity.UserID(r.Context())); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.CancelScheduledMessage(r.Context(), r.PathValue("id"), identity.UserID(r.Context())))
 }
 
 func (h *Handler) sendScheduledNow(w http.ResponseWriter, r *http.Request) {
@@ -538,11 +450,7 @@ func (h *Handler) sendScheduledNow(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	m, err := h.svc.SendScheduledMessageNow(r.Context(), r.PathValue("id"), identity.UserID(r.Context()), req.ExpectedUpdatedAt)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, m)
+	httpx.Reply(w, http.StatusCreated, m, err)
 }
 
 // valueOf is what p points at, or the zero value when it is nil.
@@ -567,9 +475,5 @@ func (h *Handler) decideAsk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.DecideAsk(own, r.PathValue("id"), identity.UserID(r.Context()), req.Accept)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }

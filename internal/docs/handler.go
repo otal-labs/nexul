@@ -100,11 +100,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := h.svc.CreateInFolder(r.Context(), req.ProjectID, req.FolderID, req.Title, req.Body)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, d)
+	httpx.Reply(w, http.StatusCreated, d, err)
 }
 
 // importDoc creates a doc from a markdown body.
@@ -115,11 +111,7 @@ func (h *Handler) importDoc(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := h.svc.ImportMarkdown(r.Context(), req.ProjectID, req.Title, req.Body)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, d)
+	httpx.Reply(w, http.StatusCreated, d, err)
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
@@ -133,31 +125,19 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ds, err := h.svc.List(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ds)
+	httpx.Reply(w, http.StatusOK, ds, err)
 }
 
 func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit")) //nolint:errcheck // not a number reads as the default size
 	results, err := h.svc.Search(r.Context(), q, limit)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, results)
+	httpx.Reply(w, http.StatusOK, results, err)
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	d, err := h.svc.Get(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, d)
+	httpx.Reply(w, http.StatusOK, d, err)
 }
 
 // exportDoc returns the doc's body as markdown.
@@ -177,19 +157,11 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := h.svc.Update(r.Context(), r.PathValue("id"), req.Title, req.Body)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, d)
+	httpx.Reply(w, http.StatusOK, d, err)
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Delete(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Delete(r.Context(), r.PathValue("id")))
 }
 
 // trashPage is one page of the trash, and how many docs it holds that the caller may delete.
@@ -213,11 +185,7 @@ func (h *Handler) listTrash(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) restoreFromTrash(w http.ResponseWriter, r *http.Request) {
 	d, err := h.svc.RestoreFromTrash(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, d)
+	httpx.Reply(w, http.StatusOK, d, err)
 }
 
 func (h *Handler) purge(w http.ResponseWriter, r *http.Request) {
@@ -225,47 +193,27 @@ func (h *Handler) purge(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.svc.Purge(own, r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Purge(own, r.PathValue("id")))
 }
 
 func (h *Handler) archive(w http.ResponseWriter, r *http.Request) {
 	d, err := h.svc.Archive(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, d)
+	httpx.Reply(w, http.StatusOK, d, err)
 }
 
 func (h *Handler) restore(w http.ResponseWriter, r *http.Request) {
 	d, err := h.svc.Restore(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, d)
+	httpx.Reply(w, http.StatusOK, d, err)
 }
 
 func (h *Handler) lock(w http.ResponseWriter, r *http.Request) {
 	d, err := h.svc.Lock(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, d)
+	httpx.Reply(w, http.StatusOK, d, err)
 }
 
 func (h *Handler) unlock(w http.ResponseWriter, r *http.Request) {
 	d, err := h.svc.Unlock(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, d)
+	httpx.Reply(w, http.StatusOK, d, err)
 }
 
 func (h *Handler) clone(w http.ResponseWriter, r *http.Request) {
@@ -275,29 +223,17 @@ func (h *Handler) clone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := h.svc.Clone(r.Context(), r.PathValue("id"), req.ProjectID)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, d)
+	httpx.Reply(w, http.StatusCreated, d, err)
 }
 
 func (h *Handler) history(w http.ResponseWriter, r *http.Request) {
 	hist, err := h.svc.History(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, hist)
+	httpx.Reply(w, http.StatusOK, hist, err)
 }
 
 func (h *Handler) listVersions(w http.ResponseWriter, r *http.Request) {
 	vs, err := h.svc.ListVersions(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, vs)
+	httpx.Reply(w, http.StatusOK, vs, err)
 }
 
 // createNamedVersion snapshots the doc as a milestone version, named by the caller and attributed to them.
@@ -308,11 +244,7 @@ func (h *Handler) createNamedVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.svc.CreateNamedVersion(r.Context(), r.PathValue("id"), req.Name)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, v)
+	httpx.Reply(w, http.StatusCreated, v, err)
 }
 
 func (h *Handler) getVersion(w http.ResponseWriter, r *http.Request) {
@@ -321,11 +253,7 @@ func (h *Handler) getVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.svc.GetVersion(r.Context(), r.PathValue("id"), version)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 // restoreVersion saves the version as a new one on top and answers with the doc as it now stands.
@@ -335,11 +263,7 @@ func (h *Handler) restoreVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := h.svc.RestoreVersion(r.Context(), r.PathValue("id"), version)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, d)
+	httpx.Reply(w, http.StatusOK, d, err)
 }
 
 func versionParam(w http.ResponseWriter, r *http.Request) (int, bool) {
@@ -353,11 +277,7 @@ func versionParam(w http.ResponseWriter, r *http.Request) (int, bool) {
 
 func (h *Handler) listWatchers(w http.ResponseWriter, r *http.Request) {
 	ws, err := h.svc.Watchers(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ws)
+	httpx.Reply(w, http.StatusOK, ws, err)
 }
 
 func (h *Handler) watch(w http.ResponseWriter, r *http.Request) {
@@ -371,11 +291,7 @@ func (h *Handler) unwatch(w http.ResponseWriter, r *http.Request) {
 // setWatching answers with the doc's watchers as they now stand, so the caller can redraw the count.
 func (h *Handler) setWatching(w http.ResponseWriter, r *http.Request, watching bool) {
 	ws, err := h.svc.SetWatching(r.Context(), r.PathValue("id"), watching)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ws)
+	httpx.Reply(w, http.StatusOK, ws, err)
 }
 
 type anythingElseRequest struct {
@@ -384,11 +300,7 @@ type anythingElseRequest struct {
 
 func (h *Handler) getClarification(w http.ResponseWriter, r *http.Request) {
 	c, err := h.svc.Clarification(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, c)
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 func (h *Handler) answerQuestion(w http.ResponseWriter, r *http.Request) {
@@ -398,20 +310,12 @@ func (h *Handler) answerQuestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q, err := h.svc.AnswerQuestion(r.Context(), r.PathValue("id"), r.PathValue("questionId"), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, q)
+	httpx.Reply(w, http.StatusOK, q, err)
 }
 
 func (h *Handler) clearAnswer(w http.ResponseWriter, r *http.Request) {
 	q, err := h.svc.ClearAnswer(r.Context(), r.PathValue("id"), r.PathValue("questionId"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, q)
+	httpx.Reply(w, http.StatusOK, q, err)
 }
 
 func (h *Handler) saveAnythingElse(w http.ResponseWriter, r *http.Request) {
@@ -426,18 +330,10 @@ func (h *Handler) saveAnythingElse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	saved, err := h.svc.SaveAnythingElse(r.Context(), r.PathValue("id"), round, req.Text)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, saved)
+	httpx.Reply(w, http.StatusOK, saved, err)
 }
 
 func (h *Handler) closeClarification(w http.ResponseWriter, r *http.Request) {
 	c, err := h.svc.CloseClarification(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, c)
+	httpx.Reply(w, http.StatusOK, c, err)
 }
