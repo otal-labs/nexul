@@ -398,10 +398,14 @@ func strangerBase(a string) string {
 		AND (m.author_kind <> 'user' OR m.via IN ('email', 'ask', 'ask_reply'))))`
 }
 
-// strangerWrote marks ticket t, and a survivor while a stranger's ticket stays merged into it (ADR 0265); StrangerWritten
-// and ready both read it, so prompts fence exactly what ready leaves out.
-var strangerWrote = `(` + strangerBase("t") + ` OR EXISTS (SELECT 1 FROM ticket_merges sm JOIN tickets sd ON sd.id = sm.ticket_id
-	WHERE sm.into_id = t.id AND sm.state = 'merged' AND ` + strangerBase("sd") + `))`
+// strangerWrote marks ticket t, and a survivor while a stranger's ticket stays merged into it, directly or through another
+// duplicate, since each merge takes the thread and files along (ADR 0265); StrangerWritten and ready both read it, so
+// prompts fence exactly what ready leaves out.
+var strangerWrote = `(` + strangerBase("t") + ` OR EXISTS (
+	WITH RECURSIVE held(id) AS (
+		SELECT ticket_id FROM ticket_merges WHERE into_id = t.id AND state = 'merged'
+		UNION SELECT sm.ticket_id FROM ticket_merges sm JOIN held ON sm.into_id = held.id WHERE sm.state = 'merged')
+	SELECT 1 FROM held JOIN tickets sd ON sd.id = held.id WHERE ` + strangerBase("sd") + `))`
 
 // outsideInput leaves out only tickets positively marked as filed from text nobody on the team wrote: a stranger's
 // (ADR 0253, ADR 0262), a filing by Nexul itself (an automation reporter with no automation behind it), and a stack

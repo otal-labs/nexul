@@ -5,8 +5,10 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/platform/fence"
+	"github.com/otal-labs/nexul/internal/platform/mirrortest"
 )
 
 // TestMailedReply_GivesEachPromptAFreshNonce: a nonce a stranger saw in one prompt never closes the next one's markers.
@@ -57,4 +59,12 @@ func TestPlain_DropsWhatMakesTextReadAsSomethingElse(t *testing.T) {
 	assert.Equal(t, "click gnp.exe", fence.Plain("click \u202egnp.exe\u200b\u0007", 100))
 	assert.Equal(t, "abc…", fence.Plain("abcdefgh", 4))
 	assert.Equal(t, "abcd", fence.Plain("abcd", 4), "exactly the cap stays whole")
+}
+
+func TestStrangerMessage_SharedCases_MatchTheClientsCopy(t *testing.T) {
+	cases := mirrortest.Load(t).MessageAuthors
+	require.NotEmpty(t, cases)
+	for _, c := range cases {
+		require.Equal(t, c.Stranger, fence.StrangerMessage(c.AuthorKind, c.Via), "a %s message via %q", c.AuthorKind, c.Via)
+	}
 }

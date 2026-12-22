@@ -19,13 +19,21 @@ type Answer struct {
 	Want string `json:"want"`
 }
 
+// MessageAuthor is who posted a message and how it arrived, and whether that means no member wrote it.
+type MessageAuthor struct {
+	AuthorKind string `json:"author_kind"`
+	Via        string `json:"via"`
+	Stranger   bool   `json:"stranger"`
+}
+
 // Cases are the shared answers, by what they are answers to.
 type Cases struct {
-	Snippets       []Answer `json:"snippets"`
-	Slugs          []Answer `json:"slugs"`
-	WorkspaceSlugs []Answer `json:"workspaceSlugs"`
-	MessageTitles  []Answer `json:"messageTitles"`
-	ReservedSlugs  []string `json:"reservedSlugs"`
+	Snippets       []Answer        `json:"snippets"`
+	Slugs          []Answer        `json:"slugs"`
+	WorkspaceSlugs []Answer        `json:"workspaceSlugs"`
+	MessageTitles  []Answer        `json:"messageTitles"`
+	ReservedSlugs  []string        `json:"reservedSlugs"`
+	MessageAuthors []MessageAuthor `json:"messageAuthors"`
 }
 
 // Load reads the shared answers.

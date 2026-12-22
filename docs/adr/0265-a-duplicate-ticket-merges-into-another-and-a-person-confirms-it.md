@@ -32,7 +32,8 @@ it.
   across, so a doc's feedback label keeps the survivor as that doc's open feedback ticket, and the survivor takes the
   duplicate's source doc and release when it has none. The survivor takes the higher priority, and the mailed mark
   (`reporter_kind = 'email'`, ADR 0243) when either side had it, since a stranger's words now sit on its thread and
-  the mark keeps auto plays off it. The duplicate moves to its project's first done-stage column.
+  the mark keeps auto plays off it. A survivor merged on carries that thread and those files with it, so the ticket
+  at the end of the chain reads as a stranger's too, until the merge that brought them is undone. The duplicate moves to its project's first done-stage column.
 - **What stays.** The duplicate keeps its title, body, history, found-in origin, parent, people, due date and labels; a
   link that would block a ticket on itself or close a blocker cycle stays on the duplicate; reviews of pull requests,
   a memory proposal, due reminders and deploys stay where they were filed. So does a GitHub issue sync: the issue is

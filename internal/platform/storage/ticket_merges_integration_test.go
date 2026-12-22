@@ -245,6 +245,22 @@ func TestMerge_AFormsDuplicate_MarksTheSurvivorAStrangersUntilUnmerged(t *testin
 	assert.False(t, strangerKeep(), "the last un-merge restores the survivor's own reporter")
 }
 
+// TestMerge_AStrangersTicketMergedOnThroughAnother_MarksTheLastSurvivor: a survivor merged on takes along the thread and
+// files a stranger's ticket brought it, so the ticket it goes into reads as a stranger's too.
+func TestMerge_AStrangersTicketMergedOnThroughAnother_MarksTheLastSurvivor(t *testing.T) {
+	f := newMergeFixture(t)
+	last := f.ticket(t, "Checkout is down")
+	f.exec(t, `UPDATE tickets SET reporter_kind = 'form' WHERE id = ?`, f.dup.ID)
+	_, err := f.svc.Merge(person(), f.dup.ID, f.keep.ID)
+	require.NoError(t, err)
+	_, err = f.svc.Merge(person(), f.keep.ID, last.ID)
+	require.NoError(t, err)
+
+	got, err := f.s.Tickets.StrangerWritten(t.Context(), []string{last.ID})
+	require.NoError(t, err)
+	assert.True(t, got[last.ID])
+}
+
 // TestStrangerWritten_ATicketFromAMessageNoMemberWroteIsAStrangers: a reply by email and an agent's ask are posted as a
 // member's but nobody checked who wrote them, so a ticket filed from one is fenced and kept from auto plays like mail.
 func TestStrangerWritten_ATicketFromAMessageNoMemberWroteIsAStrangers(t *testing.T) {
