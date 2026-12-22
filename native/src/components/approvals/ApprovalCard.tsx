@@ -1,5 +1,5 @@
 import { showInvisible } from "@nexul/client-core/visibleText";
-import { statusAt, type Approval, type ApprovalStatus } from "@nexul/client-core/approval";
+import { expiredDetail, statusAt, type Approval, type ApprovalStatus } from "@nexul/client-core/approval";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -26,7 +26,7 @@ const detail = (a: Approval, status: ApprovalStatus, now: number): string => {
   if (status === "approved") return "runs once when the agent calls it again";
   if (status === "used") return "ran once";
   if (status === "denied") return a.reason ? `did not run · ${a.reason}` : "did not run";
-  return "nobody answered, so it did not run";
+  return expiredDetail(a);
 };
 
 const MAX_REASON = 500;
