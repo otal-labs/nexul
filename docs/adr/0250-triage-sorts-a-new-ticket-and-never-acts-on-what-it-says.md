@@ -56,8 +56,9 @@ What the mark does not cover, failing toward an auto play that runs: an automati
 writes under its own token, unmarked.
 
 Amended: a dead letter stores no mark, but a replay goes back through the event's outbox row, which does, and that row
-and the handlers' receipts are now kept as long as the dead letter is. An event that never had a row, published straight
-on the bus, is replayed there; one that was held or narrowed, or is older than the log keeps rows, is refused.
+and the handlers' receipts are now kept while the dead letter is, up to 180 days after the event. An event that never
+had a row, published straight on the bus, is replayed there; one that was held or narrowed, or is older than the log
+keeps rows, is refused.
 
 Rejected: running on whoever filed the ticket, which would spend each reporter's own agent and leaves a synced issue
 or the instance's tickets with nobody; a triage queue page, which the board's backlog column already is for now; a new

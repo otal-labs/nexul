@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/outbox"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/testutil"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 )
@@ -100,14 +102,16 @@ func TestReplay_PublishFailure_KeepsDeadLetter(t *testing.T) {
 func TestReplay_AnEventWhoseHoldIsLost_IsRefused(t *testing.T) {
 	tests := []struct {
 		name    string
+		id      string
 		ctx     func(context.Context) context.Context
 		age     time.Duration
 		refused bool
 	}{
-		{"never held", func(ctx context.Context) context.Context { return ctx }, 0, false},
-		{"held to ask-first tools", func(ctx context.Context) context.Context { return eventbus.WithHeldTo(ctx, []string{"stack_deploy"}) }, 0, true},
-		{"set off by a narrowed run", func(ctx context.Context) context.Context { return eventbus.WithNarrowed(ctx, true) }, 0, true},
-		{"older than the log keeps rows", func(ctx context.Context) context.Context { return ctx }, eventbus.LogRetention + time.Hour, true},
+		{"never held", ids.New(), func(ctx context.Context) context.Context { return ctx }, 0, false},
+		{"held to ask-first tools", ids.New(), func(ctx context.Context) context.Context { return eventbus.WithHeldTo(ctx, []string{"stack_deploy"}) }, 0, true},
+		{"set off by a narrowed run", ids.New(), func(ctx context.Context) context.Context { return eventbus.WithNarrowed(ctx, true) }, 0, true},
+		{"older than the log keeps rows", ids.New(), func(ctx context.Context) context.Context { return ctx }, eventbus.LogRetention + time.Hour, true},
+		{"an old event replayed and failed again", idAt(t, time.Now().Add(-eventbus.LogRetention-time.Hour)), func(ctx context.Context) context.Context { return ctx }, 0, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -123,15 +127,15 @@ func TestReplay_AnEventWhoseHoldIsLost_IsRefused(t *testing.T) {
 				return nil
 			}))
 			settled := make(chan error, 1)
-			require.NoError(t, bus.PublishTracked(tt.ctx(t.Context()), "ev-1", "voice.huddle_ended", struct{}{}, func(err error) { settled <- err }))
+			require.NoError(t, bus.PublishTracked(tt.ctx(t.Context()), tt.id, "voice.huddle_ended", struct{}{}, func(err error) { settled <- err }))
 			require.NoError(t, <-settled)
 			_, err := db.Exec(`UPDATE dead_letters SET created_at = ?`, time.Now().Add(-tt.age).Unix())
 			require.NoError(t, err)
 
-			err = deadletter.Replay(t.Context(), store.DeadLetters, bus, "ev-1")
+			err = deadletter.Replay(t.Context(), store.DeadLetters, bus, tt.id)
 			require.NoError(t, bus.Close())
 
-			_, kept := store.DeadLetters.Get(t.Context(), "ev-1")
+			_, kept := store.DeadLetters.Get(t.Context(), tt.id)
 			if !tt.refused {
 				require.NoError(t, err)
 				assert.ErrorIs(t, kept, apperrs.ErrNotFound)
@@ -142,6 +146,18 @@ func TestReplay_AnEventWhoseHoldIsLost_IsRefused(t *testing.T) {
 			assert.Len(t, runs, 1, "the handler does not run again")
 		})
 	}
+}
+
+// idAt is a UUIDv7 minted at at.
+func idAt(t *testing.T, at time.Time) string {
+	t.Helper()
+	id, err := uuid.NewV7()
+	require.NoError(t, err)
+	ms := at.UnixMilli()
+	for i := range 6 {
+		id[i] = byte(ms >> (40 - 8*i))
+	}
+	return id.String()
 }
 
 // watchedDeadLetters counts dead-letter writes.

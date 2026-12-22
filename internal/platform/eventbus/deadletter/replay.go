@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
@@ -47,14 +49,27 @@ func Replay(ctx context.Context, store Storer, p Publisher, id string) error {
 }
 
 // holdLost refuses an event with no outbox row when it was held to fewer tools, or may have been: what it sets off would
-// run with none of the asks the person chose. A row was once purged past LogRetention whatever became of its event, so
-// a dead letter older than that may be of an event that had one.
+// run with none of the asks the person chose. An event older than LogRetention may have had a row that was purged.
 func holdLost(dl *DeadLetter) error {
 	if strings.HasSuffix(dl.Error, HeldNote) {
 		return fmt.Errorf("%w: event %s was set off by a call or run held to fewer tools, and is not in the event log, so a replay would lift that", apperrs.ErrConflict, dl.ID)
 	}
-	if time.Since(dl.CreatedAt) > eventbus.LogRetention {
-		return fmt.Errorf("%w: event %s is no longer in the event log, so what it was held to and which handlers finished it are not known", apperrs.ErrConflict, dl.ID)
+	if time.Since(eventTime(dl)) > eventbus.LogRetention {
+		return fmt.Errorf("%w: event %s is no longer in the event log, which keeps a failed event for 180 days, so what it was held to and which handlers finished it are not known", apperrs.ErrConflict, dl.ID)
 	}
 	return nil
+}
+
+// eventTime is when the event happened: the time in its id, since a replay that fails again writes a young dead letter for
+// an old event.
+func eventTime(dl *DeadLetter) time.Time {
+	id, err := uuid.Parse(dl.ID)
+	if err != nil || id.Version() != 7 {
+		return dl.CreatedAt
+	}
+	at := time.Unix(id.Time().UnixTime())
+	if at.After(dl.CreatedAt) {
+		return dl.CreatedAt
+	}
+	return at
 }

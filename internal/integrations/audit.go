@@ -154,8 +154,11 @@ func (s *Service) PurgeEvents(ctx context.Context) (int64, error) {
 		del    func(context.Context, time.Time, int) (int64, error)
 	}
 	steps := []step{
+		{"outbox rows", before, func(ctx context.Context, before time.Time, limit int) (int64, error) {
+			return s.cfg.Retention.DeleteOutboxBefore(ctx, before, now.Add(-eventbus.ReplayRetention), limit)
+		}},
+		// After the rows: a receipt goes with the row it belongs to.
 		{"processed events", before, s.cfg.Retention.DeleteProcessedBefore},
-		{"outbox rows", before, s.cfg.Retention.DeleteOutboxBefore},
 		{"deploy log lines", before, s.cfg.Retention.DeleteDeployLogBefore},
 	}
 	if s.cfg.ErrorRetention > 0 {
