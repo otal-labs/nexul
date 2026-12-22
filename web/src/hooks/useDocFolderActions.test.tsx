@@ -50,6 +50,19 @@ describe("useDocFolderActions", () => {
     expect(other.onDelete).toBeDefined();
   });
 
+  it("asks the folder's own answer where its rules refuse what the project allows, and never offers it as a place to move to", () => {
+    const closed = { ...clients, actions: ["docs:publish"] };
+    mocks.folders = [main, closed, acme, drafts];
+
+    const { gates, deleteGate, answer } = renderHook(() => useDocFolderActions(closed, 0)).result.current;
+    for (const gate of [...Object.values(gates), deleteGate]) expect(gate?.answer?.allowed).toBe(false);
+    expect(answer?.allowed).toBe(false);
+    expect(renderHook(() => useDocFolderActions(clients, 0)).result.current.answer).toBeUndefined();
+
+    const moveTo = renderHook(() => useDocFolderActions({ ...drafts, parent_id: "f-main" }, 0)).result.current.moveTo;
+    expect(moveTo?.options.map((o) => o.name)).toEqual(["Top level", "Main", "Clients / Acme"]);
+  });
+
   it("moves a folder to the top or into any folder outside its own subtree", () => {
     mocks.folders = [main, clients, acme, drafts];
     const moveTo = renderHook(() => useDocFolderActions(acme, 0)).result.current.moveTo;

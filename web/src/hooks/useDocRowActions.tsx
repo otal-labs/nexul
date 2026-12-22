@@ -71,7 +71,7 @@ export const useDocRowActions = (doc: DocListItem, selected: boolean): RowMenu =
     archive: offered("archive") ? { archived: doc.archived, onToggle: () => (doc.archived ? restoreDoc : archiveDoc).mutate(doc.id) } : undefined,
     moveTo:
       offered("moveTo") && folders && folders.length > 1
-        ? { label: "Move to folder", options: folderOptions(folders), currentId: doc.folder_id, onMove: (folderId: string) => void moveDoc({ id: doc.id, folderId }) }
+        ? { label: "Move to folder", options: folderOptions(folders, doc.folder_id), currentId: doc.folder_id, onMove: (folderId: string) => void moveDoc({ id: doc.id, folderId }) }
         : undefined,
     onClone: offered("onClone") ? () => void clone() : undefined,
     permissions: { entity, onOpen: () => void openPermissions(entity) },

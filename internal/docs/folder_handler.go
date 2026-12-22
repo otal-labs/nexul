@@ -25,7 +25,7 @@ type moveDocRequest struct {
 }
 
 func (h *Handler) listFolders(w http.ResponseWriter, r *http.Request) {
-	folders, err := h.svc.ListFolders(r.Context(), r.URL.Query().Get("project_id"))
+	folders, err := h.svc.ListFolderViews(r.Context(), r.URL.Query().Get("project_id"))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

@@ -1,3 +1,5 @@
+import { folderAnswer } from "@nexul/client-core/actionState";
+
 import type { DocFolder } from "@/models/DocFolder";
 
 export interface DocFolderNode {
@@ -49,5 +51,9 @@ export const subtreeIds = (folders: DocFolder[], id: string): Set<string> => {
   return ids;
 };
 
-/** Every folder as a pick, in tree order and named by its path. */
-export const folderOptions = (folders: DocFolder[]) => folderTree(folders).map(({ folder }) => ({ id: folder.id, name: folderPath(folders, folder.id) }));
+/** Whether the viewer may put a doc or a folder in it. */
+export const takesDocs = (folder: DocFolder) => folderAnswer(folder, "docs:write")?.allowed !== false;
+
+/** Every folder a doc or folder can go into, in tree order and named by its path; currentId stays, as where it is now. */
+export const folderOptions = (folders: DocFolder[], currentId?: string) =>
+  folderTree(folders).filter(({ folder }) => takesDocs(folder) || folder.id === currentId).map(({ folder }) => ({ id: folder.id, name: folderPath(folders, folder.id) }));

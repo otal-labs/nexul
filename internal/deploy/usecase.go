@@ -225,14 +225,17 @@ func (s *Service) loadStack(ctx context.Context, id string, action permissions.A
 	return stack, nil
 }
 
-// loadForUpdate fetches the stack an update replaces; the caller needs stacks:write where it is and where it goes.
+// loadForUpdate fetches the stack an update replaces; the caller needs stacks:write on it, whose own rule beats the
+// project's (ADR 0148), and in the project it moves to.
 func (s *Service) loadForUpdate(ctx context.Context, stack Stack) (*Stack, error) {
 	existing, err := s.loadStack(ctx, stack.ID, permissions.StacksWrite)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.requireIn(ctx, stack.ProjectID, permissions.StacksWrite); err != nil {
-		return nil, err
+	if existing.ProjectID != stack.ProjectID {
+		if err := s.requireIn(ctx, stack.ProjectID, permissions.StacksWrite); err != nil {
+			return nil, err
+		}
 	}
 	if existing.Machine == stack.Machine {
 		return existing, nil

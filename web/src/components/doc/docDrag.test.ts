@@ -38,6 +38,11 @@ const drafts = folder("f-drafts", "f-acme");
 const folders = [main, clients, acme, drafts];
 
 describe("docDrop", () => {
+  it("puts nothing in a folder whose rules keep the viewer from writing there", () => {
+    expect(docDrop({ kind: "doc", doc }, { ...clients, actions: [] }, folders)).toBeNull();
+    expect(docDrop({ kind: "doc", doc }, { ...clients, actions: ["docs:write"] }, folders)).not.toBeNull();
+  });
+
   it("moves a doc into any folder but its own", () => {
     expect(docDrop({ kind: "doc", doc }, drafts, folders)).toEqual({ kind: "doc", id: "d-1", folderId: "f-drafts" });
     expect(docDrop({ kind: "doc", doc }, main, folders)).toBeNull();

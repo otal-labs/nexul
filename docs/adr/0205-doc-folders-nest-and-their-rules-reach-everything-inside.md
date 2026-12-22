@@ -55,5 +55,9 @@ Amended 2026-12-11: the same rule holds for tickets, memories and channels. A ru
 tickets or memories, or one channel. A play's See (`plays:read`) already gated its other actions and is unchanged.
 On upgrade, anyone with such a Deny loses that domain's write, delete and post there.
 
+Amended 2026-12-22: the folder list says what the caller may do with each folder (`actions`, of `docs:write` and
+`docs:publish`), the project and the folder's rules both read. The web had shown a folder's menu from the project alone,
+so it offered Rename, New doc, Move and Publish where a rule on the folder refused them.
+
 Amends ADR 0096, whose one level and rejection of nested folders no longer hold, and ADR 0148, whose chain now holds
 every folder around a doc. Decided 2026-11-19.
