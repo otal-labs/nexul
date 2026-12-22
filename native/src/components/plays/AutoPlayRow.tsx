@@ -75,7 +75,7 @@ export const AutoPlayRow = ({ autoPlay, subject, first }: AutoPlayRowProps) => {
           label={`${autoPlayTitle(autoPlay, subject)}, on or off`}
           value={autoPlay.enabled}
           disabled={update.isPending || (unpicked && !autoPlay.enabled)}
-          onValueChange={(enabled) => update.mutate({ autoPlay, enabled })}
+          onValueChange={(enabled) => update.mutate({ row: autoPlay, enabled })}
         />
       </View>
       {update.error && <ErrorDisplay error={update.error} className="px-0" />}

@@ -12,7 +12,7 @@ export const PlayEnabledSwitch = ({ play }: { play: WorkspacePlay }) => {
       label={`${play.label} on or off`}
       value={play.enabled}
       disabled={update.isPending}
-      onValueChange={(enabled) => update.mutate({ play, enabled })}
+      onValueChange={(enabled) => update.mutate({ row: play, enabled })}
     />
   );
 };

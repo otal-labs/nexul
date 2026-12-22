@@ -88,36 +88,37 @@ const autoPlaysQuery = defineQuery({
 export const useFetchAutoPlays = (workspaceId: string, playId: string, enabled: boolean) =>
   useQuery({ ...autoPlaysQuery.options(workspaceId, playId), enabled: enabled && workspaceId !== "" && playId !== "" });
 
-// The switch answers at once; a refused save puts the list back as it was.
+// Only the switched row changes, so a refusal leaves another row's switch alone.
+const showEnabled = (client: QueryClient, queryKey: string[], id: string, enabled: boolean) =>
+  client.setQueryData<{ id: string; enabled: boolean }[]>(queryKey, (rows) => rows?.map((row) => (row.id === id ? { ...row, enabled } : row)));
+
+// The switch answers at once. A read already out would put the old value back, so it is dropped, and the list is read again after the save.
+const switching = <T extends { id: string; enabled: boolean }>(client: QueryClient, keyOf: (row: T) => string[]) => ({
+  onMutate: async ({ row, enabled }: { row: T; enabled: boolean }) => {
+    await client.cancelQueries({ queryKey: keyOf(row), exact: true });
+    showEnabled(client, keyOf(row), row.id, enabled);
+  },
+  onError: (_error: Error, { row }: { row: T }) => showEnabled(client, keyOf(row), row.id, row.enabled),
+  onSettled: (_answer: unknown, _error: Error | null, { row }: { row: T }) => void client.invalidateQueries({ queryKey: keyOf(row), exact: true }),
+});
+
 export const useSetPlayEnabled = () => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("plays:write", ({ play, enabled }: { play: WorkspacePlay; enabled: boolean }) =>
+    mutationFn: requires("plays:write", ({ row: play, enabled }: { row: WorkspacePlay; enabled: boolean }) =>
       api.patch<unknown>(`/api/workspaces/${play.workspace_id}/plays/${play.id}`, playRequest(play, enabled)),
     ),
-    onMutate: ({ play, enabled }) => {
-      const queryKey = [getWorkspacePlaysKey, play.workspace_id];
-      const previous = client.getQueryData<WorkspacePlay[]>(queryKey);
-      client.setQueryData<WorkspacePlay[]>(queryKey, (plays) => plays?.map((p) => (p.id === play.id ? { ...p, enabled } : p)));
-      return { previous };
-    },
-    onError: (_error, { play }, context) => client.setQueryData([getWorkspacePlaysKey, play.workspace_id], context?.previous),
+    ...switching<WorkspacePlay>(client, (play) => [getWorkspacePlaysKey, play.workspace_id]),
   });
 };
 
 export const useSetAutoPlayEnabled = () => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("autoplays:write", ({ autoPlay, enabled }: { autoPlay: AutoPlay; enabled: boolean }) =>
+    mutationFn: requires("autoplays:write", ({ row: autoPlay, enabled }: { row: AutoPlay; enabled: boolean }) =>
       api.patch<AutoPlay>(`/api/workspaces/${autoPlay.workspace_id}/plays/${autoPlay.play_id}/auto-plays/${autoPlay.id}`, autoPlayRequest(autoPlay, enabled)),
     ),
-    onMutate: ({ autoPlay, enabled }) => {
-      const queryKey = [getAutoPlaysKey, autoPlay.workspace_id, autoPlay.play_id];
-      const previous = client.getQueryData<AutoPlay[]>(queryKey);
-      client.setQueryData<AutoPlay[]>(queryKey, (list) => list?.map((a) => (a.id === autoPlay.id ? { ...a, enabled } : a)));
-      return { previous };
-    },
-    onError: (_error, { autoPlay }, context) => client.setQueryData([getAutoPlaysKey, autoPlay.workspace_id, autoPlay.play_id], context?.previous),
+    ...switching<AutoPlay>(client, (autoPlay) => [getAutoPlaysKey, autoPlay.workspace_id, autoPlay.play_id]),
   });
 };
 
