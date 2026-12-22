@@ -4,9 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DeployStatus, DeployStrategy } from "@nexul/client-core/deployStates";
+
 import { DeployRetryButton } from "@/components/deploy/DeployRetryButton";
 import { useFetchStack } from "@/hooks/StackHooks";
-import { DeployStatus, DeployStrategy, type Deploy, type Stack } from "@/models/Stack";
+import type { Deploy, Stack } from "@/models/Stack";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), state: { state: "live" } as { state: string; reason?: string } }));
 

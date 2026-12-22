@@ -1,10 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
+import { ContainerStatus, DeployStrategy } from "@nexul/client-core/deployStates";
+
 import { deriveWiring } from "@/components/topology/wiring";
 import { pillHeight, routeRowOffsets } from "@/components/topology/geometry";
 import type { Exposure, Gateway } from "@/models/DNS";
-import { ContainerStatus, DeployStrategy, type Container, type Stack } from "@/models/Stack";
+import type { Container, Stack } from "@/models/Stack";
 import { RelationKind, ServiceStatus, type RelationEdge, type TopologyNode } from "@/models/Topology";
 import {
   alignPillsToRows,

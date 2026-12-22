@@ -1,11 +1,12 @@
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 
+import { StatusKind } from "@nexul/client-core/boardStage";
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
 import { stageMoved } from "@/hooks/TicketLinkHooks";
-import { StatusKind, type BoardStatus } from "@/models/Status";
+import type { BoardStatus } from "@/models/Status";
 import { TicketStatus, type Ticket } from "@/models/Ticket";
 import { dropRow, replaceRow, type LiveFollower } from "@/lib/live";
 

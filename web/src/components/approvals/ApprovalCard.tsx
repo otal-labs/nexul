@@ -1,11 +1,11 @@
 import { ShieldQuestionIcon } from "lucide-react";
 
+import type { Approval } from "@nexul/client-core/approval";
 import { showInvisible } from "@nexul/client-core/visibleText";
 
 import { ApprovalDecideForm } from "@/components/approvals/ApprovalDecideForm";
 import { ApprovalStatusLine } from "@/components/approvals/ApprovalStatusLine";
 import { microheaderClass } from "@/components/Microheader";
-import type { Approval } from "@/models/Approval";
 
 // One gated call: which token asked, the tool and its exact arguments, and the answer it waits on or got.
 export const ApprovalCard = ({ approval }: { approval: Approval }) => (

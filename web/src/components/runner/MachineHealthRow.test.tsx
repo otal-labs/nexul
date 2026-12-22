@@ -3,9 +3,10 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { MachineMetrics } from "@nexul/client-core/machineMetrics";
+
 import { MachineHealthRow } from "@/components/runner/MachineHealthRow";
 import { getMachineMetricsKey, machineFollower } from "@/hooks/MachineHooks";
-import type { MachineMetrics } from "@/models/MachineMetrics";
 import type { Machine } from "@/models/Runner";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 import { resetViewer } from "@/test/viewerActions";

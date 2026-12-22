@@ -1,6 +1,7 @@
 import { Ban, Merge } from "lucide-react";
 import { Link } from "react-router";
 
+import { TicketRole } from "@nexul/client-core/ticketPeople";
 import { personLabel } from "@nexul/client-core/person";
 import { linkedTicketKey } from "@nexul/client-core/ticketLinks";
 
@@ -13,7 +14,7 @@ import { useTicketStatus } from "@/hooks/StatusHooks";
 import { useFetchTicketLinks } from "@/hooks/TicketHooks";
 import { useFetchTicketLinkSet } from "@/hooks/TicketLinkHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
-import { cardPerson, TicketRole, type Ticket } from "@/models/Ticket";
+import { cardPerson, type Ticket } from "@/models/Ticket";
 
 interface TicketHeaderStripProps {
   ticket: Ticket;

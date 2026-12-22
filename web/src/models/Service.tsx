@@ -1,25 +1,6 @@
-export const DeployStrategy = {
-  Compose: "compose",
-  Run: "run",
-} as const;
+import type { DeployStatus, DeployStrategy } from "@nexul/client-core/deployStates";
 
-export type DeployStrategy = (typeof DeployStrategy)[keyof typeof DeployStrategy];
-
-export const DeployStatus = {
-  Pending: "pending",
-  Running: "running",
-  Healthy: "healthy",
-  Failed: "failed",
-} as const;
-
-export type DeployStatus = (typeof DeployStatus)[keyof typeof DeployStatus];
-
-export const DeployKind = {
-  Build: "build",
-  Deploy: "deploy",
-} as const;
-
-export type DeployKind = (typeof DeployKind)[keyof typeof DeployKind];
+import type { BuildSource, DeployKind } from "@/models/Stack";
 
 export interface HealthCheck {
   url: string;
@@ -27,14 +8,6 @@ export interface HealthCheck {
   timeout?: number;
   interval?: number;
   max_retries?: number;
-}
-
-export interface BuildSource {
-  repo_owner?: string;
-  repo_name?: string;
-  branch?: string;
-  dockerfile?: string;
-  compose_path?: string;
 }
 
 // pattern is an exact branch name or a trailing wildcard; a wildcard rule always derives a clone.

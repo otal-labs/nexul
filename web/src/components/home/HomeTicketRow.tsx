@@ -1,12 +1,13 @@
 import { Link } from "react-router";
 
+import { StatusKind } from "@nexul/client-core/boardStage";
+
 import { StatusMark } from "@/components/board/StatusIcon";
 import { formatShortAgo } from "@/components/doc/docTime";
 import type { TicketOnYou } from "@/components/home/homeTickets";
 import { ticketQuery } from "@/hooks/TicketHooks";
 import { useHoverPrefetch } from "@/hooks/useHoverPrefetch";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
-import { StatusKind } from "@/models/Status";
 import { ticketPath } from "@/models/Ticket";
 import { formatFullTime } from "@/utils/TimeUtility";
 

@@ -1,12 +1,14 @@
 import { BoxIcon, ChevronRightIcon, LayersIcon } from "lucide-react";
 import { Link } from "react-router";
 
+import { DeployStrategy } from "@nexul/client-core/deployStates";
+
 import { RowContextMenu } from "@/components/listpane/RowContextMenu";
 import { SettingsListRow } from "@/components/settings/SettingsListRow";
 import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useStackPermissions } from "@/hooks/useStackPermissions";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
-import { DeployStrategy, type ServiceDef } from "@/models/Service";
+import type { ServiceDef } from "@/models/Service";
 
 interface ServiceCardProps {
   service: ServiceDef;

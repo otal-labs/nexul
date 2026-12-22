@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { RemoteParticipant, RemoteTrackPublication, Room } from "livekit-client";
 
+import type { VoiceOccupancy, VoiceOccupant } from "@nexul/client-core/voice";
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
-import type { VoiceJoinToken, VoiceOccupancy, VoiceOccupant } from "@/models/Voice";
+import type { VoiceJoinToken } from "@/models/Voice";
 import { useVoiceOccupancyStore } from "@/stores/voiceOccupancyStore";
 import type { LiveFollower } from "@/lib/live";
 

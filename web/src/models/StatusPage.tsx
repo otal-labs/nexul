@@ -1,39 +1,9 @@
 import { z } from "zod";
 
+import type { StatusPageView, StatusState } from "@nexul/client-core/statusPage";
+
 import type { SettingsStatusTone } from "@/components/settings/SettingsStatus";
 import type { ServiceDef } from "@/models/Service";
-
-export type StatusState = "operational" | "degraded" | "down";
-
-export interface StatusPageStack {
-  stack_id: string;
-  name: string;
-}
-
-export interface StatusPage {
-  project_id: string;
-  public: boolean;
-  url?: string;
-  title: string;
-  stacks: StatusPageStack[];
-  updated_at: string;
-}
-
-export interface StatusIncident {
-  id: string;
-  stack_id: string;
-  name: string;
-  state: StatusState;
-  started_at: string;
-  ended_at?: string;
-  summary: string;
-  written: boolean;
-}
-
-export interface StatusPageView {
-  page: StatusPage | null;
-  incidents: StatusIncident[];
-}
 
 export const MAX_STATUS_STACKS = 20;
 export const MAX_INCIDENT_SUMMARY = 200;

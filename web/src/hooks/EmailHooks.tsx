@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import type { ProjectMailAddress } from "@nexul/client-core/projectMail";
 import type { MailLevel, MailPreference } from "@nexul/client-core/mailPreference";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import type { LiveFollower } from "@/lib/live";
-import type { EmailSettings, ProjectMailAddress } from "@/models/Email";
+import type { EmailSettings } from "@/models/Email";
 
 export const getEmailSettingsKey = "getEmailSettings";
 export const getProjectMailAddressKey = "getProjectMailAddress";

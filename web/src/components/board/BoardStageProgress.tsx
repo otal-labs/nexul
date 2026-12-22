@@ -1,5 +1,7 @@
+import { StatusKind } from "@nexul/client-core/boardStage";
+
 import { cn } from "@/lib/utils";
-import { StatusKind, statusStage, type BoardStatus } from "@/models/Status";
+import { statusStage, type BoardStatus } from "@/models/Status";
 
 interface BoardStageProgressProps {
   columns: BoardStatus[];

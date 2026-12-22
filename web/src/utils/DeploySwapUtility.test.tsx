@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { ContainerStatus, type Container } from "@/models/Stack";
+import { ContainerStatus } from "@nexul/client-core/deployStates";
+
+import type { Container } from "@/models/Stack";
 import { deployModes, SwapBlocker } from "@/utils/DeploySwapUtility";
 
 const service = (name: string, extra: Partial<Container> = {}): Container => ({

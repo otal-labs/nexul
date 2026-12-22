@@ -2,11 +2,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 
+import type { BackupSettings } from "@nexul/client-core/backups";
+
 import { errorMessage } from "@/api/client";
 import { useSaveBackupSettings } from "@/hooks/BackupHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useFlash } from "@/hooks/useFlash";
-import { BackupScheduleFormSchema, backupScheduleValues, type BackupScheduleFormData, type BackupSettings } from "@/models/Backup";
+import { BackupScheduleFormSchema, backupScheduleValues, type BackupScheduleFormData } from "@/models/Backup";
 
 // Keep and the nightly switch save together from the card's footer; the bucket has its own dialog, with its checks.
 export const useBackupScheduleForm = (settings: BackupSettings) => {

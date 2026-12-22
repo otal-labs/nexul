@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
-import { backupConfigured } from "@nexul/client-core/backups";
+import { backupConfigured, type BackupSettings } from "@nexul/client-core/backups";
 
 import { errorMessage } from "@/api/client";
 import { ActionButton } from "@/components/action/ActionButton";
@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useSaveBackupSettings, useVerifyBackupCheck } from "@/hooks/BackupHooks";
 import { useTicker } from "@/hooks/useTicker";
-import { backupBucketFormSchema, backupBucketPatch, backupBucketValues, backupChecks, type BackupBucketFormData, type BackupSettings } from "@/models/Backup";
+import { backupBucketFormSchema, backupBucketPatch, backupBucketValues, backupChecks, type BackupBucketFormData } from "@/models/Backup";
 
 // Two beats, as a connector's: Verify ticks each check as its request lands; Confirm saves once every row is green.
 export const BackupBucketDialog = ({ saved }: { saved: BackupSettings }) => {

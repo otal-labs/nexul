@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { ContainerStatus, DeployStrategy } from "@nexul/client-core/deployStates";
+
 import { deriveWiring, hostnameNodeId, routeInHandle, summarize, tracePath } from "@/components/topology/wiring";
 import type { Exposure, Gateway } from "@/models/DNS";
-import { ContainerStatus, DeployStrategy, type Container, type Stack } from "@/models/Stack";
+import type { Container, Stack } from "@/models/Stack";
 import { ServiceStatus, type TopologyNode } from "@/models/Topology";
 
 const serviceNode = (id: string, name: string, address?: string): TopologyNode => ({

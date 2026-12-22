@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import type { VoiceOccupancy, VoiceOccupant } from "@/models/Voice";
+import type { VoiceOccupancy, VoiceOccupant } from "@nexul/client-core/voice";
 
 // Ephemeral, never persisted — seeded once, then kept live by frames carrying the full replacement list.
 export type VoiceOccupancyStore = {

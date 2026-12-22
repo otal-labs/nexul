@@ -1,7 +1,7 @@
 import { useState, type SyntheticEvent } from "react";
 
 import { personLabel, type Person } from "@nexul/client-core/person";
-import type { TicketPersonRef } from "@nexul/client-core/ticketPeople";
+import { type TicketPersonRef, TicketRole } from "@nexul/client-core/ticketPeople";
 
 import { Microheader } from "@/components/Microheader";
 import { NoPersonAvatar } from "@/components/NoPersonAvatar";
@@ -10,7 +10,7 @@ import { AgentPickerList } from "@/components/ticket/AgentPickerList";
 import { PersonPickerList } from "@/components/ticket/PersonPickerList";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSetTicketPerson } from "@/hooks/TicketHooks";
-import { TicketRole, type Ticket } from "@/models/Ticket";
+import type { Ticket } from "@/models/Ticket";
 
 interface CardPersonProps {
   ticket: Ticket;

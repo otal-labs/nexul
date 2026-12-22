@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { TicketRole } from "@nexul/client-core/ticketPeople";
+
 import { microheaderClass } from "@/components/Microheader";
 import { TicketCategoryRow } from "@/components/ticket/TicketCategoryRow";
 import { TicketClaimRow } from "@/components/ticket/TicketClaimRow";
@@ -10,7 +12,7 @@ import { TicketPriorityRow } from "@/components/ticket/TicketPriorityRow";
 import { TicketReleaseRow } from "@/components/ticket/TicketReleaseRow";
 import { TicketStatusRow } from "@/components/ticket/TicketStatusRow";
 import { TicketTypeRow } from "@/components/ticket/TicketTypeRow";
-import { TicketRole, type Ticket } from "@/models/Ticket";
+import type { Ticket } from "@/models/Ticket";
 import { cn } from "@/lib/utils";
 
 interface TicketPropertiesPanelProps {

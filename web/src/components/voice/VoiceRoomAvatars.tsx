@@ -1,7 +1,8 @@
+import type { VoiceOccupant } from "@nexul/client-core/voice";
+
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { usePersonLookup } from "@/hooks/PeopleHooks";
 import { cn } from "@/lib/utils";
-import type { VoiceOccupant } from "@/models/Voice";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 interface VoiceRoomAvatarsProps {

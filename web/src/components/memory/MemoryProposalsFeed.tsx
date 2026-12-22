@@ -1,5 +1,6 @@
+import type { MemoryProposal } from "@nexul/client-core/memoryProposal";
+
 import { MemoryProposalCard } from "@/components/memory/MemoryProposalCard";
-import type { MemoryProposal } from "@/models/MemoryProposal";
 
 interface MemoryProposalsFeedProps {
   proposals: MemoryProposal[];

@@ -1,6 +1,6 @@
-import { formatLogTimestamp } from "@nexul/client-core/deployLog";
+import { type DeployLogLine, type DeployPhase, formatLogTimestamp } from "@nexul/client-core/deployLog";
 
-import type { Deploy, DeployLogLine, DeployPhase } from "@/models/Stack";
+import type { Deploy } from "@/models/Stack";
 
 export type DeployStepState = "pending" | "active" | "done" | "failed" | "skipped";
 

@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import type { MemoryProposal } from "@nexul/client-core/memoryProposal";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { getMemoriesKey } from "@/hooks/MemoryHooks";
 import { followEach, type LiveFollower } from "@/lib/live";
 import type { Memory } from "@/models/Memory";
-import type { AcceptProposalFormData, MemoryProposal } from "@/models/MemoryProposal";
+import type { AcceptProposalFormData } from "@/models/MemoryProposal";
 
 export const getMemoryProposalsKey = "getMemoryProposals";
 

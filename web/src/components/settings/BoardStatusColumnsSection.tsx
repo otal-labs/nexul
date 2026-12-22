@@ -1,12 +1,14 @@
 import { arrayMove } from "@dnd-kit/sortable";
 import { useState } from "react";
 
+import type { StatusKind } from "@nexul/client-core/boardStage";
+
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { StatusStageGroup } from "@/components/settings/StatusStageGroup";
 import { useFetchProjectStatuses, useReorderStatuses } from "@/hooks/StatusHooks";
-import { STATUS_STAGES, type StatusKind } from "@/models/Status";
+import { STATUS_STAGES } from "@/models/Status";
 
 interface BoardStatusColumnsSectionProps {
   projectId: string;

@@ -1,7 +1,7 @@
 import { Rows3, Shapes, SignalHigh, SlidersHorizontalIcon, SquareKanban, TagIcon, UserIcon } from "lucide-react";
 
 import { personLabel } from "@nexul/client-core/person";
-import { findTicketPerson, ticketDeveloper, ticketTester } from "@nexul/client-core/ticketPeople";
+import { findTicketPerson, ticketDeveloper, TicketRole, ticketTester } from "@nexul/client-core/ticketPeople";
 
 import { ActionMenuItem } from "@/components/action/ActionMenuItem";
 import { StatusMark } from "@/components/board/StatusIcon";
@@ -19,7 +19,7 @@ import { useAddLabel, useRemoveLabel, useSetTicketPriority, useSetTicketType, us
 import { useActionState } from "@/hooks/useActionState";
 import { useBoardCardData } from "@/hooks/useBoardCardData";
 import { cn } from "@/lib/utils";
-import { TicketRole, type Ticket } from "@/models/Ticket";
+import type { Ticket } from "@/models/Ticket";
 import { fromPriorityKey, PRIORITIES, priorityKey, priorityLabel, ticketPriority } from "@nexul/client-core/ticketPriority";
 
 interface TicketCardPropertyMenusProps {

@@ -2,8 +2,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DeployStrategy } from "@nexul/client-core/deployStates";
+
 import { StackSecretReaderWarning } from "@/components/stack/StackSecretReaderWarning";
-import { DeployStrategy, type Stack } from "@/models/Stack";
+import type { Stack } from "@/models/Stack";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 

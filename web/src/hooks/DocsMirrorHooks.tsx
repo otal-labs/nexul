@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import type { DocsMirror } from "@nexul/client-core/docsMirror";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
 import type { LiveFollower } from "@/lib/live";
-import type { DocsMirror } from "@/models/DocsMirror";
 
 const getDocsMirrorKey = "getDocsMirror";
 

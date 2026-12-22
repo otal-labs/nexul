@@ -2,6 +2,7 @@ import { queryOptions, useInfiniteQuery, useMutation, useQueries, useQuery, useQ
 import { useMemo } from "react";
 import { toast } from "sonner";
 
+import type { Runbook } from "@nexul/client-core/deployStates";
 import type { CatalogEntry } from "@nexul/client-core/catalog";
 import { latestDeploy } from "@nexul/client-core/deployLog";
 import { deployPagePath, latestDeployPath, nextDeployOffset, type DeployPage } from "@nexul/client-core/deployPages";
@@ -15,7 +16,7 @@ import { api, errorMessage } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
 import { refetchDeployHistory, type DeployFrame } from "@/hooks/DeployHooks";
 import { useFetchGateways } from "@/hooks/DnsHooks";
-import type { Container, CreateStackInput, CreateStackResponse, Deploy, Runbook, Stack, StackRequests, StackWithBranches } from "@/models/Stack";
+import type { Container, CreateStackInput, CreateStackResponse, Deploy, Stack, StackRequests, StackWithBranches } from "@/models/Stack";
 import { machineNetworks, type MachineNetwork } from "@/utils/MachineNetworkUtility";
 import { followEach, type LiveFollower } from "@/lib/live";
 import { useWorkspaceStore } from "@/stores/workspaceStore";

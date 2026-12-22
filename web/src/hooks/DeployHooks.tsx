@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { appendLogLines, lastLogSeq } from "@nexul/client-core/deployLog";
+import type { DeployStatus } from "@nexul/client-core/deployStates";
+import { appendLogLines, type DeployLogLine, lastLogSeq } from "@nexul/client-core/deployLog";
 import type { DeployPage } from "@nexul/client-core/deployPages";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
-import type { Deploy, DeployLogLine, DeployStatus } from "@/models/Stack";
+import type { Deploy } from "@/models/Stack";
 import type { LiveFollower } from "@/lib/live";
 
 export const getDeployKey = "getDeploy";

@@ -2,11 +2,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
 import { PlusIcon } from "lucide-react";
 
+import type { StatusKind } from "@nexul/client-core/boardStage";
+
 import { FormInput } from "@/components/FormInput";
 import { StatusIconPicker } from "@/components/settings/StatusIconPicker";
 import { Button } from "@/components/ui/button";
 import { useCreateStatus } from "@/hooks/StatusHooks";
-import { SaveStatusFormSchema, type SaveStatusFormData, type StatusKind } from "@/models/Status";
+import { SaveStatusFormSchema, type SaveStatusFormData } from "@/models/Status";
 
 interface NewStatusFormProps {
   projectId: string;

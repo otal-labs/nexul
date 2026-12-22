@@ -20,15 +20,6 @@ export interface EmailSettings {
   replies_enabled: boolean;
 }
 
-// A project's address, empty while it is off; inbound_on says an admin set up inbound mail at all.
-export interface ProjectMailAddress {
-  enabled: boolean;
-  address?: string;
-  inbound_on: boolean;
-  // Mail a cap dropped in the hour since the first such drop.
-  dropped_last_hour: number;
-}
-
 export const InboundMailFormSchema = z.object({
   address: z.email("Enter an address such as tickets@example.com"),
   // Empty keeps the secret already stored.

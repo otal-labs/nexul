@@ -4,8 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DeployStrategy } from "@nexul/client-core/deployStates";
+
 import { StackAlertsSection } from "@/components/stack/StackAlertsSection";
-import { DeployStrategy, type Stack } from "@/models/Stack";
+import type { Stack } from "@/models/Stack";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), put: vi.fn(), held: ["stacks:write"] as string[] }));

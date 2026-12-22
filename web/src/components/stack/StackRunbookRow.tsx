@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import { FileTextIcon } from "lucide-react";
 import { Link } from "react-router";
 
+import type { Runbook } from "@nexul/client-core/deployStates";
+
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
-import type { Runbook } from "@/models/Stack";
 
 interface StackRunbookRowProps {
   runbook: Runbook;

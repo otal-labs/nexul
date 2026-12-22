@@ -1,12 +1,11 @@
 import { useEffect, useRef } from "react";
 
-import { formatLogTimestamp } from "@nexul/client-core/deployLog";
+import { type DeployLogLine, formatLogTimestamp } from "@nexul/client-core/deployLog";
 
 import { EmptyRow } from "@/components/EmptyRow";
 import { microheaderClass } from "@/components/Microheader";
 import { DeployLogActions } from "@/components/deploy/DeployLogActions";
 import { fillToBottom } from "@/lib/fillToBottom";
-import type { DeployLogLine } from "@/models/Stack";
 import { phaseLabels } from "@/utils/DeployLogUtility";
 
 interface DeployLogPanelProps {

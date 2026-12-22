@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { StatusKind } from "@nexul/client-core/boardStage";
+
 import { byStage, isOnYou } from "@/components/home/homeTickets";
-import { StatusKind, type BoardStatus } from "@/models/Status";
+import type { BoardStatus } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 
 const status = (id: string, kind: StatusKind): BoardStatus => ({ id, name: id, position: 0, kind, icon: "", created_at: "", updated_at: "" });
