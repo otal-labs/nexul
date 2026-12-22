@@ -69,6 +69,11 @@ func mustSubscribe(ctx context.Context, bus *inprocess.Bus, consumer, topic, not
 	}
 }
 
+// handledBy is a domain's handler function bound to the service it works on.
+func handledBy[S any](svc S, handle func(context.Context, S, eventbus.Event) error) eventbus.Handler {
+	return func(ctx context.Context, ev eventbus.Event) error { return handle(ctx, svc, ev) }
+}
+
 // routesOnConnectHandler has dns re-send the proxy routes of the machine a runner just connected on.
 func routesOnConnectHandler(machines *storage.MachinesRepo, dnsSvc *dns.Service) eventbus.Handler {
 	return func(ctx context.Context, ev eventbus.Event) error {
@@ -154,34 +159,21 @@ func observedNetworkNames(o deploy.ObservedService) []string {
 // wireDomainEventSubscriptions must run before wireIntegrationFanout starts the outbox relay.
 func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *coreServices) {
 	// These dedupe via processed_events; PR merge/close completion is owned by tickets, which evaluates ticket.finished.
-	linker := ticketLinker{svc: svc.ticketsSvc}
-	mustSubscribe(ctx, bus, "tickets.link_pr", gitprovider.TopicPROpened, "", func(ctx context.Context, ev eventbus.Event) error {
-		return gitprovider.HandlePROpened(ctx, linker, ev)
-	})
-	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPROpened, "", func(ctx context.Context, ev eventbus.Event) error {
-		return codereview.HandlePROpened(ctx, svc.reviewSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPRReviewSubmitted, "", func(ctx context.Context, ev eventbus.Event) error {
-		return codereview.HandlePRReviewSubmitted(ctx, svc.reviewSvc, ev)
-	})
+	mustSubscribe(ctx, bus, "tickets.link_pr", gitprovider.TopicPROpened, "", handledBy[gitprovider.TicketLinker](ticketLinker{svc: svc.ticketsSvc}, gitprovider.HandlePROpened))
+	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPROpened, "", handledBy(svc.reviewSvc, codereview.HandlePROpened))
+	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPRReviewSubmitted, "", handledBy(svc.reviewSvc, codereview.HandlePRReviewSubmitted))
 	mustSubscribe(ctx, bus, "tickets.complete", gitprovider.TopicPRMerged, "", svc.ticketsSvc.HandlePRMerged)
-	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPRMerged, "", func(ctx context.Context, ev eventbus.Event) error {
-		return codereview.HandlePRMerged(ctx, svc.reviewSvc, ev)
-	})
+	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPRMerged, "", handledBy(svc.reviewSvc, codereview.HandlePRMerged))
 	mustSubscribe(ctx, bus, "tickets.close", gitprovider.TopicPRClosed, "", svc.ticketsSvc.HandlePRClosed)
 	mustSubscribe(ctx, bus, "tickets.detach_moved", workspace.TopicTicketProjectChanged, "", svc.ticketsSvc.HandleProjectChanged)
-	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPRClosed, "", func(ctx context.Context, ev eventbus.Event) error {
-		return codereview.HandlePRClosed(ctx, svc.reviewSvc, ev)
-	})
+	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPRClosed, "", handledBy(svc.reviewSvc, codereview.HandlePRClosed))
 	mustSubscribe(ctx, bus, "tickets.evidence", tickets.TopicTestPassed, "", svc.ticketsSvc.HandleTestResult)
 	mustSubscribe(ctx, bus, "tickets.evidence", tickets.TopicTestFailed, "", svc.ticketsSvc.HandleTestResult)
 	mustSubscribe(ctx, bus, "tickets.evidence", chat.TopicMessageCreated, "", svc.ticketsSvc.HandleNotePosted)
 	mustSubscribe(ctx, bus, "tickets.evidence", chat.TopicMessageDeleted, "", svc.ticketsSvc.HandleMessageDeleted)
 	mustSubscribe(ctx, bus, "tickets.evidence", codereview.TopicChecksChanged, "", svc.ticketsSvc.HandleChecksChanged)
 	mustSubscribe(ctx, bus, "tickets.evidence", codereview.TopicStatusChanged, " so a review's move reaches the ticket's lanes", svc.ticketsSvc.HandleChecksChanged)
-	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicCheckRun, "", func(ctx context.Context, ev eventbus.Event) error {
-		return codereview.HandleCheckRun(ctx, svc.reviewSvc, ev)
-	})
+	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicCheckRun, "", handledBy(svc.reviewSvc, codereview.HandleCheckRun))
 
 	mustSubscribe(ctx, bus, "issuesync.issue", gitprovider.TopicIssue, "", svc.issueSyncSvc.HandleIssueEvent)
 	mustSubscribe(ctx, bus, "issuesync.comment", gitprovider.TopicIssueComment, "", svc.issueSyncSvc.HandleCommentEvent)
@@ -231,132 +223,62 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "dns.routes_on_connect", runner.TopicRunnerConnected, "", routesOnConnectHandler(svc.machines, svc.dnsSvc))
 
 	// Notification IDs derive from the source event, so redeliveries are idempotent.
-	mustSubscribe(ctx, bus, "notifications", tickets.TopicCreated, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleTicketCreated(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", tickets.TopicUpdated, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleTicketUpdated(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", tickets.TopicStatusChanged, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleTicketStatusChanged(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", docs.TopicCreated, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleDocCreated(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", docs.TopicUpdated, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleDocUpdated(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", docs.TopicClarificationRoundPosted, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleDocQuestionsPosted(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", docs.TopicClarificationRoundAnswered, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleDocRoundAnswered(ctx, svc.notifSvc, ev)
-	})
+	mustSubscribe(ctx, bus, "notifications", tickets.TopicCreated, "", handledBy(svc.notifSvc, workspace.HandleTicketCreated))
+	mustSubscribe(ctx, bus, "notifications", tickets.TopicUpdated, "", handledBy(svc.notifSvc, workspace.HandleTicketUpdated))
+	mustSubscribe(ctx, bus, "notifications", tickets.TopicStatusChanged, "", handledBy(svc.notifSvc, workspace.HandleTicketStatusChanged))
+	mustSubscribe(ctx, bus, "notifications", docs.TopicCreated, "", handledBy(svc.notifSvc, workspace.HandleDocCreated))
+	mustSubscribe(ctx, bus, "notifications", docs.TopicUpdated, "", handledBy(svc.notifSvc, workspace.HandleDocUpdated))
+	mustSubscribe(ctx, bus, "notifications", docs.TopicClarificationRoundPosted, "", handledBy(svc.notifSvc, workspace.HandleDocQuestionsPosted))
+	mustSubscribe(ctx, bus, "notifications", docs.TopicClarificationRoundAnswered, "", handledBy(svc.notifSvc, workspace.HandleDocRoundAnswered))
 	for _, topic := range []string{docs.TopicChangeProposed, docs.TopicChangeAccepted, docs.TopicChangeDeclined} {
-		mustSubscribe(ctx, bus, "notifications", topic, "", func(ctx context.Context, ev eventbus.Event) error {
-			return workspace.HandleDocChange(ctx, svc.notifSvc, ev)
-		})
+		mustSubscribe(ctx, bus, "notifications", topic, "", handledBy(svc.notifSvc, workspace.HandleDocChange))
 	}
-	mustSubscribe(ctx, bus, "notifications", memories.TopicUpdated, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleMemoryUpdated(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", memories.TopicProposed, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleMemoryProposed(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", plays.TopicRunFinished, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandlePlayRunFinished(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", plays.TopicRunResumed, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandlePlayRunResumed(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", plays.TopicRunWaiting, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandlePlayRunWaiting(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", plays.TopicSweepFinished, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleSweepFinished(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", plays.TopicCapCrossed, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleCapCrossed(ctx, svc.notifSvc, ev)
-	})
+	mustSubscribe(ctx, bus, "notifications", memories.TopicUpdated, "", handledBy(svc.notifSvc, workspace.HandleMemoryUpdated))
+	mustSubscribe(ctx, bus, "notifications", memories.TopicProposed, "", handledBy(svc.notifSvc, workspace.HandleMemoryProposed))
+	mustSubscribe(ctx, bus, "notifications", plays.TopicRunFinished, "", handledBy(svc.notifSvc, workspace.HandlePlayRunFinished))
+	mustSubscribe(ctx, bus, "notifications", plays.TopicRunResumed, "", handledBy(svc.notifSvc, workspace.HandlePlayRunResumed))
+	mustSubscribe(ctx, bus, "notifications", plays.TopicRunWaiting, "", handledBy(svc.notifSvc, workspace.HandlePlayRunWaiting))
+	mustSubscribe(ctx, bus, "notifications", plays.TopicSweepFinished, "", handledBy(svc.notifSvc, workspace.HandleSweepFinished))
+	mustSubscribe(ctx, bus, "notifications", plays.TopicCapCrossed, "", handledBy(svc.notifSvc, workspace.HandleCapCrossed))
 	for _, topic := range []string{calendar.TopicMeetingCreated, calendar.TopicMeetingUpdated, calendar.TopicMeetingRestored} {
-		mustSubscribe(ctx, bus, "notifications", topic, "", func(ctx context.Context, ev eventbus.Event) error {
-			return workspace.HandleMeetingInvited(ctx, svc.notifSvc, ev)
-		})
+		mustSubscribe(ctx, bus, "notifications", topic, "", handledBy(svc.notifSvc, workspace.HandleMeetingInvited))
 	}
 	for _, topic := range []string{calendar.TopicMeetingCreated, calendar.TopicMeetingUpdated, calendar.TopicMeetingCancelled, calendar.TopicMeetingRestored} {
 		mustSubscribe(ctx, bus, "booking-mail", topic, "", svc.calendarSvc.HandleBookingMail)
 	}
-	mustSubscribe(ctx, bus, "notifications", calendar.TopicMeetingCancelled, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleMeetingCancelled(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", calendar.TopicReminderDue, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleMeetingReminder(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", calendar.TopicDueDateReminder, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleDueDateReminder(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", pairing.TopicMoveRequested, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleComputerMoveRequested(ctx, svc.notifSvc, ev)
-	})
+	mustSubscribe(ctx, bus, "notifications", calendar.TopicMeetingCancelled, "", handledBy(svc.notifSvc, workspace.HandleMeetingCancelled))
+	mustSubscribe(ctx, bus, "notifications", calendar.TopicReminderDue, "", handledBy(svc.notifSvc, workspace.HandleMeetingReminder))
+	mustSubscribe(ctx, bus, "notifications", calendar.TopicDueDateReminder, "", handledBy(svc.notifSvc, workspace.HandleDueDateReminder))
+	mustSubscribe(ctx, bus, "notifications", pairing.TopicMoveRequested, "", handledBy(svc.notifSvc, workspace.HandleComputerMoveRequested))
 
-	mustSubscribe(ctx, bus, "notifications", email.TopicMailDropped, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleMailDropped(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", secretscan.TopicFound, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleSecretsFound(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", docs.TopicMirrorPushFailed, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleDocsMirrorFailed(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", backups.TopicFailed, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleBackupFailed(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", backups.TopicRestoreChanged, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleRestoreChanged(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", secretref.TopicTokenRejected, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleTokenRejected(ctx, svc.notifSvc, ev)
-	})
+	mustSubscribe(ctx, bus, "notifications", email.TopicMailDropped, "", handledBy(svc.notifSvc, workspace.HandleMailDropped))
+	mustSubscribe(ctx, bus, "notifications", secretscan.TopicFound, "", handledBy(svc.notifSvc, workspace.HandleSecretsFound))
+	mustSubscribe(ctx, bus, "notifications", docs.TopicMirrorPushFailed, "", handledBy(svc.notifSvc, workspace.HandleDocsMirrorFailed))
+	mustSubscribe(ctx, bus, "notifications", backups.TopicFailed, "", handledBy(svc.notifSvc, workspace.HandleBackupFailed))
+	mustSubscribe(ctx, bus, "notifications", backups.TopicRestoreChanged, "", handledBy(svc.notifSvc, workspace.HandleRestoreChanged))
+	mustSubscribe(ctx, bus, "notifications", secretref.TopicTokenRejected, "", handledBy(svc.notifSvc, workspace.HandleTokenRejected))
 
-	mustSubscribe(ctx, bus, "notifications", chat.TopicMessageCreated, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleAgentAsked(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", auth.TopicApprovalRequested, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleApprovalRequested(ctx, svc.notifSvc, ev)
-	})
+	mustSubscribe(ctx, bus, "notifications", chat.TopicMessageCreated, "", handledBy(svc.notifSvc, workspace.HandleAgentAsked))
+	mustSubscribe(ctx, bus, "notifications", auth.TopicApprovalRequested, "", handledBy(svc.notifSvc, workspace.HandleApprovalRequested))
 
-	mustSubscribe(ctx, bus, "notifications", deploy.TopicContainerStopped, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleServiceStopped(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", deploy.TopicContainerRecovered, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleServiceRecovered(ctx, svc.notifSvc, ev)
-	})
+	mustSubscribe(ctx, bus, "notifications", deploy.TopicContainerStopped, "", handledBy(svc.notifSvc, workspace.HandleServiceStopped))
+	mustSubscribe(ctx, bus, "notifications", deploy.TopicContainerRecovered, "", handledBy(svc.notifSvc, workspace.HandleServiceRecovered))
 
-	mustSubscribe(ctx, bus, "notifications", deploy.TopicErrorRateCrossed, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleErrorRateCrossed(ctx, svc.notifSvc, ev)
-	})
-	mustSubscribe(ctx, bus, "notifications", deploy.TopicErrorRateRecovered, "", func(ctx context.Context, ev eventbus.Event) error {
-		return workspace.HandleErrorRateRecovered(ctx, svc.notifSvc, ev)
-	})
+	mustSubscribe(ctx, bus, "notifications", deploy.TopicErrorRateCrossed, "", handledBy(svc.notifSvc, workspace.HandleErrorRateCrossed))
+	mustSubscribe(ctx, bus, "notifications", deploy.TopicErrorRateRecovered, "", handledBy(svc.notifSvc, workspace.HandleErrorRateRecovered))
 
 	for _, topic := range []string{deploy.TopicCheckFailed, deploy.TopicCheckRecovered, deploy.TopicCertificateExpiring, deploy.TopicCheckSwitchedOff} {
-		mustSubscribe(ctx, bus, "notifications", topic, "", func(ctx context.Context, ev eventbus.Event) error {
-			return workspace.HandleCheckAlert(ctx, svc.notifSvc, ev)
-		})
+		mustSubscribe(ctx, bus, "notifications", topic, "", handledBy(svc.notifSvc, workspace.HandleCheckAlert))
 	}
 
 	for _, topic := range []string{runner.TopicThresholdCrossed, runner.TopicThresholdRecovered} {
-		mustSubscribe(ctx, bus, "notifications", topic, "", func(ctx context.Context, ev eventbus.Event) error {
-			return workspace.HandleMachineThreshold(ctx, svc.notifSvc, ev)
-		})
+		mustSubscribe(ctx, bus, "notifications", topic, "", handledBy(svc.notifSvc, workspace.HandleMachineThreshold))
 	}
 
 	// These only queue the sends, which their own relay makes; the queue's unique (destination, event) row is the receipt,
 	// so a processed-events row per event, one per log batch for deploy.updated, buys nothing.
 	for _, topic := range []string{deploy.TopicDeployUpdated, deploy.TopicContainerStopped, deploy.TopicErrorRateCrossed, deploy.TopicCheckFailed, plays.TopicRunWaiting} {
-		mustSubscribe(ctx, bus, "notifications.destinations", topic, "", func(ctx context.Context, ev eventbus.Event) error {
-			return workspace.HandleDestinationAlert(ctx, svc.notifSvc, ev)
-		}, inprocess.WithoutDedupe())
+		mustSubscribe(ctx, bus, "notifications.destinations", topic, "", handledBy(svc.notifSvc, workspace.HandleDestinationAlert), inprocess.WithoutDedupe())
 	}
 
 	mustSubscribe(ctx, bus, "voice.close_room", chat.TopicConversationDeleted, "", voiceRoomCloseHandler(svc.voiceSvc))
