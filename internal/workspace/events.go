@@ -3,7 +3,6 @@ package workspace
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -450,65 +449,64 @@ type playRunFinishedEvent struct {
 	Stalled bool `json:"stalled"`
 }
 
+// readEvent reads ev's payload as T. One that does not parse, or lacks what has looks for, is the same on every try.
+func readEvent[T any](ev eventbus.Event, needs string, has func(T) bool) (T, error) {
+	var e T
+	if err := json.Unmarshal(ev.Payload, &e); err != nil {
+		return e, apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
+	}
+	if !has(e) {
+		return e, apperrs.Fatal(fmt.Errorf("%s missing %s", ev.Topic, needs))
+	}
+	return e, nil
+}
+
+// onEvent hands what readEvent reads to notify, under ev's id so a redelivery notifies nobody twice.
+func onEvent[T any](ctx context.Context, ev eventbus.Event, needs string, has func(T) bool, notify func(context.Context, T) error) error {
+	e, err := readEvent(ev, needs, has)
+	if err != nil {
+		return err
+	}
+	return notify(CtxWithEventKey(ctx, ev.ID), e)
+}
+
+func namesRunAndStarter(e playRunFinishedEvent) bool { return e.TrailID != "" && e.StarterID != "" }
+
 // HandlePlayRunFinished notifies the run's starter once per terminal outcome, linking to the target.
 func HandlePlayRunFinished(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e playRunFinishedEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse play.run_finished: %w", err))
-	}
-	if e.TrailID == "" || e.StarterID == "" {
-		return apperrs.Fatal(fmt.Errorf("play.run_finished missing trail id or starter"))
-	}
-	return svc.onPlayRunFinished(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "trail id or starter", namesRunAndStarter, svc.onPlayRunFinished)
 }
 
 // HandlePlayRunResumed rewords the starter's failed or interrupted notice once the run is going again.
 func HandlePlayRunResumed(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e playRunFinishedEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse play.run_resumed: %w", err))
-	}
-	if e.TrailID == "" || e.StarterID == "" {
-		return apperrs.Fatal(fmt.Errorf("play.run_resumed missing trail id or starter"))
-	}
-	return svc.onPlayRunResumed(ctx, e)
+	return onEvent(ctx, ev, "trail id or starter", namesRunAndStarter, svc.onPlayRunResumed)
 }
 
 // HandlePlayRunWaiting tells the starter their run stopped on a question, linking to the target.
 func HandlePlayRunWaiting(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e playRunFinishedEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse play.run_waiting: %w", err))
-	}
-	if e.TrailID == "" || e.StarterID == "" {
-		return apperrs.Fatal(fmt.Errorf("play.run_waiting missing trail id or starter"))
-	}
-	return svc.onPlayRunWaiting(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "trail id or starter", namesRunAndStarter, svc.onPlayRunWaiting)
+}
+
+// computerMoveEvent mirrors the pairing domain's computer.move_requested payload.
+type computerMoveEvent struct {
+	ComputerID string `json:"computer_id"`
+	UserID     string `json:"user_id"`
 }
 
 // HandleComputerMoveRequested tells a computer's owner, once, to move their computers to the Nexul app.
 func HandleComputerMoveRequested(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e struct {
-		ComputerID string `json:"computer_id"`
-		UserID     string `json:"user_id"`
-	}
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse computer.move_requested: %w", err))
-	}
-	if e.ComputerID == "" || e.UserID == "" {
-		return apperrs.Fatal(fmt.Errorf("computer.move_requested missing computer or owner"))
+	e, err := readEvent(ev, "computer or owner", func(e computerMoveEvent) bool { return e.ComputerID != "" && e.UserID != "" })
+	if err != nil {
+		return err
 	}
 	return svc.onComputerMoveRequested(CtxWithEventKey(ctx, ev.ID), e.UserID, e.ComputerID)
 }
 
 // HandleTicketCreated notifies the developer, the tester, and every user @-mentioned in the title or body.
 func HandleTicketCreated(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e ticketCreatedEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse ticket.created: %w", err))
-	}
-	if e.Ticket.ID == "" {
-		return apperrs.Fatal(fmt.Errorf("ticket.created missing ticket id"))
+	e, err := readEvent(ev, "ticket id", func(e ticketCreatedEvent) bool { return e.Ticket.ID != "" })
+	if err != nil {
+		return err
 	}
 	if e.Ticket.Reporter.Kind == importedTicketKind {
 		return nil
@@ -518,50 +516,26 @@ func HandleTicketCreated(ctx context.Context, svc *NotificationService, ev event
 
 // HandleTicketUpdated tells each person an edit newly @-mentions, never the editor.
 func HandleTicketUpdated(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e ticketUpdatedEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse ticket.updated: %w", err))
-	}
-	if e.Ticket.ID == "" {
-		return apperrs.Fatal(fmt.Errorf("ticket.updated missing ticket id"))
-	}
-	return svc.onTicketUpdated(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "ticket id", func(e ticketUpdatedEvent) bool { return e.Ticket.ID != "" }, svc.onTicketUpdated)
 }
 
 // HandleTicketStatusChanged notifies the developer, the tester, and @-mentioned users of that ticket, never the mover.
 func HandleTicketStatusChanged(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e ticketStatusChangedEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse ticket.status_changed: %w", err))
-	}
-	if e.Ticket.ID == "" {
-		return apperrs.Fatal(fmt.Errorf("ticket.status_changed missing ticket id"))
+	e, err := readEvent(ev, "ticket id", func(e ticketStatusChangedEvent) bool { return e.Ticket.ID != "" })
+	if err != nil {
+		return err
 	}
 	return svc.onTicketStatusChanged(CtxWithEventKey(ctx, ev.ID), e.Ticket, e.Actor.UserID)
 }
 
 // HandleServiceStopped tells the stack's watchers a service went down.
 func HandleServiceStopped(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e serviceOutageEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse service.container_stopped: %w", err))
-	}
-	if e.StackID == "" {
-		return apperrs.Fatal(fmt.Errorf("service.container_stopped missing stack id"))
-	}
-	return svc.onServiceStopped(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "stack id", func(e serviceOutageEvent) bool { return e.StackID != "" }, svc.onServiceStopped)
 }
 
 // HandleServiceRecovered tells the stack's watchers the service has stayed up.
 func HandleServiceRecovered(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e serviceOutageEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse service.container_recovered: %w", err))
-	}
-	if e.StackID == "" {
-		return apperrs.Fatal(fmt.Errorf("service.container_recovered missing stack id"))
-	}
-	return svc.onServiceRecovered(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "stack id", func(e serviceOutageEvent) bool { return e.StackID != "" }, svc.onServiceRecovered)
 }
 
 // HandleErrorRateCrossed tells the stack's watchers its 5xx share went over the rule.
@@ -583,14 +557,7 @@ func HandleErrorRateRecovered(ctx context.Context, svc *NotificationService, ev 
 }
 
 func parseErrorRate(ev eventbus.Event) (errorRateEvent, error) {
-	var e errorRateEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return e, apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
-	}
-	if e.StackID == "" {
-		return e, apperrs.Fatal(fmt.Errorf("%s missing stack id", ev.Topic))
-	}
-	return e, nil
+	return readEvent(ev, "stack id", func(e errorRateEvent) bool { return e.StackID != "" })
 }
 
 // HandleCheckAlert tells a stack's watchers a check failed, passes again or switched itself off, or its certificate is
@@ -624,36 +591,23 @@ func checkFailedText(e checkEvent) string {
 }
 
 func parseCheck(ev eventbus.Event) (checkEvent, error) {
-	var e checkEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return e, apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
-	}
-	if e.StackID == "" {
-		return e, apperrs.Fatal(fmt.Errorf("%s missing stack id", ev.Topic))
-	}
-	return e, nil
+	return readEvent(ev, "stack id", func(e checkEvent) bool { return e.StackID != "" })
 }
 
 // HandleMachineThreshold tells a machine's managers its disk went over the rule, or came back under it.
 func HandleMachineThreshold(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e machineThresholdEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
-	}
-	if e.MachineID == "" || e.MachineName == "" {
-		return apperrs.Fatal(fmt.Errorf("%s missing its machine", ev.Topic))
+	e, err := readEvent(ev, "its machine", func(e machineThresholdEvent) bool { return e.MachineID != "" && e.MachineName != "" })
+	if err != nil {
+		return err
 	}
 	return svc.onMachineThreshold(CtxWithEventKey(ctx, ev.ID), e, Kind(ev.Topic))
 }
 
 // HandleDocCreated tells the people the new doc @-mentions; nobody else is watching it yet but its creator.
 func HandleDocCreated(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e docEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse doc.created: %w", err))
-	}
-	if e.Doc.ID == "" {
-		return apperrs.Fatal(fmt.Errorf("doc.created missing doc id"))
+	e, err := readEvent(ev, "doc id", func(e docEvent) bool { return e.Doc.ID != "" })
+	if err != nil {
+		return err
 	}
 	return svc.onDocActivity(CtxWithEventKey(ctx, ev.ID), e, KindDocCreated)
 }
@@ -661,12 +615,9 @@ func HandleDocCreated(ctx context.Context, svc *NotificationService, ev eventbus
 // HandleDocUpdated notifies the doc's watchers except the editor; people the edit newly @-mentions get a mention instead.
 // A lock or unlock is no edit and tells nobody.
 func HandleDocUpdated(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e docEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse doc.updated: %w", err))
-	}
-	if e.Doc.ID == "" {
-		return apperrs.Fatal(fmt.Errorf("doc.updated missing doc id"))
+	e, err := readEvent(ev, "doc id", func(e docEvent) bool { return e.Doc.ID != "" })
+	if err != nil {
+		return err
 	}
 	if e.LockChanged {
 		return nil
@@ -677,63 +628,32 @@ func HandleDocUpdated(ctx context.Context, svc *NotificationService, ev eventbus
 // HandleDocQuestionsPosted tells the doc's watchers a round asked new questions, never the round's starter; a round
 // that found no gaps asked nothing and tells nobody.
 func HandleDocQuestionsPosted(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e docQuestionsPostedEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse doc.clarification.round_posted: %w", err))
-	}
-	if e.Doc.ID == "" {
-		return apperrs.Fatal(fmt.Errorf("doc.clarification.round_posted missing doc id"))
-	}
-	return svc.onDocQuestionsPosted(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "doc id", func(e docQuestionsPostedEvent) bool { return e.Doc.ID != "" }, svc.onDocQuestionsPosted)
 }
 
 // HandleDocRoundAnswered tells the round's starter its last question was answered, unless they answered it themself.
 func HandleDocRoundAnswered(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e docRoundAnsweredEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse doc.clarification.round_answered: %w", err))
-	}
-	if e.Doc.ID == "" || e.StartedBy == "" {
-		return apperrs.Fatal(fmt.Errorf("doc.clarification.round_answered missing doc id or starter"))
-	}
-	return svc.onDocRoundAnswered(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "doc id or starter", func(e docRoundAnsweredEvent) bool { return e.Doc.ID != "" && e.StartedBy != "" }, svc.onDocRoundAnswered)
 }
 
 // HandleDocChange tells the doc's watchers of a new change request, once, never its proposer; an accept or a decline
 // tells only the proposer, unless they decided it themself.
 func HandleDocChange(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e docChangeEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
-	}
-	if e.Doc.ID == "" || e.ProposedBy == "" {
-		return apperrs.Fatal(fmt.Errorf("%s missing doc id or proposer", ev.Topic))
-	}
-	return svc.onDocChange(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "doc id or proposer", func(e docChangeEvent) bool { return e.Doc.ID != "" && e.ProposedBy != "" }, svc.onDocChange)
 }
 
 // HandleMemoryUpdated notifies every workspace member who holds memories:read, except the author.
 func HandleMemoryUpdated(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e memoryUpdatedEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse memory.updated: %w", err))
-	}
-	if e.Memory.ID == "" {
-		return apperrs.Fatal(fmt.Errorf("memory.updated missing memory id"))
+	e, err := readEvent(ev, "memory id", func(e memoryUpdatedEvent) bool { return e.Memory.ID != "" })
+	if err != nil {
+		return err
 	}
 	return svc.onMemoryUpdated(CtxWithEventKey(ctx, ev.ID), e.Memory, e.AuthorID, e.AuthorVia)
 }
 
 // HandleMemoryProposed tells every member who may write memories in the project that a lesson waits for a decision.
 func HandleMemoryProposed(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e memoryProposedEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse memory.proposed: %w", err))
-	}
-	if e.ProjectID == "" {
-		return apperrs.Fatal(fmt.Errorf("memory.proposed missing project id"))
-	}
-	return svc.onMemoryProposed(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "project id", func(e memoryProposedEvent) bool { return e.ProjectID != "" }, svc.onMemoryProposed)
 }
 
 // mentionRe matches @-mention tokens anywhere in a ticket's title or body; a login from another sign-in may hold an
@@ -771,14 +691,7 @@ type meetingEvent struct {
 }
 
 func parseMeetingEvent(ev eventbus.Event) (meetingEvent, error) {
-	var e meetingEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return e, apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
-	}
-	if e.Meeting.ID == "" {
-		return e, apperrs.Fatal(fmt.Errorf("%s missing meeting id", ev.Topic))
-	}
-	return e, nil
+	return readEvent(ev, "meeting id", func(e meetingEvent) bool { return e.Meeting.ID != "" })
 }
 
 // HandleMeetingInvited tells the people a new or changed meeting invites for the first time, and a meeting's organiser
@@ -832,12 +745,9 @@ type dueDateReminderEvent struct {
 
 // HandleDueDateReminder tells a ticket's developer it is due tomorrow.
 func HandleDueDateReminder(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e dueDateReminderEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse due_date.reminder_due: %w", err))
-	}
-	if e.TicketID == "" {
-		return apperrs.Fatal(fmt.Errorf("due_date.reminder_due missing ticket id"))
+	e, err := readEvent(ev, "ticket id", func(e dueDateReminderEvent) bool { return e.TicketID != "" })
+	if err != nil {
+		return err
 	}
 	n := notice{subjectType: SubjectTicket, subjectID: e.TicketID, subjectTitle: e.Key + " " + e.Title + " is due tomorrow", workspaceID: e.WorkspaceID, projectID: e.ProjectID}
 	ctx = CtxWithEventKey(ctx, ev.ID)
@@ -847,14 +757,7 @@ func HandleDueDateReminder(ctx context.Context, svc *NotificationService, ev eve
 // HandleTokenRejected tells the people who can set a new token that a secrets manager refused the one a runner, an
 // automations host or the server holds.
 func HandleTokenRejected(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e secretref.TokenRejectedEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse %s: %w", secretref.TopicTokenRejected, err))
-	}
-	if e.Source == "" || e.Manager == "" {
-		return apperrs.Fatal(fmt.Errorf("%s missing its source or manager", secretref.TopicTokenRejected))
-	}
-	return svc.onTokenRejected(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "its source or manager", func(e secretref.TokenRejectedEvent) bool { return e.Source != "" && e.Manager != "" }, svc.onTokenRejected)
 }
 
 // mailDroppedEvent mirrors the email domain's mail.dropped payload.
@@ -865,14 +768,7 @@ type mailDroppedEvent struct {
 
 // HandleMailDropped tells a project's managers its mail address dropped mail at a cap; it fires once an hour at most.
 func HandleMailDropped(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e mailDroppedEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse mail.dropped: %w", err))
-	}
-	if e.ProjectID == "" {
-		return apperrs.Fatal(errors.New("mail.dropped missing its project"))
-	}
-	return svc.onMailDropped(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "its project", func(e mailDroppedEvent) bool { return e.ProjectID != "" }, svc.onMailDropped)
 }
 
 // secretsFoundEvent mirrors the secret scan's secret_scan.found payload.
@@ -886,14 +782,7 @@ type secretsFoundEvent struct {
 
 // HandleSecretsFound tells a project's managers who may see findings that a push added secrets.
 func HandleSecretsFound(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e secretsFoundEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse secret_scan.found: %w", err))
-	}
-	if e.ProjectID == "" || e.Found == 0 {
-		return apperrs.Fatal(errors.New("secret_scan.found missing its project or count"))
-	}
-	return svc.onSecretsFound(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "its project or count", func(e secretsFoundEvent) bool { return e.ProjectID != "" && e.Found != 0 }, svc.onSecretsFound)
 }
 
 // docsMirrorFailedEvent is the slice of doc.mirror.push_failed the notifier reads.
@@ -906,14 +795,7 @@ type docsMirrorFailedEvent struct {
 
 // HandleDocsMirrorFailed tells whoever set up a project's docs mirror that its pushes started failing.
 func HandleDocsMirrorFailed(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e docsMirrorFailedEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse doc.mirror.push_failed: %w", err))
-	}
-	if e.ProjectID == "" {
-		return apperrs.Fatal(errors.New("doc.mirror.push_failed missing its project"))
-	}
-	return svc.onDocsMirrorFailed(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "its project", func(e docsMirrorFailedEvent) bool { return e.ProjectID != "" }, svc.onDocsMirrorFailed)
 }
 
 // backupFailedEvent is the slice of instance.backup_failed the notifier reads.
@@ -924,14 +806,7 @@ type backupFailedEvent struct {
 
 // HandleBackupFailed tells the instance Owners a backup of the instance database failed.
 func HandleBackupFailed(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e backupFailedEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse instance.backup_failed: %w", err))
-	}
-	if e.Name == "" {
-		return apperrs.Fatal(errors.New("instance.backup_failed missing its name"))
-	}
-	return svc.onBackupFailed(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "its name", func(e backupFailedEvent) bool { return e.Name != "" }, svc.onBackupFailed)
 }
 
 // restoreChangedEvent is the slice of instance.restore_changed the notifier reads.
@@ -945,14 +820,7 @@ type restoreChangedEvent struct {
 
 // HandleRestoreChanged tells the instance Owners a restore replaced the database or was refused.
 func HandleRestoreChanged(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e restoreChangedEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse instance.restore_changed: %w", err))
-	}
-	if e.Name == "" {
-		return apperrs.Fatal(errors.New("instance.restore_changed missing its name"))
-	}
-	return svc.onRestoreChanged(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "its name", func(e restoreChangedEvent) bool { return e.Name != "" }, svc.onRestoreChanged)
 }
 
 // capCrossedEvent is the slice of auto_play.cap_crossed the notifier reads.
@@ -967,12 +835,9 @@ type capCrossedEvent struct {
 // HandleCapCrossed tells whoever set a workspace's monthly cap on automatic runs, else the instance's Owners, that this
 // month's runs neared or reached it.
 func HandleCapCrossed(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e capCrossedEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse auto_play.cap_crossed: %w", err))
-	}
-	if e.WorkspaceID == "" {
-		return apperrs.Fatal(fmt.Errorf("auto_play.cap_crossed missing the workspace id"))
+	e, err := readEvent(ev, "the workspace id", func(e capCrossedEvent) bool { return e.WorkspaceID != "" })
+	if err != nil {
+		return err
 	}
 	title := fmt.Sprintf("Automatic runs this month: %d of %d, %d%% of the cap", e.Used, e.MonthlyRuns, e.Percent)
 	if e.Percent >= 100 {
@@ -1005,14 +870,7 @@ type sweepFinishedEvent struct {
 
 // HandleSweepFinished tells the people a sweep's runs went out as how it went, linking to its digest.
 func HandleSweepFinished(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e sweepFinishedEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse auto_play.sweep_finished: %w", err))
-	}
-	if e.Sweep.ID == "" {
-		return apperrs.Fatal(fmt.Errorf("auto_play.sweep_finished missing the sweep id"))
-	}
-	return svc.onSweepFinished(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "the sweep id", func(e sweepFinishedEvent) bool { return e.Sweep.ID != "" }, svc.onSweepFinished)
 }
 
 // deployUpdatedEvent mirrors deploy.updated independently (ADR 0017).
@@ -1073,12 +931,9 @@ type approvalRequestedEvent struct {
 
 // HandleApprovalRequested tells a token's owner that a call with it waits on their approval (ADR 0236).
 func HandleApprovalRequested(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	var e approvalRequestedEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse approval.requested: %w", err))
-	}
-	if e.ApprovalID == "" || e.UserID == "" || e.TokenID == "" {
-		return apperrs.Fatal(fmt.Errorf("approval.requested missing its approval, user or token"))
+	e, err := readEvent(ev, "its approval, user or token", func(e approvalRequestedEvent) bool { return e.ApprovalID != "" && e.UserID != "" && e.TokenID != "" })
+	if err != nil {
+		return err
 	}
 	// One notice, and so one push, per token while any of its calls waits; the card lists the rest.
 	if !e.First {
