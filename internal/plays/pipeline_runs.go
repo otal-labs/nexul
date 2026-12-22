@@ -583,7 +583,7 @@ func (a PipelineAtPlay) ended() (over bool, failed string) {
 		return false, ""
 	}
 	if a.QueueStatus != QueueStarted {
-		return true, orReason(strings.TrimPrefix(a.QueueReason, apperrs.ErrInvalid.Error()+": "), "its run did not start")
+		return true, orReason(a.QueueReason, "its run did not start")
 	}
 	if a.TrailState.Active() {
 		return false, ""

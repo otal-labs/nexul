@@ -635,7 +635,7 @@ func TestDispatch_RecheckAtTheFront(t *testing.T) {
 		}, plays.QueueSkipped, "already ran"},
 		{"developer excluded since", func(r *rig, _ *testing.T, _ *plays.AutoPlay, p *plays.Play) {
 			r.Exclude(dev, p.ID)
-		}, plays.QueueDidntRun, "plays:run required"},
+		}, plays.QueueDidntRun, "may no longer run Fix it here"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

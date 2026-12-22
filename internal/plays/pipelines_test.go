@@ -402,7 +402,7 @@ func TestPipeline_ARunThatNeverStartsStopsItInTheSamePass(t *testing.T) {
 		"its play no longer runs in the project": {func(t *testing.T, p *pipelineRig) {
 			p.exec(t, `UPDATE plays SET excluded_project_ids = ? WHERE id = ?`, `["`+project+`"]`, p.plan.ID)
 		}, "is excluded from this project"},
-		"its play is hidden from the starter": {func(_ *testing.T, p *pipelineRig) { p.Hide(dev, p.plan.ID) }, "not found"},
+		"its play is hidden from the starter": {func(_ *testing.T, p *pipelineRig) { p.Hide(dev, p.plan.ID) }, "can no longer open this ticket"},
 		"the ticket was merged away":          {func(_ *testing.T, p *pipelineRig) { p.ticket("t-1", func(f *plays.Facts) { f.Merged = true }) }, "the ticket was merged into another"},
 		"the start failed":                    {func(_ *testing.T, p *pipelineRig) { p.FailStarts(errors.New("the tunnel broke")) }, "the tunnel broke"},
 	} {
@@ -498,4 +498,28 @@ func TestStartPipeline_IsAYesToTheListItsPersonRead(t *testing.T) {
 	assert.Nil(t, p.now(t))
 	_, err = p.Runner.StartPipeline(person(t.Context(), dev), p.pipeline.ID, "t-1", saved.Rev)
 	require.NoError(t, err)
+}
+
+// TestPipeline_SaysWhoMayNotRunItsPlayInASentence: its people read the reason, so it names who lost what and never the
+// permission's id or the error's class.
+func TestPipeline_SaysWhoMayNotRunItsPlayInASentence(t *testing.T) {
+	for name, tt := range map[string]struct {
+		lose func(p *pipelineRig)
+		want string
+	}{
+		"the right to run the play": {func(p *pipelineRig) { p.Exclude(dev, p.plan.ID) }, "login-u-dev may no longer run Plan here; someone who manages the play or their roles can let them again"},
+		"sight of the play":         {func(p *pipelineRig) { p.Hide(dev, p.plan.ID) }, "login-u-dev can no longer open this ticket or the play Plan"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newPipelineRig(t)
+			p.Offline(true)
+			p.start(t)
+			tt.lose(p)
+			p.Offline(false)
+			p.clock = p.clock.Add(2 * time.Minute)
+			p.dispatch(t)
+			run := p.now(t)
+			assert.Equal(t, []any{plays.PipelineStopped, tt.want}, []any{run.State, run.Reason})
+		})
+	}
 }
