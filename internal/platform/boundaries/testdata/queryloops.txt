@@ -20,7 +20,6 @@ internal/issuesync/sweep.go:Service.sweep 1 # GitHub's API, not the database: is
 internal/mcp/composite/workspaces.go:workspaceWithRoles 3 # reads only for the one workspace the call names; the loop finds it
 internal/platform/storage/invitations_repo.go:invitationGrantActions 1 # the roles one invitation grants in one workspace
 internal/platform/storage/invitations_repo.go:readInvitation 2 # the roles and workspaces one invitation grants
-internal/platform/storage/rehearse.go:pageCounts 1 # three pragmas
 internal/platform/storage/ticket_merges_repo.go:notMerged 1 # the two tickets of one merge
 internal/platform/storage/tickets_repo.go:TicketsRepo.ListByKey 1 # the tickets sharing one key across projects with the same prefix, a few
 internal/repository/parse_env.go:scanEnvKeys 1 # the git host's API, not the database: one file per .env example found
