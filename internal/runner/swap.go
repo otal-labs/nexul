@@ -126,6 +126,10 @@ func (e *ShellExecutor) swapIn(ctx context.Context, logs *logStream, next, old s
 	retired := old + "-old"
 	stream := logs.step(LogPhaseDeploy, "swap: "+next+" takes the name "+old)
 	if err := e.cmd(ctx, "", stream, "docker", "rename", old, retired); err != nil {
+		// Killed after Docker did it, the old container would serve under a name no gateway sends to.
+		cctx, cancel := cleanupCtx(ctx)
+		_ = e.cmd(cctx, "", discardLog, "docker", "rename", retired, old) //nolint:errcheck // no such container is the normal answer
+		cancel()
 		e.removeContainer(ctx, next)
 		return fmt.Errorf("swap %s: %w", old, err)
 	}

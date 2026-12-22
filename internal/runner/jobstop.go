@@ -8,10 +8,10 @@ import (
 )
 
 const (
-	// commandLimit is how long one command may take once the old version is down. The slowest healthy one is compose's `up`,
-	// its images pulled before: it waits on each depends_on in turn, and healthyTimeout grants a service five minutes, so
-	// this lets a chain of six be slow.
-	commandLimit = 6 * healthyTimeout
+	// commandLimit is how long one command may take once the old version is down. A healthy one can be slow: a compose too old
+	// for the pull before it pulls inside `up`, and `up` waits out a depends_on that runs a long migration. A second cancel
+	// frees a runner that hangs, so this is only for a machine nobody watches.
+	commandLimit = 3 * time.Hour
 	// cancelAgain is how soon after a cancel another is the same one: a double click, or an event delivered twice.
 	cancelAgain = 2 * time.Second
 

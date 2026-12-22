@@ -203,7 +203,7 @@ func TestJobStop_ACommandThatHangsPastTheSwitchEndsTheJob(t *testing.T) {
 		assert.Equal(t, commandLimit, time.Since(start))
 		out := stop.answer(Frame{Type: FrameDeployResult, ID: "d-1", Status: DeployStatusFailed, Error: err.Error()})
 		require.Len(t, out, 2)
-		assert.Contains(t, out[0].Log, "docker did not answer for 30m0s")
+		assert.Contains(t, out[0].Log, "docker did not answer for 3h0m0s")
 		assert.Contains(t, out[1].Error, "what serves is unknown until the machine's next report")
 	})
 }

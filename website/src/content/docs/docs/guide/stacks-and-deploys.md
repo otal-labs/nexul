@@ -46,7 +46,7 @@ A stack adopted by [importing what's already running](/docs/guide/runners/#impor
 
 A deploy also starts on every push to a branch that matches one of the stack's branch deploy rules (see below).
 
-**Cancel deploy** stops a deploy while the old version is still up, and the deploy ends as failed, cancelled. Once the old version has gone down for the new one, a cancel comes too late: the deploy finishes, shows whether the new version came up, and its log says that the cancel came too late. Cancel a second time to end it anyway, for example when Docker hangs: the deploy ends as failed, and which version serves is unknown until the machine's next report. A deploy whose Docker command gives no answer for 30 minutes at that point ends the same way by itself.
+**Cancel deploy** stops a deploy while the old version is still up, and the deploy ends as failed, cancelled. Once the old version has gone down for the new one, a cancel comes too late: the deploy finishes, shows whether the new version came up, and its log says that the cancel came too late. Cancel a second time to end it anyway, for example when Docker hangs: the deploy ends as failed, and which version serves is unknown until the machine's next report. A deploy whose Docker command gives no answer for three hours at that point ends the same way by itself.
 
 ### Deploys without downtime
 
