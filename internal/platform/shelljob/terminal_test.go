@@ -126,7 +126,8 @@ func TestTerminalRelay_TheViewersRequestEnds_ClosesBothSides(t *testing.T) {
 		require.NoError(t, <-done)
 		assert.True(t, f.runners["t1"].isClosed())
 		assert.True(t, viewer.isClosed())
-		assert.NotEqual(t, Succeeded, f.store.job("t1").Status)
+		assert.Equal(t, Cancelled, f.store.job("t1").Status)
+		assert.Equal(t, "access revoked", f.store.job("t1").Error)
 	})
 }
 

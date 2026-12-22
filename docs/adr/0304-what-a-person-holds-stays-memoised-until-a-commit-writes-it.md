@@ -45,8 +45,10 @@ Three things follow from an answer now outliving most commits.
   the frame is sent. A read that fails closes every socket: a browser reconnects and signs in again.
 
 Not covered: a doc frame still reads the doc's rule chain once per connected person, because that one read mixes
-where the doc lives with what the person holds. A session that reaches its expiry while its socket is open is closed
-at the next such commit, not at the moment it expires.
+where the doc lives with what the person holds.
+
+Amended by ADR 0331: every open socket, not only the live one, is asked again, and one whose session runs out is closed
+at that moment.
 
 Rejected: a time-based memo, which would let a person keep receiving frames for a while after losing access; and
 checking the account, session and token on every frame for every socket, which is the cost this decision removes.

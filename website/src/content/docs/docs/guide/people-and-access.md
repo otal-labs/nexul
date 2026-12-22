@@ -180,6 +180,8 @@ The **Public channels** tab is the Owner's. Every member sees a public channel, 
 
 A changed cell is outlined until you save, and the footer counts the changes, such as **3 changes**. The grid tabs save from their own footers (the role editor saves on its own), and the change reaches everyone at once: a project someone was just listed in shows up in their sidebar without a reload. Leaving the page with unsaved ticks asks first.
 
+Taking access away also closes what the person has open: a doc, ticket or note they are editing, a log they are following, and a terminal on a machine. Commands they have running on that machine stop too.
+
 ### After upgrading
 
 The release that made projects opt-in wiped every per-person permission, so right after upgrading no project lists anyone and only Owners see projects. An Owner's first visit to the workspace then opens **Who's in each project**: the Projects grid and the Public channels grid on one page, and one **Finish setup** that saves both, with a **Roles** tab beside it to review or change what the roles allow first. Until an Owner finishes, the sidebar offers Owners **Set up access** to get back to it, and members see **Projects being set up**; any page that would show a project tells them their projects are on their way, and chat works as usual. **Finish setup** works with projects left empty: they stay Owners only until you list someone. Afterwards the page is the workspace's Access page, which shows who finished the setup and when.

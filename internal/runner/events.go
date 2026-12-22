@@ -8,6 +8,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/shelljob"
 )
 
 // Topics the runner domain publishes onto the bus; deploy.requested is the inverse, consumed not published.
@@ -201,6 +202,7 @@ func (s *Service) HandleAccountClosed(ctx context.Context, ev eventbus.Event) er
 	if p.AccountID == "" {
 		return apperrs.Fatal(fmt.Errorf("%w: %s names no account", apperrs.ErrInvalid, ev.Topic))
 	}
+	s.stopShells(ctx, func(job shelljob.Job) bool { return job.RequesterID == p.AccountID }, "access revoked")
 	return s.RevokePersonalRunners(ctx, p.AccountID)
 }
 

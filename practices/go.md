@@ -49,6 +49,7 @@ internal/
     config/              # env-based config loading
     jsonx/               # the one JSON encoder for what clients read (section 16)
     live/                # the live socket hub and its per-socket send queues
+    opensocket/          # the one way a person's WebSocket opens, and what asks its check again
     paging/              # the offset and limit window a list call takes
     permissions/         # the permission table every actor is checked against
     shelljob/            # a shell job's record, input checks and the queue a computer's and a machine's jobs share
@@ -279,6 +280,11 @@ func CtxWithLogger(ctx context.Context, l *slog.Logger) context.Context {
   table adds it there; `TestLoopWrites_CoverEveryTableTheLoopsPassReads`
   fails until it does. A loop whose own writes no longer wake it reads again
   at once after a full batch, or a backlog waits out the fallback.
+- A person's WebSocket opens through `opensocket.Accept` behind `RequireWS`,
+  with the check it stays open under; the check runs again after a commit that
+  could change its answer (ADR 0331). An upgrade anywhere else fails
+  `boundaries/sockets_test.go`, because a socket nobody asks again outlives
+  the access that opened it.
 - A fan-out to many clients (the live hub, collab rooms) gives each client
   its own bounded send queue and writer goroutine. A full queue drops that
   client, which reconnects; it never blocks the publisher, because one

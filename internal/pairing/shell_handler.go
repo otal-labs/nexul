@@ -80,7 +80,11 @@ func (h *Handler) cancelCommand(w http.ResponseWriter, r *http.Request) {
 // it, live while it runs.
 func (h *Handler) CommandOutputSocket(w http.ResponseWriter, r *http.Request) {
 	userID, jobID := actorID(r), r.PathValue("jobID")
-	containerlog.ServeSocket(w, r, func(ctx context.Context, _ int, _ bool) (containerlog.Feed, error) {
+	may := func(ctx context.Context) error {
+		_, err := h.svc.GetShellJob(ctx, userID, jobID)
+		return err
+	}
+	containerlog.ServeSocket(w, r, may, func(ctx context.Context, _ int, _ bool) (containerlog.Feed, error) {
 		return h.svc.OpenShellOutput(ctx, userID, jobID)
 	})
 }
@@ -102,7 +106,8 @@ func (h *Handler) openTerminal(w http.ResponseWriter, r *http.Request) {
 // TerminalSocket carries a terminal the caller opened, until either end closes it.
 func (h *Handler) TerminalSocket(w http.ResponseWriter, r *http.Request) {
 	userID, jobID := actorID(r), r.PathValue("jobID")
-	shelljob.ServeTerminal(w, r, func(ctx context.Context, accept func() (shelljob.TerminalStream, error)) error {
+	may := func(ctx context.Context) error { return h.svc.mayUseTerminal(ctx, userID, jobID) }
+	shelljob.ServeTerminal(w, r, may, func(ctx context.Context, accept func() (shelljob.TerminalStream, error)) error {
 		return h.svc.AttachTerminal(ctx, userID, jobID, accept)
 	})
 }

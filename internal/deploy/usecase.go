@@ -78,6 +78,7 @@ type Service struct {
 	gatewayJoin GatewayJoin
 	logs        LogSource
 	gate        Gate
+	stackMoved  func()
 	now         func() time.Time
 	outages     OutageRepo
 	desk        TicketDesk
@@ -137,6 +138,9 @@ type Gate interface {
 
 // SetGate wires the permission check; unset, only the server's own calls pass.
 func (s *Service) SetGate(g Gate) { s.gate = g }
+
+// SetStackMoved wires what runs once a stack has changed project, where other rules decide who reads it.
+func (s *Service) SetStackMoved(moved func()) { s.stackMoved = moved }
 
 // requireIn checks action where a stack lives: its project's workspace, or any workspace for one outside every
 // project, the instance's own gateways (ADR 0079).
@@ -689,6 +693,9 @@ func (s *Service) UpdateStack(ctx context.Context, stack Stack) (*Stack, error) 
 	}
 	if err := s.stacks.Update(ctx, &stack, evt); err != nil {
 		return nil, fmt.Errorf("update stack %s: %w", stack.ID, err)
+	}
+	if s.stackMoved != nil && stack.ProjectID != existing.ProjectID {
+		s.stackMoved()
 	}
 	return &stack, nil
 }

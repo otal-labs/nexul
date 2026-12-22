@@ -1,6 +1,7 @@
 package pairing
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/opensocket"
 )
 
 // Handler adapts the pairing use-cases to the HTTP/JSON gateway (ADR 0019).
@@ -146,12 +148,21 @@ func (h *Handler) runnerLogs(w http.ResponseWriter, r *http.Request) {
 
 // RunnerLogsSocket serves the live tail of a computer's runner's own log to its owner or a person its share lets read logs.
 func (h *Handler) RunnerLogsSocket(w http.ResponseWriter, r *http.Request) {
-	containerlog.ServeSocket(w, r, h.svc.runnerLogOpener(actorID(r), r.PathValue("id")))
+	containerlog.ServeSocket(w, r, h.mayReadLogs(r), h.svc.runnerLogOpener(actorID(r), r.PathValue("id")))
 }
 
 // ContainerLogsSocket serves one container's live tail to its computer's owner or a person its share lets read logs; closing it stops docker logs there.
 func (h *Handler) ContainerLogsSocket(w http.ResponseWriter, r *http.Request) {
-	containerlog.ServeSocket(w, r, h.svc.containerLogOpener(actorID(r), r.PathValue("id"), r.PathValue("name")))
+	containerlog.ServeSocket(w, r, h.mayReadLogs(r), h.svc.containerLogOpener(actorID(r), r.PathValue("id"), r.PathValue("name")))
+}
+
+// mayReadLogs is the check a log tail of the request's computer stays open under.
+func (h *Handler) mayReadLogs(r *http.Request) opensocket.Check {
+	userID, computerID := actorID(r), r.PathValue("id")
+	return func(ctx context.Context) error {
+		_, err := h.svc.logsComputer(ctx, userID, computerID)
+		return err
+	}
 }
 
 func (h *Handler) getSetup(w http.ResponseWriter, r *http.Request) {

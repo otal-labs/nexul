@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/opensocket"
 )
 
 // Terminal limits (ADR 0212).
@@ -55,12 +56,19 @@ type TerminalStream interface {
 	Close()
 }
 
+// SocketConn is what a TerminalStream needs of a WebSocket, a runner's or a held one.
+type SocketConn interface {
+	Read(ctx context.Context) (websocket.MessageType, []byte, error)
+	Write(ctx context.Context, typ websocket.MessageType, p []byte) error
+	CloseNow() error
+}
+
 // WebSocketStream is a TerminalStream over a WebSocket; Close drops it at once.
-func WebSocketStream(conn *websocket.Conn) TerminalStream {
+func WebSocketStream(conn SocketConn) TerminalStream {
 	return wsStream{conn}
 }
 
-type wsStream struct{ conn *websocket.Conn }
+type wsStream struct{ conn SocketConn }
 
 func (s wsStream) Read(ctx context.Context) (websocket.MessageType, []byte, error) {
 	return s.conn.Read(ctx)
@@ -167,7 +175,8 @@ func (t *Terminals) Attach(ctx context.Context, jobID, userID string, accept fun
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	term.cancel = cancel
 	t.mu.Unlock()
-	// The relay keeps its own context, but a request ended from outside, its sign-in revoked, takes the terminal with it.
+	// The relay keeps its own context, but a request ended from outside, its person signed out or refused, takes the
+	// terminal with it.
 	defer context.AfterFunc(request, func() {
 		defer logging.Recover(nil, "terminal request ended")
 		cancel()
@@ -177,13 +186,13 @@ func (t *Terminals) Attach(ctx context.Context, jobID, userID string, accept fun
 		t.Cancel(jobID, "the terminal could not be opened in the browser")
 		return nil
 	}
-	t.relay(ctx, term, viewer)
+	t.relay(ctx, request, term, viewer)
 	return nil
 }
 
 // relay copies the runner's bytes to the viewer, keeping the last MaxOutput of them, and the viewer's keys and sizes to
-// the runner, until either side ends; then it records how the terminal ended.
-func (t *Terminals) relay(ctx context.Context, term *terminal, viewer TerminalStream) {
+// the runner, until either side ends; then it records how the terminal ended, revoked when the viewer's request ended.
+func (t *Terminals) relay(ctx, request context.Context, term *terminal, viewer TerminalStream) {
 	defer term.cancel()
 	var (
 		out       tail
@@ -233,6 +242,9 @@ func (t *Terminals) relay(ctx context.Context, term *terminal, viewer TerminalSt
 	t.mu.Lock()
 	why := term.why
 	t.mu.Unlock()
+	if why == "" && request.Err() != nil {
+		why = "access revoked"
+	}
 	t.finish(term.job, terminalEnd(exit, why, viewerEnd), &out, true)
 }
 
@@ -357,12 +369,13 @@ func (t *tail) write(p []byte) {
 	}
 }
 
-// ServeTerminal attaches the request's WebSocket to a terminal through attach; a refusal answers before the upgrade.
-func ServeTerminal(w http.ResponseWriter, r *http.Request, attach func(ctx context.Context, accept func() (TerminalStream, error)) error) {
+// ServeTerminal attaches the request's WebSocket to a terminal through attach, for as long as may lets its person hold
+// it; a refusal answers before the upgrade.
+func ServeTerminal(w http.ResponseWriter, r *http.Request, may opensocket.Check, attach func(ctx context.Context, accept func() (TerminalStream, error)) error) {
 	accepted := false
 	err := attach(r.Context(), func() (TerminalStream, error) {
 		accepted = true
-		conn, err := websocket.Accept(w, r, nil)
+		conn, err := opensocket.Accept(w, r, may)
 		if err != nil {
 			return nil, err
 		}

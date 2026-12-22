@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/opensocket/opensockettest"
 )
 
 // fakeFeed hands out its batches one per Next, then ends with end; closed records the viewer leaving.
@@ -122,7 +123,9 @@ func TestServeSnapshot(t *testing.T) {
 func TestServeSocket(t *testing.T) {
 	t.Parallel()
 	serve := func(t *testing.T, open Open) string {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { ServeSocket(w, r, open) }))
+		srv := httptest.NewServer(opensockettest.Hold(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ServeSocket(w, r, func(context.Context) error { return nil }, open)
+		})))
 		t.Cleanup(srv.Close)
 		return "ws" + strings.TrimPrefix(srv.URL, "http")
 	}

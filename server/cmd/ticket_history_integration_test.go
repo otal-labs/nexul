@@ -12,6 +12,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/collab"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/opensocket/opensockettest"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
@@ -101,7 +102,7 @@ func TestTicketRestore_SavesTheOpenSittingBeforeTheRestoreReplacesTheRoom(t *tes
 	mux.Handle("GET /ws/collab/tickets/{id}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.ticketsHub.ServeHTTP(w, r.WithContext(identity.WithActor(r.Context(), identity.Actor{ID: r.URL.Query().Get("as")})))
 	}))
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewServer(opensockettest.Hold(mux))
 	t.Cleanup(srv.Close)
 	editor := dialTicket(t, srv, ticket.ID, uWriter, "edit")
 	init := readCollab(t, editor)

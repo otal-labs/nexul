@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 // MachineShellJobs records the commands run on machines' runners.
@@ -193,12 +194,66 @@ func (s *Service) SetMachineShell(ctx context.Context, machineID string, enabled
 		return nil, err
 	}
 	if !enabled {
-		match := func(job shelljob.Job) bool { return job.MachineID == machineID }
-		why := "commands from Nexul were turned off for this machine"
-		s.shellQueue.CancelWhere(ctx, match, why)
-		s.terminals.CancelWhere(match, why)
+		s.stopShells(ctx, func(job shelljob.Job) bool { return job.MachineID == machineID }, "commands from Nexul were turned off for this machine")
 	}
 	return s.machines.Get(ctx, machineID)
+}
+
+// shellAccessRetry is how soon a check of Run commands that could not be read is made again.
+const shellAccessRetry = 5 * time.Second
+
+// stopShells stops the live commands and terminals on machines that match picks, saying why.
+func (s *Service) stopShells(ctx context.Context, match func(shelljob.Job) bool, why string) {
+	if s.shellQueue == nil {
+		return
+	}
+	s.shellQueue.CancelWhere(ctx, match, why)
+	s.terminals.CancelWhere(match, why)
+}
+
+// RunShellAccess stops what a person runs on a machine once they no longer hold Run commands there, as a computer's
+// share does. It asks after each commit changed announces, until ctx ends, and reads nothing while no command runs.
+func (s *Service) RunShellAccess(ctx context.Context, changed func() <-chan struct{}) {
+	for {
+		next := changed()
+		wait := time.Duration(-1)
+		if !s.stopRefusedShells(ctx) {
+			wait = shellAccessRetry
+		}
+		if !wake.Sleep(ctx, wait, next) {
+			return
+		}
+	}
+}
+
+// stopRefusedShells reports false when a check could not be read: that stops nothing, since the person may well still
+// hold Run commands, and is asked again.
+func (s *Service) stopRefusedShells(ctx context.Context) bool {
+	if s.shellQueue == nil {
+		return true
+	}
+	type hold struct{ requester, machine string }
+	ran := map[hold][]string{}
+	note := func(job shelljob.Job) bool {
+		h := hold{job.RequesterID, job.MachineID}
+		ran[h] = append(ran[h], job.ID)
+		return false
+	}
+	s.shellQueue.Matching(note)
+	s.terminals.Matching(note)
+	answered := true
+	for h, jobs := range ran {
+		end, ok := machineRunners{s}.StillAllowed(ctx, shelljob.Job{RequesterID: h.requester, MachineID: h.machine})
+		if end.Status == shelljob.Failed {
+			answered = false
+		}
+		if ok || end.Status == shelljob.Failed {
+			continue
+		}
+		// Only what ran before the read: a newer rule may allow what started since.
+		s.stopShells(ctx, func(job shelljob.Job) bool { return slices.Contains(jobs, job.ID) }, end.Error)
+	}
+	return answered
 }
 
 // machineRunners hands queued commands to their machines' runners.

@@ -13,8 +13,10 @@ import (
 
 	"github.com/coder/websocket"
 
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/opensocket"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -82,12 +84,14 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	allowed, err := h.access.Can(r.Context(), actor.ID, docID, action)
-	if err != nil || !allowed {
-		// Fail closed: a broken checker denies, never allows (the same rule the docs use-case layer applies).
-		h.log.Warn("collab join denied", "doc", docID, "user", actor.ID, "mode", mode, "error", err)
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
+	may := func(ctx context.Context) error {
+		allowed, err := h.access.Can(ctx, actor.ID, docID, action)
+		if err != nil || !allowed {
+			// Fail closed: a broken checker denies, never allows (the same rule the docs use-case layer applies).
+			h.log.Warn("collab denied", "doc", docID, "user", actor.ID, "mode", mode, "error", err)
+			return fmt.Errorf("%w: room %s", apperrs.ErrForbidden, docID)
+		}
+		return nil
 	}
 	if gate, ok := h.writer.(EditGate); ok && mode == ModeEdit {
 		if err := gate.RefuseEdit(r.Context(), docID); err != nil {
@@ -97,9 +101,9 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	conn, err := websocket.Accept(w, r, nil)
+	conn, err := opensocket.Accept(w, r, may)
 	if err != nil {
-		h.log.Warn("collab ws upgrade failed", "error", err)
+		h.log.Warn("collab socket not opened", "error", err)
 		return
 	}
 	conn.SetReadLimit(MaxFrameBytes)
@@ -144,7 +148,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // pump writes until the connection's request ends or a write fails, then closes done so blocking session sends give
 // up on the peer; a failed write also closes the connection.
-func (h *Hub) pump(ctx context.Context, c *client, conn *websocket.Conn, s *session) {
+func (h *Hub) pump(ctx context.Context, c *client, conn *opensocket.Conn, s *session) {
 	for {
 		var data []byte
 		select {
@@ -163,10 +167,8 @@ func (h *Hub) pump(ctx context.Context, c *client, conn *websocket.Conn, s *sess
 	}
 }
 
-func writeFrame(conn *websocket.Conn, data []byte) error {
-	ctx, cancel := context.WithTimeout(context.Background(), WriteTimeout)
-	defer cancel()
-	return conn.Write(ctx, websocket.MessageText, data)
+func writeFrame(conn *opensocket.Conn, data []byte) error {
+	return conn.WriteWithin(context.Background(), WriteTimeout, websocket.MessageText, data)
 }
 
 // dispatch routes one inbound frame; malformed frames are dropped with a log rather than killing the session.

@@ -9,6 +9,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/opensocket"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
 )
@@ -90,9 +91,17 @@ func (h *HTTPHandler) setShell(w http.ResponseWriter, r *http.Request) {
 // holding Run commands on the machine.
 func (h *HTTPHandler) CommandOutputSocket(w http.ResponseWriter, r *http.Request) {
 	jobID := r.PathValue("jobID")
-	containerlog.ServeSocket(w, r, func(ctx context.Context, _ int, _ bool) (containerlog.Feed, error) {
+	containerlog.ServeSocket(w, r, h.mayUseJob(jobID), func(ctx context.Context, _ int, _ bool) (containerlog.Feed, error) {
 		return h.svc.OpenShellOutput(ctx, jobID)
 	})
+}
+
+// mayUseJob is the check a socket on a machine's job stays open under: Run commands on its machine.
+func (h *HTTPHandler) mayUseJob(jobID string) opensocket.Check {
+	return func(ctx context.Context) error {
+		_, err := h.svc.GetShellJob(ctx, jobID)
+		return err
+	}
 }
 
 func (h *HTTPHandler) openTerminal(w http.ResponseWriter, r *http.Request) {
@@ -112,7 +121,7 @@ func (h *HTTPHandler) openTerminal(w http.ResponseWriter, r *http.Request) {
 // TerminalSocket carries a terminal on a machine's runner that the caller opened, until either end closes it.
 func (h *HTTPHandler) TerminalSocket(w http.ResponseWriter, r *http.Request) {
 	jobID := r.PathValue("jobID")
-	shelljob.ServeTerminal(w, r, func(ctx context.Context, accept func() (shelljob.TerminalStream, error)) error {
+	shelljob.ServeTerminal(w, r, h.mayUseJob(jobID), func(ctx context.Context, accept func() (shelljob.TerminalStream, error)) error {
 		return h.svc.AttachTerminal(ctx, jobID, accept)
 	})
 }

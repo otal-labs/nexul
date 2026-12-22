@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
 // Handler adapts the deploy use-cases to the HTTP/JSON gateway (ADR 0019).
@@ -72,7 +74,12 @@ func (h *Handler) serviceLogs(w http.ResponseWriter, r *http.Request) {
 
 // LogsSocket serves one viewer's live tail; closing the socket stops `docker logs` on the runner (ADR 0091).
 func (h *Handler) LogsSocket(w http.ResponseWriter, r *http.Request) {
-	containerlog.ServeSocket(w, r, h.svc.serviceLogOpener(r.PathValue("id"), r.PathValue("name")))
+	stackID := r.PathValue("id")
+	may := func(ctx context.Context) error {
+		_, err := h.svc.loadStack(ctx, stackID, permissions.StacksLogs)
+		return err
+	}
+	containerlog.ServeSocket(w, r, may, h.svc.serviceLogOpener(stackID, r.PathValue("name")))
 }
 
 func (h *Handler) deploy(w http.ResponseWriter, r *http.Request) {

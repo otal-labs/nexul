@@ -15,10 +15,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/coder/websocket"
-	"github.com/coder/websocket/wsjson"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/jsonx"
+	"github.com/otal-labs/nexul/internal/platform/opensocket"
 )
 
 // DefaultTail is how many lines a read starts from when the caller names none.
@@ -136,9 +137,9 @@ func ServeSnapshot(w http.ResponseWriter, r *http.Request, open Open, what strin
 	httpx.WriteJSON(w, http.StatusOK, Lines{Lines: lines})
 }
 
-// ServeSocket serves one viewer's live tail; a refusal answers before the upgrade, and closing the socket stops the
-// stream on the runner.
-func ServeSocket(w http.ResponseWriter, r *http.Request, open Open) {
+// ServeSocket serves one viewer's live tail for as long as may lets them read it; a refusal answers before the upgrade,
+// and closing the socket stops the stream on the runner.
+func ServeSocket(w http.ResponseWriter, r *http.Request, may opensocket.Check, open Open) {
 	tail, err := Tail(r)
 	if err != nil {
 		httpx.WriteError(w, err)
@@ -150,7 +151,7 @@ func ServeSocket(w http.ResponseWriter, r *http.Request, open Open) {
 		return
 	}
 	defer feed.Close()
-	conn, err := websocket.Accept(w, r, nil)
+	conn, err := opensocket.Accept(w, r, may)
 	if err != nil {
 		return
 	}
@@ -161,10 +162,12 @@ func ServeSocket(w http.ResponseWriter, r *http.Request, open Open) {
 			closeSocket(conn, err)
 			return
 		}
-		writeCtx, cancel := context.WithTimeout(ctx, writeTimeout)
-		err = wsjson.Write(writeCtx, conn, Lines{Lines: lines})
-		cancel()
+		data, err := jsonx.Marshal(Lines{Lines: lines})
 		if err != nil {
+			closeSocket(conn, err)
+			return
+		}
+		if err := conn.WriteWithin(ctx, writeTimeout, websocket.MessageText, data); err != nil {
 			_ = conn.CloseNow() //nolint:errcheck // the viewer is gone or stuck; nothing is left to tell it
 			return
 		}
@@ -172,7 +175,7 @@ func ServeSocket(w http.ResponseWriter, r *http.Request, open Open) {
 }
 
 // closeSocket tells the viewer why its stream ended; a close frame's reason is capped at 123 bytes.
-func closeSocket(conn *websocket.Conn, err error) {
+func closeSocket(conn *opensocket.Conn, err error) {
 	if errors.Is(err, io.EOF) {
 		_ = conn.Close(websocket.StatusNormalClosure, "the stream ended") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 		return
