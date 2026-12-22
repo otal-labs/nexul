@@ -205,8 +205,7 @@ func MCPTools(svc MCPServices) []mcptool.Tool {
 			"Changes an automation's code, secrets or config values, switches it on or off, moves it to another automations host, or "+
 				"revokes its token, in its own workspace only. Fields apply in "+
 				"the order set_secrets, delete_secrets, push_version, activate_version, config_values, enabled, host_id, revoke_token; it stops at the first failure and the error says "+
-				"which already took effect. Needs automations:write in its workspace, and Deploy to on the "+
-				"host's machine to move it to a host.",
+				"which already took effect. Needs automations:write in its workspace.",
 			mcptool.Hints{Local: true},
 			func(ctx context.Context, in automationUpdateIn) (any, error) {
 				if in.DryRun != nil {
