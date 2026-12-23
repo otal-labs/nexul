@@ -45,7 +45,9 @@ type Credential struct {
 	GrantedBy string
 	// GrantedByLogin is GrantedBy's login, filled by a read.
 	GrantedByLogin string
-	Rights         []permissions.Action
+	// GiverClosed is GrantedBy's account not being active, while which every token is refused; filled by a read.
+	GiverClosed bool
+	Rights      []permissions.Action
 	// ConversationID is the one channel channels:post reaches.
 	ConversationID string
 	UpdatedAt      time.Time
@@ -76,7 +78,9 @@ type CredentialView struct {
 	Rights         []permissions.Action `json:"rights"`
 	ConversationID string               `json:"conversation_id,omitempty"`
 	GrantedBy      string               `json:"granted_by,omitempty"`
-	UpdatedAt      *time.Time           `json:"updated_at,omitempty"`
+	// GiverClosed is that GrantedBy's account is disabled or removed, so the tokens are refused until someone else gives the access.
+	GiverClosed bool       `json:"giver_closed,omitempty"`
+	UpdatedAt   *time.Time `json:"updated_at,omitempty"`
 	// Tokens are the live ones, newest first: none before the next deploy, two while one swaps containers.
 	Tokens []CredentialToken `json:"tokens"`
 	// DeploysHidden is that the reader may not read the stack's deploys, so no token names its own.
@@ -146,7 +150,7 @@ func (s *Service) credentialView(ctx context.Context, stack *Stack) (*Credential
 		}
 	}
 	return &CredentialView{Enabled: true, Variable: CredentialVariable, Rights: c.Rights, ConversationID: c.ConversationID,
-		GrantedBy: c.GrantedByLogin, UpdatedAt: &c.UpdatedAt, Tokens: tokens, DeploysHidden: !reads}, nil
+		GrantedBy: c.GrantedByLogin, GiverClosed: c.GiverClosed, UpdatedAt: &c.UpdatedAt, Tokens: tokens, DeploysHidden: !reads}, nil
 }
 
 // SaveCredential gives a stack rights in its own project, or changes them, for the person on own: they need stacks:write

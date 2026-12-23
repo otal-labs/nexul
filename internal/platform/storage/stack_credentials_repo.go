@@ -33,7 +33,7 @@ func (r *StackCredentialsRepo) Get(ctx context.Context, stackID string) (*deploy
 	if err != nil {
 		return nil, fmt.Errorf("read rights of stack %s: %w", stackID, err)
 	}
-	return &deploy.Credential{StackID: c.StackID, ProjectID: c.ProjectID, GrantedBy: c.GrantedBy, GrantedByLogin: row.GranterLogin,
+	return &deploy.Credential{StackID: c.StackID, ProjectID: c.ProjectID, GrantedBy: c.GrantedBy, GrantedByLogin: row.GranterLogin, GiverClosed: row.GranterClosed != 0,
 		Rights: rights, ConversationID: c.ConversationID, UpdatedAt: time.Unix(c.UpdatedAt, 0).UTC()}, nil
 }
 

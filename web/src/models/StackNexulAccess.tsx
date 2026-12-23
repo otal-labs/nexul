@@ -15,6 +15,8 @@ export interface StackNexulAccess {
   rights: StackNexulRight[];
   conversation_id?: string;
   granted_by?: string;
+  // Their account is disabled or removed, so every token is refused until somebody else gives the access.
+  giver_closed?: boolean;
   // The live tokens: none before the next deploy, two while a deploy swaps containers.
   tokens: StackNexulToken[];
 }

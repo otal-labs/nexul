@@ -54,3 +54,10 @@ it("ends the access when its last right goes off", async () => {
   expect(mocks.delete).toHaveBeenCalledWith("/api/stacks/s-1/nexul-access");
   expect(mocks.put).not.toHaveBeenCalled();
 });
+
+it("says that nothing works while the account that gave the access is closed", async () => {
+  const token = { id: "k-1", created_at: "2026-12-22T10:00:00Z", last_used_at: null };
+  renderCard({ ...off, enabled: true, rights: ["docs:read"], granted_by: "alice", giver_closed: true, tokens: [token] });
+  expect(await screen.findByText(/Stopped: alice has no active account/)).toBeInTheDocument();
+  expect(screen.queryByText(/never more than they may do/)).toBeNull();
+});
