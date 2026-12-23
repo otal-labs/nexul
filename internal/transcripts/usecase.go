@@ -22,6 +22,8 @@ import (
 // Seat is the note taker's place in one call, which hears nobody it was not told to.
 type Seat interface {
 	RoomSID() string
+	// Lost says the seat's connection dropped and it has seen nobody in the room since.
+	Lost() bool
 	People() []notetaker.Person
 	Hear(connection string, on bool)
 	Close()
@@ -73,6 +75,8 @@ type Secrets interface {
 	Read(ctx context.Context, stored string) (string, error)
 	// Value may answer from a recent read.
 	Value(ctx context.Context, stored string) (string, error)
+	// Refresh reads the value a service refused again; false when there is no other.
+	Refresh(ctx context.Context, stale string) (string, bool)
 }
 
 // Config wires the domain's seams (ADR 0017).
@@ -287,36 +291,43 @@ func (s *Service) OptOut(own identity.OwnDevice, conversationID string) (State, 
 }
 
 // goOn has notes switched on in room keep the opt-outs of the notes just before them when those ended while the call went
-// on: a LiveKit server that restarted has the same call in another room, and a seat it lost never saw that one.
+// on: a LiveKit server that restarted has the same call in another room, and a seat it lost never saw that one. A deleted
+// transcript leaves its opt-outs, whose time then says when its notes ended.
 func (s *Service) goOn(ctx context.Context, conversationID, room string) error {
 	t, err := s.repo.Newest(ctx, conversationID)
-	if errors.Is(err, apperrs.ErrNotFound) {
-		return nil
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
 		return err
 	}
-	if t.EndedAt != nil && (t.EndReason == EndCallOver || s.now().Sub(*t.EndedAt) > lateOptOut) {
+	out, at, err := s.repo.NewestOptOut(ctx, conversationID)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return err
+	}
+	over := t.EndedAt != nil && t.EndReason == EndCallOver
+	if t.RoomSID != "" && !over && (t.EndedAt == nil || s.now().Sub(*t.EndedAt) <= lateOptOut) {
+		if err := s.moveRoom(ctx, conversationID, t.RoomSID, room); err != nil {
+			return err
+		}
+	}
+	if out == "" || out == t.RoomSID && over || s.now().Sub(at) > lateOptOut {
 		return nil
 	}
-	return s.moveRoom(ctx, conversationID, room)
+	return s.moveRoom(ctx, conversationID, out, room)
 }
 
-// moveRoom has everything of the call's last room follow it to another: its opt-outs hold there, and one made there
-// reaches the transcripts from before.
-func (s *Service) moveRoom(ctx context.Context, conversationID, to string) error {
+// moveRoom has everything of a call's room follow it to another: its opt-outs hold there, and one made there reaches the
+// transcripts from before.
+func (s *Service) moveRoom(ctx context.Context, conversationID, from, to string) error {
+	if from == to {
+		return nil
+	}
 	s.optOuts.Lock()
 	defer s.optOuts.Unlock()
-	t, err := s.repo.Newest(ctx, conversationID)
-	if err != nil || t.RoomSID == to {
-		return err
-	}
-	if err := s.repo.MoveRoom(ctx, conversationID, t.RoomSID, to); err != nil {
+	if err := s.repo.MoveRoom(ctx, conversationID, from, to); err != nil {
 		return err
 	}
 	for _, ses := range s.sessionsOf(conversationID) {
 		ses.mu.Lock()
-		if ses.t.RoomSID == t.RoomSID {
+		if ses.t.RoomSID == from {
 			ses.t.RoomSID = to
 		}
 		ses.mu.Unlock()

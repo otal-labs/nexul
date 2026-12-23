@@ -147,12 +147,20 @@ func (r *CallTranscriptsRepo) CutOff(ctx context.Context, at time.Time, reason s
 
 func (r *CallTranscriptsRepo) Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).DeleteCallTranscript(ctx, id)
+		q := r.q.WithTx(tx)
+		row, err := q.GetCallTranscript(ctx, id)
 		if err != nil {
-			return fmt.Errorf("delete call transcript %s: %w", id, err)
+			return fmt.Errorf("delete call transcript %s: %w", id, notFoundIfNoRows(err))
 		}
-		if n == 0 {
-			return fmt.Errorf("delete call transcript %s: %w", id, notFoundIfNoRows(sql.ErrNoRows))
+		// Without the transcript, its opt-outs are what still says when its notes ended while the call went on.
+		if row.EndedAt.Valid && row.EndReason != transcripts.EndCallOver {
+			err := q.DateCallOptOuts(ctx, sqlcgen.DateCallOptOutsParams{At: row.EndedAt.Int64, ConversationID: row.ConversationID, RoomSid: row.RoomSid})
+			if err != nil {
+				return fmt.Errorf("date the opt-outs of call transcript %s: %w", id, err)
+			}
+		}
+		if err := q.DeleteCallTranscript(ctx, id); err != nil {
+			return fmt.Errorf("delete call transcript %s: %w", id, err)
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})
@@ -227,6 +235,14 @@ func (r *CallTranscriptsRepo) MoveRoom(ctx context.Context, conversationID, from
 		}
 		return nil
 	})
+}
+
+func (r *CallTranscriptsRepo) NewestOptOut(ctx context.Context, conversationID string) (string, time.Time, error) {
+	row, err := r.q.NewestCallOptOut(ctx, conversationID)
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("get the newest call opt-out of %s: %w", conversationID, notFoundIfNoRows(err))
+	}
+	return row.RoomSid, time.Unix(row.CreatedAt, 0).UTC(), nil
 }
 
 func (r *CallTranscriptsRepo) OptedOut(ctx context.Context, roomSID string) ([]string, error) {

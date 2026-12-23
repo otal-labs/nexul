@@ -40,6 +40,9 @@ type Repo interface {
 	OptOut(ctx context.Context, conversationID, roomSID, userID string, at time.Time) error
 	// MoveRoom has a conversation's transcripts and opt-outs of one room be of another, both or neither.
 	MoveRoom(ctx context.Context, conversationID, from, to string) error
+	// NewestOptOut is the room of a conversation's last opt-out and when that was, or when the notes it was made in ended
+	// if their transcript was deleted; ErrNotFound without one.
+	NewestOptOut(ctx context.Context, conversationID string) (roomSID string, at time.Time, err error)
 	// OptedOut lists who left themselves out of the room's notes.
 	OptedOut(ctx context.Context, roomSID string) ([]string, error)
 

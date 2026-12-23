@@ -138,7 +138,7 @@ Someone in a voice channel's call or a huddle can press **Take notes**, and what
 Everyone in the call sees a notice at the top of every page for as long as notes are on. It names the address the sound goes to and who will be able to read the text.
 
 - **You are included unless you opt out.** Nothing you say is sent for the first 15 seconds after you see the notice, also when you join later or reload the page. While something covers the notice, or the page is in the background, those seconds don't start. In full screen the notice sits at the bottom of the shared screen.
-- **Leave me out** takes effect at once and holds for the rest of the call, even if notes are switched off and on again. What was already written down of you in this call is deleted.
+- **Leave me out** takes effect at once and holds for the rest of the call, even if notes are switched off and on again. One exception: if your LiveKit server restarts more than ten minutes after notes were switched off, it counts as a new call, so press it again when notes go back on. What was already written down of you in this call is deleted.
 - **Stop notes** ends them for everyone. Anyone in the call can press it.
 - People on the phone app, or on a page that was open before your instance was updated, can't see the notice, so they are never written down.
 - Only microphones are heard, never the sound of a shared screen. Sound is not kept, not even when something fails.

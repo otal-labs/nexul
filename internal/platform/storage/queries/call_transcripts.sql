@@ -29,7 +29,7 @@ SELECT * FROM call_transcripts WHERE ready_at IS NULL;
 UPDATE call_transcripts SET ended_at = COALESCE(ended_at, sqlc.arg(at)), ready_at = sqlc.arg(at),
     end_reason = CASE WHEN end_reason = '' THEN sqlc.arg(reason) ELSE end_reason END WHERE id = sqlc.arg(id);
 
--- name: DeleteCallTranscript :execrows
+-- name: DeleteCallTranscript :exec
 DELETE FROM call_transcripts WHERE id = ?;
 
 -- name: PurgeCallTranscripts :execrows
@@ -71,10 +71,13 @@ DELETE FROM call_transcript_lines WHERE user_id = sqlc.arg(user_id)
 UPDATE call_transcripts SET room_sid = sqlc.arg(to_room) WHERE conversation_id = sqlc.arg(conversation_id) AND room_sid = sqlc.arg(from_room);
 
 -- name: MoveCallOptOuts :exec
-INSERT INTO call_opt_outs (room_sid, user_id, conversation_id, created_at)
-SELECT sqlc.arg(to_room), o.user_id, o.conversation_id, o.created_at FROM call_opt_outs o
-WHERE o.conversation_id = sqlc.arg(conversation_id) AND o.room_sid = sqlc.arg(from_room)
-ON CONFLICT DO NOTHING;
+UPDATE OR REPLACE call_opt_outs SET room_sid = sqlc.arg(to_room) WHERE conversation_id = sqlc.arg(conversation_id) AND room_sid = sqlc.arg(from_room);
+
+-- name: NewestCallOptOut :one
+SELECT room_sid, created_at FROM call_opt_outs WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1;
+
+-- name: DateCallOptOuts :exec
+UPDATE call_opt_outs SET created_at = sqlc.arg(at) WHERE conversation_id = sqlc.arg(conversation_id) AND room_sid = sqlc.arg(room_sid) AND created_at < sqlc.arg(at);
 
 -- name: ListCallOptOuts :many
 SELECT user_id FROM call_opt_outs WHERE room_sid = ?;

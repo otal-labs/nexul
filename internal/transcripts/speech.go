@@ -135,6 +135,8 @@ func (s *Service) RemoveSpeech(own identity.OwnDevice) error {
 	if err := s.requireOwner(own.Context()); err != nil {
 		return err
 	}
+	s.savingSpeech.Lock()
+	defer s.savingSpeech.Unlock()
 	return s.saveSpeech(own.Context(), SpeechService{})
 }
 
@@ -182,13 +184,24 @@ func (s *Service) trySpeech(ctx context.Context, p modelservice.Patch) (SpeechSe
 
 var errKeyUnread = errors.New("the key could not be read from its secrets manager")
 
-// hear turns one stretch into text at st, whose key is read as it is needed, so one its manager changed mid-call is found.
+// hear turns one stretch into text at st. A key the address refuses is read from its manager again, which may have
+// changed it mid-call.
 func (s *Service) hear(ctx context.Context, st SpeechService, ogg []byte) (string, error) {
 	key, err := s.secrets.Value(ctx, st.Key)
 	if err != nil {
 		return "", apperrs.Retryable(errKeyUnread)
 	}
 	st.Key = key
+	text, err := s.speech.Transcribe(ctx, st, ogg)
+	var f *modelservice.Failure
+	if !errors.As(err, &f) || f.Status != http.StatusUnauthorized {
+		return text, err
+	}
+	fresh, ok := s.secrets.Refresh(ctx, key)
+	if !ok {
+		return text, err
+	}
+	st.Key = fresh
 	return s.speech.Transcribe(ctx, st, ogg)
 }
 

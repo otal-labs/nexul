@@ -27,7 +27,7 @@ Decision:
 - **A LiveKit server that restarts gives the same call another room.** What the old room held follows it in one write:
   opt-outs hold in the new one, and one made there reaches the transcripts from before. That happens when the note taker
   finds itself in the new room, and otherwise when notes are switched on within ten minutes of notes that ended before the
-  call was over. A new call that starts so soon after keeps the opt-outs too, since the two can't be told apart and
+  call was over; the opt-outs of a deleted transcript keep when its notes ended. A new call that starts so soon after keeps the opt-outs too, since the two can't be told apart and
   leaving someone out is the safe side. A LiveKit restart more than ten minutes after notes went off is not noticed, and
   whoever opted out before it opts out again.
 - **The transcript counts who is left out, and names nobody.** `left_out` is how many people were in the call without

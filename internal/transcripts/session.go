@@ -33,6 +33,9 @@ const (
 	retryAfter  = 2 * time.Second
 	// drainFor is how long the last stretches may take to come back once notes ended.
 	drainFor = 90 * time.Second
+	// emptyFor is how long a call stays empty before it is over: a LiveKit server that stops sends people out one by one,
+	// the note taker perhaps last.
+	emptyFor = 5 * time.Second
 )
 
 // speaker is one person in the call. Only on lets their sound in, and only include sets it.
@@ -104,7 +107,8 @@ func (s *session) person(userID string) *speaker {
 	return p
 }
 
-// sync takes in who is in the room now, and ends the notes when nobody is.
+// sync takes in who is in the room now, and ends the notes when nobody is: at once when the seat came back to an empty
+// room, which says nothing of the call.
 func (s *session) sync() {
 	s.mu.Lock()
 	if s.ended || s.seat == nil {
@@ -117,12 +121,34 @@ func (s *session) sync() {
 		return
 	}
 	s.syncLocked()
-	empty := true
-	for _, p := range s.people {
-		empty = empty && p.connection == ""
-	}
+	empty, lost := s.emptyLocked(), s.seat.Lost()
 	s.mu.Unlock()
-	if empty {
+	switch {
+	case empty && lost:
+		s.finish(EndConnection, false)
+	case empty:
+		time.AfterFunc(emptyFor, func() {
+			defer logging.Recover(s.svc.log, "transcripts.emptied")
+			s.emptied()
+		})
+	}
+}
+
+func (s *session) emptyLocked() bool {
+	for _, p := range s.people {
+		if p.connection != "" {
+			return false
+		}
+	}
+	return true
+}
+
+// emptied ends the notes of a call still empty; a seat that lost its connection meanwhile says itself what came of it.
+func (s *session) emptied() {
+	s.mu.Lock()
+	over := !s.ended && s.emptyLocked() && !s.seat.Lost()
+	s.mu.Unlock()
+	if over {
 		s.finish(EndCallOver, false)
 	}
 }
@@ -131,7 +157,10 @@ func (s *session) sync() {
 func (s *session) moved(room string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := s.svc.moveRoom(ctx, s.conversation(), room); err != nil {
+	s.mu.Lock()
+	conversationID, from := s.t.ConversationID, s.t.RoomSID
+	s.mu.Unlock()
+	if err := s.svc.moveRoom(ctx, conversationID, from, room); err != nil {
 		s.svc.log.Error("call notes: move a call to its new room", "transcript_id", s.id(), "error", err)
 	}
 	s.finish(EndConnection, false)
@@ -383,12 +412,6 @@ func (s *session) transcribe(ctx context.Context, stretch []notetaker.Packet) (s
 	case <-time.After(retryAfter):
 	}
 	return s.svc.hear(ctx, s.service, ogg)
-}
-
-func (s *session) conversation() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.t.ConversationID
 }
 
 func (s *session) id() string {

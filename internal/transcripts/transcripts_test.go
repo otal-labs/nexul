@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -37,11 +38,14 @@ type room struct {
 	leaky bool
 	seq   uint16
 	sid   string
+	// lost says the seat came back and has seen nobody since.
+	lost bool
 	// joining, when set, runs while the seat is being taken.
 	joining func()
 }
 
 func (r *room) RoomSID() string { r.mu.Lock(); defer r.mu.Unlock(); return cmp.Or(r.sid, "RM_1") }
+func (r *room) Lost() bool      { r.mu.Lock(); defer r.mu.Unlock(); return r.lost }
 func (r *room) Close()          { r.mu.Lock(); r.closed = true; r.mu.Unlock() }
 func (r *room) People() (out []notetaker.Person) {
 	r.mu.Lock()
@@ -84,7 +88,7 @@ func (r *room) talk(userID string) {
 
 func (r *room) Join(_ context.Context, _, _ string, ev notetaker.Events) (Seat, error) {
 	r.ev = ev
-	r.closed = false
+	r.closed, r.lost = false, false
 	if r.joining != nil {
 		r.joining()
 	}
@@ -100,7 +104,7 @@ type memory struct {
 	lines []Line
 	// of is the transcript a line belongs to; out is who opted out, by room.
 	of     map[string]string
-	out    map[[2]string]bool
+	out    map[[2]string]time.Time
 	events []string
 }
 
@@ -160,6 +164,13 @@ func (m *memory) OfMeeting(context.Context, string, paging.Window) ([]Transcript
 func (m *memory) Delete(_ context.Context, id string, _ ...eventbus.OutboxEvent) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if t := m.t[id]; t.EndedAt != nil && t.EndReason != EndCallOver {
+		for o, at := range m.out {
+			if o[0] == t.RoomSID && at.Before(*t.EndedAt) {
+				m.out[o] = *t.EndedAt
+			}
+		}
+	}
 	delete(m.t, id)
 	m.lines = nil
 	return nil
@@ -167,7 +178,7 @@ func (m *memory) Delete(_ context.Context, id string, _ ...eventbus.OutboxEvent)
 func (m *memory) AddLine(_ context.Context, id string, l Line) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if t, ok := m.t[id]; ok && !m.out[[2]string{t.RoomSID, l.UserID}] {
+	if t, ok := m.t[id]; ok && m.out[[2]string{t.RoomSID, l.UserID}].IsZero() {
 		m.lines, m.of[l.ID] = append(m.lines, l), id
 	}
 	return nil
@@ -177,10 +188,10 @@ func (m *memory) Lines(context.Context, string, paging.Window) ([]Line, int, err
 	defer m.mu.Unlock()
 	return append([]Line{}, m.lines...), len(m.lines), nil
 }
-func (m *memory) OptOut(_ context.Context, _, room, userID string, _ time.Time) error {
+func (m *memory) OptOut(_ context.Context, _, room, userID string, at time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.out[[2]string{room, userID}] = true
+	m.out[[2]string{room, userID}] = at
 	kept := m.lines[:0]
 	for _, l := range m.lines {
 		if l.UserID != userID || m.t[m.of[l.ID]].RoomSID != room {
@@ -199,12 +210,24 @@ func (m *memory) MoveRoom(_ context.Context, _, from, to string) error {
 			m.t[id] = t
 		}
 	}
-	for o := range maps.Clone(m.out) {
+	for o, at := range maps.Clone(m.out) {
 		if o[0] == from {
-			m.out[[2]string{to, o[1]}] = true
+			delete(m.out, o)
+			m.out[[2]string{to, o[1]}] = at
 		}
 	}
 	return nil
+}
+func (m *memory) NewestOptOut(context.Context, string) (room string, newest time.Time, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	err = apperrs.ErrNotFound
+	for o, at := range m.out {
+		if at.After(newest) {
+			room, newest, err = o[0], at, nil
+		}
+	}
+	return room, newest, err
 }
 func (m *memory) OptedOut(_ context.Context, room string) (ids []string, _ error) {
 	m.mu.Lock()
@@ -235,6 +258,8 @@ type ear struct {
 	err   error
 	calls int
 	key   string
+	// refuses is a key it no longer takes.
+	refuses string
 	// stopped counts the requests called back before they were answered.
 	stopped int
 }
@@ -249,6 +274,9 @@ func (e *ear) Transcribe(ctx context.Context, s SpeechService, ogg []byte) (stri
 		}
 	}
 	err, takes := e.err, e.takes
+	if s.Key != "" && s.Key == e.refuses {
+		err = fmt.Errorf("%w: %w", errSpeechRefused, &modelservice.Failure{Status: http.StatusUnauthorized})
+	}
 	e.mu.Unlock()
 	select {
 	case <-ctx.Done():
@@ -260,6 +288,8 @@ func (e *ear) Transcribe(ctx context.Context, s SpeechService, ogg []byte) (stri
 	}
 	return "words", err
 }
+
+func (e *ear) asked() int { e.mu.Lock(); defer e.mu.Unlock(); return e.calls }
 
 func (e *ear) of(who string) int { e.mu.Lock(); defer e.mu.Unlock(); return e.heard[who] }
 
@@ -292,6 +322,10 @@ func mine(id string) identity.OwnDevice {
 // vault is a secrets manager that knows one key.
 type vault struct{}
 
+func (vault) Refresh(_ context.Context, stale string) (string, bool) {
+	return "changed in the vault", stale == "from the vault"
+}
+
 func (vault) Read(_ context.Context, stored string) (string, error) {
 	switch {
 	case stored == "op://team/speech/key":
@@ -313,7 +347,7 @@ type rig struct {
 func newRig(meeting string) *rig {
 	r := &rig{
 		room: &room{people: map[string]string{"alice": "c-alice", "bob": "c-bob"}, hearing: map[string]bool{}},
-		repo: &memory{st: SpeechService{Settings: modelservice.Settings{URL: "https://speech.example.com/v1", Model: "m"}}, t: map[string]Transcript{}, of: map[string]string{}, out: map[[2]string]bool{}},
+		repo: &memory{st: SpeechService{Settings: modelservice.Settings{URL: "https://speech.example.com/v1", Model: "m"}}, t: map[string]Transcript{}, of: map[string]string{}, out: map[[2]string]time.Time{}},
 		ear:  &ear{heard: map[string]int{}},
 	}
 	w := world{meeting: meeting}
@@ -443,10 +477,10 @@ func TestConsent_OptingOutReachesNotesThatJustEnded(t *testing.T) {
 		assert.Zero(t, r.repo.t[id].Missed)
 		assert.Equal(t, []int{2, 2}, []int{r.repo.t[id].LeftOut, r.repo.t[again].LeftOut}, "with alice, whose page never said so")
 
-		r.repo.out = map[[2]string]bool{}
+		r.repo.out = map[[2]string]time.Time{}
 		_, err = r.OptOut(mine("bob"), "call")
 		require.NoError(t, err)
-		assert.True(t, r.repo.out[[2]string{"RM_1", "bob"}], "just after the notes ended")
+		assert.NotZero(t, r.repo.out[[2]string{"RM_1", "bob"}], "just after the notes ended")
 		wait(lateOptOut)
 		_, err = r.OptOut(mine("bob"), "call")
 		require.ErrorIs(t, err, apperrs.ErrConflict)
@@ -487,6 +521,21 @@ func TestConsent_OptingOutHoldsWhenLiveKitComesBackWithAnotherRoom(t *testing.T)
 			r.room.ev.Gone(false)
 			r.room.sid = "RM_2"
 		},
+		"the seat came back to it empty and under its old id, and it was closed": func(r *rig) {
+			r.room.people, r.room.lost = map[string]string{}, true
+			r.room.ev.People()
+			r.room.sid = "RM_2"
+		},
+		"everyone was sent out before the seat": func(r *rig) {
+			r.room.move("alice", "")
+			r.room.move("bob", "")
+			wait(time.Second)
+			r.room.lost = true
+			r.room.ev.Away()
+			wait(2 * emptyFor)
+			r.room.ev.Gone(false)
+			r.room.sid = "RM_2"
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -521,6 +570,25 @@ func TestConsent_OptingOutHoldsWhenLiveKitComesBackWithAnotherRoom(t *testing.T)
 			})
 		})
 	}
+}
+
+func TestConsent_OptingOutOutlivesTheTranscriptItWasMadeIn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig("")
+		id := r.start(t, "alice")
+		_, err := r.OptOut(mine("bob"), "call")
+		require.NoError(t, err)
+		wait(2 * lateOptOut)
+		r.room.ev.Gone(false)
+		synctest.Wait()
+		require.NoError(t, r.Delete(mine("alice"), id))
+		r.room.sid = "RM_2"
+		r.start(t, "alice")
+		st, err := r.State(as("bob"), "call", "c-bob")
+		require.NoError(t, err)
+		assert.Equal(t, StandingLeftOut, st.Running.Standing)
+		r.stop(t)
+	})
 }
 
 func TestConsent_OptingOutEndsWithTheCall(t *testing.T) {
@@ -614,6 +682,12 @@ func TestEnd_AnAddressThatFailsAndACallThatEmpties(t *testing.T) {
 		id := r.start(t, "alice")
 		r.room.move("alice", "")
 		r.room.move("bob", "")
+		wait(emptyFor / 2)
+		r.room.move("bob", "c-bob-2")
+		wait(emptyFor)
+		assert.Nil(t, r.repo.t[id].EndedAt, "bob came back")
+		r.room.move("bob", "")
+		wait(emptyFor)
 		synctest.Wait()
 		assert.Equal(t, EndCallOver, r.repo.t[id].EndReason)
 	})
@@ -685,10 +759,30 @@ func TestSpeechSetting_IsTheOwnersAndSavedOnlyOnceItAnswers(t *testing.T) {
 		r.ear.key = ""
 		r.room.talk("alice")
 		assert.Equal(t, "from the vault", r.ear.key)
+		r.ear.refuses = "from the vault"
+		r.room.talk("alice")
+		assert.Equal(t, "changed in the vault", r.ear.key)
+		assert.Equal(t, 2, r.repo.said()["alice"])
 		r.stop(t)
 		require.NoError(t, r.RemoveSpeech(owner))
 		assert.False(t, r.repo.st.Set())
 	})
+}
+
+func TestSpeechSetting_RemovingItWaitsForASaveStillTesting(t *testing.T) {
+	r := newRig("")
+	r.ear.takes = 100 * time.Millisecond
+	url, saved := "https://other.example.com/v1", make(chan error)
+	go func() {
+		_, err := r.SetSpeech(mine("owner"), modelservice.Patch{URL: &url})
+		saved <- err
+	}()
+	require.Eventually(t, func() bool { return r.ear.asked() > 0 }, time.Second, time.Millisecond)
+	removed := make(chan error)
+	go func() { removed <- r.RemoveSpeech(mine("owner")) }()
+	require.NoError(t, <-saved)
+	require.NoError(t, <-removed)
+	assert.False(t, r.repo.st.Set())
 }
 
 func TestSpeechClient_SendsTheOpenAIFormatAndNeverQuotesAnAnswer(t *testing.T) {

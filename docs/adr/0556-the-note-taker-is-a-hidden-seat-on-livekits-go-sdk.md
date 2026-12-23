@@ -24,8 +24,12 @@ Decision:
 - **A lost seat is not an ended call.** While the SDK connects again it lists nobody in the room, so that list is not read
   until it is back, and someone cut off while speaking counts as missing. The SDK keeps the first room id it was given, so
   after a reconnect the seat asks LiveKit's REST API which room this is, every two seconds until it knows, and says nothing
-  of who is there before that: a restarted server's new room is empty until people are back. A seat lost for good ends the
-  notes with a reason of its own, as does another room (ADR 0555).
+  of who is there before that. A seat lost for good ends the notes with a reason of its own, as does another room (ADR 0555).
+- **An empty or closed room is the call's end only when the seat saw it empty itself.** A LiveKit that keeps its rooms in
+  Redis brings one back under its old id, empty, and closes it before anyone is back when it is old enough. So after a
+  reconnect, a room that is empty, or closes before somebody was seen in it, ends the notes as a lost connection. A
+  LiveKit that stops can also send people out before the note taker, so a call is over once it was empty for five seconds
+  with the connection still up.
 
 Consequences: notes that were on when the server stopped end there; the next start closes their transcript, and someone in
 the call switches them on again.

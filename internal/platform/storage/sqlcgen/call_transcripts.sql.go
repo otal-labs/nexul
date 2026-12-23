@@ -107,16 +107,28 @@ func (q *Queries) CutOffCallTranscript(ctx context.Context, arg CutOffCallTransc
 	return err
 }
 
-const deleteCallTranscript = `-- name: DeleteCallTranscript :execrows
+const dateCallOptOuts = `-- name: DateCallOptOuts :exec
+UPDATE call_opt_outs SET created_at = ?1 WHERE conversation_id = ?2 AND room_sid = ?3 AND created_at < ?1
+`
+
+type DateCallOptOutsParams struct {
+	At             int64
+	ConversationID string
+	RoomSid        string
+}
+
+func (q *Queries) DateCallOptOuts(ctx context.Context, arg DateCallOptOutsParams) error {
+	_, err := q.db.ExecContext(ctx, dateCallOptOuts, arg.At, arg.ConversationID, arg.RoomSid)
+	return err
+}
+
+const deleteCallTranscript = `-- name: DeleteCallTranscript :exec
 DELETE FROM call_transcripts WHERE id = ?
 `
 
-func (q *Queries) DeleteCallTranscript(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteCallTranscript, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+func (q *Queries) DeleteCallTranscript(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteCallTranscript, id)
+	return err
 }
 
 const deleteLinesOfOptedOut = `-- name: DeleteLinesOfOptedOut :exec
@@ -457,10 +469,7 @@ func (q *Queries) ListUnreadyTranscripts(ctx context.Context) ([]CallTranscript,
 }
 
 const moveCallOptOuts = `-- name: MoveCallOptOuts :exec
-INSERT INTO call_opt_outs (room_sid, user_id, conversation_id, created_at)
-SELECT ?1, o.user_id, o.conversation_id, o.created_at FROM call_opt_outs o
-WHERE o.conversation_id = ?2 AND o.room_sid = ?3
-ON CONFLICT DO NOTHING
+UPDATE OR REPLACE call_opt_outs SET room_sid = ?1 WHERE conversation_id = ?2 AND room_sid = ?3
 `
 
 type MoveCallOptOutsParams struct {
@@ -487,6 +496,22 @@ type MoveCallTranscriptsParams struct {
 func (q *Queries) MoveCallTranscripts(ctx context.Context, arg MoveCallTranscriptsParams) error {
 	_, err := q.db.ExecContext(ctx, moveCallTranscripts, arg.ToRoom, arg.ConversationID, arg.FromRoom)
 	return err
+}
+
+const newestCallOptOut = `-- name: NewestCallOptOut :one
+SELECT room_sid, created_at FROM call_opt_outs WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1
+`
+
+type NewestCallOptOutRow struct {
+	RoomSid   string
+	CreatedAt int64
+}
+
+func (q *Queries) NewestCallOptOut(ctx context.Context, conversationID string) (NewestCallOptOutRow, error) {
+	row := q.db.QueryRowContext(ctx, newestCallOptOut, conversationID)
+	var i NewestCallOptOutRow
+	err := row.Scan(&i.RoomSid, &i.CreatedAt)
+	return i, err
 }
 
 const newestCallTranscript = `-- name: NewestCallTranscript :one

@@ -73,6 +73,8 @@ type Seat struct {
 	mu      sync.Mutex
 	hearing map[string]bool
 	away    bool
+	// lost says nobody has been seen in the room since the seat's connection dropped.
+	lost bool
 	// sid is the room's id as LiveKit gave it after a reconnect: the SDK keeps the first one for good.
 	sid string
 	// stopAsking ends asking LiveKit for it.
@@ -90,7 +92,7 @@ func Join(ctx context.Context, c livekit.Client, room string, ev Events, log *sl
 	err = s.room.JoinWithContextAndToken(context.WithoutCancel(ctx), c.WSURL, token, lksdk.WithAutoSubscribe(false),
 		lksdk.WithConnectTimeout(joinTimeout), lksdk.WithDisableRegionDiscovery(), lksdk.WithLogger(logger.GetDiscardLogger()))
 	if err != nil {
-		s.room.Disconnect()
+		s.Close()
 		return nil, fmt.Errorf("join livekit room: %w", err)
 	}
 	return s, nil
@@ -103,16 +105,16 @@ func newSeat(c livekit.Client, room string, ev Events, log *slog.Logger) *Seat {
 		OnParticipantDisconnected: func(*lksdk.RemoteParticipant) { s.people() },
 		// On goroutines of their own: the SDK calls these while it holds what Hear waits for.
 		OnReconnecting: func() {
-			s.leave()
+			s.drop()
 			logging.Go(log, "notetaker.away", ev.Away)
 		},
 		OnReconnected: func() {
-			asking := s.leave()
+			asking := s.drop()
 			logging.Go(log, "notetaker.back", func() { s.back(asking) })
 		},
 		OnDisconnected: func() {
 			s.leave()
-			over := roomOver(s.room.DisconnectReason())
+			over := roomOver(s.room.DisconnectReason()) && !s.Lost()
 			logging.Go(log, "notetaker.gone", func() { ev.Gone(over) })
 		},
 		ParticipantCallback: lksdk.ParticipantCallback{
@@ -126,12 +128,31 @@ func newSeat(c livekit.Client, room string, ev Events, log *slog.Logger) *Seat {
 // people passes on who came or went. The SDK takes everyone out of its list while it connects again, and a server that
 // restarted has a new room that fills up again, so neither says anything of the call until the room's id is known.
 func (s *Seat) people() {
+	somebody := len(s.People()) > 0
 	s.mu.Lock()
 	away := s.away
+	s.lost = s.lost && (away || !somebody)
 	s.mu.Unlock()
 	if !away {
 		s.ev.People()
 	}
+}
+
+// Lost says the seat's connection dropped and it has seen nobody in the room since. A LiveKit server that restarted can
+// bring the room back empty, under its old id too when that was in Redis, and close it before anyone is back, so neither
+// an empty room nor a closed one means the call is over then.
+func (s *Seat) Lost() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lost
+}
+
+// drop is leave for a connection that dropped.
+func (s *Seat) drop() context.Context {
+	s.mu.Lock()
+	s.lost = true
+	s.mu.Unlock()
+	return s.leave()
 }
 
 // leave marks the seat as away and calls back an earlier question about the room; its context is for the next one.
@@ -159,7 +180,7 @@ func (s *Seat) back(asking context.Context) {
 			s.mu.Unlock()
 			if current {
 				s.hearAgain()
-				s.ev.People()
+				s.people()
 			}
 			return
 		}
@@ -224,6 +245,8 @@ func (s *Seat) Hear(connection string, on bool) {
 func (s *Seat) Close() {
 	s.leave()
 	s.room.Disconnect()
+	// A reconnect that completed meanwhile asks again.
+	s.leave()
 }
 
 func (s *Seat) hears(connection string) bool {
