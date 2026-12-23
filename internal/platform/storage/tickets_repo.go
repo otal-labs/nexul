@@ -431,13 +431,16 @@ func (q *pageQuery) ready(all bool, readable string, ordered bool) {
 // strangerBase is the one test that a stranger wrote a ticket's text: mailed in, sent through an intake form, promoted from a
 // feedback board, brought in by an import or a GitHub issue sync, opened by error tracking, filed by a deployed stack on its
 // own token, or filed from a chat message no person wrote (ADR 0226, ADR 0253, ADR 0262, ADR 0287, ADR 0300, ADR 0520). Error tracking's is told by its reporter, since its group
-// is deleted after 30 days and the ticket stays. A crash report an automation filed is told by its fingerprint line, since
-// one filed by the crash automation's first version names no message (ADR 0250). A message's half is fence.StrangerMessage's: a reply by email and an agent's ask carry a
-// member's name but not their words.
+// is deleted after 30 days and the ticket stays. A crash report's is told by the source it was filed with, and one from before
+// that by the shipped automation that filed it, neither of which an edit takes away, or else by its fingerprint line (ADR
+// 0250). A message's half is fence.StrangerMessage's: a reply by email and an agent's ask carry a member's name but not
+// their words.
 func strangerBase(a string) string {
 	return `(` + a + `.reporter_kind IN ('email', 'form', 'public', 'import', 'github')
 		OR (` + a + `.reporter_kind = 'automation' AND ` + a + `.reporter_automation_id = '' AND ` + a + `.reporter_automation_name = '` + crashintake.Reporter + `')
 		OR (` + a + `.reporter_kind = 'automation' AND ` + a + `.reporter_automation_id LIKE '` + identity.StackAutomation + `%')
+		OR ` + a + `.reporter_source = '` + crashintake.ReportSource + `'
+		OR (` + a + `.reporter_kind = 'automation' AND (` + a + `.reporter_automation_id = '` + crashintake.AutomationID + `' OR ` + a + `.reporter_automation_id LIKE '` + crashintake.AutomationID + `-%'))
 		OR (` + a + `.reporter_kind = 'automation' AND instr(` + a + `.body, '` + crashintake.FingerprintLine + `') > 0)
 		OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = ` + a + `.id
 		AND (m.author_kind <> 'user' OR m.via IN ('email', 'ask', 'ask_reply'))))`

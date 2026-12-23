@@ -253,6 +253,8 @@ type CreateOptions struct {
 	Priority Priority
 	// Reporter, when set, is who filed it instead of the caller.
 	Reporter *Reporter
+	// Source names the outside feed its text came from, kept on its reporter; empty for text of the caller's own.
+	Source string
 	// Import files the ticket for an import: its id and labels come from it, and its reporter names the source.
 	Import *ImportedTicket
 	// Labels are attached in the same write as the ticket, so ticket.created already carries them.
@@ -342,7 +344,7 @@ func (s *Service) Create(ctx context.Context, projectID, title, body, docID, dev
 		DeveloperID: dev.ID,
 		Tester:      tester.Login,
 		TesterID:    tester.ID,
-		Reporter:    cmp.Or(deref(opt.Reporter), s.reporter(ctx, opt.ViaMCP)),
+		Reporter:    s.filedBy(ctx, opt),
 		Labels:      normalizeLabels(opt.Labels),
 		IntakeCap:   opt.IntakeCap,
 		FiledByRun:  cappedRun(ctx),
@@ -607,6 +609,13 @@ func (s *Service) withDoneChecklist(ctx context.Context, body string, opt Create
 		return "", fmt.Errorf("definition of done for type %s: %w", opt.TypeID, err)
 	}
 	return withChecklist(body, lines), nil
+}
+
+// filedBy is the ticket's reporter with the source of its text.
+func (s *Service) filedBy(ctx context.Context, opt CreateOptions) Reporter {
+	r := cmp.Or(deref(opt.Reporter), s.reporter(ctx, opt.ViaMCP))
+	r.Source = cmp.Or(opt.Source, r.Source)
+	return r
 }
 
 // reporter prefers the automation behind an automation token; a person acting through MCP is recorded as user:mcp.

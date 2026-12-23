@@ -18,6 +18,13 @@ const Contract = "crash-report/1"
 // FingerprintLine is the fixed body line a crash's tickets carry, which the intake searches for.
 const FingerprintLine = "Crash fingerprint: "
 
+// ReportSource is what a crash report's ticket keeps as its reporter's source: no edit of the ticket takes it away, so its
+// text counts as the sender's for good (ADR 0250).
+const ReportSource = "crash-report"
+
+// AutomationID is the shipped Crash intake automation's id in the home workspace, and what its id starts with in any other.
+const AutomationID = "default-crash-intake"
+
 var (
 	errNotAReport = errors.New("not a crash report")
 

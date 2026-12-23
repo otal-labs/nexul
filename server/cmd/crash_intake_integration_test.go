@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/crashintake"
 	"github.com/otal-labs/nexul/internal/integrations"
@@ -153,6 +155,28 @@ func TestCrashIntake_AReportWithNoMessageNamed_IsAStrangersToo(t *testing.T) {
 	stranger, err := f.svc.ticketsSvc.StrangerWrote(t.Context(), res.TicketID)
 	require.NoError(t, err)
 	assert.True(t, stranger)
+
+	rewritten := "Rewritten without the line."
+	isStranger := func(id, why string) {
+		t.Helper()
+		_, err := f.svc.ticketsSvc.UpdateTicket(as(uOwner), id, "Rewritten", rewritten)
+		require.NoError(t, err)
+		stranger, err := f.svc.ticketsSvc.StrangerWrote(t.Context(), id)
+		require.NoError(t, err)
+		assert.True(t, stranger, why)
+	}
+	isStranger(res.TicketID, "rewriting its text makes it nobody else's")
+	person, err := f.svc.crashIntakeSvc.Intake(as(uOwner), crashintake.Config{ProjectID: "project-general"}, crashPost(t, strings.Repeat("78", 32), "2.0.0"))
+	require.NoError(t, err)
+	isStranger(person.TicketID, "a report a person's token files is still the sender's text")
+	for i, id := range []string{crashintake.AutomationID, crashintake.AutomationID + "-ws-2"} {
+		old, err := f.svc.crashIntakeSvc.Intake(asDefaultAutomation(), crashintake.Config{ProjectID: "project-general"}, crashPost(t, strings.Repeat(fmt.Sprintf("%02x", 0x90+i), 32), "2.0.0"))
+		require.NoError(t, err)
+		_, err = f.db.Exec(`UPDATE tickets SET reporter_source = '', reporter_automation_id = ? WHERE id = ?`, id, old.TicketID)
+		require.NoError(t, err)
+		isStranger(old.TicketID, "one filed before its source was kept")
+	}
+	assert.True(t, slices.ContainsFunc(automations.DefaultDefinitions(), func(d automations.DefaultDefinition) bool { return d.ID == crashintake.AutomationID }), "the shipped automation keeps this id")
 
 	desk := crashTicketDesk{tickets: f.svc.ticketsSvc, statuses: f.store.Statuses, types: f.store.TicketTypes, projects: f.store.Projects, users: f.store.Users, merges: f.store.Tickets}
 	own, err := desk.File(t.Context(), "", "project-general", "web crashed: exit 137", "Service `web` of stack `shop` went down: exit 137.", "")
