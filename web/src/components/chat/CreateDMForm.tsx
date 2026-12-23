@@ -7,9 +7,9 @@ import { PersonAvatar } from "@/components/PersonAvatar";
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useFetchMe } from "@/hooks/AuthHooks";
-import { useCreateDM } from "@/hooks/ChatHooks";
+import { useCreateDM, useFetchConversations } from "@/hooks/ChatHooks";
 import { useFetchWorkspacePeople } from "@/hooks/PeopleHooks";
-import type { SaveDMFormData } from "@/models/Chat";
+import { findDM, type SaveDMFormData } from "@/models/Chat";
 
 interface CreateDMFormProps {
   workspaceId: string;
@@ -21,6 +21,7 @@ export const CreateDMForm = ({ workspaceId, onCreated }: CreateDMFormProps) => {
   const { control, onSubmit, formState } = useFormDialogContext<SaveDMFormData>();
   const { data: me } = useFetchMe();
   const { data: people } = useFetchWorkspacePeople(workspaceId);
+  const { data: conversations } = useFetchConversations(workspaceId);
   const createDM = useCreateDM(workspaceId);
   const all = people ?? [];
   const self = all.find((m) => m.user_id === me?.user.id);
@@ -28,7 +29,9 @@ export const CreateDMForm = ({ workspaceId, onCreated }: CreateDMFormProps) => {
   const error = formState.errors.participant_ids;
 
   onSubmit(async (input) => {
-    const conversation = await createDM.mutateAsync(input.participant_ids);
+    // The same people keep one conversation: a second would split what they wrote.
+    const existing = me && findDM(conversations ?? [], [me.user.id, ...input.participant_ids]);
+    const conversation = existing ?? (await createDM.mutateAsync(input.participant_ids));
     onCreated?.(conversation);
     return input;
   });
