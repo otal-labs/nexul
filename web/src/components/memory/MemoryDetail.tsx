@@ -11,7 +11,7 @@ import { memoryFolderOptions } from "@/components/memory/memoryGroups";
 import { MemorySections } from "@/components/memory/MemorySections";
 import { MemorySettingsLine } from "@/components/memory/MemorySettingsLine";
 import { MemoryWhenToUse } from "@/components/memory/MemoryWhenToUse";
-import { useMemoryDraft, type MemoryFields } from "@/components/memory/useMemoryDraft";
+import { useMemoryDraft } from "@/components/memory/useMemoryDraft";
 import { PageHeader, stickyRailClass } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { useActionState } from "@/hooks/useActionState";
@@ -20,6 +20,7 @@ import { useDiscardMemoryDraft, usePublishMemory } from "@/hooks/MemoryHistoryHo
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
 import { isInterviewMemory, type Memory } from "@/models/Memory";
+import type { MemoryFields } from "@/stores/memoryDraftStore";
 import { bodyToMarkdown } from "@/utils/RichtextUtility";
 
 interface MemoryDetailProps {
