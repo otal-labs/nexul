@@ -70,6 +70,8 @@ export const useConnectDatabase = (stackId: string) =>
     refresh: (saved) => [[getStackKey, stackId], [getStackKey, saved.stack_id], [getStackDeploysKey, stackId]],
   });
 
-export const stackDatabaseFollower: LiveFollower = followEach(["stack.database_changed"], ({ stack_id }: { stack_id: string }, { client }) =>
-  client.invalidateQueries({ queryKey: [getStackDatabaseKey, stack_id] }),
-);
+export const stackDatabaseFollower: LiveFollower = {
+  ...followEach(["stack.database_changed"], ({ stack_id }: { stack_id: string }, { client }) => client.invalidateQueries({ queryKey: [getStackDatabaseKey, stack_id] })),
+  // Every database's tab says whether its backups have the instance's bucket to go to.
+  "instance.backup_settings_changed": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getStackDatabaseKey] }),
+};
