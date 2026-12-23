@@ -101,6 +101,12 @@ func (e *recordingExecutor) ScanImages(context.Context, []string) (runner.ScanRe
 func (e *recordingExecutor) ClearScanner(context.Context)                     {}
 func (e *recordingExecutor) SleepStack(context.Context, string, string) error { return nil }
 
+func (e *recordingExecutor) DockerID(context.Context) (string, error) { return "", nil }
+
+func (e *recordingExecutor) StopLeft(context.Context, string, time.Duration) (string, error) {
+	return "", nil
+}
+
 func (e *recordingExecutor) WakeStack(context.Context, runner.Frame) error { return nil }
 
 func (e *recordingExecutor) BuildImages(context.Context, runner.DeployRequestedEvent, string, func(runner.Frame)) ([]runner.ImageTag, error) {

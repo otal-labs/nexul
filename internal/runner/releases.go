@@ -9,3 +9,6 @@ const lastWithout0124 = "v0.3.123-beta"
 // own commands switch (ADR 0480), database_dump (ADR 0505), the rules a run is held to (ADR 0510), a deploy's container_env
 // (ADR 0520), a build without a Dockerfile (ADR 0540) and image_scan (ADR 0545).
 const lastWithout0125 = "v0.3.124-beta"
+
+// lastWithout0126 is the same for the runner addition of v0.3.126-beta: stack_stop (ADR 0593).
+const lastWithout0126 = "v0.3.125-beta"

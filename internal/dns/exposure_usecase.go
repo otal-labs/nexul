@@ -780,6 +780,38 @@ func (s *Service) GatewayMachines(ctx context.Context, stackIDs []string) ([]str
 	return out, nil
 }
 
+// HostnamesThrough lists the hostnames that a stack's containers on machine still serve: its own through a gateway there, which
+// reaches no other machine, and every one of a gateway that is the stack itself. A gateway of no known machine counts as there.
+func (s *Service) HostnamesThrough(ctx context.Context, stackID, machine string) ([]string, error) {
+	byStack, err := s.ExposuresOfStacks(ctx, []string{stackID})
+	if err != nil {
+		return nil, err
+	}
+	gateways, err := s.repo.ListGateways(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list gateways: %w", err)
+	}
+	all, err := s.repo.ListExposures(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list exposures: %w", err)
+	}
+	there := map[string]*Gateway{}
+	for _, g := range gateways {
+		if g.Machine == machine || g.Machine == "" {
+			there[g.ID] = g
+		}
+	}
+	var out []string
+	for _, e := range all {
+		g := there[e.GatewayID]
+		if g != nil && (g.ServiceID == stackID || slices.ContainsFunc(byStack[stackID], func(own *Exposure) bool { return own.ID == e.ID })) {
+			out = append(out, e.Hostname)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
 // serviceHost is the host a tunnel route's local service is reached at, "" when it names none.
 func serviceHost(service string) string {
 	u, err := url.Parse(service)

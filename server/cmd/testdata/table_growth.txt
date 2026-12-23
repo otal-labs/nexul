@@ -120,6 +120,7 @@ invitation_mails kept # one per invitation mailed
 invitation_oauth_handoffs kept # one per sign-in begun from an invitation link
 invitations person # someone adds each one and can delete or archive it
 label_colors person # someone adds each one and can delete or archive it
+left_stack_copies deleted:DropLeftStackCopy # goes once the runner has stopped the copy
 license_key one # settings
 license_settings one # settings
 machine_metrics deleted:PruneMachineMetrics # each sample drops the old ones

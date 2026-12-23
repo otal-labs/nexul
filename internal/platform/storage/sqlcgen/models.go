@@ -1342,6 +1342,14 @@ type LabelColor struct {
 	UpdatedAt int64
 }
 
+type LeftStackCopy struct {
+	StackID  string
+	Machine  string
+	Slug     string
+	DeployID string
+	Since    int64
+}
+
 type LicenseKey struct {
 	ID    int64
 	Key   string

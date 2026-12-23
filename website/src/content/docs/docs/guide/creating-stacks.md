@@ -159,7 +159,12 @@ Taking someone off a machine stops their next deploy there. Deploys Nexul starts
 
 An agent moves one with `stack_update` and `machine`; the web app has no control for it. Nothing happens until the next deploy: the stack goes on running where it is, and its [jobs](/docs/guide/stack-jobs/) wait. That deploy builds or pulls its images on the new machine and starts it there.
 
-**The old copy keeps running.** Nexul doesn't stop or remove the containers on the machine the stack left, and deleting the stack later removes only those on the new one. Once the new copy works, remove the old one by hand: `docker rm -f <container>` on the old machine, or `docker compose -p <stack> down` for a compose stack. Until you do, both run, so a worker does its work twice.
+**The old copy is stopped once the new one is healthy.** The first healthy deploy on the new machine stops the containers the stack left on the old one, and its log says which. Nothing is removed: the containers and their volumes stay there, and you remove them by hand when you no longer need them, with `docker rm -f <container>` or `docker compose -p <stack> down`. Deleting the stack later removes only those on the new machine.
+
+- When the runner of the old machine isn't connected, it happens once it is, unless the stack has moved back by then.
+- While a hostname is served through a gateway on the old machine, the old copy goes on running, since that gateway can't reach the new one. Expose the stack through a gateway on the new machine and remove the old exposure; the next deploy then stops the old copy.
+- Containers that Nexul didn't start for the stack, such as ones you imported and never deployed there, go on running. The log names them.
+- A service with `restart: always` in its compose file starts again when Docker does, after a reboot for example. Remove its container by hand.
 
 Volumes don't move either, and the stack's old images stay on the machine it left. For a database made from a template, [restore a backup](/docs/guide/databases/#when-the-stack-changes) on the new machine.
 

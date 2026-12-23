@@ -67,6 +67,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	svc.deploySvc.SetJobs(store.StackJobs, stackJobRunner{handler: wsHandler})
 	svc.deploySvc.SetDatabases(ctx, store.StackDatabases, databaseRunner{wsHandler}, svc.backupsSvc)
 	svc.deploySvc.SetScans(store.StackScans, imageScanner{wsHandler})
+	svc.deploySvc.SetLeftCopies(store.LeftCopies, wsHandler, svc.dnsSvc.HostnamesThrough)
 	svc.deploySvc.SetMachineOnline(wsHandler.MachineOnline)
 	svc.repositorySvc.SetPlanner(buildPlanner{access: svc.accessSvc, git: svc.gitRouter, runners: wsHandler})
 	wireCopyRoutes(svc, store, stackSleeper{wsHandler}, cfg.AuthSecret)

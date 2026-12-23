@@ -348,9 +348,24 @@ func (c *Client) recoverStream(id string) {
 // noDocker refuses a container frame on a computer whose last facts found no Docker daemon.
 const noDocker = "Docker isn't available on this computer"
 
+// refusedAs is the answer to each request that carries only its id and why it was refused.
+var refusedAs = map[FrameType]FrameType{
+	FrameStackSleep:        FrameStackSleepResult,
+	FrameStackWake:         FrameStackSleepResult,
+	FrameStackStop:         FrameStackStopResult,
+	FrameImageBuild:        FrameImageBuilt,
+	FrameDatabaseDump:      FrameDatabaseDumpResult,
+	FrameBuildPlan:         FrameBuildPlanned,
+	FrameImageScan:         FrameImageScanResult,
+	FrameContainerTerminal: FrameHarnessDialRefused,
+}
+
 // refusal is the terminal answer a personal runner gives a frame it never runs, so a waiting server fails fast.
 func refusal(f Frame) (Frame, bool) {
 	const reason = "a personal runner does not run this"
+	if answer, ok := refusedAs[f.Type]; ok {
+		return Frame{Type: answer, ID: f.ID, Error: reason}, true
+	}
 	switch f.Type {
 	case FrameAssignBuild, FrameAssignDeploy:
 		return Frame{Type: FrameDeployResult, ID: f.ID, Status: DeployStatusFailed, Error: reason}, true
@@ -362,20 +377,8 @@ func refusal(f Frame) (Frame, bool) {
 		return Frame{Type: FrameGatewayRoutesResult, GatewayContainer: f.GatewayContainer, Status: BuildStatusFailed, Error: reason}, true
 	case FrameStackTeardown:
 		return Frame{Type: FrameStackTeardownResult, StackSlug: f.StackSlug, Status: BuildStatusFailed, Error: reason}, true
-	case FrameStackSleep, FrameStackWake:
-		return Frame{Type: FrameStackSleepResult, ID: f.ID, Error: reason}, true
-	case FrameImageBuild:
-		return Frame{Type: FrameImageBuilt, ID: f.ID, Error: reason}, true
-	case FrameDatabaseDump:
-		return Frame{Type: FrameDatabaseDumpResult, ID: f.ID, Error: reason}, true
-	case FrameBuildPlan:
-		return Frame{Type: FrameBuildPlanned, ID: f.ID, Error: reason}, true
-	case FrameImageScan:
-		return Frame{Type: FrameImageScanResult, ID: f.ID, Error: reason}, true
 	case FrameContainerRun:
 		return Frame{Type: FrameShellResult, ID: f.ID, Status: ShellStatusRefused, Error: reason}, true
-	case FrameContainerTerminal:
-		return Frame{Type: FrameHarnessDialRefused, ID: f.ID, Error: reason}, true
 	case FrameDiscover:
 		return Frame{Type: FrameDiscoverResult, ID: f.ID, Error: noDocker}, true
 	case FrameLogsRequest:
