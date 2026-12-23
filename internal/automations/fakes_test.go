@@ -541,7 +541,7 @@ func (f *fakeRunsRepo) Create(_ context.Context, r *Run) error {
 	return nil
 }
 
-func (f *fakeRunsRepo) Skip(ctx context.Context, r *Run, _ LogEvent, _ deadletter.DeadLetter, _ eventbus.OutboxEvent) error {
+func (f *fakeRunsRepo) Skip(ctx context.Context, r *Run, _ LogEvent, _ deadletter.DeadLetter, _ *eventbus.OutboxEvent) error {
 	return f.Create(ctx, r)
 }
 

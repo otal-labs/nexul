@@ -53,7 +53,9 @@ func (r *AutomationEventLogRepo) Replays(ctx context.Context, automationID strin
 	}
 	var out []automations.LogEvent
 	for _, row := range rows {
-		out = append(out, toLogEvent(sqlcgen.ListNewestOutboxRow(row)))
+		ev := toLogEvent(sqlcgen.ListNewestOutboxRow(row))
+		ev.Replay = true
+		out = append(out, ev)
 	}
 	return out, nil
 }

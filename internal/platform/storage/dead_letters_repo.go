@@ -147,13 +147,17 @@ func requeueSkipped(ctx context.Context, q *sqlcgen.Queries, letter sqlcgen.Dead
 		}
 		return fmt.Errorf("replay event %s: %w", letter.EventID, err)
 	}
-	if _, err := q.GetAutomation(ctx, letter.AutomationID); err != nil {
+	automation, err := q.GetAutomation(ctx, letter.AutomationID)
+	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: event %s can't be replayed: the automation that skipped it was deleted", apperrs.ErrConflict, letter.EventID)
 		}
 		return fmt.Errorf("replay event %s: %w", letter.EventID, err)
 	}
-	err := q.AddAutomationReplay(ctx, sqlcgen.AddAutomationReplayParams{AutomationID: letter.AutomationID, EventID: letter.EventID, CreatedAt: time.Now().Unix()})
+	if automation.Automation.Enabled == 0 {
+		return fmt.Errorf("%w: event %s can't be replayed while the automation that skipped it is switched off", apperrs.ErrConflict, letter.EventID)
+	}
+	err = q.AddAutomationReplay(ctx, sqlcgen.AddAutomationReplayParams{AutomationID: letter.AutomationID, EventID: letter.EventID, CreatedAt: time.Now().Unix()})
 	if err != nil {
 		return fmt.Errorf("replay event %s: %w", letter.EventID, err)
 	}

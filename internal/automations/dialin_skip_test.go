@@ -15,12 +15,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/automations"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 )
 
 // fixable reads every event but the ones whose payload names "bad", until it is fixed.
-type fixable struct{ fixed atomic.Bool }
+// While elsewhere, every event happened in another workspace.
+type fixable struct{ fixed, elsewhere atomic.Bool }
 
 func (s *fixable) Workspaces(_ context.Context, _ string, payload []byte) ([]string, bool, error) {
 	var p struct {
@@ -29,7 +31,7 @@ func (s *fixable) Workspaces(_ context.Context, _ string, payload []byte) ([]str
 	if err := json.Unmarshal(payload, &p); err != nil || (p.Bad && !s.fixed.Load()) {
 		return nil, false, fmt.Errorf("resolve workspace: %w: workspace_id is a number", automations.ErrUnreadable)
 	}
-	return nil, true, nil
+	return []string{"ws-2"}, !s.elsewhere.Load(), nil
 }
 
 func (s *dialinSetup) runningAutomation(t *testing.T, name string) (id string, conn *websocket.Conn) {
@@ -114,6 +116,39 @@ func TestDialinHandler_AReplayedSkip_ReachesOnlyTheAutomationThatSkippedIt(t *te
 	assert.Equal(t, "ev-3", handle(t, connA), "it goes on from where it was, and once is enough")
 	assert.Equal(t, "ev-3", handle(t, connB), "the other one is not handed it")
 	assert.Zero(t, setup.count(t, `SELECT COUNT(*) FROM automation_replays`))
+	assert.Equal(t, 1, setup.count(t, `SELECT COUNT(*) FROM dead_letters`))
+}
+
+// A replay it doesn't hear any more is a failed event again, with the reason, and tells nobody anew.
+func TestDialinHandler_AReplayItDoesNotHear_IsBackInTheFailedEvents(t *testing.T) {
+	scope := &fixable{}
+	setup := newDialinSetup(t, scope)
+	id, conn := setup.runningAutomation(t, "Relay")
+	setup.seedEvent(t, "ev-1", "ticket.created", `{"bad":true}`, time.Now())
+	setup.seedEvent(t, "ev-2", "ticket.created", `{}`, time.Now())
+	require.Equal(t, "ev-2", handle(t, conn))
+	letters := storage.New(setup.db, []byte(settleStoreKey)).DeadLetters
+	scope.fixed.Store(true)
+	replayed := func(reason string) {
+		t.Helper()
+		require.NoError(t, deadletter.Replay(t.Context(), letters, nil, "ev-1:"+id))
+		require.Eventually(t, func() bool {
+			return setup.count(t, `SELECT COUNT(*) FROM dead_letters WHERE id = ? AND error LIKE ?`, "ev-1:"+id, "%"+reason+"%") == 1
+		}, 5*time.Second, 5*time.Millisecond)
+	}
+
+	scope.elsewhere.Store(true)
+	replayed("may not read it")
+	scope.elsewhere.Store(false)
+	_, err := setup.db.Exec(`UPDATE automations SET subscriptions = '["doc.created"]' WHERE id = ?`, id)
+	require.NoError(t, err)
+	replayed("no longer follows ticket.created")
+	assert.Zero(t, setup.count(t, `SELECT COUNT(*) FROM automation_replays`))
+	assert.Equal(t, 1, setup.count(t, `SELECT COUNT(*) FROM outbox WHERE topic = 'automation.event_skipped'`), "only the skip was told")
+
+	_, err = setup.svc.SetEnabled(t.Context(), "owner", id, false)
+	require.NoError(t, err)
+	require.ErrorIs(t, deadletter.Replay(t.Context(), letters, nil, "ev-1:"+id), apperrs.ErrConflict, "switched off, it could not run")
 	assert.Equal(t, 1, setup.count(t, `SELECT COUNT(*) FROM dead_letters`))
 }
 

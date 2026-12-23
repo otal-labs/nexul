@@ -44,7 +44,7 @@ func (r *AutomationRunsRepo) Settle(ctx context.Context, run *automations.Run, c
 
 // Skip stores the run, the failed event and the cursor past it in one write, so an event is never passed without being
 // kept; told goes out with the first of a streak.
-func (r *AutomationRunsRepo) Skip(ctx context.Context, run *automations.Run, ev automations.LogEvent, letter deadletter.DeadLetter, told eventbus.OutboxEvent) error {
+func (r *AutomationRunsRepo) Skip(ctx context.Context, run *automations.Run, ev automations.LogEvent, letter deadletter.DeadLetter, told *eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		if err := createAutomationRun(ctx, q, run); err != nil {
@@ -59,6 +59,9 @@ func (r *AutomationRunsRepo) Skip(ctx context.Context, run *automations.Run, ev 
 		if err := passEvent(ctx, q, run.AutomationID, automations.Cursor{CreatedAt: ev.CreatedAt, ID: ev.ID}); err != nil {
 			return err
 		}
+		if told == nil {
+			return nil
+		}
 		skipping, err := q.AutomationSkipping(ctx, run.AutomationID)
 		if err != nil {
 			return fmt.Errorf("read automation cursor %s: %w", run.AutomationID, err)
@@ -69,7 +72,7 @@ func (r *AutomationRunsRepo) Skip(ctx context.Context, run *automations.Run, ev 
 		if err := setSkipping(ctx, q, run.AutomationID, 1); err != nil {
 			return err
 		}
-		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{told})
+		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{*told})
 	})
 }
 

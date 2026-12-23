@@ -17,6 +17,8 @@ type LogEvent struct {
 	Audience []string
 	// HeldTo are the ask-first tools of the call that wrote the event; the automation's calls about it are held to them.
 	HeldTo []string
+	// Replay is one the automation skipped before and someone replayed to it: it runs, or is a failed event again.
+	Replay bool
 }
 
 // Cursor is a log position, the event it stands on; zero means "from the beginning". Only the log orders two of them, by
@@ -54,6 +56,9 @@ type EventAudience interface {
 // ErrUnreadable is an event whose own content can't be read, as no later try will change: never a read of anything else
 // that failed, or a server that is stopping. An automation skips one after readTries (ADR 0586).
 var ErrUnreadable = errors.New("the event can't be read")
+
+// errReplayUnheard is a replayed event the automation does not hear now, which would otherwise be passed over in silence.
+var errReplayUnheard = errors.New("replayed, and the automation does not hear it")
 
 // readTries is how often an event is read before it is skipped.
 const readTries = 3

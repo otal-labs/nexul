@@ -17,7 +17,11 @@ and never emptied.
   `automation_id`).
 - **A replay reaches only it.** The bus never delivered the event to the automation, so republishing would run every
   other handler and not the automation. A replay queues the event in `automation_replays` instead, which the
-  automation reads before the log. The row goes when the event is handled, not heard, or skipped again.
+  automation reads before the log. The row goes when the event is handled or skipped again. A replay the
+  automation doesn't hear, since it follows other kinds now or its creator may not read the subject, is a failed event
+  again with that reason, and one for an automation that is switched off is refused: a press never ends in nothing.
+- **What the access check can't decode is not skipped.** Its rules answer "not theirs" for a payload they can't make out,
+  as for a live frame, so such an event passes an automation somebody made without a run or an entry.
 - **One notice a streak**, to the workspace's people who hold `automations:write`. `automation_cursors.skipping` is set by
   the first skip and cleared by the next event handled. A run shows as failed rather than under an outcome of its own,
   which phones in use would not know.

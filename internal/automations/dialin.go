@@ -544,22 +544,35 @@ func (h *DialinHandler) deliverPending(ctx context.Context, c *automationConn) (
 }
 
 // hears is hears, asked again up to readTries of an event that can't be read. Any other failure, a database that is away
-// or a server that is stopping, is returned at once and the event waits. A replay of a kind it no longer follows is not heard.
+// or a server that is stopping, is returned at once and the event waits. A replay it does not hear is errReplayUnheard.
 func (h *DialinHandler) hears(ctx context.Context, a *Automation, ev *LogEvent) (bool, error) {
 	if !slices.Contains(a.Subscriptions, ev.Topic) {
-		return false, nil
+		return false, unheard(*ev, "it no longer follows "+ev.Topic)
 	}
 	var err error
 	for range readTries {
 		var heard bool
-		if heard, err = hears(ctx, h.cfg.Scope, h.cfg.Audience, a, ev); !errors.Is(err, ErrUnreadable) {
-			return heard, err
+		if heard, err = hears(ctx, h.cfg.Scope, h.cfg.Audience, a, ev); errors.Is(err, ErrUnreadable) {
+			continue
 		}
+		if err == nil && !heard {
+			err = unheard(*ev, "what it is about is gone, or whoever made the automation may not read it")
+		}
+		return heard, err
 	}
 	return false, err
 }
 
-// skip goes on past an event that can't be read, keeping it as a failed event of this automation's alone.
+// unheard is why a replay goes back to the failed events, and nil for any other event, which is just not the automation's.
+func unheard(ev LogEvent, why string) error {
+	if !ev.Replay {
+		return nil
+	}
+	return fmt.Errorf("%w: %s", errReplayUnheard, why)
+}
+
+// skip goes on past an event that can't be read, or a replay it does not hear, keeping it as a failed event of this
+// automation's alone. Its people are told of the first only: whoever replayed one finds it back in the list.
 func (h *DialinHandler) skip(ctx context.Context, a *Automation, ev LogEvent, cause error) error {
 	now := time.Now().UTC()
 	reason := redact.Tokens(cause.Error())
@@ -571,13 +584,16 @@ func (h *DialinHandler) skip(ctx context.Context, a *Automation, ev LogEvent, ca
 		ID: ev.ID + ":" + a.ID, Topic: ev.Topic, Payload: ev.Payload, Error: fmt.Sprintf("skipped by the automation %q: %s", a.Name, reason),
 		Attempts: readTries, AutomationID: a.ID, EventID: ev.ID,
 	}
-	told := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicEventSkipped, Payload: EventSkippedEvent{
+	told := &eventbus.OutboxEvent{ID: ids.New(), Topic: TopicEventSkipped, Payload: EventSkippedEvent{
 		WorkspaceID: a.WorkspaceID, AutomationID: a.ID, Name: a.Name, EventID: ev.ID, EventTopic: ev.Topic,
 	}}
+	if errors.Is(cause, errReplayUnheard) {
+		told, letter.Attempts = nil, 1
+	}
 	if err := h.cfg.Runs.Skip(ctx, run, ev, letter, told); err != nil {
 		return err
 	}
-	h.log.Warn("an automation skipped an event it could not read", "automation_id", a.ID, "topic", ev.Topic, "event_id", ev.ID, "error", cause)
+	h.log.Warn("an automation skipped an event", "automation_id", a.ID, "topic", ev.Topic, "event_id", ev.ID, "error", cause)
 	return nil
 }
 
@@ -590,9 +606,9 @@ func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, a *
 			return false, true
 		}
 		hears, err := h.hears(ctx, a, &ev)
-		if errors.Is(err, ErrUnreadable) {
+		if errors.Is(err, ErrUnreadable) || errors.Is(err, errReplayUnheard) {
 			if err := h.skip(ctx, a, ev, err); err != nil {
-				h.log.Warn("skip an unreadable event failed", "automation_id", c.id, "topic", ev.Topic, "event_id", ev.ID, "error", err)
+				h.log.Warn("skip an event failed", "automation_id", c.id, "topic", ev.Topic, "event_id", ev.ID, "error", err)
 				return false, true
 			}
 			continue

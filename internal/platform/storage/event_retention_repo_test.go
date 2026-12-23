@@ -82,7 +82,7 @@ func TestEventRetention_AnEventAnAutomationSkipped_IsKeptForItsReplay(t *testing
 	old := retentionCutoff.Add(-time.Hour)
 	insertOutboxTestRowAt(t, s, "ev-1", "ticket.created", []byte(`{}`), old)
 	require.NoError(t, s.Outbox.MarkPublished(ctx, "ev-1"))
-	_, err := s.db.ExecContext(ctx, `INSERT INTO automations (id, workspace_id, name, kind, enabled, token_hash, token_prefix, subscriptions, created_at, updated_at) VALUES ('auto-1', 'workspace-default', 'Relay', 'custom', 0, 'h', 'p', '[]', 1, 1);
+	_, err := s.db.ExecContext(ctx, `INSERT INTO automations (id, workspace_id, name, kind, enabled, token_hash, token_prefix, subscriptions, created_at, updated_at) VALUES ('auto-1', 'workspace-default', 'Relay', 'custom', 1, 'h', 'p', '[]', 1, 1);
 		INSERT INTO dead_letters (id, topic, payload, error, attempts, automation_id, event_id) VALUES ('ev-1:auto-1', 'ticket.created', '{}', 'boom', 3, 'auto-1', 'ev-1')`)
 	require.NoError(t, err)
 	purge := func(replayable time.Time) int {
