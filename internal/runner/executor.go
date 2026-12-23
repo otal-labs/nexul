@@ -304,9 +304,6 @@ func (e *ShellExecutor) buildSteps(req DeployRequestedEvent, checkout, tag strin
 			phase: LogPhaseBuild,
 			label: cmdString("docker", args),
 			run: func(ctx context.Context, logf func(string)) error {
-				if err := clearContainerEnv(checkout, req); err != nil {
-					return err
-				}
 				// The .env must exist before build, not just up: compose interpolates build args from it too.
 				if err := writeComposeEnv(checkout, req); err != nil {
 					return err
@@ -319,9 +316,6 @@ func (e *ShellExecutor) buildSteps(req DeployRequestedEvent, checkout, tag strin
 			phase: LogPhaseBuild,
 			label: "docker build " + tag,
 			run: func(ctx context.Context, logf func(string)) error {
-				if err := clearContainerEnv(checkout, req); err != nil {
-					return err
-				}
 				args := []string{"build"}
 				dockerfile := "Dockerfile"
 				if req.Dockerfile != "" {
@@ -504,9 +498,22 @@ func (e *ShellExecutor) fetchStep(req DeployRequestedEvent, checkout string) bui
 			if err := e.cmd(ctx, checkout, logf, "git", args...); err != nil {
 				return err
 			}
-			return e.cmd(ctx, checkout, logf, "git", "checkout", "--force", "FETCH_HEAD")
+			if err := e.cmd(ctx, checkout, logf, "git", "checkout", "--force", "FETCH_HEAD"); err != nil {
+				return err
+			}
+			return e.dropOldVariables(checkout)
 		},
 	}
+}
+
+// dropOldVariables takes what earlier deploys left in the checkout's .env files before it is built: an image that copies the
+// folder would hold the stack's variables, once it builds a Dockerfile or its compose file moved, or a token that still
+// works. A compose build writes its own .env again, and git has just given back one the repository ships.
+func (e *ShellExecutor) dropOldVariables(checkout string) error {
+	if err := e.eachEnvFile(checkout, forgetVariables); err != nil {
+		return fmt.Errorf("remove an earlier deploy's variables: %w", err)
+	}
+	return nil
 }
 
 // clearGitLocks removes every lock file git keeps outside its object store. One that stays makes the next git command
@@ -652,6 +659,9 @@ const containerEnvMark = "# Added by Nexul for this deploy's containers\n"
 // whose image copies the folder nor the next stack of the name holds them.
 func dropContainerEnv(path string) error {
 	text, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrPermission) {
+		return nil // not one Nexul wrote to
+	}
 	if err != nil {
 		return fmt.Errorf("read compose env: %w", err)
 	}
@@ -714,33 +724,27 @@ func (e *ShellExecutor) removeEnvFiles(root, slug string) {
 	if err != nil {
 		return // a runner that knows no root has checked nothing out
 	}
-	err = eachEnvFile(checkout, func(path string) error {
-		if writtenByNexul(path) {
-			return os.Remove(path)
-		}
-		return dropContainerEnv(path)
-	})
+	err = e.eachEnvFile(checkout, forgetVariables)
 	if err != nil {
 		e.log.Warn("variables of a deleted stack not removed", "stack", slug, "error", err)
 	}
 }
 
-// clearContainerEnv takes what earlier deploys added out of every .env of the checkout before a build, wherever the stack's
-// compose file was then: an image that copies the folder would hold a token that still works. A stack given nothing of the
-// kind has no live one either.
-func clearContainerEnv(checkout string, req DeployRequestedEvent) error {
-	if len(req.ContainerEnv) == 0 {
-		return nil
+// forgetVariables removes a .env Nexul wrote, and takes what a deploy added out of any other.
+func forgetVariables(path string) error {
+	if writtenByNexul(path) {
+		return os.Remove(path)
 	}
-	return eachEnvFile(checkout, dropContainerEnv)
+	return dropContainerEnv(path)
 }
 
-// eachEnvFile runs do on every .env file in checkout. A folder the runner may not open is passed by: a container made it
-// for its data, and Nexul wrote nothing there.
-func eachEnvFile(checkout string, do func(path string) error) error {
-	err := filepath.WalkDir(checkout, func(path string, d fs.DirEntry, err error) error {
-		if errors.Is(err, fs.ErrPermission) && d != nil && d.IsDir() {
-			return filepath.SkipDir
+// eachEnvFile runs do on every .env file in checkout. A folder or a file the runner may not read is passed by: a container
+// made it for itself, Nexul wrote nothing there, and a build run by the same user can't read it either. So is one that a
+// container deletes meanwhile.
+func (e *ShellExecutor) eachEnvFile(checkout string, do func(path string) error) error {
+	return filepath.WalkDir(checkout, func(path string, d fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) && d != nil {
+			return nil
 		}
 		if err != nil {
 			return err
@@ -751,12 +755,20 @@ func eachEnvFile(checkout string, do func(path string) error) error {
 		if !d.Type().IsRegular() || d.Name() != ".env" {
 			return nil
 		}
-		return do(path)
+		f, err := os.Open(path)
+		if errors.Is(err, fs.ErrPermission) {
+			e.log.Warn("passed by a .env this runner may not read", "path", path)
+			return nil
+		}
+		if err == nil {
+			_ = f.Close() //nolint:errcheck // only opened to see that it can be
+			err = do(path)
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
 	})
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	return err
 }
 
 // imageTag stays on the runner (no registry address needed); the deploy id makes each build distinct for rollback.
