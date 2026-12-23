@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/docs"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -80,6 +81,8 @@ func fieldOf(c tickets.Change) [3]string { return [3]string{c.Field, c.From, c.T
 func TestTicketSave_EachRecordedField_WritesOneChangeWithItsBeforeAndAfter(t *testing.T) {
 	f := newTicketHistoryFixture(t)
 	ctx := actor("alice")
+	_, _, err := f.store.Users.UpsertUser(ctx, &auth.Identity{UserID: "alice", Provider: auth.ProviderGitHub, ProviderUserID: "1", Login: "alice"})
+	require.NoError(t, err)
 	doc, err := docs.NewService(f.store.Docs, allowAll{}, nil).Create(ctx, "project-general", "Spec", "body")
 	require.NoError(t, err)
 	require.NoError(t, f.store.Categories.Create(ctx, &workspace.Category{ID: "c-1", ProjectID: "project-general", Name: "Sprint 1", CreatedAt: time.Now(), UpdatedAt: time.Now()}))
