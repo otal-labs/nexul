@@ -182,3 +182,32 @@ func TestCheck_ALineBuiltToBeSlowIsStillReadAtOnce(t *testing.T) {
 	assert.Nil(t, check(t, rules, call(t, "Bash", map[string]string{"command": line})))
 	assert.Nil(t, check(t, rules, call(t, "Read", map[string]string{"file_path": strings.Repeat("a/b/c/", 2000)})))
 }
+
+// TestCheck_ReadsACommandWhereverTheToolTakesIt: a stack's scheduled job, say, has its command inside another field.
+func TestCheck_ReadsACommandWhereverTheToolTakesIt(t *testing.T) {
+	rules := []Rule{{ID: "r1", Kind: KindCommand, Pattern: "rm -rf"}, {ID: "r2", Kind: KindPath, Pattern: ".env"}}
+	for input, want := range map[string]string{
+		`{"id":"s1","job":{"name":"tidy","cron":"0 1 * * *","command":"cd /data && rm -rf old"}}`: "r1",
+		`{"id":"s1","job":{"name":"tidy","command":"cat .env"}}`:                                  "r2",
+		`{"id":"s1","command":["sh","-c","rm -rf /data"]}`:                                        "r1",
+		`{"build_source":{"railpack":{"start_command":"rm -rf /data; node ."}}}`:                  "r1",
+		`{"steps":[{"command":"date"},{"command":"rm -rf /data"}]}`:                               "r1",
+		`{"id":"s1","job":{"name":"rm -rf","command":"date"}}`:                                    "",
+		`{"id":"s1","job":{"Command":"rm -rf /data"}}`:                                            "r1",
+		`{"COMMAND":"rm -rf /data"}`:                                                              "r1",
+		`{"command":"date","Command":"rm -rf /data"}`:                                             "r1",
+		`{"job":{"COMMAND":"date","command":"rm -rf /data"}}`:                                     "r1",
+		`{"File_Path":"/work/.env"}`:                                                              "r2",
+		`{"id":"w1","Try_Command":"rm -rf /"}`:                                                    "",
+		`{"id":"w1","try_command":"rm -rf /"}`:                                                    "",
+		`{"title":"How to rm -rf","body":"{\"command\":\"rm -rf /\"}"}`:                           "",
+	} {
+		got, err := Check(rules, Call{Tool: "mcp__nexul__stack_update", Input: json.RawMessage(input), Cwd: "/work", Home: "/home/alice"})
+		require.NoError(t, err, input)
+		id := ""
+		if got != nil {
+			id = got.ID
+		}
+		assert.Equal(t, want, id, input)
+	}
+}

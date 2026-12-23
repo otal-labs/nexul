@@ -51,7 +51,8 @@ missing tools of #1745 came from an instance with `--strict-mcp-config`, which t
   T3 Code is too old. Running it unchecked beside a list of rules would look like it was held.
 - **A held run can't set another agent going, or itself later.** T3 Code's tools that start or message another thread are refused,
   since nothing would check that thread, and so are Claude's schedulers, which T3 Code says nothing of. Claude's own subagents run
-  under the same hook. So does the command of a tool that runs one elsewhere, such as `command_run`.
+  under the same hook. So does the command of a tool that runs one elsewhere, such as `command_run`, or later, such as a stack's
+  job, wherever in the tool's input it is.
 - **A run can't free itself by tidying up.** Naming the rules' folder is refused, and so is moving or removing a folder above it.
   Some spellings still get there: `cd && rm -rf .nexul`, a brace list such as `rm -rf ~/{.nexul,x}`, `find ~ -exec rm`. The hook
   can't tell such a thread from a person's own and passes its calls. So Nexul asks the computer whether the file is still there as
