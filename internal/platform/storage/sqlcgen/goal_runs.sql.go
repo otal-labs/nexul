@@ -24,6 +24,20 @@ func (q *Queries) DeleteGoalOptIn(ctx context.Context, arg DeleteGoalOptInParams
 	return err
 }
 
+const deleteGoalOptInsOfMember = `-- name: DeleteGoalOptInsOfMember :exec
+DELETE FROM goal_run_opt_ins WHERE user_id = ?1 AND play_id IN (SELECT id FROM plays WHERE workspace_id = ?2)
+`
+
+type DeleteGoalOptInsOfMemberParams struct {
+	PersonID    string
+	WorkspaceID string
+}
+
+func (q *Queries) DeleteGoalOptInsOfMember(ctx context.Context, arg DeleteGoalOptInsOfMemberParams) error {
+	_, err := q.db.ExecContext(ctx, deleteGoalOptInsOfMember, arg.PersonID, arg.WorkspaceID)
+	return err
+}
+
 const deleteGoalOptInsOfPerson = `-- name: DeleteGoalOptInsOfPerson :exec
 DELETE FROM goal_run_opt_ins WHERE user_id = ?
 `
@@ -44,6 +58,20 @@ type DeleteGoalPieceOfParams struct {
 
 func (q *Queries) DeleteGoalPieceOf(ctx context.Context, arg DeleteGoalPieceOfParams) error {
 	_, err := q.db.ExecContext(ctx, deleteGoalPieceOf, arg.TicketID, arg.PersonID)
+	return err
+}
+
+const deleteGoalPiecesOfMember = `-- name: DeleteGoalPiecesOfMember :exec
+DELETE FROM goal_run_pieces WHERE person_id = ?1 AND play_id IN (SELECT id FROM plays WHERE workspace_id = ?2)
+`
+
+type DeleteGoalPiecesOfMemberParams struct {
+	PersonID    string
+	WorkspaceID string
+}
+
+func (q *Queries) DeleteGoalPiecesOfMember(ctx context.Context, arg DeleteGoalPiecesOfMemberParams) error {
+	_, err := q.db.ExecContext(ctx, deleteGoalPiecesOfMember, arg.PersonID, arg.WorkspaceID)
 	return err
 }
 
@@ -451,6 +479,51 @@ func (q *Queries) ListGoalsWithYesOf(ctx context.Context, personID string) ([]Li
 	var items []ListGoalsWithYesOfRow
 	for rows.Next() {
 		var i ListGoalsWithYesOfRow
+		if err := rows.Scan(&i.GoalID, &i.ProjectID, &i.WorkspaceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGoalsWithYesOfMember = `-- name: ListGoalsWithYesOfMember :many
+SELECT DISTINCT g.goal_id, COALESCE(t.project_id, '') AS project_id, pl.workspace_id
+FROM goal_runs g
+JOIN plays pl ON pl.id = g.play_id AND pl.workspace_id = ?1
+JOIN ticket_links l ON l.target_id = g.goal_id AND l.kind = 'parent'
+JOIN tickets t ON t.id = l.ticket_id
+WHERE EXISTS (SELECT 1 FROM goal_run_pieces gp WHERE gp.ticket_id = t.id AND gp.person_id = ?2)
+   OR (t.developer = ?2 AND EXISTS (SELECT 1 FROM goal_run_opt_ins o WHERE o.user_id = ?2 AND o.play_id = g.play_id))
+`
+
+type ListGoalsWithYesOfMemberParams struct {
+	WorkspaceID string
+	PersonID    string
+}
+
+type ListGoalsWithYesOfMemberRow struct {
+	GoalID      string
+	ProjectID   string
+	WorkspaceID string
+}
+
+// ListGoalsWithYesOf in one workspace.
+func (q *Queries) ListGoalsWithYesOfMember(ctx context.Context, arg ListGoalsWithYesOfMemberParams) ([]ListGoalsWithYesOfMemberRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGoalsWithYesOfMember, arg.WorkspaceID, arg.PersonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGoalsWithYesOfMemberRow
+	for rows.Next() {
+		var i ListGoalsWithYesOfMemberRow
 		if err := rows.Scan(&i.GoalID, &i.ProjectID, &i.WorkspaceID); err != nil {
 			return nil, err
 		}

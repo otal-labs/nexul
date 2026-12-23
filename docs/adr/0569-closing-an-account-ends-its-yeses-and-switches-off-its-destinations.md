@@ -31,3 +31,7 @@ Rejected: pausing both until the account is back, which is how the yeses surpris
 would delete and rewrite rows that the reads already hold still.
 
 Decided 2026-12-22.
+
+Extended 2026-12-23: leaving one workspace ends the same yeses for its plays, and the access to Nexul the person gave its
+stacks (ADR 0520), in the write that removes them. Their rules and private channel seats already ended there, so that coming
+back starts from nothing.

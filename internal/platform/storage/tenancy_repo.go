@@ -303,8 +303,8 @@ func (r *WorkspaceMembersRepo) TeamRolesEverywhere(ctx context.Context, userID s
 	return out, nil
 }
 
-// RemoveMember also deletes the rules naming them on anything in the workspace and takes them out of its private channels,
-// so coming back starts from nothing.
+// RemoveMember also deletes the rules naming them on anything in the workspace, takes them out of its private channels and
+// ends what acted there on their word, so coming back starts from nothing.
 func (r *WorkspaceMembersRepo) RemoveMember(ctx context.Context, workspaceID, userID string, events ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
@@ -318,7 +318,11 @@ func (r *WorkspaceMembersRepo) RemoveMember(ctx context.Context, workspaceID, us
 		if err := q.DeleteMemberPrivateChannels(ctx, sqlcgen.DeleteMemberPrivateChannelsParams{UserID: userID, WorkspaceID: workspaceID}); err != nil {
 			return fmt.Errorf("take %s out of the private channels of workspace %s: %w", userID, workspaceID, err)
 		}
-		return insertOutboxRows(ctx, tx, events)
+		evts, err := endWhatActsForMember(ctx, q, workspaceID, userID)
+		if err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, append(evts, events...))
 	})
 }
 

@@ -39,6 +39,22 @@ DELETE FROM goal_run_pieces WHERE person_id = ?;
 -- name: DeleteGoalOptInsOfPerson :exec
 DELETE FROM goal_run_opt_ins WHERE user_id = ?;
 
+-- name: ListGoalsWithYesOfMember :many
+-- ListGoalsWithYesOf in one workspace.
+SELECT DISTINCT g.goal_id, COALESCE(t.project_id, '') AS project_id, pl.workspace_id
+FROM goal_runs g
+JOIN plays pl ON pl.id = g.play_id AND pl.workspace_id = sqlc.arg(workspace_id)
+JOIN ticket_links l ON l.target_id = g.goal_id AND l.kind = 'parent'
+JOIN tickets t ON t.id = l.ticket_id
+WHERE EXISTS (SELECT 1 FROM goal_run_pieces gp WHERE gp.ticket_id = t.id AND gp.person_id = sqlc.arg(person_id))
+   OR (t.developer = sqlc.arg(person_id) AND EXISTS (SELECT 1 FROM goal_run_opt_ins o WHERE o.user_id = sqlc.arg(person_id) AND o.play_id = g.play_id));
+
+-- name: DeleteGoalPiecesOfMember :exec
+DELETE FROM goal_run_pieces WHERE person_id = sqlc.arg(person_id) AND play_id IN (SELECT id FROM plays WHERE workspace_id = sqlc.arg(workspace_id));
+
+-- name: DeleteGoalOptInsOfMember :exec
+DELETE FROM goal_run_opt_ins WHERE user_id = sqlc.arg(person_id) AND play_id IN (SELECT id FROM plays WHERE workspace_id = sqlc.arg(workspace_id));
+
 -- name: DeleteGoalPiecesOfOtherPlays :exec
 -- A yes was to the play the approval named then; naming it again later does not bring the yes back.
 DELETE FROM goal_run_pieces WHERE goal_id = ? AND play_id != ?;

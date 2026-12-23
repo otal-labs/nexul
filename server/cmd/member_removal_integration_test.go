@@ -13,7 +13,7 @@ import (
 )
 
 // TestRemoveMember_ComingBackStartsFromNothing: someone removed from a workspace and added again holds what their new role
-// gives, not the rules that named them before or the private channels they were in. What names them elsewhere stays.
+// gives, not the rules that named them before, the private channels they were in or the access they gave a stack. What names them elsewhere stays.
 func TestRemoveMember_ComingBackStartsFromNothing(t *testing.T) {
 	parallel(t)
 	f := newArchiveFixture(t)
@@ -31,6 +31,12 @@ func TestRemoveMember_ComingBackStartsFromNothing(t *testing.T) {
 		rule(resource, id)
 	}
 	rule("doc", "doc-acme")
+	for stack, giver := range map[string]string{"stack-shop": uReader, "stack-blog": uOwner} {
+		if stack != "stack-shop" {
+			seedRow(t, f.db, "stacks", map[string]any{"id": stack, "project_id": pGeneral, "name": stack, "slug": stack, "machine": "m1"})
+		}
+		seedRow(t, f.db, "stack_credentials", map[string]any{"stack_id": stack, "project_id": pGeneral, "granted_by": giver, "rights": `["tickets:read"]`})
+	}
 
 	require.NoError(t, f.svc.tenancySvc.RemoveMember(as(uOwner), uOwner, wsDefault, uReader))
 	require.NoError(t, f.store.WorkspaceMembers.AddMember(t.Context(), &tenancy.Member{UserID: uReader, WorkspaceID: wsDefault, RoleID: "role-plain", CreatedAt: time.Now()}))
@@ -50,4 +56,7 @@ func TestRemoveMember_ComingBackStartsFromNothing(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, []string{"doc doc-acme", "machine " + machineM1}, left, "another workspace's rule and a machine's stay")
+	var gives string
+	require.NoError(t, f.db.QueryRow(`SELECT group_concat(stack_id) FROM stack_credentials`).Scan(&gives))
+	assert.Equal(t, "stack-blog", gives, "the access they gave a stack ended, the Owner's did not")
 }
