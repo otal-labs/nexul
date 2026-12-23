@@ -243,10 +243,15 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 	if !skip {
 		s.writeBody(ctx, m.Title, m.Body)
 	}
+	s.answerCommit(c, m.Title, seq, titleChanged, overPeer)
+}
+
+// answerCommit tells the peers of a stored commit, and the committer its seq.
+func (s *session) answerCommit(c *client, title string, seq int64, titleChanged, overPeer bool) {
 	// Broadcast carries the rename since peers hold the title in plain component state, not the CRDT.
 	out := ServerMsg{Type: msgCommit, From: c.id, Seq: seq}
 	if titleChanged {
-		out.Title = m.Title
+		out.Title = title
 	}
 	s.broadcast(c, out)
 	// The committer learns its snapshot's seq too, so its next commit's base is not refused as behind it (NEXUL-512).
@@ -254,7 +259,7 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 		ack := ServerMsg{Type: msgCommit, From: c.id, Seq: seq}
 		// The peer's rename may have reached the committer after its own left, so it hears that its own came last.
 		if overPeer {
-			ack.Title = m.Title
+			ack.Title = title
 		}
 		_ = s.send(c, ack) //nolint:errcheck // a committer gone mid-commit rejoins from init
 	}
