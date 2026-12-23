@@ -275,17 +275,14 @@ func (r *PlayTrailsRepo) PageTrailsByTarget(ctx context.Context, f plays.TargetR
 	return inOrder(ids, out, func(t *plays.Trail) string { return t.ID }), total, nil
 }
 
-func (r *PlayTrailsRepo) TicketProjects(ctx context.Context, ticketIDs []string) (map[string]string, error) {
-	out := make(map[string]string, len(ticketIDs))
-	if len(ticketIDs) == 0 {
-		return out, nil
-	}
-	rows, err := r.q.ListTicketProjects(ctx, ticketIDs)
+func (r *PlayTrailsRepo) TicketPlaces(ctx context.Context, ticketIDs []string) (map[string]plays.TicketPlace, error) {
+	rows, err := r.q.ListTicketPlaces(ctx, idsJSON(ticketIDs))
 	if err != nil {
 		return nil, fmt.Errorf("read the projects of %d tickets: %w", len(ticketIDs), err)
 	}
+	out := make(map[string]plays.TicketPlace, len(rows))
 	for _, row := range rows {
-		out[row.ID] = row.ProjectID.String
+		out[row.ID] = plays.TicketPlace{WorkspaceID: row.WorkspaceID, ProjectID: row.ProjectID}
 	}
 	return out, nil
 }

@@ -1,7 +1,6 @@
 package plays
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -102,17 +101,20 @@ func (r *Runner) ticketReader(ctx context.Context, runs []runOwner) func(runOwne
 	if len(ids) == 0 {
 		return func(runOwner) bool { return true }
 	}
-	reach, err := ticketRuns(ctx, r.perm)
-	var now map[string]string
-	if err == nil && reach != nil {
-		now, err = r.trails.TicketProjects(ctx, slices.Sorted(maps.Keys(ids)))
-	}
+	places, err := r.trails.TicketPlaces(ctx, slices.Sorted(maps.Keys(ids)))
 	if err != nil {
-		r.log.Error("plays: read which tickets the caller reads", "error", err)
+		r.log.Error("plays: read which projects the tickets of runs are in", "error", err)
 		return func(o runOwner) bool { return !asks(o) }
 	}
 	return func(o runOwner) bool {
-		return !asks(o) || reach == nil || slices.Contains(reach.ProjectIDs, cmp.Or(now[o.ticketID], o.projectID))
+		if !asks(o) {
+			return true
+		}
+		at, ok := places[o.ticketID]
+		if !ok {
+			at = TicketPlace{WorkspaceID: o.workspaceID, ProjectID: o.projectID}
+		}
+		return r.perm.HasPermission(ctx, actor, at.WorkspaceID, permissions.TicketsRead, resourceTypeProject, at.ProjectID)
 	}
 }
 

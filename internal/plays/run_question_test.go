@@ -323,7 +323,7 @@ func typedAnswer(text string) harness.QuestionAnswer {
 func waitingOnManager(t *testing.T) (*runnerFixture, *Trail, agent.Observer) {
 	t.Helper()
 	f := heldFixture(t)
-	f.perm.grants[teammate] = []permissions.Action{permissions.PlaysRead, permissions.PlaysWrite}
+	f.perm.grants[teammate] = []permissions.Action{permissions.PlaysRead, permissions.PlaysWrite, permissions.TicketsRead}
 	trail, obs := driveTurn(t, f, ticketRun())
 	obs.OnStarted("sess-1")
 	obs.OnQuestion(askedQuestion())

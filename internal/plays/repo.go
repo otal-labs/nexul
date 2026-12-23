@@ -112,8 +112,8 @@ type TrailRepo interface {
 	PageTrailsByTarget(ctx context.Context, f TargetRuns, w paging.Window) ([]*Trail, int, error)
 	// ListActiveTrailsByTargets returns the starting, running, or waiting trails on any of the given targets.
 	ListActiveTrailsByTargets(ctx context.Context, targetType TargetType, targetIDs []string) ([]*Trail, error)
-	// TicketProjects maps each of ticketIDs that still exists to the project it is in now.
-	TicketProjects(ctx context.Context, ticketIDs []string) (map[string]string, error)
+	// TicketPlaces maps each of ticketIDs that still exists to where it is now.
+	TicketPlaces(ctx context.Context, ticketIDs []string) (map[string]TicketPlace, error)
 	// ListRunTargets returns the targets of a type with an active trail or a queued run, in every project.
 	ListRunTargets(ctx context.Context, targetType TargetType) ([]string, error)
 	// ListRunningTrails returns the starting or running trails across every workspace.
@@ -175,6 +175,11 @@ type TargetRuns struct {
 	Plays      []string
 	Projects   ProjectScope
 	Tickets    *TicketRuns
+}
+
+// TicketPlace is the project a ticket is in and that project's workspace.
+type TicketPlace struct {
+	WorkspaceID, ProjectID string
 }
 
 // TicketRuns narrows the runs on tickets to those now in one of ProjectIDs, beside the runs Mine started on any.

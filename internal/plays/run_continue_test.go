@@ -101,10 +101,10 @@ func TestContinue_Refusals(t *testing.T) {
 	assert.ErrorIs(t, err, apperrs.ErrConflict, "a run still going is answered or stopped, not continued")
 	_, err = f.runner.Continue(ctxAs("stranger"), trail.ID, "more", ViaWeb)
 	assert.ErrorIs(t, err, apperrs.ErrNotFound, "a run of a play the caller can't see")
-	f.perm.grants["reader"] = []permissions.Action{permissions.PlaysRead}
+	f.perm.grants["reader"] = []permissions.Action{permissions.PlaysRead, permissions.TicketsRead}
 	_, err = f.runner.Continue(ctxAs("reader"), trail.ID, "more", ViaWeb)
 	assert.ErrorIs(t, err, apperrs.ErrForbidden, "seeing the play does not continue a run")
-	f.perm.grants["manager"] = []permissions.Action{permissions.PlaysRead, permissions.PlaysWrite}
+	f.perm.grants["manager"] = []permissions.Action{permissions.PlaysRead, permissions.PlaysWrite, permissions.TicketsRead}
 	_, err = f.runner.Continue(ctxAs("manager"), trail.ID, "more", ViaWeb)
 	assert.ErrorIs(t, err, apperrs.ErrForbidden, "managing plays does not put words in the starter's mouth on the starter's computer")
 	_, err = f.runner.Continue(ctxAs(starter), trail.ID, "  ", ViaWeb)
@@ -259,12 +259,12 @@ func TestContinueThread_NotARunToContinue_LeavesItToAPlainTurn(t *testing.T) {
 			return "conv-tr-1"
 		}, starter, "carry on", "th-1", ""},
 		{"a mention by someone who can't steer the run", func(f *runnerFixture) string {
-			f.perm.grants["reader"] = []permissions.Action{permissions.PlaysRead}
+			f.perm.grants["reader"] = []permissions.Action{permissions.PlaysRead, permissions.TicketsRead}
 			seedTrail(f, "tr-1", TrailDone, "th-1")
 			return "conv-tr-1"
 		}, "reader", "carry on", "th-1", ""},
 		{"a mention by someone who manages plays but did not start the run", func(f *runnerFixture) string {
-			f.perm.grants["manager"] = []permissions.Action{permissions.PlaysRead, permissions.PlaysWrite}
+			f.perm.grants["manager"] = []permissions.Action{permissions.PlaysRead, permissions.PlaysWrite, permissions.TicketsRead}
 			seedTrail(f, "tr-1", TrailDone, "th-1")
 			return "conv-tr-1"
 		}, "manager", "carry on", "th-1", ""},

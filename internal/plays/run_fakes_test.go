@@ -151,9 +151,9 @@ func (f *fakeTrailRepo) TrailPlaysOnTarget(ctx context.Context, targetType Targe
 	return out, err
 }
 
-// TicketProjects knows of no moved ticket: each run's own project stands.
-func (f *fakeTrailRepo) TicketProjects(context.Context, []string) (map[string]string, error) {
-	return map[string]string{}, nil
+// TicketPlaces knows of no moved ticket: each run's own project stands.
+func (f *fakeTrailRepo) TicketPlaces(context.Context, []string) (map[string]TicketPlace, error) {
+	return map[string]TicketPlace{}, nil
 }
 
 // PageTrailsByTarget mirrors the store's filter over ListTrailsByTarget.

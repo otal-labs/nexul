@@ -1096,6 +1096,40 @@ func (q *Queries) ListTicketPRLinksBatch(ctx context.Context, ids []string) ([]L
 	return items, nil
 }
 
+const listTicketPlaces = `-- name: ListTicketPlaces :many
+SELECT t.id, p.id AS project_id, p.workspace_id FROM tickets t JOIN projects p ON p.id = t.project_id
+WHERE t.id IN (SELECT value FROM json_each(?1))
+`
+
+type ListTicketPlacesRow struct {
+	ID          string
+	ProjectID   string
+	WorkspaceID string
+}
+
+func (q *Queries) ListTicketPlaces(ctx context.Context, ids interface{}) ([]ListTicketPlacesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTicketPlaces, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTicketPlacesRow
+	for rows.Next() {
+		var i ListTicketPlacesRow
+		if err := rows.Scan(&i.ID, &i.ProjectID, &i.WorkspaceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTicketProjects = `-- name: ListTicketProjects :many
 SELECT id, project_id FROM tickets WHERE id IN (/*SLICE:ids*/?)
 `

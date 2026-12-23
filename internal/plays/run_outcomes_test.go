@@ -334,7 +334,7 @@ func TestStop_HarnessInterruptFails_ClosesTheTrailHere(t *testing.T) {
 
 func TestStop_PlaysWriteHolder_ClosesAStuckTrail(t *testing.T) {
 	f := newRunnerFixture()
-	f.perm.grants["manager"] = []permissions.Action{permissions.PlaysRead, permissions.PlaysWrite}
+	f.perm.grants["manager"] = []permissions.Action{permissions.PlaysRead, permissions.PlaysWrite, permissions.TicketsRead}
 	trail, _ := driveTurn(t, f, ticketRun())
 
 	stopped, err := f.runner.Stop(ctxAs("manager"), trail.ID)
@@ -351,7 +351,7 @@ func TestStop_PlaysWriteHolder_ClosesAStuckTrail(t *testing.T) {
 
 func TestStop_Refusals(t *testing.T) {
 	f := newRunnerFixture()
-	f.perm.grants["reader"] = []permissions.Action{permissions.PlaysRead}
+	f.perm.grants["reader"] = []permissions.Action{permissions.PlaysRead, permissions.TicketsRead}
 	trail, _ := driveTurn(t, f, ticketRun())
 
 	_, err := f.runner.Stop(ctxAs("reader"), trail.ID)
