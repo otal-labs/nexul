@@ -122,6 +122,30 @@ What changes for people and integrations when you upgrade, newest first. Each ch
 
 ### From v0.3.124-beta or earlier
 
+- **What people who left a workspace still held there is deleted.** The upgrade deletes, once and for good, the rules that name someone on a project, doc, folder, stack, play or channel of a workspace they are not a member of, and their places in its private channels. Before, someone removed and added again got those back. Members keep everything, also in an archived workspace, and so do roles, open invitations, direct messages and rules on machines and computers. A rule that denies goes too: if you denied something to someone before adding them to the workspace, set it again once they are in it. Only the [database snapshot](#restoring-a-database-snapshot) from before the upgrade brings any of it back. To see how much would go, count first; this only reads, on the running instance (`sudo sqlite3 -readonly /data/nexul/data/nexul.db` with the default install directory):
+
+  ```sql
+  WITH gone AS (
+    SELECT o.deny FROM permission_overwrites o JOIN workspaces w ON w.id = CASE o.resource_type
+      WHEN 'project' THEN (SELECT p.workspace_id FROM projects p WHERE p.id = o.resource_id)
+      WHEN 'folder' THEN (SELECT p.workspace_id FROM doc_folders f JOIN projects p ON p.id = f.project_id WHERE f.id = o.resource_id)
+      WHEN 'doc' THEN (SELECT p.workspace_id FROM docs d JOIN projects p ON p.id = d.project_id WHERE d.id = o.resource_id)
+      WHEN 'stack' THEN (SELECT p.workspace_id FROM stacks s JOIN projects p ON p.id = s.project_id WHERE s.id = o.resource_id)
+      WHEN 'play' THEN (SELECT l.workspace_id FROM plays l WHERE l.id = o.resource_id)
+      WHEN 'channel' THEN (SELECT c.workspace_id FROM conversations c WHERE c.id = o.resource_id) END
+    WHERE o.target = 'person'
+      AND NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = w.id AND m.user_id = o.user_id)
+  )
+  SELECT
+    (SELECT COUNT(*) FROM gone) AS rules,
+    (SELECT COUNT(*) FROM gone WHERE deny <> '[]') AS rules_that_deny,
+    (SELECT COUNT(*) FROM conversation_participants s JOIN conversations c ON c.id = s.conversation_id
+      WHERE c.private = 1 AND c.kind IN ('channel', 'voice_channel')
+        AND NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = c.workspace_id AND m.user_id = s.user_id)) AS private_channel_seats;
+  ```
+
+### From v0.3.123-beta or earlier
+
 - **Priority labels set the priority.** A ticket with no [priority](/docs/guide/docs-tickets-and-board/#tickets) and a `priority:urgent`, `priority:high`, `priority:medium`, `priority:normal` or `priority:low` label gets that priority, once, during the upgrade (`medium` becomes Normal, and the highest wins when a ticket has several). A ticket that has a priority keeps it. The labels stay, so views, filters and automations that name them work as before. Each change is in the ticket's history as made by a Nexul upgrade; nobody is notified, no automation runs, and the ticket's updated time doesn't move. Boards sorted by priority, and agents taking the next ready ticket, follow the new priorities.
 
 ### From v0.3.111-beta or earlier
