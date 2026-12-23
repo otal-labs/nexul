@@ -67,6 +67,8 @@ func certificates(st SAMLSettings, now time.Time) []CertificateView {
 // beside it until RetireSAMLCertificate; it needs instance:write, and refuses while an old one is still published.
 func (s *Service) RotateSAMLCertificate(own identity.OwnDevice) (SAMLView, error) {
 	ctx := own.Context()
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	cur, err := s.certificateChange(ctx)
 	if err != nil {
 		return SAMLView{}, err
@@ -86,6 +88,8 @@ func (s *Service) RotateSAMLCertificate(own identity.OwnDevice) (SAMLView, error
 // RetireSAMLCertificate stops publishing the certificate a rotation replaced; with none to retire it changes nothing.
 func (s *Service) RetireSAMLCertificate(own identity.OwnDevice) (SAMLView, error) {
 	ctx := own.Context()
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	cur, err := s.certificateChange(ctx)
 	if err != nil {
 		return SAMLView{}, err

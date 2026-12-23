@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/otal-labs/nexul/ee/license"
@@ -37,6 +38,8 @@ type Service struct {
 	licenses Licenses
 	gate     Gate
 	now      func() time.Time
+	// changing has the name, colours and themes changed one change after the other: each saves them whole.
+	changing sync.Mutex
 }
 
 // NewService reads and writes branding through repo, shown only while licenses unlocks branding.
@@ -106,6 +109,8 @@ func (s *Service) Update(ctx context.Context, p Patch) (Settings, error) {
 	if !s.unlocked(ctx) {
 		return Settings{}, errLocked
 	}
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	rec, _, err := s.repo.Load(ctx)
 	if err != nil {
 		return Settings{}, err
@@ -206,6 +211,8 @@ func (s *Service) Clear(ctx context.Context) (Settings, error) {
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return Settings{}, err
 	}
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	if err := s.repo.Delete(ctx, s.changed(ctx, true)); err != nil {
 		return Settings{}, err
 	}

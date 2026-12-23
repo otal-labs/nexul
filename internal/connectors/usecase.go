@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // Gate is the permission check connecting and reading connectors passes; each connector is its own instance area, so a
@@ -65,6 +66,8 @@ type Service struct {
 	secrets        SecretValues
 	registry       map[string]Connector
 	now            func() time.Time
+	// changing has a connector's credential, or its app, changed one change after the other: each saves it whole.
+	changing turns.Turns
 }
 
 // NewService wires the connectors use-cases.
@@ -244,6 +247,7 @@ func (s *Service) CompleteOAuth(ctx context.Context, connectorID, state, code st
 	if err != nil {
 		return s.toInstall(in, fmt.Errorf("exchange %s oauth code: %w", connectorID, err))
 	}
+	defer s.changing.Take(connectorID)()
 	now := s.now().UTC()
 	return nil, s.store.SaveCredentials(ctx, Credentials{
 		ConnectorID:  connectorID,
@@ -301,6 +305,7 @@ func (s *Service) Disconnect(ctx context.Context, connectorID string) error {
 	if !ok {
 		return fmt.Errorf("%w: unknown connector %q", apperrs.ErrNotFound, connectorID)
 	}
+	defer s.changing.Take(connectorID)()
 	cred, err := s.store.GetCredentials(ctx, connectorID)
 	if err != nil {
 		if errors.Is(err, apperrs.ErrNotFound) {
@@ -412,6 +417,11 @@ func (s *Service) SaveManualCredentials(ctx context.Context, connectorID, userID
 	if err := s.requireChange(ctx, connectorID); err != nil {
 		return CredentialStatus{}, err
 	}
+	defer s.changing.Take(connectorID)()
+	return s.saveManual(ctx, connectorID, userID, fields)
+}
+
+func (s *Service) saveManual(ctx context.Context, connectorID, userID string, fields map[string]string) (CredentialStatus, error) {
 	clean, err := s.checkManual(ctx, connectorID, fields)
 	if err != nil {
 		return CredentialStatus{}, err
@@ -430,6 +440,7 @@ func (s *Service) PatchManualCredentials(ctx context.Context, connectorID, userI
 	if err := s.requireChange(ctx, connectorID); err != nil {
 		return CredentialStatus{}, err
 	}
+	defer s.changing.Take(connectorID)()
 	cred, err := s.store.GetCredentials(ctx, connectorID)
 	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
 		return CredentialStatus{}, fmt.Errorf("get credentials %s: %w", connectorID, err)
@@ -439,7 +450,7 @@ func (s *Service) PatchManualCredentials(ctx context.Context, connectorID, userI
 		merged = map[string]string{}
 	}
 	maps.Copy(merged, fields)
-	return s.SaveManualCredentials(ctx, connectorID, userID, merged)
+	return s.saveManual(ctx, connectorID, userID, merged)
 }
 
 // ManualCredentials returns stored manual field values, letting other domains reuse the same DB-backed credential.
@@ -472,6 +483,7 @@ func (s *Service) SetAppConfig(ctx context.Context, userID, connectorID, clientI
 	if err := secretref.Check("client_secret", strings.TrimSpace(clientSecret)); err != nil {
 		return AppConfigStatus{}, err
 	}
+	defer s.changing.Take("app " + connectorID)()
 	// Editing the slug or client ID keeps the stored secret, which is never sent back to be re-entered.
 	if strings.TrimSpace(clientSecret) == "" {
 		existing, err := s.appConfigStore.GetAppConfig(ctx, connectorID)
@@ -623,6 +635,20 @@ func (s *Service) AccessToken(ctx context.Context, connectorID string) (string, 
 	}
 	if tok := cred.ManualFields[manualTokenField]; tok != "" {
 		return s.value(ctx, tok)
+	}
+	if cred.ExpiresAt.After(s.now().UTC()) || cred.RefreshToken == "" {
+		return cred.AccessToken, nil
+	}
+	return s.refreshed(ctx, c)
+}
+
+// refreshed is c's access token after a refresh, by this caller or one before it: a provider takes a refresh token once.
+func (s *Service) refreshed(ctx context.Context, c Connector) (string, error) {
+	connectorID := c.ID
+	defer s.changing.Take(connectorID)()
+	cred, err := s.store.GetCredentials(ctx, connectorID)
+	if err != nil {
+		return "", fmt.Errorf("get credentials %s: %w", connectorID, err)
 	}
 	if cred.ExpiresAt.After(s.now().UTC()) || cred.RefreshToken == "" {
 		return cred.AccessToken, nil

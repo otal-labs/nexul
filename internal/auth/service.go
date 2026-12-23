@@ -272,6 +272,8 @@ type Service struct {
 	// githubRefresh serialises GitHub token refreshes: a refresh token works once, so two at a time would spend it twice.
 	// ponytail: one lock for every person; per-person locks if refreshes ever queue behind each other.
 	githubRefresh sync.Mutex
+	// changingOAuth has a sign-in provider's credentials changed one change after the other: a new client ID keeps the stored secret.
+	changingOAuth sync.Mutex
 	// welcome reads a person's Welcome wizard progress for account_get; unset, it returns none.
 	welcome WelcomeReader
 	// ceremonies holds each passkey ceremony between its start and finish.
@@ -494,6 +496,8 @@ func (s *Service) SetProviderOAuth(own identity.OwnDevice, userID string, provid
 	}
 	clientID = strings.TrimSpace(clientID)
 	clientSecret = strings.TrimSpace(clientSecret)
+	s.changingOAuth.Lock()
+	defer s.changingOAuth.Unlock()
 	// Editing an enabled provider's client ID keeps its stored secret, which is never sent back to be re-entered.
 	if clientID != "" && clientSecret == "" {
 		st, err := s.cfg.Settings.Get(ctx)
