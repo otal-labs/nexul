@@ -311,3 +311,49 @@ func TestMeetingOfCall_IsTheCallersOwnAndSplitsAnOccurrence(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, replacements, 1, "the second look finds the occurrence already split off")
 }
+
+func TestAddAndDropCallNotes_KeepWhatPeopleWrote(t *testing.T) {
+	h := newHarness()
+	m, err := h.svc.Create(as(t, "alice"), "ws-1", standup())
+	require.NoError(t, err)
+	_, err = h.svc.SaveCallNotes(as(t, "alice"), m.ID, nil, nil, ptr("Mine"), nil)
+	require.NoError(t, err)
+	add := func(who, before, text string) (bool, error) {
+		return h.svc.AddCallNotes(as(t, who), m.ID, before, text)
+	}
+	notes := func() *Meeting {
+		got, err := h.svc.Get(as(t, "alice"), m.ID)
+		require.NoError(t, err)
+		return got
+	}
+	_, err = add("carol", "", "Theirs")
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	_, err = add("bob", "", "Summary 1")
+	require.NoError(t, err)
+	edited, err := add("bob", "Summary 1", "Summary 2")
+	require.NoError(t, err)
+	assert.False(t, edited)
+	assert.Equal(t, "Mine\n\nSummary 2", notes().CallNotes)
+	_, err = add("bob", "", strings.Repeat("a", maxNotes))
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+
+	// The server drops it for someone who was never invited, and names nobody new as having saved the notes.
+	was := notes()
+	edited, err = h.svc.DropCallNotes(context.Background(), m.ID, "Summary 2")
+	require.NoError(t, err)
+	assert.False(t, edited)
+	assert.Equal(t, "Mine", notes().CallNotes)
+	assert.Equal(t, was.CallNotesBy, notes().CallNotesBy)
+	_, err = h.svc.SaveCallNotes(as(t, "alice"), m.ID, nil, was.CallNotesAt, ptr("Mine\n\nSummary 2"), nil)
+	require.ErrorIs(t, err, apperrs.ErrConflict, "a draft opened before it went")
+
+	edited, err = h.svc.DropCallNotes(context.Background(), m.ID, "Summary 2")
+	require.NoError(t, err)
+	assert.True(t, edited, "something else stands there")
+	edited, err = add("bob", "Summary 2", "Summary 3")
+	require.NoError(t, err)
+	assert.True(t, edited)
+	edited, err = h.svc.DropCallNotes(context.Background(), "gone", "Summary 3")
+	require.NoError(t, err)
+	assert.False(t, edited)
+}

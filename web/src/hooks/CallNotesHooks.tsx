@@ -6,8 +6,9 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { followEach, type Live, type LiveFollower } from "@/lib/live";
-import type { CallNotesState, Transcript, TranscriptReading } from "@/models/CallNotes";
+import type { CallNotesState, SummaryDocFormData, Transcript, TranscriptReading } from "@/models/CallNotes";
 import { modelServicePatch, type ModelService, type ModelServicePatch } from "@/models/ModelService";
 
 export const getCallNotesKey = "callNotes";
@@ -61,18 +62,24 @@ export const useSwitchCallNotes = (conversationId: string, connection: string) =
     return undefined;
   });
 
-// Tells the server this page shows the notice; until it does, nothing its person says is heard.
+// Tells the server this page shows the notice, and that this notice says when an agent gets the transcript; until it does, nothing its person says is heard.
 export const useSeenCallNotes = (conversationId: string, connection: string) =>
   useCallNotesChange(
     conversationId,
     connection,
     async (transcriptId: string) =>
-      (await requires("none", api.post<CallNotesState>(`/api/call-notes/${conversationId}/seen`, { transcript_id: transcriptId, connection }))).data,
+      (await requires("none", api.post<CallNotesState>(`/api/call-notes/${conversationId}/seen`, { transcript_id: transcriptId, connection, summary_agent: true }))).data,
     true,
   );
 
 export const useOptOutOfCallNotes = (conversationId: string, connection: string) =>
-  useCallNotesChange(conversationId, connection, async () => (await requires("none", api.post<CallNotesState>(`/api/call-notes/${conversationId}/opt-out`))).data);
+  useCallNotesChange(conversationId, connection, async () => {
+    const { data } = await requires("none", api.post<CallNotesState>(`/api/call-notes/${conversationId}/opt-out`));
+    if (data.may_remain) {
+      toast.warning("A summary may still hold what you said", { description: "Somebody changed it in the meeting's call notes, so Nexul left it there. Ask the organiser to take it out." });
+    }
+    return data;
+  });
 
 export const useMeetingTranscripts = (meetingId: string) =>
   useQuery({
@@ -103,6 +110,24 @@ export const useDeleteTranscript = (id: string) => {
     onError: (error) => toast.error(errorMessage(error)),
   });
 };
+
+// Writes the summary on the caller's own computer; its state arrives as a frame.
+export const useSummarise = (id: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (start: boolean) =>
+      start ? requires("none", api.post(`/api/transcripts/${id}/summary`)) : requires("none", api.delete(`/api/transcripts/${id}/summary`)),
+    onSuccess: () => client.invalidateQueries({ queryKey: [getTranscriptKey, id] }),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
+// Copies a summary into a new doc of a project, where To tickets via AI splits it.
+export const useSummaryDoc = () =>
+  useChange({
+    mutationFn: requires("docs:write", async (input: SummaryDocFormData & { body: string }) => (await api.post<{ id: string }>("/api/docs/import", input)).data),
+    refresh: [["getDocs"]],
+  });
 
 export const useSpeechService = () =>
   useQuery({

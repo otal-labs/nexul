@@ -524,6 +524,8 @@ DELETE /api/topology/edges/{id} silent the canvas consumer pushes the topology f
 POST /api/topology/nodes silent the canvas consumer pushes the topology frame after it
 DELETE /api/topology/nodes/{id} silent the canvas consumer pushes the topology frame after it
 DELETE /api/transcripts/{id} live call_notes.changed
+DELETE /api/transcripts/{id}/summary live call_notes.changed
+POST /api/transcripts/{id}/summary live call_notes.changed
 DELETE /api/visual/baselines/{id} live visual_check.changed
 PUT /api/visual/pages live visual_check.changed
 POST /api/voice/{conversationID}/leave live voice.occupancy.changed

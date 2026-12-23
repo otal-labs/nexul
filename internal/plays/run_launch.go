@@ -206,6 +206,9 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 // takeInputs settles what the run works from: its press's inputs, the outside MCP servers its play lists and, for a notes or a retrospective run, what it writes
 // from and the hold on it.
 func (r *Runner) takeInputs(ctx context.Context, play *Play, trail *Trail, tgt *target) (context.Context, error) {
+	if err := refuseCallPlay(play); err != nil {
+		return nil, err
+	}
 	inputs, err := resolveInputs(play.Inputs, tgt.inputs)
 	if err != nil {
 		return nil, err

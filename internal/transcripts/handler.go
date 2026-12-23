@@ -20,7 +20,7 @@ type Handler struct {
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 
 var (
-	errNotesOnOwnDevice  = fmt.Errorf("%w: a call's notes are switched, answered and deleted by a person in their own signed-in session, not with a token", apperrs.ErrForbidden)
+	errNotesOnOwnDevice  = fmt.Errorf("%w: a call's notes are switched, answered, summarised and deleted by a person in their own signed-in session, not with a token", apperrs.ErrForbidden)
 	errSpeechOnOwnDevice = fmt.Errorf("%w: set where speech is turned into text from your browser, not with a token", apperrs.ErrForbidden)
 )
 
@@ -35,6 +35,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/transcripts", h.list)
 	mux.HandleFunc("GET /api/transcripts/{id}", h.read)
 	mux.HandleFunc("DELETE /api/transcripts/{id}", h.delete)
+	mux.HandleFunc("POST /api/transcripts/{id}/summary", h.summarise)
+	mux.HandleFunc("DELETE /api/transcripts/{id}/summary", h.stopSummary)
 	mux.HandleFunc("GET /api/instance/speech-service", h.speech)
 	mux.HandleFunc("PUT /api/instance/speech-service", h.setSpeech)
 	mux.HandleFunc("DELETE /api/instance/speech-service", h.removeSpeech)
@@ -68,6 +70,8 @@ func (h *Handler) stop(w http.ResponseWriter, r *http.Request) {
 type SeenRequest struct {
 	TranscriptID string `json:"transcript_id"`
 	Connection   string `json:"connection"`
+	// SummaryAgent is whether the notice shown says that an agent gets the transcript.
+	SummaryAgent bool `json:"summary_agent"`
 }
 
 func (h *Handler) seen(w http.ResponseWriter, r *http.Request) {
@@ -80,7 +84,7 @@ func (h *Handler) seen(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	st, err := h.svc.Seen(own, r.PathValue("conversationID"), req.TranscriptID, req.Connection)
+	st, err := h.svc.Seen(own, r.PathValue("conversationID"), req)
 	httpx.Reply(w, http.StatusOK, st, err)
 }
 
@@ -115,6 +119,22 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	done(w, h.svc.Delete(own, r.PathValue("id")))
+}
+
+func (h *Handler) summarise(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, errNotesOnOwnDevice)
+	if !ok {
+		return
+	}
+	done(w, h.svc.Summarise(own, r.PathValue("id")))
+}
+
+func (h *Handler) stopSummary(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, errNotesOnOwnDevice)
+	if !ok {
+		return
+	}
+	done(w, h.svc.StopSummary(own, r.PathValue("id")))
 }
 
 func (h *Handler) speech(w http.ResponseWriter, r *http.Request) {

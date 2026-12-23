@@ -52,6 +52,12 @@ type Meetings interface {
 	OfCall(ctx context.Context, conversationID string) (string, error)
 	// Open returns a meeting the caller organises or is invited to, or ErrNotFound.
 	Open(ctx context.Context, id string) (Meeting, error)
+	// AddNotes puts text in the meeting's call notes as the caller, in place of before where that still stands.
+	// edited is whether people had changed before, so it was left standing beside the new one.
+	AddNotes(ctx context.Context, id, before, text string) (edited bool, err error)
+	// DropNotes takes text out of the meeting's call notes as the server; edited is whether people had changed it, so it
+	// may stand there still.
+	DropNotes(ctx context.Context, id, text string) (edited bool, err error)
 }
 
 // UserNames resolves a display name.
@@ -89,7 +95,9 @@ type Config struct {
 	Owners   InstanceOwners
 	Speech   Speech
 	Secrets  Secrets
-	Log      *slog.Logger
+	// Summaries writes summaries; nil writes none.
+	Summaries Summaries
+	Log       *slog.Logger
 }
 
 // Service is the use-case layer of call notes: one session per call that has them on, and the transcripts left behind.
@@ -102,6 +110,7 @@ type Service struct {
 	owners   InstanceOwners
 	speech   Speech
 	secrets  Secrets
+	sums     Summaries
 	log      *slog.Logger
 	now      func() time.Time
 
@@ -115,6 +124,10 @@ type Service struct {
 	savingSpeech sync.Mutex
 	// refreshing has one stretch at a time ask for a changed key; the next then gets the one it read.
 	refreshing sync.Mutex
+	// writing holds what stops each summary being written, by transcript.
+	writing map[string]context.CancelCauseFunc
+	// summaryNotes orders a finished summary going into call notes against an opt-out taking it out.
+	summaryNotes sync.Mutex
 }
 
 // NewService wires the use-cases over the given seams.
@@ -125,13 +138,14 @@ func NewService(cfg Config) *Service {
 	}
 	return &Service{
 		repo: cfg.Repo, calls: cfg.Calls, threads: cfg.Threads, meetings: cfg.Meetings, users: cfg.Users, owners: cfg.Owners,
-		speech: cfg.Speech, secrets: cfg.Secrets, log: log, now: time.Now, running: map[string]*session{}, draining: map[*session]struct{}{},
+		speech: cfg.Speech, secrets: cfg.Secrets, sums: cfg.Summaries, log: log, now: time.Now, running: map[string]*session{}, draining: map[*session]struct{}{}, writing: map[string]context.CancelCauseFunc{},
 	}
 }
 
 var (
 	errNotRunning = fmt.Errorf("%w: notes are not on in this call", apperrs.ErrConflict)
 	errChanged    = fmt.Errorf("%w: the call or the speech address changed meanwhile; try again", apperrs.ErrConflict)
+	errOldNotice  = fmt.Errorf("%w: reload the page; its notice does not say that an agent gets this call's transcript", apperrs.ErrConflict)
 	errNotInCall  = fmt.Errorf("%w: only someone in the call can do that; join it first", apperrs.ErrInvalid)
 )
 
@@ -158,7 +172,7 @@ func (s *Service) State(ctx context.Context, conversationID, connection string) 
 	}
 	out.Running = &Running{
 		TranscriptID: t.ID, StartedBy: t.StartedBy, StartedByName: s.name(ctx, t.StartedBy), StartedAt: t.StartedAt, SentTo: t.SentTo,
-		Readers: ReadersConversation, Standing: ses.standing(actorID(ctx), connection),
+		Readers: ReadersConversation, SummaryAgent: t.SummaryAgent, Standing: ses.standing(actorID(ctx), connection),
 	}
 	if t.MeetingID != "" {
 		out.Running.Readers = ReadersMeeting
@@ -229,7 +243,7 @@ func (s *Service) open(ctx context.Context, ses *session, conversationID string)
 	}
 	t := Transcript{
 		ID: ids.New(), ConversationID: conversationID, MeetingID: meetingID, RoomSID: room, SentTo: st.Host(),
-		StartedBy: userID, StartedAt: s.now().UTC(),
+		StartedBy: userID, StartedAt: s.now().UTC(), SummaryAgent: s.mayRunSummary(ctx, conversationID),
 	}
 	ses.mu.Lock()
 	defer ses.mu.Unlock()
@@ -246,19 +260,19 @@ func (s *Service) open(ctx context.Context, ses *session, conversationID string)
 
 // Seen is a page saying it shows the notice to its person, on the connection they are in the call with. Nothing of
 // theirs is heard before it, and only from 15 seconds after it.
-func (s *Service) Seen(own identity.OwnDevice, conversationID, transcriptID, connection string) (State, error) {
+func (s *Service) Seen(own identity.OwnDevice, conversationID string, req SeenRequest) (State, error) {
 	ctx := own.Context()
 	ses, err := s.reach(ctx, conversationID)
 	if err != nil {
 		return State{}, err
 	}
-	if ses.id() != transcriptID {
+	if ses.id() != req.TranscriptID {
 		return State{}, errNotRunning
 	}
-	if err := ses.see(actorID(ctx), connection); err != nil {
+	if err := ses.see(actorID(ctx), req.Connection, req.SummaryAgent); err != nil {
 		return State{}, err
 	}
-	return s.State(ctx, conversationID, connection)
+	return s.State(ctx, conversationID, req.Connection)
 }
 
 // lateOptOut is how long after notes ended a click on their notice still counts, for one that crossed their end.
@@ -278,18 +292,35 @@ func (s *Service) OptOut(own identity.OwnDevice, conversationID string) (State, 
 	if err != nil {
 		return State{}, err
 	}
-	var stored []error
+	mayRemain, err := s.leaveOut(ctx, conversationID, rooms)
+	if err != nil {
+		return State{}, err
+	}
+	st, err := s.State(ctx, conversationID, "")
+	st.MayRemain = mayRemain
+	return st, err
+}
+
+func (s *Service) leaveOut(ctx context.Context, conversationID string, rooms []string) (mayRemain bool, err error) {
+	// Someone who closes the page right after the click is left out all the same.
+	stored := context.WithoutCancel(ctx)
+	s.summaryNotes.Lock()
+	defer s.summaryNotes.Unlock()
+	var clearing []Transcript
+	var errs []error
 	for _, room := range rooms {
-		// Someone who closes the page right after the click is left out all the same.
-		stored = append(stored, s.repo.OptOut(context.WithoutCancel(ctx), conversationID, room, actorID(ctx), s.now().UTC()))
+		ts, err := s.repo.OptOut(stored, conversationID, room, actorID(ctx), s.now().UTC())
+		clearing, errs = append(clearing, ts...), append(errs, err)
 	}
 	for _, ses := range s.sessionsOf(conversationID) {
 		ses.leaveOut(actorID(ctx))
 	}
-	if err := errors.Join(stored...); err != nil {
-		return State{}, err
+	for _, t := range clearing {
+		s.stopSummary(t.ID)
+		edited, err := s.clearSummary(stored, t)
+		mayRemain, errs = mayRemain || edited, append(errs, err)
 	}
-	return s.State(ctx, conversationID, "")
+	return mayRemain, errors.Join(errs...)
 }
 
 // goOn has notes switched on in room keep the opt-outs of the notes just before them when those ended while the call went
@@ -399,12 +430,38 @@ func (s *Service) List(ctx context.Context, conversationID, meetingID string, w 
 		if err := s.requireMeeting(ctx, Transcript{MeetingID: meetingID}); err != nil {
 			return nil, 0, err
 		}
-		return s.repo.OfMeeting(ctx, meetingID, w.Clamped())
+		return withoutText(s.repo.OfMeeting(ctx, meetingID, w.Clamped()))
 	}
 	if err := s.threads.Reads(ctx, conversationID); err != nil {
 		return nil, 0, err
 	}
-	return s.repo.OfConversation(ctx, conversationID, w.Clamped())
+	return withoutText(s.repo.OfConversation(ctx, conversationID, w.Clamped()))
+}
+
+// withoutText leaves the summaries' text to reading one transcript.
+func withoutText(ts []Transcript, total int, err error) ([]Transcript, int, error) {
+	for i := range ts {
+		if ts[i].Summary = ts[i].Summary.shownTo(""); ts[i].Summary != nil {
+			ts[i].Summary.Text = ""
+		}
+	}
+	return ts, total, err
+}
+
+// shownTo is the summary as userID reads it: why it failed, which can name a computer, is for the person whose computer it
+// is, and one an opt-out took away shows nobody its text, also while it is still being taken out of the call notes.
+func (sum *Summary) shownTo(userID string) *Summary {
+	if sum == nil {
+		return nil
+	}
+	out := *sum
+	if out.By != userID {
+		out.Error = ""
+	}
+	if out.State == SummaryClearing {
+		out.State, out.Text = SummaryCleared, ""
+	}
+	return &out
 }
 
 // Read returns a transcript with one window of its lines.
@@ -425,7 +482,7 @@ func (s *Service) Read(ctx context.Context, id string, w paging.Window) (Reading
 		lines[i].Name = names[l.UserID]
 	}
 	may, err := s.mayDelete(ctx, t)
-	return Reading{Transcript: t, Lines: lines, Total: total, CanDelete: may}, err
+	return Reading{Transcript: t, Lines: lines, Total: total, CanDelete: may, CanSummarise: s.canSummarise(ctx, t)}, err
 }
 
 // Delete removes a transcript for good, and ends its notes first when they are still on.
@@ -447,6 +504,7 @@ func (s *Service) Delete(own identity.OwnDevice, id string) error {
 			ses.finish(EndSwitchedOff, true)
 		}
 	}
+	s.stopSummary(t.ID)
 	return s.repo.Delete(ctx, t.ID, changed(t, false))
 }
 
@@ -456,6 +514,7 @@ func (s *Service) get(ctx context.Context, id string) (Transcript, error) {
 	if err != nil {
 		return Transcript{}, err
 	}
+	t.Summary = t.Summary.shownTo(actorID(ctx))
 	if t.MeetingID != "" {
 		return t, s.requireMeeting(ctx, t)
 	}
@@ -495,6 +554,7 @@ func (s *Service) Run(ctx context.Context) {
 		for _, ses := range s.sessions() {
 			ses.abandon()
 		}
+		s.stopSummaries()
 	}()
 	err := s.repo.CutOff(ctx, s.now().UTC(), EndRestart, func(t Transcript) []eventbus.OutboxEvent {
 		return []eventbus.OutboxEvent{changed(t, false)}
@@ -505,6 +565,7 @@ func (s *Service) Run(ctx context.Context) {
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
 	for {
+		s.finishClearing(ctx)
 		n, err := s.Purge(ctx)
 		if err != nil && ctx.Err() == nil {
 			s.log.Warn("call notes: delete old transcripts", "error", err)

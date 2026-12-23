@@ -40,6 +40,100 @@ func (q *Queries) AddTranscriptLine(ctx context.Context, arg AddTranscriptLinePa
 	return result.RowsAffected()
 }
 
+const beginCallSummary = `-- name: BeginCallSummary :execrows
+UPDATE call_transcripts SET summary_state = 'writing', summary_error = '', summary_by = ?, summary_at = ? WHERE id = ? AND summary_state NOT IN ('writing', 'clearing')
+`
+
+type BeginCallSummaryParams struct {
+	SummaryBy string
+	SummaryAt sql.NullInt64
+	ID        string
+}
+
+func (q *Queries) BeginCallSummary(ctx context.Context, arg BeginCallSummaryParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, beginCallSummary, arg.SummaryBy, arg.SummaryAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const clearSummariesOfOptedOut = `-- name: ClearSummariesOfOptedOut :many
+UPDATE call_transcripts SET summary_state = 'clearing', summary_error = ''
+WHERE conversation_id = ?1 AND room_sid = ?2 AND summary_state != ''
+  AND EXISTS (SELECT 1 FROM call_transcript_lines l WHERE l.transcript_id = call_transcripts.id AND l.user_id = ?3)
+RETURNING id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at, ended_at, ready_at, end_reason, left_out, missed, summary, summary_state, summary_error, summary_by, summary_at, summary_agent, summary_edited
+`
+
+type ClearSummariesOfOptedOutParams struct {
+	ConversationID string
+	RoomSid        string
+	UserID         string
+}
+
+// Only the ones written from their words; the text stays, shown to nobody, until it is out of the meeting's call notes.
+func (q *Queries) ClearSummariesOfOptedOut(ctx context.Context, arg ClearSummariesOfOptedOutParams) ([]CallTranscript, error) {
+	rows, err := q.db.QueryContext(ctx, clearSummariesOfOptedOut, arg.ConversationID, arg.RoomSid, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CallTranscript
+	for rows.Next() {
+		var i CallTranscript
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConversationID,
+			&i.MeetingID,
+			&i.RoomSid,
+			&i.SentTo,
+			&i.StartedBy,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.ReadyAt,
+			&i.EndReason,
+			&i.LeftOut,
+			&i.Missed,
+			&i.Summary,
+			&i.SummaryState,
+			&i.SummaryError,
+			&i.SummaryBy,
+			&i.SummaryAt,
+			&i.SummaryAgent,
+			&i.SummaryEdited,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const clearedCallSummary = `-- name: ClearedCallSummary :execrows
+UPDATE call_transcripts SET summary_state = 'cleared', summary = '', summary_edited = MAX(summary_edited, CAST(?1 AS INTEGER)), summary_at = ?2
+WHERE id = ?3 AND summary_state = 'clearing'
+`
+
+type ClearedCallSummaryParams struct {
+	Edited int64
+	At     sql.NullInt64
+	ID     string
+}
+
+func (q *Queries) ClearedCallSummary(ctx context.Context, arg ClearedCallSummaryParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, clearedCallSummary, arg.Edited, arg.At, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const countConversationTranscripts = `-- name: CountConversationTranscripts :one
 SELECT COUNT(*) FROM call_transcripts WHERE conversation_id = ? AND meeting_id = ''
 `
@@ -156,6 +250,33 @@ func (q *Queries) DeleteSpeechService(ctx context.Context) error {
 	return err
 }
 
+const endCallSummary = `-- name: EndCallSummary :execrows
+UPDATE call_transcripts SET summary_state = ?1, summary = COALESCE(NULLIF(CAST(?2 AS TEXT), ''), summary),
+    summary_error = ?3, summary_at = ?4 WHERE id = ?5 AND summary_state = 'writing'
+`
+
+type EndCallSummaryParams struct {
+	State   string
+	Summary string
+	Error   string
+	At      sql.NullInt64
+	ID      string
+}
+
+func (q *Queries) EndCallSummary(ctx context.Context, arg EndCallSummaryParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, endCallSummary,
+		arg.State,
+		arg.Summary,
+		arg.Error,
+		arg.At,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const endCallTranscript = `-- name: EndCallTranscript :execrows
 UPDATE call_transcripts SET ended_at = ?, end_reason = ?, left_out = ? WHERE id = ? AND ended_at IS NULL
 `
@@ -181,7 +302,7 @@ func (q *Queries) EndCallTranscript(ctx context.Context, arg EndCallTranscriptPa
 }
 
 const getCallTranscript = `-- name: GetCallTranscript :one
-SELECT id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at, ended_at, ready_at, end_reason, left_out, missed FROM call_transcripts WHERE id = ?
+SELECT id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at, ended_at, ready_at, end_reason, left_out, missed, summary, summary_state, summary_error, summary_by, summary_at, summary_agent, summary_edited FROM call_transcripts WHERE id = ?
 `
 
 func (q *Queries) GetCallTranscript(ctx context.Context, id string) (CallTranscript, error) {
@@ -200,6 +321,13 @@ func (q *Queries) GetCallTranscript(ctx context.Context, id string) (CallTranscr
 		&i.EndReason,
 		&i.LeftOut,
 		&i.Missed,
+		&i.Summary,
+		&i.SummaryState,
+		&i.SummaryError,
+		&i.SummaryBy,
+		&i.SummaryAt,
+		&i.SummaryAgent,
+		&i.SummaryEdited,
 	)
 	return i, err
 }
@@ -244,7 +372,7 @@ func (q *Queries) InsertCallOptOut(ctx context.Context, arg InsertCallOptOutPara
 }
 
 const insertCallTranscript = `-- name: InsertCallTranscript :exec
-INSERT INTO call_transcripts (id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO call_transcripts (id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at, summary_agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertCallTranscriptParams struct {
@@ -255,6 +383,7 @@ type InsertCallTranscriptParams struct {
 	SentTo         string
 	StartedBy      string
 	StartedAt      int64
+	SummaryAgent   int64
 }
 
 func (q *Queries) InsertCallTranscript(ctx context.Context, arg InsertCallTranscriptParams) error {
@@ -266,6 +395,7 @@ func (q *Queries) InsertCallTranscript(ctx context.Context, arg InsertCallTransc
 		arg.SentTo,
 		arg.StartedBy,
 		arg.StartedAt,
+		arg.SummaryAgent,
 	)
 	return err
 }
@@ -297,8 +427,55 @@ func (q *Queries) ListCallOptOuts(ctx context.Context, roomSid string) ([]string
 	return items, nil
 }
 
+const listClearingSummaries = `-- name: ListClearingSummaries :many
+SELECT id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at, ended_at, ready_at, end_reason, left_out, missed, summary, summary_state, summary_error, summary_by, summary_at, summary_agent, summary_edited FROM call_transcripts WHERE summary_state = 'clearing'
+`
+
+func (q *Queries) ListClearingSummaries(ctx context.Context) ([]CallTranscript, error) {
+	rows, err := q.db.QueryContext(ctx, listClearingSummaries)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CallTranscript
+	for rows.Next() {
+		var i CallTranscript
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConversationID,
+			&i.MeetingID,
+			&i.RoomSid,
+			&i.SentTo,
+			&i.StartedBy,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.ReadyAt,
+			&i.EndReason,
+			&i.LeftOut,
+			&i.Missed,
+			&i.Summary,
+			&i.SummaryState,
+			&i.SummaryError,
+			&i.SummaryBy,
+			&i.SummaryAt,
+			&i.SummaryAgent,
+			&i.SummaryEdited,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listConversationTranscripts = `-- name: ListConversationTranscripts :many
-SELECT id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at, ended_at, ready_at, end_reason, left_out, missed FROM call_transcripts WHERE conversation_id = ? AND meeting_id = '' ORDER BY started_at DESC, id DESC LIMIT ? OFFSET ?
+SELECT id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at, ended_at, ready_at, end_reason, left_out, missed, summary, summary_state, summary_error, summary_by, summary_at, summary_agent, summary_edited FROM call_transcripts WHERE conversation_id = ? AND meeting_id = '' ORDER BY started_at DESC, id DESC LIMIT ? OFFSET ?
 `
 
 type ListConversationTranscriptsParams struct {
@@ -329,6 +506,13 @@ func (q *Queries) ListConversationTranscripts(ctx context.Context, arg ListConve
 			&i.EndReason,
 			&i.LeftOut,
 			&i.Missed,
+			&i.Summary,
+			&i.SummaryState,
+			&i.SummaryError,
+			&i.SummaryBy,
+			&i.SummaryAt,
+			&i.SummaryAgent,
+			&i.SummaryEdited,
 		); err != nil {
 			return nil, err
 		}
@@ -344,7 +528,7 @@ func (q *Queries) ListConversationTranscripts(ctx context.Context, arg ListConve
 }
 
 const listMeetingTranscripts = `-- name: ListMeetingTranscripts :many
-SELECT id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at, ended_at, ready_at, end_reason, left_out, missed FROM call_transcripts WHERE meeting_id = ?1 AND meeting_id != '' ORDER BY started_at DESC, id DESC LIMIT ?3 OFFSET ?2
+SELECT id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at, ended_at, ready_at, end_reason, left_out, missed, summary, summary_state, summary_error, summary_by, summary_at, summary_agent, summary_edited FROM call_transcripts WHERE meeting_id = ?1 AND meeting_id != '' ORDER BY started_at DESC, id DESC LIMIT ?3 OFFSET ?2
 `
 
 type ListMeetingTranscriptsParams struct {
@@ -375,6 +559,13 @@ func (q *Queries) ListMeetingTranscripts(ctx context.Context, arg ListMeetingTra
 			&i.EndReason,
 			&i.LeftOut,
 			&i.Missed,
+			&i.Summary,
+			&i.SummaryState,
+			&i.SummaryError,
+			&i.SummaryBy,
+			&i.SummaryAt,
+			&i.SummaryAgent,
+			&i.SummaryEdited,
 		); err != nil {
 			return nil, err
 		}
@@ -429,7 +620,7 @@ func (q *Queries) ListTranscriptLines(ctx context.Context, arg ListTranscriptLin
 }
 
 const listUnreadyTranscripts = `-- name: ListUnreadyTranscripts :many
-SELECT id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at, ended_at, ready_at, end_reason, left_out, missed FROM call_transcripts WHERE ready_at IS NULL
+SELECT id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at, ended_at, ready_at, end_reason, left_out, missed, summary, summary_state, summary_error, summary_by, summary_at, summary_agent, summary_edited FROM call_transcripts WHERE ready_at IS NULL
 `
 
 func (q *Queries) ListUnreadyTranscripts(ctx context.Context) ([]CallTranscript, error) {
@@ -454,6 +645,60 @@ func (q *Queries) ListUnreadyTranscripts(ctx context.Context) ([]CallTranscript,
 			&i.EndReason,
 			&i.LeftOut,
 			&i.Missed,
+			&i.Summary,
+			&i.SummaryState,
+			&i.SummaryError,
+			&i.SummaryBy,
+			&i.SummaryAt,
+			&i.SummaryAgent,
+			&i.SummaryEdited,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWritingSummaries = `-- name: ListWritingSummaries :many
+SELECT id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at, ended_at, ready_at, end_reason, left_out, missed, summary, summary_state, summary_error, summary_by, summary_at, summary_agent, summary_edited FROM call_transcripts WHERE summary_state = 'writing'
+`
+
+func (q *Queries) ListWritingSummaries(ctx context.Context) ([]CallTranscript, error) {
+	rows, err := q.db.QueryContext(ctx, listWritingSummaries)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CallTranscript
+	for rows.Next() {
+		var i CallTranscript
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConversationID,
+			&i.MeetingID,
+			&i.RoomSid,
+			&i.SentTo,
+			&i.StartedBy,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.ReadyAt,
+			&i.EndReason,
+			&i.LeftOut,
+			&i.Missed,
+			&i.Summary,
+			&i.SummaryState,
+			&i.SummaryError,
+			&i.SummaryBy,
+			&i.SummaryAt,
+			&i.SummaryAgent,
+			&i.SummaryEdited,
 		); err != nil {
 			return nil, err
 		}
@@ -523,7 +768,7 @@ func (q *Queries) NewestCallOptOut(ctx context.Context, arg NewestCallOptOutPara
 }
 
 const newestCallTranscript = `-- name: NewestCallTranscript :one
-SELECT id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at, ended_at, ready_at, end_reason, left_out, missed FROM call_transcripts WHERE conversation_id = ? ORDER BY started_at DESC, id DESC LIMIT 1
+SELECT id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at, ended_at, ready_at, end_reason, left_out, missed, summary, summary_state, summary_error, summary_by, summary_at, summary_agent, summary_edited FROM call_transcripts WHERE conversation_id = ? ORDER BY started_at DESC, id DESC LIMIT 1
 `
 
 func (q *Queries) NewestCallTranscript(ctx context.Context, conversationID string) (CallTranscript, error) {
@@ -542,6 +787,13 @@ func (q *Queries) NewestCallTranscript(ctx context.Context, conversationID strin
 		&i.EndReason,
 		&i.LeftOut,
 		&i.Missed,
+		&i.Summary,
+		&i.SummaryState,
+		&i.SummaryError,
+		&i.SummaryBy,
+		&i.SummaryAt,
+		&i.SummaryAgent,
+		&i.SummaryEdited,
 	)
 	return i, err
 }
@@ -556,15 +808,47 @@ func (q *Queries) PurgeCallOptOuts(ctx context.Context, createdAt int64) error {
 }
 
 const purgeCallTranscripts = `-- name: PurgeCallTranscripts :execrows
-DELETE FROM call_transcripts WHERE started_at < ?
+DELETE FROM call_transcripts WHERE started_at < ? AND summary = ''
 `
 
+// One with a summary stays, without its lines.
 func (q *Queries) PurgeCallTranscripts(ctx context.Context, startedAt int64) (int64, error) {
 	result, err := q.db.ExecContext(ctx, purgeCallTranscripts, startedAt)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const purgeTranscriptLines = `-- name: PurgeTranscriptLines :exec
+DELETE FROM call_transcript_lines WHERE ts < ?
+`
+
+func (q *Queries) PurgeTranscriptLines(ctx context.Context, ts int64) error {
+	_, err := q.db.ExecContext(ctx, purgeTranscriptLines, ts)
+	return err
+}
+
+const putCallSummaryInNotes = `-- name: PutCallSummaryInNotes :exec
+UPDATE call_transcripts SET summary_state = ?1, summary_error = ?2, summary_edited = MAX(summary_edited, CAST(?3 AS INTEGER))
+WHERE id = ?4 AND summary_state = 'done'
+`
+
+type PutCallSummaryInNotesParams struct {
+	State  string
+	Error  string
+	Edited int64
+	ID     string
+}
+
+func (q *Queries) PutCallSummaryInNotes(ctx context.Context, arg PutCallSummaryInNotesParams) error {
+	_, err := q.db.ExecContext(ctx, putCallSummaryInNotes,
+		arg.State,
+		arg.Error,
+		arg.Edited,
+		arg.ID,
+	)
+	return err
 }
 
 const readyCallTranscript = `-- name: ReadyCallTranscript :execrows

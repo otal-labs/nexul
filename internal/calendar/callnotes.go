@@ -159,6 +159,63 @@ func (s *Service) MeetingOfCall(ctx context.Context, workspaceID, channelID stri
 	return target, err
 }
 
+// AddCallNotes puts text at the end of a meeting's call notes as the caller, or in place of before where that still
+// stands, keeping whatever else people wrote and are writing. edited is whether people had changed before, which then stays.
+func (s *Service) AddCallNotes(ctx context.Context, id, before, text string) (edited bool, err error) {
+	for {
+		m, err := s.Get(ctx, id)
+		if err != nil {
+			return false, err
+		}
+		stands := before != "" && strings.Contains(m.CallNotes, before)
+		body := strings.TrimSpace(m.CallNotes + "\n\n" + text)
+		if stands {
+			body = strings.Replace(m.CallNotes, before, text, 1)
+		}
+		edited = before != "" && !stands && m.CallNotes != ""
+		_, err = s.SaveCallNotes(ctx, id, nil, m.CallNotesAt, &body, nil)
+		var since *CallNotesConflict
+		if !errors.As(err, &since) {
+			return edited, err
+		}
+	}
+}
+
+// DropCallNotes takes text out of a meeting's call notes for the server, whoever may read them: someone who left themselves
+// out of a call may not be invited to its meeting. It names nobody new as having saved them. edited is whether text was not
+// there as it was put while other notes are, so some of it may stand there still. A meeting made to repeat since keeps its
+// notes on its first occurrence, so the occurrences are looked through too.
+func (s *Service) DropCallNotes(ctx context.Context, id, text string) (edited bool, err error) {
+	err = s.repo.Change(ctx, id, func(m *Meeting, replacements []*Meeting) (out Changed, _ error) {
+		all := append([]*Meeting{m}, replacements...)
+		i := slices.IndexFunc(all, func(m *Meeting) bool { return strings.Contains(m.CallNotes, text) })
+		if i < 0 {
+			edited = slices.ContainsFunc(all, func(m *Meeting) bool { return m.CallNotes != "" })
+			return out, nil
+		}
+		in := all[i]
+		before, after, _ := strings.Cut(in.CallNotes, text)
+		in.CallNotes = strings.TrimSpace(strings.TrimRight(before, "\n") + "\n\n" + strings.TrimLeft(after, "\n"))
+		// Later than the save it replaces, so a draft opened before cannot put the text back unseen.
+		at := s.now().UTC().Truncate(time.Second)
+		if in.CallNotesAt != nil && !at.After(*in.CallNotesAt) {
+			at = in.CallNotesAt.Add(time.Second)
+		}
+		in.CallNotesAt = &at
+		saver, cleared := in.CallNotesBy, in.CallNotes == "" && len(in.CallNoteLinks) == 0
+		if cleared {
+			in.CallNotesBy = ""
+		}
+		out.Notes = []NotesWrite{{Meeting: in}}
+		out.Events = []eventbus.OutboxEvent{outboxEvent(TopicCallNotesSaved, CallNotesEvent{Meeting: refOf(in), ActorID: saver, UserIDs: in.Audience(), Cleared: cleared})}
+		return out, nil
+	})
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return false, nil
+	}
+	return edited, err
+}
+
 // notesConflict reads the notes a refused save would have overwritten, as the saver may see them.
 func (s *Service) notesConflict(ctx context.Context, id string, slot *time.Time) error {
 	m, err := s.Get(ctx, id)

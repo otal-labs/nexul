@@ -823,6 +823,8 @@ DELETE /api/topology/nodes/{id} tool topology_update
 GET /api/transcripts tool transcript_list
 DELETE /api/transcripts/{id} session Delete takes identity.OwnDevice
 GET /api/transcripts/{id} tool transcript_list
+DELETE /api/transcripts/{id}/summary session StopSummary takes identity.OwnDevice
+POST /api/transcripts/{id}/summary session Summarise takes identity.OwnDevice
 GET /api/version tool instance_get
 DELETE /api/visual/baselines/{id} session UndoVisualBaseline takes identity.OwnDevice
 GET /api/visual/pages tool project_get

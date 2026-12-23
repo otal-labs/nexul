@@ -820,6 +820,8 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("GET", "/api/transcripts", "List the call transcripts of a conversation or a meeting", "voice")
 	spec.Register("GET", "/api/transcripts/{id}", "Read a call transcript", "voice")
 	spec.Register("DELETE", "/api/transcripts/{id}", "Delete a call transcript", "voice")
+	spec.Register("POST", "/api/transcripts/{id}/summary", "Write a call's summary on your own computer", "voice")
+	spec.Register("DELETE", "/api/transcripts/{id}/summary", "Stop the summary being written", "voice")
 	spec.Register("GET", "/api/instance/speech-service", "Where speech is turned into text", "voice")
 	spec.Register("PUT", "/api/instance/speech-service", "Set where speech is turned into text", "voice")
 	spec.Register("DELETE", "/api/instance/speech-service", "Remove it, which switches call notes off", "voice")
