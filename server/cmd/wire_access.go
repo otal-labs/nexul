@@ -257,7 +257,7 @@ func (a threadSubjects) ThreadSubject(ctx context.Context, conversationID string
 		if err != nil {
 			return workspace.ThreadSubject{}, err
 		}
-		return workspace.ThreadSubject{Type: workspace.SubjectTicket, ID: t.ID, Title: t.Title, ProjectID: t.ProjectID}, nil
+		return workspace.ThreadSubject{Type: workspace.SubjectTicket, ID: t.ID, Title: t.ShownTitle(), ProjectID: t.ProjectID}, nil
 	case chat.KindDocThread:
 		d, err := a.docs.GetByID(ctx, c.DocID)
 		if err != nil {

@@ -14,7 +14,8 @@ const bumpUnreadNotification = `-- name: BumpUnreadNotification :execrows
 UPDATE notifications SET id = ?1, subject_title = ?2, created_at = ?3
 WHERE id = (
   SELECT n.id FROM notifications n
-  WHERE n.user_id = ?4 AND n.workspace_id = ?5 AND n.kind = ?6 AND n.subject_type = ?7 AND n.subject_id = ?8 AND n.read = 0 AND n.id <> ?1
+  WHERE n.user_id = ?4 AND n.workspace_id = ?5 AND n.kind = ?6 AND n.subject_type = ?7 AND n.subject_id = ?8 AND n.read = 0
+    AND NOT EXISTS (SELECT 1 FROM notifications told WHERE told.id = ?1)
   ORDER BY n.created_at DESC LIMIT 1
 )
 `
@@ -30,8 +31,8 @@ type BumpUnreadNotificationParams struct {
 	SubjectID    string
 }
 
-// A repeat on an unread row takes over that row under its own event's id, so it rises in the inbox and a redelivery of
-// the same event finds its id taken and does nothing.
+// A repeat on an unread row takes over that row under its own event's id, so it rises in the inbox. One whose id is taken,
+// by this row or by an older one since read, was told already and does nothing.
 func (q *Queries) BumpUnreadNotification(ctx context.Context, arg BumpUnreadNotificationParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, bumpUnreadNotification,
 		arg.ID,
@@ -54,6 +55,7 @@ UPDATE notifications SET id = ?1, kind = ?2, subject_title = ?3, created_at = ?4
 WHERE notifications.kind = ?5 AND notifications.id = (
   SELECT n.id FROM notifications n
   WHERE n.user_id = ?6 AND n.kind IN (?5, ?2) AND n.subject_type = ?7 AND n.subject_id = ?8
+    AND NOT EXISTS (SELECT 1 FROM notifications told WHERE told.id = ?1)
   ORDER BY n.created_at DESC, n.id DESC LIMIT 1
 )
 `
@@ -70,7 +72,7 @@ type CloseNewestNotificationParams struct {
 }
 
 // Turns the newest notice of from_kind on the subject into one of kind, unread and at the top again, unless it was turned
-// already.
+// already. A redelivery whose notice stands says nothing of a page that came since, so it leaves that one open.
 func (q *Queries) CloseNewestNotification(ctx context.Context, arg CloseNewestNotificationParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, closeNewestNotification,
 		arg.ID,

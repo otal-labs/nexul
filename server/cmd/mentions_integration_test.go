@@ -261,6 +261,27 @@ func deliverNotifications(t *testing.T, svc *coreServices, store *storage.Store)
 	}
 }
 
+// pushedTo is whom each push not yet sent goes to, oldest first.
+func pushedTo(t *testing.T, store *storage.Store) [][]string {
+	t.Helper()
+	entries, err := store.Outbox.Unpublished(t.Context(), 500)
+	require.NoError(t, err)
+	var out [][]string
+	for _, e := range entries {
+		if e.Topic != workspace.TopicNotificationPushRequested {
+			continue
+		}
+		var p workspace.NotificationPushRequestedEvent
+		require.NoError(t, json.Unmarshal(e.Payload, &p))
+		var people []string
+		for _, n := range p.Notifications {
+			people = append(people, n.UserID)
+		}
+		out = append(out, people)
+	}
+	return out
+}
+
 // inbox lists a person's notifications of one kind as their titles.
 func inbox(t *testing.T, svc *coreServices, userID string, kind workspace.Kind) []string {
 	t.Helper()
@@ -331,8 +352,10 @@ func TestThreadMentions_NotifyLikeTheBodyDoes(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, store.WorkspaceMembers.AddMember(t.Context(), &tenancy.Member{UserID: "u-mail", WorkspaceID: "workspace-default", RoleID: "role-reader", CreatedAt: time.Now()}))
 	oscar := as("u-oscar")
-	ticket, err := svc.ticketsSvc.Create(oscar, pGeneral, "Fix login", "", "", "")
-	require.NoError(t, err)
+	// A synced title is a stranger's, so the notice names it as every page shows it, without the override that turns it around.
+	ticket := &tickets.Ticket{ID: "tk-synced", ProjectID: pGeneral, Title: "Fix\u202e login", Status: tickets.StatusOpen, TypeID: "ticket-type-task",
+		Reporter: tickets.Reporter{Kind: tickets.ReporterKindGitHub, Login: "alice"}, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	require.NoError(t, store.Tickets.Create(t.Context(), ticket))
 	doc, err := svc.docsSvc.Create(oscar, pGeneral, "Launch plan", personMentionBody())
 	require.NoError(t, err)
 	ticketThread, err := svc.chatSvc.GetOrCreateTicketThread(oscar, "workspace-default", ticket.ID, "u-oscar")
@@ -374,6 +397,28 @@ func TestThreadMentions_NotifyLikeTheBodyDoes(t *testing.T) {
 			require.NoError(t, err)
 			step()
 			assert.Len(t, inbox(t, svc, "u-nor", tc.kind), 1, "an agent's reply tells nobody")
+
+			// Told by an earlier message and read, then by a later one and not: the earlier one adding him back again beside
+			// someone new tells her alone.
+			earlier, err := svc.chatSvc.PostMessage(oscar, tc.conversationID, "u-oscar", "@norwooddev first")
+			require.NoError(t, err)
+			step()
+			_, err = svc.chatSvc.PostMessage(oscar, tc.conversationID, "u-oscar", "@norwooddev second")
+			require.NoError(t, err)
+			for _, body := range []string{"nobody", "@norwooddev @lena.r@example.com"} {
+				_, err = svc.chatSvc.EditMessage(oscar, earlier.ID, "u-oscar", body)
+				require.NoError(t, err)
+			}
+			deliverNotifications(t, svc, store)
+			assert.Len(t, inbox(t, svc, "u-nor", tc.kind), 3)
+			assert.Len(t, inbox(t, svc, "u-mail", tc.kind), 2)
+			for id, want := range map[string]int{"u-nor": 1, "u-mail": 1} {
+				unread, err := svc.notifSvc.UnreadByWorkspace(t.Context(), id, "")
+				require.NoError(t, err)
+				assert.Equal(t, map[string]int{"workspace-default": want}, unread, id)
+			}
+			assert.Equal(t, [][]string{{"u-nor"}, {"u-mail"}}, pushedTo(t, store), "one push for the second message, one for whom the edit added")
+			step()
 		})
 	}
 

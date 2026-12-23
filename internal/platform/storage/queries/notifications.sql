@@ -8,12 +8,13 @@ WHERE NOT EXISTS (
 );
 
 -- name: BumpUnreadNotification :execrows
--- A repeat on an unread row takes over that row under its own event's id, so it rises in the inbox and a redelivery of
--- the same event finds its id taken and does nothing.
+-- A repeat on an unread row takes over that row under its own event's id, so it rises in the inbox. One whose id is taken,
+-- by this row or by an older one since read, was told already and does nothing.
 UPDATE notifications SET id = sqlc.arg(id), subject_title = sqlc.arg(subject_title), created_at = sqlc.arg(created_at)
 WHERE id = (
   SELECT n.id FROM notifications n
-  WHERE n.user_id = sqlc.arg(user_id) AND n.workspace_id = sqlc.arg(workspace_id) AND n.kind = sqlc.arg(kind) AND n.subject_type = sqlc.arg(subject_type) AND n.subject_id = sqlc.arg(subject_id) AND n.read = 0 AND n.id <> sqlc.arg(id)
+  WHERE n.user_id = sqlc.arg(user_id) AND n.workspace_id = sqlc.arg(workspace_id) AND n.kind = sqlc.arg(kind) AND n.subject_type = sqlc.arg(subject_type) AND n.subject_id = sqlc.arg(subject_id) AND n.read = 0
+    AND NOT EXISTS (SELECT 1 FROM notifications told WHERE told.id = sqlc.arg(id))
   ORDER BY n.created_at DESC LIMIT 1
 );
 
@@ -45,11 +46,12 @@ SELECT user_id FROM notifications WHERE created_at >= sqlc.arg(since) AND kind =
 
 -- name: CloseNewestNotification :execrows
 -- Turns the newest notice of from_kind on the subject into one of kind, unread and at the top again, unless it was turned
--- already.
+-- already. A redelivery whose notice stands says nothing of a page that came since, so it leaves that one open.
 UPDATE notifications SET id = sqlc.arg(id), kind = sqlc.arg(kind), subject_title = sqlc.arg(subject_title), created_at = sqlc.arg(created_at), read = 0, read_at = NULL
 WHERE notifications.kind = sqlc.arg(from_kind) AND notifications.id = (
   SELECT n.id FROM notifications n
   WHERE n.user_id = sqlc.arg(user_id) AND n.kind IN (sqlc.arg(from_kind), sqlc.arg(kind)) AND n.subject_type = sqlc.arg(subject_type) AND n.subject_id = sqlc.arg(subject_id)
+    AND NOT EXISTS (SELECT 1 FROM notifications told WHERE told.id = sqlc.arg(id))
   ORDER BY n.created_at DESC, n.id DESC LIMIT 1
 );
 

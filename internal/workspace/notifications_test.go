@@ -44,23 +44,25 @@ func newFakeNotifRepo() *fakeNotifRepo {
 	return &fakeNotifRepo{notifs: map[string]*Notification{}, byUser: map[string][]*Notification{}}
 }
 
-func (f *fakeNotifRepo) CreateMany(_ context.Context, ns []*Notification, evts ...eventbus.OutboxEvent) error {
+func (f *fakeNotifRepo) CreateMany(_ context.Context, ns []*Notification, tell ...Tell) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.createErr != nil {
 		return f.createErr
 	}
-	inserted := false
+	var news []*Notification
 	for _, n := range ns {
 		if _, ok := f.notifs[n.ID]; ok {
 			continue // idempotent: same source event already created it
 		}
 		f.notifs[n.ID] = n
 		f.byUser[n.UserID] = append(f.byUser[n.UserID], n)
-		inserted = true
+		news = append(news, n)
 	}
-	if inserted {
-		f.outbox = append(f.outbox, evts...)
+	for _, events := range tell {
+		if len(news) > 0 {
+			f.outbox = append(f.outbox, events(news)...)
+		}
 	}
 	return nil
 }

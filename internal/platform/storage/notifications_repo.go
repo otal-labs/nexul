@@ -39,11 +39,11 @@ func (r *NotificationsRepo) CloseNotice(ctx context.Context, n *workspace.Notifi
 	})
 }
 
-// CreateMany enqueues the outbox events only if a row was newly inserted or an unread one lifted by a repeat.
-func (r *NotificationsRepo) CreateMany(ctx context.Context, ns []*workspace.Notification, evts ...eventbus.OutboxEvent) error {
+// CreateMany enqueues events only about the rows newly inserted or lifted by a repeat while unread, and none without any.
+func (r *NotificationsRepo) CreateMany(ctx context.Context, ns []*workspace.Notification, tell ...workspace.Tell) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		changed := false
+		var news []*workspace.Notification
 		for _, n := range ns {
 			rows, err := q.CreateNotificationIfAbsent(ctx, sqlcgen.CreateNotificationIfAbsentParams{
 				ID: n.ID, UserID: n.UserID, WorkspaceID: n.WorkspaceID, Kind: string(n.Kind), SubjectType: string(n.SubjectType),
@@ -64,13 +64,15 @@ func (r *NotificationsRepo) CreateMany(ctx context.Context, ns []*workspace.Noti
 					return fmt.Errorf("lift notification %s: %w", n.ID, err)
 				}
 			}
-			changed = changed || rows > 0
+			if rows > 0 {
+				news = append(news, n)
+			}
 		}
-		if !changed {
+		if len(news) == 0 {
 			return nil
 		}
-		for _, evt := range evts {
-			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
+		for _, events := range tell {
+			if err := insertOutboxRows(ctx, tx, events(news)); err != nil {
 				return err
 			}
 		}

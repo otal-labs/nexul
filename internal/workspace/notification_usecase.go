@@ -1279,8 +1279,11 @@ func (s *NotificationService) create(ctx context.Context, n notice, toCreate []*
 	if len(toCreate) == 0 {
 		return nil
 	}
-	created, push := noticeEvents(n, toCreate)
-	if err := s.repo.CreateMany(ctx, toCreate, created, push); err != nil {
+	tell := func(news []*Notification) []eventbus.OutboxEvent {
+		created, push := noticeEvents(n, news)
+		return []eventbus.OutboxEvent{created, push}
+	}
+	if err := s.repo.CreateMany(ctx, toCreate, tell); err != nil {
 		return fmt.Errorf("create notifications: %w", err)
 	}
 	return nil
