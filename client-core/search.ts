@@ -45,6 +45,9 @@ export const searchKinds: { kind: SearchKind; heading: string }[] = [
   { kind: "release", heading: "Releases" },
 ];
 
+export const IN_TEXT = "In text";
+export const CLOSE_IN_MEANING = "Close in meaning";
+
 // A group per kind of title hits, then the tickets and docs found only in their text under In text, then those close in
 // meaning; only the kinds shown count, so an app that cannot open a kind leaves it out. Empty groups are dropped.
 export const groupSearchHits = (hits: SearchHit[], shown: SearchKind[] = searchKinds.map((k) => k.kind)): SearchGroup[] => {
@@ -53,8 +56,8 @@ export const groupSearchHits = (hits: SearchHit[], shown: SearchKind[] = searchK
   const body = kept.filter((hit) => hit.in_body);
   return [
     ...titled,
-    { heading: "In text", hits: body.filter((hit) => !hit.by_meaning) },
-    { heading: "Close in meaning", hits: body.filter((hit) => hit.by_meaning) },
+    { heading: IN_TEXT, hits: body.filter((hit) => !hit.by_meaning) },
+    { heading: CLOSE_IN_MEANING, hits: body.filter((hit) => hit.by_meaning) },
   ].filter((group) => group.hits.length > 0);
 };
 
