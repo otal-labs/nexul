@@ -475,8 +475,8 @@ DELETE /api/tickets/{id} live ticket.deleted
 PATCH /api/tickets/{id} live ticket.updated
 POST /api/tickets/{id}/blocked-by live ticket.link_created
 DELETE /api/tickets/{id}/blocked-by/{blockerId} live ticket.link_deleted
-DELETE /api/tickets/{id}/branches gap the ticket's Development section keeps its old branches
-POST /api/tickets/{id}/branches gap the ticket's Development section keeps its old branches
+DELETE /api/tickets/{id}/branches live ticket.evidence_changed
+POST /api/tickets/{id}/branches live ticket.evidence_changed
 DELETE /api/tickets/{id}/claim live ticket.claim_released
 PUT /api/tickets/{id}/claim live ticket.claimed
 PATCH /api/tickets/{id}/developer live ticket.developer_changed

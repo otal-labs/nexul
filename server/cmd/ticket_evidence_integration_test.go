@@ -57,6 +57,19 @@ func checkRun(id int64, head, status, conclusion string) codereview.CheckRun {
 	return codereview.CheckRun{ID: id, Name: "test", HeadSHA: head, Status: status, Conclusion: conclusion}
 }
 
+// TestIntegration_LinkedBranch_ReachesAnOpenTicket: a branch linked or unlinked is announced as a pull request's is.
+func TestIntegration_LinkedBranch_ReachesAnOpenTicket(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	owner := identity.WithActor(t.Context(), identity.Actor{ID: uOwner})
+	want := []tickets.EvidenceChangedEvent{{TicketID: f.ticket.ID, ProjectID: f.ticket.ProjectID, Cause: "link"}}
+	deliverEvidence(t, f)
+	require.NoError(t, f.svc.ticketsSvc.LinkBranch(owner, f.ticket.ID, "acme", "shop", "fix-login"))
+	assert.Equal(t, want, deliverEvidence(t, f))
+	require.NoError(t, f.svc.ticketsSvc.UnlinkBranch(owner, f.ticket.ID, "acme", "shop", "fix-login"))
+	assert.Equal(t, want, deliverEvidence(t, f))
+}
+
 // TestIntegration_TicketEvidence_GoesGreenOnTheHeadAndStaleWhenItMoves walks one ticket's pull request through its
 // checks, an agent's pass and note, and a new commit, reading the evidence as a reader of the ticket.
 func TestIntegration_TicketEvidence_GoesGreenOnTheHeadAndStaleWhenItMoves(t *testing.T) {

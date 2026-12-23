@@ -455,7 +455,7 @@ func (s *Service) HandleChecksChanged(ctx context.Context, ev eventbus.Event) er
 }
 
 // announceEvidence publishes ticket.evidence_changed for a change that records no evidence but changes what it reads:
-// a pull request linked, unlinked or closed.
+// a pull request linked, unlinked or closed, or a branch linked or unlinked.
 func (s *Service) announceEvidence(ctx context.Context, t *Ticket) error {
 	if !s.evidenceWired() {
 		return nil

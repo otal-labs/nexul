@@ -349,6 +349,10 @@ export const ticketFollower: LiveFollower = {
   // A copy that came up or was torn down changes where an open ticket is previewed and tested.
   "deploy.updated": ({ status }: { status: string }, { client }) => status === "healthy" && client.invalidateQueries({ queryKey: [getTestTargetKey] }),
   "service.deleted": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getTestTargetKey] }),
+  // A pull request or branch was linked or unlinked, or a linked pull request closed or merged.
+  "ticket.evidence_changed": ({ ticket_id, cause }: { ticket_id: string; cause: string }, { client }) =>
+    cause === "link" &&
+    Promise.all([getTicketLinksKey, getTestTargetKey].map((key) => client.invalidateQueries({ queryKey: [key, ticket_id], exact: true }))),
   // A finished run has moved its ticket to its new column and may have linked a branch or pull request.
   "play.run": (run: RunFrame, { client }) =>
     run.target_type === "ticket" &&
