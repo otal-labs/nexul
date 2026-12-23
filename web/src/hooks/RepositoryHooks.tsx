@@ -88,10 +88,10 @@ export const useFetchBuildPlan = (repository: Pick<Repo, "owner" | "name"> | nul
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     retry: false,
-    queryFn: async ({ signal }): Promise<BuildPlan | null> => {
+    queryFn: requires("projects:create", async ({ signal }: { signal: AbortSignal }): Promise<BuildPlan | null> => {
       const body = { owner: repository?.owner, name: repository?.name, ref, machine, workspace_id: workspaceId };
       const { data } = await api.post<ScanResult>("/api/repositories/scan", body, { signal });
       return data.candidates.find((c) => c.kind === "railpack")?.plan ?? null;
-    },
+    }),
   });
 };

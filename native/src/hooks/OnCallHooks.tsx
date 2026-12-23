@@ -25,17 +25,16 @@ export const useFetchOnCall = (projectId: string) => useQuery({ ...onCallQuery.o
 
 type WeekAct = "take" | "refuse" | "withdraw" | { ask: string };
 
-const sendWeekAct = (path: string, act: WeekAct): Promise<unknown> => {
-  if (act === "withdraw") return api.delete<OnCall>(path);
-  if (typeof act === "object") return api.post<OnCall>(path, { to: act.ask });
-  return api.put<OnCall>(path, { accept: act === "take" });
-};
-
 // A refusal means the week moved since it was read, so the list is read again either way.
 export const useOnCallWeekAct = (projectId: string, week: OnCallWeek) => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("stacks:read", (act: WeekAct) => sendWeekAct(weekPath(projectId, week), act)),
+    mutationFn: requires("stacks:read", (act: WeekAct): Promise<unknown> => {
+      const path = weekPath(projectId, week);
+      if (act === "withdraw") return api.delete<OnCall>(path);
+      if (typeof act === "object") return api.post<OnCall>(path, { to: act.ask });
+      return api.put<OnCall>(path, { accept: act === "take" });
+    }),
     onSettled: () => client.invalidateQueries({ queryKey: [getOnCallKey, projectId] }),
   });
 };
