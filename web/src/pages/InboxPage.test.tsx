@@ -134,6 +134,16 @@ describe("InboxPage", () => {
     expect(screen.getByRole("navigation", { name: "Notifications" })).toBeInTheDocument();
   });
 
+  it("says a deleted ticket is gone, without its id, and leads back to the list", async () => {
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      url === "/api/tickets/t-1" ? Promise.reject(Object.assign(new Error("get ticket t-1: not found"), { response: { status: 404 } })) : mockApiResponse(url),
+    );
+    renderPage("/acme/inbox/ticket:t-1");
+    expect(await screen.findByRole("heading", { name: "This isn't here any more" })).toBeInTheDocument();
+    expect(screen.queryByText(/not found/)).not.toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "breadcrumb" })).getByRole("link", { name: "Inbox" })).toHaveAttribute("href", expect.stringMatching(/\/inbox$/));
+  });
+
   it("opens the move notice on what to do, with the way to Computers", async () => {
     const moveNotice = { ...ticketNotification, id: "n3", kind: "computer.move_requested", subject_type: "computer", subject_id: "c-laptop", subject_title: "Move your computers to the Nexul app" };
     vi.mocked(api.get).mockImplementation((url: string) => (url === "/api/notifications" ? Promise.resolve({ data: [moveNotice] }) : mockApiResponse(url)));
