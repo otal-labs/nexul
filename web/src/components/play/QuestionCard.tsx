@@ -42,8 +42,8 @@ interface QuestionCardProps {
   onSubmit?: ((answers: QuestionAnswers) => void) | undefined;
   pending?: boolean;
   className?: string;
-  // Given, the answer can only be picked among the options, and this says why.
-  pickOnly?: string | undefined;
+  // The answer can only be picked among the options.
+  pickOnly?: boolean;
 }
 
 interface QuestionStepsProps extends QuestionCardProps {
@@ -65,7 +65,7 @@ export const QuestionCard = (props: QuestionCardProps) => {
 };
 
 // A stepped questionnaire: one question at a time, number keys pick, Enter confirms, the last step sends.
-const QuestionSteps = ({ question, answer, onSubmit, pending = false, className, docked, pickOnly }: QuestionStepsProps) => {
+const QuestionSteps = ({ question, answer, onSubmit, pending = false, className, docked, pickOnly = false }: QuestionStepsProps) => {
   const [index, setIndex] = useState(0);
   const [drafts, setDrafts] = useState<QuestionAnswers>({});
   const items = question.questions;

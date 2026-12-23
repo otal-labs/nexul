@@ -60,7 +60,7 @@ export const InterviewChecklistFeed = ({ projectId, sections: stored, readOnly, 
     const progress = progressOf(section, i);
     const prevKey = rows[at - 1]?.key ?? null;
     const onAnswer = row.live && ((value: AnswerValue) => live.answer(row, value));
-    return { row, projectId, progress, prevKey, nextKey: nextPendingKey(rows, row.key), onMove: move, onAnswer, pending: live.pending };
+    return { row, projectId, progress, prevKey, nextKey: nextPendingKey(rows, row.key), onMove: move, onAnswer, pending: live.pending, pickOnly: !!row.live && live.pickOnly };
   };
 
   // Beside the sources the meter takes the grid's first row, so the first section and the rail start on one line.

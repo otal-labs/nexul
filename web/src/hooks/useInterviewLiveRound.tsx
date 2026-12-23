@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { getInterviewAnswersKey } from "@/hooks/MemoryHooks";
 import { useActiveTrail, useAnswerTrail } from "@/hooks/TrailHooks";
+import { useMayTypeAnswer } from "@/hooks/useMayTypeAnswer";
 import { usePlayRunStore } from "@/stores/playRunStore";
 import { liveSection, type InterviewRow, type InterviewSectionData } from "@/models/InterviewAnswer";
 import type { AnswerValue } from "@nexul/client-core/question";
@@ -16,6 +17,7 @@ export const useInterviewLiveRound = (projectId: string, stored: InterviewSectio
   const state = usePlayRunStore((s) => (trail ? (s.frames[trail.id]?.state ?? trail.state) : undefined));
   const question = usePlayRunStore((s) => (trail ? (s.frames[trail.id]?.question ?? trail.question ?? null) : null));
   const answerTrail = useAnswerTrail();
+  const mayType = useMayTypeAnswer(trail);
   const [drafts, setDrafts] = useState<{ requestId: string; answers: QuestionAnswers }>({ requestId: "", answers: {} });
   const asking = state === "waiting" && question !== null && question.answer === undefined ? question : null;
   const answers = useMemo(() => (drafts.requestId === asking?.request_id ? drafts.answers : {}), [drafts, asking?.request_id]);
@@ -35,5 +37,5 @@ export const useInterviewLiveRound = (projectId: string, stored: InterviewSectio
     return null;
   };
 
-  return { section, answer, pending: answerTrail.isPending };
+  return { section, answer, pending: answerTrail.isPending, pickOnly: !mayType };
 };

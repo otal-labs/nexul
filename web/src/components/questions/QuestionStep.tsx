@@ -6,7 +6,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 
 import { QuestionOptionRow } from "@/components/questions/QuestionOptionRow";
-import { optionValue, toggleOption, type AnswerValue, type QuestionItem } from "@nexul/client-core/question";
+import { optionValue, pickOnlyLine, toggleOption, type AnswerValue, type QuestionItem } from "@nexul/client-core/question";
 
 interface QuestionStepProps {
   item: QuestionItem;
@@ -18,14 +18,14 @@ interface QuestionStepProps {
   note?: ReactNode;
   // A question without options takes a growing text box, where Enter is a new line, instead of a one-line field.
   multiline?: boolean;
-  // Given, the person may only pick among the options, and this says why.
-  pickOnly?: string | undefined;
+  // The person may only pick among the options, and a line says why.
+  pickOnly?: boolean;
 }
 
 const listClass = "mt-2 divide-y divide-border overflow-hidden rounded-md border border-border";
 
 // The answering part of one question, under whatever title its host gives it: the hint muted, the option rows, the free text.
-export const QuestionStep = ({ item, idPrefix, draft, onDraft, note, multiline = false, pickOnly }: QuestionStepProps) => {
+export const QuestionStep = ({ item, idPrefix, draft, onDraft, note, multiline = false, pickOnly = false }: QuestionStepProps) => {
   const textBox = multiline && item.options.length === 0;
   const selected = draft?.selected ?? [];
   const rowId = (i: number) => `${idPrefix}-option-${i}`;
@@ -70,7 +70,7 @@ export const QuestionStep = ({ item, idPrefix, draft, onDraft, note, multiline =
           ))}
         </ul>
       )}
-      {pickOnly && <p className="mt-2 text-xs text-muted-foreground">{item.options.length > 0 && "Pick an option. "}{pickOnly}</p>}
+      {pickOnly && <p className="mt-2 text-xs text-muted-foreground">{pickOnlyLine(item)}</p>}
       {!pickOnly && textBox && (
         <Textarea
           aria-label="Your answer"

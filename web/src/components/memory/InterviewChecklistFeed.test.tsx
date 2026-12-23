@@ -8,6 +8,7 @@ import { InterviewChecklistFeed } from "@/components/memory/InterviewChecklistFe
 import { buildSections, type InterviewAnswer } from "@/models/InterviewAnswer";
 import type { InterviewDraft, InterviewSource } from "@/models/InterviewSource";
 import type { InterviewQuestion } from "@/models/InterviewTemplate";
+import { makeTrail } from "@/test/makeTrail";
 
 vi.mock("@/hooks/useActionState", async () => (await import("@/test/liveActions")).liveActions);
 
@@ -48,6 +49,26 @@ beforeEach(() => {
   mocks.get.mockReset().mockResolvedValue({ data: [] });
   mocks.put.mockReset().mockImplementation((_url: string, body: object) => Promise.resolve({ data: { ...body, id: "a-new", answered_at: "" } }));
   mocks.delete.mockReset().mockResolvedValue({ data: undefined });
+});
+
+describe("InterviewChecklistFeed on a run's live follow-ups", () => {
+  it.each([
+    { who: "a teammate gets the options without the text box", me: "bob", box: false },
+    { who: "its starter gets both", me: "alice", box: true },
+  ])("$who", async ({ me, box }) => {
+    const question = { request_id: "req-1", asked_at: "2026-10-10T10:00:00Z", questions: [{ id: "q1", text: "Which database?", options: [{ label: "SQLite" }, { label: "Postgres" }] }] };
+    const trail = makeTrail({ id: "tr-1", play_id: "play-1", target_type: "interview", target_id: "p-1", starter_id: "alice", state: "waiting", question });
+    mocks.get.mockImplementation((url: string) => {
+      if (url === "/api/auth/me") return Promise.resolve({ data: { user: { id: me } } });
+      return Promise.resolve({ data: url.startsWith("/api/plays/runs") ? [trail] : [] });
+    });
+    renderFeed([answer("When are tests written?", ["Before the code"], "2026-10-02T10:00:00Z"), answer("How is the code organised?", ["Layers"], "2026-10-02T10:00:00Z")], []);
+
+    expect(await screen.findByRole("radio", { name: "Postgres" })).toBeInTheDocument();
+    if (box) expect(await screen.findByRole("textbox")).toBeInTheDocument();
+    if (!box) expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryAllByText(/^Pick an option\. To type an answer of your own, ask whoever started/)).toHaveLength(box ? 0 : 1);
+  });
 });
 
 describe("InterviewChecklistFeed with drafts", () => {

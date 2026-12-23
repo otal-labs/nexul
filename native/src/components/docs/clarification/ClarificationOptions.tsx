@@ -1,4 +1,4 @@
-import { optionValue, toggleOption, type AnswerValue, type QuestionItem, type QuestionOption } from "@nexul/client-core/question";
+import { optionValue, pickOnlyLine, toggleOption, type AnswerValue, type QuestionItem, type QuestionOption } from "@nexul/client-core/question";
 import { Pressable, View } from "react-native";
 
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,6 +12,8 @@ interface ClarificationOptionsProps {
   item: QuestionItem;
   draft: AnswerValue | undefined;
   onDraft: (value: AnswerValue) => void;
+  // The person may only pick among the options, and a line says why.
+  pickOnly?: boolean;
 }
 
 interface OptionRowProps {
@@ -47,7 +49,7 @@ export const OptionRow = ({ option, first, checked, multi, onPress }: OptionRowP
 );
 
 // The answering part of one question: the option rows, and "Something else…" for the person's own words.
-export const ClarificationOptions = ({ item, draft, onDraft }: ClarificationOptionsProps) => {
+export const ClarificationOptions = ({ item, draft, onDraft, pickOnly = false }: ClarificationOptionsProps) => {
   const selected = draft?.selected ?? [];
   const hasOptions = item.options.length > 0;
   const multi = !!item.multi_select;
@@ -73,13 +75,16 @@ export const ClarificationOptions = ({ item, draft, onDraft }: ClarificationOpti
           )}
         </View>
       )}
-      <Input
-        aria-label={hasOptions ? "Something else" : "Your answer"}
-        placeholder={hasOptions ? "Something else…" : "Your answer"}
-        value={draft?.text ?? ""}
-        onChangeText={(text) => onDraft({ text })}
-        className="mt-2 h-auto min-h-12"
-      />
+      {pickOnly && <Text className="mt-2 text-row text-muted-foreground">{pickOnlyLine(item)}</Text>}
+      {!pickOnly && (
+        <Input
+          aria-label={hasOptions ? "Something else" : "Your answer"}
+          placeholder={hasOptions ? "Something else…" : "Your answer"}
+          value={draft?.text ?? ""}
+          onChangeText={(text) => onDraft({ text })}
+          className="mt-2 h-auto min-h-12"
+        />
+      )}
     </View>
   );
 };

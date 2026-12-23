@@ -126,6 +126,19 @@ describe("RunScreen", () => {
     expect(screen.queryByRole("button", { name: "Stop run" })).toBeNull();
   });
 
+  test("a teammate who may answer picks an option, and types only once the starter lets teammates steer", async () => {
+    me = { ...me, permissions: ["plays:read", "plays:write"] };
+    trail = { ...trail, starter_id: "bob" };
+    const client = await renderRun();
+    expect(await screen.findByRole("radio", { name: "Yes" })).toBeTruthy();
+    expect(screen.queryByLabelText("Something else")).toBeNull();
+    expect(screen.getByText("Pick an option. To type an answer of your own, ask whoever started the run to turn on Teammates can steer.")).toBeTruthy();
+
+    trail = { ...trail, teammates_steer: true };
+    await act(() => client.setQueryData([getTrailKey, trail.id], trail));
+    expect(await screen.findByLabelText("Something else")).toBeTruthy();
+  });
+
   test("its starter answers the question in place, and the run goes on in the same trail", async () => {
     jest.mocked(api.post).mockResolvedValue({ ...trail, state: "running", question: { ...question, answer: { answers: { q1: { selected: ["Yes"] } } } } });
     await renderRun();

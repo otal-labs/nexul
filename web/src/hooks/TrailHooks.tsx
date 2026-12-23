@@ -245,8 +245,8 @@ export const useSetTeammatesSteer = () => {
 };
 
 // Whether a run takes teammates' steers, the live frame winning over the fetched row as for its state.
-export const useLiveTeammatesSteer = (trail: Trail) =>
-  usePlayRunStore((s) => s.frames[trail.id]?.teammates_steer ?? trail.teammates_steer ?? false);
+export const useLiveTeammatesSteer = (trail: Trail | undefined) =>
+  usePlayRunStore((s) => (trail && s.frames[trail.id]?.teammates_steer) ?? trail?.teammates_steer ?? false);
 
 // A trail's state as the page should show it: the live frame wins over the fetched row until the refetch lands.
 export const useLiveTrailState = (trail: Trail) =>

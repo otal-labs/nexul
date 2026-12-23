@@ -14,6 +14,7 @@ import { loadRichtext } from "@/hooks/useRichtext";
 import { renderWithClient, testClient } from "@/test/renderWithClient";
 import { makeTrail } from "@/test/makeTrail";
 
+vi.mock("@/hooks/AuthHooks", () => ({ useFetchMe: () => ({ data: { user: { id: "u-1" } } }) }));
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
   errorMessage: vi.fn((error: unknown) => (error as Error)?.message ?? "Something went wrong"),
