@@ -100,7 +100,7 @@ instance_settings one # settings
 instance_templates person # someone adds each one and can delete or archive it
 instance_upgrades kept # one per upgrade of the instance
 intake_forms person # someone adds each one and can delete or archive it
-integration_deliveries kept # one per event sent to an installed integration; a sweep of finished ones after 45 days is proposed
+integration_deliveries swept # kept 45 days
 integration_installs person # someone adds each one and can delete or archive it
 integration_subscriptions person # someone adds each one and can delete or archive it
 integration_tokens person # someone adds each one and can delete or archive it

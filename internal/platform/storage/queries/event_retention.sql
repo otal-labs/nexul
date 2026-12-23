@@ -21,5 +21,10 @@ DELETE FROM outbox WHERE id IN (
           AND NOT EXISTS (SELECT 1 FROM users AS u WHERE u.id = a.created_by AND u.account_status <> 'active')), 9223372036854775807)
     LIMIT sqlc.arg(max_rows));
 
+-- name: DeleteIntegrationDeliveriesBefore :execrows
+-- Finished ones only: a delivery still being tried is kept however old.
+DELETE FROM integration_deliveries WHERE id IN (
+    SELECT d.id FROM integration_deliveries AS d WHERE d.status IN ('delivered', 'dead') AND d.created_at < sqlc.arg(before) LIMIT sqlc.arg(max_rows));
+
 -- name: DeleteDeployLogLinesBefore :execrows
 DELETE FROM deploy_log_lines WHERE seq IN (SELECT l.seq FROM deploy_log_lines AS l WHERE l.ts < sqlc.arg(before) LIMIT sqlc.arg(max_rows));

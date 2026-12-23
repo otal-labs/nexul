@@ -15,7 +15,7 @@ import (
 
 var _ integrations.EventRetentionStore = (*EventRetentionRepo)(nil)
 
-// EventRetentionRepo deletes the dedupe records, published outbox rows, deploy log lines, error groups and trashed docs past their retention.
+// EventRetentionRepo deletes the dedupe records, published outbox rows, finished integration deliveries, deploy log lines, error groups and trashed docs past their retention.
 type EventRetentionRepo struct {
 	db *sql.DB
 	w  *Serializer
@@ -34,6 +34,13 @@ func (r *EventRetentionRepo) DeleteProcessedBefore(ctx context.Context, before t
 func (r *EventRetentionRepo) DeleteOutboxBefore(ctx context.Context, before, replayable time.Time, limit int) (int64, error) {
 	return r.delete(ctx, "outbox rows", before, func(q *sqlcgen.Queries) (int64, error) {
 		return q.DeleteOutboxBefore(ctx, sqlcgen.DeleteOutboxBeforeParams{Before: before.Unix(), Replayable: replayable.Unix(), MaxRows: int64(limit)})
+	})
+}
+
+// DeleteDeliveriesBefore deletes at most limit finished integration deliveries made before before, in one serialized write.
+func (r *EventRetentionRepo) DeleteDeliveriesBefore(ctx context.Context, before time.Time, limit int) (int64, error) {
+	return r.delete(ctx, "integration deliveries", before, func(q *sqlcgen.Queries) (int64, error) {
+		return q.DeleteIntegrationDeliveriesBefore(ctx, sqlcgen.DeleteIntegrationDeliveriesBeforeParams{Before: before.Unix(), MaxRows: int64(limit)})
 	})
 }
 
