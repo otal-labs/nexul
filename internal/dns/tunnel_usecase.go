@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -13,6 +14,14 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
+
+// tunnelWait bounds a change to a tunnel at the provider and in the store.
+const tunnelWait = time.Minute
+
+// seenThrough is ctx for a change the provider makes at once and the store has to follow: whoever asked may leave in between.
+func seenThrough(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), tunnelWait)
+}
 
 // CreateTunnel creates a tunnel, stores it with its token encrypted at rest, publishing tunnel_changed.
 func (s *Service) CreateTunnel(ctx context.Context, in CreateTunnelInput) (*Tunnel, error) {
@@ -26,6 +35,7 @@ func (s *Service) CreateTunnel(ctx context.Context, in CreateTunnelInput) (*Tunn
 	if err != nil {
 		return nil, err
 	}
+	defer s.publishing.Take("new tunnel " + strings.TrimSpace(in.Name))()
 	// A retried onboarding step reuses the tunnel it already created instead of piling up duplicates at Cloudflare.
 	existing, err := s.repo.ListTunnels(ctx)
 	if err != nil {
@@ -40,6 +50,8 @@ func (s *Service) CreateTunnel(ctx context.Context, in CreateTunnelInput) (*Tunn
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := seenThrough(ctx)
+	defer cancel()
 	t, err := p.CreateTunnel(ctx, strings.TrimSpace(in.Name))
 	if err != nil {
 		return nil, s.classify(err)
@@ -272,6 +284,8 @@ func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := seenThrough(ctx)
+	defer cancel()
 	t, err := s.reserveTunnelHostname(ctx, p, in)
 	if err != nil {
 		return nil, err
@@ -322,6 +336,8 @@ func (s *Service) RotateTunnelCredentials(ctx context.Context, tunnelID string) 
 	if strings.TrimSpace(tunnelID) == "" {
 		return nil, fmt.Errorf("%w: tunnel id is required", apperrs.ErrInvalid)
 	}
+	// The provider ends the old token as it answers with the new one, so of two at once the later token has to be the one kept.
+	defer s.publishing.Take("credentials of tunnel " + tunnelID)()
 	t, err := s.repo.GetTunnel(ctx, tunnelID)
 	if err != nil {
 		return nil, fmt.Errorf("get tunnel %s: %w", tunnelID, err)
@@ -330,6 +346,8 @@ func (s *Service) RotateTunnelCredentials(ctx context.Context, tunnelID string) 
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := seenThrough(ctx)
+	defer cancel()
 	token, err := p.RotateTunnelCredentials(ctx, tunnelID)
 	if err != nil {
 		return nil, s.classify(err)
