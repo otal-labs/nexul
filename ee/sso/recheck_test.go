@@ -220,3 +220,46 @@ func TestRecheck_AnUnreadableGrant_IsDroppedWithItsSessionsKeptAndThePassContinu
 	assert.Equal(t, []string{"rt-bob"}, h.idp.refreshCalls, "the next grant is still checked")
 	assert.Equal(t, recheckNow, h.repo.checked["bob"])
 }
+
+// signsInAgain is a provider that is slow enough over one grant for its person to sign in again meanwhile.
+type signsInAgain struct {
+	IdP
+	during func()
+}
+
+func (p *signsInAgain) Refresh(ctx context.Context, token string) (string, error) {
+	next, err := p.IdP.Refresh(ctx, token)
+	p.during()
+	return next, err
+}
+
+// A sign-in that ended at the provider is what makes a person sign in again, so the answer about the old one often comes
+// just after: it must not throw them out, nor put the old token back.
+func TestRecheck_SignedInAgainMeanwhile_KeepsTheNewSignIn(t *testing.T) {
+	t.Parallel()
+	for name, refused := range map[string]error{"the old one is refused": errGrantRefused, "the old one still holds": nil} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t, true)
+			withGrants(h, "u-linked")
+			h.repo.sessions["u-linked"] = 1
+			h.accounts.bySubject[issuerKey] = Account{UserID: "u-linked", Status: "active"}
+			h.idp.refresh = map[string]error{"rt-u-linked": refused}
+			h.idp.rotated = map[string]string{"rt-u-linked": "rt-rotated"}
+			h.idp.refreshToken = "rt-new"
+			h.svc.cfg.Connect = func(context.Context, ConnectConfig) (IdP, error) {
+				return &signsInAgain{h.idp, func() {
+					_, err := h.svc.Complete(t.Context(), "state", "code")
+					assert.NoError(t, err)
+				}}, nil
+			}
+
+			ended, err := h.svc.recheck(t.Context(), slog.New(slog.DiscardHandler))
+
+			require.NoError(t, err)
+			assert.Zero(t, ended)
+			assert.Empty(t, h.repo.refused)
+			assert.Equal(t, "rt-new", h.repo.grants["u-linked"].RefreshToken)
+		})
+	}
+}
