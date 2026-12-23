@@ -38,8 +38,10 @@ const (
 	dumpSays = 20
 	// dumpAnswer is how long past its limit the server waits for a runner's answer.
 	dumpAnswer = 2 * time.Minute
-	dumpsDir   = "dumps"
-	partSuffix = ".part"
+	// dumpHandover is how long work waits for the one before: the server asks for the next on an answer sent just before its end.
+	dumpHandover = 750 * time.Millisecond
+	dumpsDir     = "dumps"
+	partSuffix   = ".part"
 )
 
 // What a database_dump does. A script comes with the first three, so a new database kind needs no new runner.
@@ -550,26 +552,27 @@ func refuseDump(stream io.Writer, why error) error {
 // ---- the runner's connection ----
 
 // startDump does one database_dump in its own goroutine. A dropped connection stops it, save for the swap.
-func (c *Client) startDump(ctx context.Context, conn *websocket.Conn, f Frame) {
+func (c *Client) startDump(ctx context.Context, f Frame, answer func(Frame)) {
 	refuse := func(why string, neverStarted bool) {
-		c.sendFrame(ctx, conn, Frame{Type: FrameDatabaseDumpResult, ID: f.ID, Status: ShellStatusRefused, Error: why, Dump: &Dump{NeverStarted: neverStarted}})
+		answer(Frame{Status: ShellStatusRefused, Error: why, Dump: &Dump{NeverStarted: neverStarted}})
 	}
-	c.shellMu.Lock()
-	if c.dumps[f.StackSlug] {
-		c.shellMu.Unlock()
-		refuse("the runner is still at work on this stack's database", true)
-		return
-	}
-	c.dumps[f.StackSlug] = true
-	c.shellMu.Unlock()
+	release, before := c.takeDump(f.StackSlug)
 	c.streams.Go(func() {
 		defer c.applyDeferredUpdate()
-		defer func() {
-			c.shellMu.Lock()
-			delete(c.dumps, f.StackSlug)
-			c.shellMu.Unlock()
-		}()
 		defer c.contained(f, func(msg string) { refuse(msg, false) })
+		if release == nil {
+			select {
+			case <-before:
+				release, _ = c.takeDump(f.StackSlug)
+			case <-time.After(dumpHandover):
+			case <-ctx.Done():
+			}
+		}
+		if release == nil {
+			refuse("the runner is still at work on this stack's database", true)
+			return
+		}
+		defer release()
 		if oneOf(f.Dump.Action, DumpSend, DumpReceive) {
 			c.streamDump(ctx, f)
 			return
@@ -578,9 +581,33 @@ func (c *Client) startDump(ctx context.Context, conn *websocket.Conn, f Frame) {
 		if f.Dump.Action == DumpRun {
 			workCtx = context.WithoutCancel(ctx)
 		}
-		result := c.cfg.Executor.Database(workCtx, f)
-		c.sendFrame(ctx, conn, result)
+		answer(c.cfg.Executor.Database(workCtx, f))
 	})
+}
+
+// takeDump marks slug's database at work until release; a nil release is one at work already, over once before closes.
+func (c *Client) takeDump(slug string) (release func(), before <-chan struct{}) {
+	c.shellMu.Lock()
+	defer c.shellMu.Unlock()
+	if before := c.dumps[slug]; before != nil {
+		return nil, before
+	}
+	done := make(chan struct{})
+	c.dumps[slug] = done
+	return func() {
+		c.shellMu.Lock()
+		delete(c.dumps, slug)
+		c.shellMu.Unlock()
+		close(done)
+	}, nil
+}
+
+// answerDump is the answer startDump gives the server.
+func (c *Client) answerDump(ctx context.Context, conn *websocket.Conn, id string) func(Frame) {
+	return func(a Frame) {
+		a.Type, a.ID = FrameDatabaseDumpResult, id
+		c.sendFrame(ctx, conn, a)
+	}
 }
 
 func (c *Client) streamDump(ctx context.Context, f Frame) {
@@ -651,7 +678,7 @@ func (h *Handler) dumpFrame(ctx context.Context, work DumpWork) Frame {
 
 // OpenDump reads a dump's file from its machine; the reader fails unless all size bytes of it arrive.
 func (h *Handler) OpenDump(ctx context.Context, machine, slug, file string) (r io.ReadCloser, size int64, err error) {
-	conn, heard, stop, err := h.dumpStream(ctx, DumpWork{Machine: machine, Slug: slug, Dump: Dump{Action: DumpSend, File: file}})
+	_, heard, stop, err := h.dumpStream(ctx, DumpWork{Machine: machine, Slug: slug, Dump: Dump{Action: DumpSend, File: file}})
 	if err != nil {
 		return nil, 0, err
 	}
@@ -661,15 +688,18 @@ func (h *Handler) OpenDump(ctx context.Context, machine, slug, file string) (r i
 		stop()
 		return nil, 0, err
 	}
-	return dumpReader{Reader: buffered, close: func() error { stop(); return conn.Close() }}, size, nil
+	return dumpReader{Reader: buffered, stop: stop}, size, nil
 }
 
 type dumpReader struct {
 	io.Reader
-	close func() error
+	stop func()
 }
 
-func (d dumpReader) Close() error { return d.close() }
+func (d dumpReader) Close() error {
+	d.stop()
+	return nil
+}
 
 // PutDump writes size bytes of r to the machine as a dump's file, which is there only once all of it is and has the checksum.
 func (h *Handler) PutDump(ctx context.Context, machine, slug, file, sum string, size int64, r io.Reader) error {

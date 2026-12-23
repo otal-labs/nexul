@@ -105,8 +105,9 @@ type Client struct {
 	containerRuns map[string]context.CancelFunc
 	// containerShells is the open terminals inside containers, by id, which an update waits for as it does for a command.
 	containerShells map[string]struct{}
-	// dumps is the work on a stack's database going on, by the stack's slug: one at a time, and an update waits for it.
-	dumps map[string]bool
+	// dumps is the work on a stack's database going on, by the stack's slug, closed once it is over: one at a time, and an update
+	// waits for it.
+	dumps map[string]chan struct{}
 	// imageBuilds holds the cancel of each build for another machine and imageSends where it hears that its images are wanted,
 	// both by deploy; imageWaits the deploys here that wait for images; imageTurn is held by the one build that runs. mu guards the maps.
 	imageBuilds map[string]context.CancelFunc
@@ -160,7 +161,7 @@ func NewClient(cfg ClientConfig) *Client {
 	if cfg.BackoffMax <= 0 {
 		cfg.BackoffMax = 30 * time.Second
 	}
-	c := &Client{cfg: cfg, log: cfg.Logger, hb: cfg.HeartbeatInterval, life: context.Background(), logs: map[string]context.CancelFunc{}, shells: map[string]context.CancelFunc{}, containerRuns: map[string]context.CancelFunc{}, containerShells: map[string]struct{}{}, dumps: map[string]bool{}, stackDone: map[string]chan struct{}{}, imageBuilds: map[string]context.CancelFunc{}, imageSends: map[string]chan Frame{}, imageWaits: map[string]chan Frame{}, imageTurn: make(chan struct{}, 1), planTurn: make(chan struct{}, 1), dial: (&net.Dialer{}).DialContext, findT3: findT3, findT3Desktop: findT3Desktop, dockerFacts: dockerFacts, logEvery: logFlushEvery, requestEvery: requestCountsEvery, routesSettle: routesSettle}
+	c := &Client{cfg: cfg, log: cfg.Logger, hb: cfg.HeartbeatInterval, life: context.Background(), logs: map[string]context.CancelFunc{}, shells: map[string]context.CancelFunc{}, containerRuns: map[string]context.CancelFunc{}, containerShells: map[string]struct{}{}, dumps: map[string]chan struct{}{}, stackDone: map[string]chan struct{}{}, imageBuilds: map[string]context.CancelFunc{}, imageSends: map[string]chan Frame{}, imageWaits: map[string]chan Frame{}, imageTurn: make(chan struct{}, 1), planTurn: make(chan struct{}, 1), dial: (&net.Dialer{}).DialContext, findT3: findT3, findT3Desktop: findT3Desktop, dockerFacts: dockerFacts, logEvery: logFlushEvery, requestEvery: requestCountsEvery, routesSettle: routesSettle}
 	c.t3 = newT3Keeper(c.t3Probe, c.restartT3, cfg.Logger)
 	c.t3.supervised = cfg.T3Supervised
 	return c
@@ -368,7 +369,7 @@ func (c *Client) handleFrame(streamCtx, ctx context.Context, conn *websocket.Con
 // changeStack starts what the server asks of a stack's containers, or of the database in one, outside a deploy.
 func (c *Client) changeStack(ctx context.Context, conn *websocket.Conn, f Frame) {
 	if f.Type == FrameDatabaseDump {
-		c.startDump(ctx, conn, f)
+		c.startDump(ctx, f, c.answerDump(ctx, conn, f.ID))
 		return
 	}
 	if f.Type == FrameStackTeardown {
