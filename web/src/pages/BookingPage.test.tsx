@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -5,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BookingManagePage } from "@/pages/BookingManagePage";
 import { BookingPage } from "@/pages/BookingPage";
-import { renderWithClient } from "@/test/renderWithClient";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/api/client", () => ({
@@ -26,7 +27,7 @@ const page = {
 
 const notFound = Object.assign(new Error("not found"), { response: { status: 404, data: { message: "not found" } } });
 
-const renderAt = (path: string) =>
+const renderAt = (path: string, client?: QueryClient) =>
   renderWithClient(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
@@ -34,6 +35,7 @@ const renderAt = (path: string) =>
         <Route path="/book/:slug/manage/:id" element={<BookingManagePage />} />
       </Routes>
     </MemoryRouter>,
+    client,
   );
 
 describe("BookingPage", () => {
@@ -51,6 +53,18 @@ describe("BookingPage", () => {
     renderAt("/book/gone");
     expect(await screen.findByRole("heading", { name: "This booking page isn't open" })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Times" })).not.toBeInTheDocument();
+  });
+
+  it("leaves only the word that it's closed when the owner switches it off under a visitor", async () => {
+    const client = testClient();
+    renderAt("/book/alice", client);
+    const user = userEvent.setup();
+    await user.click(within(await screen.findByRole("group", { name: "Times" })).getAllByRole("button")[0]!);
+    expect(await screen.findByRole("button", { name: "Book call" })).toBeInTheDocument();
+    mocks.get.mockRejectedValue(notFound);
+    await act(() => client.invalidateQueries());
+    expect(await screen.findByRole("heading", { name: "This booking page isn't open" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Book call" })).not.toBeInTheDocument();
   });
 
   it("shows a refusal from the server under the form and keeps what was typed", async () => {

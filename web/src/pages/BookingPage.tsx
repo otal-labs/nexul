@@ -25,7 +25,7 @@ export const BookingPage = () => {
   return (
     <SignedOutFrame card>
       {page.isPending && <LoadingDisplay label="Finding free times…" />}
-      {missing && (
+      {missing && !booked && (
         <SignedOutHeader title="This booking page isn't open" subtitle="Its address may have changed, or it's taking no bookings for now." />
       )}
       {page.error != null && !missing && (
@@ -39,7 +39,7 @@ export const BookingPage = () => {
       {page.data && booked && (
         <BookingConfirmed slug={slug} name={page.data.name} receipt={booked.receipt} email={booked.email} emailed={page.data.email_invites} timeZone={timeZone} />
       )}
-      {page.data && !booked && (
+      {page.data && !booked && !missing && (
         <div className="space-y-6">
           <SignedOutHeader
             title={`Book a call with ${page.data.name}`}
