@@ -14,6 +14,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/attachments"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -24,7 +25,7 @@ type attachmentRepo struct {
 	items map[string]*attachments.Attachment
 }
 
-func (r *attachmentRepo) Create(_ context.Context, a *attachments.Attachment) error {
+func (r *attachmentRepo) Create(_ context.Context, a *attachments.Attachment, _ ...eventbus.OutboxEvent) error {
 	r.items[a.ID] = a
 	return nil
 }
@@ -41,7 +42,7 @@ func (r *attachmentRepo) ListByOwner(context.Context, attachments.Owner) ([]*att
 	return nil, nil
 }
 
-func (r *attachmentRepo) Delete(context.Context, string) error { return nil }
+func (r *attachmentRepo) Delete(context.Context, string, ...eventbus.OutboxEvent) error { return nil }
 
 func (r *attachmentRepo) ServerFilesSince(context.Context, string, time.Time) (int64, error) {
 	return 0, nil

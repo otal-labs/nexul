@@ -5,6 +5,7 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
+import { followEach, type LiveFollower } from "@/lib/live";
 import { attachmentPath, type Attachment, type AttachmentOwner } from "@/models/Attachment";
 import { csvDelimiter, parseCsv } from "@/utils/CsvUtility";
 
@@ -20,6 +21,13 @@ const fetchAttachments = async (owner: AttachmentOwner) => (await api.get<Attach
 
 export const useFetchAttachments = (owner: AttachmentOwner) =>
   useQuery({ queryKey: [getAttachmentsKey, owner], queryFn: () => fetchAttachments(owner) });
+
+// A ticket's or a doc's list of files reads again when one is added or deleted, by whoever and wherever.
+export const attachmentFollower: LiveFollower = followEach(
+  ["attachment.added", "attachment.deleted"],
+  ({ ticket_id, doc_id }: { ticket_id?: string; doc_id?: string }, { client }) =>
+    client.invalidateQueries({ queryKey: [getAttachmentsKey, ticket_id ? { ticket_id } : { doc_id }] }),
+);
 
 // True only when every id is one of the owner's own files and a member uploaded it, never a mailed or planted one.
 export const useOwnsMemberFiles = (owner: AttachmentOwner | null, ids: string[]) =>

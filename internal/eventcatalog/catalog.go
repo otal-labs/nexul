@@ -10,6 +10,7 @@ import (
 	"github.com/otal-labs/nexul/ee/license"
 	"github.com/otal-labs/nexul/ee/sso"
 	"github.com/otal-labs/nexul/internal/access"
+	"github.com/otal-labs/nexul/internal/attachments"
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/backups"
@@ -72,6 +73,7 @@ func declared() []eventbus.Topic {
 	var all []eventbus.Topic
 	for _, topics := range [][]eventbus.Topic{
 		docs.Topics(),
+		attachments.Topics(),
 		auth.Topics(),
 		memories.Topics(),
 		toolservers.Topics(),

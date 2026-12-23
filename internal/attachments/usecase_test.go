@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -23,6 +24,7 @@ var pngBytes = []byte("\x89PNG\r\n\x1a\n" + strings.Repeat("\x00", 16))
 type fakeRepo struct {
 	items     map[string]*Attachment
 	order     []string
+	events    []eventbus.OutboxEvent
 	createErr error
 	getErr    error
 	listErr   error
@@ -33,11 +35,12 @@ type fakeRepo struct {
 
 func newFakeRepo() *fakeRepo { return &fakeRepo{items: map[string]*Attachment{}} }
 
-func (f *fakeRepo) Create(_ context.Context, a *Attachment) error {
+func (f *fakeRepo) Create(_ context.Context, a *Attachment, evts ...eventbus.OutboxEvent) error {
 	if f.createErr != nil {
 		return f.createErr
 	}
 	f.items[a.ID] = a
+	f.events = append(f.events, evts...)
 	f.order = append(f.order, a.ID)
 	return nil
 }
@@ -78,7 +81,7 @@ func (f *fakeRepo) ServerFilesSince(_ context.Context, conversationID string, si
 	return n, nil
 }
 
-func (f *fakeRepo) Delete(_ context.Context, id string) error {
+func (f *fakeRepo) Delete(_ context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	if f.deleteErr != nil {
 		return f.deleteErr
 	}
@@ -86,6 +89,7 @@ func (f *fakeRepo) Delete(_ context.Context, id string) error {
 		return apperrs.ErrNotFound
 	}
 	delete(f.items, id)
+	f.events = append(f.events, evts...)
 	return nil
 }
 
@@ -512,6 +516,34 @@ func TestDelete(t *testing.T) {
 		_, err := s.Get(testCtx(), a.ID)
 		require.ErrorIs(t, err, apperrs.ErrNotFound)
 	})
+}
+
+// TestUploadAndDelete_TellOnlyOfATicketsOrADocsFile: the event names the file and who acted, and a conversation's or a
+// memory's file publishes nothing, since who reads those differs.
+func TestUploadAndDelete_TellOnlyOfATicketsOrADocsFile(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		owner Owner
+		told  bool
+	}{
+		{"ticket", Owner{TicketID: "t-1"}, true}, {"doc", Owner{DocID: "doc-1"}, true},
+		{"conversation", Owner{ConversationID: "conv-1"}, false}, {"memory", Owner{MemoryID: "mem-1"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newFakeRepo()
+			s := newTestService(repo, &fakeAccess{can: true})
+			a, err := s.Upload(testCtx(), tc.owner, "plan.png", pngBytes)
+			require.NoError(t, err)
+			require.NoError(t, s.Delete(testCtx(), a.ID))
+			if !tc.told {
+				assert.Empty(t, repo.events)
+				return
+			}
+			want := Event{AttachmentID: a.ID, Name: "plan.png", TicketID: tc.owner.TicketID, DocID: tc.owner.DocID, UploadedBy: a.UploadedBy, ActorID: a.UploadedBy}
+			require.Len(t, repo.events, 2)
+			assert.Equal(t, []any{TopicAdded, want, TopicDeleted, want}, []any{repo.events[0].Topic, repo.events[0].Payload, repo.events[1].Topic, repo.events[1].Payload})
+		})
+	}
 }
 
 func TestInline(t *testing.T) {

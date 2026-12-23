@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/attachments"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -18,7 +19,7 @@ type AttachmentsRepo struct {
 	q  *sqlcgen.Queries
 }
 
-func (r *AttachmentsRepo) Create(ctx context.Context, a *attachments.Attachment) error {
+func (r *AttachmentsRepo) Create(ctx context.Context, a *attachments.Attachment, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).CreateAttachment(ctx, sqlcgen.CreateAttachmentParams{
 			ID:             a.ID,
@@ -36,7 +37,7 @@ func (r *AttachmentsRepo) Create(ctx context.Context, a *attachments.Attachment)
 		if err != nil {
 			return fmt.Errorf("insert attachment %s: %w", a.ID, classifyWriteErr(err))
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -78,10 +79,13 @@ func (r *AttachmentsRepo) ServerFilesSince(ctx context.Context, conversationID s
 	return n, nil
 }
 
-func (r *AttachmentsRepo) Delete(ctx context.Context, id string) error {
+func (r *AttachmentsRepo) Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteAttachment(ctx, id)
-		return affectedOne(n, err, "delete attachment %s", id)
+		if err := affectedOne(n, err, "delete attachment %s", id); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

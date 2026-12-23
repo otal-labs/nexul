@@ -131,7 +131,7 @@ func (s *Service) store(ctx context.Context, owner Owner, uploadedBy, name strin
 		CreatedAt:      s.now().UTC(),
 		Data:           data,
 	}
-	if err := s.repo.Create(ctx, a); err != nil {
+	if err := s.repo.Create(ctx, a, events(TopicAdded, a, uploadedBy)...); err != nil {
 		// The owner columns are FKs, so an unknown doc/ticket/conversation/memory surfaces as a constraint failure.
 		if errors.Is(err, apperrs.ErrConflict) {
 			return nil, fmt.Errorf("%w: doc, ticket, conversation, or memory does not exist", apperrs.ErrNotFound)
@@ -188,7 +188,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if err := s.requireRemover(ctx, a, actor.ID); err != nil {
 		return err
 	}
-	if err := s.repo.Delete(ctx, id); err != nil {
+	if err := s.repo.Delete(ctx, id, events(TopicDeleted, a, actor.ID)...); err != nil {
 		return fmt.Errorf("delete attachment %s: %w", id, err)
 	}
 	return nil

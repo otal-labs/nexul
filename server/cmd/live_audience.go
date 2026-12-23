@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/ee/sso"
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/agent"
+	"github.com/otal-labs/nexul/internal/attachments"
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/backups"
@@ -218,6 +219,9 @@ var liveRules = map[string]liveRule{
 	secretscan.TopicChanged:            repositoriesFrame,
 	stacksync.TopicChanged:             stackSyncFrame,
 	newservice.TopicChanged:            ownFrame,
+
+	attachments.TopicAdded:   fileFrame,
+	attachments.TopicDeleted: fileFrame,
 
 	docs.TopicCreated:                        docFrame,
 	docs.TopicUpdated:                        docFrame,
@@ -775,6 +779,17 @@ var docFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	} `json:"doc"`
 }) bool {
 	return readsDoc(ctx, a, p.Doc.ID)
+})
+
+// fileFrame reads the ticket or the doc a file is on, as its list of files does.
+var fileFrame = prepared(func(a liveAudience, p struct {
+	TicketID string `json:"ticket_id"`
+	DocID    string `json:"doc_id"`
+}) liveCheck {
+	if p.DocID == "" {
+		return readsTicket(a, p.TicketID)
+	}
+	return func(ctx context.Context) bool { return readsDoc(ctx, a, p.DocID) }
 })
 
 // docDeletedFrame names the gone doc by id alone: its rules went with it, so nobody can tell who saw its title.

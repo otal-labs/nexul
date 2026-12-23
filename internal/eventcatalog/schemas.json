@@ -281,6 +281,74 @@
       "status"
     ]
   },
+  "attachment.added": {
+    "type": "object",
+    "properties": {
+      "attachment_id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string",
+        "description": "The file's name, as whoever sent it named it."
+      },
+      "ticket_id": {
+        "type": "string",
+        "description": "The ticket the file is on; empty for a doc's file."
+      },
+      "doc_id": {
+        "type": "string",
+        "description": "The doc the file is on; empty for a ticket's file."
+      },
+      "uploaded_by": {
+        "type": "string",
+        "description": "The user who uploaded it; empty when it came with a mail, so no member chose its name."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "The user who added or deleted it; empty for the server itself."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A file was added to a ticket or a doc, pasted into its text or by itself. A file in a conversation or on a memory publishes nothing.",
+    "required": [
+      "attachment_id",
+      "name"
+    ]
+  },
+  "attachment.deleted": {
+    "type": "object",
+    "properties": {
+      "attachment_id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string",
+        "description": "The file's name, as whoever sent it named it."
+      },
+      "ticket_id": {
+        "type": "string",
+        "description": "The ticket the file is on; empty for a doc's file."
+      },
+      "doc_id": {
+        "type": "string",
+        "description": "The doc the file is on; empty for a ticket's file."
+      },
+      "uploaded_by": {
+        "type": "string",
+        "description": "The user who uploaded it; empty when it came with a mail, so no member chose its name."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "The user who added or deleted it; empty for the server itself."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A file was deleted from a ticket or a doc by itself. One that goes with its ticket or doc publishes nothing.",
+    "required": [
+      "attachment_id",
+      "name"
+    ]
+  },
   "auto_play.breaker_reset": {
     "type": "object",
     "properties": {
