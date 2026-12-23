@@ -12,12 +12,13 @@ WHERE tickets.id = ?;
 
 -- name: ListTicketsByPrefixAndNumber :many
 -- A key repeats across workspaces, and inside one when a moved ticket keeps its number, so every match comes back.
+-- CROSS JOIN starts from the few projects with the prefix; the planner otherwise walks every ticket there is.
 SELECT sqlc.embed(tickets),
        CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
        CAST(COALESCE(te.id, '') AS TEXT) AS tester_id, CAST(COALESCE(te.login, tickets.tester) AS TEXT) AS tester_login,
        workspaces.id AS workspace_id, workspaces.slug AS workspace_slug
-FROM tickets
-JOIN projects ON tickets.project_id = projects.id
+FROM projects
+CROSS JOIN tickets ON tickets.project_id = projects.id
 LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
 JOIN workspaces ON workspaces.id = projects.workspace_id
 WHERE projects.prefix = ? AND tickets.number = ?
