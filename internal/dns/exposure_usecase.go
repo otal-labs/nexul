@@ -485,7 +485,8 @@ func (s *Service) reconcileExposure(ctx context.Context, listed *Exposure, targe
 		return err
 	}
 	defer release()
-	// Read again once nothing else is at the provider: a row removed since the list must not be saved back.
+	defer s.publishing.Take("hostname " + listed.Hostname)()
+	// Read again in the hostname's turn: a row removed since the list must not be saved back, nor its route put back.
 	e, err := s.repo.GetExposure(ctx, listed.ID)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return nil
@@ -845,6 +846,11 @@ func (s *Service) deleteExposure(ctx context.Context, exposureID string, how exp
 	defer release()
 	e, err := s.repo.GetExposure(ctx, exposureID)
 	if err != nil {
+		return fmt.Errorf("get exposure %s: %w", exposureID, err)
+	}
+	defer s.publishing.Take("hostname " + e.Hostname)()
+	// A deploy's report may have led it to another container while this waited.
+	if e, err = s.repo.GetExposure(ctx, exposureID); err != nil {
 		return fmt.Errorf("get exposure %s: %w", exposureID, err)
 	}
 	return s.removeExposure(ctx, e, how)
