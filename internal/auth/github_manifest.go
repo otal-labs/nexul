@@ -36,6 +36,9 @@ type GitHubManifestStore interface {
 
 const manifestTTL = 15 * time.Minute
 
+// manifestFinish bounds trading the code and storing what came of it, whoever still waits for that.
+const manifestFinish = 30 * time.Second
+
 // gitHubAppPermissions is what an App needs: the manifest asks for it, and setup lists it to whoever registers one by hand.
 var gitHubAppPermissions = map[string]string{"checks": "read", "contents": "read", "issues": "write", "pull_requests": "write", "repository_hooks": "write"}
 
@@ -113,6 +116,9 @@ func (s *Service) CompleteGitHubManifest(ctx context.Context, callerID, pass, st
 	if err := s.cfg.GitHubManifestStore.Consume(ctx, crypto.Digest(state), crypto.Digest(pass), s.cfg.Now()); err != nil {
 		return err
 	}
+	// The App is registered by now, and GitHub gives its secrets this once.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), manifestFinish)
+	defer cancel()
 	app, err := s.cfg.GitHubManifest.Convert(ctx, code)
 	if err != nil {
 		return err
