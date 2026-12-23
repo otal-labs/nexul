@@ -426,11 +426,25 @@ func (s *Service) putToSleep(ctx context.Context, stackID string, idleSince time
 		if err := s.sleeps.syncRoutes(ctx, stack.Machine); err != nil {
 			return errors.Join(err, s.markAwake(ctx, stack))
 		}
+		// The gateways took their time, and a stop now would land on what a visitor or a deploy has started since.
+		if still, err := s.stillAsleep(ctx, stackID); err != nil || !still {
+			return err
+		}
 		// A stop that failed, or whose answer was lost, may have stopped some or all of it. Asleep is the state its next request
 		// repairs, and settleSleep finds a copy that never stopped.
 		return s.sleeps.runner.SleepStack(ctx, stack.Machine, stack.Slug, string(stack.Strategy))
 	})
 	return nil
+}
+
+// stillAsleep is whether nothing has asked for a sleeping copy since: neither a wake nor a deploy.
+func (s *Service) stillAsleep(ctx context.Context, stackID string) (bool, error) {
+	st, err := s.sleeps.repo.SleepOf(ctx, stackID)
+	if err != nil || st == nil || st.AsleepAt == nil || st.WakingAt != nil {
+		return false, err
+	}
+	busy, err := s.repo.HasActive(ctx, stackID)
+	return !busy, err
 }
 
 // WakeStack starts a sleeping copy for a person or an agent that may change it; one that is awake stays as it is.
