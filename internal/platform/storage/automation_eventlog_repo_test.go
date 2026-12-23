@@ -189,3 +189,21 @@ func TestAutomationEventLogRepo_Settled_StopsBeforeTheNewestSecond(t *testing.T)
 	require.NoError(t, err)
 	assert.Equal(t, "d", got.ID, "with the clock set back, the newest second still waits for the next one")
 }
+
+// TestAutomationEventLogRepo_Newest_StartsFromTheTopic: an automation's page lists the newest events of its topics, and one
+// that never happened read the whole log to say so. The polls read past the cursor alone, with or without the index.
+func TestAutomationEventLogRepo_Newest_StartsFromTheTopic(t *testing.T) {
+	t.Parallel()
+	s, st := newCountedStore(t)
+	_, err := s.AutomationEventLog.Newest(t.Context(), []string{"ticket.created", "ticket.unblocked"}, 20)
+	require.NoError(t, err)
+	query, args := st.Last()
+	plan := queryPlan(t, s.db, query, args...)
+	assert.Contains(t, plan, "SEARCH outbox USING INDEX idx_outbox_topic (topic=?)", plan)
+
+	_, err = s.AutomationEventLog.After(t.Context(), []string{"ticket.created"}, automations.Cursor{ID: "ev-1", CreatedAt: time.Now()}, 20)
+	require.NoError(t, err)
+	query, args = st.Last()
+	plan = queryPlan(t, s.db, query, args...)
+	assert.Contains(t, plan, "rowid>?)", plan)
+}
