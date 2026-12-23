@@ -13,12 +13,12 @@ import (
 const ownerRoles = `(SELECT r.id, r.name FROM roles r JOIN projects pj ON pj.workspace_id = r.workspace_id WHERE pj.id = s.project_id)`
 
 // passes is the condition a stack s meets to pass each scorecard rule, the same records ListStackCatalog reads; the
-// runbook rule's placeholder binds the docs the caller may open.
+// runbook rule's placeholder binds the docs the caller may open, and its + keeps SQLite from trying each of them per stack.
 var passes = map[deploy.ScorecardRule]string{
 	deploy.RuleOwner: `EXISTS (SELECT 1 FROM stack_ownership o WHERE o.stack_id = s.id
 		AND (o.owner_id <> '' OR o.owner_role_id IN (SELECT id FROM ` + ownerRoles + `)))`,
 	deploy.RuleRunbook: `EXISTS (SELECT 1 FROM stack_runbooks r CROSS JOIN docs d ON d.id = r.doc_id WHERE r.stack_id = s.id
-		AND d.project_id = s.project_id AND d.archived = 0 AND d.deleted_at IS NULL AND r.doc_id IN (SELECT value FROM json_each(?)))`,
+		AND d.project_id = s.project_id AND d.archived = 0 AND d.deleted_at IS NULL AND +r.doc_id IN (SELECT value FROM json_each(?)))`,
 	deploy.RuleHealthCheck:  `EXISTS (SELECT 1 FROM stack_checks c WHERE c.stack_id = s.id AND c.enabled = 1)`,
 	deploy.RuleCrashTickets: `s.crash_tickets = 1`,
 	deploy.RuleErrorRate:    `s.error_rate_enabled = 1`,
