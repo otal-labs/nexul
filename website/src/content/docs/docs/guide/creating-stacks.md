@@ -162,8 +162,9 @@ An agent moves one with `stack_update` and `machine`; the web app has no control
 **The old copy is stopped once the new one is healthy.** The first healthy deploy on the new machine stops the containers the stack left on the old one, and its log says which. Nothing is removed: the containers and their volumes stay there, and you remove them by hand when you no longer need them, with `docker rm -f <container>` or `docker compose -p <stack> down`. Deleting the stack later removes only those on the new machine.
 
 - When the runner of the old machine isn't connected, it happens once it is, unless the stack has moved back by then.
-- While a hostname is served through a gateway on the old machine, the old copy goes on running, since that gateway can't reach the new one. Expose the stack through a gateway on the new machine and remove the old exposure; the next deploy then stops the old copy.
-- Containers that Nexul didn't start for the stack, such as ones you imported and never deployed there, go on running. The log names them.
+- While visitors still reach the old copy, it goes on running, and the log names the hostnames: the stack's own through a gateway on the old machine, another stack's that points at one of its containers, or a tunnel's own hostname that does. A gateway can't reach a container on another machine. Expose the stack through a gateway on the new machine and remove the old route; the next deploy then stops the old copy. A stack that is a gateway itself stays up on the old machine until you delete that gateway.
+- Nexul can't see a route it didn't make, such as a proxy you run by hand or a DNS record to a port on the old machine. Move those before you deploy: they go dark when the old copy stops.
+- Only containers that show Nexul started them for this stack are stopped. Others of its name go on running, and the log names them: ones you imported and never deployed there, a project you run by hand, and all of them if you changed the machine's stack folder since.
 - A service with `restart: always` in its compose file starts again when Docker does, after a reboot for example. Remove its container by hand.
 
 Volumes don't move either, and the stack's old images stay on the machine it left. For a database made from a template, [restore a backup](/docs/guide/databases/#when-the-stack-changes) on the new machine.

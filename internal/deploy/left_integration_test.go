@@ -18,17 +18,18 @@ import (
 
 // leftRig is the stack api and the machines alpha, beta and gamma it moves between; its runner says it stopped api-web-1.
 type leftRig struct {
-	t       *testing.T
-	store   *storage.Store
-	svc     *deploy.Service
-	mu      sync.Mutex
-	asked   []string
-	offline map[string]bool
-	through []string
-	at      time.Time
+	t         *testing.T
+	store     *storage.Store
+	svc       *deploy.Service
+	mu        sync.Mutex
+	asked     []string
+	offline   map[string]bool
+	serves    []string
+	lookedFor deploy.LeftContainers
+	at        time.Time
 }
 
-func (r *leftRig) StopLeft(_ context.Context, from, to, slug string, age time.Duration) (string, error) {
+func (r *leftRig) StopLeft(_ context.Context, from, to, _, slug string, age time.Duration) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.offline[from] || r.offline[to] {
@@ -49,12 +50,15 @@ func newLeftRig(t *testing.T) *leftRig {
 		require.NoError(t, r.store.Machines.Create(t.Context(), &runner.Machine{ID: "m-" + name, Name: name, FirstSeen: r.at, LastSeen: r.at}))
 	}
 	seedStack(t, r.store)
-	r.svc.SetLeftCopies(r.store.LeftCopies, r, func(context.Context, string, string) ([]string, error) { return r.through, nil })
+	r.svc.SetLeftCopies(r.store.LeftCopies, r, func(_ context.Context, _ string, left deploy.LeftContainers) ([]string, error) {
+		r.lookedFor = left
+		return r.serves, nil
+	})
 	return r
 }
 
 // deploys moves the stack to machine and ends a deploy there, and returns what its runners were asked meanwhile.
-func (r *leftRig) deploys(id, machine string, status deploy.Status) []string {
+func (r *leftRig) deploys(id, machine string, status deploy.Status, logged ...string) []string {
 	r.t.Helper()
 	stack, err := r.store.Stacks.GetByID(r.t.Context(), "svc-1")
 	require.NoError(r.t, err)
@@ -64,6 +68,9 @@ func (r *leftRig) deploys(id, machine string, status deploy.Status) []string {
 	require.NoError(r.t, r.store.Deploys.Create(r.t.Context(), &deploy.Deploy{
 		ID: id, StackID: "svc-1", Service: "api", Target: machine, Strategy: deploy.StrategyCompose, Status: deploy.StatusRunning, CreatedAt: r.at, UpdatedAt: r.at,
 	}))
+	for _, line := range logged {
+		require.NoError(r.t, r.store.Deploys.AppendLogLines(r.t.Context(), id, []deploy.LogLine{{TS: r.at.UnixMilli(), Phase: "deploy", Text: line}}))
+	}
 	require.NoError(r.t, r.svc.HandleStatusChanged(r.t.Context(), busEvent(r.t, deploy.TopicDeployStatusChanged, deploy.DeployStatusChangedEvent{ID: id, Status: string(status)})))
 	return r.answered()
 }
@@ -127,10 +134,11 @@ func TestLeftCopies_AnOfflineMachineGetsItWhenItIsBack(t *testing.T) {
 func TestLeftCopies_WhatStillServesOrIsAnothersGoesOn(t *testing.T) {
 	r := newLeftRig(t)
 	r.deploys("d1", "alpha", deploy.StatusHealthy)
-	r.through = []string{"shop.example.com"}
+	r.serves = []string{"shop.example.com"}
 	assert.Empty(t, r.deploys("d2", "beta", deploy.StatusHealthy))
-	assert.Contains(t, r.log("d2"), "shop.example.com is served through the gateway there")
-	r.through = nil
+	assert.Contains(t, r.log("d2"), "visitors still reach it there: shop.example.com")
+	assert.Equal(t, deploy.LeftContainers{StackID: "svc-1", Names: []string{"api"}, Prefix: "api-"}, r.lookedFor, "with no container known, any name that may be the stack's counts")
+	r.serves = nil
 
 	other := &deploy.Stack{ID: "svc-2", ProjectID: "project-general", Name: "api", Slug: "api", Machine: "alpha", Strategy: deploy.StrategyRun, CreatedAt: r.at, UpdatedAt: r.at}
 	require.NoError(t, r.store.Stacks.Create(t.Context(), other))
@@ -139,4 +147,32 @@ func TestLeftCopies_WhatStillServesOrIsAnothersGoesOn(t *testing.T) {
 	left, err := r.store.LeftCopies.ListLeft(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, left)
+}
+
+// TestLeftCopies_AMachineWhereNothingStartedIsLeftAlone: a deploy whose build or pull failed there left no container.
+func TestLeftCopies_AMachineWhereNothingStartedIsLeftAlone(t *testing.T) {
+	r := newLeftRig(t)
+	r.deploys("d1", "alpha", deploy.StatusFailed, "docker pull ghcr.io/acme/api:1", "Error: a compose file cannot start up here")
+	assert.Empty(t, r.deploys("d2", "beta", deploy.StatusHealthy))
+	for i, step := range []string{"docker run --name api acme/api", "docker compose -p api -f compose.yaml up -d --remove-orphans", "start new: docker run --name api-next acme/api"} {
+		id := string(rune('a' + i))
+		r.deploys(id+"1", "alpha", deploy.StatusFailed, step)
+		assert.Equal(t, []string{"alpha now on beta: api"}, r.deploys(id+"2", "beta", deploy.StatusHealthy), step)
+	}
+}
+
+func TestLeftCopies_WhatIsLookedForInRoutesNamesEveryContainer(t *testing.T) {
+	r := newLeftRig(t)
+	for _, c := range []*deploy.Container{{ID: "c-web", StackID: "svc-1", Name: "web", ContainerName: "api-web-1", Ports: []string{"8080:80/tcp", "9090/tcp"}}, {ID: "c-db", StackID: "svc-1", Name: "db"}} {
+		require.NoError(t, r.store.Services.Create(t.Context(), c))
+	}
+	r.deploys("d1", "alpha", deploy.StatusHealthy)
+	r.deploys("d2", "beta", deploy.StatusHealthy)
+	got := r.lookedFor
+	assert.ElementsMatch(t, []string{"c-web", "c-db"}, got.RowIDs)
+	assert.ElementsMatch(t, []string{"api", "api-web-1"}, got.Names)
+	assert.ElementsMatch(t, []string{"api-web-", "api-db-"}, got.Replicas)
+	assert.ElementsMatch(t, []string{"web", "db"}, got.Services)
+	assert.Equal(t, []string{"8080"}, got.HostPorts)
+	assert.Empty(t, got.Prefix)
 }

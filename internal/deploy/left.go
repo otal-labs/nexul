@@ -33,22 +33,37 @@ type LeftRepo interface {
 // LeftStopper is the runner seam that stops a stack's containers on from, unless that is the Docker it runs on now, to. It
 // returns what was done, "" when nothing ran there.
 type LeftStopper interface {
-	StopLeft(ctx context.Context, from, to, slug string, age time.Duration) (string, error)
+	StopLeft(ctx context.Context, from, to, stackID, slug string, age time.Duration) (string, error)
+}
+
+// LeftContainers is what names a stack's containers in a route: a gateway of the machine they are on may lead to them by any of it.
+type LeftContainers struct {
+	StackID string
+	// RowIDs are the ids Nexul keeps the containers under, and Names what Docker calls them.
+	RowIDs, Names []string
+	// Replicas are the names of a compose service's containers up to their number, which can differ on the old machine.
+	Replicas []string
+	// Services are the names compose services answer to on their own network.
+	Services []string
+	// HostPorts are the ports they open on the machine itself.
+	HostPorts []string
+	// Prefix is set when nothing but the slug is known any more: any name that begins with it may be the stack's.
+	Prefix string
 }
 
 // leftWiring is what stopping left copies needs from outside, and the ones a runner has not answered for yet.
 type leftWiring struct {
 	repo   LeftRepo
 	runner LeftStopper
-	// through lists the hostnames that go dark when the stack's containers on machine stop.
-	through func(ctx context.Context, stackID, machine string) ([]string, error)
-	busy    sync.Map
-	work    sync.WaitGroup
+	// served lists what goes dark when the stack's containers on machine stop.
+	served func(ctx context.Context, machine string, left LeftContainers) ([]string, error)
+	busy   sync.Map
+	work   sync.WaitGroup
 }
 
 // SetLeftCopies wires the stop of what a moved stack left behind; unset, it goes on running.
-func (s *Service) SetLeftCopies(repo LeftRepo, runner LeftStopper, through func(ctx context.Context, stackID, machine string) ([]string, error)) {
-	s.left = &leftWiring{repo: repo, runner: runner, through: through}
+func (s *Service) SetLeftCopies(repo LeftRepo, runner LeftStopper, served func(ctx context.Context, machine string, left LeftContainers) ([]string, error)) {
+	s.left = &leftWiring{repo: repo, runner: runner, served: served}
 }
 
 // stopLeftAfter looks at what a healthy deploy leaves on the machines its stack moved away from.
@@ -125,18 +140,46 @@ func (s *Service) stopLeftCopy(ctx context.Context, c LeftCopy, say bool) error 
 	if err == nil {
 		return s.leftDone(ctx, d, c, "the old copy goes on running, since another stack there is named "+c.Slug+" now")
 	}
-	hostnames, err := s.left.through(ctx, c.StackID, c.Machine)
+	left, err := s.leftContainers(ctx, c)
 	if err != nil {
-		return fmt.Errorf("hostnames of stack %s through %s: %w", c.StackID, c.Machine, err)
+		return err
 	}
-	if len(hostnames) > 0 {
-		return s.sayLeft(ctx, say, d, c, "the old copy goes on running, since "+strings.Join(hostnames, ", ")+" is served through the gateway there; once a gateway on "+d.Target+" serves it, the next deploy stops the old copy")
+	served, err := s.left.served(ctx, c.Machine, left)
+	if err != nil {
+		return fmt.Errorf("what stack %s still serves on %s: %w", c.StackID, c.Machine, err)
 	}
-	done, err := s.left.runner.StopLeft(ctx, c.Machine, d.Target, c.Slug, s.now().Sub(c.Since))
+	if len(served) > 0 {
+		return s.sayLeft(ctx, say, d, c, "the old copy goes on running, since visitors still reach it there: "+strings.Join(served, ", ")+". Once a gateway on "+d.Target+" serves that, the next deploy stops the old copy")
+	}
+	done, err := s.left.runner.StopLeft(ctx, c.Machine, d.Target, c.StackID, c.Slug, s.now().Sub(c.Since))
 	if err != nil {
 		return errors.Join(err, s.sayLeft(ctx, say, d, c, "the old copy goes on running for now: "+httpx.Message(err)+". It is tried again when a runner connects, and at the next deploy"))
 	}
 	return s.leftDone(ctx, d, c, done)
+}
+
+func (s *Service) leftContainers(ctx context.Context, c LeftCopy) (LeftContainers, error) {
+	left := LeftContainers{StackID: c.StackID, Names: []string{c.Slug}}
+	rows, err := s.services.ListByStack(ctx, c.StackID)
+	if err != nil {
+		return left, fmt.Errorf("list the containers of stack %s: %w", c.StackID, err)
+	}
+	if len(rows) == 0 {
+		left.Prefix = c.Slug + "-" // the stack is deleted, and its rows with it
+	}
+	for _, row := range rows {
+		left.RowIDs, left.Services = append(left.RowIDs, row.ID), append(left.Services, row.Name)
+		left.Replicas = append(left.Replicas, c.Slug+"-"+row.Name+"-")
+		for _, p := range row.Ports {
+			if host, _, published := strings.Cut(p, ":"); published {
+				left.HostPorts = append(left.HostPorts, host)
+			}
+		}
+		if row.ContainerName != "" {
+			left.Names = append(left.Names, row.ContainerName)
+		}
+	}
+	return left, nil
 }
 
 // leftDone forgets a copy once the deploy's log has what became of it.

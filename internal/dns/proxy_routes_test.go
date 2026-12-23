@@ -462,20 +462,3 @@ func TestRouteTunnelHostname_OneClosedMeanwhileGivesWay(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, row.Hostname, "a route the provider refused is not kept")
 }
-
-// TestHostnamesThrough: a gateway reaches only its own machine's containers, so these go dark when the stack's stop there.
-func TestHostnamesThrough(t *testing.T) {
-	s, repo, _, _ := proxyFixture(t)
-	clear(repo.gateways)
-	clear(repo.exposures)
-	repo.gateways["g-old"], repo.gateways["g-new"] = &Gateway{ID: "g-old", Kind: GatewayTunnel, Machine: "old", ServiceID: "edge"}, &Gateway{ID: "g-new", Kind: GatewayProxy, Machine: "new"}
-	for id, gateway := range map[string]string{"a": "g-old", "b": "g-new", "c": "g-old"} {
-		repo.exposures[id] = &Exposure{ID: id, GatewayID: gateway, Hostname: id + ".example.com"}
-	}
-	repo.stackExposures = map[string][]string{"shop": {"a", "b"}}
-	for stack, want := range map[string][]string{"shop": {"a.example.com"}, "edge": {"a.example.com", "c.example.com"}, "none": nil} {
-		got, err := s.HostnamesThrough(t.Context(), stack, "old")
-		require.NoError(t, err)
-		assert.Equal(t, want, got, stack)
-	}
-}

@@ -70,6 +70,8 @@ const noteLeftStackCopies = `-- name: NoteLeftStackCopies :exec
 INSERT INTO left_stack_copies (stack_id, machine, slug, deploy_id, since)
 SELECT DISTINCT d.stack_id, d.target, CAST(?1 AS TEXT), CAST(?2 AS TEXT), CAST(?3 AS INTEGER) FROM deploys AS d
 WHERE d.stack_id = ?4 AND d.target <> ?5 AND d.target IN (SELECT m.name FROM machines AS m)
+  AND (d.status = 'healthy' OR EXISTS (SELECT 1 FROM deploy_log_lines AS l WHERE l.deploy_id = d.id AND l.phase = 'deploy'
+      AND (l.line LIKE 'docker run %' OR l.line LIKE 'docker compose % up %' OR l.line LIKE 'start new: %')))
   AND (d.created_at, d.id) < (?3, ?2)
   AND d.created_at >= COALESCE((SELECT MAX(p.created_at) FROM deploys AS p WHERE p.stack_id = ?4 AND p.target = ?5
       AND +p.status = 'healthy' AND (p.created_at, p.id) < (?3, ?2)), 0)
@@ -84,7 +86,8 @@ type NoteLeftStackCopiesParams struct {
 	Target   string
 }
 
-// Only what was deployed elsewhere since the last healthy deploy on this machine: that one saw to what came before it.
+// Only what was deployed elsewhere since the last healthy deploy on this machine: that one saw to what came before it. A failed
+// deploy counts when its log has the step that starts containers (swap.go, executor.go); a build that failed left none.
 func (q *Queries) NoteLeftStackCopies(ctx context.Context, arg NoteLeftStackCopiesParams) error {
 	_, err := q.db.ExecContext(ctx, noteLeftStackCopies,
 		arg.Slug,

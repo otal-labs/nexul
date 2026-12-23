@@ -103,7 +103,7 @@ func (e *recordingExecutor) SleepStack(context.Context, string, string) error { 
 
 func (e *recordingExecutor) DockerID(context.Context) (string, error) { return "", nil }
 
-func (e *recordingExecutor) StopLeft(context.Context, string, time.Duration) (string, error) {
+func (e *recordingExecutor) StopLeft(context.Context, runner.Frame) (string, error) {
 	return "", nil
 }
 

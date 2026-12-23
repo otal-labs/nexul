@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -823,8 +824,8 @@ func (f *fakeExecutor) WakeStack(_ context.Context, req Frame) error {
 
 func (f *fakeExecutor) DockerID(context.Context) (string, error) { return f.dockerID, nil }
 
-func (f *fakeExecutor) StopLeft(_ context.Context, slug string, olderThan time.Duration) (string, error) {
-	return "stopped " + slug + "-web-1", f.slept("stop " + slug + " " + olderThan.String())
+func (f *fakeExecutor) StopLeft(_ context.Context, req Frame) (string, error) {
+	return "stopped " + req.StackSlug + "-web-1", f.slept(fmt.Sprintf("stop %s of %s under %s older than %ds", req.StackSlug, req.StackID, req.StackRoot, req.OlderThanSeconds))
 }
 
 func (f *fakeExecutor) slept(what string) error {
