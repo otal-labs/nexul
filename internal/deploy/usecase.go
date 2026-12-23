@@ -90,6 +90,7 @@ type SecretReaders interface {
 type Service struct {
 	repo        Repo
 	stacks      StackRepo
+	stackTurns  sync.Map // stack id to the *sync.Mutex its definition is changed under
 	services    ServiceRepo
 	projects    ProjectStore
 	gateways    GatewayLookup
@@ -995,6 +996,7 @@ func (s *Service) BranchDeploymentsWithHostnames(ctx context.Context, baseStackI
 // UpdateStackReadAt is UpdateStack for a caller who sends the stack whole as they read it at readAt: it is refused once
 // someone saved it after that, since every field they left alone would go back. A zero readAt skips the check.
 func (s *Service) UpdateStackReadAt(ctx context.Context, stack Stack, readAt time.Time) (*Stack, error) {
+	defer s.stackTurn(stack.ID)()
 	if !readAt.IsZero() {
 		existing, err := s.loadStack(ctx, stack.ID, permissions.StacksWrite)
 		if err != nil {
@@ -1005,11 +1007,39 @@ func (s *Service) UpdateStackReadAt(ctx context.Context, stack Stack, readAt tim
 			return nil, fmt.Errorf("%w: someone else just changed this stack; look at it as it is now and save again", apperrs.ErrConflict)
 		}
 	}
-	return s.UpdateStack(ctx, stack)
+	return s.updateStack(ctx, stack)
+}
+
+// ChangeStack changes a stack the caller may write as change makes it of what is stored now. A save writes every field, so
+// two changes made of the same read would each take the other's back; here the second waits and reads what the first left.
+func (s *Service) ChangeStack(ctx context.Context, id string, change func(cur Stack) (Stack, error)) (*Stack, error) {
+	defer s.stackTurn(id)()
+	// Read for a write, so the values of its variables come with it: a masked read saved back would empty them.
+	cur, err := s.loadStack(ctx, id, permissions.StacksWrite)
+	if err != nil {
+		return nil, fmt.Errorf("update stack %s: %w", id, err)
+	}
+	next, err := change(*cur)
+	if err != nil {
+		return nil, err
+	}
+	return s.updateStack(ctx, next)
+}
+
+// stackTurn holds a stack's definition for one change at a time until the function it returns is called.
+func (s *Service) stackTurn(id string) (done func()) {
+	turn, _ := s.stackTurns.LoadOrStore(id, &sync.Mutex{})
+	turn.(*sync.Mutex).Lock()
+	return turn.(*sync.Mutex).Unlock
 }
 
 // UpdateStack validates and persists a definition change and publishes stack.updated via the outbox.
 func (s *Service) UpdateStack(ctx context.Context, stack Stack) (*Stack, error) {
+	defer s.stackTurn(stack.ID)()
+	return s.updateStack(ctx, stack)
+}
+
+func (s *Service) updateStack(ctx context.Context, stack Stack) (*Stack, error) {
 	if strings.TrimSpace(stack.ID) == "" {
 		return nil, fmt.Errorf("%w: stack id is required", apperrs.ErrInvalid)
 	}

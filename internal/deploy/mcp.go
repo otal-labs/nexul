@@ -988,7 +988,7 @@ func stackUpdateTool(s *Service) mcptool.Tool {
 			}
 			updated := cur
 			if !onlyWatchingOrRunbooks(in) {
-				if updated, err = s.UpdateStack(ctx, patchStack(*cur, in)); err != nil {
+				if updated, err = s.ChangeStack(ctx, cur.ID, func(cur Stack) (Stack, error) { return patchStack(cur, in), nil }); err != nil {
 					return nil, err
 				}
 				applied = append(applied, "stack")
