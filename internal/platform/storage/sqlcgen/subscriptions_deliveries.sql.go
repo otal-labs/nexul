@@ -294,3 +294,22 @@ func (q *Queries) RemoveIntegrationSubscription(ctx context.Context, arg RemoveI
 	}
 	return result.RowsAffected()
 }
+
+const retryDeadIntegrationDeliveries = `-- name: RetryDeadIntegrationDeliveries :execrows
+UPDATE integration_deliveries SET status = 'pending', attempts = 0, next_attempt_at = ?
+WHERE install_id = ? AND status = 'dead' AND substr(last_error, 1, 9) <> 'not sent:'
+`
+
+type RetryDeadIntegrationDeliveriesParams struct {
+	NextAttemptAt int64
+	InstallID     string
+}
+
+// One the server refused to send ("not sent:", audience.go) did not fail, so it stays as it is.
+func (q *Queries) RetryDeadIntegrationDeliveries(ctx context.Context, arg RetryDeadIntegrationDeliveriesParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, retryDeadIntegrationDeliveries, arg.NextAttemptAt, arg.InstallID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}

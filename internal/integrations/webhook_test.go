@@ -423,6 +423,9 @@ func (e *errorDeliveryStore) MarkFailed(ctx context.Context, id string, attempts
 	return nil
 }
 func (e *errorDeliveryStore) MarkDead(ctx context.Context, id string, why string) error { return nil }
+func (e *errorDeliveryStore) RetryDead(context.Context, string, int64, eventbus.OutboxEvent) (int, error) {
+	return 0, nil
+}
 func (e *errorDeliveryStore) ListByInstall(ctx context.Context, installID string) ([]*Delivery, error) {
 	return nil, nil
 }

@@ -302,6 +302,7 @@
   "POST /api/instance/sso/verify": ["instance:write"],
   "POST /api/instance/upgrade": ["instance:write"],
   "POST /api/integrations": ["integrations:write"],
+  "POST /api/integrations/{id}/deliveries/retry": ["integrations:write"],
   "POST /api/integrations/{id}/subscriptions": ["integrations:write"],
   "POST /api/invitations": ["members:write"],
   "POST /api/invitations/acceptance": ["none"],

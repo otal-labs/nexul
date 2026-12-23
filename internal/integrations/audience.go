@@ -27,7 +27,7 @@ func (s *Service) SetAudience(audience Audience, reads eventbus.PayloadReader) {
 	s.audience, s.reads = audience, reads
 }
 
-// Why a delivery is given up without being sent.
+// Why a delivery is given up without being sent. Each starts with "not sent:", by which RetryDead leaves it out.
 const (
 	refusedRevoked   = "not sent: the integration was revoked, or has no webhook"
 	refusedInstaller = "not sent: the account of the person who installed the integration is not active"

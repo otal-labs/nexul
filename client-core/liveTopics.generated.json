@@ -129,6 +129,7 @@
   "instance.sso_expected_changed",
   "instance.upgrade_changed",
   "instance_template.updated",
+  "integration.deliveries_retried",
   "integration.permissions_changed",
   "interview_answer.cleared",
   "interview_answer.saved",

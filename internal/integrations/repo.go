@@ -13,6 +13,8 @@ type InstallStore interface {
 	Create(ctx context.Context, install *Install, tokens ...*IntegrationToken) error
 	GetByID(ctx context.Context, id string) (*Install, error)
 	List(ctx context.Context) ([]*Install, error)
+	// ListFailed returns at most limit working installs with failed deliveries.
+	ListFailed(ctx context.Context, limit int) ([]FailedInstall, error)
 	// SetScopes replaces what a working install holds, writing evt with it; a revoked one is ErrNotFound.
 	SetScopes(ctx context.Context, id string, scopes []Scope, evt eventbus.OutboxEvent) error
 	Revoke(ctx context.Context, id string) error
@@ -45,6 +47,9 @@ type DeliveryStore interface {
 	// MarkFailed and MarkDead keep why, which the Owner reads on the integration's deliveries.
 	MarkFailed(ctx context.Context, id string, attempts int, nextAttemptAt int64, why string) error
 	MarkDead(ctx context.Context, id string, why string) error
+	// RetryDead makes an install's failed deliveries due at now with a fresh budget of attempts, but none that was refused,
+	// and records evt when there was one; it says how many.
+	RetryDead(ctx context.Context, installID string, now int64, evt eventbus.OutboxEvent) (int, error)
 	ListByInstall(ctx context.Context, installID string) ([]*Delivery, error)
 }
 

@@ -52,6 +52,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/integrations/{id}/subscriptions", h.listSubscriptions)
 	mux.HandleFunc("DELETE /api/integrations/{id}/subscriptions/{topic}", h.unsubscribe)
 	mux.HandleFunc("GET /api/integrations/{id}/deliveries", h.listDeliveries)
+	mux.HandleFunc("POST /api/integrations/{id}/deliveries/retry", h.retryDeliveries)
 	mux.HandleFunc("GET /api/integrations/scopes", h.scopes)
 	mux.HandleFunc("GET /api/events/catalog", h.catalog)
 	mux.HandleFunc("GET /api/audit", h.audit)
@@ -155,6 +156,11 @@ func (h *Handler) listDeliveries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"deliveries": deliveries})
+}
+
+func (h *Handler) retryDeliveries(w http.ResponseWriter, r *http.Request) {
+	n, err := h.svc.RetryFailed(r.Context(), ActorID(r), r.PathValue("id"))
+	httpx.Reply(w, http.StatusOK, map[string]int{"queued": n}, err)
 }
 
 func (h *Handler) catalog(w http.ResponseWriter, r *http.Request) {

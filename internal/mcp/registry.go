@@ -111,7 +111,9 @@ type RegistryOptions struct {
 	DeadLetter         DeadLetterStore
 	// DeadLetterReads decides whose payloads dead_letter_list shows; nil shows none.
 	DeadLetterReads eventbus.PayloadReader
-	Publisher       deadletter.Publisher
+	// Deliveries are the integrations' failed deliveries, which dead_letter_replay sends again.
+	Deliveries IntegrationDeliveries
+	Publisher  deadletter.Publisher
 	// InstanceURL is the configured public URL; a browser request from any other origin is refused.
 	InstanceURL func(context.Context) (string, error)
 	// Audit records a call to a tool that changes state.
@@ -213,7 +215,7 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		plays.MCPTools(opts.Plays),
 		plays.RunMCPTools(opts.PlayRuns),
 		plays.PipelineMCPTools(opts.PlayRuns),
-		deadLetterTools(opts.DeadLetter, opts.Publisher, opts.Access, opts.DeadLetterReads),
+		deadLetterTools(opts.DeadLetter, opts.Publisher, opts.Access, opts.DeadLetterReads, opts.Deliveries),
 	)
 }
 

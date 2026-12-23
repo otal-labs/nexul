@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/integrations"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
 func TestIntegrationInstallsRepo(t *testing.T) {
@@ -186,6 +187,65 @@ func TestIntegrationInstallsRepo_List_SaysWhatEachHearsAndItsNewestDelivery(t *t
 	assert.Empty(t, got[1].Topics)
 	assert.Nil(t, got[1].LastDelivery)
 	assert.True(t, got[1].InstallerInactive, "its installer's account is disabled")
+}
+
+// TestIntegrationDeliveriesRepo_RetryDead: an install's failed deliveries alone are due again with a fresh budget, never one
+// that was refused, and the count its page shows is of the same rows, read from an index and not from the payloads.
+func TestIntegrationDeliveriesRepo_RetryDead(t *testing.T) {
+	store := newTestStore(t)
+	ctx := t.Context()
+	now := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
+	for _, i := range []string{"i1", "i2"} {
+		require.NoError(t, store.IntegrationInstalls.Create(ctx, &integrations.Install{ID: i, Name: i, TrustTier: integrations.TrustCommunity, CreatedBy: "u", CreatedAt: now,
+			Scopes: []integrations.Scope{integrations.ScopeEventsRead}}))
+	}
+	for id, d := range map[string][2]string{
+		"failed": {"i1", "webhook returned 500"}, "address": {"i1", "refused: the address is on a private network"}, "unread": {"i1", "not sent: the person may not read it"},
+		"waiting": {"i1", ""}, "other": {"i2", "webhook returned 500"},
+	} {
+		require.NoError(t, store.IntegrationDeliveries.Create(ctx, &integrations.Delivery{ID: id, InstallID: d[0], Topic: "ticket.created", EventID: id, Payload: []byte(`{}`),
+			Status: integrations.DeliveryPending, Attempts: 7, NextAttemptAt: now.Add(time.Hour), CreatedAt: now}))
+		if d[1] != "" {
+			require.NoError(t, store.IntegrationDeliveries.MarkDead(ctx, id, d[1]))
+		}
+	}
+	failed := func() map[string]int {
+		installs, err := store.IntegrationInstalls.List(ctx)
+		require.NoError(t, err)
+		return map[string]int{installs[0].ID: installs[0].FailedDeliveries, installs[1].ID: installs[1].FailedDeliveries}
+	}
+	assert.Equal(t, map[string]int{"i1": 2, "i2": 1}, failed())
+
+	page, err := store.IntegrationInstalls.ListFailed(ctx, 1)
+	require.NoError(t, err)
+	assert.Equal(t, []integrations.FailedInstall{{ID: "i1", Name: "i1", Failed: 2}}, page)
+
+	retry := func(event string) int {
+		n, err := store.IntegrationDeliveries.RetryDead(ctx, "i1", now.Unix(), eventbus.OutboxEvent{ID: event, Topic: integrations.TopicDeliveriesRetried, Payload: struct{}{}})
+		require.NoError(t, err)
+		return n
+	}
+	assert.Equal(t, 2, retry("e-1"))
+	assert.Equal(t, 0, retry("e-2"))
+	assert.Equal(t, map[string]int{"i1": 0, "i2": 1}, failed())
+	page, err = store.IntegrationInstalls.ListFailed(ctx, 20)
+	require.NoError(t, err)
+	assert.Equal(t, []integrations.FailedInstall{{ID: "i2", Name: "i2", Failed: 1}}, page)
+	due, err := store.IntegrationDeliveries.Due(ctx, 10, now.Unix(), nil)
+	require.NoError(t, err)
+	got := map[string]int{}
+	for _, d := range due {
+		got[d.ID] = d.Attempts
+	}
+	assert.Equal(t, map[string]int{"failed": 0, "address": 0}, got)
+	var events string
+	require.NoError(t, store.db.QueryRow(`SELECT group_concat(id) FROM outbox`).Scan(&events))
+	assert.Equal(t, "e-1", events, "a retry of nothing tells nobody")
+
+	var a, b, c int
+	var plan string
+	require.NoError(t, store.db.QueryRow(`EXPLAIN QUERY PLAN SELECT COUNT(*) FROM integration_deliveries WHERE install_id = 'i1' AND status = 'dead' AND substr(last_error, 1, 9) <> 'not sent:'`).Scan(&a, &b, &c, &plan))
+	assert.Contains(t, plan, "COVERING INDEX idx_integration_deliveries_failed")
 }
 
 func TestIntegrationDeliveriesRepo(t *testing.T) {

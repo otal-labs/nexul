@@ -35,5 +35,10 @@ UPDATE integration_deliveries SET status = 'failed', attempts = ?, next_attempt_
 -- name: MarkIntegrationDeliveryDead :execrows
 UPDATE integration_deliveries SET status = 'dead', attempts = attempts + 1, last_error = ? WHERE id = ?;
 
+-- name: RetryDeadIntegrationDeliveries :execrows
+-- One the server refused to send ("not sent:", audience.go) did not fail, so it stays as it is.
+UPDATE integration_deliveries SET status = 'pending', attempts = 0, next_attempt_at = ?
+WHERE install_id = ? AND status = 'dead' AND substr(last_error, 1, 9) <> 'not sent:';
+
 -- name: ListIntegrationDeliveriesByInstall :many
 SELECT * FROM integration_deliveries WHERE install_id = ? ORDER BY created_at DESC;

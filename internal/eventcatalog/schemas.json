@@ -7842,6 +7842,23 @@
       "reset"
     ]
   },
+  "integration.deliveries_retried": {
+    "type": "object",
+    "properties": {
+      "install_id": {
+        "type": "string"
+      },
+      "actor_id": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Someone had an integration's failed deliveries sent again. How each then goes publishes nothing.",
+    "required": [
+      "install_id",
+      "actor_id"
+    ]
+  },
   "integration.permissions_changed": {
     "type": "object",
     "properties": {

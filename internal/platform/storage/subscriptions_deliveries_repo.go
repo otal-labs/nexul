@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/integrations"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -137,6 +138,22 @@ func (r *IntegrationDeliveriesRepo) MarkDead(ctx context.Context, id string, why
 		n, err := r.q.WithTx(tx).MarkIntegrationDeliveryDead(ctx, sqlcgen.MarkIntegrationDeliveryDeadParams{LastError: why, ID: id})
 		return affectedOne(n, err, "mark delivery %s dead", id)
 	})
+}
+
+func (r *IntegrationDeliveriesRepo) RetryDead(ctx context.Context, installID string, now int64, evt eventbus.OutboxEvent) (int, error) {
+	var n int64
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		var err error
+		n, err = r.q.WithTx(tx).RetryDeadIntegrationDeliveries(ctx, sqlcgen.RetryDeadIntegrationDeliveriesParams{NextAttemptAt: now, InstallID: installID})
+		if err != nil {
+			return fmt.Errorf("retry failed deliveries of install %s: %w", installID, err)
+		}
+		if n == 0 {
+			return nil
+		}
+		return insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload)
+	})
+	return int(n), err
 }
 
 func (r *IntegrationDeliveriesRepo) ListByInstall(ctx context.Context, installID string) ([]*integrations.Delivery, error) {

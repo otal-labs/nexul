@@ -78,7 +78,7 @@ func (r *IntegrationInstallsRepo) List(ctx context.Context) ([]*integrations.Ins
 		if err != nil {
 			return nil, fmt.Errorf("scan install: %w", err)
 		}
-		install.InstallerInactive = row.InstallerInactive
+		install.InstallerInactive, install.FailedDeliveries = row.InstallerInactive, int(row.Failed)
 		if err := json.Unmarshal([]byte(row.Topics), &install.Topics); err != nil {
 			return nil, fmt.Errorf("decode topics of install %s: %w", install.ID, err)
 		}
@@ -88,6 +88,18 @@ func (r *IntegrationInstallsRepo) List(ctx context.Context) ([]*integrations.Ins
 			}
 		}
 		out = append(out, install)
+	}
+	return out, nil
+}
+
+func (r *IntegrationInstallsRepo) ListFailed(ctx context.Context, limit int) ([]integrations.FailedInstall, error) {
+	rows, err := r.q.ListFailedIntegrationInstalls(ctx, int64(limit))
+	if err != nil {
+		return nil, fmt.Errorf("list installs with failed deliveries: %w", err)
+	}
+	out := make([]integrations.FailedInstall, len(rows))
+	for i, row := range rows {
+		out[i] = integrations.FailedInstall{ID: row.ID, Name: row.Name, Failed: int(row.Failed)}
 	}
 	return out, nil
 }

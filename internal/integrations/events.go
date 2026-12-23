@@ -8,9 +8,15 @@ import (
 // TopicPermissionsChanged is an install given other scopes, which changes what its token may do and what it hears.
 const TopicPermissionsChanged = "integration.permissions_changed"
 
+// TopicDeliveriesRetried is an install's failed deliveries put in line to be sent again.
+const TopicDeliveriesRetried = "integration.deliveries_retried"
+
 // Topics declares each topic with its payload.
 func Topics() []eventbus.Topic {
-	return []eventbus.Topic{{Name: TopicPermissionsChanged, Payload: PermissionsChangedEvent{}}}
+	return []eventbus.Topic{
+		{Name: TopicPermissionsChanged, Payload: PermissionsChangedEvent{}},
+		{Name: TopicDeliveriesRetried, Payload: DeliveriesRetriedEvent{}, Description: "Someone had an integration's failed deliveries sent again. How each then goes publishes nothing."},
+	}
 }
 
 // PermissionsChangedEvent names the install, what it holds now and who decided it.
@@ -18,6 +24,12 @@ type PermissionsChangedEvent struct {
 	InstallID string  `json:"install_id"`
 	Scopes    []Scope `json:"scopes" jsonschema:"Every permission it holds now, the reads its writes imply included."`
 	ActorID   string  `json:"actor_id"`
+}
+
+// DeliveriesRetriedEvent names the install and who asked.
+type DeliveriesRetriedEvent struct {
+	InstallID string `json:"install_id"`
+	ActorID   string `json:"actor_id"`
 }
 
 func permissionsChanged(installID, actorID string, scopes []Scope) eventbus.OutboxEvent {

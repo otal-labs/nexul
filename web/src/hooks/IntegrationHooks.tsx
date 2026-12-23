@@ -4,17 +4,19 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
-import type { LiveFollower } from "@/lib/live";
+import { followEach, type LiveFollower } from "@/lib/live";
 import type { Integration, IntegrationFormData, NewIntegration } from "@/models/Integration";
 
 const getIntegrationsKey = "getIntegrations";
 
-// A removed integration stays on record for its deliveries; the list shows the ones that still work.
+// A removed integration stays on record for its deliveries; the list shows the ones that still work. How a delivery went
+// pushes nothing, so a return to the window reads it again.
 export const useFetchIntegrations = () =>
   useQuery({
     queryKey: [getIntegrationsKey],
     queryFn: async () => (await api.get<{ installs: Integration[] | null }>("/api/integrations")).data.installs ?? [],
     select: (installs) => installs.filter((i) => !i.revoked_at),
+    refetchOnWindowFocus: true,
   });
 
 // Every event this server publishes and the permission an integration needs to hear it; the catalog lists each version of each.
@@ -53,9 +55,16 @@ export const useSetIntegrationScopes = (id: string) =>
     done: "Permissions saved",
   });
 
-export const integrationFollower: LiveFollower = {
-  "integration.permissions_changed": (_: unknown, { client }) => client.invalidateQueries({ queryKey: [getIntegrationsKey] }),
-};
+export const useRetryIntegrationDeliveries = (id: string) =>
+  useChange({
+    mutationFn: requires("integrations:write", async () => api.post(`/api/integrations/${id}/deliveries/retry`)),
+    refresh: [[getIntegrationsKey]],
+    done: "Failed deliveries queued again",
+  });
+
+export const integrationFollower: LiveFollower = followEach(["integration.permissions_changed", "integration.deliveries_retried"], (_: unknown, { client }) =>
+  client.invalidateQueries({ queryKey: [getIntegrationsKey] }),
+);
 
 export const useRemoveIntegration = () =>
   useChange({

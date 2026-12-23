@@ -80,6 +80,10 @@ func (f *fakeInstallStore) List(ctx context.Context) ([]*Install, error) {
 	return out, nil
 }
 
+func (f *fakeInstallStore) ListFailed(context.Context, int) ([]FailedInstall, error) {
+	return nil, errors.New("the failed installs are tested over real storage")
+}
+
 func (f *fakeInstallStore) SetScopes(_ context.Context, id string, scopes []Scope, evt eventbus.OutboxEvent) error {
 	f.d.mu.Lock()
 	defer f.d.mu.Unlock()
@@ -270,6 +274,10 @@ func (f *fakeDeliveryStore) MarkDead(ctx context.Context, id string, why string)
 	d.Status, d.LastError = DeliveryDead, why
 	d.Attempts++
 	return nil
+}
+
+func (f *fakeDeliveryStore) RetryDead(context.Context, string, int64, eventbus.OutboxEvent) (int, error) {
+	return 0, errors.New("the retry is tested over real storage")
 }
 
 func (f *fakeDeliveryStore) ListByInstall(ctx context.Context, installID string) ([]*Delivery, error) {

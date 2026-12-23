@@ -29,10 +29,20 @@ type Install struct {
 	// InstallerInactive is whoever installed it disabled or removed, which stops its token and its webhook.
 	InstallerInactive bool `json:"installer_inactive,omitempty"`
 	// Topics is every event it is subscribed to and Unheard those of them its scopes do not cover, which it is not sent;
-	// neither is read by a use-case that answers no install. LastDelivery is read with the list only.
+	// neither is read by a use-case that answers no install. LastDelivery and FailedDeliveries, those given up on that
+	// RetryFailed sends again, are read with the list only.
 	Topics       []string       `json:"topics,omitempty"`
 	Unheard      []UnheardTopic `json:"unheard,omitempty"`
 	LastDelivery *LastDelivery  `json:"last_delivery,omitempty"`
+
+	FailedDeliveries int `json:"failed_deliveries,omitempty"`
+}
+
+// FailedInstall is a working install whose service did not take some of what it was sent, and how much RetryFailed sends again.
+type FailedInstall struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Failed int    `json:"failed"`
 }
 
 // UnheardTopic is an event an install is subscribed to and not sent, and the scope it lacks for it.
