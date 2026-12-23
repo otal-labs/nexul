@@ -29,3 +29,6 @@ a build and its start; a number to set, which nobody asked for; removing a compo
 from those of a compose build a person ran in the same project; and clearing the build cache, which belongs to the whole machine.
 
 Decided 2026-12-22.
+
+Extended 2026-12-23. A rollback asks its git host for nothing while the image is there: the server sends it out also when the host
+is down or was disconnected, and says why there is no clone, which the runner answers with once the image turns out to be gone.

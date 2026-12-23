@@ -859,7 +859,11 @@ func (h *Handler) buildFrame(ctx context.Context, req DeployRequestedEvent, env 
 			h.sayWaiting(ctx, req, "Getting a clone token for "+req.Repo+".")
 		}
 		if err := h.addClone(ctx, &frame, runnerVersion); err != nil {
-			return Frame{}, err
+			// A rollback may need no clone, and is pressed when things are down: the runner looks for its image first.
+			if ctx.Err() != nil || req.ReuseImage == "" || !knowsReuseImage(runnerVersion) {
+				return Frame{}, err
+			}
+			frame.NoClone = whyNotReady(err)
 		}
 		// The token can take a minute, in which the stack may go and another one deploy under its name.
 		if _, err := h.resolveEnv(ctx, req); err != nil {

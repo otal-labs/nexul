@@ -261,6 +261,10 @@ func (e *ShellExecutor) repoBuildAndDeploy(ctx context.Context, req DeployReques
 	if e.reuseImage(ctx, req, tag, logs) {
 		commit = req.Ref
 	}
+	if commit == "" && req.NoClone != "" {
+		e.failBuild(req, send, fmt.Errorf("the image to go back to is gone from this machine, and its commit can't be built again now: %s. What runs is untouched; try again later", req.NoClone))
+		return
+	}
 	if commit == "" {
 		steps, err = e.buildSteps(req, checkout, tag)
 	}

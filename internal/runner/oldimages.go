@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/otal-labs/nexul/internal/platform/version"
 )
 
 const (
@@ -16,6 +18,9 @@ const (
 	// keptImages is how many of a stack's newest images stay.
 	keptImages = 3
 )
+
+// knowsReuseImage reports whether a runner of version v starts the image of a rollback, and reads Frame.NoClone.
+func knowsReuseImage(v string) bool { return v != "" && version.Newer(v, lastWithout0125) }
 
 // deployTag matches the tag of a built image: the id of the deploy that built it, which starts with its time.
 var deployTag = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
