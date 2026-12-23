@@ -21,7 +21,7 @@ const DefaultWorkspaceID = "workspace-default"
 // Service is the tenancy use-case layer: creating and listing workspaces.
 type Service struct {
 	// renaming has a workspace's name and address changed one change after the other.
-	renaming turns.Turns
+	renaming  turns.Turns
 	repo      Repo
 	members   MemberRepo
 	invites   InviteRepo
