@@ -280,22 +280,22 @@ WHERE po.resource_type = 'computer'
 -- name: ListUsersInAProject :many
 -- Who of user_ids is in at least one project: an Owner of a workspace with a project, or a member a project's rule
 -- lets in (projects:open) by name, or through a role they hold unless a rule naming them keeps them out (ADR 0148).
-SELECT DISTINCT wm.user_id FROM workspace_members wm
-JOIN projects p ON p.workspace_id = wm.workspace_id
-WHERE wm.user_id IN (SELECT value FROM json_each(sqlc.arg(user_ids)))
+-- Starts from the person's own roles and rules: starting from the projects reads every project for every person.
+SELECT u.id FROM users u
+WHERE u.id IN (SELECT value FROM json_each(sqlc.arg(user_ids)))
   AND (
     EXISTS (SELECT 1 FROM member_roles mr JOIN roles r ON r.id = mr.role_id
-            WHERE mr.user_id = wm.user_id AND mr.workspace_id = wm.workspace_id AND r.is_owner_role = 1)
-    OR EXISTS (SELECT 1 FROM permission_overwrites o
-               WHERE o.resource_type = 'project' AND o.resource_id = p.id AND o.target = 'person' AND o.user_id = wm.user_id
+            WHERE mr.user_id = u.id AND r.is_owner_role = 1 AND EXISTS (SELECT 1 FROM projects p WHERE p.workspace_id = mr.workspace_id))
+    OR EXISTS (SELECT 1 FROM permission_overwrites o CROSS JOIN projects p ON p.id = o.resource_id
+               JOIN workspace_members wm ON wm.user_id = o.user_id AND wm.workspace_id = p.workspace_id
+               WHERE o.user_id = u.id AND o.resource_type = 'project'
                  AND EXISTS (SELECT 1 FROM json_each(o.allow) WHERE value = 'projects:open'))
-    OR (NOT EXISTS (SELECT 1 FROM permission_overwrites o
-                    WHERE o.resource_type = 'project' AND o.resource_id = p.id AND o.target = 'person' AND o.user_id = wm.user_id
-                      AND EXISTS (SELECT 1 FROM json_each(o.deny) WHERE value = 'projects:open'))
-        AND EXISTS (SELECT 1 FROM permission_overwrites o
-                    JOIN member_roles mr ON mr.role_id = o.role_id AND mr.user_id = wm.user_id AND mr.workspace_id = wm.workspace_id
-                    WHERE o.resource_type = 'project' AND o.resource_id = p.id AND o.target = 'role'
-                      AND EXISTS (SELECT 1 FROM json_each(o.allow) WHERE value = 'projects:open')))
+    OR EXISTS (SELECT 1 FROM member_roles mr CROSS JOIN permission_overwrites o ON o.role_id = mr.role_id AND o.resource_type = 'project'
+               CROSS JOIN projects p ON p.id = o.resource_id AND p.workspace_id = mr.workspace_id
+               WHERE mr.user_id = u.id AND EXISTS (SELECT 1 FROM json_each(o.allow) WHERE value = 'projects:open')
+                 AND NOT EXISTS (SELECT 1 FROM permission_overwrites d
+                                 WHERE d.user_id = u.id AND d.resource_type = 'project' AND d.resource_id = p.id
+                                   AND EXISTS (SELECT 1 FROM json_each(d.deny) WHERE value = 'projects:open')))
   );
 
 -- name: ListFolderChains :many
