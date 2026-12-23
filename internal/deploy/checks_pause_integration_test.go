@@ -1,3 +1,7 @@
+//go:build !race
+
+// One goroutine walks hours of checks over a real database: 1.4 s, and 37 under the race detector, which can find nothing here.
+
 package deploy_test
 
 import (
