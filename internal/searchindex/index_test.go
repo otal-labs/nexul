@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -41,16 +42,20 @@ type world struct {
 	model *testutil.Model
 	// committed is the serializer's broadcast, which exec wakes itself, as its statements do not pass through one.
 	committed *wake.Broadcast
+	// passes counts how often the loop looked at the queue.
+	passes *atomic.Int64
 }
 
 func newWorld(t *testing.T) world {
 	t.Helper()
 	db := migrated.DB(t)
 	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
-	w := world{db: db, svc: searchindex.NewService(searchindex.Config{Repo: s.SearchIndex, Owners: onlyAlice{}}), model: testutil.NewModel(t), committed: s.CommitsTo(storage.SearchIndexWrites...)}
+	w := world{db: db, svc: searchindex.NewService(searchindex.Config{Repo: s.SearchIndex, Owners: onlyAlice{}}), model: testutil.NewModel(t), committed: s.CommitsTo(storage.SearchIndexWrites...), passes: new(atomic.Int64)}
 	ctx, stop := context.WithCancel(t.Context())
 	var loop sync.WaitGroup
-	loop.Go(func() { w.svc.Run(ctx, w.committed.Next) })
+	loop.Go(func() {
+		w.svc.Run(ctx, func() <-chan struct{} { w.passes.Add(1); return w.committed.Next() })
+	})
 	t.Cleanup(func() { stop(); loop.Wait() })
 	return w
 }
@@ -227,6 +232,39 @@ func TestIndex_ARefusedTextIsSetAsideAndAFailingAddressIsWaitedOut(t *testing.T)
 	w.save(t, "small")
 	v = w.until(t, searchindex.StateReady)
 	assert.Equal(t, 3, v.Indexed, "saving again tries what was refused")
+}
+
+// Some models answer a text they can't read with zeros, which says nothing about the address or the texts around it.
+func TestIndex_ATextTheModelMakesNothingOfIsSetAside(t *testing.T) {
+	w := newWorld(t)
+	w.ticket(t, "t-1", "Invoices", "")
+	w.ticket(t, "t-2", "Outage", "unreadable")
+	w.model.Set(testutil.Answer{Zero: "unreadable"})
+	w.save(t, "small")
+	v := w.until(t, searchindex.StateReady)
+	assert.Equal(t, 1, v.Indexed)
+	assert.Equal(t, 1, v.Refused)
+
+	q, _ := w.svc.Near(t.Context(), "unreadable words", meaning.Patient)
+	assert.Nil(t, q)
+	q, _ = w.svc.Near(t.Context(), "payment terms", meaning.Patient)
+	assert.NotNil(t, q, "the next search still asks")
+}
+
+// Without an edit, only a search finds out that the address is away; the card says so, and stops saying so by itself.
+func TestIndex_AnAddressASearchFoundAwayFailsUntilItAnswers(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.ticket(t, "t-1", "Invoices", "")
+	w.save(t, "small")
+	w.until(t, searchindex.StateReady)
+	filled := w.passes.Load()
+	require.Eventually(t, func() bool { w.committed.Notify(); return w.passes.Load() > filled }, 10*time.Second, 10*time.Millisecond, "a pass that finds nothing to send, and goes idle")
+	w.model.Set(testutil.Answer{Status: 503})
+	_, _ = w.svc.Near(t.Context(), "payment terms", meaning.Patient)
+	assert.Contains(t, w.until(t, searchindex.StateFailing).Problem, "answered 503")
+	w.model.Set(testutil.Answer{})
+	w.until(t, searchindex.StateReady)
 }
 
 // A text put right while the old one is being refused is sent, not set aside for what the old one said.

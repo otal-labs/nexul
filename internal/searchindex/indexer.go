@@ -32,13 +32,18 @@ type progress struct {
 	generation string
 }
 
-// Run sends every text that waits until ctx ends. Idle, it sleeps until committed says a commit touched the queue.
+// Run sends every text that waits until ctx ends. Idle, it sleeps until committed says a commit touched the queue, or a
+// search found the address away.
 func (s *Service) Run(ctx context.Context, committed func() <-chan struct{}) {
 	for ctx.Err() == nil {
 		saved, commit := s.saved.Next(), committed()
 		wait := s.pass(ctx)
 		if wait < 0 {
-			wake.Sleep(ctx, wait, commit)
+			select {
+			case <-ctx.Done():
+			case <-commit:
+			case <-saved:
+			}
 			continue
 		}
 		// A commit cuts no pause short: the pause is the pacing, or the wait of an address that failed.
@@ -66,7 +71,8 @@ func (s *Service) pass(ctx context.Context) time.Duration {
 	if err != nil {
 		return s.retry(ctx, err)
 	}
-	if len(items) == 0 {
+	// With nothing to send, an address that failed is still asked, or it would read as failing until the next edit.
+	if doubted := s.doubted.Swap(false) || st.Problem != ""; len(items) == 0 && !doubted {
 		s.report(ctx)
 		return s.untilDue(ctx, c.full())
 	}
@@ -97,8 +103,12 @@ func (s *Service) untilDue(ctx context.Context, full bool) time.Duration {
 }
 
 // send makes and stores the vectors of items. When the service turns the batch's text down, each goes alone, and one it
-// still turns down is set aside, unless the service turns down everything.
+// still turns down is set aside, unless the service turns down everything. Without items it asks whether the address answers.
 func (s *Service) send(ctx context.Context, st Settings, items []Item) error {
+	if len(items) == 0 {
+		_, err := s.vectorOf(ctx, st, probeText)
+		return err
+	}
 	service, err := s.resolved(ctx, st)
 	if err != nil {
 		return err
@@ -107,15 +117,14 @@ func (s *Service) send(ctx context.Context, st Settings, items []Item) error {
 	if err == nil {
 		return s.cfg.Repo.Store(ctx, st.Generation, items)
 	}
-	var f *modelservice.Failure
-	if !errors.As(err, &f) || !f.TextRefused() {
+	if !textRefused(err) {
 		return err
 	}
 	if len(items) == 1 {
-		if _, probe := s.embed(ctx, service, []string{"ticket"}); probe != nil {
+		if _, probe := s.vectorOf(ctx, st, probeText); probe != nil {
 			return probe
 		}
-		return s.cfg.Repo.Refuse(ctx, st.Generation, items[0], f.Error())
+		return s.cfg.Repo.Refuse(ctx, st.Generation, items[0], err.Error())
 	}
 	for i := range items {
 		if err := s.send(ctx, st, items[i:i+1]); err != nil {

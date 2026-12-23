@@ -36,6 +36,8 @@ type Answer struct {
 	Status int
 	// Refuse fails with 400 a call holding a text that contains it.
 	Refuse string
+	// Zero answers a text that contains it with nothing but zeros.
+	Zero string
 	// Hold keeps every call waiting until it closes.
 	Hold <-chan struct{}
 	// Dims is how many numbers it answers with, 16 when 0.
@@ -116,6 +118,9 @@ func (m *Model) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	data := make([]one, len(req.Input))
 	for i, text := range req.Input {
 		data[i] = one{Index: i, Embedding: vector(text, a.Dims)}
+		if a.Zero != "" && strings.Contains(text, a.Zero) {
+			clear(data[i].Embedding)
+		}
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"data": data}) //nolint:errcheck // the test reads what arrived
 }

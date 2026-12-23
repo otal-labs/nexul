@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -54,7 +55,9 @@ type Service struct {
 	// saved cuts short the indexer's wait for a new setting.
 	saved wake.Broadcast
 	idx   progress
-	asked asked
+	// doubted is set by a search the address failed, so the indexer looks at it with nothing to send.
+	doubted atomic.Bool
+	asked   asked
 }
 
 // NewService wires the use-cases over cfg.
@@ -181,7 +184,7 @@ func (s *Service) try(ctx context.Context, service modelservice.Settings) (Tried
 		service.Key = key
 	}
 	start := s.now()
-	got, err := s.embed(ctx, service, []string{"ticket"})
+	got, err := s.embed(ctx, service, []string{probeText})
 	if err != nil {
 		return Tried{}, fmt.Errorf("%w: %s", apperrs.ErrInvalid, err.Error())
 	}
@@ -191,7 +194,18 @@ func (s *Service) try(ctx context.Context, service modelservice.Settings) (Tried
 	return Tried{Dims: len(got[0]), TookMS: s.now().Sub(start).Milliseconds()}, nil
 }
 
+// probeText is a word any model for embeddings answers.
+const probeText = "ticket"
+
 const notEmbeddings = "the model answered without an embedding; pick one made for embeddings"
+
+var errNotEmbeddings = errors.New(notEmbeddings)
+
+// textRefused reports whether err is about the text that was sent rather than the address, as long as probeText still works.
+func textRefused(err error) bool {
+	var f *modelservice.Failure
+	return errors.As(err, &f) && f.TextRefused() || errors.Is(err, meaning.ErrNoDirection) || errors.Is(err, errNotEmbeddings)
+}
 
 // resolved is the saved service with its key read.
 func (s *Service) resolved(ctx context.Context, st Settings) (modelservice.Settings, error) {
@@ -229,7 +243,7 @@ func (s *Service) embed(ctx context.Context, service modelservice.Settings, text
 		}
 	}
 	if slices.ContainsFunc(out, func(e []float32) bool { return len(e) == 0 }) {
-		return nil, errors.New(notEmbeddings)
+		return nil, errNotEmbeddings
 	}
 	return out, nil
 }
