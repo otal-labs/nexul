@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -23,6 +22,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
+	"github.com/otal-labs/nexul/internal/platform/modelservice"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
@@ -234,13 +234,15 @@ type ear struct {
 	takes time.Duration
 	err   error
 	calls int
+	key   string
 	// stopped counts the requests called back before they were answered.
 	stopped int
 }
 
-func (e *ear) Transcribe(ctx context.Context, _ SpeechService, ogg []byte) (string, error) {
+func (e *ear) Transcribe(ctx context.Context, s SpeechService, ogg []byte) (string, error) {
 	e.mu.Lock()
 	e.calls++
+	e.key = s.Key
 	for _, who := range []string{"alice", "bob", "carol"} {
 		if strings.Contains(string(ogg), who) {
 			e.heard[who]++
@@ -287,6 +289,20 @@ func mine(id string) identity.OwnDevice {
 	return identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: id, Session: true}))
 }
 
+// vault is a secrets manager that knows one key.
+type vault struct{}
+
+func (vault) Read(_ context.Context, stored string) (string, error) {
+	switch {
+	case stored == "op://team/speech/key":
+		return "from the vault", nil
+	case strings.HasPrefix(stored, "op://"):
+		return "", apperrs.ErrNotFound
+	}
+	return stored, nil
+}
+func (v vault) Value(ctx context.Context, stored string) (string, error) { return v.Read(ctx, stored) }
+
 type rig struct {
 	*Service
 	room *room
@@ -297,11 +313,11 @@ type rig struct {
 func newRig(meeting string) *rig {
 	r := &rig{
 		room: &room{people: map[string]string{"alice": "c-alice", "bob": "c-bob"}, hearing: map[string]bool{}},
-		repo: &memory{st: SpeechService{URL: "https://speech.example.com/v1", Model: "m"}, t: map[string]Transcript{}, of: map[string]string{}, out: map[[2]string]bool{}},
+		repo: &memory{st: SpeechService{Settings: modelservice.Settings{URL: "https://speech.example.com/v1", Model: "m"}}, t: map[string]Transcript{}, of: map[string]string{}, out: map[[2]string]bool{}},
 		ear:  &ear{heard: map[string]int{}},
 	}
 	w := world{meeting: meeting}
-	r.Service = NewService(Config{Repo: r.repo, Calls: r.room, Threads: w, Meetings: w, Users: w, Owners: w, Speech: r.ear, Log: slog.New(slog.DiscardHandler)})
+	r.Service = NewService(Config{Repo: r.repo, Calls: r.room, Threads: w, Meetings: w, Users: w, Owners: w, Speech: r.ear, Secrets: vault{}, Log: slog.New(slog.DiscardHandler)})
 	return r
 }
 
@@ -629,38 +645,54 @@ func TestRead_AMeetingsTranscriptIsItsPeoplesAlone(t *testing.T) {
 	})
 }
 
-func TestSpeechSetting_TheOwnersAndItsKeyStaysWithItsAddress(t *testing.T) {
+func TestSpeechSetting_IsTheOwnersAndSavedOnlyOnceItAnswers(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig("")
-		key, owner := "secret", mine("owner")
-		_, err := r.SetSpeech(mine("alice"), SpeechInput{URL: "https://evil.example.com"})
+		owner := mine("owner")
+		at := func(url, key string) modelservice.Patch {
+			model := "whisper-1"
+			return modelservice.Patch{URL: &url, Model: &model, Key: &key}
+		}
+		_, err := r.SetSpeech(mine("alice"), at("https://evil.example.com", ""))
+		require.ErrorIs(t, err, apperrs.ErrForbidden)
+		_, err = r.TestSpeech(mine("alice"), at("https://evil.example.com", ""))
 		require.ErrorIs(t, err, apperrs.ErrForbidden)
 		_, err = r.Speech(as("alice"))
 		require.ErrorIs(t, err, apperrs.ErrForbidden)
-		for _, bad := range []string{"", "speech.example.com", "ftp://example.com", "https://u:p@example.com", "https://example.com/v1?key=1"} {
-			_, err = r.SetSpeech(owner, SpeechInput{URL: bad})
-			require.ErrorIs(t, err, apperrs.ErrInvalid, bad)
-		}
+		assert.Zero(t, r.ear.calls)
+
 		id := r.start(t, "alice")
-		v, err := r.SetSpeech(owner, SpeechInput{URL: " https://speech.example.com/v1/audio/transcriptions/ ", Key: &key})
+		r.ear.err = errSpeechRefused
+		_, err = r.SetSpeech(owner, at("https://other.example.com/v1", ""))
+		require.ErrorIs(t, err, apperrs.ErrInvalid)
+		r.ear.err = nil
+		_, err = r.SetSpeech(owner, at("https://other.example.com/v1", "op://team/gone/key"))
+		require.ErrorIs(t, err, apperrs.ErrInvalid)
+		assert.Equal(t, "https://speech.example.com/v1", r.repo.st.URL)
+		assert.Nil(t, r.repo.t[id].EndedAt, "nothing was saved, so notes go on")
+
+		v, err := r.SetSpeech(owner, at("https://other.example.com/v1", "op://team/speech/key"))
 		require.NoError(t, err)
-		assert.Equal(t, SpeechView{Set: true, URL: "https://speech.example.com/v1", Model: defaultModel, HasKey: true}, v)
+		assert.Equal(t, SpeechView{URL: "https://other.example.com/v1", Model: "whisper-1", KeySet: true}, v)
+		assert.Equal(t, "from the vault", r.ear.key)
+		assert.Equal(t, "op://team/speech/key", r.repo.st.Key, "the reference is kept, not what it stands for")
 		synctest.Wait()
 		assert.Equal(t, EndSettings, r.repo.t[id].EndReason, "the notice named the old address")
-		_, err = r.SetSpeech(owner, SpeechInput{URL: "https://speech.example.com/v2"})
-		require.NoError(t, err)
-		assert.Equal(t, key, r.repo.st.Key)
-		_, err = r.SetSpeech(owner, SpeechInput{URL: "https://other.example.com/v1"})
-		require.ErrorIs(t, err, apperrs.ErrInvalid)
+
+		id = r.start(t, "alice")
+		r.see(t, id, "alice", "c-alice")
+		wait(NoticeWait + time.Second)
+		r.ear.key = ""
+		r.room.talk("alice")
+		assert.Equal(t, "from the vault", r.ear.key)
+		r.stop(t)
 		require.NoError(t, r.RemoveSpeech(owner))
 		assert.False(t, r.repo.st.Set())
 	})
 }
 
 func TestSpeechClient_SendsTheOpenAIFormatAndNeverQuotesAnAnswer(t *testing.T) {
-	status, body, reached := http.StatusOK, `{"text":" Hello\u202e there "}`, 0
-	elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached++ }))
-	defer elsewhere.Close()
+	status, body := http.StatusOK, `{"text":" Hello\u202e there "}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/v1/audio/transcriptions", r.URL.Path)
 		assert.Equal(t, "Bearer k", r.Header.Get("Authorization"))
@@ -668,53 +700,28 @@ func TestSpeechClient_SendsTheOpenAIFormatAndNeverQuotesAnAnswer(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, "speech.ogg", h.Filename)
 		assert.Equal(t, "m", r.FormValue("model"))
-		w.Header().Set("Location", elsewhere.URL)
 		w.WriteHeader(status)
 		_, err = w.Write([]byte(body))
 		assert.NoError(t, err)
 	}))
 	defer srv.Close()
-	call := func() (string, error) {
-		return NewSpeechClient().Transcribe(context.Background(), SpeechService{URL: srv.URL + "/v1", Model: "m", Key: "k"}, []byte("OggS"))
+	call := func(url string) (string, error) {
+		return NewSpeechClient().Transcribe(context.Background(), SpeechService{Settings: modelservice.Settings{URL: url + "/v1", Model: "m", Key: "k"}}, []byte("OggS"))
 	}
-	text, err := call()
+	text, err := call(srv.URL)
 	require.NoError(t, err)
 	assert.Equal(t, "Hello there", strings.TrimSpace(text))
 
-	body = `{"error":"alice said something"}`
+	body = `{"error":{"message":"alice said something"}}`
 	for code, want := range map[int]error{200: nil, 302: errSpeechRefused, 401: errSpeechRefused, 429: apperrs.ErrRetryable, 500: apperrs.ErrRetryable, 400: nil} {
 		status = code
-		_, err = call()
+		_, err = call(srv.URL)
 		require.Error(t, err, code)
 		assert.NotContains(t, err.Error(), "alice")
-		if want != nil {
-			require.ErrorIs(t, err, want, code)
-		}
+		assert.Equal(t, errors.Is(want, errSpeechRefused), errors.Is(err, errSpeechRefused), code)
+		assert.Equal(t, errors.Is(want, apperrs.ErrRetryable), errors.Is(err, apperrs.ErrRetryable), code)
 	}
-	assert.Zero(t, reached, "a redirect is not followed")
-
-	garbled, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, garbled.Close()) })
-	go func() {
-		for {
-			c, err := garbled.Accept()
-			if err != nil {
-				return
-			}
-			_, err = c.Write([]byte("alice said something\r\n\r\n"))
-			assert.NoError(t, errors.Join(err, c.Close()))
-		}
-	}()
-	_, err = NewSpeechClient().Transcribe(context.Background(), SpeechService{URL: "http://" + garbled.Addr().String()}, []byte("OggS"))
-	require.ErrorIs(t, err, apperrs.ErrRetryable)
-	assert.NotContains(t, err.Error(), "alice", "an answer that is no HTTP")
-	plain, ok := NewSpeechClient().plain.Transport.(*http.Transport)
-	require.True(t, ok)
-	assert.Nil(t, plain.Proxy, "a proxy's address would be checked in place of the speech service's")
-
-	for _, url := range []string{"http://169.254.169.254/v1", "http://93.184.216.34/v1"} {
-		_, err = NewSpeechClient().Transcribe(context.Background(), SpeechService{URL: url}, nil)
-		require.ErrorIs(t, err, errSpeechRefused, url)
-	}
+	srv.Close()
+	_, err = call(srv.URL)
+	require.ErrorIs(t, err, apperrs.ErrRetryable, "nobody answers")
 }

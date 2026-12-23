@@ -373,7 +373,7 @@ func (s *session) transcribe(ctx context.Context, stretch []notetaker.Packet) (s
 	if err != nil {
 		return "", err
 	}
-	text, err := s.svc.speech.Transcribe(ctx, s.service, ogg)
+	text, err := s.svc.hear(ctx, s.service, ogg)
 	if !errors.Is(err, apperrs.ErrRetryable) {
 		return text, err
 	}
@@ -382,7 +382,7 @@ func (s *session) transcribe(ctx context.Context, stretch []notetaker.Packet) (s
 		return "", ctx.Err()
 	case <-time.After(retryAfter):
 	}
-	return s.svc.speech.Transcribe(ctx, s.service, ogg)
+	return s.svc.hear(ctx, s.service, ogg)
 }
 
 func (s *session) conversation() string {

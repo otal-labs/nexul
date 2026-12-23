@@ -462,7 +462,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	transcriptsSvc := transcripts.NewService(transcripts.Config{
 		Repo: store.CallTranscripts, Calls: transcriptCalls{credentials: voiceCredentials{svc: connectorsSvc, reresolve: secretCache.Refresh}, log: logger},
 		Threads: transcriptThreads{svc: chatSvc}, Meetings: transcriptMeetings{calendar: calendarSvc, chat: chatSvc},
-		Users: voiceUserNames{users: store.Users}, Owners: accessSvc, Speech: transcripts.NewSpeechClient(), Log: logger,
+		Users: voiceUserNames{users: store.Users}, Owners: accessSvc, Speech: transcripts.NewSpeechClient(), Secrets: secretCache, Log: logger,
 	})
 	mentionsSvc.SetNamed(searchSources(deploySvc, automationsSvc, chatSvc, memoriesSvc, calendarSvc, store, accessSvc))
 	// A note's file is its only stored state, so its live rooms keep theirs in memory; readers never join (ADR 0110).

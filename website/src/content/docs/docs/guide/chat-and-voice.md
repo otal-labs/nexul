@@ -151,7 +151,7 @@ Notes also end when everyone has left the call, when the address stops answering
 
 ### Set up speech to text
 
-The Owner sets the address in **Settings → Instance → Speech to text**: your own Whisper server or a paid service that takes OpenAI's transcription format, such as `https://speech.example.com/v1`, with a model and a key if it needs one. **Test** sends a second of silence and says whether text came back. The address may be on your own network; a public one needs `https`. **Remove** switches call notes off for the whole instance.
+The Owner sets the address in **Settings → Instance → Speech to text**: your own Whisper server or a paid service that takes OpenAI's transcription format, such as `https://speech.example.com/v1`, with a model and a key if it needs one, which can be a [secret reference](/docs/guide/external-secrets/). **Test** sends a second of silence and says whether text came back; an address is saved only once it did. It may be on your own network; a public one needs `https`. Another address drops the saved key, so type it again. **Turn off** switches call notes off for the whole instance.
 
 > Some countries require a clear yes from everyone before speech is recorded or transcribed. Nexul includes everyone who doesn't opt out. Whether that is enough where your people are is yours to check before you set an address.
 

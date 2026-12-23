@@ -3,13 +3,10 @@
 package transcripts
 
 import (
-	"cmp"
-	"fmt"
 	"net/url"
-	"strings"
 	"time"
 
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/modelservice"
 )
 
 const (
@@ -104,9 +101,7 @@ type Running struct {
 
 // SpeechService is the address that turns speech into text, with its key.
 type SpeechService struct {
-	URL       string
-	Model     string
-	Key       string
+	modelservice.Settings
 	UpdatedBy string
 	UpdatedAt time.Time
 }
@@ -121,36 +116,4 @@ func (s SpeechService) Host() string {
 		return ""
 	}
 	return u.Host
-}
-
-func (s SpeechService) origin() string {
-	u, err := url.Parse(s.URL)
-	if err != nil {
-		return ""
-	}
-	return u.Scheme + "://" + u.Host
-}
-
-const (
-	maxURL   = 500
-	maxModel = 200
-	maxKey   = 2000
-	// endpoint is where the OpenAI format takes a file, under the address's base.
-	endpoint     = "/audio/transcriptions"
-	defaultModel = "whisper-1"
-)
-
-// clean trims the fields, takes the full endpoint for its base, and refuses what is no base address.
-func (s SpeechService) clean() (SpeechService, error) {
-	s.URL = strings.TrimRight(strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(s.URL), "/"), endpoint), "/")
-	s.Model, s.Key = cmp.Or(strings.TrimSpace(s.Model), defaultModel), strings.TrimSpace(s.Key)
-	u, err := url.Parse(s.URL)
-	if err != nil || len(s.URL) > maxURL || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" ||
-		u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return s, fmt.Errorf("%w: the address is an http or https base such as https://speech.example.com/v1, with no sign-in or query in it", apperrs.ErrInvalid)
-	}
-	if len(s.Model) > maxModel || len(s.Key) > maxKey || strings.ContainsAny(s.Model+s.Key, "\r\n\x00") {
-		return s, fmt.Errorf("%w: the model or the key is not one line of a usual length", apperrs.ErrInvalid)
-	}
-	return s, nil
 }

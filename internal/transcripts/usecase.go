@@ -67,6 +67,14 @@ type Speech interface {
 	Transcribe(ctx context.Context, s SpeechService, ogg []byte) (string, error)
 }
 
+// Secrets reads a key that is a secret reference, and answers any other as it is.
+type Secrets interface {
+	// Read asks the manager now, for a key being saved or tested.
+	Read(ctx context.Context, stored string) (string, error)
+	// Value may answer from a recent read.
+	Value(ctx context.Context, stored string) (string, error)
+}
+
 // Config wires the domain's seams (ADR 0017).
 type Config struct {
 	Repo     Repo
@@ -76,6 +84,7 @@ type Config struct {
 	Users    UserNames
 	Owners   InstanceOwners
 	Speech   Speech
+	Secrets  Secrets
 	Log      *slog.Logger
 }
 
@@ -88,6 +97,7 @@ type Service struct {
 	users    UserNames
 	owners   InstanceOwners
 	speech   Speech
+	secrets  Secrets
 	log      *slog.Logger
 	now      func() time.Time
 
@@ -97,6 +107,8 @@ type Service struct {
 	draining map[*session]struct{}
 	// optOuts orders someone leaving themselves out against their call moving to another room.
 	optOuts sync.Mutex
+	// savingSpeech holds one save of the speech address at a time, so two never mix one address with the other's key.
+	savingSpeech sync.Mutex
 }
 
 // NewService wires the use-cases over the given seams.
@@ -107,7 +119,7 @@ func NewService(cfg Config) *Service {
 	}
 	return &Service{
 		repo: cfg.Repo, calls: cfg.Calls, threads: cfg.Threads, meetings: cfg.Meetings, users: cfg.Users, owners: cfg.Owners,
-		speech: cfg.Speech, log: log, now: time.Now, running: map[string]*session{}, draining: map[*session]struct{}{},
+		speech: cfg.Speech, secrets: cfg.Secrets, log: log, now: time.Now, running: map[string]*session{}, draining: map[*session]struct{}{},
 	}
 }
 

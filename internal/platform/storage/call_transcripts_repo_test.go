@@ -10,6 +10,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/modelservice"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
@@ -99,7 +100,7 @@ func TestCallTranscripts_AnOptOutOutlivesTheWriteAndTheRestart(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"bob"}, out)
 
-	want := transcripts.SpeechService{URL: "https://speech.example.com/v1", Model: "m", Key: "k", UpdatedBy: "u-1", UpdatedAt: now}
+	want := transcripts.SpeechService{Settings: modelservice.Settings{URL: "https://speech.example.com/v1", Model: "m", Key: "k"}, UpdatedBy: "u-1", UpdatedAt: now}
 	require.NoError(t, r.SetSpeechService(ctx, want))
 	st, err := r.SpeechService(ctx)
 	require.NoError(t, err)

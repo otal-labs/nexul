@@ -7,6 +7,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/modelservice"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
@@ -122,7 +123,7 @@ func (h *Handler) speech(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) setSpeech(w http.ResponseWriter, r *http.Request) {
-	var req SpeechInput
+	var req modelservice.Patch
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -144,7 +145,7 @@ func (h *Handler) removeSpeech(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) testSpeech(w http.ResponseWriter, r *http.Request) {
-	var req SpeechInput
+	var req modelservice.Patch
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -153,7 +154,8 @@ func (h *Handler) testSpeech(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	done(w, h.svc.TestSpeech(own, req))
+	tried, err := h.svc.TestSpeech(own, req)
+	httpx.Reply(w, http.StatusOK, tried, err)
 }
 
 func done(w http.ResponseWriter, err error) {

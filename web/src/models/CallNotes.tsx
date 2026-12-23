@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 export type CallNotesStanding = "unseen" | "waiting" | "included" | "left_out";
 
 export interface RunningCallNotes {
@@ -70,25 +68,3 @@ export const transcriptGaps = (t: Transcript): string[] =>
     t.end_reason === "connection_lost" && "Notes stopped early: Nexul lost its connection to the call, which may have gone on.",
     t.end_reason === "restart" && "Notes stopped early: Nexul restarted.",
   ].filter((line) => line !== false);
-
-export interface SpeechService {
-  set: boolean;
-  url: string;
-  model: string;
-  has_key: boolean;
-}
-
-export interface SpeechServiceInput {
-  url: string;
-  model: string;
-  // Omitted, the saved key stays.
-  key?: string;
-}
-
-export const SpeechServiceFormSchema = z.object({
-  url: z.string().trim().regex(/^https?:\/\/[^\s/]+/, "Enter an address such as https://speech.example.com/v1"),
-  model: z.string().trim().max(200),
-});
-export type SpeechServiceFormData = z.infer<typeof SpeechServiceFormSchema>;
-
-export const speechServiceInput = (data: SpeechServiceFormData, key: string): SpeechServiceInput => ({ ...data, ...(key.trim() !== "" && { key: key.trim() }) });

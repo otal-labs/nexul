@@ -10,6 +10,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/modelservice"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/transcripts"
@@ -246,7 +247,7 @@ func (r *CallTranscriptsRepo) SpeechService(ctx context.Context) (transcripts.Sp
 	if err != nil {
 		return transcripts.SpeechService{}, fmt.Errorf("get speech service: %w", err)
 	}
-	st := transcripts.SpeechService{URL: row.Url, Model: row.Model, UpdatedBy: row.UpdatedBy, UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC()}
+	st := transcripts.SpeechService{Settings: modelservice.Settings{URL: row.Url, Model: row.Model}, UpdatedBy: row.UpdatedBy, UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC()}
 	if row.ApiKey == "" {
 		return st, nil
 	}

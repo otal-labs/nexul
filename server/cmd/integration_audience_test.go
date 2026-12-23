@@ -20,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/eventcatalog"
 	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/modelservice"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/transcripts"
 )
@@ -225,7 +226,7 @@ func TestIntegration_ItsWebhook_HearsNothingOfACallsNotes(t *testing.T) {
 	require.NoError(t, repo.Ready(t.Context(), "t-1", now, 0, 0, func(int) eventbus.OutboxEvent {
 		return eventbus.OutboxEvent{ID: "e-2", Topic: transcripts.TopicNotesReady, Payload: transcripts.NotesReadyEvent{ConversationID: call, TranscriptID: "t-1", StartedBy: "u-bob", MembersOnly: true}}
 	}))
-	require.NoError(t, repo.SetSpeechService(t.Context(), transcripts.SpeechService{URL: "https://speech.example.com/v1", Model: "m", UpdatedBy: "u-bob", UpdatedAt: now},
+	require.NoError(t, repo.SetSpeechService(t.Context(), transcripts.SpeechService{Settings: modelservice.Settings{URL: "https://speech.example.com/v1", Model: "m"}, UpdatedBy: "u-bob", UpdatedAt: now},
 		eventbus.OutboxEvent{ID: "e-3", Topic: transcripts.TopicSpeechChanged, Payload: transcripts.SpeechChangedEvent{Set: true, ChangedBy: "u-bob", ChangedAt: now}}))
 	bobs.waitFor(t, transcripts.TopicSpeechChanged)
 	c.settle(t)

@@ -7,7 +7,8 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { followEach, type Live, type LiveFollower } from "@/lib/live";
-import type { CallNotesState, SpeechService, SpeechServiceInput, Transcript, TranscriptReading } from "@/models/CallNotes";
+import type { CallNotesState, Transcript, TranscriptReading } from "@/models/CallNotes";
+import { modelServicePatch, type ModelService, type ModelServicePatch } from "@/models/ModelService";
 
 export const getCallNotesKey = "callNotes";
 export const getTranscriptsKey = "transcripts";
@@ -106,13 +107,13 @@ export const useDeleteTranscript = (id: string) => {
 export const useSpeechService = () =>
   useQuery({
     queryKey: [getSpeechServiceKey],
-    queryFn: async () => (await api.get<SpeechService>("/api/instance/speech-service")).data,
+    queryFn: async () => (await api.get<ModelService>("/api/instance/speech-service")).data,
   });
 
 export const useSaveSpeechService = () => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("instance:write", async (input: SpeechServiceInput) => (await api.put<SpeechService>("/api/instance/speech-service", input)).data),
+    mutationFn: requires("instance:write", async (patch: ModelServicePatch) => (await api.put<ModelService>("/api/instance/speech-service", patch)).data),
     onSuccess: (data) => client.setQueryData([getSpeechServiceKey], data),
   });
 };
@@ -129,11 +130,11 @@ export const useRemoveSpeechService = () => {
   });
 };
 
+// Sends a second of silence to the address as typed; nothing is saved.
 export const useTestSpeechService = () =>
-  useMutation({
-    mutationFn: requires("instance:write", async (input: SpeechServiceInput) => api.post("/api/instance/speech-service/test", input)),
-    onSuccess: () => toast.success("It answered with text"),
-    onError: (error) => toast.error(errorMessage(error)),
+  requires("instance:write", async (_check: string, data: Record<string, string>) => {
+    const { took_ms: took } = (await api.post<{ took_ms: number }>("/api/instance/speech-service/test", modelServicePatch(data))).data;
+    return `Answered in ${took} ms`;
   });
 
 interface CallNotesFrame {
