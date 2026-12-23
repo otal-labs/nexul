@@ -250,7 +250,7 @@ type Reporter struct {
 	Login          string `json:"login,omitempty"`
 	AutomationID   string `json:"automation_id,omitempty"`
 	AutomationName string `json:"automation_name,omitempty"`
-	Source         string `json:"source,omitempty" jsonschema:"The tool an imported ticket came from, such as github, or the unverified sender of a mailed one."`
+	Source         string `json:"source,omitempty" jsonschema:"The tool an imported ticket came from, such as github, the unverified sender of a mailed one, or crash-report."`
 }
 
 // Imported reports whether an import filed the ticket.

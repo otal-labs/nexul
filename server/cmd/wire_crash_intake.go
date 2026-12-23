@@ -168,6 +168,10 @@ func (d crashIntakeDesk) File(ctx context.Context, bug crashintake.Bug) (string,
 	if bug.High {
 		opt.Priority = tickets.PriorityHigh
 	}
+	// An error group's ticket is told by its reporter already; every other bug is a report somebody sent.
+	if bug.Reporter == "" {
+		opt.Source = crashintake.ReportSource
+	}
 	if bug.Reporter != "" {
 		opt.Reporter = &tickets.Reporter{Kind: tickets.ActorKindAutomation, AutomationName: bug.Reporter}
 	}

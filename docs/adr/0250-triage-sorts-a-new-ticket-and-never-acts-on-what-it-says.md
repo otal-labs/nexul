@@ -55,11 +55,15 @@ held to a narrowed toolset (ADR 0228) starts no auto play by anything it writes,
   | Ticket | Text from outside | Later moments |
   |---|---|---|
   | Error tracking's | the exception, from whoever holds the DSN | a stranger's (ADR 0226) |
-  | A crash report the Crash intake automation files | the whole report, from whoever holds the bot's address | a stranger's, told by the message it is linked to (ADR 0262) or, filed by the automation's first version, by its fingerprint line |
+  | A crash report the Crash intake automation files | the whole report, from whoever holds the bot's address | a stranger's, told by the source kept as it was filed (`reporter_source`), whoever filed it |
   | A crash | none: service, stack and machine names, exit code, commit and branch, the team's own runbooks | as any ticket |
   | An error rate | none: counts and percentages | as any ticket |
   | A failed check | none: its label, its hostname and a status code, never an answer's text | as any ticket |
   | A campaign's, a pushed secret's | none: names, a rule, a commit | as any ticket |
+
+  What tells a crash report's ticket has to outlast an edit of it, so it is never its text. One filed before the source was
+  kept is told by the shipped automation's id. Only one filed before that by an automation of the workspace's own has
+  nothing else than its fingerprint line, which an edit can remove.
 
   A new field on one of the last four that carries what a request, a log line or a visitor said makes its ticket a
   stranger's, so it belongs in `strangerBase`.
