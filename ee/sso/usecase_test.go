@@ -449,10 +449,10 @@ func TestUpdate_AJoinRoleTheCallerCouldNotGive_IsRefused(t *testing.T) {
 		return fmt.Errorf("%w: a rule of this role allows machines:see on a machine", apperrs.ErrForbidden)
 	}
 
-	_, err := h.svc.Update(asActor(t), patch(map[string]any{"join_role_id": "ops"}))
+	_, err := h.svc.Update(identitytest.OwnDevice(asActor(t)), patch(map[string]any{"join_role_id": "ops"}))
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	assert.Equal(t, "member", h.repo.st.JoinRoleID)
-	_, err = h.svc.Update(asActor(t), patch(map[string]any{"display_name": "Acme"}))
+	_, err = h.svc.Update(identitytest.OwnDevice(asActor(t)), patch(map[string]any{"display_name": "Acme"}))
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ops"}, asked)
 }
