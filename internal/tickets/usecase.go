@@ -1578,10 +1578,14 @@ func (s *Service) changeBranch(ctx context.Context, id, doing string, l BranchLi
 	if strings.TrimSpace(l.Owner) == "" || strings.TrimSpace(l.Repo) == "" || strings.TrimSpace(l.Branch) == "" {
 		return fmt.Errorf("%w: branch link is incomplete", apperrs.ErrInvalid)
 	}
-	if _, err := s.load(ctx, id, permissions.TicketsWrite); err != nil {
+	t, err := s.load(ctx, id, permissions.TicketsWrite)
+	if err != nil {
 		return fmt.Errorf("%s ticket %s: %w", doing, id, err)
 	}
 	if err := write(ctx, id, l); err != nil {
+		return fmt.Errorf("%s ticket %s: %w", doing, id, err)
+	}
+	if err := s.announceEvidence(ctx, t); err != nil {
 		return fmt.Errorf("%s ticket %s: %w", doing, id, err)
 	}
 	return nil

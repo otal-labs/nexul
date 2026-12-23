@@ -28,7 +28,7 @@ import { useFetchShipped } from "@/hooks/ShippedHooks";
 import { useFetchStack, useFetchStackDeployHistory, useFetchStackDeploys } from "@/hooks/StackHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchTeam } from "@/hooks/TeamHooks";
-import { useFetchTicket, useFetchTicketsByProject } from "@/hooks/TicketHooks";
+import { useFetchTicket, useFetchTicketLinks, useFetchTicketsByProject } from "@/hooks/TicketHooks";
 import { useFetchStackJobRuns, useFetchStackJobs } from "@/hooks/StackJobHooks";
 import { useFetchLane } from "@/hooks/TicketLaneHooks";
 import { useFetchBlockers, useFetchTicketLinkSet } from "@/hooks/TicketLinkHooks";
@@ -435,6 +435,18 @@ describe("requests a live frame sends", () => {
       "/api/tickets/lanes?project_id=p-1&lane=needs_you&limit=100",
       "/api/tickets/lanes?workspace_id=ws-1&lane=working&limit=5",
     ]);
+  });
+
+  it("shows a pull request or branch linked to the ticket that is open, and reads nothing for another cause", async () => {
+    const { requestsAfter } = await mountLive(
+      view(() => {
+        useFetchTicketLinks("t-9");
+        useFetchTicketLinks("t-8");
+      }),
+      respond,
+    );
+    expect(await requestsAfter("ticket.evidence_changed", { ticket_id: "t-9", project_id: "p-2", cause: "link" })).toEqual(["/api/tickets/t-9/links"]);
+    expect(await requestsAfter("ticket.evidence_changed", { ticket_id: "t-9", project_id: "p-2", cause: "checks" })).toEqual([]);
   });
 
   it("refetches only the frame's stack's jobs and runs when a job's run starts or ends", async () => {
