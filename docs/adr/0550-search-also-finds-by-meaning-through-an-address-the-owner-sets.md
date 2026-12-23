@@ -57,7 +57,7 @@ Reading and comparing 40,000 vectors alone, by the size of a vector at one byte 
 So a vector keeps its first **768** numbers, one byte each, and a longer one is cut. Models trained to be cut lose little;
 an old one that was not loses some quality, never correctness. An item has at most **16** vectors of 1,500 characters, and
 the index holds **50,000**; what is past either limit is found by its words, and the card says when the index is full. In a full index an item whose text changes keeps its room,
-ahead of the items that never had one.
+ahead of the items that never had one, and gets more only from what is left: its text past that is found by its words.
 Tests hold all three numbers; raising one needs this measurement again.
 
 ## Considered Options

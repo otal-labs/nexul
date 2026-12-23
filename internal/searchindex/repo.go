@@ -25,7 +25,7 @@ type Repo interface {
 	NextDue(ctx context.Context, full bool) (at time.Time, ok bool, err error)
 	// Store keeps the vectors of the items whose text is still what was sent, while generation is still the setting's.
 	Store(ctx context.Context, generation string, items []Item) error
-	// Refuse sets an item aside until its text or the setting changes; one whose text changed already stays queued.
+	// Refuse sets an item aside until its text or the setting changes, and gives up the room kept for it; one whose text changed already stays queued.
 	Refuse(ctx context.Context, generation string, item Item, why string) error
 	// SetProblem records why the address failed, or with an empty problem that it answers; false when it said so already.
 	SetProblem(ctx context.Context, generation, problem string) (bool, error)
