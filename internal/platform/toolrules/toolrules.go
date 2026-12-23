@@ -106,8 +106,8 @@ func Check(rules []Rule, c Call) (*Rule, error) {
 	if err := json.Unmarshal(c.Input, &input); err != nil || input == nil {
 		return nil, errors.Join(errors.New("the tool's input is not an object"), err)
 	}
-	for _, key := range pathKeys {
-		if name := text(input[key]); name != "" {
+	for _, key := range slices.Sorted(maps.Keys(input)) {
+		if name := text(input[key]); name != "" && named(pathKeys, key) {
 			if r := c.breaksPath(rules, c.absolute(name, c.Cwd)); r != nil {
 				return r, nil
 			}
@@ -128,6 +128,11 @@ func Check(rules []Rule, c Call) (*Rule, error) {
 // commandKeys are the inputs a tool takes a command to run in. workspace_list's try_command runs none: it asks these rules.
 var commandKeys = []string{"command", "build_command", "start_command"}
 
+// named is whether key is one of keys in any case, as Go's JSON reads a field: a tool may take Command for its command.
+func named(keys []string, key string) bool {
+	return slices.ContainsFunc(keys, func(k string) bool { return strings.EqualFold(k, key) })
+}
+
 // commandsIn adds every command in a tool's input to found, in the order of the field names.
 func commandsIn(input any, found []string) []string {
 	if list, ok := input.([]any); ok {
@@ -137,7 +142,7 @@ func commandsIn(input any, found []string) []string {
 	}
 	fields, _ := input.(map[string]any)
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
-		if !slices.Contains(commandKeys, name) {
+		if !named(commandKeys, name) {
 			found = commandsIn(fields[name], found)
 			continue
 		}

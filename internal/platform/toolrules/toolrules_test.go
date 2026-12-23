@@ -193,6 +193,12 @@ func TestCheck_ReadsACommandWhereverTheToolTakesIt(t *testing.T) {
 		`{"build_source":{"railpack":{"start_command":"rm -rf /data; node ."}}}`:                  "r1",
 		`{"steps":[{"command":"date"},{"command":"rm -rf /data"}]}`:                               "r1",
 		`{"id":"s1","job":{"name":"rm -rf","command":"date"}}`:                                    "",
+		`{"id":"s1","job":{"Command":"rm -rf /data"}}`:                                            "r1",
+		`{"COMMAND":"rm -rf /data"}`:                                                              "r1",
+		`{"command":"date","Command":"rm -rf /data"}`:                                             "r1",
+		`{"job":{"COMMAND":"date","command":"rm -rf /data"}}`:                                     "r1",
+		`{"File_Path":"/work/.env"}`:                                                              "r2",
+		`{"id":"w1","Try_Command":"rm -rf /"}`:                                                    "",
 		`{"id":"w1","try_command":"rm -rf /"}`:                                                    "",
 		`{"title":"How to rm -rf","body":"{\"command\":\"rm -rf /\"}"}`:                           "",
 	} {
