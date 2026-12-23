@@ -26,7 +26,7 @@ export const AccessSetupView = ({ grid }: AccessSetupViewProps) => {
   const wsPath = useWorkspacePath();
   const draft = useAccessDraft(grid);
   const save = useSaveAccessGrid(grid.workspace_id);
-  useLeaveGuard(draft.projectChanges.length + draft.channelChanges.length > 0, wsPath("/access"), useAccessDraftStore.getState().clear);
+  useLeaveGuard(draft.projectChanges.length + draft.channelChanges.length > 0, (next) => next.pathname.startsWith(wsPath("/access")), useAccessDraftStore.getState().clear);
 
   const finish = async () => {
     await save.mutateAsync({ projects: draft.projectChanges, channels: draft.channelChanges, finish: true });

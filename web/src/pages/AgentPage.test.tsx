@@ -404,6 +404,26 @@ describe("a row unfolded in place", () => {
     expect(router.state.location.search).toBe("");
   });
 
+  it("asks before another row takes away what was typed into a play, and keeps it when told to", async () => {
+    const user = userEvent.setup();
+    serve({ plays: [play(), play({ id: "play-split", label: "Split with AI" })] });
+    const router = renderAgentPage("/acme/agent/ticket?open=play-fix");
+    const words = await screen.findByRole("textbox", { name: "Instructions" });
+    await user.type(words, " Then tell Alice.");
+    const leaving = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: /Split with AI/ }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Discard changes?" })).getByRole("button", { name: "Cancel" }));
+    expect(router.state.location.search).toBe("?open=play-fix");
+    expect(words).toHaveValue("Read the ticket.\nOpen a PR. Then tell Alice.");
+
+    await user.click(screen.getByRole("button", { name: /Split with AI/ }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Discard changes?" })).getByRole("button", { name: "Discard changes" }));
+    expect(await screen.findByRole("group", { name: "Edit Split with AI" })).toBeInTheDocument();
+  });
+
   it("asks before a rename that breaks automations calling the old name: Cancel keeps the old name, Rename anyway saves", async () => {
     const user = userEvent.setup();
     serve({ plays: [play()], renameImpact: { count: 2, automations: ["Deploy notifier", "Nightly triage"] } });

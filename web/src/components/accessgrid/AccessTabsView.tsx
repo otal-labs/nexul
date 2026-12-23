@@ -24,7 +24,7 @@ export const AccessTabsView = ({ grid, owner }: AccessTabsViewProps) => {
   const canWriteMembers = useHasPermission("members:write");
   const wsPath = useWorkspacePath();
   const draft = useAccessDraft(grid);
-  useLeaveGuard(draft.projectChanges.length + draft.channelChanges.length > 0, wsPath("/access"), useAccessDraftStore.getState().clear);
+  useLeaveGuard(draft.projectChanges.length + draft.channelChanges.length > 0, (next) => next.pathname.startsWith(wsPath("/access")), useAccessDraftStore.getState().clear);
   const facts = [
     // A count of zero says nothing, so it drops out of the line.
     grid.projects.length > 0 && countLabel(grid.projects.length, "project", "projects"),

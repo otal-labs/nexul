@@ -24,6 +24,7 @@ import { playLabelError, useUpdatePlay } from "@/hooks/PlayHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useConfirmPlayRename } from "@/hooks/useConfirmPlayRename";
 import { useEntityActions } from "@/hooks/useEntityActions";
+import { useRowLeaveGuard } from "@/hooks/useLeaveGuard";
 import { usePlayMenu } from "@/hooks/usePlayMenu";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { changesBetween } from "@/lib/changes";
@@ -75,6 +76,7 @@ const PlayProjectsPicker = ({ excluded, onChange, disabled }: PlayProjectsPicker
 };
 
 const STAGE_OPTIONS = PLAY_STAGES.map((stage) => ({ value: stage, label: PLAY_STAGE_LABELS[stage] }));
+const DISCARD_MESSAGE = "Your changes to this play will be lost.";
 const REPOSITORY_OPTIONS = PLAY_REPOSITORIES.map((repository) => ({ value: repository, label: PLAY_REPOSITORY_LABELS[repository] }));
 
 interface PlayEditorProps {
@@ -99,6 +101,8 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
   const opened = formState.defaultValues?.instructions;
   const instructionsBehind = !!formState.dirtyFields.instructions && play.instructions !== opened && play.instructions !== watch("instructions");
 
+  const close = useRowLeaveGuard(formState.isDirty, play.id, DISCARD_MESSAGE, onClose);
+
   const save = form.handleSubmit(async (data) => {
     // The route replaces the whole play, so what this person left alone goes as it is now, not as it was on opening.
     const input = { ...playToFormData(play), ...changesBetween(formState.defaultValues as SavePlayFormData, data) };
@@ -108,7 +112,7 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
     }
     try {
       await update.mutateAsync({ playId: play.id, input });
-      onClose();
+      close();
     } catch (error) {
       const taken = playLabelError(error);
       if (taken) setError("label", { type: "server", message: taken }, { shouldFocus: true });
@@ -155,7 +159,7 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
       <ComposerSection title="Needs">
         <PlayNeedsField control={control} bare />
       </ComposerSection>
-      <EditorFooter dirty={formState.isDirty} discard="Your changes to this play will be lost." onClose={onClose} saving={update.isPending} onSave={write.state === "live" ? () => void save() : undefined}>
+      <EditorFooter dirty={formState.isDirty} discard={DISCARD_MESSAGE} onClose={close} saving={update.isPending} onSave={write.state === "live" ? () => void save() : undefined}>
         {onDelete && (
           <ActionButton permission="plays:delete" verb="delete plays" type="button" variant="ghost" liveClassName="text-destructive hover:text-destructive" onClick={onDelete}>
             Delete

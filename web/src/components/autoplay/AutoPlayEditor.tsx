@@ -1,5 +1,4 @@
 import { FormProvider, useForm } from "react-hook-form";
-import { useLocation } from "react-router";
 import { useState } from "react";
 
 import { subjectOf } from "@nexul/client-core/autoPlayText";
@@ -19,10 +18,11 @@ import { SweepDigestView } from "@/components/sweep/SweepDigestView";
 import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
-import { useLeaveGuard } from "@/hooks/useLeaveGuard";
+import { useRowLeaveGuard } from "@/hooks/useLeaveGuard";
 import { useCreateAutoPlay, useDeleteAutoPlay, useDryRunAutoPlay, useUpdateAutoPlay } from "@/hooks/PlayHooks";
 import { useFetchLastSweeps } from "@/hooks/SweepHooks";
 import { changesBetween } from "@/lib/changes";
+import { newAutoPlayRow } from "@/models/Agent";
 import { newDraft, toDraft, toSaveRequest, type AutoPlay, type AutoPlayDraft } from "@/models/AutoPlay";
 import type { Play } from "@/models/Play";
 import { countsPhrase, inSentence, type Sweep } from "@/models/Schedule";
@@ -80,7 +80,6 @@ export const AutoPlayEditor = ({ play, autoPlay, onClose }: AutoPlayEditorProps)
     disabled: !canWrite,
   });
   const { isDirty } = form.formState;
-  const { pathname } = useLocation();
   const { open: confirm } = useConfirmationDialog();
   const create = useCreateAutoPlay(play.workspace_id, play.id);
   const update = useUpdateAutoPlay(play.workspace_id, play.id);
@@ -94,13 +93,13 @@ export const AutoPlayEditor = ({ play, autoPlay, onClose }: AutoPlayEditorProps)
   };
   const test = () => dryRun.mutate({ id: autoPlay?.id ?? null, input: input() });
 
-  useLeaveGuard(isDirty, pathname, () => undefined, DISCARD_MESSAGE);
+  const close = useRowLeaveGuard(isDirty, autoPlay?.id ?? newAutoPlayRow(play.id), DISCARD_MESSAGE, onClose);
 
   const save = useLatestCallback(async () => {
     try {
       if (autoPlay) await update.mutateAsync({ id: autoPlay.id, input: { ...input(), enabled: autoPlay.enabled } });
       if (!autoPlay) await create.mutateAsync(input());
-      onClose();
+      close();
     } catch {
       // The hook toasts why the server refused; the editor stays open with the edits.
     }
@@ -113,7 +112,7 @@ export const AutoPlayEditor = ({ play, autoPlay, onClose }: AutoPlayEditorProps)
       message: "The play stops starting itself at this moment. Runs it already started keep their trails.",
       confirmLabel: "Delete auto play",
     });
-    if (ok) remove.mutate(autoPlay.id, { onSuccess: onClose });
+    if (ok) remove.mutate(autoPlay.id, { onSuccess: close });
   });
 
   return (
@@ -135,7 +134,7 @@ export const AutoPlayEditor = ({ play, autoPlay, onClose }: AutoPlayEditorProps)
         <EditorFooter
           dirty={isDirty}
           discard={DISCARD_MESSAGE}
-          onClose={onClose}
+          onClose={close}
           cancelLabel={canWrite ? "Cancel" : "Close"}
           saving={create.isPending || update.isPending}
           onSave={canWrite ? () => void save() : undefined}

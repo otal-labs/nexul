@@ -2,7 +2,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { ContextAwareConfirmation } from "react-confirm";
-import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
@@ -18,6 +17,7 @@ import type { Project } from "@/models/Project";
 import type { BoardStatus } from "@/models/Status";
 import type { Workspace } from "@/models/Workspace";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { InDataRouter } from "@/test/InDataRouter";
 import { ticketCounts } from "@/test/ticketCounts";
 import { asOwner } from "@/test/viewer";
 
@@ -111,10 +111,10 @@ const renamedWhileOpen = async ({ form, open }: Pick<EditForm, "form" | "open">)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const page = (recordName: string) => (
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <InDataRouter>
         <ContextAwareConfirmation.ConfirmationRoot />
         {form(recordName)}
-      </MemoryRouter>
+      </InDataRouter>
     </QueryClientProvider>
   );
   const { rerender } = render(page("Mine"));
@@ -163,9 +163,9 @@ describe("a form over a record someone else renames while it is open", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const page = (instructions: string) => (
       <QueryClientProvider client={client}>
-        <MemoryRouter>
+        <InDataRouter>
           <PlayEditor play={{ ...play("Mine"), instructions }} onClose={vi.fn()} onHistory={vi.fn()} />
-        </MemoryRouter>
+        </InDataRouter>
       </QueryClientProvider>
     );
     const { rerender } = render(page("Fix it"));
