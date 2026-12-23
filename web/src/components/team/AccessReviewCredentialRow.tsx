@@ -34,7 +34,7 @@ export const AccessReviewCredentialRow = ({ credential: c }: { credential: Acces
       <span className="flex w-36 shrink-0 justify-end">
         {"path" in removal && (
           <Button asChild variant="outline" size="sm">
-            <Link to={workspacePath(c.workspace_slug, removal.path)} aria-label={`${removal.label}: ${name}`}>
+            <Link to={c.workspace_slug ? workspacePath(c.workspace_slug, removal.path) : removal.path} aria-label={`${removal.label}: ${name}`}>
               {removal.label}
             </Link>
           </Button>

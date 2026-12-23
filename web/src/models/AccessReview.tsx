@@ -73,7 +73,8 @@ export const credentialKindLabel: Record<AccessReviewCredentialKind, string> = {
   stack_token: "Stack token",
 };
 
-// Where each kind is removed today, inside its workspace; the two with no page of their own say how instead.
+// Where each kind is removed today, inside its workspace or for an integration in the instance's settings; a calendar
+// feed, which only its owner sees, says how instead.
 export const credentialRemoval = (c: AccessReviewCredential): { path: string; label: string } | { note: string } => {
   switch (c.kind) {
     case "automation_token":
@@ -95,6 +96,6 @@ export const credentialRemoval = (c: AccessReviewCredential): { path: string; la
     case "calendar_feed":
       return { note: "Its owner turns it off" };
     case "integration_token":
-      return { note: "Revoked over the API" };
+      return { path: "/settings/connectors/integrations", label: "Open integrations" };
   }
 };
