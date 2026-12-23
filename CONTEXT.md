@@ -1295,6 +1295,16 @@ in Nexul's database.
 _Avoid_: Service logs, server logs (only one of its sources), audit log
 (that records changes)
 
+**Image scan**:
+A look at the images a stack runs against the public list of known vulnerabilities, made on the stack's own machine once a day
+and after its deploys while the instance has scans on. It never stops a deploy.
+_Avoid_: Security audit, SBOM
+
+**Finding**:
+One known vulnerability of one package in one image of a stack, the same one across scans and deploys. A person may accept it
+with a reason, which takes it off the list until someone takes that back.
+_Avoid_: Alert, issue (that is a git host's)
+
 **Stack root**:
 The directory on a machine under which every stack's persistent checkout
 lives, at `stacks/<slug>/repo` beneath it. Set by the runner that creates the

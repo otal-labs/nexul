@@ -18,6 +18,8 @@ export const NotificationKind = {
   ServiceRecovered: "service.container_recovered",
   ErrorRateCrossed: "stack.error_rate_crossed",
   ErrorRateRecovered: "stack.error_rate_recovered",
+  // A stack's scan found critical vulnerabilities with a fix that no earlier scan told of.
+  VulnerabilitiesFound: "stack.scan_completed",
   CheckFailed: "stack.check_failed",
   CheckRecovered: "stack.check_recovered",
   CertificateExpiring: "stack.check_certificate_expiring",

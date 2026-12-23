@@ -50,7 +50,7 @@ stack_create: build_source.branch build_source.compose_path build_source.dockerf
 stack_delete: id
 stack_deploy: id image ref retry rollback
 stack_sync: export project_id
-stack_update: add_runbook_doc_ids crash_notice_bot_id crash_notice_conversation_id crash_tickets end_nexul_access error_rate.enabled error_rate.min_requests error_rate.minutes error_rate.percent id name ownership.codeowners ownership.owner ownership.owner_role ownership.rules remove_check_id remove_job_id remove_runbook_doc_ids wake watching
+stack_update: add_runbook_doc_ids crash_notice_bot_id crash_notice_conversation_id crash_tickets end_nexul_access error_rate.enabled error_rate.min_requests error_rate.minutes error_rate.percent id name ownership.codeowners ownership.owner ownership.owner_role ownership.rules remove_check_id remove_job_id remove_runbook_doc_ids scan wake watching
 template_update: body clone_from.project_id clone_from.scope clone_from.workspace_id delete key project_id reset scope workspace_id
 ticket_create: blocker_ids body category_id developer doc_id feedback message_id origin_id origin_unknown parent_id priority project_id quote tester tickets title type_id
 ticket_delete: id workspace

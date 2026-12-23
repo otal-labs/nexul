@@ -213,6 +213,7 @@ DELETE /api/instance/branding live instance.branding_changed
 PATCH /api/instance/branding live instance.branding_changed
 DELETE /api/instance/branding/logo live instance.branding_changed
 PUT /api/instance/branding/logo live instance.branding_changed
+PUT /api/instance/image-scans live instance.image_scans_changed
 DELETE /api/instance/license live instance.license_changed
 PUT /api/instance/license live instance.license_changed
 PUT /api/instance/license/auto-refresh live instance.license_auto_refresh_changed
@@ -430,6 +431,8 @@ DELETE /api/stacks/{id}/episodes/{episode_id}/acknowledgement live stack.episode
 PUT /api/stacks/{id}/episodes/{episode_id}/acknowledgement live stack.episode_acknowledged
 POST /api/stacks/{id}/episodes/{episode_id}/retrospective live stack.episode_retrospective_written
 PUT /api/stacks/{id}/errors live error.group_updated
+DELETE /api/stacks/{id}/findings/{finding_id}/acceptance live stack.findings_changed
+PUT /api/stacks/{id}/findings/{finding_id}/acceptance live stack.findings_changed
 POST /api/stacks/{id}/jobs live stack.jobs_changed
 DELETE /api/stacks/{id}/jobs/{job_id} live stack.jobs_changed
 PATCH /api/stacks/{id}/jobs/{job_id} live stack.jobs_changed
@@ -441,6 +444,7 @@ POST /api/stacks/{id}/rollback gap a new deploy is not in an open history until 
 DELETE /api/stacks/{id}/runbooks/{doc_id} live stack.runbooks_changed
 PUT /api/stacks/{id}/runbooks/{doc_id} live stack.runbooks_changed
 POST /api/stacks/{id}/services/{name}/terminals silent the terminal's own stream shows it
+POST /api/stacks/{id}/scan live stack.findings_changed
 POST /api/stacks/{id}/wake live stack.woke stack.wake_failed
 DELETE /api/stacks/{id}/watchers/me gap the person's other tabs keep the old watch switch
 PUT /api/stacks/{id}/watchers/me gap the person's other tabs keep the old watch switch

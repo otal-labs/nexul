@@ -53,7 +53,7 @@ func main() {
 	}
 
 	managers := openManagers(cfg, logger)
-	execCfg := runner.ExecutorConfig{GitToken: cfg.GitToken, StackRoot: cfg.StackRoot, Ctl: cfg.Ctl, UnfinishedBuilds: cfg.UnfinishedBuildsDir()}
+	execCfg := runner.ExecutorConfig{GitToken: cfg.GitToken, StackRoot: cfg.StackRoot, Ctl: cfg.Ctl, UnfinishedBuilds: cfg.UnfinishedBuildsDir(), StateDir: cfg.StateDir()}
 	var secretCheck *runner.SecretCheck
 	if cfg.Mode != runner.ModePersonal {
 		execCfg.Fingerprints = runner.NewFingerprints(cfg.StateDir())
@@ -65,6 +65,9 @@ func main() {
 	executor := runner.NewShellExecutor(nil, execCfg, logger)
 	executor.FinishSwaps(ctx)
 	executor.FinishBuilds(ctx)
+	if cfg.Mode != runner.ModePersonal {
+		executor.FinishScan(ctx)
+	}
 	client := runner.NewClient(runner.ClientConfig{
 		URL:               cfg.WSURL(),
 		Credential:        cfg.Credential,

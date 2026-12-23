@@ -25,6 +25,7 @@ import { StackLiveHero } from "@/components/stack/StackLiveHero";
 import { DEFAULT_STACK_SECTION, isStackSection, StackNav, type StackSection } from "@/components/stack/StackNav";
 import { StackWaitingPushNotice } from "@/components/stack/StackWaitingPushNotice";
 import { StackTabs, type StackTab } from "@/components/stack/StackTabs";
+import { StackVulnerabilitiesSection } from "@/components/stack/StackVulnerabilitiesSection";
 import { SettingsShell } from "@/components/settings/SettingsShell";
 import { useAreaAccess, useHasInstancePermission } from "@/hooks/AccessHooks";
 import { useFetchStackDatabase } from "@/hooks/StackDatabaseHooks";
@@ -99,6 +100,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
           {tab === "deploys" && <DeployHistorySection stackId={stack.id} lastHealthy={lastHealthy} />}
           {tab === "jobs" && services && <StackJobsSection stack={stack} services={services.map((c) => c.name)} />}
           {tab === "database" && database && <StackDatabaseSection stack={stack} database={database} />}
+          {tab === "vulnerabilities" && <StackVulnerabilitiesSection stack={stack} />}
           {tab === "logs" && <StackLogsSection stackId={stack.id} service={service} />}
           {tab === "errors" && <StackErrorsSection stack={stack} />}
           {tab === "settings" && (

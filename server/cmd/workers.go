@@ -65,6 +65,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	svc.deploySvc.SetLogSource(deployLogSourceAdapter{handler: wsHandler})
 	svc.deploySvc.SetJobs(store.StackJobs, stackJobRunner{handler: wsHandler})
 	svc.deploySvc.SetDatabases(ctx, store.StackDatabases, databaseRunner{wsHandler}, svc.backupsSvc)
+	svc.deploySvc.SetScans(store.StackScans, imageScanner{wsHandler})
 	svc.deploySvc.SetMachineOnline(wsHandler.MachineOnline)
 	svc.repositorySvc.SetPlanner(buildPlanner{access: svc.accessSvc, git: svc.gitRouter, runners: wsHandler})
 	wireCopyRoutes(svc, store, stackSleeper{wsHandler}, cfg.AuthSecret)
@@ -170,6 +171,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	logging.Loop(ctx, logger, "deploySvc.RunChecks", func(ctx context.Context) { svc.deploySvc.RunChecks(ctx, logger) })
 	logging.Loop(ctx, logger, "deploySvc.RunJobs", func(ctx context.Context) { svc.deploySvc.RunJobs(ctx, logger) })
 	logging.Loop(ctx, logger, "deploySvc.RunDatabaseBackups", func(ctx context.Context) { svc.deploySvc.RunDatabaseBackups(ctx, logger) })
+	logging.Loop(ctx, logger, "deploySvc.RunScans", func(ctx context.Context) { svc.deploySvc.RunScans(ctx, logger) })
 	logging.Loop(ctx, logger, "deploySvc.RunPages", func(ctx context.Context) {
 		svc.deploySvc.RunPages(ctx, store.CommitsTo(storage.PageWrites...).Next, logger)
 	})

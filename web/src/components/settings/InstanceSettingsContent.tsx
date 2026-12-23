@@ -4,6 +4,7 @@ import { TunnelsSection } from "@/components/dns/TunnelsSection";
 import { BackupsSection } from "@/components/backups/BackupsSection";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
+import { ImageScansSection } from "@/components/settings/ImageScansSection";
 import { PlayTracesSection } from "@/components/settings/PlayTracesSection";
 import { PrivateNetworkTargetsSection } from "@/components/settings/PrivateNetworkTargetsSection";
 import { AuditChainSection } from "@/components/settings/AuditChainSection";
@@ -58,6 +59,7 @@ const InstancePanel = () => {
           <AuditLogSection />
           {readsAudit && <AuditChainSection />}
           <BackupsSection />
+          <ImageScansSection />
           <PlayTracesSection />
           {owner && <PrivateNetworkTargetsSection />}
           <FailedEventsSection />

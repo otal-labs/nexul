@@ -126,9 +126,9 @@ var toolRules = map[string]ToolRule{
 	"instance_upgrade": {Class: Always, Why: "replaces the server's own code."},
 	"instance_update": {Class: Mapped,
 		Why: "single sign-on and SAML let the provider the agent names sign in as an account; mail and the audit stream send to an outside server; " +
-			"branding styles every page, approval cards included; the license calls home.",
+			"branding styles every page, approval cards included; the license calls home; image scans take disk and bandwidth of every machine, and off hides what they found.",
 		RefusedWith: []string{"sso", "saml", "email", "audit", "backups"},
-		AskedWith:   []string{"branding", "license_key", "license_auto_refresh"}},
+		AskedWith:   []string{"branding", "license_key", "license_auto_refresh", "image_scans"}},
 	"host_create": {Class: Refused, Why: "returns a host's enrollment credential."},
 	"host_delete": {Class: Plain},
 	"dns_record_create": {Class: Mapped, Why: "a record points a name at a server, exposing or redirecting it.",

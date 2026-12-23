@@ -138,6 +138,7 @@ export interface EventPayloads {
   "instance.checks_paused": { "paused_since": string; "hostnames": number; "unreachable": number; };
   "instance.checks_resumed": { "paused_since": string; "hostnames": number; "unreachable": number; };
   "instance.failed_events_changed": { "change": "replayed" | "deleted"; "count": number; "topics": string[]; "actor_id"?: string; };
+  "instance.image_scans_changed": { "enabled": boolean; "changed_by": string; };
   "instance.license_auto_refresh_changed": { "enabled": boolean; "changed_by": string; "changed_at": string; };
   "instance.license_changed": { "licensee": string; "features": string[]; "expires_at"?: string; "removed": boolean; "changed_by": string; "changed_at": string; };
   "instance.play_traces_changed": { "enabled": boolean; "changed_by": string; };
@@ -262,6 +263,7 @@ export interface EventPayloads {
   "stack.episode_unacknowledged": { "project_id"?: string; "stack_id": string; "episode_id": string; "actor_id": string; };
   "stack.error_rate_crossed": { "workspace_id"?: string; "project_id"?: string; "stack_id": string; "stack_name": string; "episode_id": string; "peak_percent": number; "requests": number; "errors": number; "limit_percent": number; "window_minutes": number; "min_requests": number; "started_at": string; "ended_at"?: string; };
   "stack.error_rate_recovered": { "workspace_id"?: string; "project_id"?: string; "stack_id": string; "stack_name": string; "episode_id": string; "peak_percent": number; "requests": number; "errors": number; "limit_percent": number; "window_minutes": number; "min_requests": number; "started_at": string; "ended_at"?: string; };
+  "stack.findings_changed": { "workspace_id": string; "project_id": string; "stack_id": string; };
   "stack.job_failed": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "job_id": string; "job_name": string; "run_id": string; "service": string; "exit_code"?: number; "error"?: string; "started_at": string; "duration_ms": number; };
   "stack.job_succeeded": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "job_id": string; "job_name": string; "run_id": string; "service": string; "exit_code"?: number; "error"?: string; "started_at": string; "duration_ms": number; };
   "stack.jobs_changed": { "workspace_id": string; "project_id": string; "stack_id": string; };
@@ -274,6 +276,7 @@ export interface EventPayloads {
   "stack.ownership_changed": { "project_id": string; "stack_id": string; };
   "stack.rule_failing": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "rule": "owner" | "runbook" | "health_check" | "crash_tickets" | "error_rate" | "status_page"; };
   "stack.runbooks_changed": { "project_id": string; "stack_id": string; };
+  "stack.scan_completed": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "status": "succeeded" | "failed"; "error"?: string; "open": number; "critical": number; "fixable": number; "new_critical": number; "new_critical_ids": string[]; };
   "stack.slept": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "base_stack_id": string; "branch": string; "error"?: string; };
   "stack.stats_sampled": { "machine": string; "stack_ids": string[]; "minute": string; };
   "stack.status_page_changed": { "workspace_id": string; "project_id": string; "public": boolean; "actor_id": string; };
@@ -476,6 +479,7 @@ export const TOPICS: Topic[] = [
   "instance.checks_paused",
   "instance.checks_resumed",
   "instance.failed_events_changed",
+  "instance.image_scans_changed",
   "instance.license_auto_refresh_changed",
   "instance.license_changed",
   "instance.play_traces_changed",
@@ -600,6 +604,7 @@ export const TOPICS: Topic[] = [
   "stack.episode_unacknowledged",
   "stack.error_rate_crossed",
   "stack.error_rate_recovered",
+  "stack.findings_changed",
   "stack.job_failed",
   "stack.job_succeeded",
   "stack.jobs_changed",
@@ -612,6 +617,7 @@ export const TOPICS: Topic[] = [
   "stack.ownership_changed",
   "stack.rule_failing",
   "stack.runbooks_changed",
+  "stack.scan_completed",
   "stack.slept",
   "stack.stats_sampled",
   "stack.status_page_changed",
@@ -812,6 +818,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "instance.checks_paused": {"paused_since":"2026-01-01T00:00:00Z","hostnames":1,"unreachable":1},
   "instance.checks_resumed": {"paused_since":"2026-01-01T00:00:00Z","hostnames":1,"unreachable":1},
   "instance.failed_events_changed": {"change":"replayed","count":1,"topics":["fixture-topics"],"actor_id":"fixture-actor_id"},
+  "instance.image_scans_changed": {"enabled":false,"changed_by":"fixture-changed_by"},
   "instance.license_auto_refresh_changed": {"enabled":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.license_changed": {"licensee":"fixture-licensee","features":["fixture-features"],"expires_at":"2026-01-01T00:00:00Z","removed":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.play_traces_changed": {"enabled":false,"changed_by":"fixture-changed_by"},
@@ -936,6 +943,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "stack.episode_unacknowledged": {"project_id":"fixture-project_id","stack_id":"fixture-stack_id","episode_id":"fixture-episode_id","actor_id":"fixture-actor_id"},
   "stack.error_rate_crossed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","episode_id":"fixture-episode_id","peak_percent":1,"requests":1,"errors":1,"limit_percent":1,"window_minutes":1,"min_requests":1,"started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:00Z"},
   "stack.error_rate_recovered": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","episode_id":"fixture-episode_id","peak_percent":1,"requests":1,"errors":1,"limit_percent":1,"window_minutes":1,"min_requests":1,"started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:00Z"},
+  "stack.findings_changed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id"},
   "stack.job_failed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","job_id":"fixture-job_id","job_name":"fixture-job_name","run_id":"fixture-run_id","service":"fixture-service","exit_code":1,"error":"fixture-error","started_at":"2026-01-01T00:00:00Z","duration_ms":1},
   "stack.job_succeeded": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","job_id":"fixture-job_id","job_name":"fixture-job_name","run_id":"fixture-run_id","service":"fixture-service","exit_code":1,"error":"fixture-error","started_at":"2026-01-01T00:00:00Z","duration_ms":1},
   "stack.jobs_changed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id"},
@@ -948,6 +956,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "stack.ownership_changed": {"project_id":"fixture-project_id","stack_id":"fixture-stack_id"},
   "stack.rule_failing": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","rule":"owner"},
   "stack.runbooks_changed": {"project_id":"fixture-project_id","stack_id":"fixture-stack_id"},
+  "stack.scan_completed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","status":"succeeded","error":"fixture-error","open":1,"critical":1,"fixable":1,"new_critical":1,"new_critical_ids":["fixture-new_critical_ids"]},
   "stack.slept": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","base_stack_id":"fixture-base_stack_id","branch":"fixture-branch","error":"fixture-error"},
   "stack.stats_sampled": {"machine":"fixture-machine","stack_ids":["fixture-stack_ids"],"minute":"2026-01-01T00:00:00Z"},
   "stack.status_page_changed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","public":false,"actor_id":"fixture-actor_id"},

@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/ee/license"
 	"github.com/otal-labs/nexul/ee/sso"
 	"github.com/otal-labs/nexul/internal/backups"
+	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/email"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
@@ -165,7 +166,7 @@ func instanceCallWith(t *testing.T, l LicenseKeeper, s *fakeSSOSettings, b Brand
 
 func instanceCallAll(t *testing.T, d instanceSettingsOf, args string) (instanceSettings, error) {
 	t.Helper()
-	out, err := call(t, t.Context(), InstanceTools(d.l, d.s, d.m, d.b, d.a, fakeEmailSettings{}, d.k, fakePlayTraces{}), "instance_update", args)
+	out, err := call(t, t.Context(), InstanceTools(d.l, d.s, d.m, d.b, d.a, fakeEmailSettings{}, d.k, fakePlayTraces{}, fakeScanSettings{}), "instance_update", args)
 	if err != nil {
 		return instanceSettings{}, err
 	}
@@ -194,7 +195,7 @@ func (r *recordingEmail) SendTest(_ context.Context, to string) error {
 func TestInstanceUpdate_EmailRefusesAPatchAndStillSendsATest(t *testing.T) {
 	t.Parallel()
 	e := &recordingEmail{}
-	tools := InstanceTools(&fakeLicenseKeeper{}, &fakeSSOSettings{}, &fakeSSOSettings{}, &fakeBrandingSettings{}, &fakeAuditSettings{}, e, &fakeBackupSettings{}, fakePlayTraces{})
+	tools := InstanceTools(&fakeLicenseKeeper{}, &fakeSSOSettings{}, &fakeSSOSettings{}, &fakeBrandingSettings{}, &fakeAuditSettings{}, e, &fakeBackupSettings{}, fakePlayTraces{}, fakeScanSettings{})
 	_, err := call(t, t.Context(), tools, "instance_update", `{"email":{"password":"p4ss","enabled":true,"test_to":"alice@example.com","inbound_secret":"s3cret","inbound_enabled":true}}`)
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	assert.Contains(t, err.Error(), "change the mail settings in the web app")
@@ -392,4 +393,14 @@ func TestInstanceUpdate_BackupsBlock_RefusesAPatchAndStartsAndRemovesAlone(t *te
 
 	_, err = instanceCallAll(t, d, `{"backups":{"restore":"nexul-v1.0.0-20260301T020000.db"}}`)
 	require.Error(t, err, "a restore is never an update's side effect")
+}
+
+type fakeScanSettings struct{}
+
+func (fakeScanSettings) ScanSwitch(context.Context) (deploy.ScanSwitch, error) {
+	return deploy.ScanSwitch{}, nil
+}
+
+func (fakeScanSettings) SetScanSwitch(_ context.Context, on bool) (deploy.ScanSwitch, error) {
+	return deploy.ScanSwitch{Enabled: on}, nil
 }

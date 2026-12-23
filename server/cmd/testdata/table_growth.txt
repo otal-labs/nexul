@@ -96,6 +96,7 @@ goal_run_opt_ins one-per # one per person and play
 goal_run_pieces one-per # one per ticket
 goal_run_refusals one-per # one per ticket and person
 goal_runs one-per # one per goal
+image_scan_settings one # settings
 import_items kept # one per record an import read
 imports person # someone adds each one and can delete or archive it
 import_source_ids kept # one per record an import brought in, so the next import of the same source skips it
@@ -204,11 +205,13 @@ stack_database_dumps deleted:DeleteStackDatabaseDump # retention keeps at most 3
 stack_database_restores deleted:DropOldStackDatabaseRestores # the newest 20 of a stack
 stack_databases person # one for each database stack someone backs up, gone with it
 stack_job_runs deleted:PruneStackJobRuns # kept 30 days
+stack_findings deleted:DropOldStackFindings # one per vulnerability a scan keeps, a thousand at most at a time; one gone for 90 days goes with a later scan
 stack_jobs person # someone adds each one and can delete or archive it
 stack_ownership one-per # one per stack
 stack_scorecards one-per # one per stack
 on_call_handovers deleted:DeleteSpentOnCallHandovers # a week goes once it is over
 on_call_rotations one-per # one per project
+stack_scans one-per # one per stack, gone with it
 stack_sleep one-per # one per branch copy, gone with it
 preview_sessions deleted:PruneExpiredPreviewSessions # each one saved drops the ones past twelve hours
 scorecard_campaigns one-per # one per project and scorecard rule

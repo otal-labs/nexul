@@ -68,6 +68,7 @@ import { stackCheckFollower } from "@/hooks/StackCheckHooks";
 import { stackDatabaseFollower } from "@/hooks/StackDatabaseHooks";
 import { stackJobFollower } from "@/hooks/StackJobHooks";
 import { newServiceFollower } from "@/hooks/NewServiceHooks";
+import { stackScanFollower } from "@/hooks/StackScanHooks";
 import { stackSyncFollower } from "@/hooks/StackSyncHooks";
 import { stackFollower } from "@/hooks/StackHooks";
 import { episodeFollower } from "@/hooks/EpisodeHooks";
@@ -209,6 +210,7 @@ const followers: LiveFollower[] = [
   stackCheckFollower,
   stackJobFollower,
   stackDatabaseFollower,
+  stackScanFollower,
   stackSyncFollower,
   newServiceFollower,
   episodeFollower,

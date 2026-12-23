@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/imagescan"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
@@ -132,6 +133,11 @@ const (
 	// it (ADR 0540).
 	FrameBuildPlan    FrameType = "build_plan"
 	FrameBuildPlanned FrameType = "build_planned"
+	// FrameImageScan (server -> runner) looks the images of a stack's containers up in the list of known vulnerabilities (ADR 0545),
+	// answered by FrameImageScanResult; FrameImageScanClear removes the scanner and its list from the machine and has no answer.
+	FrameImageScan       FrameType = "image_scan"
+	FrameImageScanResult FrameType = "image_scan_result"
+	FrameImageScanClear  FrameType = "image_scan_clear"
 	// FrameTerminalOpen (server -> runner) opens a terminal: the runner starts its default shell on a pseudo-terminal and opens
 	// stream id to carry it (ADR 0212), or answers harness_dial_refused.
 	FrameTerminalOpen FrameType = "terminal_open"
@@ -319,6 +325,11 @@ type Frame struct {
 	// StatsWanted on a metrics_wanted asks for Stats, each container's CPU and memory, beside every machine_metrics.
 	StatsWanted bool            `json:"stats_wanted,omitempty"`
 	Stats       []ContainerStat `json:"stats,omitempty"`
+	// ScanContainers names an image_scan's containers. ScanReport is its answer, gzipped JSON of a ScanReport, and Interrupted
+	// that the scan gave way to a deploy and is worth asking for again.
+	ScanContainers []string `json:"scan_containers,omitempty"`
+	ScanReport     []byte   `json:"scan_report,omitempty"`
+	Interrupted    bool     `json:"interrupted,omitempty"`
 	// SecretChanges carries a secrets_changed frame's stacks.
 	SecretChanges []SecretChange `json:"secret_changes,omitempty"`
 	// Shell, Script, Cwd and TimeoutSeconds carry a shell_run: the shell (empty for the computer's default), the command
@@ -491,6 +502,9 @@ var frameValidators = map[FrameType]func(*Frame) error{
 	FrameRunRulesResult:      (*Frame).validateID,
 	FrameDatabaseDump:        (*Frame).validateDatabaseDump,
 	FrameDatabaseDumpResult:  (*Frame).validateID,
+	FrameImageScan:           (*Frame).validateImageScan,
+	FrameImageScanResult:     (*Frame).validateID,
+	FrameImageScanClear:      (*Frame).validateNothing,
 }
 
 // ErrUnknownFrame marks a frame type this build does not know: a newer peer's, to skip rather than end the connection over.
@@ -645,6 +659,13 @@ func (f *Frame) validateDeployID() error {
 func (f *Frame) validateImageBuild() error {
 	if f.ID == "" || f.DeployID == "" || f.Repo == "" || f.Ref == "" {
 		return fmt.Errorf("%w: image_build requires id, deploy_id, repo and ref", apperrs.ErrInvalid)
+	}
+	return nil
+}
+
+func (f *Frame) validateImageScan() error {
+	if f.ID == "" || len(f.ScanContainers) == 0 || len(f.ScanContainers) > imagescan.MaxContainers {
+		return fmt.Errorf("%w: image_scan requires id and 1..%d containers", apperrs.ErrInvalid, imagescan.MaxContainers)
 	}
 	return nil
 }

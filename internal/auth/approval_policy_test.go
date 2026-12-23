@@ -83,6 +83,7 @@ func TestAsksBefore_ATickedToolGatesEveryCallDoingItsWork(t *testing.T) {
 		{"stopping an import is safe", "ticket_delete", "import_run", `{"id":"i","cancel":true}`, false},
 		{"role permissions grant access", "ticket_delete", "role_update", `{"id":"r","permissions":["docs:read"]}`, true},
 		{"branding styles every page", "ticket_delete", "instance_update", `{"branding":{"css":"*{display:none}"}}`, true},
+		{"image scans take disk of every machine", "ticket_delete", "instance_update", `{"image_scans":false}`, true},
 		{"command_run is always asked", "ticket_delete", "command_run", `{"runner_id":"r","command":"docker compose down"}`, true},
 		{"play_run is always asked", "ticket_delete", "play_run", `{"play_id":"p"}`, true},
 		{"permissions are always asked", "ticket_delete", "permission_overwrite_update", `{"actions":["docs:read"]}`, true},

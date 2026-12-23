@@ -1,7 +1,9 @@
 package deploy
 
 import (
+	"context"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -36,3 +38,11 @@ func DatabasesWoken(s *Service) bool {
 
 // WaitForDatabases waits until every dump and restore that was started has ended.
 func WaitForDatabases(s *Service) { s.databases.work.Wait() }
+
+// RunDueScans starts what is due and waits until it has ended.
+func (s *Service) RunDueScans(ctx context.Context) error {
+	var going sync.WaitGroup
+	defer going.Wait()
+	_, err := s.startDueScans(ctx, &going)
+	return err
+}

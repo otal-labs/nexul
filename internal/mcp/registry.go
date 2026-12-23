@@ -81,6 +81,7 @@ type RegistryOptions struct {
 	Email         *email.Service
 	Backups       *backups.Service
 	PlayTraces    *traces.Service
+	ImageScans    *deploy.Service
 	// Hosts adapts each host kind (runner, automations host, machine) to the shared host_create and host_delete tools.
 	Hosts          map[string]composite.HostKind
 	DNS            *dns.Service
@@ -183,7 +184,7 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		stacksync.MCPTools(opts.StackSync),
 		newservice.MCPTools(opts.NewService),
 		runner.MCPTools(opts.Runner),
-		composite.InstanceTools(opts.License, opts.SSO, opts.SSO, opts.Branding, opts.AuditLog, opts.Email, opts.Backups, opts.PlayTraces),
+		composite.InstanceTools(opts.License, opts.SSO, opts.SSO, opts.Branding, opts.AuditLog, opts.Email, opts.Backups, opts.PlayTraces, opts.ImageScans),
 		composite.HostTools(opts.Hosts),
 		gitprovider.MCPTools(opts.Git, opts.ChangeContext, opts.GitGate),
 		repository.MCPTools(opts.Repository),

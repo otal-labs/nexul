@@ -249,6 +249,10 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 		svc.deploySvc.WakeDatabases()
 		return nil
 	}, inprocess.WithoutDedupe())
+	mustSubscribe(ctx, bus, "deploy.scans_wake", runner.TopicRunnerConnected, "", func(context.Context, eventbus.Event) error {
+		svc.deploySvc.WakeScans()
+		return nil
+	}, inprocess.WithoutDedupe())
 	// Or the one that reads the secrets of a stack whose push waits.
 	mustSubscribe(ctx, bus, "deploy.waiting_pushes", runner.TopicRunnerConnected, "", func(ctx context.Context, _ eventbus.Event) error {
 		return svc.deploySvc.DeployWaitingPushes(ctx)
@@ -334,6 +338,7 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	}
 
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicErrorRateCrossed, "", handledBy(svc.notifSvc, workspace.HandleErrorRateCrossed))
+	mustSubscribe(ctx, bus, "notifications", deploy.TopicScanCompleted, "", handledBy(svc.notifSvc, workspace.HandleScanCompleted))
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicErrorRateRecovered, "", handledBy(svc.notifSvc, workspace.HandleErrorRateRecovered))
 
 	for _, topic := range []string{deploy.TopicCheckFailed, deploy.TopicCheckRecovered, deploy.TopicCertificateExpiring, deploy.TopicCheckSwitchedOff} {

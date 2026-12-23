@@ -165,6 +165,11 @@ func (r databaseRunner) Put(ctx context.Context, machine, slug, file, sum string
 	return r.handler.PutDump(ctx, machine, slug, file, sum, size, from)
 }
 
+// imageScanner adapts the runner WS handler to deploy's ImageScanner seam (ADR 0017).
+type imageScanner struct{ *runner.Handler }
+
+func (s imageScanner) Online(machine string) bool { return s.MachineOnline(machine) }
+
 // stackSleeper adapts the runner WS handler to deploy's StackSleeper seam (ADR 0017).
 type stackSleeper struct{ *runner.Handler }
 

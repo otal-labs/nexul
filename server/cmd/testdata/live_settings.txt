@@ -16,6 +16,7 @@ PUT /api/email/preference mail.preference_changed
 PUT /api/instance/audit instance.audit_settings_changed
 PUT /api/instance/backups/settings instance.backup_settings_changed
 PUT /api/instance/license instance.license_changed
+PUT /api/instance/image-scans instance.image_scans_changed
 PUT /api/instance/play-traces instance.play_traces_changed
 PUT /api/instance/private-network-targets open
 PUT /api/instance/saml instance.saml_changed

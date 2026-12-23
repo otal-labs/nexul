@@ -69,8 +69,12 @@ var outsideColumns = map[string]string{
 	"search_index_settings.problem":      "",
 	"stack_database_dumps.says":          `["MARK"]`,
 	"stack_database_restores.says":       `["MARK"]`,
+	"stack_findings.package":             "",
 	"stack_job_runs.error":               "",
 	"stack_job_runs.output":              "",
+	"stack_scans.error":                  "",
+	"stack_scans.images":                 `[{"image":"MARK","error":"MARK"}]`,
+	"stack_scans.list_note":              "",
 	"stack_sleep.wake_error":             "",
 	"stack_syncs.last_error":             "",
 	"ticket_changes.from_value":          "",
@@ -102,6 +106,7 @@ var insideColumns = map[string]string{
 	"stack_database_dumps.bucket_error": "the server's own words",
 	"stack_database_dumps.error":        "the server's own words, and the runner's",
 	"stack_database_restores.error":     "the server's own words, and the runner's",
+	"stack_findings.accepted_reason":    "a member's",
 	"status_page_notes.summary":         "a member's",
 	"ticket_evidence.summary":           "a tester's, a member or their agent",
 	"tool_approvals.reason":             "the server's own words for why it asks",
@@ -126,6 +131,9 @@ func (g *tableGrower) plant() {
 	g.exec(`UPDATE stack_databases SET engine = 'postgres'`)
 	g.exec(`UPDATE deploys SET target = (SELECT name FROM machines WHERE id = ?)`, g.key("machines"))
 	g.exec(`UPDATE stacks SET machine = (SELECT name FROM machines WHERE id = ?) WHERE id = ?`, g.key("machines"), g.key("stacks"))
+	g.exec(`INSERT OR REPLACE INTO image_scan_settings (id, enabled, updated_by, updated_at) VALUES (1, 1, ?, 1)`, uOwner)
+	g.exec(`UPDATE stack_scans SET stack_id = ?`, g.key("stacks"))
+	g.exec(`UPDATE stack_findings SET stack_id = ?, gone = 0, accepted_at = NULL`, g.key("stacks"))
 	g.exec(`UPDATE stack_syncs SET project_id = ?, enabled = 0`, pGeneral)
 	g.exec(`UPDATE stack_crash_tickets SET subject = (SELECT service FROM service_outages LIMIT 1)`)
 	g.exec(`UPDATE ci_reports SET (repository, branch) = (SELECT lower(branch_owner || '/' || branch_repo), branch_name FROM ticket_branch_links LIMIT 1)`)

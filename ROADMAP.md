@@ -849,6 +849,16 @@ never the value. Only an Owner, or a role they give the right, sees and
 dismisses them; a held value also files one quiet ticket. Nothing is posted to
 the pull request. ADR 0283.
 
+### Vulnerabilities in what a stack runs
+
+Once someone turns it on for the instance, each machine scans the images its
+stacks run, once a day and after each deploy, with Grype in a container that
+has a copy of the image and no network or Docker access. A stack lists what was
+found, fixable first; a finding is accepted by a person with a reason, a new
+critical one with a fix is told of once, and a built-in play opens a pull
+request that raises the image or package. Nothing blocks a deploy. Stored
+SBOMs and notices of newer images are later. ADR 0545, ADR 0546.
+
 ### Healing a failing test
 
 A built-in **Heal tests with AI** play, pressed on a ticket in Review, reads

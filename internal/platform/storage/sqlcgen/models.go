@@ -1067,6 +1067,13 @@ type GoalRunRefusal struct {
 	PersonID string
 }
 
+type ImageScanSetting struct {
+	ID        int64
+	Enabled   int64
+	UpdatedBy string
+	UpdatedAt int64
+}
+
 type Import struct {
 	ID                  string
 	WorkspaceID         string
@@ -2555,6 +2562,27 @@ type StackDatabaseRestore struct {
 	EndedAt      sql.NullInt64
 }
 
+type StackFinding struct {
+	ID             string
+	StackID        string
+	Image          string
+	Vulnerability  string
+	Package        string
+	Kind           string
+	Installed      string
+	Fixed          string
+	Severity       string
+	Place          int64
+	Url            string
+	FirstSeenAt    int64
+	LastSeenAt     int64
+	Gone           int64
+	ToldAt         sql.NullInt64
+	AcceptedAt     sql.NullInt64
+	AcceptedBy     string
+	AcceptedReason string
+}
+
 type StackJob struct {
 	ID        string
 	StackID   string
@@ -2605,6 +2633,18 @@ type StackRunbook struct {
 	StackID   string
 	DocID     string
 	CreatedAt int64
+}
+
+type StackScan struct {
+	StackID     string
+	DueAt       int64
+	ScannedAt   sql.NullInt64
+	EndedAt     sql.NullInt64
+	Error       string
+	ListBuiltAt sql.NullInt64
+	ListNote    string
+	Images      string
+	LeftOut     int64
 }
 
 type StackScorecard struct {

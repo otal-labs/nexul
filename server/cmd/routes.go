@@ -232,6 +232,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	apiMux.HandleFunc("GET /api/instance/logs", instanceLogsHandler(runnerSvc))
 	mountExact(apiMux, license.NewHandler(svc.licenseSvc).Routes())
 	mountExact(apiMux, traces.NewHandler(svc.traceSvc).Routes())
+	mountExact(apiMux, deploy.NewHandler(svc.deploySvc).ScanSwitchRoutes())
 	mountExact(apiMux, integrations.NewPrivateTargetsHandler(svc.privateTargets).Routes())
 	mountExact(apiMux, deadletter.NewHandler(deadletter.NewService(store.DeadLetters, bus, svc.accessSvc, svc.accessSvc, payloadReader(svc, store))).Routes())
 	mountExact(apiMux, svc.ssoHandler.Routes())
@@ -270,6 +271,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		Email:         svc.emailSvc,
 		Backups:       svc.backupsSvc,
 		PlayTraces:    svc.traceSvc,
+		ImageScans:    svc.deploySvc,
 		Hosts: map[string]composite.HostKind{
 			"runner":      runnerHostKind{svc: runnerSvc},
 			"automations": automationsHostKind{svc: svc.automationHostsSvc},
@@ -542,6 +544,8 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("POST", "/api/instance/saml/rotate", "Needs instance:write: make Nexul a new SAML certificate, sign requests with it, and publish the old one beside it until retired; refused while an old one is still published", "sso")
 	spec.Register("POST", "/api/instance/saml/retire", "Needs instance:write: stop publishing the SAML certificate a rotation replaced; with none to retire, changes nothing", "sso")
 	spec.Register("PUT", "/api/instance/license/auto-refresh", "Needs instance:write: turn on or off fetching the next license key from cloud.nexul.io about 7 days before this one expires; the request sends the key and nothing else, and the setting is off until turned on", "license")
+	spec.Register("GET", "/api/instance/image-scans", "Needs instance:read: whether the images stacks run are scanned for known vulnerabilities, once a day and after each deploy", "stacks")
+	spec.Register("PUT", "/api/instance/image-scans", "Needs instance:write: turn that on or off; on, each machine downloads the scanner and a 4 GB list of known vulnerabilities, and off, removes them again; off until turned on", "stacks")
 	spec.Register("GET", "/api/instance/play-traces", "Needs instance:read: whether ended play runs go to the instance's log store as traces, and how many were sent or dropped since the server started", "plays")
 	spec.Register("GET", "/api/instance/private-network-targets", "Owner only: whether integration webhooks and notification destinations may post to a private network or this host; link-local and the cloud metadata service are never reachable", "integrations")
 	spec.Register("GET", "/api/instance/failed-events", "Needs instance:read: events a handler gave up on or an automation could not read, newest first, each with why; offset and limit page them", "instance")

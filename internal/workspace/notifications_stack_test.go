@@ -361,3 +361,33 @@ func TestHandleOnCallHandover_TellsWhoItConcernsAndNeverWhoActed(t *testing.T) {
 		})
 	}
 }
+
+// TestHandleScanCompleted_OneNoticeForEveryNewCriticalFinding: a scan with nothing new says nothing, whatever it found.
+func TestHandleScanCompleted_OneNoticeForEveryNewCriticalFinding(t *testing.T) {
+	payload := func(n int, ids ...string) map[string]any {
+		return map[string]any{"workspace_id": "ws-1", "project_id": "p-1", "stack_id": "st-1", "stack_name": "api", "status": "succeeded",
+			"open": 400, "critical": 12, "new_critical": n, "new_critical_ids": ids}
+	}
+	for _, tt := range []struct {
+		name    string
+		payload map[string]any
+		want    string
+	}{
+		{"none new", payload(0), ""},
+		{"one", payload(1, "CVE-2026-1"), "api runs a critical vulnerability that has a fix: CVE-2026-1"},
+		{"several", payload(7, "CVE-2026-1", "CVE-2026-2"), "api runs 7 critical vulnerabilities that have a fix, CVE-2026-1 among them"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := newFakeNotifRepo()
+			s := newStackNotifService(repo, &fakeAccessChecker{denyStack: map[string]bool{"carol:st-1": true}}, &fakeStackUnwatchers{})
+			require.NoError(t, HandleScanCompleted(t.Context(), s, notifEvFor(t, "stack.scan_completed", tt.payload)))
+			assert.Empty(t, repo.notifsFor("carol"), "someone who cannot read the stack is not told")
+			if tt.want == "" {
+				assert.Empty(t, repo.notifsFor("alice"))
+				return
+			}
+			require.Len(t, repo.notifsFor("alice"), 1)
+			assert.Equal(t, tt.want, repo.notifsFor("alice")[0].SubjectTitle)
+		})
+	}
+}

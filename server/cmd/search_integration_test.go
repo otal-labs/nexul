@@ -15,6 +15,8 @@ import (
 	"github.com/otal-labs/nexul/internal/mentions"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/meaning"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/imagescan"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
@@ -89,6 +91,21 @@ func TestIntegration_SearchBox_FindsEveryKindTheCallerCanOpenInTheWorkspace(t *t
 
 	t.Run("an outsider finds nothing", func(t *testing.T) {
 		assert.Empty(t, find(t, uOutsider))
+	})
+
+	t.Run("a vulnerability's id finds the stack that has it, for who may read the stack", func(t *testing.T) {
+		f.svc.deploySvc.SetScans(f.store.StackScans, nil)
+		require.NoError(t, f.store.StackScans.SetScansEnabled(owner, true, uOwner, now, eventbus.OutboxEvent{ID: "ev-scans", Topic: deploy.TopicScansSwitched, Payload: deploy.ScansSwitchedEvent{Enabled: true}}))
+		require.NoError(t, f.store.StackScans.SaveScan(owner, "stack-checkout", deploy.ScanRecord{DueAt: now}, now, func([]*deploy.Finding) ([]*deploy.Finding, []eventbus.OutboxEvent) {
+			return []*deploy.Finding{{RowID: "f-1", Finding: imagescan.Finding{Image: "acme/api", ID: "CVE-2026-0001", Package: "openssl", Severity: imagescan.High}, FirstSeenAt: now, LastSeenAt: now}}, nil
+		}))
+		found, err := f.svc.mentionsSvc.Find(owner, "cve-2026-0001", wsDefault, "", 10, meaning.Quick)
+		require.NoError(t, err)
+		require.Len(t, found.Hits, 1)
+		assert.Equal(t, "stack-checkout", found.Hits[0].ID)
+		found, err = f.svc.mentionsSvc.Find(as(uPlain), "cve-2026-0001", wsDefault, "", 10, meaning.Quick)
+		require.NoError(t, err)
+		assert.Empty(t, found.Hits)
 	})
 
 	t.Run("a workspace is required", func(t *testing.T) {

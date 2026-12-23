@@ -149,6 +149,10 @@ type Executor interface {
 	Database(ctx context.Context, req Frame) Frame
 	SendDump(req Frame, stream io.ReadWriter) error
 	ReceiveDump(req Frame, stream io.ReadWriter) error
+	// ScanImages looks the containers' images up in the list of known vulnerabilities and ClearScanner removes the scanner,
+	// its list and what a killed scan left (imagescan.go).
+	ScanImages(ctx context.Context, containers []string) (ScanReport, error)
+	ClearScanner(ctx context.Context)
 }
 
 // ExecutorConfig is the host executor's view of the runner's environment.
@@ -168,6 +172,8 @@ type ExecutorConfig struct {
 	Fingerprints *Fingerprints
 	// UnfinishedBuilds is this runner's own folder for notes of the builds it has under way (unfinished.go); "" keeps none.
 	UnfinishedBuilds string
+	// StateDir is where the runner keeps its files, shared by the runners of a machine; "" for one with none.
+	StateDir string
 }
 
 // ShellExecutor runs builds and deploys on the host (ADR 0032).
@@ -193,6 +199,8 @@ type ShellExecutor struct {
 	// fingerprints is shared with the secret check, so a copy of the executor made per deploy still writes the same files.
 	fingerprints *Fingerprints
 	unfinished   unfinishedBuilds
+	stateDir     string
+	scans        scanHost
 }
 
 // NewShellExecutor wires the host executor; a nil cmd falls back to the real shell runner.
@@ -209,6 +217,7 @@ func NewShellExecutor(cmd CommandRunner, cfg ExecutorConfig, log *slog.Logger) *
 		cmd: cmd, rawCmd: cmd, streams: streams, pipe: shellPipe, feed: shellFeed, gitToken: cfg.GitToken, stackRoot: cfg.StackRoot, ctl: cfg.Ctl,
 		tempDir: os.TempDir(), reportPoll: 2 * time.Second, healthyTimeout: healthyTimeout, healthyPoll: healthyPoll, log: log, registry: cfg.Registry,
 		fingerprints: cfg.Fingerprints, unfinished: unfinishedBuilds{dir: cfg.UnfinishedBuilds, log: log},
+		stateDir: cfg.StateDir, scans: realScanHost(),
 	}
 }
 
