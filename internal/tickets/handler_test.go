@@ -39,6 +39,29 @@ func decodeTicket(t *testing.T, rec *httptest.ResponseRecorder) *Ticket {
 	return &tk
 }
 
+func TestTicketsHTTP_PatchLeavesOutFieldsAsTheyAre(t *testing.T) {
+	t.Parallel()
+	h := newTicketsHandler()
+	var created Ticket
+	require.NoError(t, json.Unmarshal(serve(t, h, http.MethodPost, "/api/tickets", `{"title":"Fix it","body":"What to do","project_id":"p1"}`).Body.Bytes(), &created))
+	patch := func(body string) Ticket {
+		t.Helper()
+		rec := serve(t, h, http.MethodPatch, "/api/tickets/"+created.ID, body)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var got Ticket
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+		return got
+	}
+
+	renamed := patch(`{"title":"Fix it well"}`)
+	assert.Equal(t, "Fix it well", renamed.Title)
+	assert.Equal(t, "What to do", renamed.Body)
+	rewritten := patch(`{"body":"How to do it"}`)
+	assert.Equal(t, "Fix it well", rewritten.Title)
+	assert.Equal(t, "How to do it", rewritten.Body)
+	assert.Empty(t, patch(`{"body":""}`).Body)
+}
+
 func TestTicketsHandler_Create(t *testing.T) {
 	h := newTicketsHandler()
 
