@@ -16,6 +16,7 @@ import {
   useUpdateMemory,
   memoryFollower,
 } from "@/hooks/MemoryHooks";
+import { useMemoryDraftStore } from "@/stores/memoryDraftStore";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 
 vi.mock("@/api/client", () => ({
@@ -133,6 +134,22 @@ describe("useUpdateMemory", () => {
       always_included: true,
     });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["getMemory", "mem-1"] });
+  });
+
+  const sent = { title: "New title", when_to_use: "x", body: "y" };
+  it.each([
+    ["drops the draft it carried", sent, {}],
+    ["keeps what was typed since, from the version just saved", { ...sent, body: "y, and more" }, { "mem-1": { base: 2, fields: { ...sent, body: "y, and more" } } }],
+  ])("%s, though the page was left before the server answered", async (_, typed, left) => {
+    let answered: (value: unknown) => void = () => {};
+    vi.mocked(api.put).mockImplementation(() => new Promise((resolve) => { answered = resolve; }));
+    useMemoryDraftStore.setState({ drafts: { "mem-1": { base: 1, fields: typed } } });
+    const { result, unmount } = renderHook(() => useUpdateMemory(), { wrapper });
+    result.current.mutate({ id: "mem-1", ...sent, always_included: false, expected_version: 1 });
+    await waitFor(() => expect(api.put).toHaveBeenCalled());
+    unmount();
+    answered({ data: { ...memory, ...sent, version: 2 } });
+    await waitFor(() => expect(useMemoryDraftStore.getState().drafts).toEqual(left));
   });
 });
 
