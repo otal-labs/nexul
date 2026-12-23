@@ -93,6 +93,17 @@ func (q *Queries) DeleteAccountPairingDefaults(ctx context.Context, userID strin
 	return err
 }
 
+const deleteAccountPrivateChannels = `-- name: DeleteAccountPrivateChannels :exec
+DELETE FROM conversation_participants WHERE conversation_participants.user_id = ?1
+  AND conversation_id IN (SELECT c.id FROM conversations c WHERE c.private = 1 AND c.kind IN ('channel', 'voice_channel'))
+`
+
+// DeleteMemberPrivateChannels in every workspace.
+func (q *Queries) DeleteAccountPrivateChannels(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, deleteAccountPrivateChannels, userID)
+	return err
+}
+
 const deleteAccountSessions = `-- name: DeleteAccountSessions :exec
 DELETE FROM sessions WHERE user_id = ?
 `

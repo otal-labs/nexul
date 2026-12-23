@@ -195,6 +195,29 @@ INSERT INTO member_roles (user_id, workspace_id, role_id, created_at) VALUES ('u
 	assert.True(t, found)
 }
 
+// A direct message keeps both its people, as when someone is removed from one workspace.
+func TestUsersRepo_SetAccountStatus_RemovedLeavesNoPrivateChannelSeatToComeBackTo(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	for _, id := range []string{"u1", "u2"} {
+		_, _, err := s.Users.UpsertUser(ctx, newTestUser(id, id, id))
+		require.NoError(t, err)
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('acme', 'Acme', 'acme', 1, 1);
+INSERT INTO conversations (id, workspace_id, kind, name, private, created_by, created_at, updated_at) VALUES
+    ('private', 'workspace-default', 'channel', 'salaries', 1, 'u1', 1, 1), ('voice', 'acme', 'voice_channel', 'board', 1, 'u1', 1, 1), ('dm', 'acme', 'dm', '', 0, 'u1', 1, 1);
+INSERT INTO conversation_participants (conversation_id, user_id, created_at)
+SELECT c.id, u.id, 1 FROM conversations c, users u WHERE c.id IN ('private', 'voice', 'dm') AND u.id IN ('u1', 'u2')`)
+	require.NoError(t, err)
+
+	require.NoError(t, s.Users.SetAccountStatus(ctx, "u2", auth.AccountRemoved))
+	require.NoError(t, s.Users.SetAccountStatus(ctx, "u2", auth.AccountActive))
+
+	assert.Equal(t, []string{"dm u1", "dm u2", "private u1", "voice u1"},
+		upgradeColumn(t, s.db, `SELECT conversation_id || ' ' || user_id FROM conversation_participants WHERE conversation_id IN ('private', 'voice', 'dm') ORDER BY 1`))
+}
+
 // Restoring a removed account restores none of the access its removal took: its browser sessions, connect codes and
 // calendar feed end with the removal, so the person signs in again.
 func TestUsersRepo_SetAccountStatus_RemovedEndsSessionsARestoreCannotRevive(t *testing.T) {
