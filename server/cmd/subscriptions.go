@@ -391,9 +391,10 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	// An archived workspace's automations drop their connections, and again on a restore.
 	mustSubscribe(ctx, bus, "automations.workspace_archived", tenancy.TopicWorkspaceArchived, "", svc.automationsSvc.HandleWorkspaceArchived)
 	mustSubscribe(ctx, bus, "automations.workspace_restored", tenancy.TopicWorkspaceRestored, "", svc.automationsSvc.HandleWorkspaceRestored)
-	// An automation acts as whoever made it, so its connection ends with their account.
+	// An automation acts as whoever made it, and an import as whoever started it, so both end with their account.
 	for _, topic := range []string{auth.TopicAccountDisabled, auth.TopicAccountRemoved} {
 		mustSubscribe(ctx, bus, "automations.creator_closed", topic, "", svc.automationsSvc.HandleAccountClosed)
+		mustSubscribe(ctx, bus, "imports.starter_closed", topic, "", svc.importsSvc.HandleAccountClosed)
 	}
 	// A disabled or removed account's agent turns stop, its computers lose their runners, which uninstall themselves, and
 	// its commands on machines stop.

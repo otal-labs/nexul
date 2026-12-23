@@ -15,9 +15,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/attachments"
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/docs/richtext"
 	"github.com/otal-labs/nexul/internal/imports"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
 const notionStubToken = "ntn_stub"
@@ -180,6 +182,82 @@ func TestImport_ACancelledNotionImportArchivesTheDocItNeverFilled_AndARerunBring
 	md, err := richtext.ToMarkdown(onboarding.Body)
 	require.NoError(t, err)
 	assert.Contains(t, md, "/api/attachments/")
+}
+
+// TestImport_AClosedAccountsDocItNeverFilledIsArchived_AndTheNextImportBringsItBack: a disabled account may still hold its
+// rights and a removed one holds none, and the doc goes either way, also when the import was still writing.
+func TestImport_AClosedAccountsDocItNeverFilledIsArchived_AndTheNextImportBringsItBack(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		close   func(f permFixture) error
+		topic   string
+		writing bool
+		copying bool
+	}{
+		"disabled":              {close: func(f permFixture) error { return f.svc.authSvc.DisableAccount(as(uOwner), uOwner, uWriter) }, topic: auth.TopicAccountDisabled},
+		"removed":               {close: func(f permFixture) error { return f.svc.authSvc.RemoveAccount(as(uOwner), uOwner, uWriter) }, topic: auth.TopicAccountRemoved},
+		"removed while writing": {close: func(f permFixture) error { return f.svc.authSvc.RemoveAccount(as(uOwner), uOwner, uWriter) }, topic: auth.TopicAccountRemoved, writing: true},
+		"removed while copying": {close: func(f permFixture) error { return f.svc.authSvc.RemoveAccount(as(uOwner), uOwner, uWriter) }, topic: auth.TopicAccountRemoved, copying: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newPermFixture(t)
+			// Only an Owner imports, so there are two here.
+			_, err := f.db.Exec(`UPDATE member_roles SET role_id = (SELECT role_id FROM member_roles WHERE user_id = ? AND workspace_id = ?) WHERE user_id = ?`, uOwner, wsDefault, uWriter)
+			require.NoError(t, err)
+			stub := notionStub(t)
+			shelf := importShelf{docs: f.svc.docsSvc, attachments: f.svc.attachmentsSvc}
+			var svc *imports.Service
+			end := func() {
+				require.NoError(t, tc.close(f))
+				require.NoError(t, svc.HandleAccountClosed(t.Context(), eventbus.Event{Topic: tc.topic, Payload: []byte(`{"account_id":"` + uWriter + `"}`)}))
+			}
+			stalling := &closingShelf{stallingShelf: stallingShelf{importShelf: shelf}}
+			if tc.writing || tc.copying {
+				stalling.close, stalling.copying, stalling.stalled = end, tc.copying, true
+			}
+			svc = newNotionImportService(f, stub, stalling)
+			imp, err := svc.Start(as(uWriter), imports.Start{Source: imports.SourceNotion, ProjectID: pGeneral, Credential: notionStubToken})
+			require.NoError(t, err)
+			svc.Pass(t.Context())
+			_, err = svc.Confirm(as(uWriter), imp.ID)
+			require.NoError(t, err)
+			svc.Pass(t.Context())
+			if !tc.writing && !tc.copying {
+				end()
+			}
+
+			onboarding, err := f.svc.docsSvc.Get(as(uOwner), derivedDocID(f, nid(2)))
+			require.NoError(t, err)
+			assert.True(t, onboarding.Archived, "the doc whose image never landed is archived")
+			again := runNotionImport(t, newNotionImportService(f, stub, shelf))
+			assert.Equal(t, 1, again.Report.FilesCopied, "and the next import fills it")
+			onboarding, err = f.svc.docsSvc.Get(as(uOwner), onboarding.ID)
+			require.NoError(t, err)
+			assert.False(t, onboarding.Archived)
+		})
+	}
+}
+
+// closingShelf ends its starter's account before the first doc's file is stored with copying, else right after, which has the
+// save of the doc's body refused; without close it stalls there.
+type closingShelf struct {
+	stallingShelf
+	close   func()
+	copying bool
+}
+
+func (s *closingShelf) AttachToDoc(ctx context.Context, docID, name string, data []byte) (string, error) {
+	end := s.close
+	s.close = nil
+	if end != nil && s.copying {
+		end()
+	}
+	id, err := s.importShelf.AttachToDoc(ctx, docID, name, data)
+	if end != nil && !s.copying {
+		end()
+	}
+	return id, err
 }
 
 // renamingShelf runs meanwhile while a doc's file is copied: the instant someone works on a doc still being filled.

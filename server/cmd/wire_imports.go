@@ -246,8 +246,7 @@ func (f importShelf) AttachToDoc(ctx context.Context, docID, name string, data [
 }
 
 func (f importShelf) ArchiveDoc(ctx context.Context, docID string) error {
-	_, err := f.docs.Archive(ctx, docID)
-	return err
+	return f.docs.ArchiveUnasked(ctx, docID)
 }
 
 func (d importDesk) Block(ctx context.Context, ticketID, blockerID string) error {

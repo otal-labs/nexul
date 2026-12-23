@@ -3,12 +3,14 @@ package imports
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/wake"
 )
@@ -137,7 +139,12 @@ func failureReason(err error) string {
 
 func (s *Service) fail(ctx context.Context, imp *Import, reason string) {
 	current, err := s.repo.Get(ctx, imp.ID)
-	if err != nil || current.State.Final() {
+	if err != nil {
+		return
+	}
+	// Ended meanwhile, as with the account that started it, whose last write was then refused.
+	if current.State.Final() {
+		s.archiveUnfilled(ctx, current)
 		return
 	}
 	if _, err := s.move(ctx, current, current.State, StateFailed, reason); err != nil {
@@ -145,6 +152,47 @@ func (s *Service) fail(ctx context.Context, imp *Import, reason string) {
 		return
 	}
 	s.archiveUnfilled(ctx, current)
+}
+
+// errAccountClosed is why an import ends whose person can no longer sign in to see or stop it.
+const errAccountClosed = "the account that started it was disabled or removed"
+
+// HandleAccountClosed consumes account.disabled and account.removed: an import writes as whoever started it, with the
+// credential they gave, so theirs end. What one already wrote stays, and whoever starts it again skips that.
+func (s *Service) HandleAccountClosed(ctx context.Context, ev eventbus.Event) error {
+	var p struct {
+		AccountID string `json:"account_id"`
+	}
+	if err := json.Unmarshal(ev.Payload, &p); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
+	}
+	open, err := s.repo.Open(ctx)
+	if err != nil {
+		return fmt.Errorf("list open imports: %w", err)
+	}
+	var errs []error
+	for _, imp := range open {
+		if imp.CreatedBy == p.AccountID {
+			errs = append(errs, s.endUnasked(ctx, imp))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// endUnasked fails imp; one going on finds that at its next write and stops there. One that moved on since it was listed is
+// left to the next try.
+func (s *Service) endUnasked(ctx context.Context, imp *Import) error {
+	_, err := s.move(ctx, imp, imp.State, StateFailed, errAccountClosed)
+	if errors.Is(err, apperrs.ErrConflict) {
+		return apperrs.Retryable(err)
+	}
+	if err != nil {
+		return err
+	}
+	if w := s.writing.Load(); w == nil || *w != imp.ID {
+		s.archiveUnfilled(ctx, imp)
+	}
+	return nil
 }
 
 // archiveUnfilled archives the docs a stopped import wrote but never filled, and forgets them, so a re-run brings
