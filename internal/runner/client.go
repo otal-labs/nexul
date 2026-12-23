@@ -431,8 +431,6 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 		ComposeFile:      f.ComposeFile,
 		NewVolumes:       f.NewVolumes,
 		StackID:          f.StackID,
-		KeepImages:       f.KeepImages,
-		ReuseImage:       f.ReuseImage,
 		StackSlug:        f.StackSlug,
 		StackRoot:        f.StackRoot,
 		GatewayContainer: f.GatewayContainer,

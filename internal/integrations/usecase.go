@@ -3,6 +3,7 @@ package integrations
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -44,9 +45,12 @@ type Config struct {
 	// DocTrashRetention is how long a doc waits in the trash before the sweep deletes it for good; zero keeps them.
 	DocTrashRetention time.Duration
 	Perms             PermissionGate
-	Now               func() time.Time
-	// Topics is every published topic, the only ones an install may subscribe to.
-	Topics []string
+	// Owners answers who may change the scopes of an install someone else made.
+	Owners InstanceOwners
+	Now    func() time.Time
+	// Topics is every published topic with the permission an install must hold to hear it (ADR 0585), the only ones it
+	// may subscribe to.
+	Topics map[string]permissions.Action
 	// Events reads an event again as its delivery is sent.
 	Events EventSource
 }
@@ -66,9 +70,9 @@ func NewService(cfg Config) *Service {
 	return &Service{cfg: cfg}
 }
 
-// errIntegrationOnOwnDevice refuses installing an integration, which mints its token and names where events go, and
-// subscribing it to more events, to anything but a person's own session.
-var errIntegrationOnOwnDevice = fmt.Errorf("%w: install an integration or subscribe it to events in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+// errIntegrationOnOwnDevice refuses installing an integration, which mints its token and names where events go, changing
+// what it may do, and subscribing it to more events, to anything but a person's own session.
+var errIntegrationOnOwnDevice = fmt.Errorf("%w: install an integration, change what it may do or subscribe it to events in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 
 // Install mints a scoped token for a new install (ADR 0043), returning the raw token and webhook secret exactly once.
 func (s *Service) Install(own identity.OwnDevice, createdBy, name string, tier TrustTier, webhookURL string, requested []Scope) (rawToken, webhookSecret string, install *Install, err error) {
@@ -135,6 +139,9 @@ func (s *Service) ListInstalls(ctx context.Context, actorID string) ([]*Install,
 	if err != nil {
 		return nil, fmt.Errorf("list installs: %w", err)
 	}
+	for _, install := range installs {
+		install.Unheard = s.unheard(install)
+	}
 	return installs, nil
 }
 
@@ -143,11 +150,84 @@ func (s *Service) GetInstall(ctx context.Context, actorID, id string) (*Install,
 	if err := s.require(ctx, actorID, permissions.IntegrationsRead); err != nil {
 		return nil, err
 	}
+	return s.withTopics(ctx, id)
+}
+
+// withTopics is an install with what it is subscribed to, and which of that it is not sent.
+func (s *Service) withTopics(ctx context.Context, id string) (*Install, error) {
 	install, err := s.cfg.Installs.GetByID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("get install %s: %w", id, err)
 	}
+	subs, err := s.cfg.Subs.ListByInstall(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("list subscriptions of install %s: %w", id, err)
+	}
+	for _, sub := range subs {
+		install.Topics = append(install.Topics, sub.Topic)
+	}
+	install.Unheard = s.unheard(install)
 	return install, nil
+}
+
+// hears says whether install's scopes cover topic, and the scope topic takes: "" for one Topics doesn't name, which no
+// install hears.
+func (s *Service) hears(install *Install, topic string) (needs Scope, ok bool) {
+	needs = Scope(s.cfg.Topics[topic])
+	return needs, needs != "" && HasScopes(install.Scopes, needs)
+}
+
+// unheard is the events install is subscribed to that its scopes keep from it, so that it never falls silent unsaid. One
+// that is published no more is not among them: there is no scope that brings it back.
+func (s *Service) unheard(install *Install) []UnheardTopic {
+	var out []UnheardTopic
+	for _, topic := range install.Topics {
+		if needs, ok := s.hears(install, topic); !ok && needs != "" {
+			out = append(out, UnheardTopic{Topic: topic, Needs: needs})
+		}
+	}
+	return out
+}
+
+// SetScopes replaces what an install's token may do and which kinds of events it hears, from its next call and event
+// on. Its token acts as whoever added it, so only they or the Owner may, each on their own device.
+func (s *Service) SetScopes(own identity.OwnDevice, actorID, id string, requested []Scope) (*Install, error) {
+	ctx := own.Context()
+	if err := s.require(ctx, actorID, permissions.IntegrationsWrite); err != nil {
+		return nil, err
+	}
+	scopes, err := ParseScopes(scopeStrings(requested))
+	if err != nil {
+		return nil, err
+	}
+	install, err := s.cfg.Installs.GetByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("get install %s: %w", id, err)
+	}
+	if install.CreatedBy != actorID {
+		if err := s.requireOwner(ctx, actorID); err != nil {
+			return nil, err
+		}
+	}
+	effective := ExpandScopes(scopes)
+	if err := s.cfg.Installs.SetScopes(ctx, id, effective, permissionsChanged(id, actorID, effective)); err != nil {
+		return nil, fmt.Errorf("set the scopes of install %s: %w", id, err)
+	}
+	return s.withTopics(ctx, id)
+}
+
+func (s *Service) requireOwner(ctx context.Context, userID string) error {
+	owner := false
+	if s.cfg.Owners != nil {
+		var err error
+		if owner, err = s.cfg.Owners.IsInstanceOwner(ctx, userID); err != nil {
+			return fmt.Errorf("check the Owner: %w", err)
+		}
+	}
+	if !owner {
+		return fmt.Errorf("%w: only whoever added an integration, or the Owner, changes what it may do", apperrs.ErrForbidden)
+	}
+	return nil
 }
 
 // RevokeInstall revokes an install immediately: its token stops authenticating and webhook fan-out skips it (ADR 0043).
@@ -199,11 +279,15 @@ func (s *Service) Subscribe(own identity.OwnDevice, actorID, installID, topic st
 	if topic == "" {
 		return fmt.Errorf("%w: topic is required", apperrs.ErrInvalid)
 	}
-	if !slices.Contains(s.cfg.Topics, topic) {
-		return fmt.Errorf("%w: there is no event %q; did you mean %s? GET /api/events/catalog lists them all", apperrs.ErrInvalid, topic, strings.Join(nearest(topic, s.cfg.Topics), ", "))
+	if s.cfg.Topics[topic] == "" {
+		return fmt.Errorf("%w: there is no event %q; did you mean %s? GET /api/events/catalog lists them all", apperrs.ErrInvalid, topic, strings.Join(nearest(topic, slices.Sorted(maps.Keys(s.cfg.Topics))), ", "))
 	}
-	if _, err := s.cfg.Installs.GetByID(ctx, installID); err != nil {
+	install, err := s.cfg.Installs.GetByID(ctx, installID)
+	if err != nil {
 		return fmt.Errorf("get install %s: %w", installID, err)
+	}
+	if needs, ok := s.hears(install, topic); !ok {
+		return fmt.Errorf("%w: %s needs %s to hear %s; give it that permission first", apperrs.ErrInvalid, install.Name, needs, topic)
 	}
 	if err := s.cfg.Subs.Add(ctx, Subscription{InstallID: installID, Topic: topic, CreatedAt: s.cfg.Now().UTC()}); err != nil {
 		return fmt.Errorf("subscribe %s: %w", topic, err)
@@ -274,6 +358,9 @@ func (s *Service) Catalog(ctx context.Context) ([]SchemaEntry, error) {
 	entries, err := s.cfg.Schemas.Catalog(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list schema catalog: %w", err)
+	}
+	for i := range entries {
+		entries[i].Permission = s.cfg.Topics[entries[i].Topic]
 	}
 	return entries, nil
 }

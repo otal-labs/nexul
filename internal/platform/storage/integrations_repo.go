@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/integrations"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -89,6 +90,20 @@ func (r *IntegrationInstallsRepo) List(ctx context.Context) ([]*integrations.Ins
 		out = append(out, install)
 	}
 	return out, nil
+}
+
+func (r *IntegrationInstallsRepo) SetScopes(ctx context.Context, id string, scopes []integrations.Scope, evt eventbus.OutboxEvent) error {
+	raw, err := json.Marshal(scopes)
+	if err != nil {
+		return fmt.Errorf("marshal scopes of install %s: %w", id, err)
+	}
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).SetIntegrationInstallScopes(ctx, sqlcgen.SetIntegrationInstallScopesParams{Scopes: string(raw), ID: id})
+		if err := affectedOne(n, err, "set the scopes of install %s", id); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{evt})
+	})
 }
 
 func (r *IntegrationInstallsRepo) Revoke(ctx context.Context, id string) error {

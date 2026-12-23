@@ -36,6 +36,7 @@ import { brandingFollower } from "@/ee/hooks/BrandingHooks";
 import { licenseFollower } from "@/ee/hooks/LicenseHooks";
 import { signInMoveFollower } from "@/ee/hooks/SignInMoveHooks";
 import { ssoFollower } from "@/ee/hooks/SsoHooks";
+import { integrationFollower } from "@/hooks/IntegrationHooks";
 import { interviewSourceFollower } from "@/hooks/InterviewSourceHooks";
 import { labelFollower } from "@/hooks/LabelHooks";
 import { machineCommandFollower } from "@/hooks/MachineCommandHooks";
@@ -149,6 +150,7 @@ const followers: LiveFollower[] = [
   automationFollower,
   botwebhookFollower,
   importFollower,
+  integrationFollower,
   invitationFollower,
   exportFollower,
   calendarFollower,

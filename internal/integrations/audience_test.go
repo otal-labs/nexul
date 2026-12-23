@@ -50,7 +50,7 @@ func installed(t *testing.T, svc *Service, url string, installers ...string) map
 	t.Helper()
 	out := map[string]*Install{}
 	for _, who := range installers {
-		_, _, install, err := svc.Install(onDevice(t.Context()), who, "relay", TrustCommunity, url, []Scope{ScopeEventsRead})
+		_, _, install, err := svc.Install(onDevice(t.Context()), who, "relay", TrustCommunity, url, everyKind)
 		require.NoError(t, err)
 		require.NoError(t, svc.Subscribe(onDevice(t.Context()), who, install.ID, "ticket.created"))
 		out[who] = install

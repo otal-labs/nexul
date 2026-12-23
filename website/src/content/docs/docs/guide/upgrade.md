@@ -160,6 +160,7 @@ What changes for people and integrations when you upgrade, newest first. Each ch
       WHERE c.private = 1 AND c.kind IN ('channel', 'voice_channel')
         AND NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = c.workspace_id AND m.user_id = s.user_id)) AS private_channel_seats;
   ```
+- **An integration hears only the kinds of events its permissions cover.** One that may read only tickets no longer gets events about docs, deploys, sign-ins or anything else, though it is still subscribed to them. After the upgrade, look at **Settings → Connectors → Integrations**: an integration that lost something reads **not sent** in its row, and **… → Events** names each event with the permission it needs. The Owner, or whoever added it, gives it that permission under **… → Permissions**, and the next event arrives; what it missed meanwhile is not sent again. See [Integrations](/docs/guide/api-and-tokens/#integrations-and-outgoing-webhooks).
 
 ### From v0.3.123-beta or earlier
 

@@ -32,4 +32,4 @@ nothing is sent once the installer's account is disabled or removed.
   attempts, and holds up no other.
 - **The delivery list** shows a payload to someone who may read its event, and only ids to anyone else with
   `integrations:read`.
-- **Subscribing takes a topic that exists.** The install's scopes still say nothing about topics.
+- **Subscribing takes a topic that exists**, and since ADR 0585 one the install's scopes cover.

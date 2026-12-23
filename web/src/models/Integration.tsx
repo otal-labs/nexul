@@ -13,6 +13,8 @@ export interface Integration {
   installer_inactive?: boolean;
   // The events it hears and its newest delivery, read with the list only.
   topics?: string[];
+  // Those of its events its permissions don't cover, so it isn't sent them, with the permission each takes.
+  unheard?: { topic: string; needs: string }[];
   last_delivery?: { topic: string; status: IntegrationDeliveryStatus; created_at: string; last_error?: string };
 }
 

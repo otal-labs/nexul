@@ -444,7 +444,7 @@ describe("StackPage", () => {
 
       await user.click(await screen.findByRole("button", { name: "Deploy" }));
       expect(await screen.findByText("1111111")).toBeInTheDocument();
-      expect(screen.getByText("Builds that commit again if its image is gone. Settings stay as they are now.")).toBeInTheDocument();
+      expect(screen.getByText("Builds that commit again, with the settings as they are now.")).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "Rollback" }));
       expect(mocks.post).toHaveBeenCalledWith("/api/stacks/stack-1/rollback");
     });

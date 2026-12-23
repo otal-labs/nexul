@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { IntegrationEventsDialog } from "@/components/integration/IntegrationEventsDialog";
+import { IntegrationPermissionsDialog } from "@/components/integration/IntegrationPermissionsDialog";
 import { RowActionsMenu } from "@/components/settings/RowActionsMenu";
 import { ColorDot, SettingsListRow } from "@/components/settings/SettingsListRow";
 import { statusDotFor, type SettingsStatusTone } from "@/components/settings/SettingsStatus";
@@ -18,19 +19,22 @@ const DELIVERY: Record<IntegrationDeliveryStatus, { word: string; tone: Settings
 
 const lastDelivery = ({ last_delivery: last }: Integration) => (last ? `${DELIVERY[last.status].word} ${formatRelativeTime(last.created_at)}` : "nothing sent yet");
 
-const dot = ({ installer_inactive: stopped, last_delivery: last }: Integration) => {
+const dot = ({ installer_inactive: stopped, last_delivery: last, unheard }: Integration) => {
   if (stopped) return statusDotFor("muted", true);
+  if (unheard?.length) return statusDotFor("warning");
   return statusDotFor(last ? DELIVERY[last.status].tone : "muted");
 };
 
-const meta = ({ webhook_url: url, topics = [], installer_inactive: stopped }: Integration) => {
+const meta = ({ webhook_url: url, topics = [], unheard = [], installer_inactive: stopped }: Integration) => {
   if (stopped) return "Stopped: the account that added it isn't active";
   if (!url) return "no webhook, token only";
-  return `${new URL(url).host} · ${topics.length} ${topics.length === 1 ? "event" : "events"}`;
+  const lost = unheard.length > 0 ? ` · ${unheard.length} not sent` : "";
+  return `${new URL(url).host} · ${topics.length} ${topics.length === 1 ? "event" : "events"}${lost}`;
 };
 
 export const IntegrationRow = ({ integration }: { integration: Integration }) => {
   const [eventsOpen, setEventsOpen] = useState(false);
+  const [permissionsOpen, setPermissionsOpen] = useState(false);
   const { open: confirm } = useConfirmationDialog();
   const remove = useRemoveIntegration();
 
@@ -60,10 +64,12 @@ export const IntegrationRow = ({ integration }: { integration: Integration }) =>
             subject={integration.name}
             actions={[
               { label: "Events", permission: "integrations:write", verb: "change an integration's events", disabled: !integration.webhook_url, hint: integration.webhook_url ? undefined : "It has no webhook URL", onSelect: () => setEventsOpen(true) },
+              { label: "Permissions", permission: "integrations:write", verb: "change what an integration may do", onSelect: () => setPermissionsOpen(true) },
               { label: "Remove", destructive: true, permission: "integrations:delete", verb: "remove integrations", onSelect: () => void onRemove() },
             ]}
           />
           <IntegrationEventsDialog integration={integration} open={eventsOpen} onOpenChange={setEventsOpen} />
+          <IntegrationPermissionsDialog integration={integration} open={permissionsOpen} onOpenChange={setPermissionsOpen} />
         </>
       }
     />

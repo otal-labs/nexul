@@ -787,6 +787,7 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("GET", "/api/integrations", "List integration installs", "integrations")
 	spec.Register("GET", "/api/integrations/scopes", "List grantable token scopes with labels", "integrations")
 	spec.Register("GET", "/api/integrations/{id}", "Get an integration install", "integrations")
+	spec.Register("PATCH", "/api/integrations/{id}", "Replace what an integration's token may do, which is also which kinds of events it hears", "integrations")
 	spec.Register("DELETE", "/api/integrations/{id}", "Revoke an integration install", "integrations")
 	spec.Register("POST", "/api/integrations/{id}/subscriptions", "Subscribe to a topic", "integrations")
 	spec.Register("GET", "/api/integrations/{id}/subscriptions", "List subscriptions", "integrations")

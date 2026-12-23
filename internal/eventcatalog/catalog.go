@@ -25,6 +25,7 @@ import (
 	"github.com/otal-labs/nexul/internal/exports"
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	"github.com/otal-labs/nexul/internal/imports"
+	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/newservice"
 	"github.com/otal-labs/nexul/internal/pairing"
@@ -104,6 +105,7 @@ func declared() []eventbus.Topic {
 		stacksync.Topics(),
 		automations.Topics(),
 		newservice.Topics(),
+		integrations.Topics(),
 		traces.Topics(),
 	} {
 		all = append(all, topics...)

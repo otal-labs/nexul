@@ -31,6 +31,7 @@ func (s *Service) SetAudience(audience Audience, reads eventbus.PayloadReader) {
 const (
 	refusedRevoked   = "not sent: the integration was revoked, or has no webhook"
 	refusedInstaller = "not sent: the account of the person who installed the integration is not active"
+	refusedUnnamed   = "not sent: no permission is named for this event, so no integration hears it"
 	refusedAudience  = "not sent: what this event is about is gone, or the person who installed the integration may not read it"
 )
 
@@ -61,6 +62,12 @@ func (s *Service) Release(ctx context.Context, d *Delivery) (refused string, err
 	}
 	if refused := install.refusal(); refused != "" {
 		return refused, nil
+	}
+	if needs, ok := s.hears(install, d.Topic); !ok {
+		if needs == "" {
+			return refusedUnnamed, nil
+		}
+		return "not sent: the integration does not hold " + string(needs) + ", which this event takes", nil
 	}
 	var envelope deliveryEnvelope
 	if err := json.Unmarshal(d.Payload, &envelope); err != nil {

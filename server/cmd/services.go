@@ -522,7 +522,8 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		ErrorRetention:    crashintake.Retention,
 		DocTrashRetention: docs.TrashRetention,
 		Perms:             accessSvc,
-		Topics:            eventcatalog.AllTopics(),
+		Owners:            accessSvc,
+		Topics:            eventcatalog.Permissions(),
 		Events:            store.Outbox,
 	})
 	// ScopeAllows is injected as a function value rather than automations importing integrations (ADR 0017 seam rule).

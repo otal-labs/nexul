@@ -3,6 +3,8 @@ package integrations
 import (
 	"context"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
 // InstallStore persists installs; Revoke sets revoked_at, so every token of the install stops authenticating.
@@ -11,6 +13,8 @@ type InstallStore interface {
 	Create(ctx context.Context, install *Install, tokens ...*IntegrationToken) error
 	GetByID(ctx context.Context, id string) (*Install, error)
 	List(ctx context.Context) ([]*Install, error)
+	// SetScopes replaces what a working install holds, writing evt with it; a revoked one is ErrNotFound.
+	SetScopes(ctx context.Context, id string, scopes []Scope, evt eventbus.OutboxEvent) error
 	Revoke(ctx context.Context, id string) error
 }
 

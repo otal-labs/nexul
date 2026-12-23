@@ -46,6 +46,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/integrations", h.install)
 	mux.HandleFunc("GET /api/integrations", h.list)
 	mux.HandleFunc("GET /api/integrations/{id}", h.get)
+	mux.HandleFunc("PATCH /api/integrations/{id}", h.setScopes)
 	mux.HandleFunc("DELETE /api/integrations/{id}", h.revoke)
 	mux.HandleFunc("POST /api/integrations/{id}/subscriptions", h.subscribe)
 	mux.HandleFunc("GET /api/integrations/{id}/subscriptions", h.listSubscriptions)
@@ -93,6 +94,23 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	install, err := h.svc.GetInstall(r.Context(), ActorID(r), r.PathValue("id"))
+	httpx.Reply(w, http.StatusOK, install, err)
+}
+
+// setScopes replaces what the integration's token may do, which is also what it hears.
+func (h *Handler) setScopes(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Scopes []string `json:"scopes"`
+	}
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	own, ok := httpx.OwnDevice(w, r, errIntegrationOnOwnDevice)
+	if !ok {
+		return
+	}
+	install, err := h.svc.SetScopes(own, ActorID(r), r.PathValue("id"), toScopes(req.Scopes))
 	httpx.Reply(w, http.StatusOK, install, err)
 }
 

@@ -352,6 +352,7 @@ POST /api/integrations session Install takes identity.OwnDevice
 GET /api/integrations/scopes legacy
 DELETE /api/integrations/{id} legacy
 GET /api/integrations/{id} legacy
+PATCH /api/integrations/{id} session SetScopes takes identity.OwnDevice
 GET /api/integrations/{id}/deliveries legacy
 GET /api/integrations/{id}/subscriptions legacy
 POST /api/integrations/{id}/subscriptions session Subscribe takes identity.OwnDevice

@@ -71,9 +71,13 @@ func listenersOf(t *testing.T, f permFixture, users ...string) map[string]listen
 	t.Helper()
 	a := audienceOf(f)
 	f.svc.integrationsSvc.SetAudience(integrationAudience{a}, nil)
+	var every []integrations.Scope
+	for _, action := range permissions.AllActions() {
+		every = append(every, integrations.Scope(action))
+	}
 	for _, user := range users {
 		require.NoError(t, f.store.IntegrationInstalls.Create(t.Context(), &integrations.Install{
-			ID: "install-of-" + user, Name: "Relay", TrustTier: integrations.TrustCommunity, WebhookURL: "https://hooks.example.com", WebhookSecret: "s", CreatedBy: user, CreatedAt: time.Now(),
+			ID: "install-of-" + user, Name: "Relay", TrustTier: integrations.TrustCommunity, WebhookURL: "https://hooks.example.com", WebhookSecret: "s", Scopes: every, CreatedBy: user, CreatedAt: time.Now(),
 		}))
 	}
 	return map[string]listener{

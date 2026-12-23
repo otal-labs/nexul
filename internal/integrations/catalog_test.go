@@ -1,4 +1,4 @@
-package integrations
+package integrations_test
 
 import (
 	"encoding/json"
@@ -8,11 +8,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/eventcatalog"
+	"github.com/otal-labs/nexul/internal/integrations"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 )
 
 func TestPublishCatalog_OnAFreshDatabase_SeedsEveryTopicAsVersionOne(t *testing.T) {
 	schemas := eventcatalog.Schemas()
-	svc := newTestServiceWithOwner(newFakeData(), true)
+	svc := integrations.NewService(integrations.Config{Schemas: migrated.Store(t).EventSchemas})
 	require.NoError(t, svc.PublishCatalog(t.Context(), schemas))
 
 	entries, err := svc.Catalog(t.Context())

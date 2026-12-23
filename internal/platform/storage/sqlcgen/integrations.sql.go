@@ -240,6 +240,23 @@ func (q *Queries) RevokeIntegrationTokensByInstall(ctx context.Context, arg Revo
 	return err
 }
 
+const setIntegrationInstallScopes = `-- name: SetIntegrationInstallScopes :execrows
+UPDATE integration_installs SET scopes = ? WHERE id = ? AND revoked_at IS NULL
+`
+
+type SetIntegrationInstallScopesParams struct {
+	Scopes string
+	ID     string
+}
+
+func (q *Queries) SetIntegrationInstallScopes(ctx context.Context, arg SetIntegrationInstallScopesParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setIntegrationInstallScopes, arg.Scopes, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const touchIntegrationTokenLastUsed = `-- name: TouchIntegrationTokenLastUsed :exec
 UPDATE integration_tokens SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL
 `

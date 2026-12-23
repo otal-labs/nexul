@@ -3743,18 +3743,7 @@
       },
       "stack_id": {
         "type": "string",
-        "description": "The deploying stack's id, sent with new_volumes and with every build."
-      },
-      "keep_images": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        },
-        "description": "The deploys whose built images the runner keeps whatever their age, since a rollback would go back to them."
-      },
-      "reuse_image": {
-        "type": "string",
-        "description": "The deploy a rollback goes back to, whose built image is started if the machine still has it and built again if not."
+        "description": "The deploying stack's id, sent with new_volumes and build_on."
       },
       "build_on": {
         "type": "string",
@@ -7503,6 +7492,30 @@
       "author_id",
       "updated_at",
       "reset"
+    ]
+  },
+  "integration.permissions_changed": {
+    "type": "object",
+    "properties": {
+      "install_id": {
+        "type": "string"
+      },
+      "scopes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Every permission it holds now, the reads its writes imply included."
+      },
+      "actor_id": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "install_id",
+      "scopes",
+      "actor_id"
     ]
   },
   "interview_answer.cleared": {

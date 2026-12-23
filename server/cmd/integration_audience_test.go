@@ -79,12 +79,18 @@ func (c privacyCast) settle(t *testing.T) {
 	}, loopWait, 5*time.Millisecond, "events or deliveries are still waiting")
 }
 
-// install registers an integration as userID from their own browser, with one scope that has nothing to do with topics.
+// install registers an integration as userID from their own browser, with the permissions its topics take.
 func install(t *testing.T, c privacyCast, userID string, h *hook, topics ...string) string {
 	t.Helper()
 	session, err := c.svc.authSvc.CreateSession(t.Context(), userID)
 	require.NoError(t, err)
-	rec := callAPI(t, c.h, http.MethodPost, "/api/integrations", session, `{"name":"Relay","trust_tier":"community","webhook_url":"`+h.URL+`","scopes":["dns:read"]}`)
+	scopes := []permissions.Action{permissions.DNSRead}
+	for _, topic := range topics {
+		scopes = append(scopes, eventcatalog.Permissions()[topic])
+	}
+	asked, err := json.Marshal(scopes)
+	require.NoError(t, err)
+	rec := callAPI(t, c.h, http.MethodPost, "/api/integrations", session, `{"name":"Relay","trust_tier":"community","webhook_url":"`+h.URL+`","scopes":`+string(asked)+`}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var id string
 	require.NoError(t, c.db.QueryRow(`SELECT id FROM integration_installs WHERE created_by = ? ORDER BY rowid DESC LIMIT 1`, userID).Scan(&id))
@@ -180,7 +186,7 @@ func TestIntegration_DeliveriesQueuedBefore_AreDecidedOnAsTheyAreSent(t *testing
 	t.Parallel()
 	c, hidden, open := newHookCast(t)
 	carols := newHook(t)
-	id := install(t, c, "u-carol", carols, "ticket.created")
+	id := install(t, c, "u-carol", carols, "ticket.created", "service.deleted")
 	for event, readers := range map[string][]string{"gone-hers": {"u-carol", "u-bob"}, "gone-not-hers": {"u-bob"}} {
 		require.NoError(t, c.store.Outbox.Record(t.Context(), "", eventbus.OutboxEvent{ID: event, Topic: "service.deleted", Payload: eventbus.ToPeople(map[string]string{"stack": event}, readers)}))
 	}
@@ -251,4 +257,40 @@ func TestIntegrationAudience_HearsWhatAnAutomationDoes(t *testing.T) {
 		want := automation && !same(scopeRules[topic], inviteesOnly) && !eventbus.MembersOnly(ev.Payload)
 		assert.Equal(t, want, integration, topic)
 	}
+}
+
+// TestIntegration_ItsWebhook_HearsOnlyWhatItsPermissionsName walks an integration of the Owner's that holds tickets:read
+// alone: a ticket arrives and a doc doesn't, though it was subscribed to both before permissions said so, until it is
+// given docs:read.
+func TestIntegration_ItsWebhook_HearsOnlyWhatItsPermissionsName(t *testing.T) {
+	t.Parallel()
+	c, _, open := newHookCast(t)
+	bobs := newHook(t)
+	id := install(t, c, "u-bob", bobs, "ticket.created", "doc.created", "session.created")
+	_, err := c.db.Exec(`UPDATE integration_installs SET scopes = '["tickets:read"]' WHERE id = ?`, id)
+	require.NoError(t, err)
+	file := func(name string) {
+		toolJSON(t, c.h, c.owner, "doc_create", `{"project_id":"`+open+`","title":"`+name+` doc","body":"text"}`)
+		toolJSON(t, c.h, c.owner, "ticket_create", `{"project_id":"`+open+`","title":"`+name+` ticket"}`)
+		bobs.waitFor(t, name+" ticket")
+		c.settle(t)
+	}
+	file("First")
+	session, err := c.svc.authSvc.CreateSession(t.Context(), "u-bob")
+	require.NoError(t, err)
+	c.settle(t)
+	assert.Equal(t, []string{"ticket.created"}, bobs.topics(t))
+
+	path := "/api/integrations/" + id
+	shown := decodeBody[integrations.Install](t, callAPI(t, c.h, http.MethodGet, path, session, ""))
+	assert.Equal(t, []integrations.UnheardTopic{{Topic: "doc.created", Needs: "docs:read"}, {Topic: "session.created", Needs: "accounts:read"}}, shown.Unheard)
+	assert.Contains(t, callAPI(t, c.h, http.MethodPost, path+"/subscriptions", session, `{"topic":"deploy.updated"}`).Body.String(), "deploys:read")
+	assert.Equal(t, http.StatusForbidden, callAPI(t, c.h, http.MethodPatch, path, c.owner, `{"scopes":["docs:read"]}`).Code, "a token, though it is the Owner's")
+
+	rec := callAPI(t, c.h, http.MethodPatch, path, session, `{"scopes":["tickets:read","docs:read"]}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	file("Second")
+	assert.Equal(t, []string{"doc.created", "ticket.created"}, bobs.topics(t))
+	assert.Contains(t, bobs.all(), "Second doc")
+	assert.NotContains(t, bobs.all(), "First doc", "what it wasn't sent does not come later")
 }

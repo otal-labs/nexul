@@ -1,7 +1,11 @@
 // Package integrations implements scoped API tokens, signed webhooks-out, the schema catalog, and audit log (ADR 0043).
 package integrations
 
-import "time"
+import (
+	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/permissions"
+)
 
 // TrustTier is the trust level shown at install (ADR 0043): verified is reviewed, community is at-your-own-risk.
 type TrustTier string
@@ -24,9 +28,17 @@ type Install struct {
 	RevokedAt     *time.Time `json:"revoked_at,omitempty"`
 	// InstallerInactive is whoever installed it disabled or removed, which stops its token and its webhook.
 	InstallerInactive bool `json:"installer_inactive,omitempty"`
-	// Topics and LastDelivery are read with the list only.
-	Topics       []string      `json:"topics,omitempty"`
-	LastDelivery *LastDelivery `json:"last_delivery,omitempty"`
+	// Topics is every event it is subscribed to and Unheard those of them its scopes do not cover, which it is not sent;
+	// neither is read by a use-case that answers no install. LastDelivery is read with the list only.
+	Topics       []string       `json:"topics,omitempty"`
+	Unheard      []UnheardTopic `json:"unheard,omitempty"`
+	LastDelivery *LastDelivery  `json:"last_delivery,omitempty"`
+}
+
+// UnheardTopic is an event an install is subscribed to and not sent, and the scope it lacks for it.
+type UnheardTopic struct {
+	Topic string `json:"topic"`
+	Needs Scope  `json:"needs"`
 }
 
 // LastDelivery is how an install's newest delivery stands: which topic and when, never what it carried.
@@ -130,4 +142,6 @@ type SchemaEntry struct {
 	Version   int       `json:"version"`
 	Schema    string    `json:"schema"`
 	CreatedAt time.Time `json:"created_at"`
+	// Permission is what an integration must hold to hear the event, "" for one that is published no more.
+	Permission permissions.Action `json:"permission,omitempty"`
 }
