@@ -18,6 +18,12 @@ import (
 
 // CreateGateway provisions a gateway's backing service, publishing gateway_changed; one gateway per network.
 func (s *Service) CreateGateway(ctx context.Context, in CreateGatewayInput) (*Gateway, error) {
+	defer s.publishing.Take("machine " + in.Target)()
+	return s.createGateway(ctx, in)
+}
+
+// createGateway is CreateGateway for a caller that has the machine's turn.
+func (s *Service) createGateway(ctx context.Context, in CreateGatewayInput) (*Gateway, error) {
 	if err := s.checkNewGateway(ctx, in); err != nil {
 		return nil, err
 	}
@@ -274,6 +280,7 @@ func (s *Service) deployProxyGateway(ctx context.Context, in InstanceProxyInput)
 	if err != nil {
 		return nil, err
 	}
+	defer s.publishing.Take("machine " + machine)()
 	g, err := s.proxyGatewayFor(ctx, machine, in.DockerNetwork)
 	if err != nil {
 		return nil, err

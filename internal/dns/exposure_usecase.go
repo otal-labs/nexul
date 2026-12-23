@@ -44,6 +44,7 @@ func (s *Service) CreateExposure(ctx context.Context, in CreateExposureInput) (*
 		return nil, err
 	}
 	defer release()
+	defer s.publishing.Take("hostname " + hostname)()
 	saved, err := s.savedExposure(ctx, hostname, target.ContainerID, in.Port)
 	if err != nil || saved != nil {
 		return saved, err
@@ -244,6 +245,7 @@ func (s *Service) resolveExposureGateway(ctx context.Context, in CreateExposureI
 		}
 		return g, nil
 	}
+	defer s.publishing.Take("machine " + target.Machine)()
 	g, err := s.openGatewayFor(ctx, target, closed)
 	if err != nil || g != nil {
 		return g, err
@@ -282,7 +284,7 @@ func (s *Service) provisionExposureGateway(ctx context.Context, in CreateExposur
 		return nil, err
 	}
 	if g == nil {
-		return s.CreateGateway(ctx, create)
+		return s.createGateway(ctx, create)
 	}
 	evt := s.gatewayEvent(GatewayChangedEvent{GatewayID: g.ID, Kind: g.Kind, DockerNetwork: g.DockerNetwork, Action: "created"})
 	if err := s.saveNewGateway(ctx, g, in.Trial, true, evt); err != nil {
