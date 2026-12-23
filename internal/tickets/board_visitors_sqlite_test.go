@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,6 +31,8 @@ import (
 
 // outbox is the instance's mail: off, or taking each mail, or failing with err.
 type outbox struct {
+	// Held while a test changes what the link mailer reads beside it.
+	mu   sync.Mutex
 	off  bool
 	err  error
 	sent chan mail.Message
@@ -37,19 +40,34 @@ type outbox struct {
 	during func()
 }
 
-func (o *outbox) Ready(context.Context) bool { return !o.off }
+func (o *outbox) set(change func(o *outbox)) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	change(o)
+}
+
+func (o *outbox) Ready(context.Context) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return !o.off
+}
+
 func (o *outbox) Send(_ context.Context, m mail.Message) error {
-	if o.off {
+	var off bool
+	var during func()
+	o.set(func(o *outbox) { off = o.off; during, o.during = o.during, nil })
+	if off {
 		return mail.ErrOff
 	}
-	if during := o.during; during != nil {
-		o.during = nil
+	if during != nil {
 		during()
 	}
-	if o.err == nil {
+	var err error
+	o.set(func(o *outbox) { err = o.err })
+	if err == nil {
 		o.sent <- m
 	}
-	return o.err
+	return err
 }
 
 func (o *outbox) next(t *testing.T) mail.Message {
@@ -160,12 +178,12 @@ func TestBoardSignIn_IsOffUntilAnOwnerSwitchesItOnWhereMailIsOn(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, b.post(tickets.BoardPath+b.site+"/sign-in", "203.0.113.7", nil, url.Values{"email": {"bob@example.com"}}).Code)
 	assert.NotContains(t, b.get(tickets.BoardPath+b.site, nil).Body.String(), "Mail me a link")
 
-	b.mail.off = true
+	b.mail.set(func(o *outbox) { o.off = true })
 	_, err = save(tickets.BoardInput{SignIn: &on})
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
-	b.mail.off = false
+	b.mail.set(func(o *outbox) { o.off = false })
 	b.save(t, true, true)
-	b.mail.off = true
+	b.mail.set(func(o *outbox) { o.off = true })
 	kept, err := save(tickets.BoardInput{})
 	require.NoError(t, err, "a title saves while mail is off, from a client that sends neither switch")
 	assert.True(t, kept.SignIn && kept.ShipMail)
@@ -246,7 +264,7 @@ func TestBoardSignIn_LinksAreBoundedPerAskerAndPerAddress(t *testing.T) {
 func TestBoardSignIn_TheInstanceHasALimitAndAFullQueueCountsNothing(t *testing.T) {
 	b := newMailedBoard(t)
 	held, release := make(chan struct{}), make(chan struct{})
-	b.mail.during = func() { close(held); <-release }
+	b.mail.set(func(o *outbox) { o.during = func() { close(held); <-release } })
 	require.NoError(t, b.svc.AskFeedbackSignIn(t.Context(), b.site, "203.0.113.1", "a@example.com"))
 	<-held
 	asks := 1
@@ -345,7 +363,7 @@ func TestBoardShipMail_ARestartDuringASendRepeatsNothing(t *testing.T) {
 	b, _, ticketID := shipping(t)
 	b.move(t, ticketID, "done")
 	ctx, stop := context.WithCancel(t.Context())
-	b.mail.during = stop
+	b.mail.set(func(o *outbox) { o.during = stop })
 	_, _ = b.svc.SendShipMail(ctx) //nolint:errcheck // a stopping server may say so; what it left queued is asserted
 	first := b.mail.next(t)
 	assert.Equal(t, 1, b.count(t, `SELECT COUNT(*) FROM feedback_ship_mails`), "the mail that went is off the queue though the server was stopping")
@@ -396,10 +414,12 @@ func TestBoardShipMail_WhatChangedSinceItWasQueuedIsAskedAgainAtTheSend(t *testi
 	t.Run("someone stopped the mails while the one before theirs went out", func(t *testing.T) {
 		b, _, ticketID := shipping(t)
 		b.move(t, ticketID, "done")
-		b.mail.during = func() {
-			_, err := b.db.Exec(`DELETE FROM feedback_visitors WHERE client = (SELECT client FROM feedback_ship_mails ORDER BY client DESC LIMIT 1)`)
-			require.NoError(t, err)
-		}
+		b.mail.set(func(o *outbox) {
+			o.during = func() {
+				_, err := b.db.Exec(`DELETE FROM feedback_visitors WHERE client = (SELECT client FROM feedback_ship_mails ORDER BY client DESC LIMIT 1)`)
+				require.NoError(t, err)
+			}
+		})
 		_, err := b.svc.SendShipMail(t.Context())
 		require.NoError(t, err)
 		assert.Len(t, b.mail.sent, 1)
@@ -408,7 +428,10 @@ func TestBoardShipMail_WhatChangedSinceItWasQueuedIsAskedAgainAtTheSend(t *testi
 
 func TestBoardShipMail_ARequestThatShippedUnmailedIsNoNewsLater(t *testing.T) {
 	for name, off := range map[string]func(t *testing.T, b mailedBoard) (on func()){
-		"the instance's mail was off": func(_ *testing.T, b mailedBoard) func() { b.mail.off = true; return func() { b.mail.off = false } },
+		"the instance's mail was off": func(_ *testing.T, b mailedBoard) func() {
+			b.mail.set(func(o *outbox) { o.off = true })
+			return func() { b.mail.set(func(o *outbox) { o.off = false }) }
+		},
 		"mail on ship was off": func(t *testing.T, b mailedBoard) func() {
 			b.save(t, true, false)
 			return func() { b.save(t, true, true) }
@@ -439,11 +462,11 @@ func TestBoardShipMail_WaitsForAServerAndDropsWhatMailOffLeavesBehind(t *testing
 	left := func() int { return b.count(t, `SELECT COUNT(*) FROM feedback_ship_mails`) }
 
 	queue()
-	b.mail.err = errors.New("connection refused")
+	b.mail.set(func(o *outbox) { o.err = errors.New("connection refused") })
 	_, err := b.svc.SendShipMail(t.Context())
 	require.Error(t, err, "a server that can't be used is tried again with nothing given up")
 	assert.Equal(t, 1, left())
-	b.mail.err = &mail.Undelivered{}
+	b.mail.set(func(o *outbox) { o.err = &mail.Undelivered{} })
 	wait, err := b.svc.SendShipMail(t.Context())
 	require.NoError(t, err)
 	assert.Positive(t, wait)
@@ -451,13 +474,13 @@ func TestBoardShipMail_WaitsForAServerAndDropsWhatMailOffLeavesBehind(t *testing
 	assert.Equal(t, 1, b.count(t, `SELECT tries FROM feedback_ship_mails`))
 	_, err = b.db.Exec(`UPDATE feedback_ship_mails SET next_at = 1`)
 	require.NoError(t, err)
-	b.mail.err = &mail.Undelivered{Final: true}
+	b.mail.set(func(o *outbox) { o.err = &mail.Undelivered{Final: true} })
 	_, err = b.svc.SendShipMail(t.Context())
 	require.NoError(t, err)
 	assert.Zero(t, left(), "a refusal for good is not sent again")
 
 	queue()
-	b.mail.off = true
+	b.mail.set(func(o *outbox) { o.off = true })
 	_, err = b.svc.SendShipMail(t.Context())
 	require.NoError(t, err)
 	assert.Zero(t, left(), "mail switched on again must not tell old news")

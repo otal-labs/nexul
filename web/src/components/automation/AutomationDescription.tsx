@@ -20,7 +20,7 @@ export const AutomationDescription = ({ description }: AutomationDescriptionProp
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         className={cn(
-          "hidden text-xs transition-colors duration-150 ease-standard peer-data-clamped:inline-flex hover:text-foreground focus-visible:text-foreground",
+          "hit-area hidden text-xs transition-colors duration-150 ease-standard peer-data-clamped:inline-flex hover:text-foreground focus-visible:text-foreground",
           open && "inline-flex",
         )}
       >

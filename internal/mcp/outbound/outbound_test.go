@@ -85,14 +85,21 @@ func TestSession_ListsAndCallsWithTheKeyStreamedOrNot(t *testing.T) {
 }
 
 func TestSession_AHangingOrFloodingServerEndsTheCall(t *testing.T) {
-	for tool, why := range map[string]string{"hang": "did not answer in time", "flood": "more than Nexul reads"} {
+	for tool, want := range map[string]struct {
+		why    string
+		within time.Duration
+	}{
+		"hang": {"did not answer in time", 2 * time.Second},
+		// Read up to its limit, which takes a busy machine longer than any answer should.
+		"flood": {"more than Nexul reads", time.Minute},
+	} {
 		s, err := private.Dial(t.Context(), toolservers.Target{URL: served(t, mcpServer(t, false, nil))})
 		require.NoError(t, err)
-		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), want.within)
 		_, err = s.Call(ctx, tool, []byte(`{}`))
 		cancel()
 		s.Close()
-		require.ErrorContains(t, err, why, tool)
+		require.ErrorContains(t, err, want.why, tool)
 	}
 }
 

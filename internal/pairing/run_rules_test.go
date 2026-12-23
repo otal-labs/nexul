@@ -3,6 +3,9 @@ package pairing
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -20,6 +23,8 @@ import (
 
 // ruleComputer is a computer that keeps runs' rules, and the rules a run is held to.
 type ruleComputer struct {
+	// Held while a test changes or reads what a run's own goroutine uses beside it.
+	sync.Mutex
 	rules    []toolrules.Rule
 	rulesErr error
 	hookErr  error
@@ -38,20 +43,28 @@ type ruleComputer struct {
 }
 
 func (c *ruleComputer) RulesFor(context.Context, string, string) ([]toolrules.Rule, error) {
+	c.Lock()
+	defer c.Unlock()
 	return c.rules, c.rulesErr
 }
 
 func (c *ruleComputer) RuleHook(context.Context, string) (harness.Hook, error) {
+	c.Lock()
+	defer c.Unlock()
 	c.calls++
 	return harness.Hook{Command: "hook"}, c.hookErr
 }
 
 func (c *ruleComputer) ForgetRules(context.Context, string) error {
+	c.Lock()
+	defer c.Unlock()
 	c.forgot++
 	return nil
 }
 
 func (c *ruleComputer) HoldRules(_ context.Context, _, session string, rules []toolrules.Rule, fresh bool) error {
+	c.Lock()
+	defer c.Unlock()
 	c.calls++
 	c.fresh = append(c.fresh, fresh)
 	if c.holdErr == nil {
@@ -61,11 +74,15 @@ func (c *ruleComputer) HoldRules(_ context.Context, _, session string, rules []t
 }
 
 func (c *ruleComputer) LookAtRules(_ context.Context, _, _ string, seen int) (bool, []RuleRefusal, error) {
+	c.Lock()
+	defer c.Unlock()
 	c.calls++
 	return c.asked, append([]RuleRefusal(nil), c.refused[min(seen, len(c.refused)):]...), c.awayErr
 }
 
 func (c *ruleComputer) ReleaseRules(_ context.Context, _, session string) error {
+	c.Lock()
+	defer c.Unlock()
 	c.calls++
 	if c.awayErr == nil {
 		delete(c.held, session)
@@ -74,6 +91,8 @@ func (c *ruleComputer) ReleaseRules(_ context.Context, _, session string) error 
 }
 
 func (c *ruleComputer) KeepRules(_ context.Context, _ string, sessions []string) error {
+	c.Lock()
+	defer c.Unlock()
 	c.kept++
 	kept := map[string][]toolrules.Rule{}
 	for _, s := range sessions {
@@ -92,10 +111,24 @@ var (
 	toolFails = harness.Activity{Kind: harness.ActivityToolResult, Tool: "Shell", Summary: "git push" + harness.FailedSuffix}
 )
 
+func (c *ruleComputer) set(change func()) {
+	c.Lock()
+	defer c.Unlock()
+	change()
+}
+
+func (c *ruleComputer) holds() map[string][]toolrules.Rule {
+	c.Lock()
+	defer c.Unlock()
+	return maps.Clone(c.held)
+}
+
 func newRuledService(rules []toolrules.Rule) (*Service, *ruleComputer) {
 	c := &ruleComputer{rules: rules, held: map[string][]toolrules.Rule{}}
 	client := &harnesstest.Client{ListSessionsFn: func(context.Context, harness.Session) ([]harness.SessionUpdate, error) {
-		return c.going, errors.Join(c.awayErr, c.goingErr)
+		c.Lock()
+		defer c.Unlock()
+		return slices.Clone(c.going), errors.Join(c.awayErr, c.goingErr)
 	}}
 	return NewService(Config{Repo: newFakeRepo(), Harnesses: harnesstest.Registry(client), EncryptionKey: testEncKey, Tokens: newFakeTokens(), Projects: fakeProjects{}, Rules: c, RuleKeeper: c}), c
 }
@@ -181,14 +214,14 @@ func TestOpenGuestRun_ARunWithRulesGoesOnTheInstanceThatAsks(t *testing.T) {
 func TestHeldRun_TheRulesLeaveWithTheLastTurnOnTheSession(t *testing.T) {
 	s, c := newRuledService(noPush)
 	first, queued := heldTurn(t, s, "s-1"), heldTurn(t, s, "s-1")
-	assert.Equal(t, noPush, c.held["s-1"])
+	assert.Equal(t, noPush, c.holds()["s-1"])
 	assert.Equal(t, []bool{true, false}, c.fresh, "the queued turn leaves the first one's refusals where they are")
 
 	first.End(t.Context(), true)
-	assert.Contains(t, c.held, "s-1", "the turn queued behind it is still held")
+	assert.Contains(t, c.holds(), "s-1", "the turn queued behind it is still held")
 	queued.End(t.Context(), true)
 	queued.End(t.Context(), true)
-	assert.Empty(t, c.held)
+	assert.Empty(t, c.holds())
 }
 
 // TestHeldRun_ASessionThatCanWakeKeepsItsRules: T3 Code runs the agent again on its own when work it left ends, or when its
@@ -200,24 +233,24 @@ func TestHeldRun_ASessionThatCanWakeKeepsItsRules(t *testing.T) {
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			s, c := newRuledService(noPush)
-			c.going = []harness.SessionUpdate{going}
+			c.set(func() { c.going = []harness.SessionUpdate{going} })
 			heldTurn(t, s, "s-1").End(t.Context(), true)
-			require.Contains(t, c.held, "s-1", name)
+			require.Contains(t, c.holds(), "s-1", name)
 
 			woken := going
 			woken.Latest, woken.Working = "run-2", true
 			s.NoteSession(laptop.UserID, laptop.ID, woken)
 			synctest.Wait()
-			require.Contains(t, c.held, "s-1", "the turn it woke is still held")
+			require.Contains(t, c.holds(), "s-1", "the turn it woke is still held")
 			followed, err := s.ResumeHold(t.Context(), laptop, "s-1")
 			require.NoError(t, err)
 			require.NotNil(t, followed)
 			followed.End(t.Context(), true)
-			require.Contains(t, c.held, "s-1")
+			require.Contains(t, c.holds(), "s-1")
 
 			s.NoteSession(laptop.UserID, laptop.ID, harness.SessionUpdate{SessionID: "s-1", Latest: "run-1"})
 			synctest.Wait()
-			assert.Empty(t, c.held, "and they go once nothing is left to wake it")
+			assert.Empty(t, c.holds(), "and they go once nothing is left to wake it")
 			time.Sleep(relookFirst)
 		})
 	}
@@ -226,15 +259,16 @@ func TestHeldRun_ASessionThatCanWakeKeepsItsRules(t *testing.T) {
 func TestHeldRun_AWaitingSessionIsLookedAtWhileNobodyHasNexulOpen(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, c := newRuledService(noPush)
-		c.going = []harness.SessionUpdate{{SessionID: "s-1", Latest: "run-1", Background: true}}
+		c.set(func() { c.going = []harness.SessionUpdate{{SessionID: "s-1", Latest: "run-1", Background: true}} })
 		heldTurn(t, s, "s-1").End(t.Context(), true)
 		time.Sleep(2 * relookFirst)
-		require.Contains(t, c.held, "s-1")
+		synctest.Wait()
+		require.Contains(t, c.holds(), "s-1")
 
-		c.going[0] = harness.SessionUpdate{SessionID: "s-1", Latest: "run-2"}
+		c.set(func() { c.going[0] = harness.SessionUpdate{SessionID: "s-1", Latest: "run-2"} })
 		time.Sleep(relookMost)
 		synctest.Wait()
-		assert.Empty(t, c.held)
+		assert.Empty(t, c.holds())
 	})
 }
 
@@ -249,19 +283,20 @@ func TestHeldRun_NoSessionKeepsItsRulesForEver(t *testing.T) {
 			set(c)
 			heldTurn(t, s, "s-1").End(t.Context(), true)
 			synctest.Wait()
-			require.Contains(t, c.held, "s-1", name)
+			require.Contains(t, c.holds(), "s-1", name)
 			if c.goingErr != nil {
-				c.goingErr = nil
+				c.set(func() { c.goingErr = nil })
 				time.Sleep(relookFirst + time.Second)
 				synctest.Wait()
-				assert.Empty(t, c.held, "%s: asked again soon", name)
+				assert.Empty(t, c.holds(), "%s: asked again soon", name)
 				return
 			}
 			time.Sleep(holdLimit - time.Hour)
-			require.Contains(t, c.held, "s-1")
+			synctest.Wait()
+			require.Contains(t, c.holds(), "s-1")
 			time.Sleep(2 * relookMost)
 			synctest.Wait()
-			assert.Empty(t, c.held, name)
+			assert.Empty(t, c.holds(), name)
 		})
 	}
 }
@@ -274,38 +309,38 @@ func TestHoldRun_AnAnswerGoesOnAsItsRunStarted(t *testing.T) {
 	assert.Nil(t, held, "a run that started before the first rule goes on without")
 	assert.Zero(t, target.Hook)
 
-	c.going = []harness.SessionUpdate{{SessionID: "s-1", Row: harness.SessionRow{Asking: true}}}
+	c.set(func() { c.going = []harness.SessionUpdate{{SessionID: "s-1", Row: harness.SessionRow{Asking: true}}} })
 	heldTurn(t, s, "s-1").End(t.Context(), true)
-	c.rules = nil
+	c.set(func() { c.rules = nil })
 	target = &harness.Target{SessionID: "s-1"}
 	held, err = s.HoldRun(t.Context(), "ws-1", "p-1", laptop, target, true)
 	require.NoError(t, err)
 	assert.Equal(t, "hook", target.Hook.Command, "and one that started under a rule keeps it after the rule is gone")
 	require.NoError(t, target.Hold(t.Context(), "s-1"))
-	assert.Equal(t, noPush, c.held["s-1"])
-	c.going = nil
+	assert.Equal(t, noPush, c.holds()["s-1"])
+	c.set(func() { c.going = nil })
 	held.End(t.Context(), true)
-	assert.Empty(t, c.held)
+	assert.Empty(t, c.holds())
 }
 
 func TestHeldRun_AComputerAwayAtTheEndDropsTheRulesWhenItIsBack(t *testing.T) {
 	s, c := newRuledService(noPush)
 	ended, going := heldTurn(t, s, "s-1"), heldTurn(t, s, "s-2")
-	c.awayErr = apperrs.Retryable(errors.New("away"))
+	c.set(func() { c.awayErr = apperrs.Retryable(errors.New("away")) })
 	ended.End(t.Context(), true)
-	require.Len(t, c.held, 2)
-	c.awayErr = nil
+	require.Len(t, c.holds(), 2)
+	c.set(func() { c.awayErr = nil })
 
 	assert.Equal(t, []string{"s-1"}, s.keepHeld(t.Context(), laptop.ID), "nothing said yet how it ended")
 	s.release(t.Context(), laptop.ID, "s-1")
-	assert.Equal(t, map[string][]toolrules.Rule{"s-2": noPush}, c.held)
+	assert.Equal(t, map[string][]toolrules.Rule{"s-2": noPush}, c.holds())
 
-	c.awayErr = apperrs.Retryable(errors.New("away"))
+	c.set(func() { c.awayErr = apperrs.Retryable(errors.New("away")) })
 	s.holds.add("s-2", -1)
 	s.release(t.Context(), laptop.ID, "s-2")
-	c.awayErr = nil
+	c.set(func() { c.awayErr = nil })
 	assert.Empty(t, s.keepHeld(t.Context(), laptop.ID))
-	assert.Empty(t, c.held)
+	assert.Empty(t, c.holds())
 	assert.Equal(t, 1, c.kept)
 	assert.Empty(t, s.keepHeld(t.Context(), laptop.ID))
 	assert.Equal(t, 1, c.kept, "asked once")
@@ -328,10 +363,11 @@ func TestDropLeftRules_AHoldNobodyTookUpIsLookedAtLater(t *testing.T) {
 		go s.dropLeftRules(t.Context(), laptop.UserID, laptop.ID)
 		go s.dropLeftRules(t.Context(), laptop.UserID, laptop.ID)
 		time.Sleep(settleAfter - time.Second)
-		require.Contains(t, c.held, "s-1", "a restarted Nexul follows its runs again first")
+		synctest.Wait()
+		require.Contains(t, c.holds(), "s-1", "a restarted Nexul follows its runs again first")
 		time.Sleep(2 * time.Second)
 		synctest.Wait()
-		assert.Empty(t, c.held)
+		assert.Empty(t, c.holds())
 	})
 }
 
@@ -348,7 +384,7 @@ func TestCheck_ARunWhoseAgentNeverAsksIsStoppedNotShownAsHeld(t *testing.T) {
 
 		go func() {
 			time.Sleep(time.Second)
-			c.asked = true
+			c.set(func() { c.asked = true })
 		}()
 		_, err = held.Check(t.Context(), toolCall)
 		require.NoError(t, err, "a hook a moment behind its step is waited for")
@@ -356,10 +392,10 @@ func TestCheck_ARunWhoseAgentNeverAsksIsStoppedNotShownAsHeld(t *testing.T) {
 		assert.Zero(t, held.Holding(), "said once")
 
 		gone := heldTurn(t, s, "s-2")
-		c.asked, c.awayErr = false, apperrs.ErrConflict
+		c.set(func() { c.asked, c.awayErr = false, apperrs.ErrConflict })
 		_, err = gone.Check(t.Context(), toolCall)
 		require.ErrorIs(t, err, errRulesGone)
-		c.awayErr = apperrs.Retryable(errors.New("away"))
+		c.set(func() { c.awayErr = apperrs.Retryable(errors.New("away")) })
 		_, err = gone.Check(t.Context(), toolCall)
 		require.NoError(t, err, "a computer Nexul can't reach still holds its run")
 	})
@@ -368,11 +404,11 @@ func TestCheck_ARunWhoseAgentNeverAsksIsStoppedNotShownAsHeld(t *testing.T) {
 func TestCheck_RulesThatVanishMidRunStopIt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, c := newRuledService(noPush)
-		c.asked = true
+		c.set(func() { c.asked = true })
 		held := heldTurn(t, s, "s-1")
 		_, err := held.Check(t.Context(), toolCall)
 		require.NoError(t, err)
-		c.awayErr = apperrs.ErrConflict
+		c.set(func() { c.awayErr = apperrs.ErrConflict })
 		_, err = held.Check(t.Context(), toolCall)
 		require.NoError(t, err, "not asked at every step")
 		time.Sleep(lookAgainAfter)
@@ -385,7 +421,7 @@ func TestCheck_RulesThatVanishMidRunStopIt(t *testing.T) {
 
 func TestCheck_ReturnsEachRefusalOnceAndLooksOnlyWhenACallFailed(t *testing.T) {
 	s, c := newRuledService(noPush)
-	c.asked = true
+	c.set(func() { c.asked = true })
 	held := heldTurn(t, s, "s-1")
 	_, err := held.Check(t.Context(), toolCall)
 	require.NoError(t, err)

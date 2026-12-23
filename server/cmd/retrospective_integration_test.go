@@ -21,7 +21,7 @@ func TestWriteRetrospective_HoldsWhatEveryDocReaderOpens(t *testing.T) {
 
 	first, err := d.WriteRetrospective(signedIn(uOwner), f.stack, c.outage, "")
 	require.NoError(t, err)
-	assert.Equal(t, 11, first.LeftOut, "the cloner, editor and copier read the folder but neither the stack nor its tickets")
+	assert.Equal(t, 8, first.LeftOut, "the cloner, editor and copier read the folder but neither the stack nor its tickets; its deploys are not counted")
 	doc, err := f.svc.docsSvc.Get(as(uOwner), first.DocID)
 	require.NoError(t, err)
 	assert.NotContains(t, doc.Body, "KeyError")

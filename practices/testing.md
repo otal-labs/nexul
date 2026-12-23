@@ -25,8 +25,8 @@ codebase with 95% coverage and no error-path tests is worse than one with
 
 ### What the gate exempts
 
-- Go coverage drops paths containing `/cmd/`, `/testutil/`, `/sqlcgen/`, or
-  `/t3rpctest/` (the fake T3 server the T3 clients' tests share).
+- Go coverage drops paths containing `/cmd/`, `/testutil/`, `/sqlcgen/`,
+  `/t3rpctest/`, `/harnesstest/` and `/outboundtest/` (the fakes several packages' tests share).
 - Pure wire types (structs with no methods, no validation) never appear in
   the coverage profile at all, since `go test` only emits statements for
   executable code.

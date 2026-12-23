@@ -23,7 +23,9 @@ type guestClient struct {
 	refuse error
 }
 
-func (g *guestClient) OpenGuest(_ context.Context, _ harness.Session, base, _, token, _, _ string) (string, error) {
+var _ harness.GuestInstances = (*guestClient)(nil)
+
+func (g *guestClient) OpenGuest(_ context.Context, _ harness.Session, base, _, token, _ string, _ harness.Hook) (string, error) {
 	if g.refuse != nil {
 		return "", g.refuse
 	}

@@ -219,12 +219,7 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 		s.log.Info("collab: dropped a commit based on state from before a reset", "doc", s.docID, "user", c.id)
 		return
 	}
-	seq, err := s.store.AppendUpdate(ctx, s.docID, c.id, KindSnapshot, m.Update, m.BaseSeq)
-	// The stored snapshot and the increments after it already replay everything, so only the body write is left to do.
-	if errors.Is(err, ErrSnapshotBehind) {
-		s.log.Info("collab: kept the stored snapshot over a commit based below it", "doc", s.docID, "user", c.id)
-		err = nil
-	}
+	seq, err := s.storeSnapshot(ctx, c, m)
 	if err != nil {
 		s.log.Warn("collab: persist snapshot failed", "doc", s.docID, "error", err)
 		return
@@ -248,10 +243,15 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 	if !skip {
 		s.writeBody(ctx, m.Title, m.Body)
 	}
+	s.answerCommit(c, m.Title, seq, titleChanged, overPeer)
+}
+
+// answerCommit tells the peers of a stored commit, and the committer its seq.
+func (s *session) answerCommit(c *client, title string, seq int64, titleChanged, overPeer bool) {
 	// Broadcast carries the rename since peers hold the title in plain component state, not the CRDT.
 	out := ServerMsg{Type: msgCommit, From: c.id, Seq: seq}
 	if titleChanged {
-		out.Title = m.Title
+		out.Title = title
 	}
 	s.broadcast(c, out)
 	// The committer learns its snapshot's seq too, so its next commit's base is not refused as behind it (NEXUL-512).
@@ -259,10 +259,21 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 		ack := ServerMsg{Type: msgCommit, From: c.id, Seq: seq}
 		// The peer's rename may have reached the committer after its own left, so it hears that its own came last.
 		if overPeer {
-			ack.Title = m.Title
+			ack.Title = title
 		}
 		_ = s.send(c, ack) //nolint:errcheck // a committer gone mid-commit rejoins from init
 	}
+}
+
+// storeSnapshot keeps the stored snapshot when m's is based below it: that one and the increments after it already replay
+// everything, so only the body write is left to do.
+func (s *session) storeSnapshot(ctx context.Context, c *client, m ClientMsg) (int64, error) {
+	seq, err := s.store.AppendUpdate(ctx, s.docID, c.id, KindSnapshot, m.Update, m.BaseSeq)
+	if errors.Is(err, ErrSnapshotBehind) {
+		s.log.Info("collab: kept the stored snapshot over a commit based below it", "doc", s.docID, "user", c.id)
+		return seq, nil
+	}
+	return seq, err
 }
 
 // writeBody pushes a converged state into the canonical doc, firing doc.updated per commit, not per keystroke.

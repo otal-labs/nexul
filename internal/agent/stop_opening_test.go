@@ -298,6 +298,7 @@ func TestInterrupt_TriedAgain_NamesTheTurnItMissedAndNoOther(t *testing.T) {
 		}
 		require.NoError(t, svc.Interrupt(t.Context(), "conv-1"))
 		time.Sleep(stopAgainWithin)
+		synctest.Wait()
 		require.Len(t, stops, 3)
 		assert.Equal(t, []any{"tr-2", true}, []any{stops[2].TurnID, stops[2].OnlyTurn}, "the newest turn was asked first, and missed")
 		close(release)

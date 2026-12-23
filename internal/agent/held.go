@@ -108,12 +108,19 @@ func (s *Service) openOnComputer(ctx, setupCtx context.Context, req TurnRequest,
 // stopUnheld stops a turn whose agent runs tools its rules don't reach, and is how the turn ended.
 func (s *Service) stopUnheld(ctx context.Context, turn *activeTurn, why error) *harness.TurnResult {
 	err := turn.client.Interrupt(ctx, turn.target)
-	turn.agentDone = err == nil
+	s.agentDone(turn, err == nil)
 	if err != nil {
 		s.log.Error("agent: stop a turn its rules don't hold", "session", turn.target.SessionID, "error", err)
 		why = errors.Join(why, errors.New("it could not be stopped from here, so stop it in T3 Code"))
 	}
 	return &harness.TurnResult{State: harness.TurnError, LastError: why.Error()}
+}
+
+// agentDone notes whether the turn's agent is known to be done, under the lock a Stop reads the turn's fields under.
+func (s *Service) agentDone(turn *activeTurn, done bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	turn.agentDone = done
 }
 
 // neverWent is a turn that failed to open with no agent at work on it: its prompt never got there, or its session is gone.
