@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -97,8 +98,9 @@ var Kept = &Rule{Kind: KindPath}
 // pathKeys are the inputs agent tools name a file or a folder in.
 var pathKeys = []string{"file_path", "notebook_path", "path"}
 
-// Check returns the first rule the call breaks, or nil. Any tool's command is read as a shell command line, so a tool that
-// runs one elsewhere is held as the shell itself is. An input it can't read is an error, which must stop the call.
+// Check returns the first rule the call breaks, or nil. Any tool's command is read as a shell command line, however deep in
+// its input it is, so a tool that runs one elsewhere, or later as a stack's job, is held as the shell itself is. An input it
+// can't read is an error, which must stop the call.
 func Check(rules []Rule, c Call) (*Rule, error) {
 	var input map[string]json.RawMessage
 	if err := json.Unmarshal(c.Input, &input); err != nil || input == nil {
@@ -111,11 +113,54 @@ func Check(rules []Rule, c Call) (*Rule, error) {
 			}
 		}
 	}
-	line := text(input["command"])
-	if line == "" {
-		return nil, nil
+	var whole any
+	if err := json.Unmarshal(c.Input, &whole); err != nil {
+		return nil, err
 	}
-	return c.breaksLine(rules, line), nil
+	for _, line := range commandsIn(whole, nil) {
+		if r := c.breaksLine(rules, line); r != nil {
+			return r, nil
+		}
+	}
+	return nil, nil
+}
+
+// commandKeys are the inputs a tool takes a command to run in. workspace_list's try_command runs none: it asks these rules.
+var commandKeys = []string{"command", "build_command", "start_command"}
+
+// commandsIn adds every command in a tool's input to found, in the order of the field names.
+func commandsIn(input any, found []string) []string {
+	if list, ok := input.([]any); ok {
+		for _, item := range list {
+			found = commandsIn(item, found)
+		}
+	}
+	fields, _ := input.(map[string]any)
+	for _, name := range slices.Sorted(maps.Keys(fields)) {
+		if !slices.Contains(commandKeys, name) {
+			found = commandsIn(fields[name], found)
+			continue
+		}
+		if line := commandLine(fields[name]); line != "" {
+			found = append(found, line)
+		}
+	}
+	return found
+}
+
+// commandLine is a command as one line: written as one, or as a list of its words.
+func commandLine(command any) string {
+	if line, ok := command.(string); ok {
+		return line
+	}
+	list, _ := command.([]any)
+	words := make([]string, 0, len(list))
+	for _, item := range list {
+		if word, ok := item.(string); ok {
+			words = append(words, "'"+strings.ReplaceAll(word, "'", `'\''`)+"'")
+		}
+	}
+	return strings.Join(words, " ")
 }
 
 func text(raw json.RawMessage) string {
