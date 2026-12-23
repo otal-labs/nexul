@@ -23,8 +23,12 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
-// joinTimeout bounds connecting to the room.
-const joinTimeout = 10 * time.Second
+const (
+	// joinTimeout bounds connecting to the room, and asking which room it is after a reconnect.
+	joinTimeout = 10 * time.Second
+	// askAgain is how soon LiveKit is asked again which room this is.
+	askAgain = 2 * time.Second
+)
 
 // The SDK signals over gorilla's default dialer and takes no other; LiveKit's URL is admin-set, so netguard dials (ADR 0329).
 func init() {
@@ -60,13 +64,19 @@ type Events struct {
 
 // Seat is one hidden participant in one room.
 type Seat struct {
-	room *lksdk.Room
-	ev   Events
-	log  *slog.Logger
+	client livekit.Client
+	name   string
+	room   *lksdk.Room
+	ev     Events
+	log    *slog.Logger
 
 	mu      sync.Mutex
 	hearing map[string]bool
 	away    bool
+	// sid is the room's id as LiveKit gave it after a reconnect: the SDK keeps the first one for good.
+	sid string
+	// stopAsking ends asking LiveKit for it.
+	stopAsking context.CancelFunc
 }
 
 // Join takes a hidden seat in room that subscribes to nothing until Hear.
@@ -75,28 +85,7 @@ func Join(ctx context.Context, c livekit.Client, room string, ev Events, log *sl
 	if err != nil {
 		return nil, err
 	}
-	s := &Seat{ev: ev, log: log, hearing: map[string]bool{}}
-	s.room = lksdk.NewRoom(&lksdk.RoomCallback{
-		OnParticipantConnected:    func(*lksdk.RemoteParticipant) { s.people() },
-		OnParticipantDisconnected: func(*lksdk.RemoteParticipant) { s.people() },
-		// On goroutines of their own: the SDK calls these while it holds what Hear waits for.
-		OnReconnecting: func() {
-			s.setAway(true)
-			logging.Go(log, "notetaker.away", ev.Away)
-		},
-		OnReconnected: func() {
-			s.setAway(false)
-			logging.Go(log, "notetaker.back", func() { s.hearAgain(); ev.People() })
-		},
-		OnDisconnected: func() {
-			over := roomOver(s.room.DisconnectReason())
-			logging.Go(log, "notetaker.gone", func() { ev.Gone(over) })
-		},
-		ParticipantCallback: lksdk.ParticipantCallback{
-			OnTrackPublished:  func(pub *lksdk.RemoteTrackPublication, rp *lksdk.RemoteParticipant) { s.published(pub, rp) },
-			OnTrackSubscribed: s.subscribed,
-		},
-	})
+	s := newSeat(c, room, ev, log)
 	// The SDK keeps the context for its reconnects, so the request's end must not end the seat.
 	err = s.room.JoinWithContextAndToken(context.WithoutCancel(ctx), c.WSURL, token, lksdk.WithAutoSubscribe(false),
 		lksdk.WithConnectTimeout(joinTimeout), lksdk.WithDisableRegionDiscovery(), lksdk.WithLogger(logger.GetDiscardLogger()))
@@ -107,8 +96,35 @@ func Join(ctx context.Context, c livekit.Client, room string, ev Events, log *sl
 	return s, nil
 }
 
-// people passes on who came or went. The SDK takes everyone out of its list while it connects again, which says nothing of
-// the call.
+func newSeat(c livekit.Client, room string, ev Events, log *slog.Logger) *Seat {
+	s := &Seat{client: c, name: room, ev: ev, log: log, hearing: map[string]bool{}, stopAsking: func() {}}
+	s.room = lksdk.NewRoom(&lksdk.RoomCallback{
+		OnParticipantConnected:    func(*lksdk.RemoteParticipant) { s.people() },
+		OnParticipantDisconnected: func(*lksdk.RemoteParticipant) { s.people() },
+		// On goroutines of their own: the SDK calls these while it holds what Hear waits for.
+		OnReconnecting: func() {
+			s.leave()
+			logging.Go(log, "notetaker.away", ev.Away)
+		},
+		OnReconnected: func() {
+			asking := s.leave()
+			logging.Go(log, "notetaker.back", func() { s.back(asking) })
+		},
+		OnDisconnected: func() {
+			s.leave()
+			over := roomOver(s.room.DisconnectReason())
+			logging.Go(log, "notetaker.gone", func() { ev.Gone(over) })
+		},
+		ParticipantCallback: lksdk.ParticipantCallback{
+			OnTrackPublished:  func(pub *lksdk.RemoteTrackPublication, rp *lksdk.RemoteParticipant) { s.published(pub, rp) },
+			OnTrackSubscribed: s.subscribed,
+		},
+	})
+	return s
+}
+
+// people passes on who came or went. The SDK takes everyone out of its list while it connects again, and a server that
+// restarted has a new room that fills up again, so neither says anything of the call until the room's id is known.
 func (s *Seat) people() {
 	s.mu.Lock()
 	away := s.away
@@ -118,10 +134,42 @@ func (s *Seat) people() {
 	}
 }
 
-func (s *Seat) setAway(away bool) {
+// leave marks the seat as away and calls back an earlier question about the room; its context is for the next one.
+func (s *Seat) leave() context.Context {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.away = away
+	s.stopAsking()
+	ctx, stop := context.WithCancel(context.Background())
+	s.away, s.stopAsking = true, stop
+	return ctx
+}
+
+// back asks LiveKit which room the seat came back to, as often as it takes, and only then says who is in it.
+func (s *Seat) back(asking context.Context) {
+	for {
+		ctx, cancel := context.WithTimeout(asking, joinTimeout)
+		sid, err := s.client.RoomSID(ctx, s.name)
+		cancel()
+		if err == nil {
+			s.mu.Lock()
+			current := asking.Err() == nil
+			if current {
+				s.away, s.sid = false, sid
+			}
+			s.mu.Unlock()
+			if current {
+				s.hearAgain()
+				s.ev.People()
+			}
+			return
+		}
+		select {
+		case <-asking.Done():
+			return
+		case <-time.After(askAgain):
+			s.log.Warn("call notes: ask LiveKit which room the call is in", "error", err)
+		}
+	}
 }
 
 // roomOver tells a room that closed from a seat that lost it.
@@ -130,7 +178,15 @@ func roomOver(r lkproto.DisconnectReason) bool {
 }
 
 // RoomSID names this life of the room, another once everyone has left and the call starts again.
-func (s *Seat) RoomSID() string { return s.room.SID() }
+func (s *Seat) RoomSID() string {
+	s.mu.Lock()
+	sid := s.sid
+	s.mu.Unlock()
+	if sid != "" {
+		return sid
+	}
+	return s.room.SID()
+}
 
 // People is who is in the room now, without hidden listeners.
 func (s *Seat) People() []Person {
@@ -165,7 +221,10 @@ func (s *Seat) Hear(connection string, on bool) {
 }
 
 // Close leaves the room.
-func (s *Seat) Close() { s.room.Disconnect() }
+func (s *Seat) Close() {
+	s.leave()
+	s.room.Disconnect()
+}
 
 func (s *Seat) hears(connection string) bool {
 	s.mu.Lock()

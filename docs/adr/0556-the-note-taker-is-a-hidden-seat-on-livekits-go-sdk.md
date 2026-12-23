@@ -22,8 +22,10 @@ Decision:
   netguard does not see.
 
 - **A lost seat is not an ended call.** While the SDK connects again it lists nobody in the room, so that list is not read
-  until it is back, and what was said meanwhile counts as missing. A seat lost for good ends the notes with a reason of its
-  own, as does a LiveKit server that comes back with another room, whose opt-outs are carried over first.
+  until it is back, and someone cut off while speaking counts as missing. The SDK keeps the first room id it was given, so
+  after a reconnect the seat asks LiveKit's REST API which room this is, every two seconds until it knows, and says nothing
+  of who is there before that: a restarted server's new room is empty until people are back. A seat lost for good ends the
+  notes with a reason of its own, as does another room (ADR 0555).
 
 Consequences: notes that were on when the server stopped end there; the next start closes their transcript, and someone in
 the call switches them on again.

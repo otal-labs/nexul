@@ -152,6 +152,23 @@ func (c *Client) ListRooms(ctx context.Context) ([]Room, error) {
 	return rooms, nil
 }
 
+// RoomSID is the id of the room that has this name now, another once the server closed it or came back without it; a room
+// it does not have is ErrNotFound.
+func (c *Client) RoomSID(ctx context.Context, room string) (string, error) {
+	var resp struct {
+		Rooms []struct {
+			SID string `json:"sid"`
+		} `json:"rooms"`
+	}
+	if err := c.call(ctx, "ListRooms", map[string]any{"roomList": true}, map[string]any{"names": []string{room}}, &resp); err != nil {
+		return "", err
+	}
+	if len(resp.Rooms) == 0 || resp.Rooms[0].SID == "" {
+		return "", fmt.Errorf("%w: LiveKit lists no room %s", apperrs.ErrNotFound, room)
+	}
+	return resp.Rooms[0].SID, nil
+}
+
 // ListParticipants lists who's currently in room; a room LiveKit no longer has has nobody in it.
 func (c *Client) ListParticipants(ctx context.Context, room string) ([]Participant, error) {
 	var resp struct {

@@ -95,6 +95,8 @@ type Service struct {
 	// running is by conversation; draining is the ones that ended and still wait for text.
 	running  map[string]*session
 	draining map[*session]struct{}
+	// optOuts orders someone leaving themselves out against their call moving to another room.
+	optOuts sync.Mutex
 }
 
 // NewService wires the use-cases over the given seams.
@@ -197,6 +199,9 @@ func (s *Service) open(ctx context.Context, ses *session, conversationID string)
 		return err
 	}
 	room := seat.RoomSID()
+	if err := s.goOn(ctx, conversationID, room); err != nil {
+		return err
+	}
 	out, err := s.repo.OptedOut(ctx, room)
 	if err != nil {
 		return err
@@ -210,7 +215,7 @@ func (s *Service) open(ctx context.Context, ses *session, conversationID string)
 	}
 	ses.mu.Lock()
 	defer ses.mu.Unlock()
-	if ses.ended {
+	if ses.ended || seat.RoomSID() != room {
 		return errChanged
 	}
 	if err := s.repo.Insert(ctx, t, changed(t, true)); err != nil {
@@ -249,6 +254,8 @@ func (s *Service) OptOut(own identity.OwnDevice, conversationID string) (State, 
 	if err := s.threads.Reads(ctx, conversationID); err != nil {
 		return State{}, err
 	}
+	s.optOuts.Lock()
+	defer s.optOuts.Unlock()
 	rooms, err := s.roomsOf(ctx, conversationID)
 	if err != nil {
 		return State{}, err
@@ -265,6 +272,44 @@ func (s *Service) OptOut(own identity.OwnDevice, conversationID string) (State, 
 		return State{}, err
 	}
 	return s.State(ctx, conversationID, "")
+}
+
+// goOn has notes switched on in room keep the opt-outs of the notes just before them when those ended while the call went
+// on: a LiveKit server that restarted has the same call in another room, and a seat it lost never saw that one.
+func (s *Service) goOn(ctx context.Context, conversationID, room string) error {
+	t, err := s.repo.Newest(ctx, conversationID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if t.EndedAt != nil && (t.EndReason == EndCallOver || s.now().Sub(*t.EndedAt) > lateOptOut) {
+		return nil
+	}
+	return s.moveRoom(ctx, conversationID, room)
+}
+
+// moveRoom has everything of the call's last room follow it to another: its opt-outs hold there, and one made there
+// reaches the transcripts from before.
+func (s *Service) moveRoom(ctx context.Context, conversationID, to string) error {
+	s.optOuts.Lock()
+	defer s.optOuts.Unlock()
+	t, err := s.repo.Newest(ctx, conversationID)
+	if err != nil || t.RoomSID == to {
+		return err
+	}
+	if err := s.repo.MoveRoom(ctx, conversationID, t.RoomSID, to); err != nil {
+		return err
+	}
+	for _, ses := range s.sessionsOf(conversationID) {
+		ses.mu.Lock()
+		if ses.t.RoomSID == t.RoomSID {
+			ses.t.RoomSID = to
+		}
+		ses.mu.Unlock()
+	}
+	return nil
 }
 
 // roomsOf is the LiveKit rooms a conversation's notes run in or have just run in; errNotRunning when there are none.

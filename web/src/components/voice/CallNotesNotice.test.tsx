@@ -55,7 +55,7 @@ let onTop: Element | null = null;
 beforeEach(() => {
   onTop = null;
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 800, 60));
-  document.elementFromPoint = () => onTop ?? screen.queryByRole("status");
+  document.elementFromPoint = () => onTop ?? screen.queryByRole("status")?.firstElementChild ?? null;
 });
 
 const show = (room: Room) => {
@@ -76,6 +76,23 @@ describe("CallNotesNotice", () => {
     await waitFor(() => expect(seen).toHaveBeenCalledWith({ transcript_id: "t-1", connection: "PA_1" }));
     act(reconnect);
     await waitFor(() => expect(seen).toHaveBeenLastCalledWith({ transcript_id: "t-1", connection: "PA_2" }));
+  });
+
+  it("has the status box there before the notice, for screen readers", () => {
+    show(fakeRoom().room);
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it("says nothing while the notice is pinched out of the screen", async () => {
+    const view = { offsetLeft: 0, offsetTop: 300, width: 400, height: 300 };
+    vi.stubGlobal("visualViewport", view);
+    show(fakeRoom().room);
+    await screen.findByText("Call notes are on in standup.");
+    expect(seen).not.toHaveBeenCalled();
+    Object.assign(view, { offsetTop: 0, width: 800, height: 600 });
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() => expect(seen).toHaveBeenCalledTimes(1));
+    vi.unstubAllGlobals();
   });
 
   it("says nothing while the page is out of view", async () => {

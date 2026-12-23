@@ -12,7 +12,8 @@ Decision:
 - **The server decides, by not listening.** The note taker (ADR 0556) subscribes to a microphone only once its person is
   included, so before that no sound of theirs reaches Nexul at all, and packets still under way after an opt-out are
   dropped before they are kept.
-- **Included means the notice was up for 15 seconds.** The page reports the notice (`seen`) with the LiveKit connection
+- **Included means the page showed the notice 15 seconds ago.** It says so once, so covering the notice after that doesn't
+  stop the seconds. The page reports the notice (`seen`) with the LiveKit connection
   it is in the call on, from the person's own signed-in session, and only while the notice is what the screen shows where it
   stands: a page in the background, a dialog over it or a notice out of sight reports nothing. A shared screen in full
   screen is all a browser draws, so there the notice is drawn inside it. Another window lying over the browser is beyond
@@ -23,6 +24,12 @@ Decision:
   itself. It is stored first and then reaches every session of the call, one that ended and still sends included, so a
   click that crosses the end of the notes counts, for ten minutes after it. It is stored by the LiveKit room's own id, so
   it holds through a server restart and through notes switched off and on again, until the room ends. There is no way back in during the call.
+- **A LiveKit server that restarts gives the same call another room.** What the old room held follows it in one write:
+  opt-outs hold in the new one, and one made there reaches the transcripts from before. That happens when the note taker
+  finds itself in the new room, and otherwise when notes are switched on within ten minutes of notes that ended before the
+  call was over. A new call that starts so soon after keeps the opt-outs too, since the two can't be told apart and
+  leaving someone out is the safe side. A LiveKit restart more than ten minutes after notes went off is not noticed, and
+  whoever opted out before it opts out again.
 - **The transcript counts who is left out, and names nobody.** `left_out` is how many people were in the call without
   being included.
 - **The notice stays.** It sits above every page of whoever is in the call for as long as notes are on, can't be

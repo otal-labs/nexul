@@ -127,28 +127,17 @@ func (s *session) sync() {
 	}
 }
 
-// moved ends the notes when LiveKit came back with another room: opt-outs are kept by room, so they are carried over first.
+// moved ends the notes when LiveKit came back with another room, and has the call go on in that one for its opt-outs.
 func (s *session) moved(room string) {
-	s.mu.Lock()
-	var out []string
-	for userID, p := range s.people {
-		if p.out {
-			out = append(out, userID)
-		}
-	}
-	conversationID := s.t.ConversationID
-	s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	for _, userID := range out {
-		if err := s.svc.repo.OptOut(ctx, conversationID, room, userID, s.svc.now().UTC()); err != nil {
-			s.svc.log.Error("call notes: carry an opt-out to the call's new room", "error", err)
-		}
+	if err := s.svc.moveRoom(ctx, s.conversation(), room); err != nil {
+		s.svc.log.Error("call notes: move a call to its new room", "transcript_id", s.id(), "error", err)
 	}
 	s.finish(EndConnection, false)
 }
 
-// away takes in that the note taker lost its connection for now: what is said until it is back is missing.
+// away takes in that the note taker lost its connection for now: whoever was speaking is cut off, and the rest is missing.
 func (s *session) away() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -156,7 +145,7 @@ func (s *session) away() {
 		return
 	}
 	for userID, p := range s.people {
-		if p.on {
+		if p.on && len(p.stretch) > 0 {
 			s.cutLocked(userID, p)
 			s.missed++
 		}
@@ -394,6 +383,12 @@ func (s *session) transcribe(ctx context.Context, stretch []notetaker.Packet) (s
 	case <-time.After(retryAfter):
 	}
 	return s.svc.speech.Transcribe(ctx, s.service, ogg)
+}
+
+func (s *session) conversation() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.t.ConversationID
 }
 
 func (s *session) id() string {

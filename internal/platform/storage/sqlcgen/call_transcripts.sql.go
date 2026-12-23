@@ -456,6 +456,39 @@ func (q *Queries) ListUnreadyTranscripts(ctx context.Context) ([]CallTranscript,
 	return items, nil
 }
 
+const moveCallOptOuts = `-- name: MoveCallOptOuts :exec
+INSERT INTO call_opt_outs (room_sid, user_id, conversation_id, created_at)
+SELECT ?1, o.user_id, o.conversation_id, o.created_at FROM call_opt_outs o
+WHERE o.conversation_id = ?2 AND o.room_sid = ?3
+ON CONFLICT DO NOTHING
+`
+
+type MoveCallOptOutsParams struct {
+	ToRoom         string
+	ConversationID string
+	FromRoom       string
+}
+
+func (q *Queries) MoveCallOptOuts(ctx context.Context, arg MoveCallOptOutsParams) error {
+	_, err := q.db.ExecContext(ctx, moveCallOptOuts, arg.ToRoom, arg.ConversationID, arg.FromRoom)
+	return err
+}
+
+const moveCallTranscripts = `-- name: MoveCallTranscripts :exec
+UPDATE call_transcripts SET room_sid = ?1 WHERE conversation_id = ?2 AND room_sid = ?3
+`
+
+type MoveCallTranscriptsParams struct {
+	ToRoom         string
+	ConversationID string
+	FromRoom       string
+}
+
+func (q *Queries) MoveCallTranscripts(ctx context.Context, arg MoveCallTranscriptsParams) error {
+	_, err := q.db.ExecContext(ctx, moveCallTranscripts, arg.ToRoom, arg.ConversationID, arg.FromRoom)
+	return err
+}
+
 const newestCallTranscript = `-- name: NewestCallTranscript :one
 SELECT id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at, ended_at, ready_at, end_reason, left_out, missed FROM call_transcripts WHERE conversation_id = ? ORDER BY started_at DESC, id DESC LIMIT 1
 `

@@ -48,7 +48,9 @@ func TestCallTranscripts_AnOptOutOutlivesTheWriteAndTheRestart(t *testing.T) {
 	say("t-1", "l-2", "bob")
 	say("gone", "l-3", "bob")
 
-	require.NoError(t, r.Ready(ctx, "t-1", now, 0, 0, func(int) eventbus.OutboxEvent { return eventbus.OutboxEvent{ID: "e-1", Topic: transcripts.TopicNotesReady, Payload: struct{}{}} }))
+	require.NoError(t, r.Ready(ctx, "t-1", now, 0, 0, func(int) eventbus.OutboxEvent {
+		return eventbus.OutboxEvent{ID: "e-1", Topic: transcripts.TopicNotesReady, Payload: struct{}{}}
+	}))
 	newest, err := r.Newest(ctx, "c-1")
 	require.NoError(t, err)
 	assert.Equal(t, "t-2", newest.ID, "a meeting's too")
@@ -63,6 +65,13 @@ func TestCallTranscripts_AnOptOutOutlivesTheWriteAndTheRestart(t *testing.T) {
 	assert.Equal(t, []string{"alice"}, said("t-1"))
 	assert.Equal(t, []string{"alice"}, said("t-2"), "a line that comes back after the opt-out")
 	assert.Equal(t, []string{"bob"}, said("t-old"), "another call")
+
+	require.NoError(t, r.MoveRoom(ctx, "c-1", "RM_1", "RM_2"))
+	out, err := r.OptedOut(ctx, "RM_2")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"bob"}, out, "the call goes on in another room")
+	say("t-2", "l-6", "bob")
+	assert.Equal(t, []string{"alice"}, said("t-2"), "a line that comes back after the move")
 
 	list, total, err := r.OfConversation(ctx, "c-1", paging.Window{Limit: 10})
 	require.NoError(t, err)
@@ -86,7 +95,7 @@ func TestCallTranscripts_AnOptOutOutlivesTheWriteAndTheRestart(t *testing.T) {
 	assert.EqualValues(t, 1, n)
 	_, err = r.Get(ctx, "t-old")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
-	out, err := r.OptedOut(ctx, "RM_1")
+	out, err = r.OptedOut(ctx, "RM_1")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"bob"}, out)
 

@@ -38,6 +38,8 @@ type Repo interface {
 	// OptOut keeps userID out of the room's notes for its whole life and drops what the transcripts of it hold of them; one
 	// that was complete counts them as left out from then on.
 	OptOut(ctx context.Context, conversationID, roomSID, userID string, at time.Time) error
+	// MoveRoom has a conversation's transcripts and opt-outs of one room be of another, both or neither.
+	MoveRoom(ctx context.Context, conversationID, from, to string) error
 	// OptedOut lists who left themselves out of the room's notes.
 	OptedOut(ctx context.Context, roomSID string) ([]string, error)
 

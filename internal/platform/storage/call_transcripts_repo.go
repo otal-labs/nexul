@@ -215,6 +215,19 @@ func (r *CallTranscriptsRepo) OptOut(ctx context.Context, conversationID, roomSI
 	})
 }
 
+func (r *CallTranscriptsRepo) MoveRoom(ctx context.Context, conversationID, from, to string) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		if err := q.MoveCallOptOuts(ctx, sqlcgen.MoveCallOptOutsParams{ToRoom: to, ConversationID: conversationID, FromRoom: from}); err != nil {
+			return fmt.Errorf("move call opt-outs: %w", err)
+		}
+		if err := q.MoveCallTranscripts(ctx, sqlcgen.MoveCallTranscriptsParams{ToRoom: to, ConversationID: conversationID, FromRoom: from}); err != nil {
+			return fmt.Errorf("move call transcripts: %w", err)
+		}
+		return nil
+	})
+}
+
 func (r *CallTranscriptsRepo) OptedOut(ctx context.Context, roomSID string) ([]string, error) {
 	ids, err := r.q.ListCallOptOuts(ctx, roomSID)
 	if err != nil {

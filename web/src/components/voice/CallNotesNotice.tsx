@@ -30,7 +30,11 @@ const isShown = (notice: HTMLElement | null): boolean => {
     [right - INSET, bottom - INSET],
     [(left + right) / 2, (top + bottom) / 2],
   ];
-  return points.every(([x, y]) => notice.contains(document.elementFromPoint(x, y)));
+  // Zoomed in by pinching, the page still counts what is off the screen as in view.
+  const view = window.visualViewport;
+  const onScreen = ([x, y]: [number, number]) =>
+    !view || (x >= view.offsetLeft && x <= view.offsetLeft + view.width && y >= view.offsetTop && y <= view.offsetTop + view.height);
+  return points.every((p) => onScreen(p) && notice.contains(document.elementFromPoint(...p)));
 };
 
 // Says to the server that this page shows the notice, and only while it does, until the server has it.
@@ -62,8 +66,6 @@ const Notice = ({ running, channelName, ...call }: CallProps & { running: Runnin
   return (
     <div
       ref={notice}
-      role="status"
-      aria-live="polite"
       className="animate-in fade-in-0 slide-in-from-top-1 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-card px-3 py-2.5 duration-200 ease-out"
     >
       <NotebookPen className="size-4 shrink-0 text-info" aria-hidden />
@@ -99,8 +101,12 @@ const NoticeOfCall = ({ conversationId, channelName, room }: { conversationId: s
   const connection = useCallConnection(room);
   const { data } = useCallNotes(conversationId, connection);
   const fullScreen = useSyncExternalStore(subscribeFullScreen, fullScreenElement);
-  if (!data?.running) return null;
-  const notice = <Notice conversationId={conversationId} connection={connection} channelName={channelName} running={data.running} />;
+  // The box is there before the notice, since a screen reader reads out what appears in a status, not one that appears full.
+  const notice = (
+    <div role="status">
+      {data?.running && <Notice conversationId={conversationId} connection={connection} channelName={channelName} running={data.running} />}
+    </div>
+  );
   // A shared screen in full screen is all the browser shows, so the notice goes in there with it.
   if (fullScreen) return createPortal(<div className="absolute inset-x-0 bottom-0 z-10">{notice}</div>, fullScreen);
   return notice;

@@ -67,6 +67,15 @@ WHERE conversation_id = sqlc.arg(conversation_id) AND room_sid = sqlc.arg(room_s
 DELETE FROM call_transcript_lines WHERE user_id = sqlc.arg(user_id)
   AND transcript_id IN (SELECT id FROM call_transcripts WHERE conversation_id = sqlc.arg(conversation_id) AND room_sid = sqlc.arg(room_sid));
 
+-- name: MoveCallTranscripts :exec
+UPDATE call_transcripts SET room_sid = sqlc.arg(to_room) WHERE conversation_id = sqlc.arg(conversation_id) AND room_sid = sqlc.arg(from_room);
+
+-- name: MoveCallOptOuts :exec
+INSERT INTO call_opt_outs (room_sid, user_id, conversation_id, created_at)
+SELECT sqlc.arg(to_room), o.user_id, o.conversation_id, o.created_at FROM call_opt_outs o
+WHERE o.conversation_id = sqlc.arg(conversation_id) AND o.room_sid = sqlc.arg(from_room)
+ON CONFLICT DO NOTHING;
+
 -- name: ListCallOptOuts :many
 SELECT user_id FROM call_opt_outs WHERE room_sid = ?;
 

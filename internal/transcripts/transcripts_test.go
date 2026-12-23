@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -93,11 +94,13 @@ func (r *room) Join(_ context.Context, _, _ string, ev notetaker.Events) (Seat, 
 // memory is a Repo that refuses a line the way the SQL does.
 type memory struct {
 	Repo
-	mu     sync.Mutex
-	st     SpeechService
-	t      map[string]Transcript
-	lines  []Line
-	out    map[string]bool
+	mu    sync.Mutex
+	st    SpeechService
+	t     map[string]Transcript
+	lines []Line
+	// of is the transcript a line belongs to; out is who opted out, by room.
+	of     map[string]string
+	out    map[[2]string]bool
 	events []string
 }
 
@@ -164,8 +167,8 @@ func (m *memory) Delete(_ context.Context, id string, _ ...eventbus.OutboxEvent)
 func (m *memory) AddLine(_ context.Context, id string, l Line) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, ok := m.t[id]; ok && !m.out[l.UserID] {
-		m.lines = append(m.lines, l)
+	if t, ok := m.t[id]; ok && !m.out[[2]string{t.RoomSID, l.UserID}] {
+		m.lines, m.of[l.ID] = append(m.lines, l), id
 	}
 	return nil
 }
@@ -174,22 +177,42 @@ func (m *memory) Lines(context.Context, string, paging.Window) ([]Line, int, err
 	defer m.mu.Unlock()
 	return append([]Line{}, m.lines...), len(m.lines), nil
 }
-func (m *memory) OptOut(_ context.Context, _, _, userID string, _ time.Time) error {
+func (m *memory) OptOut(_ context.Context, _, room, userID string, _ time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.out[userID] = true
+	m.out[[2]string{room, userID}] = true
 	kept := m.lines[:0]
 	for _, l := range m.lines {
-		if l.UserID != userID {
+		if l.UserID != userID || m.t[m.of[l.ID]].RoomSID != room {
 			kept = append(kept, l)
 		}
 	}
 	m.lines = kept
 	return nil
 }
-func (m *memory) OptedOut(context.Context, string) (ids []string, _ error) {
-	for id := range m.out {
-		ids = append(ids, id)
+func (m *memory) MoveRoom(_ context.Context, _, from, to string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, t := range m.t {
+		if t.RoomSID == from {
+			t.RoomSID = to
+			m.t[id] = t
+		}
+	}
+	for o := range maps.Clone(m.out) {
+		if o[0] == from {
+			m.out[[2]string{to, o[1]}] = true
+		}
+	}
+	return nil
+}
+func (m *memory) OptedOut(_ context.Context, room string) (ids []string, _ error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for o := range m.out {
+		if o[0] == room {
+			ids = append(ids, o[1])
+		}
 	}
 	return ids, nil
 }
@@ -274,7 +297,7 @@ type rig struct {
 func newRig(meeting string) *rig {
 	r := &rig{
 		room: &room{people: map[string]string{"alice": "c-alice", "bob": "c-bob"}, hearing: map[string]bool{}},
-		repo: &memory{st: SpeechService{URL: "https://speech.example.com/v1", Model: "m"}, t: map[string]Transcript{}, out: map[string]bool{}},
+		repo: &memory{st: SpeechService{URL: "https://speech.example.com/v1", Model: "m"}, t: map[string]Transcript{}, of: map[string]string{}, out: map[[2]string]bool{}},
 		ear:  &ear{heard: map[string]int{}},
 	}
 	w := world{meeting: meeting}
@@ -404,10 +427,10 @@ func TestConsent_OptingOutReachesNotesThatJustEnded(t *testing.T) {
 		assert.Zero(t, r.repo.t[id].Missed)
 		assert.Equal(t, []int{2, 2}, []int{r.repo.t[id].LeftOut, r.repo.t[again].LeftOut}, "with alice, whose page never said so")
 
-		r.repo.out = map[string]bool{}
+		r.repo.out = map[[2]string]bool{}
 		_, err = r.OptOut(mine("bob"), "call")
 		require.NoError(t, err)
-		assert.True(t, r.repo.out["bob"], "just after the notes ended")
+		assert.True(t, r.repo.out[[2]string{"RM_1", "bob"}], "just after the notes ended")
 		wait(lateOptOut)
 		_, err = r.OptOut(mine("bob"), "call")
 		require.ErrorIs(t, err, apperrs.ErrConflict)
@@ -420,7 +443,9 @@ func TestEnd_ALostConnectionIsNotTheCallsEnd(t *testing.T) {
 		r := newRig("")
 		id := r.start(t, "alice")
 		r.see(t, id, "alice", "c-alice")
+		r.see(t, id, "bob", "c-bob")
 		wait(NoticeWait + time.Second)
+		r.room.ev.Sound("c-alice", notetaker.Packet{Seq: 1, Opus: []byte("alice speaks")})
 		r.room.ev.Away()
 		r.room.ev.People()
 		assert.NotNil(t, r.session("call"), "back again")
@@ -430,18 +455,72 @@ func TestEnd_ALostConnectionIsNotTheCallsEnd(t *testing.T) {
 		wait(2 * drainFor)
 		synctest.Wait()
 		assert.Equal(t, EndConnection, r.repo.t[id].EndReason)
-		assert.Equal(t, 2, r.repo.t[id].Missed, "while it was away, and what never came back")
+		assert.Equal(t, 2, r.repo.t[id].Missed, "alice cut off as it went away, not bob who was silent, and what never came back")
+	})
+}
 
-		r.ear.takes = 0
-		id = r.start(t, "alice")
+// A LiveKit server that restarts has the call go on in another room, which nobody is in yet as the seat gets there.
+func TestConsent_OptingOutHoldsWhenLiveKitComesBackWithAnotherRoom(t *testing.T) {
+	for name, lose := range map[string]func(*rig){
+		"the seat came back to it": func(r *rig) {
+			r.room.people = map[string]string{}
+			r.room.sid = "RM_2"
+			r.room.ev.People()
+		},
+		"the seat was lost for good": func(r *rig) {
+			r.room.ev.Gone(false)
+			r.room.sid = "RM_2"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRig("")
+				r.room.leaky = true
+				first := r.start(t, "alice")
+				r.see(t, first, "alice", "c-alice")
+				wait(NoticeWait + time.Second)
+				r.room.talk("alice")
+				_, err := r.OptOut(mine("bob"), "call")
+				require.NoError(t, err)
+
+				lose(r)
+				synctest.Wait()
+				assert.Equal(t, EndConnection, r.repo.t[first].EndReason, "not the end of the call")
+
+				r.room.people = map[string]string{"alice": "c-alice-2", "bob": "c-bob-2"}
+				second := r.start(t, "alice")
+				st, err := r.State(as("bob"), "call", "c-bob-2")
+				require.NoError(t, err)
+				assert.Equal(t, StandingLeftOut, st.Running.Standing)
+				r.see(t, second, "bob", "c-bob-2")
+				wait(NoticeWait + time.Second)
+				r.room.talk("bob")
+				assert.Zero(t, r.ear.of("bob"), "left out before the restart")
+
+				require.Equal(t, 1, r.repo.said()["alice"])
+				_, err = r.OptOut(mine("alice"), "call")
+				require.NoError(t, err)
+				assert.Zero(t, r.repo.said()["alice"], "what was written before the restart goes as well")
+				r.stop(t)
+			})
+		})
+	}
+}
+
+func TestConsent_OptingOutEndsWithTheCall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig("")
+		r.start(t, "alice")
 		_, err := r.OptOut(mine("bob"), "call")
 		require.NoError(t, err)
-		r.repo.out = map[string]bool{}
+		r.room.ev.Gone(true)
+		wait(drainFor)
 		r.room.sid = "RM_2"
-		r.room.ev.People()
-		synctest.Wait()
-		assert.Equal(t, EndConnection, r.repo.t[id].EndReason, "LiveKit came back with another room")
-		assert.True(t, r.repo.out["bob"], "carried over to it")
+		r.start(t, "alice")
+		st, err := r.State(as("bob"), "call", "c-bob")
+		require.NoError(t, err)
+		assert.Equal(t, StandingUnseen, st.Running.Standing)
+		r.stop(t)
 	})
 }
 
