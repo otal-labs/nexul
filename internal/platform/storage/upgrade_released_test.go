@@ -26,6 +26,7 @@ var upgradeRewrites = map[string]string{
 	"tickets.priority":                   "0537 sets it from a priority:* label where there is none",
 	"tickets.revision":                   "0537 counts the priority it set as a change",
 	"conversations.workspace_id":         "0290 moves a ticket's thread to the workspace its ticket is in",
+	"users.avatar_override_url":          "0553 moves every picture to user_pictures",
 }
 
 // upgradeShrinks are the tables a migration since the oldest supported release empties or drops on purpose, and why.

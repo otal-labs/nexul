@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 )
 
 // Rehearsal is what migrating a copy of a database found: how many migrations ran, how long they took, and the
@@ -63,8 +65,11 @@ func Rehearse(ctx context.Context, dbPath, version string) (r Rehearsal, err err
 	if err != nil {
 		return r, err
 	}
+	if err := checkBulkRoom(db, pending, 0, osfile.Free); err != nil {
+		return r, err
+	}
 	start := time.Now()
-	if err := applyPending(db, pending, func(int, int) {}); err != nil {
+	if err := applyPending(db, pending, func(int, int, string) {}); err != nil {
 		return r, err
 	}
 	r.Applied, r.Took = len(pending), time.Since(start)

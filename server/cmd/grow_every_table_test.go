@@ -107,6 +107,7 @@ var columnValues = map[string]string{
 	"tool_approvals.arguments":           "'{}'",
 	"tool_approvals.status":              "'pending'",
 	"tool_approvals.expires_at":          "unixepoch() + 864000",
+	"user_pictures.picture":              "'data:image/png;base64,aGVsbG8='",
 }
 
 var sealedColumn = regexp.MustCompile(`^(access_token|bearer_token|token|client_secret|webhook_secret|sp_key|value_encrypted|encrypted_value|value)$`)

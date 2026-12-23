@@ -196,7 +196,7 @@ func (q *Queries) ListAccessReviewCredentials(ctx context.Context, arg ListAcces
 
 const listAccessReviewPeople = `-- name: ListAccessReviewPeople :many
 SELECT u.id, u.login, u.name, COALESCE(u.display_name, '') AS display_name, u.avatar_url,
-    CAST(COALESCE(octet_length(u.avatar_override_url), -1) AS INTEGER) AS picture_bytes, u.account_status, u.created_at, u.updated_at,
+    CAST(COALESCE((SELECT octet_length(p.picture) FROM user_pictures p WHERE p.user_id = u.id), -1) AS INTEGER) AS picture_bytes, u.account_status, u.created_at, u.updated_at,
     CAST(MAX(COALESCE((SELECT MAX(ss.last_active_at) FROM sessions ss WHERE ss.user_id = u.id), 0), COALESCE(u.last_signed_in_at, 0)) AS INTEGER) AS signed_in_at,
     CAST(u.account_status = 'active' AND ((
         COALESCE(NULLIF(MAX(COALESCE((SELECT MAX(ss.last_active_at) FROM sessions ss WHERE ss.user_id = u.id), 0), COALESCE(u.last_signed_in_at, 0)), 0), u.created_at) < ?1

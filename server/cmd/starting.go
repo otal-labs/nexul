@@ -41,13 +41,17 @@ func (g *startGate) say(step string) {
 	g.step.Step = step
 }
 
-// migrating is storage.MigrateWithBackup's progress: (0, n) comes before the snapshot it takes.
-func (g *startGate) migrating(done, total int) {
+// migrating is storage.MigrateWithBackup's progress: (0, n) comes before the snapshot it takes, and moves says what a
+// change that takes longer than the others is moving.
+func (g *startGate) migrating(done, total int, moves string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.step.Done, g.step.Total = done, total
 	g.step.Step = fmt.Sprintf("Updating the database: %d of %d changes", done, total)
-	if done == 0 {
+	switch {
+	case moves != "":
+		g.step.Step += ". Moving " + moves + ", which can take a few minutes"
+	case done == 0:
 		g.step.Step = "Saving a copy of the database before updating it"
 	}
 }

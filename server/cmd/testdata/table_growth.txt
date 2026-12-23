@@ -227,6 +227,7 @@ topology one-per # one per environment name
 trail_memory_reads kept # which memories each run read, for the run's page
 user_identities one-per # one per person in each
 user_passkeys person # someone adds each one and can delete or archive it
+user_pictures one-per # one per person
 users person # someone adds each one and can delete or archive it
 visual_baselines deleted:TrimVisualBaselines # the last 3 approvals of each page and width
 visual_pages person # someone lists each one; one taken off goes after 30 days

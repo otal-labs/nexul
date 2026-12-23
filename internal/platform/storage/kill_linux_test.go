@@ -670,3 +670,67 @@ func readMarks(t *testing.T, body, log []byte) string {
 	}
 	return fmt.Sprintf("%s, %d behind, id %s", marks, len(versions)-applied, id)
 }
+
+// startsKilled runs a start on copies of dbPath's folder, killed at about points moments spread over every call that
+// changes a file, and returns the database each leaves.
+func startsKilled(t *testing.T, dbPath string, points int) []string {
+	t.Helper()
+	needsTrace(t)
+	run := func(at func(dir string, call int) error) (calls int) {
+		dir := filepath.Join(t.TempDir(), "data")
+		require.NoError(t, copyFolder(t, dir, filepath.Dir(dbPath)))
+		cmd, out := childCommand(t, "start", dir, time.Now())
+		require.NoError(t, beforeEachFileCall(cmd, func() error {
+			calls++
+			return at(dir, calls)
+		}))
+		failed, err := os.ReadFile(out)
+		require.NoError(t, err)
+		require.Empty(t, string(failed), "a start nothing kills")
+		return calls
+	}
+	every := max(1, run(func(string, int) error { return nil })/points)
+	var left []string
+	run(func(dir string, call int) error {
+		if call%every != 0 {
+			return nil
+		}
+		killed := filepath.Join(t.TempDir(), "data")
+		left = append(left, filepath.Join(killed, "nexul.db"))
+		return copyFolder(t, killed, dir)
+	})
+	return left
+}
+
+// A start killed while the pictures move leaves each in one place or the other, and the next start ends with them all.
+func TestMigration0553_KilledAnywhere_TheNextStartHasEveryPicture(t *testing.T) {
+	t.Parallel()
+	db := migrateBefore(t, "0553")
+	_, err := db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 12)
+		INSERT INTO users (id, login, avatar_override_url, created_at, updated_at) SELECT 'u-' || i, 'person' || i, hex(randomblob(150000)), 1, 1 FROM n`)
+	require.NoError(t, err)
+	want := sumsOf(t, db, `SELECT id, avatar_override_url FROM users`)
+	live := filepath.Join(t.TempDir(), "data", "nexul.db")
+	require.NoError(t, os.MkdirAll(filepath.Dir(live), 0o700))
+	_, err = db.Exec(`VACUUM INTO ?`, live)
+	require.NoError(t, err)
+
+	halfway := 0
+	for _, killed := range startsKilled(t, live, 40) {
+		db, err := OpenDB(killed)
+		require.NoError(t, err)
+		moved := upgradeColumn(t, db, `SELECT name FROM sqlite_master WHERE name = 'user_pictures'`)
+		if len(moved) == 0 {
+			halfway++
+			assert.Equal(t, want, sumsOf(t, db, `SELECT id, avatar_override_url FROM users`))
+		}
+		require.NoError(t, db.Close())
+		require.NoError(t, runOp(t.Context(), "start", killed, time.Now()))
+		db, err = OpenDB(killed)
+		require.NoError(t, err)
+		assert.Equal(t, want, sumsOf(t, db, `SELECT user_id, picture FROM user_pictures`))
+		assert.Equal(t, []string{"ok"}, upgradeColumn(t, db, `PRAGMA integrity_check`))
+		require.NoError(t, db.Close())
+	}
+	assert.NotZero(t, halfway, "some kills fell before the move was whole")
+}

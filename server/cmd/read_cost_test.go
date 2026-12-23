@@ -429,6 +429,7 @@ var routeArgs = map[string]string{
 	"/api/workspaces/{workspaceID}/on-call":          "?from={now}&to={month_ahead}",
 	"/api/workspaces/{workspaceID}/plays/applicable": "?type=ticket&project_id=project-general",
 	"/api/instance/logs":                             "?limit=100",
+	"/api/visual/pictures/{id}":                      "/api/visual/pictures/{visual_pictures}",
 }
 
 func (g *tableGrower) request(route string) string {
