@@ -25,6 +25,9 @@ type Repo interface {
 	LastHealthy(ctx context.Context, stackID string) (*Deploy, error)
 	// RollbackTarget is the healthy deploy to go back to: the newest, or the one before it while that version is up.
 	RollbackTarget(ctx context.Context, stackID string) (*Deploy, error)
+	// HealthyBeforeVersion is what a rollback goes back to while version, an image or a commit, is up: the newest healthy deploy
+	// from before it was first deployed, or the newest of all when it never was.
+	HealthyBeforeVersion(ctx context.Context, stackID, version string) (*Deploy, error)
 	// HealthyAt returns the stack's newest deploy that had gone healthy by at; its UpdatedAt is when it did.
 	HealthyAt(ctx context.Context, stackID string, at time.Time) (*Deploy, error)
 	// UpdateStatus sets the status and writes evts in the same transaction.

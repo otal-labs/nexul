@@ -185,7 +185,10 @@ type DeployRequestedEvent struct {
 	ComposeFile string `json:"compose_file,omitempty" jsonschema:"The compose file of a stack made from a service template, deployed with no repository; its values stay in env."`
 	// NewVolumes and StackID go with ComposeFile until the stack has come up on its machine: a volume of that name is not its own.
 	NewVolumes []string `json:"new_volumes,omitempty" jsonschema:"The Docker volumes a stack made from a service template makes on this machine for the first time; the runner refuses the deploy when another stack left one of that name."`
-	StackID    string   `json:"stack_id,omitempty" jsonschema:"The deploying stack's id, sent with new_volumes and build_on."`
+	StackID    string   `json:"stack_id,omitempty" jsonschema:"The deploying stack's id, sent with new_volumes and with every build."`
+	// KeepImages and ReuseImage name deploys: a built image is tagged with the id of the deploy that built it.
+	KeepImages []string `json:"keep_images,omitempty" jsonschema:"The deploys whose built images the runner keeps whatever their age, since a rollback would go back to them."`
+	ReuseImage string   `json:"reuse_image,omitempty" jsonschema:"The deploy a rollback goes back to, whose built image is started if the machine still has it and built again if not."`
 	// BuildOn is the machine that builds the images, when that is not Target; the runner on Target asks for them.
 	BuildOn string   `json:"build_on,omitempty" jsonschema:"The machine that builds the images, when that is not the one the stack runs on."`
 	Network string   `json:"network,omitempty"`
@@ -470,7 +473,7 @@ func (r DeployRequest) toEvent(d *Deploy, stack *Stack, gatewayContainer string,
 		ev.Repo = bs.RepoOwner + "/" + bs.RepoName
 		ev.Dockerfile = bs.Dockerfile
 		if kind == string(KindBuild) {
-			ev.BuildOn, ev.StackID = stack.BuildMachine, stack.ID
+			ev.BuildOn, ev.StackID, ev.ReuseImage = stack.BuildMachine, stack.ID, r.reuseImage
 		}
 	}
 	return ev
