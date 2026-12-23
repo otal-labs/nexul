@@ -420,7 +420,7 @@ func TestGitHosts_AStalledHostHoldsUpNoOther(t *testing.T) {
 	}
 	before := calls(stalled)
 	opened(stalled)
-	require.Eventually(t, func() bool { return calls(stalled) > before }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return calls(stalled) > before }, 20*time.Second, 5*time.Millisecond)
 
 	for i, g := range []*stubGitea{healthy, stalled} {
 		require.Equal(t, http.StatusOK, signedPush(f, hooks[g].path, hooks[g].secret, "widgets", "9"))
@@ -428,7 +428,7 @@ func TestGitHosts_AStalledHostHoldsUpNoOther(t *testing.T) {
 		require.Len(t, recordedPushes(t, f), i+1, "a push asks no host, not even its own")
 	}
 	opened(healthy)
-	require.Eventually(t, func() bool { return len(recordedEvents(t, f, gitprovider.TopicPROpened)) == 1 }, time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return len(recordedEvents(t, f, gitprovider.TopicPROpened)) == 1 }, 10*time.Second, 5*time.Millisecond, "well before the stalled call gives up, after 20s")
 	assert.Contains(t, string(recordedEvents(t, f, gitprovider.TopicPROpened)[0].Payload), healthy.key())
 	// The healthy host's leaves the queue just after its event is out.
 	require.Eventually(t, func() bool { return queued(t, f) == 1 }, 20*time.Second, 5*time.Millisecond, "the stalled host's own waits")

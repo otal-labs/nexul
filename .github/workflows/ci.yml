@@ -81,6 +81,8 @@ jobs:
         with:
           version: "~> v2"
           args: check
+      # Ubuntu refuses root inside a user namespace its rights, and the tests of commands run as root need them.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: scripts/ci.sh go
       - if: failure()
         run: tail -n 200 .ci/*.log

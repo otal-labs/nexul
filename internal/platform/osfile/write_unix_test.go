@@ -20,8 +20,9 @@ const asRootEnv = "NEXUL_TEST_OSFILE_AS_ROOT"
 func TestWriteFile_RootInAPersonsFolder_LeavesTheOwnerAndModeAsTheyWere(t *testing.T) {
 	const alice = 1000
 	if os.Getenv(asRootEnv) == "" {
-		if out, err := exec.Command("unshare", "--map-auto", "--map-root-user", "true").CombinedOutput(); err != nil {
-			t.Skipf("this machine has no user namespaces with more than one user: %s", out)
+		// Ubuntu makes the namespace and then refuses its root everything, so the probe gives a file away.
+		if out, err := exec.Command("unshare", "--map-auto", "--map-root-user", "chown", "1000", t.TempDir()).CombinedOutput(); err != nil {
+			t.Skipf("this machine has no user namespaces whose root may give a file away: %s", out)
 		}
 		cmd := exec.Command("unshare", "--map-auto", "--map-root-user", os.Args[0], "-test.run=^"+t.Name()+"$", "-test.count=1")
 		cmd.Env = append(os.Environ(), asRootEnv+"=1")
