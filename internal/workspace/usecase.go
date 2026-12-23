@@ -297,9 +297,17 @@ func (s *Service) Rename(ctx context.Context, id string, name *string, icon *Pro
 }
 
 func projectUpdated(ctx context.Context, p *Project) eventbus.OutboxEvent {
-	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicProjectUpdated, Payload: ProjectUpdatedEvent{
-		ProjectID: p.ID, WorkspaceID: p.WorkspaceID, Name: p.Name, Icon: p.Icon, Prefix: p.Prefix, UpdatedAt: p.UpdatedAt, ActorID: actorID(ctx),
-	}}
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicProjectUpdated, Payload: updatedNow(ctx, p)}
+}
+
+func repositoriesChanged(ctx context.Context, p *Project) eventbus.OutboxEvent {
+	payload := updatedNow(ctx, p)
+	payload.Repositories = true
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicProjectUpdated, Payload: payload}
+}
+
+func updatedNow(ctx context.Context, p *Project) ProjectUpdatedEvent {
+	return ProjectUpdatedEvent{ProjectID: p.ID, WorkspaceID: p.WorkspaceID, Name: p.Name, Icon: p.Icon, Prefix: p.Prefix, UpdatedAt: p.UpdatedAt, ActorID: actorID(ctx)}
 }
 
 // SetPrefix needs projects:write and is refused if the project already has one.
@@ -526,7 +534,7 @@ func (s *Service) AddRepo(ctx context.Context, projectID, owner, name, connector
 	if err != nil {
 		return fmt.Errorf("add repo to project %s: %w", projectID, err)
 	}
-	err = s.repo.AddRepo(ctx, projectID, RepoRef{Owner: owner, Name: name, FullName: owner + "/" + name, ConnectorID: connectorID, Role: role})
+	err = s.repo.AddRepo(ctx, projectID, RepoRef{Owner: owner, Name: name, FullName: owner + "/" + name, ConnectorID: connectorID, Role: role}, repositoriesChanged(ctx, project))
 	if errors.Is(err, apperrs.ErrConflict) {
 		err = s.explainRepoClash(ctx, projectID, owner, name, role)
 	}
@@ -577,8 +585,11 @@ func (s *Service) SetTestsLocation(ctx context.Context, projectID string, locati
 
 func (s *Service) saveTestsLocation(ctx context.Context, projectID string, location TestsLocation) (*Project, error) {
 	updated, err := s.repo.Update(ctx, projectID, func(p *Project) ([]eventbus.OutboxEvent, error) {
+		if p.TestsLocation == location {
+			return nil, nil
+		}
 		p.TestsLocation, p.UpdatedAt = location, s.now().UTC()
-		return nil, nil
+		return []eventbus.OutboxEvent{repositoriesChanged(ctx, p)}, nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("set tests location for project %s: %w", projectID, err)
@@ -600,7 +611,11 @@ func (s *Service) RemoveRepo(ctx context.Context, owner, name string) error {
 	if err := s.requireOn(ctx, ref.ProjectID, permissions.ProjectsWrite); err != nil {
 		return err
 	}
-	if err := s.repo.RemoveRepo(ctx, owner, name); err != nil {
+	project, err := s.repo.Get(ctx, ref.ProjectID)
+	if err != nil {
+		return fmt.Errorf("remove repo %s/%s: %w", owner, name, err)
+	}
+	if err := s.repo.RemoveRepo(ctx, owner, name, repositoriesChanged(ctx, project)); err != nil {
 		return fmt.Errorf("remove repo %s/%s: %w", owner, name, err)
 	}
 	return nil

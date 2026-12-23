@@ -49,8 +49,8 @@ type Repo interface {
 	CountDocs(ctx context.Context, projectID string) (int, error)
 	CountTicketUsage(ctx context.Context, projectID string) (TicketUsage, error)
 	ProjectForStack(ctx context.Context, stackID string) (string, error)
-	AddRepo(ctx context.Context, projectID string, r RepoRef) error
-	RemoveRepo(ctx context.Context, owner, name string) error
+	AddRepo(ctx context.Context, projectID string, r RepoRef, events ...eventbus.OutboxEvent) error
+	RemoveRepo(ctx context.Context, owner, name string, events ...eventbus.OutboxEvent) error
 	ListRepos(ctx context.Context, projectID string) ([]RepoRef, error)
 	// GetRepoByFullName looks up a RepoRef by owner/name regardless of project.
 	GetRepoByFullName(ctx context.Context, owner, name string) (RepoRef, error)

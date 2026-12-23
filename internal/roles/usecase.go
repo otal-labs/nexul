@@ -105,10 +105,17 @@ func (s *Service) Create(ctx context.Context, workspaceID, actorUserID, name, de
 		CreatedAt:         now,
 		UpdatedAt:         now,
 	}
-	if err := s.repo.Create(ctx, r); err != nil {
+	if err := s.repo.Create(ctx, r, made(r, actorUserID)); err != nil {
 		return nil, fmt.Errorf("create role in workspace %s: %w", workspaceID, err)
 	}
 	return r, nil
+}
+
+// made tells open pages of a new role, which nobody holds yet, so no Welcome step is given to anyone.
+func made(r *Role, actorUserID string) eventbus.OutboxEvent {
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: RoleEvent{
+		RoleID: r.ID, WorkspaceID: r.WorkspaceID, ActorID: actorUserID, Description: r.Description, ShowLockedActions: r.ShowLockedActions,
+	}}
 }
 
 // Get returns a role scoped to workspaceID; a role from another workspace is reported not found, never leaked.
@@ -338,7 +345,7 @@ func (s *Service) Clone(ctx context.Context, sourceWorkspaceID, roleID, targetWo
 		CreatedAt:         now,
 		UpdatedAt:         now,
 	}
-	if err := s.repo.Create(ctx, r); err != nil {
+	if err := s.repo.Create(ctx, r, made(r, actorUserID)); err != nil {
 		return nil, fmt.Errorf("clone role %s into workspace %s: %w", roleID, targetWorkspaceID, err)
 	}
 	return r, nil

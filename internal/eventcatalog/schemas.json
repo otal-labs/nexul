@@ -11227,10 +11227,14 @@
       "actor_id": {
         "type": "string",
         "description": "The user who made the change; empty for an automation."
+      },
+      "repositories": {
+        "type": "boolean",
+        "description": "True when a repository was attached or removed, or where its tests live changed."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "description": "A project was renamed, its icon changed, or it got its prefix; saving all as they were publishes nothing.",
+    "description": "A project was renamed, its icon changed, it got its prefix, a repository was attached to it or removed, or where its tests live changed; saving all as they were publishes nothing.",
     "required": [
       "project_id",
       "workspace_id",

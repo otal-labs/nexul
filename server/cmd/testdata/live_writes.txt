@@ -365,7 +365,7 @@ POST /api/plays/{id}/versions/{n}/restore live play.updated
 POST /api/previews/{container}/pass silent it changes nothing an open page shows
 POST /api/projects live project.created
 POST /api/projects/reorder live project.reordered
-DELETE /api/projects/repos/{owner}/{name} gap the project's settings keep its old repositories, tests answer or switch
+DELETE /api/projects/repos/{owner}/{name} live project.updated
 DELETE /api/projects/{id} live project.deleted
 PATCH /api/projects/{id} live project.updated
 PUT /api/projects/{id}/campaigns/{rule} live stack.campaign_changed
@@ -385,7 +385,7 @@ DELETE /api/projects/{id}/on-call/weeks/{week}/offer live stack.on_call_handover
 POST /api/projects/{id}/on-call/weeks/{week}/offer live stack.on_call_handover
 PUT /api/projects/{id}/on-call/weeks/{week}/offer live stack.on_call_handover
 POST /api/projects/{id}/prefix live project.updated
-POST /api/projects/{id}/repos gap the project's settings keep its old repositories, tests answer or switch
+POST /api/projects/{id}/repos live project.updated
 DELETE /api/projects/{id}/secret-findings/{finding}/dismiss live secret_scan.changed
 POST /api/projects/{id}/secret-findings/{finding}/dismiss live secret_scan.changed
 PUT /api/projects/{id}/secret-scans live secret_scan.changed
@@ -395,7 +395,7 @@ PUT /api/projects/{id}/stack-sync live stack_sync.changed
 POST /api/projects/{id}/stack-sync/apply live stack_sync.changed
 PUT /api/projects/{id}/status-page live stack.status_page_changed
 PUT /api/projects/{id}/status-page/incidents/{incident_id} live stack.status_page_changed
-PUT /api/projects/{id}/tests-location gap the project's settings keep its old repositories, tests answer or switch
+PUT /api/projects/{id}/tests-location live project.updated
 POST /api/projects/{id}/tickets/{ticketID} live ticket.project_changed
 POST /api/releases live release.created
 DELETE /api/releases/{id} live release.deleted
@@ -544,8 +544,8 @@ POST /api/workspaces/{workspaceID}/plays/{playID}/auto-plays live auto_play.crea
 DELETE /api/workspaces/{workspaceID}/plays/{playID}/auto-plays/{autoPlayID} live auto_play.deleted
 PATCH /api/workspaces/{workspaceID}/plays/{playID}/auto-plays/{autoPlayID} live auto_play.updated
 POST /api/workspaces/{workspaceID}/restore live workspace.archived workspace.restored
-POST /api/workspaces/{workspaceID}/roles gap the roles list does not show the new role
+POST /api/workspaces/{workspaceID}/roles live role.updated
 DELETE /api/workspaces/{workspaceID}/roles/{roleID} live role.updated
 PATCH /api/workspaces/{workspaceID}/roles/{roleID} live role.updated
-POST /api/workspaces/{workspaceID}/roles/{roleID}/clone gap the roles list does not show the new role
+POST /api/workspaces/{workspaceID}/roles/{roleID}/clone live role.updated
 POST /api/{number}/envelope/{$} live error.group_created error.group_updated

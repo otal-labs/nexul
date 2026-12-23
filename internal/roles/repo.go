@@ -8,7 +8,7 @@ import (
 
 // Repo is the consumer-side persistence contract for roles.
 type Repo interface {
-	Create(ctx context.Context, r *Role) error
+	Create(ctx context.Context, r *Role, events ...eventbus.OutboxEvent) error
 	Get(ctx context.Context, id string) (*Role, error)
 	List(ctx context.Context, workspaceID string) ([]*Role, error)
 	Update(ctx context.Context, r *Role, events ...eventbus.OutboxEvent) error

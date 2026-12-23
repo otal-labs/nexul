@@ -352,7 +352,7 @@ func (r *ProjectsRepo) count(ctx context.Context, projectID, table string) (int,
 	return n, nil
 }
 
-func (r *ProjectsRepo) AddRepo(ctx context.Context, projectID string, ref workspace.RepoRef) error {
+func (r *ProjectsRepo) AddRepo(ctx context.Context, projectID string, ref workspace.RepoRef, events ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		// The primary key is case-sensitive and the git host is not, so a twin in another case is the same repository.
@@ -374,14 +374,17 @@ func (r *ProjectsRepo) AddRepo(ctx context.Context, projectID string, ref worksp
 		if err != nil {
 			return fmt.Errorf("add repo %s/%s to project %s: %w", ref.Owner, ref.Name, projectID, classifyWriteErr(err))
 		}
-		return nil
+		return enqueueWorkspaceOutbox(ctx, tx, events)
 	})
 }
 
-func (r *ProjectsRepo) RemoveRepo(ctx context.Context, owner, name string) error {
+func (r *ProjectsRepo) RemoveRepo(ctx context.Context, owner, name string, events ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).RemoveProjectRepo(ctx, sqlcgen.RemoveProjectRepoParams{Owner: owner, Name: name})
-		return affectedOne(n, err, "remove repo %s/%s", owner, name)
+		if err := affectedOne(n, err, "remove repo %s/%s", owner, name); err != nil {
+			return err
+		}
+		return enqueueWorkspaceOutbox(ctx, tx, events)
 	})
 }
 
