@@ -46,10 +46,14 @@ func passClause(rule deploy.ScorecardRule, docs []string) (string, []any) {
 	return passes[rule], nil
 }
 
-// reachedStacks keeps the base stacks of f's project, else its workspace, else every one, that scope reaches.
+// reachedStacks keeps the base stacks, or the branch copies whose base is gone, of f's project, else its workspace, else every one, that scope reaches.
 func reachedStacks(f deploy.StackFilter, scope deploy.DeployScope) pageQuery {
 	q := pageQuery{from: "stacks s", id: "s.id", order: "s.name, s.id"}
-	q.where("s.derived_from = ''")
+	kind := "s.derived_from = ''"
+	if f.Orphaned {
+		kind = "s.derived_from <> '' AND NOT EXISTS (SELECT 1 FROM stacks base WHERE base.id = s.derived_from)"
+	}
+	q.where(kind)
 	if f.ProjectID != "" {
 		q.where("s.project_id = ?", f.ProjectID)
 	}

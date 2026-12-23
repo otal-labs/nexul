@@ -672,6 +672,7 @@ POST /api/setup/unlock legacy
 GET /api/stacks tool stack_list
 POST /api/stacks tool stack_create
 GET /api/stacks/catalog legacy
+GET /api/stacks/orphaned tool stack_list
 GET /api/stacks/templates tool stack_list
 DELETE /api/stacks/{id} tool stack_delete
 GET /api/stacks/{id} tool stack_get

@@ -9,18 +9,23 @@ import type { BranchDeployment } from "@/models/Stack";
 
 interface BranchDeploymentRowProps {
   deployment: BranchDeployment;
+  // The stack it is a copy of is gone, so no push makes it again.
+  orphaned?: boolean;
 }
 
-export const BranchDeploymentRow = ({ deployment }: BranchDeploymentRowProps) => {
+export const BranchDeploymentRow = ({ deployment, orphaned = false }: BranchDeploymentRowProps) => {
   const deleteStack = useDeleteStack();
   const { open: confirm } = useConfirmationDialog();
-  const answer = useEntityActions("stack", deployment.derived_from ?? "", !!deployment.derived_from && !!deployment.project_id);
+  const answer = useEntityActions("stack", deployment.derived_from ?? "", !orphaned && !!deployment.derived_from && !!deployment.project_id);
 
   // A tear-down deletes the branch's own stack, containers and all; the next matching push makes a new one.
+  const consequence = orphaned
+    ? "The copy is deleted and its containers are removed. Volumes stay on the machine."
+    : `Its stack is deleted and its containers are removed. The next push to ${deployment.branch ?? "the branch"} deploys it again.`;
   const tearDown = async () => {
     const ok = await confirm({
       title: `Tear down ${deployment.name}?`,
-      message: `Its stack is deleted and its containers are removed. The next push to ${deployment.branch ?? "the branch"} deploys it again.`,
+      message: consequence,
       confirmLabel: "Tear down",
     });
     if (ok) deleteStack.mutate(deployment.id);
@@ -32,7 +37,7 @@ export const BranchDeploymentRow = ({ deployment }: BranchDeploymentRowProps) =>
         <p className="truncate font-mono" title={deployment.name}>
           {deployment.name}
         </p>
-        <p className="wrap-anywhere font-mono text-muted-foreground">branch {deployment.branch}</p>
+        <p className="wrap-anywhere font-mono text-muted-foreground">branch {deployment.branch}{orphaned && ` on ${deployment.machine}`}</p>
         {deployment.require_login && (
           <NoFillBadge icon={LockIcon} color="text-muted-foreground">
             Asks for a sign-in

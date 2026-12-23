@@ -94,4 +94,6 @@ A stack itself never sleeps. Agents set `sleep_after_minutes` on a rule with `st
 
 A wildcard rule's copy is removed, with its containers and hostnames, when its branch is deleted on GitHub, or when someone presses **Tear down** or deletes the stack it is a copy of. The next push to the branch makes it again. Finishing the ticket does not remove it, and its volumes stay on the machine.
 
+Copies whose stack was deleted before deleting took them along can still run. The project's **Settings → Services** lists them under **Copies without a stack**, with **Tear down** for each. Nexul deletes none by itself. Agents find them with `stack_list` and `orphaned`, and remove one with `stack_delete`.
+
 Removing a rule, or switching a rule's hostnames off, leaves the copies already running as they are.

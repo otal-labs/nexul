@@ -68,6 +68,8 @@ type StackFilter struct {
 	Failing ScorecardRule
 	// OpenDocs are the runbook docs the caller may open, which the runbook rule counts.
 	OpenDocs []string
+	// Orphaned keeps the branch copies whose stack is gone, instead of the base stacks.
+	Orphaned bool
 }
 
 // SetCatalog wires the catalog's reads; unset, the catalog fails and stack_list leaves scorecards out.
