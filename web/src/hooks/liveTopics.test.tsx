@@ -11,6 +11,8 @@ const ignoredTopics: Record<string, string> = {
   "stack.on_call_assigned": "makes a notice, whose own frame the browser follows",
   "stack.on_call_empty": "makes a notice, whose own frame the browser follows",
   "stack.on_call_over": "makes a notice, whose own frame the browser follows; the page follows service.container_recovered",
+  "stack.database_backup_failed": "makes a notice, whose own frame the browser follows; stack.database_changed goes with it",
+  "stack.database_restored": "makes a notice, whose own frame the browser follows; stack.database_changed goes with it",
   "auto_play.limits_updated": "no longer sent now that the daily cap is gone; the topic stays in the published contract",
   "play.queue_resumed": "no longer sent now that the daily cap is gone; the topic stays in the published contract",
 };

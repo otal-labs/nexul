@@ -6,13 +6,17 @@ export const homeOf = (from: EventTarget | null): HTMLElement | null => {
   return homeOf(document.querySelector(`[aria-controls="${CSS.escape(floating.id)}"]`));
 };
 
-const observer = new MutationObserver((records) => {
+let observer: MutationObserver | undefined;
+
+const focusOnceLive: MutationCallback = (records) => {
   const target = records[0]?.target;
   if (target instanceof HTMLElement && !target.matches(":disabled") && document.activeElement === document.body) target.focus();
-});
+};
 
 const watch = (control: HTMLElement) => {
-  observer.disconnect();
+  observer?.disconnect();
+  // Made on first use, since code without a page imports this through the dialog.
+  observer ??= new MutationObserver(focusOnceLive);
   observer.observe(control, { attributeFilter: ["disabled"] });
 };
 
@@ -26,7 +30,7 @@ export const focusWhenLive = (control: HTMLElement): void => {
 // A control is disabled while its request runs, and the browser drops the focus of one that is, so a keyboard would
 // start over at the top of the page. This hands focus back once the control is live, unless the person went elsewhere.
 export const keepFocusWhileBusy = (): void => {
-  document.addEventListener("pointerdown", () => observer.disconnect(), true);
+  document.addEventListener("pointerdown", () => observer?.disconnect(), true);
   document.addEventListener("focusin", (event) => {
     const home = homeOf(event.target);
     if (home) watch(home);

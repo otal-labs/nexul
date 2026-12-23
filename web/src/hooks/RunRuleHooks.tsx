@@ -46,7 +46,7 @@ export const useTryRunRules = (input: RunRuleTry) => {
   const { data: rules } = useFetchRunRules();
   return useQuery({
     queryKey: [tryRunRulesKey, workspaceId, input, rules?.map((r) => r.id)],
-    queryFn: async () => (await api.post<RunRuleTried>("/api/plays/rules/try", { workspace_id: workspaceId, ...input })).data,
+    queryFn: requires("plays:read", async () => (await api.post<RunRuleTried>("/api/plays/rules/try", { workspace_id: workspaceId, ...input })).data),
     enabled: workspaceId !== "" && input.command.trim() !== "",
     placeholderData: keepPreviousData,
     retry: false,

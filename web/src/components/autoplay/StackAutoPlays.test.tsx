@@ -68,6 +68,7 @@ const serve = () =>
     if (url === "/api/workspaces/ws-1/me") return { data: { role_name: "Member", permissions: WRITE } };
     if (url === "/api/workspaces/ws-1/plays/pl-1/auto-plays") return { data: autoPlays };
     if (url === "/api/workspaces/ws-1/plays/pl-1/queued") return { data: [] };
+    if (url === "/api/workspaces/ws-1/mcp-servers") return { data: { servers: [], ticks: [] } };
     if (url === "/api/projects") return { data: [{ id: "p-1", name: "Website" }] };
     if (url === "/api/memories") return { data: [] };
     if (url === "/api/stacks") return { data: [{ id: "st-1", name: "acme-web", project_id: projectId ?? "p-1" }] };
