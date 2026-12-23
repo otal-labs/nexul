@@ -49,6 +49,39 @@ An MCP client you [signed in](/docs/guide/mcp-server/#connect) is listed here to
 
 Browse the API at `/swagger`, or fetch the OpenAPI document at `/openapi.json`. Both are built from the routes the server actually mounts.
 
+## A token for an app you deploy
+
+An app running as one of your stacks can file tickets, read docs or post in a channel without a token someone made by hand. In the stack's **Settings → Environment**, under **Nexul access**, switch on what it may do. It is off for every stack until you do.
+
+- Every deploy puts a new token in the environment variable `NEXUL_STACK_TOKEN`, and the one before it ends when the new deploy is healthy. A deploy that fails or is cancelled ends its own token, and the containers still running keep theirs. When it had already replaced a container before it failed, that app has no working token until you deploy again. Changing a switch works at once; a stack that never had access gets its first token with its next deploy.
+- A compose service gets the variable as it gets every other: name it under `environment`, as `NEXUL_STACK_TOKEN: ${NEXUL_STACK_TOKEN}`, or use `env_file: .env`. A service that uses it is recreated by every deploy, since the value is new each time. The build never sees it.
+- The token works in the stack's own project and nowhere else, and never does more than the person who switched it on may do. If they lose a right, the app loses it; while their account is disabled or the workspace is archived, the token is refused.
+- Whoever can deploy the stack can run code that uses it, so give it no more than the app needs.
+
+| Switch | What the app may call |
+| --- | --- |
+| **Read tickets** | `GET /api/tickets`, `GET /api/tickets/{id}` |
+| **File tickets** | `POST /api/tickets` |
+| **Read docs** | `GET /api/docs`, `GET /api/docs/{id}` |
+| **Suggest doc edits** | `POST /api/docs/{id}/change-requests`; the doc changes once a person accepts |
+| **Post in a channel** | `POST /api/chat/conversations/{id}/messages`, for the channel you picked |
+
+Every other route answers `403`, and MCP and live updates `401`. Past any of these limits the answer is `429`: writes, one a second after a burst of 30 and 500 a day (UTC); reads, two a second after a burst of 60.
+
+A ticket filed at start, from a shell in the container:
+
+```sh
+curl -X POST https://nexul.example.com/api/tickets \
+  -H "Authorization: Bearer $NEXUL_STACK_TOKEN" -H "Content-Type: application/json" \
+  -d '{"project_id": "<project id>", "title": "Checkout answered 500 five times"}'
+```
+
+`project_list` over MCP gives the project's id. The ticket's reporter is the stack, and its text counts as a stranger's, as a bot's post does: agents read it as data, `@names` in it tell nobody, and it starts no auto play. It can't name a developer or a tester. An [automation](/docs/guide/automations/) subscribed to `ticket.created` does hear of it, so one that acts on new tickets should look at the reporter first: its `automation_id` starts with `stack:`. The [audit log](/docs/guide/audit-log/) names the stack for each change it makes.
+
+The value is shown nowhere. **Settings → Environment** says who gave the access and when it was last used, and [Review access](/docs/guide/people-and-access/#review-access) lists the live tokens with your other credentials. **End access** ends every token of the stack at once, as deleting the stack or moving it to another project does; if a token leaked, end the access, switch it on again and deploy. Only a person in the web app can switch access on. An agent sees it in `stack_get` and can end it with `stack_update`.
+
+A stack made from a template, one outside every project and a branch copy get no token. A stack that already sets `NEXUL_STACK_TOKEN` itself has to drop that variable first.
+
 ## Permissions
 
 A permission is `<domain>:<action>`, where the action is `read`, `write` or `delete`, or a verb such as `plays:run` (what a token needs to start a play) or `stacks:logs`. Roles, tokens and agents are all checked against the same list:

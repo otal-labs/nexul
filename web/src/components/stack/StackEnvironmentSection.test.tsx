@@ -51,7 +51,8 @@ describe("StackEnvironmentSection", () => {
     mocks.held = ["stacks:write", "deploys:write"];
     mocks.get.mockImplementation(async (url: string) => {
       if (url === "/api/permissions/explain") return { data: { effective: [] } };
-      if (url === "/api/runners" || url === "/api/machines/deployable") return { data: [] };
+      if (url === "/api/runners" || url === "/api/machines/deployable" || url.startsWith("/api/chat/conversations")) return { data: [] };
+      if (url.endsWith("/nexul-access")) return { data: { enabled: false, variable: "NEXUL_STACK_TOKEN", rights: [], tokens: [] } };
       return { data: { role_name: "Member", permissions: [], projects: [{ project_id: "proj-1", actions: mocks.held }] } };
     });
     mocks.patch.mockResolvedValue({ data: stack });

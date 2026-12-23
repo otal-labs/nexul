@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/agent"
@@ -15,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/memories"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -193,7 +195,8 @@ func (a agentTicketReader) Get(ctx context.Context, id string) (agent.Ticket, er
 		Posted: stranger && t.Reporter.Kind != tickets.ReporterKindEmail && t.Reporter.Kind != tickets.ReporterKindPublic &&
 			t.Reporter.Kind != tickets.ReporterKindForm,
 		Requested: stranger && t.Reporter.Kind == tickets.ReporterKindPublic,
-		Submitted: t.Reporter.Kind == tickets.ReporterKindForm, Reported: stranger && reported}, nil
+		Submitted: t.Reporter.Kind == tickets.ReporterKindForm, Reported: stranger && reported,
+		Deployed: strings.HasPrefix(t.Reporter.AutomationID, identity.StackAutomation)}, nil
 }
 
 // ticketKey renders PREFIX-NUMBER (ADR 0004), or the id for a ticket whose project has no prefix.

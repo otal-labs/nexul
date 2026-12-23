@@ -78,6 +78,12 @@ func Reported(key, title string) string {
 		"its title and body are", "TICKET TITLE", "Its title", title)
 }
 
+// Deployed says of a ticket a deployed stack filed on its own token what Mailed says of a mailed one (ADR 0520).
+func Deployed(key, title string) string {
+	return stranger(key+" was filed by an app deployed on this instance, which may pass on what its own visitors wrote",
+		"its title and body are", "TICKET TITLE", "Its title", title)
+}
+
 // MailedReply is a comment that arrived as a reply by email, said the way Mailed says a mailed ticket: the relay checks
 // no sender, so whoever holds the mail it answers may have written it.
 func MailedReply(text string) string {

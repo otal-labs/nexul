@@ -176,6 +176,10 @@ func (r *StacksRepo) Update(ctx context.Context, stack *deploy.Stack, evts ...ev
 		if n == 0 {
 			return fmt.Errorf("update stack %s: %w", stack.ID, apperrs.ErrNotFound)
 		}
+		moved := sqlcgen.DeleteStackCredentialOfMovedParams{StackID: stack.ID, ProjectID: nullStringOrNil(stack.ProjectID)}
+		if err := r.q.WithTx(tx).DeleteStackCredentialOfMoved(ctx, moved); err != nil {
+			return fmt.Errorf("end the nexul access of moved stack %s: %w", stack.ID, err)
+		}
 		return enqueueServicesOutbox(ctx, tx, evts)
 	})
 }

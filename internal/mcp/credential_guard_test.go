@@ -23,6 +23,8 @@ var credentialField = regexp.MustCompile(`(^|_)(token|secret|password|passphrase
 // notCredentials lists the fields credentialField matches that hold no credential, with why: a bare field name
 // covers it in every tool, "tool path" covers one tool's field.
 var notCredentials = map[string]string{
+	"stack_get nexul_access.tokens": "each token's id, deploy and dates, never its value or hash",
+
 	"avatar_url":                  "a profile picture's address",
 	"secret_names":                "the names of a workspace's automation secrets, never a value",
 	"secret_scans":                "whether each repository's secret scan is on and how many findings wait",

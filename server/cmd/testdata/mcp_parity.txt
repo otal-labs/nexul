@@ -663,6 +663,9 @@ GET /api/stacks/{id}/jobs tool stack_get
 POST /api/stacks/{id}/jobs tool stack_update
 DELETE /api/stacks/{id}/jobs/{job_id} tool stack_update
 PATCH /api/stacks/{id}/jobs/{job_id} tool stack_update
+GET /api/stacks/{id}/nexul-access tool stack_get
+DELETE /api/stacks/{id}/nexul-access tool stack_update
+PUT /api/stacks/{id}/nexul-access session SaveCredential takes identity.OwnDevice
 GET /api/stacks/{id}/ownership tool stack_get
 PUT /api/stacks/{id}/ownership tool stack_update
 PUT /api/stacks/{id}/page-acknowledgement session AcknowledgePage takes identity.OwnDevice

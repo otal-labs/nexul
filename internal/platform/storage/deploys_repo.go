@@ -224,6 +224,9 @@ func (r *DeploysRepo) UpdateStatus(ctx context.Context, id string, status deploy
 		if err := affectedOne(n, err, "update deploy %s status", id); err != nil {
 			return err
 		}
+		if err := settleStackTokens(ctx, r.q.WithTx(tx), id, status); err != nil {
+			return fmt.Errorf("settle the nexul tokens of deploy %s: %w", id, err)
+		}
 		return insertOutboxRows(ctx, tx, evts)
 	})
 }

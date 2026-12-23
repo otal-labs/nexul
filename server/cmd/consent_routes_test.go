@@ -77,6 +77,7 @@ func newConsentCast(t *testing.T) consentCast {
 		TargetType: plays.TargetTicket, TargetID: v.f.ticket.ID, ProjectID: pGeneral, StarterID: uOwner, Via: plays.ViaWeb, State: plays.TrailDone, StartedAt: time.Now()}))
 	require.NoError(t, v.f.store.Connectors.SaveCredentials(ctx, connectors.Credentials{ConnectorID: "livekit",
 		ManualFields: map[string]string{"ws_url": "http://127.0.0.1:1", "api_key": "key1", "api_secret": "secret1"}}))
+	_, _, stack := stackWithToken(t, svc.deploySvc, identitytest.OwnDevice(ctx), pGeneral, permissions.TicketsRead, permissions.TicketsWrite, permissions.DocsRead, permissions.DocsThread)
 	return consentCast{viewAsFixture: v, other: other.ID, automation: auto.ID, creds: []credential{
 		{name: "personal token", token: personal},
 		{name: "project-scoped token", token: scoped},
@@ -86,6 +87,7 @@ func newConsentCast(t *testing.T) consentCast {
 		{name: "computer token", token: computer},
 		{name: "automation token", token: automation},
 		{name: "integration token", token: integration},
+		{name: "stack token", token: stack},
 		{name: "sign-in grant", token: grant},
 		{name: "view-as", token: v.sessions[uOwner], headers: asMember(uWriter)},
 	}}

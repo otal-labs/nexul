@@ -196,6 +196,8 @@ type Frame struct {
 	Command  []string          `json:"command,omitempty"`
 	// GitToken authenticates the clone for this build only; it rides the runner socket, never the event bus or logs.
 	GitToken string `json:"git_token,omitempty"`
+	// ContainerEnv is what the stack's containers get beside Env and no build ever sees, such as the stack's Nexul token.
+	ContainerEnv map[string]string `json:"container_env,omitempty"`
 	// Dockerfile and ComposePath are repo-relative paths into the checkout; ComposePath is also the compose
 	// project's `-f` flag for the compose strategy.
 	Dockerfile  string `json:"dockerfile,omitempty"`

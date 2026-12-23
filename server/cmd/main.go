@@ -19,6 +19,7 @@ import (
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/automations"
+	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/integrations"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
@@ -183,6 +184,9 @@ func requireUserID(next http.Handler) http.Handler {
 func resolveAuditActor(ctx context.Context) integrations.AuditActor {
 	if a := automations.AutomationFromCtx(ctx); a != nil {
 		return integrations.AuditActor{Type: "automation", ID: a.ID, TokenID: a.TokenPrefix, Via: "automation"}
+	}
+	if use := deploy.CredentialFromCtx(ctx); use != nil {
+		return integrations.AuditActor{Type: "stack", ID: use.StackID, TokenID: use.TokenID, Via: "stack"}
 	}
 	if ia := integrations.IntegrationFromCtx(ctx); ia != nil {
 		return integrations.AuditActor{Type: "integration", ID: ia.Install.ID, TokenID: ia.Token.ID, Via: "integration"}

@@ -19,7 +19,7 @@ type resolvedEnv struct {
 	req DeployRequestedEvent
 	// line is the deploy-log line; empty when the env held no reference.
 	line string
-	// mask hides the resolved values in a deploy's log and errors; nil when there are none.
+	// mask hides the resolved values and ContainerEnv's in a deploy's log and errors; nil when there are none.
 	mask *strings.Replacer
 	// refs is each resolved variable's reference, for the fingerprints the secret check compares against; nil when none.
 	refs map[string]string
@@ -40,13 +40,13 @@ func resolveEnv(ctx context.Context, reg secretref.Registry, req DeployRequested
 			byScheme[ref.Scheme] = append(byScheme[ref.Scheme], k)
 		}
 	}
+	secrets := slices.Collect(maps.Values(req.ContainerEnv))
 	if len(byScheme) == 0 && len(failed) == 0 {
-		return resolvedEnv{req: req}, nil
+		return resolvedEnv{req: req, mask: maskOf(secrets)}, nil
 	}
 
 	start := time.Now()
 	env := maps.Clone(req.Env)
-	var secrets []string
 	for scheme, keys := range byScheme {
 		values, reasons := resolveBatch(ctx, reg, scheme, req.Env, keys)
 		maps.Copy(failed, reasons)
@@ -190,8 +190,10 @@ func (e *ShellExecutor) withSecrets(ctx context.Context, req DeployRequestedEven
 	if got.mask == nil {
 		return e, req, send, nil
 	}
-	logs.step(LogPhaseDeploy, got.line)
-	logs.flush()
+	if got.line != "" {
+		logs.step(LogPhaseDeploy, got.line)
+		logs.flush()
+	}
 	cp := *e
 	inner := e.cmd
 	cp.rawCmd = func(ctx context.Context, dir string, logf func(string), name string, args ...string) error {

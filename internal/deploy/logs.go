@@ -86,7 +86,7 @@ type maskedFeed struct {
 func (m maskedFeed) Next(ctx context.Context) ([]ContainerLogLine, error) {
 	lines, err := m.LogFeed.Next(ctx)
 	for i := range lines {
-		lines[i].Line = m.mask.Replace(lines[i].Line)
+		lines[i].Line = hideCredential(m.mask.Replace(lines[i].Line))
 	}
 	return lines, err
 }

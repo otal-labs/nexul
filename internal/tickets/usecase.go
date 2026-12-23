@@ -166,6 +166,10 @@ func (s *Service) SetProjectPeople(p ProjectPeople) { s.people = p }
 
 // requirePerson refuses, as invalid, a developer or tester who may not open projectID, and returns the person to store.
 func (s *Service) requirePerson(ctx context.Context, projectID string, role Role, login string) (Person, error) {
+	// Each person a ticket names is told of it, and what a deployed stack writes may be a stranger's (ADR 0520).
+	if a, _ := identity.ActorFromCtx(ctx); a.IsStack() && login != "" {
+		return Person{}, fmt.Errorf("%w: a stack's ticket names no %s; leave it out", apperrs.ErrInvalid, role)
+	}
 	if login == "" || s.people == nil {
 		return Person{Login: login}, nil
 	}
@@ -493,6 +497,9 @@ func normalizeLabels(labels []string) []string {
 // persist writes the ticket, and its found-in and parent links in the same transaction when it was filed with them.
 func (s *Service) persist(ctx context.Context, t *Ticket, opt CreateOptions) error {
 	mentioned := opt.Mentioned
+	if a, _ := identity.ActorFromCtx(ctx); a.IsStack() {
+		mentioned = []string{}
+	}
 	if mentioned == nil {
 		mentioned = richtext.PersonMentions(t.Body)
 	}
@@ -542,10 +549,11 @@ func (s *Service) checkFoundIn(ctx context.Context, opt CreateOptions) error {
 	return nil
 }
 
-// originExists reports a missing origin as invalid input, not a missing ticket being created.
+// originExists reports a missing origin as invalid input, not a missing ticket being created; one the caller may not read
+// answers the same, so filing neither links it nor tells that it exists.
 func (s *Service) originExists(ctx context.Context, originID string) error {
-	_, err := s.repo.GetByID(ctx, originID)
-	if errors.Is(err, apperrs.ErrNotFound) {
+	_, err := s.load(ctx, originID, permissions.TicketsRead)
+	if permissions.Refused(err) {
 		return fmt.Errorf("%w: found-in ticket %s does not exist", apperrs.ErrInvalid, originID)
 	}
 	return err

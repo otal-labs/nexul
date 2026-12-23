@@ -4,6 +4,7 @@ package identity
 import (
 	"context"
 	"slices"
+	"strings"
 )
 
 // Actor is the identity performing a use-case call.
@@ -40,6 +41,15 @@ type Actor struct {
 type ViewerRef struct {
 	ID          string
 	WorkspaceID string
+}
+
+// StackAutomation starts the automation id a deployed stack acts under on its own token, before the stack's id (ADR 0520):
+// every check that keeps an automation from acting as its person keeps the stack from it too.
+const StackAutomation = "stack:"
+
+// IsStack reports a request on a deployed stack's own token.
+func (a Actor) IsStack() bool {
+	return a.Automation != nil && strings.HasPrefix(a.Automation.ID, StackAutomation)
 }
 
 // AutomationRef names the automation behind an automation-token request.

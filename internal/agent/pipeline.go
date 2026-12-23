@@ -197,6 +197,8 @@ type Ticket struct {
 	Submitted bool
 	// Reported is a Mailed ticket error tracking opened from an app's error event.
 	Reported bool
+	// Deployed is a Mailed ticket a deployed stack filed on its own token.
+	Deployed bool
 }
 
 // TicketReader is the agent pipeline's seam onto tickets (ADR 0017).

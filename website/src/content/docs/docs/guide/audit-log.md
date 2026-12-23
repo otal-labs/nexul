@@ -15,7 +15,7 @@ One row per change:
 - each call an agent makes over [MCP](/docs/guide/mcp-server/) to a tool that changes something;
 - each message a [bot](/docs/guide/bots/) posts.
 
-A row names who made the change (a person, an integration, an automation or a bot), the token it came with, the action (`PATCH /api/tickets/…` or `mcp ticket_update`) and when. It holds no request body.
+A row names who made the change (a person, an integration, an automation, a deployed stack or a bot), the token it came with, the action (`PATCH /api/tickets/…` or `mcp ticket_update`) and when. It holds no request body.
 
 It also says how the change came in, as `via`:
 
@@ -27,6 +27,7 @@ It also says how the change came in, as `via`:
 | `run` | an agent run with a token of its own, with `via_computer_id` and, for a [play](/docs/guide/plays/) run, `via_trail_id` |
 | `grant` | an MCP client someone signed in to Nexul |
 | `automation`, `integration` | an automation or an integration's token |
+| `stack` | a deployed stack's [own token](/docs/guide/api-and-tokens/#a-token-for-an-app-you-deploy) |
 | `webhook` | a bot's post |
 
 Nexul reads `via` from the credential, never from anything the caller sends, so an agent cannot claim to be a different run. A play run gets a token of its own when it runs on someone else's computer, is held to fewer Nexul tools, or was set off by a call that waited for approval. A play run with every tool on your own computer uses that computer's token, so its rows say `computer`. Look a run up by its trail id with `trail_list`.

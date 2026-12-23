@@ -1007,6 +1007,11 @@ work also lands on. Never production, meaning the default branch's own
 deployment or a branch deployment on its network with nothing overridden.
 _Avoid_: Test URL, staging
 
+**Nexul access**:
+What a stack's own token may do in the stack's project, switched on for that stack by a person and never more than that
+person may do. Each deploy brings a new token in `NEXUL_STACK_TOKEN`; the one before it ends once the deploy is healthy.
+_Avoid_: Stack identity, service account, deploy token
+
 **Stack**:
 One repository's worth of deployable containers: a compose file, or a
 Dockerfile as a stack of one. The stack is what gets deployed, rolled back,

@@ -20,6 +20,12 @@ func (a runnerEnvLookupAdapter) ResolveEnv(ctx context.Context, deployID string)
 	return a.deploy.EnvOf(ctx, deployID)
 }
 
+// ContainerEnv is what a deploy's containers get beside the stack's env and a build never sees: the stack's own Nexul
+// token, minted as the job goes out (ADR 0520).
+func (a runnerEnvLookupAdapter) ContainerEnv(ctx context.Context, deployID string) (map[string]string, error) {
+	return a.deploy.MintCredential(ctx, deployID)
+}
+
 func (a runnerEnvLookupAdapter) NameHolder(ctx context.Context, machine, slug string) (*runner.NameHolder, error) {
 	h, err := a.deploy.HolderOf(ctx, slug, machine)
 	if errors.Is(err, apperrs.ErrNotFound) {

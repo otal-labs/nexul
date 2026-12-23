@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/platform/hostcred"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/runner"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -42,6 +43,7 @@ var credentialColumns = map[string]string{
 	"personal_access_tokens.token_hash":          stopsWithMaker,
 	"runner_enrollment_codes.code_hash":          stopsWithMaker,
 	"sessions.token_hash":                        stopsWithMaker,
+	"stack_tokens.token_hash":                    stopsWithMaker,
 
 	"botwebhooks.mail_token":                       "botwebhookPoster.Stopped reads the creator's account before a post or a mail",
 	"botwebhooks.token":                            "as mail_token",
@@ -177,6 +179,7 @@ func danasCredentials(t *testing.T, c privacyCast) map[string]func() bool {
 	integrationToken, _, _, err := c.svc.integrationsSvc.Install(own, dana, "CRM", integrations.TrustCommunity, "https://example.com/hook", []integrations.Scope{"tickets:read"})
 	require.NoError(t, err)
 	project := toolJSON(t, c.h, pat, "project_create", `{"workspace_id":"workspace-default","name":"Storefront","prefix":"STO"}`)["id"].(string)
+	_, _, stackToken := stackWithToken(t, c.svc.deploySvc, own, project, permissions.TicketsRead)
 	ci, err := c.svc.ticketsSvc.SetCIReportsOn(signedIn(dana), project, true)
 	require.NoError(t, err)
 	feed, err := c.svc.calendarSvc.MakeFeed(own)
@@ -204,6 +207,7 @@ func danasCredentials(t *testing.T, c privacyCast) map[string]func() bool {
 		"sessions.token_hash":               reads(session),
 		"automations.token_hash":            reads(automationToken),
 		"integration_tokens.token_hash":     reads(integrationToken),
+		"stack_tokens.token_hash":           reads(stackToken),
 		"ci_report_tokens.token_hash": works(func() error {
 			_, err := c.svc.ticketsSvc.ReportCI(ctx, ci.Token, tickets.CIReportTarget{Repository: "acme/app", Commit: "0123456789abcdef0123456789abcdef01234567", Suite: "unit"},
 				strings.NewReader(`{"results":{"tool":{"name":"go"},"summary":{"tests":0,"passed":0,"failed":0,"skipped":0,"pending":0,"other":0,"start":1,"stop":2},"tests":[]}}`))

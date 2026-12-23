@@ -273,9 +273,9 @@ func (j *jobSink) Output(lines []containerlog.Line) {
 
 func (j *jobSink) Done(end shelljob.End) {
 	j.mu.Lock()
-	output := j.mask.Replace(strings.Join(j.lines, "\n"))
+	output := hideCredential(j.mask.Replace(strings.Join(j.lines, "\n")))
 	j.mu.Unlock()
-	end.Error = j.mask.Replace(end.Error)
+	end.Error = hideCredential(j.mask.Replace(end.Error))
 	ctx, cancel := context.WithTimeout(j.ctx, jobWrite)
 	defer cancel()
 	// A run whose end is lost here is ended by sweepJobRuns.

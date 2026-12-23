@@ -150,6 +150,8 @@ var routePermissions = map[string][]string{
 	"PUT /api/stacks/{id}/runbooks/{doc_id}":                              {"stacks:write"},
 	"DELETE /api/stacks/{id}/runbooks/{doc_id}":                           {"stacks:write"},
 	"PUT /api/stacks/{id}/ownership":                                      {"stacks:write"},
+	"PUT /api/stacks/{id}/nexul-access":                                   {"stacks:write"},
+	"DELETE /api/stacks/{id}/nexul-access":                                {"stacks:write"},
 	"PUT /api/stacks/{id}/episodes/{episode_id}/acknowledgement":          {"stacks:write"},
 	"DELETE /api/stacks/{id}/episodes/{episode_id}/acknowledgement":       {"stacks:write"},
 	"POST /api/stacks/{id}/episodes/{episode_id}/retrospective":           {"stacks:read", "docs:write"},
@@ -678,6 +680,7 @@ var consentRoutes = []string{
 	"PUT /api/projects/{id}/status-page",
 	"PUT /api/projects/{id}/status-page/incidents/{incident_id}",
 	"PUT /api/stacks/{id}/episodes/{episode_id}/acknowledgement",
+	"PUT /api/stacks/{id}/nexul-access",
 	"PUT /api/stacks/{id}/page-acknowledgement",
 	"PUT /api/workspaces/{workspaceID}/mcp-servers/plays/{playID}",
 }

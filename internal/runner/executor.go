@@ -303,6 +303,9 @@ func (e *ShellExecutor) buildSteps(req DeployRequestedEvent, checkout, tag strin
 			phase: LogPhaseBuild,
 			label: cmdString("docker", args),
 			run: func(ctx context.Context, logf func(string)) error {
+				if err := clearContainerEnv(checkout, req); err != nil {
+					return err
+				}
 				// The .env must exist before build, not just up: compose interpolates build args from it too.
 				if err := writeComposeEnv(checkout, req); err != nil {
 					return err
@@ -315,6 +318,9 @@ func (e *ShellExecutor) buildSteps(req DeployRequestedEvent, checkout, tag strin
 			phase: LogPhaseBuild,
 			label: "docker build " + tag,
 			run: func(ctx context.Context, logf func(string)) error {
+				if err := clearContainerEnv(checkout, req); err != nil {
+					return err
+				}
 				args := []string{"build"}
 				dockerfile := "Dockerfile"
 				if req.Dockerfile != "" {
@@ -464,7 +470,11 @@ func clearGitLocks(gitDir string) {
 func (e *ShellExecutor) deployBuilt(ctx context.Context, req DeployRequestedEvent, tag, checkout string, send func(Frame), logs *logStream) {
 	req.Image = tag
 	send(Frame{Type: FrameDeployProgress, ID: req.ID, Phase: DeployPhaseStarting})
-	if err := e.startBuilt(ctx, req, checkout, logs); err != nil {
+	err := addContainerEnv(checkout, &req)
+	if err == nil {
+		err = e.startBuilt(ctx, req, checkout, logs)
+	}
+	if err != nil {
 		e.log.Warn("deploy start failed", "id", req.ID, "error", err)
 		send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusFailed, Error: err.Error()})
 		return
@@ -546,23 +556,83 @@ func writeComposeEnv(checkout string, req DeployRequestedEvent) error {
 		return fmt.Errorf("create compose dir: %w", err)
 	}
 	path := filepath.Join(dir, ".env")
-	var b strings.Builder
-	if len(req.Env) == 0 {
-		if _, err := os.Stat(path); err == nil && !writtenByNexul(path) {
+	if len(req.Env) > 0 {
+		return writeSecretFile(path, envMark+envLines(req.Env))
+	}
+	if info, err := os.Stat(path); err == nil && !writtenByNexul(path) {
+		if !info.Mode().IsRegular() {
 			return nil
 		}
-	} else {
-		b.WriteString(envMark)
+		return dropContainerEnv(path)
 	}
-	for _, k := range slices.Sorted(maps.Keys(req.Env)) {
-		b.WriteString(k + "=" + req.Env[k] + "\n")
+	return writeSecretFile(path, "")
+}
+
+func envLines(env map[string]string) string {
+	var b strings.Builder
+	for _, k := range slices.Sorted(maps.Keys(env)) {
+		b.WriteString(k + "=" + env[k] + "\n")
 	}
+	return b.String()
+}
+
+func writeSecretFile(path, text string) error {
 	// A file that is there keeps its mode, and git gives one the repository ships to everybody on the machine.
 	_ = os.Chmod(path, 0o600) //nolint:errcheck // most often there is none; the write reports a file it cannot have
-	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		return fmt.Errorf("write compose env: %w", err)
 	}
 	return nil
+}
+
+// containerEnvMark starts the lines a deploy adds to .env for its containers alone.
+const containerEnvMark = "# Added by Nexul for this deploy's containers\n"
+
+// dropContainerEnv takes a deploy's added lines out of a .env that is otherwise the repository's, so that neither a build
+// whose image copies the folder nor the next stack of the name holds them.
+func dropContainerEnv(path string) error {
+	text, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read compose env: %w", err)
+	}
+	kept, _, added := strings.Cut(string(text), containerEnvMark)
+	if !added {
+		return nil
+	}
+	return writeSecretFile(path, kept)
+}
+
+// withContainerEnv is the env a deploy's containers start with. Only what starts them asks for it.
+func withContainerEnv(req DeployRequestedEvent) map[string]string {
+	if len(req.ContainerEnv) == 0 {
+		return req.Env
+	}
+	env := make(map[string]string, len(req.Env)+len(req.ContainerEnv))
+	maps.Copy(env, req.Env)
+	maps.Copy(env, req.ContainerEnv)
+	return env
+}
+
+// addContainerEnv gives a built stack its containers' own variables once the build is over: a run stack in its env, a
+// compose stack at the end of its .env, where the last line for a name wins.
+func addContainerEnv(checkout string, req *DeployRequestedEvent) error {
+	if len(req.ContainerEnv) == 0 {
+		return nil
+	}
+	req.Env = withContainerEnv(*req)
+	if req.Strategy != "compose" {
+		return nil
+	}
+	path := filepath.Join(checkout, filepath.Dir(req.ComposePath), ".env")
+	text, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("read compose env: %w", err)
+	}
+	kept, _, _ := strings.Cut(string(text), containerEnvMark)
+	if kept != "" && !strings.HasSuffix(kept, "\n") {
+		kept += "\n"
+	}
+	return writeSecretFile(path, kept+containerEnvMark+envLines(req.ContainerEnv))
 }
 
 func writtenByNexul(path string) bool {
@@ -576,28 +646,57 @@ func writtenByNexul(path string) bool {
 	return err == nil && string(first) == envMark
 }
 
-// removeEnvFiles removes each .env Nexul wrote in a deleted stack's checkout. A service template's stays, in a folder of its
-// own: its values were made up by Nexul, and the volumes that stay may open with nothing else.
+// removeEnvFiles removes each .env Nexul wrote in a deleted stack's checkout, and what a deploy added to one it did not. A
+// service template's stays, in a folder of its own: its values were made up by Nexul, and the volumes that stay may open
+// with nothing else.
 func (e *ShellExecutor) removeEnvFiles(root, slug string) {
 	checkout, err := e.checkoutPath(DeployRequestedEvent{StackRoot: root, StackSlug: slug})
 	if err != nil {
 		return // a runner that knows no root has checked nothing out
 	}
-	err = filepath.WalkDir(checkout, func(path string, d fs.DirEntry, err error) error {
+	err = eachEnvFile(checkout, func(path string) error {
+		if writtenByNexul(path) {
+			return os.Remove(path)
+		}
+		return dropContainerEnv(path)
+	})
+	if err != nil {
+		e.log.Warn("variables of a deleted stack not removed", "stack", slug, "error", err)
+	}
+}
+
+// clearContainerEnv takes what earlier deploys added out of every .env of the checkout before a build, wherever the stack's
+// compose file was then: an image that copies the folder would hold a token that still works. A stack given nothing of the
+// kind has no live one either.
+func clearContainerEnv(checkout string, req DeployRequestedEvent) error {
+	if len(req.ContainerEnv) == 0 {
+		return nil
+	}
+	return eachEnvFile(checkout, dropContainerEnv)
+}
+
+// eachEnvFile runs do on every .env file in checkout. A folder the runner may not open is passed by: a container made it
+// for its data, and Nexul wrote nothing there.
+func eachEnvFile(checkout string, do func(path string) error) error {
+	err := filepath.WalkDir(checkout, func(path string, d fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrPermission) && d != nil && d.IsDir() {
+			return filepath.SkipDir
+		}
 		if err != nil {
 			return err
 		}
 		if d.IsDir() && d.Name() == ".git" {
 			return filepath.SkipDir
 		}
-		if d.Type().IsRegular() && d.Name() == ".env" && writtenByNexul(path) {
-			return os.Remove(path)
+		if !d.Type().IsRegular() || d.Name() != ".env" {
+			return nil
 		}
-		return nil
+		return do(path)
 	})
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		e.log.Warn("variables of a deleted stack not removed", "stack", slug, "error", err)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
 	}
+	return err
 }
 
 // imageTag stays on the runner (no registry address needed); the deploy id makes each build distinct for rollback.
@@ -702,6 +801,7 @@ func (e *ShellExecutor) Deploy(ctx context.Context, req DeployRequestedEvent, se
 		return
 	}
 	send(Frame{Type: FrameDeployProgress, ID: req.ID, Phase: DeployPhaseStarting})
+	req.Env = withContainerEnv(req)
 	if err := e.start(ctx, req, logs); err != nil {
 		e.log.Warn("deploy start failed", "id", req.ID, "error", err)
 		send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusFailed, Error: err.Error()})

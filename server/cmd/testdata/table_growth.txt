@@ -188,6 +188,7 @@ sso_settings one # settings
 stack_check_episodes kept # one per failed stretch of a check, for the status page
 stack_check_pause one # settings
 stack_checks person # someone adds each one and can delete or archive it
+stack_credentials one-per # one per stack
 stack_crash_tickets one-per # one per crashing service of a stack
 stack_job_runs deleted:PruneStackJobRuns # kept 30 days
 stack_jobs person # someone adds each one and can delete or archive it
@@ -202,6 +203,7 @@ stack_request_minutes deleted:PruneStackRequestMinutes # each count drops the ol
 stack_runbooks one-per # one per pair of them
 stacks person # someone adds each one and can delete or archive it
 stack_syncs one-per # one per project
+stack_tokens one-per # the serving deploy's and the running one's, ended with their deploys
 stack_unwatchers one-per # one per person in each
 statuses person # someone adds each one and can delete or archive it
 status_page_notes person # someone adds each one and can delete or archive it
