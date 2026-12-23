@@ -193,8 +193,8 @@ func (q *Queries) ListLiveSocketHolders(ctx context.Context, arg ListLiveSocketH
 }
 
 const listPushTargets = `-- name: ListPushTargets :many
-SELECT id, user_id, push_token FROM sessions
-WHERE client = 'phone' AND push_token IS NOT NULL AND expires_at > ?1 AND user_id IN (/*SLICE:user_ids*/?)
+SELECT s.id, s.user_id, s.push_token FROM sessions s JOIN users u ON u.id = s.user_id AND u.account_status = 'active'
+WHERE s.client = 'phone' AND s.push_token IS NOT NULL AND s.expires_at > ?1 AND s.user_id IN (/*SLICE:user_ids*/?)
 `
 
 type ListPushTargetsParams struct {
@@ -208,6 +208,7 @@ type ListPushTargetsRow struct {
 	PushToken sql.NullString
 }
 
+// A disabled account keeps its sessions, so its phones are left out here.
 func (q *Queries) ListPushTargets(ctx context.Context, arg ListPushTargetsParams) ([]ListPushTargetsRow, error) {
 	query := listPushTargets
 	var queryParams []interface{}
