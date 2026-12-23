@@ -20,8 +20,9 @@ const nothingHeld = eventbus.HeldDoc + "none"
 
 // RunText has an agent answer prompt in one turn of its own on userID's own first ready computer, in its chat folder, and
 // returns its last message. Its token reaches nothing in Nexul, since the prompt holds what it works from. No conversation
-// and no trail records it; ctx ending takes it back.
-func (s *Service) RunText(ctx context.Context, userID, title, prompt string) (string, error) {
+// and no trail records it; ctx ending takes it back. It still has a shell there, so the workspace's and project's rules for
+// agents hold it like any run (ADR 0510).
+func (s *Service) RunText(ctx context.Context, userID, workspaceID, projectID, title, prompt string) (string, error) {
 	resolved, err := s.ResolveTarget(ctx, userID, "")
 	if err != nil {
 		return "", err
@@ -39,13 +40,19 @@ func (s *Service) RunText(ctx context.Context, userID, title, prompt string) (st
 	}
 	turnID, opened := target.TurnID, time.Time{}
 	target.Opening = func(sessionID string) { target.SessionID, opened = sessionID, s.now() }
+	held, err := s.HoldRun(ctx, workspaceID, projectID, resolved.Computer, &target, false)
+	if err != nil {
+		return "", err
+	}
+	agentDone := true
+	defer func() { held.End(ctx, agentDone) }()
 	ctx = eventbus.WithHeldTo(ctx, []string{nothingHeld})
 	closeRun, err := s.OpenGuestRun(ctx, userID, resolved.Computer, client, &target, mcptool.ToolsetReadOnly)
 	if err != nil {
 		return "", err
 	}
 	defer closeRun(context.WithoutCancel(ctx))
-	text, err := followText(ctx, client, &target, title, prompt)
+	text, err := followText(ctx, client, &target, title, prompt, held)
 	if err == nil {
 		if settleErr := client.Settle(ctx, target); settleErr != nil {
 			logging.FromCtx(ctx).Warn("settle a one-off turn's thread", "session", target.SessionID, "error", settleErr)
@@ -53,12 +60,14 @@ func (s *Service) RunText(ctx context.Context, userID, title, prompt string) (st
 		return text, nil
 	}
 	if target.SessionID != "" {
-		err = errors.Join(err, s.EndCase(ctx, userID, resolved.Computer.ID, target.SessionID, turnID, opened))
+		endErr := s.EndCase(ctx, userID, resolved.Computer.ID, target.SessionID, turnID, opened)
+		agentDone = endErr == nil
+		err = errors.Join(err, endErr)
 	}
 	return "", err
 }
 
-func followText(ctx context.Context, client harness.Client, target *harness.Target, title, prompt string) (string, error) {
+func followText(ctx context.Context, client harness.Client, target *harness.Target, title, prompt string, held *HeldRun) (string, error) {
 	started, err := client.StartTurn(ctx, *target, title, harness.TurnPrompts{Full: prompt, Incremental: prompt})
 	if err != nil {
 		return "", errors.Join(context.Cause(ctx), err)
@@ -75,6 +84,11 @@ func followText(ctx context.Context, client harness.Client, target *harness.Targ
 			}
 			if u.Question != nil || u.Secret != nil {
 				return "", fmt.Errorf("%w: the agent stopped to ask a question, which nobody sees here", apperrs.ErrConflict)
+			}
+			if u.Activity != nil {
+				if _, err := held.Check(ctx, *u.Activity); err != nil {
+					return "", fmt.Errorf("%w: %w", apperrs.ErrConflict, err)
+				}
 			}
 			if u.Snapshot != nil && u.Snapshot.Text != "" {
 				text = u.Snapshot.Text

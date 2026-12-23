@@ -29,8 +29,9 @@ const (
 type Summaries interface {
 	// Instructions are the play's in the conversation's workspace; an error when it is off or the caller may not run it.
 	Instructions(ctx context.Context, conversationID string) (string, error)
-	// Write has an agent answer prompt on userID's own computer, with nothing of Nexul within its reach.
-	Write(ctx context.Context, userID, title, prompt string) (string, error)
+	// Write has an agent answer prompt on userID's own computer, with nothing of Nexul within its reach, held to the rules for
+	// agents where the conversation is.
+	Write(ctx context.Context, userID, conversationID, title, prompt string) (string, error)
 }
 
 var errSummaryStopped = errors.New("stopped")
@@ -129,7 +130,7 @@ func (s *Service) writeSummary(ctx context.Context, t Transcript, by, prompt str
 	turn, cancel := context.WithTimeoutCause(ctx, summaryLimit, fmt.Errorf("the agent did not finish within %s", summaryLimit))
 	defer cancel()
 	// The title shows in the person's own T3 Code, so it holds nothing of the call.
-	text, err := s.sums.Write(turn, by, "Call summary", prompt)
+	text, err := s.sums.Write(turn, by, t.ConversationID, "Call summary", prompt)
 	out := Summary{State: SummaryDone, Text: strings.TrimSpace(fence.Plain(text, maxSummary)), By: by}
 	if err != nil {
 		out.State, out.Error = SummaryFailed, fence.Line(err.Error(), 300)

@@ -10,12 +10,15 @@ import (
 
 	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
+	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/livekit"
 	"github.com/otal-labs/nexul/internal/livekit/notetaker"
 	"github.com/otal-labs/nexul/internal/pairing"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
+	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/transcripts"
 )
 
@@ -111,6 +114,8 @@ type transcriptSummaries struct {
 	chat    *chat.Service
 	plays   *plays.Service
 	pairing *pairing.Service
+	tickets *storage.TicketsRepo
+	docs    *storage.DocsRepo
 }
 
 func (t transcriptSummaries) Instructions(ctx context.Context, conversationID string) (string, error) {
@@ -125,8 +130,27 @@ func (t transcriptSummaries) Instructions(ctx context.Context, conversationID st
 	return play.Instructions, nil
 }
 
-func (t transcriptSummaries) Write(ctx context.Context, userID, title, prompt string) (string, error) {
-	return t.pairing.RunText(ctx, userID, title, prompt)
+func (t transcriptSummaries) Write(ctx context.Context, userID, conversationID, title, prompt string) (string, error) {
+	c, err := t.chat.GetConversation(ctx, conversationID)
+	if err != nil {
+		return "", err
+	}
+	projectID, err := t.projectOf(ctx, c)
+	if err != nil {
+		return "", err
+	}
+	return t.pairing.RunText(ctx, userID, c.WorkspaceID, projectID, title, prompt)
+}
+
+// projectOf is the project of the thread a huddle was in, whose rules for agents add to the workspace's; "" outside any.
+func (t transcriptSummaries) projectOf(ctx context.Context, c *chat.Conversation) (string, error) {
+	switch c.Kind {
+	case chat.KindTicketThread:
+		return fieldOf(ctx, c.TicketID, t.tickets.GetByID, func(ticket *tickets.Ticket) string { return ticket.ProjectID })
+	case chat.KindDocThread:
+		return fieldOf(ctx, c.DocID, t.docs.GetByID, func(doc *docs.Doc) string { return doc.ProjectID })
+	}
+	return c.ProjectID, nil
 }
 
 func (m transcriptMeetings) Open(ctx context.Context, id string) (transcripts.Meeting, error) {

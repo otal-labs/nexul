@@ -923,7 +923,7 @@ type writer struct {
 }
 
 func (w *writer) Instructions(context.Context, string) (string, error) { return "Summarise.", w.off }
-func (w *writer) Write(ctx context.Context, _, _, prompt string) (string, error) {
+func (w *writer) Write(ctx context.Context, _, _, _, prompt string) (string, error) {
 	w.prompt = prompt
 	select {
 	case <-ctx.Done():
