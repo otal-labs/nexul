@@ -9,7 +9,8 @@ export type DropTargetData =
 export type DragMoveAction =
   | { kind: "status"; ticketId: string; status: string }
   | { kind: "category"; ticketId: string; categoryId: string }
-  | { kind: "reorder"; updates: { ticketId: string; position: number }[] };
+  // The cell's cards in their order after the drop, as this board shows them.
+  | { kind: "reorder"; ticketId: string; order: string[] };
 
 // The stage row's targets carry this in place of a lane: a stage drag swaps only with other stage cells, and a card dropped there keeps its own lane.
 export const STAGE_HEADER = "__stage-header__";
@@ -63,9 +64,7 @@ export const resolveDragMove = (
   // A status/category change makes the backend append the ticket to its new cell, so its slot must always be sent explicitly.
   const cellChanged = actions.length > 0;
   const ordered = placeInCell(cellTickets, active, target.type === "card" ? target.ticketId : undefined);
-  const updates = ordered
-    .map((ticket, position) => ({ ticketId: ticket.id, position }))
-    .filter((update, index) => ordered[index]?.position !== update.position || (cellChanged && update.ticketId === active.id));
-  if (updates.length > 0) actions.push({ kind: "reorder", updates });
+  const order = ordered.map((ticket) => ticket.id);
+  if (cellChanged || order.some((id, index) => id !== cellTickets[index]?.id)) actions.push({ kind: "reorder", ticketId: active.id, order });
   return actions;
 };

@@ -147,6 +147,9 @@ type Repo interface {
 	// SetPosition orders a ticket within its current (status, category) pair (ADR 0002), enqueueing the event moved builds
 	// from where the write found the ticket.
 	SetPosition(ctx context.Context, id string, position int, at time.Time, moved func(Cell) eventbus.OutboxEvent) error
+	// SetNeighbours puts a ticket right after one ticket of its pair, or right before another when the first has left it, and
+	// moves no other ticket out of its order. With neither there, the ticket goes to the end.
+	SetNeighbours(ctx context.Context, id string, next Neighbours, at time.Time, moved func(Cell) eventbus.OutboxEvent) error
 	// AddLabel attaches a cross-cutting tag, enqueueing evts with it; a duplicate is a no-op that enqueues nothing.
 	AddLabel(ctx context.Context, id, label string, changes []Change, evts ...eventbus.OutboxEvent) error
 	// RemoveLabel detaches a tag, enqueueing evts with it; a missing label is a no-op that enqueues nothing.

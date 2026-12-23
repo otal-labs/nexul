@@ -130,7 +130,7 @@ describe("applyDropResult", () => {
     const result = applyDropResult(swimlanes, "t-1", [
       { kind: "status", ticketId: "t-1", status: "done" },
       { kind: "category", ticketId: "t-1", categoryId: "c-2" },
-      { kind: "reorder", updates: [{ ticketId: "t-1", position: 0 }, { ticketId: "t-3", position: 1 }] },
+      { kind: "reorder", ticketId: "t-1", order: ["t-1", "t-3"] },
     ]);
     expect(result[0]!.tickets.map((t) => t.id)).toEqual(["t-2"]);
     expect(result[1]!.tickets.map((t) => `${t.id}:${t.status}:${t.position}`)).toEqual(["t-3:done:1", "t-1:done:0"]);

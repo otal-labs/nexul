@@ -1372,27 +1372,48 @@ func (s *Service) transition(ctx context.Context, id string, to Status, actor Ac
 
 // SetPosition orders a ticket within its (status, category) pair (ADR 0002).
 func (s *Service) SetPosition(ctx context.Context, id string, position int) (*Ticket, error) {
-	if strings.TrimSpace(id) == "" {
-		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
-	}
 	if position < 0 {
 		return nil, fmt.Errorf("%w: position must be non-negative", apperrs.ErrInvalid)
+	}
+	return s.place(ctx, id, func(at time.Time, moved func(Cell) eventbus.OutboxEvent) error {
+		return s.repo.SetPosition(ctx, id, position, at, moved)
+	})
+}
+
+// Neighbours is a place in a column by the cards around it, by id, which still means the same place after somebody else moved a card.
+type Neighbours struct {
+	After  string
+	Before string
+}
+
+// SetNeighbours puts a ticket between two others of its (status, category) pair.
+func (s *Service) SetNeighbours(ctx context.Context, id string, next Neighbours) (*Ticket, error) {
+	if next.After == id || next.Before == id {
+		return nil, fmt.Errorf("%w: a ticket can't be placed beside itself", apperrs.ErrInvalid)
+	}
+	return s.place(ctx, id, func(at time.Time, moved func(Cell) eventbus.OutboxEvent) error {
+		return s.repo.SetNeighbours(ctx, id, next, at, moved)
+	})
+}
+
+func (s *Service) place(ctx context.Context, id string, write func(at time.Time, moved func(Cell) eventbus.OutboxEvent) error) (*Ticket, error) {
+	if strings.TrimSpace(id) == "" {
+		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
 	current, err := s.load(ctx, id, permissions.TicketsWrite)
 	if err != nil {
 		return nil, fmt.Errorf("set position on ticket %s: %w", id, err)
 	}
 	updated := *current
-	updated.Position = position
 	// The row keeps seconds, so the frame carries what a fresh read shows.
 	updated.UpdatedAt = s.now().UTC().Truncate(time.Second)
 	moved := func(at Cell) eventbus.OutboxEvent {
-		updated.Revision = at.Revision
+		updated.Position, updated.Revision = at.Position, at.Revision
 		return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicPositionChanged, Payload: PositionChangedEvent{
-			TicketID: current.ID, ProjectID: at.ProjectID, Status: at.Status, CategoryID: at.CategoryID, Position: position, Revision: at.Revision, UpdatedAt: updated.UpdatedAt, Actor: ActorOf(ctx),
+			TicketID: current.ID, ProjectID: at.ProjectID, Status: at.Status, CategoryID: at.CategoryID, Position: at.Position, Revision: at.Revision, UpdatedAt: updated.UpdatedAt, Actor: ActorOf(ctx),
 		}}
 	}
-	if err := s.repo.SetPosition(ctx, id, position, updated.UpdatedAt, moved); err != nil {
+	if err := write(updated.UpdatedAt, moved); err != nil {
 		return nil, fmt.Errorf("set position on ticket %s: %w", id, err)
 	}
 	return &updated, nil

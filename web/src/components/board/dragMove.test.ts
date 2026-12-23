@@ -26,7 +26,7 @@ describe("resolveDragMove", () => {
   it("maps a column drop in the same swimlane to a status move, landing at the end of the empty cell", () => {
     expect(resolveDragMove(active, { type: "column", statusId: "done", categoryId: "c-1" }, [])).toEqual([
       { kind: "status", ticketId: "t-1", status: "done" },
-      { kind: "reorder", updates: [{ ticketId: "t-1", position: 0 }] },
+      { kind: "reorder", ticketId: "t-1", order: ["t-1"] },
     ]);
   });
 
@@ -40,11 +40,9 @@ describe("resolveDragMove", () => {
       { kind: "status", ticketId: "t-1", status: "done" },
       {
         kind: "reorder",
-        // t-1 is included even though its slot index equals its old position: the status change re-appends it server-side.
-        updates: [
-          { ticketId: "t-1", position: 1 },
-          { ticketId: "t-9", position: 2 },
-        ],
+        // Sent though its slot index equals its old position: the status change re-appends it server-side.
+        ticketId: "t-1",
+        order: ["t-8", "t-1", "t-9"],
       },
     ]);
   });
@@ -53,21 +51,21 @@ describe("resolveDragMove", () => {
     expect(resolveDragMove(active, { type: "column", statusId: "done", categoryId: "c-9" }, [])).toEqual([
       { kind: "status", ticketId: "t-1", status: "done" },
       { kind: "category", ticketId: "t-1", categoryId: "c-9" },
-      { kind: "reorder", updates: [{ ticketId: "t-1", position: 0 }] },
+      { kind: "reorder", ticketId: "t-1", order: ["t-1"] },
     ]);
   });
 
   it("moves a card dropped on the stage row to that stage in its own lane", () => {
     expect(resolveDragMove(active, { type: "column", statusId: "done", categoryId: STAGE_HEADER, kind: "done" }, [])).toEqual([
       { kind: "status", ticketId: "t-1", status: "done" },
-      { kind: "reorder", updates: [{ ticketId: "t-1", position: 0 }] },
+      { kind: "reorder", ticketId: "t-1", order: ["t-1"] },
     ]);
   });
 
   it("maps a lane drop to a category move", () => {
     expect(resolveDragMove(active, { type: "lane", categoryId: "c-2" }, [])).toEqual([
       { kind: "category", ticketId: "t-1", categoryId: "c-2" },
-      { kind: "reorder", updates: [{ ticketId: "t-1", position: 0 }] },
+      { kind: "reorder", ticketId: "t-1", order: ["t-1"] },
     ]);
   });
 
@@ -81,10 +79,8 @@ describe("resolveDragMove", () => {
       { kind: "status", ticketId: "t-1", status: "done" },
       {
         kind: "reorder",
-        updates: [
-          { ticketId: "t-1", position: 1 },
-          { ticketId: "t-9", position: 2 },
-        ],
+        ticketId: "t-1",
+        order: ["t-8", "t-1", "t-9"],
       },
     ]);
   });
@@ -93,7 +89,7 @@ describe("resolveDragMove", () => {
     const target = { type: "card" as const, ticketId: "t-9", statusId: "open", categoryId: "c-9" };
     expect(resolveDragMove(active, target, [])).toEqual([
       { kind: "category", ticketId: "t-1", categoryId: "c-9" },
-      { kind: "reorder", updates: [{ ticketId: "t-1", position: 0 }] },
+      { kind: "reorder", ticketId: "t-1", order: ["t-1"] },
     ]);
   });
 
@@ -102,7 +98,7 @@ describe("resolveDragMove", () => {
     expect(resolveDragMove(active, target, [])).toEqual([
       { kind: "status", ticketId: "t-1", status: "done" },
       { kind: "category", ticketId: "t-1", categoryId: "c-9" },
-      { kind: "reorder", updates: [{ ticketId: "t-1", position: 0 }] },
+      { kind: "reorder", ticketId: "t-1", order: ["t-1"] },
     ]);
   });
 
@@ -122,10 +118,8 @@ describe("resolveDragMove", () => {
     expect(resolveDragMove(draggedActive, target, columnTickets)).toEqual([
       {
         kind: "reorder",
-        updates: [
-          { ticketId: "t-2", position: 0 },
-          { ticketId: "t-1", position: 1 },
-        ],
+        ticketId: "t-1",
+        order: ["t-2", "t-1", "t-3"],
       },
     ]);
   });
@@ -141,16 +135,13 @@ describe("resolveDragMove", () => {
     expect(resolveDragMove(draggedActive, target, columnTickets)).toEqual([
       {
         kind: "reorder",
-        updates: [
-          { ticketId: "t-3", position: 0 },
-          { ticketId: "t-1", position: 1 },
-          { ticketId: "t-2", position: 2 },
-        ],
+        ticketId: "t-3",
+        order: ["t-3", "t-1", "t-2"],
       },
     ]);
   });
 
-  it("closes gaps in the source positions — the backend never renumbers on its own", () => {
+  it("reads the order past gaps in the positions", () => {
     const columnTickets: DragTicket[] = [
       { id: "t-1", status: "open", categoryId: "c-1", position: 0 },
       { id: "t-2", status: "open", categoryId: "c-1", position: 5 },
@@ -161,11 +152,8 @@ describe("resolveDragMove", () => {
     expect(resolveDragMove(draggedActive, target, columnTickets)).toEqual([
       {
         kind: "reorder",
-        updates: [
-          { ticketId: "t-2", position: 0 },
-          { ticketId: "t-3", position: 1 },
-          { ticketId: "t-1", position: 2 },
-        ],
+        ticketId: "t-1",
+        order: ["t-2", "t-3", "t-1"],
       },
     ]);
   });

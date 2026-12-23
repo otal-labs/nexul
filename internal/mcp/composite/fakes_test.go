@@ -99,6 +99,7 @@ type world struct {
 	fail       string
 	gets       int // ticket reads by id, so a test can pin how often a tool loads each ticket
 	moves      []eventbus.OutboxEvent
+	placed     tickets.Neighbours
 	versions   map[string][]tickets.DescriptionVersion // newest last, as the store keeps a ticket's description versions
 	changes    map[string][]tickets.Change
 	between    func()
@@ -440,6 +441,11 @@ func (r ticketRepo) UpdateStatus(_ context.Context, id string, status tickets.St
 
 func (r ticketRepo) SetPosition(_ context.Context, id string, position int, _ time.Time, _ func(tickets.Cell) eventbus.OutboxEvent) error {
 	return r.edit(id, func(t *tickets.Ticket) { t.Position = position })
+}
+
+func (r ticketRepo) SetNeighbours(_ context.Context, id string, next tickets.Neighbours, _ time.Time, _ func(tickets.Cell) eventbus.OutboxEvent) error {
+	r.w.placed = next
+	return r.edit(id, func(*tickets.Ticket) {})
 }
 
 func (r ticketRepo) UpdateType(_ context.Context, id, typeID string, _ []tickets.Change, _ ...eventbus.OutboxEvent) error {

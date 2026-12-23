@@ -83,8 +83,11 @@ type setPersonRequest struct {
 	Login string `json:"login"`
 }
 
+// after_id and before_id are the cards above and below the slot; position is the slot by number.
 type updatePositionRequest struct {
-	Position int `json:"position"`
+	Position int    `json:"position"`
+	AfterID  string `json:"after_id"`
+	BeforeID string `json:"before_id"`
 }
 
 type labelRequest struct {
@@ -453,6 +456,11 @@ func (h *Handler) updatePosition(w http.ResponseWriter, r *http.Request) {
 	var req updatePositionRequest
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		httpx.WriteError(w, err)
+		return
+	}
+	if req.AfterID != "" || req.BeforeID != "" {
+		t, err := h.svc.SetNeighbours(r.Context(), r.PathValue("id"), Neighbours{After: req.AfterID, Before: req.BeforeID})
+		httpx.Reply(w, http.StatusOK, t, err)
 		return
 	}
 	t, err := h.svc.SetPosition(r.Context(), r.PathValue("id"), req.Position)

@@ -188,6 +188,13 @@ func TestTicketsHandler_UpdatePosition(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code)
 		assert.Equal(t, 3, decodeTicket(t, rec).Position)
 	})
+
+	t.Run("places it under another card", func(t *testing.T) {
+		above := decodeTicket(t, serve(t, h, http.MethodPost, "/api/tickets", `{"title":"B","project_id":"p-1"}`))
+		rec := serve(t, h, http.MethodPatch, "/api/tickets/"+created.ID+"/position", `{"after_id":"`+above.ID+`"}`)
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, above.Position+1, decodeTicket(t, rec).Position)
+	})
 }
 
 func TestTicketsHandler_Delete(t *testing.T) {

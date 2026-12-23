@@ -144,7 +144,7 @@ describe("ticket write failures", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
 
     const move = renderHook(() => useUpdateTicketPosition(), { wrapper });
-    await move.result.current.mutateAsync({ id: "t-1", position: 3 }).catch(() => {});
+    await move.result.current.mutateAsync({ id: "t-1", after: "t-2" }).catch(() => {});
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
   });
 });
@@ -206,8 +206,8 @@ describe("useUpdateTicketPosition", () => {
     const { result } = renderHook(() => useUpdateTicketPosition(), {
       wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
     });
-    await result.current.mutateAsync({ id: "t-1", position: 3 });
-    expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/position", { position: 3 }, ticketMoveRequest);
+    await result.current.mutateAsync({ id: "t-1", after: "t-2", before: "t-3" });
+    expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/position", { after_id: "t-2", before_id: "t-3" }, ticketMoveRequest);
     expect(client.getQueryData<{ position: number }[]>(["getTicketsByProject", "p-1"])?.[0]?.position).toBe(3);
     expect(toast.success).not.toHaveBeenCalled();
   });

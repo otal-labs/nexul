@@ -246,12 +246,12 @@ export const useRemoveLabel = () =>
     ({ label }, before) => ({ labels: without(before, label) }),
   );
 
-// No success toast: a reorder fans out into several calls at once, and the card animating in is feedback enough.
+// Named by the cards around it, so somebody else's drag a moment earlier isn't undone. The card animating in is feedback enough for a toast.
 export const useUpdateTicketPosition = () => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("tickets:write", async ({ id, position }: { id: string; position: number; silent?: boolean }) =>
-      (await api.patch<Ticket>(`/api/tickets/${id}/position`, { position }, ticketMoveRequest)).data),
+    mutationFn: requires("tickets:write", async ({ id, after, before }: { id: string; after?: string | undefined; before?: string | undefined; silent?: boolean }) =>
+      (await api.patch<Ticket>(`/api/tickets/${id}/position`, { after_id: after, before_id: before }, ticketMoveRequest)).data),
     onSuccess: async (ticket, vars) => {
       if (vars.silent) return;
       await ticketChanged(client, ticket);
