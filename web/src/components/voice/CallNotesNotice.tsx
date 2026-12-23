@@ -76,6 +76,11 @@ const Notice = ({ running, channelName, ...call }: CallProps & { running: Runnin
         <p className="text-muted-foreground">
           Speech goes to <span className="font-mono text-xs break-all">{running.sent_to}</span> to become text, readable by {readersOf(running.readers)} for 90 days. Sound is not kept.
         </p>
+        {running.summary_agent && (
+          <p className="text-muted-foreground">
+            When notes end, the text also goes to {running.started_by_name}&apos;s agent for a summary. It stays in {running.started_by_name}&apos;s agent history, also after 90 days or a delete.
+          </p>
+        )}
       </div>
       <div className="flex items-center gap-1">
         {running.standing !== "left_out" && (

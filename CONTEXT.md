@@ -137,6 +137,12 @@ meeting's people read a meeting's, a conversation's readers any other
 (ADR 0555).
 _Avoid_: Recording (no sound is kept), minutes
 
+**Call summary**:
+What an agent wrote from a call transcript with the play Summarise a call:
+decisions, action items, open questions. It stays when the transcript's words
+go, and a meeting's is in its call notes too (ADR 0558).
+_Avoid_: Minutes
+
 **Note taker**:
 The hidden participant the server puts in a call while notes are on; it hears
 only the microphones of the people included (ADR 0556).

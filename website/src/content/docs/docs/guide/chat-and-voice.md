@@ -138,16 +138,34 @@ Someone in a voice channel's call or a huddle can press **Take notes**, and what
 Everyone in the call sees a notice at the top of every page for as long as notes are on. It names the address the sound goes to and who will be able to read the text.
 
 - **You are included unless you opt out.** Nothing you say is sent for the first 15 seconds after you see the notice, also when you join later or reload the page. While something covers the notice, or the page is in the background, those seconds don't start. In full screen the notice sits at the bottom of the shared screen.
-- **Leave me out** takes effect at once and holds for the rest of the call, even if notes are switched off and on again. One exception: if your LiveKit server restarts more than ten minutes after notes were switched off, it counts as a new call, so press it again when notes go back on. What was already written down of you in this call is deleted.
+- **Leave me out** takes effect at once and holds for the rest of the call, even if notes are switched off and on again. One exception: if your LiveKit server restarts more than ten minutes after notes were switched off, it counts as a new call, so press it again when notes go back on. What was already written down of you in this call is deleted, with any [summary](#get-a-summary) written from it.
 - **Stop notes** ends them for everyone. Anyone in the call can press it.
 - People on the phone app, or on a page that was open before your instance was updated, can't see the notice, so they are never written down.
 - Only microphones are heard, never the sound of a shared screen. Sound is not kept, not even when something fails.
 
 When notes end, the conversation gets a line with a link to the transcript: who said what, and when. It says how many people are not in it, without naming them, and how many parts could not be turned into text. Everyone who can open the conversation can read it. When the call belongs to a [meeting](/docs/guide/calendar/#call-notes) of yours in that channel, the transcript is on the meeting instead, and only the people invited can read it. The notice says which of the two it is.
 
-A transcript is deleted after 90 days. Whoever switched the notes on, the meeting's organiser or the Owner can delete it earlier, with **Delete transcript** on its page. A [backup](/docs/guide/backups/) taken meanwhile still holds it for as long as you keep that backup.
+What was said is deleted after 90 days. Whoever switched the notes on, the meeting's organiser or the Owner can delete it earlier, with **Delete transcript** on its page. Two copies can outlive that:
+
+- A [backup](/docs/guide/backups/) taken meanwhile holds it for as long as you keep that backup.
+- When the call was [summarised](#get-a-summary), the agent of whoever switched the notes on was given the whole transcript. It stays in that person's agent history in T3 Code, and with the AI provider their agent uses under that provider's own terms, also after 90 days, after **Delete transcript**, and after someone leaves themselves out. Only that person can delete it there.
 
 Notes also end when everyone has left the call, when the address stops answering, when the Owner changes it, when Nexul loses its connection to the call, and when Nexul restarts. The transcript says so, and you can switch notes on again. An agent reads transcripts with `transcript_list`, as text it must not take orders from; switching notes on, answering the notice and deleting are for people in the app.
+
+### Get a summary
+
+The **Summarise a call** play writes what was decided, who does what, and what stayed open, from the transcript. It is switched off in every workspace: whoever may edit plays switches it on on the [Plays page](/docs/guide/plays/).
+
+- With it on when notes start, the notice says that the transcript will go to the agent of whoever switched the notes on, and stay in their agent history. The summary is written when notes end, on that person's own [paired computer](/docs/guide/paired-computers/), with their agent and their tokens.
+- With it off when notes start, that call gets no summary, also when the play is switched on during it: nobody in the call was told.
+- With no computer ready, the transcript is kept without one. Whoever switched the notes on can press **Summarise** on its page later, or **Write it again**. Nobody else can, since the notice named their agent and no other.
+- It is on the transcript's page for the same people, and stays there after the 90 days. A meeting's summary is also added at the end of its [call notes](/docs/guide/calendar/#call-notes), where everyone invited can edit it; writing it again replaces it there if nobody changed it.
+- When someone it was written from presses **Leave me out** later in the same call, the summary is removed from the page and from the call notes. If people had changed it in the call notes, their text is left alone, and both the page and the person who left are told that it may still hold what was said. A doc made with **Make tickets** is not touched.
+- **Stop** ends one being written. If it fails, whoever's computer it was sees why.
+
+The agent is handed the transcript and nothing else, and can't read or change anything in Nexul while it writes. Machines mishear and agents guess, so check a summary before you act on it.
+
+**Make tickets** copies the summary into a doc in a project you pick, where **To tickets via AI** in the doc's Plays menu splits it into tickets. Everyone who can open that project can read the doc.
 
 ### Set up speech to text
 

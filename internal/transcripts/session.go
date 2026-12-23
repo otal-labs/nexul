@@ -218,12 +218,16 @@ func (p *speaker) stop() {
 	}
 }
 
-// see records that userID's page on this connection shows the notice; their 15 seconds start now.
-func (s *session) see(userID, connection string) error {
+// see records that userID's page on this connection shows the notice; their 15 seconds start now. agent is whether that
+// notice says an agent gets the transcript, which a page from before an upgrade does not.
+func (s *session) see(userID, connection string, agent bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ended || s.seat == nil {
 		return errNotRunning
+	}
+	if s.t.SummaryAgent && !agent {
+		return errOldNotice
 	}
 	s.syncLocked()
 	p, ok := s.people[userID]

@@ -27,15 +27,17 @@ const fakeRoom = () => {
 };
 
 const seen = vi.fn();
+let agent = false;
 let standing: Record<string, CallNotesStanding> = {};
 const state = (connection: string) => ({
   available: true,
-  running: { transcript_id: "t-1", started_by: "u-1", started_by_name: "Alice", started_at: "2026-01-01T00:00:00Z", sent_to: "speech.example.com", readers: "conversation", standing: standing[connection] ?? "unseen" },
+  running: { transcript_id: "t-1", started_by: "u-1", started_by_name: "Alice", started_at: "2026-01-01T00:00:00Z", sent_to: "speech.example.com", readers: "conversation", summary_agent: agent, standing: standing[connection] ?? "unseen" },
 });
 
 beforeEach(() => {
   useVoiceCallStore.setState(initialState, true);
   standing = {};
+  agent = false;
   seen.mockClear();
   vi.spyOn(api, "get").mockImplementation((_url, config) => Promise.resolve({ data: state((config?.params as { connection: string }).connection) }));
   vi.spyOn(api, "post").mockImplementation((url, body) => {
@@ -73,9 +75,9 @@ describe("CallNotesNotice", () => {
     show(room);
     expect(await screen.findByText("Call notes are on in standup.")).toBeVisible();
     expect(screen.getByText("speech.example.com")).toBeVisible();
-    await waitFor(() => expect(seen).toHaveBeenCalledWith({ transcript_id: "t-1", connection: "PA_1" }));
+    await waitFor(() => expect(seen).toHaveBeenCalledWith({ transcript_id: "t-1", connection: "PA_1", summary_agent: true }));
     act(reconnect);
-    await waitFor(() => expect(seen).toHaveBeenLastCalledWith({ transcript_id: "t-1", connection: "PA_2" }));
+    await waitFor(() => expect(seen).toHaveBeenLastCalledWith({ transcript_id: "t-1", connection: "PA_2", summary_agent: true }));
   });
 
   it("has the status box there before the notice, for screen readers", () => {
@@ -132,6 +134,12 @@ describe("CallNotesNotice", () => {
     // @ts-expect-error jsdom has no full screen of its own to put back.
     delete document.fullscreenElement;
     tile.remove();
+  });
+
+  it("says whose agent gets the transcript, and that it stays there", async () => {
+    agent = true;
+    show(fakeRoom().room);
+    expect(await screen.findByText(/goes to Alice's agent for a summary\. It stays in Alice's agent history, also after 90 days or a delete\./)).toBeVisible();
   });
 
   it("leaves someone out on one click and keeps the notice", async () => {

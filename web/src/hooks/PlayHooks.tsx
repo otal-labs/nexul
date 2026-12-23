@@ -11,7 +11,7 @@ import { useChange } from "@/hooks/useChange";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import type { AutoPlay, SaveAutoPlayRequest } from "@/models/AutoPlay";
 import type { ListedPlay, Play, PlayRenameImpact, PlayType, SavePlayFormData, WorkspacePlay } from "@/models/Play";
-import { RELEASE_NOTES_KEY, RETROSPECTIVE_KEY, toSavePlayRequest } from "@/models/Play";
+import { RELEASE_NOTES_KEY, RETROSPECTIVE_KEY, SUMMARISE_CALL_KEY, toSavePlayRequest } from "@/models/Play";
 import type { Ticket } from "@/models/Ticket";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { followEach, type LiveFollower } from "@/lib/live";
@@ -148,6 +148,13 @@ export const useReleaseNotesPlay = (projectId: string) => {
     runnable: applicable?.find((p) => p.builtin_key === RELEASE_NOTES_KEY),
     off: plays?.find((p) => p.builtin_key === RELEASE_NOTES_KEY && !p.enabled && p.can_write),
   };
+};
+
+// The seeded Summarise a call play while it is switched off, for someone who may switch it on.
+export const useSummaryPlayOff = () => {
+  const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
+  const { data: plays } = useFetchWorkspacePlays(workspaceId);
+  return plays?.find((p) => p.builtin_key === SUMMARISE_CALL_KEY && !p.enabled && p.can_write);
 };
 
 // The seeded Draft retrospective play, when it is on and the caller may run it on this project.

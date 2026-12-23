@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/crypto"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/modelservice"
 	"github.com/otal-labs/nexul/internal/platform/paging"
@@ -26,12 +27,19 @@ type CallTranscriptsRepo struct {
 	encKey []byte
 }
 
+// mayRemain is summary_edited once an opt-out found the call notes changed (migration 0526).
+const mayRemain = 2
+
 func toTranscript(row sqlcgen.CallTranscript) transcripts.Transcript {
-	return transcripts.Transcript{
+	t := transcripts.Transcript{
 		ID: row.ID, ConversationID: row.ConversationID, MeetingID: row.MeetingID, RoomSID: row.RoomSid, SentTo: row.SentTo,
 		StartedBy: row.StartedBy, StartedAt: time.Unix(row.StartedAt, 0).UTC(), EndedAt: unixPtrFromNull(row.EndedAt), ReadyAt: unixPtrFromNull(row.ReadyAt),
-		EndReason: row.EndReason, LeftOut: int(row.LeftOut), Missed: int(row.Missed),
+		EndReason: row.EndReason, LeftOut: int(row.LeftOut), Missed: int(row.Missed), SummaryAgent: row.SummaryAgent != 0,
 	}
+	if row.SummaryState != "" {
+		t.Summary = &transcripts.Summary{State: row.SummaryState, Text: row.Summary, Error: row.SummaryError, By: row.SummaryBy, Edited: row.SummaryEdited != 0, MayRemain: row.SummaryEdited == mayRemain, At: time.Unix(row.SummaryAt.Int64, 0).UTC()}
+	}
+	return t
 }
 
 func toTranscripts(rows []sqlcgen.CallTranscript) []transcripts.Transcript {
@@ -46,7 +54,7 @@ func (r *CallTranscriptsRepo) Insert(ctx context.Context, t transcripts.Transcri
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).InsertCallTranscript(ctx, sqlcgen.InsertCallTranscriptParams{
 			ID: t.ID, ConversationID: t.ConversationID, MeetingID: t.MeetingID, RoomSid: t.RoomSID, SentTo: t.SentTo,
-			StartedBy: t.StartedBy, StartedAt: t.StartedAt.Unix(),
+			StartedBy: t.StartedBy, StartedAt: t.StartedAt.Unix(), SummaryAgent: boolToInt(t.SummaryAgent),
 		})
 		if err != nil {
 			return fmt.Errorf("insert call transcript: %w", err)
@@ -141,6 +149,19 @@ func (r *CallTranscriptsRepo) CutOff(ctx context.Context, at time.Time, reason s
 				return err
 			}
 		}
+		writing, err := q.ListWritingSummaries(ctx)
+		if err != nil {
+			return fmt.Errorf("list the summaries being written: %w", err)
+		}
+		for _, row := range writing {
+			_, err := q.EndCallSummary(ctx, sqlcgen.EndCallSummaryParams{State: transcripts.SummaryFailed, Error: "Nexul restarted while it was being written", At: nullUnixPtr(&at), ID: row.ID})
+			if err != nil {
+				return fmt.Errorf("end the summary of call transcript %s: %w", row.ID, err)
+			}
+			if err := insertOutboxRows(ctx, tx, cut(toTranscript(row))); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 }
@@ -172,12 +193,73 @@ func (r *CallTranscriptsRepo) Purge(ctx context.Context, before time.Time) (n in
 		if n, err = q.PurgeCallTranscripts(ctx, before.Unix()); err != nil {
 			return fmt.Errorf("purge call transcripts: %w", err)
 		}
+		if err := q.PurgeTranscriptLines(ctx, before.UnixMilli()); err != nil {
+			return fmt.Errorf("purge transcript lines: %w", err)
+		}
 		if err := q.PurgeCallOptOuts(ctx, before.Unix()); err != nil {
 			return fmt.Errorf("purge call opt-outs: %w", err)
 		}
 		return nil
 	})
 	return n, err
+}
+
+func (r *CallTranscriptsRepo) BeginSummary(ctx context.Context, id, userID string, at time.Time, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).BeginCallSummary(ctx, sqlcgen.BeginCallSummaryParams{SummaryBy: userID, SummaryAt: nullUnixPtr(&at), ID: id})
+		if err != nil {
+			return fmt.Errorf("begin the summary of call transcript %s: %w", id, err)
+		}
+		if n == 0 {
+			return fmt.Errorf("%w: a summary of this call is being written", apperrs.ErrConflict)
+		}
+		return insertOutboxRows(ctx, tx, evts)
+	})
+}
+
+func (r *CallTranscriptsRepo) EndSummary(ctx context.Context, id string, s transcripts.Summary, evts ...eventbus.OutboxEvent) (stored bool, err error) {
+	err = r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).EndCallSummary(ctx, sqlcgen.EndCallSummaryParams{State: s.State, Summary: s.Text, Error: s.Error, At: nullUnixPtr(&s.At), ID: id})
+		if err != nil {
+			return fmt.Errorf("end the summary of call transcript %s: %w", id, err)
+		}
+		if stored = n > 0; !stored {
+			return nil
+		}
+		return insertOutboxRows(ctx, tx, evts)
+	})
+	return stored, err
+}
+
+func (r *CallTranscriptsRepo) PutInNotes(ctx context.Context, id string, s transcripts.Summary) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		err := r.q.WithTx(tx).PutCallSummaryInNotes(ctx, sqlcgen.PutCallSummaryInNotesParams{State: s.State, Error: s.Error, Edited: boolToInt(s.Edited), ID: id})
+		if err != nil {
+			return fmt.Errorf("say how the summary of call transcript %s reached its call notes: %w", id, err)
+		}
+		return nil
+	})
+}
+
+func (r *CallTranscriptsRepo) Clearing(ctx context.Context) ([]transcripts.Transcript, error) {
+	rows, err := r.q.ListClearingSummaries(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list the summaries being cleared: %w", err)
+	}
+	return toTranscripts(rows), nil
+}
+
+func (r *CallTranscriptsRepo) Cleared(ctx context.Context, id string, edited bool, at time.Time, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).ClearedCallSummary(ctx, sqlcgen.ClearedCallSummaryParams{Edited: boolToInt(edited) * mayRemain, At: nullUnixPtr(&at), ID: id})
+		if err != nil {
+			return fmt.Errorf("clear the summary of call transcript %s: %w", id, err)
+		}
+		if n == 0 {
+			return nil
+		}
+		return insertOutboxRows(ctx, tx, evts)
+	})
 }
 
 func (r *CallTranscriptsRepo) AddLine(ctx context.Context, transcriptID string, l transcripts.Line) error {
@@ -208,8 +290,8 @@ func (r *CallTranscriptsRepo) Lines(ctx context.Context, transcriptID string, w 
 	return out, int(total), nil
 }
 
-func (r *CallTranscriptsRepo) OptOut(ctx context.Context, conversationID, roomSID, userID string, at time.Time) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+func (r *CallTranscriptsRepo) OptOut(ctx context.Context, conversationID, roomSID, userID string, at time.Time) (clearing []transcripts.Transcript, err error) {
+	err = r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		if err := q.InsertCallOptOut(ctx, sqlcgen.InsertCallOptOutParams{RoomSid: roomSID, UserID: userID, ConversationID: conversationID, CreatedAt: at.Unix()}); err != nil {
 			return fmt.Errorf("store a call opt-out: %w", err)
@@ -217,11 +299,17 @@ func (r *CallTranscriptsRepo) OptOut(ctx context.Context, conversationID, roomSI
 		if err := q.CountOptedOutAsLeftOut(ctx, sqlcgen.CountOptedOutAsLeftOutParams{ConversationID: conversationID, RoomSid: roomSID, UserID: userID}); err != nil {
 			return fmt.Errorf("count someone left out: %w", err)
 		}
+		rows, err := q.ClearSummariesOfOptedOut(ctx, sqlcgen.ClearSummariesOfOptedOutParams{ConversationID: conversationID, RoomSid: roomSID, UserID: userID})
+		if err != nil {
+			return fmt.Errorf("clear the summaries of someone left out: %w", err)
+		}
+		clearing = toTranscripts(rows)
 		if err := q.DeleteLinesOfOptedOut(ctx, sqlcgen.DeleteLinesOfOptedOutParams{UserID: userID, ConversationID: conversationID, RoomSid: roomSID}); err != nil {
 			return fmt.Errorf("drop the lines of someone left out: %w", err)
 		}
 		return nil
 	})
+	return clearing, err
 }
 
 func (r *CallTranscriptsRepo) MoveRoom(ctx context.Context, conversationID, from, to string) error {

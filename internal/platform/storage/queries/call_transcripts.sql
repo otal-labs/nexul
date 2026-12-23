@@ -1,5 +1,5 @@
 -- name: InsertCallTranscript :exec
-INSERT INTO call_transcripts (id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at) VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO call_transcripts (id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at, summary_agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetCallTranscript :one
 SELECT * FROM call_transcripts WHERE id = ?;
@@ -33,7 +33,39 @@ UPDATE call_transcripts SET ended_at = COALESCE(ended_at, sqlc.arg(at)), ready_a
 DELETE FROM call_transcripts WHERE id = ?;
 
 -- name: PurgeCallTranscripts :execrows
-DELETE FROM call_transcripts WHERE started_at < ?;
+-- One with a summary stays, without its lines.
+DELETE FROM call_transcripts WHERE started_at < ? AND summary = '';
+
+-- name: PurgeTranscriptLines :exec
+DELETE FROM call_transcript_lines WHERE ts < ?;
+
+-- name: BeginCallSummary :execrows
+UPDATE call_transcripts SET summary_state = 'writing', summary_error = '', summary_by = ?, summary_at = ? WHERE id = ? AND summary_state NOT IN ('writing', 'clearing');
+
+-- name: EndCallSummary :execrows
+UPDATE call_transcripts SET summary_state = sqlc.arg(state), summary = COALESCE(NULLIF(CAST(sqlc.arg(summary) AS TEXT), ''), summary),
+    summary_error = sqlc.arg(error), summary_at = sqlc.arg(at) WHERE id = sqlc.arg(id) AND summary_state = 'writing';
+
+-- name: ListWritingSummaries :many
+SELECT * FROM call_transcripts WHERE summary_state = 'writing';
+
+-- name: PutCallSummaryInNotes :exec
+UPDATE call_transcripts SET summary_state = sqlc.arg(state), summary_error = sqlc.arg(error), summary_edited = MAX(summary_edited, CAST(sqlc.arg(edited) AS INTEGER))
+WHERE id = sqlc.arg(id) AND summary_state = 'done';
+
+-- name: ClearSummariesOfOptedOut :many
+-- Only the ones written from their words; the text stays, shown to nobody, until it is out of the meeting's call notes.
+UPDATE call_transcripts SET summary_state = 'clearing', summary_error = ''
+WHERE conversation_id = sqlc.arg(conversation_id) AND room_sid = sqlc.arg(room_sid) AND summary_state != ''
+  AND EXISTS (SELECT 1 FROM call_transcript_lines l WHERE l.transcript_id = call_transcripts.id AND l.user_id = sqlc.arg(user_id))
+RETURNING *;
+
+-- name: ListClearingSummaries :many
+SELECT * FROM call_transcripts WHERE summary_state = 'clearing';
+
+-- name: ClearedCallSummary :execrows
+UPDATE call_transcripts SET summary_state = 'cleared', summary = '', summary_edited = MAX(summary_edited, CAST(sqlc.arg(edited) AS INTEGER)), summary_at = sqlc.arg(at)
+WHERE id = sqlc.arg(id) AND summary_state = 'clearing';
 
 -- name: PurgeCallOptOuts :exec
 DELETE FROM call_opt_outs WHERE created_at < ?;

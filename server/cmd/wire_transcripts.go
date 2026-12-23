@@ -12,8 +12,10 @@ import (
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/livekit"
 	"github.com/otal-labs/nexul/internal/livekit/notetaker"
+	"github.com/otal-labs/nexul/internal/pairing"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/transcripts"
 )
 
@@ -94,6 +96,37 @@ func (m transcriptMeetings) OfCall(ctx context.Context, conversationID string) (
 		return "", err
 	}
 	return meeting.ID, nil
+}
+
+func (m transcriptMeetings) AddNotes(ctx context.Context, id, before, text string) (bool, error) {
+	return m.calendar.AddCallNotes(ctx, id, before, text)
+}
+
+func (m transcriptMeetings) DropNotes(ctx context.Context, id, text string) (bool, error) {
+	return m.calendar.DropCallNotes(ctx, id, text)
+}
+
+// transcriptSummaries is the workspace's play that summarises calls, run as one turn on a person's own computer.
+type transcriptSummaries struct {
+	chat    *chat.Service
+	plays   *plays.Service
+	pairing *pairing.Service
+}
+
+func (t transcriptSummaries) Instructions(ctx context.Context, conversationID string) (string, error) {
+	c, err := t.chat.GetConversation(ctx, conversationID)
+	if err != nil {
+		return "", err
+	}
+	play, err := t.plays.CallSummaryPlay(ctx, c.WorkspaceID)
+	if err != nil {
+		return "", err
+	}
+	return play.Instructions, nil
+}
+
+func (t transcriptSummaries) Write(ctx context.Context, userID, title, prompt string) (string, error) {
+	return t.pairing.RunText(ctx, userID, title, prompt)
 }
 
 func (m transcriptMeetings) Open(ctx context.Context, id string) (transcripts.Meeting, error) {

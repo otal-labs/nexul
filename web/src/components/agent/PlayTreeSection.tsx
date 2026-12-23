@@ -16,7 +16,7 @@ import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useUpdatePlay } from "@/hooks/PlayHooks";
 import { useOpenRow } from "@/hooks/useOpenRow";
 import { usePlayMenu } from "@/hooks/usePlayMenu";
-import { type WorkspacePlay, playToFormData } from "@/models/Play";
+import { SUMMARISE_CALL_KEY, type WorkspacePlay, playToFormData } from "@/models/Play";
 import { cn } from "@/lib/utils";
 
 interface PlayEnabledSwitchProps {
@@ -50,6 +50,7 @@ interface PlayTreeRowProps {
 // Where a play's button is: on a ticket in its stage, on a doc, or on the project's Interview page; a stack play has no button, it runs on stack events.
 const whereOf = (play: WorkspacePlay) => {
   if (play.type === "ticket") return play.show_when_stage ? `Button on tickets in ${PLAY_STAGE_LABELS[play.show_when_stage]}` : "Button on tickets";
+  if (play.builtin_key === SUMMARISE_CALL_KEY) return "When a call's notes end, and on its transcript";
   if (play.type === "doc") return "Button on docs";
   if (play.type === "interview") return "On the Interview page";
   return "No button, runs on stack events";

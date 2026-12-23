@@ -346,6 +346,13 @@ type CallTranscript struct {
 	EndReason      string
 	LeftOut        int64
 	Missed         int64
+	Summary        string
+	SummaryState   string
+	SummaryError   string
+	SummaryBy      string
+	SummaryAt      sql.NullInt64
+	SummaryAgent   int64
+	SummaryEdited  int64
 }
 
 type CallTranscriptLine struct {

@@ -45,6 +45,33 @@ type Transcript struct {
 	LeftOut int `json:"left_out"`
 	// Missed counts the stretches of speech that never came back as text.
 	Missed int `json:"missed"`
+	// SummaryAgent says the call's notice told everyone that StartedBy's agent gets the transcript; without it none does.
+	SummaryAgent bool     `json:"summary_agent"`
+	Summary      *Summary `json:"summary,omitempty"`
+}
+
+// Where a summary stands.
+const (
+	SummaryWriting = "writing"
+	SummaryDone    = "done"
+	SummaryFailed  = "failed"
+	// SummaryClearing is one an opt-out took away that is still to go from the call notes; readers see it as cleared.
+	SummaryClearing = "clearing"
+	SummaryCleared  = "cleared"
+)
+
+// Summary is what an agent wrote from a transcript, on By's own computer. Text is the last one that worked, also while
+// another is being written.
+type Summary struct {
+	State string    `json:"state"`
+	Text  string    `json:"text,omitempty"`
+	Error string    `json:"error,omitempty"`
+	By    string    `json:"by"`
+	At    time.Time `json:"at"`
+	// Edited says people changed an earlier summary of this call in the call notes.
+	Edited bool `json:"-"`
+	// MayRemain says that somebody left themselves out after that, so the call notes may still hold what they said.
+	MayRemain bool `json:"may_remain,omitempty"`
 }
 
 // Line is one stretch of one person's speech as text.
@@ -62,6 +89,8 @@ type Reading struct {
 	Lines     []Line `json:"lines"`
 	Total     int    `json:"total"`
 	CanDelete bool   `json:"can_delete"`
+	// CanSummarise says the workspace's summary play is on and the caller may run it.
+	CanSummarise bool `json:"can_summarise"`
 }
 
 // Who reads a running call's transcript, as the notice names them.
@@ -85,6 +114,8 @@ type State struct {
 	// Available says the Owner has set an address, so notes can be switched on.
 	Available bool     `json:"available"`
 	Running   *Running `json:"running"`
+	// MayRemain answers an opt-out alone: a summary with the caller's words was edited in the call notes, and stands there.
+	MayRemain bool `json:"may_remain,omitempty"`
 }
 
 // Running is notes switched on right now.
@@ -94,9 +125,11 @@ type Running struct {
 	StartedByName string    `json:"started_by_name"`
 	StartedAt     time.Time `json:"started_at"`
 	// SentTo is the host the sound goes to.
-	SentTo   string `json:"sent_to"`
-	Readers  string `json:"readers"`
-	Standing string `json:"standing"`
+	SentTo  string `json:"sent_to"`
+	Readers string `json:"readers"`
+	// SummaryAgent says StartedBy's agent gets the transcript, which the notice has to say.
+	SummaryAgent bool   `json:"summary_agent"`
+	Standing     string `json:"standing"`
 }
 
 // SpeechService is the address that turns speech into text, with its key.

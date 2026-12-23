@@ -1090,9 +1090,11 @@ as notes are on, and what the people included say is kept as a transcript for
 90 days. Nothing of a person is heard for the first 15 seconds after they see
 the notice, and one click leaves them out for the rest of the call. Speech
 becomes text at an address the Owner sets, off until then; sound is never
-kept. A meeting's transcript opens to the meeting's people alone. Not built
-yet: a summary written from the transcript, and the notice on the phone, whose
-callers are left out until then. ADR 0555 to 0557.
+kept. A meeting's transcript opens to the meeting's people alone. A play, off until
+someone switches it on and named in the notice, writes a summary on the
+computer of whoever switched notes on, into the meeting's call notes too, and one press copies it into a doc
+to make tickets from. Not built yet: the notice on the phone, whose callers are
+left out until then. ADR 0555 to 0558.
 
 ### Tested against the branch preview, per deploy
 

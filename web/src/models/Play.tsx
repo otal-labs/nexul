@@ -43,6 +43,9 @@ export const RELEASE_NOTES_KEY = "draft-release-notes";
 // The doc play that drafts a retrospective, run from its episode's page; on any other doc the server refuses it.
 export const RETROSPECTIVE_KEY = "draft-retrospective";
 
+// The play that summarises a call, run from its transcript's page; on any doc the server refuses it.
+export const SUMMARISE_CALL_KEY = "summarise-call";
+
 export const PLAY_INPUT_TYPE_OPTIONS = PLAY_INPUT_TYPES.map((type) => ({
   value: type,
   label: { text: "Text", number: "Number", choice: "Choice", boolean: "Yes or no" }[type],
