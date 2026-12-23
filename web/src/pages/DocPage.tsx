@@ -36,6 +36,8 @@ export const DocPage = ({ wsFactory, docId: docIdProp }: DocPageProps = {}) => {
       {error && <DetailErrorDisplay error={error} embedded={docIdProp !== undefined} />}
       {doc && !isMissing(error) && (
         <DocDetail
+          // The title is held while it is edited, so another doc in the same place must start with its own.
+          key={doc.id}
           doc={doc}
           workspaceId={workspaceId}
           {...(wsFactory ? { wsFactory } : {})}
