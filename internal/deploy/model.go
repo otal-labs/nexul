@@ -137,6 +137,9 @@ type WaitingPush struct {
 	Ref      string
 	RuleName string
 	DeployID string
+	// Missed is that it waited while its workspace was archived, WorkspaceArchived that it still does.
+	Missed            bool
+	WorkspaceArchived bool
 }
 
 // normalize folds the deprecated ServiceID alias into StackID; called once, at the top of Service.Deploy.

@@ -31,7 +31,8 @@ func (r *DeploysRepo) WaitingPush(ctx context.Context, stackID string) (*deploy.
 	if err != nil {
 		return nil, fmt.Errorf("get the waiting push of stack %s: %w", stackID, err)
 	}
-	return &deploy.WaitingPush{StackID: row.StackID, Ref: row.Ref, RuleName: row.RuleName, DeployID: row.DeployID}, nil
+	p := row.WaitingPush
+	return &deploy.WaitingPush{StackID: p.StackID, Ref: p.Ref, RuleName: p.RuleName, DeployID: p.DeployID, Missed: p.Missed != 0, WorkspaceArchived: row.WorkspaceArchived}, nil
 }
 
 func (r *DeploysRepo) StacksWithWaitingPush(ctx context.Context) ([]string, error) {
