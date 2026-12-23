@@ -85,8 +85,8 @@ type NewComment struct {
 // Desk writes the records, as the person who started the import.
 type Desk interface {
 	FileTicket(ctx context.Context, t NewTicket) error
-	// SetBody replaces the description alone: the ticket is live by then, so its title may already be someone's rename.
-	SetBody(ctx context.Context, ticketID, body string) error
+	// EditBody saves what edit makes of the description as it is now: the ticket is live by then, so people may have changed it.
+	EditBody(ctx context.Context, ticketID string, edit func(body string) string) error
 	Comment(ctx context.Context, ticketID string, c NewComment) error
 	// Attach stores a file on the ticket and returns the attachment's id.
 	Attach(ctx context.Context, ticketID, name string, data []byte) (string, error)
@@ -106,8 +106,8 @@ type Shelf interface {
 	// Folder is the id of the project's doc folder of that name, ignoring case, made when there is none.
 	Folder(ctx context.Context, projectID, name string) (string, error)
 	CreateDoc(ctx context.Context, d NewDoc) error
-	// SetDocBody replaces the body alone: the doc is live by then, so its title may already be someone's rename.
-	SetDocBody(ctx context.Context, docID, body string) error
+	// EditDocBody saves what edit makes of the body as it is now, as Desk.EditBody does.
+	EditDocBody(ctx context.Context, docID string, edit func(body string) string) error
 	AttachToDoc(ctx context.Context, docID, name string, data []byte) (string, error)
 	ArchiveDoc(ctx context.Context, docID string) error
 }

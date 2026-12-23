@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -120,4 +121,21 @@ func rewriteLinks(text string, copied map[string]string) string {
 		text = strings.ReplaceAll(text, u, "/api/attachments/"+copied[u])
 	}
 	return text
+}
+
+// relinked is rewriteLinks for a body people may have changed since it was written, and which a run cut off long ago may have
+// written: some sources sign a file's address anew each time it is read.
+func relinked(copied map[string]string) func(text string) string {
+	return func(text string) string {
+		out := rewriteLinks(text, copied)
+		for u, id := range copied {
+			file, query, _ := strings.Cut(u, "?")
+			if strings.Contains(text, u) || !strings.Contains(strings.ToLower(query), "signature=") {
+				continue
+			}
+			signed := regexp.MustCompile(regexp.QuoteMeta(file) + `\?[^\s<>()\[\]"']*`)
+			out = signed.ReplaceAllLiteralString(out, "/api/attachments/"+id)
+		}
+		return out
+	}
 }

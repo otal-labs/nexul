@@ -277,11 +277,11 @@ func (d *fakeDesk) FileTicket(ctx context.Context, t NewTicket) error {
 	return nil
 }
 
-func (d *fakeDesk) SetBody(_ context.Context, ticketID, body string) error {
+func (d *fakeDesk) EditBody(_ context.Context, ticketID string, edit func(string) string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	t := d.tickets[ticketID]
-	t.Body = body
+	t.Body = edit(t.Body)
 	d.tickets[ticketID] = t
 	return nil
 }
