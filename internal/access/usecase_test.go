@@ -1037,6 +1037,30 @@ func TestSetPlayGrants(t *testing.T) {
 	})
 }
 
+// A rule on a play may name anyone with an account; it gives only a member something, on one play and in a list alike.
+func TestHasPermission_ARuleGivesNothingOutsideTheWorkspace(t *testing.T) {
+	const ws = "ws-1"
+	repo, roles := newFakeRepo(), newFakeRoles()
+	roles.set(ws, "alice", RoleInfo{})
+	roles.set("ws-2", "mallory", RoleInfo{Permissions: permissions.SetOf(permissions.PlaysRead)})
+	s := newService(repo, newFakeUsers(&User{ID: "alice"}, &User{ID: "mallory"}))
+	s.SetRoles(roles)
+	s.SetPlayWorkspaces(&fakePlayWorkspace{byPlay: map[string]string{"play-1": ws}})
+	for user, member := range map[string]bool{"alice": true, "mallory": false} {
+		require.NoError(t, repo.Set(t.Context(), resourceTypePlay, "play-1", user, permissions.SetOf(playActions...), nil))
+		for _, action := range playActions {
+			assert.Equal(t, member, s.HasPermission(t.Context(), user, ws, action, resourceTypePlay, "play-1"), "%s %s", user, action)
+			assert.Equal(t, member, s.PlaysWith(t.Context(), user, ws, action, []string{"play-1"})["play-1"], "%s %s in a list", user, action)
+		}
+		held, src, err := s.Decide(t.Context(), user, resourceTypePlay, "play-1", permissions.PlaysRead)
+		require.NoError(t, err)
+		assert.Equal(t, member, held)
+		if !member {
+			assert.Equal(t, SourceMember, src.Kind, "the refusal says why")
+		}
+	}
+}
+
 func TestListPlayGrants(t *testing.T) {
 	const ws = "ws-1"
 	users := newFakeUsers(&User{ID: "manager"}, &User{ID: "alice"})

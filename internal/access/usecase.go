@@ -202,7 +202,8 @@ func decideAlone(ws workspaceLayers, action permissions.Action, chain func() []*
 	if ws.owner {
 		return true, sourceOf(SourceOwner, resourceTypeWorkspace, ws.workspaceID, TargetRole, ws.roles.sourceRole(""), true)
 	}
-	if action == permissions.Member {
+	// A rule naming someone outside the workspace gives them nothing: only a member's rules count.
+	if action == permissions.Member || (!ws.member && ws.workspaceID != "") {
 		return ws.member, sourceOf(SourceMember, resourceTypeWorkspace, ws.workspaceID, TargetPerson, ws.userID, ws.member)
 	}
 	allowed, src := ws.has(action)
