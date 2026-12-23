@@ -61,6 +61,8 @@ type GridSource struct {
 	Grid
 	MemberIDs []string
 	Rules     []*Overwrite
+	// byResource is Rules by the project or channel each is on, filled by rulesOn.
+	byResource map[[2]string][]*Overwrite
 }
 
 // GridProjectSave is who a project should list: every role and person not named here is taken off it.
@@ -184,13 +186,14 @@ func (s *Service) gridReach(ctx context.Context, actorID, workspaceID string) ([
 // listed is the roles and people a project's rules let in, roles in column order.
 func (src *GridSource) listed(projectID string) (roleIDs, userIDs []string) {
 	roleIDs, userIDs = []string{}, []string{}
+	rules := src.rulesOn(resourceTypeProject, projectID)
 	for _, r := range src.Roles {
-		if ow := src.rule(resourceTypeProject, projectID, TargetRole, r.ID); ow != nil && stateOf(ow, permissions.ProjectsOpen) == StateAllow {
+		if ow := ruleFor(rules, TargetRole, r.ID); ow != nil && stateOf(ow, permissions.ProjectsOpen) == StateAllow {
 			roleIDs = append(roleIDs, r.ID)
 		}
 	}
-	for _, ow := range src.Rules {
-		if ow.ResourceType == resourceTypeProject && ow.ResourceID == projectID && ow.Target == TargetPerson && stateOf(ow, permissions.ProjectsOpen) == StateAllow {
+	for _, ow := range rules {
+		if ow.Target == TargetPerson && stateOf(ow, permissions.ProjectsOpen) == StateAllow {
 			userIDs = append(userIDs, ow.UserID)
 		}
 	}
@@ -200,17 +203,30 @@ func (src *GridSource) listed(projectID string) (roleIDs, userIDs []string) {
 // hiddenFrom is the roles a channel's rules deny reading it, in column order.
 func (src *GridSource) hiddenFrom(channelID string) []string {
 	out := []string{}
+	rules := src.rulesOn(resourceTypeChannel, channelID)
 	for _, r := range src.Roles {
-		if ow := src.rule(resourceTypeChannel, channelID, TargetRole, r.ID); ow != nil && stateOf(ow, permissions.ChannelsRead) == StateDeny {
+		if ow := ruleFor(rules, TargetRole, r.ID); ow != nil && stateOf(ow, permissions.ChannelsRead) == StateDeny {
 			out = append(out, r.ID)
 		}
 	}
 	return out
 }
 
-func (src *GridSource) rule(resourceType, resourceID, target, targetID string) *Overwrite {
-	for _, ow := range src.Rules {
-		if ow.ResourceType == resourceType && ow.ResourceID == resourceID && ow.Target == target && ruleTarget(ow) == targetID {
+// rulesOn is the rules on one project or channel, so a page of many never reads every rule again for each cell.
+func (src *GridSource) rulesOn(resourceType, resourceID string) []*Overwrite {
+	if src.byResource == nil {
+		src.byResource = map[[2]string][]*Overwrite{}
+		for _, ow := range src.Rules {
+			on := [2]string{ow.ResourceType, ow.ResourceID}
+			src.byResource[on] = append(src.byResource[on], ow)
+		}
+	}
+	return src.byResource[[2]string{resourceType, resourceID}]
+}
+
+func ruleFor(rules []*Overwrite, target, targetID string) *Overwrite {
+	for _, ow := range rules {
+		if ow.Target == target && ruleTarget(ow) == targetID {
 			return ow
 		}
 	}
@@ -287,7 +303,7 @@ func (p *gridPlan) set(resourceType, resourceID, target, targetID string, action
 	key := [4]string{resourceType, resourceID, target, targetID}
 	ow := p.changed[key]
 	if ow == nil {
-		ow = p.src.rule(resourceType, resourceID, target, targetID)
+		ow = ruleFor(p.src.rulesOn(resourceType, resourceID), target, targetID)
 	}
 	if ow == nil {
 		ow = &Overwrite{ResourceType: resourceType, ResourceID: resourceID, Target: target}

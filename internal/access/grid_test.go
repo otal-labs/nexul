@@ -184,3 +184,13 @@ func TestSetRules_OnAChannelTakeChannelsWrite(t *testing.T) {
 	_, err = s.ListRules(t.Context(), "owner", "ticket", "t-1")
 	assert.ErrorIs(t, err, apperrs.ErrInvalid)
 }
+
+// TestGrid_ACellReadsOnlyItsOwnRowsRules: read for every role of every project, each rule of the workspace was compared
+// again, two seconds of a page at 3,000 of each.
+func TestGrid_ACellReadsOnlyItsOwnRowsRules(t *testing.T) {
+	_, repo := gridFixture(t)
+	assert.Len(t, repo.grid.rulesOn("project", "p-open"), 3)
+	assert.Len(t, repo.grid.rulesOn("project", "p-hidden"), 1)
+	assert.Len(t, repo.grid.rulesOn("channel", "c-backend"), 1)
+	assert.Empty(t, repo.grid.rulesOn("project", "c-backend"), "a rule is found by what it is on, not by an id alone")
+}
