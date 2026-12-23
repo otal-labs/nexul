@@ -65,6 +65,16 @@ func (h *WebhookHandler) WithRepoMatcher(m RepoMatcher) *WebhookHandler {
 	return h
 }
 
+// recordWait bounds recording a delivery the host has stopped waiting for.
+const recordWait = time.Minute
+
+// WholeDelivery is r for a delivery that is in and signed: a host waits some seconds and sends none again by itself, so one
+// that meets a busy database is recorded all the same.
+func WholeDelivery(r *http.Request) (*http.Request, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), recordWait)
+	return r.WithContext(ctx), cancel
+}
+
 // maxWebhookBody is GitHub's own ceiling for a delivery.
 const maxWebhookBody = 25 << 20
 
@@ -88,6 +98,8 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid webhook signature", http.StatusBadRequest)
 		return
 	}
+	r, recorded := WholeDelivery(r)
+	defer recorded()
 	eventType := githubapi.WebHookType(r)
 	if !json.Valid(payload) {
 		logger.Warn("webhook body is not valid JSON", "event_type", eventType)

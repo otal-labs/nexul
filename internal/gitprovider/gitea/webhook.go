@@ -93,6 +93,8 @@ func (h *Receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid webhook signature", http.StatusBadRequest)
 		return
 	}
+	r, recorded := gitprovider.WholeDelivery(r)
+	defer recorded()
 	d, err := parseDelivery(body)
 	if err != nil {
 		http.Error(w, "invalid webhook payload", http.StatusBadRequest)
