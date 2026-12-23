@@ -211,7 +211,7 @@ func (v plantedView) seedForWalk(t *testing.T) {
 		{"dns_service_hostnames", map[string]any{"service": "web", "hostname": "web.example.com", "zone": "example.com", "type": "CNAME"}},
 		{"auto_plays", map[string]any{"id": "auto-1", "workspace_id": wsDefault, "play_id": v.play, "created_by": uOwner, "run_as": uOwner}},
 		{"auto_play_sweeps", map[string]any{"id": "sweep-1", "workspace_id": wsDefault, "auto_play_id": "auto-1", "play_id": v.play, "play_label": "Fix", "fired_at": now, "finished_at": now, "counts": "{}"}},
-		{"service_outages", map[string]any{"id": "outage-1", "stack_id": v.f.stack, "service": "web", "container": "web-1", "started_at": now}},
+		{"service_outages", map[string]any{"id": "outage-1", "stack_id": v.f.stack, "service": "web", "container": "web-1", "started_at": now, "page_count": 99}}, // no pages left, or a walk of over a minute meets one
 		{"stack_job_runs", map[string]any{"id": "job-run-1", "stack_id": v.f.stack, "job_id": "stack-job-1", "job_name": "Nightly", "service": "web", "status": "succeeded", "started_at": now, "ended_at": now}},
 		{"stack_databases", map[string]any{"stack_id": v.f.stack, "engine": "postgres", "service": "web", "keep": 7, "updated_at": now}},
 		{"on_call_rotations", map[string]any{"project_id": pGeneral, "role_id": "role-reader"}},

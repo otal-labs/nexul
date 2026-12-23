@@ -185,3 +185,20 @@ func TestDeleteExposuresForStack_OneAddedMeanwhile_GoesToo(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, exps)
 }
+
+func TestDeleteExposuresForStack_OneDeletedMeanwhile_IsReleased(t *testing.T) {
+	t.Parallel()
+	s, repo, tunnels, _, _ := newAgentOnlyFixture(t)
+	first, err := s.CreateExposure(t.Context(), whoamiExposure)
+	require.NoError(t, err)
+	other := whoamiExposure
+	other.Hostname = "other.example.com"
+	second, err := s.CreateExposure(t.Context(), other)
+	require.NoError(t, err)
+	repo.stackExposures = map[string][]string{"s-whoami": {first.ID, second.ID}}
+	s.tunnel = tunnelsMeanwhile{tunnels, &meanwhile{func() { assert.NoError(t, repo.DeleteExposure(t.Context(), second.ID)) }}}
+	require.NoError(t, s.DeleteExposuresForStack(t.Context(), "s-whoami", []string{"whoami-app"}))
+	exps, err := repo.ListExposures(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, exps)
+}

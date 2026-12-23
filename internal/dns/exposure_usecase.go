@@ -971,12 +971,24 @@ func (s *Service) DeleteExposuresForStack(ctx context.Context, stackID string, c
 			return nil
 		}
 		for _, e := range exps {
-			if err := s.deleteExposure(ctx, e.ID, exposureRemoval{forStack: true, stackContainers: containers}); err != nil {
+			if err := s.releaseForStack(ctx, e, containers); err != nil {
 				return fmt.Errorf("release hostname %s: %w", e.Hostname, err)
 			}
 			released[e.ID] = true
 		}
 	}
+}
+
+// releaseForStack is done also when somebody deleted e since it was listed: "not found" would read as the stack being gone.
+func (s *Service) releaseForStack(ctx context.Context, e *Exposure, containers []string) error {
+	err := s.deleteExposure(ctx, e.ID, exposureRemoval{forStack: true, stackContainers: containers})
+	if err == nil {
+		return nil
+	}
+	if _, gone := s.repo.GetExposure(ctx, e.ID); errors.Is(gone, apperrs.ErrNotFound) {
+		return nil
+	}
+	return err
 }
 
 func (s *Service) exposureEvent(ev ExposureChangedEvent) eventbus.OutboxEvent {
