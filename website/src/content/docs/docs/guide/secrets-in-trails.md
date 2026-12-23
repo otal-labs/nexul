@@ -21,6 +21,20 @@ Keep real keys out of what agents print. These get through:
 - **A secret with no known shape that Nexul hasn't opened since it last started.** It learns a value when it opens, reads or makes it, so after a restart a stack's values are masked once the stack has been read again.
 - **A short or plain-word secret**, such as `postgres`. A value is learned only when it is 16 characters or longer, or 8 or longer with three of lower case, upper case, digits and symbols, so an ordinary word is never blanked from everyone's trails. A value with a space or a non-ASCII character in it is never learned. On a `NAME=value` line the shape still masks it.
 - **A secret Nexul keeps only as a hash**, such as a check's ping token or an invitation link. It is masked from when it is made until a restart, or until 20,000 newer values push it out.
+- **A secret cut in two**, over two steps of a run or at a step's size limit: neither half has its shape.
 - **An encoded form of a secret**, such as base64 or a URL-encoded string, and YAML `key: value` lines.
 
-Trails saved before your instance had masking keep what they hold.
+## Runs saved before masking
+
+The upgrade that brought this masks older runs once, in the background, starting a minute after the server does: each run's steps, error, instructions and question, then the agent's replies in threads and chat. It replaces what it finds and changes nothing else. It can't be undone, so it is stricter than above about the values your instance holds: it hides one only when it looks generated, with letters and digits mixed. A password made of words, an address or an id stays readable. It also leaves what is code in a secret's place, such as `password=password)` or `API_KEY=${API_KEY}`, and so **a password without a digit stays readable even on a `DB_PASSWORD=` line**, in a `"password"` field or in a URL. Values read from a secrets manager aren't looked for either.
+
+**Settings → Instance → Instance version** shows how far it is, then how many secrets it hid, when, and how many rows it had to leave, and so does `instance_get` (`old_run_masking`). A line that isn't there means the instance had no older runs. A restart carries on where it stopped, and once finished it never runs again.
+
+It leaves these as they were, so change any key that was printed there:
+
+- messages written by people or bots, Nexul's own lines in a thread (one can repeat a failed run's error), and notes agents attached;
+- events already sent to integrations and automations;
+- interview answers, saved play cases, a computer's setup transcript and test evidence on tickets;
+- project exports and **backups made before, the copy the upgrade itself takes in `data/backups/` included**: they still hold the old text. Delete them once you no longer need them, and don't share one. Restoring one from before the upgrade brings the old text back, and the next start on this version masks it again.
+
+Masking hides a key, it doesn't revoke it. Replace a key that people without a right to it could read.

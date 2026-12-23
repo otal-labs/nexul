@@ -19,6 +19,8 @@ A backup is the whole database as a plain file. Nexul does not encrypt it. Anyon
 
 Two things in the file are not usable as they are: sessions and tokens are stored hashed, and sealed secrets (connector and sign-in secrets, stack environment values, the bucket's own key) need the instance's `auth-secret` file, which is never part of a backup.
 
+A backup made before the upgrade that [masks old runs](/docs/guide/secrets-in-trails/#runs-saved-before-masking) still holds any key those runs printed.
+
 So treat the bucket like the server's disk: turn on its encryption at rest, keep the access key to this instance, and give read access to nobody who should not read everything.
 
 ## Switch it on

@@ -39,7 +39,6 @@ var mints = map[string]string{
 	"internal/platform/hostcred/hostcred.go:MintCredential":            learnedAtMint,
 	"internal/workspace/destination_usecase.go:newSigningSecret":       learnedAtMint,
 	"internal/tenancy/invitations_service.go:InvitationService.Create": learnedAtMint,
-	"internal/platform/crypto/crypto.go:Encrypt":                       learnedAtMint,
 
 	"internal/automations/usecase.go:mintToken":            "prefix dat_",
 	"internal/automations/dryrun.go:DryRunService.Run":     "prefix dat_",
@@ -55,6 +54,7 @@ var mints = map[string]string{
 	"internal/backups/model.go:NewInstanceID":                         "no secret: an id",
 	"internal/auth/service.go:newUserID":                              "no secret: a user's id",
 	"internal/platform/ids/ids.go:New":                                "no secret: a row's id",
+	"internal/platform/crypto/crypto.go:Seal":                         "no secret: a nonce, stored beside what it seals",
 	"internal/platform/logging/trace.go:NewTraceID":                   "no secret: a trace id",
 	"internal/platform/storage/compact.go:writeSpeed":                 "no secret: bytes written to time the disk, then deleted",
 	"internal/platform/storage/workspace_repo.go:seedMemory":          "no secret: a row's id",

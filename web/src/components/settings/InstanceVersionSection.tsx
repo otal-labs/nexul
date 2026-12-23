@@ -16,7 +16,7 @@ import {
 } from "@/hooks/InstanceUpgradeHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { formatRelativeTime } from "@/utils/TimeUtility";
-import { isUpgradeInProgress, UpgradeRecordStatus, type InstanceUpgrade } from "@/models/InstanceUpgrade";
+import { isUpgradeInProgress, UpgradeRecordStatus, type InstanceUpgrade, type OldRunMasking } from "@/models/InstanceUpgrade";
 
 // "dev build" gets a friendlier line than the raw reason string; every other reason already reads as one.
 const reasonCopy = (reason: string): string =>
@@ -73,6 +73,14 @@ const InstanceVersionFacts = ({ data }: { data: InstanceUpgrade }) => {
   );
 };
 
+const maskingLine = ({ done, rows_checked, rows_changed, secrets_masked, rows_skipped, finished_at }: OldRunMasking): string => {
+  const checked = `${rows_checked.toLocaleString()} old ${rows_checked === 1 ? "run or reply" : "runs and replies"}`;
+  if (!done) return `Hiding secrets in old runs · ${checked} checked so far`;
+  const found = secrets_masked === 0 ? "No secrets found in any" : `${secrets_masked.toLocaleString()} ${secrets_masked === 1 ? "secret" : "secrets"} hidden in ${rows_changed.toLocaleString()}`;
+  const left = rows_skipped > 0 ? ` · ${rows_skipped.toLocaleString()} left as they were` : "";
+  return `${found} of ${checked}${left} · ${formatRelativeTime(finished_at ?? "")}`;
+};
+
 const InstanceVersionBody = ({ data }: { data: InstanceUpgrade }) => {
   const record = data.upgrade;
   const inProgress = isUpgradeInProgress(record);
@@ -90,6 +98,7 @@ const InstanceVersionBody = ({ data }: { data: InstanceUpgrade }) => {
           {formatRelativeTime(record.updated_at)}
         </p>
       )}
+      {data.old_run_masking && <p className="text-xs text-muted-foreground tabular-nums">{maskingLine(data.old_run_masking)}</p>}
     </div>
   );
 };

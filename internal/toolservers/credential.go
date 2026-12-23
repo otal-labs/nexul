@@ -5,19 +5,14 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
-const (
-	// shortestPart is the shortest piece of a key hidden by itself; a shorter one is an ordinary word.
-	shortestPart = 8
-	// shortestRandom is the shortest part of an address taken for a key by its look alone.
-	shortestRandom = 20
-)
+// shortestPart is the shortest piece of a key hidden by itself; a shorter one is an ordinary word.
+const shortestPart = 8
 
 // credential is what a call to a server carries, with what hides it in anything that comes back.
 type credential struct {
@@ -54,7 +49,7 @@ func (s *Server) credential(key string, beside ...string) credential {
 		}
 	}
 	own := len(parts)
-	parts = append(parts, addressSecrets(s.URL)...)
+	parts = append(parts, redact.AddressSecrets(s.URL)...)
 	var keys []string
 	var hidden []string
 	for i, p := range parts {
@@ -81,42 +76,6 @@ func (s *Server) credential(key string, beside ...string) credential {
 		pairs = append(pairs, h, redact.Masked)
 	}
 	return credential{value: key, mask: strings.NewReplacer(pairs...), keys: keys, hidden: hidden}
-}
-
-// addressSecrets are the parts of an address that are a key: a query value under a secret's name, and any part that
-// looks like one. A project's name, a slug or an id is an ordinary word of the server's answers, so it stays.
-func addressSecrets(address string) []string {
-	u, err := url.Parse(address)
-	if err != nil {
-		return nil
-	}
-	var out []string
-	for name, values := range u.Query() {
-		for _, v := range values {
-			if redact.SecretName(name) && len(v) >= shortestPart || random(v) {
-				out = append(out, v)
-			}
-		}
-	}
-	for segment := range strings.SplitSeq(u.Path, "/") {
-		if random(segment) {
-			out = append(out, segment)
-		}
-	}
-	return out
-}
-
-var unbroken = regexp.MustCompile(`^[A-Za-z0-9]+$`)
-
-// random is whether v, or a part of it between underscores, is a long unbroken run of small and capital letters and
-// digits, which no slug, title or UUID is.
-func random(v string) bool {
-	for part := range strings.SplitSeq(v, "_") {
-		if len(part) >= shortestRandom && unbroken.MatchString(part) && strings.ContainsAny(part, "0123456789") && strings.ToLower(part) != part && strings.ToUpper(part) != part {
-			return true
-		}
-	}
-	return false
 }
 
 // clean hides the credential in what a server says of its tools.

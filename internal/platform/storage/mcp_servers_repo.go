@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/toolservers"
 )
@@ -50,6 +51,29 @@ func (r *MCPServersRepo) open(sealed string) (string, error) {
 	return string(plain), nil
 }
 
+// sealAddress and openAddress teach the masker only the parts of an address that can be a key: the rest, such as /api/v1/mcp,
+// stands in ordinary links too.
+func (r *MCPServersRepo) sealAddress(address string) (string, error) {
+	sealed, err := crypto.Seal(r.encKey, []byte(address))
+	if err != nil {
+		return "", fmt.Errorf("seal an MCP server's address: %w", err)
+	}
+	redact.LearnAddress(address)
+	return sealed, nil
+}
+
+func (r *MCPServersRepo) openAddress(sealed string) (string, error) {
+	if sealed == "" {
+		return "", nil
+	}
+	address, err := crypto.Open(r.encKey, sealed)
+	if err != nil {
+		return "", fmt.Errorf("open an MCP server's address: %w", err)
+	}
+	redact.LearnAddress(string(address))
+	return string(address), nil
+}
+
 func (r *MCPServersRepo) sealSignIn(s *toolservers.Server) (string, error) {
 	if s.SignIn == nil {
 		return "", nil
@@ -75,7 +99,7 @@ func (r *MCPServersRepo) openSignIn(row sqlcgen.McpServer) (*toolservers.SignIn,
 
 // Create implements toolservers.Repo.
 func (r *MCPServersRepo) Create(ctx context.Context, s *toolservers.Server, evts ...eventbus.OutboxEvent) error {
-	sealedURL, err := r.seal(s.URL)
+	sealedURL, err := r.sealAddress(s.URL)
 	if err != nil {
 		return err
 	}
@@ -314,7 +338,7 @@ func (r *MCPServersRepo) withPeople(ctx context.Context, servers ...*toolservers
 }
 
 func (r *MCPServersRepo) toServer(row sqlcgen.McpServer) (*toolservers.Server, error) {
-	address, err := r.open(row.Url)
+	address, err := r.openAddress(row.Url)
 	if err != nil {
 		return nil, err
 	}

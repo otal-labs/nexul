@@ -135,6 +135,7 @@ notification_deliveries swept # kept 30 days once finished
 notification_destinations person # someone adds each one and can delete or archive it
 notifications swept # kept 90 days once read, 180 unread
 oauth_clients deleted:DeleteUngrantedOAuthClients # each registration drops the ones nobody granted
+old_run_masking one # the place and the counts of a pass that ends
 outbox swept # kept 45 days
 pairing_computers person # someone adds each one and can delete or archive it
 pairing_move_notices one-per # one per person

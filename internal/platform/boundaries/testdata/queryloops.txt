@@ -20,6 +20,7 @@ internal/issuesync/sweep.go:Service.sweep 1 # GitHub's API, not the database: is
 internal/pairing/run_rules.go:Service.sessionNow 1 # asks T3 Code, not the database, at most four times
 internal/platform/storage/invitations_repo.go:invitationGrantActions 1 # the roles one invitation grants in one workspace
 internal/platform/storage/invitations_repo.go:readInvitation 2 # the roles and workspaces one invitation grants
+internal/platform/storage/old_run_masking_repo.go:OldRunMaskingRepo.secrets 1 # the connectors registered in code
 internal/platform/storage/ticket_merges_repo.go:notMerged 1 # the two tickets of one merge
 internal/platform/storage/tickets_repo.go:TicketsRepo.ListByKey 1 # the tickets sharing one key across projects with the same prefix, a few
 internal/plays/case_runs.go:Runner.versionTexts 1 # one or two versions, which the call refuses more of

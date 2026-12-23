@@ -139,6 +139,15 @@ What changes for people and integrations when you upgrade, newest first. Each ch
 
 - **The files table is rebuilt.** The first start copies every uploaded file once inside the database, so that listing a ticket's files no longer reads their bytes. No file changes. It needs free disk for twice what your files hold, beside the usual copy of the database, and Nexul isn't available while it runs: 365 MB of files in a 1.4 GB database took 3 seconds, 1.3 GB took half a minute, and a slow disk takes longer. Afterwards the database file is larger by what the files hold, and later writes use that space. The same start gives it back when it is a quarter of the file and the disk has room. The release before can't read the new table: going back means [restoring the snapshot](#restoring-a-database-snapshot).
 - **Profile pictures move to a table of their own.** The first start moves every uploaded picture, which takes about a second for the pictures of a few hundred people, and needs free disk for twice their size. No picture changes. Every signed-in request reads the person's row, so requests of people with a large picture get faster. The release before can't read the new table: going back means [restoring the snapshot](#restoring-a-database-snapshot).
+- **Secrets in old runs are blacked out, and it can't be undone.** Runs and agent replies saved before Nexul masked secrets are masked once, in the background, starting a minute after the new server does. Each key with a well-known shape, and each generated secret your instance stores, becomes `[masked secret]` in a run's steps, error, instructions and question, and in the agent's replies; no run, step or message is removed or shortened. Nexul stays usable meanwhile, and a restart carries on where it stopped. **Settings → Instance → Instance version** shows how far it is and what it hid.
+
+  **Older backups still hold the old text**, and so does the copy this upgrade puts in `data/backups/`. Delete them once you no longer need them. [What it leaves as it was](/docs/guide/secrets-in-trails/#runs-saved-before-masking) is listed in the guide.
+
+  For a rough look before you upgrade, this lists runs that hold a common shape of key. The pass itself finds more kinds, and the generated secrets your instance stores:
+
+  ```sh
+  sudo sqlite3 -readonly /data/nexul/data/nexul.db "SELECT id, play_label, date(started_at, 'unixepoch') FROM play_trails WHERE activity GLOB '*gh[pousr]_[A-Za-z0-9]*' OR activity GLOB '*Bearer [A-Za-z0-9]*' OR activity GLOB '*PASSWORD=[A-Za-z0-9]*' OR activity GLOB '*PRIVATE KEY-----*';"
+  ```
 - **A teammate types an answer to your run only while you let teammates steer it.** Someone with `plays:write` still answers a run you started by picking one of the agent's options. An answer in their own words needs **Teammates can steer** on that run, and the agent reads it marked as theirs. See [Answer, steer or stop it](/docs/guide/running-plays/#answer-steer-or-stop-it).
 - **Only you mint a paired computer's MCP token.** A token or an agent can no longer mint one, over the API or with `computer_mcp_token_create`, or run a computer's first setup, which mints it: do both in the web app, signed in as yourself. Computers already set up keep their token, and an agent can run setup on them again. A computer whose token you replaced by hand before this release needs you to run its setup once first.
 - **No auto play starts on a crash report's ticket, whichever version of Crash intake filed it.** Such a ticket holds text from whoever has the bot's address. Until now one filed before you merged the automation's newer version, under its **Versions** tab, still counted as your team's words. Run a play on it yourself. Tickets for a crashed service, an error rate or a failed check are unchanged.
@@ -169,6 +178,12 @@ What changes for people and integrations when you upgrade, newest first. Each ch
 ### From v0.3.123-beta or earlier
 
 - **Priority labels set the priority.** A ticket with no [priority](/docs/guide/docs-tickets-and-board/#tickets) and a `priority:urgent`, `priority:high`, `priority:medium`, `priority:normal` or `priority:low` label gets that priority, once, during the upgrade (`medium` becomes Normal, and the highest wins when a ticket has several). A ticket that has a priority keeps it. The labels stay, so views, filters and automations that name them work as before. Each change is in the ticket's history as made by a Nexul upgrade; nobody is notified, no automation runs, and the ticket's updated time doesn't move. Boards sorted by priority, and agents taking the next ready ticket, follow the new priorities.
+
+  To count the tickets it will change, by label, before you upgrade:
+
+  ```sh
+  sudo sqlite3 -readonly /data/nexul/data/nexul.db "SELECT lower(trim(l.label)), COUNT(DISTINCT t.id) FROM ticket_labels l JOIN tickets t ON t.id = l.ticket_id WHERE t.priority = 0 AND lower(trim(l.label)) IN ('priority:urgent','priority:high','priority:medium','priority:normal','priority:low') GROUP BY lower(trim(l.label));"
+  ```
 
 ### From v0.3.111-beta or earlier
 

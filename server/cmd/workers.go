@@ -31,6 +31,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	logging.Loop(ctx, logger, "voiceSvc.RunReconciliation", func(ctx context.Context) { svc.voiceSvc.RunReconciliation(ctx, logger) })
 	logging.Loop(ctx, logger, "voiceSvc.RunSweeps", func(ctx context.Context) { svc.voiceSvc.RunSweeps(ctx, logger) })
 	logging.Loop(ctx, logger, "repoHooks.ensureAll", func(ctx context.Context) { svc.repoHooks.ensureAll(ctx, store.Projects.ListAllRepos, logger) })
+	logging.Loop(ctx, logger, "mask old runs", func(ctx context.Context) { store.OldRunMasking.Run(ctx, time.Minute, logger) })
 	// Pairing through a tunnel is retired: whatever tunnels are left go from Cloudflare, retried on every boot until none is.
 	logging.Loop(ctx, logger, "retire computer tunnels", func(ctx context.Context) {
 		if err := svc.pairingSvc.RetireTunnels(ctx); err != nil {
@@ -100,6 +101,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 			}
 			return v, err
 		}).
+		WithOldRunMasking(store.OldRunMasking.Status).
 		WithStylingGuide(branding.StylingGuide()).
 		WithShells(store.ShellJobs, wsHandler).
 		WithStacks(func(ctx context.Context, stackID string) error {

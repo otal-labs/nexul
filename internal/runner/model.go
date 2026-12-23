@@ -197,6 +197,20 @@ type UpgradeStatus struct {
 	// Reason is non-empty exactly when CanUpgrade is false.
 	Reason  string   `json:"reason"`
 	Upgrade *Upgrade `json:"upgrade"`
+	// OldRunMasking is nil on an instance with no runs from before Nexul masked their secrets.
+	OldRunMasking *OldRunMasking `json:"old_run_masking,omitempty"`
+}
+
+// OldRunMasking is how far the one pass that hides secrets in old runs and agent replies has come (ADR 0573).
+type OldRunMasking struct {
+	Done          bool `json:"done"`
+	RowsChecked   int  `json:"rows_checked"`
+	RowsChanged   int  `json:"rows_changed"`
+	SecretsMasked int  `json:"secrets_masked"`
+	// RowsSkipped are the rows that could not be written, left as they were; the log names each.
+	RowsSkipped int        `json:"rows_skipped"`
+	StartedAt   time.Time  `json:"started_at"`
+	FinishedAt  *time.Time `json:"finished_at"`
 }
 
 // UpgradeBlockedError is RequestUpgrade's can_upgrade-is-false outcome; it wraps apperrs.ErrConflict so the
