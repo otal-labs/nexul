@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from "react";
 
 import { SettingsHint } from "@/components/settings/SettingsHint";
-import { cn } from "@/lib/utils";
+import { cn, landOnHash } from "@/lib/utils";
 
 interface SettingsCardProps {
   id: string;
@@ -59,6 +59,7 @@ export const SettingsCard = ({
   return (
     <section
       id={id}
+      ref={landOnHash}
       aria-labelledby={`${id}-title`}
       className={cn(
         "scroll-mt-6 rounded-lg border bg-card shadow-card",

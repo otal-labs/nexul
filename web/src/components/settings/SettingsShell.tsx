@@ -1,7 +1,8 @@
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useLocation } from "react-router";
 
 import { useSwapEntrance } from "@/hooks/useSwapEntrance";
-import { cn } from "@/lib/utils";
+import { cn, landOnHash } from "@/lib/utils";
 
 interface SettingsShellProps {
   nav: ReactNode;
@@ -15,6 +16,9 @@ interface SettingsShellProps {
 export const SettingsShell = ({ nav, section, children, className }: SettingsShellProps) => {
   const root = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  // A link to a card of the section already open mounts nothing, so its card is looked up here.
+  const { hash, key } = useLocation();
+  useEffect(() => landOnHash(document.getElementById(hash.slice(1))), [hash, key]);
   useSwapEntrance(
     section,
     () => [...(root.current?.querySelectorAll("nav a") ?? [])].findIndex((link) => link.getAttribute("aria-current") === "page"),
