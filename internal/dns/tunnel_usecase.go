@@ -211,18 +211,33 @@ func (s *Service) reserveTunnelHostname(ctx context.Context, p TunnelProvider, i
 		return nil, fmt.Errorf("get tunnel %s: %w", in.TunnelID, err)
 	}
 	was := *t
-	t.Hostname, t.Service = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Hostname), ".")), in.Service
-	if err := s.repo.SaveTunnel(ctx, *t); err != nil {
-		return nil, fmt.Errorf("save tunnel route %s: %w", t.ID, err)
+	t, err = s.changeTunnel(ctx, in.TunnelID, func(t *Tunnel) {
+		t.Hostname, t.Service = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Hostname), ".")), in.Service
+	})
+	if err != nil {
+		return nil, fmt.Errorf("save tunnel route %s: %w", in.TunnelID, err)
 	}
 	err = s.checkTunnelRoute(ctx, in)
 	if err == nil {
 		err = s.classify(p.RouteTunnelHostname(ctx, in.TunnelID, TunnelRoute{Hostname: in.Hostname, Service: in.Service}))
 	}
 	if err != nil {
-		return nil, errors.Join(err, s.repo.SaveTunnel(context.WithoutCancel(ctx), was))
+		_, undone := s.changeTunnel(context.WithoutCancel(ctx), in.TunnelID, func(t *Tunnel) { t.Hostname, t.Service = was.Hostname, was.Service })
+		return nil, errors.Join(err, undone)
 	}
 	return t, nil
+}
+
+// changeTunnel applies change to the tunnel as it is now and saves it: what was read before asking Cloudflare, or before a
+// deploy, may be old by the time there is something to save, its token included.
+func (s *Service) changeTunnel(ctx context.Context, tunnelID string, change func(*Tunnel), evts ...eventbus.OutboxEvent) (*Tunnel, error) {
+	defer s.changingTunnel.Take(tunnelID)()
+	t, err := s.repo.GetTunnel(ctx, tunnelID)
+	if err != nil {
+		return nil, err
+	}
+	change(t)
+	return t, s.repo.SaveTunnel(ctx, *t, evts...)
 }
 
 // checkTunnelRoute refuses a route that is not valid, or that names the container of a branch copy that asks for a sign-in.
@@ -282,15 +297,15 @@ func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 	if err != nil {
 		return nil, s.classify(err)
 	}
-	t.ZoneID = in.ZoneID
-	t.Zone = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Zone), "."))
-	t.RecordID = rec.ID
-	t.UpdatedAt = s.now().UTC()
 	evt := s.tunnelEvent(TunnelChangedEvent{
 		TunnelID: t.ID, Name: t.Name, Action: "routed", Hostname: t.Hostname, Service: t.Service,
 	})
-	if err := s.repo.SaveTunnel(ctx, *t, evt); err != nil {
-		return nil, fmt.Errorf("save tunnel route %s: %w", t.ID, err)
+	t, err = s.changeTunnel(ctx, in.TunnelID, func(t *Tunnel) {
+		t.ZoneID, t.Zone = in.ZoneID, strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Zone), "."))
+		t.RecordID, t.UpdatedAt = rec.ID, s.now().UTC()
+	}, evt)
+	if err != nil {
+		return nil, fmt.Errorf("save tunnel route %s: %w", in.TunnelID, err)
 	}
 	s.recordChanged(ctx, RecordChangedEvent{
 		ZoneID: in.ZoneID, Zone: in.Zone, RecordID: rec.ID, Action: "created",
@@ -323,11 +338,10 @@ func (s *Service) RotateTunnelCredentials(ctx context.Context, tunnelID string) 
 	if err != nil {
 		return nil, err
 	}
-	t.Token = enc
-	t.UpdatedAt = s.now().UTC()
 	evt := s.tunnelEvent(TunnelChangedEvent{TunnelID: t.ID, Name: t.Name, Action: "rotated"})
-	if err := s.repo.SaveTunnel(ctx, *t, evt); err != nil {
-		return nil, fmt.Errorf("save rotated tunnel %s: %w", t.ID, err)
+	t, err = s.changeTunnel(ctx, tunnelID, func(t *Tunnel) { t.Token, t.UpdatedAt = enc, s.now().UTC() }, evt)
+	if err != nil {
+		return nil, fmt.Errorf("save rotated tunnel %s: %w", tunnelID, err)
 	}
 	return t, nil
 }
@@ -557,9 +571,8 @@ func (s *Service) ProvisionTunnelAgent(ctx context.Context, tunnelID string, spe
 	if err != nil {
 		return nil, fmt.Errorf("provision tunnel agent %s: %w", tunnelID, err)
 	}
-	t.AgentServiceID = provisioned.ServiceID
-	t.UpdatedAt = s.now().UTC()
-	if err := s.repo.SaveTunnel(ctx, *t); err != nil {
+	_, err = s.changeTunnel(ctx, tunnelID, func(t *Tunnel) { t.AgentServiceID, t.UpdatedAt = provisioned.ServiceID, s.now().UTC() })
+	if err != nil {
 		return nil, fmt.Errorf("save tunnel agent %s: %w", tunnelID, err)
 	}
 	return provisioned, nil
