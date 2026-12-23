@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { MoreHorizontalIcon } from "lucide-react";
 
+import type { EntityAnswer } from "@nexul/client-core/actionState";
 import type { PermissionAction } from "@nexul/client-core/permissionActions";
 
 import { ActionMenuItem } from "@/components/action/ActionMenuItem";
@@ -20,6 +21,8 @@ export interface RowAction {
   destructive?: boolean;
   // Set when the row changes something: it is then hidden or locked for a viewer who lacks it (ADR 0152).
   permission?: PermissionAction;
+  // The row's own answer, where its rules can refuse what the role allows.
+  answer?: EntityAnswer | undefined;
   verb?: string;
 }
 
@@ -35,7 +38,7 @@ interface RowActionsMenuProps {
 export const RowActionsMenu = ({ subject, actions, projectId }: RowActionsMenuProps) => {
   const [open, setOpen] = useState(false);
   // An action with no permission is always live, so a menu holding one keeps its trigger.
-  const states = useActionStates(actions.map((action) => ({ permission: action.permission ?? [], projectId, verb: action.verb })));
+  const states = useActionStates(actions.map((action) => ({ permission: action.permission ?? [], projectId, answer: action.answer, verb: action.verb })));
   if (states.every((state) => state.state === "hidden")) return null;
 
   return (
@@ -93,6 +96,7 @@ const RowActionItem = ({ action, projectId, separated, onDone }: RowActionItemPr
         <ActionMenuItem
           permission={action.permission}
           projectId={projectId}
+          answer={action.answer}
           verb={action.verb}
           separated={separated}
           destructive={action.destructive}

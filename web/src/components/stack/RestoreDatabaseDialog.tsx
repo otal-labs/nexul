@@ -68,7 +68,7 @@ export const RestoreDatabaseDialog = ({ stack, database, dump }: RestoreDatabase
         <ActionButton
           permission={["stacks:write", "deploys:write"]}
           projectId={stack.project_id || undefined}
-          answer={answer("stacks:write")}
+          answer={answer("stacks:write", "deploys:write")}
           verb="restore this database"
           type="button"
           variant="ghost"
