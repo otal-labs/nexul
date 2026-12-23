@@ -565,7 +565,7 @@ func (r *Runner) Answer(own identity.OwnDevice, trailID, requestID string, answe
 func (r *Runner) goOnWith(ctx context.Context, trail *Trail, answererID string, answer harness.QuestionAnswer) (*Trail, error) {
 	err := errTurnGone
 	if o := r.run(trail.ID); o != nil {
-		err = o.answer(ctx, trail.Question.RequestID, answererID, answer)
+		err = o.answer(ctx, trail.Question, answererID, answer)
 	}
 	if errors.Is(err, errTurnGone) {
 		return r.resumeParked(ctx, trail, answererID, answer)

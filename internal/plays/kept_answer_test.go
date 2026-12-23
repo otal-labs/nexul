@@ -318,3 +318,32 @@ func TestAnswer_FreshTurnNeverStarts_TheOldOneIsStillHeard(t *testing.T) {
 	obs.OnQuestion(next)
 	assert.Equal(t, "req-2", f.trails.all()[0].Question.RequestID)
 }
+
+// Two people answer the question they both see: the agent hears the first, so the second is told, and the run doesn't show
+// words the agent never had.
+func TestAnswer_TwoPeopleAtOnce_TheSecondIsTold(t *testing.T) {
+	f, trail, _ := waitingOnManager(t)
+	read, err := f.trails.GetTrail(t.Context(), trail.ID)
+	require.NoError(t, err)
+	_, err = f.runner.Answer(identitytest.OwnDevice(browserAs(teammate)), trail.ID, "req-1", yesAnswer())
+	require.NoError(t, err)
+	f.turns.answerErr = apperrs.ErrConflict
+
+	_, err = f.runner.goOnWith(ctxAs(starter), read, "", typedAnswer("no, stop"))
+
+	require.ErrorIs(t, err, errAnsweredAlready)
+	assert.Equal(t, yesAnswer(), *f.trails.all()[0].Question.Answer)
+}
+
+func TestAnswer_AnotherWasKeptSinceItWasRead_IsRefused(t *testing.T) {
+	f := heldFixture(t)
+	tr := keptAnswer(f)
+	read, question := *tr, *tr.Question
+	question.Answer = nil
+	read.Question = &question
+
+	_, err := f.runner.goOnWith(ctxAs(starter), &read, "", typedAnswer("no, stop"))
+
+	require.ErrorIs(t, err, errAnsweredAlready)
+	assertStillKept(t, f)
+}
