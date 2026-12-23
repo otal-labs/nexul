@@ -162,12 +162,15 @@ func (s *Service) upsertBranchDeployment(ctx context.Context, base *Stack, rule 
 	if existing.DerivedFrom != base.ID || existing.Branch != branch {
 		return nil, fmt.Errorf("%w: stack name %q is already in use and is not this branch's deployment", apperrs.ErrConflict, name)
 	}
-	existing.Strategy = base.Strategy
-	existing.ComposePath = base.ComposePath
-	existing.Env = rule.ApplyOverrides(base.Env)
-	existing.DockerNetwork = rule.DockerNetwork
-	existing.BuildSource, existing.BuildMachine = base.BuildSource, base.BuildMachine
-	updated, err := s.UpdateStack(ctx, *existing)
+	// Of the copy as it is by then: somebody may be saving its other settings now.
+	updated, err := s.ChangeStack(ctx, existing.ID, func(cur Stack) (Stack, error) {
+		cur.Strategy = base.Strategy
+		cur.ComposePath = base.ComposePath
+		cur.Env = rule.ApplyOverrides(base.Env)
+		cur.DockerNetwork = rule.DockerNetwork
+		cur.BuildSource, cur.BuildMachine = base.BuildSource, base.BuildMachine
+		return cur, nil
+	})
 	if err != nil {
 		return nil, fmt.Errorf("update branch deployment %s: %w", name, err)
 	}
