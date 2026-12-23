@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { serverFailureMessage } from "@nexul/client-core/serverFailure";
+import { serverFailureMessage, withoutIds } from "@nexul/client-core/serverFailure";
 
 describe("serverFailureMessage", () => {
   it.each([
@@ -16,5 +16,17 @@ describe("serverFailureMessage", () => {
 
   it.each([[undefined], [400], [404]])("leaves a %s to the caller", (status) => {
     expect(serverFailureMessage(status, { message: "invalid", code: "INVALID" })).toBeUndefined();
+  });
+});
+
+describe("withoutIds", () => {
+  const id = "01a2a0ed-8342-7cb0-9a41-c96a05e42bc4";
+  it.each([
+    [`ticket ${id} is done and is never reopened; report a bug found in it instead`, "ticket is done and is never reopened; report a bug found in it instead"],
+    [`update doc ${id}: change request ${id} is no longer open: conflict`, "update doc: change request is no longer open: conflict"],
+    [`no stack "${id}" here (${id})`, "no stack here"],
+    ["ACM-12 already waits on 2026-12-23", "ACM-12 already waits on 2026-12-23"],
+  ])("%s", (message, want) => {
+    expect(withoutIds(message)).toBe(want);
   });
 });

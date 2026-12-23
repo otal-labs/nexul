@@ -2,7 +2,7 @@ import axios, { type AxiosError } from "axios";
 import { toast } from "sonner";
 
 import { requestTimeoutMs, timedOutMessage } from "@nexul/client-core/requestTimeout";
-import { serverFailureMessage } from "@nexul/client-core/serverFailure";
+import { serverFailureMessage, withoutIds } from "@nexul/client-core/serverFailure";
 
 import { isTimeout } from "@/api/timedOut";
 import { forgetAccount } from "@/lib/forgetAccount";
@@ -107,5 +107,5 @@ export const errorMessage = (error: unknown): string => {
   if (sentence) return sentence;
   if (body?.code === "git_host_not_connected") return "This instance isn't connected to GitHub. Its Owner connects it under Settings → Connectors.";
   const firstField = body?.errors ? Object.values(body.errors)[0]?.[0] : undefined;
-  return firstField || body?.message || e?.message || "Something went wrong";
+  return withoutIds(firstField || body?.message || e?.message || "") || "Something went wrong";
 };

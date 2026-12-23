@@ -17,6 +17,7 @@ describe("errorMessage", () => {
     ["a refusal shows the sentence of the rule behind it", { message: "forbidden: docs:lock required (Denied on doc Spec for role Client)", code: "FORBIDDEN", details: { action: "docs:lock", sentence: "Denied on doc Spec for role Client" } }, "Denied on doc Spec for role Client"],
     ["a refusal with no sentence keeps its message", { message: "forbidden: docs:lock required", code: "FORBIDDEN", details: { sentence: "" } }, "forbidden: docs:lock required"],
     ["an unconnected GitHub says who connects it, not the server's own trail", { message: "resolve git provider for acme/widgets: connector github is not connected: get credentials github: not found", code: "git_host_not_connected" }, "This instance isn't connected to GitHub. Its Owner connects it under Settings → Connectors."],
+    ["a refusal names no row by its id", { message: "ticket 01a2a0ed-8342-7cb0-9a41-c96a05e42bc4 is done and is never reopened", code: "CONFLICT" }, "ticket is done and is never reopened"],
     ["falls back to default", undefined, "Something went wrong"],
   ])("%s", (_name, data, expected) => {
     if (data === undefined) {
