@@ -26,8 +26,8 @@ var errBeingStopped = fmt.Errorf("%w: the run is being stopped", apperrs.ErrConf
 // errAsksOther refuses an answer to a question the run has moved on from, so it never reads as the answer to the next one.
 var errAsksOther = fmt.Errorf("%w: the agent is asking something else by now, so this answer was not sent; answer the question the run shows now", apperrs.ErrConflict)
 
-// errAnsweredAlready refuses a second answer while the first waits its turn.
-var errAnsweredAlready = fmt.Errorf("%w: the question is answered; the run goes on once what it shares is free", apperrs.ErrConflict)
+// errAnsweredAlready refuses a second answer, whether the first waits its turn or the agent has it.
+var errAnsweredAlready = fmt.Errorf("%w: the question is answered already, so this answer was not sent", apperrs.ErrConflict)
 
 // trailLock is checkLock for the lock the trail's run was queued under, and that lock; "" when it shares nothing.
 func (r *Runner) trailLock(ctx context.Context, trailID string) (free func(), held bool, lockKey string, err error) {
@@ -78,9 +78,6 @@ func (r *Runner) keepParkedAnswer(ctx context.Context, read *Trail, answererID s
 	if err != nil {
 		return err
 	}
-	if trail.Question.Answer != nil {
-		return errAnsweredAlready
-	}
 	return r.storeAnswer(ctx, trail, answererID, answer)
 }
 
@@ -93,7 +90,8 @@ func (q *TrailQuestion) takes(requestID string, answer harness.QuestionAnswer) b
 	return answer.Fits(&q.Question)
 }
 
-// stillAsking reads the run again under its lock, and fails when it no longer waits on the question it was read with.
+// stillAsking reads the run again under its lock, and fails when it no longer waits on the question it was read with, or
+// has somebody's answer to it by now.
 func (r *Runner) stillAsking(ctx context.Context, read *Trail) (*Trail, error) {
 	trail, err := r.trails.GetTrail(ctx, read.ID)
 	if err != nil {
@@ -107,6 +105,9 @@ func (r *Runner) stillAsking(ctx context.Context, read *Trail) (*Trail, error) {
 	}
 	if trail.Question.RequestID != read.Question.RequestID {
 		return nil, errAsksOther
+	}
+	if read.Question.Answer == nil && trail.Question.Answer != nil {
+		return nil, errAnsweredAlready
 	}
 	return trail, nil
 }

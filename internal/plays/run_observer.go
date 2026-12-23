@@ -225,9 +225,9 @@ func (o *trailObserver) OnAnswered(a harness.AnsweredQuestion) {
 	o.r.recordFollowUps(o.ctx, o.trail, o.trail.StarterID, a.Answer)
 }
 
-// answer hands the answer to the question requestID to the live turn and sets the run going again; errTurnGone when the turn
-// is no longer here.
-func (o *trailObserver) answer(ctx context.Context, requestID, answererID string, answer harness.QuestionAnswer) error {
+// answer hands the answer to the question read to the live turn and sets the run going again; errTurnGone when the turn
+// is no longer here, errAnsweredAlready when somebody answered it since it was read.
+func (o *trailObserver) answer(ctx context.Context, read *TrailQuestion, answererID string, answer harness.QuestionAnswer) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.done.Load() || o.trail.Question == nil {
@@ -236,8 +236,11 @@ func (o *trailObserver) answer(ctx context.Context, requestID, answererID string
 	if o.stopReason != "" {
 		return fmt.Errorf("%w: the run is being stopped", apperrs.ErrConflict)
 	}
-	if o.trail.Question.RequestID != requestID {
+	if o.trail.Question.RequestID != read.RequestID {
 		return errAsksOther
+	}
+	if read.Answer == nil && o.trail.Question.Answer != nil {
+		return errAnsweredAlready
 	}
 	err := o.r.turns.Answer(ctx, o.trail.ConversationID, o.trail.Question.RequestID, o.r.forAgent(ctx, o.trail, answererID, answer))
 	if errors.Is(err, apperrs.ErrNotFound) {
