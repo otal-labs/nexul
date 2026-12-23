@@ -10,7 +10,7 @@ const read: ActivityEntry = { kind: "tool_result", call_id: "c-1", tool: "Read",
 const asked: ActivityEntry = { kind: "question", call_id: "c-2", tool: "AskUserQuestion", summary: "Proceed?", at: at(4) };
 const edit: ActivityEntry = { kind: "tool_result", call_id: "c-3", tool: "Edit", summary: "/src/handler.go", at: at(7) };
 const reply: ActivityEntry = { kind: "text", summary: "Opened the PR.", detail: "Opened the PR.", at: at(9) };
-const note: ActivityEntry = { kind: "note", summary: "Run stopped by onik.", at: at(9) };
+const note: ActivityEntry = { kind: "note", summary: "Run stopped by oscar.", at: at(9) };
 
 const question: TrailQuestion = { request_id: "req-1", questions: [{ id: "q1", text: "Proceed?", options: [] }], asked_at: at(4), answer: { answers: { q1: { selected: ["Yes"] } } } };
 
@@ -63,7 +63,7 @@ describe("threadTrailBlocks", () => {
     const t = trail({ state: "interrupted", reply_message_id: "", activity: [read, reply, note] });
     const blocks = threadTrailBlocks([run(t)]);
     expect(blocks.byReplyMessageId).toEqual({});
-    expect(blocks.bySystemBody["Run stopped by onik."]?.turns.map((turn) => turn.entries)).toEqual([[read], [reply]]);
+    expect(blocks.bySystemBody["Run stopped by oscar."]?.turns.map((turn) => turn.entries)).toEqual([[read], [reply]]);
   });
 
   it("a note after the reply carries no turns", () => {
@@ -98,7 +98,7 @@ describe("trailBlockFor", () => {
     expect(trailBlockFor(message({ id: "reply-1", author_kind: "agent", body: "Opened the PR." }), blocks)?.turns.map((turn) => turn.entries)).toEqual([[edit]]);
     expect(trailBlockFor(message({ author_kind: "agent", body: questionBody }), blocks)?.turns.map((turn) => turn.entries)).toEqual([[read]]);
     expect(trailBlockFor(message({ id: "other", author_kind: "agent", body: "hi" }), blocks)).toBeUndefined();
-    expect(trailBlockFor(message({ author_kind: "system", body: "Run stopped by onik." }), blocks)).toBeUndefined();
+    expect(trailBlockFor(message({ author_kind: "system", body: "Run stopped by oscar." }), blocks)).toBeUndefined();
     expect(trailBlockFor(message({ body: "Started Fix with AI" }), blocks)).toBeUndefined();
   });
 });

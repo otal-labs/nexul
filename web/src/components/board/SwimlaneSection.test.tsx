@@ -38,7 +38,7 @@ const ticket = (id: string, title: string, status: string, position = 0): Ticket
   title,
   status: status as TicketStatus,
   position,
-  developer: "onik97",
+  developer: "oscar",
 });
 
 const lane = (categoryId: string | null, tickets: Ticket[]): Swimlane => ({

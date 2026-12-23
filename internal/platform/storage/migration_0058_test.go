@@ -13,7 +13,7 @@ import (
 func TestMigration0058_BackfillsNotesAlreadyPosted(t *testing.T) {
 	db := migrateBefore(t, "0058")
 	_, err := db.Exec(`
-INSERT INTO users (id, login, created_at, updated_at) VALUES ('u-1', 'onik', 0, 0);
+INSERT INTO users (id, login, created_at, updated_at) VALUES ('u-1', 'oscar', 0, 0);
 INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES ('p-web', 'Web', 'WEB', 0, 'workspace-default', 0, 0);
 INSERT INTO tickets (id, title, status, project_id, created_at, updated_at) VALUES ('t-1', 'Slow board', 'open', 'p-web', 0, 0);
 INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at) VALUES ('c-1', 'workspace-default', 'ticket_thread', 't-1', 'u-1', 0, 0);

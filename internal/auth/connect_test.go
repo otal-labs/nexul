@@ -171,8 +171,8 @@ func TestExchangeConnectCode(t *testing.T) {
 }
 
 func TestHandler_ConnectCodes(t *testing.T) {
-	s, users, _, settings := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
-	seedOwner(t, users, "u1", "1", "onik97")
+	s, users, _, settings := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
+	seedOwner(t, users, "u1", "1", "oscar")
 	s.cfg.PATs = newFakePATStore()
 	s.cfg.ConnectCodes = newFakeConnectCodes()
 	protected := protectedHandler(s, users)

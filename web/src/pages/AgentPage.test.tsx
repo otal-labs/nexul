@@ -74,7 +74,7 @@ const computer = (id: string, name: string, overrides: Record<string, unknown> =
   ...overrides,
 });
 
-const MINI = computer("c-mini", "onik-mini", { derived_labels: ["linux"], token_expires_at: "2099-01-01T00:00:00Z", facts: { t3: { state: "answering" } } });
+const MINI = computer("c-mini", "oscar-mini", { derived_labels: ["linux"], token_expires_at: "2099-01-01T00:00:00Z", facts: { t3: { state: "answering" } } });
 const DESK = computer("c-desk", "DESKTOP-4DMA8EK", { runner: { connected: false, last_seen: "", reconnecting: false }, derived_labels: ["windows"] });
 
 const OWNER_ME = {
@@ -241,7 +241,7 @@ describe("the tree", () => {
     renderAgentPage("/acme/agent/ticket");
 
     const mine = await screen.findByRole("button", { name: /When it enters In progress/ });
-    await waitFor(() => expect(mine).toHaveTextContent("onik-mini"));
+    await waitFor(() => expect(mine).toHaveTextContent("oscar-mini"));
     expect(mine).not.toHaveTextContent("DESKTOP-4DMA8EK");
     expect(await screen.findByRole("button", { name: /When it becomes unblocked/ })).toHaveTextContent("The mover's computers");
     expect(screen.getByRole("button", { name: "+ Add auto play" })).toBeInTheDocument();
@@ -359,7 +359,7 @@ describe("rows that open", () => {
     renderAgentPage("/acme/agent/ticket");
 
     const row = await screen.findByRole("button", { name: /When it enters In progress/ });
-    await waitFor(() => expect(row).toHaveTextContent("onik-mini· T3 Code not running"));
+    await waitFor(() => expect(row).toHaveTextContent("oscar-mini· T3 Code not running"));
     expect(within(row).getByRole("img", { name: "Not ready" })).toBeInTheDocument();
   });
 
@@ -488,7 +488,7 @@ describe("a row unfolded in place", () => {
 
     const left = await within(section).findByText("DESKTOP-4DMA8EK");
     expect(left.parentElement).toHaveTextContent(/, left out$/);
-    expect(within(section).getByText("onik-mini").parentElement).not.toHaveTextContent(/left out/);
+    expect(within(section).getByText("oscar-mini").parentElement).not.toHaveTextContent(/left out/);
 
     await user.click(within(editor).getByRole("button", { name: "Save" }));
     await waitFor(() =>

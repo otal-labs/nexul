@@ -23,7 +23,7 @@ func newTestTicket(id, docID string) *tickets.Ticket {
 	now := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
 	return &tickets.Ticket{
 		ID: id, Title: "Fix storage", Body: "Write migrations", Status: tickets.StatusOpen,
-		DocID: docID, ProjectID: "project-general", Developer: "onik97", Tester: "lena", CreatedAt: now, UpdatedAt: now,
+		DocID: docID, ProjectID: "project-general", Developer: "oscar97", Tester: "lena", CreatedAt: now, UpdatedAt: now,
 		Reporter: tickets.Reporter{Kind: tickets.ActorKindAutomation, AutomationID: "a-1", AutomationName: "Triage"},
 	}
 }
@@ -90,7 +90,7 @@ func TestTicketsRepo_Create_GetByID_RoundTrip(t *testing.T) {
 	assert.Equal(t, want.Title, got.Title)
 	assert.Equal(t, tickets.StatusOpen, got.Status)
 	assert.Equal(t, "doc-1", got.DocID)
-	assert.Equal(t, "onik97", got.Developer)
+	assert.Equal(t, "oscar97", got.Developer)
 	assert.Equal(t, "lena", got.Tester)
 	assert.Equal(t, want.Reporter, got.Reporter)
 }

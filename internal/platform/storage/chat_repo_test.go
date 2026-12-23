@@ -350,16 +350,16 @@ func TestChatRepo_CreateMessage_GetMessage_RoundTrip(t *testing.T) {
 	require.NoError(t, s.Chat.CreateConversation(context.Background(), newTestConversation("conv-1", chat.KindChannel, "general", "", "u-1"), []string{"u-1"}))
 
 	m := &chat.Message{
-		ID: "msg-1", ConversationID: "conv-1", AuthorID: "u-1", Body: "hey @onik97",
-		Mentions:  []chat.Mention{{Kind: chat.MentionUser, Handle: "onik97"}},
+		ID: "msg-1", ConversationID: "conv-1", AuthorID: "u-1", Body: "hey @oscar97",
+		Mentions:  []chat.Mention{{Kind: chat.MentionUser, Handle: "oscar97"}},
 		CreatedAt: chatFixedNow, UpdatedAt: chatFixedNow,
 	}
 	require.NoError(t, s.Chat.CreateMessage(context.Background(), m))
 
 	got, err := s.Chat.GetMessage(context.Background(), "msg-1")
 	require.NoError(t, err)
-	assert.Equal(t, "hey @onik97", got.Body)
-	assert.Equal(t, []chat.Mention{{Kind: chat.MentionUser, Handle: "onik97"}}, got.Mentions)
+	assert.Equal(t, "hey @oscar97", got.Body)
+	assert.Equal(t, []chat.Mention{{Kind: chat.MentionUser, Handle: "oscar97"}}, got.Mentions)
 	assert.Nil(t, got.EditedAt)
 	assert.Nil(t, got.DeletedAt)
 	assert.Equal(t, chat.AuthorUser, got.AuthorKind, "a message with no author kind is a person's")
@@ -475,7 +475,7 @@ func TestChatRepo_DeleteMessage_SoftDeletes(t *testing.T) {
 	s := newTestStore(t)
 	seedChatUser(t, s, "u-1")
 	require.NoError(t, s.Chat.CreateConversation(context.Background(), newTestConversation("conv-1", chat.KindChannel, "general", "", "u-1"), []string{"u-1"}))
-	require.NoError(t, s.Chat.CreateMessage(context.Background(), &chat.Message{ID: "msg-1", ConversationID: "conv-1", AuthorID: "u-1", Body: "hi", Mentions: []chat.Mention{{Kind: chat.MentionUser, Handle: "onik97"}}, CreatedAt: chatFixedNow, UpdatedAt: chatFixedNow}))
+	require.NoError(t, s.Chat.CreateMessage(context.Background(), &chat.Message{ID: "msg-1", ConversationID: "conv-1", AuthorID: "u-1", Body: "hi", Mentions: []chat.Mention{{Kind: chat.MentionUser, Handle: "oscar97"}}, CreatedAt: chatFixedNow, UpdatedAt: chatFixedNow}))
 
 	deletedAt := chatFixedNow.Add(time.Minute)
 	require.NoError(t, s.Chat.DeleteMessage(context.Background(), "msg-1", deletedAt))

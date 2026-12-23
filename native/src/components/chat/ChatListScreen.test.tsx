@@ -17,11 +17,11 @@ jest.mock("@/api/client", () => ({
 const get = jest.mocked(api.get);
 
 const responses: Record<string, unknown> = {
-  "/api/auth/me": { user: { id: "me", login: "onik", name: "Onik" } },
+  "/api/auth/me": { user: { id: "me", login: "oscar", name: "Oscar" } },
   "/api/workspaces": [{ id: "w1", name: "Main" }],
   "/api/workspaces/w1/people": {
     people: [
-      { user_id: "me", login: "onik", display_name: "Onik", avatar_url: "" },
+      { user_id: "me", login: "oscar", display_name: "Oscar", avatar_url: "" },
       { user_id: "ana", login: "ana", display_name: "", avatar_url: "" },
     ],
   },

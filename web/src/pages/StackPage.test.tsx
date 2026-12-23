@@ -50,9 +50,9 @@ const container = {
   id: "svc-1",
   stack_id: "stack-1",
   name: "api",
-  declared: { image: "ghcr.io/onik/api:v1" },
+  declared: { image: "ghcr.io/oscar/api:v1" },
   container_name: "api-api-1",
-  image: "ghcr.io/onik/api:v1",
+  image: "ghcr.io/oscar/api:v1",
   status: "healthy",
   networks: [{ name: "api_default", address: "172.18.0.4" }],
   ports: ["8080:8080"],
@@ -129,7 +129,7 @@ describe("StackPage", () => {
       if (url === "/api/stacks/stack-1") return Promise.resolve({ data: stack });
       if (url === "/api/stacks/stack-1/services") return Promise.resolve({ data: [{ ...container, status: "exited" }] });
       if (url === "/api/stacks/stack-1/deploys") {
-        return Promise.resolve({ data: [{ id: "d-1", stack_id: "stack-1", service: "api", target: "instance", image: "ghcr.io/onik/api:v1", status: "healthy", strategy: "compose", created_at: "2026-10-01T09:00:00Z", updated_at: "2026-10-01T09:01:00Z" }] });
+        return Promise.resolve({ data: [{ id: "d-1", stack_id: "stack-1", service: "api", target: "instance", image: "ghcr.io/oscar/api:v1", status: "healthy", strategy: "compose", created_at: "2026-10-01T09:00:00Z", updated_at: "2026-10-01T09:01:00Z" }] });
       }
       return Promise.resolve({ data: [] });
     });
@@ -290,7 +290,7 @@ describe("StackPage", () => {
     mocks.get.mockImplementation((url: string) => {
       if (url === "/api/stacks/stack-1") {
         return Promise.resolve({
-          data: { ...stack, build_source: { repo_owner: "onik97", repo_name: "api", branch: "main" } },
+          data: { ...stack, build_source: { repo_owner: "oscar97", repo_name: "api", branch: "main" } },
         });
       }
       if (url === "/api/stacks/stack-1/services") return Promise.resolve({ data: [container] });
@@ -342,7 +342,7 @@ describe("StackPage", () => {
     expect(within(services).getByRole("button", { name: "1 more address: api:8080 → host :8080" })).toHaveTextContent("+1");
     expect(within(services).getByText("db:5432")).toBeInTheDocument();
     expect(within(services).getByTitle(/^container api-db-1\s+db:5432/)).toHaveTextContent("db");
-    expect(within(services).getAllByTitle("ghcr.io/onik/api:v1")[0]).toHaveTextContent("api:v1");
+    expect(within(services).getAllByTitle("ghcr.io/oscar/api:v1")[0]).toHaveTextContent("api:v1");
     expect(within(services).getByText("2 services on api_default")).toBeInTheDocument();
   });
 
@@ -428,13 +428,13 @@ describe("StackPage", () => {
 
     it("offers Rollback to the image of the last healthy deploy under Deploy", async () => {
       const user = userEvent.setup();
-      serve([{ ...healthy, image: "ghcr.io/onik/api:v1" }]);
+      serve([{ ...healthy, image: "ghcr.io/oscar/api:v1" }]);
       renderPage();
 
       await user.click(await screen.findByRole("button", { name: "Deploy" }));
       expect(await screen.findByRole("button", { name: "Rollback" })).toBeEnabled();
       expect(screen.getByText("Back to image")).toBeInTheDocument();
-      expect(screen.getAllByTitle("ghcr.io/onik/api:v1").length).toBeGreaterThan(0);
+      expect(screen.getAllByTitle("ghcr.io/oscar/api:v1").length).toBeGreaterThan(0);
     });
 
     it("offers Rollback to the commit of a build, and says it is built again", async () => {
@@ -548,7 +548,7 @@ describe("StackPage", () => {
               stack_id: "stack-1",
               service: "api",
               target: "instance",
-              image: "ghcr.io/onik/api:v1",
+              image: "ghcr.io/oscar/api:v1",
               status: "healthy",
               strategy: "compose",
               created_at: "2026-08-12T09:00:00Z",
@@ -562,7 +562,7 @@ describe("StackPage", () => {
     renderPage("/acme/stacks/stack-1/deploys");
     expect(await screen.findByRole("region", { name: "Deploys" })).toBeInTheDocument();
     expect(screen.getByRole("radiogroup", { name: "Show" })).toBeInTheDocument();
-    expect(screen.getAllByTitle("ghcr.io/onik/api:v1").length).toBeGreaterThan(0);
+    expect(screen.getAllByTitle("ghcr.io/oscar/api:v1").length).toBeGreaterThan(0);
     expect(within(screen.getByRole("region", { name: "Live status" })).getByText("3h ago")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /^Deploys/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByText("d-1")).not.toBeInTheDocument();

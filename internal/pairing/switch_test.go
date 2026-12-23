@@ -15,7 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
-const wentBack = "T3 Code on Onik's laptop went back to its old orchestrator; Nexul only moves forward. Update T3 Code there."
+const wentBack = "T3 Code on Oscar's laptop went back to its old orchestrator; Nexul only moves forward. Update T3 Code there."
 
 // twoKinds is a service whose computers pair through v1 and, once moved, v2; both answer Pair with their own kind.
 func twoKinds(t *testing.T) (*Service, *fakeRepo, *fakeExchanger, *fakeExchanger) {
@@ -56,7 +56,7 @@ func TestSwitchHarness_Failures_LeaveTheComputerWhereItWas(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			svc, repo, _, v2 := twoKinds(t)
-			c, err := pairAt(svc, t.Context(), "u1", harness.KindT3Code, "Onik's laptop", "https://h.example.com", "tok")
+			c, err := pairAt(svc, t.Context(), "u1", harness.KindT3Code, "Oscar's laptop", "https://h.example.com", "tok")
 			require.NoError(t, err)
 			before := len(repo.outbox)
 			tt.breakIt(repo, v2)
@@ -76,7 +76,7 @@ func TestSwitchHarness_Failures_LeaveTheComputerWhereItWas(t *testing.T) {
 func TestSwitchHarness_MovesTheComputerOnce_WithTheNewVersion(t *testing.T) {
 	t.Parallel()
 	svc, repo, _, _ := twoKinds(t)
-	c, err := pairAt(svc, t.Context(), "u1", harness.KindT3Code, "Onik's laptop", "https://h.example.com", "tok")
+	c, err := pairAt(svc, t.Context(), "u1", harness.KindT3Code, "Oscar's laptop", "https://h.example.com", "tok")
 	require.NoError(t, err)
 	var changed []string
 	svc.changed = func(userID string) { changed = append(changed, userID) }
@@ -102,7 +102,7 @@ func TestPair_KindOnlyMovesForward(t *testing.T) {
 		t.Parallel()
 		svc, repo, v1, v2 := twoKinds(t)
 		v1.result.Kind = harness.KindT3CodeV2
-		c, err := pairAt(svc, t.Context(), "u1", harness.KindT3Code, "Onik's laptop", "https://h.example.com", "tok")
+		c, err := pairAt(svc, t.Context(), "u1", harness.KindT3Code, "Oscar's laptop", "https://h.example.com", "tok")
 		require.NoError(t, err)
 		require.Equal(t, harness.KindT3CodeV2, c.Kind)
 
@@ -118,7 +118,7 @@ func TestPair_KindOnlyMovesForward(t *testing.T) {
 		t.Parallel()
 		svc, repo, v1, _ := twoKinds(t)
 		v1.result.Kind = harness.KindT3CodeV2
-		c, err := pairAt(svc, t.Context(), "u1", harness.KindT3Code, "Onik's laptop", "https://h.example.com", "tok")
+		c, err := pairAt(svc, t.Context(), "u1", harness.KindT3Code, "Oscar's laptop", "https://h.example.com", "tok")
 		require.NoError(t, err)
 		assert.Equal(t, harness.KindT3CodeV2, c.Kind)
 		assert.Equal(t, []string{TopicComputerPaired}, topics(repo.outbox), "a new computer never switched")
@@ -127,7 +127,7 @@ func TestPair_KindOnlyMovesForward(t *testing.T) {
 	t.Run("a re-pair that lands on a higher kind raises it and says so", func(t *testing.T) {
 		t.Parallel()
 		svc, repo, v1, _ := twoKinds(t)
-		c, err := pairAt(svc, t.Context(), "u1", harness.KindT3Code, "Onik's laptop", "https://h.example.com", "tok")
+		c, err := pairAt(svc, t.Context(), "u1", harness.KindT3Code, "Oscar's laptop", "https://h.example.com", "tok")
 		require.NoError(t, err)
 
 		v1.result.Kind, v1.version = harness.KindT3CodeV2, "0.0.46-nightly.20261003.2632"

@@ -1404,7 +1404,7 @@ func TestPostMessage(t *testing.T) {
 		s := newTestService(repo)
 		c, err := s.CreateChannel(context.Background(), "w-1", "u-1", "eng")
 		require.NoError(t, err)
-		m, err := s.PostMessage(context.Background(), c.ID, "u-1", "hey @onik97 and @Agent")
+		m, err := s.PostMessage(context.Background(), c.ID, "u-1", "hey @oscar and @Agent")
 		require.NoError(t, err)
 		assert.Equal(t, c.ID, m.ConversationID)
 		assert.Len(t, m.Mentions, 2)
@@ -1447,9 +1447,9 @@ func TestEditMessage(t *testing.T) {
 		repo, s, c := setup(t)
 		m, err := s.PostMessage(context.Background(), c.ID, "u-1", "hi")
 		require.NoError(t, err)
-		got, err := s.EditMessage(context.Background(), m.ID, "u-1", "hi @onik97")
+		got, err := s.EditMessage(context.Background(), m.ID, "u-1", "hi @oscar")
 		require.NoError(t, err)
-		assert.Equal(t, "hi @onik97", got.Body)
+		assert.Equal(t, "hi @oscar", got.Body)
 		assert.Len(t, got.Mentions, 1)
 		require.NotNil(t, got.EditedAt)
 		require.Len(t, repo.eventsFor(TopicMessageUpdated), 1)
@@ -1698,8 +1698,8 @@ func TestPostHarnessMessage_RelaysOnceAsTheUsersOwnAtTheTimeWritten(t *testing.T
 	written := time.Date(2026, 10, 5, 14, 0, 0, 0, time.UTC)
 	events := len(repo.events)
 
-	require.NoError(t, s.PostHarnessMessage(t.Context(), c.ID, "u-1", "  ask @Agent and @onik97  ", "T3", "item-1", written))
-	require.NoError(t, s.PostHarnessMessage(t.Context(), c.ID, "u-1", "ask @Agent and @onik97", "T3", "item-1", written.Add(time.Hour)))
+	require.NoError(t, s.PostHarnessMessage(t.Context(), c.ID, "u-1", "  ask @Agent and @oscar  ", "T3", "item-1", written))
+	require.NoError(t, s.PostHarnessMessage(t.Context(), c.ID, "u-1", "ask @Agent and @oscar", "T3", "item-1", written.Add(time.Hour)))
 	require.NoError(t, s.PostHarnessMessage(t.Context(), other.ID, "u-1", "same item, other thread", "T3", "item-1", written))
 
 	var relayed []*Message
@@ -1710,7 +1710,7 @@ func TestPostHarnessMessage_RelaysOnceAsTheUsersOwnAtTheTimeWritten(t *testing.T
 	}
 	require.Len(t, relayed, 1, "relaying the same harness message again changes nothing")
 	m := relayed[0]
-	assert.Equal(t, "ask @Agent and @onik97", m.Body)
+	assert.Equal(t, "ask @Agent and @oscar", m.Body)
 	assert.Equal(t, AuthorUser, m.AuthorKind)
 	assert.Equal(t, "T3", m.Via)
 	assert.Equal(t, written, m.CreatedAt, "it sits in the thread when it was written, not when it was relayed")

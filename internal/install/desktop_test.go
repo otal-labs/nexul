@@ -280,26 +280,26 @@ func TestUninstall_Windows_LeavesTheRunningCommandAndSaysSo(t *testing.T) {
 }
 
 func TestPlatformNames(t *testing.T) {
-	win := &Host{GOOS: "windows", GOARCH: "amd64", Home: `C:\Users\onik`}
+	win := &Host{GOOS: "windows", GOARCH: "amd64", Home: `C:\Users\oscar`}
 	assert.Equal(t, "nexul-windows-amd64.exe", win.assetName("nexul"))
 	assert.Equal(t, "nexul.exe", win.commandName())
-	assert.Equal(t, filepath.Join(`C:\Users\onik`, "nexul"), win.defaultDir())
+	assert.Equal(t, filepath.Join(`C:\Users\oscar`, "nexul"), win.defaultDir())
 
-	mac := &Host{GOOS: "darwin", GOARCH: "arm64", Home: "/Users/onik"}
+	mac := &Host{GOOS: "darwin", GOARCH: "arm64", Home: "/Users/oscar"}
 	assert.Equal(t, "nexul-darwin-arm64", mac.assetName("nexul"))
-	assert.Equal(t, filepath.Join("/Users/onik", "nexul"), mac.defaultDir())
+	assert.Equal(t, filepath.Join("/Users/oscar", "nexul"), mac.defaultDir())
 	assert.Equal(t, "localhost", mac.PublicIP())
 
 	linux := &Host{GOOS: "linux"}
 	assert.Equal(t, DefaultDir, linux.defaultDir())
 	noEnv := func(string) string { return "" }
-	macPaths := pathsFor("darwin", "/Users/onik", noEnv)
-	assert.Equal(t, filepath.Join("/Users/onik", "Library", "Application Support", "nexul", "nexul.conf"), macPaths.Config)
-	assert.Equal(t, filepath.Join("/Users/onik", "Library", "LaunchAgents"), macPaths.Services)
+	macPaths := pathsFor("darwin", "/Users/oscar", noEnv)
+	assert.Equal(t, filepath.Join("/Users/oscar", "Library", "Application Support", "nexul", "nexul.conf"), macPaths.Config)
+	assert.Equal(t, filepath.Join("/Users/oscar", "Library", "LaunchAgents"), macPaths.Services)
 	linuxPaths := pathsFor("linux", "/root", noEnv)
 	assert.Equal(t, "/etc/nexul/nexul.conf", linuxPaths.Config)
 	assert.Equal(t, "/opt/nexul", linuxPaths.UnitRoot)
-	winPaths := pathsFor("windows", `C:\Users\onik`, func(k string) string {
+	winPaths := pathsFor("windows", `C:\Users\oscar`, func(k string) string {
 		return map[string]string{"ProgramData": `D:\Data`}[k]
 	})
 	assert.Equal(t, filepath.Join(`D:\Data`, "Nexul"), winPaths.UnitRoot)

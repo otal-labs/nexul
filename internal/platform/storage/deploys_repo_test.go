@@ -22,7 +22,7 @@ import (
 func newTestDeploy(id string) *deploy.Deploy {
 	now := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
 	return &deploy.Deploy{
-		ID: id, Service: "api", Target: "10.0.0.1:22", Image: "ghcr.io/onik/api:v1",
+		ID: id, Service: "api", Target: "10.0.0.1:22", Image: "ghcr.io/oscar/api:v1",
 		Status: deploy.StatusPending, Strategy: deploy.StrategyCompose,
 		CreatedAt: now, UpdatedAt: now,
 	}

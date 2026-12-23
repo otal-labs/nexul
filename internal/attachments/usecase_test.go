@@ -200,7 +200,7 @@ func TestUpload_TicketAttachment_SniffsTypeAndCleansName(t *testing.T) {
 	repo := newFakeRepo()
 	s := newTestService(repo, &fakeAccess{can: false})
 
-	a, err := s.Upload(testCtx(), Owner{TicketID: "t-1"}, `C:\Users\onik97\..\shot.png`, pngBytes)
+	a, err := s.Upload(testCtx(), Owner{TicketID: "t-1"}, `C:\Users\oscar\..\shot.png`, pngBytes)
 	require.NoError(t, err)
 	assert.Equal(t, "image/png", a.ContentType)
 	assert.Equal(t, "shot.png", a.Name)

@@ -63,7 +63,7 @@ const mockApi = (trails: Trail[]) =>
     if (url === "/api/plays/runs") return { data: trails };
     if (url === "/api/plays/runs/tr-1") return { data: trails.find((t) => t.id === "tr-1") };
     if (url === "/api/plays/runs/tr-run") return { data: trails.find((t) => t.id === "tr-run") };
-    if (url === "/api/workspaces/ws-1/people") return { data: { people: [{ user_id: "u-1", login: "onik97", display_name: "", avatar_url: "" }, { user_id: "u-2", login: "sara", display_name: "", avatar_url: "" }] } };
+    if (url === "/api/workspaces/ws-1/people") return { data: { people: [{ user_id: "u-1", login: "oscar97", display_name: "", avatar_url: "" }, { user_id: "u-2", login: "sara", display_name: "", avatar_url: "" }] } };
     if (url === "/api/memories") return { data: [{ id: "m-always", title: "Working in this project", always_included: true }] };
     if (url === "/api/auth/me") return { data: { user: { id: "u-2" } } };
     if (url === "/api/permissions/explain") return { data: { effective: [] } };
@@ -90,12 +90,12 @@ beforeEach(() => {
 
 describe("TrailSection", () => {
   it.each([
-    ["the starter's own computer", [{ id: "c-mint", name: "onik-mint" }], true],
+    ["the starter's own computer", [{ id: "c-mint", name: "oscar-mint" }], true],
     ["a computer the viewer doesn't own", [], false],
   ])("a setup refusal on %s links to its setup: %s", async (_label, computers, offered) => {
     const refused = trail({
       id: "tr-setup", state: "failed", activity: [], computer_id: "c-mint", provider: "codex", failure_reason: "setup_required",
-      last_error: "@Agent can't use Codex on onik-mint until its setup is done — run setup for onik-mint in Settings → Computers.",
+      last_error: "@Agent can't use Codex on oscar-mint until its setup is done — run setup for oscar-mint in Settings → Computers.",
     });
     vi.mocked(api.get).mockImplementation(async (url: string) => {
       if (url === "/api/plays/runs") return { data: [refused] };
@@ -117,7 +117,7 @@ describe("TrailSection", () => {
       expect(screen.queryByRole("link", { name: /Set up/ })).not.toBeInTheDocument();
       return;
     }
-    expect(await screen.findByRole("link", { name: "Set up onik-mint" })).toHaveAttribute("href", "/?computers=c-mint&setup=c-mint");
+    expect(await screen.findByRole("link", { name: "Set up oscar-mint" })).toHaveAttribute("href", "/?computers=c-mint&setup=c-mint");
   });
 
   it("renders nothing when the ticket has no trails", async () => {
@@ -135,7 +135,7 @@ describe("TrailSection", () => {
     const rows = screen.getAllByRole("button");
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent("Fix with AI · go test");
-    await waitFor(() => expect(rows[0]).toHaveTextContent("onik97 · just now"));
+    await waitFor(() => expect(rows[0]).toHaveTextContent("oscar97 · just now"));
     expect(rows[1]).toHaveTextContent("Fix with AI · Done");
     expect(rows[1]).toHaveTextContent("3m ago");
     expect(rows[2]).toHaveTextContent("Failed · Harness offline");
@@ -154,7 +154,7 @@ describe("TrailSection", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Working in this project");
     expect(dialog).toHaveTextContent("Keep the sensors as they are.");
-    await waitFor(() => expect(dialog).toHaveTextContent("Started by onik97 from the web"));
+    await waitFor(() => expect(dialog).toHaveTextContent("Started by oscar97 from the web"));
     expect(dialog).not.toHaveTextContent("Read by itself");
 
     expect(within(dialog).getByText("Started Fix with AI Keep the sensors as they are.", { normalizer: (s) => s.replace(/\s+/g, " ").trim() })).toBeInTheDocument();
@@ -207,7 +207,7 @@ describe("TrailSection", () => {
     );
     expect(screen.getByRole("button")).toHaveTextContent("Fix with AI · gh pr create");
 
-    act(() => usePlayRunStore.getState().applyFrame({ ...frameBase, state: "interrupted", activity: null, last_error: "stopped by onik" }));
+    act(() => usePlayRunStore.getState().applyFrame({ ...frameBase, state: "interrupted", activity: null, last_error: "stopped by oscar" }));
     expect(screen.getByRole("img", { name: "interrupted" })).toBeInTheDocument();
     expect(screen.getByRole("button")).toHaveTextContent("Interrupted");
   });

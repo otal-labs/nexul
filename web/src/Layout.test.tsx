@@ -64,8 +64,8 @@ const ownerUser = {
   id: "u1",
   provider: "github" as const,
   provider_user_id: "1",
-  login: "onik97",
-  name: "Onik",
+  login: "oscar",
+  name: "Oscar",
   avatar_url: "",
   first_login_done: true,
   created_at: "2026-08-12T12:00:00Z",
@@ -159,7 +159,7 @@ describe("Layout", () => {
     useSessionStore.setState({ token: "t", isLoggedIn: true });
     renderLayout();
     expect(await screen.findByRole("link", { name: /^Topology/ })).toBeInTheDocument();
-    expect(await screen.findByText("Onik")).toBeInTheDocument();
+    expect(await screen.findByText("Oscar")).toBeInTheDocument();
   });
 
   it("shows the Inbox link for signed-in users", () => {
@@ -199,7 +199,7 @@ describe("Layout", () => {
 
     lanes = { ...lanes, counts: { ...lanes.counts, needs_you: 0 } };
     renderLayout();
-    await screen.findByText("Onik");
+    await screen.findByText("Oscar");
     expect(screen.getByRole("link", { name: "Inbox, 3 unread" })).toHaveTextContent("Inbox3");
     vi.mocked(useFetchUnreadCount).mockReturnValue({ data: { count: 0 } } as ReturnType<typeof useFetchUnreadCount>);
   });
@@ -207,7 +207,7 @@ describe("Layout", () => {
   it("reaches Configuration from the Workspace section and Your settings from the footer gear, with no Members or Settings links", async () => {
     useSessionStore.setState({ token: "t", isLoggedIn: true });
     renderLayout();
-    await screen.findByText("Onik");
+    await screen.findByText("Oscar");
     expect(await screen.findByRole("link", { name: "Configuration" })).toHaveAttribute("href", "/acme/configuration");
     expect(screen.getByRole("link", { name: "Your settings" })).toHaveAttribute("href", "/settings");
     expect(screen.queryByRole("link", { name: "Members" })).not.toBeInTheDocument();

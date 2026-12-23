@@ -67,7 +67,7 @@ func TestHandler_BootstrapVerify_InstanceURL(t *testing.T) {
 }
 
 func TestHandler_CallbackGET_RedirectsToInstanceURL(t *testing.T) {
-	s, _, _, settings := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
+	s, _, _, settings := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
 	_, err := settings.Set(context.Background(), "https://deploy.example.com/")
 	require.NoError(t, err)
 	h := NewHandler(s).Routes()

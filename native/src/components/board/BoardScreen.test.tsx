@@ -35,7 +35,7 @@ jest.mock("expo-sqlite/kv-store", () => ({
   default: { getItemSync: () => null, setItemSync: jest.fn(), removeItemSync: jest.fn() },
 }));
 
-const me = { user: { id: "u1", login: "onik97", name: "Onik" } };
+const me = { user: { id: "u1", login: "oscar97", name: "Oscar" } };
 const project = { id: "p-1", name: "Nexul", prefix: "NEX" };
 const other = { id: "p-2", name: "Website", prefix: "WEB" };
 let projects: Project[] = [project];
@@ -48,8 +48,8 @@ const statuses = [
   { id: "st-shipped", name: "Shipped", position: 0, kind: "done" },
 ];
 const tickets = [
-  { id: "t-1", project_id: "p-1", type_id: "", title: "Fix login", status: "st-todo", position: 0, number: 12, developer: "onik97", tester: "", labels: null },
-  { id: "t-2", project_id: "p-1", type_id: "", title: "Add board", status: "st-doing", position: 0, number: 13, developer: "someone-else", developer_id: "u2", tester: "Onik97", tester_id: "u1", labels: null },
+  { id: "t-1", project_id: "p-1", type_id: "", title: "Fix login", status: "st-todo", position: 0, number: 12, developer: "oscar97", tester: "", labels: null },
+  { id: "t-2", project_id: "p-1", type_id: "", title: "Add board", status: "st-doing", position: 0, number: 13, developer: "someone-else", developer_id: "u2", tester: "Oscar97", tester_id: "u1", labels: null },
   { id: "t-3", project_id: "p-1", type_id: "", title: "Ship it", status: "st-shipped", position: 0, number: 14, developer: "", tester: "", labels: null },
 ];
 

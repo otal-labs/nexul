@@ -20,8 +20,8 @@ import (
 )
 
 func TestCreateSession_RoundTrip(t *testing.T) {
-	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
-	seedOwner(t, users, "user-1", "1", "onik97")
+	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
+	seedOwner(t, users, "user-1", "1", "oscar")
 	token, err := sign(s, "user-1")
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(token, sessionPrefix))
@@ -32,8 +32,8 @@ func TestCreateSession_RoundTrip(t *testing.T) {
 }
 
 func TestAuthenticateSession_RejectsTampered(t *testing.T) {
-	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
-	seedOwner(t, users, "user-1", "1", "onik97")
+	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
+	seedOwner(t, users, "user-1", "1", "oscar")
 	token, err := sign(s, "user-1")
 	require.NoError(t, err)
 
@@ -43,8 +43,8 @@ func TestAuthenticateSession_RejectsTampered(t *testing.T) {
 }
 
 func TestAuthenticateSession_RejectsExpired(t *testing.T) {
-	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
-	seedOwner(t, users, "user-1", "1", "onik97")
+	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
+	seedOwner(t, users, "user-1", "1", "oscar")
 	now := time.Unix(1_700_000_000, 0)
 	token, err := sign(s, "user-1")
 	require.NoError(t, err)
@@ -56,7 +56,7 @@ func TestAuthenticateSession_RejectsExpired(t *testing.T) {
 }
 
 func TestAuthenticateSession_MalformedToken(t *testing.T) {
-	s, _, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
+	s, _, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
 	for _, tok := range []string{"", "no-prefix", sessionPrefix, sessionPrefix + "garbage!!", "a.b"} {
 		userID, err := verify(s, tok)
 		assert.ErrorIs(t, err, apperrs.ErrUnauthorized, "token %q", tok)
@@ -65,7 +65,7 @@ func TestAuthenticateSession_MalformedToken(t *testing.T) {
 }
 
 func TestLogin_ExchangesCodeAndPersistsUser(t *testing.T) {
-	s, users, _, _ := newTestHarness(&fakeGitHub{token: "at", user: ghUser("42", "onik97")})
+	s, users, _, _ := newTestHarness(&fakeGitHub{token: "at", user: ghUser("42", "oscar")})
 	token, err := s.Login(context.Background(), "good-code")
 	require.NoError(t, err)
 	userID, err := verify(s, token)
@@ -74,13 +74,13 @@ func TestLogin_ExchangesCodeAndPersistsUser(t *testing.T) {
 	user, err := users.GetUserByProvider(context.Background(), ProviderGitHub, "42")
 	require.NoError(t, err)
 	assert.Equal(t, userID, user.ID)
-	assert.Equal(t, "onik97", user.Login)
-	assert.Equal(t, "Name onik97", user.Name)
-	assert.Equal(t, "https://avatar/onik97", user.AvatarURL)
+	assert.Equal(t, "oscar", user.Login)
+	assert.Equal(t, "Name oscar", user.Name)
+	assert.Equal(t, "https://avatar/oscar", user.AvatarURL)
 }
 
 func TestLogin_RejectsBadCode(t *testing.T) {
-	s, _, _, _ := newTestHarness(&fakeGitHub{token: "at", user: ghUser("42", "onik97")})
+	s, _, _, _ := newTestHarness(&fakeGitHub{token: "at", user: ghUser("42", "oscar")})
 	_, err := s.Login(context.Background(), "bad-code")
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, apperrs.ErrUnauthorized) || errors.Is(err, apperrs.ErrRetryable))
@@ -96,14 +96,14 @@ func TestLogin_SyncsProviderFieldsOnResignIn(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "renamed", user.Login)
 
-	s.cfg.GitHub = &fakeGitHub{token: "at", user: ghUser("42", "onik97")}
+	s.cfg.GitHub = &fakeGitHub{token: "at", user: ghUser("42", "oscar")}
 	token, err = s.Login(context.Background(), "good-code")
 	require.NoError(t, err)
 	userID, err = verify(s, token)
 	require.NoError(t, err)
 	user, err = users.GetUserByID(context.Background(), userID)
 	require.NoError(t, err)
-	assert.Equal(t, "onik97", user.Login)
+	assert.Equal(t, "oscar", user.Login)
 }
 
 func TestLogin_FreshInstanceFirstSignInUnrestricted(t *testing.T) {
@@ -316,7 +316,7 @@ func TestGithubClient_BuildsFromCurrentSettings(t *testing.T) {
 
 // TestGithubClient_ExplicitOverrideBypassesSettings proves cfg.GitHub, when set (tests, local dev seams), always wins over Settings: this is the seam tests use to swap in a fake without touching the DB-backed credentials.
 func TestGithubClient_ExplicitOverrideBypassesSettings(t *testing.T) {
-	override := &fakeGitHub{user: ghUser("1", "onik97")}
+	override := &fakeGitHub{user: ghUser("1", "oscar")}
 	s := NewService(Config{Secret: []byte("x"), GitHub: override, Settings: newFakeSettings()})
 	client, err := s.providerClient(context.Background(), ProviderGitHub)
 	require.NoError(t, err)
@@ -324,7 +324,7 @@ func TestGithubClient_ExplicitOverrideBypassesSettings(t *testing.T) {
 }
 
 func TestRequireAuth_SignedTokenOfUnknownUser_IsRefused(t *testing.T) {
-	s, _, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
+	s, _, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
 	ghost, err := sign(s, "ghost")
 	require.NoError(t, err)
 	inner := &captureHandler{}
@@ -341,8 +341,8 @@ func TestRequireAuth_NilUserStoreRejects(t *testing.T) {
 }
 
 func TestRequireWS(t *testing.T) {
-	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
-	_, _, err := users.UpsertUser(context.Background(), &Identity{UserID: "u1", Provider: ProviderGitHub, ProviderUserID: "1", Login: "onik97"})
+	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
+	_, _, err := users.UpsertUser(context.Background(), &Identity{UserID: "u1", Provider: ProviderGitHub, ProviderUserID: "1", Login: "oscar"})
 	require.NoError(t, err)
 
 	token, err := sign(s, "u1")
@@ -368,7 +368,7 @@ func TestRequireWS(t *testing.T) {
 		assert.Equal(t, 200, rec.Code)
 		require.NotNil(t, inner.user)
 		assert.Equal(t, "u1", inner.user.ID)
-		assert.Equal(t, "onik97", inner.user.Login)
+		assert.Equal(t, "oscar", inner.user.Login)
 	})
 
 	// A ticket stands in for the credential in the socket's address: it opens one socket, once, within its life.
@@ -626,22 +626,22 @@ func TestLookupMembers_EmptyMatchesAreNeverNil(t *testing.T) {
 }
 
 func TestUpdateProfileOverride_AnnouncesOnlyARealChange(t *testing.T) {
-	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "LewisWelch94")})
-	_, _, err := users.UpsertUser(t.Context(), &Identity{UserID: "u1", Provider: ProviderGitHub, ProviderUserID: "1", Login: "LewisWelch94"})
+	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "LeroyWest94")})
+	_, _, err := users.UpsertUser(t.Context(), &Identity{UserID: "u1", Provider: ProviderGitHub, ProviderUserID: "1", Login: "LeroyWest94"})
 	require.NoError(t, err)
 	picture := "data:image/png;base64,aGVsbG8="
 
-	_, err = s.UpdateProfileOverride(t.Context(), "u1", "Lewis", picture)
+	_, err = s.UpdateProfileOverride(t.Context(), "u1", "Leroy", picture)
 	require.NoError(t, err)
 	require.Len(t, users.profileEvents, 1)
 	assert.Equal(t, TopicProfileUpdated, users.profileEvents[0].Topic)
 	assert.Equal(t, AccountLifecycleEvent{AccountID: "u1"}, users.profileEvents[0].Payload)
 
-	_, err = s.UpdateProfileOverride(t.Context(), "u1", " Lewis ", picture)
+	_, err = s.UpdateProfileOverride(t.Context(), "u1", " Leroy ", picture)
 	require.NoError(t, err)
 	assert.Len(t, users.profileEvents, 1, "saving the same name and picture again announces nothing")
 
-	_, err = s.UpdateProfileOverride(t.Context(), "u1", "Lewis", "")
+	_, err = s.UpdateProfileOverride(t.Context(), "u1", "Leroy", "")
 	require.NoError(t, err)
 	assert.Len(t, users.profileEvents, 2, "removing the picture is a change others must see")
 }

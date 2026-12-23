@@ -28,7 +28,7 @@ vi.mock("@/hooks/useConfirmationDialog", async () => {
 });
 
 const meResponse = {
-  user: { id: "u1", provider: "github", provider_user_id: "1", login: "onik97", name: "Onik", avatar_url: "", first_login_done: true, created_at: "" },
+  user: { id: "u1", provider: "github", provider_user_id: "1", login: "oscar", name: "Oscar", avatar_url: "", first_login_done: true, created_at: "" },
   needs_owner_wizard: false,
   needs_first_login_wizard: false,
 };
@@ -146,8 +146,8 @@ describe("ChatPage", () => {
 
 // The reported bug: a member without members:write saw the Owner's raw user id as the DM's name and the message author.
 describe("ChatPage for a member without members:write", () => {
-  const dm = { id: "c3", workspace_id: "ws-1", kind: "dm", participant_ids: ["u1", "u-lewis"], created_by: "u-lewis", created_at: "", updated_at: "" };
-  const sup = { id: "m1", conversation_id: "c3", author_id: "u-lewis", author_kind: "user", body: "Sup man", mentions: null, created_at: "2026-09-29T00:00:00Z", updated_at: "2026-09-29T00:00:00Z" };
+  const dm = { id: "c3", workspace_id: "ws-1", kind: "dm", participant_ids: ["u1", "u-leroy"], created_by: "u-leroy", created_at: "", updated_at: "" };
+  const sup = { id: "m1", conversation_id: "c3", author_id: "u-leroy", author_kind: "user", body: "Sup man", mentions: null, created_at: "2026-09-29T00:00:00Z", updated_at: "2026-09-29T00:00:00Z" };
 
   const stagePeople = (displayName: string) => {
     vi.mocked(api.get).mockImplementation(async (url: string) => {
@@ -160,8 +160,8 @@ describe("ChatPage for a member without members:write", () => {
         return {
           data: {
             people: [
-              { user_id: "u1", login: "onik97", display_name: "Onik", avatar_url: "" },
-              { user_id: "u-lewis", login: "LewisWelch94", display_name: displayName, avatar_url: "" },
+              { user_id: "u1", login: "oscar", display_name: "Oscar", avatar_url: "" },
+              { user_id: "u-leroy", login: "LeroyWest94", display_name: displayName, avatar_url: "" },
             ],
           },
         };
@@ -172,12 +172,12 @@ describe("ChatPage for a member without members:write", () => {
   };
 
   it("names the DM and its author by their display name", async () => {
-    stagePeople("Lewis");
+    stagePeople("Leroy");
     renderPage("/acme/chat/c3");
     expect(await screen.findByText("Sup man")).toBeInTheDocument();
     // The thread header, the conversation's start and the message author.
-    expect(await screen.findAllByText("Lewis")).toHaveLength(3);
-    expect(screen.queryByText("u-lewis")).not.toBeInTheDocument();
+    expect(await screen.findAllByText("Leroy")).toHaveLength(3);
+    expect(screen.queryByText("u-leroy")).not.toBeInTheDocument();
   });
 
   it("falls back to the login when they have no display name", async () => {
@@ -185,8 +185,8 @@ describe("ChatPage for a member without members:write", () => {
     renderPage("/acme/chat/c3");
     expect(await screen.findByText("Sup man")).toBeInTheDocument();
     // The thread header, the conversation's start and the message author.
-    expect(await screen.findAllByText("LewisWelch94")).toHaveLength(3);
-    expect(screen.queryByText("u-lewis")).not.toBeInTheDocument();
+    expect(await screen.findAllByText("LeroyWest94")).toHaveLength(3);
+    expect(screen.queryByText("u-leroy")).not.toBeInTheDocument();
   });
 });
 
@@ -212,7 +212,7 @@ describe("ChatPage live messages", () => {
       if (url.startsWith("/api/chat/conversations/c1/messages")) return { data: history };
       if (url === "/api/permissions/explain") return { data: explanation };
       if (url === "/api/workspaces/ws-1/people") {
-        return { data: { people: [{ user_id: "u1", login: "onik97", display_name: "Onik", avatar_url: "" }, { user_id: "u2", login: "lena", display_name: "Lena", avatar_url: "" }] } };
+        return { data: { people: [{ user_id: "u1", login: "oscar", display_name: "Oscar", avatar_url: "" }, { user_id: "u2", login: "lena", display_name: "Lena", avatar_url: "" }] } };
       }
       if (url === "/api/projects") return { data: [] };
       return { data: {} };

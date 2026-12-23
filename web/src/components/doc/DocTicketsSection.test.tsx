@@ -21,7 +21,7 @@ const ticket = (id: string, title: string) => ({
   doc_id: "doc-1",
   developer: "",
   tester: "",
-  reporter: { kind: "user", login: "onik97" },
+  reporter: { kind: "user", login: "oscar" },
   created_at: "2026-08-02T12:00:00Z",
   updated_at: "2026-08-02T12:00:00Z",
 });

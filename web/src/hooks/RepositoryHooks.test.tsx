@@ -16,12 +16,12 @@ describe("useSearchRepositories", () => {
     useWorkspaceStore.getState().selectWorkspace("ws-1", "acme");
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-    renderHook(() => useSearchRepositories(" onik "), { wrapper });
+    renderHook(() => useSearchRepositories(" oscar "), { wrapper });
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(api.get).mock.calls[0]![1]).toEqual(expect.objectContaining({ params: { workspace_id: "ws-1", q: "onik" } }));
+    expect(vi.mocked(api.get).mock.calls[0]![1]).toEqual(expect.objectContaining({ params: { workspace_id: "ws-1", q: "oscar" } }));
 
     await client.refetchQueries({ queryKey: ["repositories"] });
-    expect(vi.mocked(api.get).mock.calls[1]![1]).toEqual(expect.objectContaining({ params: { workspace_id: "ws-1", q: "onik", refresh: 1 } }));
+    expect(vi.mocked(api.get).mock.calls[1]![1]).toEqual(expect.objectContaining({ params: { workspace_id: "ws-1", q: "oscar", refresh: 1 } }));
   });
 });
 

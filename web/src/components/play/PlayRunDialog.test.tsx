@@ -48,7 +48,7 @@ const memories = [
 ];
 
 const computers = [
-  { id: "c-1", name: "Onik's PC" },
+  { id: "c-1", name: "Oscar's PC" },
   { id: "c-2", name: "VPS" },
 ];
 const providers = [{ id: "claude", driver: "claudeAgent", name: "Claude", models: [{ slug: "sonnet-5", name: "Sonnet 5" }, { slug: "haiku", name: "Haiku" }] }];
@@ -279,9 +279,9 @@ describe("PlayRunDialog", () => {
       response: {
         status: 400,
         data: {
-          message: "@Agent can't use Claude on Onik's PC until its setup is done — run setup for Onik's PC in Settings → Computers.",
+          message: "@Agent can't use Claude on Oscar's PC until its setup is done — run setup for Oscar's PC in Settings → Computers.",
           code: "INVALID",
-          details: { reason: "setup_required", computer_id: "c-1", computer: "Onik's PC", provider_id: "claude", provider: "Claude" },
+          details: { reason: "setup_required", computer_id: "c-1", computer: "Oscar's PC", provider_id: "claude", provider: "Claude" },
         },
       },
     });
@@ -296,7 +296,7 @@ describe("PlayRunDialog", () => {
 
     await user.click(await screen.findByRole("button", { name: "Run Fix with AI" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("until its setup is done");
-    expect(screen.getByRole("link", { name: "Set up Onik's PC" })).toHaveAttribute("href", "/?computers=c-1&setup=c-1");
+    expect(screen.getByRole("link", { name: "Set up Oscar's PC" })).toHaveAttribute("href", "/?computers=c-1&setup=c-1");
   });
 
   it("offers no setup link for a refusal that names no computer to set up", async () => {
@@ -315,7 +315,7 @@ describe("PlayRunDialog", () => {
   it("names where a linked project runs, with the resolved model", async () => {
     mockApi(["plays:run", "tickets:write", "memories:read"]);
     renderDialog();
-    expect(await screen.findByText("Onik's PC · App")).toBeInTheDocument();
+    expect(await screen.findByText("Oscar's PC · App")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Change" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Computer" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Claude · Sonnet 5" })).toBeInTheDocument();
@@ -367,7 +367,7 @@ describe("PlayRunDialog", () => {
     const { onClose, close, reopen } = renderDialog();
 
     expect(await screen.findByText(/None of your computers has this project yet/)).toBeInTheDocument();
-    await pickOption(user, "Computer", "Onik's PC");
+    await pickOption(user, "Computer", "Oscar's PC");
     await pickOption(user, "T3 project", "App");
     await user.click(screen.getByRole("button", { name: "Run Fix with AI" }));
 
@@ -376,7 +376,7 @@ describe("PlayRunDialog", () => {
 
     close();
     reopen();
-    expect(await screen.findByText("Onik's PC · App")).toBeInTheDocument();
+    expect(await screen.findByText("Oscar's PC · App")).toBeInTheDocument();
     expect(screen.queryByText(/None of your computers has this project yet/)).not.toBeInTheDocument();
   });
 
@@ -392,7 +392,7 @@ describe("PlayRunDialog", () => {
     });
     renderDialog();
 
-    await pickOption(user, "Computer", "Onik's PC");
+    await pickOption(user, "Computer", "Oscar's PC");
     expect(await screen.findByRole("button", { name: "Clone acme/game" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create empty project" })).not.toBeInTheDocument();
   });
@@ -405,7 +405,7 @@ describe("PlayRunDialog", () => {
     vi.mocked(api.get).mockImplementation((url: string) => (url === "/api/pairing/computers/c-1/projects" ? new Promise(() => {}) : mocked(url)));
     renderDialog();
 
-    await pickOption(user, "Computer", "Onik's PC");
+    await pickOption(user, "Computer", "Oscar's PC");
     expect(await screen.findByText("Loading projects")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Run Fix with AI" })).toBeDisabled();
   });
@@ -427,7 +427,7 @@ describe("PlayRunDialog", () => {
     vi.mocked(api.get).mockImplementation((url: string) => (url === "/api/pairing/computers/c-1/projects" ? Promise.reject(new Error("offline")) : mocked(url)));
     renderDialog();
 
-    expect(await screen.findByText("Onik's PC · Unknown project")).toBeInTheDocument();
+    expect(await screen.findByText("Oscar's PC · Unknown project")).toBeInTheDocument();
     expect(screen.queryByText(/t3-app/)).not.toBeInTheDocument();
   });
 

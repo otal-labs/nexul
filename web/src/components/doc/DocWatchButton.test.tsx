@@ -25,21 +25,21 @@ beforeEach(() => {
   vi.mocked(api.delete).mockReset();
   vi.mocked(api.get).mockImplementation(async (url: string) => {
     if (url === "/api/auth/me") return { data: { user: { id: "u-nor" } } };
-    return { data: { watchers: [watcher("u-onik", "auto")], watching: false } };
+    return { data: { watchers: [watcher("u-oscar", "auto")], watching: false } };
   });
 });
 
 describe("DocWatchButton", () => {
   it("watches and stops watching for the viewer, and the count follows", async () => {
     vi.mocked(api.put).mockResolvedValue({
-      data: { watchers: [watcher("u-onik", "auto"), watcher("u-nor", "manual")], watching: true },
+      data: { watchers: [watcher("u-oscar", "auto"), watcher("u-nor", "manual")], watching: true },
     });
-    vi.mocked(api.delete).mockResolvedValue({ data: { watchers: [watcher("u-onik", "auto")], watching: false } });
+    vi.mocked(api.delete).mockResolvedValue({ data: { watchers: [watcher("u-oscar", "auto")], watching: false } });
     const user = userEvent.setup();
     renderButton();
 
     await user.click(await screen.findByRole("button", { name: "Not watching, 1 watcher" }));
-    expect(await screen.findByText("u-onik")).toBeInTheDocument();
+    expect(await screen.findByText("u-oscar")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Watch" }));
 
     expect(api.put).toHaveBeenCalledWith("/api/docs/doc-1/watchers/me");

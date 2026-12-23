@@ -35,16 +35,16 @@ vi.mock("@/api/client", async () => {
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const repos = [
-  { id: 1, owner: "onik97", name: "api", full_name: "onik97/api", default_branch: "main", html_url: "", provider: "github" },
-  { id: 2, owner: "onik97", name: "worker", full_name: "onik97/worker", default_branch: "main", html_url: "", provider: "github" },
+  { id: 1, owner: "oscar", name: "api", full_name: "oscar/api", default_branch: "main", html_url: "", provider: "github" },
+  { id: 2, owner: "oscar", name: "worker", full_name: "oscar/worker", default_branch: "main", html_url: "", provider: "github" },
 ];
 
 const repositoryRequests = () => mocks.get.mock.calls.filter(([url]) => url === "/api/repositories");
 
 // Types into the deploy search and waits out its debounce for the results.
-const search = async (user: ReturnType<typeof userEvent.setup>, text = "onik97") => {
+const search = async (user: ReturnType<typeof userEvent.setup>, text = "oscar") => {
   await user.type(await screen.findByLabelText("Search repositories"), text);
-  await screen.findByText("onik97/api");
+  await screen.findByText("oscar/api");
 };
 
 const renderStep = (onDone = vi.fn()) => {
@@ -81,14 +81,14 @@ describe("WizardRepositoryStep", () => {
     const user = userEvent.setup();
     const input = await screen.findByLabelText("Search repositories");
 
-    await user.type(input, "on");
+    await user.type(input, "os");
     expect(screen.getByText("Type at least 3 letters to search your repositories.")).toBeInTheDocument();
     expect(repositoryRequests()).toHaveLength(0);
 
-    await user.type(input, "ik97");
-    expect(await screen.findByText("onik97/api")).toBeInTheDocument();
+    await user.type(input, "car");
+    expect(await screen.findByText("oscar/api")).toBeInTheDocument();
     expect(repositoryRequests()).toHaveLength(1);
-    expect(repositoryRequests()[0]![1]).toEqual(expect.objectContaining({ params: { workspace_id: "ws-1", q: "onik97" } }));
+    expect(repositoryRequests()[0]![1]).toEqual(expect.objectContaining({ params: { workspace_id: "ws-1", q: "oscar" } }));
     expect(screen.queryByText(/Type at least 3 letters/)).not.toBeInTheDocument();
   });
 
@@ -101,7 +101,7 @@ describe("WizardRepositoryStep", () => {
 
     await search(user);
     expect(screen.getAllByRole("img", { name: "GitHub" })).toHaveLength(1);
-    expect(within(screen.getByRole("button", { name: /onik97\/api/ })).getByRole("img", { name: "GitHub" })).toBeInTheDocument();
+    expect(within(screen.getByRole("button", { name: /oscar\/api/ })).getByRole("img", { name: "GitHub" })).toBeInTheDocument();
   });
 
   it("says so when nothing matches", async () => {
@@ -126,8 +126,8 @@ describe("WizardRepositoryStep", () => {
     });
 
     await search(user);
-    await user.click(screen.getByText("onik97/worker"));
-    expect(mocks.post).toHaveBeenCalledWith("/api/repositories/scan", { owner: "onik97", name: "worker", workspace_id: "ws-1" });
+    await user.click(screen.getByText("oscar/worker"));
+    expect(mocks.post).toHaveBeenCalledWith("/api/repositories/scan", { owner: "oscar", name: "worker", workspace_id: "ws-1" });
     await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(useProjectWizardStore.getState().candidate?.name).toBe("api");
   });
@@ -147,7 +147,7 @@ describe("WizardRepositoryStep", () => {
     });
 
     await search(user);
-    await user.click(screen.getByText("onik97/api"));
+    await user.click(screen.getByText("oscar/api"));
     expect(await screen.findByText("compose.yaml · web, worker")).toBeInTheDocument();
     expect(onDone).not.toHaveBeenCalled();
 
@@ -163,7 +163,7 @@ describe("WizardRepositoryStep", () => {
     const onDone = renderStep();
     const user = userEvent.setup();
 
-    expect(await screen.findByText("onik97/api")).toBeInTheDocument();
+    expect(await screen.findByText("oscar/api")).toBeInTheDocument();
     expect(repositoryRequests()).toHaveLength(0);
     expect(mocks.post).not.toHaveBeenCalled();
 
@@ -177,7 +177,7 @@ describe("WizardRepositoryStep", () => {
     setScanResult({ default_branch: "main", candidates: [], env_keys: [] });
     renderStep();
 
-    expect(await screen.findByText("onik97/worker")).toBeInTheDocument();
+    expect(await screen.findByText("oscar/worker")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue manually" })).toBeInTheDocument();
   });
 
@@ -229,7 +229,7 @@ describe("WizardRepositoryStep", () => {
     renderStep();
     const user = userEvent.setup();
 
-    await user.type(await screen.findByLabelText("Search repositories"), "onik97");
+    await user.type(await screen.findByLabelText("Search repositories"), "oscar");
     expect(await screen.findByText("Reconnect GitHub to see your repositories")).toBeInTheDocument();
     expect(screen.queryByText("Couldn't load repositories.")).not.toBeInTheDocument();
   });
@@ -242,7 +242,7 @@ describe("WizardRepositoryStep", () => {
     );
 
     await search(user);
-    await user.click(screen.getByText("onik97/api"));
+    await user.click(screen.getByText("oscar/api"));
     expect(await screen.findByText("The GitHub App isn't installed on this repository")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /install the github app/i })).toHaveAttribute(
       "href",
@@ -256,7 +256,7 @@ describe("WizardRepositoryStep", () => {
     mocks.post.mockResolvedValue({ data: { default_branch: "main", candidates: [], env_keys: [] } });
 
     await search(user);
-    await user.click(screen.getByText("onik97/api"));
+    await user.click(screen.getByText("oscar/api"));
     expect(await screen.findByText("Nothing to deploy found")).toBeInTheDocument();
     expect(onDone).not.toHaveBeenCalled();
 
@@ -296,7 +296,7 @@ describe("WizardRepositoryStep tests question", () => {
 
     await user.click(await screen.findByRole("radio", { name: "The same repository" }));
     await search(user);
-    await user.click(screen.getByText("onik97/api"));
+    await user.click(screen.getByText("oscar/api"));
     expect(onDone).not.toHaveBeenCalled();
     await user.click(await screen.findByRole("button", { name: "Deploy it" }));
 
@@ -310,17 +310,17 @@ describe("WizardRepositoryStep tests question", () => {
     scanFinds();
 
     await user.click(await screen.findByRole("radio", { name: "A separate one" }));
-    await user.type(await screen.findByLabelText("Search tests repositories"), "onik97");
-    await user.click(await screen.findByRole("button", { name: /onik97\/worker/ }));
+    await user.type(await screen.findByLabelText("Search tests repositories"), "oscar");
+    await user.click(await screen.findByRole("button", { name: /oscar\/worker/ }));
     expect(screen.queryByLabelText("Search tests repositories")).not.toBeInTheDocument();
 
     await search(user);
-    expect(screen.queryByRole("button", { name: /onik97\/worker/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /onik97\/api/ }));
+    expect(screen.queryByRole("button", { name: /oscar\/worker/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /oscar\/api/ }));
     await user.click(await screen.findByRole("button", { name: "Deploy it" }));
     await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(mocks.post).toHaveBeenCalledWith("/api/projects/p-1/repos", {
-      owner: "onik97",
+      owner: "oscar",
       name: "worker",
       connector_id: "github",
       role: "tests",
@@ -333,17 +333,17 @@ describe("WizardRepositoryStep tests question", () => {
       Promise.resolve(
         url === "/api/repositories"
           ? { data: { repositories: repos } }
-          : { data: [{ owner: "onik97", name: "api", full_name: "onik97/api", connector_id: "github", role: "app" }] },
+          : { data: [{ owner: "oscar", name: "api", full_name: "oscar/api", connector_id: "github", role: "app" }] },
       ),
     );
     renderStep();
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole("radio", { name: "A separate one" }));
-    await user.type(await screen.findByLabelText("Search tests repositories"), "onik97");
+    await user.type(await screen.findByLabelText("Search tests repositories"), "oscar");
 
-    expect(await screen.findByRole("button", { name: /onik97\/worker/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /onik97\/api/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /oscar\/worker/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /oscar\/api/ })).not.toBeInTheDocument();
   });
 
   it("stays on the step when the answer cannot be saved", async () => {
@@ -354,7 +354,7 @@ describe("WizardRepositoryStep tests question", () => {
 
     await user.click(await screen.findByRole("radio", { name: "The same repository" }));
     await search(user);
-    await user.click(screen.getByText("onik97/api"));
+    await user.click(screen.getByText("oscar/api"));
     await user.click(await screen.findByRole("button", { name: "Deploy it" }));
 
     await vi.waitFor(() => expect(mocks.put).toHaveBeenCalled());
@@ -367,7 +367,7 @@ describe("WizardRepositoryStep tests question", () => {
     scanFinds();
 
     await search(user);
-    await user.click(screen.getByText("onik97/api"));
+    await user.click(screen.getByText("oscar/api"));
     await user.click(await screen.findByRole("button", { name: "Deploy it" }));
 
     await vi.waitFor(() => expect(onDone).toHaveBeenCalled());

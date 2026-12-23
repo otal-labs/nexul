@@ -103,7 +103,7 @@ describe("deriveDeployProgress", () => {
 
   it("derives two steps for an image-only deploy", () => {
     const lines = [line(1, 2, "deploy")];
-    const progress = deriveDeployProgress(deploy({ kind: "deploy", image: "ghcr.io/onik/api:v1" }), lines, at(10));
+    const progress = deriveDeployProgress(deploy({ kind: "deploy", image: "ghcr.io/oscar/api:v1" }), lines, at(10));
     expect(progress.title).toBe("Deploying");
     expect(progress.steps.map((s) => [s.key, s.state, formatStepDuration(s.durationMs)])).toEqual([
       ["wait", "done", "2s"],

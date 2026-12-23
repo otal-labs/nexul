@@ -56,12 +56,12 @@ func TestCollabReset_ServerWriteWinsOverLiveSession(t *testing.T) {
 	t.Parallel()
 	svc, store := newWired(t)
 	seedMentionPeople(t, store)
-	doc, err := svc.docsSvc.Create(as("u-onik"), "project-general", "Plan", paragraphBody("first draft"))
+	doc, err := svc.docsSvc.Create(as("u-oscar"), "project-general", "Plan", paragraphBody("first draft"))
 	require.NoError(t, err)
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /ws/collab/{id}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		svc.collabHub.ServeHTTP(w, r.WithContext(identity.WithActor(r.Context(), identity.Actor{ID: "u-onik"})))
+		svc.collabHub.ServeHTTP(w, r.WithContext(identity.WithActor(r.Context(), identity.Actor{ID: "u-oscar"})))
 	}))
 	srv := httptest.NewServer(opensockettest.Hold(mux))
 	t.Cleanup(srv.Close)
@@ -78,7 +78,7 @@ func TestCollabReset_ServerWriteWinsOverLiveSession(t *testing.T) {
 	sendCollab(t, editor, collab.ClientMsg{Type: "commit", Update: "c25hcA==", BaseSeq: relayed.Seq, Body: paragraphBody("browser edit")})
 	require.Equal(t, "commit", readCollab(t, viewer).Type)
 
-	_, err = svc.docsSvc.Update(as("u-onik"), doc.ID, "Plan", paragraphBody("agent rewrite"))
+	_, err = svc.docsSvc.Update(as("u-oscar"), doc.ID, "Plan", paragraphBody("agent rewrite"))
 	require.NoError(t, err)
 
 	sendCollab(t, editor, collab.ClientMsg{Type: "commit", Update: "c3RhbGU=", BaseSeq: relayed.Seq, Body: paragraphBody("stale browser edit")})
@@ -90,7 +90,7 @@ func TestCollabReset_ServerWriteWinsOverLiveSession(t *testing.T) {
 	}
 	assert.Equal(t, []string{"reset"}, seen, "the viewer hears the reset and never a relay of the stale commit")
 
-	saved, err := svc.docsSvc.Get(as("u-onik"), doc.ID)
+	saved, err := svc.docsSvc.Get(as("u-oscar"), doc.ID)
 	require.NoError(t, err)
 	require.Contains(t, saved.Body, "agent rewrite")
 
@@ -103,7 +103,7 @@ func TestCollabReset_ServerWriteWinsOverLiveSession(t *testing.T) {
 	sendCollab(t, late, collab.ClientMsg{Type: "commit", Update: "bmV3", BaseSeq: init.Seq, Body: paragraphBody("edit after the write")})
 	for readCollab(t, viewer).Type != "commit" {
 	}
-	saved, err = svc.docsSvc.Get(as("u-onik"), doc.ID)
+	saved, err = svc.docsSvc.Get(as("u-oscar"), doc.ID)
 	require.NoError(t, err)
 	assert.Contains(t, saved.Body, "edit after the write", "a commit based on the post-reset state still saves")
 }
@@ -114,12 +114,12 @@ func TestCollabReset_SavesTheOpenSittingBeforeTheServerWrite(t *testing.T) {
 	t.Parallel()
 	svc, store := newWired(t)
 	seedMentionPeople(t, store)
-	doc, err := svc.docsSvc.Create(as("u-onik"), "project-general", "Plan", paragraphBody("first draft"))
+	doc, err := svc.docsSvc.Create(as("u-oscar"), "project-general", "Plan", paragraphBody("first draft"))
 	require.NoError(t, err)
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /ws/collab/{id}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		svc.collabHub.ServeHTTP(w, r.WithContext(identity.WithActor(r.Context(), identity.Actor{ID: "u-onik"})))
+		svc.collabHub.ServeHTTP(w, r.WithContext(identity.WithActor(r.Context(), identity.Actor{ID: "u-oscar"})))
 	}))
 	srv := httptest.NewServer(opensockettest.Hold(mux))
 	t.Cleanup(srv.Close)
@@ -133,17 +133,17 @@ func TestCollabReset_SavesTheOpenSittingBeforeTheServerWrite(t *testing.T) {
 	sendCollab(t, editor, collab.ClientMsg{Type: "commit", Update: "c25hcA==", BaseSeq: relayed.Seq, Body: paragraphBody("browser edit")})
 	require.Equal(t, "commit", readCollab(t, viewer).Type)
 
-	_, err = svc.docsSvc.Update(as("u-onik"), doc.ID, "Plan", paragraphBody("agent rewrite"))
+	_, err = svc.docsSvc.Update(as("u-oscar"), doc.ID, "Plan", paragraphBody("agent rewrite"))
 	require.NoError(t, err)
 
-	hist, err := svc.docsSvc.History(as("u-onik"), doc.ID)
+	hist, err := svc.docsSvc.History(as("u-oscar"), doc.ID)
 	require.NoError(t, err)
 	require.Len(t, hist.Versions, 3)
-	assert.Equal(t, []string{"u-onik"}, hist.Versions[1].EditorIDs)
-	sitting, err := svc.docsSvc.GetVersion(as("u-onik"), doc.ID, hist.Versions[1].Version)
+	assert.Equal(t, []string{"u-oscar"}, hist.Versions[1].EditorIDs)
+	sitting, err := svc.docsSvc.GetVersion(as("u-oscar"), doc.ID, hist.Versions[1].Version)
 	require.NoError(t, err)
 	assert.Contains(t, sitting.Body, "browser edit", "the version below the save holds what the editor typed")
-	save, err := svc.docsSvc.GetVersion(as("u-onik"), doc.ID, hist.Versions[0].Version)
+	save, err := svc.docsSvc.GetVersion(as("u-oscar"), doc.ID, hist.Versions[0].Version)
 	require.NoError(t, err)
 	assert.Contains(t, save.Body, "agent rewrite")
 }

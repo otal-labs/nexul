@@ -11,7 +11,7 @@ import (
 func TestMigration0049_ReadNotificationsCountFromCreation_UnreadStayUnread(t *testing.T) {
 	db := migrateBefore(t, "0049")
 	_, err := db.Exec(`
-INSERT INTO users (id, login, created_at, updated_at) VALUES ('u1', 'onik97', 0, 0);
+INSERT INTO users (id, login, created_at, updated_at) VALUES ('u1', 'oscar97', 0, 0);
 INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, created_at) VALUES
     ('n-read', 'u1', 'workspace-default', 'doc.updated', 'doc', 'd-1', 'Spec', 1, 1000),
     ('n-unread', 'u1', 'workspace-default', 'doc.updated', 'doc', 'd-2', 'Plan', 0, 2000);

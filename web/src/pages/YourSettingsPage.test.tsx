@@ -21,7 +21,7 @@ vi.mock("@/api/client", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const me = {
-  user: { id: "u1", login: "onik97", name: "Onik", avatar_url: "", display_name: "Onik N" },
+  user: { id: "u1", login: "oscar", name: "Oscar", avatar_url: "", display_name: "Oscar N" },
 };
 
 const patList = (tokens: unknown[]) => ({ tokens });
@@ -63,7 +63,7 @@ describe("YourSettingsPage", () => {
     renderPage();
     expect(await screen.findByRole("heading", { level: 1, name: "Profile" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
-    expect(await screen.findByLabelText("Display name")).toHaveValue("Onik N");
+    expect(await screen.findByLabelText("Display name")).toHaveValue("Oscar N");
     expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Security" })).toHaveAttribute("href", "/settings/security");
   });

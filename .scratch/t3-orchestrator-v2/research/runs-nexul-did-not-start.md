@@ -121,4 +121,4 @@ They are open-ended or not Nexul's, and none of them links back to S.
 - Not verified live: whether delegated_task.completion-delivery.dispose and delegated_task.wake-policy, which are in the public OrchestrationV2Command union, are accepted from a paired WS client without extra authorization.
 - Whether the pendingBackgroundTasks roster on provider-thread.updated is complete enough for follow-through for Codex, OpenCode2 and Pi native background work, or only for Claude SDK tasks (ProviderContinuationService and the Codex adapter offer continuations at CodexAdapterV2.ts:4240; not traced per provider).
 - Exact steering behaviour when a delegated 'always' wake targets a Cursor or ACP session (no active steering): presumably it stays queue_after_active, but this was not traced end to end.
-- Product decision still for Onik: the follow-through cap (60 min suggested) and whether a timed-out follow-through posts a 'still running in T3 Code' note or a later second reply.
+- Product decision still for the owner: the follow-through cap (60 min suggested) and whether a timed-out follow-through posts a 'still running in T3 Code' note or a later second reply.

@@ -101,7 +101,7 @@ const run = (id: string) => ({
 const LANE = "/api/tickets/lanes?workspace_id=ws-1&lane=needs_you&limit=5";
 
 const responses: Record<string, unknown> = {
-  "/api/auth/me": { user: { id: "me", login: "onik97", name: "Onik" } },
+  "/api/auth/me": { user: { id: "me", login: "oscar", name: "Oscar" } },
   "/api/workspaces": [{ id: "ws-1", name: "Acme", slug: "acme" }],
   "/api/workspaces/ws-1/me": {
     role_name: "Member",
@@ -113,7 +113,7 @@ const responses: Record<string, unknown> = {
     people: [
       { user_id: "ana", login: "ana", display_name: "Ana", avatar_url: "" },
       { user_id: "bo", login: "bo", display_name: "Bo", avatar_url: "" },
-      { user_id: "me", login: "onik97", display_name: "Onik", avatar_url: "" },
+      { user_id: "me", login: "oscar", display_name: "Oscar", avatar_url: "" },
     ],
   },
   "/api/notifications?workspace_id=ws-1": [

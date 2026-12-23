@@ -12,7 +12,7 @@ import (
 
 func TestMigration0045_ChannelNamesFromBeforeItCollideCaseInsensitively(t *testing.T) {
 	db := migrateBefore(t, "0045")
-	_, err := db.Exec(`INSERT INTO users (id, login, created_at, updated_at) VALUES ('u1', 'onik97', 1, 1);
+	_, err := db.Exec(`INSERT INTO users (id, login, created_at, updated_at) VALUES ('u1', 'oscar97', 1, 1);
 INSERT INTO conversations (id, workspace_id, kind, name, created_by, created_at, updated_at) VALUES ('c-old', 'workspace-default', 'channel', 'general', 'u1', 1, 1)`)
 	require.NoError(t, err)
 

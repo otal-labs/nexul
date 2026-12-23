@@ -125,10 +125,10 @@ describe("segmentTranscript", () => {
   });
 
   it("a note closes the turn, hands its closing text over as the reply, and stands on its own", () => {
-    const segments = segmentTranscript(trail, [act("Read"), say("bye"), { kind: "note", summary: "Run stopped by onik.", at: "" }], "interrupted", null);
+    const segments = segmentTranscript(trail, [act("Read"), say("bye"), { kind: "note", summary: "Run stopped by oscar.", at: "" }], "interrupted", null);
     expect(segments.map((s) => s.kind)).toEqual(["user", "turn", "reply", "note"]);
     expect(segments[2]).toMatchObject({ entry: say("bye") });
-    expect(segments[3]).toMatchObject({ text: "Run stopped by onik." });
+    expect(segments[3]).toMatchObject({ text: "Run stopped by oscar." });
   });
 
   it("the first turn's clock runs from the run's start to its end", () => {

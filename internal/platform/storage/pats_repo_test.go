@@ -30,7 +30,7 @@ func newPATRecord(userID, name, hash, id string, createdAt time.Time) *auth.Pers
 func TestPATsRepo_CreateAndGetByHash(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	_, _, err := s.Users.UpsertUser(context.Background(), newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(context.Background(), newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	ctx := context.Background()
 
@@ -50,7 +50,7 @@ func TestPATsRepo_CreateAndGetByHash(t *testing.T) {
 func TestPATsRepo_Create_DuplicateHashConflicts(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	_, _, err := s.Users.UpsertUser(context.Background(), newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(context.Background(), newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	_, _, err = s.Users.UpsertUser(context.Background(), newTestUser("u2", "43", "bob"))
 	require.NoError(t, err)
@@ -64,7 +64,7 @@ func TestPATsRepo_Create_DuplicateHashConflicts(t *testing.T) {
 func TestPATsRepo_ListByUser(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	_, _, err := s.Users.UpsertUser(context.Background(), newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(context.Background(), newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	_, _, err = s.Users.UpsertUser(context.Background(), newTestUser("other", "43", "bob"))
 	require.NoError(t, err)
@@ -92,7 +92,7 @@ func TestPATsRepo_ListByUser(t *testing.T) {
 func TestPATsRepo_Revoke(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	_, _, err := s.Users.UpsertUser(context.Background(), newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(context.Background(), newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	_, _, err = s.Users.UpsertUser(context.Background(), newTestUser("u2", "43", "bob"))
 	require.NoError(t, err)
@@ -121,7 +121,7 @@ func TestPATsRepo_Revoke(t *testing.T) {
 func TestPATsRepo_TouchLastUsed(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	_, _, err := s.Users.UpsertUser(context.Background(), newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(context.Background(), newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	ctx := context.Background()
 

@@ -581,7 +581,7 @@ func TestHandleMemoryUpdated(t *testing.T) {
 
 	t.Run("skips a member who may not read memories in the memory's project", func(t *testing.T) {
 		repo := newFakeNotifRepo()
-		users := newFakeNotifUsers(notifUser("u1", "onik97"), notifUser("u2", "alice"))
+		users := newFakeNotifUsers(notifUser("u1", "oscar97"), notifUser("u2", "alice"))
 		members := &fakeMemberStore{byWorkspace: map[string][]string{"ws-1": {"u1", "u2"}}}
 		access := &fakeAccessChecker{denyInProject: map[string]bool{"u2:p-2": true}}
 		s := newTestNotifServiceWith(repo, users, members, access)
@@ -597,7 +597,7 @@ func TestHandleMemoryUpdated(t *testing.T) {
 
 	t.Run("fans out to every member with memories:read, excluding the author", func(t *testing.T) {
 		repo := newFakeNotifRepo()
-		users := newFakeNotifUsers(notifUser("u1", "onik97"), notifUser("u2", "alice"), notifUser("u3", "bob"))
+		users := newFakeNotifUsers(notifUser("u1", "oscar97"), notifUser("u2", "alice"), notifUser("u3", "bob"))
 		members := &fakeMemberStore{byWorkspace: map[string][]string{"ws-1": {"u1", "u2", "u3"}}}
 		access := &fakeAccessChecker{denyUserIDs: map[string]bool{"u3": true}}
 		s := newTestNotifServiceWith(repo, users, members, access)
@@ -613,13 +613,13 @@ func TestHandleMemoryUpdated(t *testing.T) {
 		assert.Equal(t, []NotificationPushItem{{ID: n.ID, UserID: "u2", WorkspaceID: "ws-1"}}, repo.pushItems(), "the push request names the memory's workspace")
 		assert.Contains(t, n.SubjectTitle, "Deploy quirks")
 		assert.Contains(t, n.SubjectTitle, "v3")
-		assert.Contains(t, n.SubjectTitle, "onik97") // the author's login, resolved from their id
-		assert.Empty(t, repo.notifsFor("u3"))        // denied memories:read
+		assert.Contains(t, n.SubjectTitle, "oscar97") // the author's login, resolved from their id
+		assert.Empty(t, repo.notifsFor("u3"))         // denied memories:read
 	})
 
 	t.Run("author_via mcp is attributed to the Agent", func(t *testing.T) {
 		repo := newFakeNotifRepo()
-		users := newFakeNotifUsers(notifUser("u1", "onik97"), notifUser("u2", "alice"))
+		users := newFakeNotifUsers(notifUser("u1", "oscar97"), notifUser("u2", "alice"))
 		members := &fakeMemberStore{byWorkspace: map[string][]string{"ws-1": {"u1", "u2"}}}
 		s := newTestNotifServiceWith(repo, users, members, &fakeAccessChecker{})
 		mcpPayload := map[string]any{
@@ -628,7 +628,7 @@ func TestHandleMemoryUpdated(t *testing.T) {
 		}
 		require.NoError(t, HandleMemoryUpdated(context.Background(), s, notifEvFor(t, "memory.updated", mcpPayload)))
 		require.Len(t, repo.notifsFor("u2"), 1)
-		assert.Contains(t, repo.notifsFor("u2")[0].SubjectTitle, "Agent via onik97")
+		assert.Contains(t, repo.notifsFor("u2")[0].SubjectTitle, "Agent via oscar97")
 	})
 
 	t.Run("no members or access gate wired is a no-op, not a panic", func(t *testing.T) {
@@ -673,34 +673,34 @@ func TestHandleTicketCreated(t *testing.T) {
 	})
 	t.Run("an imported ticket tells nobody", func(t *testing.T) {
 		repo := newFakeNotifRepo()
-		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "onik97")))
+		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "oscar97")))
 		payload := map[string]any{"ticket": map[string]any{
-			"id": "t-1", "body": "@onik97 please triage", "developer": "onik97", "reporter": map[string]any{"kind": "import", "source": "github"},
+			"id": "t-1", "body": "@oscar97 please triage", "developer": "oscar97", "reporter": map[string]any{"kind": "import", "source": "github"},
 		}}
 		require.NoError(t, HandleTicketCreated(context.Background(), s, notifEvFor(t, "ticket.created", payload)))
 		assert.Empty(t, repo.notifsFor("u1"))
 	})
 	t.Run("fans out to developer and mentions", func(t *testing.T) {
 		repo := newFakeNotifRepo()
-		users := newFakeNotifUsers(notifUser("u1", "onik97"), notifUser("u2", "alice"), notifUser("u3", "lena"))
+		users := newFakeNotifUsers(notifUser("u1", "oscar97"), notifUser("u2", "alice"), notifUser("u3", "lena"))
 		s := newTestNotifService(repo, users)
 		payload := map[string]any{
 			"ticket": map[string]any{
-				"id": "t-1", "title": "Fix @alice bug", "body": "@onik97 please triage", "developer": "onik97", "tester": "lena",
+				"id": "t-1", "title": "Fix @alice bug", "body": "@oscar97 please triage", "developer": "oscar97", "tester": "lena",
 			},
 		}
 		require.NoError(t, HandleTicketCreated(context.Background(), s, notifEvFor(t, "ticket.created", payload)))
 
-		onik := repo.notifsFor("u1")
+		oscar := repo.notifsFor("u1")
 		require.Len(t, repo.notifsFor("u3"), 1)
 		assert.Equal(t, KindTicketAssigned, repo.notifsFor("u3")[0].Kind)
-		require.Len(t, onik, 1)
-		assert.Equal(t, KindTicketAssigned, onik[0].Kind)
-		assert.Equal(t, SubjectTicket, onik[0].SubjectType)
-		assert.Equal(t, "t-1", onik[0].SubjectID)
-		assert.Equal(t, "Fix @alice bug", onik[0].SubjectTitle)
-		assert.False(t, onik[0].Read)
-		assert.Equal(t, notifFixedNow, onik[0].CreatedAt)
+		require.Len(t, oscar, 1)
+		assert.Equal(t, KindTicketAssigned, oscar[0].Kind)
+		assert.Equal(t, SubjectTicket, oscar[0].SubjectType)
+		assert.Equal(t, "t-1", oscar[0].SubjectID)
+		assert.Equal(t, "Fix @alice bug", oscar[0].SubjectTitle)
+		assert.False(t, oscar[0].Read)
+		assert.Equal(t, notifFixedNow, oscar[0].CreatedAt)
 
 		alice := repo.notifsFor("u2")
 		require.Len(t, alice, 1)
@@ -712,7 +712,7 @@ func TestHandleTicketCreated(t *testing.T) {
 	})
 	t.Run("a developer and tester with ids are notified by id, whatever their login reads", func(t *testing.T) {
 		repo := newFakeNotifRepo()
-		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "onik97")))
+		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "oscar97")))
 		payload := map[string]any{
 			"ticket": map[string]any{"id": "t-1", "title": "Fix", "developer": "old-login", "developer_id": "u1", "tester": "lena", "tester_id": "u3"},
 		}
@@ -722,7 +722,7 @@ func TestHandleTicketCreated(t *testing.T) {
 	})
 	t.Run("unknown people and mentions are skipped", func(t *testing.T) {
 		repo := newFakeNotifRepo()
-		users := newFakeNotifUsers(notifUser("u1", "onik97"))
+		users := newFakeNotifUsers(notifUser("u1", "oscar97"))
 		s := newTestNotifService(repo, users)
 		payload := map[string]any{
 			"ticket": map[string]any{"id": "t-1", "title": "@ghost bug", "body": "@nobody", "developer": "ghost", "tester": "phantom"},
@@ -733,7 +733,7 @@ func TestHandleTicketCreated(t *testing.T) {
 	})
 	t.Run("no recipients is a no-op", func(t *testing.T) {
 		repo := newFakeNotifRepo()
-		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "onik97")))
+		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "oscar97")))
 		payload := map[string]any{"ticket": map[string]any{"id": "t-1", "title": "no recipients", "body": ""}}
 		require.NoError(t, HandleTicketCreated(context.Background(), s, notifEvFor(t, "ticket.created", payload)))
 		assert.Empty(t, repo.notifsFor("u1"))
@@ -741,8 +741,8 @@ func TestHandleTicketCreated(t *testing.T) {
 	t.Run("repo failure propagates as retryable", func(t *testing.T) {
 		repo := newFakeNotifRepo()
 		repo.createErr = errors.New("db down")
-		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "onik97")))
-		payload := map[string]any{"ticket": map[string]any{"id": "t-1", "developer": "onik97"}}
+		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "oscar97")))
+		payload := map[string]any{"ticket": map[string]any{"id": "t-1", "developer": "oscar97"}}
 		err := HandleTicketCreated(context.Background(), s, notifEvFor(t, "ticket.created", payload))
 		require.Error(t, err)
 		assert.ErrorIs(t, err, repo.createErr)
@@ -782,10 +782,10 @@ func TestHandleTicketPersonChanged(t *testing.T) {
 func TestHandleTicketStatusChanged(t *testing.T) {
 	t.Run("fans out to developer and mentions", func(t *testing.T) {
 		repo := newFakeNotifRepo()
-		users := newFakeNotifUsers(notifUser("u1", "onik97"), notifUser("u2", "alice"))
+		users := newFakeNotifUsers(notifUser("u1", "oscar97"), notifUser("u2", "alice"))
 		s := newTestNotifService(repo, users)
 		payload := map[string]any{
-			"ticket": map[string]any{"id": "t-1", "title": "Fix @alice", "developer": "onik97"},
+			"ticket": map[string]any{"id": "t-1", "title": "Fix @alice", "developer": "oscar97"},
 		}
 		require.NoError(t, HandleTicketStatusChanged(context.Background(), s, notifEvFor(t, "ticket.status_changed", payload)))
 		require.Len(t, repo.notifsFor("u1"), 1)
@@ -795,10 +795,10 @@ func TestHandleTicketStatusChanged(t *testing.T) {
 	})
 	t.Run("mention matching the developer or tester is not duplicated", func(t *testing.T) {
 		repo := newFakeNotifRepo()
-		users := newFakeNotifUsers(notifUser("u1", "onik97"), notifUser("u2", "alice"))
+		users := newFakeNotifUsers(notifUser("u1", "oscar97"), notifUser("u2", "alice"))
 		s := newTestNotifService(repo, users)
 		payload := map[string]any{
-			"ticket": map[string]any{"id": "t-1", "title": "@onik97 @alice fix", "developer": "onik97", "tester": "alice"},
+			"ticket": map[string]any{"id": "t-1", "title": "@oscar97 @alice fix", "developer": "oscar97", "tester": "alice"},
 		}
 		require.NoError(t, HandleTicketStatusChanged(context.Background(), s, notifEvFor(t, "ticket.status_changed", payload)))
 		require.Len(t, repo.notifsFor("u1"), 1)
@@ -806,7 +806,7 @@ func TestHandleTicketStatusChanged(t *testing.T) {
 	})
 	t.Run("no people and no mentions is a no-op", func(t *testing.T) {
 		repo := newFakeNotifRepo()
-		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "onik97")))
+		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "oscar97")))
 		payload := map[string]any{"ticket": map[string]any{"id": "t-1", "title": "x"}}
 		require.NoError(t, HandleTicketStatusChanged(context.Background(), s, notifEvFor(t, "ticket.status_changed", payload)))
 		assert.Empty(t, repo.notifsFor("u1"))
@@ -827,7 +827,7 @@ func (f *fakeDocWatchers) ListDocWatcherIDs(_ context.Context, docID string) ([]
 // over real storage in server/cmd's doc watcher tests.
 func TestHandleDocCreatedAndUpdated(t *testing.T) {
 	docPayload := map[string]any{"doc": map[string]any{"id": "d-1", "title": "Spec", "project_id": "p-1"}}
-	users := func() *fakeNotifUsers { return newFakeNotifUsers(notifUser("u1", "onik97"), notifUser("u2", "alice")) }
+	users := func() *fakeNotifUsers { return newFakeNotifUsers(notifUser("u1", "oscar97"), notifUser("u2", "alice")) }
 	wsMembers := func() *fakeMemberStore {
 		return &fakeMemberStore{byWorkspace: map[string][]string{"ws-1": {"u1", "u2"}}}
 	}
@@ -875,16 +875,16 @@ func TestFanOut_StampsTheSubjectsWorkspace(t *testing.T) {
 	t.Run("project lookup failure propagates so the bus retries", func(t *testing.T) {
 		repo := newFakeNotifRepo()
 		lookupErr := errors.New("db down")
-		s := NewNotificationService(repo, newFakeNotifUsers(notifUser("u1", "onik97")), &fakeMemberStore{}, &fakeAccessChecker{}, &fakeProjects{err: lookupErr})
-		payload := map[string]any{"ticket": map[string]any{"id": "t-1", "project_id": "p-1", "developer": "onik97"}}
+		s := NewNotificationService(repo, newFakeNotifUsers(notifUser("u1", "oscar97")), &fakeMemberStore{}, &fakeAccessChecker{}, &fakeProjects{err: lookupErr})
+		payload := map[string]any{"ticket": map[string]any{"id": "t-1", "project_id": "p-1", "developer": "oscar97"}}
 		err := HandleTicketCreated(context.Background(), s, notifEvFor(t, "ticket.created", payload))
 		require.ErrorIs(t, err, lookupErr)
 		assert.Empty(t, repo.notifsFor("u1"))
 	})
 	t.Run("a project deleted since the event leaves the notification unscoped", func(t *testing.T) {
 		repo := newFakeNotifRepo()
-		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "onik97")))
-		payload := map[string]any{"ticket": map[string]any{"id": "t-1", "project_id": "p-gone", "developer": "onik97"}}
+		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "oscar97")))
+		payload := map[string]any{"ticket": map[string]any{"id": "t-1", "project_id": "p-gone", "developer": "oscar97"}}
 		require.NoError(t, HandleTicketCreated(context.Background(), s, notifEvFor(t, "ticket.created", payload)))
 		require.Len(t, repo.notifsFor("u1"), 1)
 		assert.Empty(t, repo.notifsFor("u1")[0].WorkspaceID)
@@ -918,10 +918,10 @@ func TestFanOut_StampsTheSubjectsWorkspace(t *testing.T) {
 }
 
 func TestFanOut_TheActorIsNeverNotifiedOfTheirOwnAction(t *testing.T) {
-	ticket := map[string]any{"id": "t-1", "project_id": "p-1", "title": "Fix @alice", "developer": "onik97", "tester": "alice"}
+	ticket := map[string]any{"id": "t-1", "project_id": "p-1", "title": "Fix @alice", "developer": "oscar97", "tester": "alice"}
 	doc := map[string]any{"id": "d-1", "title": "Spec", "project_id": "p-1"}
 	selfFiled := maps.Clone(ticket)
-	selfFiled["reporter"] = map[string]any{"kind": "user", "login": "onik97"}
+	selfFiled["reporter"] = map[string]any{"kind": "user", "login": "oscar97"}
 	tests := []struct {
 		name   string
 		handle func(context.Context, *NotificationService, eventbus.Event) error
@@ -938,7 +938,7 @@ func TestFanOut_TheActorIsNeverNotifiedOfTheirOwnAction(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := newFakeNotifRepo()
 			members := &fakeMemberStore{byWorkspace: map[string][]string{"ws-1": {"u1", "u2"}}}
-			s := newTestNotifServiceWith(repo, newFakeNotifUsers(notifUser("u1", "onik97"), notifUser("u2", "alice")), members, &fakeAccessChecker{}).
+			s := newTestNotifServiceWith(repo, newFakeNotifUsers(notifUser("u1", "oscar97"), notifUser("u2", "alice")), members, &fakeAccessChecker{}).
 				WithDocWatchers(&fakeDocWatchers{byDoc: map[string][]string{"d-1": {"u1", "u2"}}})
 			require.NoError(t, tt.handle(context.Background(), s, notifEvFor(t, tt.topic, tt.body)))
 			assert.Empty(t, repo.notifsFor("u1"), "the actor is not notified")
@@ -957,8 +957,8 @@ func TestExtractMentions(t *testing.T) {
 		want []string
 	}{
 		{"no mentions", "no tokens here", nil},
-		{"single mention", "assign to @onik97", []string{"onik97"}},
-		{"case-insensitive dedupe", "@Onik97 and @onik97", []string{"onik97"}},
+		{"single mention", "assign to @oscar97", []string{"oscar97"}},
+		{"case-insensitive dedupe", "@Oscar97 and @oscar97", []string{"oscar97"}},
 		{"username with hyphen", "cc @jane-doe", []string{"jane-doe"}},
 		{"username with underscore, as chat reads it", "cc @jane_doe and @jane", []string{"jane_doe", "jane"}},
 		{"no leading dash, trailing dash trimmed", "see @-x and @a-", []string{"a"}},
@@ -997,7 +997,7 @@ func TestHandlePlayRunFinished(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := newFakeNotifRepo()
-			s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "onik97"), notifUser("u2", "alice")))
+			s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "oscar97"), notifUser("u2", "alice")))
 
 			require.NoError(t, HandlePlayRunFinished(context.Background(), s, notifEvFor(t, "play.run_finished", payload(tt.targetType, tt.outcome, tt.stalled))))
 
@@ -1027,7 +1027,7 @@ func TestHandlePlayRunResumed(t *testing.T) {
 	}
 	setup := func(t *testing.T, ended string, stalled ...bool) (*fakeNotifRepo, *NotificationService) {
 		repo := newFakeNotifRepo()
-		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "onik97")))
+		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "oscar97")))
 		p := payload(ended)
 		p["stalled"] = len(stalled) > 0
 		require.NoError(t, HandlePlayRunFinished(context.Background(), s, notifEvFor(t, "play.run_finished", p)))
@@ -1072,7 +1072,7 @@ func TestHandlePlayRunResumed(t *testing.T) {
 
 func TestHandlePlayRunWaiting(t *testing.T) {
 	repo := newFakeNotifRepo()
-	s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "onik97"), notifUser("u2", "alice")))
+	s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "oscar97"), notifUser("u2", "alice")))
 	payload := map[string]any{
 		"trail_id": "tr-1", "play_id": "play-1", "play_label": "Fix with AI", "target_type": "ticket",
 		"target_id": "t-1", "target_title": "NEX-12", "starter_id": "u1", "via": "web",
@@ -1155,7 +1155,7 @@ func TestHandleDocClarificationNotices(t *testing.T) {
 		return out
 	}
 	users := func() *fakeNotifUsers {
-		return newFakeNotifUsers(notifUser("u1", "onik97"), notifUser("u2", "alice"), notifUser("u3", "bob"))
+		return newFakeNotifUsers(notifUser("u1", "oscar97"), notifUser("u2", "alice"), notifUser("u3", "bob"))
 	}
 	service := func(repo *fakeNotifRepo, access *fakeAccessChecker, watching ...string) *NotificationService {
 		return newTestNotifServiceWith(repo, users(), nil, access).WithDocWatchers(&fakeDocWatchers{byDoc: map[string][]string{"d-1": watching}})
@@ -1255,7 +1255,7 @@ func TestHandleComputerMoveRequested_TellsTheOwnerOnceInTheirFirstWorkspace(t *t
 
 func TestHandleSweepFinished_TellsEachPersonItsRunsWentOutAsOnce(t *testing.T) {
 	repo := newFakeNotifRepo()
-	s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "onik97"), notifUser("u2", "alice")))
+	s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "oscar97"), notifUser("u2", "alice")))
 	payload := map[string]any{
 		"sweep":  map[string]any{"id": "sw-1", "workspace_id": "ws-1", "play_label": "Fix with AI", "counts": map[string]any{"finished": 4, "asked": 1, "skipped": 1}},
 		"people": []string{"u1", "u2"},

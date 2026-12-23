@@ -44,7 +44,7 @@ func mustCreateUser(t *testing.T, s *Store, id, login string) {
 func TestNotificationsRepo_CreateMany_DuplicateID_IsNoOp(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n1", "u1", false)}))
 	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n1", "u1", false)}))
 
@@ -56,7 +56,7 @@ func TestNotificationsRepo_CreateMany_DuplicateID_IsNoOp(t *testing.T) {
 func TestNotificationsRepo_CreateMany_WritesRowsAndOutboxInSameTx(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 	mustCreateUser(t, s, "u2", "alice")
 	ns := []*workspace.Notification{newTestNotification("n1", "u1", false), newTestNotification("n2", "u2", false)}
 	evt := eventbus.OutboxEvent{ID: "evt-1", Topic: workspace.TopicNotificationCreated, Payload: workspace.NotificationCreatedEvent{}}
@@ -74,7 +74,7 @@ func TestNotificationsRepo_CreateMany_WritesRowsAndOutboxInSameTx(t *testing.T) 
 func TestNotificationsRepo_CreateMany_AllRowsConflict_SkipsOutbox(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 	n := newTestNotification("n1", "u1", false)
 	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{n}))
 
@@ -91,7 +91,7 @@ func TestNotificationsRepo_CreateMany_RepeatWhileUnread_LiftsTheRow(t *testing.T
 	t.Parallel()
 	ctx := context.Background()
 	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 	outboxRows := func(id string) int {
 		var n int
 		require.NoError(t, s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM outbox WHERE id = ?`, id).Scan(&n))
@@ -131,7 +131,7 @@ func TestNotificationsRepo_Reword_RetitlesOnlyTheNewestWhileItStillReadsFrom(t *
 	t.Parallel()
 	ctx := context.Background()
 	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 	run := func(id, title string, at time.Duration) *workspace.Notification {
 		n := newTestNotification(id, "u1", true)
 		n.Kind, n.SubjectType, n.SubjectID, n.SubjectTitle = workspace.KindPlayRunFinished, workspace.SubjectTicket, "t-1", title
@@ -167,7 +167,7 @@ func TestNotificationsRepo_CreateMany_EditRepeatWhileUnread_StaysCollapsed(t *te
 	t.Parallel()
 	ctx := context.Background()
 	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 
 	first := newTestNotification("e1", "u1", false)
 	first.Kind = workspace.KindDocUpdated
@@ -191,7 +191,7 @@ func TestNotificationsRepo_CreateMany_UnreadInAnotherWorkspace_DoesNotCollapse(t
 	t.Parallel()
 	ctx := context.Background()
 	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 	require.NoError(t, s.Notifications.CreateMany(ctx, []*workspace.Notification{newTestNotification("old", "u1", false)}))
 
 	scoped := newTestNotification("new", "u1", false)
@@ -206,7 +206,7 @@ func TestNotificationsRepo_CreateMany_UnreadInAnotherWorkspace_DoesNotCollapse(t
 func TestNotificationsRepo_List_ScopesByUserAndOrdersNewestFirst(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 	mustCreateUser(t, s, "u2", "alice")
 	n1 := newTestNotification("n1", "u1", false)
 	n1.CreatedAt = time.Date(2026, 8, 2, 10, 0, 0, 0, time.UTC)
@@ -231,7 +231,7 @@ func TestNotificationsRepo_List_ScopesByUserAndOrdersNewestFirst(t *testing.T) {
 func TestNotificationsRepo_List_RespectsLimit(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n1", "u1", false)}))
 	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n2", "u1", false)}))
 
@@ -243,7 +243,7 @@ func TestNotificationsRepo_List_RespectsLimit(t *testing.T) {
 func TestNotificationsRepo_UnreadCount(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n1", "u1", false)}))
 	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n2", "u1", true)}))
 
@@ -255,7 +255,7 @@ func TestNotificationsRepo_UnreadCount(t *testing.T) {
 func TestNotificationsRepo_MarkRead_NotFoundForOtherUser(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 	mustCreateUser(t, s, "u2", "alice")
 	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n1", "u1", false)}))
 
@@ -276,7 +276,7 @@ func TestNotificationsRepo_MarkUnread_ClearsTheReadTimeSoRetentionSparesIt(t *te
 	t.Parallel()
 	ctx := context.Background()
 	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 	mustCreateUser(t, s, "u2", "alice")
 	require.NoError(t, s.Notifications.CreateMany(ctx, []*workspace.Notification{newTestNotification("n1", "u1", false)}))
 	readAt := time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC)
@@ -300,7 +300,7 @@ func TestNotificationsRepo_MarkUnread_ClearsTheReadTimeSoRetentionSparesIt(t *te
 func TestNotificationsRepo_MarkAllRead_ScopedToUser(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 	mustCreateUser(t, s, "u2", "alice")
 	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n1", "u1", false)}))
 	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n2", "u1", false)}))
@@ -328,7 +328,7 @@ func TestNotificationsRepo_WorkspaceFilter_ScopesListCountAndReadAll(t *testing.
 	t.Parallel()
 	ctx := context.Background()
 	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 	for _, n := range []struct{ id, ws, subject string }{{"n1", "ws-1", "d-1"}, {"n2", "ws-2", "d-2"}, {"n3", "ws-2", "d-3"}} {
 		row := newTestNotification(n.id, "u1", false)
 		row.WorkspaceID, row.SubjectID = n.ws, n.subject
@@ -357,7 +357,7 @@ func TestNotificationsRepo_List_CarriesTheDocsCurrentFolder(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 	require.NoError(t, s.Docs.CreateFolder(ctx, &docs.Folder{ID: "f-gs", ProjectID: "project-general", Name: "GetSource"}))
 	ep := newTestDoc("d-ep07")
 	ep.FolderID = "f-gs"
@@ -401,7 +401,7 @@ func TestNotificationsRepo_DeleteExpired_DeletesExactlyPastEachCutoff(t *testing
 	t.Parallel()
 	ctx := t.Context()
 	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 	readBefore := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 	createdBefore := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 	at := func(t time.Time, seconds int) *time.Time {
@@ -443,7 +443,7 @@ func TestNotificationsRepo_DeleteExpired_DeletesExactlyPastEachCutoff(t *testing
 func TestNotificationsRepo_UnreadCount_ReadsOnlyUnreadRows(t *testing.T) {
 	s, st := newCountedStore(t)
 	ctx := t.Context()
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 	require.NoError(t, s.Notifications.CreateMany(ctx, []*workspace.Notification{newTestNotification("n1", "u1", false), newTestNotification("n2", "u1", true)}))
 
 	_, err := s.Notifications.UnreadByProject(ctx, "u1", "workspace-default")
@@ -459,7 +459,7 @@ func TestNotificationsRepo_Page_FiltersInSQLAndCoversTheInboxOnce(t *testing.T) 
 	t.Parallel()
 	ctx := t.Context()
 	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "onik97")
+	mustCreateUser(t, s, "u1", "oscar97")
 	mustCreateUser(t, s, "u2", "alice")
 	seedProject(t, s, "p-hidden", "workspace-default", "HID")
 	open, hidden := newTestDoc("d-open"), newTestDoc("d-hidden")

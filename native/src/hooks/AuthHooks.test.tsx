@@ -25,7 +25,7 @@ beforeEach(() => {
 
 describe("useReportTimezone", () => {
   test("reports the phone's zone once when the server has none", async () => {
-    jest.mocked(api.get).mockResolvedValue({ user: { id: "u1", login: "onik97", name: "Onik" } });
+    jest.mocked(api.get).mockResolvedValue({ user: { id: "u1", login: "oscar", name: "Oscar" } });
     const { rerender } = await mount();
 
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/auth/timezone", { timezone: device() }));
@@ -34,14 +34,14 @@ describe("useReportTimezone", () => {
   });
 
   test("reports a zone that differs from the stored one", async () => {
-    jest.mocked(api.get).mockResolvedValue({ user: { id: "u1", login: "onik97", name: "Onik", timezone: "Pacific/Chatham" } });
+    jest.mocked(api.get).mockResolvedValue({ user: { id: "u1", login: "oscar", name: "Oscar", timezone: "Pacific/Chatham" } });
     await mount();
 
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/auth/timezone", { timezone: device() }));
   });
 
   test("stays quiet when the stored zone is already the phone's", async () => {
-    jest.mocked(api.get).mockResolvedValue({ user: { id: "u1", login: "onik97", name: "Onik", timezone: device() } });
+    jest.mocked(api.get).mockResolvedValue({ user: { id: "u1", login: "oscar", name: "Oscar", timezone: device() } });
     const { client } = await mount();
     await waitFor(() => expect(client.getQueryState(["getMe"])?.status).toBe("success"));
 

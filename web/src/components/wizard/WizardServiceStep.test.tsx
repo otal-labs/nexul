@@ -20,7 +20,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const machines = [{ id: "m-1", name: "prod", stack_root: "/data/nexul", first_seen: "", last_seen: "", actions: ["machines:see", "machines:deploy"] }];
 
-const repository = { id: 1, owner: "onik97", name: "api", full_name: "onik97/api", default_branch: "main", html_url: "", provider: "github" };
+const repository = { id: 1, owner: "oscar", name: "api", full_name: "oscar/api", default_branch: "main", html_url: "", provider: "github" };
 
 const attachStack = {
   id: "stack-9",
@@ -89,7 +89,7 @@ describe("WizardServiceStep", () => {
         link_repository: true,
         deploy: true,
         declared: { web: { image: "nginx", ports: ["80"], env_keys: ["API_KEY"] } },
-        build_source: expect.objectContaining({ repo_owner: "onik97", repo_name: "api", branch: "main" }),
+        build_source: expect.objectContaining({ repo_owner: "oscar", repo_name: "api", branch: "main" }),
       }),
     );
     expect(useProjectWizardStore.getState().stackId).toBe("stack-1");
@@ -141,7 +141,7 @@ describe("WizardServiceStep", () => {
       if (url === "/api/machines") return { data: machines };
       return { data: [] };
     });
-    mocks.patch.mockResolvedValue({ data: { ...attachStack, build_source: { repo_owner: "onik97", repo_name: "api", branch: "main", compose_path: "docker-compose.yml" }, compose_path: "docker-compose.yml" } });
+    mocks.patch.mockResolvedValue({ data: { ...attachStack, build_source: { repo_owner: "oscar", repo_name: "api", branch: "main", compose_path: "docker-compose.yml" }, compose_path: "docker-compose.yml" } });
     mocks.post.mockResolvedValue({ data: { id: "d-1" } });
     const onDone = renderStep();
     const user = userEvent.setup();
@@ -158,7 +158,7 @@ describe("WizardServiceStep", () => {
         id: "stack-9",
         strategy: "compose",
         compose_path: "docker-compose.yml",
-        build_source: expect.objectContaining({ repo_owner: "onik97", repo_name: "api", branch: "main" }),
+        build_source: expect.objectContaining({ repo_owner: "oscar", repo_name: "api", branch: "main" }),
       }),
     );
     expect(mocks.post).toHaveBeenCalledWith("/api/deploys", expect.objectContaining({ stack_id: "stack-9", ref: "main" }));

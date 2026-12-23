@@ -28,10 +28,10 @@ func newTestUser(id, providerID, login string) *auth.Identity {
 func TestUsersRepo_UpsertUser_Create(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	u, created, err := s.Users.UpsertUser(context.Background(), newTestUser("u1", "42", "onik97"))
+	u, created, err := s.Users.UpsertUser(context.Background(), newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	assert.True(t, created)
-	assert.Equal(t, "onik97", u.Login)
+	assert.Equal(t, "oscar97", u.Login)
 	assert.False(t, u.CreatedAt.IsZero())
 }
 
@@ -242,10 +242,10 @@ func TestUsersRepo_SetProfileOverride_RoundTrip(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 
-	name := "Onik"
+	name := "Oscar"
 	avatar := "data:image/png;base64,aGVsbG8="
 	require.NoError(t, s.Users.SetProfileOverride(ctx, "u1", &name, &avatar))
 
@@ -259,17 +259,17 @@ func TestUsersRepo_SetProfileOverride_RoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, avatar, stored)
 	// Provider-sourced columns are untouched by the override.
-	assert.Equal(t, "onik97", u.Login)
-	assert.Equal(t, "Name onik97", u.Name)
+	assert.Equal(t, "oscar97", u.Login)
+	assert.Equal(t, "Name oscar97", u.Name)
 }
 
 func TestUsersRepo_SetProfileOverride_ClearsWithNil(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
-	name := "Onik"
+	name := "Oscar"
 	require.NoError(t, s.Users.SetProfileOverride(ctx, "u1", &name, nil))
 
 	require.NoError(t, s.Users.SetProfileOverride(ctx, "u1", nil, nil))
@@ -282,7 +282,7 @@ func TestUsersRepo_SetProfileOverride_ClearsWithNil(t *testing.T) {
 func TestUsersRepo_SetProfileOverride_MissingUser(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	name := "Onik"
+	name := "Oscar"
 	err := s.Users.SetProfileOverride(context.Background(), "ghost", &name, nil)
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
@@ -296,7 +296,7 @@ func TestUsersRepo_UpsertUser_NeverTouchesProfileOverride(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 
 	name := "Manual Name"
@@ -305,7 +305,7 @@ func TestUsersRepo_UpsertUser_NeverTouchesProfileOverride(t *testing.T) {
 
 	// Simulate a re-login: UpsertUser is called again with fresh
 	// provider-sourced data, exactly like Service.Login does.
-	relogin := newTestUser("", "42", "onik97")
+	relogin := newTestUser("", "42", "oscar97")
 	relogin.Name = "Renamed On GitHub"
 	relogin.AvatarURL = "https://avatar/renamed"
 	u, created, err := s.Users.UpsertUser(ctx, relogin)

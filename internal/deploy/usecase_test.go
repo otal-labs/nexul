@@ -21,7 +21,7 @@ import (
 func validRequest() DeployRequest {
 	return DeployRequest{
 		StackID: "svc-1",
-		Image:   "ghcr.io/onik/api:v1",
+		Image:   "ghcr.io/oscar/api:v1",
 	}
 }
 
@@ -160,7 +160,7 @@ func TestDeploy_PublishOnly(t *testing.T) {
 	assert.Equal(t, "deploy", payload.Kind)
 	assert.Equal(t, "api", payload.Service)
 	assert.Equal(t, "10.0.0.1:22", payload.Target)
-	assert.Equal(t, "ghcr.io/onik/api:v1", payload.Image)
+	assert.Equal(t, "ghcr.io/oscar/api:v1", payload.Image)
 	assert.Equal(t, "compose", payload.Strategy)
 	assert.Equal(t, map[string]string{"PORT": ""}, payload.Env, "env values are redacted to empty strings before the event leaves the deploy domain; only the keys travel")
 	assert.Equal(t, "docker-compose.yml", payload.ComposePath)
@@ -767,11 +767,11 @@ func TestStackCRUD(t *testing.T) {
 		requireStack(t, stacks, unmanaged)
 
 		updated := unmanaged
-		updated.BuildSource = &BuildSource{RepoOwner: "onik97", RepoName: "app", Branch: "main", ComposePath: "docker-compose.yml"}
+		updated.BuildSource = &BuildSource{RepoOwner: "oscar97", RepoName: "app", Branch: "main", ComposePath: "docker-compose.yml"}
 		got, err := s.UpdateStack(context.Background(), updated)
 		require.NoError(t, err)
 		assert.True(t, got.Managed, "attaching a build source flips an unmanaged stack to managed")
-		assert.Contains(t, projects.repos["proj-1"], "onik97/app")
+		assert.Contains(t, projects.repos["proj-1"], "oscar97/app")
 	})
 	t.Run("update on an already-managed stack stays managed with no build source", func(t *testing.T) {
 		stacks := newFakeStackRepo()
@@ -779,9 +779,9 @@ func TestStackCRUD(t *testing.T) {
 		projects.exists["proj-1"] = true
 		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 		managed := validStack()
-		managed.BuildSource = &BuildSource{RepoOwner: "onik97", RepoName: "app"}
+		managed.BuildSource = &BuildSource{RepoOwner: "oscar97", RepoName: "app"}
 		requireStack(t, stacks, managed)
-		projects.repos["proj-1"] = []string{"onik97/app"}
+		projects.repos["proj-1"] = []string{"oscar97/app"}
 
 		updated := managed
 		updated.BuildSource = nil

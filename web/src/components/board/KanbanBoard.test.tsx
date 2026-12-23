@@ -72,7 +72,7 @@ const ticket = (id: string, title: string, status: string, categoryId: string = 
   category_id: categoryId,
   title,
   status: status as TicketStatus,
-  developer: "onik97",
+  developer: "oscar",
 });
 
 const columns: BoardStatus[] = [

@@ -12,9 +12,9 @@ import (
 func TestMigration0137_TicketPeopleBecomeUserIDs(t *testing.T) {
 	db := migrateBefore(t, "0137")
 	_, err := db.Exec(`
-INSERT INTO users (id, login, created_at, updated_at) VALUES ('u-onik', 'Onik97', 1, 1), ('u-lena', 'lena', 1, 1), ('u-lena-2', 'Lena', 1, 1);
+INSERT INTO users (id, login, created_at, updated_at) VALUES ('u-oscar', 'Oscar97', 1, 1), ('u-lena', 'lena', 1, 1), ('u-lena-2', 'Lena', 1, 1);
 INSERT INTO tickets (id, title, body, status, developer, tester, created_at, updated_at) VALUES
-    ('t-people', 'Fix login', '', 'open', 'onik97', 'Lena', 1, 1),
+    ('t-people', 'Fix login', '', 'open', 'oscar97', 'Lena', 1, 1),
     ('t-stranger', 'Fix logout', '', 'open', 'Sam', '', 1, 1);`)
 	require.NoError(t, err)
 
@@ -26,7 +26,7 @@ INSERT INTO tickets (id, title, body, status, developer, tester, created_at, upd
 		return developer, tester
 	}
 	developer, tester := people("t-people")
-	assert.Equal(t, "u-onik", developer)
+	assert.Equal(t, "u-oscar", developer)
 	assert.Equal(t, "u-lena-2", tester)
 	developer, tester = people("t-stranger")
 	assert.Equal(t, "Sam", developer)

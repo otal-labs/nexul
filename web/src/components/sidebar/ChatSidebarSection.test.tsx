@@ -21,7 +21,7 @@ vi.mock("@/api/client", () => ({
 }));
 
 const meResponse = {
-  user: { id: "u1", provider: "github", provider_user_id: "1", login: "onik97", name: "Onik", avatar_url: "", first_login_done: true, created_at: "" },
+  user: { id: "u1", provider: "github", provider_user_id: "1", login: "oscar", name: "Oscar", avatar_url: "", first_login_done: true, created_at: "" },
   needs_owner_wizard: false,
   needs_first_login_wizard: false,
 };
@@ -39,7 +39,7 @@ const occupancy = { c3: [{ identity: "u2", name: "Dana" }] };
 
 const peopleResponse = {
   people: [
-    { user_id: "u1", login: "onik97", display_name: "", avatar_url: "" },
+    { user_id: "u1", login: "oscar", display_name: "", avatar_url: "" },
     { user_id: "u2", login: "olive", display_name: "", avatar_url: "" },
   ],
 };
@@ -190,10 +190,10 @@ describe("ChatSidebarSection", () => {
     const { rerender } = render(tree(false));
     expect(await screen.findByTitle("Dana")).toBeInTheDocument();
 
-    act(() => useVoiceOccupancyStore.getState().setChannel("c3", [...occupancy.c3, { identity: "u1", name: "Onik" }]));
+    act(() => useVoiceOccupancyStore.getState().setChannel("c3", [...occupancy.c3, { identity: "u1", name: "Oscar" }]));
     rerender(tree(true));
 
-    expect(await screen.findByTitle("Onik")).toBeInTheDocument();
+    expect(await screen.findByTitle("Oscar")).toBeInTheDocument();
     expect(screen.getByTitle("Dana")).toBeInTheDocument();
   });
 

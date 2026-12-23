@@ -25,7 +25,7 @@ jest.mock("expo-router", () => ({
   Stack: { Screen: () => null },
 }));
 
-const me = { user: { id: "u1", login: "onik97", name: "Onik" } };
+const me = { user: { id: "u1", login: "oscar", name: "Oscar" } };
 const project = { id: "p-1", name: "Nexul", prefix: "NEX" };
 const statuses = [
   { id: "st-open", name: "Open", position: 0, kind: "backlog" },
@@ -138,20 +138,20 @@ describe("TicketScreen", () => {
   });
 
   test("Assign to me sets the viewer as developer", async () => {
-    jest.mocked(api.patch).mockResolvedValue({ ...ticket, developer: "onik97" });
+    jest.mocked(api.patch).mockResolvedValue({ ...ticket, developer: "oscar" });
     await renderScreen();
     await screen.findByText("Fix login");
 
     await userEvent.setup().press(screen.getByRole("button", { name: "Assign to me" }));
 
-    expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/developer", { login: "onik97" });
+    expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/developer", { login: "oscar" });
   });
 
   test("Assign to me is hidden when the viewer is already the developer", async () => {
-    currentTicket = { ...ticket, developer: "onik97" };
+    currentTicket = { ...ticket, developer: "oscar" };
     await renderScreen();
     await screen.findByText("Fix login");
-    await screen.findByText("onik97");
+    await screen.findByText("oscar");
 
     await waitFor(() => expect(screen.queryByRole("button", { name: "Assign to me" })).toBeNull());
   });

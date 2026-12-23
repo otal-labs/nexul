@@ -43,7 +43,7 @@ const ticket = (id: string, title: string, status: string, position = 0): Ticket
   title,
   status: status as TicketStatus,
   position,
-  developer: "onik97",
+  developer: "oscar",
 });
 
 const renderColumn = (props: Partial<Parameters<typeof KanbanColumn>[0]> = {}) =>

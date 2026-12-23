@@ -56,11 +56,11 @@ describe("ServiceCard", () => {
       baseService({
         target: "",
         machine: "prod-eu-west-01",
-        build_source: { repo_owner: "onik97", repo_name: "api", branch: "main" },
+        build_source: { repo_owner: "oscar", repo_name: "api", branch: "main" },
       }),
     );
     expect(screen.getByText("prod-eu-west-01").parentElement).toHaveTextContent("on prod-eu-west-01");
-    expect(screen.getByText("onik97/api").parentElement).toHaveTextContent("from onik97/api");
+    expect(screen.getByText("oscar/api").parentElement).toHaveTextContent("from oscar/api");
     expect(screen.getByLabelText("compose")).toBeInTheDocument();
   });
 

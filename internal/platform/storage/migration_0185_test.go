@@ -44,7 +44,7 @@ func TestPairingRepo_AutoPlaysOffAndUnfinishedRoundTrip(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	blank := newTestComputer("c2", "u1", "")
 	blank.BearerToken, blank.TokenExpiresAt = "", time.Time{}

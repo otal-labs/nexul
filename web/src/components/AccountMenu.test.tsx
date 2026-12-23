@@ -20,8 +20,8 @@ const ownerUser = {
   id: "u1",
   provider: "github" as const,
   provider_user_id: "1",
-  login: "onik97",
-  name: "Onik",
+  login: "oscar97",
+  name: "Oscar",
   avatar_url: "",
   first_login_done: true,
   created_at: "2026-08-12T12:00:00Z",
@@ -71,7 +71,7 @@ describe("AccountMenu", () => {
   it("opens the popover with Support and Sign out only", async () => {
     const user = userEvent.setup();
     renderMenu();
-    await user.click(await screen.findByText("Onik"));
+    await user.click(await screen.findByText("Oscar"));
 
     expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Members" })).not.toBeInTheDocument();
@@ -93,7 +93,7 @@ describe("AccountMenu", () => {
         </Routes>
       </MemoryRouter>,
     );
-    await user.click(await screen.findByText("Onik"));
+    await user.click(await screen.findByText("Oscar"));
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
     await waitFor(() => expect(startOver).toHaveBeenCalledWith("/"));
@@ -113,7 +113,7 @@ describe("AccountMenu", () => {
         </Routes>
       </MemoryRouter>,
     );
-    await user.click(await screen.findByText("Onik"));
+    await user.click(await screen.findByText("Oscar"));
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
     await waitFor(() => expect(startOver).toHaveBeenCalledWith("/"));
@@ -123,9 +123,9 @@ describe("AccountMenu", () => {
   it("renders an icon-only trigger when collapsed", async () => {
     renderMenu(true);
     expect(
-      await screen.findByRole("button", { name: "Account menu for Onik" }),
+      await screen.findByRole("button", { name: "Account menu for Oscar" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Onik")).not.toBeInTheDocument();
+    expect(screen.queryByText("Oscar")).not.toBeInTheDocument();
   });
 
   it("shows the display name chosen in Your settings instead of the login", async () => {
@@ -144,16 +144,16 @@ describe("AccountMenu", () => {
     const button = screen.getByText("Bob Marsh").closest("button")!;
     fireEvent.error(button.querySelector("img")!);
     expect(button).toHaveTextContent(/^BMBob Marsh/);
-    expect(screen.queryByText("@onik97")).not.toBeInTheDocument();
+    expect(screen.queryByText("@oscar97")).not.toBeInTheDocument();
   });
 
   it("renders the GitHub avatar image when the user has one, not initials", async () => {
-    ownerUser.avatar_url = "https://avatars.example/onik.png";
+    ownerUser.avatar_url = "https://avatars.example/oscar.png";
     try {
       renderMenu();
-      const trigger = await screen.findByText("Onik");
+      const trigger = await screen.findByText("Oscar");
       const img = trigger.closest("button")?.querySelector("img");
-      expect(img).toHaveAttribute("src", "https://avatars.example/onik.png");
+      expect(img).toHaveAttribute("src", "https://avatars.example/oscar.png");
       fireEvent.load(img!);
       expect(screen.queryByText("O")).not.toBeInTheDocument();
     } finally {
@@ -166,7 +166,7 @@ describe("AccountMenu", () => {
     await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/me"));
 
     const role = await screen.findByText("Owner");
-    expect(role.closest("button")).toBe(screen.getByText("Onik").closest("button"));
+    expect(role.closest("button")).toBe(screen.getByText("Oscar").closest("button"));
     expect(role.closest("[data-slot='no-fill-badge']")).toBeNull();
   });
 
@@ -195,13 +195,13 @@ describe("AccountMenu", () => {
     it("lights a dot on the trigger and names how many steps are left, in the sidebar and in the rail", async () => {
       welcomeResponse.steps = [step("github", "done"), step("computer", "left"), step("phone", "left")];
       const { unmount } = renderMenu();
-      const trigger = (await screen.findByText("Onik")).closest("button")!;
+      const trigger = (await screen.findByText("Oscar")).closest("button")!;
       await waitFor(() => expect(dot(trigger)).not.toBeNull());
       expect(trigger).toHaveTextContent("2 welcome steps left");
       unmount();
 
       renderMenu(true);
-      expect(await screen.findByRole("button", { name: "Account menu for Onik, 2 welcome steps left" })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Account menu for Oscar, 2 welcome steps left" })).toBeInTheDocument();
     });
 
     it.each([
@@ -211,7 +211,7 @@ describe("AccountMenu", () => {
     ])("keeps the dot off for %s", async (_, steps) => {
       welcomeResponse.steps = steps;
       renderMenu();
-      const trigger = (await screen.findByText("Onik")).closest("button")!;
+      const trigger = (await screen.findByText("Oscar")).closest("button")!;
       await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/me/welcome"));
       await waitFor(() => expect(trigger).not.toHaveTextContent("welcome steps left"));
       expect(dot(trigger)).toBeNull();
@@ -221,7 +221,7 @@ describe("AccountMenu", () => {
       welcomeResponse.steps = [step("github", "done"), step("computer", "left"), step("projects", "left", true), step("phone", "skipped")];
       const user = userEvent.setup();
       renderMenu();
-      await user.click(await screen.findByText("Onik"));
+      await user.click(await screen.findByText("Oscar"));
 
       expect(await screen.findByRole("link", { name: /Welcome/ })).toHaveAttribute("href", "/wizard/welcome");
       expect(screen.getByText("2 left")).toBeInTheDocument();
@@ -235,7 +235,7 @@ describe("AccountMenu", () => {
       welcomeResponse.steps = [step("github", "done"), step("phone", "done")];
       const user = userEvent.setup();
       renderMenu();
-      await user.click(await screen.findByText("Onik"));
+      await user.click(await screen.findByText("Oscar"));
 
       expect(await screen.findByText("2/2")).toBeInTheDocument();
       expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/wizard/welcome", "https://github.com/otal-labs/nexul/issues"]);

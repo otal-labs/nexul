@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test';
 import { fetchReleases, parseNotes, toRelease } from '../src/lib/releases';
 
 const body = `## What's Changed
-* Cut a beta once a day when master has moved by @Onik97 in https://github.com/otal-labs/nexul/pull/65
-* Explain what "by @someone in" means by @Onik97 in https://github.com/otal-labs/nexul/pull/66
+* Cut a beta once a day when master has moved by @Oscar in https://github.com/otal-labs/nexul/pull/65
+* Explain what "by @someone in" means by @Oscar in https://github.com/otal-labs/nexul/pull/66
 * Bump vitest from 5.0.2 to 5.0.3 in /sdk by @dependabot[bot] in https://github.com/otal-labs/nexul/pull/67
 
 ## New Contributors

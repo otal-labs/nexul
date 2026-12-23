@@ -618,16 +618,16 @@ func TestRunTurn_ResolveTargetNotConfigured_PostsSystemReply(t *testing.T) {
 			"@Agent couldn't start: laptop is offline; build-box has no chat folder.",
 		},
 		{
-			&pairing.NotConfiguredError{Reason: pairing.ReasonSetupRequired, Provider: "Codex", Computer: "Onik's laptop"},
-			"@Agent can't use Codex on Onik's laptop until its setup is done — run setup for Onik's laptop in Settings → Computers.",
+			&pairing.NotConfiguredError{Reason: pairing.ReasonSetupRequired, Provider: "Codex", Computer: "Oscar's laptop"},
+			"@Agent can't use Codex on Oscar's laptop until its setup is done — run setup for Oscar's laptop in Settings → Computers.",
 		},
 		{
-			&pairing.NotConfiguredError{Reason: pairing.ReasonOffline, Computer: "Onik's laptop"},
-			"Onik's laptop is offline: T3 Code isn't answering there.",
+			&pairing.NotConfiguredError{Reason: pairing.ReasonOffline, Computer: "Oscar's laptop"},
+			"Oscar's laptop is offline: T3 Code isn't answering there.",
 		},
 		{
-			harness.ProtocolRefusal("T3 Code on Onik's laptop went back to its old orchestrator; Nexul only moves forward. Update T3 Code there."),
-			"T3 Code on Onik's laptop went back to its old orchestrator; Nexul only moves forward. Update T3 Code there.",
+			harness.ProtocolRefusal("T3 Code on Oscar's laptop went back to its old orchestrator; Nexul only moves forward. Update T3 Code there."),
+			"T3 Code on Oscar's laptop went back to its old orchestrator; Nexul only moves forward. Update T3 Code there.",
 		},
 	}
 	for _, tc := range cases {

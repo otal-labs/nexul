@@ -60,7 +60,7 @@ func prJSON(number int, title, body, state string, merged bool) string {
 		mergedAt = `"2026-10-03T22:12:53Z"`
 	}
 	return fmt.Sprintf(
-		`{"number":%d,"title":%q,"body":%q,"state":%q,"merged_at":%s,"head":{"ref":"feature/fix","sha":"abc123"},"base":{"ref":"main"},"user":{"login":"onik97"}}`,
+		`{"number":%d,"title":%q,"body":%q,"state":%q,"merged_at":%s,"head":{"ref":"feature/fix","sha":"abc123"},"base":{"ref":"main"},"user":{"login":"oscar"}}`,
 		number, title, body, state, mergedAt,
 	)
 }
@@ -160,7 +160,7 @@ func TestGetPR(t *testing.T) {
 		assert.Equal(t, "Fix login", pr.Title)
 		assert.Equal(t, "abc123", pr.HeadSHA)
 		assert.Equal(t, "main", pr.BaseBranch)
-		assert.Equal(t, "onik97", pr.Author)
+		assert.Equal(t, "oscar", pr.Author)
 		assert.False(t, pr.Merged)
 	})
 	t.Run("merged PR reads as closed and merged", func(t *testing.T) {

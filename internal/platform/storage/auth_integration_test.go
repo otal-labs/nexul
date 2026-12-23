@@ -42,7 +42,7 @@ func (g *ghServer) FetchUser(_ context.Context, _ string) (*auth.GitHubUser, err
 	}
 	login := g.userLogin
 	if login == "" {
-		login = "onik97"
+		login = "oscar97"
 	}
 	return &auth.GitHubUser{ID: id, Login: login, Name: "Name " + login, AvatarURL: "https://avatar/" + login}, nil
 }
@@ -204,7 +204,7 @@ func TestAuthIntegration_HTTPGateway(t *testing.T) {
 	meReq.Header.Set("Authorization", "Bearer "+token)
 	mux.ServeHTTP(me, meReq)
 	require.Equal(t, http.StatusOK, me.Code)
-	assert.Contains(t, me.Body.String(), `"login":"onik97"`)
+	assert.Contains(t, me.Body.String(), `"login":"oscar97"`)
 	assert.Contains(t, me.Body.String(), `"needs_owner_wizard":true`)
 
 	ow := httptest.NewRecorder()
