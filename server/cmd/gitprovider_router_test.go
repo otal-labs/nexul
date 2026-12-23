@@ -303,11 +303,11 @@ func TestRepositoryScan_ReadsWithThePersonsOwnTokenAfterValidatingTheName(t *tes
 			cfg := &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {ClientID: "Iv1.acme", BaseURL: srv.URL}}}
 			svc := repository.NewService(repository.Config{Gate: projectWriter{}, People: newGitHubPeople(fakeGitHubTokens{"alice": "ghu_alice"}, cfg)})
 			alice := identity.WithActor(t.Context(), identity.Actor{ID: "alice"})
-			got, err := svc.Scan(alice, "", "acme", name, "main")
+			got, err := svc.Scan(alice, "", "acme", name, "main", "")
 			assert.ErrorIs(t, err, apperrs.ErrInvalid)
 			assert.Nil(t, got)
 			assert.Empty(t, paths, "validation precedes every request")
-			_, err = svc.Scan(alice, "", "acme", "api.v2-web_tools", "main")
+			_, err = svc.Scan(alice, "", "acme", "api.v2-web_tools", "main", "")
 			require.NoError(t, err)
 			assert.Equal(t, []string{"/repos/acme/api.v2-web_tools/git/trees/main"}, paths)
 			assert.Equal(t, []string{"Bearer ghu_alice"}, treeTokens, "a scan reads as the person, never as an installation")

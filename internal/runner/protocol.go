@@ -128,6 +128,10 @@ const (
 	// 0505), answered by FrameDatabaseDumpResult; a send or a receive is answered on the stream its id names.
 	FrameDatabaseDump       FrameType = "database_dump"
 	FrameDatabaseDumpResult FrameType = "database_dump_result"
+	// FrameBuildPlan (server -> runner) asks how repo at ref would be built without a Dockerfile, and FrameBuildPlanned answers
+	// it (ADR 0540).
+	FrameBuildPlan    FrameType = "build_plan"
+	FrameBuildPlanned FrameType = "build_planned"
 	// FrameTerminalOpen (server -> runner) opens a terminal: the runner starts its default shell on a pseudo-terminal and opens
 	// stream id to carry it (ADR 0212), or answers harness_dial_refused.
 	FrameTerminalOpen FrameType = "terminal_open"
@@ -213,6 +217,9 @@ type Frame struct {
 	// project's `-f` flag for the compose strategy.
 	Dockerfile  string `json:"dockerfile,omitempty"`
 	ComposePath string `json:"compose_path,omitempty"`
+	// Railpack builds the checkout without a Dockerfile, and is what a build_plan plans with; BuildPlan is the answer to that.
+	Railpack  *RailpackBuild `json:"railpack,omitempty"`
+	BuildPlan *RailpackPlan  `json:"build_plan,omitempty"`
 	// ComposeFile is the text of the compose file itself, for a deploy with no checkout to find it in.
 	ComposeFile string `json:"compose_file,omitempty"`
 	// NewVolumes are volumes the stack with StackID has never had up here, so one that exists is someone else's.
@@ -244,6 +251,8 @@ type Frame struct {
 	// OldServes is that a failed deploy never took the old version down, which goes on running. A runner older than it never says so.
 	OldServes bool   `json:"old_serves,omitempty"`
 	Commit    string `json:"commit,omitempty"`
+	// BuiltWith is a deploy_result's DeployStatusChangedEvent.BuiltWith.
+	BuiltWith string `json:"built_with,omitempty"`
 	// Containers and Networks carry a discover_result's report for the import wizard.
 	Containers []DiscoveredContainer `json:"containers,omitempty"`
 	Networks   []NetworkInfo         `json:"networks,omitempty"`
@@ -472,6 +481,8 @@ var frameValidators = map[FrameType]func(*Frame) error{
 	FrameImageCancel:         (*Frame).validateDeployID,
 	FrameImageSend:           (*Frame).validateID,
 	FrameImageLoad:           (*Frame).validateDeployID,
+	FrameBuildPlan:           (*Frame).validateBuildPlan,
+	FrameBuildPlanned:        (*Frame).validateID,
 	FrameShellOutput:         (*Frame).validateLogsChunk,
 	FrameShellResult:         (*Frame).validateShellResult,
 	FrameTerminalOpen:        (*Frame).validateTerminalOpen,
@@ -484,6 +495,17 @@ var frameValidators = map[FrameType]func(*Frame) error{
 
 // ErrUnknownFrame marks a frame type this build does not know: a newer peer's, to skip rather than end the connection over.
 var ErrUnknownFrame = errors.New("unknown frame type")
+
+// shortened is f with its texts cut, for one the server would close the connection over.
+func (f Frame) shortened() Frame {
+	const most = 8 << 10
+	f.Error, _ = cutToWire(f.Error, most)
+	f.Log, _ = cutToWire(f.Log, most)
+	if f.BuildPlan != nil {
+		f.BuildPlan, f.Error = nil, "Railpack's answer about the repository is too long to send"
+	}
+	return f
+}
 
 // Validate checks the fields required by the frame's type; unknown types and malformed values return ErrInvalid.
 func (f *Frame) Validate() error {
@@ -700,6 +722,13 @@ func (f *Frame) validateHarnessDialRefused() error {
 func (f *Frame) validateT3PairToken() error {
 	if f.ID == "" || (f.Token == "") == (f.Error == "") {
 		return fmt.Errorf("%w: t3_pair_token requires id and either token or error", apperrs.ErrInvalid)
+	}
+	return nil
+}
+
+func (f *Frame) validateBuildPlan() error {
+	if f.ID == "" || f.Repo == "" || f.Ref == "" {
+		return fmt.Errorf("%w: build_plan requires id, repo and ref", apperrs.ErrInvalid)
 	}
 	return nil
 }

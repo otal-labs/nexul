@@ -690,6 +690,10 @@ func (f *fakeExecutor) BuildImages(context.Context, DeployRequestedEvent, string
 
 func (f *fakeExecutor) DropImages(context.Context, []ImageTag) {}
 
+func (f *fakeExecutor) PlanBuild(context.Context, DeployRequestedEvent) (*RailpackPlan, error) {
+	return &RailpackPlan{Version: railpackVersion}, nil
+}
+
 func (f *fakeExecutor) SaveImages(context.Context, []ImageTag, io.Writer) error { return nil }
 
 func (f *fakeExecutor) Logs(ctx context.Context, req Frame, send func(Frame)) {

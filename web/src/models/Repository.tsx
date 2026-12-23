@@ -44,7 +44,7 @@ export interface InstallationWorkspace {
   can_detach: boolean;
 }
 
-export const CandidateKinds = ["compose", "dockerfile"] as const;
+export const CandidateKinds = ["compose", "dockerfile", "railpack"] as const;
 export type CandidateKind = (typeof CandidateKinds)[number];
 
 export interface DeclaredServiceBuild {
@@ -72,6 +72,18 @@ export interface Candidate {
   name: string;
   services: DeclaredService[];
   reachable?: Reachable;
+  // On a railpack candidate of a scan that named a machine to read the repository on.
+  plan?: BuildPlan;
+}
+
+// How Railpack would build a repository with neither file; problem says in words why it can't as it is.
+export interface BuildPlan {
+  version: string;
+  language?: string;
+  build_command?: string;
+  start_command?: string;
+  port: number;
+  problem?: string;
 }
 
 export interface ScanResult {
@@ -95,6 +107,7 @@ export const preferredCandidate = (result: ScanResult): Candidate | undefined =>
 // What a scan found, as one mono line: the file, then the services it declares.
 export const scanSummary = (candidate: Candidate | undefined): string => {
   if (!candidate) return "no Dockerfile or compose file";
+  if (candidate.kind === "railpack") return "no Dockerfile, Railpack builds it";
   const services = candidate.services.map((s) => s.name).join(", ");
   return services ? `${candidate.path} · ${services}` : candidate.path;
 };

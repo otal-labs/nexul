@@ -80,8 +80,12 @@ func (g *gitHosts) clone(ctx context.Context, ref workspace.RepoRef) (runner.Clo
 	if err != nil {
 		return runner.CloneCredentials{}, err
 	}
-	account, _ := repohost.Split(ref.Owner)
-	return runner.CloneCredentials{Token: h.BuildToken(), URL: h.Address + "/" + account + "/" + ref.Name + ".git", CACert: h.CACert}, nil
+	return cloneFromHost(h, ref.Owner, ref.Name), nil
+}
+
+func cloneFromHost(h *githosts.Host, owner, name string) runner.CloneCredentials {
+	account, _ := repohost.Split(owner)
+	return runner.CloneCredentials{Token: h.BuildToken(), URL: h.Address + "/" + account + "/" + name + ".git", CACert: h.CACert}
 }
 
 // Probe implements githosts.Prober over the host's API.

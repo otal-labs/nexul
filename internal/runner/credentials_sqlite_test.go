@@ -105,6 +105,10 @@ func (e *recordingExecutor) BuildImages(context.Context, runner.DeployRequestedE
 
 func (e *recordingExecutor) DropImages(context.Context, []runner.ImageTag) {}
 
+func (e *recordingExecutor) PlanBuild(context.Context, runner.DeployRequestedEvent) (*runner.RailpackPlan, error) {
+	return &runner.RailpackPlan{}, nil
+}
+
 func (e *recordingExecutor) SaveImages(context.Context, []runner.ImageTag, io.Writer) error {
 	return nil
 }

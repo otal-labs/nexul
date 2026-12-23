@@ -134,6 +134,9 @@ func TestRepoToken_WithNoKeyNeverHandsOutASignInThatMayDeleteRepositories(t *tes
 			}
 			got, err := router.RepoToken(t.Context(), "acme/api")
 			assert.Equal(t, tt.exchanged, asked != "")
+			plan, planErr := router.unattachedClone(t.Context(), "workspace-default", "acme", "api")
+			assert.Equal(t, got, plan, "a build plan clones with no more than a deploy does")
+			assert.Equal(t, err != nil && !got.AllowFallback, planErr != nil)
 			if tt.exchanged {
 				assert.JSONEq(t, `{"access_token":"ghu_wide","target":"acme","repositories":["api"],"permissions":{"contents":"read"}}`, asked)
 			}

@@ -65,17 +65,18 @@ type repositoryScanIn struct {
 	WorkspaceID string `json:"workspace_id,omitempty" jsonschema:"A workspace from workspace_list where you can create projects; any of them by default."`
 	Owner       string `json:"owner" jsonschema:"The repository's owner."`
 	Repo        string `json:"repo" jsonschema:"The repository's name."`
-	Ref         string `json:"ref,omitempty" jsonschema:"The branch, tag, or commit to scan. Defaults to the repository's default branch."`
+	Ref         string `json:"ref,omitempty" jsonschema:"The branch, tag, or commit. Defaults to the default branch."`
+	Machine     string `json:"machine,omitempty" jsonschema:"Plans a railpack candidate on this machine, by name. Needs Deploy to on it."`
 }
 
 func repositoryScanTool(svc *Service) mcptool.Tool {
 	return mcptool.New("repository_scan", "Scan repository",
-		"Reads a repository's file tree and proposes deployable candidates: one per compose file and standalone "+
-			"Dockerfile, each with its services, ports, and env keys. Pass a candidate unchanged to stack_create to "+
-			"create a stack from it. Nothing is created; only a repository you can open scans.",
+		"Reads a repository's files and proposes deployable candidates: one per compose file and standalone "+
+			"Dockerfile, with its services, ports, and env keys, or with neither file a railpack one, whose plan "+
+			"needs machine. Pass a candidate unchanged to stack_create. Only a repository you can open scans.",
 		mcptool.Hints{ReadOnly: true},
 		func(ctx context.Context, in repositoryScanIn) (any, error) {
-			out, err := svc.Scan(ctx, in.WorkspaceID, in.Owner, in.Repo, in.Ref)
+			out, err := svc.Scan(ctx, in.WorkspaceID, in.Owner, in.Repo, in.Ref, in.Machine)
 			if errors.Is(err, apperrors.ErrNotFound) {
 				return nil, fmt.Errorf("%w; repository_list lists the repositories Nexul can read", err)
 			}

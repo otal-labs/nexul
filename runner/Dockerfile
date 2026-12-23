@@ -16,6 +16,6 @@ FROM alpine:3.20 AS release
 ARG VERSION=dev
 LABEL org.opencontainers.image.version=${VERSION}
 # git: repo-driven builds clone on the runner; docker-cli/compose: every deploy shells out to docker.
-RUN apk add --no-cache ca-certificates git docker-cli docker-compose
+RUN apk add --no-cache ca-certificates git docker-cli docker-cli-buildx docker-compose
 COPY --from=build /runner /usr/local/bin/runner
 ENTRYPOINT ["runner"]

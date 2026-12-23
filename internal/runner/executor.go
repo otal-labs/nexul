@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -39,6 +40,28 @@ func ShellCommandRunner(ctx context.Context, dir string, logf func(string), name
 // stdoutAloneKey marks a command whose output is parsed: what it warns of on stderr goes into its error, not into the output.
 type stdoutAloneKey struct{}
 
+// extraEnvKey carries variables only the one command gets, so that a secret is neither in its arguments nor on the disk.
+type extraEnvKey struct{}
+
+// maskKey carries what hides a command's secrets, for the one text that is cut before the caller sees it: the tail of what a
+// failed command printed.
+type maskKey struct{}
+
+func withMask(ctx context.Context, mask *strings.Replacer) context.Context {
+	if mask == nil {
+		return ctx
+	}
+	outer := maskIn(ctx)
+	return context.WithValue(ctx, maskKey{}, func(s string) string { return outer(mask.Replace(s)) })
+}
+
+func maskIn(ctx context.Context) func(string) string {
+	if mask, ok := ctx.Value(maskKey{}).(func(string) string); ok {
+		return mask
+	}
+	return func(s string) string { return s }
+}
+
 // commandStopWait is how long a cancelled command may take to stop, and a child of a finished one to let go of its output:
 // the next job waits for this one, so neither may take forever.
 const commandStopWait = 10 * time.Second
@@ -46,18 +69,23 @@ const commandStopWait = 10 * time.Second
 func runStoppable(ctx context.Context, stopWait time.Duration, dir string, logf func(string), name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
+	if extra, ok := ctx.Value(extraEnvKey{}).([]string); ok {
+		cmd.Env = append(os.Environ(), extra...)
+	}
 	killTree(cmd)
 	if name == "git" {
 		stopGit(cmd)
 	}
 	cmd.WaitDelay = stopWait
 	var buf, warned bytes.Buffer
-	cmd.Stdout = &lineWriter{linef: logf, buf: &buf}
+	lines := &lineWriter{linef: logf, buf: &buf}
+	cmd.Stdout = lines
 	cmd.Stderr = cmd.Stdout
 	if ctx.Value(stdoutAloneKey{}) != nil {
 		cmd.Stderr = &warned
 	}
 	err := cmd.Run()
+	lines.flush()
 	// It ended well, and only something it left behind still holds its output.
 	if errors.Is(err, exec.ErrWaitDelay) && ctx.Err() == nil {
 		return nil
@@ -66,7 +94,7 @@ func runStoppable(ctx context.Context, stopWait time.Duration, dir string, logf 
 		if ctx.Err() != nil {
 			return fmt.Errorf("cancelled: %w", ctx.Err())
 		}
-		tail := tailString(buf.String()+warned.String(), maxLogLen)
+		tail := tailString(maskIn(ctx)(buf.String()+warned.String()), maxLogLen)
 		// A binary that never ran (missing docker, bad path) produces no output; the exec error is all there is.
 		if strings.TrimSpace(tail) == "" {
 			tail = err.Error()
@@ -113,6 +141,8 @@ type Executor interface {
 	BuildImages(ctx context.Context, req DeployRequestedEvent, platform string, send func(Frame)) ([]ImageTag, error)
 	SaveImages(ctx context.Context, images []ImageTag, w io.Writer) error
 	DropImages(ctx context.Context, images []ImageTag)
+	// PlanBuild says how a repository would be built without a Dockerfile, and builds nothing (railpack.go).
+	PlanBuild(ctx context.Context, req DeployRequestedEvent) (*RailpackPlan, error)
 	// RunInContainer runs one container_run and returns its shell_result (containerrun.go).
 	RunInContainer(ctx context.Context, req Frame, send func(Frame)) Frame
 	// Database does one database_dump that needs no stream; SendDump and ReceiveDump are the two that do (databasedump.go).
@@ -201,8 +231,8 @@ func (e *ShellExecutor) Build(ctx context.Context, req DeployRequestedEvent, sen
 
 // repoBuildAndDeploy: a cancelled build reports only build_result; the cancel frame owns the terminal deploy state.
 func (e *ShellExecutor) repoBuildAndDeploy(ctx context.Context, req DeployRequestedEvent, send func(Frame)) {
-	var commit string
-	send = stampCommit(send, &commit)
+	var commit, builtWith string
+	send = stampBuild(send, &commit, &builtWith)
 	logs := newLogStream(req.ID, send)
 	defer logs.close()
 	e, req, send, err := e.withSecrets(ctx, req, send, logs)
@@ -210,6 +240,7 @@ func (e *ShellExecutor) repoBuildAndDeploy(ctx context.Context, req DeployReques
 		e.failBuild(req, send, err)
 		return
 	}
+	req = withPort(req)
 	checkout, err := e.checkoutPath(req)
 	if err != nil {
 		e.failBuild(req, send, err)
@@ -252,7 +283,7 @@ func (e *ShellExecutor) repoBuildAndDeploy(ctx context.Context, req DeployReques
 		}
 		send(Frame{Type: FrameBuildProgress, ID: req.ID, Step: i + 1, Total: len(steps), Log: log})
 		if st.phase == LogPhaseCheckout {
-			commit = e.headCommit(ctx, checkout)
+			commit, builtWith = e.headCommit(ctx, checkout), builderOf(req, checkout)
 		}
 	}
 	send(Frame{Type: FrameBuildResult, ID: req.ID, Status: BuildStatusSuccess, Artifacts: []string{tag}})
@@ -260,11 +291,12 @@ func (e *ShellExecutor) repoBuildAndDeploy(ctx context.Context, req DeployReques
 	e.deployBuilt(ctx, req, tag, checkout, send, logs)
 }
 
-// stampCommit puts the checkout's commit on every deploy_result so a retry rebuilds it, not the branch's newer tip.
-func stampCommit(send func(Frame), commit *string) func(Frame) {
+// stampBuild puts the checkout's commit on every deploy_result so a retry rebuilds it, not the branch's newer tip, and what
+// built it.
+func stampBuild(send func(Frame), commit, builtWith *string) func(Frame) {
 	return func(f Frame) {
 		if f.Type == FrameDeployResult {
-			f.Commit = *commit
+			f.Commit, f.BuiltWith = *commit, *builtWith
 		}
 		send(f)
 	}
@@ -300,8 +332,14 @@ func (e *ShellExecutor) buildSteps(req DeployRequestedEvent, checkout, tag strin
 		return nil, fmt.Errorf("create stack root: %w", err)
 	}
 	steps := []buildStep{e.checkoutStep(req, checkout)}
+	if req.Railpack != nil {
+		steps[0] = refuseCompose(steps[0], checkout)
+	}
 	if req.BuildOn != "" && req.remote != nil {
 		return append(steps, e.remoteStep(req, checkout)), nil
+	}
+	if req.Railpack != nil {
+		return append(steps, e.railpackStep(req, checkout, tag)), nil
 	}
 	switch req.Strategy {
 	case "compose":
@@ -322,24 +360,28 @@ func (e *ShellExecutor) buildSteps(req DeployRequestedEvent, checkout, tag strin
 			phase: LogPhaseBuild,
 			label: "docker build " + tag,
 			run: func(ctx context.Context, logf func(string)) error {
-				args := []string{"build"}
-				dockerfile := "Dockerfile"
-				if req.Dockerfile != "" {
-					args = append(args, "-f", req.Dockerfile)
-					dockerfile = req.Dockerfile
-				}
-				args = append(args, buildArgs(filepath.Join(checkout, dockerfile), req.Env)...)
-				if req.StackID != "" {
-					args = append(args, "--label", builtForLabel+"="+req.StackID)
-				}
-				args = append(args, "-t", tag, ".")
-				return e.cmd(ctx, checkout, logf, "docker", args...)
+				return e.buildDockerfile(ctx, req, checkout, tag, logf)
 			},
 		})
 	default:
 		return nil, fmt.Errorf("unsupported build strategy %q", req.Strategy)
 	}
 	return steps, nil
+}
+
+func (e *ShellExecutor) buildDockerfile(ctx context.Context, req DeployRequestedEvent, checkout, tag string, logf func(string)) error {
+	args := []string{"build"}
+	dockerfile := "Dockerfile"
+	if req.Dockerfile != "" {
+		args = append(args, "-f", req.Dockerfile)
+		dockerfile = req.Dockerfile
+	}
+	args = append(args, buildArgs(filepath.Join(checkout, dockerfile), req.Env)...)
+	if req.StackID != "" {
+		args = append(args, "--label", builtForLabel+"="+req.StackID)
+	}
+	args = append(args, "-t", tag, ".")
+	return e.cmd(ctx, checkout, logf, "docker", args...)
 }
 
 // buildArgs passes the stack's value for each ARG the Dockerfile declares, as a compose build reads them from its
@@ -872,6 +914,7 @@ func (e *ShellExecutor) Deploy(ctx context.Context, req DeployRequestedEvent, se
 		e.deployComposeFile(ctx, req, send, logs)
 		return
 	}
+	req = withPort(req)
 	send(Frame{Type: FrameDeployProgress, ID: req.ID, Phase: DeployPhasePulling})
 	if err := e.pull(ctx, req.Image, logs); err != nil {
 		e.log.Warn("deploy pull failed", "id", req.ID, "error", err)
@@ -1004,6 +1047,10 @@ func runArgsNamed(req DeployRequestedEvent, name string) []string {
 	for _, p := range req.Ports {
 		args = append(args, "-p", p)
 	}
+	if req.Railpack != nil {
+		// Its image names no port, and the stack's page and its hostnames go by what the container exposes.
+		args = append(args, "--expose", strconv.Itoa(req.Railpack.Port))
+	}
 	for _, m := range req.Mounts {
 		args = append(args, "-v", m)
 	}
@@ -1093,28 +1140,41 @@ func (e *ShellExecutor) recoverAndReport(send func(Frame), result Frame) {
 	}
 }
 
-// lineWriter streams output one line at a time through linef while buffering the full text for error tails.
+// lineWriter passes on whole lines: a read of a command's output can end anywhere, and half a secret is not masked. A line over
+// maxHeldLine goes on in pieces, cut at a space where it has one.
 type lineWriter struct {
 	linef func(string)
 	buf   *bytes.Buffer
+	held  []byte
 }
+
+const maxHeldLine = 64 << 10
 
 func (w *lineWriter) Write(p []byte) (int, error) {
 	n, err := w.buf.Write(p)
 	if err != nil {
 		return n, err
 	}
-	start := 0
-	for i := 0; i < len(p); i++ {
-		if p[i] == '\n' {
-			w.linef(string(p[start : i+1]))
-			start = i + 1
+	w.held = append(w.held, p...)
+	for {
+		end := bytes.IndexByte(w.held, '\n') + 1
+		if end == 0 && len(w.held) > maxHeldLine {
+			end = cmp.Or(bytes.LastIndexByte(w.held, ' ')+1, len(w.held))
 		}
+		if end == 0 {
+			return n, nil
+		}
+		w.linef(string(w.held[:end]))
+		w.held = w.held[end:]
 	}
-	if start < len(p) {
-		w.linef(string(p[start:]))
+}
+
+// flush passes on a last line that no newline ends.
+func (w *lineWriter) flush() {
+	if len(w.held) > 0 {
+		w.linef(string(w.held))
+		w.held = nil
 	}
-	return n, nil
 }
 
 func discardLog(string) {}
@@ -1125,6 +1185,14 @@ func tailString(s string, max int) string {
 		return s
 	}
 	return "…" + s[len(s)-max:]
+}
+
+// headString is tailString for a text whose start says what it is about.
+func headString(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	return strings.ToValidUTF8(s[:max], "") + "…"
 }
 
 // cmdString renders a command for errors and logs; any argument carrying credentials is masked so a failed clone never echoes its token.

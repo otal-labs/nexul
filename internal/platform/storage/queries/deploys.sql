@@ -66,6 +66,9 @@ UPDATE deploys SET old_serves = 1 WHERE id = ?;
 -- name: SetDeployCommit :execrows
 UPDATE deploys SET commit_sha = ?, updated_at = ? WHERE id = ?;
 
+-- name: SetDeployBuiltWith :execrows
+UPDATE deploys SET built_with = ?, updated_at = ? WHERE id = ?;
+
 -- name: ListOrphanedDeploys :many
 SELECT * FROM deploys AS d
 WHERE d.status IN ('pending', 'running')

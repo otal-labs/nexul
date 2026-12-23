@@ -400,6 +400,8 @@ func (c *Client) handleImage(ctx context.Context, conn *websocket.Conn, f Frame)
 	switch f.Type {
 	case FrameImageBuild:
 		c.startImageBuild(ctx, conn, f)
+	case FrameBuildPlan:
+		c.startBuildPlan(ctx, conn, f)
 	case FrameImageCancel:
 		c.mu.Lock()
 		cancel := c.imageBuilds[f.DeployID]
@@ -493,7 +495,7 @@ func (c *Client) buildImages(ctx context.Context, conn *websocket.Conn, f Frame)
 	return c.cfg.Executor.BuildImages(ctx, DeployRequestedEvent{
 		ID: f.DeployID, Kind: RequestBuild, Repo: f.Repo, Ref: f.Ref, Service: f.Service, Env: f.Env, Strategy: f.Strategy, GitToken: f.GitToken,
 		GitURL: f.GitURL, GitCACert: f.GitCACert,
-		Dockerfile: f.Dockerfile, ComposePath: f.ComposePath, StackSlug: f.StackSlug, StackRoot: f.StackRoot, StackID: f.StackID,
+		Dockerfile: f.Dockerfile, Railpack: f.Railpack, ComposePath: f.ComposePath, StackSlug: f.StackSlug, StackRoot: f.StackRoot, StackID: f.StackID,
 	}, f.Platform, send)
 }
 
@@ -604,7 +606,7 @@ func (h *Handler) relayImages(ctx context.Context, to *runnerConn, job DeployReq
 	}
 	build := Frame{
 		Type: FrameImageBuild, DeployID: job.ID, Repo: job.Repo, Ref: asked.Ref, Platform: asked.Platform, Service: job.Service, Env: env,
-		Strategy: job.Strategy, Dockerfile: job.Dockerfile, ComposePath: job.ComposePath, StackSlug: job.StackSlug, StackID: job.StackID,
+		Strategy: job.Strategy, Dockerfile: job.Dockerfile, Railpack: job.Railpack, ComposePath: job.ComposePath, StackSlug: job.StackSlug, StackID: job.StackID,
 		StackRoot: h.stackRootFor(ctx, job.BuildOn),
 	}
 	if h.cfg.GitTokens != nil {
@@ -687,6 +689,10 @@ func (h *Handler) builderOn(job DeployRequestedEvent) (*runnerConn, error) {
 		}
 		if !takesBuildOn(c.version) {
 			why = errors.New("its runner is too old to build for another machine; it updates itself, then deploy again")
+			continue
+		}
+		if job.Railpack != nil && !takesRailpack(c.version) {
+			why = errRailpackTooOld
 			continue
 		}
 		if c.reads(job.SecretManagers) {

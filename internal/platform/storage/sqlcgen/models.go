@@ -503,6 +503,7 @@ type Deploy struct {
 	CommitSha   string
 	OldServes   int64
 	Repository  string
+	BuiltWith   string
 }
 
 type DeployLogLine struct {
@@ -2440,6 +2441,7 @@ type Stack struct {
 	BuildMachine              string
 	RequireLogin              int64
 	ContainersMachine         string
+	BuildRailpack             string
 }
 
 type StackCheck struct {

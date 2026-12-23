@@ -103,7 +103,7 @@ func (q *Queries) EpisodeCrashTicket(ctx context.Context, arg EpisodeCrashTicket
 }
 
 const episodeDeploys = `-- name: EpisodeDeploys :many
-SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha, old_serves, repository FROM deploys
+SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha, old_serves, repository, built_with FROM deploys
 WHERE stack_id = ?1 AND created_at >= ?2 AND created_at <= ?3
     AND (created_at < ?3 OR id < ?4)
 ORDER BY created_at DESC, id DESC LIMIT ?5
@@ -154,6 +154,7 @@ func (q *Queries) EpisodeDeploys(ctx context.Context, arg EpisodeDeploysParams) 
 			&i.CommitSha,
 			&i.OldServes,
 			&i.Repository,
+			&i.BuiltWith,
 		); err != nil {
 			return nil, err
 		}

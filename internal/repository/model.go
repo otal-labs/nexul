@@ -110,7 +110,20 @@ type Kind string
 const (
 	KindCompose    Kind = "compose"
 	KindDockerfile Kind = "dockerfile"
+	// KindRailpack is a repository with neither file, which Railpack builds (ADR 0540).
+	KindRailpack Kind = "railpack"
 )
+
+// BuildPlan is how a repository without a Dockerfile would be built, as Railpack read it on a machine. Problem says in words
+// why it cannot be built as it is.
+type BuildPlan struct {
+	Version      string `json:"version"`
+	Language     string `json:"language,omitempty"`
+	BuildCommand string `json:"build_command,omitempty"`
+	StartCommand string `json:"start_command,omitempty"`
+	Port         int    `json:"port"`
+	Problem      string `json:"problem,omitempty"`
+}
 
 // Build captures a service's build directive; nil when the service pulls Image instead of building.
 type Build struct {
@@ -141,6 +154,8 @@ type Candidate struct {
 	Name      string            `json:"name"`
 	Services  []DeclaredService `json:"services"`
 	Reachable *Reachable        `json:"reachable,omitempty"`
+	// Plan is set on a railpack candidate of a scan that named a machine to read the repository on.
+	Plan *BuildPlan `json:"plan,omitempty"`
 }
 
 // ScanResult is what POST /api/repositories/scan returns: everything the stack-creation wizard needs.

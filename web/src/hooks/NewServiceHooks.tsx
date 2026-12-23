@@ -56,8 +56,11 @@ export const useFetchTemplateScan = (template: string) => {
   const [owner, name] = template.split("/");
   return useQuery({
     queryKey: [templateScanKey, workspaceId, template],
-    queryFn: requires("projects:create", async () =>
-      (await api.post<ScanResult>("/api/repositories/scan", { owner, name, workspace_id: workspaceId })).data),
+    // A template is started from a file it has; a build without one is set up in the project wizard.
+    queryFn: requires("projects:create", async () => {
+      const { data } = await api.post<ScanResult>("/api/repositories/scan", { owner, name, workspace_id: workspaceId });
+      return { ...data, candidates: data.candidates.filter((c) => c.kind !== "railpack") };
+    }),
     retry: false,
     refetchOnWindowFocus: false,
   });

@@ -247,6 +247,8 @@ type DeployRequestedEvent struct {
 	GitCACert string `json:"-"`
 	// Dockerfile is a repo-relative path, carried so a build job can build from the checkout.
 	Dockerfile string `json:"dockerfile,omitempty"`
+	// Railpack, when set, builds a checkout that has no Dockerfile of its own (ADR 0540).
+	Railpack *RailpackBuild `json:"railpack,omitempty"`
 	// ComposePath is the compose file's path relative to the checkout; also the compose project's `-f` flag.
 	ComposePath string `json:"compose_path,omitempty"`
 	// ComposeFile is the whole compose file of a stack with no repository; the runner writes it out itself (ADR 0370).
@@ -333,6 +335,7 @@ func (r DeployRequestedEvent) toFrame(env map[string]string) (Frame, error) {
 			Mounts:       r.Mounts,
 			Command:      r.Command,
 			Dockerfile:   r.Dockerfile,
+			Railpack:     r.Railpack,
 			ComposePath:  r.ComposePath,
 			StackSlug:    r.StackSlug,
 			StackRoot:    r.StackRoot,
@@ -363,6 +366,7 @@ func (r DeployRequestedEvent) toFrame(env map[string]string) (Frame, error) {
 			GatewayContainer: r.GatewayContainer,
 			JoinNetworks:     r.JoinNetworks,
 			SwapServices:     r.SwapServices,
+			Railpack:         r.Railpack,
 		}, nil
 	default:
 		return Frame{}, fmt.Errorf("%w: unknown deploy.requested kind %q", apperrs.ErrInvalid, r.Kind)
@@ -415,6 +419,9 @@ type DeployStatusChangedEvent struct {
 	Address string `json:"address,omitempty"`
 	// Commit is the commit the runner checked out; empty when the deploy failed before the checkout finished.
 	Commit string `json:"commit,omitempty"`
+	// BuiltWith says what built a stack that is set to build without a Dockerfile: "railpack <version>", or "dockerfile" when
+	// the commit has one after all.
+	BuiltWith string `json:"built_with,omitempty"`
 	// Services is the observation report (spec §4 step 3), one entry per container the stack started.
 	Services []ObservedService `json:"services,omitempty"`
 	// ServicesPartial is that Services leaves out a container the runner could not read.

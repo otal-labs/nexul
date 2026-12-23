@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { useShallow } from "zustand/react/shallow";
 
@@ -13,11 +13,14 @@ import { TemplateDoorLink } from "@/components/wizard/TemplateDoorLink";
 import { WizardSkipLink } from "@/components/wizard/WizardSkipLink";
 import { CandidateChoice } from "@/components/wizard/CandidateChoice";
 import { declaredFrom } from "@/components/wizard/declaredFrom";
+import { WizardRailpackPlan } from "@/components/wizard/WizardRailpackPlan";
+import { RailpackFormSchema, railpackDefaults, railpackFrom, type RailpackFormData } from "@/components/stack/railpackForm";
+import { useFetchBuildPlan } from "@/hooks/RepositoryHooks";
 import { MachinePicker } from "@/components/MachinePicker";
 import { useDeployToAnswer } from "@/hooks/RunnerHooks";
 import { useCreateStack, useDeployStack, useFetchStack, useUpdateStack } from "@/hooks/StackHooks";
 import type { Candidate, Repo } from "@/models/Repository";
-import type { BuildSource, CreateStackInput } from "@/models/Stack";
+import type { BuildSource, CreateStackInput, RailpackBuild } from "@/models/Stack";
 import { useProjectWizardStore } from "@/stores/projectWizardStore";
 import { slugify } from "@/utils/SlugUtility";
 
@@ -28,12 +31,13 @@ const ServiceFormSchema = z.object({
 type ServiceFormData = z.infer<typeof ServiceFormSchema>;
 
 // Shared by the create path (POST) and the attach path (PATCH) so the two build the exact same shape.
-const buildSourceFrom = (repository: Repo, candidate: Candidate, branch: string): BuildSource => ({
+const buildSourceFrom = (repository: Repo, candidate: Candidate, branch: string, railpack: RailpackBuild): BuildSource => ({
   repo_owner: repository.owner,
   repo_name: repository.name,
   branch,
   ...(candidate.kind === "dockerfile" && { dockerfile: candidate.path }),
   ...(candidate.kind === "compose" && { compose_path: candidate.path }),
+  ...(candidate.kind === "railpack" && { railpack }),
 });
 
 const STACK_AND_DEPLOY = ["stacks:write", "deploys:write"] as const;
@@ -85,16 +89,23 @@ export const WizardServiceStep = ({ onDone, onBack, onSkip }: WizardServiceStepP
     resolver: zodResolver(ServiceFormSchema),
   });
 
+  const branch = scanResult?.default_branch || repository?.default_branch || "main";
+  const withoutFile = candidate?.kind === "railpack";
+  const build = useForm<RailpackFormData>({ defaultValues: railpackDefaults(), resolver: zodResolver(RailpackFormSchema) });
+  const machine = useWatch({ control: form.control, name: "machine" });
+  const plan = useFetchBuildPlan(withoutFile ? repository : null, branch, attachStack?.machine ?? machine);
+
   if (!candidate || !projectId) return null;
 
   const candidates = scanResult?.candidates ?? [candidate];
-  const branch = scanResult?.default_branch || repository?.default_branch || "main";
+  const railpackPlan = withoutFile && <WizardRailpackPlan control={build.control} plan={plan} repository={repository?.name ?? ""} variables={envStepFollows} />;
+  const builds = async () => !withoutFile || (await build.trigger());
   const candidatePicker = (
     <>
       {candidates.length > 1 && (
         <CandidateChoice candidates={candidates} value={candidate} onChange={setCandidate} />
       )}
-      {candidate.reachable && (
+      {candidate.reachable && !withoutFile && (
         <p className="font-mono text-xs text-muted-foreground">
           Reachable: {candidate.reachable.service}:{candidate.reachable.port}
         </p>
@@ -115,12 +126,13 @@ export const WizardServiceStep = ({ onDone, onBack, onSkip }: WizardServiceStepP
     // Import adopts everything as compose, so the candidate's kind decides the strategy the same way create does;
     // a Dockerfile candidate turns the stack into a run stack, which needs a docker network like create gives it.
     const onAttach = async () => {
+      if (!(await builds())) return;
       const strategy = candidate.kind === "compose" ? "compose" : "run";
       try {
         const stack = await updateStack.mutateAsync({
           ...attachStack,
           strategy,
-          ...(repository && { build_source: buildSourceFrom(repository, candidate, branch) }),
+          ...(repository && { build_source: buildSourceFrom(repository, candidate, branch, railpackFrom(build.getValues())) }),
           ...(strategy === "compose" && { compose_path: candidate.path }),
           ...(strategy === "run" && { docker_network: attachStack.docker_network ?? `${attachStack.slug}_default` }),
         });
@@ -141,14 +153,15 @@ export const WizardServiceStep = ({ onDone, onBack, onSkip }: WizardServiceStepP
           Attaching to <span className="font-medium text-foreground">{attachStack.name}</span> on{" "}
           <span className="font-mono text-foreground">{attachStack.machine}</span>.
         </p>
+        {railpackPlan}
         <WizardFooter onBack={onBack}>
           {envStepFollows && (
-            <ActionButton permission={writes} projectId={projectId} verb="attach stacks" type="button" onClick={() => void onAttach()} loading={updateStack.isPending}>
+            <ActionButton permission={writes} projectId={projectId} verb="attach stacks" type="button" onClick={() => void onAttach()} loading={updateStack.isPending} disabled={plan.isLoading}>
               Attach
             </ActionButton>
           )}
           {!envStepFollows && deployTo && (
-            <ActionButton permission={["machines:deploy", ...STACK_AND_DEPLOY]} answer={deployTo} projectId={projectId} verb="attach stacks and deploy" type="button" onClick={() => void onAttach()} loading={updateStack.isPending || deployStack.isPending}>
+            <ActionButton permission={["machines:deploy", ...STACK_AND_DEPLOY]} answer={deployTo} projectId={projectId} verb="attach stacks and deploy" type="button" onClick={() => void onAttach()} loading={updateStack.isPending || deployStack.isPending} disabled={plan.isLoading}>
               Attach
             </ActionButton>
           )}
@@ -158,6 +171,7 @@ export const WizardServiceStep = ({ onDone, onBack, onSkip }: WizardServiceStepP
   }
 
   const onSubmit = async (data: ServiceFormData) => {
+    if (!(await builds())) return;
     const strategy = candidate.kind === "compose" ? "compose" : "run";
     const input: CreateStackInput = {
       project_id: projectId,
@@ -168,7 +182,7 @@ export const WizardServiceStep = ({ onDone, onBack, onSkip }: WizardServiceStepP
       // ponytail: a run stack needs some docker network; slugified-name default until the wizard exposes one.
       ...(strategy === "run" && { docker_network: `${slugify(data.name)}_default` }),
       ...(repository && {
-        build_source: buildSourceFrom(repository, candidate, branch),
+        build_source: buildSourceFrom(repository, candidate, branch, railpackFrom(build.getValues())),
         link_repository: true,
       }),
       declared: declaredFrom(candidate, data.name),
@@ -188,6 +202,7 @@ export const WizardServiceStep = ({ onDone, onBack, onSkip }: WizardServiceStepP
       {candidatePicker}
       <FormInput control={form.control} name="name" label="Name" placeholder="e.g. web" />
       <MachinePicker control={form.control} name="machine" />
+      {railpackPlan}
       <WizardFooter
         onBack={onBack}
         skip={
@@ -197,7 +212,7 @@ export const WizardServiceStep = ({ onDone, onBack, onSkip }: WizardServiceStepP
           </>
         }
       >
-        <ActionButton permission={writes} projectId={projectId} verb={envStepFollows ? "create stacks" : "create stacks and deploy"} type="submit" form={formId} loading={createStack.isPending}>
+        <ActionButton permission={writes} projectId={projectId} verb={envStepFollows ? "create stacks" : "create stacks and deploy"} type="submit" form={formId} loading={createStack.isPending} disabled={plan.isLoading}>
           {envStepFollows ? "Create" : "Create & deploy"}
         </ActionButton>
       </WizardFooter>

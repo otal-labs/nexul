@@ -245,6 +245,8 @@ type DeployRequestedEvent struct {
 	Command []string `json:"command,omitempty"`
 	// Dockerfile is the repo-relative file a run-strategy build builds from the cloned checkout.
 	Dockerfile string `json:"dockerfile,omitempty"`
+	// Railpack builds the checkout when it has no Dockerfile.
+	Railpack *RailpackBuild `json:"railpack,omitempty" jsonschema:"How a stack with no Dockerfile is built; absent for any other."`
 	// StackSlug names the compose project / run container and the checkout under StackRoot.
 	StackSlug string `json:"stack_slug,omitempty"`
 	// StackRoot is the machine-wide checkout root; the runner handler replaces it with the machine's own setting at dispatch.
@@ -269,6 +271,8 @@ type DeployStatusChangedEvent struct {
 	Address string `json:"address,omitempty"`
 	// Commit is the commit the runner checked out; empty when the deploy failed before the checkout finished.
 	Commit string `json:"commit,omitempty"`
+	// BuiltWith is what built a stack set to build without a Dockerfile.
+	BuiltWith string `json:"built_with,omitempty"`
 	// Services is the observation report: one entry per container
 	// the stack started, reconciled into the services table by HandleStatusChanged.
 	Services []ObservedService `json:"services,omitempty"`
@@ -539,7 +543,7 @@ func (r DeployRequest) toEvent(d *Deploy, stack *Stack, gatewayContainer string,
 	}
 	if bs := stack.BuildSource; bs != nil {
 		ev.Repo = bs.RepoOwner + "/" + bs.RepoName
-		ev.Dockerfile = bs.Dockerfile
+		ev.Dockerfile, ev.Railpack = bs.Dockerfile, bs.Railpack
 		if kind == string(KindBuild) {
 			ev.BuildOn, ev.StackID, ev.ReuseImage = stack.BuildMachine, stack.ID, r.reuseImage
 		}

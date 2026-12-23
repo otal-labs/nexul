@@ -4,6 +4,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
@@ -17,16 +18,52 @@ const (
 	logTruncatedLine = "… output truncated\n"
 )
 
+// maxFrameBytes is the longest frame a server takes; it closes the connection over a longer one, and with it ends whatever else
+// the runner has under way.
+const maxFrameBytes = 64 << 10
+
+// wireBytes is how long s is inside a frame, where JSON writes some characters as six.
+func wireBytes(s string) int {
+	n := 0
+	for _, r := range s {
+		n += runeWireBytes(r)
+	}
+	return n
+}
+
+func runeWireBytes(r rune) int {
+	switch {
+	case r < ' ' || r == '<' || r == '>' || r == '&' || r == utf8.RuneError || r == '\u2028' || r == '\u2029':
+		return 6
+	case r == '"' || r == '\\':
+		return 2
+	}
+	return utf8.RuneLen(r)
+}
+
+// cutToWire is the most of s that takes no more than max in a frame, and the rest.
+func cutToWire(s string, max int) (head, rest string) {
+	n := 0
+	for i, r := range s {
+		if n += runeWireBytes(r); n > max {
+			return s[:i], s[i:]
+		}
+	}
+	return s, ""
+}
+
 // logStream batches one job's output into deploy_log frames. Lines arrive from the step's command goroutine and
 // the flush timer fires on its own, so every method takes the mutex; a batch never mixes two phases.
 type logStream struct {
 	id   string
 	send func(Frame)
 
-	mu        sync.Mutex
-	phase     string
-	buf       strings.Builder
-	timer     *time.Timer
+	mu    sync.Mutex
+	phase string
+	buf   strings.Builder
+	timer *time.Timer
+	// wire is how long buf is inside a frame.
+	wire      int
 	total     int
 	truncated bool
 	closed    bool
@@ -59,13 +96,20 @@ func (l *logStream) write(phase, s string) {
 		l.truncated = true
 		s = logTruncatedLine
 	}
-	l.buf.WriteString(s)
 	l.total += len(s)
-	if l.buf.Len() >= logFlushBytes || l.truncated {
+	for s != "" {
+		var piece string
+		piece, s = cutToWire(s, logFlushBytes/2)
+		l.buf.WriteString(piece)
+		if l.wire += wireBytes(piece); l.wire >= logFlushBytes {
+			l.flushLocked()
+		}
+	}
+	if l.truncated {
 		l.flushLocked()
 		return
 	}
-	if l.timer == nil {
+	if l.timer == nil && l.buf.Len() > 0 {
 		l.timer = time.AfterFunc(logFlushAfter, func() {
 			defer logging.Recover(nil, "log flush")
 			l.flush()
@@ -99,4 +143,5 @@ func (l *logStream) flushLocked() {
 	}
 	l.send(Frame{Type: FrameDeployLog, ID: l.id, Phase: l.phase, Log: l.buf.String(), TS: time.Now().UnixMilli()})
 	l.buf.Reset()
+	l.wire = 0
 }

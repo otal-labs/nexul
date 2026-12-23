@@ -43,6 +43,7 @@ func TestRepos_AnIdNobodyStoredIsNotFound(t *testing.T) {
 		{"DeadLettersRepo.Get", func(ctx context.Context) error { return ign(s.DeadLetters.Get(ctx, "missing")) }},
 		{"DeadLettersRepo.Delete", func(ctx context.Context) error { return s.DeadLetters.Delete(ctx, "missing") }},
 		{"DeploysRepo.GetByID", func(ctx context.Context) error { return ign(s.Deploys.GetByID(ctx, "missing")) }},
+		{"DeploysRepo.SetBuiltWith", func(ctx context.Context) error { return s.Deploys.SetBuiltWith(ctx, "missing", "dockerfile") }},
 		{"DeploysRepo.SetAddress", func(ctx context.Context) error { return s.Deploys.SetAddress(ctx, "missing", "172.18.0.4") }},
 		{"DocsRepo.GetByID", func(ctx context.Context) error { return ign(s.Docs.GetByID(ctx, "missing")) }},
 		{"DocsRepo.Update", func(ctx context.Context) error { return s.Docs.Update(ctx, newTestDoc("missing"), "", "", nil) }},

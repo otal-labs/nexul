@@ -241,6 +241,15 @@ func (r *DeploysRepo) SetAddress(ctx context.Context, id, address string) error 
 	})
 }
 
+func (r *DeploysRepo) SetBuiltWith(ctx context.Context, id, builtWith string) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).SetDeployBuiltWith(ctx, sqlcgen.SetDeployBuiltWithParams{
+			BuiltWith: builtWith, UpdatedAt: time.Now().Unix(), ID: id,
+		})
+		return affectedOne(n, err, "set what built deploy %s", id)
+	})
+}
+
 func (r *DeploysRepo) SetCommit(ctx context.Context, id, commit string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetDeployCommit(ctx, sqlcgen.SetDeployCommitParams{
@@ -325,6 +334,7 @@ func toDeploy(row sqlcgen.Deploy) *deploy.Deploy {
 		Ref:         row.Ref,
 		Commit:      row.CommitSha,
 		Repository:  row.Repository,
+		BuiltWith:   row.BuiltWith,
 		TriggeredBy: row.TriggeredBy,
 		RuleID:      row.RuleID,
 		RuleName:    row.RuleName,

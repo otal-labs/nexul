@@ -167,7 +167,7 @@ func (r *StacksRepo) Update(ctx context.Context, stack *deploy.Stack, evts ...ev
 			ErrorRateEnabled: boolToInt(stack.ErrorRate.Enabled), ErrorRatePercent: stack.ErrorRate.Percent,
 			ErrorRateMinutes: int64(stack.ErrorRate.Minutes), ErrorRateMinRequests: int64(stack.ErrorRate.MinRequests),
 			CrashNoticeConversationID: stack.CrashNoticeConversationID, CrashNoticeBotID: stack.CrashNoticeBotID,
-			Template: stack.Template, ComposeFile: stack.ComposeFile, BuildMachine: stack.BuildMachine, ContainersMachine: stack.ContainersMachine,
+			Template: stack.Template, ComposeFile: stack.ComposeFile, BuildMachine: stack.BuildMachine, ContainersMachine: stack.ContainersMachine, BuildRailpack: buildRailpack(stack),
 			UpdatedAt: stack.UpdatedAt.Unix(), ID: stack.ID,
 		})
 		if err != nil {
@@ -249,7 +249,7 @@ func insertStack(ctx context.Context, q *sqlcgen.Queries, encKey []byte, stack *
 		ErrorRateEnabled: boolToInt(stack.ErrorRate.Enabled), ErrorRatePercent: stack.ErrorRate.Percent,
 		ErrorRateMinutes: int64(stack.ErrorRate.Minutes), ErrorRateMinRequests: int64(stack.ErrorRate.MinRequests),
 		CrashNoticeConversationID: stack.CrashNoticeConversationID, CrashNoticeBotID: stack.CrashNoticeBotID,
-		Template: stack.Template, ComposeFile: stack.ComposeFile, BuildMachine: stack.BuildMachine, ContainersMachine: stack.ContainersMachine, RequireLogin: boolToInt(stack.RequireLogin),
+		Template: stack.Template, ComposeFile: stack.ComposeFile, BuildMachine: stack.BuildMachine, ContainersMachine: stack.ContainersMachine, BuildRailpack: buildRailpack(stack), RequireLogin: boolToInt(stack.RequireLogin),
 		CreatedAt: stack.CreatedAt.Unix(), UpdatedAt: stack.UpdatedAt.Unix(),
 	})
 	if err != nil {
@@ -322,6 +322,11 @@ func toStack(encKey []byte, row sqlcgen.Stack) (*deploy.Stack, error) {
 		stack.BuildSource = &deploy.BuildSource{
 			RepoOwner: row.BuildRepoOwner, RepoName: row.BuildRepoName, Branch: row.BuildBranch,
 			Dockerfile: row.BuildDockerfile, ComposePath: row.BuildComposePath,
+		}
+		if row.BuildRailpack != "" {
+			if err := json.Unmarshal([]byte(row.BuildRailpack), &stack.BuildSource.Railpack); err != nil {
+				return nil, fmt.Errorf("unmarshal how stack %s builds: %w", stack.ID, err)
+			}
 		}
 	}
 	return stack, nil
@@ -453,6 +458,14 @@ func buildBranch(stack *deploy.Stack) string {
 		return stack.BuildSource.Branch
 	}
 	return ""
+}
+
+func buildRailpack(stack *deploy.Stack) string {
+	if stack.BuildSource == nil || stack.BuildSource.Railpack == nil {
+		return ""
+	}
+	raw, _ := json.Marshal(stack.BuildSource.Railpack) //nolint:errcheck // strings and numbers always marshal
+	return string(raw)
 }
 
 func buildDockerfile(stack *deploy.Stack) string {

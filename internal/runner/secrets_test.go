@@ -155,6 +155,20 @@ func TestShellExecutor_ResolvedValue_IsMaskedInCommandOutputAndErrors(t *testing
 
 // The mask is for the deploy log and errors only: a resolved value equal to a port must not rewrite the inspect output
 // the observation report is parsed from.
+func TestShellExecutor_AFailedCommandsLastBytesAreMaskedBeforeTheyAreCut(t *testing.T) {
+	t.Parallel()
+	const secret = "tok-0123456789abcdef-sekret"
+	real := func(ctx context.Context, _ string, logf func(string), _ string, _ ...string) error {
+		return cutInside(ctx, logf, secret)
+	}
+	e, _, _, err := NewShellExecutor(real, ExecutorConfig{}, testLogger()).withSecrets(t.Context(),
+		DeployRequestedEvent{ID: "d1", ContainerEnv: map[string]string{"NEXUL_STACK_TOKEN": secret}}, func(Frame) {}, newLogStream("d1", func(Frame) {}))
+	require.NoError(t, err)
+	err = e.cmd(t.Context(), "", discardLog, "docker", "run")
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "sekret")
+}
+
 func TestShellExecutor_ResolvedValue_NeverRewritesWhatObserveParses(t *testing.T) {
 	cmd := &fakeCmd{inspectOut: `{"Config":{"Image":"img:1"},"State":{"Status":"running"},"NetworkSettings":{"Networks":{"app-net":{"IPAddress":"172.18.0.4"}},"Ports":{"80/tcp":[{"HostPort":"8080"}]}}}`}
 	rec := &frameRecorder{}

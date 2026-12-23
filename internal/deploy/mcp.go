@@ -649,15 +649,40 @@ type buildSourceIn struct {
 	ComposePath string `json:"compose_path,omitempty" jsonschema:"The compose file to build, relative to the repository root."`
 }
 
+// railpackIn is a RailpackBuild whose every field may be left to Railpack.
+type railpackIn struct {
+	Language     *string  `json:"language,omitempty" jsonschema:"Such as node."`
+	BuildCommand *string  `json:"build_command,omitempty" jsonschema:"Instead of the one found."`
+	StartCommand *string  `json:"start_command,omitempty" jsonschema:"Likewise."`
+	Port         *int     `json:"port,omitempty" jsonschema:"Given to the app as PORT; 3000 if unset."`
+	Variables    []string `json:"variables,omitempty" jsonschema:"Env the build may read."`
+}
+
+func (in *railpackIn) over(cur *RailpackBuild) *RailpackBuild {
+	if in == nil {
+		return cur
+	}
+	var b RailpackBuild
+	if cur != nil {
+		b = *cur
+	}
+	set(&b.Language, in.Language)
+	set(&b.BuildCommand, in.BuildCommand)
+	set(&b.StartCommand, in.StartCommand)
+	set(&b.Port, in.Port)
+	b.Variables = replaced(b.Variables, in.Variables)
+	return &b
+}
+
 type branchRuleIn struct {
 	Pattern           string            `json:"pattern" jsonschema:"A branch name, or a prefix such as feature/*."`
 	DockerNetwork     string            `json:"docker_network" jsonschema:"The docker network it joins."`
 	HostnameTemplate  string            `json:"hostname_template,omitempty" jsonschema:"Its hostname, such as {branch}.example.com. Needs port and a gateway on the network."`
 	Port              int               `json:"port,omitzero" jsonschema:"The container port it exposes."`
-	ExposeAll         *bool             `json:"expose_all,omitempty" jsonschema:"Clones: a hostname per exposed service, such as x-api."`
+	ExposeAll         *bool             `json:"expose_all,omitempty" jsonschema:"Clones: a hostname per exposed service."`
 	NameSuffix        string            `json:"name_suffix,omitempty" jsonschema:"Exact patterns: deploys a clone, <stack>-<suffix>, not in place."`
 	Overrides         map[string]string `json:"overrides,omitempty" jsonschema:"Env values that replace the stack's; clones only; {} clears them."`
-	SleepAfterMinutes *int              `json:"sleep_after_minutes,omitempty" jsonschema:"Clones on a proxy gateway: idle minutes until stopped, 15 up; a request wakes one. 0 never."`
+	SleepAfterMinutes *int              `json:"sleep_after_minutes,omitempty" jsonschema:"Clones on a proxy gateway: idle minutes until stopped, 15 up. 0 never."`
 	RequireLogin      *bool             `json:"require_login,omitempty" jsonschema:"Those too: only signed-in readers of the stack get in. You can't."`
 }
 
@@ -681,15 +706,16 @@ type candidateReachableIn struct {
 }
 
 type candidateIn struct {
-	Kind      string                `json:"kind" jsonschema:"compose or dockerfile."`
-	Path      string                `json:"path" jsonschema:"The compose file or Dockerfile path within the repository."`
+	Kind      string                `json:"kind" jsonschema:"compose, dockerfile or railpack."`
+	Path      string                `json:"path" jsonschema:"The file's path within the repository."`
+	Plan      map[string]any        `json:"plan,omitempty" jsonschema:"Ignored."`
 	Name      string                `json:"name,omitempty" jsonschema:"Ignored."`
 	Services  []candidateServiceIn  `json:"services,omitempty" jsonschema:"The candidate's declared services."`
 	Reachable *candidateReachableIn `json:"reachable,omitempty" jsonschema:"Ignored."`
 }
 
 type stackCreateIn struct {
-	ProjectID         string            `json:"project_id,omitempty" jsonschema:"Its project, from project_list. Required with a build_source; omit only for the instance's own infrastructure."`
+	ProjectID         string            `json:"project_id,omitempty" jsonschema:"Required with a build_source; omit only for the instance's own infrastructure."`
 	Machine           string            `json:"machine" jsonschema:"The machine's name, from machine_list. Needs Deploy to on it."`
 	Template          string            `json:"template,omitempty" jsonschema:"A service template's id from stack_list; env holds its variables."`
 	Name              string            `json:"name,omitempty" jsonschema:"The stack's name; its slug comes from it once. Defaults to build_source.repo_name with a candidate."`
@@ -705,7 +731,7 @@ type stackCreateIn struct {
 	Candidate         *candidateIn      `json:"candidate,omitempty" jsonschema:"A candidate from repository_scan, unchanged; it sets strategy, compose path and services."`
 	LinkRepository    bool              `json:"link_repository,omitzero" jsonschema:"Attach build_source's repository to the project first."`
 	Deploy            bool              `json:"deploy,omitzero" jsonschema:"Also start the first deploy."`
-	Ref               string            `json:"ref,omitempty" jsonschema:"The branch, tag, or commit the first deploy builds. Defaults to build_source.branch."`
+	Ref               string            `json:"ref,omitempty" jsonschema:"Defaults to build_source.branch."`
 }
 
 // stackCreated is the new stack, plus its first deploy when one was asked for.
@@ -785,15 +811,21 @@ func applyCandidate(stack *Stack, c candidateIn) (map[string]Declared, error) {
 			declared[svc.Name] = declaredFromCandidate(svc)
 		}
 		return declared, nil
-	case "dockerfile":
+	case "dockerfile", "railpack":
 		stack.Strategy = StrategyRun
+		if c.Kind == "railpack" {
+			if stack.BuildSource == nil {
+				return nil, fmt.Errorf("%w: a railpack candidate needs build_source, the repository it builds", apperrs.ErrInvalid)
+			}
+			stack.BuildSource.Railpack = &RailpackBuild{}
+		}
 		if len(c.Services) > 0 {
 			// A dockerfile candidate is a stack of one, named after the stack's slug as CreateStack derives it.
 			declared[Slug(stack.Name, dnsLabelMaxLen)] = declaredFromCandidate(c.Services[0])
 		}
 		return declared, nil
 	}
-	return nil, fmt.Errorf("%w: candidate kind %q must be compose or dockerfile", apperrs.ErrInvalid, c.Kind)
+	return nil, fmt.Errorf("%w: candidate kind %q must be compose, dockerfile or railpack", apperrs.ErrInvalid, c.Kind)
 }
 
 func declaredFromCandidate(svc candidateServiceIn) Declared {
@@ -816,11 +848,12 @@ type envPatchIn struct {
 }
 
 type buildSourcePatchIn struct {
-	RepoOwner   *string `json:"repo_owner,omitempty" jsonschema:"The repository's owner."`
-	RepoName    *string `json:"repo_name,omitempty" jsonschema:"The repository's name."`
-	Branch      *string `json:"branch,omitempty" jsonschema:"The branch deploys build from by default."`
-	Dockerfile  *string `json:"dockerfile,omitempty" jsonschema:"The Dockerfile; empty clears it."`
-	ComposePath *string `json:"compose_path,omitempty" jsonschema:"The compose file; empty clears it."`
+	RepoOwner   *string     `json:"repo_owner,omitempty" jsonschema:"The repository's owner."`
+	RepoName    *string     `json:"repo_name,omitempty" jsonschema:"The repository's name."`
+	Branch      *string     `json:"branch,omitempty" jsonschema:"The branch deploys build from by default."`
+	Dockerfile  *string     `json:"dockerfile,omitempty" jsonschema:"The Dockerfile; empty clears it."`
+	ComposePath *string     `json:"compose_path,omitempty" jsonschema:"The compose file; empty clears it."`
+	Railpack    *railpackIn `json:"railpack,omitempty" jsonschema:"With neither file; Railpack finds what is empty."`
 }
 
 type stackUpdateIn struct {
@@ -1190,6 +1223,7 @@ func patchBuildSource(cur *BuildSource, p *buildSourcePatchIn) *BuildSource {
 	set(&bs.Branch, p.Branch)
 	set(&bs.Dockerfile, p.Dockerfile)
 	set(&bs.ComposePath, p.ComposePath)
+	bs.Railpack = p.Railpack.over(bs.Railpack)
 	return &bs
 }
 
@@ -1253,7 +1287,7 @@ type stackDeployIn struct {
 	Ref      string `json:"ref,omitempty" jsonschema:"Build and deploy this branch, tag, or commit of the stack's repository."`
 	Image    string `json:"image,omitempty" jsonschema:"An already-built image to redeploy, such as ghcr.io/acme/api:1.4.0."`
 	Rollback bool   `json:"rollback,omitzero" jsonschema:"Redeploy the last healthy image, or build its commit again; send it alone."`
-	Retry    string `json:"retry,omitempty" jsonschema:"A failed deploy of it, from deploy_list: runs its commit again with today's settings; send it alone."`
+	Retry    string `json:"retry,omitempty" jsonschema:"A failed deploy of it, from deploy_list: runs its commit again; send it alone."`
 }
 
 func stackDeployTool(s *Service) mcptool.Tool {
@@ -1369,6 +1403,7 @@ type deployResult struct {
 	Image       string    `json:"image,omitempty"`
 	Ref         string    `json:"ref,omitempty"`
 	Commit      string    `json:"commit,omitempty"`
+	BuiltWith   string    `json:"built_with,omitempty"`
 	Address     string    `json:"address,omitempty"`
 	TriggeredBy string    `json:"triggered_by,omitempty"`
 	RuleName    string    `json:"rule_name,omitempty"`
@@ -1381,7 +1416,7 @@ type deployResult struct {
 func toDeployResult(d *Deploy) deployResult {
 	return deployResult{
 		ID: d.ID, Kind: d.Kind, Status: d.Status, StackID: d.StackID, Stack: d.Service, Machine: d.Target,
-		Image: d.Image, Ref: d.Ref, Commit: d.Commit, Address: d.Address, TriggeredBy: d.TriggeredBy, RuleName: d.RuleName,
+		Image: d.Image, Ref: d.Ref, Commit: d.Commit, BuiltWith: d.BuiltWith, Address: d.Address, TriggeredBy: d.TriggeredBy, RuleName: d.RuleName,
 		TicketID: d.TicketID, PRNumber: d.PRNumber, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
 }

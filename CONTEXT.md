@@ -1022,7 +1022,7 @@ _Avoid_: Stack identity, service account, deploy token
 
 **Stack**:
 One repository's worth of deployable containers: a compose file, or a
-Dockerfile as a stack of one. The stack is what gets deployed, rolled back,
+Dockerfile as a stack of one, or neither, built by Railpack (ADR 0540). The stack is what gets deployed, rolled back,
 and torn down; the services inside it are observed, not deployed on their
 own. Its Permission overwrites set the stacks and deploys actions between its
 project's and the stack, reach its deploys and branch deployments, and are

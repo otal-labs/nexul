@@ -17,6 +17,7 @@ import { StackEnvironmentSection } from "@/components/stack/StackEnvironmentSect
 import { StackRunbooksSection } from "@/components/stack/StackRunbooksSection";
 import { StackDatabaseSection } from "@/components/stack/StackDatabaseSection";
 import { StackJobsSection } from "@/components/stack/StackJobsSection";
+import { StackDockerfileNotice } from "@/components/stack/StackDockerfileNotice";
 import { StackSecretsChangedNotice } from "@/components/stack/StackSecretsChangedNotice";
 import { StackLogsSection } from "@/components/stack/StackLogsSection";
 import { StackHeaderSection } from "@/components/stack/StackHeaderSection";
@@ -80,6 +81,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
           <StackHeaderSection stack={stack} rollbackTo={deploys?.rollback_to ?? undefined} rollbackRefused={deploys?.rollback_refused} image={image} />
           <StackSecretsChangedNotice stack={stack} image={image} />
           {deploys?.waiting_push && <StackWaitingPushNotice stack={stack} push={deploys.waiting_push} />}
+          <StackDockerfileNotice deploys={deploys?.items ?? []} />
           <StackTabs
             stackId={stack.id}
             active={tab}

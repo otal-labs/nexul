@@ -110,7 +110,7 @@ func TestMCPTools_Errors(t *testing.T) {
 		{"stack_create needs a strategy without a candidate", "stack_create", `{"project_id":"proj-1","machine":"m","name":"x"}`, apperrs.ErrInvalid, "compose or run"},
 		{"stack_create needs a machine", "stack_create", `{"project_id":"proj-1","name":"x","strategy":"compose"}`, apperrs.ErrInvalid, ""},
 		{"stack_create of an unknown project", "stack_create", `{"project_id":"ghost","machine":"m","name":"x","strategy":"compose"}`, apperrs.ErrInvalid, ""},
-		{"stack_create rejects an unknown candidate kind", "stack_create", `{"project_id":"proj-1","machine":"m","name":"x","candidate":{"kind":"helm","path":"chart"}}`, apperrs.ErrInvalid, "compose or dockerfile"},
+		{"stack_create rejects an unknown candidate kind", "stack_create", `{"project_id":"proj-1","machine":"m","name":"x","candidate":{"kind":"helm","path":"chart"}}`, apperrs.ErrInvalid, "compose, dockerfile or railpack"},
 		{"stack_create from a candidate needs a name", "stack_create", `{"project_id":"proj-1","machine":"m","candidate":{"kind":"compose","path":"docker-compose.yml"}}`, apperrs.ErrInvalid, "name"},
 		{"machine_import needs a project", "machine_import", `{"id":"m-1"}`, apperrs.ErrInvalid, ""},
 	}

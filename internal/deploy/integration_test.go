@@ -564,6 +564,7 @@ func TestIntegration_ABuildNamesTheImagesARollbackWouldUse(t *testing.T) {
 				id, when := fmt.Sprintf("d%d", i+1), at.Add(time.Duration(i)*time.Minute)
 				require.NoError(t, store.Deploys.Create(t.Context(), &deploy.Deploy{ID: id, StackID: "svc-1", Service: "api", Ref: "main", Status: p.status, CreatedAt: when, UpdatedAt: when}))
 				require.NoError(t, store.Deploys.SetCommit(t.Context(), id, p.commit))
+				require.NoError(t, store.Deploys.SetBuiltWith(t.Context(), id, "built by "+id))
 			}
 			start := func() (*deploy.Deploy, error) {
 				return svc.Deploy(t.Context(), deploy.DeployRequest{StackID: "svc-1", Ref: tc.ref})
@@ -571,10 +572,13 @@ func TestIntegration_ABuildNamesTheImagesARollbackWouldUse(t *testing.T) {
 			if tc.rollback {
 				start = func() (*deploy.Deploy, error) { return svc.Rollback(t.Context(), "svc-1", "user-1") }
 			}
-			_, err := start()
+			d, err := start()
 			require.NoError(t, err)
 			got := requested(t, store)
 			assert.Equal(t, tc.keep, got.KeepImages)
+			kept, err := store.Deploys.GetByID(t.Context(), d.ID)
+			require.NoError(t, err)
+			assert.Equal(t, tc.reuse != "", kept.BuiltWith == "built by d3", "an image started again was built by what built it first: %q", kept.BuiltWith)
 			assert.Equal(t, []string{"svc-1", tc.reuse}, []string{got.StackID, got.ReuseImage})
 		})
 	}

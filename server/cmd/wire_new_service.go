@@ -86,7 +86,7 @@ func (g newServiceGitHub) Accounts(ctx context.Context, workspaceID string) ([]n
 }
 
 func (g newServiceGitHub) Source(ctx context.Context, workspaceID, owner, name string) (newservice.Source, error) {
-	scan, err := g.repos.Scan(ctx, workspaceID, owner, name, "")
+	scan, err := g.repos.Scan(ctx, workspaceID, owner, name, "", "")
 	if err != nil {
 		return newservice.Source{}, err
 	}
@@ -100,6 +100,10 @@ func (g newServiceGitHub) Source(ctx context.Context, workspaceID, owner, name s
 	}
 	src := newservice.Source{IsTemplate: repo.IsTemplate, Branch: scan.DefaultBranch, Env: scan.EnvKeys}
 	for _, c := range scan.Candidates {
+		// This form starts from a file of the template's; the project wizard is where a build without one is set up.
+		if c.Kind == repository.KindRailpack {
+			continue
+		}
 		out := newservice.Candidate{Kind: string(c.Kind), Path: c.Path}
 		for _, svc := range c.Services {
 			out.Services = append(out.Services, newservice.CandidateService{Name: svc.Name, Ports: slices.Concat(svc.Ports, svc.Expose)})
@@ -222,7 +226,7 @@ func (b newServiceBuilds) declared(ctx context.Context, projectID string, ask ne
 	if err != nil {
 		return nil, err
 	}
-	scan, err := b.github.repos.Scan(ctx, workspaceID, ask.Owner, ask.Repo, ask.Branch)
+	scan, err := b.github.repos.Scan(ctx, workspaceID, ask.Owner, ask.Repo, ask.Branch, "")
 	if err != nil {
 		return nil, err
 	}
