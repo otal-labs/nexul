@@ -21,7 +21,7 @@ There are four ways:
 A repository with neither a Dockerfile nor a compose file is built by [Railpack](https://railpack.com), which knows Node, Bun, Python, Go, PHP, Ruby, Java, Rust and more. Pick the machine in the wizard's **Service** step, and Nexul reads the repository there and shows the language, the build and start command and the port. An empty field is filled in again on each build, so write only what you want to change.
 
 - **Port**: your app is given it as the variable `PORT` and has to listen there. A `PORT` of your own in the stack's environment wins.
-- **Variables the build may read**: the build sees none of the stack's variables but those you name, such as `NPM_TOKEN`. Their values stay out of the image's layers and show as `***` in the log. A value the build writes into its own output, such as a browser bundle, is in there for all to read.
+- **Variables the build may read**, a field under **Settings → Environment → Build** once the stack exists: the build sees none of the stack's variables but those you name, such as `NPM_TOKEN`. Their values stay out of the image's layers and show as `***` in the log. A value the build writes into its own output, such as a browser bundle, is in there for all to read.
 - **Name a Dockerfile**: for one the scan did not find.
 
 Change any of it later under **Settings → Environment → Build**, then deploy. If the repository has a `railpack.json`, what it sets goes before the stack's own fields, and a deploy that finds the two at odds says so.
@@ -93,9 +93,14 @@ Open a stack from its project's services, or from its node on **Topology**. Abov
 | --- | --- |
 | **Overview** | See each service's image, status and how it is reached, which are down, the [runbooks](/docs/guide/outages/#runbooks), and the [requests and resources](/docs/guide/stack-health/) |
 | **Deploys** | Every build and deploy, newest first, with its log, which is kept for 45 days; **Failed** narrows the list |
-| **Logs** | [Read each container's output](/docs/guide/stack-health/#logs) live |
 | **Jobs** | [Commands on a schedule](/docs/guide/stack-jobs/) and how each run ended |
-| **Settings** | **Environment**, **Alerts**, **Exposures**, **Branch deploys** and **Danger zone** |
+| **Vulnerabilities** | [Known vulnerabilities](/docs/guide/vulnerabilities/) in the images it runs, and what fixes them |
+| **Database** | [Backups and the connection string](/docs/guide/databases/), on a stack made from the PostgreSQL or MariaDB template |
+| **Logs** | [Read each container's output](/docs/guide/stack-health/#logs) live |
+| **Errors** | [What the app reports going wrong](/docs/guide/error-tracking/), grouped |
+| **Settings** | **Environment**, which also holds how it is built and its [Nexul access](/docs/guide/api-and-tokens/#a-token-for-an-app-you-deploy), **Alerts**, **Exposures**, **Branch deploys** and **Danger zone** |
+
+**Logs** and **Errors** show only to whoever may read the stack's logs.
 
 The containers table is read-only. To change a container, change the compose file or Dockerfile and deploy again.
 
@@ -113,7 +118,7 @@ A stack moved to another machine opens one once it has deployed there, and a con
 
 An image without a shell, such as one built from `scratch`, can't open a terminal, and Nexul says so. When a service runs several containers, the terminal opens in the one its logs come from.
 
-The terminal ends, with everything started in it, background programs included, when you close the dialog, after 30 minutes without typing, after 12 hours, or when you lose **Run commands** or the stack, or the machine's switch goes off. A deploy that replaces the container, a restart, or a branch copy going to sleep ends it too. If the runner is killed outright, what runs in the terminal can stay in the container until the container stops.
+The terminal ends, with everything started in it, background programs included, when you close the dialog, after 30 minutes without typing, after 12 hours, or when you lose **Run commands** or the stack, or the machine's switch goes off. A deploy that replaces the container, a restart, or a branch copy going to sleep ends it too; the dialog then stays open and says why, with what was printed still in it. If the runner is killed outright, what runs in the terminal can stay in the container until the container stops.
 
 Anything you change in the container is gone with the next deploy, unless it is in a volume.
 
