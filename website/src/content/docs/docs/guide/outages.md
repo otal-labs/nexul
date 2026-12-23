@@ -77,7 +77,7 @@ The [calendar](/docs/guide/calendar/) shows who takes over each Monday, and agen
 
 ### Hand over a week
 
-If a week of yours doesn't suit you, ask someone else in the role to take it. The **Weeks** list shows who has each week and why. It is on the **On call** card in the project's settings, and in any on-call notice in your inbox, which also works for a role that can't open the settings. Pick **Hand over** beside your week, then the person.
+If a week of yours doesn't suit you, ask someone else in the role to take it. The **Weeks** list shows who has each week and why. It is on the **On call** card in the project's settings, and in the inbox notices that say you were put on call or that a week is asked about or changed hands, which also works for a role that can't open the settings. A page opens the stack instead. Pick **Hand over** beside your week, then the person.
 
 - **The week stays yours until they accept**, and you are the one paged. They get a notice with **Take the week** and **Say no**. You can ask one person at a time for a week, and **Withdraw** the request while it waits.
 - **You can't simply drop a week**, so there is always somebody on call. If they say no, ask someone else.
@@ -87,7 +87,7 @@ If a week of yours doesn't suit you, ask someone else in the role to take it. Th
 - **A week goes back to the usual turn** when the person who took it leaves the role, has their account disabled or can't open the project's stacks any more. Whoever has it then is told. Getting the role back doesn't bring the week back.
 - **When someone joins or leaves the role, the turns move.** A request about a week that is no longer the asker's ends, and both hear it. A week somebody accepted stays theirs. Putting another role on call, or nobody, drops every request and every week handed over.
 
-You and the person you ask get the notices, and whoever put the role on call hears when a week changes hands. Tickets of a stack the role [owns](/docs/guide/stack-catalog/#ownership) still follow the usual turns. Asking and answering take your own sign-in on the web: an agent can't, and the phone app shows the notice but has no buttons for it.
+You and the person you ask get the notices, and whoever put the role on call hears when a week changes hands. Tickets of a stack the role [owns](/docs/guide/stack-catalog/#ownership) still follow the usual turns. Asking and answering take your own sign-in, on the web or in the phone app, where the same notices open the weeks: an agent can't do either.
 
 ## The episode page
 

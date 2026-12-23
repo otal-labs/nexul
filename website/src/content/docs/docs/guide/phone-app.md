@@ -48,6 +48,7 @@ Some notices open the thing to decide:
 - A meeting invite, cancellation or reminder opens the meeting.
 - A disk notice opens the machine's disk and memory over the last day, with its disk rule. Switching the rule on or off stays on the web.
 - A secrets notice opens the repository's findings.
+- A notice that you were put on call, or about a week someone asks about or took, opens the project's weeks, where you [hand over a week](/docs/guide/outages/#hand-over-a-week) or answer someone who asks you to take theirs.
 
 ### Chat
 

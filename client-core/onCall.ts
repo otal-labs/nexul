@@ -24,6 +24,14 @@ export interface OnCallWeek {
 export const shownWeeks = (weeks: OnCallWeek[], me: string): OnCallWeek[] =>
   weeks.filter((w, i) => i < 4 || w.login === me || !!w.for || !!w.asked);
 
+// Why a week is someone's and what is being asked about it, "" for a usual turn nobody asks about.
+export const weekNote = (week: OnCallWeek, me: string): string => {
+  const why = week.for ? `Taken over from ${week.for === me ? "you" : week.for}` : "";
+  if (!week.asked) return why;
+  const asked = week.asked === me ? `${week.login} asks you to take it` : `${week.asked} is asked to take it`;
+  return [why, asked].filter(Boolean).join(". ");
+};
+
 // A week is named in paths by the Monday it starts on, in UTC as its turns are.
 export const weekPath = (projectId: string, week: OnCallWeek): string => `/api/projects/${projectId}/on-call/weeks/${week.starts_at.slice(0, 10)}/offer`;
 

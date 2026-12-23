@@ -1,4 +1,4 @@
-import type { OnCallWeek } from "@nexul/client-core/onCall";
+import { weekNote, type OnCallWeek } from "@nexul/client-core/onCall";
 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -7,13 +7,6 @@ import { formatDateParts } from "@/utils/TimeUtility";
 
 // Turns change at 00:00 UTC, so a week is named by its UTC days wherever it is read.
 const day = (iso: string) => formatDateParts(new Date(iso), { day: "numeric", month: "short", timeZone: "UTC" });
-
-const note = (week: OnCallWeek, me: string): string => {
-  const why = week.for ? `Taken over from ${week.for === me ? "you" : week.for}` : "";
-  if (!week.asked) return why;
-  const asked = week.asked === me ? `${week.login} asks you to take it` : `${week.asked} is asked to take it`;
-  return [why, asked].filter(Boolean).join(". ");
-};
 
 interface OnCallWeekRowProps {
   projectId: string;
@@ -28,7 +21,7 @@ export const OnCallWeekRow = ({ projectId, week, me, others }: OnCallWeekRowProp
   const answer = useAnswerWeek(projectId);
   const mine = week.login === me;
   const dates = `${day(week.starts_at)} to ${day(week.ends_at)}`;
-  const why = note(week, me);
+  const why = weekNote(week, me);
   return (
     <li className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
       <div className="min-w-0 text-sm">
