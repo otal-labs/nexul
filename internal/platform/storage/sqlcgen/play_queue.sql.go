@@ -335,7 +335,7 @@ func (q *Queries) ListDuePlayQueue(ctx context.Context, arg ListDuePlayQueuePara
 }
 
 const listPlayQueueBySweep = `-- name: ListPlayQueueBySweep :many
-SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device, goal_id, pipeline_run_id, attempts_id, attempt FROM play_queue WHERE sweep_id = ? ORDER BY sweep_position, id
+SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device, goal_id, pipeline_run_id, attempts_id, attempt FROM play_queue WHERE sweep_id = ? AND sweep_id != '' ORDER BY sweep_position, id
 `
 
 func (q *Queries) ListPlayQueueBySweep(ctx context.Context, sweepID string) ([]PlayQueue, error) {
@@ -880,7 +880,7 @@ func (q *Queries) PagePlayQueueByTarget(ctx context.Context, arg PagePlayQueueBy
 const playQueueLockHeld = `-- name: PlayQueueLockHeld :one
 SELECT EXISTS (
     SELECT 1 FROM play_queue q
-    WHERE q.lock_key = ? AND q.id != ? AND q.status IN ('dispatching', 'started')
+    WHERE q.lock_key = ? AND q.lock_key != '' AND q.id != ? AND q.status IN ('dispatching', 'started')
       AND (q.status = 'dispatching' OR EXISTS (SELECT 1 FROM play_trails t WHERE t.id = q.trail_id AND t.state IN ('starting', 'running')))
 )
 `
@@ -890,6 +890,7 @@ type PlayQueueLockHeldParams struct {
 	ID      string
 }
 
+// The != ” lets SQLite use the partial index on locks, here and on sweeps.
 func (q *Queries) PlayQueueLockHeld(ctx context.Context, arg PlayQueueLockHeldParams) (bool, error) {
 	row := q.db.QueryRowContext(ctx, playQueueLockHeld, arg.LockKey, arg.ID)
 	var exists bool
@@ -963,7 +964,7 @@ func (q *Queries) PlayQueueSweepActiveOnTarget(ctx context.Context, arg PlayQueu
 const playQueueSweepBusy = `-- name: PlayQueueSweepBusy :one
 SELECT EXISTS (
     SELECT 1 FROM play_queue q
-    WHERE q.sweep_id = ? AND (q.status IN ('queued', 'dispatching')
+    WHERE q.sweep_id = ? AND q.sweep_id != '' AND (q.status IN ('queued', 'dispatching')
       OR (q.status = 'started' AND EXISTS (SELECT 1 FROM play_trails t WHERE t.id = q.trail_id AND t.state IN ('starting', 'running'))))
 )
 `
