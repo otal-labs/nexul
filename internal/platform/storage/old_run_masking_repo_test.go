@@ -1,8 +1,11 @@
 package storage
 
 import (
+	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -11,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/toolservers"
@@ -303,4 +307,76 @@ func TestOldRunMasking_AFreshInstanceHasNothingToDo(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, st)
 	s.OldRunMasking.Run(t.Context(), 0, slog.New(slog.DiscardHandler))
+}
+
+// onWrite is a log that calls then once a line holding text is written to it.
+type onWrite struct {
+	io.Writer
+	text string
+	then func()
+}
+
+func (w onWrite) Write(line []byte) (int, error) {
+	if bytes.Contains(line, []byte(w.text)) {
+		w.then()
+	}
+	return w.Writer.Write(line)
+}
+
+// TestOldRunMasking_Run_ABatchThatFailsIsTakenUpWhereItStood: the server stops while the pass waits to try again, and the
+// next start ends it, each secret counted once.
+func TestOldRunMasking_Run_ABatchThatFailsIsTakenUpWhereItStood(t *testing.T) {
+	t.Parallel()
+	s := newTrailStore(t)
+	tr := newTestTrail("tr-1", boardAt)
+	tr.State, tr.CustomInstructions = "done", oldRunText("Use KEY to pull.")
+	require.NoError(t, s.PlayTrails.CreateTrail(t.Context(), tr))
+	execSQL(t, s, `INSERT INTO old_run_masking (id, stage, started_at) VALUES (1, 'runs', 1);
+CREATE TRIGGER broken_write BEFORE UPDATE OF after_id ON old_run_masking BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	told := func() string {
+		var text string
+		require.NoError(t, s.db.QueryRow(`SELECT custom_instructions FROM play_trails`).Scan(&text))
+		return text
+	}
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	s.OldRunMasking.Run(stopped, time.Hour, slog.New(slog.DiscardHandler))
+	assert.Equal(t, oldRunText("Use KEY to pull."), told(), "a server that stops before the pass starts masks nothing")
+
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	s.OldRunMasking.Run(ctx, 0, slog.New(slog.NewTextHandler(onWrite{io.Discard, "a batch failed", stop}, nil)))
+	require.Error(t, ctx.Err(), "it said so")
+	st, err := s.OldRunMasking.Status(t.Context())
+	require.NoError(t, err)
+	assert.False(t, st.Done)
+	assert.Zero(t, st.RowsChecked)
+
+	execSQL(t, s, `DROP TRIGGER broken_write`)
+	s.OldRunMasking.Run(t.Context(), 0, slog.New(slog.DiscardHandler))
+	st, err = s.OldRunMasking.Status(t.Context())
+	require.NoError(t, err)
+	assert.True(t, st.Done)
+	assert.Equal(t, []int{1, 1, 1}, []int{st.RowsChecked, st.RowsChanged, st.SecretsMasked})
+	assert.Equal(t, "Use [masked secret] to pull.", told())
+}
+
+// TestOldRunMasking_AStacksSecretsAreKnownUnlessTheyWontOpen: a branch rule's own values count beside the stack's, and a
+// stack sealed under another key is counted while the well-known shapes are still masked.
+func TestOldRunMasking_AStacksSecretsAreKnownUnlessTheyWontOpen(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	key := "q7Zk2" + "branch" + "9xW4mP1c8LtR3vB6"
+	stack := newTestStack("st-1")
+	stack.BranchDeployRules = []deploy.BranchDeployRule{{Pattern: "feature/*", Overrides: map[string]string{"API_TOKEN": key, "REGION": "production-eu-west-1"}}}
+	require.NoError(t, s.Stacks.Create(t.Context(), stack))
+	held, unopened := s.OldRunMasking.secrets(t.Context())
+	require.Zero(t, unopened)
+	got, _ := held.InPlace("printed " + key + " in production-eu-west-1")
+	assert.Equal(t, "printed [masked secret] in production-eu-west-1", got)
+
+	held, unopened = New(s.db, []byte(strings.Repeat("k", 32))).OldRunMasking.secrets(t.Context())
+	assert.Equal(t, 1, unopened)
+	got, _ = held.InPlace("printed " + oldKey)
+	assert.Equal(t, "printed [masked secret]", got)
 }
