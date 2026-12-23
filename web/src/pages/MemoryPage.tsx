@@ -28,6 +28,7 @@ export const MemoryPage = ({ memoryId: memoryIdProp }: MemoryPageProps = {}) => 
       {error && <DetailErrorDisplay error={error} embedded={memoryIdProp !== undefined} />}
       {memory && !isMissing(error) && (
         <MemoryDetail
+          key={memory.id}
           memory={memory}
           saving={updateMemory.isPending}
           onSave={(input) => updateMemory.mutate({ id: memory.id, always_included: memory.always_included, ...input })}
