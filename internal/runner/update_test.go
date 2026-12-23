@@ -2,12 +2,16 @@ package runner
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -17,6 +21,8 @@ import (
 	"github.com/coder/websocket/wsjson"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/release"
 )
 
 // reexecRecorder collects reexecFn invocations under a mutex: the stubbed call runs on the client's background
@@ -59,9 +65,52 @@ func writeExe(t *testing.T, content string) string {
 	return exe
 }
 
+// testReleaseKey signs the releases a test serves; newTestClient trusts it.
+var testReleaseKey = ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+
+func testReleaseKeys() []ed25519.PublicKey {
+	return []ed25519.PublicKey{testReleaseKey.Public().(ed25519.PublicKey)}
+}
+
+// testChecksums is the checksums.txt of a release whose runner is body on every target.
+func testChecksums(tag, body string) string {
+	sum := func(s string) string {
+		h := sha256.Sum256([]byte(s))
+		return hex.EncodeToString(h[:])
+	}
+	out := sum(tag+"\n") + "  " + release.VersionFile + "\n"
+	for target := range runnerTargets {
+		name, _ := AssetName(target)
+		out += sum(body) + "  " + name + "\n"
+	}
+	return out
+}
+
+// signedRelease answers for tag's checksums and their signature, and hands every other request to binary.
+func signedRelease(tag, body string, binary http.HandlerFunc) http.Handler {
+	checksums := testChecksums(tag, body)
+	return publishedRelease(checksums, ed25519.Sign(testReleaseKey, []byte(checksums)), binary)
+}
+
+func publishedRelease(checksums string, signature []byte, binary http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch path.Base(r.URL.Path) {
+		case release.ChecksumsFile:
+			_, _ = w.Write([]byte(checksums)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+		case release.SignatureFile:
+			if signature == nil {
+				w.WriteHeader(http.StatusBadRequest)
+			}
+			_, _ = w.Write(signature) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+		default:
+			binary(w, r)
+		}
+	})
+}
+
 // applyUpdate is what an idle runner does with an update frame.
 func applyUpdate(ctx context.Context, frame Frame, credential, exe string) error {
-	newExe, err := downloadUpdate(ctx, frame, credential, exe)
+	newExe, err := downloadUpdate(ctx, frame, credential, exe, testReleaseKeys())
 	if err != nil {
 		return err
 	}
@@ -74,7 +123,7 @@ func TestApplyUpdate(t *testing.T) {
 		sum := sha256.Sum256([]byte(body))
 		sha := hex.EncodeToString(sum[:])
 		var gotAuth string
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := httptest.NewServer(signedRelease("v0.2.0", body, func(w http.ResponseWriter, r *http.Request) {
 			gotAuth = r.Header.Get("Authorization")
 			_, _ = w.Write([]byte(body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
@@ -100,26 +149,52 @@ func TestApplyUpdate(t *testing.T) {
 		assert.True(t, os.IsNotExist(err), "the .new file must be renamed away, not left behind")
 	})
 
-	t.Run("empty sha256 skips verification", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, _ = w.Write([]byte("new-binary-bytes")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
-		}))
-		t.Cleanup(srv.Close)
-		exe := writeExe(t, "old-binary")
-		stubReexec(t)
+	t.Run("a release whose signature does not check out is never downloaded", func(t *testing.T) {
+		good := testChecksums("v0.2.0", "new-binary-bytes")
+		signature := ed25519.Sign(testReleaseKey, []byte(good))
+		other := testChecksums("v0.1.9", "new-binary-bytes")
+		flipped := slices.Clone(signature)
+		flipped[0] ^= 1
+		for name, tt := range map[string]struct {
+			checksums string
+			signature []byte
+			want      string
+		}{
+			"changed checksums":       {strings.Replace(good, "a", "b", 1), signature, "does not match checksums.txt"},
+			"a changed signature":     {good, flipped, "does not match checksums.txt"},
+			"no signature":            {good, nil, "did not give its checksums.txt.sig"},
+			"another release's files": {other, ed25519.Sign(testReleaseKey, []byte(other)), "signed for another release"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				srv := httptest.NewServer(publishedRelease(tt.checksums, tt.signature, func(http.ResponseWriter, *http.Request) {
+					t.Error("the binary was downloaded")
+				}))
+				t.Cleanup(srv.Close)
+				exe := writeExe(t, "old-binary")
+				calls := stubReexec(t)
 
-		frame := Frame{Type: FrameUpdate, Version: "v0.2.0", URL: srv.URL}
-		require.NoError(t, applyUpdate(context.Background(), frame, "s3cr3t", exe))
+				sum := sha256.Sum256([]byte("new-binary-bytes"))
+				frame := Frame{Type: FrameUpdate, Version: "v0.2.0", URL: srv.URL + "/linux-amd64?version=v0.2.0", Sha256: hex.EncodeToString(sum[:])}
+				err := applyUpdate(t.Context(), frame, "s3cr3t", exe)
+
+				require.ErrorIs(t, err, release.ErrUntrusted)
+				require.ErrorContains(t, err, tt.want)
+				got, err := os.ReadFile(exe)
+				require.NoError(t, err)
+				assert.Equal(t, "old-binary", string(got))
+				assert.Empty(t, calls.Calls())
+			})
+		}
 	})
 
 	t.Run("checksum mismatch deletes the download and leaves the running binary untouched", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := httptest.NewServer(signedRelease("v0.2.0", "what was signed", func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte("new-binary-bytes")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		t.Cleanup(srv.Close)
 		exe := writeExe(t, "old-binary")
 
-		frame := Frame{Type: FrameUpdate, Version: "v0.2.0", URL: srv.URL, Sha256: "0000000000000000000000000000000000000000000000000000000000000000"}
+		frame := Frame{Type: FrameUpdate, Version: "v0.2.0", URL: srv.URL}
 		err := applyUpdate(context.Background(), frame, "s3cr3t", exe)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "checksum mismatch")
@@ -134,7 +209,7 @@ func TestApplyUpdate(t *testing.T) {
 	})
 
 	t.Run("non-200 status is an error, nothing touched", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := httptest.NewServer(signedRelease("v0.2.0", "new-binary-bytes", func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusForbidden)
 		}))
 		t.Cleanup(srv.Close)
@@ -148,7 +223,7 @@ func TestApplyUpdate(t *testing.T) {
 	})
 
 	t.Run("reexec failure surfaces as an error", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := httptest.NewServer(signedRelease("v0.2.0", "new-binary-bytes", func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte("new-binary-bytes")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		t.Cleanup(srv.Close)
@@ -196,7 +271,7 @@ func TestClient_Update_WaitsForWorkThatStartsDuringItsDownload(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			downloads := make(chan chan struct{}, 2)
 			sum := sha256.Sum256([]byte("new-binary"))
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			srv := httptest.NewServer(signedRelease("v0.2.0", "new-binary", func(w http.ResponseWriter, _ *http.Request) {
 				finish := make(chan struct{})
 				downloads <- finish
 				<-finish
@@ -208,8 +283,8 @@ func TestClient_Update_WaitsForWorkThatStartsDuringItsDownload(t *testing.T) {
 			origExeFn := runnerExecutableFn
 			runnerExecutableFn = func() (string, error) { return exe, nil }
 			t.Cleanup(func() { runnerExecutableFn = origExeFn })
-			release := make(chan struct{})
-			c := newTestClient("ws://server/ws/runner", &fakeExecutor{deployFn: func(context.Context, DeployRequestedEvent, func(Frame)) { <-release }})
+			stop := make(chan struct{})
+			c := newTestClient("ws://server/ws/runner", &fakeExecutor{deployFn: func(context.Context, DeployRequestedEvent, func(Frame)) { <-stop }})
 			c.cfg.Version = "v0.1.6"
 
 			handled := make(chan struct{})
@@ -218,7 +293,7 @@ func TestClient_Update_WaitsForWorkThatStartsDuringItsDownload(t *testing.T) {
 				c.handleUpdate(Frame{Type: FrameUpdate, Version: "v0.2.0", URL: srv.URL, Sha256: hex.EncodeToString(sum[:])})
 			}()
 			first := <-downloads
-			end := work(c, release)
+			end := work(c, stop)
 			close(first)
 			<-handled
 			assert.Empty(t, calls.Calls(), "the process was replaced under it")
@@ -237,7 +312,7 @@ func TestClient_Update_IsAppliedWhenTheLastConnectionsJobEndsAfterIt(t *testing.
 	origExeFn := runnerExecutableFn
 	runnerExecutableFn = func() (string, error) { return exe, nil }
 	t.Cleanup(func() { runnerExecutableFn = origExeFn })
-	download := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	download := httptest.NewServer(signedRelease("v0.2.0", "new-binary", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("new-binary")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(download.Close)
@@ -280,7 +355,7 @@ func TestClient_Update_ThatFailsIsTriedAgainWhenWorkEnds(t *testing.T) {
 	runnerExecutableFn = func() (string, error) { return exe, nil }
 	t.Cleanup(func() { runnerExecutableFn = origExeFn })
 	var tries atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := httptest.NewServer(signedRelease("v0.2.0", "new-binary", func(w http.ResponseWriter, _ *http.Request) {
 		if tries.Add(1) == 1 {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
@@ -342,7 +417,7 @@ func TestClient_handleUpdate(t *testing.T) {
 		body := "new-binary-bytes"
 		sum := sha256.Sum256([]byte(body))
 		sha := hex.EncodeToString(sum[:])
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := httptest.NewServer(signedRelease("v0.2.0", body, func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		t.Cleanup(srv.Close)
@@ -365,7 +440,7 @@ func TestClient_jobFinished(t *testing.T) {
 		body := "new-binary-bytes"
 		sum := sha256.Sum256([]byte(body))
 		sha := hex.EncodeToString(sum[:])
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := httptest.NewServer(signedRelease("v0.2.0", body, func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		t.Cleanup(srv.Close)

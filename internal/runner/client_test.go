@@ -53,6 +53,7 @@ func newTestClient(srvURL string, exec Executor) *Client {
 		URL:               srvURL,
 		Credential:        "nxr_tok",
 		Name:              "alpha",
+		ReleaseKeys:       testReleaseKeys(),
 		Logger:            testLogger(),
 		Executor:          exec,
 		HeartbeatInterval: time.Second, // three beats is the ping deadline, so a loaded machine never drops a test connection
@@ -433,7 +434,7 @@ func TestClient_HandlesUpdateFrame_AppliesWhenIdle(t *testing.T) {
 	sum := sha256.Sum256([]byte(body))
 	sha := hex.EncodeToString(sum[:])
 	var downloaded atomic.Bool
-	updateSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	updateSrv := httptest.NewServer(signedRelease("v0.2.0", body, func(w http.ResponseWriter, r *http.Request) {
 		downloaded.Store(true)
 		_, _ = w.Write([]byte(body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))

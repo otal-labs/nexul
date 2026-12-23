@@ -159,7 +159,14 @@ This removes the service and tells the instance. If the instance can't be reache
 
 ## Updates
 
-Runners update themselves. When a runner connects to an instance on a different release, the instance tells it which release to run. The runner downloads it from the instance, checks its checksum, swaps the binary and restarts. A runner in the middle of a job finishes the job first. While a runner is behind, the **Runners** page shows **↑** after its version; hover it for the release it moves to.
+Runners update themselves. When a runner connects to an instance on a different release, the instance tells it which release to run. The runner downloads it from the instance, checks its checksum and the [release's signature](/docs/guide/upgrade/#signed-releases), swaps the binary and restarts. If the signature is missing or wrong, it keeps the version it runs and writes the reason to its log. A runner in the middle of a job finishes the job first. While a runner is behind, the **Runners** page shows **↑** after its version; hover it for the release it moves to.
+
+### A runner that stays behind
+
+If **↑** is still there an hour after the upgrade and the runner isn't busy, read its log on that machine. `refusing the release` means that it couldn't check the new version. The rest of the line says why:
+
+- **The instance did not give its `checksums.txt.sig`.** The instance runs a release from before signing. The runner follows again once the instance is on a signed one.
+- **`checksums.txt.sig` does not match.** If you trust the release, the runner was probably off while Nexul changed its signing key, so it knows only the old one. On that machine, run `sudo nexul upgrade --version vX.Y.Z` with a release that was signed with both keys; the release notes name it. The runner then updates itself to your instance's version. For a [paired computer](/docs/guide/paired-computers/), remove it and add it again instead.
 
 ## Importing what's already running
 

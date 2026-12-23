@@ -23,7 +23,7 @@ Run this as root, or as a user who can `sudo`:
 curl -fsSL https://nexul.io/install.sh | sh
 ```
 
-You can [read the script](/install.sh) first. It downloads the `nexul` command for your CPU (amd64 or arm64), checks it against the release's `checksums.txt`, and runs `nexul install`. Press Enter to accept each default:
+You can [read the script](/install.sh) first. It downloads the `nexul` command for your CPU (amd64 or arm64), checks it against the release's `checksums.txt` and [its signature](#check-a-download-yourself), and runs `nexul install`. Press Enter to accept each default:
 
 ```
 Nexul vX.Y.Z installer
@@ -140,6 +140,29 @@ irm https://nexul.io/install.ps1 | iex
 You can [read the script](/install.ps1) first. It asks for administrator rights, puts `nexul.exe` in `%ProgramFiles%\Nexul`, and runs `nexul install`. If Docker is missing, stopped or has no Compose plugin, it stops and tells you what to do. Each service writes `service.log` in its folder under `%ProgramData%\Nexul`, and the install directory is `%USERPROFILE%\nexul`.
 
 On a Mac or Windows PC the instance stays on `http://localhost:5123` for you to try on your own computer. To serve a team, install on a server.
+
+## Check a download yourself
+
+The install scripts check the signature of the `nexul` command when the system has an `openssl` that can (version 3 or newer), and print whether it was good. macOS and Windows often have none. The script then says that it only checked the checksum. Everything `nexul` downloads after that, it checks itself, on every system.
+
+To check a download by hand, on any computer with OpenSSL 3, put the release and the file you want in the first two lines:
+
+```sh
+tag=vX.Y.Z
+file=nexul-linux-amd64
+base=https://github.com/otal-labs/nexul/releases/download/$tag
+for f in "$file" version.txt checksums.txt checksums.txt.sig; do curl -fsSLO "$base/$f"; done
+cat > nexul.pem <<'KEY'
+-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAPex7nlGT6piwbHnc3m4hv3vUM+IKYQRdz4mE1J65AnU=
+-----END PUBLIC KEY-----
+KEY
+openssl pkeyutl -verify -pubin -inkey nexul.pem -rawin -in checksums.txt -sigfile checksums.txt.sig
+sha256sum --check --ignore-missing checksums.txt
+cat version.txt
+```
+
+The first check must print `Signature Verified Successfully`, the second `OK` for both files, and the last line must be the release you asked for. On a Mac, use `shasum -a 256` in place of `sha256sum`. Releases up to `v0.3.124-beta` have no signature.
 
 ## Running the server by hand
 

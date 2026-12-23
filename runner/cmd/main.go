@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/release"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 	"github.com/otal-labs/nexul/internal/platform/secretref/onepassword"
 	"github.com/otal-labs/nexul/internal/platform/version"
@@ -65,6 +66,7 @@ func main() {
 		Credential:        cfg.Credential,
 		Name:              cfg.Name,
 		Version:           version.Version,
+		ReleaseKeys:       release.Keys(),
 		Logger:            logger,
 		Executor:          executor,
 		HeartbeatInterval: cfg.HeartbeatInterval,

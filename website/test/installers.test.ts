@@ -1,11 +1,16 @@
 import { afterEach, expect, test } from 'bun:test';
-import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const script = new URL('../public/install.sh', import.meta.url).pathname;
 const directories: string[] = [];
+
+// The tests sign with a key of their own, which the script they run knows in place of the real one.
+const releaseKey = generateKeyPairSync('ed25519');
+const publicKey = releaseKey.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
+const testScript = readFileSync(script, 'utf8').replace(/^KEYS=.*$/m, `KEYS="${publicKey}"`);
 
 // The fake nexul records its arguments (joined, and one per line in argv), who it installs for and the first line it reads, then exits
 // with installerExit.
@@ -22,6 +27,9 @@ interface Options {
   releases?: string;
   // api 'refuses' answers both release lookups the way a rate limit does.
   api?: 'refuses';
+  // signed is the tag the release is signed for; unset, it has no signature, like one from before signing.
+  signed?: string;
+  openssl?: 'cannot';
 }
 
 // setup serves a fake release through a fake curl: /releases/<tag>/<file> reads from the release directory, and
@@ -36,10 +44,14 @@ function setup(options: Options = {}) {
   const binary = fakeNexul(options.installerExit ?? 0);
   const assets = ['nexul-linux-amd64', 'nexul-linux-arm64', 'nexul-darwin-arm64'];
   for (const asset of assets) writeFileSync(join(release, asset), binary);
-  const sum = options.checksum ?? createHash('sha256').update(binary).digest('hex');
-  writeFileSync(join(release, 'checksums.txt'), assets.map((asset) => `${sum}  ${asset}\n`).join(''));
+  const sha256 = (data: string) => createHash('sha256').update(data).digest('hex');
+  const sum = options.checksum ?? sha256(binary);
+  const checksums = `${sha256(`${options.signed}\n`)}  version.txt\n${assets.map((asset) => `${sum}  ${asset}\n`).join('')}`;
+  writeFileSync(join(release, 'checksums.txt'), checksums);
+  if (options.signed) writeFileSync(join(release, 'checksums.txt.sig'), sign(null, Buffer.from(checksums), releaseKey.privateKey));
+  writeFileSync(join(directory, 'install.sh'), testScript);
   writeFileSync(join(directory, 'latest.json'), options.latest ?? '{"message":"Not Found"}');
-  writeFileSync(join(directory, 'releases.json'), options.releases ?? '[{"tag_name": "v0.2.0-beta.4"}]');
+  writeFileSync(join(directory, 'releases.json'), options.releases ?? '[{"tag_name": "v0.3.124-beta"}]');
   const executables: Record<string, string> = {
     uname: `#!/bin/sh\n[ "$1" = -s ] && echo ${options.os ?? 'Linux'} || echo ${options.machine ?? 'x86_64'}\n`,
     // Named, id knows alice, and toor, a second name for root.
@@ -67,6 +79,7 @@ esac
 if [ -n "$out" ]; then cp "$src" "$out"; else cat "$src"; fi
 `,
   };
+  if (options.openssl === 'cannot') executables.openssl = '#!/bin/sh\nexit 1\n';
   for (const [name, body] of Object.entries(executables)) {
     writeFileSync(join(bin, name), body);
     chmodSync(join(bin, name), 0o755);
@@ -81,7 +94,7 @@ if [ -n "$out" ]; then cp "$src" "$out"; else cat "$src"; fi
     NEXUL_RELEASE_URL: 'https://example.test/releases',
     NEXUL_API_URL: 'https://api.example.test',
     NEXUL_INSTALL_URL: 'https://nexul.example.test/install.sh',
-    NEXUL_TEST_INSTALL_SH: script,
+    NEXUL_TEST_INSTALL_SH: join(directory, 'install.sh'),
   };
   return { directory, env };
 }
@@ -90,7 +103,7 @@ const read = (directory: string, name: string) => Bun.file(join(directory, name)
 const exists = (directory: string, name: string) => Bun.file(join(directory, name)).exists();
 
 function run(env: Record<string, string | undefined>, args: string[] = []) {
-  return spawnSync('/bin/sh', [script, ...args], { env, input: 'interactive input\n', encoding: 'utf8' });
+  return spawnSync('/bin/sh', [env.NEXUL_TEST_INSTALL_SH!, ...args], { env, input: 'interactive input\n', encoding: 'utf8' });
 }
 
 afterEach(() => {
@@ -130,41 +143,104 @@ test('a checksum mismatch never installs or runs the binary', async () => {
   expect(await exists(directory, 'args')).toBe(false);
 });
 
+const named = (env: Record<string, string | undefined>) => ({ ...env, NEXUL_VERSION: 'v0.4.0' });
+
+test('a signed release is checked with the key in the script and installed', async () => {
+  const { directory, env } = setup({ signed: 'v0.4.0' });
+  const result = run(named(env));
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout).toContain('The signature of nexul v0.4.0 is good.');
+  expect(await exists(directory, 'args')).toBe(true);
+});
+
+test('while the key changes, the signature the script knows may come second', async () => {
+  const { directory, env } = setup({ signed: 'v0.4.0' });
+  const sig = release(directory, 'checksums.txt.sig');
+  writeFileSync(sig, Buffer.concat([Buffer.alloc(64, 1), readFileSync(sig)]));
+  const result = run(named(env));
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout).toContain('The signature of nexul v0.4.0 is good.');
+});
+
+const release = (directory: string, name: string) => join(directory, 'release', name);
+for (const [name, tamper, says] of [
+  ['changed checksums', (d: string) => writeFileSync(release(d, 'checksums.txt'), `${readFileSync(release(d, 'checksums.txt'), 'utf8')}\n`), 'does not match'],
+  ['a changed signature', (d: string) => writeFileSync(release(d, 'checksums.txt.sig'), Buffer.alloc(64, 1)), 'does not match'],
+  ['no signature', (d: string) => rmSync(release(d, 'checksums.txt.sig')), 'could not download checksums.txt.sig'],
+] as const) {
+  test(`a release with ${name} is never installed`, async () => {
+    const { directory, env } = setup({ signed: 'v0.4.0' });
+    tamper(directory);
+    const result = run(named(env));
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain(says);
+    expect(await exists(directory, 'installed-bin/nexul')).toBe(false);
+  });
+}
+
+test('a signed release offered under another tag is never installed', async () => {
+  const { directory, env } = setup({ signed: 'v0.3.126-beta' });
+  const result = run(named(env));
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain('belongs to another release');
+  expect(await exists(directory, 'installed-bin/nexul')).toBe(false);
+});
+
+test('without an openssl that checks signatures it installs on the checksum and says so', async () => {
+  const { env } = setup({ signed: 'v0.4.0', openssl: 'cannot' });
+  const result = run(named(env));
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout).toContain('no openssl that can check a signature');
+});
+
+test('an unsigned release from before signing installs when named, with a note, and never as the newest', async () => {
+  const { directory, env } = setup({ releases: '[{"tag_name": "v0.3.99-beta"}]' });
+  const result = run(env);
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain('env NEXUL_VERSION=v0.3.99-beta');
+  expect(await exists(directory, 'installed-bin/nexul')).toBe(false);
+  const byName = run({ ...env, NEXUL_VERSION: 'v0.3.99-beta' });
+  expect(byName.status, byName.stderr).toBe(0);
+  expect(byName.stdout).toContain('from before releases were signed');
+  // The stable v0.3.124 comes after its beta, so it must be signed.
+  expect(run({ ...env, NEXUL_VERSION: 'v0.3.124' }).status).not.toBe(0);
+});
+
 test('without a stable release it installs the newest beta and passes the flags through', async () => {
   const { directory, env } = setup();
   expect(run(env, ['--dir', '/srv/nexul', '--yes']).status).toBe(0);
-  expect(await read(directory, 'download-url')).toBe('https://example.test/releases/v0.2.0-beta.4/checksums.txt\n');
+  expect(await read(directory, 'download-url')).toBe('https://example.test/releases/v0.3.124-beta/checksums.txt\n');
   expect(await read(directory, 'args')).toBe('install --dir /srv/nexul --yes\n');
   expect(await read(directory, 'installed')).toBe('interactive input');
 });
 
 test('the newest beta is the latest published, not the first in GitHub\'s tag-ordered list', async () => {
   const releases = JSON.stringify([
-    { tag_name: 'v0.2.0-beta.9', draft: false, published_at: '2026-09-28T10:45:25Z' },
-    { tag_name: 'v0.2.0-beta.12', draft: true, published_at: null },
-    { tag_name: 'v0.2.0-beta.11', draft: false, published_at: '2026-09-28T14:55:27Z' },
-    { tag_name: 'v0.2.0-beta.10', draft: false, published_at: '2026-09-28T11:25:26Z' },
+    { tag_name: 'v0.4.0-beta.9', draft: false, published_at: '2026-09-28T10:45:25Z' },
+    { tag_name: 'v0.4.0-beta.12', draft: true, published_at: null },
+    { tag_name: 'v0.4.0-beta.11', draft: false, published_at: '2026-09-28T14:55:27Z' },
+    { tag_name: 'v0.4.0-beta.10', draft: false, published_at: '2026-09-28T11:25:26Z' },
   ]);
-  const { directory, env } = setup({ releases });
+  const { directory, env } = setup({ releases, signed: 'v0.4.0-beta.11' });
   expect(run(env, ['--yes']).status).toBe(0);
-  expect(await read(directory, 'download-url')).toBe('https://example.test/releases/v0.2.0-beta.11/checksums.txt\n');
+  expect(await read(directory, 'download-url')).toBe('https://example.test/releases/v0.4.0-beta.11/checksums.txt.sig\n');
 });
 
 test('a newer phone app release never wins over the server beta', async () => {
   const releases = JSON.stringify([
     { tag_name: 'phone-v0.1.4-beta', draft: false, published_at: '2026-09-28T17:00:00Z' },
     { tag_name: 'android-v0.1.0', draft: false, published_at: '2026-09-28T16:00:00Z' },
-    { tag_name: 'v0.2.0-beta.9', draft: false, published_at: '2026-09-28T10:45:25Z' },
+    { tag_name: 'v0.4.0-beta.9', draft: false, published_at: '2026-09-28T10:45:25Z' },
   ]);
-  const { directory, env } = setup({ releases });
+  const { directory, env } = setup({ releases, signed: 'v0.4.0-beta.9' });
   expect(run(env, ['--yes']).status).toBe(0);
-  expect(await read(directory, 'download-url')).toBe('https://example.test/releases/v0.2.0-beta.9/checksums.txt\n');
+  expect(await read(directory, 'download-url')).toBe('https://example.test/releases/v0.4.0-beta.9/checksums.txt.sig\n');
 });
 
 test('piped with sh -s, a runner install reaches nexul install with every argument intact', async () => {
   const { directory, env } = setup();
   const args = ['runner', '--server', 'https://nexul.example.test', '--name', 'build-2', '--code', 'nxe_a-b_c'];
-  const result = spawnSync('/bin/sh', ['-s', '--', ...args], { env, input: await Bun.file(script).text(), encoding: 'utf8' });
+  const result = spawnSync('/bin/sh', ['-s', '--', ...args], { env, input: testScript, encoding: 'utf8' });
   expect(result.status).toBe(0);
   expect(await read(directory, 'args')).toBe(`install ${args.join(' ')}\n`);
   expect(await read(directory, 'argv')).toBe(['install', ...args].map((arg) => `${arg}\n`).join(''));
@@ -181,9 +257,9 @@ test('a refused release lookup says so and names NEXUL_VERSION, and installs not
 });
 
 test('the newest stable release wins when one exists', async () => {
-  const { directory, env } = setup({ latest: '{"tag_name": "v0.2.1", "name": "Nexul v0.2.1"}' });
+  const { directory, env } = setup({ latest: '{"tag_name": "v0.4.1", "name": "Nexul v0.4.1"}', signed: 'v0.4.1' });
   expect(run(env).status).toBe(0);
-  expect(await read(directory, 'urls')).toContain('https://example.test/releases/v0.2.1/nexul-linux-amd64');
+  expect(await read(directory, 'urls')).toContain('https://example.test/releases/v0.4.1/nexul-linux-amd64');
 });
 
 test('NEXUL_VERSION pins a release without asking the API, with or without the v', async () => {
@@ -203,7 +279,7 @@ test('an arm64 machine downloads the arm64 build', async () => {
 test('piped installation reads interactive input from the controlling terminal', async () => {
   const { directory, env } = setup();
   const result = spawnSync('/usr/bin/script', ['-qefc', '/bin/cat "$NEXUL_BOOTSTRAP_TEST_SCRIPT" | /bin/sh', '/dev/null'], {
-    env: { ...env, NEXUL_BOOTSTRAP_TEST_SCRIPT: script },
+    env: { ...env, NEXUL_BOOTSTRAP_TEST_SCRIPT: env.NEXUL_TEST_INSTALL_SH },
     input: 'interactive input\n',
     encoding: 'utf8',
   });

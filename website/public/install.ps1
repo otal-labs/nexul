@@ -16,6 +16,10 @@
     $repo = 'otal-labs/nexul'
     $releases = if ($env:NEXUL_RELEASE_URL) { $env:NEXUL_RELEASE_URL } else { "https://github.com/$repo/releases/download" }
     $api = if ($env:NEXUL_API_URL) { $env:NEXUL_API_URL } else { 'https://api.github.com' }
+    # The Ed25519 keys a release may be signed with, and the newest release from before they were signed;
+    # internal/platform/release/signature.go holds the same.
+    $keys = @('Pex7nlGT6piwbHnc3m4hv3vUM+IKYQRdz4mE1J65AnU=')
+    $lastUnsigned = 'v0.3.124-beta'
     $personal = $args[0] -eq 'computer'
     $binDir = if ($env:NEXUL_BIN_DIR) { $env:NEXUL_BIN_DIR } elseif ($personal) { Join-Path $env:LOCALAPPDATA 'Nexul' } else { Join-Path $env:ProgramFiles 'Nexul' }
     $pathScope = if ($personal) { 'User' } else { 'Machine' }
@@ -44,11 +48,49 @@
     New-Item -ItemType Directory -Path $tmp | Out-Null
     # Windows Security can quarantine nexul.exe as it lands, which reads as a file that is gone or "contains a virus".
     $blocked = "Windows Security blocked $asset as it downloaded. Restore it under Windows Security > Virus & threat protection > Protection history (Actions > Allow on device), then run the command again."
+    # Refuses checksums the Nexul maintainers did not sign for this release. Windows has nothing that checks Ed25519, so
+    # it takes an openssl, such as Git's, and says so when there is none.
+    $checkSignature = {
+      $order = { param($t) if ($t -match '^v(\d+)\.(\d+)\.(\d+)(-[\w.-]+)?$') { [version]::new($Matches[1], $Matches[2], $Matches[3], [int](-not $Matches[4])) } else { [version]'99999.0' } }
+      if ((& $order $tag) -le (& $order $lastUnsigned)) {
+        # Unnamed, only the last one passes, which is the newest until the first signed release is out.
+        if (-not $env:NEXUL_VERSION -and $tag -ne $lastUnsigned) { throw "the newest release is $tag, which is not signed; to install it anyway, set `$env:NEXUL_VERSION = '$tag' and run the command again" }
+        Write-Host "Nexul $tag is from before releases were signed: it is checked against its checksums only."
+        return
+      }
+      $path = { param($name) Join-Path $tmp $name }
+      try { Invoke-WebRequest "$releases/$tag/checksums.txt.sig" -OutFile (& $path sigs) -UseBasicParsing } catch { throw "could not download checksums.txt.sig, the signature of $tag; refusing to install it ($_)" }
+      [IO.File]::WriteAllText((& $path version.txt), "$tag`n")
+      if ((Get-Content (& $path checksums.txt)) -notcontains "$((Get-FileHash (& $path version.txt) -Algorithm SHA256).Hash.ToLower())  version.txt") { throw "checksums.txt belongs to another release than $tag; refusing to install it" }
+      $openssl = @(Get-Command openssl -CommandType Application -ErrorAction SilentlyContinue | ForEach-Object Source) + "$env:ProgramFiles\Git\usr\bin\openssl.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1
+      $ssl = { $ErrorActionPreference = 'Continue'; & $openssl @args 2>&1 | Out-Null; $LASTEXITCODE -eq 0 }
+      # It checks a signature of its own first: an openssl that cannot must not read as a bad signature.
+      $able = $openssl -and (& $ssl genpkey -algorithm ed25519 -out (& $path own.pem)) -and
+        (& $ssl pkey -in (& $path own.pem) -pubout -out (& $path own.pub)) -and
+        (& $ssl pkeyutl -sign -inkey (& $path own.pem) -rawin -in (& $path checksums.txt) -out (& $path own.sig)) -and
+        (& $ssl pkeyutl -verify -pubin -inkey (& $path own.pub) -rawin -in (& $path checksums.txt) -sigfile (& $path own.sig))
+      if (-not $able) {
+        Write-Host "This computer has no openssl that can check a signature, so nexul $tag is checked against its checksums only. To check it yourself: https://nexul.io/docs/guide/install/#check-a-download-yourself"
+        return
+      }
+      # While the key changes, the file holds a signature by each key, 64 bytes after 64 bytes.
+      $sigs = [IO.File]::ReadAllBytes((& $path sigs))
+      foreach ($at in 0, 64, 128, 192) {
+        if ($sigs.Length -lt $at + 64) { break }
+        [IO.File]::WriteAllBytes((& $path sig), [byte[]]$sigs[$at..($at + 63)])
+        foreach ($key in $keys) {
+          [IO.File]::WriteAllText((& $path key.pem), "-----BEGIN PUBLIC KEY-----`nMCowBQYDK2VwAyEA$key`n-----END PUBLIC KEY-----`n")
+          if (& $ssl pkeyutl -verify -pubin -inkey (& $path key.pem) -rawin -in (& $path checksums.txt) -sigfile (& $path sig)) { Write-Host "The signature of nexul $tag is good."; return }
+        }
+      }
+      throw "checksums.txt.sig does not match checksums.txt of $tag; refusing to install it"
+    }
     try {
       Write-Host "Downloading nexul $tag (windows/amd64)"
       $file = Join-Path $tmp 'nexul.exe'
       try { Invoke-WebRequest "$releases/$tag/$asset" -OutFile $file -UseBasicParsing } catch { if ("$_" -match 'virus|unwanted') { throw $blocked }; throw }
       Invoke-WebRequest "$releases/$tag/checksums.txt" -OutFile (Join-Path $tmp 'checksums.txt') -UseBasicParsing
+      . $checkSignature
       $line = Get-Content (Join-Path $tmp 'checksums.txt') | Where-Object { ($_ -split '\s+')[1] -eq $asset } | Select-Object -First 1
       if (-not $line) { throw "checksums.txt lists no $asset" }
       $want = ($line -split '\s+')[0]
@@ -94,7 +136,9 @@
   $variables = @(Get-ChildItem env: | Where-Object Name -like 'NEXUL_*' | ForEach-Object { "`$env:$($_.Name) = $(& $quote $_.Value)" })
   $arguments = @($args | ForEach-Object { & $quote $_ }) -join ' '
   # A failure pauses the elevated window, which would otherwise close before its error could be read.
-  $command = ($variables + "try { & {$install} $arguments } catch { Write-Host `$_ -ForegroundColor Red; Read-Host 'Press Enter to close'; exit 1 }") -join "`n"
+  # Without its comments and indentation, since Windows takes a command line of at most 32,767 characters.
+  $script = "$install" -replace '(?m)^\s+(#.*)?', ''
+  $command = ($variables + "try { & {`n$script} $arguments } catch { Write-Host `$_ -ForegroundColor Red; Read-Host 'Press Enter to close'; exit 1 }") -join "`n"
   $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
   Write-Host 'Nexul installs as a Windows service; approve the administrator prompt to continue.'
   $elevated = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encoded

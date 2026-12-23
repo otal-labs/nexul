@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -113,6 +114,21 @@ func TestAssetName(t *testing.T) {
 }
 
 func TestService_Download(t *testing.T) {
+	t.Run("a release with no signature is not served, but its checksums are, for the runner to judge", func(t *testing.T) {
+		svc := newDownloadService(fakeGitHub(t, "v9.0.2", "binary-bytes").URL)
+
+		_, err := svc.Download(t.Context(), "linux-amd64", "v9.0.2")
+		require.ErrorIs(t, err, release.ErrUntrusted)
+
+		asset, err := svc.Download(t.Context(), release.ChecksumsFile, "v9.0.2")
+		require.NoError(t, err)
+		body, err := io.ReadAll(asset.Body)
+		require.NoError(t, errors.Join(err, asset.Body.Close()))
+		assert.Contains(t, string(body), "deadbeef")
+		_, err = svc.Download(t.Context(), release.SignatureFile, "v9.0.2")
+		require.ErrorIs(t, err, apperrs.ErrNotFound)
+	})
+
 	t.Run("dev build resolves the channel's latest and streams the asset with its checksum", func(t *testing.T) {
 		withVersion(t, "dev")
 		srv := fakeGitHub(t, "v0.2.0-beta-330", "binary-bytes")

@@ -442,13 +442,16 @@ func (h *Handler) sendUpdateIfNeeded(ctx context.Context, c *runnerConn, runnerI
 	}
 	downloadURL := fmt.Sprintf("%s/%s?version=%s", InstallDownloadURL(instanceURL, "", false), target, url.QueryEscape(version.Version))
 	sha := h.updateChecksum(ctx, rel, runnerID, assetName)
+	if sha == "" && !release.Signed(reportedVersion) {
+		return // a runner from before signing checks nothing but this sum, and would install the download unchecked
+	}
 	if err := h.sendFrame(ctx, c, Frame{Type: FrameUpdate, Version: version.Version, URL: downloadURL, Sha256: sha}); err != nil {
 		h.log.Warn("update frame send failed", "runner_id", runnerID, "error", err)
 	}
 }
 
 // updateChecksum looks up this server's own release's sha256 for assetName; any lookup failure logs at warn and
-// returns "", so the runner still gets the update frame and skips verification.
+// returns "", which a runner that checks the release's signature itself does not need.
 func (h *Handler) updateChecksum(ctx context.Context, rel *release.Client, runnerID, assetName string) string {
 	rl, err := rel.ByTag(ctx, version.Version)
 	if err != nil {

@@ -562,6 +562,10 @@ func (h *Host) resolveTarget(ctx context.Context, target string) (string, error)
 	if err != nil {
 		return "", fmt.Errorf("find the newest %s release: %w", channel, err)
 	}
+	if rel.Tag != version.Version && !version.Newer(rel.Tag, version.Version) {
+		return "", fmt.Errorf("the newest %s release is %s, older than this one (%s); to go back to it, run nexul upgrade --version %s",
+			channel, rel.Tag, version.Version, rel.Tag)
+	}
 	return rel.Tag, nil
 }
 
@@ -574,7 +578,7 @@ func (h *Host) switchBinary(ctx context.Context, tag string, release func()) err
 	}
 	h.printf("Downloading nexul %s\n", tag)
 	if err := h.releaseAsset(ctx, tag, h.assetName("nexul"), exe); err != nil {
-		return err
+		return fmt.Errorf("%w; nothing was changed", err)
 	}
 	args := []string{exe, "upgrade", "--version", tag}
 	if h.upgradeReport != "" {

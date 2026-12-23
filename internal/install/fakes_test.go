@@ -5,13 +5,16 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +22,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,6 +32,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/release"
 	"github.com/otal-labs/nexul/internal/platform/version"
 )
 
@@ -97,7 +102,23 @@ type fakeRelease struct {
 	checksum map[string]string
 	// unavailable answers 503 to that many requests for a file before serving it.
 	unavailable map[string]int
-	mu          sync.Mutex
+	// signKey signs the checksums; unset, the release has no signature, like one from before signing.
+	signKey ed25519.PrivateKey
+	// alter changes a file on its way out, as whoever holds the release page could.
+	alter func(name string, data []byte) []byte
+	mu    sync.Mutex
+}
+
+// checksums is the release's checksums.txt, the same bytes every time so a signature of it holds.
+func (r *fakeRelease) checksums(tag string) []byte {
+	var b strings.Builder
+	sum := sha256.Sum256([]byte(tag + "\n"))
+	fmt.Fprintf(&b, "%s  %s\n", hex.EncodeToString(sum[:]), release.VersionFile)
+	for _, n := range slices.Sorted(maps.Keys(r.files)) {
+		digest := sha256.Sum256(r.files[n])
+		fmt.Fprintf(&b, "%s  %s\n", cmp.Or(r.checksum[n], hex.EncodeToString(digest[:])), n)
+	}
+	return []byte(b.String())
 }
 
 func (r *fakeRelease) handler() http.Handler {
@@ -111,23 +132,20 @@ func (r *fakeRelease) handler() http.Handler {
 			http.Error(w, "unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		if name == "checksums.txt" {
-			var b strings.Builder
-			for n, data := range r.files {
-				sum := sha256.Sum256(data)
-				if override, ok := r.checksum[n]; ok {
-					fmt.Fprintf(&b, "%s  %s\n", override, n)
-					continue
-				}
-				fmt.Fprintf(&b, "%s  %s\n", hex.EncodeToString(sum[:]), n)
-			}
-			_, _ = w.Write([]byte(b.String())) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
-			return
-		}
 		data, ok := r.files[name]
+		tag := filepath.Base(filepath.Dir(req.URL.Path))
+		if name == release.ChecksumsFile {
+			data, ok = r.checksums(tag), true
+		}
+		if name == release.SignatureFile && r.signKey != nil {
+			data, ok = ed25519.Sign(r.signKey, r.checksums(tag)), true
+		}
 		if !ok {
 			http.NotFound(w, req)
 			return
+		}
+		if r.alter != nil {
+			data = r.alter(name, data)
 		}
 		_, _ = w.Write(data) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	})

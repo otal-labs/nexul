@@ -81,7 +81,10 @@ install.
 `checksums.txt`. To try it against binaries you built, serve a directory laid
 out like a release (`<tag>/<binary>-<os>-<arch>` plus `<tag>/checksums.txt`)
 and point the installer at it with `NEXUL_RELEASE_URL`, passing the tag with
-`--version`. Do this on a disposable machine or VM: the install creates
+`--version`. Use a tag no newer than `v0.3.124-beta`, such as `v0.0.1-local`:
+later ones must be signed. A runner only updates itself to a signed release, so
+to try that, build with a key pair of your own (see
+[CI and releases](/docs/contributing/ci-and-releases/)). Do this on a disposable machine or VM: the install creates
 services and a system user.
 
 

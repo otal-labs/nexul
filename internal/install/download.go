@@ -11,21 +11,61 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/osfile"
+	"github.com/otal-labs/nexul/internal/platform/release"
 )
 
 // releaseAsset downloads name from the tag's release into dest, refusing it unless it matches the release's
-// checksums.txt.
+// checksums.txt and that file's signature.
 func (h *Host) releaseAsset(ctx context.Context, tag, name, dest string) error {
-	base := h.ReleaseURL + "/" + tag + "/"
-	sum, err := h.fetchChecksum(ctx, base+"checksums.txt", name)
+	sums, err := h.releaseSums(ctx, tag)
 	if err != nil {
 		return err
 	}
-	return h.downloadVerified(ctx, base+name, dest, sum)
+	base := h.ReleaseURL + "/" + tag + "/"
+	want, ok := sums[name]
+	if !ok {
+		return fmt.Errorf("%s%s lists no checksum for %s", base, release.ChecksumsFile, name)
+	}
+	return h.downloadVerified(ctx, base+name, dest, want)
+}
+
+// releaseSums reads a release's checksums once their signature checks out. A release from before signing has none, which
+// is said once; only a person who names one gets here with it, since the newest release is never older than this binary.
+func (h *Host) releaseSums(ctx context.Context, tag string) (map[string]string, error) {
+	base := h.ReleaseURL + "/" + tag + "/"
+	checksums, err := h.fetchSmall(ctx, base+release.ChecksumsFile)
+	if err != nil {
+		return nil, err
+	}
+	if !release.Signed(tag) {
+		if !h.unsignedSaid {
+			h.printf("\n  %s is from before releases were signed: it is checked against its checksums only.\n  ", tag)
+		}
+		h.unsignedSaid = true
+		return release.ParseChecksums(string(checksums)), nil
+	}
+	signature, err := h.fetchSmall(ctx, base+release.SignatureFile)
+	if err != nil {
+		return nil, fmt.Errorf("%w %s: its signature could not be read: %w", release.ErrUntrusted, tag, err)
+	}
+	return release.VerifyChecksums(h.ReleaseKeys, tag, checksums, signature)
+}
+
+// fetchSmall reads a text file of at most 1 MB.
+func (h *Host) fetchSmall(ctx context.Context, url string) ([]byte, error) {
+	body, err := h.get(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = body.Close() }() //nolint:errcheck // read-only response body
+	data, err := io.ReadAll(io.LimitReader(body, 1<<20))
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", url, err)
+	}
+	return data, nil
 }
 
 // assetName is a release binary's file name for this host, e.g. nexul-runner-linux-amd64 or nexul-windows-amd64.exe.
@@ -39,22 +79,15 @@ func (h *Host) assetName(binary string) string {
 
 // fetchChecksum reads a sha256sum-format file and returns the digest listed for name.
 func (h *Host) fetchChecksum(ctx context.Context, url, name string) (string, error) {
-	body, err := h.get(ctx, url)
+	data, err := h.fetchSmall(ctx, url)
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = body.Close() }() //nolint:errcheck // read-only response body
-	data, err := io.ReadAll(io.LimitReader(body, 1<<20))
-	if err != nil {
-		return "", fmt.Errorf("read %s: %w", url, err)
+	sum, ok := release.ParseChecksums(string(data))[name]
+	if !ok {
+		return "", fmt.Errorf("%s lists no checksum for %s", url, name)
 	}
-	for _, line := range strings.Split(string(data), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) >= 2 && strings.TrimPrefix(fields[len(fields)-1], "*") == name {
-			return fields[0], nil
-		}
-	}
-	return "", fmt.Errorf("%s lists no checksum for %s", url, name)
+	return sum, nil
 }
 
 // downloadVerified writes url to dest (0755) only once its sha256 matches want; the old file stays until then.

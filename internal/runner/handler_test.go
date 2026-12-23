@@ -972,6 +972,29 @@ func TestHandler_sendUpdateIfNeeded(t *testing.T) {
 	}
 }
 
+// A server that cannot vouch for its release must not tell a runner from before signing to fetch it: that runner installs
+// a download it has no sum for. One that checks the signature itself is told, and refuses it with the reason.
+func TestHandler_sendUpdateIfNeeded_ReleaseThatDoesNotCheckOut(t *testing.T) {
+	for reported, wantUpdate := range map[string]bool{release.LastUnsigned: false, "v9.0.1": true} {
+		t.Run(reported, func(t *testing.T) {
+			withVersion(t, "v9.0.2")
+			gh := fakeGitHub(t, "v9.0.2", "binary-bytes")
+			repo := newFakeRunnerRepo()
+			h := newTestHandler(newFakeBus(), repo)
+			h.SetUpdateSource(&fakeSettingsReader{url: "https://app.example.com"}, release.New(release.Config{APIBase: gh.URL}))
+			require.NoError(t, h.handleRequest(t.Context(), eventbus.Event{Payload: mustJSON(t, DeployRequestedEvent{ID: "d-1", Kind: RequestDeploy, Service: "api", Image: "img:v1"})}))
+			srv := serveRunners(t, h)
+			conn, _, err := dialRunner(t.Context(), srv, repo.enrolled("r-1", "r-1", ""), "?version="+reported+"&os=linux&arch=amd64")
+			require.NoError(t, err)
+			closeBeforeCleanup(t, conn, repo)
+
+			frame := readFrame(t, conn, 2*time.Second)
+			assert.Equal(t, wantUpdate, frame.Type == FrameUpdate, "got %s", frame.Type)
+			assert.Empty(t, frame.Sha256)
+		})
+	}
+}
+
 // closeBeforeCleanup closes conn and waits for the handler to let go of it before earlier cleanups run, so restoring
 // version.Version never races the handler goroutine that read it.
 func closeBeforeCleanup(t *testing.T, conn *websocket.Conn, repo *fakeRunnerRepo) {
