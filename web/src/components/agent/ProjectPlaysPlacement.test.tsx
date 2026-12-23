@@ -39,6 +39,7 @@ beforeEach(() => {
       if (url === "/api/projects") return [{ id: "proj-1", name: "Web", prefix: "WEB", position: 0 }];
       if (url === "/api/pairing/projects") return { links: [] };
       if (url === "/api/pairing/defaults") return {};
+      if (url === "/api/pairing/sessions") return { computers: [], team: [] };
       if (url === "/api/workspaces/ws-1/plays") return PLAYS;
       if (url.startsWith("/api/pairing/projects/proj-1/placement")) {
         return {
