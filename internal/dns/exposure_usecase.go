@@ -971,7 +971,9 @@ func (s *Service) DeleteExposuresForStack(ctx context.Context, stackID string, c
 			return nil
 		}
 		for _, e := range exps {
-			if err := s.deleteExposure(ctx, e.ID, exposureRemoval{forStack: true, stackContainers: containers}); err != nil {
+			err := s.deleteExposure(ctx, e.ID, exposureRemoval{forStack: true, stackContainers: containers})
+			// Somebody may have deleted it since it was listed; "not found" would read as the stack itself being gone.
+			if _, gone := s.repo.GetExposure(ctx, e.ID); err != nil && !errors.Is(gone, apperrs.ErrNotFound) {
 				return fmt.Errorf("release hostname %s: %w", e.Hostname, err)
 			}
 			released[e.ID] = true
