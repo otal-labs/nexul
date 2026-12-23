@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -476,4 +477,39 @@ func busEvent(t *testing.T, topic string, payload any) eventbus.Event {
 	b, err := json.Marshal(payload)
 	require.NoError(t, err)
 	return eventbus.Event{ID: "e-1", Topic: topic, Payload: b}
+}
+
+// A stop that came after would leave the copy marked awake with nothing running, so its hostname answers an error for good.
+func TestSleep_WhatStartsItWhileTheGatewaysAreTold_IsNotStopped(t *testing.T) {
+	t.Parallel()
+	for name, start := range map[string]func(*testing.T, *sleepRig){
+		"a wake": func(t *testing.T, rig *sleepRig) {
+			t.Helper()
+			_, err := rig.svc.WakeStack(t.Context(), "copy-1")
+			assert.NoError(t, err)
+			assert.Equal(t, "wake api-x copy-1-web-1:80", <-rig.runner.asked)
+		},
+		"a deploy": func(t *testing.T, rig *sleepRig) {
+			t.Helper()
+			_, err := rig.svc.Deploy(t.Context(), deploy.DeployRequest{StackID: "copy-1", Ref: "sha2"})
+			assert.NoError(t, err)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			rig := newSleepRig(t)
+			var told sync.Once
+			rig.svc.SetSleep(rig.store.StackSleep, rig.runner, func(context.Context, string) error {
+				told.Do(func() { start(t, rig) })
+				return nil
+			})
+			rig.runner.fail <- nil
+			rig.runner.fail <- nil
+			rig.quiet(t, 30*time.Minute)
+			rig.nothingAsked(t)
+			rig.quiet(t, 30*time.Second)
+			rig.svc.WaitForSleeps()
+			rig.nothingAsked(t)
+		})
+	}
 }
