@@ -126,6 +126,7 @@ func slugOf(login string) string {
 // UpdateBookingPage changes the caller's booking page; switching it on, or moving it, needs calendar:write in its
 // workspace, where its calls land.
 func (s *Service) UpdateBookingPage(ctx context.Context, patch BookingPatch) (*BookingPage, error) {
+	defer s.changingPages.Take(actorID(ctx))()
 	p, err := s.MyBookingPage(ctx)
 	if err != nil {
 		return nil, err

@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // Gate is the workspace permission check; the empty action asks only for membership.
@@ -61,17 +62,19 @@ type Config struct {
 
 // Service is the calendar use-case layer; every change goes out through the outbox.
 type Service struct {
-	repo     Repo
-	gate     Gate
-	channels Channels
-	members  Members
-	people   People
-	mailer   Mailer
-	bots     BotCheck
-	guard    *guard
-	feeds    FeedRepo
-	reach    Reach
-	now      func() time.Time
+	repo Repo
+	// changingPages has a person's booking page changed one change after the other.
+	changingPages turns.Turns
+	gate          Gate
+	channels      Channels
+	members       Members
+	people        People
+	mailer        Mailer
+	bots          BotCheck
+	guard         *guard
+	feeds         FeedRepo
+	reach         Reach
+	now           func() time.Time
 
 	instanceURL func(ctx context.Context) (string, error)
 }

@@ -265,13 +265,7 @@ func updatePlay(ctx context.Context, s *Service, in playUpdateIn) (any, error) {
 	}
 	var applied, warnings []string
 	if in.changesPlay() {
-		if in, err = overlayEdits(ctx, s, in); err != nil {
-			return nil, err
-		}
-		if warnings, err = renameWarnings(ctx, s, p, in.Label); err != nil {
-			return nil, err
-		}
-		if p, err = s.Update(ctx, in.WorkspaceID, in.ID, overlayPlay(p, in)); err != nil {
+		if p, warnings, err = changePlay(ctx, s, in); err != nil {
 			return nil, err
 		}
 		applied = append(applied, "play fields")
@@ -289,6 +283,22 @@ func updatePlay(ctx context.Context, s *Service, in playUpdateIn) (any, error) {
 		return nil, err
 	}
 	return out[0], nil
+}
+
+// changePlay saves what the call leaves out as it reads it, so nobody else may change the play in between.
+func changePlay(ctx context.Context, s *Service, in playUpdateIn) (p *Play, warnings []string, err error) {
+	defer s.changing.Take(in.ID)()
+	if p, err = s.Get(ctx, in.WorkspaceID, in.ID); err != nil {
+		return nil, nil, playNotFoundHint(err)
+	}
+	if in, err = overlayEdits(ctx, s, in); err != nil {
+		return nil, nil, err
+	}
+	if warnings, err = renameWarnings(ctx, s, p, in.Label); err != nil {
+		return nil, nil, err
+	}
+	p, err = s.update(ctx, in.WorkspaceID, in.ID, overlayPlay(p, in), 0)
+	return p, warnings, err
 }
 
 // overlayEdits turns edits into the instructions they produce, so the rest of the update sees an ordinary field.
