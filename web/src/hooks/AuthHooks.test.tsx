@@ -175,6 +175,7 @@ describe("useLogout", () => {
     useWorkspaceStore.getState().selectProject("p-1");
     useHiddenThreadStore.getState().toggleHidden("ws-1", "thread-1");
     usePinnedDocStore.getState().togglePin("ws-1", "doc-1");
+    sessionStorage.setItem("board-filters", JSON.stringify({ state: { picked: { "p-1": { view: "", filters: { search: "payroll" } } } }, version: 0 }));
     useAccessSetupStore.getState().markRedirected("ws-1");
     useSignInReturnStore.getState().keep("/oauth/authorize?client_id=app-1");
     useSessionStore.getState().login("tok-alice");
@@ -190,6 +191,7 @@ describe("useLogout", () => {
     expect(localStorage.getItem("workspace")).toBeNull();
     expect(useHiddenThreadStore.getState().hidden).toEqual({});
     expect(usePinnedDocStore.getState().pinned).toEqual({});
+    expect(sessionStorage.getItem("board-filters")).not.toContain("payroll");
     expect(useAccessSetupStore.getState().redirected).toEqual([]);
     expect(sessionStorage.getItem("sign-in-return")).not.toContain("app-1");
     expect(startOver).toHaveBeenCalledWith("/");
