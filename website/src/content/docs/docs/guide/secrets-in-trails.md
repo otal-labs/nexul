@@ -26,13 +26,13 @@ Keep real keys out of what agents print. These get through:
 
 ## Runs saved before masking
 
-The upgrade that brought this masks older runs once, in the background, starting a minute after the server does: each run's steps, error, instructions and question, then the agent's replies in threads and chat. It replaces what it finds and changes nothing else. It can't be undone, so it is stricter than above about the values your instance holds: it hides one only when it looks generated, with letters and digits mixed. A password made of words, an address or an id stays readable. It also leaves what is code in a secret's place, such as `password=password)` or `API_KEY=${API_KEY}`, and so **a password without a digit stays readable even on a `DB_PASSWORD=` line**, in a `"password"` field or in a URL. Values read from a secrets manager aren't looked for either.
+The upgrade that brought this masks older runs once, in the background, starting a minute after the server does: each run's steps, error, instructions and question, then the agent's replies in threads and chat, then Nexul's own lines in a thread that say why a run or an agent turn failed. An instance that finished this before it covered those lines goes through them once after its next upgrade. It replaces what it finds and changes nothing else. A reply or line that somebody edited is left as it is. It can't be undone, so it is stricter than above about the values your instance holds: it hides one only when it looks generated, with letters and digits mixed. A password made of words, an address or an id stays readable. It also leaves what is code in a secret's place, such as `password=password)` or `API_KEY=${API_KEY}`, and so **a password without a digit stays readable even on a `DB_PASSWORD=` line**, in a `"password"` field or in a URL. Values read from a secrets manager aren't looked for either.
 
 **Settings → Instance → Instance version** shows how far it is, then how many secrets it hid, when, and how many rows it had to leave, and so does `instance_get` (`old_run_masking`). A line that isn't there means the instance had no older runs. A restart carries on where it stopped, and once finished it never runs again.
 
 It leaves these as they were, so change any key that was printed there:
 
-- messages written by people or bots, Nexul's own lines in a thread (one can repeat a failed run's error), and notes agents attached;
+- messages written by people or bots, Nexul's other lines in a thread, and notes agents attached;
 - events already sent to integrations and automations;
 - interview answers, saved play cases, a computer's setup transcript and test evidence on tickets;
 - project exports and **backups made before, the copy the upgrade itself takes in `data/backups/` included**: they still hold the old text. Delete them once you no longer need them, and don't share one. Restoring one from before the upgrade brings the old text back, and the next start on this version masks it again.

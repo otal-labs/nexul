@@ -74,7 +74,7 @@ const InstanceVersionFacts = ({ data }: { data: InstanceUpgrade }) => {
 };
 
 const maskingLine = ({ done, rows_checked, rows_changed, secrets_masked, rows_skipped, finished_at }: OldRunMasking): string => {
-  const checked = `${rows_checked.toLocaleString()} old ${rows_checked === 1 ? "run or reply" : "runs and replies"}`;
+  const checked = `${rows_checked.toLocaleString()} old ${rows_checked === 1 ? "run or message" : "runs and messages"}`;
   if (!done) return `Hiding secrets in old runs · ${checked} checked so far`;
   const found = secrets_masked === 0 ? "No secrets found in any" : `${secrets_masked.toLocaleString()} ${secrets_masked === 1 ? "secret" : "secrets"} hidden in ${rows_changed.toLocaleString()}`;
   const left = rows_skipped > 0 ? ` · ${rows_skipped.toLocaleString()} left as they were` : "";
