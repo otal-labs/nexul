@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/stacksync"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -43,7 +44,7 @@ type stackFiles struct {
 func (f stackFiles) Read(ctx context.Context, owner, repo, path string) ([]byte, error) {
 	p, err := f.git.resolve(ctx, owner, repo)
 	// Not found here is the host's sign-in, not the file, which the caller would say is missing from the branch.
-	if errors.Is(err, apperrs.ErrNotFound) {
+	if _, key := repohost.Split(owner); key == "" && errors.Is(err, apperrs.ErrNotFound) {
 		return nil, fmt.Errorf("%w: %s/%s can't be read: connect GitHub in Settings → Connectors", apperrs.ErrInvalid, owner, repo)
 	}
 	if err != nil {

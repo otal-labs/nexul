@@ -24,6 +24,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
 	"github.com/otal-labs/nexul/internal/platform/release"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 	"github.com/otal-labs/nexul/internal/platform/version"
 )
@@ -43,6 +44,9 @@ type GitTokenLookup interface {
 type CloneCredentials struct {
 	Token         string `json:"-"`
 	AllowFallback bool
+	// URL and CACert are set for a repository on a connected host: what to clone, and the authority its server is checked against.
+	URL    string
+	CACert string `json:"-"`
 }
 
 // EnvLookup resolves a deploy's real env values at dispatch time; deploy.requested only carries redacted keys.
@@ -747,7 +751,7 @@ func (h *Handler) dispatchOne(ctx context.Context, c *runnerConn, req DeployRequ
 	if req.BuildOn != "" && !takesBuildOn(c.version) {
 		h.sayWaiting(ctx, req, fmt.Sprintf("The runner on %s is too old to take an image %s built, so this build runs here.", c.machine, req.BuildOn))
 	}
-	frame, err := h.buildFrame(ctx, req, env)
+	frame, err := h.buildFrame(ctx, req, env, c.version)
 	if err != nil {
 		h.prepareFailed(ctx, req, err)
 		return
@@ -841,7 +845,7 @@ func (h *Handler) free(c *runnerConn) bool {
 }
 
 // buildFrame adds what a job needs at dispatch time to its resolved env: for builds, a clone token.
-func (h *Handler) buildFrame(ctx context.Context, req DeployRequestedEvent, env map[string]string) (Frame, error) {
+func (h *Handler) buildFrame(ctx context.Context, req DeployRequestedEvent, env map[string]string, runnerVersion string) (Frame, error) {
 	frame, err := req.toFrame(env)
 	if err != nil {
 		return Frame{}, err
@@ -850,11 +854,9 @@ func (h *Handler) buildFrame(ctx context.Context, req DeployRequestedEvent, env 
 		if req.failingSince.IsZero() {
 			h.sayWaiting(ctx, req, "Getting a clone token for "+req.Repo+".")
 		}
-		token, err := h.cloneToken(ctx, req.Repo)
-		if err != nil {
+		if err := h.addClone(ctx, &frame, runnerVersion); err != nil {
 			return Frame{}, err
 		}
-		frame.GitToken = token
 		// The token can take a minute, in which the stack may go and another one deploy under its name.
 		if _, err := h.resolveEnv(ctx, req); err != nil {
 			return Frame{}, err
@@ -864,24 +866,39 @@ func (h *Handler) buildFrame(ctx context.Context, req DeployRequestedEvent, env 
 	return frame, nil
 }
 
-func (h *Handler) cloneToken(ctx context.Context, repo string) (string, error) {
+// lastWithoutGitHosts is the newest release whose runner clones every repository from github.com, whatever git_url says.
+// It names a release of its own: one too old here sends a host's token to github.com.
+const lastWithoutGitHosts = "v0.3.124-beta"
+
+// addClone puts what f.Repo is cloned with on f, for a runner of the given version. A runner too old for a connected
+// host would hand the host's token to github.com, so it gets neither.
+func (h *Handler) addClone(ctx context.Context, f *Frame, runnerVersion string) error {
+	if repohost.ConnectorOf(f.Repo) == repohost.Connector && (runnerVersion == "" || !version.Newer(runnerVersion, lastWithoutGitHosts)) {
+		return apperrs.Fatal(errors.New("the runner is too old to clone from a git host other than GitHub; it updates itself, then deploy again"))
+	}
+	credentials, err := h.cloneCredentials(ctx, f.Repo)
+	f.GitToken, f.GitURL, f.GitCACert = credentials.Token, credentials.URL, credentials.CACert
+	return err
+}
+
+func (h *Handler) cloneCredentials(ctx context.Context, repo string) (CloneCredentials, error) {
 	credentials, err := h.cfg.GitTokens.RepoToken(ctx, repo)
 	if credentials.AllowFallback {
 		if err != nil {
 			h.log.Warn("legacy clone uses runner credentials", "repo", repo, "error", err)
 		}
-		return credentials.Token, nil
+		return credentials, nil
 	}
 	if err != nil {
 		if errors.Is(err, apperrs.ErrNotFound) || errors.Is(err, apperrs.ErrForbidden) || errors.Is(err, apperrs.ErrUnauthorized) || errors.Is(err, apperrs.ErrInvalid) || errors.Is(err, apperrs.ErrConflict) {
-			return "", apperrs.Fatal(fmt.Errorf("authorize repository clone: %w", err))
+			return CloneCredentials{}, apperrs.Fatal(fmt.Errorf("authorize repository clone: %w", err))
 		}
-		return "", &notReadyError{"GitHub gave no clone token", err}
+		return CloneCredentials{}, &notReadyError{"GitHub gave no clone token", err}
 	}
 	if credentials.Token == "" {
-		return "", apperrs.Fatal(fmt.Errorf("%w: the App returned no clone credential", apperrs.ErrUnauthorized))
+		return CloneCredentials{}, apperrs.Fatal(fmt.Errorf("%w: the App returned no clone credential", apperrs.ErrUnauthorized))
 	}
-	return credentials.Token, nil
+	return credentials, nil
 }
 
 // stackRootFor looks up the target machine's stack root at dispatch time (spec §2/§4); empty when Machines

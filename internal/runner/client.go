@@ -426,6 +426,8 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 		Command:          f.Command,
 		GitToken:         f.GitToken,
 		ContainerEnv:     f.ContainerEnv,
+		GitURL:           f.GitURL,
+		GitCACert:        f.GitCACert,
 		Dockerfile:       f.Dockerfile,
 		ComposePath:      f.ComposePath,
 		ComposeFile:      f.ComposeFile,

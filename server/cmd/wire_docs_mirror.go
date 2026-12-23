@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/docs"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 )
 
@@ -29,7 +30,10 @@ func (t docsMirrorTargets) Repositories(ctx context.Context, projectID string) (
 	}
 	out := make([]string, 0, len(refs))
 	for _, r := range refs {
-		out = append(out, r.Owner+"/"+r.Name)
+		// The mirror pushes as the GitHub App, so a repository on another host is no choice for it.
+		if _, host := repohost.Split(r.Owner); host == "" {
+			out = append(out, r.Owner+"/"+r.Name)
+		}
 	}
 	return out, nil
 }
@@ -75,6 +79,9 @@ func docsMirrorRemote(git gitProviderRouter) func(ctx context.Context, repositor
 		}
 		if local != "" {
 			return filepath.Join(local, owner, name+".git"), "", nil
+		}
+		if _, key := repohost.Split(owner); key != "" {
+			return "", "", fmt.Errorf("%w: docs mirror to a GitHub repository only, and this one is on %s", apperrs.ErrInvalid, key)
 		}
 		app, err := git.cloneScope(ctx, owner, name)
 		if err != nil {

@@ -39,7 +39,7 @@ var wholeLists = map[string]string{
 	"pipeline_list":             "configuration rows: a workspace's pipelines, 100 at most",
 	"project_list":              "configuration rows: a workspace's projects",
 	"pull_request_list":         "external API: the git provider's newest prScan pull requests",
-	"repository_list":           "external API: the repositories the caller's GitHub account can open, cached for a minute",
+	"repository_list":           "external API: the repositories the caller's GitHub account can open, cached for a minute, or a connected git host's first 1,000",
 	"workspace_list":            "bounded by the team: the workspaces the caller belongs to",
 
 	"internal/automations/mcp.go:readAutomation":                      "bounded by N: one automation's versions, without code, that someone pushed and made active",

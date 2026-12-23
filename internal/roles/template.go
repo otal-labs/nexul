@@ -205,7 +205,7 @@ var deployInfrastructure = []permissions.Action{
 // Owner, an export carries a whole project out of the instance, publishing puts a folder's docs, a status page, an
 // intake form or a feedback board on the internet, a secret scan reads a repository's code and spends the git host's calls, its findings
 // name files and lines of code a person may not read on the git host, a pull request's diff is that code itself, publishing a memory sets what every agent reads, and an outside MCP server is a way out for what a run reads.
-var ownerOnly = []permissions.Action{permissions.WorkspacesCreate, permissions.WorkspacesDelete, permissions.WorkspacesExport, permissions.DocsPublish, permissions.StacksPublish, permissions.RepositoriesScan, permissions.RepositoriesFindings, permissions.ReposCode, permissions.MemoriesPublish, permissions.TicketsPublish, permissions.PlaysServers, permissions.PlaysRules}
+var ownerOnly = []permissions.Action{permissions.GitHostsWrite, permissions.WorkspacesCreate, permissions.WorkspacesDelete, permissions.WorkspacesExport, permissions.DocsPublish, permissions.StacksPublish, permissions.RepositoriesScan, permissions.RepositoriesFindings, permissions.ReposCode, permissions.MemoriesPublish, permissions.TicketsPublish, permissions.PlaysServers, permissions.PlaysRules}
 
 // administrator holds every project and workspace action and the deploy infrastructure, none of the instance's own
 // administration, which stays with Owner.

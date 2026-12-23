@@ -51,7 +51,7 @@ func (h *Handler) scan(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	repos, err := h.svc.ListRepos(r.Context(), q.Get("workspace_id"), q.Get("q"), q.Get("refresh") == "1")
+	repos, err := h.svc.ListRepos(r.Context(), q.Get("workspace_id"), q.Get("host"), q.Get("q"), q.Get("refresh") == "1")
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

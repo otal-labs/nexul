@@ -340,6 +340,10 @@ func (f *fakeRepo) GetRepoByGitHubID(_ context.Context, id int64) (RepoRef, erro
 	return RepoRef{}, apperrs.ErrNotFound
 }
 
+func (f *fakeRepo) GetRepoOnHost(ctx context.Context, _ string, id int64) (RepoRef, error) {
+	return f.GetRepoByGitHubID(ctx, id)
+}
+
 func (f *fakeRepo) FillRepoGitHubID(_ context.Context, owner, name string, id int64) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -285,4 +286,45 @@ func TestTicketPRStates_MapsTheHostsAnswer(t *testing.T) {
 	}
 	_, err := states.PRState(t.Context(), "acme", "app", 9)
 	require.Error(t, err)
+}
+
+// awayHost never answers for a connected host's repository until GitHub's was asked for.
+type awayHost struct {
+	gitprovider.GitProvider
+	asked chan struct{}
+}
+
+func (h awayHost) GetRepo(ctx context.Context, owner, _ string) (*gitprovider.Repo, error) {
+	if owner == "acme" {
+		close(h.asked)
+		return nil, errors.New("not found")
+	}
+	select {
+	case <-h.asked:
+		return nil, errors.New("git.example.com could not be reached")
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (awayHost) ListWebhooks(context.Context, string, string) ([]gitprovider.Webhook, error) {
+	return nil, errors.New("not reached")
+}
+
+func TestEnsureAll_AHostThatIsAwayHoldsUpNoOther(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), loopWait)
+	defer cancel()
+	hooks := newTestRepoWebhooks(nil, "https://nexul.example")
+	hooks.git, hooks.repos = awayHost{asked: make(chan struct{})}, noMatches{}
+	hooks.ensureAll(ctx, func(context.Context) ([]workspace.RepoRef, error) {
+		return []workspace.RepoRef{{Owner: "acme@git.example.com", Name: "api", ConnectorID: "gitea"}, {Owner: "acme", Name: "api", ConnectorID: "github"}}, nil
+	}, slog.New(slog.DiscardHandler))
+	require.NoError(t, ctx.Err(), "GitHub's repository waited for the host that is away")
+}
+
+type noMatches struct{}
+
+func (noMatches) MatchDeliveredRepo(context.Context, int64, string, string, string, string) error {
+	return nil
 }

@@ -2,6 +2,7 @@
 package workspace
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 )
 
 // projectPrefixPattern matches the immutable project prefix (ADR 0004): a letter then 1-4 letters or digits, checked after uppercasing.
@@ -497,9 +499,6 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// defaultConnectorID is assumed when the caller doesn't say; github is the only real connector today.
-const defaultConnectorID = "github"
-
 // AddRepo associates a repository with a project (projects:write); a tests repository also records tests as separate.
 func (s *Service) AddRepo(ctx context.Context, projectID, owner, name, connectorID string, role RepoRole) error {
 	if err := s.requireOn(ctx, projectID, permissions.ProjectsWrite); err != nil {
@@ -510,10 +509,13 @@ func (s *Service) AddRepo(ctx context.Context, projectID, owner, name, connector
 	if owner == "" || name == "" {
 		return fmt.Errorf("%w: repo owner and name are required", apperrs.ErrInvalid)
 	}
+	// The owner says which host the repository is on, so a connector named beside it can only agree.
+	hosted := repohost.ConnectorOf(owner)
 	connectorID = strings.TrimSpace(connectorID)
-	if connectorID == "" {
-		connectorID = defaultConnectorID
+	if connectorID != "" && connectorID != hosted && (connectorID == repohost.Connector || hosted == repohost.Connector) {
+		return fmt.Errorf("%w: connector_id does not fit the owner %s: a repository on a connected git host is acme@git.example.com, one on GitHub acme", apperrs.ErrInvalid, owner)
 	}
+	connectorID = cmp.Or(connectorID, hosted)
 	if role == "" {
 		role = RepoRoleApp
 	}

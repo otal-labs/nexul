@@ -1,7 +1,7 @@
 import { Rocket } from "lucide-react";
 
 import { ActionButton } from "@/components/action/ActionButton";
-import { GithubMark } from "@/components/ProviderMarks";
+import { RepoMark } from "@/components/ProviderMarks";
 import { SettingsListRow } from "@/components/settings/SettingsListRow";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { wizardDoorPermissions } from "@/models/Access";
@@ -18,7 +18,7 @@ export const WaitingRepositoryRow = ({ projectId, repo }: WaitingRepositoryRowPr
   const to = wsPath(`/wizard/project/repository?project=${projectId}&add=1&repo=${encodeURIComponent(repo.full_name)}`);
   return (
     <SettingsListRow
-      lead={<GithubMark className="size-3.5 text-muted-foreground" />}
+      lead={<RepoMark connector={repo.connector_id} className="size-3.5 text-muted-foreground" />}
       name={<span className="truncate font-mono text-row" title={repo.full_name}>{repo.full_name}</span>}
       meta="Attached, not deployed yet"
       showActions

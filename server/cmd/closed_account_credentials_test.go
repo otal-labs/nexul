@@ -83,6 +83,8 @@ var credentialColumns = map[string]string{
 	"connector_app_config.client_secret":            sentOut,
 	"connector_app_config.private_key":              sentOut,
 	"dns_access_service_token.client_secret":        sentOut,
+	"git_hosts.clone_token":                         sentOut,
+	"git_hosts.token":                               sentOut,
 	"imports.credential_encrypted":                  sentOut,
 	"instance_settings.discord_oauth_client_secret": sentOut,
 	"instance_settings.github_oauth_client_secret":  sentOut,
@@ -95,6 +97,7 @@ var credentialColumns = map[string]string{
 	"sso_settings.client_secret":                    sentOut,
 
 	"audit_chain_checkpoint.hash":           notACredential,
+	"git_hosts.key":                         notACredential,
 	"audit_log.chain_hash":                  notACredential,
 	"docs_git_mirrors.tried_hash":           notACredential,
 	"github_issue_links.last_inbound_hash":  notACredential,

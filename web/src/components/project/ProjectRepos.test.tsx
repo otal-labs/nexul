@@ -1,3 +1,4 @@
+import type { GitHost } from "@nexul/client-core/gitHosts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ContextAwareConfirmation } from "react-confirm";
 import { render, screen } from "@testing-library/react";
@@ -26,12 +27,14 @@ const repos: RepoRef[] = [
 ];
 
 let syncs: IssueSync[] = [];
+let hosts: GitHost[] = [];
 
 const renderRepos = (list: RepoRef[] = repos, installations: Installation[] = [], link: GitHubLinkState = "connected") => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   vi.mocked(api.get).mockImplementation(
     withOwner(async (url: string) => {
       if (url.endsWith("/issue-sync")) return { data: syncs };
+      if (url === "/api/workspaces/ws-1/git-hosts") return { data: hosts };
       if (url === "/api/auth/github-link") return { data: { state: link } };
       if (url === "/api/repositories/installations") return { data: { installations } };
       return { data: list };
@@ -52,6 +55,7 @@ beforeEach(() => {
   vi.mocked(api.delete).mockReset();
   vi.mocked(api.put).mockReset();
   syncs = [];
+  hosts = [];
 });
 
 describe("ProjectRepos", () => {
@@ -65,13 +69,35 @@ describe("ProjectRepos", () => {
     await user.click(screen.getByRole("button", { name: "Add repo" }));
     await user.type(screen.getByLabelText("Repository owner"), "acme");
     await user.type(screen.getByLabelText("Repository name"), "api");
-    expect(screen.getByRole("combobox", { name: "Connector" })).toHaveTextContent("GitHub");
+    expect(screen.queryByRole("combobox", { name: "Git host" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add repository" }));
     expect(api.post).toHaveBeenCalledWith("/api/projects/p-1/repos", {
       owner: "acme",
       name: "api",
-      connector_id: "github",
     });
+  });
+
+  it("asks which git host once one is connected, and names it in the owner", async () => {
+    const user = userEvent.setup();
+    hosts = [{ id: "h-1", key: "git.example.com", kind: "forgejo", address: "https://git.example.com" }];
+    vi.mocked(api.post).mockResolvedValue({ data: undefined });
+    renderRepos();
+
+    await user.click(await screen.findByRole("button", { name: "Add repo" }));
+    await user.type(screen.getByLabelText("Repository owner"), "acme");
+    await user.type(screen.getByLabelText("Repository name"), "api");
+    const host = await screen.findByRole("combobox", { name: "Git host" });
+    expect(host).toHaveTextContent("GitHub");
+    await user.click(host);
+    await user.click(await screen.findByRole("option", { name: "git.example.com · Forgejo" }));
+    await user.click(screen.getByRole("button", { name: "Add repository" }));
+    expect(api.post).toHaveBeenCalledWith("/api/projects/p-1/repos", { owner: "acme@git.example.com", name: "api" });
+  });
+
+  it("offers GitHub's own switches on no other host's repository", async () => {
+    renderRepos([{ owner: "acme@git.example.com", name: "api", full_name: "acme@git.example.com/api", connector_id: "gitea", role: "app" }]);
+    expect(await screen.findByText("acme@git.example.com/api")).toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
   });
 
   it("turns a GitHub repository's issue sync on from its row", async () => {

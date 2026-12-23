@@ -1,0 +1,38 @@
+{
+ "ref": "refs/heads/main",
+ "before": "a7a8b58ac504ebeb72177ef21fc70f1ae06bee2f",
+ "after": "b656c4e6d627d9ad602cc116000053bb557a6f67",
+ "compare_url": "https://git.example.com/acme/widgets/compare/a7a8b58ac504ebeb72177ef21fc70f1ae06bee2f...b656c4e6d627d9ad602cc116000053bb557a6f67",
+ "total_commits": 2,
+ "repository": {
+  "id": 1,
+  "owner": {
+   "id": 2,
+   "login": "acme",
+   "avatar_url": "https://git.example.com/avatars/c160f8cc69a4f0bf2b0362752353d060"
+  },
+  "name": "widgets",
+  "full_name": "acme/widgets",
+  "private": true,
+  "empty": false,
+  "fork": false,
+  "default_branch": "main",
+  "html_url": "https://git.example.com/acme/widgets",
+  "updated_at": "2026-12-22T22:57:34Z",
+  "permissions": {
+   "admin": true,
+   "push": true,
+   "pull": true
+  }
+ },
+ "pusher": {
+  "id": 2,
+  "login": "acme",
+  "avatar_url": "https://git.example.com/avatars/c160f8cc69a4f0bf2b0362752353d060"
+ },
+ "sender": {
+  "id": 2,
+  "login": "acme",
+  "avatar_url": "https://git.example.com/avatars/c160f8cc69a4f0bf2b0362752353d060"
+ }
+}

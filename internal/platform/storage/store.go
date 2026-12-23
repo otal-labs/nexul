@@ -109,6 +109,7 @@ type Store struct {
 	Shipped               *ShippedRepo
 	Destinations          *NotificationDestinationsRepo
 	MCPServers            *MCPServersRepo
+	GitHosts              *GitHostsRepo
 	Collab                *CollabRepo
 	IntegrationInstalls   *IntegrationInstallsRepo
 	IntegrationTokens     *IntegrationTokensRepo
@@ -236,6 +237,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		EventWorkspaces:       &EventWorkspacesRepo{q: q},
 		Notifications:         &NotificationsRepo{db: db, w: w, q: q},
 		Shipped:               &ShippedRepo{db: db, w: w, q: q},
+		GitHosts:              &GitHostsRepo{db: db, w: w, q: q, encKey: encKey},
 		Destinations:          &NotificationDestinationsRepo{db: db, w: w, q: q, encKey: encKey},
 		MCPServers:            &MCPServersRepo{db: db, w: w, q: q, encKey: encKey},
 		Collab:                &CollabRepo{db: db, w: w, q: q},

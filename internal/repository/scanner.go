@@ -27,6 +27,21 @@ type People interface {
 	GitHubView(ctx context.Context, userID string) (GitHubView, error)
 }
 
+// HostView is a workspace's connected git host as its bot account sees it (ADR 0525): the repositories that account
+// administers, whoever is asking.
+type HostView interface {
+	Scanner
+	Repos(ctx context.Context) ([]Repo, error)
+	// Repo is one repository a project may attach.
+	Repo(ctx context.Context, owner, name string) (Repo, error)
+}
+
+// Hosts opens a workspace's connected host by its key, such as git.example.com.
+type Hosts interface {
+	Connected(ctx context.Context, workspaceID string) ([]ConnectedHost, error)
+	HostView(ctx context.Context, workspaceID, key string) (HostView, error)
+}
+
 // InstallationLister is how Nexul reads GitHub and where the App is installed from.
 type InstallationLister interface {
 	// ReadsAsApp reports whether a private key is set, so background work reads GitHub as its App (ADR 0144).

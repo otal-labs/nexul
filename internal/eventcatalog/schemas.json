@@ -6537,6 +6537,33 @@
       "sha"
     ]
   },
+  "git_host.changed": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "The connection that changed."
+      },
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace it belongs to."
+      },
+      "host": {
+        "type": "string",
+        "description": "What its repositories' owners name it by, such as git.example.com."
+      },
+      "removed": {
+        "type": "boolean",
+        "description": "True when it was disconnected."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "id",
+      "workspace_id",
+      "host"
+    ]
+  },
   "github_link.changed": {
     "type": "object",
     "properties": {

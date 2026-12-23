@@ -6,6 +6,7 @@ const SETTINGS_SECTIONS = [
   "general",
   "rules",
   "notifications",
+  "git-hosts",
   "import",
   "export",
   "interview",
@@ -32,6 +33,7 @@ export const sectionLabels: Record<SettingsSection, string> = {
   general: "General",
   rules: "Rules for agents",
   notifications: "Notifications",
+  "git-hosts": "Git hosts",
   interview: "Interview template",
   mentions: "Mention chips",
   import: "Import",
@@ -58,6 +60,8 @@ export interface SettingsVisibility {
   showRules: boolean;
   // Notifications opens to a destinations:read holder.
   showNotifications: boolean;
+  // Git hosts opens to whoever may connect one, git_hosts:write.
+  showGitHosts: boolean;
   // Import runs for the workspace's Owner alone, which no permission names.
   showImport: boolean;
   showExport: boolean;
@@ -73,6 +77,7 @@ export const visibleSettingsSections = (visibility: SettingsVisibility): Setting
     if (section === "mentions") return visibility.showMentionLayout;
     if (section === "rules") return visibility.showRules;
     if (section === "notifications") return visibility.showNotifications;
+    if (section === "git-hosts") return visibility.showGitHosts;
     if (section === "import") return visibility.showImport;
     if (section === "export") return visibility.showExport;
     return true;
@@ -91,6 +96,7 @@ const configurationGroups: Partial<Record<SettingsSection, string>> = {
   general: "Workspace",
   rules: "Workspace",
   notifications: "Workspace",
+  "git-hosts": "Workspace",
   import: "Workspace",
   export: "Workspace",
   interview: "Templates",

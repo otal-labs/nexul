@@ -92,8 +92,10 @@ type RepoRef struct {
 	FullName    string   `json:"full_name"`
 	ConnectorID string   `json:"connector_id"`
 	Role        RepoRole `json:"role"`
-	// GitHubID is the git host's id of the repository, which survives a rename; 0 until it is known.
+	// GitHubID is the git host's id of the repository, GitHub's or a connected host's, which survives a rename; 0 until it is known.
 	GitHubID int64 `json:"-"`
+	// HookVersion is this attachment's own part of its webhook's address on a connected host.
+	HookVersion string `json:"-"`
 }
 
 // RepoRole is what a project's repository is for; a tests repository never builds a stack or deploys.

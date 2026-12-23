@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 )
 
 // Gate checks the caller's project permissions.
@@ -104,6 +105,9 @@ func (s *Service) Set(ctx context.Context, projectID, owner, repo string, enable
 	}
 	if err != nil {
 		return Setting{}, err
+	}
+	if _, host := repohost.Split(owner); host != "" {
+		return Setting{}, fmt.Errorf("%w: pushes are scanned on GitHub only, and this repository is on %s", apperrs.ErrInvalid, host)
 	}
 	current, err := s.d.Repo.GetSetting(ctx, owner, repo)
 	if errors.Is(err, apperrs.ErrNotFound) {

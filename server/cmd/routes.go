@@ -24,7 +24,9 @@ import (
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/exports"
+	"github.com/otal-labs/nexul/internal/githosts"
 	"github.com/otal-labs/nexul/internal/gitprovider"
+	"github.com/otal-labs/nexul/internal/gitprovider/gitea"
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/issuesync"
@@ -198,6 +200,9 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	mcpServerRoutes := toolservers.NewHandler(svc.mcpServersSvc).Routes()
 	mountGateway(apiMux, "/api/workspaces/{workspaceID}/mcp-servers", mcpServerRoutes)
 	mountGateway(apiMux, "/api/mcp-servers", mcpServerRoutes)
+	gitHostRoutes := githosts.NewHandler(svc.gitHostsSvc).Routes()
+	mountGateway(apiMux, "/api/workspaces/{workspaceID}/git-hosts", gitHostRoutes)
+	mountGateway(apiMux, "/api/git-hosts", gitHostRoutes)
 	mountGateway(apiMux, "/api/chat", requireUserID(chat.NewHandler(svc.chatSvc, svc.ticketsSvc).Routes()))
 	mountGateway(apiMux, "/api/voice", requireUserID(svc.voiceHandler.Routes()))
 	botwebhookRoutes := botwebhook.NewHandler(svc.botwebhookSvc).Routes()
@@ -422,6 +427,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	// Any other discovery probe, such as OpenID's, gets a clean 404, not the web app's HTML.
 	httpMux.Handle("/.well-known/", http.NotFoundHandler())
 	httpMux.Handle("/hooks/github", githubWebhooks(cfg.AuthSecret, store, svc.ticketsSvc, svc.workspaceSvc))
+	httpMux.Handle("POST "+gitea.HookPath, gitHostWebhooks(cfg.AuthSecret, store, svc.gitRouter.hosts))
 	httpMux.Handle("/hooks/livekit", svc.voiceWebhookHandler)
 	// The token in the path is the credential, so the route stays outside the audit middleware, which records raw paths.
 	httpMux.Handle("POST /api/botwebhooks/{id}/{token}", botwebhook.NewExecuteHandler(svc.botwebhookSvc, logger).Routes())
@@ -635,7 +641,12 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("POST", "/api/projects/{id}/new-services/{new_service_id}/run", "Make the steps that are not done, in order, stopping at the first that fails with its reason", "projects")
 	spec.Register("DELETE", "/api/projects/{id}/new-services/{new_service_id}", "Forget a service being started; what it made stays", "projects")
 	spec.Register("POST", "/api/repositories/scan", "Scan a repository's tree for deployable candidates", "repositories")
-	spec.Register("GET", "/api/repositories", "List the repositories the caller's own GitHub account can open where the App is installed; ?workspace_id= checks projects:create there, ?q= (3 or more characters) keeps those whose owner/name contains it, ?refresh=1 skips the one-minute cache; 403 github_not_connected or github_reconnect without a live GitHub sign-in", "repositories")
+	spec.Register("GET", "/api/workspaces/{workspaceID}/git-hosts", "List the Gitea and Forgejo hosts the workspace connected; their account and use only with git_hosts:write, a token never", "repositories")
+	spec.Register("POST", "/api/workspaces/{workspaceID}/git-hosts", "Connect a Gitea or Forgejo (git_hosts:write, signed in as yourself): address, token of its bot account, clone_token for builds and ca_cert, checked with the host before they are stored", "repositories")
+	spec.Register("PATCH", "/api/git-hosts/{id}", "Replace a git host's token, clone_token or ca_cert (git_hosts:write, signed in as yourself); the address stays", "repositories")
+	spec.Register("POST", "/api/git-hosts/{id}/check", "Call a git host with its stored tokens and answer what is wrong, if anything (git_hosts:write)", "repositories")
+	spec.Register("DELETE", "/api/git-hosts/{id}", "Disconnect a git host and forget its tokens (git_hosts:write); its repositories stay attached and stop working", "repositories")
+	spec.Register("GET", "/api/repositories", "List the repositories the caller's own GitHub account can open where the App is installed, or with ?host= those a git host the workspace connected lists; ?workspace_id= checks projects:create there, ?q= (3 or more characters) keeps those whose owner/name contains it, ?refresh=1 skips the one-minute cache; 403 github_not_connected or github_reconnect without a live GitHub sign-in", "repositories")
 	spec.Register("GET", "/api/repositories/installations", "List the GitHub App's installations the caller's own GitHub account sees, with the caller's workspaces that use each", "repositories")
 	spec.Register("GET", "/api/repositories/install-url", "GitHub's page for installing the App on another account; installing links it to no workspace", "repositories")
 	spec.Register("PUT", "/api/repositories/installations/{account}/workspaces/{workspaceID}", "Refused since installations are linked by attaching a repository; kept for older clients", "repositories")

@@ -77,7 +77,7 @@ var permissionTopics = map[permissions.Action][]string{
 		"git.pr_review_submitted", "git.provider_event", "git.push",
 	},
 	permissions.ReviewsRead:          {"review.checks_changed", "review.status_changed"},
-	permissions.RepositoriesRead:     {"repository.installation.assigned", "repository.installation.unassigned", "secret_scan.changed"},
+	permissions.RepositoriesRead:     {"git_host.changed", "repository.installation.assigned", "repository.installation.unassigned", "secret_scan.changed"},
 	permissions.RepositoriesFindings: {"secret_scan.found"},
 	permissions.TopologyRead:         {"topology.updated"},
 	permissions.DNSRead:              {"dns.exposure_changed", "dns.gateway_changed", "dns.record_changed", "dns.trial_changed", "dns.tunnel_changed"},

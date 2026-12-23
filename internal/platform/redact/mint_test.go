@@ -63,6 +63,7 @@ var mints = map[string]string{
 	"internal/connectors/handler.go:newNonce":                         "no secret: an OAuth nonce checked once",
 	"internal/crashintake/groups.go:Service.SetTracking":              "no secret: a DSN key, public in every app that reports",
 	"internal/docs/publish.go:Service.PublishFolder":                  "no secret: a public site's id",
+	"server/cmd/wire_repo_webhooks.go:hookedProjects.AddRepo":         "no secret: which attachment a webhook address is for; its secret is derived from the server key",
 	"internal/deploy/status_page.go:Service.SaveStatusPage":           "no secret: a public status page's address, meant to be linked",
 	"internal/tickets/board.go:Service.SaveFeedbackBoard":             "no secret: a public feedback board's address, meant to be linked",
 	"internal/tickets/intake.go:Service.SaveIntakeForm":               "no secret: a public intake form's address, meant to be linked",

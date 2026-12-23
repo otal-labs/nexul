@@ -1,6 +1,7 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { joinOwner } from "@nexul/client-core/gitHosts";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
@@ -179,13 +180,13 @@ export const useAddProjectRepo = () =>
       projectId,
       owner,
       name,
-      connectorId,
+      host = "",
     }: {
       projectId: string;
       owner: string;
       name: string;
-      connectorId: string;
-    }) => api.post(`/api/projects/${projectId}/repos`, { owner, name, connector_id: connectorId })),
+      host?: string;
+    }) => api.post(`/api/projects/${projectId}/repos`, { owner: joinOwner(owner, host), name })),
     refresh: [[getProjectReposKey], [getProjectImpactKey]],
     done: "Repository added",
   });

@@ -26,6 +26,7 @@ import (
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/exports"
+	"github.com/otal-labs/nexul/internal/githosts"
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/memories"
@@ -96,6 +97,7 @@ var liveRules = map[string]liveRule{
 	workspace.TopicNotificationCreated:     recipientFrame,
 	workspace.TopicDestinationChanged:      destinationFrame,
 	toolservers.TopicChanged:               mcpServersFrame,
+	githosts.TopicHostChanged:              workspaceFrame,
 	workspace.TopicShippedDigestChanged:    ownFrame,
 	workspace.TopicNotificationReadChanged: ownFrame,
 	chat.TopicConversationRead:             ownFrame,
@@ -606,7 +608,7 @@ var mcpServersFrame = perPerson(func(ctx context.Context, a liveAudience, p work
 	return a.access.Require(ctx, p.WorkspaceID, permissions.PlaysRead) == nil
 })
 
-// workspaceFrame carries the workspace's new name and slug, which only its members may see.
+// workspaceFrame carries what only the workspace's members may see, such as its new name and slug.
 var workspaceFrame = perPerson(func(ctx context.Context, a liveAudience, p workspacePayload) bool {
 	return a.access.Require(ctx, p.WorkspaceID, permissions.Member) == nil
 })

@@ -2,7 +2,7 @@
 export const guide = (slug: string) => (slug === 'index' ? 'docs/guide' : `docs/guide/${slug}`);
 
 export const guideGroups = [
-	{ label: 'Get started', items: [guide('index'), guide('install'), guide('setup-wizard'), guide('github-app'), guide('upgrade'), guide('backups'), guide('enterprise-license'), guide('single-sign-on'), guide('branding'), guide('audit-log')] },
+	{ label: 'Get started', items: [guide('index'), guide('install'), guide('setup-wizard'), guide('github-app'), guide('git-hosts'), guide('upgrade'), guide('backups'), guide('enterprise-license'), guide('single-sign-on'), guide('branding'), guide('audit-log')] },
 	{
 		label: 'Deploy',
 		items: [

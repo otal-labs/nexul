@@ -132,11 +132,10 @@ describe("useAddProjectRepo", () => {
   it("posts the repo association", async () => {
     vi.mocked(api.post).mockResolvedValue({ data: undefined });
     const { result } = renderHook(() => useAddProjectRepo(), { wrapper });
-    await result.current.mutateAsync({ projectId: "p-1", owner: "acme", name: "app", connectorId: "github" });
+    await result.current.mutateAsync({ projectId: "p-1", owner: "acme", name: "app", host: "git.example.com" });
     expect(api.post).toHaveBeenCalledWith("/api/projects/p-1/repos", {
-      owner: "acme",
+      owner: "acme@git.example.com",
       name: "app",
-      connector_id: "github",
     });
   });
 });

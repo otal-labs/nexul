@@ -35,7 +35,7 @@ describe("RepositorySearchField", () => {
     const user = userEvent.setup();
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <RepositorySearchField onSelect={vi.fn()} />
+        <RepositorySearchField host="" onSelect={vi.fn()} />
       </QueryClientProvider>,
     );
     const search = screen.getByLabelText("Search repositories");

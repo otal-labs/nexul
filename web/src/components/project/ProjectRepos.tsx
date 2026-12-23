@@ -35,7 +35,7 @@ export const ProjectRepos = ({ projectId }: ProjectReposProps) => {
       schema: AddProjectRepoFormSchema,
       okLabel: "Add repository",
       form: <AddRepoForm projectId={projectId} />,
-      formOptions: { defaultValues: { owner: "", name: "", connectorId: "github" } },
+      formOptions: { defaultValues: { owner: "", name: "", host: "" } },
     });
   };
 

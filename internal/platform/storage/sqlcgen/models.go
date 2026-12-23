@@ -916,6 +916,22 @@ type FeedbackVote struct {
 	CreatedAt int64
 }
 
+type GitHost struct {
+	ID          string
+	WorkspaceID string
+	Key         string
+	Kind        string
+	Address     string
+	Version     string
+	Account     string
+	Token       string
+	CloneToken  string
+	CaCert      string
+	ConnectedBy string
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
 type GithubCommentLink struct {
 	GithubCommentID int64
 	MessageID       string
@@ -2015,6 +2031,9 @@ type ProjectRepo struct {
 	ConnectorID string
 	Role        string
 	GithubID    int64
+	GitHost     string
+	HostRepoID  int64
+	HookVersion string
 }
 
 type Release struct {

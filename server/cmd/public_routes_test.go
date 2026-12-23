@@ -83,6 +83,7 @@ var otherTopRoutes = map[string]string{
 	`"POST /api/botwebhooks/{id}/{token}"`:                    "the bot's token",
 	`"POST /api/{number}/envelope/{$}"`:                       "the project's crash key",
 	`"/hooks/github"`:                                         "the webhook signature",
+	`"POST " + gitea.HookPath`:                                "the webhook signature",
 	`"/hooks/livekit"`:                                        "the webhook signature",
 	`"/openobserve/"`:                                         "session, checked by the proxy",
 	`"/auth"`:                                                 "sign-in",

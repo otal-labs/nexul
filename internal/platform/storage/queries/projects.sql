@@ -45,7 +45,7 @@ DELETE FROM projects WHERE id = ?;
 UPDATE projects SET position = ?, updated_at = ? WHERE id = ?;
 
 -- name: AddProjectRepo :exec
-INSERT INTO project_repos (project_id, owner, name, full_name, connector_id, role, github_id, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO project_repos (project_id, owner, name, full_name, connector_id, role, github_id, git_host, host_repo_id, hook_version, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: RemoveProjectRepo :execrows
 DELETE FROM project_repos WHERE owner = ? AND name = ?;
@@ -58,10 +58,13 @@ SELECT owner, name, full_name, connector_id, role FROM project_repos ORDER BY fu
 
 -- name: GetProjectRepoByOwnerAndName :one
 -- The git host's names are case-insensitive, so Acme/App is the attachment of acme/app.
-SELECT project_id, owner, name, full_name, connector_id, role, github_id FROM project_repos WHERE lower(owner) = lower(sqlc.arg(owner)) AND lower(name) = lower(sqlc.arg(name));
+SELECT project_id, owner, name, full_name, connector_id, role, github_id, host_repo_id, hook_version FROM project_repos WHERE lower(owner) = lower(sqlc.arg(owner)) AND lower(name) = lower(sqlc.arg(name));
 
 -- name: GetProjectRepoByGitHubID :one
 SELECT project_id, owner, name, full_name, connector_id, role FROM project_repos WHERE github_id = ?;
+
+-- name: GetProjectRepoOnHost :one
+SELECT project_id, owner, name, full_name, connector_id, role, hook_version FROM project_repos WHERE git_host = ? AND host_repo_id = ? AND host_repo_id != 0;
 
 -- name: FillProjectRepoGitHubID :exec
 -- Only an attachment with no id yet takes one: an id never moves to another row by name.

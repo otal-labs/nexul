@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { GithubMark } from "@/components/ProviderMarks";
+import { RepoMark } from "@/components/ProviderMarks";
 import { RepoFindingsChip } from "@/components/project/RepoFindingsChip";
 import { RepoIssuesSwitch } from "@/components/project/RepoIssuesSwitch";
 import { RepoSecretsSwitch } from "@/components/project/RepoSecretsSwitch";
@@ -48,7 +48,7 @@ export const RepoRow = ({ projectId, onLeave, repo, services }: RepoRowProps) =>
     <SettingsListRow
       data-leaving={leaving || undefined}
       className={leavingRowClass}
-      lead={<GithubMark className="size-3.5 text-muted-foreground" />}
+      lead={<RepoMark connector={repo.connector_id} className="size-3.5 text-muted-foreground" />}
       name={<span className="truncate font-mono text-row" title={repo.full_name}>{repo.full_name}</span>}
       meta={
         <span className="flex min-w-0 items-baseline gap-2">

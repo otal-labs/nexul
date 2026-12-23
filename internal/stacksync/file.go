@@ -26,7 +26,7 @@ const (
 var (
 	namePattern     = regexp.MustCompile(`^[^\x00-\x1f\x7f]+$`)
 	envPattern      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	repoPattern     = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$`)
+	repoPattern     = regexp.MustCompile(`^[A-Za-z0-9._-]+(@[a-z0-9._~:\[\]-]+)?/[A-Za-z0-9._-]+$`)
 	branchPattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/#+-]*$`)
 	strategyPattern = regexp.MustCompile(`^(compose|run)$`)
 	portPattern     = regexp.MustCompile(`^[0-9.:\[\]a-fA-F-]+(/(tcp|udp))?$`)

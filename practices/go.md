@@ -32,7 +32,8 @@ internal/
   dns/                   # DNS adoption and exposure domain
   docs/                  # docs domain (use-cases, handlers)
   eventcatalog/          # aggregates every domain's published event topics
-  gitprovider/           # git provider interface + GitHub impl
+  githosts/              # the Gitea and Forgejo hosts a workspace connected, with their tokens
+  gitprovider/           # git provider interface, its GitHub and its Gitea/Forgejo implementation
   harness/               # harness.Client interface, one implementation per agent harness kind
   install/               # the nexul command: services on systemd, launchd, Windows; a supervisor with no systemd
   integrations/          # external service integrations, scoped tokens
@@ -51,6 +52,7 @@ internal/
     jsonx/               # the one JSON encoder for what clients read (section 16)
     live/                # the live socket hub and its per-socket send queues
     opensocket/          # the one way a person's WebSocket opens, and what asks its check again
+    repohost/            # the git host in a repository's owner, such as acme@git.example.com
     paging/              # the offset and limit window a list call takes
     permissions/         # the permission table every actor is checked against
     shelljob/            # a shell job's record, input checks and the queue a computer's and a machine's jobs share

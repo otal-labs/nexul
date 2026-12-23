@@ -2,6 +2,7 @@ package runner
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -368,17 +369,61 @@ func (e *ShellExecutor) checkoutStep(req DeployRequestedEvent, checkout string) 
 	return e.cloneStep(req, checkout)
 }
 
-// authArgs prepends the git-credential flag a clone/fetch needs; the server's per-job connector token wins,
-// the runner's own env token is the fallback.
-func (e *ShellExecutor) authArgs(req DeployRequestedEvent, args []string) []string {
-	token := req.GitToken
-	if token == "" {
-		token = e.gitToken
+// gitAuth is the flags a clone or fetch authenticates with, and what clears them away. The server's per-job token wins;
+// the runner's own, GitHub's, is the fallback and never goes to a connected host.
+func (e *ShellExecutor) gitAuth(req DeployRequestedEvent) ([]string, func(), error) {
+	if req.GitURL != "" {
+		return hostGitAuth(req.GitURL, req.GitToken, req.GitCACert)
 	}
+	token := cmp.Or(req.GitToken, e.gitToken)
 	if token == "" {
-		return args
+		return nil, func() {}, nil
 	}
-	return append([]string{"-c", "http.extraheader=" + basicAuthHeader(token)}, args...)
+	return []string{"-c", "http.extraheader=" + basicAuthHeader(token)}, func() {}, nil
+}
+
+// hostGitAuth keeps a connected host's token, which outlives the job and may open more than one repository, in a file
+// only this user reads rather than on the command line, sends it to url alone, and follows no redirect with it.
+func hostGitAuth(url, token, caCert string) ([]string, func(), error) {
+	dropOldGitAuth(time.Now())
+	dir, err := os.MkdirTemp("", gitAuthDir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("keep the git credentials: %w", err)
+	}
+	done := func() { _ = os.RemoveAll(dir) } //nolint:errcheck // left behind, it is still this user's alone
+	config := "[http]\n\tfollowRedirects = false\n[http " + gitQuote(url) + "]\n\textraheader = " + gitQuote(basicAuthHeader(token)) + "\n"
+	if caCert != "" {
+		ca := filepath.Join(dir, "ca.pem")
+		if err := os.WriteFile(ca, []byte(caCert), 0o600); err != nil {
+			done()
+			return nil, nil, fmt.Errorf("keep the git host's certificate: %w", err)
+		}
+		config += "\tsslCAInfo = " + gitQuote(filepath.ToSlash(ca)) + "\n"
+	}
+	path := filepath.Join(dir, "config")
+	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
+		done()
+		return nil, nil, fmt.Errorf("keep the git credentials: %w", err)
+	}
+	return []string{"-c", "include.path=" + filepath.ToSlash(path)}, done, nil
+}
+
+// gitAuthDir names the folders hostGitAuth makes in the system's temporary one.
+const gitAuthDir = "nexul-git-"
+
+// dropOldGitAuth removes what a runner killed during a clone left behind; no clone takes a day.
+func dropOldGitAuth(now time.Time) {
+	dirs, _ := filepath.Glob(filepath.Join(os.TempDir(), gitAuthDir+"*")) //nolint:errcheck // the pattern is well formed
+	for _, dir := range dirs {
+		if info, err := os.Lstat(dir); err == nil && info.IsDir() && now.Sub(info.ModTime()) > 24*time.Hour {
+			_ = os.RemoveAll(dir) //nolint:errcheck // another user's stays, which this runner did not leave
+		}
+	}
+}
+
+// gitQuote writes s as a git config value or subsection.
+func gitQuote(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", "").Replace(s) + `"`
 }
 
 // basicAuthHeader is the header git sends GitHub to clone with an App or connector token.
@@ -392,27 +437,37 @@ func (e *ShellExecutor) cloneStep(req DeployRequestedEvent, checkout string) bui
 		phase: LogPhaseCheckout,
 		label: "clone " + req.Repo + "@" + req.Ref,
 		run: func(ctx context.Context, logf func(string)) error {
-			url := cloneURL(req.Repo)
-			if commitID.MatchString(req.Ref) {
-				return e.cloneCommit(ctx, req, url, checkout, logf)
+			auth, done, err := e.gitAuth(req)
+			if err != nil {
+				return err
 			}
-			args := e.authArgs(req, []string{"clone", "--depth", "1", "--branch", req.Ref, url, checkout})
+			defer done()
+			url := cloneURL(req)
+			if commitID.MatchString(req.Ref) {
+				return e.cloneCommit(ctx, req, auth, url, checkout, logf)
+			}
+			args := append(auth, "clone", "--depth", "1", "--branch", req.Ref, url, checkout)
 			return e.cmd(ctx, "", logf, "git", args...)
 		},
 	}
 }
 
-func cloneURL(repo string) string { return "https://github.com/" + repo + ".git" }
+func cloneURL(req DeployRequestedEvent) string {
+	if req.GitURL != "" {
+		return req.GitURL
+	}
+	return "https://github.com/" + req.Repo + ".git"
+}
 
 // commitID matches a full commit id, which `git clone --branch` cannot take.
 var commitID = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-func (e *ShellExecutor) cloneCommit(ctx context.Context, req DeployRequestedEvent, url, checkout string, logf func(string)) error {
-	clone := e.authArgs(req, []string{"clone", "--depth", "1", "--no-checkout", url, checkout})
+func (e *ShellExecutor) cloneCommit(ctx context.Context, req DeployRequestedEvent, auth []string, url, checkout string, logf func(string)) error {
+	clone := append(slices.Clone(auth), "clone", "--depth", "1", "--no-checkout", url, checkout)
 	if err := e.cmd(ctx, "", logf, "git", clone...); err != nil {
 		return err
 	}
-	fetch := e.authArgs(req, []string{"fetch", "--depth", "1", "origin", req.Ref})
+	fetch := append(slices.Clone(auth), "fetch", "--depth", "1", "origin", req.Ref)
 	if err := e.cmd(ctx, checkout, logf, "git", fetch...); err != nil {
 		return err
 	}
@@ -431,7 +486,12 @@ func (e *ShellExecutor) fetchStep(req DeployRequestedEvent, checkout string) bui
 			if err := e.rawCmd(ctx, checkout, func(string) {}, "git", "init", "--quiet"); err != nil {
 				return err
 			}
-			args := e.authArgs(req, []string{"fetch", "--depth", "1", cloneURL(req.Repo), req.Ref})
+			auth, done, err := e.gitAuth(req)
+			if err != nil {
+				return err
+			}
+			defer done()
+			args := append(auth, "fetch", "--depth", "1", cloneURL(req), req.Ref)
 			if err := e.cmd(ctx, checkout, logf, "git", args...); err != nil {
 				return err
 			}

@@ -1,0 +1,31 @@
+{
+ "ref": "ACME-1-greeting",
+ "ref_type": "branch",
+ "pusher_type": "user",
+ "repository": {
+  "id": 1,
+  "owner": {
+   "id": 2,
+   "login": "acme",
+   "avatar_url": "https://git.example.com/avatars/c160f8cc69a4f0bf2b0362752353d060"
+  },
+  "name": "widgets",
+  "full_name": "acme/widgets",
+  "private": true,
+  "empty": false,
+  "fork": false,
+  "default_branch": "main",
+  "html_url": "https://git.example.com/acme/widgets",
+  "updated_at": "2026-12-22T22:57:29Z",
+  "permissions": {
+   "admin": true,
+   "push": true,
+   "pull": true
+  }
+ },
+ "sender": {
+  "id": 2,
+  "login": "acme",
+  "avatar_url": "https://git.example.com/avatars/c160f8cc69a4f0bf2b0362752353d060"
+ }
+}

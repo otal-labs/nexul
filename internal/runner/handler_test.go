@@ -385,17 +385,17 @@ func (f fakeGitTokens) RepoToken(context.Context, string) (CloneCredentials, err
 // A build frame carries the connector token the server resolved; deploy frames never do.
 func TestHandler_buildFrame_AttachesCloneTokenToBuilds(t *testing.T) {
 	h := newTestHandler(newFakeBus(), newFakeRunnerRepo(), func(c *HandlerConfig) { c.GitTokens = fakeGitTokens{token: "ghu_job"} })
-	build, err := h.buildFrame(context.Background(), DeployRequestedEvent{ID: "b1", Kind: RequestBuild, Repo: "org/app", Ref: "main"}, nil)
+	build, err := h.buildFrame(context.Background(), DeployRequestedEvent{ID: "b1", Kind: RequestBuild, Repo: "org/app", Ref: "main"}, nil, "")
 	require.NoError(t, err)
 	assert.Equal(t, "ghu_job", build.GitToken)
-	deploy, err := h.buildFrame(context.Background(), DeployRequestedEvent{ID: "d1", Kind: RequestDeploy, Service: "s", Image: "img"}, nil)
+	deploy, err := h.buildFrame(context.Background(), DeployRequestedEvent{ID: "d1", Kind: RequestDeploy, Service: "s", Image: "img"}, nil, "")
 	require.NoError(t, err)
 	assert.Empty(t, deploy.GitToken)
 
 	h = newTestHandler(newFakeBus(), newFakeRunnerRepo(), func(c *HandlerConfig) {
 		c.GitTokens = fakeGitTokens{err: errors.New("github not connected"), allowFallback: true}
 	})
-	build, err = h.buildFrame(context.Background(), DeployRequestedEvent{ID: "b2", Kind: RequestBuild, Repo: "org/app", Ref: "main"}, nil)
+	build, err = h.buildFrame(context.Background(), DeployRequestedEvent{ID: "b2", Kind: RequestBuild, Repo: "org/app", Ref: "main"}, nil, "")
 	require.NoError(t, err, "a missing token degrades to the runner's own, never blocks dispatch")
 	assert.Empty(t, build.GitToken)
 }
