@@ -11,6 +11,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/turns"
 )
@@ -913,7 +914,17 @@ func (s *Service) RoleHolderEvents(ctx context.Context, workspaceID, roleID, act
 	return events, nil
 }
 
-// ResolvePendingInvites binds pending invites to userID so the caller's next request sees the membership.
+// stillInvites is what InviteMember asks of whoever sent inv, asked as they are now: they may have left, or the role may
+// hold more since.
+func (s *Service) stillInvites(ctx context.Context, inv *Invite) error {
+	if err := s.requireManageWorkspaceMembers(ctx, inv.InvitedBy, inv.WorkspaceID); err != nil {
+		return err
+	}
+	return s.RequireGivable(ctx, inv.InvitedBy, inv.WorkspaceID, []string{inv.RoleID})
+}
+
+// ResolvePendingInvites binds pending invites to userID so the caller's next request sees the membership. One its sender
+// could no longer send stays pending, as their invitation link would, and works again if they hold it again.
 func (s *Service) ResolvePendingInvites(ctx context.Context, login, userID string) error {
 	login = strings.ToLower(strings.TrimSpace(login))
 	pending, err := s.invites.ListByLogin(ctx, login)
@@ -921,6 +932,14 @@ func (s *Service) ResolvePendingInvites(ctx context.Context, login, userID strin
 		return fmt.Errorf("list pending invites for %s: %w", login, err)
 	}
 	for _, inv := range pending {
+		err := s.stillInvites(ctx, inv)
+		if errors.Is(err, apperrs.ErrForbidden) {
+			logging.FromCtx(ctx).Info("invite not used: whoever sent it could no longer send it", "workspace_id", inv.WorkspaceID, "role_id", inv.RoleID)
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("check invite for %s to workspace %s: %w", login, inv.WorkspaceID, err)
+		}
 		if err := s.members.AddMember(ctx, &Member{UserID: userID, WorkspaceID: inv.WorkspaceID, RoleID: inv.RoleID, CreatedAt: s.now().UTC()}); err != nil {
 			return fmt.Errorf("resolve invite for %s to workspace %s: %w", login, inv.WorkspaceID, err)
 		}
