@@ -11,6 +11,12 @@ export interface Attachment {
   created_at: string;
 }
 
+// A picture uploaded to a conversation and not sent yet.
+export interface PendingAttachment {
+  attachment: Attachment;
+  previewUrl: string;
+}
+
 // The doc, ticket, conversation, or memory a file hangs off (exactly one); doubles as the list query's params.
 export type AttachmentOwner =
   | { doc_id: string }

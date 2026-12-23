@@ -41,7 +41,7 @@ const renderComposer = (onSend = vi.fn(async () => {})) => {
 const pngFile = (name = "shot.png") => new File(["png"], name, { type: "image/png" });
 
 beforeEach(() => {
-  useChatDraftStore.setState({ drafts: {} });
+  useChatDraftStore.setState({ drafts: {}, attachments: {} });
   useAgentStreamStore.setState({ streams: {}, queued: {} });
   vi.mocked(api.get).mockReset();
   vi.mocked(api.get).mockResolvedValue({ data: people });
@@ -64,6 +64,23 @@ describe("ChatComposer", () => {
     unmount();
     renderComposer(onSend);
     expect(screen.getByLabelText("Message")).toHaveValue("half a thought");
+  });
+
+  it("keeps a picture with the conversation it was added to, never in another's composer", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.post).mockResolvedValue({ data: { id: "a-1", name: "shot.png", content_type: "image/png" } });
+    const { rerender, unmount, onSend } = renderComposer();
+    await user.upload(screen.getByLabelText("Choose image files"), pngFile());
+    expect(await screen.findByRole("button", { name: "Remove shot.png" })).toBeInTheDocument();
+
+    rerender(<ChatComposer workspaceId="ws-1" conversationId="c-2" onSend={onSend} />);
+    expect(screen.queryByRole("button", { name: "Remove shot.png" })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Message"), "for c-2{Enter}");
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("for c-2", false));
+
+    unmount();
+    renderComposer(onSend);
+    expect(screen.getByRole("button", { name: "Remove shot.png" })).toBeInTheDocument();
   });
 
   it("sends the trimmed body on Enter and clears the input", async () => {
