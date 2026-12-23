@@ -26,7 +26,7 @@ Pick one, name the stack, choose the machine and press **Create & deploy**. The 
 - **Join a Docker network**: a new stack is reachable only on its own network, `<name>_default`. Give your app's network, such as `web_default`, and the app reaches the service by the stack's name, for example `my-db:5432`. The network must exist already.
 - **Host port**: opens the service on the machine itself, to everyone who can reach the machine. Leave it empty unless something outside Docker needs it. For a hostname, add an [exposure](/docs/guide/topology-and-dns/#exposures) as for any stack.
 
-The last two can be changed later as `APP_NETWORK` and `HOST_PORT` in the environment, followed by **Deploy**. Changing a database's password there does not change it inside a database that already has data; change it in the database too.
+The last two can be changed later as `APP_NETWORK` and `HOST_PORT` in the environment, followed by **Deploy**. Changing a database's password there does not change it inside a database that already has data; change it in the database too. For backups and the connection string, see [Databases](/docs/guide/databases/).
 
 If the stack was made but its first deploy could not start, the form says so and offers to deploy it again.
 

@@ -66,6 +66,8 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.ErrorRateRecovered]: CircleCheckIcon,
   [NotificationKind.CheckFailed]: CircleXIcon,
   [NotificationKind.CheckRecovered]: CircleCheckIcon,
+  [NotificationKind.DatabaseBackupFailed]: DatabaseBackupIcon,
+  [NotificationKind.DatabaseRestored]: DatabaseBackupIcon,
   [NotificationKind.CertificateExpiring]: KeyRoundIcon,
   [NotificationKind.CheckSwitchedOff]: CircleXIcon,
   [NotificationKind.ChecksPaused]: CirclePauseIcon,

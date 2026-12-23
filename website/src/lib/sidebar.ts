@@ -13,6 +13,7 @@ export const guideGroups = [
 			guide('branch-deploys'),
 			guide('stacks-file'),
 			guide('stack-jobs'),
+			guide('databases'),
 			guide('external-secrets'),
 			guide('topology-and-dns'),
 			guide('stack-health'),

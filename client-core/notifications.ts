@@ -22,6 +22,9 @@ export const NotificationKind = {
   CheckRecovered: "stack.check_recovered",
   CertificateExpiring: "stack.check_certificate_expiring",
   CheckSwitchedOff: "stack.check_switched_off",
+  // A stack's database was not backed up, or its backup is on its own machine alone; told once in a row.
+  DatabaseBackupFailed: "stack.database_backup_failed",
+  DatabaseRestored: "stack.database_restored",
   // The viewer is on call for a stack with a service down; it comes again every 5 minutes until acknowledged.
   OnCallPaged: "stack.on_call_paged",
   // The stack that paged the viewer is back.

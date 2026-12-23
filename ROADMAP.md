@@ -962,6 +962,15 @@ uploaded, and the newest few are kept. A restore, from the Backups card or
 permission; the checked copy is swapped in at the next start, and the
 database it replaces is kept. Off until an Owner switches it on. ADR 0229.
 
+### Database backups
+
+A stack made from the PostgreSQL or MariaDB template has a Database tab: a dump
+every night, off until switched on, kept on the machine and copied to the
+instance's backup bucket when one is set. A dump counts only once it is read
+back whole. A restore is a person's, needs the stack's name typed, loads the
+dump beside the live data, backs up what is there and swaps the two. The tab
+also shows the connection string and puts it in an app's environment. ADR 0505.
+
 ### Project export
 
 Configuration → Export writes one project to a zip in the background: tickets

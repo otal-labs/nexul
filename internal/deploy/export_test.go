@@ -23,3 +23,16 @@ func Woken(s *Service) bool {
 
 // SignProbe adds what a probe's context proves, as the real prober does.
 func SignProbe(req *http.Request) { signProbe(req) }
+
+// DatabasesWoken reports, and takes, a pending wake of the nightly loop.
+func DatabasesWoken(s *Service) bool {
+	select {
+	case <-s.databases.wake:
+		return true
+	default:
+		return false
+	}
+}
+
+// WaitForDatabases waits until every dump and restore that was started has ended.
+func WaitForDatabases(s *Service) { s.databases.work.Wait() }

@@ -15,6 +15,7 @@ import { StackDangerZoneSection } from "@/components/stack/StackDangerZoneSectio
 import { ServicesSection } from "@/components/stack/ServicesSection";
 import { StackEnvironmentSection } from "@/components/stack/StackEnvironmentSection";
 import { StackRunbooksSection } from "@/components/stack/StackRunbooksSection";
+import { StackDatabaseSection } from "@/components/stack/StackDatabaseSection";
 import { StackJobsSection } from "@/components/stack/StackJobsSection";
 import { StackSecretsChangedNotice } from "@/components/stack/StackSecretsChangedNotice";
 import { StackLogsSection } from "@/components/stack/StackLogsSection";
@@ -24,6 +25,7 @@ import { DEFAULT_STACK_SECTION, isStackSection, StackNav, type StackSection } fr
 import { StackTabs, type StackTab } from "@/components/stack/StackTabs";
 import { SettingsShell } from "@/components/settings/SettingsShell";
 import { useAreaAccess, useHasInstancePermission } from "@/hooks/AccessHooks";
+import { useFetchStackDatabase } from "@/hooks/StackDatabaseHooks";
 import { useFetchExposures } from "@/hooks/DnsHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchStack, useFetchStackDeploys, useFetchStackServices } from "@/hooks/StackHooks";
@@ -50,6 +52,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
   const showExposures = useHasInstancePermission("dns:read");
   const showLogs = can?.("stackLogs") ?? false;
   const wsPath = useWorkspacePath();
+  const { data: database } = useFetchStackDatabase(stack);
   const { data: exposures } = useFetchExposures(showExposures);
 
   const requested: StackSection = isStackSection(pathSection) ? pathSection : DEFAULT_STACK_SECTION;
@@ -79,6 +82,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
             stackId={stack.id}
             active={tab}
             showLogs={showLogs}
+            showDatabase={!!database}
             deployCount={deploys?.total}
             trailing={tab === "deploys" && !!deploys?.total && <DeployFilterToggle />}
           />
@@ -90,6 +94,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
           {tab === "overview" && <ResourcesSection stack={stack} />}
           {tab === "deploys" && <DeployHistorySection stackId={stack.id} lastHealthy={lastHealthy} />}
           {tab === "jobs" && services && <StackJobsSection stack={stack} services={services.map((c) => c.name)} />}
+          {tab === "database" && database && <StackDatabaseSection stack={stack} database={database} />}
           {tab === "logs" && <StackLogsSection stackId={stack.id} service={service} />}
           {tab === "errors" && <StackErrorsSection stack={stack} />}
           {tab === "settings" && (
@@ -98,7 +103,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
               {section === "alerts" && <StackAlertsSection stack={stack} />}
               {section === "exposures" && <ServiceHostnameSection containers={services ?? []} />}
               {section === "branches" && <StackBranchDeploySection stack={stack} />}
-              {section === "danger" && <StackDangerZoneSection stack={stack} projectPath={projectPath} hostnames={hostnames} />}
+              {section === "danger" && <StackDangerZoneSection stack={stack} projectPath={projectPath} hostnames={hostnames} database={database ?? undefined} />}
             </SettingsShell>
           )}
         </div>

@@ -257,7 +257,7 @@ var byHand = map[string][]string{
 	"play_update":                 {"add_auto_plays", "revert_to_version"},
 	"role_update":                 {"workspace_id"},
 	"stack_create":                {"strategy"},
-	"stack_update":                {"build_machine", "crash_notice_conversation_id"},
+	"stack_update":                {"build_machine"},
 	"template_update":             {"key"},
 	"ticket_create":               {"tickets"},
 	"ticket_test_report":          {"actual"},

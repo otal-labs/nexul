@@ -138,6 +138,8 @@ GET /api/stacks 0 3 # answers every stack in reach; reads the workspace's projec
 GET /api/stacks/catalog 0 4 # answers every stack in reach; reads the workspace's projects to find the ones the caller sees
 GET /api/stacks/{id} 0 2 # answers the stack's open outages
 GET /api/stacks/{id}/checks 0 4 # answers the stack's checks; reads the stack's containers, the exposures and the gateways without answering them
+GET /api/stacks/{id}/database/connection answers 400 # the fixture's stack has no database; it reads that one stack
+GET /api/stacks/{id}/database/users answers 400 # the fixture's stack has no database; it reads the project's stacks to find whose environment names it
 GET /api/stacks/{id}/jobs 0 1 # answers the stack's jobs, 20 at most, each with its last run
 GET /api/stacks/{id}/requests 0 3 # reads the stack's containers, the exposures and the gateways without answering them
 GET /api/stacks/{id}/services 0 1 # answers the stack's containers

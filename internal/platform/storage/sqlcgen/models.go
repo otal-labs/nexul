@@ -2450,6 +2450,59 @@ type StackCredential struct {
 	Writes         int64
 }
 
+type StackDatabase struct {
+	StackID     string
+	Engine      string
+	Service     string
+	Enabled     int64
+	Keep        int64
+	NextRunAt   sql.NullInt64
+	MissedRunAt sql.NullInt64
+	Failing     int64
+	Retried     int64
+	Tidy        int64
+	Leftovers   string
+	UpdatedAt   int64
+}
+
+type StackDatabaseDump struct {
+	ID          string
+	StackID     string
+	Engine      string
+	Machine     string
+	Slug        string
+	File        string
+	Object      string
+	BucketError string
+	Origin      string
+	Status      string
+	Error       string
+	Says        string
+	SizeBytes   int64
+	DataBytes   int64
+	Sha256      string
+	Tables      int64
+	StartedBy   string
+	StartedAt   int64
+	EndedAt     sql.NullInt64
+	ExpiresAt   sql.NullInt64
+}
+
+type StackDatabaseRestore struct {
+	ID           string
+	StackID      string
+	DumpID       string
+	DumpAt       int64
+	BeforeDumpID string
+	Step         string
+	Status       string
+	Error        string
+	Says         string
+	StartedBy    string
+	StartedAt    int64
+	EndedAt      sql.NullInt64
+}
+
 type StackJob struct {
 	ID        string
 	StackID   string

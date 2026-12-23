@@ -3,7 +3,7 @@ x-nexul:
   description: Relational database that speaks the MySQL protocol.
   service: mariadb
   port: 3306
-  backup: Copying the volume while it runs can give a broken copy. Dump it with mariadb-dump instead.
+  backup: Copying the volume while it runs can give a broken copy. Switch on nightly backups in its Database tab instead.
   first_steps: Connect with the user, password and database from the stack's environment. The root password is there too.
   variables:
     - { name: MARIADB_USER, label: User, default: app }

@@ -423,6 +423,30 @@ func (e checkEvent) outcome() string {
 	return "up"
 }
 
+// databaseEvent mirrors the deploy domain's stack.database_backup_failed and stack.database_restored payloads.
+type databaseEvent struct {
+	WorkspaceID   string    `json:"workspace_id"`
+	ProjectID     string    `json:"project_id"`
+	StackID       string    `json:"stack_id"`
+	StackName     string    `json:"stack_name"`
+	OnlyOnMachine bool      `json:"only_on_machine"`
+	Succeeded     bool      `json:"succeeded"`
+	Error         string    `json:"error"`
+	BackupAt      time.Time `json:"backup_at"`
+}
+
+func (e databaseEvent) text(kind Kind) string {
+	switch {
+	case kind == KindDatabaseBackupFailed && e.OnlyOnMachine:
+		return fmt.Sprintf("The backup of %s is only on its own machine: %s", e.StackName, e.Error)
+	case kind == KindDatabaseBackupFailed:
+		return fmt.Sprintf("The backup of %s failed: %s", e.StackName, e.Error)
+	case !e.Succeeded:
+		return fmt.Sprintf("The restore of %s failed: %s", e.StackName, e.Error)
+	}
+	return fmt.Sprintf("%s was restored to its backup of %s", e.StackName, e.BackupAt.UTC().Format("2 January 2006, 15:04 UTC"))
+}
+
 // certificateEvent mirrors the deploy domain's stack.check_certificate_expiring payload.
 type certificateEvent struct {
 	WorkspaceID string `json:"workspace_id"`
@@ -721,6 +745,16 @@ func HandleCheckAlert(ctx context.Context, svc *NotificationService, ev eventbus
 		return svc.notifyStackWatchers(ctx, e.stack(), KindCheckRecovered, fmt.Sprintf("%s on %s passes again", e.CheckName, e.StackName))
 	}
 	return svc.notifyStackWatchers(ctx, e.stack(), KindCheckFailed, checkFailedText(e))
+}
+
+// HandleStackDatabase tells the stack's people its database was not backed up, or was restored.
+func HandleStackDatabase(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	e, err := readEvent(ev, "stack id", func(e databaseEvent) bool { return e.StackID != "" })
+	if err != nil {
+		return err
+	}
+	kind := Kind(ev.Topic)
+	return svc.notifyStackWatchers(CtxWithEventKey(ctx, ev.ID), stackNotice{ID: e.StackID, WorkspaceID: e.WorkspaceID, ProjectID: e.ProjectID}, kind, e.text(kind))
 }
 
 func checkFailedText(e checkEvent) string {

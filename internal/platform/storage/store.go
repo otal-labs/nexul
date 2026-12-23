@@ -33,6 +33,7 @@ type Store struct {
 	ErrorRate             *ErrorRateRepo
 	StackChecks           *StackChecksRepo
 	StackJobs             *StackJobsRepo
+	StackDatabases        *StackDatabasesRepo
 	StackSleep            *StackSleepRepo
 	PreviewSessions       *PreviewSessionsRepo
 	Episodes              *EpisodesRepo
@@ -163,6 +164,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		ErrorRate:             &ErrorRateRepo{db: db, w: w, q: q},
 		StackChecks:           &StackChecksRepo{db: db, w: w, q: q},
 		StackJobs:             &StackJobsRepo{db: db, w: w, q: q},
+		StackDatabases:        &StackDatabasesRepo{db: db, w: w, q: q},
 		StackSleep:            &StackSleepRepo{db: db, w: w, q: q},
 		PreviewSessions:       &PreviewSessionsRepo{db: db, w: w, q: q},
 		Episodes:              &EpisodesRepo{db: db, w: w, q: q},

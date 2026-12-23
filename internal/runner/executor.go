@@ -115,6 +115,10 @@ type Executor interface {
 	DropImages(ctx context.Context, images []ImageTag)
 	// RunInContainer runs one container_run and returns its shell_result (containerrun.go).
 	RunInContainer(ctx context.Context, req Frame, send func(Frame)) Frame
+	// Database does one database_dump that needs no stream; SendDump and ReceiveDump are the two that do (databasedump.go).
+	Database(ctx context.Context, req Frame) Frame
+	SendDump(req Frame, stream io.ReadWriter) error
+	ReceiveDump(req Frame, stream io.ReadWriter) error
 }
 
 // ExecutorConfig is the host executor's view of the runner's environment.
@@ -140,9 +144,11 @@ type ExecutorConfig struct {
 type ShellExecutor struct {
 	cmd CommandRunner
 	// rawCmd hands its callback unmasked output, for callers that parse it; its errors are masked like cmd's.
-	rawCmd    CommandRunner
-	streams   StreamRunner
-	pipe      pipeRunner
+	rawCmd  CommandRunner
+	streams StreamRunner
+	pipe    pipeRunner
+	// feed runs a command with an input, its output and what it complains of apart.
+	feed      feedRunner
 	gitToken  string
 	stackRoot string
 	ctl       string
@@ -170,7 +176,7 @@ func NewShellExecutor(cmd CommandRunner, cfg ExecutorConfig, log *slog.Logger) *
 		streams = ShellStreamRunner
 	}
 	return &ShellExecutor{
-		cmd: cmd, rawCmd: cmd, streams: streams, pipe: shellPipe, gitToken: cfg.GitToken, stackRoot: cfg.StackRoot, ctl: cfg.Ctl,
+		cmd: cmd, rawCmd: cmd, streams: streams, pipe: shellPipe, feed: shellFeed, gitToken: cfg.GitToken, stackRoot: cfg.StackRoot, ctl: cfg.Ctl,
 		tempDir: os.TempDir(), reportPoll: 2 * time.Second, healthyTimeout: healthyTimeout, healthyPoll: healthyPoll, log: log, registry: cfg.Registry,
 		fingerprints: cfg.Fingerprints, unfinished: unfinishedBuilds{dir: cfg.UnfinishedBuilds, log: log},
 	}

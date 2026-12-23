@@ -20,6 +20,9 @@ import (
 )
 
 const (
+	// lastWithoutContainerShell is the newest release whose runner knows neither container_terminal nor a container_run that asks
+	// its own commands switch.
+	lastWithoutContainerShell = lastWithout0125
 	// containerShellWait is how long Docker may take to start a container's shell, under streamTTL so the reason still arrives.
 	containerShellWait = 8 * time.Second
 	// containerDetachKeys stands in for Docker's own way out of a terminal, Ctrl+P and Ctrl+Q, which the shell uses: it can't
