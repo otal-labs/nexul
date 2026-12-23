@@ -10,6 +10,7 @@ describe("actorLabel", () => {
     expect(actorLabel({ kind: "play", user_id: "u-1", play_label: "Implement with AI" }, "Alice")).toBe("Alice via Implement with AI");
     expect(actorLabel({ kind: "play:mcp", user_id: "u-1", play_label: "Implement with AI" }, "Alice")).toBe("Alice via Implement with AI");
     expect(actorLabel({ kind: "automation", automation_name: "Nightly sweep" }, "")).toBe("via Nightly sweep");
+    expect(actorLabel({ kind: "upgrade" }, "")).toBe("by a Nexul upgrade");
   });
 });
 

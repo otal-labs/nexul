@@ -9,7 +9,7 @@ on an index; the API and the event payloads carry the name.
 
 - **Four names and none, not a number.** People and agents read the names; a number invites a scale nobody agrees on.
   Normal is a level a person picks, not the default: a ticket nobody has ranked says so.
-- **Nothing is converted.** Every existing ticket keeps none, and a `priority:*` or `high-priority` label stays a label,
+- **Nothing is converted** (ADR 0572 later did, once). Every existing ticket keeps none, and a `priority:*` or `high-priority` label stays a label,
   so no ticket looks different after the upgrade. A team that wants the field filters by the label and sets the field
   on all of them at once (`ticket_update` `ids`).
 - **Who writes it.** Anyone with `tickets:write` on the ticket, through the rail, the card's menu, `PATCH

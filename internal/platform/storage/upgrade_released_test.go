@@ -23,6 +23,8 @@ var upgradeRewrites = map[string]string{
 	"pairing_computers.token_expires_at": "0288 stores Go's zero time as 0",
 	"connector_credentials.expires_at":   "0288 stores Go's zero time as 0",
 	"connector_credentials.connected_at": "0288 stores Go's zero time as 0",
+	"tickets.priority":                   "0537 sets it from a priority:* label where there is none",
+	"tickets.revision":                   "0537 counts the priority it set as a change",
 	"conversations.workspace_id":         "0290 moves a ticket's thread to the workspace its ticket is in",
 }
 

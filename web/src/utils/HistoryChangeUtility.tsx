@@ -31,10 +31,11 @@ export const deltaSign = (field: string, from: string, to: string): "+" | "−" 
   return undefined;
 };
 
-// What the change came through: a play run, an automation, or a person's agent; empty for a person at the browser.
+// What the change came through: a play run, an automation, an upgrade, or a person's agent; empty for a person at the browser.
 export const actorVia = (actor: HistoryActor): string => {
   if (actor.play_label) return `via ${actor.play_label}`;
   if (actor.automation_name) return `via ${actor.automation_name}`;
+  if (actor.kind === "upgrade") return "by a Nexul upgrade";
   return actor.kind?.endsWith(":mcp") ? viaLabel("mcp") : "";
 };
 

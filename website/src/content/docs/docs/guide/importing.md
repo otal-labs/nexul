@@ -76,7 +76,7 @@ A repository whose [issue sync](/docs/guide/projects-and-repositories/#sync-gith
 
 - **Tickets.** Each issue becomes a ticket with its title and description, and a line at the end linking back to the issue. A sub-issue becomes a [sub-ticket](/docs/guide/docs-tickets-and-board/#tickets) of its parent's ticket. Nesting goes one level deep, so a sub-issue of a sub-issue comes in as a top-level ticket.
 - **Statuses.** Each workflow state lands in the column of the same name. A state the project has no column for gets a new column of the matching kind: triage, backlog and unstarted states are backlog, started is in progress, and completed and canceled are done. A canceled issue also gets the label `canceled`.
-- **Labels and priority.** Each label carries over, and the priority becomes a label: `priority:urgent`, `priority:high`, `priority:medium` or `priority:low`.
+- **Labels and priority.** Each label carries over, and the priority becomes the ticket's [priority](/docs/guide/docs-tickets-and-board/#tickets). Earlier releases wrote it as a `priority:high` style label; the [upgrade](/docs/guide/upgrade/#upgrade-notes) set the priority from those and kept the labels.
 - **Projects.** A Linear project becomes the [category](/docs/guide/docs-tickets-and-board/#the-board) of the same name, added the first time the project lacks it.
 - **Due dates and people.** The due date carries over, and the assignee becomes the developer when their email matches someone who can open the project.
 - **Comments and files.** Comments land in the thread under their author's name on Linear, and uploaded files are copied in as they are from GitHub.

@@ -7,7 +7,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/platform/paging"
-	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
@@ -19,12 +18,9 @@ func TestMigration0216_ExistingTicketsKeepNoPriorityAndTheirLabels(t *testing.T)
 INSERT INTO tickets (id, title, body, status, created_at, updated_at) VALUES ('t-old', 'Old', '', 'open', 1, 1);
 INSERT INTO ticket_labels (ticket_id, label) VALUES ('t-old', 'priority:high');`)
 	require.NoError(t, err)
-	require.NoError(t, Migrate(db), "0216 and every later migration apply on top, as an upgrade would")
+	migrateUpTo(t, db, "0537") // which converts the label (ADR 0572)
 
-	got, err := (&TicketsRepo{db: db, q: sqlcgen.New(db)}).GetByID(t.Context(), "t-old")
-	require.NoError(t, err)
-	assert.Equal(t, tickets.PriorityNone, got.Priority)
-	assert.Equal(t, []string{"priority:high"}, got.Labels, "nothing is converted")
+	assert.Equal(t, 1, count(t, db, `SELECT COUNT(*) FROM tickets JOIN ticket_labels ON ticket_id = id WHERE id = 't-old' AND priority = 0 AND label = 'priority:high'`), "nothing is converted")
 
 	_, err = db.Exec(`UPDATE tickets SET priority = 5 WHERE id = 't-old'`)
 	require.Error(t, err, "a rank is 0 to 4")

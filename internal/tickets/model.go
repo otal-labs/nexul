@@ -234,6 +234,8 @@ const (
 	ReporterKindGitHub = "github"
 	// ActorKindImport files a ticket an import brought in; notifications and auto plays pass it by (ADR 0201).
 	ActorKindImport = "import"
+	// ActorKindUpgrade made a change an upgrade's migration wrote into a ticket's history, with no event (ADR 0572).
+	ActorKindUpgrade = "upgrade"
 	// ReporterKindEmail files a ticket for a received mail; Source is the sender the mail claims, never checked (ADR 0243).
 	ReporterKindEmail = "email"
 	// ReporterKindForm files a ticket a stranger sent through a project's intake form; Source is the address they typed, never checked (ADR 0300).
