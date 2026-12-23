@@ -4,7 +4,8 @@ import type { McpServer } from "@nexul/client-core/mcpServers";
 
 import { McpKeyForm } from "@/components/mcp/McpKeyForm";
 import type { RowAction } from "@/components/settings/RowActionsMenu";
-import { useCheckMcpServer, useRemoveMcpServer, useStartMcpSignIn, useUpdateMcpServer } from "@/hooks/McpServerHooks";
+import { useCheckMcpServer, useRemoveMcpServer, useUpdateMcpServer } from "@/hooks/McpServerHooks";
+import { useMcpSignIn } from "@/hooks/useMcpSignIn";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useFormDialog } from "@/hooks/useFormDialog";
 
@@ -17,7 +18,7 @@ export const useMcpServerActions = (server: McpServer, playCount: number): RowAc
   const check = useCheckMcpServer();
   const update = useUpdateMcpServer();
   const remove = useRemoveMcpServer();
-  const signIn = useStartMcpSignIn();
+  const signIn = useMcpSignIn();
 
   const replaceKey = () =>
     void openForm<{ key: string }>({
@@ -43,7 +44,7 @@ export const useMcpServerActions = (server: McpServer, playCount: number): RowAc
   return [
     { label: "Check now", ...manage, verb: "check MCP servers", disabled: check.isPending, onSelect: () => check.mutate(server.id) },
     ...(server.sign_in
-      ? [{ label: "Sign in again", ...manage, verb: "sign in to MCP servers", disabled: signIn.isPending, onSelect: () => signIn.mutate(server.id) }]
+      ? [{ label: "Sign in again", ...manage, verb: "sign in to MCP servers", disabled: signIn.pending, onSelect: () => void signIn.start(server) }]
       : [{ label: "Replace key", ...manage, verb: "replace an MCP server's key", onSelect: replaceKey }]),
     { label: "Remove", destructive: true, ...manage, verb: "remove MCP servers", onSelect: () => void del() },
   ];

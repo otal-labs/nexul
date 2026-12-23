@@ -17,7 +17,7 @@ export const McpSignInPage = () => {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const isLoggedIn = useSessionStore((s) => s.isLoggedIn);
-  const { data: workspaces } = useFetchWorkspaces();
+  const { data: workspaces } = useFetchWorkspaces(isLoggedIn);
   const { mutate, data: server, error } = useFinishMcpSignIn();
   // A code works once, so the effect must send only one; StrictMode runs it twice in dev.
   const sent = useRef(false);

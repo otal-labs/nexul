@@ -83,9 +83,13 @@ type View struct {
 	CheckedAt   *time.Time `json:"checked_at"`
 	Tools       []ToolView `json:"tools,omitzero"`
 	// SignIn is a server a person signs in to; SignedInBy is who did, empty while nobody is signed in.
-	SignIn     bool       `json:"sign_in"`
-	SignedInBy string     `json:"signed_in_by,omitempty"`
-	SignedInAt *time.Time `json:"signed_in_at,omitempty"`
+	SignIn     bool   `json:"sign_in"`
+	SignedInBy string `json:"signed_in_by,omitempty"`
+	// SignedInName names them once they are in no list of members any more; SignedInGone is that they can no longer use
+	// the workspace, so nothing uses the server as them.
+	SignedInName string     `json:"signed_in_name,omitempty"`
+	SignedInGone bool       `json:"signed_in_gone,omitempty"`
+	SignedInAt   *time.Time `json:"signed_in_at,omitempty"`
 }
 
 // Listing is a workspace's servers and which plays list which.
@@ -102,7 +106,7 @@ func view(s *Server, manages bool) View {
 	if s.SignIn != nil {
 		v.SignIn = true
 		if s.SignIn.Grant != nil {
-			v.SignedInBy, v.SignedInAt = s.SignedInBy, &s.SignedInAt
+			v.SignedInBy, v.SignedInAt, v.SignedInName, v.SignedInGone = s.SignedInBy, &s.SignedInAt, s.SignedInName, s.SignedInGone
 		}
 	}
 	if !s.CheckedAt.IsZero() {
@@ -295,6 +299,9 @@ func (s *Service) Check(own identity.OwnDevice, id string) (*View, error) {
 	srv, err := s.managed(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if why := srv.signInProblem(); why != "" {
+		return nil, fmt.Errorf("%w: %s %s", apperrs.ErrConflict, srv.Name, why)
 	}
 	offers, failed := s.offers(ctx, srv)
 	if errors.Is(failed, errBusy) {

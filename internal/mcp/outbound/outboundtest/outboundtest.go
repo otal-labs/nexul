@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -27,11 +28,24 @@ type Server struct {
 	refresh   string
 	challenge string
 	revoked   []string
+	clients   int
 	// Lifetime is what it says of an access token, in seconds.
 	Lifetime int
 	// Refreshes counts the tokens traded for a refresh token.
 	Refreshes int
+	// SecretIn is the one place it takes a client's secret, header or form; empty takes both. It never says which.
+	SecretIn string
+	// NoTools has it list none.
+	NoTools bool
+	// Padding is added to each access token, for one too long to keep.
+	Padding string
 }
+
+// TypedID and TypedSecret are the client a person registered by hand.
+const (
+	TypedID     = "client-typed"
+	TypedSecret = "client-secret-0123456789"
+)
 
 // New serves one until the test ends.
 func New(t *testing.T) *Server {
@@ -63,7 +77,10 @@ func New(t *testing.T) *Server {
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			t.Errorf("register: %v", err)
 		}
-		in["client_id"], in["client_secret"] = "client-1", "client-secret-0123456789"
+		s.mu.Lock()
+		s.clients++
+		in["client_id"], in["client_secret"] = fmt.Sprintf("client-%d", s.clients), TypedSecret
+		s.mu.Unlock()
 		reply(w, http.StatusCreated, in)
 	})
 	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
@@ -72,15 +89,24 @@ func New(t *testing.T) *Server {
 	})
 	mux.HandleFunc("POST /revoke", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !s.client(r) {
+			reply(w, http.StatusUnauthorized, map[string]any{"error": "invalid_client"})
+			return
+		}
 		s.revoked = append(s.revoked, r.PostFormValue("token"))
-		s.mu.Unlock()
-		reply(w, http.StatusOK, map[string]any{})
+		w.WriteHeader(http.StatusOK) // with no body, as the standard has it
 	})
-	tools := sdk.NewServer(&sdk.Implementation{Name: "fake", Version: "1"}, nil)
+	tools, bare := sdk.NewServer(&sdk.Implementation{Name: "fake", Version: "1"}, nil), sdk.NewServer(&sdk.Implementation{Name: "bare", Version: "1"}, nil)
 	tools.AddTool(&sdk.Tool{Name: "find", Description: "Finds issues.", InputSchema: map[string]any{"type": "object"}}, func(context.Context, *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "three issues"}}}, nil
 	})
-	h := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return tools }, &sdk.StreamableHTTPOptions{Stateless: true})
+	h := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
+		if s.NoTools {
+			return bare
+		}
+		return tools
+	}, &sdk.StreamableHTTPOptions{Stateless: true})
 	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		in := s.access != "" && r.Header.Get("Authorization") == "Bearer "+s.access
@@ -95,15 +121,23 @@ func New(t *testing.T) *Server {
 	return s
 }
 
-// token gives the next pair of tokens, holding a code to its PKCE challenge and a refresh token to one use.
-func (s *Server) token(r *http.Request) (int, map[string]any) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// client is whether r comes from a client it knows, with its secret where it takes one.
+func (s *Server) client(r *http.Request) bool {
 	id, secret, inHeader := r.BasicAuth()
 	if !inHeader {
 		id, secret = r.PostFormValue("client_id"), r.PostFormValue("client_secret")
 	}
-	if id != "client-1" || secret != "client-secret-0123456789" || r.PostFormValue("resource") != s.URL {
+	if s.SecretIn == "header" && !inHeader || s.SecretIn == "form" && inHeader {
+		return false
+	}
+	return strings.HasPrefix(id, "client-") && secret == TypedSecret
+}
+
+// token gives the next pair of tokens, holding a code to its PKCE challenge and a refresh token to one use.
+func (s *Server) token(r *http.Request) (int, map[string]any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.client(r) || r.PostFormValue("resource") != s.URL {
 		return http.StatusUnauthorized, map[string]any{"error": "invalid_client"}
 	}
 	switch r.PostFormValue("grant_type") {
@@ -121,7 +155,7 @@ func (s *Server) token(r *http.Request) (int, map[string]any) {
 		return http.StatusBadRequest, map[string]any{"error": "unsupported_grant_type"}
 	}
 	s.n++
-	s.access, s.refresh = fmt.Sprintf("outside-access-token-%04d", s.n), fmt.Sprintf("outside-refresh-token-%04d", s.n)
+	s.access, s.refresh = fmt.Sprintf("outside-access-token-%04d", s.n)+s.Padding, fmt.Sprintf("outside-refresh-token-%04d", s.n)
 	return http.StatusOK, map[string]any{"access_token": s.access, "refresh_token": s.refresh, "token_type": "Bearer", "expires_in": s.Lifetime}
 }
 

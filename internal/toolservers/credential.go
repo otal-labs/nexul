@@ -25,10 +25,19 @@ type credential struct {
 	mask  *strings.Replacer
 	// keys are the key's own spellings, without the address's parts: a tool whose name holds one is left out.
 	keys []string
+	// hidden is every spelling mask hides.
+	hidden []string
+}
+
+// learn has run transcripts mask the same, in place of what was hidden before, if anything.
+func (c credential) learn(before credential) credential {
+	redact.Forget(slices.DeleteFunc(slices.Clone(before.hidden), func(h string) bool { return slices.Contains(c.hidden, h) })...)
+	redact.Learn(c.hidden...)
+	return c
 }
 
 // credential hides key as it is sent, without its scheme, and as base64, JSON or an address would spell it, and a key
-// inside the server's address. Run transcripts mask the same from here on. beside is what else goes with it, such as a
+// inside the server's address. beside is what else goes with it, such as a
 // sign-in's renewal token.
 func (s *Server) credential(key string, beside ...string) credential {
 	parts := append([]string{key}, beside...)
@@ -65,14 +74,13 @@ func (s *Server) credential(key string, beside ...string) credential {
 			hidden = append(hidden, string(escaped[1:len(escaped)-1]))
 		}
 	}
-	redact.Learn(hidden...)
 	// The longest first, so a part never leaves the rest of the whole behind.
 	slices.SortFunc(hidden, func(a, b string) int { return cmp.Or(cmp.Compare(len(b), len(a)), strings.Compare(a, b)) })
 	pairs := make([]string, 0, 2*len(hidden))
 	for _, h := range slices.Compact(hidden) {
 		pairs = append(pairs, h, redact.Masked)
 	}
-	return credential{value: key, mask: strings.NewReplacer(pairs...), keys: keys}
+	return credential{value: key, mask: strings.NewReplacer(pairs...), keys: keys, hidden: hidden}
 }
 
 // addressSecrets are the parts of an address that are a key: a query value under a secret's name, and any part that

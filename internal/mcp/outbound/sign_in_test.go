@@ -3,6 +3,7 @@ package outbound
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,6 +40,56 @@ func TestSignIn_GivesAGrantThatWorksRefreshesAndEnds(t *testing.T) {
 	assert.True(t, failed.SignedOut, "a spent refresh token ends the sign-in")
 	private.Revoke(t.Context(), fresh)
 	assert.Equal(t, []string{fresh.Refresh}, srv.Revoked())
+}
+
+// A server that does not say where it takes a client's secret takes it in one place all the same.
+func TestSignIn_FindsWhereTheSecretGoesForARenewalAndAnEndToo(t *testing.T) {
+	for _, place := range []string{toolservers.SecretInHeader, toolservers.SecretInForm} {
+		srv := outboundtest.New(t)
+		srv.SecretIn = place
+		p, err := private.SignIn(t.Context(), srv.URL, backTo, toolservers.SignIn{ClientID: outboundtest.TypedID, ClientSecret: outboundtest.TypedSecret})
+		require.NoError(t, err, place)
+		grant, _, err := p.Finish(t.Context(), toolservers.SignInBack{State: srv.Approve(t, p.URL()), Code: "good"})
+		require.NoError(t, err, place)
+		assert.Empty(t, grant.SecretIn, "the first exchange does not tell")
+		fresh, err := private.Refresh(t.Context(), grant)
+		require.NoError(t, err, place)
+		assert.Equal(t, place, fresh.SecretIn, "the renewal found out")
+		private.Revoke(t.Context(), grant)
+		assert.Len(t, srv.Revoked(), 1, place)
+
+		fresh.ClientSecret, fresh.SecretIn = "wrong", ""
+		_, err = private.Refresh(t.Context(), fresh)
+		var failed *toolservers.Failure
+		require.ErrorAs(t, err, &failed)
+		assert.True(t, failed.SignedOut, "refused in both places")
+	}
+}
+
+func TestSignIn_ATypedSecretGoesOnlyToTheServerItWasGivenFor(t *testing.T) {
+	srv := outboundtest.New(t)
+	app := toolservers.SignIn{ClientID: outboundtest.TypedID, ClientSecret: outboundtest.TypedSecret, Issuer: "https://login.example.com"}
+	_, err := private.SignIn(t.Context(), srv.URL, backTo, app)
+	var failed *toolservers.Failure
+	require.ErrorAs(t, err, &failed)
+	assert.Equal(t, strings.TrimSuffix(srv.URL, "/mcp"), failed.MovedTo)
+
+	app.Issuer = failed.MovedTo
+	p, err := private.SignIn(t.Context(), srv.URL, backTo, app)
+	require.NoError(t, err, "a person agreed")
+	grant, _, err := p.Finish(t.Context(), toolservers.SignInBack{State: srv.Approve(t, p.URL()), Code: "good"})
+	require.NoError(t, err)
+	assert.Equal(t, app.Issuer, grant.Issuer)
+}
+
+func TestSignIn_AnAccountWithNoToolsLeavesNoSignInBehind(t *testing.T) {
+	srv := outboundtest.New(t)
+	srv.NoTools = true
+	p, err := private.SignIn(t.Context(), srv.URL, backTo, toolservers.SignIn{})
+	require.NoError(t, err)
+	_, _, err = p.Finish(t.Context(), toolservers.SignInBack{State: srv.Approve(t, p.URL()), Code: "good"})
+	require.ErrorContains(t, err, "lists no tools for this account")
+	assert.Len(t, srv.Revoked(), 1)
 }
 
 func TestSignIn_WhatGoesWrongEndsItWithAReason(t *testing.T) {

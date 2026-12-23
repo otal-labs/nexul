@@ -30,9 +30,10 @@ Some servers have you sign in on their own page and give no key. Pick **A browse
 - Every play that ticks the server acts as the account you signed in with, whoever runs the play. Use an account made for this if you can. The server's row says who signed in.
 - Nexul keeps the sign-in and renews it by itself. When the server ends it, the row says **Signed out**, and the plays that tick it don't start until someone clicks **Sign in**.
 - **Sign in again**, in the server's menu, changes the account.
-- A sign-in stays when the person who made it leaves the workspace. Sign in again as someone else, or remove the server.
+- When the person who signed in leaves the workspace or their account is disabled, no run uses the server any more. Its row and the plays that tick it say who it was, and someone else signs in. If that person comes back, it works again without a new sign-in.
+- The address needs `https`, on your own network too.
 
-Some servers want you to register an app with them first. Do that on their site, give it the redirect URL the form shows, and paste its client ID and secret. Nexul needs its own address set in the instance settings, since the server sends you back to it.
+Some servers want you to register an app with them first. Do that on their site, give it the redirect URL the form shows, and paste its client ID and secret. If the server later sends people to another address to sign in, Nexul asks you before it gives that address the secret. Nexul needs its own address set in the instance settings, since the server sends you back to it.
 
 ## Read the tools
 
@@ -69,6 +70,6 @@ A call ends after 50 seconds, and an answer is cut at 100,000 characters. One of
 
 ## Turn it off
 
-The switch on a server's row stops it for every play, and a run going on now is refused at its next call. **Remove** deletes the key or ends the sign-in, and forgets your choice of tools.
+The switch on a server's row stops it for every play, and a run going on now is refused at its next call. **Remove** deletes the key or the sign-in, and forgets your choice of tools. Nexul also asks the server to end the sign-in. Not every server can be asked; to be sure, end Nexul's access in your account there.
 
 A play that ticks a server that is off or removed doesn't start, and says which one. Turn the server on again, or untick it on the play.

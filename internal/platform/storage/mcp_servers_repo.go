@@ -153,7 +153,7 @@ func (r *MCPServersRepo) Update(ctx context.Context, id string, change func(*too
 	if err != nil {
 		return nil, err
 	}
-	return s, nil
+	return s, r.withPeople(ctx, s)
 }
 
 // Delete implements toolservers.Repo; the plays that listed it keep its name.
@@ -176,7 +176,11 @@ func (r *MCPServersRepo) Get(ctx context.Context, id string) (*toolservers.Serve
 	if err != nil {
 		return nil, fmt.Errorf("get MCP server %s: %w", id, notFoundIfNoRows(err))
 	}
-	return r.toServer(row)
+	s, err := r.toServer(row)
+	if err != nil {
+		return nil, err
+	}
+	return s, r.withPeople(ctx, s)
 }
 
 // List implements toolservers.Repo.
@@ -185,7 +189,7 @@ func (r *MCPServersRepo) List(ctx context.Context, workspaceID string) ([]*tools
 	if err != nil {
 		return nil, fmt.Errorf("list the MCP servers of %s: %w", workspaceID, err)
 	}
-	return r.toServers(rows)
+	return r.toServers(ctx, rows)
 }
 
 // ListOfRun implements toolservers.Repo.
@@ -194,7 +198,7 @@ func (r *MCPServersRepo) ListOfRun(ctx context.Context, trailID string) ([]*tool
 	if err != nil {
 		return nil, fmt.Errorf("list the MCP servers of run %s: %w", trailID, err)
 	}
-	return r.toServers(rows)
+	return r.toServers(ctx, rows)
 }
 
 // ListOfPlay implements toolservers.Repo.
@@ -203,7 +207,7 @@ func (r *MCPServersRepo) ListOfPlay(ctx context.Context, playID string) ([]*tool
 	if err != nil {
 		return nil, fmt.Errorf("list the MCP servers play %s uses: %w", playID, err)
 	}
-	return r.toServers(rows)
+	return r.toServers(ctx, rows)
 }
 
 // Ticks implements toolservers.Repo.
@@ -270,7 +274,7 @@ func toTicks(rows []sqlcgen.PlayMcpServer) []toolservers.Tick {
 	return out
 }
 
-func (r *MCPServersRepo) toServers(rows []sqlcgen.McpServer) ([]*toolservers.Server, error) {
+func (r *MCPServersRepo) toServers(ctx context.Context, rows []sqlcgen.McpServer) ([]*toolservers.Server, error) {
 	out := make([]*toolservers.Server, 0, len(rows))
 	for _, row := range rows {
 		s, err := r.toServer(row)
@@ -279,7 +283,34 @@ func (r *MCPServersRepo) toServers(rows []sqlcgen.McpServer) ([]*toolservers.Ser
 		}
 		out = append(out, s)
 	}
-	return out, nil
+	return out, r.withPeople(ctx, out...)
+}
+
+// withPeople fills in who each server's sign-in acts as and whether they still may use the workspace, in one read.
+func (r *MCPServersRepo) withPeople(ctx context.Context, servers ...*toolservers.Server) error {
+	var ids []string
+	for _, s := range servers {
+		if s.SignIn != nil && s.SignIn.Grant != nil {
+			ids = append(ids, s.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := r.q.ListMCPServerPeople(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("read who signed in to MCP servers: %w", err)
+	}
+	people := make(map[string]sqlcgen.ListMCPServerPeopleRow, len(rows))
+	for _, p := range rows {
+		people[p.ID] = p
+	}
+	for _, s := range servers {
+		if s.SignIn != nil && s.SignIn.Grant != nil {
+			s.SignedInName, s.SignedInGone = people[s.ID].Name, people[s.ID].Here == 0
+		}
+	}
+	return nil
 }
 
 func (r *MCPServersRepo) toServer(row sqlcgen.McpServer) (*toolservers.Server, error) {

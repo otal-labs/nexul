@@ -27,7 +27,7 @@ func (g *outsideRig) signIn(t *testing.T, srv *outboundtest.Server, id string) t
 func (g *outsideRig) startSignIn(t *testing.T, srv *outboundtest.Server, id string) (state string) {
 	t.Helper()
 	var page struct{ URL string }
-	require.NoError(t, json.Unmarshal([]byte(g.api(t, http.MethodPost, "/api/mcp-servers/"+id+"/sign-in", "", http.StatusOK)), &page))
+	require.NoError(t, json.Unmarshal([]byte(g.api(t, http.MethodPost, "/api/mcp-servers/"+id+"/sign-in", `{}`, http.StatusOK)), &page))
 	return srv.Approve(t, page.URL)
 }
 
@@ -127,9 +127,76 @@ func TestOutsideServers_ASignInIsFinishedOnlyByWhoStartedIt(t *testing.T) {
 	g.api(t, http.MethodPost, "/api/mcp-servers/sign-in", `{"error":"access_denied","state":"`+g.startSignIn(t, srv, v.ID)+`"}`, http.StatusConflict)
 	token, _, err := g.svc.authSvc.MintPAT(t.Context(), g.owner, "agent")
 	require.NoError(t, err)
-	assert.Equal(t, http.StatusForbidden, callAPI(t, g.h, http.MethodPost, "/api/mcp-servers/"+v.ID+"/sign-in", token, "").Code)
+	assert.Equal(t, http.StatusForbidden, callAPI(t, g.h, http.MethodPost, "/api/mcp-servers/"+v.ID+"/sign-in", token, `{}`).Code)
 
 	held, err := g.store.MCPServers.Get(t.Context(), v.ID)
 	require.NoError(t, err)
 	assert.Nil(t, held.SignIn.Grant)
+}
+
+func TestOutsideServers_ASignInIsUsedOnlyWhileItsPersonMayUseTheWorkspace(t *testing.T) {
+	t.Parallel()
+	g := newOutsideRig(t)
+	srv := outboundtest.New(t)
+	_, err := g.store.Settings.Set(t.Context(), "https://nexul.example.com")
+	require.NoError(t, err)
+	var v toolservers.View
+	require.NoError(t, json.Unmarshal([]byte(g.api(t, http.MethodPost, "/api/workspaces/workspace-default/mcp-servers",
+		`{"name":"linear","url":"`+srv.URL+`","sign_in":true,"client_id":"`+outboundtest.TypedID+`","client_secret":"`+outboundtest.TypedSecret+`"}`, http.StatusCreated)), &v))
+	g.api(t, http.MethodPost, "/api/mcp-servers/"+v.ID+"/check", "", http.StatusConflict)
+
+	_, _, err = g.store.Users.UpsertUser(t.Context(), &auth.Identity{UserID: "u-bob", Provider: auth.ProviderGitHub, ProviderUserID: "bob", Login: "bob"})
+	require.NoError(t, err)
+	joins := func() {
+		require.NoError(t, g.store.WorkspaceMembers.AddMember(t.Context(), &tenancy.Member{UserID: "u-bob", WorkspaceID: "workspace-default", RoleID: "role-owner", CreatedAt: time.Now()}))
+	}
+	joins()
+	owner := g.session
+	g.session, err = g.svc.authSvc.CreateSession(t.Context(), "u-bob")
+	require.NoError(t, err)
+	v = g.signIn(t, srv, v.ID)
+	assert.Equal(t, "u-bob", v.SignedInBy)
+	g.readTools(t, v)
+	g.session = owner
+	g.api(t, http.MethodPut, "/api/workspaces/workspace-default/mcp-servers/plays/"+g.play, `{"server_ids":["`+v.ID+`"]}`, http.StatusOK)
+	run := g.run(t, "tr-1", g.play, v.ID)
+	exec := func(query string) {
+		t.Helper()
+		_, err := g.db.ExecContext(t.Context(), query)
+		require.NoError(t, err)
+	}
+	works := func(why string) {
+		t.Helper()
+		text, failed := toolText(t, g.h, run, "outside_linear_find", `{}`)
+		assert.False(t, failed, "%s: %s", why, text)
+	}
+	refused := func(why string) {
+		t.Helper()
+		const says = "acts as bob, who can no longer use this workspace"
+		text, failed := toolText(t, g.h, run, "outside_linear_find", `{}`)
+		assert.True(t, failed, why)
+		assert.Contains(t, text, says, why)
+		assert.NotContains(t, toolList(t, g.h, run), "outside_linear", why)
+		_, err := g.svc.mcpServersSvc.ReadyFor(t.Context(), g.play)
+		assert.ErrorContains(t, err, says, why)
+		assert.Contains(t, g.api(t, http.MethodGet, "/api/workspaces/workspace-default/mcp-servers", "", http.StatusOK), `"signed_in_gone":true`, why)
+	}
+	works("bob is here")
+	exec(`UPDATE member_roles SET role_id = 'role-owner' WHERE user_id = 'u-bob'`)
+	exec(`UPDATE users SET account_status = 'disabled' WHERE id = 'u-bob'`)
+	refused("bob's account is disabled")
+	exec(`UPDATE users SET account_status = 'active' WHERE id = 'u-bob'`)
+	works("enabled again, with no new sign-in")
+	exec(`DELETE FROM workspace_members WHERE user_id = 'u-bob'`)
+	refused("bob left")
+	joins()
+	works("bob came back")
+	exec(`DELETE FROM member_roles WHERE user_id = 'u-bob'`)
+	works("bob lost his permissions, not the workspace")
+	exec(`DELETE FROM workspace_members WHERE user_id = 'u-bob'`)
+
+	v = g.signIn(t, srv, v.ID)
+	assert.Equal(t, g.owner, v.SignedInBy)
+	works("somebody else signed in")
+	assert.Empty(t, srv.Revoked(), "the same typed app: ending the old sign-in may end the new one")
 }

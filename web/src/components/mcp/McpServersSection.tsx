@@ -7,7 +7,8 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { McpServerForm } from "@/components/mcp/McpServerForm";
 import { McpServerRow } from "@/components/mcp/McpServerRow";
 import { McpToolsDialog } from "@/components/mcp/McpToolsDialog";
-import { useAddMcpServer, useFetchMcpServers, useStartMcpSignIn } from "@/hooks/McpServerHooks";
+import { useAddMcpServer, useFetchMcpServers } from "@/hooks/McpServerHooks";
+import { useMcpSignIn } from "@/hooks/useMcpSignIn";
 import { useFormDialog } from "@/hooks/useFormDialog";
 import { McpServerFormSchema, mcpServerFormValues, mcpServerInputOf, type McpServerFormData } from "@/models/McpServer";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -17,7 +18,7 @@ export const McpServersSection = () => {
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
   const { data, error, isPending } = useFetchMcpServers(workspaceId);
   const add = useAddMcpServer(workspaceId);
-  const signIn = useStartMcpSignIn();
+  const signIn = useMcpSignIn();
   const { open } = useFormDialog();
   // A person back from a server's sign-in page lands on its tools.
   const [params, setParams] = useSearchParams();
@@ -48,7 +49,7 @@ export const McpServersSection = () => {
               setReviewing(added.id);
               return;
             }
-            signIn.mutate(added.id);
+            void signIn.start(added);
           }}
         />
       ),

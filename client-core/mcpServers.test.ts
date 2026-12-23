@@ -29,6 +29,7 @@ describe("mcpServerStatus", () => {
     [{ sign_in: true, tools_on: 0 }, "Not signed in", true],
     [{ sign_in: true, last_error: "needs a person to sign in again" }, "Signed out", true],
     [{ sign_in: true, signed_in_by: "u-1" }, "2 tools on", false],
+    [{ sign_in: true, signed_in_by: "u-1", signed_in_name: "Bob", signed_in_gone: true }, "Bob can no longer use this workspace, so someone else has to sign in", true],
     [{}, "2 tools on", false],
   ])("%o reads %s", (patch, text, needsLook) => {
     expect(mcpServerStatus(server(patch))).toEqual({ text, needsLook });

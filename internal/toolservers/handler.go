@@ -110,12 +110,20 @@ func (h *Handler) setPlayServers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) startSignIn(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		// Agreed is the authorization server a person agreed to send a typed client secret to.
+		Agreed string `json:"agreed"`
+	}
+	if err := httpx.DecodeJSON(r, &in); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
 	own, ok := httpx.OwnDevice(w, r, ErrOnOwnDevice)
 	if !ok {
 		return
 	}
-	address, err := h.svc.StartSignIn(own, r.PathValue("id"))
-	httpx.Reply(w, http.StatusOK, map[string]string{"url": address}, err)
+	start, err := h.svc.StartSignIn(own, r.PathValue("id"), in.Agreed)
+	httpx.Reply(w, http.StatusOK, start, err)
 }
 
 func (h *Handler) finishSignIn(w http.ResponseWriter, r *http.Request) {

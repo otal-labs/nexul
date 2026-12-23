@@ -99,6 +99,24 @@ func TestAgentName_FitsEveryClientAndNeverMeetsAnother(t *testing.T) {
 	assert.Equal(t, "outside_sentry_find", s.AgentName("find"))
 }
 
+func TestCredential_ARenewedTokenTakesTheOldOnesPlace(t *testing.T) {
+	s := &Server{Name: "linear", URL: "https://mcp.example.com/mcp"}
+	hides := func(v string) bool {
+		saved, _ := redact.Secrets("sent " + v)
+		return saved != "sent "+v
+	}
+	before := Grant{Access: "renewal-test-access-1", Refresh: "renewal-test-refresh-1", ClientSecret: "renewal-test-client-secret"}
+	after := Grant{Access: "renewal-test-access-2", Refresh: "renewal-test-refresh-2", ClientSecret: before.ClientSecret}
+	after.credential(s).learn(before.credential(s).learn(credential{}))
+	assert.False(t, hides(before.Access))
+	for _, v := range []string{after.Access, after.Refresh, after.ClientSecret} {
+		assert.True(t, hides(v), v)
+	}
+	assert.Error(t, Grant{Access: strings.Repeat("x", maxKey+1)}.check())
+	assert.Error(t, Grant{Access: "a\r\nb"}.check())
+	assert.NoError(t, after.check())
+}
+
 func TestNewServer_RefusesWhatCannotCarryAKeySafely(t *testing.T) {
 	good := CreateInput{Name: "sentry", URL: "https://mcp.example.com/mcp", Key: "k-1"}
 	for name, change := range map[string]func(*CreateInput){
@@ -110,6 +128,7 @@ func TestNewServer_RefusesWhatCannotCarryAKeySafely(t *testing.T) {
 		"a header the protocol sets":  func(in *CreateInput) { in.Header = "mcp-session-id" },
 		"the host header":             func(in *CreateInput) { in.Header = "host" },
 		"a sign-in and a key":         func(in *CreateInput) { in.SignIn = true },
+		"a sign-in in clear":          func(in *CreateInput) { in.SignIn, in.Key, in.URL = true, "", "http://10.0.0.8/mcp" },
 		"a secret without its client": func(in *CreateInput) { in.SignIn, in.Key, in.ClientSecret = true, "", "s" },
 		"a line break in the key":     func(in *CreateInput) { in.Key = "a\r\nX-Evil: 1" },
 	} {
@@ -148,7 +167,7 @@ func TestCredential_IsHiddenHoweverAServerSpellsIt(t *testing.T) {
 		"Bearer " + token: {token, "Bearer " + token, b64([]byte(token))},
 		"Basic " + b64([]byte("alice:pass-word-99")): {"alice:pass-word-99", "pass-word-99", b64([]byte("alice:pass-word-99"))},
 	} {
-		held := s.credential(typed)
+		held := s.credential(typed).learn(credential{})
 		for _, echo := range append(echoes, "k9Xw2LmQ8rTz5VbN1cYd", "query-secret-1") {
 			got := held.mask.Replace("denied for <" + echo + ">")
 			assert.NotContains(t, got, echo, typed)

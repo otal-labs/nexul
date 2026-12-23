@@ -42,8 +42,10 @@ func TestAutomationChanged_EveryWriteTellsItsReadersAndNoMore(t *testing.T) {
 			_, err := f.svc.automationsSvc.UpdateConfigValues(ctx, uOwner, a.ID, json.RawMessage(`{"status":"done"}`))
 			return err
 		},
-		"mint":          func() error { _, _, err := f.svc.automationsSvc.MintToken(ctx, uOwner, a.ID); return err },
-		"set secret":    func() error { return f.svc.automationSecretsSvc.Set(ctx, uOwner, "workspace-default", "CRM_KEY", "s3cret") },
+		"mint": func() error { _, _, err := f.svc.automationsSvc.MintToken(ctx, uOwner, a.ID); return err },
+		"set secret": func() error {
+			return f.svc.automationSecretsSvc.Set(ctx, uOwner, "workspace-default", "CRM_KEY", "s3cret")
+		},
 		"delete secret": func() error { return f.svc.automationSecretsSvc.Delete(ctx, uOwner, "workspace-default", "CRM_KEY") },
 	} {
 		require.NoError(t, write(), name)

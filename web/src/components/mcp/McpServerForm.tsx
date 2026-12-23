@@ -58,7 +58,7 @@ export const McpServerForm = ({ onSave }: McpServerFormProps) => {
       )}
       {auth === "sign_in" && (
         <>
-          <p className="text-xs text-pretty text-muted-foreground">You sign in on the server&apos;s own page next. Every play that ticks it then acts as that account, whoever runs the play.</p>
+          <p className="text-xs text-pretty text-muted-foreground">You sign in on the server&apos;s own page next, which needs an https address. Every play that ticks it then acts as that account, whoever runs the play.</p>
           <div className="space-y-1">
             <FormInput control={control} name="client_id" id="mcp-client-id" label="Client ID (optional)" autoComplete="off" data-1p-ignore />
             <p className="text-xs break-words text-muted-foreground">Only for a server that has you register an app first. Its redirect URL is {`${window.location.origin}/login/mcp-server`}</p>

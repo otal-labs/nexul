@@ -43,6 +43,8 @@ type Failure struct {
 	Unauthorized bool
 	// TooMuch is an answer past what Nexul reads.
 	TooMuch bool
+	// MovedTo is the authorization server named now, when a typed secret was given for another.
+	MovedTo string
 	// SignedOut is a sign-in the server ended.
 	SignedOut bool
 }
@@ -66,6 +68,9 @@ func (s *Service) RunTools(ctx context.Context, trailID string) ([]RunTool, erro
 	}
 	var out []RunTool
 	for _, srv := range servers {
+		if srv.signInProblem() != "" {
+			continue
+		}
 		for _, t := range srv.Tools {
 			if !t.Usable() {
 				continue
@@ -234,7 +239,7 @@ func (s *Service) open(ctx context.Context, srv *Server) (Session, credential, e
 	if checkKey(key) != nil {
 		return nil, credential{}, &Failure{Why: "has a key no header can carry"}
 	}
-	held := srv.credential(key)
+	held := srv.credential(key).learn(credential{})
 	session, err := s.dialer.Dial(ctx, Target{URL: srv.URL, Header: srv.Header, Value: srv.headerValue(key)})
 	if err != nil {
 		s.rejected(ctx, srv, err, key)

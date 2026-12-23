@@ -230,6 +230,8 @@ type wire struct {
 	left int64
 	// values is how many JSON values it may still bring.
 	values int
+	// note is given each answer to a GET before the SDK has it: in a sign-in those are the metadata of its servers.
+	note func(body []byte)
 }
 
 // RoundTrip implements http.RoundTripper.
@@ -252,6 +254,18 @@ func (w *wire) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	w.status = res.StatusCode
 	res.Body = &bounded{ReadCloser: res.Body, wire: w}
+	if w.note == nil || req.Method != http.MethodGet || res.StatusCode != http.StatusOK {
+		return res, nil
+	}
+	w.mu.Unlock() // the read below takes it
+	body, err := io.ReadAll(res.Body)
+	err = errors.Join(err, res.Body.Close())
+	w.mu.Lock()
+	if err != nil {
+		return nil, err
+	}
+	w.note(body)
+	res.Body = io.NopCloser(bytes.NewReader(body))
 	return res, nil
 }
 

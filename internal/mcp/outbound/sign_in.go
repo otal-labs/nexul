@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -28,6 +29,9 @@ type pending struct {
 	page    chan string
 	back    chan *auth.AuthorizationResult
 	address string
+	// from is the authorization server the SDK read last, which is the one it goes on with. The flow writes it before the
+	// page is handed out, and the grant's hook reads it on the same goroutine.
+	from issuer
 
 	// done closes once the fields below are set.
 	done   chan struct{}
@@ -36,11 +40,40 @@ type pending struct {
 	err    error
 }
 
+// issuer is what an authorization server says of itself that Nexul keeps.
+type issuer struct {
+	Issuer    string `json:"issuer"`
+	TokenURL  string `json:"token_endpoint"`
+	RevokeURL string `json:"revocation_endpoint"`
+}
+
+// note keeps body when it is an authorization server's metadata.
+func (p *pending) note(body []byte) {
+	var from issuer
+	if json.Unmarshal(body, &from) == nil && from.Issuer != "" && from.TokenURL != "" {
+		p.from = from
+	}
+}
+
+// moved is the authorization server a typed secret would go to in place of the one it was given for, "" when it is the same.
+func (p *pending) moved(app toolservers.SignIn, page string) string {
+	if p.from.Issuer == "" {
+		// One without metadata is known by the page itself, at a path the older specification fixes.
+		page, _, _ = strings.Cut(page, "?")
+		p.from.Issuer = strings.TrimSuffix(page, "/authorize")
+	}
+	if app.ClientSecret == "" || app.Issuer == "" || app.Issuer == p.from.Issuer {
+		return ""
+	}
+	return p.from.Issuer
+}
+
 // SignIn implements toolservers.Dialer.
 func (d *Dialer) SignIn(ctx context.Context, address, redirectURL string, app toolservers.SignIn) (toolservers.PendingSignIn, error) {
 	life, cancel := context.WithTimeout(context.WithoutCancel(ctx), signInLife)
 	p := &pending{cancel: cancel, page: make(chan string, 1), back: make(chan *auth.AuthorizationResult, 1), done: make(chan struct{})}
 	w := d.wire("", "")
+	w.note = p.note
 	handler, err := auth.NewAuthorizationCodeHandler(p.config(w, redirectURL, app))
 	if err != nil {
 		cancel()
@@ -50,14 +83,20 @@ func (d *Dialer) SignIn(ctx context.Context, address, redirectURL string, app to
 		defer close(p.done)
 		defer cancel()
 		defer w.base.CloseIdleConnections()
-		p.run(life, w, address, handler)
+		p.run(life, w, address, handler, app)
 		if p.err != nil && p.grant != nil {
 			d.revokeUnused(life, *p.grant)
 		}
 	})
 	select {
 	case p.address = <-p.page:
-		return p, nil
+		to := p.moved(app, p.address)
+		if to == "" {
+			return p, nil
+		}
+		cancel()
+		<-p.done
+		return nil, &toolservers.Failure{Why: "names another authorization server", MovedTo: to}
 	case <-p.done:
 		if p.err == nil {
 			return nil, &toolservers.Failure{Why: "asks for no sign-in; add it with a key, or with none"}
@@ -70,6 +109,9 @@ func (d *Dialer) SignIn(ctx context.Context, address, redirectURL string, app to
 	}
 }
 
+// secretIn leaves out oauth2's "find out", which the first exchange does without saying what it found.
+var secretIn = map[oauth2.AuthStyle]string{oauth2.AuthStyleInHeader: toolservers.SecretInHeader, oauth2.AuthStyleInParams: toolservers.SecretInForm}
+
 func (p *pending) config(w *wire, redirectURL string, app toolservers.SignIn) *auth.AuthorizationCodeHandlerConfig {
 	c := &auth.AuthorizationCodeHandlerConfig{
 		RedirectURL: redirectURL, RequestRefreshToken: true, AcceptUnadvertisedIss: true, Client: w.client(),
@@ -80,8 +122,8 @@ func (p *pending) config(w *wire, redirectURL string, app toolservers.SignIn) *a
 				return nil, err
 			}
 			p.grant = &toolservers.Grant{
-				ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, InHeader: cfg.Endpoint.AuthStyle == oauth2.AuthStyleInHeader,
-				TokenURL: cfg.Endpoint.TokenURL, Resource: page.Query().Get("resource"), Access: t.AccessToken, Refresh: t.RefreshToken, Expires: t.Expiry,
+				ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, SecretIn: secretIn[cfg.Endpoint.AuthStyle],
+				Issuer: p.from.Issuer, RevokeURL: p.from.RevokeURL, TokenURL: cfg.Endpoint.TokenURL, Resource: page.Query().Get("resource"), Access: t.AccessToken, Refresh: t.RefreshToken, Expires: t.Expiry,
 			}
 			return oauth2.StaticTokenSource(t), nil
 		},
@@ -131,7 +173,7 @@ func (p *pending) fetch(ctx context.Context, args *auth.AuthorizationArgs) (*aut
 
 // run is the flow: the first request is refused, the SDK finds and asks for the sign-in, and the tools come last, which
 // proves the token works.
-func (p *pending) run(ctx context.Context, w *wire, address string, handler auth.OAuthHandler) {
+func (p *pending) run(ctx context.Context, w *wire, address string, handler auth.OAuthHandler, app toolservers.SignIn) {
 	one := &oneSignIn{OAuthHandler: handler}
 	cs, err := connect(ctx, w, address, one)
 	if err == nil {
@@ -139,8 +181,8 @@ func (p *pending) run(ctx context.Context, w *wire, address string, handler auth
 		p.offers, err = s.Tools(ctx)
 		s.Close()
 	}
-	if p.grant != nil {
-		p.grant.RevokeURL = revokeURL(ctx, w, p.grant.TokenURL)
+	if err == nil && p.grant != nil && len(p.offers) == 0 {
+		err = &toolservers.Failure{Why: "lists no tools for this account"}
 	}
 	if err == nil {
 		return
@@ -158,24 +200,12 @@ func (p *pending) run(ctx context.Context, w *wire, address string, handler auth
 		failed = w.failure(ctx, err)
 	}
 	if failed.Unauthorized && p.grant == nil {
-		failed = &toolservers.Failure{Why: "offers no sign-in Nexul can use by itself; it may need a client ID"}
+		failed = &toolservers.Failure{Why: "offers no sign-in Nexul can use"}
+		if app.ClientID == "" {
+			failed.Why += " by itself; it may need a client ID"
+		}
 	}
 	p.err = failed
-}
-
-// revokeURL is where the issuer behind tokenURL ends a sign-in, "" when it names no such place at its root.
-func revokeURL(ctx context.Context, w *wire, tokenURL string) string {
-	u, err := url.Parse(tokenURL)
-	if err != nil {
-		return ""
-	}
-	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
-	defer cancel()
-	meta, err := auth.GetAuthServerMetadata(ctx, u.Scheme+"://"+u.Host, w.client())
-	if err != nil || meta == nil || meta.TokenEndpoint != tokenURL {
-		return ""
-	}
-	return meta.RevocationEndpoint
 }
 
 // URL implements toolservers.PendingSignIn.
@@ -201,8 +231,6 @@ func (p *pending) Finish(ctx context.Context, back toolservers.SignInBack) (tool
 		return toolservers.Grant{}, nil, p.err
 	case p.grant == nil || p.grant.Access == "":
 		return toolservers.Grant{}, nil, &toolservers.Failure{Why: "gave no token"}
-	case len(p.offers) == 0:
-		return toolservers.Grant{}, nil, &toolservers.Failure{Why: "lists no tools for this account"}
 	}
 	return *p.grant, p.offers, nil
 }
@@ -221,7 +249,14 @@ func (d *Dialer) Refresh(ctx context.Context, g toolservers.Grant) (toolservers.
 	}
 	w := d.wire("", "")
 	defer w.base.CloseIdleConnections()
-	status, err := post(ctx, w, g, g.TokenURL, form, &out)
+	var status int
+	var err error
+	for _, g.SecretIn = range secretPlaces(g) {
+		out.Error = ""
+		if status, err = post(ctx, w, g, g.TokenURL, form, &out); status != http.StatusUnauthorized && out.Error != "invalid_client" {
+			break
+		}
+	}
 	switch out.Error {
 	case "invalid_grant", "invalid_client", "unauthorized_client":
 		return toolservers.Grant{}, &toolservers.Failure{Why: "needs a person to sign in again", SignedOut: true}
@@ -250,8 +285,20 @@ func (d *Dialer) Revoke(ctx context.Context, g toolservers.Grant) {
 	}
 	w := d.wire("", "")
 	defer w.base.CloseIdleConnections()
-	var ignored any
-	_, _ = post(ctx, w, g, g.RevokeURL, url.Values{"token": {token}, "token_type_hint": {kind}}, &ignored) //nolint:errcheck // Nexul's copy is gone either way
+	for _, g.SecretIn = range secretPlaces(g) {
+		var out struct {
+			Error string `json:"error"`
+		}
+		status, err := post(ctx, w, g, g.RevokeURL, url.Values{"token": {token}, "token_type_hint": {kind}}, &out)
+		if status == http.StatusOK {
+			return
+		}
+		if status != http.StatusUnauthorized && out.Error != "invalid_client" {
+			d.log.Warn("an MCP server did not confirm the end of a sign-in", "status", status, "answered", err == nil)
+			return
+		}
+	}
+	d.log.Warn("an MCP server did not take the end of a sign-in from this client")
 }
 
 // revokeUnused ends a grant that came with a sign-in that then failed, which nobody will keep.
@@ -261,9 +308,20 @@ func (d *Dialer) revokeUnused(ctx context.Context, g toolservers.Grant) {
 	d.Revoke(ctx, g)
 }
 
+// secretPlaces are where to send the client's secret, in the order to try: the header first while nobody knows, as the
+// standard has a server that does not say take it there.
+func secretPlaces(g toolservers.Grant) []string {
+	if g.ClientSecret == "" || g.SecretIn != "" {
+		return []string{g.SecretIn}
+	}
+	return []string{toolservers.SecretInHeader, toolservers.SecretInForm}
+}
+
 // post sends form as the app the grant was given to.
 func post(ctx context.Context, w *wire, g toolservers.Grant, address string, form url.Values, out any) (int, error) {
-	if g.InHeader && g.ClientSecret != "" {
+	if g.SecretIn == toolservers.SecretInHeader && g.ClientSecret != "" {
+		form.Del("client_id")
+		form.Del("client_secret")
 		return oauthx.PostForm(ctx, w.client(), address, form, url.QueryEscape(g.ClientID), url.QueryEscape(g.ClientSecret), "application/json", out)
 	}
 	form.Set("client_id", g.ClientID)

@@ -33,20 +33,26 @@ const (
 type SignIn struct {
 	ClientID     string `json:"client_id,omitempty"`
 	ClientSecret string `json:"client_secret,omitempty"`
-	Grant        *Grant `json:"grant,omitempty"`
+	// Issuer is the authorization server the last sign-in went through, the only one a typed secret goes to until a person
+	// agrees to another.
+	Issuer string `json:"issuer,omitempty"`
+	Grant  *Grant `json:"grant,omitempty"`
 }
 
 // Grant is one person's sign-in as the server gave it, with what a refresh and an end of it need.
 type Grant struct {
-	ClientID     string    `json:"client_id"`
-	ClientSecret string    `json:"client_secret,omitempty"`
-	InHeader     bool      `json:"in_header,omitempty"`
-	TokenURL     string    `json:"token_url"`
-	RevokeURL    string    `json:"revoke_url,omitempty"`
-	Resource     string    `json:"resource,omitempty"`
-	Access       string    `json:"access"`
-	Refresh      string    `json:"refresh,omitempty"`
-	Expires      time.Time `json:"expires,omitzero"`
+	ClientID     string `json:"client_id"`
+	ClientSecret string `json:"client_secret,omitempty"`
+	// SecretIn is where the token address takes the client's secret: header, form, or empty while nobody knows.
+	SecretIn string `json:"secret_in,omitempty"`
+	// Issuer is the authorization server that gave it.
+	Issuer    string    `json:"issuer,omitempty"`
+	TokenURL  string    `json:"token_url"`
+	RevokeURL string    `json:"revoke_url,omitempty"`
+	Resource  string    `json:"resource,omitempty"`
+	Access    string    `json:"access"`
+	Refresh   string    `json:"refresh,omitempty"`
+	Expires   time.Time `json:"expires,omitzero"`
 	// Since is when Access was given.
 	Since time.Time `json:"since,omitzero"`
 }
@@ -60,21 +66,27 @@ type SignInBack struct {
 	Error string `json:"error,omitempty"`
 }
 
+// Where a token address takes the client's secret.
+const (
+	SecretInHeader = "header"
+	SecretInForm   = "form"
+)
+
+// SignInStart is the page a person signs in on, or, in its place, that the server now names another authorization server
+// than the one its typed secret was given for.
+type SignInStart struct {
+	URL       string `json:"url,omitempty"`
+	MovedFrom string `json:"moved_from,omitempty"`
+	MovedTo   string `json:"moved_to,omitempty"`
+}
+
 type signInUnderWay struct {
 	serverID, personID string
 	pending            PendingSignIn
 }
 
-// StartSignIn returns the page the caller signs in on. Starting again gives up the server's earlier one.
-func (s *Service) StartSignIn(own identity.OwnDevice, id string) (string, error) {
-	ctx := own.Context()
-	srv, err := s.managed(ctx, id)
-	if err != nil {
-		return "", err
-	}
-	if srv.SignIn == nil {
-		return "", fmt.Errorf("%w: %s has a key, not a sign-in", apperrs.ErrInvalid, srv.Name)
-	}
+// signInPage is the address a person comes back to.
+func (s *Service) signInPage(ctx context.Context) (string, error) {
 	base, err := s.instanceURL(ctx)
 	if err != nil {
 		return "", err
@@ -82,16 +94,48 @@ func (s *Service) StartSignIn(own identity.OwnDevice, id string) (string, error)
 	if base == "" {
 		return "", fmt.Errorf("%w: set the instance's address first; the server sends you back to it", apperrs.ErrInvalid)
 	}
+	return strings.TrimRight(base, "/") + signInPath, nil
+}
+
+// managedSignIn is managed for a server with a sign-in.
+func (s *Service) managedSignIn(ctx context.Context, id string) (*Server, error) {
+	srv, err := s.managed(ctx, id)
+	if err == nil && srv.SignIn == nil {
+		return nil, fmt.Errorf("%w: %s has a key, not a sign-in", apperrs.ErrInvalid, srv.Name)
+	}
+	return srv, err
+}
+
+// StartSignIn returns the page the caller signs in on. Starting again gives up the server's earlier one. agreed is the
+// authorization server the caller agreed to send a typed secret to, in place of the one it went to before.
+func (s *Service) StartSignIn(own identity.OwnDevice, id, agreed string) (SignInStart, error) {
+	ctx := own.Context()
+	srv, err := s.managedSignIn(ctx, id)
+	if err != nil {
+		return SignInStart{}, err
+	}
+	backTo, err := s.signInPage(ctx)
+	if err != nil {
+		return SignInStart{}, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 	free, ok := s.slot(srv)
 	if !ok {
-		return "", fmt.Errorf("%w: %s %w", apperrs.ErrConflict, srv.Name, errBusy)
+		return SignInStart{}, fmt.Errorf("%w: %s %w", apperrs.ErrConflict, srv.Name, errBusy)
 	}
 	defer free()
-	pending, err := s.dialer.SignIn(ctx, srv.URL, strings.TrimRight(base, "/")+signInPath, *srv.SignIn)
+	app := *srv.SignIn
+	if agreed != "" {
+		app.Issuer = agreed
+	}
+	pending, err := s.dialer.SignIn(ctx, srv.URL, backTo, app)
+	var failed *Failure
+	if errors.As(err, &failed) && failed.MovedTo != "" {
+		return SignInStart{MovedFrom: app.Issuer, MovedTo: failed.MovedTo}, nil
+	}
 	if err != nil {
-		return "", fmt.Errorf("%w: %s %w", apperrs.ErrInvalid, srv.Name, err)
+		return SignInStart{}, fmt.Errorf("%w: %s %w", apperrs.ErrInvalid, srv.Name, err)
 	}
 	page, err := url.Parse(pending.URL())
 	state := ""
@@ -100,7 +144,7 @@ func (s *Service) StartSignIn(own identity.OwnDevice, id string) (string, error)
 	}
 	if state == "" || page.Host == "" || page.Scheme != "https" && page.Scheme != "http" {
 		pending.Cancel()
-		return "", fmt.Errorf("%w: %s sends people to a sign-in page Nexul cannot open", apperrs.ErrInvalid, srv.Name)
+		return SignInStart{}, fmt.Errorf("%w: %s sends people to a sign-in page Nexul cannot open", apperrs.ErrInvalid, srv.Name)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -111,7 +155,7 @@ func (s *Service) StartSignIn(own identity.OwnDevice, id string) (string, error)
 		}
 	}
 	s.signIns[state] = signInUnderWay{serverID: srv.ID, personID: actorID(ctx), pending: pending}
-	return page.String(), nil
+	return SignInStart{URL: page.String()}, nil
 }
 
 // FinishSignIn keeps the grant of a sign-in its own person came back from, and the server's tools as that account sees
@@ -142,6 +186,9 @@ func (s *Service) FinishSignIn(own identity.OwnDevice, back SignInBack) (*View, 
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s %w", apperrs.ErrConflict, srv.Name, err)
 	}
+	if err := grant.check(); err != nil {
+		return nil, fmt.Errorf("%w: %s %w", apperrs.ErrConflict, srv.Name, err)
+	}
 	grant.Since = s.now().UTC()
 	if offers = grant.credential(srv).clean(offers); len(offers) == 0 {
 		s.revoke(ctx, &grant)
@@ -158,7 +205,7 @@ func (s *Service) FinishSignIn(own identity.OwnDevice, back SignInBack) (*View, 
 		if now.SignIn == nil {
 			return fmt.Errorf("%w: %s has a key, not a sign-in", apperrs.ErrInvalid, now.Name)
 		}
-		before = now.SignIn.Grant
+		before, now.SignIn.Issuer = now.SignIn.Grant, grant.Issuer
 		now.SignIn.Grant, now.SignedInBy, now.SignedInAt = &grant, u.personID, s.now().UTC()
 		now.CheckedAt, now.LastError = s.now().UTC(), ""
 		now.merge(offers)
@@ -169,8 +216,29 @@ func (s *Service) FinishSignIn(own identity.OwnDevice, back SignInBack) (*View, 
 		return nil, err
 	}
 	s.ask(srv.ID)
-	s.revoke(ctx, before)
+	s.replaced(ctx, srv, before, grant)
 	return v, nil
+}
+
+// replaced lets go of the grant before now. It is ended at the server only when another app got it: a server may take the
+// end of one token for the end of all its account gave the same app, the new ones included.
+func (s *Service) replaced(ctx context.Context, srv *Server, before *Grant, now Grant) {
+	if before == nil {
+		now.credential(srv).learn(credential{})
+		return
+	}
+	now.credential(srv).learn(before.credential(srv))
+	if before.ClientID != now.ClientID {
+		s.revoke(ctx, before)
+	}
+}
+
+// check holds what a server gave to what a header can carry and a row should hold.
+func (g Grant) check() error {
+	if g.Access == "" || errors.Join(checkKey(g.Access), checkKey(g.Refresh), checkKey(g.ClientSecret)) != nil {
+		return &Failure{Why: fmt.Sprintf("gave a token Nexul cannot keep: at most %d plain characters", maxKey)}
+	}
+	return nil
 }
 
 // endSignIn ends a removed server's sign-in, there and here.
@@ -197,7 +265,7 @@ func (s *Service) revoke(ctx context.Context, g *Grant) {
 	s.dialer.Revoke(ctx, *g)
 }
 
-// credential is what a call to srv carries under the grant; making it has every token masked in what is saved later.
+// credential is what a call to srv carries under the grant.
 func (g Grant) credential(srv *Server) credential {
 	return srv.credential(g.Access, g.Refresh, g.ClientSecret)
 }
@@ -244,11 +312,15 @@ func (s *Service) grant(ctx context.Context, serverID, refused string) (Grant, e
 	if err != nil {
 		return Grant{}, err
 	}
-	if srv.SignIn == nil || srv.SignIn.Grant == nil {
-		return Grant{}, &Failure{Why: "needs a person to sign in again", SignedOut: true}
+	if srv.SignIn == nil {
+		return Grant{}, &Failure{Why: "has no sign-in"}
+	}
+	if why := srv.signInProblem(); why != "" {
+		return Grant{}, &Failure{Why: why}
 	}
 	g := *srv.SignIn.Grant
-	g.credential(srv)
+	// Learned while the grant is held, so a call that is late with an old one never has it learned again.
+	held := g.credential(srv).learn(credential{})
 	ending := !g.Expires.IsZero() && s.now().Add(refreshBefore).After(g.Expires)
 	if !ending && g.Access != refused {
 		return g, nil
@@ -267,7 +339,7 @@ func (s *Service) grant(ctx context.Context, serverID, refused string) (Grant, e
 		return Grant{}, err
 	}
 	fresh.Since = s.now().UTC()
-	fresh.credential(srv)
+	fresh.credential(srv).learn(held)
 	if _, err := s.repo.Update(ctx, serverID, func(now *Server) error {
 		if now.SignIn != nil {
 			now.SignIn.Grant = &fresh
@@ -285,7 +357,11 @@ func (s *Service) refreshed(ctx context.Context, g Grant) (Grant, error) {
 	if g.Refresh == "" {
 		return Grant{}, &Failure{Why: "needs a person to sign in again", SignedOut: true}
 	}
-	return s.dialer.Refresh(ctx, g)
+	fresh, err := s.dialer.Refresh(ctx, g)
+	if err != nil {
+		return Grant{}, err
+	}
+	return fresh, fresh.check()
 }
 
 // signedOut drops a grant its server no longer takes, so the page and a play's next run say to sign in again.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -27,6 +28,7 @@ const outsideKey = "acme-outside-key-0123456789"
 
 // outsideRig is an instance with one outside server, its Owner signed in, and a play.
 type outsideRig struct {
+	db             *sql.DB
 	h              http.Handler
 	store          *storage.Store
 	svc            *coreServices
@@ -41,7 +43,8 @@ type outsideRig struct {
 func newOutsideRig(t *testing.T) *outsideRig {
 	t.Helper()
 	g := &outsideRig{}
-	g.h, g.store, g.svc = routerOver(t, migrated.DB(t))
+	g.db = migrated.DB(t)
+	g.h, g.store, g.svc = routerOver(t, g.db)
 	g.owner, _ = signedInOwner(t, g.store, g.svc)
 	var err error
 	g.session, err = g.svc.authSvc.CreateSession(t.Context(), g.owner)
