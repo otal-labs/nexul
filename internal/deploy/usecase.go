@@ -1153,14 +1153,19 @@ func (s *Service) linkNewRepo(ctx context.Context, existing, stack *Stack) error
 
 // DeleteStack releases every hostname the stack holds from the tunnel/DNS first, then tears down the
 // definition; deploy history is kept, its services are dropped. A managed stack's containers are removed by its
-// machine's runner, which hears of the delete on service.deleted.
+// machine's runner, which hears of the delete on service.deleted. Its branch copies go first: they are listed and torn down
+// only through it.
 func (s *Service) DeleteStack(ctx context.Context, id string) error {
 	if strings.TrimSpace(id) == "" {
 		return fmt.Errorf("%w: stack id is required", apperrs.ErrInvalid)
 	}
+	defer s.stackTurn(id)()
 	stack, err := s.loadStack(ctx, id, permissions.StacksDelete)
 	if err != nil {
 		return fmt.Errorf("delete stack %s: %w", id, err)
+	}
+	if err := s.deleteCopies(ctx, stack); err != nil {
+		return err
 	}
 	services, err := s.services.ListByStack(ctx, id)
 	if err != nil {
@@ -1199,6 +1204,20 @@ func (s *Service) DeleteStack(ctx context.Context, id string) error {
 	s.stopJobRuns(ctx, jobRuns)
 	if err := s.services.DeleteByStack(ctx, id); err != nil {
 		return fmt.Errorf("delete services for stack %s: %w", id, err)
+	}
+	return nil
+}
+
+// deleteCopies deletes a stack's branch copies. Callers hold the stack's turn, in which a push makes a copy.
+func (s *Service) deleteCopies(ctx context.Context, stack *Stack) error {
+	copies, err := s.stacks.ListByDerivedFrom(ctx, stack.ID)
+	if err != nil {
+		return fmt.Errorf("list the branch copies of %s: %w", stack.Name, err)
+	}
+	for _, c := range copies {
+		if err := s.DeleteStack(ctx, c.ID); err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+			return fmt.Errorf("delete the branch copy %s: %w", c.Name, err)
+		}
 	}
 	return nil
 }

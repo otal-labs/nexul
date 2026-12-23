@@ -580,6 +580,67 @@ func TestHandleBranchDeleted_TearsDownDerivedClone(t *testing.T) {
 	assert.Equal(t, 1, exposures.removeCalls)
 }
 
+// A copy is listed and torn down only through its stack, so one that stayed would run on where nobody finds it.
+func TestDeleteStack_TakesItsBranchCopiesAlong(t *testing.T) {
+	t.Parallel()
+	s, stacks, _ := newBranchTestService()
+	exposures := newFakeExposureManager()
+	s.SetExposureManager(exposures)
+	base, other := validRunStack(), validRunStack()
+	base.BranchDeployRules = []BranchDeployRule{{Pattern: "feature/*", DockerNetwork: "app-net", HostnameTemplate: "{branch}.example.com", Port: 8080}}
+	other.ID, other.Name, other.Slug = "svc-other", "other", "other"
+	require.NoError(t, stacks.Create(t.Context(), &base))
+	require.NoError(t, stacks.Create(t.Context(), &other))
+	push := pushEvent(t, PushTrigger{Owner: "acme", Repo: "api", Branch: "feature/x", SHA: "sha1"})
+	require.NoError(t, s.HandlePush(t.Context(), push))
+	branch, err := stacks.GetBySlugAndMachine(t.Context(), "api-feature-x", base.Machine)
+	require.NoError(t, err)
+
+	require.NoError(t, s.DeleteStack(t.Context(), base.ID))
+
+	_, err = stacks.GetByID(t.Context(), branch.ID)
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	assert.Equal(t, []string{branch.ID, base.ID}, exposures.removes)
+	_, err = stacks.GetByID(t.Context(), other.ID)
+	require.NoError(t, err)
+}
+
+// removingExposures is a git host's push that arrives while the provider takes its time over the deleted stack's hostnames.
+type removingExposures struct {
+	*fakeExposureManager
+	meanwhile func()
+}
+
+func (r removingExposures) RemoveExposures(ctx context.Context, stack *Stack, containers []*Container) error {
+	r.meanwhile()
+	return r.fakeExposureManager.RemoveExposures(ctx, stack, containers)
+}
+
+func TestDeleteStack_APushMeanwhile_LeavesNoCopy(t *testing.T) {
+	t.Parallel()
+	s, stacks, _ := newBranchTestService()
+	base := validRunStack()
+	base.BranchDeployRules = []BranchDeployRule{{Pattern: "feature/*", DockerNetwork: "app-net"}}
+	require.NoError(t, stacks.Create(t.Context(), &base))
+	event := pushEvent(t, PushTrigger{Owner: "acme", Repo: "api", Branch: "feature/x", SHA: "sha1"})
+	pushed := make(chan error, 1)
+	s.SetExposureManager(removingExposures{newFakeExposureManager(), func() {
+		done := make(chan struct{})
+		go func() { defer close(done); pushed <- s.HandlePush(t.Context(), event) }()
+		select {
+		case <-done:
+		case <-time.After(200 * time.Millisecond):
+		}
+	}})
+
+	require.NoError(t, s.DeleteStack(t.Context(), base.ID))
+	require.NoError(t, <-pushed)
+
+	copies, err := stacks.ListByDerivedFrom(t.Context(), base.ID)
+	require.NoError(t, err)
+	assert.Empty(t, copies)
+}
+
 func TestHandleBranchDeleted_ExactInPlaceRule_LeavesBaseStackAlone(t *testing.T) {
 	s, stacks, _ := newBranchTestService()
 	base := validRunStack()

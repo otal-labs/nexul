@@ -92,6 +92,6 @@ A stack itself never sleeps. Agents set `sleep_after_minutes` on a rule with `st
 
 ## When a copy goes away
 
-A wildcard rule's copy is removed, with its containers and hostnames, when its branch is deleted on GitHub, or when someone presses **Tear down** or deletes its stack. The next push to the branch makes it again. Finishing the ticket does not remove it, and its volumes stay on the machine.
+A wildcard rule's copy is removed, with its containers and hostnames, when its branch is deleted on GitHub, or when someone presses **Tear down** or deletes the stack it is a copy of. The next push to the branch makes it again. Finishing the ticket does not remove it, and its volumes stay on the machine.
 
 Removing a rule, or switching a rule's hostnames off, leaves the copies already running as they are.

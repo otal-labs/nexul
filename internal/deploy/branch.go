@@ -98,7 +98,7 @@ func (s *Service) applyBranchDeployRule(ctx context.Context, base *Stack, rule B
 	target := base
 	if rule.DerivesClone() {
 		derived, err := s.upsertBranchDeployment(ctx, base, rule, p.Branch)
-		if err != nil {
+		if err != nil || derived == nil {
 			return err
 		}
 		if err := s.closeIfAsked(ctx, base.ID, derived); err != nil {
@@ -117,8 +117,16 @@ func (s *Service) applyBranchDeployRule(ctx context.Context, base *Stack, rule B
 	return nil
 }
 
-// upsertBranchDeployment creates or refreshes the derived clone; a collision with another stack is a clear error.
+// upsertBranchDeployment creates or refreshes the derived clone, nil when its base has been deleted since the push read it;
+// a collision with another stack is a clear error.
 func (s *Service) upsertBranchDeployment(ctx context.Context, base *Stack, rule BranchDeployRule, branch string) (*Stack, error) {
+	defer s.stackTurn(base.ID)()
+	if _, err := s.stacks.GetByID(ctx, base.ID); err != nil {
+		if errors.Is(err, apperrs.ErrNotFound) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("get stack %s: %w", base.Name, err)
+	}
 	name := base.Name + "-" + rule.CloneSuffix(branch)
 	existing, err := s.stacks.GetBySlugAndMachine(ctx, Slug(name, dnsLabelMaxLen), base.Machine)
 	if err != nil {

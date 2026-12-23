@@ -5,11 +5,11 @@ import { DangerAction, dangerButtonClass, DangerZone } from "@/components/settin
 import { useDeleteStack } from "@/hooks/StackHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useStackActions } from "@/hooks/useStackActions";
-import type { Stack } from "@/models/Stack";
+import type { StackWithBranches } from "@/models/Stack";
 import { leftBehind, type StackDatabase } from "@/models/StackDatabase";
 
 interface StackDangerZoneSectionProps {
-  stack: Stack;
+  stack: StackWithBranches;
   projectPath: string;
   hostnames: string[];
   database?: StackDatabase | undefined;
@@ -34,8 +34,10 @@ export const StackDangerZoneSection = ({ stack, projectPath, hostnames, database
         : "its hostnames stop routing to it";
     // The runner refuses a template's first deploy over volumes it did not make, so the name is held until they are removed.
     const templateClause = stack.template ? ` While its volumes are there, a new stack from a template can't be named ${stack.name} on ${stack.machine}.` : "";
+    const copies = stack.branch_deployments ?? [];
+    const copiesClause = copies.length > 0 ? ` Its branch copies go with it: ${copies.map((copy) => copy.name).join(", ")}.` : "";
     const ok = await confirmDelete({
-      message: `The stack is deleted and ${containersClause(stack.managed)}. Volumes stay on the machine, and ${releaseClause}.${templateClause}${database ? leftBehind(database) : ""} Deploy history is kept.`,
+      message: `The stack is deleted and ${containersClause(stack.managed)}.${copiesClause} Volumes stay on the machine, and ${releaseClause}.${templateClause}${database ? leftBehind(database) : ""} Deploy history is kept.`,
       title: `Delete ${stack.name}?`,
       confirmLabel: "Delete stack",
     });
