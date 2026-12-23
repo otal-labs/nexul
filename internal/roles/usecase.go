@@ -275,13 +275,21 @@ func (s *Service) Delete(ctx context.Context, workspaceID, roleID, actorUserID s
 	return nil
 }
 
-// requireTakeable is the check on taking r away from someone (ADR 0148), which deleting it does to everyone.
+// requireTakeable is the check on taking r away from someone (ADR 0148), which deleting it does to everyone. The
+// workspace's Owner deletes any role of it, one carrying instance permissions they don't hold included.
 func (s *Service) requireTakeable(ctx context.Context, r *Role, actorUserID string) error {
+	if s.perms == nil {
+		return permissions.RequireHeld(r.Permissions, nil)
+	}
+	owner, err := s.perms.IsOwner(ctx, actorUserID, r.WorkspaceID)
+	if err != nil {
+		return fmt.Errorf("read whether %s owns workspace %s: %w", actorUserID, r.WorkspaceID, err)
+	}
+	if owner {
+		return nil
+	}
 	if err := s.requireHolds(ctx, r.WorkspaceID, actorUserID, r.Permissions); err != nil {
 		return err
-	}
-	if s.perms == nil {
-		return nil
 	}
 	return s.perms.RequireRoleRules(ctx, actorUserID, r.WorkspaceID, []string{r.ID}, true)
 }

@@ -160,6 +160,8 @@ type fakeHeld struct {
 }
 
 // GrantablePermissions is the grid unchanged: these fakes hold no instance areas.
+func (h fakeHeld) IsOwner(context.Context, string, string) (bool, error) { return false, nil }
+
 func (h fakeHeld) RequireRoleRules(context.Context, string, string, []string, bool) error { return nil }
 
 func (h fakeHeld) GrantablePermissions(ctx context.Context, userID, workspaceID string) []string {

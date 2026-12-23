@@ -141,30 +141,42 @@ func TestRoles_AreHeldToWhatTheirRulesOpenBeyondTheWorkspace_AtEveryDoor(t *test
 	}
 }
 
-// Beside a machine, an instance area and publishing to the internet reach beyond the workspace; the refusal names both
-// the permission and the kind of thing.
-func TestRoles_WhoseRulesReachBeyondTheWorkspace_AreNotGiven(t *testing.T) {
+// An instance area reaches beyond the workspace as a machine does; publishing one of its docs, stacks or tickets doesn't.
+func TestRoles_WhoseRulesReachAnInstanceArea_AreNotGiven(t *testing.T) {
 	t.Parallel()
 	f := newRoleGiving(t)
-	for _, tc := range []struct {
-		kind, id string
-		allows   permissions.Action
-		says     string
-	}{
-		{"instance_area", "accounts", permissions.AccountsRead, "accounts:read on an instance area"},
-		{"project", "p-far", permissions.TicketsPublish, "tickets:publish on a project"},
-		{"folder", "f-far", permissions.DocsPublish, "docs:publish on a folder"},
-		{"doc", "d-far", permissions.DocsPublish, "docs:publish on a doc"},
-		{"stack", "s-far", permissions.StacksPublish, "stacks:publish on a stack"},
-	} {
-		to := access.Targets{RoleIDs: []string{roleInside}}
-		f.rule(t, tc.kind, tc.id, to, access.StateAllow, tc.allows)
-		err := f.doors(f.hr, roleInside)["to a member"]()
-		require.ErrorIs(t, err, apperrs.ErrForbidden, tc.says)
-		require.ErrorContains(t, err, tc.says)
-		f.rule(t, tc.kind, tc.id, to, access.StateFallback, tc.allows)
-	}
+	to := access.Targets{RoleIDs: []string{roleInside}}
+	f.rule(t, "project", "p-far", to, access.StateAllow, permissions.DocsPublish, permissions.StacksPublish, permissions.TicketsPublish)
+	f.rule(t, "instance_area", "accounts", to, access.StateAllow, permissions.AccountsRead)
+	err := f.doors(f.hr, roleInside)["to a member"]()
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	require.ErrorContains(t, err, "accounts:read on an instance area")
+	f.rule(t, "instance_area", "accounts", to, access.StateFallback, permissions.AccountsRead)
 	require.NoError(t, f.doors(f.hr, roleInside)["to a member"]())
+}
+
+// The Owner of a second workspace holds no instance permission by it, and still deletes any role of theirs somebody holds;
+// an administrator there, held to what they hold, does not.
+func TestRoles_AWorkspacesOwnerDeletesAHeldRoleCarryingInstancePermissions(t *testing.T) {
+	t.Parallel()
+	f := newRoleGiving(t)
+	ctx, now := t.Context(), time.Now()
+	require.NoError(t, f.store.Workspaces.Create(ctx, &tenancy.Workspace{ID: "ws-beta", Name: "Beta", Slug: "beta", CreatedAt: now, UpdatedAt: now}))
+	for _, r := range []*roles.Role{
+		{ID: "beta-owner", Name: "Owner", IsOwnerRole: true},
+		{ID: "beta-roles", Name: "Roles", Permissions: grant("roles:write", "roles:delete")},
+		{ID: "beta-devops", Name: "DevOps", Permissions: grant("machines:deploy")},
+	} {
+		r.WorkspaceID, r.CreatedAt, r.UpdatedAt = "ws-beta", now, now
+		require.NoError(t, f.store.Roles.Create(ctx, r))
+	}
+	for user, role := range map[string]string{uManager: "beta-owner", f.hr: "beta-roles", uPlain: "beta-devops"} {
+		require.NoError(t, f.store.WorkspaceMembers.AddMember(ctx, &tenancy.Member{UserID: user, WorkspaceID: "ws-beta", RoleID: role, CreatedAt: now}))
+	}
+	f.rule(t, "machine", "m-1", access.Targets{RoleIDs: []string{"beta-devops"}}, access.StateDeny, permissions.MachinesShell)
+
+	require.ErrorIs(t, f.svc.rolesSvc.Delete(as(f.hr), "ws-beta", "beta-devops", f.hr), apperrs.ErrForbidden)
+	require.NoError(t, f.svc.rolesSvc.Delete(as(uManager), "ws-beta", "beta-devops", uManager))
 }
 
 // Whatever credential HR's request comes in on, it gives the role that stays inside the workspace and not the one that

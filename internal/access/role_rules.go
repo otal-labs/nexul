@@ -9,10 +9,10 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
-// RequireRoleRules refuses giving any of workspaceID's roleIDs whose rules reach beyond the workspace, onto a machine, an
-// instance area or the internet, unless actorID holds there what they allow; what a role opens inside the workspace is
+// RequireRoleRules refuses giving any of workspaceID's roleIDs whose rules reach beyond the workspace, onto a machine or an
+// instance area, unless actorID holds there what they allow; what a role opens inside the workspace is
 // free to give. Taking one away also takes holding what its rules deny, on anything, since that hands it back (ADR 0148).
-// The workspace's Owner is never refused. The refusal names no resource, which the actor may not be allowed to see.
+// The workspace's Owner is refused no rule. The refusal names no resource, which the actor may not be allowed to see.
 func (s *Service) RequireRoleRules(ctx context.Context, actorID, workspaceID string, roleIDs []string, taking bool) error {
 	if len(roleIDs) == 0 {
 		return nil
@@ -36,17 +36,14 @@ func (s *Service) RequireRoleRules(ctx context.Context, actorID, workspaceID str
 	return opensNoMore(checked, s.holdsOnEach(ctx, actorID, workspaceID, checked))
 }
 
-// publishActions put what is in the workspace in front of anyone on the internet.
-var publishActions = []permissions.Action{permissions.DocsPublish, permissions.StacksPublish, permissions.TicketsPublish}
-
-// reachesOut is the part of what a rule on resourceType allows that reaches beyond the workspace: everything on a machine
-// or an instance area, and publishing on anything else. A stack's rule is the workspace's: starting its deploy asks Deploy
-// to on the machine of whoever starts it (ADR 0151), which the rule doesn't give.
+// reachesOut is what a rule on resourceType allows beyond the workspace: everything on a machine or an instance area, and
+// nothing on anything else. A stack's rule is the workspace's: starting its deploy asks Deploy to on the machine of
+// whoever starts it (ADR 0151), which the rule doesn't give.
 func reachesOut(resourceType string, allow permissions.Set) permissions.Set {
 	if resourceType == resourceTypeMachine || resourceType == resourceTypeInstanceArea {
 		return allow
 	}
-	return slices.DeleteFunc(slices.Clone(allow), func(a permissions.Action) bool { return !slices.Contains(publishActions, a) })
+	return nil
 }
 
 // checkedRules is what of the roles' rules giving them asks the giver to hold, and with taking set what they deny too; a
