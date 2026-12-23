@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -413,7 +412,7 @@ func (t *tail) write(p []byte) {
 
 // kept is what is stored of the output, its values hidden by mask when it has one. The line a cut left half of may start
 // inside a value, which mask would not know, so it goes.
-func (t *tail) kept(mask *strings.Replacer) string {
+func (t *tail) kept(mask Mask) string {
 	if mask == nil {
 		return string(t.b)
 	}
