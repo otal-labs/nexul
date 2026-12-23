@@ -5,11 +5,13 @@ import { microheaderClass } from "@/components/Microheader";
 import { DocCommentCard } from "@/components/doc/comments/DocCommentCard";
 import { DocCommentComposer } from "@/components/doc/comments/DocCommentComposer";
 import { DocCommentButton } from "@/components/doc/comments/DocCommentButton";
+import { commentDraftKey, quoteDraftKey, replyDraftKey } from "@/components/doc/comments/draftKeys";
 import { docBareText } from "@nexul/client-core/docComments";
 import { Button } from "@/components/ui/button";
 import { useFetchDocComments, usePostDocComment } from "@/hooks/DocCommentHooks";
 import type { Message } from "@/models/Chat";
 import type { Doc } from "@/models/Doc";
+import { useChatDraftStore } from "@/stores/chatDraftStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { cn } from "@/lib/utils";
 
@@ -23,7 +25,12 @@ interface DocCommentsSectionProps {
 // The margin's comment threads: select text in the doc, press Comment, and the thread keeps that text as its anchor.
 export const DocCommentsSection = ({ doc, className }: DocCommentsSectionProps) => {
   const { data, error } = useFetchDocComments(doc.id);
-  const [quote, setQuote] = useState("");
+  // The quote waits beside its half-typed comment, so both are there again after a reload or another page.
+  const drafts = useChatDraftStore((s) => s.drafts);
+  const setDraft = useChatDraftStore((s) => s.setDraft);
+  const quoteKey = quoteDraftKey(doc.id);
+  const quote = drafts[quoteKey] ?? "";
+  const setQuote = (next: string) => setDraft(quoteKey, next);
   const [showResolved, setShowResolved] = useState(false);
   const post = usePostDocComment(useWorkspaceStore((s) => s.selectedWorkspaceId), doc.id);
   // Deferred, so re-matching every quote after a collaborator's save yields to typing.
@@ -36,7 +43,8 @@ export const DocCommentsSection = ({ doc, className }: DocCommentsSectionProps) 
     for (const c of comments) if (c.reply_to) byRoot.set(c.reply_to, [...(byRoot.get(c.reply_to) ?? []), c]);
     return byRoot;
   }, [comments]);
-  const roots = comments.filter((c) => !!c.anchor && (showResolved || !c.resolved_at));
+  // A thread someone resolves stays while this person has a reply half typed in it.
+  const roots = comments.filter((c) => !!c.anchor && (showResolved || !c.resolved_at || !!drafts[replyDraftKey(c.id)]));
   const resolvedCount = comments.filter((c) => !!c.anchor && !!c.resolved_at).length;
 
   return (
@@ -50,6 +58,7 @@ export const DocCommentsSection = ({ doc, className }: DocCommentsSectionProps) 
         <div className="space-y-1.5 rounded-md border bg-card p-2.5">
           <blockquote className="line-clamp-3 border-l-2 pl-2 text-xs text-muted-foreground">{quote}</blockquote>
           <DocCommentComposer
+            draftKey={commentDraftKey(doc.id)}
             placeholder="Comment on this text"
             pending={post.isPending}
             onSubmit={async (body) => {

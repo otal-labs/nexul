@@ -32,7 +32,7 @@ describe("holding Enter", () => {
 
   it("posts one doc comment, and the next one after it", async () => {
     const { send, finish } = held();
-    renderWithClient(<DocCommentComposer placeholder="Comment" pending={false} onSubmit={send} onCancel={vi.fn()} />);
+    renderWithClient(<DocCommentComposer draftKey="doc-comment:d-1" placeholder="Comment" pending={false} onSubmit={send} onCancel={vi.fn()} />);
     const box = screen.getByRole("textbox", { name: "Comment" });
     fireEvent.change(box, { target: { value: "Why this limit?" } });
     await holdEnter(box, { metaKey: true });

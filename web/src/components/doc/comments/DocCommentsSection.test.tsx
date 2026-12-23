@@ -1,9 +1,10 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DocCommentsSection } from "@/components/doc/comments/DocCommentsSection";
 import { docBareText } from "@nexul/client-core/docComments";
 import type { Message } from "@/models/Chat";
+import { useChatDraftStore } from "@/stores/chatDraftStore";
 import type { Doc } from "@/models/Doc";
 
 const note = (id: string, more: Partial<Message> = {}): Message => ({
@@ -29,6 +30,7 @@ let runs = 0;
 afterEach(() => {
   vi.restoreAllMocks();
   listed = comments;
+  useChatDraftStore.setState({ drafts: {} });
 });
 
 describe("DocCommentsSection", () => {
@@ -56,5 +58,36 @@ describe("DocCommentsSection", () => {
 
     expect(scans()).toBe(4);
     expect(view.container.querySelectorAll("li[data-comment-id]")).toHaveLength(4);
+  });
+
+  it("keeps a half-typed reply when someone else resolves its thread, and after the page was left", () => {
+    listed = [note("one")];
+    const view = render(<DocCommentsSection doc={doc} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Reply" }), { target: { value: "half a reply" } });
+
+    listed = [note("one", { resolved_at: "2026-01-01T00:00:00Z" })];
+    view.rerender(<DocCommentsSection doc={{ ...doc }} />);
+    expect(screen.getByRole("textbox", { name: "Reply" })).toHaveValue("half a reply");
+    expect(screen.getByText("This thread was resolved. You can still reply.")).toBeInTheDocument();
+
+    view.unmount();
+    render(<DocCommentsSection doc={doc} />);
+    expect(screen.getByRole("textbox", { name: "Reply" })).toHaveValue("half a reply");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("textbox", { name: "Reply" })).not.toBeInTheDocument();
+  });
+
+  it("keeps a half-typed comment and the text it is on when the page is left, for its own doc only", () => {
+    useChatDraftStore.setState({ drafts: { "doc-quote:d-1": "one two" } });
+    const view = render(<DocCommentsSection doc={doc} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Comment on this text" }), { target: { value: "half a comment" } });
+    view.unmount();
+
+    const back = render(<DocCommentsSection doc={doc} />);
+    expect(screen.getByRole("textbox", { name: "Comment on this text" })).toHaveValue("half a comment");
+    expect(screen.getByText("one two")).toBeInTheDocument();
+    back.rerender(<DocCommentsSection doc={{ ...doc, id: "d-2" }} />);
+    expect(screen.queryByRole("textbox", { name: "Comment on this text" })).not.toBeInTheDocument();
   });
 });
