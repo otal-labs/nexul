@@ -14,7 +14,7 @@ SELECT s.id,
     COALESCE(o.owner_id, '') AS owner_id,
     COALESCE(u.login, ro.name, '') AS owner_login,
     CAST(COALESCE(o.owner_id, '') <> '' OR ro.id IS NOT NULL AS INTEGER) AS has_owner,
-    CAST(COALESCE((SELECT json_group_array(r.doc_id) FROM stack_runbooks r JOIN docs d ON d.id = r.doc_id
+    CAST(COALESCE((SELECT json_group_array(r.doc_id) FROM stack_runbooks r CROSS JOIN docs d ON d.id = r.doc_id
         WHERE r.stack_id = s.id AND d.project_id = s.project_id AND d.archived = 0 AND d.deleted_at IS NULL), '[]') AS TEXT) AS runbook_doc_ids,
     CAST(EXISTS (SELECT 1 FROM stack_checks c WHERE c.stack_id = s.id AND c.enabled = 1) AS INTEGER) AS has_check,
     s.crash_tickets,
