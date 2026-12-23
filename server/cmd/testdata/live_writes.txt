@@ -84,6 +84,10 @@ POST /api/botwebhooks/{id}/{token} live chat.message.created
 POST /api/browser-reports silent a report from a browser, a host or a service; the pages read it when opened
 DELETE /api/calendar-feed live calendar.feed_changed
 PUT /api/calendar-feed live calendar.feed_changed
+DELETE /api/call-notes/{conversationID} live call_notes.changed
+POST /api/call-notes/{conversationID} live call_notes.changed
+POST /api/call-notes/{conversationID}/opt-out silent the one page in the call that shows it is the one that asked
+POST /api/call-notes/{conversationID}/seen silent the one page in the call that shows it is the one that asked
 POST /api/categories live category.created
 POST /api/categories/reorder live category.reordered
 DELETE /api/categories/tickets/{ticketID} live ticket.category_changed
@@ -229,6 +233,9 @@ POST /api/instance/saml/verify silent a check: it answers whether the values wor
 DELETE /api/instance/search-index live instance.search_index_changed
 PUT /api/instance/search-index live instance.search_index_changed
 POST /api/instance/search-index/test silent a check: it answers whether the values work and saves nothing
+DELETE /api/instance/speech-service live instance.speech_service_changed
+PUT /api/instance/speech-service live instance.speech_service_changed
+POST /api/instance/speech-service/test silent a check: it answers whether the values work and saves nothing
 DELETE /api/instance/sso live instance.sso_changed
 PUT /api/instance/sso live instance.sso_changed
 DELETE /api/instance/sso/expected/{account_id} live instance.sso_expected_changed
@@ -516,6 +523,7 @@ POST /api/topology/edges silent the canvas consumer pushes the topology frame af
 DELETE /api/topology/edges/{id} silent the canvas consumer pushes the topology frame after it
 POST /api/topology/nodes silent the canvas consumer pushes the topology frame after it
 DELETE /api/topology/nodes/{id} silent the canvas consumer pushes the topology frame after it
+DELETE /api/transcripts/{id} live call_notes.changed
 DELETE /api/visual/baselines/{id} live visual_check.changed
 PUT /api/visual/pages live visual_check.changed
 POST /api/voice/{conversationID}/leave live voice.occupancy.changed

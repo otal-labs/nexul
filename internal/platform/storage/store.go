@@ -74,6 +74,7 @@ type Store struct {
 	AuditSettings         *AuditSettingsRepo
 	Backups               *BackupsRepo
 	SearchIndex           *SearchIndexRepo
+	CallTranscripts       *CallTranscriptsRepo
 	GitHubManifests       *GitHubManifestsRepo
 	SetupCodes            *SetupCodesRepo
 	ConnectCodes          *ConnectCodesRepo
@@ -210,6 +211,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		AuditSettings:         &AuditSettingsRepo{db: db, w: w, q: q, encKey: encKey},
 		Backups:               &BackupsRepo{db: db, w: w, q: q, encKey: encKey},
 		SearchIndex:           &SearchIndexRepo{db: db, w: w, q: q, encKey: encKey},
+		CallTranscripts:       &CallTranscriptsRepo{db: db, w: w, q: q, encKey: encKey},
 		GitHubManifests:       &GitHubManifestsRepo{db: db, w: w, q: q, encKey: encKey},
 		SetupCodes:            &SetupCodesRepo{db: db, w: w, q: q},
 		ConnectCodes:          &ConnectCodesRepo{db: db, w: w, q: q},

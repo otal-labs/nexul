@@ -95,6 +95,7 @@ var credentialColumns = map[string]string{
 	"mcp_servers.sign_in_secret":                    sentOut,
 	"notification_destinations.secret":              sentOut,
 	"saml_settings.sp_key":                          sentOut,
+	"speech_service.api_key":                        sentOut,
 	"sso_settings.client_secret":                    sentOut,
 
 	"audit_chain_checkpoint.hash":           notACredential,

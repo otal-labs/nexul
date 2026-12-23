@@ -46,6 +46,7 @@ import (
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/toolservers"
 	"github.com/otal-labs/nexul/internal/topology"
+	"github.com/otal-labs/nexul/internal/transcripts"
 	"github.com/otal-labs/nexul/internal/voice"
 	"github.com/otal-labs/nexul/internal/welcome"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -90,6 +91,7 @@ func declared() []eventbus.Topic {
 		githosts.Topics(),
 		gitprovider.Topics(),
 		topology.Topics(),
+		transcripts.Topics(),
 		voice.Topics(),
 		tenancy.Topics(),
 		chat.Topics(),

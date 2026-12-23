@@ -6,6 +6,7 @@ import { callNotesWording, takesCallNotes, type Meeting } from "@nexul/client-co
 import { CallNoteLinks } from "@/components/calendar/CallNoteLinks";
 import { ClampedMarkdown } from "@/components/calendar/ClampedMarkdown";
 import { CallNotesForm } from "@/components/calendar/CallNotesForm";
+import { MeetingTranscripts } from "@/components/transcript/MeetingTranscripts";
 import { Microheader } from "@/components/Microheader";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/useNow";
@@ -15,7 +16,7 @@ interface CallNotesSectionProps {
   slot: string;
 }
 
-// What the call decided, readable and writable by everyone the meeting is for; nothing here is recorded from the call.
+// What the call decided, readable and writable by everyone the meeting is for, and the transcripts its call left.
 export const CallNotesSection = ({ meeting, slot }: CallNotesSectionProps) => {
   const [editing, setEditing] = useState(false);
   const now = useNow(false);
@@ -37,6 +38,7 @@ export const CallNotesSection = ({ meeting, slot }: CallNotesSectionProps) => {
       {editing && <CallNotesForm meeting={meeting} slot={slot} onDone={() => setEditing(false)} />}
       {!editing && empty && <p className="text-sm text-muted-foreground">{callNotesWording.empty}</p>}
       {!editing && notes !== "" && <ClampedMarkdown text={notes} />}
+      {meeting.repeats === "none" && <MeetingTranscripts meetingId={meeting.id} />}
       {!editing && links.length > 0 && <CallNoteLinks links={links} />}
     </section>
   );

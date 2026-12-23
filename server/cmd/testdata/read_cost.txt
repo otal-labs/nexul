@@ -25,6 +25,7 @@ GET /api/botwebhooks/media answers 404 # no message carries media
 GET /api/botwebhooks/{id}/avatar answers 404 # the bot has no picture
 GET /api/branding/logo answers 404 # no logo uploaded
 GET /api/calendar-feeds/{file} answers 404 # a feed's secret file name only
+GET /api/call-notes/{conversationID} answers 404 # no call is going on
 GET /api/categories 0 1 # answers the project's categories
 GET /api/chat/conversations 0 6 # reads the caller's channels and direct messages and those conversations' people without answering them; reads the workspace's projects to find the ones the caller sees
 GET /api/chat/tickets/thread-status 0 1 # answers which of the project's tickets have a thread
@@ -167,10 +168,12 @@ GET /api/tickets/{id}/ticket-links 0 3 # reads the ticket's labels and the ticke
 GET /api/tickets/{id}/versions/{version} 0 1 # reads the ticket's labels without answering them
 GET /api/tickets/{id}/visual 0 3 # answers the project's visual pages, 20 at most, and the ticket's pictures beside the baselines, one per page and width of each; reads the ticket's labels without answering them
 GET /api/topology 1 6 # reads the exposures, the gateways and the workspace's stacks without answering them; reads the workspace's projects to find the ones the caller sees; a statement per stack for its containers
+GET /api/transcripts answers 400 # no conversation or meeting named
+GET /api/transcripts/{id} 0 2 # answers a page of the transcript's lines; reads the meeting's invitees without answering them
 GET /api/visual/pages 0 1 # answers the project's visual pages, 20 at most
 GET /api/workspaces/{workspaceID}/access 0 8 # answers the workspace's channels, the workspace's projects and the workspace's roles; reads the workspace's members without answering them; reads the workspace's projects to find the ones the caller sees
-GET /api/workspaces/{workspaceID}/mcp-servers 0 3 # answers the workspace's outside MCP servers, 50 at most, and which plays list them
 GET /api/workspaces/{workspaceID}/git-hosts 0 1 # answers the workspace's hosts, which someone connects by hand
+GET /api/workspaces/{workspaceID}/mcp-servers 0 3 # answers the workspace's outside MCP servers, 50 at most, and which plays list them
 GET /api/workspaces/{workspaceID}/me 0 2 # reads the workspace's projects to find the ones the caller sees
 GET /api/workspaces/{workspaceID}/meetings 0 10 # answers those meetings' invitees, the meetings in the window and the moved dates of repeating meetings
 GET /api/workspaces/{workspaceID}/members 2 7 # answers the open invites and the workspace's members; reads every member's roles without answering them; a statement per member for the account
@@ -222,4 +225,5 @@ tool machine_list:id 0 5 longer # reads every machine, runner and automation hos
 tool pipeline_list:ticket 0 3 # reads the ticket's labels, pull requests and open blockers without answering them
 tool play_list:id 0 5 longer # answers the play's changes and the outside MCP servers it lists, 50 at most; reads the workspace's projects to find the ones the caller sees
 tool trail_list:id 0 1 longer # answers the memories the run read
+tool transcript_list:id 0 2 # answers a page of the transcript's lines; reads the meeting's invitees without answering them
 tool workspace_list:id 0 11 longer # answers the workspace's members, roles and rules for agents; reads every account and its sign-ins to name the members

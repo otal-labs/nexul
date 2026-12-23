@@ -124,6 +124,7 @@ var OutsideText = []OutsideField{
 	{Tool: "trail_list", Field: "items[].last_error"},
 	{Tool: "trail_list", Field: "last_error"},
 	{Tool: "trail_list", Field: "steps"},
+	{Tool: "transcript_list", Field: "lines"},
 }
 
 // outsideNode is the fields of one tool as a tree of the names that lead to them.

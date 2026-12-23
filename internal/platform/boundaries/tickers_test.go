@@ -36,6 +36,7 @@ var tickers = map[string]string{
 	"internal/runner/swap.go:ShellExecutor.waitHealthy":            "waits, bounded, for Docker to report a container healthy; Docker has no push for it here",
 	"internal/runner/t3code.go:Client.factsLoop":                   "the runner restates its computer's facts every 6 hours beside the on-change report",
 	"internal/runner/t3code.go:t3Keeper.run":                       "the runner probes its local T3 Code, which has no push, to restart it when it dies",
+	"internal/transcripts/usecase.go:Service.Run":                  "retention by the clock: deletes transcripts past 90 days hourly",
 	"internal/t3rpc/conn.go:Conn.keepalive":                        "heartbeat: a ping finds a socket a tunnel cut without a close frame",
 }
 

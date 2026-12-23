@@ -216,6 +216,7 @@ func (v plantedView) seedForWalk(t *testing.T) {
 		{"stack_databases", map[string]any{"stack_id": v.f.stack, "engine": "postgres", "service": "web", "keep": 7, "updated_at": now}},
 		{"on_call_rotations", map[string]any{"project_id": pGeneral, "role_id": "role-reader"}},
 		// The ticket with the viewed person's own runs is a piece of this goal, whose answer names them.
+		{"call_transcripts", map[string]any{"id": "transcript-1", "conversation_id": v.f.channel.ID, "room_sid": "RM_1", "sent_to": "speech.example.com", "started_by": uOwner, "started_at": now, "ended_at": now, "ready_at": now}},
 		{"goal_runs", map[string]any{"goal_id": goal.ID, "play_id": v.play, "max_parallel": 2, "approved_by": uOwner}},
 		{"ticket_links", map[string]any{"ticket_id": v.f.ticket.ID, "target_id": goal.ID, "kind": "parent"}},
 	} {
@@ -237,7 +238,7 @@ func (v plantedView) walkPath(t *testing.T, path string) string {
 		"&ticket_id=" + v.f.ticket.ID + "&doc_id=" + v.f.doc + "&type=ticket&resource_type=project&resource_id=" + pGeneral + "&user_id=" + uReader + "&play=" + v.play
 	extra := map[string]string{
 		"/api/plays/runs": "&play_id=" + v.play, "/api/plays/queued": "&play_id=" + v.play, "/api/plays/cases": "&play_id=" + v.play,
-		"/api/tickets/due": "&from=2026-12-01&to=2026-12-31", "/api/tickets/lanes": "&lane=needs_you", "/api/repos/{owner}/{repo}/change-context": "&pr=7",
+		"/api/transcripts": "&conversation_id=" + v.f.channel.ID, "/api/tickets/due": "&from=2026-12-01&to=2026-12-31", "/api/tickets/lanes": "&lane=needs_you", "/api/repos/{owner}/{repo}/change-context": "&pr=7",
 		"/api/workspaces/{workspaceID}/meetings": "&from=2026-12-01T00:00:00Z&to=2026-12-31T00:00:00Z", "/api/projects/{id}/ci-tests": "&repository=acme/app&branch=main&suite=unit&name=TestA",
 		"/api/workspaces/{workspaceID}/on-call": "&from=" + time.Now().UTC().Format(time.RFC3339) + "&to=" + time.Now().UTC().AddDate(0, 0, 21).Format(time.RFC3339),
 		"/api/plays/sweeps":                     "&play_id=" + v.play, "/api/plays/latest-choices": "&play_id=" + v.play, "/api/templates/{kind}": "&key=task", "/api/automations/{id}/versions/diff": "&from=1&to=1",
@@ -245,7 +246,7 @@ func (v plantedView) walkPath(t *testing.T, path string) string {
 	bot := first(`SELECT id FROM botwebhooks LIMIT 1`)
 	ids := map[string]string{
 		"/api/tickets/{id}": v.f.ticket.ID, "/api/docs/{id}": v.f.doc, "/api/stacks/{id}": v.f.stack, "/api/deploys/{id}": v.f.deploy, "/api/projects/{id}": pGeneral,
-		"/api/chat/conversations/{id}": v.f.channel.ID, "/api/conversations/{id}": v.f.channel.ID, "/api/plays/{id}": v.play, "/api/reviews/{id}": v.f.review, "/api/connectors/{id}": "github",
+		"/api/chat/conversations/{id}": v.f.channel.ID, "/api/call-notes/{conversationID}": v.f.channel.ID, "/api/transcripts/{id}": "transcript-1", "/api/conversations/{id}": v.f.channel.ID, "/api/plays/{id}": v.play, "/api/reviews/{id}": v.f.review, "/api/connectors/{id}": "github",
 		"/api/chat/docs/{docID}": v.f.doc, "/api/chat/tickets/{ticketID}": v.f.ticket.ID, "/api/releases/{id}": "release-1", "/api/memories/{id}": "memory-1", "/api/attachments/{id}": "file-1", "/api/visual/pictures/{id}": "picture-1",
 		"/api/automations/{id}": "automation-1", "/api/categories/{id}": "category-1", "/api/dns/exposures/{exposureID}": "exposure-1", "/api/dns/gateways/{gatewayID}": "gateway-1",
 		"/api/dns/tunnels/{tunnelID}": "tunnel-1", "/api/integrations/{id}": "install-1", "/api/runners/commands/{jobID}": "job-1",
@@ -423,6 +424,7 @@ var unwalked = map[string]string{
 	"/api/imports":                                           "the workspace Owner's alone, and an Owner cannot be viewed",
 	"/api/imports/{id}":                                      "the workspace Owner's alone, and an Owner cannot be viewed",
 	"/api/instance/logs":                                     "needs a log store",
+	"/api/instance/speech-service":                           "the Owner's alone, and an Owner cannot be viewed",
 	"/api/instance/private-network-targets":                  "the Owner's alone, and an Owner cannot be viewed",
 	"/api/instance/search-index":                             "the Owner's alone, and an Owner cannot be viewed",
 	"/api/meetings/{id}":                                     "refused in a view: a meeting is its people's",

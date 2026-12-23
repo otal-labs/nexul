@@ -42,6 +42,7 @@ export const HomePage = page(() => import("@/pages/HomePage"), (m) => m.HomePage
 export const InboxPage = page(() => import("@/pages/InboxPage"), (m) => m.InboxPage);
 export const InterviewPage = page(() => import("@/pages/InterviewPage"), (m) => m.InterviewPage);
 export const InvitePreviewPage = page(() => import("@/pages/InvitePreviewPage"), (m) => m.InvitePreviewPage);
+export const TranscriptPage = page(() => import("@/pages/TranscriptPage"), (m) => m.TranscriptPage);
 export const UnsubscribePage = page(() => import("@/pages/UnsubscribePage"), (m) => m.UnsubscribePage);
 export const LoginPage = page(() => import("@/pages/LoginPage"), (m) => m.LoginPage);
 export const McpSignInPage = page(() => import("@/pages/McpSignInPage"), (m) => m.McpSignInPage);

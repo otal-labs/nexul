@@ -50,6 +50,7 @@ import (
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/toolservers"
+	"github.com/otal-labs/nexul/internal/transcripts"
 	"github.com/otal-labs/nexul/internal/voice"
 	"github.com/otal-labs/nexul/internal/welcome"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -270,6 +271,9 @@ var liveRules = map[string]liveRule{
 	chat.TopicMessageReactionsChanged:    conversationFrame,
 	chat.TopicScheduledMessageChanged:    ownFrame,
 	voice.TopicOccupancyChanged:          conversationFrame,
+	transcripts.TopicNotesChanged:        conversationFrame,
+	transcripts.TopicNotesReady:          conversationFrame,
+	transcripts.TopicSpeechChanged:       instanceOwnerFrame,
 	agent.TopicAgentStream:               conversationFrame,
 	plays.TopicPlayRun:                   playRunFrame,
 	plays.TopicCreated:                   playFrame,

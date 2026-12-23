@@ -208,6 +208,27 @@ func TestListRooms(t *testing.T) {
 	}
 }
 
+func TestRoomSID(t *testing.T) {
+	rooms := []map[string]any{{"name": "c-1", "sid": "RM_2"}}
+	srv := twirpStub(t, "secret", map[string]func(t *testing.T, body map[string]any) any{
+		"ListRooms": func(t *testing.T, body map[string]any) any {
+			if names, _ := body["names"].([]any); len(names) != 1 || names[0] != "c-1" {
+				t.Errorf("asked for %v, want c-1 alone", body)
+			}
+			return map[string]any{"rooms": rooms}
+		},
+	})
+	defer srv.Close()
+	c := &Client{WSURL: srv.URL, APIKey: "key", APISecret: "secret"}
+	if sid, err := c.RoomSID(context.Background(), "c-1"); err != nil || sid != "RM_2" {
+		t.Errorf("RoomSID() = %q, %v, want RM_2", sid, err)
+	}
+	rooms = nil
+	if _, err := c.RoomSID(context.Background(), "c-1"); !errors.Is(err, apperrs.ErrNotFound) {
+		t.Errorf("RoomSID() of no room = %v, want ErrNotFound", err)
+	}
+}
+
 func TestListRooms_ServerError_Retryable(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)

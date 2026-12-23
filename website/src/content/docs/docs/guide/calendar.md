@@ -38,7 +38,7 @@ For a repeating meeting, an edit or a cancel asks whether it's for **This meetin
 
 ## Call notes
 
-Call notes are shared notes on a meeting: what its call decided, action items, who does what, with links to the tickets and docs it touched. Nexul does not take them for you. Nothing in a call is recorded, transcribed or summarised; the notes are what people, or an agent working for one of them, write.
+Call notes are shared notes on a meeting: what its call decided, action items, who does what, with links to the tickets and docs it touched. They are what people, or an agent working for one of them, write. When someone [takes notes in the meeting's call](/docs/guide/chat-and-voice/#take-notes-in-a-call), the transcript of what was said is linked here too, for the same people, for 90 days.
 
 Open a meeting and press **Write notes** (or **Edit notes** once there are some), write them in markdown, add **Link a ticket or doc** for each ticket or doc, and **Save notes**. A linked ticket shows its status, and one you can't open shows locked. Long notes show their first eight lines, with **Show all**.
 

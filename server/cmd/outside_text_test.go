@@ -38,6 +38,7 @@ var outsideColumns = map[string]string{
 	"automation_steps.error":             "",
 	"automation_steps.result":            `"MARK"`,
 	"backups.error":                      "",
+	"call_transcript_lines.body":         "",
 	"ci_reports.failed_tests":            `[{"name":"MARK","message":"MARK"}]`,
 	"code_review_checks.name":            "",
 	"dead_letters.error":                 "",
@@ -90,6 +91,7 @@ var soundsOutside = regexp.MustCompile(`(^|_)(errors?|output|logs?|line|message|
 // insideColumns are the columns named so that hold a member's words or the server's own.
 var insideColumns = map[string]string{
 	"automation_versions.message":       "what a member wrote about their version",
+	"call_transcripts.end_reason":       "one of the server's own words",
 	"ci_test_runs.results":              "one letter per run",
 	"collab_updates.payload":            "a member's edits, as bytes no tool answers",
 	"integration_deliveries.payload":    "an event sent to an integration, which no tool answers",
@@ -121,6 +123,7 @@ func (g *tableGrower) plant() {
 		g.exec(fmt.Sprintf(`UPDATE "%s" SET "%s" = ?`, table, column), strings.ReplaceAll(cmp.Or(shape, "MARK"), "MARK", outside(name)))
 	}
 	g.exec(`UPDATE tickets SET reporter_kind = 'email'`)
+	g.exec(`UPDATE call_transcripts SET meeting_id = ''`)
 	g.exec(`UPDATE messages SET author_kind = 'bot', via = ''`)
 	g.exec(`UPDATE error_groups SET first_seen = unixepoch(), last_seen = unixepoch(), status = 'open'`)
 	g.exec(`UPDATE automation_steps SET (automation_id, event_id) = (SELECT automation_id, event_id FROM automation_runs)`)

@@ -1,4 +1,4 @@
-// Package livekit is a minimal, stdlib-only LiveKit client; deliberately skips the server-sdk-go dependency.
+// Package livekit is a minimal, stdlib-only LiveKit client; only the notetaker package beside it uses LiveKit's SDK.
 package livekit
 
 import (
@@ -92,6 +92,32 @@ func (c *Client) MintListenToken(userID, room string) (string, error) {
 	return signJWT(claims, c.APISecret)
 }
 
+// NoteTakerIdentity is the hidden participant that hears a call for its notes. It is a listener, so occupancy never counts it.
+const NoteTakerIdentity = listenerPrefix + "notes"
+
+// MintNoteTakerToken builds the note taker's token: hidden, publishing nothing, and marked a recorder, which LiveKit
+// tells everyone in the room.
+func (c *Client) MintNoteTakerToken(room string) (string, error) {
+	now := time.Now().UTC()
+	claims := map[string]any{
+		"iss":  c.APIKey,
+		"sub":  NoteTakerIdentity,
+		"name": "Call notes",
+		"nbf":  now.Unix(),
+		"exp":  now.Add(listenTokenTTL).Unix(),
+		"video": map[string]any{
+			"room":           room,
+			"roomJoin":       true,
+			"hidden":         true,
+			"recorder":       true,
+			"canPublish":     false,
+			"canPublishData": false,
+			"canSubscribe":   true,
+		},
+	}
+	return signJWT(claims, c.APISecret)
+}
+
 // Room is one active LiveKit room and who's in it.
 type Room struct {
 	Name         string
@@ -124,6 +150,23 @@ func (c *Client) ListRooms(ctx context.Context) ([]Room, error) {
 		rooms = append(rooms, Room{Name: r.Name, Participants: participants})
 	}
 	return rooms, nil
+}
+
+// RoomSID is the id of the room that has this name now, another once the server closed it or came back without it; a room
+// it does not have is ErrNotFound.
+func (c *Client) RoomSID(ctx context.Context, room string) (string, error) {
+	var resp struct {
+		Rooms []struct {
+			SID string `json:"sid"`
+		} `json:"rooms"`
+	}
+	if err := c.call(ctx, "ListRooms", map[string]any{"roomList": true}, map[string]any{"names": []string{room}}, &resp); err != nil {
+		return "", err
+	}
+	if len(resp.Rooms) == 0 || resp.Rooms[0].SID == "" {
+		return "", fmt.Errorf("%w: LiveKit lists no room %s", apperrs.ErrNotFound, room)
+	}
+	return resp.Rooms[0].SID, nil
 }
 
 // ListParticipants lists who's currently in room; a room LiveKit no longer has has nobody in it.

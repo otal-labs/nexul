@@ -32,6 +32,8 @@ export interface EventPayloads {
   "botwebhook.restored": { "botwebhook_id": string; "conversation_id": string; "workspace_id": string; "name": string; "actor_id"?: string; "changes"?: ("renamed" | "avatar" | "regenerated" | "senders")[]; "members_only"?: boolean; };
   "botwebhook.updated": { "botwebhook_id": string; "conversation_id": string; "workspace_id": string; "name": string; "actor_id"?: string; "changes"?: ("renamed" | "avatar" | "regenerated" | "senders")[]; "members_only"?: boolean; };
   "calendar.feed_changed": { "user_id": string; "on": boolean; };
+  "call_notes.changed": { "conversation_id": string; "transcript_id": string; "running": boolean; "members_only": boolean; };
+  "call_notes.ready": { "conversation_id": string; "transcript_id": string; "meeting_id"?: string; "started_by": string; "started_at": string; "ended_at": string; "lines": number; "members_only": boolean; };
   "category.created": { "category": { "id": string; "project_id": string; "name": string; "position": number; "color": string; "starts_on": string; "ends_on": string; "created_at": string; "updated_at": string; }; };
   "category.deleted": { "category": { "id": string; "project_id": string; "name": string; "position": number; "color": string; "starts_on": string; "ends_on": string; "created_at": string; "updated_at": string; }; };
   "category.reordered": { "project_id": string; "category_ids": string[]; "actor_id"?: string; };
@@ -145,6 +147,7 @@ export interface EventPayloads {
   "instance.restore_changed": { "name": string; "state": "preparing" | "applied" | "failed"; "error": string; "kept_as": string; "requested_by": string; "changed_at": string; };
   "instance.saml_changed": { "display_name": string; "entity_id": string; "only": boolean; "removed": boolean; "changed_by": string; "changed_at": string; };
   "instance.search_index_changed": { "state": "off" | "filling" | "ready" | "full" | "failing"; "changed_by": string; };
+  "instance.speech_service_changed": { "set": boolean; "changed_by": string; "changed_at": string; };
   "instance.sso_changed": { "display_name": string; "issuer_url": string; "only": boolean; "removed": boolean; "changed_by": string; "changed_at": string; };
   "instance.sso_expected_changed": { "account_id": string; "email": string; "removed": boolean; "used": boolean; "changed_by": string; "changed_at": string; };
   "instance.upgrade_changed": { "id": string; "from_version": string; "to_version": string; "status": "pending" | "started" | "completed" | "failed"; "error": string; "requested_by": string; "created_at": string; "updated_at": string; };
@@ -373,6 +376,8 @@ export const TOPICS: Topic[] = [
   "botwebhook.restored",
   "botwebhook.updated",
   "calendar.feed_changed",
+  "call_notes.changed",
+  "call_notes.ready",
   "category.created",
   "category.deleted",
   "category.reordered",
@@ -486,6 +491,7 @@ export const TOPICS: Topic[] = [
   "instance.restore_changed",
   "instance.saml_changed",
   "instance.search_index_changed",
+  "instance.speech_service_changed",
   "instance.sso_changed",
   "instance.sso_expected_changed",
   "instance.upgrade_changed",
@@ -712,6 +718,8 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "botwebhook.restored": {"botwebhook_id":"fixture-botwebhook_id","conversation_id":"fixture-conversation_id","workspace_id":"fixture-workspace_id","name":"fixture-name","actor_id":"fixture-actor_id","changes":["renamed"],"members_only":false},
   "botwebhook.updated": {"botwebhook_id":"fixture-botwebhook_id","conversation_id":"fixture-conversation_id","workspace_id":"fixture-workspace_id","name":"fixture-name","actor_id":"fixture-actor_id","changes":["renamed"],"members_only":false},
   "calendar.feed_changed": {"user_id":"fixture-user_id","on":false},
+  "call_notes.changed": {"conversation_id":"fixture-conversation_id","transcript_id":"fixture-transcript_id","running":false,"members_only":false},
+  "call_notes.ready": {"conversation_id":"fixture-conversation_id","transcript_id":"fixture-transcript_id","meeting_id":"fixture-meeting_id","started_by":"fixture-started_by","started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:00Z","lines":1,"members_only":false},
   "category.created": {"category":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","position":1,"color":"fixture-color","starts_on":"fixture-starts_on","ends_on":"fixture-ends_on","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
   "category.deleted": {"category":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","position":1,"color":"fixture-color","starts_on":"fixture-starts_on","ends_on":"fixture-ends_on","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
   "category.reordered": {"project_id":"fixture-project_id","category_ids":["fixture-category_ids"],"actor_id":"fixture-actor_id"},
@@ -825,6 +833,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "instance.restore_changed": {"name":"fixture-name","state":"preparing","error":"fixture-error","kept_as":"fixture-kept_as","requested_by":"fixture-requested_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.saml_changed": {"display_name":"fixture-display_name","entity_id":"fixture-entity_id","only":false,"removed":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.search_index_changed": {"state":"off","changed_by":"fixture-changed_by"},
+  "instance.speech_service_changed": {"set":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.sso_changed": {"display_name":"fixture-display_name","issuer_url":"fixture-issuer_url","only":false,"removed":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.sso_expected_changed": {"account_id":"fixture-account_id","email":"fixture-email","removed":false,"used":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.upgrade_changed": {"id":"fixture-id","from_version":"fixture-from_version","to_version":"fixture-to_version","status":"pending","error":"fixture-error","requested_by":"fixture-requested_by","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},

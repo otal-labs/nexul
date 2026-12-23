@@ -376,6 +376,8 @@ var toolArgs = map[string]string{
 	"trail_list":                `{"target_type":"ticket","target_id":"{tickets}"}`,
 	"automation_list":           `{"workspace_id":"workspace-default"}`,
 	"skill_get":                 `{"name":"nexul-memory"}`,
+	"transcript_list":           `{"conversation_id":"{conversations}"}`,
+	"transcript_list:id":        `{"id":"{call_transcripts}"}`,
 	"topology_get":              `{"workspace_id":"workspace-default"}`,
 }
 

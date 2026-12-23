@@ -41,6 +41,7 @@ import (
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/topology"
+	"github.com/otal-labs/nexul/internal/transcripts"
 	"github.com/otal-labs/nexul/internal/voice"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -364,6 +365,7 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 
 	mustSubscribe(ctx, bus, "voice.close_room", chat.TopicConversationDeleted, "", voiceRoomCloseHandler(svc.voiceSvc))
 	mustSubscribe(ctx, bus, "voice.huddle_line", voice.TopicHuddleEnded, "", huddleLineHandler(svc.chatSvc))
+	mustSubscribe(ctx, bus, "transcripts.line", transcripts.TopicNotesReady, "", transcriptLineHandler(svc.chatSvc, svc.workspaceLinks))
 	mustSubscribe(ctx, bus, "voice.close_ticket_rooms", tickets.TopicDeleted, "", voiceGoneRoomsHandler(svc.voiceSvc))
 	mustSubscribe(ctx, bus, "voice.close_doc_rooms", docs.TopicDeleted, "", voiceGoneRoomsHandler(svc.voiceSvc))
 	mustSubscribe(ctx, bus, "voice.remove_from_call", chat.TopicConversationMembersChanged, "", voiceCallRemoveHandler(svc.voiceSvc))

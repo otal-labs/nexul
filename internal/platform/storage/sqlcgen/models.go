@@ -326,6 +326,36 @@ type CalendarFeed struct {
 	CreatedAt  int64
 }
 
+type CallOptOut struct {
+	RoomSid        string
+	UserID         string
+	ConversationID string
+	CreatedAt      int64
+}
+
+type CallTranscript struct {
+	ID             string
+	ConversationID string
+	MeetingID      string
+	RoomSid        string
+	SentTo         string
+	StartedBy      string
+	StartedAt      int64
+	EndedAt        sql.NullInt64
+	ReadyAt        sql.NullInt64
+	EndReason      string
+	LeftOut        int64
+	Missed         int64
+}
+
+type CallTranscriptLine struct {
+	ID           string
+	TranscriptID string
+	UserID       string
+	Ts           int64
+	Body         string
+}
+
 type Category struct {
 	ID        string
 	ProjectID string
@@ -2384,6 +2414,15 @@ type SetupCode struct {
 type ShippedDigest struct {
 	UserID      string
 	SentThrough int64
+}
+
+type SpeechService struct {
+	ID        int64
+	Url       string
+	Model     string
+	ApiKey    string
+	UpdatedBy string
+	UpdatedAt int64
 }
 
 type SsoExpectedLink struct {

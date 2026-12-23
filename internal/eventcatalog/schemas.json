@@ -1773,6 +1773,79 @@
       "on"
     ]
   },
+  "call_notes.changed": {
+    "type": "object",
+    "properties": {
+      "conversation_id": {
+        "type": "string"
+      },
+      "transcript_id": {
+        "type": "string"
+      },
+      "running": {
+        "type": "boolean",
+        "description": "Whether notes are on in the conversation's call now."
+      },
+      "members_only": {
+        "type": "boolean",
+        "description": "Always set: a call's notes are never delivered to integrations or automations."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Notes were switched on or off in a call, or a call's transcript was deleted.",
+    "required": [
+      "conversation_id",
+      "transcript_id",
+      "running",
+      "members_only"
+    ]
+  },
+  "call_notes.ready": {
+    "type": "object",
+    "properties": {
+      "conversation_id": {
+        "type": "string"
+      },
+      "transcript_id": {
+        "type": "string"
+      },
+      "meeting_id": {
+        "type": "string",
+        "description": "The meeting whose people read the transcript; without one the conversation's readers do."
+      },
+      "started_by": {
+        "type": "string",
+        "description": "Who switched the notes on."
+      },
+      "started_at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "ended_at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "lines": {
+        "type": "integer",
+        "description": "How many stretches of speech the transcript holds."
+      },
+      "members_only": {
+        "type": "boolean",
+        "description": "Always set: a call's notes are never delivered to integrations or automations."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A call's transcript is complete: the last speech sent has come back as text.",
+    "required": [
+      "conversation_id",
+      "transcript_id",
+      "started_by",
+      "started_at",
+      "ended_at",
+      "lines",
+      "members_only"
+    ]
+  },
   "category.created": {
     "type": "object",
     "properties": {
@@ -7490,6 +7563,28 @@
     "required": [
       "state",
       "changed_by"
+    ]
+  },
+  "instance.speech_service_changed": {
+    "type": "object",
+    "properties": {
+      "set": {
+        "type": "boolean",
+        "description": "Whether the instance has an address that turns speech into text."
+      },
+      "changed_by": {
+        "type": "string"
+      },
+      "changed_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "set",
+      "changed_by",
+      "changed_at"
     ]
   },
   "instance.sso_changed": {
