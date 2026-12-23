@@ -531,6 +531,10 @@ type PushTrigger struct {
 	SHA    string `json:"sha"`
 	// Before is the branch's head before the push.
 	Before string `json:"before"`
+
+	// at is when the bus published the event, zero when nobody said. A retry keeps it; a replay from the failed events gets a
+	// new one, so that deploys again.
+	at time.Time
 }
 
 // BranchDeletedTrigger mirrors gitprovider's BranchDeletedEvent wire shape (ADR 0017).

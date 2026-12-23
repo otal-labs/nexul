@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -24,6 +25,7 @@ func (s *Service) HandlePush(ctx context.Context, ev eventbus.Event) error {
 	if p.Repo == "" || p.Branch == "" {
 		return apperrs.Fatal(fmt.Errorf("%w: push trigger missing repo or branch", apperrs.ErrInvalid))
 	}
+	p.at = ev.Timestamp
 	bases, err := s.stacks.ListByBuildRepo(ctx, p.Owner, p.Repo)
 	if err != nil {
 		return fmt.Errorf("list stacks for repo %s/%s: %w", p.Owner, p.Repo, err)
@@ -186,7 +188,7 @@ func (s *Service) deployBranchTarget(ctx context.Context, target, base *Stack, p
 	// A compose stack always runs from its repository, also when only the stack names its file.
 	if base.Strategy == StrategyCompose || base.BuildSource.Buildable() {
 		req.Ref = p.SHA
-		return s.deployUnlessConflict(ctx, target, req, p.Before)
+		return s.deployUnlessConflict(ctx, target, req, p)
 	}
 	last, err := s.repo.LastHealthy(ctx, target.ID)
 	if errors.Is(err, apperrs.ErrNotFound) {
@@ -196,7 +198,7 @@ func (s *Service) deployBranchTarget(ctx context.Context, target, base *Stack, p
 		return fmt.Errorf("resolve image to redeploy %s: %w", target.Name, err)
 	}
 	req.Image = last.Image
-	return s.deployUnlessConflict(ctx, target, req, p.Before)
+	return s.deployUnlessConflict(ctx, target, req, p)
 }
 
 var (
@@ -207,13 +209,20 @@ var (
 )
 
 // deployUnlessConflict starts a push's deploy, or has it wait for the one under way or for a runner that reads the stack's
-// secrets. before is the commit the push moved its branch from.
-func (s *Service) deployUnlessConflict(ctx context.Context, target *Stack, req DeployRequest, before string) error {
+// secrets. A push is delivered again when something beside its deploy failed, and is not deployed a second time.
+func (s *Service) deployUnlessConflict(ctx context.Context, target *Stack, req DeployRequest, p PushTrigger) error {
 	s.pushMu.Lock()
 	defer s.pushMu.Unlock()
-	_, err := s.Deploy(ctx, req)
+	done, err := s.deployedSince(ctx, req, p.at)
+	if err != nil {
+		return err
+	}
+	if done {
+		return s.dropTakenBack(ctx, target, req.RuleName, p.Before)
+	}
+	_, err = s.Deploy(ctx, req)
 	if errors.Is(err, errDeployActive) || errors.Is(err, errNoReader) {
-		return s.waitForDeploy(ctx, target, req, before)
+		return s.waitForDeploy(ctx, target, req, p.Before)
 	}
 	if errors.Is(err, apperrs.ErrConflict) {
 		return nil
@@ -222,6 +231,33 @@ func (s *Service) deployUnlessConflict(ctx context.Context, target *Stack, req D
 		return fmt.Errorf("deploy %s: %w", target.Name, err)
 	}
 	return nil
+}
+
+// deliveredWithin is how many of a stack's newest deploys are looked at for the newest of a push's branch.
+const deliveredWithin = 20
+
+// deployedSince is whether req is what its branch's newest deploy runs, started since at: an older one says nothing, as when a
+// push in between was deployed too and this one takes it back.
+func (s *Service) deployedSince(ctx context.Context, req DeployRequest, at time.Time) (bool, error) {
+	if at.IsZero() {
+		return false, nil
+	}
+	recent, err := s.repo.ListRecentByStackID(ctx, req.StackID, deliveredWithin)
+	if err != nil {
+		return false, fmt.Errorf("read the newest deploys of stack %s: %w", req.StackID, err)
+	}
+	i := slices.IndexFunc(recent, func(d *Deploy) bool { return d.RuleName == req.RuleName })
+	if i < 0 {
+		return false, nil
+	}
+	newest := recent[i]
+	// Stored to the second.
+	return newest.Ref == req.Ref && newest.Image == req.Image && !newest.CreatedAt.Before(at.Truncate(time.Second)), nil
+}
+
+// dropTakenBack forgets the waiting push of before, the commit a push moved its branch away from. Callers hold pushMu.
+func (s *Service) dropTakenBack(ctx context.Context, target *Stack, ruleName, before string) error {
+	return s.dropPushWhere(ctx, target, func(p *WaitingPush) bool { return p.RuleName == ruleName && p.Ref == before })
 }
 
 // waitForDeploy keeps req as target's newest push, unless the last deploy is of the same commit: a push is delivered again
@@ -235,7 +271,7 @@ func (s *Service) waitForDeploy(ctx context.Context, target *Stack, req DeployRe
 		return nil
 	}
 	if under.Ref == req.Ref {
-		return s.dropPushWhere(ctx, target, func(p *WaitingPush) bool { return p.RuleName == req.RuleName && p.Ref == before })
+		return s.dropTakenBack(ctx, target, req.RuleName, before)
 	}
 	return s.repo.KeepPush(ctx, WaitingPush{StackID: target.ID, Ref: req.Ref, RuleName: req.RuleName, DeployID: under.ID}, waitingPushChanged(target))
 }
