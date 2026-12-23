@@ -114,7 +114,27 @@ type CatalogPage struct {
 // Catalog lists every base stack the caller reads in f with its catalog facts and scorecard.
 func (s *Service) Catalog(ctx context.Context, f StackFilter) ([]CatalogEntry, error) {
 	page, err := s.readCatalog(ctx, f, paging.Everything)
+	if err == nil {
+		err = s.hideDeploys(ctx, page)
+	}
 	return page.entries, err
+}
+
+// hideDeploys leaves the last deploy out of each entry whose stack's deploys the caller may not read.
+func (s *Service) hideDeploys(ctx context.Context, page catalogRead) error {
+	if len(page.stacks) == 0 {
+		return nil
+	}
+	reads, err := s.stackScope(ctx, page.filter, permissions.DeploysRead)
+	if err != nil {
+		return fmt.Errorf("read the catalog: %w", err)
+	}
+	for i, st := range page.stacks {
+		if !reads.covers(st) {
+			page.entries[i].LastDeploy, page.entries[i].LastDeployHidden = nil, true
+		}
+	}
+	return nil
 }
 
 // PageCatalog reads one window of the catalog, filtered and paged in SQL (ADR 0140).
@@ -122,6 +142,9 @@ func (s *Service) PageCatalog(ctx context.Context, f StackFilter, w paging.Windo
 	page, err := s.readCatalog(ctx, f, w)
 	if err != nil || page.total == 0 {
 		return CatalogPage{Items: page.entries}, err
+	}
+	if err := s.hideDeploys(ctx, page); err != nil {
+		return CatalogPage{}, err
 	}
 	passing, err := s.catalog.CountPassing(ctx, page.filter, page.scope, page.rules)
 	return CatalogPage{Items: page.entries, Total: page.total, Passing: passing}, err
@@ -171,20 +194,12 @@ func (s *Service) readCatalog(ctx context.Context, f StackFilter, w paging.Windo
 	if err != nil {
 		return out, fmt.Errorf("read the catalog: %w", err)
 	}
-	deploys, err := s.stackScope(ctx, f, permissions.DeploysRead)
-	if err != nil {
-		return out, fmt.Errorf("read the catalog: %w", err)
-	}
 	byID := make(map[string]CatalogFacts, len(facts))
 	for _, f := range facts {
 		byID[f.StackID] = f
 	}
 	for _, st := range out.stacks {
-		entry := catalogEntry(st, byID[st.ID], out.rules, open)
-		if !deploys.covers(st) {
-			entry.LastDeploy, entry.LastDeployHidden = nil, true
-		}
-		out.entries = append(out.entries, entry)
+		out.entries = append(out.entries, catalogEntry(st, byID[st.ID], out.rules, open))
 	}
 	return out, nil
 }
