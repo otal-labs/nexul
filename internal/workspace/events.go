@@ -224,6 +224,12 @@ type DestinationChangedEvent struct {
 	ID          string `json:"id" jsonschema:"The destination that changed."`
 	WorkspaceID string `json:"workspace_id" jsonschema:"The workspace it belongs to."`
 	Removed     bool   `json:"removed,omitempty" jsonschema:"True when it was deleted."`
+	OwnerClosed bool   `json:"owner_closed,omitempty" jsonschema:"True when it was switched off because the account that set it up was disabled or removed."`
+}
+
+// HandleDestinationChanged tells a workspace's people a destination went quiet with the account that set it up.
+func HandleDestinationChanged(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	return onEvent(ctx, ev, "its id or workspace", func(e DestinationChangedEvent) bool { return e.ID != "" && e.WorkspaceID != "" }, svc.onDestinationChanged)
 }
 
 // NotificationPushRequestedEvent is the payload for notification.push_requested: ids only, the phone fetches the content.

@@ -186,7 +186,7 @@ export interface EventPayloads {
   "memory_proposal.dismissed": { "proposal_id": string; "workspace_id": string; "project_id": string; "ticket_id": string; "title": string; "memory_id"?: string; "author_id": string; "author_via"?: string; "at": string; };
   "new_service.changed": { "id": string; "project_id": string; "user_id": string; "action": "started" | "moved" | "failed" | "finished" | "dismissed"; "done": number; "steps": number; };
   "notification.created": { "user_ids": string[]; "workspace_id": string; "project_id"?: string; };
-  "notification.destination_changed": { "id": string; "workspace_id": string; "removed"?: boolean; };
+  "notification.destination_changed": { "id": string; "workspace_id": string; "removed"?: boolean; "owner_closed"?: boolean; };
   "notification.push_requested": { "notifications": { "id": string; "user_id": string; "workspace_id"?: string; "page"?: boolean; }[]; };
   "notification.read_changed": { "user_id": string; "members_only": boolean; };
   "notification.shipped_digest_changed": { "user_id": string; "on": boolean; };
@@ -848,7 +848,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "memory_proposal.dismissed": {"proposal_id":"fixture-proposal_id","workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","ticket_id":"fixture-ticket_id","title":"fixture-title","memory_id":"fixture-memory_id","author_id":"fixture-author_id","author_via":"fixture-author_via","at":"2026-01-01T00:00:00Z"},
   "new_service.changed": {"id":"fixture-id","project_id":"fixture-project_id","user_id":"fixture-user_id","action":"started","done":1,"steps":1},
   "notification.created": {"user_ids":["fixture-user_ids"],"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id"},
-  "notification.destination_changed": {"id":"fixture-id","workspace_id":"fixture-workspace_id","removed":false},
+  "notification.destination_changed": {"id":"fixture-id","workspace_id":"fixture-workspace_id","removed":false,"owner_closed":false},
   "notification.push_requested": {"notifications":[{"id":"fixture-id","user_id":"fixture-user_id","workspace_id":"fixture-workspace_id","page":false}]},
   "notification.read_changed": {"user_id":"fixture-user_id","members_only":false},
   "notification.shipped_digest_changed": {"user_id":"fixture-user_id","on":false},

@@ -468,7 +468,7 @@ INSERT INTO user_identities (user_id, provider, provider_user_id, login, created
 SELECT printf('u-old-%05d', i), 'saml', printf('old#%05d', i), printf('person%05d@example.com', i / 2), 1 FROM n UNION ALL
 SELECT printf('u-new-%05d', i), 'oidc', printf('new#%05d', i), printf('Person%05d@example.com', i / 2), 1 FROM n WHERE i % 2 = 0`)
 	require.NoError(t, err)
-	accountList := tool(t, composite.AccountTools(f.svc.authSvc, f.svc.tenancySvc, f.svc.ssoSvc), "account_list")
+	accountList := tool(t, composite.AccountTools(f.svc.authSvc, f.svc.tenancySvc, f.svc.ssoSvc, f.svc.notifSvc), "account_list")
 
 	st.Reset()
 	ids, page := callPage(t, f.svc.accessSvc, accountList, uOwner, `{"old_sign_in":true,"offset":100}`)

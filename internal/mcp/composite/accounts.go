@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/tenancy"
+	"github.com/otal-labs/nexul/internal/workspace"
 )
 
 // AccountStatusSetter is the slice of the auth use-cases the account tools call.
@@ -38,9 +39,14 @@ type SignInReader interface {
 	PageOldSignIns(ctx context.Context, w paging.Window) ([]sso.OldSignIn, int, error)
 }
 
+// AccountDestinations is the notification use-case that says which destinations stop with an account.
+type AccountDestinations interface {
+	StoppingWith(ctx context.Context, userID string) (*workspace.StoppingDestinations, error)
+}
+
 // AccountTools are the account tools that carry workspace access, which the tenancy domain owns.
-func AccountTools(a AccountStatusSetter, t Team, m SignInReader) []mcptool.Tool {
-	return []mcptool.Tool{accountListTool(a, t, m), accountUpdateTool(a, t), accountDeleteTool(a, t)}
+func AccountTools(a AccountStatusSetter, t Team, m SignInReader, d AccountDestinations) []mcptool.Tool {
+	return []mcptool.Tool{accountListTool(a, t, m), accountUpdateTool(a, t, d), accountDeleteTool(a, t, d)}
 }
 
 // accountResult is one person on the Team: the account with the providers it signs in through but none of their identities, plus its workspace access.
@@ -103,6 +109,13 @@ type accountUpdateResult struct {
 	Applied []string       `json:"applied"`
 	Account *accountResult `json:"account,omitempty"`
 	ownersLeft
+	destinationsOff
+}
+
+// destinationsOff is the notification destinations the change stopped, or that they could not be read.
+type destinationsOff struct {
+	DestinationsOff          *workspace.StoppingDestinations `json:"destinations_off,omitempty"`
+	DestinationsOffUnchecked bool                            `json:"destinations_off_unchecked,omitempty"`
 }
 
 // ownersLeft is the workspaces the change left without an active Owner, or that they could not be read.
@@ -118,6 +131,7 @@ type accountDeleteIn struct {
 type accountDeleteResult struct {
 	mcptool.Deleted
 	ownersLeft
+	destinationsOff
 }
 
 func accountListTool(a AccountStatusSetter, t Team, m SignInReader) mcptool.Tool {
@@ -149,18 +163,19 @@ func accountListTool(a AccountStatusSetter, t Team, m SignInReader) mcptool.Tool
 		}).With(mcptool.Only("old_sign_in"), mcptool.Only("sign_offs"))
 }
 
-func accountUpdateTool(a AccountStatusSetter, t Team) mcptool.Tool {
+func accountUpdateTool(a AccountStatusSetter, t Team, d AccountDestinations) mcptool.Tool {
 	return mcptool.New("account_update", "Update account",
-		"Changes an account's status and the roles it holds in each workspace. status disabled blocks sign-in and disconnects "+
-			"their computers while keeping memberships and credentials; active reactivates a disabled account, or restores a removed one without "+
+		"Changes an account's status and the roles it holds in each workspace. status disabled blocks sign-in, disconnects "+
+			"their computers, ends their yes to goal pieces and switches off notification destinations they set up, keeping "+
+			"memberships and credentials; active reactivates it, or restores a removed one without "+
 			"the access account_delete took away. A workspaces entry adds the "+
 			"account to a workspace it is not in with add_roles, or gives it add_roles and takes away remove_roles where "+
 			"it is a member; remove_workspace_ids takes it out of one. You may "+
 			"give or take away only a role whose permissions you hold there yourself, and the Owner role is never "+
-			"given or taken. Someone left with no role stays a member and sees no project; which projects a person is "+
-			"in is set on each project with permission_overwrite_update. Changes apply in order and stop at the "+
-			"first failure, whose message names the field and those applied. "+
-			"Returns the fields applied, the account, and without_owner: workspaces left with no active Owner.",
+			"given or taken. Someone left with no role stays a member and sees no project; projects are given "+
+			"with permission_overwrite_update. Changes apply in order and stop at the "+
+			"first failure, naming the field and those applied. "+
+			"Returns applied, the account, without_owner (workspaces left with no active Owner) and destinations_off.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in accountUpdateIn) (any, error) {
 			if in.Status == "" && len(in.Workspaces) == 0 && len(in.RemoveWorkspaceIDs) == 0 && in.SSOFrom == "" && in.ExpectSignIn == nil {
@@ -171,29 +186,29 @@ func accountUpdateTool(a AccountStatusSetter, t Team) mcptool.Tool {
 			if in.Status == auth.AccountDisabled {
 				shutOut = append(shutOut, in.ID)
 			}
-			left := leavesWithoutOwner(ctx, t, actor, shutOut...)
+			left, off := leavesWithoutOwner(ctx, t, actor, shutOut...), stopsDestinations(ctx, d, shutOut...)
 			applied, err := runSteps(ctx, accountUpdateSteps(a, t, actor, in))
 			if err != nil {
 				return nil, err
 			}
-			return accountUpdateResult{Applied: applied, Account: readAccount(ctx, t, actor, in.ID), ownersLeft: left}, nil
+			return accountUpdateResult{Applied: applied, Account: readAccount(ctx, t, actor, in.ID), ownersLeft: left, destinationsOff: off}, nil
 		})
 }
 
-func accountDeleteTool(a AccountStatusSetter, t Team) mcptool.Tool {
+func accountDeleteTool(a AccountStatusSetter, t Team, d AccountDestinations) mcptool.Tool {
 	return mcptool.New("account_delete", "Remove account",
 		"Removes an account: it can't sign in, its credentials and workspace memberships are deleted, "+
 			"and its computers are disconnected, while what it wrote stays. It stays listed as "+
 			"removed; account_update with status active restores it, without the deleted access. Needs accounts:delete "+
-			"in any workspace; the last active Owner cannot be removed. Returns without_owner, as account_update does.",
+			"in any workspace; the last active Owner cannot be removed. Returns without_owner and destinations_off.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in accountDeleteIn) (any, error) {
 			actor := accountActor(ctx)
-			left := leavesWithoutOwner(ctx, t, actor, in.ID)
+			left, off := leavesWithoutOwner(ctx, t, actor, in.ID), stopsDestinations(ctx, d, in.ID)
 			if err := a.RemoveAccount(ctx, actor, in.ID); err != nil {
 				return nil, err
 			}
-			return accountDeleteResult{Deleted: mcptool.Gone(in.ID), ownersLeft: left}, nil
+			return accountDeleteResult{Deleted: mcptool.Gone(in.ID), ownersLeft: left, destinationsOff: off}, nil
 		})
 }
 
@@ -211,6 +226,24 @@ func leavesWithoutOwner(ctx context.Context, t Team, actor string, accountIDs ..
 	}
 	if len(all.Workspaces)+all.Others > 0 {
 		out.WithoutOwner = &all
+	}
+	return out
+}
+
+// stopsDestinations is read before the change switches them off; a failed read never stops shutting an account out.
+func stopsDestinations(ctx context.Context, d AccountDestinations, accountIDs ...string) destinationsOff {
+	var out destinationsOff
+	all := workspace.StoppingDestinations{Destinations: []workspace.OwnedDestination{}}
+	for _, id := range accountIDs {
+		off, err := d.StoppingWith(ctx, id)
+		if err != nil {
+			out.DestinationsOffUnchecked = true
+			continue
+		}
+		all.Destinations, all.Others = append(all.Destinations, off.Destinations...), all.Others+off.Others
+	}
+	if len(all.Destinations)+all.Others > 0 {
+		out.DestinationsOff = &all
 	}
 	return out
 }

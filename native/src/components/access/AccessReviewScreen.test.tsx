@@ -81,7 +81,7 @@ test("Disable asks with the web's words and sends nothing until confirmed", asyn
 
   await user.press(await screen.findByRole("button", { name: "Disable" }));
   expect(await screen.findByText("Disable account?")).toBeTruthy();
-  expect(screen.getByText("Alice Example will lose sign-in but keep their workspace access, and their computers are disconnected. This leaves Globex without an active Owner.")).toBeTruthy();
+  expect(screen.getByText("Alice Example will lose sign-in but keep their workspace access. Their computers are disconnected and their yes to run goals' pieces ends. This leaves Globex without an active Owner.")).toBeTruthy();
   await user.press(screen.getByRole("button", { name: "Cancel" }));
   expect(api.patch).not.toHaveBeenCalled();
 

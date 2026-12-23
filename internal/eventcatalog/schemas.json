@@ -9295,6 +9295,10 @@
       "removed": {
         "type": "boolean",
         "description": "True when it was deleted."
+      },
+      "owner_closed": {
+        "type": "boolean",
+        "description": "True when it was switched off because the account that set it up was disabled or removed."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

@@ -427,6 +427,7 @@ GET /api/memories/{id}/versions/{version} tool memory_get
 POST /api/memories/{id}/versions/{version}/restore tool memory_update
 POST /api/mentions/resolve legacy
 GET /api/mentions/search tool mention_search
+GET /api/notification-destinations tool account_update
 DELETE /api/notification-destinations/{id} legacy
 PATCH /api/notification-destinations/{id} session UpdateDestination takes identity.OwnDevice
 GET /api/notification-destinations/{id}/deliveries tool notification_list

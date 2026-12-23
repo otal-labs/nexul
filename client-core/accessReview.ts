@@ -99,19 +99,39 @@ export const ownerNote = (left: WithoutOwner | undefined): string => {
   return names.length === 0 ? "" : ` This leaves ${listed(names)} without an active Owner.`;
 };
 
+// The notification destinations that stop with an account: those the viewer may read, and how many more.
+// GET /api/notification-destinations?owner_id=.
+export interface StoppingDestinations {
+  destinations: { id: string; name: string; workspace_id: string; workspace_name: string }[];
+  others: number;
+}
+
+export const stoppingDestinationsPath = (userId: string) => `/api/notification-destinations?owner_id=${encodeURIComponent(userId)}`;
+
+// The sentence a question ends with when closing the account stops destinations a team may rely on; "unread" when it
+// could not be read, undefined where nobody asked.
+export const destinationsNote = (stopping: StoppingDestinations | "unread" | undefined): string => {
+  if (!stopping) return "";
+  if (stopping === "unread") return " Couldn't check which notification destinations this stops.";
+  const names = stopping.destinations.map((d) => `${d.name} (${d.workspace_name})`);
+  const others = stopping.others > 0 ? [`${stopping.others} you can't see`] : [];
+  const all = [...names, ...others];
+  return all.length === 0 ? "" : ` ${all.length === 1 && stopping.others < 2 ? "This notification destination stops" : "These notification destinations stop"}: ${listed(all)}.`;
+};
+
 // What each account action asks before it runs, word for word on the web and the phone; left is undefined when it could
 // not be read.
-export const accountConfirm = (action: AccountAction, name: string, workspaces: number, left?: WithoutOwner): AccountConfirm => {
+export const accountConfirm = (action: AccountAction, name: string, workspaces: number, left?: WithoutOwner, stopping?: StoppingDestinations | "unread"): AccountConfirm => {
   const asked = accountQuestion(action, name, workspaces);
-  return leavesOwners(action) ? { ...asked, message: asked.message + ownerNote(left) } : asked;
+  return leavesOwners(action) ? { ...asked, message: asked.message + destinationsNote(stopping) + ownerNote(left) } : asked;
 };
 
 const accountQuestion = (action: AccountAction, name: string, workspaces: number): AccountConfirm => {
   switch (action) {
     case "disable":
-      return statusChange(action, name, "lose sign-in but keep their workspace access, and their computers are disconnected", true);
+      return statusChange(action, name, "lose sign-in but keep their workspace access. Their computers are disconnected and their yes to run goals' pieces ends", true);
     case "reactivate":
-      return statusChange(action, name, "be able to sign in again. The computers disconnected when the account was disabled stay disconnected", false);
+      return statusChange(action, name, "be able to sign in again. Their computers stay disconnected, their notification destinations stay off, and they agree to run goals' pieces again themselves", false);
     case "restore":
       return statusChange(action, name, "be able to sign in again, with no workspace access until you add it", false);
     case "remove":

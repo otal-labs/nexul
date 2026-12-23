@@ -76,9 +76,14 @@ describe.each([
   });
 });
 
+const stopping = (url: string) =>
+  url === "/api/notification-destinations?owner_id=u-bob"
+    ? Promise.resolve({ data: { destinations: [{ id: "d-1", name: "#ops", workspace_id: "w-1", workspace_name: "Acme" }], others: 0 } })
+    : undefined;
+
 it("Remove account confirms with the destructive button, as Disable does", async () => {
   const owner = asOwner();
-  mocks.get.mockImplementation((url: string) => (url.endsWith("/without-owner") ? Promise.resolve({ data: { workspaces: [], others: 0 } }) : owner(url)));
+  mocks.get.mockImplementation((url: string) => (url.endsWith("/without-owner") ? Promise.resolve({ data: { workspaces: [], others: 0 } }) : stopping(url) ?? owner(url)));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ContextAwareConfirmation.ConfirmationRoot />
@@ -98,7 +103,7 @@ it.each([
   { what: "still asks when that can't be read", answer: () => Promise.reject(new Error("offline")), says: "Couldn't check whether this leaves a workspace without an active Owner." },
 ])("Disable $what", async ({ answer, says }) => {
   const owner = asOwner();
-  mocks.get.mockImplementation((url: string) => (url === "/api/team/u-bob/without-owner" ? answer() : owner(url)));
+  mocks.get.mockImplementation((url: string) => (url === "/api/team/u-bob/without-owner" ? answer() : stopping(url) ?? owner(url)));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ContextAwareConfirmation.ConfirmationRoot />
@@ -110,5 +115,6 @@ it.each([
 
   const dialog = within(await screen.findByRole("dialog"));
   expect(dialog.getByText(new RegExp(says.replace(".", "\\.")))).toBeInTheDocument();
+  expect(dialog.getByText(/This notification destination stops: #ops \(Acme\)\./)).toBeInTheDocument();
   expect(dialog.getByRole("button", { name: "Disable" })).toBeEnabled();
 });

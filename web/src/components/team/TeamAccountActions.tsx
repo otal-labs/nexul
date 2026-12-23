@@ -4,7 +4,7 @@ import { accountConfirm, leavesOwners, type AccountAction } from "@nexul/client-
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
-import { useReadWithoutOwner, useRemoveAccount, useUpdateAccountStatus } from "@/hooks/TeamHooks";
+import { useReadStoppingDestinations, useReadWithoutOwner, useRemoveAccount, useUpdateAccountStatus } from "@/hooks/TeamHooks";
 import type { TeamPerson } from "@/models/Team";
 import { personName } from "@/utils/TeamUtility";
 
@@ -17,15 +17,20 @@ export const TeamAccountActions = ({ person }: { person: AccountPerson }) => {
   const update = useUpdateAccountStatus();
   const remove = useRemoveAccount();
   const withoutOwner = useReadWithoutOwner();
+  const stopping = useReadStoppingDestinations();
   const { open: confirm } = useConfirmationDialog();
-  const busy = update.isPending || remove.isPending || withoutOwner.isPending;
+  const busy = update.isPending || remove.isPending || withoutOwner.isPending || stopping.isPending;
   const name = personName(person);
 
   // The question each action asks is shared with the phone, so both confirm in the same words.
   // A failed read never blocks the action: the question says it could not check.
   const ask = async (action: AccountAction) => {
-    const left = leavesOwners(action) ? await withoutOwner.mutateAsync(person.id).catch(() => undefined) : undefined;
-    return confirm(accountConfirm(action, name, person.workspaces.length, left));
+    if (!leavesOwners(action)) return confirm(accountConfirm(action, name, person.workspaces.length));
+    const [left, stops] = await Promise.all([
+      withoutOwner.mutateAsync(person.id).catch(() => undefined),
+      stopping.mutateAsync(person.id).catch(() => "unread" as const),
+    ]);
+    return confirm(accountConfirm(action, name, person.workspaces.length, left, stops));
   };
 
   const setStatus = async (status: "active" | "disabled", action: AccountAction) => {

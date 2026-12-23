@@ -197,7 +197,10 @@ type DestinationStore interface {
 	UpdateDestination(ctx context.Context, id string, change func(*Destination), evts ...eventbus.OutboxEvent) (*Destination, error)
 	// DeleteDestination removes it with its queue; ErrNotFound when it is gone.
 	DeleteDestination(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
+	// GetDestination reads one as it works: its owner's account closed, it is off.
 	GetDestination(ctx context.Context, id string) (*Destination, error)
+	// DestinationsOf is the destinations switched on that ownerID set up, in the workspaces in use.
+	DestinationsOf(ctx context.Context, ownerID string) ([]OwnedDestination, error)
 	// ListDestinations is a workspace's destinations in the order they were added, each with its last send.
 	ListDestinations(ctx context.Context, workspaceID string) ([]*Destination, error)
 	// DestinationsFor is the enabled destinations of a workspace subscribed to event in projectID, or in every project.

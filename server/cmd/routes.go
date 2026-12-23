@@ -751,6 +751,7 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("PUT", "/api/workspaces/{workspaceID}/mcp-servers/plays/{playID}", "Replace the outside MCP servers a play's runs may use (plays:write on the play, on your own device)", "plays")
 	spec.Register("GET", "/api/workspaces/{workspaceID}/notification-destinations", "List a workspace's notification destinations, each with its last delivery, never its URL or secret (destinations:read)", "notifications")
 	spec.Register("POST", "/api/workspaces/{workspaceID}/notification-destinations", "Add a Slack, Discord or signed webhook destination for chosen events (destinations:write); a webhook's server-made signing secret is returned once as new_secret", "notifications")
+	spec.Register("GET", "/api/notification-destinations", "The notification destinations that stop when the account owner_id is disabled or removed: by name where you may read them, the rest counted (accounts:write, accounts:delete or sign_ins:move)", "notifications")
 	spec.Register("PATCH", "/api/notification-destinations/{id}", "Change a destination's name, URL, events, project or enabled (destinations:write)", "notifications")
 	spec.Register("DELETE", "/api/notification-destinations/{id}", "Delete a destination with its delivery log (destinations:write)", "notifications")
 	spec.Register("POST", "/api/notification-destinations/{id}/test", "Send a destination a test message now and return the result (destinations:write)", "notifications")

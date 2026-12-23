@@ -334,7 +334,7 @@ func (r *SSORepo) MoveSignIn(ctx context.Context, fromID, toID, actorID string) 
 				if err != nil {
 					return fmt.Errorf("disable account %s: %w", fromID, err)
 				}
-				return nil
+				return endWhatActsForAccount(ctx, tx, q, fromID, time.Now().UTC())
 			})
 			if err != nil {
 				return err

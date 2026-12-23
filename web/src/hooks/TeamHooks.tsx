@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { withoutOwnerPath, type WithoutOwner } from "@nexul/client-core/accessReview";
+import { stoppingDestinationsPath, withoutOwnerPath, type StoppingDestinations, type WithoutOwner } from "@nexul/client-core/accessReview";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
@@ -43,6 +43,9 @@ const useTeamMutation = <TInput,>(request: (input: TInput) => Promise<unknown>, 
 // Read when the question opens rather than cached, so it names what is true then.
 export const useReadWithoutOwner = () =>
   useMutation({ mutationFn: async (userId: string) => (await api.get<WithoutOwner>(withoutOwnerPath(userId))).data });
+
+export const useReadStoppingDestinations = () =>
+  useMutation({ mutationFn: async (userId: string) => (await api.get<StoppingDestinations>(stoppingDestinationsPath(userId))).data });
 
 const memberPath = (workspaceId: string, userId: string) =>
   `/api/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(userId)}`;
