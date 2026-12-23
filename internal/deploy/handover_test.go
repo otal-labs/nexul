@@ -241,6 +241,21 @@ func TestSendPages_EndsARequestNobodyAnsweredWhenItsWeekBegins(t *testing.T) {
 	assert.Zero(t, rows)
 }
 
+func TestSendPages_ARequestThatCannotBeEndedHoldsBackNoPage(t *testing.T) {
+	f := newHandoverFixture(t)
+	next := thisWeek.AddDate(0, 0, 7)
+	f.offer(t, "bob", next, "carol")
+	f.now = next
+	f.down(t, "o-1", "api")
+	f.exec(t, `CREATE TRIGGER stuck BEFORE UPDATE ON on_call_handovers BEGIN SELECT RAISE(ABORT, 'stuck'); END`)
+	pages := events[deploy.OnCallPagedEvent](t, f, deploy.TopicOnCallPaged, func() {
+		_, err := f.svc.SendPages(t.Context())
+		require.ErrorIs(t, err, apperrs.ErrConflict, "the loop still logs it and tries again")
+	})
+	require.Len(t, pages, 1)
+	assert.Equal(t, "bob", pages[0].UserID)
+}
+
 func TestHandleRotaChanged_SettlesWeeksOfWhoIsOffTheRotation(t *testing.T) {
 	next := thisWeek.AddDate(0, 0, 7)
 	t.Run("whoever took a week left", func(t *testing.T) {
