@@ -1175,11 +1175,6 @@ func (s *Service) DeleteStack(ctx context.Context, id string) error {
 	for i, svc := range services {
 		serviceIDs[i] = svc.ID
 	}
-	if s.exposures != nil {
-		if err := s.exposures.RemoveExposures(ctx, stack, services); err != nil {
-			return fmt.Errorf("remove exposures for stack %s: %w", stack.Name, err)
-		}
-	}
 	var payload any = StackDeletedEvent{
 		ID: stack.ID, Name: stack.Name, ServiceIDs: serviceIDs, ProjectID: stack.ProjectID,
 		Machine: stack.Machine, Slug: stack.Slug, Strategy: stack.Strategy, Managed: stack.Managed,
@@ -1195,6 +1190,14 @@ func (s *Service) DeleteStack(ctx context.Context, id string) error {
 	if s.jobs != nil {
 		if jobRuns, err = s.jobs.RunningOf(ctx, id); err != nil {
 			return err
+		}
+	}
+	// Once its hostnames are released the stack goes too, whether or not whoever asked still waits; last, so that none is
+	// given to it in between.
+	ctx = context.WithoutCancel(ctx)
+	if s.exposures != nil {
+		if err := s.exposures.RemoveExposures(ctx, stack, services); err != nil {
+			return fmt.Errorf("remove exposures for stack %s: %w", stack.Name, err)
 		}
 	}
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicStackDeleted, Payload: payload}

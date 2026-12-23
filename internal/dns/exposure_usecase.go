@@ -1,6 +1,7 @@
 package dns
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -49,8 +51,14 @@ func (s *Service) CreateExposure(ctx context.Context, in CreateExposureInput) (*
 	if err != nil || saved != nil {
 		return saved, err
 	}
+	// From here on a caller who leaves would leave a public route at the provider that no exposure lists.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), exposeWait)
+	defer cancel()
 	return s.createExposure(ctx, in, target, hostname)
 }
+
+// exposeWait bounds what a create does at the provider, and the gateway it may set up first.
+const exposeWait = 2 * time.Minute
 
 // createExposure makes a new exposure for a hostname nothing holds yet; the caller holds the provider slot.
 func (s *Service) createExposure(ctx context.Context, in CreateExposureInput, target *ExposureTarget, hostname string) (*Exposure, error) {
@@ -101,8 +109,8 @@ func (s *Service) createExposure(ctx context.Context, in CreateExposureInput, ta
 	if err := s.saveNewExposure(ctx, e, evt); err != nil {
 		return nil, err
 	}
-	// The provider was asked since the check, and the copy may have been closed meanwhile.
-	if err := s.refuseOpenTunnel(ctx, g, target); err != nil {
+	// The provider was asked since the check, and the copy may have been closed, or its stack deleted, meanwhile.
+	if err := cmp.Or(s.refuseOpenTunnel(ctx, g, target), s.refuseDeleted(ctx, target)); err != nil {
 		how := exposureRemoval{keepRecord: rec.reused}
 		if e.Trial != nil {
 			how.trialID, how.prevRoute = e.Trial.ID, e.Trial.PrevRoute
@@ -134,6 +142,15 @@ func (s *Service) refuseOpenTunnel(ctx context.Context, g *Gateway, target *Expo
 	}
 	if closed {
 		return fmt.Errorf("%w: %s asks for a Nexul sign-in, and a tunnel gateway would send visitors past it; use a proxy gateway", apperrs.ErrInvalid, target.Name)
+	}
+	return nil
+}
+
+// refuseDeleted is not found once the target's stack is gone; any other answer leaves the exposure to its stack's delete.
+func (s *Service) refuseDeleted(ctx context.Context, target *ExposureTarget) error {
+	_, err := s.containers.ContainerByStackID(ctx, target.StackID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return fmt.Errorf("%w: the stack of %s was deleted meanwhile", apperrs.ErrNotFound, target.Name)
 	}
 	return nil
 }
@@ -934,19 +951,26 @@ func (s *Service) deleteExposureRow(ctx context.Context, exposureID, trialID str
 	return s.repo.DeleteExposure(ctx, exposureID, evt)
 }
 
-// DeleteExposuresForStack releases every hostname a stack holds before the stack itself is torn down. One that someone has
-// routed to something else since stays up.
+// DeleteExposuresForStack releases every hostname a stack holds before the stack itself is torn down, also one it is given
+// while the provider is asked. One that someone has routed to something else since stays up.
 func (s *Service) DeleteExposuresForStack(ctx context.Context, stackID string, containers []string) error {
-	exps, err := s.StackExposures(ctx, stackID)
-	if err != nil {
-		return err
-	}
-	for _, e := range exps {
-		if err := s.deleteExposure(ctx, e.ID, exposureRemoval{forStack: true, stackContainers: containers}); err != nil {
-			return fmt.Errorf("release hostname %s: %w", e.Hostname, err)
+	released := map[string]bool{}
+	for {
+		exps, err := s.StackExposures(ctx, stackID)
+		if err != nil {
+			return err
+		}
+		exps = slices.DeleteFunc(exps, func(e *Exposure) bool { return released[e.ID] })
+		if len(exps) == 0 {
+			return nil
+		}
+		for _, e := range exps {
+			if err := s.deleteExposure(ctx, e.ID, exposureRemoval{forStack: true, stackContainers: containers}); err != nil {
+				return fmt.Errorf("release hostname %s: %w", e.Hostname, err)
+			}
+			released[e.ID] = true
 		}
 	}
-	return nil
 }
 
 func (s *Service) exposureEvent(ev ExposureChangedEvent) eventbus.OutboxEvent {

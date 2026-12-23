@@ -106,15 +106,18 @@ func (s *Service) applyBranchDeployRule(ctx context.Context, base *Stack, rule B
 		}
 		target = derived
 	}
-	if err := s.deployBranchTarget(ctx, target, base, p); err != nil {
-		return err
+	err := s.deployBranchTarget(ctx, target, base, p)
+	if err == nil && rule.HostnameTemplate != "" {
+		err = s.ensureBranchExposure(ctx, base, target, rule, p.Branch)
 	}
-	if rule.HostnameTemplate != "" {
-		if err := s.ensureBranchExposure(ctx, base, target, rule, p.Branch); err != nil {
-			return err
-		}
+	if err == nil {
+		return nil
 	}
-	return nil
+	// Its branch was deleted meanwhile: the push delivered again would make the copy again, which nothing then removes.
+	if _, gone := s.stacks.GetByID(ctx, target.ID); errors.Is(gone, apperrs.ErrNotFound) {
+		return nil
+	}
+	return err
 }
 
 // upsertBranchDeployment creates or refreshes the derived clone, nil when its base has been deleted since the push read it;

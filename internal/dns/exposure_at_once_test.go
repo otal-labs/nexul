@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
 // meanwhile runs once, beside the first call that gets to it, which goes on when it is done or has had long enough to be if
@@ -37,6 +38,11 @@ type tunnelsMeanwhile struct {
 func (p tunnelsMeanwhile) RouteTunnelHostname(ctx context.Context, tunnelID string, route TunnelRoute) error {
 	p.pass()
 	return p.fakeTunnelProvider.RouteTunnelHostname(ctx, tunnelID, route)
+}
+
+func (p tunnelsMeanwhile) RemoveTunnelHostname(ctx context.Context, tunnelID, hostname string) error {
+	p.pass()
+	return p.fakeTunnelProvider.RemoveTunnelHostname(ctx, tunnelID, hostname)
 }
 
 type deploysMeanwhile struct {
@@ -109,4 +115,73 @@ func TestCreateGateway_OneNetworkTwiceAtOnce_DeploysOne(t *testing.T) {
 	require.NoError(t, create())
 	require.ErrorIs(t, <-second, apperrs.ErrConflict)
 	assert.Len(t, deploys.calls, 1)
+}
+
+// Left behind, the hostname would lead to the next stack of that name, with nothing in Nexul that lists it.
+func TestCreateExposure_ItsStackDeletedMeanwhile_LeavesNothing(t *testing.T) {
+	t.Parallel()
+	s, repo, tunnels, _, _ := newAgentOnlyFixture(t)
+	containers := s.containers.(*fakeContainerLookup)
+	s.tunnel = tunnelsMeanwhile{tunnels, &meanwhile{func() {
+		containers.mu.Lock()
+		defer containers.mu.Unlock()
+		delete(containers.byID, "c-whoami")
+		delete(containers.byStackID, "s-whoami")
+	}}}
+	_, err := s.CreateExposure(t.Context(), whoamiExposure)
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	exps, err := repo.ListExposures(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, exps)
+	routes, err := tunnels.ListTunnelHostnames(t.Context(), "t1")
+	require.NoError(t, err)
+	assert.Empty(t, routes)
+	records, err := s.provider.ListRecords(t.Context(), "z1")
+	require.NoError(t, err)
+	assert.Empty(t, records)
+}
+
+// goneRepo saves nothing for a request that is over, as the database does.
+type goneRepo struct{ *fakeRepo }
+
+func (r goneRepo) SaveExposure(ctx context.Context, e Exposure, evts ...eventbus.OutboxEvent) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return r.fakeRepo.SaveExposure(ctx, e, evts...)
+}
+
+func TestCreateExposure_CallerGoneWhileTheProviderAnswers_IsSaved(t *testing.T) {
+	t.Parallel()
+	s, repo, tunnels, _, _ := newAgentOnlyFixture(t)
+	s.repo = goneRepo{repo}
+	ctx, leave := context.WithCancel(t.Context())
+	s.tunnel = tunnelsMeanwhile{tunnels, &meanwhile{leave}}
+	_, err := s.CreateExposure(ctx, whoamiExposure)
+	require.NoError(t, err)
+	exps, err := repo.ListExposures(t.Context())
+	require.NoError(t, err)
+	assert.Len(t, exps, 1, "the hostname is public now, so it is listed")
+}
+
+func TestDeleteExposuresForStack_OneAddedMeanwhile_GoesToo(t *testing.T) {
+	t.Parallel()
+	s, repo, tunnels, _, _ := newAgentOnlyFixture(t)
+	first, err := s.CreateExposure(t.Context(), whoamiExposure)
+	require.NoError(t, err)
+	repo.stackExposures = map[string][]string{"s-whoami": {first.ID}}
+	s.tunnel = tunnelsMeanwhile{tunnels, &meanwhile{func() {
+		other := whoamiExposure
+		other.Hostname = "late.example.com"
+		late, err := s.CreateExposure(t.Context(), other)
+		if assert.NoError(t, err) {
+			repo.mu.Lock()
+			defer repo.mu.Unlock()
+			repo.stackExposures["s-whoami"] = []string{first.ID, late.ID}
+		}
+	}}}
+	require.NoError(t, s.DeleteExposuresForStack(t.Context(), "s-whoami", []string{"whoami-app"}))
+	exps, err := repo.ListExposures(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, exps)
 }

@@ -92,7 +92,10 @@ func (w *world) ContainerByStackName(ctx context.Context, _, _ string) (*dns.Exp
 	return w.ContainerByID(ctx, "")
 }
 
-func (*world) ContainerByStackID(context.Context, string) (*dns.ExposureTarget, error) {
+func (w *world) ContainerByStackID(ctx context.Context, stackID string) (*dns.ExposureTarget, error) {
+	if stackID == "stack-app" {
+		return w.ContainerByID(ctx, "c-app")
+	}
 	return nil, apperrs.ErrNotFound
 }
 

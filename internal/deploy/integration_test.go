@@ -229,6 +229,30 @@ func TestIntegration_RollbackAndStackEvents(t *testing.T) {
 	assert.True(t, topics[deploy.TopicStackDeleted], "stack.deleted (service.deleted) written via the outbox")
 }
 
+// leavingExposures is somebody who closes the page while the provider releases the deleted stack's hostnames.
+type leavingExposures struct {
+	deploy.ExposureManager
+	leave func()
+}
+
+func (l leavingExposures) RemoveExposures(context.Context, *deploy.Stack, []*deploy.Container) error {
+	l.leave()
+	return nil
+}
+
+func TestIntegration_DeleteStack_CallerGoneMeanwhile_DeletesItAllTheSame(t *testing.T) {
+	t.Parallel()
+	store := openStore(t)
+	svc := newService(t, store)
+	seedStack(t, store)
+	ctx, leave := context.WithCancel(t.Context())
+	svc.SetExposureManager(leavingExposures{leave: leave})
+
+	require.NoError(t, svc.DeleteStack(ctx, "svc-1"), "its hostnames are gone already")
+	_, err := store.Stacks.GetByID(t.Context(), "svc-1")
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+}
+
 // TestIntegration_DeployRequestedEnvNeverOnTheWire is ticket 14's end-to-end
 // guard: a secret in a stack's Env must not appear in the outbox row's raw
 // bytes — the exact payload every bus subscriber (automation, webhooks-out,
