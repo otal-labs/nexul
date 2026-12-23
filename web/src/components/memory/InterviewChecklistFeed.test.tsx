@@ -92,6 +92,22 @@ describe("an answer half typed", () => {
   });
 });
 
+describe("an answer sent as its page is left", () => {
+  it("leaves no draft behind once the server has it", async () => {
+    const user = userEvent.setup();
+    let answered: (value: unknown) => void = () => {};
+    mocks.put.mockImplementation(() => new Promise((resolve) => { answered = resolve; }));
+    const view = renderFeed([], [], [{ text: "What is this project?", hint: "", multi_select: false, options: [] }]);
+    await user.type(screen.getByRole("textbox", { name: "Your answer" }), "A shoe shop");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    view.unmount();
+    expect(Object.keys(useChatDraftStore.getState().drafts)).toHaveLength(1);
+
+    answered({ data: { id: "a-new", answered_at: "" } });
+    await waitFor(() => expect(useChatDraftStore.getState().drafts).toEqual({}));
+  });
+});
+
 describe("InterviewChecklistFeed with drafts", () => {
   it("opens a drafted question on the draft, with a link to each source it came from, and Keep draft confirms it", async () => {
     const user = userEvent.setup();

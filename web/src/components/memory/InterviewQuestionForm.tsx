@@ -47,12 +47,14 @@ export const InterviewQuestionForm = ({ row, projectId, progress, prevKey, nextK
       text: value?.text ?? "",
       skip: value === null,
     };
-    save.mutate(input, {
-      onSuccess: () => {
+    // Not mutate's own onSuccess, which is dropped once the form is gone: the saved answer would come back as a draft.
+    void save.mutateAsync(input).then(
+      () => {
         setKept(draftKey, "");
         onMove(nextKey);
       },
-    });
+      () => undefined,
+    );
   };
 
   return (
