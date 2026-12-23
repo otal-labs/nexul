@@ -145,7 +145,7 @@ func (s *Service) heldOnAnyArea(ctx context.Context, userID string, action permi
 }
 
 // heldEverywhere is whether userID holds action on every area listing it, or from the roles alone when none does, and a
-// machine's action on every machine a rule reaches them on too.
+// machine's action only while no machine denies them it, or See.
 func (s *Service) heldEverywhere(ctx context.Context, userID string, action permissions.Action) (bool, error) {
 	for _, area := range s.areasOf(action) {
 		held, err := s.HoldsArea(ctx, userID, area, action)
@@ -156,16 +156,33 @@ func (s *Service) heldEverywhere(ctx context.Context, userID string, action perm
 	if !slices.Contains(permissions.MachineActions, action) {
 		return true, nil
 	}
-	rules, err := s.machineRules(ctx, userID)
+	denied, err := s.deniedOnAMachine(ctx, userID, action)
+	return err == nil && !denied, err
+}
+
+// deniedOnAMachine is whether the rules reaching userID deny them action, or See, on some machine. One they can't see
+// because no rule lets them is no Deny.
+func (s *Service) deniedOnAMachine(ctx context.Context, userID string, action permissions.Action) (bool, error) {
+	_, owner, err := s.instanceOwnerSource(ctx, userID)
+	if err != nil || owner {
+		return false, err
+	}
+	roleIDs, _, err := s.rolesAcross(ctx, userID)
 	if err != nil {
 		return false, err
 	}
-	for id := range rules {
-		if !s.holdsOnMachine(ctx, userID, id, action) {
-			return false, nil
+	machines, err := s.machineRules(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	for _, rules := range machines {
+		sees, _ := applyRules(true, Source{}, rules, roleIDs, permissions.MachinesSee)
+		holds, _ := applyRules(true, Source{}, rules, roleIDs, action)
+		if !sees || !holds {
+			return true, nil
 		}
 	}
-	return true, nil
+	return false, nil
 }
 
 // areasOf is the areas listing action, or the empty area, which answers from the roles alone, when none does.

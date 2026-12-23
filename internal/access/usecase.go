@@ -350,9 +350,9 @@ func (s *Service) WorkspacePermissions(ctx context.Context, userID, workspaceID 
 	return s.layers(ctx, userID, workspaceID, "").actions(true)
 }
 
-// GrantablePermissions is WorkspacePermissions less the instance-area actions userID does not hold on every area and
-// every machine a rule reaches them on: an Owner holds every action in their own workspace, but a role carrying an instance area's opens
-// it wherever its holder may go, so putting it on one or giving it takes a Deny nowhere (ADR 0151).
+// GrantablePermissions is WorkspacePermissions less the instance-area actions userID does not hold on every area, or
+// that a machine denies them: an Owner holds every action in their own workspace, but a role carrying an instance area's
+// opens it wherever its holder may go, so putting it on one or giving it takes a Deny nowhere (ADR 0151).
 func (s *Service) GrantablePermissions(ctx context.Context, userID, workspaceID string) []string {
 	ctx = s.memoized(ctx)
 	all := s.WorkspacePermissions(ctx, userID, workspaceID)

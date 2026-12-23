@@ -65,3 +65,40 @@ func TestRoles_ADenyOnAMachineOrAnArea_HoldsForWhatTheDeniedPersonGives(t *testi
 		})
 	}
 }
+
+// A machine the giver can't see stops them only by denying See or the action itself: a tick left without See, whatever it
+// says about another action, does not. The refusal says a machine may be the reason and never which.
+func TestRoles_AMachineTheGiverCannotSee_CountsOnlyByItsDeny(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		action  permissions.Action
+		state   string
+		refused bool
+	}{
+		{"a Deny on Run commands", permissions.MachinesShell, access.StateDeny, false},
+		{"an Allow on Deploy to", permissions.MachinesDeploy, access.StateAllow, false},
+		{"a Deny on Deploy to", permissions.MachinesDeploy, access.StateDeny, true},
+		{"a Deny on See", permissions.MachinesSee, access.StateDeny, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newPermFixture(t)
+			ctx, now := t.Context(), time.Now()
+			require.NoError(t, f.store.Roles.Create(ctx, &roles.Role{ID: "role-ops", WorkspaceID: wsDefault, Name: "Ops", Permissions: grant("members:write", "machines:deploy"), CreatedAt: now, UpdatedAt: now}))
+			withMachineM1(t, f)
+			s := f.svc.tenancySvc
+			require.NoError(t, s.UpdateMemberRoles(as(uOwner), uOwner, wsDefault, uManager, []string{"role-ops"}, nil))
+			require.NoError(t, f.svc.accessSvc.SetRules(as(uOwner), uOwner, "machine", []string{machineM1}, access.Targets{RoleIDs: []string{"role-ops"}}, []permissions.Action{tc.action}, tc.state))
+
+			err := s.UpdateMemberRoles(as(uManager), uManager, wsDefault, uPlain, []string{"role-ops"}, nil)
+			if !tc.refused {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorIs(t, err, apperrs.ErrForbidden)
+			require.ErrorContains(t, err, "one you can't see included")
+			require.NotContains(t, err.Error(), machineM1)
+		})
+	}
+}
