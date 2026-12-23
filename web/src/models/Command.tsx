@@ -1,5 +1,7 @@
 import type { ComponentType } from "react";
 
+import { CLOSE_IN_MEANING, IN_TEXT } from "@nexul/client-core/search";
+
 export interface CommandItem {
   id: string;
   label: string;
@@ -26,7 +28,8 @@ export interface CommandGroup {
   quiet?: boolean;
 }
 
-export const IN_TEXT = "In text";
+// Groups that are no title match, so they come after every row that is, each under its own heading.
+const AFTER_TITLES = [IN_TEXT, CLOSE_IN_MEANING];
 const LEAD = 3;
 
 export const commandOptionId = (index: number) => `command-option-${index}`;
@@ -42,7 +45,7 @@ const rank = (item: CommandItem, words: string[]): number => {
 };
 
 // Browsing keeps the groups as they come. Typed: up to three local rows whose label leads with a typed word, the search's
-// title hits by kind, every other local row, then In text, so a row under In text is always a body match.
+// title hits by kind, every other local row, then In text and Close in meaning, so Enter never opens a guess ahead of a match.
 export const arrangeCommandGroups = (local: CommandGroup[], found: CommandGroup[], query: string): CommandGroup[] => {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [...found, ...local].filter((group) => group.items.length > 0);
@@ -53,12 +56,12 @@ export const arrangeCommandGroups = (local: CommandGroup[], found: CommandGroup[
     .sort((a, b) => b.score - a.score);
   const lead = ranked.filter((entry) => entry.score > 0).slice(0, LEAD);
   const rest = ranked.filter((entry) => !lead.includes(entry));
-  const inText = found.filter((group) => group.heading === IN_TEXT);
-  const titled = found.filter((group) => group.heading !== IN_TEXT).map((group) => ({ ...group, quiet: true }));
+  const after = found.filter((group) => AFTER_TITLES.includes(group.heading));
+  const titled = found.filter((group) => !AFTER_TITLES.includes(group.heading)).map((group) => ({ ...group, quiet: true }));
   return [
     { heading: "Top matches", items: lead.map((entry) => entry.item), quiet: true },
     ...titled,
     { heading: "Other matches", items: rest.map((entry) => entry.item), quiet: true },
-    ...inText,
+    ...after,
   ].filter((group) => group.items.length > 0);
 };
