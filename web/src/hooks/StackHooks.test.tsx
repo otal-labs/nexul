@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { stackFollower } from "@/hooks/StackHooks";
+import { stackDatabaseFollower } from "@/hooks/StackDatabaseHooks";
 import { stackJobFollower } from "@/hooks/StackJobHooks";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 
@@ -77,6 +78,17 @@ describe("the stack follower", () => {
     const client = seeded([[["getStackJobs", "s-1"], []], [["getStackJobs", "s-2"], []]]);
     await followFrame(stackJobFollower, "service.updated", { stack: { id: "s-1" } }, client);
     expect([isStale(client, ["getStackJobs", "s-1"]), isStale(client, ["getStackJobs", "s-2"])]).toEqual([true, false]);
+  });
+
+  it("rereads the jobs and the database of a stack that deployed, which name the machine it moved from until then", async () => {
+    const keys = ["s-1", "s-2"].flatMap((id) => [["getStackJobs", id], ["getStackDatabase", id]]);
+    const client = seeded(keys.map((key) => [key, {}]));
+    const deployed = (status: string) =>
+      Promise.all([stackJobFollower, stackDatabaseFollower].map((follower) => followFrame(follower, "deploy.updated", { id: "d-1", status, stack_id: "s-1" }, client)));
+    await deployed("building");
+    expect(keys.filter((key) => isStale(client, key))).toEqual([]);
+    await deployed("healthy");
+    expect(keys.filter((key) => isStale(client, key))).toEqual([["getStackJobs", "s-1"], ["getStackDatabase", "s-1"]]);
   });
 
   it("rereads the open page of a deleted stack, and no other stack's", async () => {

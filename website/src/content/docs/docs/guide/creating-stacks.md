@@ -155,6 +155,14 @@ Putting a stack on a machine takes **Deploy to** on that [machine](/docs/guide/r
 
 Taking someone off a machine stops their next deploy there. Deploys Nexul starts itself, after a push to a branch with a deploy rule, keep running. A stack on a machine you can't see still shows that machine's name, as plain text with no link.
 
+### Move a stack to another machine
+
+An agent moves one with `stack_update` and `machine`; the web app has no control for it. Nothing happens until the next deploy: the stack goes on running where it is, and its [jobs](/docs/guide/stack-jobs/) wait. That deploy builds or pulls its images on the new machine and starts it there.
+
+**The old copy keeps running.** Nexul doesn't stop or remove the containers on the machine the stack left, and deleting the stack later removes only those on the new one. Once the new copy works, remove the old one by hand: `docker rm -f <container>` on the old machine, or `docker compose -p <stack> down` for a compose stack. Until you do, both run, so a worker does its work twice.
+
+Volumes don't move either, and the stack's old images stay on the machine it left. For a database made from a template, [restore a backup](/docs/guide/databases/#when-the-stack-changes) on the new machine.
+
 ## Deleting a stack
 
 **Delete stack**, under **Settings → Danger zone**, removes the stack, its hostnames' routes and its services from Nexul, and keeps its deploy history. A hostname you have since routed to something else at Cloudflare keeps that route and its DNS record.

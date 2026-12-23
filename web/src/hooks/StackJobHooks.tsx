@@ -4,6 +4,7 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
+import type { DeployFrame } from "@/hooks/DeployHooks";
 import { followEach, type LiveFollower } from "@/lib/live";
 import type { JobInput, JobRun, StackJob } from "@/models/StackJob";
 
@@ -77,4 +78,5 @@ export const stackJobFollower: LiveFollower = {
   ...followEach(["runner.connected", "runner.disconnected"], (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getStackJobsKey] })),
   // They say why none runs while the stack waits for its first deploy on another machine.
   "service.updated": ({ stack }: { stack: { id: string } }, { client }) => client.invalidateQueries({ queryKey: [getStackJobsKey, stack.id] }),
+  "deploy.updated": ({ stack_id, status }: DeployFrame, { client }) => status === "healthy" && client.invalidateQueries({ queryKey: [getStackJobsKey, stack_id] }),
 };

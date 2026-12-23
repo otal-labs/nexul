@@ -41,7 +41,7 @@ Use SAML when your provider speaks nothing else. An instance holds one provider:
 
 SAML has no "email verified" flag. A signed assertion from your provider is taken as the provider vouching for the address in the email attribute, so a provider that lets people type their own email there lets them sign in as someone else here. The card says so beside the attribute.
 
-Matching is as in Who signs in below, with the provider's entity id and the person's NameID as their sign-in identity. A sign-in that sends no email, or a transient NameID, is refused and the sign-in page says single sign-on didn't work; the reason is in the server's log.
+Matching is as in Who signs in below, with the provider's entity id and the person's NameID as their sign-in identity. A sign-in that sends no email is refused, and the sign-in page says so. One with a transient NameID, or whose response doesn't check out, is refused too: the page says single sign-on didn't work, and the reason is in the server's log.
 
 ### Certificates
 

@@ -74,7 +74,7 @@ If you change the password, change it in the database, in the stack's environmen
 
 ## When the stack changes
 
-- **Moved to another machine**: Docker volumes don't move, so the database starts empty there. Backups made before the move can be restored on the new machine, from the bucket or from the old machine while it is connected.
+- **Moved to another machine**: Docker volumes don't move, so the database starts empty there. Backups made before the move can be restored on the new machine, from the bucket or from the old machine while it is connected. [The old database keeps running](/docs/guide/creating-stacks/#move-a-stack-to-another-machine) until you remove it.
 - **Deleted**: its backups stay for 30 days, and the confirmation says how many and where. Then they are removed.
 - **Given a repository**: backups go on, as long as the compose file keeps the service's name.
 
