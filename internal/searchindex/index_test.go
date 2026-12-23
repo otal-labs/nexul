@@ -286,6 +286,18 @@ func TestIndex_StopsGrowingAtItsLimits(t *testing.T) {
 	require.Eventually(t, func() bool { return w.count(t, "search_vectors WHERE item_id = 't-long'") == 1 }, 10*time.Second, 10*time.Millisecond)
 	assert.Equal(t, "Handbook\n\nshorter now", w.model.Sent()[0], "an edited item keeps its room ahead of the backlog")
 	require.Eventually(t, func() bool { return w.count(t, "search_vectors WHERE item_id = 't-new'") == 1 }, 10*time.Second, 10*time.Millisecond, "and what it no longer needs is free")
+
+	// Full again, and both edits below would like more room than their one vector had.
+	w.exec(t, `UPDATE search_vectors SET parts = ? - 5 WHERE item_id = 't-rest'`, searchindex.MaxParts)
+	for _, id := range []string{"t-long", "t-new"} {
+		w.exec(t, `UPDATE tickets SET body = ? WHERE id = ?`, strings.Repeat("invoice terms ", 10_000), id)
+	}
+	w.exec(t, `UPDATE search_index_queue SET due_at = 0`)
+	require.Eventually(t, func() bool { return w.count(t, "search_vectors") == 3 }, 10*time.Second, 10*time.Millisecond)
+	var parts int
+	require.NoError(t, w.db.QueryRowContext(t.Context(), "SELECT SUM(parts) FROM search_vectors").Scan(&parts))
+	assert.Equal(t, searchindex.MaxParts, parts, "an edited item grows into what is left and no further")
+	assert.Zero(t, w.count(t, "search_vectors WHERE item_id <> 't-rest' AND length(vector) <> parts * 20"))
 	assert.Equal(t, 50_000, searchindex.MaxParts, "measure a search again before raising it (ADR 0550)")
 }
 

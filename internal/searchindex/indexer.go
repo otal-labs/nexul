@@ -71,7 +71,7 @@ func (s *Service) pass(ctx context.Context) time.Duration {
 		return s.untilDue(ctx, c.full())
 	}
 	start := s.now()
-	if err := s.send(ctx, st, items); err != nil {
+	if err := s.send(ctx, st, c.fitted(items)); err != nil {
 		return s.failed(ctx, st, err)
 	}
 	s.idx.fails = 0

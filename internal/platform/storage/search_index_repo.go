@@ -134,7 +134,7 @@ func (r *SearchIndexRepo) Due(ctx context.Context, now time.Time, full bool, lim
 	out := make([]searchindex.Item, len(rows))
 	for i, row := range rows {
 		out[i] = texts[row.Kind+row.ItemID]
-		out[i].Kind, out[i].ID = row.Kind, row.ItemID
+		out[i].Kind, out[i].ID, out[i].Held = row.Kind, row.ItemID, int(row.Held)
 	}
 	return out, nil
 }
@@ -180,7 +180,7 @@ func insertVectors(ctx context.Context, q *sqlcgen.Queries, it searchindex.Item)
 	return q.InsertTicketVector(ctx, sqlcgen.InsertTicketVectorParams{ID: it.ID, Title: it.Title, Body: it.Body, Parts: int64(it.Parts), Vector: it.Vectors})
 }
 
-// Refuse keeps why the address would not take the item's text, while that is still its text.
+// Refuse keeps why the address would not take the item's text, while that is still its text, and gives up its room.
 func (r *SearchIndexRepo) Refuse(ctx context.Context, generation string, it searchindex.Item, why string) error {
 	return r.ofGeneration(ctx, generation, func(q *sqlcgen.Queries) error {
 		return q.RefuseSearchIndexItem(ctx, sqlcgen.RefuseSearchIndexItemParams{Refused: why, Kind: it.Kind, ID: it.ID, Title: it.Title, Body: it.Body})

@@ -61,25 +61,44 @@ type Counts struct {
 
 func (c Counts) full() bool { return c.Parts+c.Held >= MaxParts }
 
+// fitted gives each of items, in turn, the vectors it may have: the room it held and what the index has left. One there
+// is no room for waits, so the index never passes MaxParts; a text cut short here is found by its words past the cut.
+func (c Counts) fitted(items []Item) []Item {
+	room := max(0, MaxParts-c.Parts-c.Held)
+	fit := make([]Item, 0, len(items))
+	for _, it := range items {
+		it.Parts = min(itemParts, it.Held+room)
+		if it.Parts == 0 {
+			continue
+		}
+		it.Parts = len(it.texts())
+		room -= max(0, it.Parts-it.Held)
+		fit = append(fit, it)
+	}
+	return fit
+}
+
 // Item is one ticket or doc with the text its vectors are made of.
 type Item struct {
 	Kind  string
 	ID    string
 	Title string
 	Body  string
+	// Held is how many vectors the index keeps room for, those the item had when its text changed.
+	Held int
 	// Vectors are its parts' vectors end to end, once made.
 	Vectors []byte
 	Parts   int
 }
 
 // texts cuts the item into what is sent, one text per vector; each carries the title, which says what a later part is
-// about. Secrets are masked before the cut, which could hide half of one.
+// about. Secrets are masked before the cut, which could hide half of one. Parts is the most it may have.
 func (i Item) texts() []string {
 	title, _ := redact.Secrets(i.Title)
 	body, _ := redact.Secrets(i.Body)
 	body = strings.TrimSpace(body)
 	var out []string
-	for len(out) < itemParts {
+	for len(out) < i.Parts {
 		part := body
 		if utf8.RuneCountInString(body) > partRunes {
 			part = cutAtSpace(body)

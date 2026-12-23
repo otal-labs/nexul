@@ -215,7 +215,7 @@ func (q *Queries) ListDocTexts(ctx context.Context, ids []string) ([]ListDocText
 }
 
 const listDueSearchIndexItems = `-- name: ListDueSearchIndexItems :many
-SELECT kind, item_id FROM search_index_queue WHERE refused = '' AND due_at <= ?1 AND held >= ?2
+SELECT kind, item_id, held FROM search_index_queue WHERE refused = '' AND due_at <= ?1 AND held >= ?2
 ORDER BY due_at, item_id DESC LIMIT ?3
 `
 
@@ -228,6 +228,7 @@ type ListDueSearchIndexItemsParams struct {
 type ListDueSearchIndexItemsRow struct {
 	Kind   string
 	ItemID string
+	Held   int64
 }
 
 func (q *Queries) ListDueSearchIndexItems(ctx context.Context, arg ListDueSearchIndexItemsParams) ([]ListDueSearchIndexItemsRow, error) {
@@ -239,7 +240,7 @@ func (q *Queries) ListDueSearchIndexItems(ctx context.Context, arg ListDueSearch
 	var items []ListDueSearchIndexItemsRow
 	for rows.Next() {
 		var i ListDueSearchIndexItemsRow
-		if err := rows.Scan(&i.Kind, &i.ItemID); err != nil {
+		if err := rows.Scan(&i.Kind, &i.ItemID, &i.Held); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -326,7 +327,7 @@ func (q *Queries) QueueEveryTicket(ctx context.Context) error {
 }
 
 const refuseSearchIndexItem = `-- name: RefuseSearchIndexItem :exec
-UPDATE search_index_queue SET refused = ?1 WHERE kind = ?2 AND item_id = ?3 AND (
+UPDATE search_index_queue SET refused = ?1, held = 0 WHERE kind = ?2 AND item_id = ?3 AND (
     (kind = 'ticket' AND EXISTS (SELECT 1 FROM tickets t WHERE t.id = item_id AND t.title = ?4 AND t.body = ?5))
     OR (kind = 'doc' AND EXISTS (SELECT 1 FROM docs d WHERE d.id = item_id AND d.title = ?4 AND d.body_md = ?5)))
 `

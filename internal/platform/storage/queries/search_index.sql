@@ -33,7 +33,7 @@ SELECT (SELECT COUNT(*) FROM search_vectors) AS items, CAST((SELECT COALESCE(SUM
     (SELECT COUNT(*) FROM search_index_queue WHERE refused = '') AS waiting, (SELECT COUNT(*) FROM search_index_queue WHERE refused <> '') AS refused;
 
 -- name: ListDueSearchIndexItems :many
-SELECT kind, item_id FROM search_index_queue WHERE refused = '' AND due_at <= sqlc.arg(now) AND held >= sqlc.arg(holding)
+SELECT kind, item_id, held FROM search_index_queue WHERE refused = '' AND due_at <= sqlc.arg(now) AND held >= sqlc.arg(holding)
 ORDER BY due_at, item_id DESC LIMIT sqlc.arg(max);
 
 -- name: NextSearchIndexDue :one
@@ -64,6 +64,6 @@ DELETE FROM search_index_queue WHERE kind = sqlc.arg(kind) AND item_id = sqlc.ar
     AND item_id NOT IN (SELECT t.id FROM tickets t WHERE t.id = sqlc.arg(id)) AND item_id NOT IN (SELECT d.id FROM docs d WHERE d.id = sqlc.arg(id));
 
 -- name: RefuseSearchIndexItem :exec
-UPDATE search_index_queue SET refused = sqlc.arg(refused) WHERE kind = sqlc.arg(kind) AND item_id = sqlc.arg(id) AND (
+UPDATE search_index_queue SET refused = sqlc.arg(refused), held = 0 WHERE kind = sqlc.arg(kind) AND item_id = sqlc.arg(id) AND (
     (kind = 'ticket' AND EXISTS (SELECT 1 FROM tickets t WHERE t.id = item_id AND t.title = sqlc.arg(title) AND t.body = sqlc.arg(body)))
     OR (kind = 'doc' AND EXISTS (SELECT 1 FROM docs d WHERE d.id = item_id AND d.title = sqlc.arg(title) AND d.body_md = sqlc.arg(body))));
