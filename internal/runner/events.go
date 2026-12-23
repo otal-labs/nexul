@@ -249,6 +249,10 @@ type DeployRequestedEvent struct {
 	// NewVolumes are volumes the stack with StackID has never had up here, so one that exists is someone else's.
 	NewVolumes []string `json:"new_volumes,omitempty"`
 	StackID    string   `json:"stack_id,omitempty"`
+	// KeepImages are the deploys whose built images stay whatever their age, since a rollback would use them, and ReuseImage the
+	// one whose image this deploy starts instead of building, when it is still there (ADR 0575).
+	KeepImages []string `json:"keep_images,omitempty"`
+	ReuseImage string   `json:"reuse_image,omitempty"`
 	// BuildOn is the machine that builds a repo-driven deploy's images, when that is not Target.
 	BuildOn string `json:"build_on,omitempty"`
 	// remote is how the runner that runs the stack gets them; nil builds here.
@@ -329,6 +333,9 @@ func (r DeployRequestedEvent) toFrame(env map[string]string) (Frame, error) {
 			StackRoot:    r.StackRoot,
 			SwapServices: r.SwapServices,
 			BuildOn:      r.BuildOn,
+			StackID:      r.StackID,
+			KeepImages:   r.KeepImages,
+			ReuseImage:   r.ReuseImage,
 		}, nil
 	case RequestDeploy:
 		return Frame{

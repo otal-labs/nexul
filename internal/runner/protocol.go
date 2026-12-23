@@ -205,6 +205,9 @@ type Frame struct {
 	// NewVolumes are volumes the stack with StackID has never had up here, so one that exists is someone else's.
 	NewVolumes []string `json:"new_volumes,omitempty"`
 	StackID    string   `json:"stack_id,omitempty"`
+	// KeepImages and ReuseImage are the built images a rollback would use, and the one this deploy goes back to (oldimages.go).
+	KeepImages []string `json:"keep_images,omitempty"`
+	ReuseImage string   `json:"reuse_image,omitempty"`
 	// StackSlug names the compose project / run container (`-p`/`--name`) and the checkout under StackRoot. A container_run
 	// or container_terminal with one refuses a container that is another stack's; an older server sends none.
 	StackSlug string `json:"stack_slug,omitempty"`
