@@ -193,7 +193,8 @@ func TestApprovalGate_AnImportAsksButItsProgressDoesNot(t *testing.T) {
 	text, _ = c.call(t, c.h, c.gated, "import_run", `{"id":"`+started.ID+`","confirm":true}`)
 	assert.Contains(t, text, "waits for approval", "writing what was scanned asks again")
 	text, failed = c.call(t, c.h, c.gated, "import_run", `{"id":"`+started.ID+`","cancel":true}`)
-	assert.False(t, failed, text)
+	// Its made-up credential fails the scan by itself, sometimes before the cancel gets there.
+	assert.True(t, !failed || strings.Contains(text, "has already ended"), text)
 }
 
 // TestApprovalGate_AHeldCallRunsTheMomentItIsApproved holds a call open and approves it meanwhile: the call answers

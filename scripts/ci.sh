@@ -126,7 +126,7 @@ coverage() {
       for p in $list; do echo "$out/bin/$b$race/${p##*/}.test ${p#github.com/otal-labs/nexul/}"; done >>"$out/binaries"
     done
   done
-  # One process per 20 tests, at most 16 a package: the SQLite engine's allocator takes a process-wide lock, so one
+  # One process per 20 tests, at most 24 a package: the SQLite engine's allocator takes a process-wide lock, so one
   # process tops out at a few cores whatever -parallel says. Heaviest first, so the long ones start at once.
   # Listing starts every binary once; side by side, since one after another it took minutes on a loaded host.
   xargs -P "${CI_GO_PROCS:-$(nproc)}" -L 1 bash -c 'list_tests "$@"' _ <"$out/binaries" || return 1
@@ -136,7 +136,7 @@ coverage() {
     n=$(wc -l <"$out/$name.list")
     of=$(awk -v d="$dir" -v of=$(((n + 19) / 20)) -v more="$SPLIT_MORE" 'BEGIN {
       split(more, m, " "); for (i in m) { split(m[i], kv, "="); if (kv[1] == d && kv[2] > of) of = kv[2] }
-      print (of > 16 ? 16 : of) }')
+      print (of > 24 ? 24 : of) }')
     if [ "$of" -le 1 ]; then
       echo "$n $ROOT/$bin $dir $name"
       continue
@@ -301,7 +301,10 @@ go_deadcode() { # every function is reachable from a main or a test; one only te
   return 1
 }
 
+# Side by side these steps take over 16 GB, a GitHub runner's all: a machine with less than 32 runs them in three rounds.
+small_machine() { [ -r /proc/meminfo ] && [ "$(awk '/^MemTotal/ { print int($2 / 1048576) }' /proc/meminfo)" -lt 32 ]; }
 job_go() {
+  local rc=0
   step go-sqlc-vet go tool sqlc vet
   step go-sqlc-diff go tool sqlc diff
   step go-build-vet sh -c 'go build ./... && go vet ./...'
@@ -309,10 +312,13 @@ job_go() {
   step go-vuln go tool govulncheck ./...
   # Both deadcode passes take about 20s.
   step go-deadcode go_deadcode
+  ! small_machine || wait_steps || rc=1
   step go-coverage coverage
+  ! small_machine || wait_steps || rc=1
   step go-race-excluded race_excluded
   step go-stress stress_go
-  wait_steps
+  wait_steps || rc=1
+  return $rc
 }
 
 js_install() { # js_install <dir>: one install at a time in a folder; two at once collide on its node_modules
