@@ -89,14 +89,13 @@ func (q *Queries) InsertTicketEvidence(ctx context.Context, arg InsertTicketEvid
 
 const latestTicketEvidence = `-- name: LatestTicketEvidence :many
 SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note, e.classification, e.classified_by, e.classified_by_person
-FROM ticket_evidence e
-WHERE e.ticket_id IN (/*SLICE:ids*/?) AND e.id = (
-    SELECT x.id FROM ticket_evidence x LEFT JOIN messages m ON m.id = x.message_id
-    WHERE x.ticket_id = e.ticket_id AND x.kind = e.kind AND (x.kind = 'test' OR (m.id IS NOT NULL AND m.deleted_at IS NULL))
-    ORDER BY x.created_at DESC, x.id DESC LIMIT 1
-)
+FROM tickets t CROSS JOIN ticket_evidence e ON e.id IN (
+    (SELECT x.id FROM ticket_evidence x WHERE x.ticket_id = t.id AND x.kind = 'test' ORDER BY x.created_at DESC, x.id DESC LIMIT 1),
+    (SELECT x.id FROM ticket_evidence x JOIN messages m ON m.id = x.message_id WHERE x.ticket_id = t.id AND x.kind = 'note' AND m.deleted_at IS NULL ORDER BY x.created_at DESC, x.id DESC LIMIT 1))
+WHERE t.id IN (/*SLICE:ids*/?)
 `
 
+// Picks each ticket's two rows once: asked per evidence row, a ticket's whole history would be read for each of its rows.
 func (q *Queries) LatestTicketEvidence(ctx context.Context, ids []string) ([]TicketEvidence, error) {
 	query := latestTicketEvidence
 	var queryParams []interface{}
@@ -150,14 +149,12 @@ func (q *Queries) LatestTicketEvidence(ctx context.Context, ids []string) ([]Tic
 
 const latestTicketEvidenceInProject = `-- name: LatestTicketEvidenceInProject :many
 SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note, e.classification, e.classified_by, e.classified_by_person, CAST(CASE WHEN instr(lower(t.body), 'definition of done') > 0 THEN t.body ELSE '' END AS TEXT) AS done_body
-FROM ticket_evidence e JOIN tickets t ON t.id = e.ticket_id
+FROM tickets t CROSS JOIN ticket_evidence e ON e.id IN (
+    (SELECT x.id FROM ticket_evidence x WHERE x.ticket_id = t.id AND x.kind = 'test' ORDER BY x.created_at DESC, x.id DESC LIMIT 1),
+    (SELECT x.id FROM ticket_evidence x JOIN messages m ON m.id = x.message_id WHERE x.ticket_id = t.id AND x.kind = 'note' AND m.deleted_at IS NULL ORDER BY x.created_at DESC, x.id DESC LIMIT 1))
 WHERE t.id IN (SELECT r.ticket_id FROM ticket_evidence r WHERE r.kind = 'test')
   AND EXISTS (SELECT 1 FROM ticket_evidence n WHERE n.ticket_id = t.id AND n.kind = 'note')
-  AND t.project_id = ? AND e.id = (
-    SELECT x.id FROM ticket_evidence x LEFT JOIN messages m ON m.id = x.message_id
-    WHERE x.ticket_id = e.ticket_id AND x.kind = e.kind AND (x.kind = 'test' OR (m.id IS NOT NULL AND m.deleted_at IS NULL))
-    ORDER BY x.created_at DESC, x.id DESC LIMIT 1
-)
+  AND t.project_id = ?
 `
 
 type LatestTicketEvidenceInProjectRow struct {
