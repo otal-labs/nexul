@@ -703,6 +703,45 @@ func (q *Queries) ListTicketBranchLinks(ctx context.Context, ticketID string) ([
 	return items, nil
 }
 
+const listTicketCell = `-- name: ListTicketCell :many
+SELECT id, position FROM tickets WHERE status = ? AND category_id IS ? AND id != ? ORDER BY position, created_at, id
+`
+
+type ListTicketCellParams struct {
+	Status     string
+	CategoryID sql.NullString
+	ID         string
+}
+
+type ListTicketCellRow struct {
+	ID       string
+	Position int64
+}
+
+// The other cards of a column cell in the order the board shows them.
+func (q *Queries) ListTicketCell(ctx context.Context, arg ListTicketCellParams) ([]ListTicketCellRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTicketCell, arg.Status, arg.CategoryID, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTicketCellRow
+	for rows.Next() {
+		var i ListTicketCellRow
+		if err := rows.Scan(&i.ID, &i.Position); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTicketHeadsByIDs = `-- name: ListTicketHeadsByIDs :many
 SELECT id, title, status, number, CAST(COALESCE(project_id, '') AS TEXT) AS project_id, CAST(COALESCE(type_id, '') AS TEXT) AS type_id, developer, updated_at
 FROM tickets WHERE id IN (SELECT value FROM json_each(?1))
@@ -1938,6 +1977,20 @@ func (q *Queries) SetTicketPosition(ctx context.Context, arg SetTicketPositionPa
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const shiftTickets = `-- name: ShiftTickets :exec
+UPDATE tickets SET position = position + ?1 WHERE id IN (SELECT value FROM json_each(?2))
+`
+
+type ShiftTicketsParams struct {
+	By  int64
+	Ids interface{}
+}
+
+func (q *Queries) ShiftTickets(ctx context.Context, arg ShiftTicketsParams) error {
+	_, err := q.db.ExecContext(ctx, shiftTickets, arg.By, arg.Ids)
+	return err
 }
 
 const takeTicketClaim = `-- name: TakeTicketClaim :execrows

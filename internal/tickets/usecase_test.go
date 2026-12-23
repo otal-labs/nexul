@@ -593,8 +593,18 @@ func (f *fakeRepo) SetPosition(_ context.Context, id string, position int, _ tim
 	}
 	t.Position = position
 	t.Revision++
-	f.events = append(f.events, moved(Cell{ProjectID: t.ProjectID, Status: t.Status, CategoryID: t.CategoryID, Revision: t.Revision}))
+	f.events = append(f.events, moved(Cell{ProjectID: t.ProjectID, Status: t.Status, CategoryID: t.CategoryID, Position: position, Revision: t.Revision}))
 	return nil
+}
+
+func (f *fakeRepo) SetNeighbours(ctx context.Context, id string, next Neighbours, at time.Time, moved func(Cell) eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	position := 0
+	if above, ok := f.tickets[next.After]; ok {
+		position = above.Position + 1
+	}
+	f.mu.Unlock()
+	return f.SetPosition(ctx, id, position, at, moved)
 }
 
 func (f *fakeRepo) AddLabel(_ context.Context, id, label string, _ []Change, evts ...eventbus.OutboxEvent) error {
@@ -1422,6 +1432,10 @@ func TestService_Refusals_ReturnTheirNamedError(t *testing.T) {
 		{"move status when the repo fails", func(r *fakeRepo) { r.statusErr = errDown }, func(s *Service, id string) error { _, err := s.UpdateStatus(ctx, id, StatusDone); return err }, errDown},
 		{"set a position without an id", nil, func(s *Service, _ string) error { _, err := s.SetPosition(ctx, " ", 0); return err }, apperrs.ErrInvalid},
 		{"set a negative position", nil, func(s *Service, id string) error { _, err := s.SetPosition(ctx, id, -1); return err }, apperrs.ErrInvalid},
+		{"place a ticket beside itself", nil, func(s *Service, id string) error {
+			_, err := s.SetNeighbours(ctx, id, Neighbours{Before: id})
+			return err
+		}, apperrs.ErrInvalid},
 		{"set the position of a missing ticket", nil, func(s *Service, _ string) error { _, err := s.SetPosition(ctx, "nope", 1); return err }, apperrs.ErrNotFound},
 		{"set a position when the repo fails", func(r *fakeRepo) { r.positionErr = errDown }, func(s *Service, id string) error { _, err := s.SetPosition(ctx, id, 1); return err }, errDown},
 		{"edit without an id", nil, func(s *Service, _ string) error { _, err := s.UpdateTicket(ctx, " ", "New title", ""); return err }, apperrs.ErrInvalid},

@@ -354,7 +354,7 @@ func (u ticketUpdate) claim(ctx context.Context, minutes int, claimID string) er
 	return err
 }
 
-// place puts the ticket at index in its column cell and renumbers the cell, as the board does when a card is dragged.
+// place puts the ticket at index in its column cell, between the cards there, as the board does when a card is dragged.
 func (u ticketUpdate) place(ctx context.Context, index int) error {
 	current, err := u.t.Get(ctx, u.id)
 	if err != nil {
@@ -373,21 +373,17 @@ func (u ticketUpdate) place(ctx context.Context, index int) error {
 		}
 		return a.CreatedAt.Compare(b.CreatedAt)
 	})
-	ids := make([]string, 0, len(cell))
-	positions := map[string]int{}
-	for _, t := range cell {
-		ids = append(ids, t.ID)
-		positions[t.ID] = t.Position
+	order := moveTo(idsOf(cell, func(t *tickets.Ticket) string { return t.ID }), u.id, index)
+	at := slices.Index(order, u.id)
+	next := tickets.Neighbours{}
+	if at > 0 {
+		next.After = order[at-1]
 	}
-	for i, id := range moveTo(ids, u.id, index) {
-		if positions[id] == i {
-			continue
-		}
-		if _, err := u.t.SetPosition(ctx, id, i); err != nil {
-			return err
-		}
+	if at < len(order)-1 {
+		next.Before = order[at+1]
 	}
-	return nil
+	_, err = u.t.SetNeighbours(ctx, u.id, next)
+	return err
 }
 
 func (u ticketUpdate) unchangedSince(ctx context.Context, guard tickets.SaveGuard) error {

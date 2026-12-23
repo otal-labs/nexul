@@ -181,6 +181,7 @@ type Cell struct {
 	ProjectID  string
 	Status     Status
 	CategoryID string
+	Position   int
 	Revision   int
 }
 

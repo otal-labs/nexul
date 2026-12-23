@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -650,6 +652,49 @@ func (r *TicketsRepo) updateStatusTx(ctx context.Context, tx *sql.Tx, id string,
 
 // SetPosition puts a ticket at position in its current (status, category) pair, pushing an occupant down; the ticket must exist.
 func (r *TicketsRepo) SetPosition(ctx context.Context, id string, position int, at time.Time, moved func(tickets.Cell) eventbus.OutboxEvent) error {
+	return r.place(ctx, id, at, moved, func(q *sqlcgen.Queries, cell sqlcgen.GetTicketStatusAndCategoryRow) (int64, error) {
+		return int64(position), q.MakeRoomAtTicketPosition(ctx, sqlcgen.MakeRoomAtTicketPositionParams{
+			Status: cell.Status, CategoryID: cell.CategoryID, Position: int64(position), ID: id,
+		})
+	})
+}
+
+// SetNeighbours finds the slot inside the write, so a card another write moved a moment before keeps the place it was given.
+func (r *TicketsRepo) SetNeighbours(ctx context.Context, id string, next tickets.Neighbours, at time.Time, moved func(tickets.Cell) eventbus.OutboxEvent) error {
+	return r.place(ctx, id, at, moved, func(q *sqlcgen.Queries, cell sqlcgen.GetTicketStatusAndCategoryRow) (int64, error) {
+		others, err := q.ListTicketCell(ctx, sqlcgen.ListTicketCellParams{Status: cell.Status, CategoryID: cell.CategoryID, ID: id})
+		if err != nil {
+			return 0, err
+		}
+		slot := slices.IndexFunc(others, func(o sqlcgen.ListTicketCellRow) bool { return o.ID == next.After }) + 1
+		if slot == 0 {
+			slot = slices.IndexFunc(others, func(o sqlcgen.ListTicketCellRow) bool { return o.ID == next.Before })
+		}
+		if slot < 0 {
+			slot = len(others)
+		}
+		position := int64(0)
+		if slot > 0 {
+			position = others[slot-1].Position + 1
+		}
+		below := others[slot:]
+		if len(below) == 0 || below[0].Position > position {
+			return position, nil
+		}
+		ids := make([]string, len(below))
+		for i, o := range below {
+			ids[i] = o.ID
+		}
+		list, err := json.Marshal(ids)
+		if err != nil {
+			return 0, err
+		}
+		return position, q.ShiftTickets(ctx, sqlcgen.ShiftTicketsParams{By: position + 1 - below[0].Position, Ids: string(list)})
+	})
+}
+
+// place writes the position makeRoom answers, and announces it, in the transaction makeRoom made room in.
+func (r *TicketsRepo) place(ctx context.Context, id string, at time.Time, moved func(tickets.Cell) eventbus.OutboxEvent, makeRoom func(*sqlcgen.Queries, sqlcgen.GetTicketStatusAndCategoryRow) (int64, error)) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		cell, err := q.GetTicketStatusAndCategory(ctx, id)
@@ -659,19 +704,16 @@ func (r *TicketsRepo) SetPosition(ctx context.Context, id string, position int, 
 		if err != nil {
 			return fmt.Errorf("set position on ticket %s: %w", id, err)
 		}
-		if err := q.MakeRoomAtTicketPosition(ctx, sqlcgen.MakeRoomAtTicketPositionParams{
-			Status: cell.Status, CategoryID: cell.CategoryID, Position: int64(position), ID: id,
-		}); err != nil {
+		position, err := makeRoom(q, cell)
+		if err != nil {
 			return fmt.Errorf("set position on ticket %s: %w", id, err)
 		}
-		n, err := q.SetTicketPosition(ctx, sqlcgen.SetTicketPositionParams{
-			Position: int64(position), UpdatedAt: at.Unix(), ID: id,
-		})
+		n, err := q.SetTicketPosition(ctx, sqlcgen.SetTicketPositionParams{Position: position, UpdatedAt: at.Unix(), ID: id})
 		if err := affectedOne(n, err, "set position on ticket %s", id); err != nil {
 			return err
 		}
 		return enqueueTicketsOutbox(ctx, tx, []eventbus.OutboxEvent{moved(tickets.Cell{
-			ProjectID: cell.ProjectID.String, Status: tickets.Status(cell.Status), CategoryID: cell.CategoryID.String, Revision: int(cell.Revision) + 1,
+			ProjectID: cell.ProjectID.String, Status: tickets.Status(cell.Status), CategoryID: cell.CategoryID.String, Position: int(position), Revision: int(cell.Revision) + 1,
 		})})
 	})
 }

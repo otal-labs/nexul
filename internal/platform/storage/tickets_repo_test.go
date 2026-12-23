@@ -456,6 +456,45 @@ func TestTicketsRepo_SetPosition_InterleavedReordersKeepPositionsUnique(t *testi
 	}
 }
 
+// Two people drag different cards of one column from the same view: both cards end where they were dropped.
+func TestTicketsRepo_SetNeighbours_KeepsBothOfTwoDrags(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name      string
+		positions map[string]int
+		drags     map[string]tickets.Neighbours
+		order     []string
+		want      string
+	}{
+		{"one to the top, one to the bottom", nil, map[string]tickets.Neighbours{"d": {Before: "a"}, "a": {After: "d"}}, []string{"d", "a"}, "d a b c"},
+		{"two apart", nil, map[string]tickets.Neighbours{"c": {Before: "a"}, "b": {After: "d"}}, []string{"c", "b"}, "c a d b"},
+		{"the same two, the other first", nil, map[string]tickets.Neighbours{"c": {Before: "a"}, "b": {After: "d"}}, []string{"b", "c"}, "c a d b"},
+		{"the card above is gone", nil, map[string]tickets.Neighbours{"d": {After: "gone", Before: "b"}}, []string{"d"}, "a d b c"},
+		{"both are gone", nil, map[string]tickets.Neighbours{"a": {After: "gone", Before: "gone too"}}, []string{"a"}, "b c d a"},
+		{"cards that share a place", map[string]int{"a": 1, "b": 1, "c": 1, "d": 9}, map[string]tickets.Neighbours{"d": {After: "a", Before: "b"}}, []string{"d"}, "a d b c"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := newTestStore(t)
+			for i, id := range []string{"a", "b", "c", "d"} {
+				tk := newTestTicket(id, "")
+				tk.CreatedAt = time.Unix(int64(1_800_000_000+i), 0)
+				require.NoError(t, s.Tickets.Create(t.Context(), tk))
+			}
+			for id, at := range tt.positions {
+				_, err := s.db.Exec(`UPDATE tickets SET position = ? WHERE id = ?`, at, id)
+				require.NoError(t, err)
+			}
+			for _, id := range tt.order {
+				require.NoError(t, s.Tickets.SetNeighbours(t.Context(), id, tt.drags[id], time.Now(), positionMoved(id)))
+			}
+			var got string
+			require.NoError(t, s.db.QueryRow(`SELECT group_concat(id, ' ' ORDER BY position, created_at) FROM tickets`).Scan(&got))
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
 // TestTicketsRepo_Create_FromAMessage_IsOneWriteWithItsLink: a second ticket from the message, or one from a deleted
 // message, leaves no row, no history and no event behind, so none exists whose text isn't marked by its link.
 func TestTicketsRepo_Create_FromAMessage_IsOneWriteWithItsLink(t *testing.T) {

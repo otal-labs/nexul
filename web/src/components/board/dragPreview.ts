@@ -59,7 +59,7 @@ export const applyDropResult = (swimlanes: Swimlane[], activeTicketId: string, a
   const status = actions.find((a) => a.kind === "status")?.status ?? active.status;
   const categoryId = actions.find((a) => a.kind === "category")?.categoryId ?? active.category_id;
   const positions = new Map(
-    actions.flatMap((a) => (a.kind === "reorder" ? a.updates.map((u) => [u.ticketId, u.position] as const) : [])),
+    actions.flatMap((a) => (a.kind === "reorder" ? a.order.map((id, position) => [id, position] as const) : [])),
   );
   const moved: Ticket = { ...active, status, category_id: categoryId };
 

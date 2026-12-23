@@ -84,6 +84,13 @@ UPDATE tickets SET position = tickets.position + 1
 WHERE tickets.status = sqlc.arg(status) AND tickets.category_id IS sqlc.arg(category_id) AND tickets.position >= sqlc.arg(position) AND tickets.id != sqlc.arg(id)
   AND EXISTS (SELECT 1 FROM tickets o WHERE o.status = sqlc.arg(status) AND o.category_id IS sqlc.arg(category_id) AND o.position = sqlc.arg(position) AND o.id != sqlc.arg(id));
 
+-- name: ListTicketCell :many
+-- The other cards of a column cell in the order the board shows them.
+SELECT id, position FROM tickets WHERE status = ? AND category_id IS ? AND id != ? ORDER BY position, created_at, id;
+
+-- name: ShiftTickets :exec
+UPDATE tickets SET position = position + sqlc.arg(by) WHERE id IN (SELECT value FROM json_each(sqlc.arg(ids)));
+
 -- name: MaxTicketPositionInPair :one
 SELECT MAX(position) FROM tickets WHERE status = ? AND category_id IS ?;
 

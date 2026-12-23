@@ -74,9 +74,8 @@ export const useBoardActions = ({ projects, selectedProjectIds, projectId }: Use
       await moveToCategory.mutateAsync({ ticketId: action.ticketId, categoryId: action.categoryId, silent: true });
       return;
     }
-    await Promise.all(
-      action.updates.map((update) => updatePosition.mutateAsync({ id: update.ticketId, position: update.position, silent: true })),
-    );
+    const slot = action.order.indexOf(action.ticketId);
+    await updatePosition.mutateAsync({ id: action.ticketId, after: action.order[slot - 1], before: action.order[slot + 1], silent: true });
   };
 
   const dropTicket = async (actions: DragMoveAction[]) => {
@@ -87,7 +86,7 @@ export const useBoardActions = ({ projects, selectedProjectIds, projectId }: Use
         // The failing step already toasted; the refetch below restores the server's order.
       }
       // Every ticket a drop moves sits in the dragged one's lists, so refetching those restores the whole order.
-      const dragged = actions.map((a) => (a.kind === "reorder" ? a.updates[0]?.ticketId : a.ticketId)).find(Boolean);
+      const dragged = actions[0]?.ticketId;
       if (dragged) await ticketChanged(client, dragged);
     });
   };

@@ -609,18 +609,14 @@ func TestTools_StorageFailuresPropagate(t *testing.T) {
 func TestTicketUpdate_PositionIsAnIndexInTheCell(t *testing.T) {
 	f := newFixture(t)
 	f.w.addTicket(&tickets.Ticket{ID: "t-3", ProjectID: "p-1", Title: "Second", Status: "st-todo", CategoryID: "c-1", Position: 1})
-	f.w.addTicket(&tickets.Ticket{ID: "t-4", ProjectID: "p-1", Title: "Third", Status: "st-todo", CategoryID: "c-1", Position: 1})
+	f.w.addTicket(&tickets.Ticket{ID: "t-4", ProjectID: "p-1", Title: "Third", Status: "st-todo", CategoryID: "c-1", Position: 2})
 	f.w.addTicket(&tickets.Ticket{ID: "t-5", ProjectID: "p-1", Title: "Other lane", Status: "st-todo", Position: 7})
 
-	_, err := call(t, asUser(t.Context()), f.ticketTools(), "ticket_update", `{"id":"t-4","position":0}`)
-	require.NoError(t, err)
-
-	positions := map[string]int{}
-	for _, id := range []string{"t-1", "t-3", "t-4", "t-5"} {
-		positions[id] = f.w.tickets[id].Position
+	for index, want := range map[int]tickets.Neighbours{0: {Before: "t-1"}, 1: {After: "t-1", Before: "t-3"}, 9: {After: "t-3"}} {
+		_, err := call(t, asUser(t.Context()), f.ticketTools(), "ticket_update", fmt.Sprintf(`{"id":"t-4","position":%d}`, index))
+		require.NoError(t, err)
+		assert.Equal(t, want, f.w.placed, "index %d", index)
 	}
-	assert.Equal(t, map[string]int{"t-4": 0, "t-1": 1, "t-3": 2, "t-5": 7}, positions,
-		"the cell is renumbered so no two cards tie, and other cells are untouched")
 }
 
 func TestTicketKeys_ResolveWithinAWorkspace(t *testing.T) {
