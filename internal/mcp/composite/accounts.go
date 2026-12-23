@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/ee/sso"
@@ -34,17 +33,14 @@ type Team interface {
 	RemoveMember(ctx context.Context, actorID, workspaceID, userID string) error
 }
 
-// SignInMover is the single sign-on use-case the account tools move people's sign-ins through.
-type SignInMover interface {
-	MoveSignIn(ctx context.Context, fromID, toID string) error
+// SignInReader lists who still signs in through the other protocol; moving a sign-in is a person's act, not a tool's.
+type SignInReader interface {
 	PageOldSignIns(ctx context.Context, w paging.Window) ([]sso.OldSignIn, int, error)
-	ExpectSignIn(ctx context.Context, accountID, email string) (sso.ExpectedLink, error)
-	RemoveExpected(ctx context.Context, accountID string) error
 }
 
 // AccountTools are the account tools that carry workspace access, which the tenancy domain owns.
-func AccountTools(a AccountStatusSetter, t Team, m SignInMover) []mcptool.Tool {
-	return []mcptool.Tool{accountListTool(a, t, m), accountUpdateTool(a, t, m), accountDeleteTool(a, t)}
+func AccountTools(a AccountStatusSetter, t Team, m SignInReader) []mcptool.Tool {
+	return []mcptool.Tool{accountListTool(a, t, m), accountUpdateTool(a, t), accountDeleteTool(a, t)}
 }
 
 // accountResult is one person on the Team: the account with the providers it signs in through but none of their identities, plus its workspace access.
@@ -73,7 +69,7 @@ type membershipResult struct {
 }
 
 type accountListIn struct {
-	OldSignIn bool `json:"old_sign_in,omitempty" jsonschema:"True lists instead the accounts still on the other single sign-on protocol, with email, match (a duplicate for sso_from) and expected_sign_in."`
+	OldSignIn bool `json:"old_sign_in,omitempty" jsonschema:"True lists instead the accounts still on the other single sign-on protocol, with email, match (their duplicate) and expected_sign_in."`
 	SignOffs  bool `json:"sign_offs,omitempty" jsonschema:"True lists the access review sign-offs instead, for the instance Owner."`
 	mcptool.PageArgs
 }
@@ -99,8 +95,8 @@ type accountUpdateIn struct {
 	Status             auth.AccountStatus   `json:"status,omitempty" jsonschema:"active or disabled."`
 	Workspaces         []accountWorkspaceIn `json:"workspaces,omitempty" jsonschema:"Roles to change per workspace."`
 	RemoveWorkspaceIDs []string             `json:"remove_workspace_ids,omitempty" jsonschema:"Workspaces to take the account out of; its account and authored content stay."`
-	SSOFrom            string               `json:"sso_from,omitempty" jsonschema:"A duplicate account whose only sign-in is single sign-on: it moves here and the duplicate is disabled."`
-	ExpectSignIn       *string              `json:"expect_sign_in,omitempty" jsonschema:"An email whose first single sign-on sign-in lands here instead of making an account; empty removes it."`
+	SSOFrom            string               `json:"sso_from,omitempty" jsonschema:"Refused: a person moves a sign-in in the web app."`
+	ExpectSignIn       *string              `json:"expect_sign_in,omitempty" jsonschema:"Refused, as sso_from is."`
 }
 
 type accountUpdateResult struct {
@@ -124,7 +120,7 @@ type accountDeleteResult struct {
 	ownersLeft
 }
 
-func accountListTool(a AccountStatusSetter, t Team, m SignInMover) mcptool.Tool {
+func accountListTool(a AccountStatusSetter, t Team, m SignInReader) mcptool.Tool {
 	return mcptool.New("account_list", "List accounts",
 		"Lists the Team: accounts with their status (active, disabled, or removed), whether they are online now, "+
 			"when they were last seen, providers (the sign-in accounts linked), and their access per workspace: roles, "+
@@ -153,7 +149,7 @@ func accountListTool(a AccountStatusSetter, t Team, m SignInMover) mcptool.Tool 
 		}).With(mcptool.Only("old_sign_in"), mcptool.Only("sign_offs"))
 }
 
-func accountUpdateTool(a AccountStatusSetter, t Team, m SignInMover) mcptool.Tool {
+func accountUpdateTool(a AccountStatusSetter, t Team) mcptool.Tool {
 	return mcptool.New("account_update", "Update account",
 		"Changes an account's status and the roles it holds in each workspace. status disabled blocks sign-in and disconnects "+
 			"their computers while keeping memberships and credentials; active reactivates a disabled account, or restores a removed one without "+
@@ -172,14 +168,11 @@ func accountUpdateTool(a AccountStatusSetter, t Team, m SignInMover) mcptool.Too
 			}
 			actor := accountActor(ctx)
 			var shutOut []string
-			if in.SSOFrom != "" {
-				shutOut = append(shutOut, in.SSOFrom)
-			}
 			if in.Status == auth.AccountDisabled {
 				shutOut = append(shutOut, in.ID)
 			}
 			left := leavesWithoutOwner(ctx, t, actor, shutOut...)
-			applied, err := runSteps(ctx, accountUpdateSteps(a, t, m, actor, in))
+			applied, err := runSteps(ctx, accountUpdateSteps(a, t, actor, in))
 			if err != nil {
 				return nil, err
 			}
@@ -222,17 +215,13 @@ func leavesWithoutOwner(ctx context.Context, t Team, actor string, accountIDs ..
 	return out
 }
 
-func accountUpdateSteps(a AccountStatusSetter, t Team, m SignInMover, actor string, in accountUpdateIn) []step {
+func accountUpdateSteps(a AccountStatusSetter, t Team, actor string, in accountUpdateIn) []step {
 	var steps []step
 	if in.SSOFrom != "" {
-		steps = append(steps, step{field: "sso_from", run: func(ctx context.Context) error {
-			return m.MoveSignIn(ctx, in.SSOFrom, in.ID)
-		}})
+		steps = append(steps, step{field: "sso_from", run: notOverMCP(sso.ErrMoveOnOwnDevice)})
 	}
 	if in.ExpectSignIn != nil {
-		steps = append(steps, step{field: "expect_sign_in", run: func(ctx context.Context) error {
-			return expectSignIn(ctx, m, in.ID, *in.ExpectSignIn)
-		}})
+		steps = append(steps, step{field: "expect_sign_in", run: notOverMCP(sso.ErrExpectOnOwnDevice)})
 	}
 	if in.Status != "" {
 		steps = append(steps, step{field: "status", run: func(ctx context.Context) error {
@@ -248,15 +237,6 @@ func accountUpdateSteps(a AccountStatusSetter, t Team, m SignInMover, actor stri
 		}})
 	}
 	return steps
-}
-
-// expectSignIn saves the account's expected sign-in, or removes it for an empty email.
-func expectSignIn(ctx context.Context, m SignInMover, accountID, email string) error {
-	if strings.TrimSpace(email) == "" {
-		return m.RemoveExpected(ctx, accountID)
-	}
-	_, err := m.ExpectSignIn(ctx, accountID, email)
-	return err
 }
 
 // signOffPage is the access review sign-offs with whether Owners are reminded each month.
@@ -278,7 +258,7 @@ func listSignOffs(ctx context.Context, a AccountStatusSetter, page mcptool.PageA
 	return signOffPage{Page: mcptool.PageOf(signOffs, total, w), ReminderOn: on}, nil
 }
 
-func listOldSignIns(ctx context.Context, m SignInMover, page mcptool.PageArgs) (any, error) {
+func listOldSignIns(ctx context.Context, m SignInReader, page mcptool.PageArgs) (any, error) {
 	w := page.Window()
 	people, total, err := m.PageOldSignIns(ctx, w)
 	if err != nil {

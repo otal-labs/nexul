@@ -667,13 +667,13 @@ func TestMoveSignIn_RefusesWhatTheOwnerCannotOrNeedNotDo(t *testing.T) {
 			h := newHarness(t, tc.licensed)
 			h.svc.cfg.Gate = fakeGate{err: tc.gate}
 
-			err := h.svc.MoveSignIn(asActor(t), tc.from, tc.to)
+			err := h.svc.MoveSignIn(identitytest.OwnDevice(asActor(t)), tc.from, tc.to)
 
 			require.ErrorIs(t, err, tc.want)
 			assert.Empty(t, h.accounts.moved)
 		})
 	}
 	h := newHarness(t, true)
-	require.NoError(t, h.svc.MoveSignIn(asActor(t), " u-dup ", "u-alice"))
+	require.NoError(t, h.svc.MoveSignIn(identitytest.OwnDevice(asActor(t)), " u-dup ", "u-alice"))
 	assert.Equal(t, []string{"u-dup>u-alice"}, h.accounts.moved)
 }

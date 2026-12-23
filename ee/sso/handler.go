@@ -89,12 +89,16 @@ type moveBody struct {
 }
 
 func (h *Handler) move(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, ErrMoveOnOwnDevice)
+	if !ok {
+		return
+	}
 	var b moveBody
 	if err := httpx.DecodeJSON(r, &b); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	httpx.NoContent(w, h.svc.MoveSignIn(r.Context(), b.FromAccountID, b.ToAccountID))
+	httpx.NoContent(w, h.svc.MoveSignIn(own, b.FromAccountID, b.ToAccountID))
 }
 
 func (h *Handler) moves(w http.ResponseWriter, r *http.Request) {
@@ -111,6 +115,10 @@ type moveResultJSON struct {
 
 // linkMatched moves every pair sent and answers 200 with each pair's outcome, since one that fails leaves the rest moved.
 func (h *Handler) linkMatched(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, ErrExpectOnOwnDevice)
+	if !ok {
+		return
+	}
 	var b struct {
 		Pairs []MovePair `json:"pairs"`
 	}
@@ -118,7 +126,7 @@ func (h *Handler) linkMatched(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	results, err := h.svc.LinkMatched(r.Context(), b.Pairs)
+	results, err := h.svc.LinkMatched(own, b.Pairs)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -136,6 +144,10 @@ func (h *Handler) linkMatched(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) expect(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, ErrExpectOnOwnDevice)
+	if !ok {
+		return
+	}
 	var b struct {
 		Email string `json:"email"`
 	}
@@ -143,12 +155,16 @@ func (h *Handler) expect(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	link, err := h.svc.ExpectSignIn(r.Context(), r.PathValue("account_id"), b.Email)
+	link, err := h.svc.ExpectSignIn(own, r.PathValue("account_id"), b.Email)
 	httpx.Reply(w, http.StatusOK, link, err)
 }
 
 func (h *Handler) unexpect(w http.ResponseWriter, r *http.Request) {
-	httpx.NoContent(w, h.svc.RemoveExpected(r.Context(), r.PathValue("account_id")))
+	own, ok := httpx.OwnDevice(w, r, ErrExpectOnOwnDevice)
+	if !ok {
+		return
+	}
+	httpx.NoContent(w, h.svc.RemoveExpected(own, r.PathValue("account_id")))
 }
 
 func (h *Handler) public(w http.ResponseWriter, r *http.Request) {

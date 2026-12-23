@@ -196,6 +196,9 @@ func (c consentCast) consentTools() [][2]string {
 		{"instance_update", `{"sso":{"remove":true}}`},
 		{"instance_update", `{"saml":{"metadata_url":"https://login.example.com/saml"}}`},
 		{"instance_update", `{"saml":{"rotate":true}}`},
+		{"account_update", `{"id":"` + uReader + `","sso_from":"` + uPlain + `"}`},
+		{"account_update", `{"id":"` + uReader + `","expect_sign_in":"alice@example.com"}`},
+		{"account_update", `{"id":"` + uReader + `","expect_sign_in":""}`},
 	}
 }
 
