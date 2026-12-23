@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ContextAwareConfirmation } from "react-confirm";
 import { MemoryRouter, useLocation } from "react-router";
@@ -65,6 +65,23 @@ describe("the meeting panel", () => {
     expect(await within(screen.getByRole("region", { name: "Coming" })).findByText("Bob Baker")).toBeInTheDocument();
     expect(await within(screen.getByRole("region", { name: "Declined" })).findByText("Cy Cole")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "No reply" })).getByText("Alice Archer")).toBeInTheDocument();
+  });
+
+  it.each([404, 403])("leaves only the word that it is gone on a %i while it is open", async (status) => {
+    const client = testClient();
+    vi.mocked(api.get).mockImplementation(calendarReads([], { range: { meetings: [], occurrences: [] }, due: [], meetings: [theirs] }) as never);
+    renderWithClient(
+      <MemoryRouter initialEntries={[`/acme/calendar?meeting=${theirs.id}`]}>
+        <MeetingDialog />
+      </MemoryRouter>,
+      client,
+    );
+    await screen.findByRole("heading", { name: "Review" });
+    vi.mocked(api.get).mockRejectedValue(Object.assign(new Error("get meeting m-t: not found"), { response: { status } }));
+    await act(() => client.invalidateQueries());
+    expect(await screen.findByRole("heading", { name: "This meeting isn't on your calendar" })).toBeInTheDocument();
+    expect(screen.queryByText("get meeting m-t: not found")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Write notes" })).not.toBeInTheDocument();
   });
 
   it("closes into the calendar's own address", async () => {
