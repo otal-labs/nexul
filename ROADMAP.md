@@ -776,6 +776,13 @@ connection and program is listed and not made, and secrets are masked. Its
 token is refused every write, and it is not a full lock, which the dialog says.
 Agents run it with `automation_update` `dry_run`. ADR 0500.
 
+### Signed releases
+
+Every release's checksums are signed with a key only the release job can use.
+`nexul install`, `nexul upgrade`, the upgrade in the web app and each runner's own
+update refuse a release whose signature is missing or wrong, and keep the version
+that runs. ADR 0560.
+
 ### Test plans
 
 A built-in **Plan tests with AI** play, pressed on a ticket in Testing, reads

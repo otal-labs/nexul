@@ -14,6 +14,10 @@ REPO=otal-labs/nexul
 BIN_DIR=${NEXUL_BIN_DIR:-/usr/local/bin}
 RELEASES=${NEXUL_RELEASE_URL:-https://github.com/$REPO/releases/download}
 API=${NEXUL_API_URL:-https://api.github.com}
+# The Ed25519 keys a release may be signed with, separated by spaces, and the newest release from before they were signed;
+# internal/platform/release/signature.go holds the same.
+KEYS="Pex7nlGT6piwbHnc3m4hv3vUM+IKYQRdz4mE1J65AnU="
+LAST_UNSIGNED=v0.3.124-beta
 
 fail() {
   printf 'error: %s\n' "$1" >&2
@@ -71,6 +75,7 @@ main() {
   printf 'Downloading nexul %s (%s/%s)\n' "$tag" "$os" "$arch"
   curl -fsSL "$RELEASES/$tag/$asset" -o "$tmp/nexul" || fail "could not download $asset for $tag"
   curl -fsSL "$RELEASES/$tag/checksums.txt" -o "$tmp/checksums.txt" || fail "could not download checksums.txt for $tag"
+  check_signature
   want=$(awk -v f="$asset" '$2 == f { print $1 }' "$tmp/checksums.txt")
   [ -n "$want" ] || fail "checksums.txt lists no $asset"
   got=$(sha256 "$tmp/nexul")
@@ -86,6 +91,57 @@ main() {
   fi
   $run_as "$BIN_DIR/nexul" install "$@"
   path_hint "$@"
+}
+
+# check_signature refuses checksums the Nexul maintainers did not sign for this release. It says so when it could not tell:
+# for a release from before signing, and on a system whose openssl cannot check Ed25519.
+check_signature() {
+  if unsigned_release "$tag"; then
+    # Unnamed, only the last one passes, which is the newest until the first signed release is out.
+    [ -n "${NEXUL_VERSION:-}" ] || [ "$tag" = "$LAST_UNSIGNED" ] ||
+      fail "the newest release is $tag, which is not signed; to install it anyway, put env NEXUL_VERSION=$tag in front of sh in the command"
+    printf 'Nexul %s is from before releases were signed: it is checked against its checksums only.\n' "$tag"
+    return
+  fi
+  curl -fsSL "$RELEASES/$tag/checksums.txt.sig" -o "$tmp/sigs" || fail "could not download checksums.txt.sig, the signature of $tag; refusing to install it"
+  [ "$(awk '$2 == "version.txt" { print $1 }' "$tmp/checksums.txt")" = "$(printf '%s\n' "$tag" >"$tmp/version.txt" && sha256 "$tmp/version.txt")" ] ||
+    fail "checksums.txt belongs to another release than $tag; refusing to install it"
+  if ! can_verify; then
+    printf 'This system has no openssl that can check a signature, so nexul %s is checked against its checksums only. To check it yourself: https://nexul.io/docs/guide/install/#check-a-download-yourself\n' "$tag"
+    return
+  fi
+  head -c 64 "$tmp/sigs" >"$tmp/sig" # while the key changes, a second signature follows the first
+  for key in $KEYS; do
+    printf -- '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA%s\n-----END PUBLIC KEY-----\n' "$key" >"$tmp/key.pem"
+    if verifies "$tmp/key.pem" "$tmp/checksums.txt" "$tmp/sig"; then
+      printf 'The signature of nexul %s is good.\n' "$tag"
+      return
+    fi
+  done
+  fail "checksums.txt.sig does not match checksums.txt of $tag; refusing to install it"
+}
+
+verifies() {
+  openssl pkeyutl -verify -pubin -inkey "$1" -rawin -in "$2" -sigfile "$3" >/dev/null 2>&1
+}
+
+# can_verify has openssl check a signature of its own first: macOS and older systems ship one that cannot, and that must
+# not read as a bad signature.
+can_verify() {
+  command -v openssl >/dev/null 2>&1 &&
+    openssl genpkey -algorithm ed25519 -out "$tmp/own.pem" >/dev/null 2>&1 &&
+    openssl pkey -in "$tmp/own.pem" -pubout -out "$tmp/own.pub" >/dev/null 2>&1 &&
+    openssl pkeyutl -sign -inkey "$tmp/own.pem" -rawin -in "$tmp/checksums.txt" -out "$tmp/own.sig" >/dev/null 2>&1 &&
+    verifies "$tmp/own.pub" "$tmp/checksums.txt" "$tmp/own.sig"
+}
+
+# unsigned_release reports a tag no newer than LAST_UNSIGNED; vX.Y.Z comes after vX.Y.Z-beta, and a tag that is no version
+# must be signed.
+unsigned_release() {
+  printf '%s\n%s\n' "$1" "$LAST_UNSIGNED" | awk -F'[v.-]' '
+    !/^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/ { bad = 1 }
+    { n[NR] = ($2 * 1000 + $3) * 100000 + $4; pre[NR] = /-/ }
+    END { exit !(!bad && NR == 2 && (n[1] < n[2] || (n[1] == n[2] && pre[1]))) }'
 }
 
 # path_hint says where a computer's commands went: a terminal opened before ~/.local/bin existed never searches it.

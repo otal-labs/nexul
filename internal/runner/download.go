@@ -41,9 +41,14 @@ func AssetName(target string) (string, bool) {
 }
 
 // Download streams target's runner binary for tag, or for this server's own version/channel latest when tag is
-// empty, alongside its sha256 from checksums.txt (empty when the release ships none).
+// empty, alongside its sha256 from checksums.txt (empty when the release ships none). A target of checksums.txt or its
+// signature is that file as published: a runner checks the signature itself, whatever this server made of it.
 func (s *Service) Download(ctx context.Context, target, tag string) (*Asset, error) {
 	name, ok := AssetName(target)
+	proof := target == release.ChecksumsFile || target == release.SignatureFile
+	if proof {
+		name, ok = target, true
+	}
 	if !ok {
 		return nil, fmt.Errorf("download target %q: %w", target, apperrs.ErrInvalid)
 	}
@@ -51,9 +56,11 @@ func (s *Service) Download(ctx context.Context, target, tag string) (*Asset, err
 	if err != nil {
 		return nil, err
 	}
-	sums, err := s.install.Release.Checksums(ctx, rel)
-	if err != nil {
-		return nil, err
+	var sums map[string]string
+	if !proof {
+		if sums, err = s.install.Release.Checksums(ctx, rel); err != nil {
+			return nil, err
+		}
 	}
 	body, size, err := s.install.Release.Download(ctx, rel, name)
 	if err != nil {

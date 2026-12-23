@@ -40,7 +40,7 @@ On a Mac it is in `~/Library/Application Support/nexul/nexul-upgrade.log`, on Wi
 sudo nexul upgrade
 ```
 
-This takes the newest release on your channel (stable, or beta if you installed a beta), checks it against the release's `checksums.txt`, and moves every Nexul service on this machine to it. A service already on that release keeps running. `nexul status` shows each service's version afterwards.
+This takes the newest release on your channel (stable, or beta if you installed a beta), checks it against the release's `checksums.txt` and [that file's signature](#signed-releases), and moves every Nexul service on this machine to it. A service already on that release keeps running. `nexul status` shows each service's version afterwards.
 
 Runners on other machines update themselves the next time they connect to the upgraded server (see [Runners](/docs/guide/runners/#updates)). An automations host on another machine moves when you run `nexul upgrade` on that machine. Do that right after the server's upgrade: the server no longer sends an event again when its handler throws, and only an upgraded host repeats an API call that failed in passing, so on an older one a brief outage can end a run as failed. If you run `@otal-labs/nexul-sdk` in a program of your own, update the package at the same time.
 
@@ -51,6 +51,19 @@ sudo nexul upgrade --version vX.Y.Z
 ```
 
 This installs that exact release, newer or older than what runs now. `vX.Y.Z` is a placeholder. The current version is on the [releases page](https://github.com/otal-labs/nexul/releases). If the rollback crosses a database change, [restore a snapshot](#restoring-a-database-snapshot) too.
+
+## Signed releases
+
+Every release after `v0.3.124-beta` is signed with a key only Nexul's release job can use. The public half is built into Nexul, so each version checks the next one before it replaces anything. This holds for `nexul upgrade`, the upgrade in the web app and the runners' own updates. If the signature is missing or wrong, the upgrade stops, names the file and leaves the version you run in place. There is no option to skip the check.
+
+- **Going back to a release from before signing** works when you name it with `--version`. The command says that the release is unsigned. Runners on other machines keep the version they have and log why, because they only install what they can check. To move one back too, run the same command on its machine.
+- **`nexul upgrade` without a version** never goes to an older release. If the newest one is older than yours, it stops and shows the command that names it.
+- **"does not match … under any release key this version knows"** on a release you trust can mean that the signing key has changed since your version. Upgrade to an earlier release first, one signed with both keys, then to the newest. The release notes say when that is needed.
+- **A mirror of your own**, set with `NEXUL_RELEASE_URL`, must carry `checksums.txt.sig` next to `checksums.txt`.
+
+The signature shows that a release came from Nexul's release job. It doesn't protect against someone who takes over the whole repository, because they could sign too.
+
+To check a download yourself, see [Check a download yourself](/docs/guide/install/#check-a-download-yourself).
 
 ## Webhooks to your own network
 

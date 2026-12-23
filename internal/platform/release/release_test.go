@@ -250,7 +250,7 @@ func TestClient_Checksums(t *testing.T) {
 		}))
 		t.Cleanup(srv.Close)
 		c := New(Config{})
-		rel := &Release{Assets: []Asset{{Name: "checksums.txt", URL: srv.URL}}}
+		rel := &Release{Tag: "v0.2.0", Assets: []Asset{{Name: "checksums.txt", URL: srv.URL}}}
 
 		sums, err := c.Checksums(context.Background(), rel)
 		require.NoError(t, err)
@@ -260,7 +260,7 @@ func TestClient_Checksums(t *testing.T) {
 
 	t.Run("no checksums.txt asset yields an empty map, no error", func(t *testing.T) {
 		c := New(Config{})
-		rel := &Release{Assets: []Asset{{Name: "other"}}}
+		rel := &Release{Tag: "v0.2.0", Assets: []Asset{{Name: "other"}}}
 
 		sums, err := c.Checksums(context.Background(), rel)
 		require.NoError(t, err)
@@ -273,7 +273,7 @@ func TestClient_Checksums(t *testing.T) {
 		}))
 		t.Cleanup(srv.Close)
 		c := New(Config{})
-		rel := &Release{Assets: []Asset{{Name: "checksums.txt", URL: srv.URL}}}
+		rel := &Release{Tag: "v0.2.0", Assets: []Asset{{Name: "checksums.txt", URL: srv.URL}}}
 
 		_, err := c.Checksums(context.Background(), rel)
 		require.Error(t, err)

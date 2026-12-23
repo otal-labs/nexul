@@ -3,8 +3,8 @@ name: Release
 # Git tags are the version (ADR 0070). Once a day, if master has moved since its last release, it is cut as a beta
 # (ADR 0071) numbered v<line>.<n>-beta, one patch number past the line's last release (ADR 0084); a manual beta run
 # cuts one now. A manual stable run promotes the newest beta's commit, under its own number or onto a new line; a
-# hand-pushed vX.Y.Z tag builds that tag as stable. GoReleaser (.goreleaser.yaml) builds and publishes whatever tag
-# `resolve` picks.
+# hand-pushed vX.Y.Z tag builds that tag as stable. GoReleaser (.goreleaser.yaml) builds, signs and publishes whatever
+# tag `resolve` picks.
 on:
   schedule:
     # 00:07 UTC (01:07 in UK summer time); off the hour, when scheduled runs queue longest.
@@ -113,20 +113,16 @@ jobs:
             echo "previous_tag=$previous_tag"
           } >> "$GITHUB_OUTPUT"
 
-  release:
+  # The web UI and the automations host are built apart from the signing key, since their builds run npm packages' code.
+  build:
     needs: resolve
     if: needs.resolve.outputs.skip != 'true'
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.resolve.outputs.ref }}
-          fetch-depth: 0
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
       - name: Build the web UI into the server
         run: |
@@ -138,6 +134,46 @@ jobs:
         run: |
           (cd automations && bun install --frozen-lockfile)
           bun run --cwd automations build:binaries
+      - uses: actions/upload-artifact@v7
+        with:
+          name: built
+          path: |
+            server/webui/dist/
+            automations/dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  # The one job that can read the signing key: the `release` environment gives it to master and v* tags only (ADR 0560).
+  release:
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.ref }}
+          fetch-depth: 0
+      - name: Refuse a commit from before releases were signed
+        run: |
+          if ! grep -q releasesign .goreleaser.yaml; then
+            echo "::error::This commit is from before releases were signed, and every upgrade would refuse it; cut a beta first." >&2
+            exit 1
+          fi
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: built
+      - name: Check that everything built arrived
+        run: |
+          test -f server/webui/dist/index.html
+          built=(automations/dist/nexul-automations-*)
+          test "${#built[@]}" -eq 5
       - name: Tag the commit
         run: git tag -f "${{ needs.resolve.outputs.tag }}"
       - uses: goreleaser/goreleaser-action@v7
@@ -147,6 +183,7 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
           GORELEASER_CURRENT_TAG: ${{ needs.resolve.outputs.tag }}
           GORELEASER_PREVIOUS_TAG: ${{ needs.resolve.outputs.previous_tag }}
 

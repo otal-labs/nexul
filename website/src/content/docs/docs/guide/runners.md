@@ -159,7 +159,7 @@ This removes the service and tells the instance. If the instance can't be reache
 
 ## Updates
 
-Runners update themselves. When a runner connects to an instance on a different release, the instance tells it which release to run. The runner downloads it from the instance, checks its checksum, swaps the binary and restarts. A runner in the middle of a job finishes the job first. While a runner is behind, the **Runners** page shows **↑** after its version; hover it for the release it moves to.
+Runners update themselves. When a runner connects to an instance on a different release, the instance tells it which release to run. The runner downloads it from the instance, checks its checksum and the [release's signature](/docs/guide/upgrade/#signed-releases), swaps the binary and restarts. If the signature is missing or wrong, it keeps the version it runs and writes the reason to its log. A runner in the middle of a job finishes the job first. While a runner is behind, the **Runners** page shows **↑** after its version; hover it for the release it moves to.
 
 ## Importing what's already running
 

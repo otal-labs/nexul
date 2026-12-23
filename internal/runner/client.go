@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,7 +36,9 @@ type ClientConfig struct {
 	Name string
 	// Version is the runner binary's stamped build version ("dev" for local
 	// builds); the server persists it so the UI can flag stale runners.
-	Version           string
+	Version string
+	// ReleaseKeys are the public keys an update's signature is checked with; without one every update is refused.
+	ReleaseKeys       []ed25519.PublicKey
 	Logger            *slog.Logger
 	Executor          Executor
 	HeartbeatInterval time.Duration

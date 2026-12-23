@@ -2,16 +2,20 @@ package runner
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/release"
 )
 
 // handleUpdate applies an update frame when the runner is idle, or keeps it until its work has ended: replacing the binary
@@ -74,9 +78,6 @@ func (c *Client) applyDeferredUpdate() {
 // leaves the runner exactly as it was, connected and running the old binary.
 func (c *Client) applyUpdateFrame(frame *Frame) {
 	defer c.contained(*frame, nil)
-	if frame.Sha256 == "" {
-		c.log.Warn("update has no checksum; skipping verification", "runner", c.cfg.Name, "version", frame.Version)
-	}
 	exe, err := runnerExecutableFn()
 	if err != nil {
 		c.log.Error("update failed: resolve executable", "runner", c.cfg.Name, "error", err)
@@ -84,12 +85,12 @@ func (c *Client) applyUpdateFrame(frame *Frame) {
 	}
 	ctx, cancel := context.WithTimeout(c.life, updateTimeout)
 	defer cancel()
-	newExe, err := downloadUpdate(ctx, *frame, c.cfg.Credential, exe)
+	newExe, err := downloadUpdate(ctx, *frame, c.cfg.Credential, exe, c.cfg.ReleaseKeys)
 	if err == nil {
 		err = c.replaceWith(frame, newExe, exe)
 	}
 	if err != nil {
-		c.log.Error("update failed", "runner", c.cfg.Name, "version", frame.Version, "error", err)
+		c.log.Error("update failed", "runner", c.cfg.Name, "version", frame.Version, "keeps", c.cfg.Version, "error", err)
 	}
 	// The process is replaced in place on success; reaching this line means it wasn't.
 }
@@ -139,30 +140,69 @@ func runnerExecutable() (string, error) {
 	return resolved, nil
 }
 
-// downloadUpdate downloads frame's binary to "<exe>.new" and verifies its checksum when frame.Sha256 is set, deleting a
-// partial or wrong download. One already there with that checksum is used as it is. It never touches exe.
-func downloadUpdate(ctx context.Context, frame Frame, credential, exe string) (newExe string, err error) {
-	newExe = exe + ".new"
-	if frame.Sha256 != "" && fileSum(newExe) == frame.Sha256 {
+// downloadUpdate downloads frame's binary to "<exe>.new" and checks it against the release's signed checksums, deleting a
+// partial or wrong download. One already there with that checksum is used as it is. It never touches exe. The sum in the
+// frame is the instance's word only, so it is not used: runners from before signing need it there.
+func downloadUpdate(ctx context.Context, frame Frame, credential, exe string, keys []ed25519.PublicKey) (string, error) {
+	want, err := signedSum(ctx, frame, credential, keys)
+	if err != nil {
+		return "", err
+	}
+	newExe := exe + ".new"
+	if fileSum(newExe) == want {
 		return newExe, nil
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, frame.URL, nil)
+	body, err := getUpdate(ctx, frame.URL, credential)
 	if err != nil {
-		return "", fmt.Errorf("build update request: %w", err)
+		return "", err
+	}
+	return newExe, errors.Join(downloadTo(newExe, body, want), body.Close())
+}
+
+// signedSum is this machine's runner binary's sha256 in frame's release, from checksums signed with one of keys. The
+// instance serves both files beside the binary.
+func signedSum(ctx context.Context, frame Frame, credential string, keys []ed25519.PublicKey) (string, error) {
+	var files [2][]byte
+	for i, name := range []string{release.ChecksumsFile, release.SignatureFile} {
+		u, err := url.Parse(frame.URL)
+		if err != nil {
+			return "", fmt.Errorf("parse the update's address: %w", err)
+		}
+		body, err := getUpdate(ctx, u.JoinPath("..", name).String(), credential)
+		if err != nil {
+			return "", fmt.Errorf("%w %s: the instance did not give its %s: %w", release.ErrUntrusted, frame.Version, name, err)
+		}
+		files[i], err = io.ReadAll(io.LimitReader(body, 1<<20))
+		if err = errors.Join(err, body.Close()); err != nil {
+			return "", fmt.Errorf("read %s: %w", name, err)
+		}
+	}
+	sums, err := release.VerifyChecksums(keys, frame.Version, files[0], files[1])
+	if err != nil {
+		return "", err
+	}
+	name, _ := AssetName(runtime.GOOS + "-" + runtime.GOARCH)
+	if sums[name] == "" {
+		return "", fmt.Errorf("%w %s: its %s lists no runner for %s/%s", release.ErrUntrusted, frame.Version, release.ChecksumsFile, runtime.GOOS, runtime.GOARCH)
+	}
+	return sums[name], nil
+}
+
+// getUpdate opens one of a release's files on the instance.
+func getUpdate(ctx context.Context, address, credential string) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return nil, fmt.Errorf("build update request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+credential)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("download update: %w", err)
+		return nil, fmt.Errorf("download update: %w", err)
 	}
-	defer func() {
-		err = errors.Join(err, resp.Body.Close())
-	}()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("download update: status %d", resp.StatusCode)
+		return nil, errors.Join(fmt.Errorf("download update: status %d", resp.StatusCode), resp.Body.Close())
 	}
-
-	return newExe, downloadTo(newExe, resp.Body, frame.Sha256)
+	return resp.Body, nil
 }
 
 // swapAndReexec puts newExe in exe's place, keeping the old binary as "<exe>.old", and re-execs. When either step fails
@@ -213,8 +253,7 @@ func fileSum(path string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// downloadTo streams body to path as an executable (0755), verifying its sha256 against want when want is
-// non-empty. A write failure or checksum mismatch deletes the partial file.
+// downloadTo streams body to path as an executable (0755), verifying its sha256 against want. A write failure or checksum mismatch deletes the partial file.
 func downloadTo(path string, body io.Reader, want string) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
 	if err != nil {
@@ -234,9 +273,6 @@ func downloadTo(path string, body io.Reader, want string) error {
 	if closeErr != nil {
 		_ = os.Remove(path) //nolint:errcheck // best-effort: the close error is the one to report
 		return fmt.Errorf("close %s: %w", path, closeErr)
-	}
-	if want == "" {
-		return nil
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != want {
 		_ = os.Remove(path) //nolint:errcheck // best-effort: the checksum error is the one to report

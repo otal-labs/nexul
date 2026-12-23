@@ -108,17 +108,32 @@ Nexul has one version for the whole product, and git tags are that version
   betas continue at `v0.4.1-beta`. It builds the commit of the newest beta, so
   stable only ever ships a commit a beta has already carried, and it refuses
   when that commit already has a stable release. Pushing a bare `vX.Y.Z` tag by hand builds that tag as stable.
-- **How a release is built:** the workflow builds the web UI into
+- **How a release is built:** a first job builds the web UI into
   `server/webui/dist`, compiles the automations host for every target with
-  `bun build --compile` (`bun run --cwd automations build:binaries`), tags
-  the commit, and runs GoReleaser (`.goreleaser.yaml`), which builds the Go
-  binaries and publishes everything to the GitHub release.
+  `bun build --compile` (`bun run --cwd automations build:binaries`). A second
+  job tags the commit and runs GoReleaser (`.goreleaser.yaml`), which builds the
+  Go binaries, signs `checksums.txt` and publishes everything to the GitHub
+  release.
+- **The signature:** only the second job is in the `release` environment, whose
+  secret `RELEASE_SIGNING_KEY` is the private Ed25519 key as PKCS8 PEM.
+  `cmd/releasesign` writes `checksums.txt.sig` and checks it with the public key
+  in the code before anything is published, so a release that can't be signed
+  fails (ADR 0560). A commit from before signing is refused: cut a beta first.
+- **Changing the key:** add the new public key to
+  `internal/platform/release/signature.go`, `install.sh` and `install.ps1`, and
+  put both private keys in the secret, one after the other. Releases then carry
+  both signatures. Remove the old one after a few months, and say in the release
+  notes which release an older instance must go through.
+- **A fork's releases:** put your own public key in those three files, and the
+  private one in a `release` environment of your repository. To make a pair:
+  `openssl genpkey -algorithm ed25519 -out key.pem`, then
+  `openssl pkey -in key.pem -pubout -outform DER | tail -c 32 | base64`.
 - **What a release carries:** four binaries per platform (linux/amd64,
   linux/arm64, darwin/amd64, darwin/arm64, windows/amd64), named
   `<binary>-<os>-<arch>[.exe]`: `nexul`, the install and management command;
   `nexul-server`, the server with the web UI embedded; `nexul-runner`; and
   `nexul-automations`, the automations host. A `checksums.txt` covers every
-  binary. No container images are released. The binary names are a
+  binary and `version.txt`, which holds the tag. No container images are released. The binary names are a
   contract: `install.sh`, `nexul install`, `nexul upgrade`, the runner
   download proxy and runner self-update fetch these exact names.
 - **Changelog rebuild:** a `website` job runs after each release and calls

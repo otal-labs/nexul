@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/osfile"
+	"github.com/otal-labs/nexul/internal/platform/release"
 )
 
 // Commander runs system commands.
@@ -70,6 +72,8 @@ type Host struct {
 	Live bool
 	// ReleaseURL is the base the release's files are downloaded from; NEXUL_RELEASE_URL overrides it for testing.
 	ReleaseURL string
+	// ReleaseKeys are the public keys a release's signature is checked with.
+	ReleaseKeys []ed25519.PublicKey
 	// ReleaseAPI is the GitHub API root the newest release is looked up on; empty means api.github.com.
 	ReleaseAPI string
 	// DockerScriptURL is Docker's install script; ComposeURL is where the Compose plugin's builds are published.
@@ -117,6 +121,8 @@ type Host struct {
 	running *elapsed
 	// ctl is where the nexul command was installed, once installSelf has run.
 	ctl string
+	// unsignedSaid is that the note about a release from before signing is on screen.
+	unsignedSaid bool
 	// upgradeReport is the --report file, carried into the release binary a version switch re-executes.
 	upgradeReport string
 }
@@ -137,6 +143,7 @@ func NewHost() *Host {
 		HideEcho:        func() (func(), error) { return hideEcho(os.Stdin) },
 		Live:            isTerminal(os.Stdout),
 		ReleaseURL:      strings.TrimSuffix(releaseURL, "/"),
+		ReleaseKeys:     release.Keys(),
 		DockerScriptURL: "https://get.docker.com",
 		ComposeURL:      "https://github.com/docker/compose/releases/latest/download",
 		BrewInstallURL:  "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh",

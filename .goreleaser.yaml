@@ -1,7 +1,13 @@
-# Builds every release: nexul, nexul-server and nexul-runner for each platform, checksums.txt and the GitHub release.
+# Builds every release: nexul, nexul-server and nexul-runner for each platform, the signed checksums.txt and the GitHub
+# release.
 # release.yml picks the tag and builds the web UI and the nexul-automations binaries before this runs.
 version: 2
 project_name: nexul
+
+# The tag goes into the signed checksums, so one release's files can't be passed off as another's.
+before:
+  hooks:
+    - sh -c "echo {{ .Tag }} > automations/dist/version.txt"
 
 builds:
   - id: nexul
@@ -37,7 +43,7 @@ builds:
       - { goos: windows, goarch: arm64 }
 
 # Raw binaries named <binary>-<os>-<arch>: the installer, the runner download proxy and runner self-update fetch
-# them by exactly this name and verify them against checksums.txt.
+# them by exactly this name and verify them against checksums.txt and its signature.
 archives:
   - formats: [binary]
     name_template: "{{ .Binary }}-{{ .Os }}-{{ .Arch }}"
@@ -46,6 +52,15 @@ checksum:
   name_template: checksums.txt
   extra_files:
     - glob: ./automations/dist/nexul-automations-*
+    - glob: ./automations/dist/version.txt
+
+# Runs before anything is published, and fails the release when it can't sign or its signature doesn't check out.
+signs:
+  - artifacts: checksum
+    signature: "${artifact}.sig"
+    cmd: go
+    args: [run, ./cmd/releasesign, "{{ .Tag }}", "${artifact}", "${signature}"]
+    output: true
 
 release:
   prerelease: auto
@@ -54,6 +69,7 @@ release:
   name_template: "Nexul {{ .Tag }}"
   extra_files:
     - glob: ./automations/dist/nexul-automations-*
+    - glob: ./automations/dist/version.txt
 
 changelog:
   use: github-native

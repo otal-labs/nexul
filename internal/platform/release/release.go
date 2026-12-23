@@ -4,6 +4,7 @@ package release
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,6 +36,8 @@ type Config struct {
 	APIBase string
 	// HTTP performs the GitHub calls; defaults to a 2-minute timeout since binaries can be tens of MB.
 	HTTP *http.Client
+	// Keys are the public keys a release's signature is checked with; defaults to the ones compiled in.
+	Keys []ed25519.PublicKey
 }
 
 // Release is one GitHub release.
@@ -82,6 +85,9 @@ func New(cfg Config) *Client {
 	}
 	if cfg.HTTP == nil {
 		cfg.HTTP = &http.Client{Timeout: 2 * time.Minute}
+	}
+	if cfg.Keys == nil {
+		cfg.Keys = Keys()
 	}
 	return &Client{cfg: cfg, now: time.Now, cache: make(map[string]cacheEntry)}
 }
@@ -187,9 +193,18 @@ func isBetaTag(tag string) bool {
 	return strings.Contains(tag, "-")
 }
 
-// ByTag fetches the release tagged tag.
+// ByTag fetches the release tagged tag. It is cached like Latest: each runner that updates asks for it several times.
 func (c *Client) ByTag(ctx context.Context, tag string) (*Release, error) {
-	return c.fetchRelease(ctx, "/repos/"+repo+"/releases/tags/"+url.PathEscape(tag))
+	key := "tag:" + tag
+	if rel, ok := c.cacheGet(key); ok {
+		return rel, nil
+	}
+	rel, err := c.fetchRelease(ctx, "/repos/"+repo+"/releases/tags/"+url.PathEscape(tag))
+	if err != nil {
+		return nil, err
+	}
+	c.cacheSet(key, rel)
+	return rel, nil
 }
 
 // Download streams the asset named name from rel; callers must close the returned reader.
@@ -205,37 +220,61 @@ func (c *Client) Download(ctx context.Context, rel *Release, name string) (io.Re
 	return body, asset.Size, nil
 }
 
-// Checksums downloads rel's checksums.txt and parses its "<sha256>  <name>" lines into a map keyed by name.
-// Returns an empty map, no error, when the release has no checksums.txt asset.
+// Checksums returns the sha256 of each of rel's files, keyed by name, from its checksums.txt once the signature beside it
+// checks out. A release from before signing is taken at its word, and one with no checksums.txt yields an empty map.
 func (c *Client) Checksums(ctx context.Context, rel *Release) (map[string]string, error) {
-	asset := findAsset(rel, "checksums.txt")
+	checksums, err := c.smallAsset(ctx, rel, ChecksumsFile)
+	if !Signed(rel.Tag) {
+		if errors.Is(err, errNoAsset) {
+			return map[string]string{}, nil
+		}
+		return ParseChecksums(string(checksums)), err
+	}
+	if err != nil {
+		return nil, err
+	}
+	signature, err := c.smallAsset(ctx, rel, SignatureFile)
+	if errors.Is(err, errNoAsset) {
+		return nil, fmt.Errorf("%w %s: it has no %s", ErrUntrusted, rel.Tag, SignatureFile)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return VerifyChecksums(c.cfg.Keys, rel.Tag, checksums, signature)
+}
+
+// errNoAsset is a file the release does not have, told apart from a download that answered 404.
+var errNoAsset = errors.New("the release has no such file")
+
+// smallAsset reads one of rel's text files whole.
+func (c *Client) smallAsset(ctx context.Context, rel *Release, name string) (_ []byte, err error) {
+	asset := findAsset(rel, name)
 	if asset == nil {
-		return map[string]string{}, nil
+		return nil, fmt.Errorf("%s of %s: %w", name, rel.Tag, errNoAsset)
 	}
 	body, err := c.fetchAssetBody(ctx, asset.URL)
 	if err != nil {
 		return nil, err
 	}
 	defer func() {
-		if cerr := body.Close(); cerr != nil {
-			slog.Default().Debug("close checksums.txt body", "error", cerr)
-		}
+		err = errors.Join(err, body.Close())
 	}()
-	data, err := io.ReadAll(body)
+	data, err := io.ReadAll(io.LimitReader(body, 1<<20))
 	if err != nil {
-		return nil, fmt.Errorf("read checksums.txt: %w", err)
+		return nil, fmt.Errorf("read %s: %w", name, err)
 	}
-	return parseChecksums(string(data)), nil
+	return data, nil
 }
 
-func parseChecksums(data string) map[string]string {
+// ParseChecksums reads sha256sum's "<sha256>  <name>" lines into a map keyed by name.
+func ParseChecksums(data string) map[string]string {
 	out := make(map[string]string)
 	for _, line := range strings.Split(data, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 2 {
 			continue
 		}
-		out[fields[len(fields)-1]] = fields[0]
+		out[strings.TrimPrefix(fields[len(fields)-1], "*")] = fields[0]
 	}
 	return out
 }
