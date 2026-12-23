@@ -19,6 +19,7 @@ import (
 // TestIntegration_ACallsSummaryIsATurnThatReachesNothing: the turn runs on its person's own computer with a token that can
 // read nothing of Nexul, leaves no trail, is taken back when it is stopped, and starts only while the play is on.
 func TestIntegration_ACallsSummaryIsATurnThatReachesNothing(t *testing.T) {
+	t.Parallel()
 	var held [][]string
 	var toolsets []mcptool.Toolset
 	var taken []string

@@ -57,6 +57,7 @@ type InviteRepo interface {
 	Upsert(ctx context.Context, inv *Invite) error
 	Delete(ctx context.Context, workspaceID, login string) error
 	ListByWorkspace(ctx context.Context, workspaceID string) ([]*Invite, error)
+	// ListByLogin is what waits for login, but for what somebody sent whose account is not active.
 	ListByLogin(ctx context.Context, login string) ([]*Invite, error)
 }
 

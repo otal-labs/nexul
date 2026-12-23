@@ -443,8 +443,7 @@ func TestPendingInvite_IsHeldToWhatItsSenderMayGiveNow(t *testing.T) {
 			require.NoError(t, f.svc.tenancySvc.RemoveMember(as(uOwner), uOwner, wsDefault, f.hr))
 		},
 		"its sender's account is disabled": func(t *testing.T, f roleGiving) {
-			_, err := f.db.Exec(`UPDATE users SET account_status = 'disabled' WHERE id = ?`, f.hr)
-			require.NoError(t, err)
+			require.NoError(t, f.svc.authSvc.DisableAccount(as(uOwner), uOwner, f.hr))
 		},
 		"the role opens a machine now": func(t *testing.T, f roleGiving) {
 			f.rule(t, "machine", "m-1", access.Targets{RoleIDs: []string{roleInside}}, access.StateAllow, permissions.MachinesSee, permissions.MachinesShell)

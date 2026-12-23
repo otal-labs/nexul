@@ -147,8 +147,9 @@ SELECT workspace_id, login, role_id, invited_by, created_at
 FROM workspace_invites WHERE workspace_id = ? ORDER BY created_at, login;
 
 -- name: ListWorkspaceInvitesByLogin :many
+-- Those of an active sender: what a role holds says nothing of whether its person's account is still open.
 SELECT workspace_id, login, role_id, invited_by, created_at
-FROM workspace_invites WHERE login = ? ORDER BY created_at, workspace_id;
+FROM workspace_invites i WHERE i.login = ? AND EXISTS (SELECT 1 FROM users u WHERE u.id = i.invited_by AND u.account_status = 'active') ORDER BY created_at, workspace_id;
 
 -- name: ListTeamMemberships :many
 SELECT m.user_id, m.workspace_id, w.name AS workspace_name, r.id AS role_id, r.name AS role_name, r.description AS role_description, r.is_owner_role
