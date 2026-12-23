@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MemoryDetail } from "@/components/memory/MemoryDetail";
 import type { Memory } from "@/models/Memory";
+import { useMemoryDraftStore } from "@/stores/memoryDraftStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { asOwner, asReader, settle } from "@/test/viewer";
 
@@ -72,6 +73,7 @@ beforeEach(() => {
   mocks.put.mockReset();
   mocks.put.mockResolvedValue({ data: memory });
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
+  useMemoryDraftStore.setState({ drafts: {} });
 });
 
 describe("MemoryDetail", () => {
@@ -149,6 +151,29 @@ describe("MemoryDetail", () => {
     await user.click(screen.getByRole("button", { name: "Load theirs" }));
     expect(screen.getByLabelText("Title")).toHaveValue("Their title");
     expect(screen.queryByText(/saved version 4/)).not.toBeInTheDocument();
+  });
+
+  it("keeps an unsaved edit with its own memory while another is open, and after the page was left", async () => {
+    const user = userEvent.setup();
+    const { arrive, unmount } = await renderDetail();
+    await user.type(await screen.findByLabelText("Title"), " v2");
+    arrive({ ...memory, id: "mem-2", title: "Naming" });
+    expect(screen.getByLabelText("Title")).toHaveValue("Naming");
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    unmount();
+
+    await renderDetail();
+    expect(await screen.findByLabelText("Title")).toHaveValue("Deploy quirks v2");
+  });
+
+  it("follows the next person's save after this one's own was saved", async () => {
+    const user = userEvent.setup();
+    const { arrive } = await renderDetail();
+    await user.type(await screen.findByLabelText("Title"), " v2");
+    arrive({ ...memory, title: "Deploy quirks v2", version: 4 });
+    arrive({ ...memory, title: "Their title", version: 5 });
+    expect(screen.getByLabelText("Title")).toHaveValue("Their title");
+    expect(screen.queryByText(/saved version 5/)).not.toBeInTheDocument();
   });
 
   it("shows a newer version at once when nothing is unsaved", async () => {

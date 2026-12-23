@@ -15,6 +15,7 @@ import type { Project } from "@/models/Project";
 import { type RunFrame, type RunPlace } from "@/models/Trail";
 import type { Workspace } from "@/models/Workspace";
 import { followEach, type LiveFollower } from "@/lib/live";
+import { useMemoryDraftStore } from "@/stores/memoryDraftStore";
 
 export const getMemoriesKey = "getMemories";
 export const getMemoryKey = "getMemory";
@@ -67,11 +68,13 @@ export const useUpdateMemory = () => {
   return useMutation({
     mutationFn: requires("memories:write", async ({ id, ...input }: UpdateMemoryInput) =>
       (await api.put<Memory>(`/api/memories/${id}`, input)).data),
-    onSuccess: async (saved) => {
+    onSuccess: async (saved, sent) => {
       // Seeded first, so the page never shows the older text between the save and the refetch.
       client.setQueryData<Memory>([getMemoryKey, saved.id], saved);
       await client.invalidateQueries({ queryKey: [getMemoriesKey] });
       await client.invalidateQueries({ queryKey: [getMemoryKey, saved.id] });
+      // Here, not in the page, which may be left by now: a draft kept past its save covers the next person's.
+      useMemoryDraftStore.getState().saved(saved.id, sent, saved.version);
       toast.success("Memory saved");
     },
     onError: async (error, { id }) => {
