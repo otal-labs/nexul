@@ -211,7 +211,13 @@ func (e *ShellExecutor) repoBuildAndDeploy(ctx context.Context, req DeployReques
 	}
 
 	tag := e.imageTag(req)
-	steps, err := e.buildSteps(req, checkout, tag)
+	var steps []buildStep
+	if e.reuseImage(ctx, req, tag, logs) {
+		commit = req.Ref
+	}
+	if commit == "" {
+		steps, err = e.buildSteps(req, checkout, tag)
+	}
 	if err != nil {
 		e.failBuild(req, send, err)
 		return
@@ -323,6 +329,9 @@ func (e *ShellExecutor) buildSteps(req DeployRequestedEvent, checkout, tag strin
 					dockerfile = req.Dockerfile
 				}
 				args = append(args, buildArgs(filepath.Join(checkout, dockerfile), req.Env)...)
+				if req.StackID != "" {
+					args = append(args, "--label", builtForLabel+"="+req.StackID)
+				}
 				args = append(args, "-t", tag, ".")
 				return e.cmd(ctx, checkout, logf, "docker", args...)
 			},
@@ -535,6 +544,7 @@ func (e *ShellExecutor) deployBuilt(ctx context.Context, req DeployRequestedEven
 		e.joinGatewayNetworks(ctx, req, logs)
 	}
 	services, whole := e.observe(ctx, req)
+	e.removeOldImages(ctx, req, logs)
 	send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusHealthy, Address: primaryAddress(services, req.Network), Services: services, ServicesPartial: !whole})
 }
 
