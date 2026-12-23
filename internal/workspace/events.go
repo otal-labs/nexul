@@ -269,6 +269,16 @@ type ticketStatusChangedEvent struct {
 	} `json:"actor"`
 }
 
+// ticketPersonChangedEvent mirrors ticket.developer_changed and ticket.tester_changed; an empty To is nobody.
+type ticketPersonChangedEvent struct {
+	Ticket ticketRef `json:"ticket"`
+	To     string    `json:"to"`
+	ToID   string    `json:"to_id"`
+	Actor  struct {
+		UserID string `json:"user_id"`
+	} `json:"actor"`
+}
+
 // ticketRef is the slice of a ticket the generation rules need.
 type ticketRef struct {
 	ID          string `json:"id"`
@@ -642,6 +652,11 @@ func HandleTicketStatusChanged(ctx context.Context, svc *NotificationService, ev
 		return err
 	}
 	return svc.onTicketStatusChanged(CtxWithEventKey(ctx, ev.ID), e.Ticket, e.Actor.UserID)
+}
+
+// HandleTicketPersonChanged tells whoever a ticket was given to, as its developer or tester, unless they took it themselves.
+func HandleTicketPersonChanged(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	return onEvent(ctx, ev, "ticket id", func(e ticketPersonChangedEvent) bool { return e.Ticket.ID != "" }, svc.onTicketPersonChanged)
 }
 
 // HandleServiceStopped tells the stack's watchers a service went down.

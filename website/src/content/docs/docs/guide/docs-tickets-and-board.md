@@ -175,7 +175,7 @@ A ticket is finished once it has at least one merged pull request and none still
 
 ## Inbox
 
-**Inbox** lists what happened to the tickets, docs, memories and stacks you follow, newest first, in a list with the row you open beside it. Opening a row marks it read. **Unread** at the top right shows only what you haven't read yet, plus the row you have open; **All** shows everything again, and the browser remembers your pick. To put a read row back as unread, so it stays bold and counts in your badge until you come back to it, right-click it and pick **Mark unread**. A doc's notifications share one row, and so do a ticket's, its play runs included; **Mark unread** puts the row's newest one back. Agents use `notification_update` with `unread: true`.
+**Inbox** lists what happened to the tickets, docs, memories and stacks you follow, newest first, in a list with the row you open beside it. Being made a ticket's developer or tester lands there, unless you took it yourself. Opening a row marks it read. **Unread** at the top right shows only what you haven't read yet, plus the row you have open; **All** shows everything again, and the browser remembers your pick. To put a read row back as unread, so it stays bold and counts in your badge until you come back to it, right-click it and pick **Mark unread**. A doc's notifications share one row, and so do a ticket's, its play runs included; **Mark unread** puts the row's newest one back. Agents use `notification_update` with `unread: true`.
 
 ### Needs you
 

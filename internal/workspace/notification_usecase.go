@@ -360,6 +360,18 @@ func (s *NotificationService) onTicketUpdated(ctx context.Context, e ticketUpdat
 	return s.fanOut(ctx, evtKey(ctx), n, recipients)
 }
 
+// onTicketPersonChanged tells the ticket's new developer or tester, as onTicketCreated tells the first ones.
+func (s *NotificationService) onTicketPersonChanged(ctx context.Context, e ticketPersonChangedEvent) error {
+	if e.To == "" && e.ToID == "" {
+		return nil
+	}
+	n, err := s.notice(ctx, SubjectTicket, e.Ticket.ID, e.Ticket.Title, e.Ticket.ProjectID, e.Actor.UserID)
+	if err != nil {
+		return err
+	}
+	return s.fanOut(ctx, evtKey(ctx), n, []recipient{{UserID: e.ToID, Login: e.To, Kind: KindTicketAssigned}})
+}
+
 // onTicketStatusChanged fans out ticket.status_changed to the developer, tester, and @-mentioned users of the ticket.
 func (s *NotificationService) onTicketStatusChanged(ctx context.Context, t ticketRef, actorID string) error {
 	recipients := []recipient{
