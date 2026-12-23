@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 	"github.com/otal-labs/nexul/internal/platform/welcomestep"
 )
 
@@ -22,6 +23,8 @@ type Service struct {
 	perms     PermissionGate
 	templates TemplateRoles
 	now       func() time.Time
+	// changing has a role's changes made one after the other.
+	changing turns.Turns
 }
 
 // NewService wires the roles use-cases; members may be nil, wired later via SetMemberGate to break a cycle.
@@ -197,6 +200,11 @@ func (s *Service) requireMember(ctx context.Context, workspaceID, actorUserID st
 // what it has, and sets the show locked actions switch unless it is nil; the Owner role can't be renamed or edited. The
 // steps the save adds are named on role.updated, which gives them again.
 func (s *Service) Update(ctx context.Context, workspaceID, roleID, actorUserID, name string, description *string, perms permissions.Set, steps []string, showLockedActions *bool) (*Role, error) {
+	defer s.changing.Take(roleID)()
+	return s.update(ctx, workspaceID, roleID, actorUserID, name, description, perms, steps, showLockedActions)
+}
+
+func (s *Service) update(ctx context.Context, workspaceID, roleID, actorUserID, name string, description *string, perms permissions.Set, steps []string, showLockedActions *bool) (*Role, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, fmt.Errorf("%w: role name is required", apperrs.ErrInvalid)

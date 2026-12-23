@@ -233,6 +233,7 @@ func (s *Service) version(ctx context.Context, p *Play, version int) (*VersionBo
 // Restore saves a kept version's text as the play's instructions through Update, so it lands as a new version on
 // top and nothing is lost; plays:write on the play.
 func (s *Service) Restore(ctx context.Context, id string, version int) (*Play, error) {
+	defer s.changing.Take(id)()
 	p, err := s.seenByID(ctx, id)
 	if err != nil {
 		return nil, err

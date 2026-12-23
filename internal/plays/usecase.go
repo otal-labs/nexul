@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // Seeded instruction texts (spec "Prompt composition"), editable like any other play once created.
@@ -107,7 +108,9 @@ const UpdateDocKey = "update-doc"
 
 // Service is the plays use-case layer: workspace-scoped play definitions (ADR 0055).
 type Service struct {
-	repo     Repo
+	repo Repo
+	// changing has a play's changes made one after the other.
+	changing turns.Turns
 	perm     PermissionGate
 	instance InstanceTemplates
 	// computers is optional; without it no auto play's computer rule may name a computer.
@@ -309,6 +312,7 @@ func (s *Service) ApplyEdits(ctx context.Context, workspaceID, id string, edits 
 
 // Update replaces a play's owner-edited fields (plays:write on it); the play's type never changes after create.
 func (s *Service) Update(ctx context.Context, workspaceID, id string, in UpdateInput) (*Play, error) {
+	defer s.changing.Take(id)()
 	return s.update(ctx, workspaceID, id, in, 0)
 }
 

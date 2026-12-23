@@ -99,6 +99,8 @@ func updateRole(ctx context.Context, s *Service, in roleUpdateIn) (*Role, error)
 	if in.ID == "" {
 		return s.Create(ctx, in.WorkspaceID, actorID, deref(in.Name, ""), deref(in.Description, ""), perms, steps, deref(in.ShowLockedActions, false))
 	}
+	// What the call leaves out is saved as it is read here, so nobody else may change it in between.
+	defer s.changing.Take(in.ID)()
 	r, err := s.Get(ctx, in.WorkspaceID, in.ID)
 	if err != nil {
 		return nil, fmt.Errorf("%w (workspace_list with the workspace's id lists its roles)", err)
@@ -109,7 +111,7 @@ func updateRole(ctx context.Context, s *Service, in roleUpdateIn) (*Role, error)
 	if in.Permissions == nil {
 		perms = r.Permissions
 	}
-	return s.Update(ctx, in.WorkspaceID, in.ID, actorID, deref(in.Name, r.Name), in.Description, perms, steps, in.ShowLockedActions)
+	return s.update(ctx, in.WorkspaceID, in.ID, actorID, deref(in.Name, r.Name), in.Description, perms, steps, in.ShowLockedActions)
 }
 
 func roleDeleteTool(s *Service) mcptool.Tool {
