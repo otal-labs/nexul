@@ -5,6 +5,7 @@ import { requires } from "@nexul/client-core/requires";
 import { api } from "@/api/client";
 import { getStackDeploysKey, getStackKey } from "@/hooks/StackHooks";
 import { useChange } from "@/hooks/useChange";
+import type { DeployFrame } from "@/hooks/DeployHooks";
 import { followEach, type LiveFollower } from "@/lib/live";
 import type { Stack } from "@/models/Stack";
 import type { ConnectForm, Connected, DatabaseConnection, DatabaseDump, DatabaseRestore, DatabaseUsers, StackDatabase } from "@/models/StackDatabase";
@@ -72,6 +73,8 @@ export const useConnectDatabase = (stackId: string) =>
 
 export const stackDatabaseFollower: LiveFollower = {
   ...followEach(["stack.database_changed"], ({ stack_id }: { stack_id: string }, { client }) => client.invalidateQueries({ queryKey: [getStackDatabaseKey, stack_id] })),
+  // The first deploy after a move brings the database, and its backups, to the new machine.
+  "deploy.updated": ({ stack_id, status }: DeployFrame, { client }) => status === "healthy" && client.invalidateQueries({ queryKey: [getStackDatabaseKey, stack_id] }),
   // Every database's tab says whether its backups have the instance's bucket to go to.
   "instance.backup_settings_changed": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getStackDatabaseKey] }),
 };
