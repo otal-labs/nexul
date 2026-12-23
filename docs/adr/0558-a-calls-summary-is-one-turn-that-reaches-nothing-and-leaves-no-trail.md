@@ -44,7 +44,7 @@ agent turn of its own, not a play run.
 Consequences: such a turn is not counted in the caps on automatic runs (ADR 0242), which read the queue; a person's own press
 of Take notes sets off each one, at most one per call. A server that dies mid-turn leaves the agent to finish an answer
 nobody reads, and the next start marks the summary failed. The agent still has a shell on the computer (ADR 0228): keeping off
-it rests on its instructions.
+it rests on its instructions, and the rules for agents of the workspace and of the thread's project hold it (ADR 0510).
 
 The play is stored as a doc play, like the two that write releases' notes and retrospectives, and refuses to run on a doc. A
 sixth play type would reach every list of types, the phone's among them, for one play.

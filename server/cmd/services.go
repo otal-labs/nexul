@@ -465,7 +465,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Repo: store.CallTranscripts, Calls: transcriptCalls{credentials: voiceCredentials{svc: connectorsSvc, reresolve: secretCache.Refresh}, log: logger},
 		Threads: transcriptThreads{svc: chatSvc}, Meetings: transcriptMeetings{calendar: calendarSvc, chat: chatSvc},
 		Users: voiceUserNames{users: store.Users}, Owners: accessSvc, Speech: transcripts.NewSpeechClient(), Secrets: secretCache, Log: logger,
-		Summaries: transcriptSummaries{chat: chatSvc, plays: playsSvc, pairing: pairingSvc},
+		Summaries: transcriptSummaries{chat: chatSvc, plays: playsSvc, pairing: pairingSvc, tickets: store.Tickets, docs: store.Docs},
 	})
 	computers.notes.Store(transcriptsSvc)
 	mentionsSvc.SetNamed(searchSources(deploySvc, automationsSvc, chatSvc, memoriesSvc, calendarSvc, store, accessSvc))

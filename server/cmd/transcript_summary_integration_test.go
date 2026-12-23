@@ -68,7 +68,7 @@ func TestIntegration_ACallsSummaryIsATurnThatReachesNothing(t *testing.T) {
 	_, err = f.db.ExecContext(ctx, `UPDATE pairing_computers SET chat_project_id = ?`, chatFolder)
 	require.NoError(t, err)
 
-	text, err := svc.RunText(ctx, uOwner, "Call summary", "Summarise.")
+	text, err := svc.RunText(ctx, uOwner, wsDefault, "", "Call summary", "Summarise.")
 	require.NoError(t, err)
 	assert.Equal(t, "### Decisions\nShip Friday", text, "the last message, not the one before it")
 	assert.Equal(t, []mcptool.Toolset{mcptool.ToolsetReadOnly}, toolsets)
@@ -81,11 +81,11 @@ func TestIntegration_ACallsSummaryIsATurnThatReachesNothing(t *testing.T) {
 	stopped := errors.New("stopped")
 	turn, stop := context.WithCancelCause(ctx)
 	time.AfterFunc(50*time.Millisecond, func() { stop(stopped) })
-	_, err = svc.RunText(turn, uOwner, "Call summary", "Summarise.")
+	_, err = svc.RunText(turn, uOwner, wsDefault, "", "Call summary", "Summarise.")
 	require.ErrorIs(t, err, stopped)
 	assert.Equal(t, []string{"session-1"}, taken)
 
-	_, err = svc.RunText(as(uReader), uReader, "Call summary", "Summarise.")
+	_, err = svc.RunText(as(uReader), uReader, wsDefault, "", "Call summary", "Summarise.")
 	require.Error(t, err, "someone with no computer")
 
 	sums := transcriptSummaries{chat: f.svc.chatSvc, plays: f.svc.playsSvc, pairing: svc}
