@@ -499,7 +499,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	deploySvc.SetOwnership(store.StackOwnership, ownershipPeople{users: userLookupGate{svc: authSvc}, access: accessSvc, repo: store.StackOwnership, projects: store.Projects, members: store.WorkspaceMembers, roles: store.Roles}, codeOwnersReader{git: gitRouter})
 	deploySvc.SetOnCall(store.OnCall)
 	computers.tokens = cloneTokens{repos: workspaceSvc, access: accessSvc, git: gitRouter}
-	docsSvc.SetMirror(store.Docs, docsMirrorTargets{checks: accessSvc, projects: store.Projects, members: workspaceMembersStore{members: store.WorkspaceMembers}}, docs.GitPusher{Remote: docsMirrorRemote(gitRouter)})
+	docsSvc.SetMirror(store.Docs, docsMirrorTargets{checks: accessSvc, projects: store.Projects, members: workspaceMembersStore{members: store.WorkspaceMembers}}, docs.GitPusher{Remote: docsMirrorRemote(gitRouter), Key: crypto.DeriveKey("nexul docs mirror:" + cfg.AuthSecret)})
 	repoScanner := newRepositoryScanner(gitRouter, appConfigs)
 	emailSvc.SetDesk(mailDesk{desk: issueDesk{tickets: ticketsSvc, statuses: store.Statuses, types: store.TicketTypes}, files: attachmentsSvc, chat: chatSvc, projects: store.Projects, merges: store.Tickets})
 	crashIntakeSvc := crashintake.NewService(

@@ -52,7 +52,9 @@ Guards on what the repository holds, since anyone who can commit to it may not b
 - A repository whose default branch is `nexul/docs` is refused, and so is a `nexul/docs` branch whose tip is not the
   commit the mirror's last push made, kept on the mirror's row (`pushed_sha`, migration 0285). The push itself carries
   that commit as its lease (`--force-with-lease`), so a commit that lands between the read and the push is never pushed
-  over: the branch is read again once, and refused if it is now a person's. A commit's subject proves nothing.
+  over: the branch is read again once, and refused if it is now a person's. A commit's subject proves nothing. Each commit
+  also has a mark, an HMAC of the project and the commit's tree under a key of this server's, and a tip with a valid one is
+  the mirror's too: a server that stopped between a push and its record would otherwise refuse its own commit for good.
 - git follows no redirect (`http.followRedirects=false`): the credential's header would go with it to whatever host the
   answer names. A repository that moved is refused until it is attached under its new name.
 - Each push checks the repository is still attached to the project, as saving does: one detached since may be another
