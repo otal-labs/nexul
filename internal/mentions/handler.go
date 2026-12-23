@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/meaning"
 )
 
 // Handler backs both the browser's @ picker/chips and MCP's ops for LLMs.
@@ -59,10 +60,21 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"results": results})
 }
 
-// find answers the workspace search box with every kind's hits in one response.
+// find answers the workspace search box with every kind's hits in one response. meaning=later answers with the words at
+// once, and meaning=wait waits the address out for what is close in meaning.
 func (h *Handler) find(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit")) //nolint:errcheck // not a number reads as the default size
-	found, err := h.svc.Find(r.Context(), q.Get("q"), q.Get("workspace_id"), q.Get("kind"), limit)
+	found, err := h.svc.Find(r.Context(), q.Get("q"), q.Get("workspace_id"), q.Get("kind"), limit, patienceOf(q.Get("meaning")))
 	httpx.Reply(w, http.StatusOK, found, err)
+}
+
+func patienceOf(meant string) meaning.Patience {
+	switch meant {
+	case "later":
+		return meaning.Later
+	case "wait":
+		return meaning.Patient
+	}
+	return meaning.Quick
 }

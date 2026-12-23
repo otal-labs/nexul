@@ -225,6 +225,9 @@ PUT /api/instance/saml live instance.saml_changed
 POST /api/instance/saml/retire live instance.saml_changed
 POST /api/instance/saml/rotate live instance.saml_changed
 POST /api/instance/saml/verify silent a check: it answers whether the values work and saves nothing
+DELETE /api/instance/search-index live instance.search_index_changed
+PUT /api/instance/search-index live instance.search_index_changed
+POST /api/instance/search-index/test silent a check: it answers whether the values work and saves nothing
 DELETE /api/instance/sso live instance.sso_changed
 PUT /api/instance/sso live instance.sso_changed
 DELETE /api/instance/sso/expected/{account_id} live instance.sso_expected_changed

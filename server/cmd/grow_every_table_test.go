@@ -109,6 +109,8 @@ var columnValues = map[string]string{
 	"tool_approvals.arguments":           "'{}'",
 	"tool_approvals.status":              "'pending'",
 	"tool_approvals.expires_at":          "unixepoch() + 864000",
+	"search_index_queue.kind":            "'ticket'",
+	"search_vectors.kind":                "'ticket'",
 	"user_pictures.picture":              "'data:image/png;base64,aGVsbG8='",
 }
 

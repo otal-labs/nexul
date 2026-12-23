@@ -8,11 +8,15 @@ import (
 	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/mentions"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/meaning"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/searchindex"
+	"github.com/otal-labs/nexul/internal/tickets"
 )
 
 // searchPRScan caps the linked pull requests one search reads before ranking.
@@ -158,4 +162,37 @@ func (a searchReleases) Find(ctx context.Context, workspaceID string, words []st
 		out = append(out, mentions.Named{ID: r.ID, Title: r.Name, Hint: r.Date, ProjectID: r.ProjectID, UpdatedAt: r.UpdatedAt})
 	}
 	return out, nil
+}
+
+// searchCloseness finds what the search box adds by meaning through each domain's own access scope, in SQL.
+type searchCloseness struct {
+	index   *searchindex.Service
+	tickets *tickets.Service
+	docs    *docs.Service
+}
+
+// Closest asks for the search's own vector once and compares tickets and docs with it.
+func (a searchCloseness) Closest(ctx context.Context, workspaceID, query, kind string, patience meaning.Patience) (map[mentions.Kind][]string, bool, error) {
+	kinds := map[mentions.Kind]func(context.Context, string, string, *meaning.Query) ([]string, error){
+		mentions.KindTicket: a.tickets.CloseTo, mentions.KindDoc: a.docs.CloseTo,
+	}
+	if kind != "" && kinds[mentions.Kind(kind)] == nil {
+		return nil, false, nil
+	}
+	near, later := a.index.Near(ctx, query, patience)
+	if near == nil {
+		return nil, later, nil
+	}
+	out := map[mentions.Kind][]string{}
+	for k, closeTo := range kinds {
+		if kind != "" && mentions.Kind(kind) != k {
+			continue
+		}
+		ids, err := closeTo(ctx, workspaceID, query, near)
+		if err != nil {
+			return nil, false, err
+		}
+		out[k] = ids
+	}
+	return out, false, nil
 }

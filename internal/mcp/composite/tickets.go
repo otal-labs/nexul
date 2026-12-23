@@ -78,6 +78,7 @@ type ticketResult struct {
 	DocID       string           `json:"doc_id,omitempty"`
 	WaitingOn   []string         `json:"waiting_on,omitempty"`
 	Why         string           `json:"why,omitempty"`
+	ByMeaning   bool             `json:"by_meaning,omitempty"`
 	CreatedAt   time.Time        `json:"created_at"`
 	UpdatedAt   time.Time        `json:"updated_at"`
 	Revision    int              `json:"revision"`
@@ -187,7 +188,7 @@ func ticketKey(prefix string, number int) string {
 type ticketListIn struct {
 	ProjectID   string             `json:"project_id,omitempty" jsonschema:"Only tickets in this project, from project_list."`
 	DocID       string             `json:"doc_id,omitempty" jsonschema:"Only tickets filed from this doc, from doc_list."`
-	Query       string             `json:"query,omitempty" jsonschema:"Full-text search over titles, bodies and notes; note-only matches last."`
+	Query       string             `json:"query,omitempty" jsonschema:"Full-text search over titles, bodies and notes; note-only matches last. A by_meaning row has none of the words, is only close in sense and not in total."`
 	SimilarTo   string             `json:"similar_to,omitempty" jsonschema:"Likely duplicates of this text, such as a new title, most alike first."`
 	BlockedOnly bool               `json:"blocked_only,omitzero" jsonschema:"Only tickets waiting on a blocker."`
 	DueFrom     string             `json:"due_from,omitempty" jsonschema:"Only tickets due on or after this YYYY-MM-DD; either date leaves out undated ones."`
@@ -237,15 +238,20 @@ func ticketListTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 			if in.Lane != "" {
 				return laneList(ctx, t, w, f, tickets.Lane(in.Lane), in.Window())
 			}
-			found, total, err := t.PageTickets(ctx, f, in.Window())
+			found, err := t.SearchTickets(ctx, f, in.Window())
 			if err != nil {
 				return nil, err
 			}
-			blockers, err := t.UnclearedBlockersOf(ctx, found)
+			blockers, err := t.UnclearedBlockersOf(ctx, found.Items)
 			if err != nil {
 				return nil, err
 			}
-			return shapePage(ctx, t, newNames(w), mcptool.PageOf(found, total, in.Window()), blockers)
+			page, err := shapePage(ctx, t, newNames(w), mcptool.PageOf(found.Items, found.All, in.Window()), blockers)
+			for i := range page.Items {
+				page.Items[i].ByMeaning = i >= len(page.Items)-found.Near
+			}
+			page.Total = found.Words
+			return page, err
 		})
 }
 

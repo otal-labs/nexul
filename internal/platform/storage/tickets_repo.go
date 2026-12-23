@@ -17,17 +17,20 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/meaning"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
+	"github.com/otal-labs/nexul/internal/searchindex"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
 var _ tickets.Repo = (*TicketsRepo)(nil)
 
 type TicketsRepo struct {
-	db *sql.DB
-	w  *Serializer
-	q  *sqlcgen.Queries
+	db    *sql.DB
+	w     *Serializer
+	q     *sqlcgen.Queries
+	scans vectorScans
 }
 
 // Create appends the ticket to its (status, category) order and assigns the next number in one transaction.
@@ -284,6 +287,18 @@ func (r *TicketsRepo) Page(ctx context.Context, f tickets.TicketFilter, scope ti
 	}
 	ts := withLabels(toTickets(rows), labels)
 	return inOrder(ids, ts, func(t *tickets.Ticket) string { return t.ID }), total, nil
+}
+
+// CloseTo reads the ids of the tickets f and scope keep that are nearest in meaning to near and hold none of f.Query's words.
+func (r *TicketsRepo) CloseTo(ctx context.Context, f tickets.TicketFilter, scope tickets.TicketScope, near *meaning.Query) ([]string, error) {
+	q := ticketsQuery(f, scope)
+	q.where(inLiveWorkspace("t"))
+	ids, err := r.scans.closest(ctx, r.db, searchindex.KindTicket, "tickets", "t", q, near)
+	if err != nil {
+		return nil, fmt.Errorf("tickets close in meaning: %w", err)
+	}
+	match := ftsQuery(f.Query)
+	return withoutWords(ctx, r.db, ids, "(SELECT id FROM "+ticketMatches+")", match, match)
 }
 
 // readTicketPage reads the window's ids and the total; suggestions skip the count, which the dialog never shows, and read

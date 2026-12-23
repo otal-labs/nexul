@@ -118,6 +118,7 @@
   "instance.play_traces_changed",
   "instance.restore_changed",
   "instance.saml_changed",
+  "instance.search_index_changed",
   "instance.sso_changed",
   "instance.sso_expected_changed",
   "instance.upgrade_changed",

@@ -62,6 +62,7 @@ var OutsideText = []OutsideField{
 	{Tool: "instance_get", Field: "audit.last_error"},
 	{Tool: "instance_get", Field: "backups.newest[].error"},
 	{Tool: "instance_get", Field: "email.last_error"},
+	{Tool: "instance_get", Field: "search_index.problem"},
 	{Tool: "instance_get", Field: "logs.items"},
 	{Tool: "instance_get", Field: "saml.metadata_refresh_error"},
 	{Tool: "instance_get", Field: "upgrade.error"},

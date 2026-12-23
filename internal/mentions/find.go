@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/meaning"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -55,22 +56,38 @@ type NamedSource interface {
 
 // Hit is one result of the workspace search box; InBody marks a ticket or doc found only through its body or notes.
 type Hit struct {
-	Type        string    `json:"type"`
-	ID          string    `json:"id"`
-	Title       string    `json:"title"`
-	Hint        string    `json:"hint,omitempty"`
-	StatusLabel string    `json:"status_label,omitempty"`
-	StatusKind  string    `json:"status_kind,omitempty"`
-	ProjectID   string    `json:"project_id,omitempty"`
-	TicketID    string    `json:"ticket_id,omitempty"`
-	InBody      bool      `json:"in_body"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	Type        string `json:"type"`
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Hint        string `json:"hint,omitempty"`
+	StatusLabel string `json:"status_label,omitempty"`
+	StatusKind  string `json:"status_kind,omitempty"`
+	ProjectID   string `json:"project_id,omitempty"`
+	TicketID    string `json:"ticket_id,omitempty"`
+	InBody      bool   `json:"in_body"`
+	// ByMeaning marks a ticket or doc that holds none of the words and is only close to them in meaning (ADR 0550).
+	ByMeaning bool      `json:"by_meaning,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// Found is one answer of the search box: hits in kind order, title hits before body hits, and the kinds cut short.
+// Found is one answer of the search box: hits in kind order, title hits before body hits before those close in meaning,
+// and the kinds cut short.
 type Found struct {
 	Hits []Hit    `json:"hits"`
 	More []string `json:"more"`
+	// MeaningLater says the words answered alone, and asking again patiently may add tickets and docs close in meaning.
+	MeaningLater bool `json:"meaning_later,omitempty"`
+}
+
+// Closeness finds the workspace's tickets and docs close in meaning to a search among those the actor may open, the
+// closest first by kind; later says a patient search could still add some.
+type Closeness interface {
+	Closest(ctx context.Context, workspaceID, query, kind string, patience meaning.Patience) (ids map[Kind][]string, later bool, err error)
+}
+
+// SetCloseness wires search by meaning; without it the box finds words alone.
+func (s *Service) SetCloseness(c Closeness) {
+	s.cfg.Closeness = c
 }
 
 type rankedHit struct {
@@ -86,7 +103,7 @@ func (s *Service) SetNamed(named map[Kind]NamedSource) {
 // Find answers the workspace search box: every kind the actor can open in workspaceID, or only kind when it is set,
 // at most limit title hits and limit body hits per kind. Within a kind a title equal to the query ranks first, then
 // one holding each word whole, then one holding each word as a prefix; ties go to the most recently updated.
-func (s *Service) Find(ctx context.Context, query, workspaceID, kind string, limit int) (Found, error) {
+func (s *Service) Find(ctx context.Context, query, workspaceID, kind string, limit int, patience meaning.Patience) (Found, error) {
 	if s.cfg.Tickets == nil || s.cfg.Docs == nil || s.cfg.Statuses == nil || s.cfg.Projects == nil {
 		return Found{}, errors.New("mentions: resolution sources are not wired")
 	}
@@ -102,11 +119,16 @@ func (s *Service) Find(ctx context.Context, query, workspaceID, kind string, lim
 		return Found{}, err
 	}
 	found := Found{Hits: []Hit{}, More: []string{}}
+	closest, later, err := s.closest(ctx, workspaceID, query, kind, patience)
+	if err != nil {
+		return Found{}, err
+	}
+	found.MeaningLater = later
 	for _, k := range findKinds {
 		if kind != "" && Kind(kind) != k {
 			continue
 		}
-		ranked, err := s.findKind(ctx, actor.ID, workspaceID, strings.TrimSpace(query), words, k)
+		ranked, err := s.findKind(ctx, actor.ID, workspaceID, strings.TrimSpace(query), words, k, closest[k])
 		if err != nil {
 			return Found{}, err
 		}
@@ -117,6 +139,17 @@ func (s *Service) Find(ctx context.Context, query, workspaceID, kind string, lim
 		}
 	}
 	return found, nil
+}
+
+func (s *Service) closest(ctx context.Context, workspaceID, query, kind string, patience meaning.Patience) (map[Kind][]string, bool, error) {
+	if s.cfg.Closeness == nil {
+		return nil, false, nil
+	}
+	ids, later, err := s.cfg.Closeness.Closest(ctx, workspaceID, query, kind, patience)
+	if err != nil {
+		return nil, false, fmt.Errorf("find by meaning: %w", err)
+	}
+	return ids, later, nil
 }
 
 func checkFind(words []string, workspaceID, kind string) error {
@@ -132,12 +165,12 @@ func checkFind(words []string, workspaceID, kind string) error {
 	return nil
 }
 
-func (s *Service) findKind(ctx context.Context, actorID, workspaceID, query string, words []string, kind Kind) ([]rankedHit, error) {
+func (s *Service) findKind(ctx context.Context, actorID, workspaceID, query string, words []string, kind Kind, closest []string) ([]rankedHit, error) {
 	switch kind {
 	case KindTicket:
-		return s.findTickets(ctx, workspaceID, query, words)
+		return s.findTickets(ctx, workspaceID, query, words, closest)
 	case KindDoc:
-		return s.findDocs(ctx, actorID, workspaceID, query, words)
+		return s.findDocs(ctx, actorID, workspaceID, query, words, closest)
 	}
 	src := s.cfg.Named[kind]
 	if src == nil {
@@ -166,7 +199,7 @@ func (s *Service) findKind(ctx context.Context, actorID, workspaceID, query stri
 
 // findTickets ranks the tickets full-text search finds, a ticket its key names first of all. The hits are read in
 // one statement, and each status and project they share once.
-func (s *Service) findTickets(ctx context.Context, workspaceID, query string, words []string) ([]rankedHit, error) {
+func (s *Service) findTickets(ctx context.Context, workspaceID, query string, words, closest []string) ([]rankedHit, error) {
 	keyed, err := s.resolveMentionKey(ctx, query, workspaceID)
 	if err != nil {
 		return nil, err
@@ -184,7 +217,8 @@ func (s *Service) findTickets(ctx context.Context, workspaceID, query string, wo
 	for _, h := range hits {
 		ids = append(ids, h.ID)
 	}
-	ids = uniqueInOrder(ids)
+	near := onlyClose(closest, ids)
+	ids = uniqueInOrder(append(ids, closest...))
 	ts, err := s.cfg.Tickets.ListByIDs(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("find tickets: %w", err)
@@ -210,16 +244,24 @@ func (s *Service) findTickets(ctx context.Context, workspaceID, query string, wo
 			tier = titleTier(t.Title, words)
 		}
 		hit.InBody = tier < 0
-		out = append(out, rankedHit{hit: hit, tier: tier})
+		out = append(out, near.mark(rankedHit{hit: hit, tier: tier}))
 	}
 	return out, nil
 }
 
 // findDocs ranks the docs full-text search finds that the actor may read: one access answer and one read for all.
-func (s *Service) findDocs(ctx context.Context, actorID, workspaceID, query string, words []string) ([]rankedHit, error) {
+func (s *Service) findDocs(ctx context.Context, actorID, workspaceID, query string, words, closest []string) ([]rankedHit, error) {
 	hits, err := s.cfg.Docs.Search(ctx, workspaceID, query, findScan)
 	if err != nil {
 		return nil, fmt.Errorf("find docs: %w", err)
+	}
+	worded := make([]string, 0, len(hits))
+	for _, h := range hits {
+		worded = append(worded, h.ID)
+	}
+	near := onlyClose(closest, worded)
+	for _, id := range closest {
+		hits = append(hits, SearchHit{ID: id})
 	}
 	readable := s.readableDocs(ctx, actorID, hits)
 	ds, err := s.cfg.Docs.ListByIDs(ctx, readable)
@@ -229,12 +271,34 @@ func (s *Service) findDocs(ctx context.Context, actorID, workspaceID, query stri
 	out := make([]rankedHit, 0, len(ds))
 	for _, d := range ds {
 		tier := titleTier(d.Title, words)
-		out = append(out, rankedHit{tier: tier, hit: Hit{Type: string(KindDoc), ID: d.ID, Title: d.Title, ProjectID: d.ProjectID, InBody: tier < 0, UpdatedAt: d.UpdatedAt}})
+		out = append(out, near.mark(rankedHit{tier: tier, hit: Hit{Type: string(KindDoc), ID: d.ID, Title: d.Title, ProjectID: d.ProjectID, InBody: tier < 0, UpdatedAt: d.UpdatedAt}}))
 	}
 	return out, nil
 }
 
-// cutRanked orders a kind's hits, title hits by tier then recency and body hits by recency, and keeps limit of each.
+// closeOnly is the place of each hit found by meaning alone, the closest first.
+type closeOnly map[string]int
+
+func onlyClose(closest, worded []string) closeOnly {
+	out := closeOnly{}
+	for i, id := range closest {
+		if !slices.Contains(worded, id) {
+			out[id] = i
+		}
+	}
+	return out
+}
+
+// mark ranks a hit found by meaning alone below every word match, in body's section for clients that know no other.
+func (c closeOnly) mark(r rankedHit) rankedHit {
+	if place, ok := c[r.hit.ID]; ok {
+		r.hit.InBody, r.hit.ByMeaning, r.tier = true, true, -2-place
+	}
+	return r
+}
+
+// cutRanked orders a kind's hits, title hits by tier then recency, body hits by recency and then those close in meaning
+// by closeness, and keeps limit of each; only word matches cut short count as more.
 func cutRanked(ranked []rankedHit, limit int) ([]Hit, bool) {
 	slices.SortStableFunc(ranked, func(a, b rankedHit) int {
 		return cmp.Or(
@@ -244,8 +308,12 @@ func cutRanked(ranked []rankedHit, limit int) ([]Hit, bool) {
 			cmp.Compare(a.hit.ID, b.hit.ID),
 		)
 	})
-	var title, body []Hit
+	var title, body, near []Hit
 	for _, r := range ranked {
+		if r.hit.ByMeaning {
+			near = append(near, r.hit)
+			continue
+		}
 		if r.hit.InBody {
 			body = append(body, r.hit)
 			continue
@@ -253,7 +321,7 @@ func cutRanked(ranked []rankedHit, limit int) ([]Hit, bool) {
 		title = append(title, r.hit)
 	}
 	more := len(title) > limit || len(body) > limit
-	return append(title[:min(len(title), limit)], body[:min(len(body), limit)]...), more
+	return slices.Concat(title[:min(len(title), limit)], body[:min(len(body), limit)], near[:min(len(near), limit)]), more
 }
 
 // searchWords splits text the way the full-text index does: lowercase runs of letters and digits.

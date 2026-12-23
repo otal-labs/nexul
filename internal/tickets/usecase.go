@@ -20,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/mail"
+	"github.com/otal-labs/nexul/internal/platform/meaning"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
@@ -49,6 +50,7 @@ type Service struct {
 	releases ReleaseRepo
 	notes    NotesDocs
 	merges   MergeRepo
+	meaning  Meaning
 	now      func() time.Time
 
 	boards      BoardRepo
@@ -61,6 +63,16 @@ type Service struct {
 	feedbackMu sync.Mutex
 	ciState
 	intake *intakeState
+}
+
+// Meaning turns a search's text into what stored vectors are compared with; nil answers by words alone.
+type Meaning interface {
+	Near(ctx context.Context, text string, patience meaning.Patience) (near *meaning.Query, later bool)
+}
+
+// SetMeaning wires search by meaning; without it a query finds words alone.
+func (s *Service) SetMeaning(m Meaning) {
+	s.meaning = m
 }
 
 // LiveSessions fences a body write against the ticket's open editing room and resets the room after it, so the
@@ -766,40 +778,79 @@ func (s *Service) List(ctx context.Context) ([]*Ticket, error) {
 // query, and how many there are; the read is filtered in SQL, so the total counts only what the pages hold (ADR 0140).
 // A project filter needs tickets:read there.
 func (s *Service) PageTickets(ctx context.Context, f TicketFilter, w paging.Window) ([]*Ticket, int, error) {
-	f, err := s.withView(ctx, f)
+	f, scope, err := s.asked(ctx, f)
 	if err != nil {
 		return nil, 0, err
+	}
+	return s.page(ctx, f, scope, w.Clamped())
+}
+
+func (s *Service) page(ctx context.Context, f TicketFilter, scope TicketScope, w paging.Window) ([]*Ticket, int, error) {
+	ts, total, err := s.repo.Page(ctx, f, scope, w)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list tickets: %w", err)
+	}
+	return ts, total, nil
+}
+
+// SearchTickets is PageTickets with what is close in meaning to f.Query after the last ticket that holds its words, while
+// the Owner has search by meaning on (ADR 0550). It meets the same filters and access.
+func (s *Service) SearchTickets(ctx context.Context, f TicketFilter, w paging.Window) (meaning.Found[*Ticket], error) {
+	w = w.Clamped()
+	f, scope, err := s.asked(ctx, f)
+	if err != nil {
+		return meaning.Found[*Ticket]{}, err
+	}
+	ts, words, err := s.page(ctx, f, scope, w)
+	if err != nil {
+		return meaning.Found[*Ticket]{}, err
+	}
+	var closeTo []string
+	if s.meaning != nil && f.Query != "" {
+		near, _ := s.meaning.Near(ctx, f.Query, meaning.Quick)
+		if near != nil {
+			if closeTo, err = s.repo.CloseTo(ctx, f, scope, near); err != nil {
+				return meaning.Found[*Ticket]{}, err
+			}
+		}
+	}
+	return meaning.After(ts, words, closeTo, w, func(ids []string) ([]*Ticket, error) {
+		// Read under the same access as the page, in the order of ids.
+		found, _, err := s.page(ctx, TicketFilter{IDs: ids}, scope, paging.Window{Limit: len(ids)})
+		slices.SortFunc(found, func(a, b *Ticket) int { return cmp.Compare(slices.Index(ids, a.ID), slices.Index(ids, b.ID)) })
+		return found, err
+	})
+}
+
+// asked is f as the caller means it, checked, with the tickets they may read.
+func (s *Service) asked(ctx context.Context, f TicketFilter) (TicketFilter, TicketScope, error) {
+	f, err := s.withView(ctx, f)
+	if err != nil {
+		return f, TicketScope{}, err
 	}
 	f.Query = strings.TrimSpace(f.Query)
 	f.SimilarTo = similarText(f.SimilarTo)
 	f.DueFrom, f.DueTo = strings.TrimSpace(f.DueFrom), strings.TrimSpace(f.DueTo)
 	if err := checkDueRange(f.DueFrom, f.DueTo); err != nil {
-		return nil, 0, err
+		return f, TicketScope{}, err
 	}
 	if f.Priorities, err = cleanPriorities(f.Priorities); err != nil {
-		return nil, 0, err
+		return f, TicketScope{}, err
 	}
 	if f.WaitingOn == Me {
 		login, err := s.CallerLogin(ctx)
 		if err != nil {
-			return nil, 0, err
+			return f, TicketScope{}, err
 		}
 		f.WaitingOn = login
 	}
 	if f.ProjectID != "" {
 		if err := s.require(ctx, f.ProjectID, permissions.TicketsRead); err != nil {
-			return nil, 0, fmt.Errorf("list tickets for project %s: %w", f.ProjectID, err)
+			return f, TicketScope{}, fmt.Errorf("list tickets for project %s: %w", f.ProjectID, err)
 		}
 	}
 	scope, err := s.readScope(ctx)
-	if err != nil {
-		return nil, 0, err
-	}
-	ts, total, err := s.repo.Page(ctx, f, scope, w.Clamped())
-	if err != nil {
-		return nil, 0, fmt.Errorf("list tickets: %w", err)
-	}
-	return ts, total, nil
+	return f, scope, err
 }
 
 // readScope is the projects whose tickets the caller may read.
@@ -812,6 +863,16 @@ func (s *Service) readScope(ctx context.Context) (TicketScope, error) {
 		return TicketScope{}, fmt.Errorf("list tickets: %w", err)
 	}
 	return TicketScope{All: all, ProjectIDs: projectIDs}, nil
+}
+
+// CloseTo returns the ids of the workspace's tickets nearest in meaning to query's near that hold none of its words and that
+// the caller may read, the closest first.
+func (s *Service) CloseTo(ctx context.Context, workspaceID, query string, near *meaning.Query) ([]string, error) {
+	scope, err := s.readScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.CloseTo(ctx, TicketFilter{WorkspaceID: workspaceID, Query: query}, scope, near)
 }
 
 // ListByDoc returns the tickets derived from a given doc.

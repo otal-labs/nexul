@@ -180,6 +180,9 @@ runner_shell_jobs kept # one per command run on a machine or computer; its outpu
 saml_requests deleted:DeleteExpiredSAMLRequests # each new request drops the expired ones
 saml_settings one # settings
 scheduled_messages deleted:ScheduledMessageDeleteSent # goes as it is sent, unless it repeats
+search_index_queue one-per # one per ticket or doc whose text waits to be sent; its trigger drops it with the item
+search_index_settings one # settings
+search_vectors one-per # one per ticket or doc, dropped by trigger with it or its text
 secret_findings kept # one per secret found in a repository, resolved ones included
 secret_scans one-per # one per repository of a project
 service_outages kept # one per stretch down, for the status page

@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
+	"github.com/otal-labs/nexul/internal/platform/meaning"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -275,6 +276,10 @@ func (f *fakeRepo) SetLocked(_ context.Context, id string, locked bool, evts ...
 	d.Locked = locked
 	f.events = append(f.events, evts...)
 	return nil
+}
+
+func (f *fakeRepo) CloseTo(context.Context, DocFilter, DocScope, *meaning.Query) ([]string, error) {
+	return nil, nil
 }
 
 func (f *fakeRepo) Search(_ context.Context, query string, limit int) ([]SearchResult, error) {

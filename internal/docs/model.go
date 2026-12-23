@@ -97,6 +97,10 @@ type History struct {
 type DocFilter struct {
 	ProjectID string
 	FolderID  string
+	// WorkspaceID keeps the docs of one workspace's projects.
+	WorkspaceID string
+	// IDs keeps the docs with these ids.
+	IDs []string
 	// Query full-text searches titles and bodies and orders the list by relevance; archived docs never match it.
 	Query           string
 	IncludeArchived bool
@@ -123,7 +127,9 @@ type DocListItem struct {
 	Archived  bool   `json:"archived"`
 	Locked    bool   `json:"locked"`
 	// CanOpen is true but in the trash, where nothing opens; kept for clients that predate unreadable docs leaving lists (ADR 0082).
-	CanOpen   bool      `json:"can_open"`
+	CanOpen bool `json:"can_open"`
+	// ByMeaning marks a doc that holds none of a search's words and is only close to them in meaning (ADR 0550).
+	ByMeaning bool      `json:"by_meaning,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	CreatedBy string    `json:"created_by,omitempty"`

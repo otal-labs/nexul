@@ -2038,6 +2038,11 @@ and dispatch.
 **Search** — FTS5 full-text search over docs and tickets. Not a package: each
 domain registers its own index and query.
 
+**Search by meaning** — what search adds after the word matches while the Owner
+has an address set: tickets and docs close in sense, found by comparing vectors
+(`internal/searchindex`, ADR 0550). The **search index** is those vectors and
+the queue of texts still to be sent. _Avoid_: semantic search, AI search
+
 **Tickets** — work items on a Kanban board, linked to docs, branches, and PRs.
 
 **Topology** — the canvas model: nodes, edges, live status.

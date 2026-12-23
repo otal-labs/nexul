@@ -115,6 +115,7 @@
   "GET /api/instance/play-traces",
   "GET /api/instance/private-network-targets",
   "GET /api/instance/saml",
+  "GET /api/instance/search-index",
   "GET /api/instance/sso",
   "GET /api/instance/sso/moves",
   "GET /api/instance/upgrade",

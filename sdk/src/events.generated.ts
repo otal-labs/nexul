@@ -143,6 +143,7 @@ export interface EventPayloads {
   "instance.play_traces_changed": { "enabled": boolean; "changed_by": string; };
   "instance.restore_changed": { "name": string; "state": "preparing" | "applied" | "failed"; "error": string; "kept_as": string; "requested_by": string; "changed_at": string; };
   "instance.saml_changed": { "display_name": string; "entity_id": string; "only": boolean; "removed": boolean; "changed_by": string; "changed_at": string; };
+  "instance.search_index_changed": { "state": "off" | "filling" | "ready" | "full" | "failing"; "changed_by": string; };
   "instance.sso_changed": { "display_name": string; "issuer_url": string; "only": boolean; "removed": boolean; "changed_by": string; "changed_at": string; };
   "instance.sso_expected_changed": { "account_id": string; "email": string; "removed": boolean; "used": boolean; "changed_by": string; "changed_at": string; };
   "instance.upgrade_changed": { "id": string; "from_version": string; "to_version": string; "status": "pending" | "started" | "completed" | "failed"; "error": string; "requested_by": string; "created_at": string; "updated_at": string; };
@@ -479,6 +480,7 @@ export const TOPICS: Topic[] = [
   "instance.play_traces_changed",
   "instance.restore_changed",
   "instance.saml_changed",
+  "instance.search_index_changed",
   "instance.sso_changed",
   "instance.sso_expected_changed",
   "instance.upgrade_changed",
@@ -813,6 +815,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "instance.play_traces_changed": {"enabled":false,"changed_by":"fixture-changed_by"},
   "instance.restore_changed": {"name":"fixture-name","state":"preparing","error":"fixture-error","kept_as":"fixture-kept_as","requested_by":"fixture-requested_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.saml_changed": {"display_name":"fixture-display_name","entity_id":"fixture-entity_id","only":false,"removed":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
+  "instance.search_index_changed": {"state":"off","changed_by":"fixture-changed_by"},
   "instance.sso_changed": {"display_name":"fixture-display_name","issuer_url":"fixture-issuer_url","only":false,"removed":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.sso_expected_changed": {"account_id":"fixture-account_id","email":"fixture-email","removed":false,"used":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.upgrade_changed": {"id":"fixture-id","from_version":"fixture-from_version","to_version":"fixture-to_version","status":"pending","error":"fixture-error","requested_by":"fixture-requested_by","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},

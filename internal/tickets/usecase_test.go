@@ -20,6 +20,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/meaning"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -258,6 +259,10 @@ func (f *fakeRepo) Delete(_ context.Context, id string, unblocked UnblockedEvent
 	delete(f.tickets, id)
 	f.events = append(f.events, evts...)
 	return nil
+}
+
+func (f *fakeRepo) CloseTo(context.Context, TicketFilter, TicketScope, *meaning.Query) ([]string, error) {
+	return nil, nil
 }
 
 func (f *fakeRepo) Search(_ context.Context, query string, limit int) ([]SearchResult, error) {

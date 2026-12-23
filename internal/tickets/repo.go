@@ -8,6 +8,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/colors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/meaning"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
@@ -164,6 +165,9 @@ type Repo interface {
 	DeleteUnusedLabel(ctx context.Context, projectID, label string) (bool, error)
 	Delete(ctx context.Context, id string, unblocked UnblockedEvents, evts ...eventbus.OutboxEvent) error
 	Search(ctx context.Context, query string, limit int) ([]SearchResult, error)
+	// CloseTo returns the ids of the tickets f and scope keep that are nearest in meaning to near and hold none of
+	// f.Query's words, the closest first.
+	CloseTo(ctx context.Context, f TicketFilter, scope TicketScope, near *meaning.Query) ([]string, error)
 	LinkPR(ctx context.Context, id string, ref PRRef, state PRState) error
 	// UnlinkPR removes a PR's link; a link that is not there is a no-op.
 	UnlinkPR(ctx context.Context, id string, ref PRRef) error

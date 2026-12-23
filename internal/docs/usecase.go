@@ -1,6 +1,7 @@
 package docs
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/meaning"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
@@ -63,6 +65,7 @@ type Service struct {
 	runs        RunningPlays
 	retros      Retrospectives
 	publishing  Publishing
+	meaning     Meaning
 	privateRuns PrivateRuns
 	// mirrors, mirrorTargets and pusher write docs out to a repository (ADR 0301); nil leaves mirroring off.
 	mirrors       MirrorStore
@@ -77,6 +80,16 @@ type Service struct {
 // NewService wires the docs use-cases over the given repo, access checker, and attachment copier (for Clone).
 func NewService(repo Repo, access AccessChecker, attachments AttachmentsCopier) *Service {
 	return &Service{repo: repo, access: access, attachments: attachments, now: time.Now}
+}
+
+// Meaning turns a search's text into what stored vectors are compared with; nil answers by words alone.
+type Meaning interface {
+	Near(ctx context.Context, text string, patience meaning.Patience) (near *meaning.Query, later bool)
+}
+
+// SetMeaning wires search by meaning; without it a query finds words alone.
+func (s *Service) SetMeaning(m Meaning) {
+	s.meaning = m
 }
 
 // SetLiveSessions wires the editing sessions a body write must win over; without it a write touches only the doc.
@@ -372,20 +385,72 @@ func (s *Service) InProject(ctx context.Context, projectID string, ids []string)
 // relevance for a query. It is filtered in SQL, a doc's own rules included, so the total counts only what the pages
 // hold (ADR 0140), and a doc they cannot read is left out (ADR 0148).
 func (s *Service) PageDocs(ctx context.Context, f DocFilter, w paging.Window) ([]*DocListItem, int, error) {
-	if f.Query != "" && strings.TrimSpace(f.Query) == "" {
-		return nil, 0, fmt.Errorf("%w: query is required", apperrs.ErrInvalid)
-	}
-	f.Query = strings.TrimSpace(f.Query)
-	scope, err := s.listScope(ctx, f.Query != "" || f.Trash, f.ProjectID, listAction(f))
+	f, scope, err := s.asked(ctx, f)
 	if err != nil {
 		return nil, 0, err
 	}
-	ds, total, err := s.repo.Page(ctx, f, scope, w.Clamped())
+	return s.page(ctx, f, scope, w.Clamped())
+}
+
+func (s *Service) page(ctx context.Context, f DocFilter, scope DocScope, w paging.Window) ([]*DocListItem, int, error) {
+	ds, total, err := s.repo.Page(ctx, f, scope, w)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list docs: %w", err)
 	}
 	items, err := s.listItems(ctx, ds)
 	return items, total, err
+}
+
+// SearchDocs is PageDocs with what is close in meaning to f.Query after the last doc that holds its words, each marked
+// ByMeaning, while the Owner has search by meaning on (ADR 0550). It meets the same filters and access.
+func (s *Service) SearchDocs(ctx context.Context, f DocFilter, w paging.Window) (meaning.Found[*DocListItem], error) {
+	w = w.Clamped()
+	f, scope, err := s.asked(ctx, f)
+	if err != nil {
+		return meaning.Found[*DocListItem]{}, err
+	}
+	items, words, err := s.page(ctx, f, scope, w)
+	if err != nil {
+		return meaning.Found[*DocListItem]{}, err
+	}
+	var closeTo []string
+	if s.meaning != nil && f.Query != "" && !f.Trash {
+		near, _ := s.meaning.Near(ctx, f.Query, meaning.Quick)
+		if near != nil {
+			if closeTo, err = s.repo.CloseTo(ctx, f, scope, near); err != nil {
+				return meaning.Found[*DocListItem]{}, err
+			}
+		}
+	}
+	return meaning.After(items, words, closeTo, w, func(ids []string) ([]*DocListItem, error) {
+		// Read under the same access as the page, in the order of ids.
+		found, _, err := s.page(ctx, DocFilter{IDs: ids}, scope, paging.Window{Limit: len(ids)})
+		slices.SortFunc(found, func(a, b *DocListItem) int { return cmp.Compare(slices.Index(ids, a.ID), slices.Index(ids, b.ID)) })
+		for _, d := range found {
+			d.ByMeaning = true
+		}
+		return found, err
+	})
+}
+
+// asked is f checked, with the docs the caller may see listed.
+func (s *Service) asked(ctx context.Context, f DocFilter) (DocFilter, DocScope, error) {
+	if f.Query != "" && strings.TrimSpace(f.Query) == "" {
+		return f, DocScope{}, fmt.Errorf("%w: query is required", apperrs.ErrInvalid)
+	}
+	f.Query = strings.TrimSpace(f.Query)
+	scope, err := s.listScope(ctx, f.Query != "" || f.Trash, f.ProjectID, listAction(f))
+	return f, scope, err
+}
+
+// CloseTo returns the ids of the workspace's docs nearest in meaning to query's near that hold none of its words and that
+// the caller may read, the closest first.
+func (s *Service) CloseTo(ctx context.Context, workspaceID, query string, near *meaning.Query) ([]string, error) {
+	scope, err := s.listScope(ctx, true, "", permissions.DocsRead)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.CloseTo(ctx, DocFilter{WorkspaceID: workspaceID, Query: query}, scope, near)
 }
 
 // listAction is what a list needs on each doc it shows: reading it, or for the trash, deleting it.

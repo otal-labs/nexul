@@ -15,6 +15,15 @@ describe("groupSearchHits", () => {
     ]);
   });
 
+  it("puts what is only close in meaning after every word match", () => {
+    const near = { ...hit("ticket", "t-9", true), by_meaning: true };
+    const groups = groupSearchHits([near, hit("doc", "d-1", true)]);
+    expect(groups.map((g) => [g.heading, g.hits.map((h) => h.id)])).toEqual([
+      ["In text", ["d-1"]],
+      ["Close in meaning", ["t-9"]],
+    ]);
+  });
+
   it("leaves out the kinds an app cannot open", () => {
     const groups = groupSearchHits([hit("memory", "m-1"), hit("stack", "s-1")], ["stack"]);
     expect(groups.map((g) => g.heading)).toEqual(["Stacks"]);

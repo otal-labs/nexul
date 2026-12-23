@@ -7,3 +7,5 @@ Semantic search stays a future workstream rather than a hedge built into the
 schema now.
 
 Decided: 2026-07-25
+
+Superseded in part by ADR 0550: an Owner may turn search by meaning on. Without it, search is FTS5 only as above.

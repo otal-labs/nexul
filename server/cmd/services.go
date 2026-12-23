@@ -62,6 +62,7 @@ import (
 	"github.com/otal-labs/nexul/internal/push"
 	"github.com/otal-labs/nexul/internal/repository"
 	"github.com/otal-labs/nexul/internal/roles"
+	"github.com/otal-labs/nexul/internal/searchindex"
 	"github.com/otal-labs/nexul/internal/secretscan"
 	"github.com/otal-labs/nexul/internal/stacksync"
 	"github.com/otal-labs/nexul/internal/t3client"
@@ -151,7 +152,9 @@ type coreServices struct {
 	auditlogSvc  *auditlog.Service
 	emailSvc     *email.Service
 	backupsSvc   *backups.Service
-	traceSvc     *traces.Service
+	// searchIndexSvc is search by meaning: its one address, the indexing and the query side (ADR 0550).
+	searchIndexSvc *searchindex.Service
+	traceSvc       *traces.Service
 
 	gitRouter         gitProviderRouter
 	repoHooks         repoWebhooks
@@ -582,10 +585,15 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	backupsSvc := backups.NewService(backups.Config{
 		Repo: store.Backups, Files: store.BackupFiles(cfg.DBPath), Gate: accessSvc, Secrets: secretCache, Version: version.Version, Log: logger,
 	})
+	searchIndexSvc := searchindex.NewService(searchindex.Config{Repo: store.SearchIndex, Owners: accessSvc, Secrets: secretCache, Log: logger})
+	ticketsSvc.SetMeaning(searchIndexSvc)
+	docsSvc.SetMeaning(searchIndexSvc)
+	mentionsSvc.SetCloseness(searchCloseness{index: searchIndexSvc, tickets: ticketsSvc, docs: docsSvc})
 	out := &coreServices{
 		backupsSvc: backupsSvc,
 		mcpServersSvc: toolservers.NewService(store.MCPServers, accessSvc, playWorkspaces{store.Plays}, secretCache,
 			outbound.New(netguard.Outbound(privateTargets.DestinationsAllowed), logger), dnsSettingsAdapter{store.Settings}.GetInstanceURL),
+		searchIndexSvc: searchIndexSvc,
 		traceSvc: traces.NewService(traces.Config{
 			Repo: store.PlayTraces, Trails: store.PlayTrails, Gate: accessSvc, Store: logStore(cfg), Log: logger,
 		}),

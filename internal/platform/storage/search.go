@@ -89,6 +89,10 @@ const ticketHits = `(WITH body AS MATERIALIZED (SELECT j.id, bm25(tickets_fts) A
 const ticketMatches = `(SELECT * FROM tickets WHERE rowid IN (SELECT rowid FROM tickets_fts WHERE tickets_fts MATCH ?)
 	OR id IN (SELECT ticket_id FROM ticket_notes_fts WHERE ticket_notes_fts MATCH ?)) t`
 
+// docMatches is the id of every doc a query matches; its one placeholder is the query.
+// hand-written: sqlc cannot express an FTS5 table as the operand of MATCH or bm25
+const docMatches = `(SELECT id FROM docs WHERE rowid IN (SELECT rowid FROM docs_fts WHERE docs_fts MATCH ?))`
+
 // notMergedAway keeps out the ticket aliased alias once it is merged into another, which search no longer finds (ADR 0265).
 func notMergedAway(alias string) string {
 	return alias + `.id NOT IN (SELECT ticket_id FROM ticket_merges WHERE state = 'merged')`

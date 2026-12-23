@@ -9,6 +9,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/meaning"
 )
 
 // mentionSearchCost runs the workspace search and the mention picker's search over n more matching tickets and docs,
@@ -19,9 +20,9 @@ func mentionSearchCost(t *testing.T, n int) (find, search int64, found int) {
 	grow(t, f, n)
 	ctx := access.WithMemo(identity.WithActor(context.Background(), identity.Actor{ID: uReader}), f.svc.accessSvc.NewMemo())
 	st.Reset()
-	tickets, err := f.svc.mentionsSvc.Find(ctx, "login", wsDefault, "ticket", 50)
+	tickets, err := f.svc.mentionsSvc.Find(ctx, "login", wsDefault, "ticket", 50, meaning.Quick)
 	require.NoError(t, err)
-	docs, err := f.svc.mentionsSvc.Find(ctx, "spec", wsDefault, "doc", 50)
+	docs, err := f.svc.mentionsSvc.Find(ctx, "spec", wsDefault, "doc", 50, meaning.Quick)
 	require.NoError(t, err)
 	find = st.Count()
 	st.Reset()

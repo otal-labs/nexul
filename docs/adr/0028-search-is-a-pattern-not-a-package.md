@@ -36,3 +36,7 @@ Ranking is the same for every kind and stable while typing: a title equal to the
 whole, then one holding each word as a prefix, ties to the most recently updated; a ticket or doc matched only in its
 body or notes is a separate body hit, ordered by recency. A word inside another word ("deploy" in "redeploy") is no
 match, as in the FTS index.
+
+Search by meaning (ADR 0550) keeps the shape: triggers keep its index in step, and each domain compares vectors under its
+own access scope. It is not the second event consumer foreseen above, which would drop a changed text's vector only after
+the change was committed.

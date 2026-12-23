@@ -66,6 +66,7 @@ var outsideColumns = map[string]string{
 	"runner_shell_jobs.error":            "",
 	"runner_shell_jobs.output":           "",
 	"saml_settings.refresh_error":        "",
+	"search_index_settings.problem":      "",
 	"stack_database_dumps.says":          `["MARK"]`,
 	"stack_database_restores.says":       `["MARK"]`,
 	"stack_job_runs.error":               "",

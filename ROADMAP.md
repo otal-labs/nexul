@@ -1244,8 +1244,8 @@ without changing the core architecture.
   niceties, diagnostics.
 - **Nexul's own error rate** — an instance rule on the server's own 5xx share,
   telling the instance Owner, the way a stack's error-rate rule does.
-- **Semantic search / embeddings** — the event-driven indexing pipeline is the
-  seam.
+- **Search by meaning, further** — chat, memories and files in the index;
+  tickets and docs are in (ADR 0550).
 - **Doc comments** — deferred during the domain sessions to keep momentum; the
   access domain regains a `comment` action when this lands.
 - **Runner labels and selectors** for routing a job to the right runners,

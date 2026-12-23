@@ -71,6 +71,7 @@ type Store struct {
 	Branding              *BrandingRepo
 	AuditSettings         *AuditSettingsRepo
 	Backups               *BackupsRepo
+	SearchIndex           *SearchIndexRepo
 	GitHubManifests       *GitHubManifestsRepo
 	SetupCodes            *SetupCodesRepo
 	ConnectCodes          *ConnectCodesRepo
@@ -143,15 +144,16 @@ func New(db *sql.DB, encKey []byte) *Store {
 	hot := sqlcgen.New(newPreparedReads(db))
 	stream := &auditStream{}
 	shellJobs := &ShellJobsRepo{db: db, w: w, q: q}
+	scans := make(vectorScans, maxVectorScans)
 	return &Store{
 		auditStream:           stream,
 		AuditStream:           &AuditStreamRepo{db: db, w: w, q: q},
 		db:                    db,
 		w:                     w,
-		Docs:                  &DocsRepo{db: db, w: w, q: q},
+		Docs:                  &DocsRepo{db: db, w: w, q: q, scans: scans},
 		Memories:              &MemoriesRepo{db: db, w: w, q: q},
 		Attachments:           &AttachmentsRepo{db: db, w: w, q: q},
-		Tickets:               &TicketsRepo{db: db, w: w, q: q},
+		Tickets:               &TicketsRepo{db: db, w: w, q: q, scans: scans},
 		CodeReviews:           &CodeReviewsRepo{db: db, w: w, q: q},
 		IssueSync:             &IssueSyncRepo{db: db, w: w, q: q},
 		SecretScans:           &SecretScansRepo{db: db, w: w, q: q},
@@ -203,6 +205,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		Branding:              &BrandingRepo{db: db, w: w, q: q},
 		AuditSettings:         &AuditSettingsRepo{db: db, w: w, q: q, encKey: encKey},
 		Backups:               &BackupsRepo{db: db, w: w, q: q, encKey: encKey},
+		SearchIndex:           &SearchIndexRepo{db: db, w: w, q: q, encKey: encKey},
 		GitHubManifests:       &GitHubManifestsRepo{db: db, w: w, q: q, encKey: encKey},
 		SetupCodes:            &SetupCodesRepo{db: db, w: w, q: q},
 		ConnectCodes:          &ConnectCodesRepo{db: db, w: w, q: q},
