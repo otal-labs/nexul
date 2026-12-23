@@ -86,6 +86,7 @@ var insideColumns = map[string]string{
 	"ci_test_runs.results":           "one letter per run",
 	"collab_updates.payload":         "a member's edits, as bytes no tool answers",
 	"integration_deliveries.payload": "an event sent to an integration, which no tool answers",
+	"mcp_servers.last_error":         "the server's own words for why a check failed",
 	"messages.diff_line":             "the line of a diff a member's comment is on, quoted with their comment",
 	"outbox.payload":                 "events, of which automation_list answers a subject (automation_dry_run_integration_test.go plants one)",
 	"pipeline_runs.log":              "the steps the server took and members' notes",

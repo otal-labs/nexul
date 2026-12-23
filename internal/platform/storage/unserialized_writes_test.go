@@ -240,6 +240,8 @@ func TestGeneratedQueries_AStoredEventIsReadOnlyWhereItsAudienceComesOff(t *test
 	readers := map[string]string{
 		"ListUnpublishedOutbox": "the relay hands it to the bus, whose buildEvent takes the audience off for every subscriber",
 		"ListOutboxAfterCursor": "AutomationEventLogRepo.After takes it off for the automations",
+		"ListNewestOutbox":      "AutomationEventLogRepo.Newest takes it off for a dry run's list of events",
+		"GetLoggedEvent":        "AutomationEventLogRepo.Event takes it off before a dry run hears it",
 		"GetOutboxEvent":        "OutboxRepo.Event takes it off before an integration's delivery is checked against it",
 	}
 	selects := regexp.MustCompile(`(?is)select\s+([^;]*?)\s+from\s+outbox\b`)
