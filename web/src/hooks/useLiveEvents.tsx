@@ -16,6 +16,7 @@ import { backupFollower } from "@/hooks/BackupHooks";
 import { searchIndexFollower } from "@/hooks/SearchIndexHooks";
 import { botwebhookFollower } from "@/hooks/BotwebhookHooks";
 import { calendarFollower } from "@/hooks/CalendarHooks";
+import { callNotesFollower } from "@/hooks/CallNotesHooks";
 import { categoryFollower } from "@/hooks/CategoryHooks";
 import { chatFollower } from "@/hooks/ChatFollower";
 import { computerCommandFollower } from "@/hooks/ComputerCommandHooks";
@@ -159,6 +160,7 @@ const followers: LiveFollower[] = [
   invitationFollower,
   exportFollower,
   calendarFollower,
+  callNotesFollower,
   categoryFollower,
   chatFollower,
   computerCommandFollower,

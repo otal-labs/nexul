@@ -73,6 +73,7 @@ import (
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/toolservers"
 	"github.com/otal-labs/nexul/internal/topology"
+	"github.com/otal-labs/nexul/internal/transcripts"
 	"github.com/otal-labs/nexul/internal/voice"
 	"github.com/otal-labs/nexul/internal/welcome"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -140,6 +141,8 @@ type coreServices struct {
 	voiceSvc            *voice.Service
 	voiceSweeps         voiceSweeps
 	voiceHandler        *voice.Handler
+	transcriptsSvc      *transcripts.Service
+	workspaceLinks      workspaceLinks
 	voiceWebhookHandler *voice.WebhookHandler
 
 	tenancySvc   *tenancy.Service
@@ -456,6 +459,11 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		BotCheck: bookingBotCheck{svc: connectorsSvc}, InstanceURL: dnsSettingsAdapter{store.Settings}.GetInstanceURL, BookingKey: crypto.DeriveKey("nexul booking key:" + cfg.AuthSecret),
 		Feeds: store.Meetings, Reach: accessSvc,
 	})
+	transcriptsSvc := transcripts.NewService(transcripts.Config{
+		Repo: store.CallTranscripts, Calls: transcriptCalls{credentials: voiceCredentials{svc: connectorsSvc, reresolve: secretCache.Refresh}, log: logger},
+		Threads: transcriptThreads{svc: chatSvc}, Meetings: transcriptMeetings{calendar: calendarSvc, chat: chatSvc},
+		Users: voiceUserNames{users: store.Users}, Owners: accessSvc, Speech: transcripts.NewSpeechClient(), Log: logger,
+	})
 	mentionsSvc.SetNamed(searchSources(deploySvc, automationsSvc, chatSvc, memoriesSvc, calendarSvc, store, accessSvc))
 	// A note's file is its only stored state, so its live rooms keep theirs in memory; readers never join (ADR 0110).
 	notesHub := collab.NewHub(logger, collab.NewMemoryStore(), collabNoteRooms{chatSvc}, collabNoteRooms{chatSvc}, permissions.TicketsWrite, permissions.TicketsWrite)
@@ -655,6 +663,8 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		newServiceSvc:       newservice.New(newServiceDeps(store, accessSvc, workspaceSvc, repositorySvc, githubPeople, gitRouter, deploySvc, dnsSvc)),
 		secretScanSvc:       secretscan.New(secretScanDeps(store, accessSvc, workspaceSvc, gitRouter, crashDesk)),
 		voiceSvc:            voiceSvc,
+		transcriptsSvc:      transcriptsSvc,
+		workspaceLinks:      workspaceLinks{workspaces: store.Workspaces, instance: dnsSettingsAdapter{store.Settings}},
 		voiceSweeps:         voiceSweeps{chat: store.Chat, projects: store.Projects, docs: store.Docs},
 		voiceHandler:        voiceHandler,
 		voiceWebhookHandler: voiceWebhookHandler,

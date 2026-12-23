@@ -255,6 +255,9 @@ func (s *Service) HandleWebhook(ctx context.Context, ev livekit.Event) error {
 // refuseLostRead takes a participant who can no longer read the room's conversation straight back out, before they count
 // as in the call: a client that kept its media token can reconnect after being taken out, asking for no new token.
 func (s *Service) refuseLostRead(ctx context.Context, room, participant string) (bool, error) {
+	if participant == livekit.NoteTakerIdentity {
+		return false, nil // the server's own seat, which nobody holds a token for
+	}
 	reads, err := s.conversations.Reads(ctx, room, strings.TrimPrefix(participant, livekit.ListenerIdentity("")))
 	if err != nil || reads {
 		return false, err

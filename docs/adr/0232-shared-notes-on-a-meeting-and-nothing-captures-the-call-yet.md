@@ -41,6 +41,8 @@ them call notes. Capturing a call waits on the decision above.
   `reply`, and `meeting_list` returns them. The MCP text budget rises by 780 characters for these fields and the
   search kind.
 
-Not built, waiting on the decision: the Take notes switch in a call, the notice everyone in the call sees, a member's
+Since built: the switch, the notice, the opt-out and the transcript, in ADR 0555 to 0557.
+
+Not built then, waiting on the decision: the Take notes switch in a call, the notice everyone in the call sees, a member's
 opt-out, transcription and how long transcripts are kept, the written summary, and notes on a call with no meeting.
 Audio and video are never stored by this feature.

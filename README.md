@@ -102,7 +102,7 @@ Everything below is in the AGPL edition and runs on your own servers. The
 | Desktop app | ✅ | An Electron shell that imports connection tokens, keeps a list of instances, and loads the one you pick. |
 | Instance upgrade | ✅ | Settings shows the running and newest versions. One click (or the `instance_upgrade` tool) upgrades every Nexul service on the server. |
 | Shared meeting notes | ✅ | A meeting keeps notes on what its call decided, with links to its tickets and docs, readable only by the people invited; written in the web app or by an agent over MCP, and found by search. Nothing is captured from the call. |
-| Call notes from the call | ⬜ | A Take notes switch with a notice everyone in the call sees, speech to text, and a summary written into the meeting's notes. Waits on a decision about where transcription runs. |
+| Call notes from the call | ⬜ | Built: a Take notes switch with a notice everyone in the call sees, a one-click opt-out, and a transcript made at a speech address the Owner sets. Still to come: a summary written into the meeting's notes. |
 | External secrets | ✅ | Read secrets from 1Password instead of storing them in Nexul: a value `op://vault/item/field` is read by the runner, automations host or server that uses it, with a token that stays on its machine. A changed value shows on the stack with Redeploy beside it. Vault and the cloud managers are not built yet. |
 
 ## Contributing

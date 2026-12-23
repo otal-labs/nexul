@@ -133,6 +133,11 @@ DELETE /api/calendar-feed session DeleteFeed takes identity.OwnDevice
 GET /api/calendar-feed session Feed takes identity.OwnDevice
 PUT /api/calendar-feed session MakeFeed takes identity.OwnDevice
 GET /api/calendar-feeds/{file} legacy
+DELETE /api/call-notes/{conversationID} session Stop takes identity.OwnDevice
+GET /api/call-notes/{conversationID} browser the notice in the call page of someone in the call; an agent is never in one
+POST /api/call-notes/{conversationID} session Start takes identity.OwnDevice
+POST /api/call-notes/{conversationID}/opt-out session OptOut takes identity.OwnDevice
+POST /api/call-notes/{conversationID}/seen session Seen takes identity.OwnDevice
 GET /api/categories tool project_get
 POST /api/categories tool project_update
 POST /api/categories/reorder tool project_update
@@ -348,6 +353,10 @@ DELETE /api/instance/search-index session Remove takes identity.OwnDevice
 GET /api/instance/search-index tool instance_get
 PUT /api/instance/search-index session Update takes identity.OwnDevice
 POST /api/instance/search-index/test session Test takes identity.OwnDevice
+DELETE /api/instance/speech-service session RemoveSpeech takes identity.OwnDevice
+GET /api/instance/speech-service browser the Owner's form for the setting only their own device may save
+PUT /api/instance/speech-service session SetSpeech takes identity.OwnDevice
+POST /api/instance/speech-service/test session TestSpeech takes identity.OwnDevice
 DELETE /api/instance/sso session Remove takes identity.OwnDevice
 GET /api/instance/sso legacy
 PUT /api/instance/sso session Update takes identity.OwnDevice
@@ -811,6 +820,9 @@ POST /api/topology/edges tool topology_update
 DELETE /api/topology/edges/{id} tool topology_update
 POST /api/topology/nodes tool topology_update
 DELETE /api/topology/nodes/{id} tool topology_update
+GET /api/transcripts tool transcript_list
+DELETE /api/transcripts/{id} session Delete takes identity.OwnDevice
+GET /api/transcripts/{id} tool transcript_list
 GET /api/version tool instance_get
 DELETE /api/visual/baselines/{id} session UndoVisualBaseline takes identity.OwnDevice
 GET /api/visual/pages tool project_get

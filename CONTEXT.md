@@ -125,9 +125,22 @@ Shared notes on a meeting: what its call decided, as markdown, and the tickets
 and docs it links, kept on the meeting and read and written only by its
 organiser and invitees. On a repeating meeting they go on one occurrence once
 it has started, which then stands on its own. People and agents write them;
-nothing is recorded, transcribed or summarised from the call.
+what the call itself said is its Call transcript.
 _Avoid_: Minutes, transcript (a transcript is recorded; call notes are written),
 summary
+
+**Call transcript**:
+What people said in a call while someone had notes switched on, as text with a
+name and a time per stretch, kept 90 days. It holds only the people included:
+those whose page showed the notice for 15 seconds and who did not opt out. A
+meeting's people read a meeting's, a conversation's readers any other
+(ADR 0555).
+_Avoid_: Recording (no sound is kept), minutes
+
+**Note taker**:
+The hidden participant the server puts in a call while notes are on; it hears
+only the microphones of the people included (ADR 0556).
+_Avoid_: Bot, recorder
 
 **Booking page**:
 A member's public page at `/book/<slug>` where someone without an account books

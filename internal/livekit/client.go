@@ -1,4 +1,4 @@
-// Package livekit is a minimal, stdlib-only LiveKit client; deliberately skips the server-sdk-go dependency.
+// Package livekit is a minimal, stdlib-only LiveKit client; only the notetaker package beside it uses LiveKit's SDK.
 package livekit
 
 import (
@@ -84,6 +84,32 @@ func (c *Client) MintListenToken(userID, room string) (string, error) {
 			"room":           room,
 			"roomJoin":       true,
 			"hidden":         true,
+			"canPublish":     false,
+			"canPublishData": false,
+			"canSubscribe":   true,
+		},
+	}
+	return signJWT(claims, c.APISecret)
+}
+
+// NoteTakerIdentity is the hidden participant that hears a call for its notes. It is a listener, so occupancy never counts it.
+const NoteTakerIdentity = listenerPrefix + "notes"
+
+// MintNoteTakerToken builds the note taker's token: hidden, publishing nothing, and marked a recorder, which LiveKit
+// tells everyone in the room.
+func (c *Client) MintNoteTakerToken(room string) (string, error) {
+	now := time.Now().UTC()
+	claims := map[string]any{
+		"iss":  c.APIKey,
+		"sub":  NoteTakerIdentity,
+		"name": "Call notes",
+		"nbf":  now.Unix(),
+		"exp":  now.Add(listenTokenTTL).Unix(),
+		"video": map[string]any{
+			"room":           room,
+			"roomJoin":       true,
+			"hidden":         true,
+			"recorder":       true,
 			"canPublish":     false,
 			"canPublishData": false,
 			"canSubscribe":   true,

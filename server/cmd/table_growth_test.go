@@ -84,6 +84,8 @@ func TestTables_EachSaysHowItsGrowthEnds(t *testing.T) {
 	require.NoError(t, err)
 	_, err = p.f.svc.notifSvc.CleanupDestinationSends(ctx)
 	require.NoError(t, err)
+	_, err = p.f.svc.transcriptsSvc.Purge(ctx)
+	require.NoError(t, err)
 	for _, tbl := range swept {
 		assert.Zerof(t, g.aged(tbl), "%s keeps rows four years old after every sweep", tbl.name)
 	}

@@ -59,6 +59,7 @@ import (
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/toolservers"
 	"github.com/otal-labs/nexul/internal/topology"
+	"github.com/otal-labs/nexul/internal/transcripts"
 	"github.com/otal-labs/nexul/internal/welcome"
 	"github.com/otal-labs/nexul/internal/workspace"
 	"github.com/otal-labs/nexul/server/webui"
@@ -210,6 +211,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	mountGateway(apiMux, "/api/git-hosts", gitHostRoutes)
 	mountGateway(apiMux, "/api/chat", requireUserID(chat.NewHandler(svc.chatSvc, svc.ticketsSvc).Routes()))
 	mountGateway(apiMux, "/api/voice", requireUserID(svc.voiceHandler.Routes()))
+	mountExact(apiMux, transcripts.NewHandler(svc.transcriptsSvc).Routes())
 	botwebhookRoutes := botwebhook.NewHandler(svc.botwebhookSvc).Routes()
 	mountGateway(apiMux, "/api/conversations", botwebhookRoutes)
 	mountGateway(apiMux, "/api/botwebhooks", botwebhookRoutes)
@@ -295,6 +297,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		Imports:            svc.importsSvc,
 		Exports:            svc.exportsSvc,
 		Calendar:           svc.calendarSvc,
+		Transcripts:        svc.transcriptsSvc,
 		Plays:              svc.playsSvc,
 		PlayRuns:           svc.playsRunner,
 		Pairing:            svc.pairingSvc,
@@ -809,6 +812,18 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("POST", "/api/voice/{conversationID}/listen", "Mint a hidden, receive-only LiveKit token so the lobby shows who is speaking", "voice")
 	spec.Register("POST", "/api/voice/{conversationID}/leave", "Leave a voice channel (removes optimistic presence)", "voice")
 	spec.Register("GET", "/api/voice/occupancy", "Current voice channel occupancy", "voice")
+	spec.Register("GET", "/api/call-notes/{conversationID}", "Whether notes are on in a conversation's call, and where you stand in them", "voice")
+	spec.Register("POST", "/api/call-notes/{conversationID}", "Switch notes on in a call you are in", "voice")
+	spec.Register("DELETE", "/api/call-notes/{conversationID}", "Switch a call's notes off", "voice")
+	spec.Register("POST", "/api/call-notes/{conversationID}/seen", "Say your page shows the notice; your speech is included 15 seconds later", "voice")
+	spec.Register("POST", "/api/call-notes/{conversationID}/opt-out", "Leave yourself out of a call's notes for the rest of the call", "voice")
+	spec.Register("GET", "/api/transcripts", "List the call transcripts of a conversation or a meeting", "voice")
+	spec.Register("GET", "/api/transcripts/{id}", "Read a call transcript", "voice")
+	spec.Register("DELETE", "/api/transcripts/{id}", "Delete a call transcript", "voice")
+	spec.Register("GET", "/api/instance/speech-service", "Where speech is turned into text", "voice")
+	spec.Register("PUT", "/api/instance/speech-service", "Set where speech is turned into text", "voice")
+	spec.Register("DELETE", "/api/instance/speech-service", "Remove it, which switches call notes off", "voice")
+	spec.Register("POST", "/api/instance/speech-service/test", "Send a second of silence to an address and say whether text came back", "voice")
 	spec.Register("POST", "/api/agent/conversations/{id}/interrupt", "Stop the in-flight agent turn on a conversation", "agent")
 	spec.Register("POST", "/api/agent/conversations/{id}/answer", "Answer the question the agent turn on a conversation is waiting on", "agent")
 	spec.Register("POST", "/api/agent/conversations/{id}/secret", "Save or decline the secret the agent turn on a conversation asked for", "agent")

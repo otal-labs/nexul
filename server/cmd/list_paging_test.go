@@ -32,6 +32,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/runner"
 	"github.com/otal-labs/nexul/internal/tickets"
+	"github.com/otal-labs/nexul/internal/transcripts"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
@@ -89,6 +90,27 @@ func TestRows_MessageListReadsOnlyItsPage(t *testing.T) {
 	plan := explain(t, db, `SELECT * FROM messages WHERE conversation_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 50 OFFSET 100`, f.channel.ID)
 	assert.Contains(t, plan, "idx_messages_live")
 	assert.NotContains(t, plan, "TEMP B-TREE")
+}
+
+// TestRows_TranscriptListReadsOnlyItsPage: a page of a long call's lines, or of a channel's calls, hands back about its own rows.
+func TestRows_TranscriptListReadsOnlyItsPage(t *testing.T) {
+	t.Parallel()
+	f, st, db := newCountedFixtureDB(t)
+	for _, stmt := range []string{
+		`INSERT INTO call_transcripts (id, conversation_id, room_sid, sent_to, started_by, started_at) SELECT printf('tr-%05d', i), ?, 'RM', 'speech.example.com', 'u-owner', 1700000000 + i FROM n`,
+		`INSERT INTO call_transcript_lines (id, transcript_id, user_id, ts, body) SELECT printf('l-%05d', i), 'tr-00001', 'u-owner', 1700000000000 + i, 'words from ' || ? FROM n`,
+	} {
+		_, err := db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000) `+stmt, f.channel.ID)
+		require.NoError(t, err)
+	}
+	transcriptList := tool(t, transcripts.MCPTools(f.svc.transcriptsSvc), "transcript_list")
+	for _, args := range []string{`{"conversation_id":"` + f.channel.ID + `","limit":50,"offset":100}`, `{"id":"tr-00001","limit":50,"offset":100}`} {
+		st.Reset()
+		_, page := callPage(t, f.svc.accessSvc, transcriptList, uOwner, args)
+		assert.Equal(t, 3000, page.Total, args)
+		assert.Equal(t, 150, page.NextOffset, args)
+		assert.Less(t, st.Rows(), int64(100), args)
+	}
 }
 
 // TestRows_ListToolsReadOnlyTheirPage: over 3,000 tickets, docs, their threads, deploys, notifications, and memories, a

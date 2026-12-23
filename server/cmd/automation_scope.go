@@ -99,6 +99,7 @@ var scopeRules = map[string]scopeRule{
 	"chat.message.deleted": conversationScope, "chat.message.reactions_changed": conversationScope,
 	"chat.bot_message.posted": conversationScope, "voice.occupancy.changed": conversationScope,
 	"voice.huddle.started": conversationScope, "voice.huddle.ended": conversationScope,
+	"call_notes.changed": conversationScope, "call_notes.ready": conversationScope, "instance.speech_service_changed": instanceScope,
 
 	"ticket.created": nestedProjectScope("ticket"), "ticket.updated": nestedProjectScope("ticket"),
 	"ticket.status_changed": nestedProjectScope("ticket"), "ticket.finished": nestedProjectScope("ticket"),

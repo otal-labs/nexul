@@ -21,6 +21,7 @@ import (
 	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/transcripts"
 )
 
 // hook is a service of someone's that keeps what it is posted.
@@ -207,6 +208,29 @@ func TestIntegration_DeliveriesQueuedBefore_AreDecidedOnAsTheyAreSent(t *testing
 	for _, others := range []string{"Globex", "one to one", "gone-not-hers"} {
 		assert.NotContains(t, carols.all(), others)
 	}
+}
+
+// TestIntegration_ItsWebhook_HearsNothingOfACallsNotes: the Owner's, holding what they take, is told that the speech
+// address changed and nothing of any call.
+func TestIntegration_ItsWebhook_HearsNothingOfACallsNotes(t *testing.T) {
+	t.Parallel()
+	c, _, _ := newHookCast(t)
+	bobs := newHook(t)
+	install(t, c, "u-bob", bobs, transcripts.TopicNotesChanged, transcripts.TopicNotesReady, transcripts.TopicSpeechChanged)
+	call := toolJSON(t, c.h, c.owner, "conversation_create", `{"workspace_id":"workspace-default","name":"standup"}`)["id"].(string)
+	now := time.Now().UTC()
+	repo := c.store.CallTranscripts
+	require.NoError(t, repo.Insert(t.Context(), transcripts.Transcript{ID: "t-1", ConversationID: call, RoomSID: "RM_1", StartedBy: "u-bob", StartedAt: now},
+		eventbus.OutboxEvent{ID: "e-1", Topic: transcripts.TopicNotesChanged, Payload: transcripts.NotesChangedEvent{ConversationID: call, TranscriptID: "t-1", Running: true, MembersOnly: true}}))
+	require.NoError(t, repo.Ready(t.Context(), "t-1", now, 0, 0, func(int) eventbus.OutboxEvent {
+		return eventbus.OutboxEvent{ID: "e-2", Topic: transcripts.TopicNotesReady, Payload: transcripts.NotesReadyEvent{ConversationID: call, TranscriptID: "t-1", StartedBy: "u-bob", MembersOnly: true}}
+	}))
+	require.NoError(t, repo.SetSpeechService(t.Context(), transcripts.SpeechService{URL: "https://speech.example.com/v1", Model: "m", UpdatedBy: "u-bob", UpdatedAt: now},
+		eventbus.OutboxEvent{ID: "e-3", Topic: transcripts.TopicSpeechChanged, Payload: transcripts.SpeechChangedEvent{Set: true, ChangedBy: "u-bob", ChangedAt: now}}))
+	bobs.waitFor(t, transcripts.TopicSpeechChanged)
+	c.settle(t)
+	assert.Equal(t, []string{transcripts.TopicSpeechChanged}, bobs.topics(t))
+	assert.NotContains(t, bobs.all(), "speech.example.com")
 }
 
 // TestIntegration_ItsDeliveries_ShowAPayloadToWhoMayReadTheEvent: carol lists what bob's integration was sent, and reads

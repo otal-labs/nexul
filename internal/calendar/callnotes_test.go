@@ -277,3 +277,37 @@ func meetingsAt(t *testing.T, h *harness, slot time.Time) []string {
 	}
 	return out
 }
+
+func TestMeetingOfCall_IsTheCallersOwnAndSplitsAnOccurrence(t *testing.T) {
+	h := newHarness()
+	d := startedStandup()
+	d.VoiceChannelID = ptr("vc-open")
+	series, err := h.svc.Create(as(t, "alice"), "ws-1", d)
+	require.NoError(t, err)
+	for _, tt := range []struct {
+		name, actor, channel, now string
+		found                     bool
+	}{
+		{"early", "bob", "vc-open", "2026-11-02T09:50:00Z", true},
+		{"run over", "bob", "vc-open", "2026-11-02T10:55:00Z", true},
+		{"too early", "bob", "vc-open", "2026-11-09T09:40:00Z", false},
+		{"long over", "bob", "vc-open", "2026-11-09T11:05:00Z", false},
+		{"another channel", "bob", "vc-private", "2026-11-09T10:10:00Z", false},
+		{"not invited", "carol", "vc-open", "2026-11-09T10:10:00Z", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h.svc.now = func() time.Time { return at(tt.now) }
+			m, err := h.svc.MeetingOfCall(as(t, tt.actor), "ws-1", tt.channel)
+			require.NoError(t, err)
+			require.Equal(t, tt.found, m != nil)
+			if m != nil {
+				assert.Equal(t, series.ID, m.SeriesID)
+				assert.False(t, m.Repeating())
+				assert.Equal(t, at("2026-11-02T10:00:00Z"), m.StartsAt)
+			}
+		})
+	}
+	replacements, err := h.repo.Replacements(context.Background(), []string{series.ID})
+	require.NoError(t, err)
+	assert.Len(t, replacements, 1, "the second look finds the occurrence already split off")
+}

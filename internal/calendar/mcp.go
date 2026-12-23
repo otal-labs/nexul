@@ -54,7 +54,7 @@ func toMeetingResult(m *Meeting, occurrences []Occurrence) meetingResult {
 type meetingListIn struct {
 	WorkspaceID string `json:"workspace_id" jsonschema:"The workspace, from workspace_list."`
 	From        string `json:"from,omitempty" jsonschema:"Keep only meetings that take place after this RFC 3339 time."`
-	To          string `json:"to,omitempty" jsonschema:"Keep only meetings that take place before this RFC 3339 time. With from, each meeting lists its occurrences between the two."`
+	To          string `json:"to,omitempty" jsonschema:"Keep only meetings that take place before this RFC 3339 time. With from, each lists its occurrences between the two."`
 	mcptool.PageArgs
 }
 
@@ -63,9 +63,9 @@ type meetingFields struct {
 	Notes          *string `json:"notes,omitempty" jsonschema:"Notes as markdown, at most 10000 characters."`
 	StartsAt       *string `json:"starts_at,omitempty" jsonschema:"When it starts, an RFC 3339 time such as 2026-11-03T10:00:00Z."`
 	EndsAt         *string `json:"ends_at,omitempty" jsonschema:"When it ends, an RFC 3339 time after starts_at and at most 7 days later."`
-	Timezone       *string `json:"timezone,omitempty" jsonschema:"The IANA timezone it repeats in, keeping its wall-clock time across clock changes, such as Europe/London. Defaults to UTC."`
+	Timezone       *string `json:"timezone,omitempty" jsonschema:"The IANA timezone it repeats in, such as Europe/London. Defaults to UTC."`
 	VoiceChannelID *string `json:"voice_channel_id,omitempty" jsonschema:"A voice channel the meeting takes place in, from conversation_list; a private one must hold every invitee. An empty string clears it."`
-	Link           *string `json:"link,omitempty" jsonschema:"An http or https address the meeting takes place at instead of a voice channel. An empty string clears it."`
+	Link           *string `json:"link,omitempty" jsonschema:"An http or https address to meet at instead of a voice channel; empty clears it."`
 	Repeats        *string `json:"repeats,omitempty" jsonschema:"none, daily, weekly or monthly; a monthly meeting skips a month without its day. Defaults to none."`
 	RepeatUntil    *string `json:"repeat_until,omitempty" jsonschema:"The RFC 3339 time a repeating meeting stops repeating at; an empty string has it repeat for good."`
 	RemindMinutes  *int    `json:"remind_minutes,omitempty" jsonschema:"How many minutes before each occurrence the reminder goes, 0 to 10080. Defaults to 10."`
@@ -74,7 +74,7 @@ type meetingFields struct {
 type meetingCreateIn struct {
 	WorkspaceID string `json:"workspace_id" jsonschema:"The workspace, from workspace_list."`
 	meetingFields
-	InviteeIDs []string `json:"invitee_ids,omitempty" jsonschema:"The account ids of the workspace members to invite, from account_list or mention_search; the organiser, you, is always in it."`
+	InviteeIDs []string `json:"invitee_ids,omitempty" jsonschema:"Account ids of the members to invite, from account_list or mention_search."`
 }
 
 type meetingUpdateIn struct {
@@ -99,8 +99,8 @@ func MCPTools(s *Service) []mcptool.Tool {
 func meetingListTool(s *Service) mcptool.Tool {
 	return mcptool.New("meeting_list", "List meetings",
 		"Lists the meetings on your workspace calendar that you organise or are invited to, by start time, each with its invitees, their replies and its call notes. "+
-			"A repeating meeting is one item; with both from and to its occurrences lists every time it takes place between them, otherwise only the next one, and each occurrence's slot is what meeting_update takes to change it alone. "+
-			"A cancelled meeting stays listed with cancelled true. Tickets that are due show through ticket_list's due filters, not here.",
+			"A repeating meeting is one item with its occurrences, or only the next one without from and to. "+
+			"A cancelled meeting stays listed. Due tickets show through ticket_list.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in meetingListIn) (any, error) {
 			f, err := rangeFilter(in.From, in.To)
@@ -130,7 +130,7 @@ func meetingListTool(s *Service) mcptool.Tool {
 func meetingCreateTool(s *Service) mcptool.Tool {
 	return mcptool.New("meeting_create", "Create meeting",
 		"Puts a meeting on a workspace's calendar with you as its organiser, invites the members you name, and tells each of them. "+
-			"It needs a title, starts_at and ends_at; it takes place in a voice channel or at a link, and may repeat daily, weekly or monthly. "+
+			"It needs a title, starts_at and ends_at. "+
 			"Everyone who has not declined gets a reminder before each occurrence. "+
 			"Returns the meeting with its next occurrence; change or cancel it later with meeting_update.",
 		mcptool.Hints{Additive: true, Local: true},
@@ -153,8 +153,7 @@ func meetingUpdateTool(s *Service) mcptool.Tool {
 	return mcptool.New("meeting_update", "Update meeting",
 		"Changes a meeting, cancels or restores it, records your reply to it, or writes its call notes. "+
 			"Changing or cancelling needs you to be the organiser, or to hold calendar:delete; replying needs you to be invited. "+
-			"On a repeating meeting, slot and scope this change one occurrence alone and scope following changes it and every later one, which ends the series there and returns the new series that carries on; without a slot the change covers every occurrence. "+
-			"Cancelling tells the invitees, and a cancelled meeting stays on the calendar until cancelled false restores it. "+
+			"On a repeating meeting, scope following ends the series at slot and returns the new series that carries on. "+
 			"Returns the meeting the change landed on.",
 		mcptool.Hints{Local: true},
 		func(ctx context.Context, in meetingUpdateIn) (any, error) {

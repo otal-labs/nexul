@@ -10,6 +10,7 @@ import { ServerUpdatedBanner } from "@/components/ServerUpdatedBanner";
 import { LicenseNotice } from "@/ee/components/LicenseNotice";
 import { ViewAsBanner } from "@/components/ViewAsBanner";
 import { Sidebar } from "@/components/sidebar/Sidebar";
+import { CallNotesNotice } from "@/components/voice/CallNotesNotice";
 import { VoiceCallAudio } from "@/components/voice/VoiceCallAudio";
 import { useFetchUnreadCount } from "@/hooks/NotificationHooks";
 import { useEnsureWorkspaceSelected } from "@/hooks/WorkspaceHooks";
@@ -69,6 +70,7 @@ export const Layout = () => {
             {!onboarding && <DnsTrialBanner />}
             <LicenseNotice />
             <PhoneBanner />
+            <CallNotesNotice />
             <main className="min-h-0 flex-1 p-2">
               <div ref={frame} className="app-frame">
                 <Suspense fallback={<LoadingDisplay />}>

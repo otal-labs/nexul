@@ -28,6 +28,9 @@ booking_pages person # someone adds each one and can delete or archive it
 bookings kept # one per meeting a visitor booked, through the public gate
 botwebhooks person # someone adds each one and can delete or archive it
 calendar_feeds one-per # one per person
+call_opt_outs swept # kept 90 days, like the transcripts they hold for
+call_transcript_lines swept # goes with its transcript
+call_transcripts swept # kept 90 days
 categories person # someone adds each one and can delete or archive it
 ci_reports deleted:PruneCIReports # each report drops the old ones
 ci_report_tokens one-per # one per project
@@ -193,6 +196,7 @@ service_stats deleted:PruneServiceStats # each sample drops the old ones
 sessions deleted:DeleteExpiredSessions # a sign-in drops the person's expired ones
 setup_codes deleted:DeleteSetupCodes # setup ends them all
 shipped_digests one-per # one per person
+speech_service one # settings
 sso_expected_links one-per # one per person
 sso_grants one-per # one per person
 sso_settings one # settings

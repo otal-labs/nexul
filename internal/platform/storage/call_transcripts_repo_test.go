@@ -1,0 +1,105 @@
+package storage_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
+	"github.com/otal-labs/nexul/internal/transcripts"
+)
+
+func TestCallTranscripts_AnOptOutOutlivesTheWriteAndTheRestart(t *testing.T) {
+	ctx, db := context.Background(), migrated.DB(t)
+	store := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
+	r := store.CallTranscripts
+	_, err := db.ExecContext(ctx, `INSERT INTO users (id, login, created_at, updated_at) VALUES ('u-1', 'alice', 0, 0)`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO conversations (id, workspace_id, kind, created_by, created_at, updated_at) VALUES ('c-1', 'workspace-default', 'voice_channel', 'u-1', 0, 0)`)
+	require.NoError(t, err)
+	now := time.Now().UTC().Truncate(time.Second)
+	add := func(id, room, meeting string, at time.Time) {
+		require.NoError(t, r.Insert(ctx, transcripts.Transcript{ID: id, ConversationID: "c-1", RoomSID: room, MeetingID: meeting, StartedBy: "u-1", StartedAt: at}))
+	}
+	say := func(id, line, who string) {
+		require.NoError(t, r.AddLine(ctx, id, transcripts.Line{ID: line, UserID: who, SpokenAt: now, Text: "words"}))
+	}
+	said := func(id string) (who []string) {
+		lines, total, err := r.Lines(ctx, id, paging.Window{Limit: 10})
+		require.NoError(t, err)
+		require.Len(t, lines, total)
+		for _, l := range lines {
+			who = append(who, l.UserID)
+		}
+		return who
+	}
+	add("t-old", "RM_0", "", now.Add(-91*24*time.Hour))
+	add("t-1", "RM_1", "", now.Add(-time.Hour))
+	add("t-2", "RM_1", "m-1", now)
+	say("t-old", "l-0", "bob")
+	say("t-1", "l-1", "alice")
+	say("t-1", "l-2", "bob")
+	say("gone", "l-3", "bob")
+
+	require.NoError(t, r.Ready(ctx, "t-1", now, 0, 0, func(int) eventbus.OutboxEvent { return eventbus.OutboxEvent{ID: "e-1", Topic: transcripts.TopicNotesReady, Payload: struct{}{}} }))
+	newest, err := r.Newest(ctx, "c-1")
+	require.NoError(t, err)
+	assert.Equal(t, "t-2", newest.ID, "a meeting's too")
+	require.NoError(t, r.OptOut(ctx, "c-1", "RM_1", "bob", now))
+	for id, want := range map[string]int{"t-1": 1, "t-2": 0, "t-old": 0} {
+		got, err := r.Get(ctx, id)
+		require.NoError(t, err)
+		assert.Equal(t, want, got.LeftOut, "%s: one whose words went is left out of a complete transcript", id)
+	}
+	say("t-2", "l-4", "bob")
+	say("t-2", "l-5", "alice")
+	assert.Equal(t, []string{"alice"}, said("t-1"))
+	assert.Equal(t, []string{"alice"}, said("t-2"), "a line that comes back after the opt-out")
+	assert.Equal(t, []string{"bob"}, said("t-old"), "another call")
+
+	list, total, err := r.OfConversation(ctx, "c-1", paging.Window{Limit: 10})
+	require.NoError(t, err)
+	assert.Equal(t, 2, total, "a meeting's transcript is not in the channel's list")
+	assert.Equal(t, "t-1", list[0].ID)
+
+	var cut []string
+	require.NoError(t, r.End(ctx, "t-1", now, transcripts.EndCallOver, 1))
+	require.NoError(t, r.CutOff(ctx, now, transcripts.EndRestart, func(x transcripts.Transcript) []eventbus.OutboxEvent {
+		cut = append(cut, x.ID)
+		return nil
+	}))
+	assert.ElementsMatch(t, []string{"t-old", "t-2"}, cut)
+	got, err := r.Get(ctx, "t-1")
+	require.NoError(t, err)
+	assert.Equal(t, transcripts.EndCallOver, got.EndReason)
+	assert.NotNil(t, got.ReadyAt)
+
+	n, err := r.Purge(ctx, now.Add(-transcripts.Retention))
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, n)
+	_, err = r.Get(ctx, "t-old")
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	out, err := r.OptedOut(ctx, "RM_1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"bob"}, out)
+
+	want := transcripts.SpeechService{URL: "https://speech.example.com/v1", Model: "m", Key: "k", UpdatedBy: "u-1", UpdatedAt: now}
+	require.NoError(t, r.SetSpeechService(ctx, want))
+	st, err := r.SpeechService(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, want, st)
+	var sealed string
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT api_key FROM speech_service`).Scan(&sealed))
+	assert.NotContains(t, sealed, "k\"")
+	assert.NotEqual(t, "k", sealed)
+	other, err := storage.New(db, []byte("another-key-another-key-another!")).CallTranscripts.SpeechService(ctx)
+	require.NoError(t, err)
+	assert.False(t, other.Set(), "off until the Owner enters the key again")
+}

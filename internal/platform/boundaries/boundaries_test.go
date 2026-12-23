@@ -35,6 +35,7 @@ var allowed = []string{
 	"t3clientv2 -> t3rpc",
 	"t3rpc -> harness",
 	"tickets -> docs",
+	"transcripts -> livekit",
 	"voice -> livekit",
 }
 

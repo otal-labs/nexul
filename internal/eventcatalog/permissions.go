@@ -68,9 +68,10 @@ var permissionTopics = map[permissions.Action][]string{
 		"chat.message.updated", "chat.scheduled_message.changed",
 	},
 	"voice:read": {"voice.huddle.ended", "voice.huddle.started", "voice.occupancy.changed"},
-	// The calendar has no read. A meeting's events go to no integration whatever it holds (ADR 0168).
+	// The calendar has no read. A meeting's events go to no integration whatever it holds (ADR 0168), and neither do a call's
+	// notes (ADR 0555), which an integration's token cannot read.
 	permissions.CalendarWrite: {
-		"calendar.feed_changed", "meeting.call_notes_saved", "meeting.cancelled", "meeting.created", "meeting.reminder_due", "meeting.replied",
+		"calendar.feed_changed", "call_notes.changed", "call_notes.ready", "meeting.call_notes_saved", "meeting.cancelled", "meeting.created", "meeting.reminder_due", "meeting.replied",
 		"meeting.restored", "meeting.updated",
 	},
 	permissions.ReposRead: {
@@ -123,7 +124,8 @@ var permissionTopics = map[permissions.Action][]string{
 		"instance.audit_settings_changed", "instance.backup_completed", "instance.backup_failed", "instance.backup_settings_changed",
 		"instance.backup_started", "instance.branding_changed", "instance.failed_events_changed", "instance.image_scans_changed",
 		"instance.license_auto_refresh_changed", "instance.license_changed", "instance.play_traces_changed", "instance.restore_changed",
-		"instance.saml_changed", "instance.search_index_changed", "instance.sso_changed", "instance.upgrade_changed", "instance.upgrade_requested",
+		"instance.saml_changed", "instance.search_index_changed", "instance.speech_service_changed",
+		"instance.sso_changed", "instance.upgrade_changed", "instance.upgrade_requested",
 		"secret_manager.token_rejected",
 	},
 }

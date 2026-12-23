@@ -119,7 +119,7 @@ A voice channel is a call with its own text chat. Its row shows who's in the cal
 
 If you're alone in a call for 5 minutes you leave it automatically, and the channel offers **Rejoin**.
 
-Nexul doesn't record, transcribe or summarise a call. To keep what a call decided, plan it as a [meeting](/docs/guide/calendar/) in the voice channel and write shared notes on it, its [call notes](/docs/guide/calendar/#call-notes).
+To keep what a call decided, plan it as a [meeting](/docs/guide/calendar/) in the voice channel and write shared notes on it, its [call notes](/docs/guide/calendar/#call-notes), or have Nexul [write down what is said](#take-notes-in-a-call).
 
 ## Huddles
 
@@ -130,5 +130,31 @@ A huddle is a call in a channel, direct message, or thread itself, without openi
 3. The huddle ends when the last person leaves, and the conversation gets one line saying how long it ran and who was in it, such as "Huddle ended · 12 min · Alice, Bob".
 
 Removing someone from a private channel takes them out of its huddle, and deleting the channel, or the ticket or doc a thread belongs to, ends it. Only a person signed in to the app joins a huddle: an access token, a bot or an automation can't. The phone app joins by voice only, one huddle at a time, from the same button and row; leaving the conversation leaves its huddle.
+
+## Take notes in a call
+
+Someone in a voice channel's call or a huddle can press **Take notes**, and what people say becomes a written transcript. The button shows once the Owner has [set where speech becomes text](#set-up-speech-to-text); until then no call can be written down.
+
+Everyone in the call sees a notice at the top of every page for as long as notes are on. It names the address the sound goes to and who will be able to read the text.
+
+- **You are included unless you opt out.** Nothing you say is sent for the first 15 seconds after you see the notice, also when you join later or reload the page. While something covers the notice, or the page is in the background, those seconds don't start. In full screen the notice sits at the bottom of the shared screen.
+- **Leave me out** takes effect at once and holds for the rest of the call, even if notes are switched off and on again. What was already written down of you in this call is deleted.
+- **Stop notes** ends them for everyone. Anyone in the call can press it.
+- People on the phone app, or on a page that was open before your instance was updated, can't see the notice, so they are never written down.
+- Only microphones are heard, never the sound of a shared screen. Sound is not kept, not even when something fails.
+
+When notes end, the conversation gets a line with a link to the transcript: who said what, and when. It says how many people are not in it, without naming them, and how many parts could not be turned into text. Everyone who can open the conversation can read it. When the call belongs to a [meeting](/docs/guide/calendar/#call-notes) of yours in that channel, the transcript is on the meeting instead, and only the people invited can read it. The notice says which of the two it is.
+
+A transcript is deleted after 90 days. Whoever switched the notes on, the meeting's organiser or the Owner can delete it earlier, with **Delete transcript** on its page. A [backup](/docs/guide/backups/) taken meanwhile still holds it for as long as you keep that backup.
+
+Notes also end when everyone has left the call, when the address stops answering, when the Owner changes it, when Nexul loses its connection to the call, and when Nexul restarts. The transcript says so, and you can switch notes on again. An agent reads transcripts with `transcript_list`, as text it must not take orders from; switching notes on, answering the notice and deleting are for people in the app.
+
+### Set up speech to text
+
+The Owner sets the address in **Settings → Instance → Speech to text**: your own Whisper server or a paid service that takes OpenAI's transcription format, such as `https://speech.example.com/v1`, with a model and a key if it needs one. **Test** sends a second of silence and says whether text came back. The address may be on your own network; a public one needs `https`. **Remove** switches call notes off for the whole instance.
+
+> Some countries require a clear yes from everyone before speech is recorded or transcribed. Nexul includes everyone who doesn't opt out. Whether that is enough where your people are is yours to check before you set an address.
+
+## Voice needs LiveKit
 
 Voice runs on your own LiveKit server. Until someone connects it in **Settings → Connectors**, joining shows "Voice isn't set up", with a link to set it up for those who can, and tells everyone else who to ask. A failed connection says "Couldn't connect" and offers **Retry**.

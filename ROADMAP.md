@@ -1081,9 +1081,18 @@ with links to the tickets and docs it touched. Its organiser and the people
 invited read and write them from the meeting's panel, an agent writes them
 through `meeting_update`, a save never replaces notes someone saved since it
 was opened, and the search box finds a meeting by them. On a repeating meeting
-they go on one started occurrence. Capturing a call is not built: no Take
-notes switch, consent notice, transcription or summary, which wait on a
-decision about where speech to text runs. ADR 0232.
+they go on one started occurrence. ADR 0232.
+
+### A transcript of a call, with consent
+
+Someone in a call presses Take notes, everyone in it sees a notice for as long
+as notes are on, and what the people included say is kept as a transcript for
+90 days. Nothing of a person is heard for the first 15 seconds after they see
+the notice, and one click leaves them out for the rest of the call. Speech
+becomes text at an address the Owner sets, off until then; sound is never
+kept. A meeting's transcript opens to the meeting's people alone. Not built
+yet: a summary written from the transcript, and the notice on the phone, whose
+callers are left out until then. ADR 0555 to 0557.
 
 ### Tested against the branch preview, per deploy
 

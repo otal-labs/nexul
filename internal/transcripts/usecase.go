@@ -1,0 +1,520 @@
+package transcripts
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/otal-labs/nexul/internal/livekit/notetaker"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/paging"
+)
+
+// Seat is the note taker's place in one call, which hears nobody it was not told to.
+type Seat interface {
+	RoomSID() string
+	People() []notetaker.Person
+	Hear(connection string, on bool)
+	Close()
+}
+
+// Calls seats the note taker in a conversation's call.
+type Calls interface {
+	// Join refuses with ErrInvalid when userID is not in the call.
+	Join(ctx context.Context, conversationID, userID string, ev notetaker.Events) (Seat, error)
+}
+
+// Threads is chat's own read rule: an error when the caller may not read the conversation.
+type Threads interface {
+	Reads(ctx context.Context, conversationID string) error
+}
+
+// Meeting is what a transcript's readers follow from the meeting it belongs to.
+type Meeting struct {
+	OrganiserID string
+	Repeating   bool
+}
+
+// Meetings is the calendar's side of a call.
+type Meetings interface {
+	// OfCall is the caller's own meeting under way in a voice channel, "" when they have none there.
+	OfCall(ctx context.Context, conversationID string) (string, error)
+	// Open returns a meeting the caller organises or is invited to, or ErrNotFound.
+	Open(ctx context.Context, id string) (Meeting, error)
+}
+
+// UserNames resolves a display name.
+type UserNames interface {
+	DisplayName(ctx context.Context, userID string) (string, error)
+}
+
+// InstanceOwners says whether a person holds the instance's Owner role.
+type InstanceOwners interface {
+	IsInstanceOwner(ctx context.Context, userID string) (bool, error)
+}
+
+// Speech turns one Ogg Opus file into text.
+type Speech interface {
+	Transcribe(ctx context.Context, s SpeechService, ogg []byte) (string, error)
+}
+
+// Config wires the domain's seams (ADR 0017).
+type Config struct {
+	Repo     Repo
+	Calls    Calls
+	Threads  Threads
+	Meetings Meetings
+	Users    UserNames
+	Owners   InstanceOwners
+	Speech   Speech
+	Log      *slog.Logger
+}
+
+// Service is the use-case layer of call notes: one session per call that has them on, and the transcripts left behind.
+type Service struct {
+	repo     Repo
+	calls    Calls
+	threads  Threads
+	meetings Meetings
+	users    UserNames
+	owners   InstanceOwners
+	speech   Speech
+	log      *slog.Logger
+	now      func() time.Time
+
+	mu sync.Mutex
+	// running is by conversation; draining is the ones that ended and still wait for text.
+	running  map[string]*session
+	draining map[*session]struct{}
+}
+
+// NewService wires the use-cases over the given seams.
+func NewService(cfg Config) *Service {
+	log := cfg.Log
+	if log == nil {
+		log = slog.Default()
+	}
+	return &Service{
+		repo: cfg.Repo, calls: cfg.Calls, threads: cfg.Threads, meetings: cfg.Meetings, users: cfg.Users, owners: cfg.Owners,
+		speech: cfg.Speech, log: log, now: time.Now, running: map[string]*session{}, draining: map[*session]struct{}{},
+	}
+}
+
+var (
+	errNotRunning = fmt.Errorf("%w: notes are not on in this call", apperrs.ErrConflict)
+	errChanged    = fmt.Errorf("%w: the call or the speech address changed meanwhile; try again", apperrs.ErrConflict)
+	errNotInCall  = fmt.Errorf("%w: only someone in the call can do that; join it first", apperrs.ErrInvalid)
+)
+
+// State says whether notes are on in a conversation's call, and where the caller stands in them on the given connection,
+// or on whichever they are in the call with when it is "".
+func (s *Service) State(ctx context.Context, conversationID, connection string) (State, error) {
+	if err := s.threads.Reads(ctx, conversationID); err != nil {
+		return State{}, err
+	}
+	st, err := s.repo.SpeechService(ctx)
+	if err != nil {
+		return State{}, err
+	}
+	out := State{Available: st.Set()}
+	ses := s.session(conversationID)
+	if ses == nil {
+		return out, nil
+	}
+	ses.mu.Lock()
+	t := ses.t
+	ses.mu.Unlock()
+	if t.ID == "" {
+		return out, nil // still being switched on
+	}
+	out.Running = &Running{
+		TranscriptID: t.ID, StartedBy: t.StartedBy, StartedByName: s.name(ctx, t.StartedBy), StartedAt: t.StartedAt, SentTo: t.SentTo,
+		Readers: ReadersConversation, Standing: ses.standing(actorID(ctx), connection),
+	}
+	if t.MeetingID != "" {
+		out.Running.Readers = ReadersMeeting
+	}
+	return out, nil
+}
+
+// Start switches notes on in a call its caller is in. A second person switching on at once gets the notes already on.
+func (s *Service) Start(own identity.OwnDevice, conversationID string) (State, error) {
+	ctx := own.Context()
+	if err := s.threads.Reads(ctx, conversationID); err != nil {
+		return State{}, err
+	}
+	ses := newSession(s, Transcript{ConversationID: conversationID})
+	s.mu.Lock()
+	if _, on := s.running[conversationID]; on {
+		s.mu.Unlock()
+		return s.State(ctx, conversationID, "")
+	}
+	s.running[conversationID] = ses
+	s.mu.Unlock()
+	if err := s.open(ctx, ses, conversationID); err != nil {
+		ses.finish(EndSwitchedOff, true)
+		return State{}, err
+	}
+	return s.State(ctx, conversationID, "")
+}
+
+// open seats the note taker and stores the transcript. The setting is read after ses is registered, so an address
+// changed meanwhile ends ses instead of being missed.
+func (s *Service) open(ctx context.Context, ses *session, conversationID string) error {
+	st, err := s.repo.SpeechService(ctx)
+	if err != nil {
+		return err
+	}
+	if !st.Set() {
+		return fmt.Errorf("%w: call notes need the address of a speech service, which the Owner sets in the instance settings", apperrs.ErrInvalid)
+	}
+	ses.service = st
+	userID := actorID(ctx)
+	seat, err := s.calls.Join(ctx, conversationID, userID, notetaker.Events{
+		People: ses.sync, Sound: ses.sound, Away: ses.away, Gone: ses.gone,
+	})
+	if err != nil {
+		return err
+	}
+	if !ses.take(seat) {
+		seat.Close()
+		return errChanged
+	}
+	if !slices.ContainsFunc(seat.People(), func(p notetaker.Person) bool { return p.UserID == userID }) {
+		return errNotInCall
+	}
+	meetingID, err := s.meetings.OfCall(ctx, conversationID)
+	if err != nil {
+		return err
+	}
+	room := seat.RoomSID()
+	out, err := s.repo.OptedOut(ctx, room)
+	if err != nil {
+		return err
+	}
+	for _, id := range out {
+		ses.leaveOut(id)
+	}
+	t := Transcript{
+		ID: ids.New(), ConversationID: conversationID, MeetingID: meetingID, RoomSID: room, SentTo: st.Host(),
+		StartedBy: userID, StartedAt: s.now().UTC(),
+	}
+	ses.mu.Lock()
+	defer ses.mu.Unlock()
+	if ses.ended {
+		return errChanged
+	}
+	if err := s.repo.Insert(ctx, t, changed(t, true)); err != nil {
+		return err
+	}
+	ses.t = t
+	ses.syncLocked()
+	return nil
+}
+
+// Seen is a page saying it shows the notice to its person, on the connection they are in the call with. Nothing of
+// theirs is heard before it, and only from 15 seconds after it.
+func (s *Service) Seen(own identity.OwnDevice, conversationID, transcriptID, connection string) (State, error) {
+	ctx := own.Context()
+	ses, err := s.reach(ctx, conversationID)
+	if err != nil {
+		return State{}, err
+	}
+	if ses.id() != transcriptID {
+		return State{}, errNotRunning
+	}
+	if err := ses.see(actorID(ctx), connection); err != nil {
+		return State{}, err
+	}
+	return s.State(ctx, conversationID, connection)
+}
+
+// lateOptOut is how long after notes ended a click on their notice still counts, for one that crossed their end.
+const lateOptOut = 10 * time.Minute
+
+// OptOut leaves the caller out for the rest of the call and drops what its transcripts already hold of them. It is stored
+// first, so notes being switched on meanwhile read it, and then reaches every session of the call, one still sending the
+// last of its speech too. A store that fails still shuts them out of those.
+func (s *Service) OptOut(own identity.OwnDevice, conversationID string) (State, error) {
+	ctx := own.Context()
+	if err := s.threads.Reads(ctx, conversationID); err != nil {
+		return State{}, err
+	}
+	rooms, err := s.roomsOf(ctx, conversationID)
+	if err != nil {
+		return State{}, err
+	}
+	var stored []error
+	for _, room := range rooms {
+		// Someone who closes the page right after the click is left out all the same.
+		stored = append(stored, s.repo.OptOut(context.WithoutCancel(ctx), conversationID, room, actorID(ctx), s.now().UTC()))
+	}
+	for _, ses := range s.sessionsOf(conversationID) {
+		ses.leaveOut(actorID(ctx))
+	}
+	if err := errors.Join(stored...); err != nil {
+		return State{}, err
+	}
+	return s.State(ctx, conversationID, "")
+}
+
+// roomsOf is the LiveKit rooms a conversation's notes run in or have just run in; errNotRunning when there are none.
+func (s *Service) roomsOf(ctx context.Context, conversationID string) ([]string, error) {
+	var rooms []string
+	for _, ses := range s.sessionsOf(conversationID) {
+		ses.mu.Lock()
+		if room := ses.t.RoomSID; room != "" && !slices.Contains(rooms, room) {
+			rooms = append(rooms, room)
+		}
+		ses.mu.Unlock()
+	}
+	if len(rooms) > 0 {
+		return rooms, nil
+	}
+	t, err := s.repo.Newest(ctx, conversationID)
+	if errors.Is(err, apperrs.ErrNotFound) || (err == nil && t.EndedAt != nil && s.now().Sub(*t.EndedAt) > lateOptOut) {
+		return nil, errNotRunning
+	}
+	if err != nil {
+		return nil, err
+	}
+	return []string{t.RoomSID}, nil
+}
+
+// Stop switches notes off. Anyone in the call may, as may whoever switched them on.
+func (s *Service) Stop(own identity.OwnDevice, conversationID string) error {
+	ctx := own.Context()
+	ses, err := s.reach(ctx, conversationID)
+	if err != nil {
+		return err
+	}
+	ses.mu.Lock()
+	p := ses.people[actorID(ctx)]
+	may := ses.t.StartedBy == actorID(ctx) || (p != nil && p.connection != "")
+	ses.mu.Unlock()
+	if !may {
+		return errNotInCall
+	}
+	ses.finish(EndSwitchedOff, false)
+	return nil
+}
+
+// reach is the session running in a conversation the caller reads.
+func (s *Service) reach(ctx context.Context, conversationID string) (*session, error) {
+	if err := s.threads.Reads(ctx, conversationID); err != nil {
+		return nil, err
+	}
+	ses := s.session(conversationID)
+	if ses == nil || ses.id() == "" {
+		return nil, errNotRunning
+	}
+	return ses, nil
+}
+
+// List pages the transcripts of a conversation, or of a meeting, to whoever reads those.
+func (s *Service) List(ctx context.Context, conversationID, meetingID string, w paging.Window) ([]Transcript, int, error) {
+	conversationID, meetingID = strings.TrimSpace(conversationID), strings.TrimSpace(meetingID)
+	if (conversationID == "") == (meetingID == "") {
+		return nil, 0, fmt.Errorf("%w: name a conversation or a meeting, one of them", apperrs.ErrInvalid)
+	}
+	if meetingID != "" {
+		if err := s.requireMeeting(ctx, Transcript{MeetingID: meetingID}); err != nil {
+			return nil, 0, err
+		}
+		return s.repo.OfMeeting(ctx, meetingID, w.Clamped())
+	}
+	if err := s.threads.Reads(ctx, conversationID); err != nil {
+		return nil, 0, err
+	}
+	return s.repo.OfConversation(ctx, conversationID, w.Clamped())
+}
+
+// Read returns a transcript with one window of its lines.
+func (s *Service) Read(ctx context.Context, id string, w paging.Window) (Reading, error) {
+	t, err := s.get(ctx, id)
+	if err != nil {
+		return Reading{}, err
+	}
+	lines, total, err := s.repo.Lines(ctx, t.ID, w.Clamped())
+	if err != nil {
+		return Reading{}, err
+	}
+	names := map[string]string{}
+	for i, l := range lines {
+		if _, ok := names[l.UserID]; !ok {
+			names[l.UserID] = s.name(ctx, l.UserID)
+		}
+		lines[i].Name = names[l.UserID]
+	}
+	may, err := s.mayDelete(ctx, t)
+	return Reading{Transcript: t, Lines: lines, Total: total, CanDelete: may}, err
+}
+
+// Delete removes a transcript for good, and ends its notes first when they are still on.
+func (s *Service) Delete(own identity.OwnDevice, id string) error {
+	ctx := own.Context()
+	t, err := s.get(ctx, id)
+	if err != nil {
+		return err
+	}
+	may, err := s.mayDelete(ctx, t)
+	if err != nil {
+		return err
+	}
+	if !may {
+		return fmt.Errorf("%w: a transcript is deleted by whoever switched the notes on, the meeting's organiser or the Owner", apperrs.ErrForbidden)
+	}
+	for _, ses := range s.sessions() {
+		if ses.id() == t.ID {
+			ses.finish(EndSwitchedOff, true)
+		}
+	}
+	return s.repo.Delete(ctx, t.ID, changed(t, false))
+}
+
+// get reads a transcript as the caller: a meeting's people read the meeting's, a conversation's readers the others.
+func (s *Service) get(ctx context.Context, id string) (Transcript, error) {
+	t, err := s.repo.Get(ctx, strings.TrimSpace(id))
+	if err != nil {
+		return Transcript{}, err
+	}
+	if t.MeetingID != "" {
+		return t, s.requireMeeting(ctx, t)
+	}
+	return t, s.threads.Reads(ctx, t.ConversationID)
+}
+
+// requireMeeting lets in the meeting's people. A meeting made to repeat since is another circle of people, whose call
+// notes moved off it (ADR 0232), so only its organiser and whoever switched the notes on still read this one.
+func (s *Service) requireMeeting(ctx context.Context, t Transcript) error {
+	m, err := s.meetings.Open(ctx, t.MeetingID)
+	if err != nil {
+		return err
+	}
+	if actor := actorID(ctx); m.Repeating && actor != m.OrganiserID && actor != t.StartedBy {
+		return fmt.Errorf("transcript of meeting %s: %w", t.MeetingID, apperrs.ErrNotFound)
+	}
+	return nil
+}
+
+func (s *Service) mayDelete(ctx context.Context, t Transcript) (bool, error) {
+	actor := actorID(ctx)
+	if actor == t.StartedBy {
+		return true, nil
+	}
+	if t.MeetingID != "" {
+		m, err := s.meetings.Open(ctx, t.MeetingID)
+		if err != nil || m.OrganiserID == actor {
+			return err == nil, err
+		}
+	}
+	return s.owners.IsInstanceOwner(ctx, actor)
+}
+
+// Run closes what a stopped server left open, then keeps to the retention until ctx ends, and leaves every call then.
+func (s *Service) Run(ctx context.Context) {
+	defer func() {
+		for _, ses := range s.sessions() {
+			ses.abandon()
+		}
+	}()
+	err := s.repo.CutOff(ctx, s.now().UTC(), EndRestart, func(t Transcript) []eventbus.OutboxEvent {
+		return []eventbus.OutboxEvent{changed(t, false)}
+	})
+	if err != nil {
+		s.log.Error("call notes: close the transcripts a restart cut off", "error", err)
+	}
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		n, err := s.Purge(ctx)
+		if err != nil && ctx.Err() == nil {
+			s.log.Warn("call notes: delete old transcripts", "error", err)
+		}
+		if n > 0 {
+			s.log.Info("call notes: deleted old transcripts", "deleted", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// Purge deletes the transcripts past their 90 days, and says how many.
+func (s *Service) Purge(ctx context.Context) (int64, error) {
+	return s.repo.Purge(ctx, s.now().Add(-Retention))
+}
+
+func (s *Service) session(conversationID string) *session {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.running[conversationID]
+}
+
+// sessions is every session with sound in memory, running or draining.
+func (s *Service) sessions() []*session {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append(slices.Collect(maps.Values(s.running)), slices.Collect(maps.Keys(s.draining))...)
+}
+
+// sessionsOf is a conversation's sessions: the one running or being switched on, and those that ended and still send.
+func (s *Service) sessionsOf(conversationID string) []*session {
+	return slices.DeleteFunc(s.sessions(), func(ses *session) bool {
+		ses.mu.Lock()
+		defer ses.mu.Unlock()
+		return ses.t.ConversationID != conversationID
+	})
+}
+
+func (s *Service) stopAll(reason string) {
+	for _, ses := range s.sessions() {
+		ses.finish(reason, true)
+	}
+}
+
+// forget takes a session that ended off its call, so notes can be switched on again; it drains apart.
+func (s *Service) forget(ses *session) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for conversationID, r := range s.running {
+		if r == ses {
+			delete(s.running, conversationID)
+			s.draining[ses] = struct{}{}
+		}
+	}
+}
+
+func (s *Service) drained(ses *session) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.draining, ses)
+}
+
+// name falls back to a word a transcript can carry when the account is gone.
+func (s *Service) name(ctx context.Context, userID string) string {
+	name, err := s.users.DisplayName(ctx, userID)
+	if err != nil {
+		if !errors.Is(err, apperrs.ErrNotFound) {
+			s.log.Warn("call notes: read a speaker's name", "error", err)
+		}
+		return "Someone"
+	}
+	return name
+}
+
+func actorID(ctx context.Context) string {
+	a, _ := identity.ActorFromCtx(ctx)
+	return a.ID
+}

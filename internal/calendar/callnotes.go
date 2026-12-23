@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -54,7 +55,7 @@ func (s *Service) SaveCallNotes(ctx context.Context, id string, slot, base *time
 	actor := actorID(ctx)
 	var target *Meeting
 	err = s.changeSeen(ctx, m.ID, func(m *Meeting, replacements []*Meeting) (out Changed, err error) {
-		if target, out.Meetings, err = notesTarget(ctx, m, replacements, slot, now); err != nil {
+		if target, out.Meetings, err = notesTarget(ctx, m, replacements, slot, now, 0); err != nil {
 			return out, err
 		}
 		setIf(&target.CallNotes, body)
@@ -87,8 +88,9 @@ func (s *Service) SaveCallNotes(ctx context.Context, id string, slot, base *time
 }
 
 // notesTarget is the meeting a save's notes go on: m itself, or on a series the occurrence at slot, which split names
-// when it is a new meeting the save must store first, beside its series.
-func notesTarget(ctx context.Context, m *Meeting, replacements []*Meeting, slot *time.Time, now time.Time) (target *Meeting, split []*Meeting, err error) {
+// when it is a new meeting the save must store first, beside its series. An occurrence takes them once it has started, or
+// early before that.
+func notesTarget(ctx context.Context, m *Meeting, replacements []*Meeting, slot *time.Time, now time.Time, early time.Duration) (target *Meeting, split []*Meeting, err error) {
 	if !m.Repeating() {
 		return m, nil, nil
 	}
@@ -109,7 +111,7 @@ func notesTarget(ctx context.Context, m *Meeting, replacements []*Meeting, slot 
 	if !m.HasSlot(at, replaced) {
 		return nil, nil, errNotItsDate
 	}
-	if at.After(now) {
+	if at.After(now.Add(early)) {
 		return nil, nil, fmt.Errorf("%w: call notes go on an occurrence once it has started", apperrs.ErrInvalid)
 	}
 	one := m.occurrenceCopy(at, now)
@@ -118,6 +120,43 @@ func notesTarget(ctx context.Context, m *Meeting, replacements []*Meeting, slot 
 	replaced[at.Unix()] = true
 	m.replanReminder(m.clone(), now, replaced)
 	return one, []*Meeting{m, one}, nil
+}
+
+// How far around a meeting's own time a call in its channel is still the meeting's: people come early and run over.
+const (
+	callEarly = 15 * time.Minute
+	callLate  = 30 * time.Minute
+)
+
+// MeetingOfCall is the caller's own meeting under way in a voice channel, the one started last when there are several;
+// nil when they have none. An occurrence of a series becomes a meeting of its own, as saving its call notes makes it, so
+// what the call leaves is read by that occurrence's people alone.
+func (s *Service) MeetingOfCall(ctx context.Context, workspaceID, channelID string) (*Meeting, error) {
+	now := s.now().UTC().Truncate(time.Second)
+	ms, occurrences, err := s.Calendar(ctx, workspaceID, now.Add(-callLate), now.Add(callEarly))
+	if err != nil {
+		return nil, err
+	}
+	var found *Meeting
+	var at Occurrence
+	for _, o := range occurrences {
+		i := slices.IndexFunc(ms, func(m *Meeting) bool { return m.ID == o.MeetingID })
+		if i < 0 || ms[i].VoiceChannelID != channelID || ms[i].Cancelled() {
+			continue
+		}
+		if found == nil || (o.StartsAt.After(at.StartsAt) && !o.StartsAt.After(now)) {
+			found, at = ms[i], o
+		}
+	}
+	if found == nil || !found.Repeating() {
+		return found, nil
+	}
+	var target *Meeting
+	err = s.changeSeen(ctx, found.ID, func(m *Meeting, replacements []*Meeting) (out Changed, err error) {
+		target, out.Meetings, err = notesTarget(ctx, m, replacements, &at.Slot, now, callEarly)
+		return out, err
+	})
+	return target, err
 }
 
 // notesConflict reads the notes a refused save would have overwritten, as the saver may see them.
@@ -130,7 +169,7 @@ func (s *Service) notesConflict(ctx context.Context, id string, slot *time.Time)
 	if err != nil {
 		return fmt.Errorf("read changed occurrences of meeting %s: %w", m.ID, err)
 	}
-	current, _, err := notesTarget(ctx, m, replacements, slot, s.now().UTC())
+	current, _, err := notesTarget(ctx, m, replacements, slot, s.now().UTC(), 0)
 	if err != nil {
 		return err
 	}

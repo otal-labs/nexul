@@ -50,6 +50,7 @@ import (
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/topology"
+	"github.com/otal-labs/nexul/internal/transcripts"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
@@ -103,6 +104,7 @@ type RegistryOptions struct {
 	Imports            *imports.Service
 	Exports            *exports.Service
 	Calendar           *calendar.Service
+	Transcripts        *transcripts.Service
 	Plays              *plays.Service
 	PlayRuns           *plays.Runner
 	Pairing            *pairing.Service
@@ -205,6 +207,7 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		crashintake.MCPTools(opts.Errors),
 		imports.MCPTools(opts.Imports),
 		calendar.MCPTools(opts.Calendar),
+		transcripts.MCPTools(opts.Transcripts),
 		composite.CommandTools(opts.Pairing, opts.Runner, opts.Deploy),
 		pairing.MCPTools(opts.Pairing),
 		plays.MCPTools(opts.Plays),

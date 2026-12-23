@@ -7,6 +7,7 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ImageScansSection } from "@/components/settings/ImageScansSection";
 import { PlayTracesSection } from "@/components/settings/PlayTracesSection";
 import { PrivateNetworkTargetsSection } from "@/components/settings/PrivateNetworkTargetsSection";
+import { SpeechServiceSection } from "@/components/settings/SpeechServiceSection";
 import { AuditChainSection } from "@/components/settings/AuditChainSection";
 import { ArchivedWorkspacesSection } from "@/components/settings/ArchivedWorkspacesSection";
 import { ConnectorsSettingsPanel } from "@/components/settings/ConnectorsSettingsPanel";
@@ -64,6 +65,7 @@ const InstancePanel = () => {
           {owner && <PrivateNetworkTargetsSection />}
           <FailedEventsSection />
           {owner && <SearchIndexSection />}
+          {owner && <SpeechServiceSection />}
           <ArchivedWorkspacesSection />
           <InstanceAccessSection section="instance" />
         </>

@@ -1,0 +1,82 @@
+-- name: InsertCallTranscript :exec
+INSERT INTO call_transcripts (id, conversation_id, meeting_id, room_sid, sent_to, started_by, started_at) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+-- name: GetCallTranscript :one
+SELECT * FROM call_transcripts WHERE id = ?;
+
+-- name: ListConversationTranscripts :many
+SELECT * FROM call_transcripts WHERE conversation_id = ? AND meeting_id = '' ORDER BY started_at DESC, id DESC LIMIT ? OFFSET ?;
+
+-- name: CountConversationTranscripts :one
+SELECT COUNT(*) FROM call_transcripts WHERE conversation_id = ? AND meeting_id = '';
+
+-- name: ListMeetingTranscripts :many
+SELECT * FROM call_transcripts WHERE meeting_id = sqlc.arg(meeting_id) AND meeting_id != '' ORDER BY started_at DESC, id DESC LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
+
+-- name: CountMeetingTranscripts :one
+SELECT COUNT(*) FROM call_transcripts WHERE meeting_id = sqlc.arg(meeting_id) AND meeting_id != '';
+
+-- name: EndCallTranscript :execrows
+UPDATE call_transcripts SET ended_at = ?, end_reason = ?, left_out = ? WHERE id = ? AND ended_at IS NULL;
+
+-- name: ReadyCallTranscript :execrows
+UPDATE call_transcripts SET ready_at = ?, missed = ?, left_out = ? WHERE id = ? AND ready_at IS NULL;
+
+-- name: ListUnreadyTranscripts :many
+SELECT * FROM call_transcripts WHERE ready_at IS NULL;
+
+-- name: CutOffCallTranscript :exec
+UPDATE call_transcripts SET ended_at = COALESCE(ended_at, sqlc.arg(at)), ready_at = sqlc.arg(at),
+    end_reason = CASE WHEN end_reason = '' THEN sqlc.arg(reason) ELSE end_reason END WHERE id = sqlc.arg(id);
+
+-- name: DeleteCallTranscript :execrows
+DELETE FROM call_transcripts WHERE id = ?;
+
+-- name: PurgeCallTranscripts :execrows
+DELETE FROM call_transcripts WHERE started_at < ?;
+
+-- name: PurgeCallOptOuts :exec
+DELETE FROM call_opt_outs WHERE created_at < ?;
+
+-- name: AddTranscriptLine :execrows
+-- Refused in the same statement for whoever left themselves out meanwhile, and for a transcript deleted meanwhile.
+INSERT INTO call_transcript_lines (id, transcript_id, user_id, ts, body)
+SELECT sqlc.arg(id), t.id, sqlc.arg(user_id), sqlc.arg(ts), sqlc.arg(body) FROM call_transcripts t
+WHERE t.id = sqlc.arg(transcript_id)
+  AND NOT EXISTS (SELECT 1 FROM call_opt_outs o WHERE o.room_sid = t.room_sid AND o.user_id = sqlc.arg(user_id));
+
+-- name: ListTranscriptLines :many
+SELECT * FROM call_transcript_lines WHERE transcript_id = ? ORDER BY ts, id LIMIT ? OFFSET ?;
+
+-- name: CountTranscriptLines :one
+SELECT COUNT(*) FROM call_transcript_lines WHERE transcript_id = ?;
+
+-- name: InsertCallOptOut :exec
+INSERT INTO call_opt_outs (room_sid, user_id, conversation_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING;
+
+-- name: NewestCallTranscript :one
+SELECT * FROM call_transcripts WHERE conversation_id = ? ORDER BY started_at DESC, id DESC LIMIT 1;
+
+-- name: CountOptedOutAsLeftOut :exec
+-- A transcript still being written counts for itself as it is closed.
+UPDATE call_transcripts SET left_out = left_out + 1
+WHERE conversation_id = sqlc.arg(conversation_id) AND room_sid = sqlc.arg(room_sid) AND ready_at IS NOT NULL
+  AND EXISTS (SELECT 1 FROM call_transcript_lines l WHERE l.transcript_id = call_transcripts.id AND l.user_id = sqlc.arg(user_id));
+
+-- name: DeleteLinesOfOptedOut :exec
+DELETE FROM call_transcript_lines WHERE user_id = sqlc.arg(user_id)
+  AND transcript_id IN (SELECT id FROM call_transcripts WHERE conversation_id = sqlc.arg(conversation_id) AND room_sid = sqlc.arg(room_sid));
+
+-- name: ListCallOptOuts :many
+SELECT user_id FROM call_opt_outs WHERE room_sid = ?;
+
+-- name: GetSpeechService :one
+SELECT * FROM speech_service WHERE id = 1;
+
+-- name: SetSpeechService :exec
+INSERT INTO speech_service (id, url, model, api_key, updated_by, updated_at) VALUES (1, ?, ?, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET url = excluded.url, model = excluded.model, api_key = excluded.api_key,
+    updated_by = excluded.updated_by, updated_at = excluded.updated_at;
+
+-- name: DeleteSpeechService :exec
+DELETE FROM speech_service WHERE id = 1;

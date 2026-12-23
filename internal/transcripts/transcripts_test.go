@@ -1,0 +1,641 @@
+package transcripts
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/livekit/notetaker"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
+	"github.com/otal-labs/nexul/internal/platform/paging"
+)
+
+// room is a pretend LiveKit call: it delivers only the microphones it was told to, as LiveKit does, unless leaky.
+type room struct {
+	mu      sync.Mutex
+	people  map[string]string
+	hearing map[string]bool
+	ev      notetaker.Events
+	closed  bool
+	// leaky delivers everyone's sound, as in the moment before LiveKit hears of an unsubscribe.
+	leaky bool
+	seq   uint16
+	sid   string
+	// joining, when set, runs while the seat is being taken.
+	joining func()
+}
+
+func (r *room) RoomSID() string { r.mu.Lock(); defer r.mu.Unlock(); return cmp.Or(r.sid, "RM_1") }
+func (r *room) Close()          { r.mu.Lock(); r.closed = true; r.mu.Unlock() }
+func (r *room) People() (out []notetaker.Person) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for id, c := range r.people {
+		out = append(out, notetaker.Person{UserID: id, Connection: c})
+	}
+	return out
+}
+func (r *room) Hear(c string, on bool) { r.mu.Lock(); r.hearing[c] = on; r.mu.Unlock() }
+
+func (r *room) move(userID, connection string) {
+	r.mu.Lock()
+	r.people[userID] = connection
+	if connection == "" {
+		delete(r.people, userID)
+	}
+	r.mu.Unlock()
+	r.ev.People()
+}
+
+// wait moves the test bubble's own clock (testing/synctest); every test here runs in one.
+func wait(d time.Duration) { <-time.After(d) }
+
+// talk sends a second of speech and the pause that ends it.
+func (r *room) talk(userID string) {
+	r.mu.Lock()
+	c := r.people[userID]
+	send := r.hearing[c] || r.leaky
+	r.mu.Unlock()
+	for range 50 {
+		r.seq++
+		if send {
+			r.ev.Sound(c, notetaker.Packet{Seq: r.seq, Opus: []byte(userID + " speaks")})
+		}
+		wait(20 * time.Millisecond)
+	}
+	wait(2 * pauseEnds)
+}
+
+func (r *room) Join(_ context.Context, _, _ string, ev notetaker.Events) (Seat, error) {
+	r.ev = ev
+	r.closed = false
+	if r.joining != nil {
+		r.joining()
+	}
+	return r, nil
+}
+
+// memory is a Repo that refuses a line the way the SQL does.
+type memory struct {
+	Repo
+	mu     sync.Mutex
+	st     SpeechService
+	t      map[string]Transcript
+	lines  []Line
+	out    map[string]bool
+	events []string
+}
+
+func (m *memory) SpeechService(context.Context) (SpeechService, error) { return m.st, nil }
+func (m *memory) SetSpeechService(_ context.Context, s SpeechService, _ ...eventbus.OutboxEvent) error {
+	m.st = s
+	return nil
+}
+func (m *memory) Insert(_ context.Context, t Transcript, _ ...eventbus.OutboxEvent) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.t[t.ID] = t
+	return nil
+}
+func (m *memory) Get(_ context.Context, id string) (Transcript, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t, ok := m.t[id]
+	if !ok {
+		return t, apperrs.ErrNotFound
+	}
+	return t, nil
+}
+func (m *memory) Newest(context.Context, string) (newest Transcript, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	err = apperrs.ErrNotFound
+	for _, t := range m.t {
+		if t.StartedAt.After(newest.StartedAt) {
+			newest, err = t, nil
+		}
+	}
+	return newest, err
+}
+func (m *memory) End(_ context.Context, id string, at time.Time, reason string, leftOut int, _ ...eventbus.OutboxEvent) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if t, ok := m.t[id]; ok {
+		t.EndedAt, t.EndReason, t.LeftOut = &at, reason, leftOut
+		m.t[id] = t
+	}
+	return nil
+}
+func (m *memory) Ready(_ context.Context, id string, at time.Time, missed, leftOut int, ready func(int) eventbus.OutboxEvent) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if t, ok := m.t[id]; ok {
+		t.ReadyAt, t.Missed, t.LeftOut = &at, missed, leftOut
+		m.t[id] = t
+		m.events = append(m.events, ready(len(m.lines)).Topic)
+	}
+	return nil
+}
+func (m *memory) OfMeeting(context.Context, string, paging.Window) ([]Transcript, int, error) {
+	return nil, 0, nil
+}
+func (m *memory) Delete(_ context.Context, id string, _ ...eventbus.OutboxEvent) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.t, id)
+	m.lines = nil
+	return nil
+}
+func (m *memory) AddLine(_ context.Context, id string, l Line) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.t[id]; ok && !m.out[l.UserID] {
+		m.lines = append(m.lines, l)
+	}
+	return nil
+}
+func (m *memory) Lines(context.Context, string, paging.Window) ([]Line, int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]Line{}, m.lines...), len(m.lines), nil
+}
+func (m *memory) OptOut(_ context.Context, _, _, userID string, _ time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.out[userID] = true
+	kept := m.lines[:0]
+	for _, l := range m.lines {
+		if l.UserID != userID {
+			kept = append(kept, l)
+		}
+	}
+	m.lines = kept
+	return nil
+}
+func (m *memory) OptedOut(context.Context, string) (ids []string, _ error) {
+	for id := range m.out {
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
+func (m *memory) said() map[string]int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := map[string]int{}
+	for _, l := range m.lines {
+		n[l.UserID]++
+	}
+	return n
+}
+
+// ear is the speech address: it records whose sound reached it, from the packets in the file.
+type ear struct {
+	mu    sync.Mutex
+	heard map[string]int
+	takes time.Duration
+	err   error
+	calls int
+	// stopped counts the requests called back before they were answered.
+	stopped int
+}
+
+func (e *ear) Transcribe(ctx context.Context, _ SpeechService, ogg []byte) (string, error) {
+	e.mu.Lock()
+	e.calls++
+	for _, who := range []string{"alice", "bob", "carol"} {
+		if strings.Contains(string(ogg), who) {
+			e.heard[who]++
+		}
+	}
+	err, takes := e.err, e.takes
+	e.mu.Unlock()
+	select {
+	case <-ctx.Done():
+		e.mu.Lock()
+		e.stopped++
+		e.mu.Unlock()
+		return "", ctx.Err()
+	case <-time.After(takes):
+	}
+	return "words", err
+}
+
+func (e *ear) of(who string) int { e.mu.Lock(); defer e.mu.Unlock(); return e.heard[who] }
+
+// world answers every other seam: everyone but mallory reads the conversation; the meeting is alice's and bob's.
+type world struct{ meeting string }
+
+func (world) Reads(ctx context.Context, _ string) error {
+	if actorID(ctx) == "mallory" {
+		return apperrs.ErrNotFound
+	}
+	return nil
+}
+func (w world) OfCall(context.Context, string) (string, error) { return w.meeting, nil }
+func (world) Open(ctx context.Context, _ string) (Meeting, error) {
+	if id := actorID(ctx); id != "alice" && id != "bob" {
+		return Meeting{}, apperrs.ErrNotFound
+	}
+	return Meeting{OrganiserID: "alice"}, nil
+}
+func (world) DisplayName(_ context.Context, id string) (string, error) { return id, nil }
+func (world) IsInstanceOwner(_ context.Context, id string) (bool, error) {
+	return id == "owner", nil
+}
+
+// mine is id at their own browser.
+func mine(id string) identity.OwnDevice {
+	return identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: id, Session: true}))
+}
+
+type rig struct {
+	*Service
+	room *room
+	repo *memory
+	ear  *ear
+}
+
+func newRig(meeting string) *rig {
+	r := &rig{
+		room: &room{people: map[string]string{"alice": "c-alice", "bob": "c-bob"}, hearing: map[string]bool{}},
+		repo: &memory{st: SpeechService{URL: "https://speech.example.com/v1", Model: "m"}, t: map[string]Transcript{}, out: map[string]bool{}},
+		ear:  &ear{heard: map[string]int{}},
+	}
+	w := world{meeting: meeting}
+	r.Service = NewService(Config{Repo: r.repo, Calls: r.room, Threads: w, Meetings: w, Users: w, Owners: w, Speech: r.ear, Log: slog.New(slog.DiscardHandler)})
+	return r
+}
+
+func as(id string) context.Context {
+	return identity.WithActor(context.Background(), identity.Actor{ID: id})
+}
+
+func (r *rig) start(t *testing.T, who string) string {
+	t.Helper()
+	st, err := r.Start(mine(who), "call")
+	require.NoError(t, err)
+	require.NotNil(t, st.Running)
+	return st.Running.TranscriptID
+}
+
+func (r *rig) see(t *testing.T, id, who, connection string) {
+	t.Helper()
+	_, err := r.Seen(mine(who), "call", id, connection)
+	require.NoError(t, err)
+}
+
+func (r *rig) stop(t *testing.T) {
+	t.Helper()
+	require.NoError(t, r.Stop(mine("alice"), "call"))
+	wait(drainFor)
+	synctest.Wait()
+}
+
+// Whoever has not said they see the notice is never heard, although LiveKit sends their sound; whoever has is heard
+// from 15 seconds after, and a page that reconnects starts over.
+func TestConsent_NothingIsSentBeforeTheNoticeWasSeenFor15Seconds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig("")
+		r.room.leaky = true
+		id := r.start(t, "alice")
+		r.see(t, id, "alice", "c-alice")
+		r.room.talk("alice")
+		r.room.talk("bob")
+		assert.Zero(t, r.ear.of("alice"), "inside the 15 seconds")
+		time.Sleep(NoticeWait)
+		r.room.talk("alice")
+		r.room.talk("bob")
+		assert.Equal(t, 1, r.ear.of("alice"))
+
+		r.room.move("alice", "c-alice-2")
+		r.room.talk("alice")
+		assert.Equal(t, 1, r.ear.of("alice"), "a new page has shown no notice yet")
+		r.see(t, id, "alice", "c-alice-2")
+		r.room.talk("alice")
+		assert.Equal(t, 1, r.ear.of("alice"), "nor waited 15 seconds")
+
+		r.room.move("carol", "c-carol")
+		time.Sleep(NoticeWait)
+		r.room.talk("carol")
+		assert.Zero(t, r.ear.of("carol"), "a late joiner who never saw it")
+		assert.Zero(t, r.ear.of("bob"), "an old page or the phone")
+
+		r.stop(t)
+		got, err := r.Read(as("bob"), id, paging.Window{})
+		require.NoError(t, err)
+		assert.Equal(t, 2, got.LeftOut, "bob and carol, unnamed")
+		assert.Equal(t, map[string]int{"alice": 1}, r.repo.said())
+		assert.True(t, r.room.closed)
+		assert.Equal(t, []string{TopicNotesReady}, r.repo.events)
+	})
+}
+
+// Opting out holds from the click: what is held, being sent, already written and said later is gone, also once notes are
+// switched off and on again in the same call.
+func TestConsent_OptingOutTakesBackEverythingAndHoldsForTheCall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig("")
+		r.room.leaky = true
+		id := r.start(t, "alice")
+		r.see(t, id, "alice", "c-alice")
+		r.see(t, id, "bob", "c-bob")
+		time.Sleep(NoticeWait + time.Second)
+		r.room.talk("bob")
+		require.Equal(t, 1, r.repo.said()["bob"])
+		r.ear.takes = 5 * time.Second
+		r.room.talk("bob")
+		require.Equal(t, 2, r.ear.of("bob"), "on its way")
+
+		st, err := r.OptOut(mine("bob"), "call")
+		require.NoError(t, err)
+		assert.Equal(t, StandingLeftOut, st.Running.Standing)
+		time.Sleep(10 * time.Second)
+		r.room.talk("bob")
+		r.see(t, id, "bob", "c-bob")
+		time.Sleep(NoticeWait + time.Second)
+		r.room.talk("bob")
+		assert.Equal(t, 2, r.ear.of("bob"))
+		assert.Zero(t, r.repo.said()["bob"])
+		r.stop(t)
+
+		again := r.start(t, "alice")
+		r.see(t, again, "bob", "c-bob")
+		time.Sleep(NoticeWait + time.Second)
+		r.room.talk("bob")
+		assert.Equal(t, 2, r.ear.of("bob"), "the same call")
+		r.stop(t)
+		assert.Equal(t, 0, r.repo.t[id].Missed, "a taken-back stretch is no failure")
+	})
+}
+
+// An opt-out reaches speech still being sent after notes ended, and a click that crossed their end counts.
+func TestConsent_OptingOutReachesNotesThatJustEnded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig("")
+		id := r.start(t, "alice")
+		r.see(t, id, "bob", "c-bob")
+		wait(NoticeWait + time.Second)
+		r.ear.takes = 20 * time.Second
+		r.room.talk("bob")
+		require.NoError(t, r.Stop(mine("alice"), "call"))
+		again := r.start(t, "alice")
+		_, err := r.OptOut(mine("bob"), "call")
+		require.NoError(t, err)
+		synctest.Wait()
+		assert.Equal(t, 1, r.ear.stopped, "the request on its way is called back")
+		r.stop(t)
+		assert.Zero(t, r.repo.said()["bob"])
+		assert.Zero(t, r.repo.t[id].Missed)
+		assert.Equal(t, []int{2, 2}, []int{r.repo.t[id].LeftOut, r.repo.t[again].LeftOut}, "with alice, whose page never said so")
+
+		r.repo.out = map[string]bool{}
+		_, err = r.OptOut(mine("bob"), "call")
+		require.NoError(t, err)
+		assert.True(t, r.repo.out["bob"], "just after the notes ended")
+		wait(lateOptOut)
+		_, err = r.OptOut(mine("bob"), "call")
+		require.ErrorIs(t, err, apperrs.ErrConflict)
+	})
+}
+
+// A note taker that loses the call says so instead of calling it over, and what was cut short counts as missing.
+func TestEnd_ALostConnectionIsNotTheCallsEnd(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig("")
+		id := r.start(t, "alice")
+		r.see(t, id, "alice", "c-alice")
+		wait(NoticeWait + time.Second)
+		r.room.ev.Away()
+		r.room.ev.People()
+		assert.NotNil(t, r.session("call"), "back again")
+		r.ear.takes = 10 * drainFor
+		r.room.talk("alice")
+		r.room.ev.Gone(false)
+		wait(2 * drainFor)
+		synctest.Wait()
+		assert.Equal(t, EndConnection, r.repo.t[id].EndReason)
+		assert.Equal(t, 2, r.repo.t[id].Missed, "while it was away, and what never came back")
+
+		r.ear.takes = 0
+		id = r.start(t, "alice")
+		_, err := r.OptOut(mine("bob"), "call")
+		require.NoError(t, err)
+		r.repo.out = map[string]bool{}
+		r.room.sid = "RM_2"
+		r.room.ev.People()
+		synctest.Wait()
+		assert.Equal(t, EndConnection, r.repo.t[id].EndReason, "LiveKit came back with another room")
+		assert.True(t, r.repo.out["bob"], "carried over to it")
+	})
+}
+
+func TestStart_AnAddressChangedWhileJoiningLeavesNoSeatBehind(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig("")
+		r.room.joining = func() { r.stopAll(EndSettings) }
+		_, err := r.Start(mine("alice"), "call")
+		require.ErrorIs(t, err, apperrs.ErrConflict)
+		assert.True(t, r.room.closed)
+		assert.Empty(t, r.sessions())
+	})
+}
+
+func TestStart_TwoPeopleAtOnceShareOneTranscript(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig("")
+		id := r.start(t, "alice")
+		assert.Equal(t, id, r.start(t, "bob"))
+		assert.Len(t, r.repo.t, 1)
+		r.stop(t)
+	})
+}
+
+func TestStart_Refusals(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig("")
+		_, err := r.Start(mine("carol"), "call")
+		require.ErrorIs(t, err, apperrs.ErrInvalid, "not in the call")
+		assert.True(t, r.room.closed)
+		_, err = r.Start(mine("mallory"), "call")
+		require.ErrorIs(t, err, apperrs.ErrNotFound)
+		r.repo.st = SpeechService{}
+		_, err = r.Start(mine("alice"), "call")
+		require.ErrorIs(t, err, apperrs.ErrInvalid, "no address")
+		assert.Empty(t, r.repo.t)
+		st, err := r.State(as("alice"), "call", "")
+		require.NoError(t, err)
+		assert.Equal(t, State{}, st)
+	})
+}
+
+// A dead address ends the notes instead of being sent a whole call, and the call's end ends them too.
+func TestEnd_AnAddressThatFailsAndACallThatEmpties(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		err   error
+		talks int
+		calls int
+	}{
+		{"refuses", errSpeechRefused, 1, 1},
+		{"is away", apperrs.Retryable(errors.New("503")), failuresEnd, 2 * failuresEnd},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRig("")
+				id := r.start(t, "alice")
+				r.see(t, id, "alice", "c-alice")
+				time.Sleep(NoticeWait + time.Second)
+				r.ear.err = tc.err
+				for range tc.talks {
+					r.room.talk("alice")
+					time.Sleep(2 * retryAfter)
+				}
+				synctest.Wait()
+				assert.Equal(t, tc.calls, r.ear.calls)
+				assert.Equal(t, EndSpeech, r.repo.t[id].EndReason)
+				assert.Equal(t, tc.talks, r.repo.t[id].Missed)
+				assert.Empty(t, r.sessions(), "no sound is held after it")
+			})
+		})
+	}
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig("")
+		id := r.start(t, "alice")
+		r.room.move("alice", "")
+		r.room.move("bob", "")
+		synctest.Wait()
+		assert.Equal(t, EndCallOver, r.repo.t[id].EndReason)
+	})
+}
+
+func TestRead_AMeetingsTranscriptIsItsPeoplesAlone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig("meeting-1")
+		id := r.start(t, "bob")
+		r.stop(t)
+		for who, want := range map[string]error{"alice": nil, "bob": nil, "carol": apperrs.ErrNotFound, "owner": apperrs.ErrNotFound, "mallory": apperrs.ErrNotFound} {
+			_, err := r.Read(as(who), id, paging.Window{})
+			require.ErrorIs(t, err, want, who)
+			_, _, err = r.List(as(who), "", "meeting-1", paging.Window{})
+			if want != nil {
+				require.ErrorIs(t, err, want, who)
+				require.ErrorIs(t, r.Delete(mine(who), id), want, who)
+			}
+		}
+		require.NoError(t, r.Delete(mine("alice"), id), "the organiser")
+	})
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig("")
+		id := r.start(t, "alice")
+		require.ErrorIs(t, r.Delete(mine("bob"), id), apperrs.ErrForbidden)
+		require.NoError(t, r.Delete(mine("owner"), id))
+		synctest.Wait()
+		assert.Empty(t, r.sessions(), "deleting ends the notes that write it")
+	})
+}
+
+func TestSpeechSetting_TheOwnersAndItsKeyStaysWithItsAddress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig("")
+		key, owner := "secret", mine("owner")
+		_, err := r.SetSpeech(mine("alice"), SpeechInput{URL: "https://evil.example.com"})
+		require.ErrorIs(t, err, apperrs.ErrForbidden)
+		_, err = r.Speech(as("alice"))
+		require.ErrorIs(t, err, apperrs.ErrForbidden)
+		for _, bad := range []string{"", "speech.example.com", "ftp://example.com", "https://u:p@example.com", "https://example.com/v1?key=1"} {
+			_, err = r.SetSpeech(owner, SpeechInput{URL: bad})
+			require.ErrorIs(t, err, apperrs.ErrInvalid, bad)
+		}
+		id := r.start(t, "alice")
+		v, err := r.SetSpeech(owner, SpeechInput{URL: " https://speech.example.com/v1/audio/transcriptions/ ", Key: &key})
+		require.NoError(t, err)
+		assert.Equal(t, SpeechView{Set: true, URL: "https://speech.example.com/v1", Model: defaultModel, HasKey: true}, v)
+		synctest.Wait()
+		assert.Equal(t, EndSettings, r.repo.t[id].EndReason, "the notice named the old address")
+		_, err = r.SetSpeech(owner, SpeechInput{URL: "https://speech.example.com/v2"})
+		require.NoError(t, err)
+		assert.Equal(t, key, r.repo.st.Key)
+		_, err = r.SetSpeech(owner, SpeechInput{URL: "https://other.example.com/v1"})
+		require.ErrorIs(t, err, apperrs.ErrInvalid)
+		require.NoError(t, r.RemoveSpeech(owner))
+		assert.False(t, r.repo.st.Set())
+	})
+}
+
+func TestSpeechClient_SendsTheOpenAIFormatAndNeverQuotesAnAnswer(t *testing.T) {
+	status, body, reached := http.StatusOK, `{"text":" Hello\u202e there "}`, 0
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached++ }))
+	defer elsewhere.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/v1/audio/transcriptions", r.URL.Path)
+		assert.Equal(t, "Bearer k", r.Header.Get("Authorization"))
+		_, h, err := r.FormFile("file")
+		assert.NoError(t, err)
+		assert.Equal(t, "speech.ogg", h.Filename)
+		assert.Equal(t, "m", r.FormValue("model"))
+		w.Header().Set("Location", elsewhere.URL)
+		w.WriteHeader(status)
+		_, err = w.Write([]byte(body))
+		assert.NoError(t, err)
+	}))
+	defer srv.Close()
+	call := func() (string, error) {
+		return NewSpeechClient().Transcribe(context.Background(), SpeechService{URL: srv.URL + "/v1", Model: "m", Key: "k"}, []byte("OggS"))
+	}
+	text, err := call()
+	require.NoError(t, err)
+	assert.Equal(t, "Hello there", strings.TrimSpace(text))
+
+	body = `{"error":"alice said something"}`
+	for code, want := range map[int]error{200: nil, 302: errSpeechRefused, 401: errSpeechRefused, 429: apperrs.ErrRetryable, 500: apperrs.ErrRetryable, 400: nil} {
+		status = code
+		_, err = call()
+		require.Error(t, err, code)
+		assert.NotContains(t, err.Error(), "alice")
+		if want != nil {
+			require.ErrorIs(t, err, want, code)
+		}
+	}
+	assert.Zero(t, reached, "a redirect is not followed")
+
+	garbled, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, garbled.Close()) })
+	go func() {
+		for {
+			c, err := garbled.Accept()
+			if err != nil {
+				return
+			}
+			_, err = c.Write([]byte("alice said something\r\n\r\n"))
+			assert.NoError(t, errors.Join(err, c.Close()))
+		}
+	}()
+	_, err = NewSpeechClient().Transcribe(context.Background(), SpeechService{URL: "http://" + garbled.Addr().String()}, []byte("OggS"))
+	require.ErrorIs(t, err, apperrs.ErrRetryable)
+	assert.NotContains(t, err.Error(), "alice", "an answer that is no HTTP")
+	plain, ok := NewSpeechClient().plain.Transport.(*http.Transport)
+	require.True(t, ok)
+	assert.Nil(t, plain.Proxy, "a proxy's address would be checked in place of the speech service's")
+
+	for _, url := range []string{"http://169.254.169.254/v1", "http://93.184.216.34/v1"} {
+		_, err = NewSpeechClient().Transcribe(context.Background(), SpeechService{URL: url}, nil)
+		require.ErrorIs(t, err, errSpeechRefused, url)
+	}
+}
