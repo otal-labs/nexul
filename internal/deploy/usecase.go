@@ -1437,13 +1437,16 @@ func (s *Service) HandleStatusChanged(ctx context.Context, ev eventbus.Event) er
 	if err := s.recordCheckout(ctx, p, status); err != nil {
 		return err
 	}
+	// The containers land before the status, whose frame has open pages read them; one that can't still leaves the deploy ended.
+	var unreconciled error
+	if len(p.Services) > 0 {
+		unreconciled = s.reconcileServices(ctx, p)
+	}
 	if err := s.transition(ctx, p.ID, status); err != nil {
 		return err
 	}
-	if len(p.Services) > 0 {
-		if err := s.reconcileServices(ctx, p); err != nil {
-			return fmt.Errorf("reconcile services for deploy %s: %w", p.ID, err)
-		}
+	if unreconciled != nil {
+		return fmt.Errorf("reconcile services for deploy %s: %w", p.ID, unreconciled)
 	}
 	if status == StatusHealthy {
 		s.endOutagesAfterDeploy(ctx, p)
@@ -1569,6 +1572,9 @@ func (s *Service) reconcileServices(ctx context.Context, p DeployStatusChangedEv
 	}
 	if d.StackID == "" {
 		return nil // the stack was deleted meanwhile, its services with it
+	}
+	if to := Status(p.Status); d.Status != to && !CanTransition(d.Status, to) {
+		return nil // the deploy ended otherwise, which transition refuses with the reason
 	}
 	existing, err := s.services.ListByStack(ctx, d.StackID)
 	if err != nil {

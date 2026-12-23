@@ -332,12 +332,14 @@ const runbookMoved = (client: QueryClient, docId: string) =>
   refetchHolding(client, [getStackKey], (stack: Partial<StackWithBranches>) => stack.runbooks?.some((r) => r.doc_id === docId) ?? false);
 
 export const stackFollower: LiveFollower = {
-  // A deploy's end also ends one of the stack's Nexul tokens.
+  // A deploy's end also ends one of the stack's Nexul tokens, and leaves the stack with other containers.
   "deploy.updated": (frame: DeployFrame, { client }) =>
     Promise.all([
       refetchDeployHistory(client, getStackDeploysKey, frame),
       catalogDeployMoved(client, frame),
-      (frame.status === "healthy" || frame.status === "failed") && client.invalidateQueries({ queryKey: stackNexulAccessKey(frame.stack_id) }),
+      ...(frame.status === "healthy" || frame.status === "failed"
+        ? [stackNexulAccessKey(frame.stack_id), [getStackServicesKey, frame.stack_id]].map((queryKey) => client.invalidateQueries({ queryKey }))
+        : []),
     ]),
   "service.created": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getStacksKey] }),
   // An open page of a deleted stack finds out by reading it.

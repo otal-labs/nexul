@@ -32,6 +32,15 @@ describe("the stack follower", () => {
     expect(stale(client)).toEqual([false, false]);
   });
 
+  it("reads the named stack's services again once its deploy ended, and not while it runs", async () => {
+    const client = seeded([[["getStackServices", "s-1"], []], [["getStackServices", "s-2"], []]]);
+    const fresh = () => [isStale(client, ["getStackServices", "s-1"]), isStale(client, ["getStackServices", "s-2"])];
+    await followFrame(stackFollower, "deploy.updated", { id: "d-1", status: "building", stack_id: "s-1" }, client);
+    expect(fresh()).toEqual([false, false]);
+    await followFrame(stackFollower, "deploy.updated", { id: "d-1", status: "healthy", stack_id: "s-1" }, client);
+    expect(fresh()).toEqual([true, false]);
+  });
+
   const row = { id: "s-1", name: "Shop", last_deploy: { status: "building", at: "" } };
   const catalog = () =>
     seeded([
