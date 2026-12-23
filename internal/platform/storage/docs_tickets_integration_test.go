@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/docs"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -25,6 +26,14 @@ import (
 func newDB(t *testing.T) *sql.DB {
 	t.Helper()
 	return storage.NewTestDB(t)
+}
+
+// docsService is docs with every right, whose caller (actorCtx) has the account a doc's author rights point at.
+func docsService(t *testing.T, s *storage.Store) *docs.Service {
+	t.Helper()
+	_, _, err := s.Users.UpsertUser(t.Context(), &auth.Identity{UserID: "tester", Provider: auth.ProviderGitHub, ProviderUserID: "1", Login: "tester"})
+	require.NoError(t, err)
+	return docs.NewService(s.Docs, allowAll{}, nil)
 }
 
 // publisher records relayed topics and payloads, standing in for the bus.
@@ -109,7 +118,7 @@ func TestIntegration_DocsToTicketFlowPublishesEvents(t *testing.T) {
 	ctx := actorCtx()
 	db := newDB(t)
 	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
-	docsSvc := docs.NewService(s.Docs, allowAll{}, nil)
+	docsSvc := docsService(t, s)
 	ticketsSvc := tickets.NewService(s.Tickets, s.Statuses, nil)
 	ticketsSvc.SetGate(allowAll{})
 
@@ -142,7 +151,7 @@ func TestIntegration_DocUpdateVersionsAndPublishes(t *testing.T) {
 	ctx := actorCtx()
 	db := newDB(t)
 	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
-	svc := docs.NewService(s.Docs, allowAll{}, nil)
+	svc := docsService(t, s)
 
 	doc, err := svc.Create(ctx, "project-general", "v1", "first")
 	require.NoError(t, err)
@@ -354,7 +363,7 @@ func TestIntegration_DeleteDocWithTicketsFiledFromIt_KeepsThemUntilPurged(t *tes
 	ctx := actorCtx()
 	db := newDB(t)
 	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
-	docsSvc := docs.NewService(s.Docs, allowAll{}, nil)
+	docsSvc := docsService(t, s)
 	ticketsSvc := tickets.NewService(s.Tickets, s.Statuses, nil)
 	ticketsSvc.SetGate(allowAll{})
 	doc, err := docsSvc.Create(ctx, "project-general", "Spec", "body")
