@@ -24,6 +24,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/runner"
+	"github.com/otal-labs/nexul/internal/transcripts"
 )
 
 // computerDialer opens a connection to a computer's T3 Code through its runner.
@@ -38,6 +39,7 @@ type runnerComputers struct {
 	svc     atomic.Pointer[runner.Service]
 	turns   atomic.Pointer[agent.Service]
 	cases   atomic.Pointer[plays.Runner]
+	notes   atomic.Pointer[transcripts.Service]
 	tokens  cloneTokens
 }
 
@@ -180,27 +182,32 @@ func (r *runnerComputers) HandleAccountClosed(ctx context.Context, ev eventbus.E
 			return err
 		}
 	}
-	if err := r.endCaseRuns(ctx, ev); err != nil {
+	if err := r.endOwnTurns(ctx, ev); err != nil {
 		return err
 	}
 	return s.HandleAccountClosed(ctx, ev)
 }
 
-// endCaseRuns ends the closed account's runs of play cases, which are no turns of a conversation (ADR 0410).
-func (r *runnerComputers) endCaseRuns(ctx context.Context, ev eventbus.Event) error {
+// endOwnTurns ends the closed account's runs of play cases (ADR 0410) and the call summaries its agent is writing (ADR
+// 0558), which are no turns of a conversation.
+func (r *runnerComputers) endOwnTurns(ctx context.Context, ev eventbus.Event) error {
 	var p struct {
 		AccountID string `json:"account_id"`
 	}
 	if err := json.Unmarshal(ev.Payload, &p); err != nil {
 		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
 	}
-	cases := r.cases.Load()
-	if cases == nil || p.AccountID == "" {
+	if p.AccountID == "" {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, stopTurnsWithin)
 	defer cancel()
-	cases.EndCaseRunsOf(ctx, p.AccountID)
+	if notes := r.notes.Load(); notes != nil {
+		notes.EndSummariesOf(ctx, p.AccountID)
+	}
+	if cases := r.cases.Load(); cases != nil {
+		cases.EndCaseRunsOf(ctx, p.AccountID)
+	}
 	return nil
 }
 
