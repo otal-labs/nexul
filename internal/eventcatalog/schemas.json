@@ -2947,6 +2947,13 @@
       "members_only": {
         "type": "boolean",
         "description": "Set on a DM or private channel's message, which is never delivered to integrations or automations."
+      },
+      "mentioned_handles": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "People an edit newly @-mentions, by login as written."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

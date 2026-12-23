@@ -224,7 +224,8 @@ type DocComments struct {
 }
 
 // mentionPattern matches a login-shaped @token not inside a word, so an email's domain is no mention; it doesn't validate against real workspace members.
-var mentionPattern = regexp.MustCompile(`(?:^|[^\w.])@([\w-]+)`)
+// A login can be a whole email address, as an account signed in with Google or Discord has.
+var mentionPattern = regexp.MustCompile(`(?:^|[^\w.])@([\w-]+(?:[\w.+-]*@[\w-]+(?:\.[\w-]+)+)?)`)
 
 // ParseMentions extracts @user and @Agent tokens; "agent" matches case-insensitively but stores as AgentHandle.
 func ParseMentions(body string) []Mention {

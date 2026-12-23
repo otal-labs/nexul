@@ -27,6 +27,11 @@ func newTestNotification(id, userID string, read bool) *workspace.Notification {
 	}
 }
 
+// telling sends evt whoever the news is for.
+func telling(evt eventbus.OutboxEvent) workspace.Tell {
+	return func([]*workspace.Notification) []eventbus.OutboxEvent { return []eventbus.OutboxEvent{evt} }
+}
+
 // inbox is the first limit of userID's notifications in workspaceID, with nothing left out for access.
 func inbox(ctx context.Context, s *Store, userID, workspaceID string, limit int) ([]*workspace.Notification, error) {
 	ns, _, err := s.Notifications.Page(ctx, userID, workspace.InboxFilter{WorkspaceID: workspaceID}, nil, paging.Window{Limit: limit})
@@ -60,7 +65,7 @@ func TestNotificationsRepo_CreateMany_WritesRowsAndOutboxInSameTx(t *testing.T) 
 	mustCreateUser(t, s, "u2", "alice")
 	ns := []*workspace.Notification{newTestNotification("n1", "u1", false), newTestNotification("n2", "u2", false)}
 	evt := eventbus.OutboxEvent{ID: "evt-1", Topic: workspace.TopicNotificationCreated, Payload: workspace.NotificationCreatedEvent{}}
-	require.NoError(t, s.Notifications.CreateMany(context.Background(), ns, evt))
+	require.NoError(t, s.Notifications.CreateMany(context.Background(), ns, telling(evt)))
 
 	got, err := inbox(context.Background(), s, "u1", "", 50)
 	require.NoError(t, err)
@@ -80,7 +85,7 @@ func TestNotificationsRepo_CreateMany_AllRowsConflict_SkipsOutbox(t *testing.T) 
 
 	// Retried delivery of the same source event must not re-enqueue the outbox event.
 	evt := eventbus.OutboxEvent{ID: "evt-2", Topic: workspace.TopicNotificationCreated, Payload: workspace.NotificationCreatedEvent{}}
-	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{n}, evt))
+	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{n}, telling(evt)))
 
 	var count int
 	require.NoError(t, s.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM outbox WHERE id = 'evt-2'`).Scan(&count))
@@ -105,7 +110,7 @@ func TestNotificationsRepo_CreateMany_RepeatWhileUnread_LiftsTheRow(t *testing.T
 	repeat := newTestNotification("c2", "u1", false)
 	repeat.Kind, repeat.SubjectTitle, repeat.CreatedAt = workspace.KindDocQuestionsAsked, "New questions on Spec v2", first.CreatedAt.Add(time.Hour)
 	evt := eventbus.OutboxEvent{ID: "evt-repeat", Topic: workspace.TopicNotificationCreated, Payload: workspace.NotificationCreatedEvent{}}
-	require.NoError(t, s.Notifications.CreateMany(ctx, []*workspace.Notification{repeat}, evt))
+	require.NoError(t, s.Notifications.CreateMany(ctx, []*workspace.Notification{repeat}, telling(evt)))
 	ns, err := inbox(ctx, s, "u1", "", 50)
 	require.NoError(t, err)
 	require.Len(t, ns, 1, "still one unread row for the subject")
@@ -115,7 +120,7 @@ func TestNotificationsRepo_CreateMany_RepeatWhileUnread_LiftsTheRow(t *testing.T
 	assert.Equal(t, 1, outboxRows("evt-repeat"), "and its push fires")
 
 	again := eventbus.OutboxEvent{ID: "evt-redelivered", Topic: workspace.TopicNotificationCreated, Payload: workspace.NotificationCreatedEvent{}}
-	require.NoError(t, s.Notifications.CreateMany(ctx, []*workspace.Notification{repeat}, again))
+	require.NoError(t, s.Notifications.CreateMany(ctx, []*workspace.Notification{repeat}, telling(again)))
 	assert.Equal(t, 0, outboxRows("evt-redelivered"), "a redelivery of the same event changes nothing")
 
 	require.NoError(t, s.Notifications.MarkRead(ctx, "u1", "c2", time.Now()))
@@ -163,6 +168,52 @@ func TestNotificationsRepo_Reword_RetitlesOnlyTheNewestWhileItStillReadsFrom(t *
 	assert.Equal(t, 0, outboxRows("evt-2"), "and writes no event")
 }
 
+// TestNotificationsRepo_ARedeliveryBesideANewerUnreadNotice_ChangesNothing: an event told and read comes again while a later one
+// is unread. The later notice stays as it is, a page included, and the person in the same event who wasn't told yet is.
+func TestNotificationsRepo_ARedeliveryBesideANewerUnreadNotice_ChangesNothing(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s := newTestStore(t)
+	mustCreateUser(t, s, "u1", "oscar97")
+	mustCreateUser(t, s, "u2", "alice")
+	note := func(event, userID string, kind workspace.Kind, after time.Duration) *workspace.Notification {
+		n := newTestNotification(event+":"+userID, userID, false)
+		n.Kind, n.CreatedAt = kind, n.CreatedAt.Add(after)
+		return n
+	}
+	ids := func(userID string) (out []string) {
+		ns, err := inbox(ctx, s, userID, "", 50)
+		require.NoError(t, err)
+		for _, n := range ns {
+			out = append(out, n.ID+" "+string(n.Kind)+map[bool]string{true: " read"}[n.Read])
+		}
+		return out
+	}
+
+	first := note("e1", "u1", workspace.KindTicketMentioned, 0)
+	require.NoError(t, s.Notifications.CreateMany(ctx, []*workspace.Notification{first}))
+	require.NoError(t, s.Notifications.MarkRead(ctx, "u1", first.ID, time.Now()))
+	require.NoError(t, s.Notifications.CreateMany(ctx, []*workspace.Notification{note("e2", "u1", workspace.KindTicketMentioned, time.Minute)}))
+	var told []string
+	require.NoError(t, s.Notifications.CreateMany(ctx, []*workspace.Notification{note("e1", "u1", workspace.KindTicketMentioned, time.Hour), note("e1", "u2", workspace.KindTicketMentioned, time.Hour)},
+		func(news []*workspace.Notification) []eventbus.OutboxEvent {
+			for _, n := range news {
+				told = append(told, n.UserID)
+			}
+			return nil
+		}))
+	assert.Equal(t, []string{"e2:u1 ticket.mentioned", "e1:u1 ticket.mentioned read"}, ids("u1"))
+	assert.Equal(t, []string{"e1:u2 ticket.mentioned"}, ids("u2"))
+	assert.Equal(t, []string{"u2"}, told, "only she is news")
+
+	over := note("o1", "u2", workspace.KindOnCallOver, time.Minute)
+	require.NoError(t, s.Notifications.CreateMany(ctx, []*workspace.Notification{note("p1", "u2", workspace.KindOnCallPaged, 0)}))
+	require.NoError(t, s.Notifications.CloseNotice(ctx, over, workspace.KindOnCallPaged))
+	require.NoError(t, s.Notifications.CreateMany(ctx, []*workspace.Notification{note("p2", "u2", workspace.KindOnCallPaged, 2*time.Hour)}))
+	require.NoError(t, s.Notifications.CloseNotice(ctx, over, workspace.KindOnCallPaged))
+	assert.Equal(t, []string{"p2:u2 stack.on_call_paged", "e1:u2 ticket.mentioned", "o1:u2 stack.on_call_over"}, ids("u2"), "the stack that is down again still pages")
+}
+
 func TestNotificationsRepo_CreateMany_EditRepeatWhileUnread_StaysCollapsed(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -177,7 +228,7 @@ func TestNotificationsRepo_CreateMany_EditRepeatWhileUnread_StaysCollapsed(t *te
 	repeat := newTestNotification("e2", "u1", false)
 	repeat.Kind, repeat.CreatedAt = workspace.KindDocUpdated, first.CreatedAt.Add(time.Minute)
 	evt := eventbus.OutboxEvent{ID: "evt-edit", Topic: workspace.TopicNotificationCreated, Payload: workspace.NotificationCreatedEvent{}}
-	require.NoError(t, s.Notifications.CreateMany(ctx, []*workspace.Notification{repeat}, evt))
+	require.NoError(t, s.Notifications.CreateMany(ctx, []*workspace.Notification{repeat}, telling(evt)))
 	ns, err := inbox(ctx, s, "u1", "", 50)
 	require.NoError(t, err)
 	require.Len(t, ns, 1)

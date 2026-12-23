@@ -609,11 +609,26 @@ func (s *Service) EditMessage(ctx context.Context, messageID, authorID, body str
 	}
 	updated.EditedAt = &now
 	updated.UpdatedAt = now
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicMessageUpdated, Payload: MessageUpdatedEvent{Message: updated, MembersOnly: membersOnly}}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicMessageUpdated, Payload: MessageUpdatedEvent{
+		Message: updated, MembersOnly: membersOnly, MentionedHandles: addedPeople(current.Body, updated.Mentions),
+	}}
 	if err := s.repo.UpdateMessage(ctx, messageID, updated.Body, updated.Mentions, now, evt); err != nil {
 		return nil, fmt.Errorf("edit message %s: %w", messageID, err)
 	}
 	return &updated, nil
+}
+
+// addedPeople are the people among mentions that the body before did not name; the stored mentions of an older message
+// can hold a shorter handle than today's parser reads, so the old body is parsed again.
+func addedPeople(before string, mentions []Mention) []string {
+	was := ParseMentions(before)
+	var added []string
+	for _, m := range mentions {
+		if m.Kind == MentionUser && !slices.ContainsFunc(was, func(w Mention) bool { return strings.EqualFold(w.Handle, m.Handle) }) {
+			added = append(added, m.Handle)
+		}
+	}
+	return added
 }
 
 // maxEmojiBytes fits the longest emoji sequences, such as a family joined with skin tones.

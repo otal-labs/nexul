@@ -28,6 +28,7 @@ type NotificationService struct {
 	access   PermissionChecker
 	projects ProjectReader
 	tickets  TicketProjects
+	threads  ThreadSubjects
 	watchers DocWatchers
 	unwatch  StackUnwatchers
 	managers TokenAudience
@@ -68,6 +69,12 @@ func (s *NotificationService) SetMailPreference(ctx context.Context, userID stri
 
 // SetTicketProjects wires the ticket lookup a ticket notice whose event names no project is checked through.
 func (s *NotificationService) SetTicketProjects(t TicketProjects) { s.tickets = t }
+
+// WithThreadSubjects sets what a thread is about; without it a mention in a message notifies nobody.
+func (s *NotificationService) WithThreadSubjects(t ThreadSubjects) *NotificationService {
+	s.threads = t
+	return s
+}
 
 // NewNotificationService wires the notification use-cases; delivery goes through the outbox, not a direct
 // publish. members and access back memory.updated's permission-gated fan-out to a workspace's members, and
@@ -413,6 +420,43 @@ func (s *NotificationService) onDocActivity(ctx context.Context, e docEvent, kin
 		}
 	}
 	return s.fanOut(ctx, evtKey(ctx), n, recipients)
+}
+
+// onThreadMentions tells the people a message on a ticket's or a doc's thread mentions what a mention in its body tells
+// them, once per message: the rows carry the message's id, so mentioning someone again in an edit finds theirs (ADR 0590).
+func (s *NotificationService) onThreadMentions(ctx context.Context, m threadMessage, handles []string) error {
+	if s.threads == nil || len(handles) == 0 {
+		return nil
+	}
+	about, err := s.threads.ThreadSubject(ctx, m.ConversationID)
+	if errors.Is(err, apperrs.ErrNotFound) || (err == nil && about.ID == "") {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("what conversation %s is about: %w", m.ConversationID, err)
+	}
+	n, err := s.notice(ctx, about.Type, about.ID, about.Title, about.ProjectID, m.AuthorID)
+	if err != nil {
+		return err
+	}
+	var userIDs []string
+	for _, handle := range handles {
+		id, err := s.recipientID(ctx, recipient{Login: handle})
+		if err != nil {
+			return err
+		}
+		userIDs = append(userIDs, id)
+	}
+	key := "message:" + m.ID
+	if about.Type == SubjectDoc {
+		recipients, err := s.docMentionRecipients(ctx, n, userIDs)
+		if err != nil {
+			return err
+		}
+		return s.fanOut(ctx, key, n, recipients)
+	}
+	n.subjectTitle = s.mentionTitle(ctx, n)
+	return s.fanOutByUserID(ctx, key, n, KindTicketMentioned, userIDs)
 }
 
 // onDocQuestionsPosted tells the doc's watchers but the round's starter; the starter's own post is no news to them.
@@ -1235,8 +1279,11 @@ func (s *NotificationService) create(ctx context.Context, n notice, toCreate []*
 	if len(toCreate) == 0 {
 		return nil
 	}
-	created, push := noticeEvents(n, toCreate)
-	if err := s.repo.CreateMany(ctx, toCreate, created, push); err != nil {
+	tell := func(news []*Notification) []eventbus.OutboxEvent {
+		created, push := noticeEvents(n, news)
+		return []eventbus.OutboxEvent{created, push}
+	}
+	if err := s.repo.CreateMany(ctx, toCreate, tell); err != nil {
 		return fmt.Errorf("create notifications: %w", err)
 	}
 	return nil

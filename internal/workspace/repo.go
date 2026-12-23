@@ -23,6 +23,20 @@ type TicketProjects interface {
 	ProjectOfTicket(ctx context.Context, ticketID string) (string, error)
 }
 
+// Tell makes the events that go out with new notices, given the ones that are news: a person told already is not among them.
+type Tell func(news []*Notification) []eventbus.OutboxEvent
+
+// ThreadSubject is the ticket or doc a conversation is the thread of; empty for every other conversation.
+type ThreadSubject struct {
+	Type                 SubjectType
+	ID, Title, ProjectID string
+}
+
+// ThreadSubjects names what a conversation is about, adapted at the composition root onto chat, tickets and docs (ADR 0017).
+type ThreadSubjects interface {
+	ThreadSubject(ctx context.Context, conversationID string) (ThreadSubject, error)
+}
+
 // WorkspaceGate lets workspace check existence without importing tenancy (ADR 0017).
 type WorkspaceGate interface {
 	WorkspaceExists(ctx context.Context, id string) (bool, error)
@@ -65,7 +79,7 @@ type Repo interface {
 
 // NotificationRepo is the consumer-side persistence contract for the workspace notifications capability.
 type NotificationRepo interface {
-	CreateMany(ctx context.Context, ns []*Notification, evts ...eventbus.OutboxEvent) error
+	CreateMany(ctx context.Context, ns []*Notification, tell ...Tell) error
 	// Page reads one window of userID's inbox newest first and how many it holds; a nil scope leaves nothing out for
 	// access. Page, UnreadByProject, and MarkAllRead span every workspace when the workspace id is empty.
 	Page(ctx context.Context, userID string, f InboxFilter, scope *InboxScope, w paging.Window) ([]*Notification, int, error)

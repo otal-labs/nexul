@@ -30,6 +30,10 @@ func TestParseMentions(t *testing.T) {
 		got := ParseMentions("ann@bob.example.com, cc @sam")
 		assert.Equal(t, []Mention{{Kind: MentionUser, Handle: "sam"}}, got)
 	})
+	t.Run("a login that is an email address is one handle", func(t *testing.T) {
+		got := ParseMentions("@lena.r+x@mail.example.com. And @bob.")
+		assert.Equal(t, []Mention{{Kind: MentionUser, Handle: "lena.r+x@mail.example.com"}, {Kind: MentionUser, Handle: "bob"}}, got)
+	})
 	t.Run("hyphenated login", func(t *testing.T) {
 		got := ParseMentions("@oscar-97 take a look")
 		assert.Equal(t, []Mention{{Kind: MentionUser, Handle: "oscar-97"}}, got)
