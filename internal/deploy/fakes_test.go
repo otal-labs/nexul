@@ -202,6 +202,10 @@ func (f *fakeRepo) RollbackTarget(ctx context.Context, stackID string) (*Deploy,
 	return f.LastHealthy(ctx, stackID)
 }
 
+func (f *fakeRepo) HealthyBeforeVersion(ctx context.Context, stackID, _ string) (*Deploy, error) {
+	return f.LastHealthy(ctx, stackID)
+}
+
 func (f *fakeRepo) LastHealthy(_ context.Context, stackID string) (*Deploy, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

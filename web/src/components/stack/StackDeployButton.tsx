@@ -176,7 +176,7 @@ export const StackDeployButton = ({ stack, rollbackTo, rollbackRefused, image }:
   const canBuild = stack.build_source != null;
   const canRedeploy = !canBuild && stack.strategy === "run" && !!image;
   const rollbackImage = rollbackTo?.image;
-  // A build leaves no image to go back to, so its commit is built again, which takes the repository.
+  // A build records its commit, not its image, which the machine may still have; building it again takes the repository.
   const rollbackCommit = rollbackTo && !rollbackImage && canBuild ? deployCommit(rollbackTo) : "";
   const nothing = !canBuild && !canRedeploy && !rollbackImage;
 
@@ -222,7 +222,7 @@ export const StackDeployButton = ({ stack, rollbackTo, rollbackRefused, image }:
               <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <p className="text-xs text-foreground">Back to commit <span className="font-mono" title={rollbackCommit}>{rollbackCommit.slice(0, 7)}</span></p>
-                  <SettingsHint>Builds that commit again, with the settings as they are now.</SettingsHint>
+                  <SettingsHint>Builds that commit again if its image is gone. Settings stay as they are now.</SettingsHint>
                 </div>
                 <RollbackButton stack={stack} target={`commit ${rollbackCommit.slice(0, 7)}`} deployPending={deploy.isPending} rollback={rollback} />
               </div>

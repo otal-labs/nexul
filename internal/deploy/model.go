@@ -131,6 +131,8 @@ type DeployRequest struct {
 	RuleName    string `json:"rule_name,omitempty"`
 	TicketID    string `json:"ticket_id,omitempty"`
 	PRNumber    int    `json:"pr_number,omitempty"`
+	// reuseImage is the deploy a rollback goes back to, when what it built is still what its commit would build.
+	reuseImage string
 }
 
 // WaitingPush is the newest push of a stack that came while DeployID, a deploy of the stack, was under way.

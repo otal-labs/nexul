@@ -198,6 +198,15 @@ func (r *DeploysRepo) RollbackTarget(ctx context.Context, stackID string) (*depl
 	return toDeploy(row), nil
 }
 
+// HealthyBeforeVersion returns the healthy deploy a rollback goes back to while version is up.
+func (r *DeploysRepo) HealthyBeforeVersion(ctx context.Context, stackID, version string) (*deploy.Deploy, error) {
+	row, err := r.q.HealthyDeployBeforeVersion(ctx, sqlcgen.HealthyDeployBeforeVersionParams{StackID: nullString(stackID), Version: version})
+	if err != nil {
+		return nil, fmt.Errorf("healthy deploy of stack %s before %s: %w", stackID, version, notFoundIfNoRows(err))
+	}
+	return toDeploy(row), nil
+}
+
 // HealthyAt returns the stack's newest deploy that had gone healthy by at, the one live then.
 func (r *DeploysRepo) HealthyAt(ctx context.Context, stackID string, at time.Time) (*deploy.Deploy, error) {
 	row, err := r.q.HealthyDeployAt(ctx, sqlcgen.HealthyDeployAtParams{StackID: nullString(stackID), UpdatedAt: at.Unix()})

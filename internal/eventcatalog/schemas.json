@@ -3772,7 +3772,18 @@
       },
       "stack_id": {
         "type": "string",
-        "description": "The deploying stack's id, sent with new_volumes and build_on."
+        "description": "The deploying stack's id, sent with new_volumes and with every build."
+      },
+      "keep_images": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The deploys whose built images the runner keeps whatever their age, since a rollback would go back to them."
+      },
+      "reuse_image": {
+        "type": "string",
+        "description": "The deploy a rollback goes back to, whose built image is started if the machine still has it and built again if not."
       },
       "build_on": {
         "type": "string",

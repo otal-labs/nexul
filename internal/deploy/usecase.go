@@ -439,11 +439,13 @@ func (s *Service) start(ctx context.Context, req DeployRequest, retryOf string) 
 }
 
 // addServices says which services the runner swaps, or for a template's stack, which are never swapped, the volumes it makes:
-// a swap runs two containers on one volume for a while, which a database or an SQLite file does not survive.
+// a swap runs two containers on one volume for a while, which a database or an SQLite file does not survive. For a build it
+// also names the images to keep.
 func (s *Service) addServices(ctx context.Context, stack *Stack, requested *DeployRequestedEvent) error {
 	if stack.ComposeFile == "" {
-		requested.SwapServices = s.routedServices(ctx, stack)
-		return nil
+		keep, err := s.rollbackImages(ctx, stack, requested.Ref)
+		requested.SwapServices, requested.KeepImages = s.routedServices(ctx, stack), keep
+		return err
 	}
 	volumes, err := s.newVolumes(ctx, stack)
 	requested.StackID, requested.NewVolumes = stack.ID, volumes
@@ -620,11 +622,19 @@ func (s *Service) Rollback(ctx context.Context, stackID, triggeredBy string) (*D
 	if to.Image != "" {
 		return s.Deploy(ctx, DeployRequest{StackID: stackID, Image: to.Image, TriggeredBy: triggeredBy})
 	}
-	d, err := s.Deploy(ctx, DeployRequest{StackID: stackID, Ref: to.builtCommit(), TriggeredBy: triggeredBy})
+	stack, err := s.loadStack(ctx, stackID, permissions.DeploysWrite)
+	if err != nil {
+		return nil, fmt.Errorf("rollback %s: %w", stackID, err)
+	}
+	req, how := DeployRequest{StackID: stackID, Ref: to.builtCommit(), TriggeredBy: triggeredBy}, "building it again"
+	if keepsImages(stack) && !stack.UpdatedAt.After(to.CreatedAt) {
+		req.reuseImage, how = to.ID, "starting its image if the machine still has it, else building it again"
+	}
+	d, err := s.Deploy(ctx, req)
 	if err != nil {
 		return nil, err
 	}
-	line := LogLine{TS: s.now().UnixMilli(), Text: fmt.Sprintf("rollback to commit %.7s, which deploy %s ran: building it again, with the stack's settings as they are now", d.Ref, to.ID)}
+	line := LogLine{TS: s.now().UnixMilli(), Text: fmt.Sprintf("rollback to commit %.7s, which deploy %s ran: %s, with the stack's settings as they are now", d.Ref, to.ID, how)}
 	if to.Repository == "" {
 		line.Text += fmt.Sprintf("; that deploy did not record its repository, so the commit is looked for in %s", d.Repository)
 	}
@@ -632,6 +642,39 @@ func (s *Service) Rollback(ctx context.Context, stackID, triggeredBy string) (*D
 		logging.FromCtx(ctx).Warn("rollback not named in its log", "deploy_id", d.ID, "error", err)
 	}
 	return d, nil
+}
+
+// keepsImages is whether each build of stack leaves an image of its own on the machine: a compose file's services are built
+// over the last ones.
+func keepsImages(stack *Stack) bool { return stack.Strategy != StrategyCompose }
+
+// rollbackImages names the deploys whose images a rollback would use once a build of ref is up. A branch's commit is known
+// only after the checkout: it is new, or the one that runs, so both answers are in it.
+func (s *Service) rollbackImages(ctx context.Context, stack *Stack, ref string) ([]string, error) {
+	if ref == "" || !keepsImages(stack) {
+		return nil, nil
+	}
+	var keep []string
+	add := func(version string) (*Deploy, error) {
+		d, err := s.repo.HealthyBeforeVersion(ctx, stack.ID, version)
+		if errors.Is(err, apperrs.ErrNotFound) {
+			return &Deploy{}, nil
+		}
+		if err == nil && !slices.Contains(keep, d.ID) {
+			keep = append(keep, d.ID)
+		}
+		return d, err
+	}
+	newest, err := add("")
+	if err != nil || newest.ID == "" {
+		return nil, err
+	}
+	for _, version := range []string{cmp.Or(newest.Image, newest.Commit, newest.Ref), ref} {
+		if _, err := add(version); err != nil {
+			return nil, err
+		}
+	}
+	return keep, nil
 }
 
 // declaredServices resolves the pending Container rows a new stack starts with, keyed by compose service name
