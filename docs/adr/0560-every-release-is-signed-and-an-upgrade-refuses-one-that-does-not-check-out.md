@@ -28,6 +28,9 @@ Decision: the release job signs `checksums.txt` with Ed25519, and nothing after 
 - **Releases from before.** A person may still name one, and is told that it is unsigned. An upgrade that names none never
   goes to an older release, or whoever holds the release page could offer an old one as the newest. A runner can't tell
   that a person chose the old release, so it keeps the one it runs and logs why; it follows again at the next signed one.
+- **A runner is told until the release checks out.** All runners connect right after the instance's upgrade. When it can't read its
+  release then, it tells a runner that is behind again after a minute, and ever more rarely up to once an hour, instead of only the
+  next time that runner connects.
 - **Changing the key.** The code holds a list of public keys and the signature file may hold several signatures. Add the
   new public key and put both private keys in the secret: releases then carry both signatures, so an instance that skipped
   releases still finds the one it knows. Drop the old key later; an instance or a runner older than the change must then go

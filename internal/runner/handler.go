@@ -27,6 +27,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/repohost"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 	"github.com/otal-labs/nexul/internal/platform/version"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 // Bus is the slice of the event bus the handler needs (ADR 0019).
@@ -90,6 +91,9 @@ type HandlerConfig struct {
 	MissedHeartbeats int
 	// ReconnectGrace is how long a dropped personal runner shows as reconnecting before it is offline. Defaults to 60s.
 	ReconnectGrace time.Duration
+	// UpdateRetry is how long after a release could not be looked up a runner that is behind is told of it again, doubling up
+	// to an hour. Defaults to 1m.
+	UpdateRetry time.Duration
 	// WriteTimeout bounds each frame write to a runner. Defaults to 10s.
 	WriteTimeout time.Duration
 	// ReadLimit caps a single inbound frame. Defaults to 64KiB.
@@ -214,6 +218,9 @@ func NewHandler(cfg HandlerConfig) *Handler {
 	}
 	if cfg.ReconnectGrace <= 0 {
 		cfg.ReconnectGrace = 60 * time.Second
+	}
+	if cfg.UpdateRetry <= 0 {
+		cfg.UpdateRetry = time.Minute
 	}
 	if cfg.WriteTimeout <= 0 {
 		cfg.WriteTimeout = 10 * time.Second
@@ -377,7 +384,9 @@ func (h *Handler) handleConn(ctx context.Context, c *runnerConn, info connectInf
 	if err := h.registerRunner(ctx, c, info); err != nil {
 		h.log.Warn("runner repo register failed", "runner_id", c.id, "error", err)
 	}
-	h.sendUpdateIfNeeded(ctx, c, c.id, info.version, info.os, info.arch)
+	if !h.sendUpdateIfNeeded(ctx, c, c.id, info.version, info.os, info.arch) {
+		logging.Go(h.log, "runner update again", func() { h.keepSendingUpdate(ctx, c, info) })
+	}
 	h.askForMetrics(ctx, c)
 	h.touchMachine(ctx, c)
 	h.publishPresence(ctx, c, true)
@@ -430,34 +439,45 @@ func (h *Handler) join(ctx context.Context, c *runnerConn) bool {
 
 // sendUpdateIfNeeded pushes an "update" frame when this is a release build and the connecting runner reports a
 // different, real version; best-effort like resolveMachine — a lookup failure never blocks or fails the
-// connection, it just skips the push.
-func (h *Handler) sendUpdateIfNeeded(ctx context.Context, c *runnerConn, runnerID, reportedVersion, osName, arch string) {
+// connection. False is a runner that is behind while this server could not read or trust its own release just now.
+func (h *Handler) sendUpdateIfNeeded(ctx context.Context, c *runnerConn, runnerID, reportedVersion, osName, arch string) bool {
 	if !version.IsRelease() || reportedVersion == "" || reportedVersion == "dev" || reportedVersion == version.Version {
-		return
+		return true
 	}
 	h.updateMu.Lock()
 	settings, rel := h.updateSettings, h.updateRelease
 	h.updateMu.Unlock()
 	if settings == nil || rel == nil {
-		return
+		return true
 	}
 	target := osName + "-" + arch
 	assetName, ok := AssetName(target)
 	if !ok {
-		return
+		return true
 	}
 	instanceURL, err := settings.GetInstanceURL(ctx)
 	if err != nil || instanceURL == "" {
 		h.log.Warn("runner update instance url lookup failed", "runner_id", runnerID, "error", err)
-		return
+		return err == nil
 	}
 	downloadURL := fmt.Sprintf("%s/%s?version=%s", InstallDownloadURL(instanceURL, "", false), target, url.QueryEscape(version.Version))
 	sha := h.updateChecksum(ctx, rel, runnerID, assetName)
 	if sha == "" && !release.Signed(reportedVersion) {
-		return // a runner from before signing checks nothing but this sum, and would install the download unchecked
+		return false // a runner from before signing checks nothing but this sum, and would install the download unchecked
 	}
 	if err := h.sendFrame(ctx, c, Frame{Type: FrameUpdate, Version: version.Version, URL: downloadURL, Sha256: sha}); err != nil {
 		h.log.Warn("update frame send failed", "runner_id", runnerID, "error", err)
+	}
+	return sha != "" // a runner that reads the release through this server got no more of it than this
+}
+
+// keepSendingUpdate tells a runner of its update again until this server's release checks out. Runners all connect right after
+// an upgrade, and one that missed its update then would stay behind until it connects again, which may take months.
+func (h *Handler) keepSendingUpdate(ctx context.Context, c *runnerConn, info connectInfo) {
+	for wait := h.cfg.UpdateRetry; wake.Sleep(ctx, wait, nil); wait = min(2*wait, time.Hour) {
+		if h.sendUpdateIfNeeded(ctx, c, c.id, info.version, info.os, info.arch) {
+			return
+		}
 	}
 }
 

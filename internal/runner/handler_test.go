@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -993,6 +994,33 @@ func TestHandler_sendUpdateIfNeeded_ReleaseThatDoesNotCheckOut(t *testing.T) {
 			assert.Empty(t, frame.Sha256)
 		})
 	}
+}
+
+// A runner that connects while the release can't be read, as all do right after an upgrade that met a bad minute at GitHub, is
+// told of its update on that same connection once it can.
+func TestHandler_sendUpdateIfNeeded_TellsARunnerAgainOnceTheReleaseCanBeRead(t *testing.T) {
+	withVersion(t, "v0.2.0")
+	gh := fakeGitHub(t, "v0.2.0", "binary-bytes")
+	var asked atomic.Int32
+	flaky := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if asked.Add(1) <= 2 {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		http.Redirect(w, r, gh.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(flaky.Close)
+	repo := newFakeRunnerRepo()
+	h := newTestHandler(newFakeBus(), repo, func(c *HandlerConfig) { c.UpdateRetry = time.Millisecond })
+	h.SetUpdateSource(&fakeSettingsReader{url: "https://app.example.com"}, release.New(release.Config{APIBase: flaky.URL}))
+	srv := serveRunners(t, h)
+	conn, _, err := dialRunner(t.Context(), srv, repo.enrolled("r-1", "r-1", ""), "?version=v0.1.5&os=linux&arch=amd64")
+	require.NoError(t, err)
+	closeBeforeCleanup(t, conn, repo)
+
+	frame := readFrame(t, conn, 5*time.Second)
+	assert.Equal(t, FrameUpdate, frame.Type)
+	assert.Equal(t, "deadbeef", frame.Sha256)
 }
 
 // closeBeforeCleanup closes conn and waits for the handler to let go of it before earlier cleanups run, so restoring
