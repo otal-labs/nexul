@@ -1053,6 +1053,32 @@ func TestHandleStatusChanged(t *testing.T) {
 		assert.Nil(t, cache.Healthcheck, "a runner that does not say leaves it unknown")
 	})
 
+	t.Run("the containers land before the deploy ends, and not for a status it refuses", func(t *testing.T) {
+		repo := newFakeRepo()
+		containers := newFakeContainerRepo()
+		stacks := newFakeStackRepo()
+		require.NoError(t, stacks.Create(t.Context(), &Stack{ID: "svc-1", Name: "api", Slug: "api"}))
+		s := newTestServiceWith(repo, stacks, containers, newFakeProjects())
+		require.NoError(t, repo.Create(t.Context(), &Deploy{ID: "d1", StackID: "svc-1", Status: StatusPending}))
+		require.NoError(t, repo.Create(t.Context(), &Deploy{ID: "d2", StackID: "svc-1", Status: StatusFailed}))
+		var during []Status
+		containers.onUpsert = func() {
+			d, err := repo.GetByID(t.Context(), "d1")
+			require.NoError(t, err)
+			during = append(during, d.Status)
+		}
+		report := func(id, image string) error {
+			return s.HandleStatusChanged(t.Context(), eventbus.Event{Payload: mustMarshal(t, DeployStatusChangedEvent{
+				ID: id, Status: string(StatusHealthy), Services: []ObservedService{{Name: "api", ContainerName: "api", Image: image, Status: "running"}},
+			})})
+		}
+
+		require.NoError(t, report("d1", "api:2"))
+		assert.Equal(t, []Status{StatusPending}, during, "a page that reads them on the deploy's last frame finds the new ones")
+		require.Error(t, report("d2", "api:1"))
+		assert.Len(t, during, 1)
+	})
+
 	t.Run("a compose stack's placeholder row leaves once a report shows what runs", func(t *testing.T) {
 		repo := newFakeRepo()
 		containers := newFakeContainerRepo()

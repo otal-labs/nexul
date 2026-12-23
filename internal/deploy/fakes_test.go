@@ -573,6 +573,8 @@ type fakeContainerRepo struct {
 	stored map[string]*Container
 	// reads counts container listings, each one statement in storage.
 	reads int
+	// onUpsert runs ahead of each upsert.
+	onUpsert func()
 }
 
 func newFakeContainerRepo() *fakeContainerRepo {
@@ -588,6 +590,9 @@ func (f *fakeContainerRepo) Create(_ context.Context, svc *Container) error {
 }
 
 func (f *fakeContainerRepo) Upsert(_ context.Context, svc *Container) error {
+	if f.onUpsert != nil {
+		f.onUpsert()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, existing := range f.stored {
