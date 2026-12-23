@@ -26,7 +26,8 @@ const rights: { right: StackNexulRight; label: string; description: string }[] =
   { right: "docs:thread", label: "Suggest doc edits", description: "A person accepts or declines each one" },
 ];
 
-const tokenLine = ({ tokens, granted_by }: StackNexulAccess): string => {
+const tokenLine = ({ tokens, granted_by, giver_closed }: StackNexulAccess): string => {
+  if (giver_closed) return `Stopped: ${granted_by || "whoever gave it"} has no active account. Change a switch to give it yourself.`;
   const given = granted_by ? `Given by ${granted_by}, and never more than they may do.` : "";
   if (tokens.length === 0) return `${given} The next deploy brings the first token.`;
   const used = tokens.flatMap((t) => t.last_used_at ?? []).sort().at(-1);

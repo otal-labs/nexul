@@ -118,13 +118,14 @@ func (q *Queries) DeleteStackTokenOfDeploy(ctx context.Context, deployID string)
 }
 
 const getStackCredential = `-- name: GetStackCredential :one
-SELECT c.stack_id, c.project_id, c.granted_by, c.rights, c.conversation_id, c.created_at, c.updated_at, c.writes_day, c.writes, COALESCE(u.login, '') AS granter_login
+SELECT c.stack_id, c.project_id, c.granted_by, c.rights, c.conversation_id, c.created_at, c.updated_at, c.writes_day, c.writes, COALESCE(u.login, '') AS granter_login, CAST(COALESCE(u.account_status, '') <> 'active' AS INTEGER) AS granter_closed
 FROM stack_credentials c LEFT JOIN users u ON u.id = c.granted_by WHERE c.stack_id = ?
 `
 
 type GetStackCredentialRow struct {
 	StackCredential StackCredential
 	GranterLogin    string
+	GranterClosed   int64
 }
 
 func (q *Queries) GetStackCredential(ctx context.Context, stackID string) (GetStackCredentialRow, error) {
@@ -141,6 +142,7 @@ func (q *Queries) GetStackCredential(ctx context.Context, stackID string) (GetSt
 		&i.StackCredential.WritesDay,
 		&i.StackCredential.Writes,
 		&i.GranterLogin,
+		&i.GranterClosed,
 	)
 	return i, err
 }

@@ -227,9 +227,19 @@ func TestStackToken_FollowsWhoGaveIt(t *testing.T) {
 	require.True(t, c.works(t, theirs))
 	set(`UPDATE member_roles SET role_id = 'role-member' WHERE user_id = 'u-carol'`)
 	assert.False(t, c.works(t, theirs), "whoever gave it lost the right")
+	giverClosed := func() bool {
+		t.Helper()
+		view, err := svc.CredentialOf(ctx, carols)
+		require.NoError(t, err)
+		return view.GiverClosed
+	}
+	assert.False(t, giverClosed())
+	set(`UPDATE users SET account_status = 'disabled' WHERE id = 'u-carol'`)
+	assert.True(t, giverClosed(), "the stack's page says why its app is refused")
 	_, err = svc.SaveCredential(c.own, carols, deploy.CredentialInput{Rights: []permissions.Action{permissions.TicketsRead}})
 	require.NoError(t, err)
 	assert.True(t, c.works(t, theirs), "someone who holds it gave it again")
+	assert.False(t, giverClosed())
 
 	moved, err := svc.GetStack(ctx, stack)
 	require.NoError(t, err)

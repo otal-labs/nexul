@@ -1,5 +1,5 @@
 -- name: GetStackCredential :one
-SELECT sqlc.embed(c), COALESCE(u.login, '') AS granter_login
+SELECT sqlc.embed(c), COALESCE(u.login, '') AS granter_login, CAST(COALESCE(u.account_status, '') <> 'active' AS INTEGER) AS granter_closed
 FROM stack_credentials c LEFT JOIN users u ON u.id = c.granted_by WHERE c.stack_id = ?;
 
 -- name: SaveStackCredential :execrows
