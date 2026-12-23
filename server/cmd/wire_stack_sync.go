@@ -114,10 +114,14 @@ func (s syncedStacks) edited(ctx context.Context, projectID string, e stacksync.
 		if err != nil {
 			return st, err
 		}
-		if cur.ProjectID != projectID {
-			return st, fmt.Errorf("%w: stack %s", apperrs.ErrNotFound, e.Name)
-		}
 		st = *cur
+	}
+	return editOver(st, projectID, e)
+}
+
+func editOver(st deploy.Stack, projectID string, e stacksync.Edit) (deploy.Stack, error) {
+	if st.ProjectID != projectID {
+		return st, fmt.Errorf("%w: stack %s", apperrs.ErrNotFound, e.Name)
 	}
 	st.Name = e.Name
 	if e.Ports != nil {
@@ -164,19 +168,25 @@ func (s syncedStacks) Check(ctx context.Context, projectID string, e stacksync.E
 }
 
 func (s syncedStacks) Save(ctx context.Context, projectID string, e stacksync.Edit) error {
-	st, err := s.edited(ctx, projectID, e)
-	if err != nil {
-		return err
-	}
-	// Asked again here: an update given its first repository would attach one the project does not have.
-	if err := s.deploy.CheckStack(ctx, st); err != nil {
-		return err
-	}
 	if e.StackID == "" {
+		st, err := s.edited(ctx, projectID, e)
+		if err == nil {
+			err = s.deploy.CheckStack(ctx, st)
+		}
+		if err != nil {
+			return err
+		}
 		_, err = s.deploy.CreateStack(ctx, st, nil)
 		return err
 	}
-	_, err = s.deploy.UpdateStack(ctx, st)
+	_, err := s.deploy.ChangeStack(ctx, e.StackID, func(cur deploy.Stack) (deploy.Stack, error) {
+		st, err := editOver(cur, projectID, e)
+		if err != nil {
+			return st, err
+		}
+		// Asked again here: an update given its first repository would attach one the project does not have.
+		return st, s.deploy.CheckStack(ctx, st)
+	})
 	return err
 }
 

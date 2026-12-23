@@ -184,15 +184,24 @@ func (s *Service) ConnectDatabase(ctx context.Context, stackID string, in Connec
 		return nil, fmt.Errorf("%w: %s is in a secrets manager, so Nexul cannot write the connection string; give the app the same references", apperrs.ErrInvalid, strings.Join(conn.FromManager, " and "))
 	}
 	// The app first: a deploy of the database that is refused then leaves a variable that says where it will be.
-	changed := *app
-	changed.Env = withEnv(app.Env, in.Variable, conn.Inside)
-	if _, err := s.UpdateStack(ctx, changed); err != nil {
+	_, err = s.ChangeStack(ctx, app.ID, func(cur Stack) (Stack, error) {
+		if _, err := connectable(stack, &cur, in); err != nil {
+			return cur, err
+		}
+		cur.Env = withEnv(cur.Env, in.Variable, conn.Inside)
+		return cur, nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("give %s its %s: %w", app.Name, in.Variable, err)
 	}
 	if stack.Env[templateNetwork] == network {
 		return out, nil
 	}
-	if _, err := s.UpdateStack(ctx, joined); err != nil {
+	_, err = s.ChangeStack(ctx, stack.ID, func(cur Stack) (Stack, error) {
+		cur.Env = withEnv(cur.Env, templateNetwork, network)
+		return cur, nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("%s has its %s, but %s could not join %s: %w", app.Name, in.Variable, stack.Name, network, err)
 	}
 	out.DatabaseDeploy, err = s.Deploy(ctx, DeployRequest{StackID: stack.ID, TriggeredBy: watcherID(ctx)})
