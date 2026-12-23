@@ -10,10 +10,10 @@ import type { Integration } from "@/models/Integration";
 
 vi.mock("@/hooks/useActionState", async () => (await import("@/test/liveActions")).liveActions);
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock("@/api/client", () => ({ api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() }, errorMessage: (e: Error) => e.message }));
+vi.mock("@/api/client", () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() }, errorMessage: (e: Error) => e.message }));
 
 const relay: Integration = {
-  id: "i-1", name: "Status relay", webhook_url: "https://relay.example.com/nexul", scopes: ["events:read"], created_at: "2026-12-01T09:00:00Z",
+  id: "i-1", name: "Status relay", webhook_url: "https://relay.example.com/nexul", scopes: ["tickets:read", "docs:read", "deploys:read"], created_at: "2026-12-01T09:00:00Z",
   topics: ["ticket.created", "doc.created"],
   last_delivery: { topic: "doc.created", status: "dead", created_at: "2026-12-01T10:00:00Z", last_error: "webhook returned 500" },
 };
@@ -22,7 +22,10 @@ const answers = (installs: Integration[]) => {
   vi.mocked(api.get).mockImplementation(async (url: string) => {
     if (url === "/api/integrations") return { data: { installs } };
     if (url === "/api/integrations/scopes") return { data: { scopes: [{ value: "events:read", label: "Read events", domain: "events", action: "read" }] } };
-    return { data: { catalog: [{ topic: "ticket.created" }, { topic: "ticket.created" }, { topic: "doc.created" }, { topic: "deploy.updated" }] } };
+    return { data: { catalog: [
+      { topic: "ticket.created", permission: "tickets:read" }, { topic: "ticket.created", permission: "tickets:read" }, { topic: "doc.created", permission: "docs:read" },
+      { topic: "deploy.updated", permission: "deploys:read" }, { topic: "ticket.gone" },
+    ] } };
   });
 };
 
@@ -38,6 +41,7 @@ describe("IntegrationsSection", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(api.post).mockResolvedValue({ data: {} });
+    vi.mocked(api.patch).mockResolvedValue({ data: {} });
     vi.mocked(api.delete).mockResolvedValue({ data: {} });
   });
 
@@ -89,6 +93,27 @@ describe("IntegrationsSection", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith("/api/integrations/i-1/subscriptions/doc.created"));
     expect(vi.mocked(api.post).mock.calls).toEqual([["/api/integrations/i-1/subscriptions", { topic: "deploy.updated" }]]);
+  });
+
+  it("names the events its permissions keep from it, offers no other such event, and saves new permissions", async () => {
+    answers([{ ...relay, scopes: ["tickets:read"], unheard: [{ topic: "doc.created", needs: "docs:read" }] }]);
+    const user = userEvent.setup();
+    renderSection();
+    expect(await screen.findByText("relay.example.com · 2 events · 1 not sent")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Actions for Status relay" }));
+    await user.click(screen.getByRole("button", { name: "Events" }));
+    expect(screen.getByText("1 of its events isn't sent")).toBeInTheDocument();
+    expect(await screen.findByRole("checkbox", { name: /deploy.updated/ })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /doc.created/ })).toBeEnabled();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await user.click(screen.getByRole("button", { name: "Actions for Status relay" }));
+    await user.click(screen.getByRole("button", { name: "Permissions" }));
+    await user.click(within(await screen.findByRole("radiogroup", { name: "Events access" })).getByRole("radio", { name: "Read" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/api/integrations/i-1", { scopes: ["tickets:read", "events:read"] }));
   });
 
   it("removes one only once it is confirmed", async () => {

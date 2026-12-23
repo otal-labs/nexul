@@ -76,7 +76,7 @@ func TestHandlerInstall(t *testing.T) {
 func TestHandlerListRevokeSubscriptions(t *testing.T) {
 	h, f := newTestHandler(t)
 	svc := h.svc
-	_, _, install, err := svc.Install(onDevice(context.Background()), "owner-1", "discord", TrustCommunity, "https://example.com", []Scope{ScopeEventsRead})
+	_, _, install, err := svc.Install(onDevice(context.Background()), "owner-1", "discord", TrustCommunity, "https://example.com", everyKind)
 	require.NoError(t, err)
 
 	t.Run("list installs", func(t *testing.T) {
@@ -126,7 +126,7 @@ func TestHandlerListRevokeSubscriptions(t *testing.T) {
 	t.Run("list deliveries", func(t *testing.T) {
 		h, _ := newTestHandler(t)
 		svc := h.svc
-		_, _, install, err := svc.Install(onDevice(context.Background()), "owner-1", "x", TrustCommunity, "https://example.com", []Scope{ScopeEventsRead})
+		_, _, install, err := svc.Install(onDevice(context.Background()), "owner-1", "x", TrustCommunity, "https://example.com", everyKind)
 		require.NoError(t, err)
 		require.NoError(t, svc.Subscribe(onDevice(context.Background()), "owner-1", install.ID, "ticket.created"))
 		fh := NewFanoutHandler(svc)

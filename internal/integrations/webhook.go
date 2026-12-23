@@ -43,8 +43,8 @@ type deliveryEnvelope struct {
 	Data       json.RawMessage `json:"data"`
 }
 
-// HandleEvent enqueues one delivery per active subscription on the event's topic whose installer may read the event; one
-// that fails leaves the others theirs, and the event comes again for it.
+// HandleEvent enqueues one delivery per active subscription on the event's topic whose install holds the topic's permission
+// and whose installer may read the event; one that fails leaves the others theirs, and the event comes again for it.
 func (f *FanoutHandler) HandleEvent(ctx context.Context, ev eventbus.Event) error {
 	if eventbus.MembersOnly(ev.Payload) {
 		return nil
@@ -66,7 +66,7 @@ func (f *FanoutHandler) enqueue(ctx context.Context, installID string, ev eventb
 	if err != nil {
 		return fmt.Errorf("fanout: get install %s: %w", installID, err)
 	}
-	if install.refusal() != "" {
+	if _, ok := f.service.hears(install, ev.Topic); !ok || install.refusal() != "" {
 		return nil
 	}
 	shown, ok, err := f.service.shown(ctx, install, ev)

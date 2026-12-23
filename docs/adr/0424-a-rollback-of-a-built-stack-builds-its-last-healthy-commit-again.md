@@ -1,6 +1,6 @@
 # A rollback of a built stack builds its last healthy commit again
 
-Builds on ADR 0035 and ADR 0421. ADR 0575 starts the version's image instead when a Dockerfile's stack still has it.
+Builds on ADR 0035 and ADR 0421.
 
 A rollback redeployed the image recorded on the last healthy deploy. A deploy that builds records its commit and no image, so every
 stack with a repository was refused one, also when a failed deploy had already taken its container down.

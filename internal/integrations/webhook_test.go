@@ -38,7 +38,7 @@ func TestFanoutHandler(t *testing.T) {
 	}
 
 	t.Run("enqueues signed delivery for subscribed topic", func(t *testing.T) {
-		svc, _, install := setup(t, []Scope{ScopeEventsRead})
+		svc, _, install := setup(t, everyKind)
 		require.NoError(t, svc.Subscribe(onDevice(context.Background()), "user-1", install.ID, "ticket.created"))
 
 		fh := NewFanoutHandler(svc)
@@ -68,7 +68,7 @@ func TestFanoutHandler(t *testing.T) {
 	})
 
 	t.Run("deploy.requested env values are redacted to keys-only", func(t *testing.T) {
-		svc, _, install := setup(t, []Scope{ScopeEventsRead})
+		svc, _, install := setup(t, everyKind)
 		require.NoError(t, svc.Subscribe(onDevice(context.Background()), "user-1", install.ID, "deploy.requested"))
 
 		fh := NewFanoutHandler(svc)
@@ -93,7 +93,7 @@ func TestFanoutHandler(t *testing.T) {
 	})
 
 	t.Run("an empty list published on the bus is delivered as an array", func(t *testing.T) {
-		svc, _, install := setup(t, []Scope{ScopeEventsRead})
+		svc, _, install := setup(t, everyKind)
 		require.NoError(t, svc.Subscribe(onDevice(context.Background()), "user-1", install.ID, "voice.occupancy.changed"))
 		bus := inprocess.New(inprocess.Options{Logger: testDiscardLogger()})
 		t.Cleanup(func() { require.NoError(t, bus.Close()) })
@@ -115,7 +115,7 @@ func TestFanoutHandler(t *testing.T) {
 	})
 
 	t.Run("unsubscribed topic produces no delivery", func(t *testing.T) {
-		svc, _, install := setup(t, []Scope{ScopeEventsRead})
+		svc, _, install := setup(t, everyKind)
 		fh := NewFanoutHandler(svc)
 		err := fh.HandleEvent(context.Background(), eventbus.Event{
 			ID: "evt-3", Topic: "ticket.created", Timestamp: time.Now().UTC(), Payload: json.RawMessage(`{}`),
@@ -127,7 +127,7 @@ func TestFanoutHandler(t *testing.T) {
 	})
 
 	t.Run("a members-only event produces no delivery", func(t *testing.T) {
-		svc, _, install := setup(t, []Scope{ScopeEventsRead})
+		svc, _, install := setup(t, everyKind)
 		require.NoError(t, svc.Subscribe(onDevice(context.Background()), "user-1", install.ID, "chat.message.created"))
 
 		fh := NewFanoutHandler(svc)
@@ -147,7 +147,7 @@ func TestFanoutHandler(t *testing.T) {
 	})
 
 	t.Run("revoked install is skipped", func(t *testing.T) {
-		svc, _, install := setup(t, []Scope{ScopeEventsRead})
+		svc, _, install := setup(t, everyKind)
 		require.NoError(t, svc.Subscribe(onDevice(context.Background()), "user-1", install.ID, "ticket.created"))
 		require.NoError(t, svc.RevokeInstall(context.Background(), "user-1", install.ID))
 
@@ -164,7 +164,7 @@ func TestFanoutHandler(t *testing.T) {
 	t.Run("install without webhook url is skipped", func(t *testing.T) {
 		f := newFakeData()
 		svc := newTestServiceWithOwner(f, true)
-		_, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "callback-only", TrustCommunity, "", []Scope{ScopeEventsRead})
+		_, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "callback-only", TrustCommunity, "", everyKind)
 		require.NoError(t, err)
 		require.NoError(t, svc.Subscribe(onDevice(context.Background()), "user-1", install.ID, "ticket.created"))
 
@@ -179,7 +179,7 @@ func TestFanoutHandler(t *testing.T) {
 	})
 
 	t.Run("duplicate event is idempotent", func(t *testing.T) {
-		svc, _, install := setup(t, []Scope{ScopeEventsRead})
+		svc, _, install := setup(t, everyKind)
 		require.NoError(t, svc.Subscribe(onDevice(context.Background()), "user-1", install.ID, "ticket.created"))
 
 		fh := NewFanoutHandler(svc)
@@ -207,7 +207,7 @@ func TestRelay(t *testing.T) {
 
 		f := newFakeData()
 		svc := newTestServiceWithOwner(f, true)
-		_, secret, install, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustCommunity, srv.URL, []Scope{ScopeEventsRead})
+		_, secret, install, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustCommunity, srv.URL, everyKind)
 		require.NoError(t, err)
 		require.NoError(t, svc.Subscribe(onDevice(context.Background()), "user-1", install.ID, "ticket.created"))
 
@@ -242,7 +242,7 @@ func TestRelay(t *testing.T) {
 
 		f := newFakeData()
 		svc := newTestServiceWithOwner(f, true)
-		_, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustCommunity, srv.URL, []Scope{ScopeEventsRead})
+		_, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustCommunity, srv.URL, everyKind)
 		require.NoError(t, err)
 		require.NoError(t, svc.Subscribe(onDevice(context.Background()), "user-1", install.ID, "ticket.created"))
 
@@ -292,7 +292,7 @@ func TestRelay(t *testing.T) {
 		deliver := func(url string, private bool) *Delivery {
 			f := newFakeData()
 			svc := newTestServiceWithOwner(f, true)
-			_, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustCommunity, url, []Scope{ScopeEventsRead})
+			_, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustCommunity, url, everyKind)
 			require.NoError(t, err)
 			require.NoError(t, svc.Subscribe(onDevice(context.Background()), "user-1", install.ID, "ticket.created"))
 			require.NoError(t, NewFanoutHandler(svc).HandleEvent(context.Background(), eventbus.Event{
@@ -325,7 +325,7 @@ func TestRelay(t *testing.T) {
 	t.Run("connection error retries", func(t *testing.T) {
 		f := newFakeData()
 		svc := newTestServiceWithOwner(f, true)
-		_, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustCommunity, "http://127.0.0.1:1", []Scope{ScopeEventsRead})
+		_, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustCommunity, "http://127.0.0.1:1", everyKind)
 		require.NoError(t, err)
 		require.NoError(t, svc.Subscribe(onDevice(context.Background()), "user-1", install.ID, "ticket.created"))
 
@@ -350,7 +350,7 @@ func TestRelayRun(t *testing.T) {
 	t.Run("run loops until context cancelled", func(t *testing.T) {
 		f := newFakeData()
 		svc := newTestServiceWithOwner(f, true)
-		_, _, install, err := svc.Install(onDevice(context.Background()), "owner-1", "x", TrustCommunity, "http://127.0.0.1:1", []Scope{ScopeEventsRead})
+		_, _, install, err := svc.Install(onDevice(context.Background()), "owner-1", "x", TrustCommunity, "http://127.0.0.1:1", everyKind)
 		require.NoError(t, err)
 		require.NoError(t, svc.Subscribe(onDevice(context.Background()), "owner-1", install.ID, "ticket.created"))
 		fh := NewFanoutHandler(svc)
@@ -382,7 +382,7 @@ func TestRelayRun(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		_, _, install, err := svc.Install(onDevice(context.Background()), "owner-1", "x", TrustCommunity, srv.URL, []Scope{ScopeEventsRead})
+		_, _, install, err := svc.Install(onDevice(context.Background()), "owner-1", "x", TrustCommunity, srv.URL, everyKind)
 		require.NoError(t, err)
 		require.NoError(t, svc.Subscribe(onDevice(context.Background()), "owner-1", install.ID, "ticket.created"))
 		fh := NewFanoutHandler(svc)

@@ -15,6 +15,9 @@ FROM integration_installs i
 LEFT JOIN integration_deliveries d ON d.id = (SELECT x.id FROM integration_deliveries x WHERE x.install_id = i.id ORDER BY x.created_at DESC, x.id DESC LIMIT 1)
 ORDER BY i.created_at;
 
+-- name: SetIntegrationInstallScopes :execrows
+UPDATE integration_installs SET scopes = ? WHERE id = ? AND revoked_at IS NULL;
+
 -- name: RevokeIntegrationInstall :execrows
 UPDATE integration_installs SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL;
 

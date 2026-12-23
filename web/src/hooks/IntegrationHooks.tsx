@@ -4,6 +4,7 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
+import type { LiveFollower } from "@/lib/live";
 import type { Integration, IntegrationFormData, NewIntegration } from "@/models/Integration";
 
 const getIntegrationsKey = "getIntegrations";
@@ -16,12 +17,13 @@ export const useFetchIntegrations = () =>
     select: (installs) => installs.filter((i) => !i.revoked_at),
   });
 
-// Every event this server publishes, by name; the catalog lists each version of each.
+// Every event this server publishes and the permission an integration needs to hear it; the catalog lists each version of each.
 export const useFetchEventTopics = () =>
   useQuery({
     queryKey: ["getEventTopics"],
-    queryFn: async () => (await api.get<{ catalog: { topic: string }[] }>("/api/events/catalog")).data.catalog,
-    select: (catalog) => [...new Set(catalog.map((entry) => entry.topic))].sort(),
+    queryFn: async () => (await api.get<{ catalog: { topic: string; permission?: string }[] }>("/api/events/catalog")).data.catalog,
+    select: (catalog) =>
+      [...new Map(catalog.flatMap(({ topic, permission }) => (permission ? [[topic, permission] as const] : [])))].map(([topic, needs]) => ({ topic, needs })).sort((a, b) => (a.topic < b.topic ? -1 : 1)),
     staleTime: Infinity,
   });
 
@@ -42,6 +44,18 @@ export const useSetIntegrationTopics = ({ id, topics = [] }: Integration) =>
     refresh: [[getIntegrationsKey]],
     done: "Events saved",
   });
+
+// What its token may do is also what it hears, from the next event on.
+export const useSetIntegrationScopes = (id: string) =>
+  useChange({
+    mutationFn: requires("integrations:write", async (scopes: string[]) => api.patch(`/api/integrations/${id}`, { scopes })),
+    refresh: [[getIntegrationsKey]],
+    done: "Permissions saved",
+  });
+
+export const integrationFollower: LiveFollower = {
+  "integration.permissions_changed": (_: unknown, { client }) => client.invalidateQueries({ queryKey: [getIntegrationsKey] }),
+};
 
 export const useRemoveIntegration = () =>
   useChange({

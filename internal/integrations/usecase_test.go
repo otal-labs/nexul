@@ -31,6 +31,7 @@ type fakeData struct {
 	deliveries map[string]*Delivery
 	schemas    map[string]SchemaEntry
 	audit      []AuditEntry
+	announced  []eventbus.OutboxEvent
 	purges     []int
 	purgeErr   error
 }
@@ -77,6 +78,18 @@ func (f *fakeInstallStore) List(ctx context.Context) ([]*Install, error) {
 		out = append(out, &cp)
 	}
 	return out, nil
+}
+
+func (f *fakeInstallStore) SetScopes(_ context.Context, id string, scopes []Scope, evt eventbus.OutboxEvent) error {
+	f.d.mu.Lock()
+	defer f.d.mu.Unlock()
+	install, ok := f.d.installs[id]
+	if !ok || install.RevokedAt != nil {
+		return apperrs.ErrNotFound
+	}
+	install.Scopes = scopes
+	f.d.announced = append(f.d.announced, evt)
+	return nil
 }
 
 func (f *fakeInstallStore) Revoke(ctx context.Context, id string) error {
@@ -365,6 +378,9 @@ func itoa(n int) string {
 	return string(b[i:])
 }
 
+// everyKind covers each event of the test service's Topics.
+var everyKind = []Scope{"chat:read", "deploys:read", "docs:read", "tickets:read", "voice:read"}
+
 type fakeOwner struct{ ok bool }
 
 func (o fakeOwner) HoldsAnywhere(context.Context, string, permissions.Action) (bool, error) {
@@ -381,8 +397,9 @@ func newTestServiceWithOwner(f *fakeData, allowCreate bool) *Service {
 		Audit:      &fakeAuditStore{d: f},
 		Perms:      fakeOwner{ok: allowCreate},
 		Now:        func() time.Time { return time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC) },
-		Topics:     []string{"chat.message.created", "deploy.requested", "ticket.claimed", "ticket.created", "ticket.deleted", "voice.occupancy.changed"},
-		Events:     fakeEvents{},
+		Topics: map[string]permissions.Action{"chat.message.created": "chat:read", "deploy.requested": "deploys:read", "doc.created": "docs:read", "ticket.claimed": "tickets:read",
+			"ticket.created": "tickets:read", "ticket.deleted": "tickets:read", "voice.occupancy.changed": "voice:read"},
+		Events: fakeEvents{},
 	})
 	svc.SetAudience(everyone{}, func(context.Context) eventbus.PayloadRead {
 		return func(_ string, payload json.RawMessage) (json.RawMessage, bool, error) { return payload, true, nil }
@@ -468,7 +485,7 @@ func TestInstall(t *testing.T) {
 func TestAuthenticateToken(t *testing.T) {
 	f := newFakeData()
 	svc := newTestServiceWithOwner(f, true)
-	raw, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustCommunity, "", []Scope{ScopeEventsRead})
+	raw, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustCommunity, "", everyKind)
 	require.NoError(t, err)
 
 	t.Run("valid token resolves install", func(t *testing.T) {
@@ -490,7 +507,7 @@ func TestAuthenticateToken(t *testing.T) {
 	})
 
 	t.Run("revoked install rejected immediately", func(t *testing.T) {
-		raw2, _, install2, err := svc.Install(onDevice(context.Background()), "user-1", "y", TrustCommunity, "", []Scope{ScopeEventsRead})
+		raw2, _, install2, err := svc.Install(onDevice(context.Background()), "user-1", "y", TrustCommunity, "", everyKind)
 		require.NoError(t, err)
 		require.NoError(t, svc.RevokeInstall(context.Background(), "user-1", install2.ID))
 		_, _, err = svc.AuthenticateToken(context.Background(), raw2)
@@ -502,7 +519,7 @@ func TestAuthenticateToken(t *testing.T) {
 func TestSubscribeUnsubscribe(t *testing.T) {
 	f := newFakeData()
 	svc := newTestServiceWithOwner(f, true)
-	_, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustCommunity, "https://example.com", []Scope{ScopeEventsRead})
+	_, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustCommunity, "https://example.com", everyKind)
 	require.NoError(t, err)
 
 	t.Run("subscribe then list", func(t *testing.T) {
@@ -569,7 +586,7 @@ func TestAudit(t *testing.T) {
 func TestListInstallsGetInstall(t *testing.T) {
 	f := newFakeData()
 	svc := newTestServiceWithOwner(f, true)
-	_, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "discord", TrustCommunity, "", []Scope{ScopeEventsRead})
+	_, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "discord", TrustCommunity, "", everyKind)
 	require.NoError(t, err)
 
 	installs, err := svc.ListInstalls(context.Background(), "user-1")

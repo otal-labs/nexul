@@ -231,9 +231,8 @@ func TestCancel_AtEveryStep_TheRecordSaysWhatServes(t *testing.T) {
 		images   map[string]string
 		old, new string
 	}{
-		"run in place":             {DeployRequestedEvent{ID: "d", Strategy: "run", StackSlug: "p", Image: "v2"}, map[string]box{"p": {"v1", "p"}}, nil, "p=v1", "p=v2"},
-		"run swap":                 {DeployRequestedEvent{ID: "d", Strategy: "run", StackSlug: "p", Image: "v2", SwapServices: []string{"p"}}, map[string]box{"p": {"v1", "p"}}, nil, "p=v1", "p=v2"},
-		"run, then its old images": {DeployRequestedEvent{ID: "d", Strategy: "run", StackSlug: "p", Image: "v2", StackID: "s", KeepImages: []string{"c"}}, map[string]box{"p": {"v1", "p"}}, nil, "p=v1", "p=v2"},
+		"run in place": {DeployRequestedEvent{ID: "d", Strategy: "run", StackSlug: "p", Image: "v2"}, map[string]box{"p": {"v1", "p"}}, nil, "p=v1", "p=v2"},
+		"run swap":     {DeployRequestedEvent{ID: "d", Strategy: "run", StackSlug: "p", Image: "v2", SwapServices: []string{"p"}}, map[string]box{"p": {"v1", "p"}}, nil, "p=v1", "p=v2"},
 		"compose in place": {DeployRequestedEvent{ID: "d", Strategy: "compose", StackSlug: "p"},
 			map[string]box{"p-web-1": {"v1", "web"}, "p-db-1": {"v1", "db"}}, map[string]string{"web": "v2", "db": "v2"}, "db=v1 web=v1", "db=v2 web=v2"},
 		"compose swap": {DeployRequestedEvent{ID: "d", Strategy: "compose", StackSlug: "p", SwapServices: []string{"web", "api"}},

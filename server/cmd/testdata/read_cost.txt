@@ -58,6 +58,7 @@ GET /api/heartbeats/{token} answers 204 # a check's ping, which answers nothing
 GET /api/instance/logs answers 400 # the test server keeps no logs
 GET /api/instance/sso/moves 0 2 # answers the accounts still on the other single sign-on protocol, with the ones expected to move
 GET /api/integrations 0 1 # answers the installed integrations
+GET /api/integrations/{id} 0 1 # answers the events the integration is subscribed to, at most one per kind of event
 GET /api/invitations 0 1 # reads the invitation's workspaces and roles without answering them
 GET /api/machines 0 2 # answers the machines
 GET /api/machines/deployable 0 2 # answers the machines

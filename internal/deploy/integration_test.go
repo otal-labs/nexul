@@ -511,7 +511,6 @@ func TestIntegration_RollbackOfABuiltStackBuildsTheCommitAgain(t *testing.T) {
 			assert.Equal(t, tc.image, page.RollbackTo.Image)
 			lines, err := svc.Log(t.Context(), got.ID, 0)
 			require.NoError(t, err)
-			assert.Empty(t, requested(t, store).KeepImages, "a compose file's images are built over each other")
 			if tc.ref == "" {
 				assert.Empty(t, lines)
 				return
@@ -519,63 +518,6 @@ func TestIntegration_RollbackOfABuiltStackBuildsTheCommitAgain(t *testing.T) {
 			require.Len(t, lines, 1)
 			assert.Contains(t, lines[0].Text, "rollback to commit "+tc.ref[:7])
 			assert.Equal(t, "acme/api", got.Repository, "a build keeps the repository it is started from")
-		})
-	}
-}
-
-// TestIntegration_ABuildNamesTheImagesARollbackWouldUse: the runner removes old images once the build is up, and only the
-// server knows which came up healthy.
-func TestIntegration_ABuildNamesTheImagesARollbackWouldUse(t *testing.T) {
-	const v1, v2, v3, v4 = "1111111111111111111111111111111111111111", "2222222222222222222222222222222222222222", "3333333333333333333333333333333333333333", "4444444444444444444444444444444444444444"
-	ok, failed := deploy.StatusHealthy, deploy.StatusFailed
-	type past struct {
-		commit string
-		status deploy.Status
-	}
-	history := []past{{v1, ok}, {v2, ok}, {v3, ok}, {v4, failed}, {v4, failed}, {v4, failed}}
-	for name, tc := range map[string]struct {
-		history  []past
-		ref      string
-		rollback bool
-		edited   bool
-		keep     []string
-		reuse    string
-	}{
-		"the first build has none":                        {ref: "main"},
-		"nothing came up yet":                             {history: []past{{v1, failed}}, ref: "main"},
-		"the last healthy one, however many failed since": {history: history, ref: v4, keep: []string{"d3", "d2"}},
-		"the same version again: the one before it too":   {history: history, ref: v3, keep: []string{"d3", "d2"}},
-		"an older version: the one before that":           {history: history, ref: v2, keep: []string{"d3", "d2", "d1"}},
-		"a rollback starts the image it goes back to":     {history: history, rollback: true, keep: []string{"d3", "d2"}, reuse: "d3"},
-		"unless the settings changed since":               {history: history, rollback: true, edited: true, keep: []string{"d3", "d2"}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			store := openStore(t)
-			svc := newService(t, store)
-			stack := seedStack(t, store)
-			at := time.Now().UTC().Add(-time.Hour)
-			stack.Strategy, stack.DockerNetwork, stack.UpdatedAt = deploy.StrategyRun, "shop", at
-			stack.BuildSource = &deploy.BuildSource{RepoOwner: "acme", RepoName: "api", Dockerfile: "Dockerfile"}
-			if tc.edited {
-				stack.UpdatedAt = at.Add(30 * time.Minute)
-			}
-			require.NoError(t, store.Stacks.Update(t.Context(), stack))
-			for i, p := range tc.history {
-				id, when := fmt.Sprintf("d%d", i+1), at.Add(time.Duration(i)*time.Minute)
-				require.NoError(t, store.Deploys.Create(t.Context(), &deploy.Deploy{ID: id, StackID: "svc-1", Service: "api", Ref: "main", Status: p.status, CreatedAt: when, UpdatedAt: when}))
-				require.NoError(t, store.Deploys.SetCommit(t.Context(), id, p.commit))
-			}
-			start := func() (*deploy.Deploy, error) {
-				return svc.Deploy(t.Context(), deploy.DeployRequest{StackID: "svc-1", Ref: tc.ref})
-			}
-			if tc.rollback {
-				start = func() (*deploy.Deploy, error) { return svc.Rollback(t.Context(), "svc-1", "user-1") }
-			}
-			_, err := start()
-			require.NoError(t, err)
-			got := requested(t, store)
-			assert.Equal(t, tc.keep, got.KeepImages)
-			assert.Equal(t, []string{"svc-1", tc.reuse}, []string{got.StackID, got.ReuseImage})
 		})
 	}
 }

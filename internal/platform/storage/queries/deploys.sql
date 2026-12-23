@@ -43,13 +43,6 @@ SELECT * FROM deploys AS d WHERE d.stack_id = sqlc.arg(stack_id) AND +d.status =
         ORDER BY n.created_at DESC, n.id DESC LIMIT 1)
 ), 9223372036854775807) ORDER BY d.created_at DESC, d.id DESC LIMIT 1;
 
--- name: HealthyDeployBeforeVersion :one
--- RollbackDeploy's target once a deploy of version has come up healthy.
-SELECT * FROM deploys AS d WHERE d.stack_id = sqlc.arg(stack_id) AND +d.status = 'healthy' AND d.created_at < COALESCE((
-    SELECT MIN(same.created_at) FROM deploys AS same WHERE same.stack_id = sqlc.arg(stack_id) AND +same.status = 'healthy'
-      AND COALESCE(NULLIF(same.image, ''), NULLIF(same.commit_sha, ''), same.ref) = sqlc.arg(version)
-), 9223372036854775807) ORDER BY d.created_at DESC, d.id DESC LIMIT 1;
-
 -- name: HealthyDeployAt :one
 -- +status keeps SQLite on the stack's index, as LastHealthyDeploy does.
 SELECT * FROM deploys WHERE stack_id = ? AND +status = 'healthy' AND updated_at <= ? ORDER BY updated_at DESC, id DESC LIMIT 1;

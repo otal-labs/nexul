@@ -27,6 +27,7 @@ import (
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/exports"
 	"github.com/otal-labs/nexul/internal/imports"
+	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/newservice"
 	"github.com/otal-labs/nexul/internal/pairing"
@@ -280,6 +281,7 @@ var liveRules = map[string]liveRule{
 	plays.TopicGoalUpdated:               goalFrame,
 	plays.TopicPipelineChanged:           pipelineFrame,
 	automations.TopicChanged:             automationFrame,
+	integrations.TopicPermissionsChanged: anywhere(permissions.IntegrationsRead),
 	plays.TopicPipelineRunUpdated:        pipelineRunFrame,
 	plays.TopicPipelineGateWaiting:       pipelineRunFrame,
 	plays.TopicPipelineSentBack:          pipelineRunFrame,
