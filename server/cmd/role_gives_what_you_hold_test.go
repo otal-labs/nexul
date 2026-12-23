@@ -433,3 +433,39 @@ func TestStatements_TakingARoleCostsTheSameAtAnyNumberOfRules(t *testing.T) {
 		})
 	}
 }
+
+// TestPendingInvite_IsHeldToWhatItsSenderMayGiveNow: an invite for someone who has not signed in yet waits for months, so it
+// is asked again as they do, like an invitation link, and works again once its sender may give the role again.
+func TestPendingInvite_IsHeldToWhatItsSenderMayGiveNow(t *testing.T) {
+	t.Parallel()
+	for name, happens := range map[string]func(t *testing.T, f roleGiving){
+		"its sender left the workspace": func(t *testing.T, f roleGiving) {
+			require.NoError(t, f.svc.tenancySvc.RemoveMember(as(uOwner), uOwner, wsDefault, f.hr))
+		},
+		"its sender's account is disabled": func(t *testing.T, f roleGiving) {
+			_, err := f.db.Exec(`UPDATE users SET account_status = 'disabled' WHERE id = ?`, f.hr)
+			require.NoError(t, err)
+		},
+		"the role opens a machine now": func(t *testing.T, f roleGiving) {
+			f.rule(t, "machine", "m-1", access.Targets{RoleIDs: []string{roleInside}}, access.StateAllow, permissions.MachinesSee, permissions.MachinesShell)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newRoleGiving(t)
+			require.NoError(t, f.svc.tenancySvc.InviteMember(as(f.hr), f.hr, wsDefault, "later", roleInside))
+			happens(t, f)
+
+			require.NoError(t, f.svc.tenancySvc.ResolvePendingInvites(t.Context(), "later", "u-new"))
+
+			_, err := f.svc.tenancySvc.MemberRoleID(as(uOwner), wsDefault, "u-new")
+			require.ErrorIs(t, err, apperrs.ErrNotFound)
+
+			require.NoError(t, f.svc.tenancySvc.InviteMember(as(uOwner), uOwner, wsDefault, "later", roleInside), "the Owner sends it in their own name")
+			require.NoError(t, f.svc.tenancySvc.ResolvePendingInvites(t.Context(), "later", "u-new"))
+			held, err := f.svc.tenancySvc.MemberRoleID(as(uOwner), wsDefault, "u-new")
+			require.NoError(t, err)
+			assert.Equal(t, roleInside, held)
+		})
+	}
+}
