@@ -79,8 +79,7 @@ only while its starter lets teammates steer it, from the teammate's own browser 
 ## Consequences
 
 - A teammate on the phone app, whose sign-in is a device session, may steer once the phone has the composer.
-- A plays:write holder's free-text answer from the trail (ADR 0256) reaches the starter's waiting run unfenced:
-  NEXUL-341. The harness behaviours above were proven against fakes only: NEXUL-342.
+- A plays:write holder's typed answer from the trail (ADR 0256) is fenced and needs the switch too (ADR 0568). The harness behaviours above were proven against fakes only: NEXUL-342.
 - Continue on an ended run is unchanged: its starter or a plays:write holder may still send the next turn, unfenced
   and from a token, as ADR 0128 decided; whether to align it is the owner's decision (NEXUL-329).
 - `trail_update` gains `teammates_steer`, whose text was paid for within the MCP budget.

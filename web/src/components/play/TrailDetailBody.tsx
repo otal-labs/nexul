@@ -13,6 +13,7 @@ import { microheaderClass } from "@/components/Microheader";
 import { ActionButton } from "@/components/action/ActionButton";
 import { SetupRefusalLink } from "@/components/pairing/SetupRefusalLink";
 import { SaveCaseDialog } from "@/components/play/SaveCaseDialog";
+import { TeammatesSteerSwitch } from "@/components/play/TeammatesSteerSwitch";
 import { TrailContinueForm } from "@/components/play/TrailContinueForm";
 import { TrailFacts } from "@/components/play/TrailFacts";
 import { TrailSteerForm } from "@/components/play/TrailSteerForm";
@@ -70,6 +71,7 @@ export const TrailDetailBody = ({ trail }: TrailDetailBodyProps) => {
       </section>
       {!isTrailActive(state) && <TrailContinueForm trail={trail} />}
       {state === "running" && <TrailSteerForm trail={trail} />}
+      {state === "waiting" && <TeammatesSteerSwitch trail={trail} className="border-t border-border px-6 py-4" />}
     </div>
   );
 };

@@ -18,12 +18,14 @@ interface QuestionStepProps {
   note?: ReactNode;
   // A question without options takes a growing text box, where Enter is a new line, instead of a one-line field.
   multiline?: boolean;
+  // Given, the person may only pick among the options, and this says why.
+  pickOnly?: string | undefined;
 }
 
 const listClass = "mt-2 divide-y divide-border overflow-hidden rounded-md border border-border";
 
 // The answering part of one question, under whatever title its host gives it: the hint muted, the option rows, the free text.
-export const QuestionStep = ({ item, idPrefix, draft, onDraft, note, multiline = false }: QuestionStepProps) => {
+export const QuestionStep = ({ item, idPrefix, draft, onDraft, note, multiline = false, pickOnly }: QuestionStepProps) => {
   const textBox = multiline && item.options.length === 0;
   const selected = draft?.selected ?? [];
   const rowId = (i: number) => `${idPrefix}-option-${i}`;
@@ -68,7 +70,8 @@ export const QuestionStep = ({ item, idPrefix, draft, onDraft, note, multiline =
           ))}
         </ul>
       )}
-      {textBox && (
+      {pickOnly && <p className="mt-2 text-xs text-muted-foreground">{item.options.length > 0 && "Pick an option. "}{pickOnly}</p>}
+      {!pickOnly && textBox && (
         <Textarea
           aria-label="Your answer"
           placeholder="Your answer"
@@ -78,7 +81,7 @@ export const QuestionStep = ({ item, idPrefix, draft, onDraft, note, multiline =
           className="mt-2 field-sizing-content min-h-8 resize-none py-1.5 text-sm"
         />
       )}
-      {!textBox && (
+      {!pickOnly && !textBox && (
         <Input
           type="text"
           aria-label={item.options.length > 0 ? "Something else" : "Your answer"}

@@ -203,6 +203,8 @@ type TrailQuestion struct {
 	harness.Question
 	Answer  *harness.QuestionAnswer `json:"answer,omitempty"`
 	AskedAt time.Time               `json:"asked_at"`
+	// AnswererID is the teammate who typed Answer, "" for the run's starter and for a pick among the options (ADR 0568).
+	AnswererID string `json:"answerer_id,omitempty"`
 	// AnswerSent is an answer the harness may have, whatever became of its turn: it is asked before the answer goes out again.
 	AnswerSent bool `json:"answer_sent,omitempty"`
 	// WaitsFor names the computer an answered run waits for since WaitsSince, "" for one that waits for nothing or for what it shares.
