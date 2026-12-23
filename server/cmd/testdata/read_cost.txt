@@ -168,6 +168,7 @@ GET /api/topology 1 6 # reads the exposures, the gateways and the workspace's st
 GET /api/visual/pages 0 1 # answers the project's visual pages, 20 at most
 GET /api/workspaces/{workspaceID}/access 0 8 # answers the workspace's channels, the workspace's projects and the workspace's roles; reads the workspace's members without answering them; reads the workspace's projects to find the ones the caller sees
 GET /api/workspaces/{workspaceID}/mcp-servers 0 3 # answers the workspace's outside MCP servers, 50 at most, and which plays list them
+GET /api/workspaces/{workspaceID}/git-hosts 0 1 # answers the workspace's hosts, which someone connects by hand
 GET /api/workspaces/{workspaceID}/me 0 2 # reads the workspace's projects to find the ones the caller sees
 GET /api/workspaces/{workspaceID}/meetings 0 10 # answers those meetings' invitees, the meetings in the window and the moved dates of repeating meetings
 GET /api/workspaces/{workspaceID}/members 2 7 # answers the open invites and the workspace's members; reads every member's roles without answering them; a statement per member for the account

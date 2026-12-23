@@ -13,12 +13,20 @@ type Repo struct {
 	FullName      string `json:"full_name"`
 	DefaultBranch string `json:"default_branch"`
 	HTMLURL       string `json:"html_url"`
-	// Provider is the connector that listed the repository ("github"); the web picks its mark from it.
+	// Provider is the connector that listed the repository, "github" or a connected host's "gitea"; the web picks its mark from it.
 	Provider string `json:"provider"`
 	// AccountID is GitHub's id of the account whose installation listed the repository; what assignment checks.
 	AccountID int64 `json:"-"`
 	// IsTemplate is whether GitHub lets new repositories be made from it.
 	IsTemplate bool `json:"is_template,omitempty"`
+}
+
+// ConnectedHost is a git host a workspace connected beside GitHub; a repository there has it in its owner, as in
+// acme@git.example.com.
+type ConnectedHost struct {
+	Host    string `json:"host"`
+	Kind    string `json:"kind"`
+	Address string `json:"address"`
 }
 
 // Installation is one account or organisation the GitHub App is installed on, with the workspaces that list it.

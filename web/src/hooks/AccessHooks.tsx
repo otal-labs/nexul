@@ -92,6 +92,7 @@ const settingsSectionsFor = (anywhere: string[] | undefined, permissions: string
     showMentionLayout: hasPermission(permissions, "workspaces:write"),
     showRules: hasPermission(permissions, "plays:read"),
     showNotifications: hasPermission(permissions, "destinations:read"),
+    showGitHosts: hasPermission(permissions, "git_hosts:write"),
     showImport: owner,
     showExport: hasPermission(permissions, "workspaces:export"),
   });

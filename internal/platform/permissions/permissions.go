@@ -131,6 +131,9 @@ const (
 	CalendarDelete       Action = "calendar:delete"
 	DestinationsRead     Action = "destinations:read"
 	DestinationsWrite    Action = "destinations:write"
+	// GitHostsWrite connects a workspace's own Gitea or Forgejo, which has the server call an address and keep a token for
+	// it, so only an Owner holds it until a role is given it (ADR 0525).
+	GitHostsWrite Action = "git_hosts:write"
 )
 
 // ProjectsOpen is In this project: held only through a project's rules, never by a role or a token, so it is off the
@@ -217,6 +220,7 @@ var verbLabel = map[Action]string{
 	SignInsMove:      "Move sign-ins between accounts",
 	// One permission adds, changes, tests and deletes a destination, since each one decides what leaves the instance.
 	DestinationsWrite:    "Add, change and delete notification destinations",
+	GitHostsWrite:        "Connect, change and disconnect git hosts",
 	InstanceRestore:      "Restore the instance from a backup",
 	ReposCode:            "Read source code in pull requests",
 	RepositoriesFindings: "See and dismiss secret findings",
@@ -265,6 +269,8 @@ var domainTable = []domainInfo{
 	{"dns", "DNS and gateways", []string{read, write, delete}, AreaInstance},
 	{"notifications", "notifications", []string{read, write}, AreaWorkspace},
 	{"destinations", "notification destinations", []string{read, write}, AreaWorkspace},
+	// Which hosts a workspace connected is every member's to see, so there is no read.
+	{"git_hosts", "git hosts", []string{write}, AreaWorkspace},
 	{"chat", "chat", []string{read, write, delete}, AreaWorkspace},
 	// A channel's read starts held for whoever may see it and only a rule denies it; posting takes channels:post (ADR 0150).
 	{"channels", "channels", []string{read, write, delete, post}, AreaWorkspace},

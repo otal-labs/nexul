@@ -83,6 +83,8 @@ var columnValues = map[string]string{
 	"mcp_servers.url":                    "'SEALED'",
 	"mcp_servers.tools":                  "'[]'",
 	"integration_deliveries.status":      "'delivered'",
+	"git_hosts.clone_token":              "'SEALED'",
+	"git_hosts.token":                    "'SEALED'",
 	"notification_destinations.secret":   "'SEALED'",
 	"notification_destinations.url":      "'SEALED'",
 	"messages.ticket_id":                 "(SELECT id FROM tickets ORDER BY id LIMIT 1)",

@@ -15,6 +15,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/githubapp"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/runner"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -156,6 +157,8 @@ type gitProviderRouter struct {
 	// apps is nil in tests that never read GitHub as the App.
 	apps  *github.AppCache
 	scope *githubInstallationScope
+	// hosts reads the repositories on hosts workspaces connected, an owner such as acme@git.example.com.
+	hosts *gitHosts
 }
 
 // gitRepoResolver is the slice of workspace.Service the router needs (ADR 0017), narrow enough to fake in tests.
@@ -204,6 +207,13 @@ func (g gitProviderRouter) RepoToken(ctx context.Context, fullName string) (runn
 	owner, name, ok := strings.Cut(fullName, "/")
 	if !ok {
 		return runner.CloneCredentials{}, fmt.Errorf("%w: repository must be owner/name", apperrs.ErrInvalid)
+	}
+	if _, key := repohost.Split(owner); key != "" {
+		ref, err := g.attached(ctx, owner, name)
+		if err != nil {
+			return runner.CloneCredentials{}, err
+		}
+		return g.hosts.clone(ctx, ref)
 	}
 	app, err := g.cloneScope(ctx, owner, name)
 	if err != nil {
@@ -263,6 +273,32 @@ func cloneNeedsKey(why string, err error) error {
 	return fmt.Errorf("%w: %s, so no machine is given it; add the App's private key in Settings → Connectors → GitHub App: %v", apperrs.ErrForbidden, why, err)
 }
 
+// attached is the attachment of owner/name, whichever host it is on.
+func (g gitProviderRouter) attached(ctx context.Context, owner, name string) (workspace.RepoRef, error) {
+	if err := repohost.Validate(owner, name); err != nil {
+		return workspace.RepoRef{}, err
+	}
+	ref, err := g.workspace.GetRepoByFullName(ctx, owner, name)
+	if err != nil {
+		return ref, fmt.Errorf("resolve git provider for %s/%s: %w", owner, name, err)
+	}
+	return ref, nil
+}
+
+// mayClone is RepoToken's check without a token, for either kind of host.
+func (g gitProviderRouter) mayClone(ctx context.Context, owner, name string) error {
+	if _, key := repohost.Split(owner); key == "" {
+		_, err := g.cloneScope(ctx, owner, name)
+		return err
+	}
+	ref, err := g.attached(ctx, owner, name)
+	if err != nil {
+		return err
+	}
+	_, err = g.hosts.ofRepo(ctx, ref)
+	return err
+}
+
 // cloneScope is RepoToken's check without the token: the App when it reads GitHub and owner/name is linked to a
 // project whose workspace is assigned its installation, nil before a key is set.
 func (g gitProviderRouter) cloneScope(ctx context.Context, owner, name string) (*github.App, error) {
@@ -290,12 +326,12 @@ func (g gitProviderRouter) cloneScope(ctx context.Context, owner, name string) (
 
 // resolve builds a fresh GitProvider for owner/name's linked connector; failures are scoped to this call only.
 func (g gitProviderRouter) resolve(ctx context.Context, owner, name string) (gitprovider.GitProvider, error) {
-	if err := githubapp.ValidateRepository(owner, name); err != nil {
+	ref, err := g.attached(ctx, owner, name)
+	if err != nil {
 		return nil, err
 	}
-	ref, err := g.workspace.GetRepoByFullName(ctx, owner, name)
-	if err != nil {
-		return nil, fmt.Errorf("resolve git provider for %s/%s: %w", owner, name, err)
+	if _, key := repohost.Split(ref.Owner); key != "" {
+		return g.hosts.forRepo(ctx, ref)
 	}
 	if g.scope != nil {
 		if err := g.scope.Require(ctx, ref.ProjectID, owner, name, ref.ConnectorID); err != nil {

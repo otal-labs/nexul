@@ -1,3 +1,4 @@
+import { GitBranchIcon } from "lucide-react";
 import type { ComponentType } from "react";
 
 import type { Provider } from "@/models/User";
@@ -36,8 +37,20 @@ export const ProviderMark = ({ provider }: { provider: Provider }) => {
   return <Mark />;
 };
 
+// A connected Gitea or Forgejo, one mark for both, since a repository says only that it is on one of them.
+export const GitHostMark = ({ className = "size-4" }: { className?: string }) => <GitBranchIcon className={className} aria-hidden />;
+
+// An attached repository's mark, by the connector it was attached with.
+export const RepoMark = ({ connector, className = "size-4" }: { connector: string; className?: string }) => (
+  <>
+    {connector === "github" && <GithubMark className={className} />}
+    {connector !== "github" && <GitHostMark className={className} />}
+  </>
+);
+
 const repoProviders: Record<string, { label: string; Mark: typeof GithubMark }> = {
   github: { label: "GitHub", Mark: GithubMark },
+  gitea: { label: "Git host", Mark: GitHostMark },
 };
 
 interface RepoProviderMarkProps {

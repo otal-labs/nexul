@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	apperrors "github.com/otal-labs/nexul/internal/platform/errors"
-	"github.com/otal-labs/nexul/internal/platform/githubapp"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 )
 
 // ChangeDoc is the doc a changed ticket came from.
@@ -88,7 +88,7 @@ func GetChangeContext(ctx context.Context, g Gate, p GitProvider, r ChangeContex
 }
 
 func resolveChangePR(ctx context.Context, g Gate, p GitProvider, ref ChangeRef) (*PR, error) {
-	if err := githubapp.ValidateRepository(ref.Owner, ref.Repo); err != nil {
+	if err := repohost.Validate(ref.Owner, ref.Repo); err != nil {
 		return nil, err
 	}
 	if err := requireRead(ctx, g, ref.Owner, ref.Repo); err != nil {

@@ -8,6 +8,7 @@ import (
 	"github.com/otal-labs/nexul/internal/workspace"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 )
 
 // deployProjectStore adapts workspace projects to deploy's ProjectStore seam so deploy never imports workspace (ADR 0017).
@@ -71,11 +72,11 @@ func (a deployProjectStore) IsTestsRepo(ctx context.Context, owner, name string)
 	return ref.Role == workspace.RepoRoleTests, nil
 }
 
-// LinkRepo attaches a repository under the GitHub connector. A repository belongs to exactly one project, so a
+// LinkRepo attaches a repository. A repository belongs to exactly one project, so a
 // conflict is fine only when it is already this project's (the wizard re-running its service step); otherwise
 // it surfaces, naming the clash, instead of letting CreateStack fail with a misleading "not in project".
 func (a deployProjectStore) LinkRepo(ctx context.Context, projectID, owner, name string) error {
-	err := a.projects.AddRepo(ctx, projectID, workspace.RepoRef{Owner: owner, Name: name, FullName: owner + "/" + name, ConnectorID: "github", Role: workspace.RepoRoleApp})
+	err := a.projects.AddRepo(ctx, projectID, workspace.RepoRef{Owner: owner, Name: name, FullName: owner + "/" + name, ConnectorID: repohost.ConnectorOf(owner), Role: workspace.RepoRoleApp})
 	if err == nil {
 		return nil
 	}

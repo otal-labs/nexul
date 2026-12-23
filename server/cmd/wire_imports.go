@@ -17,6 +17,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -292,7 +293,7 @@ func (p importProjects) WorkspaceOf(ctx context.Context, projectID string) (stri
 	return fieldOf(ctx, projectID, p.projects.Get, workspaceOfProject)
 }
 
-// importProjectRepos lists a project's repositories as owner/name.
+// importProjectRepos lists a project's GitHub repositories as owner/name: issues are imported from no other host.
 type importProjectRepos struct {
 	svc *workspace.Service
 }
@@ -304,7 +305,9 @@ func (r importProjectRepos) Repos(ctx context.Context, projectID string) ([]stri
 	}
 	out := make([]string, 0, len(repos))
 	for _, repo := range repos {
-		out = append(out, repo.Owner+"/"+repo.Name)
+		if _, host := repohost.Split(repo.Owner); host == "" {
+			out = append(out, repo.Owner+"/"+repo.Name)
+		}
 	}
 	return out, nil
 }

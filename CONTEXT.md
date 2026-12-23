@@ -1473,6 +1473,13 @@ at rest. Nexul acting as itself against someone else's API; an
 Integration is the opposite direction.
 _Avoid_: Integration (the other direction), OAuth app, provider
 
+**Git host**:
+A Gitea or Forgejo a workspace connected beside GitHub, with a bot account's
+token. A repository there carries the host in its owner, as in
+`acme@git.example.com`; one without an `@` is on GitHub. Only the workspace that
+connected it reads through it.
+_Avoid_: Connector (one per instance), provider, forge
+
 **Installation**:
 One account or organisation Nexul's GitHub App is installed on, granting all
 of its repositories or a selection. A person sees the installations their own

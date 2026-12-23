@@ -1165,6 +1165,13 @@ attachments and shows the PNG to readers, the phone and agents; an editor
 reopens it with Edit drawing, and doc history restores an earlier drawing.
 Live co-editing of one drawing and phone pinch zoom come later. ADR 0288.
 
+### Your own git host
+
+A workspace connects its Gitea or Forgejo with a bot account's token, beside
+GitHub. Projects attach its repositories, private ones too, and a push deploys
+them. ADR 0525. Pull requests on tickets, checks and diffs follow; GitLab and
+GitHub Enterprise Server are asked for first.
+
 ### Published memories
 
 A memory keeps a published copy, the one agents read, beside the one people
@@ -1265,8 +1272,7 @@ without changing the core architecture.
 **Exit criterion:** agents connect from the desktop app with a connection token.
 
 Shelved for now, specs kept: the integration store (`.scratch/integration-store/`)
-and a second git host, GitLab and Gitea (`.scratch/second-git-host/`), and
-workspace-scoped integrations
+and workspace-scoped integrations
 (`.scratch/workspace-scoped-automation-surfaces/`).
 
 ---

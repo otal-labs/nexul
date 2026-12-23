@@ -62,9 +62,9 @@ export const WizardRepositoryStep = ({ onDone, onBack }: WizardRepositoryStepPro
     }
   };
 
-  const scanned = picked && (scanRepository.data ?? (picked.id === repository?.id ? scanResult : null));
+  const scanned = picked && (scanRepository.data ?? (picked.full_name === repository?.full_name ? scanResult : null));
   const openRow = scanned && {
-    id: picked.id,
+    name: picked.full_name,
     row: (
       <WizardOpenRepositoryRow
         repo={picked}
@@ -90,7 +90,7 @@ export const WizardRepositoryStep = ({ onDone, onBack }: WizardRepositoryStepPro
             <RepositorySearch
               onSelect={(repo) => void scan(repo)}
               exclude={separateTestsRepo ? [separateTestsRepo.full_name] : undefined}
-              busyId={scanRepository.isPending ? picked?.id : undefined}
+              busyName={scanRepository.isPending ? picked?.full_name : undefined}
               openRow={openRow || undefined}
             />
           )}

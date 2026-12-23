@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -164,4 +166,50 @@ func TestPersonalRunner_SendsTheTokenToGitHubAndAnswersWhyGitFailed(t *testing.T
 	assert.Contains(t, got.Error, "git clone acme/api failed")
 	assert.Empty(t, got.Path)
 	assert.NotContains(t, got.Error+logs, "secret-clone-tok")
+}
+
+// A connected host's token is long-lived, so it stays off the command line and reaches that host's repository alone.
+func TestGitAuth_KeepsAConnectedHostsTokenInAFileForThatAddressAlone(t *testing.T) {
+	e := NewShellExecutor(nil, ExecutorConfig{GitToken: "ghp_runner_own"}, testLogger())
+	url := "https://git.example.com:3000/acme/widgets.git"
+	args, done, err := e.gitAuth(DeployRequestedEvent{Repo: "acme@git.example.com:3000/widgets", GitURL: url, GitToken: "tok-bot", GitCACert: "PEM"})
+	require.NoError(t, err)
+	assert.NotContains(t, strings.Join(args, " "), "tok-bot")
+	assert.NotContains(t, strings.Join(args, " "), basicAuthHeader("tok-bot"))
+	ask := func(key, address string) string {
+		out, err := exec.Command("git", append(slices.Clone(args), "config", "--get-urlmatch", key, address)...).Output()
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(out))
+	}
+	assert.Equal(t, basicAuthHeader("tok-bot"), ask("http.extraheader", url+"/info/refs"))
+	assert.Equal(t, "false", ask("http.followRedirects", url))
+	ca := ask("http.sslCAInfo", url)
+	require.FileExists(t, ca)
+	for _, other := range []string{"https://github.com/acme/widgets.git", "https://git.example.com/acme/widgets.git", "https://git.example.com:3000/acme/other.git"} {
+		assert.Empty(t, ask("http.extraheader", other), other)
+	}
+	done()
+	assert.NoFileExists(t, ca)
+
+	args, done, err = e.gitAuth(DeployRequestedEvent{Repo: "acme@git.example.com/widgets", GitURL: url})
+	require.NoError(t, err)
+	defer done()
+	assert.NotContains(t, ask("http.extraheader", url), basicAuthHeader("ghp_runner_own"), "the runner's own GitHub token never goes to another host")
+}
+
+// A runner from before connected hosts would clone acme@git.example.com/widgets from github.com with the host's token.
+func TestAddClone_AnOldRunnerGetsNoTokenOfAConnectedHost(t *testing.T) {
+	h := newTestHandler(newFakeBus(), newFakeRunnerRepo(), func(c *HandlerConfig) { c.GitTokens = fakeGitTokens{token: "tok-bot"} })
+	for _, old := range []string{"", lastWithoutGitHosts} {
+		f := Frame{Repo: "acme@git.example.com/widgets"}
+		require.ErrorIs(t, h.addClone(t.Context(), &f, old), apperrs.ErrFatal, old)
+		assert.Empty(t, f.GitToken)
+		f = Frame{Repo: "acme/widgets"}
+		require.NoError(t, h.addClone(t.Context(), &f, old), "GitHub clones as before")
+	}
+	f := Frame{Repo: "acme@git.example.com/widgets"}
+	require.NoError(t, h.addClone(t.Context(), &f, "v99.0.0"))
+	assert.Equal(t, "tok-bot", f.GitToken)
 }

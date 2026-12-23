@@ -11,7 +11,7 @@ import (
 )
 
 const addProjectRepo = `-- name: AddProjectRepo :exec
-INSERT INTO project_repos (project_id, owner, name, full_name, connector_id, role, github_id, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO project_repos (project_id, owner, name, full_name, connector_id, role, github_id, git_host, host_repo_id, hook_version, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type AddProjectRepoParams struct {
@@ -22,6 +22,9 @@ type AddProjectRepoParams struct {
 	ConnectorID string
 	Role        string
 	GithubID    int64
+	GitHost     string
+	HostRepoID  int64
+	HookVersion string
 	AddedAt     int64
 }
 
@@ -34,6 +37,9 @@ func (q *Queries) AddProjectRepo(ctx context.Context, arg AddProjectRepoParams) 
 		arg.ConnectorID,
 		arg.Role,
 		arg.GithubID,
+		arg.GitHost,
+		arg.HostRepoID,
+		arg.HookVersion,
 		arg.AddedAt,
 	)
 	return err
@@ -170,7 +176,7 @@ func (q *Queries) GetProjectRepoByGitHubID(ctx context.Context, githubID int64) 
 }
 
 const getProjectRepoByOwnerAndName = `-- name: GetProjectRepoByOwnerAndName :one
-SELECT project_id, owner, name, full_name, connector_id, role, github_id FROM project_repos WHERE lower(owner) = lower(?1) AND lower(name) = lower(?2)
+SELECT project_id, owner, name, full_name, connector_id, role, github_id, host_repo_id, hook_version FROM project_repos WHERE lower(owner) = lower(?1) AND lower(name) = lower(?2)
 `
 
 type GetProjectRepoByOwnerAndNameParams struct {
@@ -186,6 +192,8 @@ type GetProjectRepoByOwnerAndNameRow struct {
 	ConnectorID string
 	Role        string
 	GithubID    int64
+	HostRepoID  int64
+	HookVersion string
 }
 
 // The git host's names are case-insensitive, so Acme/App is the attachment of acme/app.
@@ -200,6 +208,42 @@ func (q *Queries) GetProjectRepoByOwnerAndName(ctx context.Context, arg GetProje
 		&i.ConnectorID,
 		&i.Role,
 		&i.GithubID,
+		&i.HostRepoID,
+		&i.HookVersion,
+	)
+	return i, err
+}
+
+const getProjectRepoOnHost = `-- name: GetProjectRepoOnHost :one
+SELECT project_id, owner, name, full_name, connector_id, role, hook_version FROM project_repos WHERE git_host = ? AND host_repo_id = ? AND host_repo_id != 0
+`
+
+type GetProjectRepoOnHostParams struct {
+	GitHost    string
+	HostRepoID int64
+}
+
+type GetProjectRepoOnHostRow struct {
+	ProjectID   string
+	Owner       string
+	Name        string
+	FullName    string
+	ConnectorID string
+	Role        string
+	HookVersion string
+}
+
+func (q *Queries) GetProjectRepoOnHost(ctx context.Context, arg GetProjectRepoOnHostParams) (GetProjectRepoOnHostRow, error) {
+	row := q.db.QueryRowContext(ctx, getProjectRepoOnHost, arg.GitHost, arg.HostRepoID)
+	var i GetProjectRepoOnHostRow
+	err := row.Scan(
+		&i.ProjectID,
+		&i.Owner,
+		&i.Name,
+		&i.FullName,
+		&i.ConnectorID,
+		&i.Role,
+		&i.HookVersion,
 	)
 	return i, err
 }

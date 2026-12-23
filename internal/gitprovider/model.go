@@ -14,6 +14,9 @@ type Repo struct {
 	IsTemplate bool `json:"-"`
 	// AccountID is the id of the account whose installation listed the repository, set by installation reads.
 	AccountID int64 `json:"-"`
+	// Empty is a repository with no commits, and Admin that the reading account may add its webhook; a connected host sets both.
+	Empty bool `json:"-"`
+	Admin bool `json:"-"`
 }
 
 // RepoOrigin is a repository with where it came from.

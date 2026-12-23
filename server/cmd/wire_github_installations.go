@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/otal-labs/nexul/internal/connectors"
+	"github.com/otal-labs/nexul/internal/repository"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
@@ -18,6 +19,7 @@ type githubInstallationScope struct {
 	repos interface {
 		RequireAssigned(ctx context.Context, workspaceID, owner, name string) error
 		RequireAttach(ctx context.Context, workspaceID, owner, name string) error
+		HostRepo(ctx context.Context, workspaceID, owner, name string) (repository.Repo, error)
 	}
 }
 

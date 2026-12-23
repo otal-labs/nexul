@@ -21,6 +21,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/ratelimit"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 )
 
 // Limits on what a CI report stores and how often it lands (ADR 0280); everything in a report is any contributor's text.
@@ -46,10 +47,7 @@ const (
 	ciCauseReport   = "report"
 )
 
-var (
-	ciRepository = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$`)
-	ciCommit     = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
-)
+var ciCommit = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 
 // CIReport is one suite's test report on a commit, as a project's CI sent it: its counts and failed tests, never its
 // passes or logs. Stale is set once the ticket's pull request heads moved past its commit.
@@ -547,7 +545,7 @@ func reportAt(target CIReportTarget) (CIReport, error) {
 		Repository: strings.ToLower(strings.TrimSpace(target.Repository)), Commit: strings.ToLower(strings.TrimSpace(target.Commit)),
 		Branch: fence.Plain(target.Branch, ciBranchRunes), Suite: fence.Line(target.Suite, ciSuiteRunes), RunURL: strings.TrimSpace(target.RunURL),
 	}
-	if !ciRepository.MatchString(r.Repository) {
+	if !repohost.IsFullName(r.Repository) {
 		return CIReport{}, fmt.Errorf("%w: name the repository as owner/name in the query's repository; a report's own environment is never read for it", apperrs.ErrInvalid)
 	}
 	if !ciCommit.MatchString(r.Commit) {

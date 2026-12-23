@@ -34,6 +34,8 @@ import (
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/eventcatalog"
 	"github.com/otal-labs/nexul/internal/exports"
+	"github.com/otal-labs/nexul/internal/githosts"
+	"github.com/otal-labs/nexul/internal/gitprovider/gitea"
 	"github.com/otal-labs/nexul/internal/gitprovider/github"
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/imports"
@@ -157,6 +159,8 @@ type coreServices struct {
 	repositorySvc     *repository.Service
 
 	integrationsSvc *integrations.Service
+	gitHostsSvc     *githosts.Service
+	gitHostEvents   *gitea.Translator
 	// privateTargets is the Owner's switch every outbound post a person aims dials by (ADR 0306).
 	privateTargets *integrations.PrivateTargets
 	mcpServersSvc  *toolservers.Service
@@ -228,12 +232,16 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	// One App for both routers, so an installation token minted for a webhook serves the next scan too.
 	githubApps := &github.AppCache{Reresolve: secretCache.Refresh}
 	githubScope := &githubInstallationScope{appConfigs: appConfigs, projects: store.Projects}
+	privateTargets := integrations.NewPrivateTargets(store.PrivateNetwork, accessSvc, logger)
+	hosts := &gitHosts{hosts: store.GitHosts, projects: store.Projects, refuse: netguard.Outbound(privateTargets.DestinationsAllowed)}
 	repoHooks := repoWebhooks{
-		git:         gitProviderRouter{workspace: store.Projects, connectors: connectorsSvc, appConfigs: appConfigs, apps: githubApps, scope: githubScope},
+		git:         gitProviderRouter{workspace: store.Projects, connectors: connectorsSvc, appConfigs: appConfigs, apps: githubApps, scope: githubScope, hosts: hosts},
 		instanceURL: dnsSettingsAdapter{store.Settings}.GetInstanceURL,
 		secret:      githubWebhookSecret(cfg.AuthSecret),
 		openPRs:     store.Tickets.ListOpenPRNumbers,
 		bus:         bus,
+		attached:    store.Projects,
+		hostSecret:  gitHostWebhookSecret(cfg.AuthSecret),
 	}
 	projects := hookedProjects{Repo: store.Projects, hooks: repoHooks, scope: githubScope}
 	ticketsSvc.SetPRStates(ticketPRStates{git: repoHooks.git})
@@ -470,7 +478,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	deploySvc.SetCrashTickets(crashDesk, store.CrashTickets)
 	deploySvc.SetCrashNotices(crashNoticeDesk{chat: chatSvc, bots: botwebhookSvc, tickets: ticketsSvc, projects: store.Projects, workspaces: store.Workspaces, users: store.Users, instance: dnsSettingsAdapter{store.Settings}})
 	// gitRouter resolves per-repo since different projects' repos can live on different git hosts.
-	gitRouter := gitProviderRouter{workspace: workspaceSvc, connectors: connectorsSvc, appConfigs: appConfigs, apps: githubApps, scope: githubScope}
+	gitRouter := gitProviderRouter{workspace: workspaceSvc, connectors: connectorsSvc, appConfigs: appConfigs, apps: githubApps, scope: githubScope, hosts: hosts}
 	deploySvc.SetCatalog(store.Stacks)
 	deploySvc.SetCampaigns(store.Campaigns, campaignAccess{runbookAccess: runbookReach, plays: store.Plays, who: accessSvc})
 	deploySvc.SetOwnership(store.StackOwnership, ownershipPeople{users: userLookupGate{svc: authSvc}, access: accessSvc, repo: store.StackOwnership, projects: store.Projects, members: store.WorkspaceMembers, roles: store.Roles}, codeOwnersReader{git: gitRouter})
@@ -504,12 +512,13 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	repositorySvc := repository.NewService(repository.Config{
 		Gate:          accessSvc,
 		People:        githubPeople,
+		Hosts:         hosts,
 		Installations: repoScanner,
 		Accounts:      repoScanner,
 		Store:         store.GitHubInstallations,
 	})
 	githubScope.repos = repositorySvc
-	privateTargets := integrations.NewPrivateTargets(store.PrivateNetwork, accessSvc, logger)
+	gitHostsSvc := githosts.NewService(store.GitHosts, accessSvc, hosts)
 	integrationsSvc := integrations.NewService(integrations.Config{
 		Installs:   store.IntegrationInstalls,
 		Tokens:     store.IntegrationTokens,
@@ -657,6 +666,8 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		repositorySvc:     repositorySvc,
 
 		integrationsSvc: integrationsSvc,
+		gitHostsSvc:     gitHostsSvc,
+		gitHostEvents:   gitea.NewTranslator(gitHostAttachments{RepoMatcher: workspaceSvc, repos: store.Projects, hosts: hosts}, store.Outbox),
 		privateTargets:  privateTargets,
 
 		notifSvc:   notifSvc,

@@ -492,6 +492,7 @@ func (c *Client) buildImages(ctx context.Context, conn *websocket.Conn, f Frame)
 	defer func() { <-c.imageTurn }()
 	return c.cfg.Executor.BuildImages(ctx, DeployRequestedEvent{
 		ID: f.DeployID, Kind: RequestBuild, Repo: f.Repo, Ref: f.Ref, Service: f.Service, Env: f.Env, Strategy: f.Strategy, GitToken: f.GitToken,
+		GitURL: f.GitURL, GitCACert: f.GitCACert,
 		Dockerfile: f.Dockerfile, ComposePath: f.ComposePath, StackSlug: f.StackSlug, StackRoot: f.StackRoot, StackID: f.StackID,
 	}, f.Platform, send)
 }
@@ -607,7 +608,7 @@ func (h *Handler) relayImages(ctx context.Context, to *runnerConn, job DeployReq
 		StackRoot: h.stackRootFor(ctx, job.BuildOn),
 	}
 	if h.cfg.GitTokens != nil {
-		if build.GitToken, err = h.cloneToken(ctx, job.Repo); err != nil {
+		if err := h.addClone(ctx, &build, b.version); err != nil {
 			return err
 		}
 	}

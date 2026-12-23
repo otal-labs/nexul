@@ -52,7 +52,7 @@ func pushesRunnersMayClone(git gitProviderRouter, next eventbus.Handler) eventbu
 		if err := json.Unmarshal(ev.Payload, &p); err != nil {
 			return next(ctx, ev)
 		}
-		_, err := git.cloneScope(ctx, p.Owner, p.Repo)
+		err := git.mayClone(ctx, p.Owner, p.Repo)
 		if permissions.Refused(err) || errors.Is(err, apperrs.ErrInvalid) || errors.Is(err, apperrs.ErrUnauthorized) {
 			logging.FromCtx(ctx).Debug("push ignored: no runner may clone the repository", "repo", p.Owner+"/"+p.Repo, "reason", err)
 			return nil
@@ -169,6 +169,8 @@ func observedNetworkNames(o deploy.ObservedService) []string {
 func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *coreServices) {
 	// These dedupe via processed_events; PR merge/close completion is owned by tickets, which evaluates ticket.finished.
 	mustSubscribe(ctx, bus, "tickets.link_pr", gitprovider.TopicPROpened, "", handledBy[gitprovider.TicketLinker](ticketLinker{svc: svc.ticketsSvc}, gitprovider.HandlePROpened))
+	// The host is asked here, on this subscription's own queue: no other consumer waits for it.
+	mustSubscribe(ctx, bus, "githosts.deliveries", gitprovider.TopicProviderEvent, "", svc.gitHostEvents.Handle)
 	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPROpened, "", handledBy(svc.reviewSvc, codereview.HandlePROpened))
 	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPRReviewSubmitted, "", handledBy(svc.reviewSvc, codereview.HandlePRReviewSubmitted))
 	mustSubscribe(ctx, bus, "tickets.complete", gitprovider.TopicPRMerged, "", svc.ticketsSvc.HandlePRMerged)

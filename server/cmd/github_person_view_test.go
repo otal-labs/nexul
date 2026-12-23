@@ -140,7 +140,7 @@ func TestDiscovery_ListsOnlyThePersonsOwnRepositoriesEvenWithAnotherAccountLinke
 	_, err := f.store.GitHubInstallations.AssignInstallation(t.Context(), repository.Assignment{AccountID: 22, AccountLogin: "bob", WorkspaceID: "workspace-default"})
 	require.NoError(t, err)
 
-	repos, err := f.repos.ListRepos(as("alice"), "workspace-default", "", true)
+	repos, err := f.repos.ListRepos(as("alice"), "workspace-default", "", "", true)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"acme/api"}, repoNames(repos), "Bob's private repository never lists for Alice")
 	installs, err := f.repos.ListInstallations(as("alice"))
@@ -159,7 +159,7 @@ func TestDiscovery_ListsOnlyThePersonsOwnRepositoriesEvenWithAnotherAccountLinke
 func TestDiscovery_WithoutAPersonTokenReadsNothingAndNeverTheConnector(t *testing.T) {
 	t.Parallel()
 	f := newPersonViewFixture(t)
-	_, err := f.repos.ListRepos(as("carol"), "workspace-default", "", false)
+	_, err := f.repos.ListRepos(as("carol"), "workspace-default", "", "", false)
 	require.ErrorIs(t, err, auth.ErrGitHubNotConnected)
 	_, err = f.repos.Scan(as("carol"), "workspace-default", "acme", "api", "")
 	require.ErrorIs(t, err, auth.ErrGitHubNotConnected)

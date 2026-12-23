@@ -98,6 +98,7 @@
   "error.regressed",
   "export.completed",
   "export.failed",
+  "git_host.changed",
   "github_link.changed",
   "identity.linked",
   "identity.unlinked",

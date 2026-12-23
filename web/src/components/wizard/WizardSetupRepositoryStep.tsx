@@ -48,7 +48,7 @@ export const WizardSetupRepositoryStep = ({ onDone, onBack, onLeaveEarly }: Wiza
   const goOn = async () => {
     await saveTests();
     if (projectId && repository && !attached(repository.owner, repository.name)) {
-      await addRepo.mutateAsync({ projectId, owner: repository.owner, name: repository.name, connectorId: repository.provider });
+      await addRepo.mutateAsync({ projectId, owner: repository.owner, name: repository.name });
     }
     clearSeed();
     onDone();

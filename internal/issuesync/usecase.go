@@ -10,6 +10,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 )
 
 // Stage names the board stage a ticket moves to.
@@ -167,6 +168,9 @@ func (s *Service) Set(ctx context.Context, projectID string, c Change) (Sync, er
 	}
 	if err != nil {
 		return Sync{}, err
+	}
+	if _, host := repohost.Split(c.Owner); host != "" {
+		return Sync{}, fmt.Errorf("%w: issues sync from GitHub only, and this repository is on %s", apperrs.ErrInvalid, host)
 	}
 	current, err := s.d.Repo.GetSync(ctx, c.Owner, c.Repo)
 	if errors.Is(err, apperrs.ErrNotFound) {

@@ -8,6 +8,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 )
 
 // MatchDeliveredRepo brings the attachment of a repository the git host just named up to date before anything matches
@@ -19,7 +20,7 @@ func (s *Service) MatchDeliveredRepo(ctx context.Context, id int64, owner, name,
 	if id == 0 || owner == "" || name == "" {
 		return nil
 	}
-	ref, err := s.repo.GetRepoByGitHubID(ctx, id)
+	ref, err := s.repoWithID(ctx, owner, id)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		ref, err = s.repo.GetRepoByFullName(ctx, cmp.Or(formerOwner, owner), cmp.Or(formerName, name))
 		if errors.Is(err, apperrs.ErrNotFound) || (err == nil && ref.GitHubID != 0) {
@@ -40,6 +41,14 @@ func (s *Service) MatchDeliveredRepo(ctx context.Context, id int64, owner, name,
 	}
 	err = s.repo.RenameRepo(ctx, ref.Owner, ref.Name, owner, name)
 	return s.keepBoth(ctx, err, ref.FullName, owner+"/"+name)
+}
+
+// repoWithID looks an id up on the host owner names: two hosts number their repositories alike.
+func (s *Service) repoWithID(ctx context.Context, owner string, id int64) (RepoRef, error) {
+	if _, host := repohost.Split(owner); host != "" {
+		return s.repo.GetRepoOnHost(ctx, host, id)
+	}
+	return s.repo.GetRepoByGitHubID(ctx, id)
 }
 
 // keepBoth lets a delivery through when its name is attached apart as well (a case twin from before attach compared

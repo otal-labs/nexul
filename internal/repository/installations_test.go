@@ -81,11 +81,11 @@ func TestListRepos_ListsOnlyTheCallersOwnGitHubViewWhateverIsLinkedToTheirWorksp
 	people, store, alice := aliceAndBob()
 	svc := NewService(Config{Gate: aliceWrites, People: people, Installations: alice, Accounts: &fakeAccounts{}, Store: store})
 
-	got, err := svc.ListRepos(signedIn(t, "alice"), "ws-a", "", false)
+	got, err := svc.ListRepos(signedIn(t, "alice"), "ws-a", "", "", false)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"acme/api"}, fullNames(got), "Bob's private repository never lists for Alice, though his account is linked to her workspace")
 
-	_, err = svc.ListRepos(signedIn(t, "carol"), "ws-a", "", false)
+	_, err = svc.ListRepos(signedIn(t, "carol"), "ws-a", "", "", false)
 	require.ErrorIs(t, err, errNotConnected, "someone who has not connected GitHub gets no list at all")
 	assert.Equal(t, []string{"alice", "carol"}, people.asked, "each list reads only the caller's own view, never another person's")
 }
@@ -96,7 +96,7 @@ func TestSomeoneViewingAsAPerson_NeverReadsTheirGitHubToken(t *testing.T) {
 	svc := NewService(Config{Gate: aliceWrites, People: people, Installations: alice, Accounts: &fakeAccounts{}, Store: store})
 	ctx := identity.WithActor(t.Context(), identity.Actor{ID: "alice", Viewer: &identity.ViewerRef{ID: "bob", WorkspaceID: "ws-a"}})
 
-	repos, err := svc.ListRepos(ctx, "ws-a", "", true)
+	repos, err := svc.ListRepos(ctx, "ws-a", "", "", true)
 	require.NoError(t, err)
 	assert.Empty(t, repos)
 	installs, err := svc.ListInstallations(ctx)

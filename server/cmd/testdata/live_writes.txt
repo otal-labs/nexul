@@ -190,6 +190,9 @@ POST /api/email/test silent sends one mail or message; nothing stored that a pag
 POST /api/email/unsubscribe live mail.preference_changed
 PATCH /api/error-groups/{id} live error.group_updated
 POST /api/exports silent starts the export; its end arrives as export.completed or export.failed
+DELETE /api/git-hosts/{id} live git_host.changed
+PATCH /api/git-hosts/{id} live git_host.changed
+POST /api/git-hosts/{id}/check silent it changes nothing: the answer is the button's own
 POST /api/heartbeats/{token} gap the stack's check keeps its old last ping until it fails or recovers
 POST /api/imports live import.progress
 POST /api/imports/uploads silent an upload: the body or message that names it is what changes
@@ -505,6 +508,7 @@ POST /api/workspaces gap the workspace switcher of the person's other tabs does 
 PATCH /api/workspaces/{workspaceID} live workspace.updated
 PUT /api/workspaces/{workspaceID}/access live access.grant.changed
 POST /api/workspaces/{workspaceID}/archive live workspace.archived workspace.restored
+POST /api/workspaces/{workspaceID}/git-hosts live git_host.changed
 DELETE /api/workspaces/{workspaceID}/invites/{login} gap the lists of open invitations stay old
 POST /api/workspaces/{workspaceID}/mcp-servers live play.mcp_servers_changed
 PUT /api/workspaces/{workspaceID}/mcp-servers/plays/{playID} live play.mcp_servers_changed

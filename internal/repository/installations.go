@@ -10,16 +10,18 @@ import (
 
 	apperrors "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
-	"github.com/otal-labs/nexul/internal/platform/githubapp"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 )
 
 // Config wires the repository use-cases.
 type Config struct {
 	Gate Gate
 	// People reads GitHub as the person asking, with their own token: every list, search and scan (ADR 0147).
-	People        People
+	People People
+	// Hosts reads the other git hosts workspaces connected; nil has none.
+	Hosts         Hosts
 	Installations InstallationLister
 	// Accounts reads GitHub as the App, for background work on attached repositories only.
 	Accounts AccountResolver
@@ -48,8 +50,15 @@ func (s *Service) view(ctx context.Context) (GitHubView, error) {
 
 // Scan reads owner/name with the caller's own GitHub token, so a scan reaches only what they can open themselves.
 func (s *Service) Scan(ctx context.Context, workspaceID, owner, name, ref string) (*ScanResult, error) {
-	if err := githubapp.ValidateRepository(owner, name); err != nil {
+	if err := repohost.Validate(owner, name); err != nil {
 		return nil, err
+	}
+	if _, key := repohost.Split(owner); key != "" {
+		v, err := s.hostView(ctx, workspaceID, key)
+		if err != nil {
+			return nil, err
+		}
+		return Scan(ctx, s.cfg.Gate, v, owner, name, ref)
 	}
 	if _, err := s.wizardWorkspaces(ctx, workspaceID); err != nil {
 		return nil, err
@@ -59,6 +68,62 @@ func (s *Service) Scan(ctx context.Context, workspaceID, owner, name, ref string
 		return nil, err
 	}
 	return Scan(ctx, s.cfg.Gate, v, owner, name, ref)
+}
+
+// hostView opens a workspace's connected host for whoever may create projects there: its list is the bot account's, so
+// it is shown to the people who could attach from it and nobody else.
+func (s *Service) hostView(ctx context.Context, workspaceID, key string) (HostView, error) {
+	if workspaceID == "" {
+		return nil, fmt.Errorf("%w: a workspace_id is required for a repository on %s, since each workspace connects its own hosts", apperrors.ErrInvalid, key)
+	}
+	if _, err := s.wizardWorkspaces(ctx, workspaceID); err != nil {
+		return nil, err
+	}
+	if s.cfg.Hosts == nil {
+		return nil, fmt.Errorf("%w: git hosts are not set up on this server", apperrors.ErrInvalid)
+	}
+	return s.cfg.Hosts.HostView(ctx, workspaceID, key)
+}
+
+// ConnectedHosts lists the git hosts workspaceID connected, for whoever may create projects there.
+func (s *Service) ConnectedHosts(ctx context.Context, workspaceID string) ([]ConnectedHost, error) {
+	if workspaceID == "" {
+		return nil, fmt.Errorf("%w: a workspace_id is required, since each workspace connects its own git hosts", apperrors.ErrInvalid)
+	}
+	if _, err := s.wizardWorkspaces(ctx, workspaceID); err != nil || s.cfg.Hosts == nil {
+		return []ConnectedHost{}, err
+	}
+	return s.cfg.Hosts.Connected(ctx, workspaceID)
+}
+
+// HostRepo is owner/name on a host connected to workspaceID, for a project there to attach: the caller must be one its
+// list is shown to, and its bot account an administrator of it. The server's own attaches have no person to check.
+func (s *Service) HostRepo(ctx context.Context, workspaceID, owner, name string) (Repo, error) {
+	if err := repohost.Validate(owner, name); err != nil {
+		return Repo{}, err
+	}
+	_, key := repohost.Split(owner)
+	if identity.Internal(ctx) && s.cfg.Hosts != nil {
+		v, err := s.cfg.Hosts.HostView(ctx, workspaceID, key)
+		if err != nil {
+			return Repo{}, err
+		}
+		return v.Repo(ctx, owner, name)
+	}
+	v, err := s.hostView(ctx, workspaceID, key)
+	if err != nil {
+		return Repo{}, err
+	}
+	return v.Repo(ctx, owner, name)
+}
+
+// hostRepos lists what a connected host's account administers.
+func (s *Service) hostRepos(ctx context.Context, workspaceID, key string) ([]Repo, error) {
+	v, err := s.hostView(ctx, workspaceID, key)
+	if err != nil {
+		return nil, err
+	}
+	return v.Repos(ctx)
 }
 
 // RequireAssigned holds background work on owner/name to its installation being linked to workspaceID, once Nexul
@@ -135,8 +200,9 @@ func (s *Service) wizardWorkspaces(ctx context.Context, workspaceID string) ([]s
 
 // ListRepos lists the repositories the caller's own GitHub account can open where the App is installed, whose
 // owner/name contains q; it never reads as the App or the connector (ADR 0147). Someone viewing as them gets none, and
-// their GitHub token is not read, since reading it may refresh and save it.
-func (s *Service) ListRepos(ctx context.Context, workspaceID, q string, refresh bool) ([]Repo, error) {
+// their GitHub token is not read, since reading it may refresh and save it. With host, the key of a git host the workspace
+// connected, it lists that host's instead.
+func (s *Service) ListRepos(ctx context.Context, workspaceID, host, q string, refresh bool) ([]Repo, error) {
 	if _, err := s.wizardWorkspaces(ctx, workspaceID); err != nil {
 		return nil, err
 	}
@@ -144,16 +210,9 @@ func (s *Service) ListRepos(ctx context.Context, workspaceID, q string, refresh 
 	if q != "" && utf8.RuneCountInString(q) < MinSearchLength {
 		return nil, fmt.Errorf("%w: q needs at least %d characters", apperrors.ErrInvalid, MinSearchLength)
 	}
-	if identity.InView(ctx) {
-		return []Repo{}, nil
-	}
-	v, err := s.view(ctx)
+	repos, err := s.reposOn(ctx, workspaceID, host, refresh)
 	if err != nil {
 		return nil, err
-	}
-	repos, err := v.Repos(ctx, refresh)
-	if err != nil {
-		return nil, fmt.Errorf("list your repositories: %w", err)
 	}
 	matches := []Repo{}
 	for _, r := range repos {
@@ -163,6 +222,25 @@ func (s *Service) ListRepos(ctx context.Context, workspaceID, q string, refresh 
 		matches = append(matches, r)
 	}
 	return matches, nil
+}
+
+// reposOn lists a connected host's repositories, or with no host the caller's own on GitHub.
+func (s *Service) reposOn(ctx context.Context, workspaceID, host string, refresh bool) ([]Repo, error) {
+	if host != "" {
+		return s.hostRepos(ctx, workspaceID, host)
+	}
+	if identity.InView(ctx) {
+		return nil, nil
+	}
+	v, err := s.view(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repos, err := v.Repos(ctx, refresh)
+	if err != nil {
+		return nil, fmt.Errorf("list your repositories: %w", err)
+	}
+	return repos, nil
 }
 
 // visibleAccounts is the ids of the accounts linked to workspaces, or nil for all while Nexul reads GitHub as the

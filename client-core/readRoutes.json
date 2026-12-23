@@ -292,6 +292,7 @@
   "GET /api/workspaces",
   "GET /api/workspaces/archived",
   "GET /api/workspaces/{workspaceID}/access",
+  "GET /api/workspaces/{workspaceID}/git-hosts",
   "GET /api/workspaces/{workspaceID}/mcp-servers",
   "GET /api/workspaces/{workspaceID}/me",
   "GET /api/workspaces/{workspaceID}/meetings",

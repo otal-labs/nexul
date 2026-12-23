@@ -79,7 +79,7 @@ describe("WizardSetupRepositoryStep", () => {
 
     await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(mocks.post).toHaveBeenCalledTimes(1);
-    expect(mocks.post).toHaveBeenCalledWith("/api/projects/p-1/repos", { owner: "onik97", name: "api", connector_id: "github" });
+    expect(mocks.post).toHaveBeenCalledWith("/api/projects/p-1/repos", { owner: "onik97", name: "api" });
     expect(useProjectWizardStore.getState().repository?.full_name).toBe("onik97/api");
   });
 

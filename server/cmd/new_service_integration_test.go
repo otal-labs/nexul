@@ -385,7 +385,7 @@ func TestNewService_SaysWhoGivesThePermission(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, tt.access != newservice.AccessReady, p.Blocked)
 		assert.Contains(t, p.Steps[0].Blocked, tt.url)
-		repos, err := f.svc.repositorySvc.ListRepos(as(uAlice), wsDefault, "", true)
+		repos, err := f.svc.repositorySvc.ListRepos(as(uAlice), wsDefault, "", "", true)
 		require.NoError(t, err)
 		assert.Len(t, repos, 2, "listing repositories needs none of it")
 		if p.Blocked {

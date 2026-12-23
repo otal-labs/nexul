@@ -202,6 +202,9 @@ type Frame struct {
 	GitToken string `json:"git_token,omitempty"`
 	// ContainerEnv is what the stack's containers get beside Env and no build ever sees, such as the stack's Nexul token.
 	ContainerEnv map[string]string `json:"container_env,omitempty"`
+	// GitURL is what to clone when Repo is not GitHub's (ADR 0525), and GitCACert the PEM its server is checked against.
+	GitURL    string `json:"git_url,omitempty"`
+	GitCACert string `json:"git_ca_cert,omitempty"`
 	// Dockerfile and ComposePath are repo-relative paths into the checkout; ComposePath is also the compose
 	// project's `-f` flag for the compose strategy.
 	Dockerfile  string `json:"dockerfile,omitempty"`

@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	apperrors "github.com/otal-labs/nexul/internal/platform/errors"
-	"github.com/otal-labs/nexul/internal/platform/githubapp"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 )
 
 // PRFile is one file a pull request changes. Everything in it is its author's text: shown as text, never run or rendered.
@@ -56,7 +56,7 @@ const AllFiles = "all"
 // GetPRDiff reads a pull request's diff from its git host, every file with AllFiles or the one at path, within bounds. It
 // takes repos:code beside the pull request's own read, since it is the source code itself.
 func GetPRDiff(ctx context.Context, g Gate, p GitProvider, owner, name string, number int, path string, bounds DiffBounds) (*PRDiff, error) {
-	if err := githubapp.ValidateRepository(owner, name); err != nil {
+	if err := repohost.Validate(owner, name); err != nil {
 		return nil, err
 	}
 	if err := requireAction(ctx, g, owner, name, permissions.ReposCode); err != nil {

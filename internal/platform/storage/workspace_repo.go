@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -361,10 +363,14 @@ func (r *ProjectsRepo) AddRepo(ctx context.Context, projectID string, ref worksp
 		if !errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("add repo %s/%s to project %s: %w", ref.Owner, ref.Name, projectID, err)
 		}
-		err = q.AddProjectRepo(ctx, sqlcgen.AddProjectRepoParams{
+		row := sqlcgen.AddProjectRepoParams{
 			ProjectID: projectID, Owner: ref.Owner, Name: ref.Name, FullName: ref.FullName,
 			ConnectorID: ref.ConnectorID, Role: string(ref.Role), GithubID: ref.GitHubID, AddedAt: time.Now().Unix(),
-		})
+		}
+		if _, host := repohost.Split(ref.Owner); host != "" {
+			row.GitHost, row.GithubID, row.HostRepoID, row.HookVersion = host, 0, ref.GitHubID, ref.HookVersion
+		}
+		err = q.AddProjectRepo(ctx, row)
 		if err != nil {
 			return fmt.Errorf("add repo %s/%s to project %s: %w", ref.Owner, ref.Name, projectID, classifyWriteErr(err))
 		}
@@ -410,7 +416,16 @@ func (r *ProjectsRepo) GetRepoByFullName(ctx context.Context, owner, name string
 	if err != nil {
 		return workspace.RepoRef{}, fmt.Errorf("get repo %s/%s: %w", owner, name, notFoundIfNoRows(err))
 	}
-	return workspace.RepoRef{ProjectID: row.ProjectID, Owner: row.Owner, Name: row.Name, FullName: row.FullName, ConnectorID: row.ConnectorID, Role: workspace.RepoRole(row.Role), GitHubID: row.GithubID}, nil
+	return workspace.RepoRef{ProjectID: row.ProjectID, Owner: row.Owner, Name: row.Name, FullName: row.FullName, ConnectorID: row.ConnectorID, Role: workspace.RepoRole(row.Role), GitHubID: cmp.Or(row.GithubID, row.HostRepoID), HookVersion: row.HookVersion}, nil
+}
+
+// GetRepoOnHost finds the attachment of a connected host's repository id, whatever it is called now.
+func (r *ProjectsRepo) GetRepoOnHost(ctx context.Context, host string, id int64) (workspace.RepoRef, error) {
+	row, err := r.q.GetProjectRepoOnHost(ctx, sqlcgen.GetProjectRepoOnHostParams{GitHost: host, HostRepoID: id})
+	if err != nil {
+		return workspace.RepoRef{}, fmt.Errorf("get repo %d on %s: %w", id, host, notFoundIfNoRows(err))
+	}
+	return workspace.RepoRef{ProjectID: row.ProjectID, Owner: row.Owner, Name: row.Name, FullName: row.FullName, ConnectorID: row.ConnectorID, Role: workspace.RepoRole(row.Role), GitHubID: id, HookVersion: row.HookVersion}, nil
 }
 
 // GetRepoByGitHubID finds the attachment of the git host's repository id, whatever it is called now.

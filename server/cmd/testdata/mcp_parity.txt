@@ -294,6 +294,9 @@ GET /api/exports legacy
 POST /api/exports legacy
 GET /api/exports/{id} legacy
 GET /api/exports/{id}/download session Download takes identity.OwnDevice
+DELETE /api/git-hosts/{id} session Disconnect takes identity.OwnDevice
+PATCH /api/git-hosts/{id} session Update takes identity.OwnDevice
+POST /api/git-hosts/{id}/check session Check takes identity.OwnDevice
 GET /api/heartbeats/{token} legacy
 POST /api/heartbeats/{token} legacy
 GET /api/imports legacy
@@ -799,6 +802,8 @@ PATCH /api/workspaces/{workspaceID} legacy
 GET /api/workspaces/{workspaceID}/access legacy
 PUT /api/workspaces/{workspaceID}/access legacy
 POST /api/workspaces/{workspaceID}/archive legacy
+GET /api/workspaces/{workspaceID}/git-hosts tool repository_list
+POST /api/workspaces/{workspaceID}/git-hosts session Connect takes identity.OwnDevice
 DELETE /api/workspaces/{workspaceID}/invites/{login} legacy
 GET /api/workspaces/{workspaceID}/mcp-servers tool play_list
 POST /api/workspaces/{workspaceID}/mcp-servers session Create takes identity.OwnDevice

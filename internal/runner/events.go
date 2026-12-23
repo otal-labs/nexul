@@ -242,6 +242,9 @@ type DeployRequestedEvent struct {
 	GitToken string `json:"-"`
 	// ContainerEnv is set on the runner from the assign frame, as GitToken is: only what starts the containers reads it.
 	ContainerEnv map[string]string `json:"-"`
+	// GitURL and GitCACert come with GitToken for a repository on a connected host.
+	GitURL    string `json:"-"`
+	GitCACert string `json:"-"`
 	// Dockerfile is a repo-relative path, carried so a build job can build from the checkout.
 	Dockerfile string `json:"dockerfile,omitempty"`
 	// ComposePath is the compose file's path relative to the checkout; also the compose project's `-f` flag.

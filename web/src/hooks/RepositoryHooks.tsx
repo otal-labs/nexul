@@ -15,11 +15,12 @@ export const getInstallationsKey = "repository-installations";
 const searchDebounceMs = 250;
 
 // A refetch of a loaded search (e.g. focus after installing the App) skips the pause and bypasses the server cache.
-export const useSearchRepositories = (text: string) => {
+// host is the connected git host to search, "" for GitHub.
+export const useSearchRepositories = (text: string, host = "") => {
   const q = text.trim();
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
   return useQuery({
-    queryKey: [getRepositoriesKey, workspaceId, q],
+    queryKey: [getRepositoriesKey, workspaceId, host, q],
     enabled: q.length >= REPOSITORY_SEARCH_MIN_LENGTH,
     staleTime: 30_000,
     refetchOnWindowFocus: "always",
@@ -27,7 +28,7 @@ export const useSearchRepositories = (text: string) => {
     queryFn: async ({ client, queryKey, signal }) => {
       const refetching = client.getQueryData(queryKey) !== undefined;
       if (!refetching) await pause(searchDebounceMs, signal);
-      const params = refetching ? { workspace_id: workspaceId, q, refresh: 1 } : { workspace_id: workspaceId, q };
+      const params = { workspace_id: workspaceId, q, ...(host !== "" && { host }), ...(refetching && { refresh: 1 }) };
       return (await api.get<{ repositories: Repo[] }>("/api/repositories", { params, signal })).data.repositories;
     },
   });

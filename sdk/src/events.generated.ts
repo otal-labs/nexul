@@ -123,6 +123,7 @@ export interface EventPayloads {
   "git.pr_review_submitted": { "owner": string; "repo": string; "pr": { "number": number; "state": string; "reviewer": string; "review_id"?: number; "body"?: string; "commit_id"?: string; "bot"?: boolean; "author_association"?: string; "fork"?: boolean; }; };
   "git.provider_event": { "provider": string; "event_type": string; "delivery_id": string; "action"?: string; "repository"?: { "id": number; "name": string; "full_name": string; "owner": string; "html_url": string; "default_branch": string; }; "payload": Record<string, unknown>; "received_at": string; };
   "git.push": { "owner": string; "repo": string; "branch": string; "sha": string; "pusher"?: string; "before"?: string; "default_branch"?: string; };
+  "git_host.changed": { "id": string; "workspace_id": string; "host": string; "removed"?: boolean; };
   "github_link.changed": { "user_id": string; "state": "connected" | "reconnect" | "none"; };
   "identity.linked": { "user_id": string; "provider": string; "login": string; };
   "identity.unlinked": { "user_id": string; "provider": string; "login": string; };
@@ -452,6 +453,7 @@ export const TOPICS: Topic[] = [
   "git.pr_review_submitted",
   "git.provider_event",
   "git.push",
+  "git_host.changed",
   "github_link.changed",
   "identity.linked",
   "identity.unlinked",
@@ -779,6 +781,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "git.pr_review_submitted": {"owner":"fixture-owner","repo":"fixture-repo","pr":{"number":1,"state":"fixture-state","reviewer":"fixture-reviewer","review_id":1,"body":"fixture-body","commit_id":"fixture-commit_id","bot":false,"author_association":"fixture-author_association","fork":false}},
   "git.provider_event": {"provider":"fixture-provider","event_type":"fixture-event_type","delivery_id":"fixture-delivery_id","action":"fixture-action","repository":{"id":1,"name":"fixture-name","full_name":"fixture-full_name","owner":"fixture-owner","html_url":"fixture-html_url","default_branch":"fixture-default_branch"},"payload":{},"received_at":"2026-01-01T00:00:00Z"},
   "git.push": {"owner":"fixture-owner","repo":"fixture-repo","branch":"fixture-branch","sha":"fixture-sha","pusher":"fixture-pusher","before":"fixture-before","default_branch":"fixture-default_branch"},
+  "git_host.changed": {"id":"fixture-id","workspace_id":"fixture-workspace_id","host":"fixture-host","removed":false},
   "github_link.changed": {"user_id":"fixture-user_id","state":"connected"},
   "identity.linked": {"user_id":"fixture-user_id","provider":"fixture-provider","login":"fixture-login"},
   "identity.unlinked": {"user_id":"fixture-user_id","provider":"fixture-provider","login":"fixture-login"},

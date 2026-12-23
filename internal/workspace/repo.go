@@ -55,6 +55,8 @@ type Repo interface {
 	// GetRepoByFullName looks up a RepoRef by owner/name regardless of project.
 	GetRepoByFullName(ctx context.Context, owner, name string) (RepoRef, error)
 	GetRepoByGitHubID(ctx context.Context, id int64) (RepoRef, error)
+	// GetRepoOnHost is GetRepoByGitHubID for a connected host (ADR 0525), whose attachments always hold their id.
+	GetRepoOnHost(ctx context.Context, host string, id int64) (RepoRef, error)
 	FillRepoGitHubID(ctx context.Context, owner, name string, id int64) error
 	// RenameRepo rewrites every stored mention of a repository's owner/name, the attachment's own included.
 	RenameRepo(ctx context.Context, oldOwner, oldName, newOwner, newName string) error

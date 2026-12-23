@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// GitProvider is the seam to a git host; GitLab/Gitea add a package satisfying this interface.
+// GitProvider is the seam to a git host; github and gitea satisfy it.
 type GitProvider interface {
 	GetRepo(ctx context.Context, owner, name string) (*Repo, error)
 	ListPRs(ctx context.Context, owner, name string, opts PROpts) ([]*PR, error)

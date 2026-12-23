@@ -467,11 +467,11 @@ func TestIntegration_PermissionTable(t *testing.T) {
 			return s.connectorsSvc.Disconnect(onDevice(actorID(ctx)), "cloudflare")
 		}, map[string]string{uOwner: ok, uReader: forbidden, uWriter: forbidden, uOutsider: forbidden}},
 		{"repositories: list the caller's own", func(ctx context.Context) error {
-			_, err := repos.ListRepos(ctx, "", "", false)
+			_, err := repos.ListRepos(ctx, "", "", "", false)
 			return err
 		}, map[string]string{uOwner: ok, uWriter: ok, uReader: forbidden, uOutsider: forbidden}},
 		{"repositories: list a workspace's", func(ctx context.Context) error {
-			_, err := repos.ListRepos(ctx, "workspace-default", "", false)
+			_, err := repos.ListRepos(ctx, "workspace-default", "", "", false)
 			return err
 		}, map[string]string{uOwner: ok, uWriter: ok, uReader: forbidden, uOutsider: notFound}},
 		{"repositories: list the installations", func(ctx context.Context) error {

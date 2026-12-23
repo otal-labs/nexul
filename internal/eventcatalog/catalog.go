@@ -23,6 +23,7 @@ import (
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/exports"
+	"github.com/otal-labs/nexul/internal/githosts"
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/integrations"
@@ -83,6 +84,7 @@ func declared() []eventbus.Topic {
 		secretref.Topics(),
 		codereview.Topics(),
 		dns.Topics(),
+		githosts.Topics(),
 		gitprovider.Topics(),
 		topology.Topics(),
 		voice.Topics(),

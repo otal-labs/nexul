@@ -143,7 +143,8 @@ export type SaveProjectFormData = z.infer<typeof SaveProjectFormSchema>;
 export const AddProjectRepoFormSchema = z.object({
   owner: z.string().trim().min(1, "Owner is required"),
   name: z.string().trim().min(1, "Repo name is required"),
-  connectorId: z.string().trim().min(1, "Connector is required"),
+  // The connected git host it is on, "" for GitHub.
+  host: z.string(),
 });
 
 export type AddProjectRepoFormData = z.infer<typeof AddProjectRepoFormSchema>;

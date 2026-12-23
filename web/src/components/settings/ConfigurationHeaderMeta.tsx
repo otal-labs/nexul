@@ -1,6 +1,7 @@
 import { HeaderFacts } from "@/components/HeaderFacts";
 import type { SettingsSection } from "@/components/settings/SettingsNav";
 import { useFetchExports } from "@/hooks/ExportHooks";
+import { useFetchGitHosts } from "@/hooks/GitHostHooks";
 import { useFetchImports } from "@/hooks/ImportHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchInterviewTemplate } from "@/hooks/MemoryHooks";
@@ -41,6 +42,11 @@ const NotificationsMeta = () => {
   return <span className="tabular-nums">{destinations && count(destinations.length, "destination")}</span>;
 };
 
+const GitHostsMeta = () => {
+  const { data: hosts } = useFetchGitHosts();
+  return <span className="tabular-nums">{hosts && count(hosts.length, "host")}</span>;
+};
+
 const ImportMeta = () => {
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
   const { data: imports } = useFetchImports(workspaceId);
@@ -66,6 +72,7 @@ export const ConfigurationHeaderMeta = ({ section }: ConfigurationHeaderMetaProp
     {section === "import" && <ImportMeta />}
     {section === "rules" && <RulesMeta />}
     {section === "notifications" && <NotificationsMeta />}
+    {section === "git-hosts" && <GitHostsMeta />}
     {section === "export" && <ExportMeta />}
   </span>
 );
