@@ -13,6 +13,11 @@ const twMerge = extendTailwindMerge({
 
 export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
 
+// Ref callback for a page's section: a link that ends in its id lands on it, also when the section shows up after the page did.
+export const landOnHash = (el: HTMLElement | null) => {
+  if (el && window.location.hash === `#${el.id}`) el.scrollIntoView({ block: "start" });
+};
+
 // Ref callback for the highlighted option of a scrollable list: keeps it visible as the selection moves.
 export const keepInView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
 
