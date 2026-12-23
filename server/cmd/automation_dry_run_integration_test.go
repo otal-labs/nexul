@@ -95,7 +95,8 @@ func (d dryRunCast) report(t *testing.T, id, body string) int {
 // rowCounts is every table's rows but the audit log's: a person pressed the button, and that is recorded.
 func (d dryRunCast) rowCounts(t *testing.T) map[string]int {
 	t.Helper()
-	rows, err := d.db.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%' AND name NOT LIKE 'audit%'`)
+	rows, err := d.db.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%' AND name NOT LIKE 'audit%'
+		AND name <> 'processed_events'`) // the server's own loops go on handling what was there before
 	require.NoError(t, err)
 	var tables []string
 	for rows.Next() {

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
@@ -213,4 +214,32 @@ func TestImport_WritesAsAPersonsOwnSessionOnlyWhenOneStartedIt(t *testing.T) {
 			assert.Equal(t, []bool{tc.want}, desk.sessions)
 		})
 	}
+}
+
+// movesOn has an import go to its next state between a read and the change made of it.
+type movesOn struct {
+	*fakeRepo
+	left int
+}
+
+func (r *movesOn) Move(ctx context.Context, id string, from, to State, reason string, at time.Time, event func(*Import) eventbus.OutboxEvent) (*Import, bool, error) {
+	if to == StateCancelled && r.left > 0 {
+		r.left--
+		r.mu.Lock()
+		imp := r.imports[id]
+		imp.State = map[State]State{StateScanning: StateReady, StateReady: StateImporting}[imp.State]
+		r.imports[id] = imp
+		r.mu.Unlock()
+	}
+	return r.fakeRepo.Move(ctx, id, from, to, reason, at, event)
+}
+
+func TestCancel_AnImportThatMovesOnMeanwhile_EndsAllTheSame(t *testing.T) {
+	svc, repo := newTestService(fakeSource{})
+	imp, err := svc.Start(as(testOwner), Start{Source: "fake", ProjectID: testProject})
+	require.NoError(t, err)
+	svc.repo = &movesOn{repo, 2}
+	cancelled, err := svc.Cancel(as(testOwner), imp.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StateCancelled, cancelled.State)
 }

@@ -234,14 +234,11 @@ func (s *Service) Confirm(ctx context.Context, id string) (*Import, error) {
 
 // Cancel stops an import that has not ended; what it already wrote stays, and a re-run skips it.
 func (s *Service) Cancel(ctx context.Context, id string) (*Import, error) {
-	imp, err := s.Get(ctx, id)
-	if err != nil {
-		return nil, err
+	moved, err := s.cancel(ctx, id)
+	// It may have gone on to its next state since it was read, and is to end whichever it is in; there are only a few.
+	for tries := 0; errors.Is(err, apperrs.ErrConflict) && tries < 5; tries++ {
+		moved, err = s.cancel(ctx, id)
 	}
-	if imp.State.Final() {
-		return nil, fmt.Errorf("%w: import %s has already ended (%s)", apperrs.ErrInvalid, id, imp.State)
-	}
-	moved, err := s.move(ctx, imp, imp.State, StateCancelled, "")
 	if err != nil {
 		return nil, err
 	}
@@ -249,6 +246,17 @@ func (s *Service) Cancel(ctx context.Context, id string) (*Import, error) {
 		s.archiveUnfilled(ctx, moved)
 	}
 	return moved, nil
+}
+
+func (s *Service) cancel(ctx context.Context, id string) (*Import, error) {
+	imp, err := s.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if imp.State.Final() {
+		return nil, fmt.Errorf("%w: import %s has already ended (%s)", apperrs.ErrInvalid, id, imp.State)
+	}
+	return s.move(ctx, imp, imp.State, StateCancelled, "")
 }
 
 // move changes imp's state from from to to, leaving its counts and report as stored, or says the import moved on
