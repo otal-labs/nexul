@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import { InterviewChecklistFeed } from "@/components/memory/InterviewChecklistFe
 import { buildSections, type InterviewAnswer } from "@/models/InterviewAnswer";
 import type { InterviewDraft, InterviewSource } from "@/models/InterviewSource";
 import type { InterviewQuestion } from "@/models/InterviewTemplate";
+import { useChatDraftStore } from "@/stores/chatDraftStore";
 import { makeTrail } from "@/test/makeTrail";
 
 vi.mock("@/hooks/useActionState", async () => (await import("@/test/liveActions")).liveActions);
@@ -46,6 +47,7 @@ const renderFeed = (answers: InterviewAnswer[], drafts: InterviewDraft[], asked 
   );
 
 beforeEach(() => {
+  useChatDraftStore.setState({ drafts: {} });
   mocks.get.mockReset().mockResolvedValue({ data: [] });
   mocks.put.mockReset().mockImplementation((_url: string, body: object) => Promise.resolve({ data: { ...body, id: "a-new", answered_at: "" } }));
   mocks.delete.mockReset().mockResolvedValue({ data: undefined });
@@ -68,6 +70,25 @@ describe("InterviewChecklistFeed on a run's live follow-ups", () => {
     if (box) expect(await screen.findByRole("textbox")).toBeInTheDocument();
     if (!box) expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryAllByText(/^Pick an option\. To type an answer of your own, ask whoever started/)).toHaveLength(box ? 0 : 1);
+  });
+});
+
+describe("an answer half typed", () => {
+  const asked: InterviewQuestion[] = [{ text: "What is this project?", hint: "", multi_select: false, options: [] }];
+  const field = () => screen.getByRole("textbox", { name: "Your answer" });
+
+  it("is there again after another page, and gone once it is saved", async () => {
+    const user = userEvent.setup();
+    const first = renderFeed([], [], asked);
+    await user.type(field(), "A shoe shop");
+    first.unmount();
+
+    const back = renderFeed([], [], asked);
+    expect(field()).toHaveValue("A shoe shop");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(mocks.put).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ text: "A shoe shop" }));
+    await waitFor(() => expect(useChatDraftStore.getState().drafts).toEqual({}));
+    back.unmount();
   });
 });
 

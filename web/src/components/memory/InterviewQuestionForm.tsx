@@ -1,7 +1,10 @@
+import { useMemo } from "react";
+
 import { InterviewDraftFrom } from "@/components/memory/InterviewDraftFrom";
 import { QuestionForm } from "@/components/questions/QuestionForm";
 import { useSaveInterviewAnswer } from "@/hooks/MemoryHooks";
 import { recommendedDraft, SKIPPED_ANSWER, type InterviewRow } from "@/models/InterviewAnswer";
+import { useChatDraftStore } from "@/stores/chatDraftStore";
 import type { AnswerValue } from "@nexul/client-core/question";
 
 interface InterviewQuestionFormProps {
@@ -24,8 +27,15 @@ export const InterviewQuestionForm = ({ row, projectId, progress, prevKey, nextK
   const save = useSaveInterviewAnswer();
   const proposed = row.draft?.state === "open" ? row.draft.value : undefined;
 
+  // An answer can take a while to write, so it waits with the chat's unsent messages while its page is left.
+  const draftKey = `answer:${projectId}:${row.round}:${row.item.text}`;
+  const kept = useChatDraftStore((s) => s.drafts[draftKey]);
+  const setKept = useChatDraftStore((s) => s.setDraft);
+  const edited = useMemo(() => (kept ? (JSON.parse(kept) as AnswerValue) : undefined), [kept]);
+
   const submit = (value: AnswerValue | null) => {
     if (onAnswer) {
+      setKept(draftKey, "");
       onMove(onAnswer(value ?? { text: SKIPPED_ANSWER }));
       return;
     }
@@ -37,12 +47,19 @@ export const InterviewQuestionForm = ({ row, projectId, progress, prevKey, nextK
       text: value?.text ?? "",
       skip: value === null,
     };
-    save.mutate(input, { onSuccess: () => onMove(nextKey) });
+    save.mutate(input, {
+      onSuccess: () => {
+        setKept(draftKey, "");
+        onMove(nextKey);
+      },
+    });
   };
 
   return (
     <QuestionForm
       row={row}
+      edited={edited}
+      onEdited={(value) => setKept(draftKey, JSON.stringify(value))}
       progress={progress}
       whyLabel="Why I'm asking:"
       initialDraft={proposed ?? recommendedDraft(row.item)}
