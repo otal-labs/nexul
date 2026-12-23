@@ -337,13 +337,11 @@ func (s *Service) SendPages(ctx context.Context) (time.Duration, error) {
 		return pageIdle, nil
 	}
 	now := s.now().UTC()
-	wait, err := s.endOffers(ctx, now)
-	if err != nil {
-		return 0, err
-	}
+	// A request that can't be ended must not keep anyone from being paged, so its error waits until the pages are out.
+	wait, offersErr := s.endOffers(ctx, now)
 	open, err := s.onCall.Pageable(ctx, maxPages, now.Add(-AckSilence))
 	if err != nil {
-		return 0, err
+		return 0, errors.Join(err, offersErr)
 	}
 	for len(open) > 0 {
 		n := slices.IndexFunc(open, func(o PageableOutage) bool { return o.StackID != open[0].StackID })
@@ -352,11 +350,11 @@ func (s *Service) SendPages(ctx context.Context) (time.Duration, error) {
 		}
 		next, err := s.pageStack(ctx, open[:n], now)
 		if err != nil {
-			return 0, err
+			return 0, errors.Join(err, offersErr)
 		}
 		wait, open = min(wait, next), open[n:]
 	}
-	return wait, nil
+	return wait, offersErr
 }
 
 // pageStack sends stack's page when it is due and returns how long until its next one.
