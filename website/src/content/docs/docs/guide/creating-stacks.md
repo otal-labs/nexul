@@ -163,7 +163,7 @@ An agent moves one with `stack_update` and `machine`; the web app has no control
 
 - When the runner of the old machine isn't connected, it happens once it is, unless the stack has moved back by then.
 - While visitors still reach the old copy, it goes on running, and the log names the hostnames: the stack's own through a gateway on the old machine, another stack's that points at one of its containers, or a tunnel's own hostname that does. A gateway can't reach a container on another machine. Expose the stack through a gateway on the new machine and remove the old route; the next deploy then stops the old copy. A stack that is a gateway itself stays up on the old machine until you delete that gateway.
-- Nexul can't see a route it didn't make, such as a proxy you run by hand or a DNS record to a port on the old machine. Move those before you deploy: they go dark when the old copy stops.
+- Nexul can't see a route it didn't make, such as a proxy you run by hand a DNS record to a port on the old machine, or a tunnel that calls the machine by another name than its name in Nexul. Move those before you deploy: they go dark when the old copy stops.
 - Only containers that show Nexul started them for this stack are stopped. Others of its name go on running, and the log names them: ones you imported and never deployed there, a project you run by hand, and all of them if you changed the machine's stack folder since.
 - A service with `restart: always` in its compose file starts again when Docker does, after a reboot for example. Remove its container by hand.
 

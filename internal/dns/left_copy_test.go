@@ -47,8 +47,9 @@ func TestServedOn(t *testing.T) {
 		"a tunnel to a port the stack opens on the machine": {
 			tunnels: []Tunnel{
 				{ID: "t-1", Hostname: "a", Service: "http://localhost:3000"}, {ID: "t-2", Hostname: "b", Service: "http://10.0.0.7"}, {ID: "t-3", Hostname: "c", Service: "http://localhost:8080"}, {ID: "t-4", Hostname: "d", Service: "http://api:3000"},
+				{ID: "t-5", Hostname: "e", Service: "http://Old:3000"}, {ID: "t-6", Hostname: "f", Service: "http://old.example.com:3000"}, {ID: "t-7", Hostname: "g", Service: "http://new.example.com:3000"},
 			},
-			want: []string{"a", "b"},
+			want: []string{"a", "b", "e", "f"},
 		},
 		"a tunnel whose connector is the stack": {tunnels: []Tunnel{{ID: "t-1", Hostname: "a", Service: "http://api:3000", AgentServiceID: "shop"}}, want: []string{"a"}},
 		"a deleted stack, of which only the slug is known": {

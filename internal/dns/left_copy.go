@@ -38,14 +38,19 @@ func (l LeftContainers) named(host string) bool {
 	})
 }
 
-// origin reports whether a tunnel's origin is one of the containers: by a name, or by a port one of them opens on the machine.
-func (l LeftContainers) origin(service string) bool {
+// origin reports whether a tunnel's origin is one of the containers: by a name, or by a port one of them opens on machine,
+// which an origin may call by its name, alone or with a domain behind it.
+func (l LeftContainers) origin(service, machine string) bool {
 	host := serviceHost(service)
 	if l.named(host) || slices.Contains(l.Services, host) {
 		return true
 	}
 	u, err := url.Parse(service)
-	if err != nil || host != "localhost" && host != "host.docker.internal" && net.ParseIP(host) == nil {
+	if err != nil {
+		return false
+	}
+	short, _, _ := strings.Cut(host, ".")
+	if host != "localhost" && host != "host.docker.internal" && net.ParseIP(host) == nil && !strings.EqualFold(host, machine) && !strings.EqualFold(short, machine) {
 		return false
 	}
 	return slices.Contains(l.HostPorts, cmp.Or(u.Port(), map[string]string{"http": "80", "https": "443"}[u.Scheme]))
@@ -106,7 +111,7 @@ func (s *Service) tunnelsServedOn(ctx context.Context, machine string, gateways 
 	var out []string
 	here := gatewaysOn(gateways, machine)
 	for _, t := range tunnels {
-		if t.Hostname == "" || !left.origin(t.Service) && !left.runs(t, here) {
+		if t.Hostname == "" || !left.origin(t.Service, machine) && !left.runs(t, here) {
 			continue
 		}
 		there, err := s.tunnelRunsOn(ctx, t, machine, gateways, left)
