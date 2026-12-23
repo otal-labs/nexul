@@ -419,13 +419,6 @@ func newReadOnlyService(repo *fakeRepo) *Service {
 	return s
 }
 
-// newScriptedService wires a checker whose Can result is driven by the test.
-func newScriptedService(repo *fakeRepo, can bool, grantErr error) *Service {
-	s := NewService(repo, fakeAccess{can: can, grant: grantErr}, nil)
-	s.now = func() time.Time { return fixedNow }
-	return s
-}
-
 // sessionCtx is testCtx on a person's own browser session, which deleting for good takes.
 func sessionCtx() context.Context {
 	return identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true})
@@ -442,7 +435,6 @@ type fakeAccess struct {
 	// allow, when set, grants exactly these actions and overrides can.
 	allow      []permissions.Action
 	canErr     error
-	grant      error
 	projectErr error
 	// projectAllow, when set, makes RequireProject pass only for membership and these actions.
 	projectAllow []permissions.Action
@@ -478,10 +470,6 @@ func (f fakeAccess) CanBeforeTrash(ctx context.Context, userID, docID string, ac
 
 func (f fakeAccess) RefuseDoc(context.Context, string, string, permissions.Action) error {
 	return apperrs.ErrForbidden
-}
-
-func (f fakeAccess) GrantCreator(_ context.Context, _, _ string) error {
-	return f.grant
 }
 
 // fakeProjects are the projects the docs tests file docs in.
@@ -743,13 +731,6 @@ func TestService_Refusals_ChangeNothing(t *testing.T) {
 			require.ErrorIs(t, tt.call(s, created.ID), tt.want)
 		})
 	}
-}
-
-func TestCreate_GrantErrorFails(t *testing.T) {
-	repo := newFakeRepo()
-	s := newScriptedService(repo, true, errors.New("grant failed"))
-	_, err := s.Create(testCtx(), "project-1", "title", "body")
-	require.Error(t, err)
 }
 
 func TestEnforcement_Deny(t *testing.T) {

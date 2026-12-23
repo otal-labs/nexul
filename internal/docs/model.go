@@ -24,6 +24,8 @@ type Doc struct {
 	Snippet string `json:"-"`
 	// Settler is the person a create or save opens the doc's settle window for; empty leaves the window as it is.
 	Settler string `json:"-"`
+	// CreatorHolds is the rule on the doc its creator gets as it is created, written with it; empty on every read.
+	CreatorHolds []permissions.Action `json:"-"`
 	// Via is how a create came, recorded on its first version; see viaOf.
 	Via string `json:"-"`
 	// RestoredFrom is the version number a restore copied this save from; zero for any other save.

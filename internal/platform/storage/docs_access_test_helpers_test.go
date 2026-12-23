@@ -24,10 +24,6 @@ func (allowAll) CanDocs(_ context.Context, _, _ string, docIDs []string, _ permi
 	return out
 }
 
-func (allowAll) GrantCreator(context.Context, string, string) error {
-	return nil
-}
-
 func (allowAll) RefuseDoc(context.Context, string, string, permissions.Action) error {
 	return apperrs.ErrForbidden
 }

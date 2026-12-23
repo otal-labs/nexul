@@ -701,37 +701,11 @@ func TestWorkspacePermissions(t *testing.T) {
 	})
 }
 
-func TestGrantCreator(t *testing.T) {
-	t.Run("grants the full mask", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newService(repo, newFakeUsers())
-		require.NoError(t, s.GrantCreator(context.Background(), "doc-1", "creator"))
-		ow, err := repo.Get(context.Background(), resourceTypeDoc, "doc-1", "creator")
-		require.NoError(t, err)
-		assert.Equal(t, permissions.CreatorGrant, ow.Allow)
-		assert.Equal(t, permissions.Set(nil), ow.Deny)
-	})
-	t.Run("missing ids are invalid", func(t *testing.T) {
-		s := newService(newFakeRepo(), newFakeUsers())
-		err := s.GrantCreator(context.Background(), "", "creator")
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-		err = s.GrantCreator(context.Background(), "doc-1", "")
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
-	t.Run("repo error propagates", func(t *testing.T) {
-		repo := newFakeRepo()
-		repo.setErr = errors.New("db down")
-		s := newService(repo, newFakeUsers())
-		err := s.GrantCreator(context.Background(), "doc-1", "creator")
-		assert.ErrorIs(t, err, repo.setErr)
-	})
-}
-
 func TestDeleteByDoc(t *testing.T) {
 	t.Run("removes every overwrite on the doc", func(t *testing.T) {
 		repo := newFakeRepo()
 		s := newService(repo, newFakeUsers())
-		require.NoError(t, s.GrantCreator(context.Background(), "doc-1", "creator"))
+		require.NoError(t, repo.Set(context.Background(), resourceTypeDoc, "doc-1", "creator", permissions.CreatorGrant, nil))
 		require.NoError(t, s.DeleteByDoc(context.Background(), "doc-1"))
 		_, err := repo.Get(context.Background(), resourceTypeDoc, "doc-1", "creator")
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
