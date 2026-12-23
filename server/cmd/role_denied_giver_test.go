@@ -85,13 +85,16 @@ func TestRoles_AMachineTheGiverCannotSee_CountsOnlyByItsDeny(t *testing.T) {
 			t.Parallel()
 			f := newPermFixture(t)
 			ctx, now := t.Context(), time.Now()
-			require.NoError(t, f.store.Roles.Create(ctx, &roles.Role{ID: "role-ops", WorkspaceID: wsDefault, Name: "Ops", Permissions: grant("members:write", "machines:deploy"), CreatedAt: now, UpdatedAt: now}))
+			for _, r := range []*roles.Role{{ID: "role-ops", Name: "Ops", Permissions: grant("members:write", "machines:deploy")}, {ID: "role-devops", Name: "DevOps", Permissions: grant("machines:deploy")}} {
+				r.WorkspaceID, r.CreatedAt, r.UpdatedAt = wsDefault, now, now
+				require.NoError(t, f.store.Roles.Create(ctx, r))
+			}
 			withMachineM1(t, f)
 			s := f.svc.tenancySvc
 			require.NoError(t, s.UpdateMemberRoles(as(uOwner), uOwner, wsDefault, uManager, []string{"role-ops"}, nil))
 			require.NoError(t, f.svc.accessSvc.SetRules(as(uOwner), uOwner, "machine", []string{machineM1}, access.Targets{RoleIDs: []string{"role-ops"}}, []permissions.Action{tc.action}, tc.state))
 
-			err := s.UpdateMemberRoles(as(uManager), uManager, wsDefault, uPlain, []string{"role-ops"}, nil)
+			err := s.UpdateMemberRoles(as(uManager), uManager, wsDefault, uPlain, []string{"role-devops"}, nil)
 			if !tc.refused {
 				require.NoError(t, err)
 				return
