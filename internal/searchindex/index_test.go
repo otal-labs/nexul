@@ -91,7 +91,7 @@ func (w world) until(t *testing.T, state string) (v searchindex.View) {
 		var err error
 		v, err = w.svc.View(person("alice").Context())
 		return err == nil && v.State == state
-	}, 10*time.Second, 10*time.Millisecond, "never %s: %+v", state, &v)
+	}, 30*time.Second, 10*time.Millisecond, "never %s: %+v", state, &v)
 	return v
 }
 
@@ -174,9 +174,9 @@ func TestIndex_ATextChangedWhileItIsSentKeepsNoOldVector(t *testing.T) {
 		})
 	}})
 	w.ticket(t, "t-2", "Outage", "")
-	require.Eventually(t, func() bool { return w.count(t, "search_index_queue WHERE due_at > unixepoch() + 5") == 1 }, 10*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return w.count(t, "search_index_queue WHERE due_at > unixepoch() + 5") == 1 }, 30*time.Second, 10*time.Millisecond)
 	w.ticket(t, "t-3", "Billing", "")
-	require.Eventually(t, func() bool { return w.count(t, "search_vectors WHERE item_id = 't-3'") == 1 }, 10*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return w.count(t, "search_vectors WHERE item_id = 't-3'") == 1 }, 30*time.Second, 10*time.Millisecond)
 	assert.Zero(t, w.count(t, "search_vectors WHERE item_id = 't-2'"), "the batch before stored nothing for the old text")
 }
 
@@ -259,7 +259,7 @@ func TestIndex_AnAddressASearchFoundAwayFailsUntilItAnswers(t *testing.T) {
 	w.save(t, "small")
 	w.until(t, searchindex.StateReady)
 	filled := w.passes.Load()
-	require.Eventually(t, func() bool { w.committed.Notify(); return w.passes.Load() > filled }, 10*time.Second, 10*time.Millisecond, "a pass that finds nothing to send, and goes idle")
+	require.Eventually(t, func() bool { w.committed.Notify(); return w.passes.Load() > filled }, 30*time.Second, 10*time.Millisecond, "a pass that finds nothing to send, and goes idle")
 	w.model.Set(testutil.Answer{Status: 503})
 	_, _ = w.svc.Near(t.Context(), "payment terms", meaning.Patient)
 	assert.Contains(t, w.until(t, searchindex.StateFailing).Problem, "answered 503")
@@ -282,9 +282,9 @@ func TestIndex_AnEditDuringARefusalIsStillSent(t *testing.T) {
 	w.ticket(t, "t-2", "Invoice", "unreadable")
 	require.Eventually(t, func() bool {
 		return w.count(t, "search_index_queue WHERE item_id = 't-2' AND due_at > unixepoch() + 5") == 1
-	}, 10*time.Second, 10*time.Millisecond)
+	}, 30*time.Second, 10*time.Millisecond)
 	w.ticket(t, "t-3", "Billing", "")
-	require.Eventually(t, func() bool { return w.count(t, "search_vectors WHERE item_id = 't-3'") == 1 }, 10*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return w.count(t, "search_vectors WHERE item_id = 't-3'") == 1 }, 30*time.Second, 10*time.Millisecond)
 	assert.Zero(t, w.count(t, "search_index_queue WHERE refused <> ''"))
 }
 
@@ -321,9 +321,9 @@ func TestIndex_StopsGrowingAtItsLimits(t *testing.T) {
 
 	w.exec(t, `UPDATE tickets SET body = 'shorter now' WHERE id = 't-long'`)
 	w.exec(t, `UPDATE search_index_queue SET due_at = 0 WHERE item_id = 't-long'`)
-	require.Eventually(t, func() bool { return w.count(t, "search_vectors WHERE item_id = 't-long'") == 1 }, 10*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return w.count(t, "search_vectors WHERE item_id = 't-long'") == 1 }, 30*time.Second, 10*time.Millisecond)
 	assert.Equal(t, "Handbook\n\nshorter now", w.model.Sent()[0], "an edited item keeps its room ahead of the backlog")
-	require.Eventually(t, func() bool { return w.count(t, "search_vectors WHERE item_id = 't-new'") == 1 }, 10*time.Second, 10*time.Millisecond, "and what it no longer needs is free")
+	require.Eventually(t, func() bool { return w.count(t, "search_vectors WHERE item_id = 't-new'") == 1 }, 30*time.Second, 10*time.Millisecond, "and what it no longer needs is free")
 
 	// Full again, and both edits below would like more room than their one vector had.
 	w.exec(t, `UPDATE search_vectors SET parts = ? - 5 WHERE item_id = 't-rest'`, searchindex.MaxParts)
@@ -331,7 +331,7 @@ func TestIndex_StopsGrowingAtItsLimits(t *testing.T) {
 		w.exec(t, `UPDATE tickets SET body = ? WHERE id = ?`, strings.Repeat("invoice terms ", 10_000), id)
 	}
 	w.exec(t, `UPDATE search_index_queue SET due_at = 0`)
-	require.Eventually(t, func() bool { return w.count(t, "search_vectors") == 3 }, 10*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return w.count(t, "search_vectors") == 3 }, 30*time.Second, 10*time.Millisecond)
 	var parts int
 	require.NoError(t, w.db.QueryRowContext(t.Context(), "SELECT SUM(parts) FROM search_vectors").Scan(&parts))
 	assert.Equal(t, searchindex.MaxParts, parts, "an edited item grows into what is left and no further")

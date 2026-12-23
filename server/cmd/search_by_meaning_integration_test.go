@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/mentions"
-	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/searchindex/testutil"
 )
 
@@ -34,7 +33,6 @@ func TestIntegration_SearchByMeaning_ShowsOnlyWhatTheAskerMayOpen(t *testing.T) 
 	assert.Empty(t, model.Sent())
 	rec = callAPI(t, c.h, http.MethodPut, "/api/instance/search-index", owner, setting)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	go c.svc.searchIndexSvc.Run(t.Context(), c.store.CommitsTo(storage.SearchIndexWrites...).Next)
 	require.Eventually(t, func() bool {
 		return strings.Contains(callAPI(t, c.h, http.MethodGet, "/api/instance/search-index", owner, "").Body.String(), `"state":"ready"`)
 	}, 20*time.Second, 50*time.Millisecond)
