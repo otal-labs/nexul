@@ -720,9 +720,10 @@ func (q *Queries) ListWorkspaceIDsForUser(ctx context.Context, userID string) ([
 
 const listWorkspaceInvitesByLogin = `-- name: ListWorkspaceInvitesByLogin :many
 SELECT workspace_id, login, role_id, invited_by, created_at
-FROM workspace_invites WHERE login = ? ORDER BY created_at, workspace_id
+FROM workspace_invites i WHERE i.login = ? AND EXISTS (SELECT 1 FROM users u WHERE u.id = i.invited_by AND u.account_status = 'active') ORDER BY created_at, workspace_id
 `
 
+// Those of an active sender: what a role holds says nothing of whether its person's account is still open.
 func (q *Queries) ListWorkspaceInvitesByLogin(ctx context.Context, login string) ([]WorkspaceInvite, error) {
 	rows, err := q.db.QueryContext(ctx, listWorkspaceInvitesByLogin, login)
 	if err != nil {
