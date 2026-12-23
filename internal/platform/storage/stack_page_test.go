@@ -20,6 +20,7 @@ func TestStackPage_RunbooksAreReadFromTheLinks(t *testing.T) {
 	} {
 		plan := queryPlan(t, s.db, query, "[]")
 		assert.Contains(t, plan, "SEARCH d USING INDEX sqlite_autoindex_docs_1 (id=?)", name)
+		assert.NotContains(t, plan, "(doc_id=?", name+" starts from the links, not from the docs the caller may open")
 	}
 }
 
