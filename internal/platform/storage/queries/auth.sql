@@ -64,6 +64,11 @@ DELETE FROM workspace_members WHERE user_id = ?;
 -- name: DeleteAccountOverwrites :exec
 DELETE FROM permission_overwrites WHERE user_id = ?;
 
+-- name: DeleteAccountPrivateChannels :exec
+-- DeleteMemberPrivateChannels in every workspace.
+DELETE FROM conversation_participants WHERE conversation_participants.user_id = sqlc.arg(user_id)
+  AND conversation_id IN (SELECT c.id FROM conversations c WHERE c.private = 1 AND c.kind IN ('channel', 'voice_channel'));
+
 -- name: RevokeAccountPATs :exec
 UPDATE personal_access_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL;
 
