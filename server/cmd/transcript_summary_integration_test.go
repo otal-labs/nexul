@@ -27,7 +27,7 @@ func TestIntegration_ACallsSummaryIsATurnThatReachesNothing(t *testing.T) {
 	var held [][]string
 	var toolsets []mcptool.Toolset
 	var taken []string
-	hang := false
+	var stopOnceStarted func()
 	var f permFixture
 	client := &harnesstest.Client{
 		ListProvidersFn: func(context.Context, harness.Session) ([]harness.Provider, error) {
@@ -45,7 +45,10 @@ func TestIntegration_ACallsSummaryIsATurnThatReachesNothing(t *testing.T) {
 		StartTurnFn: func(_ context.Context, target harness.Target, _ string, _ harness.TurnPrompts) (harness.StartResult, error) {
 			target.Opening("session-1")
 			updates := make(chan harness.Update, 3)
-			if !hang {
+			if stopOnceStarted != nil {
+				stopOnceStarted()
+			}
+			if stopOnceStarted == nil {
 				updates <- harness.Update{Snapshot: &harness.Snapshot{MessageID: "m-1", Text: "Reading."}}
 				updates <- harness.Update{Snapshot: &harness.Snapshot{MessageID: "m-2", Text: "### Decisions\nShip Friday"}}
 				updates <- harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}}
@@ -77,10 +80,9 @@ func TestIntegration_ACallsSummaryIsATurnThatReachesNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, trails)
 
-	hang = true
 	stopped := errors.New("stopped")
 	turn, stop := context.WithCancelCause(ctx)
-	time.AfterFunc(50*time.Millisecond, func() { stop(stopped) })
+	stopOnceStarted = func() { stop(stopped) }
 	_, err = svc.RunText(turn, uOwner, wsDefault, "", "Call summary", "Summarise.")
 	require.ErrorIs(t, err, stopped)
 	assert.Equal(t, []string{"session-1"}, taken)
