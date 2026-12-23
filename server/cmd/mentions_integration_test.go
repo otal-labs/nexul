@@ -52,7 +52,7 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-locked", ProjectID: pGeneral, Title: "Secret vault", Body: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`, Version: 1, CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 	require.NoError(t, s.Access.Set(ctx, "doc", "d-open", "u-alice", permissions.SetOf(permissions.DocsRead), nil))
 
-	ticket := &tickets.Ticket{ID: "tk-1", ProjectID: "project-general", Title: "Fix the bug", Body: "body", Status: tickets.StatusOpen, TypeID: "ticket-type-task", Developer: "onik97", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	ticket := &tickets.Ticket{ID: "tk-1", ProjectID: "project-general", Title: "Fix the bug", Body: "body", Status: tickets.StatusOpen, TypeID: "ticket-type-task", Developer: "oscar97", CreatedAt: time.Now(), UpdatedAt: time.Now()}
 	require.NoError(t, s.Tickets.Create(ctx, ticket))
 	require.NoError(t, s.Tickets.UpdateStatus(ctx, ticket.ID, tickets.StatusOpen, nil, nil))
 
@@ -91,7 +91,7 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 		assert.Equal(t, "", chips[0].ProjectPrefix)
 		assert.Equal(t, 1, chips[0].ProjectNumber)
 		assert.Equal(t, "task", chips[0].TypeLabel)
-		assert.Equal(t, "onik97", chips[0].DeveloperLabel)
+		assert.Equal(t, "oscar97", chips[0].DeveloperLabel)
 		assert.Equal(t, "", chips[0].DueLabel, "no due-date concept exists yet (ticket 05 flagged decision)")
 
 		assert.Equal(t, "Architecture notes", chips[1].Title)
@@ -179,16 +179,16 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 	})
 }
 
-// seedMentionPeople makes onik (writes docs and tickets), norwooddev (reads them), and sam ("Nora Stone", reads
+// seedMentionPeople makes oscar (writes docs and tickets), norwooddev (reads them), and sam ("Nora Stone", reads
 // neither) members of the default workspace, and noroutsider an account outside it.
 func seedMentionPeople(t *testing.T, store *storage.Store) {
 	t.Helper()
 	ctx := context.Background()
-	for id, login := range map[string]string{"u-onik": "onik", "u-nor": "norwooddev", "u-sam": "sam", "u-out": "noroutsider"} {
+	for id, login := range map[string]string{"u-oscar": "oscar", "u-nor": "norwooddev", "u-sam": "sam", "u-out": "noroutsider"} {
 		_, _, err := store.Users.UpsertUser(ctx, &auth.Identity{UserID: id, Provider: auth.ProviderGitHub, ProviderUserID: id, Login: login})
 		require.NoError(t, err)
 	}
-	for id, name := range map[string]string{"u-sam": "Nora Stone", "u-onik": "Onik"} {
+	for id, name := range map[string]string{"u-sam": "Nora Stone", "u-oscar": "Oscar"} {
 		require.NoError(t, store.Users.SetProfileOverride(ctx, id, &name, nil))
 	}
 	now := time.Now()
@@ -201,7 +201,7 @@ func seedMentionPeople(t *testing.T, store *storage.Store) {
 		require.NoError(t, store.Roles.Create(ctx, r))
 		require.NoError(t, store.Access.SetRole(ctx, "project", pGeneral, r.ID, grant(string(permissions.ProjectsOpen)), nil))
 	}
-	for user, role := range map[string]string{"u-onik": "role-writer", "u-nor": "role-reader", "u-sam": "role-member"} {
+	for user, role := range map[string]string{"u-oscar": "role-writer", "u-nor": "role-reader", "u-sam": "role-member"} {
 		require.NoError(t, store.WorkspaceMembers.AddMember(ctx, &tenancy.Member{UserID: user, WorkspaceID: "workspace-default", RoleID: role, CreatedAt: now}))
 	}
 }
@@ -217,7 +217,7 @@ func TestMentionSearch_FindsWorkspacePeople(t *testing.T) {
 	for _, workspaceID := range []string{"", "workspace-default"} {
 		t.Run("workspace "+workspaceID, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/api/mentions/search?q=nor&limit=8&workspace_id="+workspaceID, nil)
-			req = req.WithContext(identity.WithActor(req.Context(), identity.Actor{ID: "u-onik"}))
+			req = req.WithContext(identity.WithActor(req.Context(), identity.Actor{ID: "u-oscar"}))
 			rec := httptest.NewRecorder()
 			routes.ServeHTTP(rec, req)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -287,18 +287,18 @@ func TestPersonMentions_NotifyOnceAndOnlyReaders(t *testing.T) {
 	t.Parallel()
 	svc, store := newWired(t)
 	seedMentionPeople(t, store)
-	onik := as("u-onik")
+	oscar := as("u-oscar")
 
 	t.Run("doc", func(t *testing.T) {
-		doc, err := svc.docsSvc.Create(onik, "project-general", "Launch plan", personMentionBody("u-nor", "u-onik"))
+		doc, err := svc.docsSvc.Create(oscar, "project-general", "Launch plan", personMentionBody("u-nor", "u-oscar"))
 		require.NoError(t, err)
 		deliverNotifications(t, svc, store)
-		assert.Equal(t, []string{"Onik mentioned you in Launch plan"}, inbox(t, svc, "u-nor", workspace.KindDocMentioned))
-		assert.Empty(t, inbox(t, svc, "u-onik", workspace.KindDocMentioned), "a self-mention notifies nobody")
+		assert.Equal(t, []string{"Oscar mentioned you in Launch plan"}, inbox(t, svc, "u-nor", workspace.KindDocMentioned))
+		assert.Empty(t, inbox(t, svc, "u-oscar", workspace.KindDocMentioned), "a self-mention notifies nobody")
 		// Read, so the inbox's collapse of repeated unread rows cannot hide a second mention.
 		require.NoError(t, svc.notifSvc.MarkAllRead(context.Background(), "u-nor", ""))
 
-		_, err = svc.docsSvc.Update(onik, doc.ID, "Launch plan", personMentionBody("u-nor", "u-onik", "u-sam", "u-out"))
+		_, err = svc.docsSvc.Update(oscar, doc.ID, "Launch plan", personMentionBody("u-nor", "u-oscar", "u-sam", "u-out"))
 		require.NoError(t, err)
 		deliverNotifications(t, svc, store)
 		assert.Len(t, inbox(t, svc, "u-nor", workspace.KindDocMentioned), 1, "re-saving an existing mention does not notify again")
@@ -307,14 +307,14 @@ func TestPersonMentions_NotifyOnceAndOnlyReaders(t *testing.T) {
 	})
 
 	t.Run("ticket", func(t *testing.T) {
-		ticket, err := svc.ticketsSvc.Create(onik, "project-general", "Fix login", "", "", "")
+		ticket, err := svc.ticketsSvc.Create(oscar, "project-general", "Fix login", "", "", "")
 		require.NoError(t, err)
 		for range 2 {
-			_, err = svc.ticketsSvc.UpdateTicket(onik, ticket.ID, "Fix login", personMentionBody("u-nor"))
+			_, err = svc.ticketsSvc.UpdateTicket(oscar, ticket.ID, "Fix login", personMentionBody("u-nor"))
 			require.NoError(t, err)
 			deliverNotifications(t, svc, store)
 			require.NoError(t, svc.notifSvc.MarkAllRead(context.Background(), "u-nor", ""))
 		}
-		assert.Equal(t, []string{"Onik mentioned you in Fix login"}, inbox(t, svc, "u-nor", workspace.KindTicketMentioned))
+		assert.Equal(t, []string{"Oscar mentioned you in Fix login"}, inbox(t, svc, "u-nor", workspace.KindTicketMentioned))
 	})
 }

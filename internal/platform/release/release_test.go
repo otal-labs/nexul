@@ -360,7 +360,7 @@ func TestRelease_Notes(t *testing.T) {
 		body string
 		want []string
 	}{
-		{"generated notes", "## What's Changed\n* Fix the board by @Onik97 in https://github.com/otal-labs/nexul/pull/99\n* Add a thing by @b in https://x/pull/1\n\n\n**Full Changelog**: https://x/compare/a...b", []string{"Fix the board", "Add a thing"}},
+		{"generated notes", "## What's Changed\n* Fix the board by @Oscar in https://github.com/otal-labs/nexul/pull/99\n* Add a thing by @b in https://x/pull/1\n\n\n**Full Changelog**: https://x/compare/a...b", []string{"Fix the board", "Add a thing"}},
 		{"dash bullets without author", "- Plain line\r\n- Another", []string{"Plain line", "Another"}},
 		{"no bullets", "Just prose", nil},
 		{"empty", "", nil},

@@ -71,7 +71,7 @@ const ticket = (
   doc_id: "",
   developer,
   tester: "",
-  reporter: { kind: "user", login: "onik97" },
+  reporter: { kind: "user", login: "oscar" },
   created_at: "2026-08-02T12:00:00Z",
   updated_at: "2026-08-02T12:00:00Z",
   labels: [],
@@ -112,7 +112,7 @@ const mockGet = (
 ) => {
   vi.mocked(api.get).mockImplementation(async (url: string) => {
     if (url === "/api/projects") return { data: projectList };
-    if (url === "/api/auth/me") return { data: { user: { login: "onik97" } } };
+    if (url === "/api/auth/me") return { data: { user: { login: "oscar" } } };
     if (url === "/api/workspaces/ws-1/me") return { data: { role_name: "Owner", permissions: ["projects:create", "projects:write", "stacks:write", "deploys:write", "tickets:write"] } };
     const projectMatch = /^\/api\/projects\/([^/]+)$/.exec(url);
     if (projectMatch) return { data: projectList.find((p) => p.id === projectMatch[1]) };

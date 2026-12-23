@@ -22,8 +22,8 @@ vi.mock("@/api/client", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const repos: RepoRef[] = [
-  { owner: "onik97", name: "nexul", full_name: "onik97/nexul", connector_id: "github", role: "app" },
-  { owner: "onik97", name: "nexul-e2e", full_name: "onik97/nexul-e2e", connector_id: "github", role: "tests" },
+  { owner: "oscar", name: "nexul", full_name: "oscar/nexul", connector_id: "github", role: "app" },
+  { owner: "oscar", name: "nexul-e2e", full_name: "oscar/nexul-e2e", connector_id: "github", role: "tests" },
 ];
 
 let syncs: IssueSync[] = [];
@@ -64,7 +64,7 @@ describe("ProjectRepos", () => {
     vi.mocked(api.post).mockResolvedValue({ data: undefined });
     renderRepos();
 
-    expect(await screen.findByText("onik97/nexul")).toBeInTheDocument();
+    expect(await screen.findByText("oscar/nexul")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Add repo" }));
     await user.type(screen.getByLabelText("Repository owner"), "acme");
@@ -102,29 +102,29 @@ describe("ProjectRepos", () => {
 
   it("turns a GitHub repository's issue sync on from its row", async () => {
     const user = userEvent.setup();
-    const on: IssueSync = { project_id: "p-1", owner: "onik97", repo: "nexul", label: "nexul", mode: "label", enabled: true };
+    const on: IssueSync = { project_id: "p-1", owner: "oscar", repo: "nexul", label: "nexul", mode: "label", enabled: true };
     vi.mocked(api.put).mockImplementation(async () => {
       syncs = [on];
       return { data: on };
     });
     renderRepos();
-    const toggle = await screen.findByRole("switch", { name: "Sync onik97/nexul's GitHub issues to tickets" });
+    const toggle = await screen.findByRole("switch", { name: "Sync oscar/nexul's GitHub issues to tickets" });
     await vi.waitFor(() => expect(toggle).toBeEnabled());
     await user.click(toggle);
-    expect(api.put).toHaveBeenCalledWith("/api/projects/p-1/issue-sync", { owner: "onik97", repo: "nexul", enabled: true });
+    expect(api.put).toHaveBeenCalledWith("/api/projects/p-1/issue-sync", { owner: "oscar", repo: "nexul", enabled: true });
     await vi.waitFor(() => expect(toggle).toBeChecked());
   });
 
   it("keeps the switch off and says why when the installation has not accepted Issues", async () => {
-    renderRepos(repos, [{ account_login: "Onik97", missing_permissions: ["issues"] } as Installation]);
+    renderRepos(repos, [{ account_login: "Oscar", missing_permissions: ["issues"] } as Installation]);
     expect(await screen.findByText("Issues permission missing")).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: "Sync onik97/nexul's GitHub issues to tickets" })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "Sync oscar/nexul's GitHub issues to tickets" })).toBeDisabled();
   });
 
   it("never asks for the installations of a viewer without a GitHub link, which the server would refuse", async () => {
     renderRepos(repos, [], "none");
 
-    expect(await screen.findByRole("switch", { name: "Sync onik97/nexul's GitHub issues to tickets" })).toBeInTheDocument();
+    expect(await screen.findByRole("switch", { name: "Sync oscar/nexul's GitHub issues to tickets" })).toBeInTheDocument();
     await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/auth/github-link"));
     expect(api.get).not.toHaveBeenCalledWith("/api/repositories/installations");
   });
@@ -157,10 +157,10 @@ describe("ProjectRepos", () => {
     vi.mocked(api.delete).mockResolvedValue({ data: undefined });
     renderRepos();
 
-    await user.click(await screen.findByRole("button", { name: "Actions for onik97/nexul" }));
+    await user.click(await screen.findByRole("button", { name: "Actions for oscar/nexul" }));
     await user.click(await screen.findByRole("button", { name: "Remove" }));
     expect(api.delete).not.toHaveBeenCalled();
     await user.click(await screen.findByRole("button", { name: "Remove repo" }));
-    expect(api.delete).toHaveBeenCalledWith("/api/projects/repos/onik97/nexul");
+    expect(api.delete).toHaveBeenCalledWith("/api/projects/repos/oscar/nexul");
   });
 });

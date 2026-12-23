@@ -19,7 +19,7 @@ const summary = (version: number) => ({
   title: "Deploy quirks",
   created_at: `2026-09-16T${String(10 + version).padStart(2, "0")}:00:00Z`,
   name: "",
-  editor_ids: ["onik97"],
+  editor_ids: ["oscar"],
   via: "",
   current: false,
 });

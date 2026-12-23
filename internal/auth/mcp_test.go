@@ -19,7 +19,7 @@ import (
 func newAccountsHarness(t *testing.T) (*Service, *fakeUserStore) {
 	t.Helper()
 	s, users, _, _ := newTestHarness(&fakeGitHub{})
-	_, _, err := users.UpsertUser(t.Context(), &Identity{UserID: "owner", Provider: ProviderGitHub, ProviderUserID: "1", Login: "onik97"})
+	_, _, err := users.UpsertUser(t.Context(), &Identity{UserID: "owner", Provider: ProviderGitHub, ProviderUserID: "1", Login: "oscar"})
 	require.NoError(t, err)
 	users.setOwner("owner")
 	_, _, err = users.UpsertUser(t.Context(), &Identity{UserID: "member", Provider: ProviderGitHub, ProviderUserID: "2", Login: "member", Name: "Mem Ber"})

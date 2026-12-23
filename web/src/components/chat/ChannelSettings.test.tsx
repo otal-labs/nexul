@@ -20,13 +20,13 @@ vi.mock("@/api/client", () => ({
 vi.mock("sonner", () => ({ toast: mocks.toast }));
 
 const meResponse = {
-  user: { id: "u1", provider: "github", provider_user_id: "1", login: "onik", name: "Onik", avatar_url: "", first_login_done: true, created_at: "" },
+  user: { id: "u1", provider: "github", provider_user_id: "1", login: "oscar", name: "Oscar", avatar_url: "", first_login_done: true, created_at: "" },
   needs_owner_wizard: false,
   needs_first_login_wizard: false,
 };
 
 const people = [
-  { user_id: "u1", login: "onik", display_name: "Onik", avatar_url: "" },
+  { user_id: "u1", login: "oscar", display_name: "Oscar", avatar_url: "" },
   { user_id: "u2", login: "bob", display_name: "Bob", avatar_url: "" },
   { user_id: "u3", login: "sam", display_name: "Sam", avatar_url: "" },
 ];
@@ -163,8 +163,8 @@ describe("a channel's settings", () => {
     await u.click(within(dialog).getByRole("switch", { name: "Private channel" }));
 
     const picker = await screen.findByRole("dialog", { name: "Who stays in #eng?" });
-    expect(within(picker).getByRole("checkbox", { name: "Onik" })).toBeChecked();
-    expect(within(picker).getByRole("checkbox", { name: "Onik" })).toBeDisabled();
+    expect(within(picker).getByRole("checkbox", { name: "Oscar" })).toBeChecked();
+    expect(within(picker).getByRole("checkbox", { name: "Oscar" })).toBeDisabled();
     expect(within(picker).getByText("1 of 3 people")).toBeInTheDocument();
     await u.type(within(picker).getByRole("textbox", { name: "Search people" }), "sa");
     expect(within(picker).queryByRole("checkbox", { name: "Bob" })).not.toBeInTheDocument();

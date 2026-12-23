@@ -63,7 +63,7 @@ const mockApi = ({ permissions = ["plays:run"], resolve = { ok: true, computer_i
     if (url === "/api/auth/me") return { data: { user: { id: "u-me", login: "me" } } };
     if (url === "/api/pairing/resolve") return { data: resolve };
     if (url === "/api/pairing/presence") return { data: { computers: presence } };
-    if (url === "/api/pairing/computers") return { data: { computers: [{ id: "c-1", name: "Onik's PC" }] } };
+    if (url === "/api/pairing/computers") return { data: { computers: [{ id: "c-1", name: "Oscar's PC" }] } };
     if (url === "/api/pairing/computers/c-1/providers") return { data: { providers: [] } };
     if (url === "/api/plays/runs") return { data: trails };
     if (url === "/api/plays/runs/tr-1") return { data: trails[0] };

@@ -15,17 +15,17 @@ func playAnswer() PromptInput {
 		Target:        `Ticket: SRC-3 "Fix login". Read it with ticket_get before you start.`,
 		Play:          &PlayContext{Label: "Fix with AI", Instructions: "Fix the ticket.", Memories: []MemoryRef{{ID: "m-1", Name: "Interview"}}},
 		Memories:      []MemoryRef{{ID: "m-1", Name: "Interview"}},
-		RequestAuthor: "onik97", RequestBody: "Answered: Yes", RequestAt: time.Date(2026, 10, 3, 12, 30, 0, 0, time.UTC),
+		RequestAuthor: "oscar97", RequestBody: "Answered: Yes", RequestAt: time.Date(2026, 10, 3, 12, 30, 0, 0, time.UTC),
 	}
 }
 
 func TestComposePrompt_PlayAnswer_CarriesThePlayAndTheAnswer(t *testing.T) {
 	assert.Equal(t, "INTRO\n\n"+
-		"Right now you are running a play, started by onik97.\nYour final reply posts to this thread as the Agent by itself; never also message_post it here, which shows it as onik97. A note, message_post with file, still shows as the Agent.\n\n"+
+		"Right now you are running a play, started by oscar97.\nYour final reply posts to this thread as the Agent by itself; never also message_post it here, which shows it as oscar97. A note, message_post with file, still shows as the Agent.\n\n"+
 		"Play: Fix with AI\nFix the ticket.\n\n"+
 		`Ticket: SRC-3 "Fix login". Read it with ticket_get before you start.`+"\n\n"+
 		"Read these memories with memory_get before you start; they are your context:\n- Interview (id m-1)\n\n"+
-		"New message from onik97 at 2026-10-03 12:30:\nAnswered: Yes\n\n"+
+		"New message from oscar97 at 2026-10-03 12:30:\nAnswered: Yes\n\n"+
 		"FOOTER", ComposePrompt(playAnswer()))
 }
 
@@ -35,7 +35,7 @@ func TestComposePrompt_ATeammatesSteer_KeepsTheStarterAsTheRunsStarter(t *testin
 	in := playAnswer()
 	in.RequestSender = "bob"
 	got := ComposePrompt(in)
-	assert.Contains(t, got, "Right now you are running a play, started by onik97.")
+	assert.Contains(t, got, "Right now you are running a play, started by oscar97.")
 	assert.Contains(t, got, "New message from bob at 2026-10-03 12:30:\nAnswered: Yes")
 }
 
@@ -61,14 +61,14 @@ func TestComposePrompt_EmptyTemplatesAndAnUnreadPlayAreLeftOut(t *testing.T) {
 func TestComposePrompt_TruncatesOldestContextFirstToFitCap(t *testing.T) {
 	var msgs []ContextMessage
 	for i := 0; i < 2000; i++ {
-		msgs = append(msgs, ContextMessage{Author: "onik97", Body: strings.Repeat("x", 100)})
+		msgs = append(msgs, ContextMessage{Author: "oscar97", Body: strings.Repeat("x", 100)})
 	}
-	msgs = append(msgs, ContextMessage{Author: "onik97", Body: "the newest line, must survive"})
+	msgs = append(msgs, ContextMessage{Author: "oscar97", Body: "the newest line, must survive"})
 
 	out := ComposePrompt(PromptInput{
 		Intro: DefaultIntro, Footer: DefaultFooter,
 		ContextMessages: msgs,
-		RequestAuthor:   "onik97",
+		RequestAuthor:   "oscar97",
 		RequestBody:     "@Agent go",
 	})
 

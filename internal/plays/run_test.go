@@ -220,8 +220,8 @@ func TestRun_PersonRun_AsksWhereRatherThanFallingBack(t *testing.T) {
 
 func TestRun_SetupNotConfirmed_FailsOnPressWithTheChatRefusal(t *testing.T) {
 	f := newRunnerFixture()
-	f.harness.err = &pairing.NotConfiguredError{Reason: pairing.ReasonSetupRequired, Provider: "Codex", Computer: "Onik's laptop"}
-	want := "@Agent can't use Codex on Onik's laptop until its setup is done — run setup for Onik's laptop in Settings → Computers."
+	f.harness.err = &pairing.NotConfiguredError{Reason: pairing.ReasonSetupRequired, Provider: "Codex", Computer: "Oscar's laptop"}
+	want := "@Agent can't use Codex on Oscar's laptop until its setup is done — run setup for Oscar's laptop in Settings → Computers."
 
 	_, err := f.runner.Run(ctxAs(starter), ticketRun())
 
@@ -268,12 +268,12 @@ func TestRun_HarnessRefusal_KeepsTheFixOnTheFailedTrail(t *testing.T) {
 
 func TestRun_HarnessOffline_FailsOnPressWithTheChatRefusal(t *testing.T) {
 	f := newRunnerFixture()
-	f.harness.err = &pairing.NotConfiguredError{Reason: pairing.ReasonOffline, Computer: "Onik's laptop"}
+	f.harness.err = &pairing.NotConfiguredError{Reason: pairing.ReasonOffline, Computer: "Oscar's laptop"}
 
 	_, err := f.runner.Run(ctxAs(starter), ticketRun())
 
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
-	assert.Equal(t, "Onik's laptop is offline: T3 Code isn't answering there.", err.Error())
+	assert.Equal(t, "Oscar's laptop is offline: T3 Code isn't answering there.", err.Error())
 	trails := f.trails.all()
 	require.Len(t, trails, 1)
 	assert.Equal(t, TrailFailed, trails[0].State)

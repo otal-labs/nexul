@@ -1330,7 +1330,7 @@ old, a clean Health reads "No recent report" behind a `muted-foreground` dot ins
 newest attempt's `HealthDot` and outcome in deploy words (Succeeded, Failed,
 Running or Pending; never "Healthy", which is how a service is doing), a
 running one with its elapsed time ("Running · 27m"), over that attempt's own
-facts in muted mono on one line (its age and who started it, by name, "Onik via MCP" when an agent
+facts in muted mono on one line (its age and who started it, by name, "Oscar via MCP" when an agent
 acted for them, never an account id; a running one only who), then
 the image that runs now, always marked "live" so it never reads as the
 attempt's: the tag by its last path segment, cut in the middle so the tag stays

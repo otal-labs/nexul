@@ -36,7 +36,7 @@ describe("groupConversations", () => {
 });
 
 const members: Person[] = [
-  { user_id: "u1", login: "onik97", display_name: "Onik", avatar_url: "" },
+  { user_id: "u1", login: "oscar", display_name: "Oscar", avatar_url: "" },
   { user_id: "u2", login: "olive", display_name: "", avatar_url: "" },
 ];
 
@@ -57,7 +57,7 @@ describe("buildMentionCandidates", () => {
     const candidates = buildMentionCandidates(members);
     expect(candidates).toEqual([
       { kind: "agent", handle: "Agent", label: "Agent" },
-      { kind: "user", handle: "onik97", label: "Onik" },
+      { kind: "user", handle: "oscar", label: "Oscar" },
       { kind: "user", handle: "olive", label: "olive" },
     ]);
   });
@@ -76,7 +76,7 @@ describe("matchesMentionPrefix", () => {
 
 describe("findMentionTrigger", () => {
   it("finds an in-progress mention at the start of the text", () => {
-    expect(findMentionTrigger("@oni")).toEqual({ start: 0, query: "oni" });
+    expect(findMentionTrigger("@osc")).toEqual({ start: 0, query: "osc" });
   });
 
   it("finds an in-progress mention after whitespace", () => {
@@ -88,7 +88,7 @@ describe("findMentionTrigger", () => {
   });
 
   it("does not trigger once the caret has moved past the token", () => {
-    expect(findMentionTrigger("@onik97 hello")).toBeUndefined();
+    expect(findMentionTrigger("@oscar hello")).toBeUndefined();
   });
 
   it("returns no query text right after typing '@'", () => {

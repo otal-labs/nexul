@@ -97,7 +97,7 @@ const USES_DEFAULTS = "Uses defaults";
 const modelName = (providers: HarnessProvider[] | undefined, pick: ModelPick) =>
   pick.model ? (findModel(providers ?? [], pick)?.name ?? slugName(pick.model)) : "";
 
-// "onik-mini +2": the first computer by name and how many more, so a list preview never runs long.
+// "oscar-mini +2": the first computer by name and how many more, so a list preview never runs long.
 const computersLabel = (names: string[]) => (names.length > 1 ? `${names[0]} +${names.length - 1}` : (names[0] ?? ""));
 
 // "build-box +1 · Sonnet 5": what the link changes, the computers then the model; undefined while names load.
@@ -113,7 +113,7 @@ export const useProjectLinkSummary = (link: ProjectLink | undefined): string | u
   return [computersLabel(names), model].filter(Boolean).join(" · ");
 };
 
-// "onik-mini +2 · Sonnet 5": your order's first computer, then the model; undefined while the model's name loads.
+// "oscar-mini +2 · Sonnet 5": your order's first computer, then the model; undefined while the model's name loads.
 export const useDefaultsSummary = (defaults: PairingDefaults | undefined): string | undefined => {
   const { data: ordered } = useListOrderComputers();
   const modelComputer = useModelComputerId();

@@ -23,7 +23,7 @@ func newFake(t *testing.T, protocol int) (*t3rpctest.Server, *Harness) {
 
 func laptop(f *t3rpctest.Server) harness.Session {
 	s := f.Session()
-	s.Name = "Onik's laptop"
+	s.Name = "Oscar's laptop"
 	return s
 }
 
@@ -71,7 +71,7 @@ var sessionCalls = []struct {
 
 func TestSessionCalls_ServerItCannotFollow_RefusedWithTheMessageToShow(t *testing.T) {
 	t.Parallel()
-	const wentBack = "T3 Code on Onik's laptop went back to its old orchestrator; Nexul only moves forward. Update T3 Code there."
+	const wentBack = "T3 Code on Oscar's laptop went back to its old orchestrator; Nexul only moves forward. Update T3 Code there."
 	tests := []struct {
 		name     string
 		protocol int
@@ -79,7 +79,7 @@ func TestSessionCalls_ServerItCannotFollow_RefusedWithTheMessageToShow(t *testin
 	}{
 		{"handshake names no protocol", 0, wentBack},
 		{"handshake names protocol 1 on a protocol-2 dial", 1, wentBack},
-		{"426 naming protocol 3", 3, "T3 Code on Onik's laptop needs a newer Nexul."},
+		{"426 naming protocol 3", 3, "T3 Code on Oscar's laptop needs a newer Nexul."},
 	}
 	for _, tt := range tests {
 		for _, sc := range sessionCalls {

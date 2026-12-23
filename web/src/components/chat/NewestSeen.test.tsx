@@ -36,7 +36,7 @@ describe("MessageList onNewestSeen", () => {
         conversation={conversation}
         messages={[msg("m-1"), msg("m-2")]}
         currentUserId="u1"
-        resolveAuthor={() => unknownPerson("onik97")}
+        resolveAuthor={() => unknownPerson("oscar")}
         onEdit={async () => {}}
         onDelete={async () => {}}
         onInterruptAgent={() => {}}
@@ -53,7 +53,7 @@ describe("MessageList onNewestSeen", () => {
         conversation={conversation}
         messages={[msg("m-2"), msg("m-3")]}
         currentUserId="u1"
-        resolveAuthor={() => unknownPerson("onik97")}
+        resolveAuthor={() => unknownPerson("oscar")}
         onEdit={async () => {}}
         onDelete={async () => {}}
         onInterruptAgent={() => {}}

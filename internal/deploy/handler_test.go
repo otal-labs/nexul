@@ -213,7 +213,7 @@ func TestStackRoutes(t *testing.T) {
 	})
 	t.Run("create links the repository and enqueues the first deploy when asked", func(t *testing.T) {
 		h := newDeployHandler(t).Routes()
-		body := `{"project_id":"proj-1","name":"hello","machine":"10.0.0.1:22","strategy":"run","docker_network":"app","build_source":{"repo_owner":"onik97","repo_name":"hello","branch":"main","dockerfile":"Dockerfile"},"link_repository":true,"deploy":true}`
+		body := `{"project_id":"proj-1","name":"hello","machine":"10.0.0.1:22","strategy":"run","docker_network":"app","build_source":{"repo_owner":"oscar97","repo_name":"hello","branch":"main","dockerfile":"Dockerfile"},"link_repository":true,"deploy":true}`
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, withActor(httptest.NewRequest(http.MethodPost, "/api/stacks", strings.NewReader(body))))
 		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())

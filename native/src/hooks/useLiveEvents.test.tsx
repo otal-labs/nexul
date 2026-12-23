@@ -60,7 +60,7 @@ describe("dispatch", () => {
     "%s naming the viewer refetches every open read, and naming someone else refetches none",
     (topic) => {
       const client = new QueryClient();
-      client.setQueryData([getMeKey], { user: { id: "u1", login: "onik", name: "Onik" } });
+      client.setQueryData([getMeKey], { user: { id: "u1", login: "oscar", name: "Oscar" } });
       const invalidate = jest.spyOn(client, "invalidateQueries").mockResolvedValue();
 
       dispatch(client)({ topic, type: "event", payload: { resource_type: "project", resource_id: "p1", user_id: "u2" } });

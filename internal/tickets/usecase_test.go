@@ -731,7 +731,7 @@ func TestCreate(t *testing.T) {
 	t.Run("creates open ticket linked to doc and enqueues ticket.created", func(t *testing.T) {
 		repo := newFakeRepo()
 		s := newTestService(repo)
-		tk, err := s.Create(context.Background(), "p-1", "Fix storage", "write migrations", "doc-1", "onik97")
+		tk, err := s.Create(context.Background(), "p-1", "Fix storage", "write migrations", "doc-1", "oscar97")
 		require.NoError(t, err)
 		assert.Equal(t, StatusOpen, tk.Status)
 		assert.Equal(t, "doc-1", tk.DocID)

@@ -50,7 +50,7 @@ func TestConnectCodesRepo(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			s := newTestStore(t)
-			_, _, err := s.Users.UpsertUser(t.Context(), newTestUser("u1", "42", "onik97"))
+			_, _, err := s.Users.UpsertUser(t.Context(), newTestUser("u1", "42", "oscar97"))
 			require.NoError(t, err)
 			_, _, err = s.Users.UpsertUser(t.Context(), newTestUser("u2", "43", "other"))
 			require.NoError(t, err)

@@ -42,9 +42,9 @@ const ticket = {
   body: "write migrations",
   status: TicketStatus.Open,
   doc_id: "doc-1",
-  developer: "onik97",
+  developer: "oscar",
   tester: "",
-  reporter: { kind: "user", login: "onik97" },
+  reporter: { kind: "user", login: "oscar" },
   due_on: "",
   created_at: "2026-08-02T12:00:00Z",
   updated_at: "2026-08-02T12:00:00Z",
@@ -122,13 +122,13 @@ describe("useCreateTicket", () => {
     const { result } = renderHook(() => useCreateTicket(), {
       wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
     });
-    await result.current.mutateAsync({ title: "Fix storage", body: "write migrations", project_id: "p-1", doc_id: "doc-1", developer: "onik97" });
+    await result.current.mutateAsync({ title: "Fix storage", body: "write migrations", project_id: "p-1", doc_id: "doc-1", developer: "oscar" });
     expect(api.post).toHaveBeenCalledWith("/api/tickets", {
       title: "Fix storage",
       body: "write migrations",
       project_id: "p-1",
       doc_id: "doc-1",
-      developer: "onik97",
+      developer: "oscar",
     });
     expect(isStale(client, ["getTicketsByProject", "p-1"])).toBe(true);
     expect(isStale(client, ["getTicketsByProject", "p-2"])).toBe(false);

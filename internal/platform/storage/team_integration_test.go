@@ -277,7 +277,7 @@ func TestIntegration_TeamEdits_OwnerStaysProtected(t *testing.T) {
 func TestIntegration_ListPeople_ABasicMemberSeesEveryMembersNameAndPicture(t *testing.T) {
 	ctx := t.Context()
 	f := newTeamFixture(t)
-	name, picture := "Lewis", "data:image/png;base64,aGVsbG8="
+	name, picture := "Leroy", "data:image/png;base64,aGVsbG8="
 	require.NoError(t, f.users.SetProfileOverride(ctx, "admin", &name, &picture))
 
 	_, err := f.svc.ListWorkspaceMembers(ctx, "carol", f.acme.ID)
@@ -290,7 +290,7 @@ func TestIntegration_ListPeople_ABasicMemberSeesEveryMembersNameAndPicture(t *te
 		byLogin[p.Login] = p
 	}
 	require.Len(t, byLogin, 3, "dana, admin, and carol are Acme's members")
-	assert.Equal(t, "Lewis", byLogin["admin"].DisplayName)
+	assert.Equal(t, "Leroy", byLogin["admin"].DisplayName)
 	assert.Equal(t, "admin", byLogin["admin"].UserID)
 	assert.Regexp(t, `^/api/people/admin/avatar\?v=[0-9a-f]+$`, byLogin["admin"].AvatarURL)
 	assert.Empty(t, byLogin["dana"].DisplayName, "no name set anywhere leaves the client to fall back to the login")

@@ -61,12 +61,12 @@ describe("QuestionCard", () => {
     render(<QuestionCard question={twoQuestions} onSubmit={onSubmit} />);
 
     await user.click(screen.getByRole("radio", { name: "Proceed without Nexul tools" }));
-    await user.type(screen.getByRole("textbox", { name: "Something else" }), "Ask Onik first");
+    await user.type(screen.getByRole("textbox", { name: "Something else" }), "Ask Oscar first");
     expect(screen.getByRole("radio", { name: "Proceed without Nexul tools" })).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByText("Question 1 of 2")).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Something else" })).toHaveValue("Ask Onik first");
+    expect(screen.getByRole("textbox", { name: "Something else" })).toHaveValue("Ask Oscar first");
   });
 
   it("the next question starts at its first step, however far the card got through the one before", async () => {

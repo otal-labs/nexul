@@ -67,7 +67,7 @@ const renderNote = (permissions: string[], markdown = "# Rollout\n\nShip behind 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MessageRow message={note} author={unknownPerson("onik97")} isOwn={false} ticketId="t1" onEdit={vi.fn()} onDelete={vi.fn()} />
+      <MessageRow message={note} author={unknownPerson("oscar")} isOwn={false} ticketId="t1" onEdit={vi.fn()} onDelete={vi.fn()} />
     </QueryClientProvider>,
   );
 };

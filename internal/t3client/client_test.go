@@ -413,7 +413,7 @@ func TestSessionCalls_T3RefusesTheProtocol1Dial_MovesOnOrRefuses(t *testing.T) {
 		}},
 		{"426 naming protocol 3 is past every client Nexul has", 3, func(t *testing.T, err error) {
 			require.ErrorIs(t, err, harness.ErrProtocol)
-			assert.ErrorContains(t, err, "T3 Code on Onik's laptop needs a newer Nexul.")
+			assert.ErrorContains(t, err, "T3 Code on Oscar's laptop needs a newer Nexul.")
 			assert.NotErrorIs(t, err, apperrs.ErrRetryable)
 		}},
 	}
@@ -424,7 +424,7 @@ func TestSessionCalls_T3RefusesTheProtocol1Dial_MovesOnOrRefuses(t *testing.T) {
 				f := t3rpctest.New(t)
 				f.Protocol = r.protocol
 				s := f.Session()
-				s.Name = "Onik's laptop"
+				s.Name = "Oscar's laptop"
 				h := NewHarness(Options{HTTPClient: f.Client(), RPCTimeout: 5 * time.Second})
 
 				r.check(t, c.call(testCtx(t), h, s))

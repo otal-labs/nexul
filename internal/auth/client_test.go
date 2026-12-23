@@ -65,7 +65,7 @@ func TestHTTPGitHubClient_FetchUser_Success(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "Bearer at", r.Header.Get("Authorization"))
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":42,"login":"onik97","name":"Onik","avatar_url":"https://avatar/x"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+		_, _ = w.Write([]byte(`{"id":42,"login":"oscar","name":"Oscar","avatar_url":"https://avatar/x"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	c := NewHTTPGitHubClient("id", "secret", srv.Client())
@@ -73,8 +73,8 @@ func TestHTTPGitHubClient_FetchUser_Success(t *testing.T) {
 	gh, err := c.FetchUser(context.Background(), "at")
 	require.NoError(t, err)
 	assert.Equal(t, "42", gh.ID)
-	assert.Equal(t, "onik97", gh.Login)
-	assert.Equal(t, "Onik", gh.Name)
+	assert.Equal(t, "oscar", gh.Login)
+	assert.Equal(t, "Oscar", gh.Name)
 	assert.Equal(t, "https://avatar/x", gh.AvatarURL)
 }
 

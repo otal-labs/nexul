@@ -49,7 +49,7 @@ describe("a message whose Agent turn waits in the queue", () => {
   it("says so, and Steer hands it to the turn under way", async () => {
     vi.mocked(api.post).mockResolvedValue({ data: null });
     useAgentStreamStore.getState().setQueued("m1", true);
-    renderWithClient(<MessageRow message={message({ body: "@Agent also this" })} author={unknownPerson("onik97")} isOwn onEdit={noop} onDelete={noop} />);
+    renderWithClient(<MessageRow message={message({ body: "@Agent also this" })} author={unknownPerson("oscar")} isOwn onEdit={noop} onDelete={noop} />);
     expect(screen.getByText("Queued, the Agent is busy")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Steer" }));
@@ -61,7 +61,7 @@ describe("a message whose Agent turn waits in the queue", () => {
   it("keeps the line and shows why when the steer is refused", async () => {
     vi.mocked(api.post).mockRejectedValue(new Error("409"));
     useAgentStreamStore.getState().setQueued("m1", true);
-    renderWithClient(<MessageRow message={message({})} author={unknownPerson("onik97")} isOwn onEdit={noop} onDelete={noop} />);
+    renderWithClient(<MessageRow message={message({})} author={unknownPerson("oscar")} isOwn onEdit={noop} onDelete={noop} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Steer" }));
 
@@ -73,7 +73,7 @@ describe("a message whose Agent turn waits in the queue", () => {
 describe("an edit of your own message", () => {
   const field = () => screen.queryByRole("textbox", { name: "Edit message" });
   const show = (onEdit = vi.fn(noop), id = "m1") => {
-    const view = renderWithClient(<MessageRow message={message({ id })} author={unknownPerson("onik97")} isOwn onEdit={onEdit} onDelete={noop} />);
+    const view = renderWithClient(<MessageRow message={message({ id })} author={unknownPerson("oscar")} isOwn onEdit={onEdit} onDelete={noop} />);
     return { ...view, onEdit };
   };
 
@@ -109,8 +109,8 @@ describe("an edit of your own message", () => {
 
 describe("MessageRow author_kind rendering", () => {
   it("renders your own message as a right-aligned bubble, no name header, with edit/delete controls", () => {
-    renderWithClient(<MessageRow message={message({})} author={unknownPerson("onik97")} isOwn onEdit={noop} onDelete={noop} />);
-    expect(screen.queryByText("onik97")).not.toBeInTheDocument();
+    renderWithClient(<MessageRow message={message({})} author={unknownPerson("oscar")} isOwn onEdit={noop} onDelete={noop} />);
+    expect(screen.queryByText("oscar")).not.toBeInTheDocument();
     expect(document.querySelector('[data-slot="message"]')?.getAttribute("data-align")).toBe("end");
     expect(screen.getByLabelText("Edit message")).toBeInTheDocument();
     expect(screen.getByLabelText("Delete message")).toBeInTheDocument();
@@ -127,7 +127,7 @@ describe("MessageRow author_kind rendering", () => {
     renderWithClient(
       <MessageRow
         message={message({ author_kind: "agent", author_id: "u1", body: "Here's the deploy status." })}
-        author={unknownPerson("onik97")}
+        author={unknownPerson("oscar")}
         isOwn
         onEdit={noop}
         onDelete={noop}
@@ -135,13 +135,13 @@ describe("MessageRow author_kind rendering", () => {
     );
     expect(screen.getByText("Agent")).toBeInTheDocument();
     expect(screen.getByText("App")).toBeInTheDocument();
-    expect(screen.getByText("via onik97")).toBeInTheDocument();
+    expect(screen.getByText("via oscar")).toBeInTheDocument();
     expect(screen.getByText("Here's the deploy status.")).toBeInTheDocument();
   });
 
   it("never shows edit/delete on an agent message, even when author_id matches the viewer", () => {
     renderWithClient(
-      <MessageRow message={message({ author_kind: "agent", author_id: "u1" })} author={unknownPerson("onik97")} isOwn onEdit={noop} onDelete={noop} />,
+      <MessageRow message={message({ author_kind: "agent", author_id: "u1" })} author={unknownPerson("oscar")} isOwn onEdit={noop} onDelete={noop} />,
     );
     expect(screen.queryByLabelText("Edit message")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Delete message")).not.toBeInTheDocument();
@@ -152,14 +152,14 @@ describe("MessageRow author_kind rendering", () => {
     renderWithClient(
       <MessageRow
         message={message({ author_kind: "system", body: "@Agent needs a paired T3 Code computer." })}
-        author={unknownPerson("onik97")}
+        author={unknownPerson("oscar")}
         isOwn={false}
         onEdit={onEdit}
         onDelete={noop}
       />,
     );
     expect(screen.getByText("@Agent needs a paired T3 Code computer.")).toBeInTheDocument();
-    expect(screen.queryByText("onik97")).not.toBeInTheDocument();
+    expect(screen.queryByText("oscar")).not.toBeInTheDocument();
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Edit message")).not.toBeInTheDocument();
   });
@@ -168,7 +168,7 @@ describe("MessageRow author_kind rendering", () => {
     renderWithClient(
       <MessageRow
         message={message({ author_kind: "system", body: "`web` crashed on `api`: exit 1. https://status.example.com/incidents/1" })}
-        author={unknownPerson("onik97")}
+        author={unknownPerson("oscar")}
         isOwn={false}
         onEdit={noop}
         onDelete={noop}
@@ -185,7 +185,7 @@ describe("MessageRow attachment image rendering", () => {
     renderWithClient(
       <MessageRow
         message={message({ body: "look at this\n![shot.png](/api/attachments/a-9)" })}
-        author={unknownPerson("onik97")}
+        author={unknownPerson("oscar")}
         isOwn={false}
         onEdit={noop}
         onDelete={noop}
@@ -205,7 +205,7 @@ describe("MessageRow as the Agent's turn", () => {
     renderWithClient(
       <MessageRow
         message={message({ author_kind: "agent", body: "All green." })}
-        author={unknownPerson("onik97")}
+        author={unknownPerson("oscar")}
         isOwn
         trailBlock={{ trail, turns: [{ kind: "turn", entries, running: false, from: "2026-09-18T10:00:00Z", until: "2026-09-18T10:00:05Z" }] }}
         onEdit={noop}
@@ -244,7 +244,7 @@ describe("MessageRow hand-offs", () => {
     ];
     const handoffs = states.map(([state], i) => handoff({ id: `sa-${i}`, title: `Helper ${i}`, state }));
     renderWithClient(
-      <MessageRow message={message({ author_kind: "agent", body: "Every helper reported back.", handoffs })} author={unknownPerson("onik97")} isOwn onEdit={noop} onDelete={noop} />,
+      <MessageRow message={message({ author_kind: "agent", body: "Every helper reported back.", handoffs })} author={unknownPerson("oscar")} isOwn onEdit={noop} onDelete={noop} />,
     );
 
     expect(screen.getByRole("button", { name: "5 sub-agents, 1 working, 1 failed, 1 left running, 1 interrupted, 1 done" })).toBeInTheDocument();
@@ -259,7 +259,7 @@ describe("MessageRow hand-offs", () => {
     renderWithClient(
       <MessageRow
         message={message({ author_kind: "agent", body: "Done.", handoffs: [handoff({ model: "" })] })}
-        author={unknownPerson("onik97")}
+        author={unknownPerson("oscar")}
         isOwn
         onEdit={noop}
         onDelete={noop}
@@ -276,7 +276,7 @@ describe("MessageRow hand-offs", () => {
   ] as const)("a %s hand-off with no reply says why in its conversation", async (state, line) => {
     const user = userEvent.setup();
     renderWithClient(
-      <MessageRow message={message({ author_kind: "agent", body: "Done.", handoffs: [handoff({ state })] })} author={unknownPerson("onik97")} isOwn onEdit={noop} onDelete={noop} />,
+      <MessageRow message={message({ author_kind: "agent", body: "Done.", handoffs: [handoff({ state })] })} author={unknownPerson("oscar")} isOwn onEdit={noop} onDelete={noop} />,
     );
 
     await openSubAgents(user);
@@ -294,7 +294,7 @@ describe("MessageRow hand-offs", () => {
     renderWithClient(
       <MessageRow
         message={message({ author_kind: "agent", body: "No races found.", handoffs: [handoff({ steps, reply: "The refresh holds the lock throughout." })] })}
-        author={unknownPerson("onik97")}
+        author={unknownPerson("oscar")}
         isOwn
         onEdit={noop}
         onDelete={noop}

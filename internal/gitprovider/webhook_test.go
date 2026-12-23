@@ -36,7 +36,7 @@ func prEventPayload(action string, merged bool) []byte {
 			"merged": merged,
 			"head":   map[string]any{"ref": "feature/REF-42-fix-login", "sha": "abc123"},
 			"base":   map[string]any{"ref": "main"},
-			"user":   map[string]any{"login": "onik97"},
+			"user":   map[string]any{"login": "oscar"},
 		},
 		"repository": map[string]any{
 			"owner": map[string]any{"login": "acme"},
@@ -99,7 +99,7 @@ func TestWebhookHandler_Opened(t *testing.T) {
 	assert.Equal(t, []string{"t-42", "t-43"}, got.PR.LinkedTicketIDs)
 	assert.Equal(t, "abc123", got.PR.HeadSHA)
 	assert.Equal(t, "main", got.PR.BaseBranch)
-	assert.Equal(t, "onik97", got.PR.Author)
+	assert.Equal(t, "oscar", got.PR.Author)
 }
 
 // TestWebhookHandler_ForkLinksOnlyWithStanding: anyone may open a fork's pull request titled with a ticket's key on a
@@ -447,7 +447,7 @@ func issueCommentPayloadWithAction(action string, isPR bool, body, author string
 func TestWebhookHandler_IssueCommentOnPR_PublishesPRComment(t *testing.T) {
 	bus := newFakeBus()
 	h := NewWebhookHandler("shhh", bus)
-	rec := serveWebhook(t, h, signedWebhookRequest(t, "shhh", "issue_comment", issueCommentPayload(true, "/deploy", "onik97")))
+	rec := serveWebhook(t, h, signedWebhookRequest(t, "shhh", "issue_comment", issueCommentPayload(true, "/deploy", "oscar")))
 
 	assert.Equal(t, http.StatusOK, rec.Code)
 	ev := bus.lastPublished()
@@ -458,7 +458,7 @@ func TestWebhookHandler_IssueCommentOnPR_PublishesPRComment(t *testing.T) {
 	assert.Equal(t, "app", got.Repo)
 	assert.Equal(t, 7, got.PR.Number)
 	assert.Equal(t, "/deploy", got.Comment.Body)
-	assert.Equal(t, "onik97", got.Comment.Author)
+	assert.Equal(t, "oscar", got.Comment.Author)
 }
 
 func reviewCommentPayload(body, author string) []byte {

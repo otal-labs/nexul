@@ -84,7 +84,7 @@ const ticket: Ticket = makeTicket({
   status: TicketStatus.InProgress,
   number: 1,
   doc_id: "doc-1",
-  developer: "onik97",
+  developer: "oscar",
 });
 
 const project: Project = {

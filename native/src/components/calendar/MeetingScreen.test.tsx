@@ -22,7 +22,7 @@ jest.mock("expo-router", () => ({ useLocalSearchParams: () => mockParams, useRou
 notifyManager.setScheduler((callback) => callback());
 
 const people = [
-  { user_id: "me", login: "onik97", display_name: "Onik", avatar_url: "" },
+  { user_id: "me", login: "oscar", display_name: "Oscar", avatar_url: "" },
   { user_id: "ana", login: "ana", display_name: "Ana", avatar_url: "" },
   { user_id: "bo", login: "bo", display_name: "Bo", avatar_url: "" },
   { user_id: "cy", login: "cy", display_name: "Cy", avatar_url: "" },
@@ -39,7 +39,7 @@ const meeting = (extra: object = {}) => ({
 let current: ReturnType<typeof meeting>;
 
 const serve = (path: string) => {
-  if (path === "/api/auth/me") return Promise.resolve({ user: { id: "me", login: "onik97", name: "Onik" } });
+  if (path === "/api/auth/me") return Promise.resolve({ user: { id: "me", login: "oscar", name: "Oscar" } });
   if (path === "/api/meetings/m-1") return Promise.resolve(current);
   if (path === "/api/workspaces/ws-1/people") return Promise.resolve({ people });
   if (path === "/api/chat/conversations?workspace_id=ws-1") return Promise.resolve([{ id: "vc-1", workspace_id: "ws-1", kind: "voice_channel", name: "Standup room" }]);

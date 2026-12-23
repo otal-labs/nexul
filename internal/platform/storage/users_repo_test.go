@@ -17,14 +17,14 @@ import (
 func TestUsersRepo_GetUserByLogin(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	_, _, err := s.Users.UpsertUser(context.Background(), newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(context.Background(), newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 
 	t.Run("matches case-insensitively", func(t *testing.T) {
-		u, err := s.Users.GetUserByLogin(context.Background(), "Onik97")
+		u, err := s.Users.GetUserByLogin(context.Background(), "Oscar97")
 		require.NoError(t, err)
 		assert.Equal(t, "u1", u.ID)
-		assert.Equal(t, "onik97", u.Login)
+		assert.Equal(t, "oscar97", u.Login)
 	})
 	t.Run("not found for unknown login", func(t *testing.T) {
 		_, err := s.Users.GetUserByLogin(context.Background(), "ghost")
@@ -35,7 +35,7 @@ func TestUsersRepo_GetUserByLogin(t *testing.T) {
 func TestUsersRepo_ListUsers(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	_, _, err := s.Users.UpsertUser(context.Background(), newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(context.Background(), newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	_, _, err = s.Users.UpsertUser(context.Background(), newTestUser("u2", "43", "alice"))
 	require.NoError(t, err)
@@ -50,11 +50,11 @@ func TestUsersRepo_Identities_LinkSignInAndUnlink(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	_, _, err = s.Users.UpsertUser(ctx, newTestUser("u2", "43", "other"))
 	require.NoError(t, err)
-	google := &auth.Identity{UserID: "u1", Provider: auth.ProviderGoogle, ProviderUserID: "sub-1", Login: "onik@example.com", Name: "Google Name", CreatedAt: time.Unix(1_700_000_000, 0)}
+	google := &auth.Identity{UserID: "u1", Provider: auth.ProviderGoogle, ProviderUserID: "sub-1", Login: "oscar@example.com", Name: "Google Name", CreatedAt: time.Unix(1_700_000_000, 0)}
 
 	linked := eventbus.OutboxEvent{ID: "evt-linked", Topic: auth.TopicIdentityLinked, Payload: auth.IdentityChangedEvent{UserID: "u1"}}
 	require.NoError(t, s.Users.LinkIdentity(ctx, google, linked))
@@ -65,7 +65,7 @@ func TestUsersRepo_Identities_LinkSignInAndUnlink(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, created)
 		assert.Equal(t, "u1", u.ID)
-		assert.Equal(t, "onik97", u.Login, "the handle follows the first identity")
+		assert.Equal(t, "oscar97", u.Login, "the handle follows the first identity")
 		ids, err := s.Users.ListIdentities(ctx, "u1")
 		require.NoError(t, err)
 		require.Len(t, ids, 2)
@@ -77,7 +77,7 @@ func TestUsersRepo_Identities_LinkSignInAndUnlink(t *testing.T) {
 		providers, err := s.Users.ListIdentityProviders(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, map[string][]auth.Identity{
-			"u1": {{UserID: "u1", Provider: auth.ProviderGitHub, Username: "onik97"}, {UserID: "u1", Provider: auth.ProviderGoogle}},
+			"u1": {{UserID: "u1", Provider: auth.ProviderGitHub, Username: "oscar97"}, {UserID: "u1", Provider: auth.ProviderGoogle}},
 			"u2": {{UserID: "u2", Provider: auth.ProviderGitHub, Username: "other"}},
 		}, providers)
 	})

@@ -18,8 +18,8 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const baseUser: User = {
   id: "u1",
-  login: "onik97",
-  name: "Onik GitHub",
+  login: "oscar",
+  name: "Oscar GitHub",
   avatar_url: "https://avatar/provider.png",
   first_login_done: false,
   created_at: "2026-08-12T12:00:00Z",
@@ -59,25 +59,25 @@ describe("IntroduceYourselfStep", () => {
   });
 
   it("prefills the name with the effective name and previews the effective avatar", async () => {
-    renderStep({ ...baseUser, display_name: "Onik Override", avatar_override_url: "data:image/png;base64,old" });
-    expect(await screen.findByDisplayValue("Onik Override")).toBeInTheDocument();
+    renderStep({ ...baseUser, display_name: "Oscar Override", avatar_override_url: "data:image/png;base64,old" });
+    expect(await screen.findByDisplayValue("Oscar Override")).toBeInTheDocument();
     const img = (await screen.findByAltText("")) as HTMLImageElement;
     expect(img.src).toContain("data:image/png;base64,old");
   });
 
   it("falls back to the provider-sourced name/avatar when no override is set", async () => {
     renderStep({ ...baseUser });
-    expect(await screen.findByDisplayValue("Onik GitHub")).toBeInTheDocument();
+    expect(await screen.findByDisplayValue("Oscar GitHub")).toBeInTheDocument();
     const img = (await screen.findByAltText("")) as HTMLImageElement;
     expect(img.src).toBe(baseUser.avatar_url);
   });
 
   it("uploads a file, updates the preview, and submits it as avatar_override_url", async () => {
     const onContinue = renderStep({ ...baseUser });
-    mocks.put.mockResolvedValue({ data: { ...baseUser, display_name: "Onik GitHub" } });
+    mocks.put.mockResolvedValue({ data: { ...baseUser, display_name: "Oscar GitHub" } });
     const user = userEvent.setup();
 
-    await screen.findByDisplayValue("Onik GitHub");
+    await screen.findByDisplayValue("Oscar GitHub");
     const file = new File(["fake-image-bytes"], "avatar.png", { type: "image/png" });
     await user.upload(screen.getByLabelText("Upload avatar image"), file);
 
@@ -87,7 +87,7 @@ describe("IntroduceYourselfStep", () => {
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await waitFor(() =>
       expect(mocks.put).toHaveBeenCalledWith("/api/auth/profile", {
-        display_name: "Onik GitHub",
+        display_name: "Oscar GitHub",
         avatar_override_url: "data:image/png;base64,ZmFrZQ==",
       }),
     );
@@ -97,19 +97,19 @@ describe("IntroduceYourselfStep", () => {
   it("clicking Remove clears the avatar override back to provider-sourced on submit", async () => {
     const onContinue = renderStep({
       ...baseUser,
-      display_name: "Onik Override",
+      display_name: "Oscar Override",
       avatar_override_url: "data:image/png;base64,old",
     });
     mocks.put.mockResolvedValue({ data: { ...baseUser } });
     const user = userEvent.setup();
 
-    await screen.findByDisplayValue("Onik Override");
+    await screen.findByDisplayValue("Oscar Override");
     await user.click(screen.getByRole("button", { name: /remove/i }));
     await user.click(screen.getByRole("button", { name: /continue/i }));
 
     await waitFor(() =>
       expect(mocks.put).toHaveBeenCalledWith("/api/auth/profile", {
-        display_name: "Onik Override",
+        display_name: "Oscar Override",
         avatar_override_url: "",
       }),
     );
@@ -121,7 +121,7 @@ describe("IntroduceYourselfStep", () => {
     mocks.put.mockRejectedValue(new Error("avatar image exceeds the 10MB limit"));
     const user = userEvent.setup();
 
-    await screen.findByDisplayValue("Onik GitHub");
+    await screen.findByDisplayValue("Oscar GitHub");
     await user.click(screen.getByRole("button", { name: /continue/i }));
 
     expect(await screen.findByText("avatar image exceeds the 10MB limit")).toBeInTheDocument();

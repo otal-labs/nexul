@@ -20,7 +20,7 @@ import (
 
 // TestHandler_GithubGateReflectsLiveSettings proves the /auth/github 503 gate reads Settings.Configured() from the store on every request (T3), not a startup-time snapshot: clearing the stored credentials mid-session flips the very next request to 503, and restoring them flips it back, no restart involved.
 func TestHandler_GithubGateReflectsLiveSettings(t *testing.T) {
-	s, _, _, settings := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
+	s, _, _, settings := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
 	settings.st.GitHubOAuthClientID = "client"
 	settings.st.GitHubOAuthClientSecret = "secret"
 	h := NewHandler(s).Routes()
@@ -44,7 +44,7 @@ func TestHandler_GithubGateReflectsLiveSettings(t *testing.T) {
 }
 
 func TestHandler_StartOAuth(t *testing.T) {
-	s, _, _, settings := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
+	s, _, _, settings := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
 	settings.st.GitHubOAuthClientID = "client"
 	settings.st.GitHubOAuthClientSecret = "secret"
 	h := NewHandler(s).Routes()
@@ -86,7 +86,7 @@ func TestHandler_AuthenticatedAcceptance_TurnsTheAccountAway(t *testing.T) {
 }
 
 func TestHandler_StartOAuth_UsesConfiguredHTTPSForSecureCookie(t *testing.T) {
-	s, _, _, settings := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
+	s, _, _, settings := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
 	settings.st.GitHubOAuthClientID = "client"
 	settings.st.GitHubOAuthClientSecret = "secret"
 	settings.st.InstanceURL = "https://nexul.example"
@@ -110,7 +110,7 @@ func TestHandler_CallbackGET_WithoutState(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gh := &fakeGitHub{user: ghUser("1", "onik97")}
+			gh := &fakeGitHub{user: ghUser("1", "oscar")}
 			s, _, _, settings := newTestHarness(gh)
 			_, err := settings.Set(t.Context(), "https://deploy.example.com")
 			require.NoError(t, err)
@@ -124,7 +124,7 @@ func TestHandler_CallbackGET_WithoutState(t *testing.T) {
 }
 
 func TestHandler_CallbackPOST_BadJSON(t *testing.T) {
-	s, _, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
+	s, _, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
 	h := NewHandler(s).Routes()
 
 	rec := httptest.NewRecorder()
@@ -133,7 +133,7 @@ func TestHandler_CallbackPOST_BadJSON(t *testing.T) {
 }
 
 func TestHandler_CallbackPOST_ExchangeFails(t *testing.T) {
-	s, _, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97"), exErr: apperrs.ErrUnauthorized})
+	s, _, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar"), exErr: apperrs.ErrUnauthorized})
 	h := NewHandler(s).Routes()
 
 	rec := httptest.NewRecorder()
@@ -143,7 +143,7 @@ func TestHandler_CallbackPOST_ExchangeFails(t *testing.T) {
 }
 
 func TestHandler_CallbackGET_ExchangeAndRedirect(t *testing.T) {
-	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
+	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
 	h := NewHandler(s).Routes()
 
 	req := httptest.NewRequest(http.MethodGet, "/auth/callback?code=c&state=st8", nil)
@@ -158,7 +158,7 @@ func TestHandler_CallbackGET_ExchangeAndRedirect(t *testing.T) {
 	require.NoError(t, err)
 	user, err := users.GetUserByID(context.Background(), userID)
 	require.NoError(t, err)
-	assert.Equal(t, "onik97", user.Login)
+	assert.Equal(t, "oscar", user.Login)
 
 	assert.True(t, rec.Result().Cookies()[0].MaxAge < 0, "state cookie should be cleared")
 }
@@ -225,7 +225,7 @@ func TestHandler_InvitationCallback_RefusalsLandOnTheInvitePage(t *testing.T) {
 }
 
 func TestHandler_CallbackGET_SPAOrigin(t *testing.T) {
-	s, _, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
+	s, _, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
 	s.cfg.SPAOrigin = "https://deploy.example.com"
 	h := NewHandler(s).Routes()
 
@@ -238,7 +238,7 @@ func TestHandler_CallbackGET_SPAOrigin(t *testing.T) {
 }
 
 func TestHandler_CallbackPOST(t *testing.T) {
-	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
+	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
 	h := NewHandler(s).Routes()
 
 	rec := httptest.NewRecorder()
@@ -253,11 +253,11 @@ func TestHandler_CallbackPOST(t *testing.T) {
 	require.NoError(t, err)
 	user, err := users.GetUserByID(context.Background(), userID)
 	require.NoError(t, err)
-	assert.Equal(t, "onik97", user.Login)
+	assert.Equal(t, "oscar", user.Login)
 }
 
 func TestHandler_CallbackPOST_EmptyCode(t *testing.T) {
-	s, _, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
+	s, _, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
 	h := NewHandler(s).Routes()
 
 	rec := httptest.NewRecorder()
@@ -290,7 +290,7 @@ func (f *fakeGitHubAppVerifier) VerifyGitHubAppCheck(_ context.Context, check, _
 }
 
 func TestHandler_Bootstrap(t *testing.T) {
-	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
+	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
 	seeder := &fakeConnectorAppSeeder{}
 	s.cfg.ConnectorApps = seeder
 	verifier := &fakeGitHubAppVerifier{}
@@ -412,7 +412,7 @@ func TestHandler_Bootstrap(t *testing.T) {
 	})
 
 	t.Run("bootstrap is refused once a user exists", func(t *testing.T) {
-		seedOwner(t, users, "u1", "1", "onik97")
+		seedOwner(t, users, "u1", "1", "oscar")
 		rec := httptest.NewRecorder()
 		ph.ServeHTTP(rec, withSetupPass(t, s, http.MethodPost, "/api/auth/bootstrap",
 			strings.NewReader(`{"instance_url":"https://third.example.com","client_id":"third-id","client_secret":"third-secret","app_slug":"third-slug"}`)))
@@ -768,8 +768,8 @@ func TestHandler_LookupMembers(t *testing.T) {
 }
 
 func TestHandler_UpdateProfile(t *testing.T) {
-	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
-	_, _, err := users.UpsertUser(context.Background(), &Identity{UserID: "u1", Provider: ProviderGitHub, ProviderUserID: "1", Login: "onik97", Name: "GitHub Name", AvatarURL: "https://avatar/gh"})
+	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
+	_, _, err := users.UpsertUser(context.Background(), &Identity{UserID: "u1", Provider: ProviderGitHub, ProviderUserID: "1", Login: "oscar", Name: "GitHub Name", AvatarURL: "https://avatar/gh"})
 	require.NoError(t, err)
 	h := protectedHandler(s, users)
 
@@ -882,7 +882,7 @@ func decodeJSON(rec *httptest.ResponseRecorder, v any) error {
 }
 
 func TestHandler_GoogleGateAndCallback(t *testing.T) {
-	s, _, _, settings := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
+	s, _, _, settings := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
 	_, err := settings.Set(context.Background(), "https://deploy.example.com")
 	require.NoError(t, err)
 	h := NewHandler(s).Routes()
@@ -983,8 +983,8 @@ func TestHandler_DiscordGateAndSettings(t *testing.T) {
 }
 
 func TestHandler_Sessions(t *testing.T) {
-	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
-	seedOwner(t, users, "u1", "1", "onik97")
+	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
+	seedOwner(t, users, "u1", "1", "oscar")
 	seedOwner(t, users, "u2", "2", "other")
 	pats := newFakePATStore()
 	s.cfg.PATs = pats
@@ -1166,8 +1166,8 @@ func TestHandler_InvitationCallback_FailuresRedirectToSignIn(t *testing.T) {
 }
 
 func TestHandler_SetTimezone(t *testing.T) {
-	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "onik97")})
-	_, _, err := users.UpsertUser(t.Context(), &Identity{UserID: "u1", Provider: ProviderGitHub, ProviderUserID: "1", Login: "onik97"})
+	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
+	_, _, err := users.UpsertUser(t.Context(), &Identity{UserID: "u1", Provider: ProviderGitHub, ProviderUserID: "1", Login: "oscar"})
 	require.NoError(t, err)
 	h := protectedHandler(s, users)
 	put := func(body string) *httptest.ResponseRecorder {

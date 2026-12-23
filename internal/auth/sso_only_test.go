@@ -16,7 +16,7 @@ func ssoOnly(on *bool) func(context.Context) bool { return func(context.Context)
 
 func TestLoginWith_WhileSSOIsTheOnlySignIn_RefusesEveryProviderAndTellsTheBrowserWhy(t *testing.T) {
 	t.Parallel()
-	s, users, _, _ := newTestHarness(&fakeGitHub{token: "at", user: ghUser("42", "onik97")})
+	s, users, _, _ := newTestHarness(&fakeGitHub{token: "at", user: ghUser("42", "oscar")})
 	_, err := s.Login(t.Context(), "good-code")
 	require.NoError(t, err, "the person signs in while the switch is off")
 	users.setOwner(users.byKey[userKey(ProviderGitHub, "42")])
@@ -24,7 +24,7 @@ func TestLoginWith_WhileSSOIsTheOnlySignIn_RefusesEveryProviderAndTellsTheBrowse
 	s.SetSSOOnly(ssoOnly(&on))
 
 	for _, provider := range []Provider{ProviderGitHub, ProviderGoogle, ProviderDiscord} {
-		s.cfg.Google, s.cfg.Discord = &fakeGitHub{token: "at", user: ghUser("42", "onik97")}, &fakeGitHub{token: "at", user: ghUser("42", "onik97")}
+		s.cfg.Google, s.cfg.Discord = &fakeGitHub{token: "at", user: ghUser("42", "oscar")}, &fakeGitHub{token: "at", user: ghUser("42", "oscar")}
 		_, err := s.LoginWith(t.Context(), provider, "good-code")
 		require.ErrorIs(t, err, errSSOOnly, "%s", provider)
 		require.ErrorIs(t, err, apperrs.ErrUnauthorized)
@@ -82,7 +82,7 @@ func TestInstanceOwnerHasPasskey(t *testing.T) {
 
 func TestHandler_SSOSessionFor_StartsAnSSOSessionOnTheDeviceTheRequestCameFrom(t *testing.T) {
 	t.Parallel()
-	s, users, _, _ := newTestHarness(&fakeGitHub{token: "at", user: ghUser("42", "onik97")})
+	s, users, _, _ := newTestHarness(&fakeGitHub{token: "at", user: ghUser("42", "oscar")})
 	_, err := s.Login(t.Context(), "good-code")
 	require.NoError(t, err)
 	userID := users.byKey[userKey(ProviderGitHub, "42")]

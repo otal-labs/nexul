@@ -30,11 +30,11 @@ const ticket: Ticket = {
   position: 0,
   number: 1,
   doc_id: "doc-1",
-  developer: "onik97",
+  developer: "oscar",
   tester: "",
   developer_id: "",
   tester_id: "",
-  reporter: { kind: "user", login: "onik97" },
+  reporter: { kind: "user", login: "oscar" },
   due_on: "",
   labels: ["backend", "migrations"],
   created_at: "2026-08-02T12:00:00Z",
@@ -87,7 +87,7 @@ describe("TicketPropertiesPanel", () => {
 
   it("renders the developer and tester rows, falling back to No one", async () => {
     const { rerenderWithTicket } = renderPanel();
-    expect(await screen.findByRole("button", { name: "Developer: onik97" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Developer: oscar" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tester: no one" })).toBeInTheDocument();
 
     rerenderWithTicket({ ...ticket, developer: "", tester: "lena" });

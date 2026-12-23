@@ -130,7 +130,7 @@ func TestIntegration_DocsToTicketFlowPublishesEvents(t *testing.T) {
 	require.Len(t, results, 1)
 	assert.Equal(t, doc.ID, results[0].ID, "created doc is FTS5 searchable")
 
-	tk, err := ticketsSvc.Create(ctx, "project-general", "Write migrations", "Derived from the storage doc", doc.ID, "onik97")
+	tk, err := ticketsSvc.Create(ctx, "project-general", "Write migrations", "Derived from the storage doc", doc.ID, "oscar97")
 	require.NoError(t, err)
 	assert.Equal(t, doc.ID, tk.DocID)
 

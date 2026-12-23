@@ -138,7 +138,7 @@ describe("useStopTrail", () => {
     const running = trail({ state: "running", ended_at: null });
     client.setQueryData(["getTrails", "ticket", "t-1"], [running]);
     vi.mocked(api.get).mockResolvedValue({ data: [] });
-    vi.mocked(api.post).mockResolvedValue({ data: { ...running, state: "interrupted", last_error: "stopped by onik" } });
+    vi.mocked(api.post).mockResolvedValue({ data: { ...running, state: "interrupted", last_error: "stopped by oscar" } });
     const { result } = renderHook(() => useStopTrail(), { wrapper });
 
     await result.current.mutateAsync("tr-1");

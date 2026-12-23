@@ -20,7 +20,7 @@ const version = (overrides: Partial<HistoryVersionSummary> = {}): HistoryVersion
   title: "Deploy quirks",
   created_at: "2026-09-16T12:00:00Z",
   name: "",
-  editor_ids: ["onik97"],
+  editor_ids: ["oscar"],
   via: "",
   current: false,
   ...overrides,
@@ -44,7 +44,7 @@ describe("MemoryVersionRow", () => {
 
   it("attributes an mcp save to the Agent via the mentioning user", () => {
     renderRow(version({ via: "mcp" }));
-    expect(screen.getByText(/Agent via onik97/)).toBeInTheDocument();
+    expect(screen.getByText(/Agent via oscar/)).toBeInTheDocument();
   });
 
   it("opens the history on its version, current or not", async () => {

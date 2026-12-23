@@ -30,7 +30,7 @@ const deploys: Deploy[] = [
     stack_id: "stack-1",
     service: "api",
     target: "10.0.0.1:22",
-    image: "ghcr.io/onik/api:v1",
+    image: "ghcr.io/oscar/api:v1",
     status: DeployStatus.Healthy,
     strategy: DeployStrategy.Compose,
     created_at: "2026-08-12T09:00:00Z",
@@ -101,7 +101,7 @@ describe("DeployHistorySection", () => {
 
   it("lists each deploy on one row by its image's last segment, its outcome and when, never the id", async () => {
     renderSection(section);
-    expect(await screen.findByTitle("ghcr.io/onik/api:v1")).toHaveTextContent("api:v1");
+    expect(await screen.findByTitle("ghcr.io/oscar/api:v1")).toHaveTextContent("api:v1");
     expect(screen.getByText("repository")).toBeInTheDocument();
     expect(screen.queryByText("d-1")).not.toBeInTheDocument();
     const list = within(screen.getByRole("list"));
@@ -133,7 +133,7 @@ describe("DeployHistorySection", () => {
   it("loads the newest 25 and the next window behind one button, never the whole history up front", async () => {
     vi.useRealTimers();
     const user = userEvent.setup();
-    serve(Array.from({ length: 30 }, (_, i) => ({ ...deploys[0]!, id: `d-${i}`, image: `ghcr.io/onik/api:v${i}` })));
+    serve(Array.from({ length: 30 }, (_, i) => ({ ...deploys[0]!, id: `d-${i}`, image: `ghcr.io/oscar/api:v${i}` })));
     renderSection(<DeployHistorySection stackId="stack-1" lastHealthy={undefined} />);
     expect(await screen.findAllByRole("link")).toHaveLength(25);
     expect(get).toHaveBeenCalledTimes(1);

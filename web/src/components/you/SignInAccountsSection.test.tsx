@@ -25,8 +25,8 @@ vi.mock("@/hooks/AccessHooks", () => ({ useCanOpenSection: (section: string) => 
 
 vi.mock("sonner", () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }));
 
-const github = { provider: "github", login: "onik97", name: "Onik", username: "onik97", avatar_url: "", created_at: "2026-01-01T00:00:00Z" };
-const google = { provider: "google", login: "onik@example.com", name: "Onik", username: "", avatar_url: "", created_at: "2026-02-01T00:00:00Z" };
+const github = { provider: "github", login: "oscar97", name: "Oscar", username: "oscar97", avatar_url: "", created_at: "2026-01-01T00:00:00Z" };
+const google = { provider: "google", login: "oscar@example.com", name: "Oscar", username: "", avatar_url: "", created_at: "2026-02-01T00:00:00Z" };
 const discord = { provider: "discord", login: "lena@example.com", name: "Lena", username: "lena_d", avatar_url: "", created_at: "2026-03-01T00:00:00Z" };
 
 const mockGet = (identities: unknown[], status: Record<string, boolean>, appSlug = "") =>
@@ -61,7 +61,7 @@ describe("SignInAccountsSection", () => {
   it("lists only the providers the instance turned on and marks the last sign-in", async () => {
     mockGet([github], { google_configured: true });
     renderSection();
-    expect(await screen.findByText("@onik97")).toBeInTheDocument();
+    expect(await screen.findByText("@oscar97")).toBeInTheDocument();
     expect(screen.getByText("Your only sign-in")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Unlink GitHub" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Link Google" })).toBeInTheDocument();
@@ -104,7 +104,7 @@ describe("SignInAccountsSection", () => {
   it("toasts the link callback's outcome once", async () => {
     mockGet([github, google], { google_configured: true });
     renderSection("/settings/profile?provider=google&error=conflict%3A+already+linked+to+another+user");
-    await screen.findByText("onik@example.com");
+    await screen.findByText("oscar@example.com");
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("Google: conflict: already linked to another user"));
     expect(mocks.toastError).toHaveBeenCalledTimes(1);
   });

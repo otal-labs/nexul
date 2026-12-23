@@ -59,7 +59,7 @@ const ticketData = (id: string, title: string, docId: string) => ({
   doc_id: docId,
   developer: "",
   tester: "",
-  reporter: { kind: "user", login: "onik97" },
+  reporter: { kind: "user", login: "oscar" },
   created_at: "2026-08-02T12:00:00Z",
   updated_at: "2026-08-02T12:00:00Z",
 });

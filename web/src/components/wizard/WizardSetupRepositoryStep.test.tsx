@@ -26,11 +26,11 @@ vi.mock("@/api/client", async () => {
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const repos = [
-  { id: 1, owner: "onik97", name: "api", full_name: "onik97/api", default_branch: "main", html_url: "", provider: "github" },
-  { id: 2, owner: "onik97", name: "worker", full_name: "onik97/worker", default_branch: "main", html_url: "", provider: "github" },
+  { id: 1, owner: "oscar", name: "api", full_name: "oscar/api", default_branch: "main", html_url: "", provider: "github" },
+  { id: 2, owner: "oscar", name: "worker", full_name: "oscar/worker", default_branch: "main", html_url: "", provider: "github" },
 ];
-const app = { owner: "onik97", name: "api", full_name: "onik97/api", connector_id: "github", role: "app" };
-const tests = { owner: "onik97", name: "worker", full_name: "onik97/worker", connector_id: "github", role: "tests" };
+const app = { owner: "oscar", name: "api", full_name: "oscar/api", connector_id: "github", role: "app" };
+const tests = { owner: "oscar", name: "worker", full_name: "oscar/worker", connector_id: "github", role: "tests" };
 
 const serve = (attached: object[] = []) =>
   mocks.get.mockImplementation((url: string) => {
@@ -69,8 +69,8 @@ describe("WizardSetupRepositoryStep", () => {
     serve();
     const { onDone, user } = renderStep();
 
-    await user.type(await screen.findByLabelText("Search repositories"), "onik97");
-    await user.click(await screen.findByText("onik97/api"));
+    await user.type(await screen.findByLabelText("Search repositories"), "oscar");
+    await user.click(await screen.findByText("oscar/api"));
 
     expect(screen.getByText("Attaches when you continue")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "No repository yet" })).not.toBeInTheDocument();
@@ -79,8 +79,8 @@ describe("WizardSetupRepositoryStep", () => {
 
     await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(mocks.post).toHaveBeenCalledTimes(1);
-    expect(mocks.post).toHaveBeenCalledWith("/api/projects/p-1/repos", { owner: "onik97", name: "api" });
-    expect(useProjectWizardStore.getState().repository?.full_name).toBe("onik97/api");
+    expect(mocks.post).toHaveBeenCalledWith("/api/projects/p-1/repos", { owner: "oscar", name: "api" });
+    expect(useProjectWizardStore.getState().repository?.full_name).toBe("oscar/api");
   });
 
   it("saves the answer before leaving without a repository, which needs no GitHub link", async () => {
@@ -101,8 +101,8 @@ describe("WizardSetupRepositoryStep", () => {
       renderStep();
 
       await vi.waitFor(() => expect(screen.getByRole("radio", { name: "A separate one" })).toBeChecked());
-      expect(await screen.findByText("onik97/worker")).toBeInTheDocument();
-      expect(screen.getByText("onik97/api")).toBeInTheDocument();
+      expect(await screen.findByText("oscar/worker")).toBeInTheDocument();
+      expect(screen.getByText("oscar/api")).toBeInTheDocument();
       expect(screen.queryByLabelText("Search repositories")).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "No repository yet" })).not.toBeInTheDocument();
     });
@@ -111,13 +111,13 @@ describe("WizardSetupRepositoryStep", () => {
       serve([app]);
       const { onDone, user } = renderStep();
 
-      await user.type(await screen.findByLabelText("Search tests repositories"), "onik97");
-      await user.click(await screen.findByRole("button", { name: /onik97\/worker/ }));
+      await user.type(await screen.findByLabelText("Search tests repositories"), "oscar");
+      await user.click(await screen.findByRole("button", { name: /oscar\/worker/ }));
       await user.click(screen.getByRole("button", { name: "Continue" }));
 
       await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
       expect(mocks.post).toHaveBeenCalledTimes(1);
-      expect(mocks.post).toHaveBeenCalledWith("/api/projects/p-1/repos", { owner: "onik97", name: "worker", connector_id: "github", role: "tests" });
+      expect(mocks.post).toHaveBeenCalledWith("/api/projects/p-1/repos", { owner: "oscar", name: "worker", connector_id: "github", role: "tests" });
     });
 
     it("searches for another repository only after Change, and Cancel puts the attached one back", async () => {
@@ -126,8 +126,8 @@ describe("WizardSetupRepositoryStep", () => {
 
       await user.click(await screen.findByRole("button", { name: "Change" }));
       expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
-      await user.type(await screen.findByLabelText("Search repositories"), "onik97");
-      await screen.findByRole("button", { name: /onik97\/worker/ });
+      await user.type(await screen.findByLabelText("Search repositories"), "oscar");
+      await screen.findByRole("button", { name: /oscar\/worker/ });
       await user.click(screen.getByRole("button", { name: "Cancel" }));
 
       expect(screen.queryByLabelText("Search repositories")).not.toBeInTheDocument();

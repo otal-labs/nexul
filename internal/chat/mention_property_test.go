@@ -15,7 +15,7 @@ var handleChars = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 func FuzzParseMentions_NeedsABoundaryBeforeTheAt(f *testing.F) {
 	f.Add("ann", "x")
 	f.Add("a.b", "sam")
-	f.Add("note", "onik-97")
+	f.Add("note", "oscar-97")
 	f.Add("", "lena")
 	f.Fuzz(func(t *testing.T, prefix, handle string) {
 		if !handleChars.MatchString(handle) || strings.Contains(prefix, "@") {

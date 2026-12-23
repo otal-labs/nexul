@@ -69,7 +69,7 @@ func TestTicketsRepo_UpdateDueOn(t *testing.T) {
 	got, err = s.Tickets.GetByID(t.Context(), "t-1")
 	require.NoError(t, err)
 	assert.Equal(t, "2026-10-30", got.DueOn)
-	assert.Equal(t, "onik97", got.Developer, "a due date edit touches nothing else")
+	assert.Equal(t, "oscar97", got.Developer, "a due date edit touches nothing else")
 	payloads := outboxPayload(t, s, tickets.TopicDueDateChanged)
 	require.Len(t, payloads, 1)
 	assert.Equal(t, "", payloads[0]["previous_due_on"])

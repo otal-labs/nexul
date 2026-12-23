@@ -40,7 +40,7 @@ func TestDeployRequestValidate(t *testing.T) {
 	valid := func() DeployRequest {
 		return DeployRequest{
 			StackID: "stack-1",
-			Image:   "ghcr.io/onik/api:v1",
+			Image:   "ghcr.io/oscar/api:v1",
 		}
 	}
 

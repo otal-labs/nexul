@@ -20,7 +20,7 @@ vi.mock("sonner", () => ({ toast }));
 
 const people = {
   people: [
-    { user_id: "u1", login: "onik97", display_name: "", avatar_url: "" },
+    { user_id: "u1", login: "oscar", display_name: "", avatar_url: "" },
     { user_id: "u2", login: "olive", display_name: "", avatar_url: "" },
     { user_id: "u3", login: "alice@example.com", display_name: "Alice", avatar_url: "" },
   ],
@@ -144,12 +144,12 @@ describe("ChatComposer", () => {
     renderComposer();
     const input = screen.getByLabelText("Message");
     await user.type(input, "@o");
-    expect(await screen.findByRole("option", { name: /@onik97/ })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /@oscar/ })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: /@olive/ })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /@Agent/ })).not.toBeInTheDocument();
 
-    await user.type(input, "ni");
-    expect(screen.getByRole("option", { name: /@onik97/ })).toBeInTheDocument();
+    await user.type(input, "sc");
+    expect(screen.getByRole("option", { name: /@oscar/ })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /@olive/ })).not.toBeInTheDocument();
   });
 
@@ -181,10 +181,10 @@ describe("ChatComposer", () => {
     const user = userEvent.setup();
     renderComposer();
     const input = screen.getByLabelText("Message");
-    await user.type(input, "hey @oni");
-    await screen.findByRole("option", { name: /@onik97/ });
+    await user.type(input, "hey @osc");
+    await screen.findByRole("option", { name: /@oscar/ });
     await user.keyboard("{Enter}");
-    expect(input).toHaveValue("hey @onik97 ");
+    expect(input).toHaveValue("hey @oscar ");
     expect(screen.queryByRole("listbox", { name: "Mention suggestions" })).not.toBeInTheDocument();
   });
 

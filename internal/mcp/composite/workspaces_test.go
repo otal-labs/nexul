@@ -109,7 +109,7 @@ func newWorkspaceListCall(rolesErr error) func(context.Context, json.RawMessage)
 		"u-1": {{ID: "ws-1", Name: "Acme"}, {ID: "ws-2", Name: "Beta"}},
 		"u-2": {{ID: "ws-3", Name: "Other"}},
 	}, people: map[string][]tenancy.Person{
-		"ws-1": {{UserID: "u-1", Login: "LewisWelch94", DisplayName: "Lewis", AvatarURL: "https://avatars.example/1"}},
+		"ws-1": {{UserID: "u-1", Login: "LeroyWest94", DisplayName: "Leroy", AvatarURL: "https://avatars.example/1"}},
 	}}
 	rs := fakeRoles{err: rolesErr, byWorkspace: map[string][]*roles.Role{
 		"ws-1": {
@@ -167,7 +167,7 @@ func TestWorkspaceList_WithIDReturnsPeopleRolesAndCatalog(t *testing.T) {
 	require.Len(t, page.Items, 1)
 	got := page.Items[0]
 	assert.Equal(t, "ws-1", got.ID)
-	assert.Equal(t, []tenancy.Person{{UserID: "u-1", Login: "LewisWelch94", DisplayName: "Lewis", AvatarURL: "https://avatars.example/1"}}, got.People)
+	assert.Equal(t, []tenancy.Person{{UserID: "u-1", Login: "LeroyWest94", DisplayName: "Leroy", AvatarURL: "https://avatars.example/1"}}, got.People)
 	assert.Equal(t, []roles.RoleResult{
 		{ID: "role-owner", WorkspaceID: "ws-1", Name: "Owner", IsOwnerRole: true, Permissions: []string{}},
 		{ID: "role-editors", WorkspaceID: "ws-1", Name: "Editors", Permissions: []string{"docs:read", "roles:clone"}, ShowLockedActions: true},

@@ -158,7 +158,7 @@ func newFixture(t *testing.T) fixture {
 	must(t, w.types.put(&workspace.TicketType{ID: "tt-task", ProjectID: "p-1", Name: "task", Color: colors.Cyan, BodyTemplate: "## What needs doing\n"}))
 	must(t, w.types.put(&workspace.TicketType{ID: "tt-bug", ProjectID: "p-1", Name: "bug"}))
 	must(t, w.categories.put(&workspace.Category{ID: "c-1", ProjectID: "p-1", Name: "Sprint 1", Color: colors.Lime}))
-	w.addTicket(&tickets.Ticket{ID: "t-1", ProjectID: "p-1", Title: "Login times out", Body: "On slow networks.", Status: "st-todo", TypeID: "tt-task", CategoryID: "c-1", Developer: "onik97", Labels: []string{"urgent"}})
+	w.addTicket(&tickets.Ticket{ID: "t-1", ProjectID: "p-1", Title: "Login times out", Body: "On slow networks.", Status: "st-todo", TypeID: "tt-task", CategoryID: "c-1", Developer: "oscar", Labels: []string{"urgent"}})
 	w.addTicket(&tickets.Ticket{ID: "t-2", ProjectID: "p-1", Title: "Sign-in page", Status: "st-done"})
 
 	ts := tickets.NewService(ticketRepo{w: w}, statusStore{w}, nil)

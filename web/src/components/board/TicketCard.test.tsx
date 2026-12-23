@@ -25,7 +25,7 @@ vi.mock("react-router", async () => {
   return { ...actual, useNavigate: () => mockNavigate };
 });
 
-const ticket = (id: string, title: string, status: string, developer = "onik97", tester = "lena"): Ticket => ({
+const ticket = (id: string, title: string, status: string, developer = "oscar", tester = "lena"): Ticket => ({
   id,
   project_id: "p-1",
   category_id: "c-1",
@@ -40,7 +40,7 @@ const ticket = (id: string, title: string, status: string, developer = "onik97",
   developer_id: "",
   tester,
   tester_id: "",
-  reporter: { kind: "user", login: "onik97" },
+  reporter: { kind: "user", login: "oscar" },
   due_on: "",
   created_at: "2026-08-02T12:00:00Z",
   updated_at: "2026-08-02T12:00:00Z",
@@ -137,7 +137,7 @@ describe("TicketCard", () => {
     });
     renderCard(<TicketCard ticket={ticket("t-1", "Fix login", "qa")} />);
     expect(await screen.findByRole("img", { name: "Tester: lena" })).toBeInTheDocument();
-    expect(screen.queryByTitle("Developer: onik97")).not.toBeInTheDocument();
+    expect(screen.queryByTitle("Developer: oscar")).not.toBeInTheDocument();
   });
 
   it("shows a chat indicator when the ticket has a thread", async () => {

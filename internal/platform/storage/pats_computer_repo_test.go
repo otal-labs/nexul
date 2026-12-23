@@ -30,7 +30,7 @@ func TestPATsRepo_GetActiveForComputer(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 
 	_, err = s.PATs.GetActiveForComputer(ctx, "u1", "c1")
@@ -61,7 +61,7 @@ func TestPATsRepo_OneActiveTokenPerComputer(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	require.NoError(t, s.PATs.Create(ctx, newComputerPAT("p1", "hash-1", "c1")))
 
@@ -77,7 +77,7 @@ func TestPATsRepo_Revoke_AlreadyRevokedWritesNoEvent(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	require.NoError(t, s.PATs.Create(ctx, newComputerPAT("p1", "hash-1", "c1")))
 	require.NoError(t, s.PATs.Revoke(ctx, "p1", "u1"))

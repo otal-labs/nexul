@@ -22,7 +22,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
-// gateFixture pairs "Onik's laptop" for u1 with a fallback project; the harness lists Codex first, so Codex is its default.
+// gateFixture pairs "Oscar's laptop" for u1 with a fallback project; the harness lists Codex first, so Codex is its default.
 type gateFixture struct {
 	repo     *fakeRepo
 	exch     *fakeExchanger
@@ -42,7 +42,7 @@ func newGateFixture(t *testing.T) *gateFixture {
 	}
 	exch.ListProjectsFn = listsT3Projects("default-proj", "linked-proj")
 	svc := newTestService(repo, exch)
-	c, err := pairAt(svc, t.Context(), "u1", harness.KindT3Code, "Onik's laptop", "https://h.example.com", "tok")
+	c, err := pairAt(svc, t.Context(), "u1", harness.KindT3Code, "Oscar's laptop", "https://h.example.com", "tok")
 	require.NoError(t, err)
 	chat := "default-proj"
 	_, err = svc.UpdateComputer(t.Context(), "u1", c.ID, ComputerPatch{ChatProjectID: &chat})
@@ -69,11 +69,11 @@ func requireSetupRefusal(t *testing.T, err error, provider string) {
 	require.ErrorAs(t, err, &nc)
 	assert.Equal(t, ReasonSetupRequired, nc.Reason)
 	assert.Equal(t, provider, nc.Provider)
-	assert.Equal(t, "Onik's laptop", nc.Computer)
+	assert.Equal(t, "Oscar's laptop", nc.Computer)
 	assert.NotEmpty(t, nc.ComputerID)
 	assert.Equal(t, RefusalDetails{
-		Reason: ReasonSetupRequired, ComputerID: nc.ComputerID, Computer: "Onik's laptop", ProviderID: "codex-main", Provider: provider,
-		PassedOver: []PassOver{{ComputerID: nc.ComputerID, Name: "Onik's laptop", Why: PassOverSetupRequired, Text: "Onik's laptop isn't set up for " + provider}},
+		Reason: ReasonSetupRequired, ComputerID: nc.ComputerID, Computer: "Oscar's laptop", ProviderID: "codex-main", Provider: provider,
+		PassedOver: []PassOver{{ComputerID: nc.ComputerID, Name: "Oscar's laptop", Why: PassOverSetupRequired, Text: "Oscar's laptop isn't set up for " + provider}},
 	}, nc.ErrorDetails())
 	assert.ErrorIs(t, err, apperrs.ErrInvalid)
 }
@@ -139,7 +139,7 @@ func TestRequireSetup_HarnessAndStoreFailures_NeverPass(t *testing.T) {
 		var nc *NotConfiguredError
 		require.ErrorAs(t, err, &nc)
 		assert.Equal(t, ReasonOffline, nc.Reason)
-		assert.Equal(t, "Onik's laptop is offline: T3 Code isn't answering there.", err.Error())
+		assert.Equal(t, "Oscar's laptop is offline: T3 Code isn't answering there.", err.Error())
 		assert.ErrorIs(t, err, apperrs.ErrInvalid, "the play press and MCP play run surface it as a bad request with this message")
 		assert.ErrorIs(t, err, errBoom, "the harness failure stays in the chain for logs")
 	})
@@ -161,7 +161,7 @@ func TestRequireSetup_HarnessAndStoreFailures_NeverPass(t *testing.T) {
 			var nc *NotConfiguredError
 			require.ErrorAs(t, err, &nc, name)
 			assert.Equal(t, ReasonOffline, nc.Reason, name)
-			assert.Equal(t, "Onik's laptop is offline: T3 Code is still starting there.", err.Error(), name)
+			assert.Equal(t, "Oscar's laptop is offline: T3 Code is still starting there.", err.Error(), name)
 		}
 	})
 

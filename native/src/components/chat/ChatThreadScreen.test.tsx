@@ -93,7 +93,7 @@ let thread: Message[] = [];
 let occupancy: Record<string, { identity: string; name: string }[]> = {};
 
 const respond = async (path: string): Promise<unknown> => {
-  if (path === "/api/auth/me") return { user: { id: "me", login: "onik", name: "Onik" } };
+  if (path === "/api/auth/me") return { user: { id: "me", login: "oscar", name: "Oscar" } };
   if (path === "/api/workspaces") return [{ id: "w1", name: "Main" }];
   if (path === "/api/workspaces/w1/people") return { people: [{ user_id: "ana", login: "ana97", display_name: "Ana Lima", avatar_url: "" }] };
   if (path === "/api/chat/conversations?workspace_id=w1") return [];

@@ -38,7 +38,7 @@ func TestPairingRepo_SaveAndGetComputer(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 
 	c := newTestComputer("c1", "u1", "home")
@@ -58,7 +58,7 @@ func TestPairingRepo_GetComputer_WrongOwnerNotFound(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	_, _, err = s.Users.UpsertUser(ctx, newTestUser("u2", "43", "other"))
 	require.NoError(t, err)
@@ -178,7 +178,7 @@ func TestPairingRepo_SetComputerPlacement_OwnerOnly(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c1", "u1", "home")))
 
@@ -300,7 +300,7 @@ func TestPairingRepo_ListComputers_Empty(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 
 	list, err := s.Pairing.ListComputers(ctx, "u1")
@@ -313,7 +313,7 @@ func TestPairingRepo_DeleteComputer(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c1", "u1", "home")))
 
@@ -327,7 +327,7 @@ func TestPairingRepo_DeleteComputer_NotFound(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 
 	err = s.Pairing.DeleteComputer(ctx, "u1", "missing")
@@ -338,7 +338,7 @@ func TestPairingRepo_ProjectLink_RoundTrip(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c1", "u1", "home")))
 	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c2", "u1", "vps")))
@@ -441,7 +441,7 @@ func TestPairingRepo_Defaults_RoundTrip(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 
 	empty, err := s.Pairing.GetDefaults(ctx, "u1")
@@ -462,7 +462,7 @@ func TestPairingRepo_SaveDefaults_UpsertUpdatesInPlace(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 
 	require.NoError(t, s.Pairing.SaveDefaults(ctx, pairing.Defaults{UserID: "u1", Provider: "claude"}))
@@ -476,7 +476,7 @@ func TestPairingRepo_SaveDefaults_UpsertUpdatesInPlace(t *testing.T) {
 func newSetupTestStore(t *testing.T) *Store {
 	t.Helper()
 	s := newTestStore(t)
-	_, _, err := s.Users.UpsertUser(t.Context(), newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(t.Context(), newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	require.NoError(t, s.Pairing.CreateComputer(t.Context(), newTestComputer("c1", "u1", "home")))
 	return s
@@ -625,7 +625,7 @@ func TestPairingRepo_ComputerTunnel_SurvivesRepairAndMarksItsHostname(t *testing
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	c := withTunnel(newTestComputer("c1", "u1", "laptop"), "laptop-ab12cd34.example.com")
 	created := eventbus.OutboxEvent{ID: "evt-created", Topic: pairing.TopicTunnelCreated, Payload: map[string]string{"computer_id": "c1"}}
@@ -671,7 +671,7 @@ func TestPairingRepo_ComputerTunnel_HostnameIsUnique(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
 	require.NoError(t, err)
 	require.NoError(t, s.Pairing.CreateComputer(ctx, withTunnel(newTestComputer("c1", "u1", "a"), "same.example.com")))
 

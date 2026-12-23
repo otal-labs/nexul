@@ -20,7 +20,7 @@ const ticket = (id: string, projectId: string, overrides: Partial<Ticket> = {}):
   project_id: projectId,
   title: "t",
   status: "open",
-  reporter: { kind: "user", login: "onik97" },
+  reporter: { kind: "user", login: "oscar97" },
   ...overrides,
 });
 
@@ -116,16 +116,16 @@ describe("useBoardFilters", () => {
 
   it("narrows to the picked developers, one per person however their login was spelled", () => {
     const tickets = [
-      ticket("t-1", "p-1", { developer: "onik97", developer_id: "u-onik" }),
+      ticket("t-1", "p-1", { developer: "oscar97", developer_id: "u-oscar" }),
       ticket("t-2", "p-1", { developer: "bob" }),
-      ticket("t-3", "p-1", { developer: "Onik97", developer_id: "u-onik" }),
+      ticket("t-3", "p-1", { developer: "Oscar97", developer_id: "u-oscar" }),
     ];
     const { result } = renderHook(() => useBoardFilters(tickets, "p-1"), { wrapper });
-    expect(result.current.developers).toEqual([{ key: "bob", login: "bob" }, { key: "u-onik", login: "Onik97" }]);
+    expect(result.current.developers).toEqual([{ key: "bob", login: "bob" }, { key: "u-oscar", login: "Oscar97" }]);
     act(() => result.current.toggleDeveloper("bob"));
     expect(result.current.filteredTickets.map((t) => t.id)).toEqual(["t-2"]);
     act(() => result.current.toggleDeveloper("bob"));
-    act(() => result.current.toggleDeveloper("u-onik"));
+    act(() => result.current.toggleDeveloper("u-oscar"));
     expect(result.current.filteredTickets.map((t) => t.id)).toEqual(["t-1", "t-3"]);
   });
 

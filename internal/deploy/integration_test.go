@@ -107,7 +107,7 @@ func TestIntegration_RunnerOnlyFlow(t *testing.T) {
 	svc := newService(t, store)
 	seedStack(t, store)
 
-	got, err := svc.Deploy(context.Background(), deploy.DeployRequest{StackID: "svc-1", Image: "ghcr.io/onik/api:v1"})
+	got, err := svc.Deploy(context.Background(), deploy.DeployRequest{StackID: "svc-1", Image: "ghcr.io/oscar/api:v1"})
 	require.NoError(t, err)
 	assert.Equal(t, deploy.StatusPending, got.Status)
 	assert.Equal(t, "svc-1", got.StackID)
@@ -158,11 +158,11 @@ func TestIntegration_RunnerFailurePath(t *testing.T) {
 	svc := newService(t, store)
 	seedStack(t, store)
 
-	got, err := svc.Deploy(context.Background(), deploy.DeployRequest{StackID: "svc-1", Image: "ghcr.io/onik/api:v1"})
+	got, err := svc.Deploy(context.Background(), deploy.DeployRequest{StackID: "svc-1", Image: "ghcr.io/oscar/api:v1"})
 	require.NoError(t, err)
 
 	require.NoError(t, svc.HandleLog(context.Background(), eventbus.Event{
-		Payload: json.RawMessage(`{"id":"` + got.ID + `","phase":"deploy","log":"docker pull ghcr.io/onik/api:v1\ncontainer exited 1\n","ts":1695379028112}`),
+		Payload: json.RawMessage(`{"id":"` + got.ID + `","phase":"deploy","log":"docker pull ghcr.io/oscar/api:v1\ncontainer exited 1\n","ts":1695379028112}`),
 	}))
 	require.NoError(t, svc.HandleStatusChanged(context.Background(), eventbus.Event{
 		Payload: json.RawMessage(`{"id":"` + got.ID + `","status":"failed","error":"container exited 1"}`),
@@ -174,7 +174,7 @@ func TestIntegration_RunnerFailurePath(t *testing.T) {
 	lines, err := svc.Log(context.Background(), got.ID, 0)
 	require.NoError(t, err)
 	require.Len(t, lines, 3)
-	assert.Equal(t, "docker pull ghcr.io/onik/api:v1", lines[0].Text)
+	assert.Equal(t, "docker pull ghcr.io/oscar/api:v1", lines[0].Text)
 	assert.Equal(t, "deploy", lines[0].Phase)
 	assert.Equal(t, "container exited 1", lines[1].Text)
 	assert.Equal(t, "deploy failed: container exited 1", lines[2].Text)
@@ -264,7 +264,7 @@ func TestIntegration_DeployRequestedEnvNeverOnTheWire(t *testing.T) {
 	def.Env = map[string]string{"API_TOKEN": "sup3rSecretValue"}
 	require.NoError(t, store.Stacks.Update(context.Background(), def))
 
-	_, err := svc.Deploy(context.Background(), deploy.DeployRequest{StackID: "svc-1", Image: "ghcr.io/onik/api:v1"})
+	_, err := svc.Deploy(context.Background(), deploy.DeployRequest{StackID: "svc-1", Image: "ghcr.io/oscar/api:v1"})
 	require.NoError(t, err)
 
 	pending, err := store.Outbox.Unpublished(context.Background(), 100)
@@ -291,7 +291,7 @@ func TestIntegration_StatusChanged_FansOutToAllConsumers(t *testing.T) {
 	seedStack(t, store)
 	ctx := context.Background()
 
-	got, err := svc.Deploy(ctx, deploy.DeployRequest{StackID: "svc-1", Image: "ghcr.io/onik/api:v1"})
+	got, err := svc.Deploy(ctx, deploy.DeployRequest{StackID: "svc-1", Image: "ghcr.io/oscar/api:v1"})
 	require.NoError(t, err)
 
 	bus := inprocess.New(inprocess.Options{

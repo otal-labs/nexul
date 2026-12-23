@@ -377,7 +377,7 @@ func TestTicketUpdate_AnOmittedFieldKeepsItsValue(t *testing.T) {
 			assert.Equal(t, "Doing", got.Status)
 			assert.Equal(t, "On slow networks.", got.Body)
 			assert.Equal(t, "c-1", got.CategoryID)
-			assert.Equal(t, "onik97", got.Developer)
+			assert.Equal(t, "oscar", got.Developer)
 			assert.Equal(t, []string{"urgent"}, got.Labels)
 		}},
 		{"an empty category uncategorizes and keeps the type", `{"id":"t-1","category_id":""}`, func(t *testing.T, got ticketResult) {
@@ -386,7 +386,7 @@ func TestTicketUpdate_AnOmittedFieldKeepsItsValue(t *testing.T) {
 		}},
 		{"a tester keeps the developer", `{"id":"t-1","tester":"lena"}`, func(t *testing.T, got ticketResult) {
 			assert.Equal(t, "lena", got.Tester)
-			assert.Equal(t, "onik97", got.Developer)
+			assert.Equal(t, "oscar", got.Developer)
 		}},
 	}
 	for _, tt := range tests {
@@ -562,7 +562,7 @@ func TestTicketList_CategoryAndStatusFilters(t *testing.T) {
 	assert.Equal(t, []string{"REF-2", "REF-3"}, keys(`{"category_id":""}`))
 	assert.Equal(t, []string{"REF-1", "REF-3"}, keys(`{"status_id":"st-todo"}`))
 	assert.Equal(t, []string{"REF-3"}, keys(`{"category_id":"","status_id":"st-todo"}`))
-	assert.Equal(t, []string{"REF-1"}, keys(`{"developer":"onik97"}`))
+	assert.Equal(t, []string{"REF-1"}, keys(`{"developer":"oscar"}`))
 	assert.Equal(t, []string{"REF-2", "REF-3"}, keys(`{"developer":""}`))
 }
 
