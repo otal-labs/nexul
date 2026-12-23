@@ -34,5 +34,10 @@ export const TerminalScreen = ({ socketPath, transcript, onState }: TerminalScre
     };
   }, [socketPath, transcript, report]);
 
-  return <div ref={host} className="h-[60vh] min-h-80 overflow-hidden rounded-lg border border-console-edge bg-console p-2" />;
+  return (
+    // The padding is the frame's: the fit counts the host's own as room for one more line, which was then cut in half.
+    <div className="h-[60vh] min-h-80 rounded-lg border border-console-edge bg-console p-2">
+      <div ref={host} className="size-full overflow-hidden" />
+    </div>
+  );
 };

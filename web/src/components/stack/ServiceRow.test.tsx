@@ -65,4 +65,13 @@ describe("ServiceRow", () => {
     expect(await screen.findByText("terminal shop-web-1 /runners/terminals/j-1")).toBeInTheDocument();
     expect(mocks.post).toHaveBeenCalledWith("/api/stacks/st-1/services/web/terminals", { cols: 80, rows: 24 });
   });
+
+  it("keeps an open terminal's window when its container stops, so why it ended can be read", async () => {
+    const { rerender } = renderRow(machine());
+    await userEvent.click(screen.getByRole("button", { name: "Terminal in web" }));
+    await screen.findByText("terminal shop-web-1 /runners/terminals/j-1");
+    rerender(<ServiceRow container={container(ContainerStatus.Stopped)} machine={machine()} hostnames={[]} asleep={false} deployNote="" />);
+    expect(screen.queryByRole("button", { name: "Terminal in web" })).not.toBeInTheDocument();
+    expect(screen.getByText("terminal shop-web-1 /runners/terminals/j-1")).toBeInTheDocument();
+  });
 });
