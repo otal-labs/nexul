@@ -309,6 +309,9 @@ func (s *Service) recordMissedPush(ctx context.Context, push *WaitingPush) error
 	if err := s.repo.AppendLogLines(ctx, d.ID, []LogLine{line}); err != nil {
 		return fmt.Errorf("record the missed push of stack %s: %w", push.StackID, err)
 	}
+	if err := s.repo.SetOldServes(ctx, d.ID); err != nil {
+		return fmt.Errorf("record the missed push of stack %s: %w", push.StackID, err)
+	}
 	return s.transition(ctx, d.ID, StatusFailed)
 }
 
