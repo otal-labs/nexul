@@ -159,7 +159,7 @@ func (q *Queries) HealthyDeployAt(ctx context.Context, arg HealthyDeployAtParams
 }
 
 const healthyDeployBeforeVersion = `-- name: HealthyDeployBeforeVersion :one
-SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha, old_serves FROM deploys AS d WHERE d.stack_id = ?1 AND +d.status = 'healthy' AND d.created_at < COALESCE((
+SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha, old_serves, repository FROM deploys AS d WHERE d.stack_id = ?1 AND +d.status = 'healthy' AND d.created_at < COALESCE((
     SELECT MIN(same.created_at) FROM deploys AS same WHERE same.stack_id = ?1 AND +same.status = 'healthy'
       AND COALESCE(NULLIF(same.image, ''), NULLIF(same.commit_sha, ''), same.ref) = ?2
 ), 9223372036854775807) ORDER BY d.created_at DESC, d.id DESC LIMIT 1
@@ -195,6 +195,7 @@ func (q *Queries) HealthyDeployBeforeVersion(ctx context.Context, arg HealthyDep
 		&i.Ref,
 		&i.CommitSha,
 		&i.OldServes,
+		&i.Repository,
 	)
 	return i, err
 }
