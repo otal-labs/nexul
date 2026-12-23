@@ -89,6 +89,10 @@ func (s *Service) startDueScans(ctx context.Context, going *sync.WaitGroup) (tim
 			defer logging.Recover(logging.FromCtx(ctx), "image scan")
 			if s.scanDue(ctx, d) {
 				s.WakeScans() // the machine is free for the next stack
+				return
+			}
+			if wake.Sleep(ctx, scanRetry, nil) {
+				s.WakeScans()
 			}
 		})
 	}
@@ -99,11 +103,16 @@ func (s *Service) startDueScans(ctx context.Context, going *sync.WaitGroup) (tim
 	return min(max(next.Sub(s.now()), 0), scanIdle), nil
 }
 
-// scanDue scans one due stack and frees its machine. False is a scan that could not be kept, which wakes nobody: a database that
-// refuses would otherwise be asked again without a pause.
+// scanDue scans one due stack and frees its machine. False is a scan that could not be kept, after which the next one waits a
+// moment: a database that refuses would otherwise be asked again without a pause.
 func (s *Service) scanDue(ctx context.Context, d DueScan) (kept bool) {
 	defer s.scans.end(d.Machine)
 	err := s.scanStack(ctx, d.StackID)
+	if err != nil {
+		if _, gone := s.stacks.GetByID(ctx, d.StackID); errors.Is(gone, apperrs.ErrNotFound) {
+			return true // deleted while it was scanned, so there is nothing to keep
+		}
+	}
 	if err != nil && ctx.Err() == nil {
 		logging.FromCtx(ctx).Warn("image scan not kept", "stack_id", d.StackID, "error", err)
 	}

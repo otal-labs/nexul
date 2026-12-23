@@ -243,6 +243,34 @@ func TestScans_AScanThatGaveWayIsAskedForAgain(t *testing.T) {
 	assert.Empty(t, rig.scanner.asked, "the next is a day away")
 }
 
+// A stack deleted while it is scanned leaves nothing to keep, and its machine goes on with the next one that is due.
+func TestRunScans_AStackDeletedMeanwhileHoldsUpNoOther(t *testing.T) {
+	for name, interrupted := range map[string]bool{"scanned to its end": false, "given way to a deploy": true} {
+		t.Run(name, func(t *testing.T) {
+			rig := newScanRig(t)
+			require.NoError(t, rig.store.Stacks.Create(t.Context(), &deploy.Stack{ID: "svc-2", Name: "blog", Slug: "blog", ProjectID: "project-general", Machine: "10.0.0.1:22", Strategy: deploy.StrategyRun, DockerNetwork: "web", CreatedAt: rig.now, UpdatedAt: rig.now}))
+			require.NoError(t, rig.store.Services.Create(t.Context(), &deploy.Container{ID: "c-blog", StackID: "svc-2", Name: "blog", ContainerName: "acme-blog-1"}))
+			rig.switchTo(t, true)
+			ctx, stop := context.WithCancel(t.Context())
+			ended := make(chan struct{})
+			go func() { defer close(ended); rig.svc.RunScans(ctx, slog.New(slog.DiscardHandler)) }()
+			defer func() { stop(); <-ended }()
+
+			require.Equal(t, []string{"acme-web-1"}, <-rig.scanner.asked)
+			require.NoError(t, rig.store.Stacks.Delete(t.Context(), "svc-1"))
+			answer := reportOf(finding("CVE-2026-1", "openssl", "3.0.2", imagescan.High))
+			answer.interrupted = interrupted
+			rig.scanner.answers <- answer
+			select {
+			case next := <-rig.scanner.asked:
+				assert.Equal(t, []string{"acme-blog-1"}, next)
+			case <-time.After(5 * time.Second):
+				t.Error("the other stack that was due is not scanned")
+			}
+		})
+	}
+}
+
 // TestRunScans_StopsWithTheServer: a scan under way when the server stops ends with it and stores nothing.
 func TestRunScans_StopsWithTheServer(t *testing.T) {
 	rig := newScanRig(t)
