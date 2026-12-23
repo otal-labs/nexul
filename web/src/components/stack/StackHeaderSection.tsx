@@ -19,6 +19,7 @@ interface StackHeaderSectionProps {
   stack: StackWithBranches;
   // The healthy deploy Rollback goes back to.
   rollbackTo: Deploy | undefined;
+  rollbackRefused?: string | undefined;
   image: string | undefined;
 }
 
@@ -33,7 +34,7 @@ const useStackCrumbs = (stack: Stack): Crumb[] => {
   return [workspaceCrumb];
 };
 
-export const StackHeaderSection = ({ stack, rollbackTo, image }: StackHeaderSectionProps) => {
+export const StackHeaderSection = ({ stack, rollbackTo, rollbackRefused, image }: StackHeaderSectionProps) => {
   const wsPath = useWorkspacePath();
   const answer = useStackActions(stack);
   const crumbs = useStackCrumbs(stack);
@@ -62,7 +63,7 @@ export const StackHeaderSection = ({ stack, rollbackTo, image }: StackHeaderSect
               </ActionButton>
             )}
             {stack.sleep?.asleep && <StackWakeButton stack={stack} sleep={stack.sleep} />}
-            <StackDeployButton stack={stack} rollbackTo={rollbackTo} image={image} />
+            <StackDeployButton stack={stack} rollbackTo={rollbackTo} rollbackRefused={rollbackRefused} image={image} />
             <StackWatchButton stackId={stack.id} />
             {manages && <RowActions itemLabel={stack.name} {...menu} />}
           </div>

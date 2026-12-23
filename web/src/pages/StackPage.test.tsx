@@ -448,6 +448,21 @@ describe("StackPage", () => {
       expect(mocks.post).toHaveBeenCalledWith("/api/stacks/stack-1/rollback");
     });
 
+    it("says why there is no Rollback to a commit of another repository", async () => {
+      const user = userEvent.setup();
+      const refused = "commit 1111111 is of acme/old, and api builds from acme/api now";
+      mocks.get.mockImplementation((url: string) => {
+        if (url === "/api/stacks/stack-1") return Promise.resolve({ data: { ...stack, build_source: { repo_owner: "acme", repo_name: "api", branch: "main" } } });
+        if (url === "/api/stacks/stack-1/deploys") return Promise.resolve({ data: { items: [built], total: 1, last_healthy: built, rollback_to: null, rollback_refused: refused } });
+        return Promise.resolve({ data: [] });
+      });
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "Deploy" }));
+      expect(await screen.findByText(refused)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Rollback" })).not.toBeInTheDocument();
+    });
+
     it("offers no Rollback to a build once the repository is gone", async () => {
       serve([built]);
       renderPage();

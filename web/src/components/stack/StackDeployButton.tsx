@@ -20,6 +20,8 @@ interface StackDeployButtonProps {
   stack: Stack;
   // The healthy deploy Rollback goes back to.
   rollbackTo: Deploy | undefined;
+  // Why there is a version to go back to and the server refuses it.
+  rollbackRefused?: string | undefined;
   // The image this stack currently runs: the latest deploy's, else what the runner observed.
   image: string | undefined;
 }
@@ -167,7 +169,7 @@ const NO_WAY = "This stack has no repository to build from and nothing running t
 // One way to get the next version per stack shape: build from a ref (repo attached), redeploy the running image
 // (run stack, no repo), or nothing until a repository is attached (compose always deploys from its repo); the way
 // back, Rollback, sits under it. The page's one primary action, so it has a fixed seat in the header.
-export const StackDeployButton = ({ stack, rollbackTo, image }: StackDeployButtonProps) => {
+export const StackDeployButton = ({ stack, rollbackTo, rollbackRefused, image }: StackDeployButtonProps) => {
   const deploy = useDeployStack();
   const rollback = useRollbackStack();
   const answer = useStackActions(stack);
@@ -223,6 +225,12 @@ export const StackDeployButton = ({ stack, rollbackTo, image }: StackDeployButto
                   <SettingsHint>Builds that commit again, with the settings as they are now.</SettingsHint>
                 </div>
                 <RollbackButton stack={stack} target={`commit ${rollbackCommit.slice(0, 7)}`} deployPending={deploy.isPending} rollback={rollback} />
+              </div>
+            )}
+            {rollbackRefused && (
+              <div className="space-y-0.5 border-t border-border pt-3">
+                <p className="text-xs text-foreground">No rollback</p>
+                <SettingsHint>{rollbackRefused}</SettingsHint>
               </div>
             )}
           </PopoverContent>

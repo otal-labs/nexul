@@ -97,6 +97,28 @@ func (q *Queries) RenameComputerCheckoutsRepo(ctx context.Context, arg RenameCom
 	return err
 }
 
+const renameDeploysRepo = `-- name: RenameDeploysRepo :exec
+UPDATE deploys SET repository = CAST(?1 AS TEXT) || '/' || CAST(?2 AS TEXT)
+WHERE lower(repository) = lower(CAST(?3 AS TEXT) || '/' || CAST(?4 AS TEXT))
+`
+
+type RenameDeploysRepoParams struct {
+	NewOwner string
+	NewName  string
+	OldOwner string
+	OldName  string
+}
+
+func (q *Queries) RenameDeploysRepo(ctx context.Context, arg RenameDeploysRepoParams) error {
+	_, err := q.db.ExecContext(ctx, renameDeploysRepo,
+		arg.NewOwner,
+		arg.NewName,
+		arg.OldOwner,
+		arg.OldName,
+	)
+	return err
+}
+
 const renameDocsGitMirrorRepo = `-- name: RenameDocsGitMirrorRepo :exec
 UPDATE docs_git_mirrors SET repository = CAST(?1 AS TEXT) || '/' || CAST(?2 AS TEXT)
 WHERE lower(repository) = lower(CAST(?3 AS TEXT) || '/' || CAST(?4 AS TEXT))

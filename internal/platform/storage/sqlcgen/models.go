@@ -492,6 +492,7 @@ type Deploy struct {
 	Ref         string
 	CommitSha   string
 	OldServes   int64
+	Repository  string
 }
 
 type DeployLogLine struct {

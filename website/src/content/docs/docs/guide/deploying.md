@@ -27,6 +27,8 @@ A deploy also starts on every push to a branch that matches one of the stack's [
 
 A deploy that failed while the old version was still up changes nothing here: the old version is still the one running, so Rollback goes to the one before it. Rollback can still name the running version after a deploy whose runner was lost halfway, or has not updated itself yet, since nobody then said which version is up.
 
+If the stack has been pointed at another repository since, Rollback is refused and says so: the version before is a commit of the old one. A deploy from before Nexul kept its repository is tried in the one the stack has now; when the commit isn't there, the build fails and what runs is left alone.
+
 Rollback shows only when there is something to go back to. A stack made from a template has none. To pick another version, **Build & deploy** its commit. The version is only the code: a database keeps the changes a newer version made to it.
 
 A failed deploy starts no rollback by itself. A service that is [swapped](#deploys-without-downtime) keeps its old container when the new one fails; one that restarts in place is down until you deploy again or roll back.

@@ -72,3 +72,7 @@ WHERE repository = lower(CAST(sqlc.arg(old_owner) AS TEXT) || '/' || CAST(sqlc.a
 -- name: RenameComputerCheckoutsRepo :exec
 UPDATE OR IGNORE pairing_project_checkouts SET repository = lower(CAST(sqlc.arg(new_owner) AS TEXT) || '/' || CAST(sqlc.arg(new_name) AS TEXT))
 WHERE repository = lower(CAST(sqlc.arg(old_owner) AS TEXT) || '/' || CAST(sqlc.arg(old_name) AS TEXT));
+
+-- name: RenameDeploysRepo :exec
+UPDATE deploys SET repository = CAST(sqlc.arg(new_owner) AS TEXT) || '/' || CAST(sqlc.arg(new_name) AS TEXT)
+WHERE lower(repository) = lower(CAST(sqlc.arg(old_owner) AS TEXT) || '/' || CAST(sqlc.arg(old_name) AS TEXT));

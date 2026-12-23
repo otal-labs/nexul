@@ -14,6 +14,10 @@ the tool say that it builds.
   the moment (ADR 0206), and a deploy no runner was given did not. A runner that predates this, or one that is lost, says nothing;
   then the newest healthy version is named, which may be the one that runs.
 - **Only a commit.** A deploy that recorded only a branch is refused: the branch has moved on. A push's deploy has the commit as its ref.
+- **Only from its own repository.** A deploy keeps the repository it built (`deploys.repository`), which follows a rename. Once the stack
+  builds from another one, going back or retrying that commit is refused and says so. A deploy from before the column is let through:
+  another repository doesn't have the commit, so its build fails at the checkout and nothing is taken down, while refusing it would leave
+  every existing stack without a rollback until its second new deploy.
 - **The settings are today's**, as for a retry. The code goes back, not the stack's environment or a database.
 - **An image deploy goes back to its image.** The same tag deployed twice is one version, whatever it points at by now.
 
