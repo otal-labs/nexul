@@ -38,7 +38,7 @@ func settle(t *testing.T, s *storage.Store, at time.Time) []docs.SettledEvent {
 func TestDocSettles_Integration_ACreateEditedInsideTheWindowSettlesOnceAsCreated(t *testing.T) {
 	ctx := actorCtx()
 	s := storage.New(newDB(t), []byte("0123456789abcdef0123456789abcdef"))
-	svc := docs.NewService(s.Docs, allowAll{}, nil)
+	svc := docsService(t, s)
 
 	d, err := svc.Create(ctx, testutil.GeneralProjectID, "Spec", "draft")
 	require.NoError(t, err)
@@ -69,7 +69,7 @@ func TestDocSettles_Integration_ACreateEditedInsideTheWindowSettlesOnceAsCreated
 func TestDocSettles_Integration_AWindowClosesWithoutAnEventForAGoneOrArchivedDoc(t *testing.T) {
 	ctx := actorCtx()
 	s := storage.New(newDB(t), []byte("0123456789abcdef0123456789abcdef"))
-	svc := docs.NewService(s.Docs, allowAll{}, nil)
+	svc := docsService(t, s)
 	archived, err := svc.Create(ctx, testutil.GeneralProjectID, "Archived", "draft")
 	require.NoError(t, err)
 	deleted, err := svc.Create(ctx, testutil.GeneralProjectID, "Deleted", "draft")
@@ -89,7 +89,7 @@ func TestDocSettles_Integration_AWindowDueWhileTheServerWasDownSettlesAfterARest
 	db := newDB(t)
 	var path string
 	require.NoError(t, db.QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&path))
-	d, err := docs.NewService(storage.New(db, []byte("0123456789abcdef0123456789abcdef")).Docs, allowAll{}, nil).
+	d, err := docsService(t, storage.New(db, []byte("0123456789abcdef0123456789abcdef"))).
 		Create(actorCtx(), testutil.GeneralProjectID, "Spec", "draft")
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
