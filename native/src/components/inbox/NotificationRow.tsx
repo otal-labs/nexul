@@ -45,6 +45,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.OnCallOver]: "Back up",
   [NotificationKind.OnCallAssigned]: "On call",
   [NotificationKind.AutomationSkipped]: "Automation skipped an event",
+  [NotificationKind.OnCallHandover]: "On call",
   [NotificationKind.PipelineGate]: "Needs your approval",
   [NotificationKind.PipelineSentBack]: "Sent back to you",
   [NotificationKind.MeetingInvited]: "Invited to a meeting",

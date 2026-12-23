@@ -5,12 +5,34 @@ export interface OnCall {
   role: string;
   on_now: string;
   until?: string;
+  // Who has each week from this one on, and the logins a week can be handed to.
+  weeks?: OnCallWeek[];
+  people?: string[];
 }
+
+// One week of a rotation (ADR 0579): for is who handed it to login, asked is who login asked to take it and who has yet to answer.
+export interface OnCallWeek {
+  starts_at: string;
+  ends_at: string;
+  login: string;
+  for?: string;
+  asked?: string;
+  asked_until?: string;
+}
+
+// The weeks worth a row: the next few, and later ones that are the viewer's, handed over, or being asked about.
+export const shownWeeks = (weeks: OnCallWeek[], me: string): OnCallWeek[] =>
+  weeks.filter((w, i) => i < 4 || w.login === me || !!w.for || !!w.asked);
+
+// A week is named in paths by the Monday it starts on, in UTC as its turns are.
+export const weekPath = (projectId: string, week: OnCallWeek): string => `/api/projects/${projectId}/on-call/weeks/${week.starts_at.slice(0, 10)}/offer`;
 
 // One person's week, worked out from who holds the role now; only this week and later ones are ever sent.
 export interface OnCallShift {
   project_id: string;
   login: string;
+  // Who handed them the week.
+  for?: string;
   starts_at: string;
   ends_at: string;
 }
@@ -25,5 +47,6 @@ export const onCallText = (onCall: OnCall | undefined, until: (iso: string) => s
   if (!onCall?.role_id) return "Off. Nobody is paged.";
   if (!onCall.role) return "This role no longer exists, so nobody is paged. Pick another.";
   if (!onCall.on_now) return `Nobody with the role ${onCall.role} can open this project's stacks, so nobody is paged.`;
-  return `${onCall.on_now} is on call${onCall.until ? ` until ${until(onCall.until)}` : ""}.`;
+  const giver = onCall.weeks?.[0]?.for;
+  return `${onCall.on_now} is on call${giver ? ` for ${giver}` : ""}${onCall.until ? ` until ${until(onCall.until)}` : ""}.`;
 };

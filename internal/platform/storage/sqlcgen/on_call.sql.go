@@ -10,12 +10,86 @@ import (
 	"database/sql"
 )
 
+const clearOnCallHolder = `-- name: ClearOnCallHolder :execrows
+UPDATE on_call_handovers SET holder_id = '', for_id = ''
+WHERE project_id = ?1 AND week = ?2 AND holder_id = ?3
+`
+
+type ClearOnCallHolderParams struct {
+	ProjectID string
+	Week      int64
+	HolderID  string
+}
+
+func (q *Queries) ClearOnCallHolder(ctx context.Context, arg ClearOnCallHolderParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, clearOnCallHolder, arg.ProjectID, arg.Week, arg.HolderID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const clearOnCallOffer = `-- name: ClearOnCallOffer :execrows
+UPDATE on_call_handovers SET offered_by = '', offered_to = '', offer_ends_at = 0
+WHERE project_id = ?1 AND week = ?2 AND offered_by = ?3 AND offered_to = ?4
+`
+
+type ClearOnCallOfferParams struct {
+	ProjectID string
+	Week      int64
+	OfferedBy string
+	OfferedTo string
+}
+
+func (q *Queries) ClearOnCallOffer(ctx context.Context, arg ClearOnCallOfferParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, clearOnCallOffer,
+		arg.ProjectID,
+		arg.Week,
+		arg.OfferedBy,
+		arg.OfferedTo,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const countSpentOnCallHandovers = `-- name: CountSpentOnCallHandovers :one
+SELECT COUNT(*) FROM on_call_handovers WHERE offered_to = '' AND (holder_id = '' OR week < ?1)
+`
+
+func (q *Queries) CountSpentOnCallHandovers(ctx context.Context, thisWeek int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countSpentOnCallHandovers, thisWeek)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deleteOnCallHandovers = `-- name: DeleteOnCallHandovers :exec
+DELETE FROM on_call_handovers WHERE project_id = ?
+`
+
+func (q *Queries) DeleteOnCallHandovers(ctx context.Context, projectID string) error {
+	_, err := q.db.ExecContext(ctx, deleteOnCallHandovers, projectID)
+	return err
+}
+
 const deleteOnCallRotation = `-- name: DeleteOnCallRotation :exec
 DELETE FROM on_call_rotations WHERE project_id = ?
 `
 
 func (q *Queries) DeleteOnCallRotation(ctx context.Context, projectID string) error {
 	_, err := q.db.ExecContext(ctx, deleteOnCallRotation, projectID)
+	return err
+}
+
+const deleteSpentOnCallHandovers = `-- name: DeleteSpentOnCallHandovers :exec
+DELETE FROM on_call_handovers WHERE offered_to = '' AND (holder_id = '' OR week < ?1)
+`
+
+// A week over, or one nobody was asked about and nobody took, says nothing any more.
+func (q *Queries) DeleteSpentOnCallHandovers(ctx context.Context, thisWeek int64) error {
+	_, err := q.db.ExecContext(ctx, deleteSpentOnCallHandovers, thisWeek)
 	return err
 }
 
@@ -34,6 +108,102 @@ func (q *Queries) GetOnCallRotation(ctx context.Context, projectID string) (OnCa
 		&i.EmptyToldAt,
 	)
 	return i, err
+}
+
+const listEndedOnCallOffers = `-- name: ListEndedOnCallOffers :many
+SELECT h.project_id, h.week, h.holder_id, h.for_id, h.offered_by, h.offered_to, h.offer_ends_at FROM on_call_handovers h WHERE h.offered_to <> '' AND h.offer_ends_at <= ?1 ORDER BY h.offer_ends_at, h.project_id
+`
+
+func (q *Queries) ListEndedOnCallOffers(ctx context.Context, at int64) ([]OnCallHandover, error) {
+	rows, err := q.db.QueryContext(ctx, listEndedOnCallOffers, at)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OnCallHandover
+	for rows.Next() {
+		var i OnCallHandover
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.Week,
+			&i.HolderID,
+			&i.ForID,
+			&i.OfferedBy,
+			&i.OfferedTo,
+			&i.OfferEndsAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOnCallHandovers = `-- name: ListOnCallHandovers :many
+SELECT h.project_id, h.week, h.holder_id, h.for_id, h.offered_by, h.offered_to, h.offer_ends_at, CAST(COALESCE(holder.login, '') AS TEXT) AS holder, CAST(COALESCE(giver.login, '') AS TEXT) AS giver,
+    CAST(COALESCE(asker.login, '') AS TEXT) AS asker, CAST(COALESCE(asked.login, '') AS TEXT) AS asked
+FROM on_call_handovers h
+LEFT JOIN users holder ON holder.id = h.holder_id AND holder.account_status = 'active'
+LEFT JOIN users giver ON giver.id = h.for_id AND giver.account_status = 'active'
+LEFT JOIN users asker ON asker.id = h.offered_by AND asker.account_status = 'active'
+LEFT JOIN users asked ON asked.id = h.offered_to AND asked.account_status = 'active'
+WHERE h.project_id IN (SELECT value FROM json_each(?1)) AND h.week >= ?2
+ORDER BY h.project_id, h.week
+`
+
+type ListOnCallHandoversParams struct {
+	ProjectIds interface{}
+	FromWeek   int64
+}
+
+type ListOnCallHandoversRow struct {
+	OnCallHandover OnCallHandover
+	Holder         string
+	Giver          string
+	Asker          string
+	Asked          string
+}
+
+// The weeks not over yet of these projects, each person by their login too, empty for an account that is closed.
+func (q *Queries) ListOnCallHandovers(ctx context.Context, arg ListOnCallHandoversParams) ([]ListOnCallHandoversRow, error) {
+	rows, err := q.db.QueryContext(ctx, listOnCallHandovers, arg.ProjectIds, arg.FromWeek)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOnCallHandoversRow
+	for rows.Next() {
+		var i ListOnCallHandoversRow
+		if err := rows.Scan(
+			&i.OnCallHandover.ProjectID,
+			&i.OnCallHandover.Week,
+			&i.OnCallHandover.HolderID,
+			&i.OnCallHandover.ForID,
+			&i.OnCallHandover.OfferedBy,
+			&i.OnCallHandover.OfferedTo,
+			&i.OnCallHandover.OfferEndsAt,
+			&i.Holder,
+			&i.Giver,
+			&i.Asker,
+			&i.Asked,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listOnCallRotations = `-- name: ListOnCallRotations :many
@@ -238,6 +408,52 @@ func (q *Queries) MarkRotationEmpty(ctx context.Context, arg MarkRotationEmptyPa
 	return result.RowsAffected()
 }
 
+const nextOnCallOfferEnd = `-- name: NextOnCallOfferEnd :one
+SELECT MIN(offer_ends_at) FROM on_call_handovers WHERE offered_to <> ''
+`
+
+func (q *Queries) NextOnCallOfferEnd(ctx context.Context) (interface{}, error) {
+	row := q.db.QueryRowContext(ctx, nextOnCallOfferEnd)
+	var min interface{}
+	err := row.Scan(&min)
+	return min, err
+}
+
+const offerOnCallWeek = `-- name: OfferOnCallWeek :execrows
+INSERT INTO on_call_handovers (project_id, week, offered_by, offered_to, offer_ends_at)
+SELECT r.project_id, ?1, ?2, ?3, ?4 FROM on_call_rotations r
+WHERE r.project_id = ?5 AND r.role_id = ?6 AND NOT EXISTS (SELECT 1 FROM on_call_handovers h
+    WHERE h.project_id = ?5 AND h.week = ?1 AND (h.offered_to <> '' OR h.holder_id <> ?7))
+ON CONFLICT (project_id, week) DO UPDATE SET offered_by = excluded.offered_by, offered_to = excluded.offered_to, offer_ends_at = excluded.offer_ends_at
+`
+
+type OfferOnCallWeekParams struct {
+	Week        int64
+	OfferedBy   string
+	OfferedTo   string
+	OfferEndsAt int64
+	ProjectID   string
+	RoleID      string
+	HolderID    string
+}
+
+// Nothing when the week is offered already, passed to someone else since it was read, or the rotation is another role's.
+func (q *Queries) OfferOnCallWeek(ctx context.Context, arg OfferOnCallWeekParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, offerOnCallWeek,
+		arg.Week,
+		arg.OfferedBy,
+		arg.OfferedTo,
+		arg.OfferEndsAt,
+		arg.ProjectID,
+		arg.RoleID,
+		arg.HolderID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setOnCallRotation = `-- name: SetOnCallRotation :exec
 INSERT INTO on_call_rotations (project_id, role_id, set_by, since) VALUES (?, ?, ?, ?)
 ON CONFLICT (project_id) DO UPDATE SET role_id = excluded.role_id, set_by = excluded.set_by, empty_told_at = 0
@@ -283,4 +499,34 @@ func (q *Queries) StartOfPagedStretch(ctx context.Context, arg StartOfPagedStret
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const takeOnCallWeek = `-- name: TakeOnCallWeek :execrows
+UPDATE on_call_handovers SET holder_id = offered_to, offered_by = '', offered_to = '', offer_ends_at = 0,
+    for_id = CASE WHEN for_id = offered_to THEN '' WHEN for_id = '' THEN offered_by ELSE for_id END
+WHERE project_id = ?1 AND week = ?2 AND offered_by = ?3 AND offered_to = ?4
+    AND offer_ends_at > ?5
+`
+
+type TakeOnCallWeekParams struct {
+	ProjectID string
+	Week      int64
+	OfferedBy string
+	OfferedTo string
+	At        int64
+}
+
+// A week handed back to who first gave it away is theirs again, for nobody.
+func (q *Queries) TakeOnCallWeek(ctx context.Context, arg TakeOnCallWeekParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, takeOnCallWeek,
+		arg.ProjectID,
+		arg.Week,
+		arg.OfferedBy,
+		arg.OfferedTo,
+		arg.At,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

@@ -342,6 +342,18 @@ type onCallOverEvent struct {
 	Since time.Time `json:"since"`
 }
 
+// onCallHandoverEvent mirrors the deploy domain's stack.on_call_handover payload.
+type onCallHandoverEvent struct {
+	ProjectID string    `json:"project_id"`
+	What      string    `json:"what"`
+	FromID    string    `json:"from_id"`
+	ToID      string    `json:"to_id"`
+	HeldBy    string    `json:"held_by"`
+	SetBy     string    `json:"set_by"`
+	StartsAt  time.Time `json:"starts_at"`
+	EndsAt    time.Time `json:"ends_at"`
+}
+
 // onCallAssignedEvent mirrors the deploy domain's stack.on_call_assigned payload.
 type onCallAssignedEvent struct {
 	WorkspaceID string `json:"workspace_id"`
@@ -636,6 +648,11 @@ type automationSkippedEvent struct {
 // HandleAutomationSkipped tells whoever may change an automation that it skipped an event it could not read.
 func HandleAutomationSkipped(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
 	return onEvent(ctx, ev, "automation or workspace", func(e automationSkippedEvent) bool { return e.AutomationID != "" && e.WorkspaceID != "" }, svc.onAutomationSkipped)
+}
+
+// HandleOnCallHandover tells who a handed-over week concerns: the two people, and once it changed hands whoever set the rotation.
+func HandleOnCallHandover(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	return onEvent(ctx, ev, "project", func(e onCallHandoverEvent) bool { return e.ProjectID != "" }, svc.onOnCallHandover)
 }
 
 // HandleOnCallAssigned tells each person a role put on call when their first week is.

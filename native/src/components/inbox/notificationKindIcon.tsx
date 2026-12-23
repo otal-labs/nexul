@@ -65,6 +65,7 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.OnCallOver]: CircleCheck,
   [NotificationKind.OnCallAssigned]: BellRing,
   [NotificationKind.AutomationSkipped]: Workflow,
+  [NotificationKind.OnCallHandover]: BellRing,
   [NotificationKind.PipelineGate]: ShieldQuestion,
   [NotificationKind.PipelineSentBack]: MessageSquareReply,
   [NotificationKind.MeetingInvited]: CalendarPlus,

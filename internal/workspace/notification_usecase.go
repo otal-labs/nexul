@@ -298,8 +298,8 @@ func (s *NotificationService) canOpen(ctx context.Context, n notice, userID stri
 		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.Member)
 	case SubjectSecretFindings:
 		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.RepositoriesFindings)
-	case SubjectOnCall:
-		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.StacksRead)
+	case SubjectOnCall, SubjectOnCallWeek:
+		return s.access.CanInProject(ctx, userID, n.projectID, permissions.StacksRead)
 	case SubjectAutomation:
 		return s.access.HasPermission(ctx, userID, n.workspaceID, permissions.AutomationsWrite)
 	case SubjectDocsMirror:
@@ -680,7 +680,7 @@ func (s *NotificationService) onOnCallOver(ctx context.Context, e onCallOverEven
 	return nil
 }
 
-// onOnCallAssigned names who did it, since nobody declines in Nexul: they ask that person.
+// onOnCallAssigned names who did it, so whoever it doesn't suit knows whom to ask.
 func (s *NotificationService) onOnCallAssigned(ctx context.Context, e onCallAssignedEvent) error {
 	project, err := s.projects.Get(ctx, e.ProjectID)
 	if errors.Is(err, apperrs.ErrNotFound) {
@@ -703,6 +703,57 @@ func (s *NotificationService) onOnCallAssigned(ctx context.Context, e onCallAssi
 		recipients = append(recipients, recipient{UserID: p.UserID, Kind: KindOnCallAssigned, Title: fmt.Sprintf("%s put you on call for %s, as %s: %s", by, project.Name, e.Role, when)})
 	}
 	return s.fanOut(ctx, evtKey(ctx), notice{subjectType: SubjectOnCall, subjectID: e.ProjectID, workspaceID: project.WorkspaceID, projectID: e.ProjectID}, recipients)
+}
+
+// onOnCallHandover tells everyone a week handed over concerns, but never the one who just acted.
+func (s *NotificationService) onOnCallHandover(ctx context.Context, e onCallHandoverEvent) error {
+	project, err := s.projects.Get(ctx, e.ProjectID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("get project %s: %w", e.ProjectID, err)
+	}
+	name := func(userID string) string {
+		if n, err := s.users.NameForUserID(ctx, userID); err == nil && n != "" {
+			return n
+		}
+		return "Someone"
+	}
+	week := fmt.Sprintf("on-call week for %s, %s to %s", project.Name, e.StartsAt.UTC().Format("Mon 2 Jan"), e.EndsAt.UTC().Format("Mon 2 Jan"))
+	var told []recipient
+	tell := func(userID, title string) {
+		told = append(told, recipient{UserID: userID, Kind: KindOnCallHandover, Title: title})
+	}
+	switch e.What {
+	case "asked":
+		tell(e.ToID, name(e.FromID)+" asks you to take an "+week)
+	case "accepted":
+		tell(e.FromID, name(e.ToID)+" took your "+week)
+		if e.SetBy != e.ToID {
+			tell(e.SetBy, fmt.Sprintf("%s took the %s, from %s", name(e.ToID), week, name(e.FromID)))
+		}
+	case "refused":
+		tell(e.FromID, name(e.ToID)+" can't take your "+week+". It stays yours")
+	case "withdrawn":
+		tell(e.ToID, name(e.FromID)+" no longer asks you to take the "+week)
+	case "unanswered":
+		// One asked while the week ran ends with the week, when there is nothing left to know.
+		if e.EndsAt.After(s.now()) {
+			tell(e.FromID, name(e.ToID)+" didn't answer in time about your "+week+". It stays yours")
+		}
+	case "void":
+		title := "The request about the " + week + " is off, since who holds the role on call has changed"
+		tell(e.FromID, title)
+		tell(e.ToID, title)
+	case "returned":
+		if e.HeldBy != "" {
+			tell(e.HeldBy, name(e.FromID)+" is no longer on call, so this is yours: "+week)
+			tell(e.SetBy, fmt.Sprintf("%s is no longer on call, so %s has the %s", name(e.FromID), name(e.HeldBy), week))
+		}
+	}
+	subject := e.ProjectID + ":" + e.StartsAt.UTC().Format(time.DateOnly)
+	return s.fanOut(ctx, evtKey(ctx), notice{subjectType: SubjectOnCallWeek, subjectID: subject, workspaceID: project.WorkspaceID, projectID: e.ProjectID}, told)
 }
 
 // onOnCallEmpty tells whoever set the rotation, or the instance's Owners once that person can't open the project any more:

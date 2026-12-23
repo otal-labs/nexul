@@ -55,6 +55,14 @@ func (p *rotaPeople) Member(_ context.Context, _, login string) (string, string,
 	return login, login, true, nil
 }
 
+func (p *rotaPeople) Logins(_ context.Context, userIDs []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, id := range userIDs {
+		out[id] = id
+	}
+	return out, nil
+}
+
 func (p *rotaPeople) ReadsStack(_ context.Context, userID, _, _ string) bool {
 	return !slices.Contains(p.closed, userID)
 }

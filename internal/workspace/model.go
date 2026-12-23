@@ -324,6 +324,8 @@ const (
 	KindOnCallAssigned Kind = "stack.on_call_assigned"
 	// KindAutomationSkipped tells whoever may change an automation that it went on past an event it could not read.
 	KindAutomationSkipped Kind = "automation.event_skipped"
+	// KindOnCallHandover is a week one person on call asks another to take, and what came of it.
+	KindOnCallHandover Kind = "stack.on_call_handover"
 	// KindPipelineGate asks whoever may decide a pipeline's gate; KindPipelineSentBack tells the person whose computer its
 	// plays run on that work waits for them to start it again (ADR 0391).
 	KindPipelineGate     Kind = "pipeline.gate_waiting"
@@ -416,6 +418,9 @@ const (
 	SubjectOnCall SubjectType = "on_call"
 	// SubjectAutomation opens the automation, whose runs say what it skipped.
 	SubjectAutomation SubjectType = "automation"
+	// SubjectOnCallWeek opens the same card; its id is "<project>:<the Monday the week starts on>", so news of one week
+	// replaces what was unread about that week and never what was about another.
+	SubjectOnCallWeek SubjectType = "on_call_week"
 )
 
 // Notification's SubjectTitle is denormalized so the frontend renders the list without extra fetches.

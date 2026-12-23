@@ -69,6 +69,8 @@ const (
 	TopicOnCallOver = "stack.on_call_over"
 	// TopicOnCallAssigned tells people a role put them on call, once when it goes on call and once when they are given it.
 	TopicOnCallAssigned = "stack.on_call_assigned"
+	// TopicOnCallHandover is a week one person on call asks another to take, and what came of it (ADR 0579).
+	TopicOnCallHandover = "stack.on_call_handover"
 	// TopicOnCallEmpty tells whoever set a rotation that nobody is on it any more, once until somebody is again.
 	TopicOnCallEmpty = "stack.on_call_empty"
 	// TopicEpisodeAcknowledged and TopicEpisodeUnacknowledged are a person taking up an open episode, or letting it go.
@@ -108,6 +110,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicOnCallPaged, Payload: OnCallPagedEvent{}},
 		{Name: TopicOnCallOver, Payload: OnCallOverEvent{}},
 		{Name: TopicOnCallAssigned, Payload: OnCallAssignedEvent{}},
+		{Name: TopicOnCallHandover, Payload: OnCallHandoverEvent{}},
 		{Name: TopicOnCallEmpty, Payload: OnCallEmptyEvent{}},
 		{Name: TopicEpisodeAcknowledged, Payload: EpisodeAckEvent{}},
 		{Name: TopicEpisodeUnacknowledged, Payload: EpisodeAckEvent{}},
@@ -374,6 +377,19 @@ type OnCallEmptyEvent struct {
 	ProjectID   string `json:"project_id" jsonschema:"The rotation's project."`
 	Role        string `json:"role" jsonschema:"The role on call, which nobody holds who can open the project's stacks; empty when it was deleted."`
 	SetBy       string `json:"set_by" jsonschema:"Who put the role on call."`
+}
+
+// OnCallHandoverEvent is the stack.on_call_handover payload.
+type OnCallHandoverEvent struct {
+	WorkspaceID string    `json:"workspace_id" jsonschema:"The workspace of the rotation's project."`
+	ProjectID   string    `json:"project_id" jsonschema:"The rotation's project; project_get reads who has each week."`
+	What        string    `json:"what" enum:"asked,accepted,refused,withdrawn,unanswered,void,returned" jsonschema:"asked, and then accepted, refused, withdrawn or unanswered; void when a change in who holds the role ended the request; returned when the person who had accepted is off the rotation and the week goes back to the usual turn."`
+	FromID      string    `json:"from_id" jsonschema:"Who asked. For returned, who had taken the week."`
+	ToID        string    `json:"to_id" jsonschema:"Who was asked. For returned, who had given the week away."`
+	HeldBy      string    `json:"held_by,omitempty" jsonschema:"Who has the week now, when it changed hands."`
+	SetBy       string    `json:"set_by,omitempty" jsonschema:"Who put the role on call, when the week changed hands."`
+	StartsAt    time.Time `json:"starts_at" jsonschema:"When the week starts."`
+	EndsAt      time.Time `json:"ends_at" jsonschema:"When the week ends."`
 }
 
 // OnCallFirstWeek is a person on call and the start of the first week that is theirs, this one's when they have it now.

@@ -184,6 +184,9 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	apiMux.Handle("GET /api/projects/{id}/campaigns", deployHandler)
 	apiMux.Handle("GET /api/projects/{id}/on-call", deployHandler)
 	apiMux.Handle("PUT /api/projects/{id}/on-call", deployHandler)
+	for _, method := range []string{"POST", "PUT", "DELETE"} {
+		apiMux.Handle(method+" /api/projects/{id}/on-call/weeks/{week}/offer", deployHandler)
+	}
 	apiMux.Handle("GET /api/workspaces/{workspaceID}/on-call", deployHandler)
 	apiMux.Handle("PUT /api/projects/{id}/campaigns/{rule}", deployHandler)
 	apiMux.Handle("GET /api/projects/{id}/status-page", deployHandler)

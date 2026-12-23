@@ -264,6 +264,7 @@ export interface EventPayloads {
   "stack.on_call_assigned": { "workspace_id": string; "project_id": string; "role": string; "actor_id": string; "people": { "user_id": string; "starts_at": string; }[]; };
   "stack.on_call_changed": { "project_id": string; "role_id": string; "actor_id": string; };
   "stack.on_call_empty": { "workspace_id": string; "project_id": string; "role": string; "set_by": string; };
+  "stack.on_call_handover": { "workspace_id": string; "project_id": string; "what": "asked" | "accepted" | "refused" | "withdrawn" | "unanswered" | "void" | "returned"; "from_id": string; "to_id": string; "held_by"?: string; "set_by"?: string; "starts_at": string; "ends_at": string; };
   "stack.on_call_over": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "user_id": string; "service": string; "removed"?: boolean; "since": string; };
   "stack.on_call_paged": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "user_id": string; "services": string[]; "reason"?: string; "page": number; "last": boolean; };
   "stack.ownership_changed": { "project_id": string; "stack_id": string; };
@@ -596,6 +597,7 @@ export const TOPICS: Topic[] = [
   "stack.on_call_assigned",
   "stack.on_call_changed",
   "stack.on_call_empty",
+  "stack.on_call_handover",
   "stack.on_call_over",
   "stack.on_call_paged",
   "stack.ownership_changed",
@@ -926,6 +928,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "stack.on_call_assigned": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","role":"fixture-role","actor_id":"fixture-actor_id","people":[{"user_id":"fixture-user_id","starts_at":"2026-01-01T00:00:00Z"}]},
   "stack.on_call_changed": {"project_id":"fixture-project_id","role_id":"fixture-role_id","actor_id":"fixture-actor_id"},
   "stack.on_call_empty": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","role":"fixture-role","set_by":"fixture-set_by"},
+  "stack.on_call_handover": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","what":"asked","from_id":"fixture-from_id","to_id":"fixture-to_id","held_by":"fixture-held_by","set_by":"fixture-set_by","starts_at":"2026-01-01T00:00:00Z","ends_at":"2026-01-01T00:00:00Z"},
   "stack.on_call_over": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","user_id":"fixture-user_id","service":"fixture-service","removed":false,"since":"2026-01-01T00:00:00Z"},
   "stack.on_call_paged": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","user_id":"fixture-user_id","services":["fixture-services"],"reason":"fixture-reason","page":1,"last":false},
   "stack.ownership_changed": {"project_id":"fixture-project_id","stack_id":"fixture-stack_id"},
