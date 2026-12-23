@@ -120,6 +120,7 @@ interface Setup {
 const mockApi = ({ memories = [], questions = [organised, testing], answers = [], plays = [], trails = () => [] }: Setup = {}) =>
   vi.mocked(api.get).mockImplementation(async (url: string) => {
     if (url === "/api/projects") return { data: [project] };
+    if (url === "/api/auth/me") return { data: { user: { id: "u-1" } } };
     if (url === "/api/plays/runs") return { data: trails() };
     if (url === "/api/memories") return { data: memories };
     if (url === "/api/memories/interview-template") return { data: { questions } };
@@ -458,6 +459,7 @@ describe("InterviewPage", () => {
     let answers = [stored(0, organised.text), stored(0, testing.text)];
     vi.mocked(api.get).mockImplementation(async (url: string) => {
       if (url === "/api/projects") return { data: [project] };
+      if (url === "/api/auth/me") return { data: { user: { id: "u-1" } } };
       if (url === "/api/plays/runs") return { data: [trail] };
       if (url === "/api/memories/interview-template") return { data: { questions: [organised, testing] } };
       if (url === "/api/memories/interview-answers") return { data: answers };
