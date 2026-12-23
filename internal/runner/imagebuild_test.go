@@ -173,7 +173,7 @@ func TestBuildOn_TheOtherMachineBuildsAndThisOneOnlyRunsTheImage(t *testing.T) {
 	require.Equal(t, DeployStatusHealthy, end.Status, end.Error)
 	assert.Equal(t, builtCommit, end.Commit)
 
-	assert.True(t, p.big.did("docker build -f Dockerfile -t nexul-build-stack-1:d1 ."))
+	assert.True(t, p.big.did("docker build -f Dockerfile --label "+builtForLabel+"=stack-1 -t nexul-build-stack-1:d1 ."))
 	assert.True(t, p.small.did("docker tag nexul-build-stack-1:d1 api:d1"))
 	assert.True(t, p.big.did(builtCommit), "it builds the commit the other machine checked out, not the branch's newer tip")
 	assert.False(t, p.big.did("docker run"))
