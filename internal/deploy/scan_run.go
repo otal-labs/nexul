@@ -153,6 +153,14 @@ func (w *scanWiring) scanning(stackID string) bool {
 	return false
 }
 
+// busyWithAnother reports whether stack's machine is scanning another one.
+func (w *scanWiring) busyWithAnother(stack *Stack) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	id := w.running[stack.Machine]
+	return id != "" && id != stack.ID
+}
+
 // scanStack scans one stack and keeps what came out. The next scan is put off first, so one that keeps failing to be stored is
 // not asked of the machine again at once.
 func (s *Service) scanStack(ctx context.Context, stackID string) error {

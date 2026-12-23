@@ -30,6 +30,7 @@ interface StackVulnerabilitiesSectionProps {
 const ScanNotices = ({ scan }: { scan: StackScan }) => (
   <>
     {scan.blocked && <InlineNotice tone="warning" title="No scan runs now">{scan.blocked}</InlineNotice>}
+    {scan.waiting && <InlineNotice tone="info" title="Another stack is scanned first">{"A machine scans one stack at a time. This one starts by itself after that."}</InlineNotice>}
     {scan.error && (
       <InlineNotice title="The last scan failed">
         {scan.error}
@@ -79,7 +80,8 @@ export const StackVulnerabilitiesSection = ({ stack }: StackVulnerabilitiesSecti
         scan?.enabled && (
           <>
             {scan.running && <SettingsStatus tone="info">Scanning</SettingsStatus>}
-            {!scan.running && (
+            {!scan.running && scan.waiting && <SettingsStatus tone="info">Waiting to scan</SettingsStatus>}
+            {!scan.running && !scan.waiting && (
               <ActionButton
                 permission="stacks:write"
                 projectId={stack.project_id || undefined}

@@ -175,7 +175,9 @@ func (s *Service) requireInstance(ctx context.Context, action permissions.Action
 type ScanView struct {
 	Enabled bool `json:"enabled"`
 	// Running is a scan going on now, and Blocked why none can.
-	Running     bool              `json:"running"`
+	Running bool `json:"running"`
+	// Waiting is a scan that is due and starts once the one of another stack on the machine has ended.
+	Waiting     bool              `json:"waiting,omitempty"`
 	Blocked     string            `json:"blocked,omitempty"`
 	ScannedAt   *time.Time        `json:"scanned_at,omitempty"`
 	EndedAt     *time.Time        `json:"ended_at,omitempty"`
@@ -214,13 +216,16 @@ func (s *Service) scanView(ctx context.Context, stack *Stack, accepted bool, w p
 		return v, nil
 	}
 	v.Enabled, v.Running, v.Blocked = true, s.scans.scanning(stack.ID), s.scanBlocked(stack)
+	behind := v.Blocked == "" && s.scans.busyWithAnother(stack)
 	rec, err := s.scans.repo.Scan(ctx, stack.ID)
 	if errors.Is(err, apperrs.ErrNotFound) {
+		v.Waiting = behind
 		return v, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	v.Waiting = behind && !rec.DueAt.After(s.now())
 	v.ScannedAt, v.EndedAt, v.Error, v.ListBuiltAt, v.ListNote, v.LeftOut = rec.ScannedAt, rec.EndedAt, rec.Error, rec.ListBuiltAt, rec.ListNote, rec.LeftOut
 	v.Images = rec.Images
 	counts, err := s.scans.repo.CountFindings(ctx, stack.ID)

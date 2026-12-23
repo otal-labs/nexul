@@ -33,6 +33,8 @@ export interface ScannedImage {
 export interface StackScan {
   enabled: boolean;
   running: boolean;
+  // Due, and behind the scan of another stack on the same machine.
+  waiting?: boolean;
   blocked?: string;
   scanned_at?: string;
   ended_at?: string;
