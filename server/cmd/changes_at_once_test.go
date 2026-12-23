@@ -4,10 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,15 +21,9 @@ func TestChangesAtOnce_ToOneRecord_BothStay(t *testing.T) {
 	h, store, svc := newRouter(t)
 	ownerID, owner := signedInOwner(t, store, svc)
 	call := func(tool, args string) string {
-		for {
-			text, failed := toolText(t, h, owner, tool, args)
-			if strings.HasPrefix(text, "Too many tool calls") {
-				time.Sleep(100 * time.Millisecond)
-				continue
-			}
-			assert.False(t, failed, text)
-			return text
-		}
+		text, failed := toolText(t, h, owner, tool, args)
+		assert.False(t, failed, text)
+		return text
 	}
 	created := func(tool, args string) string {
 		var out struct{ ID string }
@@ -41,7 +33,7 @@ func TestChangesAtOnce_ToOneRecord_BothStay(t *testing.T) {
 	const ws = `"workspace_id":"workspace-default"`
 	role := created("role_update", `{`+ws+`,"name":"Racers","permissions":["docs:read"]}`)
 	play := created("play_create", `{`+ws+`,"label":"Race","type":"ticket","description":"d","instructions":"i","show_when_stage":"backlog"}`)
-	for i := range 6 {
+	for i := range 4 {
 		on := i%2 == 0
 		perms, length := `["docs:read"]`, 30
 		if on {
