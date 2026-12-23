@@ -14,6 +14,8 @@ import (
 	"github.com/otal-labs/nexul/internal/auth"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -203,7 +205,7 @@ func TestSingleSignOnOnly_ThePasskeyGoesWhileItIsTurnedOn_StaysOff(t *testing.T)
 	on := true
 	svc := onlySSOService(s, true, func(ctx context.Context) error { return s.Passkeys.DeletePasskey(ctx, "u-bob", "pk-bob") })
 
-	_, err := svc.Update(t.Context(), sso.Patch{Only: &on})
+	_, err := svc.Update(identitytest.OwnDevice(identity.WithActor(t.Context(), identity.Actor{ID: "u-bob", Session: true})), sso.Patch{Only: &on})
 
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 	st, err := s.SSO.Get(t.Context())
@@ -221,7 +223,7 @@ func TestSingleSignOnOnly_LicenseLapsed_TheSwitchStillTurnsOff(t *testing.T) {
 	require.False(t, svc.OnlySSO(ctx))
 	require.ErrorContains(t, s.Passkeys.DeletePasskey(ctx, "u-bob", "pk-bob"), "turn off Only single sign-on first")
 
-	_, err := svc.Update(ctx, sso.Patch{Only: &off})
+	_, err := svc.Update(identitytest.OwnDevice(identity.WithActor(ctx, identity.Actor{ID: "u-bob", Session: true})), sso.Patch{Only: &off})
 	require.NoError(t, err)
 
 	require.NoError(t, s.Passkeys.DeletePasskey(ctx, "u-bob", "pk-bob"))
