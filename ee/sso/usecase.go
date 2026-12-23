@@ -69,6 +69,11 @@ type Config struct {
 
 // Service is the single sign-on use-case layer the HTTP gateway, the MCP tool and the sign-in callback call.
 type Service struct {
+	// grants is held while a grant is stored or an answer about one is acted on; signedIn is who has signed in since the
+	// recheck read the grants it is asking about.
+	grants   sync.Mutex
+	signedIn map[string]bool
+
 	cfg Config
 	// changing has the provider's settings, of either protocol, changed one change after the other: each saves them whole.
 	changing sync.Mutex
@@ -85,7 +90,7 @@ func NewService(cfg Config) *Service {
 	if cfg.FetchMetadata == nil {
 		cfg.FetchMetadata = fetchOver(netguard.Client(15*time.Second, netguard.SetByAdmin))
 	}
-	return &Service{cfg: cfg}
+	return &Service{cfg: cfg, signedIn: map[string]bool{}}
 }
 
 func (s *Service) require(ctx context.Context, action permissions.Action) error {
@@ -457,10 +462,14 @@ func (s *Service) Complete(ctx context.Context, state, code string) (string, err
 	if grant.RefreshToken == "" {
 		return userID, nil
 	}
-	if err := s.cfg.Repo.SaveGrant(ctx, userID, grant.RefreshToken, s.cfg.Now()); err != nil {
-		return "", err
-	}
-	return userID, nil
+	return userID, s.keepGrant(ctx, userID, grant.RefreshToken)
+}
+
+func (s *Service) keepGrant(ctx context.Context, userID, refreshToken string) error {
+	s.grants.Lock()
+	defer s.grants.Unlock()
+	s.signedIn[userID] = true
+	return s.cfg.Repo.SaveGrant(ctx, userID, refreshToken, s.cfg.Now())
 }
 
 // exchange trades the code for claims; a provider that rejects the client while its secret is a reference gets the

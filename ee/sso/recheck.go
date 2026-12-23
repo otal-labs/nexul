@@ -38,7 +38,7 @@ func (s *Service) recheck(ctx context.Context, log *slog.Logger) (int, error) {
 	ended := 0
 	for {
 		now := s.cfg.Now()
-		grants, err := s.cfg.Repo.StaleGrants(ctx, now.Add(-recheckAfter), recheckBatch)
+		grants, err := s.staleGrants(ctx, now)
 		if err != nil || len(grants) == 0 {
 			return ended, err
 		}
@@ -52,13 +52,30 @@ func (s *Service) recheck(ctx context.Context, log *slog.Logger) (int, error) {
 	}
 }
 
-// recheckOne refreshes one grant: a refusal ends the person's single sign-on sessions, an answer records the check.
+func (s *Service) staleGrants(ctx context.Context, now time.Time) ([]StoredGrant, error) {
+	s.grants.Lock()
+	defer s.grants.Unlock()
+	clear(s.signedIn)
+	return s.cfg.Repo.StaleGrants(ctx, now.Add(-recheckAfter), recheckBatch)
+}
+
+// recheckOne refreshes one grant: a refusal ends the person's single sign-on sessions, an answer records the check. An
+// answer about a grant its person has replaced by signing in again meanwhile changes nothing.
 func (s *Service) recheckOne(ctx context.Context, idp IdP, g StoredGrant, now time.Time, log *slog.Logger) (int, error) {
+	var next string
+	var err error
+	if g.RefreshToken != "" {
+		next, err = idp.Refresh(ctx, g.RefreshToken)
+	}
+	s.grants.Lock()
+	defer s.grants.Unlock()
+	if s.signedIn[g.UserID] {
+		return 0, nil
+	}
 	if g.RefreshToken == "" {
 		log.Warn("unreadable single sign-on grant dropped; checked again after their next sign-in", "user_id", g.UserID)
 		return 0, s.cfg.Repo.DropGrant(ctx, g.UserID)
 	}
-	next, err := idp.Refresh(ctx, g.RefreshToken)
 	if errors.Is(err, errGrantRefused) {
 		n, err := s.cfg.Repo.RefuseGrant(ctx, g.UserID)
 		if err != nil {
