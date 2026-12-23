@@ -205,7 +205,7 @@ type scriptedPusher struct {
 	pushed int
 }
 
-func (p *scriptedPusher) Push(context.Context, string, string, map[string][]byte, string) (string, error) {
+func (p *scriptedPusher) Push(context.Context, string, string, string, map[string][]byte, string) (string, error) {
 	p.pushed++
 	err := p.errs[0]
 	p.errs = p.errs[1:]
@@ -325,7 +325,7 @@ func TestGitPusher_ASymlinkedFolderInTheRepositoryNeverReachesOutsideTheClone(t 
 	require.NoError(t, os.WriteFile(filepath.Join(victim, "nexul", "data.db"), []byte("precious"), 0o644))
 	bare := seededBare(t, "main", func(dir string) { require.NoError(t, os.Symlink(victim, filepath.Join(dir, "docs"))) })
 
-	_, err := pushTo(bare).Push(t.Context(), "acme/app", "docs/nexul", map[string][]byte{"plan-00000001.md": []byte("doc\n")}, "")
+	_, err := pushTo(bare).Push(t.Context(), "p-1", "acme/app", "docs/nexul", map[string][]byte{"plan-00000001.md": []byte("doc\n")}, "")
 	require.Error(t, err)
 	got, readErr := os.ReadFile(filepath.Join(victim, "nexul", "data.db"))
 	require.NoError(t, readErr, "a server file outside the clone was deleted")
@@ -340,7 +340,7 @@ func TestGitPusher_RefusesARepositoryWhoseDefaultBranchIsTheMirrorBranch(t *test
 	})
 	before := gitIn(t, bare, "rev-parse", "HEAD")
 
-	_, err := pushTo(bare).Push(t.Context(), "acme/app", "docs/nexul", map[string][]byte{"plan-00000001.md": []byte("doc\n")}, "")
+	_, err := pushTo(bare).Push(t.Context(), "p-1", "acme/app", "docs/nexul", map[string][]byte{"plan-00000001.md": []byte("doc\n")}, "")
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 	assert.Equal(t, before, gitIn(t, bare, "rev-parse", "HEAD"), "the default branch was written")
 }
@@ -352,7 +352,7 @@ func TestGitPusher_RefusesAMirrorBranchPeopleMade(t *testing.T) {
 	gitIn(t, bare, "branch", MirrorBranch, "main")
 	before := gitIn(t, bare, "rev-parse", MirrorBranch)
 
-	_, err := pushTo(bare).Push(t.Context(), "acme/app", "docs/nexul", map[string][]byte{"plan-00000001.md": []byte("doc\n")}, "")
+	_, err := pushTo(bare).Push(t.Context(), "p-1", "acme/app", "docs/nexul", map[string][]byte{"plan-00000001.md": []byte("doc\n")}, "")
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 	assert.Contains(t, err.Error(), "delete or rename it")
 	assert.Equal(t, before, gitIn(t, bare, "rev-parse", MirrorBranch))
@@ -377,7 +377,7 @@ var oneDoc = map[string][]byte{"plan-00000001.md": []byte("doc\n")}
 // mustPush is a first push that lands, answering the commit it made.
 func mustPush(t *testing.T, p GitPusher, repository, dir string, files map[string][]byte) string {
 	t.Helper()
-	made, err := p.Push(t.Context(), repository, dir, files, "")
+	made, err := p.Push(t.Context(), "p-1", repository, dir, files, "")
 	require.NoError(t, err)
 	return made
 }
@@ -443,7 +443,7 @@ func TestGitPusher_RefusesAFolderPathTheRepositoryHoldsAsSomethingElse(t *testin
 	} {
 		t.Run(name, func(t *testing.T) {
 			bare := seededBare(t, "main", seed)
-			_, err := pushTo(bare).Push(t.Context(), "acme/app", "docs/nexul", oneDoc, "")
+			_, err := pushTo(bare).Push(t.Context(), "p-1", "acme/app", "docs/nexul", oneDoc, "")
 			require.ErrorIs(t, err, apperrs.ErrInvalid)
 			entries, readErr := os.ReadDir(outside)
 			require.NoError(t, readErr)
@@ -488,7 +488,7 @@ func TestGitPusher_NeverPushesOverACommitThatLandedSinceItRead(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(shim, "git"), []byte(script), 0o755))
 	t.Setenv("PATH", shim+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	_, err = pushTo(bare).Push(t.Context(), "acme/app", "docs/nexul", oneDoc, "")
+	_, err = pushTo(bare).Push(t.Context(), "p-1", "acme/app", "docs/nexul", oneDoc, "")
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "read again, the branch is a person's")
 	assert.Equal(t, theirs, gitIn(t, bare, "rev-parse", MirrorBranch), "the person's commit was pushed over")
 }
@@ -500,7 +500,7 @@ func TestGitPusher_ReplacesOnlyTheCommitItsLastPushMade(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "README.md"), []byte("app\n"), 0o644))
 	})
 	first := mustPush(t, pushTo(bare), "acme/app", "docs/nexul", oneDoc)
-	second, err := pushTo(bare).Push(t.Context(), "acme/app", "docs/nexul", map[string][]byte{"plan-00000001.md": []byte("doc, edited\n")}, first)
+	second, err := pushTo(bare).Push(t.Context(), "p-1", "acme/app", "docs/nexul", map[string][]byte{"plan-00000001.md": []byte("doc, edited\n")}, first)
 	require.NoError(t, err)
 	require.Equal(t, second, gitIn(t, bare, "rev-parse", MirrorBranch))
 
@@ -510,7 +510,7 @@ func TestGitPusher_ReplacesOnlyTheCommitItsLastPushMade(t *testing.T) {
 	gitIn(t, person, "push", "-q", bare, "HEAD:refs/heads/"+MirrorBranch)
 	theirs := gitIn(t, bare, "rev-parse", MirrorBranch)
 
-	_, err = pushTo(bare).Push(t.Context(), "acme/app", "docs/nexul", oneDoc, second)
+	_, err = pushTo(bare).Push(t.Context(), "p-1", "acme/app", "docs/nexul", oneDoc, second)
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 	assert.Contains(t, err.Error(), "delete or rename it")
 	assert.Equal(t, theirs, gitIn(t, bare, "rev-parse", MirrorBranch))
@@ -533,7 +533,7 @@ func TestGitPusher_SendsTheCredentialToNoHostARedirectNames(t *testing.T) {
 	pusher := GitPusher{Remote: func(context.Context, string) (string, string, error) {
 		return host.URL + "/acme/app.git", "s3cret-token", nil
 	}}
-	_, err := pusher.Push(t.Context(), "acme/app", "docs/nexul", oneDoc, "")
+	_, err := pusher.Push(t.Context(), "p-1", "acme/app", "docs/nexul", oneDoc, "")
 	require.Error(t, err)
 	assert.Empty(t, elsewhere, "git followed the redirect, carrying the credential")
 }

@@ -3,6 +3,7 @@ package docs
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -46,7 +47,8 @@ type Mirror struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	// TriedHash is the file set last tried, so a pass with nothing new pushes nothing.
 	TriedHash string `json:"-"`
-	// PushedSHA is the commit the last push put on the branch: a tip that is any other commit is a person's.
+	// PushedSHA is the commit the last push put on the branch. A tip that is another one is a person's, unless it
+	// has the mirror's mark (GitPusher.Key).
 	PushedSHA string `json:"-"`
 }
 
@@ -71,10 +73,10 @@ type MirrorTargets interface {
 	DocReaders(ctx context.Context, projectID string) ([]string, error)
 }
 
-// MirrorPusher replaces dir's contents on MirrorBranch of repository with files, keyed by path under dir. last is the
-// commit its previous push made, empty before one; it answers the commit this push made.
+// MirrorPusher replaces dir's contents on MirrorBranch of repository with files, keyed by path under dir, for the project.
+// last is the commit its previous push made, empty before one; it answers the commit this push made.
 type MirrorPusher interface {
-	Push(ctx context.Context, repository, dir string, files map[string][]byte, last string) (string, error)
+	Push(ctx context.Context, projectID, repository, dir string, files map[string][]byte, last string) (string, error)
 	// Check reports whether Nexul may push to repository, before the mirror is switched on.
 	Check(ctx context.Context, repository string) error
 }
@@ -241,7 +243,7 @@ func (s *Service) pushAttached(ctx context.Context, m *Mirror, files map[string]
 	if !slices.Contains(repos, m.Repository) {
 		return "", fmt.Errorf("%w: %s is no longer attached to this project: attach it again, or pick another repository", apperrs.ErrInvalid, m.Repository)
 	}
-	return s.pusher.Push(ctx, m.Repository, m.Path, files, m.PushedSHA)
+	return s.pusher.Push(ctx, m.ProjectID, m.Repository, m.Path, files, m.PushedSHA)
 }
 
 // recordTry writes only a changed outcome, as the write wakes the loop again; a failure after a landed push, or after
@@ -358,9 +360,23 @@ func filesHash(m *Mirror, files map[string][]byte) string {
 type GitPusher struct {
 	// Remote is where repository is fetched from and pushed to, with a token for it or empty for none.
 	Remote func(ctx context.Context, repository string) (url, token string, err error)
+	// Key marks the commits; without one only the commit last recorded is the mirror's.
+	Key []byte
 }
 
-const mirrorCommitMessage = "Mirror docs from Nexul"
+// mark is what only this server can write of a tree of the project's docs; anybody can copy a subject or an author.
+func (g GitPusher) mark(projectID, tree string) string {
+	mac := hmac.New(sha256.New, g.Key)
+	mac.Write([]byte(projectID + "\x00" + tree))
+	return mirrorMark + hex.EncodeToString(mac.Sum(nil))
+}
+
+const (
+	mirrorCommitMessage = "Mirror docs from Nexul"
+	// mirrorMark starts the line that proves a commit the project's mirror's own, also when the server stopped before it noted
+	// that its push had landed.
+	mirrorMark = "Nexul-Mirror: "
+)
 
 // errBranchMoved is a push refused because MirrorBranch changed after it was read.
 var errBranchMoved = errors.New("the branch changed while the docs were being pushed; the next change or Push now tries again")
@@ -374,19 +390,19 @@ func (g GitPusher) Check(ctx context.Context, repository string) error {
 // Push builds one commit on top of the repository's default branch that replaces dir with files, and pushes it to
 // MirrorBranch, so a pull request from it changes dir alone. It replaces only the commit its last push made: a branch
 // that moved since it was read is read again, once, and one a person committed to is refused.
-func (g GitPusher) Push(ctx context.Context, repository, dir string, files map[string][]byte, last string) (string, error) {
+func (g GitPusher) Push(ctx context.Context, projectID, repository, dir string, files map[string][]byte, last string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	made, err := g.push(ctx, repository, dir, files, last)
+	made, err := g.push(ctx, projectID, repository, dir, files, last)
 	if errors.Is(err, errBranchMoved) {
-		made, err = g.push(ctx, repository, dir, files, last)
+		made, err = g.push(ctx, projectID, repository, dir, files, last)
 	}
 	return made, err
 }
 
 // push is one try. Nothing the repository holds is checked out: the commit is built in the index from blobs written
 // here, so no link, ignore rule, attribute or filter in it has any say.
-func (g GitPusher) push(ctx context.Context, repository, dir string, files map[string][]byte, last string) (string, error) {
+func (g GitPusher) push(ctx context.Context, projectID, repository, dir string, files map[string][]byte, last string) (string, error) {
 	url, token, err := g.Remote(ctx, repository)
 	if err != nil {
 		return "", err
@@ -400,7 +416,7 @@ func (g GitPusher) push(ctx context.Context, repository, dir string, files map[s
 	if _, err := git(nil, "init", "-q"); err != nil {
 		return "", err
 	}
-	hasBase, tip, err := mirrorBase(git, url, last)
+	hasBase, tip, err := g.mirrorBase(git, url, last, projectID)
 	if err != nil {
 		return "", err
 	}
@@ -418,6 +434,9 @@ func (g GitPusher) push(ctx context.Context, repository, dir string, files map[s
 	tree, err := git(nil, "write-tree", "--missing-ok")
 	if err != nil {
 		return "", err
+	}
+	if len(g.Key) > 0 {
+		commit = append(commit, "-m", g.mark(projectID, tree))
 	}
 	made, err := git(nil, append(commit, tree)...)
 	if err != nil {
@@ -499,9 +518,9 @@ func gitRunner(ctx context.Context, work, token string) gitRun {
 	}
 }
 
-// mirrorBase refuses a repository whose default branch is MirrorBranch, and a MirrorBranch whose tip is not the commit
-// the last push made; it reports whether there is a default branch to build on, and the branch's tip, empty when absent.
-func mirrorBase(git gitRun, url, last string) (hasBase bool, tip string, err error) {
+// mirrorBase refuses a repository whose default branch is MirrorBranch, and a MirrorBranch whose tip is not a commit the
+// project's mirror made; it reports whether there is a default branch to build on, and the branch's tip, empty when absent.
+func (g GitPusher) mirrorBase(git gitRun, url, last, projectID string) (hasBase bool, tip string, err error) {
 	out, err := git(nil, "ls-remote", "--symref", url, "HEAD", "refs/heads/"+MirrorBranch)
 	if err != nil {
 		return false, "", err
@@ -516,10 +535,37 @@ func mirrorBase(git gitRun, url, last string) (hasBase bool, tip string, err err
 			tip, _, _ = strings.Cut(line, "\t")
 		}
 	}
-	if tip != "" && tip != last {
+	if tip == "" || tip == last {
+		return hasBase, tip, nil
+	}
+	ours, err := g.madeByMirror(git, url, tip, projectID)
+	if err != nil {
+		return false, "", err
+	}
+	if !ours {
 		return false, "", fmt.Errorf("%w: the repository's %s branch holds a commit the mirror did not make; delete or rename it", apperrs.ErrInvalid, MirrorBranch)
 	}
 	return hasBase, tip, nil
+}
+
+// madeByMirror reports whether tip, MirrorBranch's, holds the project's mirror's mark for just the files it has. The record of
+// the last push does not name it when the server stopped before writing that, or the mirror was elsewhere meanwhile.
+func (g GitPusher) madeByMirror(git gitRun, url, tip, projectID string) (bool, error) {
+	if len(g.Key) == 0 {
+		return false, nil
+	}
+	if err := fetchTip(git, url, "refs/heads/"+MirrorBranch); err != nil {
+		return false, err
+	}
+	out, err := git(nil, "show", "-s", "--format=%H%n%T%n%B", "FETCH_HEAD")
+	if err != nil {
+		return false, err
+	}
+	lines := strings.Split(out, "\n")
+	if lines[0] != tip {
+		return false, errBranchMoved
+	}
+	return len(lines) > 2 && slices.Contains(lines[2:], g.mark(projectID, lines[1])), nil
 }
 
 // gitEnv hands the token to git in its environment, never its arguments, so no process list or error shows it.
