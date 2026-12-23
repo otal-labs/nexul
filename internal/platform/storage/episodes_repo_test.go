@@ -45,7 +45,7 @@ INSERT INTO memory_proposals (id, workspace_id, project_id, ticket_id, title, bo
 	assert.Equal(t, []string{"l-1", "project-general"}, []string{lesson.ID, project})
 
 	st.Reset()
-	lines, err := s.Episodes.Lines(ctx, deploy.EpisodeQuery{StackID: "s-1", Stack: true, TicketID: "t-1", SendsWorkspace: "workspace-default",
+	lines, err := s.Episodes.Lines(ctx, deploy.EpisodeQuery{StackID: "s-1", Stack: true, Deploys: true, TicketID: "t-1", SendsWorkspace: "workspace-default",
 		Since: time.Unix(100, 0), Until: time.Unix(200, 0), BeforeKey: "~", Limit: 51})
 	require.NoError(t, err)
 	assert.Equal(t, int64(5), st.Count(), "one statement per source")
