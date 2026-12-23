@@ -702,35 +702,58 @@ func startsKilled(t *testing.T, dbPath string, points int) []string {
 	return left
 }
 
-// A start killed while the pictures move leaves each in one place or the other, and the next start ends with them all.
-func TestMigration0553_KilledAnywhere_TheNextStartHasEveryPicture(t *testing.T) {
+// A start killed while a bulk move runs leaves every row in the old place or every row in the new one, whole, and the
+// next start ends with them all.
+func TestBulkMoves_KilledAnywhere_TheNextStartHasEveryByte(t *testing.T) {
 	t.Parallel()
-	db := migrateBefore(t, "0553")
-	_, err := db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 12)
-		INSERT INTO users (id, login, avatar_override_url, created_at, updated_at) SELECT 'u-' || i, 'person' || i, hex(randomblob(150000)), 1, 1 FROM n`)
-	require.NoError(t, err)
-	want := sumsOf(t, db, `SELECT id, avatar_override_url FROM users`)
-	live := filepath.Join(t.TempDir(), "data", "nexul.db")
-	require.NoError(t, os.MkdirAll(filepath.Dir(live), 0o700))
-	_, err = db.Exec(`VACUUM INTO ?`, live)
-	require.NoError(t, err)
+	const twelve = `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 12) `
+	for version, tt := range map[string]struct{ rows, before, after string }{
+		"0553_user_pictures": {
+			rows:   twelve + `INSERT INTO users (id, login, avatar_override_url, created_at, updated_at) SELECT 'u-' || i, 'person' || i, hex(randomblob(150000)), 1, 1 FROM n`,
+			before: `SELECT id, avatar_override_url FROM users`,
+			after:  `SELECT user_id, picture FROM user_pictures`,
+		},
+		"0554_attachments_data_last": {
+			rows: `INSERT INTO docs (id, title, body, created_at, updated_at) VALUES ('d-1', 'Spec', '', 1, 1);` + twelve +
+				`INSERT INTO attachments (id, doc_id, name, content_type, size, data, created_at) SELECT 'a-' || i, 'd-1', 'shot.png', 'image/png', 300000, randomblob(300000), i FROM n`,
+			before: `SELECT id, data FROM attachments`,
+			after:  `SELECT id, data FROM attachments`,
+		},
+	} {
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			db := migrateBefore(t, version)
+			_, err := db.Exec(tt.rows)
+			require.NoError(t, err)
+			want := sumsOf(t, db, tt.before)
+			require.Len(t, want, 12)
+			live := filepath.Join(t.TempDir(), "data", "nexul.db")
+			require.NoError(t, os.MkdirAll(filepath.Dir(live), 0o700))
+			_, err = db.Exec(`VACUUM INTO ?`, live)
+			require.NoError(t, err)
 
-	halfway := 0
-	for _, killed := range startsKilled(t, live, 40) {
-		db, err := OpenDB(killed)
-		require.NoError(t, err)
-		moved := upgradeColumn(t, db, `SELECT name FROM sqlite_master WHERE name = 'user_pictures'`)
-		if len(moved) == 0 {
-			halfway++
-			assert.Equal(t, want, sumsOf(t, db, `SELECT id, avatar_override_url FROM users`))
-		}
-		require.NoError(t, db.Close())
-		require.NoError(t, runOp(t.Context(), "start", killed, time.Now()))
-		db, err = OpenDB(killed)
-		require.NoError(t, err)
-		assert.Equal(t, want, sumsOf(t, db, `SELECT user_id, picture FROM user_pictures`))
-		assert.Equal(t, []string{"ok"}, upgradeColumn(t, db, `PRAGMA integrity_check`))
-		require.NoError(t, db.Close())
+			before, after := 0, 0
+			for _, killed := range startsKilled(t, live, 40) {
+				db, err := OpenDB(killed)
+				require.NoError(t, err)
+				if len(upgradeColumn(t, db, `SELECT version FROM schema_migrations WHERE version = '`+version+`'`)) == 0 {
+					before++
+					assert.Equal(t, want, sumsOf(t, db, tt.before))
+				} else {
+					after++
+					assert.Equal(t, want, sumsOf(t, db, tt.after))
+				}
+				require.NoError(t, db.Close())
+				require.NoError(t, runOp(t.Context(), "start", killed, time.Now()))
+				db, err = OpenDB(killed)
+				require.NoError(t, err)
+				assert.Equal(t, want, sumsOf(t, db, tt.after))
+				assert.Equal(t, []string{"ok"}, upgradeColumn(t, db, `PRAGMA integrity_check`))
+				require.NoError(t, db.Close())
+			}
+			t.Logf("%d kills before the move was whole, %d after", before, after)
+			assert.NotZero(t, before)
+			assert.NotZero(t, after)
+		})
 	}
-	assert.NotZero(t, halfway, "some kills fell before the move was whole")
 }

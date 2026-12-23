@@ -17,8 +17,15 @@ type bulkMove struct {
 	bytes string
 }
 
+// pagesHolding is the SQL for what rows of length bytes take on disk. Two rows of more than half a page share none, so
+// many small files take up to twice their bytes; 4092 is what a page of a longer one holds.
+func pagesHolding(length string) string {
+	return "COALESCE(SUM((" + length + " / 4092 + 1) * 4096), 0)"
+}
+
 var bulkMoves = map[string]bulkMove{
-	"0553_user_pictures": {what: "profile pictures", bytes: `SELECT COALESCE(SUM(octet_length(avatar_override_url)), 0) FROM users`},
+	"0553_user_pictures":         {what: "profile pictures", bytes: `SELECT ` + pagesHolding(`octet_length(avatar_override_url)`) + ` FROM users`},
+	"0554_attachments_data_last": {what: "uploaded files", bytes: `SELECT ` + pagesHolding(`length(data)`) + ` FROM attachments`},
 }
 
 const (
@@ -28,7 +35,7 @@ const (
 	bulkSlow = 64 << 20
 )
 
-// moving is how many bytes version writes again, 0 for a migration that is no bulk move.
+// moving is how many bytes of pages version writes again, 0 for a migration that is no bulk move.
 func moving(db *sql.DB, version string) (n int64, err error) {
 	move, ok := bulkMoves[version]
 	if !ok {

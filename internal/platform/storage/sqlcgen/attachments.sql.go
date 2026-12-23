@@ -59,7 +59,7 @@ func (q *Queries) DeleteAttachment(ctx context.Context, id string) (int64, error
 }
 
 const getAttachment = `-- name: GetAttachment :one
-SELECT id, doc_id, ticket_id, conversation_id, memory_id, name, content_type, size, data, uploaded_by, created_at FROM attachments WHERE id = ?
+SELECT id, doc_id, ticket_id, conversation_id, memory_id, name, content_type, size, uploaded_by, created_at, data FROM attachments WHERE id = ?
 `
 
 func (q *Queries) GetAttachment(ctx context.Context, id string) (Attachment, error) {
@@ -74,9 +74,9 @@ func (q *Queries) GetAttachment(ctx context.Context, id string) (Attachment, err
 		&i.Name,
 		&i.ContentType,
 		&i.Size,
-		&i.Data,
 		&i.UploadedBy,
 		&i.CreatedAt,
+		&i.Data,
 	)
 	return i, err
 }

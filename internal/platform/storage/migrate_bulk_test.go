@@ -43,7 +43,7 @@ func TestMigrateWithBackup_NoRoomForABulkMove_ChangesNothingAndSaysWhatItTakes(t
 	require.NoError(t, err)
 	before := appliedMigrations(t, db)
 	dir := filepath.Join(t.TempDir(), "backups")
-	need := 2*(600022) + held.live + bulkSpare
+	need := 2*(147*4096) + held.live + bulkSpare
 	free := func(n int64) func(string) (int64, error) { return func(string) (int64, error) { return n, nil } }
 
 	_, err = migrateWithBackup(db, dir, "v9.9.9", nil, free(need-1))
@@ -93,7 +93,7 @@ func TestMigrateWithBackup_ABulkMove_IsNamedBeforeItRuns(t *testing.T) {
 	})
 
 	require.NoError(t, err)
-	assert.Equal(t, "64 MB of profile pictures", heard[0])
+	assert.Equal(t, "65 MB of profile pictures", heard[0])
 }
 
 // A mount that can't say how much is free, or says none, is no reason to keep an instance down.
@@ -133,4 +133,25 @@ func TestMigrateWithBackup_AnUnfinishedSnapshot_IsClearedBeforeTheDiskIsMeasured
 	})
 
 	require.NoError(t, err)
+}
+
+// The check adds up the files' pages, not their bytes: files of just over half a page take twice their bytes.
+func TestMoving_FilesOfAnySize_CountsThePagesTheyTake(t *testing.T) {
+	t.Parallel()
+	for _, size := range []int{10, 2100, 6200, 10000, 140000} {
+		db := migrateBefore(t, "0554")
+		_, err := db.Exec(`INSERT INTO docs (id, title, body, created_at, updated_at) VALUES ('d-1', 'Spec', '', 1, 1)`)
+		require.NoError(t, err)
+		_, err = db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500)
+			INSERT INTO attachments (id, doc_id, name, content_type, size, data, created_at) SELECT 'a-' || i, 'd-1', 'note.md', 'text/markdown', ?1, randomblob(?1), i FROM n`, size)
+		require.NoError(t, err)
+		counted, err := moving(db, "0554_attachments_data_last")
+		require.NoError(t, err)
+
+		require.NoError(t, Migrate(db))
+
+		var took int64
+		require.NoError(t, db.QueryRow(`SELECT SUM(pgsize) FROM dbstat WHERE name = 'attachments'`).Scan(&took))
+		assert.LessOrEqual(t, took, counted+counted/50, "files of %d bytes; the odd inner page is in the spare", size)
+	}
 }

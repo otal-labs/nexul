@@ -33,9 +33,9 @@ type Attachment struct {
 	Name           string
 	ContentType    string
 	Size           int64
-	Data           []byte
 	UploadedBy     string
 	CreatedAt      int64
+	Data           []byte
 }
 
 type AuditChainCheckpoint struct {
