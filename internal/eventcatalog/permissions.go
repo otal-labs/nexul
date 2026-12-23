@@ -58,7 +58,7 @@ var permissionTopics = map[permissions.Action][]string{
 		"auto_play.cap_crossed", "auto_play.caps_updated", "auto_play.created",
 		"auto_play.deleted", "auto_play.limits_updated", "auto_play.updated",
 	},
-	permissions.AutomationsRead:  {"automation.changed"},
+	permissions.AutomationsRead:  {"automation.changed", "automation.event_skipped"},
 	permissions.IntegrationsRead: {"integration.permissions_changed"},
 	permissions.BotwebhookRead:   {"botwebhook.created", "botwebhook.deleted", "botwebhook.restored", "botwebhook.updated"},
 	"chat:read": {
@@ -120,7 +120,7 @@ var permissionTopics = map[permissions.Action][]string{
 	permissions.InstanceRead: {
 		"mail.sent",
 		"instance.audit_settings_changed", "instance.backup_completed", "instance.backup_failed", "instance.backup_settings_changed",
-		"instance.backup_started", "instance.branding_changed",
+		"instance.backup_started", "instance.branding_changed", "instance.failed_events_changed",
 		"instance.license_auto_refresh_changed", "instance.license_changed", "instance.play_traces_changed", "instance.restore_changed",
 		"instance.saml_changed", "instance.sso_changed", "instance.upgrade_changed", "instance.upgrade_requested",
 		"secret_manager.token_rejected",

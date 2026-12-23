@@ -10,6 +10,8 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -80,6 +82,9 @@ type RunsRepo interface {
 	Create(ctx context.Context, r *Run) error
 	// Settle stores the run that settled its event and moves the automation's cursor past it, in one transaction.
 	Settle(ctx context.Context, r *Run, cursor Cursor) error
+	// Skip stores a failed run about ev, ev as a failed event, and the cursor past it, in one transaction; told is written
+	// with the first event skipped since the automation last handled one.
+	Skip(ctx context.Context, r *Run, ev LogEvent, letter deadletter.DeadLetter, told eventbus.OutboxEvent) error
 	Get(ctx context.Context, id string) (*Run, error)
 	ListByAutomation(ctx context.Context, automationID string, limit int) ([]Run, error)
 	// ListFailedByAutomation is ListByAutomation narrowed to failure and crash.

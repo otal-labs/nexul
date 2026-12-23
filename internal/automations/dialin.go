@@ -3,6 +3,7 @@ package automations
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/ids"
@@ -518,6 +520,14 @@ func (h *DialinHandler) deliverPending(ctx context.Context, c *automationConn) (
 		h.log.Warn("read settled log position failed", "automation_id", c.id, "error", err)
 		return false, true
 	}
+	replays, err := h.cfg.EventLog.Replays(ctx, c.id, h.cfg.BatchSize)
+	if err != nil {
+		h.log.Warn("read replayed events failed", "automation_id", c.id, "error", err)
+		return false, true
+	}
+	if done, open := h.deliverBatch(ctx, c, automation, replays); !done {
+		return false, open
+	}
 	events, err := h.cfg.EventLog.After(ctx, automation.Subscriptions, cursor, h.cfg.BatchSize)
 	if err != nil {
 		h.log.Warn("read event log failed", "automation_id", c.id, "error", err)
@@ -530,7 +540,45 @@ func (h *DialinHandler) deliverPending(ctx context.Context, c *automationConn) (
 		return false, true
 	}
 	done, open := h.deliverBatch(ctx, c, automation, events)
-	return done && len(events) == h.cfg.BatchSize, open
+	return done && (len(events) == h.cfg.BatchSize || len(replays) == h.cfg.BatchSize), open
+}
+
+// hears is hears, asked again up to readTries of an event that can't be read. Any other failure, a database that is away
+// or a server that is stopping, is returned at once and the event waits. A replay of a kind it no longer follows is not heard.
+func (h *DialinHandler) hears(ctx context.Context, a *Automation, ev *LogEvent) (bool, error) {
+	if !slices.Contains(a.Subscriptions, ev.Topic) {
+		return false, nil
+	}
+	var err error
+	for range readTries {
+		var heard bool
+		if heard, err = hears(ctx, h.cfg.Scope, h.cfg.Audience, a, ev); !errors.Is(err, ErrUnreadable) {
+			return heard, err
+		}
+	}
+	return false, err
+}
+
+// skip goes on past an event that can't be read, keeping it as a failed event of this automation's alone.
+func (h *DialinHandler) skip(ctx context.Context, a *Automation, ev LogEvent, cause error) error {
+	now := time.Now().UTC()
+	reason := redact.Tokens(cause.Error())
+	run := &Run{
+		ID: ids.New(), AutomationID: a.ID, EventTopic: ev.Topic, EventID: ev.ID, Outcome: RunOutcomeFailure,
+		Error: "Skipped, and kept in the failed events: " + reason, StartedAt: now, FinishedAt: now, CreatedAt: now,
+	}
+	letter := deadletter.DeadLetter{
+		ID: ev.ID + ":" + a.ID, Topic: ev.Topic, Payload: ev.Payload, Error: fmt.Sprintf("skipped by the automation %q: %s", a.Name, reason),
+		Attempts: readTries, AutomationID: a.ID, EventID: ev.ID,
+	}
+	told := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicEventSkipped, Payload: EventSkippedEvent{
+		WorkspaceID: a.WorkspaceID, AutomationID: a.ID, Name: a.Name, EventID: ev.ID, EventTopic: ev.Topic,
+	}}
+	if err := h.cfg.Runs.Skip(ctx, run, ev, letter, told); err != nil {
+		return err
+	}
+	h.log.Warn("an automation skipped an event it could not read", "automation_id", a.ID, "topic", ev.Topic, "event_id", ev.ID, "error", cause)
+	return nil
 }
 
 // deliverBatch delivers events in order, skipping those the automation doesn't hear past the cursor. done means every event was
@@ -541,7 +589,14 @@ func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, a *
 		if !h.enabled(ctx, c.id) {
 			return false, true
 		}
-		hears, err := hears(ctx, h.cfg.Scope, h.cfg.Audience, a, &ev)
+		hears, err := h.hears(ctx, a, &ev)
+		if errors.Is(err, ErrUnreadable) {
+			if err := h.skip(ctx, a, ev, err); err != nil {
+				h.log.Warn("skip an unreadable event failed", "automation_id", c.id, "topic", ev.Topic, "event_id", ev.ID, "error", err)
+				return false, true
+			}
+			continue
+		}
 		if err != nil {
 			h.log.Error("an automation waits at an event the server cannot tell it may hear", "automation_id", c.id, "topic", ev.Topic, "event_id", ev.ID, "error", err)
 			return false, true
@@ -590,6 +645,9 @@ func hears(ctx context.Context, scope EventScope, audience EventAudience, a *Aut
 // inScope reports whether ev happened in workspaceID or is instance-level; a members-only event, and a message no
 // member wrote, reach no automation.
 func inScope(ctx context.Context, scope EventScope, workspaceID string, ev LogEvent) (bool, error) {
+	if !json.Valid(ev.Payload) {
+		return false, fmt.Errorf("%w: it is not JSON", ErrUnreadable)
+	}
 	if eventbus.MembersOnly(ev.Payload) || strangerMessage(ev.Payload) {
 		return false, nil
 	}

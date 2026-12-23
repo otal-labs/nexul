@@ -13,6 +13,7 @@ import {
   ServerIcon,
   SirenIcon,
   UserRoundCheckIcon,
+  WorkflowIcon,
   type LucideIcon,
 } from "lucide-react";
 import { Link } from "react-router";
@@ -117,6 +118,13 @@ const noticeLinks: Partial<Record<SubjectType, NoticeLink>> = {
     message: "When a service of this project crashes, whoever has the week is paged until they acknowledge it. If a week doesn't suit you, ask whoever put you on call.",
     label: "Open on call",
     path: (id, inWorkspace) => inWorkspace(`/projects/${id}/settings/services#on-call`),
+  },
+  // One notice for a run of skipped events, so it leads to the runs that name each.
+  [SubjectType.Automation]: {
+    icon: WorkflowIcon,
+    message: "It went on with the events after it. Each one it skipped is among its failed runs with the reason, and stays in the failed events, where it can be replayed once the cause is fixed.",
+    label: "Open automation",
+    path: (id, inWorkspace) => inWorkspace(`/automations/${id}`),
   },
   [SubjectType.AccessReview]: {
     icon: UserRoundCheckIcon,

@@ -29,6 +29,7 @@ import ShieldQuestion from "lucide-react-native/icons/shield-question-mark";
 import Sparkles from "lucide-react-native/icons/sparkles";
 import UserPlus from "lucide-react-native/icons/user-plus";
 import UserRoundCheck from "lucide-react-native/icons/user-round-check";
+import Workflow from "lucide-react-native/icons/workflow";
 import type { LucideIcon } from "lucide-react-native";
 
 import { NotificationKind } from "@nexul/client-core/notifications";
@@ -63,6 +64,7 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.OnCallPaged]: BellRing,
   [NotificationKind.OnCallOver]: CircleCheck,
   [NotificationKind.OnCallAssigned]: BellRing,
+  [NotificationKind.AutomationSkipped]: Workflow,
   [NotificationKind.PipelineGate]: ShieldQuestion,
   [NotificationKind.PipelineSentBack]: MessageSquareReply,
   [NotificationKind.MeetingInvited]: CalendarPlus,

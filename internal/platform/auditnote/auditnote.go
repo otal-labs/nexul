@@ -14,6 +14,8 @@ type Note struct {
 	JobID      string
 	// Ran names the code the request ran, for a row whose action alone doesn't say.
 	Ran string
+	// Did says what the request did, for a row whose action alone doesn't.
+	Did string
 }
 
 type holder struct {
@@ -59,6 +61,17 @@ func Ran(ctx context.Context, code string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.note.Ran = code
+}
+
+// Did records what the request did.
+func Did(ctx context.Context, what string) {
+	h, ok := ctx.Value(key{}).(*holder)
+	if !ok {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.note.Did = what
 }
 
 // Read is the note the request left; empty without one.

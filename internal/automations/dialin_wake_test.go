@@ -14,9 +14,9 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
-// passStatements is what one delivery pass over an empty log runs: the automation, its cursor, the settled position
+// passStatements is what one delivery pass over an empty log runs: the automation, its cursor, the settled position, its replays
 // and the log.
-const passStatements = 4
+const passStatements = 5
 
 // statements counts every read the delivery pass makes, one statement each.
 type statements struct {
@@ -40,6 +40,11 @@ func (s *statements) count() int {
 type countingLog struct{ *statements }
 
 func (c countingLog) After(context.Context, []string, Cursor, int) ([]LogEvent, error) {
+	c.add()
+	return nil, nil
+}
+
+func (c countingLog) Replays(context.Context, string, int) ([]LogEvent, error) {
 	c.add()
 	return nil, nil
 }
@@ -135,6 +140,8 @@ func (l pagedLog) After(_ context.Context, _ []string, c Cursor, limit int) ([]L
 	}
 	return out, nil
 }
+
+func (pagedLog) Replays(context.Context, string, int) ([]LogEvent, error) { return nil, nil }
 
 func (pagedLog) Latest(context.Context) (Cursor, bool, error) { return Cursor{}, false, nil }
 func (pagedLog) Settled(context.Context, Cursor) (Cursor, bool, error) {

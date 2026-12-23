@@ -10,6 +10,7 @@ import (
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/agent"
 	"github.com/otal-labs/nexul/internal/auth"
+	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/backups"
 	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
@@ -307,6 +308,7 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicOnCallOver, "", handledBy(svc.notifSvc, workspace.HandleOnCallOver))
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicOnCallAssigned, "", handledBy(svc.notifSvc, workspace.HandleOnCallAssigned))
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicOnCallEmpty, "", handledBy(svc.notifSvc, workspace.HandleOnCallEmpty))
+	mustSubscribe(ctx, bus, "notifications", automations.TopicEventSkipped, "", handledBy(svc.notifSvc, workspace.HandleAutomationSkipped))
 	mustSubscribe(ctx, bus, "deploy.on_call", deploy.TopicOnCallChanged, "", svc.deploySvc.HandleOnCallChanged)
 	for _, topic := range []string{
 		roles.TopicUpdated, access.TopicGrantChanged, tenancy.TopicWorkspaceMemberAdded, tenancy.TopicWorkspaceMemberUpdated, tenancy.TopicWorkspaceMemberRemoved,

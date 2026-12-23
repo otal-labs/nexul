@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/deploy"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 )
 
@@ -72,6 +73,35 @@ func TestEventRetention_AnEventWithADeadLetter_KeepsItsRowAndReceiptsUntilItIsRe
 	assert.Equal(t, []int{1, 1}, purge(), "a server stopped before the relay sent the replay purges at its next start, before the relay")
 	require.NoError(t, s.Outbox.MarkPublished(ctx, "ev-dead"))
 	assert.Equal(t, []int{0, 0}, purge(), "replayed, it ages out like any other")
+}
+
+// An event an automation skipped can be replayed to it for as long as any other failed event, and until it has the replay.
+func TestEventRetention_AnEventAnAutomationSkipped_IsKeptForItsReplay(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	old := retentionCutoff.Add(-time.Hour)
+	insertOutboxTestRowAt(t, s, "ev-1", "ticket.created", []byte(`{}`), old)
+	require.NoError(t, s.Outbox.MarkPublished(ctx, "ev-1"))
+	_, err := s.db.ExecContext(ctx, `INSERT INTO automations (id, workspace_id, name, kind, enabled, token_hash, token_prefix, subscriptions, created_at, updated_at) VALUES ('auto-1', 'workspace-default', 'Relay', 'custom', 0, 'h', 'p', '[]', 1, 1);
+		INSERT INTO dead_letters (id, topic, payload, error, attempts, automation_id, event_id) VALUES ('ev-1:auto-1', 'ticket.created', '{}', 'boom', 3, 'auto-1', 'ev-1')`)
+	require.NoError(t, err)
+	purge := func(replayable time.Time) int {
+		_, err := s.EventRetention.DeleteOutboxBefore(ctx, retentionCutoff, replayable, 10)
+		require.NoError(t, err)
+		return countRows(t, s, `SELECT COUNT(*) FROM outbox WHERE id = 'ev-1'`)
+	}
+	assert.Equal(t, 1, purge(old))
+	requeued, err := s.DeadLetters.Requeue(ctx, "ev-1:auto-1")
+	require.NoError(t, err)
+	require.True(t, requeued)
+	assert.Equal(t, 1, purge(old), "its replay waits for the automation")
+	assert.Zero(t, purge(old.Add(time.Second)), "and not for good")
+	require.NoError(t, s.DeadLetters.Put(ctx, deadletter.DeadLetter{ID: "ev-1", Topic: "ticket.created", Payload: []byte(`{}`), Error: "boom", Attempts: 3}))
+	_, err = s.db.ExecContext(ctx, `UPDATE dead_letters SET automation_id = 'auto-1', event_id = 'ev-1'`)
+	require.NoError(t, err)
+	_, err = s.DeadLetters.Requeue(ctx, "ev-1")
+	require.ErrorIs(t, err, apperrs.ErrConflict, "with its row gone it can't be replayed, and stays")
+	assert.Equal(t, 1, countRows(t, s, `SELECT COUNT(*) FROM dead_letters`))
 }
 
 func TestEventRetention_ADeadLetterOlderThanAReplayMayBe_LosesItsRowThenItsReceipts(t *testing.T) {

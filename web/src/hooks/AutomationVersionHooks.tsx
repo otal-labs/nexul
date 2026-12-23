@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { getAutomationRunsKey } from "@/hooks/AutomationRunHooks";
 import { getAutomationsKey } from "@/hooks/AutomationHooks";
 import { getAutomationSecretsKey } from "@/hooks/AutomationSecretHooks";
 import { getHistoryKey } from "@/hooks/HistoryHooks";
@@ -67,4 +68,6 @@ export const automationFollower: LiveFollower = {
       client.invalidateQueries({ queryKey: [getHistoryKey, automationHistoryUrl(automation_id)] }),
     ]);
   },
+  "automation.event_skipped": ({ workspace_id, automation_id }: { workspace_id: string; automation_id: string }, { client }) =>
+    Promise.all([client.invalidateQueries({ queryKey: [getAutomationsKey, workspace_id] }), client.invalidateQueries({ queryKey: [getAutomationRunsKey, automation_id] })]),
 };

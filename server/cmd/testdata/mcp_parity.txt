@@ -331,6 +331,9 @@ PUT /api/instance/license/auto-refresh legacy
 GET /api/instance/logs tool instance_get
 GET /api/instance/play-traces legacy
 PUT /api/instance/play-traces legacy
+DELETE /api/instance/failed-events session Service.Delete takes identity.OwnDevice
+GET /api/instance/failed-events tool dead_letter_list
+POST /api/instance/failed-events/{id}/replay tool dead_letter_replay
 GET /api/instance/private-network-targets legacy
 PUT /api/instance/private-network-targets session the handler takes httpx.OwnDevice
 DELETE /api/instance/saml session RemoveSAML takes identity.OwnDevice

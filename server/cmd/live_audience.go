@@ -34,6 +34,7 @@ import (
 	"github.com/otal-labs/nexul/internal/pairing"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
@@ -284,6 +285,8 @@ var liveRules = map[string]liveRule{
 	plays.TopicPipelineChanged:           pipelineFrame,
 	automations.TopicChanged:             automationFrame,
 	integrations.TopicPermissionsChanged: anywhere(permissions.IntegrationsRead),
+	automations.TopicEventSkipped:        skippedEventFrame,
+	deadletter.TopicChanged:              anywhere(permissions.InstanceRead),
 	plays.TopicPipelineRunUpdated:        pipelineRunFrame,
 	plays.TopicPipelineGateWaiting:       pipelineRunFrame,
 	plays.TopicPipelineSentBack:          pipelineRunFrame,
@@ -1038,6 +1041,11 @@ var goalFrame = prepared(func(a liveAudience, p plays.GoalChangedEvent) liveChec
 // pipelineFrame reaches whoever reads the workspace's plays, as its pipelines do.
 var pipelineFrame = perPerson(func(ctx context.Context, a liveAudience, p plays.PipelineChangedEvent) bool {
 	return p.WorkspaceID != "" && a.access.Require(ctx, p.WorkspaceID, permissions.PlaysRead) == nil
+})
+
+// skippedEventFrame reaches whoever reads the automation's runs, where the skipped event is.
+var skippedEventFrame = perPerson(func(ctx context.Context, a liveAudience, p automations.EventSkippedEvent) bool {
+	return p.WorkspaceID != "" && a.access.Require(ctx, p.WorkspaceID, permissions.AutomationsRead) == nil
 })
 
 // automationFrame reaches whoever reads the workspace's automations.

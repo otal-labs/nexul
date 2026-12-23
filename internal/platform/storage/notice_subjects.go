@@ -26,6 +26,7 @@ var noticeProjects = []noticeSubject{
 	{workspace.SubjectComputer, ""},
 	{workspace.SubjectMeeting, ""},
 	{workspace.SubjectSweep, ""},
+	{workspace.SubjectAutomation, ""},
 	{workspace.SubjectSecretsManager, ""},
 	{workspace.SubjectMachine, ""},
 	{workspace.SubjectDestination, ""},

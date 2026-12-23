@@ -78,6 +78,7 @@ import { statusPageFollower } from "@/hooks/StatusPageHooks";
 import { campaignFollower } from "@/hooks/CampaignHooks";
 import { onCallFollower } from "@/hooks/OnCallHooks";
 import { errorFollower } from "@/hooks/ErrorHooks";
+import { failedEventFollower } from "@/hooks/FailedEventHooks";
 import { statusFollower } from "@/hooks/StatusHooks";
 import { sweepFollower } from "@/hooks/SweepHooks";
 import { teamFollower } from "@/hooks/TeamHooks";
@@ -167,6 +168,7 @@ const followers: LiveFollower[] = [
   docFollower,
   docTrashFollower,
   errorFollower,
+  failedEventFollower,
   instanceUpgradeFollower,
   licenseFollower,
   ssoFollower,

@@ -15,6 +15,8 @@ DELETE FROM processed_events WHERE rowid IN (
 DELETE FROM outbox WHERE id IN (
     SELECT o.id FROM outbox AS o
     WHERE o.published = 1 AND o.created_at < sqlc.arg(before) AND NOT EXISTS (SELECT 1 FROM dead_letters AS d WHERE d.id = o.id AND o.created_at >= sqlc.arg(replayable))
+      AND NOT EXISTS (SELECT 1 FROM dead_letters AS d WHERE d.event_id <> '' AND d.event_id = o.id AND o.created_at >= sqlc.arg(replayable))
+      AND NOT EXISTS (SELECT 1 FROM automation_replays AS r WHERE r.event_id = o.id AND o.created_at >= sqlc.arg(replayable))
       AND o.rowid + 0 < COALESCE((SELECT MIN(COALESCE((SELECT e.rowid FROM outbox AS e WHERE e.id = c.last_event_id), (SELECT MAX(e.rowid) + 1 FROM outbox AS e WHERE e.created_at <= c.last_created_at), 0))
         FROM automation_cursors AS c JOIN automations AS a ON a.id = c.automation_id WHERE a.enabled = 1 AND json_array_length(CAST(a.subscriptions AS TEXT)) > 0
           AND NOT EXISTS (SELECT 1 FROM workspaces AS w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL)

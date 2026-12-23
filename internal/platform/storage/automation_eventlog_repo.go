@@ -45,6 +45,19 @@ func (r *AutomationEventLogRepo) After(ctx context.Context, topics []string, cur
 	return out, nil
 }
 
+// Replays returns up to limit skipped events replayed to the automation, in commit order.
+func (r *AutomationEventLogRepo) Replays(ctx context.Context, automationID string, limit int) ([]automations.LogEvent, error) {
+	rows, err := r.q.ListAutomationReplays(ctx, sqlcgen.ListAutomationReplaysParams{AutomationID: automationID, Limit: int64(limit)})
+	if err != nil {
+		return nil, fmt.Errorf("read replays of automation %s: %w", automationID, err)
+	}
+	var out []automations.LogEvent
+	for _, row := range rows {
+		out = append(out, toLogEvent(sqlcgen.ListNewestOutboxRow(row)))
+	}
+	return out, nil
+}
+
 func toLogEvent(row sqlcgen.ListNewestOutboxRow) automations.LogEvent {
 	payload, audience := eventbus.SplitAudience(row.Payload)
 	return automations.LogEvent{

@@ -107,6 +107,9 @@ func (s *Service) record(ctx context.Context, resolve ActorResolver, action stri
 	if note.Ran != "" {
 		action += " ran " + note.Ran
 	}
+	if note.Did != "" {
+		action += " " + note.Did
+	}
 	entry := AuditEntry{
 		ID:        ids.New(),
 		ActorType: actor.Type,

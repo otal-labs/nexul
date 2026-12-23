@@ -51,12 +51,18 @@ func (f *fakeDeadLetters) Get(_ context.Context, id string) (*deadletter.DeadLet
 	return &dl, nil
 }
 
-func (f *fakeDeadLetters) Delete(_ context.Context, id string) error {
+func (f *fakeDeadLetters) Delete(_ context.Context, id string, _ ...eventbus.OutboxEvent) error {
 	delete(f.letters, id)
 	return nil
 }
 
-func (f *fakeDeadLetters) Requeue(context.Context, string) (bool, error) { return false, nil }
+func (f *fakeDeadLetters) Requeue(context.Context, string, ...eventbus.OutboxEvent) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeDeadLetters) Discard(context.Context, deadletter.Selection, func([]string) eventbus.OutboxEvent) ([]string, error) {
+	return nil, nil
+}
 
 type fakePublisher struct{ topics []string }
 
@@ -127,7 +133,7 @@ func TestDeadLetterList_ShapesPayloadsAsJSON(t *testing.T) {
 	tools, _, _ := deadLetterFixture()
 	out, err := tools["dead_letter_list"].Call(as("admin-1"), json.RawMessage(`{"limit":10}`))
 	require.NoError(t, err)
-	page, ok := out.(mcptool.Page[deadLetterResult])
+	page, ok := out.(mcptool.Page[deadletter.Entry])
 	require.True(t, ok)
 	require.Len(t, page.Items, 2)
 	for _, dl := range page.Items {
@@ -147,7 +153,7 @@ func TestDeadLetterList_APayloadTheCallerMayNotReadIsCutToItsIDs(t *testing.T) {
 	for user, note := range map[string]string{"reader-1": "or not yours to read", "unread-1": "could not be read just now"} {
 		out, err := tools["dead_letter_list"].Call(as(user), json.RawMessage(`{}`))
 		require.NoError(t, err)
-		got := out.(mcptool.Page[deadLetterResult]).Items[0]
+		got := out.(mcptool.Page[deadletter.Entry]).Items[0]
 		assert.JSONEq(t, `{"message":{"id":"m-1","conversation_id":"c-1"},"workspace_id":"ws-1"}`, string(got.Payload))
 		assert.Contains(t, got.Withheld, note)
 		assert.Equal(t, "chat.message_created", got.Topic)
@@ -165,7 +171,7 @@ func TestDeadLetterList_CountsPastAThousand(t *testing.T) {
 	out, err := tools["dead_letter_list"].Call(as("admin-1"), json.RawMessage(`{"offset":1000,"limit":100}`))
 
 	require.NoError(t, err)
-	page := out.(mcptool.Page[deadLetterResult])
+	page := out.(mcptool.Page[deadletter.Entry])
 	assert.Len(t, page.Items, 100)
 	assert.Equal(t, 1502, page.Total)
 	assert.True(t, page.HasMore)

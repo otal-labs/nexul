@@ -322,6 +322,8 @@ const (
 	KindOnCallOver Kind = "stack.on_call_over"
 	// KindOnCallAssigned tells someone a role put them on call for a project, and from when.
 	KindOnCallAssigned Kind = "stack.on_call_assigned"
+	// KindAutomationSkipped tells whoever may change an automation that it went on past an event it could not read.
+	KindAutomationSkipped Kind = "automation.event_skipped"
 	// KindPipelineGate asks whoever may decide a pipeline's gate; KindPipelineSentBack tells the person whose computer its
 	// plays run on that work waits for them to start it again (ADR 0391).
 	KindPipelineGate     Kind = "pipeline.gate_waiting"
@@ -412,6 +414,8 @@ const (
 	SubjectAccessReview SubjectType = "access_review"
 	// SubjectOnCall opens the project's services settings, where its On call card is; its id is the project's.
 	SubjectOnCall SubjectType = "on_call"
+	// SubjectAutomation opens the automation, whose runs say what it skipped.
+	SubjectAutomation SubjectType = "automation"
 )
 
 // Notification's SubjectTitle is denormalized so the frontend renders the list without extra fetches.

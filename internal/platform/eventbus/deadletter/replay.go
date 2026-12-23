@@ -24,12 +24,13 @@ type Publisher interface {
 // Replay republishes a dead letter under its original ID/topic. An event that came through the outbox goes back
 // through it, in the transaction that deletes the dead letter; any other event is deleted, then published, and put
 // back if the publish fails, so a replay that fails again can dead-letter it anew. One whose row is lost is refused.
-func Replay(ctx context.Context, store Storer, p Publisher, id string) error {
+// evts are written with the change.
+func Replay(ctx context.Context, store Storer, p Publisher, id string, evts ...eventbus.OutboxEvent) error {
 	dl, err := store.Get(ctx, id)
 	if err != nil {
 		return err
 	}
-	requeued, err := store.Requeue(ctx, id)
+	requeued, err := store.Requeue(ctx, id, evts...)
 	if err != nil {
 		return fmt.Errorf("replay %s: %w", id, err)
 	}
@@ -39,7 +40,7 @@ func Replay(ctx context.Context, store Storer, p Publisher, id string) error {
 	if err := rowLost(dl); err != nil {
 		return err
 	}
-	if err := store.Delete(ctx, id); err != nil {
+	if err := store.Delete(ctx, id, evts...); err != nil {
 		return fmt.Errorf("replay delete %s: %w", id, err)
 	}
 	if err := p.PublishWithID(ctx, dl.ID, dl.Topic, json.RawMessage(dl.Payload)); err != nil {

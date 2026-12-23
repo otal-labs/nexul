@@ -31,6 +31,7 @@ import (
 	"github.com/otal-labs/nexul/internal/newservice"
 	"github.com/otal-labs/nexul/internal/pairing"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/plays/traces"
@@ -108,6 +109,7 @@ func declared() []eventbus.Topic {
 		automations.Topics(),
 		newservice.Topics(),
 		integrations.Topics(),
+		deadletter.Topics(),
 		traces.Topics(),
 	} {
 		all = append(all, topics...)

@@ -2,6 +2,7 @@ package automations
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -29,6 +30,8 @@ type Cursor struct {
 type EventLogReader interface {
 	// After returns up to limit events on any of topics, strictly after cursor, in commit order.
 	After(ctx context.Context, topics []string, cursor Cursor, limit int) ([]LogEvent, error)
+	// Replays returns up to limit events the automation skipped and someone replayed to it, in commit order.
+	Replays(ctx context.Context, automationID string, limit int) ([]LogEvent, error)
 	// Latest returns the newest event's position, or ok=false if empty; starts a new automation's cursor at "now" (ADR 0046).
 	Latest(ctx context.Context) (cursor Cursor, ok bool, err error)
 	// Settled returns the last position before the newest row's second when it is past cursor, else ok=false; a read that finds nothing may move its cursor there.
@@ -48,7 +51,15 @@ type EventAudience interface {
 	Shown(ctx context.Context, creatorID string, ev LogEvent) (shown []byte, ok bool, err error)
 }
 
-// EventScope names the workspaces an event happened in; every marks an instance-level event, reaching all of them.
+// ErrUnreadable is an event whose own content can't be read, as no later try will change: never a read of anything else
+// that failed, or a server that is stopping. An automation skips one after readTries (ADR 0586).
+var ErrUnreadable = errors.New("the event can't be read")
+
+// readTries is how often an event is read before it is skipped.
+const readTries = 3
+
+// EventScope names the workspaces an event happened in; every marks an instance-level event, reaching all of them. An
+// event it can't make out is ErrUnreadable.
 type EventScope interface {
 	Workspaces(ctx context.Context, topic string, payload []byte) (workspaceIDs []string, every bool, err error)
 }

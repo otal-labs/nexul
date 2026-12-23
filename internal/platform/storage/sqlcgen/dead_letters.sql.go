@@ -32,8 +32,63 @@ func (q *Queries) DeleteDeadLetter(ctx context.Context, id string) (int64, error
 	return result.RowsAffected()
 }
 
+const deleteDeadLetters = `-- name: DeleteDeadLetters :many
+DELETE FROM dead_letters WHERE id IN (SELECT value FROM json_each(?1)) RETURNING topic
+`
+
+func (q *Queries) DeleteDeadLetters(ctx context.Context, ids interface{}) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, deleteDeadLetters, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var topic string
+		if err := rows.Scan(&topic); err != nil {
+			return nil, err
+		}
+		items = append(items, topic)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteDeadLettersThrough = `-- name: DeleteDeadLettersThrough :many
+DELETE FROM dead_letters WHERE (created_at, id) <= (SELECT n.created_at, n.id FROM dead_letters AS n WHERE n.id = ?) RETURNING topic
+`
+
+// Everything listed from the named one down, so one that failed since the caller read the list stays.
+func (q *Queries) DeleteDeadLettersThrough(ctx context.Context, id string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, deleteDeadLettersThrough, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var topic string
+		if err := rows.Scan(&topic); err != nil {
+			return nil, err
+		}
+		items = append(items, topic)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getDeadLetter = `-- name: GetDeadLetter :one
-SELECT id, topic, payload, error, attempts, created_at FROM dead_letters WHERE id = ?
+SELECT id, topic, payload, error, attempts, created_at, automation_id, event_id FROM dead_letters WHERE id = ?
 `
 
 func (q *Queries) GetDeadLetter(ctx context.Context, id string) (DeadLetter, error) {
@@ -46,12 +101,14 @@ func (q *Queries) GetDeadLetter(ctx context.Context, id string) (DeadLetter, err
 		&i.Error,
 		&i.Attempts,
 		&i.CreatedAt,
+		&i.AutomationID,
+		&i.EventID,
 	)
 	return i, err
 }
 
 const listDeadLetters = `-- name: ListDeadLetters :many
-SELECT id, topic, payload, error, attempts, created_at FROM dead_letters ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+SELECT id, topic, payload, error, attempts, created_at, automation_id, event_id FROM dead_letters ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
 `
 
 type ListDeadLettersParams struct {
@@ -75,6 +132,8 @@ func (q *Queries) ListDeadLetters(ctx context.Context, arg ListDeadLettersParams
 			&i.Error,
 			&i.Attempts,
 			&i.CreatedAt,
+			&i.AutomationID,
+			&i.EventID,
 		); err != nil {
 			return nil, err
 		}
@@ -109,6 +168,34 @@ func (q *Queries) PutDeadLetter(ctx context.Context, arg PutDeadLetterParams) er
 		arg.Payload,
 		arg.Error,
 		arg.Attempts,
+	)
+	return err
+}
+
+const putSkippedEvent = `-- name: PutSkippedEvent :exec
+INSERT INTO dead_letters (id, topic, payload, error, attempts, automation_id, event_id) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET topic = excluded.topic, payload = excluded.payload, error = excluded.error, attempts = excluded.attempts
+`
+
+type PutSkippedEventParams struct {
+	ID           string
+	Topic        string
+	Payload      []byte
+	Error        string
+	Attempts     int64
+	AutomationID string
+	EventID      string
+}
+
+func (q *Queries) PutSkippedEvent(ctx context.Context, arg PutSkippedEventParams) error {
+	_, err := q.db.ExecContext(ctx, putSkippedEvent,
+		arg.ID,
+		arg.Topic,
+		arg.Payload,
+		arg.Error,
+		arg.Attempts,
+		arg.AutomationID,
+		arg.EventID,
 	)
 	return err
 }

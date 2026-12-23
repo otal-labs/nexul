@@ -9,6 +9,46 @@ import (
 	"context"
 )
 
+const addAutomationReplay = `-- name: AddAutomationReplay :exec
+INSERT INTO automation_replays (automation_id, event_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING
+`
+
+type AddAutomationReplayParams struct {
+	AutomationID string
+	EventID      string
+	CreatedAt    int64
+}
+
+func (q *Queries) AddAutomationReplay(ctx context.Context, arg AddAutomationReplayParams) error {
+	_, err := q.db.ExecContext(ctx, addAutomationReplay, arg.AutomationID, arg.EventID, arg.CreatedAt)
+	return err
+}
+
+const automationSkipping = `-- name: AutomationSkipping :one
+SELECT skipping FROM automation_cursors WHERE automation_id = ?
+`
+
+func (q *Queries) AutomationSkipping(ctx context.Context, automationID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, automationSkipping, automationID)
+	var skipping int64
+	err := row.Scan(&skipping)
+	return skipping, err
+}
+
+const deleteAutomationReplay = `-- name: DeleteAutomationReplay :exec
+DELETE FROM automation_replays WHERE automation_id = ? AND event_id = ?
+`
+
+type DeleteAutomationReplayParams struct {
+	AutomationID string
+	EventID      string
+}
+
+func (q *Queries) DeleteAutomationReplay(ctx context.Context, arg DeleteAutomationReplayParams) error {
+	_, err := q.db.ExecContext(ctx, deleteAutomationReplay, arg.AutomationID, arg.EventID)
+	return err
+}
+
 const getAutomationCursor = `-- name: GetAutomationCursor :one
 SELECT last_created_at, last_event_id FROM automation_cursors WHERE automation_id = ?
 `
@@ -79,6 +119,53 @@ func (q *Queries) ListAutomationIDsMadeBy(ctx context.Context, createdBy string)
 	return items, nil
 }
 
+const listAutomationReplays = `-- name: ListAutomationReplays :many
+SELECT o.id, o.topic, o.payload, o.created_at, o.held_to FROM automation_replays AS r JOIN outbox AS o ON o.id = r.event_id
+WHERE r.automation_id = ? ORDER BY o.rowid LIMIT ?
+`
+
+type ListAutomationReplaysParams struct {
+	AutomationID string
+	Limit        int64
+}
+
+type ListAutomationReplaysRow struct {
+	ID        string
+	Topic     string
+	Payload   []byte
+	CreatedAt int64
+	HeldTo    string
+}
+
+func (q *Queries) ListAutomationReplays(ctx context.Context, arg ListAutomationReplaysParams) ([]ListAutomationReplaysRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAutomationReplays, arg.AutomationID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAutomationReplaysRow
+	for rows.Next() {
+		var i ListAutomationReplaysRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Topic,
+			&i.Payload,
+			&i.CreatedAt,
+			&i.HeldTo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setAutomationCursor = `-- name: SetAutomationCursor :exec
 INSERT INTO automation_cursors (automation_id, last_created_at, last_event_id, updated_at)
 VALUES (?, ?, ?, ?)
@@ -101,5 +188,20 @@ func (q *Queries) SetAutomationCursor(ctx context.Context, arg SetAutomationCurs
 		arg.LastEventID,
 		arg.UpdatedAt,
 	)
+	return err
+}
+
+const setAutomationSkipping = `-- name: SetAutomationSkipping :exec
+UPDATE automation_cursors SET skipping = ? WHERE automation_id = ? AND skipping <> ?
+`
+
+type SetAutomationSkippingParams struct {
+	Skipping     int64
+	AutomationID string
+	Skipping_2   int64
+}
+
+func (q *Queries) SetAutomationSkipping(ctx context.Context, arg SetAutomationSkippingParams) error {
+	_, err := q.db.ExecContext(ctx, setAutomationSkipping, arg.Skipping, arg.AutomationID, arg.Skipping_2)
 	return err
 }
