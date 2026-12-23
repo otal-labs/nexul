@@ -43,6 +43,10 @@ func (d releaseDocs) WriteNotes(ctx context.Context, docID, title, markdown stri
 	return err
 }
 
+func (d releaseDocs) TrashNotes(ctx context.Context, docID string) error {
+	return d.docs.Delete(ctx, docID)
+}
+
 // Exists reads the doc whoever asks, so a drafter who cannot read docs never drafts a second copy; archived counts, and
 // a doc in the trash does not, since its person deleted it.
 func (d releaseDocs) Exists(ctx context.Context, docID string) (bool, error) {

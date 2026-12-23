@@ -133,6 +133,11 @@ func (f *fakeNotes) WriteNotes(_ context.Context, docID, _, markdown string) err
 	return nil
 }
 
+func (f *fakeNotes) TrashNotes(_ context.Context, docID string) error {
+	delete(f.bodies, docID)
+	return nil
+}
+
 func (f *fakeNotes) Exists(_ context.Context, docID string) (bool, error) {
 	_, ok := f.bodies[docID]
 	return ok && !f.gone, nil
@@ -321,8 +326,8 @@ func TestDraftNotes_ListsOnlyWhatEveryReaderOpensAndKeepsOneDoc(t *testing.T) {
 	notes.openErr = errors.New("access down")
 	_, err = s.DraftNotes(ctx, rel.ID)
 	require.Error(t, err, "a failed reader check lists nothing")
+	assert.Empty(t, notes.bodies, "and leaves no empty doc for the next try to stand beside")
 	notes.openErr = nil
-	notes.bodies = map[string]string{}
 
 	drafted, err := s.DraftNotes(ctx, rel.ID)
 	require.NoError(t, err)

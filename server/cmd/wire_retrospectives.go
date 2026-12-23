@@ -39,7 +39,7 @@ func (d retroDocs) Published(ctx context.Context, projectID, folderID string) (b
 	return d.docs.FolderPublished(ctx, projectID, folderID)
 }
 
-func (d retroDocs) Trash(ctx context.Context, docID string) error { return d.docs.Delete(ctx, docID) }
+func (d retroDocs) Trash(ctx context.Context, docID string) error { return d.TrashNotes(ctx, docID) }
 
 // State reads the doc whoever asks: an archived doc is live, one in the trash is not, since its person deleted it.
 func (d retroDocs) State(ctx context.Context, docID string) (bool, bool, error) {
