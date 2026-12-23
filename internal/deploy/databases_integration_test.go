@@ -822,3 +822,21 @@ func TestDatabases_AContainerThatStaysStoppedIsLookedAtLessAndLess(t *testing.T)
 	r.pass()
 	assert.Equal(t, 9, r.db.looks)
 }
+
+// TestDatabase_NamesItselfOnlyToWhoReadsItsVariables: the name is a value of the stack's environment, which a reader who may
+// not change the stack is sent empty everywhere else.
+func TestDatabase_NamesItselfOnlyToWhoReadsItsVariables(t *testing.T) {
+	t.Parallel()
+	r := newDatabaseRig(t, "postgres")
+	stack, err := r.svc.GetStack(t.Context(), r.id)
+	require.NoError(t, err)
+	stack.Env = map[string]string{"POSTGRES_USER": "acme-admin", "POSTGRES_DB": "acme_orders", "POSTGRES_PASSWORD": "made-up-password"}
+	_, err = r.svc.UpdateStack(t.Context(), *stack)
+	require.NoError(t, err)
+	assert.Equal(t, "acme_orders", r.view().Name)
+
+	r.svc.SetGate(refusingGate{refused: map[permissions.Action]bool{permissions.StacksWrite: true}})
+	read := r.view()
+	assert.Empty(t, read.Name)
+	assert.Equal(t, "postgres", read.Engine, "the rest of its backups stay theirs to read")
+}

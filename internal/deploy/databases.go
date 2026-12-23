@@ -167,7 +167,12 @@ func (s *Service) Database(ctx context.Context, stackID string) (*StackDatabase,
 		Engine: engine.id, Title: engine.title, Service: settings.Service, DatabaseSettings: settings, Busy: s.databases.busyWith(stack.ID),
 		Folder: path.Join("stacks", stack.Slug, "dumps"),
 	}
-	if name := cmp.Or(stack.Env[engine.name], stack.Env[engine.user]); !isReference(name) {
+	// The name is a variable's value, so it is empty for whoever is sent the stack's variables empty.
+	shown, err := s.readableBy(ctx, stack)
+	if err != nil {
+		return nil, err
+	}
+	if name := cmp.Or(shown.Env[engine.name], shown.Env[engine.user]); !isReference(name) {
 		out.Name = name
 	}
 	if out.Machine, err = s.runsOn(ctx, stack); err != nil {
