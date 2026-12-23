@@ -506,8 +506,8 @@ type TurnRequest struct {
 	// SteerOnly makes the turn a steer of the turn under way on the conversation: it is asked right before the steer,
 	// and the turn is stopped rather than ever run on its own (ADR 0273).
 	SteerOnly func() bool
-	// From is whose words a steer-only turn carries when they are not ViaUserID's: a teammate's, named as the request's
-	// author, and whose linked images are never read under ViaUserID's access (ADR 0273).
+	// From is whose words the turn carries when they are not ViaUserID's: a teammate's steer or typed answer, named as the
+	// request's author, and whose linked images are never read under ViaUserID's access (ADR 0273, ADR 0568).
 	From string
 }
 

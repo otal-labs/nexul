@@ -14,6 +14,8 @@ export const latestRunOf = (trails: Trail[] | undefined, playId: string): Trail 
 // Mirrors internal/plays.TrailQuestion: the question a run stopped on, with its answer beside it once given.
 export interface TrailQuestion extends HarnessQuestion {
   answer?: QuestionAnswer;
+  // The teammate who typed the answer; absent for the starter's and for a picked option.
+  answerer_id?: string;
   asked_at: string;
   // The computer an answered run waits for.
   waits_for?: string;

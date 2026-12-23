@@ -137,6 +137,7 @@ What changes for people and integrations when you upgrade, newest first. Each ch
 
 ### From v0.3.124-beta or earlier
 
+- **A teammate types an answer to your run only while you let teammates steer it.** Someone with `plays:write` still answers a run you started by picking one of the agent's options. An answer in their own words needs **Teammates can steer** on that run, and the agent reads it marked as theirs. See [Answer, steer or stop it](/docs/guide/running-plays/#answer-steer-or-stop-it).
 - **What people who left a workspace still held there is deleted.** The upgrade deletes, once and for good, the rules that name someone on a project, doc, folder, stack, play or channel of a workspace they are not a member of, and their places in its private channels. Before, someone removed and added again got those back. Members keep everything, also in an archived workspace, and so do roles, open invitations, direct messages and rules on machines and computers. A rule that denies goes too: if you denied something to someone before adding them to the workspace, set it again once they are in it. Only the [database snapshot](#restoring-a-database-snapshot) from before the upgrade brings any of it back. To see how much would go, count first; this only reads, on the running instance (`sudo sqlite3 -readonly /data/nexul/data/nexul.db` with the default install directory):
 
   ```sql

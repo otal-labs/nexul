@@ -502,7 +502,8 @@ var errAnswerOnDevice = fmt.Errorf("%w: answer in Nexul's web or phone app, sign
 // Answer resolves a waiting run's question: the answer is posted as the caller's message and handed to the live
 // turn; a turn the harness already closed under the question resumes as a fresh turn on the same session, under
 // the same trail. The starter or a plays:write holder may answer, signed in to a device as themselves. requestID is the
-// question the page showed, "" from an app that doesn't say; only that question gets the answer.
+// question the page showed, "" from an app that doesn't say; only that question gets the answer. What a teammate typed
+// needs the run's Teammates can steer and reaches the agent fenced as theirs; a pick among its options needs neither (ADR 0568).
 func (r *Runner) Answer(own identity.OwnDevice, trailID, requestID string, answer harness.QuestionAnswer) (*Trail, error) {
 	ctx := own.Context()
 	trailID = strings.TrimSpace(trailID)
@@ -532,6 +533,10 @@ func (r *Runner) Answer(own identity.OwnDevice, trailID, requestID string, answe
 	if trail.Question.Answer != nil {
 		return nil, errAnsweredAlready
 	}
+	answer, answererID, err := answerOf(trail, actor, answer)
+	if err != nil {
+		return nil, err
+	}
 	body := answer.Summary(&trail.Question.Question)
 	free, held, lockKey, err := r.trailLock(ctx, trailID)
 	if err != nil {
@@ -539,11 +544,11 @@ func (r *Runner) Answer(own identity.OwnDevice, trailID, requestID string, answe
 	}
 	defer free()
 	if held {
-		return r.keepAnswer(ctx, trail, actor, body, lockKey, answer)
+		return r.keepAnswer(ctx, trail, actor, answererID, body, lockKey, answer)
 	}
 	// The answer is posted only once a turn has it, so a refused answer leaves no message behind to retry over.
 	asked := *trail // the turn going on writes to trail, its next question included
-	answered, err := r.goOnWith(ctx, trail, body, answer)
+	answered, err := r.goOnWith(ctx, trail, answererID, answer)
 	if err != nil {
 		return nil, err
 	}
@@ -557,13 +562,13 @@ func (r *Runner) Answer(own identity.OwnDevice, trailID, requestID string, answe
 
 // goOnWith hands the answer to the question trail was read with to the run's live turn, or to a fresh one when that turn
 // closed under its question; a run that asks something else by now is errAsksOther.
-func (r *Runner) goOnWith(ctx context.Context, trail *Trail, body string, answer harness.QuestionAnswer) (*Trail, error) {
+func (r *Runner) goOnWith(ctx context.Context, trail *Trail, answererID string, answer harness.QuestionAnswer) (*Trail, error) {
 	err := errTurnGone
 	if o := r.run(trail.ID); o != nil {
-		err = o.answer(ctx, trail.Question.RequestID, answer)
+		err = o.answer(ctx, trail.Question.RequestID, answererID, answer)
 	}
 	if errors.Is(err, errTurnGone) {
-		return r.resumeParked(ctx, trail, body, answer)
+		return r.resumeParked(ctx, trail, answererID, answer)
 	}
 	if err != nil {
 		return nil, err
@@ -572,7 +577,7 @@ func (r *Runner) goOnWith(ctx context.Context, trail *Trail, body string, answer
 }
 
 // resumeParked starts the fresh turn of a run whose turn closed under its question, once the answer claims the run.
-func (r *Runner) resumeParked(ctx context.Context, trail *Trail, body string, answer harness.QuestionAnswer) (*Trail, error) {
+func (r *Runner) resumeParked(ctx context.Context, trail *Trail, answererID string, answer harness.QuestionAnswer) (*Trail, error) {
 	trailID := trail.ID
 	tgt, err := r.readTarget(ctx, trail.TargetType, trail.TargetID)
 	if err != nil {
@@ -598,18 +603,20 @@ func (r *Runner) resumeParked(ctx context.Context, trail *Trail, body string, an
 	}
 	ctx = context.WithoutCancel(ctx) // the run is going again, whatever becomes of the request
 	question := *trail.Question
-	question.Answer, question.AnswerSent = &answer, false
+	question.Answer, question.AnswererID, question.AnswerSent = &answer, answererID, false
 	question.WaitsFor, question.WaitsSince = "", nil
 	trail.Question = &question
 	trail.State = TrailStarting
 	r.save(ctx, trail)
 	turnID, _ := trail.promptID()
 	snapshot := *trail
+	read := r.forAgent(ctx, trail, answererID, answer)
 	r.startTurn(ctx, trail, tgt.title, agent.TurnRequest{
-		ConversationID: snapshot.ConversationID, ViaUserID: snapshot.StarterID, RequestBody: body, TurnID: turnID, Of: trailID,
-		Answer: &harness.PendingAnswer{RequestID: snapshot.Question.RequestID, Answer: answer},
+		ConversationID: snapshot.ConversationID, ViaUserID: snapshot.StarterID, RequestBody: read.Summary(&question.Question), TurnID: turnID, Of: trailID,
+		Answer: &harness.PendingAnswer{RequestID: snapshot.Question.RequestID, Answer: read},
 		Play:   play,
 		Target: trailTarget(&snapshot),
+		From:   answererID,
 	}, true)
 	return &snapshot, nil
 }

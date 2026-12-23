@@ -1,7 +1,11 @@
 import { QuestionCard } from "@/components/play/QuestionCard";
 import { useCanActOnTrail } from "@/hooks/useCanActOnTrail";
-import { useAnswerTrail, useFetchTrail, useLiveTrailQuestion, useLiveTrailState } from "@/hooks/TrailHooks";
+import { useFetchMe } from "@/hooks/AuthHooks";
+import { useAnswerTrail, useFetchTrail, useLiveTeammatesSteer, useLiveTrailQuestion, useLiveTrailState } from "@/hooks/TrailHooks";
 import type { Trail } from "@/models/Trail";
+
+// Mirrors the server's rule: a teammate's own words reach the run only while its starter lets teammates steer it.
+const PICK_ONLY = "To type an answer of your own, ask whoever started the run to turn on Teammates can steer.";
 
 interface TrailQuestionBodyProps {
   trail: Trail;
@@ -14,6 +18,8 @@ export const TrailQuestionBody = ({ trail }: TrailQuestionBodyProps) => {
   const question = useLiveTrailQuestion(trail);
   const answerTrail = useAnswerTrail();
   const canAnswer = useCanActOnTrail(trail);
+  const { data: me } = useFetchMe();
+  const mayType = useLiveTeammatesSteer(trail) || me?.user.id === trail.starter_id;
   if (question === null) return null;
   const waiting = state === "waiting" && question.answer === undefined && canAnswer;
   return (
@@ -22,6 +28,7 @@ export const TrailQuestionBody = ({ trail }: TrailQuestionBodyProps) => {
       answer={question.answer}
       onSubmit={waiting ? (answers) => answerTrail.mutate({ trailId: trail.id, requestId: question.request_id, answers }) : undefined}
       pending={answerTrail.isPending}
+      pickOnly={mayType ? undefined : PICK_ONLY}
     />
   );
 };

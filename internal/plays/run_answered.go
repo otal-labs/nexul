@@ -43,14 +43,14 @@ func (r *Runner) trailLock(ctx context.Context, trailID string) (free func(), he
 }
 
 // keepAnswer stores the answer on a run whose lock is held, still waiting, and says so in the thread.
-func (r *Runner) keepAnswer(ctx context.Context, trail *Trail, actor, body, lockKey string, answer harness.QuestionAnswer) (*Trail, error) {
+func (r *Runner) keepAnswer(ctx context.Context, trail *Trail, actor, answererID, body, lockKey string, answer harness.QuestionAnswer) (*Trail, error) {
 	ctx = context.WithoutCancel(ctx)
 	err := errTurnGone
 	if o := r.run(trail.ID); o != nil {
-		err = o.keepAnswer(trail.Question.RequestID, answer)
+		err = o.keepAnswer(trail.Question.RequestID, answererID, answer)
 	}
 	if errors.Is(err, errTurnGone) {
-		err = r.keepParkedAnswer(ctx, trail, answer)
+		err = r.keepParkedAnswer(ctx, trail, answererID, answer)
 	}
 	if err != nil {
 		return nil, err
@@ -68,7 +68,7 @@ func (r *Runner) keepAnswer(ctx context.Context, trail *Trail, actor, body, lock
 }
 
 // keepParkedAnswer is keepAnswer for a run whose turn closed under its question.
-func (r *Runner) keepParkedAnswer(ctx context.Context, read *Trail, answer harness.QuestionAnswer) error {
+func (r *Runner) keepParkedAnswer(ctx context.Context, read *Trail, answererID string, answer harness.QuestionAnswer) error {
 	release, err := r.resumes.acquire(ctx, read.ID)
 	if err != nil {
 		return err
@@ -81,7 +81,7 @@ func (r *Runner) keepParkedAnswer(ctx context.Context, read *Trail, answer harne
 	if trail.Question.Answer != nil {
 		return errAnsweredAlready
 	}
-	return r.storeAnswer(ctx, trail, answer)
+	return r.storeAnswer(ctx, trail, answererID, answer)
 }
 
 // takes is whether the answer is one to this question: by the id the page showed, or, from an app that sends none, by what
@@ -129,9 +129,9 @@ func (r *Runner) claimAnswered(ctx context.Context, read *Trail) (*Trail, error)
 }
 
 // storeAnswer writes the kept answer, or leaves the trail as it was when it cannot.
-func (r *Runner) storeAnswer(ctx context.Context, trail *Trail, answer harness.QuestionAnswer) error {
+func (r *Runner) storeAnswer(ctx context.Context, trail *Trail, answererID string, answer harness.QuestionAnswer) error {
 	question := *trail.Question
-	question.Answer, question.AnswerSent = &answer, false
+	question.Answer, question.AnswererID, question.AnswerSent = &answer, answererID, false
 	unanswered := trail.Question
 	trail.Question = &question
 	if err := r.trails.UpdateTrail(ctx, trail); err != nil {
@@ -144,7 +144,7 @@ func (r *Runner) storeAnswer(ctx context.Context, trail *Trail, answer harness.Q
 
 // keepAnswer stores the answer on the live turn's trail without handing it to the harness; errTurnGone when the turn no
 // longer waits on the question.
-func (o *trailObserver) keepAnswer(requestID string, answer harness.QuestionAnswer) error {
+func (o *trailObserver) keepAnswer(requestID, answererID string, answer harness.QuestionAnswer) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.done.Load() || o.trail.State != TrailWaiting || o.trail.Question == nil || o.trail.Question.Answer != nil {
@@ -153,7 +153,7 @@ func (o *trailObserver) keepAnswer(requestID string, answer harness.QuestionAnsw
 	if o.trail.Question.RequestID != requestID {
 		return errAsksOther
 	}
-	return o.r.storeAnswer(o.ctx, o.trail, answer)
+	return o.r.storeAnswer(o.ctx, o.trail, answererID, answer)
 }
 
 // waitsForLock is the thread's line for an answered run that waits for what it shares.
@@ -215,7 +215,7 @@ func (r *Runner) goOn(ctx context.Context, pass *queuePass, trail *Trail) {
 // went out under, and only one that never arrived goes out again.
 func (r *Runner) sendKept(ctx context.Context, trail *Trail, answer harness.QuestionAnswer) error {
 	if !trail.Question.AnswerSent || r.turnOpen(trail.ID) {
-		_, err := r.goOnWith(ctx, trail, answer.Summary(&trail.Question.Question), answer)
+		_, err := r.goOnWith(ctx, trail, trail.Question.AnswererID, answer)
 		return err
 	}
 	release, err := r.resumes.acquire(ctx, trail.ID)

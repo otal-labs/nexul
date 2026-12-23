@@ -1,12 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
+import { TeammatesSteerSwitch } from "@/components/play/TeammatesSteerSwitch";
 import { FormTextarea } from "@/components/ticket/FormTextarea";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { useFetchMe } from "@/hooks/AuthHooks";
-import { useLiveTeammatesSteer, useSetTeammatesSteer, useSteerTrail } from "@/hooks/TrailHooks";
-import { useCanActOnTrail } from "@/hooks/useCanActOnTrail";
+import { useLiveTeammatesSteer, useSteerTrail } from "@/hooks/TrailHooks";
 import { SteerTrailFormSchema, type SteerTrailFormData, type Trail } from "@/models/Trail";
 
 interface TrailSteerFormProps {
@@ -17,13 +16,10 @@ interface TrailSteerFormProps {
 // The starter's switch, and a plays:write holder's way to turn it off, sit beside Send.
 export const TrailSteerForm = ({ trail }: TrailSteerFormProps) => {
   const { data: me } = useFetchMe();
-  const canAct = useCanActOnTrail(trail);
   const teammates = useLiveTeammatesSteer(trail);
   const steer = useSteerTrail();
-  const setTeammates = useSetTeammatesSteer();
   const form = useForm<SteerTrailFormData>({ defaultValues: { message: "" }, resolver: zodResolver(SteerTrailFormSchema) });
   const starter = me?.user?.id === trail.starter_id;
-  const showSwitch = starter || (canAct && teammates);
 
   if (!starter && !teammates) return null;
 
@@ -41,16 +37,7 @@ export const TrailSteerForm = ({ trail }: TrailSteerFormProps) => {
         className="resize-none"
       />
       <div className="flex items-center justify-between gap-3">
-        {showSwitch && (
-          <label className="flex items-center gap-2 text-sm">
-            <Switch
-              checked={teammates}
-              disabled={setTeammates.isPending}
-              onCheckedChange={(on) => setTeammates.mutate({ trailId: trail.id, on })}
-            />
-            Teammates can steer
-          </label>
-        )}
+        <TeammatesSteerSwitch trail={trail} />
         <Button type="submit" size="sm" className="ml-auto" disabled={steer.isPending}>
           {steer.isPending ? "Sending…" : "Send"}
         </Button>

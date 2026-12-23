@@ -36,6 +36,23 @@ func keptAnswer(f *runnerFixture) *Trail {
 	return f.trails.all()[0]
 }
 
+// A teammate's typed answer that had to wait goes on as theirs: whoever sends it later, the agent reads it fenced.
+func TestGoOn_ATeammatesTypedAnswer_IsStillFenced(t *testing.T) {
+	f := heldFixture(t)
+	tr := keptAnswer(f)
+	words := typedAnswer("use the other API")
+	tr.Question.Answer, tr.Question.AnswererID = &words, teammate
+	f.trails.byID["tr-1"].Question = tr.Question
+
+	f.runner.goOn(t.Context(), &queuePass{now: fixedNow}, tr)
+
+	<-f.turns.done
+	req := f.turns.last()
+	assert.Contains(t, req.RequestBody, "@login-u-2 is a teammate who did not start this run and typed this answer")
+	assert.Equal(t, teammate, req.From)
+	assert.Equal(t, teammate, f.trails.all()[0].Question.AnswererID)
+}
+
 func assertStillKept(t *testing.T, f *runnerFixture) {
 	t.Helper()
 	got := f.trails.all()[0]
@@ -293,7 +310,7 @@ func TestAnswer_FreshTurnNeverStarts_TheOldOneIsStillHeard(t *testing.T) {
 	require.NoError(t, err)
 	gone, cancel := context.WithCancel(ctxAs(starter))
 	cancel()
-	_, err = f.runner.goOnWith(gone, read, "Answered: Yes", yesAnswer())
+	_, err = f.runner.goOnWith(gone, read, "", yesAnswer())
 	require.ErrorIs(t, err, context.Canceled)
 
 	next := askedQuestion()
