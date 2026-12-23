@@ -46,3 +46,6 @@ func (s *Service) RunDueScans(ctx context.Context) error {
 	_, err := s.startDueScans(ctx, &going)
 	return err
 }
+
+// WaitForLeftCopies returns once every stop of a left copy that is under way has ended.
+func (s *Service) WaitForLeftCopies() { s.left.work.Wait() }

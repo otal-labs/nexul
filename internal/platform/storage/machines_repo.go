@@ -112,6 +112,7 @@ func renameMachineRefs(ctx context.Context, q *sqlcgen.Queries, from, to string)
 		q.RenameMachineInDeploys(ctx, sqlcgen.RenameMachineInDeploysParams{NewName: to, OldName: from}),
 		q.RenameMachineInGateways(ctx, sqlcgen.RenameMachineInGatewaysParams{NewName: to, OldName: from}),
 		q.RenameMachineInTeardowns(ctx, sqlcgen.RenameMachineInTeardownsParams{NewName: to, OldName: from}),
+		q.RenameMachineInLeftStackCopies(ctx, sqlcgen.RenameMachineInLeftStackCopiesParams{NewName: to, OldName: from}),
 		q.RenameMachineInDatabaseDumps(ctx, sqlcgen.RenameMachineInDatabaseDumpsParams{NewName: to, OldName: from}),
 		q.RenameMachineInRunnerEnrollments(ctx, sqlcgen.RenameMachineInRunnerEnrollmentsParams{NewName: to, OldName: from}),
 		q.RenameMachineInAutomationHosts(ctx, sqlcgen.RenameMachineInAutomationHostsParams{NewName: to, OldName: from}),
@@ -168,6 +169,9 @@ func (r *MachinesRepo) Delete(ctx context.Context, m *runner.Machine, at time.Ti
 		// Kept, they would remove what runs under those names on the next machine called so.
 		if err := q.DeleteMachineTeardowns(ctx, m.Name); err != nil {
 			return fmt.Errorf("delete the stack teardowns waiting for machine %s: %w", m.Name, err)
+		}
+		if err := q.DeleteMachineLeftStackCopies(ctx, m.Name); err != nil {
+			return fmt.Errorf("forget the copies moved stacks left on machine %s: %w", m.Name, err)
 		}
 		return insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload)
 	})

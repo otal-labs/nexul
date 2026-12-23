@@ -349,7 +349,7 @@ func (c *Client) handleFrame(streamCtx, ctx context.Context, conn *websocket.Con
 	case FrameGatewayRoutes:
 		// Inline, not a goroutine: two changes in a row must land in the order they were sent.
 		c.setRoutes(ctx, conn, frame)
-	case FrameStackTeardown, FrameStackSleep, FrameStackWake, FrameDatabaseDump:
+	case FrameStackTeardown, FrameStackSleep, FrameStackWake, FrameStackStop, FrameDatabaseDump:
 		c.changeStack(ctx, conn, frame)
 	case FrameUpdate:
 		go c.handleUpdate(frame)
@@ -374,6 +374,10 @@ func (c *Client) changeStack(ctx context.Context, conn *websocket.Conn, f Frame)
 	}
 	if f.Type == FrameStackTeardown {
 		c.startTeardown(ctx, conn, f)
+		return
+	}
+	if f.Type == FrameStackStop {
+		c.startStackStop(ctx, conn, f)
 		return
 	}
 	c.startSleepOrWake(ctx, f, c.answerSleepOrWake(ctx, conn, f))

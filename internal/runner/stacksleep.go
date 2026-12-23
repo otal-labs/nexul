@@ -83,22 +83,27 @@ func pause(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// startSleepOrWake runs a stack_sleep or stack_wake in turn with the stack's other work, so a stop never lands on what a
-// deploy just started. One that finds a deploy of the stack at work is refused: that deploy leaves it awake.
+// startSleepOrWake runs a stack_sleep or stack_wake in the stack's turn; a deploy at work leaves the stack awake.
 func (c *Client) startSleepOrWake(ctx context.Context, f Frame, reply func(error)) {
+	c.inTurn(f, reply, func() { reply(c.sleepOrWake(ctx, f)) })
+}
+
+// inTurn runs fn in turn with the stack's other work, so a stop never lands on what a deploy just started. It is refused while
+// a deploy of the stack is at work.
+func (c *Client) inTurn(f Frame, refuse func(error), fn func()) {
 	c.mu.Lock()
 	if c.job != nil && c.jobSlug == f.StackSlug {
 		c.mu.Unlock()
-		reply(errors.New("a deploy of the stack is running"))
+		refuse(errors.New("a deploy of the stack is running"))
 		return
 	}
 	own, done := c.stackDone[f.StackSlug], make(chan struct{})
 	c.stackDone[f.StackSlug] = done
 	c.mu.Unlock()
 	c.work("runner "+string(f.Type), done, func() {
-		defer c.contained(f, func(msg string) { reply(errors.New(msg)) })
+		defer c.contained(f, func(msg string) { refuse(errors.New(msg)) })
 		awaitJob(own)
-		reply(c.sleepOrWake(ctx, f))
+		fn()
 	})
 }
 

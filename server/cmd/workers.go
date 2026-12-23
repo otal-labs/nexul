@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/ee/branding"
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/dns"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/platform/config"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
@@ -67,6 +68,9 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	svc.deploySvc.SetJobs(store.StackJobs, stackJobRunner{handler: wsHandler})
 	svc.deploySvc.SetDatabases(ctx, store.StackDatabases, databaseRunner{wsHandler}, svc.backupsSvc)
 	svc.deploySvc.SetScans(store.StackScans, imageScanner{wsHandler})
+	svc.deploySvc.SetLeftCopies(store.LeftCopies, wsHandler, func(ctx context.Context, machine string, left deploy.LeftContainers) ([]string, error) {
+		return svc.dnsSvc.ServedOn(ctx, machine, dns.LeftContainers(left))
+	})
 	svc.deploySvc.SetMachineOnline(wsHandler.MachineOnline)
 	svc.repositorySvc.SetPlanner(buildPlanner{access: svc.accessSvc, git: svc.gitRouter, runners: wsHandler})
 	wireCopyRoutes(svc, store, stackSleeper{wsHandler}, cfg.AuthSecret)

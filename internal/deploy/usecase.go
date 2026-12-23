@@ -131,6 +131,8 @@ type Service struct {
 	databases *databaseWiring
 	// sleeps stops idle branch copies and wakes them (ADR 0420).
 	sleeps *sleepWiring
+	// left stops what a stack that moved left on its old machine (ADR 0593).
+	left *leftWiring
 	// scans looks what a stack runs up in the list of known vulnerabilities (ADR 0545).
 	scans *scanWiring
 	// unanswered and settleFrom are the scheduler's own: the uptime checks nothing answered since episodes were last
@@ -1493,6 +1495,9 @@ func (s *Service) HandleStatusChanged(ctx context.Context, ev eventbus.Event) er
 		s.clearSecretsChanged(ctx, p.ID)
 		s.awakeAfterDeploy(ctx, p.ID)
 		s.scanAfter(ctx, p.ID)
+		if err := s.stopLeftAfter(ctx, p.ID); err != nil {
+			return errors.Join(err, s.deployPushBehind(ctx, p.ID))
+		}
 	}
 	return s.deployPushBehind(ctx, p.ID)
 }

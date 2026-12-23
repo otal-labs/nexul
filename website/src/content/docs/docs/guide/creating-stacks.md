@@ -159,7 +159,13 @@ Taking someone off a machine stops their next deploy there. Deploys Nexul starts
 
 An agent moves one with `stack_update` and `machine`; the web app has no control for it. Nothing happens until the next deploy: the stack goes on running where it is, and its [jobs](/docs/guide/stack-jobs/) wait. That deploy builds or pulls its images on the new machine and starts it there.
 
-**The old copy keeps running.** Nexul doesn't stop or remove the containers on the machine the stack left, and deleting the stack later removes only those on the new one. Once the new copy works, remove the old one by hand: `docker rm -f <container>` on the old machine, or `docker compose -p <stack> down` for a compose stack. Until you do, both run, so a worker does its work twice.
+**The old copy is stopped once the new one is healthy.** The first healthy deploy on the new machine stops the containers the stack left on the old one, and its log says which. Nothing is removed: the containers and their volumes stay there, and you remove them by hand when you no longer need them, with `docker rm -f <container>` or `docker compose -p <stack> down`. Deleting the stack later removes only those on the new machine.
+
+- When the runner of the old machine isn't connected, it happens once it is, unless the stack has moved back by then.
+- While visitors still reach the old copy, it goes on running, and the log names the hostnames: the stack's own through a gateway on the old machine, another stack's that points at one of its containers, or a tunnel's own hostname that does. A gateway can't reach a container on another machine. Expose the stack through a gateway on the new machine and remove the old route; the next deploy then stops the old copy. A stack that is a gateway itself stays up on the old machine until you delete that gateway.
+- Nexul can't see a route it didn't make, such as a proxy you run by hand a DNS record to a port on the old machine, or a tunnel that calls the machine by another name than its name in Nexul. Move those before you deploy: they go dark when the old copy stops.
+- Only containers that show Nexul started them for this stack are stopped. Others of its name go on running, and the log names them: ones you imported and never deployed there, a project you run by hand, and all of them if you changed the machine's stack folder since.
+- A service with `restart: always` in its compose file starts again when Docker does, after a reboot for example. Remove its container by hand.
 
 Volumes don't move either, and the stack's old images stay on the machine it left. For a database made from a template, [restore a backup](/docs/guide/databases/#when-the-stack-changes) on the new machine.
 

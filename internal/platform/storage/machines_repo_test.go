@@ -91,6 +91,7 @@ var machineNameColumns = []string{
 	"automation_host_enrollment_codes.machine",
 	"automation_hosts.machine",
 	"dns_gateways.machine",
+	"left_stack_copies.machine",
 	"pending_stack_teardowns.machine",
 	"runner_enrollment_codes.machine",
 	"stack_database_dumps.machine",
@@ -137,6 +138,8 @@ func TestMachinesRepo_Rename_CarriesEveryReferenceAlong(t *testing.T) {
 	require.NoError(t, s.AutomationHosts.EnrollHost(ctx, "h-host", &automations.Host{ID: "ah-1", Name: "jobs", Machine: "prod", LastSeen: now, CreatedAt: now}, "cred", now))
 
 	require.NoError(t, s.Deploys.Create(ctx, &deploy.Deploy{ID: "d-1", StackID: "svc-1", ServiceID: "svc-1", Service: "api", Target: "prod", Status: deploy.StatusHealthy, CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, s.Machines.Create(ctx, newTestMachine("m-3", "edge")))
+	require.NoError(t, s.LeftCopies.NoteLeft(ctx, &deploy.Deploy{ID: "d-2", StackID: "svc-1", Target: "edge", CreatedAt: now.Add(time.Minute)}, "api"))
 	dumped := deploy.Dump{ID: "d-1", StackID: stack.ID, Engine: "postgres", Machine: "prod", Slug: "api", File: "a.sql.gz", Origin: deploy.DumpManual, Status: deploy.DumpSucceeded, StartedAt: now}
 	require.NoError(t, s.StackDatabases.ChangeSettings(ctx, deploy.DatabaseSettings{StackID: stack.ID, Keep: 7}, func(*deploy.DatabaseSettings) (*deploy.Dump, []eventbus.OutboxEvent, error) {
 		return &dumped, nil, nil

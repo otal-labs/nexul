@@ -134,6 +134,9 @@ type Executor interface {
 	Uninstall(ctx context.Context, kind, name string) error
 	// Logs streams one logs_request's container output, ending with logs_end (containerlogs.go).
 	Logs(ctx context.Context, req Frame, send func(Frame))
+	// DockerID is which Docker this is, and StopLeft stops what a stack that moved away left running here (leftstop.go).
+	DockerID(ctx context.Context) (string, error)
+	StopLeft(ctx context.Context, f Frame) (said string, err error)
 	// SleepStack stops a branch copy's containers and WakeStack starts them again (stacksleep.go).
 	SleepStack(ctx context.Context, slug, strategy string) error
 	WakeStack(ctx context.Context, req Frame) error

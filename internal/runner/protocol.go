@@ -115,6 +115,9 @@ const (
 	FrameStackSleep       FrameType = "stack_sleep"
 	FrameStackWake        FrameType = "stack_wake"
 	FrameStackSleepResult FrameType = "stack_sleep_result"
+	// FrameStackStop (server -> runner) stops what a stack that moved to another machine left running (leftstop.go).
+	FrameStackStop       FrameType = "stack_stop"
+	FrameStackStopResult FrameType = "stack_stop_result"
 	// A build on another machine (ADR 0421): image_request (runner -> server) is a deploy's runner asking for its images;
 	// image_build (server -> the build machine's runner) builds them, answered by image_built, and image_cancel stops that. The
 	// images then go over two streams: image_send opens the builder's and image_load the one the asking runner reads, or says
@@ -239,6 +242,10 @@ type Frame struct {
 	// StackSlug names the compose project / run container (`-p`/`--name`) and the checkout under StackRoot. A container_run
 	// or container_terminal with one refuses a container that is another stack's; an older server sends none.
 	StackSlug string `json:"stack_slug,omitempty"`
+	// DockerID on a stack_stop is the Docker the stack runs on now, where nothing may be stopped, and on its result the runner's
+	// own; containers no older than OlderThanSeconds are not from before the move.
+	DockerID         string `json:"docker_id,omitempty"`
+	OlderThanSeconds int64  `json:"older_than_seconds,omitempty"`
 	// StackRoot is the machine-wide checkout root; the checkout lives at "<StackRoot>/stacks/<StackSlug>/repo".
 	StackRoot string   `json:"stack_root,omitempty"`
 	TS        int64    `json:"ts,omitempty"`
@@ -488,6 +495,8 @@ var frameValidators = map[FrameType]func(*Frame) error{
 	FrameStackSleep:          (*Frame).validateStackTeardown,
 	FrameStackWake:           (*Frame).validateStackTeardown,
 	FrameStackSleepResult:    (*Frame).validateID,
+	FrameStackStop:           (*Frame).validateStackTeardown,
+	FrameStackStopResult:     (*Frame).validateID,
 	FrameImageRequest:        (*Frame).validateID,
 	FrameImageBuild:          (*Frame).validateImageBuild,
 	FrameImageBuilt:          (*Frame).validateID,

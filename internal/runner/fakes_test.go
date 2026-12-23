@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -674,6 +675,7 @@ type fakeExecutor struct {
 	teardowns    []string
 	sleeps       []string
 	sleepErr     error
+	dockerID     string
 	sleepGate    chan struct{}
 	buildFn      func(ctx context.Context, req DeployRequestedEvent, send func(Frame))
 	deployFn     func(ctx context.Context, req DeployRequestedEvent, send func(Frame))
@@ -818,6 +820,12 @@ func (f *fakeExecutor) SleepStack(_ context.Context, slug, strategy string) erro
 
 func (f *fakeExecutor) WakeStack(_ context.Context, req Frame) error {
 	return f.slept("wake " + req.Strategy + " " + req.StackSlug)
+}
+
+func (f *fakeExecutor) DockerID(context.Context) (string, error) { return f.dockerID, nil }
+
+func (f *fakeExecutor) StopLeft(_ context.Context, req Frame) (string, error) {
+	return "stopped " + req.StackSlug + "-web-1", f.slept(fmt.Sprintf("stop %s of %s under %s older than %ds", req.StackSlug, req.StackID, req.StackRoot, req.OlderThanSeconds))
 }
 
 func (f *fakeExecutor) slept(what string) error {
