@@ -52,7 +52,7 @@ export const StackJobRow = ({ stack, job, services }: StackJobRowProps) => {
         <ActionSwitch
           permission={["stacks:write", "deploys:write"]}
           projectId={stack.project_id || undefined}
-          answer={answer("stacks:write")}
+          answer={answer("stacks:write", "deploys:write")}
           verb="change this stack's jobs"
           size="sm"
           aria-label={`Run ${title}`}

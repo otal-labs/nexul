@@ -66,7 +66,7 @@ export const StackConnectionCard = ({ stack, database }: StackConnectionCardProp
           <ActionButton {...gate} permission="stacks:write" verb="read this stack's secret values" type="button" variant="outline" size="sm" icon={shown ? EyeOff : Eye} onClick={() => setShown(!shown)}>
             {shown ? "Hide" : "Show"}
           </ActionButton>
-          <ActionButton {...gate} permission={["stacks:write", "deploys:write"]} verb="connect an app" type="button" variant="outline" size="sm" icon={Plug} onClick={pick}>
+          <ActionButton {...gate} permission={["stacks:write", "deploys:write"]} answer={answer("stacks:write", "deploys:write")} verb="connect an app" type="button" variant="outline" size="sm" icon={Plug} onClick={pick}>
             Connect an app
           </ActionButton>
         </>

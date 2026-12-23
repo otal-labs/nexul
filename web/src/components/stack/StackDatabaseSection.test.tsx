@@ -8,7 +8,7 @@ import { type DatabaseDump, dumpState, leftBehind, type StackDatabase } from "@/
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { makeStack } from "@/test/makeStack";
 import { renderWithClient } from "@/test/renderWithClient";
-import { asOwner } from "@/test/viewer";
+import { asOwner, asReader } from "@/test/viewer";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), _delete: vi.fn() }));
 
@@ -52,6 +52,19 @@ describe("StackDatabaseSection", () => {
     await user.type(dialog.getByLabelText("Type shop-db to confirm"), "-db");
     await user.click(press);
     await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(`/api/stacks/${stack.id}/database/dumps/d-1/restore`, { confirm: "shop-db" }));
+  });
+
+  it("locks what the stack's machine refuses, and still shows the string to whoever may read it", async () => {
+    const refused = { effective: [{ action: "stacks:write", allowed: true, source: { sentence: "" } }, { action: "deploys:write", allowed: false, source: { sentence: "No Deploy to on machine box" } }] };
+    const get = asReader({ showLocked: true, permissions: ["stacks:read", "stacks:write", "deploys:write"] });
+    mocks.get.mockImplementation((url: string) => (url === "/api/permissions/explain" ? Promise.resolve({ data: refused }) : get(url)));
+    renderWithClient(<StackDatabaseSection stack={stack} database={database()} />);
+    for (const name of ["Back up now", /^Restore the backup/, "Connect an app"]) {
+      expect(await screen.findByRole("button", { name })).toHaveAccessibleDescription("No Deploy to on machine box");
+    }
+    expect(screen.getByRole("switch", { name: "Back up every night" })).toHaveAccessibleDescription("No Deploy to on machine box");
+    expect(screen.getByRole("combobox", { name: "Keep" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Show" })).not.toHaveAccessibleDescription();
   });
 
   it("asks for the connection string on a press alone", async () => {

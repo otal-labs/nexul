@@ -51,20 +51,30 @@ const renderSection = async () => {
 
 describe("StackJobsSection", () => {
   let withheld = false;
+  let effective: object[] = [];
   beforeEach(() => {
     vi.clearAllMocks();
     withheld = false;
+    effective = [];
     useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
     mocks.held = ["stacks:read", "stacks:write", "deploys:write"];
     mocks.post.mockResolvedValue({ data: job });
     mocks.patch.mockResolvedValue({ data: job });
     mocks.get.mockImplementation(async (url: string) => {
-      if (url === "/api/permissions/explain") return { data: { effective: [] } };
+      if (url === "/api/permissions/explain") return { data: { effective } };
       if (url === "/api/stacks/stack-1/jobs") return { data: [job] };
       if (url === "/api/stacks/stack-1/job-runs") return { data: { items: [failed, missed], total: 2, has_more: false } };
       if (url === "/api/stacks/stack-1/job-runs/r-1") return { data: withheld ? { ...failed, output_withheld: true } : { ...failed, output: "building\nboom" } };
       return { data: { role_name: "Member", permissions: [], projects: [{ project_id: "proj-1", actions: mocks.held }] } };
     });
+  });
+
+  it("offers no change to someone the stack's machine refuses", async () => {
+    effective = [{ action: "deploys:write", allowed: false, source: { sentence: "No Deploy to on machine box" } }];
+    await renderSection();
+    expect(screen.queryByRole("button", { name: "Add job" })).not.toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Run Nightly report" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /^Actions for/ })).not.toBeInTheDocument();
   });
 
   it("adds a job, refusing a schedule or an empty command before it is sent", async () => {

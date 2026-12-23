@@ -41,7 +41,7 @@ export const DatabaseLeftoverNotice = ({ stack, database, leftover }: DatabaseLe
       <ActionButton
         permission={["stacks:write", "deploys:write"]}
         projectId={stack.project_id || undefined}
-        answer={answer("stacks:write")}
+        answer={answer("stacks:write", "deploys:write")}
         verb="remove what a restore left"
         type="button"
         variant="outline"

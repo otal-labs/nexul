@@ -47,7 +47,7 @@ export const StackJobsCard = ({ stack, services }: StackJobsCardProps) => {
         <ActionButton
           permission={["stacks:write", "deploys:write"]}
           projectId={stack.project_id || undefined}
-          answer={answer("stacks:write")}
+          answer={answer("stacks:write", "deploys:write")}
           verb="change this stack's jobs"
           variant="outline"
           size="sm"

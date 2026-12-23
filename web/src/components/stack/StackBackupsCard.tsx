@@ -39,10 +39,10 @@ export const StackBackupsCard = ({ stack, database }: StackBackupsCardProps) => 
   const gate = {
     permission: ["stacks:write", "deploys:write"] as ["stacks:write", "deploys:write"],
     projectId: stack.project_id || undefined,
-    answer: answer("stacks:write"),
+    answer: answer("stacks:write", "deploys:write"),
     verb: "change this database's backups",
   };
-  const writable = useActionState({ permission: "stacks:write", projectId: gate.projectId, answer: gate.answer }).state === "live";
+  const writable = useActionState(gate).state === "live";
   const keeps = [...new Set([...KEEP_CHOICES, database.keep])].sort((a, b) => a - b);
 
   return (
