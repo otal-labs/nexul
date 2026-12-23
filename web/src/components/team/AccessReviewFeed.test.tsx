@@ -54,6 +54,7 @@ const serve = (owner: boolean, people: AccessReviewPerson[] = []) =>
         data: page([
           credential({ kind: "ci_report_token", id: "p-1", name: "Web", place: "Acme", project_id: "p-1", target_id: "p-1", tracks_use: true, stale: true }),
           credential({}),
+          credential({ kind: "integration_token", id: "int-1", name: "Mirror", place: "", workspace_slug: "", target_id: "", tracks_use: true, last_used_at: "2026-11-01T00:00:00Z" }),
           credential({ kind: "calendar_feed", id: "u-alice", name: "", place: "", workspace_slug: "", target_id: "u-alice" }),
         ]),
       };
@@ -88,6 +89,7 @@ describe("AccessReviewFeed", () => {
     expect(screen.getByText("Never used")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open repositories: Web" }).getAttribute("href")).toBe("/acme/projects/p-1/settings/repositories");
     expect(screen.getByRole("link", { name: "Open automation: Close stale tickets" }).getAttribute("href")).toBe("/acme/automations/auto-1");
+    expect(screen.getByRole("link", { name: "Open integrations: Mirror" }).getAttribute("href")).toBe("/settings/connectors/integrations");
     expect(screen.getByText("Alice's calendar")).toBeTruthy();
     expect(screen.getByText("Its owner turns it off")).toBeTruthy();
     expect(screen.getAllByText("Use not recorded")).toHaveLength(2);
