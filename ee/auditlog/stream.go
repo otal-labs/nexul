@@ -84,6 +84,8 @@ func (s *Service) RotateSecret(ctx context.Context) (Saved, error) {
 	if !s.unlocked(ctx) {
 		return Saved{}, errNeedsLicense
 	}
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	cur, err := s.cfg.Repo.Get(ctx)
 	if err != nil {
 		return Saved{}, err
