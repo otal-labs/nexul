@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -71,11 +72,12 @@ func (a dnsProvisioner) Provision(ctx context.Context, in dns.AgentSpec) (*dns.A
 		if in.Image == "" {
 			return &dns.AgentProvisioned{ServiceID: existing.ID, Reused: true}, nil
 		}
-		existing.Ports, existing.Mounts, existing.Command, existing.Env = in.Ports, in.Mounts, in.Command, in.Env
-		if in.DockerNetwork != "" {
-			existing.DockerNetwork = in.DockerNetwork
-		}
-		if _, err := a.deploy.UpdateStack(ctx, *existing); err != nil {
+		_, err := a.deploy.ChangeStack(ctx, existing.ID, func(cur deploy.Stack) (deploy.Stack, error) {
+			cur.Ports, cur.Mounts, cur.Command, cur.Env = in.Ports, in.Mounts, in.Command, in.Env
+			cur.DockerNetwork = cmp.Or(in.DockerNetwork, cur.DockerNetwork)
+			return cur, nil
+		})
+		if err != nil {
 			return nil, fmt.Errorf("update entry-path stack: %w", err)
 		}
 		if _, err := a.deploy.Deploy(ctx, deploy.DeployRequest{StackID: existing.ID, Image: in.Image}); err != nil && !errors.Is(err, apperrs.ErrConflict) {
