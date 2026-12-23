@@ -27,9 +27,14 @@ type MemberGate interface {
 // PermissionGate reads what a user holds in a workspace without roles importing access (ADR 0017), so a role never
 // grants more than whoever writes it holds (ADR 0088).
 type PermissionGate interface {
+	// IsOwner reports whether userID holds workspaceID's Owner role.
+	IsOwner(ctx context.Context, userID, workspaceID string) (bool, error)
 	// WorkspacePermissions returns every action userID holds in workspaceID; an Owner's is every action.
 	WorkspacePermissions(ctx context.Context, userID, workspaceID string) []string
 	// GrantablePermissions is WorkspacePermissions without the instance-area actions userID does not hold at instance
 	// level, which an Owner of the workspace does not hold by being its Owner (ADR 0151).
 	GrantablePermissions(ctx context.Context, userID, workspaceID string) []string
+	// RequireRoleRules refuses giving, or with taking set taking away, roles whose rules reach beyond the workspace, or with
+	// it lift a Deny, where userID doesn't hold it.
+	RequireRoleRules(ctx context.Context, userID, workspaceID string, roleIDs []string, taking bool) error
 }

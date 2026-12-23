@@ -65,6 +65,22 @@ SELECT * FROM permission_overwrites WHERE user_id = ? AND resource_type = 'proje
 SELECT * FROM permission_overwrites
 WHERE role_id IN (SELECT value FROM json_each(sqlc.arg(role_ids))) AND resource_type = sqlc.arg(resource_type);
 
+-- name: ListEveryRoleOverwrite :many
+-- Every rule naming one of the roles, on anything that still exists: what giving or taking the role opens. A rule left
+-- behind by something deleted opens and closes nothing.
+SELECT * FROM permission_overwrites
+WHERE role_id IN (SELECT value FROM json_each(sqlc.arg(role_ids)))
+  AND CASE resource_type
+    WHEN 'channel' THEN EXISTS (SELECT 1 FROM conversations t WHERE t.id = resource_id)
+    WHEN 'play' THEN EXISTS (SELECT 1 FROM plays t WHERE t.id = resource_id)
+    WHEN 'doc' THEN EXISTS (SELECT 1 FROM docs t WHERE t.id = resource_id)
+    WHEN 'folder' THEN EXISTS (SELECT 1 FROM doc_folders t WHERE t.id = resource_id)
+    WHEN 'project' THEN EXISTS (SELECT 1 FROM projects t WHERE t.id = resource_id)
+    WHEN 'stack' THEN EXISTS (SELECT 1 FROM stacks t WHERE t.id = resource_id)
+    WHEN 'machine' THEN EXISTS (SELECT 1 FROM machines t WHERE t.id = resource_id)
+    ELSE 1 END
+ORDER BY resource_type, resource_id, role_id;
+
 -- name: ListRoleOverwritesInResource :many
 SELECT * FROM permission_overwrites
 WHERE resource_type = sqlc.arg(resource_type) AND resource_id = sqlc.arg(resource_id) AND target = 'role'
@@ -281,3 +297,25 @@ WHERE wm.user_id IN (SELECT value FROM json_each(sqlc.arg(user_ids)))
                     WHERE o.resource_type = 'project' AND o.resource_id = p.id AND o.target = 'role'
                       AND EXISTS (SELECT 1 FROM json_each(o.allow) WHERE value = 'projects:open')))
   );
+
+-- name: ListFolderChains :many
+-- Each folder with every folder it sits inside, outermost first, and where it lives.
+WITH RECURSIVE up AS (
+  SELECT f.id AS leaf, f.id AS id, f.parent_id AS parent_id, 0 AS depth FROM doc_folders f WHERE f.id IN (SELECT value FROM json_each(sqlc.arg(ids)))
+  UNION ALL
+  SELECT up.leaf, f.id, f.parent_id, up.depth + 1 FROM up JOIN doc_folders f ON f.id = up.parent_id WHERE up.depth < 100
+)
+SELECT up.leaf, up.id, up.depth, f.project_id, p.workspace_id FROM up JOIN doc_folders f ON f.id = up.leaf JOIN projects p ON p.id = f.project_id
+ORDER BY up.leaf, up.depth DESC;
+
+-- name: ListStackRuleScopes :many
+SELECT s.id, COALESCE(s.project_id, '') AS project_id, s.derived_from, s.machine, COALESCE(p.workspace_id, '') AS workspace_id
+FROM stacks s LEFT JOIN projects p ON p.id = s.project_id WHERE s.id IN (SELECT value FROM json_each(sqlc.arg(ids)));
+
+-- name: ListChannelRuleScopes :many
+SELECT c.id, c.workspace_id, c.private,
+  CAST((SELECT json_group_array(cp.user_id) FROM conversation_participants cp WHERE c.private = 1 AND cp.conversation_id = c.id) AS TEXT) AS member_ids
+FROM conversations c WHERE c.kind IN ('channel', 'voice_channel') AND c.id IN (SELECT value FROM json_each(sqlc.arg(ids)));
+
+-- name: ListPlayWorkspaces :many
+SELECT id, workspace_id FROM plays WHERE id IN (SELECT value FROM json_each(sqlc.arg(ids)));

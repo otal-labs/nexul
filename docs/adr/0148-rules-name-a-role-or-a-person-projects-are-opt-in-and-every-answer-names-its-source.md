@@ -17,7 +17,20 @@ Decision: roles are the only grouping, projects are opt-in, and things carry rul
 - **Roles.** A member holds a set of roles, or none. A role only allows; several combine as the union. Zero roles
   shows no project and no play; what needs only membership (People, public channels, DMs, the inbox) still works, and
   a DM with the workspace's Owners takes membership alone. Giving a role keeps ADR 0088's rule, and a role you
-  couldn't give you can't take away. An invitation gives at least one role and nothing per person.
+  couldn't give you can't take away. Of the rules naming a role, giving it checks only what reaches beyond the
+  workspace, which the giver must hold where the rule sits: everything a rule allows on a machine or an instance area.
+  What a rule opens inside the workspace, on a project, doc, folder, channel, play or stack, is free to give for whoever
+  manages members, a project they aren't in included. A stack's rule counts as inside: whoever starts its deploy needs
+  Deploy to on its machine (ADR 0151), which no stack rule gives. Taking a role away, or deleting one someone holds, also
+  takes holding what its rules deny, on anything, since that hands it back. A rule left by something deleted is not read,
+  and a deleted channel or play takes its rules with it. No rule stops the workspace's Owner, who also deletes any role
+  of the workspace; giving a role to someone, or taking it from them, still takes the Owner holding the instance
+  permissions the role itself carries (ADR 0151). The check is one read of the roles' rules in the use-case, for a
+  member, an account, a pending invite, a link each time it is read, the role a first single sign-on gives, and deleting
+  a role. The refusal names the permission and the kind of thing, never the thing. An invitation gives at least one role
+  and nothing per person. Two known limits: a role's own permissions are compared with what the giver holds in the
+  workspace, not in each project the role is in, and removing a member and adding them again lifts a Deny on a role they
+  held, since removing someone is never refused.
 - **Three states, two targets.** A rule holds each permission as Allow, Fallback or Deny, stored as ADR 0010's string
   sets with Fallback in neither. It names a role or a person: `permission_overwrites` gains `target` and a nullable
   `role_id` beside `user_id`, each cascading. There is no Everyone target and no rule on the workspace itself.
@@ -81,3 +94,6 @@ Amended by ADR 0150: a channel's rules also set `channels:post`, which roles hol
 Amended by ADR 0198: a role is given and taken from the role, on the Access page's Roles and people tab.
 
 Amended by ADR 0205: the chain holds every folder around a doc, from the top down, the nearest winning.
+
+Amended 2026-12-22: which of the rules naming a role are checked when it is given or taken. Rejected: checking every
+rule, which kept an Administrator from giving a role into a project they aren't in.

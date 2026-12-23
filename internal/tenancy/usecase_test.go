@@ -433,6 +433,10 @@ func newFakeWorkspacePermissionGate() *fakeWorkspacePermissionGate {
 	return &fakeWorkspacePermissionGate{perms: map[string][]string{}}
 }
 
+func (g *fakeWorkspacePermissionGate) RequireRoleRules(context.Context, string, string, []string, bool) error {
+	return nil
+}
+
 func (g *fakeWorkspacePermissionGate) GrantablePermissions(ctx context.Context, userID, workspaceID string) []string {
 	return g.WorkspacePermissions(ctx, userID, workspaceID)
 }

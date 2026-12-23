@@ -95,9 +95,9 @@ func (s *InvitationService) SetRoleGrants(roleNames RoleNameGate, perms Workspac
 	s.roleNames, s.perms = roleNames, perms
 }
 
-// requireHeldInstanceAreas refuses an invitation giving a role that carries an instance-area action actorID does not
-// hold at instance level, whatever they own (ADR 0088, ADR 0151).
-func (s *InvitationService) requireHeldInstanceAreas(ctx context.Context, actorID string, grants []*InvitationGrant) error {
+// requireRolesHeld refuses an invitation giving a role that carries an instance-area action actorID does not hold at
+// instance level, whatever they own (ADR 0088, ADR 0151), or whose rules reach beyond the workspace where they don't (ADR 0148).
+func (s *InvitationService) requireRolesHeld(ctx context.Context, actorID string, grants []*InvitationGrant) error {
 	if s.perms == nil || s.roleNames == nil {
 		return nil
 	}
@@ -117,6 +117,9 @@ func (s *InvitationService) requireHeldInstanceAreas(ctx context.Context, actorI
 			if err := permissions.RequireHeld(instanceAreaActions(given), held); err != nil {
 				return err
 			}
+		}
+		if err := s.perms.RequireRoleRules(ctx, actorID, g.WorkspaceID, g.Held(), false); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -187,7 +190,7 @@ func (s *InvitationService) Create(ctx context.Context, actorID string, input Cr
 			return nil, err
 		}
 	}
-	if err := s.requireHeldInstanceAreas(ctx, actorID, input.Grants); err != nil {
+	if err := s.requireRolesHeld(ctx, actorID, input.Grants); err != nil {
 		return nil, err
 	}
 	duration, err := invitationDuration(input.ExpiresInDays)
@@ -290,12 +293,15 @@ func (s *InvitationService) whyStopped(ctx context.Context, invitation *Invitati
 	if invitation.CreatorInactive {
 		return "the account that made it is not active", nil
 	}
-	err := s.requireHeldInstanceAreas(ctx, invitation.InvitedBy, invitation.Grants)
+	err := s.requireRolesHeld(ctx, invitation.InvitedBy, invitation.Grants)
 	if err == nil {
 		return "", nil
 	}
 	if lacks, ok := errors.AsType[permissions.NotHeldError](err); ok {
 		return fmt.Sprintf("whoever made it no longer holds %s, which its roles give", strings.ReplaceAll(lacks.Missing.String(), ",", ", ")), nil
+	}
+	if rule, ok := errors.AsType[permissions.RuleNotHeldError](err); ok {
+		return fmt.Sprintf("whoever made it no longer holds %s on %s, which a rule of its roles allows", rule.Action, rule.On), nil
 	}
 	if errors.Is(err, apperrs.ErrForbidden) {
 		return "whoever made it no longer holds everything its roles give", nil
@@ -391,13 +397,13 @@ func (s *InvitationService) byToken(ctx context.Context, tokenHash string) (*Inv
 	return s.stillGivable(ctx, invitation, err)
 }
 
-// stillGivable refuses a link carrying an instance-area action its creator holds no more, the check Create makes. The
+// stillGivable refuses a link its creator could no longer make, the check Create makes. The
 // link is not ended, since a permission read that fails also answers not held; it works again if they hold it again.
 func (s *InvitationService) stillGivable(ctx context.Context, invitation *Invitation, err error) (*Invitation, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = s.requireHeldInstanceAreas(ctx, invitation.InvitedBy, invitation.Grants)
+	err = s.requireRolesHeld(ctx, invitation.InvitedBy, invitation.Grants)
 	if errors.Is(err, apperrs.ErrForbidden) {
 		return nil, invalidInvitation()
 	}

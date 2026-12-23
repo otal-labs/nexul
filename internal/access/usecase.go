@@ -546,7 +546,7 @@ func (s *Service) resolvePlayWorkspace(ctx context.Context, playID string) strin
 	if s.playWorkspace == nil {
 		return ""
 	}
-	workspaceID, err := s.playWorkspace.WorkspaceIDForPlay(ctx, playID)
+	workspaceID, err := remember(ctx, playKey{playID}, func() (string, error) { return s.playWorkspace.WorkspaceIDForPlay(ctx, playID) })
 	if err != nil {
 		return ""
 	}

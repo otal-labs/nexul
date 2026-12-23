@@ -135,12 +135,16 @@ func (r *PlaysRepo) Update(ctx context.Context, p *plays.Play, rev plays.Revisio
 
 func (r *PlaysRepo) Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).DeletePlay(ctx, id)
+		q := r.q.WithTx(tx)
+		n, err := q.DeletePlay(ctx, id)
 		if err != nil {
 			return fmt.Errorf("delete play %s: %w", id, classifyWriteErr(err))
 		}
 		if n == 0 {
 			return fmt.Errorf("delete play %s: %w", id, apperrs.ErrNotFound)
+		}
+		if err := q.DeleteOverwritesByResource(ctx, sqlcgen.DeleteOverwritesByResourceParams{ResourceType: "play", ResourceID: id}); err != nil {
+			return fmt.Errorf("delete the rules of play %s: %w", id, err)
 		}
 		return enqueuePlaysOutbox(ctx, tx, evts)
 	})

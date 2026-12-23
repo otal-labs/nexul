@@ -233,6 +233,7 @@ type (
 	folderKey     struct{ folderID string }
 	stackKey      struct{ stackID string }
 	channelKey    struct{ channelID string }
+	playKey       struct{ playID string }
 	membershipKey struct{ userID string }
 	machineIDsKey struct{}
 	// workspaceProjectsKey is a workspace's projects, which a list asks for once per action it filters by.

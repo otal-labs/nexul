@@ -263,11 +263,35 @@ func (s *Service) Delete(ctx context.Context, workspaceID, roleID, actorUserID s
 	if err != nil {
 		return fmt.Errorf("list holders of role %s: %w", roleID, err)
 	}
+	if len(holders) > 0 {
+		if err := s.requireTakeable(ctx, r, actorUserID); err != nil {
+			return fmt.Errorf("deleting a role takes it from everyone holding it, and you can't take away a role you couldn't give: %w", err)
+		}
+	}
 	event := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: RoleEvent{RoleID: r.ID, WorkspaceID: r.WorkspaceID, ActorID: actorUserID, Description: r.Description}}
 	if err := s.repo.Delete(ctx, roleID, append(holders, event)...); err != nil {
 		return fmt.Errorf("delete role %s: %w", roleID, err)
 	}
 	return nil
+}
+
+// requireTakeable is the check on taking r away from someone (ADR 0148), which deleting it does to everyone. The
+// workspace's Owner deletes any role of it, one carrying instance permissions they don't hold included.
+func (s *Service) requireTakeable(ctx context.Context, r *Role, actorUserID string) error {
+	if s.perms == nil {
+		return permissions.RequireHeld(r.Permissions, nil)
+	}
+	owner, err := s.perms.IsOwner(ctx, actorUserID, r.WorkspaceID)
+	if err != nil {
+		return fmt.Errorf("read whether %s owns workspace %s: %w", actorUserID, r.WorkspaceID, err)
+	}
+	if owner {
+		return nil
+	}
+	if err := s.requireHolds(ctx, r.WorkspaceID, actorUserID, r.Permissions); err != nil {
+		return err
+	}
+	return s.perms.RequireRoleRules(ctx, actorUserID, r.WorkspaceID, []string{r.ID}, true)
 }
 
 // Clone copies a custom role into another workspace, needing roles:clone in the source ("" = the role's own) and roles:write in the target.

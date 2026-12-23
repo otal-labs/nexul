@@ -55,6 +55,8 @@ type Config struct {
 	OwnerHasPasskey func(context.Context) (bool, error)
 	// InstanceOwners lists the instance Owners, whose sessions turning SSO-only on keeps.
 	InstanceOwners func(context.Context) ([]string, error)
+	// MayGive refuses the caller a join role they couldn't give a person (ADR 0148).
+	MayGive func(ctx context.Context, roleID string) error
 	// Secret keys the nonce and PKCE verifier each sign-in derives from its state.
 	Secret []byte
 	// Connect reaches the provider; nil dials it over HTTP.
