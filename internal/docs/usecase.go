@@ -683,6 +683,17 @@ func (s *Service) Archive(ctx context.Context, id string) (*Doc, error) {
 	return s.setArchived(ctx, id, true)
 }
 
+// ArchiveUnasked archives a doc for the server itself, asking nobody's rights: what an ended import wrote and never filled,
+// whose person may hold none any more.
+func (s *Service) ArchiveUnasked(ctx context.Context, id string) error {
+	current, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return fmt.Errorf("get doc %s: %w", id, err)
+	}
+	_, err = s.storeArchived(ctx, current, true)
+	return err
+}
+
 func (s *Service) Restore(ctx context.Context, id string) (*Doc, error) {
 	return s.setArchived(ctx, id, false)
 }
@@ -706,10 +717,14 @@ func (s *Service) setArchived(ctx context.Context, id string, archived bool) (*D
 			return nil, err
 		}
 	}
+	return s.storeArchived(ctx, current, archived)
+}
+
+func (s *Service) storeArchived(ctx context.Context, current *Doc, archived bool) (*Doc, error) {
 	current.Archived = archived
 	current.UpdatedAt = s.now().UTC()
 	if err := s.repo.SetArchived(ctx, current.ID, archived, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Doc: *current, ActorID: actorID(ctx)}}); err != nil {
-		return nil, fmt.Errorf("archive doc %s: %w", id, err)
+		return nil, fmt.Errorf("archive doc %s: %w", current.ID, err)
 	}
 	return current, nil
 }

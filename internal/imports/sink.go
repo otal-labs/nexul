@@ -316,6 +316,9 @@ func (k *sink) failed(ctx context.Context, kind, sourceID, title, nexulID string
 	if errors.Is(cause, apperrs.ErrRetryable) {
 		return cause
 	}
+	if k.ended(ctx) {
+		return errStopped
+	}
 	k.s.log.WarnContext(ctx, "import could not bring a record in", "import_id", k.imp.ID, "source_id", sourceID, "error", cause)
 	reason := failureReason(cause)
 	item := Item{ImportID: k.imp.ID, Kind: kind, SourceID: sourceID, NexulID: nexulID, State: ItemFailed, Error: reason}
@@ -327,6 +330,13 @@ func (k *sink) failed(ctx context.Context, kind, sourceID, title, nexulID string
 		k.imp.Report.Failures = append(k.imp.Report.Failures, Failure{Kind: kind, SourceID: sourceID, Title: title, Error: reason})
 	}
 	return k.counted(ctx, false)
+}
+
+// ended is whether the import ended while a record came in, as with the account it writes as: a refusal then says nothing of
+// the record, which stays unfilled for the stop to put away.
+func (k *sink) ended(ctx context.Context) bool {
+	now, err := k.s.repo.Get(ctx, k.imp.ID)
+	return err == nil && now.State.Final()
 }
 
 // counted saves the import's counts, sending a progress frame every progressEvery records; a cancel meanwhile stops
@@ -407,6 +417,9 @@ func (k *sink) Doc(ctx context.Context, d Doc) error {
 	copied := k.copyFilesTo(ctx, d.Files, func(name string, data []byte) (string, error) {
 		return k.s.shelf.AttachToDoc(ctx, item.NexulID, name, data)
 	})
+	if len(copied) < len(d.Files) && k.ended(ctx) {
+		return errStopped
+	}
 	if len(copied) > 0 {
 		if err := k.s.shelf.EditDocBody(ctx, item.NexulID, relinked(copied)); err != nil {
 			return k.failed(ctx, KindDoc, d.SourceID, d.Title, item.NexulID, fmt.Errorf("point the body at its files: %w", err))

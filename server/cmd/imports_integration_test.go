@@ -9,8 +9,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/issuesync"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
@@ -283,4 +286,70 @@ func TestImport_ARepositoryWhoseIssueSyncIsOnIsRefused(t *testing.T) {
 	assert.Contains(t, got.Report.Error, "issue sync is on for acme/app")
 	_, imported := importedTickets(t, f)
 	assert.Empty(t, imported)
+}
+
+// closingDesk closes the importer's account once it has filed closeAt tickets.
+type closingDesk struct {
+	imports.Desk
+	closeAt, filed int
+	close          func()
+}
+
+func (d *closingDesk) FileTicket(ctx context.Context, t imports.NewTicket) error {
+	if d.filed++; d.filed == d.closeAt {
+		d.close()
+	}
+	return d.Desk.FileTicket(ctx, t)
+}
+
+// An import writes as whoever started it for as long as its source takes, so it ends with their account, in the middle of
+// its writes or while it waits to be confirmed, and is not theirs to go on when the account is active again.
+func TestImport_EndsWithTheAccountThatStartedIt(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	ownerRole, err := f.svc.tenancySvc.MemberRoleID(as(uOwner), wsDefault, uOwner)
+	require.NoError(t, err)
+	// Only an Owner imports, so there are two here.
+	_, err = f.db.Exec(`UPDATE member_roles SET role_id = ? WHERE user_id = ?`, ownerRole, uWriter)
+	require.NoError(t, err)
+	desk := &closingDesk{Desk: newImportDesk(f), closeAt: 3}
+	svc := newImportService(f, newFakeRepoIssues(150), desk)
+	disable := func() {
+		require.NoError(t, f.svc.authSvc.DisableAccount(as(uOwner), uOwner, uWriter))
+		require.NoError(t, svc.HandleAccountClosed(t.Context(), eventbus.Event{Topic: auth.TopicAccountDisabled, Payload: []byte(`{"account_id":"` + uWriter + `"}`)}))
+	}
+	desk.close = disable
+	start := func() *imports.Import {
+		imp, err := svc.Start(as(uWriter), imports.Start{Source: imports.SourceGitHub, ProjectID: pGeneral})
+		require.NoError(t, err)
+		svc.Pass(t.Context())
+		return imp
+	}
+	ended := func(id string) *imports.Import {
+		svc.Pass(t.Context())
+		imp, err := f.store.Imports.Get(t.Context(), id)
+		require.NoError(t, err)
+		assert.Equal(t, imports.StateFailed, imp.State)
+		assert.Contains(t, imp.Report.Error, "disabled or removed")
+		return imp
+	}
+
+	writing := start()
+	_, err = svc.Confirm(as(uWriter), writing.ID)
+	require.NoError(t, err)
+	ended(writing.ID)
+	titles, _ := importedTickets(t, f)
+	assert.Less(t, len(titles), 150, "nothing more is written")
+
+	require.NoError(t, f.svc.authSvc.ReactivateAccount(as(uOwner), uOwner, uWriter))
+	ready := start()
+	disable()
+	ended(ready.ID)
+	_, err = svc.Confirm(as(uOwner), ready.ID)
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "nobody else sets it going as them")
+
+	left := runImport(t, svc)
+	assert.Equal(t, imports.StateCompleted, left.State, "somebody else starts it again: %s", left.Report.Error)
+	titles, _ = importedTickets(t, f)
+	assert.Len(t, titles, 150)
 }
