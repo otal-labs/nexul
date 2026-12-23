@@ -996,6 +996,7 @@ type GithubIssueMerge struct {
 	CommentTriedAt sql.NullInt64
 	CloseTriedAt   sql.NullInt64
 	ClosedAt       sql.NullInt64
+	WasReopened    int64
 }
 
 type GithubIssuePush struct {

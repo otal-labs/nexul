@@ -71,7 +71,7 @@ Changes made in Nexul go back to the issue, written by the GitHub App:
 - **Merging the ticket** into another as a [duplicate](/docs/guide/docs-tickets-and-board/#duplicates) closes the issue as a duplicate, with a comment. Un-merging opens it again.
 - **Messages** people write on the ticket's thread appear on the issue as comments, headed with the writer's name, and their edits and deletions follow. Agent replies and notes stay in Nexul.
 - **Adding the `nexul` label** to a ticket with no issue creates one in the synced repository and links it.
-- **Deleting the ticket** stops the sync and leaves the issue as it is. An issue deleted on GitHub stops syncing, and the ticket's thread says so.
+- **Deleting the ticket** stops the sync and leaves the issue as it is. An issue deleted on GitHub stops syncing, and the ticket's thread says so. When the GitHub App loses its access to the repository, or the repository's issues are switched off, nothing is unlinked. The thread says that changes don't reach the issue. The next edit made once it can be reached brings the title, body and labels up to date; messages written, changed or deleted meanwhile are not sent later.
 
 A paused issue gets nothing from Nexul until its label is back. Images in a mirrored body or comment load only for people signed in to Nexul. Detaching the repository from the project stops the sync both ways. If another project attaches it, the tickets linked before stay out of that project's sync, and their issues don't sync until the first project has the repository again.
 

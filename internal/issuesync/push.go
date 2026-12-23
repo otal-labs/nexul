@@ -302,10 +302,11 @@ func (s *Service) updateIssue(ctx context.Context, sy Sync, p TicketPush, link L
 	w.KeepState = keepState
 	issue, err := s.d.IssueWriter.UpdateIssue(ctx, p.Owner, p.Repo, link.IssueNumber, w)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		if err := s.lost(ctx, link); err != nil {
-			return err
+		gone, cause := s.issueNotFound(ctx, link, err)
+		if gone && cause == nil {
+			return s.d.Repo.DoneTicketPush(ctx, p)
 		}
-		return s.d.Repo.DoneTicketPush(ctx, p)
+		err = cause
 	}
 	if err != nil {
 		return s.ticketFailed(ctx, p, err)
@@ -438,6 +439,64 @@ func (s *Service) backoff(attempts int) time.Duration {
 	return min(s.d.Retry<<min(attempts, 6), 30*time.Minute)
 }
 
+// sight is what a read finds of an issue a write answered "not found" for.
+type sight int
+
+const (
+	// sightHidden is an issue the App can't be shown: its repository was taken from the App, or has its issues off.
+	sightHidden sight = iota
+	sightSeen
+	// sightGone is an issue missing from a repository that can be read and has its issues on.
+	sightGone
+)
+
+func (s *Service) look(ctx context.Context, link Link) (sight, error) {
+	_, err := s.d.Issues.GetIssue(ctx, link.Owner, link.Repo, link.IssueNumber)
+	if err == nil {
+		return sightSeen, nil
+	}
+	if !errors.Is(err, apperrs.ErrNotFound) {
+		return sightHidden, err
+	}
+	on, err := s.d.Issues.IssuesOn(ctx, link.Owner, link.Repo)
+	if errors.Is(err, apperrs.ErrNotFound) || (err == nil && !on) {
+		return sightHidden, nil
+	}
+	return sightGone, err
+}
+
+// notFound settles a write GitHub answered "not found" to, given what a read of the issue found. It unlinks an issue that is
+// gone, reporting so; any other keeps its link, the thread says once that changes don't reach it, and err comes back.
+func (s *Service) notFound(ctx context.Context, link Link, found sight, err error) (bool, error) {
+	if found == sightGone {
+		return true, retried(s.lost(ctx, link))
+	}
+	key := fmt.Sprintf("github-issue %s/%s#%d unseen", link.Owner, link.Repo, link.IssueNumber)
+	note := fmt.Sprintf("Changes made here don't reach %s for now: GitHub doesn't show it to the App. The sync goes on with the next change once it does.", issueRef(link))
+	if failed := retried(s.d.Notes.Note(ctx, link.TicketID, key, note)); failed != nil {
+		return false, failed
+	}
+	return false, err
+}
+
+// issueNotFound looks at an issue a write didn't find and settles it; a look that fails is the error to go by instead, so
+// a rate limit is waited out rather than taken for an answer.
+func (s *Service) issueNotFound(ctx context.Context, link Link, err error) (bool, error) {
+	found, lookErr := s.look(ctx, link)
+	if lookErr != nil {
+		return false, lookErr
+	}
+	return s.notFound(ctx, link, found, err)
+}
+
+// retried marks a failure of our own as one to try again, so the write it belongs to isn't dropped with it.
+func retried(err error) error {
+	if err == nil {
+		return nil
+	}
+	return apperrs.Retryable(err)
+}
+
 // lost drops the link of an issue GitHub no longer has; the ticket stays, and its thread says why it stopped syncing.
 func (s *Service) lost(ctx context.Context, link Link) error {
 	if err := s.d.Repo.DeleteLink(ctx, link); err != nil {
@@ -485,14 +544,25 @@ func (s *Service) pushComment(ctx context.Context, p CommentPush) error {
 }
 
 // followComment edits a linked comment to body, or deletes it with its link for a deleted message; a comment already
-// gone from GitHub only loses its link.
+// gone from an issue that can be read only loses its link.
 func (s *Service) followComment(ctx context.Context, link Link, p CommentPush, cl CommentLink, m Mirror, body string) error {
 	if wait := s.pace.wait(link.Owner, s.d.Now(), false); wait > 0 {
 		return s.deferComment(ctx, p, wait, false)
 	}
 	s.pace.took(link.Owner, s.d.Now(), false)
 	err := s.editComment(ctx, link, cl, m, body)
-	if errors.Is(err, apperrs.ErrNotFound) || (err == nil && m.Deleted) {
+	missing := false
+	if errors.Is(err, apperrs.ErrNotFound) {
+		found, lookErr := s.look(ctx, link)
+		if lookErr != nil {
+			return s.commentFailed(ctx, p, link.Owner, lookErr)
+		}
+		if found != sightSeen {
+			return s.commentUnseen(ctx, link, p, found, err)
+		}
+		missing = true
+	}
+	if missing || (err == nil && m.Deleted) {
 		if err := s.d.Repo.DeleteCommentLink(ctx, cl.GitHubCommentID); err != nil {
 			return err
 		}
@@ -539,15 +609,25 @@ func (s *Service) createComment(ctx context.Context, link Link, p CommentPush, b
 	s.pace.took(link.Owner, s.d.Now(), true)
 	c, err := s.d.CommentWriter.CreateComment(ctx, link.Owner, link.Repo, link.IssueNumber, body)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		if err := s.lost(ctx, link); err != nil {
-			return err
+		found, lookErr := s.look(ctx, link)
+		if lookErr != nil {
+			return s.commentFailed(ctx, p, link.Owner, lookErr)
 		}
-		return s.d.Repo.DoneCommentPush(ctx, p)
+		return s.commentUnseen(ctx, link, p, found, err)
 	}
 	if err != nil {
 		return s.commentFailed(ctx, p, link.Owner, err)
 	}
 	return s.commentPosted(ctx, p, c)
+}
+
+// commentUnseen settles a comment whose issue GitHub answered "not found" for.
+func (s *Service) commentUnseen(ctx context.Context, link Link, p CommentPush, found sight, err error) error {
+	gone, cause := s.notFound(ctx, link, found, err)
+	if gone && cause == nil {
+		return s.d.Repo.DoneCommentPush(ctx, p)
+	}
+	return s.commentFailed(ctx, p, link.Owner, cause)
 }
 
 func (s *Service) commentPosted(ctx context.Context, p CommentPush, c Comment) error {

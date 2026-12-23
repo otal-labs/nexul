@@ -291,6 +291,22 @@ func TestMerge_AnIssueReopenedBeforeTheRetry_IsNotClosedAgain(t *testing.T) {
 	assert.Contains(t, f.notes()[0], "someone reopened it")
 }
 
+// GitHub goes on calling an issue reopened long after it was, which says nothing about a close that never landed.
+func TestMerge_AnIssueReopenedLongBefore_IsClosedOnTheRetry(t *testing.T) {
+	f := mergeFixture(t)
+	f.issues.live[7] = newIssue(func(i *Issue) { i.StateReason = "reopened" })
+	f.github.fail = []error{nil, apperrs.Retryable(assert.AnError)}
+	f.merge(t)
+	f.issues.afterRead = func() {
+		i := f.issues.live[7]
+		i.UpdatedAt = f.now.Add(time.Second)
+		f.issues.live[7] = i
+	}
+	f.drain(t)
+	assert.Equal(t, []string{"closed"}, f.github.states)
+	assert.Empty(t, f.notes())
+}
+
 func TestUnmerge_AnIssueSomeoneClosedJustBeforeNexul_StaysClosed(t *testing.T) {
 	f := mergeFixture(t)
 	f.issues.afterRead = func() {

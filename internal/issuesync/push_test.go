@@ -287,6 +287,84 @@ func TestPush_IssueGoneFromGitHub_UnlinksWithANote(t *testing.T) {
 	assert.Len(t, f.desk.tickets, 1, "the ticket stays")
 }
 
+// TestPush_AnIssueThatOnlyCannotBeSeen_KeepsItsLinks: GitHub answers as if the issue were gone, but nothing says it is.
+func TestPush_AnIssueThatOnlyCannotBeSeen_KeepsItsLinks(t *testing.T) {
+	for state, set := range map[string]func(f *fixture, on bool){
+		"the repository was taken from the App":    func(f *fixture, on bool) { f.issues.unseen = on },
+		"the repository's issues are switched off": func(f *fixture, on bool) { f.issues.off = on },
+	} {
+		for write, change := range map[string]func(t *testing.T, f *fixture){
+			"an edit": func(t *testing.T, f *fixture) {
+				f.desk.edit("t-1", func(tk *fakeTicket) { tk.Fields.Title = "Edited" })
+				f.changed(t)
+			},
+			"a comment":         func(t *testing.T, f *fixture) { f.said(t, "m-2", "Second") },
+			"an edited comment": func(t *testing.T, f *fixture) { f.said(t, "m-1", "First, edited") },
+			"a deleted comment": func(t *testing.T, f *fixture) {
+				f.desk.thread["m-1"] = Mirror{Person: true, Deleted: true}
+				require.NoError(t, f.svc.MessageChanged(t.Context(), "c-1", "m-1"))
+			},
+		} {
+			t.Run(write+" while "+state, func(t *testing.T) {
+				f := linkedFixture(t)
+				f.said(t, "m-1", "First")
+				f.push(t)
+				set(f, true)
+				for range 2 {
+					change(t, f)
+					f.github.fail = []error{apperrs.ErrNotFound}
+					f.now = f.now.Add(Quiet)
+					_, err := f.svc.Push(t.Context())
+					require.ErrorIs(t, err, apperrs.ErrNotFound)
+					assert.Zero(t, f.repo.waiting(), "it is dropped, not tried for ever")
+				}
+				_, err := f.repo.GetLinkByTicket(t.Context(), "t-1")
+				require.NoError(t, err)
+				_, err = f.repo.GetCommentLinkByMessage(t.Context(), "m-1")
+				require.NoError(t, err)
+				require.Len(t, f.desk.notes, 1, "the thread says so once")
+
+				set(f, false)
+				f.desk.edit("t-1", func(tk *fakeTicket) { tk.Fields.Title = "Edited since" })
+				f.changed(t)
+				f.now = f.now.Add(Quiet)
+				f.push(t)
+				require.Len(t, f.github.updates, 1, "the sync goes on")
+			})
+		}
+	}
+}
+
+// A read that fails says nothing about the issue, so the write waits instead of being dropped with a note about access.
+func TestPush_NotFoundThatCannotBeLookedInto_IsTriedAgain(t *testing.T) {
+	for write, change := range map[string]func(t *testing.T, f *fixture){
+		"an edit": func(t *testing.T, f *fixture) {
+			f.desk.edit("t-1", func(tk *fakeTicket) { tk.Fields.Title = "Edited" })
+			f.changed(t)
+		},
+		"a comment":         func(t *testing.T, f *fixture) { f.said(t, "m-2", "Second") },
+		"an edited comment": func(t *testing.T, f *fixture) { f.said(t, "m-1", "First, edited") },
+	} {
+		t.Run(write, func(t *testing.T) {
+			f := linkedFixture(t)
+			f.said(t, "m-1", "First")
+			f.push(t)
+			change(t, f)
+			before := f.github.writes()
+			f.github.fail = []error{apperrs.ErrNotFound}
+			f.issues.readErr = []error{&apperrs.RetryAfterError{Wait: 5 * time.Minute, Err: errors.New("secondary rate limit")}}
+			f.now = f.now.Add(Quiet)
+			assert.Equal(t, 5*time.Minute, f.push(t))
+			assert.Empty(t, f.desk.notes)
+
+			f.now = f.now.Add(5 * time.Minute)
+			f.push(t)
+			assert.Equal(t, before+1, f.github.writes())
+			assert.Zero(t, f.repo.waiting())
+		})
+	}
+}
+
 func TestPush_RateLimited_WaitsOutRetryAfter(t *testing.T) {
 	f := linkedFixture(t)
 	f.desk.edit("t-1", func(tk *fakeTicket) { tk.Fields.Title = "Edited" })

@@ -11,7 +11,8 @@ opens it again, but only when Nexul closed it and nobody has changed its state s
   including when GitHub doesn't answer, it reads "Closed as a duplicate." It never names a ticket.
 - **Once.** `github_issue_merges` holds one row per merged ticket with an issue, kept until the un-merge is done. It
   records that a comment and a close were tried before each is sent. A retry looks for the comment by its hidden marker,
-  and knows a close whose answer was lost by the App being who closed the issue. The event only wakes the work, which
+  and knows a close whose answer was lost by the App being who closed the issue. An issue open again counts as
+  reopened by someone only if GitHub didn't call it reopened when the close was first sent, since it goes on saying so. The event only wakes the work, which
   reads whether the ticket is merged now, so a redelivered or late event writes nothing. In a chain of merges each ticket
   closes its own issue once, naming the ticket it went into.
 - **Whose close it is.** The row keeps GitHub's `closed_at`. The same time on un-merge means the state is as Nexul left

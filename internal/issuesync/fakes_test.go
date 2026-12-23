@@ -503,6 +503,12 @@ type fakeIssues struct {
 	public map[string]bool
 	// afterRead runs once GetIssue has answered, as someone acting between that read and the write after it.
 	afterRead func()
+	// unseen is every repository taken from the App: all of it reads as not found.
+	unseen bool
+	// off is a readable repository whose issues are switched off.
+	off bool
+	// readErr fails the next reads of an issue, one each.
+	readErr []error
 }
 
 func (g *fakeIssues) GetIssue(_ context.Context, _, _ string, number int) (Issue, error) {
@@ -511,14 +517,22 @@ func (g *fakeIssues) GetIssue(_ context.Context, _, _ string, number int) (Issue
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if len(g.readErr) > 0 {
+		err := g.readErr[0]
+		g.readErr = g.readErr[1:]
+		return Issue{}, err
+	}
 	i, ok := g.live[number]
-	if !ok {
+	if !ok || g.unseen {
 		return Issue{}, apperrs.ErrNotFound
 	}
 	return i, nil
 }
 
 func (g *fakeIssues) Public(_ context.Context, owner, repo string) (bool, error) {
+	if g.unseen {
+		return false, apperrs.ErrNotFound
+	}
 	return g.public[owner+"/"+repo], nil
 }
 
@@ -548,6 +562,13 @@ func (g *fakeIssues) RateLimit(context.Context, string, string) (Rate, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.rate, nil
+}
+
+func (g *fakeIssues) IssuesOn(context.Context, string, string) (bool, error) {
+	if g.unseen {
+		return false, apperrs.ErrNotFound
+	}
+	return !g.off, nil
 }
 
 type fakeBot string

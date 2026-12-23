@@ -78,6 +78,8 @@ type Issues interface {
 	GetIssue(ctx context.Context, owner, repo string, number int) (Issue, error)
 	// Public reports whether anyone can read the repository.
 	Public(ctx context.Context, owner, repo string) (bool, error)
+	// IssuesOn reports whether the repository can be read and has its issues switched on.
+	IssuesOn(ctx context.Context, owner, repo string) (bool, error)
 }
 
 // Bot names the GitHub App's own account, "<app_slug>[bot]", empty before an App is set up.

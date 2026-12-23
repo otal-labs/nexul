@@ -19,6 +19,8 @@ type Repo struct {
 	Admin bool `json:"-"`
 	// Public is set by GetRepo: anyone can read the repository.
 	Public bool `json:"-"`
+	// HasIssues is set by GetRepo: the repository's issues are switched on.
+	HasIssues bool `json:"-"`
 }
 
 // RepoOrigin is a repository with where it came from.
