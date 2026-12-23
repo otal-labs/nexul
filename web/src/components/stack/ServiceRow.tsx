@@ -127,7 +127,7 @@ export const ServiceRow = ({ container, machine, hostnames, outage, asleep, depl
         </span>
         {/* As wide on every row, so a stopped service keeps the columns in line. */}
         <span className={cn("flex min-w-7 justify-end gap-1", opensShells && canReadLogs && "min-w-15")}>
-          {machine && opensShells && up && <ContainerTerminalButton container={container} machine={machine} />}
+          {machine && opensShells && <ContainerTerminalButton container={container} machine={machine} up={up} />}
           {canReadLogs && <LogsButton container={container} />}
         </span>
       </div>
