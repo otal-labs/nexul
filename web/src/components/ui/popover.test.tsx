@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState, type ComponentProps } from "react";
+import { describe, expect, it, vi } from "vitest";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -31,5 +32,53 @@ describe("Popover inside a dialog", () => {
     const wheel = fireEvent.wheel(await screen.findByRole("button", { name: "NEXUL-1" }), { deltaY: 100 });
 
     expect(wheel).toBe(true);
+  });
+});
+
+describe("Popover on a control that needs a right", () => {
+  const Gated = ({ allowed, ...props }: ComponentProps<"button"> & { allowed: boolean }) => (allowed ? <button type="button" {...props} /> : <span>Status</span>);
+  const list = (allowed: boolean) => (
+    <>
+      <PopoverTrigger asChild>
+        <Gated allowed={allowed}>Status</Gated>
+      </PopoverTrigger>
+      <PopoverContent>Done</PopoverContent>
+    </>
+  );
+
+  it("closes once its person loses the right, and stays closed when it comes back", async () => {
+    const { rerender } = render(<Popover>{list(true)}</Popover>);
+    fireEvent.click(screen.getByRole("button", { name: "Status" }));
+    expect(await screen.findByText("Done")).toBeInTheDocument();
+
+    rerender(<Popover>{list(true)}</Popover>);
+    await act(async () => {});
+    expect(screen.getByText("Done")).toBeInTheDocument();
+
+    rerender(<Popover>{list(false)}</Popover>);
+    await waitFor(() => expect(screen.queryByText("Done")).not.toBeInTheDocument());
+    rerender(<Popover>{list(true)}</Popover>);
+    await act(async () => {});
+    expect(screen.queryByText("Done")).not.toBeInTheDocument();
+  });
+
+  it("tells the parent that holds it open, but not when the whole page goes", async () => {
+    const told = vi.fn();
+    const Row = ({ allowed }: { allowed: boolean }) => {
+      const [open, setOpen] = useState(true);
+      return (
+        <Popover open={open} onOpenChange={(next) => { told(next); setOpen(next); }}>
+          {list(allowed)}
+        </Popover>
+      );
+    };
+    const first = render(<Row allowed />);
+    first.unmount();
+    await act(async () => {});
+    expect(told).not.toHaveBeenCalled();
+
+    const { rerender } = render(<Row allowed />);
+    rerender(<Row allowed={false} />);
+    await waitFor(() => expect(told).toHaveBeenCalledWith(false));
   });
 });
