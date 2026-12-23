@@ -28,6 +28,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/outbox"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -67,6 +68,9 @@ func (g *stubGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			g.issue["labels"] = named
 		}
 		g.issue["updated_at"] = now
+		if patch["state"] == "closed" {
+			g.issue["closed_at"], g.issue["closed_by"] = now, map[string]any{"login": "nexul-app[bot]"}
+		}
 		_ = json.NewEncoder(w).Encode(g.issue) //nolint:errcheck // test server: write errors are irrelevant
 	case "POST /repos/acme/tracker/issues/12/comments":
 		var in map[string]string
@@ -83,6 +87,8 @@ func (g *stubGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(c) //nolint:errcheck // test server: write errors are irrelevant
+	case "GET /repos/acme/tracker/issues/12":
+		_ = json.NewEncoder(w).Encode(g.issue) //nolint:errcheck // test server: write errors are irrelevant
 	case "GET /repos/acme/tracker/issues/12/comments":
 		_ = json.NewEncoder(w).Encode(g.comments) //nolint:errcheck // test server: write errors are irrelevant
 	default:
@@ -192,11 +198,11 @@ func TestIssueSync_BothWays_AgainstAStubGitHub(t *testing.T) {
 		t.Helper()
 		require.Eventually(t, func() bool {
 			var unhandled, waiting int
-			require.NoError(t, db.QueryRowContext(ctx, `SELECT COUNT(*) FROM outbox o WHERE o.topic IN (?, ?, ?, ?, ?, ?, ?)
-				AND NOT EXISTS (SELECT 1 FROM processed_events p WHERE p.event_id = 'issuesync.push.' || o.topic || ':' || o.id)`,
+			require.NoError(t, db.QueryRowContext(ctx, `SELECT COUNT(*) FROM outbox o WHERE o.topic IN (?, ?, ?, ?, ?, ?, ?, ?, ?)
+				AND NOT EXISTS (SELECT 1 FROM processed_events p WHERE p.event_id IN ('issuesync.push.' || o.topic || ':' || o.id, 'issuesync.merge.' || o.topic || ':' || o.id))`,
 				tickets.TopicUpdated, tickets.TopicStatusChanged, tickets.TopicDeveloperChanged, tickets.TopicLabelsChanged,
-				"chat.message.created", "chat.message.updated", "chat.message.deleted").Scan(&unhandled))
-			require.NoError(t, db.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM github_issue_pushes) + (SELECT COUNT(*) FROM github_comment_pushes)`).Scan(&waiting))
+				"chat.message.created", "chat.message.updated", "chat.message.deleted", tickets.TopicMerged, tickets.TopicUnmerged).Scan(&unhandled))
+			require.NoError(t, db.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM github_issue_pushes) + (SELECT COUNT(*) FROM github_comment_pushes) + (SELECT COUNT(due_at) FROM github_issue_merges)`).Scan(&waiting))
 			return unhandled == 0 && waiting == 0
 		}, loopWait, 10*time.Millisecond, what)
 	}
@@ -241,6 +247,24 @@ func TestIssueSync_BothWays_AgainstAStubGitHub(t *testing.T) {
 	assert.Equal(t, "Login fails on Safari 18", stub.issue["title"])
 	assert.True(t, strings.HasPrefix(stub.issue["body"].(string), "Steps to reproduce, take 19"))
 	assert.Contains(t, stub.issue["body"], "<!-- nexul:ticket:"+ticket.ID+" -->")
+	stub.mu.Unlock()
+
+	kept, err := svc.ticketsSvc.Create(as(uOwner), pGeneral, "Safari login", "", "", "")
+	require.NoError(t, err)
+	person := signedIn(uOwner)
+	_, err = svc.ticketsSvc.Merge(person, ticket.ID, kept.ID)
+	require.NoError(t, err)
+	settled("the merge closes the issue")
+	stub.mu.Lock()
+	require.Len(t, stub.comments, 1)
+	assert.Contains(t, stub.comments[0]["body"], "Closed as a duplicate.")
+	assert.Equal(t, []any{"closed", "duplicate"}, []any{stub.issue["state"], stub.issue["state_reason"]})
+	stub.mu.Unlock()
+	require.NoError(t, svc.ticketsSvc.Unmerge(identitytest.OwnDevice(person), ticket.ID))
+	settled("un-merging opens it again")
+	stub.mu.Lock()
+	assert.Equal(t, "open", stub.issue["state"])
+	stub.writes, stub.comments = stub.writes[:1], nil
 	stub.mu.Unlock()
 
 	_, err = svc.ticketsSvc.UpdateStatus(as(uOwner), ticket.ID, tickets.Status("done"))

@@ -66,7 +66,10 @@ func (c *Client) GetRepo(ctx context.Context, owner, name string) (*gitprovider.
 	if err != nil {
 		return nil, fmt.Errorf("get repo %s/%s: %w", owner, name, mapErr(err))
 	}
-	return toRepo(r), nil
+	out := toRepo(r)
+	// Visibility also has "internal", so only the word itself counts, and a missing field reads as not public.
+	out.Public = r.GetVisibility() == "public"
+	return out, nil
 }
 
 // ListPRs implements gitprovider.GitProvider.

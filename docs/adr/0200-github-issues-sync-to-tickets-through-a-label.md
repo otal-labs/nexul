@@ -50,6 +50,7 @@ which consumes `git.issue` and `git.issue_comment` and reaches tickets and chat 
   carries a hidden `<!-- nexul:ticket:<id> -->`, and a comment `<!-- nexul:message:<id> -->`: a retry after a lost
   answer first looks for the marker among what changed since its first try, so a timed-out request GitHub accepted
   is never made twice, and an issue whose link was lost is claimed by its ticket instead of filing another.
+- **Merged duplicates.** A merge closes the duplicate's issue with a comment, and un-merging opens it again (ADR 0578).
 - **Deletes and failures.** Deleting a ticket drops its link and leaves the issue. A 404 or 410 from GitHub drops the
   link with a thread note. A rate limit waits out `Retry-After` and rests the owner for the sweep too, other retryable
   failures back off from 30 seconds to half an hour and are dropped after ten tries, and each owner's installation

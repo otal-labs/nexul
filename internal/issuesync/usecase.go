@@ -69,12 +69,15 @@ type Rate struct {
 	Reset     time.Time
 }
 
-// Issues reads a repository's issues from GitHub for the backfill and the sweep.
+// Issues reads a repository's issues from GitHub for the backfill, the sweep and a merge.
 type Issues interface {
 	// ListIssues returns one page and the next page number, 0 after the last.
 	ListIssues(ctx context.Context, owner, repo string, q IssueQuery) ([]Issue, int, error)
 	ListComments(ctx context.Context, owner, repo string, number int, since time.Time) ([]Comment, error)
 	RateLimit(ctx context.Context, owner, repo string) (Rate, error)
+	GetIssue(ctx context.Context, owner, repo string, number int) (Issue, error)
+	// Public reports whether anyone can read the repository.
+	Public(ctx context.Context, owner, repo string) (bool, error)
 }
 
 // Bot names the GitHub App's own account, "<app_slug>[bot]", empty before an App is set up.
@@ -105,6 +108,7 @@ type Deps struct {
 	Repos         Repos
 	Gate          Gate
 	Source        Source
+	Merges        Merges
 	IssueWriter   IssueWriter
 	CommentWriter CommentWriter
 	Now           func() time.Time

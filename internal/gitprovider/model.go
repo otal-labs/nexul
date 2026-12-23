@@ -17,6 +17,8 @@ type Repo struct {
 	// Empty is a repository with no commits, and Admin that the reading account may add its webhook; a connected host sets both.
 	Empty bool `json:"-"`
 	Admin bool `json:"-"`
+	// Public is set by GetRepo: anyone can read the repository.
+	Public bool `json:"-"`
 }
 
 // RepoOrigin is a repository with where it came from.
@@ -133,6 +135,9 @@ type Issue struct {
 	Comments    int       `json:"comments" jsonschema:"How many comments the issue has."`
 	// ParentNumber is the issue this one is a sub-issue of, in the same repository; only a listed issue reads it.
 	ParentNumber int `json:"-"`
+	// ClosedAt and ClosedBy are of the close the issue is in; a listing leaves ClosedBy empty.
+	ClosedAt time.Time `json:"-"`
+	ClosedBy string    `json:"-"`
 }
 
 // IssueComment is a comment on an issue; it is also the git.issue_comment payload's comment.

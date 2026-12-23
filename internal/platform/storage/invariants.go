@@ -103,6 +103,7 @@ const lastSecond = int64(253402300799)
 var msColumns = map[string]bool{
 	"github_issue_pushes.due_at": true, "github_issue_pushes.tried_at": true,
 	"github_comment_pushes.due_at": true, "github_comment_pushes.tried_at": true,
+	"github_issue_merges.due_at": true, "github_issue_merges.comment_tried_at": true, "github_issue_merges.close_tried_at": true,
 	"automation_steps.started_at": true, "automation_steps.finished_at": true,
 }
 

@@ -495,6 +495,8 @@ func IssueFromGitHub(i *githubapi.Issue) Issue {
 		HTMLURL:     i.GetHTMLURL(),
 		UpdatedAt:   i.GetUpdatedAt().Time,
 		Comments:    i.GetComments(),
+		ClosedAt:    i.GetClosedAt().Time,
+		ClosedBy:    i.GetClosedBy().GetLogin(),
 	}
 }
 

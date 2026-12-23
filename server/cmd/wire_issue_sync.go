@@ -36,6 +36,7 @@ var (
 	_ issuesync.Bot           = issueBot{}
 	_ issuesync.Repos         = issueRepos{}
 	_ issuesync.Source        = issueSource{}
+	_ issuesync.Merges        = issueMerges{}
 	_ issuesync.IssueWriter   = issueWriter{}
 	_ issuesync.CommentWriter = issueWriter{}
 )
@@ -49,7 +50,7 @@ func issueSyncDeps(store *storage.Store, t *tickets.Service, c *chat.Service, w 
 		People: issuePeople{users: store.Users, access: a}, Issues: issueReader{git: git},
 		Bot: issueBot{configs: appConfigs}, Repos: issueRepos{workspace: w}, Gate: a,
 		Source:      issueSource{tickets: t, statuses: store.Statuses, chat: store.Chat, users: store.Users, instanceURL: dnsSettingsAdapter{store.Settings}.GetInstanceURL},
-		IssueWriter: writer, CommentWriter: writer,
+		IssueWriter: writer, CommentWriter: writer, Merges: issueMerges{store.Tickets},
 	}
 }
 
@@ -306,6 +307,27 @@ func (r issueReader) ListComments(ctx context.Context, owner, repo string, numbe
 	return out, nil
 }
 
+func (r issueReader) GetIssue(ctx context.Context, owner, repo string, number int) (issuesync.Issue, error) {
+	p, err := r.git.resolve(ctx, owner, repo)
+	if err != nil {
+		return issuesync.Issue{}, err
+	}
+	i, err := p.GetIssue(ctx, owner, repo, number)
+	if err != nil {
+		return issuesync.Issue{}, err
+	}
+	return toSyncIssue(i), nil
+}
+
+func (r issueReader) Public(ctx context.Context, owner, repo string) (bool, error) {
+	p, err := r.git.resolve(ctx, owner, repo)
+	if err != nil {
+		return false, err
+	}
+	found, err := p.GetRepo(ctx, owner, repo)
+	return err == nil && found.Public, err
+}
+
 // RateLimit reads the limit of the token the repository is read with; a provider that can't say never pauses the sweep.
 func (r issueReader) RateLimit(ctx context.Context, owner, repo string) (issuesync.Rate, error) {
 	p, err := r.git.resolve(ctx, owner, repo)
@@ -334,6 +356,22 @@ func (b issueBot) BotLogin(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return cfg.AppSlug + "[bot]", nil
+}
+
+// issueMerges reads where a duplicate ticket was merged.
+type issueMerges struct {
+	merges tickets.MergeRepo
+}
+
+func (m issueMerges) MergedInto(ctx context.Context, ticketID string) (string, error) {
+	merge, err := m.merges.GetMerge(ctx, ticketID)
+	if errors.Is(err, apperrs.ErrNotFound) || (err == nil && merge.State != tickets.MergeMerged) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return merge.IntoID, nil
 }
 
 type issueRepos struct {
@@ -485,10 +523,29 @@ func (w issueWriter) UpdateIssue(ctx context.Context, owner, repo string, number
 		state, reason = "closed", "completed"
 	}
 	patch := gitprovider.IssuePatch{Title: &in.Title, Body: &in.Body, State: &state, StateReason: &reason, Labels: &in.Labels}
+	if in.KeepState {
+		patch.State, patch.StateReason = nil, nil
+	}
 	if in.Assignees != nil {
 		patch.Assignees = &in.Assignees
 	}
 	i, err := p.UpdateIssue(ctx, owner, repo, number, patch)
+	if err != nil {
+		return issuesync.Issue{}, err
+	}
+	return toSyncIssue(i), nil
+}
+
+func (w issueWriter) SetIssueClosed(ctx context.Context, owner, repo string, number int, closed bool) (issuesync.Issue, error) {
+	p, err := w.forRepo(ctx, owner, repo)
+	if err != nil {
+		return issuesync.Issue{}, err
+	}
+	state, reason := "open", "reopened"
+	if closed {
+		state, reason = "closed", "duplicate"
+	}
+	i, err := p.UpdateIssue(ctx, owner, repo, number, gitprovider.IssuePatch{State: &state, StateReason: &reason})
 	if err != nil {
 		return issuesync.Issue{}, err
 	}
@@ -528,5 +585,6 @@ func toSyncIssue(i *gitprovider.Issue) issuesync.Issue {
 	return issuesync.Issue{
 		ID: i.ID, Number: i.Number, Title: i.Title, Body: i.Body, State: i.State, StateReason: i.StateReason,
 		Labels: i.Labels, Assignees: i.Assignees, Author: i.Author, HTMLURL: i.HTMLURL, UpdatedAt: i.UpdatedAt,
+		ClosedAt: i.ClosedAt, ClosedBy: i.ClosedBy,
 	}
 }

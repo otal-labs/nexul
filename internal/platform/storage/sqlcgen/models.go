@@ -977,6 +977,17 @@ type GithubIssueLink struct {
 	LastTicketHash   string
 }
 
+type GithubIssueMerge struct {
+	TicketID       string
+	Step           string
+	DueAt          sql.NullInt64
+	Attempts       int64
+	CommentID      int64
+	CommentTriedAt sql.NullInt64
+	CloseTriedAt   sql.NullInt64
+	ClosedAt       sql.NullInt64
+}
+
 type GithubIssuePush struct {
 	TicketID    string
 	Owner       string

@@ -8,7 +8,39 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/issuesync"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
+
+func TestIssueSyncRepo_MergeWrites_WaitUntilDueAndGoWithTheLink(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-1")))
+	require.NoError(t, s.Tickets.Create(ctx, newTestTicket("t-1", "doc-1")))
+	now := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
+	link := issuesync.Link{Owner: "acme", Repo: "app", IssueNumber: 7, TicketID: "t-1", IssueUpdatedAt: now, LinkedAt: now}
+	require.NoError(t, s.IssueSync.PutLink(ctx, link))
+
+	waiting := issuesync.MergeWrite{TicketID: "t-1", Step: issuesync.StepClosing, Due: now, CommentID: 9, CommentTried: now, CloseTried: now, ClosedAt: now, Attempts: 2}
+	require.NoError(t, s.IssueSync.PutMergeWrite(ctx, waiting))
+	got, err := s.IssueSync.GetMergeWrite(ctx, "t-1")
+	require.NoError(t, err)
+	assert.Equal(t, waiting, got)
+	next, ok, err := s.IssueSync.NextPushDue(ctx)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, now, next)
+
+	require.NoError(t, s.IssueSync.PutMergeWrite(ctx, issuesync.MergeWrite{TicketID: "t-1", Step: issuesync.StepClosed}))
+	require.NoError(t, s.IssueSync.DeferMergeWrite(ctx, "t-1", now))
+	due, err := s.IssueSync.DueMergeWrites(ctx, now, 10)
+	require.NoError(t, err)
+	assert.Empty(t, due, "a merge with nothing left to write is never made to wait again")
+
+	require.NoError(t, s.IssueSync.DeleteLink(ctx, link))
+	_, err = s.IssueSync.GetMergeWrite(ctx, "t-1")
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+}
 
 func TestIssueSyncRepo_Pushes_KeepALaterChangeAndTheFirstTry(t *testing.T) {
 	t.Parallel()

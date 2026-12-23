@@ -24,12 +24,13 @@ type fakeRepo struct {
 	swept         []string
 	ticketPushes  map[string]TicketPush
 	commentPushes map[string]CommentPush
+	merges        map[string]MergeWrite
 }
 
 func newFakeRepo() *fakeRepo {
 	return &fakeRepo{
 		syncs: map[string]Sync{}, links: map[linkKey]Link{}, comments: map[int64]CommentLink{},
-		ticketPushes: map[string]TicketPush{}, commentPushes: map[string]CommentPush{},
+		ticketPushes: map[string]TicketPush{}, commentPushes: map[string]CommentPush{}, merges: map[string]MergeWrite{},
 	}
 }
 
@@ -117,7 +118,59 @@ func (r *fakeRepo) NextPushDue(context.Context) (time.Time, bool, error) {
 			next = p.Due
 		}
 	}
+	for _, m := range r.merges {
+		if !m.Due.IsZero() && (next.IsZero() || m.Due.Before(next)) {
+			next = m.Due
+		}
+	}
 	return next, !next.IsZero(), nil
+}
+
+func (r *fakeRepo) GetMergeWrite(_ context.Context, ticketID string) (MergeWrite, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m, ok := r.merges[ticketID]
+	if !ok {
+		return MergeWrite{}, apperrs.ErrNotFound
+	}
+	return m, nil
+}
+
+func (r *fakeRepo) PutMergeWrite(_ context.Context, m MergeWrite) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.merges[m.TicketID] = m
+	return nil
+}
+
+func (r *fakeRepo) DeleteMergeWrite(_ context.Context, ticketID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.merges, ticketID)
+	return nil
+}
+
+func (r *fakeRepo) DueMergeWrites(_ context.Context, now time.Time, limit int) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []string
+	for id, m := range r.merges {
+		if !m.Due.IsZero() && !m.Due.After(now) {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out[:min(limit, len(out))], nil
+}
+
+func (r *fakeRepo) DeferMergeWrite(_ context.Context, ticketID string, due time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if m, ok := r.merges[ticketID]; ok && !m.Due.IsZero() {
+		m.Due = due
+		r.merges[ticketID] = m
+	}
+	return nil
 }
 
 func (r *fakeRepo) DeferTicketPush(_ context.Context, p TicketPush, was time.Time) error {
@@ -445,6 +498,28 @@ type fakeIssues struct {
 	comments map[int][]Comment
 	rate     Rate
 	listErr  error
+	// live is each issue as GitHub holds it now, by number; public names the repositories anyone can read.
+	live   map[int]Issue
+	public map[string]bool
+	// afterRead runs once GetIssue has answered, as someone acting between that read and the write after it.
+	afterRead func()
+}
+
+func (g *fakeIssues) GetIssue(_ context.Context, _, _ string, number int) (Issue, error) {
+	if g.afterRead != nil {
+		defer g.afterRead()
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	i, ok := g.live[number]
+	if !ok {
+		return Issue{}, apperrs.ErrNotFound
+	}
+	return i, nil
+}
+
+func (g *fakeIssues) Public(_ context.Context, owner, repo string) (bool, error) {
+	return g.public[owner+"/"+repo], nil
 }
 
 func (g *fakeIssues) ListIssues(_ context.Context, _, _ string, q IssueQuery) ([]Issue, int, error) {
@@ -479,6 +554,13 @@ type fakeBot string
 
 func (b fakeBot) BotLogin(context.Context) (string, error) { return string(b), nil }
 
+// fakeMerges maps a merged ticket to the one it went into.
+type fakeMerges map[string]string
+
+func (m fakeMerges) MergedInto(_ context.Context, ticketID string) (string, error) {
+	return m[ticketID], nil
+}
+
 type fakeRepos map[string]string
 
 func (r fakeRepos) ProjectOf(_ context.Context, owner, repo string) (string, error) {
@@ -496,16 +578,18 @@ type fixture struct {
 	issues *fakeIssues
 	github *fakeGitHub
 	// repos is which project each repository is attached to; delete one to detach it.
-	repos fakeRepos
-	now   time.Time
+	repos  fakeRepos
+	merges fakeMerges
+	now    time.Time
 }
 
 func newFixture(syncs ...Sync) *fixture {
 	f := &fixture{
 		repo: newFakeRepo(), desk: newFakeDesk(),
-		issues: &fakeIssues{pages: map[int][]Issue{}, next: map[int]int{}, comments: map[int][]Comment{}, rate: Rate{Remaining: 5000}},
+		issues: &fakeIssues{pages: map[int][]Issue{}, next: map[int]int{}, comments: map[int][]Comment{}, rate: Rate{Remaining: 5000}, live: map[int]Issue{}, public: map[string]bool{}},
 		now:    time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC),
 		repos:  fakeRepos{"acme/app": "p-1", "acme/other": "p-2"},
+		merges: fakeMerges{},
 	}
 	for _, s := range syncs {
 		f.repo.syncs[s.Owner+"/"+s.Repo] = s
@@ -514,7 +598,7 @@ func newFixture(syncs ...Sync) *fixture {
 	f.svc = New(Deps{
 		Repo: f.repo, Desk: f.desk, Board: f.desk, Notes: f.desk, Comments: f.desk,
 		People: fakePeople{"bob-gh": "bob"}, Issues: f.issues, Bot: fakeBot("nexul-app[bot]"),
-		Repos: f.repos, Source: f.desk, IssueWriter: f.github, CommentWriter: f.github,
+		Repos: f.repos, Source: f.desk, Merges: f.merges, IssueWriter: f.github, CommentWriter: f.github,
 		Now: func() time.Time { return f.now },
 	})
 	return f
@@ -558,6 +642,30 @@ type fakeGitHub struct {
 	fail    []error
 	accept  bool
 	nextID  int64
+	// states are the closes and reopens a merge wrote.
+	states []string
+}
+
+func (g *fakeGitHub) SetIssueClosed(_ context.Context, _, _ string, number int, closed bool) (Issue, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	err := g.failure()
+	if err != nil && !g.accept {
+		return Issue{}, err
+	}
+	g.issues.mu.Lock()
+	defer g.issues.mu.Unlock()
+	i := g.issues.live[number]
+	if closed && i.State == "closed" {
+		return i, err
+	}
+	i.State, i.StateReason, i.ClosedAt, i.ClosedBy, i.UpdatedAt = "open", "reopened", time.Time{}, "", g.now()
+	if closed {
+		i.State, i.ClosedAt, i.ClosedBy = "closed", g.now(), "nexul-app[bot]"
+	}
+	g.issues.live[number] = i
+	g.states = append(g.states, i.State)
+	return i, err
 }
 
 func (g *fakeGitHub) failure() error {
@@ -573,6 +681,9 @@ func (g *fakeGitHub) issue(number int, w IssueWrite) Issue {
 	state := "open"
 	if w.Closed {
 		state = "closed"
+	}
+	if w.KeepState {
+		state = g.issues.live[number].State
 	}
 	return Issue{ID: 9000 + int64(number), Number: number, Title: w.Title, Body: w.Body, State: state, Labels: w.Labels, Assignees: w.Assignees, UpdatedAt: g.now()}
 }
@@ -642,5 +753,5 @@ func (g *fakeGitHub) DeleteComment(_ context.Context, _, _ string, id int64) err
 func (g *fakeGitHub) writes() int {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return len(g.updates) + len(g.creates) + len(g.posted) + len(g.edited) + len(g.removed)
+	return len(g.updates) + len(g.creates) + len(g.posted) + len(g.edited) + len(g.removed) + len(g.states)
 }

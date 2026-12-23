@@ -39,7 +39,7 @@ type PushRepo interface {
 	QueueCommentPush(ctx context.Context, p CommentPush) error
 	DueTicketPushes(ctx context.Context, now time.Time, limit int) ([]TicketPush, error)
 	DueCommentPushes(ctx context.Context, now time.Time, limit int) ([]CommentPush, error)
-	// NextPushDue is the earliest due of every waiting push, false when none waits.
+	// NextPushDue is the earliest due of every waiting push, a merge's included, false when none waits.
 	NextPushDue(ctx context.Context) (time.Time, bool, error)
 	// DeferTicketPush stores p's due unless the ticket was queued again since was, its tried unless one is stored, and
 	// its attempts unless more are stored, so a stale copy never loses a first try.
@@ -55,4 +55,5 @@ type Repo interface {
 	SyncRepo
 	LinkRepo
 	PushRepo
+	MergeRepo
 }
