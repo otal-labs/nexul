@@ -1,9 +1,9 @@
 -- name: CreateMCPServer :exec
-INSERT INTO mcp_servers (id, workspace_id, name, url, header, secret, enabled, tools, left_out, last_error, checked_at, added_by, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO mcp_servers (id, workspace_id, name, url, header, secret, enabled, tools, left_out, last_error, checked_at, added_by, created_at, updated_at, sign_in_secret)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateMCPServer :execrows
-UPDATE mcp_servers SET secret = ?, enabled = ?, tools = ?, left_out = ?, last_error = ?, checked_at = ?, updated_at = ? WHERE id = ?;
+UPDATE mcp_servers SET secret = ?, enabled = ?, tools = ?, left_out = ?, last_error = ?, checked_at = ?, updated_at = ?, sign_in_secret = ?, signed_in_by = ?, signed_in_at = ? WHERE id = ?;
 
 -- name: DeleteMCPServer :execrows
 DELETE FROM mcp_servers WHERE id = ?;
@@ -49,3 +49,11 @@ WHERE (SELECT COUNT(*) FROM play_trail_mcp_calls c WHERE c.trail_id = sqlc.arg(t
 
 -- name: ListMCPCalls :many
 SELECT * FROM play_trail_mcp_calls WHERE trail_id = ? ORDER BY id LIMIT ?;
+
+-- name: ListMCPServerPeople :many
+-- Who signed in to each of the servers, and whether they still may use its workspace; a server whose person is gone from
+-- the instance is absent.
+SELECT s.id, CAST(COALESCE(NULLIF(u.display_name, ''), NULLIF(u.name, ''), u.login) AS TEXT) AS name,
+  CAST(u.account_status = 'active' AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = u.id AND m.workspace_id = s.workspace_id) AS INTEGER) AS here
+FROM mcp_servers s JOIN users u ON u.id = s.signed_in_by
+WHERE s.id IN (sqlc.slice('ids'));

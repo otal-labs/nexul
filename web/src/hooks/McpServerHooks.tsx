@@ -6,8 +6,8 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
-import type { LiveFollower } from "@/lib/live";
-import type { McpServerInput, McpServerPatch, McpToolChoice } from "@/models/McpServer";
+import { followEach, type LiveFollower } from "@/lib/live";
+import type { McpServerInput, McpServerPatch, McpSignInBack, McpToolChoice } from "@/models/McpServer";
 
 const getMcpServersKey = "mcpServers";
 
@@ -65,6 +65,27 @@ export const useRemoveMcpServer = () =>
     done: "MCP server removed",
   });
 
+// The page to sign in on, or that the server names another authorization server than its typed secret was given for.
+export interface McpSignInStart {
+  url?: string;
+  moved_from?: string;
+  moved_to?: string;
+}
+
+export const useStartMcpSignIn = () =>
+  useMutation({
+    mutationFn: requires("plays:servers", async ({ id, agreed = "" }: { id: string; agreed?: string }) => (await api.post<McpSignInStart>(`/api/mcp-servers/${id}/sign-in`, { agreed })).data),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+export const useFinishMcpSignIn = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("plays:servers", async (back: McpSignInBack) => (await api.post<McpServer>("/api/mcp-servers/sign-in", back)).data),
+    onSuccess: () => client.invalidateQueries({ queryKey: [getMcpServersKey] }),
+  });
+};
+
 export const useSetPlayMcpServers = (workspaceId: string, playId: string) =>
   useChange({
     mutationFn: requires("plays:write", async (serverIds: string[]) =>
@@ -75,4 +96,9 @@ export const useSetPlayMcpServers = (workspaceId: string, playId: string) =>
 
 export const mcpServersFollower: LiveFollower = {
   "play.mcp_servers_changed": ({ workspace_id }: { workspace_id: string }, { client }) => client.invalidateQueries({ queryKey: [getMcpServersKey, workspace_id] }),
+  // A server is used as whoever signed in only while they may use the workspace.
+  ...followEach(
+    ["workspace.member.added", "workspace.member.removed", "account.disabled", "account.reactivated", "account.removed", "account.restored"],
+    (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getMcpServersKey] }),
+  ),
 };

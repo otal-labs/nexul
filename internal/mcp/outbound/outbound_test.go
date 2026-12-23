@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -21,7 +22,7 @@ import (
 	"github.com/otal-labs/nexul/internal/toolservers"
 )
 
-var private = New(netguard.Outbound(func() bool { return true }))
+var private = New(netguard.Outbound(func() bool { return true }), slog.Default())
 
 // served runs h until the test ends.
 func served(t *testing.T, h http.Handler) string {
@@ -108,11 +109,11 @@ func TestDial_WhatAServerDoesWrongIsSaidWithoutItsAddress(t *testing.T) {
 		})
 	}
 	for why, h := range map[string]http.Handler{
-		"refused the key (HTTP 401)":       status(401),
-		"answered with HTTP 500":           status(500),
-		"redirects to another address":     http.RedirectHandler(elsewhere, http.StatusTemporaryRedirect),
-		"did not answer as an MCP server":  says("text/html", "<html>hello</html>"),
-		"did not answer as an MCP server ": says("application/json", `{"jsonrpc":"2.0","id":99}`),
+		"refused the key or sign-in (HTTP 401)": status(401),
+		"answered with HTTP 500":                status(500),
+		"redirects to another address":          http.RedirectHandler(elsewhere, http.StatusTemporaryRedirect),
+		"did not answer as an MCP server":       says("text/html", "<html>hello</html>"),
+		"did not answer as an MCP server ":      says("application/json", `{"jsonrpc":"2.0","id":99}`),
 	} {
 		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		_, err := private.Dial(ctx, toolservers.Target{URL: served(t, h), Header: "X-Api-Key", Value: "k-1"})
@@ -130,7 +131,7 @@ func TestDial_WhatAServerDoesWrongIsSaidWithoutItsAddress(t *testing.T) {
 
 func TestRule_ThePrivateNetworkIsTheOwnersAndPlainHTTPStaysOnIt(t *testing.T) {
 	addr := func(s string) netip.AddrPort { return netip.MustParseAddrPort(s) }
-	closed := New(netguard.Outbound(func() bool { return false }))
+	closed := New(netguard.Outbound(func() bool { return false }), slog.Default())
 	for _, a := range []string{"127.0.0.1:80", "10.0.0.8:80", "169.254.169.254:80"} {
 		assert.NotEmpty(t, closed.rule("https")(addr(a)), a)
 		assert.NotEmpty(t, closed.rule("http")(addr(a)), a)

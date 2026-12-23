@@ -9,13 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/netip"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -44,10 +45,53 @@ const (
 type Dialer struct {
 	// refuse is the instance's rule for outbound requests a person aims (ADR 0306).
 	refuse func(netip.AddrPort) string
+	log    *slog.Logger
 }
 
 // New dials by refuse, asked at the address of every connection.
-func New(refuse func(netip.AddrPort) string) *Dialer { return &Dialer{refuse: refuse} }
+func New(refuse func(netip.AddrPort) string, log *slog.Logger) *Dialer {
+	return &Dialer{refuse: refuse, log: log}
+}
+
+// schemes is one session's connections, each by the rule of its request's scheme: a sign-in's requests go to addresses
+// the server names, and take the same rules as the server's own (ADR 0329).
+type schemes struct{ http, https *http.Transport }
+
+func (d *Dialer) transport() *schemes {
+	by := func(scheme string) *http.Transport {
+		return &http.Transport{
+			DialContext: netguard.OutboundDialer(dialTimeout, d.rule(scheme)).DialContext, Proxy: nil, ForceAttemptHTTP2: true, TLSHandshakeTimeout: dialTimeout,
+			// A connection per session, so the rule is asked again for the next one.
+			MaxResponseHeaderBytes: 64 << 10,
+		}
+	}
+	return &schemes{http: by("http"), https: by("https")}
+}
+
+// RoundTrip implements http.RoundTripper.
+func (s *schemes) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Scheme == "https" {
+		return s.https.RoundTrip(req)
+	}
+	return s.http.RoundTrip(req)
+}
+
+// CloseIdleConnections lets the session's connections go.
+func (s *schemes) CloseIdleConnections() {
+	s.http.CloseIdleConnections()
+	s.https.CloseIdleConnections()
+}
+
+// wire is one session's: its own connections and its own budget.
+func (d *Dialer) wire(header, value string) *wire {
+	return &wire{left: maxBody, values: maxValues, header: header, value: value, base: d.transport()}
+}
+
+// client is an HTTP client over w. A redirect is the server's choice of address, and could carry a credential along
+// (ADR 0306), so none is followed.
+func (w *wire) client() *http.Client {
+	return &http.Client{Transport: w, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
 
 // rule is refuse, and for a plain http address also that it is not public: a key never crosses the internet in clear.
 func (d *Dialer) rule(scheme string) func(netip.AddrPort) string {
@@ -69,26 +113,20 @@ type session struct {
 
 // Dial implements toolservers.Dialer.
 func (d *Dialer) Dial(ctx context.Context, t toolservers.Target) (toolservers.Session, error) {
-	u, err := url.Parse(t.URL)
-	if err != nil {
-		return nil, &toolservers.Failure{Why: "has an address Nexul cannot read"}
-	}
-	w := &wire{left: maxBody, values: maxValues, header: t.Header, value: t.Value, base: &http.Transport{
-		DialContext: netguard.OutboundDialer(dialTimeout, d.rule(u.Scheme)).DialContext, Proxy: nil, ForceAttemptHTTP2: true, TLSHandshakeTimeout: dialTimeout,
-		// A connection per session, so the rule is asked again for the next one.
-		MaxResponseHeaderBytes: 64 << 10,
-	}}
-	client := sdk.NewClient(&sdk.Implementation{Name: "nexul", Title: "Nexul", Version: version.Version}, &sdk.ClientOptions{Capabilities: &sdk.ClientCapabilities{}})
-	cs, err := client.Connect(ctx, &sdk.StreamableClientTransport{
-		Endpoint: t.URL, MaxRetries: -1, DisableStandaloneSSE: true, MaxEventSize: maxBody,
-		// A redirect is the server's choice of address, and could carry the key along (ADR 0306).
-		HTTPClient: &http.Client{Transport: w, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
-	}, nil)
+	w := d.wire(t.Header, t.Value)
+	cs, err := connect(ctx, w, t.URL, nil)
 	if err != nil {
 		w.base.CloseIdleConnections()
 		return nil, w.failure(ctx, err)
 	}
 	return &session{ClientSession: cs, wire: w}, nil
+}
+
+func connect(ctx context.Context, w *wire, address string, signIn auth.OAuthHandler) (*sdk.ClientSession, error) {
+	client := sdk.NewClient(&sdk.Implementation{Name: "nexul", Title: "Nexul", Version: version.Version}, &sdk.ClientOptions{Capabilities: &sdk.ClientCapabilities{}})
+	return client.Connect(ctx, &sdk.StreamableClientTransport{
+		Endpoint: address, MaxRetries: -1, DisableStandaloneSSE: true, MaxEventSize: maxBody, HTTPClient: w.client(), OAuthHandler: signIn,
+	}, nil)
 }
 
 // Close implements toolservers.Session.
@@ -182,7 +220,7 @@ func readable(mimeType string) bool {
 // wire carries the key on each request, bounds what comes back, and remembers what went wrong last, which the SDK's
 // own errors spell with addresses in them.
 type wire struct {
-	base          *http.Transport
+	base          *schemes
 	header, value string
 
 	mu     sync.Mutex
@@ -192,6 +230,8 @@ type wire struct {
 	left int64
 	// values is how many JSON values it may still bring.
 	values int
+	// note is given each answer to a GET before the SDK has it: in a sign-in those are the metadata of its servers.
+	note func(body []byte)
 }
 
 // RoundTrip implements http.RoundTripper.
@@ -214,6 +254,18 @@ func (w *wire) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	w.status = res.StatusCode
 	res.Body = &bounded{ReadCloser: res.Body, wire: w}
+	if w.note == nil || req.Method != http.MethodGet || res.StatusCode != http.StatusOK {
+		return res, nil
+	}
+	w.mu.Unlock() // the read below takes it
+	body, err := io.ReadAll(res.Body)
+	err = errors.Join(err, res.Body.Close())
+	w.mu.Lock()
+	if err != nil {
+		return nil, err
+	}
+	w.note(body)
+	res.Body = io.NopCloser(bytes.NewReader(body))
 	return res, nil
 }
 
@@ -271,11 +323,11 @@ func (w *wire) failure(ctx context.Context, err error) *toolservers.Failure {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded):
 		return &toolservers.Failure{Why: "did not answer in time"}
 	case w.left <= 0:
-		return &toolservers.Failure{Why: "answered with more than Nexul reads in one go"}
+		return &toolservers.Failure{Why: "answered with more than Nexul reads in one go", TooMuch: true}
 	case w.err != nil:
 		return &toolservers.Failure{Why: "could not be reached"}
 	case w.status == http.StatusUnauthorized || w.status == http.StatusForbidden:
-		return &toolservers.Failure{Why: fmt.Sprintf("refused the key (HTTP %d)", w.status), Unauthorized: true}
+		return &toolservers.Failure{Why: fmt.Sprintf("refused the key or sign-in (HTTP %d)", w.status), Unauthorized: w.status == http.StatusUnauthorized}
 	case w.status >= 300 && w.status < 400:
 		return &toolservers.Failure{Why: "redirects to another address, which Nexul does not follow; use the address it redirects to"}
 	case w.status >= 400:

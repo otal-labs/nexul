@@ -47,7 +47,8 @@ projects or to one doc gets no outside tool.
 **What comes back** is fenced as text from outside (ADR 0412), the server's own error messages included, with the server named. At most
 100,000 characters and four pictures reach the agent, 8 MB and 200,000 JSON values are read in a session, list and answer together, and a call ends after 50 seconds, streamed or not. A key
 the server repeats is masked, with or without its scheme and in base64, JSON's or an address's spelling. So is a key inside its address,
-by its parameter's name or its random look; the rest of the address is ordinary text. At most four sessions are open with one server and 16 in all. Nexul's words for a failure name no address and no key.
+by its parameter's name or its random look; the rest of the address is ordinary text. At most four sessions are open with one server, eight
+for one workspace and 16 in all. A call that brought nothing back says the tool may have run, so an agent does not repeat one that writes. Nexul's words for a failure name no address and no key.
 
 **Where it dials.** By the rule for outbound requests a person aims (ADR 0306), asked at the address of each connection: a private
 network only while the Owner allows it, link-local and metadata never. No redirect is followed and no proxy is used. An

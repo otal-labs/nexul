@@ -673,10 +673,10 @@ of the tool definitions. The trail shows what it got. ADR 0228.
 ### Outside MCP servers for plays
 
 A play can use another tool's MCP server, such as an error tracker's, through
-Nexul, which keeps the key and passes each call on, so no computer holds it. A
-person adds the server, reads what it says of its tools and ticks it on a play;
+Nexul, which keeps the key, or a person's browser sign-in, and passes each call
+on, so no computer holds it. A person adds the server, reads what it says of its tools and ticks it on a play;
 only that play's runs reach it, what it answers is fenced as outside text, and
-each call shows on the run and in the audit log. ADR 0530.
+each call shows on the run and in the audit log. ADR 0530, ADR 0531.
 
 ### Limits on automatic runs
 

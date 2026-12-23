@@ -32,6 +32,8 @@ const (
 	// with every server, since each may hold what one is allowed to bring back.
 	maxAtOnce = 4
 	maxInAll  = 16
+	// maxPerWorkspace leaves room for the others beside a workspace whose servers all hang.
+	maxPerWorkspace = 8
 )
 
 // Failure is a server that could not be used, in words safe for an agent and a person: never an address or a key.
@@ -39,6 +41,12 @@ type Failure struct {
 	Why string
 	// Unauthorized is a key the server refused.
 	Unauthorized bool
+	// TooMuch is an answer past what Nexul reads.
+	TooMuch bool
+	// MovedTo is the authorization server named now, when a typed secret was given for another.
+	MovedTo string
+	// SignedOut is a sign-in the server ended.
+	SignedOut bool
 }
 
 func (f *Failure) Error() string { return f.Why }
@@ -60,6 +68,9 @@ func (s *Service) RunTools(ctx context.Context, trailID string) ([]RunTool, erro
 	}
 	var out []RunTool
 	for _, srv := range servers {
+		if srv.signInProblem() != "" {
+			continue
+		}
 		for _, t := range srv.Tools {
 			if !t.Usable() {
 				continue
@@ -97,7 +108,7 @@ func (s *Service) CallTool(ctx context.Context, trailID, agentName string, args 
 	if args[0] != '{' || len(args) > maxArguments {
 		return srv.Name, Answer{}, fmt.Errorf("%w: the arguments must be a JSON object of at most %d KB", apperrs.ErrInvalid, maxArguments>>10)
 	}
-	release, ok := s.slot(srv.ID)
+	release, ok := s.slot(srv)
 	if !ok {
 		return srv.Name, Answer{}, fmt.Errorf("%w: too many calls to %s or to outside servers in all are under way; try again shortly", apperrs.ErrConflict, srv.Name)
 	}
@@ -154,15 +165,30 @@ func (s *Service) pass(ctx context.Context, srv *Server, agentName, tool string,
 	}
 	answer, err := session.Call(ctx, tool, args)
 	if err != nil {
-		s.rejected(ctx, err, held.value)
-		return Answer{}, err
+		s.rejected(ctx, srv, err, held.value)
+		return Answer{}, mayHaveRun(err)
 	}
 	answer.Text = cut(held.mask.Replace(answer.Text))
 	return answer, nil
 }
 
+// mayHaveRun tells the agent that a call which brought no answer back may still have done its work, so it does not repeat
+// one that writes.
+func mayHaveRun(err error) error {
+	var failed *Failure
+	if !errors.As(err, &failed) || failed.Unauthorized {
+		return err
+	}
+	told := *failed
+	told.Why += ". The tool may already have run, so check before you repeat a call that changes something"
+	if failed.TooMuch {
+		told.Why += "; to read this, ask for less"
+	}
+	return &told
+}
+
 func (s *Service) recheck(ctx context.Context, srv *Server, session Session, held credential) (*Server, error) {
-	offers, err := s.listed(ctx, session, held)
+	offers, err := s.listed(ctx, srv, session, held)
 	if err != nil {
 		// A caller that went away says nothing of the server; the call's own time running out does.
 		if !errors.Is(ctx.Err(), context.Canceled) {
@@ -199,6 +225,9 @@ func (s *Service) rest(serverID string) {
 
 // open dials srv with its credential and returns that too, for hiding it in what comes back.
 func (s *Service) open(ctx context.Context, srv *Server) (Session, credential, error) {
+	if srv.SignIn != nil {
+		return s.openSignedIn(ctx, srv)
+	}
 	key := srv.Key
 	if s.secrets != nil {
 		resolved, err := s.secrets.Value(ctx, srv.Key)
@@ -210,30 +239,40 @@ func (s *Service) open(ctx context.Context, srv *Server) (Session, credential, e
 	if checkKey(key) != nil {
 		return nil, credential{}, &Failure{Why: "has a key no header can carry"}
 	}
-	held := srv.credential(key)
+	held := srv.credential(key).learn(credential{})
 	session, err := s.dialer.Dial(ctx, Target{URL: srv.URL, Header: srv.Header, Value: srv.headerValue(key)})
 	if err != nil {
-		s.rejected(ctx, err, key)
+		s.rejected(ctx, srv, err, key)
 		return nil, credential{}, err
 	}
 	return session, held, nil
 }
 
-// rejected has a refused key that is a reference read again, so one rotated in the manager works at the next call.
-func (s *Service) rejected(ctx context.Context, err error, key string) {
+// rejected has a refused credential replaced where that can be done without a person, so the next call works: a key that
+// is a reference is read again, a sign-in's token refreshed.
+func (s *Service) rejected(ctx context.Context, srv *Server, err error, key string) {
 	var failed *Failure
-	if s.secrets != nil && errors.As(err, &failed) && failed.Unauthorized {
+	if !errors.As(err, &failed) || !failed.Unauthorized {
+		return
+	}
+	if srv.SignIn != nil {
+		_, _ = s.grant(ctx, srv.ID, key) //nolint:errcheck // the call already failed, and the next one meets the same reason
+		return
+	}
+	if s.secrets != nil {
 		s.secrets.Refresh(ctx, key)
 	}
 }
+
+var errBusy = &Failure{Why: "was not asked, since too many calls to outside servers are under way; try again shortly"}
 
 // offers is the server's tools, asked for now.
 func (s *Service) offers(ctx context.Context, srv *Server) ([]Offer, error) {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	release, ok := s.slot(srv.ID)
+	release, ok := s.slot(srv)
 	if !ok {
-		return nil, &Failure{Why: "was not asked, since too many calls to outside servers are under way; try again shortly"}
+		return nil, errBusy
 	}
 	defer release()
 	session, held, err := s.open(ctx, srv)
@@ -241,15 +280,15 @@ func (s *Service) offers(ctx context.Context, srv *Server) ([]Offer, error) {
 		return nil, err
 	}
 	defer session.Close()
-	return s.listed(ctx, session, held)
+	return s.listed(ctx, srv, session, held)
 }
 
 // listed refuses an empty list, which would drop every choice a person made over one bad answer, and hides the key in
 // what the server says of its tools; one that carries it in its name is left out.
-func (s *Service) listed(ctx context.Context, session Session, held credential) ([]Offer, error) {
+func (s *Service) listed(ctx context.Context, srv *Server, session Session, held credential) ([]Offer, error) {
 	offers, err := session.Tools(ctx)
 	if err != nil {
-		s.rejected(ctx, err, held.value)
+		s.rejected(ctx, srv, err, held.value)
 		return nil, err
 	}
 	if offers = held.clean(offers); len(offers) == 0 {
@@ -258,20 +297,24 @@ func (s *Service) listed(ctx context.Context, session Session, held credential) 
 	return offers, nil
 }
 
-func (s *Service) slot(serverID string) (release func(), ok bool) {
+// slot takes one of the sessions its server, its workspace and the instance may have open.
+func (s *Service) slot(srv *Server) (release func(), ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.busy[serverID] >= maxAtOnce || s.inAll >= maxInAll {
+	if s.busy[srv.ID] >= maxAtOnce || s.busy[srv.WorkspaceID] >= maxPerWorkspace || s.inAll >= maxInAll {
 		return nil, false
 	}
-	s.busy[serverID]++
 	s.inAll++
+	s.busy[srv.ID]++
+	s.busy[srv.WorkspaceID]++
 	return func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.inAll--
-		if s.busy[serverID]--; s.busy[serverID] == 0 {
-			delete(s.busy, serverID)
+		for _, id := range []string{srv.ID, srv.WorkspaceID} {
+			if s.busy[id]--; s.busy[id] == 0 {
+				delete(s.busy, id)
+			}
 		}
 	}, true
 }

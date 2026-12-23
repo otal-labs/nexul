@@ -5,12 +5,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { McpServer, McpServerList } from "@nexul/client-core/mcpServers";
 
+import { McpServerRow } from "@/components/mcp/McpServerRow";
 import { McpToolsDialog } from "@/components/mcp/McpToolsDialog";
 import { PlayMcpServers } from "@/components/mcp/PlayMcpServers";
 import type { Play } from "@/models/Play";
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
-vi.mock("@/api/client", () => ({ api: { get: mocks.get, put: mocks.put }, errorMessage: (e: unknown) => String(e) }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn(), confirm: vi.fn() }));
+vi.mock("@/api/client", () => ({ api: { get: mocks.get, put: mocks.put, post: mocks.post }, errorMessage: (e: unknown) => String(e) }));
+
+vi.mock("@/hooks/useConfirmationDialog", () => ({ useConfirmationDialog: () => ({ open: mocks.confirm }) }));
+vi.mock("@/hooks/useActionState", async () => (await import("@/test/liveActions")).liveActions);
 
 const schema = { type: "object" };
 const server: McpServer = {
@@ -27,6 +31,7 @@ const server: McpServer = {
   left_out: 0,
   last_error: "",
   checked_at: null,
+  sign_in: false,
   tools: [
     { name: "close", agent_name: "outside_sentry_close", on: false, state: "seen", hash: "h-close", description: "Closes one.", input_schema: schema },
     { name: "find", agent_name: "outside_sentry_find", on: false, state: "changed", hash: "h-find", title: "Find now", description: "Finds more.", input_schema: schema, before: { title: "Find", description: "Finds.", input_schema: schema } },
@@ -75,5 +80,24 @@ describe("PlayMcpServers", () => {
     await user.click(await screen.findByRole("switch", { name: /linear/ }));
     expect(mocks.put).toHaveBeenCalledWith("/api/workspaces/ws-1/mcp-servers/plays/p-1", { server_ids: [] });
     expect(screen.getByText(/works with Claude and Codex only/)).toBeInTheDocument();
+  });
+});
+
+describe("McpServerRow", () => {
+  it("sends a typed client secret to another authorization server only once the person agrees", async () => {
+    const user = userEvent.setup();
+    mocks.post.mockResolvedValue({ data: { moved_from: "https://login.example.com", moved_to: "https://other.example.com" } });
+    mocks.confirm.mockResolvedValue(false);
+    const gone: McpServer = { ...server, sign_in: true, signed_in_by: "u-1", signed_in_name: "Bob", signed_in_gone: true };
+    show(<McpServerRow server={gone} playCount={1} onTools={vi.fn()} />);
+    expect(screen.getByText(/Bob can no longer use this workspace/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("https://other.example.com") })));
+    expect(mocks.post).toHaveBeenCalledTimes(1);
+
+    mocks.confirm.mockResolvedValueOnce(true);
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(mocks.post).toHaveBeenLastCalledWith("/api/mcp-servers/s-1/sign-in", { agreed: "https://other.example.com" }));
   });
 });

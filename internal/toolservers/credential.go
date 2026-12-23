@@ -25,20 +25,33 @@ type credential struct {
 	mask  *strings.Replacer
 	// keys are the key's own spellings, without the address's parts: a tool whose name holds one is left out.
 	keys []string
+	// hidden is every spelling mask hides.
+	hidden []string
+}
+
+// learn has run transcripts mask the same, in place of what was hidden before, if anything.
+func (c credential) learn(before credential) credential {
+	redact.Forget(slices.DeleteFunc(slices.Clone(before.hidden), func(h string) bool { return slices.Contains(c.hidden, h) })...)
+	redact.Learn(c.hidden...)
+	return c
 }
 
 // credential hides key as it is sent, without its scheme, and as base64, JSON or an address would spell it, and a key
-// inside the server's address. Run transcripts mask the same from here on.
-func (s *Server) credential(key string) credential {
-	parts := []string{key}
+// inside the server's address. beside is what else goes with it, such as a
+// sign-in's renewal token.
+func (s *Server) credential(key string, beside ...string) credential {
+	parts := append([]string{key}, beside...)
 	scheme, rest, typed := strings.Cut(key, " ")
 	if rest = strings.TrimSpace(rest); typed {
 		parts = append(parts, rest)
 	}
 	if plain, err := base64.StdEncoding.DecodeString(rest); err == nil && strings.EqualFold(scheme, "Basic") {
-		// Some services take the key as the user name, with no password.
 		user, password, _ := strings.Cut(string(plain), ":")
-		parts = append(parts, string(plain), cmp.Or(password, user))
+		parts = append(parts, string(plain), password)
+		// Some services take the key as the user name, with no password or a stand-in for one.
+		if len(password) < shortestPart {
+			parts = append(parts, user)
+		}
 	}
 	own := len(parts)
 	parts = append(parts, addressSecrets(s.URL)...)
@@ -61,14 +74,13 @@ func (s *Server) credential(key string) credential {
 			hidden = append(hidden, string(escaped[1:len(escaped)-1]))
 		}
 	}
-	redact.Learn(hidden...)
 	// The longest first, so a part never leaves the rest of the whole behind.
 	slices.SortFunc(hidden, func(a, b string) int { return cmp.Or(cmp.Compare(len(b), len(a)), strings.Compare(a, b)) })
 	pairs := make([]string, 0, 2*len(hidden))
 	for _, h := range slices.Compact(hidden) {
 		pairs = append(pairs, h, redact.Masked)
 	}
-	return credential{value: key, mask: strings.NewReplacer(pairs...), keys: keys}
+	return credential{value: key, mask: strings.NewReplacer(pairs...), keys: keys, hidden: hidden}
 }
 
 // addressSecrets are the parts of an address that are a key: a query value under a secret's name, and any part that
@@ -94,11 +106,17 @@ func addressSecrets(address string) []string {
 	return out
 }
 
-var unbroken = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
+var unbroken = regexp.MustCompile(`^[A-Za-z0-9]+$`)
 
-// random is a long unbroken run of small and capital letters and digits, which no slug, word or UUID is.
+// random is whether v, or a part of it between underscores, is a long unbroken run of small and capital letters and
+// digits, which no slug, title or UUID is.
 func random(v string) bool {
-	return len(v) >= shortestRandom && unbroken.MatchString(v) && strings.ContainsAny(v, "0123456789") && strings.ToLower(v) != v && strings.ToUpper(v) != v
+	for part := range strings.SplitSeq(v, "_") {
+		if len(part) >= shortestRandom && unbroken.MatchString(part) && strings.ContainsAny(part, "0123456789") && strings.ToLower(part) != part && strings.ToUpper(part) != part {
+			return true
+		}
+	}
+	return false
 }
 
 // clean hides the credential in what a server says of its tools.

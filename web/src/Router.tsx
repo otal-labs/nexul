@@ -35,6 +35,7 @@ import {
   InvitePreviewPage,
   UnsubscribePage,
   LoginPage,
+  McpSignInPage,
   MemoriesPage,
   OAuthAuthorizePage,
   PreviewSignInPage,
@@ -151,6 +152,7 @@ const buildRoutes = (loggedIn: boolean): RouteObject[] => [
       { path: "/invite", element: <InvitePreviewPage /> },
       { path: "/unsubscribe", element: <UnsubscribePage /> },
       { path: "/oauth/authorize", element: <OAuthAuthorizePage /> },
+      { path: "/login/mcp-server", element: <McpSignInPage /> },
       { path: "/login/preview/:containerId", element: <PreviewSignInPage /> },
       // Visitors book without an account, so the booking pages sit beside sign-in, signed in or not.
       { path: "/book/:slug", element: <BookingPage /> },

@@ -726,6 +726,8 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("PATCH", "/api/mcp-servers/{id}", "Switch an outside MCP server on or off, or replace its key (plays:servers and plays:write, on your own device)", "plays")
 	spec.Register("DELETE", "/api/mcp-servers/{id}", "Remove an outside MCP server and its key (plays:servers and plays:write, on your own device); a play that lists it says so at its next run", "plays")
 	spec.Register("POST", "/api/mcp-servers/{id}/check", "Read an outside MCP server's tools now; last_error says why it could not (plays:servers and plays:write, on your own device)", "plays")
+	spec.Register("POST", "/api/mcp-servers/{id}/sign-in", "Start the browser sign-in of an outside MCP server and return the page to open (plays:servers and plays:write, on your own device)", "plays")
+	spec.Register("POST", "/api/mcp-servers/sign-in", "Finish a sign-in with the code, state and iss the server sent back, as the person who started it (plays:servers and plays:write, on your own device)", "plays")
 	spec.Register("PUT", "/api/mcp-servers/{id}/tools", "Choose the tools runs may use, each with the hash of the text you read; 409 when it changed since (plays:servers and plays:write, on your own device)", "plays")
 	spec.Register("PUT", "/api/workspaces/{workspaceID}/mcp-servers/plays/{playID}", "Replace the outside MCP servers a play's runs may use (plays:write on the play, on your own device)", "plays")
 	spec.Register("GET", "/api/workspaces/{workspaceID}/notification-destinations", "List a workspace's notification destinations, each with its last delivery, never its URL or secret (destinations:read)", "notifications")

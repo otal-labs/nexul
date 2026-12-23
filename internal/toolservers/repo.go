@@ -78,4 +78,20 @@ type Session interface {
 // Dialer opens a session; every error of it and its session is a *Failure.
 type Dialer interface {
 	Dial(ctx context.Context, t Target) (Session, error)
+	// SignIn asks the server where a person signs in; the sign-in waits for Finish for ten minutes at most. A typed secret
+	// goes to app.Issuer alone: a server that names another gets a *Failure with MovedTo.
+	SignIn(ctx context.Context, address, redirectURL string, app SignIn) (PendingSignIn, error)
+	// Refresh trades a grant for a fresh one; a *Failure with SignedOut says a person has to sign in again.
+	Refresh(ctx context.Context, g Grant) (Grant, error)
+	// Revoke ends a grant at its server, as far as that lets itself be told.
+	Revoke(ctx context.Context, g Grant)
+}
+
+// PendingSignIn is a sign-in between the page a person is sent to and their coming back.
+type PendingSignIn interface {
+	// URL is the page they sign in on.
+	URL() string
+	// Finish trades what they came back with for a grant, and lists the server's tools with it.
+	Finish(ctx context.Context, back SignInBack) (Grant, []Offer, error)
+	Cancel()
 }

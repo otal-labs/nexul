@@ -374,9 +374,11 @@ POST /api/machines/{id}/discover legacy
 POST /api/machines/{id}/import tool machine_import
 GET /api/machines/{id}/metrics tool machine_list
 PUT /api/machines/{id}/shell legacy
+POST /api/mcp-servers/sign-in session FinishSignIn takes identity.OwnDevice
 DELETE /api/mcp-servers/{id} session Delete takes identity.OwnDevice
 PATCH /api/mcp-servers/{id} session Update takes identity.OwnDevice
 POST /api/mcp-servers/{id}/check session Check takes identity.OwnDevice
+POST /api/mcp-servers/{id}/sign-in session StartSignIn takes identity.OwnDevice
 PUT /api/mcp-servers/{id}/tools session SaveTools takes identity.OwnDevice
 GET /api/me/welcome legacy
 POST /api/me/welcome/first-run legacy

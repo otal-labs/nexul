@@ -79,6 +79,7 @@ var columnValues = map[string]string{
 	"new_services.answers":               "'{}'",
 	"new_services.steps":                 "'[]'",
 	"mcp_servers.secret":                 "'SEALED'",
+	"mcp_servers.sign_in_secret":         "''",
 	"mcp_servers.url":                    "'SEALED'",
 	"mcp_servers.tools":                  "'[]'",
 	"integration_deliveries.status":      "'delivered'",

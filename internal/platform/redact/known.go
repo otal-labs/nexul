@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -68,6 +69,25 @@ func newKnownSet() *knownSet {
 func Learn(values ...string) {
 	for _, v := range values {
 		known.learn(v)
+	}
+}
+
+// Forget drops values that are secret no more, such as a token its successor replaced, so a value learned often does not
+// push the others out of the set.
+func Forget(values ...string) {
+	for _, v := range values {
+		if len(v) >= window {
+			known.drop(learnedRef{uint32(known.hash(v) >> 32), known.mac(v)})
+		}
+	}
+}
+
+func (k *knownSet) drop(r learnedRef) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if i := slices.Index(k.order, r); i >= 0 {
+		k.forget(r)
+		k.order = slices.Delete(k.order, i, i+1)
 	}
 }
 

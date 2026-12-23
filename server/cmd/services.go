@@ -569,7 +569,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	out := &coreServices{
 		backupsSvc: backupsSvc,
 		mcpServersSvc: toolservers.NewService(store.MCPServers, accessSvc, playWorkspaces{store.Plays}, secretCache,
-			outbound.New(netguard.Outbound(privateTargets.DestinationsAllowed))),
+			outbound.New(netguard.Outbound(privateTargets.DestinationsAllowed), logger), dnsSettingsAdapter{store.Settings}.GetInstanceURL),
 		traceSvc: traces.NewService(traces.Config{
 			Repo: store.PlayTraces, Trails: store.PlayTrails, Gate: accessSvc, Store: logStore(cfg), Log: logger,
 		}),

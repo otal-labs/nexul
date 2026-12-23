@@ -4,11 +4,14 @@ package toolservers
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -92,10 +95,18 @@ type Server struct {
 	URL  string
 	// Header carries Key on every request.
 	Header string
-	// Key is the credential or the secret reference naming it; empty for a server that asks for none.
-	Key     string
-	Enabled bool
-	Tools   []Tool
+	// Key is the credential or the secret reference naming it; empty for a server that asks for none or has a sign-in.
+	Key string
+	// SignIn is set for a server a person signs in to in the browser, in place of a key.
+	SignIn     *SignIn
+	SignedInBy string
+	SignedInAt time.Time
+	// SignedInName is that person's name, and SignedInGone whether their account is closed or they left the workspace: the
+	// server is not used as them until they are back or someone else signs in. Both are read, never stored here.
+	SignedInName string
+	SignedInGone bool
+	Enabled      bool
+	Tools        []Tool
 	// LeftOut counts the tools of its last answer that were too large or malformed to keep.
 	LeftOut int
 	// LastError is why the last check failed, "" after one that worked.
@@ -111,8 +122,25 @@ func (s *Server) Problem() string {
 	if !s.Enabled {
 		return "is switched off"
 	}
+	if why := s.signInProblem(); why != "" {
+		return why
+	}
 	if !slices.ContainsFunc(s.Tools, Tool.Usable) {
 		return "has no tool switched on that a person has looked at"
+	}
+	return ""
+}
+
+// signInProblem is why the server's sign-in cannot be used, "" when it can or the server has none.
+func (s *Server) signInProblem() string {
+	if s.SignIn == nil {
+		return ""
+	}
+	if s.SignIn.Grant == nil {
+		return "needs a person to sign in"
+	}
+	if s.SignedInGone {
+		return "acts as " + cmp.Or(s.SignedInName, "someone") + ", who can no longer use this workspace, so someone else has to sign in"
 	}
 	return ""
 }
@@ -234,6 +262,11 @@ type CreateInput struct {
 	Header string `json:"header,omitempty"`
 	// Key is write-only: the key itself or a secret reference such as op://vault/item/field.
 	Key string `json:"key,omitempty"`
+	// SignIn is a server a person signs in to in the browser, once it is saved; it takes no key or header.
+	SignIn bool `json:"sign_in,omitempty"`
+	// ClientID and ClientSecret name the app Nexul is there, for a server that registers none by itself.
+	ClientID     string `json:"client_id,omitempty"`
+	ClientSecret string `json:"client_secret,omitempty"`
 }
 
 func newServer(in CreateInput) (*Server, error) {
@@ -251,7 +284,28 @@ func newServer(in CreateInput) (*Server, error) {
 	if err := checkHeader(s.Header); err != nil {
 		return nil, err
 	}
+	if in.SignIn {
+		return s, s.setSignIn(strings.TrimSpace(in.ClientID), strings.TrimSpace(in.ClientSecret))
+	}
 	return s, checkKey(s.Key)
+}
+
+// setSignIn makes it a server a person signs in to, with nobody signed in yet.
+func (s *Server) setSignIn(clientID, clientSecret string) error {
+	if s.Key != "" || s.Header != authorization || clientID == "" && clientSecret != "" {
+		return fmt.Errorf("%w: a server with a browser sign-in takes no key or header, and a client secret only beside its client ID", apperrs.ErrInvalid)
+	}
+	// The flow's own addresses are held to the same, so a private network's plain http is refused here, with the reason.
+	if u, err := url.Parse(s.URL); err != nil || u.Scheme != "https" && !loopback(u.Hostname()) {
+		return fmt.Errorf("%w: a server with a browser sign-in needs an https address", apperrs.ErrInvalid)
+	}
+	s.SignIn = &SignIn{ClientID: clientID, ClientSecret: clientSecret}
+	return errors.Join(checkKey(clientID), checkKey(clientSecret))
+}
+
+func loopback(host string) bool {
+	ip, err := netip.ParseAddr(host)
+	return host == "localhost" || err == nil && ip.IsLoopback()
 }
 
 const authorization = "Authorization"

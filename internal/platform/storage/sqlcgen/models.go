@@ -1285,20 +1285,23 @@ type MachineMetric struct {
 }
 
 type McpServer struct {
-	ID          string
-	WorkspaceID string
-	Name        string
-	Url         string
-	Header      string
-	Secret      string
-	Enabled     int64
-	Tools       string
-	LeftOut     int64
-	LastError   string
-	CheckedAt   int64
-	AddedBy     string
-	CreatedAt   int64
-	UpdatedAt   int64
+	ID           string
+	WorkspaceID  string
+	Name         string
+	Url          string
+	Header       string
+	Secret       string
+	Enabled      int64
+	Tools        string
+	LeftOut      int64
+	LastError    string
+	CheckedAt    int64
+	AddedBy      string
+	CreatedAt    int64
+	UpdatedAt    int64
+	SignInSecret string
+	SignedInBy   string
+	SignedInAt   int64
 }
 
 type Meeting struct {
