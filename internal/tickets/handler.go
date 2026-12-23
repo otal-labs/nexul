@@ -43,8 +43,9 @@ type updateStatusRequest struct {
 }
 
 type updateTicketRequest struct {
-	Title string `json:"title"`
-	Body  string `json:"body"`
+	// A field left out keeps what is stored; an empty body empties it.
+	Title *string `json:"title"`
+	Body  *string `json:"body"`
 	// ExpectedUpdatedAt is the updated_at the edit started from, so a newer save refuses it; omitted skips the check.
 	ExpectedUpdatedAt time.Time `json:"expected_updated_at"`
 	// ExpectedRevision is the revision the edit started from: any later change refuses it; omitted skips the check.
@@ -434,7 +435,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	t, err := h.svc.UpdateTicketGuarded(r.Context(), r.PathValue("id"), &req.Title, &req.Body, SaveGuard{ReadAt: req.ExpectedUpdatedAt, Revision: req.ExpectedRevision})
+	t, err := h.svc.UpdateTicketGuarded(r.Context(), r.PathValue("id"), req.Title, req.Body, SaveGuard{ReadAt: req.ExpectedUpdatedAt, Revision: req.ExpectedRevision})
 	httpx.Reply(w, http.StatusOK, t, err)
 }
 
