@@ -480,8 +480,12 @@ func (s *Service) ProviderConfigured(ctx context.Context, provider Provider) (bo
 	return st.ProviderConfigured(provider), nil
 }
 
+// errProviderOnOwnDevice refuses changing what people sign in through to anything but a person signed in as themselves.
+var errProviderOnOwnDevice = fmt.Errorf("%w: change the sign-in providers in the web app under Settings, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
 // SetProviderOAuth stores or clears sign-in credentials (instance:write, ADR 0040); GitHub is refused, half-filled input rejected.
-func (s *Service) SetProviderOAuth(ctx context.Context, userID string, provider Provider, clientID, clientSecret string) (Settings, error) {
+func (s *Service) SetProviderOAuth(own identity.OwnDevice, userID string, provider Provider, clientID, clientSecret string) (Settings, error) {
+	ctx := own.Context()
 	if _, ok := signInProviders[provider]; !ok || provider == ProviderGitHub {
 		return Settings{}, fmt.Errorf("%w: %q is not a configurable sign-in provider", apperrs.ErrInvalid, provider)
 	}

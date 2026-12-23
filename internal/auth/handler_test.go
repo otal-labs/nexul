@@ -872,6 +872,11 @@ func protectedRequest(t *testing.T, s *Service, users *fakeUserStore, method, pa
 	return req
 }
 
+// inOwnSession is req as the server's middleware hands on one from userID's own browser.
+func inOwnSession(req *http.Request, userID string) *http.Request {
+	return req.WithContext(identity.WithActor(req.Context(), identity.Actor{ID: userID, Session: true}))
+}
+
 func decodeJSON(rec *httptest.ResponseRecorder, v any) error {
 	return json.NewDecoder(rec.Body).Decode(v)
 }
@@ -915,7 +920,7 @@ func TestHandler_GoogleOAuthSettings(t *testing.T) {
 	h := protectedHandler(s, users)
 
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, protectedRequest(t, s, users, http.MethodPut, "/api/auth/settings/oauth/google", "u1", `{"client_id":"g-id","client_secret":"g-secret"}`))
+	h.ServeHTTP(rec, inOwnSession(protectedRequest(t, s, users, http.MethodPut, "/api/auth/settings/oauth/google", "u1", `{"client_id":"g-id","client_secret":"g-secret"}`), "u1"))
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.NotContains(t, rec.Body.String(), "g-secret", "raw client secret must never be returned")
 	assert.Contains(t, rec.Body.String(), `"configured":true`)
@@ -929,7 +934,7 @@ func TestHandler_GoogleOAuthSettings(t *testing.T) {
 	_, _, err = users.UpsertUser(context.Background(), &Identity{UserID: "u2", Provider: ProviderGitHub, ProviderUserID: "2", Login: "bob"})
 	require.NoError(t, err)
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, protectedRequest(t, s, users, http.MethodPut, "/api/auth/settings/oauth/google", "u2", `{"client_id":"x","client_secret":"y"}`))
+	h.ServeHTTP(rec, inOwnSession(protectedRequest(t, s, users, http.MethodPut, "/api/auth/settings/oauth/google", "u2", `{"client_id":"x","client_secret":"y"}`), "u2"))
 	assert.Equal(t, http.StatusForbidden, rec.Code)
 }
 
@@ -946,13 +951,13 @@ func TestHandler_DiscordGateAndSettings(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 
 	rec = httptest.NewRecorder()
-	protected.ServeHTTP(rec, protectedRequest(t, s, users, http.MethodPut, "/api/auth/settings/oauth/discord", "u1", `{"client_id":"d-id","client_secret":"d-secret"}`))
+	protected.ServeHTTP(rec, inOwnSession(protectedRequest(t, s, users, http.MethodPut, "/api/auth/settings/oauth/discord", "u1", `{"client_id":"d-id","client_secret":"d-secret"}`), "u1"))
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.NotContains(t, rec.Body.String(), "d-secret")
 	assert.Contains(t, rec.Body.String(), `"provider":"discord"`)
 
 	rec = httptest.NewRecorder()
-	protected.ServeHTTP(rec, protectedRequest(t, s, users, http.MethodPut, "/api/auth/settings/oauth/github", "u1", `{"client_id":"x","client_secret":"y"}`))
+	protected.ServeHTTP(rec, inOwnSession(protectedRequest(t, s, users, http.MethodPut, "/api/auth/settings/oauth/github", "u1", `{"client_id":"x","client_secret":"y"}`), "u1"))
 	assert.Equal(t, http.StatusBadRequest, rec.Code, "github credentials belong to bootstrap, not this route")
 
 	rec = httptest.NewRecorder()

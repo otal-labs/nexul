@@ -72,7 +72,7 @@ DELETE /api/auth/sessions/others legacy
 DELETE /api/auth/sessions/{id} legacy
 GET /api/auth/settings legacy
 PUT /api/auth/settings legacy
-PUT /api/auth/settings/oauth/{provider} legacy
+PUT /api/auth/settings/oauth/{provider} session SetProviderOAuth takes identity.OwnDevice
 POST /api/auth/socket-tickets legacy
 GET /api/auth/sso legacy
 PUT /api/auth/timezone legacy

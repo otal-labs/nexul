@@ -518,7 +518,7 @@ func TestIntegration_PermissionTable(t *testing.T) {
 			return err
 		}, instance},
 		{"instance: turn a sign-in provider off", func(ctx context.Context) error {
-			_, err := s.authSvc.SetProviderOAuth(ctx, actorID(ctx), auth.ProviderGoogle, "", "")
+			_, err := s.authSvc.SetProviderOAuth(identitytest.OwnDevice(signedIn(actorID(ctx))), actorID(ctx), auth.ProviderGoogle, "", "")
 			return err
 		}, instance},
 		{"instance: mint a connection token", func(ctx context.Context) error {

@@ -703,6 +703,7 @@ var consentRoutes = []string{
 	"POST /api/workspaces/{workspaceID}/notification-destinations",
 	"PUT /api/auth/settings",
 	"PUT /api/auth/access-review/reminder",
+	"PUT /api/auth/settings/oauth/{provider}",
 	"PUT /api/auth/sessions/current/push-token",
 	"PUT /api/calendar-feed",
 	"PUT /api/chat/messages/{id}/ask",
