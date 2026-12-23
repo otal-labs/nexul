@@ -993,6 +993,24 @@ func (s *Service) BranchDeploymentsWithHostnames(ctx context.Context, baseStackI
 	return out, nil
 }
 
+// OrphanedCopies pages the branch copies whose stack is gone, which no stack's page lists; DeleteStack removes one.
+func (s *Service) OrphanedCopies(ctx context.Context, f StackFilter, w paging.Window) ([]BranchDeployment, int, error) {
+	f.Orphaned = true
+	copies, total, err := s.PageStacks(ctx, f, w)
+	if err != nil {
+		return nil, 0, err
+	}
+	hostnames, err := s.hostnamesByStack(ctx, copies)
+	if err != nil {
+		return nil, 0, fmt.Errorf("hostnames of the copies whose stack is gone: %w", err)
+	}
+	out := make([]BranchDeployment, len(copies))
+	for i, c := range copies {
+		out[i] = BranchDeployment{Stack: c, Hostnames: hostnames[c.ID]}
+	}
+	return out, total, nil
+}
+
 // UpdateStackReadAt is UpdateStack for a caller who sends the stack whole as they read it at readAt: it is refused once
 // someone saved it after that, since every field they left alone would go back. A zero readAt skips the check.
 func (s *Service) UpdateStackReadAt(ctx context.Context, stack Stack, readAt time.Time) (*Stack, error) {

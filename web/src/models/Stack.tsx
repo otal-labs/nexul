@@ -160,6 +160,12 @@ export interface StackSleep {
   unavailable?: string;
 }
 
+// GET /api/stacks/orphaned: branch copies whose stack is gone, a page of them and how many there are.
+export interface OrphanedCopies {
+  items: BranchDeployment[];
+  total: number;
+}
+
 // GET /api/stacks/{id} attaches the base stack's live branch deployments (empty for a derived stack) and the services that are down now.
 export interface StackWithBranches extends Stack {
   branch_deployments?: BranchDeployment[];

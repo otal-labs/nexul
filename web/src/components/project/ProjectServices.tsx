@@ -6,8 +6,10 @@ import { WaitingRepositoryRow } from "@/components/project/WaitingRepositoryRow"
 import { ServicesFeed } from "@/components/service/ServicesFeed";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { settingsListClass } from "@/components/settings/SettingsRow";
+import { BranchDeploymentRow } from "@/components/stack/BranchDeploymentRow";
 import { AddServiceLink } from "@/components/wizard/AddServiceLink";
 import { useFetchServices } from "@/hooks/ServiceHooks";
+import { useFetchOrphanedCopies } from "@/hooks/StackHooks";
 import { useWaitingRepos } from "@/hooks/useWaitingRepos";
 
 interface ProjectServicesProps {
@@ -17,6 +19,7 @@ interface ProjectServicesProps {
 export const ProjectServices = ({ projectId }: ProjectServicesProps) => {
   const { data: services, isPending, error } = useFetchServices(projectId);
   const waiting = useWaitingRepos(projectId);
+  const { data: orphaned } = useFetchOrphanedCopies(projectId);
 
   return (
     <SettingsCard
@@ -41,6 +44,20 @@ export const ProjectServices = ({ projectId }: ProjectServicesProps) => {
           <ul className={settingsListClass}>
             {waiting.map((repo) => (
               <WaitingRepositoryRow key={repo.full_name} projectId={projectId} repo={repo} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {orphaned && orphaned.total > 0 && (
+        <section aria-label="Copies without a stack" className="not-first:mt-6">
+          <Microheader className="flex h-8 items-center">Copies without a stack</Microheader>
+          <p className="pb-2 text-xs text-muted-foreground">
+            The stack these branch copies came from is deleted, so no push updates them. They run until you tear them down.
+            {orphaned.total > orphaned.items.length && ` Showing ${orphaned.items.length} of ${orphaned.total}.`}
+          </p>
+          <ul className={settingsListClass}>
+            {orphaned.items.map((copy) => (
+              <BranchDeploymentRow key={copy.id} deployment={copy} orphaned />
             ))}
           </ul>
         </section>

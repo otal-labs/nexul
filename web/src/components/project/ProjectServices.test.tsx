@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ContextAwareConfirmation } from "react-confirm";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -39,11 +40,12 @@ const repo = (full: string, role = "app") => {
   return { owner, name, full_name: full, connector_id: "github", role };
 };
 
-const renderServices = (list: ServiceDef[] = services, repos: unknown[] = []) => {
+const renderServices = (list: ServiceDef[] = services, repos: unknown[] = [], orphaned: unknown = { items: [], total: 0 }) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   vi.mocked(api.get).mockImplementation(
     asViewer(memberWho(viewer.permissions, viewer.showLocked), (url: string) => {
       if (url === "/api/stacks") return list;
+      if (url === "/api/stacks/orphaned") return orphaned;
       if (url === "/api/runners") return runners;
       if (url === "/api/projects/p-1/repos") return repos;
       return [];
@@ -101,6 +103,21 @@ describe("ProjectServices", () => {
     renderServices([], [repo("acme/portal")]);
     expect(await screen.findByText(/No services yet/)).toBeInTheDocument();
     expect(screen.queryByText("Attached, not deployed yet")).not.toBeInTheDocument();
+  });
+
+  it("lists the branch copies whose stack is gone, and tears one down without promising that a push brings it back", async () => {
+    viewer.permissions = [...DOOR_2, "stacks:delete"];
+    const copy = { id: "copy-1", project_id: "p-1", name: "shop-feature-x", branch: "feature/x", machine: "edge-1", derived_from: "gone", hostnames: ["x.example.com"] };
+    renderServices([], [], { items: [copy], total: 120 });
+    const section = await screen.findByRole("region", { name: "Copies without a stack" });
+    expect(section).toHaveTextContent("branch feature/x on edge-1");
+    expect(section).toHaveTextContent("Showing 1 of 120.");
+    await userEvent.click(within(section).getByRole("button", { name: "Tear down" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Volumes stay on the machine.");
+    expect(dialog).not.toHaveTextContent("next push");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Tear down" }));
+    expect(api.delete).toHaveBeenCalledWith("/api/stacks/copy-1");
   });
 
   it("hides New service and unlinks the cards without projects:write and stacks:read", async () => {

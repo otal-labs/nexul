@@ -137,6 +137,7 @@ GET /api/runners/streams/{id} answers 401 # a runner's token only
 GET /api/search 0 9 # reads each automation's health, the workspace's automations, the workspace's text channels, their people, the title of every memory of the workspace and every stack in reach without answering them; reads the workspace's projects to find the ones the caller sees
 GET /api/stacks 0 3 # answers every stack in reach; reads the workspace's projects to find the ones the caller sees
 GET /api/stacks/catalog 0 4 # answers every stack in reach; reads the workspace's projects to find the ones the caller sees
+GET /api/stacks/orphaned 0 2 # answers one page; reads the exposures and the gateways to name the hostnames of that page
 GET /api/stacks/{id} 0 2 # answers the stack's open outages
 GET /api/stacks/{id}/checks 0 4 # answers the stack's checks; reads the stack's containers, the exposures and the gateways without answering them
 GET /api/stacks/{id}/database/connection answers 400 # the fixture's stack has no database; it reads that one stack

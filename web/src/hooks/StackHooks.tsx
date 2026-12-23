@@ -17,7 +17,7 @@ import { useChange } from "@/hooks/useChange";
 import { refetchDeployHistory, type DeployFrame } from "@/hooks/DeployHooks";
 import { useFetchGateways } from "@/hooks/DnsHooks";
 import type { ServiceTemplate } from "@/models/ServiceTemplate";
-import type { Container, CreateStackInput, CreateStackResponse, Deploy, Stack, StackRequests, StackSleep, StackWithBranches } from "@/models/Stack";
+import type { Container, CreateStackInput, CreateStackResponse, Deploy, OrphanedCopies, Stack, StackRequests, StackSleep, StackWithBranches } from "@/models/Stack";
 import type { StackNexulAccess, StackNexulAccessInput } from "@/models/StackNexulAccess";
 import { machineNetworks, type MachineNetwork } from "@/utils/MachineNetworkUtility";
 import { followEach, refetchHolding, type LiveFollower } from "@/lib/live";
@@ -42,6 +42,14 @@ export const stacksQuery = (projectId?: string) =>
   });
 
 export const useFetchStacks = (projectId?: string) => useQuery(stacksQuery(projectId));
+
+// Under getStacksKey too, so a delete anywhere refetches it.
+export const useFetchOrphanedCopies = (projectId: string) =>
+  useQuery({
+    queryKey: [getStacksKey, "orphaned", projectId],
+    queryFn: async () =>
+      (await api.get<OrphanedCopies>("/api/stacks/orphaned", { params: { project_id: projectId, limit: 100 } })).data,
+  });
 
 // Filtered and paged by the server. Under getStacksKey, so whatever refetches the stack lists refetches the catalog too.
 export const useFetchCatalog = ({ query, projectId, health, failing }: CatalogFilter) => {

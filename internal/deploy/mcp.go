@@ -119,6 +119,7 @@ type stackListIn struct {
 	WorkspaceID string        `json:"workspace_id,omitempty" jsonschema:"Only this workspace's stacks; project_id wins."`
 	Scorecard   bool          `json:"scorecard,omitzero" jsonschema:"True adds scorecards."`
 	Failing     ScorecardRule `json:"failing,omitempty" jsonschema:"Only stacks failing this rule, such as runbook."`
+	Orphaned    bool          `json:"orphaned,omitzero" jsonschema:"True lists branch copies whose stack is gone."`
 	Templates   bool          `json:"templates,omitzero" jsonschema:"True lists the service templates stack_create takes instead."`
 	mcptool.PageArgs
 }
@@ -134,6 +135,13 @@ func stackListTool(s *Service) mcptool.Tool {
 				return mcptool.Paginate(templates, in.PageArgs), err
 			}
 			f, w := stackFilter(in.ProjectID, in.WorkspaceID), in.Window()
+			if in.Orphaned {
+				copies, total, err := s.OrphanedCopies(ctx, f, w)
+				if err != nil {
+					return nil, err
+				}
+				return mcptool.PageOf(toCopySummaries(copies), total, w), nil
+			}
 			if in.Scorecard || in.Failing != "" {
 				f.Failing = in.Failing
 				return s.scoredSummaries(ctx, f, w)
@@ -586,13 +594,17 @@ func branchSummaries(ctx context.Context, s *Service, baseID string) ([]stackSum
 	if err != nil {
 		return nil, err
 	}
-	var out []stackSummary
-	for _, b := range branches {
+	return toCopySummaries(branches), nil
+}
+
+func toCopySummaries(copies []BranchDeployment) []stackSummary {
+	out := make([]stackSummary, 0, len(copies))
+	for _, b := range copies {
 		summary := toStackSummary(b.Stack)
 		summary.Hostnames, summary.Asleep = b.Hostnames, b.Sleep != nil && b.Sleep.Asleep
 		out = append(out, summary)
 	}
-	return out, nil
+	return out
 }
 
 // addScheduled adds what the server runs for the stack on a schedule: its checks, its jobs and its database's backups.

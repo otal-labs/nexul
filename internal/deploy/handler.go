@@ -38,6 +38,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/stacks", h.createStack)
 	mux.HandleFunc("GET /api/stacks", h.listStacks)
 	mux.HandleFunc("GET /api/stacks/catalog", h.catalog)
+	mux.HandleFunc("GET /api/stacks/orphaned", h.listOrphanedCopies)
 	mux.HandleFunc("GET /api/stacks/templates", h.serviceTemplates)
 	mux.HandleFunc("GET /api/stacks/{id}", h.getStack)
 	mux.HandleFunc("PATCH /api/stacks/{id}", h.updateStack)
@@ -274,6 +275,20 @@ func (h *Handler) listStacks(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	stacks, err := h.svc.ListScopedStacks(r.Context(), q.Get("project_id"), q.Get("workspace_id"))
 	httpx.Reply(w, http.StatusOK, stacks, err)
+}
+
+// orphanedCopiesResponse is a window of the branch copies whose stack is gone, and how many there are.
+type orphanedCopiesResponse struct {
+	Items []BranchDeployment `json:"items"`
+	Total int                `json:"total"`
+}
+
+func (h *Handler) listOrphanedCopies(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
+	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
+	items, total, err := h.svc.OrphanedCopies(r.Context(), stackFilter(q.Get("project_id"), q.Get("workspace_id")), paging.Window{Offset: offset, Limit: limit})
+	httpx.Reply(w, http.StatusOK, orphanedCopiesResponse{Items: items, Total: total}, err)
 }
 
 // catalog is the service catalog: the base stacks the viewer reads, with their owner, state and scorecard. Without a
