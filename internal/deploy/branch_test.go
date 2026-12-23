@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -765,4 +766,40 @@ func TestUpdateStack_ALoginIsRefusedWhileATunnelServesACopy(t *testing.T) {
 	exposures.tunnels = nil
 	_, err = s.UpdateStack(t.Context(), base)
 	require.NoError(t, err)
+}
+
+// exposingMeanwhile has something happen while the provider is asked for a copy's hostname.
+type exposingMeanwhile struct {
+	*fakeExposureManager
+	meanwhile func() error
+}
+
+func (e exposingMeanwhile) EnsureExposures(context.Context, *Stack, string, []HostnameRoute) error {
+	return e.meanwhile()
+}
+
+// The bus hands an event over again after an error, and that push would make the copy a second time.
+func TestHandlePush_ItsBranchDeletedMeanwhile_IsDone(t *testing.T) {
+	t.Parallel()
+	s, stacks, _ := newBranchTestService()
+	base := validRunStack()
+	base.BranchDeployRules = []BranchDeployRule{{Pattern: "feature/*", DockerNetwork: "app-net", HostnameTemplate: "{branch}.example.com", Port: 8080}}
+	require.NoError(t, stacks.Create(t.Context(), &base))
+	refused := errors.New("the provider did not answer")
+	deleted := branchDeletedEvent(t, BranchDeletedTrigger{Owner: "acme", Repo: "api", Branch: "feature/x"})
+	var deletes bool
+	s.SetExposureManager(exposingMeanwhile{newFakeExposureManager(), func() error {
+		if deletes {
+			assert.NoError(t, s.HandleBranchDeleted(t.Context(), deleted))
+		}
+		return refused
+	}})
+	push := pushEvent(t, PushTrigger{Owner: "acme", Repo: "api", Branch: "feature/x", SHA: "sha1"})
+	require.ErrorIs(t, s.HandlePush(t.Context(), push), refused, "tried again while the copy is there")
+
+	deletes = true
+	require.NoError(t, s.HandlePush(t.Context(), push))
+	copies, err := stacks.ListByDerivedFrom(t.Context(), base.ID)
+	require.NoError(t, err)
+	assert.Empty(t, copies)
 }

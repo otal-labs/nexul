@@ -342,8 +342,10 @@ func (f *fakeRepo) ListExposuresByStack(_ context.Context, stackID string) ([]*E
 	}
 	var out []*Exposure
 	for _, id := range f.stackExposures[stackID] {
-		copied := *f.exposures[id]
-		out = append(out, &copied)
+		if e := f.exposures[id]; e != nil {
+			copied := *e
+			out = append(out, &copied)
+		}
 	}
 	return out, nil
 }
