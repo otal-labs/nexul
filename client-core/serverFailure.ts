@@ -21,3 +21,7 @@ export const serverFailureMessage = (status: number | undefined, body: unknown):
   if (status === 413) return "That's too large to send. Try a smaller file or less text.";
   return "The server can't be reached right now. Try again in a moment.";
 };
+
+// A refusal as a person reads it: "ticket 01a2… is done" names a row by an id they never see, on a screen that shows the ticket.
+export const withoutIds = (message: string): string =>
+  message.replace(/ ?(["'(]?)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b(["')]?)/gi, (_, open: string, close: string) => (open && close ? "" : open + close));
