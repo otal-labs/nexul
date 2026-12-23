@@ -140,8 +140,10 @@ func TestDialinHandler_AReplayItDoesNotHear_IsBackInTheFailedEvents(t *testing.T
 	scope.elsewhere.Store(true)
 	replayed("may not read it")
 	scope.elsewhere.Store(false)
-	_, err := setup.db.Exec(`UPDATE automations SET subscriptions = '["doc.created"]' WHERE id = ?`, id)
+	// What it follows changes only as its code connects, so no delivery goes on with the old list.
+	_, token, err := setup.svc.MintToken(t.Context(), "owner", id)
 	require.NoError(t, err)
+	dialAnnounce(t, setup.wsURL(token), automations.Frame{Name: "Relay", Subscriptions: []string{"doc.created"}})
 	replayed("no longer follows ticket.created")
 	assert.Zero(t, setup.count(t, `SELECT COUNT(*) FROM automation_replays`))
 	assert.Equal(t, 1, setup.count(t, `SELECT COUNT(*) FROM outbox WHERE topic = 'automation.event_skipped'`), "only the skip was told")
