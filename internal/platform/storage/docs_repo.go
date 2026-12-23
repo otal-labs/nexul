@@ -56,7 +56,7 @@ func (r *DocsRepo) Create(ctx context.Context, d *docs.Doc, evts ...eventbus.Out
 		}
 		if len(d.CreatorHolds) > 0 {
 			_, err := q.UpsertOverwrite(ctx, sqlcgen.UpsertOverwriteParams{
-				ResourceType: "doc", ResourceID: d.ID, UserID: nullString(d.CreatedBy), Allow: setJSON(d.CreatorHolds), Deny: setJSON(nil), Now: d.CreatedAt.Unix(),
+				ResourceType: "doc", ResourceID: d.ID, UserID: nullString(d.CreatedBy), Allow: setJSON(permissions.Set(d.CreatorHolds)), Deny: setJSON(nil), Now: d.CreatedAt.Unix(),
 			})
 			if err != nil {
 				return fmt.Errorf("give %s their rights on doc %s: %w", d.CreatedBy, d.ID, classifyWriteErr(err))
