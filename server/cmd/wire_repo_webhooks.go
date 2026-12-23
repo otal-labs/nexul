@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	"github.com/otal-labs/nexul/internal/gitprovider/gitea"
@@ -17,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/githubapp"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/repohost"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 	"github.com/otal-labs/nexul/internal/repository"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -38,6 +40,27 @@ type repoWebhooks struct {
 	// attached and hostSecret are what a webhook on a connected host is addressed and signed by; nil without any.
 	attached   attachedRepos
 	hostSecret func(gitea.HookSource) string
+	// turns has one repository's webhook made or removed at a time, so a detach meanwhile leaves none behind.
+	turns *turns.Turns
+}
+
+// hostWait bounds what an attach or a detach still does at the host once whoever asked for it is gone.
+const hostWait = time.Minute
+
+func (h repoWebhooks) turn(owner, name string) (done func()) {
+	return h.turns.Take(strings.ToLower(owner + "/" + name))
+}
+
+// detached reports that no project has the repository any more, as when it was detached while its host was asked something.
+func (h repoWebhooks) detached(ctx context.Context, owner, name string) (bool, error) {
+	if h.attached == nil {
+		return false, nil
+	}
+	_, err := h.attached.GetRepoByFullName(ctx, owner, name)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return true, nil
+	}
+	return false, err
 }
 
 // attachedRepos reads an attachment and its project.
@@ -57,8 +80,13 @@ func (h repoWebhooks) hookURL(ctx context.Context, path string) (string, error) 
 	return strings.TrimRight(base, "/") + path, nil
 }
 
-// ensure registers the webhook unless this instance's is there, whose events it brings up to date; another instance's hook is left alone.
+// ensure registers an attached repository's webhook unless this instance's is there, whose events it brings up to date;
+// another instance's hook is left alone.
 func (h repoWebhooks) ensure(ctx context.Context, owner, name string) error {
+	defer h.turn(owner, name)()
+	if gone, err := h.detached(ctx, owner, name); err != nil || gone {
+		return err
+	}
 	want, err := h.repoHook(ctx, owner, name)
 	if err != nil {
 		return err
@@ -260,13 +288,21 @@ func (p hookedProjects) AddRepo(ctx context.Context, projectID string, r workspa
 	if err := p.Repo.AddRepo(ctx, projectID, r, events...); err != nil {
 		return err
 	}
+	// Attached now, so it needs its webhook even when whoever attached it has closed the page.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), hostWait)
+	defer cancel()
 	p.hooks.track(ctx, r.Owner, r.Name, logging.FromCtx(ctx))
 	return nil
 }
 
 // RemoveRepo deletes the webhook first, while the attachment still resolves which connector reaches the repo.
 func (p hookedProjects) RemoveRepo(ctx context.Context, owner, name string, events ...eventbus.OutboxEvent) error {
-	if err := p.hooks.remove(ctx, owner, name); err != nil {
+	defer p.hooks.turn(owner, name)()
+	// Both or neither: one still attached without its webhook hears of no push until the server starts again.
+	ctx = context.WithoutCancel(ctx)
+	host, cancel := context.WithTimeout(ctx, hostWait)
+	defer cancel()
+	if err := p.hooks.remove(host, owner, name); err != nil {
 		logging.FromCtx(ctx).Warn("repo webhooks: remove failed", "repo", owner+"/"+name, "error", err)
 	}
 	return p.Repo.RemoveRepo(ctx, owner, name, events...)

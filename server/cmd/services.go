@@ -55,6 +55,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 	"github.com/otal-labs/nexul/internal/platform/version"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/plays/traces"
@@ -248,6 +249,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		bus:         bus,
 		attached:    store.Projects,
 		hostSecret:  gitHostWebhookSecret(cfg.AuthSecret),
+		turns:       &turns.Turns{},
 	}
 	projects := hookedProjects{Repo: store.Projects, hooks: repoHooks, scope: githubScope}
 	ticketsSvc.SetPRStates(ticketPRStates{git: repoHooks.git})
