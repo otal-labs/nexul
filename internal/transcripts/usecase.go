@@ -124,8 +124,8 @@ type Service struct {
 	savingSpeech sync.Mutex
 	// refreshing has one stretch at a time ask for a changed key; the next then gets the one it read.
 	refreshing sync.Mutex
-	// writing holds what stops each summary being written, by transcript.
-	writing map[string]context.CancelCauseFunc
+	// writing holds the summaries being written, by transcript.
+	writing map[string]*summaryTurn
 	// summaryNotes orders a finished summary going into call notes against an opt-out taking it out.
 	summaryNotes sync.Mutex
 }
@@ -138,7 +138,7 @@ func NewService(cfg Config) *Service {
 	}
 	return &Service{
 		repo: cfg.Repo, calls: cfg.Calls, threads: cfg.Threads, meetings: cfg.Meetings, users: cfg.Users, owners: cfg.Owners,
-		speech: cfg.Speech, secrets: cfg.Secrets, sums: cfg.Summaries, log: log, now: time.Now, running: map[string]*session{}, draining: map[*session]struct{}{}, writing: map[string]context.CancelCauseFunc{},
+		speech: cfg.Speech, secrets: cfg.Secrets, sums: cfg.Summaries, log: log, now: time.Now, running: map[string]*session{}, draining: map[*session]struct{}{}, writing: map[string]*summaryTurn{},
 	}
 }
 

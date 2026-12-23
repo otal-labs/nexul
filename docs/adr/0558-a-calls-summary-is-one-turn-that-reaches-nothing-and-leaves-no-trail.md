@@ -39,7 +39,7 @@ agent turn of its own, not a play run.
 - **Tickets go through a doc.** Make tickets copies the summary into a doc of a project the person picks, and says who will
   read it. To tickets via AI runs there like on any doc.
 - **Bounded.** One summary of a call at a time, 15 minutes, 100,000 characters of speech, 6,000 of summary. A stop, a deleted
-  transcript, an opt-out and a stopping server take the turn back.
+  transcript, an opt-out, a closed account of whoever's computer it is and a stopping server take the turn back.
 
 Consequences: such a turn is not counted in the caps on automatic runs (ADR 0242), which read the queue; a person's own press
 of Take notes sets off each one, at most one per call. A server that dies mid-turn leaves the agent to finish an answer

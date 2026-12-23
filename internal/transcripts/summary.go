@@ -35,6 +35,13 @@ type Summaries interface {
 
 var errSummaryStopped = errors.New("stopped")
 
+// summaryTurn is one summary being written, on by's computer; over closes once its agent has ended or was told to.
+type summaryTurn struct {
+	by   string
+	stop context.CancelCauseFunc
+	over chan struct{}
+}
+
 // Summarise writes a transcript's summary again, or for the first time when there was no computer as notes ended: on the
 // computer of whoever switched the notes on, since the notice named their agent and no other.
 func (s *Service) Summarise(own identity.OwnDevice, id string) error {
@@ -100,15 +107,20 @@ func (s *Service) summarise(ctx context.Context, id string) error {
 	}
 	// The press is answered; the turn takes minutes and goes on without it.
 	turn, stop := context.WithCancelCause(identity.WithActor(context.Background(), identity.Actor{ID: by}))
+	w := &summaryTurn{by: by, stop: stop, over: make(chan struct{})}
 	s.mu.Lock()
-	s.writing[t.ID] = stop
+	s.writing[t.ID] = w
 	s.mu.Unlock()
 	logging.Go(s.log, "transcripts.summary", func() {
+		defer close(w.over)
 		defer stop(nil)
 		s.writeSummary(turn, t, by, instructions+"\n\n"+spoken)
 		s.mu.Lock()
-		delete(s.writing, t.ID)
-		s.mu.Unlock()
+		defer s.mu.Unlock()
+		// Its end is stored by now, so the next one may have been asked for already.
+		if s.writing[t.ID] == w {
+			delete(s.writing, t.ID)
+		}
 	})
 	return nil
 }
@@ -260,19 +272,42 @@ func (s *Service) StopSummary(own identity.OwnDevice, id string) error {
 
 func (s *Service) stopSummary(id string) bool {
 	s.mu.Lock()
-	stop, ok := s.writing[id]
+	w, ok := s.writing[id]
 	s.mu.Unlock()
 	if ok {
-		stop(errSummaryStopped)
+		w.stop(errSummaryStopped)
 	}
 	return ok
+}
+
+// EndSummariesOf takes back the summaries being written on the computers of personID, whose account was closed, and waits
+// for their agents to be told until ctx ends: Nexul may reach those computers no longer after it.
+func (s *Service) EndSummariesOf(ctx context.Context, personID string) {
+	s.mu.Lock()
+	var ending []*summaryTurn
+	for _, w := range s.writing {
+		if w.by == personID {
+			ending = append(ending, w)
+		}
+	}
+	s.mu.Unlock()
+	for _, w := range ending {
+		w.stop(errSummaryStopped)
+	}
+	for _, w := range ending {
+		select {
+		case <-w.over:
+		case <-ctx.Done():
+			return
+		}
+	}
 }
 
 // stopSummaries takes every turn back as the server stops; the next start says why each has no text (Repo.CutOff).
 func (s *Service) stopSummaries() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, stop := range s.writing {
-		stop(errSummaryStopped)
+	for _, w := range s.writing {
+		w.stop(errSummaryStopped)
 	}
 }
