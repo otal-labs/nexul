@@ -10,8 +10,8 @@ var (
 	// WebhookRelayWrites includes the relay's own delivery marks, which wake it for the next batch of a backlog.
 	WebhookRelayWrites = []TableWrite{Writes("integration_deliveries")}
 	// DialinWrites leaves out automation_cursors, which only ever advance, and outbox updates and deletes, which never
-	// add an event past a cursor.
-	DialinWrites = []TableWrite{Inserts("outbox"), Writes("automations"), Writes("workspaces"), Writes("users")}
+	// add an event past a cursor. A replay's delete is the loop's own.
+	DialinWrites = []TableWrite{Inserts("outbox"), Inserts("automation_replays"), Writes("automations"), Writes("workspaces"), Writes("users")}
 	SettleWrites = []TableWrite{Writes("doc_settles")}
 	// DocsMirrorWrites wakes the docs mirror for a doc, folder or rule changed, a member gone, a role given or changed,
 	// a workspace restored, and its own rows, whose outcome writes wake it once more to find nothing new.

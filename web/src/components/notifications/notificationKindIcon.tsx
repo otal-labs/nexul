@@ -31,6 +31,7 @@ import {
   UserPlusIcon,
   UserRoundCheckIcon,
   type LucideIcon,
+  WorkflowIcon,
 } from "lucide-react";
 
 import { NotificationKind } from "@nexul/client-core/notifications";
@@ -56,6 +57,7 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.OnCallPaged]: SirenIcon,
   [NotificationKind.OnCallOver]: CircleCheckIcon,
   [NotificationKind.OnCallAssigned]: SirenIcon,
+  [NotificationKind.AutomationSkipped]: WorkflowIcon,
   [NotificationKind.PipelineGate]: ShieldQuestionIcon,
   [NotificationKind.PipelineSentBack]: MessageSquareReplyIcon,
   [NotificationKind.ServiceRecovered]: CircleCheckIcon,

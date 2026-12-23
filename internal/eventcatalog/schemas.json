@@ -1545,6 +1545,35 @@
       "workspace_id"
     ]
   },
+  "automation.event_skipped": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string"
+      },
+      "automation_id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string",
+        "description": "The automation's name."
+      },
+      "event_id": {
+        "type": "string"
+      },
+      "event_topic": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "workspace_id",
+      "automation_id",
+      "name",
+      "event_id",
+      "event_topic"
+    ]
+  },
   "botwebhook.created": {
     "type": "object",
     "properties": {
@@ -7174,6 +7203,37 @@
       "paused_since",
       "hostnames",
       "unreachable"
+    ]
+  },
+  "instance.failed_events_changed": {
+    "type": "object",
+    "properties": {
+      "change": {
+        "type": "string",
+        "enum": [
+          "replayed",
+          "deleted"
+        ]
+      },
+      "count": {
+        "type": "integer"
+      },
+      "topics": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The kinds of events they were."
+      },
+      "actor_id": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "change",
+      "count",
+      "topics"
     ]
   },
   "instance.license_auto_refresh_changed": {

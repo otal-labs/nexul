@@ -28,6 +28,8 @@ export const NotificationKind = {
   OnCallOver: "stack.on_call_over",
   // A role put the viewer on call for a project.
   OnCallAssigned: "stack.on_call_assigned",
+  // An automation the viewer may change went on past an event it could not read.
+  AutomationSkipped: "automation.event_skipped",
   // A pipeline on a ticket waits at a gate the viewer may decide.
   PipelineGate: "pipeline.gate_waiting",
   // Someone sent the work of the viewer's pipeline back; it runs again once they start it.
@@ -103,6 +105,7 @@ export const SubjectType = {
   AccessReview: "access_review",
   // The project's id.
   OnCall: "on_call",
+  Automation: "automation",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

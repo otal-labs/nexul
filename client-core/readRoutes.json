@@ -109,6 +109,7 @@
   "GET /api/instance/backups",
   "GET /api/instance/backups/settings",
   "GET /api/instance/branding",
+  "GET /api/instance/failed-events",
   "GET /api/instance/license",
   "GET /api/instance/logs",
   "GET /api/instance/play-traces",

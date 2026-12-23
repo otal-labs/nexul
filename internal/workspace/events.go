@@ -619,6 +619,19 @@ func HandleOnCallEmpty(ctx context.Context, svc *NotificationService, ev eventbu
 	return onEvent(ctx, ev, "project", func(e onCallEmptyEvent) bool { return e.ProjectID != "" }, svc.onOnCallEmpty)
 }
 
+// automationSkippedEvent mirrors the automations domain's automation.event_skipped payload.
+type automationSkippedEvent struct {
+	WorkspaceID  string `json:"workspace_id"`
+	AutomationID string `json:"automation_id"`
+	Name         string `json:"name"`
+	EventTopic   string `json:"event_topic"`
+}
+
+// HandleAutomationSkipped tells whoever may change an automation that it skipped an event it could not read.
+func HandleAutomationSkipped(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	return onEvent(ctx, ev, "automation or workspace", func(e automationSkippedEvent) bool { return e.AutomationID != "" && e.WorkspaceID != "" }, svc.onAutomationSkipped)
+}
+
 // HandleOnCallAssigned tells each person a role put on call when their first week is.
 func HandleOnCallAssigned(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
 	return onEvent(ctx, ev, "project", func(e onCallAssignedEvent) bool { return e.ProjectID != "" }, svc.onOnCallAssigned)

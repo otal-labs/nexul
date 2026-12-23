@@ -9,6 +9,8 @@ import (
 
 	"github.com/otal-labs/nexul/internal/automations"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -33,14 +35,53 @@ func (r *AutomationRunsRepo) Settle(ctx context.Context, run *automations.Run, c
 		if err := createAutomationRun(ctx, q, run); err != nil {
 			return err
 		}
-		err := q.SetAutomationCursor(ctx, sqlcgen.SetAutomationCursorParams{
-			AutomationID: run.AutomationID, LastCreatedAt: secondsOrZero(cursor.CreatedAt), LastEventID: cursor.ID, UpdatedAt: time.Now().Unix(),
+		if err := passEvent(ctx, q, run.AutomationID, cursor); err != nil {
+			return err
+		}
+		return setSkipping(ctx, q, run.AutomationID, 0)
+	})
+}
+
+// Skip stores the run, the failed event and the cursor past it in one write, so an event is never passed without being
+// kept; told goes out with the first of a streak.
+func (r *AutomationRunsRepo) Skip(ctx context.Context, run *automations.Run, ev automations.LogEvent, letter deadletter.DeadLetter, told *eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		if err := createAutomationRun(ctx, q, run); err != nil {
+			return err
+		}
+		err := q.PutSkippedEvent(ctx, sqlcgen.PutSkippedEventParams{
+			ID: letter.ID, Topic: letter.Topic, Payload: letter.Payload, Error: letter.Error, Attempts: int64(letter.Attempts), AutomationID: letter.AutomationID, EventID: letter.EventID,
 		})
 		if err != nil {
-			return fmt.Errorf("set automation cursor %s: %w", run.AutomationID, err)
+			return fmt.Errorf("keep skipped event %s: %w", ev.ID, classifyWriteErr(err))
 		}
-		return nil
+		if err := passEvent(ctx, q, run.AutomationID, automations.Cursor{CreatedAt: ev.CreatedAt, ID: ev.ID}); err != nil {
+			return err
+		}
+		if told == nil {
+			return nil
+		}
+		skipping, err := q.AutomationSkipping(ctx, run.AutomationID)
+		if err != nil {
+			return fmt.Errorf("read automation cursor %s: %w", run.AutomationID, err)
+		}
+		if skipping != 0 {
+			return nil
+		}
+		if err := setSkipping(ctx, q, run.AutomationID, 1); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{*told})
 	})
+}
+
+func setSkipping(ctx context.Context, q *sqlcgen.Queries, automationID string, skipping int64) error {
+	err := q.SetAutomationSkipping(ctx, sqlcgen.SetAutomationSkippingParams{Skipping: skipping, AutomationID: automationID, Skipping_2: skipping})
+	if err != nil {
+		return fmt.Errorf("mark automation %s: %w", automationID, err)
+	}
+	return nil
 }
 
 func createAutomationRun(ctx context.Context, q *sqlcgen.Queries, run *automations.Run) error {

@@ -39,6 +39,9 @@ func (s *dialinSetup) rowsPastCursor(t *testing.T, automationID string) int {
 // after downtime, so a backlog is there to be read.
 func (s *dialinSetup) enabledFromTheStartOfTheLog(t *testing.T) (id, token string) {
 	t.Helper()
+	// Making it, switching it on and connecting write events of their own, which are not the log these tests count.
+	_, err := s.db.Exec(`CREATE TRIGGER own_events BEFORE INSERT ON outbox WHEN NEW.topic = 'automation.changed' BEGIN SELECT RAISE(IGNORE); END`)
+	require.NoError(t, err)
 	created, token, err := s.svc.Create(t.Context(), "owner", "ws-1", "x", []string{"tickets:read"})
 	require.NoError(t, err)
 	_, err = s.svc.SetEnabled(t.Context(), "owner", created.ID, true)

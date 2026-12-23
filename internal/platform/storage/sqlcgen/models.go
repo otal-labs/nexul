@@ -154,6 +154,7 @@ type AutomationCursor struct {
 	LastCreatedAt int64
 	LastEventID   string
 	UpdatedAt     int64
+	Skipping      int64
 }
 
 type AutomationHost struct {
@@ -183,6 +184,12 @@ type AutomationHostEnrollmentCode struct {
 	CreatedAt  int64
 	ExpiresAt  int64
 	EnrolledBy string
+}
+
+type AutomationReplay struct {
+	AutomationID string
+	EventID      string
+	CreatedAt    int64
 }
 
 type AutomationRun struct {
@@ -463,12 +470,14 @@ type ConversationUnreadState struct {
 }
 
 type DeadLetter struct {
-	ID        string
-	Topic     string
-	Payload   []byte
-	Error     string
-	Attempts  int64
-	CreatedAt int64
+	ID           string
+	Topic        string
+	Payload      []byte
+	Error        string
+	Attempts     int64
+	CreatedAt    int64
+	AutomationID string
+	EventID      string
 }
 
 type Deploy struct {

@@ -9,6 +9,7 @@ import { PrivateNetworkTargetsSection } from "@/components/settings/PrivateNetwo
 import { AuditChainSection } from "@/components/settings/AuditChainSection";
 import { ArchivedWorkspacesSection } from "@/components/settings/ArchivedWorkspacesSection";
 import { ConnectorsSettingsPanel } from "@/components/settings/ConnectorsSettingsPanel";
+import { FailedEventsSection } from "@/components/settings/FailedEventsSection";
 import { InstanceAccessSection } from "@/components/settings/InstanceAccessSection";
 import { InstanceUrlSection } from "@/components/settings/InstanceUrlSection";
 import { InstanceVersionSection } from "@/components/settings/InstanceVersionSection";
@@ -58,6 +59,7 @@ const InstancePanel = () => {
           <BackupsSection />
           <PlayTracesSection />
           {owner && <PrivateNetworkTargetsSection />}
+          <FailedEventsSection />
           <ArchivedWorkspacesSection />
           <InstanceAccessSection section="instance" />
         </>

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 )
 
@@ -87,7 +88,8 @@ var scopeRules = map[string]scopeRule{
 	"play.created": nestedWorkspaceScope("play"), "play.updated": nestedWorkspaceScope("play"),
 	"auto_play.created": nestedWorkspaceScope("auto_play"), "auto_play.updated": nestedWorkspaceScope("auto_play"), "auto_play.deleted": workspaceScope, "auto_play.limits_updated": workspaceScope,
 	"play.queued": workspaceScope, "play.queue_updated": workspaceScope, "play.queue_resumed": workspaceScope, "play.goal_updated": workspaceScope, "play.attempts_changed": workspaceScope, "play.case_changed": workspaceScope,
-	"integration.permissions_changed": instanceScope, "automation.changed": workspaceScope, "pipeline.changed": workspaceScope, "pipeline.run_updated": workspaceScope, "pipeline.gate_waiting": workspaceScope, "pipeline.sent_back": workspaceScope,
+	"integration.permissions_changed": instanceScope,
+	"automation.changed":              workspaceScope, "automation.event_skipped": workspaceScope, "instance.failed_events_changed": instanceScope, "pipeline.changed": workspaceScope, "pipeline.run_updated": workspaceScope, "pipeline.gate_waiting": workspaceScope, "pipeline.sent_back": workspaceScope,
 	"auto_play.sweep_started": nestedWorkspaceScope("sweep"), "auto_play.sweep_finished": nestedWorkspaceScope("sweep"),
 	"play.rules_changed": workspaceScope, "auto_play.caps_updated": workspaceScope, "auto_play.cap_crossed": workspaceScope,
 	"auto_play.breaker_tripped": workspaceScope, "auto_play.breaker_reset": workspaceScope,
@@ -160,7 +162,7 @@ var scopeRules = map[string]scopeRule{
 
 func decodeScope(raw json.RawMessage, v any) error {
 	if err := json.Unmarshal(raw, v); err != nil {
-		return fmt.Errorf("decode payload: %w", err)
+		return fmt.Errorf("%w: %w", automations.ErrUnreadable, err)
 	}
 	return nil
 }

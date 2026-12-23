@@ -36,6 +36,7 @@ import (
 	"github.com/otal-labs/nexul/internal/mentions"
 	"github.com/otal-labs/nexul/internal/newservice"
 	"github.com/otal-labs/nexul/internal/platform/config"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -228,6 +229,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	mountExact(apiMux, license.NewHandler(svc.licenseSvc).Routes())
 	mountExact(apiMux, traces.NewHandler(svc.traceSvc).Routes())
 	mountExact(apiMux, integrations.NewPrivateTargetsHandler(svc.privateTargets).Routes())
+	mountExact(apiMux, deadletter.NewHandler(deadletter.NewService(store.DeadLetters, bus, svc.accessSvc, svc.accessSvc, payloadReader(svc, store))).Routes())
 	mountExact(apiMux, svc.ssoHandler.Routes())
 	mountExact(apiMux, branding.NewHandler(svc.brandingSvc).Routes())
 	mountExact(apiMux, auditlog.NewHandler(svc.auditlogSvc).Routes())
@@ -537,6 +539,9 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("PUT", "/api/instance/license/auto-refresh", "Needs instance:write: turn on or off fetching the next license key from cloud.nexul.io about 7 days before this one expires; the request sends the key and nothing else, and the setting is off until turned on", "license")
 	spec.Register("GET", "/api/instance/play-traces", "Needs instance:read: whether ended play runs go to the instance's log store as traces, and how many were sent or dropped since the server started", "plays")
 	spec.Register("GET", "/api/instance/private-network-targets", "Owner only: whether integration webhooks and notification destinations may post to a private network or this host; link-local and the cloud metadata service are never reachable", "integrations")
+	spec.Register("GET", "/api/instance/failed-events", "Needs instance:read: events a handler gave up on or an automation could not read, newest first, each with why; offset and limit page them", "instance")
+	spec.Register("POST", "/api/instance/failed-events/{id}/replay", "Needs instance:write: send a failed event again, to the handlers that did not finish it or the automation that skipped it", "instance")
+	spec.Register("DELETE", "/api/instance/failed-events", "Owner only, from a browser session: delete failed events for good, the ones named by id or, with through, that one and every one listed after it", "instance")
 	spec.Register("PUT", "/api/instance/private-network-targets", "Owner only, from a browser session: allow or refuse integration webhooks and notification destinations posting to a private network or this host; off on a fresh install", "integrations")
 	spec.Register("PUT", "/api/instance/play-traces", "Needs instance:write: turn on or off sending each ended play run to the instance's log store as one trace of its turns and tool calls, without any of their text; off until turned on", "plays")
 	spec.Register("DELETE", "/api/instance/license", "Needs instance:write: remove the license key; the enterprise features stop and their data stays", "license")

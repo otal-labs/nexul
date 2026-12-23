@@ -203,6 +203,16 @@ With one workspace, or workspaces whose people trust each other, there is nothin
 
 This keeps that workspace's secrets off the shared host. It does not limit the code that stays on `instance`, so choose who may merge there: that takes **Create and update automations** in any workspace with an automation on it.
 
+## An event it can't read
+
+Events reach an automation one at a time, in order. One whose own content the server can't read is tried three times and then skipped, and the automation goes on with the next. It happens to broken data, never because the server restarts, the database or the host is away for a moment, or your handler throws: those events wait, or count as handled, as always.
+
+A skipped event is kept. The automation's **Runs** lists it as failed, with the reason. It also stays under **Settings → Instance → Failed events**, where someone who may change the instance's settings can **Replay** it once the cause is fixed. A replay goes to that automation alone, ahead of the events still waiting for it. If the automation no longer follows that kind of event, or whoever made it may not read what the event is about, the event is back in the list with that reason. While the automation is switched off, a replay is refused.
+
+There is one exception: when an event is so broken that Nexul can't tell who may read what it is about, an automation somebody made is treated as not hearing it. It goes on without a run or an entry, as with any event its maker may not read.
+
+Everyone who may change the workspace's automations gets one notice when an automation starts skipping. The next notice comes only after it has handled an event again.
+
 ## Switching off
 
 Switch an automation off and it receives nothing until you switch it on again. Events in between are skipped, not replayed. A host that loses its connection is different: it picks up where it left off when it reconnects, and an event it was in the middle of is delivered again from the start, past any [durable steps](#durable-steps) that finished.

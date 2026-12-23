@@ -300,6 +300,8 @@ func (s *NotificationService) canOpen(ctx context.Context, n notice, userID stri
 		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.RepositoriesFindings)
 	case SubjectOnCall:
 		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.StacksRead)
+	case SubjectAutomation:
+		return s.access.HasPermission(ctx, userID, n.workspaceID, permissions.AutomationsWrite)
 	case SubjectDocsMirror:
 		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.DocsRead)
 	}
@@ -723,6 +725,20 @@ func (s *NotificationService) onOnCallEmpty(ctx context.Context, e onCallEmptyEv
 		return s.fanOutByUserID(ctx, evtKey(ctx), n, KindOnCallAssigned, []string{e.SetBy})
 	}
 	return s.tellOwners(ctx, KindOnCallAssigned, n)
+}
+
+// onAutomationSkipped tells the workspace's people who may change its automations; canOpen leaves out the rest.
+func (s *NotificationService) onAutomationSkipped(ctx context.Context, e automationSkippedEvent) error {
+	if s.members == nil {
+		return nil
+	}
+	userIDs, err := s.members.ListMemberUserIDs(ctx, e.WorkspaceID)
+	if err != nil {
+		return fmt.Errorf("list members for workspace %s: %w", e.WorkspaceID, err)
+	}
+	n := notice{subjectType: SubjectAutomation, subjectID: e.AutomationID, workspaceID: e.WorkspaceID,
+		subjectTitle: fmt.Sprintf("%s skipped an event it couldn't read: %s", e.Name, e.EventTopic)}
+	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindAutomationSkipped, userIDs)
 }
 
 // pageTitle reads "You're on call: api is down on shop, exit 137 (page 3)".

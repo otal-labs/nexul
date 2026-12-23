@@ -13,6 +13,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -538,6 +539,10 @@ func (f *fakeRunsRepo) Create(_ context.Context, r *Run) error {
 	cp := *r
 	f.rows[r.ID] = &cp
 	return nil
+}
+
+func (f *fakeRunsRepo) Skip(ctx context.Context, r *Run, _ LogEvent, _ deadletter.DeadLetter, _ *eventbus.OutboxEvent) error {
+	return f.Create(ctx, r)
 }
 
 func (f *fakeRunsRepo) Settle(ctx context.Context, r *Run, _ Cursor) error { return f.Create(ctx, r) }

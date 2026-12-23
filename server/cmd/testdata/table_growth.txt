@@ -13,6 +13,7 @@ automation_cursors one-per # one per automation
 automation_host_credentials kept # one per time a host enrolled
 automation_host_enrollment_codes deleted:PruneAutomationHostEnrollmentCodes # each new code drops the expired ones
 automation_hosts person # someone adds each one and can delete or archive it
+automation_replays deleted:DeleteAutomationReplay # one per skipped event someone replayed, until its automation has it
 automation_runs swept # kept 30 days
 automations person # someone adds each one and can delete or archive it
 automation_secrets person # someone adds each one and can delete or archive it
@@ -41,7 +42,7 @@ connector_credentials one-per # one per connector registered in code
 conversation_participants one-per # one per person in each
 conversations person # someone adds each one and can delete or archive it
 conversation_unread_state one-per # one per person in each
-dead_letters kept # one per event a consumer gave up on, until someone replays or discards it
+dead_letters kept # one per event a consumer gave up on or an automation skipped, until someone replays or deletes it
 deploy_log_lines swept # kept 45 days
 deploys kept # the stack's history; the log lines go after 45 days
 dns_access_service_token one # settings

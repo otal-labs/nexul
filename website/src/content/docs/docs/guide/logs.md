@@ -50,6 +50,15 @@ When the instance has no log store (a server run by hand), the call is refused w
 
 An agent can use these reads to [triage a bug in Nexul](/docs/guide/triage/) and file it as an issue.
 
+## Failed events
+
+What happens in Nexul is passed on as events: a merged pull request moves a ticket, a crash files one. When the code behind such a step fails for good after several tries, or an automation [can't read an event](/docs/guide/automations/#an-event-it-cant-read), the event is kept under **Settings → Instance → Failed events** with its kind, when it failed and why.
+
+- **Replay** sends one again once the cause is fixed. Only what didn't handle it the first time runs. It takes permission to change the instance's settings; reading the list takes permission to read them.
+- **Delete** is for the Owner alone, signed in to the web app: tick the ones that no longer matter, or **Delete all** that are listed. Nexul asks once. A deleted event can't be replayed, and what it should have set off never happens. The audit log keeps how many were deleted and of which kinds.
+
+An event can be replayed for up to 180 days. Entries stay until someone replays or deletes them. Agents list and replay them with `dead_letter_list` and `dead_letter_replay`, and can't delete them.
+
 ## Who can read them
 
 Reading takes `logs:read`, the **Logs** instance area. The instance Owner holds it. Nobody else does until the Owner hands it out: in **Settings**, open an instance entry's **Access** card, choose **The instance's logs**, and allow **Read the instance's logs** for a role or a person. `instance_get` itself still needs `instance:read`, so a role that should read logs needs both. See [People and access](/docs/guide/people-and-access/#instance-permissions) for how instance areas work.

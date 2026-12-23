@@ -217,6 +217,8 @@ DELETE /api/instance/license live instance.license_changed
 PUT /api/instance/license live instance.license_changed
 PUT /api/instance/license/auto-refresh live instance.license_auto_refresh_changed
 PUT /api/instance/play-traces live instance.play_traces_changed
+DELETE /api/instance/failed-events live instance.failed_events_changed
+POST /api/instance/failed-events/{id}/replay live instance.failed_events_changed
 PUT /api/instance/private-network-targets gap an open settings page keeps the old values
 DELETE /api/instance/saml live instance.saml_changed
 PUT /api/instance/saml live instance.saml_changed
