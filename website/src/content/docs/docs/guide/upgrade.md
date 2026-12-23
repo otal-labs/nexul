@@ -120,7 +120,7 @@ Snapshot files are named `nexul-<version>-<time>.db`. The version is the release
 
 What changes for people and integrations when you upgrade, newest first. Each change applies as soon as the new server starts.
 
-### From v0.3.123-beta or earlier
+### From v0.3.124-beta or earlier
 
 - **Priority labels set the priority.** A ticket with no [priority](/docs/guide/docs-tickets-and-board/#tickets) and a `priority:urgent`, `priority:high`, `priority:medium`, `priority:normal` or `priority:low` label gets that priority, once, during the upgrade (`medium` becomes Normal, and the highest wins when a ticket has several). A ticket that has a priority keeps it. The labels stay, so views, filters and automations that name them work as before. Each change is in the ticket's history as made by a Nexul upgrade; nobody is notified, no automation runs, and the ticket's updated time doesn't move. Boards sorted by priority, and agents taking the next ready ticket, follow the new priorities.
 
