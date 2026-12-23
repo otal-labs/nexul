@@ -674,6 +674,14 @@ GET /api/stacks/{id}/errors tool error_group_list
 PUT /api/stacks/{id}/errors tool error_group_update
 GET /api/stacks/{id}/job-runs tool stack_get
 GET /api/stacks/{id}/job-runs/{run_id} tool stack_get
+GET /api/stacks/{id}/database tool stack_get
+PATCH /api/stacks/{id}/database tool stack_update
+POST /api/stacks/{id}/database/connect tool stack_update
+DELETE /api/stacks/{id}/database/leftovers/{name} session RemoveDatabaseLeftover takes identity.OwnDevice
+GET /api/stacks/{id}/database/connection session DatabaseConnection takes identity.OwnDevice; stack_update hands the string to an app unseen
+POST /api/stacks/{id}/database/dumps tool stack_update
+POST /api/stacks/{id}/database/dumps/{dump_id}/restore session RestoreDatabase takes identity.OwnDevice
+GET /api/stacks/{id}/database/users tool stack_get
 GET /api/stacks/{id}/jobs tool stack_get
 POST /api/stacks/{id}/jobs tool stack_update
 DELETE /api/stacks/{id}/jobs/{job_id} tool stack_update

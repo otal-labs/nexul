@@ -879,3 +879,9 @@ func (f *fakeRunnerRepo) heartbeatCount() int {
 	defer f.mu.Unlock()
 	return f.heartbeats
 }
+
+func (f *fakeExecutor) Database(context.Context, Frame) Frame { return Frame{} }
+
+func (f *fakeExecutor) SendDump(Frame, io.ReadWriter) error { return nil }
+
+func (f *fakeExecutor) ReceiveDump(Frame, io.ReadWriter) error { return nil }

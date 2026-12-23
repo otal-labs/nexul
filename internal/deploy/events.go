@@ -46,6 +46,12 @@ const (
 	// TopicJobSucceeded and TopicJobFailed are a run of a stack's job ending (ADR 0361).
 	TopicJobSucceeded = "stack.job_succeeded"
 	TopicJobFailed    = "stack.job_failed"
+	// TopicDatabaseChanged is a database's backup setting, a dump or a restore standing otherwise; only open pages follow it.
+	TopicDatabaseChanged = "stack.database_changed"
+	// TopicDatabaseBackupFailed is a dump that was not made, or did not reach the bucket, sent once however many follow it, and
+	// TopicDatabaseRestored a restore that ended, well or not (ADR 0505).
+	TopicDatabaseBackupFailed = "stack.database_backup_failed"
+	TopicDatabaseRestored     = "stack.database_restored"
 	// TopicStackSlept is an idle branch copy going to sleep, TopicStackWoke one starting again, and TopicStackWakeFailed one
 	// that could not be started when it was asked for (ADR 0420).
 	TopicStackSlept      = "stack.slept"
@@ -125,6 +131,9 @@ func Topics() []eventbus.Topic {
 		{Name: TopicJobsChanged, Payload: JobsChangedEvent{}},
 		{Name: TopicJobSucceeded, Payload: JobRunEvent{}},
 		{Name: TopicJobFailed, Payload: JobRunEvent{}},
+		{Name: TopicDatabaseChanged, Payload: DatabaseChangedEvent{}},
+		{Name: TopicDatabaseBackupFailed, Payload: DatabaseBackupFailedEvent{}},
+		{Name: TopicDatabaseRestored, Payload: DatabaseRestoredEvent{}},
 		{Name: TopicStackSlept, Payload: StackSleepEvent{}},
 		{Name: TopicStackWoke, Payload: StackSleepEvent{}},
 		{Name: TopicStackWakeFailed, Payload: StackSleepEvent{}},
@@ -142,6 +151,39 @@ type DeployUpdatedEvent struct {
 	StackID string `json:"stack_id" jsonschema:"The deploying stack's id."`
 	// CreatedAt lets a page that lists deploys from a moment on tell a deploy it will never show from a new one.
 	CreatedAt time.Time `json:"created_at,omitzero" jsonschema:"When the deploy was asked for."`
+}
+
+// DatabaseChangedEvent is the stack.database_changed payload.
+type DatabaseChangedEvent struct {
+	WorkspaceID string `json:"workspace_id" jsonschema:"The workspace of the stack's project."`
+	ProjectID   string `json:"project_id" jsonschema:"The stack's project."`
+	StackID     string `json:"stack_id" jsonschema:"The stack the database is of."`
+}
+
+// DatabaseBackupFailedEvent is the stack.database_backup_failed payload; what the database itself said is left out of it.
+type DatabaseBackupFailedEvent struct {
+	WorkspaceID string `json:"workspace_id" jsonschema:"The workspace of the stack's project."`
+	ProjectID   string `json:"project_id" jsonschema:"The stack's project."`
+	StackID     string `json:"stack_id" jsonschema:"The stack the database is of."`
+	StackName   string `json:"stack_name" jsonschema:"The stack's name."`
+	DumpID      string `json:"dump_id" jsonschema:"The backup."`
+	// OnlyOnMachine is a dump that was made and did not reach the bucket.
+	OnlyOnMachine bool      `json:"only_on_machine" jsonschema:"True when the backup was made and is on the machine, and only its copy to the instance's bucket failed."`
+	Error         string    `json:"error" jsonschema:"Why, in Nexul's words."`
+	StartedAt     time.Time `json:"started_at" jsonschema:"When it started, or was due."`
+}
+
+// DatabaseRestoredEvent is the stack.database_restored payload.
+type DatabaseRestoredEvent struct {
+	WorkspaceID string    `json:"workspace_id" jsonschema:"The workspace of the stack's project."`
+	ProjectID   string    `json:"project_id" jsonschema:"The stack's project."`
+	StackID     string    `json:"stack_id" jsonschema:"The stack the database is of."`
+	StackName   string    `json:"stack_name" jsonschema:"The stack's name."`
+	RestoreID   string    `json:"restore_id" jsonschema:"The restore."`
+	Succeeded   bool      `json:"succeeded" jsonschema:"False when it failed; error then says what is left."`
+	Error       string    `json:"error,omitempty" jsonschema:"Why it failed, in Nexul's words."`
+	BackupAt    time.Time `json:"backup_at" jsonschema:"When the backup it put back was made."`
+	StartedBy   string    `json:"started_by" jsonschema:"Who restored it."`
 }
 
 // StackSleepEvent is the stack.slept, stack.woke and stack.wake_failed payload.

@@ -245,6 +245,7 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	// A runner that connects may be the one a due job waits for.
 	mustSubscribe(ctx, bus, "deploy.jobs_wake", runner.TopicRunnerConnected, "", func(context.Context, eventbus.Event) error {
 		svc.deploySvc.WakeJobs()
+		svc.deploySvc.WakeDatabases()
 		return nil
 	}, inprocess.WithoutDedupe())
 	// Or the one that reads the secrets of a stack whose push waits.
@@ -337,6 +338,9 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	for _, topic := range []string{deploy.TopicCheckFailed, deploy.TopicCheckRecovered, deploy.TopicCertificateExpiring, deploy.TopicCheckSwitchedOff} {
 		mustSubscribe(ctx, bus, "notifications", topic, "", handledBy(svc.notifSvc, workspace.HandleCheckAlert))
 	}
+
+	mustSubscribe(ctx, bus, "notifications", deploy.TopicDatabaseBackupFailed, "", handledBy(svc.notifSvc, workspace.HandleStackDatabase))
+	mustSubscribe(ctx, bus, "notifications", deploy.TopicDatabaseRestored, "", handledBy(svc.notifSvc, workspace.HandleStackDatabase))
 
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicChecksPaused, "", handledBy(svc.notifSvc, workspace.HandleChecksPaused))
 

@@ -5,9 +5,7 @@ package runner
 // one of them merges, that one needs this release's name instead.
 const lastWithout0124 = "v0.3.123-beta"
 
-// lastWithoutContainerShell is the newest release whose runner knows neither container_terminal nor a container_run that
-// asks its own commands switch (ADR 0480). A release cut before those merge takes its place here.
-const lastWithoutContainerShell = "v0.3.124-beta"
-
-// lastWithout0125 is the same for v0.3.125-beta: a deploy's container_env (ADR 0520) and the rules a run is held to (ADR 0510).
+// lastWithout0125 is the same for the runner additions of v0.3.125-beta: container_terminal and a container_run that asks its
+// own commands switch (ADR 0480), database_dump (ADR 0505), the rules a run is held to (ADR 0510) and a deploy's container_env
+// (ADR 0520).
 const lastWithout0125 = "v0.3.124-beta"

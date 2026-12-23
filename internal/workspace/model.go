@@ -316,6 +316,9 @@ const (
 	KindCheckRecovered       Kind = "stack.check_recovered"
 	KindCertificateExpiring  Kind = "stack.check_certificate_expiring"
 	KindCheckSwitchedOff     Kind = "stack.check_switched_off"
+	// KindDatabaseBackupFailed is told once however many nights follow it, and KindDatabaseRestored however a restore ended.
+	KindDatabaseBackupFailed Kind = "stack.database_backup_failed"
+	KindDatabaseRestored     Kind = "stack.database_restored"
 	// KindOnCallPaged is a page to whoever is on call; it goes again every 5 minutes, lifting the unread row (ADR 0390).
 	KindOnCallPaged Kind = "stack.on_call_paged"
 	// KindOnCallOver is what a page's notice turns into once the stack is back.

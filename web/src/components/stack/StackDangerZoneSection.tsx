@@ -6,11 +6,13 @@ import { useDeleteStack } from "@/hooks/StackHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useStackActions } from "@/hooks/useStackActions";
 import type { Stack } from "@/models/Stack";
+import { leftBehind, type StackDatabase } from "@/models/StackDatabase";
 
 interface StackDangerZoneSectionProps {
   stack: Stack;
   projectPath: string;
   hostnames: string[];
+  database?: StackDatabase | undefined;
 }
 
 // A managed stack's runner removes its containers once it is online; an adopted stack's were started outside Nexul.
@@ -19,7 +21,7 @@ const containersClause = (managed: boolean) => {
   return "its containers keep running, because they were started outside Nexul";
 };
 
-export const StackDangerZoneSection = ({ stack, projectPath, hostnames }: StackDangerZoneSectionProps) => {
+export const StackDangerZoneSection = ({ stack, projectPath, hostnames, database }: StackDangerZoneSectionProps) => {
   const navigate = useNavigate();
   const deleteStack = useDeleteStack();
   const { open: confirmDelete } = useConfirmationDialog();
@@ -33,7 +35,7 @@ export const StackDangerZoneSection = ({ stack, projectPath, hostnames }: StackD
     // The runner refuses a template's first deploy over volumes it did not make, so the name is held until they are removed.
     const templateClause = stack.template ? ` While its volumes are there, a new stack from a template can't be named ${stack.name} on ${stack.machine}.` : "";
     const ok = await confirmDelete({
-      message: `The stack is deleted and ${containersClause(stack.managed)}. Volumes stay on the machine, and ${releaseClause}.${templateClause} Deploy history is kept.`,
+      message: `The stack is deleted and ${containersClause(stack.managed)}. Volumes stay on the machine, and ${releaseClause}.${templateClause}${database ? leftBehind(database) : ""} Deploy history is kept.`,
       title: `Delete ${stack.name}?`,
       confirmLabel: "Delete stack",
     });

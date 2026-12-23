@@ -36,6 +36,9 @@ UPDATE dns_gateways SET machine = sqlc.arg(new_name) WHERE machine = sqlc.arg(ol
 -- name: RenameMachineInTeardowns :exec
 UPDATE pending_stack_teardowns SET machine = sqlc.arg(new_name) WHERE machine = sqlc.arg(old_name);
 
+-- name: RenameMachineInDatabaseDumps :exec
+UPDATE stack_database_dumps SET machine = sqlc.arg(new_name) WHERE machine = sqlc.arg(old_name);
+
 -- name: RenameMachineInRunnerEnrollments :exec
 UPDATE runner_enrollment_codes SET machine = sqlc.arg(new_name) WHERE machine = sqlc.arg(old_name);
 

@@ -364,7 +364,8 @@ connection, so a stream cannot delay a heartbeat or another stream.
 It answers `terminal_open {id, cols, rows}` the same way, but the stream
 carries messages rather than bytes: binary ones are the terminal's bytes
 both ways, a text one towards the runner is a new size and one from it
-the shell's exit (ADR 0212).
+the shell's exit (ADR 0212). `database_dump` saves, loads, moves or removes a dump of a stack's database, answered by
+`database_dump_result` or, for one that moves a file, on a stream (ADR 0505).
 
 The server-side handler translates runner frames into bus events. It is a
 producer on the bus, not the bus. A frame type the handler does not know is

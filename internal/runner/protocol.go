@@ -124,6 +124,10 @@ const (
 	FrameImageCancel  FrameType = "image_cancel"
 	FrameImageSend    FrameType = "image_send"
 	FrameImageLoad    FrameType = "image_load"
+	// FrameDatabaseDump (server -> runner) saves, loads, moves or removes one dump of a stack's database, as its dump says (ADR
+	// 0505), answered by FrameDatabaseDumpResult; a send or a receive is answered on the stream its id names.
+	FrameDatabaseDump       FrameType = "database_dump"
+	FrameDatabaseDumpResult FrameType = "database_dump_result"
 	// FrameTerminalOpen (server -> runner) opens a terminal: the runner starts its default shell on a pseudo-terminal and opens
 	// stream id to carry it (ADR 0212), or answers harness_dial_refused.
 	FrameTerminalOpen FrameType = "terminal_open"
@@ -318,6 +322,8 @@ type Frame struct {
 	Switched bool `json:"switched,omitempty"`
 	// Truncated on a shell_result is that earlier lines of the output were left out.
 	Truncated bool `json:"truncated,omitempty"`
+	// Dump carries a database_dump's work and its result's answer.
+	Dump *Dump `json:"dump,omitempty"`
 	// Cols and Rows carry a terminal_open's or a container_terminal's size.
 	Cols int `json:"cols,omitempty"`
 	Rows int `json:"rows,omitempty"`
@@ -472,6 +478,8 @@ var frameValidators = map[FrameType]func(*Frame) error{
 	FrameContainerTerminal:   (*Frame).validateContainerTerminal,
 	FrameRunRules:            (*Frame).validateRunRules,
 	FrameRunRulesResult:      (*Frame).validateID,
+	FrameDatabaseDump:        (*Frame).validateDatabaseDump,
+	FrameDatabaseDumpResult:  (*Frame).validateID,
 }
 
 // ErrUnknownFrame marks a frame type this build does not know: a newer peer's, to skip rather than end the connection over.

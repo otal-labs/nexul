@@ -418,6 +418,11 @@ PATCH /api/stacks/{id} live service.updated
 POST /api/stacks/{id}/checks live stack.checks_changed
 DELETE /api/stacks/{id}/checks/{check_id} live stack.checks_changed
 PATCH /api/stacks/{id}/checks/{check_id} live stack.checks_changed
+PATCH /api/stacks/{id}/database live stack.database_changed
+POST /api/stacks/{id}/database/connect live service.updated
+POST /api/stacks/{id}/database/dumps live stack.database_changed
+POST /api/stacks/{id}/database/dumps/{dump_id}/restore live stack.database_changed
+DELETE /api/stacks/{id}/database/leftovers/{name} live stack.database_changed
 DELETE /api/stacks/{id}/episodes/{episode_id}/acknowledgement live stack.episode_unacknowledged
 PUT /api/stacks/{id}/episodes/{episode_id}/acknowledgement live stack.episode_acknowledged
 POST /api/stacks/{id}/episodes/{episode_id}/retrospective live stack.episode_retrospective_written

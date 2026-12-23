@@ -195,6 +195,9 @@ stack_check_pause one # settings
 stack_checks person # someone adds each one and can delete or archive it
 stack_credentials one-per # one per stack
 stack_crash_tickets one-per # one per crashing service of a stack
+stack_database_dumps deleted:DeleteStackDatabaseDump # retention keeps at most 30 good and 20 failed; a deleted stack's go after 30 days
+stack_database_restores deleted:DropOldStackDatabaseRestores # the newest 20 of a stack
+stack_databases person # one for each database stack someone backs up, gone with it
 stack_job_runs deleted:PruneStackJobRuns # kept 30 days
 stack_jobs person # someone adds each one and can delete or archive it
 stack_ownership one-per # one per stack

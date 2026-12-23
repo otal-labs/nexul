@@ -301,3 +301,11 @@ func TestRemoval_RealSQLite(t *testing.T) {
 	_, uninstalls = returning.snapshot()
 	assert.Equal(t, []string{"alpha"}, uninstalls, "a runner that was offline when removed uninstalls itself on its return")
 }
+
+func (e *recordingExecutor) Database(context.Context, runner.Frame) runner.Frame {
+	return runner.Frame{}
+}
+
+func (e *recordingExecutor) SendDump(runner.Frame, io.ReadWriter) error { return nil }
+
+func (e *recordingExecutor) ReceiveDump(runner.Frame, io.ReadWriter) error { return nil }

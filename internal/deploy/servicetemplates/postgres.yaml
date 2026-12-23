@@ -3,7 +3,7 @@ x-nexul:
   description: Relational database, the usual default for an app.
   service: postgres
   port: 5432
-  backup: Copying the volume while it runs can give a broken copy. Dump it with pg_dump instead.
+  backup: Copying the volume while it runs can give a broken copy. Switch on nightly backups in its Database tab instead.
   first_steps: Connect with the user, password and database from the stack's environment.
   variables:
     - { name: POSTGRES_USER, label: User, default: app }

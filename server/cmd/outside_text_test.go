@@ -66,6 +66,8 @@ var outsideColumns = map[string]string{
 	"runner_shell_jobs.error":            "",
 	"runner_shell_jobs.output":           "",
 	"saml_settings.refresh_error":        "",
+	"stack_database_dumps.says":          `["MARK"]`,
+	"stack_database_restores.says":       `["MARK"]`,
 	"stack_job_runs.error":               "",
 	"stack_job_runs.output":              "",
 	"stack_sleep.wake_error":             "",
@@ -82,23 +84,26 @@ var soundsOutside = regexp.MustCompile(`(^|_)(errors?|output|logs?|line|message|
 
 // insideColumns are the columns named so that hold a member's words or the server's own.
 var insideColumns = map[string]string{
-	"automation_versions.message":    "what a member wrote about their version",
-	"ci_test_runs.results":           "one letter per run",
-	"collab_updates.payload":         "a member's edits, as bytes no tool answers",
-	"integration_deliveries.payload": "an event sent to an integration, which no tool answers",
-	"mcp_servers.last_error":         "the server's own words for why a check failed",
-	"messages.diff_line":             "the line of a diff a member's comment is on, quoted with their comment",
-	"outbox.payload":                 "events, of which automation_list answers a subject (automation_dry_run_integration_test.go plants one)",
-	"pipeline_runs.log":              "the steps the server took and members' notes",
-	"pipeline_runs.reason":           "one of the server's own words",
-	"play_breakers.reason":           "one of the server's own words",
-	"play_queue.reason":              "one of the server's own words",
-	"play_trails.failure_reason":     "one of the server's own words",
-	"secret_findings.dismiss_reason": "a member's",
-	"secret_scans.skip_reason":       "the server's own words",
-	"status_page_notes.summary":      "a member's",
-	"ticket_evidence.summary":        "a tester's, a member or their agent",
-	"tool_approvals.reason":          "the server's own words for why it asks",
+	"automation_versions.message":       "what a member wrote about their version",
+	"ci_test_runs.results":              "one letter per run",
+	"collab_updates.payload":            "a member's edits, as bytes no tool answers",
+	"integration_deliveries.payload":    "an event sent to an integration, which no tool answers",
+	"mcp_servers.last_error":            "the server's own words for why a check failed",
+	"messages.diff_line":                "the line of a diff a member's comment is on, quoted with their comment",
+	"outbox.payload":                    "events, of which automation_list answers a subject (automation_dry_run_integration_test.go plants one)",
+	"pipeline_runs.log":                 "the steps the server took and members' notes",
+	"pipeline_runs.reason":              "one of the server's own words",
+	"play_breakers.reason":              "one of the server's own words",
+	"play_queue.reason":                 "one of the server's own words",
+	"play_trails.failure_reason":        "one of the server's own words",
+	"secret_findings.dismiss_reason":    "a member's",
+	"secret_scans.skip_reason":          "the server's own words",
+	"stack_database_dumps.bucket_error": "the server's own words",
+	"stack_database_dumps.error":        "the server's own words, and the runner's",
+	"stack_database_restores.error":     "the server's own words, and the runner's",
+	"status_page_notes.summary":         "a member's",
+	"ticket_evidence.summary":           "a tester's, a member or their agent",
+	"tool_approvals.reason":             "the server's own words for why it asks",
 }
 
 // plant writes marked text into every outside column, and makes each row one a tool shows.
@@ -117,6 +122,9 @@ func (g *tableGrower) plant() {
 	g.exec(`UPDATE services SET container_name = 'web-1'`)
 	g.exec(`UPDATE stacks SET derived_from = 'its-base' WHERE id = ?`, g.key("stacks"))
 	g.exec(`UPDATE stack_sleep SET stack_id = ?, asleep_at = unixepoch()`, g.key("stacks"))
+	g.exec(`UPDATE stack_databases SET engine = 'postgres'`)
+	g.exec(`UPDATE deploys SET target = (SELECT name FROM machines WHERE id = ?)`, g.key("machines"))
+	g.exec(`UPDATE stacks SET machine = (SELECT name FROM machines WHERE id = ?) WHERE id = ?`, g.key("machines"), g.key("stacks"))
 	g.exec(`UPDATE stack_syncs SET project_id = ?, enabled = 0`, pGeneral)
 	g.exec(`UPDATE stack_crash_tickets SET subject = (SELECT service FROM service_outages LIMIT 1)`)
 	g.exec(`UPDATE ci_reports SET (repository, branch) = (SELECT lower(branch_owner || '/' || branch_repo), branch_name FROM ticket_branch_links LIMIT 1)`)
@@ -145,6 +153,7 @@ var outsideCalls = [][2]string{
 	{"stack_get", `{"id":"{stacks}","logs":{"service":"web"}}`},
 	{"stack_get", `{"id":"{stacks}","job_runs":{}}`},
 	{"stack_get", `{"id":"{stacks}","job_runs":{"run_id":"{stack_job_runs}"}}`},
+	{"stack_update", `{"id":"{stacks}","database":{"keep":8}}`},
 	{"stack_sync", `{"project_id":"project-general"}`},
 	{"import_run", `{"id":"{imports}"}`},
 	{"computer_list", `{"id":"{pairing_computers}","commands":{"job_id":"{runner_shell_jobs}"}}`},

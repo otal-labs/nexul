@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/automations"
@@ -134,6 +135,34 @@ func (r stackJobRunner) RunInContainer(ctx context.Context, in shelljob.Containe
 
 func (r stackJobRunner) StopRun(ctx context.Context, runID string) error {
 	return r.handler.CancelShell(ctx, runID)
+}
+
+// databaseRunner adapts the runner WS handler to deploy's DatabaseRunner seam (ADR 0017).
+type databaseRunner struct{ handler *runner.Handler }
+
+func (r databaseRunner) Online(machine string) bool { return r.handler.MachineOnline(machine) }
+
+func (r databaseRunner) Work(ctx context.Context, w deploy.DatabaseWork) (deploy.DatabaseAnswer, error) {
+	f, err := r.handler.WorkOnDatabase(ctx, runner.DumpWork{
+		Machine: w.Machine, Slug: w.Slug, Container: w.Container, Script: w.Script, Timeout: w.Timeout,
+		Dump: runner.Dump{Action: w.Do, File: w.File, Marker: w.Marker, SHA256: w.SHA256},
+	})
+	if errors.Is(err, runner.ErrDumpOutcomeUnknown) {
+		return deploy.DatabaseAnswer{}, deploy.ErrDatabaseWorkUnknown
+	}
+	if err != nil {
+		return deploy.DatabaseAnswer{}, err
+	}
+	return deploy.DatabaseAnswer{Error: f.Error, ExitCode: f.ExitCode, Size: f.Dump.Size, SHA256: f.Dump.SHA256, Tables: f.Dump.Tables, Says: f.Dump.Says,
+		Data: f.Dump.Data, Prints: f.Dump.Prints, NeverStarted: f.Dump.NeverStarted}, nil
+}
+
+func (r databaseRunner) Open(ctx context.Context, machine, slug, file string) (io.ReadCloser, int64, error) {
+	return r.handler.OpenDump(ctx, machine, slug, file)
+}
+
+func (r databaseRunner) Put(ctx context.Context, machine, slug, file, sum string, size int64, from io.Reader) error {
+	return r.handler.PutDump(ctx, machine, slug, file, sum, size, from)
 }
 
 // stackSleeper adapts the runner WS handler to deploy's StackSleeper seam (ADR 0017).

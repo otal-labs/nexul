@@ -125,6 +125,8 @@ type Service struct {
 	machineOnline func(machine string) bool
 	// logins asks for a sign-in in front of branch copies (ADR 0422).
 	logins *previewLogins
+	// databases backs up and restores the databases of template stacks (ADR 0505).
+	databases *databaseWiring
 	// sleeps stops idle branch copies and wakes them (ADR 0420).
 	sleeps *sleepWiring
 	// unanswered and settleFrom are the scheduler's own: the uptime checks nothing answered since episodes were last
@@ -387,7 +389,7 @@ func (s *Service) start(ctx context.Context, req DeployRequest, retryOf string) 
 	if err := req.validateSource(stack); err != nil {
 		return nil, fmt.Errorf("deploy %s: %w", stack.Name, err)
 	}
-	if err := s.requireDeployTo(ctx, stack); err != nil {
+	if err := errors.Join(s.requireDeployTo(ctx, stack), s.requireNoRestore(stack)); err != nil {
 		return nil, fmt.Errorf("deploy %s: %w", stack.Name, err)
 	}
 	if err := s.checkNotTestsRepo(ctx, stack); err != nil {

@@ -1061,6 +1061,11 @@ the instance saw it, that another instance wrote, or that dates from before a re
 restorable, never deleted by retention. A
 **snapshot** is the local copy in `data/backups/` taken before a migration; the database a restore replaced sits
 beside them as `before-restore-<time>.db` and is not one.
+
+**Database backup**:
+A dump of the database in a stack made from the PostgreSQL or MariaDB template, made nightly or by Back up now by the
+database's own tool in its container (ADR 0505). It is a file on the stack's machine, and an object in the instance's
+backup bucket when there is one. A **restore** of it swaps databases on that machine and touches nothing of the instance's.
 _Avoid_: Dump, export, archive
 
 **Restore**:

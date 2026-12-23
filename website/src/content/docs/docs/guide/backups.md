@@ -7,7 +7,7 @@ sidebar:
 
 Everything an instance holds (docs, tickets, chat, attachments, settings) lives in one database file. A **backup** is a checked copy of that file in a bucket you own, taken every night. Backups are off until you switch them on.
 
-Stack volumes and the databases your own stacks run are not part of it.
+Stack volumes and the databases your own stacks run are not part of it. A PostgreSQL or MariaDB made from a template has [backups of its own](/docs/guide/databases/), which are copied to the same bucket once one is set.
 
 ## What you need
 

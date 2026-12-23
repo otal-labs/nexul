@@ -1118,7 +1118,7 @@ func (h *Handler) dispatchFrame(ctx context.Context, c *runnerConn, f Frame) err
 		c.clearJob(f.ID)
 		h.wake(c)
 		return err
-	case FrameDiscoverResult, FrameLogsChunk, FrameLogsEnd, FrameHarnessDialRefused, FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameStackSleepResult, FrameImageBuilt, FrameRunRulesResult, FrameShellOutput, FrameShellResult:
+	case FrameDiscoverResult, FrameLogsChunk, FrameLogsEnd, FrameHarnessDialRefused, FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameStackSleepResult, FrameImageBuilt, FrameRunRulesResult, FrameDatabaseDumpResult, FrameShellOutput, FrameShellResult:
 		h.deliverReply(c, f)
 		return nil
 	case FrameImageRequest:
@@ -1268,7 +1268,7 @@ func (h *Handler) deliverReply(c *runnerConn, f Frame) {
 		h.deliverLogs(f)
 	case FrameHarnessDialRefused:
 		h.deliverRefusal(c, f)
-	case FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameStackSleepResult, FrameImageBuilt, FrameRunRulesResult:
+	case FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameStackSleepResult, FrameImageBuilt, FrameRunRulesResult, FrameDatabaseDumpResult:
 		h.deliverAnswer(c, f)
 	case FrameShellOutput, FrameShellResult:
 		h.deliverShell(c, f)

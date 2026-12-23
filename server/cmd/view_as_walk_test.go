@@ -213,6 +213,7 @@ func (v plantedView) seedForWalk(t *testing.T) {
 		{"auto_play_sweeps", map[string]any{"id": "sweep-1", "workspace_id": wsDefault, "auto_play_id": "auto-1", "play_id": v.play, "play_label": "Fix", "fired_at": now, "finished_at": now, "counts": "{}"}},
 		{"service_outages", map[string]any{"id": "outage-1", "stack_id": v.f.stack, "service": "web", "container": "web-1", "started_at": now}},
 		{"stack_job_runs", map[string]any{"id": "job-run-1", "stack_id": v.f.stack, "job_id": "stack-job-1", "job_name": "Nightly", "service": "web", "status": "succeeded", "started_at": now, "ended_at": now}},
+		{"stack_databases", map[string]any{"stack_id": v.f.stack, "engine": "postgres", "service": "web", "keep": 7, "updated_at": now}},
 		{"on_call_rotations", map[string]any{"project_id": pGeneral, "role_id": "role-reader"}},
 		// The ticket with the viewed person's own runs is a piece of this goal, whose answer names them.
 		{"goal_runs", map[string]any{"goal_id": goal.ID, "play_id": v.play, "max_parallel": 2, "approved_by": uOwner}},
@@ -404,6 +405,7 @@ var asksOutside = map[string]string{
 var unwalked = map[string]string{
 	"/api/projects/{id}/new-services/accounts":               "refused in a view: it reads the person's own GitHub",
 	"/api/projects/{id}/new-services/{new_service_id}":       "not found in a view: it is its person's alone",
+	"/api/stacks/{id}/database/connection":                   "refused in a view: it holds the database's password",
 	"/api/projects/{id}/stack-sync/plan":                     "the project compares no file, and one is read with a token the git host here does not know; TestStackSync asks it",
 	"/api/attachments/{id}/trace":                            "needs a Playwright trace; a file's own read is walked",
 	"/api/automation-hosts/self/assignments":                 "takes an automations host's credential, never a session",

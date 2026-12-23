@@ -366,6 +366,8 @@ func refusal(f Frame) (Frame, bool) {
 		return Frame{Type: FrameStackSleepResult, ID: f.ID, Error: reason}, true
 	case FrameImageBuild:
 		return Frame{Type: FrameImageBuilt, ID: f.ID, Error: reason}, true
+	case FrameDatabaseDump:
+		return Frame{Type: FrameDatabaseDumpResult, ID: f.ID, Error: reason}, true
 	case FrameContainerRun:
 		return Frame{Type: FrameShellResult, ID: f.ID, Status: ShellStatusRefused, Error: reason}, true
 	case FrameContainerTerminal:

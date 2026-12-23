@@ -6,27 +6,28 @@ import { TabUnderline } from "@/components/ActiveIndicator";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
 
-const STACK_TABS = ["overview", "deploys", "jobs", "logs", "errors", "settings"] as const;
+const STACK_TABS = ["overview", "deploys", "jobs", "database", "logs", "errors", "settings"] as const;
 
 export type StackTab = (typeof STACK_TABS)[number];
 
-const tabLabels: Record<StackTab, string> = { overview: "Overview", deploys: "Deploys", jobs: "Jobs", logs: "Logs", errors: "Errors", settings: "Settings" };
+const tabLabels: Record<StackTab, string> = { overview: "Overview", deploys: "Deploys", jobs: "Jobs", database: "Database", logs: "Logs", errors: "Errors", settings: "Settings" };
 
 interface StackTabsProps {
   stackId: string;
   active: StackTab;
   // Container logs and app errors carry secrets, so they are read with stacks:logs rather than the stack's own bit.
   showLogs: boolean;
+  showDatabase: boolean;
   deployCount: number | undefined;
   // The open tab's one control (the deploy list's filter), right-aligned on the tab row so the tab needs no title of its own.
   trailing?: ReactNode;
 }
 
 // The daily views first, configuration last; each tab is a path segment so a link can land on it.
-export const StackTabs = ({ stackId, active, showLogs, deployCount, trailing }: StackTabsProps) => {
+export const StackTabs = ({ stackId, active, showLogs, showDatabase, deployCount, trailing }: StackTabsProps) => {
   const navigate = useNavigate();
   const wsPath = useWorkspacePath();
-  const tabs = STACK_TABS.filter((tab) => (tab !== "logs" && tab !== "errors") || showLogs);
+  const tabs = STACK_TABS.filter((tab) => (showLogs || (tab !== "logs" && tab !== "errors")) && (showDatabase || tab !== "database"));
   return (
     <Tabs value={active} onValueChange={(tab) => navigate(wsPath(`/stacks/${stackId}${tab === "overview" ? "" : `/${tab}`}`))}>
       <div className="relative">

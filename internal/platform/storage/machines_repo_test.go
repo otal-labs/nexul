@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/dns"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/runner"
 )
@@ -92,6 +93,7 @@ var machineNameColumns = []string{
 	"dns_gateways.machine",
 	"pending_stack_teardowns.machine",
 	"runner_enrollment_codes.machine",
+	"stack_database_dumps.machine",
 	"stacks.build_machine",
 	"stacks.containers_machine",
 	"stacks.machine",
@@ -135,6 +137,10 @@ func TestMachinesRepo_Rename_CarriesEveryReferenceAlong(t *testing.T) {
 	require.NoError(t, s.AutomationHosts.EnrollHost(ctx, "h-host", &automations.Host{ID: "ah-1", Name: "jobs", Machine: "prod", LastSeen: now, CreatedAt: now}, "cred", now))
 
 	require.NoError(t, s.Deploys.Create(ctx, &deploy.Deploy{ID: "d-1", StackID: "svc-1", ServiceID: "svc-1", Service: "api", Target: "prod", Status: deploy.StatusHealthy, CreatedAt: now, UpdatedAt: now}))
+	dumped := deploy.Dump{ID: "d-1", StackID: stack.ID, Engine: "postgres", Machine: "prod", Slug: "api", File: "a.sql.gz", Origin: deploy.DumpManual, Status: deploy.DumpSucceeded, StartedAt: now}
+	require.NoError(t, s.StackDatabases.ChangeSettings(ctx, deploy.DatabaseSettings{StackID: stack.ID, Keep: 7}, func(*deploy.DatabaseSettings) (*deploy.Dump, []eventbus.OutboxEvent, error) {
+		return &dumped, nil, nil
+	}))
 
 	require.NoError(t, s.Machines.Update(ctx, "m-1", runner.MachinePatch{Name: "prod-primary"}))
 
