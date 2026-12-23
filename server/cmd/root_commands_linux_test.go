@@ -37,8 +37,9 @@ func TestRootCommands_InAFolderTheServerOwns_ReachOnlyWhatItsUserCan(t *testing.
 	asNamespaceRoot := func(name string, args ...string) *exec.Cmd {
 		return exec.Command("unshare", append([]string{"--map-auto", "--map-root-user", name}, args...)...)
 	}
-	if out, err := asNamespaceRoot("true").CombinedOutput(); err != nil {
-		t.Skipf("this machine has no user namespaces with more than one user: %s", out)
+	// Ubuntu makes the namespace and then refuses its root everything, so the probe gives a file away.
+	if out, err := asNamespaceRoot("chown", "1000", t.TempDir()).CombinedOutput(); err != nil {
+		t.Skipf("this machine has no user namespaces whose root may give a file away: %s", out)
 	}
 	db := filepath.Join(t.TempDir(), "nexul.db")
 	migrated.Copy(t, db)

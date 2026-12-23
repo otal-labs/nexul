@@ -177,7 +177,9 @@ func TestGitAuth_KeepsAConnectedHostsTokenInAFileForThatAddressAlone(t *testing.
 	assert.NotContains(t, strings.Join(args, " "), "tok-bot")
 	assert.NotContains(t, strings.Join(args, " "), basicAuthHeader("tok-bot"))
 	ask := func(key, address string) string {
-		out, err := exec.Command("git", append(slices.Clone(args), "config", "--get-urlmatch", key, address)...).Output()
+		cmd := exec.Command("git", append(slices.Clone(args), "config", "--get-urlmatch", key, address)...)
+		cmd.Dir = t.TempDir() // the checkout these tests run in may have a token of its own in its config
+		out, err := cmd.Output()
 		if err != nil {
 			return ""
 		}

@@ -72,7 +72,9 @@ NORACE='^github.com/otal-labs/nexul/internal/platform/storage$'
 # Packages whose few tests are each slow, split into more processes than their test count gives (package=processes).
 SPLIT_MORE='internal/backups=8'
 # A test process over this many seconds fails the run: split its package further, or speed its slowest test up.
-BUDGET=${CI_GO_PROCESS_BUDGET:-240}
+small_machine() { [ -r /proc/meminfo ] && [ "$(awk '/^MemTotal/ { print int($2 / 1048576) }' /proc/meminfo)" -lt 32 ]; }
+# A small machine's few cores take about twice as long over the same tests.
+BUDGET=${CI_GO_PROCESS_BUDGET:-$(small_machine && echo 600 || echo 240)}
 
 run_unit() { # run_unit <weight> <binary> <package dir> <name> [<shard> <of>]: one test process, its profile and log in .ci/cover/
   local bin=$2 dir=$3 name=$4 shard=${5:-} of=${6:-} run=() start=$SECONDS rc=0
@@ -302,7 +304,6 @@ go_deadcode() { # every function is reachable from a main or a test; one only te
 }
 
 # Side by side these steps take over 16 GB, a GitHub runner's all: a machine with less than 32 runs them in three rounds.
-small_machine() { [ -r /proc/meminfo ] && [ "$(awk '/^MemTotal/ { print int($2 / 1048576) }' /proc/meminfo)" -lt 32 ]; }
 job_go() {
   local rc=0
   step go-sqlc-vet go tool sqlc vet
