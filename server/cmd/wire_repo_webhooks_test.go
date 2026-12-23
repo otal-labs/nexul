@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/gitprovider"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -207,12 +208,12 @@ type fakeProjectRepos struct {
 	calls  *[]string
 }
 
-func (f fakeProjectRepos) AddRepo(context.Context, string, workspace.RepoRef) error {
+func (f fakeProjectRepos) AddRepo(context.Context, string, workspace.RepoRef, ...eventbus.OutboxEvent) error {
 	*f.calls = append(*f.calls, "attach")
 	return f.addErr
 }
 
-func (f fakeProjectRepos) RemoveRepo(context.Context, string, string) error {
+func (f fakeProjectRepos) RemoveRepo(context.Context, string, string, ...eventbus.OutboxEvent) error {
 	*f.calls = append(*f.calls, "detach")
 	return nil
 }

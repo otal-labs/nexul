@@ -105,6 +105,8 @@ const followSetup = (client: QueryClient, payload: SetupChangedPayload) => {
 interface ProjectUpdatedPayload extends Pick<Project, "name" | "icon" | "prefix" | "updated_at"> {
   project_id: string;
   workspace_id: string;
+  // A repository was attached or removed, or where the tests live changed.
+  repositories?: boolean;
 }
 
 const projectRenamed = (client: QueryClient, { project_id, workspace_id, name, icon, prefix, updated_at }: ProjectUpdatedPayload) => {
@@ -243,7 +245,10 @@ export const projectFollower: LiveFollower = {
   // The frame names no project, since members who could not open it hear of it too; an open page finds out by reading.
   "project.deleted": (place: WorkspacePlace, live) =>
     Promise.all([projectsMoved(place, live), refetchHolding(live.client, [getProjectKey], (project: Project) => project.workspace_id === place.workspace_id)]),
-  "project.updated": (payload: ProjectUpdatedPayload, { client }) => projectRenamed(client, payload),
+  "project.updated": (payload: ProjectUpdatedPayload, { client }) => {
+    projectRenamed(client, payload);
+    return payload.repositories && Promise.all([getProjectReposKey, getProjectKey, getProjectImpactKey].map((key) => client.invalidateQueries({ queryKey: [key, payload.project_id], exact: true })));
+  },
   ...followEach(["ticket.updated", "ticket.status_changed", "ticket.category_changed", "ticket.labels_changed", "ticket.merged", "ticket.unmerged"], ticketCountsChanged),
   ...followEach(["ticket.created", "ticket.project_changed", "ticket.deleted"], sizeAndCountsChanged),
   ...followEach(["doc.created", "doc.moved", "doc.trashed", "doc.restored", "doc.deleted", "service.created", "service.deleted"], projectSizeChanged),

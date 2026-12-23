@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/gitprovider/gitea"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/githubapp"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/repohost"
@@ -235,7 +236,7 @@ func (p hookedProjects) hostRepo(ctx context.Context, projectID string, r worksp
 	return p.scope.repos.HostRepo(ctx, project.WorkspaceID, r.Owner, r.Name)
 }
 
-func (p hookedProjects) AddRepo(ctx context.Context, projectID string, r workspace.RepoRef) error {
+func (p hookedProjects) AddRepo(ctx context.Context, projectID string, r workspace.RepoRef, events ...eventbus.OutboxEvent) error {
 	if repohost.ConnectorOf(r.Owner) == repohost.Connector {
 		found, err := p.hostRepo(ctx, projectID, r)
 		if err != nil {
@@ -256,7 +257,7 @@ func (p hookedProjects) AddRepo(ctx context.Context, projectID string, r workspa
 	if r.ConnectorID == githubConnectorID && r.GitHubID == 0 {
 		r.GitHubID = p.hooks.repoID(ctx, r.Owner, r.Name)
 	}
-	if err := p.Repo.AddRepo(ctx, projectID, r); err != nil {
+	if err := p.Repo.AddRepo(ctx, projectID, r, events...); err != nil {
 		return err
 	}
 	p.hooks.track(ctx, r.Owner, r.Name, logging.FromCtx(ctx))
@@ -264,9 +265,9 @@ func (p hookedProjects) AddRepo(ctx context.Context, projectID string, r workspa
 }
 
 // RemoveRepo deletes the webhook first, while the attachment still resolves which connector reaches the repo.
-func (p hookedProjects) RemoveRepo(ctx context.Context, owner, name string) error {
+func (p hookedProjects) RemoveRepo(ctx context.Context, owner, name string, events ...eventbus.OutboxEvent) error {
 	if err := p.hooks.remove(ctx, owner, name); err != nil {
 		logging.FromCtx(ctx).Warn("repo webhooks: remove failed", "repo", owner+"/"+name, "error", err)
 	}
-	return p.Repo.RemoveRepo(ctx, owner, name)
+	return p.Repo.RemoveRepo(ctx, owner, name, events...)
 }

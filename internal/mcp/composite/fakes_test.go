@@ -815,12 +815,12 @@ func (r projectRepo) CountTicketUsage(context.Context, string) (workspace.Ticket
 	return r.w.usage, nil
 }
 
-func (r projectRepo) AddRepo(_ context.Context, projectID string, ref workspace.RepoRef) error {
+func (r projectRepo) AddRepo(_ context.Context, projectID string, ref workspace.RepoRef, _ ...eventbus.OutboxEvent) error {
 	r.w.repos[projectID] = append(r.w.repos[projectID], ref)
 	return nil
 }
 
-func (r projectRepo) RemoveRepo(_ context.Context, owner, name string) error {
+func (r projectRepo) RemoveRepo(_ context.Context, owner, name string, _ ...eventbus.OutboxEvent) error {
 	for id, refs := range r.w.repos {
 		r.w.repos[id] = slices.DeleteFunc(refs, func(ref workspace.RepoRef) bool { return ref.Owner == owner && ref.Name == name })
 	}

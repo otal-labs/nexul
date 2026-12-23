@@ -20,7 +20,7 @@ import { useFetchMemories, useFetchMemoriesByProject, useFetchMemory, memoryHist
 import { useFetchInbox, useFetchUnreadByWorkspace, useFetchUnreadCount } from "@/hooks/NotificationHooks";
 import { useFetchProjectPeople, useFetchWorkspacePeople } from "@/hooks/PeopleHooks";
 import { useFetchApplicablePlays, useFetchWorkspacePlays } from "@/hooks/PlayHooks";
-import { useFetchProject, useFetchProjectTicketCounts, useFetchWorkspaceProjects } from "@/hooks/ProjectHooks";
+import { useFetchProject, useFetchProjectRepos, useFetchProjectTicketCounts, useFetchWorkspaceProjects } from "@/hooks/ProjectHooks";
 import { useFetchWorkspaceRoles } from "@/hooks/RoleHooks";
 import { useRunnerQueue, useRunners } from "@/hooks/RunnerHooks";
 import { useSearchRepositories } from "@/hooks/RepositoryHooks";
@@ -543,6 +543,19 @@ describe("requests a live frame sends", () => {
       respond,
     );
     expect(await requestsAfter("workspace.member.added", { user_id: "u-3", workspace_id: "ws-2" })).toEqual(["/api/team"]);
+  });
+
+  it("rereads an open project's repositories when somebody else changes them", async () => {
+    const { requestsAfter } = await mountLive(
+      view(() => {
+        useFetchProject("p-1");
+        useFetchProjectRepos("p-1");
+        useFetchProjectRepos("p-2");
+      }),
+      respond,
+    );
+    const updated = { project_id: "p-1", workspace_id: "ws-1", name: "Core", icon: "", prefix: "CORE", updated_at: "", repositories: true };
+    expect((await requestsAfter("project.updated", updated)).sort()).toEqual(["/api/projects/p-1", "/api/projects/p-1/repos"]);
   });
 
   it("shows a label, and a project's new name, without a request, and rereads the categories of a reordered project", async () => {

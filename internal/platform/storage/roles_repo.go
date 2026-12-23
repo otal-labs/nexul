@@ -22,7 +22,7 @@ type RolesRepo struct {
 	q  *sqlcgen.Queries
 }
 
-func (r *RolesRepo) Create(ctx context.Context, role *roles.Role) error {
+func (r *RolesRepo) Create(ctx context.Context, role *roles.Role, events ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).CreateRole(ctx, sqlcgen.CreateRoleParams{
 			ID: role.ID, WorkspaceID: role.WorkspaceID, Name: role.Name, Description: role.Description,
@@ -32,7 +32,7 @@ func (r *RolesRepo) Create(ctx context.Context, role *roles.Role) error {
 		if err != nil {
 			return fmt.Errorf("insert role %s: %w", role.ID, classifyWriteErr(err))
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, events)
 	})
 }
 

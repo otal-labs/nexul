@@ -286,7 +286,7 @@ func (f *fakeRepo) CountTicketUsage(context.Context, string) (TicketUsage, error
 	return TicketUsage{ByStatus: map[string]int{}, ByCategory: map[string]int{}, DoneByCategory: map[string]int{}, ByType: map[string]int{}, ByLabel: map[string]int{}}, nil
 }
 
-func (f *fakeRepo) AddRepo(_ context.Context, projectID string, r RepoRef) error {
+func (f *fakeRepo) AddRepo(_ context.Context, projectID string, r RepoRef, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.repoErr != nil {
@@ -306,7 +306,7 @@ func (f *fakeRepo) AddRepo(_ context.Context, projectID string, r RepoRef) error
 	return nil
 }
 
-func (f *fakeRepo) RemoveRepo(_ context.Context, owner, name string) error {
+func (f *fakeRepo) RemoveRepo(_ context.Context, owner, name string, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.repoErr != nil {

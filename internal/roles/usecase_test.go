@@ -34,7 +34,7 @@ func newFakeRepo() *fakeRepo {
 	return &fakeRepo{byID: map[string]*Role{}}
 }
 
-func (f *fakeRepo) Create(_ context.Context, r *Role) error {
+func (f *fakeRepo) Create(_ context.Context, r *Role, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.createErr != nil {
