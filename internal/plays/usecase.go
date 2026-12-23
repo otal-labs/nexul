@@ -109,7 +109,7 @@ const UpdateDocKey = "update-doc"
 // Service is the plays use-case layer: workspace-scoped play definitions (ADR 0055).
 type Service struct {
 	repo Repo
-	// changing has a play's changes made one after the other.
+	// changing has a play's changes, and an auto play's, made one after the other.
 	changing turns.Turns
 	perm     PermissionGate
 	instance InstanceTemplates

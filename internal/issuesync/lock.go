@@ -52,6 +52,11 @@ func issueKey(owner, repo string, number int) string {
 	return fmt.Sprintf("issue %s/%s#%d", strings.ToLower(owner), strings.ToLower(repo), number)
 }
 
+// syncKey names the lock a repository's sync settings change under.
+func syncKey(owner, repo string) string {
+	return "sync " + strings.ToLower(owner) + "/" + strings.ToLower(repo)
+}
+
 // ticketKey names the lock of a ticket being made into an issue, which has no number to lock yet.
 func ticketKey(ticketID string) string { return "ticket " + ticketID }
 

@@ -178,6 +178,7 @@ func (s *Service) Set(ctx context.Context, projectID string, c Change) (Sync, er
 	if _, host := repohost.Split(c.Owner); host != "" {
 		return Sync{}, fmt.Errorf("%w: issues sync from GitHub only, and this repository is on %s", apperrs.ErrInvalid, host)
 	}
+	defer s.locks.lock(syncKey(c.Owner, c.Repo))()
 	current, err := s.d.Repo.GetSync(ctx, c.Owner, c.Repo)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		current, err = Sync{Owner: c.Owner, Repo: c.Repo, Label: DefaultLabel, Mode: ModeLabel}, nil

@@ -924,9 +924,7 @@ func (u projectUpdate) updateStatus(ctx context.Context, in statusUpdateIn) erro
 		return err
 	}
 	if in.Name != nil || in.Stage != nil || in.Icon != nil {
-		stage := workspace.StatusKind(valueOr(in.Stage, string(current.Kind)))
-		icon := workspace.StatusIcon(valueOr(in.Icon, string(current.Icon)))
-		if _, err := u.w.RenameStatus(ctx, in.ID, valueOr(in.Name, current.Name), stage, icon); err != nil {
+		if _, err := u.w.UpdateStatus(ctx, in.ID, in.Name, (*workspace.StatusKind)(in.Stage), (*workspace.StatusIcon)(in.Icon)); err != nil {
 			return err
 		}
 	}

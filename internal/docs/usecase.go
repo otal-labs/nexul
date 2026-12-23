@@ -20,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // AccessChecker is the slice of access docs consumes, defined consumer-side so docs never imports it (ADR 0017).
@@ -75,6 +76,8 @@ type Service struct {
 	searches chan struct{}
 	texts    *pageTexts
 	now      func() time.Time
+	// changingFolders has a folder's name, place and review changed one after the other.
+	changingFolders turns.Turns
 }
 
 // NewService wires the docs use-cases over the given repo, access checker, and attachment copier (for Clone).

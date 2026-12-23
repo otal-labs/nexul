@@ -21,6 +21,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/mail"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/redact"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // Config wires the email use-cases.
@@ -46,6 +47,8 @@ type Service struct {
 	channels Channels
 	// receiving holds the mails being filed now, by the hash of their text, each with a channel that closes when it ends.
 	receiving sync.Map
+	// changing has the server's settings, and a person's own mail, changed one change after the other.
+	changing turns.Turns
 }
 
 // NewService wires the email use-cases.
@@ -114,6 +117,7 @@ func (s *Service) Update(own identity.OwnDevice, p Patch) (Settings, error) {
 	if err := s.require(ctx, permissions.ConnectorsWrite); err != nil {
 		return Settings{}, err
 	}
+	defer s.changing.Take("settings")()
 	actor, _ := identity.ActorFromCtx(ctx)
 	if p.Remove {
 		if err := s.cfg.Connector.Remove(ctx); err != nil {
@@ -289,6 +293,7 @@ func (s *Service) SetPreference(ctx context.Context, userID string, patch Prefer
 	if userID == "" {
 		return Preference{}, fmt.Errorf("%w: sign in first", apperrs.ErrUnauthorized)
 	}
+	defer s.changing.Take("preference " + userID)()
 	now := s.cfg.Now().UTC()
 	cur, err := s.cfg.Repo.Preference(ctx, userID)
 	if errors.Is(err, apperrs.ErrNotFound) {
