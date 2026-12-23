@@ -7,6 +7,7 @@ import { PLAY_STAGE_LABELS, PLAY_STAGES, PLAY_TOOLSET_HINTS, type PlayToolset } 
 
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { TextBehindNotice } from "@/components/TextBehindNotice";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ActionButton } from "@/components/action/ActionButton";
@@ -95,6 +96,8 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
   const repository = watch("repository");
   const toolset = watch("toolset");
   const excluded = watch("excluded_project_ids");
+  const opened = formState.defaultValues?.instructions;
+  const instructionsBehind = !!formState.dirtyFields.instructions && play.instructions !== opened && play.instructions !== watch("instructions");
 
   const save = form.handleSubmit(async (data) => {
     // The route replaces the whole play, so what this person left alone goes as it is now, not as it was on opening.
@@ -130,6 +133,7 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
       </ComposerSection>
       <ComposerSection title="Instructions">
         <Textarea aria-label="Instructions" rows={8} placeholder="What the Agent should do on this run" className="technical max-h-52 overflow-y-auto" {...register("instructions")} />
+        {instructionsBehind && <TextBehindNotice onLoadTheirs={() => form.resetField("instructions", { defaultValue: play.instructions })} />}
       </ComposerSection>
       {play.type === "ticket" && <PlayCasesSection play={play} />}
       <ComposerSection title="Inputs">
