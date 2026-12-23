@@ -7,6 +7,18 @@ export interface DeployPage<D> {
   rollback_to?: D | null;
   // Why the server refuses to go back though there is a version to go back to.
   rollback_refused?: string;
+  // The push the stack deploys next by itself; null when none waits.
+  waiting_push?: WaitingPush | null;
+}
+
+export interface WaitingPush {
+  commit: string;
+  branch: string;
+  since: string;
+  waits_for: "deploy" | "runner" | "start";
+  deploy_id?: string;
+  // The secrets manager no runner on the stack's machine reads, for "runner".
+  manager?: string;
 }
 
 // A screen of rows; the newest are the ones read after a deploy.

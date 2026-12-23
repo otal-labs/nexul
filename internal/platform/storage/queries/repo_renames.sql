@@ -76,3 +76,10 @@ WHERE repository = lower(CAST(sqlc.arg(old_owner) AS TEXT) || '/' || CAST(sqlc.a
 -- name: RenameDeploysRepo :exec
 UPDATE deploys SET repository = CAST(sqlc.arg(new_owner) AS TEXT) || '/' || CAST(sqlc.arg(new_name) AS TEXT)
 WHERE lower(repository) = lower(CAST(sqlc.arg(old_owner) AS TEXT) || '/' || CAST(sqlc.arg(old_name) AS TEXT));
+
+-- name: RenameWaitingPushesRepo :exec
+-- A push that waits is matched with its rule by the repository in its name, push:owner/repo@branch.
+UPDATE waiting_pushes SET rule_name = 'push:' || CAST(sqlc.arg(new_owner) AS TEXT) || '/' || CAST(sqlc.arg(new_name) AS TEXT) || '@' ||
+  substr(rule_name, length('push:' || CAST(sqlc.arg(old_owner) AS TEXT) || '/' || CAST(sqlc.arg(old_name) AS TEXT) || '@') + 1)
+WHERE lower(substr(rule_name, 1, length('push:' || CAST(sqlc.arg(old_owner) AS TEXT) || '/' || CAST(sqlc.arg(old_name) AS TEXT) || '@')))
+  = lower('push:' || CAST(sqlc.arg(old_owner) AS TEXT) || '/' || CAST(sqlc.arg(old_name) AS TEXT) || '@');

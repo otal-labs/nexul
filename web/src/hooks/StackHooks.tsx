@@ -360,6 +360,8 @@ export const stackFollower: LiveFollower = {
   ...followEach(["service.secrets_changed", "stack.error_rate_crossed", "stack.error_rate_recovered"], ({ stack_id }: { stack_id: string }, { client }) =>
     client.invalidateQueries({ queryKey: [getStackKey, stack_id] }),
   ),
+  // The deploys' read says which push waits and for what; a deploy's own frames refetch it when what it waits for ends.
+  "stack.waiting_push_changed": ({ stack_id }: { stack_id: string }, { client }) => client.invalidateQueries({ queryKey: [getStackDeploysKey, stack_id], exact: true }),
   // The stack's own read says whether its machine's runner is connected.
   ...followEach(["runner.connected", "runner.disconnected"], (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getStackKey] })),
   // These a catalog row shows or is scored on too.

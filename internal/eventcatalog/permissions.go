@@ -29,7 +29,7 @@ var permissionTopics = map[permissions.Action][]string{
 	},
 	permissions.DeploysRead: {
 		"deploy.build_completed", "deploy.build_progress", "deploy.build_started", "deploy.cancel_requested", "deploy.deploy_progress", "deploy.log",
-		"deploy.requested", "deploy.retried", "deploy.status_changed", "deploy.updated",
+		"deploy.requested", "deploy.retried", "deploy.status_changed", "deploy.updated", "stack.waiting_push_changed",
 	},
 	permissions.StacksRead: {
 		"instance.checks_paused", "instance.checks_resumed",

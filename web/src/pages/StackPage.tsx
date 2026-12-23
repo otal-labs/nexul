@@ -22,6 +22,7 @@ import { StackLogsSection } from "@/components/stack/StackLogsSection";
 import { StackHeaderSection } from "@/components/stack/StackHeaderSection";
 import { StackLiveHero } from "@/components/stack/StackLiveHero";
 import { DEFAULT_STACK_SECTION, isStackSection, StackNav, type StackSection } from "@/components/stack/StackNav";
+import { StackWaitingPushNotice } from "@/components/stack/StackWaitingPushNotice";
 import { StackTabs, type StackTab } from "@/components/stack/StackTabs";
 import { SettingsShell } from "@/components/settings/SettingsShell";
 import { useAreaAccess, useHasInstancePermission } from "@/hooks/AccessHooks";
@@ -78,6 +79,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
         <div className="space-y-6">
           <StackHeaderSection stack={stack} rollbackTo={deploys?.rollback_to ?? undefined} rollbackRefused={deploys?.rollback_refused} image={image} />
           <StackSecretsChangedNotice stack={stack} image={image} />
+          {deploys?.waiting_push && <StackWaitingPushNotice stack={stack} push={deploys.waiting_push} />}
           <StackTabs
             stackId={stack.id}
             active={tab}

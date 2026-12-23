@@ -61,6 +61,7 @@ func TestRenameRepo_MovesTheAttachmentAndWhatHangsOffIt(t *testing.T) {
 		`INSERT INTO secret_scans (project_id, owner, repo, changed_at) VALUES ('project-general', 'acme', 'app', 0)`,
 		`INSERT INTO stack_syncs (project_id, owner, repo, path, updated_at) VALUES ('project-general', 'acme', 'app', 'nexul.yml', 0)`,
 		`INSERT INTO deploys (id, service, target, image, status, strategy, created_at, updated_at, repository) VALUES ('d-1', 'app', 'm', '', 'healthy', 'compose', 0, 0, 'Acme/App')`,
+		`INSERT INTO waiting_pushes (stack_id, ref, rule_name, deploy_id, created_at) VALUES ('svc-1', 'fa31c2e', 'push:Acme/App@release/acme/app@2', 'd-1', 0)`,
 		`INSERT INTO docs_git_mirrors (project_id, repository, path, updated_at) VALUES ('project-general', 'Acme/App', 'docs', 0)`,
 		`INSERT INTO play_queue (id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, run_on, moment,
 			via, priority, status, queued_at, not_before, repository, lock_key)
@@ -83,6 +84,7 @@ func TestRenameRepo_MovesTheAttachmentAndWhatHangsOffIt(t *testing.T) {
 		`SELECT repository FROM docs_git_mirrors`:                                          "globex/web",
 		`SELECT build_repo_owner || '/' || build_repo_name FROM stacks WHERE id = 'svc-1'`: "globex/web",
 		`SELECT repository FROM deploys`:                                                   "globex/web",
+		`SELECT rule_name FROM waiting_pushes`:                                             "push:globex/web@release/acme/app@2",
 		`SELECT repository || ' ' || lock_key FROM play_queue`:                             "globex/web pull_request:workspace-default:globex/web#7",
 	} {
 		var got string

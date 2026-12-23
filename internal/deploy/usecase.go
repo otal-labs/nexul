@@ -434,6 +434,7 @@ func (s *Service) start(ctx context.Context, req DeployRequest, retryOf string) 
 			ID: d.ID, RetryOf: retryOf, StackID: stack.ID, Ref: req.Ref, Image: req.Image,
 		}})
 	}
+	evts = append(evts, s.deployOfWaiting(ctx, stack, req.Ref)...)
 	if err := s.repo.Create(ctx, d, evts...); err != nil {
 		return nil, fmt.Errorf("create deploy: %w", err)
 	}
@@ -477,24 +478,29 @@ func (s *Service) newVolumes(ctx context.Context, stack *Stack) ([]string, error
 // requireReaders refuses a deploy whose env holds references to a manager no runner on the stack's machine can read, so
 // it fails at once instead of waiting for a runner that will never take it.
 func (s *Service) requireReaders(ctx context.Context, stack *Stack) error {
+	manager, err := s.unreadManager(ctx, stack)
+	if err != nil || manager == "" {
+		return err
+	}
+	return fmt.Errorf("%w: %w on %s can read %s references", apperrs.ErrConflict, errNoReader, cmp.Or(stack.Machine, "any machine"), manager)
+}
+
+// unreadManager names the first secrets manager of stack's env that no runner on its machine reads, "" for none.
+func (s *Service) unreadManager(ctx context.Context, stack *Stack) (string, error) {
 	managers := secretref.Schemes(stack.Env)
 	if s.readers == nil || len(managers) == 0 {
-		return nil
+		return "", nil
 	}
 	readable, err := s.readers.ManagersOn(ctx, stack.Machine)
 	if err != nil {
-		return fmt.Errorf("secret managers on %s: %w", stack.Machine, err)
+		return "", fmt.Errorf("secret managers on %s: %w", stack.Machine, err)
 	}
 	for _, m := range managers {
 		if !slices.Contains(readable, m) {
-			where := "any machine"
-			if stack.Machine != "" {
-				where = stack.Machine
-			}
-			return fmt.Errorf("%w: %w on %s can read %s references", apperrs.ErrConflict, errNoReader, where, secretref.ManagerName(m))
+			return secretref.ManagerName(m), nil
 		}
 	}
-	return nil
+	return "", nil
 }
 
 // Retry starts a failed deploy again on the commit it built, else its ref or image, with the stack's current settings.
@@ -1034,7 +1040,7 @@ func (s *Service) UpdateStack(ctx context.Context, stack Stack) (*Stack, error) 
 	if s.stackMoved != nil && stack.ProjectID != existing.ProjectID {
 		s.stackMoved()
 	}
-	return &stack, s.nameOpenTunnels(ctx, &stack)
+	return &stack, errors.Join(s.nameOpenTunnels(ctx, &stack), s.dropUnwantedPushes(ctx, existing, &stack))
 }
 
 // saveStack saves a definition with what its rules mean for the copies that run: those that are to ask for a sign-in do so
@@ -1751,6 +1757,8 @@ type StackDeployPage struct {
 	RollbackTo *Deploy `json:"rollback_to"`
 	// RollbackRefused is why there is a version to go back to and Rollback can't.
 	RollbackRefused string `json:"rollback_refused,omitempty"`
+	// WaitingPush is the push the stack deploys next by itself, nil when none waits.
+	WaitingPush *WaitingPushView `json:"waiting_push"`
 }
 
 // PageStackDeploys returns one window of a stack's deploys, newest first, and its last healthy deploy from an indexed
@@ -1774,6 +1782,9 @@ func (s *Service) PageStackDeploys(ctx context.Context, stackID string, status S
 	page := StackDeployPage{Items: ds, Total: total, LastHealthy: last, RollbackTo: to}
 	if errors.Is(err, apperrs.ErrConflict) {
 		page.RollbackRefused = httpx.Message(err)
+	}
+	if page.WaitingPush, err = s.waitingPushOf(ctx, stackID); err != nil {
+		return StackDeployPage{}, fmt.Errorf("list deploys for stack %s: %w", stackID, err)
 	}
 	return page, nil
 }

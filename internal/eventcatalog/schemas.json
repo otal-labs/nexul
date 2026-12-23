@@ -14290,6 +14290,23 @@
       "actor_id"
     ]
   },
+  "stack.waiting_push_changed": {
+    "type": "object",
+    "properties": {
+      "stack_id": {
+        "type": "string",
+        "description": "The stack whose waiting push changed; its deploys say which commit waits now, if any."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project; empty for an instance stack."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "stack_id"
+    ]
+  },
   "stack.wake_failed": {
     "type": "object",
     "properties": {

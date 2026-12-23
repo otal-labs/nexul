@@ -245,6 +245,7 @@ type stackDetail struct {
 	Database             *StackDatabase   `json:"database,omitempty"`
 	ChecksPausedSince    *time.Time       `json:"checks_paused_since,omitempty"`
 	RecentDeploys        []deployResult   `json:"recent_deploys"`
+	WaitingPush          *WaitingPushView `json:"waiting_push,omitempty"`
 	BranchDeployments    []stackSummary   `json:"branch_deployments,omitempty"`
 	Sleep                *StackSleep      `json:"sleep,omitempty"`
 	Logs                 *serviceLogs     `json:"logs,omitempty"`
@@ -482,6 +483,20 @@ func serviceLogsFor(ctx context.Context, s *Service, stack *Stack, in stackLogsI
 	return &serviceLogs{Service: in.Service, Lines: got}, nil
 }
 
+// deploysFor is a stack's newest deploys and the push that waits behind them. Deploys have a permission of their own, so a
+// caller without it still gets the rest of the stack, as its page gives a person; omitted then names them.
+func deploysFor(ctx context.Context, s *Service, stackID string) (deploys []*Deploy, waiting *WaitingPushView, omitted []string, err error) {
+	deploys, err = s.RecentByStackID(ctx, stackID, recentDeploys)
+	if permissions.Refused(err) {
+		return nil, nil, []string{"recent_deploys"}, nil
+	}
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	waiting, err = s.waitingPushOf(ctx, stackID)
+	return deploys, waiting, nil, err
+}
+
 func stackDetailFor(ctx context.Context, s *Service, stack *Stack, bodies bool) (stackDetail, error) {
 	services, err := s.ListServices(ctx, stack.ID)
 	if err != nil {
@@ -491,12 +506,7 @@ func stackDetailFor(ctx context.Context, s *Service, stack *Stack, bodies bool) 
 	if err != nil {
 		return stackDetail{}, err
 	}
-	// Deploys have a permission of their own, so a caller without it still gets the rest, as the stack's page gives a person.
-	deploys, err := s.RecentByStackID(ctx, stack.ID, recentDeploys)
-	var omitted []string
-	if permissions.Refused(err) {
-		omitted, err = append(omitted, "recent_deploys"), nil
-	}
+	deploys, waiting, omitted, err := deploysFor(ctx, s, stack.ID)
 	if err != nil {
 		return stackDetail{}, err
 	}
@@ -510,6 +520,7 @@ func stackDetailFor(ctx context.Context, s *Service, stack *Stack, bodies bool) 
 		Services:      services,
 		OpenOutages:   toOutageResults(open),
 		RecentDeploys: toDeployResults(deploys),
+		WaitingPush:   waiting,
 		Omitted:       omitted,
 	}
 	if out.Watching, err = s.Watching(ctx, stack.ID); err != nil {
