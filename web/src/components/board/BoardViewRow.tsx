@@ -120,7 +120,7 @@ export const BoardViewRow = ({ view, views }: BoardViewRowProps) => {
               Shared with the project
             </DropdownMenuCheckboxItem>
             {active && views.edited && (
-              <DropdownMenuItem onSelect={() => update.mutate({ id: view.id, filter: views.current })}>Save current filters</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => update.mutate({ id: view.id, filter: views.current }, { onSuccess: views.saved })}>Save current filters</DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onSelect={() => void askDelete()}>

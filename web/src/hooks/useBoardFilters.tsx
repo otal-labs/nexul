@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useSearchParams } from "react-router";
 
 import { StatusKind } from "@nexul/client-core/boardStage";
@@ -13,6 +13,7 @@ import { useFetchTicketViews } from "@/hooks/TicketViewHooks";
 import { useFetchLane } from "@/hooks/TicketLaneHooks";
 import { useTicketsWaitingOnAnswer, useTicketsWithActiveRun } from "@/hooks/TrailHooks";
 import type { Ticket } from "@/models/Ticket";
+import { useBoardFilterStore } from "@/stores/boardFilterStore";
 import { laneLabel, type Lane } from "@nexul/client-core/ticketLane";
 import { PRIORITIES, type TicketPriority } from "@nexul/client-core/ticketPriority";
 import { currentCycleIds } from "@nexul/client-core/cycles";
@@ -89,11 +90,18 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
   const activeViewId = params.get("view") ?? "";
   const { data: views } = useFetchTicketViews(projectId);
   const activeView = views?.find((v) => v.id === activeViewId);
-  // null until edited, so the open view's filters show as soon as the views load, with no copy kept in sync.
-  const [picked, setPicked] = useState<BoardFilters | null>(null);
-  const base = useMemo(() => picked ?? (activeView ? fromViewFilter(activeView.filter) : EMPTY_FILTERS), [picked, activeView]);
+  // Absent until edited, so the open view's filters show as soon as the views load, with no copy kept in sync.
+  const kept = useBoardFilterStore((s) => s.picked[projectId ?? ""]);
+  const picked = kept?.view === activeViewId ? kept.filters : undefined;
+  const base = useMemo(() => {
+    if (picked) return { ...EMPTY_FILTERS, ...picked };
+    return activeView ? fromViewFilter(activeView.filter) : EMPTY_FILTERS;
+  }, [picked, activeView]);
   const filters = useMemo(() => (projectId ? { ...base, projectIds: [projectId] } : base), [base, projectId]);
-  const setFilters = (edit: (current: BoardFilters) => BoardFilters) => setPicked((current) => edit(current ?? base));
+  const setFilters = (edit: (current: BoardFilters) => BoardFilters) => {
+    const latest = useBoardFilterStore.getState().picked[projectId ?? ""];
+    useBoardFilterStore.getState().pick(projectId ?? "", activeViewId, edit(latest?.view === activeViewId ? latest.filters : base));
+  };
 
   const { data: me } = useFetchMe();
   const { data: statuses } = useFetchProjectStatuses(projectId);
@@ -159,7 +167,7 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
   const currentViewFilter = toViewFilter(filters);
 
   const openView = (view: TicketView | null) => {
-    setPicked(null);
+    useBoardFilterStore.getState().clear(projectId ?? "");
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
@@ -271,6 +279,8 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
         filters.lane && laneLabel[filters.lane],
       ].filter((name): name is string => !!name),
       open: openView,
+      // Once the open view holds what was picked, the board follows the view again, a colleague's change to it included.
+      saved: () => useBoardFilterStore.getState().clear(projectId ?? ""),
     },
   };
 };

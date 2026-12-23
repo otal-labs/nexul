@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { useAccessSetupStore } from "@/stores/accessSetupStore";
+import { useBoardFilterStore } from "@/stores/boardFilterStore";
 import { useHiddenThreadStore } from "@/stores/hiddenThreadStore";
 import { usePinnedDocStore } from "@/stores/pinnedDocStore";
 import { signedInElsewhere, useSessionStore } from "@/stores/sessionStore";
@@ -21,7 +22,7 @@ const storedByAnotherTab = (): [string, string][] =>
     : [];
 
 // Signs the tab out of the account and drops what the next sign-in in it would otherwise open on: its call, its view as
-// another member, cached reads, stored workspace, hidden threads, pins and access-setup redirects. Chat drafts stay
+// another member, cached reads, stored workspace, hidden threads, pins, board filters and access-setup redirects. Chat drafts stay
 // until another account claims them.
 export const forgetAccount = (client: QueryClient) => {
   const kept = storedByAnotherTab();
@@ -32,6 +33,7 @@ export const forgetAccount = (client: QueryClient) => {
   useWorkspaceStore.persist.clearStorage();
   useHiddenThreadStore.setState({ hidden: {} });
   usePinnedDocStore.setState({ pinned: {} });
+  useBoardFilterStore.setState({ picked: {} });
   useAccessSetupStore.setState({ redirected: [] });
   client.clear();
   for (const [name, value] of kept) localStorage.setItem(name, value);

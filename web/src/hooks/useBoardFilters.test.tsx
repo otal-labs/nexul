@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { useBoardFilters } from "@/hooks/useBoardFilters";
+import { useBoardFilterStore } from "@/stores/boardFilterStore";
 import type { Ticket, TicketStatus } from "@/models/Ticket";
 import { makeTicket } from "@/test/makeTicket";
 
@@ -38,6 +39,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 );
 
 beforeEach(() => {
+  useBoardFilterStore.setState({ picked: {} });
   vi.mocked(api.get).mockReset();
   vi.mocked(api.get).mockImplementation(async (url: string) => {
     if (url === "/api/auth/me") return { data: { user: { id: "u-lena", login: "lena" } } };
@@ -54,6 +56,24 @@ beforeEach(() => {
 });
 
 describe("useBoardFilters", () => {
+  it("keeps the filters through a ticket and back, for their own project only, until Clear all", async () => {
+    const tickets = [ticket("t-1", "p-1", { title: "Checkout" }), ticket("t-2", "p-1"), ticket("t-3", "p-2")];
+    const board = renderHook(({ project }) => useBoardFilters(tickets, project), { wrapper, initialProps: { project: "p-1" } });
+    act(() => board.result.current.setSearch("check"));
+    act(() => board.result.current.toggleStatus("open"));
+    expect(board.result.current.filteredTickets.map((t) => t.id)).toEqual(["t-1"]);
+
+    board.rerender({ project: "p-2" });
+    expect(board.result.current.filteredTickets.map((t) => t.id)).toEqual(["t-3"]);
+    board.unmount();
+
+    const back = renderHook(() => useBoardFilters(tickets, "p-1"), { wrapper });
+    expect(back.result.current.filters).toMatchObject({ search: "check", statusIds: ["open"] });
+    expect(back.result.current.filteredTickets.map((t) => t.id)).toEqual(["t-1"]);
+    act(() => back.result.current.clearAll());
+    expect(back.result.current.filteredTickets.map((t) => t.id)).toEqual(["t-1", "t-2"]);
+  });
+
   it("a view named by the URL sets the filters until they are edited, counts its tickets, and Clear all closes it", async () => {
     const base = vi.mocked(api.get).getMockImplementation();
     const payments = { id: "v-1", name: "Payments", mine: true, can_edit: true, filter: { category_id: null, status_ids: ["open"], labels: ["payments"], type_id: "", developers: [], unblocked: false, search: "" } };
