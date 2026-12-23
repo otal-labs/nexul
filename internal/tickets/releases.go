@@ -2,6 +2,7 @@ package tickets
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -79,6 +80,8 @@ type ReleaseRepo interface {
 type NotesDocs interface {
 	CreateNotes(ctx context.Context, projectID, title, markdown string) (string, error)
 	WriteNotes(ctx context.Context, docID, title, markdown string) error
+	// TrashNotes moves a doc this call created, and could not finish, to the trash.
+	TrashNotes(ctx context.Context, docID string) error
 	Exists(ctx context.Context, docID string) (bool, error)
 	// OpenToReaders fails closed: a project left out of the answer, or any failed check, counts as not open.
 	OpenToReaders(ctx context.Context, docID, projectID string, ticketProjectIDs []string) (map[string]bool, error)
@@ -367,12 +370,11 @@ func (s *Service) DraftNotes(ctx context.Context, id string) (*Draft, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list release %s into a doc: %w", id, err)
 	}
-	entries, leftOut, err := s.openToDocReaders(ctx, docID, r.ProjectID, entries)
+	// A closed tab must not leave the doc without its list.
+	ctx = context.WithoutCancel(ctx)
+	leftOut, err := s.fillNotes(ctx, docID, title, r, entries)
 	if err != nil {
-		return nil, err
-	}
-	if err := s.notes.WriteNotes(ctx, docID, title, NotesMarkdown(*r, entries, leftOut)); err != nil {
-		return nil, fmt.Errorf("list release %s into doc %s: %w", id, docID, err)
+		return nil, s.trashNotes(ctx, docID, err)
 	}
 	listed, err := s.releases.UpdateRelease(ctx, id, func(now *Release) ([]eventbus.OutboxEvent, error) {
 		if now.NotesDocID != r.NotesDocID {
@@ -381,10 +383,33 @@ func (s *Service) DraftNotes(ctx context.Context, id string) (*Draft, error) {
 		now.NotesDocID, now.UpdatedAt = docID, s.now().UTC()
 		return []eventbus.OutboxEvent{releaseEvent(ctx, TopicReleaseUpdated, *now, "")}, nil
 	})
-	if err != nil {
+	if errors.Is(err, apperrs.ErrConflict) {
 		return nil, fmt.Errorf("link the doc of release %s: %w", id, err)
 	}
+	if err != nil {
+		return nil, s.trashNotes(ctx, docID, fmt.Errorf("link the doc of release %s: %w", id, err))
+	}
 	return &Draft{Release: listed, LeftOut: leftOut, Message: leftOutLine(leftOut)}, nil
+}
+
+// trashNotes takes the doc of a listing that failed for why away, or the next try would put a second one beside it.
+func (s *Service) trashNotes(ctx context.Context, docID string, why error) error {
+	if err := s.notes.TrashNotes(ctx, docID); err != nil {
+		return errors.Join(why, fmt.Errorf("trash unfinished doc %s: %w", docID, err))
+	}
+	return why
+}
+
+// fillNotes writes the entries every reader of docID may open into it, and answers how many it left out.
+func (s *Service) fillNotes(ctx context.Context, docID, title string, r *Release, entries []ReleaseEntry) (int, error) {
+	entries, leftOut, err := s.openToDocReaders(ctx, docID, r.ProjectID, entries)
+	if err != nil {
+		return 0, err
+	}
+	if err := s.notes.WriteNotes(ctx, docID, title, NotesMarkdown(*r, entries, leftOut)); err != nil {
+		return 0, fmt.Errorf("list release %s into doc %s: %w", r.ID, docID, err)
+	}
+	return leftOut, nil
 }
 
 // allEntries is every ticket of a release the caller may read, for a list to be written from.
