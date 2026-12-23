@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -57,6 +58,21 @@ func (s *Service) ListStatusesByProject(ctx context.Context, projectID string) (
 
 // RenameStatus updates a status column's name, kind, and icon (projects:write); existing tickets stay on it.
 func (s *Service) RenameStatus(ctx context.Context, id, name string, kind StatusKind, icon StatusIcon) (*Status, error) {
+	defer s.changingStatus.Take(id)()
+	return s.renameStatus(ctx, id, name, kind, icon)
+}
+
+// UpdateStatus is RenameStatus for a caller that sends only what changes: a nil field keeps its value as it is now.
+func (s *Service) UpdateStatus(ctx context.Context, id string, name *string, kind *StatusKind, icon *StatusIcon) (*Status, error) {
+	defer s.changingStatus.Take(id)()
+	current, err := s.GetStatus(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.renameStatus(ctx, id, *cmp.Or(name, &current.Name), *cmp.Or(kind, &current.Kind), *cmp.Or(icon, &current.Icon))
+}
+
+func (s *Service) renameStatus(ctx context.Context, id, name string, kind StatusKind, icon StatusIcon) (*Status, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, fmt.Errorf("%w: status name is required", apperrs.ErrInvalid)

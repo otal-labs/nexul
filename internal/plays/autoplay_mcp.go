@@ -114,12 +114,10 @@ func changeAutoPlays(ctx context.Context, s *Service, workspaceID, playID string
 			return stepErr(applied, "update_auto_plays", err)
 		}
 		for _, change := range in.UpdateAutoPlays {
-			a := findAutoPlay(current, change.ID)
-			if a == nil {
+			if findAutoPlay(current, change.ID) == nil {
 				return stepErr(applied, "update_auto_plays", fmt.Errorf("%w: auto play %s is not one of this play's; play_list shows them", apperrs.ErrNotFound, change.ID))
 			}
-			enabled, next := change.overlay(a)
-			if _, err := s.UpdateAutoPlay(ctx, workspaceID, playID, change.ID, enabled, next); err != nil {
+			if _, err := s.changeAutoPlay(ctx, workspaceID, playID, change.ID, change.overlay); err != nil {
 				return stepErr(applied, "update_auto_plays", err)
 			}
 			applied = append(applied, "updated auto play "+change.ID)

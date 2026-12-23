@@ -17,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/repohost"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // projectPrefixPattern matches the immutable project prefix (ADR 0004): a letter then 1-4 letters or digits, checked after uppercasing.
@@ -39,6 +40,8 @@ type Service struct {
 	// projectReaders is who may open a project; see SetProjectReaders.
 	projectReaders func(ctx context.Context, p Project) ([]string, error)
 	now            func() time.Time
+	// changingStatus has a status column's changes made one after the other.
+	changingStatus turns.Turns
 }
 
 // InstanceTemplates reads the instance's text for a template kind and key, the code default until edited (ADR 0103).

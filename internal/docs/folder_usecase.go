@@ -168,6 +168,7 @@ func (s *Service) RenameFolder(ctx context.Context, id, name string) (*Folder, e
 	if err != nil {
 		return nil, err
 	}
+	defer s.changingFolders.Take(id)()
 	f, err := s.writableFolder(ctx, id)
 	if err != nil {
 		return nil, err
@@ -183,6 +184,7 @@ var errFolderReviewOnOwnDevice = fmt.Errorf("%w: turn a folder's review on or of
 // the folder's own docs becomes a change request. Only a person in the web app changes it, or a run could switch it off.
 func (s *Service) SetFolderReview(own identity.OwnDevice, id string, on bool) (*Folder, error) {
 	ctx := own.Context()
+	defer s.changingFolders.Take(id)()
 	f, err := s.writableFolder(ctx, id)
 	if err != nil {
 		return nil, err
@@ -198,6 +200,7 @@ func (s *Service) SetFolderReview(own identity.OwnDevice, id string, on bool) (*
 // MoveFolder puts a folder inside parentID, or at the top when it is empty (docs:write), with every folder and doc in
 // it; the default folder stays at the top, and no folder goes inside itself.
 func (s *Service) MoveFolder(ctx context.Context, id, parentID string) (*Folder, error) {
+	defer s.changingFolders.Take(id)()
 	f, err := s.writableFolder(ctx, id)
 	if err != nil {
 		return nil, err

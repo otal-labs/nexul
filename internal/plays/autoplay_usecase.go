@@ -102,6 +102,12 @@ func (s *Service) CreateAutoPlay(ctx context.Context, workspaceID, playID string
 
 // UpdateAutoPlay replaces an auto play's editable fields and its switch (autoplays:write).
 func (s *Service) UpdateAutoPlay(ctx context.Context, workspaceID, playID, id string, enabled bool, in AutoPlayInput) (*AutoPlay, error) {
+	return s.changeAutoPlay(ctx, workspaceID, playID, id, func(*AutoPlay) (bool, AutoPlayInput) { return enabled, in })
+}
+
+// changeAutoPlay is UpdateAutoPlay with what change makes of the auto play as it is now, one change after the other.
+func (s *Service) changeAutoPlay(ctx context.Context, workspaceID, playID, id string, change func(*AutoPlay) (bool, AutoPlayInput)) (*AutoPlay, error) {
+	defer s.changing.Take(strings.TrimSpace(id))()
 	if err := s.require(ctx, strings.TrimSpace(workspaceID), permissions.AutoplaysWrite); err != nil {
 		return nil, err
 	}
@@ -109,6 +115,7 @@ func (s *Service) UpdateAutoPlay(ctx context.Context, workspaceID, playID, id st
 	if err != nil {
 		return nil, err
 	}
+	enabled, in := change(a)
 	if enabled {
 		if err := refuseAutoRunsWithout(p.Inputs); err != nil {
 			return nil, err
