@@ -81,7 +81,9 @@ type Service struct {
 	access      AccessProvider
 	newAccess   func(ctx context.Context, token, accountID string) (AccessProvider, error)
 	// accessMu keeps concurrent callers from minting two instance service tokens.
-	accessMu    sync.Mutex
+	accessMu sync.Mutex
+	// publishing has one hostname's exposures made one after the other, and a machine's gateway set up once.
+	publishing  turns.Turns
 	provisioner ServiceProvisioner
 	containers  ContainerLookup
 	runnerJoin  RunnerJoiner

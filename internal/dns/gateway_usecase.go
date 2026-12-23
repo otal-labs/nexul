@@ -274,6 +274,7 @@ func (s *Service) deployProxyGateway(ctx context.Context, in InstanceProxyInput)
 	if err != nil {
 		return nil, err
 	}
+	defer s.publishing.Take("machine " + machine)()
 	g, err := s.proxyGatewayFor(ctx, machine, in.DockerNetwork)
 	if err != nil {
 		return nil, err
