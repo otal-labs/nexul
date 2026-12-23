@@ -244,7 +244,7 @@ func (r *IssueSyncRepo) GetMergeWrite(ctx context.Context, ticketID string) (iss
 	}
 	m := issuesync.MergeWrite{
 		TicketID: row.TicketID, Step: issuesync.MergeStep(row.Step), Due: fromMilli(row.DueAt), Attempts: int(row.Attempts),
-		CommentID: row.CommentID, CommentTried: fromMilli(row.CommentTriedAt), CloseTried: fromMilli(row.CloseTriedAt),
+		CommentID: row.CommentID, CommentTried: fromMilli(row.CommentTriedAt), CloseTried: fromMilli(row.CloseTriedAt), WasReopened: row.WasReopened != 0,
 	}
 	if row.ClosedAt.Valid {
 		m.ClosedAt = time.Unix(row.ClosedAt.Int64, 0).UTC()
@@ -256,7 +256,7 @@ func (r *IssueSyncRepo) PutMergeWrite(ctx context.Context, m issuesync.MergeWrit
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).PutIssueMerge(ctx, sqlcgen.PutIssueMergeParams{
 			TicketID: m.TicketID, Step: string(m.Step), DueAt: toMilli(m.Due), Attempts: int64(m.Attempts), CommentID: m.CommentID,
-			CommentTriedAt: toMilli(m.CommentTried), CloseTriedAt: toMilli(m.CloseTried),
+			CommentTriedAt: toMilli(m.CommentTried), CloseTriedAt: toMilli(m.CloseTried), WasReopened: int64(boolInt(m.WasReopened)),
 			ClosedAt: sql.NullInt64{Int64: m.ClosedAt.Unix(), Valid: !m.ClosedAt.IsZero()},
 		})
 		if err != nil {

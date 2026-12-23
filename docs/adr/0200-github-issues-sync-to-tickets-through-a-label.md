@@ -52,7 +52,8 @@ which consumes `git.issue` and `git.issue_comment` and reaches tickets and chat 
   is never made twice, and an issue whose link was lost is claimed by its ticket instead of filing another.
 - **Merged duplicates.** A merge closes the duplicate's issue with a comment, and un-merging opens it again (ADR 0578).
 - **Deletes and failures.** Deleting a ticket drops its link and leaves the issue. A 404 or 410 from GitHub drops the
-  link with a thread note. A rate limit waits out `Retry-After` and rests the owner for the sweep too, other retryable
+  link with a thread note, once a read says the issue is gone while its repository can still be read. A repository the App was
+  taken off, or whose issues are switched off, answers the same, so then the link stays and the thread says once that changes don't reach the issue. A rate limit waits out `Retry-After` and rests the owner for the sweep too, other retryable
   failures back off from 30 seconds to half an hour and are dropped after ten tries, and each owner's installation
   gets one write a second and 400 creations an hour, under GitHub's limits on content creation.
 - **Detached repositories.** Detaching deletes the repository's sync row (its foreign key cascades) but leaves the

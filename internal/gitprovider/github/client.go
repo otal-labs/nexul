@@ -68,7 +68,7 @@ func (c *Client) GetRepo(ctx context.Context, owner, name string) (*gitprovider.
 	}
 	out := toRepo(r)
 	// Visibility also has "internal", so only the word itself counts, and a missing field reads as not public.
-	out.Public = r.GetVisibility() == "public"
+	out.Public, out.HasIssues = r.GetVisibility() == "public", r.GetHasIssues()
 	return out, nil
 }
 

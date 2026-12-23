@@ -329,7 +329,7 @@ func (q *Queries) GetIssueLinkByTicket(ctx context.Context, ticketID string) (Gi
 }
 
 const getIssueMerge = `-- name: GetIssueMerge :one
-SELECT ticket_id, step, due_at, attempts, comment_id, comment_tried_at, close_tried_at, closed_at FROM github_issue_merges WHERE ticket_id = ?
+SELECT ticket_id, step, due_at, attempts, comment_id, comment_tried_at, close_tried_at, closed_at, was_reopened FROM github_issue_merges WHERE ticket_id = ?
 `
 
 func (q *Queries) GetIssueMerge(ctx context.Context, ticketID string) (GithubIssueMerge, error) {
@@ -344,6 +344,7 @@ func (q *Queries) GetIssueMerge(ctx context.Context, ticketID string) (GithubIss
 		&i.CommentTriedAt,
 		&i.CloseTriedAt,
 		&i.ClosedAt,
+		&i.WasReopened,
 	)
 	return i, err
 }
@@ -536,11 +537,11 @@ func (q *Queries) PutIssueLink(ctx context.Context, arg PutIssueLinkParams) erro
 }
 
 const putIssueMerge = `-- name: PutIssueMerge :exec
-INSERT INTO github_issue_merges (ticket_id, step, due_at, attempts, comment_id, comment_tried_at, close_tried_at, closed_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO github_issue_merges (ticket_id, step, due_at, attempts, comment_id, comment_tried_at, close_tried_at, was_reopened, closed_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(ticket_id) DO UPDATE SET
   step = excluded.step, due_at = excluded.due_at, attempts = excluded.attempts, comment_id = excluded.comment_id,
-  comment_tried_at = excluded.comment_tried_at, close_tried_at = excluded.close_tried_at, closed_at = excluded.closed_at
+  comment_tried_at = excluded.comment_tried_at, close_tried_at = excluded.close_tried_at, was_reopened = excluded.was_reopened, closed_at = excluded.closed_at
 `
 
 type PutIssueMergeParams struct {
@@ -551,6 +552,7 @@ type PutIssueMergeParams struct {
 	CommentID      int64
 	CommentTriedAt sql.NullInt64
 	CloseTriedAt   sql.NullInt64
+	WasReopened    int64
 	ClosedAt       sql.NullInt64
 }
 
@@ -563,6 +565,7 @@ func (q *Queries) PutIssueMerge(ctx context.Context, arg PutIssueMergeParams) er
 		arg.CommentID,
 		arg.CommentTriedAt,
 		arg.CloseTriedAt,
+		arg.WasReopened,
 		arg.ClosedAt,
 	)
 	return err

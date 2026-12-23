@@ -96,11 +96,11 @@ DELETE FROM github_comment_pushes WHERE message_id = ? AND due_at = ?;
 SELECT * FROM github_issue_merges WHERE ticket_id = ?;
 
 -- name: PutIssueMerge :exec
-INSERT INTO github_issue_merges (ticket_id, step, due_at, attempts, comment_id, comment_tried_at, close_tried_at, closed_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO github_issue_merges (ticket_id, step, due_at, attempts, comment_id, comment_tried_at, close_tried_at, was_reopened, closed_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(ticket_id) DO UPDATE SET
   step = excluded.step, due_at = excluded.due_at, attempts = excluded.attempts, comment_id = excluded.comment_id,
-  comment_tried_at = excluded.comment_tried_at, close_tried_at = excluded.close_tried_at, closed_at = excluded.closed_at;
+  comment_tried_at = excluded.comment_tried_at, close_tried_at = excluded.close_tried_at, was_reopened = excluded.was_reopened, closed_at = excluded.closed_at;
 
 -- name: DeleteIssueMerge :exec
 DELETE FROM github_issue_merges WHERE ticket_id = ?;

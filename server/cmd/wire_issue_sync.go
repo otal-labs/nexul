@@ -328,6 +328,15 @@ func (r issueReader) Public(ctx context.Context, owner, repo string) (bool, erro
 	return err == nil && found.Public, err
 }
 
+func (r issueReader) IssuesOn(ctx context.Context, owner, repo string) (bool, error) {
+	p, err := r.git.resolve(ctx, owner, repo)
+	if err != nil {
+		return false, err
+	}
+	found, err := p.GetRepo(ctx, owner, repo)
+	return err == nil && found.HasIssues, err
+}
+
 // RateLimit reads the limit of the token the repository is read with; a provider that can't say never pauses the sweep.
 func (r issueReader) RateLimit(ctx context.Context, owner, repo string) (issuesync.Rate, error) {
 	p, err := r.git.resolve(ctx, owner, repo)

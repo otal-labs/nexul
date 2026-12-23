@@ -21,7 +21,7 @@ func TestIssueSyncRepo_MergeWrites_WaitUntilDueAndGoWithTheLink(t *testing.T) {
 	link := issuesync.Link{Owner: "acme", Repo: "app", IssueNumber: 7, TicketID: "t-1", IssueUpdatedAt: now, LinkedAt: now}
 	require.NoError(t, s.IssueSync.PutLink(ctx, link))
 
-	waiting := issuesync.MergeWrite{TicketID: "t-1", Step: issuesync.StepClosing, Due: now, CommentID: 9, CommentTried: now, CloseTried: now, ClosedAt: now, Attempts: 2}
+	waiting := issuesync.MergeWrite{TicketID: "t-1", Step: issuesync.StepClosing, Due: now, CommentID: 9, CommentTried: now, CloseTried: now, WasReopened: true, ClosedAt: now, Attempts: 2}
 	require.NoError(t, s.IssueSync.PutMergeWrite(ctx, waiting))
 	got, err := s.IssueSync.GetMergeWrite(ctx, "t-1")
 	require.NoError(t, err)

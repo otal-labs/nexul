@@ -46,6 +46,8 @@ type MergeWrite struct {
 	CommentID    int64
 	CommentTried time.Time
 	CloseTried   time.Time
+	// WasReopened is whether GitHub called the issue reopened already when the close was first sent.
+	WasReopened bool
 	// ClosedAt is GitHub's time of Nexul's own close, zero while Nexul closed nothing; another time means someone else has
 	// changed the state since.
 	ClosedAt time.Time
@@ -204,8 +206,8 @@ func (s *Service) closeDuplicate(ctx context.Context, sy Sync, link Link, m Merg
 		}
 		return s.duplicateClosed(ctx, sy, link, m, issue)
 	}
-	// Open again after a close was sent: that close landed, its answer was lost, and someone has reopened the issue since.
-	if !m.CloseTried.IsZero() && issue.StateReason == "reopened" && issue.UpdatedAt.After(m.CloseTried) {
+	// Reopened only since a close was sent: that close landed, its answer was lost, and someone has undone it.
+	if !m.CloseTried.IsZero() && !m.WasReopened && issue.StateReason == "reopened" {
 		return s.mergeStopped(ctx, link, m, "someone reopened it")
 	}
 	if m.CommentID == 0 {
@@ -215,7 +217,7 @@ func (s *Service) closeDuplicate(ctx context.Context, sy Sync, link Link, m Merg
 		return s.deferMerge(ctx, m, wait)
 	}
 	if m.CloseTried.IsZero() {
-		m.CloseTried = s.d.Now()
+		m.CloseTried, m.WasReopened = s.d.Now(), issue.StateReason == "reopened"
 	}
 	if err := s.d.Repo.PutMergeWrite(ctx, m); err != nil {
 		return err
