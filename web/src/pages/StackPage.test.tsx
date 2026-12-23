@@ -219,7 +219,7 @@ describe("StackPage", () => {
     expect(screen.getByTitle("Slug: api")).toHaveTextContent("api");
     expect(screen.queryByRole("link", { name: /attach repository/i })).not.toBeInTheDocument();
     const tabs = screen.getByRole("tablist", { name: "Stack" });
-    expect(within(tabs).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Overview", "Deploys", "Jobs", "Settings"]);
+    expect(within(tabs).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Overview", "Deploys", "Jobs", "Vulnerabilities", "Settings"]);
     expect(within(tabs).getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("button", { name: "Deploy" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Services" })).toBeInTheDocument();
