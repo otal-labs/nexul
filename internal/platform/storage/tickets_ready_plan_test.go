@@ -25,3 +25,15 @@ func TestTicketsRepo_Ready_StrangerTestReadsTheMessageIndex(t *testing.T) {
 	require.NoError(t, rows.Err())
 	assert.Contains(t, plan, "idx_messages_ticket", plan)
 }
+
+// TestTicketsRepo_ListByKey_StartsFromTheProjects: a key such as REF-102 is looked up on nearly every call an agent
+// makes about a ticket, and read every ticket of the instance.
+func TestTicketsRepo_ListByKey_StartsFromTheProjects(t *testing.T) {
+	t.Parallel()
+	s, st := newCountedStore(t)
+	_, err := s.Tickets.ListByKey(t.Context(), "REF", 102)
+	require.NoError(t, err)
+	query, args := st.Last()
+	plan := queryPlan(t, s.db, query, args...)
+	assert.Contains(t, plan, "SEARCH tickets USING INDEX idx_tickets_project_number (project_id=? AND number=?)", plan)
+}
