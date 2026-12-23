@@ -113,3 +113,26 @@ func TestNewFetcher_RefusesAHostThatResolvesToAPrivateAddress(t *testing.T) {
 	require.ErrorIs(t, err, netguard.ErrRefused)
 	assert.False(t, hit)
 }
+
+func TestRelinked_AFileSignedAnewStillFindsItsPlace(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		text   string
+		copied map[string]string
+		want   string
+	}{
+		"as it was read": {
+			"![a](https://x/1/a.png?X-Amz-Signature=old)", map[string]string{"https://x/1/a.png?X-Amz-Signature=old": "att-1"}, "![a](/api/attachments/att-1)",
+		},
+		"read again since, and written around": {
+			"Mine: ![a](https://x/1/a.png?X-Amz-Signature=old&t=1) and more", map[string]string{"https://x/1/a.png?X-Amz-Signature=new&t=2": "att-1"},
+			"Mine: ![a](/api/attachments/att-1) and more",
+		},
+		"another file under an address that names files in its query": {
+			"https://x/get?id=2", map[string]string{"https://x/get?id=1": "att-1"}, "https://x/get?id=2",
+		},
+		"taken out by somebody": {"nothing here", map[string]string{"https://x/1/a.png?X-Amz-Signature=new": "att-1"}, "nothing here"},
+	} {
+		assert.Equal(t, tt.want, relinked(tt.copied)(tt.text), name)
+	}
+}

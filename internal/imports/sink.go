@@ -112,7 +112,7 @@ func (k *sink) create(ctx context.Context, t Ticket) (Item, error) {
 func (k *sink) fill(ctx context.Context, ticketID string, t Ticket) error {
 	copied := k.copyFiles(ctx, ticketID, t.Files)
 	if len(copied) > 0 {
-		if err := k.s.desk.SetBody(ctx, ticketID, rewriteLinks(k.bodyOf(t), copied)); err != nil {
+		if err := k.s.desk.EditBody(ctx, ticketID, relinked(copied)); err != nil {
 			return fmt.Errorf("point the body at its files: %w", err)
 		}
 	}
@@ -408,7 +408,7 @@ func (k *sink) Doc(ctx context.Context, d Doc) error {
 		return k.s.shelf.AttachToDoc(ctx, item.NexulID, name, data)
 	})
 	if len(copied) > 0 {
-		if err := k.s.shelf.SetDocBody(ctx, item.NexulID, rewriteLinks(d.Body, copied)); err != nil {
+		if err := k.s.shelf.EditDocBody(ctx, item.NexulID, relinked(copied)); err != nil {
 			return k.failed(ctx, KindDoc, d.SourceID, d.Title, item.NexulID, fmt.Errorf("point the body at its files: %w", err))
 		}
 	}

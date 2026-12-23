@@ -144,12 +144,12 @@ type stallingShelf struct {
 	stalled bool
 }
 
-func (s *stallingShelf) SetDocBody(ctx context.Context, docID, body string) error {
+func (s *stallingShelf) EditDocBody(ctx context.Context, docID string, edit func(string) string) error {
 	if !s.stalled {
 		s.stalled = true
 		return fmt.Errorf("%w: database is busy", apperrs.ErrRetryable)
 	}
-	return s.importShelf.SetDocBody(ctx, docID, body)
+	return s.importShelf.EditDocBody(ctx, docID, edit)
 }
 
 func TestImport_ACancelledNotionImportArchivesTheDocItNeverFilled_AndARerunBringsItBack(t *testing.T) {

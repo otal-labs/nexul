@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/attachments"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/docs"
+	"github.com/otal-labs/nexul/internal/docs/richtext"
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/issuesync"
@@ -99,8 +100,38 @@ func (d importDesk) FileTicket(ctx context.Context, t imports.NewTicket) error {
 	return err
 }
 
-func (d importDesk) SetBody(ctx context.Context, ticketID, body string) error {
-	_, err := d.tickets.UpdateTicketGuarded(ctx, ticketID, nil, &body, tickets.SaveGuard{})
+func (d importDesk) EditBody(ctx context.Context, ticketID string, edit func(body string) string) error {
+	return untilUnchanged(func() error {
+		t, err := d.tickets.Get(ctx, ticketID)
+		if err != nil {
+			return err
+		}
+		body, changed, err := editedText(t.Body, edit)
+		if err != nil || !changed {
+			return err
+		}
+		_, err = d.tickets.UpdateTicketGuarded(ctx, ticketID, nil, &body, tickets.SaveGuard{Body: &t.Body})
+		return err
+	})
+}
+
+// editedText is what edit makes of a stored body, and whether that is anything else.
+func editedText(stored string, edit func(body string) string) (body string, changed bool, err error) {
+	if richtext.IsStructured(stored) {
+		if stored, err = richtext.ToMarkdown(stored); err != nil {
+			return "", false, err
+		}
+	}
+	body = edit(stored)
+	return body, body != stored, nil
+}
+
+// untilUnchanged reads and saves again when someone saved in between, a few times at most.
+func untilUnchanged(save func() error) error {
+	err := save()
+	for tries := 0; errors.Is(err, apperrs.ErrConflict) && tries < 5; tries++ {
+		err = save()
+	}
 	return err
 }
 
@@ -191,9 +222,19 @@ func (f importShelf) CreateDoc(ctx context.Context, d imports.NewDoc) error {
 	return apperrs.ErrConflict
 }
 
-func (f importShelf) SetDocBody(ctx context.Context, docID, body string) error {
-	_, err := f.docs.UpdateEdited(ctx, docID, nil, &body, 0)
-	return err
+func (f importShelf) EditDocBody(ctx context.Context, docID string, edit func(body string) string) error {
+	return untilUnchanged(func() error {
+		d, err := f.docs.Get(ctx, docID)
+		if err != nil {
+			return err
+		}
+		body, changed, err := editedText(d.Body, edit)
+		if err != nil || !changed {
+			return err
+		}
+		_, err = f.docs.UpdateEdited(ctx, docID, nil, &body, d.Version)
+		return err
+	})
 }
 
 func (f importShelf) AttachToDoc(ctx context.Context, docID, name string, data []byte) (string, error) {

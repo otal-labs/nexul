@@ -260,7 +260,7 @@ type fakeShelf struct {
 	docs     map[string]NewDoc
 	archived map[string]bool
 	files    map[string][]byte
-	// failBody answers SetDocBody with this error once.
+	// failBody answers EditDocBody with this error once.
 	failBody error
 	// onAttach runs as a file is stored, while its doc is still being filled.
 	onAttach func()
@@ -294,7 +294,7 @@ func (f *fakeShelf) CreateDoc(_ context.Context, d NewDoc) error {
 	return nil
 }
 
-func (f *fakeShelf) SetDocBody(_ context.Context, docID, body string) error {
+func (f *fakeShelf) EditDocBody(_ context.Context, docID string, edit func(string) string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failBody != nil {
@@ -303,7 +303,7 @@ func (f *fakeShelf) SetDocBody(_ context.Context, docID, body string) error {
 		return err
 	}
 	d := f.docs[docID]
-	d.Body = body
+	d.Body = edit(d.Body)
 	f.docs[docID] = d
 	return nil
 }
