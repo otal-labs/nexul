@@ -13,7 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
-// TestChangesAtOnce_ToOneRecord_BothStay: two calls that each change another field of one role, play or booking page answer
+// TestChangesAtOnce_ToOneRecord_BothStay: two calls that each change another field of one role, play, workspace or booking page answer
 // as saved, so both must be there. The one that lost would bring back what somebody just took away: a permission of a role,
 // or a play that was switched off.
 func TestChangesAtOnce_ToOneRecord_BothStay(t *testing.T) {
@@ -45,6 +45,8 @@ func TestChangesAtOnce_ToOneRecord_BothStay(t *testing.T) {
 			{"role_update", fmt.Sprintf(`{%s,"id":%q,"name":"Racers %d"}`, ws, role, i)},
 			{"play_update", fmt.Sprintf(`{%s,"id":%q,"enabled":%t}`, ws, play, on)},
 			{"play_update", fmt.Sprintf(`{%s,"id":%q,"instructions":"text %d"}`, ws, play, i)},
+			{"workspace_update", fmt.Sprintf(`{"id":"workspace-default","name":"Acme %d"}`, i)},
+			{"workspace_update", fmt.Sprintf(`{"id":"workspace-default","slug":"acme-%d"}`, i)},
 			{"booking_page_update", fmt.Sprintf(`{%s,"duration_minutes":%d}`, ws, length)},
 			{"booking_page_update", fmt.Sprintf(`{%s,"notice_minutes":%d}`, ws, 60*(i+1))},
 		} {
@@ -60,6 +62,9 @@ func TestChangesAtOnce_ToOneRecord_BothStay(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, fmt.Sprintf("text %d", i), p.Instructions)
 		assert.Equal(t, on, p.Enabled, "round %d: the switch as the last call left it", i)
+		w, err := store.Workspaces.Get(t.Context(), "workspace-default")
+		require.NoError(t, err)
+		assert.Equal(t, fmt.Sprintf("Acme %d acme-%d", i, i), w.Name+" "+w.Slug)
 		page, err := store.Meetings.BookingPage(t.Context(), ownerID)
 		require.NoError(t, err)
 		assert.Equal(t, []int{length, 60 * (i + 1)}, []int{page.DurationMinutes, page.NoticeMinutes}, "round %d", i)

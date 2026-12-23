@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // DefaultWorkspaceID is the id of the seeded single-tenant workspace the Owner Wizard binds new users to.
@@ -19,6 +20,8 @@ const DefaultWorkspaceID = "workspace-default"
 
 // Service is the tenancy use-case layer: creating and listing workspaces.
 type Service struct {
+	// renaming has a workspace's name and address changed one change after the other.
+	renaming turns.Turns
 	repo      Repo
 	members   MemberRepo
 	invites   InviteRepo
@@ -150,6 +153,7 @@ func (s *Service) Rename(ctx context.Context, userID, id string, name, slug *str
 	if err := s.requireWorkspacePermission(ctx, userID, id, permissions.WorkspacesWrite); err != nil {
 		return nil, err
 	}
+	defer s.renaming.Take(id)()
 	current, err := s.Get(ctx, id)
 	if err != nil {
 		return nil, err
