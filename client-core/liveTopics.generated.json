@@ -172,6 +172,7 @@
   "play.queue_resumed",
   "play.queue_updated",
   "play.queued",
+  "play.rules_changed",
   "play.run",
   "play.updated",
   "project.created",

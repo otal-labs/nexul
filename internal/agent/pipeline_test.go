@@ -256,6 +256,8 @@ type fakeTargets struct {
 	// override records the last ResolveTargetOverride call, so a test can assert an override reached the seam.
 	override *TargetOverride
 	hang     bool
+	// holds, when set, is the pairing service that holds turns to rules.
+	holds *pairing.Service
 	// guestInstance, when set, is the instance OpenGuestRun points a turn at; guestErr refuses it; guestClosed counts closes.
 	guestInstance string
 	guestErr      error
@@ -266,6 +268,21 @@ type fakeTargets struct {
 	// offlineFor answers that many resolves with the computer offline before the target; resolves counts them all.
 	offlineFor atomic.Int32
 	resolves   atomic.Int32
+}
+
+// HoldRun holds a turn to f.heldRun's rules when holds is set, through a real pairing service; nil holds none.
+func (f *fakeTargets) HoldRun(ctx context.Context, workspaceID, projectID string, computer pairing.Computer, target *harness.Target, answering bool) (*pairing.HeldRun, error) {
+	if f.holds == nil {
+		return nil, nil
+	}
+	return f.holds.HoldRun(ctx, workspaceID, projectID, computer, target, answering)
+}
+
+func (f *fakeTargets) ResumeHold(ctx context.Context, computer pairing.Computer, session string) (*pairing.HeldRun, error) {
+	if f.holds == nil {
+		return nil, nil
+	}
+	return f.holds.ResumeHold(ctx, computer, session)
 }
 
 func (f *fakeTargets) OpenGuestRun(ctx context.Context, userID string, computer pairing.Computer, _ harness.Client, target *harness.Target, _ mcptool.Toolset) (func(context.Context), error) {
@@ -349,6 +366,8 @@ type fakeHarness struct {
 	harnesstest.Client
 	mu sync.Mutex
 
+	// beforeStart sees the target as StartTurn begins.
+	beforeStart     func(harness.Target)
 	startErr        error
 	startResult     harness.StartResult
 	interruptCh     chan struct{}
@@ -378,6 +397,9 @@ func (f *fakeHarness) StartTurn(_ context.Context, target harness.Target, title 
 	f.lastIncremental = prompts.Incremental
 	f.lastAnswer = prompts.Answer
 	f.mu.Unlock()
+	if f.beforeStart != nil {
+		f.beforeStart(target)
+	}
 	return f.startResult, f.startErr
 }
 

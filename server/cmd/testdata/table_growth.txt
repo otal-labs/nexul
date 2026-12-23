@@ -167,6 +167,8 @@ projects person # someone adds each one and can delete or archive it
 releases person # someone adds each one and can delete or archive it
 release_tickets one-per # one per ticket
 roles person # someone adds each one and can delete or archive it
+run_holds deleted:DeleteRunHold # a run's end deletes its own; one a crash left goes as its computer connects, within a week
+run_rules person # someone adds each one, 100 a workspace, and can remove it
 runner_credentials kept # one per time a runner enrolled
 runner_enrollment_codes deleted:PruneRunnerEnrollmentCodes # each new code drops the expired ones
 runners person # someone adds each one and can delete or archive it

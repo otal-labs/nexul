@@ -521,6 +521,10 @@ GET /api/plays/queue tool trail_list
 POST /api/plays/queue legacy
 POST /api/plays/queue/{itemID}/cancel tool trail_update
 GET /api/plays/queued legacy
+GET /api/plays/rules tool workspace_list
+POST /api/plays/rules tool workspace_update
+POST /api/plays/rules/try tool workspace_list
+DELETE /api/plays/rules/{ruleID} session RemoveRunRule takes identity.OwnDevice
 GET /api/plays/runs tool trail_list
 GET /api/plays/runs/active legacy
 GET /api/plays/runs/running legacy

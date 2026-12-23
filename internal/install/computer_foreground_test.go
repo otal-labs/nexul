@@ -243,6 +243,9 @@ func TestUninstallComputer_Foreground_StopsItsSupervisorThenRemovesEverythingAnd
 	th := newTestHost(t)
 	th.noSystemd(t)
 	u := foregroundInstallOnDisk(t, th)
+	p, err := th.selfPerson()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Join(runRulesDir(p), "c-1"), 0o700))
 	_, wait := lockHolder(t, u.Dir)
 
 	require.NoError(t, th.runUninstall(t.Context(), []string{"computer", "--yes"}))
@@ -252,6 +255,7 @@ func TestUninstallComputer_Foreground_StopsItsSupervisorThenRemovesEverythingAnd
 	require.Len(t, remove, 1)
 	assert.Equal(t, "Bearer cred-laptop", remove[0].auth)
 	assert.NoDirExists(t, u.Dir)
+	assert.NoDirExists(t, runRulesDir(p), "a run going on as the app went is locked out by no rules")
 	assert.NoFileExists(t, filepath.Join(th.Paths.BinDir, "nexul"))
 	assert.Empty(t, th.exec.calls, "no service to stop or remove")
 }

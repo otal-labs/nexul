@@ -127,6 +127,7 @@ Only a person saves or runs a case, in the web app: no schedule, no edit, no age
 | `plays:run` | press the plays you can see, assign them to tickets, and run their [cases](#evals) |
 | `plays:write` | create and edit plays, set who may see and run each one, stop anyone's run, save, archive and delete cases |
 | `plays:delete` | delete plays |
+| `plays:rules` | change the [rules for agents](/docs/guide/rules-for-agents/); an Owner's until a role is given it |
 | `autoplays:read` | see a play's auto plays |
 | `autoplays:write` | add, change, and switch auto plays |
 | `autoplays:delete` | delete auto plays |

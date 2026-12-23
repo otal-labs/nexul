@@ -74,6 +74,9 @@ type Config struct {
 	Shells Shells
 	// RunTokens mints the token a run on someone else's computer reaches Nexul with; nil runs none there.
 	RunTokens RunTokens
+	// Rules reads the rules a run is held to and RuleKeeper puts them on its computer; nil holds no run to any.
+	Rules      RuleReader
+	RuleKeeper RuleKeeper
 	// Active says whether a person's account may still act; nil takes every account as active.
 	Active func(ctx context.Context, userID string) (bool, error)
 }
@@ -100,6 +103,9 @@ type Service struct {
 	identities     GitIdentities
 	shells         Shells
 	runTokens      RunTokens
+	rules          RuleReader
+	ruleKeeper     RuleKeeper
+	holds          runHolds
 	active         func(ctx context.Context, userID string) (bool, error)
 	shellQueue     *shelljob.Queue
 	terminals      *shelljob.Terminals
@@ -136,7 +142,7 @@ func NewService(cfg Config) *Service {
 	}
 	s := &Service{
 		repo: cfg.Repo, harnesses: cfg.Harnesses, key: cfg.EncryptionKey, now: cfg.Now, changed: cfg.OnComputersChanged,
-		tunnels: cfg.Tunnels, bus: cfg.Bus, tokens: cfg.Tokens, instance: cfg.Instance, projects: cfg.Projects, runners: cfg.Runners, containers: cfg.Containers, computerAccess: cfg.ComputerAccess, repositories: cfg.Repositories, cloner: cfg.Cloner, restarter: cfg.Restarter, tools: cfg.Tools, identities: cfg.Identities, shells: cfg.Shells, runTokens: cfg.RunTokens, active: cfg.Active, settingUp: map[string]context.CancelCauseFunc{},
+		tunnels: cfg.Tunnels, bus: cfg.Bus, tokens: cfg.Tokens, instance: cfg.Instance, projects: cfg.Projects, runners: cfg.Runners, containers: cfg.Containers, computerAccess: cfg.ComputerAccess, repositories: cfg.Repositories, cloner: cfg.Cloner, restarter: cfg.Restarter, tools: cfg.Tools, identities: cfg.Identities, shells: cfg.Shells, runTokens: cfg.RunTokens, rules: cfg.Rules, ruleKeeper: cfg.RuleKeeper, active: cfg.Active, settingUp: map[string]context.CancelCauseFunc{},
 		pairFailures: map[string]string{}, folderScope: map[string]time.Time{}, usageAsked: map[string]time.Time{}, live: map[string]*heldSessions{}, shown: map[string][]shownSession{},
 	}
 	s.shellQueue = newShellQueue(s)

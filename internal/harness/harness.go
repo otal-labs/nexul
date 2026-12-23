@@ -286,7 +286,14 @@ type Target struct {
 	Since string
 	// KeepSession makes StartTurn fail with ErrSessionGone instead of starting a new session when SessionID is gone.
 	KeepSession bool
+	// Hook is what the turn's agent asks before each tool call (ADR 0510); a zero one asks nothing.
+	Hook Hook
+	// Hold readies the computer for a turn with a Hook on the session its prompt is about to go to; an error keeps the prompt back.
+	Hold func(ctx context.Context, sessionID string) error
 }
+
+// Hook is a command line and the shell it is written for, bash or powershell.
+type Hook struct{ Command, Shell string }
 
 // Conn is a held connection; Done fires when the server drops it.
 type Conn interface {
@@ -396,6 +403,12 @@ type Activity struct {
 	Detail string
 	At     time.Time
 }
+
+// FailedSuffix ends the Summary of a call the harness calls a failure, one a hook refused included.
+const FailedSuffix = " · failed"
+
+// Failed is whether a is a call that failed.
+func (a Activity) Failed() bool { return strings.HasSuffix(a.Summary, FailedSuffix) }
 
 // CapDetail masks secrets in s and cuts it at MaxActivityDetail bytes on a rune boundary; masking comes first because
 // a cut JSON detail is no longer JSON, and a cut token no longer has its shape.
@@ -659,10 +672,21 @@ type Client interface {
 // owner's own Nexul connection.
 type GuestInstances interface {
 	// OpenGuest makes that instance, labelled label, and returns its id once the harness lists it; a Target's
-	// Provider set to the id runs there. ErrConflict when the session or the provider cannot.
-	OpenGuest(ctx context.Context, s Session, base, mcpURL, token, label string) (string, error)
+	// Provider set to the id runs there. ErrConflict when the session or the provider cannot. hook is Target.Hook.
+	OpenGuest(ctx context.Context, s Session, base, mcpURL, token, label string, hook Hook) (string, error)
 	// CloseGuest removes an instance OpenGuest made; its token leaves the computer with it.
 	CloseGuest(ctx context.Context, s Session, instanceID string) error
+}
+
+// RuledInstances is a Client that can run a turn whose agent asks a command before each tool call (ADR 0510): on a
+// provider instance like base that stays, so its sessions go on from turn to turn, and that no list of providers names.
+type RuledInstances interface {
+	// OpenRuled returns that instance's id, making it on first use. idle says no turn runs on it, so one whose base has
+	// changed since may be replaced. ErrConflict when the session or the provider cannot.
+	OpenRuled(ctx context.Context, s Session, base string, hook Hook, idle bool) (string, error)
+	// RetireRuled takes the hook out of every such instance made for s's computer, as it is removed from Nexul. The instance
+	// stays: T3 refuses the next message on a thread whose instance is gone, and starts over without its history elsewhere.
+	RetireRuled(ctx context.Context, s Session) error
 }
 
 // ImageTaker is a Client that sends its agent only some image types; a Client that is not one sends every image.

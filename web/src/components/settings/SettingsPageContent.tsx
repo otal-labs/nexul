@@ -4,6 +4,7 @@ import { DangerZoneSection } from "@/components/settings/DangerZoneSection";
 import { InterviewTemplateSection } from "@/components/settings/InterviewTemplateSection";
 import { MentionChipLayoutSection } from "@/components/settings/MentionChipLayoutSection";
 import { NotificationDestinationsSection } from "@/components/notifications/NotificationDestinationsSection";
+import { RunRulesSection } from "@/components/settings/RunRulesSection";
 import { WorkspaceGeneralSection } from "@/components/settings/WorkspaceGeneralSection";
 import type { SettingsSection } from "@/components/settings/SettingsNav";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
@@ -34,6 +35,7 @@ interface SettingsPageContentProps {
 export const SettingsPageContent = ({ section, canManageWorkspace }: SettingsPageContentProps) => (
   <>
     {section === "general" && <GeneralPanel canManageWorkspace={canManageWorkspace} />}
+    {section === "rules" && <RunRulesSection />}
     {section === "notifications" && <NotificationDestinationsSection />}
     {section === "interview" && <InterviewTemplateSection />}
     {section === "mentions" && <MentionsPanel canManageWorkspace={canManageWorkspace} />}

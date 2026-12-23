@@ -115,6 +115,7 @@ type coreServices struct {
 	pairingSvc     *pairing.Service
 	harnesses      harness.Registry
 	computers      *runnerComputers
+	runRules       *runRules
 	presenceKeeper *presence.Keeper
 	pairingHandler *pairing.Handler
 
@@ -336,6 +337,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	deploySvc.SetGatewayAdopter(deployGatewayAdopterAdapter{dns: dnsSvc})
 	// One client per harness kind; the real ones talk to the user's own machines, never reachable in tests.
 	computers := &runnerComputers{}
+	rules := &runRules{}
 	harnessHTTP := harnessHTTPClient(computers)
 	var pairingSvc *pairing.Service // constructed below; a harness only moves a computer once requests start flowing
 	harnesses := harnessRegistry(t3rpc.Options{Logger: logger, HTTPClient: harnessHTTP}, func(ctx context.Context, s harness.Session, to harness.Kind) error {
@@ -362,6 +364,8 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Identities:         pairingGitIdentities{auth: authSvc},
 		Shells:             computers,
 		RunTokens:          pairingMCPTokens{auth: authSvc},
+		Rules:              rules,
+		RuleKeeper:         computers,
 		Active:             activeAccount(store.Users),
 	})
 	presenceKeeper = presence.New(presence.Config{
@@ -614,6 +618,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		pairingSvc:     pairingSvc,
 		harnesses:      harnesses,
 		computers:      computers,
+		runRules:       rules,
 		presenceKeeper: presenceKeeper,
 		pairingHandler: pairingHandler,
 

@@ -568,6 +568,7 @@ func (th *testHost) onAMac(t *testing.T) {
 	mine := []string{
 		filepath.Join(th.Home, "Library", "Application Support", "nexul", "computer"),
 		filepath.Join(th.Home, ".local", "bin", "nexul"),
+		filepath.Join(th.Home, ".nexul", "run-rules"),
 		filepath.Join(th.Home, "Library", "Logs", "nexul", "nexul-computer.log"),
 	}
 	th.exec.onRun = func(line string) {

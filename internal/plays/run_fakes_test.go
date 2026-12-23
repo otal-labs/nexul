@@ -1047,6 +1047,14 @@ func (f *fakeTrailRepo) ListMemoryReads(_ context.Context, trailID string) ([]Fo
 	return slices.Clone(f.found[trailID]), nil
 }
 
+func (agentTargets) HoldRun(context.Context, string, string, pairing.Computer, *harness.Target, bool) (*pairing.HeldRun, error) {
+	return nil, nil
+}
+
+func (agentTargets) ResumeHold(context.Context, pairing.Computer, string) (*pairing.HeldRun, error) {
+	return nil, nil
+}
+
 func (agentTargets) OpenGuestRun(context.Context, string, pairing.Computer, harness.Client, *harness.Target, mcptool.Toolset) (func(context.Context), error) {
 	return func(context.Context) {}, nil
 }

@@ -109,7 +109,13 @@ func (h *Harness) CanCheckFolders(ctx context.Context, s harness.Session) (bool,
 }
 
 // ListProviders implements harness.Client: connect, parse the handshake config, close.
-func (h *Harness) ListProviders(ctx context.Context, s harness.Session) (providers []harness.Provider, err error) {
+func (h *Harness) ListProviders(ctx context.Context, s harness.Session) ([]harness.Provider, error) {
+	providers, err := h.everyProvider(ctx, s)
+	return withoutRuled(providers), err
+}
+
+// everyProvider is ListProviders with the instances Nexul keeps for runs held to rules.
+func (h *Harness) everyProvider(ctx context.Context, s harness.Session) (providers []harness.Provider, err error) {
 	c, err := h.connect(ctx, s)
 	if err != nil {
 		return nil, err
@@ -129,7 +135,9 @@ func (h *Harness) ListAllProviders(ctx context.Context, s harness.Session) (list
 	defer func() {
 		err = errors.Join(err, c.Close())
 	}()
-	return c.ProviderList()
+	list, err = c.ProviderList()
+	list.Usable, list.Missing = withoutRuled(list.Usable), withoutRuled(list.Missing)
+	return list, err
 }
 
 // Hold implements harness.Client: the WebSocket itself is the presence signal T3 shows for a paired client.

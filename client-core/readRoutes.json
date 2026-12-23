@@ -180,6 +180,7 @@
   "GET /api/plays/pipelines",
   "GET /api/plays/queue",
   "GET /api/plays/queued",
+  "GET /api/plays/rules",
   "GET /api/plays/runs",
   "GET /api/plays/runs/active",
   "GET /api/plays/runs/running",

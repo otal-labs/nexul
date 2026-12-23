@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/harness"
+	"github.com/otal-labs/nexul/internal/pairing"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -47,6 +48,10 @@ type activeTurn struct {
 	// abort gives up a turn whose prompt the harness has not answered yet, and the harness client takes the prompt back;
 	// nil once it is open, and for a turn that sends no prompt of its own. Under Service.mu.
 	abort context.CancelCauseFunc
+	// held is the rules the turn's agent asks about before each call; nil holds it to none.
+	held *pairing.HeldRun
+	// agentDone is that the turn's agent is known to be done, not only that nobody follows it any more.
+	agentDone bool
 	// opened is the thread the turn's prompt went to, "" before it does and once the harness refused it.
 	opened string
 }

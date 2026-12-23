@@ -26,7 +26,7 @@ func wireCases(ctx context.Context, svc *coreServices, store *storage.Store, log
 type playsCaseAgent struct{ svc *pairing.Service }
 
 func caseTurn(t plays.CaseTurn) pairing.CaseTurn {
-	return pairing.CaseTurn{UserID: t.PersonID, From: t.From, Title: t.Title, Prompt: t.Prompt, Target: pairing.ResolvedTarget{
+	return pairing.CaseTurn{UserID: t.PersonID, ProjectID: t.ProjectID, From: t.From, Title: t.Title, Prompt: t.Prompt, Target: pairing.ResolvedTarget{
 		Computer: pairing.Computer{ID: t.Choice.ComputerID}, HarnessProjectID: t.Choice.HarnessProjectID, Worktree: true,
 		Provider: t.Choice.Provider, Model: t.Choice.Model, ModelOptions: t.Choice.ModelOptions,
 	}}

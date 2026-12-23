@@ -352,7 +352,7 @@ func (c *Client) handleFrame(streamCtx, ctx context.Context, conn *websocket.Con
 		c.stopLogs(frame.ID)
 	case FrameHarnessDial, FrameTerminalOpen, FrameContainerTerminal:
 		c.openStream(streamCtx, ctx, conn, frame)
-	case FrameT3PairTokenRequest, FrameGitClone, FrameRestart, FrameInstallTool, FrameGitIdentity, FrameShellRun, FrameShellCancel, FrameContainerRun:
+	case FrameT3PairTokenRequest, FrameGitClone, FrameRestart, FrameInstallTool, FrameGitIdentity, FrameShellRun, FrameShellCancel, FrameContainerRun, FrameRunRules:
 		c.answerForComputer(ctx, conn, frame)
 	default:
 		c.handleImage(ctx, conn, frame)

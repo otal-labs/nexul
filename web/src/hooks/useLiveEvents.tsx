@@ -95,6 +95,7 @@ import { pipelineFollower } from "@/hooks/PipelineHooks";
 import { playCaseFollower } from "@/hooks/PlayCaseHooks";
 import { playQueueFollower } from "@/hooks/PlayQueueHooks";
 import { runCapsFollower } from "@/hooks/RunCapsHooks";
+import { runRulesFollower } from "@/hooks/RunRuleHooks";
 import { trailFollower } from "@/hooks/TrailHooks";
 import { visualCheckFollower } from "@/hooks/VisualCheckHooks";
 import { notifyIfServerUpdated, pollServerStart } from "@/hooks/VersionHooks";
@@ -231,6 +232,7 @@ const followers: LiveFollower[] = [
   attemptFollower,
   playCaseFollower,
   runCapsFollower,
+  runRulesFollower,
   voiceFollower,
   welcomeFollower,
   workspaceFollower,

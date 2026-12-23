@@ -60,6 +60,7 @@ export const guideGroups = [
 			guide('writing-plays'),
 			guide('auto-plays'),
 			guide('pipelines'),
+			guide('rules-for-agents'),
 			guide('secrets-in-trails'),
 			guide('interview'),
 			guide('memories'),

@@ -170,10 +170,10 @@ var toolRules = map[string]ToolRule{
 	"workspace_update": {Class: Mapped,
 		Why: "archiving a workspace hides every project in it; a destination's URL, events or scope decide what alerts go to an outside " +
 			"address; rotating its secret returns a credential; an export packs a project's tickets, docs and files to leave; caps on " +
-			"automatic runs bound how much agents run unwatched (ADR 0242).",
+			"automatic runs bound how much agents run unwatched (ADR 0242); a rule for agents stops other people's runs.",
 		RefusedWith: []string{"update_destination.rotate_secret"},
 		AskedWith: []string{"add_destination", "update_destination.url", "update_destination.events", "update_destination.project_id",
-			"update_destination.enabled", "export_project_id", "auto_run_caps"},
+			"update_destination.enabled", "export_project_id", "auto_run_caps", "add_agent_rule"},
 		StandsFor: func(a CallArgs) []string { return when(a.is("archived", "true"), "project_delete") }},
 	"role_update": {Class: Mapped, Why: "permissions, set or cloned, grant access to the role's holders.",
 		AskedWith: []string{"permissions", "clone_from_id"}},

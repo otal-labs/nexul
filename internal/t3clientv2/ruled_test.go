@@ -1,0 +1,124 @@
+package t3clientv2
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/harness"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+)
+
+var testHook = harness.Hook{Command: `[ ! -f "/r/$T3CODE_THREAD_ID.rules" ] || "/home/alice/nexul/runner" check-tool-call "/r" || exit 2`, Shell: "bash"}
+
+func TestRuledInstance_RefusesAProviderItCantHold(t *testing.T) {
+	for name, own := range map[string]providerInstance{
+		"another agent":       {Driver: "codex"},
+		"a secret setting":    {Driver: "claudeAgent", Environment: []envVar{{Name: "ANTHROPIC_API_KEY", ValueRedacted: true}}},
+		"settings of its own": {Driver: "claudeAgent", Config: map[string]any{"launchArgs": "--settings ~/mine.json"}},
+	} {
+		_, err := ruledInstance(map[string]providerInstance{"x": own}, "x", testHook)
+		require.ErrorIs(t, err, apperrs.ErrConflict, name)
+	}
+	_, err := ruledInstance(nil, "claudeAgent", harness.Hook{Command: `"/home/alice/it's/runner"`, Shell: "bash"})
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	_, err = guestInstance(nil, "codex", "https://nexul.example.com/mcp", "t", "x", testHook)
+	require.ErrorIs(t, err, apperrs.ErrConflict, "nor does a run on an instance of its own go unheld")
+}
+
+func TestRuledInstance_IsTheProviderWithAHookNoSettingsFileCanSwitchOff(t *testing.T) {
+	own := map[string]providerInstance{"work": {Driver: "claudeAgent", DisplayName: "Work", Environment: []envVar{{Name: "HTTPS_PROXY", Value: "http://proxy:3128"}},
+		Config: map[string]any{"homePath": "/home/alice/.claude-work", "launchArgs": "--add-dir /srv"}}}
+
+	inst, err := ruledInstance(own, "work", testHook)
+	require.NoError(t, err)
+
+	assert.Equal(t, "Work (Nexul rules)", inst.DisplayName)
+	assert.Equal(t, "/home/alice/.claude-work", inst.Config["homePath"], "the same home, so the same sessions and sign-in")
+	assert.Equal(t, envVar{Name: "HTTPS_PROXY", Value: "http://proxy:3128"}, inst.Environment[0])
+	args, ok := inst.Config["launchArgs"].(string)
+	require.True(t, ok)
+	raw, ok := strings.CutPrefix(args, "--add-dir /srv --settings '")
+	require.True(t, ok, args)
+	var settings struct {
+		DisableAllHooks *bool `json:"disableAllHooks"`
+		Hooks           map[string][]struct {
+			Matcher *string `json:"matcher"`
+			Hooks   []struct{ Type, Command, Shell, OnFailure string }
+		} `json:"hooks"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(strings.TrimSuffix(raw, "'")), &settings))
+	require.NotNil(t, settings.DisableAllHooks)
+	assert.False(t, *settings.DisableAllHooks)
+	require.Len(t, settings.Hooks["PreToolUse"], 1)
+	assert.Nil(t, settings.Hooks["PreToolUse"][0].Matcher, "every tool")
+	asks := settings.Hooks["PreToolUse"][0].Hooks[0]
+	assert.Equal(t, testHook, harness.Hook{Command: asks.Command, Shell: asks.Shell})
+	assert.Equal(t, "block", asks.OnFailure, "one that hangs stops the call as well")
+	assert.Equal(t, "--add-dir /srv", own["work"].Config["launchArgs"], "the person's own provider is left as it is")
+}
+
+func TestOpenRuled_MakesItOnceAndFollowsTheProviderOnlyWhileIdle(t *testing.T) {
+	f, h := newFake(t, protocol)
+	f.SessionPermissions = []string{"orchestration:operate", "providers:manage"}
+	s := f.Session()
+
+	id, err := h.OpenRuled(t.Context(), s, "claudeAgent", testHook, true)
+	require.NoError(t, err)
+	again, err := h.OpenRuled(t.Context(), s, "claudeAgent", testHook, true)
+	require.NoError(t, err)
+	assert.Equal(t, id, again)
+	require.Len(t, f.SettingsUpdates, 1, "a later run finds it there")
+	providers, err := h.ListProviders(t.Context(), s)
+	require.NoError(t, err)
+	assert.False(t, slicesHasID(providers, id), "nobody picks it for a run in Nexul")
+
+	moved := harness.Hook{Command: strings.Replace(testHook.Command, "/home/alice", "/opt", 1), Shell: "bash"}
+	_, err = h.OpenRuled(t.Context(), s, "claudeAgent", moved, false)
+	require.NoError(t, err)
+	require.Len(t, f.SettingsUpdates, 1, "a run on it isn't cut off")
+	_, err = h.OpenRuled(t.Context(), s, "claudeAgent", moved, true)
+	require.NoError(t, err)
+	require.Len(t, f.SettingsUpdates, 2)
+
+	f.Instances[id]["config"].(map[string]any)["launchArgs"] = "" //nolint:forcetypeassert // the fake keeps what it was sent
+	_, err = h.OpenRuled(t.Context(), s, "claudeAgent", moved, true)
+	require.NoError(t, err)
+	assert.Len(t, f.SettingsUpdates, 3, "a hook taken out in T3 Code is put back")
+}
+
+func TestOpenRuled_ASessionWithoutProvidersManageIsToldToPairAgain(t *testing.T) {
+	f, h := newFake(t, protocol)
+	f.SessionPermissions = []string{"orchestration:operate"}
+
+	_, err := h.OpenRuled(t.Context(), f.Session(), "claudeAgent", testHook, true)
+
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Contains(t, err.Error(), "pair the computer again")
+}
+
+func TestRetireRuled_TakesTheHookOutAndLeavesTheThreadsTheirProvider(t *testing.T) {
+	f, h := newFake(t, protocol)
+	f.SessionPermissions = []string{"orchestration:operate", "providers:manage"}
+	mine, other := f.Session(), f.Session()
+	mine.ComputerID, other.ComputerID = "c-1", "c-2"
+	id, err := h.OpenRuled(t.Context(), mine, "claudeAgent", testHook, true)
+	require.NoError(t, err)
+	theirs, err := h.OpenRuled(t.Context(), other, "claudeAgent", testHook, true)
+	require.NoError(t, err)
+	require.NotEqual(t, id, theirs, "two Nexul instances on one T3 Code have a copy each")
+
+	require.NoError(t, h.RetireRuled(t.Context(), mine))
+
+	require.Contains(t, f.Instances, id, "T3 Code refuses a thread whose provider is gone")
+	raw, err := json.Marshal(f.Instances[id])
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "check-tool-call")
+	assert.Contains(t, string(raw), "Claude (from Nexul)")
+	raw, err = json.Marshal(f.Instances[theirs])
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), "check-tool-call")
+}

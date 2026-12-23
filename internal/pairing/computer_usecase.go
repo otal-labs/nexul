@@ -179,7 +179,8 @@ func (s *Service) RenameComputer(ctx context.Context, userID, computerID, name s
 const maxHostname = 253
 
 // HandleRunnerChanged is the runner.personal_changed consumer: a computer keeps the hostname its machine gave as its
-// runner enrolled, and takes it as its name while it has none.
+// runner enrolled, and takes it as its name while it has none; one that connects drops the
+// rules of runs that ended meanwhile.
 func (s *Service) HandleRunnerChanged(ctx context.Context, ev eventbus.Event) error {
 	var p struct {
 		ComputerID string `json:"computer_id"`
@@ -189,6 +190,12 @@ func (s *Service) HandleRunnerChanged(ctx context.Context, ev eventbus.Event) er
 	}
 	if err := json.Unmarshal(ev.Payload, &p); err != nil {
 		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
+	}
+	if p.State == "connected" && p.ComputerID != "" {
+		// Off the bus: the computer may take its time to answer.
+		ctx := context.WithoutCancel(ctx)
+		logging.Go(logging.FromCtx(ctx), "drop ended runs' rules", func() { s.dropLeftRules(ctx, p.UserID, p.ComputerID) })
+		return nil
 	}
 	hostname := shownHostname(p.Hostname)
 	if p.State != "enrolled" || hostname == "" {

@@ -62,7 +62,7 @@ func (r *Runner) RunCase(own identity.OwnDevice, caseID string, versions []int, 
 	if err != nil {
 		return nil, err
 	}
-	turn := CaseTurn{PersonID: person, Choice: choice, Title: "Case " + c.TicketKey + " " + play.Label}
+	turn := CaseTurn{PersonID: person, ProjectID: c.ProjectID, Choice: choice, Title: "Case " + c.TicketKey + " " + play.Label}
 	if turn.From, err = r.caseAgent.Ready(ctx, turn, c.BaseCommit); err != nil {
 		return nil, err
 	}

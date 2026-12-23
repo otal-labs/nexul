@@ -94,6 +94,14 @@ func (c askComputers) ResolveTargetOverride(ctx context.Context, userID, project
 	return c.ResolveTarget(ctx, userID, projectID)
 }
 
+func (askComputers) HoldRun(context.Context, string, string, pairing.Computer, *harness.Target, bool) (*pairing.HeldRun, error) {
+	return nil, nil
+}
+
+func (askComputers) ResumeHold(context.Context, pairing.Computer, string) (*pairing.HeldRun, error) {
+	return nil, nil
+}
+
 func (askComputers) OpenGuestRun(context.Context, string, pairing.Computer, harness.Client, *harness.Target, mcptool.Toolset) (func(context.Context), error) {
 	return func(context.Context) {}, nil
 }

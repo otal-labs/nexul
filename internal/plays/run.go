@@ -347,6 +347,7 @@ type Runner struct {
 	roles     RoleReader
 	attempts  AttemptRepo
 	cases     CaseRepo
+	rules     RuleRepo
 	caseAgent CaseAgent
 	// caseStops holds the caseStop of each case run going, by its id.
 	caseStops sync.Map

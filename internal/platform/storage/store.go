@@ -25,6 +25,7 @@ type Store struct {
 	SecretScans           *SecretScansRepo
 	StackSyncs            *StackSyncsRepo
 	NewServices           *NewServicesRepo
+	RunRules              *RunRulesRepo
 	Deploys               *DeploysRepo
 	Stacks                *StacksRepo
 	Services              *ServicesRepo
@@ -153,6 +154,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		SecretScans:           &SecretScansRepo{db: db, w: w, q: q},
 		StackSyncs:            &StackSyncsRepo{db: db, w: w, q: q},
 		NewServices:           &NewServicesRepo{db: db, w: w, q: q},
+		RunRules:              &RunRulesRepo{db: db, w: w, q: q},
 		Deploys:               &DeploysRepo{db: db, w: w, q: q},
 		Stacks:                &StacksRepo{db: db, w: w, q: q, encKey: encKey, hot: hot},
 		Services:              &ServicesRepo{db: db, w: w, q: q},

@@ -130,6 +130,10 @@ const (
 	// FrameContainerTerminal (server -> runner) is terminal_open for a shell inside container on a machine's runner (ADR 0480).
 	// It is a frame of its own, since an older runner would skip the container on a terminal_open and open its machine's shell.
 	FrameContainerTerminal FrameType = "container_terminal"
+	// FrameRunRules (server -> runner) asks a personal runner to hold an agent's session to rules, to say what they stopped, or
+	// to drop them (ADR 0510), answered by FrameRunRulesResult.
+	FrameRunRules       FrameType = "run_rules"
+	FrameRunRulesResult FrameType = "run_rules_result"
 )
 
 // Build and deploy statuses carried by result frames.
@@ -314,6 +318,8 @@ type Frame struct {
 	// Cols and Rows carry a terminal_open's or a container_terminal's size.
 	Cols int `json:"cols,omitempty"`
 	Rows int `json:"rows,omitempty"`
+	// RunRules carries a run_rules frame's ask and its result's answer.
+	RunRules *RunRules `json:"run_rules,omitempty"`
 }
 
 // The bounds a secrets_changed frame is held to, so a runner cannot make the server hold an unbounded notice.
@@ -461,6 +467,8 @@ var frameValidators = map[FrameType]func(*Frame) error{
 	FrameShellResult:         (*Frame).validateShellResult,
 	FrameTerminalOpen:        (*Frame).validateTerminalOpen,
 	FrameContainerTerminal:   (*Frame).validateContainerTerminal,
+	FrameRunRules:            (*Frame).validateRunRules,
+	FrameRunRulesResult:      (*Frame).validateID,
 }
 
 // ErrUnknownFrame marks a frame type this build does not know: a newer peer's, to skip rather than end the connection over.
