@@ -201,3 +201,35 @@ func TestSetAutoRefresh_NeedsTheRightToChangeTheKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, st.AutoRefresh)
 }
+
+// The portal's answer is about the key that was held when it was asked.
+func TestRefresh_TheOwnerChangesTheKeyMeanwhile_TheirChangeStays(t *testing.T) {
+	is := newIssuer(t)
+	pasted := is.key(t, expiresIn(30*24*time.Hour))
+	for name, tc := range map[string]struct {
+		change func(s *Service) error
+		want   string
+	}{
+		"they remove it":            {func(s *Service) error { _, err := s.Remove(asOwner(t)); return err }, ""},
+		"they paste another":        {func(s *Service) error { _, err := s.Set(asOwner(t), pasted); return err }, pasted},
+		"they turn the refresh off": {func(s *Service) error { _, err := s.SetAutoRefresh(asOwner(t), false); return err }, "held"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var s *Service
+			var repo *fakeRepo
+			p := &portal{}
+			p.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				assert.NoError(t, tc.change(s))
+				_, _ = w.Write([]byte(answer(is.key(t, expiresIn(400*24*time.Hour))))) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+			}))
+			t.Cleanup(p.Close)
+			s, repo = refreshing(t, is, 6*24*time.Hour, p)
+			want := tc.want
+			if want == "held" {
+				want = repo.key
+			}
+			require.NoError(t, s.refresh(t.Context(), slog.New(slog.DiscardHandler)))
+			assert.Equal(t, want, repo.key)
+		})
+	}
+}
