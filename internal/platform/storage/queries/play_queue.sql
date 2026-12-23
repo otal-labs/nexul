@@ -81,9 +81,10 @@ SELECT MIN(start_by) FROM play_queue WHERE status = 'queued' AND start_by IS NOT
   AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = play_queue.workspace_id AND w.archived_at IS NOT NULL);
 
 -- name: PlayQueueLockHeld :one
+-- The != '' lets SQLite use the partial index on locks, here and on sweeps.
 SELECT EXISTS (
     SELECT 1 FROM play_queue q
-    WHERE q.lock_key = ? AND q.id != ? AND q.status IN ('dispatching', 'started')
+    WHERE q.lock_key = ? AND q.lock_key != '' AND q.id != ? AND q.status IN ('dispatching', 'started')
       AND (q.status = 'dispatching' OR EXISTS (SELECT 1 FROM play_trails t WHERE t.id = q.trail_id AND t.state IN ('starting', 'running')))
 );
 
@@ -108,12 +109,12 @@ WHERE play_trails.target_type = sqlc.arg(target_type) AND play_trails.state IN (
   AND play_trails.target_id IN (SELECT value FROM json_each(sqlc.arg(target_ids)));
 
 -- name: ListPlayQueueBySweep :many
-SELECT * FROM play_queue WHERE sweep_id = ? ORDER BY sweep_position, id;
+SELECT * FROM play_queue WHERE sweep_id = ? AND sweep_id != '' ORDER BY sweep_position, id;
 
 -- name: PlayQueueSweepBusy :one
 SELECT EXISTS (
     SELECT 1 FROM play_queue q
-    WHERE q.sweep_id = ? AND (q.status IN ('queued', 'dispatching')
+    WHERE q.sweep_id = ? AND q.sweep_id != '' AND (q.status IN ('queued', 'dispatching')
       OR (q.status = 'started' AND EXISTS (SELECT 1 FROM play_trails t WHERE t.id = q.trail_id AND t.state IN ('starting', 'running'))))
 );
 

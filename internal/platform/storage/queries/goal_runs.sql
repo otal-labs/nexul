@@ -86,12 +86,13 @@ SELECT EXISTS (SELECT 1 FROM goal_run_opt_ins WHERE user_id = ? AND play_id = ?)
 -- piece and not spent, or, where none was, its developer's standing opt-in on a piece nothing has run on. A run started
 -- since a yes was given spends it, whoever started it; a closed account's never counts. ListGoalPieces shows the same.
 -- Never a piece done, blocked, claimed, or with a run waiting or going, nor one of a goal that is done. ticket_id narrows it to one.
+-- CROSS JOIN starts from the approved goals: every pass of the queue asks this, and few of all parent links are theirs.
 SELECT t.id AS ticket_id, t.project_id, g.goal_id, g.play_id, pl.workspace_id, pl.label AS play_label, u.id AS person_id,
     CAST(gp.ticket_id IS NULL AS INTEGER) AS standing, CAST(COALESCE(gp.on_piece, 0) AS INTEGER) AS on_piece
 FROM goal_runs g
 JOIN plays pl ON pl.id = g.play_id
-JOIN ticket_links l ON l.target_id = g.goal_id AND l.kind = 'parent'
-JOIN tickets t ON t.id = l.ticket_id
+CROSS JOIN ticket_links l ON l.target_id = g.goal_id AND l.kind = 'parent'
+CROSS JOIN tickets t ON t.id = l.ticket_id
 JOIN tickets gt ON gt.id = g.goal_id AND gt.finished_at IS NULL
 LEFT JOIN statuses gs ON gs.id = gt.status
 LEFT JOIN statuses s ON s.id = t.status
