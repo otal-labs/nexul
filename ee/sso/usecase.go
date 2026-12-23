@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -69,6 +70,8 @@ type Config struct {
 // Service is the single sign-on use-case layer the HTTP gateway, the MCP tool and the sign-in callback call.
 type Service struct {
 	cfg Config
+	// changing has the provider's settings, of either protocol, changed one change after the other: each saves them whole.
+	changing sync.Mutex
 }
 
 // NewService wires the use-cases over cfg.
@@ -159,6 +162,8 @@ func (s *Service) Update(own identity.OwnDevice, p Patch) (View, error) {
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return View{}, err
 	}
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	if !s.unlocked(ctx) {
 		return s.turnOnlyOff(ctx, p)
 	}
@@ -355,6 +360,8 @@ func (s *Service) Remove(own identity.OwnDevice) (View, error) {
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return View{}, err
 	}
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	cur, err := s.cfg.Repo.Get(ctx)
 	if err != nil {
 		return View{}, err

@@ -91,6 +91,8 @@ func (s *Service) UpdateSAML(own identity.OwnDevice, p SAMLPatch) (SAMLView, err
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return SAMLView{}, err
 	}
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	if !s.unlocked(ctx) {
 		return s.turnSAMLOnlyOff(ctx, p)
 	}
@@ -312,6 +314,8 @@ func (s *Service) RemoveSAML(own identity.OwnDevice) (SAMLView, error) {
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return SAMLView{}, err
 	}
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	cur, err := s.cfg.SAML.GetSAML(ctx)
 	if err != nil {
 		return SAMLView{}, err

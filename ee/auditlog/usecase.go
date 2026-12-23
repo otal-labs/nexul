@@ -61,6 +61,8 @@ type Config struct {
 type Service struct {
 	cfg    Config
 	stream streamMemo
+	// changing has the settings changed one change after the other: each saves them whole.
+	changing sync.Mutex
 }
 
 // streamMemo is Streaming's last answer, kept until changed closes or until passes.
@@ -197,6 +199,8 @@ func (s *Service) Update(own identity.OwnDevice, p Patch) (Saved, error) {
 	if !s.unlocked(ctx) {
 		return Saved{}, errNeedsLicense
 	}
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	cur, err := s.cfg.Repo.Get(ctx)
 	if err != nil {
 		return Saved{}, err
@@ -285,6 +289,8 @@ func (s *Service) Remove(ctx context.Context) (View, error) {
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return View{}, err
 	}
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	cur, err := s.cfg.Repo.Get(ctx)
 	if err != nil {
 		return View{}, err
