@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -170,4 +171,20 @@ func TestHandleCheckRun(t *testing.T) {
 		assert.Equal(t, 2, repo.checkWrites)
 		assert.Len(t, repo.reviews, 2)
 	})
+}
+
+// A connected host's checks come whole, so a push with none yet clears the old commit's instead of passing on them.
+func TestService_SetHeadChecks_AnnouncesAHeadThatHasNoChecksYet(t *testing.T) {
+	repo := newFakeRepo()
+	svc := newTestService(repo)
+	const on = "acme@git.example.com/app"
+	require.ErrorIs(t, svc.SetHeadChecks(t.Context(), on, 7, "", time.Now(), nil), apperrs.ErrInvalid)
+	require.NoError(t, svc.SetHeadChecks(t.Context(), on, 7, "a", time.Now(), []CheckRun{run(9, "build", "a", "completed", "success")}))
+	require.NoError(t, svc.SetHeadChecks(t.Context(), on, 7, "b", time.Now(), nil))
+	require.Len(t, repo.outbox, 2)
+	got, ok := repo.outbox[1].Payload.(ChecksChangedEvent)
+	require.True(t, ok)
+	assert.Equal(t, []string{"none", "b"}, []string{got.Checks, got.HeadSHA})
+	require.NoError(t, svc.SetHeadChecks(t.Context(), on, 7, "b", time.Now(), nil))
+	assert.Len(t, repo.outbox, 2, "the same answer again announces nothing")
 }

@@ -34,6 +34,8 @@ Such a repository shows with its host in its name, `acme@git.example.com/widgets
 
 Whoever administers the repository on the host can read its webhook's secret there. When someone who could leaves, remove the repository from the project and add it again: the new webhook has a new secret, and the old one stops counting.
 
+A host that is down or slow holds up nothing else. Nexul asks it again for about 50 minutes, and what it still can't read then waits under the failed events, where an admin replays it.
+
 A machine's runner has to be newer than v0.3.124-beta. An older one is refused the deploy with the reason, and updates itself.
 
 ## What works
@@ -42,10 +44,14 @@ A machine's runner has to be newer than v0.3.124-beta. An older one is refused t
 | --- | --- | --- |
 | Deploy on a push, branch copies, builds on another machine | Yes | Yes |
 | `CODEOWNERS`, stacks compared with a file | Yes | Yes |
-| Pull requests linked to tickets with their state, reviews and checks | Yes | Not yet |
+| Pull requests linked to tickets with their state, reviews and checks, and the auto plays they start | Yes | Yes |
 | Diffs and line comments in Nexul, secret scans, docs mirror | Yes | Not yet |
 | Checkouts on people's computers | Yes | Not yet |
 | Issues synced to tickets, importing issues, signing in to Nexul | Yes | No |
+
+A pull request links to a ticket by its key, as on [GitHub](/docs/guide/docs-tickets-and-board/). One from a fork links only when its author may push to the repository, or once it's merged. A review that asks for changes starts its [auto play](/docs/guide/auto-plays/) under the same rule. Commit statuses show as checks. Gitea sends each one as it changes; Forgejo tells Nexul only when one of its own workflows ends, so another CI system's status shows when the pull request opens, takes a push or gets a review.
+
+An agent works with these pull requests through Nexul's own tools and the git sign-in on its computer; GitHub's `gh` doesn't reach them.
 
 ## Disconnect
 

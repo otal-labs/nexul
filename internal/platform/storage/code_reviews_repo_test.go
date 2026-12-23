@@ -180,3 +180,27 @@ func TestCodeReviewsRepo_SetChecks(t *testing.T) {
 		assert.Equal(t, []codereview.CheckRun{lint}, none[0].CheckRuns)
 	})
 }
+
+// A connected host is asked for a head's checks whole, and answers may be written in another order than they were asked for.
+func TestCodeReviewsRepo_SetHeadChecks_KeepsTheNewestAnswer(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	require.NoError(t, s.CodeReviews.Create(ctx, &codereview.CodeReview{ID: "r-1", PRNumber: 1, Repo: "acme@git.example.com/app", Status: codereview.StatusPending, CreatedAt: time.Now()}))
+	at := time.Unix(1_800_000_000, 0)
+	changed := func(id string) eventbus.OutboxEvent {
+		return eventbus.OutboxEvent{ID: id, Topic: codereview.TopicChecksChanged, Payload: map[string]string{}}
+	}
+	onB := codereview.CheckRun{ID: 1, Name: "ci", HeadSHA: "bbb", Status: "completed", Conclusion: "failure"}
+	kept, err := s.CodeReviews.SetHeadChecks(ctx, "r-1", at.Add(time.Second), []codereview.CheckRun{onB}, changed("e-new"))
+	require.NoError(t, err)
+	assert.True(t, kept)
+	kept, err = s.CodeReviews.SetHeadChecks(ctx, "r-1", at, []codereview.CheckRun{{ID: 9, Name: "ci", HeadSHA: "aaa", Status: "completed", Conclusion: "success"}}, changed("e-old"))
+	require.NoError(t, err)
+	assert.False(t, kept)
+	got, err := s.CodeReviews.Get(ctx, "r-1")
+	require.NoError(t, err)
+	assert.Equal(t, []codereview.CheckRun{onB}, got.CheckRuns)
+	var events int
+	require.NoError(t, s.db.QueryRow(`SELECT COUNT(*) FROM outbox WHERE id LIKE 'e-%'`).Scan(&events))
+	assert.Equal(t, 1, events, "an answer that is dropped announces nothing")
+}

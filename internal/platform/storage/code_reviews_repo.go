@@ -125,27 +125,45 @@ func (r *CodeReviewsRepo) ListByPR(ctx context.Context, repo string, number int)
 
 // SetChecks replaces the review's check runs and records evts in one transaction.
 func (r *CodeReviewsRepo) SetChecks(ctx context.Context, id string, runs []codereview.CheckRun, evts ...eventbus.OutboxEvent) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		q := r.q.WithTx(tx)
-		if err := q.DeleteCodeReviewChecks(ctx, id); err != nil {
-			return fmt.Errorf("clear checks of review %s: %w", id, err)
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error { return r.replaceChecks(ctx, tx, id, runs, evts) })
+}
+
+// SetHeadChecks is SetChecks for what a host answered at asked, false when a newer answer is kept already.
+func (r *CodeReviewsRepo) SetHeadChecks(ctx context.Context, id string, asked time.Time, runs []codereview.CheckRun, evts ...eventbus.OutboxEvent) (bool, error) {
+	var kept bool
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).AskedCodeReviewChecks(ctx, sqlcgen.AskedCodeReviewChecksParams{AskedAt: asked.UnixMilli(), ID: id})
+		if err != nil {
+			return fmt.Errorf("note when the checks of review %s were asked for: %w", id, err)
 		}
-		for _, run := range runs {
-			err := q.InsertCodeReviewCheck(ctx, sqlcgen.InsertCodeReviewCheckParams{
-				ReviewID: id, Name: run.Name, RunID: run.ID, HeadSha: run.HeadSHA,
-				Status: run.Status, Conclusion: run.Conclusion, Url: run.URL,
-			})
-			if err != nil {
-				return fmt.Errorf("insert check %q of review %s: %w", run.Name, id, classifyWriteErr(err))
-			}
+		if kept = n > 0; !kept {
+			return nil
 		}
-		for _, evt := range evts {
-			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-				return err
-			}
-		}
-		return nil
+		return r.replaceChecks(ctx, tx, id, runs, evts)
 	})
+	return kept, err
+}
+
+func (r *CodeReviewsRepo) replaceChecks(ctx context.Context, tx *sql.Tx, id string, runs []codereview.CheckRun, evts []eventbus.OutboxEvent) error {
+	q := r.q.WithTx(tx)
+	if err := q.DeleteCodeReviewChecks(ctx, id); err != nil {
+		return fmt.Errorf("clear checks of review %s: %w", id, err)
+	}
+	for _, run := range runs {
+		err := q.InsertCodeReviewCheck(ctx, sqlcgen.InsertCodeReviewCheckParams{
+			ReviewID: id, Name: run.Name, RunID: run.ID, HeadSha: run.HeadSHA,
+			Status: run.Status, Conclusion: run.Conclusion, Url: run.URL,
+		})
+		if err != nil {
+			return fmt.Errorf("insert check %q of review %s: %w", run.Name, id, classifyWriteErr(err))
+		}
+	}
+	for _, evt := range evts {
+		if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // withRuns fills each review's CheckRuns in one query, so a ticket's reviews cost two statements however many it has.

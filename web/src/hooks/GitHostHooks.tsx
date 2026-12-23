@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { gitHostKindLabel, type GitHost } from "@nexul/client-core/gitHosts";
+import { gitHostKindLabel, repoLinks, splitOwner, type GitHost, type RepoLinks } from "@nexul/client-core/gitHosts";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
@@ -26,6 +26,12 @@ export const useFetchGitHosts = (enabled = true) => {
 const refresh = async (client: QueryClient) => {
   await client.invalidateQueries({ queryKey: [getGitHostsKey] });
   await client.invalidateQueries({ queryKey: [getRepositoriesKey] });
+};
+
+// Where a repository's pages are; only one on a connected host asks for the workspace's hosts.
+export const useRepoLinks = (name: { owner: string; repo: string }): RepoLinks => {
+  const { data: hosts } = useFetchGitHosts(splitOwner(name.owner).host !== "");
+  return repoLinks(name, hosts);
 };
 
 // The form keeps a refusal on screen, beside the field that needs another value.

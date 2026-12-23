@@ -81,6 +81,7 @@ feedback_ship_mails deleted:DeleteFeedbackShipMail # one per visitor on a reques
 feedback_sign_ins deleted:PruneFeedbackSignIns # one per mailed link, kept a day
 feedback_visitors deleted:PruneFeedbackVisitors # one per person signed in to a board, gone a year after they last did
 feedback_votes kept # one per visitor and request, through the public gate
+git_host_deliveries deleted:DeleteGitHostDelivery # goes once its host has answered or was given up on
 git_hosts person # someone adds each one and can delete or archive it
 github_comment_links kept # one per issue comment synced
 github_comment_pushes deleted:DeleteCommentPush # goes as it is sent

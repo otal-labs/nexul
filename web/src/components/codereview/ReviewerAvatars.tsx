@@ -4,11 +4,13 @@ import { avatarFill } from "@nexul/client-core/avatarFill";
 
 interface ReviewerAvatarsProps {
   names: string[];
+  // Whether the names are GitHub logins; anyone may hold the same one there as a reviewer has on another host.
+  github: boolean;
 }
 
-// Names are GitHub logins (same as PersonAvatar); per-avatar failed state so one 404 doesn't degrade the whole stack.
-const AvatarFace = ({ name }: { name: string }) => {
-  const [failed, setFailed] = useState(false);
+// A GitHub login has its picture there (same as PersonAvatar); per-avatar failed state so one 404 doesn't degrade the whole stack.
+const AvatarFace = ({ name, github }: { name: string; github: boolean }) => {
+  const [failed, setFailed] = useState(!github);
 
   return (
     <>
@@ -31,7 +33,7 @@ const AvatarFace = ({ name }: { name: string }) => {
 };
 
 // Each avatar is independently focusable (aria-label carries the name), so the name popover works via keyboard too.
-export const ReviewerAvatars = ({ names }: ReviewerAvatarsProps) => {
+export const ReviewerAvatars = ({ names, github }: ReviewerAvatarsProps) => {
   const avatars = names.filter((name) => name.trim().length > 0);
   if (avatars.length === 0) return null;
 
@@ -48,7 +50,7 @@ export const ReviewerAvatars = ({ names }: ReviewerAvatarsProps) => {
             aria-label={name}
             className="flex size-5 items-center justify-center overflow-hidden rounded-full bg-secondary text-initial font-semibold text-secondary-foreground ring-2 ring-background transition-transform duration-150 ease-out hover:z-10 hover:scale-110 focus-visible:z-10 focus-visible:scale-110"
           >
-            <AvatarFace name={name} />
+            <AvatarFace name={name} github={github} />
           </span>
           <span
             aria-hidden="true"

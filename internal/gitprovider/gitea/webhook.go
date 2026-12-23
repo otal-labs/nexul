@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/gitprovider"
@@ -94,8 +93,8 @@ func (h *Receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid webhook signature", http.StatusBadRequest)
 		return
 	}
-	var d delivery
-	if err := json.Unmarshal(body, &d); err != nil {
+	d, err := parseDelivery(body)
+	if err != nil {
 		http.Error(w, "invalid webhook payload", http.StatusBadRequest)
 		return
 	}
@@ -161,25 +160,38 @@ type delivery struct {
 	Before     string  `json:"before"`
 	After      string  `json:"after"`
 	Pusher     apiUser `json:"pusher"`
+	Sender     apiUser `json:"sender"`
+
+	PullRequest *apiPR `json:"pull_request"`
+	Review      struct {
+		Content string `json:"content"`
+	} `json:"review"`
+	IsPull bool `json:"is_pull"`
+	Issue  struct {
+		Number int `json:"number"`
+	} `json:"issue"`
+	Comment struct {
+		Body string  `json:"body"`
+		User apiUser `json:"user"`
+	} `json:"comment"`
+
+	// SHA is the commit of a status, which Gitea sends. Its id is of another kind than the API's, so the statuses are read.
+	SHA string `json:"sha"`
+	// Run is Forgejo's word that a workflow ended, which sends no status.
+	Run struct {
+		CommitSHA  string  `json:"commit_sha"`
+		Repository apiRepo `json:"repository"`
+	} `json:"run"`
 }
 
-// mapEvent is the topic and payload a delivery stands for, "" for one nothing listens for.
-func mapEvent(event, owner, repo string, d delivery) (string, any) {
-	switch event {
-	case "push":
-		branch, ok := strings.CutPrefix(d.Ref, "refs/heads/")
-		// A push that leaves nothing behind is a deletion, which "delete" says.
-		if !ok || strings.Trim(d.After, "0") == "" {
-			return "", nil
-		}
-		return gitprovider.TopicPush, gitprovider.PushEvent{
-			Owner: owner, Repo: repo, Branch: branch, SHA: d.After, Pusher: d.Pusher.Login, Before: d.Before, DefaultBranch: d.Repository.DefaultBranch,
-		}
-	case "delete":
-		if d.RefType != "branch" {
-			return "", nil
-		}
-		return gitprovider.TopicBranchDeleted, gitprovider.BranchDeletedEvent{Owner: owner, Repo: repo, Branch: strings.TrimPrefix(d.Ref, "refs/heads/")}
+func parseDelivery(body []byte) (delivery, error) {
+	var d delivery
+	if err := json.Unmarshal(body, &d); err != nil {
+		return d, err
 	}
-	return "", nil
+	// Forgejo's word on a workflow names the repository inside the run alone.
+	if d.Repository.ID == 0 {
+		d.Repository = d.Run.Repository
+	}
+	return d, nil
 }

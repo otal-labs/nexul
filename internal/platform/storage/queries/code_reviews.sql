@@ -25,6 +25,9 @@ SELECT * FROM code_reviews WHERE repo = ? AND pr_number = ? ORDER BY created_at;
 -- name: ListCodeReviewChecks :many
 SELECT * FROM code_review_checks WHERE review_id IN (sqlc.slice('review_ids')) ORDER BY review_id, name;
 
+-- name: AskedCodeReviewChecks :execrows
+UPDATE code_reviews SET checks_asked_at = sqlc.arg(asked_at) WHERE id = sqlc.arg(id) AND checks_asked_at <= sqlc.arg(asked_at);
+
 -- name: DeleteCodeReviewChecks :exec
 DELETE FROM code_review_checks WHERE review_id = ?;
 

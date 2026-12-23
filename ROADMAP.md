@@ -1178,8 +1178,8 @@ Live co-editing of one drawing and phone pinch zoom come later. ADR 0288.
 
 A workspace connects its Gitea or Forgejo with a bot account's token, beside
 GitHub. Projects attach its repositories, private ones too, and a push deploys
-them. ADR 0525. Pull requests on tickets, checks and diffs follow; GitLab and
-GitHub Enterprise Server are asked for first.
+them. Its pull requests link to tickets with their state, reviews and checks.
+ADR 0525. Diffs follow; GitLab and GitHub Enterprise Server are asked for first.
 
 ### Published memories
 

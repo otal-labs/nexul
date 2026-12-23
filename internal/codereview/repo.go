@@ -2,6 +2,7 @@ package codereview
 
 import (
 	"context"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
@@ -18,4 +19,6 @@ type Repo interface {
 	ListByPR(ctx context.Context, repo string, number int) ([]*CodeReview, error)
 	// SetChecks replaces a review's check runs, writing evts in the same transaction.
 	SetChecks(ctx context.Context, id string, runs []CheckRun, evts ...eventbus.OutboxEvent) error
+	// SetHeadChecks replaces them with what a host answered at asked, false, and nothing written, when a newer answer is kept.
+	SetHeadChecks(ctx context.Context, id string, asked time.Time, runs []CheckRun, evts ...eventbus.OutboxEvent) (bool, error)
 }

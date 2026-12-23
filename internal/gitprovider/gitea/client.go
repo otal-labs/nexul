@@ -273,7 +273,8 @@ func (c *Client) GetPR(ctx context.Context, owner, name string, number int) (*gi
 	return toPR(p), nil
 }
 
-// PRsForCommit implements gitprovider.GitProvider: the pull request sha merged, else the open ones whose head it is.
+// PRsForCommit implements gitprovider.GitProvider: the pull request sha merged, else those among the newest whose head it
+// is, which is as far as these hosts' API can look.
 func (c *Client) PRsForCommit(ctx context.Context, owner, name, sha string) ([]*gitprovider.PR, error) {
 	var p apiPR
 	err := c.repo(ctx, http.MethodGet, owner, name, "/commits/"+url.PathEscape(sha)+"/pull", nil, nil, &p)
@@ -283,11 +284,11 @@ func (c *Client) PRsForCommit(ctx context.Context, owner, name, sha string) ([]*
 	if !errors.Is(err, apperrors.ErrNotFound) {
 		return nil, err
 	}
-	open, err := c.ListPRs(ctx, owner, name, gitprovider.PROpts{State: "open", Limit: 2 * perPage})
+	newest, err := c.ListPRs(ctx, owner, name, gitprovider.PROpts{State: "all", Limit: 2 * perPage})
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(open, func(p *gitprovider.PR) bool { return p.HeadSHA != sha }), nil
+	return slices.DeleteFunc(newest, func(p *gitprovider.PR) bool { return p.HeadSHA != sha }), nil
 }
 
 // MergedInto implements gitprovider.GitProvider: the merge commit is in sha when sha lacks none of its commits.
@@ -308,11 +309,12 @@ func (c *Client) MergedInto(ctx context.Context, owner, name string, number int,
 	return cmp.TotalCommits == 0, nil
 }
 
-// webhookEvents are what the receiver reads. A host that knows no "status" (Forgejo) leaves it out without a word, so a
-// hook without it is not stale; pull_request_review stands for the three outcomes below on some versions.
+// webhookEvents are what the receiver reads. Gitea alone knows "status" and Forgejo alone the action_run ones; each leaves
+// out what it does not know without a word, so a hook with either is not stale. pull_request_review stands for the three outcomes below on some versions.
 var webhookEvents = []string{
 	"push", "delete", "repository", "pull_request", "pull_request_sync", "pull_request_comment", "pull_request_review",
 	"pull_request_review_approved", "pull_request_review_rejected", "pull_request_review_comment", "status",
+	"action_run_failure", "action_run_recover", "action_run_success",
 }
 
 // neededEvents are the ones a hook without is brought up to date for.
@@ -348,7 +350,8 @@ func (c *Client) ListWebhooks(ctx context.Context, owner, name string) ([]gitpro
 			break
 		}
 		for _, h := range hooks {
-			lacks := slices.ContainsFunc(neededEvents, func(e string) bool { return !slices.Contains(h.Events, e) })
+			lacks := slices.ContainsFunc(neededEvents, func(e string) bool { return !slices.Contains(h.Events, e) }) ||
+				(!slices.Contains(h.Events, "status") && !slices.Contains(h.Events, "action_run_success"))
 			out = append(out, gitprovider.Webhook{ID: strconv.FormatInt(h.ID, 10), URL: h.Config["url"], Stale: lacks || !h.Active})
 		}
 	}

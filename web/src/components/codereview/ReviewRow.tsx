@@ -1,5 +1,7 @@
 import { GitPullRequestIcon } from "lucide-react";
 
+import { splitOwner } from "@nexul/client-core/gitHosts";
+
 import { ChecksBadge } from "@/components/codereview/ChecksBadge";
 import { ReviewStatusBadge } from "@/components/codereview/ReviewStatusBadge";
 import { ReviewerAvatars } from "@/components/codereview/ReviewerAvatars";
@@ -19,7 +21,7 @@ export const ReviewRow = ({ review }: ReviewRowProps) => (
       </span>
       {review.reviewer && (
         <span className="flex items-center gap-1.5">
-          <ReviewerAvatars names={[review.reviewer]} />
+          <ReviewerAvatars names={[review.reviewer]} github={splitOwner(review.repo).host === ""} />
           <span className="font-mono text-xs text-muted-foreground">by {review.reviewer}</span>
         </span>
       )}

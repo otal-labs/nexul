@@ -91,6 +91,10 @@ func (f *fakeRepo) UpdateStatus(_ context.Context, id string, status Status, rev
 	return true, nil
 }
 
+func (f *fakeRepo) SetHeadChecks(ctx context.Context, id string, _ time.Time, runs []CheckRun, evts ...eventbus.OutboxEvent) (bool, error) {
+	return true, f.SetChecks(ctx, id, runs, evts...)
+}
+
 func (f *fakeRepo) SetChecks(_ context.Context, id string, runs []CheckRun, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

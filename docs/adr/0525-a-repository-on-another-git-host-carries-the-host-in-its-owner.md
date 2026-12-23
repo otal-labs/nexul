@@ -38,8 +38,24 @@ Decision:
   read its webhook's secret on the host. So the events go out under the name the attachment is stored by. When a delivery
   says another, the host is asked what the repository with that id is called now, and only its answer is a rename.
 - **The host has its answer before it is asked anything.** The receiver checks the signature, records the delivery as
-  `git.provider_event` and answers. A consumer on its own queue turns it into the other events, asking the host where it
-  must; a failure there is tried again and then waits among the failed events.
+  `git.provider_event` and answers. A push, a deleted branch and a comment say all there is to say, so a consumer sends
+  them on at once under the stored name.
+- **Each host has a queue of its own for what it must be asked about.** `git_host_deliveries` keeps it through a restart.
+  A host is asked about one delivery at a time and all hosts beside each other, so one that stalls holds up nothing of
+  another workspace's. A repository's deliveries keep their order. One that fails is tried ten times over some 50 minutes,
+  longer than a host takes to restart, and then waits among the failed events; what the host says is gone, three times.
+  A push that calls the repository by another name waits here too: under the old name a runner could not clone it.
+  An event's pull request is linked to its tickets as open without asking, since GitHub's wait in that consumer as well.
+- **Its deliveries become GitHub's events.** A pull request's keys link it to tickets, a review and a comment go out as
+  GitHub's do, and a commit status is a check run on the open pull requests it heads. What GitHub's payload says about
+  trust the host is asked for: a fork's keys count, and a review that asks for changes starts a play, only when the
+  author may push to the repository.
+- **A pull request's checks are its head's, asked for whole.** These hosts number statuses anew on every commit, and
+  Gitea's webhook by yet another count, so an id can't say which commit is newer, as GitHub's does. A delivery only says
+  when to ask: the host names the head and every status on it, and that answer replaces what the review record kept,
+  unless one asked for later is there already. A push whose head has no status yet leaves none of the last commit's.
+  Forgejo sends no word of a status, only of its own workflows ending, so its statuses are read then, when a pull request
+  opens or takes a push, and at each review.
 - **Builds clone with what the host can narrow.** These hosts mint no token for one repository through their API, so the
   connection takes a second, read-only token for builds, and falls back to its own. The runner keeps it in a file of its
   own user, not on the command line, sends it to that repository's URL alone, and follows no redirect. A runner older
