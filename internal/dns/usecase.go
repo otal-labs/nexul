@@ -88,8 +88,8 @@ type Service struct {
 	key         []byte
 	settings    SettingsReader
 	copyRoutes  CopyRoutes
-	// routeLocks is one *sync.Mutex a gateway, by id.
-	routeLocks sync.Map
+	// gatewayLocks is one *sync.Mutex a gateway, by id, held while its routes are sent or its networks recorded.
+	gatewayLocks sync.Map
 	// strays is the exposures, by id, that ask for a sign-in because their container is not known.
 	strays    sync.Map
 	origin    string

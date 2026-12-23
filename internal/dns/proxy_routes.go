@@ -235,8 +235,8 @@ func (s *Service) syncGatewayOf(ctx context.Context, target *ExposureTarget) err
 	return nil
 }
 
-func (s *Service) routeLock(gatewayID string) *sync.Mutex {
-	lock, _ := s.routeLocks.LoadOrStore(gatewayID, &sync.Mutex{})
+func (s *Service) gatewayLock(gatewayID string) *sync.Mutex {
+	lock, _ := s.gatewayLocks.LoadOrStore(gatewayID, &sync.Mutex{})
 	return lock.(*sync.Mutex) //nolint:forcetypeassert // only this stores into it
 }
 
@@ -245,7 +245,7 @@ func (s *Service) sendProxyRoutes(ctx context.Context, g *Gateway, container str
 		return nil
 	}
 	// Held from the read to the send, so the routes a gateway is left with are never ones read before the last change.
-	lock := s.routeLock(g.ID)
+	lock := s.gatewayLock(g.ID)
 	lock.Lock()
 	defer lock.Unlock()
 	exps, err := s.repo.ListExposuresByGateway(ctx, g.ID)
