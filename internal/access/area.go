@@ -135,6 +135,41 @@ func onlyInstanceOwner(src Source, area string) Source {
 
 // heldOnAnyArea is whether userID holds action on at least one area listing it, or from the roles alone when none does.
 func (s *Service) heldOnAnyArea(ctx context.Context, userID string, action permissions.Action) (bool, error) {
+	for _, area := range s.areasOf(action) {
+		held, err := s.HoldsArea(ctx, userID, area, action)
+		if err != nil || held {
+			return held, err
+		}
+	}
+	return false, nil
+}
+
+// heldEverywhere is whether userID holds action on every area listing it, or from the roles alone when none does, and a
+// machine's action on every machine a rule reaches them on too.
+func (s *Service) heldEverywhere(ctx context.Context, userID string, action permissions.Action) (bool, error) {
+	for _, area := range s.areasOf(action) {
+		held, err := s.HoldsArea(ctx, userID, area, action)
+		if err != nil || !held {
+			return false, err
+		}
+	}
+	if !slices.Contains(permissions.MachineActions, action) {
+		return true, nil
+	}
+	rules, err := s.machineRules(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	for id := range rules {
+		if !s.holdsOnMachine(ctx, userID, id, action) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// areasOf is the areas listing action, or the empty area, which answers from the roles alone, when none does.
+func (s *Service) areasOf(action permissions.Action) []string {
 	var areas []string
 	for _, a := range s.InstanceAreas() {
 		if slices.Contains(a.Actions, action) {
@@ -142,15 +177,9 @@ func (s *Service) heldOnAnyArea(ctx context.Context, userID string, action permi
 		}
 	}
 	if len(areas) == 0 {
-		areas = []string{""}
+		return []string{""}
 	}
-	for _, area := range areas {
-		held, err := s.HoldsArea(ctx, userID, area, action)
-		if err != nil || held {
-			return held, err
-		}
-	}
-	return false, nil
+	return areas
 }
 
 // checkArea refuses an instance-area rule on an unknown area, or setting an action the area's rules may not.
