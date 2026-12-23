@@ -50,48 +50,12 @@ func (f *fakeLicenseKeeper) Remove(context.Context) (license.Status, error) {
 }
 
 type fakeSSOSettings struct {
-	view        sso.View
-	patches     []sso.Patch
-	saml        sso.SAMLView
-	samlPatches []sso.SAMLPatch
-	err         error
+	view sso.View
+	saml sso.SAMLView
 }
 
-func (f *fakeSSOSettings) View(context.Context) (sso.View, error) { return f.view, nil }
-func (f *fakeSSOSettings) Update(_ context.Context, p sso.Patch) (sso.View, error) {
-	if f.err != nil {
-		return sso.View{}, f.err
-	}
-	f.patches = append(f.patches, p)
-	f.view.Configured = true
-	return f.view, nil
-}
-func (f *fakeSSOSettings) Remove(context.Context) (sso.View, error) {
-	f.view.Configured = false
-	return f.view, nil
-}
-
+func (f *fakeSSOSettings) View(context.Context) (sso.View, error)         { return f.view, nil }
 func (f *fakeSSOSettings) SAMLView(context.Context) (sso.SAMLView, error) { return f.saml, nil }
-func (f *fakeSSOSettings) UpdateSAML(_ context.Context, p sso.SAMLPatch) (sso.SAMLView, error) {
-	if f.err != nil {
-		return sso.SAMLView{}, f.err
-	}
-	f.samlPatches = append(f.samlPatches, p)
-	f.saml.Configured = true
-	return f.saml, nil
-}
-func (f *fakeSSOSettings) RemoveSAML(context.Context) (sso.SAMLView, error) {
-	f.saml.Configured = false
-	return f.saml, nil
-}
-func (f *fakeSSOSettings) RotateSAMLCertificate(context.Context) (sso.SAMLView, error) {
-	f.saml.SP.PreviousCertificate, f.saml.SP.Certificate = f.saml.SP.Certificate, "new"
-	return f.saml, nil
-}
-func (f *fakeSSOSettings) RetireSAMLCertificate(context.Context) (sso.SAMLView, error) {
-	f.saml.SP.PreviousCertificate = ""
-	return f.saml, nil
-}
 
 type fakeBrandingSettings struct {
 	calls []string
@@ -275,68 +239,27 @@ func TestInstanceUpdate_LicenseAutoRefreshIsSetAndShown(t *testing.T) {
 	assert.True(t, got.License.AutoRefresh, "read back when nothing changes it")
 }
 
-func TestInstanceUpdate_SSOFieldsPassThroughAsAPatch(t *testing.T) {
+func TestInstanceUpdate_SingleSignOnIsAPersonsToChange(t *testing.T) {
 	t.Parallel()
-	l, s := &fakeLicenseKeeper{key: "k"}, &fakeSSOSettings{}
-
-	got, err := instanceCall(t, l, s, `{"sso":{"display_name":"Acme SSO","only":false}}`)
-	require.NoError(t, err)
-	assert.True(t, got.SSO.Configured)
-	require.Len(t, s.patches, 1)
-	assert.Equal(t, "Acme SSO", *s.patches[0].DisplayName)
-	assert.False(t, *s.patches[0].Only, "false is a value, not an omission")
-	assert.Nil(t, s.patches[0].IssuerURL, "an omitted field is left alone")
-	assert.Nil(t, s.patches[0].ClientSecret)
-
-	got, err = instanceCall(t, l, s, `{"sso":{"remove":true,"display_name":"ignored"}}`)
-	require.NoError(t, err)
-	assert.False(t, got.SSO.Configured)
-	assert.Len(t, s.patches, 1, "remove ignores the other fields")
-}
-
-func TestInstanceUpdate_SAMLFieldsPassThroughAsAPatch(t *testing.T) {
-	t.Parallel()
-	l, s := &fakeLicenseKeeper{key: "k"}, &fakeSSOSettings{}
-
-	got, err := instanceCall(t, l, s, `{"saml":{"metadata_url":"https://login.example.com/saml","only":false}}`)
-	require.NoError(t, err)
-	assert.True(t, got.SAML.Configured)
-	require.Len(t, s.samlPatches, 1)
-	assert.Equal(t, "https://login.example.com/saml", *s.samlPatches[0].MetadataURL)
-	assert.False(t, *s.samlPatches[0].Only, "false is a value, not an omission")
-	assert.Nil(t, s.samlPatches[0].MetadataXML, "an omitted field is left alone")
-	assert.Empty(t, s.patches, "the OIDC settings are not touched")
-
-	got, err = instanceCall(t, l, s, `{"saml":{"remove":true,"display_name":"ignored"}}`)
-	require.NoError(t, err)
-	assert.False(t, got.SAML.Configured)
-	assert.Len(t, s.samlPatches, 1, "remove ignores the other fields")
-}
-
-func TestInstanceUpdate_SAMLRotateAndRetireReachTheirUseCases(t *testing.T) {
-	t.Parallel()
-	s := &fakeSSOSettings{saml: sso.SAMLView{SP: sso.SPValues{Certificate: "old"}}}
-
-	got, err := instanceCall(t, &fakeLicenseKeeper{}, s, `{"saml":{"rotate":true}}`)
-	require.NoError(t, err)
-	assert.Equal(t, "old", got.SAML.SP.PreviousCertificate)
-
-	got, err = instanceCall(t, &fakeLicenseKeeper{}, s, `{"saml":{"retire":true}}`)
-	require.NoError(t, err)
-	assert.Empty(t, got.SAML.SP.PreviousCertificate)
-	assert.Empty(t, s.samlPatches, "neither is a settings patch")
+	for _, args := range []string{
+		`{"sso":{"display_name":"Acme SSO"}}`, `{"sso":{"remove":true}}`, `{"sso":{}}`,
+		`{"saml":{"metadata_url":"https://login.example.com/saml"}}`, `{"saml":{"remove":true}}`, `{"saml":{"rotate":true}}`, `{"saml":{"retire":true}}`,
+	} {
+		_, err := instanceCall(t, &fakeLicenseKeeper{key: "k"}, &fakeSSOSettings{}, args)
+		require.ErrorIs(t, err, sso.ErrSettingsOnOwnDevice, args)
+	}
 }
 
 func TestInstanceUpdate_ASettingThatFailsAfterAnotherApplied_SaysWhatWasChanged(t *testing.T) {
 	t.Parallel()
-	l, s := &fakeLicenseKeeper{}, &fakeSSOSettings{err: apperrs.ErrInvalid}
+	l, s := &fakeLicenseKeeper{}, &fakeSSOSettings{}
 
 	_, err := instanceCall(t, l, s, `{"license_key":"key-1","sso":{"display_name":"x"}}`)
 
 	var partial *mcptool.PartialError
 	require.True(t, errors.As(err, &partial), "%v", err)
 	assert.Equal(t, []string{"license_key"}, partial.Applied)
-	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	assert.Equal(t, "key-1", l.key, "the key was saved before the provider was refused")
 
 	_, err = instanceCall(t, &fakeLicenseKeeper{}, &fakeSSOSettings{}, `{"license_key":"bad","sso":{"display_name":"x"}}`)

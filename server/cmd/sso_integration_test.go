@@ -22,7 +22,8 @@ import (
 func TestSSORoutes_WithoutAUnlockingKey_ThroughTheRouter(t *testing.T) {
 	t.Parallel()
 	h, store, svc := newRouter(t)
-	owner, token := signedInOwner(t, store, svc)
+	owner, _ := signedInOwner(t, store, svc)
+	token := ownerSession(t, svc)
 	_, err := store.Settings.Set(t.Context(), "https://nexul.example.com")
 	require.NoError(t, err)
 	require.NoError(t, store.Passkeys.InsertPasskey(t.Context(), &auth.Passkey{ID: "pk-1", UserID: owner, RPID: "nexul.example.com", Credential: []byte(`{}`), CreatedAt: time.Now()}))
@@ -64,8 +65,11 @@ func TestSSORoutes_WithoutAUnlockingKey_ThroughTheRouter(t *testing.T) {
 func TestSSORoutes_NeedInstancePermissions(t *testing.T) {
 	t.Parallel()
 	h, store, svc := newRouter(t)
-	_, owner := signedInOwner(t, store, svc)
-	member := signedInReader(t, store, svc)
+	_, pat := signedInOwner(t, store, svc)
+	owner := ownerSession(t, svc)
+	signedInReader(t, store, svc)
+	member, err := svc.authSvc.CreateSession(t.Context(), "u-bob")
+	require.NoError(t, err)
 
 	for _, c := range []struct{ method, path, body string }{
 		{http.MethodGet, "/api/instance/sso", ""},
@@ -77,7 +81,9 @@ func TestSSORoutes_NeedInstancePermissions(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, rec.Code, "%s %s: %s", c.method, c.path, rec.Body.String())
 	}
 
-	rec := callAPI(t, h, http.MethodDelete, "/api/instance/sso", owner, "")
+	rec := callAPI(t, h, http.MethodDelete, "/api/instance/sso", pat, "")
+	assert.Contains(t, rec.Body.String(), "change single sign-on in the web app")
+	rec = callAPI(t, h, http.MethodDelete, "/api/instance/sso", owner, "")
 	require.Equal(t, http.StatusOK, rec.Code, "removing works without a key: %s", rec.Body.String())
 	var audited []string
 	for _, row := range auditRows(t, store) {
@@ -91,8 +97,11 @@ func TestSSORoutes_NeedInstancePermissions(t *testing.T) {
 func TestSAMLRoutes_ThroughTheRouter(t *testing.T) {
 	t.Parallel()
 	h, store, svc := newRouter(t)
-	_, owner := signedInOwner(t, store, svc)
-	member := signedInReader(t, store, svc)
+	_, pat := signedInOwner(t, store, svc)
+	owner := ownerSession(t, svc)
+	signedInReader(t, store, svc)
+	member, err := svc.authSvc.CreateSession(t.Context(), "u-bob")
+	require.NoError(t, err)
 
 	for _, c := range []struct{ method, path, body string }{
 		{http.MethodGet, "/api/instance/saml", ""},
@@ -109,6 +118,8 @@ func TestSAMLRoutes_ThroughTheRouter(t *testing.T) {
 	rec := callAPI(t, h, http.MethodGet, "/api/instance/saml", owner, "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"acs_url":"`)
+	rec = callAPI(t, h, http.MethodPut, "/api/instance/saml", pat, `{"display_name":"Acme"}`)
+	assert.Contains(t, rec.Body.String(), "change single sign-on in the web app")
 	rec = callAPI(t, h, http.MethodPut, "/api/instance/saml", owner, `{"display_name":"Acme"}`)
 	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "needs a license key")

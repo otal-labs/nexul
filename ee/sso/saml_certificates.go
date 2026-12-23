@@ -13,6 +13,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -64,7 +65,8 @@ func certificates(st SAMLSettings, now time.Time) []CertificateView {
 
 // RotateSAMLCertificate makes Nexul a new key pair, signs requests with it from now on and publishes the old certificate
 // beside it until RetireSAMLCertificate; it needs instance:write, and refuses while an old one is still published.
-func (s *Service) RotateSAMLCertificate(ctx context.Context) (SAMLView, error) {
+func (s *Service) RotateSAMLCertificate(own identity.OwnDevice) (SAMLView, error) {
+	ctx := own.Context()
 	cur, err := s.certificateChange(ctx)
 	if err != nil {
 		return SAMLView{}, err
@@ -82,7 +84,8 @@ func (s *Service) RotateSAMLCertificate(ctx context.Context) (SAMLView, error) {
 }
 
 // RetireSAMLCertificate stops publishing the certificate a rotation replaced; with none to retire it changes nothing.
-func (s *Service) RetireSAMLCertificate(ctx context.Context) (SAMLView, error) {
+func (s *Service) RetireSAMLCertificate(own identity.OwnDevice) (SAMLView, error) {
+	ctx := own.Context()
 	cur, err := s.certificateChange(ctx)
 	if err != nil {
 		return SAMLView{}, err

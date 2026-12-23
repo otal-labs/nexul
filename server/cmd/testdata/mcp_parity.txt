@@ -330,15 +330,15 @@ GET /api/instance/play-traces legacy
 PUT /api/instance/play-traces legacy
 GET /api/instance/private-network-targets legacy
 PUT /api/instance/private-network-targets session the handler takes httpx.OwnDevice
-DELETE /api/instance/saml legacy
+DELETE /api/instance/saml session RemoveSAML takes identity.OwnDevice
 GET /api/instance/saml legacy
-PUT /api/instance/saml legacy
-POST /api/instance/saml/retire legacy
-POST /api/instance/saml/rotate legacy
+PUT /api/instance/saml session UpdateSAML takes identity.OwnDevice
+POST /api/instance/saml/retire session RetireSAMLCertificate takes identity.OwnDevice
+POST /api/instance/saml/rotate session RotateSAMLCertificate takes identity.OwnDevice
 POST /api/instance/saml/verify legacy
-DELETE /api/instance/sso legacy
+DELETE /api/instance/sso session Remove takes identity.OwnDevice
 GET /api/instance/sso legacy
-PUT /api/instance/sso legacy
+PUT /api/instance/sso session Update takes identity.OwnDevice
 DELETE /api/instance/sso/expected/{account_id} legacy
 PUT /api/instance/sso/expected/{account_id} legacy
 POST /api/instance/sso/move legacy

@@ -56,6 +56,10 @@ func newConsentCast(t *testing.T) consentCast {
 	run := mint(svc.authSvc.MintRunPAT(ctx, uOwner, "run", "computer-1", time.Now().Add(time.Hour), mcptool.ToolsetTicketsDocs))
 	fullRun := mint(svc.authSvc.MintRunPAT(ctx, uOwner, "full run", "computer-1", time.Now().Add(time.Hour), mcptool.ToolsetFull))
 	computer := mint(svc.authSvc.MintComputerPAT(ctx, uOwner, "computer-1", "Laptop"))
+	svc.authSvc.SetApprovalHold(10 * time.Millisecond)
+	askFirst, asking, err := svc.authSvc.MintPAT(ctx, uOwner, "ask first")
+	require.NoError(t, err)
+	require.NoError(t, svc.authSvc.SetAskTools(identitytest.OwnDevice(ctx), uOwner, asking.ID, []string{"project_create"}))
 	auto, automation, err := svc.automationsSvc.Create(ctx, uOwner, wsDefault, "every scope", every)
 	require.NoError(t, err)
 	_, err = svc.automationsSvc.SetEnabled(ctx, uOwner, auto.ID, true)
@@ -76,6 +80,7 @@ func newConsentCast(t *testing.T) consentCast {
 	return consentCast{viewAsFixture: v, other: other.ID, automation: auto.ID, creds: []credential{
 		{name: "personal token", token: personal},
 		{name: "project-scoped token", token: scoped},
+		{name: "ask-first token", token: askFirst},
 		{name: "narrowed run token", token: run},
 		{name: "run token", token: fullRun},
 		{name: "computer token", token: computer},
@@ -187,11 +192,15 @@ func (c consentCast) consentTools() [][2]string {
 		{"instance_update", `{"audit":{"stream_url":"https://logs.example.com/x"}}`},
 		{"instance_update", `{"backups":{"endpoint":"https://s3.example.com","bucket":"elsewhere"}}`},
 		{"instance_update", `{"email":{"host":"smtp.example.com"}}`},
+		{"instance_update", `{"sso":{"join_role_id":"role-writer"}}`},
+		{"instance_update", `{"sso":{"remove":true}}`},
+		{"instance_update", `{"saml":{"metadata_url":"https://login.example.com/saml"}}`},
+		{"instance_update", `{"saml":{"rotate":true}}`},
 	}
 }
 
 // toolRefused is a tool call turned away: unauthenticated, a tool the credential is not served, a forbidden or
-// out-of-scope result, or a proposal in place of the act.
+// out-of-scope result, a call held for its owner's approval, or a proposal in place of the act.
 func toolRefused(rec *httptest.ResponseRecorder) bool {
 	if rec.Code == http.StatusUnauthorized {
 		return true
@@ -211,7 +220,7 @@ func toolRefused(rec *httptest.ResponseRecorder) bool {
 	if section, rest, ok := strings.Cut(text, ": "); ok && !strings.Contains(section, " ") && strings.HasPrefix(rest, "forbidden") {
 		text = rest
 	}
-	return out.Result.IsError && (strings.HasPrefix(text, "forbidden") || strings.Contains(text, "held to some projects")) ||
+	return out.Result.IsError && (strings.HasPrefix(text, "forbidden") || strings.Contains(text, "held to some projects") || strings.Contains(text, "did not run; it waits for approval")) ||
 		!out.Result.IsError && (strings.Contains(text, `"proposed":true`) || strings.Contains(text, `"merge":"proposed"`))
 }
 

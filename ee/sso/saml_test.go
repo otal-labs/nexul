@@ -16,6 +16,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 )
 
 type fakeSAMLRepo struct {
@@ -132,7 +133,7 @@ func TestUpdateSAML_MetadataThatNamesNoProvider_IsRefusedAndNothingIsSaved(t *te
 			t.Parallel()
 			h := samlHarness(t, true, nil)
 
-			_, err := h.svc.UpdateSAML(asActor(t), validPatch(xml))
+			_, err := h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), validPatch(xml))
 
 			require.ErrorIs(t, err, apperrs.ErrInvalid)
 			assert.Zero(t, h.saml.writes)
@@ -168,7 +169,7 @@ func TestUpdateSAML_AMetadataURLThatCannotBeRead_IsRefusedWithWhy(t *testing.T) 
 			}
 			h.svc.cfg.FetchMetadata = fetchOver(client)
 
-			_, err := h.svc.UpdateSAML(asActor(t), SAMLPatch{MetadataURL: ptr(tt.url(srv.URL)), DisplayName: ptr("Acme SSO"), JoinRoleID: ptr("member")})
+			_, err := h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), SAMLPatch{MetadataURL: ptr(tt.url(srv.URL)), DisplayName: ptr("Acme SSO"), JoinRoleID: ptr("member")})
 
 			require.ErrorIs(t, err, apperrs.ErrInvalid)
 			assert.Contains(t, err.Error(), tt.want)
@@ -207,7 +208,7 @@ func TestUpdateSAML_RefusedWithoutWhatTheSaveNeeds(t *testing.T) {
 				tt.setup(h)
 			}
 
-			_, err := h.svc.UpdateSAML(asActor(t), tt.patch)
+			_, err := h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), tt.patch)
 
 			require.ErrorIs(t, err, tt.want)
 			assert.Zero(t, h.saml.writes)
@@ -220,7 +221,7 @@ func TestUpdate_OIDCWhileASAMLProviderIsSaved_IsRefused(t *testing.T) {
 	h := newHarness(t, true)
 	h.saml.st = SAMLSettings{IdP: IdPMetadata{EntityID: idpEntity}}
 
-	_, err := h.svc.Update(asActor(t), Patch{DisplayName: ptr("Acme")})
+	_, err := h.svc.Update(identitytest.OwnDevice(asActor(t)), Patch{DisplayName: ptr("Acme")})
 
 	require.ErrorIs(t, err, errSAMLSaved)
 	assert.Contains(t, err.Error(), "remove it first")
@@ -233,7 +234,7 @@ func TestUpdateSAML_UploadedMetadata_SavesTheProviderWithANewKeyPairAndOneEvent(
 	cert := testCertificate(t)
 	xml := idpMetadata(idpEntity, "https://idp.example.com/sso", cert, cert)
 
-	v, err := h.svc.UpdateSAML(asActor(t), validPatch(xml))
+	v, err := h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), validPatch(xml))
 
 	require.NoError(t, err)
 	assert.True(t, v.Active)
@@ -257,14 +258,14 @@ func TestUpdateSAML_AMetadataURL_IsFetchedAndReplacesUploadedMetadata(t *testing
 	t.Parallel()
 	cert := testCertificate(t)
 	h := samlHarness(t, true, serveText(idpMetadata("https://other.example.com", "https://other.example.com/sso", cert)))
-	_, err := h.svc.UpdateSAML(asActor(t), validPatch(idpMetadata(idpEntity, "https://idp.example.com/sso", cert)))
+	_, err := h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), validPatch(idpMetadata(idpEntity, "https://idp.example.com/sso", cert)))
 	require.NoError(t, err)
 	key := h.saml.st.SPKey
 	srv := httptest.NewTLSServer(serveText(idpMetadata("https://other.example.com", "https://other.example.com/sso", cert)))
 	t.Cleanup(srv.Close)
 	h.svc.cfg.FetchMetadata = fetchOver(srv.Client())
 
-	v, err := h.svc.UpdateSAML(asActor(t), SAMLPatch{MetadataURL: ptr(srv.URL + "/metadata")})
+	v, err := h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), SAMLPatch{MetadataURL: ptr(srv.URL + "/metadata")})
 
 	require.NoError(t, err)
 	assert.Equal(t, "https://other.example.com", v.IdPEntityID)
@@ -277,12 +278,12 @@ func TestUpdateSAML_APatchThatChangesNothing_WritesNothing(t *testing.T) {
 	t.Parallel()
 	h := samlHarness(t, true, nil)
 	xml := idpMetadata(idpEntity, "https://idp.example.com/sso", testCertificate(t))
-	_, err := h.svc.UpdateSAML(asActor(t), validPatch(xml))
+	_, err := h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), validPatch(xml))
 	require.NoError(t, err)
 
-	_, err = h.svc.UpdateSAML(asActor(t), validPatch(xml))
+	_, err = h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), validPatch(xml))
 	require.NoError(t, err)
-	_, err = h.svc.UpdateSAML(asActor(t), SAMLPatch{})
+	_, err = h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), SAMLPatch{})
 	require.NoError(t, err)
 
 	assert.Equal(t, 1, h.saml.writes)
@@ -295,7 +296,7 @@ func TestUpdateSAML_TurningSSOOnlyOn_KeepsOnlyTheOwnersSignedIn(t *testing.T) {
 	p := validPatch(idpMetadata(idpEntity, "https://idp.example.com/sso", testCertificate(t)))
 	p.Only = ptr(true)
 
-	_, err := h.svc.UpdateSAML(asActor(t), p)
+	_, err := h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), p)
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"owner-1"}, h.saml.kept)
@@ -307,7 +308,7 @@ func TestRemoveSAML_WorksWithoutAKeyAndBringsTheOtherSignInsBack(t *testing.T) {
 	h := samlHarness(t, false, nil)
 	h.saml.st = SAMLSettings{IdP: IdPMetadata{EntityID: idpEntity}, Only: true}
 
-	v, err := h.svc.RemoveSAML(asActor(t))
+	v, err := h.svc.RemoveSAML(identitytest.OwnDevice(asActor(t)))
 
 	require.NoError(t, err)
 	assert.False(t, v.Configured)
@@ -315,7 +316,7 @@ func TestRemoveSAML_WorksWithoutAKeyAndBringsTheOtherSignInsBack(t *testing.T) {
 	require.Len(t, h.saml.events, 1)
 	assert.True(t, h.saml.events[0].Payload.(SAMLChangedEvent).Removed)
 
-	_, err = h.svc.RemoveSAML(asActor(t))
+	_, err = h.svc.RemoveSAML(identitytest.OwnDevice(asActor(t)))
 	require.NoError(t, err)
 	assert.Len(t, h.saml.events, 1, "removing nothing publishes nothing")
 }
@@ -326,9 +327,9 @@ func TestSAMLRoutes_NeedTheirPermissions(t *testing.T) {
 	h.svc.cfg.Gate = fakeGate{err: apperrs.ErrForbidden}
 	for name, call := range map[string]func() error{
 		"view":   func() error { _, err := h.svc.SAMLView(asActor(t)); return err },
-		"update": func() error { _, err := h.svc.UpdateSAML(asActor(t), SAMLPatch{}); return err },
+		"update": func() error { _, err := h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), SAMLPatch{}); return err },
 		"check":  func() error { _, err := h.svc.CheckSAML(asActor(t), "email", SAMLPatch{}); return err },
-		"remove": func() error { _, err := h.svc.RemoveSAML(asActor(t)); return err },
+		"remove": func() error { _, err := h.svc.RemoveSAML(identitytest.OwnDevice(asActor(t))); return err },
 	} {
 		require.ErrorIs(t, call(), apperrs.ErrForbidden, name)
 	}
@@ -377,7 +378,7 @@ func TestSPMetadata_NamesTheEntityIDTheACSURLAndTheCertificate(t *testing.T) {
 	h := samlHarness(t, true, nil)
 	_, err := NewHandler(h.svc, &fakeBrowser{}).svc.SPMetadata(t.Context())
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "no key pair until the first save")
-	_, err = h.svc.UpdateSAML(asActor(t), validPatch(idpMetadata(idpEntity, "https://idp.example.com/sso", testCertificate(t))))
+	_, err = h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), validPatch(idpMetadata(idpEntity, "https://idp.example.com/sso", testCertificate(t))))
 	require.NoError(t, err)
 
 	rec := serve(t, NewHandler(h.svc, &fakeBrowser{}).PublicRoutes(), http.MethodGet, "/auth/saml/metadata", "")

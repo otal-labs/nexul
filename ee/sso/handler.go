@@ -161,12 +161,16 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, ErrSettingsOnOwnDevice)
+	if !ok {
+		return
+	}
 	var p Patch
 	if err := httpx.DecodeJSON(r, &p); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	v, err := h.svc.Update(r.Context(), p)
+	v, err := h.svc.Update(own, p)
 	httpx.Reply(w, http.StatusOK, v, err)
 }
 
@@ -190,7 +194,11 @@ func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
-	v, err := h.svc.Remove(r.Context())
+	own, ok := httpx.OwnDevice(w, r, ErrSettingsOnOwnDevice)
+	if !ok {
+		return
+	}
+	v, err := h.svc.Remove(own)
 	httpx.Reply(w, http.StatusOK, v, err)
 }
 

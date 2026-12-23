@@ -146,9 +146,14 @@ func (s *Service) view(ctx context.Context, st Settings) (View, error) {
 	}, nil
 }
 
+// ErrSettingsOnOwnDevice refuses changing the provider people sign in through, OpenID Connect or SAML, to anything but a
+// person's own session.
+var ErrSettingsOnOwnDevice = fmt.Errorf("%w: change single sign-on in the web app under Settings, Sign-in providers, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
 // Update saves the settings; it needs instance:write and a key that unlocks sso, except to only turn SSO-only off, and refuses a provider it cannot reach,
 // a secret reference that does not resolve, a role nobody may join as, or SSO-only with no Owner passkey to fall back on.
-func (s *Service) Update(ctx context.Context, p Patch) (View, error) {
+func (s *Service) Update(own identity.OwnDevice, p Patch) (View, error) {
+	ctx := own.Context()
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return View{}, err
 	}
@@ -343,7 +348,8 @@ func (s *Service) requireOwnerPasskey(ctx context.Context) error {
 
 // Remove deletes the settings: the button goes, the other sign-in methods come back, and nobody's account changes. It
 // needs instance:write, and works without a key so a lapsed license never traps a provider in place.
-func (s *Service) Remove(ctx context.Context) (View, error) {
+func (s *Service) Remove(own identity.OwnDevice) (View, error) {
+	ctx := own.Context()
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return View{}, err
 	}

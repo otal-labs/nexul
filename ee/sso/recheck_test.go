@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 )
 
 var recheckNow = time.Unix(1_000_000, 0)
@@ -196,7 +198,7 @@ func TestRemove_DropsEveryGrant(t *testing.T) {
 	h := newHarness(t, true)
 	withGrants(h, "alice")
 
-	_, err := h.svc.Remove(asActor(t))
+	_, err := h.svc.Remove(identitytest.OwnDevice(asActor(t)))
 
 	require.NoError(t, err)
 	assert.Empty(t, h.repo.grants)

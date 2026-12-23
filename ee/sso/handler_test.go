@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
 type fakeBrowser struct{ minted []string }
@@ -189,4 +190,30 @@ func TestHandler_Moves_ReadsLinksAndExpectsSignIns(t *testing.T) {
 
 	h.svc.cfg.Gate = fakeGate{err: apperrs.ErrForbidden}
 	assert.Equal(t, http.StatusForbidden, serve(t, routes, http.MethodGet, "/api/instance/sso/moves", "").Code)
+}
+
+// Each change of the provider takes a person on their own device; reading it does not.
+func TestHandler_ChangingTheProvider_TakesAPersonsOwnSession(t *testing.T) {
+	t.Parallel()
+	routes := NewHandler(newHarness(t, true).svc, &fakeBrowser{}).Routes()
+	call := func(a identity.Actor, method, target string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(identity.WithActor(t.Context(), a), method, target, strings.NewReader(`{}`))
+		rec := httptest.NewRecorder()
+		routes.ServeHTTP(rec, req)
+		return rec
+	}
+	token, session := identity.Actor{ID: "owner-1"}, identity.Actor{ID: "owner-1", Session: true}
+	for _, change := range [][2]string{
+		{http.MethodPut, "/api/instance/sso"}, {http.MethodDelete, "/api/instance/sso"},
+		{http.MethodPut, "/api/instance/saml"}, {http.MethodDelete, "/api/instance/saml"},
+		{http.MethodPost, "/api/instance/saml/rotate"}, {http.MethodPost, "/api/instance/saml/retire"},
+	} {
+		rec := call(token, change[0], change[1])
+		assert.Equal(t, http.StatusForbidden, rec.Code, change)
+		assert.Contains(t, rec.Body.String(), "change single sign-on in the web app", change)
+		assert.NotEqual(t, http.StatusForbidden, call(session, change[0], change[1]).Code, change)
+	}
+	for _, target := range []string{"/api/instance/sso", "/api/instance/saml"} {
+		assert.Equal(t, http.StatusOK, call(token, http.MethodGet, target).Code, target)
+	}
 }

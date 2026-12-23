@@ -25,6 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 )
 
 const metadataURL = "https://idp.example.com/metadata"
@@ -155,7 +156,7 @@ func TestUpdateSAML_TheSavedURLAgain_RefreshesItButNeverSwapsProviders(t *testin
 	newCert := testCertificate(t)
 	served = idpMetadata(idpEntity, "https://idp.example.com/sso", idp.cert, newCert)
 
-	v, err := h.svc.UpdateSAML(asActor(t), SAMLPatch{MetadataURL: ptr(metadataURL)})
+	v, err := h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), SAMLPatch{MetadataURL: ptr(metadataURL)})
 
 	require.NoError(t, err)
 	assert.Equal(t, 2, v.IdPCertificates)
@@ -163,7 +164,7 @@ func TestUpdateSAML_TheSavedURLAgain_RefreshesItButNeverSwapsProviders(t *testin
 	require.NotNil(t, v.MetadataRefreshedAt)
 
 	served = idpMetadata("https://other.example.com", "https://other.example.com/sso", newCert)
-	_, err = h.svc.UpdateSAML(asActor(t), SAMLPatch{MetadataURL: ptr(metadataURL)})
+	_, err = h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), SAMLPatch{MetadataURL: ptr(metadataURL)})
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 	assert.Contains(t, err.Error(), "another provider")
 }
@@ -189,7 +190,7 @@ func TestRotateSAMLCertificate_SignsWithTheNewAndPublishesBothUntilRetired(t *te
 	h, _ := signInHarness(t, true)
 	old := h.saml.st.SPCertificate
 
-	v, err := h.svc.RotateSAMLCertificate(asActor(t))
+	v, err := h.svc.RotateSAMLCertificate(identitytest.OwnDevice(asActor(t)))
 
 	require.NoError(t, err)
 	assert.Equal(t, old, v.SP.PreviousCertificate)
@@ -206,10 +207,10 @@ func TestRotateSAMLCertificate_SignsWithTheNewAndPublishesBothUntilRetired(t *te
 	}
 	require.Len(t, h.saml.events, 1)
 
-	_, err = h.svc.RotateSAMLCertificate(asActor(t))
+	_, err = h.svc.RotateSAMLCertificate(identitytest.OwnDevice(asActor(t)))
 	require.ErrorIs(t, err, apperrs.ErrConflict, "a second rotation would drop a certificate the provider may still use")
 
-	v, err = h.svc.RetireSAMLCertificate(asActor(t))
+	v, err = h.svc.RetireSAMLCertificate(identitytest.OwnDevice(asActor(t)))
 	require.NoError(t, err)
 	assert.Empty(t, v.SP.PreviousCertificate)
 	meta, err = h.svc.SPMetadata(t.Context())
@@ -224,7 +225,7 @@ func TestRetireSAMLCertificate_WithNothingToRetire_ChangesNothing(t *testing.T) 
 	h, _ := signInHarness(t, true)
 	before := h.saml.st
 
-	_, err := h.svc.RetireSAMLCertificate(asActor(t))
+	_, err := h.svc.RetireSAMLCertificate(identitytest.OwnDevice(asActor(t)))
 
 	require.NoError(t, err)
 	assert.Equal(t, before, h.saml.st)
@@ -234,13 +235,13 @@ func TestRetireSAMLCertificate_WithNothingToRetire_ChangesNothing(t *testing.T) 
 func TestCertificateChanges_NeedASavedProviderAndInstanceWrite(t *testing.T) {
 	t.Parallel()
 	h := samlHarness(t, true, nil)
-	_, err := h.svc.RotateSAMLCertificate(asActor(t))
+	_, err := h.svc.RotateSAMLCertificate(identitytest.OwnDevice(asActor(t)))
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
-	_, err = h.svc.RetireSAMLCertificate(asActor(t))
+	_, err = h.svc.RetireSAMLCertificate(identitytest.OwnDevice(asActor(t)))
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 
 	h.svc.cfg.Gate = fakeGate{err: apperrs.ErrForbidden}
-	_, err = h.svc.RotateSAMLCertificate(asActor(t))
+	_, err = h.svc.RotateSAMLCertificate(identitytest.OwnDevice(asActor(t)))
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 
 	routes := NewHandler(h.svc, &fakeBrowser{}).Routes()

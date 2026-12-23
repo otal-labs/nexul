@@ -23,12 +23,16 @@ func decodeSAMLPatch(w http.ResponseWriter, r *http.Request) (SAMLPatch, error) 
 }
 
 func (h *Handler) updateSAML(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, ErrSettingsOnOwnDevice)
+	if !ok {
+		return
+	}
 	p, err := decodeSAMLPatch(w, r)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	v, err := h.svc.UpdateSAML(r.Context(), p)
+	v, err := h.svc.UpdateSAML(own, p)
 	httpx.Reply(w, http.StatusOK, v, err)
 }
 
@@ -51,16 +55,28 @@ func (h *Handler) verifySAML(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) removeSAML(w http.ResponseWriter, r *http.Request) {
-	v, err := h.svc.RemoveSAML(r.Context())
+	own, ok := httpx.OwnDevice(w, r, ErrSettingsOnOwnDevice)
+	if !ok {
+		return
+	}
+	v, err := h.svc.RemoveSAML(own)
 	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 func (h *Handler) rotateSAML(w http.ResponseWriter, r *http.Request) {
-	h.answer(w)(h.svc.RotateSAMLCertificate(r.Context()))
+	own, ok := httpx.OwnDevice(w, r, ErrSettingsOnOwnDevice)
+	if !ok {
+		return
+	}
+	h.answer(w)(h.svc.RotateSAMLCertificate(own))
 }
 
 func (h *Handler) retireSAML(w http.ResponseWriter, r *http.Request) {
-	h.answer(w)(h.svc.RetireSAMLCertificate(r.Context()))
+	own, ok := httpx.OwnDevice(w, r, ErrSettingsOnOwnDevice)
+	if !ok {
+		return
+	}
+	h.answer(w)(h.svc.RetireSAMLCertificate(own))
 }
 
 // answer writes a use-case's view, or its error.
