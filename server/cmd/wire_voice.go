@@ -146,10 +146,11 @@ func voiceCallRemoveHandler(svc *voice.Service) eventbus.Handler {
 }
 
 // voiceAccessTopics change who reads a conversation without naming it: a rule or a role, a member's roles, a member or
-// an account gone, or a ticket or doc moved to where other rules hold.
+// an account gone, a ticket or doc moved to where other rules hold, or a doc trashed or a workspace archived, which open
+// to nobody.
 var voiceAccessTopics = []string{access.TopicGrantChanged, roles.TopicUpdated, tenancy.TopicWorkspaceMemberUpdated,
-	tenancy.TopicWorkspaceMemberRemoved, auth.TopicAccountDisabled, auth.TopicAccountRemoved,
-	workspace.TopicTicketProjectChanged, docs.TopicMoved}
+	tenancy.TopicWorkspaceMemberRemoved, tenancy.TopicWorkspaceArchived, auth.TopicAccountDisabled, auth.TopicAccountRemoved,
+	workspace.TopicTicketProjectChanged, docs.TopicMoved, docs.TopicTrashed}
 
 // voiceSweeps reads what an access change can reach, so a sweep reads only the calls it can change.
 type voiceSweeps struct {
@@ -180,6 +181,7 @@ type voiceAccessEvent struct {
 	AccountID    string              `json:"account_id"`
 	WorkspaceID  string              `json:"workspace_id"`
 	TicketID     string              `json:"ticket_id"`
+	ID           string              `json:"id"`
 	Doc          struct{ ID string } `json:"doc"`
 }
 
@@ -194,10 +196,12 @@ func (v voiceSweeps) reach(ctx context.Context, ev eventbus.Event) (voice.Sweep,
 		return voice.Sweep{UserIDs: []string{e.AccountID}}, true, nil
 	case tenancy.TopicWorkspaceMemberUpdated, tenancy.TopicWorkspaceMemberRemoved:
 		return voice.Sweep{WorkspaceID: e.WorkspaceID, UserIDs: []string{e.UserID}}, true, nil
-	case roles.TopicUpdated:
+	case roles.TopicUpdated, tenancy.TopicWorkspaceArchived:
 		return voice.Sweep{WorkspaceID: e.WorkspaceID}, true, nil
 	case workspace.TopicTicketProjectChanged:
 		return v.thread(v.chat.GetTicketThread(ctx, e.TicketID))
+	case docs.TopicTrashed:
+		return v.thread(v.chat.GetDocThread(ctx, e.ID))
 	case docs.TopicMoved:
 		return v.thread(v.chat.GetDocThread(ctx, e.Doc.ID))
 	}

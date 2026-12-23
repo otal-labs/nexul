@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/access"
+	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/livekit"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -85,6 +86,50 @@ func TestIntegration_LosingAThreadsReadEndsTheirPartInItsHuddle(t *testing.T) {
 			tt.lose(t, &f)
 			assert.Equal(t, []string{livekit.ListenerIdentity(uReader), uReader}, removed())
 			assert.True(t, f.svc.voiceSvc.InCall(thread.ID), "the Owner still reads it and stays")
+		})
+	}
+}
+
+// TestIntegration_ACallNobodyCanOpenAnyMoreEnds: an archived workspace and a trashed doc open to nobody, the Owner included,
+// so whoever stayed in the call could neither stop its notes nor leave themselves out of them.
+func TestIntegration_ACallNobodyCanOpenAnyMoreEnds(t *testing.T) {
+	parallel(t)
+	for name, tt := range map[string]struct {
+		call func(f archiveFixture) (*chat.Conversation, error)
+		end  func(f archiveFixture) error
+	}{
+		"its workspace is archived": {
+			func(f archiveFixture) (*chat.Conversation, error) {
+				return f.svc.chatSvc.CreateVoiceChannel(as(uOwner), f.acme.ID, uOwner, "Standup")
+			},
+			func(f archiveFixture) error {
+				_, err := f.svc.tenancySvc.Archive(as(uOwner), uOwner, f.acme.ID)
+				return err
+			},
+		},
+		"its doc goes to the trash": {
+			func(f archiveFixture) (*chat.Conversation, error) {
+				return f.svc.chatSvc.GetOrCreateDocThread(as(uOwner), wsDefault, f.doc, uOwner)
+			},
+			func(f archiveFixture) error { return f.svc.docsSvc.Delete(as(uOwner), f.doc) },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parallel(t)
+			f := newArchiveFixture(t)
+			removed := huddleRemovals(t, &f.permFixture)
+			require.NoError(t, f.store.Access.Set(t.Context(), "project", "project-general", uReader, grant("docs:read", "docs:thread"), nil))
+			call, err := tt.call(f)
+			require.NoError(t, err)
+			for _, user := range []string{uOwner, uReader} {
+				_, err := f.svc.voiceSvc.Join(onDevice(user), call.ID, user)
+				require.NoError(t, err, user)
+			}
+			assert.Empty(t, removed())
+
+			require.NoError(t, tt.end(f))
+			assert.ElementsMatch(t, []string{livekit.ListenerIdentity(uOwner), livekit.ListenerIdentity(uReader), uOwner, uReader}, removed())
+			assert.False(t, f.svc.voiceSvc.InCall(call.ID))
 		})
 	}
 }
