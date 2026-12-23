@@ -41,6 +41,9 @@ export const subjectRoute = (notification: Notification, canReadTickets: boolean
   if (notification.subject_type === SubjectType.Machine) return `/more/runners/machine/${notification.subject_id}`;
   // Only people who may write the project's memories are told, so the screen opens for whoever gets the notice.
   if (notification.subject_type === SubjectType.MemoryProposals) return `/inbox/proposals/${notification.subject_id}`;
+  // Only people who may read the project's stacks are told, which is all the screen needs; a week's id is "<project>:<its Monday>".
+  if (notification.subject_type === SubjectType.OnCall || notification.subject_type === SubjectType.OnCallWeek)
+    return `/inbox/on-call/${notification.subject_id.split(":")[0] ?? ""}`;
   // Only the member asked is told, and they may post in the conversation.
   if (notification.subject_type === SubjectType.Conversation) return `/chat/${notification.subject_id}`;
   // Only the token's owner is told, and a phone session is theirs to decide on.

@@ -236,6 +236,19 @@ describe("InboxScreen", () => {
     expect(subjectRoute(notice as Notification, false)).toBeNull();
   });
 
+  test.each([
+    ["stack.on_call_handover", "on_call_week", "p-1:2026-12-28"],
+    ["stack.on_call_assigned", "on_call", "p-1"],
+  ])("tapping a %s notice opens the project's weeks", async (kind, subject, id) => {
+    mockInbox([{ ...docNotification, kind, subject_type: subject, subject_id: id, subject_title: "Alice asks you to take an on-call week" }], []);
+    await renderScreen();
+    await screen.findByText(/Alice asks you/);
+
+    await userEvent.setup().press(screen.getByRole("button", { name: /Alice asks you/ }));
+
+    expect(mockPush).toHaveBeenCalledWith("/inbox/on-call/p-1", { withAnchor: true });
+  });
+
   test("tapping a meeting notice opens the meeting, whatever the viewer's role", async () => {
     mockInbox([{ ...docNotification, kind: "meeting.invited", subject_type: "meeting", subject_id: "m-1", subject_title: "Sprint planning" }], []);
     await renderScreen();

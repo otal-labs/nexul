@@ -23,7 +23,7 @@ that person accepts. Nobody can drop a week, so there is always somebody on call
 - **A person's own act.** Asking, answering and withdrawing take the person's own device and `stacks:read`. An agent could
   otherwise move the duty to answer at night to somebody. `project_get` shows agents the weeks that are handed over.
 - **Reachable for a role that only takes turns.** Such a role can't open the project's settings, so the list of weeks is in
-  the on-call notice too.
+  the on-call notice too. On the phone the notice opens the same list.
 - **A notice per week.** An unread notice is replaced by the next about the same thing, so each notice is about one week. News of
   another week never hides that this one is yours again.
 - **Pages only.** Tickets of a stack the role owns (ADR 0355) keep to the usual turns: a project's rotation is one of several
@@ -32,6 +32,6 @@ that person accepts. Nobody can drop a week, so there is always somebody on call
 Rejected: a plain decline, which leaves a week nobody answers for; storing every week, which would need rewriting whenever the
 role changes; and letting whoever set the rotation move weeks between others, which skips the consent this is about.
 
-Left out: swapping two weeks in one step, holidays, turns of another length, and answering on the phone.
+Left out: swapping two weeks in one step, holidays, and turns of another length.
 
 Decided 2026-12-22.
