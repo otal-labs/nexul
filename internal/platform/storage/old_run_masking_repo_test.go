@@ -50,6 +50,7 @@ var oldRunRows = []struct{ table, id, column, was, want string }{
 	{"messages", "m-05-system", "body", "a system line with KEY", ""},
 	{"messages", "m-06-note", "body", "an agent's note with KEY", ""},
 	{"messages", "m-07-person", "body", "Run failed: a person quoted KEY", ""},
+	{"messages", "m-08-edited", "body", "a reply rewritten by whom it was for: KEY", ""},
 
 	{"messages", "s-01-run", "body", "Run failed: clone failed: https://alice:KEY@example.com/acme/web.git", "Run failed: clone failed: https://alice:[masked secret]@example.com/acme/web.git"},
 	{"messages", "s-02-turn", "body", "Agent turn failed: exit 1\nAPI_TOKEN=KEY\nPORT=8080", "Agent turn failed: exit 1\nAPI_TOKEN=[masked secret]\nPORT=8080"},
@@ -61,6 +62,7 @@ var oldRunRows = []struct{ table, id, column, was, want string }{
 	{"messages", "s-07-gone", "body", "This run's thread is gone from T3 Code, and the play didn't start again: KEY refused", "This run's thread is gone from T3 Code, and the play didn't start again: [masked secret] refused"},
 	{"messages", "s-08-plain", "body", "Run failed: the password field, a token budget of 200000 and password=password", ""},
 	{"messages", "s-09-call", "body", "alice named the call KEY", ""},
+	{"messages", "s-10-edited", "body", "Run failed: and here is what I did about KEY", ""},
 }
 
 func oldRunText(s string) string { return strings.ReplaceAll(s, "KEY", oldKey) }
@@ -93,6 +95,7 @@ INSERT INTO attachments (id, conversation_id, name, content_type, size, data, cr
 		}
 		exec(`UPDATE `+r.table+` SET `+r.column+` = ? WHERE id = ?`, oldRunText(r.was), r.id)
 	}
+	exec(`UPDATE messages SET edited_at = 7 WHERE id IN ('m-08-edited', 's-10-edited')`)
 	require.NoError(t, Migrate(db), "0538 and every later migration apply on top, as an upgrade would")
 	return New(db, testEncKey), db
 }

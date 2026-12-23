@@ -48,4 +48,5 @@ Decided 2026-12-22.
 
 Amended 2026-12-23: the lines were added, as the stage `lines` of migration 0576, which sends an instance that had already
 finished back for them once. They are found by how each such line begins, since another line of Nexul's can hold what a
-person wrote, such as a call's name. The masker and its limits are the same.
+person wrote, such as a call's name. The masker and its limits are the same. A message that was edited is
+left in both kinds: the person it was posted for may have written it anew.

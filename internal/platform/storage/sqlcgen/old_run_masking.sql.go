@@ -66,7 +66,7 @@ func (q *Queries) GetOldRunMasking(ctx context.Context) (OldRunMasking, error) {
 
 const listOldLinesToMask = `-- name: ListOldLinesToMask :many
 SELECT id, body, COALESCE(handoffs, '') AS handoffs FROM messages
-WHERE id > ?1 AND author_kind = 'system' AND attachment_id IS NULL
+WHERE id > ?1 AND author_kind = 'system' AND attachment_id IS NULL AND edited_at IS NULL
   AND (body GLOB 'Run failed: *' OR body GLOB 'Agent turn failed*' OR body GLOB '@Agent couldn''t start: *'
     OR body GLOB 'The Agent could not answer the agent''s question above: *' OR body GLOB 'The steer from * did not reach the run: *'
     OR body GLOB 'This run''s thread is gone from T3 Code, and the play didn''t start again: *')
@@ -111,7 +111,7 @@ func (q *Queries) ListOldLinesToMask(ctx context.Context, arg ListOldLinesToMask
 
 const listOldRepliesToMask = `-- name: ListOldRepliesToMask :many
 SELECT id, body, COALESCE(handoffs, '') AS handoffs FROM messages
-WHERE id > ?1 AND author_kind = 'agent' AND attachment_id IS NULL ORDER BY id LIMIT ?2
+WHERE id > ?1 AND author_kind = 'agent' AND attachment_id IS NULL AND edited_at IS NULL ORDER BY id LIMIT ?2
 `
 
 type ListOldRepliesToMaskParams struct {
@@ -125,7 +125,8 @@ type ListOldRepliesToMaskRow struct {
 	Handoffs string
 }
 
-// An agent's replies; a note, which holds a file, is left as message_post leaves it.
+// An agent's replies; a note, which holds a file, is left as message_post leaves it. An edited message is left: the person
+// it was posted for may have written it anew.
 func (q *Queries) ListOldRepliesToMask(ctx context.Context, arg ListOldRepliesToMaskParams) ([]ListOldRepliesToMaskRow, error) {
 	rows, err := q.db.QueryContext(ctx, listOldRepliesToMask, arg.AfterID, arg.Most)
 	if err != nil {
