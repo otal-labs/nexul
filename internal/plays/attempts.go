@@ -354,7 +354,7 @@ func (r *Runner) ListAttempts(ctx context.Context, ticketID string) ([]*Attempts
 
 // attemptsOn is ListAttempts without the pull requests, asking no git host.
 func (r *Runner) attemptsOn(ctx context.Context, ticketID string) ([]*Attempts, error) {
-	f, workspaceID, err := r.queueTarget(ctx, TargetTicket, ticketID)
+	f, workspaceID, err := r.ticketTarget(ctx, ticketID)
 	if err != nil {
 		return nil, err
 	}
@@ -404,7 +404,7 @@ func (r *Runner) ownAttempts(ctx context.Context, id string) (*Attempts, error) 
 	if err != nil {
 		return nil, err
 	}
-	f, _, err := r.queueTarget(ctx, TargetTicket, a.TicketID)
+	f, _, err := r.ticketTarget(ctx, a.TicketID)
 	if err != nil {
 		return nil, fmt.Errorf("get attempts %s: %w", id, apperrs.ErrNotFound)
 	}

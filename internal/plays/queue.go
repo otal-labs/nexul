@@ -312,6 +312,19 @@ func (r *Runner) queueTarget(ctx context.Context, targetType TargetType, targetI
 	return f, workspaceID, nil
 }
 
+// ticketTarget is queueTarget for what a ticket's page shows of its own: its pipeline, with what people wrote at its gates,
+// and its attempts. Only whoever reads the ticket is told of them.
+func (r *Runner) ticketTarget(ctx context.Context, ticketID string) (Facts, string, error) {
+	f, workspaceID, err := r.queueTarget(ctx, TargetTicket, ticketID)
+	if err != nil {
+		return Facts{}, "", err
+	}
+	if !r.perm.HasPermission(ctx, actorID(ctx), workspaceID, permissions.TicketsRead, resourceTypeProject, f.ProjectID) {
+		return Facts{}, "", fmt.Errorf("get %s %s: %w", TargetTicket, strings.TrimSpace(ticketID), apperrs.ErrNotFound)
+	}
+	return f, workspaceID, nil
+}
+
 // decide moves it from one status to another with reason, publishing the change; ErrConflict when it already moved on.
 func (r *Runner) decide(ctx context.Context, it *QueueItem, from, to QueueStatus, reason string) error {
 	return r.move(ctx, it, from, to, reason, true)

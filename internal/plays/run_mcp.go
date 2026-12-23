@@ -207,12 +207,18 @@ func listQueue(ctx context.Context, r *Runner, in trailListIn) (any, error) {
 		return nil, err
 	}
 	out := queuePage{Page: mcptool.PageOf(q.Items, q.Total, w), Breakers: q.Breakers}
-	if in.TargetType == TargetTicket {
-		if out.Attempts, err = r.attemptsOn(ctx, in.TargetID); err != nil {
-			return nil, err
-		}
+	if in.TargetType != TargetTicket {
+		return out, nil
 	}
-	if in.TargetType != TargetTicket || r.goals == nil {
+	out.Attempts, err = r.attemptsOn(ctx, in.TargetID)
+	// The queue is told to whoever sees its plays; the attempts and the goal are the ticket's own, for its readers.
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return out, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if r.goals == nil {
 		return out, nil
 	}
 	goal, err := r.GoalRuns(ctx, in.TargetID)
