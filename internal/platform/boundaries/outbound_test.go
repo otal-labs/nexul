@@ -46,7 +46,7 @@ var fixedDestinations = map[string]string{
 	"internal/runner/imagebuild.go:Client.dialStream":                "the runner dials its own server back, the URL whoever installed it on that computer gave",
 	"internal/runner/t3code.go:Client.probeT3":                       "the runner reads T3 Code's descriptor at the loopback address it found on its own computer",
 	"internal/runner/terminal.go:Client.startTerminal":               "the runner dials its own server back, the URL whoever installed it on that computer gave",
-	"internal/runner/update.go:downloadUpdate":                       "the runner downloads its update from the URL its own paired server sends",
+	"internal/runner/update.go:getUpdate":                            "the runner downloads its update from the URL its own paired server sends",
 	"internal/t3rpc/conn.go:Connect":                                 "dials over the client it is given: the server's harnessHTTPClient, through a computer's runner alone (ADR 0146)",
 	"internal/t3rpc/conn.go:httpClient":                              "the nil default only tests reach: the server passes harnessHTTPClient and the runner probeT3's loopback client",
 	"runner/cmd/main.go:main":                                        "the runner enrolls with its own server, the URL whoever installed it on that computer gave",
