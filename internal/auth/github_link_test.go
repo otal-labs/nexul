@@ -262,3 +262,58 @@ func TestHandler_CallbackGET_AnInstallationReturnIsNeverASignIn(t *testing.T) {
 		assert.Empty(t, links.links, "the installer's code is never exchanged")
 	}
 }
+
+// slowGranter is GitHub taking its time over a refresh: during runs meanwhile, or gets long enough to if it waits.
+type slowGranter struct {
+	*fakeGranter
+	during func()
+}
+
+func (f *slowGranter) RefreshGrant(ctx context.Context, refreshToken string) (GitHubGrant, error) {
+	done := make(chan struct{})
+	go func() { defer close(done); f.during() }()
+	select {
+	case <-done:
+	case <-time.After(200 * time.Millisecond):
+	}
+	if ctx.Err() != nil {
+		return GitHubGrant{}, ctx.Err()
+	}
+	return f.fakeGranter.RefreshGrant(ctx, refreshToken)
+}
+
+// The refresh saves the whole link, so what the person did meanwhile used to be undone: GitHub connected again, or the
+// account they had just left back in place of the one they connected.
+func TestGitHubToken_WhatHappensWhileItRefreshes_Stays(t *testing.T) {
+	for name, tt := range map[string]struct {
+		during func(t *testing.T, s *Service, leave context.CancelFunc)
+		want   string
+	}{
+		"they disconnect": {func(t *testing.T, s *Service, _ context.CancelFunc) {
+			assert.NoError(t, s.DisconnectGitHub(context.WithoutCancel(t.Context()), "u1"))
+		}, ""},
+		"they connect another account": {func(t *testing.T, s *Service, _ context.CancelFunc) {
+			assert.NoError(t, s.keepGitHubLink(context.WithoutCancel(t.Context()), "u1", GitHubGrant{AccessToken: "another"}))
+		}, "another"},
+		"their page goes away": {func(_ *testing.T, _ *Service, leave context.CancelFunc) { leave() }, "ghu_fresh"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := &slowGranter{fakeGranter: &fakeGranter{}}
+			s, users, _, _ := newTestHarness(client)
+			seedOwner(t, users, "u1", "1", "owner")
+			links := &fakeGitHubLinks{links: map[string]GitHubLink{"u1": {UserID: "u1", AccessToken: "old", RefreshToken: "r-1", ExpiresAt: s.cfg.Now().Add(-time.Hour)}}}
+			s.cfg.GitHubLinks = links
+			ctx, leave := context.WithCancel(t.Context())
+			defer leave()
+			finished := make(chan struct{})
+			client.during = func() { defer close(finished); tt.during(t, s, leave) }
+
+			_, err := s.GitHubToken(ctx, "u1")
+			require.NoError(t, err)
+			<-finished
+			link, err := links.GetGitHubLink(t.Context(), "u1")
+			assert.Equal(t, tt.want == "", errors.Is(err, apperrs.ErrNotFound))
+			assert.Equal(t, tt.want, link.AccessToken)
+		})
+	}
+}

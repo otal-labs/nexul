@@ -19,6 +19,9 @@ var (
 // githubTokenSkew refreshes a person's token this long before GitHub expires it, so a list never starts on a lapsing one.
 const githubTokenSkew = time.Minute
 
+// githubRefreshLimit bounds a refresh, which goes on when whoever asked for it is gone.
+const githubRefreshLimit = 30 * time.Second
+
 // githubGranter is the GitHub client's token exchange that keeps the refresh token; other providers have none.
 type githubGranter interface {
 	ExchangeGrant(ctx context.Context, code string) (GitHubGrant, error)
@@ -51,6 +54,8 @@ func (s *Service) keepGitHubLink(ctx context.Context, userID string, grant GitHu
 	if s.cfg.GitHubLinks == nil {
 		return nil
 	}
+	s.githubRefresh.Lock()
+	defer s.githubRefresh.Unlock()
 	return s.cfg.GitHubLinks.SaveGitHubLink(ctx, s.linkFromGrant(userID, grant), githubLinkEvent(userID, GitHubLinkConnected))
 }
 
@@ -75,6 +80,9 @@ func (s *Service) GitHubToken(ctx context.Context, userID string) (string, error
 	if link.ExpiresAt.IsZero() || s.cfg.Now().Before(link.ExpiresAt.Add(-githubTokenSkew)) {
 		return link.AccessToken, nil
 	}
+	// GitHub ends the old refresh token with the first answer, so an answer nobody waits for any more is still kept.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), githubRefreshLimit)
+	defer cancel()
 	grant, err := s.refreshGitHub(ctx, link.RefreshToken)
 	if errors.Is(err, apperrs.ErrUnauthorized) {
 		return "", s.markReconnect(ctx, link)
@@ -148,5 +156,7 @@ func (s *Service) DisconnectGitHub(ctx context.Context, userID string) error {
 	if s.cfg.GitHubLinks == nil {
 		return nil
 	}
+	s.githubRefresh.Lock()
+	defer s.githubRefresh.Unlock()
 	return s.cfg.GitHubLinks.DeleteGitHubLink(ctx, userID, githubLinkEvent(userID, GitHubLinkNone))
 }

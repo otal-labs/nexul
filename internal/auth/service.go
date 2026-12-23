@@ -269,7 +269,8 @@ type Service struct {
 	// registrations counts each address's MCP client registrations, which need no sign-in.
 	registrations *failureLimiter
 	oauthCodes    *oauthCodes
-	// githubRefresh serialises GitHub token refreshes: a refresh token works once, so two at a time would spend it twice.
+	// githubRefresh serialises GitHub token refreshes with what replaces or ends a link: a refresh token works once, so two
+	// at a time would spend it twice, and a refresh saves the whole link.
 	// ponytail: one lock for every person; per-person locks if refreshes ever queue behind each other.
 	githubRefresh sync.Mutex
 	// changingOAuth has a sign-in provider's credentials changed one change after the other: a new client ID keeps the stored secret.
