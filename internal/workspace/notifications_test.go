@@ -749,6 +749,36 @@ func TestHandleTicketCreated(t *testing.T) {
 	})
 }
 
+func TestHandleTicketPersonChanged(t *testing.T) {
+	t.Parallel()
+	given := func(t *testing.T, to, toID, actor string) *fakeNotifRepo {
+		t.Helper()
+		repo := newFakeNotifRepo()
+		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "alice"), notifUser("u2", "bob")))
+		payload := map[string]any{"ticket": map[string]any{"id": "t-1", "title": "Fix it"}, "to": to, "to_id": toID, "actor": map[string]any{"kind": "user", "user_id": actor}}
+		require.NoError(t, HandleTicketPersonChanged(context.Background(), s, notifEvFor(t, "ticket.developer_changed", payload)))
+		return repo
+	}
+	t.Run("tells whoever the ticket was given to, and not the giver", func(t *testing.T) {
+		t.Parallel()
+		repo := given(t, "bob", "u2", "u1")
+		require.Len(t, repo.notifsFor("u2"), 1)
+		assert.Equal(t, KindTicketAssigned, repo.notifsFor("u2")[0].Kind)
+		assert.Equal(t, "Fix it", repo.notifsFor("u2")[0].SubjectTitle)
+		assert.Empty(t, repo.notifsFor("u1"))
+	})
+	t.Run("says nothing to somebody who took it themselves, and nothing when nobody has it now", func(t *testing.T) {
+		t.Parallel()
+		assert.Empty(t, given(t, "bob", "u2", "u2").notifsFor("u2"))
+		assert.Empty(t, given(t, "", "", "u1").topics())
+	})
+	t.Run("a malformed payload is fatal", func(t *testing.T) {
+		t.Parallel()
+		err := HandleTicketPersonChanged(context.Background(), newTestNotifService(newFakeNotifRepo(), newFakeNotifUsers()), eventbus.Event{ID: "e1", Payload: []byte(`{`)})
+		assert.ErrorIs(t, err, apperrs.ErrFatal)
+	})
+}
+
 func TestHandleTicketStatusChanged(t *testing.T) {
 	t.Run("fans out to developer and mentions", func(t *testing.T) {
 		repo := newFakeNotifRepo()
