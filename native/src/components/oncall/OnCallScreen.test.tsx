@@ -48,16 +48,16 @@ describe("OnCallScreen", () => {
     });
     await renderScreen();
 
-    await userEvent.setup().press(await screen.findByRole("button", { name: /^Take 4 Jan/ }));
+    await userEvent.setup().press(await screen.findByRole("button", { name: /^Take (4 Jan|Jan 4)/ }));
 
     expect(await screen.findByText(/nobody is asking you/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Take/ })).toBeNull();
   });
 
   test.each([
-    [/^Take 4 Jan/, () => api.put, ["/api/projects/p-1/on-call/weeks/2027-01-04/offer", { accept: true }]],
-    [/^Say no to 4 Jan/, () => api.put, ["/api/projects/p-1/on-call/weeks/2027-01-04/offer", { accept: false }]],
-    [/^Withdraw the request for 18 Jan/, () => api.delete, ["/api/projects/p-1/on-call/weeks/2027-01-18/offer"]],
+    [/^Take (4 Jan|Jan 4)/, () => api.put, ["/api/projects/p-1/on-call/weeks/2027-01-04/offer", { accept: true }]],
+    [/^Say no to (4 Jan|Jan 4)/, () => api.put, ["/api/projects/p-1/on-call/weeks/2027-01-04/offer", { accept: false }]],
+    [/^Withdraw the request for (18 Jan|Jan 18)/, () => api.delete, ["/api/projects/p-1/on-call/weeks/2027-01-18/offer"]],
   ])("%s sends that answer for that week", async (name, send, args) => {
     await renderScreen();
 
@@ -79,11 +79,11 @@ describe("OnCallScreen", () => {
     await renderScreen();
     const user = userEvent.setup();
 
-    await user.press(await screen.findByRole("button", { name: /^Hand over 11 Jan/ }));
-    await user.press(screen.getByRole("button", { name: /^Ask bob to take 11 Jan/ }));
+    await user.press(await screen.findByRole("button", { name: /^Hand over (11 Jan|Jan 11)/ }));
+    await user.press(screen.getByRole("button", { name: /^Ask bob to take (11 Jan|Jan 11)/ }));
 
     expect(api.post).toHaveBeenCalledWith("/api/projects/p-1/on-call/weeks/2027-01-11/offer", { to: "bob" });
-    expect(await screen.findByRole("button", { name: /^Hand over 11 Jan/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^Hand over (11 Jan|Jan 11)/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Ask bob/ })).toBeNull();
   });
 });

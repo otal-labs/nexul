@@ -430,7 +430,8 @@ func TestGitHosts_AStalledHostHoldsUpNoOther(t *testing.T) {
 	opened(healthy)
 	require.Eventually(t, func() bool { return len(recordedEvents(t, f, gitprovider.TopicPROpened)) == 1 }, time.Second, 5*time.Millisecond)
 	assert.Contains(t, string(recordedEvents(t, f, gitprovider.TopicPROpened)[0].Payload), healthy.key())
-	assert.Equal(t, 1, queued(t, f), "the stalled host's own waits")
+	// The healthy host's leaves the queue just after its event is out.
+	require.Eventually(t, func() bool { return queued(t, f) == 1 }, 20*time.Second, 5*time.Millisecond, "the stalled host's own waits")
 
 	asked := calls(stalled)
 	state, err := ticketPRStates{git: f.svc.gitRouter}.PRState(t.Context(), "acme@"+stalled.key(), "widgets", 7)
