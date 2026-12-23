@@ -9,6 +9,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // Service is the topology use-case layer (ADR 0019); mutations enqueue topology.updated via the outbox.
@@ -16,6 +17,8 @@ type Service struct {
 	repo  Repo
 	gate  Gate
 	scope Scope
+	// changing has a canvas changed one caller at a time: each change saves all of it as it read it.
+	changing turns.Turns
 }
 
 // Gate is the permission check the canvas passes through: a workspace's canvas in that workspace, the service
@@ -73,6 +76,7 @@ func (s *Service) Update(ctx context.Context, workspaceID string, c *Canvas) (*C
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
+	defer s.changing.Take(workspaceID)()
 	stored, err := s.view(ctx, workspaceID)
 	if err != nil {
 		return nil, err
@@ -115,6 +119,7 @@ func (s *Service) AddNode(ctx context.Context, workspaceID string, n Node) (*Can
 	if err := n.Validate(); err != nil {
 		return nil, fmt.Errorf("add node: %w", err)
 	}
+	defer s.changing.Take(workspaceID)()
 	c, err := s.view(ctx, workspaceID)
 	if err != nil {
 		return nil, err
@@ -136,6 +141,7 @@ func (s *Service) RemoveNode(ctx context.Context, workspaceID string, nodeID str
 	if nodeID == "" {
 		return nil, fmt.Errorf("%w: node id is required", apperrs.ErrInvalid)
 	}
+	defer s.changing.Take(workspaceID)()
 	c, err := s.view(ctx, workspaceID)
 	if err != nil {
 		return nil, err
@@ -162,6 +168,7 @@ func (s *Service) AddEdge(ctx context.Context, workspaceID string, e Edge) (*Can
 	if err := e.Validate(); err != nil {
 		return nil, fmt.Errorf("add edge: %w", err)
 	}
+	defer s.changing.Take(workspaceID)()
 	c, err := s.view(ctx, workspaceID)
 	if err != nil {
 		return nil, err
@@ -186,6 +193,7 @@ func (s *Service) RemoveEdge(ctx context.Context, workspaceID string, edgeID str
 	if edgeID == "" {
 		return nil, fmt.Errorf("%w: edge id is required", apperrs.ErrInvalid)
 	}
+	defer s.changing.Take(workspaceID)()
 	c, err := s.view(ctx, workspaceID)
 	if err != nil {
 		return nil, err
@@ -216,6 +224,7 @@ func (s *Service) AddServiceNode(ctx context.Context, n Node) (*Canvas, error) {
 	if err := n.Validate(); err != nil {
 		return nil, fmt.Errorf("add node: %w", err)
 	}
+	defer s.changing.Take(registryKey)()
 	c, err := s.load(ctx, registryKey)
 	if err != nil {
 		return nil, err
@@ -237,6 +246,7 @@ func (s *Service) RemoveServiceNode(ctx context.Context, serviceID string) (*Can
 	if serviceID == "" {
 		return nil, fmt.Errorf("%w: service id is required", apperrs.ErrInvalid)
 	}
+	defer s.changing.Take(registryKey)()
 	c, err := s.load(ctx, registryKey)
 	if err != nil {
 		return nil, err
@@ -265,6 +275,7 @@ func (s *Service) RenameServiceNode(ctx context.Context, serviceID string, name 
 	if name == "" {
 		return nil, fmt.Errorf("%w: service name is required", apperrs.ErrInvalid)
 	}
+	defer s.changing.Take(registryKey)()
 	c, err := s.load(ctx, registryKey)
 	if err != nil {
 		return nil, err
@@ -285,6 +296,7 @@ func (s *Service) SyncServiceNodes(ctx context.Context, nodes []Node, dropped []
 	if err := s.requireRegistry(ctx, permissions.TopologyWrite); err != nil {
 		return nil, err
 	}
+	defer s.changing.Take(registryKey)()
 	c, err := s.load(ctx, registryKey)
 	if err != nil {
 		return nil, err
