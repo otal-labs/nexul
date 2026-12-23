@@ -36,8 +36,8 @@ it.
   at the end of the chain reads as a stranger's too, until the merge that brought them is undone. The duplicate moves to its project's first done-stage column.
 - **What stays.** The duplicate keeps its title, body, history, found-in origin, parent, people, due date and labels; a
   link that would block a ticket on itself or close a blocker cycle stays on the duplicate; reviews of pull requests,
-  a memory proposal, due reminders and deploys stay where they were filed. So does a GitHub issue sync: the issue is
-  not closed on GitHub, and a new comment on it lands in the duplicate's emptied thread (follow-up ticket).
+  a memory proposal, due reminders and deploys stay where they were filed. So does a GitHub issue sync's link:
+  the issue is closed on GitHub (ADR 0578), and a new comment on it lands in the duplicate's emptied thread.
 - **Same project, write on both.** A merge needs `tickets:write` on both tickets, which must share a project: moving a
   thread across projects would show it to people the first project hid it from. Move one ticket first. A ticket
   already merged cannot merge again or take a merge: merge into the one it went into. A sub-ticket survivor cannot

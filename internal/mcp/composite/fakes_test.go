@@ -1116,6 +1116,7 @@ func dueWithin(f tickets.TicketFilter, t *tickets.Ticket) bool {
 type issueSyncRepo struct {
 	issuesync.LinkRepo
 	issuesync.PushRepo
+	issuesync.MergeRepo
 	syncs []issuesync.Sync
 }
 

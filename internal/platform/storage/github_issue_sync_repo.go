@@ -113,6 +113,9 @@ func (r *IssueSyncRepo) DeleteLink(ctx context.Context, l issuesync.Link) error 
 		if err := q.DeleteIssueCommentLinksByTicket(ctx, l.TicketID); err != nil {
 			return fmt.Errorf("delete comment links of ticket %s: %w", l.TicketID, err)
 		}
+		if err := q.DeleteIssueMerge(ctx, l.TicketID); err != nil {
+			return fmt.Errorf("delete issue merge of ticket %s: %w", l.TicketID, err)
+		}
 		if err := q.DeleteIssueLink(ctx, sqlcgen.DeleteIssueLinkParams{Owner: l.Owner, Repo: l.Repo, IssueNumber: int64(l.IssueNumber)}); err != nil {
 			return fmt.Errorf("delete issue link %s/%s#%d: %w", l.Owner, l.Repo, l.IssueNumber, err)
 		}
@@ -217,21 +220,76 @@ func (r *IssueSyncRepo) NextPushDue(ctx context.Context) (time.Time, bool, error
 	if err != nil {
 		return time.Time{}, false, fmt.Errorf("next comment push due: %w", err)
 	}
-	t, tok, err := optionalInt(tickets)
+	merges, err := r.q.NextIssueMergeDue(ctx)
 	if err != nil {
-		return time.Time{}, false, err
+		return time.Time{}, false, fmt.Errorf("next issue merge due: %w", err)
 	}
-	c, cok, err := optionalInt(comments)
+	var next time.Time
+	for _, v := range []any{tickets, comments, merges} {
+		ms, ok, err := optionalInt(v)
+		if err != nil {
+			return time.Time{}, false, err
+		}
+		if due := time.UnixMilli(ms).UTC(); ok && (next.IsZero() || due.Before(next)) {
+			next = due
+		}
+	}
+	return next, !next.IsZero(), nil
+}
+
+func (r *IssueSyncRepo) GetMergeWrite(ctx context.Context, ticketID string) (issuesync.MergeWrite, error) {
+	row, err := r.q.GetIssueMerge(ctx, ticketID)
 	if err != nil {
-		return time.Time{}, false, err
+		return issuesync.MergeWrite{}, fmt.Errorf("get issue merge of ticket %s: %w", ticketID, notFoundIfNoRows(err))
 	}
-	if !tok && !cok {
-		return time.Time{}, false, nil
+	m := issuesync.MergeWrite{
+		TicketID: row.TicketID, Step: issuesync.MergeStep(row.Step), Due: fromMilli(row.DueAt), Attempts: int(row.Attempts),
+		CommentID: row.CommentID, CommentTried: fromMilli(row.CommentTriedAt), CloseTried: fromMilli(row.CloseTriedAt),
 	}
-	if !tok || (cok && c < t) {
-		t = c
+	if row.ClosedAt.Valid {
+		m.ClosedAt = time.Unix(row.ClosedAt.Int64, 0).UTC()
 	}
-	return time.UnixMilli(t).UTC(), true, nil
+	return m, nil
+}
+
+func (r *IssueSyncRepo) PutMergeWrite(ctx context.Context, m issuesync.MergeWrite) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		err := r.q.WithTx(tx).PutIssueMerge(ctx, sqlcgen.PutIssueMergeParams{
+			TicketID: m.TicketID, Step: string(m.Step), DueAt: toMilli(m.Due), Attempts: int64(m.Attempts), CommentID: m.CommentID,
+			CommentTriedAt: toMilli(m.CommentTried), CloseTriedAt: toMilli(m.CloseTried),
+			ClosedAt: sql.NullInt64{Int64: m.ClosedAt.Unix(), Valid: !m.ClosedAt.IsZero()},
+		})
+		if err != nil {
+			return fmt.Errorf("put issue merge of ticket %s: %w", m.TicketID, classifyWriteErr(err))
+		}
+		return nil
+	})
+}
+
+func (r *IssueSyncRepo) DeleteMergeWrite(ctx context.Context, ticketID string) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := r.q.WithTx(tx).DeleteIssueMerge(ctx, ticketID); err != nil {
+			return fmt.Errorf("delete issue merge of ticket %s: %w", ticketID, err)
+		}
+		return nil
+	})
+}
+
+func (r *IssueSyncRepo) DueMergeWrites(ctx context.Context, now time.Time, limit int) ([]string, error) {
+	ids, err := r.q.DueIssueMerges(ctx, sqlcgen.DueIssueMergesParams{DueAt: toMilli(now), Limit: int64(limit)})
+	if err != nil {
+		return nil, fmt.Errorf("list due issue merges: %w", err)
+	}
+	return ids, nil
+}
+
+func (r *IssueSyncRepo) DeferMergeWrite(ctx context.Context, ticketID string, due time.Time) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := r.q.WithTx(tx).DeferIssueMerge(ctx, sqlcgen.DeferIssueMergeParams{DueAt: toMilli(due), TicketID: ticketID}); err != nil {
+			return fmt.Errorf("defer issue merge of ticket %s: %w", ticketID, err)
+		}
+		return nil
+	})
 }
 
 func (r *IssueSyncRepo) DeferTicketPush(ctx context.Context, p issuesync.TicketPush, was time.Time) error {

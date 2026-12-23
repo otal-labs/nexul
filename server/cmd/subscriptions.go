@@ -211,6 +211,8 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	for _, topic := range []string{tickets.TopicUpdated, tickets.TopicStatusChanged, tickets.TopicDeveloperChanged, tickets.TopicLabelsChanged} {
 		mustSubscribe(ctx, bus, "issuesync.push."+topic, topic, "", svc.issueSyncSvc.HandleTicketEvent)
 	}
+	mustSubscribe(ctx, bus, "issuesync.merge."+tickets.TopicMerged, tickets.TopicMerged, "", svc.issueSyncSvc.HandleMergeEvent)
+	mustSubscribe(ctx, bus, "issuesync.merge."+tickets.TopicUnmerged, tickets.TopicUnmerged, "", svc.issueSyncSvc.HandleMergeEvent)
 	mustSubscribe(ctx, bus, "issuesync.push."+chat.TopicMessageCreated, chat.TopicMessageCreated, "", svc.issueSyncSvc.HandleMessageEvent)
 	mustSubscribe(ctx, bus, "issuesync.push."+chat.TopicMessageUpdated, chat.TopicMessageUpdated, "", svc.issueSyncSvc.HandleMessageEvent)
 	mustSubscribe(ctx, bus, "issuesync.push."+chat.TopicMessageDeleted, chat.TopicMessageDeleted, "", svc.issueSyncSvc.HandleMessageDeletedEvent)

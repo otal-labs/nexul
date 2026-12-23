@@ -109,6 +109,9 @@ type Issue struct {
 	Author      string    `json:"author"`
 	HTMLURL     string    `json:"html_url"`
 	UpdatedAt   time.Time `json:"updated_at"`
+	// ClosedAt and ClosedBy are GitHub's, read with the issue and never part of git.issue.
+	ClosedAt time.Time `json:"-"`
+	ClosedBy string    `json:"-"`
 }
 
 // Comment is a comment on a GitHub issue as git.issue_comment and a listing carry it.

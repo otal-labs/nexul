@@ -86,6 +86,7 @@ github_comment_links kept # one per issue comment synced
 github_comment_pushes deleted:DeleteCommentPush # goes as it is sent
 github_installation_workspaces one-per # one per repository and workspace it is assigned to
 github_issue_links kept # one per issue synced
+github_issue_merges one-per # one per synced ticket merged, until it is un-merged
 github_issue_pushes deleted:DeleteIssuePush # goes as it is sent
 github_issue_sync person # someone adds each one and can delete or archive it
 github_manifest_requests deleted:DeleteExpiredGitHubManifests # each new request drops the expired ones

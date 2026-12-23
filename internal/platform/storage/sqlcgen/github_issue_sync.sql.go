@@ -35,6 +35,20 @@ func (q *Queries) DeferCommentPush(ctx context.Context, arg DeferCommentPushPara
 	return err
 }
 
+const deferIssueMerge = `-- name: DeferIssueMerge :exec
+UPDATE github_issue_merges SET due_at = ? WHERE ticket_id = ? AND due_at IS NOT NULL
+`
+
+type DeferIssueMergeParams struct {
+	DueAt    sql.NullInt64
+	TicketID string
+}
+
+func (q *Queries) DeferIssueMerge(ctx context.Context, arg DeferIssueMergeParams) error {
+	_, err := q.db.ExecContext(ctx, deferIssueMerge, arg.DueAt, arg.TicketID)
+	return err
+}
+
 const deferIssuePush = `-- name: DeferIssuePush :exec
 UPDATE github_issue_pushes
 SET due_at = CASE WHEN due_at = ?1 THEN ?2 ELSE due_at END, tried_at = COALESCE(tried_at, ?3), attempts = MAX(attempts, CAST(?4 AS INTEGER))
@@ -107,6 +121,15 @@ func (q *Queries) DeleteIssueLink(ctx context.Context, arg DeleteIssueLinkParams
 	return err
 }
 
+const deleteIssueMerge = `-- name: DeleteIssueMerge :exec
+DELETE FROM github_issue_merges WHERE ticket_id = ?
+`
+
+func (q *Queries) DeleteIssueMerge(ctx context.Context, ticketID string) error {
+	_, err := q.db.ExecContext(ctx, deleteIssueMerge, ticketID)
+	return err
+}
+
 const deleteIssuePush = `-- name: DeleteIssuePush :exec
 DELETE FROM github_issue_pushes WHERE ticket_id = ? AND due_at = ?
 `
@@ -149,6 +172,38 @@ func (q *Queries) DueCommentPushes(ctx context.Context, arg DueCommentPushesPara
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const dueIssueMerges = `-- name: DueIssueMerges :many
+SELECT ticket_id FROM github_issue_merges WHERE due_at <= ? ORDER BY due_at, ticket_id LIMIT ?
+`
+
+type DueIssueMergesParams struct {
+	DueAt sql.NullInt64
+	Limit int64
+}
+
+func (q *Queries) DueIssueMerges(ctx context.Context, arg DueIssueMergesParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, dueIssueMerges, arg.DueAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var ticket_id string
+		if err := rows.Scan(&ticket_id); err != nil {
+			return nil, err
+		}
+		items = append(items, ticket_id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -273,6 +328,26 @@ func (q *Queries) GetIssueLinkByTicket(ctx context.Context, ticketID string) (Gi
 	return i, err
 }
 
+const getIssueMerge = `-- name: GetIssueMerge :one
+SELECT ticket_id, step, due_at, attempts, comment_id, comment_tried_at, close_tried_at, closed_at FROM github_issue_merges WHERE ticket_id = ?
+`
+
+func (q *Queries) GetIssueMerge(ctx context.Context, ticketID string) (GithubIssueMerge, error) {
+	row := q.db.QueryRowContext(ctx, getIssueMerge, ticketID)
+	var i GithubIssueMerge
+	err := row.Scan(
+		&i.TicketID,
+		&i.Step,
+		&i.DueAt,
+		&i.Attempts,
+		&i.CommentID,
+		&i.CommentTriedAt,
+		&i.CloseTriedAt,
+		&i.ClosedAt,
+	)
+	return i, err
+}
+
 const getIssueSync = `-- name: GetIssueSync :one
 SELECT project_id, owner, repo, label, mode, enabled, last_swept_at FROM github_issue_sync WHERE owner = ? AND repo = ?
   AND NOT EXISTS (SELECT 1 FROM projects p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = github_issue_sync.project_id AND w.archived_at IS NOT NULL)
@@ -382,6 +457,17 @@ func (q *Queries) NextCommentPushDue(ctx context.Context) (interface{}, error) {
 	return min, err
 }
 
+const nextIssueMergeDue = `-- name: NextIssueMergeDue :one
+SELECT MIN(due_at) FROM github_issue_merges
+`
+
+func (q *Queries) NextIssueMergeDue(ctx context.Context) (interface{}, error) {
+	row := q.db.QueryRowContext(ctx, nextIssueMergeDue)
+	var min interface{}
+	err := row.Scan(&min)
+	return min, err
+}
+
 const nextIssuePushDue = `-- name: NextIssuePushDue :one
 SELECT MIN(due_at) FROM github_issue_pushes
 `
@@ -445,6 +531,39 @@ func (q *Queries) PutIssueLink(ctx context.Context, arg PutIssueLinkParams) erro
 		arg.LastTicketHash,
 		arg.IssueUpdatedAt,
 		arg.LinkedAt,
+	)
+	return err
+}
+
+const putIssueMerge = `-- name: PutIssueMerge :exec
+INSERT INTO github_issue_merges (ticket_id, step, due_at, attempts, comment_id, comment_tried_at, close_tried_at, closed_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(ticket_id) DO UPDATE SET
+  step = excluded.step, due_at = excluded.due_at, attempts = excluded.attempts, comment_id = excluded.comment_id,
+  comment_tried_at = excluded.comment_tried_at, close_tried_at = excluded.close_tried_at, closed_at = excluded.closed_at
+`
+
+type PutIssueMergeParams struct {
+	TicketID       string
+	Step           string
+	DueAt          sql.NullInt64
+	Attempts       int64
+	CommentID      int64
+	CommentTriedAt sql.NullInt64
+	CloseTriedAt   sql.NullInt64
+	ClosedAt       sql.NullInt64
+}
+
+func (q *Queries) PutIssueMerge(ctx context.Context, arg PutIssueMergeParams) error {
+	_, err := q.db.ExecContext(ctx, putIssueMerge,
+		arg.TicketID,
+		arg.Step,
+		arg.DueAt,
+		arg.Attempts,
+		arg.CommentID,
+		arg.CommentTriedAt,
+		arg.CloseTriedAt,
+		arg.ClosedAt,
 	)
 	return err
 }

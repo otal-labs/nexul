@@ -63,12 +63,16 @@ type IssueWrite struct {
 	Closed    bool
 	Labels    []string
 	Assignees []string
+	// KeepState leaves the issue open or closed as it is, whatever Closed says.
+	KeepState bool
 }
 
 // IssueWriter writes issues as the GitHub App's installation.
 type IssueWriter interface {
 	CreateIssue(ctx context.Context, owner, repo string, w IssueWrite) (Issue, error)
 	UpdateIssue(ctx context.Context, owner, repo string, number int, w IssueWrite) (Issue, error)
+	// SetIssueClosed closes the issue as a duplicate, or opens it again, and changes nothing else.
+	SetIssueClosed(ctx context.Context, owner, repo string, number int, closed bool) (Issue, error)
 }
 
 // CommentWriter writes issue comments as the GitHub App's installation.
@@ -162,14 +166,14 @@ func (s *Service) RunPushLoop(ctx context.Context, commits func() <-chan struct{
 	}
 }
 
-// Push writes every due ticket and comment and returns how long until the next is due, -1 when nothing waits; one
+// Push writes every due merge, ticket and comment and returns how long until the next is due, -1 when nothing waits; one
 // write's failure leaves the others to run, and one that failed before it settled waits a retry, so a failing store
 // never spins the loop. A push already done or deferred is left as it is.
 func (s *Service) Push(ctx context.Context) (time.Duration, error) {
-	var errs []error
+	errs := s.pushMerges(ctx)
 	pushes, err := s.d.Repo.DueTicketPushes(ctx, s.d.Now(), pushBatch)
 	if err != nil {
-		return pushRetry, err
+		return pushRetry, errors.Join(append(errs, err)...)
 	}
 	for _, p := range pushes {
 		if err := s.pushTicket(ctx, p); err != nil {
@@ -262,6 +266,14 @@ func (s *Service) pushTicket(ctx context.Context, p TicketPush) error {
 		return s.deferTicket(ctx, p, rest, false)
 	}
 	if !linked {
+		into, err := s.d.Merges.MergedInto(ctx, p.TicketID)
+		if err != nil {
+			return err
+		}
+		// A duplicate merged before its issue was made gets none, which would open only to be closed.
+		if into != "" {
+			return s.d.Repo.DoneTicketPush(ctx, p)
+		}
 		return s.createIssue(ctx, sy, p, f)
 	}
 	return s.updateIssue(ctx, sy, p, link, f)
@@ -270,6 +282,10 @@ func (s *Service) pushTicket(ctx context.Context, p TicketPush) error {
 // updateIssue writes f to the linked issue, unless the ticket is as it was when the two were last in step. Only that
 // hash says so: a ticket put back as it was before the last sync still differs from its issue now.
 func (s *Service) updateIssue(ctx context.Context, sy Sync, p TicketPush, link Link, f TicketFields) error {
+	m, keepState, err := s.stateHeld(ctx, p.TicketID, f.Closed)
+	if err != nil {
+		return err
+	}
 	h := Hash(f)
 	inStep := h == link.TicketHash
 	if link.TicketHash == "" {
@@ -282,7 +298,9 @@ func (s *Service) updateIssue(ctx context.Context, sy Sync, p TicketPush, link L
 		return s.deferTicket(ctx, p, wait, false)
 	}
 	s.pace.took(p.Owner, s.d.Now(), false)
-	issue, err := s.d.IssueWriter.UpdateIssue(ctx, p.Owner, p.Repo, link.IssueNumber, sy.issueWrite(f, p.TicketID))
+	w := sy.issueWrite(f, p.TicketID)
+	w.KeepState = keepState
+	issue, err := s.d.IssueWriter.UpdateIssue(ctx, p.Owner, p.Repo, link.IssueNumber, w)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		if err := s.lost(ctx, link); err != nil {
 			return err
@@ -292,7 +310,28 @@ func (s *Service) updateIssue(ctx context.Context, sy Sync, p TicketPush, link L
 	if err != nil {
 		return s.ticketFailed(ctx, p, err)
 	}
+	// What was written is not the ticket's own state, so it isn't recorded as such.
+	if keepState {
+		f.Closed = issue.State == "closed"
+		h = Hash(f)
+	}
+	// Someone reopened the issue an un-merge left closed, so the two agree again.
+	if m.Step == StepLeft && issue.State == "open" {
+		if err := s.d.Repo.DeleteMergeWrite(ctx, p.TicketID); err != nil {
+			return err
+		}
+	}
 	return s.wrote(ctx, sy, p, link, issue, h)
+}
+
+// stateHeld reports whether a merge, or an un-merge that left the issue closed, holds the issue's state apart from its
+// ticket's; an issue left closed is held no longer once its ticket is done too.
+func (s *Service) stateHeld(ctx context.Context, ticketID string, done bool) (MergeWrite, bool, error) {
+	m, held, err := s.mergeWrite(ctx, ticketID)
+	if err != nil || m.Step != StepLeft || !done {
+		return m, held, err
+	}
+	return MergeWrite{}, false, s.d.Repo.DeleteMergeWrite(ctx, ticketID)
 }
 
 // wrote records what Nexul wrote, so neither its own webhook nor the ticket's unchanged fields write again.
