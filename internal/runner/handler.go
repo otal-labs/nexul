@@ -1099,6 +1099,9 @@ func (h *Handler) readLoop(ctx context.Context, c *runnerConn) {
 		if err := h.repo.SetConnected(ctx, c.id, false); err != nil && !errors.Is(err, apperrs.ErrNotFound) {
 			h.log.Warn("runner disconnect repo update failed", "runner_id", c.id, "error", err)
 		}
+		if h.backAgain(ctx, c.id) {
+			return
+		}
 		h.publishPresence(ctx, c, false)
 	}()
 	for {
@@ -1120,6 +1123,21 @@ func (h *Handler) readLoop(ctx context.Context, c *runnerConn) {
 			h.log.Warn("frame dispatch failed", "runner_id", c.id, "type", frame.Type, "error", err)
 		}
 	}
+}
+
+// backAgain reports whether the runner of a connection that has just ended has connected anew meanwhile, as when a busy
+// database held up the end of the old one, and puts right that it was marked as gone.
+func (h *Handler) backAgain(ctx context.Context, id string) bool {
+	h.mu.Lock()
+	_, back := h.conns[id]
+	h.mu.Unlock()
+	if !back {
+		return false
+	}
+	if err := h.repo.SetConnected(ctx, id, true); err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		h.log.Warn("runner reconnect repo update failed", "runner_id", id, "error", err)
+	}
+	return true
 }
 
 // dispatchFrame translates a runner frame into a bus event; a terminal result frees the runner.
