@@ -81,7 +81,7 @@ func docsMirrorRemote(git gitProviderRouter) func(ctx context.Context, repositor
 			return filepath.Join(local, owner, name+".git"), "", nil
 		}
 		if _, key := repohost.Split(owner); key != "" {
-			return "", "", fmt.Errorf("%w: docs mirror to a GitHub repository only, and this one is on %s", apperrs.ErrInvalid, key)
+			return "", "", fmt.Errorf("%w: docs are mirrored to GitHub only, and this repository is on %s", apperrs.ErrInvalid, key)
 		}
 		app, err := git.cloneScope(ctx, owner, name)
 		if err != nil {

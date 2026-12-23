@@ -46,3 +46,12 @@ func TestParseAddress(t *testing.T) {
 		assert.NoError(t, Validate(Join("acme", key), "widgets"), raw)
 	}
 }
+
+func TestRemote_IsHowACheckoutsRemoteIsNamed(t *testing.T) {
+	for owner, want := range map[string]string{
+		"Acme": "github.com/acme/widgets", "acme@git.example.com": "git.example.com/acme/widgets", "acme@git.example.com:3000~a~b": "git.example.com/a/b/acme/widgets",
+		"acme@[fd00::1]:3000": "[fd00::1]/acme/widgets", "acme@[fd00::1]": "[fd00::1]/acme/widgets",
+	} {
+		assert.Equal(t, want, Remote(owner, "Widgets"), owner)
+	}
+}

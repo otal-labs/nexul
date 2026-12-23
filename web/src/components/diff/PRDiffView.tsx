@@ -78,7 +78,7 @@ export const PRDiffView = ({ ticket, workspaceId, pr, diff, onDirty }: PRDiffVie
       </p>
       {diff.cut && (
         <InlineNotice tone="info" title="Part of this diff is not shown">
-          It stops at 300 files, 200 KB a file and 1 MB in all.{" "}
+          It stops at 300 files, 200 KB a file and 1 MB in all, and leaves out a file whose name can't be read.{" "}
           <a className="underline" href={links.pullFiles(pr.number)} target="_blank" rel="noreferrer">
             Read all of it on {repoHostName(pr.owner)}
           </a>

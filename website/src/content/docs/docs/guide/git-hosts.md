@@ -45,13 +45,21 @@ A machine's runner has to be newer than v0.3.124-beta. An older one is refused t
 | Deploy on a push, branch copies, builds on another machine | Yes | Yes |
 | `CODEOWNERS`, stacks compared with a file | Yes | Yes |
 | Pull requests linked to tickets with their state, reviews and checks, and the auto plays they start | Yes | Yes |
-| Diffs and line comments in Nexul, secret scans, docs mirror | Yes | Not yet |
-| Checkouts on people's computers | Yes | Not yet |
+| Diffs and line comments in Nexul | Yes | Yes |
+| Checkouts on people's computers | Yes | Yes, with the computer's own git sign-in |
+| Secret scans | Yes | No, their API gives no diff of a push |
+| Docs mirror | Yes | No |
 | Issues synced to tickets, importing issues, signing in to Nexul | Yes | No |
 
 A pull request links to a ticket by its key, as on [GitHub](/docs/guide/docs-tickets-and-board/). One from a fork links only when its author may push to the repository, or once it's merged. A review that asks for changes starts its [auto play](/docs/guide/auto-plays/) under the same rule. Commit statuses show as checks. Gitea sends each one as it changes; Forgejo tells Nexul only when one of its own workflows ends, so another CI system's status shows when the pull request opens, takes a push or gets a review.
 
 An agent works with these pull requests through Nexul's own tools and the git sign-in on its computer; GitHub's `gh` doesn't reach them.
+
+### On people's computers
+
+A run finds a checkout of such a repository on its person's computer as it finds one from GitHub, and **Clone** makes one. It clones with the git sign-in the computer has for that host: Nexul never hands the workspace's token to a person's computer. If git there has none, clone any repository from the host once in a terminal so git keeps it.
+
+T3 Code names a checkout's host without its port. Two hosts on one hostname, told apart by port alone, look alike to it when both have the same repository; pick the checkout in the project's settings then.
 
 ## Disconnect
 

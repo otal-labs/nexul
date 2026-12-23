@@ -44,6 +44,22 @@ func Name(owner string) string {
 	return "GitHub"
 }
 
+// Remote is the repository as T3 Code names the git remote of a checkout of it: host and path, lowercase, with no port.
+func Remote(owner, name string) string {
+	account, key := Split(owner)
+	if key == "" {
+		return strings.ToLower("github.com/" + account + "/" + name)
+	}
+	host, path, _ := strings.Cut(key, "~")
+	if i := strings.LastIndex(host, ":"); i > strings.LastIndex(host, "]") {
+		host = host[:i]
+	}
+	if path != "" {
+		host += "/" + strings.ReplaceAll(path, "~", "/")
+	}
+	return strings.ToLower(host + "/" + account + "/" + name)
+}
+
 // ConnectorOf is the connector_id a repository of owner is attached with.
 func ConnectorOf(owner string) string {
 	if strings.Contains(owner, "@") {

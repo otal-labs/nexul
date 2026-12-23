@@ -36,7 +36,7 @@ const serve = (link: ProjectLink | undefined) =>
     if (url === "/api/auth/me") return { data: { user: { id: "u-alice", login: "alice" } } };
     if (url === "/api/workspaces/ws-1/me") return { data: { role_name: "Member", permissions: [] } };
     if (url === "/api/pairing/computers") return { data: { computers: [workstation] } };
-    if (url === "/api/projects/p-1/repos") return { data: [{ connector_id: "github", full_name: "acme/app", role: "app" }] };
+    if (url === "/api/projects/p-1/repos") return { data: [{ owner: "acme", name: "app", connector_id: "github", full_name: "acme/app", role: "app" }] };
     if (url === "/api/pairing/projects") return { data: { links: link ? [link] : [] } };
     if (url === "/api/projects") return { data: [{ id: "p-1", name: "Web" }] };
     return { data: [] };
@@ -100,7 +100,7 @@ describe("a waiting run held on a checkout", () => {
     vi.mocked(api.get).mockImplementation(async (url: string) => {
       if (url === "/api/auth/me") return { data: { user: { id: "u-alice", login: "alice" } } };
       if (url === "/api/pairing/computers") return { data: { computers: [{ ...workstation, facts: { t3: { state: "answering" }, projects: [] } }] } };
-      if (url === "/api/projects/p-1/repos") return { data: [{ connector_id: "github", full_name: "acme/app", role: "app" }] };
+      if (url === "/api/projects/p-1/repos") return { data: [{ owner: "acme", name: "app", connector_id: "github", full_name: "acme/app", role: "app" }] };
       if (url === "/api/pairing/projects") return { data: { links: [] } };
       return { data: [] };
     });

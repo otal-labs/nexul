@@ -503,16 +503,25 @@ func paged(page int) url.Values {
 	return url.Values{"limit": {strconv.Itoa(perPage)}, "page": {strconv.Itoa(page)}}
 }
 
-// repo calls a path under one repository, whose owner must be on this host: another host's name never meets this token.
-func (c *Client) repo(ctx context.Context, method, owner, name, path string, q url.Values, in, out any) error {
+// repoPath is the API path of a repository, whose owner must be on this host: another host's name never meets this token.
+func (c *Client) repoPath(owner, name string) (string, error) {
 	if err := repohost.Validate(owner, name); err != nil {
-		return err
+		return "", err
 	}
 	account, key := repohost.Split(owner)
 	if key != c.host.Key {
-		return fmt.Errorf("%w: %s/%s is not on %s", apperrors.ErrInvalid, owner, name, c.host.Key)
+		return "", fmt.Errorf("%w: %s/%s is not on %s", apperrors.ErrInvalid, owner, name, c.host.Key)
 	}
-	if err := c.do(ctx, method, "/repos/"+url.PathEscape(account)+"/"+url.PathEscape(name)+path, q, in, out); err != nil {
+	return "/repos/" + url.PathEscape(account) + "/" + url.PathEscape(name), nil
+}
+
+// repo calls a path under one repository.
+func (c *Client) repo(ctx context.Context, method, owner, name, path string, q url.Values, in, out any) error {
+	base, err := c.repoPath(owner, name)
+	if err != nil {
+		return err
+	}
+	if err := c.do(ctx, method, base+path, q, in, out); err != nil {
 		return fmt.Errorf("%s/%s: %w", owner, name, err)
 	}
 	return nil
@@ -522,13 +531,13 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 	return c.do(ctx, http.MethodGet, path, q, nil, out)
 }
 
-// do makes one API call and decodes the answer into out, a *[]byte for the answer as it is.
-func (c *Client) do(ctx context.Context, method, path string, q url.Values, in, out any) error {
+// send makes one API call and hands back an answer that is a success, whose body the caller closes.
+func (c *Client) send(ctx context.Context, method, path string, q url.Values, in any) (*http.Response, error) {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
 		if err != nil {
-			return fmt.Errorf("encode the request: %w", err)
+			return nil, fmt.Errorf("encode the request: %w", err)
 		}
 		body = bytes.NewReader(b)
 	}
@@ -538,7 +547,7 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, in, 
 	}
 	req, err := http.NewRequestWithContext(ctx, method, address, body)
 	if err != nil {
-		return fmt.Errorf("%w: %s is no address to call", apperrors.ErrInvalid, c.host.Key)
+		return nil, fmt.Errorf("%w: %s is no address to call", apperrors.ErrInvalid, c.host.Key)
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
@@ -547,12 +556,22 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, in, 
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return c.unanswered(err)
+		return nil, c.unanswered(err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		_ = resp.Body.Close() //nolint:errcheck // the status says it all
+		return nil, c.refused(resp)
+	}
+	return resp, nil
+}
+
+// do makes one API call and decodes the answer into out, a *[]byte for the answer as it is.
+func (c *Client) do(ctx context.Context, method, path string, q url.Values, in, out any) error {
+	resp, err := c.send(ctx, method, path, q, in)
+	if err != nil {
+		return err
 	}
 	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // the body was read or is not needed
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return c.refused(resp)
-	}
 	answer, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {
 		return c.unanswered(err)

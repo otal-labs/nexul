@@ -202,6 +202,11 @@ func TestGitHosts_ARepositoryIsReadOnlyThroughItsOwnWorkspacesHost(t *testing.T)
 	c, err := router.RepoToken(t.Context(), owner+"/widgets")
 	require.NoError(t, err)
 	assert.Equal(t, []any{"tok-clone-0123456789", g.srv.URL + "/acme/widgets.git", false}, []any{c.Token, c.URL, c.AllowFallback})
+	computer := cloneTokens{repos: f.store.Projects, access: f.svc.accessSvc, git: router}
+	_, err = computer.token(signedIn(uOwner), owner+"/widgets")
+	require.Error(t, err, "a person's computer never gets the workspace's token")
+	_, err = computer.credentials(signedIn(uOutsider), owner+"/widgets")
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
 	repo, err := router.GetRepo(t.Context(), owner, "widgets")
 	require.NoError(t, err)
 	assert.Equal(t, owner+"/widgets", repo.FullName)
@@ -427,4 +432,36 @@ func TestGitHosts_AStalledHostHoldsUpNoOther(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, tickets.PRStateOpen, state)
 	assert.Equal(t, asked, calls(stalled), "linking a pull request from its event, which GitHub's wait behind, asks no host")
+}
+
+// Pushes from around a rename wait for the host, and one after it must not pass them: the last to go out is what runs.
+func TestGitHosts_PushesAroundARenameKeepTheirOrder(t *testing.T) {
+	parallel(t)
+	f, g := gitHostFixture(t)
+	connectHost(t, f, g)
+	require.NoError(t, f.svc.workspaceSvc.AddRepo(signedIn(uOwner), pGeneral, "acme@"+g.key(), "widgets", "", workspace.RepoRoleApp))
+	path, secret := g.hook(t)
+	handleNewest := func() {
+		all := recordedEvents(t, f, gitprovider.TopicProviderEvent)
+		require.NoError(t, f.svc.gitHostEvents.Handle(t.Context(), all[len(all)-1]))
+	}
+	push := func(name, sha string) {
+		require.Equal(t, http.StatusOK, signedPush(f, path, secret, name, sha))
+		handleNewest()
+	}
+	// A pull request that waits is no reason for a push to.
+	body := `{"action":"opened","repository":{"id":1,"name":"widgets","owner":{"login":"acme"}},"pull_request":{"number":7,"title":"Widgets","state":"open"}}`
+	require.Equal(t, http.StatusOK, hostDelivery(f, path, secret, "pull_request", body))
+	handleNewest()
+	push("widgets", "1")
+	require.Len(t, recordedPushes(t, f), 1)
+
+	push("widgets-2", "2")
+	push("widgets", "3")
+	require.Len(t, recordedPushes(t, f), 1)
+	got := pushes(t, f)
+	require.Len(t, got, 3)
+	assert.Equal(t, []string{"1", "2", "3"}, []string{got[0].SHA, got[1].SHA, got[2].SHA})
+	push("widgets", "4")
+	assert.Len(t, recordedPushes(t, f), 4, "nothing waits any more")
 }

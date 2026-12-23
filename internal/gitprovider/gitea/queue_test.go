@@ -36,6 +36,8 @@ func (q *memoryQueue) Add(_ context.Context, d gitprovider.HostDelivery) error {
 	return nil
 }
 
+func (q *memoryQueue) BranchWaits(context.Context, string, int64) (bool, error) { return false, nil }
+
 func (q *memoryQueue) Next(context.Context) ([]gitprovider.HostDelivery, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()

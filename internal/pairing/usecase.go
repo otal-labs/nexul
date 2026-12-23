@@ -589,8 +589,8 @@ func (s *Service) checkoutRepository(ctx context.Context, projectID, repository 
 	if repository == "" {
 		return "", nil
 	}
-	if !githubRepository.MatchString(repository) {
-		return "", fmt.Errorf("%w: a checkout's repository must be a GitHub owner/name, such as acme/api", apperrs.ErrInvalid)
+	if !isRepository(repository) {
+		return "", fmt.Errorf("%w: a checkout's repository must be an owner/name, such as acme/api", apperrs.ErrInvalid)
 	}
 	if s.repositories == nil {
 		return repository, nil
@@ -616,7 +616,7 @@ func (s *Service) currentPicks(ctx context.Context, projectID string, checkouts 
 	}
 	return slices.DeleteFunc(slices.Clone(checkouts), func(c Checkout) bool {
 		repository := strings.ToLower(strings.TrimSpace(c.Repository))
-		return repository != "" && githubRepository.MatchString(repository) &&
+		return repository != "" && isRepository(repository) &&
 			!slices.ContainsFunc(remotes, func(r ProjectRemote) bool { return r.Repository == repository })
 	}), nil
 }

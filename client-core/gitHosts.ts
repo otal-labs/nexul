@@ -59,3 +59,10 @@ export const repoLinks = ({ owner, repo }: RepoName, hosts: GitHost[] = []): Rep
 
 // What to call the place a repository is on, in a sentence.
 export const repoHostName = (owner: string): string => splitOwner(owner).host || "GitHub";
+
+// The repository as T3 Code names a checkout's remote: host and path, lowercase, with no port.
+export const repoRemote = (owner: string, repo: string): string => {
+  const { account, host } = splitOwner(owner);
+  const [name = "", ...path] = (host || "github.com").split("~");
+  return [name.replace(/:\d+$/, ""), ...path, account, repo].join("/").toLowerCase();
+};

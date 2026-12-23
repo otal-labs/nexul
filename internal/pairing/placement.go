@@ -18,11 +18,11 @@ import (
 
 // ProjectRemotes reads the git remotes a project's checkout is found by on a computer (ADR 0165).
 type ProjectRemotes interface {
-	// ProjectRemotes returns each GitHub repository of projectID, with its role.
+	// ProjectRemotes returns each repository of projectID, with its role.
 	ProjectRemotes(ctx context.Context, projectID string) ([]ProjectRemote, error)
 }
 
-// ProjectRemote is one repository of a project as T3 normalizes a remote: github.com/owner/name, lowercase.
+// ProjectRemote is one repository of a project as T3 normalizes a remote: github.com/owner/name, lowercase and without a port.
 type ProjectRemote struct {
 	Remote string
 	// Repository is the same repository as owner/name, lowercase, which a checkout is kept under.

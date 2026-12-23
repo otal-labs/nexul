@@ -66,7 +66,7 @@ describe("TicketChangesTab", () => {
     answer({ head_sha: HEAD, cut: true, files: [{ ...file, patch: "", cut: true }] });
     renderTab();
     expect(await screen.findByText("Part of this diff is not shown")).toBeInTheDocument();
-    expect(screen.getByText(/Too large to show here/)).toBeInTheDocument();
+    expect(screen.getByText(/Not shown here/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Read all of it on GitHub" })).toHaveAttribute("href", "https://github.com/acme/app/pull/7/files");
   });
 
