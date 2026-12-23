@@ -108,7 +108,9 @@ type terminal struct {
 	attached bool
 	cancel   context.CancelFunc
 	why      string
-	done     chan struct{}
+	// viewer is where its person watches it, once their socket is open.
+	viewer TerminalStream
+	done   chan struct{}
 }
 
 // NewTerminals builds an empty set of terminals recorded in cfg's store with cfg's events.
@@ -191,8 +193,25 @@ func (t *Terminals) Attach(ctx context.Context, jobID, userID string, accept fun
 		t.Cancel(jobID, "the terminal could not be opened in the browser")
 		return nil
 	}
+	t.mu.Lock()
+	term.viewer = viewer
+	t.mu.Unlock()
 	t.relay(ctx, request, term, viewer)
 	return nil
+}
+
+// sayWhy is how long a terminal the server ends waits for its viewer to take the reason.
+const sayWhy = time.Second
+
+// end tells the viewer why, on a line of its own as a stopped container's is, and ends the relay whether or not they heard.
+func (term *terminal) end(viewer TerminalStream, why string) {
+	defer term.cancel()
+	if viewer == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), sayWhy)
+	defer cancel()
+	_ = viewer.Write(ctx, websocket.MessageBinary, []byte("\r\n["+why+"]\r\n")) //nolint:errcheck // a viewer that is gone needs no reason
 }
 
 // relay copies the runner's bytes to the viewer, keeping the last MaxOutput of them, and the viewer's keys and sizes to
@@ -374,14 +393,14 @@ func (t *Terminals) CancelWhere(match func(Job) bool, why string) {
 	why = cmp.Or(why, "stopped by a person")
 	t.mu.Lock()
 	var waiting, relayed []*terminal
+	viewers := map[*terminal]TerminalStream{}
 	for _, term := range t.open {
 		if !match(term.job) || term.why != "" {
 			continue
 		}
 		term.why = why
 		if term.attached {
-			term.cancel()
-			relayed = append(relayed, term)
+			relayed, viewers[term] = append(relayed, term), term.viewer
 			continue
 		}
 		term.timer.Stop()
@@ -391,6 +410,9 @@ func (t *Terminals) CancelWhere(match func(Job) bool, why string) {
 	for _, term := range waiting {
 		term.stream.Close()
 		t.finish(term.job, End{Status: Cancelled, Error: why}, nil, true)
+	}
+	for _, term := range relayed {
+		logging.Go(nil, "terminal end", func() { term.end(viewers[term], why) })
 	}
 	for _, term := range relayed {
 		<-term.done
