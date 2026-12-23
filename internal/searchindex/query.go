@@ -2,7 +2,6 @@ package searchindex
 
 import (
 	"context"
-	"errors"
 	"regexp"
 	"strings"
 	"sync"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/meaning"
-	"github.com/otal-labs/nexul/internal/platform/modelservice"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
@@ -145,15 +143,19 @@ func (s *Service) ask(st Settings, text string) (a *asking, slow bool) {
 func (s *Service) answer(st Settings, key, text string, a *asking) {
 	defer close(a.done)
 	start := s.now()
-	query, err := s.vectorOf(st, text)
+	query, err := s.vectorOf(context.Background(), st, text)
 	q := &s.asked
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	delete(q.out, key)
 	if err != nil {
-		var f *modelservice.Failure
-		if !errors.As(err, &f) || !f.TextRefused() {
-			q.down = s.now().Add(downFor)
+		if textRefused(err) {
+			return
+		}
+		q.down = s.now().Add(downFor)
+		if st.Problem == "" {
+			s.doubted.Store(true)
+			s.saved.Notify()
 		}
 		return
 	}
@@ -163,8 +165,8 @@ func (s *Service) answer(st Settings, key, text string, a *asking) {
 	q.kept[key], a.query, q.slow = query, query, s.now().Sub(start) > quickWait
 }
 
-func (s *Service) vectorOf(st Settings, text string) (*meaning.Query, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+func (s *Service) vectorOf(ctx context.Context, st Settings, text string) (*meaning.Query, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	service, err := s.resolved(ctx, st)
 	if err != nil {

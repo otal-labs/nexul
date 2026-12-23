@@ -75,6 +75,9 @@ const (
 	Patient
 )
 
+// ErrNoDirection is an embedding of nothing but zeros, as some models answer a text they can't read with; nothing is like it.
+var ErrNoDirection = errors.New("the model made nothing of the text")
+
 // Pack makes the stored form of an embedding.
 func Pack(embedding []float32) (Vector, error) {
 	embedding = embedding[:min(len(embedding), MaxDims)]
@@ -83,7 +86,7 @@ func Pack(embedding []float32) (Vector, error) {
 		top = max(top, math.Abs(float64(x)))
 	}
 	if top == 0 || math.IsNaN(top) || math.IsInf(top, 0) {
-		return nil, errors.New("an embedding with no direction")
+		return nil, ErrNoDirection
 	}
 	v := make(Vector, normBytes+len(embedding))
 	var square float64
