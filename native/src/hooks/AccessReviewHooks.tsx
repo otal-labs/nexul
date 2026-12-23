@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { getWithoutOwnerKey, withoutOwnerPath, type AccessReviewPage, type WithoutOwner } from "@nexul/client-core/accessReview";
+import { getWithoutOwnerKey, stoppingDestinationsPath, withoutOwnerPath, type AccessReviewPage, type StoppingDestinations, type WithoutOwner } from "@nexul/client-core/accessReview";
 import { hasPermission } from "@nexul/client-core/permissions";
 import { requires } from "@nexul/client-core/requires";
 
@@ -60,3 +60,6 @@ export const useRemoveAccount = () => useAccountMutation(requires("accounts:dele
 // Read each time the question opens and kept for no longer, so it names what is true then.
 export const useWithoutOwner = (userId: string, enabled: boolean) =>
   useQuery({ queryKey: [getWithoutOwnerKey, userId], queryFn: () => api.get<WithoutOwner>(withoutOwnerPath(userId)), enabled, gcTime: 0, retry: false });
+
+export const useStoppingDestinations = (userId: string, enabled: boolean) =>
+  useQuery({ queryKey: ["getStoppingDestinations", userId], queryFn: () => api.get<StoppingDestinations>(stoppingDestinationsPath(userId)), enabled, gcTime: 0, retry: false });

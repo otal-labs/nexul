@@ -37,3 +37,8 @@ export const answerText = (answer: AnswerValue | undefined): string => {
   if (answer.text) return answer.text;
   return (answer.selected ?? []).join(", ");
 };
+
+// Said in place of the text box to a teammate the run's starter hasn't let steer it: the server refuses their own words,
+// never an option the agent offered.
+export const pickOnlyLine = (item: QuestionItem): string =>
+  `${item.options.length > 0 ? "Pick an option. " : ""}To type an answer of your own, ask whoever started the run to turn on Teammates can steer.`;

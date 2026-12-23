@@ -18,7 +18,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import { useRemoveAccount, useUpdateAccountStatus, useWithoutOwner } from "@/hooks/AccessReviewHooks";
+import { useRemoveAccount, useStoppingDestinations, useUpdateAccountStatus, useWithoutOwner } from "@/hooks/AccessReviewHooks";
 import { formatRelativeTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
@@ -72,9 +72,11 @@ const AccountActions = ({ person }: { person: AccessReviewPerson }) => {
   const remove = useRemoveAccount();
   const [asking, setAsking] = useState<AccountAction | null>(null);
   const withoutOwner = useWithoutOwner(person.id, leavesOwners(asking));
-  const busy = update.isPending || remove.isPending || withoutOwner.isLoading;
+  const stopping = useStoppingDestinations(person.id, leavesOwners(asking));
+  const reading = withoutOwner.isLoading || stopping.isLoading;
+  const busy = update.isPending || remove.isPending || reading;
   const workspaces = new Set(person.roles.map((role) => role.workspace_name)).size;
-  const confirm = asking && !withoutOwner.isLoading && { action: asking, ...accountConfirm(asking, reviewName(person), workspaces, withoutOwner.data) };
+  const confirm = asking && !reading && { action: asking, ...accountConfirm(asking, reviewName(person), workspaces, withoutOwner.data, stopping.data ?? "unread") };
   const run = (action: AccountAction) => {
     const done = { onSuccess: () => setAsking(null) };
     if (action === "remove") return remove.mutate(person.id, done);

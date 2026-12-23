@@ -278,7 +278,7 @@ describe("ProjectWizardPage", () => {
       await user.click(screen.getByRole("button", { name: "Continue" }));
 
       expect(await screen.findByRole("radio", { name: /Deploy now/ })).toBeChecked();
-      expect(mocks.post).toHaveBeenCalledWith("/api/projects/p-1/repos", { owner: "acme", name: "portal", connector_id: "github" });
+      expect(mocks.post).toHaveBeenCalledWith("/api/projects/p-1/repos", { owner: "acme", name: "portal" });
       expect(mocks.post).toHaveBeenCalledWith("/api/repositories/scan", { owner: "acme", name: "portal", workspace_id: "ws-1" });
       await user.click(screen.getByRole("radio", { name: /Later/ }));
       await user.click(screen.getByRole("button", { name: "Continue" }));

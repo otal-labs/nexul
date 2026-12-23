@@ -14,11 +14,13 @@ interface InterviewQuestionFormProps {
   // Given, the answer joins the run's live round instead of being saved, and returns the row to open next.
   onAnswer?: ((value: AnswerValue) => string | null) | undefined;
   pending?: boolean;
+  // A follow-up of somebody else's run, which takes a teammate's pick but not their own words.
+  pickOnly?: boolean;
 }
 
 // The interview's open row: a drafted question opens on the draft with where it came from, so Next confirms it;
 // otherwise its (Recommended) options are picked up front. Next and Skip save, or join the live round.
-export const InterviewQuestionForm = ({ row, projectId, progress, prevKey, nextKey, onMove, onAnswer, pending = false }: InterviewQuestionFormProps) => {
+export const InterviewQuestionForm = ({ row, projectId, progress, prevKey, nextKey, onMove, onAnswer, pending = false, pickOnly = false }: InterviewQuestionFormProps) => {
   const save = useSaveInterviewAnswer();
   const proposed = row.draft?.state === "open" ? row.draft.value : undefined;
 
@@ -50,6 +52,7 @@ export const InterviewQuestionForm = ({ row, projectId, progress, prevKey, nextK
       drafted={proposed}
       note={row.draft && <InterviewDraftFrom draft={row.draft} label="Drafted from" />}
       multiline
+      pickOnly={pickOnly}
     />
   );
 };

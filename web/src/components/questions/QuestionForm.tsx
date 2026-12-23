@@ -25,6 +25,7 @@ interface QuestionFormProps {
   // Passed to the step: a line under the hint, and a growing text box.
   note?: ReactNode;
   multiline?: boolean;
+  pickOnly?: boolean;
 }
 
 const sameAnswer = (a: AnswerValue | undefined, b: AnswerValue | undefined): boolean =>
@@ -32,7 +33,7 @@ const sameAnswer = (a: AnswerValue | undefined, b: AnswerValue | undefined): boo
 
 // The open row's body: the question's options flush under its title, with Back, Skip, and Next.
 export const QuestionForm = ({
-  row, progress, whyLabel, initialDraft, onBack, onEdit, onSubmit, onClear, busy, drafted, note, multiline = false,
+  row, progress, whyLabel, initialDraft, onBack, onEdit, onSubmit, onClear, busy, drafted, note, multiline = false, pickOnly = false,
 }: QuestionFormProps) => {
   // Only what this person changed is held, so a draft that lands later seeds an untouched form and never replaces typing.
   const [edited, setEdited] = useState<AnswerValue | undefined>();
@@ -61,7 +62,7 @@ export const QuestionForm = ({
           {row.why}
         </p>
       )}
-      <QuestionStep item={row.item} idPrefix={idPrefix} draft={draft} onDraft={edit} note={note} multiline={multiline} />
+      <QuestionStep item={row.item} idPrefix={idPrefix} draft={draft} onDraft={edit} note={note} multiline={multiline} pickOnly={pickOnly} />
       <div className="mt-4 flex items-center justify-end gap-2">
         {onClear && answered && (
           <Button variant="ghost" size="sm" className="mr-auto" disabled={busy} onClick={onClear}>
