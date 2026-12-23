@@ -26,9 +26,10 @@ interface ComputerListRowProps {
 
 // One computer in your run order, yours or shared: its state as a dot, its name and place, one short state line and its
 // set-up providers as marks; the row drags to a new place.
-// The hostname its runner reported, when the name says otherwise, so a machine the person doesn't know shows (ADR 0295).
+// The hostname its machine gave, as it enrolled or in its facts since, when the name says otherwise, so a machine the
+// person doesn't know shows (ADR 0295).
 const reportedHost = (computer: Computer) => {
-  const host = computer.facts?.hostname ?? "";
+  const host = computer.enrolled_hostname ?? computer.facts?.hostname ?? "";
   return host && host !== computer.name ? host : "";
 };
 

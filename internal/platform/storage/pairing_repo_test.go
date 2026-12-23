@@ -843,6 +843,33 @@ func TestPairingRepo_SwitchComputerKind_ConcurrentSwitchesWriteOneEvent(t *testi
 	assert.Len(t, entries, 1, "every caller that found the computer already moved wrote nothing")
 }
 
+// TestPairingRepo_EnrolledHostname_ShowsUntilThatMachineReports: what enrolled shows over facts an earlier machine left,
+// and goes once the one that enrolled has reported.
+func TestPairingRepo_EnrolledHostname_ShowsUntilThatMachineReports(t *testing.T) {
+	t.Parallel()
+	s := newSetupTestStore(t)
+	enrolled := time.Unix(1_700_000_000, 0).UTC()
+	shown := func() string {
+		got, err := s.Pairing.GetComputer(t.Context(), "u1", "c1")
+		require.NoError(t, err)
+		return got.EnrolledHostname
+	}
+	report := func(hostname string, at time.Time) {
+		evt := eventbus.OutboxEvent{ID: hostname + at.String(), Topic: pairing.TopicFactsChanged, Payload: pairing.FactsChangedEvent{ComputerID: "c1", UserID: "u1", FactsAt: at, MembersOnly: true}}
+		require.NoError(t, s.Pairing.SetFacts(t.Context(), "u1", "c1", pairing.Facts{Hostname: hostname}, at, evt))
+	}
+
+	require.ErrorIs(t, s.Pairing.SetEnrolledHostname(t.Context(), "u2", "c1", "mallory-box", enrolled), apperrs.ErrNotFound)
+	report("alice-laptop", enrolled.Add(-time.Hour))
+	assert.Empty(t, shown(), "a computer enrolled before the hostname was kept shows its facts alone")
+	require.NoError(t, s.Pairing.SetEnrolledHostname(t.Context(), "u1", "c1", "alice-laptop", enrolled))
+	assert.Empty(t, shown(), "the same machine again")
+	require.NoError(t, s.Pairing.SetEnrolledHostname(t.Context(), "u1", "c1", "mallory-box", enrolled))
+	assert.Equal(t, "mallory-box", shown())
+	report("alice-desktop", enrolled.Add(time.Minute))
+	assert.Empty(t, shown())
+}
+
 // TestPairingRepo_SetFacts_RoundTripsOwnerOnlyAndSurvivesRePair: facts read back whole with their time and their event
 // in the outbox, another person's write is not found and leaves nothing, and a re-pair never drops them.
 func TestPairingRepo_SetFacts_RoundTripsOwnerOnlyAndSurvivesRePair(t *testing.T) {

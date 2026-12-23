@@ -21,7 +21,7 @@ import (
 func MCPTools(s *Service) []mcptool.Tool {
 	return []mcptool.Tool{
 		computerListTool(s), computerCreateTool(s), computerPairTool(s), computerDeleteTool(s), computerProjectCreateTool(s),
-		computerSetupRunTool(s), computerSetupUpdateTool(s), computerMCPTokenCreateTool(s), computerMCPTokenDeleteTool(s),
+		computerSetupRunTool(s), computerSetupUpdateTool(s), computerMCPTokenCreateTool(), computerMCPTokenDeleteTool(s),
 		skillGetTool(),
 	}
 }
@@ -137,6 +137,7 @@ type computerResult struct {
 	MCPToken         *MCPToken              `json:"mcp_token,omitempty"`
 	T3Projects       []harness.Project      `json:"t3_projects,omitempty"`
 	T3ProjectsError  string                 `json:"t3_projects_error,omitempty"`
+	EnrolledHostname string                 `json:"enrolled_hostname,omitempty"`
 	Facts            *Facts                 `json:"facts,omitempty"`
 	FactsAt          *time.Time             `json:"facts_at,omitempty"`
 	Containers       []Container            `json:"containers,omitempty"`
@@ -168,7 +169,7 @@ type computerResult struct {
 func toComputerResult(c Computer) computerResult {
 	r := computerResult{
 		ID: c.ID, Name: c.Name, Kind: c.Kind, ServerURL: c.ServerURL, Paired: c.Paired(), HarnessVersion: c.HarnessVersion, Runner: c.Runner,
-		PairError: c.PairError, Facts: c.Facts, FactsAt: c.FactsAt, Position: c.Position, RunsAtOnce: c.RunsAtOnce, Running: c.Running,
+		PairError: c.PairError, EnrolledHostname: c.EnrolledHostname, Facts: c.Facts, FactsAt: c.FactsAt, Position: c.Position, RunsAtOnce: c.RunsAtOnce, Running: c.Running,
 		ChatProjectID: c.ChatProjectID, ShellEnabled: c.ShellEnabled, PlaysOff: c.PlaysOff, AutoPlaysOff: c.AutoPlaysOff, SkipWhenSpent: c.SkipWhenSpent, ShowSessions: c.ShowSessions, Labels: c.Labels, DerivedLabels: c.DerivedLabels,
 	}
 	if c.Unfinished {
@@ -187,7 +188,7 @@ func computerListTool(s *Service) mcptool.Tool {
 			"setup turn) and its MCP token's metadata, never the token. With id it adds its picked checkouts and the agent sessions going on there. "+
 			"paired false means no harness session yet (pair_error says why); "+
 			"no runner means it runs no agent work until its person moves it to the Nexul app in the "+
-			"web app; no setup.confirmed_at needs computer_setup_run first. One with a runner carries facts "+
+			"web app; no setup.confirmed_at needs setup first, which with no mcp_token its person runs in the web app. One with a runner carries facts "+
 			"only you can read. With id it also lists its Docker containers; "+
 			"container_logs and runner_logs (lines cut at 2000 characters) need its Nexul app connected. Computers shared with you follow, named "+
 			"\"<owner>'s <computer> (shared)\", with runner state and shared (owner and your permissions: "+
@@ -442,8 +443,8 @@ func computerPairTool(s *Service) mcptool.Tool {
 	return mcptool.New("computer_pair", "Pair computer",
 		"Pairs T3 Code on one of your computers now through its Nexul app, minting a one-time token there and "+
 			"exchanging it for a harness session. A computer its person added in the web or phone app pairs, and re-pairs "+
-			"before its session ends, on its own once its Nexul app connects. Returns the computer; after pairing, run "+
-			"computer_setup_run next.",
+			"before its session ends, on its own once its Nexul app connects. Returns the computer; its person sets it up "+
+			"next, in the web app.",
 		mcptool.Hints{},
 		func(ctx context.Context, in computerPairIn) (any, error) {
 			c, err := pairComputer(ctx, s, in)
@@ -542,7 +543,7 @@ func computerProjectCreateTool(s *Service) mcptool.Tool {
 
 func computerSetupRunTool(s *Service) mcptool.Tool {
 	return mcptool.New("computer_setup_run", "Run computer setup",
-		"Starts setup on one of your paired computers: mints or reuses its MCP token, then runs one "+
+		"Starts setup again on one of your computers that has its MCP token; the first setup is its person's, in the web app. Runs one "+
 			"setup turn per provider its harness lists, each connecting Nexul's MCP server, "+
 			"installing the default skills and nexul-memory, and confirming through computer_setup_update. Pass "+
 			"providers to set up only some (the rest are remembered as skipped), or provider to rerun one "+
@@ -638,22 +639,19 @@ func updateSetup(ctx context.Context, s *Service, userID string, in computerSetu
 	return s.UnconfirmProviderSetup(ctx, userID, in.ComputerID, in.Provider)
 }
 
-func computerMCPTokenCreateTool(s *Service) mcptool.Tool {
+func computerMCPTokenCreateTool() mcptool.Tool {
 	return mcptool.New("computer_mcp_token_create", "Create computer MCP token",
-		"Mints one of your paired computers a personal access token, \"Nexul MCP on <computer>\", for its "+
-			"providers' MCP configs, revoking the one it had. The token is returned only in this response, hidden "+
-			"in saved transcripts, so show it only to the computer's owner. computer_setup_run mints one on its "+
-			"own, so call this only to rotate the token by hand.",
-		mcptool.Hints{Local: true, MintsCredential: true},
-		func(ctx context.Context, in computerIDIn) (any, error) {
-			return s.MintMCPToken(ctx, mcpActorID(ctx), in.ComputerID)
-		})
+		"Always refused: only a person, signed in to the web app, mints a paired computer's MCP token. "+
+			"Ask them to open the computer under Computers and run its setup, which mints one. "+
+			"computer_list shows whether it has one.",
+		mcptool.Hints{Local: true, PersonOnly: errMintOnOwnDevice},
+		func(context.Context, computerIDIn) (any, error) { return struct{}{}, errMintOnOwnDevice })
 }
 
 func computerMCPTokenDeleteTool(s *Service) mcptool.Tool {
 	return mcptool.New("computer_mcp_token_delete", "Delete computer MCP token",
 		"Revokes one of your paired computers' MCP token, so its providers lose Nexul's MCP server until "+
-			"computer_mcp_token_create or computer_setup_run mints a new one. Returns the revoked token's id. "+
+			"its person mints a new one in the web app. Returns the revoked token's id. "+
 			"computer_list shows which computers have one.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in computerIDIn) (any, error) {
@@ -663,7 +661,7 @@ func computerMCPTokenDeleteTool(s *Service) mcptool.Tool {
 				return nil, err
 			}
 			if token == nil {
-				return nil, fmt.Errorf("%w: computer %s has no MCP token; computer_mcp_token_create mints one", apperrs.ErrNotFound, in.ComputerID)
+				return nil, fmt.Errorf("%w: computer %s has no MCP token; its person mints one in the web app", apperrs.ErrNotFound, in.ComputerID)
 			}
 			if err := s.RevokeMCPToken(ctx, userID, in.ComputerID); err != nil {
 				return nil, err

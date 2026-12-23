@@ -81,6 +81,14 @@ func (r *PairingRepo) NameUnnamedComputer(ctx context.Context, userID, computerI
 	})
 }
 
+func (r *PairingRepo) SetEnrolledHostname(ctx context.Context, userID, computerID, hostname string, at time.Time) error {
+	return r.updateComputer(ctx, computerID, func(q *sqlcgen.Queries) (int64, error) {
+		return q.SetPairingComputerEnrolledHostname(ctx, sqlcgen.SetPairingComputerEnrolledHostnameParams{
+			EnrolledHostname: hostname, EnrolledAt: at.Unix(), UpdatedAt: at.Unix(), ID: computerID, UserID: userID,
+		})
+	})
+}
+
 // updateComputer runs one update of a computer's row with its events, or ErrNotFound when it matched none.
 func (r *PairingRepo) updateComputer(ctx context.Context, computerID string, update func(q *sqlcgen.Queries) (int64, error), evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
@@ -781,6 +789,10 @@ func toPairingComputer(row sqlcgen.PairingComputer) pairing.Computer {
 		ShowSessions:  row.ShowSessions != 0,
 		Labels:        decodeJSON(row.Labels, []string{}),
 		DerivedLabels: pairing.DerivedLabels(facts),
+	}
+	// Facts older than the enrollment are the last machine's, so what enrolled shows until this one reports.
+	if facts == nil || row.FactsAt.Int64 < row.EnrolledAt && facts.Hostname != row.EnrolledHostname {
+		c.EnrolledHostname = row.EnrolledHostname
 	}
 	c.Unfinished = c.IsUnfinishedSetup()
 	return c

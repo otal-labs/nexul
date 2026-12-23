@@ -377,6 +377,15 @@ describe("the computers on the Agent page", () => {
     expect(screen.getAllByText(/^restarted /)).toHaveLength(1);
   });
 
+  it("shows what enrolled a computer that never reported", async () => {
+    serveComputers([computer({ server_url: "http://c1.nexul-computer.invalid", enrolled_hostname: "mallory-box" })]);
+    renderComputers(openComputer());
+
+    await pane("Home");
+    expect(screen.getByText("Enrolled as")).toBeInTheDocument();
+    expect(screen.getAllByText(/mallory-box/)).toHaveLength(2);
+  });
+
   it("offers a computer paired before the app only its move and Remove", async () => {
     const user = userEvent.setup();
     serveComputers([pairedBefore({ token_expires_at: "0001-01-01T00:00:00Z", tunnel: { tunnel_id: "tun-1", hostname: "laptop-ab12cd34.example.com" } })]);

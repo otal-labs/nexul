@@ -18,6 +18,8 @@ export interface Computer {
   updated_at: string;
   // A tunnel left from pairing through one, until the server's cleanup deletes it.
   tunnel?: ComputerTunnel;
+  // What its machine called itself as it enrolled; absent once it has reported its facts since.
+  enrolled_hostname?: string;
   // Absent until the computer's runner first reports; facts_at is when they last changed.
   facts?: ComputerFacts;
   facts_at?: string;

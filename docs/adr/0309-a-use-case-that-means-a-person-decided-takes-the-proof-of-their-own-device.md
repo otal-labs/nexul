@@ -100,7 +100,7 @@ Each refuses at its handler with the words it had.
 - exports: `Download`.
 - plays and agent: `Runner.Answer`, `AnswerFromChat`.
 - chat: `DecideAsk`.
-- pairing: `AddComputer`, `EnrollComputer`.
+- pairing: `AddComputer`, `EnrollComputer`, and `MintMCPToken` (ADR 0567), whose rule `setupToken` asks as a question.
 - sso: `Update`, `Remove`, `UpdateSAML`, `RemoveSAML`, `RotateSAMLCertificate`, `RetireSAMLCertificate`,
   `MoveSignIn`, `LinkMatched`, `ExpectSignIn`, `RemoveExpected`. The provider decides who may sign in as whom, and a moved
   or expected sign-in opens the account it lands on.

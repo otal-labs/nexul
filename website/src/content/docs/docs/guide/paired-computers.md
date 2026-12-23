@@ -42,7 +42,7 @@ Add this computer to my Nexul: read https://nexul.example.com/api/runners/comput
 
 The link opens a short page of steps written for an agent: the command for Linux and macOS, the one for a container or a Linux host with no systemd, the one for Windows, and what to do when `sudo` wants a password. An agent can't type your password into `sudo`, so it stops and asks you to run the line in your own terminal; it never asks you for the password. The link carries the same one-time token as the command: it works until the time in the line, and stops working once the computer is added. The dialog's checks turn green as the agent's install runs, as they do for the command.
 
-Treat the line like the command: whoever runs its link first, within the hour, adds their machine as your computer. Your computers list shows the hostname each computer's app reports beside its name when the two differ; if one you don't know shows up, remove it, which cuts its app off.
+Treat the line like the command: whoever runs its link first, within the hour, adds their machine as your computer. Your computers list shows the hostname each computer gave as it was added, then the one its app reports, beside its name when the two differ; if one you don't know shows up, remove it, which cuts its app off.
 
 Only you, signed in to Nexul in your own browser or the phone app, can make the command or the line. An agent's `computer_create` only proposes: it tells the agent to ask you to press **Add a computer**, and adds nothing.
 
@@ -198,7 +198,7 @@ Every command and terminal is kept with who ran it, from where, when and how it 
 
 ### The computer's MCP token
 
-Setup gives the computer its own personal access token, "Nexul MCP on <computer>", for its providers to reach Nexul. It shows in the row's details. **Replace** mints a new one, shown once, and **Revoke MCP token** cuts it off. With none, press **Mint MCP token**.
+Setup gives the computer its own personal access token, "Nexul MCP on <computer>", for its providers to reach Nexul. It shows in the row's details. **Replace** mints a new one, shown once, and **Revoke MCP token** cuts it off. With none, press **Mint MCP token**. Only you mint one, in the web app signed in as yourself: a token or an agent is refused, so an agent asks you to do this step. An agent can still run setup again on a computer that has its token.
 
 ## Share a computer
 

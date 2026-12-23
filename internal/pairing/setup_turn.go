@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/redact"
@@ -310,7 +311,8 @@ func (s *Service) setupMCPURL(ctx context.Context) (string, error) {
 	return mcpURL, nil
 }
 
-// setupToken reuses the token earlier setup turns wrote while it is still the computer's active one, else mints its replacement.
+// setupToken reuses the token kept as it was minted while it is still the computer's active one, else mints its
+// replacement, which only the person on their own device does (ADR 0567): an agent re-runs setup on that same token.
 func (s *Service) setupToken(ctx context.Context, computer Computer) (string, error) {
 	s.tokenMu.Lock()
 	defer s.tokenMu.Unlock()
@@ -325,18 +327,11 @@ func (s *Service) setupToken(ctx context.Context, computer Computer) (string, er
 	if raw := s.storedSetupToken(computer); active != nil && raw != "" && strings.HasSuffix(raw, active.Prefix) {
 		return raw, nil
 	}
-	raw, _, err := tokens.MintComputerToken(ctx, computer.UserID, computer.ID, computer.Name)
-	if err != nil {
-		return "", fmt.Errorf("mint mcp token for computer %s: %w", computer.ID, err)
+	if actor, _ := identity.ActorFromCtx(ctx); !actor.OnOwnDevice() {
+		return "", errMintOnOwnDevice
 	}
-	sealed, err := crypto.Encrypt(s.key, []byte(raw))
-	if err != nil {
-		return "", fmt.Errorf("encrypt setup mcp token: %w", err)
-	}
-	if err := s.repo.SetSetupMCPToken(ctx, computer.UserID, computer.ID, sealed); err != nil {
-		return "", fmt.Errorf("store setup mcp token for %s: %w", computer.ID, err)
-	}
-	return raw, nil
+	raw, _, err := s.mintAndKeep(ctx, tokens, computer)
+	return raw, err
 }
 
 // storedSetupToken is "" when there is no readable copy; an unreadable one is replaced by a fresh mint, not a failure.

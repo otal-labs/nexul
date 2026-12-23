@@ -114,7 +114,6 @@ func TestMCPTools_OnlyTheOwnerReachesAComputer(t *testing.T) {
 		"computer_delete":           `{"id": "c1"}`,
 		"computer_setup_run":        `{"computer_id": "c1"}`,
 		"computer_setup_update":     `{"computer_id": "c1", "provider": "claude", "confirmed": true, "skills": ["tdd"]}`,
-		"computer_mcp_token_create": `{"computer_id": "c1"}`,
 		"computer_mcp_token_delete": `{"computer_id": "c1"}`,
 	}
 	for tool, args := range calls {
@@ -180,7 +179,7 @@ func TestComputerSetupUpdate_ChangesOnlyTheNamedConfirmation(t *testing.T) {
 		require.NoError(t, err)
 		return out.(Setup)
 	}
-	minted, err := callTool(t, ctx, svc, "computer_mcp_token_create", `{"computer_id": "c1"}`)
+	minted, err := svc.MintMCPToken(identitytest.OwnDevice(onDevice(t)), "u1", "c1")
 	require.NoError(t, err)
 	update(`{"computer_id": "c1", "provider": "codex", "confirmed": true, "skills": ["tdd", "nexul-memory"]}`)
 	update(`{"computer_id": "c1", "provider": "claude", "confirmed": true, "skills": ["tdd"]}`)
@@ -194,7 +193,7 @@ func TestComputerSetupUpdate_ChangesOnlyTheNamedConfirmation(t *testing.T) {
 	setup = update(`{"computer_id": "c1", "confirmed": false}`)
 	assert.Nil(t, setup.ConfirmedAt)
 	assert.Equal(t, map[string]bool{"codex": false, "claude": true}, confirmedProviders(setup), "withdrawing the computer keeps each provider's own")
-	assert.Equal(t, []string{minted.(*MintedMCPToken).ID}, tokens.revoked, "an unconfirmed computer loses its MCP token")
+	assert.Equal(t, []string{minted.ID}, tokens.revoked, "an unconfirmed computer loses its MCP token")
 
 	setup = update(`{"computer_id": "c1", "confirmed": false}`)
 	assert.Nil(t, setup.ConfirmedAt, "withdrawing again changes nothing more")
@@ -400,7 +399,7 @@ func TestComputerList_ShowsSetupAndTokenMetadata(t *testing.T) {
 	svc, _ := newTunnelService(newFakeRepo(), &fakeExchanger{}, &fakeTunnels{})
 	id := tunnelComputer(t, svc)
 	ctx := actorCtx(t, "u1")
-	minted, err := callTool(t, ctx, svc, "computer_mcp_token_create", `{"computer_id": "`+id+`"}`)
+	minted, err := svc.MintMCPToken(identitytest.OwnDevice(onDevice(t)), "u1", id)
 	require.NoError(t, err)
 
 	out, err := callTool(t, ctx, svc, "computer_list", `{}`)
@@ -412,10 +411,10 @@ func TestComputerList_ShowsSetupAndTokenMetadata(t *testing.T) {
 	require.NotNil(t, listed.Setup)
 	assert.Nil(t, listed.Setup.ConfirmedAt)
 	require.NotNil(t, listed.MCPToken)
-	assert.Equal(t, minted.(*MintedMCPToken).ID, listed.MCPToken.ID)
+	assert.Equal(t, minted.ID, listed.MCPToken.ID)
 	raw, err := json.Marshal(page)
 	require.NoError(t, err)
-	assert.NotContains(t, string(raw), minted.(*MintedMCPToken).Token, "a list never carries the token")
+	assert.NotContains(t, string(raw), minted.Token, "a list never carries the token")
 	assert.NotContains(t, string(raw), "tunnel", "a computer paired through a tunnel shows nothing of it")
 }
 
@@ -446,9 +445,49 @@ func TestComputerList_OneComputerNamesItsT3Projects(t *testing.T) {
 	assert.NotContains(t, one.T3ProjectsError, "refused", "the harness's raw error stays in the log")
 }
 
+// TestComputerSetupRun_NeedsATokenItsPersonMinted: an agent's setup reuses the token the computer has and mints none, so
+// the first setup, and one after the token was revoked, are its person's (ADR 0567).
+func TestComputerSetupRun_NeedsATokenItsPersonMinted(t *testing.T) {
+	t.Parallel()
+	f := newSetupFixture(t)
+	agent, setup := actorCtx(t, "u1"), `{"computer_id": "`+f.computer.ID+`"}`
+	overMCP := identity.WithActor(t.Context(), identity.Actor{ID: "u1", Session: true, MCP: true})
+
+	for _, ctx := range []context.Context{agent, overMCP, t.Context()} {
+		_, err := f.svc.StartSetup(ctx, "u1", f.computer.ID, nil, nil, "", nil)
+		require.ErrorIs(t, err, errMintOnOwnDevice)
+	}
+	assert.Empty(t, f.tokens.active)
+
+	f.start(t)
+	first, err := f.svc.GetMCPToken(t.Context(), "u1", f.computer.ID)
+	require.NoError(t, err)
+	_, err = callTool(t, agent, f.svc, "computer_setup_run", setup)
+	require.NoError(t, err, "a computer already set up keeps being set up by an agent")
+	f.svc.setupRuns.Wait()
+	again, err := f.svc.GetMCPToken(t.Context(), "u1", f.computer.ID)
+	require.NoError(t, err)
+	assert.Equal(t, first.ID, again.ID)
+
+	replaced, err := f.svc.MintMCPToken(identitytest.OwnDevice(onDevice(t)), "u1", f.computer.ID)
+	require.NoError(t, err)
+	_, err = callTool(t, agent, f.svc, "computer_setup_run", setup)
+	require.NoError(t, err, "nor does Replace lock an agent out")
+	f.svc.setupRuns.Wait()
+	again, err = f.svc.GetMCPToken(t.Context(), "u1", f.computer.ID)
+	require.NoError(t, err)
+	assert.Equal(t, replaced.ID, again.ID, "setup writes the replaced token, and mints none")
+
+	require.NoError(t, f.svc.RevokeMCPToken(t.Context(), "u1", f.computer.ID))
+	_, err = callTool(t, agent, f.svc, "computer_setup_run", setup)
+	require.ErrorIs(t, err, errMintOnOwnDevice)
+	f.start(t)
+}
+
 func TestComputerSetupRun_EveryProviderOrOneWithItsModel(t *testing.T) {
 	t.Parallel()
 	f := newSetupFixture(t)
+	f.start(t)
 	ctx := actorCtx(t, "u1")
 
 	out, err := callTool(t, ctx, f.svc, "computer_setup_run", `{"computer_id": "`+f.computer.ID+`", "models": {"codex": "gpt-mini"}}`)
@@ -469,17 +508,17 @@ func TestComputerSetupRun_EveryProviderOrOneWithItsModel(t *testing.T) {
 	f.svc.setupRuns.Wait()
 }
 
-func TestComputerMCPToken_CreateRevealsItOnceAndDeleteRevokesIt(t *testing.T) {
+func TestComputerMCPToken_CreateIsRefusedAndDeleteRevokesIt(t *testing.T) {
 	t.Parallel()
 	svc, _, tokens := newTokenService(t)
 	ctx := actorCtx(t, "u1")
 
-	out, err := callTool(t, ctx, svc, "computer_mcp_token_create", `{"computer_id": "c1"}`)
+	_, err := callTool(t, ctx, svc, "computer_mcp_token_create", `{"computer_id": "c1"}`)
+	require.ErrorIs(t, err, errMintOnOwnDevice)
+	minted, err := svc.MintMCPToken(identitytest.OwnDevice(onDevice(t)), "u1", "c1")
 	require.NoError(t, err)
-	minted := out.(*MintedMCPToken)
-	assert.NotEmpty(t, minted.Token)
 
-	out, err = callTool(t, ctx, svc, "computer_mcp_token_delete", `{"computer_id": "c1"}`)
+	out, err := callTool(t, ctx, svc, "computer_mcp_token_delete", `{"computer_id": "c1"}`)
 	require.NoError(t, err)
 	assert.Equal(t, mcptool.Gone(minted.ID), out)
 	assert.Equal(t, []string{minted.ID}, tokens.revoked)

@@ -25,6 +25,7 @@ func TestConsentRoutes_RefuseATokenBeforeTheUseCase(t *testing.T) {
 	}{
 		{api, http.MethodPost, "/api/pairing/computers/enrollments", `{"name":"Laptop"}`, errNotOnOwnDevice},
 		{api, http.MethodPost, "/api/pairing/computers/enrollments", `{"id":"c-1"}`, errNotOnOwnDevice},
+		{api, http.MethodPost, "/api/pairing/computers/c-1/mcp-token", "", errMintOnOwnDevice},
 		{api, http.MethodPut, "/api/pairing/computers/c-1/show-sessions", `{"on":true}`, errShowOnOwnDevice},
 		{api, http.MethodPut, "/api/pairing/computers/c-1/show-sessions", `{"on":false}`, errShowOnOwnDevice},
 	} {

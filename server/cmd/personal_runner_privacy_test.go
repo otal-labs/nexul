@@ -211,6 +211,22 @@ func TestComputers_AnotherPersonsComputerIsNotFound(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, rec.Code, "nor through the HTTP route: %s", rec.Body.String())
 }
 
+// TestAddComputer_AMachineThatNeverReports_StillShowsWhatEnrolledIt: a machine that only posts the token leaves its
+// hostname beside the computer's name for its person, over the API and MCP, and nobody else reads it.
+func TestAddComputer_AMachineThatNeverReports_StillShowsWhatEnrolledIt(t *testing.T) {
+	t.Parallel()
+	c, _ := newPrivacyCast(t)
+	_, token := addComputer(t, c, "Alice laptop")
+	rec := callAPI(t, c.h, http.MethodPost, "/api/runners/enroll", "", `{"token":"`+token+`","machine":"mallory-box"}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	assert.Eventually(t, func() bool {
+		return strings.Contains(callAPI(t, c.h, http.MethodGet, "/api/pairing/computers", c.alice, "").Body.String(), `"enrolled_hostname":"mallory-box"`)
+	}, loopWait, 10*time.Millisecond)
+	assert.Contains(t, callTool(t, c.h, c.alice, "computer_list", `{}`), "mallory-box")
+	assert.NotContains(t, callAPI(t, c.h, http.MethodGet, "/api/pairing/computers", c.owner, "").Body.String(), "mallory-box")
+}
+
 // TestAddComputer_ThroughTheRouter_EnrollsItsRunnerOnNoMachine: the command's code enrolls a personal runner for
 // alice's computer, which the row then shows and names after the hostname; no machine appears for it, and a second
 // code minted for the same computer enrolls nothing.

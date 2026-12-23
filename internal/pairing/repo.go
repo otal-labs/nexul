@@ -23,6 +23,8 @@ type Repo interface {
 	ForgetSession(ctx context.Context, userID, computerID string, at time.Time) error
 	// RenameComputer renames one of userID's own computers, or ErrNotFound.
 	RenameComputer(ctx context.Context, userID, computerID, name string, at time.Time) error
+	// SetEnrolledHostname keeps the hostname the machine that enrolled as one of userID's own computers gave, or ErrNotFound.
+	SetEnrolledHostname(ctx context.Context, userID, computerID, hostname string, at time.Time) error
 	// NameUnnamedComputer names one of userID's own computers that has no name yet, or ErrNotFound.
 	NameUnnamedComputer(ctx context.Context, userID, computerID, name string, at time.Time) error
 	// GetComputer returns one of userID's own computers, or ErrNotFound, never leaking a mismatched owner's row.

@@ -28,7 +28,7 @@ type Computer struct {
 	UpdatedAt        time.Time  `json:"updated_at"`
 	// BearerToken is encrypted at rest; the `-` tag keeps it off every HTTP response.
 	BearerToken string `json:"-"`
-	// SetupMCPToken is the encrypted MCP token the setup turns wrote into the providers' configs.
+	// SetupMCPToken is the encrypted copy of its last minted MCP token, which setup turns write into the providers' configs.
 	SetupMCPToken string `json:"-"`
 	// SetupChoices are the Set up step's saved choices for this computer.
 	SetupChoices SetupChoices `json:"-"`
@@ -38,6 +38,8 @@ type Computer struct {
 	Runner *ComputerRunner `json:"runner,omitempty"`
 	// PairError is why the last pairing through the runner failed, cleared when one succeeds; set on a list only.
 	PairError string `json:"pair_error,omitempty"`
+	// EnrolledHostname is what the machine called itself as it enrolled, empty once it has reported its facts since.
+	EnrolledHostname string `json:"enrolled_hostname,omitempty"`
 	// Facts are nil until the computer's runner first reports; FactsAt is when they last changed. Its owner's alone.
 	Facts   *Facts     `json:"facts,omitempty"`
 	FactsAt *time.Time `json:"facts_at,omitempty"`

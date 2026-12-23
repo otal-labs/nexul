@@ -247,10 +247,10 @@ func TestApprovalGate_OnlyItsOwnerSignedInToADeviceDecides(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, callAPI(t, c.h, http.MethodPost, approve, bob, "").Code, "nobody else sees it")
 	assert.Equal(t, http.StatusUnauthorized, callAPI(t, c.h, http.MethodPatch, "/api/auth/tokens/x", c.gated, `{"ask_tools":[]}`).Code,
 		"the gated token cannot lift its own gate")
-	for _, tool := range []string{"computer_mcp_token_create", "computer_setup_run"} {
+	for tool, why := range map[string]string{"computer_mcp_token_create": "only the computer's person mints its MCP token", "computer_setup_run": "cannot create credentials"} {
 		text, failed := c.call(t, c.h, c.gated, tool, `{"computer_id":"comp-1"}`)
 		assert.True(t, failed, tool)
-		assert.Contains(t, text, "cannot create credentials", tool)
+		assert.Contains(t, text, why, tool)
 	}
 	var tokenID string
 	require.NoError(t, c.db.QueryRowContext(t.Context(), `SELECT token_id FROM tool_approvals WHERE id = ?`, id).Scan(&tokenID))

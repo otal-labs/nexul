@@ -129,7 +129,7 @@ func (s setupStory) live(t *testing.T) string {
 		require.NoError(t, f.svc.EndSetupTurnsAfterRestart(t.Context()))
 	}
 	boot()
-	run, err := f.svc.StartSetup(t.Context(), "u1", f.computer.ID, nil, nil, "", nil)
+	run, err := f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, nil, nil, "", nil)
 	require.NoError(t, err)
 	time.Sleep(s.at)
 	synctest.Wait()

@@ -633,6 +633,7 @@ var consentRoutes = []string{
 	"POST /api/memories/{id}/discard",
 	"POST /api/memories/{id}/publish",
 	"POST /api/pairing/computers/enrollments",
+	"POST /api/pairing/computers/{id}/mcp-token",
 	"POST /api/plays/cases/{caseID}/runs",
 	"POST /api/plays/runs/{trailID}/answer",
 	"POST /api/plays/runs/{trailID}/case",

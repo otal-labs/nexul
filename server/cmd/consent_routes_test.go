@@ -188,6 +188,7 @@ func (c consentCast) consentTools() [][2]string {
 		{"stack_update", `{"id":"` + c.f.stack + `","update_check":{"id":"zzz","rotate_token":true}}`},
 		{"ticket_update", `{"id":"` + c.f.ticket.ID + `","merge_into":"` + c.other + `"}`},
 		{"memory_delete", `{"id":"zzz"}`},
+		{"computer_mcp_token_create", `{"computer_id":"zzz"}`},
 		{"computer_create", `{}`},
 		{"workspace_update", `{"id":"` + wsDefault + `","add_destination":{"name":"x","kind":"webhook","url":"https://hooks.example.com/x","events":["service_down"],"secret":"0123456789abcdef-own"}}`},
 		{"workspace_update", `{"id":"` + wsDefault + `","update_destination":{"id":"zzz","url":"https://hooks.example.com/y"}}`},
@@ -257,17 +258,11 @@ func TestCredentialTools_ARunsOwnTokenMintsNothing(t *testing.T) {
 	ctx := identity.WithActor(t.Context(), identity.Actor{ID: uOwner, Session: true})
 	_, err := c.f.svc.authSvc.UpdateInstanceURL(identitytest.OwnDevice(signedIn(uOwner)), uOwner, "https://nexul.example.com")
 	require.NoError(t, err)
-	rec := c.doWith(t, c.sessions[uOwner], http.MethodPost, "/api/pairing/computers/enrollments", `{"name":"Laptop"}`)
-	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-	computer := decodeBody[struct {
-		Computer struct{ ID string } `json:"computer"`
-	}](t, rec).Computer.ID
 	calls := [][2]string{
 		{"automation_create", `{"workspace_id":"` + wsDefault + `","name":"Nightly","scopes":["tickets:read"]}`},
 		{"automation_token_create", `{"id":"` + c.automation + `"}`},
 		{"botwebhook_create", `{"conversation_id":"` + c.f.channel.ID + `","name":"CI"}`},
 		{"invitation_create", `{"grants":[{"workspace_id":"` + wsDefault + `","roles":["role-reader"]}]}`},
-		{"computer_mcp_token_create", `{"computer_id":"` + computer + `"}`},
 		{"host_create", `{"kind":"runner","name":"box"}`},
 	}
 	for _, call := range calls {

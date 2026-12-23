@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 )
 
 func newTokenService(t *testing.T) (*Service, *fakeRepo, *fakeTokens) {
@@ -27,18 +28,18 @@ func TestMCPToken_ErrorPaths(t *testing.T) {
 	svc, _, _ := newTokenService(t)
 	ctx := t.Context()
 
-	_, err := svc.MintMCPToken(ctx, "", "c1")
+	_, err := svc.MintMCPToken(identitytest.OwnDevice(onDevice(t)), "", "c1")
 	require.ErrorIs(t, err, apperrs.ErrUnauthorized)
-	_, err = svc.MintMCPToken(ctx, "u1", " ")
+	_, err = svc.MintMCPToken(identitytest.OwnDevice(onDevice(t)), "u1", " ")
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
-	_, err = svc.MintMCPToken(ctx, "u2", "c1")
+	_, err = svc.MintMCPToken(identitytest.OwnDevice(onDevice(t)), "u2", "c1")
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "another user's computer is never minted a token")
 	_, err = svc.GetMCPToken(ctx, "u2", "c1")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 	require.ErrorIs(t, svc.RevokeMCPToken(ctx, "u2", "c1"), apperrs.ErrNotFound)
 
 	unwired := NewService(Config{Repo: svc.repo})
-	_, err = unwired.MintMCPToken(ctx, "u1", "c1")
+	_, err = unwired.MintMCPToken(identitytest.OwnDevice(onDevice(t)), "u1", "c1")
 	require.ErrorIs(t, err, apperrs.ErrFatal)
 	_, err = unwired.GetMCPToken(ctx, "u1", "c1")
 	require.ErrorIs(t, err, apperrs.ErrFatal)
@@ -54,12 +55,12 @@ func TestMCPToken_MintReplacesAndRevokeRemoves(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, none)
 
-	first, err := svc.MintMCPToken(ctx, "u1", "c1")
+	first, err := svc.MintMCPToken(identitytest.OwnDevice(onDevice(t)), "u1", "c1")
 	require.NoError(t, err)
 	assert.Equal(t, "Nexul MCP on Laptop", first.Name)
 	assert.NotEmpty(t, first.Token)
 
-	second, err := svc.MintMCPToken(ctx, "u1", "c1")
+	second, err := svc.MintMCPToken(identitytest.OwnDevice(onDevice(t)), "u1", "c1")
 	require.NoError(t, err)
 	got, err := svc.GetMCPToken(ctx, "u1", "c1")
 	require.NoError(t, err)
@@ -72,7 +73,7 @@ func TestMCPToken_MintReplacesAndRevokeRemoves(t *testing.T) {
 	assert.Nil(t, got)
 
 	tokens.mintErr = errors.New("store down")
-	_, err = svc.MintMCPToken(ctx, "u1", "c1")
+	_, err = svc.MintMCPToken(identitytest.OwnDevice(onDevice(t)), "u1", "c1")
 	require.ErrorContains(t, err, "store down")
 }
 
@@ -82,7 +83,7 @@ func TestUnconfirmSetup_RevokesTheMCPTokenFirst(t *testing.T) {
 	ctx := t.Context()
 	_, err := svc.ConfirmSetup(ctx, "u1", "c1")
 	require.NoError(t, err)
-	minted, err := svc.MintMCPToken(ctx, "u1", "c1")
+	minted, err := svc.MintMCPToken(identitytest.OwnDevice(onDevice(t)), "u1", "c1")
 	require.NoError(t, err)
 
 	tokens.revokeErr = errors.New("store down")
@@ -101,7 +102,7 @@ func TestDeleteComputer_RevokesTheMCPTokenFirst(t *testing.T) {
 	t.Parallel()
 	svc, repo, tokens := newTokenService(t)
 	ctx := t.Context()
-	minted, err := svc.MintMCPToken(ctx, "u1", "c1")
+	minted, err := svc.MintMCPToken(identitytest.OwnDevice(onDevice(t)), "u1", "c1")
 	require.NoError(t, err)
 
 	tokens.revokeErr = errors.New("store down")

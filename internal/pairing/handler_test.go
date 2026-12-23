@@ -24,6 +24,7 @@ func newTestHandler() (*Handler, *fakeRepo, *fakeExchanger) {
 	return NewHandler(svc), repo, exch
 }
 
+// doRequest is userID's browser asking.
 func doRequest(h http.Handler, method, path, userID string, body any) *httptest.ResponseRecorder {
 	var buf bytes.Buffer
 	if body != nil {
@@ -31,7 +32,7 @@ func doRequest(h http.Handler, method, path, userID string, body any) *httptest.
 	}
 	req := httptest.NewRequest(method, path, &buf)
 	if userID != "" {
-		req = req.WithContext(identity.WithActor(context.Background(), identity.Actor{ID: userID}))
+		req = req.WithContext(identity.WithActor(context.Background(), identity.Actor{ID: userID, Session: true}))
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
