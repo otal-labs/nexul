@@ -39,7 +39,7 @@ Open its **Settings** tab and pick the channel the bot posts in and the project 
 
 The notes are posted on behalf of the workspace's Owner. Each report's **Runs** entry logs what it did.
 
-Whoever holds the bot's address can write a report, so each bug is linked to the message it came from and is treated like a mailed ticket: its text is a stranger's. No auto play, sweep or automation starts a play on it, an agent can't start one, and an agent's prompt marks its title as a stranger's text. To work on it, open the ticket and run the play yourself. If someone already made a ticket from that message, no second one is filed. This came with a new version of the automation: where it was already running, merge it on the **Versions** tab.
+Whoever holds the bot's address can write a report, so each bug is linked to the message it came from (by the automation's newest version; merge it under **Versions** if it waits there) and is treated like a mailed ticket, linked or not: its text is a stranger's. No auto play, sweep or automation starts a play on it, an agent can't start one, and an agent's prompt marks its title as a stranger's text. To work on it, open the ticket and run the play yourself. If someone already made a ticket from that message, no second one is filed. This came with a new version of the automation: where it was already running, merge it on the **Versions** tab.
 
 The **Decisions check** isn't here: it's a [play](/docs/guide/built-in-plays/#the-decisions-check) with an auto play, switched on from the play.
 

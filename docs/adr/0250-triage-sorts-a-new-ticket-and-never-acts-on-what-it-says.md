@@ -48,6 +48,21 @@ held to a narrowed toolset (ADR 0228) starts no auto play by anything it writes,
   error-rate and check tickets), start nothing and show a "didn't run" line saying why. This changes existing
   workspaces: an auto play on `ticket.created` that ran on those tickets no longer does. A workspace's own automation,
   a later synced issue and a person still start one.
+- **At every later moment a ticket goes by whose text it holds, not by who filed it** (decided 2026-12-22). One that
+  holds text from outside counts as a stranger's at every moment, as a mailed one does: no auto play, sweep or automation
+  starts a play on it, and a person still can (ADR 0253). Each kind Nexul files, checked:
+
+  | Ticket | Text from outside | Later moments |
+  |---|---|---|
+  | Error tracking's | the exception, from whoever holds the DSN | a stranger's (ADR 0226) |
+  | A crash report the Crash intake automation files | the whole report, from whoever holds the bot's address | a stranger's, told by the message it is linked to (ADR 0262) or, filed by the automation's first version, by its fingerprint line |
+  | A crash | none: service, stack and machine names, exit code, commit and branch, the team's own runbooks | as any ticket |
+  | An error rate | none: counts and percentages | as any ticket |
+  | A failed check | none: its label, its hostname and a status code, never an answer's text | as any ticket |
+  | A campaign's, a pushed secret's | none: names, a rule, a commit | as any ticket |
+
+  A new field on one of the last four that carries what a request, a log line or a visitor said makes its ticket a
+  stranger's, so it belongs in `strangerBase`.
 - **Which moments its own writes fire.** None start an auto play, by the rule above. Within its instructions it
   publishes `ticket.updated` for a priority, `ticket.category_changed`, `ticket.labels_changed`, `ticket.evidence_changed` and its message's events (a
   type change publishes nothing), which automations may still answer.

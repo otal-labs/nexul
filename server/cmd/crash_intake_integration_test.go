@@ -141,6 +141,27 @@ func TestCrashIntake_ATicketFromABotsReport_IsAStrangers(t *testing.T) {
 
 }
 
+// TestCrashIntake_AReportWithNoMessageNamed_IsAStrangersToo: the crash automation's first version, which a workspace runs
+// until someone merges the newer one, names no message, and what it files is still the sender's text. A crash ticket Nexul
+// writes itself holds nothing from outside, so it stays the instance's own.
+func TestCrashIntake_AReportWithNoMessageNamed_IsAStrangersToo(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	res, err := f.svc.crashIntakeSvc.Intake(asDefaultAutomation(), crashintake.Config{ProjectID: "project-general"}, crashPost(t, strings.Repeat("56", 32), "2.0.0"))
+	require.NoError(t, err)
+	require.Equal(t, crashintake.OutcomeFiled, res.Outcome)
+	stranger, err := f.svc.ticketsSvc.StrangerWrote(t.Context(), res.TicketID)
+	require.NoError(t, err)
+	assert.True(t, stranger)
+
+	desk := crashTicketDesk{tickets: f.svc.ticketsSvc, statuses: f.store.Statuses, types: f.store.TicketTypes, projects: f.store.Projects, users: f.store.Users, merges: f.store.Tickets}
+	own, err := desk.File(t.Context(), "", "project-general", "web crashed: exit 137", "Service `web` of stack `shop` went down: exit 137.", "")
+	require.NoError(t, err)
+	stranger, err = f.svc.ticketsSvc.StrangerWrote(t.Context(), own)
+	require.NoError(t, err)
+	assert.False(t, stranger)
+}
+
 // botReport posts a crash report in a channel through a bot of its own, as a crash sender does.
 func botReport(t *testing.T, f permFixture, conversationID, fingerprint string) crashintake.Post {
 	t.Helper()
