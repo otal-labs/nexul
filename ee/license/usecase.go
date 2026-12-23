@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -30,6 +31,8 @@ type Service struct {
 	now         func() time.Time
 	portalURL   string
 	portal      *http.Client
+	// changing keeps a fetched key from being stored over what the Owner did while the portal was asked.
+	changing sync.Mutex
 }
 
 // NewService checks keys against the built-in issuer key and the instance URL instanceURL reads.
@@ -111,6 +114,8 @@ func (s *Service) Set(ctx context.Context, key string) (Status, error) {
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return Status{}, err
 	}
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	st, err := s.store(ctx, key, actorID(ctx))
 	if err != nil {
 		return Status{}, err
@@ -151,6 +156,8 @@ func (s *Service) Remove(ctx context.Context) (Status, error) {
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return Status{}, err
 	}
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	key, err := s.repo.Key(ctx)
 	if err != nil || key == "" {
 		return Status{State: StateNone}, err
@@ -168,6 +175,8 @@ func (s *Service) SetAutoRefresh(ctx context.Context, on bool) (Status, error) {
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return Status{}, err
 	}
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	now := s.now()
 	actor := actorID(ctx)
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicAutoRefreshChanged, Payload: AutoRefreshChangedEvent{Enabled: on, ChangedBy: actor, ChangedAt: now.UTC()}}

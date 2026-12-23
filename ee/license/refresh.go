@@ -85,11 +85,26 @@ func (s *Service) refresh(ctx context.Context, log *slog.Logger) error {
 		log.Info("license portal sent no newer key for this instance")
 		return nil
 	}
+	s.changing.Lock()
+	defer s.changing.Unlock()
+	if same, err := s.stillWanted(ctx, key); err != nil || !same {
+		return err
+	}
 	if _, err := s.store(ctx, next, ""); err != nil {
 		return fmt.Errorf("discarded the key the portal sent: %w", err)
 	}
 	log.Info("license key refreshed")
 	return nil
+}
+
+// stillWanted is whether held is still the instance's key and its refresh still on.
+func (s *Service) stillWanted(ctx context.Context, held string) (bool, error) {
+	on, err := s.repo.AutoRefresh(ctx)
+	if err != nil || !on {
+		return false, err
+	}
+	key, err := s.repo.Key(ctx)
+	return key == held, err
 }
 
 // askPortal sends the held key and nothing else; it returns the newer key's text, or empty when the portal has none.
