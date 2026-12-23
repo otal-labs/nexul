@@ -10,6 +10,7 @@ import { settingsListClass } from "@/components/settings/SettingsRow";
 import { ServiceRow } from "@/components/stack/ServiceRow";
 import { useHasInstancePermission } from "@/hooks/AccessHooks";
 import { useFetchExposures } from "@/hooks/DnsHooks";
+import { useFetchMachines } from "@/hooks/RunnerHooks";
 import { useFetchStack, useFetchStackServices } from "@/hooks/StackHooks";
 import { isServiceDown, type Container } from "@/models/Stack";
 import { deployModes, type DeployModes } from "@/utils/DeploySwapUtility";
@@ -47,6 +48,8 @@ export const ServicesSection = ({ stackId }: ServicesSectionProps) => {
   const { data: exposures } = useFetchExposures(canSeeDns);
   const hostnamesOf = (id: string) => (exposures ?? []).filter((e) => e.service_id === id).map((e) => e.hostname);
   const outageOf = (c: Container) => stack?.outages?.find((o) => o.service === c.name);
+  const { data: machines } = useFetchMachines();
+  const machine = machines?.find((m) => m.name === stack?.machine);
   // Until the exposures load, or without dns:read, every service would read as having no hostname.
   const modes = services && exposures ? deployModes(services, hostnamesOf) : undefined;
   const sorted = [...(services ?? [])].sort((a, b) => rank(a, stack?.outages) - rank(b, stack?.outages));
@@ -66,6 +69,7 @@ export const ServicesSection = ({ stackId }: ServicesSectionProps) => {
             <ServiceRow
               key={c.id}
               container={c}
+              machine={machine}
               hostnames={hostnamesOf(c.id)}
               outage={outageOf(c)}
               asleep={!!stack?.sleep?.asleep}

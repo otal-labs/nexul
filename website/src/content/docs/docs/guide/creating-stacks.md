@@ -76,6 +76,26 @@ Open a stack from its project's services, or from its node on **Topology**. Abov
 
 The containers table is read-only. To change a container, change the compose file or Dockerfile and deploy again.
 
+### A terminal inside a container
+
+A running service's row on **Overview** has a terminal button beside its logs. It opens a shell inside that container: `bash`, or `sh` when the image has no `bash`, as the image's own user, with the container's environment, secrets included. Ctrl+C, Tab and full-screen programs such as `top` work as in [a machine's terminal](/docs/guide/runners/#commands-on-a-machine).
+
+It takes the same as a terminal on the machine, because a shell in a container can do whatever its person types:
+
+- **Run commands** on the machine the stack runs on, besides being able to open the stack. Being able to deploy the stack is not enough. Without it the button isn't there, and the API answers with the right that is missing.
+- Both switches: the runner's own (`sudo nexul shell on <runner>` on the machine) and the machine's **Run commands from Nexul**. While the machine's is off the button is locked and says so.
+- A runner on the machine that is connected and up to date. An older one is refused; it updates itself, then try again.
+
+A stack moved to another machine opens one once it has deployed there, and a container that belongs to another stack is refused.
+
+An image without a shell, such as one built from `scratch`, can't open a terminal, and Nexul says so. When a service runs several containers, the terminal opens in the one its logs come from.
+
+The terminal ends, with everything started in it, background programs included, when you close the dialog, after 30 minutes without typing, after 12 hours, or when you lose **Run commands** or the stack, or the machine's switch goes off. A deploy that replaces the container, a restart, or a branch copy going to sleep ends it too. If the runner is killed outright, what runs in the terminal can stay in the container until the container stops.
+
+Anything you change in the container is gone with the next deploy, unless it is in a volume.
+
+Each terminal is on the machine's record, under **Commands…** on **Runners**, with who opened it, when, how it ended and which container it was in. What it printed is kept for 30 days, with the values of the stack's environment of six characters or more hidden. Any other secret you print, such as one from [a secrets manager](/docs/guide/external-secrets/), is readable to everyone who holds **Run commands** on the machine. What you type is not kept. Agents run one command in a container with [`command_run`](/docs/guide/mcp-server/), its `stack_id` and `service`, under the same right.
+
 ## Environment
 
 **Settings → Environment** lists the stack's variables, a name and a value each. Values show as dots until you click the eye at the head of the value column. Edit a value, **Add variable**, or remove a row with the **×** beside it, then **Save**. Emptying a value keeps the variable with an empty value.

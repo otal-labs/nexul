@@ -1,10 +1,12 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -56,16 +58,18 @@ func (h *Handler) openTerminal(ctx context.Context, c *runnerConn, id string, si
 	if c.version == "" || !version.Newer(c.version, lastWithoutTerminal) {
 		return nil, ErrCannotOpenTerminal
 	}
-	if id == "" {
-		id = ids.New()
-	}
+	return h.sendTerminalOpen(ctx, c, Frame{Type: FrameTerminalOpen, ID: cmp.Or(id, ids.New()), Cols: size.Cols, Rows: size.Rows})
+}
+
+// sendTerminalOpen asks c for the terminal open describes and waits for its stream, or for why there is none.
+func (h *Handler) sendTerminalOpen(ctx context.Context, c *runnerConn, open Frame) (shelljob.TerminalStream, error) {
 	w := &streamWaiter{runnerID: c.id, raw: true, result: make(chan dialResult), done: make(chan struct{})}
-	if err := h.addWaiter(id, w); err != nil {
+	if err := h.addWaiter(open.ID, w); err != nil {
 		return nil, err
 	}
-	defer h.dropWaiter(id, w)
-	if err := h.sendFrame(ctx, c, Frame{Type: FrameTerminalOpen, ID: id, Cols: size.Cols, Rows: size.Rows}); err != nil {
-		return nil, apperrs.Retryable(fmt.Errorf("send terminal_open: %w", err))
+	defer h.dropWaiter(open.ID, w)
+	if err := h.sendFrame(ctx, c, open); err != nil {
+		return nil, apperrs.Retryable(fmt.Errorf("send %s: %w", open.Type, err))
 	}
 	timer := time.NewTimer(streamTTL)
 	defer timer.Stop()
@@ -111,8 +115,8 @@ func (c *Client) shellOff() string {
 	return fmt.Sprintf("commands are off on this runner: it was installed without --allow-shell; `sudo nexul shell on %s`, run on the machine, turns them on", c.cfg.Name)
 }
 
-// startTerminal answers terminal_open: the shell on a pseudo-terminal, carried by a stream of its own until the shell
-// exits or the stream closes; streamCtx outlives a control reconnect.
+// startTerminal answers terminal_open and container_terminal: the shell on a pseudo-terminal, carried by a stream of its
+// own until the shell exits or the stream closes; streamCtx outlives a control reconnect.
 func (c *Client) startTerminal(streamCtx, ctx context.Context, control *websocket.Conn, f Frame) {
 	refuse := func(msg string) {
 		c.sendFrame(ctx, control, Frame{Type: FrameHarnessDialRefused, ID: f.ID, Error: msg})
@@ -129,7 +133,10 @@ func (c *Client) startTerminal(streamCtx, ctx context.Context, control *websocke
 	c.streams.Go(func() {
 		defer c.terminals.Add(-1)
 		defer c.recoverStream(f.ID)
-		term, err := startPty(f)
+		if f.Type == FrameContainerTerminal {
+			defer c.holdContainerShell(f.ID)()
+		}
+		term, err := c.startTerminalPty(streamCtx, f)
 		if err != nil {
 			refuse(err.Error())
 			return
@@ -152,9 +159,22 @@ func (c *Client) startTerminal(streamCtx, ctx context.Context, control *websocke
 
 // ptyTerminal is a shell running on a pseudo-terminal.
 type ptyTerminal struct {
-	pty  pty.Pty
-	cmd  *pty.Cmd
+	pty pty.Pty
+	cmd *pty.Cmd
+	// out is what the terminal prints.
+	out io.Reader
+	// end, when set, ends what the shell left outside this process tree, inside a container.
+	end func()
+	// gone, when set, is why a shell that failed ended though nobody ended it, "" when nothing else did.
+	gone func() string
 	once sync.Once
+}
+
+func (c *Client) startTerminalPty(ctx context.Context, f Frame) (*ptyTerminal, error) {
+	if f.Type == FrameContainerTerminal {
+		return c.startContainerPty(ctx, f)
+	}
+	return startPty(f)
 }
 
 // startPty starts the default shell in the home folder on a pseudo-terminal of f's size.
@@ -163,6 +183,11 @@ func startPty(f Frame) (*ptyTerminal, error) {
 	if err != nil {
 		return nil, err
 	}
+	return startPtyCommand(f, name, args...)
+}
+
+// startPtyCommand starts a command in the home folder on a pseudo-terminal of f's size.
+func startPtyCommand(f Frame, name string, args ...string) (*ptyTerminal, error) {
 	dir, err := shellDir("")
 	if err != nil {
 		return nil, err
@@ -182,7 +207,7 @@ func startPty(f Frame) (*ptyTerminal, error) {
 		return nil, fmt.Errorf("start %s: %w", name, err)
 	}
 	releaseTty(p)
-	return &ptyTerminal{pty: p, cmd: cmd}, nil
+	return &ptyTerminal{pty: p, cmd: cmd, out: p}, nil
 }
 
 // close kills the shell and everything it started, and closes the pseudo-terminal; only the first call acts.
@@ -190,6 +215,9 @@ func (t *ptyTerminal) close() {
 	t.once.Do(func() {
 		killTerminal(t.cmd.Process.Pid)
 		_ = t.pty.Close() //nolint:errcheck // the shell was killed above; the close only frees the terminal
+		if t.end != nil {
+			t.end()
+		}
 	})
 }
 
@@ -203,7 +231,7 @@ func (t *ptyTerminal) relay(ctx context.Context, ws *websocket.Conn) {
 		defer close(output)
 		buf := make([]byte, 16<<10)
 		for {
-			n, err := t.pty.Read(buf)
+			n, err := t.out.Read(buf)
 			if n > 0 && ws.Write(ctx, websocket.MessageBinary, buf[:n]) != nil {
 				return
 			}
@@ -230,6 +258,11 @@ func (t *ptyTerminal) relay(ctx context.Context, ws *websocket.Conn) {
 		select {
 		case <-output:
 		case <-time.After(exitGrace):
+		}
+		if t.gone != nil && code != 0 {
+			if why := t.gone(); why != "" {
+				_ = ws.Write(ctx, websocket.MessageBinary, []byte("\r\n["+why+"]\r\n")) //nolint:errcheck // a viewer that is gone has nothing to tell
+			}
 		}
 		b, _ := json.Marshal(shelljob.TerminalExit{Exit: code}) //nolint:errcheck // a struct of one int always marshals
 		_ = ws.Write(ctx, websocket.MessageText, b)             //nolint:errcheck // a viewer that is gone has nothing to tell

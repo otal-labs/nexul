@@ -97,6 +97,8 @@ type Service struct {
 	shells     MachineShells
 	shellQueue *shelljob.Queue
 	terminals  *shelljob.Terminals
+	// openStack answers whether the caller on ctx may open a stack, for what runs in its containers (ADR 0480).
+	openStack func(ctx context.Context, stackID string) error
 	// readableDeploys is which deploys, by id, the caller may read; nil lets a person read none.
 	readableDeploys func(ctx context.Context, ids []string) (map[string]bool, error)
 	// metrics stores machines' samples and their disk rule; nil drops samples.

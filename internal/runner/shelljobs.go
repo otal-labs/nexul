@@ -43,6 +43,8 @@ type ShellResult struct {
 	Status   string
 	ExitCode int
 	Error    string
+	// Truncated is that the runner sent only the end of the output.
+	Truncated bool
 }
 
 // ShellSink receives one shell job's output batches and then its end, once.
@@ -109,6 +111,7 @@ func (c *Client) shellFinished(id string) {
 	cancel := c.commandLocked(id)
 	delete(c.shells, id)
 	delete(c.containerRuns, id)
+	delete(c.containerShells, id)
 	c.shellMu.Unlock()
 	if cancel != nil {
 		cancel()
@@ -124,11 +127,16 @@ func (c *Client) commandLocked(id string) context.CancelFunc {
 	return c.containerRuns[id]
 }
 
-// shellsRunning reports whether a shell job or a command in a container is running, which defers an update (ADR 0052).
+// shellsRunning reports whether a shell job, or anything of a person's or a job's inside a container, is running, which
+// defers an update (ADR 0052).
 func (c *Client) shellsRunning() bool {
 	c.shellMu.Lock()
 	defer c.shellMu.Unlock()
-	return len(c.shells)+len(c.containerRuns) > 0
+	return c.shellsRunningLocked()
+}
+
+func (c *Client) shellsRunningLocked() bool {
+	return len(c.shells)+len(c.containerRuns)+len(c.containerShells) > 0
 }
 
 // runShell runs f's command to its end and returns the shell_result that says how it ended.
@@ -301,7 +309,7 @@ func (h *Handler) deliverShell(c *runnerConn, f Frame) {
 		h.log.Warn("shell result refused", "runner_id", c.id, "id", f.ID)
 		return
 	}
-	sub.sink.Done(ShellResult{Status: f.Status, ExitCode: f.ExitCode, Error: f.Error})
+	sub.sink.Done(ShellResult{Status: f.Status, ExitCode: f.ExitCode, Error: f.Error, Truncated: f.Truncated})
 }
 
 func (h *Handler) takeShellSub(id string) {

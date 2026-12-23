@@ -185,7 +185,7 @@ func (s *Service) sendJob(ctx context.Context, stack *Stack, run *JobRun, comman
 	container, err := s.containerOf(ctx, stack, run.Service)
 	if err == nil {
 		sink := &jobSink{svc: s, run: run, ctx: context.WithoutCancel(ctx), mask: containerlog.EnvMask(stack.Env)}
-		err = s.jobRunner.RunInContainer(ctx, stack.Machine, container, shelljob.Run{ID: run.ID, Command: command, Timeout: jobTimeout}, sink)
+		err = s.jobRunner.RunInContainer(ctx, containerIn(stack, container), shelljob.Run{ID: run.ID, Command: command, Timeout: jobTimeout}, sink)
 	}
 	if err == nil {
 		return nil

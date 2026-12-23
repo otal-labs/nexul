@@ -98,6 +98,7 @@ type Service struct {
 	adopter     GatewayAdopter
 	gatewayJoin GatewayJoin
 	logs        LogSource
+	shells      ContainerShells
 	gate        Gate
 	stackMoved  func()
 	// stackReaders is who can read a stack; see SetStackReaders.
@@ -945,13 +946,9 @@ func (s *Service) UpdateStack(ctx context.Context, stack Stack) (*Stack, error) 
 	if err := s.checkSlugUnique(ctx, &stack, stack.ID); err != nil {
 		return nil, err
 	}
-	stack.Managed = existing.Managed || stack.BuildSource != nil
-	stack.Template, stack.ComposeFile = existing.Template, existing.ComposeFile
-	if stack.BuildSource != nil {
-		stack.Template, stack.ComposeFile = "", ""
+	if err := s.keepStored(ctx, existing, &stack); err != nil {
+		return nil, err
 	}
-	stack.CreatedAt = existing.CreatedAt
-	stack.UpdatedAt = s.now().UTC()
 	evt := eventbus.OutboxEvent{
 		ID:      ids.New(),
 		Topic:   TopicStackUpdated,
@@ -1000,6 +997,20 @@ func (s *Service) saveStack(ctx context.Context, existing, stack *Stack, evt eve
 	}
 	s.sleepRulesChanged(ctx, existing, stack)
 	return nil
+}
+
+// keepStored fills what an update never sets itself, from the stack it replaces.
+func (s *Service) keepStored(ctx context.Context, existing, stack *Stack) error {
+	stack.Managed = existing.Managed || stack.BuildSource != nil
+	stack.Template, stack.ComposeFile = existing.Template, existing.ComposeFile
+	if stack.BuildSource != nil {
+		stack.Template, stack.ComposeFile = "", ""
+	}
+	stack.CreatedAt = existing.CreatedAt
+	stack.UpdatedAt = s.now().UTC()
+	var err error
+	stack.ContainersMachine, err = s.containersMachine(ctx, existing, stack.Machine)
+	return err
 }
 
 // linkNewRepo links the repository a stack has just been given to its project.

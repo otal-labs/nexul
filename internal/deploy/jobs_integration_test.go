@@ -41,14 +41,14 @@ type fakeJobRunner struct {
 
 func (f *fakeJobRunner) Online(string) bool { return !f.away }
 
-func (f *fakeJobRunner) RunInContainer(_ context.Context, machine, container string, run shelljob.Run, sink shelljob.Sink) error {
+func (f *fakeJobRunner) RunInContainer(_ context.Context, in shelljob.Container, run shelljob.Run, sink shelljob.Sink) error {
 	if f.away {
 		return apperrs.Retryable(errors.New("no runner is connected"))
 	}
 	if f.refuse != nil {
 		return f.refuse
 	}
-	f.sent = append(f.sent, sentRun{machine, container, run, sink})
+	f.sent = append(f.sent, sentRun{in.Machine, in.Name, run, sink})
 	return nil
 }
 
@@ -526,4 +526,34 @@ func TestJobs_InAnArchivedWorkspaceSkipTheirTimes(t *testing.T) {
 
 	rig.pass(t, hour(13, 0))
 	assert.Len(t, rig.runner.sent, 1, "restored, it runs at its next time")
+}
+
+// TestJobs_AnImportedStackMovedBeforeItsFirstDeployRunsNothing: its containers are still on the machine it was imported
+// from, and the new one may have a container of the same name that is another stack's.
+func TestJobs_AnImportedStackMovedBeforeItsFirstDeployRunsNothing(t *testing.T) {
+	rig := newJobRig(t)
+	rig.add(t, "* * * * *", "UTC", "true")
+	move := func(to string) {
+		t.Helper()
+		stack, err := rig.svc.GetStack(t.Context(), "svc-1")
+		require.NoError(t, err)
+		stack.Machine = to
+		_, err = rig.svc.UpdateStack(t.Context(), *stack)
+		require.NoError(t, err)
+	}
+	stack, err := rig.svc.GetStack(t.Context(), "svc-1")
+	require.NoError(t, err)
+	home := stack.Machine
+
+	move("elsewhere")
+	move("further")
+	rig.pass(t, rig.now.Add(time.Minute))
+	assert.Empty(t, rig.runner.sent)
+	jobs, err := rig.svc.ListJobs(t.Context(), "svc-1")
+	require.NoError(t, err)
+	assert.Contains(t, jobs[0].Blocked, "moved from "+home+" to further")
+
+	move(home)
+	rig.pass(t, rig.now.Add(2*time.Minute))
+	assert.Len(t, rig.runner.sent, 1, "back where its containers are")
 }

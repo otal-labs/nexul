@@ -59,12 +59,20 @@ var shellNames = []string{"", "bash", "sh", "pwsh", "powershell"}
 // Job is one command run through a runner: on a paired computer (ComputerID, OwnerID) or on a machine (RunnerID,
 // MachineID).
 type Job struct {
-	ID          string `json:"id"`
-	ComputerID  string `json:"computer_id,omitempty"`
-	OwnerID     string `json:"owner_id,omitempty"`
-	RunnerID    string `json:"runner_id,omitempty"`
-	MachineID   string `json:"machine_id,omitempty"`
-	RequesterID string `json:"requester_id"`
+	ID         string `json:"id"`
+	ComputerID string `json:"computer_id,omitempty"`
+	OwnerID    string `json:"owner_id,omitempty"`
+	RunnerID   string `json:"runner_id,omitempty"`
+	MachineID  string `json:"machine_id,omitempty"`
+	// StackID, StackName and Container are set for one that ran inside a stack's container, as they were then (ADR 0480).
+	StackID   string `json:"stack_id,omitempty"`
+	StackName string `json:"stack_name,omitempty"`
+	Container string `json:"container,omitempty"`
+	// StackSlug and Mask go with one in a container while it is live: what its runner checks the container against, and what
+	// hides the stack's env values in a command's output and in what is kept of a terminal's.
+	StackSlug   string            `json:"-"`
+	Mask        *strings.Replacer `json:"-"`
+	RequesterID string            `json:"requester_id"`
 	// RequesterName and RunnerName are who ran it and where, as a list shows them; set on a list only.
 	RequesterName   string     `json:"requester_name,omitempty"`
 	RunnerName      string     `json:"runner_name,omitempty"`
@@ -94,6 +102,19 @@ func (j *Job) TailForAgent() {
 // runnerKey is the runner a job waits its turn on: its computer's, or its own on a machine.
 func (j Job) runnerKey() string {
 	return cmp.Or(j.ComputerID, j.RunnerID)
+}
+
+// Container is a stack's running container, as Nexul recorded it, never as a caller named it.
+type Container struct {
+	StackID   string
+	StackName string
+	// StackSlug is what the container's labels or its name must say for it to be the stack's.
+	StackSlug string
+	// Mask hides the stack's env values.
+	Mask *strings.Replacer
+	// Machine is the name of the machine it runs on.
+	Machine string
+	Name    string
 }
 
 // Input is what a person asks to run.
@@ -147,6 +168,8 @@ type End struct {
 	Status   string
 	ExitCode int
 	Error    string
+	// Truncated is that the runner sent only the end of the output.
+	Truncated bool
 }
 
 // Sink receives one running job's output and then its end, once.
@@ -326,6 +349,12 @@ func (l *live) Output(lines []containerlog.Line) {
 	if l.ended {
 		return
 	}
+	if mask := l.asked.Mask; mask != nil {
+		lines = slices.Clone(lines)
+		for i := range lines {
+			lines[i].Line = mask.Replace(lines[i].Line)
+		}
+	}
 	for _, line := range lines {
 		l.lines = append(l.lines, line)
 		l.size += len(line.Line) + 1
@@ -360,7 +389,7 @@ func (l *live) Done(end End) {
 		code := end.ExitCode
 		job.ExitCode = &code
 	}
-	job.Output, job.OutputTruncated = joinLines(l.lines), l.truncated
+	job.Output, job.OutputTruncated = joinLines(l.lines), l.truncated || end.Truncated
 	at := l.q.cfg.Now().UTC()
 	job.EndedAt = &at
 	l.job = job

@@ -33,6 +33,17 @@ export const useOpenMachineTerminal = (machineId: string) =>
     refresh: [[getMachineCommandsKey, machineId]],
   });
 
+// A shell inside a stack's container, recorded with its machine's commands.
+export const useOpenContainerTerminal = (machineId: string) =>
+  useChange({
+    mutationFn: requires(
+      "machines:shell",
+      async ({ stackId, service }: { stackId: string; service: string }) =>
+        (await api.post<ComputerCommand>(`/api/stacks/${stackId}/services/${encodeURIComponent(service)}/terminals`, TERMINAL_OPEN_SIZE)).data,
+    ),
+    refresh: [[getMachineCommandsKey, machineId]],
+  });
+
 export const useCancelMachineCommand = () =>
   useChange({
     mutationFn: requires(

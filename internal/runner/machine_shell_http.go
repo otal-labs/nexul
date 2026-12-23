@@ -101,7 +101,8 @@ func (h *HTTPHandler) openTerminal(w http.ResponseWriter, r *http.Request) {
 // TerminalSocket carries a terminal on a machine's runner that the caller opened, until either end closes it.
 func (h *HTTPHandler) TerminalSocket(w http.ResponseWriter, r *http.Request) {
 	jobID := r.PathValue("jobID")
-	shelljob.ServeTerminal(w, r, h.mayUseJob(jobID), func(ctx context.Context, accept func() (shelljob.TerminalStream, error)) error {
+	may := func(ctx context.Context) error { return h.svc.mayHoldTerminal(ctx, jobID) }
+	shelljob.ServeTerminal(w, r, may, func(ctx context.Context, accept func() (shelljob.TerminalStream, error)) error {
 		return h.svc.AttachTerminal(ctx, jobID, accept)
 	})
 }

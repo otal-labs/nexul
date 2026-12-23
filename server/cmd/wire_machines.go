@@ -99,7 +99,7 @@ func (a deployMachineDiscovererAdapter) DiscoverContainers(ctx context.Context, 
 	}
 	out := make([]deploy.DiscoveredContainer, 0, len(report.Containers))
 	for _, c := range report.Containers {
-		dc := deploy.DiscoveredContainer{Name: c.Name, Image: c.Image, Status: c.Status, Ports: c.Ports, TunnelID: c.TunnelID}
+		dc := deploy.DiscoveredContainer{Name: c.Name, Image: c.Image, Status: c.Status, Ports: c.Ports, TunnelID: c.TunnelID, Project: c.ComposeProject()}
 		for _, n := range c.Networks {
 			dc.Networks = append(dc.Networks, deploy.ImportNetwork{Name: n.Name, Address: n.Address})
 		}
@@ -128,8 +128,8 @@ type stackJobRunner struct {
 
 func (r stackJobRunner) Online(machine string) bool { return r.handler.MachineOnline(machine) }
 
-func (r stackJobRunner) RunInContainer(ctx context.Context, machine, container string, run shelljob.Run, sink shelljob.Sink) error {
-	return r.handler.RunInContainer(ctx, machine, container, runner.ShellRun{ID: run.ID, Script: run.Command, Timeout: run.Timeout}, runner.JobSink(sink))
+func (r stackJobRunner) RunInContainer(ctx context.Context, in shelljob.Container, run shelljob.Run, sink shelljob.Sink) error {
+	return r.handler.RunInContainer(ctx, in, runner.ShellRun{ID: run.ID, Script: run.Command, Timeout: run.Timeout}, runner.JobSink(sink))
 }
 
 func (r stackJobRunner) StopRun(ctx context.Context, runID string) error {

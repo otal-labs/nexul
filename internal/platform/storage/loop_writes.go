@@ -1,5 +1,7 @@
 package storage
 
+import "slices"
+
 // The writes that can give each background loop work, for CommitsTo: every table its pass reads, except where noted.
 var (
 	// OutboxRelayWrites leaves out outbox updates, the relay's own marks: it reads on by itself while more is waiting. A
@@ -65,6 +67,9 @@ var (
 	AccessPeopleWrites = []TableWrite{
 		Writes("workspace_members"), Writes("member_roles"), Writes("roles"), Writes("permission_overwrites"), Writes("workspaces"),
 	}
+	// ShellAccessWrites is AccessPeopleWrites and a stack moved, renamed or deleted, which can take away what runs in its
+	// containers. A deploy touches its stack too; the pass then reads nothing unless something runs.
+	ShellAccessWrites = append(slices.Clone(AccessPeopleWrites), Changes("stacks"))
 	// SocketHolderWrites is every change that can end the sign-in a live socket was opened with: an account disabled
 	// or removed, a session signed out, a token revoked or since held to MCP. A row inserted ends nobody's.
 	SocketHolderWrites = []TableWrite{Changes("users"), Changes("sessions"), Changes("personal_access_tokens")}

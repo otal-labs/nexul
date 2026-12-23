@@ -177,6 +177,17 @@ func (f *fakeMachineShells) OpenMachineTerminal(context.Context, string, string,
 	return nil, errors.New("the runner is not connected")
 }
 
+func (f *fakeMachineShells) ContainerRunner(string) string { return "r-edge" }
+
+func (f *fakeMachineShells) RunContainerShell(ctx context.Context, runnerID string, in shelljob.Container, run ShellRun, sink ShellSink) error {
+	run.Script = in.Name + ": " + run.Script
+	return f.RunMachineShell(ctx, runnerID, run, sink)
+}
+
+func (f *fakeMachineShells) OpenContainerTerminal(context.Context, string, string, shelljob.Container, shelljob.TerminalSize) (shelljob.TerminalStream, error) {
+	return nil, errors.New("the runner is not connected")
+}
+
 func (f *fakeMachineShells) CancelShell(_ context.Context, jobID string) error {
 	f.mu.Lock()
 	sink := f.sinks[jobID]

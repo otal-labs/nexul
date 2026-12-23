@@ -1,6 +1,6 @@
 -- name: InsertShellJob :exec
-INSERT INTO runner_shell_jobs (id, computer_id, owner_id, runner_id, machine_id, requester_id, adapter, shell, command, cwd, timeout_seconds, status, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO runner_shell_jobs (id, computer_id, owner_id, runner_id, machine_id, requester_id, adapter, shell, command, cwd, timeout_seconds, status, created_at, stack_id, stack_name, container)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: StartShellJob :execrows
 UPDATE runner_shell_jobs SET status = 'running', started_at = ? WHERE id = ? AND status = 'queued';

@@ -2101,6 +2101,9 @@ type RunnerShellJob struct {
 	EndedAt         sql.NullInt64
 	RunnerID        string
 	MachineID       string
+	StackID         string
+	StackName       string
+	Container       string
 }
 
 type SamlRequest struct {
@@ -2317,6 +2320,7 @@ type Stack struct {
 	ComposeFile               string
 	BuildMachine              string
 	RequireLogin              int64
+	ContainersMachine         string
 }
 
 type StackCheck struct {

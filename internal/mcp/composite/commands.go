@@ -26,18 +26,25 @@ type MachineCommands interface {
 	WaitShellJob(ctx context.Context, jobID string) (*shelljob.Job, error)
 }
 
-// CommandTools returns command_run, which reaches a computer or a machine's runner (ADR 0209).
-func CommandTools(computers ComputerCommands, machines MachineCommands) []mcptool.Tool {
-	return []mcptool.Tool{commandRunTool(computers, machines)}
+// StackCommands runs commands inside stacks' containers, recorded with their machines' (ADR 0480): the deploy use-cases.
+type StackCommands interface {
+	RunCommand(ctx context.Context, stackID, service string, in shelljob.Input) (*shelljob.Job, error)
+}
+
+// CommandTools returns command_run, which reaches a computer, a machine's runner (ADR 0209) or a stack's container.
+func CommandTools(computers ComputerCommands, machines MachineCommands, stacks StackCommands) []mcptool.Tool {
+	return []mcptool.Tool{commandRunTool(computers, machines, stacks)}
 }
 
 type commandRunIn struct {
-	ComputerID     string `json:"computer_id,omitempty" jsonschema:"One of your computers, from computer_list."`
-	RunnerID       string `json:"runner_id,omitempty" jsonschema:"A machine's runner, from machine_list, in place of computer_id."`
-	Command        string `json:"command" jsonschema:"The command line, run by bash -c (else sh) on Linux and macOS, or pwsh -Command (else Windows PowerShell) on Windows. No input is sent to it."`
-	Shell          string `json:"shell,omitempty" enum:"bash,sh,pwsh,powershell" jsonschema:"A shell other than the default."`
-	Cwd            string `json:"cwd,omitempty" jsonschema:"The folder it starts in, for example ~/code/app; omit for the home folder."`
-	TimeoutSeconds int    `json:"timeout_seconds,omitempty" jsonschema:"Seconds it may run before it and everything it started are killed, 1 to 300; 60 when omitted."`
+	ComputerID     string `json:"computer_id,omitempty" jsonschema:"From computer_list."`
+	RunnerID       string `json:"runner_id,omitempty" jsonschema:"In place of computer_id: a machine's runner, from machine_list."`
+	StackID        string `json:"stack_id,omitempty" jsonschema:"In place of computer_id: a stack; runs in service's container."`
+	Service        string `json:"service,omitempty" jsonschema:"One of the stack's services."`
+	Command        string `json:"command" jsonschema:"Run by bash -c (else sh; sh in a container), or on Windows by pwsh -Command (else Windows PowerShell). It gets no input."`
+	Shell          string `json:"shell,omitempty" enum:"bash,sh,pwsh,powershell" jsonschema:"Not in a container: a shell other than the default."`
+	Cwd            string `json:"cwd,omitempty" jsonschema:"Not in a container: the folder to start in, else home."`
+	TimeoutSeconds int    `json:"timeout_seconds,omitempty" jsonschema:"Seconds until it is killed, 1 to 300, else 60."`
 }
 
 // commandResult is a command as an agent reads it back: how it ended and the end of its output.
@@ -50,26 +57,24 @@ type commandResult struct {
 	OutputTruncated bool   `json:"output_truncated,omitempty"`
 }
 
-func commandRunTool(computers ComputerCommands, machines MachineCommands) mcptool.Tool {
+func commandRunTool(computers ComputerCommands, machines MachineCommands, stacks StackCommands) mcptool.Tool {
 	return mcptool.New("command_run", "Run command",
 		"Runs one command on one of your computers, or one shared with you by computers:run_commands, through its "+
-			"Nexul app as the person it runs as there; or, with runner_id, on a machine's runner, as the user it runs as "+
-			"(root on Linux), which takes machines:shell. It waits for the end. Use it to reach another computer than "+
-			"the one you run on, or a server. Returns status (succeeded, failed, timed_out, cancelled, or refused when "+
-			"the computer or runner turned commands off), exit_code, and the last 64 KB of output with stdout and stderr "+
-			"interleaved. Every command is recorded with who ran it; computer_list or machine_list with id and commands "+
-			"reads the record back.",
+			"Nexul app as the person it runs as; with runner_id, on a machine's runner, as its user (root on Linux); or, with "+
+			"stack_id, in a stack's container. The last two take machines:shell there. It waits for the end. Returns status "+
+			"(succeeded, failed, timed_out, cancelled, or refused when commands are off there), exit_code, and the last 64 KB "+
+			"of output. Each is recorded with who ran it; computer_list or machine_list with id and commands reads it.",
 		mcptool.Hints{},
 		func(ctx context.Context, in commandRunIn) (any, error) {
-			if (in.ComputerID == "") == (in.RunnerID == "") {
-				return nil, fmt.Errorf("%w: name computer_id or runner_id, not both", apperrs.ErrInvalid)
+			if err := in.namesOnePlace(); err != nil {
+				return nil, err
 			}
 			timeout := time.Duration(in.TimeoutSeconds) * time.Second
 			if timeout > maxCommandTimeout {
 				return nil, fmt.Errorf("%w: timeout_seconds is at most %d over MCP", apperrs.ErrInvalid, int(maxCommandTimeout/time.Second))
 			}
 			cmd := shelljob.Input{Command: in.Command, Shell: in.Shell, Cwd: in.Cwd, Timeout: timeout, Adapter: shelljob.AdapterMCP}
-			job, err := runCommand(ctx, computers, machines, in, cmd)
+			job, err := runCommand(ctx, computers, machines, stacks, in, cmd)
 			if err != nil {
 				return nil, err
 			}
@@ -78,13 +83,34 @@ func commandRunTool(computers ComputerCommands, machines MachineCommands) mcptoo
 				JobID: job.ID, Status: job.Status, ExitCode: job.ExitCode, Error: job.Error, Output: job.Output,
 				OutputTruncated: job.OutputTruncated,
 			}, nil
-		})
+		}).With(mcptool.Needs("service", "stack_id"))
+}
+
+// namesOnePlace refuses a call that names no place to run, or two, so a command never runs elsewhere than meant.
+func (in commandRunIn) namesOnePlace() error {
+	named := 0
+	for _, id := range []string{in.ComputerID, in.RunnerID, in.StackID} {
+		if id != "" {
+			named++
+		}
+	}
+	if named != 1 {
+		return fmt.Errorf("%w: name one of computer_id, runner_id and stack_id", apperrs.ErrInvalid)
+	}
+	if (in.StackID == "") != (in.Service == "") {
+		return fmt.Errorf("%w: stack_id and service go together: the service whose container it runs in", apperrs.ErrInvalid)
+	}
+	return nil
 }
 
 // runCommand starts the command where in names and waits for it to end.
-func runCommand(ctx context.Context, computers ComputerCommands, machines MachineCommands, in commandRunIn, cmd shelljob.Input) (*shelljob.Job, error) {
-	if in.RunnerID != "" {
-		job, err := machines.RunCommand(ctx, in.RunnerID, cmd)
+func runCommand(ctx context.Context, computers ComputerCommands, machines MachineCommands, stacks StackCommands, in commandRunIn, cmd shelljob.Input) (*shelljob.Job, error) {
+	if in.ComputerID == "" {
+		run := func() (*shelljob.Job, error) { return machines.RunCommand(ctx, in.RunnerID, cmd) }
+		if in.StackID != "" {
+			run = func() (*shelljob.Job, error) { return stacks.RunCommand(ctx, in.StackID, in.Service, cmd) }
+		}
+		job, err := run()
 		if err != nil {
 			return nil, err
 		}

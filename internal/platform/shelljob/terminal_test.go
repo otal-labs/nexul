@@ -318,3 +318,99 @@ func TestTail_KeepsTheLastMaxOutputBytes(t *testing.T) {
 	assert.Len(t, out.b, MaxOutput)
 	assert.Equal(t, "abc", string(out.b[len(out.b)-3:]))
 }
+
+// TestTerminalRelay_InAContainer_ClosesOnceNobodyTypes: what the shell prints does not count, and a terminal on a machine
+// or a computer has no such limit.
+func TestTerminalRelay_InAContainer_ClosesOnceNobodyTypes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newTerminalFixture()
+		f.open(t, "host", "c1")
+		_, err := f.t.Open(t.Context(), Job{ID: "inside", ComputerID: "c1", RequesterID: "alice", Container: "shop-web-1"}, TerminalSize{Cols: 80, Rows: 24},
+			func(context.Context, Job, TerminalSize) (TerminalStream, error) {
+				server, runner := newPipe()
+				f.runners["inside"] = runner
+				return server, nil
+			})
+		require.NoError(t, err)
+		onHost, hostDone := f.attach("host", "alice")
+		inside, done := f.attach("inside", "alice")
+		time.Sleep(TerminalIdle - time.Minute)
+		require.NoError(t, inside.Write(t.Context(), websocket.MessageBinary, []byte("l")))
+		_, _, err = f.runners["inside"].Read(t.Context())
+		require.NoError(t, err)
+
+		time.Sleep(TerminalIdle - time.Minute)
+		require.NoError(t, f.runners["inside"].Write(t.Context(), websocket.MessageBinary, []byte("still printing")))
+		_, _, err = inside.Read(t.Context())
+		require.NoError(t, err)
+		assert.True(t, f.t.Live("inside"), "a key started the time over")
+		time.Sleep(2 * time.Minute)
+
+		require.NoError(t, <-done)
+		assert.Equal(t, "nobody typed for 30 minutes", f.store.job("inside").Error)
+		assert.True(t, f.runners["inside"].isClosed())
+		assert.True(t, f.t.Live("host"))
+		onHost.Close()
+		require.NoError(t, <-hostDone)
+	})
+}
+
+// TestTerminalRelay_InAContainer_ClosesAtItsMaximumAge: a runner's update waits for it, so typing can't keep it for ever.
+func TestTerminalRelay_InAContainer_ClosesAtItsMaximumAge(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newTerminalFixture()
+		_, err := f.t.Open(t.Context(), Job{ID: "inside", ComputerID: "c1", RequesterID: "alice", Container: "shop-web-1"}, TerminalSize{Cols: 80, Rows: 24},
+			func(context.Context, Job, TerminalSize) (TerminalStream, error) {
+				server, runner := newPipe()
+				f.runners["inside"] = runner
+				return server, nil
+			})
+		require.NoError(t, err)
+		inside, done := f.attach("inside", "alice")
+		for range 12*4 - 1 {
+			time.Sleep(15 * time.Minute)
+			require.NoError(t, inside.Write(t.Context(), websocket.MessageBinary, []byte("l")))
+			_, _, err = f.runners["inside"].Read(t.Context())
+			require.NoError(t, err)
+		}
+		assert.True(t, f.t.Live("inside"))
+		time.Sleep(16 * time.Minute)
+		synctest.Wait()
+		assert.False(t, f.t.Live("inside"), "still open past 12 hours")
+		inside.Close()
+		require.NoError(t, <-done)
+		assert.Equal(t, "a terminal in a container stays open for at most 12 hours", f.store.job("inside").Error)
+	})
+}
+
+// TestTerminalRelay_KeepsTheOutputWithoutTheStacksValues: the viewer sees what the shell printed, the record doesn't.
+func TestTerminalRelay_KeepsTheOutputWithoutTheStacksValues(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newTerminalFixture()
+		job := Job{ID: "inside", ComputerID: "c1", RequesterID: "alice", Container: "shop-web-1", Mask: strings.NewReplacer("s3cr3t-value", "••••")}
+		_, err := f.t.Open(t.Context(), job, TerminalSize{Cols: 80, Rows: 24},
+			func(context.Context, Job, TerminalSize) (TerminalStream, error) {
+				server, runner := newPipe()
+				f.runners["inside"] = runner
+				return server, nil
+			})
+		require.NoError(t, err)
+		viewer, done := f.attach("inside", "alice")
+		for _, part := range []string{"API_KEY=s3cr", "3t-value\r\n"} {
+			require.NoError(t, f.runners["inside"].Write(t.Context(), websocket.MessageBinary, []byte(part)))
+			_, p, err := viewer.Read(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, part, string(p))
+		}
+		viewer.Close()
+		require.NoError(t, <-done)
+		assert.Equal(t, "API_KEY=••••\r\n", f.store.job("inside").Output)
+	})
+}
+
+func TestTail_ACutValueIsNotKeptHalf(t *testing.T) {
+	out := tail{}
+	out.write([]byte("s3cr3t-value\nnext\n" + strings.Repeat("x", MaxOutput-len("t-value\nnext\n"))))
+	require.True(t, out.truncated)
+	assert.True(t, strings.HasPrefix(out.kept(strings.NewReplacer("s3cr3t-value", "••••")), "next\n"))
+}

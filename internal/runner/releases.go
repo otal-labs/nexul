@@ -4,3 +4,7 @@ package runner
 // compose file (ADR 0370), stack_sleep (ADR 0420) and a build on another machine (ADR 0421). When a release is cut before
 // one of them merges, that one needs this release's name instead.
 const lastWithout0124 = "v0.3.123-beta"
+
+// lastWithoutContainerShell is the newest release whose runner knows neither container_terminal nor a container_run that
+// asks its own commands switch (ADR 0480). A release cut before those merge takes its place here.
+const lastWithoutContainerShell = "v0.3.124-beta"

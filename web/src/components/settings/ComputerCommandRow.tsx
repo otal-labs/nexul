@@ -33,6 +33,11 @@ export const ComputerCommandRow = ({ command, named, onOutput }: ComputerCommand
           {commandLabel(command)}
         </SettingsStatus>
         <span className="min-w-0 flex-1 truncate font-mono text-foreground">{command.command}</span>
+        {command.container && (
+          <span className="max-w-48 shrink-0 truncate text-xs text-muted-foreground" title={`In ${command.container} of ${command.stack_name}`}>
+            in <span className="font-mono">{command.container}</span>
+          </span>
+        )}
         {command.runner_name && (
           <span className="max-w-24 shrink-0 truncate font-mono text-xs text-muted-foreground">{command.runner_name}</span>
         )}

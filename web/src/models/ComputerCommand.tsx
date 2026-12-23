@@ -13,6 +13,10 @@ export interface ComputerCommand {
   machine_id?: string;
   // The runner a machine's command ran on, on a list.
   runner_name?: string;
+  // The stack and container it ran inside, as they were then; none for one on the machine itself.
+  stack_id?: string;
+  stack_name?: string;
+  container?: string;
   requester_id: string;
   // Who ran it, on a list; the owner's list names each person a share let run one.
   requester_name?: string;

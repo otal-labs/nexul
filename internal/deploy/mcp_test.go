@@ -567,7 +567,7 @@ func TestMachineImport(t *testing.T) {
 		assert.Contains(t, err.Error(), "machine_list")
 	})
 	t.Run("adopts a compose project as one stack", func(t *testing.T) {
-		s, stacks, _ := newImportTestService([]DiscoveredContainer{{Name: "myapp-web-1", Image: "nginx:latest", Status: "running"}})
+		s, stacks, _ := newImportTestService([]DiscoveredContainer{{Name: "myapp-web-1", Project: "myapp", Image: "nginx:latest", Status: "running"}})
 		got, err := call(t, s, "machine_import", `{"id":"m-1","project_id":"proj-1","stacks":[{"project":"myapp","containers":["myapp-web-1"]}]}`)
 		require.NoError(t, err)
 		result := got.(importResult)

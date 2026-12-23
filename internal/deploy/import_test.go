@@ -65,9 +65,9 @@ func newImportTestService(discovered []DiscoveredContainer) (*Service, *fakeStac
 
 func TestImport_CreatesOneStackPerComposeProjectWithObservedFacts(t *testing.T) {
 	s, stacks, containers := newImportTestService([]DiscoveredContainer{
-		{Name: "myapp-web-1", Image: "nginx:latest", Status: "running",
+		{Name: "myapp-web-1", Project: "myapp", Image: "nginx:latest", Status: "running",
 			Networks: []ImportNetwork{{Name: "myapp_default", Address: "172.20.0.2"}}, Ports: []string{"8080:80/tcp"}},
-		{Name: "myapp-db-1", Image: "postgres:16", Status: "running"},
+		{Name: "myapp-db-1", Project: "myapp", Image: "postgres:16", Status: "running"},
 	})
 
 	result, err := s.Import(context.Background(), "m-1", ImportRequest{
@@ -198,7 +198,7 @@ func TestImport_Gateway_FailuresLandOnTheRow(t *testing.T) {
 // Re-import matches the existing stack and container by name, updates observed facts, and never deletes.
 func TestImport_ReImport_UpdatesObservedFactsWithoutDuplicating(t *testing.T) {
 	s, stacks, containers := newImportTestService([]DiscoveredContainer{
-		{Name: "myapp-web-1", Image: "nginx:1.25", Status: "running"},
+		{Name: "myapp-web-1", Project: "myapp", Image: "nginx:1.25", Status: "running"},
 	})
 	first, err := s.Import(context.Background(), "m-1", ImportRequest{
 		ProjectID: "proj-1",
@@ -214,7 +214,7 @@ func TestImport_ReImport_UpdatesObservedFactsWithoutDuplicating(t *testing.T) {
 
 	// Second discovery run reports a new image tag on the same container name.
 	s.discoverer = fakeMachineDiscoverer{containers: []DiscoveredContainer{
-		{Name: "myapp-web-1", Image: "nginx:1.26", Status: "running"},
+		{Name: "myapp-web-1", Project: "myapp", Image: "nginx:1.26", Status: "running"},
 	}}
 	second, err := s.Import(context.Background(), "m-1", ImportRequest{
 		ProjectID: "proj-1",
@@ -328,8 +328,8 @@ func adoptedEvents(t *testing.T, stacks *fakeStackRepo) []StackEvent {
 
 func TestImport_PublishesStackCreatedWithAdoptedRows(t *testing.T) {
 	s, stacks, containers := newImportTestService([]DiscoveredContainer{
-		{Name: "myapp-web-1", Image: "nginx:1.25", Status: "running", Networks: []ImportNetwork{{Name: "myapp_default", Address: "172.20.0.2"}}},
-		{Name: "myapp-db-1", Image: "postgres:16", Status: "exited"},
+		{Name: "myapp-web-1", Project: "myapp", Image: "nginx:1.25", Status: "running", Networks: []ImportNetwork{{Name: "myapp_default", Address: "172.20.0.2"}}},
+		{Name: "myapp-db-1", Project: "myapp", Image: "postgres:16", Status: "exited"},
 	})
 	res, err := s.Import(context.Background(), "m-1", ImportRequest{
 		ProjectID: "proj-1",
@@ -358,7 +358,7 @@ func TestImport_PublishesStackCreatedWithAdoptedRows(t *testing.T) {
 
 func TestImport_ReImport_PublishesOnlyNewlyAdoptedContainers(t *testing.T) {
 	s, stacks, _ := newImportTestService([]DiscoveredContainer{
-		{Name: "myapp-web-1", Image: "nginx:1.25", Status: "running"},
+		{Name: "myapp-web-1", Project: "myapp", Image: "nginx:1.25", Status: "running"},
 	})
 	req := ImportRequest{
 		ProjectID: "proj-1",
@@ -374,8 +374,8 @@ func TestImport_ReImport_PublishesOnlyNewlyAdoptedContainers(t *testing.T) {
 
 	// A container that joined the compose project since: only it rides the event.
 	s.discoverer = fakeMachineDiscoverer{containers: []DiscoveredContainer{
-		{Name: "myapp-web-1", Image: "nginx:1.25", Status: "running"},
-		{Name: "myapp-worker-1", Image: "myapp/worker", Status: "running"},
+		{Name: "myapp-web-1", Project: "myapp", Image: "nginx:1.25", Status: "running"},
+		{Name: "myapp-worker-1", Project: "myapp", Image: "myapp/worker", Status: "running"},
 	}}
 	_, err = s.Import(context.Background(), "m-1", ImportRequest{
 		ProjectID: "proj-1",
@@ -386,4 +386,19 @@ func TestImport_ReImport_PublishesOnlyNewlyAdoptedContainers(t *testing.T) {
 	require.Len(t, events, 2)
 	require.Len(t, events[1].Services, 1)
 	assert.Equal(t, "myapp-worker-1", events[1].Services[0].Name)
+}
+
+// TestImport_RefusesContainersGroupedByHand: a runner would take none of them for the stack's own.
+func TestImport_RefusesContainersGroupedByHand(t *testing.T) {
+	s, stacks, _ := newImportTestService([]DiscoveredContainer{
+		{Name: "shop-web-1", Project: "shop", Status: "running"},
+		{Name: "lonely", Status: "running"},
+	})
+	for name, want := range map[string]string{"shop-web-1": `in the compose project "shop"`, "lonely": "import it as standalone"} {
+		_, err := s.Import(t.Context(), "m-1", ImportRequest{ProjectID: "proj-1", Stacks: []ImportStackGroup{{Project: "mine", Containers: []string{name}}}})
+		require.ErrorIs(t, err, apperrs.ErrInvalid)
+		assert.ErrorContains(t, err, want)
+	}
+	_, err := stacks.GetBySlugAndMachine(t.Context(), "mine", "prod")
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "nothing is written")
 }

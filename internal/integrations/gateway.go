@@ -86,6 +86,7 @@ var exactDenylist = map[string]bool{
 // verbRouteScope names routes gated by other than the path's domain and method: a verb, channels, posting, watching, a conversation's bots, a machine's reads, which have no read scope since seeing one is a rule, or its commands (ADR 0057, 0094, 0101, 0107, 0150, 0151, 0209).
 var verbRouteScope = map[string]Scope{
 	"GET /api/stacks/{id}/services/{name}/logs":                           Scope(permissions.StacksLogs),
+	"POST /api/stacks/{id}/services/{name}/terminals":                     Scope(permissions.MachinesShell),
 	"GET /api/instance/logs":                                              Scope(permissions.LogsRead),
 	"POST /api/chat/channels":                                             Scope(permissions.ChannelsWrite),
 	"POST /api/chat/voice-channels":                                       Scope(permissions.ChannelsWrite),

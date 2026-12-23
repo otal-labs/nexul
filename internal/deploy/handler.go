@@ -47,6 +47,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/stacks/{id}/deploys", h.listStackDeploys)
 	mux.HandleFunc("GET /api/stacks/{id}/services", h.listServices)
 	mux.HandleFunc("GET /api/stacks/{id}/services/{name}/logs", h.serviceLogs)
+	mux.HandleFunc("POST /api/stacks/{id}/services/{name}/terminals", h.openTerminal)
 	mux.HandleFunc("GET /api/stacks/{id}/requests", h.requests)
 	mux.HandleFunc("GET /api/stacks/{id}/stats", h.stats)
 	mux.HandleFunc("GET /api/stacks/{id}/episodes/{episode_id}", h.episode)

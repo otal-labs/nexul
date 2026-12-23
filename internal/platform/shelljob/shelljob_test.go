@@ -382,3 +382,56 @@ func TestJob_TailForAgent(t *testing.T) {
 	assert.True(t, long.OutputTruncated)
 	assert.True(t, strings.HasSuffix(long.Output, "end"))
 }
+
+// TestQueue_SaysWhenItsRunnerSentOnlyTheEnd: an agent must not take the end of an output for all of it.
+func TestQueue_SaysWhenItsRunnerSentOnlyTheEnd(t *testing.T) {
+	store := &fakeStore{jobs: map[string]Job{}}
+	q := NewQueue(Config{Store: store, Event: func(Job) eventbus.OutboxEvent { return eventbus.OutboxEvent{} }, Runners: onlyTheEnd{}})
+	require.NoError(t, q.Add(t.Context(), Job{ID: "j1", RunnerID: "r1", Status: Queued, TimeoutSeconds: 60}))
+	q.Wait(t.Context(), "j1")
+	q.Drain()
+	assert.True(t, store.job("j1").OutputTruncated)
+}
+
+type onlyTheEnd struct{}
+
+func (onlyTheEnd) Start(_ context.Context, _ Job, _ Run, sink Sink) error {
+	sink.Done(End{Status: Succeeded, Truncated: true})
+	return nil
+}
+func (onlyTheEnd) Cancel(context.Context, string) error          { return nil }
+func (onlyTheEnd) StillAllowed(context.Context, Job) (End, bool) { return End{}, true }
+
+// TestQueue_KeepsAndShowsACommandsOutputWithoutTheStacksValues: the runner hides the container's own values, but one that is
+// only part of such a value, as a password inside a URL, is known to the stack alone.
+func TestQueue_KeepsAndShowsACommandsOutputWithoutTheStacksValues(t *testing.T) {
+	store := &fakeStore{jobs: map[string]Job{}}
+	printed, end := make(chan struct{}), make(chan struct{})
+	q := NewQueue(Config{Store: store, Event: func(Job) eventbus.OutboxEvent { return eventbus.OutboxEvent{} }, Runners: printsThenEnds{printed, end}})
+	job := Job{ID: "j1", RunnerID: "r1", Status: Queued, TimeoutSeconds: 60, Mask: strings.NewReplacer("s3cr3t-value", "••••")}
+	require.NoError(t, q.Add(t.Context(), job))
+	<-printed
+	live := job
+	q.Overlay(&live)
+	assert.Equal(t, "password ••••\n", live.Output)
+	viewer := q.Open(job)
+	defer viewer.Close()
+	lines, err := viewer.Next(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "password ••••", lines[0].Line)
+	close(end)
+	q.Wait(t.Context(), "j1")
+	assert.Equal(t, "password ••••\n", store.job("j1").Output)
+}
+
+type printsThenEnds struct{ printed, end chan struct{} }
+
+func (r printsThenEnds) Start(_ context.Context, _ Job, _ Run, sink Sink) error {
+	sink.Output([]containerlog.Line{{Line: "password s3cr3t-value"}})
+	close(r.printed)
+	<-r.end
+	sink.Done(End{Status: Succeeded})
+	return nil
+}
+func (printsThenEnds) Cancel(context.Context, string) error          { return nil }
+func (printsThenEnds) StillAllowed(context.Context, Job) (End, bool) { return End{}, true }

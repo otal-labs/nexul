@@ -19,6 +19,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus/outbox"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/logstore"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/release"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/runner"
@@ -92,6 +93,10 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 		WithBackups(func(ctx context.Context) (any, error) { return svc.backupsSvc.Summary(ctx) }).
 		WithStylingGuide(branding.StylingGuide()).
 		WithShells(store.ShellJobs, wsHandler).
+		WithStacks(func(ctx context.Context, stackID string) error {
+			_, err := svc.deploySvc.StackFor(ctx, stackID, permissions.StacksRead)
+			return err
+		}).
 		WithMetrics(store.MachineMetrics).
 		WithReadableDeploys(svc.deploySvc.ReadableIDs)
 	// A sample replaces its minute, so a redelivery changes nothing and needs no dedupe receipt.
@@ -100,8 +105,9 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 		runnerSvc.WithLogs(logstore.New(logstore.Config{URL: cfg.LogsURL, Email: cfg.LogsEmail, Password: cfg.LogsPassword}))
 	}
 	svc.computers.svc.Store(runnerSvc)
+	svc.deploySvc.SetContainerShells(runnerSvc)
 	logging.Loop(ctx, logger, "runnerSvc.RunShellAccess", func(ctx context.Context) {
-		runnerSvc.RunShellAccess(ctx, store.CommitsTo(storage.AccessPeopleWrites...).Next)
+		runnerSvc.RunShellAccess(ctx, store.CommitsTo(storage.ShellAccessWrites...).Next)
 	})
 	// `nexul install` enrolls the bundled runner from this file; it goes away once that runner is enrolled.
 	if err := runnerSvc.WriteInstanceEnrollment(ctx); err != nil {

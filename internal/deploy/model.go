@@ -350,6 +350,8 @@ type Stack struct {
 	Slug string `json:"slug"`
 	// Machine names the machine whose runner pool dispatch routes this stack to.
 	Machine string `json:"machine"`
+	// ContainersMachine is where an imported stack's containers were left when it moved before its first deploy (ADR 0480).
+	ContainersMachine string `json:"-"`
 	// BuildMachine names the machine that builds a repo-driven stack's images and hands them over; empty builds on Machine.
 	BuildMachine string   `json:"build_machine,omitempty" jsonschema:"The machine that builds its images, when that is not the one it runs on."`
 	Strategy     Strategy `json:"strategy"`

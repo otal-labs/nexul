@@ -5,9 +5,12 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -18,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/shelljob"
 )
 
 // hostDocker stands in for Docker with one container, web, whose commands run on this host as `docker exec` starts them:
@@ -28,6 +32,8 @@ type hostDocker struct {
 
 	mu  sync.Mutex
 	pid int
+	// cleanUps is the shell of each command that was not a streamed one.
+	cleanUps []string
 }
 
 func (d *hostDocker) streams(ctx context.Context, stdout, stderr io.Writer, _ string, args ...string) error {
@@ -66,15 +72,29 @@ func (d *hostDocker) streams(ctx context.Context, stdout, stderr io.Writer, _ st
 }
 
 func (d *hostDocker) command(ctx context.Context, _ string, out func(string), _ string, args ...string) error {
-	if args[0] == "inspect" {
-		if args[len(args)-1] != "web" {
-			return fmt.Errorf("no such object: %s", args[len(args)-1])
+	if args[0] == "container" {
+		name := args[len(args)-1]
+		if name != "web" && name != "web-id" {
+			return fmt.Errorf("Error response from daemon: No such container: %s", name)
 		}
+		out(`web-id|2026-12-22T10:00:00Z|true|{"com.docker.compose.project":"shop"}` + "\n")
+		return nil
+	}
+	if args[0] == "inspect" {
 		raw, err := json.Marshal(d.env)
 		out(string(raw))
 		return err
 	}
-	return exec.CommandContext(ctx, args[2], args[3:]...).Run()
+	env := []string{}
+	for args = args[1:]; args[0] == "-e"; args = args[2:] {
+		env = append(env, args[1])
+	}
+	d.mu.Lock()
+	d.cleanUps = append(d.cleanUps, args[1])
+	d.mu.Unlock()
+	cmd := exec.CommandContext(ctx, args[1], args[2:]...)
+	cmd.Env = env
+	return cmd.Run()
 }
 
 func runInWeb(t *testing.T, container, script string, timeout int) (Frame, *shellFrames, *hostDocker) {
@@ -88,7 +108,7 @@ func runInWeb(t *testing.T, container, script string, timeout int) (Frame, *shel
 func TestRunInContainer_ReportsTheExitCodeAndTheLast200LinesWithoutSecrets(t *testing.T) {
 	result, out, _ := runInWeb(t, "web", `i=0; while [ $i -lt 250 ]; do i=$((i+1)); echo "line $i"; done; echo 'key s3cr3t-value'; exit 3`, 30)
 
-	assert.Equal(t, Frame{Type: FrameShellResult, ID: "r1", Status: ShellStatusFailed, ExitCode: 3}, result)
+	assert.Equal(t, Frame{Type: FrameShellResult, ID: "r1", Status: ShellStatusFailed, ExitCode: 3, Truncated: true}, result)
 	lines := strings.Split(strings.TrimSpace(out.output()), "\n")
 	require.Len(t, lines, ContainerRunLines)
 	assert.Equal(t, "stdout:line 52", lines[0], "the process id is never part of the output")
@@ -102,6 +122,7 @@ func TestRunInContainer_PastItsLimitItIsKilledInsideTheContainer(t *testing.T) {
 	assert.Equal(t, ShellStatusTimedOut, result.Status)
 	assert.Equal(t, "stopped after 1s", result.Error)
 	eventually(t, 5*time.Second, func() bool { return syscall.Kill(-docker.pid, 0) != nil })
+	assert.Equal(t, []string{"/bin/sh"}, docker.cleanUps, "never one an image put on its PATH")
 }
 
 // TestRunInContainer_WhatCannotStartNeverRepeatsTheCommand: in an image with no sh Docker prints why on stdout, where the
@@ -128,6 +149,93 @@ func TestRunInContainer_WhatCannotStartNeverRepeatsTheCommand(t *testing.T) {
 	}
 }
 
+// TestRunInContainer_OnlyInTheStacksOwn: a stack that moved, or whose container was removed by hand, can name one that
+// another stack has now.
+func TestRunInContainer_OnlyInTheStacksOwn(t *testing.T) {
+	for slug, want := range map[string]string{"shop": ShellStatusSucceeded, "store": ShellStatusFailed} {
+		docker, out := &hostDocker{t: t}, &shellFrames{}
+		e := NewShellExecutor(docker.command, ExecutorConfig{Streams: docker.streams}, testLogger())
+		result := e.RunInContainer(t.Context(), Frame{ID: "r1", Container: "web", StackSlug: slug, Script: "echo ran", TimeoutSeconds: 5}, out.send)
+		assert.Equal(t, want, result.Status, slug+": "+result.Error)
+		assert.Equal(t, slug == "shop", strings.Contains(out.output(), "ran"))
+	}
+}
+
+// TestKillInContainer_InAnImageWithShOnlyOnItsPath: the job itself was started by that sh as the same user, so a stop may
+// use it too; root never does.
+func TestKillInContainer_InAnImageWithShOnlyOnItsPath(t *testing.T) {
+	var tried []string
+	docker := func(_ context.Context, _ string, out func(string), _ string, args ...string) error {
+		if args[0] == "container" {
+			out("web-id|at|true|{}\n")
+			return nil
+		}
+		assert.NotContains(t, args, "-u")
+		sh := args[slices.Index(args, "-c")-1]
+		tried = append(tried, sh)
+		if sh != "sh" {
+			return fmt.Errorf("OCI runtime exec failed: exec: %q: stat %s: no such file or directory", sh, sh)
+		}
+		return nil
+	}
+	e := NewShellExecutor(docker, ExecutorConfig{}, testLogger())
+	e.killInContainer(t.Context(), containerStart{id: "web-id", at: "at"}, 7)
+	assert.Equal(t, []string{"/bin/sh", "/busybox/sh", "sh"}, tried)
+
+	tried = nil
+	refuses := func(ctx context.Context, dir string, out func(string), name string, args ...string) error {
+		if args[0] == "exec" {
+			tried = append(tried, args[slices.Index(args, "-c")-1])
+			return errors.New("exit status 1")
+		}
+		return docker(ctx, dir, out, name, args...)
+	}
+	NewShellExecutor(refuses, ExecutorConfig{}, testLogger()).killInContainer(t.Context(), containerStart{id: "web-id", at: "at"}, 7)
+	assert.Equal(t, []string{"/bin/sh"}, tried, "a shell that is there and failed is no reason to try another")
+}
+
+func TestKillInContainer_SaysThatItCouldNotLook(t *testing.T) {
+	var logged strings.Builder
+	docker := func(context.Context, string, func(string), string, ...string) error {
+		return errors.New("the daemon is away")
+	}
+	e := NewShellExecutor(docker, ExecutorConfig{}, slog.New(slog.NewTextHandler(&logged, nil)))
+	e.killInContainer(t.Context(), containerStart{id: "web-id", at: "at"}, 7)
+	assert.Contains(t, logged.String(), "level=WARN")
+}
+
+func TestStartedContainer_WhoseItIs(t *testing.T) {
+	for _, tt := range []struct {
+		name, stackLabel, project, slug string
+		theirs                          bool
+	}{
+		{"shop", "shop", "", "shop", true},
+		{"shop-web-1", "", "shop", "shop", true},
+		{"my_app-web-1", "", "my_app", "my-app", true},
+		{"standalone", "", "", "standalone", true},
+		{"shop", "shop", "built-elsewhere", "shop", true},
+		{"infra-proxy-1", "", "infra", "infra-proxy-1", true}, // a gateway is imported under its own name
+		{"shop", "", "built-by-compose", "shop", true},        // a label its image brought along
+		{"shop", "other", "", "shop", false},
+		{"shop-web-1", "", "other", "shop", false},
+		{"shop-web-1", "", "", "shop", false},
+	} {
+		docker := func(context.Context, string, ...string) (string, error) {
+			labels := map[string]string{"maintainer": "a|b"}
+			if tt.stackLabel != "" {
+				labels[stackLabel] = tt.stackLabel
+			}
+			if tt.project != "" {
+				labels[composeProjectLabel] = tt.project
+			}
+			raw, err := json.Marshal(labels)
+			return "id|at|true|" + string(raw) + "\n", err
+		}
+		_, err := startedContainer(t.Context(), docker, tt.name, tt.slug)
+		assert.Equal(t, tt.theirs, err == nil, "%+v: %v", tt, err)
+	}
+}
+
 func TestRunInContainer_AMissingContainerSaysSo(t *testing.T) {
 	result, out, _ := runInWeb(t, "gone", "true", 5)
 
@@ -146,16 +254,16 @@ func TestHandler_RunInContainer(t *testing.T) {
 	}})
 	run := ShellRun{ID: "r1", Script: "true", Timeout: time.Minute}
 
-	require.ErrorIs(t, h.RunInContainer(t.Context(), "elsewhere", "web", run, newRecordingSink()), apperrs.ErrRetryable)
+	require.ErrorIs(t, h.RunInContainer(t.Context(), shelljob.Container{Machine: "elsewhere", Name: "web"}, run, newRecordingSink()), apperrs.ErrRetryable)
 
 	h.connOnMachine("m1").version = lastWithoutContainerRun
-	err := h.RunInContainer(t.Context(), "m1", "web", run, newRecordingSink())
+	err := h.RunInContainer(t.Context(), shelljob.Container{Machine: "m1", Name: "web"}, run, newRecordingSink())
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 	assert.Contains(t, err.Error(), "too old to run jobs")
 
 	h.connOnMachine("m1").version = "v9.0.0"
 	sink := newRecordingSink()
-	require.NoError(t, h.RunInContainer(t.Context(), "m1", "web", run, sink))
+	require.NoError(t, h.RunInContainer(t.Context(), shelljob.Container{Machine: "m1", Name: "web"}, run, sink))
 	assert.Equal(t, ShellResult{Status: ShellStatusSucceeded}, <-sink.done)
 	assert.Equal(t, "done", sink.lines[0].Line)
 	f := <-asked

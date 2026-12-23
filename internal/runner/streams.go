@@ -254,7 +254,7 @@ func (h *Handler) deliverRefusal(c *runnerConn, f Frame) {
 
 // openStream answers a frame that opens a stream of its own: a terminal, or a dial to T3 Code.
 func (c *Client) openStream(streamCtx, ctx context.Context, control *websocket.Conn, f Frame) {
-	if f.Type == FrameTerminalOpen {
+	if f.Type != FrameHarnessDial {
 		c.startTerminal(streamCtx, ctx, control, f)
 		return
 	}
@@ -368,6 +368,8 @@ func refusal(f Frame) (Frame, bool) {
 		return Frame{Type: FrameImageBuilt, ID: f.ID, Error: reason}, true
 	case FrameContainerRun:
 		return Frame{Type: FrameShellResult, ID: f.ID, Status: ShellStatusRefused, Error: reason}, true
+	case FrameContainerTerminal:
+		return Frame{Type: FrameHarnessDialRefused, ID: f.ID, Error: reason}, true
 	case FrameDiscover:
 		return Frame{Type: FrameDiscoverResult, ID: f.ID, Error: noDocker}, true
 	case FrameLogsRequest:
