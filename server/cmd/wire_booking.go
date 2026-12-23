@@ -83,12 +83,19 @@ func (b bookingMailer) Ready(ctx context.Context) bool {
 	return b.svc.Ready(ctx)
 }
 
+// errBookingMail stands for the mail server's answer, which can quote the address a visitor or a member gave: the error goes
+// into the log and, with the failed event, to whoever reads the instance.
+var errBookingMail = errors.New("the mail did not go; the Email connector shows why")
+
 func (b bookingMailer) Send(ctx context.Context, m calendar.Mail) error {
 	err := b.svc.Send(ctx, mail.Message{To: m.To, Kind: "booking", Subject: m.Subject, Text: m.Text, Invite: m.Invite, Method: m.Method})
 	if errors.Is(err, mail.ErrOff) {
 		return calendar.ErrMailOff
 	}
-	return err
+	if err != nil {
+		return errBookingMail
+	}
+	return nil
 }
 
 // bookingPeople reads a booking page's member as their profile shows them.
