@@ -96,9 +96,11 @@ type CatalogEntry struct {
 	Owner       string         `json:"owner"`
 	Health      string         `json:"health"`
 	LastDeploy  *CatalogDeploy `json:"last_deploy"`
-	OpenTickets int            `json:"open_tickets"`
-	Runbooks    int            `json:"runbooks"`
-	Scorecard   Scorecard      `json:"scorecard"`
+	// LastDeployHidden is that the caller may not read the stack's deploys, said whether or not there is one.
+	LastDeployHidden bool      `json:"last_deploy_hidden,omitempty"`
+	OpenTickets      int       `json:"open_tickets"`
+	Runbooks         int       `json:"runbooks"`
+	Scorecard        Scorecard `json:"scorecard"`
 }
 
 // CatalogPage is one window of the catalog: its rows, how many stacks the filter keeps, and how many of those pass
@@ -112,7 +114,27 @@ type CatalogPage struct {
 // Catalog lists every base stack the caller reads in f with its catalog facts and scorecard.
 func (s *Service) Catalog(ctx context.Context, f StackFilter) ([]CatalogEntry, error) {
 	page, err := s.readCatalog(ctx, f, paging.Everything)
+	if err == nil {
+		err = s.hideDeploys(ctx, page)
+	}
 	return page.entries, err
+}
+
+// hideDeploys leaves the last deploy out of each entry whose stack's deploys the caller may not read.
+func (s *Service) hideDeploys(ctx context.Context, page catalogRead) error {
+	if len(page.stacks) == 0 {
+		return nil
+	}
+	reads, err := s.stackScope(ctx, page.filter, permissions.DeploysRead)
+	if err != nil {
+		return fmt.Errorf("read the catalog: %w", err)
+	}
+	for i, st := range page.stacks {
+		if !reads.covers(st) {
+			page.entries[i].LastDeploy, page.entries[i].LastDeployHidden = nil, true
+		}
+	}
+	return nil
 }
 
 // PageCatalog reads one window of the catalog, filtered and paged in SQL (ADR 0140).
@@ -120,6 +142,9 @@ func (s *Service) PageCatalog(ctx context.Context, f StackFilter, w paging.Windo
 	page, err := s.readCatalog(ctx, f, w)
 	if err != nil || page.total == 0 {
 		return CatalogPage{Items: page.entries}, err
+	}
+	if err := s.hideDeploys(ctx, page); err != nil {
+		return CatalogPage{}, err
 	}
 	passing, err := s.catalog.CountPassing(ctx, page.filter, page.scope, page.rules)
 	return CatalogPage{Items: page.entries, Total: page.total, Passing: passing}, err

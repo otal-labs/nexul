@@ -46,7 +46,8 @@ type RetrospectiveDocs interface {
 func (s *Service) SetRetrospectives(d RetrospectiveDocs) { s.retros = d }
 
 // Retrospective is the doc an episode's retrospective is in. Existing says it was written before; LeftOut counts the
-// timeline lines left out because not every reader of the doc may open them.
+// timeline lines left out because not every reader of the doc may open them, never the stack's deploys, whose number is
+// for those who read them.
 type Retrospective struct {
 	DocID    string `json:"doc_id"`
 	Existing bool   `json:"existing"`
@@ -204,7 +205,8 @@ func (s *Service) retroTimeline(ctx context.Context, stackID, episodeID string) 
 // fillRetrospective keeps the lines every reader of docID may open, writes them into it and links it to the episode.
 func (s *Service) fillRetrospective(ctx context.Context, ep *Episode, projectID string, tl *EpisodeTimeline, lines []EpisodeLine, cut bool, docID, title string) (*Retrospective, error) {
 	stackNeed := ReaderNeed{ProjectID: projectID, StackID: tl.StackID, Action: permissions.StacksRead}
-	needs := []ReaderNeed{stackNeed}
+	deployNeed := ReaderNeed{ProjectID: projectID, StackID: tl.StackID, Action: permissions.DeploysRead}
+	needs := []ReaderNeed{stackNeed, deployNeed}
 	var ticketNeed ReaderNeed
 	if tl.Ticket != nil {
 		ticketNeed = ReaderNeed{ProjectID: tl.Ticket.ProjectID, Action: permissions.TicketsRead}
@@ -214,9 +216,18 @@ func (s *Service) fillRetrospective(ctx context.Context, ep *Episode, projectID 
 	if err != nil {
 		return nil, fmt.Errorf("check who reads doc %s: %w", docID, err)
 	}
-	sight := retroSight{stack: open[stackNeed], ticket: tl.Ticket != nil && open[ticketNeed]}
-	kept := slices.DeleteFunc(slices.Clone(lines), func(l EpisodeLine) bool { return !sight.shows(l.Kind) })
-	leftOut := len(lines) - len(kept)
+	sight := retroSight{stack: open[stackNeed], deploys: open[stackNeed] && open[deployNeed] && !tl.DeploysHidden, ticket: tl.Ticket != nil && open[ticketNeed]}
+	var kept []EpisodeLine
+	leftOut := 0
+	for _, l := range lines {
+		if sight.shows(l.Kind) {
+			kept = append(kept, l)
+			continue
+		}
+		if l.Kind != LineDeploy && l.Kind != LineSuspect {
+			leftOut++
+		}
+	}
 	if err := s.retros.Write(ctx, docID, title, RetrospectiveMarkdown(tl, sight, kept, leftOut, cut)); err != nil {
 		return nil, fmt.Errorf("write the retrospective into doc %s: %w", docID, err)
 	}
@@ -229,12 +240,13 @@ func (s *Service) fillRetrospective(ctx context.Context, ep *Episode, projectID 
 	if !linked {
 		return nil, fmt.Errorf("%w: someone wrote this episode's retrospective just now; ask again to open it", apperrs.ErrConflict)
 	}
-	return &Retrospective{DocID: docID, LeftOut: leftOut, Message: retroLeftOutLine(leftOut)}, nil
+	return &Retrospective{DocID: docID, LeftOut: leftOut, Message: retroLeftOutLine(leftOut, sight.deploys)}, nil
 }
 
-// retroSight is which sources every reader of the doc may open: the stack's own records, and the crash ticket's.
+// retroSight is which sources every reader of the doc may open: the stack's own records, its deploys, and the crash
+// ticket's.
 type retroSight struct {
-	stack, ticket bool
+	stack, deploys, ticket bool
 }
 
 // shows says whether a line of kind goes in the doc. The episode's own points show to readers of the stack or the
@@ -244,7 +256,9 @@ func (v retroSight) shows(kind string) bool {
 	switch kind {
 	case LineOpened, LineRecovered, LineAck:
 		return v.stack || v.ticket
-	case LineSuspect, LineDeploy, LineError:
+	case LineSuspect, LineDeploy:
+		return v.deploys
+	case LineError:
 		return v.stack
 	case LineTicket, LineComment:
 		return v.ticket
@@ -252,14 +266,18 @@ func (v retroSight) shows(kind string) bool {
 	return false
 }
 
-func retroLeftOutLine(n int) string {
-	if n == 0 {
-		return ""
-	}
+func retroLeftOutLine(n int, deploys bool) string {
+	var out []string
 	if n == 1 {
-		return "1 timeline line left out: not everyone who reads this doc can open it."
+		out = append(out, "1 timeline line left out: not everyone who reads this doc can open it.")
 	}
-	return fmt.Sprintf("%d timeline lines left out: not everyone who reads this doc can open them.", n)
+	if n > 1 {
+		out = append(out, fmt.Sprintf("%d timeline lines left out: not everyone who reads this doc can open them.", n))
+	}
+	if !deploys {
+		out = append(out, "The stack's deploys are left out: not everyone who reads this doc can open them.")
+	}
+	return strings.Join(out, " ")
 }
 
 func retroTitle(tl *EpisodeTimeline) string {
@@ -276,7 +294,7 @@ func retroTitle(tl *EpisodeTimeline) string {
 // empty sections for a person to write.
 func RetrospectiveMarkdown(tl *EpisodeTimeline, sight retroSight, lines []EpisodeLine, leftOut int, cut bool) string {
 	var b strings.Builder
-	if line := retroLeftOutLine(leftOut); line != "" {
+	if line := retroLeftOutLine(leftOut, sight.deploys); line != "" {
 		b.WriteString(line + "\n\n")
 	}
 	b.WriteString(retroIntro + "\n\n")

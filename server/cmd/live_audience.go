@@ -323,7 +323,7 @@ var liveRules = map[string]liveRule{
 	deploy.TopicOnCallChanged:          campaignFrame,
 	deploy.TopicEpisodeUnacknowledged:  outageFrame,
 	deploy.TopicEpisodeRetrospective:   outageFrame,
-	crashintake.TopicGroupRegressed:    errorGroupFrame,
+	crashintake.TopicGroupRegressed:    errorRegressedFrame,
 	deploy.TopicCheckFailed:            outageFrame,
 	deploy.TopicCheckRecovered:         outageFrame,
 	deploy.TopicCertificateExpiring:    outageFrame,
@@ -1246,6 +1246,18 @@ var errorGroupFrame = perPerson(func(ctx context.Context, a liveAudience, p stru
 }) bool {
 	_, err := a.deploy.StackFor(ctx, p.StackID, permissions.StacksLogs)
 	return passes(ctx, err)
+})
+
+// errorRegressedFrame also takes deploys:read, since it names the deploy the group came back under.
+var errorRegressedFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
+	StackID string `json:"stack_id"`
+}) bool {
+	for _, action := range []permissions.Action{permissions.StacksLogs, permissions.DeploysRead} {
+		if _, err := a.deploy.StackFor(ctx, p.StackID, action); !passes(ctx, err) {
+			return false
+		}
+	}
+	return true
 })
 
 var deployFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {

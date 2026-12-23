@@ -54,7 +54,7 @@ export const CatalogTable = ({ entries, projectNames }: CatalogTableProps) => {
                     <div className="text-xs text-muted-foreground">{entry.last_deploy.status}</div>
                   </>
                 ) : (
-                  "Never"
+                  entry.last_deploy_hidden ? "Hidden" : "Never"
                 )}
               </td>
               <td className={cell}>

@@ -28,7 +28,7 @@ A minute nobody could count is a gap in the chart and never a zero. After five s
 
 ## Resources
 
-The **Resources** card on a stack's **Overview** charts its services' CPU and memory over the last hour, **24h** or **7d**. Pick **All services** or one. A dashed tick marks each deploy, and hovering it names the ref and how it went.
+The **Resources** card on a stack's **Overview** charts its services' CPU and memory over the last hour, **24h** or **7d**. Pick **All services** or one. A dashed tick marks each deploy, and hovering it names the ref and how it went. Someone who may not read the stack's deploys sees the charts without the ticks, and a line that says so.
 
 CPU is in percent of one core, so a service busy on two cores shows 200%. Memory reads against the service's own limit; a container with no limit reports the machine's memory.
 

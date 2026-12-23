@@ -77,11 +77,11 @@ The [calendar](/docs/guide/calendar/) shows who takes over each Monday, and agen
 
 ## The episode page
 
-Each outage, and each [error-rate episode](/docs/guide/stack-health/#error-rate), has a page that tells it as one story. Open it from the down service's line on the stack's **Overview**, from the **Health** cell, or from the id in its crash ticket. Its header says whether it is still open, since when and for how long, how it failed, its ticket, and the last deploy that was live before it began.
+Each outage, and each [error-rate episode](/docs/guide/stack-health/#error-rate), has a page that tells it as one story. Open it from the down service's line on the stack's **Overview**, from the **Health** cell, or from the id in its crash ticket. Its header says whether it is still open, since when and for how long, how it failed, its ticket, and the last deploy that was live before it began, for whoever may read the stack's deploys.
 
 The **Timeline** lists newest first what happened until an hour after it recovered: deploys, comments on its crash ticket, play runs on the stack, errors first seen, a lesson proposed from the ticket, and which kinds of notification destination were told. It keeps itself up to date.
 
-Each line shows only to someone who could open the record it comes from. When part of the page is hidden from you it says so, and someone who may open none of it gets not found. A machine's disk alert and a failing check have no page.
+Each line shows only to someone who could open the record it comes from. Without **Read** on the stack's deploys, the page leaves them out and says they are hidden. When another part is hidden from you it says so too, and someone who may open none of it gets not found. A machine's disk alert and a failing check have no page.
 
 Agents read the same timeline with `stack_get` and `episode`, set to the `id` from `open_outages`, `open_error_rate_episode` or a crash ticket, and `before` from the previous answer for older lines. A page of lines can come back empty with a `before` when everything on it was hidden; keep paging.
 
@@ -95,7 +95,7 @@ For the next 30 minutes, or until the episode ends, it pages nobody and its noti
 
 Once an episode has recovered, **Write retrospective** in its page's header writes its timeline into a new doc in the project's default folder, and opens it. **What happened**, **Why it happened** and **What we change** are left for you to write. It needs permission to read the stack and to write docs in the project.
 
-A doc is read by everyone who can read its folder, so it holds only the lines every one of them could open at their source. Play runs, proposed lessons and sends to notification destinations never go in, and in a workspace of more than 200 members only the lines that need no such check do. The doc's first line says how many were left out. The lines are chosen for the people who can read it as it is written: moving it to a folder more people read, publishing it or sharing it by link shows them to new readers.
+A doc is read by everyone who can read its folder, so it holds only the lines every one of them could open at their source. Play runs, proposed lessons and sends to notification destinations never go in, and in a workspace of more than 200 members only the lines that need no such check do. The doc's first line says how many were left out; the stack's deploys, left out when someone who reads the doc may not read them, are named there without a number. The lines are chosen for the people who can read it as it is written: moving it to a folder more people read, publishing it or sharing it by link shows them to new readers.
 
 Each episode has one retrospective, and pressing again opens it. It is never written into a published folder. Moving the doc to the trash unlinks it, and the next press writes a new one. Agents write it with `doc_create` and `episode_id`, and may name a `folder_id`.
 

@@ -57,6 +57,13 @@ describe("ResourcesSection", () => {
     expect(mocks.get).toHaveBeenLastCalledWith("/api/stacks/s-1/stats", { params: { hours: 168 } });
   });
 
+  it("says the deploys are hidden from someone who may not read them, instead of drawing none", async () => {
+    mocks.get.mockResolvedValue({ data: stats({ deploys: [], deploys_hidden: true }) });
+    renderSection();
+    expect(await screen.findByText("You can't read this stack's deploys, so none is marked.")).toBeInTheDocument();
+    expect(screen.getByText("1 GB of 1.5 GB")).toBeInTheDocument();
+  });
+
   it("refetches only the charts of the stacks the machine's frame names, whichever range they show", async () => {
     const client = seeded([
       [["getStackStats", "s-1", 1], stats()],

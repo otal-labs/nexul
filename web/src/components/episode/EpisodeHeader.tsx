@@ -63,19 +63,20 @@ const Ticket = ({ timeline }: { timeline: EpisodeTimeline }) => {
   );
 };
 
-const suspectBlank = (canOpenStack: boolean | undefined): string => {
+const suspectBlank = (canOpenStack: boolean | undefined, deploysHidden: boolean | undefined): string => {
+  if (deploysHidden) return "Hidden";
   if (canOpenStack === undefined) return "—";
   return canOpenStack ? "None live" : "Hidden";
 };
 
-// The suspect is the deploy live when it began; a reader who can't open the stack sees why it's blank.
+// The suspect is the deploy live when it began; a reader who can't open the stack or its deploys sees why it's blank.
 const Suspect = ({ timeline, canOpenStack }: { timeline: EpisodeTimeline; canOpenStack: boolean | undefined }) => {
   const wsPath = useWorkspacePath();
   const deploy = timeline.suspect;
   const commit = deploy ? deployCommit(deploy).slice(0, 7) : "";
   return (
     <HeroCell label="Deploy before it">
-      {!deploy && <HeroLine>{suspectBlank(canOpenStack)}</HeroLine>}
+      {!deploy && <HeroLine>{suspectBlank(canOpenStack, timeline.deploys_hidden)}</HeroLine>}
       {deploy && (
         <HeroLine dot="bg-muted-foreground">
           <Link to={wsPath(`/stacks/${timeline.stack_id}/deploys/${deploy.id}`)} className={cn("font-mono", linkClass)}>
@@ -181,7 +182,9 @@ export const EpisodeHeader = ({ timeline }: EpisodeHeaderProps) => {
       {timeline.partial && (
         <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
           <EyeOffIcon className="size-3.5 shrink-0" aria-hidden />
-          Some of this episode is in places you can't open, so it isn't shown.
+          {timeline.deploys_hidden && canOpenStack
+            ? "You can't read this stack's deploys, so they aren't shown."
+            : "Some of this episode is in places you can't open, so it isn't shown."}
         </p>
       )}
     </>

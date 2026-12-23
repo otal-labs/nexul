@@ -144,17 +144,19 @@ type EpisodeTimeline struct {
 	Before    string         `json:"before,omitempty"`
 	// Partial is true when some of the episode is in places the reader can't open.
 	Partial bool `json:"partial"`
+	// DeploysHidden is that the reader may not read the stack's deploys, said whether or not there are any.
+	DeploysHidden bool `json:"deploys_hidden,omitempty"`
 	// RetrospectiveDocID is the episode's retrospective, set only for a reader who may open that doc.
 	RetrospectiveDocID string `json:"retrospective_doc_id,omitempty"`
 	// PagedYou is that the episode's last on-call page went to the caller, who may acknowledge it without stacks:write.
 	PagedYou bool `json:"paged_you,omitempty"`
 }
 
-// EpisodeQuery names the sources one timeline page reads: Stack for the stack's deploys, runs and errors, TicketID for
-// its comments, SendsWorkspace for the notification sends; each empty or false source is left unread.
+// EpisodeQuery names the sources one timeline page reads: Stack for the stack's runs and errors, Deploys for its deploys,
+// TicketID for its comments, SendsWorkspace for the notification sends; each empty or false source is left unread.
 type EpisodeQuery struct {
 	StackID        string
-	Stack          bool
+	Stack, Deploys bool
 	TicketID       string
 	SendsWorkspace string
 	Since, Until   time.Time
@@ -194,13 +196,13 @@ func (s *Service) SetEpisodes(repo EpisodeRepo, runs RunAccess) { s.episodes, s.
 
 // episodeSight is which of an episode's sources the caller may open.
 type episodeSight struct {
-	stack, sends bool
-	workspaceID  string
+	stack, deploys, sends bool
+	workspaceID           string
 }
 
 // EpisodeTimeline is one page of an episode of stackID, newest first, older than before (a cursor from the last page,
 // "" for the newest). Each source shows only to a caller who may open it at its source: the stack's own records need
-// stacks:read, the ticket and its comments tickets:read, the sends destinations:read, the lesson memories:write, and a
+// stacks:read, its deploys deploys:read too, the ticket and its comments tickets:read, the sends destinations:read, the lesson memories:write, and a
 // run whoever reads that run; a caller who may open none of them gets not found.
 func (s *Service) EpisodeTimeline(ctx context.Context, stackID, episodeID, before string) (*EpisodeTimeline, error) {
 	if s.episodes == nil {
@@ -230,7 +232,7 @@ func (s *Service) EpisodeTimeline(ctx context.Context, stackID, episodeID, befor
 	if !sight.stack && ticket == nil {
 		return nil, fmt.Errorf("%w: episode %s", apperrs.ErrNotFound, episodeID)
 	}
-	out := &EpisodeTimeline{Episode: ep, StackID: stack.ID, StackName: stack.Name, Ticket: ticket, Partial: !sight.stack || hiddenTicket, PagedYou: sight.stack && wasPaged(ep, watcherID(ctx))}
+	out := &EpisodeTimeline{Episode: ep, StackID: stack.ID, StackName: stack.Name, Ticket: ticket, Partial: !sight.deploys || hiddenTicket, DeploysHidden: !sight.deploys, PagedYou: sight.stack && wasPaged(ep, watcherID(ctx))}
 	if err := s.fillTimeline(ctx, out, sight, until, beforeAt, beforeKey); err != nil {
 		return nil, fmt.Errorf("read timeline of episode %s: %w", episodeID, err)
 	}
@@ -247,7 +249,7 @@ func (s *Service) fillTimeline(ctx context.Context, out *EpisodeTimeline, sight 
 	if err != nil {
 		return err
 	}
-	q := EpisodeQuery{StackID: out.StackID, Stack: sight.stack, Since: start, Until: until, BeforeKey: lastKey, Limit: episodePage + 1}
+	q := EpisodeQuery{StackID: out.StackID, Stack: sight.stack, Deploys: sight.deploys, Since: start, Until: until, BeforeKey: lastKey, Limit: episodePage + 1}
 	if !beforeAt.IsZero() && beforeAt.Before(until) {
 		q.Until, q.BeforeKey = beforeAt, beforeKey
 	}
@@ -372,7 +374,13 @@ func ackEvent(topic string, stack *Stack, ep *Episode, actorID string) eventbus.
 func (s *Service) episodeSight(ctx context.Context, stack *Stack) (episodeSight, error) {
 	var sight episodeSight
 	var err error
-	if sight.stack, err = allowed(s.requireStack(ctx, stack, permissions.StacksRead)); err != nil || stack.ProjectID == "" {
+	if sight.stack, err = allowed(s.requireStack(ctx, stack, permissions.StacksRead)); err != nil {
+		return sight, err
+	}
+	if sight.stack {
+		sight.deploys, err = s.readsDeploys(ctx, stack)
+	}
+	if err != nil || stack.ProjectID == "" {
 		return sight, err
 	}
 	if sight.sends, err = allowed(s.requireIn(ctx, stack.ProjectID, permissions.DestinationsRead)); err != nil || !sight.sends || !sight.stack {
@@ -429,7 +437,7 @@ func (s *Service) suspectDeploy(ctx context.Context, stackID string, at time.Tim
 // (which also heads out as the suspect), the ticket's own line and the lesson drawn from it.
 func (s *Service) episodeExtras(ctx context.Context, sight episodeSight, out *EpisodeTimeline, start time.Time) ([]EpisodeLine, error) {
 	lines := episodePoints(out.Episode)
-	if sight.stack {
+	if sight.deploys {
 		var err error
 		if out.Suspect, err = s.suspectDeploy(ctx, out.StackID, start); err != nil {
 			return nil, err

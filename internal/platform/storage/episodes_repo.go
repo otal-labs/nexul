@@ -121,6 +121,15 @@ func (r *EpisodesRepo) Lesson(ctx context.Context, ticketID string) (*deploy.Epi
 func (r *EpisodesRepo) Lines(ctx context.Context, q deploy.EpisodeQuery) ([]deploy.EpisodeLine, error) {
 	since, until, lim := q.Since.Unix(), q.Until.Unix(), int64(q.Limit)
 	var out []deploy.EpisodeLine
+	if q.Deploys {
+		rows, err := r.q.EpisodeDeploys(ctx, sqlcgen.EpisodeDeploysParams{StackID: nullString(q.StackID), Since: since, Until: until, BeforeID: q.BeforeKey, Lim: lim})
+		if err != nil {
+			return nil, fmt.Errorf("list deploys of stack %s: %w", q.StackID, err)
+		}
+		for _, d := range toDeploys(rows) {
+			out = append(out, deploy.EpisodeLine{At: d.CreatedAt, Kind: deploy.LineDeploy, ID: d.ID, Title: d.Ref, Detail: d.Commit, Status: string(d.Status), Key: d.ID})
+		}
+	}
 	if q.Stack {
 		more, err := r.stackLines(ctx, q, since, until, lim)
 		if err != nil {
@@ -149,17 +158,9 @@ func (r *EpisodesRepo) Lines(ctx context.Context, q deploy.EpisodeQuery) ([]depl
 	return out, nil
 }
 
-// stackLines are the stack's own records in the window: its deploys, the play runs on it and the errors first seen.
+// stackLines are the stack's own records in the window: the play runs on it and the errors first seen.
 func (r *EpisodesRepo) stackLines(ctx context.Context, q deploy.EpisodeQuery, since, until, lim int64) ([]deploy.EpisodeLine, error) {
-	deploys, err := r.q.EpisodeDeploys(ctx, sqlcgen.EpisodeDeploysParams{StackID: nullString(q.StackID), Since: since, Until: until, BeforeID: q.BeforeKey, Lim: lim})
-	if err != nil {
-		return nil, fmt.Errorf("list deploys of stack %s: %w", q.StackID, err)
-	}
-	out := make([]deploy.EpisodeLine, 0, len(deploys))
-	for _, row := range deploys {
-		d := toDeploy(row)
-		out = append(out, deploy.EpisodeLine{At: d.CreatedAt, Kind: deploy.LineDeploy, ID: d.ID, Title: d.Ref, Detail: d.Commit, Status: string(d.Status), Key: d.ID})
-	}
+	var out []deploy.EpisodeLine
 	trails, err := r.q.EpisodeTrails(ctx, sqlcgen.EpisodeTrailsParams{StackID: q.StackID, Since: since, Until: until, BeforeID: q.BeforeKey, Lim: lim})
 	if err != nil {
 		return nil, fmt.Errorf("list runs on stack %s: %w", q.StackID, err)

@@ -82,6 +82,7 @@ export const StackErrorsSection = ({ stack }: StackErrorsSectionProps) => {
             ))}
           </EnterList>
         )}
+        {data?.deploys_hidden && data.groups.length > 0 && <SettingsHint className="pt-3">You can't read this stack's deploys, so no error names one.</SettingsHint>}
         {data && data.total > data.groups.length && (
           <p className="pt-3 text-xs text-muted-foreground">{`Showing the ${data.groups.length} most recent of ${data.total.toLocaleString()}.`}</p>
         )}

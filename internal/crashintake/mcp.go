@@ -39,7 +39,8 @@ type groupListIn struct {
 }
 
 type groupListOut struct {
-	DSN string `json:"dsn_url,omitempty"`
+	DSN           string `json:"dsn_url,omitempty"`
+	DeploysHidden bool   `json:"deploys_hidden,omitempty"`
 	mcptool.Page[groupResult]
 }
 
@@ -76,7 +77,7 @@ func groupListTool(s *Service) mcptool.Tool {
 			for i, g := range t.Groups {
 				items[i] = toGroupResult(g)
 			}
-			return groupListOut{DSN: t.DSN, Page: mcptool.PageOf(items, t.Total, w)}, nil
+			return groupListOut{DSN: t.DSN, DeploysHidden: t.DeploysHidden, Page: mcptool.PageOf(items, t.Total, w)}, nil
 		})
 }
 

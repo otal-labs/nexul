@@ -324,6 +324,12 @@ func (s *Service) requireDeploy(ctx context.Context, stackID string, action perm
 	return s.requireStack(ctx, stack, action)
 }
 
+// readsDeploys is whether a caller who reads stack may read its deploys too, a permission of their own; every answer that
+// carries one beside the stack asks it.
+func (s *Service) readsDeploys(ctx context.Context, stack *Stack) (bool, error) {
+	return allowed(s.requireStack(ctx, stack, permissions.DeploysRead))
+}
+
 // readableDeploys keeps the deploys the caller may read.
 func (s *Service) readableDeploys(ctx context.Context, ds []*Deploy) ([]*Deploy, error) {
 	return permissions.Filter(ds, func(d *Deploy) string { return d.StackID }, func(stackID string) error {

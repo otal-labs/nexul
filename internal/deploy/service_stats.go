@@ -231,6 +231,8 @@ type StackStats struct {
 	StepSeconds int             `json:"step_seconds"`
 	Services    []ServiceSeries `json:"services"`
 	Deploys     []StatsDeploy   `json:"deploys"`
+	// DeploysHidden is that the caller may not read the stack's deploys, said whether or not there are any.
+	DeploysHidden bool `json:"deploys_hidden,omitempty"`
 	// HostMemory is the stack's machine's memory, the most its services can use together; 0 when it reports none.
 	HostMemory int64 `json:"host_memory"`
 }
@@ -252,7 +254,8 @@ type StatsDeploy struct {
 }
 
 // StackStatsOf reads the stack's services over the last hours, 1 to 168: minutes up to two hours, 15-minute slots past it,
-// folded to at most 360 points. The caller has already read the stack.
+// folded to at most 360 points. The caller has already read the stack; its deploys are
+// marked only for one who may read those.
 func (s *Service) StackStatsOf(ctx context.Context, stack *Stack, hours int) (*StackStats, error) {
 	if hours < 1 || hours > statsMaxHours {
 		return nil, fmt.Errorf("%w: hours must be 1 to %d", apperrs.ErrInvalid, statsMaxHours)
@@ -277,6 +280,14 @@ func (s *Service) StackStatsOf(ctx context.Context, stack *Stack, hours int) (*S
 	out.Services = foldStats(rows, out.From, step, slots)
 	if out.HostMemory, err = s.stats.repo.HostMemory(ctx, stack.Machine); err != nil {
 		return nil, fmt.Errorf("read memory of machine %s: %w", stack.Machine, err)
+	}
+	reads, err := s.readsDeploys(ctx, stack)
+	if err != nil {
+		return nil, fmt.Errorf("list deploys of stack %s: %w", stack.ID, err)
+	}
+	if !reads {
+		out.DeploysHidden = true
+		return out, nil
 	}
 	deploys, err := s.repo.ListRecentByStackID(ctx, stack.ID, statsRecentDeploys)
 	if err != nil {
