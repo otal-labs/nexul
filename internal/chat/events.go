@@ -110,6 +110,8 @@ type MessageCreatedEvent struct {
 type MessageUpdatedEvent struct {
 	Message     Message `json:"message" jsonschema:"The message after the change: an edited body, a note whose markdown file changed, a ticket made from it in ticket_id, or a doc comment resolved or reopened; the last three move its updated_at and leave its body as it was."`
 	MembersOnly bool    `json:"members_only,omitempty" jsonschema:"Set on a DM or private channel's message, which is never delivered to integrations or automations."`
+	// MentionedHandles lets a consumer tell only the people an edit adds; Message.Mentions names everyone.
+	MentionedHandles []string `json:"mentioned_handles,omitempty" jsonschema:"People an edit newly @-mentions, by login as written."`
 }
 
 // MessageDeletedEvent's body is already cleared (soft delete), so consumers get identity + timing only.

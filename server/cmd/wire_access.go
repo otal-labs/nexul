@@ -239,6 +239,35 @@ func (a workspaceTicketProjects) ProjectOfTicket(ctx context.Context, ticketID s
 	return fieldOf(ctx, ticketID, a.tickets.GetByID, func(t *tickets.Ticket) string { return t.ProjectID })
 }
 
+// threadSubjects reads the ticket or doc a thread is about from storage, for the notices its messages' mentions give (ADR 0017).
+type threadSubjects struct {
+	chat    *storage.ChatRepo
+	tickets *storage.TicketsRepo
+	docs    *storage.DocsRepo
+}
+
+func (a threadSubjects) ThreadSubject(ctx context.Context, conversationID string) (workspace.ThreadSubject, error) {
+	c, err := a.chat.GetConversation(ctx, conversationID)
+	if err != nil {
+		return workspace.ThreadSubject{}, err
+	}
+	switch c.Kind {
+	case chat.KindTicketThread:
+		t, err := a.tickets.GetByID(ctx, c.TicketID)
+		if err != nil {
+			return workspace.ThreadSubject{}, err
+		}
+		return workspace.ThreadSubject{Type: workspace.SubjectTicket, ID: t.ID, Title: t.Title, ProjectID: t.ProjectID}, nil
+	case chat.KindDocThread:
+		d, err := a.docs.GetByID(ctx, c.DocID)
+		if err != nil {
+			return workspace.ThreadSubject{}, err
+		}
+		return workspace.ThreadSubject{Type: workspace.SubjectDoc, ID: d.ID, Title: d.Title, ProjectID: d.ProjectID}, nil
+	}
+	return workspace.ThreadSubject{}, nil
+}
+
 // projectEntityGate resolves a repository or a ticket to its project from storage, then asks access for the action
 // in that project's workspace; a repository no project links, or an unknown ticket, is not found.
 type projectEntityGate struct {

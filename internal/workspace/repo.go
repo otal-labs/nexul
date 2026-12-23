@@ -23,6 +23,17 @@ type TicketProjects interface {
 	ProjectOfTicket(ctx context.Context, ticketID string) (string, error)
 }
 
+// ThreadSubject is the ticket or doc a conversation is the thread of; empty for every other conversation.
+type ThreadSubject struct {
+	Type                 SubjectType
+	ID, Title, ProjectID string
+}
+
+// ThreadSubjects names what a conversation is about, adapted at the composition root onto chat, tickets and docs (ADR 0017).
+type ThreadSubjects interface {
+	ThreadSubject(ctx context.Context, conversationID string) (ThreadSubject, error)
+}
+
 // WorkspaceGate lets workspace check existence without importing tenancy (ADR 0017).
 type WorkspaceGate interface {
 	WorkspaceExists(ctx context.Context, id string) (bool, error)

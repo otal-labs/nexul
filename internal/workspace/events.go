@@ -10,6 +10,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 )
@@ -1183,8 +1184,61 @@ type agentAskedEvent struct {
 	} `json:"message"`
 }
 
+// threadMessage is the slice of a chat message a mention notice needs.
+type threadMessage struct {
+	ID             string `json:"id"`
+	ConversationID string `json:"conversation_id"`
+	AuthorID       string `json:"author_id"`
+	AuthorKind     string `json:"author_kind"`
+	Via            string `json:"via"`
+	Mentions       []struct {
+		Kind   string `json:"kind"`
+		Handle string `json:"handle"`
+	} `json:"mentions"`
+}
+
+// tells reports whether m's mentions tell people: only a member's own words do, not an agent's reply, a system line or
+// a stranger's text.
+func (m threadMessage) tells() bool {
+	return m.AuthorKind == "user" && !fence.StrangerMessage(m.AuthorKind, m.Via)
+}
+
+// HandleMessagePosted tells the people a new message on a ticket's or doc's thread mentions; an Agent mention is the agent
+// pipeline's.
+func HandleMessagePosted(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	e, err := readEvent(ev, "message id", func(e struct {
+		Message threadMessage `json:"message"`
+	}) bool {
+		return e.Message.ID != ""
+	})
+	if err != nil || !e.Message.tells() {
+		return err
+	}
+	var handles []string
+	for _, m := range e.Message.Mentions {
+		if m.Kind == "user" {
+			handles = append(handles, m.Handle)
+		}
+	}
+	return svc.onThreadMentions(ctx, e.Message, handles)
+}
+
+// HandleMessageEdited tells only the people an edit newly mentions.
+func HandleMessageEdited(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	e, err := readEvent(ev, "message id", func(e struct {
+		Message          threadMessage `json:"message"`
+		MentionedHandles []string      `json:"mentioned_handles"`
+	}) bool {
+		return e.Message.ID != ""
+	})
+	if err != nil || !e.Message.tells() {
+		return err
+	}
+	return svc.onThreadMentions(ctx, e.Message, e.MentionedHandles)
+}
+
 // HandleAgentAsked tells the member another member's agent asked that the question waits on their agreement, which
-// expires in 15 minutes unseen otherwise; every other message is left to chat's own unread counts.
+// expires in 15 minutes unseen otherwise.
 func HandleAgentAsked(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
 	var e agentAskedEvent
 	if err := json.Unmarshal(ev.Payload, &e); err != nil {

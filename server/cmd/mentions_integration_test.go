@@ -14,6 +14,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/auth"
+	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/mentions"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -193,7 +194,7 @@ func seedMentionPeople(t *testing.T, store *storage.Store) {
 	}
 	now := time.Now()
 	for _, r := range []*roles.Role{
-		{ID: "role-writer", Name: "Writer", Permissions: grant("docs:read", "docs:write", "tickets:read", "tickets:write")},
+		{ID: "role-writer", Name: "Writer", Permissions: grant("docs:read", "docs:write", "docs:thread", "tickets:read", "tickets:write")},
 		{ID: "role-reader", Name: "Reader", Permissions: grant("docs:read", "tickets:read")},
 		{ID: "role-member", Name: "Member"},
 	} {
@@ -248,6 +249,7 @@ func deliverNotifications(t *testing.T, svc *coreServices, store *storage.Store)
 	handlers := map[string]func(context.Context, *workspace.NotificationService, eventbus.Event) error{
 		docs.TopicCreated: workspace.HandleDocCreated, docs.TopicUpdated: workspace.HandleDocUpdated,
 		tickets.TopicCreated: workspace.HandleTicketCreated, tickets.TopicUpdated: workspace.HandleTicketUpdated,
+		chat.TopicMessageCreated: workspace.HandleMessagePosted, chat.TopicMessageUpdated: workspace.HandleMessageEdited,
 	}
 	entries, err := store.Outbox.Unpublished(ctx, 500)
 	require.NoError(t, err)
@@ -317,4 +319,71 @@ func TestPersonMentions_NotifyOnceAndOnlyReaders(t *testing.T) {
 		}
 		assert.Equal(t, []string{"Oscar mentioned you in Fix login"}, inbox(t, svc, "u-nor", workspace.KindTicketMentioned))
 	})
+}
+
+// TestThreadMentions_NotifyLikeTheBodyDoes posts and edits in a ticket's thread, a doc's and a channel: a mention tells a
+// reader once per message whatever later edits do, never someone who can't read the record, and a channel stays silent.
+func TestThreadMentions_NotifyLikeTheBodyDoes(t *testing.T) {
+	t.Parallel()
+	svc, store := newWired(t)
+	seedMentionPeople(t, store)
+	_, _, err := store.Users.UpsertUser(t.Context(), &auth.Identity{UserID: "u-mail", Provider: auth.ProviderGoogle, ProviderUserID: "u-mail", Login: "lena.r@example.com"})
+	require.NoError(t, err)
+	require.NoError(t, store.WorkspaceMembers.AddMember(t.Context(), &tenancy.Member{UserID: "u-mail", WorkspaceID: "workspace-default", RoleID: "role-reader", CreatedAt: time.Now()}))
+	oscar := as("u-oscar")
+	ticket, err := svc.ticketsSvc.Create(oscar, pGeneral, "Fix login", "", "", "")
+	require.NoError(t, err)
+	doc, err := svc.docsSvc.Create(oscar, pGeneral, "Launch plan", personMentionBody())
+	require.NoError(t, err)
+	ticketThread, err := svc.chatSvc.GetOrCreateTicketThread(oscar, "workspace-default", ticket.ID, "u-oscar")
+	require.NoError(t, err)
+	docThread, err := svc.chatSvc.GetOrCreateDocThread(oscar, "workspace-default", doc.ID, "u-oscar")
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name, conversationID, title string
+		kind                        workspace.Kind
+	}{
+		{"ticket", ticketThread.ID, "Oscar mentioned you in Fix login", workspace.KindTicketMentioned},
+		{"doc", docThread.ID, "Oscar mentioned you in Launch plan", workspace.KindDocMentioned},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Every step is read before the next, so the inbox's collapse of unread rows cannot hide a second notice.
+			step := func() {
+				deliverNotifications(t, svc, store)
+				for _, id := range []string{"u-nor", "u-mail"} {
+					require.NoError(t, svc.notifSvc.MarkAllRead(t.Context(), id, ""))
+				}
+			}
+			m, err := svc.chatSvc.PostMessage(oscar, tc.conversationID, "u-oscar", "@Norwooddev have a look, @oscar @sam @noroutsider @Agent")
+			require.NoError(t, err)
+			step()
+			assert.Equal(t, []string{tc.title}, inbox(t, svc, "u-nor", tc.kind))
+			for _, id := range []string{"u-oscar", "u-sam", "u-out"} {
+				assert.Empty(t, inbox(t, svc, id, tc.kind), "%s wrote it or can't read the record", id)
+			}
+			for _, body := range []string{"nobody", "@norwooddev again", "@norwooddev again, and @lena.r@example.com."} {
+				_, err = svc.chatSvc.EditMessage(oscar, m.ID, "u-oscar", body)
+				require.NoError(t, err)
+				step()
+			}
+			assert.Len(t, inbox(t, svc, "u-nor", tc.kind), 1, "one message tells someone once")
+			assert.Equal(t, []string{tc.title}, inbox(t, svc, "u-mail", tc.kind), "an edit tells whoever it adds")
+
+			_, err = svc.chatSvc.PostAgentMessage(oscar, tc.conversationID, "u-oscar", "@norwooddev wrote this", nil)
+			require.NoError(t, err)
+			step()
+			assert.Len(t, inbox(t, svc, "u-nor", tc.kind), 1, "an agent's reply tells nobody")
+		})
+	}
+
+	channel := chat.Conversation{ID: "c-plans", WorkspaceID: "workspace-default", Kind: chat.KindChannel, Name: "plans", CreatedBy: "u-oscar", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	require.NoError(t, store.Chat.CreateConversation(t.Context(), &channel, nil))
+	posted := eventbus.Event{ID: "e-1", Topic: chat.TopicMessageCreated, Payload: []byte(`{"message":{"id":"m-1","conversation_id":"c-plans","author_id":"u-oscar","author_kind":"user","mentions":[{"kind":"user","handle":"norwooddev"}]}}`)}
+	before, _, err := svc.notifSvc.Page(t.Context(), "u-nor", workspace.InboxFilter{}, paging.Window{Limit: 100})
+	require.NoError(t, err)
+	require.NoError(t, workspace.HandleMessagePosted(t.Context(), svc.notifSvc, posted))
+	after, _, err := svc.notifSvc.Page(t.Context(), "u-nor", workspace.InboxFilter{}, paging.Window{Limit: 100})
+	require.NoError(t, err)
+	assert.Len(t, after, len(before), "a channel keeps to its unread counts")
 }
