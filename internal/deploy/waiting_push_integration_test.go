@@ -2,6 +2,7 @@ package deploy_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 )
 
@@ -179,6 +181,7 @@ func TestWaitingPush_OfAnArchivedWorkspaceIsShownAndNotDeployed(t *testing.T) {
 		require.NoError(t, r.store.Workspaces.SetArchived(t.Context(), "workspace-default", at, now))
 	}
 	archive(&now)
+	require.NoError(t, r.store.Deploys.SetCommit(t.Context(), r.first.ID, strings.Repeat("1", 40)))
 	r.end(t, r.first, deploy.StatusHealthy)
 	require.NoError(t, r.svc.DeployWaitingPushes(t.Context()))
 	assert.Equal(t, []string{"sha1"}, r.refs(t), "nothing starts in an archived workspace")
@@ -198,6 +201,9 @@ func TestWaitingPush_OfAnArchivedWorkspaceIsShownAndNotDeployed(t *testing.T) {
 		assert.NotEqual(t, deploy.TopicDeployRequested, e.Topic, "no runner is asked")
 	}
 	assert.Empty(t, r.waiting(t))
+	page, err := r.svc.PageStackDeploys(t.Context(), "svc-1", "", paging.Window{Limit: 1})
+	require.NoError(t, err)
+	assert.Nil(t, page.RollbackTo, "sha1 is still the version that runs, and there is none before it")
 	again, err := r.svc.Retry(t.Context(), missed.ID, "alice")
 	require.NoError(t, err)
 	assert.Equal(t, "sha2", again.Ref, "a person can still have it")
