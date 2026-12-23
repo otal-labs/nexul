@@ -398,16 +398,8 @@ func firstNetwork(networks []string) string {
 // container is already running, asks a connected runner to join them immediately; a container that is not
 // running yet is joined once its deploy reports healthy (ReconcileExposures).
 func (s *Service) joinGatewayNetworks(ctx context.Context, g *Gateway, target *ExposureTarget) error {
-	added := false
-	for _, n := range target.Networks {
-		if n != "" && !g.hasNetwork(n) {
-			g.Networks = append(g.Networks, n)
-			added = true
-		}
-	}
-	if added {
-		g.UpdatedAt = s.now().UTC()
-		if err := s.repo.SaveGateway(ctx, *g); err != nil {
+	if slices.ContainsFunc(target.Networks, func(n string) bool { return n != "" && !g.hasNetwork(n) }) {
+		if err := s.recordNetworks(ctx, g, target.Networks); err != nil {
 			return fmt.Errorf("record joined networks for gateway %s: %w", g.ID, err)
 		}
 	}
@@ -421,6 +413,25 @@ func (s *Service) joinGatewayNetworks(ctx context.Context, g *Gateway, target *E
 	//nolint:errcheck // Every network, recorded or not, since an earlier join may never have reached the runner; best-effort, as before.
 	_ = s.runnerJoin.JoinNetworks(ctx, g.Machine, gatewayContainer, target.Networks)
 	return nil
+}
+
+// recordNetworks adds networks to the gateway as it is now, since another stack's may have been added since g was read.
+func (s *Service) recordNetworks(ctx context.Context, g *Gateway, networks []string) error {
+	lock := s.gatewayLock(g.ID)
+	lock.Lock()
+	defer lock.Unlock()
+	now, err := s.repo.GetGateway(ctx, g.ID)
+	if err != nil {
+		return err
+	}
+	for _, n := range networks {
+		if n != "" && !now.hasNetwork(n) {
+			now.Networks = append(now.Networks, n)
+		}
+	}
+	now.UpdatedAt = s.now().UTC()
+	g.Networks, g.UpdatedAt = now.Networks, now.UpdatedAt
+	return s.repo.SaveGateway(ctx, *now)
 }
 
 // ReconcileExposures settles the exposures of containers a deploy just reported running: the gateway joins
