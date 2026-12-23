@@ -22,6 +22,7 @@ func TestConsentRoutes_RefuseATokenBeforeTheUseCase(t *testing.T) {
 		method, path, body string
 		refusal            error
 	}{
+		{http.MethodPut, "/api/auth/settings/oauth/google", `{"client_id":"","client_secret":""}`, errProviderOnOwnDevice},
 		{http.MethodPatch, "/api/auth/tokens/t-1", `{"ask_tools":[]}`, errAskToolsOnOwnDevice},
 		{http.MethodPatch, "/api/auth/tokens/t-1", `{"project_ids":[]}`, errTokenProjectsOnOwnDevice},
 		{http.MethodPost, "/api/auth/tokens/t-1/deny-waiting", `{}`, errDecideOnOwnDevice},

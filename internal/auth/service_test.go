@@ -15,6 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 )
 
 func TestCreateSession_RoundTrip(t *testing.T) {
@@ -516,13 +518,13 @@ func TestSetProviderOAuth(t *testing.T) {
 	require.NoError(t, err)
 	users.setOwner("u1")
 
-	_, err = s.SetProviderOAuth(context.Background(), "u2", ProviderGoogle, "id", "secret")
+	_, err = s.SetProviderOAuth(identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: "u2", Session: true})), "u2", ProviderGoogle, "id", "secret")
 	assert.ErrorIs(t, err, apperrs.ErrForbidden)
 
-	_, err = s.SetProviderOAuth(context.Background(), "u1", ProviderGoogle, "id", "")
+	_, err = s.SetProviderOAuth(identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: "u1", Session: true})), "u1", ProviderGoogle, "id", "")
 	assert.ErrorIs(t, err, apperrs.ErrInvalid, "a first setup without a secret is half-configured")
 
-	st, err := s.SetProviderOAuth(context.Background(), "u1", ProviderGoogle, " id ", " secret ")
+	st, err := s.SetProviderOAuth(identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: "u1", Session: true})), "u1", ProviderGoogle, " id ", " secret ")
 	require.NoError(t, err)
 	assert.True(t, st.ProviderConfigured(ProviderGoogle))
 	assert.Equal(t, "id", st.GoogleOAuthClientID)
@@ -530,12 +532,12 @@ func TestSetProviderOAuth(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, ok)
 
-	st, err = s.SetProviderOAuth(context.Background(), "u1", ProviderGoogle, "new-id", "")
+	st, err = s.SetProviderOAuth(identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: "u1", Session: true})), "u1", ProviderGoogle, "new-id", "")
 	require.NoError(t, err)
 	assert.Equal(t, "new-id", st.GoogleOAuthClientID)
 	assert.Equal(t, "secret", st.GoogleOAuthClientSecret, "an edit without a secret keeps the stored one")
 
-	_, err = s.SetProviderOAuth(context.Background(), "u1", ProviderGoogle, "", "")
+	_, err = s.SetProviderOAuth(identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: "u1", Session: true})), "u1", ProviderGoogle, "", "")
 	require.NoError(t, err)
 	assert.False(t, settings.st.ProviderConfigured(ProviderGoogle), "both empty disables google sign-in")
 }
@@ -579,9 +581,9 @@ func TestLoginWith_Discord(t *testing.T) {
 func TestSetProviderOAuth_RefusesGitHub(t *testing.T) {
 	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "owner")})
 	seedOwner(t, users, "u1", "1", "owner")
-	_, err := s.SetProviderOAuth(context.Background(), "u1", ProviderGitHub, "id", "secret")
+	_, err := s.SetProviderOAuth(identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: "u1", Session: true})), "u1", ProviderGitHub, "id", "secret")
 	assert.ErrorIs(t, err, apperrs.ErrInvalid)
-	_, err = s.SetProviderOAuth(context.Background(), "u1", Provider("gitlab"), "id", "secret")
+	_, err = s.SetProviderOAuth(identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: "u1", Session: true})), "u1", Provider("gitlab"), "id", "secret")
 	assert.ErrorIs(t, err, apperrs.ErrInvalid)
 }
 
@@ -680,7 +682,7 @@ func TestSetProviderOAuth_MalformedSecretReference_RefusedWithoutEchoingIt(t *te
 	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "owner")})
 	seedOwner(t, users, "u1", "1", "owner")
 
-	_, err := s.SetProviderOAuth(context.Background(), "u1", ProviderGoogle, "id", "op://Acme/only-two")
+	_, err := s.SetProviderOAuth(identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: "u1", Session: true})), "u1", ProviderGoogle, "id", "op://Acme/only-two")
 
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 	assert.NotContains(t, err.Error(), "only-two")

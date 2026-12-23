@@ -563,13 +563,17 @@ type providerOAuthRequest struct {
 
 // updateProviderOAuth stores or clears sign-in credentials (instance:write); like bootstrap, never echoes the raw secret.
 func (h *Handler) updateProviderOAuth(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, errProviderOnOwnDevice)
+	if !ok {
+		return
+	}
 	var req providerOAuthRequest
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
 	provider := Provider(r.PathValue("provider"))
-	st, err := h.svc.SetProviderOAuth(r.Context(), currentUserID(r), provider, req.ClientID, req.ClientSecret)
+	st, err := h.svc.SetProviderOAuth(own, currentUserID(r), provider, req.ClientID, req.ClientSecret)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

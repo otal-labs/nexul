@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 	"github.com/otal-labs/nexul/internal/platform/secretref/secretreftest"
 )
@@ -39,7 +41,7 @@ func TestSetProviderOAuth_AReferenceThatDoesNotResolveIsRefusedWithAFixedReason(
 	fake := &secretreftest.Fake{Errs: map[string]error{googleSecretRef: secretref.ErrNoAccess}}
 	s.cfg.Secrets = secretsOver(t, fake)
 
-	_, err := s.SetProviderOAuth(t.Context(), "u1", ProviderGoogle, "g-id", googleSecretRef)
+	_, err := s.SetProviderOAuth(identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: "u1", Session: true})), "u1", ProviderGoogle, "g-id", googleSecretRef)
 
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 	assert.ErrorContains(t, err, "no access")

@@ -109,6 +109,7 @@ Each refuses at its handler with the words it had.
   nobody, so no gate that tested either lost a test.
 - auth: `SetAskTools`, `SetProjects`, `DecideApproval`, `DenyWaitingApprovals`. These read auth's own session from the
   context and did not test a grant; a grant is a token and carries no session, so the proof refuses the same callers.
+  `SetProviderOAuth`, Google's and Discord's sign-in, asked nothing.
 
 ## The places that still ask the question
 
@@ -188,3 +189,6 @@ a token holding `instance:write` could have opened any account by naming a provi
 Moving a sign-in to another account, or expecting one there, joins it for the same reason: a token holding
 `sign_ins:move` could have put a sign-in of its own choosing on someone else's account. Reading who is still on the other
 protocol stays open to a token.
+
+Amended 2026-12-23: so does turning Google or Discord sign-in on or off, or changing its app, which a token holding
+`instance:write` could still do, and with it lock out everyone who signs in that way.
