@@ -75,9 +75,9 @@ var (
 	SocketHolderWrites = []TableWrite{Changes("users"), Changes("sessions"), Changes("personal_access_tokens")}
 	// TrialWrites wakes the dns trial revert loop: a new trial moves its next deadline, a confirm removes one.
 	TrialWrites = []TableWrite{Writes("dns_trials")}
-	// PageWrites wakes the on-call page loop for an outage opened, acknowledged or over, its own marks, and a rotation
-	// changed; who holds the role is read when a page goes, so it wakes nothing.
-	PageWrites     = []TableWrite{Writes("service_outages"), Writes("on_call_rotations")}
+	// PageWrites wakes the on-call page loop for an outage opened, acknowledged or over, its own marks, a rotation
+	// changed, and a week offered or taken; who holds the role is read when a page goes, so it wakes nothing.
+	PageWrites     = []TableWrite{Writes("service_outages"), Writes("on_call_rotations"), Writes("on_call_handovers")}
 	ReminderWrites = []TableWrite{
 		Writes("meetings"), Writes("meeting_invitees"), Writes("tickets"), Writes("projects"), Writes("users"),
 		Writes("statuses"), Writes("ticket_due_reminders"),

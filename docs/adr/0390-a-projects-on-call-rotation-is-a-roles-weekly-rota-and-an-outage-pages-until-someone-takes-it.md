@@ -7,7 +7,7 @@ person paged and the person a role-owned stack's ticket goes to are the same. Wh
 stacks goes down, that person gets a **page**: an inbox notice and a push to each of their phones, again every 5 minutes.
 
 - **Its own record, not a calendar entry.** `on_call_rotations` holds the project, the role, who set it and since when. The
-  weeks are worked out, never stored, and the calendar draws them. A week that is over is not drawn: who had it isn't kept,
+  weeks are worked out, and only one handed over is stored (ADR 0579); the calendar draws them. A week that is over is not drawn: who had it isn't kept,
   and today's holders would name someone else.
 - **Who may be paged.** Only someone who holds the role and reads the stack. When the week's person can't open the stack
   that is down, the next on the rota who can is paged; with nobody left the settings say so. Naming the role takes
@@ -25,8 +25,8 @@ stacks goes down, that person gets a **page**: an inbox notice and a push to eac
   into one saying so, in place, with an ordinary push. Everyone paged since the first of them went down hears
   it, as the week may have changed hands meanwhile.
 - **People hear that they were put on call**: everyone in the role when it goes on call for a project, and whoever is given
-  the role later, each with who did it and the first week that is theirs. **They can't decline in Nexul**; they ask whoever
-  set it. A role's holders are put there by someone allowed to give it, and a no in the rota would leave a week nobody
+  the role later, each with who did it and the first week that is theirs. **They can't decline**, but can
+  hand a week to someone else who accepts it (ADR 0579). A role's holders are put there by someone allowed to give it, and a no in the rota would leave a week nobody
   answers for. Someone who already held the role and gains sight of the project's stacks later is not told.
 - **A rotation nobody is on any more says so once**, to whoever set it, or to the instance's Owners when that person can't open the
   project now: the last holder may be the one who had set it. A deleted role, a membership, a closed account and a rule on the
@@ -48,7 +48,7 @@ Rejected: a repeating meeting as the rotation, whose invitees would each have to
 notice as an acknowledgement, since a glance is not taking it up; and a page per service, which is a storm when a machine
 restarts.
 
-Left out: escalation to a second person, swaps and overrides, SMS or email pages, and pages for error-rate episodes and
+Left out: escalation to a second person, SMS or email pages, and pages for error-rate episodes and
 checks.
 
 Decided 2026-12-22.

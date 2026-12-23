@@ -377,6 +377,9 @@ POST /api/projects/{id}/new-services/plan silent a check: it answers what would 
 DELETE /api/projects/{id}/new-services/{new_service_id} live new_service.changed
 POST /api/projects/{id}/new-services/{new_service_id}/run live new_service.changed
 PUT /api/projects/{id}/on-call live stack.on_call_changed
+DELETE /api/projects/{id}/on-call/weeks/{week}/offer live stack.on_call_handover
+POST /api/projects/{id}/on-call/weeks/{week}/offer live stack.on_call_handover
+PUT /api/projects/{id}/on-call/weeks/{week}/offer live stack.on_call_handover
 POST /api/projects/{id}/prefix live project.updated
 POST /api/projects/{id}/repos gap the project's settings keep its old repositories, tests answer or switch
 DELETE /api/projects/{id}/secret-findings/{finding}/dismiss live secret_scan.changed

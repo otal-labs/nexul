@@ -14,7 +14,7 @@ interface OnCallRowProps {
 // Who takes over the week that starts on this day, one line however many projects have a rotation.
 export const OnCallRow = ({ shifts, detailed = false }: OnCallRowProps) => {
   const { data: projects } = useFetchProjects();
-  const who = shifts.map((s) => `${s.login}${detailed ? "" : " on call"} (${projects?.find((p) => p.id === s.project_id)?.name ?? "a project"})`).join(", ");
+  const who = shifts.map((s) => `${s.login}${detailed ? "" : " on call"}${s.for ? ` for ${s.for}` : ""} (${projects?.find((p) => p.id === s.project_id)?.name ?? "a project"})`).join(", ");
   return (
     <div title={who} className={detailed ? cn(WEEK_ROW, "px-1.5 text-sm") : cn(DUE_BOX, "hover:bg-foreground/[0.04]")}>
       <span className={cn("flex items-center gap-1.5 text-muted-foreground", !detailed && "@max-[55rem]:hidden")}>

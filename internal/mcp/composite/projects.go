@@ -298,6 +298,9 @@ func projectOnCall(ctx context.Context, r OnCalls, id string) (*deploy.OnCall, e
 	if err != nil || v.RoleID == "" {
 		return nil, err
 	}
+	// An agent reads who has a week of its own arrangement; the usual turns and who may be asked are the settings card's.
+	v.Weeks = slices.DeleteFunc(v.Weeks, func(w deploy.OnCallWeek) bool { return w.For == "" && w.Asked == "" })
+	v.People = nil
 	return &v, nil
 }
 

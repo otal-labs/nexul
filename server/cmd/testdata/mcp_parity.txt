@@ -586,6 +586,9 @@ GET /api/projects/{id}/new-services/{new_service_id} tool service_create
 POST /api/projects/{id}/new-services/{new_service_id}/run tool service_create
 GET /api/projects/{id}/on-call tool project_get
 PUT /api/projects/{id}/on-call session SetOnCallRole takes identity.OwnDevice
+DELETE /api/projects/{id}/on-call/weeks/{week}/offer session WithdrawWeek takes identity.OwnDevice
+POST /api/projects/{id}/on-call/weeks/{week}/offer session OfferWeek takes identity.OwnDevice
+PUT /api/projects/{id}/on-call/weeks/{week}/offer session AnswerWeek takes identity.OwnDevice
 POST /api/projects/{id}/prefix tool project_update
 GET /api/projects/{id}/repos tool project_get
 POST /api/projects/{id}/repos tool project_update

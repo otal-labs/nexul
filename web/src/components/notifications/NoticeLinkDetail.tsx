@@ -21,7 +21,9 @@ import { Link } from "react-router";
 import { NotificationKind, SubjectType } from "@nexul/client-core/notifications";
 
 import { EmptyState } from "@/components/EmptyState";
+import { OnCallNoticeWeeks } from "@/components/notifications/OnCallNoticeWeeks";
 import { Button } from "@/components/ui/button";
+import { useCanOpen } from "@/hooks/AccessHooks";
 import { useAcknowledgePage } from "@/hooks/OnCallHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { agentTabPath } from "@/models/Agent";
@@ -33,6 +35,13 @@ interface NoticeLink {
   label: string;
   path: (subjectId: string, inWorkspace: (path: string) => string) => string;
 }
+
+const onCallLink: NoticeLink = {
+  icon: SirenIcon,
+  message: "When a service of this project crashes, whoever has the week is paged until they acknowledge it. If a week of yours doesn't suit you, ask someone else in the role to take it. It stays yours until they accept.",
+  label: "Open on call",
+  path: (id, inWorkspace) => inWorkspace(`/projects/${id.split(":")[0]}/settings/services#on-call`),
+};
 
 const noticeLinks: Partial<Record<SubjectType, NoticeLink>> = {
   // A stack notice opens on what happened and where to look; the stack's page carries the outage and error-rate lines and the logs.
@@ -113,12 +122,8 @@ const noticeLinks: Partial<Record<SubjectType, NoticeLink>> = {
     path: (id, inWorkspace) => inWorkspace(`/chat/${id}`),
   },
   // Nobody declines a rotation in Nexul, so the notice says who to ask.
-  [SubjectType.OnCall]: {
-    icon: SirenIcon,
-    message: "When a service of this project crashes, whoever has the week is paged until they acknowledge it. If a week doesn't suit you, ask whoever put you on call.",
-    label: "Open on call",
-    path: (id, inWorkspace) => inWorkspace(`/projects/${id}/settings/services#on-call`),
-  },
+  [SubjectType.OnCall]: onCallLink,
+  [SubjectType.OnCallWeek]: onCallLink,
   // One notice for a run of skipped events, so it leads to the runs that name each.
   [SubjectType.Automation]: {
     icon: WorkflowIcon,
@@ -144,25 +149,44 @@ const AcknowledgePageButton = ({ stackId }: { stackId: string }) => {
   );
 };
 
+// The project's settings, for whoever may open them; a role that only takes turns has the weeks in the notice.
+const OnCallSettingsLink = ({ to, label }: { to: string; label: string }) => {
+  const canOpen = useCanOpen();
+  if (!canOpen("projects")) return null;
+  return (
+    <Button asChild size="sm" variant="outline">
+      <Link to={to}>{label}</Link>
+    </Button>
+  );
+};
+
 // A notice that opens elsewhere: its title says what happened, the button leads to the page that shows the rest.
 export const NoticeLinkDetail = ({ notification }: { notification: Notification }) => {
   const wsPath = useWorkspacePath();
   const link = noticeLinks[notification.subject_type];
   if (!link) return null;
   const paged = notification.kind === NotificationKind.OnCallPaged;
+  const onCall = notification.subject_type === SubjectType.OnCall || notification.subject_type === SubjectType.OnCallWeek;
+  const projectId = notification.subject_id.split(":")[0] ?? "";
   return (
-    <EmptyState
-      icon={link.icon}
-      title={notification.subject_title}
-      message={paged ? "This page comes again every 5 minutes, for up to an hour, until you acknowledge it or the service is back." : link.message}
-      action={
-        <div className="flex flex-wrap justify-center gap-2">
-          {paged && <AcknowledgePageButton key={notification.subject_id} stackId={notification.subject_id} />}
-          <Button asChild size="sm" variant={paged ? "outline" : "default"}>
-            <Link to={link.path(notification.subject_id, wsPath)}>{link.label}</Link>
-          </Button>
-        </div>
-      }
-    />
+    <>
+      <EmptyState
+        icon={link.icon}
+        title={notification.subject_title}
+        message={paged ? "This page comes again every 5 minutes, for up to an hour, until you acknowledge it or the service is back." : link.message}
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            {paged && <AcknowledgePageButton key={notification.subject_id} stackId={notification.subject_id} />}
+            {onCall && <OnCallSettingsLink to={link.path(notification.subject_id, wsPath)} label={link.label} />}
+            {!onCall && (
+              <Button asChild size="sm" variant={paged ? "outline" : "default"}>
+                <Link to={link.path(notification.subject_id, wsPath)}>{link.label}</Link>
+              </Button>
+            )}
+          </div>
+        }
+      />
+      {onCall && <OnCallNoticeWeeks projectId={projectId} />}
+    </>
   );
 };

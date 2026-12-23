@@ -37,7 +37,7 @@ var permissionTopics = map[permissions.Action][]string{
 		"service.status_changed", "service.updated", "stack.campaign_changed", "stack.check_certificate_expiring", "stack.check_failed",
 		"stack.check_recovered", "stack.check_switched_off", "stack.checks_changed", "stack.episode_acknowledged", "stack.episode_retrospective_written",
 		"stack.episode_unacknowledged", "stack.error_rate_crossed", "stack.error_rate_recovered", "stack.job_failed", "stack.job_succeeded",
-		"stack.jobs_changed", "stack.on_call_assigned", "stack.on_call_changed", "stack.on_call_empty", "stack.on_call_over", "stack.on_call_paged", "stack.ownership_changed",
+		"stack.jobs_changed", "stack.on_call_assigned", "stack.on_call_changed", "stack.on_call_empty", "stack.on_call_handover", "stack.on_call_over", "stack.on_call_paged", "stack.ownership_changed",
 		"stack.rule_failing", "stack.runbooks_changed", "stack.slept", "stack.stats_sampled", "stack.status_page_changed", "stack.wake_failed",
 		"stack.woke", "stack_sync.changed",
 	},

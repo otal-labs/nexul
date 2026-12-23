@@ -1,6 +1,7 @@
 import { onCallText } from "@nexul/client-core/onCall";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { OnCallWeeks } from "@/components/settings/OnCallWeeks";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { SettingsRow, SettingsRows } from "@/components/settings/SettingsRow";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -53,6 +54,15 @@ export const ProjectOnCallCard = ({ projectId }: ProjectOnCallCardProps) => {
               </SelectContent>
             </Select>
           </SettingsRow>
+          {!!onCall?.weeks?.length && (
+            <SettingsRow
+              stacked
+              label="Weeks"
+              description="If a week of yours doesn't suit you, ask someone else in the role to take it. It stays yours until they accept."
+            >
+              <OnCallWeeks projectId={projectId} weeks={onCall.weeks} people={onCall.people ?? []} />
+            </SettingsRow>
+          )}
         </SettingsRows>
       )}
     </SettingsCard>

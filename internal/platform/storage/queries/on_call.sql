@@ -58,3 +58,54 @@ WITH RECURSIVE stretch(began) AS (
     WHERE b.stack_id = sqlc.arg(stack_id) AND b.page_count > 0 AND (b.ended_at IS NULL OR b.ended_at >= stretch.began - 1800)
 )
 SELECT CAST(MIN(began) AS INTEGER) FROM stretch;
+
+-- name: ListOnCallHandovers :many
+-- The weeks not over yet of these projects, each person by their login too, empty for an account that is closed.
+SELECT sqlc.embed(h), CAST(COALESCE(holder.login, '') AS TEXT) AS holder, CAST(COALESCE(giver.login, '') AS TEXT) AS giver,
+    CAST(COALESCE(asker.login, '') AS TEXT) AS asker, CAST(COALESCE(asked.login, '') AS TEXT) AS asked
+FROM on_call_handovers h
+LEFT JOIN users holder ON holder.id = h.holder_id AND holder.account_status = 'active'
+LEFT JOIN users giver ON giver.id = h.for_id AND giver.account_status = 'active'
+LEFT JOIN users asker ON asker.id = h.offered_by AND asker.account_status = 'active'
+LEFT JOIN users asked ON asked.id = h.offered_to AND asked.account_status = 'active'
+WHERE h.project_id IN (SELECT value FROM json_each(sqlc.arg(project_ids))) AND h.week >= sqlc.arg(from_week)
+ORDER BY h.project_id, h.week;
+
+-- name: OfferOnCallWeek :execrows
+-- Nothing when the week is offered already, passed to someone else since it was read, or the rotation is another role's.
+INSERT INTO on_call_handovers (project_id, week, offered_by, offered_to, offer_ends_at)
+SELECT r.project_id, sqlc.arg(week), sqlc.arg(offered_by), sqlc.arg(offered_to), sqlc.arg(offer_ends_at) FROM on_call_rotations r
+WHERE r.project_id = sqlc.arg(project_id) AND r.role_id = sqlc.arg(role_id) AND NOT EXISTS (SELECT 1 FROM on_call_handovers h
+    WHERE h.project_id = sqlc.arg(project_id) AND h.week = sqlc.arg(week) AND (h.offered_to <> '' OR h.holder_id <> sqlc.arg(holder_id)))
+ON CONFLICT (project_id, week) DO UPDATE SET offered_by = excluded.offered_by, offered_to = excluded.offered_to, offer_ends_at = excluded.offer_ends_at;
+
+-- name: TakeOnCallWeek :execrows
+-- A week handed back to who first gave it away is theirs again, for nobody.
+UPDATE on_call_handovers SET holder_id = offered_to, offered_by = '', offered_to = '', offer_ends_at = 0,
+    for_id = CASE WHEN for_id = offered_to THEN '' WHEN for_id = '' THEN offered_by ELSE for_id END
+WHERE project_id = sqlc.arg(project_id) AND week = sqlc.arg(week) AND offered_by = sqlc.arg(offered_by) AND offered_to = sqlc.arg(offered_to)
+    AND offer_ends_at > sqlc.arg(at);
+
+-- name: ClearOnCallOffer :execrows
+UPDATE on_call_handovers SET offered_by = '', offered_to = '', offer_ends_at = 0
+WHERE project_id = sqlc.arg(project_id) AND week = sqlc.arg(week) AND offered_by = sqlc.arg(offered_by) AND offered_to = sqlc.arg(offered_to);
+
+-- name: ClearOnCallHolder :execrows
+UPDATE on_call_handovers SET holder_id = '', for_id = ''
+WHERE project_id = sqlc.arg(project_id) AND week = sqlc.arg(week) AND holder_id = sqlc.arg(holder_id);
+
+-- name: ListEndedOnCallOffers :many
+SELECT h.* FROM on_call_handovers h WHERE h.offered_to <> '' AND h.offer_ends_at <= sqlc.arg(at) ORDER BY h.offer_ends_at, h.project_id;
+
+-- name: NextOnCallOfferEnd :one
+SELECT MIN(offer_ends_at) FROM on_call_handovers WHERE offered_to <> '';
+
+-- name: CountSpentOnCallHandovers :one
+SELECT COUNT(*) FROM on_call_handovers WHERE offered_to = '' AND (holder_id = '' OR week < sqlc.arg(this_week));
+
+-- name: DeleteSpentOnCallHandovers :exec
+-- A week over, or one nobody was asked about and nobody took, says nothing any more.
+DELETE FROM on_call_handovers WHERE offered_to = '' AND (holder_id = '' OR week < sqlc.arg(this_week));
+
+-- name: DeleteOnCallHandovers :exec
+DELETE FROM on_call_handovers WHERE project_id = ?;

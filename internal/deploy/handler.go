@@ -76,6 +76,9 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/projects/{id}/campaigns", h.listCampaigns)
 	mux.HandleFunc("GET /api/projects/{id}/on-call", h.onCall)
 	mux.HandleFunc("PUT /api/projects/{id}/on-call", h.setOnCall)
+	mux.HandleFunc("POST /api/projects/{id}/on-call/weeks/{week}/offer", h.offerWeek)
+	mux.HandleFunc("PUT /api/projects/{id}/on-call/weeks/{week}/offer", h.answerWeek)
+	mux.HandleFunc("DELETE /api/projects/{id}/on-call/weeks/{week}/offer", h.withdrawWeek)
 	mux.HandleFunc("GET /api/workspaces/{workspaceID}/on-call", h.onCallShifts)
 	mux.HandleFunc("PUT /api/stacks/{id}/page-acknowledgement", h.acknowledgePage)
 	mux.HandleFunc("PUT /api/projects/{id}/campaigns/{rule}", h.setCampaign)
@@ -467,6 +470,75 @@ func (h *Handler) setOnCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.svc.SetOnCallRole(own, r.PathValue("id"), req.RoleID)
+	httpx.Reply(w, http.StatusOK, v, err)
+}
+
+// weekInPath is the week a path names by the Monday it starts on.
+func weekInPath(r *http.Request) (time.Time, error) {
+	week, err := time.Parse(time.DateOnly, r.PathValue("week"))
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%w: a week is named by the Monday it starts on, such as 2026-12-28", apperrs.ErrInvalid)
+	}
+	return week, nil
+}
+
+func (h *Handler) offerWeek(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, errHandoverOnOwnDevice)
+	if !ok {
+		return
+	}
+	week, err := weekInPath(r)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	var req struct {
+		To string `json:"to"`
+	}
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	v, err := h.svc.OfferWeek(own, r.PathValue("id"), week, req.To)
+	httpx.Reply(w, http.StatusOK, v, err)
+}
+
+func (h *Handler) answerWeek(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, errHandoverOnOwnDevice)
+	if !ok {
+		return
+	}
+	week, err := weekInPath(r)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	var req struct {
+		Accept *bool `json:"accept"`
+	}
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	if req.Accept == nil {
+		httpx.WriteError(w, fmt.Errorf("%w: accept is true to take the week or false to say no", apperrs.ErrInvalid))
+		return
+	}
+	v, err := h.svc.AnswerWeek(own, r.PathValue("id"), week, *req.Accept)
+	httpx.Reply(w, http.StatusOK, v, err)
+}
+
+func (h *Handler) withdrawWeek(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, errHandoverOnOwnDevice)
+	if !ok {
+		return
+	}
+	week, err := weekInPath(r)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	v, err := h.svc.WithdrawWeek(own, r.PathValue("id"), week)
 	httpx.Reply(w, http.StatusOK, v, err)
 }
 

@@ -17,7 +17,10 @@ beforeEach(() => {
 });
 
 const show = (onCall: unknown) => {
-  mocks.get.mockImplementation(async (url: string) => ({ data: url === "/api/projects/p-1/on-call" ? onCall : [{ id: "r-ops", name: "Ops" }] }));
+  mocks.get.mockImplementation(async (url: string) => {
+    if (url === "/api/projects/p-1/on-call") return { data: onCall };
+    return { data: url === "/api/auth/me" ? { user: { login: "alice" } } : [{ id: "r-ops", name: "Ops" }] };
+  });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ProjectOnCallCard projectId="p-1" />
@@ -51,4 +54,22 @@ it("shows who is on call, but no way to change it, to someone who only reads the
   show({ role_id: "r-ops", role: "Ops", on_now: "alice" });
   await screen.findByText("alice is on call.");
   expect(screen.getByRole("combobox")).toBeDisabled();
+});
+
+it("offers each week only what the viewer can do about it", async () => {
+  mocks.state["stacks:write"] = "hidden";
+  const week = (from: string, to: string, rest: object) => ({ starts_at: `2027-${from}T00:00:00Z`, ends_at: `2027-${to}T00:00:00Z`, ...rest });
+  show({
+    role_id: "r-ops",
+    role: "Ops",
+    on_now: "bob",
+    people: ["alice", "bob"],
+    weeks: [week("01-11", "01-18", { login: "bob", for: "alice" }), week("01-18", "01-25", { login: "alice" }), week("01-25", "02-01", { login: "bob", asked: "alice" })],
+  });
+  expect(await screen.findByText("bob is on call for alice.")).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Hand over 18 Jan to 25 Jan" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Take 25 Jan to 1 Feb" })).toBeEnabled();
+  expect(screen.getByText("bob asks you to take it")).toBeInTheDocument();
+  expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("Taken over from you");
+  expect(screen.queryByRole("button", { name: /11 Jan/ })).not.toBeInTheDocument();
 });

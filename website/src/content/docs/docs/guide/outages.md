@@ -71,9 +71,23 @@ When a service goes down, the person whose week it is gets a **page**: a notice 
 - **Only someone who can open the stack is paged.** When this week's person can't, the next one who can is. The card says who is on call now, or that nobody can be paged and why.
 - **A service that keeps crashing and coming back counts as one**, until it has been up for half an hour. Another service of the stack going down pages again.
 - **Nobody left is said once.** When the role is deleted, or its last holder who can open the project's stacks leaves, loses the role or has their account closed, whoever set the rotation gets a notice. If they can't open the project any more, the instance's Owners get it. Until somebody is on call again, a crash pages nobody.
-- **You can't decline in Nexul.** Everyone in the role gets a notice when it goes on call, saying who did it and when their first week starts. If the week doesn't suit you, ask them.
+- **Everyone in the role is told** when it goes on call: who did it, and when their first week starts.
 
 The [calendar](/docs/guide/calendar/) shows who takes over each Monday, and agents read it with `project_get`.
+
+### Hand over a week
+
+If a week of yours doesn't suit you, ask someone else in the role to take it. The **Weeks** list shows who has each week and why. It is on the **On call** card in the project's settings, and in any on-call notice in your inbox, which also works for a role that can't open the settings. Pick **Hand over** beside your week, then the person.
+
+- **The week stays yours until they accept**, and you are the one paged. They get a notice with **Take the week** and **Say no**. You can ask one person at a time for a week, and **Withdraw** the request while it waits.
+- **You can't simply drop a week**, so there is always somebody on call. If they say no, ask someone else.
+- **You can hand over the week that is running.** The rest of it is theirs from the moment they accept, and so are the pages of an outage that is still open.
+- **A request nobody answers ends when the week starts**, and the week stays yours. One about the running week ends with that week.
+- **Whoever took a week can hand it on**, to you as well.
+- **A week goes back to the usual turn** when the person who took it leaves the role, has their account disabled or can't open the project's stacks any more. Whoever has it then is told. Getting the role back doesn't bring the week back.
+- **When someone joins or leaves the role, the turns move.** A request about a week that is no longer the asker's ends, and both hear it. A week somebody accepted stays theirs. Putting another role on call, or nobody, drops every request and every week handed over.
+
+You and the person you ask get the notices, and whoever put the role on call hears when a week changes hands. Tickets of a stack the role [owns](/docs/guide/stack-catalog/#ownership) still follow the usual turns. Asking and answering take your own sign-in on the web: an agent can't, and the phone app shows the notice but has no buttons for it.
 
 ## The episode page
 

@@ -1541,6 +1541,16 @@ type OauthClient struct {
 	CreatedAt    int64
 }
 
+type OnCallHandover struct {
+	ProjectID   string
+	Week        int64
+	HolderID    string
+	ForID       string
+	OfferedBy   string
+	OfferedTo   string
+	OfferEndsAt int64
+}
+
 type OnCallRotation struct {
 	ProjectID   string
 	RoleID      string

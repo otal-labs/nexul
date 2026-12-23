@@ -20,6 +20,7 @@ var noticeProjects = []noticeSubject{
 	{workspace.SubjectShipped, "n.subject_id"},
 	{workspace.SubjectSecretFindings, "n.subject_id"},
 	{workspace.SubjectOnCall, "n.subject_id"},
+	{workspace.SubjectOnCallWeek, "substr(n.subject_id, 1, instr(n.subject_id, ':') - 1)"},
 	{workspace.SubjectMemoryProposals, "n.subject_id"},
 	{workspace.SubjectDocsMirror, "n.subject_id"},
 	{workspace.SubjectMailAddress, "n.subject_id"},

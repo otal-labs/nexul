@@ -30,6 +30,8 @@ export const NotificationKind = {
   OnCallAssigned: "stack.on_call_assigned",
   // An automation the viewer may change went on past an event it could not read.
   AutomationSkipped: "automation.event_skipped",
+  // Someone asks the viewer to take their on-call week, or what came of a week the viewer has a part in.
+  OnCallHandover: "stack.on_call_handover",
   // A pipeline on a ticket waits at a gate the viewer may decide.
   PipelineGate: "pipeline.gate_waiting",
   // Someone sent the work of the viewer's pipeline back; it runs again once they start it.
@@ -106,6 +108,8 @@ export const SubjectType = {
   // The project's id.
   OnCall: "on_call",
   Automation: "automation",
+  // "<the project's id>:<the Monday the week starts on>".
+  OnCallWeek: "on_call_week",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

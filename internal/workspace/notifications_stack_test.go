@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -316,4 +318,46 @@ func TestHandleOnCallOver_ClosesThePageInPlaceOnce(t *testing.T) {
 	require.NoError(t, HandleOnCallPaged(t.Context(), s, notifEvFor(t, "stack.on_call_paged", page)))
 	require.NoError(t, HandleOnCallOver(t.Context(), s, notifEvFor(t, "stack.on_call_over", over)))
 	assert.Equal(t, "It's over: api was taken out of acme-web", repo.notifsFor("bob")[0].SubjectTitle, "nothing came back")
+}
+
+// TestHandleOnCallHandover_TellsWhoItConcernsAndNeverWhoActed: alice's week, bob asked, carol set the rotation.
+func TestHandleOnCallHandover_TellsWhoItConcernsAndNeverWhoActed(t *testing.T) {
+	for what, tt := range map[string]struct {
+		heldBy, setBy string
+		over          bool
+		want          []string
+	}{
+		"asked":                         {want: []string{"bob"}},
+		"accepted":                      {heldBy: "bob", setBy: "carol", want: []string{"alice", "carol"}},
+		"accepted by who set it":        {heldBy: "bob", setBy: "bob", want: []string{"alice"}},
+		"refused":                       {want: []string{"alice"}},
+		"withdrawn":                     {want: []string{"bob"}},
+		"unanswered":                    {want: []string{"alice"}},
+		"unanswered in a week now over": {over: true},
+		"void":                          {want: []string{"alice", "bob"}},
+		"returned":                      {heldBy: "dave", setBy: "carol", want: []string{"carol", "dave"}},
+		"returned to nobody":            {setBy: "carol"},
+	} {
+		t.Run(what, func(t *testing.T) {
+			repo := newFakeNotifRepo()
+			s := newStackNotifService(repo, &fakeAccessChecker{}, &fakeStackUnwatchers{})
+			starts := notifFixedNow.AddDate(0, 0, 7)
+			if tt.over {
+				starts = starts.AddDate(0, 0, -21)
+			}
+			kind, _, _ := strings.Cut(what, " ")
+			require.NoError(t, HandleOnCallHandover(t.Context(), s, notifEvFor(t, "stack.on_call_handover", map[string]any{
+				"project_id": "p-1", "what": kind, "from_id": "alice", "to_id": "bob", "held_by": tt.heldBy, "set_by": tt.setBy, "starts_at": starts, "ends_at": starts.AddDate(0, 0, 7),
+			})))
+			var got []string
+			for _, user := range []string{"alice", "bob", "carol", "dave"} {
+				for _, n := range repo.notifsFor(user) {
+					assert.Equal(t, KindOnCallHandover, n.Kind)
+					assert.Equal(t, "p-1:"+starts.Format(time.DateOnly), n.SubjectID, "news of one week never replaces what is unread about another")
+					got = append(got, user)
+				}
+			}
+			assert.ElementsMatch(t, tt.want, got)
+		})
+	}
 }
