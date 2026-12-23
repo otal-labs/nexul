@@ -9,7 +9,7 @@ A branch deploy rule says which pushes deploy a [stack](/docs/guide/stacks-and-d
 
 ## Add a rule
 
-Open the stack's **Settings → Branch deploys** and fill in **Branch pattern** and **Docker network**. The pattern is an exact name like `main`, or a name ending in one wildcard like `feature/*`. What a rule does depends on it:
+Open the stack's **Settings → Branch deploys**, press **Add rule**, fill in **Branch pattern** and **Docker network**, and press **Save rule**. The pattern is an exact name like `main`, or a name ending in one wildcard like `feature/*`. What a rule does depends on it:
 
 - **An exact name with no name suffix** redeploys the stack itself. The rule for your default branch works this way.
 - **A wildcard** deploys a separate copy for each matching branch, a preview, and tears it down when the branch is deleted.
@@ -22,7 +22,7 @@ While a push waits, the stack's page says which commit and what it waits for, an
 Optionally, set:
 
 - **Hostname template**: `{branch}` becomes the branch as a hostname label. For a wildcard, only the part the wildcard matched counts, so `feature/dot.test` under `feature/*` with `{branch}.example.com` is served at `dot-test.example.com`. Dots, slashes and capitals become dashes and lower case, cut to 63 characters. A template needs a **Port**.
-- **Overrides**: `KEY=value` lines that replace the stack's environment values for this branch only, such as a `DATABASE_URL` pointing at a test database. Remove one and the next deploy of that branch goes back to the stack's value. A rule that redeploys the stack itself has nothing to override.
+- **Overrides**: `KEY=value` lines that replace the stack's environment values for this branch only, such as a `DATABASE_URL` pointing at a test database. Remove one and the next deploy of that branch goes back to the stack's value. A rule that redeploys the stack itself has nothing to override, so the field shows only for a pattern that makes a copy.
 
 Rules take `stacks:write` on the stack. Agents set them with `stack_update`, and read each copy's hostnames with `stack_get`.
 

@@ -41,7 +41,7 @@ Everyone finds only what they can open. A project, ticket or doc you can't open 
 
 Search keeps answering by words, and the card says **Not answering** with the reason. The web app shows the word matches as fast as with this off. The phone and agents ask for everything at once, so while the address is slow a first search there can take up to a second longer. Nexul tries again by itself, at most five minutes apart.
 
-If the card says some texts were **refused by the address**, the service would not take them. They are found by their words, and are sent again when they change or when you save the address again.
+If the card says some texts were **refused by the address**, the service would not take them, or the model made nothing of them. They are found by their words, and are sent again when they change or when you save the address again.
 
 ## Change or turn it off
 

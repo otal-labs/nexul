@@ -15,7 +15,7 @@ export const PrivateNetworkTargetsSection = () => {
     <SettingsCard
       id="private-network-targets"
       title="Private network targets"
-      description="What integration webhooks, notification destinations and git hosts may reach."
+      description="What integration webhooks, notification destinations, git hosts and outside MCP servers may reach."
       aside={data && <SettingsStatus tone={data.enabled ? "warning" : "muted"}>{data.enabled ? "On" : "Off"}</SettingsStatus>}
     >
       {isPending && <LoadingDisplay />}
