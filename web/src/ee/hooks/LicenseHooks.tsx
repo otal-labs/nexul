@@ -4,6 +4,9 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { getAuditSettingsKey } from "@/ee/hooks/AuditLogHooks";
+import { getBrandingKey, getLookKey } from "@/ee/hooks/BrandingHooks";
+import { getSamlKey, getSsoKey, getSsoPublicKey } from "@/ee/hooks/SsoHooks";
 import type { License } from "@/ee/models/License";
 import type { LiveFollower } from "@/lib/live";
 
@@ -47,7 +50,11 @@ export const useRemoveLicense = () => {
   });
 };
 
+// What each feature's own card and look read, which say whether the key unlocks it.
+const unlockedKeys = [getSsoKey, getSamlKey, getSsoPublicKey, getBrandingKey, getLookKey, getAuditSettingsKey];
+
 export const licenseFollower: LiveFollower = {
-  "instance.license_changed": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getLicenseKey] }),
+  "instance.license_changed": (_payload: unknown, { client }) =>
+    Promise.all([getLicenseKey, ...unlockedKeys].map((key) => client.invalidateQueries({ queryKey: [key] }))),
   "instance.license_auto_refresh_changed": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getLicenseKey] }),
 };

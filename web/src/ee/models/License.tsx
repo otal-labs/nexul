@@ -28,15 +28,16 @@ export const LicenseKeyFormSchema = z.object({
 
 export type LicenseKeyFormData = z.infer<typeof LicenseKeyFormSchema>;
 
-const featureLabels: Record<string, string> = { sso: "Single sign-on", branding: "Branding" };
+const featureLabels: Record<string, string> = { sso: "Single sign-on", branding: "Branding", audit: "Audit log" };
 
 const featureDescriptions: Record<string, string> = {
-  sso: "Sign in through your own OpenID Connect provider.",
+  sso: "Sign in through your own identity provider, over OpenID Connect or SAML.",
   branding: "This instance's own name, logo, accent and color theme.",
+  audit: "The record of changes kept longer, and sent to your own log store.",
 };
 
 // Where each feature's own card lives, which says whether it is on; the license row only points there.
-const featureLinks: Record<string, string> = { sso: "/settings/sign-in#single-sign-on", branding: "/settings/instance#branding" };
+const featureLinks: Record<string, string> = { sso: "/settings/sign-in#single-sign-on", branding: "/settings/instance#branding", audit: "/settings/instance#audit-log" };
 
 export const featureLink = (feature: string): string | undefined => featureLinks[feature];
 
