@@ -316,10 +316,12 @@ func (s *Service) setupMCPURL(ctx context.Context) (string, error) {
 func (s *Service) setupToken(ctx context.Context, computer Computer) (string, error) {
 	s.tokenMu.Lock()
 	defer s.tokenMu.Unlock()
-	tokens, err := s.tokenSeam()
+	// Read again under the lock: a setup of another provider may have minted, or the computer gone, since computer was read.
+	now, tokens, err := s.tokenComputer(ctx, computer.UserID, computer.ID)
 	if err != nil {
 		return "", err
 	}
+	computer = *now
 	active, err := tokens.ComputerToken(ctx, computer.UserID, computer.ID)
 	if err != nil {
 		return "", fmt.Errorf("get mcp token for computer %s: %w", computer.ID, err)
