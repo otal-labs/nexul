@@ -217,3 +217,24 @@ func TestHandler_ChangingTheProvider_TakesAPersonsOwnSession(t *testing.T) {
 		assert.Equal(t, http.StatusOK, call(token, http.MethodGet, target).Code, target)
 	}
 }
+
+// Each act that hands someone a way in to an account takes a person on their own device, and its refusal names the page
+// that does it: a single move is on the person's account, the rest under Move sign-ins.
+func TestHandler_MovingASignIn_TakesAPersonsOwnSessionAndSaysWhere(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, true)
+	routes := NewHandler(h.svc, &fakeBrowser{}).Routes()
+	for _, act := range []struct{ method, target, where string }{
+		{http.MethodPost, "/api/instance/sso/move", "Settings, Team"},
+		{http.MethodPost, "/api/instance/sso/moves", "Settings, Sign-in providers, Move sign-ins"},
+		{http.MethodPut, "/api/instance/sso/expected/u-bob", "Settings, Sign-in providers, Move sign-ins"},
+		{http.MethodDelete, "/api/instance/sso/expected/u-bob", "Settings, Sign-in providers, Move sign-ins"},
+	} {
+		ctx := identity.WithActor(t.Context(), identity.Actor{ID: "owner-1"})
+		rec := httptest.NewRecorder()
+		routes.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, act.method, act.target, strings.NewReader(`{}`)))
+		assert.Equal(t, http.StatusForbidden, rec.Code, act)
+		assert.Contains(t, rec.Body.String(), act.where, act)
+	}
+	assert.Empty(t, h.accounts.moved)
+}

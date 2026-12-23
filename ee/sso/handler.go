@@ -115,7 +115,7 @@ type moveResultJSON struct {
 
 // linkMatched moves every pair sent and answers 200 with each pair's outcome, since one that fails leaves the rest moved.
 func (h *Handler) linkMatched(w http.ResponseWriter, r *http.Request) {
-	own, ok := httpx.OwnDevice(w, r, ErrMoveOnOwnDevice)
+	own, ok := httpx.OwnDevice(w, r, ErrExpectOnOwnDevice)
 	if !ok {
 		return
 	}
@@ -144,7 +144,7 @@ func (h *Handler) linkMatched(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) expect(w http.ResponseWriter, r *http.Request) {
-	own, ok := httpx.OwnDevice(w, r, ErrMoveOnOwnDevice)
+	own, ok := httpx.OwnDevice(w, r, ErrExpectOnOwnDevice)
 	if !ok {
 		return
 	}
@@ -160,7 +160,7 @@ func (h *Handler) expect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) unexpect(w http.ResponseWriter, r *http.Request) {
-	own, ok := httpx.OwnDevice(w, r, ErrMoveOnOwnDevice)
+	own, ok := httpx.OwnDevice(w, r, ErrExpectOnOwnDevice)
 	if !ok {
 		return
 	}

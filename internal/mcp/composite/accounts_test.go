@@ -207,8 +207,8 @@ func TestAccountUpdate_RoutesEachWorkspaceToAddOrChangeAndStopsAtTheFirstFailure
 		{"taking a role from a non-member is invalid", `{"id":"bob","workspaces":[{"workspace_id":"ws-acme","remove_roles":["viewer"]}]}`, "", nil, apperrs.ErrInvalid},
 		{"removal comes after the workspaces", `{"id":"bob","remove_workspace_ids":["ws-nexul"],"workspaces":[{"workspace_id":"ws-acme","add_roles":["viewer"]}]}`, "", []string{"add ws-acme viewer", "remove ws-nexul"}, nil},
 		{"moving a sign-in is a person's, and stops the rest", `{"id":"bob","sso_from":"dup","remove_workspace_ids":["ws-nexul"]}`, "", nil, sso.ErrMoveOnOwnDevice},
-		{"so is expecting one", `{"id":"bob","expect_sign_in":"bob@example.com","remove_workspace_ids":["ws-nexul"]}`, "", nil, sso.ErrMoveOnOwnDevice},
-		{"and no longer expecting one", `{"id":"bob","expect_sign_in":""}`, "", nil, sso.ErrMoveOnOwnDevice},
+		{"so is expecting one", `{"id":"bob","expect_sign_in":"bob@example.com","remove_workspace_ids":["ws-nexul"]}`, "", nil, sso.ErrExpectOnOwnDevice},
+		{"and no longer expecting one", `{"id":"bob","expect_sign_in":""}`, "", nil, sso.ErrExpectOnOwnDevice},
 		{"a refused workspace stops the rest", `{"id":"bob","workspaces":[{"workspace_id":"ws-acme","add_roles":["viewer"]}],"remove_workspace_ids":["ws-nexul"]}`, "add ws-acme viewer", []string{"add ws-acme viewer"}, apperrs.ErrForbidden},
 	}
 	for _, tt := range tests {

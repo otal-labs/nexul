@@ -221,7 +221,7 @@ func accountUpdateSteps(a AccountStatusSetter, t Team, actor string, in accountU
 		steps = append(steps, step{field: "sso_from", run: notOverMCP(sso.ErrMoveOnOwnDevice)})
 	}
 	if in.ExpectSignIn != nil {
-		steps = append(steps, step{field: "expect_sign_in", run: notOverMCP(sso.ErrMoveOnOwnDevice)})
+		steps = append(steps, step{field: "expect_sign_in", run: notOverMCP(sso.ErrExpectOnOwnDevice)})
 	}
 	if in.Status != "" {
 		steps = append(steps, step{field: "status", run: func(ctx context.Context) error {

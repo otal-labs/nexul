@@ -21,9 +21,12 @@ const maxMovePairs = 200
 
 var errOwnerAccount = fmt.Errorf("%w: only an instance Owner moves a sign-in onto or off an instance Owner's account, or expects one for it", apperrs.ErrForbidden)
 
-// ErrMoveOnOwnDevice refuses moving a sign-in between accounts, or changing the one an account expects, to anything but a
-// person's own session: either hands someone a way in to the account.
-var ErrMoveOnOwnDevice = fmt.Errorf("%w: move a sign-in between accounts in the web app under Settings, Sign-in providers, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+// Moving a sign-in between accounts, or changing the one an account expects, hands someone a way in to that account, so
+// each is refused to anything but a person's own session, naming the page that does it.
+var (
+	ErrMoveOnOwnDevice   = fmt.Errorf("%w: move a sign-in to another account in the web app under Settings, Team, on that person's account with Move from another account, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+	ErrExpectOnOwnDevice = fmt.Errorf("%w: link matched sign-ins, or change the one an account expects, in the web app under Settings, Sign-in providers, Move sign-ins, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+)
 
 // MoveSignIn joins the two accounts a person ends up with when their first sign-in through the provider found no
 // account to match: the single sign-on moves from fromID, the account it made, onto toID, and fromID is disabled and
