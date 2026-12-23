@@ -70,9 +70,9 @@ type Job struct {
 	Container string `json:"container,omitempty"`
 	// StackSlug and Mask go with one in a container while it is live: what its runner checks the container against, and what
 	// hides the stack's env values in a command's output and in what is kept of a terminal's.
-	StackSlug   string            `json:"-"`
-	Mask        *strings.Replacer `json:"-"`
-	RequesterID string            `json:"requester_id"`
+	StackSlug   string `json:"-"`
+	Mask        Mask   `json:"-"`
+	RequesterID string `json:"requester_id"`
 	// RequesterName and RunnerName are who ran it and where, as a list shows them; set on a list only.
 	RequesterName   string     `json:"requester_name,omitempty"`
 	RunnerName      string     `json:"runner_name,omitempty"`
@@ -104,14 +104,17 @@ func (j Job) runnerKey() string {
 	return cmp.Or(j.ComputerID, j.RunnerID)
 }
 
+// Mask hides what a stack's containers hold in what is shown and kept of their output.
+type Mask interface{ Replace(text string) string }
+
 // Container is a stack's running container, as Nexul recorded it, never as a caller named it.
 type Container struct {
 	StackID   string
 	StackName string
 	// StackSlug is what the container's labels or its name must say for it to be the stack's.
 	StackSlug string
-	// Mask hides the stack's env values.
-	Mask *strings.Replacer
+	// Mask hides the stack's env values and its Nexul token.
+	Mask Mask
 	// Machine is the name of the machine it runs on.
 	Machine string
 	Name    string
