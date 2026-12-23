@@ -14,6 +14,10 @@ ON CONFLICT (stack_id) DO UPDATE SET project_id = excluded.project_id, granted_b
 -- Its tokens go with it.
 DELETE FROM stack_credentials WHERE stack_id = ?;
 
+-- name: DeleteStackCredentialsOfMember :exec
+-- A stack may do no more than whoever gave it its access, which is nothing in a workspace they left.
+DELETE FROM stack_credentials WHERE granted_by = sqlc.arg(user_id) AND project_id IN (SELECT id FROM projects WHERE workspace_id = sqlc.arg(workspace_id));
+
 -- name: DeleteStackCredentialOfMoved :exec
 -- The rights were given in the project the stack was in, by someone who may hold none in the next.
 DELETE FROM stack_credentials WHERE stack_id = sqlc.arg(stack_id) AND project_id IS NOT sqlc.narg(project_id);

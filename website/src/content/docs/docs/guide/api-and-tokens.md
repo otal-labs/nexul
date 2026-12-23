@@ -55,7 +55,7 @@ An app running as one of your stacks can file tickets, read docs or post in a ch
 
 - Every deploy puts a new token in the environment variable `NEXUL_STACK_TOKEN`, and the one before it ends when the new deploy is healthy. A deploy that fails or is cancelled ends its own token, and the containers still running keep theirs. When it had already replaced a container before it failed, that app has no working token until you deploy again. Changing a switch works at once; a stack that never had access gets its first token with its next deploy.
 - A compose service gets the variable as it gets every other: name it under `environment`, as `NEXUL_STACK_TOKEN: ${NEXUL_STACK_TOKEN}`, or use `env_file: .env`. A service that uses it is recreated by every deploy, since the value is new each time. The build never sees it.
-- The token works in the stack's own project and nowhere else, and never does more than the person who switched it on may do. If they lose a right, the app loses it; while their account is disabled or the workspace is archived, the token is refused.
+- The token works in the stack's own project and nowhere else, and never does more than the person who switched it on may do. If they lose a right, the app loses it; while their account is disabled or the workspace is archived, the token is refused; when they are removed from the workspace, the access ends, and someone else switches it on again.
 - Whoever can deploy the stack can run code that uses it, so give it no more than the app needs.
 
 | Switch | What the app may call |

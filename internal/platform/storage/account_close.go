@@ -43,3 +43,26 @@ func endWhatActsForAccount(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, 
 	}
 	return enqueueAccountEvents(ctx, tx, id, evts)
 }
+
+// endWhatActsForMember is endWhatActsForAccount for one workspace a person leaves, and ends the access to Nexul they gave
+// its stacks. Their notification destinations stay on and send nothing (ADR 0227).
+func endWhatActsForMember(ctx context.Context, q *sqlcgen.Queries, workspaceID, id string) ([]eventbus.OutboxEvent, error) {
+	var evts []eventbus.OutboxEvent
+	goals, err := q.ListGoalsWithYesOfMember(ctx, sqlcgen.ListGoalsWithYesOfMemberParams{WorkspaceID: workspaceID, PersonID: id})
+	if err != nil {
+		return nil, fmt.Errorf("list the goals %s agreed to run: %w", id, err)
+	}
+	for _, g := range goals {
+		evts = append(evts, eventbus.OutboxEvent{ID: ids.New(), Topic: plays.TopicGoalUpdated, Payload: plays.GoalChangedEvent{GoalID: g.GoalID, ProjectID: g.ProjectID, WorkspaceID: g.WorkspaceID}})
+	}
+	if err := q.DeleteGoalPiecesOfMember(ctx, sqlcgen.DeleteGoalPiecesOfMemberParams{PersonID: id, WorkspaceID: workspaceID}); err != nil {
+		return nil, fmt.Errorf("end the goal agreements of %s: %w", id, err)
+	}
+	if err := q.DeleteGoalOptInsOfMember(ctx, sqlcgen.DeleteGoalOptInsOfMemberParams{PersonID: id, WorkspaceID: workspaceID}); err != nil {
+		return nil, fmt.Errorf("end the goal opt-ins of %s: %w", id, err)
+	}
+	if err := q.DeleteStackCredentialsOfMember(ctx, sqlcgen.DeleteStackCredentialsOfMemberParams{UserID: id, WorkspaceID: workspaceID}); err != nil {
+		return nil, fmt.Errorf("end the access %s gave stacks: %w", id, err)
+	}
+	return evts, nil
+}

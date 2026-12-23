@@ -93,6 +93,21 @@ func (q *Queries) DeleteStackCredentialOfMoved(ctx context.Context, arg DeleteSt
 	return err
 }
 
+const deleteStackCredentialsOfMember = `-- name: DeleteStackCredentialsOfMember :exec
+DELETE FROM stack_credentials WHERE granted_by = ?1 AND project_id IN (SELECT id FROM projects WHERE workspace_id = ?2)
+`
+
+type DeleteStackCredentialsOfMemberParams struct {
+	UserID      string
+	WorkspaceID string
+}
+
+// A stack may do no more than whoever gave it its access, which is nothing in a workspace they left.
+func (q *Queries) DeleteStackCredentialsOfMember(ctx context.Context, arg DeleteStackCredentialsOfMemberParams) error {
+	_, err := q.db.ExecContext(ctx, deleteStackCredentialsOfMember, arg.UserID, arg.WorkspaceID)
+	return err
+}
+
 const deleteStackTokenOfDeploy = `-- name: DeleteStackTokenOfDeploy :exec
 DELETE FROM stack_tokens WHERE deploy_id = ?
 `

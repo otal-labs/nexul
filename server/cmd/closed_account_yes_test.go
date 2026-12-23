@@ -14,21 +14,33 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/plays"
+	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
 // TestClosedAccount_ItsYesesEndAndStayEnded: neither a yes to one piece nor a standing one starts anything after the
-// account that gave it was disabled, also once it is active again, whether it was disabled before or after this rule.
+// account that gave it was disabled, also once it is active again, whether it was disabled before or after this rule, nor
+// after its person was removed from the workspace and added again.
 func TestClosedAccount_ItsYesesEndAndStayEnded(t *testing.T) {
 	t.Parallel()
-	for name, disable := range map[string]func(t *testing.T, f permFixture){
-		"disabled now": func(t *testing.T, f permFixture) {
+	reactivate := func(t *testing.T, f permFixture) {
+		require.NoError(t, f.svc.authSvc.ReactivateAccount(as(uOwner), uOwner, uWriter))
+	}
+	for name, tt := range map[string]struct {
+		out, back func(t *testing.T, f permFixture)
+	}{
+		"disabled now": {func(t *testing.T, f permFixture) {
 			require.NoError(t, f.svc.authSvc.DisableAccount(as(uOwner), uOwner, uWriter))
-		},
-		"disabled before the upgrade": func(t *testing.T, f permFixture) {
+		}, reactivate},
+		"disabled before the upgrade": {func(t *testing.T, f permFixture) {
 			_, err := f.db.ExecContext(t.Context(), `UPDATE users SET account_status = 'disabled' WHERE id = ?`, uWriter)
 			require.NoError(t, err)
-		},
+		}, reactivate},
+		"removed from the workspace": {func(t *testing.T, f permFixture) {
+			require.NoError(t, f.svc.tenancySvc.RemoveMember(as(uOwner), uOwner, wsDefault, uWriter))
+		}, func(t *testing.T, f permFixture) {
+			require.NoError(t, f.store.WorkspaceMembers.AddMember(t.Context(), &tenancy.Member{UserID: uWriter, WorkspaceID: wsDefault, CreatedAt: time.Now()}))
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -56,10 +68,10 @@ func TestClosedAccount_ItsYesesEndAndStayEnded(t *testing.T) {
 			}
 			require.Equal(t, 2, due(), "both would start")
 
-			disable(t, f)
-			assert.Zero(t, due(), "while the account is disabled")
-			require.NoError(t, f.svc.authSvc.ReactivateAccount(as(uOwner), uOwner, uWriter))
-			assert.Zero(t, due(), "once it is active again")
+			tt.out(t, f)
+			assert.Zero(t, due(), "while they are out")
+			tt.back(t, f)
+			assert.Zero(t, due(), "once they are back")
 			on, err := f.store.Goals.OptedIn(ctx, uWriter, play)
 			require.NoError(t, err)
 			assert.False(t, on)
