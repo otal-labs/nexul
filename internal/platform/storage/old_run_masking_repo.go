@@ -22,14 +22,18 @@ import (
 const (
 	maskRuns    = "runs"
 	maskReplies = "replies"
+	maskLines   = "lines"
 	maskDone    = "done"
 )
 
-// maskPage is how many rows of each stage are read at once; a run's steps can take megabytes, a reply rarely does.
-var maskPage = map[string]int64{maskRuns: 10, maskReplies: 50}
+// maskPage is how many rows of each stage are read at once; a run's steps can take megabytes, a message rarely does.
+var maskPage = map[string]int64{maskRuns: 10, maskReplies: 50, maskLines: 50}
 
-// OldRunMaskingRepo hides, once, the secrets in runs and agent replies saved before Nexul masked them (ADR 0573). It
-// keeps where it is in the database, so a restart goes on from there and a finished instance never starts again.
+// maskNext is the stage after each.
+var maskNext = map[string]string{maskRuns: maskReplies, maskReplies: maskLines, maskLines: maskDone}
+
+// OldRunMaskingRepo hides, once, the secrets in runs, agent replies and Nexul's own lines about a failed run, saved before
+// Nexul masked them (ADR 0573). It keeps where it is in the database, so a restart goes on from there and a finished instance never starts again.
 type OldRunMaskingRepo struct {
 	db         *sql.DB
 	w          *Serializer
@@ -138,7 +142,7 @@ func (r *oldRunPass) batch(ctx context.Context) (done bool, err error) {
 		next.Checked++
 	}
 	if last {
-		next.AfterID, next.Stage = "", map[string]string{maskRuns: maskReplies, maskReplies: maskDone}[at.Stage]
+		next.AfterID, next.Stage = "", maskNext[at.Stage]
 	}
 	if next.Stage == maskDone {
 		next.FinishedAt = sql.NullInt64{Int64: time.Now().Unix(), Valid: true}
@@ -171,6 +175,16 @@ func (r *OldRunMaskingRepo) page(ctx context.Context, stage, after string) ([]ol
 		}
 		for _, x := range rows {
 			out = append(out, oldRow{x.ID, []string{x.Activity, x.LastError, x.CustomInstructions, x.Question}})
+		}
+		return out, nil
+	}
+	if stage == maskLines {
+		rows, err := r.q.ListOldLinesToMask(ctx, sqlcgen.ListOldLinesToMaskParams{AfterID: after, Most: maskPage[stage]})
+		if err != nil {
+			return nil, fmt.Errorf("list old lines: %w", err)
+		}
+		for _, x := range rows {
+			out = append(out, oldRow{x.ID, []string{x.Body, x.Handoffs}})
 		}
 		return out, nil
 	}

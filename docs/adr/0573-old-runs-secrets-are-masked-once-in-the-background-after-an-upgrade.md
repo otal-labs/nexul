@@ -5,8 +5,8 @@ mask it too, once, on every instance.
 
 Decision: migration 0538 only adds a one-row table, `old_run_masking`. After the start, a background pass walks the
 runs (`play_trails`: `activity`, `last_error`, `custom_instructions`, `question`) and then the agent's replies
-(`messages`: `body`, `handoffs`, where the author is the agent and the message is no note), and hides what the masker
-finds. When both are walked it ends, and never starts again on that database.
+(`messages`: `body`, `handoffs`, where the author is the agent and the message is no note), then Nexul's own lines in
+threads that repeat why a run or an Agent turn failed, and hides what the masker finds. When all are walked it ends, and never starts again on that database.
 
 - **It replaces and nothing else.** `redact.InPlace` finds what `redact.Secrets` finds, but splices each placeholder over
   its secret in the stored text. `Secrets` encodes JSON anew, which drops spacing and the first of two equal keys: fine
@@ -36,7 +36,7 @@ finds. When both are walked it ends, and never starts again on that database.
 - **Seen.** Settings → Instance → Instance version and `instance_get` (`old_run_masking`) say how far it is and what it
   hid, and the log says when it starts and ends.
 
-Left as they are, on purpose: messages people, bots and Nexul's own system lines wrote, and notes; events already
+Left as they are, on purpose: messages people and bots wrote, Nexul's other lines, and notes; events already
 published, and their deliveries; project exports and backups made before; interview answers, saved play cases, setup
 transcripts and ticket evidence. No search index holds a run or a reply, so none had to follow. The database file's free
 space can hold the old text until it is written over or compacted.
@@ -45,3 +45,7 @@ Rejected: an admin's button, since an instance nobody presses it on keeps its se
 secret cut short, which cost ordinary text; and a `run changed` event per row, which would flood what follows runs.
 
 Decided 2026-12-22.
+
+Amended 2026-12-23: the lines were added, as the stage `lines` of migration 0576, which sends an instance that had already
+finished back for them once. They are found by how each such line begins, since another line of Nexul's can hold what a
+person wrote, such as a call's name. The masker and its limits are the same.

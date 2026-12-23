@@ -47,6 +47,10 @@ func (r redactedConversations) PostSystemMessage(ctx context.Context, conversati
 	return r.Conversations.PostSystemMessage(ctx, conversationID, viaUserID, redact.Tokens(body))
 }
 
+func (r redactedConversations) FailAsk(ctx context.Context, askID, reason string) error {
+	return r.Conversations.FailAsk(ctx, askID, redact.Tokens(reason))
+}
+
 func (r redactedConversations) PostUserMessage(ctx context.Context, conversationID, userID, body string) error {
 	return r.Conversations.PostUserMessage(ctx, conversationID, userID, redact.Tokens(body))
 }

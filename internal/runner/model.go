@@ -201,7 +201,7 @@ type UpgradeStatus struct {
 	OldRunMasking *OldRunMasking `json:"old_run_masking,omitempty"`
 }
 
-// OldRunMasking is how far the one pass that hides secrets in old runs and agent replies has come (ADR 0573).
+// OldRunMasking is how far the one pass that hides secrets in old runs, agent replies and Nexul's own lines about a failed run has come (ADR 0573).
 type OldRunMasking struct {
 	Done          bool `json:"done"`
 	RowsChecked   int  `json:"rows_checked"`

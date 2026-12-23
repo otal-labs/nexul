@@ -49,6 +49,18 @@ var oldRunRows = []struct{ table, id, column, was, want string }{
 	{"messages", "m-04-person", "body", "a person typed KEY", ""},
 	{"messages", "m-05-system", "body", "a system line with KEY", ""},
 	{"messages", "m-06-note", "body", "an agent's note with KEY", ""},
+	{"messages", "m-07-person", "body", "Run failed: a person quoted KEY", ""},
+
+	{"messages", "s-01-run", "body", "Run failed: clone failed: https://alice:KEY@example.com/acme/web.git", "Run failed: clone failed: https://alice:[masked secret]@example.com/acme/web.git"},
+	{"messages", "s-02-turn", "body", "Agent turn failed: exit 1\nAPI_TOKEN=KEY\nPORT=8080", "Agent turn failed: exit 1\nAPI_TOKEN=[masked secret]\nPORT=8080"},
+	{"messages", "s-03-opening", "body", "Agent turn failed to steer: KEY refused", "Agent turn failed to steer: [masked secret] refused"},
+	{"messages", "s-04-start", "body", "@Agent couldn't start: bad key KEY", "@Agent couldn't start: bad key [masked secret]"},
+	{"messages", "s-05-ask", "body", "The Agent could not answer the agent's question above: KEY refused. Ask again once that is fixed.",
+		"The Agent could not answer the agent's question above: [masked secret] refused. Ask again once that is fixed."},
+	{"messages", "s-06-steer", "body", "The steer from alice did not reach the run: KEY refused.", "The steer from alice did not reach the run: [masked secret] refused."},
+	{"messages", "s-07-gone", "body", "This run's thread is gone from T3 Code, and the play didn't start again: KEY refused", "This run's thread is gone from T3 Code, and the play didn't start again: [masked secret] refused"},
+	{"messages", "s-08-plain", "body", "Run failed: the password field, a token budget of 200000 and password=password", ""},
+	{"messages", "s-09-call", "body", "alice named the call KEY", ""},
 }
 
 func oldRunText(s string) string { return strings.ReplaceAll(s, "KEY", oldKey) }
@@ -64,13 +76,16 @@ func oldRunInstance(t *testing.T) (*Store, *sql.DB) {
 	exec(`INSERT INTO users (id, login, created_at, updated_at) VALUES ('u-alice', 'alice', 1, 1);
 INSERT INTO conversations (id, workspace_id, kind, name, created_by, created_at, updated_at) VALUES ('c-1', 'workspace-default', 'channel', 'eng', 'u-alice', 1, 1);
 INSERT INTO attachments (id, conversation_id, name, content_type, size, data, created_at) VALUES ('a-1', 'c-1', 'n.md', 'text/markdown', 1, 'x', 1)`)
-	kinds := map[string]string{"m-04-person": "user", "m-05-system": "system"}
+	kinds := map[string]string{"m-04-person": "user", "m-05-system": "system", "m-07-person": "user"}
 	for _, r := range oldRunRows {
 		if r.table == "play_trails" {
 			exec(`INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, starter_id, via, state, started_at) VALUES (?, 'workspace-default', 'p', 'P', 'ticket', 't', 'pr', 'u', 'web', 'done', 1)`, r.id)
 		}
 		if r.table == "messages" {
 			kind, note := "agent", sql.NullString{String: "a-1", Valid: r.id == "m-06-note"}
+			if strings.HasPrefix(r.id, "s-") {
+				kind = "system"
+			}
 			if kinds[r.id] != "" {
 				kind = kinds[r.id]
 			}
@@ -117,7 +132,7 @@ func assertOldRowsMasked(t *testing.T, db *sql.DB) {
 		}
 		assert.Equal(t, want, got, r.id)
 	}
-	assert.Equal(t, 6, count(t, db, `SELECT COUNT(*) FROM messages WHERE updated_at = 7 AND edited_at IS NULL`), "no message reads as edited")
+	assert.Equal(t, 16, count(t, db, `SELECT COUNT(*) FROM messages WHERE updated_at = 7 AND edited_at IS NULL`), "no message reads as edited")
 	assert.Equal(t, 8, count(t, db, `SELECT COUNT(*) FROM play_trails WHERE question IS NULL`), "a run that asked nothing still asked nothing")
 	assert.Zero(t, count(t, db, `SELECT COUNT(*) FROM outbox`), "nobody is told")
 }
@@ -128,7 +143,7 @@ func TestOldRunMasking_KilledAnywhere(t *testing.T) {
 	s, db := oldRunInstance(t)
 	ctx := t.Context()
 	was := maskPage
-	maskPage = map[string]int64{maskRuns: 2, maskReplies: 2}
+	maskPage = map[string]int64{maskRuns: 2, maskReplies: 2, maskLines: 2}
 	t.Cleanup(func() { maskPage = was })
 
 	rows, err := s.OldRunMasking.page(ctx, maskRuns, "")
@@ -150,7 +165,7 @@ func TestOldRunMasking_KilledAnywhere(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, st.Done)
 	assert.NotNil(t, st.FinishedAt)
-	assert.Equal(t, []int{12, 8, 8}, []int{st.RowsChecked, st.RowsChanged, st.SecretsMasked})
+	assert.Equal(t, []int{20, 15, 15}, []int{st.RowsChecked, st.RowsChanged, st.SecretsMasked})
 
 	_, err = db.Exec(`UPDATE messages SET body = ? WHERE id = 'm-03-plain'`, oldRunText("KEY"))
 	require.NoError(t, err)
@@ -168,6 +183,53 @@ func TestOldRunMasking_KilledAnywhere(t *testing.T) {
 	assert.Equal(t, st.RowsChanged, again.RowsChanged, "a second pass over the same rows changes none")
 }
 
+// TestOldRunMasking_AFinishedInstanceDoesItsLinesOnce: a server that had finished before lines were walked takes them up, and
+// only them, adds to what it counted, and then is done for good; one that never had a run is started for its lines alone.
+func TestOldRunMasking_AFinishedInstanceDoesItsLinesOnce(t *testing.T) {
+	for name, had := range map[string]string{
+		"finished":   `INSERT INTO old_run_masking (id, stage, rows_checked, rows_changed, secrets_masked, started_at, finished_at) VALUES (1, 'done', 12, 8, 9, 5, 6)`,
+		"never made": `DELETE FROM old_run_masking`,
+		"on replies": `INSERT INTO old_run_masking (id, stage, after_id, rows_checked, started_at) VALUES (1, 'replies', 'm-02', 10, 5)`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := migrateBefore(t, "0576")
+			for _, q := range []string{
+				`INSERT INTO users (id, login, created_at, updated_at) VALUES ('u-alice', 'alice', 1, 1)`,
+				`INSERT INTO conversations (id, workspace_id, kind, name, created_by, created_at, updated_at) VALUES ('c-1', 'workspace-default', 'channel', 'eng', 'u-alice', 1, 1)`, had,
+				oldRunText(`INSERT INTO messages (id, conversation_id, author_id, author_kind, body, created_at, updated_at) VALUES
+('m-01', 'c-1', 'u', 'agent', 'KEY', 1, 1), ('m-03', 'c-1', 'u', 'system', 'Run failed: KEY', 1, 1), ('m-04', 'c-1', 'u', 'user', 'Run failed: KEY', 1, 1)`),
+			} {
+				_, err := db.Exec(q)
+				require.NoError(t, err)
+			}
+			body := func(id string) (text string) {
+				require.NoError(t, db.QueryRow(`SELECT body FROM messages WHERE id = ?`, id).Scan(&text))
+				return text
+			}
+			require.NoError(t, Migrate(db))
+			s := New(db, testEncKey)
+			before, err := s.OldRunMasking.Status(t.Context())
+			require.NoError(t, err)
+			assert.False(t, before.Done)
+			assert.Nil(t, before.FinishedAt)
+			s.OldRunMasking.Run(t.Context(), 0, slog.New(slog.DiscardHandler))
+			assert.Equal(t, "Run failed: [masked secret]", body("m-03"))
+			assert.Equal(t, oldRunText("KEY"), body("m-01"), "a row it had passed is not walked again")
+			assert.Equal(t, oldRunText("Run failed: KEY"), body("m-04"))
+			st, err := s.OldRunMasking.Status(t.Context())
+			require.NoError(t, err)
+			assert.True(t, st.Done)
+			assert.Equal(t, []int{before.RowsChecked + 1, before.RowsChanged + 1, before.SecretsMasked + 1}, []int{st.RowsChecked, st.RowsChanged, st.SecretsMasked})
+
+			_, err = db.Exec(oldRunText(`UPDATE messages SET body = 'Run failed: KEY' WHERE id = 'm-03'`))
+			require.NoError(t, err)
+			require.NoError(t, Migrate(db), "a second start")
+			New(db, testEncKey).OldRunMasking.Run(t.Context(), 0, slog.New(slog.DiscardHandler))
+			assert.Equal(t, oldRunText("Run failed: KEY"), body("m-03"), "once")
+		})
+	}
+}
+
 // TestOldRunMasking_ARowSavedMeanwhileKeepsItsNewText: a run still going saves a step between the read and the write.
 func TestOldRunMasking_ARowSavedMeanwhileKeepsItsNewText(t *testing.T) {
 	s, db := oldRunInstance(t)
@@ -175,6 +237,7 @@ func TestOldRunMasking_ARowSavedMeanwhileKeepsItsNewText(t *testing.T) {
 	for _, c := range []struct{ stage, update, read string }{
 		{maskRuns, `UPDATE play_trails SET activity = '["a newer step"]' WHERE id = 't-01-steps'`, `SELECT activity FROM play_trails WHERE id = 't-01-steps'`},
 		{maskReplies, `UPDATE messages SET body = '["a newer step"]' WHERE id = 'm-01-reply'`, `SELECT body FROM messages WHERE id = 'm-01-reply'`},
+		{maskLines, `UPDATE messages SET body = '["a newer step"]' WHERE id = 's-01-run'`, `SELECT body FROM messages WHERE id = 's-01-run'`},
 	} {
 		rows, err := s.OldRunMasking.page(ctx, c.stage, "")
 		require.NoError(t, err)
@@ -201,7 +264,7 @@ func TestOldRunMasking_ARowThatCannotBeWrittenIsLeft(t *testing.T) {
 	finishOldRuns(t, oldRunPassOf(t, s))
 	st, err := s.OldRunMasking.Status(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, []int{12, 7, 1}, []int{st.RowsChecked, st.RowsChanged, st.RowsSkipped})
+	assert.Equal(t, []int{20, 14, 1}, []int{st.RowsChecked, st.RowsChanged, st.RowsSkipped})
 }
 
 // storeSecrets stores one value in each column the pass opens, beside one an ordinary text can hold too. A random one is

@@ -325,10 +325,10 @@ describe("InstanceVersionSection", () => {
     const masking = { done: false, rows_checked: 1204, rows_changed: 2, secrets_masked: 3, rows_skipped: 0, started_at: new Date().toISOString(), finished_at: null as string | null };
     mocks.get.mockResolvedValue({ data: { ...upgrading("started").data, upgrade: null, old_run_masking: masking } });
     const client = renderSection();
-    expect(await screen.findByText("Hiding secrets in old runs · 1,204 old runs and replies checked so far")).toBeInTheDocument();
+    expect(await screen.findByText("Hiding secrets in old runs · 1,204 old runs and messages checked so far")).toBeInTheDocument();
 
     const ended = { ...masking, done: true, rows_skipped: 1, finished_at: new Date().toISOString() };
     client.setQueryData(["instanceUpgrade"], { ...upgrading("started").data, upgrade: null, old_run_masking: ended });
-    expect(await screen.findByText(/^3 secrets hidden in 2 of 1,204 old runs and replies · 1 left as they were · /)).toBeInTheDocument();
+    expect(await screen.findByText(/^3 secrets hidden in 2 of 1,204 old runs and messages · 1 left as they were · /)).toBeInTheDocument();
   });
 });

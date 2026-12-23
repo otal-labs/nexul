@@ -135,6 +135,10 @@ Snapshot files are named `nexul-<version>-<time>.db`. The version is the release
 
 What changes for people and integrations when you upgrade, newest first. Each change applies as soon as the new server starts.
 
+### From v0.3.125-beta or earlier
+
+- **Secrets in Nexul's own lines are blacked out too, and it can't be undone.** A line that says why a run or an agent turn failed, such as "Run failed: …", can repeat a key. Those saved before are masked once, in the background, starting a minute after the new server does, by the same rules as [old runs](/docs/guide/secrets-in-trails/#runs-saved-before-masking). **Settings → Instance → Instance version** shows it working again for a moment, even if it had finished. What people wrote isn't touched, and older backups still hold the old text.
+
 ### From v0.3.124-beta or earlier
 
 - **The files table is rebuilt.** The first start copies every uploaded file once inside the database, so that listing a ticket's files no longer reads their bytes. No file changes. It needs free disk for twice what your files hold, beside the usual copy of the database, and Nexul isn't available while it runs: 365 MB of files in a 1.4 GB database took 3 seconds, 1.3 GB took half a minute, and a slow disk takes longer. Afterwards the database file is larger by what the files hold, and later writes use that space. The same start gives it back when it is a quarter of the file and the disk has room. The release before can't read the new table: going back means [restoring the snapshot](#restoring-a-database-snapshot).

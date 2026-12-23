@@ -23,11 +23,14 @@ func TestRedactedConversations_EverySavedMessageHidesTheToken(t *testing.T) {
 	require.NoError(t, convs.PostUserMessage(ctx, "conv-1", "u1", "use "+token))
 	require.NoError(t, convs.PostHarnessMessage(ctx, "conv-1", "u1", "typed "+token, "T3", "item-1", time.Time{}))
 
+	require.NoError(t, convs.FailAsk(ctx, "ask-1", "refused "+token))
+
 	replies, systemPosts := inner.snapshot()
 	assert.Equal(t, "Connected with "+redact.Placeholder, replies[0].body)
 	assert.Equal(t, "Agent turn failed: "+redact.Placeholder, systemPosts[0].body)
 	assert.Equal(t, "use "+redact.Placeholder, inner.userPosts[0].body)
 	assert.Equal(t, "typed "+redact.Placeholder, inner.relayed[0].body)
+	assert.Equal(t, []string{"ask-1: refused " + redact.Placeholder}, inner.failedAsks)
 }
 
 func TestNewService_LiveFramesLeaveRedacted(t *testing.T) {
