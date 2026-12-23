@@ -2704,18 +2704,17 @@ type TrailMemoryRead struct {
 }
 
 type User struct {
-	ID                string
-	Login             string
-	Name              string
-	AvatarUrl         string
-	FirstLoginDone    int64
-	DisplayName       sql.NullString
-	AvatarOverrideUrl sql.NullString
-	AccountStatus     string
-	CreatedAt         int64
-	UpdatedAt         int64
-	Timezone          string
-	LastSignedInAt    sql.NullInt64
+	ID             string
+	Login          string
+	Name           string
+	AvatarUrl      string
+	FirstLoginDone int64
+	DisplayName    sql.NullString
+	AccountStatus  string
+	CreatedAt      int64
+	UpdatedAt      int64
+	Timezone       string
+	LastSignedInAt sql.NullInt64
 }
 
 type UserIdentity struct {
@@ -2737,6 +2736,11 @@ type UserPasskey struct {
 	Credential string
 	CreatedAt  int64
 	LastUsedAt sql.NullInt64
+}
+
+type UserPicture struct {
+	UserID  string
+	Picture string
 }
 
 type VisualBaseline struct {

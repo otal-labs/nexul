@@ -43,14 +43,19 @@ func Migrate(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	return applyPending(db, pending, func(int, int) {})
+	return applyPending(db, pending, func(int, int, string) {})
 }
 
 // MigrateWithBackup refuses to run against a schema newer than this binary (see checkNotNewer), then — only when
 // a migration is actually pending — snapshots db into dir before applying anything, keeping the newest 5
 // snapshots, and returns how many it applied. An upgrade cut short is finished from the snapshot it already took.
-// progress, when set, hears (0, pending) before the snapshot and the count applied after each migration.
-func MigrateWithBackup(db *sql.DB, dir, version string, progress func(done, total int)) (int, error) {
+// progress, when set, hears (0, pending) before the snapshot, the count applied after each migration, and before one that
+// takes longer than the others what it moves.
+func MigrateWithBackup(db *sql.DB, dir, version string, progress func(done, total int, moves string)) (int, error) {
+	return migrateWithBackup(db, dir, version, progress, osfile.Free)
+}
+
+func migrateWithBackup(db *sql.DB, dir, version string, progress func(done, total int, moves string), free func(string) (int64, error)) (int, error) {
 	if err := ensureMigrationsTable(db); err != nil {
 		return 0, err
 	}
@@ -70,9 +75,15 @@ func MigrateWithBackup(db *sql.DB, dir, version string, progress func(done, tota
 		return 0, nil
 	}
 	if progress == nil {
-		progress = func(int, int) {}
+		progress = func(int, int, string) {}
 	}
-	progress(0, len(pending))
+	if err := removeUnfinishedSnapshots(dir); err != nil {
+		return 0, err
+	}
+	if err := checkUpgradeRoom(db, dir, pending, free); err != nil {
+		return 0, err
+	}
+	progress(0, len(pending), "")
 	snapshot, err := snapshotBeforeUpgrade(db, dir, version)
 	if err != nil {
 		return 0, err
@@ -81,6 +92,44 @@ func MigrateWithBackup(db *sql.DB, dir, version string, progress func(done, tota
 		return 0, fmt.Errorf("%w; the database as it was before the upgrade is %s: restore it and run the release you ran before", err, snapshot)
 	}
 	return len(pending), clearUpgradeMarker(dir)
+}
+
+// removeUnfinishedSnapshots clears what starts killed mid-snapshot left: each is as large as the database, under a stamp
+// nothing else prunes, and would count as disk the next start doesn't have.
+func removeUnfinishedSnapshots(dir string) error {
+	unfinished, err := filepath.Glob(filepath.Join(dir, backupPrefix+"*.db.tmp"))
+	if err != nil {
+		return fmt.Errorf("list unfinished snapshots: %w", err)
+	}
+	for _, path := range unfinished {
+		if err := os.Remove(path); err != nil {
+			return fmt.Errorf("remove an unfinished snapshot: %w", err)
+		}
+	}
+	return nil
+}
+
+// checkUpgradeRoom is checkBulkRoom for a start, with what to do about it: the release from before still opens a database
+// no migration has touched, and one an earlier start got halfway only goes on.
+func checkUpgradeRoom(db *sql.DB, dir string, pending []string, free func(string) (int64, error)) error {
+	applied, err := appliedCount(db)
+	if err != nil {
+		return err
+	}
+	if interruptedUpgradeSnapshot(dir, applied) != "" {
+		if err := checkBulkRoom(db, pending, 0, free); err != nil {
+			return fmt.Errorf("%w. An earlier start got part of the way; free some space and start the server again to finish", err)
+		}
+		return nil
+	}
+	snapshot, err := snapshotRoom(db, dir)
+	if err != nil {
+		return err
+	}
+	if err := checkBulkRoom(db, pending, snapshot, free); err != nil {
+		return fmt.Errorf("%w. Nothing was changed: free some space and start the server again, or run the release you ran before", err)
+	}
+	return nil
 }
 
 // upgradeMarker names the snapshot an upgrade started from and how many migrations it held, until the upgrade ends.
@@ -101,20 +150,9 @@ func clearUpgradeMarker(dir string) error {
 // snapshotBeforeUpgrade returns the snapshot to go back to. A start that finishes an upgrade a kill or a failed
 // migration cut short keeps the first one: a second would hold a database no release can open, and name itself newest.
 func snapshotBeforeUpgrade(db *sql.DB, dir, version string) (string, error) {
-	var applied int
-	// hand-written: schema_migrations is created outside the migrations sqlc reads, so it has no generated query
-	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&applied); err != nil {
-		return "", fmt.Errorf("count applied migrations: %w", err)
-	}
-	// A start killed mid-snapshot leaves a file as large as the database under an older stamp; nothing else prunes it.
-	unfinished, err := filepath.Glob(filepath.Join(dir, backupPrefix+"*.db.tmp"))
+	applied, err := appliedCount(db)
 	if err != nil {
-		return "", fmt.Errorf("list unfinished snapshots: %w", err)
-	}
-	for _, path := range unfinished {
-		if err := os.Remove(path); err != nil {
-			return "", fmt.Errorf("remove an unfinished snapshot: %w", err)
-		}
+		return "", err
 	}
 	if started := interruptedUpgradeSnapshot(dir, applied); started != "" {
 		return started, nil
@@ -131,6 +169,14 @@ func snapshotBeforeUpgrade(db *sql.DB, dir, version string) (string, error) {
 		return "", fmt.Errorf("write the upgrade marker: %w", err)
 	}
 	return snapshot, syncDir(dir)
+}
+
+func appliedCount(db *sql.DB) (n int, err error) {
+	// hand-written: schema_migrations is created outside the migrations sqlc reads, so it has no generated query
+	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count applied migrations: %w", err)
+	}
+	return n, nil
 }
 
 // interruptedUpgradeSnapshot is the snapshot of an upgrade still under way, or "" when there is none: the marker's
@@ -174,16 +220,29 @@ func Pending(db *sql.DB) ([]string, error) {
 	return pending, nil
 }
 
-func applyPending(db *sql.DB, pending []string, progress func(done, total int)) error {
+func applyPending(db *sql.DB, pending []string, progress func(done, total int, moves string)) error {
 	for i, version := range pending {
 		script, err := migrationFS.ReadFile("migrations/" + version + ".sql")
 		if err != nil {
 			return fmt.Errorf("read migration %s: %w", version, err)
 		}
+		bytes, err := moving(db, version)
+		if err != nil {
+			return err
+		}
+		if bytes >= bulkSlow {
+			moves := fmt.Sprintf("%d MB of %s", mb(bytes), bulkMoves[version].what)
+			slog.Info("a migration moves much of the database and takes longer than the others", "migration", version, "moves", moves)
+			progress(i, len(pending), moves)
+		}
+		at := time.Now()
 		if err := applyMigration(db, version, string(script)); err != nil {
 			return fmt.Errorf("apply migration %s: %w", version, err)
 		}
-		progress(i+1, len(pending))
+		if bytes >= bulkSlow {
+			slog.Info("the migration is done", "migration", version, "took", time.Since(at).Round(time.Millisecond).String())
+		}
+		progress(i+1, len(pending), "")
 	}
 	return nil
 }

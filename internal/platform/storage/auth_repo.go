@@ -379,18 +379,26 @@ func (r *UsersRepo) MarkFirstLoginDone(ctx context.Context, id string) error {
 	})
 }
 
-// SetProfileOverride sets the manual profile columns, separate from the GitHub sync; nil clears back to SQL NULL.
+// SetProfileOverride sets the manual name and picture, separate from the GitHub sync; nil clears back to none.
 func (r *UsersRepo) SetProfileOverride(ctx context.Context, id string, displayName, avatarOverrideURL *string, events ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).SetProfileOverride(ctx, sqlcgen.SetProfileOverrideParams{
-			DisplayName: nullStringPtr(displayName), AvatarOverrideUrl: nullStringPtr(avatarOverrideURL),
-			UpdatedAt: time.Now().Unix(), ID: id,
-		})
+		q := r.q.WithTx(tx)
+		n, err := q.SetDisplayName(ctx, sqlcgen.SetDisplayNameParams{DisplayName: nullStringPtr(displayName), UpdatedAt: time.Now().Unix(), ID: id})
 		if err := affectedOne(n, err, "set profile override %s", id); err != nil {
 			return err
 		}
+		if err := setPicture(ctx, q, id, avatarOverrideURL); err != nil {
+			return fmt.Errorf("set picture of %s: %w", id, err)
+		}
 		return enqueueAccountEvents(ctx, tx, id, events)
 	})
+}
+
+func setPicture(ctx context.Context, q *sqlcgen.Queries, id string, picture *string) error {
+	if picture == nil {
+		return q.DeleteUserPicture(ctx, id)
+	}
+	return q.SetUserPicture(ctx, sqlcgen.SetUserPictureParams{UserID: id, Picture: *picture})
 }
 
 // SetDisplayName sets the manual name alone, so the picture an upload stores at the same moment stays.

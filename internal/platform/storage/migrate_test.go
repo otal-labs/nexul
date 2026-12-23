@@ -103,7 +103,7 @@ func TestMigrateWithBackup_ReportsEachMigrationApplied(t *testing.T) {
 	db := migrateBefore(t, versions[len(versions)-3])
 	var heard [][2]int
 
-	applied, err := MigrateWithBackup(db, t.TempDir(), "v0.2.0", func(done, total int) { heard = append(heard, [2]int{done, total}) })
+	applied, err := MigrateWithBackup(db, t.TempDir(), "v0.2.0", func(done, total int, _ string) { heard = append(heard, [2]int{done, total}) })
 
 	require.NoError(t, err)
 	assert.Equal(t, [][2]int{{0, 3}, {1, 3}, {2, 3}, {3, 3}}, heard)

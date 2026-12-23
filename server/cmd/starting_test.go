@@ -13,7 +13,7 @@ import (
 func TestStartGate_BeforeTheRoutes_ABrowserGetsTheProgressPage(t *testing.T) {
 	t.Parallel()
 	gate := newStartGate("v0.4.0")
-	gate.migrating(12, 71)
+	gate.migrating(12, 71, "")
 	req := httptest.NewRequest(http.MethodGet, "/tickets/NEXUL-1", nil)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml")
 	rec := httptest.NewRecorder()
@@ -24,6 +24,17 @@ func TestStartGate_BeforeTheRoutes_ABrowserGetsTheProgressPage(t *testing.T) {
 	assert.Equal(t, "2", rec.Header().Get("Retry-After"))
 	assert.Contains(t, rec.Body.String(), "Updating the database: 12 of 71 changes")
 	assert.Contains(t, rec.Body.String(), "v0.4.0")
+}
+
+func TestStartGate_AChangeThatMovesMuch_IsNamedWithItsSize(t *testing.T) {
+	t.Parallel()
+	gate := newStartGate("v0.4.0")
+	gate.migrating(1, 3, "375 MB of files")
+	assert.Equal(t, "Updating the database: 1 of 3 changes. Moving 375 MB of files, which can take a few minutes", gate.now().Step)
+	gate.migrating(0, 3, "375 MB of files")
+	assert.Contains(t, gate.now().Step, "375 MB of files", "the first change is no copy of the database")
+	gate.migrating(2, 3, "")
+	assert.Equal(t, "Updating the database: 2 of 3 changes", gate.now().Step)
 }
 
 func TestStartPage_BusyBar_GivesWayToReducedMotionAndSlidesOnTransform(t *testing.T) {
@@ -45,7 +56,7 @@ func TestStartPage_BusyBar_GivesWayToReducedMotionAndSlidesOnTransform(t *testin
 func TestStartGate_BeforeTheRoutes_AnAPICallGetsTheStepAsJSON(t *testing.T) {
 	t.Parallel()
 	gate := newStartGate("v0.4.0")
-	gate.migrating(0, 71)
+	gate.migrating(0, 71, "")
 	req := httptest.NewRequest(http.MethodGet, "/api/starting", nil)
 	req.Header.Set("Accept", "text/html") // a page polling its own progress still gets JSON under /api
 	rec := httptest.NewRecorder()

@@ -6,7 +6,7 @@ GET /api/attachments 0 2 # answers the ticket's files; reads the ticket's labels
 GET /api/attachments/{id} 0 1 # reads the ticket's labels without answering them
 GET /api/attachments/{id}/trace answers 400 # the file is no Playwright trace
 GET /api/auth/access-review 0 1 # answers every access token
-GET /api/auth/accounts 0 2 # answers every account
+GET /api/auth/accounts 1 3 # answers every account, and reads each uploaded picture once to name its version
 GET /api/auth/members 0 1 # answers the allowlist
 GET /api/auth/oauth/authorize answers 400 # no OAuth client asked
 GET /api/auth/passkeys 0 1 # answers the person's passkeys
@@ -85,7 +85,6 @@ GET /api/pairing/projects/{id} 0 3 # answers the caller's checkouts of the proje
 GET /api/pairing/projects/{id}/placement 2 5 # reads the caller's computers, the caller's checkouts of the project and the project's repositories without answering them; two statements per checkout
 GET /api/pairing/resolve 2 5 # reads the caller's computers, the caller's checkouts of the project and the project's repositories without answering them; two statements per checkout
 GET /api/pairing/sessions 0 1 # answers the caller's computers
-GET /api/people/{userID}/avatar answers 404 # no picture uploaded
 GET /api/permissions/users 0 2 # answers every account
 GET /api/plays/attempts 0 3 # answers one ticket's newest presses, a fixed number, each with its queued items and runs
 GET /api/plays/cases 0 2 # reads the workspace's projects to find the ones the caller sees

@@ -130,6 +130,15 @@ func (q *Queries) DeleteIdentity(ctx context.Context, arg DeleteIdentityParams) 
 	return result.RowsAffected()
 }
 
+const deleteUserPicture = `-- name: DeleteUserPicture :exec
+DELETE FROM user_pictures WHERE user_id = ?
+`
+
+func (q *Queries) DeleteUserPicture(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, deleteUserPicture, userID)
+	return err
+}
+
 const endAccountInvitations = `-- name: EndAccountInvitations :exec
 UPDATE invitations SET expires_at = ?1
 WHERE invited_by = ?2 AND redeemed_at IS NULL AND expires_at > ?1
@@ -184,7 +193,7 @@ func (q *Queries) GetSettings(ctx context.Context) (InstanceSetting, error) {
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, login, name, avatar_url, first_login_done, display_name, CAST(COALESCE(octet_length(avatar_override_url), -1) AS INTEGER) AS picture_bytes, account_status, created_at, updated_at, timezone FROM users WHERE id = ?
+SELECT id, login, name, avatar_url, first_login_done, display_name, CAST(COALESCE((SELECT octet_length(p.picture) FROM user_pictures p WHERE p.user_id = users.id), -1) AS INTEGER) AS picture_bytes, account_status, created_at, updated_at, timezone FROM users WHERE id = ?
 `
 
 type GetUserByIDRow struct {
@@ -221,7 +230,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id string) (GetUserByIDRow, e
 }
 
 const getUserByIdentity = `-- name: GetUserByIdentity :one
-SELECT u.id, u.login, u.name, u.avatar_url, u.first_login_done, u.display_name, CAST(COALESCE(octet_length(u.avatar_override_url), -1) AS INTEGER) AS picture_bytes, u.account_status, u.created_at, u.updated_at, u.timezone FROM users u JOIN user_identities i ON i.user_id = u.id
+SELECT u.id, u.login, u.name, u.avatar_url, u.first_login_done, u.display_name, CAST(COALESCE((SELECT octet_length(p.picture) FROM user_pictures p WHERE p.user_id = u.id), -1) AS INTEGER) AS picture_bytes, u.account_status, u.created_at, u.updated_at, u.timezone FROM users u JOIN user_identities i ON i.user_id = u.id
 WHERE i.provider = ? AND i.provider_user_id = ?
 `
 
@@ -244,7 +253,7 @@ type GetUserByIdentityRow struct {
 	Timezone       string
 }
 
-// A person's row is read without their uploaded picture, which runs to megabytes: picture_bytes says whether there is one.
+// A person is read without their uploaded picture, which runs to megabytes: picture_bytes says whether there is one.
 func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityParams) (GetUserByIdentityRow, error) {
 	row := q.db.QueryRowContext(ctx, getUserByIdentity, arg.Provider, arg.ProviderUserID)
 	var i GetUserByIdentityRow
@@ -265,7 +274,7 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 }
 
 const getUserByLogin = `-- name: GetUserByLogin :one
-SELECT id, login, name, avatar_url, first_login_done, display_name, CAST(COALESCE(octet_length(avatar_override_url), -1) AS INTEGER) AS picture_bytes, account_status, created_at, updated_at, timezone FROM users WHERE lower(login) = lower(?)
+SELECT id, login, name, avatar_url, first_login_done, display_name, CAST(COALESCE((SELECT octet_length(p.picture) FROM user_pictures p WHERE p.user_id = users.id), -1) AS INTEGER) AS picture_bytes, account_status, created_at, updated_at, timezone FROM users WHERE lower(login) = lower(?)
 `
 
 type GetUserByLoginRow struct {
@@ -318,14 +327,14 @@ func (q *Queries) GetUserIDByIdentityLogin(ctx context.Context, arg GetUserIDByI
 }
 
 const getUserPicture = `-- name: GetUserPicture :one
-SELECT avatar_override_url FROM users WHERE id = ?
+SELECT p.picture FROM users u LEFT JOIN user_pictures p ON p.user_id = u.id WHERE u.id = ?
 `
 
 func (q *Queries) GetUserPicture(ctx context.Context, id string) (sql.NullString, error) {
 	row := q.db.QueryRowContext(ctx, getUserPicture, id)
-	var avatar_override_url sql.NullString
-	err := row.Scan(&avatar_override_url)
-	return avatar_override_url, err
+	var picture sql.NullString
+	err := row.Scan(&picture)
+	return picture, err
 }
 
 const insertIdentity = `-- name: InsertIdentity :exec
@@ -550,7 +559,7 @@ func (q *Queries) ListIdentityProviders(ctx context.Context) ([]ListIdentityProv
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, login, name, avatar_url, first_login_done, display_name, CAST(COALESCE(octet_length(avatar_override_url), -1) AS INTEGER) AS picture_bytes, account_status, created_at, updated_at, timezone FROM users ORDER BY login
+SELECT id, login, name, avatar_url, first_login_done, display_name, CAST(COALESCE((SELECT octet_length(p.picture) FROM user_pictures p WHERE p.user_id = users.id), -1) AS INTEGER) AS picture_bytes, account_status, created_at, updated_at, timezone FROM users ORDER BY login
 `
 
 type ListUsersRow struct {
@@ -603,7 +612,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]ListUsersRow, error) {
 }
 
 const listUsersByIDs = `-- name: ListUsersByIDs :many
-SELECT id, login, name, avatar_url, first_login_done, display_name, CAST(COALESCE(octet_length(avatar_override_url), -1) AS INTEGER) AS picture_bytes, account_status, created_at, updated_at, timezone FROM users WHERE id IN (SELECT value FROM json_each(?1))
+SELECT id, login, name, avatar_url, first_login_done, display_name, CAST(COALESCE((SELECT octet_length(p.picture) FROM user_pictures p WHERE p.user_id = users.id), -1) AS INTEGER) AS picture_bytes, account_status, created_at, updated_at, timezone FROM users WHERE id IN (SELECT value FROM json_each(?1))
 `
 
 type ListUsersByIDsRow struct {
@@ -778,30 +787,6 @@ func (q *Queries) SetInstanceURL(ctx context.Context, arg SetInstanceURLParams) 
 	return result.RowsAffected()
 }
 
-const setProfileOverride = `-- name: SetProfileOverride :execrows
-UPDATE users SET display_name = ?, avatar_override_url = ?, updated_at = ? WHERE id = ?
-`
-
-type SetProfileOverrideParams struct {
-	DisplayName       sql.NullString
-	AvatarOverrideUrl sql.NullString
-	UpdatedAt         int64
-	ID                string
-}
-
-func (q *Queries) SetProfileOverride(ctx context.Context, arg SetProfileOverrideParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setProfileOverride,
-		arg.DisplayName,
-		arg.AvatarOverrideUrl,
-		arg.UpdatedAt,
-		arg.ID,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const setSettingsGitHubOAuth = `-- name: SetSettingsGitHubOAuth :execrows
 UPDATE instance_settings SET github_oauth_client_id = ?, github_oauth_client_secret = ?, updated_at = ? WHERE id = 1
 `
@@ -818,6 +803,20 @@ func (q *Queries) SetSettingsGitHubOAuth(ctx context.Context, arg SetSettingsGit
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const setUserPicture = `-- name: SetUserPicture :exec
+INSERT INTO user_pictures (user_id, picture) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET picture = excluded.picture
+`
+
+type SetUserPictureParams struct {
+	UserID  string
+	Picture string
+}
+
+func (q *Queries) SetUserPicture(ctx context.Context, arg SetUserPictureParams) error {
+	_, err := q.db.ExecContext(ctx, setUserPicture, arg.UserID, arg.Picture)
+	return err
 }
 
 const setUserTimezone = `-- name: SetUserTimezone :execrows

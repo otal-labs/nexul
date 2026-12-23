@@ -116,7 +116,7 @@ func TestUsersRepo_APictureReadInATransactionThatIsUndone_LeavesNoLink(t *testin
 	kept, undone := drawnPictures[0], drawnPictures[1]
 	require.NoError(t, s.Users.SetProfileOverride(ctx, "alice", nil, &kept))
 	err = s.w.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE users SET avatar_override_url = ? WHERE id = 'alice'`, undone)
+		_, err := tx.ExecContext(ctx, `UPDATE user_pictures SET picture = ? WHERE user_id = 'alice'`, undone)
 		require.NoError(t, err)
 		u, err := s.Users.getByProvider(ctx, s.Users.q.WithTx(tx), auth.ProviderGitHub, "alice")
 		require.NoError(t, err)

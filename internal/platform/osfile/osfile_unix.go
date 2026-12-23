@@ -91,7 +91,7 @@ func Free(path string) (int64, error) {
 	if err := unix.Statfs(path, &st); err != nil {
 		return 0, err
 	}
-	return int64(st.Bavail) * int64(st.Bsize), nil
+	return int64(st.Bavail) * blockSize(&st), nil
 }
 
 // SameDisk reports whether a rename can take a file from folder a to folder b.

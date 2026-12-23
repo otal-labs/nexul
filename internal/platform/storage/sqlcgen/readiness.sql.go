@@ -203,7 +203,7 @@ func (q *Queries) ReadinessTickets(ctx context.Context) ([]Ticket, error) {
 
 const readinessUsers = `-- name: ReadinessUsers :many
 
-SELECT id, login, name, avatar_url, first_login_done, display_name, avatar_override_url, account_status, created_at, updated_at, timezone, last_signed_in_at FROM users LIMIT 1
+SELECT id, login, name, avatar_url, first_login_done, display_name, account_status, created_at, updated_at, timezone, last_signed_in_at FROM users LIMIT 1
 `
 
 // Each reads every column this binary expects, so a migrated schema missing one fails readiness, not a user's page.
@@ -223,7 +223,6 @@ func (q *Queries) ReadinessUsers(ctx context.Context) ([]User, error) {
 			&i.AvatarUrl,
 			&i.FirstLoginDone,
 			&i.DisplayName,
-			&i.AvatarOverrideUrl,
 			&i.AccountStatus,
 			&i.CreatedAt,
 			&i.UpdatedAt,
