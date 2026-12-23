@@ -825,6 +825,18 @@ func (s *NotificationService) onErrorRateRecovered(ctx context.Context, e errorR
 	return s.notifyStackWatchers(ctx, e.stack(), KindErrorRateRecovered, message)
 }
 
+// onScanCompleted tells a stack's watchers of its new critical findings in one notice; most scans have none.
+func (s *NotificationService) onScanCompleted(ctx context.Context, e scanCompletedEvent) error {
+	if e.NewCritical == 0 || len(e.NewCriticalIDs) == 0 {
+		return nil
+	}
+	message := fmt.Sprintf("%s runs a critical vulnerability that has a fix: %s", e.StackName, e.NewCriticalIDs[0])
+	if e.NewCritical > 1 {
+		message = fmt.Sprintf("%s runs %d critical vulnerabilities that have a fix, %s among them", e.StackName, e.NewCritical, e.NewCriticalIDs[0])
+	}
+	return s.notifyStackWatchers(ctx, e.stack(), KindScanCompleted, message)
+}
+
 // percentText reads a share like "7.2%" or "5%".
 func percentText(p float64) string {
 	return strconv.FormatFloat(math.Round(p*10)/10, 'f', -1, 64) + "%"

@@ -14,6 +14,7 @@ export const guideGroups = [
 			guide('stacks-file'),
 			guide('stack-jobs'),
 			guide('databases'),
+			guide('vulnerabilities'),
 			guide('external-secrets'),
 			guide('topology-and-dns'),
 			guide('stack-health'),

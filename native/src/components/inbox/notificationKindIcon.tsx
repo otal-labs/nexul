@@ -25,6 +25,7 @@ import MessageCircleQuestion from "lucide-react-native/icons/message-circle-ques
 import MessageSquareReply from "lucide-react-native/icons/message-square-reply";
 import MoonStar from "lucide-react-native/icons/moon-star";
 import PackageCheck from "lucide-react-native/icons/package-check";
+import ShieldAlert from "lucide-react-native/icons/shield-alert";
 import ShieldQuestion from "lucide-react-native/icons/shield-question-mark";
 import Sparkles from "lucide-react-native/icons/sparkles";
 import UserPlus from "lucide-react-native/icons/user-plus";
@@ -54,6 +55,7 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.ServiceRecovered]: CircleCheck,
   [NotificationKind.ErrorRateCrossed]: CircleX,
   [NotificationKind.ErrorRateRecovered]: CircleCheck,
+  [NotificationKind.VulnerabilitiesFound]: ShieldAlert,
   [NotificationKind.CheckFailed]: CircleX,
   [NotificationKind.CheckRecovered]: CircleCheck,
   [NotificationKind.DatabaseBackupFailed]: DatabaseBackup,
@@ -97,6 +99,7 @@ export const notificationKindTone: Partial<Record<NotificationKind, "destructive
   [NotificationKind.OnCallPaged]: "destructive",
   [NotificationKind.OnCallOver]: "success",
   [NotificationKind.ErrorRateCrossed]: "destructive",
+  [NotificationKind.VulnerabilitiesFound]: "destructive",
   [NotificationKind.CheckFailed]: "destructive",
   [NotificationKind.DatabaseBackupFailed]: "destructive",
   [NotificationKind.ServiceRecovered]: "success",

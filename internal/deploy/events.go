@@ -57,6 +57,11 @@ const (
 	TopicStackSlept      = "stack.slept"
 	TopicStackWoke       = "stack.woke"
 	TopicStackWakeFailed = "stack.wake_failed"
+	// TopicScanCompleted is a scan of a stack's images ending, TopicFindingsChanged one starting or being asked for, or a finding
+	// accepted or taken back, and TopicScansSwitched scanning turned on or off for the instance (ADR 0545).
+	TopicScanCompleted   = "stack.scan_completed"
+	TopicFindingsChanged = "stack.findings_changed"
+	TopicScansSwitched   = "instance.image_scans_changed"
 	// TopicChecksPaused is the episodes of unreachable uptime checks being held back because the server itself seems unable
 	// to reach them (ADR 0360), and TopicChecksResumed the end of that.
 	TopicChecksPaused  = "instance.checks_paused"
@@ -140,6 +145,9 @@ func Topics() []eventbus.Topic {
 		{Name: TopicStackSlept, Payload: StackSleepEvent{}},
 		{Name: TopicStackWoke, Payload: StackSleepEvent{}},
 		{Name: TopicStackWakeFailed, Payload: StackSleepEvent{}},
+		{Name: TopicScanCompleted, Payload: ScanCompletedEvent{}, Description: "A scan of a stack's images for known vulnerabilities ended."},
+		{Name: TopicFindingsChanged, Payload: FindingsChangedEvent{}, Description: "A stack's image scan started or was asked for, or one of its findings was accepted or taken back."},
+		{Name: TopicScansSwitched, Payload: ScansSwitchedEvent{}, Description: "Scanning stacks' images for known vulnerabilities was turned on or off for the instance."},
 		{Name: TopicStatsSampled, Payload: StatsSampledEvent{}},
 		{Name: TopicStatusPageChanged, Payload: StatusPageChangedEvent{}},
 		{Name: TopicRuleFailing, Payload: RuleFailingEvent{}},
@@ -187,6 +195,41 @@ type DatabaseRestoredEvent struct {
 	Error       string    `json:"error,omitempty" jsonschema:"Why it failed, in Nexul's words."`
 	BackupAt    time.Time `json:"backup_at" jsonschema:"When the backup it put back was made."`
 	StartedBy   string    `json:"started_by" jsonschema:"Who restored it."`
+}
+
+// The ways a scan ends.
+const (
+	ScanSucceeded = "succeeded"
+	ScanFailed    = "failed"
+)
+
+// ScanCompletedEvent is the stack.scan_completed payload. It names vulnerabilities by their public ids and never a package: an
+// image a stranger made names those.
+type ScanCompletedEvent struct {
+	WorkspaceID    string   `json:"workspace_id" jsonschema:"The workspace of the stack's project."`
+	ProjectID      string   `json:"project_id" jsonschema:"The stack's project."`
+	StackID        string   `json:"stack_id" jsonschema:"The stack whose images were scanned."`
+	StackName      string   `json:"stack_name" jsonschema:"The stack's name."`
+	Status         string   `json:"status" enum:"succeeded,failed" jsonschema:"Failed when no image could be scanned; the findings from before then stay."`
+	Error          string   `json:"error,omitempty" jsonschema:"One of two fixed sentences on why it failed; never the scanner's own words."`
+	Open           int      `json:"open" jsonschema:"The findings nobody accepted."`
+	Critical       int      `json:"critical" jsonschema:"Those of them that are critical."`
+	Fixable        int      `json:"fixable" jsonschema:"Those of them a newer version fixes."`
+	NewCritical    int      `json:"new_critical" jsonschema:"The critical findings with a fix that no earlier scan told of; each is counted in one scan only."`
+	NewCriticalIDs []string `json:"new_critical_ids" jsonschema:"Up to five of their ids, such as CVE-2026-0001."`
+}
+
+// FindingsChangedEvent is the stack.findings_changed payload.
+type FindingsChangedEvent struct {
+	WorkspaceID string `json:"workspace_id" jsonschema:"The workspace of the stack's project."`
+	ProjectID   string `json:"project_id" jsonschema:"The stack's project."`
+	StackID     string `json:"stack_id" jsonschema:"The stack whose findings changed."`
+}
+
+// ScansSwitchedEvent is the instance.image_scans_changed payload.
+type ScansSwitchedEvent struct {
+	Enabled   bool   `json:"enabled" jsonschema:"Whether images are scanned now."`
+	ChangedBy string `json:"changed_by" jsonschema:"The account that switched it."`
 }
 
 // StackSleepEvent is the stack.slept, stack.woke and stack.wake_failed payload.

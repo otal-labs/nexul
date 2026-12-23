@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/ee/license"
 	"github.com/otal-labs/nexul/ee/sso"
 	"github.com/otal-labs/nexul/internal/backups"
+	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/email"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
@@ -70,11 +71,17 @@ type PlayTraceSettings interface {
 	SetEnabled(ctx context.Context, on bool) (traces.Settings, error)
 }
 
+// ScanSettings is the slice of the deploy use-cases instance_update calls.
+type ScanSettings interface {
+	ScanSwitch(ctx context.Context) (deploy.ScanSwitch, error)
+	SetScanSwitch(ctx context.Context, on bool) (deploy.ScanSwitch, error)
+}
+
 // InstanceTools is instance_update, the one tool that changes the instance's own settings (ADR 0185): the enterprise
 // license key, the single sign-on provider, OIDC or SAML, branding and audit log settings that key unlocks, the mail
-// server, the nightly backups and play traces.
-func InstanceTools(l LicenseKeeper, s SSOSettings, m SAMLSettings, b BrandingSettings, a AuditSettings, e EmailSettings, k BackupSettings, p PlayTraceSettings) []mcptool.Tool {
-	return []mcptool.Tool{instanceUpdateTool(instanceSettingsOf{l: l, s: s, m: m, b: b, a: a, e: e, k: k, p: p})}
+// server, the nightly backups, play traces and image scans.
+func InstanceTools(l LicenseKeeper, s SSOSettings, m SAMLSettings, b BrandingSettings, a AuditSettings, e EmailSettings, k BackupSettings, p PlayTraceSettings, c ScanSettings) []mcptool.Tool {
+	return []mcptool.Tool{instanceUpdateTool(instanceSettingsOf{l: l, s: s, m: m, b: b, a: a, e: e, k: k, p: p, c: c})}
 }
 
 // instanceSettingsOf is every settings use-case instance_update reaches.
@@ -87,6 +94,7 @@ type instanceSettingsOf struct {
 	e EmailSettings
 	k BackupSettings
 	p PlayTraceSettings
+	c ScanSettings
 }
 
 type instanceUpdateIn struct {
@@ -99,6 +107,7 @@ type instanceUpdateIn struct {
 	Email              *emailIn    `json:"email,omitempty" jsonschema:"test_to; a person sets the rest in the web app."`
 	Backups            *backupsIn  `json:"backups,omitempty" jsonschema:"run_now or remove; a person sets the rest in the web app."`
 	PlayTraces         *bool       `json:"play_traces,omitempty" jsonschema:"True sends each ended play run to the log store as a trace, without its text."`
+	ImageScans         *bool       `json:"image_scans,omitempty" jsonschema:"True scans what stacks run; 4 GB a machine."`
 }
 
 type backupsIn struct {
@@ -182,17 +191,16 @@ type instanceSettings struct {
 	Email      email.Settings    `json:"email"`
 	Backups    backups.Summary   `json:"backups"`
 	PlayTraces traces.Settings   `json:"play_traces"`
+	ImageScans deploy.ScanSwitch `json:"image_scans"`
 }
 
 func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
 	return mcptool.New("instance_update", "Update instance",
-		"Changes the instance's own settings: its enterprise license key and branding. license_key replaces "+
-			"the key, or removes it when empty (the features stop, what they made stays); a key for another address, with a bad "+
-			"signature or expired is refused. sso and saml, the provider people sign in through, are refused here: a person "+
+		"Changes the instance's own settings: its enterprise license key and branding. A license_key "+
+			"for another address, with a bad signature or expired is refused. sso and saml, the provider people sign in through, are refused here: a person "+
 			"changes them in the web app. branding sets the product name, logo, accent, an imported VS Code "+
 			"theme and css shown instead of Nexul's, which needs a key unlocking branding; "+
-			"instance_get with styling_guide explains the css. audit sends failed rows again, email sends a test mail and "+
-			"backups starts a backup; a person changes those settings in the web app. A restore is "+
+			"instance_get with styling_guide explains the css. A restore is "+
 			"the Backups card's or `nexul server restore`'s, never a tool's. "+
 			"Returns them all as instance_get shows them.",
 		mcptool.Hints{Idempotent: true, Local: false},
@@ -250,6 +258,12 @@ func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
 					return err
 				}})
 			}
+			if in.ImageScans != nil {
+				steps = append(steps, step{field: "image_scans", run: func(ctx context.Context) (err error) {
+					out.ImageScans, err = d.c.SetScanSwitch(ctx, *in.ImageScans)
+					return err
+				}})
+			}
 			if _, err := runSteps(ctx, steps); err != nil {
 				return nil, err
 			}
@@ -276,6 +290,7 @@ func readBack(ctx context.Context, d instanceSettingsOf, in instanceUpdateIn, ou
 		{in.Audit != nil, "the audit log settings", func() (err error) { out.Audit, err = d.a.View(ctx); return err }},
 		{in.Email != nil, "the email settings", func() (err error) { out.Email, err = d.e.Settings(ctx); return err }},
 		{in.PlayTraces != nil, "the play traces setting", func() (err error) { out.PlayTraces, err = d.p.View(ctx); return err }},
+		{in.ImageScans != nil, "the image scans setting", func() (err error) { out.ImageScans, err = d.c.ScanSwitch(ctx); return err }},
 		{false, "the backups", func() (err error) { out.Backups, err = d.k.Summary(ctx); return err }},
 	}
 	for _, r := range reads {

@@ -25,6 +25,7 @@ Every workspace starts with these [plays](/docs/guide/plays/). They are ordinary
 | **Draft release notes** | a [release](/docs/guide/releases/#draft-the-notes)'s page | Drafts the release's notes from its tickets. Off until someone turns it on. |
 | **Draft retrospective** | an episode's page | Drafts what happened and why. See [Draft the narrative](/docs/guide/outages/#draft-the-narrative). Off until someone turns it on. |
 | **Interview**, **Draft interview**, **Audit via AI** | a project's Interview page | Ask, draft and check the project's rules for agents. See [Interview](/docs/guide/interview/). |
+| **Fix vulnerabilities** | a stack's **Vulnerabilities** tab, with **Fix** | Raises the base image or package that fixes what a [scan](/docs/guide/vulnerabilities/) found, and opens a pull request. |
 | **Investigate a crash** | a failed deploy, with **Diagnose** | [Finds the cause](#investigate-a-crash) and writes it on a ticket. Its auto plays do the same for crashed services. |
 
 ## Build and test a ticket

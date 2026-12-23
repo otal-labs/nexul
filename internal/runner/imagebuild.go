@@ -395,7 +395,7 @@ func (c *countingReader) Read(p []byte) (int, error) {
 
 // ---- the runner's connection ----
 
-// handleImage takes the frames of a build on one machine for another; any other is one this runner does not expect.
+// handleImage takes the frames of a build on one machine for another, and of a scan; any other is one this runner does not expect.
 func (c *Client) handleImage(ctx context.Context, conn *websocket.Conn, f Frame) {
 	switch f.Type {
 	case FrameImageBuild:
@@ -425,6 +425,13 @@ func (c *Client) handleImage(ctx context.Context, conn *websocket.Conn, f Frame)
 		if w != nil {
 			w <- f
 		}
+	case FrameImageScan:
+		c.startScan(ctx, f, c.answerScan(ctx, conn, f.ID))
+	case FrameImageScanClear:
+		c.streams.Go(func() {
+			defer c.contained(f, nil)
+			c.clearScanner(ctx)
+		})
 	default:
 		c.log.Warn("unexpected server frame", "runner", c.cfg.Name, "type", f.Type)
 	}
@@ -445,6 +452,7 @@ func (c *Client) startImageBuild(ctx context.Context, conn *websocket.Conn, f Fr
 	send := make(chan Frame, 1)
 	c.mu.Lock()
 	c.imageBuilds[f.DeployID], c.imageSends[f.DeployID] = cancel, send
+	scan := c.yieldScan()
 	c.mu.Unlock()
 	c.work("runner image build", make(chan struct{}), func() {
 		defer func() {
@@ -455,6 +463,7 @@ func (c *Client) startImageBuild(ctx context.Context, conn *websocket.Conn, f Fr
 			c.mu.Unlock()
 		}()
 		defer c.contained(f, func(msg string) { answer(nil, errors.New(msg)) })
+		awaitJob(scan)
 		images, err := c.buildImages(ctx, conn, f)
 		if len(images) > 0 {
 			defer c.cfg.Executor.DropImages(ctx, images)

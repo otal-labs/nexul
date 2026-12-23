@@ -311,6 +311,7 @@ const (
 	KindServiceStopped       Kind = "service.container_stopped"
 	KindServiceRecovered     Kind = "service.container_recovered"
 	KindErrorRateCrossed     Kind = "stack.error_rate_crossed"
+	KindScanCompleted        Kind = "stack.scan_completed"
 	KindErrorRateRecovered   Kind = "stack.error_rate_recovered"
 	KindCheckFailed          Kind = "stack.check_failed"
 	KindCheckRecovered       Kind = "stack.check_recovered"

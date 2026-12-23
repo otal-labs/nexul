@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/calendar"
@@ -72,14 +74,26 @@ func (a searchPullRequests) Find(ctx context.Context, workspaceID string, words 
 
 type searchStacks struct{ svc *deploy.Service }
 
-func (a searchStacks) Find(ctx context.Context, workspaceID string, _ []string) ([]mentions.Named, error) {
+// Find offers the id of a vulnerability as the body of each stack that has it, so CVE-2026-0001 finds what runs it.
+func (a searchStacks) Find(ctx context.Context, workspaceID string, words []string) ([]mentions.Named, error) {
 	stacks, err := a.svc.ListScopedStacks(ctx, "", workspaceID)
 	if err != nil {
 		return nil, err
 	}
+	var vulnerable []string
+	id := strings.Join(words, "-")
+	if len(words) >= 3 && (words[0] == "cve" || words[0] == "ghsa") {
+		if vulnerable, err = a.svc.StacksWith(ctx, stacks, id); err != nil {
+			return nil, err
+		}
+	}
 	out := make([]mentions.Named, 0, len(stacks))
 	for _, st := range stacks {
-		out = append(out, mentions.Named{ID: st.ID, Title: st.Name, ProjectID: st.ProjectID, UpdatedAt: st.UpdatedAt})
+		n := mentions.Named{ID: st.ID, Title: st.Name, ProjectID: st.ProjectID, UpdatedAt: st.UpdatedAt}
+		if slices.Contains(vulnerable, st.ID) {
+			n.Body = id
+		}
+		out = append(out, n)
 	}
 	return out, nil
 }

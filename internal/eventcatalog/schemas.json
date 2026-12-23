@@ -7282,6 +7282,25 @@
       "topics"
     ]
   },
+  "instance.image_scans_changed": {
+    "type": "object",
+    "properties": {
+      "enabled": {
+        "type": "boolean",
+        "description": "Whether images are scanned now."
+      },
+      "changed_by": {
+        "type": "string",
+        "description": "The account that switched it."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Scanning stacks' images for known vulnerabilities was turned on or off for the instance.",
+    "required": [
+      "enabled",
+      "changed_by"
+    ]
+  },
   "instance.license_auto_refresh_changed": {
     "type": "object",
     "properties": {
@@ -13791,6 +13810,30 @@
       "started_at"
     ]
   },
+  "stack.findings_changed": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the stack's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The stack whose findings changed."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A stack's image scan started or was asked for, or one of its findings was accepted or taken back.",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "stack_id"
+    ]
+  },
   "stack.job_failed": {
     "type": "object",
     "properties": {
@@ -14288,6 +14331,76 @@
     "required": [
       "project_id",
       "stack_id"
+    ]
+  },
+  "stack.scan_completed": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the stack's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The stack whose images were scanned."
+      },
+      "stack_name": {
+        "type": "string",
+        "description": "The stack's name."
+      },
+      "status": {
+        "type": "string",
+        "description": "Failed when no image could be scanned; the findings from before then stay.",
+        "enum": [
+          "succeeded",
+          "failed"
+        ]
+      },
+      "error": {
+        "type": "string",
+        "description": "One of two fixed sentences on why it failed; never the scanner's own words."
+      },
+      "open": {
+        "type": "integer",
+        "description": "The findings nobody accepted."
+      },
+      "critical": {
+        "type": "integer",
+        "description": "Those of them that are critical."
+      },
+      "fixable": {
+        "type": "integer",
+        "description": "Those of them a newer version fixes."
+      },
+      "new_critical": {
+        "type": "integer",
+        "description": "The critical findings with a fix that no earlier scan told of; each is counted in one scan only."
+      },
+      "new_critical_ids": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Up to five of their ids, such as CVE-2026-0001."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A scan of a stack's images for known vulnerabilities ended.",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "stack_id",
+      "stack_name",
+      "status",
+      "open",
+      "critical",
+      "fixable",
+      "new_critical",
+      "new_critical_ids"
     ]
   },
   "stack.slept": {

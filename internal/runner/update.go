@@ -70,6 +70,11 @@ func (c *Client) applyDeferredUpdate() {
 		c.mu.Unlock()
 		return
 	}
+	// The scan calls this again once it is gone, so waiting here for it would wait for ourselves.
+	if c.yieldScan() != nil {
+		c.mu.Unlock()
+		return
+	}
 	c.mu.Unlock()
 	c.applyUpdateFrame(pending)
 }

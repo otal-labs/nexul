@@ -19,6 +19,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/imagescan"
 )
 
 func testLogger() *slog.Logger {
@@ -682,6 +683,9 @@ type fakeExecutor struct {
 	logsFn       func(ctx context.Context, req Frame, send func(Frame))
 	containerRun func(ctx context.Context, req Frame, send func(Frame)) Frame
 	uninstalls   []string
+	scanStarted  chan []string
+	scanGate     chan struct{}
+	scanCleaned  chan struct{}
 }
 
 func (f *fakeExecutor) BuildImages(context.Context, DeployRequestedEvent, string, func(Frame)) ([]ImageTag, error) {
@@ -792,6 +796,20 @@ func (f *fakeExecutor) Teardown(ctx context.Context, _, slug, strategy string, s
 	f.mu.Unlock()
 	send(Frame{Type: FrameStackTeardownResult, StackSlug: slug, Status: BuildStatusSuccess})
 }
+
+// ScanImages waits until it is stopped or scanGate closes; scanCleaned is what a stopped one leaves to do.
+func (f *fakeExecutor) ScanImages(ctx context.Context, containers []string) (ScanReport, error) {
+	f.scanStarted <- containers
+	select {
+	case <-ctx.Done():
+		<-f.scanCleaned
+		return ScanReport{}, ctx.Err()
+	case <-f.scanGate:
+		return ScanReport{Images: []imagescan.Image{{Image: "acme/api"}}}, nil
+	}
+}
+
+func (f *fakeExecutor) ClearScanner(context.Context) {}
 
 // SleepStack and WakeStack record what they were asked, and wait for sleepGate when a test sets one.
 func (f *fakeExecutor) SleepStack(_ context.Context, slug, strategy string) error {

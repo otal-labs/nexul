@@ -95,6 +95,10 @@ func (e *recordingExecutor) SetRoutes(context.Context, string, string, func(runn
 
 func (e *recordingExecutor) Teardown(context.Context, string, string, string, func(runner.Frame)) {}
 
+func (e *recordingExecutor) ScanImages(context.Context, []string) (runner.ScanReport, error) {
+	return runner.ScanReport{}, nil
+}
+func (e *recordingExecutor) ClearScanner(context.Context)                     {}
 func (e *recordingExecutor) SleepStack(context.Context, string, string) error { return nil }
 
 func (e *recordingExecutor) WakeStack(context.Context, runner.Frame) error { return nil }

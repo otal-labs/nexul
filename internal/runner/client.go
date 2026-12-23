@@ -115,6 +115,8 @@ type Client struct {
 	imageTurn   chan struct{}
 	// planTurn is held by the one build plan that runs.
 	planTurn chan struct{}
+	// scan is the scan of images that runs, nil for none; mu guards it.
+	scan *runningScan
 	// streams joins every stream, openStreams counts them against maxStreams, and dial reaches T3 Code.
 	streams     sync.WaitGroup
 	openStreams atomic.Int32
@@ -388,6 +390,7 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 		logging.Go(c.log, "deploy log line", func() { c.sendFrame(ctx, conn, deployLine(f.ID, line)) })
 	}
 	c.job, c.jobID, c.jobSlug, c.jobStrategy = stop, f.ID, f.StackSlug, f.Strategy
+	scan := c.yieldScan()
 	own, last, done := c.stackDone[f.StackSlug], c.jobDone, make(chan struct{})
 	c.jobDone = done
 	c.stackDone[f.StackSlug] = done
@@ -395,6 +398,7 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 	run := func(job func()) {
 		c.work("runner job", done, func() {
 			defer c.jobFinished(f.ID)
+			awaitJob(scan)
 			awaitJob(last)
 			awaitJob(own)
 			job()

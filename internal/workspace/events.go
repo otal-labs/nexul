@@ -393,6 +393,20 @@ func (e errorRateEvent) stack() stackNotice {
 	return stackNotice{ID: e.StackID, WorkspaceID: e.WorkspaceID, ProjectID: e.ProjectID}
 }
 
+// scanCompletedEvent mirrors the deploy domain's stack.scan_completed payload.
+type scanCompletedEvent struct {
+	WorkspaceID    string   `json:"workspace_id"`
+	ProjectID      string   `json:"project_id"`
+	StackID        string   `json:"stack_id"`
+	StackName      string   `json:"stack_name"`
+	NewCritical    int      `json:"new_critical"`
+	NewCriticalIDs []string `json:"new_critical_ids"`
+}
+
+func (e scanCompletedEvent) stack() stackNotice {
+	return stackNotice{ID: e.StackID, WorkspaceID: e.WorkspaceID, ProjectID: e.ProjectID}
+}
+
 // checkEvent mirrors the deploy domain's stack.check_failed and stack.check_recovered payloads.
 type checkEvent struct {
 	WorkspaceID string `json:"workspace_id"`
@@ -715,6 +729,11 @@ func HandleErrorRateRecovered(ctx context.Context, svc *NotificationService, ev 
 		return err
 	}
 	return svc.onErrorRateRecovered(CtxWithEventKey(ctx, ev.ID), e)
+}
+
+// HandleScanCompleted tells the stack's watchers of critical vulnerabilities with a fix that no scan told of before.
+func HandleScanCompleted(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	return onEvent(ctx, ev, "stack id", func(e scanCompletedEvent) bool { return e.StackID != "" }, svc.onScanCompleted)
 }
 
 func parseErrorRate(ev eventbus.Event) (errorRateEvent, error) {

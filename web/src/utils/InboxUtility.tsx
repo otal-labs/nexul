@@ -21,6 +21,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.ServiceRecovered]: "service came back",
   [NotificationKind.ErrorRateCrossed]: "5xx over the limit",
   [NotificationKind.ErrorRateRecovered]: "5xx back under the limit",
+  [NotificationKind.VulnerabilitiesFound]: "critical vulnerabilities",
   [NotificationKind.CheckFailed]: "check failed",
   [NotificationKind.CheckRecovered]: "check passes again",
   [NotificationKind.DatabaseBackupFailed]: "database backup failed",
