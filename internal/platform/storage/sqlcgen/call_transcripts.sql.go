@@ -499,16 +499,24 @@ func (q *Queries) MoveCallTranscripts(ctx context.Context, arg MoveCallTranscrip
 }
 
 const newestCallOptOut = `-- name: NewestCallOptOut :one
-SELECT room_sid, created_at FROM call_opt_outs WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1
+SELECT o.room_sid, o.created_at FROM call_opt_outs o WHERE o.conversation_id = ?1
+  AND NOT EXISTS (SELECT 1 FROM call_transcripts t WHERE t.conversation_id = o.conversation_id AND t.room_sid = o.room_sid AND t.end_reason = ?2)
+ORDER BY o.created_at DESC LIMIT 1
 `
+
+type NewestCallOptOutParams struct {
+	ConversationID string
+	CallOver       string
+}
 
 type NewestCallOptOutRow struct {
 	RoomSid   string
 	CreatedAt int64
 }
 
-func (q *Queries) NewestCallOptOut(ctx context.Context, conversationID string) (NewestCallOptOutRow, error) {
-	row := q.db.QueryRowContext(ctx, newestCallOptOut, conversationID)
+// A room whose call was over is skipped: what someone chose there says nothing of the next call.
+func (q *Queries) NewestCallOptOut(ctx context.Context, arg NewestCallOptOutParams) (NewestCallOptOutRow, error) {
+	row := q.db.QueryRowContext(ctx, newestCallOptOut, arg.ConversationID, arg.CallOver)
 	var i NewestCallOptOutRow
 	err := row.Scan(&i.RoomSid, &i.CreatedAt)
 	return i, err

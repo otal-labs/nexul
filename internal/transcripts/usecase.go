@@ -113,6 +113,8 @@ type Service struct {
 	optOuts sync.Mutex
 	// savingSpeech holds one save of the speech address at a time, so two never mix one address with the other's key.
 	savingSpeech sync.Mutex
+	// refreshing has one stretch at a time ask for a changed key; the next then gets the one it read.
+	refreshing sync.Mutex
 }
 
 // NewService wires the use-cases over the given seams.
@@ -302,13 +304,12 @@ func (s *Service) goOn(ctx context.Context, conversationID, room string) error {
 	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
 		return err
 	}
-	over := t.EndedAt != nil && t.EndReason == EndCallOver
-	if t.RoomSID != "" && !over && (t.EndedAt == nil || s.now().Sub(*t.EndedAt) <= lateOptOut) {
+	if t.RoomSID != "" && t.EndReason != EndCallOver && (t.EndedAt == nil || s.now().Sub(*t.EndedAt) <= lateOptOut) {
 		if err := s.moveRoom(ctx, conversationID, t.RoomSID, room); err != nil {
 			return err
 		}
 	}
-	if out == "" || out == t.RoomSID && over || s.now().Sub(at) > lateOptOut {
+	if out == "" || s.now().Sub(at) > lateOptOut {
 		return nil
 	}
 	return s.moveRoom(ctx, conversationID, out, room)

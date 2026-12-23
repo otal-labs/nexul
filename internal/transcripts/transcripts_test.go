@@ -25,6 +25,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/modelservice"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/secretref"
 )
 
 // room is a pretend LiveKit call: it delivers only the microphones it was told to, as LiveKit does, unless leaky.
@@ -222,8 +223,12 @@ func (m *memory) NewestOptOut(context.Context, string) (room string, newest time
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	err = apperrs.ErrNotFound
+	over := map[string]bool{}
+	for _, t := range m.t {
+		over[t.RoomSID] = over[t.RoomSID] || t.EndReason == EndCallOver
+	}
 	for o, at := range m.out {
-		if at.After(newest) {
+		if at.After(newest) && !over[o[0]] {
 			room, newest, err = o[0], at, nil
 		}
 	}
@@ -594,7 +599,7 @@ func TestConsent_OptingOutOutlivesTheTranscriptItWasMadeIn(t *testing.T) {
 func TestConsent_OptingOutEndsWithTheCall(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig("")
-		r.start(t, "alice")
+		first := r.start(t, "alice")
 		_, err := r.OptOut(mine("bob"), "call")
 		require.NoError(t, err)
 		r.room.ev.Gone(true)
@@ -604,6 +609,12 @@ func TestConsent_OptingOutEndsWithTheCall(t *testing.T) {
 		st, err := r.State(as("bob"), "call", "c-bob")
 		require.NoError(t, err)
 		assert.Equal(t, StandingUnseen, st.Running.Standing)
+		require.NoError(t, r.Stop(mine("alice"), "call"))
+		r.start(t, "alice")
+		st, err = r.State(as("bob"), "call", "c-bob")
+		require.NoError(t, err)
+		assert.Equal(t, StandingUnseen, st.Running.Standing, "the next call's notes switched off and on")
+		assert.Equal(t, "RM_1", r.repo.t[first].RoomSID, "the call that was over keeps its own room")
 		r.stop(t)
 	})
 }
@@ -767,6 +778,43 @@ func TestSpeechSetting_IsTheOwnersAndSavedOnlyOnceItAnswers(t *testing.T) {
 		require.NoError(t, r.RemoveSpeech(owner))
 		assert.False(t, r.repo.st.Set())
 	})
+}
+
+// manager is a secrets manager whose one key changed since it was last read, and which answers the second read once it is let go.
+type manager struct {
+	secretref.Source
+	keys []string
+	let  chan struct{}
+}
+
+func (m *manager) Registry() secretref.Registry { return secretref.NewRegistry(m) }
+func (m *manager) Scheme() string               { return "op" }
+func (m *manager) ResolveAll(context.Context, []string) ([]secretref.Result, error) {
+	key := m.keys[0]
+	if key == "new" {
+		<-m.let
+	}
+	m.keys = m.keys[1:]
+	return []secretref.Result{{Value: key}}, nil
+}
+
+func TestSpeech_AChangedKeyIsFoundByEveryStretchOnItsWay(t *testing.T) {
+	r := newRig("")
+	r.ear.refuses = "old"
+	m := &manager{keys: []string{"old", "new"}, let: make(chan struct{})}
+	r.secrets = secretref.NewCache(m, nil)
+	st := SpeechService{Settings: modelservice.Settings{Key: "op://team/speech/key"}}
+	_, err := r.secrets.Value(t.Context(), st.Key)
+	require.NoError(t, err)
+	errs := make(chan error)
+	for range 3 {
+		go func() { _, err := r.hear(context.Background(), st, []byte("OggS")); errs <- err }()
+	}
+	require.Eventually(t, func() bool { return r.ear.asked() == 3 }, time.Second, time.Millisecond)
+	close(m.let)
+	for range 3 {
+		assert.NoError(t, <-errs)
+	}
 }
 
 func TestSpeechSetting_RemovingItWaitsForASaveStillTesting(t *testing.T) {

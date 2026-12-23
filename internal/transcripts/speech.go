@@ -197,7 +197,10 @@ func (s *Service) hear(ctx context.Context, st SpeechService, ogg []byte) (strin
 	if !errors.As(err, &f) || f.Status != http.StatusUnauthorized {
 		return text, err
 	}
-	fresh, ok := s.secrets.Refresh(ctx, key)
+	s.refreshing.Lock()
+	// Whoever spoke may leave themselves out meanwhile, and the others still need the key.
+	fresh, ok := s.secrets.Refresh(context.WithoutCancel(ctx), key)
+	s.refreshing.Unlock()
 	if !ok {
 		return text, err
 	}

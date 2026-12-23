@@ -238,7 +238,7 @@ func (r *CallTranscriptsRepo) MoveRoom(ctx context.Context, conversationID, from
 }
 
 func (r *CallTranscriptsRepo) NewestOptOut(ctx context.Context, conversationID string) (string, time.Time, error) {
-	row, err := r.q.NewestCallOptOut(ctx, conversationID)
+	row, err := r.q.NewestCallOptOut(ctx, sqlcgen.NewestCallOptOutParams{ConversationID: conversationID, CallOver: transcripts.EndCallOver})
 	if err != nil {
 		return "", time.Time{}, fmt.Errorf("get the newest call opt-out of %s: %w", conversationID, notFoundIfNoRows(err))
 	}

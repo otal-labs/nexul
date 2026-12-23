@@ -74,7 +74,10 @@ UPDATE call_transcripts SET room_sid = sqlc.arg(to_room) WHERE conversation_id =
 UPDATE OR REPLACE call_opt_outs SET room_sid = sqlc.arg(to_room) WHERE conversation_id = sqlc.arg(conversation_id) AND room_sid = sqlc.arg(from_room);
 
 -- name: NewestCallOptOut :one
-SELECT room_sid, created_at FROM call_opt_outs WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1;
+-- A room whose call was over is skipped: what someone chose there says nothing of the next call.
+SELECT o.room_sid, o.created_at FROM call_opt_outs o WHERE o.conversation_id = sqlc.arg(conversation_id)
+  AND NOT EXISTS (SELECT 1 FROM call_transcripts t WHERE t.conversation_id = o.conversation_id AND t.room_sid = o.room_sid AND t.end_reason = sqlc.arg(call_over))
+ORDER BY o.created_at DESC LIMIT 1;
 
 -- name: DateCallOptOuts :exec
 UPDATE call_opt_outs SET created_at = sqlc.arg(at) WHERE conversation_id = sqlc.arg(conversation_id) AND room_sid = sqlc.arg(room_sid) AND created_at < sqlc.arg(at);
