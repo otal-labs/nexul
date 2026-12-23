@@ -106,14 +106,14 @@ func (k *knownSet) learn(v string) {
 		v = v[strings.Index(v, u.Host)+len(u.Host):]
 	}
 	// A token a shape already hides whole needs no entry, so a session per sign-in never fills the set.
-	if !learnable(v) || plainWhole(v) {
+	if !learnable(v) || k.plainWhole(v) {
 		return
 	}
 	k.add(v)
 }
 
-func plainWhole(v string) bool {
-	out, n := plain(v)
+func (k *knownSet) plainWhole(v string) bool {
+	out, n := k.plain(v)
 	return n == 1 && (out == Placeholder || out == Masked)
 }
 

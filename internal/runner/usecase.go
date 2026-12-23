@@ -79,6 +79,8 @@ type Service struct {
 	logs LogReader
 	// license reads the enterprise license instance_get shows; nil on a build that wires none.
 	license func(context.Context) (any, error)
+	// oldRunMasking reads how far the masking of old runs is; nil on a build that wires none.
+	oldRunMasking func(context.Context) (*OldRunMasking, error)
 	// sso reads the single sign-on settings instance_get includes; nil on a build that wires none.
 	sso func(context.Context) (any, error)
 	// saml reads the SAML provider settings instance_get includes; nil on a build that wires none.
@@ -624,7 +626,12 @@ func (s *Service) UpgradeStatus(ctx context.Context) (UpgradeStatus, error) {
 	if err := s.require(ctx, permissions.InstanceRead); err != nil {
 		return UpgradeStatus{}, err
 	}
-	return s.upgradeStatus(ctx)
+	status, err := s.upgradeStatus(ctx)
+	if err != nil || s.oldRunMasking == nil {
+		return status, err
+	}
+	status.OldRunMasking, err = s.oldRunMasking(ctx)
+	return status, err
 }
 
 // upgradeStatus also lazily resolves the latest upgrade record, so a stuck upgrade fails without waiting for a reboot.

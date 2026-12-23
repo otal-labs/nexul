@@ -197,22 +197,11 @@ func looksFake(m redact.Match, value string) bool {
 	if distinct(value) < 6 {
 		return true
 	}
-	switch m.Kind {
-	case redact.KindPrivateKey:
+	if m.Kind == redact.KindPrivateKey {
 		return !strings.Contains(value, "\n")
-	case redact.KindEnvSecret, redact.KindField, redact.KindBearer, redact.KindURLPassword, redact.KindNexulToken:
-		return expression(value) || !strings.ContainsAny(value, "0123456789") || strings.IndexFunc(value, isLetter) < 0
 	}
-	return false
+	return redact.FramedCode(m.Kind, value)
 }
-
-// expression reports code standing where a value would: a call, an index, a template or an interpolation. A key's own
-// alphabet (+ / = , ; & and a bare $) never counts, since a base64 key or a passphrase holds them as often as not.
-func expression(value string) bool {
-	return strings.ContainsAny(value, "(){}[]<>`") || strings.Contains(value, "${") || strings.Contains(value, "$(")
-}
-
-func isLetter(r rune) bool { return 'a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' }
 
 func distinct(s string) int {
 	var seen [256]bool

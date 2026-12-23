@@ -73,8 +73,8 @@ masks two more kinds of secret, with `[masked secret]`. A token Nexul minted kee
   kept at save would count one secret many times.
 - **Always on, never revealed.** It spends nothing and sends nothing out, and only the server could undo it, so there
   is no switch and no reveal, though the feature doc's surfaces asked for an off switch: turning it off would expose
-  what the next run prints to everyone who can read the play. Trails saved before it keep what they hold; rewriting
-  stored history is the owner's call (NEXUL-310).
+  what the next run prints to everyone who can read the play. Trails saved before it were masked
+  once, later (ADR 0573).
 
 Rejected: masking in each reader (the web trail, `trail_list`, the incident page), which misses the next reader;
 masking the encoded JSON text, which broke an escape when a match started on its letter and missed every quoted or

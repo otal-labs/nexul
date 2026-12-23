@@ -56,6 +56,7 @@ type Store struct {
 	MachineMetrics        *MachineMetricsRepo
 	ServiceStats          *ServiceStatsRepo
 	InstanceUpgrades      *InstanceUpgradesRepo
+	OldRunMasking         *OldRunMaskingRepo
 	Teardowns             *TeardownsRepo
 	Outbox                *OutboxRepo
 	ProcessedEvents       *ProcessedEventsRepo
@@ -190,6 +191,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		MachineMetrics:        &MachineMetricsRepo{db: db, w: w, q: q},
 		ServiceStats:          &ServiceStatsRepo{db: db, w: w, q: q},
 		InstanceUpgrades:      &InstanceUpgradesRepo{db: db, w: w, q: q},
+		OldRunMasking:         &OldRunMaskingRepo{db: db, w: w, q: q, encKey: encKey, connectors: &ConnectorsRepo{db: db, w: w, q: q, encKey: encKey}},
 		Teardowns:             &TeardownsRepo{db: db, w: w, q: q},
 		Outbox:                &OutboxRepo{db: db, w: w, q: q},
 		ProcessedEvents:       &ProcessedEventsRepo{db: db, w: w, q: q},

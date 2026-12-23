@@ -15,7 +15,7 @@ export const useInstanceUpgrade = () =>
   useQuery({
     queryKey: [getInstanceUpgradeKey],
     queryFn: async () => (await api.get<InstanceUpgrade>("/api/instance/upgrade")).data,
-    refetchInterval: (query) => (isUpgradeInProgress(query.state.data?.upgrade ?? null) ? 5000 : false),
+    refetchInterval: ({ state: { data } }) => (isUpgradeInProgress(data?.upgrade ?? null) || data?.old_run_masking?.done === false ? 5000 : false),
     staleTime: 5 * 60 * 1000,
   });
 

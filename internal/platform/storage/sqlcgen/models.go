@@ -1563,6 +1563,18 @@ type OauthClient struct {
 	CreatedAt    int64
 }
 
+type OldRunMasking struct {
+	ID            int64
+	Stage         string
+	AfterID       string
+	RowsChecked   int64
+	RowsChanged   int64
+	SecretsMasked int64
+	RowsSkipped   int64
+	StartedAt     int64
+	FinishedAt    sql.NullInt64
+}
+
 type OnCallHandover struct {
 	ProjectID   string
 	Week        int64

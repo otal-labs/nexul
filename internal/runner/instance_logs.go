@@ -65,6 +65,12 @@ func (s *Service) WithEmail(read func(context.Context) (any, error)) *Service {
 	return s
 }
 
+// WithOldRunMasking attaches the read of how far the masking of old runs is, which the upgrade status includes.
+func (s *Service) WithOldRunMasking(read func(context.Context) (*OldRunMasking, error)) *Service {
+	s.oldRunMasking = read
+	return s
+}
+
 // WithStylingGuide attaches the guide instance_get returns for writing branding css, so runner never imports ee.
 func (s *Service) WithStylingGuide(guide string) *Service {
 	s.stylingGuide = guide

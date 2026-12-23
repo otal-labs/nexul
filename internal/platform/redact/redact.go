@@ -313,8 +313,12 @@ func Secrets(s string) (string, int) {
 }
 
 // plain masks s as text.
-func plain(s string) (string, int) {
-	spans := spansOf(s)
+func plain(s string) (string, int) { return known.plain(s) }
+
+func (k *knownSet) plain(s string) (string, int) { return hide(s, k.spansOf(s)) }
+
+// hide writes the placeholder of each span over s, the first of overlapping ones.
+func hide(s string, spans []span) (string, int) {
 	if len(spans) == 0 {
 		return s, 0
 	}
@@ -337,12 +341,12 @@ func plain(s string) (string, int) {
 
 // spansOf is every shape's and learned value's span in s, sorted: the longer of two starting together first, then the
 // earlier shape, so a Nexul token keeps its own placeholder. Spans may overlap; a reader keeps the first of each run.
-func spansOf(s string) []span {
+func (k *knownSet) spansOf(s string) []span {
 	var spans []span
 	for _, sh := range shapes {
 		spans = sh.find(s, spans)
 	}
-	spans = known.find(s, spans)
+	spans = k.find(s, spans)
 	slices.SortStableFunc(spans, func(a, b span) int { return cmp.Or(a.start-b.start, b.end-a.end) })
 	return spans
 }
@@ -358,7 +362,7 @@ type Match struct {
 // Find reports the secrets Secrets would mask in s as plain text, without masking them: a finding names its kind and
 // place, and the caller keeps the value out of everything it stores.
 func Find(s string) []Match {
-	spans := spansOf(s)
+	spans := known.spansOf(s)
 	held := map[[2]int]bool{}
 	for _, sp := range spans {
 		if sp.kind == KindHeld {
