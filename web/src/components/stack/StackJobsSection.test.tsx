@@ -82,20 +82,22 @@ describe("StackJobsSection", () => {
     await renderSection();
     await user.click(screen.getByRole("button", { name: "Add job" }));
     const dialog = await screen.findByRole("dialog");
+    // Pasted, since a form of this size renders again for each key.
+    const fill = async (field: HTMLElement, text: string) => {
+      await user.clear(field);
+      await user.click(field);
+      await user.paste(text);
+    };
     const schedule = within(dialog).getByLabelText("Schedule");
-    await user.clear(schedule);
-    await user.type(schedule, "nightly");
+    await fill(schedule, "nightly");
     await user.click(within(dialog).getByRole("button", { name: "Add job" }));
     expect(await within(dialog).findByText(/Five fields/)).toBeInTheDocument();
     expect(within(dialog).getByText("What should it run?")).toBeInTheDocument();
     expect(mocks.post).not.toHaveBeenCalled();
 
-    await user.clear(schedule);
-    await user.type(schedule, "30 3 * * *");
-    const zone = within(dialog).getByLabelText("Timezone");
-    await user.clear(zone);
-    await user.type(zone, "Europe/London");
-    await user.type(within(dialog).getByLabelText("Command"), "./clean.sh");
+    await fill(schedule, "30 3 * * *");
+    await fill(within(dialog).getByLabelText("Timezone"), "Europe/London");
+    await fill(within(dialog).getByLabelText("Command"), "./clean.sh");
     expect(within(dialog).getByText("Every day at 03:30, London")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Add job" }));
     await waitFor(() =>
