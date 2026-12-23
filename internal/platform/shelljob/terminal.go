@@ -224,6 +224,8 @@ func (t *Terminals) relay(ctx, request context.Context, term *terminal, viewer T
 		viewerEnd bool
 		wg        sync.WaitGroup
 	)
+	viewer, unwatch := t.closeInTime(term.job, viewer)
+	defer unwatch()
 	wg.Go(func() {
 		defer logging.Recover(nil, "terminal viewer")
 		defer term.cancel()
@@ -246,8 +248,6 @@ func (t *Terminals) relay(ctx, request context.Context, term *terminal, viewer T
 			}
 		}
 	})
-	viewer, unwatch := t.closeInTime(term.job, viewer)
-	defer unwatch()
 	for {
 		typ, p, err := viewer.Read(ctx)
 		if err != nil {

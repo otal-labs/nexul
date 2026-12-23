@@ -538,6 +538,7 @@ func TestRunDestinationRelay_ASendCutOffByAShutdownGoesOutAtTheNextStart(t *test
 		_, _ = io.Copy(io.Discard, req.Body) //nolint:errcheck // read to its end, so the server notices the caller go
 		stop()
 		<-req.Context().Done()
+		panic(http.ErrAbortHandler) // returning would answer 200, which can still reach the caller as it hangs up
 	}))
 	t.Cleanup(hung.Close)
 	_, err := r.svc.UpdateDestination(identitytest.OwnDevice(as("alice")), id, workspace.DestinationPatch{URL: &hung.URL})

@@ -129,5 +129,5 @@ func TestDialinHandler_TokenReplacedWhileConnecting_Drops(t *testing.T) {
 	conn, _, err := websocket.Dial(t.Context(), setup.wsURL(token), nil)
 	require.NoError(t, err)
 	_ = wsjson.Write(t.Context(), conn, automations.Frame{Type: automations.FrameAnnounce, Name: "Nightly"}) //nolint:errcheck // the server may have closed already
-	readClosedByServer(t, conn)
+	require.Error(t, readClosedByServer(t, conn))
 }

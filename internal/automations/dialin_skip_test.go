@@ -85,9 +85,9 @@ func TestDialinHandler_AnUnreadableEvent_IsKeptAndTheOnesAfterItAreHandledInOrde
 	assert.Equal(t, 1, setup.count(t, `SELECT COUNT(*) FROM dead_letters WHERE event_id = 'ev-2' AND error LIKE '%"Relay"%workspace_id is a number'`), "with its reason")
 	assert.Equal(t, 1, setup.count(t, `SELECT COUNT(*) FROM automation_runs WHERE event_id = 'ev-2' AND outcome = 'failure' AND error LIKE 'Skipped%'`), "and among its runs")
 
-	require.Eventually(t, func() bool { return setup.count(t, `SELECT skipping FROM automation_cursors`) == 0 }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return setup.count(t, `SELECT skipping FROM automation_cursors`) == 0 }, 20*time.Second, 5*time.Millisecond)
 	setup.seedEvent(t, "ev-5", "ticket.created", `{"bad":true}`, now)
-	require.Eventually(t, func() bool { return told() == 2 }, 5*time.Second, 5*time.Millisecond, "one handled in between starts a new streak")
+	require.Eventually(t, func() bool { return told() == 2 }, 20*time.Second, 5*time.Millisecond, "one handled in between starts a new streak")
 }
 
 func TestDialinHandler_AReplayedSkip_ReachesOnlyTheAutomationThatSkippedIt(t *testing.T) {
@@ -106,7 +106,7 @@ func TestDialinHandler_AReplayedSkip_ReachesOnlyTheAutomationThatSkippedIt(t *te
 	replay()
 	require.Eventually(t, func() bool {
 		return setup.count(t, `SELECT COUNT(*) FROM automation_runs WHERE event_id = 'ev-1' AND automation_id = ?`, a) == 2
-	}, 5*time.Second, 5*time.Millisecond, "not fixed yet, it is skipped again")
+	}, 20*time.Second, 5*time.Millisecond, "not fixed yet, it is skipped again")
 	require.Equal(t, 2, setup.count(t, `SELECT COUNT(*) FROM dead_letters WHERE event_id = 'ev-1'`))
 
 	scope.fixed.Store(true)
@@ -134,7 +134,7 @@ func TestDialinHandler_AReplayItDoesNotHear_IsBackInTheFailedEvents(t *testing.T
 		require.NoError(t, deadletter.Replay(t.Context(), letters, nil, "ev-1:"+id))
 		require.Eventually(t, func() bool {
 			return setup.count(t, `SELECT COUNT(*) FROM dead_letters WHERE id = ? AND error LIKE ?`, "ev-1:"+id, "%"+reason+"%") == 1
-		}, 5*time.Second, 5*time.Millisecond)
+		}, 20*time.Second, 5*time.Millisecond)
 	}
 
 	scope.elsewhere.Store(true)

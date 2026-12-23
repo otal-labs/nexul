@@ -262,8 +262,8 @@ stress_go() {
   for dir in $(cut -d' ' -f1 "$LOG/stress/tests" | uniq); do
     names=$(awk -v d="$dir" '$1 == d { print $2 }' "$LOG/stress/tests")
     [ "$(wc -l <<<"$names")" -gt "$STRESS_CAP" ] && echo "$dir: $(wc -l <<<"$names") touched tests, stressing the first $STRESS_CAP" >&2
-    # Eight a process: a day's changes at once repeat 40 of a package's tests, which one process can't in its time.
-    head -n "$STRESS_CAP" <<<"$names" | xargs -n 8 | sed "s/ /|/g; s/.*/${dir//\//\\/} ^(&)\$/"
+    # Four a process: a day's changes at once repeat 40 of a package's tests, which one process can't in its time.
+    head -n "$STRESS_CAP" <<<"$names" | xargs -n 4 | sed "s/ /|/g; s/.*/${dir//\//\\/} ^(&)\$/"
   done >"$LOG/stress/units"
   xargs -P "${CI_GO_PROCS:-$(nproc)}" -L 1 bash -c 'stress_unit "$@"' _ <"$LOG/stress/units"
 }
