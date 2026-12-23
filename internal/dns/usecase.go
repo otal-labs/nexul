@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/freshdns"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // SettingsReader is the consumer-side view of the instance settings dns needs for the wizard hook (ADR 0017).
@@ -102,6 +103,8 @@ type Service struct {
 	// record have no owner until its row is saved, so a revert and a create interleaving there undo each other.
 	// ponytail: one slot for every hostname; a slot per hostname if exposure work ever queues.
 	atProvider chan struct{}
+	// changingTunnel has a tunnel's row changed one change after the other.
+	changingTunnel turns.Turns
 }
 
 // trialsLive is whether a revert may run now or soon: with the switch off and no trial open there is none for exposure
