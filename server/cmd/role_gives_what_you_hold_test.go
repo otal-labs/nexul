@@ -301,6 +301,46 @@ func TestRoles_ARuleOnATrashedDoc_IsJudgedAsBeforeTheTrash(t *testing.T) {
 	require.NoError(t, f.svc.rolesSvc.Delete(as(f.hr), wsDefault, roleQuiet, f.hr))
 }
 
+// A Deny goes with what it is on, and one an older version left behind keeps nobody from taking the role; when the rules
+// can't be read, the role stays.
+func TestRoles_WhoseDenyIsOnSomethingDeleted_AreTaken(t *testing.T) {
+	t.Parallel()
+	f := newRoleGiving(t)
+	ctx := t.Context()
+	kinds := map[string]string{"channel": "ch-far", "play": "play-far", "doc": "d-far", "folder": "f-far", "stack": "s-far", "project": "p-far", "machine": "m-1"}
+	f.rule(t, "doc", f.doc, access.Targets{RoleIDs: []string{roleQuiet}}, access.StateFallback, permissions.DocsRead)
+	require.NoError(t, f.doors(uOwner, roleQuiet)["to a member"]())
+	take := func() error {
+		return f.svc.tenancySvc.UpdateMemberRoles(as(f.hr), f.hr, wsDefault, uPlain, nil, []string{roleQuiet})
+	}
+	rules := func(kind, id string) (n int) {
+		require.NoError(t, f.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM permission_overwrites WHERE resource_type = ? AND resource_id = ?`, kind, id).Scan(&n))
+		return n
+	}
+	f.rule(t, "channel", "ch-far", access.Targets{RoleIDs: []string{roleQuiet}}, access.StateDeny, permissions.ChannelsPost)
+	f.rule(t, "play", "play-far", access.Targets{RoleIDs: []string{roleQuiet}}, access.StateDeny, permissions.PlaysRun)
+	require.ErrorIs(t, take(), apperrs.ErrForbidden)
+	_, err := f.svc.chatSvc.DeleteChannel(as(uOwner), "ch-far")
+	require.NoError(t, err)
+	require.NoError(t, f.svc.playsSvc.Delete(as(uOwner), wsDefault, "play-far"))
+	assert.Zero(t, rules("channel", "ch-far"))
+	assert.Zero(t, rules("play", "play-far"))
+
+	for _, q := range []string{`DELETE FROM docs WHERE id = 'd-far'`, `DELETE FROM stacks WHERE id = 's-far'`, `DELETE FROM doc_folders WHERE id = 'f-far'`, `DELETE FROM projects WHERE id = 'p-far'`, `DELETE FROM machines WHERE id = 'm-1'`} {
+		_, err := f.db.ExecContext(ctx, q)
+		require.NoError(t, err)
+	}
+	for kind, id := range kinds {
+		require.NoError(t, f.store.Access.SetRole(ctx, kind, id, roleQuiet, nil, grant("docs:lock")))
+	}
+	_, err = f.db.ExecContext(ctx, `ALTER TABLE permission_overwrites RENAME TO gone`)
+	require.NoError(t, err)
+	require.Error(t, take(), "a read that fails says nothing about what the role denies")
+	_, err = f.db.ExecContext(ctx, `ALTER TABLE gone RENAME TO permission_overwrites`)
+	require.NoError(t, err)
+	require.NoError(t, take())
+}
+
 // A Deny on a play or a channel someone can't see is not theirs to lift by taking the role, as a rule there is not theirs
 // to write.
 func TestRoles_WhoseRulesDenyOnWhatTheActorCannotSee_AreNotTaken(t *testing.T) {

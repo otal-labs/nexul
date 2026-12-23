@@ -23,7 +23,8 @@ Decision: roles are the only grouping, projects are opt-in, and things carry rul
   channel, play or stack, is free to give for whoever manages members, a project they aren't in included. A stack's rule
   counts as inside: whoever starts its deploy needs Deploy to on its machine (ADR 0151), which no stack rule gives.
   Taking a role away, or deleting one someone holds, also takes holding what its rules deny, on anything, since that
-  hands it back. The workspace's Owner is never refused. The check is one read of the roles' rules in the use-case, for a
+  hands it back. A rule left by something deleted is not read, and a deleted channel or play takes its rules with it. The
+  workspace's Owner is never refused. The check is one read of the roles' rules in the use-case, for a
   member, an account, a pending invite, a link each time it is read, the role a first single sign-on gives, and deleting
   a role. The refusal names the permission and the kind of thing, never the thing. An invitation gives at least one role
   and nothing per person. Two known limits: a role's own permissions are compared with what the giver holds in the

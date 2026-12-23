@@ -681,10 +681,21 @@ func (q *Queries) ListEndedComputerRules(ctx context.Context) ([]ListEndedComput
 
 const listEveryRoleOverwrite = `-- name: ListEveryRoleOverwrite :many
 SELECT resource_type, resource_id, target, user_id, role_id, allow, deny, created_at, updated_at FROM permission_overwrites
-WHERE role_id IN (SELECT value FROM json_each(?1)) ORDER BY resource_type, resource_id, role_id
+WHERE role_id IN (SELECT value FROM json_each(?1))
+  AND CASE resource_type
+    WHEN 'channel' THEN EXISTS (SELECT 1 FROM conversations t WHERE t.id = resource_id)
+    WHEN 'play' THEN EXISTS (SELECT 1 FROM plays t WHERE t.id = resource_id)
+    WHEN 'doc' THEN EXISTS (SELECT 1 FROM docs t WHERE t.id = resource_id)
+    WHEN 'folder' THEN EXISTS (SELECT 1 FROM doc_folders t WHERE t.id = resource_id)
+    WHEN 'project' THEN EXISTS (SELECT 1 FROM projects t WHERE t.id = resource_id)
+    WHEN 'stack' THEN EXISTS (SELECT 1 FROM stacks t WHERE t.id = resource_id)
+    WHEN 'machine' THEN EXISTS (SELECT 1 FROM machines t WHERE t.id = resource_id)
+    ELSE 1 END
+ORDER BY resource_type, resource_id, role_id
 `
 
-// Every rule naming one of the roles, on anything: what giving or taking the role opens.
+// Every rule naming one of the roles, on anything that still exists: what giving or taking the role opens. A rule left
+// behind by something deleted opens and closes nothing.
 func (q *Queries) ListEveryRoleOverwrite(ctx context.Context, roleIds interface{}) ([]PermissionOverwrite, error) {
 	rows, err := q.db.QueryContext(ctx, listEveryRoleOverwrite, roleIds)
 	if err != nil {

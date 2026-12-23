@@ -141,12 +141,17 @@ func (r *ChatRepo) RenameConversation(ctx context.Context, id, name string, at t
 	})
 }
 
-// DeleteConversation relies on ON DELETE CASCADE for messages, participants, read state, attachments, and bots.
+// DeleteConversation relies on ON DELETE CASCADE for messages, participants, read state, attachments, and bots; a rule
+// names its channel with no foreign key, so it goes here.
 func (r *ChatRepo) DeleteConversation(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).DeleteConversation(ctx, id)
+		q := r.q.WithTx(tx)
+		n, err := q.DeleteConversation(ctx, id)
 		if err := affectedOne(n, err, "delete conversation %s", id); err != nil {
 			return err
+		}
+		if err := q.DeleteOverwritesByResource(ctx, sqlcgen.DeleteOverwritesByResourceParams{ResourceType: "channel", ResourceID: id}); err != nil {
+			return fmt.Errorf("delete the rules of channel %s: %w", id, err)
 		}
 		return enqueueChatOutbox(ctx, tx, evts)
 	})

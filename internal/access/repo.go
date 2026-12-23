@@ -32,7 +32,7 @@ type Repo interface {
 	// RoleRules returns the rules for roleIDs on each of resourceIDs that has any, keyed by resource id in role order,
 	// in one read.
 	RoleRules(ctx context.Context, resourceType string, resourceIDs, roleIDs []string) (map[string][]*Overwrite, error)
-	// EveryRuleOfRoles returns every rule naming one of roleIDs, on any type of resource, in one read.
+	// EveryRuleOfRoles returns every rule naming one of roleIDs, on any type of resource that still exists, in one read.
 	EveryRuleOfRoles(ctx context.Context, roleIDs []string) ([]*Overwrite, error)
 	// FolderScopes, StackScopes, ChannelScopes and PlayWorkspaces are where each of ids lives, in one read whatever their
 	// number; an unknown one is left out.
