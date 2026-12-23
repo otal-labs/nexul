@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/access"
+	"github.com/otal-labs/nexul/internal/attachments"
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/deploy"
@@ -145,6 +146,9 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 		{tickets.TopicPositionChanged, tickets.PositionChangedEvent{TicketID: f.ticket.ID, ProjectID: "project-general"}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{tickets.TopicPositionChanged, tickets.PositionChangedEvent{TicketID: f.ticket.ID}, map[string]bool{uOwner: false}},
 		{tickets.TopicLabelsChanged, tickets.LabelsChangedEvent{Ticket: *f.ticket, Added: []string{"bug"}}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
+		{attachments.TopicAdded, attachments.Event{AttachmentID: "a-1", Name: "plan.pdf", TicketID: f.ticket.ID}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
+		{attachments.TopicDeleted, attachments.Event{AttachmentID: "a-1", Name: "plan.pdf", DocID: f.doc}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
+		{attachments.TopicAdded, attachments.Event{AttachmentID: "a-1", Name: "plan.pdf"}, map[string]bool{uOwner: false}},
 		{docs.TopicWatchersChanged, docs.WatchersChangedEvent{Doc: docs.WatchedDoc{ID: f.doc, ProjectID: "project-general"}, UserID: uReader, Watching: true}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{tickets.TopicReleaseUpdated, tickets.ReleaseEvent{Release: tickets.Release{ID: "r-1", ProjectID: "project-general"}, TicketID: f.ticket.ID}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{email.TopicProjectAddressChanged, email.ProjectAddressChangedEvent{ProjectID: "project-general", On: true}, map[string]bool{uWriter: true, uOwner: true, uReader: false, uOutsider: false}},

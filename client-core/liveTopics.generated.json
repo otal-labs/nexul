@@ -11,6 +11,8 @@
   "account.restored",
   "approval.decided",
   "approval.requested",
+  "attachment.added",
+  "attachment.deleted",
   "auto_play.breaker_reset",
   "auto_play.breaker_tripped",
   "auto_play.cap_crossed",

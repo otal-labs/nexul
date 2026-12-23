@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import {
+  attachmentFollower,
   downloadAttachment,
   uploadAttachment,
   useAttachmentBlob,
@@ -12,6 +13,7 @@ import {
   useUploadAttachment,
 } from "@/hooks/AttachmentHooks";
 import type { Attachment } from "@/models/Attachment";
+import { followFrame, isStale, seeded } from "@/test/followFrame";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
@@ -107,5 +109,17 @@ describe("downloadAttachment", () => {
     expect(click).toHaveBeenCalledOnce();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:shot");
     click.mockRestore();
+  });
+});
+
+describe("the attachment follower", () => {
+  it.each(["attachment.added", "attachment.deleted"])("refetches only the list of files %s names", async (topic) => {
+    const lists = [{ ticket_id: "t-1" }, { doc_id: "d-1" }, { doc_id: "d-2" }, { conversation_id: "c-1" }];
+    const client = seeded(lists.map((owner) => [["getAttachments", owner], []]));
+    const stale = () => lists.map((owner) => isStale(client, ["getAttachments", owner]));
+    await followFrame(attachmentFollower, topic, { attachment_id: "f-1", name: "plan.pdf", ticket_id: "t-1" }, client);
+    expect(stale()).toEqual([true, false, false, false]);
+    await followFrame(attachmentFollower, topic, { attachment_id: "f-2", name: "plan.pdf", doc_id: "d-1" }, client);
+    expect(stale()).toEqual([true, true, false, false]);
   });
 });

@@ -15,6 +15,8 @@ export interface EventPayloads {
   "account.restored": { "account_id": string; "actor_id"?: string; };
   "approval.decided": { "approval_id": string; "user_id": string; "token_id": string; "token_name": string; "tool": string; "status": "pending" | "approved" | "denied"; "first"?: boolean; };
   "approval.requested": { "approval_id": string; "user_id": string; "token_id": string; "token_name": string; "tool": string; "status": "pending" | "approved" | "denied"; "first"?: boolean; };
+  "attachment.added": { "attachment_id": string; "name": string; "ticket_id"?: string; "doc_id"?: string; "uploaded_by"?: string; "actor_id"?: string; };
+  "attachment.deleted": { "attachment_id": string; "name": string; "ticket_id"?: string; "doc_id"?: string; "uploaded_by"?: string; "actor_id"?: string; };
   "auto_play.breaker_reset": { "id": string; "workspace_id": string; "project_id": string; "play_id": string; "play_label": string; "target_type": "ticket" | "doc" | "stack"; "target_id": string; "tripped": boolean; "reason": string; "tripped_at": string; "reset_by": string; "reset_at": null | string; };
   "auto_play.breaker_tripped": { "id": string; "workspace_id": string; "project_id": string; "play_id": string; "play_label": string; "target_type": "ticket" | "doc" | "stack"; "target_id": string; "tripped": boolean; "reason": string; "tripped_at": string; "reset_by": string; "reset_at": null | string; };
   "auto_play.cap_crossed": { "workspace_id": string; "monthly_runs": number; "used": number; "percent": number; "month_start": string; "people": string[]; };
@@ -359,6 +361,8 @@ export const TOPICS: Topic[] = [
   "account.restored",
   "approval.decided",
   "approval.requested",
+  "attachment.added",
+  "attachment.deleted",
   "auto_play.breaker_reset",
   "auto_play.breaker_tripped",
   "auto_play.cap_crossed",
@@ -701,6 +705,8 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "account.restored": {"account_id":"fixture-account_id","actor_id":"fixture-actor_id"},
   "approval.decided": {"approval_id":"fixture-approval_id","user_id":"fixture-user_id","token_id":"fixture-token_id","token_name":"fixture-token_name","tool":"fixture-tool","status":"pending","first":false},
   "approval.requested": {"approval_id":"fixture-approval_id","user_id":"fixture-user_id","token_id":"fixture-token_id","token_name":"fixture-token_name","tool":"fixture-tool","status":"pending","first":false},
+  "attachment.added": {"attachment_id":"fixture-attachment_id","name":"fixture-name","ticket_id":"fixture-ticket_id","doc_id":"fixture-doc_id","uploaded_by":"fixture-uploaded_by","actor_id":"fixture-actor_id"},
+  "attachment.deleted": {"attachment_id":"fixture-attachment_id","name":"fixture-name","ticket_id":"fixture-ticket_id","doc_id":"fixture-doc_id","uploaded_by":"fixture-uploaded_by","actor_id":"fixture-actor_id"},
   "auto_play.breaker_reset": {"id":"fixture-id","workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","play_id":"fixture-play_id","play_label":"fixture-play_label","target_type":"ticket","target_id":"fixture-target_id","tripped":false,"reason":"fixture-reason","tripped_at":"2026-01-01T00:00:00Z","reset_by":"fixture-reset_by","reset_at":"2026-01-01T00:00:00Z"},
   "auto_play.breaker_tripped": {"id":"fixture-id","workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","play_id":"fixture-play_id","play_label":"fixture-play_label","target_type":"ticket","target_id":"fixture-target_id","tripped":false,"reason":"fixture-reason","tripped_at":"2026-01-01T00:00:00Z","reset_by":"fixture-reset_by","reset_at":"2026-01-01T00:00:00Z"},
   "auto_play.cap_crossed": {"workspace_id":"fixture-workspace_id","monthly_runs":1,"used":1,"percent":1,"month_start":"2026-01-01T00:00:00Z","people":["fixture-people"]},

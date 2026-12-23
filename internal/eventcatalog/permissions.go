@@ -42,6 +42,7 @@ var permissionTopics = map[permissions.Action][]string{
 		"stack.rule_failing", "stack.runbooks_changed", "stack.scan_completed", "stack.slept", "stack.stats_sampled", "stack.status_page_changed", "stack.wake_failed",
 		"stack.woke", "stack_sync.changed",
 	},
+	"attachments:read":     {"attachment.added", "attachment.deleted"},
 	permissions.StacksLogs: {"error.group_created", "error.group_updated", "error.regressed"},
 	permissions.MemoriesRead: {
 		"interview_answer.cleared", "interview_answer.saved", "interview_draft.dismissed", "interview_draft.saved", "interview_source.added",

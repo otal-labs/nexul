@@ -128,6 +128,7 @@ var scopeRules = map[string]scopeRule{
 	"doc.change_accepted":                   nestedProjectScope("doc"),
 	"doc.change_declined":                   nestedProjectScope("doc"),
 	"ticket.link_created":                   linkScope, "ticket.link_deleted": linkScope, "ticket.category_changed": ticketIDScope, "ticket.project_changed": ticketIDScope,
+	"attachment.added": fileScope, "attachment.deleted": fileScope,
 	"category.created": boardScope("category"), "category.updated": boardScope("category"),
 	"category.deleted": boardScope("category"), "ticket_type.created": boardScope("ticket_type"),
 	"ticket_type.updated": boardScope("ticket_type"), "ticket_type.deleted": boardScope("ticket_type"),
@@ -262,6 +263,20 @@ func ticketIDScope(ctx context.Context, l *storage.EventWorkspacesRepo, raw json
 		return nil, false, err
 	}
 	return one(l.OfTicket(ctx, p.TicketID))
+}
+
+// fileScope reads the ticket or the doc a file is on.
+func fileScope(ctx context.Context, l *storage.EventWorkspacesRepo, raw json.RawMessage) ([]string, bool, error) {
+	var p struct {
+		DocID string `json:"doc_id"`
+	}
+	if err := decodeScope(raw, &p); err != nil {
+		return nil, false, err
+	}
+	if p.DocID == "" {
+		return ticketIDScope(ctx, l, raw)
+	}
+	return one(l.OfDoc(ctx, p.DocID))
 }
 
 func linkScope(ctx context.Context, l *storage.EventWorkspacesRepo, raw json.RawMessage) ([]string, bool, error) {

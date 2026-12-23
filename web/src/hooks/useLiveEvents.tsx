@@ -10,6 +10,7 @@ import type { SocketAddress } from "@nexul/client-core/socketAddress";
 
 import { accessReviewFollower } from "@/hooks/AccessReviewHooks";
 import { accessGridFollower } from "@/hooks/AccessGridHooks";
+import { attachmentFollower } from "@/hooks/AttachmentHooks";
 import { authFollower, getMeKey } from "@/hooks/AuthHooks";
 import { automationFollower } from "@/hooks/AutomationVersionHooks";
 import { backupFollower } from "@/hooks/BackupHooks";
@@ -150,6 +151,7 @@ const followers: LiveFollower[] = [
   accessGridFollower,
   accessReviewFollower,
   approvalFollower,
+  attachmentFollower,
   authFollower,
   passkeyFollower,
   gitHubLinkFollower,
