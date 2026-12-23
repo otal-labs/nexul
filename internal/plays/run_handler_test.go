@@ -267,6 +267,7 @@ func TestRunHandler_Running_CountsEachWorkspacesRunsTheCallerCanRead(t *testing.
 	seed("tr-done", workspaceID, projectID, TrailDone)
 	seed("tr-hidden", workspaceID, otherProj, TrailRunning)
 	f.perm.hideProject(starter, otherProj)
+	f.perm.projects = append(f.perm.projects, foreignPrj)
 
 	rec := do(t, h, http.MethodGet, "/api/plays/runs/running", "", starter)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

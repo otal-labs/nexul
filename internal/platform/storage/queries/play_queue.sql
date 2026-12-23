@@ -129,8 +129,10 @@ SELECT DISTINCT play_id FROM play_queue WHERE target_type = ? AND target_id = ?;
 -- name: PagePlayQueueByTarget :many
 SELECT * FROM play_queue
 WHERE target_type = sqlc.arg(target_type) AND target_id = sqlc.arg(target_id) AND play_id IN (SELECT value FROM json_each(sqlc.arg(play_ids)))
+  AND (sqlc.arg(only_of) = '' OR person_id = sqlc.arg(only_of))
 ORDER BY queued_at DESC, id DESC LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 
 -- name: CountPlayQueueByTarget :one
 SELECT COUNT(*) FROM play_queue
-WHERE target_type = sqlc.arg(target_type) AND target_id = sqlc.arg(target_id) AND play_id IN (SELECT value FROM json_each(sqlc.arg(play_ids)));
+WHERE target_type = sqlc.arg(target_type) AND target_id = sqlc.arg(target_id) AND play_id IN (SELECT value FROM json_each(sqlc.arg(play_ids)))
+  AND (sqlc.arg(only_of) = '' OR person_id = sqlc.arg(only_of));

@@ -10,8 +10,20 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
-// runScope is the runs the caller may see on a play they see: those in projects they open, and a doc's run only where
-// they may see the doc's thread, as requireThread asks of a doc's own trail list.
+// ticketRuns is the runs on tickets the caller may see: on tickets they read, and their own on any; nil for all of them.
+func ticketRuns(ctx context.Context, perm PermissionGate) (*TicketRuns, error) {
+	projectIDs, all, err := perm.CallerProjects(ctx, permissions.TicketsRead)
+	if err != nil {
+		return nil, fmt.Errorf("list the projects whose tickets the caller reads: %w", err)
+	}
+	if all {
+		return nil, nil //nolint:nilnil // nil is every ticket's runs, as in RunScope
+	}
+	return &TicketRuns{ProjectIDs: projectIDs, Mine: actorID(ctx)}, nil
+}
+
+// runScope is the runs the caller may see on a play they see: those in projects they open, a doc's run only where they
+// may see the doc's thread, as requireThread asks of a doc's own trail list, and a ticket's as ticketRuns says.
 func runScope(ctx context.Context, perm PermissionGate) (RunScope, error) {
 	projectIDs, all, err := perm.CallerProjects(ctx, permissions.Member)
 	if err != nil {
@@ -26,7 +38,8 @@ func runScope(ctx context.Context, perm PermissionGate) (RunScope, error) {
 		return RunScope{}, fmt.Errorf("list the docs whose thread the caller may see: %w", err)
 	}
 	scope.Docs = &docs
-	return scope, nil
+	scope.Tickets, err = ticketRuns(ctx, perm)
+	return scope, err
 }
 
 // ListPlayRuns pages a play's runs across every target the caller may see, newest first, or with waiting the runs

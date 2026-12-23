@@ -211,7 +211,7 @@ func listQueue(ctx context.Context, r *Runner, in trailListIn) (any, error) {
 		return out, nil
 	}
 	out.Attempts, err = r.attemptsOn(ctx, in.TargetID)
-	// The queue is told to whoever sees its plays; the attempts and the goal are the ticket's own, for its readers.
+	// Somebody who doesn't read the ticket still gets their own queued runs; the attempts and the goal are its readers'.
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return out, nil
 	}

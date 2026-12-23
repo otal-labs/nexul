@@ -1044,12 +1044,15 @@ func botwebhookFrame(a liveAudience, raw json.RawMessage) liveCheck {
 	}
 }
 
-// playRunFrame reaches whoever reads the run's target and its trail: the run's starter, or someone who can see its play.
+// playRunFrame reaches whoever reads the run's target and its trail: the run's starter, or someone who can see its play. A
+// ticket's run also reaches the person it is of in its project, who reads it without reading the ticket (ADR 0148).
 var playRunFrame = prepared(func(a liveAudience, p struct {
 	TargetType  plays.TargetType `json:"target_type"`
 	TargetID    string           `json:"target_id"`
 	PlayID      string           `json:"play_id"`
 	StarterID   string           `json:"starter_id"`
+	PersonID    string           `json:"person_id"`
+	ProjectID   string           `json:"project_id"`
 	WorkspaceID string           `json:"workspace_id"`
 }) liveCheck {
 	readsTarget := playRunTarget(a, p.TargetType, p.TargetID)
@@ -1059,7 +1062,11 @@ var playRunFrame = prepared(func(a liveAudience, p struct {
 		if p.PlayID != "" && !started && !a.access.HasPermission(ctx, actor, p.WorkspaceID, permissions.PlaysRead, "play", p.PlayID) {
 			return false
 		}
-		return readsTarget(ctx)
+		if readsTarget(ctx) {
+			return true
+		}
+		mine := started || actor != "" && actor == p.PersonID
+		return mine && p.TargetType == plays.TargetTicket && p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.Member) == nil
 	}
 })
 

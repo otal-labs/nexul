@@ -123,7 +123,7 @@ Only a person saves or runs a case, in the web app: no schedule, no edit, no age
 
 | Permission | Lets you |
 |---|---|
-| `plays:read` | see plays: the plays on the **Agent** page, their buttons, and their runs |
+| `plays:read` | see plays: the plays on the **Agent** page, their buttons, and their runs. A run on a ticket also takes `tickets:read` in the ticket's project, unless it is your own |
 | `plays:run` | press the plays you can see, assign them to tickets, and run their [cases](#evals) |
 | `plays:write` | create and edit plays, set who may see and run each one, stop anyone's run, save, archive and delete cases |
 | `plays:delete` | delete plays |

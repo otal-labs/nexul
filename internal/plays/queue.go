@@ -106,9 +106,9 @@ type QueueResumedEvent struct {
 	ResumedAt   time.Time  `json:"resumed_at"`
 }
 
-// GetQueue returns a target's queue, under the gate of its trails.
+// GetQueue returns a target's queue, under the gate of its trails; of a ticket they don't read, the caller's own runs.
 func (r *Runner) GetQueue(ctx context.Context, targetType TargetType, targetID string) (*Queue, error) {
-	_, workspaceID, err := r.queueTarget(ctx, targetType, targetID)
+	f, workspaceID, err := r.queueTarget(ctx, targetType, targetID)
 	if err != nil {
 		return nil, err
 	}
@@ -117,11 +117,15 @@ func (r *Runner) GetQueue(ctx context.Context, targetType TargetType, targetID s
 	if err != nil {
 		return nil, fmt.Errorf("list the queue of %s %s: %w", targetType, targetID, err)
 	}
+	items = r.seenItems(ctx, workspaceID, items)
+	if !r.readsTarget(ctx, workspaceID, targetType, f) {
+		return &Queue{Items: items, Breakers: []*Breaker{}}, nil
+	}
 	breakers, err := r.trippedBreakers(ctx, workspaceID, targetType, targetID)
 	if err != nil {
 		return nil, err
 	}
-	return &Queue{Items: r.seenItems(ctx, workspaceID, items), Breakers: breakers}, nil
+	return &Queue{Items: items, Breakers: breakers}, nil
 }
 
 // QueuePage is one window of a target's queue, how many items it holds in all, and every breaker tripped there.
@@ -131,9 +135,9 @@ type QueuePage struct {
 	Breakers []*Breaker
 }
 
-// PageQueue is one window of GetQueue, the plays the caller sees applied in SQL (ADR 0140).
+// PageQueue is one window of GetQueue, the plays the caller sees and whose runs applied in SQL (ADR 0140).
 func (r *Runner) PageQueue(ctx context.Context, targetType TargetType, targetID string, w paging.Window) (*QueuePage, error) {
-	_, workspaceID, err := r.queueTarget(ctx, targetType, targetID)
+	f, workspaceID, err := r.queueTarget(ctx, targetType, targetID)
 	if err != nil {
 		return nil, err
 	}
@@ -148,9 +152,19 @@ func (r *Runner) PageQueue(ctx context.Context, targetType TargetType, targetID 
 			seen = append(seen, id)
 		}
 	}
-	items, total, err := r.queue.PageQueueByTarget(ctx, targetType, targetID, seen, w.Clamped())
+	reads, onlyOf := r.readsTarget(ctx, workspaceID, targetType, f), ""
+	if !reads {
+		onlyOf = actorID(ctx)
+	}
+	if !reads && onlyOf == "" {
+		return &QueuePage{Items: []*QueueItem{}, Breakers: []*Breaker{}}, nil
+	}
+	items, total, err := r.queue.PageQueueByTarget(ctx, targetType, targetID, seen, onlyOf, w.Clamped())
 	if err != nil {
 		return nil, fmt.Errorf("page the queue of %s %s: %w", targetType, targetID, err)
+	}
+	if !reads {
+		return &QueuePage{Items: ownersOnly(ctx, items), Total: total, Breakers: []*Breaker{}}, nil
 	}
 	breakers, err := r.trippedBreakers(ctx, workspaceID, targetType, targetID)
 	if err != nil {
@@ -159,7 +173,8 @@ func (r *Runner) PageQueue(ctx context.Context, targetType TargetType, targetID 
 	return &QueuePage{Items: ownersOnly(ctx, items), Total: total, Breakers: breakers}, nil
 }
 
-// QueuedForPlay returns what waits for a play, in queue order, where the caller may open the project (autoplays:read).
+// QueuedForPlay returns what waits for a play, in queue order, where the caller may open the project (autoplays:read); on a
+// ticket they don't read, only what is theirs.
 func (r *Runner) QueuedForPlay(ctx context.Context, playID string) ([]*QueueItem, error) {
 	playID = strings.TrimSpace(playID)
 	if playID == "" {
@@ -187,7 +202,7 @@ func (r *Runner) QueuedForPlay(ctx context.Context, playID string) ([]*QueueItem
 	if err != nil {
 		return nil, fmt.Errorf("list the queued runs of play %s: %w", play.ID, err)
 	}
-	return ownersOnly(ctx, items), nil
+	return r.seenItems(ctx, play.WorkspaceID, items), nil
 }
 
 // QueuedInWorkspace returns what waits for any play of a workspace, in queue order, in the projects the caller may open
@@ -260,14 +275,20 @@ func (r *Runner) queuedItem(ctx context.Context, id string) (*QueueItem, error) 
 	return it, nil
 }
 
-// seenItems keeps the items of plays the caller can see, from one read of the rules on them.
+// readsTarget is whether the caller reads what f is of, for a ticket; a doc or a stack asks no more than queueTarget did.
+func (r *Runner) readsTarget(ctx context.Context, workspaceID string, targetType TargetType, f Facts) bool {
+	return targetType != TargetTicket || r.perm.HasPermission(ctx, actorID(ctx), workspaceID, permissions.TicketsRead, resourceTypeProject, f.ProjectID)
+}
+
+// seenItems keeps the items of plays the caller can see on tickets they read, or theirs on any, from one read of the rules.
 func (r *Runner) seenItems(ctx context.Context, workspaceID string, items []*QueueItem) []*QueueItem {
 	playIDs := make([]string, 0, len(items))
 	for _, it := range items {
 		playIDs = append(playIDs, it.PlayID)
 	}
 	sees := r.perm.PlaysWith(ctx, actorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
-	return ownersOnly(ctx, slices.DeleteFunc(slices.Clone(items), func(it *QueueItem) bool { return !sees[it.PlayID] }))
+	readsTicket := r.ticketReader(ctx, ownersOf(items, queueOwner))
+	return ownersOnly(ctx, slices.DeleteFunc(slices.Clone(items), func(it *QueueItem) bool { return !sees[it.PlayID] || !readsTicket(queueOwner(it)) }))
 }
 
 // isPerson reports the caller as userID themselves, or their agent: an automation carries its creator's id and is neither.
@@ -319,7 +340,7 @@ func (r *Runner) ticketTarget(ctx context.Context, ticketID string) (Facts, stri
 	if err != nil {
 		return Facts{}, "", err
 	}
-	if !r.perm.HasPermission(ctx, actorID(ctx), workspaceID, permissions.TicketsRead, resourceTypeProject, f.ProjectID) {
+	if !r.readsTarget(ctx, workspaceID, TargetTicket, f) {
 		return Facts{}, "", fmt.Errorf("get %s %s: %w", TargetTicket, strings.TrimSpace(ticketID), apperrs.ErrNotFound)
 	}
 	return f, workspaceID, nil

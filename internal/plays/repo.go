@@ -63,8 +63,9 @@ type QueueRepo interface {
 	ListQueueByTarget(ctx context.Context, targetType TargetType, targetID string) ([]*QueueItem, error)
 	// QueuePlaysOnTarget is the plays with an item on a target, which the plays bound.
 	QueuePlaysOnTarget(ctx context.Context, targetType TargetType, targetID string) ([]string, error)
-	// PageQueueByTarget pages a target's items of playIDs, newest first, and counts every match.
-	PageQueueByTarget(ctx context.Context, targetType TargetType, targetID string, playIDs []string, w paging.Window) ([]*QueueItem, int, error)
+	// PageQueueByTarget pages a target's items of playIDs, of onlyOf alone when it names a person, newest first, and counts
+	// every match.
+	PageQueueByTarget(ctx context.Context, targetType TargetType, targetID string, playIDs []string, onlyOf string, w paging.Window) ([]*QueueItem, int, error)
 	// ListQueuedByTargets returns the queued items on any of the given targets, highest priority then oldest first.
 	ListQueuedByTargets(ctx context.Context, targetType TargetType, targetIDs []string) ([]*QueueItem, error)
 	// ListQueuedByPlay returns a play's queued items in the projects of scope, highest priority then oldest first.
@@ -111,6 +112,8 @@ type TrailRepo interface {
 	PageTrailsByTarget(ctx context.Context, f TargetRuns, w paging.Window) ([]*Trail, int, error)
 	// ListActiveTrailsByTargets returns the starting, running, or waiting trails on any of the given targets.
 	ListActiveTrailsByTargets(ctx context.Context, targetType TargetType, targetIDs []string) ([]*Trail, error)
+	// TicketProjects maps each of ticketIDs that still exists to the project it is in now.
+	TicketProjects(ctx context.Context, ticketIDs []string) (map[string]string, error)
 	// ListRunTargets returns the targets of a type with an active trail or a queued run, in every project.
 	ListRunTargets(ctx context.Context, targetType TargetType) ([]string, error)
 	// ListRunningTrails returns the starting or running trails across every workspace.
@@ -171,11 +174,19 @@ type TargetRuns struct {
 	Mine       string
 	Plays      []string
 	Projects   ProjectScope
+	Tickets    *TicketRuns
 }
 
-// RunScope is the runs a list may show: those in its projects, and of those on a doc only the ones Docs reaches; a
-// nil Docs leaves doc runs to the projects alone.
+// TicketRuns narrows the runs on tickets to those now in one of ProjectIDs, beside the runs Mine started on any.
+type TicketRuns struct {
+	ProjectIDs []string
+	Mine       string
+}
+
+// RunScope is the runs a list may show: those in its projects, of those on a doc only the ones Docs reaches, and of those
+// on a ticket only the ones Tickets lets through; a nil Docs or Tickets leaves them to the projects alone.
 type RunScope struct {
 	ProjectScope
-	Docs *permissions.DocReach
+	Docs    *permissions.DocReach
+	Tickets *TicketRuns
 }

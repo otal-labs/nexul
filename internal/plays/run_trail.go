@@ -1,6 +1,7 @@
 package plays
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -42,14 +43,23 @@ func (r *Runner) GetTrail(ctx context.Context, id string) (*Trail, error) {
 	return t, nil
 }
 
-// runOwner is what reading a trail or a queued run turns on: its project, its play, and the person it belongs to.
+// runOwner is what reading a trail or a queued run turns on: its project, its play, the person it belongs to, and the ticket
+// it is on, if it is on one.
 type runOwner struct {
-	workspaceID, projectID, playID, personID string
+	workspaceID, projectID, playID, personID, ticketID string
+}
+
+// ticketOf is targetID when the target is a ticket, else empty.
+func ticketOf(targetType TargetType, targetID string) string {
+	if targetType == TargetTicket {
+		return targetID
+	}
+	return ""
 }
 
 // readableRuns keeps the rows of list the caller reads: in a project they can open, and theirs or of a play they can
-// see, from one read of the play rules per workspace (ADR 0148). A row on a project its reader can no longer open
-// stays, so access given back brings it back.
+// see on a ticket they read, from one read of the play rules per workspace (ADR 0148). A row on a project its reader can
+// no longer open stays, so access given back brings it back.
 func readableRuns[T any](ctx context.Context, r *Runner, list []T, owner func(T) runOwner) []T {
 	actor := actorID(ctx)
 	byWorkspace := map[string][]string{}
@@ -61,20 +71,57 @@ func readableRuns[T any](ctx context.Context, r *Runner, list []T, owner func(T)
 	for workspaceID, playIDs := range byWorkspace {
 		sees[workspaceID] = r.perm.PlaysWith(ctx, actor, workspaceID, permissions.PlaysRead, playIDs)
 	}
+	readsTicket := r.ticketReader(ctx, ownersOf(list, owner))
 	return slices.DeleteFunc(slices.Clone(list), func(row T) bool {
 		o := owner(row)
 		opens := o.projectID == "" || r.perm.HasPermission(ctx, actor, o.workspaceID, permissions.Member, resourceTypeProject, o.projectID)
 		mine := actor != "" && actor == o.personID
-		return !opens || (!mine && !sees[o.workspaceID][o.playID])
+		return !opens || (!mine && (!sees[o.workspaceID][o.playID] || !readsTicket(o)))
 	})
 }
 
-// RunOwner is who a run belongs to, which decides who may read it.
+func ownersOf[T any](list []T, owner func(T) runOwner) []runOwner {
+	out := make([]runOwner, 0, len(list))
+	for _, row := range list {
+		out = append(out, owner(row))
+	}
+	return out
+}
+
+// ticketReader is whether the caller may see a run as far as its ticket goes: theirs, on no ticket, or on one they read. The
+// project is the one the ticket is in now, from one read for all of runs; a ticket that is gone keeps its run's.
+func (r *Runner) ticketReader(ctx context.Context, runs []runOwner) func(runOwner) bool {
+	actor := actorID(ctx)
+	asks := func(o runOwner) bool { return o.ticketID != "" && (actor == "" || actor != o.personID) }
+	ids := map[string]bool{}
+	for _, o := range runs {
+		if asks(o) {
+			ids[o.ticketID] = true
+		}
+	}
+	if len(ids) == 0 {
+		return func(runOwner) bool { return true }
+	}
+	reach, err := ticketRuns(ctx, r.perm)
+	var now map[string]string
+	if err == nil && reach != nil {
+		now, err = r.trails.TicketProjects(ctx, slices.Sorted(maps.Keys(ids)))
+	}
+	if err != nil {
+		r.log.Error("plays: read which tickets the caller reads", "error", err)
+		return func(o runOwner) bool { return !asks(o) }
+	}
+	return func(o runOwner) bool {
+		return !asks(o) || reach == nil || slices.Contains(reach.ProjectIDs, cmp.Or(now[o.ticketID], o.projectID))
+	}
+}
+
+// RunOwner is who a run on a stack belongs to, which decides who may read it.
 type RunOwner struct {
 	WorkspaceID, ProjectID, PlayID, StarterID string
 }
 
-// ReadableRuns is which of runs, by trail id, the caller may read, as a target's trail list decides it.
+// ReadableRuns is which of runs, all on stacks and by trail id, the caller may read, as a target's trail list decides it.
 func (r *Runner) ReadableRuns(ctx context.Context, runs map[string]RunOwner) map[string]bool {
 	type run struct {
 		id string
@@ -86,16 +133,24 @@ func (r *Runner) ReadableRuns(ctx context.Context, runs map[string]RunOwner) map
 	}
 	out := make(map[string]bool, len(runs))
 	for _, kept := range readableRuns(ctx, r, list, func(x run) runOwner {
-		return runOwner{x.o.WorkspaceID, x.o.ProjectID, x.o.PlayID, x.o.StarterID}
+		return runOwner{x.o.WorkspaceID, x.o.ProjectID, x.o.PlayID, x.o.StarterID, ""}
 	}) {
 		out[kept.id] = true
 	}
 	return out
 }
 
+func trailOwner(t *Trail) runOwner {
+	return runOwner{t.WorkspaceID, t.ProjectID, t.PlayID, t.StarterID, ticketOf(t.TargetType, t.TargetID)}
+}
+
+func queueOwner(it *QueueItem) runOwner {
+	return runOwner{it.WorkspaceID, it.ProjectID, it.PlayID, it.PersonID, ticketOf(it.TargetType, it.TargetID)}
+}
+
 // readable is readableRuns for trails, with the computers a run passed over left to its starter alone, since they are theirs.
 func (r *Runner) readable(ctx context.Context, list []*Trail) []*Trail {
-	out := readableRuns(ctx, r, list, func(t *Trail) runOwner { return runOwner{t.WorkspaceID, t.ProjectID, t.PlayID, t.StarterID} })
+	out := readableRuns(ctx, r, list, trailOwner)
 	for _, t := range out {
 		if !isPerson(ctx, t.StarterID) {
 			t.PassedOver = nil
@@ -146,6 +201,9 @@ func (r *Runner) PageTrails(ctx context.Context, targetType TargetType, targetID
 	}
 	if f.Projects.ProjectIDs, f.Projects.All, err = r.perm.CallerProjects(ctx, permissions.Member); err != nil {
 		return nil, 0, fmt.Errorf("list the projects the caller may open: %w", err)
+	}
+	if f.Tickets, err = ticketRuns(ctx, r.perm); err != nil {
+		return nil, 0, err
 	}
 	list, total, err := r.trails.PageTrailsByTarget(ctx, f, w.Clamped())
 	if err != nil {
@@ -234,8 +292,7 @@ func (r *Runner) QueuedTargets(ctx context.Context, targetType TargetType, targe
 	if err != nil {
 		return nil, fmt.Errorf("list queued runs: %w", err)
 	}
-	seen := readableRuns(ctx, r, list, func(it *QueueItem) runOwner { return runOwner{it.WorkspaceID, it.ProjectID, it.PlayID, it.PersonID} })
-	for _, it := range seen {
+	for _, it := range readableRuns(ctx, r, list, queueOwner) {
 		if _, ok := out[it.TargetID]; !ok {
 			out[it.TargetID] = it
 		}

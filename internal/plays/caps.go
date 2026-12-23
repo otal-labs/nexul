@@ -345,7 +345,7 @@ func (r *Runner) ResetBreaker(ctx context.Context, id string) (*Breaker, error) 
 		return nil, err
 	}
 	actor := actorID(ctx)
-	if !r.perm.HasPermission(ctx, actor, workspaceID, permissions.PlaysRead, resourceTypePlay, b.PlayID) {
+	if !r.readsTarget(ctx, workspaceID, b.TargetType, f) || !r.perm.HasPermission(ctx, actor, workspaceID, permissions.PlaysRead, resourceTypePlay, b.PlayID) {
 		return nil, fmt.Errorf("get loop breaker %s: %w", id, apperrs.ErrNotFound)
 	}
 	if (actor == "" || actor != f.Developer) && !r.perm.HasPermission(ctx, actor, workspaceID, permissions.AutoplaysWrite, "", "") {

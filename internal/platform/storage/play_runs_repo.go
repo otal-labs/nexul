@@ -14,7 +14,8 @@ import (
 // playRunsFrom joins each run to its live doc, so readClause can say whether a doc run's doc is reached; a trashed one is not.
 const playRunsFrom = "play_trails pt LEFT JOIN docs d ON pt.target_type = 'doc' AND d.id = pt.target_id AND d.deleted_at IS NULL"
 
-// whereRunScope adds the conditions that keep the runs scope shows: in its projects, and a doc run only on a reached doc.
+// whereRunScope adds the conditions that keep the runs scope shows: in its projects, a doc run only on a reached doc, and
+// a ticket's as whereTicketRuns says.
 func whereRunScope(where func(cond string, args ...any), scope plays.RunScope) {
 	if !scope.All {
 		where("pt.project_id IN (SELECT value FROM json_each(?))", idsJSON(scope.ProjectIDs))
@@ -23,6 +24,18 @@ func whereRunScope(where func(cond string, args ...any), scope plays.RunScope) {
 		cond, args := readClause(scope.Docs)
 		where("(pt.target_type <> 'doc' OR "+cond+")", args...)
 	}
+	whereTicketRuns(where, scope.Tickets)
+}
+
+// whereTicketRuns keeps the runs on tickets that t lets through, by the project a ticket is in now; one that is gone keeps
+// its run's.
+func whereTicketRuns(where func(cond string, args ...any), t *plays.TicketRuns) {
+	if t == nil {
+		return
+	}
+	where(`(pt.target_type <> 'ticket' OR (pt.starter_id = ? AND pt.starter_id <> '')
+		OR COALESCE((SELECT tk.project_id FROM tickets tk WHERE tk.id = pt.target_id), pt.project_id) IN (SELECT value FROM json_each(?)))`,
+		t.Mine, idsJSON(t.ProjectIDs))
 }
 
 func (r *PlayTrailsRepo) ListPlayRuns(ctx context.Context, playID string, scope plays.RunScope, waiting bool, w paging.Window) ([]plays.PlayRun, int, error) {
