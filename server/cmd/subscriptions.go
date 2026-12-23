@@ -342,6 +342,8 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 		mustSubscribe(ctx, bus, "notifications.destinations", topic, "", handledBy(svc.notifSvc, workspace.HandleDestinationAlert), inprocess.WithoutDedupe())
 	}
 
+	mustSubscribe(ctx, bus, "notifications", workspace.TopicDestinationChanged, "", handledBy(svc.notifSvc, workspace.HandleDestinationChanged))
+
 	mustSubscribe(ctx, bus, "voice.close_room", chat.TopicConversationDeleted, "", voiceRoomCloseHandler(svc.voiceSvc))
 	mustSubscribe(ctx, bus, "voice.huddle_line", voice.TopicHuddleEnded, "", huddleLineHandler(svc.chatSvc))
 	mustSubscribe(ctx, bus, "voice.close_ticket_rooms", tickets.TopicDeleted, "", voiceGoneRoomsHandler(svc.voiceSvc))

@@ -141,6 +141,7 @@
   "GET /api/memories/{id}/history",
   "GET /api/memories/{id}/versions/{version}",
   "GET /api/mentions/search",
+  "GET /api/notification-destinations",
   "GET /api/notification-destinations/{id}/deliveries",
   "GET /api/notifications",
   "GET /api/notifications/shipped-digest",

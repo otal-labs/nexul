@@ -278,6 +278,9 @@ func setAccountStatus(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, user 
 	if err := affectedOne(n, err, "set account status %s", id); err != nil {
 		return err
 	}
+	if err := endWhatActsForAccount(ctx, tx, q, id, time.Unix(now, 0).UTC()); err != nil {
+		return err
+	}
 	if status == auth.AccountActive && user.AccountStatus != string(auth.AccountActive) {
 		if err := passWhatAccountMissed(ctx, q, id, time.Unix(now, 0).UTC()); err != nil {
 			return err

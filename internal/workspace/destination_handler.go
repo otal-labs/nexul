@@ -21,6 +21,7 @@ func (h *DestinationHandler) Routes() http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("GET /api/workspaces/{workspaceID}/notification-destinations", h.list)
 	mux.HandleFunc("POST /api/workspaces/{workspaceID}/notification-destinations", h.create)
+	mux.HandleFunc("GET /api/notification-destinations", h.stoppingWith)
 	mux.HandleFunc("PATCH /api/notification-destinations/{id}", h.update)
 	mux.HandleFunc("DELETE /api/notification-destinations/{id}", h.remove)
 	mux.HandleFunc("POST /api/notification-destinations/{id}/test", h.test)
@@ -31,6 +32,12 @@ func (h *DestinationHandler) Routes() http.Handler {
 func (h *DestinationHandler) list(w http.ResponseWriter, r *http.Request) {
 	ds, err := h.svc.ListDestinations(r.Context(), r.PathValue("workspaceID"))
 	httpx.Reply(w, http.StatusOK, ds, err)
+}
+
+// stoppingWith answers which destinations stop with the account named by owner_id.
+func (h *DestinationHandler) stoppingWith(w http.ResponseWriter, r *http.Request) {
+	out, err := h.svc.StoppingWith(r.Context(), r.URL.Query().Get("owner_id"))
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 func (h *DestinationHandler) create(w http.ResponseWriter, r *http.Request) {

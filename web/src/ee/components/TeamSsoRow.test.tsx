@@ -41,7 +41,7 @@ const samlDuplicate = person("saml-dup", ["saml"], { login: "alice@acme.example.
 const serve = (active: boolean, protocol = "oidc") =>
   mocks.get.mockImplementation((url: string) =>
     Promise.resolve({
-      data: url === "/api/team/dup/without-owner" ? { workspaces: [{ id: "ws-2", name: "Globex" }], others: 0 } : url === "/api/auth/sso" ? { active, name: "Acme SSO", only: false, protocol } : { people: [alice, duplicate, removed, samlDuplicate], workspaces: [] },
+      data: url === "/api/team/dup/without-owner" ? { workspaces: [{ id: "ws-2", name: "Globex" }], others: 0 } : url.startsWith("/api/notification-destinations?owner_id=") ? { destinations: [], others: 0 } : url === "/api/auth/sso" ? { active, name: "Acme SSO", only: false, protocol } : { people: [alice, duplicate, removed, samlDuplicate], workspaces: [] },
     }),
   );
 

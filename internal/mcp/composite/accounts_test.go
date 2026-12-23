@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/welcome"
+	"github.com/otal-labs/nexul/internal/workspace"
 )
 
 // fakeTeam records every membership call in order; members maps workspace id to the user ids already in it.
@@ -31,6 +32,12 @@ type fakeTeam struct {
 	// leaves is what shutting each account out leaves without an Owner.
 	leaves map[string]*tenancy.WithoutOwner
 	calls  []string
+}
+
+type noDestinations struct{}
+
+func (noDestinations) StoppingWith(context.Context, string) (*workspace.StoppingDestinations, error) {
+	return &workspace.StoppingDestinations{}, nil
 }
 
 func (f *fakeTeam) record(call string) error {
@@ -144,7 +151,7 @@ func TestAccountList_CarriesPresenceProvidersAndEachMembershipWithTheViewersMana
 		Workspaces: []*tenancy.TeamWorkspace{{ID: "ws-nexul", CanManageMembers: true}, {ID: "ws-acme"}},
 	}}
 
-	got, err := callAccountTool(t, AccountTools(&fakeStatusSetter{}, team, team), "account_list", `{}`)
+	got, err := callAccountTool(t, AccountTools(&fakeStatusSetter{}, team, team, noDestinations{}), "account_list", `{}`)
 	require.NoError(t, err)
 	page := got.(mcptool.Page[accountResult])
 	require.Len(t, page.Items, 1)
@@ -173,7 +180,7 @@ func TestAccountUpdate_NamesWhatEveryAccountItShutsOutLeaves(t *testing.T) {
 		`{"id":"bob","status":"disabled"}`: {Workspaces: []tenancy.NamedWorkspace{acme, globex}, Others: 1},
 		`{"id":"bob","status":"active"}`:   nil,
 	} {
-		got, err := callAccountTool(t, AccountTools(&fakeStatusSetter{}, team, team), "account_update", args)
+		got, err := callAccountTool(t, AccountTools(&fakeStatusSetter{}, team, team, noDestinations{}), "account_update", args)
 		require.NoError(t, err)
 		assert.Equal(t, want, got.(accountUpdateResult).WithoutOwner, args)
 	}
@@ -182,7 +189,7 @@ func TestAccountUpdate_NamesWhatEveryAccountItShutsOutLeaves(t *testing.T) {
 func TestAccountTools_GoThroughWhenTheWorkspacesLeftWithoutAnOwnerCannotBeRead(t *testing.T) {
 	team, accounts := &fakeTeam{ownersErr: errors.New("disk I/O error")}, &fakeStatusSetter{}
 	for tool, args := range map[string]string{"account_update": `{"id":"bob","status":"disabled"}`, "account_delete": `{"id":"bob"}`} {
-		got, err := callAccountTool(t, AccountTools(accounts, team, team), tool, args)
+		got, err := callAccountTool(t, AccountTools(accounts, team, team, noDestinations{}), tool, args)
 		require.NoError(t, err, tool)
 		raw, err := json.Marshal(got)
 		require.NoError(t, err)
@@ -214,7 +221,7 @@ func TestAccountUpdate_RoutesEachWorkspaceToAddOrChangeAndStopsAtTheFirstFailure
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			team := &fakeTeam{members: map[string][]string{"ws-nexul": {"bob"}}, failOn: tt.failOn}
-			_, err := callAccountTool(t, AccountTools(&fakeStatusSetter{}, team, team), "account_update", tt.args)
+			_, err := callAccountTool(t, AccountTools(&fakeStatusSetter{}, team, team, noDestinations{}), "account_update", tt.args)
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
 			}
@@ -228,7 +235,7 @@ func TestAccountUpdate_RoutesEachWorkspaceToAddOrChangeAndStopsAtTheFirstFailure
 
 func TestAccountList_OldSignIn_ListsWhoIsStillOnTheOtherProtocolWithTheirMatch(t *testing.T) {
 	team := &fakeTeam{}
-	got, err := callAccountTool(t, AccountTools(&fakeStatusSetter{}, team, team), "account_list", `{"old_sign_in":true,"limit":1}`)
+	got, err := callAccountTool(t, AccountTools(&fakeStatusSetter{}, team, team, noDestinations{}), "account_list", `{"old_sign_in":true,"limit":1}`)
 	require.NoError(t, err)
 	raw, err := json.Marshal(got)
 	require.NoError(t, err)
@@ -238,12 +245,12 @@ func TestAccountList_OldSignIn_ListsWhoIsStillOnTheOtherProtocolWithTheirMatch(t
 	assert.Equal(t, []string{"moves"}, team.calls)
 
 	refused := &fakeTeam{failOn: "moves"}
-	_, err = callAccountTool(t, AccountTools(&fakeStatusSetter{}, refused, refused), "account_list", `{"old_sign_in":true}`)
+	_, err = callAccountTool(t, AccountTools(&fakeStatusSetter{}, refused, refused, noDestinations{}), "account_list", `{"old_sign_in":true}`)
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 }
 
 func TestAccountList_SignOffs_ReadsWhoSignedOffAndTheReminder(t *testing.T) {
-	got, err := callAccountTool(t, AccountTools(&fakeStatusSetter{}, &fakeTeam{}, &fakeTeam{}), "account_list", `{"sign_offs":true,"limit":1,"offset":1}`)
+	got, err := callAccountTool(t, AccountTools(&fakeStatusSetter{}, &fakeTeam{}, &fakeTeam{}, noDestinations{}), "account_list", `{"sign_offs":true,"limit":1,"offset":1}`)
 	require.NoError(t, err)
 	raw, err := json.Marshal(got)
 	require.NoError(t, err)
@@ -253,7 +260,7 @@ func TestAccountList_SignOffs_ReadsWhoSignedOffAndTheReminder(t *testing.T) {
 
 func TestAccountUpdate_StatusGoesToTheAccountAndTheResultOmitsAnUnreadableTeam(t *testing.T) {
 	status := &fakeStatusSetter{}
-	got, err := callAccountTool(t, AccountTools(status, &fakeTeam{}, &fakeTeam{}), "account_update", `{"id":"bob","status":"disabled"}`)
+	got, err := callAccountTool(t, AccountTools(status, &fakeTeam{}, &fakeTeam{}, noDestinations{}), "account_update", `{"id":"bob","status":"disabled"}`)
 	require.NoError(t, err)
 	assert.Equal(t, []auth.AccountStatus{auth.AccountDisabled}, status.calls)
 	assert.Equal(t, accountUpdateResult{Applied: []string{"status"}}, got)

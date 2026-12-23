@@ -24,7 +24,7 @@ import (
 // destinations is the outbound half of notifications (ADR 0227): what a workspace's chosen events post outside Nexul.
 type destinations struct {
 	repo   DestinationRepo
-	gate   Gate
+	gate   DestinationGate
 	stacks StackPlaces
 	links  WorkspaceLinks
 	client *http.Client
@@ -33,9 +33,15 @@ type destinations struct {
 	sends  sends
 }
 
+// DestinationGate is Gate with the instance-wide question of who may close an account.
+type DestinationGate interface {
+	Gate
+	HoldsAnywhere(ctx context.Context, userID string, action permissions.Action) (bool, error)
+}
+
 // WithDestinations wires notification destinations; without it no event leaves the instance. client is
 // NewDestinationClient in production, and refuse the rule its dial checks, so saving a destination names the rule at once.
-func (s *NotificationService) WithDestinations(repo DestinationRepo, gate Gate, stacks StackPlaces, links WorkspaceLinks, client *http.Client, refuse func(netip.AddrPort) string) *NotificationService {
+func (s *NotificationService) WithDestinations(repo DestinationRepo, gate DestinationGate, stacks StackPlaces, links WorkspaceLinks, client *http.Client, refuse func(netip.AddrPort) string) *NotificationService {
 	s.dest = &destinations{repo: repo, gate: gate, stacks: stacks, links: links, client: client, refuse: refuse, sends: sends{inflight: map[string]bool{}, log: slog.Default()}}
 	return s
 }
@@ -84,6 +90,68 @@ func (s *NotificationService) DestinationDeliveries(ctx context.Context, id stri
 		return nil, err
 	}
 	return slices.DeleteFunc(rows, func(row *Delivery) bool { return !s.readsDelivery(ctx, dest.WorkspaceID, row) }), nil
+}
+
+// onDestinationChanged tells everyone who may see the workspace's destinations that one was switched off with the account
+// that set it up: they may have relied on it, and they can switch it on again or ask someone who can.
+func (s *NotificationService) onDestinationChanged(ctx context.Context, e DestinationChangedEvent) error {
+	if !e.OwnerClosed || s.dest == nil || s.members == nil || s.access == nil {
+		return nil
+	}
+	d, err := s.dest.repo.GetDestination(ctx, e.ID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	userIDs, err := s.members.ListMemberUserIDs(ctx, d.WorkspaceID)
+	if err != nil {
+		return fmt.Errorf("list members for workspace %s: %w", d.WorkspaceID, err)
+	}
+	userIDs = slices.DeleteFunc(userIDs, func(id string) bool {
+		return !s.access.HasPermission(ctx, id, d.WorkspaceID, permissions.DestinationsRead)
+	})
+	n := notice{subjectType: SubjectDestination, subjectID: d.ID, workspaceID: d.WorkspaceID,
+		subjectTitle: d.Name + " was switched off, since the account that set it up was disabled or removed"}
+	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindDestinationOff, userIDs)
+}
+
+// StoppingWith is the destinations that stop when userID's account is disabled or removed, for whoever may do that or
+// move a sign-in, which disables an account too. It names those whose workspace lets the asker read them, and counts the rest.
+func (s *NotificationService) StoppingWith(ctx context.Context, userID string) (*StoppingDestinations, error) {
+	d, err := s.destinationsWired()
+	if err != nil {
+		return nil, err
+	}
+	closes := false
+	for _, action := range []permissions.Action{permissions.AccountsWrite, permissions.AccountsDelete, permissions.SignInsMove} {
+		held, err := d.gate.HoldsAnywhere(ctx, actorID(ctx), action)
+		if err != nil {
+			return nil, fmt.Errorf("check %s: %w", action, err)
+		}
+		closes = closes || held
+	}
+	if !closes {
+		return nil, fmt.Errorf("%w: accounts:write, accounts:delete or sign_ins:move required", apperrs.ErrForbidden)
+	}
+	owned, err := d.repo.DestinationsOf(ctx, strings.TrimSpace(userID))
+	if err != nil {
+		return nil, err
+	}
+	out := &StoppingDestinations{Destinations: []OwnedDestination{}}
+	for _, o := range owned {
+		err := d.gate.Require(ctx, o.WorkspaceID, permissions.DestinationsRead)
+		if permissions.Refused(err) {
+			out.Others++
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out.Destinations = append(out.Destinations, o)
+	}
+	return out, nil
 }
 
 // readsDelivery is whether the caller may open what a send was about; a test is about nothing.
@@ -236,6 +304,10 @@ func (s *NotificationService) checkedPatch(ctx context.Context, dest *Destinatio
 			d.Enabled = *p.Enabled
 			if d.Enabled {
 				d.Failures = 0
+			}
+			// It sends only what an active owner may read, so whoever switches on a closed account's becomes its owner.
+			if d.Enabled && d.OwnerClosed {
+				d.OwnerID, d.OwnerClosed = actorID(ctx), false
 			}
 		})
 	}

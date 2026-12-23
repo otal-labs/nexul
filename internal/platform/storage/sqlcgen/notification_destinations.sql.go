@@ -75,6 +75,7 @@ const dueNotificationDeliveries = `-- name: DueNotificationDeliveries :many
 SELECT d.id, d.destination_id, d.event_key, d.event, d.title, d.link, d.subject_type, d.subject_id, d.project_id, d.status, d.attempts, d.next_attempt_at, d.http_status, d.error, d.created_at FROM notification_deliveries d
 JOIN notification_destinations n ON n.id = d.destination_id
 WHERE d.status = 'pending' AND n.enabled = 1 AND d.next_attempt_at <= ?1
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = n.owner_id AND u.account_status != 'active')
   AND NOT EXISTS (
     SELECT 1 FROM notification_deliveries e
     WHERE e.destination_id = d.destination_id AND e.status = 'pending'
@@ -177,26 +178,34 @@ func (q *Queries) EnqueueNotificationDelivery(ctx context.Context, arg EnqueueNo
 }
 
 const getNotificationDestination = `-- name: GetNotificationDestination :one
-SELECT id, workspace_id, name, kind, url, secret, events, project_id, enabled, owner_id, failures, created_at, updated_at FROM notification_destinations WHERE id = ?
+SELECT n.id, n.workspace_id, n.name, n.kind, n.url, n.secret, n.events, n.project_id, n.enabled, n.owner_id, n.failures, n.created_at, n.updated_at, CAST(EXISTS (SELECT 1 FROM users u WHERE u.id = n.owner_id AND u.account_status != 'active') AS INTEGER) AS owner_closed
+FROM notification_destinations n WHERE n.id = ?
 `
 
-func (q *Queries) GetNotificationDestination(ctx context.Context, id string) (NotificationDestination, error) {
+type GetNotificationDestinationRow struct {
+	NotificationDestination NotificationDestination
+	OwnerClosed             int64
+}
+
+// owner_closed is its owner's account being disabled or removed, which switches it off whatever its row says (ADR 0569).
+func (q *Queries) GetNotificationDestination(ctx context.Context, id string) (GetNotificationDestinationRow, error) {
 	row := q.db.QueryRowContext(ctx, getNotificationDestination, id)
-	var i NotificationDestination
+	var i GetNotificationDestinationRow
 	err := row.Scan(
-		&i.ID,
-		&i.WorkspaceID,
-		&i.Name,
-		&i.Kind,
-		&i.Url,
-		&i.Secret,
-		&i.Events,
-		&i.ProjectID,
-		&i.Enabled,
-		&i.OwnerID,
-		&i.Failures,
-		&i.CreatedAt,
-		&i.UpdatedAt,
+		&i.NotificationDestination.ID,
+		&i.NotificationDestination.WorkspaceID,
+		&i.NotificationDestination.Name,
+		&i.NotificationDestination.Kind,
+		&i.NotificationDestination.Url,
+		&i.NotificationDestination.Secret,
+		&i.NotificationDestination.Events,
+		&i.NotificationDestination.ProjectID,
+		&i.NotificationDestination.Enabled,
+		&i.NotificationDestination.OwnerID,
+		&i.NotificationDestination.Failures,
+		&i.NotificationDestination.CreatedAt,
+		&i.NotificationDestination.UpdatedAt,
+		&i.OwnerClosed,
 	)
 	return i, err
 }
@@ -234,6 +243,49 @@ func (q *Queries) LastNotificationDeliveries(ctx context.Context, workspaceID st
 			&i.HttpStatus,
 			&i.Error,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDestinationsOfOwner = `-- name: ListDestinationsOfOwner :many
+SELECT n.id, n.name, n.workspace_id, w.name AS workspace_name
+FROM notification_destinations n JOIN workspaces w ON w.id = n.workspace_id
+WHERE n.owner_id = ? AND n.enabled = 1 AND w.archived_at IS NULL
+ORDER BY w.name, n.name, n.id
+`
+
+type ListDestinationsOfOwnerRow struct {
+	ID            string
+	Name          string
+	WorkspaceID   string
+	WorkspaceName string
+}
+
+// The destinations that stop with a person's account, in the workspaces still in use.
+func (q *Queries) ListDestinationsOfOwner(ctx context.Context, ownerID string) ([]ListDestinationsOfOwnerRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDestinationsOfOwner, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDestinationsOfOwnerRow
+	for rows.Next() {
+		var i ListDestinationsOfOwnerRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.WorkspaceID,
+			&i.WorkspaceName,
 		); err != nil {
 			return nil, err
 		}
@@ -297,32 +349,39 @@ func (q *Queries) ListNotificationDeliveries(ctx context.Context, arg ListNotifi
 }
 
 const listNotificationDestinations = `-- name: ListNotificationDestinations :many
-SELECT id, workspace_id, name, kind, url, secret, events, project_id, enabled, owner_id, failures, created_at, updated_at FROM notification_destinations WHERE workspace_id = ? ORDER BY created_at, id
+SELECT n.id, n.workspace_id, n.name, n.kind, n.url, n.secret, n.events, n.project_id, n.enabled, n.owner_id, n.failures, n.created_at, n.updated_at, CAST(EXISTS (SELECT 1 FROM users u WHERE u.id = n.owner_id AND u.account_status != 'active') AS INTEGER) AS owner_closed
+FROM notification_destinations n WHERE n.workspace_id = ? ORDER BY n.created_at, n.id
 `
 
-func (q *Queries) ListNotificationDestinations(ctx context.Context, workspaceID string) ([]NotificationDestination, error) {
+type ListNotificationDestinationsRow struct {
+	NotificationDestination NotificationDestination
+	OwnerClosed             int64
+}
+
+func (q *Queries) ListNotificationDestinations(ctx context.Context, workspaceID string) ([]ListNotificationDestinationsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listNotificationDestinations, workspaceID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []NotificationDestination
+	var items []ListNotificationDestinationsRow
 	for rows.Next() {
-		var i NotificationDestination
+		var i ListNotificationDestinationsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.WorkspaceID,
-			&i.Name,
-			&i.Kind,
-			&i.Url,
-			&i.Secret,
-			&i.Events,
-			&i.ProjectID,
-			&i.Enabled,
-			&i.OwnerID,
-			&i.Failures,
-			&i.CreatedAt,
-			&i.UpdatedAt,
+			&i.NotificationDestination.ID,
+			&i.NotificationDestination.WorkspaceID,
+			&i.NotificationDestination.Name,
+			&i.NotificationDestination.Kind,
+			&i.NotificationDestination.Url,
+			&i.NotificationDestination.Secret,
+			&i.NotificationDestination.Events,
+			&i.NotificationDestination.ProjectID,
+			&i.NotificationDestination.Enabled,
+			&i.NotificationDestination.OwnerID,
+			&i.NotificationDestination.Failures,
+			&i.NotificationDestination.CreatedAt,
+			&i.NotificationDestination.UpdatedAt,
+			&i.OwnerClosed,
 		); err != nil {
 			return nil, err
 		}
@@ -342,6 +401,7 @@ SELECT id, workspace_id, name, kind, url, secret, events, project_id, enabled, o
 WHERE workspace_id = ?1 AND enabled = 1
   AND (project_id = '' OR project_id = ?2)
   AND instr(events, ?3) > 0
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = owner_id AND u.account_status != 'active')
 ORDER BY created_at, id
 `
 
@@ -393,6 +453,7 @@ const nextNotificationDeliveryAttempt = `-- name: NextNotificationDeliveryAttemp
 SELECT MIN(d.next_attempt_at) FROM notification_deliveries d
 JOIN notification_destinations n ON n.id = d.destination_id
 WHERE d.status = 'pending' AND n.enabled = 1
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = n.owner_id AND u.account_status != 'active')
   AND NOT EXISTS (
     SELECT 1 FROM notification_deliveries e
     WHERE e.destination_id = d.destination_id AND e.status = 'pending'
@@ -435,6 +496,43 @@ type SkipPendingNotificationDeliveriesParams struct {
 func (q *Queries) SkipPendingNotificationDeliveries(ctx context.Context, arg SkipPendingNotificationDeliveriesParams) error {
 	_, err := q.db.ExecContext(ctx, skipPendingNotificationDeliveries, arg.Error, arg.DestinationID)
 	return err
+}
+
+const switchOffDestinationsOf = `-- name: SwitchOffDestinationsOf :many
+UPDATE notification_destinations SET enabled = 0, updated_at = ? WHERE owner_id = ? AND enabled = 1 RETURNING id, workspace_id
+`
+
+type SwitchOffDestinationsOfParams struct {
+	UpdatedAt int64
+	OwnerID   string
+}
+
+type SwitchOffDestinationsOfRow struct {
+	ID          string
+	WorkspaceID string
+}
+
+func (q *Queries) SwitchOffDestinationsOf(ctx context.Context, arg SwitchOffDestinationsOfParams) ([]SwitchOffDestinationsOfRow, error) {
+	rows, err := q.db.QueryContext(ctx, switchOffDestinationsOf, arg.UpdatedAt, arg.OwnerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SwitchOffDestinationsOfRow
+	for rows.Next() {
+		var i SwitchOffDestinationsOfRow
+		if err := rows.Scan(&i.ID, &i.WorkspaceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateNotificationDelivery = `-- name: UpdateNotificationDelivery :execrows

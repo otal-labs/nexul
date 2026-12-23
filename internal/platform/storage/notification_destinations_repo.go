@@ -84,7 +84,7 @@ func (r *NotificationDestinationsRepo) UpdateDestination(ctx context.Context, id
 		if err != nil {
 			return fmt.Errorf("get destination %s: %w", id, notFoundIfNoRows(err))
 		}
-		if d, err = r.toDestination(row); err != nil {
+		if d, err = r.readDestination(row.NotificationDestination, row.OwnerClosed); err != nil {
 			return err
 		}
 		change(d)
@@ -147,7 +147,7 @@ func (r *NotificationDestinationsRepo) GetDestination(ctx context.Context, id st
 	if err != nil {
 		return nil, fmt.Errorf("get destination %s: %w", id, notFoundIfNoRows(err))
 	}
-	return r.toDestination(row)
+	return r.readDestination(row.NotificationDestination, row.OwnerClosed)
 }
 
 // ListDestinations reads the workspace's destinations and their last deliveries in two statements.
@@ -164,12 +164,14 @@ func (r *NotificationDestinationsRepo) ListDestinations(ctx context.Context, wor
 	for _, d := range last {
 		byDestination[d.DestinationID] = toDestinationDelivery(d)
 	}
-	out, err := r.toDestinations(rows)
-	if err != nil {
-		return nil, err
-	}
-	for _, d := range out {
+	out := make([]*workspace.Destination, 0, len(rows))
+	for _, row := range rows {
+		d, err := r.readDestination(row.NotificationDestination, row.OwnerClosed)
+		if err != nil {
+			return nil, err
+		}
 		d.LastDelivery = byDestination[d.ID]
+		out = append(out, d)
 	}
 	return out, nil
 }
@@ -285,6 +287,31 @@ func (r *NotificationDestinationsRepo) toDestinations(rows []sqlcgen.Notificatio
 			return nil, err
 		}
 		out = append(out, d)
+	}
+	return out, nil
+}
+
+// readDestination is toDestination with its owner's account read: a closed one's destination is off whatever its row says,
+// so one whose owner was disabled before that switched it off sends nothing either.
+func (r *NotificationDestinationsRepo) readDestination(row sqlcgen.NotificationDestination, ownerClosed int64) (*workspace.Destination, error) {
+	d, err := r.toDestination(row)
+	if err != nil {
+		return nil, err
+	}
+	d.OwnerClosed = ownerClosed != 0
+	d.Enabled = d.Enabled && !d.OwnerClosed
+	return d, nil
+}
+
+// DestinationsOf is the destinations switched on that ownerID set up, in the workspaces in use.
+func (r *NotificationDestinationsRepo) DestinationsOf(ctx context.Context, ownerID string) ([]workspace.OwnedDestination, error) {
+	rows, err := r.q.ListDestinationsOfOwner(ctx, ownerID)
+	if err != nil {
+		return nil, fmt.Errorf("list the destinations of %s: %w", ownerID, err)
+	}
+	out := make([]workspace.OwnedDestination, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, workspace.OwnedDestination(row))
 	}
 	return out, nil
 }

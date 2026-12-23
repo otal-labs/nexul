@@ -119,6 +119,10 @@ func (s *NotificationService) attempt(ctx context.Context, row *Delivery, now ti
 		row.Status, row.Error = DeliverySkipped, "its owner can no longer read this"
 		return s.dest.repo.RecordAttempt(ctx, row, d.Failures, false, destinationChanged(d, false))
 	}
+	// Switched off since the row was read as due, by a person or with its owner's account; that write skipped the row.
+	if !d.Enabled {
+		return nil
+	}
 	status, sendErr := s.post(ctx, d, row)
 	if sendErr != nil && ctx.Err() != nil {
 		return nil // cut off by shutdown: the row stays pending for the next start

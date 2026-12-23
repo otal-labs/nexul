@@ -14,10 +14,23 @@ UPDATE notification_destinations SET failures = ?, enabled = enabled AND ? WHERE
 DELETE FROM notification_destinations WHERE id = ?;
 
 -- name: GetNotificationDestination :one
-SELECT * FROM notification_destinations WHERE id = ?;
+-- owner_closed is its owner's account being disabled or removed, which switches it off whatever its row says (ADR 0569).
+SELECT sqlc.embed(n), CAST(EXISTS (SELECT 1 FROM users u WHERE u.id = n.owner_id AND u.account_status != 'active') AS INTEGER) AS owner_closed
+FROM notification_destinations n WHERE n.id = ?;
 
 -- name: ListNotificationDestinations :many
-SELECT * FROM notification_destinations WHERE workspace_id = ? ORDER BY created_at, id;
+SELECT sqlc.embed(n), CAST(EXISTS (SELECT 1 FROM users u WHERE u.id = n.owner_id AND u.account_status != 'active') AS INTEGER) AS owner_closed
+FROM notification_destinations n WHERE n.workspace_id = ? ORDER BY n.created_at, n.id;
+
+-- name: SwitchOffDestinationsOf :many
+UPDATE notification_destinations SET enabled = 0, updated_at = ? WHERE owner_id = ? AND enabled = 1 RETURNING id, workspace_id;
+
+-- name: ListDestinationsOfOwner :many
+-- The destinations that stop with a person's account, in the workspaces still in use.
+SELECT n.id, n.name, n.workspace_id, w.name AS workspace_name
+FROM notification_destinations n JOIN workspaces w ON w.id = n.workspace_id
+WHERE n.owner_id = ? AND n.enabled = 1 AND w.archived_at IS NULL
+ORDER BY w.name, n.name, n.id;
 
 -- name: ListNotificationDestinationsFor :many
 -- quoted_event is the event as a JSON string, such as "deploy_failed", so one name never matches inside another.
@@ -25,6 +38,7 @@ SELECT * FROM notification_destinations
 WHERE workspace_id = sqlc.arg(workspace_id) AND enabled = 1
   AND (project_id = '' OR project_id = sqlc.arg(project_id))
   AND instr(events, sqlc.arg(quoted_event)) > 0
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = owner_id AND u.account_status != 'active')
 ORDER BY created_at, id;
 
 -- name: EnqueueNotificationDelivery :exec
@@ -39,6 +53,7 @@ ON CONFLICT (destination_id, event_key) DO NOTHING;
 SELECT d.* FROM notification_deliveries d
 JOIN notification_destinations n ON n.id = d.destination_id
 WHERE d.status = 'pending' AND n.enabled = 1 AND d.next_attempt_at <= sqlc.arg(now)
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = n.owner_id AND u.account_status != 'active')
   AND NOT EXISTS (
     SELECT 1 FROM notification_deliveries e
     WHERE e.destination_id = d.destination_id AND e.status = 'pending'
@@ -52,6 +67,7 @@ LIMIT sqlc.arg(lim);
 SELECT MIN(d.next_attempt_at) FROM notification_deliveries d
 JOIN notification_destinations n ON n.id = d.destination_id
 WHERE d.status = 'pending' AND n.enabled = 1
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = n.owner_id AND u.account_status != 'active')
   AND NOT EXISTS (
     SELECT 1 FROM notification_deliveries e
     WHERE e.destination_id = d.destination_id AND e.status = 'pending'

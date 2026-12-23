@@ -61,6 +61,22 @@ type Destination struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	// LastDelivery is the newest send, nil before the first.
 	LastDelivery *Delivery `json:"last_delivery,omitempty"`
+	// OwnerClosed is its owner's account being disabled or removed, which keeps it off.
+	OwnerClosed bool `json:"-"`
+}
+
+// OwnedDestination is a destination as the question that closes its owner's account names it.
+type OwnedDestination struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	WorkspaceID   string `json:"workspace_id"`
+	WorkspaceName string `json:"workspace_name"`
+}
+
+// StoppingDestinations is what goes quiet with an account: the destinations the asker may read, and how many more there are.
+type StoppingDestinations struct {
+	Destinations []OwnedDestination `json:"destinations"`
+	Others       int                `json:"others"`
 }
 
 // DeliveryStatus is where one send stands: queued, sent, given up, or not sent at all.

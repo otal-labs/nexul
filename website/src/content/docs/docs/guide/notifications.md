@@ -42,7 +42,7 @@ A destination sends only what its owner can read: the person who last set its UR
 
 Each destination has its own queue, sent in order, so one that is down never slows another or anything else in Nexul. A send that gets no answer within ten seconds, or any answer but a 2xx, is tried again after 30 seconds, then a minute, two and four: five tries in all, after which it is given up and shows as failed in **Last sends**. An event that arrives twice is still sent once.
 
-A destination whose sends are given up **three times in a row** is switched off, the messages waiting behind them are skipped, and its owner gets an inbox notice. Fix the URL, send a test, and switch it back on. Turning a destination off yourself skips what it has queued, too.
+A destination whose sends are given up **three times in a row** is switched off, the messages waiting behind them are skipped, and its owner gets an inbox notice. Fix the URL, send a test, and switch it back on. Turning a destination off yourself skips what it has queued, too. So does disabling or removing the account of its owner: everyone who may read the workspace's destinations gets an inbox notice, and it stays off, also once the account is active again, until someone switches it on. Someone else who does becomes its owner.
 
 ## Signed webhooks
 
