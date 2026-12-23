@@ -7,7 +7,7 @@ export const lastRunDate = (iso: string, now = new Date()): string => {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
   if (sameDay(date, now)) return "Today";
-  if (sameDay(date, new Date(now.getTime() - 24 * 60 * 60 * 1000))) return "Yesterday";
+  if (sameDay(date, new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return "Yesterday";
   if (date.getFullYear() !== now.getFullYear()) return formatDateParts(date, { day: "numeric", month: "short", year: "numeric" });
   return formatDateParts(date, { day: "numeric", month: "short" });
 };
