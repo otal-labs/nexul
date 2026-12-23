@@ -151,7 +151,7 @@ type DatabaseRestore struct {
 type StackDatabase struct {
 	Engine string `json:"engine"`
 	Title  string `json:"title"`
-	// Name is the database that is backed up, empty when a secrets manager holds it.
+	// Name is the database that is backed up, empty when a secrets manager holds it or the caller may not change the stack.
 	Name    string `json:"name"`
 	Service string `json:"service"`
 	// Machine is where its container runs, and Folder where on it the dumps are.
