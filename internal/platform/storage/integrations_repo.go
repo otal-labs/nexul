@@ -21,7 +21,7 @@ type IntegrationInstallsRepo struct {
 	q  *sqlcgen.Queries
 }
 
-func (r *IntegrationInstallsRepo) Create(ctx context.Context, install *integrations.Install) error {
+func (r *IntegrationInstallsRepo) Create(ctx context.Context, install *integrations.Install, tokens ...*integrations.IntegrationToken) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		scopes, err := json.Marshal(install.Scopes)
 		if err != nil {
@@ -40,6 +40,14 @@ func (r *IntegrationInstallsRepo) Create(ctx context.Context, install *integrati
 		})
 		if err != nil {
 			return fmt.Errorf("insert install %s: %w", install.ID, classifyWriteErr(err))
+		}
+		for _, token := range tokens {
+			err := r.q.WithTx(tx).CreateIntegrationToken(ctx, sqlcgen.CreateIntegrationTokenParams{
+				ID: token.ID, InstallID: token.InstallID, TokenHash: token.TokenHash, Prefix: token.Prefix, CreatedAt: token.CreatedAt.Unix(),
+			})
+			if err != nil {
+				return fmt.Errorf("insert token %s: %w", token.ID, classifyWriteErr(err))
+			}
 		}
 		return nil
 	})
@@ -118,22 +126,6 @@ type IntegrationTokensRepo struct {
 	db *sql.DB
 	w  *Serializer
 	q  *sqlcgen.Queries
-}
-
-func (r *IntegrationTokensRepo) Create(ctx context.Context, token *integrations.IntegrationToken) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).CreateIntegrationToken(ctx, sqlcgen.CreateIntegrationTokenParams{
-			ID:        token.ID,
-			InstallID: token.InstallID,
-			TokenHash: token.TokenHash,
-			Prefix:    token.Prefix,
-			CreatedAt: token.CreatedAt.Unix(),
-		})
-		if err != nil {
-			return fmt.Errorf("insert token %s: %w", token.ID, classifyWriteErr(err))
-		}
-		return nil
-	})
 }
 
 func (r *IntegrationTokensRepo) GetByHash(ctx context.Context, hash string) (*integrations.IntegrationToken, error) {

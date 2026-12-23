@@ -7,7 +7,8 @@ import (
 
 // InstallStore persists installs; Revoke sets revoked_at, so every token of the install stops authenticating.
 type InstallStore interface {
-	Create(ctx context.Context, install *Install) error
+	// Create writes the install with its first tokens, which are shown to nobody again.
+	Create(ctx context.Context, install *Install, tokens ...*IntegrationToken) error
 	GetByID(ctx context.Context, id string) (*Install, error)
 	List(ctx context.Context) ([]*Install, error)
 	Revoke(ctx context.Context, id string) error
@@ -15,7 +16,6 @@ type InstallStore interface {
 
 // TokenStore persists scoped tokens; only the SHA-256 hash is stored, the raw value is returned once at mint time.
 type TokenStore interface {
-	Create(ctx context.Context, token *IntegrationToken) error
 	GetByHash(ctx context.Context, hash string) (*IntegrationToken, error)
 	ListByInstall(ctx context.Context, installID string) ([]*IntegrationToken, error)
 	RevokeByInstall(ctx context.Context, installID string) error

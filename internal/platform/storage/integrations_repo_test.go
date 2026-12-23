@@ -80,9 +80,7 @@ func TestIntegrationTokensRepo(t *testing.T) {
 	require.NoError(t, installRepo.Create(ctx, &integrations.Install{
 		ID: "i1", Name: "x", TrustTier: integrations.TrustVerified, WebhookSecret: "s",
 		Scopes: []integrations.Scope{integrations.ScopeDocsRead}, CreatedBy: "u", CreatedAt: now,
-	}))
-
-	require.NoError(t, tokenRepo.Create(ctx, &integrations.IntegrationToken{
+	}, &integrations.IntegrationToken{
 		ID: "t1", InstallID: "i1", TokenHash: "hash1", Prefix: "abc123", CreatedAt: now,
 	}))
 
