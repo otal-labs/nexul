@@ -14,7 +14,7 @@ interface StackMetaLineProps {
 // whichever fact starts a line falls outside and no line starts or ends on a dot. A long fact shortens on its own, and a
 // copy or the tooltip still gives the whole value.
 const Fact = ({ title, value, wide = false, children }: { title: string; value: string; wide?: boolean; children: ReactNode }) => (
-  <span className={cn("inline-flex min-w-0 items-center", wide && "max-w-full flex-[1_1_auto]")}>
+  <span className={cn("inline-flex min-w-0 items-center", wide && "max-w-full flex-initial")}>
     <span aria-hidden className="w-5 shrink-0 text-center text-muted-foreground/50">·</span>
     {/* A whole number of mono characters wide, with slack for rounding, so a cut fact's ellipsis sits flush. */}
     <span className={cn("inline-flex min-w-0 items-center gap-1 font-mono text-xs", !wide && "max-w-[calc(36ch+0.5px)]")} title={`${title}: ${value}`}>
