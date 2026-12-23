@@ -18,9 +18,10 @@ Decision: roles are the only grouping, projects are opt-in, and things carry rul
   shows no project and no play; what needs only membership (People, public channels, DMs, the inbox) still works, and
   a DM with the workspace's Owners takes membership alone. Giving a role keeps ADR 0088's rule, and a role you
   couldn't give you can't take away. Of the rules naming a role, giving it checks only what reaches beyond the
-  workspace, which the giver must hold where the rule sits: everything a rule allows on a machine or an instance area.
-  What a rule opens inside the workspace, on a project, doc, folder, channel, play or stack, is free to give for whoever
-  manages members, a project they aren't in included. A stack's rule counts as inside: whoever starts its deploy needs
+  workspace, which the giver must hold where the rule sits: everything a rule allows on a machine or an instance area,
+  and publishing docs, stacks or tickets on the public web, on anything. What else a rule opens inside the workspace, on
+  a project, doc, folder, channel, play or stack, is free to give for whoever manages members, a project they aren't in
+  included. A stack's rule counts as inside: whoever starts its deploy needs
   Deploy to on its machine (ADR 0151), which no stack rule gives. Taking a role away, or deleting one someone holds, also
   takes holding what its rules deny, on anything, since that hands it back. A rule left by something deleted is not read,
   and a deleted channel or play takes its rules with it. No rule stops the workspace's Owner, who also deletes any role
@@ -97,3 +98,6 @@ Amended by ADR 0205: the chain holds every folder around a doc, from the top dow
 
 Amended 2026-12-22: which of the rules naming a role are checked when it is given or taken. Rejected: checking every
 rule, which kept an Administrator from giving a role into a project they aren't in.
+
+Amended 2026-12-23: a rule that allows publishing on the public web reaches beyond the workspace too, so giving its role
+takes holding that right where the rule sits.

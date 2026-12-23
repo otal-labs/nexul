@@ -9,8 +9,8 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
-// RequireRoleRules refuses giving any of workspaceID's roleIDs whose rules reach beyond the workspace, onto a machine or an
-// instance area, unless actorID holds there what they allow; what a role opens inside the workspace is
+// RequireRoleRules refuses giving any of workspaceID's roleIDs whose rules reach beyond the workspace, onto a machine, an
+// instance area or the public web, unless actorID holds there what they allow; what a role opens inside the workspace is
 // free to give. Taking one away also takes holding what its rules deny, on anything, since that hands it back (ADR 0148).
 // The workspace's Owner is refused no rule. The refusal names no resource, which the actor may not be allowed to see.
 func (s *Service) RequireRoleRules(ctx context.Context, actorID, workspaceID string, roleIDs []string, taking bool) error {
@@ -36,14 +36,17 @@ func (s *Service) RequireRoleRules(ctx context.Context, actorID, workspaceID str
 	return opensNoMore(checked, s.holdsOnEach(ctx, actorID, workspaceID, checked))
 }
 
+// publishes is what puts something of the workspace in front of strangers.
+var publishes = permissions.SetOf(permissions.DocsPublish, permissions.StacksPublish, permissions.TicketsPublish)
+
 // reachesOut is what a rule on resourceType allows beyond the workspace: everything on a machine or an instance area, and
-// nothing on anything else. A stack's rule is the workspace's: starting its deploy asks Deploy to on the machine of
+// on anything else only publishing it on the public web. A stack's rule is the workspace's: starting its deploy asks Deploy to on the machine of
 // whoever starts it (ADR 0151), which the rule doesn't give.
 func reachesOut(resourceType string, allow permissions.Set) permissions.Set {
 	if resourceType == resourceTypeMachine || resourceType == resourceTypeInstanceArea {
 		return allow
 	}
-	return nil
+	return slices.DeleteFunc(slices.Clone(allow), func(a permissions.Action) bool { return !publishes.Has(a) })
 }
 
 // checkedRules is what of the roles' rules giving them asks the giver to hold, and with taking set what they deny too; a

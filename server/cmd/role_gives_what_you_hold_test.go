@@ -141,12 +141,46 @@ func TestRoles_AreHeldToWhatTheirRulesOpenBeyondTheWorkspace_AtEveryDoor(t *test
 	}
 }
 
-// An instance area reaches beyond the workspace as a machine does; publishing one of its docs, stacks or tickets doesn't.
+// Publishing on the public web reaches beyond the workspace as a machine does (ADR 0148): a role whose rule allows it, on a
+// project or on a folder or doc in one, is given only by someone who holds it there, whichever way they give it.
+func TestRoles_WhoseRulesPublish_AreGivenOnlyByWhoeverPublishesThere(t *testing.T) {
+	t.Parallel()
+	f := newRoleGiving(t)
+	_, err := f.store.Settings.Set(t.Context(), "https://nexul.example.com")
+	require.NoError(t, err)
+	inside, hr := access.Targets{RoleIDs: []string{roleInside}}, access.Targets{UserIDs: []string{f.hr}}
+	for _, r := range []struct {
+		kind, id string
+		action   permissions.Action
+	}{
+		{"project", "p-far", permissions.DocsPublish},
+		{"project", "p-far", permissions.StacksPublish},
+		{"project", "p-far", permissions.TicketsPublish},
+		{"folder", "f-far", permissions.DocsPublish},
+		{"doc", "d-far", permissions.DocsPublish},
+	} {
+		f.rule(t, r.kind, r.id, inside, access.StateAllow, r.action)
+		for name, give := range f.doors(f.hr, roleInside) {
+			err := give()
+			require.ErrorIs(t, err, apperrs.ErrForbidden, "%s, %s on a %s", name, r.action, r.kind)
+			require.ErrorContains(t, err, string(r.action)+" on a "+r.kind, name)
+		}
+		f.rule(t, "project", "p-far", hr, access.StateAllow, permissions.ProjectsOpen, r.action)
+		require.NoError(t, f.doors(f.hr, roleInside)["through a link"](), "they hold %s there now", r.action)
+		f.rule(t, "project", "p-far", hr, access.StateFallback, permissions.ProjectsOpen, r.action)
+		require.NoError(t, f.doors(uOwner, roleInside)["through a link"]())
+		f.rule(t, r.kind, r.id, inside, access.StateFallback, r.action)
+	}
+	for name, give := range f.doors(f.hr, roleInside) {
+		require.NoError(t, give(), name)
+	}
+}
+
+// An instance area reaches beyond the workspace as a machine does.
 func TestRoles_WhoseRulesReachAnInstanceArea_AreNotGiven(t *testing.T) {
 	t.Parallel()
 	f := newRoleGiving(t)
 	to := access.Targets{RoleIDs: []string{roleInside}}
-	f.rule(t, "project", "p-far", to, access.StateAllow, permissions.DocsPublish, permissions.StacksPublish, permissions.TicketsPublish)
 	f.rule(t, "instance_area", "accounts", to, access.StateAllow, permissions.AccountsRead)
 	err := f.doors(f.hr, roleInside)["to a member"]()
 	require.ErrorIs(t, err, apperrs.ErrForbidden)

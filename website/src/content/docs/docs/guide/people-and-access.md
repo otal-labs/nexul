@@ -79,9 +79,9 @@ Roles are given from the role. Open **Access → Roles and people** and pick a r
 
 Each change saves at once and says so. If one is refused, the message names the person and the role. You can't give a role holding more than you hold, or take one you couldn't give: its page says why, with a lock, instead of offering Add people. The Owner role is never given or taken here.
 
-A role can also open things through rules that name it. Anything a rule opens inside the workspace, such as a project, doc, folder, channel, play or stack, you can give, even when you aren't in it yourself. Two kinds of rule are checked against what you hold:
+A role can also open things through rules that name it. Anything a rule opens inside the workspace, such as a project, doc, folder, channel, play or stack, you can give, even when you aren't in it yourself, unless it allows publishing. Two kinds of rule are checked against what you hold:
 
-- **What reaches beyond the workspace.** To give a role that a rule lets onto a machine (such as **Deploy to** or **Run commands**), or into an instance area, you hold that permission there too. A stack's rule isn't one of these: whoever starts a deploy still needs **Deploy to** on its machine.
+- **What reaches beyond the workspace.** To give a role that a rule lets onto a machine (such as **Deploy to** or **Run commands**), or into an instance area, you hold that permission there too. So do you for a rule that allows publishing docs, a status page, or an intake form or feedback board on the internet. A stack's rule isn't one of these: whoever starts a deploy still needs **Deploy to** on its machine.
 - **What a Deny keeps closed.** To take a role away, or delete one someone holds, you also hold what its rules deny, since taking the role lifts the Deny.
 
 The same goes for an [invitation link](#invite-someone), each time it is opened, and for the role a first [single sign-on](/docs/guide/single-sign-on/) gives. The message says which permission is missing and on what kind of thing. An Administrator is held to this like anyone else. No rule stops the workspace's Owner, who can do it instead and can delete any role of the workspace. A role that itself holds an instance permission, such as **Deploy to machines**, is given to or taken from someone only by whoever holds that permission, which the instance Owner always does.
