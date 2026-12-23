@@ -40,3 +40,19 @@ func TestLatestEvidenceInProject_ReadsABodyOnlyWhereItMentionsADefinitionOfDone(
 	assert.Empty(t, got["t-plain"][0].DoneBody)
 	assert.Equal(t, []string{"aaa111"}, got["t-done"][0].Heads, "the evidence itself reads as before")
 }
+
+// TestLatestEvidence_PicksEachTicketsRowsOnce: asked again for every evidence row, a ticket tested 3,000 times took nine
+// seconds to open.
+func TestLatestEvidence_PicksEachTicketsRowsOnce(t *testing.T) {
+	t.Parallel()
+	s, st := newCountedStore(t)
+	for name, read := range map[string]func() error{
+		"some tickets": func() error { _, err := s.Tickets.LatestEvidence(t.Context(), []string{"t-1"}); return err },
+		"a project":    func() error { _, err := s.Tickets.LatestEvidenceInProject(t.Context(), "p-1"); return err },
+	} {
+		require.NoError(t, read(), name)
+		query, args := st.Last()
+		plan := queryPlan(t, s.db, query, args...)
+		assert.Contains(t, plan, "SEARCH e USING INDEX sqlite_autoindex_ticket_evidence_1 (id=?)", name+": "+plan)
+	}
+}
