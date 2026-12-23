@@ -16,6 +16,7 @@ import { useAutoPlayPlaces } from "@/hooks/useAutoPlayPlaces";
 import { useOpenRow } from "@/hooks/useOpenRow";
 import { useUpdateAutoPlay } from "@/hooks/PlayHooks";
 import { cn } from "@/lib/utils";
+import { newAutoPlayRow } from "@/models/Agent";
 import { toRequest, type AutoPlay } from "@/models/AutoPlay";
 import type { Play } from "@/models/Play";
 
@@ -92,7 +93,7 @@ export const AutoPlayBranch = ({ play, autoPlay, open }: AutoPlayTreeRowProps) =
 // from the play still reaches it and the focus reveals it.
 export const NewAutoPlayBranch = ({ play, shown }: { play: Play; shown: boolean }) => {
   const { open, setOpen, toggle } = useOpenRow();
-  const key = `new:${play.id}`;
+  const key = newAutoPlayRow(play.id);
   const unfolded = open === key;
   return (
     <div>

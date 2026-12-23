@@ -19,6 +19,8 @@ export const isAgentTab = (value: string | undefined): value is AgentTab => !!va
 // The search param holding the open play or auto play, and the one the Computers dialog reads.
 export const OPEN_PARAM = "open";
 export const COMPUTERS_PARAM = "computers";
+// The open row of a play's new, unsaved auto play.
+export const newAutoPlayRow = (playId: string) => `new:${playId}`;
 
 export const agentTabPath = (tab: AgentTab) => `${AGENT_PATH}/${tab}`;
 
