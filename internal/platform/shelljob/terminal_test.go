@@ -279,8 +279,14 @@ func TestTerminalCancelWhere_ClosesOpenTerminals_SayingWhy(t *testing.T) {
 		onC1 := func(j Job) bool { return j.ComputerID == "c1" }
 		assert.ElementsMatch(t, []string{"relayed", "waiting"}, f.t.Matching(onC1))
 
+		said := make(chan string, 1)
+		go func() {
+			_, p, _ := viewer.Read(context.Background()) //nolint:errcheck // what it said is asserted
+			said <- string(p)
+		}()
 		f.t.CancelWhere(onC1, "commands from Nexul were turned off")
 		require.NoError(t, <-done)
+		assert.Equal(t, "\r\n[commands from Nexul were turned off]\r\n", <-said, "its person reads why")
 		assert.True(t, viewer.isClosed())
 		assert.True(t, f.runners["waiting"].isClosed())
 		for _, id := range []string{"relayed", "waiting"} {
@@ -289,8 +295,11 @@ func TestTerminalCancelWhere_ClosesOpenTerminals_SayingWhy(t *testing.T) {
 			assert.Equal(t, "commands from Nexul were turned off", job.Error, id)
 		}
 		assert.True(t, f.t.Live("other"))
+		deaf, _ := f.attach("other", "alice")
+		synctest.Wait()
 		f.t.Cancel("other", "")
-		assert.Equal(t, "stopped by a person", f.store.job("other").Error)
+		assert.Equal(t, "stopped by a person", f.store.job("other").Error, "a viewer that takes nothing holds the end up for a second at most")
+		assert.True(t, deaf.isClosed())
 	})
 }
 
