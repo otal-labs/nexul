@@ -271,6 +271,30 @@ func TestRunScans_AStackDeletedMeanwhileHoldsUpNoOther(t *testing.T) {
 	}
 }
 
+// A machine scans one stack at a time, so the page of the next says what it waits for.
+func TestRunScans_TheStackBehindAnotherSaysItWaits(t *testing.T) {
+	rig := newScanRig(t)
+	require.NoError(t, rig.store.Stacks.Create(t.Context(), &deploy.Stack{ID: "svc-2", Name: "blog", Slug: "blog", ProjectID: "project-general", Machine: "10.0.0.1:22", Strategy: deploy.StrategyRun, DockerNetwork: "web", CreatedAt: rig.now, UpdatedAt: rig.now}))
+	require.NoError(t, rig.store.Services.Create(t.Context(), &deploy.Container{ID: "c-blog", StackID: "svc-2", Name: "blog", ContainerName: "acme-blog-1"}))
+	waiting := func() [2]bool {
+		blog, err := rig.svc.Scan(t.Context(), "svc-2", false, paging.Window{})
+		require.NoError(t, err)
+		return [2]bool{rig.view(t, false).Waiting, blog.Waiting}
+	}
+	rig.switchTo(t, true)
+	assert.Equal(t, [2]bool{false, false}, waiting(), "nothing is scanned yet")
+	ctx, stop := context.WithCancel(t.Context())
+	ended := make(chan struct{})
+	go func() { defer close(ended); rig.svc.RunScans(ctx, slog.New(slog.DiscardHandler)) }()
+	defer func() { stop(); <-ended }()
+
+	require.Equal(t, []string{"acme-web-1"}, <-rig.scanner.asked)
+	assert.Equal(t, [2]bool{false, true}, waiting(), "the one being scanned does not wait")
+	rig.scanner.answers <- reportOf()
+	require.Equal(t, []string{"acme-blog-1"}, <-rig.scanner.asked)
+	assert.Equal(t, [2]bool{false, false}, waiting(), "the first is not due again until tomorrow")
+}
+
 // TestRunScans_StopsWithTheServer: a scan under way when the server stops ends with it and stores nothing.
 func TestRunScans_StopsWithTheServer(t *testing.T) {
 	rig := newScanRig(t)

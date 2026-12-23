@@ -55,6 +55,13 @@ describe("StackVulnerabilitiesSection", () => {
     useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
   });
 
+  it("says that its scan waits behind another stack's, instead of offering to ask again", async () => {
+    await show({ ...scan, waiting: true });
+    expect(screen.getByText("Waiting to scan")).toBeInTheDocument();
+    expect(screen.getByText("Another stack is scanned first")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Scan now" })).not.toBeInTheDocument();
+  });
+
   it("never calls a stack clean whose scan failed or was made with an old list", async () => {
     const never: StackScan = { ...scan };
     delete never.scanned_at;

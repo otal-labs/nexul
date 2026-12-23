@@ -25,7 +25,7 @@ The stack's **Vulnerabilities** tab lists each package with a known vulnerabilit
 
 To find what is affected by one vulnerability, type its id, such as `CVE-2026-0001`, in the search box: every stack you can read that has it is listed.
 
-**Scan now** scans without waiting for the next day. It takes `stacks:write`.
+**Scan now** scans without waiting for the next day. It takes `stacks:write`. While the machine is still scanning another stack, the tab says **Waiting to scan**, and the scan starts by itself after that. The first scan on a machine takes a few minutes, since it downloads the list.
 
 When a scan fails, the tab says why and keeps what the last good one found. A machine without internet goes on using the list it has and says so; one that never had a list says it couldn't be downloaded. An image that couldn't be scanned is named, and keeps what was found in it before. A scan stops after 30 minutes; the images it didn't get to are named, and the next scan starts with them.
 
