@@ -61,7 +61,7 @@ Every release after `v0.3.124-beta` is signed with a key only Nexul's release jo
 - **"does not match … under any release key this version knows"** on a release you trust can mean that the signing key has changed since your version. Upgrade to an earlier release first, one signed with both keys, then to the newest. The release notes say when that is needed.
 - **A mirror of your own**, set with `NEXUL_RELEASE_URL`, must carry `checksums.txt.sig` next to `checksums.txt`.
 
-The signature shows that a release came from Nexul's release job. It doesn't protect against someone who takes over the whole repository, because they could sign too.
+The signature shows that a release came from Nexul's release job. It doesn't protect against someone who can push to the main branch or a release tag of Nexul's repository, because they could sign too.
 
 To check a download yourself, see [Check a download yourself](/docs/guide/install/#check-a-download-yourself).
 

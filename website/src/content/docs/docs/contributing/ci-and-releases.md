@@ -119,6 +119,15 @@ Nexul has one version for the whole product, and git tags are that version
   `cmd/releasesign` writes `checksums.txt.sig` and checks it with the public key
   in the code before anything is published, so a release that can't be signed
   fails (ADR 0560). A commit from before signing is refused: cut a beta first.
+  The actions of that job are pinned to commits and GoReleaser to one version.
+- **Where a release can start:** the environment allows `master` and `v*` tags
+  only. A run started from a `release/*` branch builds, is refused at the second
+  job and publishes nothing.
+- **Who can sign:** whoever may push to `master` or push a `v*` tag, since they
+  can change the workflow that reads the key. The list of people with write
+  access is the real guard; keep it short.
+- **The key's copy:** GitHub never shows a secret again, and changing the key
+  needs the old one, so a copy is kept in the owner's vault.
 - **Changing the key:** add the new public key to
   `internal/platform/release/signature.go`, `install.sh` and `install.ps1`, and
   put both private keys in the secret, one after the other. Releases then carry

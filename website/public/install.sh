@@ -110,13 +110,17 @@ check_signature() {
     printf 'This system has no openssl that can check a signature, so nexul %s is checked against its checksums only. To check it yourself: https://nexul.io/docs/guide/install/#check-a-download-yourself\n' "$tag"
     return
   fi
-  head -c 64 "$tmp/sigs" >"$tmp/sig" # while the key changes, a second signature follows the first
-  for key in $KEYS; do
-    printf -- '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA%s\n-----END PUBLIC KEY-----\n' "$key" >"$tmp/key.pem"
-    if verifies "$tmp/key.pem" "$tmp/checksums.txt" "$tmp/sig"; then
-      printf 'The signature of nexul %s is good.\n' "$tag"
-      return
-    fi
+  # While the key changes, the file holds a signature by each key, 64 bytes after 64 bytes.
+  for at in 0 1 2 3; do
+    dd if="$tmp/sigs" of="$tmp/sig" bs=64 skip="$at" count=1 2>/dev/null
+    [ -s "$tmp/sig" ] || break
+    for key in $KEYS; do
+      printf -- '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA%s\n-----END PUBLIC KEY-----\n' "$key" >"$tmp/key.pem"
+      if verifies "$tmp/key.pem" "$tmp/checksums.txt" "$tmp/sig"; then
+        printf 'The signature of nexul %s is good.\n' "$tag"
+        return
+      fi
+    done
   done
   fail "checksums.txt.sig does not match checksums.txt of $tag; refusing to install it"
 }

@@ -73,11 +73,15 @@
         Write-Host "This computer has no openssl that can check a signature, so nexul $tag is checked against its checksums only. To check it yourself: https://nexul.io/docs/guide/install/#check-a-download-yourself"
         return
       }
-      # While the key changes, a second signature follows the first.
-      [IO.File]::WriteAllBytes((& $path sig), [byte[]]([IO.File]::ReadAllBytes((& $path sigs)) | Select-Object -First 64))
-      foreach ($key in $keys) {
-        [IO.File]::WriteAllText((& $path key.pem), "-----BEGIN PUBLIC KEY-----`nMCowBQYDK2VwAyEA$key`n-----END PUBLIC KEY-----`n")
-        if (& $ssl pkeyutl -verify -pubin -inkey (& $path key.pem) -rawin -in (& $path checksums.txt) -sigfile (& $path sig)) { Write-Host "The signature of nexul $tag is good."; return }
+      # While the key changes, the file holds a signature by each key, 64 bytes after 64 bytes.
+      $sigs = [IO.File]::ReadAllBytes((& $path sigs))
+      foreach ($at in 0, 64, 128, 192) {
+        if ($sigs.Length -lt $at + 64) { break }
+        [IO.File]::WriteAllBytes((& $path sig), [byte[]]$sigs[$at..($at + 63)])
+        foreach ($key in $keys) {
+          [IO.File]::WriteAllText((& $path key.pem), "-----BEGIN PUBLIC KEY-----`nMCowBQYDK2VwAyEA$key`n-----END PUBLIC KEY-----`n")
+          if (& $ssl pkeyutl -verify -pubin -inkey (& $path key.pem) -rawin -in (& $path checksums.txt) -sigfile (& $path sig)) { Write-Host "The signature of nexul $tag is good."; return }
+        }
       }
       throw "checksums.txt.sig does not match checksums.txt of $tag; refusing to install it"
     }

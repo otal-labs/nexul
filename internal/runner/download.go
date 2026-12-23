@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -46,21 +47,23 @@ func AssetName(target string) (string, bool) {
 func (s *Service) Download(ctx context.Context, target, tag string) (*Asset, error) {
 	name, ok := AssetName(target)
 	proof := target == release.ChecksumsFile || target == release.SignatureFile
-	if proof {
-		name, ok = target, true
-	}
-	if !ok {
+	if !ok && !proof {
 		return nil, fmt.Errorf("download target %q: %w", target, apperrs.ErrInvalid)
 	}
 	rel, err := s.resolveRelease(ctx, tag)
 	if err != nil {
 		return nil, err
 	}
-	var sums map[string]string
-	if !proof {
-		if sums, err = s.install.Release.Checksums(ctx, rel); err != nil {
+	if proof {
+		data, err := s.install.Release.SmallFile(ctx, rel, target)
+		if err != nil {
 			return nil, err
 		}
+		return &Asset{Name: target, Size: int64(len(data)), Body: io.NopCloser(bytes.NewReader(data))}, nil
+	}
+	sums, err := s.install.Release.Checksums(ctx, rel)
+	if err != nil {
+		return nil, err
 	}
 	body, size, err := s.install.Release.Download(ctx, rel, name)
 	if err != nil {

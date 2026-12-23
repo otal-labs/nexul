@@ -66,6 +66,35 @@ type Client struct {
 	mu    sync.Mutex
 	cache map[string]cacheEntry
 	list  listEntry
+	// tags and files are what an updating runner makes the server ask for, so runners that reconnect together cost one request.
+	tags  map[string]*shared[*Release]
+	files map[string]*shared[[]byte]
+}
+
+// shared is one answer from GitHub, fetched by whoever asks first while the others wait for it.
+type shared[T any] struct {
+	get func() (T, error)
+	at  time.Time
+}
+
+// share returns key's answer from entries, fetching it when there is none or it is 5 minutes old; an error is never kept.
+func share[T any](c *Client, entries map[string]*shared[T], key string, fetch func() (T, error)) (T, error) {
+	c.mu.Lock()
+	entry := entries[key]
+	if entry == nil || c.now().Sub(entry.at) >= latestTTL {
+		entry = &shared[T]{get: sync.OnceValues(fetch), at: c.now()}
+		entries[key] = entry
+	}
+	c.mu.Unlock()
+	answer, err := entry.get()
+	if err != nil {
+		c.mu.Lock()
+		if entries[key] == entry {
+			delete(entries, key)
+		}
+		c.mu.Unlock()
+	}
+	return answer, err
 }
 
 type listEntry struct {
@@ -89,7 +118,8 @@ func New(cfg Config) *Client {
 	if cfg.Keys == nil {
 		cfg.Keys = Keys()
 	}
-	return &Client{cfg: cfg, now: time.Now, cache: make(map[string]cacheEntry)}
+	return &Client{cfg: cfg, now: time.Now, cache: make(map[string]cacheEntry),
+		tags: make(map[string]*shared[*Release]), files: make(map[string]*shared[[]byte])}
 }
 
 // refreshFloor keeps a refresh button from turning every click into a GitHub request (60 an hour unauthenticated).
@@ -103,6 +133,11 @@ func (c *Client) Refresh() {
 	for channel, entry := range c.cache {
 		if now.Sub(entry.at) >= refreshFloor {
 			delete(c.cache, channel)
+		}
+	}
+	for tag, entry := range c.tags {
+		if now.Sub(entry.at) >= refreshFloor {
+			delete(c.tags, tag)
 		}
 	}
 	if now.Sub(c.list.at) >= refreshFloor {
@@ -193,18 +228,12 @@ func isBetaTag(tag string) bool {
 	return strings.Contains(tag, "-")
 }
 
-// ByTag fetches the release tagged tag. It is cached like Latest: each runner that updates asks for it several times.
+// ByTag fetches the release tagged tag, cached for 5 minutes.
 func (c *Client) ByTag(ctx context.Context, tag string) (*Release, error) {
-	key := "tag:" + tag
-	if rel, ok := c.cacheGet(key); ok {
-		return rel, nil
-	}
-	rel, err := c.fetchRelease(ctx, "/repos/"+repo+"/releases/tags/"+url.PathEscape(tag))
-	if err != nil {
-		return nil, err
-	}
-	c.cacheSet(key, rel)
-	return rel, nil
+	ctx = context.WithoutCancel(ctx) // others may wait on this answer; the HTTP client's timeout still bounds it
+	return share(c, c.tags, tag, func() (*Release, error) {
+		return c.fetchRelease(ctx, "/repos/"+repo+"/releases/tags/"+url.PathEscape(tag))
+	})
 }
 
 // Download streams the asset named name from rel; callers must close the returned reader.
@@ -223,7 +252,7 @@ func (c *Client) Download(ctx context.Context, rel *Release, name string) (io.Re
 // Checksums returns the sha256 of each of rel's files, keyed by name, from its checksums.txt once the signature beside it
 // checks out. A release from before signing is taken at its word, and one with no checksums.txt yields an empty map.
 func (c *Client) Checksums(ctx context.Context, rel *Release) (map[string]string, error) {
-	checksums, err := c.smallAsset(ctx, rel, ChecksumsFile)
+	checksums, err := c.SmallFile(ctx, rel, ChecksumsFile)
 	if !Signed(rel.Tag) {
 		if errors.Is(err, errNoAsset) {
 			return map[string]string{}, nil
@@ -233,7 +262,7 @@ func (c *Client) Checksums(ctx context.Context, rel *Release) (map[string]string
 	if err != nil {
 		return nil, err
 	}
-	signature, err := c.smallAsset(ctx, rel, SignatureFile)
+	signature, err := c.SmallFile(ctx, rel, SignatureFile)
 	if errors.Is(err, errNoAsset) {
 		return nil, fmt.Errorf("%w %s: it has no %s", ErrUntrusted, rel.Tag, SignatureFile)
 	}
@@ -244,14 +273,19 @@ func (c *Client) Checksums(ctx context.Context, rel *Release) (map[string]string
 }
 
 // errNoAsset is a file the release does not have, told apart from a download that answered 404.
-var errNoAsset = errors.New("the release has no such file")
+var errNoAsset = fmt.Errorf("the release has no such file: %w", apperrs.ErrNotFound)
 
-// smallAsset reads one of rel's text files whole.
-func (c *Client) smallAsset(ctx context.Context, rel *Release, name string) (_ []byte, err error) {
+// SmallFile returns one of rel's text files whole, cached for 5 minutes.
+func (c *Client) SmallFile(ctx context.Context, rel *Release, name string) ([]byte, error) {
 	asset := findAsset(rel, name)
 	if asset == nil {
 		return nil, fmt.Errorf("%s of %s: %w", name, rel.Tag, errNoAsset)
 	}
+	ctx = context.WithoutCancel(ctx) // as in ByTag
+	return share(c, c.files, rel.Tag+"/"+name, func() ([]byte, error) { return c.readAsset(ctx, asset) })
+}
+
+func (c *Client) readAsset(ctx context.Context, asset *Asset) (_ []byte, err error) {
 	body, err := c.fetchAssetBody(ctx, asset.URL)
 	if err != nil {
 		return nil, err
@@ -261,7 +295,7 @@ func (c *Client) smallAsset(ctx context.Context, rel *Release, name string) (_ [
 	}()
 	data, err := io.ReadAll(io.LimitReader(body, 1<<20))
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", name, err)
+		return nil, fmt.Errorf("read %s: %w", asset.Name, err)
 	}
 	return data, nil
 }

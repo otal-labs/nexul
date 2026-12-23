@@ -145,6 +145,7 @@ jobs:
           retention-days: 1
 
   # The one job that can read the signing key: the `release` environment gives it to master and v* tags only (ADR 0560).
+  # Its actions and GoReleaser are pinned to exact versions, since they run beside the key.
   release:
     needs: [resolve, build]
     runs-on: ubuntu-latest
@@ -152,7 +153,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.resolve.outputs.ref }}
           fetch-depth: 0
@@ -162,24 +163,37 @@ jobs:
             echo "::error::This commit is from before releases were signed, and every upgrade would refuse it; cut a beta first." >&2
             exit 1
           fi
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
-      - uses: actions/download-artifact@v8
+      # Never over the checkout: npm packages' code could have put a git config in there, which would run beside the key.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: built
-      - name: Check that everything built arrived
+          path: ${{ runner.temp }}/built
+      - name: Take only the files the build job is for
         run: |
-          test -f server/webui/dist/index.html
-          built=(automations/dist/nexul-automations-*)
-          test "${#built[@]}" -eq 5
+          built="$RUNNER_TEMP/built"
+          binaries=(nexul-automations-{linux-amd64,linux-arm64,darwin-amd64,darwin-arm64,windows-amd64.exe})
+          special=$(cd "$built" && find . ! -type f ! -type d)
+          others=$(cd "$built" && find . -type f ! -path './server/webui/dist/*' | sort)
+          if [[ -n "$special" || "$others" != "$(printf './automations/dist/%s\n' "${binaries[@]}" | sort)" ]]; then
+            printf 'not a plain file: %q\nbeside the web UI: %q\n' "$special" "$others"
+            echo "::error::The build job handed over something other than the web UI and the five nexul-automations binaries." >&2
+            exit 1
+          fi
+          test -f "$built/server/webui/dist/index.html"
+          rm -rf server/webui/dist automations/dist
+          mkdir -p server/webui/dist automations/dist
+          cp -R "$built/server/webui/dist/." server/webui/dist/
+          for binary in "${binaries[@]}"; do cp "$built/automations/dist/$binary" automations/dist/; done
       - name: Tag the commit
         run: git tag -f "${{ needs.resolve.outputs.tag }}"
-      - uses: goreleaser/goreleaser-action@v7
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
-          version: "~> v2"
+          version: v2.20.7
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

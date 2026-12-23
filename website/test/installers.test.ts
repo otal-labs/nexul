@@ -153,6 +153,15 @@ test('a signed release is checked with the key in the script and installed', asy
   expect(await exists(directory, 'args')).toBe(true);
 });
 
+test('while the key changes, the signature the script knows may come second', async () => {
+  const { directory, env } = setup({ signed: 'v0.4.0' });
+  const sig = release(directory, 'checksums.txt.sig');
+  writeFileSync(sig, Buffer.concat([Buffer.alloc(64, 1), readFileSync(sig)]));
+  const result = run(named(env));
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout).toContain('The signature of nexul v0.4.0 is good.');
+});
+
 const release = (directory: string, name: string) => join(directory, 'release', name);
 for (const [name, tamper, says] of [
   ['changed checksums', (d: string) => writeFileSync(release(d, 'checksums.txt'), `${readFileSync(release(d, 'checksums.txt'), 'utf8')}\n`), 'does not match'],

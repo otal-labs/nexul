@@ -12,8 +12,13 @@ Decision: the release job signs `checksums.txt` with Ed25519, and nothing after 
 - **What is signed.** `checksums.txt.sig` holds the raw 64-byte signature, which `openssl` reads as it is. The checksums
   list `version.txt`, which holds the tag, so an old signed release can't be offered under a new tag.
 - **Who can sign.** The key is the secret `RELEASE_SIGNING_KEY` of the GitHub environment `release`, which gives it to
-  `master` and `v*` tags. Only the publishing job is in that environment. The web UI and the automations host build in a
-  job before it, because their builds run npm packages' code.
+  `master` and `v*` tags, so a release can no longer be cut from a `release/*` branch. Only the publishing job is in that
+  environment, with its actions pinned to commits and GoReleaser to one version. The web UI and the automations host build
+  in a job before it, because their builds run npm packages' code. What that job hands over is unpacked outside the
+  checkout, and only the web UI's files and the five binaries, by name, are copied in: a planted git config would run
+  beside the key.
+- **The key has a copy outside GitHub**, in the owner's vault. GitHub never shows a secret again, and without the old key a
+  new one could not reach the instances that know only the old.
 - **Before it is published.** GoReleaser runs `cmd/releasesign` ahead of any upload. It signs, reads the file back and
   checks it with the compiled keys, as an upgrade will; if that fails, so does the release. A commit from before signing
   is refused, so promoting an old beta to stable can't publish an unsigned release.
@@ -25,8 +30,8 @@ Decision: the release job signs `checksums.txt` with Ed25519, and nothing after 
   that a person chose the old release, so it keeps the one it runs and logs why; it follows again at the next signed one.
 - **Changing the key.** The code holds a list of public keys and the signature file may hold several signatures. Add the
   new public key and put both private keys in the secret: releases then carry both signatures, so an instance that skipped
-  releases still finds the one it knows. Drop the old key later; an instance older than the change must then go through a
-  release that carried both.
+  releases still finds the one it knows. Drop the old key later; an instance or a runner older than the change must then go
+  through a release that carried both.
 - **A fork** puts its own public key in `internal/platform/release/signature.go`, `install.sh` and `install.ps1`; a test
   holds the three together.
 - **The install scripts** check the signature where an `openssl` can. macOS ships one that may not, and Windows ships none.
@@ -34,9 +39,10 @@ Decision: the release job signs `checksums.txt` with Ed25519, and nothing after 
   checksum was checked. An unsigned newest release is refused, except `v0.3.124-beta` itself, the newest until the first
   signed one is out.
 
-**What is not stopped.** Someone who takes over the repository can still sign, by changing the workflow on `master`. The
-install scripts carry the key themselves, so whoever changes nexul.io can change it. Versions up to `v0.3.124-beta` check
-only the checksum, so the step from one of them to a signed release is as trusted as it was.
+**What is not stopped.** Whoever may push to `master` or push a `v*` tag can sign, by changing the workflow that reads
+the key, so the list of people with write access is the real guard. The install scripts carry the key themselves, so
+whoever changes nexul.io can change it. Versions up to `v0.3.124-beta` check only the checksum, so the step from one of
+them to a signed release is as trusted as it was.
 
 Rejected: an Ed25519 check written in PowerShell, since nobody should trust cryptography written for one script; and
 having the downloaded `nexul` check itself, which proves nothing.
