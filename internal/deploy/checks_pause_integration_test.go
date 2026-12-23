@@ -139,6 +139,7 @@ const (
 
 // TestCheckPause_ARealOutageIsToldAtOnce: outages the server can explain without blaming itself hold nothing back.
 func TestCheckPause_ARealOutageIsToldAtOnce(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		sites func(*testing.T, *outageRig)
@@ -212,6 +213,7 @@ func threeStacks(t *testing.T) (*outageRig, []string) {
 // TestCheckPause_TheServersOwnFaultOpensNothing: every hostname fails while the machines behind them are up, the server
 // restarts in the middle, and then all answer: the Owners were told once and nobody else was.
 func TestCheckPause_TheServersOwnFaultOpensNothing(t *testing.T) {
+	t.Parallel()
 	for name, offline := range map[string][]string{"the machines are up": nil, "it is cut off from every machine": {"box-1", "box-2"}} {
 		t.Run(name, func(t *testing.T) {
 			rig, hosts := threeStacks(t)
@@ -248,6 +250,7 @@ func TestCheckPause_TheServersOwnFaultOpensNothing(t *testing.T) {
 // no later, dated from its third failure, with one notice however long it lasts. The same hostnames can be held again
 // only once they have answered, and new ones failing beside them are told at once.
 func TestCheckPause_HoldsForTenMinutesAtMost(t *testing.T) {
+	t.Parallel()
 	rig, hosts := threeStacks(t)
 	rig.site(t, "box-2", "slow", "slow.example.com", 45*time.Minute, "/")
 	from := rig.now
@@ -280,6 +283,7 @@ func TestCheckPause_HoldsForTenMinutesAtMost(t *testing.T) {
 // TestCheckPause_WhatStaysDownIsToldOnceTheRestAnswer: a hostname that is really down has its third failure during the
 // hold and is probed every 20 minutes; when the rest answer, it is asked again at once rather than at its next time.
 func TestCheckPause_WhatStaysDownIsToldOnceTheRestAnswer(t *testing.T) {
+	t.Parallel()
 	rig, hosts := threeStacks(t)
 	rig.site(t, "box-2", "d", "d.example.com", 20*time.Minute, "/")
 	rig.fail("d.example.com")
@@ -301,6 +305,7 @@ func TestCheckPause_WhatStaysDownIsToldOnceTheRestAnswer(t *testing.T) {
 // TestCheckPause_AFlappingNetworkHidesNoOutageForLonger: the server's network comes and goes, each time starting another
 // hold, with one hostname really down throughout: it is told as late as one hold allows and no later.
 func TestCheckPause_AFlappingNetworkHidesNoOutageForLonger(t *testing.T) {
+	t.Parallel()
 	rig, hosts := threeStacks(t)
 	rig.site(t, "box-2", "d", "d.example.com", time.Minute, "/")
 	rig.run(t, 5*time.Minute)
@@ -320,6 +325,7 @@ func TestCheckPause_AFlappingNetworkHidesNoOutageForLonger(t *testing.T) {
 
 // TestCheckPause_EndsWithTheLastUptimeCheck removes every uptime check during a hold: the next pass forgets it.
 func TestCheckPause_EndsWithTheLastUptimeCheck(t *testing.T) {
+	t.Parallel()
 	rig, hosts := threeStacks(t)
 	rig.fail(hosts...)
 	rig.run(t, 5*time.Minute)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -55,12 +56,15 @@ func (allowAll) HoldsArea(context.Context, string, string, permissions.Action) (
 
 // memStore is a minimal in-memory CredentialsStore for tests.
 type memStore struct {
+	mu   sync.Mutex
 	rows map[string]Credentials
 }
 
 func newMemStore() *memStore { return &memStore{rows: map[string]Credentials{}} }
 
 func (m *memStore) GetCredentials(_ context.Context, connectorID string) (Credentials, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	c, ok := m.rows[connectorID]
 	if !ok {
 		return Credentials{}, apperrs.ErrNotFound
@@ -69,11 +73,15 @@ func (m *memStore) GetCredentials(_ context.Context, connectorID string) (Creden
 }
 
 func (m *memStore) SaveCredentials(_ context.Context, c Credentials) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.rows[c.ConnectorID] = c
 	return nil
 }
 
 func (m *memStore) DeleteCredentials(_ context.Context, connectorID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	delete(m.rows, connectorID)
 	return nil
 }
