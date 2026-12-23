@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // TestAsksBefore_ATickedToolGatesEveryCallDoingItsWork walks the calls that do another tool's work through an argument,
@@ -75,6 +77,10 @@ func TestAsksBefore_ATickedToolGatesEveryCallDoingItsWork(t *testing.T) {
 		{"a doc created in a named folder may be public", "ticket_delete", "doc_create", `{"project_id":"p","folder_id":"f","title":"x"}`, true},
 		{"a clone may land beside a public doc", "ticket_delete", "doc_create", `{"clone_from_id":"d"}`, true},
 		{"a doc created in the default folder is not", "ticket_delete", "doc_create", `{"project_id":"p","title":"x"}`, false},
+		{"an import may fill a published folder", "ticket_delete", "import_run", `{"source":"notion","project_id":"p","credential":"x"}`, true},
+		{"writing a scanned import does too", "ticket_delete", "import_run", `{"id":"i","confirm":true}`, true},
+		{"an import's progress is a read", "ticket_delete", "import_run", `{"id":"i"}`, false},
+		{"stopping an import is safe", "ticket_delete", "import_run", `{"id":"i","cancel":true}`, false},
 		{"role permissions grant access", "ticket_delete", "role_update", `{"id":"r","permissions":["docs:read"]}`, true},
 		{"branding styles every page", "ticket_delete", "instance_update", `{"branding":{"css":"*{display:none}"}}`, true},
 		{"command_run is always asked", "ticket_delete", "command_run", `{"runner_id":"r","command":"docker compose down"}`, true},
@@ -142,7 +148,7 @@ func TestRefusedFor_AGatedTokenCannotHandOutASignInOrSendOutside(t *testing.T) {
 }
 
 // The hash is taken over the real values, so an approval still lets only the exact call through.
-func TestShownArguments_MasksTheValuesOfSetSecretsOnly(t *testing.T) {
+func TestShownArguments_MasksSecretValuesOnly(t *testing.T) {
 	canonical, hash, err := canonicalArguments(json.RawMessage(`{"set_secrets":{"BOT_URL":"https://example.com/hunter2"},"id":"a","push_version":{"code":"run()"}}`))
 	require.NoError(t, err)
 	shown := string(shownArguments(canonical))
@@ -153,6 +159,9 @@ func TestShownArguments_MasksTheValuesOfSetSecretsOnly(t *testing.T) {
 	_, other, err := canonicalArguments(json.RawMessage(`{"set_secrets":{"BOT_URL":"https://example.com/other"},"id":"a","push_version":{"code":"run()"}}`))
 	require.NoError(t, err)
 	assert.NotEqual(t, hash, other)
+
+	scan := string(shownArguments(json.RawMessage(`{"credential":"acme-key","from":"ACM","project_id":"p","source":"linear"}`)))
+	assert.JSONEq(t, `{"credential":"`+redact.Masked+`","from":"ACM","project_id":"p","source":"linear"}`, scan)
 
 	plain := json.RawMessage(`{"id":"a"}`)
 	assert.Equal(t, plain, shownArguments(plain))
