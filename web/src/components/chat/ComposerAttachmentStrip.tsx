@@ -1,5 +1,5 @@
 import { ComposerAttachmentThumb } from "@/components/chat/ComposerAttachmentThumb";
-import type { PendingAttachment } from "@/hooks/ComposerAttachmentHooks";
+import type { PendingAttachment } from "@/models/Attachment";
 
 interface ComposerAttachmentStripProps {
   pending: PendingAttachment[];

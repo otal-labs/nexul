@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { followOtherTabs } from "@/lib/otherTabs";
+import type { PendingAttachment } from "@/models/Attachment";
 
 interface SavedDrafts {
   // Unsent composer text per conversation id, so leaving a chat keeps what was typed there.
@@ -13,6 +14,9 @@ interface SavedDrafts {
 }
 
 export type ChatDraftStore = SavedDrafts & {
+  // Uploaded pictures waiting to be sent per conversation id; in this tab's memory alone, as their previews are.
+  attachments: Record<string, PendingAttachment[]>;
+  setAttachments: (conversationId: string, edit: (current: PendingAttachment[]) => PendingAttachment[]) => void;
   setDraft: (conversationId: string, text: string) => void;
   setAgentComputer: (conversationId: string, computerId: string) => void;
   // Hands the drafts to accountId, dropping them first when another account wrote them.
@@ -51,6 +55,9 @@ export const useChatDraftStore = create<ChatDraftStore>()(
           const latest = current(s);
           return { ...latest, drafts: withEntry(latest.drafts, conversationId, text) };
         }),
+      attachments: {},
+      setAttachments: (conversationId, edit) =>
+        set((s) => ({ attachments: { ...s.attachments, [conversationId]: edit(s.attachments[conversationId] ?? []) } })),
       agentComputers: {},
       setAgentComputer: (conversationId, computerId) =>
         set((s) => {
@@ -65,7 +72,7 @@ export const useChatDraftStore = create<ChatDraftStore>()(
         if (taken) storage?.removeItem(NAME);
         set((s) => {
           const from = taken ? undefined : (latest ?? s);
-          if (!from || !sameOwner(from.owner, accountId)) return { owner: accountId, drafts: {}, agentComputers: {} };
+          if (!from || !sameOwner(from.owner, accountId)) return { owner: accountId, drafts: {}, agentComputers: {}, attachments: {} };
           return { drafts: from.drafts, agentComputers: from.agentComputers, owner: accountId };
         });
       },

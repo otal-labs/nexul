@@ -154,6 +154,8 @@ export const ConversationThread = ({ workspaceId, conversation, showHeader = tru
         <ScheduledMessagesBar conversationId={conversation.id} />
         {postRefusal && <ReadOnlyComposer label={channelMention(conversation)} source={postRefusal} />}
         {!postRefusal && <ChatComposer
+          // A send or upload still under way in one conversation doesn't hold up the next.
+          key={conversation.id}
           workspaceId={workspaceId}
           conversationId={conversation.id}
           placeholder={doc || ticket ? "Message the thread…" : `Message ${label}…`}
