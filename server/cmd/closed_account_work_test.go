@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -101,4 +102,25 @@ func TestClosedAccount_BookingPageTakesNoBookings(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.PublicBookingPage(t.Context(), slug)
 	require.NoError(t, err)
+}
+
+// A disabled account's phone stays signed in for the day it is active again, and hears nothing until then: a push names the
+// workspace something happened in.
+func TestClosedAccount_ItsPhoneIsSentNoPush(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	now := time.Now()
+	phone := &auth.Session{ID: "ses-phone", UserID: uReader, Client: auth.ClientPhone, TokenHash: "h-phone", CreatedAt: now, LastActiveAt: now, ExpiresAt: now.Add(time.Hour)}
+	require.NoError(t, f.store.Sessions.CreateSession(t.Context(), phone))
+	require.NoError(t, f.svc.authSvc.SetPushToken(t.Context(), phone, "ExponentPushToken[a]"))
+	phones := func() int {
+		targets, err := f.store.Sessions.ListPushTargets(t.Context(), []string{uReader})
+		require.NoError(t, err)
+		return len(targets)
+	}
+	assert.Equal(t, 1, phones())
+	require.NoError(t, f.svc.authSvc.DisableAccount(as(uOwner), uOwner, uReader))
+	assert.Zero(t, phones())
+	require.NoError(t, f.svc.authSvc.ReactivateAccount(as(uOwner), uOwner, uReader))
+	assert.Equal(t, 1, phones())
 }
