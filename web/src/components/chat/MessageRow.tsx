@@ -24,6 +24,7 @@ import { TrailReplyProse } from "@/components/play/TrailReplyProse";
 import { Message, MessageAvatar, MessageContent } from "@/components/ui/message";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { cn } from "@/lib/utils";
+import { useChatDraftStore } from "@/stores/chatDraftStore";
 import type { Message as ChatMessage } from "@/models/Chat";
 import { parseQuestionMessage } from "@/models/Question";
 import { parseSecretMessage } from "@/models/Secret";
@@ -113,8 +114,13 @@ const AgentMessageBody = ({ message, trailBlock, questionAnswered }: AgentMessag
 
 // Your own messages sit right-aligned with their time beside the bubble; everyone else gets an avatar + name/time header.
 const MessageRowImpl = ({ message, author: resolved, isOwn, continuation = false, questionAnswered = false, trailBlock, ticketId, onEdit, onDelete }: MessageRowProps) => {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(message.body);
+  // null is no edit. What was changed is a draft too, so it is there again after another conversation or a reload.
+  const [typed, setTyped] = useState<string | null>(null);
+  const draftKey = `edit:${message.id}`;
+  const kept = useChatDraftStore((s) => s.drafts[draftKey]);
+  const setKept = useChatDraftStore((s) => s.setDraft);
+  const draft = typed ?? kept ?? message.body;
+  const editing = typed !== null || kept !== undefined;
   const { open: confirmDelete } = useConfirmationDialog();
 
   if (message.deleted_at) return null;
@@ -126,19 +132,20 @@ const MessageRowImpl = ({ message, author: resolved, isOwn, continuation = false
   const canEditOrDelete = isOwn && !isAgent;
   const align: MessageAlign = canEditOrDelete ? "end" : "start";
 
-  const startEdit = () => {
-    setDraft(message.body);
-    setEditing(true);
+  const edit = (text: string) => {
+    setTyped(text);
+    setKept(draftKey, text === message.body ? "" : text);
+  };
+
+  const stopEdit = () => {
+    setTyped(null);
+    setKept(draftKey, "");
   };
 
   const saveEdit = async () => {
     const trimmed = draft.trim();
-    if (trimmed === "" || trimmed === message.body) {
-      setEditing(false);
-      return;
-    }
-    await onEdit(message.id, trimmed);
-    setEditing(false);
+    if (trimmed !== "" && trimmed !== message.body) await onEdit(message.id, trimmed);
+    stopEdit();
   };
 
   const remove = async () => {
@@ -165,7 +172,7 @@ const MessageRowImpl = ({ message, author: resolved, isOwn, continuation = false
           <MessageContent className="gap-0.5">
             {!continuation && align === "start" && <MessageRowHeader message={message} isAgent={isAgent} author={author} />}
             {editing && (
-              <MessageEditForm draft={draft} onDraftChange={setDraft} onCancel={() => setEditing(false)} onSave={() => void saveEdit()} />
+              <MessageEditForm draft={draft} onDraftChange={edit} onCancel={stopEdit} onSave={() => void saveEdit()} />
             )}
             {!editing && message.diff_line && ticketId && <MessageDiffLine line={message.diff_line} ticketId={ticketId} own={align === "end"} />}
             {!editing && !isAgent && (
@@ -179,7 +186,7 @@ const MessageRowImpl = ({ message, author: resolved, isOwn, continuation = false
                     <MessageActions
                       message={message}
                       corner={align === "end" ? "bubble" : "row"}
-                      onEdit={canEditOrDelete ? startEdit : undefined}
+                      onEdit={canEditOrDelete ? () => edit(message.body) : undefined}
                       onDelete={canEditOrDelete ? () => void remove() : undefined}
                     />
                   )

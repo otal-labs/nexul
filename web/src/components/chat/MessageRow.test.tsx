@@ -10,6 +10,7 @@ import { unknownPerson } from "@nexul/client-core/person";
 import { api } from "@/api/client";
 import { MessageRow } from "@/components/chat/MessageRow";
 import { useAgentStreamStore } from "@/stores/agentStreamStore";
+import { useChatDraftStore } from "@/stores/chatDraftStore";
 import type { Message } from "@/models/Chat";
 import type { HandoffState } from "@nexul/client-core/handoffs";
 
@@ -41,6 +42,7 @@ beforeEach(() => {
   vi.mocked(api.get).mockReset();
   vi.mocked(api.post).mockReset();
   useAgentStreamStore.setState({ queued: {} });
+  useChatDraftStore.setState({ drafts: {} });
 });
 
 describe("a message whose Agent turn waits in the queue", () => {
@@ -65,6 +67,43 @@ describe("a message whose Agent turn waits in the queue", () => {
 
     expect(toast.error).toHaveBeenCalledWith("the turn already started");
     expect(screen.getByText("Queued, the Agent is busy")).toBeInTheDocument();
+  });
+});
+
+describe("an edit of your own message", () => {
+  const field = () => screen.queryByRole("textbox", { name: "Edit message" });
+  const show = (onEdit = vi.fn(noop), id = "m1") => {
+    const view = renderWithClient(<MessageRow message={message({ id })} author={unknownPerson("onik97")} isOwn onEdit={onEdit} onDelete={noop} />);
+    return { ...view, onEdit };
+  };
+
+  it("is there again, half typed, once the conversation was left, and gone once saved or cancelled", async () => {
+    const user = userEvent.setup();
+    const first = show();
+    await user.click(screen.getByRole("button", { name: "Edit message" }));
+    await user.type(field()!, " there");
+    first.unmount();
+
+    const other = show(undefined, "m2");
+    expect(field()).not.toBeInTheDocument();
+    other.unmount();
+
+    const { onEdit, unmount } = show();
+    expect(field()).toHaveValue("hello there");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(onEdit).toHaveBeenCalledWith("m1", "hello there");
+    unmount();
+    show();
+    expect(field()).not.toBeInTheDocument();
+  });
+
+  it("leaves nothing behind when it was only opened", async () => {
+    const { unmount } = show();
+    await userEvent.click(screen.getByRole("button", { name: "Edit message" }));
+    expect(field()).toHaveValue("hello");
+    unmount();
+    show();
+    expect(field()).not.toBeInTheDocument();
   });
 });
 
