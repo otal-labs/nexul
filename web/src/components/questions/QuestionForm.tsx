@@ -6,6 +6,9 @@ import { answerValue, type ChecklistRow } from "@nexul/client-core/questionCheck
 import { hasAnswer, type AnswerValue } from "@nexul/client-core/question";
 
 interface QuestionFormProps {
+  // The answer being typed and where it is kept: by default here, for as long as the row is open.
+  edited?: AnswerValue | undefined;
+  onEdited?: (value: AnswerValue) => void;
   row: ChecklistRow;
   progress: string;
   // Leads the row's why-line, in the voice of whoever asks.
@@ -33,17 +36,19 @@ const sameAnswer = (a: AnswerValue | undefined, b: AnswerValue | undefined): boo
 
 // The open row's body: the question's options flush under its title, with Back, Skip, and Next.
 export const QuestionForm = ({
-  row, progress, whyLabel, initialDraft, onBack, onEdit, onSubmit, onClear, busy, drafted, note, multiline = false, pickOnly = false,
+  row, progress, whyLabel, edited: held, onEdited, initialDraft, onBack, onEdit, onSubmit, onClear, busy, drafted, note, multiline = false, pickOnly = false,
 }: QuestionFormProps) => {
   // Only what this person changed is held, so a draft that lands later seeds an untouched form and never replaces typing.
-  const [edited, setEdited] = useState<AnswerValue | undefined>();
+  const [own, setOwn] = useState<AnswerValue | undefined>();
+  const edited = held ?? own;
   const draft = edited ?? answerValue(row.answer) ?? initialDraft;
   const idPrefix = useId();
   const canNext = hasAnswer(draft) && !busy;
   const answered = row.answer !== undefined && (row.answer.skipped || hasAnswer(row.answer));
 
   const edit = (value: AnswerValue) => {
-    setEdited(value);
+    setOwn(value);
+    onEdited?.(value);
     onEdit?.(hasAnswer(value));
   };
 
