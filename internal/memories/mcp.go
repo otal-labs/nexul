@@ -185,7 +185,7 @@ type memoryVersionInfo struct {
 // MCPTools returns the memories tools; the Interview template is read and changed through template_get and template_update.
 func MCPTools(s *Service) []mcptool.Tool {
 	return []mcptool.Tool{
-		memoryListTool(s), memoryGetTool(s), memoryCreateTool(s), memoryUpdateTool(s), memoryDeleteTool(s),
+		memoryListTool(s), memoryGetTool(s), memoryCreateTool(s), memoryUpdateTool(s), memoryDeleteTool(),
 	}
 }
 
@@ -370,18 +370,12 @@ func overlayEdits(ctx context.Context, s *Service, in memoryUpdateIn) (memoryUpd
 	return in, err
 }
 
-func memoryDeleteTool(s *Service) mcptool.Tool {
+func memoryDeleteTool() mcptool.Tool {
 	return mcptool.New("memory_delete", "Delete memory",
-		"Deletes a memory and its version history for good. "+
-			"Prefer memory_update to correct a wrong or stale memory, so its history survives. "+
-			"Returns the deleted id.",
-		mcptool.Hints{Idempotent: true, Local: true},
-		func(ctx context.Context, in memoryDeleteIn) (any, error) {
-			if err := s.Delete(ctx, in.ID); err != nil {
-				return nil, err
-			}
-			return mcptool.Gone(in.ID), nil
-		})
+		"Always refused: only a person, signed in to the web app, deletes a memory and its history for good. "+
+			"Ask them to. Correct a wrong or stale one yourself with memory_update.",
+		mcptool.Hints{Idempotent: true, Local: true, PersonOnly: errDeleteOnOwnDevice},
+		func(context.Context, memoryDeleteIn) (any, error) { return struct{}{}, errDeleteOnOwnDevice })
 }
 
 func (in memoryUpdateIn) hasInterview() bool {

@@ -114,7 +114,11 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
-	httpx.NoContent(w, h.svc.Delete(r.Context(), r.PathValue("id")))
+	own, ok := httpx.OwnDevice(w, r, errDeleteOnOwnDevice)
+	if !ok {
+		return
+	}
+	httpx.NoContent(w, h.svc.Delete(own, r.PathValue("id")))
 }
 
 func (h *Handler) history(w http.ResponseWriter, r *http.Request) {

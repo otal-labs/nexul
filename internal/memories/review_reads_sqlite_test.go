@@ -482,7 +482,7 @@ func TestReview_DeletingADraftNamesItByWhatWasPublished(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, id := range []string{m.ID, never.ID} {
-		require.NoError(t, svc.Delete(as("alice"), id))
+		require.NoError(t, svc.Delete(identitytest.OwnDevice(as("alice")), id))
 	}
 	var deleted []string
 	rows, err := db.Query(`SELECT payload FROM outbox WHERE topic = ?`, memories.TopicDeleted)

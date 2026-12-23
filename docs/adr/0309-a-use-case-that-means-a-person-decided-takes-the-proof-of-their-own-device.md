@@ -92,7 +92,9 @@ Each refuses at its handler with the words it had.
 
 - docs: `Purge`, `CreateShareLink`, `SetFolderReview`, `AcceptChange`, `DeclineChange`, `SaveMirror`, `SyncMirror`,
   `DeleteMirror`.
-- memories: `Publish`, `Discard`, `SetReviewRequired`, `AcceptProposal`.
+- memories: `Publish`, `Discard`, `SetReviewRequired`, `AcceptProposal`, and `Delete` since 2026-12-22: it is for good,
+  memories have no trash, and with review on it was the one way left for an agent to change what runs read unseen. The
+  `memory_delete` tool stays and answers the refusal, so an agent learns who can.
 - tickets: `SaveIntakeForm`, `SaveFeedbackBoard`, `PromoteFeedbackRequest`, `ArchiveFeedbackRequest`, `Unmerge`.
 - deploy: `SaveStatusPage`, `SaveIncidentSummary`, `AcknowledgeEpisode`, `UnacknowledgeEpisode`.
 - exports: `Download`.

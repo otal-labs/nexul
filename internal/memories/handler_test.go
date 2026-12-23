@@ -17,12 +17,17 @@ import (
 
 func serve(t *testing.T, h http.Handler, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	return serveAs(t, h, identity.Actor{ID: "user-1"}, method, path, body)
+}
+
+func serveAs(t *testing.T, h http.Handler, actor identity.Actor, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
 	var r io.Reader
 	if body != "" {
 		r = strings.NewReader(body)
 	}
 	req := httptest.NewRequest(method, path, r)
-	req = req.WithContext(identity.WithActor(req.Context(), identity.Actor{ID: "user-1"}))
+	req = req.WithContext(identity.WithActor(req.Context(), actor))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec
@@ -114,8 +119,9 @@ func TestMemoriesHandler_Delete(t *testing.T) {
 	created := decodeMemory(t, serve(t, h, http.MethodPost, "/api/memories", `{"project_id":"project-1","title":"A"}`))
 
 	t.Run("deletes a memory", func(t *testing.T) {
-		rec := serve(t, h, http.MethodDelete, "/api/memories/"+created.ID, "")
-		assert.Equal(t, http.StatusNoContent, rec.Code)
+		alice := identity.Actor{ID: "user-1", Session: true}
+		assert.Equal(t, http.StatusNoContent, serveAs(t, h, alice, http.MethodDelete, "/api/memories/"+created.ID, "").Code)
+		assert.Equal(t, http.StatusNotFound, serveAs(t, h, alice, http.MethodDelete, "/api/memories/"+created.ID, "").Code)
 	})
 }
 
@@ -195,7 +201,6 @@ func TestMemoriesHandler_Refusals(t *testing.T) {
 		{"get without memories:read", true, http.MethodGet, "/api/memories/{id}", "", http.StatusForbidden},
 		{"update a missing memory", false, http.MethodPut, "/api/memories/nope", `{"title":"B"}`, http.StatusNotFound},
 		{"update without a title", false, http.MethodPut, "/api/memories/{id}", `{"title":" "}`, http.StatusBadRequest},
-		{"delete a missing memory", false, http.MethodDelete, "/api/memories/again", "", http.StatusNotFound},
 		{"get a version by a non-number", false, http.MethodGet, "/api/memories/{id}/versions/nope", "", http.StatusBadRequest},
 		{"read the history of a missing memory", false, http.MethodGet, "/api/memories/nope/history", "", http.StatusNotFound},
 		{"read the history without memories:read", true, http.MethodGet, "/api/memories/{id}/history", "", http.StatusForbidden},
@@ -233,6 +238,7 @@ func TestConsentRoutes_RefuseATokenBeforeTheUseCase(t *testing.T) {
 		refusal            error
 	}{
 		{http.MethodPost, "/api/memories/m-1/publish", `{"expected_version":1}`, errPublishOnOwnDevice},
+		{http.MethodDelete, "/api/memories/m-1", "", errDeleteOnOwnDevice},
 		{http.MethodPost, "/api/memories/m-1/discard", "", errDiscardOnOwnDevice},
 		{http.MethodPut, "/api/memories/review", `{"project_id":"project-1","review_required":true}`, errReviewSwitchOnOwnDevice},
 		{http.MethodPost, "/api/memories/proposals/p-1/accept", `{}`, errAcceptProposalOnOwnDevice},

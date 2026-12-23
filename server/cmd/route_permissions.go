@@ -576,6 +576,7 @@ var consentRoutes = []string{
 	"DELETE /api/connectors/{id}/private-key",
 	"DELETE /api/docs/mirror",
 	"DELETE /api/docs/trash/{id}",
+	"DELETE /api/memories/{id}",
 	"DELETE /api/projects/{id}/stack-sync",
 	"DELETE /api/stacks/{id}/episodes/{episode_id}/acknowledgement",
 	"DELETE /api/tickets/{id}/merge",

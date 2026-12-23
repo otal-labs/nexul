@@ -15,6 +15,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -329,6 +330,7 @@ func TestService_Refusals_ChangeNothing(t *testing.T) {
 	m, err := newTestService(repo).Create(testCtx(), "project-1", "Title", "when", "body", false, "")
 	require.NoError(t, err)
 	ok, deny := newTestService(repo), newDenyService(repo)
+	own := identitytest.OwnDevice(testCtx())
 	outside := newTestServiceWith(repo, fakeAccess{can: true, outside: map[string]bool{"workspace-1": true}})
 	noGate := NewService(repo, nil, fakeProjects{workspaces: testProjects}, nil)
 	ctx := testCtx()
@@ -357,9 +359,9 @@ func TestService_Refusals_ChangeNothing(t *testing.T) {
 		{"update with no title", func() error { _, err := ok.Update(ctx, m.ID, " ", "w", "b", false, ""); return err }, apperrs.ErrInvalid},
 		{"update a missing memory", func() error { _, err := ok.Update(ctx, "missing", "T", "w", "b", false, ""); return err }, apperrs.ErrNotFound},
 		{"update without memories:write", func() error { _, err := deny.Update(ctx, m.ID, "New", "w", "b", false, ""); return err }, apperrs.ErrForbidden},
-		{"delete with no id", func() error { return ok.Delete(ctx, " ") }, apperrs.ErrInvalid},
-		{"delete a missing memory", func() error { return ok.Delete(ctx, "missing") }, apperrs.ErrNotFound},
-		{"delete without memories:delete", func() error { return deny.Delete(ctx, m.ID) }, apperrs.ErrForbidden},
+		{"delete with no id", func() error { return ok.Delete(own, " ") }, apperrs.ErrInvalid},
+		{"delete a missing memory", func() error { return ok.Delete(own, "missing") }, apperrs.ErrNotFound},
+		{"delete without memories:delete", func() error { return deny.Delete(own, m.ID) }, apperrs.ErrForbidden},
 		{"history without memories:read", func() error { _, err := deny.History(ctx, m.ID); return err }, apperrs.ErrForbidden},
 		{"get version zero", func() error { _, err := ok.GetVersion(ctx, m.ID, 0); return err }, apperrs.ErrInvalid},
 		{"revert with only memories:read", func() error { _, err := deny.Revert(ctx, m.ID, 1, ""); return err }, apperrs.ErrForbidden},
@@ -476,7 +478,7 @@ func TestDelete_RemovesMemory_AndPublishesDeleted(t *testing.T) {
 	m, err := s.Create(testCtx(), "project-1", "Title", "when", "body", false, "")
 	require.NoError(t, err)
 
-	require.NoError(t, s.Delete(testCtx(), m.ID))
+	require.NoError(t, s.Delete(identitytest.OwnDevice(testCtx()), m.ID))
 	_, err = s.Get(testCtx(), m.ID)
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, apperrs.ErrNotFound))

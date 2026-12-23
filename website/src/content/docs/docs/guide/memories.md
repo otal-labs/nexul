@@ -105,7 +105,7 @@ The list has two folders. **Main** holds everyday memories. **Footer** holds mem
 
 ## Clone or delete
 
-**Clone** in the right-click menu, or **Clone to…** in an open memory's `…` menu, copies it into another project in any workspace you belong to. The copy is independent from then on. **Delete**, in the same menus, removes it.
+**Clone** in the right-click menu, or **Clone to…** in an open memory's `…` menu, copies it into another project in any workspace you belong to. The copy is independent from then on. **Delete**, in the same menus, removes it and its versions for good: there is no trash for memories. Only a person does it, in the web app, signed in as themselves and holding `memories:delete`. An agent, a token or viewing as someone is refused, so an agent corrects a memory with `memory_update` or asks you to delete it.
 
 ## The decisions log
 
@@ -133,4 +133,4 @@ A copied template shows whether it matches or differs from the instance's, with 
 
 ## Permissions
 
-`memories:read`, `memories:write`, `memories:delete`, `memories:clone`, and `memories:publish`, each checked on the memory's project. Only an Owner holds `memories:publish` (publish, discard, and the review switch) until a role is given it. Cloning also needs `memories:write` on the project it lands in. Proposing, seeing, accepting and dismissing a proposed memory need `memories:write`. Agents use the same permissions through `memory_list`, `memory_get`, `memory_create`, `memory_update`, and `memory_delete`.
+`memories:read`, `memories:write`, `memories:delete`, `memories:clone`, and `memories:publish`, each checked on the memory's project. Only an Owner holds `memories:publish` (publish, discard, and the review switch) until a role is given it. Cloning also needs `memories:write` on the project it lands in. Proposing, seeing, accepting and dismissing a proposed memory need `memories:write`. Agents use the same permissions through `memory_list`, `memory_get`, `memory_create` and `memory_update`; `memory_delete` tells them that only a person deletes one.
