@@ -38,6 +38,14 @@ type Rotation struct {
 	RoleID    string
 }
 
+// WatchedRotation is a rotation with who hears once nobody is on it, and whether they have.
+type WatchedRotation struct {
+	Rotation
+	WorkspaceID string
+	SetBy       string
+	EmptyTold   bool
+}
+
 // OnCall is a project's rotation as its readers see it; RoleID is empty while it has none.
 type OnCall struct {
 	RoleID string `json:"role_id"`
@@ -81,6 +89,10 @@ type OnCallRepo interface {
 	// Rotation is projectID's, ErrNotFound when it has none; Rotations are a workspace's.
 	Rotation(ctx context.Context, projectID string) (Rotation, error)
 	Rotations(ctx context.Context, workspaceID string) ([]Rotation, error)
+	// WatchedRotations are a live workspace's, or every live workspace's with an empty workspaceID.
+	WatchedRotations(ctx context.Context, workspaceID string) ([]WatchedRotation, error)
+	// MarkEmpty notes at that nobody is on r, and with a zero at that somebody is again; it writes evts only when that is news.
+	MarkEmpty(ctx context.Context, r Rotation, at time.Time, evts ...eventbus.OutboxEvent) error
 	// SetRotation turns a project's rotation on or gives it another role, and off with an empty RoleID.
 	SetRotation(ctx context.Context, r Rotation, by string, at time.Time, evt eventbus.OutboxEvent) error
 	// Pageable lists the open outages of base stacks on a rotation with fewer than limit pages, by stack. An outage that
@@ -488,6 +500,69 @@ func (s *Service) tellOnCall(ctx context.Context, cause string, r Rotation, by, 
 		return nil
 	}
 	return err
+}
+
+// HandleRotaChanged consumes what can take the last person off a rotation or put one back: a role changed or deleted, a
+// membership, an account closed or opened, and a rule on who opens a project.
+func (s *Service) HandleRotaChanged(ctx context.Context, ev eventbus.Event) error {
+	var p struct {
+		WorkspaceID  string `json:"workspace_id"`
+		ResourceType string `json:"resource_type"`
+	}
+	if err := json.Unmarshal(ev.Payload, &p); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
+	}
+	if s.onCall == nil || (p.ResourceType != "" && p.ResourceType != "project" && p.ResourceType != "workspace") {
+		return nil
+	}
+	watched, err := s.onCall.WatchedRotations(ctx, p.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	for len(watched) > 0 {
+		n := slices.IndexFunc(watched, func(w WatchedRotation) bool { return w.WorkspaceID != watched[0].WorkspaceID })
+		if n < 0 {
+			n = len(watched)
+		}
+		if err := s.tellEmptyRotas(ctx, watched[:n]); err != nil {
+			return err
+		}
+		watched = watched[n:]
+	}
+	return nil
+}
+
+// tellEmptyRotas tells whoever set each of a workspace's rotations, once, that nobody is on it any more.
+func (s *Service) tellEmptyRotas(ctx context.Context, watched []WatchedRotation) error {
+	rotations := make([]Rotation, 0, len(watched))
+	for _, w := range watched {
+		rotations = append(rotations, w.Rotation)
+	}
+	rotas, err := s.people.Rotas(ctx, watched[0].WorkspaceID, rotations)
+	if err != nil {
+		return fmt.Errorf("read who is on the rotations of workspace %s: %w", watched[0].WorkspaceID, err)
+	}
+	for _, w := range watched {
+		empty := !slices.ContainsFunc(rotas[w.ProjectID], func(p RotaPerson) bool { return p.Reads })
+		if empty == w.EmptyTold {
+			continue
+		}
+		if !empty {
+			if err := s.onCall.MarkEmpty(ctx, w.Rotation, time.Time{}); err != nil {
+				return err
+			}
+			continue
+		}
+		role, _, err := s.people.Rota(ctx, w.ProjectID, w.RoleID)
+		if err != nil {
+			return fmt.Errorf("read the rota of role %s: %w", w.RoleID, err)
+		}
+		evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicOnCallEmpty, Payload: OnCallEmptyEvent{WorkspaceID: w.WorkspaceID, ProjectID: w.ProjectID, Role: role, SetBy: w.SetBy}}
+		if err := s.onCall.MarkEmpty(ctx, w.Rotation, s.now().UTC(), evt); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // wasPaged says whether userID is who ep's last page went to.

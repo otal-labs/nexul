@@ -43,7 +43,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.MachineThresholdRecovered]: "Disk back under the limit",
   [NotificationKind.OnCallPaged]: "You're on call",
   [NotificationKind.OnCallOver]: "Back up",
-  [NotificationKind.OnCallAssigned]: "Put on call",
+  [NotificationKind.OnCallAssigned]: "On call",
   [NotificationKind.PipelineGate]: "Needs your approval",
   [NotificationKind.PipelineSentBack]: "Sent back to you",
   [NotificationKind.MeetingInvited]: "Invited to a meeting",

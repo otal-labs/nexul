@@ -319,6 +319,7 @@ var liveRules = map[string]liveRule{
 	deploy.TopicOnCallPaged:            outageFrame,
 	deploy.TopicOnCallOver:             outageFrame,
 	deploy.TopicOnCallAssigned:         campaignFrame,
+	deploy.TopicOnCallEmpty:            campaignFrame,
 	deploy.TopicOnCallChanged:          campaignFrame,
 	deploy.TopicEpisodeUnacknowledged:  outageFrame,
 	deploy.TopicEpisodeRetrospective:   outageFrame,

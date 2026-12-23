@@ -13612,6 +13612,34 @@
       "actor_id"
     ]
   },
+  "stack.on_call_empty": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the rotation's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The rotation's project."
+      },
+      "role": {
+        "type": "string",
+        "description": "The role on call, which nobody holds who can open the project's stacks; empty when it was deleted."
+      },
+      "set_by": {
+        "type": "string",
+        "description": "Who put the role on call."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "role",
+      "set_by"
+    ]
+  },
   "stack.on_call_over": {
     "type": "object",
     "properties": {

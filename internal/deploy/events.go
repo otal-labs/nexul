@@ -69,6 +69,8 @@ const (
 	TopicOnCallOver = "stack.on_call_over"
 	// TopicOnCallAssigned tells people a role put them on call, once when it goes on call and once when they are given it.
 	TopicOnCallAssigned = "stack.on_call_assigned"
+	// TopicOnCallEmpty tells whoever set a rotation that nobody is on it any more, once until somebody is again.
+	TopicOnCallEmpty = "stack.on_call_empty"
 	// TopicEpisodeAcknowledged and TopicEpisodeUnacknowledged are a person taking up an open episode, or letting it go.
 	TopicEpisodeAcknowledged   = "stack.episode_acknowledged"
 	TopicEpisodeUnacknowledged = "stack.episode_unacknowledged"
@@ -106,6 +108,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicOnCallPaged, Payload: OnCallPagedEvent{}},
 		{Name: TopicOnCallOver, Payload: OnCallOverEvent{}},
 		{Name: TopicOnCallAssigned, Payload: OnCallAssignedEvent{}},
+		{Name: TopicOnCallEmpty, Payload: OnCallEmptyEvent{}},
 		{Name: TopicEpisodeAcknowledged, Payload: EpisodeAckEvent{}},
 		{Name: TopicEpisodeUnacknowledged, Payload: EpisodeAckEvent{}},
 		{Name: TopicEpisodeRetrospective, Payload: EpisodeAckEvent{}},
@@ -360,6 +363,14 @@ type OnCallAssignedEvent struct {
 	Role        string            `json:"role" jsonschema:"The role on call."`
 	ActorID     string            `json:"actor_id" jsonschema:"Who put the role on call, or gave it to the person."`
 	People      []OnCallFirstWeek `json:"people" jsonschema:"Each person now on call."`
+}
+
+// OnCallEmptyEvent is the stack.on_call_empty payload: a crash in the project pages nobody until somebody is on call again.
+type OnCallEmptyEvent struct {
+	WorkspaceID string `json:"workspace_id" jsonschema:"The workspace of the rotation's project."`
+	ProjectID   string `json:"project_id" jsonschema:"The rotation's project."`
+	Role        string `json:"role" jsonschema:"The role on call, which nobody holds who can open the project's stacks; empty when it was deleted."`
+	SetBy       string `json:"set_by" jsonschema:"Who put the role on call."`
 }
 
 // OnCallFirstWeek is a person on call and the start of the first week that is theirs, this one's when they have it now.

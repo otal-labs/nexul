@@ -218,6 +218,7 @@
   "stack.jobs_changed",
   "stack.on_call_assigned",
   "stack.on_call_changed",
+  "stack.on_call_empty",
   "stack.on_call_over",
   "stack.on_call_paged",
   "stack.ownership_changed",

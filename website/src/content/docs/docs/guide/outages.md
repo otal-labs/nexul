@@ -70,6 +70,7 @@ When a service goes down, the person whose week it is gets a **page**: a notice 
 - **Acknowledge** is on the notice in the web app's inbox and on the outage's page. The person who was paged can press it without permission to change the stack. It keeps the outage quiet for 30 minutes; one still open after that pages again. Agents and tokens can't acknowledge, and the phone app shows the page and opens the stack but has no Acknowledge button yet.
 - **Only someone who can open the stack is paged.** When this week's person can't, the next one who can is. The card says who is on call now, or that nobody can be paged and why.
 - **A service that keeps crashing and coming back counts as one**, until it has been up for half an hour. Another service of the stack going down pages again.
+- **Nobody left is said once.** When the role is deleted, or its last holder who can open the project's stacks leaves, loses the role or has their account closed, whoever set the rotation gets a notice. If they can't open the project any more, the instance's Owners get it. Until somebody is on call again, a crash pages nobody.
 - **You can't decline in Nexul.** Everyone in the role gets a notice when it goes on call, saying who did it and when their first week starts. If the week doesn't suit you, ask them.
 
 The [calendar](/docs/guide/calendar/) shows who takes over each Monday, and agents read it with `project_get`.

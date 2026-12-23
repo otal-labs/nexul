@@ -500,3 +500,38 @@ func TestRunPages_AfterARestartWaitsForTheRunnersToSayWhatIsDown(t *testing.T) {
 		})
 	}
 }
+
+// TestOnCall_TellsWhoSetItOnceNobodyIsOnIt: the last person can go by a role, a membership, an account or a rule, and the
+// events of one change come several at a time.
+func TestOnCall_TellsWhoSetItOnceNobodyIsOnIt(t *testing.T) {
+	f := newOnCallFixture(t)
+	changed := func(payload string) []deploy.OnCallEmptyEvent {
+		return events[deploy.OnCallEmptyEvent](t, f, deploy.TopicOnCallEmpty, func() {
+			require.NoError(t, f.svc.HandleRotaChanged(t.Context(), eventbus.Event{ID: "ev", Payload: json.RawMessage(payload)}))
+		})
+	}
+	const inWorkspace, account = `{"workspace_id":"workspace-default","role_id":"r-ops"}`, `{"user_id":"bob"}`
+
+	f.people.rota = []string{"bob"}
+	assert.Empty(t, changed(inWorkspace), "one is left")
+	f.people.closed = []string{"bob"}
+	assert.Empty(t, changed(`{"resource_type":"doc","resource_id":"d-1"}`), "a rule on a doc takes nobody off a rotation")
+	want := []deploy.OnCallEmptyEvent{{WorkspaceID: "workspace-default", ProjectID: "project-general", Role: "Ops", SetBy: "alice"}}
+	assert.Equal(t, want, changed(account))
+	assert.Empty(t, changed(inWorkspace), "told once")
+
+	f.people.closed = nil
+	assert.Empty(t, changed(inWorkspace), "somebody is on call again")
+	f.people.rota = nil
+	assert.Equal(t, want, changed(inWorkspace), "and nobody again")
+
+	_, err := f.svc.SetOnCallRole(identitytest.OwnDevice(signedIn()), "project-general", "r-ops")
+	require.NoError(t, err)
+	f.exec(t, `UPDATE workspaces SET archived_at = 1`)
+	f.exec(t, `UPDATE on_call_rotations SET empty_told_at = 0`)
+	assert.Empty(t, changed(account), "an archived workspace has nobody anywhere")
+	f.exec(t, `UPDATE workspaces SET archived_at = NULL`)
+	f.exec(t, `UPDATE on_call_rotations SET role_id = 'r-deleted'`)
+	want[0].Role = ""
+	assert.Equal(t, want, changed(inWorkspace), "its role was deleted")
+}

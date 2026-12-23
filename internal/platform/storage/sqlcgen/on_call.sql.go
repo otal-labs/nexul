@@ -20,7 +20,7 @@ func (q *Queries) DeleteOnCallRotation(ctx context.Context, projectID string) er
 }
 
 const getOnCallRotation = `-- name: GetOnCallRotation :one
-SELECT project_id, role_id, set_by, since FROM on_call_rotations WHERE project_id = ?
+SELECT project_id, role_id, set_by, since, empty_told_at FROM on_call_rotations WHERE project_id = ?
 `
 
 func (q *Queries) GetOnCallRotation(ctx context.Context, projectID string) (OnCallRotation, error) {
@@ -31,12 +31,13 @@ func (q *Queries) GetOnCallRotation(ctx context.Context, projectID string) (OnCa
 		&i.RoleID,
 		&i.SetBy,
 		&i.Since,
+		&i.EmptyToldAt,
 	)
 	return i, err
 }
 
 const listOnCallRotations = `-- name: ListOnCallRotations :many
-SELECT r.project_id, r.role_id, r.set_by, r.since FROM on_call_rotations r JOIN projects p ON p.id = r.project_id WHERE p.workspace_id = ? ORDER BY p.name, p.id
+SELECT r.project_id, r.role_id, r.set_by, r.since, r.empty_told_at FROM on_call_rotations r JOIN projects p ON p.id = r.project_id WHERE p.workspace_id = ? ORDER BY p.name, p.id
 `
 
 func (q *Queries) ListOnCallRotations(ctx context.Context, workspaceID string) ([]OnCallRotation, error) {
@@ -53,6 +54,7 @@ func (q *Queries) ListOnCallRotations(ctx context.Context, workspaceID string) (
 			&i.RoleID,
 			&i.SetBy,
 			&i.Since,
+			&i.EmptyToldAt,
 		); err != nil {
 			return nil, err
 		}
@@ -147,6 +149,48 @@ func (q *Queries) ListPageableOutages(ctx context.Context, arg ListPageableOutag
 	return items, nil
 }
 
+const listWatchedRotations = `-- name: ListWatchedRotations :many
+SELECT r.project_id, r.role_id, r.set_by, r.since, r.empty_told_at, p.workspace_id FROM on_call_rotations r JOIN projects p ON p.id = r.project_id
+JOIN workspaces w ON w.id = p.workspace_id AND w.archived_at IS NULL
+WHERE CAST(?1 AS TEXT) = '' OR p.workspace_id = CAST(?1 AS TEXT) ORDER BY p.workspace_id, p.id
+`
+
+type ListWatchedRotationsRow struct {
+	OnCallRotation OnCallRotation
+	WorkspaceID    string
+}
+
+// Every live workspace's when workspace_id is empty: a closed account leaves all of its roles at once.
+func (q *Queries) ListWatchedRotations(ctx context.Context, workspaceID string) ([]ListWatchedRotationsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listWatchedRotations, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWatchedRotationsRow
+	for rows.Next() {
+		var i ListWatchedRotationsRow
+		if err := rows.Scan(
+			&i.OnCallRotation.ProjectID,
+			&i.OnCallRotation.RoleID,
+			&i.OnCallRotation.SetBy,
+			&i.OnCallRotation.Since,
+			&i.OnCallRotation.EmptyToldAt,
+			&i.WorkspaceID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markOutagePaged = `-- name: MarkOutagePaged :execrows
 UPDATE service_outages SET page_count = page_count + 1, paged_at = ?1, paged_user_id = ?2
 WHERE service_outages.id = ?3 AND service_outages.ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM service_outages k
@@ -175,9 +219,28 @@ func (q *Queries) MarkOutagePaged(ctx context.Context, arg MarkOutagePagedParams
 	return result.RowsAffected()
 }
 
+const markRotationEmpty = `-- name: MarkRotationEmpty :execrows
+UPDATE on_call_rotations SET empty_told_at = ?1
+WHERE project_id = ?2 AND role_id = ?3 AND (empty_told_at = 0) <> (?1 = 0)
+`
+
+type MarkRotationEmptyParams struct {
+	At        int64
+	ProjectID string
+	RoleID    string
+}
+
+func (q *Queries) MarkRotationEmpty(ctx context.Context, arg MarkRotationEmptyParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markRotationEmpty, arg.At, arg.ProjectID, arg.RoleID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setOnCallRotation = `-- name: SetOnCallRotation :exec
 INSERT INTO on_call_rotations (project_id, role_id, set_by, since) VALUES (?, ?, ?, ?)
-ON CONFLICT (project_id) DO UPDATE SET role_id = excluded.role_id, set_by = excluded.set_by
+ON CONFLICT (project_id) DO UPDATE SET role_id = excluded.role_id, set_by = excluded.set_by, empty_told_at = 0
 `
 
 type SetOnCallRotationParams struct {
