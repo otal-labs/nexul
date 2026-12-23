@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StackDangerZoneSection } from "@/components/stack/StackDangerZoneSection";
 import { asOwner } from "@/test/viewer";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import type { Stack } from "@/models/Stack";
+import type { StackWithBranches } from "@/models/Stack";
 import { renderWithClient } from "@/test/renderWithClient";
 import { makeStack } from "@/test/makeStack";
 
@@ -18,9 +18,9 @@ vi.mock("@/api/client", () => ({
   errorMessage: () => "boom",
 }));
 
-const stack: Stack = makeStack({ name: "edge", slug: "edge", strategy: "run", managed: true });
+const stack: StackWithBranches = makeStack({ name: "edge", slug: "edge", strategy: "run", managed: true });
 
-const openConfirm = async (s: Stack) => {
+const openConfirm = async (s: StackWithBranches) => {
   const user = userEvent.setup();
   renderWithClient(
     <MemoryRouter>
@@ -49,6 +49,13 @@ describe("StackDangerZoneSection delete confirm", () => {
     const dialog = await openConfirm({ ...stack, managed: false });
     expect(dialog.getByText(/containers keep running, because they were started outside Nexul/)).toBeInTheDocument();
     expect(dialog.queryByText(/removes its containers/)).not.toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  });
+
+  it("names the branch copies that go with the stack", async () => {
+    const copy = { ...makeStack({ id: "copy-1", name: "edge-feature-x" }), derived_from: stack.id };
+    const dialog = await openConfirm({ ...stack, branch_deployments: [copy] });
+    expect(dialog.getByText(/Its branch copies go with it: edge-feature-x\./)).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
   });
 });
