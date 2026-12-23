@@ -398,7 +398,11 @@ func (h *Handler) getMCPToken(w http.ResponseWriter, r *http.Request) {
 
 // mintMCPToken is the one response that carries the raw token; nothing lists it again.
 func (h *Handler) mintMCPToken(w http.ResponseWriter, r *http.Request) {
-	minted, err := h.svc.MintMCPToken(r.Context(), actorID(r), r.PathValue("id"))
+	own, ok := httpx.OwnDevice(w, r, errMintOnOwnDevice)
+	if !ok {
+		return
+	}
+	minted, err := h.svc.MintMCPToken(own, actorID(r), r.PathValue("id"))
 	httpx.Reply(w, http.StatusCreated, minted, err)
 }
 

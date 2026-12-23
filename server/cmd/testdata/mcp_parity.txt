@@ -447,7 +447,7 @@ GET /api/pairing/computers/{id}/containers/{name}/logs legacy
 POST /api/pairing/computers/{id}/git-identity tool computer_pair
 DELETE /api/pairing/computers/{id}/mcp-token tool computer_mcp_token_delete
 GET /api/pairing/computers/{id}/mcp-token tool computer_list
-POST /api/pairing/computers/{id}/mcp-token tool computer_mcp_token_create
+POST /api/pairing/computers/{id}/mcp-token session MintMCPToken takes identity.OwnDevice; computer_mcp_token_create tells an agent so
 DELETE /api/pairing/computers/{id}/order tool computer_pair
 POST /api/pairing/computers/{id}/order tool computer_pair
 POST /api/pairing/computers/{id}/pair tool computer_pair

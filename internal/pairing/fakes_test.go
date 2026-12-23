@@ -95,6 +95,13 @@ func (f *fakeRepo) RenameComputer(_ context.Context, userID, computerID, name st
 	})
 }
 
+func (f *fakeRepo) SetEnrolledHostname(_ context.Context, userID, computerID, hostname string, at time.Time) error {
+	return f.updateComputer(userID, computerID, func(row *Computer) bool {
+		row.EnrolledHostname, row.UpdatedAt = hostname, at
+		return true
+	})
+}
+
 func (f *fakeRepo) NameUnnamedComputer(_ context.Context, userID, computerID, name string, at time.Time) error {
 	return f.updateComputer(userID, computerID, func(row *Computer) bool {
 		if row.Name != "" {

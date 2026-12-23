@@ -186,7 +186,7 @@ func TestUpdateSkills_WhileASetupOrUpdateRuns_IsAConflict(t *testing.T) {
 		<-release
 		return start(ctx, target, title, prompts)
 	}
-	_, err := f.svc.StartSetup(t.Context(), "u1", f.computer.ID, nil, nil, "", nil)
+	_, err := f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, nil, nil, "", nil)
 	require.NoError(t, err)
 
 	_, err = f.svc.UpdateSkills(t.Context(), "u1", f.computer.ID)
@@ -200,7 +200,7 @@ func TestUpdateSkills_WhileASetupOrUpdateRuns_IsAConflict(t *testing.T) {
 	require.NoError(t, err)
 	_, err = f.svc.UpdateSkills(t.Context(), "u1", f.computer.ID)
 	require.ErrorIs(t, err, apperrs.ErrConflict, "a second update waits for the first")
-	_, err = f.svc.StartSetup(t.Context(), "u1", f.computer.ID, nil, nil, "", nil)
+	_, err = f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, nil, nil, "", nil)
 	require.ErrorIs(t, err, apperrs.ErrConflict, "a setup waits for a running update")
 	close(release)
 	f.svc.setupRuns.Wait()

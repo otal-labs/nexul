@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/platform/auditnote"
@@ -174,8 +175,11 @@ func (s *Service) RenameComputer(ctx context.Context, userID, computerID, name s
 	return computer, nil
 }
 
-// HandleRunnerChanged is the runner.personal_changed consumer: a computer still unnamed when its runner enrolls takes
-// the hostname the computer reported.
+// maxHostname is the longest name DNS gives a host; what a machine calls itself is its own text.
+const maxHostname = 253
+
+// HandleRunnerChanged is the runner.personal_changed consumer: a computer keeps the hostname its machine gave as its
+// runner enrolled, and takes it as its name while it has none.
 func (s *Service) HandleRunnerChanged(ctx context.Context, ev eventbus.Event) error {
 	var p struct {
 		ComputerID string `json:"computer_id"`
@@ -186,7 +190,8 @@ func (s *Service) HandleRunnerChanged(ctx context.Context, ev eventbus.Event) er
 	if err := json.Unmarshal(ev.Payload, &p); err != nil {
 		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
 	}
-	if p.State != "enrolled" || strings.TrimSpace(p.Hostname) == "" {
+	hostname := shownHostname(p.Hostname)
+	if p.State != "enrolled" || hostname == "" {
 		return nil
 	}
 	computer, err := s.ownComputer(ctx, p.UserID, p.ComputerID)
@@ -196,7 +201,25 @@ func (s *Service) HandleRunnerChanged(ctx context.Context, ev eventbus.Event) er
 	if err != nil {
 		return err
 	}
-	return s.nameFromHostname(ctx, computer, p.Hostname)
+	if err := s.repo.SetEnrolledHostname(ctx, computer.UserID, computer.ID, hostname, s.now().UTC()); err != nil {
+		if errors.Is(err, apperrs.ErrNotFound) {
+			return nil
+		}
+		return fmt.Errorf("keep what enrolled computer %s: %w", computer.ID, err)
+	}
+	s.notifyComputersChanged(computer.UserID)
+	return s.nameFromHostname(ctx, computer, hostname)
+}
+
+// shownHostname drops the characters a screen draws as nothing or out of order, so a machine can't pass for another.
+func shownHostname(raw string) string {
+	name := []rune(strings.TrimSpace(strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return -1
+		}
+		return r
+	}, raw)))
+	return string(name[:min(len(name), maxHostname)])
 }
 
 func (s *Service) nameFromHostname(ctx context.Context, c *Computer, hostname string) error {

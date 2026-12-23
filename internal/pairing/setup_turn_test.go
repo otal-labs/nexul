@@ -225,7 +225,7 @@ func (f *setupFixture) resolveForPlay(t *testing.T, provider string) error {
 
 func (f *setupFixture) start(t *testing.T) *SetupRun {
 	t.Helper()
-	run, err := f.svc.StartSetup(t.Context(), "u1", f.computer.ID, nil, nil, "", nil)
+	run, err := f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, nil, nil, "", nil)
 	require.NoError(t, err)
 	f.svc.setupRuns.Wait()
 	return run
@@ -373,7 +373,7 @@ func TestStopSetupProvider_EndsTheRunningTurnAsStoppedAndLeavesTheOthersRunning(
 	err := f.svc.StopSetupProvider(t.Context(), "u1", f.computer.ID, "claudeAgent")
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "nothing runs yet")
 
-	run, err := f.svc.StartSetup(t.Context(), "u1", f.computer.ID, nil, nil, "", nil)
+	run, err := f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, nil, nil, "", nil)
 	require.NoError(t, err)
 	<-started
 	require.ErrorIs(t, f.svc.StopSetupProvider(t.Context(), "u2", f.computer.ID, "claudeAgent"), apperrs.ErrNotFound, "only the computer's owner stops its setup")
@@ -390,7 +390,7 @@ func TestStopSetupProvider_EndsTheRunningTurnAsStoppedAndLeavesTheOthersRunning(
 
 func TestForgetSetupProvider_RemovesOnlyAProviderT3CodeNoLongerLists(t *testing.T) {
 	f := newSetupFixture(t)
-	run, err := f.svc.StartSetup(t.Context(), "u1", f.computer.ID, nil, nil, "", nil)
+	run, err := f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, nil, nil, "", nil)
 	require.NoError(t, err)
 	f.svc.setupRuns.Wait()
 	require.Equal(t, SetupTurnConfirmed, f.turns(run.RunID)["claudeagent"].State)
@@ -564,7 +564,7 @@ func TestStartSetup_ErrorPaths(t *testing.T) {
 					return err
 				}
 			}
-			require.ErrorIs(t, call(t.Context(), f), tt.wantErr)
+			require.ErrorIs(t, call(onDevice(t), f), tt.wantErr)
 			f.svc.setupRuns.Wait()
 			assert.Empty(t, f.sessionTitles(), "a refused start runs no turn")
 			assert.True(t, f.svc.claimSetup(f.computer.ID, []string{"codex", "claudeagent"}), "a refused start leaves the computer free")
@@ -581,7 +581,7 @@ func TestStartSetup_WhileRunning_IsAConflict(t *testing.T) {
 		<-release
 		return start(ctx, target, title, prompts)
 	}
-	_, err := f.svc.StartSetup(t.Context(), "u1", f.computer.ID, nil, nil, "", nil)
+	_, err := f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, nil, nil, "", nil)
 	require.NoError(t, err)
 
 	_, err = f.svc.RetrySetupProvider(t.Context(), "u1", f.computer.ID, "codex", "", nil, "")
@@ -589,7 +589,7 @@ func TestStartSetup_WhileRunning_IsAConflict(t *testing.T) {
 
 	close(release)
 	f.svc.setupRuns.Wait()
-	_, err = f.svc.StartSetup(t.Context(), "u1", f.computer.ID, nil, nil, "", nil)
+	_, err = f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, nil, nil, "", nil)
 	require.NoError(t, err, "a finished run frees the computer")
 	f.svc.setupRuns.Wait()
 }
@@ -610,7 +610,7 @@ func TestStartSetup_Providers_RunSideBySideAndEachFreesItsOwnDriver(t *testing.T
 		}
 		return start(ctx, target, title, prompts)
 	}
-	run, err := f.svc.StartSetup(t.Context(), "u1", f.computer.ID, nil, nil, "", nil)
+	run, err := f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, nil, nil, "", nil)
 	require.NoError(t, err)
 	<-claudeStarted
 
@@ -643,7 +643,7 @@ func TestSetupTurn_SaveFailure_IsLoggedAndTheRunCarriesOn(t *testing.T) {
 	f.repo.saveErr = errBoom
 	f.repo.mu.Unlock()
 
-	_, err := f.svc.StartSetup(t.Context(), "u1", f.computer.ID, nil, nil, "", nil)
+	_, err := f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, nil, nil, "", nil)
 	require.NoError(t, err)
 	f.svc.setupRuns.Wait()
 	assert.Len(t, f.sessionTitles(), 8, "every session still ran")
@@ -680,7 +680,7 @@ func TestStartSetup_Folder_RunsEveryTurnInTheProjectThatOpensIt(t *testing.T) {
 		return []harness.Project{{ID: "t3-gone", Title: "Gone", Path: "/home/me/gone"}, {ID: "t3-app", Title: "App", Path: "/home/me/app"}}, nil
 	}
 
-	run, err := f.svc.StartSetup(t.Context(), "u1", f.computer.ID, nil, nil, " /home/me/app ", nil)
+	run, err := f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, nil, nil, " /home/me/app ", nil)
 	require.NoError(t, err)
 	assert.Equal(t, "/home/me/app", run.Folder)
 	f.svc.setupRuns.Wait()
@@ -700,7 +700,7 @@ func TestStartSetup_Folder_NoProjectOpensIt_ListsTheFoldersThatDo(t *testing.T) 
 		return []harness.Project{{ID: "t3-app", Title: "App", Path: "/home/me/app"}}, nil
 	}
 
-	_, err := f.svc.StartSetup(t.Context(), "u1", f.computer.ID, nil, nil, "/home/me/missing", nil)
+	_, err := f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, nil, nil, "/home/me/missing", nil)
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 	assert.Contains(t, err.Error(), "/home/me/app")
 
@@ -708,7 +708,7 @@ func TestStartSetup_Folder_NoProjectOpensIt_ListsTheFoldersThatDo(t *testing.T) 
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "a retry checks the folder too")
 
 	f.exch.ListProjectsFn = func(context.Context, harness.Session) ([]harness.Project, error) { return nil, errBoom }
-	_, err = f.svc.StartSetup(t.Context(), "u1", f.computer.ID, nil, nil, "/home/me/app", nil)
+	_, err = f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, nil, nil, "/home/me/app", nil)
 	require.ErrorIs(t, err, errBoom)
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -899,7 +899,7 @@ func TestStartSetup_PickedModels_RunBothSessionsOnThemAndAreRecorded(t *testing.
 		"codex":       {{ID: "reasoningEffort", Value: "high"}, {ID: "fastMode", Value: true}},
 		"claudeAgent": {{ID: "effort", Value: "max"}},
 	}
-	run, err := f.svc.StartSetup(t.Context(), "u1", f.computer.ID, map[string]string{"Codex": " gpt-mini ", "grok": "ignored"}, options, "", nil)
+	run, err := f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, map[string]string{"Codex": " gpt-mini ", "grok": "ignored"}, options, "", nil)
 	require.NoError(t, err)
 	f.svc.setupRuns.Wait()
 
@@ -999,7 +999,7 @@ func TestStartSetup_OnlyNamedProviders_RunsThoseAndRemembersTheRest(t *testing.T
 	t.Parallel()
 	f := newSetupFixture(t)
 
-	run, err := f.svc.StartSetup(t.Context(), "u1", f.computer.ID, nil, nil, "", []string{"ClaudeAgent"})
+	run, err := f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, nil, nil, "", []string{"ClaudeAgent"})
 	require.NoError(t, err)
 	f.svc.setupRuns.Wait()
 
@@ -1231,7 +1231,7 @@ func TestStopSetupProvider_WhileItsSessionOpens_StopsTheAgentItMayHaveStarted(t 
 		takenBack <- tgt
 		return "", ctx.Err()
 	}
-	run, err := f.svc.StartSetup(t.Context(), "u1", f.computer.ID, nil, nil, "", []string{"claudeAgent"})
+	run, err := f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, nil, nil, "", []string{"claudeAgent"})
 	require.NoError(t, err)
 	prompt := <-started
 	require.NoError(t, f.svc.StopSetupProvider(t.Context(), "u1", f.computer.ID, "claudeAgent"))

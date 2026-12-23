@@ -18,7 +18,7 @@ A paired computer can't run a play or an `@Agent` mention until each provider on
 
 **Done** keeps your model and folder choices without running anything; **Cancel** drops them. The switches are already saved.
 
-Each turn connects the provider to Nexul with the computer's own MCP token (written into the provider's own config file, never onto a command line), installs the nexul-memory and [nexul-triage](/docs/guide/triage/) skills into `~/.claude/skills/` and `~/.agents/skills/`, and confirms the provider. One failed provider doesn't block the others. Setup installs only Nexul's own skills and leaves any other skill on the computer as it is; how a project works is written in its [memories](/docs/guide/memories/), which reach every agent through Nexul.
+Each turn connects the provider to Nexul with the computer's own MCP token (written into the provider's own config file, never onto a command line), installs the nexul-memory and [nexul-triage](/docs/guide/triage/) skills into `~/.claude/skills/` and `~/.agents/skills/`, and confirms the provider. One failed provider doesn't block the others. The first setup makes that token, so you run it yourself in the web app; after that an agent can run setup again with `computer_setup_run`. Setup installs only Nexul's own skills and leaves any other skill on the computer as it is; how a project works is written in its [memories](/docs/guide/memories/), which reach every agent through Nexul.
 
 ## Switch a provider off
 

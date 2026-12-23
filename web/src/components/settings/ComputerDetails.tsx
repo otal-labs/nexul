@@ -104,6 +104,11 @@ export const ComputerDetails = ({ computer, setup }: ComputerDetailsProps) => {
             </ul>
           </Fact>
         )}
+        {computer.enrolled_hostname && (
+          <Fact label="Enrolled as">
+            <span className="font-mono break-all">{computer.enrolled_hostname}</span>
+          </Fact>
+        )}
         {computer.facts && <ComputerFactRows computer={computer} facts={computer.facts} factsAt={computer.facts_at} />}
         {computer.facts?.docker?.available && (
           <ComputerContainers computerId={computer.id} runnerConnected={computer.runner?.connected === true} dockerVersion={computer.facts.docker.version} />

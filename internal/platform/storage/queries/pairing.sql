@@ -17,6 +17,9 @@ UPDATE pairing_computers SET name = ?, updated_at = ? WHERE id = ? AND user_id =
 -- name: NameUnnamedPairingComputer :execrows
 UPDATE pairing_computers SET name = ?, updated_at = ? WHERE id = ? AND user_id = ? AND name = '';
 
+-- name: SetPairingComputerEnrolledHostname :execrows
+UPDATE pairing_computers SET enrolled_hostname = ?, enrolled_at = ?, updated_at = ? WHERE id = ? AND user_id = ?;
+
 -- name: GetPairingComputer :one
 SELECT * FROM pairing_computers WHERE id = ? AND user_id = ?;
 

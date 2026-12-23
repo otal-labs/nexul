@@ -1567,6 +1567,8 @@ type PairingComputer struct {
 	AutoPlaysOff          int64
 	SkipWhenSpent         int64
 	ShowSessions          int64
+	EnrolledHostname      string
+	EnrolledAt            int64
 }
 
 type PairingMoveNotice struct {

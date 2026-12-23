@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -286,6 +287,13 @@ func TestHandleRunnerChanged_NamesAnUnnamedComputerAfterItsHostname(t *testing.T
 	got, err = repo.GetComputer(t.Context(), "u-alice", named.Computer.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "Work laptop", got.Name, "a name the person chose stays")
+	assert.Equal(t, "alice-laptop", got.EnrolledHostname, "with what enrolled it beside it")
+
+	odd := "mallory\u202e-box\n" + strings.Repeat("a", 300)
+	require.NoError(t, svc.HandleRunnerChanged(t.Context(), runnerEvent(t, named.Computer.ID, "u-alice", "enrolled", odd)))
+	got, err = repo.GetComputer(t.Context(), "u-alice", named.Computer.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "mallory-box"+strings.Repeat("a", maxHostname-len("mallory-box")), got.EnrolledHostname)
 
 	err = svc.HandleRunnerChanged(t.Context(), eventbus.Event{Topic: "runner.personal_changed", Payload: []byte("{")})
 	require.ErrorIs(t, err, apperrs.ErrFatal)

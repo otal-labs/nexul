@@ -174,7 +174,7 @@ func TestProjectScope_ATokenHeldToAProjectReachesNothingOutsideIt(t *testing.T) 
 		c.bravo, bravoMark, bravoMark, c.bravo, bravoMark, c.bravo, bravoMark, c.bravoFile, bravoMark, c.bravo).Scan(&copied))
 	assert.Equal(t, 1, copied, "nothing of Bravo was copied out and nothing new landed in it")
 
-	for _, tool := range []string{"workspace_list", "conversation_list", "notification_list", "mention_search", "computer_mcp_token_create", "play_run", "stack_list"} {
+	for _, tool := range []string{"workspace_list", "conversation_list", "notification_list", "mention_search", "computer_setup_run", "play_run", "stack_list"} {
 		text, failed := c.call(t, c.scoped, tool, `{}`)
 		assert.True(t, failed, tool)
 		assert.Contains(t, text, "reaches outside a project", tool)

@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
 // MCPToken is a computer's own personal access token, the one its providers connect to Nexul's MCP server with.
@@ -33,17 +35,42 @@ type MCPTokens interface {
 	RevokeComputerToken(ctx context.Context, userID, computerID string) error
 }
 
+// errMintOnOwnDevice refuses minting a computer's MCP token, a credential that outlives whatever asked for it, to anything
+// but its person's own device (ADR 0567).
+var errMintOnOwnDevice = fmt.Errorf("%w: only the computer's person mints its MCP token, in Nexul's web app signed in as themselves: open the computer "+
+	"under Computers and run its setup, which mints one and writes it into its providers; a token or an agent can't", apperrs.ErrForbidden)
+
 // MintMCPToken mints the caller's computer its "Nexul MCP on <computer>" token, replacing the one it had.
-func (s *Service) MintMCPToken(ctx context.Context, userID, computerID string) (*MintedMCPToken, error) {
+func (s *Service) MintMCPToken(own identity.OwnDevice, userID, computerID string) (*MintedMCPToken, error) {
+	ctx := own.Context()
 	computer, tokens, err := s.tokenComputer(ctx, userID, computerID)
 	if err != nil {
 		return nil, err
 	}
-	raw, token, err := tokens.MintComputerToken(ctx, userID, computer.ID, computer.Name)
+	s.tokenMu.Lock()
+	defer s.tokenMu.Unlock()
+	raw, token, err := s.mintAndKeep(ctx, tokens, *computer)
 	if err != nil {
-		return nil, fmt.Errorf("mint mcp token for computer %s: %w", computer.ID, err)
+		return nil, err
 	}
 	return &MintedMCPToken{MCPToken: *token, Token: raw}, nil
+}
+
+// mintAndKeep mints computer's token and keeps its sealed copy, which a later setup reuses, an agent's included. It runs
+// under tokenMu, so the copy kept is always the active token's.
+func (s *Service) mintAndKeep(ctx context.Context, tokens MCPTokens, computer Computer) (string, *MCPToken, error) {
+	raw, token, err := tokens.MintComputerToken(ctx, computer.UserID, computer.ID, computer.Name)
+	if err != nil {
+		return "", nil, fmt.Errorf("mint mcp token for computer %s: %w", computer.ID, err)
+	}
+	sealed, err := crypto.Encrypt(s.key, []byte(raw))
+	if err != nil {
+		return "", nil, fmt.Errorf("encrypt mcp token: %w", err)
+	}
+	if err := s.repo.SetSetupMCPToken(ctx, computer.UserID, computer.ID, sealed); err != nil {
+		return "", nil, fmt.Errorf("store mcp token for %s: %w", computer.ID, err)
+	}
+	return raw, token, nil
 }
 
 // GetMCPToken returns the caller's computer's active MCP token without its secret, or nil when it has none.
