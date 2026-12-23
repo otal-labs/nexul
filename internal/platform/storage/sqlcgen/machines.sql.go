@@ -65,6 +65,15 @@ func (q *Queries) DeleteMachineRunners(ctx context.Context, machineID string) er
 	return err
 }
 
+const deleteMachineTeardowns = `-- name: DeleteMachineTeardowns :exec
+DELETE FROM pending_stack_teardowns WHERE machine = ?
+`
+
+func (q *Queries) DeleteMachineTeardowns(ctx context.Context, machine string) error {
+	_, err := q.db.ExecContext(ctx, deleteMachineTeardowns, machine)
+	return err
+}
+
 const getMachine = `-- name: GetMachine :one
 SELECT id, name, stack_root, reported_hostname, first_seen, last_seen, shell_enabled, disk_alert, disk_alert_since FROM machines WHERE id = ?
 `

@@ -82,6 +82,8 @@ A machine you hold **Delete** on has **Delete** in the **⋯** menu on its band 
 
 A machine can't be deleted while anything uses it. The delete is refused and the message names what is in the way: each stack deployed to the machine (a branch deployment too), each gateway on it, and each runner on it that is connected. For example `machine "edge-box" is still used by stack api, stack web, connected runner build-box-1; move or remove them first`. Move a stack to another machine or delete it from its own page, delete the gateway, and remove a connected runner (see below), then delete the machine. Nothing is removed for you.
 
+Containers of stacks you deleted while the machine was offline stay on it: with the machine gone, no runner is told to remove them any more, also not one you add later under the same name. Remove them there with `docker rm -f` or `docker compose -p <name> down`.
+
 Deleting a machine takes **Delete** on it, not **Manage**, and a machine you can't see is not found. Everyone who saw the machine sees its band leave the page at once. To bring one back, add a runner on a machine of that name: you get every action on the new machine, and the old rules don't return. Agents delete a machine with `host_delete` and `kind: "machine"`, the machine's `id` from `machine_list`, and get the same refusal.
 
 ## Automations hosts

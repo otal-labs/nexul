@@ -70,5 +70,8 @@ WHERE revoked_at IS NULL AND runner_id IN (SELECT id FROM runners WHERE machine_
 -- name: DeleteMachineRunners :exec
 DELETE FROM runners WHERE machine_id = ? AND owner_user_id = '';
 
+-- name: DeleteMachineTeardowns :exec
+DELETE FROM pending_stack_teardowns WHERE machine = ?;
+
 -- name: DeleteMachineEnrollments :exec
 DELETE FROM runner_enrollment_codes WHERE machine = ? AND owner_user_id = '';
