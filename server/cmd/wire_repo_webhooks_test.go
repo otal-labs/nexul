@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 
@@ -11,9 +12,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/gitprovider"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -97,6 +100,7 @@ func newTestRepoWebhooks(host *fakeHookHost, instanceURL string) repoWebhooks {
 		secret:      "derived",
 		openPRs:     func(context.Context, string, string) ([]int, error) { return nil, nil },
 		bus:         &fakePublisher{},
+		turns:       &turns.Turns{},
 	}
 }
 
@@ -270,6 +274,83 @@ func TestHookedProjects_RemoveRepo_DeletesTheHookBeforeDetaching(t *testing.T) {
 
 	require.NoError(t, p.RemoveRepo(t.Context(), "acme", "app"))
 	assert.Equal(t, []string{"list", "delete", "detach"}, host.calls)
+}
+
+// meanwhileHost has something happen while the host is asked for a repository's webhooks, and answers no request that is gone.
+type meanwhileHost struct {
+	*fakeHookHost
+	once func()
+}
+
+func (h *meanwhileHost) ListWebhooks(ctx context.Context, owner, name string) ([]gitprovider.Webhook, error) {
+	if once := h.once; once != nil {
+		h.once = nil
+		done := make(chan struct{})
+		go func() { defer close(done); once() }()
+		select {
+		case <-done:
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return h.fakeHookHost.ListWebhooks(ctx, owner, name)
+}
+
+func (h *meanwhileHost) CreateWebhook(ctx context.Context, owner, name string, cfg gitprovider.WebhookConfig) (string, error) {
+	id, err := h.fakeHookHost.CreateWebhook(ctx, owner, name, cfg)
+	h.hooks = append(h.hooks, gitprovider.Webhook{ID: id, URL: cfg.URL})
+	return id, err
+}
+
+func (h *meanwhileHost) DeleteWebhook(ctx context.Context, owner, name, id string) error {
+	h.hooks = slices.DeleteFunc(slices.Clone(h.hooks), func(hook gitprovider.Webhook) bool { return hook.ID == id })
+	return h.fakeHookHost.DeleteWebhook(ctx, owner, name, id)
+}
+
+// storedProjects is the attach and detach path over a real store, whose project p1 has no repository yet.
+func storedProjects(t *testing.T) (hookedProjects, *meanwhileHost) {
+	t.Helper()
+	store := storage.New(migrated.DB(t), []byte("0123456789abcdef0123456789abcdef"))
+	now := time.Now()
+	require.NoError(t, store.Projects.Create(t.Context(), &workspace.Project{ID: "p1", Name: "Acme", Prefix: "ACM", WorkspaceID: wsDefault, CreatedAt: now, UpdatedAt: now}))
+	host := &meanwhileHost{fakeHookHost: &fakeHookHost{}}
+	hooks := newTestRepoWebhooks(host.fakeHookHost, "https://nexul.example")
+	hooks.git, hooks.attached = host, store.Projects
+	return hookedProjects{Repo: store.Projects, hooks: hooks}, host
+}
+
+var acmeApp = workspace.RepoRef{Owner: "acme", Name: "app", ConnectorID: githubConnectorID, Role: workspace.RepoRoleApp}
+
+// Without its webhook an attached repository deploys no push, until the next start of the server registers it.
+func TestHookedProjects_ThePageIsClosedMeanwhile_TheWebhookFollowsTheRepository(t *testing.T) {
+	t.Parallel()
+	p, host := storedProjects(t)
+	ctx, leave := context.WithCancel(t.Context())
+	host.once = leave
+	require.NoError(t, p.AddRepo(ctx, "p1", acmeApp))
+	assert.Len(t, host.hooks, 1, "attached with its webhook")
+
+	ctx, leave = context.WithCancel(t.Context())
+	host.once = leave
+	require.NoError(t, p.RemoveRepo(ctx, "acme", "app"))
+	assert.Empty(t, host.hooks)
+	_, err := p.GetRepoByFullName(t.Context(), "acme", "app")
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "detached with its webhook")
+}
+
+func TestHookedProjects_DetachedWhileItsWebhookIsMade_LeavesNoWebhook(t *testing.T) {
+	t.Parallel()
+	p, host := storedProjects(t)
+	detached := make(chan error, 1)
+	host.once = func() { detached <- p.RemoveRepo(t.Context(), "acme", "app") }
+	require.NoError(t, p.AddRepo(t.Context(), "p1", acmeApp))
+	require.NoError(t, <-detached)
+	assert.Empty(t, host.hooks)
+
+	p.hooks.track(t.Context(), "acme", "app", slog.New(slog.DiscardHandler))
+	assert.Empty(t, host.hooks, "a start that listed it before it was detached makes none either")
 }
 
 func TestTicketPRStates_MapsTheHostsAnswer(t *testing.T) {
