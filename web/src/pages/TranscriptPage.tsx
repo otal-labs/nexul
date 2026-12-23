@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { useDeleteTranscript, useTranscript } from "@/hooks/CallNotesHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { emptyTranscript, keptUntil, transcriptGaps, type TranscriptReading } from "@/models/CallNotes";
+import { isMissing } from "@/utils/isMissing";
 import { formatCalendarTime } from "@/utils/TimeUtility";
 
 const KEPT_DAYS = 90;
@@ -52,7 +53,7 @@ export const TranscriptPage = () => {
     <Container size="page" className="py-8">
       {isPending && <LoadingDisplay />}
       {error && <DetailErrorDisplay error={error} />}
-      {first && !error && (
+      {first && !isMissing(error) && (
         <div className="space-y-6">
           <PageHeader title="Call transcript" meta={metaOf(first)} actions={first.can_delete && <DeleteButton id={first.id} />} />
           {gaps.length > 0 && <InlineNotice tone="info" title="Not everything is here">{gaps.join(" ")}</InlineNotice>}
