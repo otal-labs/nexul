@@ -38,6 +38,7 @@ import (
 	"github.com/otal-labs/nexul/internal/repository"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/runner"
+	"github.com/otal-labs/nexul/internal/searchindex"
 	"github.com/otal-labs/nexul/internal/secretscan"
 	"github.com/otal-labs/nexul/internal/stacksync"
 	"github.com/otal-labs/nexul/internal/templates"
@@ -79,6 +80,7 @@ func declared() []eventbus.Topic {
 		runner.Topics(),
 		license.Topics(),
 		backups.Topics(),
+		searchindex.Topics(),
 		sso.Topics(),
 		branding.Topics(),
 		auditlog.Topics(),

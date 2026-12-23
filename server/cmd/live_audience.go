@@ -43,6 +43,7 @@ import (
 	"github.com/otal-labs/nexul/internal/repository"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/runner"
+	"github.com/otal-labs/nexul/internal/searchindex"
 	"github.com/otal-labs/nexul/internal/secretscan"
 	"github.com/otal-labs/nexul/internal/stacksync"
 	"github.com/otal-labs/nexul/internal/templates"
@@ -380,6 +381,7 @@ var liveRules = map[string]liveRule{
 	backups.TopicFailed:                anywhere(permissions.InstanceRead),
 	backups.TopicSettingsChanged:       anywhere(permissions.InstanceRead),
 	backups.TopicRestoreChanged:        anywhere(permissions.InstanceRead),
+	searchindex.TopicChanged:           anywhere(permissions.InstanceRead),
 	topicTopologyCanvas:                topologyCanvasFrame,
 	dns.TopicRecordChanged:             anywhere(permissions.DNSRead),
 	dns.TopicTunnelChanged:             anywhere(permissions.DNSRead),

@@ -6,6 +6,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/meaning"
 )
 
 // mentionSearchScan is the most hits Search returns; the picker never needs more.
@@ -42,7 +43,7 @@ func MCPTools(s *Service) []mcptool.Tool {
 				"a person's title is their display name and carries their login. "+
 				"refs return the current title, status, and project key parts, and leave out targets you cannot open or that no longer exist. "+
 				"With kind it searches like the app's search box over one workspace: tickets, docs, pull requests (which open their ticket), stacks, automations, channels, memories, and meetings, "+
-				"each hit marked in_body when only its body or notes matched; kind all returns up to 10 title and 10 body hits per kind and names the kinds cut short in more, "+
+				"each hit marked in_body when only its body or notes matched, by_meaning when no word did; kind all returns up to 10 title and 10 body hits per kind and names the kinds cut short in more, "+
 				"and a single kind returns up to 50 of each. "+
 				"To mention a person in a doc or ticket body, write [@login](/people/<id>). "+
 				"Use doc_list or ticket_list for filtered browsing.",
@@ -82,7 +83,7 @@ func find(ctx context.Context, s *Service, in mentionSearchIn) (any, error) {
 	if kind == "all" {
 		kind, limit = "", findPerKind
 	}
-	found, err := s.Find(ctx, in.Query, in.WorkspaceID, kind, limit)
+	found, err := s.Find(ctx, in.Query, in.WorkspaceID, kind, limit, meaning.Quick)
 	if err != nil {
 		return nil, err
 	}

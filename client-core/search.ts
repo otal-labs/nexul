@@ -14,6 +14,8 @@ export interface SearchHit {
   // The ticket a pull request opens.
   ticket_id?: string;
   in_body: boolean;
+  // A ticket or doc that holds none of the words and is only close to them in meaning; in_body is true beside it.
+  by_meaning?: boolean;
   updated_at: string;
 }
 
@@ -21,6 +23,8 @@ export interface SearchFound {
   hits: SearchHit[];
   // Kinds that had more hits than the limit.
   more: SearchKind[];
+  // The words answered alone; asking again with meaning=wait may add what is close in meaning.
+  meaning_later?: boolean;
 }
 
 export interface SearchGroup {
@@ -41,12 +45,17 @@ export const searchKinds: { kind: SearchKind; heading: string }[] = [
   { kind: "release", heading: "Releases" },
 ];
 
-// A group per kind of title hits, then the tickets and docs found only in their text under In text; only the kinds
-// shown count, so an app that cannot open a kind leaves it out. Empty groups are dropped.
+// A group per kind of title hits, then the tickets and docs found only in their text under In text, then those close in
+// meaning; only the kinds shown count, so an app that cannot open a kind leaves it out. Empty groups are dropped.
 export const groupSearchHits = (hits: SearchHit[], shown: SearchKind[] = searchKinds.map((k) => k.kind)): SearchGroup[] => {
   const kept = hits.filter((hit) => shown.includes(hit.type));
   const titled = searchKinds.map(({ kind, heading }) => ({ heading, hits: kept.filter((hit) => hit.type === kind && !hit.in_body) }));
-  return [...titled, { heading: "In text", hits: kept.filter((hit) => hit.in_body) }].filter((group) => group.hits.length > 0);
+  const body = kept.filter((hit) => hit.in_body);
+  return [
+    ...titled,
+    { heading: "In text", hits: body.filter((hit) => !hit.by_meaning) },
+    { heading: "Close in meaning", hits: body.filter((hit) => hit.by_meaning) },
+  ].filter((group) => group.hits.length > 0);
 };
 
 // Whether a shown kind had more hits than the answer holds, so the app can suggest another word.

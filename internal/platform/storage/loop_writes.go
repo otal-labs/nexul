@@ -12,7 +12,10 @@ var (
 	// DialinWrites leaves out automation_cursors, which only ever advance, and outbox updates and deletes, which never
 	// add an event past a cursor. A replay's delete is the loop's own.
 	DialinWrites = []TableWrite{Inserts("outbox"), Inserts("automation_replays"), Writes("automations"), Writes("workspaces"), Writes("users")}
-	SettleWrites = []TableWrite{Writes("doc_settles")}
+	// SearchIndexWrites wakes the search index for a text queued by a trigger, a setting saved, and room made by an item
+	// deleted from a full index; its own marks wake it once more to find nothing new.
+	SearchIndexWrites = []TableWrite{Writes("search_index_queue"), Writes("search_index_settings"), Changes("search_vectors")}
+	SettleWrites      = []TableWrite{Writes("doc_settles")}
 	// DocsMirrorWrites wakes the docs mirror for a doc, folder or rule changed, a member gone, a role given or changed,
 	// a workspace restored, and its own rows, whose outcome writes wake it once more to find nothing new.
 	DocsMirrorWrites = []TableWrite{

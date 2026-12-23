@@ -93,6 +93,13 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 			return st, err
 		}).
 		WithBackups(func(ctx context.Context) (any, error) { return svc.backupsSvc.Summary(ctx) }).
+		WithSearchIndex(func(ctx context.Context) (any, error) {
+			v, err := svc.searchIndexSvc.View(ctx)
+			if errors.Is(err, apperrs.ErrForbidden) {
+				return nil, nil
+			}
+			return v, err
+		}).
 		WithStylingGuide(branding.StylingGuide()).
 		WithShells(store.ShellJobs, wsHandler).
 		WithStacks(func(ctx context.Context, stackID string) error {
@@ -145,6 +152,9 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	logging.Loop(ctx, logger, "notifSvc.RunCleanupLoop", func(ctx context.Context) { svc.notifSvc.RunCleanupLoop(ctx, logger) })
 	logging.Loop(ctx, logger, "ssoSvc.RunRecheckLoop", func(ctx context.Context) { svc.ssoSvc.RunRecheckLoop(ctx, time.Hour, logger) })
 	logging.Loop(ctx, logger, "licenseSvc.RunRefreshLoop", func(ctx context.Context) { svc.licenseSvc.RunRefreshLoop(ctx, 6*time.Hour, logger) })
+	logging.Loop(ctx, logger, "searchIndexSvc.Run", func(ctx context.Context) {
+		svc.searchIndexSvc.Run(ctx, store.CommitsTo(storage.SearchIndexWrites...).Next)
+	})
 	logging.Loop(ctx, logger, "traceSvc.Run", func(ctx context.Context) { svc.traceSvc.Run(ctx) })
 	logging.Loop(ctx, logger, "ssoSvc.RunSAMLRefreshLoop", func(ctx context.Context) { svc.ssoSvc.RunSAMLRefreshLoop(ctx, time.Hour, logger) })
 	logging.Loop(ctx, logger, "deploySvc.RunRequestCounts", func(ctx context.Context) {

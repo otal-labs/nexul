@@ -342,6 +342,10 @@ PUT /api/instance/saml session UpdateSAML takes identity.OwnDevice
 POST /api/instance/saml/retire session RetireSAMLCertificate takes identity.OwnDevice
 POST /api/instance/saml/rotate session RotateSAMLCertificate takes identity.OwnDevice
 POST /api/instance/saml/verify legacy
+DELETE /api/instance/search-index session Remove takes identity.OwnDevice
+GET /api/instance/search-index tool instance_get
+PUT /api/instance/search-index session Update takes identity.OwnDevice
+POST /api/instance/search-index/test session Test takes identity.OwnDevice
 DELETE /api/instance/sso session Remove takes identity.OwnDevice
 GET /api/instance/sso legacy
 PUT /api/instance/sso session Update takes identity.OwnDevice

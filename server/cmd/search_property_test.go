@@ -19,6 +19,7 @@ import (
 	"github.com/otal-labs/nexul/internal/mentions"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/meaning"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -104,9 +105,9 @@ func TestSearch_FindsTheChannelsAndMemoriesTheirPagesShow(t *testing.T) {
 			kind := rapid.SampledFrom([]mentions.Kind{mentions.KindChannel, mentions.KindMemory}).Draw(rt, "kind of hit")
 			query := rapid.SampledFrom([]string{"log", "login", "deploys"}).Draw(rt, "query")
 			svc.mentionsSvc.SetNamed(whole)
-			want, wantErr := svc.mentionsSvc.Find(ctx, query, wsDefault, string(kind), 50)
+			want, wantErr := svc.mentionsSvc.Find(ctx, query, wsDefault, string(kind), 50, meaning.Quick)
 			svc.mentionsSvc.SetNamed(quick)
-			got, err := svc.mentionsSvc.Find(ctx, query, wsDefault, string(kind), 50)
+			got, err := svc.mentionsSvc.Find(ctx, query, wsDefault, string(kind), 50, meaning.Quick)
 			require.Equal(rt, wantErr, err)
 			require.Equal(rt, want, got)
 		}
@@ -128,7 +129,7 @@ func TestRows_SearchByNameReadsNoThreadAndNoMemorysText(t *testing.T) {
 		}
 		st.Reset()
 		for _, kind := range []mentions.Kind{mentions.KindChannel, mentions.KindMemory} {
-			_, err := f.svc.mentionsSvc.Find(ctx, "eng", wsDefault, string(kind), 50)
+			_, err := f.svc.mentionsSvc.Find(ctx, "eng", wsDefault, string(kind), 50, meaning.Quick)
 			require.NoError(t, err)
 		}
 		assert.False(t, slices.ContainsFunc(st.Texts(), func(text string) bool {

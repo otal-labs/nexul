@@ -51,6 +51,7 @@ import (
 	"github.com/otal-labs/nexul/internal/repository"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/runner"
+	"github.com/otal-labs/nexul/internal/searchindex"
 	"github.com/otal-labs/nexul/internal/secretscan"
 	"github.com/otal-labs/nexul/internal/stacksync"
 	"github.com/otal-labs/nexul/internal/templates"
@@ -237,6 +238,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	mountExact(apiMux, branding.NewHandler(svc.brandingSvc).Routes())
 	mountExact(apiMux, auditlog.NewHandler(svc.auditlogSvc).Routes())
 	mountExact(apiMux, backups.NewHandler(svc.backupsSvc).Routes())
+	mountExact(apiMux, searchindex.NewHandler(svc.searchIndexSvc).Routes())
 
 	spec := openapi.New(openapi.Info{Title: "Nexul API", Version: "v1"})
 	spec.AddSecuritySchemes()
@@ -546,6 +548,10 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("POST", "/api/instance/failed-events/{id}/replay", "Needs instance:write: send a failed event again, to the handlers that did not finish it or the automation that skipped it", "instance")
 	spec.Register("DELETE", "/api/instance/failed-events", "Owner only, from a browser session: delete failed events for good, the ones named by id or, with through, that one and every one listed after it", "instance")
 	spec.Register("PUT", "/api/instance/private-network-targets", "Owner only, from a browser session: allow or refuse integration webhooks and notification destinations posting to a private network or this host; off on a fresh install", "integrations")
+	spec.Register("GET", "/api/instance/search-index", "Owner only: the address search by meaning sends ticket and doc text and every search to, whether it answers, and how many tickets and docs are indexed, wait or were refused; the key is never returned", "search")
+	spec.Register("PUT", "/api/instance/search-index", "Owner only, from a browser session: save the address, model and key once the address answers; another address or model sends every ticket and doc again", "search")
+	spec.Register("DELETE", "/api/instance/search-index", "Owner only, from a browser session: turn search by meaning off and delete the address, its key and every vector", "search")
+	spec.Register("POST", "/api/instance/search-index/test", "Owner only, from a browser session: send one word to the address as typed and answer with the vector's size and how long it took; stores nothing", "search")
 	spec.Register("PUT", "/api/instance/play-traces", "Needs instance:write: turn on or off sending each ended play run to the instance's log store as one trace of its turns and tool calls, without any of their text; off until turned on", "plays")
 	spec.Register("DELETE", "/api/instance/license", "Needs instance:write: remove the license key; the enterprise features stop and their data stays", "license")
 	spec.Register("POST", "/api/auth/tokens", "Mint a personal access token", "auth")
@@ -666,7 +672,7 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("PUT", "/api/workspaces/{workspaceID}/access", "Save the Access page in one write: who each named project lists, which roles each named public channel is hidden from, and finish to end the one-time setup", "permissions")
 	spec.Register("GET", "/api/mentions/search", "Search mention targets for the @ picker", "mentions")
 	spec.Register("POST", "/api/mentions/resolve", "Resolve mention references to live chips", "mentions")
-	spec.Register("GET", "/api/search", "Search one workspace for everything the caller can open: tickets, docs, pull requests, stacks, automations, channels, and memories, title hits before body hits; kind narrows to one", "mentions")
+	spec.Register("GET", "/api/search", "Search one workspace for everything the caller can open: tickets, docs, pull requests, stacks, automations, channels, and memories, title hits before body hits; kind narrows to one; meaning=later answers by words at once, meaning=wait waits longer for what is close in meaning", "mentions")
 	spec.Register("GET", "/api/projects", "List projects", "projects")
 	spec.Register("GET", "/api/projects/{id}/detail", "Get a project with every part the caller may read, as project_get gives it; omitted names the parts left out", "projects")
 	spec.Register("POST", "/api/projects", "Create a project", "projects")

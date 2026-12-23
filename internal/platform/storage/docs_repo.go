@@ -12,17 +12,20 @@ import (
 	"github.com/otal-labs/nexul/internal/docs/richtext"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/meaning"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
+	"github.com/otal-labs/nexul/internal/searchindex"
 )
 
 var _ docs.Repo = (*DocsRepo)(nil)
 
 type DocsRepo struct {
-	db *sql.DB
-	w  *Serializer
-	q  *sqlcgen.Queries
+	db    *sql.DB
+	w     *Serializer
+	q     *sqlcgen.Queries
+	scans vectorScans
 }
 
 func (r *DocsRepo) Create(ctx context.Context, d *docs.Doc, evts ...eventbus.OutboxEvent) error {
@@ -441,23 +444,8 @@ func (r *DocsRepo) Page(ctx context.Context, f docs.DocFilter, scope docs.DocSco
 		q = pageQuery{from: "docs_fts JOIN docs d ON d.rowid = docs_fts.rowid", id: "d.id", order: "bm25(docs_fts), d.id"}
 		q.where("docs_fts MATCH ?", ftsQuery(f.Query))
 	}
-	if f.ProjectID != "" {
-		q.where("d.project_id = ?", f.ProjectID)
-	}
-	if f.FolderID != "" {
-		q.where("d.folder_id = ?", f.FolderID)
-	}
-	q.where(trashClause(f.Trash))
-	if !f.Trash && (f.Query != "" || !f.IncludeArchived) {
-		q.where("d.archived = 0")
-	}
-	if !scope.All {
-		q.where("d.project_id IN (SELECT value FROM json_each(?))", idsJSON(scope.ProjectIDs))
-	}
-	if scope.Read != nil {
-		cond, args := readClause(scope.Read)
-		q.where(cond, args...)
-	}
+	q.docsOf(f)
+	q.docsIn(scope)
 	ids, total, err := q.page(ctx, r.db, w)
 	if err != nil {
 		return nil, 0, fmt.Errorf("page docs: %w", err)
@@ -470,6 +458,50 @@ func (r *DocsRepo) Page(ctx context.Context, f docs.DocFilter, scope docs.DocSco
 		return nil, 0, fmt.Errorf("page docs: %w", err)
 	}
 	return inOrder(ids, toDocs(rows), func(d *docs.Doc) string { return d.ID }), total, nil
+}
+
+// CloseTo reads the ids of the docs f and scope keep that are nearest in meaning to near and hold none of f.Query's words.
+func (r *DocsRepo) CloseTo(ctx context.Context, f docs.DocFilter, scope docs.DocScope, near *meaning.Query) ([]string, error) {
+	q := pageQuery{}
+	q.docsOf(f)
+	q.docsIn(scope)
+	q.where(inLiveWorkspace("d"))
+	ids, err := r.scans.closest(ctx, r.db, searchindex.KindDoc, "docs", "d", q, near)
+	if err != nil {
+		return nil, fmt.Errorf("docs close in meaning: %w", err)
+	}
+	return withoutWords(ctx, r.db, ids, docMatches, ftsQuery(f.Query))
+}
+
+// docsOf keeps the docs f names.
+func (q *pageQuery) docsOf(f docs.DocFilter) {
+	if len(f.IDs) > 0 {
+		q.where("d.id IN (SELECT value FROM json_each(?))", idsJSON(f.IDs))
+	}
+	if f.WorkspaceID != "" {
+		q.where("d.project_id IN (SELECT id FROM projects WHERE workspace_id = ?)", f.WorkspaceID)
+	}
+	if f.ProjectID != "" {
+		q.where("d.project_id = ?", f.ProjectID)
+	}
+	if f.FolderID != "" {
+		q.where("d.folder_id = ?", f.FolderID)
+	}
+	q.where(trashClause(f.Trash))
+	if !f.Trash && (f.Query != "" || !f.IncludeArchived) {
+		q.where("d.archived = 0")
+	}
+}
+
+// docsIn keeps what scope lets the caller see listed.
+func (q *pageQuery) docsIn(scope docs.DocScope) {
+	if !scope.All {
+		q.where("d.project_id IN (SELECT value FROM json_each(?))", idsJSON(scope.ProjectIDs))
+	}
+	if scope.Read != nil {
+		cond, args := readClause(scope.Read)
+		q.where(cond, args...)
+	}
 }
 
 // trashClause keeps the docs in the trash, or the live ones.

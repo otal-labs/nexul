@@ -55,7 +55,7 @@ describe("TicketPickerList", () => {
 
     expect(onSelect).toHaveBeenCalledWith("t-9", "GLOBEX-4");
     expect(screen.queryByRole("button", { name: /ACME-1/ })).not.toBeInTheDocument();
-    expect(requested("/api/search").map(([, config]) => config?.params)).toEqual([{ q: "chec", workspace_id: "ws-1", limit: 50, kind: "ticket" }]);
+    expect(requested("/api/search").map(([, config]) => config?.params)).toEqual([{ q: "chec", workspace_id: "ws-1", limit: 50, kind: "ticket", meaning: "later" }]);
     expect(requested("/api/tickets").map(([, config]) => config)).toEqual([{ params: { project_id: "p-1", without: "body" } }]);
   });
 });

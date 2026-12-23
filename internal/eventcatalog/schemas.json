@@ -7412,6 +7412,32 @@
       "changed_at"
     ]
   },
+  "instance.search_index_changed": {
+    "type": "object",
+    "properties": {
+      "state": {
+        "type": "string",
+        "description": "off without an address, filling while texts wait to be sent, ready when none does, full at the index's limit, failing while the address does not answer.",
+        "enum": [
+          "off",
+          "filling",
+          "ready",
+          "full",
+          "failing"
+        ]
+      },
+      "changed_by": {
+        "type": "string",
+        "description": "The account that saved or removed the setting; empty when the index moved on by itself."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Search by meaning was set up, changed or removed, or its index moved on.",
+    "required": [
+      "state",
+      "changed_by"
+    ]
+  },
   "instance.sso_changed": {
     "type": "object",
     "properties": {

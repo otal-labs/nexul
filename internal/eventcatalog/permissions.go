@@ -123,7 +123,7 @@ var permissionTopics = map[permissions.Action][]string{
 		"instance.audit_settings_changed", "instance.backup_completed", "instance.backup_failed", "instance.backup_settings_changed",
 		"instance.backup_started", "instance.branding_changed", "instance.failed_events_changed",
 		"instance.license_auto_refresh_changed", "instance.license_changed", "instance.play_traces_changed", "instance.restore_changed",
-		"instance.saml_changed", "instance.sso_changed", "instance.upgrade_changed", "instance.upgrade_requested",
+		"instance.saml_changed", "instance.search_index_changed", "instance.sso_changed", "instance.upgrade_changed", "instance.upgrade_requested",
 		"secret_manager.token_rejected",
 	},
 }

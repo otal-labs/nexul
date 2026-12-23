@@ -42,6 +42,7 @@ const routeGet = (anywhere: string[], permissions: string[] = []) => (url: strin
   if (url === "/api/instance/backups/settings") {
     return Promise.resolve({ data: { enabled: false, endpoint: "", region: "", bucket: "", prefix: "", access_key_id: "", secret_access_key_set: false, keep: 7 } });
   }
+  if (url === "/api/instance/search-index") return Promise.resolve({ data: { on: false, url: "", model: "", key_set: false, state: "off", indexed: 0, waiting: 0, refused: 0 } });
   if (url === "/api/instance/sso/moves") return Promise.resolve({ data: { protocol: "", provider_name: "", people: [], unmatched: [], expected: [] } });
   if (url === "/api/pairing/computers") return Promise.resolve({ data: { computers: [] } });
   if (url === "/api/connectors") {

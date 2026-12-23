@@ -126,6 +126,12 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 		{"github issue sweep", IssueSweepWrites, []string{"projects"}, func(ctx context.Context, s *Store) {
 			_, _ = s.IssueSync.ListEnabledSyncs(ctx)
 		}},
+		{"search index", SearchIndexWrites, nil, func(ctx context.Context, s *Store) {
+			_, _ = s.SearchIndex.Settings(ctx)
+			_, _ = s.SearchIndex.Counts(ctx)
+			_, _, _ = s.SearchIndex.NextDue(ctx, false)
+			_, _ = s.SearchIndex.Due(ctx, now, false, 8)
+		}},
 		{"imports", ImportWrites, nil, func(ctx context.Context, s *Store) {
 			_, _ = s.Imports.Open(ctx)
 		}},

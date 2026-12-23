@@ -54,7 +54,7 @@ type watcherResult struct {
 }
 
 type docListIn struct {
-	Query           string `json:"query,omitempty" jsonschema:"Full-text search over titles and bodies, such as deploy rollback."`
+	Query           string `json:"query,omitempty" jsonschema:"Full-text search over titles and bodies, such as deploy rollback. A by_meaning row has none of the words, is only close in sense and not in total."`
 	ProjectID       string `json:"project_id,omitempty" jsonschema:"Only docs in this project, from project_list."`
 	FolderID        string `json:"folder_id,omitempty" jsonschema:"Only docs in this folder, from project_get's doc_folders."`
 	IncludeArchived bool   `json:"include_archived,omitzero" jsonschema:"Also list archived docs when browsing without a query."`
@@ -143,11 +143,13 @@ func docListTool(s *Service) mcptool.Tool {
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in docListIn) (any, error) {
 			f := DocFilter{ProjectID: in.ProjectID, FolderID: in.FolderID, Query: in.Query, IncludeArchived: in.IncludeArchived, Trash: in.Trash}
-			items, total, err := s.PageDocs(ctx, f, in.Window())
+			found, err := s.SearchDocs(ctx, f, in.Window())
 			if err != nil {
 				return nil, err
 			}
-			return mcptool.PageOf(items, total, in.Window()), nil
+			page := mcptool.PageOf(found.Items, found.All, in.Window())
+			page.Total = found.Words
+			return page, nil
 		})
 }
 

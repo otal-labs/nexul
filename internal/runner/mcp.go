@@ -360,6 +360,7 @@ func (s *Service) readInstanceSettings(ctx context.Context, detail *instanceDeta
 	}{
 		{s.license, &detail.License}, {s.sso, &detail.SSO}, {s.saml, &detail.SAML}, {s.branding, &detail.Branding},
 		{s.audit, &detail.Audit}, {s.email, &detail.Email}, {s.backups, &detail.Backups},
+		{s.searchIndex, &detail.SearchIndex},
 	} {
 		if r.read == nil {
 			continue
@@ -383,6 +384,7 @@ type instanceDetail struct {
 	Audit        any            `json:"audit,omitempty"`
 	Email        any            `json:"email,omitempty"`
 	Backups      any            `json:"backups,omitempty"`
+	SearchIndex  any            `json:"search_index,omitempty"`
 	StylingGuide string         `json:"styling_guide,omitempty"`
 	Logs         *logstore.Page `json:"logs,omitempty"`
 }

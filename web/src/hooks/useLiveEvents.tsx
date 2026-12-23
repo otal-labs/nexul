@@ -13,6 +13,7 @@ import { accessGridFollower } from "@/hooks/AccessGridHooks";
 import { authFollower, getMeKey } from "@/hooks/AuthHooks";
 import { automationFollower } from "@/hooks/AutomationVersionHooks";
 import { backupFollower } from "@/hooks/BackupHooks";
+import { searchIndexFollower } from "@/hooks/SearchIndexHooks";
 import { botwebhookFollower } from "@/hooks/BotwebhookHooks";
 import { calendarFollower } from "@/hooks/CalendarHooks";
 import { categoryFollower } from "@/hooks/CategoryHooks";
@@ -180,6 +181,7 @@ const followers: LiveFollower[] = [
   gitHostFollower,
   notificationDestinationFollower,
   backupFollower,
+  searchIndexFollower,
   interviewSourceFollower,
   labelFollower,
   machineCommandFollower,

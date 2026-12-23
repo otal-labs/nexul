@@ -424,6 +424,7 @@ var unwalked = map[string]string{
 	"/api/imports/{id}":                                      "the workspace Owner's alone, and an Owner cannot be viewed",
 	"/api/instance/logs":                                     "needs a log store",
 	"/api/instance/private-network-targets":                  "the Owner's alone, and an Owner cannot be viewed",
+	"/api/instance/search-index":                             "the Owner's alone, and an Owner cannot be viewed",
 	"/api/meetings/{id}":                                     "refused in a view: a meeting is its people's",
 	"/api/notification-destinations/{id}/deliveries":         "needs a destination with a sealed address; the workspace's own list is walked",
 	"/api/people/{userID}/avatar":                            "nobody in the fixture uploaded a picture",

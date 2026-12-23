@@ -19,6 +19,7 @@ PUT /api/instance/license instance.license_changed
 PUT /api/instance/play-traces instance.play_traces_changed
 PUT /api/instance/private-network-targets open
 PUT /api/instance/saml instance.saml_changed
+PUT /api/instance/search-index instance.search_index_changed
 PUT /api/instance/sso instance.sso_changed
 PUT /api/memories/interview-answers interview_answer.saved
 PUT /api/memories/interview-template open

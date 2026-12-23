@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/meaning"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
@@ -103,6 +104,9 @@ type Repo interface {
 	// Page reads one window of the docs f and scope keep, and how many they keep in all: oldest first, or by relevance
 	// when f.Query searches them, which an archived doc never matches; the trash's or the live ones, as f.Trash says.
 	Page(ctx context.Context, f DocFilter, scope DocScope, w paging.Window) ([]*Doc, int, error)
+	// CloseTo returns the ids of the docs f and scope keep that are nearest in meaning to near and hold none of f.Query's
+	// words, the closest first.
+	CloseTo(ctx context.Context, f DocFilter, scope DocScope, near *meaning.Query) ([]string, error)
 	ListVersions(ctx context.Context, docID string) ([]*DocVersion, error)
 	GetVersion(ctx context.Context, docID string, version int) (*DocVersion, error)
 	// ListVersionSummaries returns the doc's versions newest first, without their bodies.

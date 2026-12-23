@@ -80,6 +80,7 @@ var credentialColumns = map[string]string{
 
 	"audit_settings.stream_secret":                  sentOut,
 	"backup_settings.secret_access_key":             sentOut,
+	"search_index_settings.api_key":                 sentOut,
 	"connector_app_config.client_secret":            sentOut,
 	"connector_app_config.private_key":              sentOut,
 	"dns_access_service_token.client_secret":        sentOut,

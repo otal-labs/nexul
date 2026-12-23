@@ -2240,6 +2240,33 @@ type ScorecardCampaignTicket struct {
 	TicketID string
 }
 
+type SearchIndexQueue struct {
+	Kind    string
+	ItemID  string
+	DueAt   int64
+	Refused string
+	Held    int64
+}
+
+type SearchIndexSetting struct {
+	ID         int64
+	Url        string
+	Model      string
+	ApiKey     string
+	Generation string
+	Dims       int64
+	Problem    string
+	UpdatedBy  string
+	UpdatedAt  int64
+}
+
+type SearchVector struct {
+	Kind   string
+	ItemID string
+	Parts  int64
+	Vector []byte
+}
+
 type SecretFinding struct {
 	ID            string
 	ProjectID     string

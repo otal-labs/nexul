@@ -19,6 +19,7 @@ import { LicenseSection } from "@/ee/components/LicenseSection";
 import { SignInMovesPanel } from "@/ee/components/SignInMovesPanel";
 import { SsoSection } from "@/ee/components/SsoSection";
 import { useSamlSettings, useSsoSettings } from "@/ee/hooks/SsoHooks";
+import { SearchIndexSection } from "@/components/settings/SearchIndexSection";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import type { SettingsSection } from "@/components/settings/SettingsNav";
 import { SignInProvidersPanel } from "@/components/settings/SignInProvidersPanel";
@@ -60,6 +61,7 @@ const InstancePanel = () => {
           <PlayTracesSection />
           {owner && <PrivateNetworkTargetsSection />}
           <FailedEventsSection />
+          {owner && <SearchIndexSection />}
           <ArchivedWorkspacesSection />
           <InstanceAccessSection section="instance" />
         </>

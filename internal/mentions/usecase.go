@@ -30,6 +30,8 @@ type Config struct {
 	People PeopleSource
 	// Named lists the kinds the search box finds beside tickets and docs; a kind without a source finds nothing.
 	Named map[Kind]NamedSource
+	// Closeness adds the tickets and docs close in meaning to the search box; nil finds words alone.
+	Closeness Closeness
 }
 
 // Service resolves mention references and search targets for the @ picker.

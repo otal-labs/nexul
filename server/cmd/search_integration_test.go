@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/mentions"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/meaning"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
@@ -52,7 +53,7 @@ func TestIntegration_SearchBox_FindsEveryKindTheCallerCanOpenInTheWorkspace(t *t
 	type hit struct{ kind, id string }
 	find := func(t *testing.T, user string) []hit {
 		t.Helper()
-		found, err := f.svc.mentionsSvc.Find(as(user), "checkout", wsDefault, "", 10)
+		found, err := f.svc.mentionsSvc.Find(as(user), "checkout", wsDefault, "", 10, meaning.Quick)
 		require.NoError(t, err)
 		var out []hit
 		for _, h := range found.Hits {
@@ -70,12 +71,12 @@ func TestIntegration_SearchBox_FindsEveryKindTheCallerCanOpenInTheWorkspace(t *t
 	})
 
 	t.Run("a body-only ticket is marked and a pull request names its ticket", func(t *testing.T) {
-		found, err := f.svc.mentionsSvc.Find(owner, "checkout", wsDefault, "ticket", 10)
+		found, err := f.svc.mentionsSvc.Find(owner, "checkout", wsDefault, "ticket", 10, meaning.Quick)
 		require.NoError(t, err)
 		require.Len(t, found.Hits, 2)
 		assert.False(t, found.Hits[0].InBody)
 		assert.True(t, found.Hits[1].InBody)
-		prs, err := f.svc.mentionsSvc.Find(owner, "speed", wsDefault, "pull_request", 10)
+		prs, err := f.svc.mentionsSvc.Find(owner, "speed", wsDefault, "pull_request", 10, meaning.Quick)
 		require.NoError(t, err)
 		require.Len(t, prs.Hits, 1)
 		assert.Equal(t, titled.ID, prs.Hits[0].TicketID)
@@ -91,7 +92,7 @@ func TestIntegration_SearchBox_FindsEveryKindTheCallerCanOpenInTheWorkspace(t *t
 	})
 
 	t.Run("a workspace is required", func(t *testing.T) {
-		_, err := f.svc.mentionsSvc.Find(owner, "checkout", "", "", 10)
+		_, err := f.svc.mentionsSvc.Find(owner, "checkout", "", "", 10, meaning.Quick)
 		require.ErrorIs(t, err, apperrs.ErrInvalid)
 	})
 

@@ -77,6 +77,12 @@ func (s *Service) WithBackups(read func(context.Context) (any, error)) *Service 
 	return s
 }
 
+// WithSearchIndex attaches the read of the search by meaning setting instance_get includes; a nil answer leaves it out.
+func (s *Service) WithSearchIndex(read func(context.Context) (any, error)) *Service {
+	s.searchIndex = read
+	return s
+}
+
 // WithLicense attaches the read of the enterprise license instance_get includes, so runner never imports ee.
 func (s *Service) WithLicense(read func(context.Context) (any, error)) *Service {
 	s.license = read

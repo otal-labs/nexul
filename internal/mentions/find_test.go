@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/meaning"
 )
 
 type fakeNamedSource struct {
@@ -76,25 +77,25 @@ func TestFind_Errors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := newTestService(t, nil, nil, nil, nil)
-			_, err := svc.Find(tt.ctx, tt.query, tt.workspace, tt.kind, 5)
+			_, err := svc.Find(tt.ctx, tt.query, tt.workspace, tt.kind, 5, meaning.Quick)
 			require.ErrorIs(t, err, tt.want)
 		})
 	}
 	t.Run("unwired sources", func(t *testing.T) {
-		_, err := New(Config{}).Find(actorCtx("u-1"), "deploy", "ws-1", "", 5)
+		_, err := New(Config{}).Find(actorCtx("u-1"), "deploy", "ws-1", "", 5, meaning.Quick)
 		require.Error(t, err)
 	})
 }
 
 func TestFind_TicketSearchFailure_FailsTheAnswer(t *testing.T) {
 	svc := newTestService(t, &fakeTicketSource{searchErr: errors.New("boom")}, nil, nil, nil)
-	_, err := svc.Find(actorCtx("u-1"), "deploy", "ws-1", "", 5)
+	_, err := svc.Find(actorCtx("u-1"), "deploy", "ws-1", "", 5, meaning.Quick)
 	require.ErrorContains(t, err, "find tickets")
 }
 
 func TestFind_DocSearchFailure_FailsTheAnswer(t *testing.T) {
 	svc := newTestService(t, nil, &fakeDocSource{searchErr: errors.New("boom")}, nil, nil)
-	_, err := svc.Find(actorCtx("u-1"), "deploy", "ws-1", "", 5)
+	_, err := svc.Find(actorCtx("u-1"), "deploy", "ws-1", "", 5, meaning.Quick)
 	require.ErrorContains(t, err, "find docs")
 }
 
@@ -114,7 +115,7 @@ func TestFind_NamedSources(t *testing.T) {
 		}},
 	})
 
-	found, err := svc.Find(actorCtx("u-1"), "deploy", "ws-1", "", 5)
+	found, err := svc.Find(actorCtx("u-1"), "deploy", "ws-1", "", 5, meaning.Quick)
 	require.NoError(t, err)
 	require.Len(t, found.Hits, 3, "a refused kind and a word inside another word find nothing")
 	assert.Equal(t, "s-new", found.Hits[0].ID, "the title equal to the query leads")
@@ -124,13 +125,13 @@ func TestFind_NamedSources(t *testing.T) {
 	assert.False(t, found.Hits[0].InBody)
 	assert.Empty(t, found.More)
 
-	found, err = svc.Find(actorCtx("u-1"), "deploy", "ws-1", "stack", 1)
+	found, err = svc.Find(actorCtx("u-1"), "deploy", "ws-1", "stack", 1, meaning.Quick)
 	require.NoError(t, err)
 	require.Len(t, found.Hits, 1)
 	assert.Equal(t, []string{"stack"}, found.More)
 
 	svc.SetNamed(map[Kind]NamedSource{KindChannel: fakeNamedSource{err: errors.New("boom")}})
-	_, err = svc.Find(actorCtx("u-1"), "deploy", "ws-1", "", 5)
+	_, err = svc.Find(actorCtx("u-1"), "deploy", "ws-1", "", 5, meaning.Quick)
 	require.ErrorContains(t, err, "find channels")
 }
 
@@ -153,7 +154,7 @@ func TestFind_TicketsAndDocs(t *testing.T) {
 	svc := newTestService(t, tickets, docs, &fakeStatusSource{statuses: map[string]Status{"open": {ID: "open", Name: "Open", Kind: "progress"}}}, access)
 	svc.cfg.Projects = &fakeProjectSource{projects: map[string]Project{"p-1": {ID: "p-1", Prefix: "WEB"}}}
 
-	found, err := svc.Find(actorCtx("u-1"), "deploy", "ws-1", "", 5)
+	found, err := svc.Find(actorCtx("u-1"), "deploy", "ws-1", "", 5, meaning.Quick)
 	require.NoError(t, err)
 	assert.Equal(t, "ws-1", tickets.searchWorkspace)
 	require.Len(t, found.Hits, 3)
@@ -161,7 +162,7 @@ func TestFind_TicketsAndDocs(t *testing.T) {
 	assert.True(t, found.Hits[1].InBody, "a ticket whose title lacks the word was found in its body")
 	assert.Equal(t, "d-open", found.Hits[2].ID, "a doc the caller cannot open is left out")
 
-	found, err = svc.Find(actorCtx("u-1"), "WEB-7", "ws-1", "ticket", 5)
+	found, err = svc.Find(actorCtx("u-1"), "WEB-7", "ws-1", "ticket", 5, meaning.Quick)
 	require.NoError(t, err)
 	require.NotEmpty(t, found.Hits)
 	assert.Equal(t, "t-key", found.Hits[0].ID, "the ticket a key names leads")
