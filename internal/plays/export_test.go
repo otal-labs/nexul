@@ -266,7 +266,7 @@ func (q *QueueRig) SetStatus(id string, stage Stage) {
 
 // Grant lets userID run every play and read every project.
 func (q *QueueRig) Grant(userID string) {
-	q.perm.grants[userID] = []permissions.Action{permissions.PlaysRead, permissions.PlaysRun}
+	q.perm.grants[userID] = []permissions.Action{permissions.PlaysRead, permissions.PlaysRun, permissions.TicketsRead}
 }
 
 // GrantAlso adds actions to userID's grants.

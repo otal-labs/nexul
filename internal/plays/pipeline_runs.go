@@ -136,7 +136,7 @@ func (r *Runner) PipelineOn(ctx context.Context, ticketID string) (*PipelineRun,
 		return nil, errNoPipelines
 	}
 	ticketID = strings.TrimSpace(ticketID)
-	if _, _, err := r.queueTarget(ctx, TargetTicket, ticketID); err != nil {
+	if _, _, err := r.ticketTarget(ctx, ticketID); err != nil {
 		return nil, err
 	}
 	run, err := r.pipelines.NewestPipelineRun(ctx, ticketID)
@@ -185,7 +185,7 @@ func (r *Runner) StartPipeline(own identity.OwnDevice, pipelineID, ticketID stri
 		return nil, ErrPipelineChanged
 	}
 	ticketID = strings.TrimSpace(ticketID)
-	f, workspaceID, err := r.queueTarget(ctx, TargetTicket, ticketID)
+	f, workspaceID, err := r.ticketTarget(ctx, ticketID)
 	if err != nil {
 		return nil, err
 	}
@@ -464,7 +464,7 @@ func (r *Runner) pipelineRun(ctx context.Context, runID string) (*PipelineRun, s
 	if err != nil {
 		return nil, "", err
 	}
-	f, _, err := r.queueTarget(ctx, TargetTicket, run.TicketID)
+	f, _, err := r.ticketTarget(ctx, run.TicketID)
 	if err != nil {
 		return nil, "", err
 	}
