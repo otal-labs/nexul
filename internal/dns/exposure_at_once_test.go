@@ -95,3 +95,18 @@ func TestCreateExposure_AMachinesFirstTwoAtOnce_ShareOneGateway(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, gateways, 1)
 }
+
+// A network has one gateway, which the second finds out before it deploys a container that nothing would ever remove.
+func TestCreateGateway_OneNetworkTwiceAtOnce_DeploysOne(t *testing.T) {
+	deploys := &fakeProvisioner{}
+	s := newGatewayService(newFakeRepo(), newFakeTunnelProvider(), deploys, newFakeContainerLookup())
+	create := func() error {
+		_, err := s.CreateGateway(t.Context(), CreateGatewayInput{Kind: GatewayProxy, DockerNetwork: "edge", ZoneID: "z1", Zone: "example.com", ServerAddress: "203.0.113.10", Target: "host1"})
+		return err
+	}
+	second := make(chan error, 1)
+	s.provisioner = deploysMeanwhile{deploys, &meanwhile{func() { second <- create() }}}
+	require.NoError(t, create())
+	require.ErrorIs(t, <-second, apperrs.ErrConflict)
+	assert.Len(t, deploys.calls, 1)
+}

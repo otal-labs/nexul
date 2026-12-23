@@ -284,7 +284,7 @@ func (s *Service) provisionExposureGateway(ctx context.Context, in CreateExposur
 		return nil, err
 	}
 	if g == nil {
-		return s.CreateGateway(ctx, create)
+		return s.createGateway(ctx, create)
 	}
 	evt := s.gatewayEvent(GatewayChangedEvent{GatewayID: g.ID, Kind: g.Kind, DockerNetwork: g.DockerNetwork, Action: "created"})
 	if err := s.saveNewGateway(ctx, g, in.Trial, true, evt); err != nil {
