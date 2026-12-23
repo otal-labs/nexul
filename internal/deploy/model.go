@@ -88,6 +88,9 @@ type Deploy struct {
 	Commit string `json:"commit,omitempty"`
 	// Repository is the owner/name a build was started from; empty for an image and for a deploy from before it was kept.
 	Repository string `json:"repository,omitempty"`
+	// BuiltWith is empty but for a stack set to build without a Dockerfile: "railpack <version>", or "dockerfile" when the
+	// commit had one, which goes first.
+	BuiltWith string `json:"built_with,omitempty"`
 	// TriggeredBy/RuleID/RuleName/TicketID/PRNumber record who/what triggered the deploy.
 	TriggeredBy string    `json:"triggered_by,omitempty"`
 	RuleID      string    `json:"rule_id,omitempty"`
@@ -336,11 +339,13 @@ type BuildSource struct {
 	Branch      string `json:"branch,omitempty"`
 	Dockerfile  string `json:"dockerfile,omitempty"`
 	ComposePath string `json:"compose_path,omitempty"`
+	// Railpack, when set, builds a repository that has neither file (ADR 0540).
+	Railpack *RailpackBuild `json:"railpack,omitempty"`
 }
 
-// Buildable reports a Dockerfile/compose file is set, vs. an "image-only" source matching branch-deploy pushes only.
+// Buildable reports how to build is set, vs. an "image-only" source matching branch-deploy pushes only.
 func (bs *BuildSource) Buildable() bool {
-	return bs != nil && (bs.Dockerfile != "" || bs.ComposePath != "")
+	return bs != nil && (bs.Dockerfile != "" || bs.ComposePath != "" || bs.Railpack != nil)
 }
 
 // repository is the owner/name it builds from, empty when it names none.
@@ -501,8 +506,8 @@ func (s *Stack) Validate() error {
 	if err := s.validateStrategy(); err != nil {
 		return err
 	}
-	if bs := s.BuildSource; bs != nil && (strings.TrimSpace(bs.RepoOwner) == "" || strings.TrimSpace(bs.RepoName) == "") {
-		return fmt.Errorf("%w: build source requires a repository", apperrs.ErrInvalid)
+	if err := s.validateBuildSource(); err != nil {
+		return err
 	}
 	if s.BuildMachine != "" && s.BuildSource == nil {
 		return fmt.Errorf("%w: a build machine is for a stack that builds from a repository", apperrs.ErrInvalid)
@@ -511,6 +516,20 @@ func (s *Stack) Validate() error {
 		return err
 	}
 	return s.validateBranchDeployRules()
+}
+
+func (s *Stack) validateBuildSource() error {
+	bs := s.BuildSource
+	if bs == nil {
+		return nil
+	}
+	if strings.TrimSpace(bs.RepoOwner) == "" || strings.TrimSpace(bs.RepoName) == "" {
+		return fmt.Errorf("%w: build source requires a repository", apperrs.ErrInvalid)
+	}
+	if bs.Railpack == nil {
+		return nil
+	}
+	return bs.Railpack.Validate()
 }
 
 // validateStrategy checks the fields the chosen deploy Strategy requires.

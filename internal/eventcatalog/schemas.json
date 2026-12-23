@@ -3813,6 +3813,38 @@
       "dockerfile": {
         "type": "string"
       },
+      "railpack": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "The language to build it as; empty when Railpack finds it."
+          },
+          "build_command": {
+            "type": "string",
+            "description": "The command that builds it; empty when Railpack finds it."
+          },
+          "start_command": {
+            "type": "string",
+            "description": "The command that starts it; empty when Railpack finds it."
+          },
+          "port": {
+            "type": "integer",
+            "description": "The port the app listens on, given to it as PORT."
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the stack's variables the build may read; it is given no other."
+          }
+        },
+        "description": "How a stack with no Dockerfile is built; absent for any other.",
+        "required": [
+          "port"
+        ]
+      },
       "stack_slug": {
         "type": "string"
       },
@@ -3911,6 +3943,9 @@
         "type": "string"
       },
       "commit": {
+        "type": "string"
+      },
+      "built_with": {
         "type": "string"
       },
       "services": {
@@ -12334,6 +12369,37 @@
               },
               "compose_path": {
                 "type": "string"
+              },
+              "railpack": {
+                "type": "object",
+                "properties": {
+                  "language": {
+                    "type": "string",
+                    "description": "The language to build it as; empty when Railpack finds it."
+                  },
+                  "build_command": {
+                    "type": "string",
+                    "description": "The command that builds it; empty when Railpack finds it."
+                  },
+                  "start_command": {
+                    "type": "string",
+                    "description": "The command that starts it; empty when Railpack finds it."
+                  },
+                  "port": {
+                    "type": "integer",
+                    "description": "The port the app listens on, given to it as PORT."
+                  },
+                  "variables": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The names of the stack's variables the build may read; it is given no other."
+                  }
+                },
+                "required": [
+                  "port"
+                ]
               }
             }
           },
@@ -12741,6 +12807,37 @@
               },
               "compose_path": {
                 "type": "string"
+              },
+              "railpack": {
+                "type": "object",
+                "properties": {
+                  "language": {
+                    "type": "string",
+                    "description": "The language to build it as; empty when Railpack finds it."
+                  },
+                  "build_command": {
+                    "type": "string",
+                    "description": "The command that builds it; empty when Railpack finds it."
+                  },
+                  "start_command": {
+                    "type": "string",
+                    "description": "The command that starts it; empty when Railpack finds it."
+                  },
+                  "port": {
+                    "type": "integer",
+                    "description": "The port the app listens on, given to it as PORT."
+                  },
+                  "variables": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The names of the stack's variables the build may read; it is given no other."
+                  }
+                },
+                "required": [
+                  "port"
+                ]
               }
             }
           },

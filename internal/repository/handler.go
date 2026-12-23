@@ -37,6 +37,7 @@ type scanRequest struct {
 	Owner       string `json:"owner"`
 	Name        string `json:"name"`
 	Ref         string `json:"ref"`
+	Machine     string `json:"machine"`
 }
 
 func (h *Handler) scan(w http.ResponseWriter, r *http.Request) {
@@ -45,7 +46,7 @@ func (h *Handler) scan(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	result, err := h.svc.Scan(r.Context(), req.WorkspaceID, req.Owner, req.Name, req.Ref)
+	result, err := h.svc.Scan(r.Context(), req.WorkspaceID, req.Owner, req.Name, req.Ref, req.Machine)
 	httpx.Reply(w, http.StatusOK, result, err)
 }
 

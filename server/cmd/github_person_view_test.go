@@ -161,7 +161,7 @@ func TestDiscovery_WithoutAPersonTokenReadsNothingAndNeverTheConnector(t *testin
 	f := newPersonViewFixture(t)
 	_, err := f.repos.ListRepos(as("carol"), "workspace-default", "", "", false)
 	require.ErrorIs(t, err, auth.ErrGitHubNotConnected)
-	_, err = f.repos.Scan(as("carol"), "workspace-default", "acme", "api", "")
+	_, err = f.repos.Scan(as("carol"), "workspace-default", "acme", "api", "", "")
 	require.ErrorIs(t, err, auth.ErrGitHubNotConnected)
 	_, err = f.repos.ListInstallations(as("carol"))
 	require.ErrorIs(t, err, auth.ErrGitHubNotConnected)

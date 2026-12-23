@@ -65,7 +65,7 @@ export const DeployHeaderSection = ({ deploy }: DeployHeaderSectionProps) => {
       meta={
         <>
           <DeployStatusBadge status={deploy.status} className="text-foreground" />
-          <span className="font-mono text-xs wrap-anywhere">{deploy.image || (deploy.kind === DeployKind.Deploy ? "template" : "repo build")}</span>
+          <span className="font-mono text-xs wrap-anywhere">{deploy.image || deploy.built_with || (deploy.kind === DeployKind.Deploy ? "template" : "repo build")}</span>
           {!deploy.image && branch && (
             <span className="inline-flex items-center gap-1 font-mono text-xs wrap-anywhere">
               <GitBranchIcon className="size-3 shrink-0" aria-hidden />

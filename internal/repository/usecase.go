@@ -50,6 +50,11 @@ func Scan(ctx context.Context, g Gate, s Scanner, owner, name, ref string) (*Sca
 		return nil, err
 	}
 
+	// An empty repository has nothing to build, whatever builds it.
+	if len(composePaths)+len(dockerfilePaths) == 0 && len(entries) > 0 {
+		candidates = append(candidates, railpackCandidate(name))
+	}
+
 	envKeys, err := scanEnvKeys(ctx, s, owner, name, resolvedRef, envPaths)
 	if err != nil {
 		return nil, fmt.Errorf("scan %s/%s: %w", owner, name, err)
@@ -103,6 +108,14 @@ func scanCandidates(ctx context.Context, s Scanner, owner, name, resolvedRef str
 		candidates = append(candidates, c)
 	}
 	return candidates, nil
+}
+
+// DefaultPort is where an app that has no file to say so is told to listen.
+const DefaultPort = 3000
+
+func railpackCandidate(name string) Candidate {
+	svc := DeclaredService{Name: name, Ports: []int{DefaultPort}, EnvKeys: []string{}}
+	return Candidate{Kind: KindRailpack, Name: name, Services: []DeclaredService{svc}, Reachable: firstReachable([]DeclaredService{svc})}
 }
 
 // MinSearchLength is the shortest q accepted; fewer characters match too much of an installation to be worth it.

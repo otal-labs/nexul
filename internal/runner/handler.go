@@ -748,6 +748,10 @@ func (h *Handler) dispatchOne(ctx context.Context, c *runnerConn, req DeployRequ
 		h.prepareFailed(ctx, req, apperrs.Fatal(fmt.Errorf("the runner %s is too old to deploy a template; it updates itself, then deploy again", c.name)))
 		return
 	}
+	if req.Railpack != nil && !takesRailpack(c.version) {
+		h.prepareFailed(ctx, req, apperrs.Fatal(fmt.Errorf("the runner %s: %w", c.name, errRailpackTooOld)))
+		return
+	}
 	if req.BuildOn != "" && !takesBuildOn(c.version) {
 		h.sayWaiting(ctx, req, fmt.Sprintf("The runner on %s is too old to take an image %s built, so this build runs here.", c.machine, req.BuildOn))
 	}
@@ -1113,12 +1117,12 @@ func (h *Handler) dispatchFrame(ctx context.Context, c *runnerConn, f Frame) err
 		return h.bus.Publish(ctx, TopicDeployLog, DeployLogEvent{ID: f.ID, Phase: f.Phase, Log: f.Log, TS: f.TS})
 	case FrameDeployResult:
 		err := h.endDeploy(ctx, DeployStatusChangedEvent{
-			ID: f.ID, Status: f.Status, Error: f.Error, Address: f.Address, Commit: f.Commit, Services: f.Services, ServicesPartial: f.ServicesPartial, OldServes: f.OldServes,
+			ID: f.ID, Status: f.Status, Error: f.Error, Address: f.Address, Commit: f.Commit, BuiltWith: f.BuiltWith, Services: f.Services, ServicesPartial: f.ServicesPartial, OldServes: f.OldServes,
 		})
 		c.clearJob(f.ID)
 		h.wake(c)
 		return err
-	case FrameDiscoverResult, FrameLogsChunk, FrameLogsEnd, FrameHarnessDialRefused, FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameStackSleepResult, FrameImageBuilt, FrameRunRulesResult, FrameDatabaseDumpResult, FrameShellOutput, FrameShellResult:
+	case FrameDiscoverResult, FrameLogsChunk, FrameLogsEnd, FrameHarnessDialRefused, FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameStackSleepResult, FrameImageBuilt, FrameRunRulesResult, FrameDatabaseDumpResult, FrameBuildPlanned, FrameShellOutput, FrameShellResult:
 		h.deliverReply(c, f)
 		return nil
 	case FrameImageRequest:
@@ -1268,7 +1272,7 @@ func (h *Handler) deliverReply(c *runnerConn, f Frame) {
 		h.deliverLogs(f)
 	case FrameHarnessDialRefused:
 		h.deliverRefusal(c, f)
-	case FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameStackSleepResult, FrameImageBuilt, FrameRunRulesResult, FrameDatabaseDumpResult:
+	case FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameStackSleepResult, FrameImageBuilt, FrameRunRulesResult, FrameDatabaseDumpResult, FrameBuildPlanned:
 		h.deliverAnswer(c, f)
 	case FrameShellOutput, FrameShellResult:
 		h.deliverShell(c, f)

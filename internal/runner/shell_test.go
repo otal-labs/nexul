@@ -37,16 +37,34 @@ func TestShellCommandRunner_CancelledContext(t *testing.T) {
 	assert.Contains(t, err.Error(), "cancelled")
 }
 
-func TestLineWriter_SplitsLines(t *testing.T) {
+// TestLineWriter_PassesOnWholeLines: a mask looks for a whole secret, and a read of the output can end inside one.
+func TestLineWriter_PassesOnWholeLines(t *testing.T) {
 	var lines []string
 	var buf bytes.Buffer
 	w := &lineWriter{linef: func(s string) { lines = append(lines, s) }, buf: &buf}
+	for _, piece := range []string{"one\ntoken is tok-", "sekret\nthree"} {
+		n, err := w.Write([]byte(piece))
+		require.NoError(t, err)
+		assert.Equal(t, len(piece), n)
+	}
+	assert.Equal(t, []string{"one\n", "token is tok-sekret\n"}, lines)
+	w.flush()
+	w.flush()
+	assert.Equal(t, []string{"one\n", "token is tok-sekret\n", "three"}, lines, "the last line may have no end")
+	assert.Equal(t, "one\ntoken is tok-sekret\nthree", buf.String())
+}
 
-	n, err := w.Write([]byte("one\ntwo\nthree"))
+func TestLineWriter_ALineWithNoEndIsHeldOnlySoLong(t *testing.T) {
+	var lines []string
+	w := &lineWriter{linef: func(s string) { lines = append(lines, s) }, buf: &bytes.Buffer{}}
+	long := strings.Repeat("x", maxHeldLine-4)
+	_, err := w.Write([]byte(long + " tok-sek"))
 	require.NoError(t, err)
-	assert.Equal(t, 13, n)
-	assert.Equal(t, []string{"one\n", "two\n", "three"}, lines)
-	assert.Equal(t, "one\ntwo\nthree", buf.String())
+	assert.Equal(t, []string{long + " "}, lines, "cut at a space, so the word it is in stays whole")
+	_, err = w.Write([]byte(strings.Repeat("y", 2*maxHeldLine)))
+	require.NoError(t, err)
+	assert.Len(t, lines, 2)
+	assert.Empty(t, w.held)
 }
 
 func TestShellStreamRunner_KeepsStdoutAndStderrApart(t *testing.T) {

@@ -102,7 +102,7 @@ func TestSomeoneViewingAsAPerson_NeverReadsTheirGitHubToken(t *testing.T) {
 	installs, err := svc.ListInstallations(ctx)
 	require.NoError(t, err)
 	assert.Empty(t, installs)
-	_, err = svc.Scan(ctx, "ws-a", "acme", "api", "")
+	_, err = svc.Scan(ctx, "ws-a", "acme", "api", "", "")
 	assert.ErrorIs(t, err, apperrors.ErrNotFound)
 	assert.Empty(t, people.asked)
 }
@@ -112,12 +112,52 @@ func TestScan_ReadsWithTheCallersOwnGitHubView(t *testing.T) {
 	alice.resolvedRef = "main"
 	svc := NewService(Config{Gate: aliceWrites, People: people, Installations: alice, Accounts: &fakeAccounts{}, Store: store})
 
-	got, err := svc.Scan(signedIn(t, "alice"), "ws-a", "acme", "api", "")
+	got, err := svc.Scan(signedIn(t, "alice"), "ws-a", "acme", "api", "", "")
 	require.NoError(t, err)
 	assert.Equal(t, "main", got.DefaultBranch)
 
-	_, err = svc.Scan(signedIn(t, "carol"), "ws-a", "bob", "secret", "")
+	_, err = svc.Scan(signedIn(t, "carol"), "ws-a", "bob", "secret", "", "")
 	require.ErrorIs(t, err, errNotConnected)
+}
+
+type fakePlanner struct {
+	asked []string
+	err   error
+}
+
+func (p *fakePlanner) PlanBuild(_ context.Context, _, machine, owner, name, ref string) (*BuildPlan, error) {
+	p.asked = append(p.asked, machine+" "+owner+"/"+name+"@"+ref)
+	return &BuildPlan{Language: "node"}, p.err
+}
+
+// TestScan_PlansOnAMachineOnlyWhatHasNoFileToBuildAndTheCallerCanOpen: a plan clones the repository onto the machine.
+func TestScan_PlansOnAMachineOnlyWhatHasNoFileToBuildAndTheCallerCanOpen(t *testing.T) {
+	people, store, alice := aliceAndBob()
+	alice.resolvedRef, alice.tree = "main", []TreeEntry{{Path: "package.json", Type: "blob"}}
+	svc, planner := NewService(Config{Gate: aliceWrites, People: people, Installations: alice, Accounts: &fakeAccounts{}, Store: store}), &fakePlanner{}
+	svc.SetPlanner(planner)
+
+	got, err := svc.Scan(signedIn(t, "alice"), "ws-a", "acme", "api", "", "")
+	require.NoError(t, err)
+	assert.Nil(t, got.Candidates[0].Plan)
+	_, err = svc.Scan(signedIn(t, "carol"), "ws-a", "bob", "secret", "", "big")
+	require.ErrorIs(t, err, errNotConnected)
+	assert.Empty(t, planner.asked)
+
+	got, err = svc.Scan(signedIn(t, "alice"), "ws-a", "acme", "api", "", "big")
+	require.NoError(t, err)
+	assert.Equal(t, &BuildPlan{Language: "node", Port: DefaultPort}, got.Candidates[0].Plan)
+	assert.Equal(t, []string{"big acme/api@main"}, planner.asked)
+
+	planner.err = apperrors.ErrForbidden
+	_, err = svc.Scan(signedIn(t, "alice"), "ws-a", "acme", "api", "", "big")
+	require.ErrorIs(t, err, apperrors.ErrForbidden)
+
+	alice.tree, alice.files = []TreeEntry{{Path: "Dockerfile", Type: "blob"}}, map[string][]byte{"Dockerfile": []byte(rootDockerfile)}
+	planner.asked = nil
+	_, err = svc.Scan(signedIn(t, "alice"), "ws-a", "acme", "api", "", "big")
+	require.NoError(t, err)
+	assert.Empty(t, planner.asked)
 }
 
 func TestRequireAttach_LinksTheAccountOnlyForARepositoryTheAttacherCanOpen(t *testing.T) {

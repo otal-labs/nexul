@@ -3,7 +3,7 @@
 # toolchain — no COPY, no build step here.
 FROM golang:1.26-alpine
 # docker-cli/docker-compose: the runner shells out to docker over the mounted socket, same as the release image.
-RUN apk add --no-cache ca-certificates git docker-cli docker-compose && go install github.com/go-delve/delve/cmd/dlv@latest
+RUN apk add --no-cache ca-certificates git docker-cli docker-cli-buildx docker-compose && go install github.com/go-delve/delve/cmd/dlv@latest
 WORKDIR /src
 EXPOSE 2346
 # --continue: run immediately instead of halting until a debugger client

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -642,6 +643,13 @@ func (s *Service) Rollback(ctx context.Context, stackID, triggeredBy string) (*D
 	if err != nil {
 		return nil, err
 	}
+	// A runner that starts the old image builds nothing, so it reports nothing here; one that builds after all overwrites it.
+	if req.reuseImage != "" && to.BuiltWith != "" {
+		d.BuiltWith = to.BuiltWith
+		if err := s.repo.SetBuiltWith(ctx, d.ID, to.BuiltWith); err != nil {
+			logging.FromCtx(ctx).Warn("what built a rollback's image not kept", "deploy_id", d.ID, "error", err)
+		}
+	}
 	line := LogLine{TS: s.now().UnixMilli(), Text: fmt.Sprintf("rollback to commit %.7s, which deploy %s ran: %s, with the stack's settings as they are now", d.Ref, to.ID, how)}
 	if to.Repository == "" {
 		line.Text += fmt.Sprintf("; that deploy did not record its repository, so the commit is looked for in %s", d.Repository)
@@ -691,6 +699,11 @@ func (s *Service) rollbackImages(ctx context.Context, stack *Stack, ref string) 
 func declaredServices(stack *Stack, declared map[string]Declared) []Container {
 	if len(declared) == 0 {
 		declared = map[string]Declared{stack.Slug: {Ports: stack.Ports}}
+	}
+	if bs := stack.BuildSource; bs != nil && bs.Railpack != nil {
+		only := declared[stack.Slug]
+		only.Ports = []string{strconv.Itoa(bs.Railpack.Port)}
+		declared = map[string]Declared{stack.Slug: only}
 	}
 	names := make([]string, 0, len(declared))
 	for name := range declared {
@@ -1006,6 +1019,7 @@ func (s *Service) UpdateStack(ctx context.Context, stack Stack) (*Stack, error) 
 	if err != nil {
 		return nil, fmt.Errorf("update stack %s: %w", stack.ID, err)
 	}
+	stack.BuildSource = stack.BuildSource.keepingRailpack(existing.BuildSource, stack.Strategy)
 	if err := s.linkNewRepo(ctx, existing, &stack); err != nil {
 		return nil, err
 	}
@@ -1420,6 +1434,11 @@ func (s *Service) recordCheckout(ctx context.Context, p DeployStatusChangedEvent
 	if p.Commit != "" {
 		if err := s.repo.SetCommit(ctx, p.ID, p.Commit); err != nil {
 			return fmt.Errorf("set deploy %s commit: %w", p.ID, err)
+		}
+	}
+	if p.BuiltWith != "" {
+		if err := s.repo.SetBuiltWith(ctx, p.ID, p.BuiltWith); err != nil {
+			return fmt.Errorf("set what built deploy %s: %w", p.ID, err)
 		}
 	}
 	if p.Address != "" {
@@ -1910,6 +1929,7 @@ func applyStackDefaults(stack Stack) Stack {
 	if stack.Strategy == StrategyCompose && strings.TrimSpace(stack.ComposePath) == "" {
 		stack.ComposePath = defaultComposePath
 	}
+	stack.BuildSource = stack.BuildSource.withRailpackDefaults(stack.Strategy)
 	stack.BuildMachine = strings.TrimSpace(stack.BuildMachine)
 	if stack.BuildMachine == stack.Machine {
 		stack.BuildMachine = ""

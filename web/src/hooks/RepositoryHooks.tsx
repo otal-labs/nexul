@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
-import { REPOSITORY_SEARCH_MIN_LENGTH, type Installation, type Repo, type ScanResult } from "@/models/Repository";
+import { REPOSITORY_SEARCH_MIN_LENGTH, type BuildPlan, type Installation, type Repo, type ScanResult } from "@/models/Repository";
 import { followEach, type LiveFollower } from "@/lib/live";
 import { pause } from "@/lib/pause";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -76,5 +76,22 @@ export const useScanRepository = () => {
   return useMutation({
     mutationFn: requires("projects:create", async (input: { owner: string; name: string; ref?: string }) =>
       (await api.post<ScanResult>("/api/repositories/scan", { ...input, workspace_id: workspaceId })).data),
+  });
+};
+
+// Railpack's reading of a repository on the machine it is to run on; it takes seconds, longer the first time there.
+export const useFetchBuildPlan = (repository: Pick<Repo, "owner" | "name"> | null, ref: string, machine: string) => {
+  const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
+  return useQuery({
+    queryKey: ["build-plan", workspaceId, repository?.owner, repository?.name, ref, machine],
+    enabled: !!repository && !!machine,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    retry: false,
+    queryFn: async ({ signal }): Promise<BuildPlan | null> => {
+      const body = { owner: repository?.owner, name: repository?.name, ref, machine, workspace_id: workspaceId };
+      const { data } = await api.post<ScanResult>("/api/repositories/scan", body, { signal });
+      return data.candidates.find((c) => c.kind === "railpack")?.plan ?? null;
+    },
   });
 };

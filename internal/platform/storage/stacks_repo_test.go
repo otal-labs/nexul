@@ -115,6 +115,14 @@ func TestStacksRepo_Create_RunStrategyRoundTrip(t *testing.T) {
 	require.NotNil(t, got.BuildSource)
 	assert.Equal(t, "acme", got.BuildSource.RepoOwner)
 	assert.Equal(t, "Dockerfile", got.BuildSource.Dockerfile)
+	assert.Nil(t, got.BuildSource.Railpack)
+
+	how := &deploy.RailpackBuild{StartCommand: "node a.js", Port: 4000, Variables: []string{"NPM_TOKEN"}}
+	got.BuildSource.Dockerfile, got.BuildSource.Railpack = "", how
+	require.NoError(t, s.Stacks.Update(context.Background(), got))
+	got, err = s.Stacks.GetByID(context.Background(), "svc-1")
+	require.NoError(t, err)
+	assert.Equal(t, how, got.BuildSource.Railpack)
 }
 
 func TestStacksRepo_Create_WritesOutboxInSameTx(t *testing.T) {

@@ -197,7 +197,7 @@ func (e *ShellExecutor) withSecrets(ctx context.Context, req DeployRequestedEven
 	cp := *e
 	inner := e.cmd
 	cp.rawCmd = func(ctx context.Context, dir string, logf func(string), name string, args ...string) error {
-		err := inner(ctx, dir, logf, name, args...)
+		err := inner(withMask(ctx, got.mask), dir, logf, name, args...)
 		if err == nil {
 			return nil
 		}

@@ -25,7 +25,42 @@ export interface BuildSource {
   branch?: string;
   dockerfile?: string;
   compose_path?: string;
+  // Builds a repository with neither file; a Dockerfile in a later commit goes first.
+  railpack?: RailpackBuild;
 }
+
+// How a stack is built without a Dockerfile (internal/deploy/railpack.go); what is absent, Railpack finds on each build.
+export interface RailpackBuild {
+  language?: string;
+  build_command?: string;
+  start_command?: string;
+  port: number;
+  // The names of the stack's variables the build may read.
+  variables?: string[];
+}
+
+export const DEFAULT_RAILPACK_PORT = 3000;
+
+// Railpack's own names, as the server takes them.
+export const RAILPACK_LANGUAGES = [
+  { value: "cpp", label: "C++" },
+  { value: "deno", label: "Deno" },
+  { value: "dotnet", label: ".NET" },
+  { value: "elixir", label: "Elixir" },
+  { value: "gleam", label: "Gleam" },
+  { value: "golang", label: "Go" },
+  { value: "java", label: "Java" },
+  { value: "node", label: "Node or Bun" },
+  { value: "php", label: "PHP" },
+  { value: "python", label: "Python" },
+  { value: "ruby", label: "Ruby" },
+  { value: "rust", label: "Rust" },
+  { value: "shell", label: "Shell script" },
+  { value: "staticfile", label: "Static files" },
+  { value: "zig", label: "Zig" },
+] as const;
+
+export const railpackLanguage = (value: string): string => RAILPACK_LANGUAGES.find((l) => l.value === value)?.label ?? value;
 
 // pattern is an exact branch name or a trailing wildcard; a wildcard rule always derives a clone.
 export interface BranchDeployRule {
@@ -172,6 +207,8 @@ export interface Deploy {
   pr_number?: number;
   ref?: string;
   commit?: string;
+  // Only on a stack set to build without a Dockerfile: "railpack <version>", or "dockerfile" when the commit had one.
+  built_with?: string;
   created_at: string;
   updated_at: string;
 }

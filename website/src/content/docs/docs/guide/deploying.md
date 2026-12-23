@@ -87,7 +87,7 @@ Building an image can need far more memory than running it. A stack with a repos
 
 **Who may:** whoever can change the stack and holds **Deploy to** on the build machine, and each deploy that builds there needs that too, since a build runs the repository's own commands. The build machine is sent the stack's variables and can put any image on the machine it builds for, so it needs the same trust as that machine.
 
-- It works for a Dockerfile and for a compose file, whose services with a build of their own all come over.
+- It works for a Dockerfile, for a build [without one](/docs/guide/creating-stacks/#without-a-dockerfile) and for a compose file, whose services with a build of their own all come over.
 - Both machines need a connected runner and the same processor type. When one is missing, the build fails or the image does not arrive whole, the deploy ends with the reason and the version that was running stays up.
 - The build machine builds for one other machine at a time, beside its own deploys. Cancelling the deploy stops the build there.
 - A [branch copy](/docs/guide/branch-deploys/) is built where its stack is.

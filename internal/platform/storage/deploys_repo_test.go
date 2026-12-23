@@ -143,10 +143,12 @@ func TestDeploysRepo_SetAddress_RoundTrip(t *testing.T) {
 	s := newTestStore(t)
 	require.NoError(t, s.Deploys.Create(context.Background(), newTestDeploy("dep-1")))
 	require.NoError(t, s.Deploys.SetAddress(context.Background(), "dep-1", "172.18.0.4"))
+	require.NoError(t, s.Deploys.SetBuiltWith(context.Background(), "dep-1", "dockerfile"))
 
 	got, err := s.Deploys.GetByID(context.Background(), "dep-1")
 	require.NoError(t, err)
 	assert.Equal(t, "172.18.0.4", got.Address)
+	assert.Equal(t, "dockerfile", got.BuiltWith)
 }
 
 func TestDeploysRepo_AppendLogLines_WritesOutboxInSameTx(t *testing.T) {

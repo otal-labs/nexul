@@ -215,4 +215,38 @@ describe("WizardServiceStep", () => {
     expect(mocks.patch).toHaveBeenCalled();
     expect(mocks.post).not.toHaveBeenCalledWith("/api/deploys", expect.anything());
   });
+
+  it("shows how a repository without a Dockerfile would be built, and keeps only what was changed", async () => {
+    const store = useProjectWizardStore.getState();
+    store.setProjectId("p-1", "API");
+    store.setRepository(repository);
+    store.setScanResult({ default_branch: "main", candidates: [], env_keys: ["NPM_TOKEN"] });
+    store.setCandidate({ kind: "railpack", path: "", name: "api", services: [{ name: "api", ports: [3000], expose: [], env_keys: [] }] });
+    const plan = { version: "0.46.1", language: "node", build_command: "npm run build", port: 3000, problem: "Railpack found no command that starts the app." };
+    mocks.post.mockImplementation(async (url: string) => {
+      if (url === "/api/repositories/scan") return { data: { default_branch: "main", env_keys: [], candidates: [{ kind: "railpack", path: "", name: "api", services: [], plan }] } };
+      return { data: { ...attachStack, id: "stack-1", strategy: "run", managed: true } };
+    });
+    const onDone = renderStep();
+    const user = userEvent.setup();
+    expect(mocks.post).not.toHaveBeenCalled();
+
+    await pickOption(user, "Machine", "prod");
+    expect(await screen.findByText(/found no command that starts the app/i)).toBeInTheDocument();
+    expect(mocks.post.mock.calls[0]?.[1]).toMatchObject({ owner: repository.owner, name: "api", machine: "prod" });
+    expect(screen.getByLabelText("Build command")).toHaveAttribute("placeholder", "npm run build");
+    await user.clear(screen.getByLabelText("Port"));
+    await user.click(screen.getByRole("button", { name: /^create$/i }));
+    expect(await screen.findByText("A port is 1 to 65535")).toBeInTheDocument();
+    expect(mocks.post).toHaveBeenCalledTimes(1);
+
+    await user.type(screen.getByLabelText("Port"), "4000");
+    await user.type(screen.getByLabelText("Start command"), "node server.js");
+    await user.type(screen.getByLabelText("Variables the build may read"), "NPM_TOKEN");
+    await user.click(screen.getByRole("button", { name: /^create$/i }));
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+    const sent = mocks.post.mock.calls[1]?.[1];
+    expect(sent.strategy).toBe("run");
+    expect(sent.build_source).toEqual({ repo_owner: repository.owner, repo_name: "api", branch: "main", railpack: { start_command: "node server.js", port: 4000, variables: ["NPM_TOKEN"] } });
+  });
 });

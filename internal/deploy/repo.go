@@ -37,6 +37,7 @@ type Repo interface {
 	SetCommit(ctx context.Context, id, commit string) error
 	// SetOldServes notes that a deploy never took the version before it down, which RollbackTarget then reads as running.
 	SetOldServes(ctx context.Context, id string) error
+	SetBuiltWith(ctx context.Context, id, builtWith string) error
 	// AppendLogLines stores the lines in order under one deploy and writes evts in the same transaction;
 	// Seq is assigned by the store.
 	AppendLogLines(ctx context.Context, id string, lines []LogLine, evts ...eventbus.OutboxEvent) error

@@ -31,8 +31,17 @@ type Config struct {
 // Service is the repository use-case layer: the wizard's list and scan, what attaching a repository links, and the
 // installations a person sees.
 type Service struct {
-	cfg Config
+	cfg     Config
+	planner Planner
 }
+
+// Planner has machine read owner/name at ref for how it would be built without a Dockerfile, once the caller may deploy there.
+type Planner interface {
+	PlanBuild(ctx context.Context, workspaceID, machine, owner, name, ref string) (*BuildPlan, error)
+}
+
+// SetPlanner gives the service the runners, which exist only after it.
+func (s *Service) SetPlanner(p Planner) { s.planner = p }
 
 // NewService wires the repository use-cases.
 func NewService(cfg Config) *Service {
@@ -49,7 +58,8 @@ func (s *Service) view(ctx context.Context) (GitHubView, error) {
 }
 
 // Scan reads owner/name with the caller's own GitHub token, so a scan reaches only what they can open themselves.
-func (s *Service) Scan(ctx context.Context, workspaceID, owner, name, ref string) (*ScanResult, error) {
+// With a machine, a repository that has neither a compose file nor a Dockerfile is also read there, for its build plan.
+func (s *Service) Scan(ctx context.Context, workspaceID, owner, name, ref, machine string) (*ScanResult, error) {
 	if err := repohost.Validate(owner, name); err != nil {
 		return nil, err
 	}
@@ -58,7 +68,7 @@ func (s *Service) Scan(ctx context.Context, workspaceID, owner, name, ref string
 		if err != nil {
 			return nil, err
 		}
-		return Scan(ctx, s.cfg.Gate, v, owner, name, ref)
+		return s.scanAndPlan(ctx, v, workspaceID, owner, name, ref, machine)
 	}
 	if _, err := s.wizardWorkspaces(ctx, workspaceID); err != nil {
 		return nil, err
@@ -67,7 +77,26 @@ func (s *Service) Scan(ctx context.Context, workspaceID, owner, name, ref string
 	if err != nil {
 		return nil, err
 	}
-	return Scan(ctx, s.cfg.Gate, v, owner, name, ref)
+	return s.scanAndPlan(ctx, v, workspaceID, owner, name, ref, machine)
+}
+
+func (s *Service) scanAndPlan(ctx context.Context, v Scanner, workspaceID, owner, name, ref, machine string) (*ScanResult, error) {
+	result, err := Scan(ctx, s.cfg.Gate, v, owner, name, ref)
+	if err != nil || machine == "" || s.planner == nil {
+		return result, err
+	}
+	for i := range result.Candidates {
+		if result.Candidates[i].Kind != KindRailpack {
+			continue
+		}
+		plan, err := s.planner.PlanBuild(ctx, workspaceID, machine, owner, name, result.DefaultBranch)
+		if err != nil {
+			return nil, err
+		}
+		plan.Port = DefaultPort
+		result.Candidates[i].Plan = plan
+	}
+	return result, nil
 }
 
 // hostView opens a workspace's connected host for whoever may create projects there: its list is the bot account's, so

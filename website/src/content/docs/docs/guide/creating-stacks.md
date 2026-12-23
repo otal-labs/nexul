@@ -11,10 +11,33 @@ This page is about the [stack](/docs/guide/stacks-and-deploys/) itself: where it
 
 There are four ways:
 
-- **From a repository.** The project wizard picks the repository, finds its compose file or Dockerfile, asks for the machine, environment values, a hostname and branches, then deploys. See [Creating a project](/docs/guide/projects-and-repositories/#creating-a-project) for each step.
+- **From a repository.** The project wizard picks the repository, finds its compose file or Dockerfile, or [builds it without one](#without-a-dockerfile), asks for the machine, environment values, a hostname and branches, then deploys. See [Creating a project](/docs/guide/projects-and-repositories/#creating-a-project) for each step.
 - **From a template**, below, for a service you did not write.
 - **From a template repository**, [below](#a-service-from-a-template-repository), for a new service of your own that starts from your team's starter.
 - **From containers already running** on a machine. See [Importing what's already running](/docs/guide/runners/#importing-whats-already-running).
+
+### Without a Dockerfile
+
+A repository with neither a Dockerfile nor a compose file is built by [Railpack](https://railpack.com), which knows Node, Bun, Python, Go, PHP, Ruby, Java, Rust and more. Pick the machine in the wizard's **Service** step, and Nexul reads the repository there and shows the language, the build and start command and the port. An empty field is filled in again on each build, so write only what you want to change.
+
+- **Port**: your app is given it as the variable `PORT` and has to listen there. A `PORT` of your own in the stack's environment wins.
+- **Variables the build may read**: the build sees none of the stack's variables but those you name, such as `NPM_TOKEN`. Their values stay out of the image's layers and show as `***` in the log. A value the build writes into its own output, such as a browser bundle, is in there for all to read.
+- **Name a Dockerfile**: for one the scan did not find.
+
+Change any of it later under **Settings → Environment → Build**, then deploy. If the repository has a `railpack.json`, what it sets goes before the stack's own fields, and a deploy that finds the two at odds says so.
+
+**A Dockerfile wins.** Once a commit has one at the top of the repository, the deploy uses it, and the stack's page says so. A compose file there ends the deploy instead, with the running version untouched: make a new stack from it, or move it into a folder if it is only for development.
+
+**When it can't**, the deploy fails and says why:
+
+- Railpack does not recognise the repository, or finds no command to start it. The log lists what it looked for.
+- The machine's Docker is older than version 23 or has no buildx. Install `docker-buildx-plugin` from Docker's packages, or `docker-buildx` from Ubuntu's and Debian's.
+- The machine has no internet. Every such build needs it.
+- The runner has not updated itself yet.
+
+The image has no healthcheck, so a deploy [restarts the container in place](/docs/guide/deploying/#deploys-without-downtime).
+
+Agents read the plan with `repository_scan` and `machine`, create the stack from the candidate with `stack_create`, and change a part with `stack_update` and `build_source.railpack`. The phone app shows these stacks but can't change how they build.
 
 ### From a template
 
@@ -103,7 +126,7 @@ Each terminal is on the machine's record, under **Commands…** on **Runners**, 
 **Saving doesn't redeploy.** The running containers keep their old values, and the next deploy starts with the new ones. **Deploy now**, beside **Save**, ships it at once. It takes `deploys:write`.
 
 - Changing the environment takes `stacks:write` on the stack. Someone who can read the stack but not change it sees the names and never the values, on the page and over the API.
-- A stack built from a Dockerfile also gets these values at build time: each variable the Dockerfile declares with `ARG` is passed as that build argument. One it does not declare stays out of the build.
+- A stack built from a Dockerfile also gets these values at build time: each variable the Dockerfile declares with `ARG` is passed as that build argument. One it does not declare stays out of the build. Without a Dockerfile, [you name them](#without-a-dockerfile).
 - Two people editing at once: the page shows the other person's save when it arrives, and saving replaces the whole environment with what your page holds.
 - A change reaches live updates, webhooks and automations as the names only.
 - **Nexul access**, under the variables, gives the app a token of its own for this project: see [A token for an app you deploy](/docs/guide/api-and-tokens/#a-token-for-an-app-you-deploy).

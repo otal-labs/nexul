@@ -29,7 +29,7 @@ func TestScan_RequiresOwnerAndName(t *testing.T) {
 	assert.ErrorIs(t, err, apperrors.ErrInvalid)
 }
 
-func TestScan_NoCandidates(t *testing.T) {
+func TestScan_WithNeitherFile_ProposesABuildWithoutOne(t *testing.T) {
 	s := &fakeScanner{
 		resolvedRef: "main",
 		tree: []TreeEntry{
@@ -41,8 +41,15 @@ func TestScan_NoCandidates(t *testing.T) {
 	result, err := Scan(context.Background(), nil, s, "acme", "app", "")
 	require.NoError(t, err)
 	assert.Equal(t, "main", result.DefaultBranch)
-	assert.Empty(t, result.Candidates)
+	require.Len(t, result.Candidates, 1, "with neither file it can still be built without one")
+	assert.Equal(t, KindRailpack, result.Candidates[0].Kind)
+	assert.Equal(t, &Reachable{Service: "app", Port: DefaultPort}, result.Candidates[0].Reachable)
 	assert.Empty(t, result.EnvKeys)
+
+	s.tree = nil
+	result, err = Scan(context.Background(), nil, s, "acme", "app", "")
+	require.NoError(t, err)
+	assert.Empty(t, result.Candidates, "an empty repository has nothing to build")
 }
 
 func TestScan_ComposeSortsBeforeDockerfile(t *testing.T) {
@@ -84,7 +91,8 @@ func TestScan_SkipsVendorNodeModulesAndGit(t *testing.T) {
 	}
 	result, err := Scan(context.Background(), nil, s, "acme", "app", "")
 	require.NoError(t, err)
-	assert.Empty(t, result.Candidates)
+	require.Len(t, result.Candidates, 1)
+	assert.Equal(t, KindRailpack, result.Candidates[0].Kind, "what is vendored is no file to build")
 }
 
 func TestScan_NestedComposeNameIncludesDirectory(t *testing.T) {
