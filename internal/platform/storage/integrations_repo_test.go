@@ -216,6 +216,10 @@ func TestIntegrationDeliveriesRepo_RetryDead(t *testing.T) {
 	}
 	assert.Equal(t, map[string]int{"i1": 2, "i2": 1}, failed())
 
+	page, err := store.IntegrationInstalls.ListFailed(ctx, 1)
+	require.NoError(t, err)
+	assert.Equal(t, []integrations.FailedInstall{{ID: "i1", Name: "i1", Failed: 2}}, page)
+
 	retry := func(event string) int {
 		n, err := store.IntegrationDeliveries.RetryDead(ctx, "i1", now.Unix(), eventbus.OutboxEvent{ID: event, Topic: integrations.TopicDeliveriesRetried, Payload: struct{}{}})
 		require.NoError(t, err)
@@ -224,6 +228,9 @@ func TestIntegrationDeliveriesRepo_RetryDead(t *testing.T) {
 	assert.Equal(t, 2, retry("e-1"))
 	assert.Equal(t, 0, retry("e-2"))
 	assert.Equal(t, map[string]int{"i1": 0, "i2": 1}, failed())
+	page, err = store.IntegrationInstalls.ListFailed(ctx, 20)
+	require.NoError(t, err)
+	assert.Equal(t, []integrations.FailedInstall{{ID: "i2", Name: "i2", Failed: 1}}, page)
 	due, err := store.IntegrationDeliveries.Due(ctx, 10, now.Unix(), nil)
 	require.NoError(t, err)
 	got := map[string]int{}

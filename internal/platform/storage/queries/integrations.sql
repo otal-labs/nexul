@@ -16,6 +16,18 @@ FROM integration_installs i
 LEFT JOIN integration_deliveries d ON d.id = (SELECT x.id FROM integration_deliveries x WHERE x.install_id = i.id ORDER BY x.created_at DESC, x.id DESC LIMIT 1)
 ORDER BY i.created_at;
 
+-- name: ListFailedIntegrationInstalls :many
+-- The working integrations with failed deliveries, oldest first by their ids. The page is picked before anything is counted,
+-- so a count reads idx_integration_deliveries_failed for a listed one alone.
+SELECT i.id, i.name, (SELECT COUNT(*) FROM integration_deliveries f WHERE f.install_id = i.id AND f.status = 'dead' AND substr(f.last_error, 1, 9) <> 'not sent:') AS failed
+FROM (
+    SELECT w.id, w.name FROM integration_installs w
+    WHERE w.revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = w.created_by AND u.account_status <> 'active')
+      AND EXISTS (SELECT 1 FROM integration_deliveries d WHERE d.install_id = w.id AND d.status = 'dead' AND substr(d.last_error, 1, 9) <> 'not sent:')
+    ORDER BY w.id LIMIT sqlc.arg(max_rows)
+) i
+ORDER BY i.id;
+
 -- name: SetIntegrationInstallScopes :execrows
 UPDATE integration_installs SET scopes = ? WHERE id = ? AND revoked_at IS NULL;
 

@@ -33,43 +33,27 @@ type deadLetterReplayIn struct {
 
 // IntegrationDeliveries is the slice of the integrations use-cases the dead letter tools call.
 type IntegrationDeliveries interface {
-	ListInstalls(ctx context.Context, actorID string) ([]*integrations.Install, error)
+	FailedInstalls(ctx context.Context, actorID string) ([]integrations.FailedInstall, error)
 	RetryFailed(ctx context.Context, actorID, installID string) (int, error)
-}
-
-// failedIntegration is an integration whose service did not take some of what it was sent.
-type failedIntegration struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Failed int    `json:"failed"`
 }
 
 // deadLetterPage is a page of failed events, with the integrations that have failed deliveries.
 type deadLetterPage struct {
 	mcptool.Page[deadletter.Entry]
-	Integrations []failedIntegration `json:"integrations,omitempty"`
+	Integrations []integrations.FailedInstall `json:"integrations,omitempty"`
 }
 
 // failedIntegrations are the working integrations with failed deliveries; none for a caller who may not read integrations.
-func failedIntegrations(ctx context.Context, d IntegrationDeliveries) ([]failedIntegration, error) {
+func failedIntegrations(ctx context.Context, d IntegrationDeliveries) ([]integrations.FailedInstall, error) {
 	if d == nil {
 		return nil, nil
 	}
 	actor, _ := identity.ActorFromCtx(ctx)
-	installs, err := d.ListInstalls(ctx, actor.ID)
+	failed, err := d.FailedInstalls(ctx, actor.ID)
 	if errors.Is(err, apperrs.ErrForbidden) {
 		return nil, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	var out []failedIntegration
-	for _, i := range installs {
-		if i.FailedDeliveries > 0 && i.RevokedAt == nil && !i.InstallerInactive {
-			out = append(out, failedIntegration{ID: i.ID, Name: i.Name, Failed: i.FailedDeliveries})
-		}
-	}
-	return out, nil
+	return failed, err
 }
 
 // deadLetterTools read and replay every domain's failed events. No tool deletes them: that is the Owner's own act.

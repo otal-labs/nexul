@@ -115,6 +115,48 @@ func (q *Queries) GetIntegrationTokenByHash(ctx context.Context, tokenHash strin
 	return i, err
 }
 
+const listFailedIntegrationInstalls = `-- name: ListFailedIntegrationInstalls :many
+SELECT i.id, i.name, (SELECT COUNT(*) FROM integration_deliveries f WHERE f.install_id = i.id AND f.status = 'dead' AND substr(f.last_error, 1, 9) <> 'not sent:') AS failed
+FROM (
+    SELECT w.id, w.name FROM integration_installs w
+    WHERE w.revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = w.created_by AND u.account_status <> 'active')
+      AND EXISTS (SELECT 1 FROM integration_deliveries d WHERE d.install_id = w.id AND d.status = 'dead' AND substr(d.last_error, 1, 9) <> 'not sent:')
+    ORDER BY w.id LIMIT ?1
+) i
+ORDER BY i.id
+`
+
+type ListFailedIntegrationInstallsRow struct {
+	ID     string
+	Name   string
+	Failed int64
+}
+
+// The working integrations with failed deliveries, oldest first by their ids. The page is picked before anything is counted,
+// so a count reads idx_integration_deliveries_failed for a listed one alone.
+func (q *Queries) ListFailedIntegrationInstalls(ctx context.Context, maxRows int64) ([]ListFailedIntegrationInstallsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listFailedIntegrationInstalls, maxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFailedIntegrationInstallsRow
+	for rows.Next() {
+		var i ListFailedIntegrationInstallsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Failed); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listIntegrationInstalls = `-- name: ListIntegrationInstalls :many
 SELECT i.id, i.name, i.trust_tier, i.webhook_url, i.webhook_secret, i.scopes, i.created_by, i.created_at, i.revoked_at, EXISTS (SELECT 1 FROM users u WHERE u.id = i.created_by AND u.account_status <> 'active') AS installer_inactive,
     CAST((SELECT json_group_array(topic) FROM (SELECT s.topic FROM integration_subscriptions s WHERE s.install_id = i.id ORDER BY s.topic)) AS TEXT) AS topics,

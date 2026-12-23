@@ -38,6 +38,13 @@ type Install struct {
 	FailedDeliveries int `json:"failed_deliveries,omitempty"`
 }
 
+// FailedInstall is a working install whose service did not take some of what it was sent, and how much RetryFailed sends again.
+type FailedInstall struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Failed int    `json:"failed"`
+}
+
 // UnheardTopic is an event an install is subscribed to and not sent, and the scope it lacks for it.
 type UnheardTopic struct {
 	Topic string `json:"topic"`

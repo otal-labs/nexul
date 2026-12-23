@@ -92,6 +92,18 @@ func (r *IntegrationInstallsRepo) List(ctx context.Context) ([]*integrations.Ins
 	return out, nil
 }
 
+func (r *IntegrationInstallsRepo) ListFailed(ctx context.Context, limit int) ([]integrations.FailedInstall, error) {
+	rows, err := r.q.ListFailedIntegrationInstalls(ctx, int64(limit))
+	if err != nil {
+		return nil, fmt.Errorf("list installs with failed deliveries: %w", err)
+	}
+	out := make([]integrations.FailedInstall, len(rows))
+	for i, row := range rows {
+		out[i] = integrations.FailedInstall{ID: row.ID, Name: row.Name, Failed: int(row.Failed)}
+	}
+	return out, nil
+}
+
 func (r *IntegrationInstallsRepo) SetScopes(ctx context.Context, id string, scopes []integrations.Scope, evt eventbus.OutboxEvent) error {
 	raw, err := json.Marshal(scopes)
 	if err != nil {

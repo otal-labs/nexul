@@ -13,6 +13,8 @@ type InstallStore interface {
 	Create(ctx context.Context, install *Install, tokens ...*IntegrationToken) error
 	GetByID(ctx context.Context, id string) (*Install, error)
 	List(ctx context.Context) ([]*Install, error)
+	// ListFailed returns at most limit working installs with failed deliveries.
+	ListFailed(ctx context.Context, limit int) ([]FailedInstall, error)
 	// SetScopes replaces what a working install holds, writing evt with it; a revoked one is ErrNotFound.
 	SetScopes(ctx context.Context, id string, scopes []Scope, evt eventbus.OutboxEvent) error
 	Revoke(ctx context.Context, id string) error

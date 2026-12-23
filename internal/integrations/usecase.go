@@ -145,6 +145,17 @@ func (s *Service) ListInstalls(ctx context.Context, actorID string) ([]*Install,
 	return installs, nil
 }
 
+// maxFailedInstalls bounds one answer of FailedInstalls; one that is retried makes room for the next.
+const maxFailedInstalls = 20
+
+// FailedInstalls returns the working installs RetryFailed has something to send for (integrations:read).
+func (s *Service) FailedInstalls(ctx context.Context, actorID string) ([]FailedInstall, error) {
+	if err := s.require(ctx, actorID, permissions.IntegrationsRead); err != nil {
+		return nil, err
+	}
+	return s.cfg.Installs.ListFailed(ctx, maxFailedInstalls)
+}
+
 // GetInstall returns one install by id (integrations:read).
 func (s *Service) GetInstall(ctx context.Context, actorID, id string) (*Install, error) {
 	if err := s.require(ctx, actorID, permissions.IntegrationsRead); err != nil {

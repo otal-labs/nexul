@@ -80,6 +80,10 @@ func (f *fakeInstallStore) List(ctx context.Context) ([]*Install, error) {
 	return out, nil
 }
 
+func (f *fakeInstallStore) ListFailed(context.Context, int) ([]FailedInstall, error) {
+	return nil, errors.New("the failed installs are tested over real storage")
+}
+
 func (f *fakeInstallStore) SetScopes(_ context.Context, id string, scopes []Scope, evt eventbus.OutboxEvent) error {
 	f.d.mu.Lock()
 	defer f.d.mu.Unlock()
