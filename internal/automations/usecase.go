@@ -17,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // tokenPrefix marks a scoped automation token so the gateway can tell token kinds apart.
@@ -37,6 +38,8 @@ type Service struct {
 	pool SecretsProvider
 	// dryRuns holds the tokens of the dry runs going on; nil until NewDryRunService wires it.
 	dryRuns *dryRunJobs
+	// changing has changes to one automation made one after the other: each saves it whole, its token included.
+	changing turns.Turns
 }
 
 // NewService wires the automations use-cases over the given repo and permission gate.
@@ -271,6 +274,7 @@ func (s *Service) withHealth(ctx context.Context, list []Automation) error {
 
 // SetEnabled toggles an automation; disabled means no event delivery, no worker, and a refused token.
 func (s *Service) SetEnabled(ctx context.Context, actorID, id string, enabled bool) (*Automation, error) {
+	defer s.changing.Take(id)()
 	a, err := s.getChecked(ctx, actorID, id, permissions.AutomationsWrite)
 	if err != nil {
 		return nil, err
@@ -303,6 +307,7 @@ func (s *Service) SetEnabled(ctx context.Context, actorID, id string, enabled bo
 // live connection drops, so the new host's worker takes over. A host takes Deploy to on its machine beside
 // automations:write here, and one on a machine the actor can't see is not found.
 func (s *Service) SetHost(ctx context.Context, actorID, id, hostID string) (*Automation, error) {
+	defer s.changing.Take(id)()
 	a, err := s.getChecked(ctx, actorID, id, permissions.AutomationsWrite)
 	if err != nil {
 		return nil, err
@@ -363,6 +368,7 @@ func (s *Service) UpdateConfigValues(ctx context.Context, actorID, id string, va
 	if !json.Valid(values) {
 		return nil, fmt.Errorf("%w: config values must be valid JSON", apperrs.ErrInvalid)
 	}
+	defer s.changing.Take(id)()
 	a, err := s.getChecked(ctx, actorID, id, permissions.AutomationsWrite)
 	if err != nil {
 		return nil, err
@@ -394,6 +400,7 @@ func (s *Service) Delete(ctx context.Context, actorID, id string) error {
 
 // MintToken rotates a token; the previous hash is overwritten, not kept, so it stops authenticating immediately.
 func (s *Service) MintToken(ctx context.Context, actorID, id string) (*Automation, string, error) {
+	defer s.changing.Take(id)()
 	a, err := s.getChecked(ctx, actorID, id, permissions.AutomationsWrite)
 	if err != nil {
 		return nil, "", err
@@ -416,6 +423,7 @@ func (s *Service) MintToken(ctx context.Context, actorID, id string) (*Automatio
 
 // RevokeToken invalidates an automation's current token immediately; minting a new one restores it.
 func (s *Service) RevokeToken(ctx context.Context, actorID, id string) (*Automation, error) {
+	defer s.changing.Take(id)()
 	a, err := s.getChecked(ctx, actorID, id, permissions.AutomationsWrite)
 	if err != nil {
 		return nil, err
@@ -435,6 +443,7 @@ func (s *Service) RevokeToken(ctx context.Context, actorID, id string) (*Automat
 
 // SyncFromCode overwrites the code-declared surface at dial-in; ungated since the caller already is the automation.
 func (s *Service) SyncFromCode(ctx context.Context, id, name, description string, subscriptions []string, configSchema json.RawMessage) (*Automation, error) {
+	defer s.changing.Take(id)()
 	a, err := getByID(ctx, s.repo, id)
 	if err != nil {
 		return nil, err

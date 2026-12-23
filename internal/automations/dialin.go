@@ -234,10 +234,10 @@ func (h *DialinHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conn.SetReadLimit(h.cfg.ReadLimit)
-	h.handleConn(r.Context(), automation.ID, conn)
+	h.handleConn(r.Context(), automation.ID, token, conn)
 }
 
-func (h *DialinHandler) handleConn(ctx context.Context, automationID string, ws *websocket.Conn) {
+func (h *DialinHandler) handleConn(ctx context.Context, automationID, token string, ws *websocket.Conn) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	c := &automationConn{id: automationID, ws: ws, gone: make(chan struct{})}
@@ -257,6 +257,13 @@ func (h *DialinHandler) handleConn(ctx context.Context, automationID string, ws 
 		close(c.gone)
 	}()
 	defer h.removeConn(c)
+
+	// A token revoked or replaced since it was checked found no connection to drop.
+	if _, err := h.svc.AuthenticateDialin(ctx, token); err != nil {
+		h.log.Info("automation token ended while it connected", "automation_id", automationID, "error", err)
+		_ = ws.Close(websocket.StatusPolicyViolation, "token no longer valid") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
+		return
+	}
 
 	h.log.Info("automation connected", "automation_id", automationID)
 
