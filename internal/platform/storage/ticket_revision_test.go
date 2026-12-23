@@ -13,6 +13,7 @@ import (
 // unrevised are the writes to a ticket's row that are no change a save could lose (ADR 0351).
 var unrevised = map[string]string{
 	"MakeRoomAtTicketPosition":  "a neighbour's drop pushes the card down",
+	"ShiftTickets":              "a neighbour's drop moves the card along",
 	"SetTicketFinishedAt":       "stamped from its pull requests",
 	"ClearTicketFinishedAt":     "stamped from its pull requests",
 	"ClaimTicketDeveloperLogin": "the same person, by the id they signed in to",

@@ -219,12 +219,7 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 		s.log.Info("collab: dropped a commit based on state from before a reset", "doc", s.docID, "user", c.id)
 		return
 	}
-	seq, err := s.store.AppendUpdate(ctx, s.docID, c.id, KindSnapshot, m.Update, m.BaseSeq)
-	// The stored snapshot and the increments after it already replay everything, so only the body write is left to do.
-	if errors.Is(err, ErrSnapshotBehind) {
-		s.log.Info("collab: kept the stored snapshot over a commit based below it", "doc", s.docID, "user", c.id)
-		err = nil
-	}
+	seq, err := s.storeSnapshot(ctx, c, m)
 	if err != nil {
 		s.log.Warn("collab: persist snapshot failed", "doc", s.docID, "error", err)
 		return
@@ -263,6 +258,17 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 		}
 		_ = s.send(c, ack) //nolint:errcheck // a committer gone mid-commit rejoins from init
 	}
+}
+
+// storeSnapshot keeps the stored snapshot when m's is based below it: that one and the increments after it already replay
+// everything, so only the body write is left to do.
+func (s *session) storeSnapshot(ctx context.Context, c *client, m ClientMsg) (int64, error) {
+	seq, err := s.store.AppendUpdate(ctx, s.docID, c.id, KindSnapshot, m.Update, m.BaseSeq)
+	if errors.Is(err, ErrSnapshotBehind) {
+		s.log.Info("collab: kept the stored snapshot over a commit based below it", "doc", s.docID, "user", c.id)
+		return seq, nil
+	}
+	return seq, err
 }
 
 // writeBody pushes a converged state into the canonical doc, firing doc.updated per commit, not per keystroke.

@@ -36,11 +36,12 @@ func watchEffects(t *testing.T, db *sql.DB) effects {
 	t.Helper()
 	_, err := db.Exec(`CREATE TABLE effect_log (tbl TEXT NOT NULL, held TEXT NOT NULL, delta INTEGER NOT NULL)`)
 	require.NoError(t, err)
-	// When something was saved, and how many saves a doc or a memory has had, follow each save by design; a time counts
+	// When something was saved, and how many saves a doc, a memory or a ticket has had, follow each save by design; a time counts
 	// only as set or not.
 	rows, err := db.Query(`SELECT m.name, p.name FROM sqlite_master m, pragma_table_info(m.name) p
 WHERE m.type = 'table' AND m.name <> 'effect_log' AND m.name NOT LIKE 'sqlite_%' AND m.name NOT LIKE '%\_fts%' ESCAPE '\'
-  AND NOT (m.name IN ('docs', 'memories') AND p.name IN ('version', 'published_version')) ORDER BY m.name, p.cid`)
+  AND NOT (m.name IN ('docs', 'memories') AND p.name IN ('version', 'published_version'))
+  AND NOT (m.name = 'tickets' AND p.name = 'revision') ORDER BY m.name, p.cid`)
 	require.NoError(t, err)
 	columns := map[string][]string{}
 	for rows.Next() {

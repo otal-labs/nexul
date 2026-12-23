@@ -201,7 +201,7 @@ coverage profile, split into one process per 20 tests. The exception is
 `internal/platform/storage`, whose tests run without `-race` because the
 detector makes the pure-Go SQLite engine about 25 times slower; the
 `server/cmd` integration tests still drive storage under `-race`. Paths
-containing `/cmd/`, `/testutil/`, `/sqlcgen/` or `/t3rpctest/` don't count.
+containing `/cmd/`, `/testutil/`, `/sqlcgen/`, `/t3rpctest/`, `/harnesstest/` or `/outboundtest/` don't count.
 The gate fails below 80% of the remaining statements, each package counted by
 its own tests, and when a single test process takes over 240 seconds. It
 writes `coverage.filtered.out` and `coverage.html`, the same artifacts CI

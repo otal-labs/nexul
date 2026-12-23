@@ -66,7 +66,7 @@ migrated_image() { # builds the migrated test database once for every test binar
 }
 
 # The coverage gate leaves out generated code, test helpers and commands (practices/testing.md section 1).
-EXEMPT='/cmd/|/testutil/|/sqlcgen/|/t3rpctest/'
+EXEMPT='/cmd/|/testutil/|/sqlcgen/|/t3rpctest/|/harnesstest/|/outboundtest/'
 # The storage package skips -race: it instruments the pure-Go SQLite engine (24s becomes ~10min); server/cmd races storage.
 NORACE='^github.com/otal-labs/nexul/internal/platform/storage$'
 # Packages whose few tests are each slow, split into more processes than their test count gives (package=processes).
@@ -241,7 +241,7 @@ stress_unit() { # stress_unit <package dir> <run regex>: one package's touched t
   local dir=$1 flags=(-race -count=8) log
   # server/cmd and storage skip -race as the coverage run does (a -race server/cmd binary takes ~3 GB); server/cmd runs 5.
   case $dir in server/cmd) flags=(-count=5) ;; internal/platform/storage) flags=(-count=8) ;; esac
-  log=$LOG/stress/$(tr '/.' '__' <<<"$dir").log
+  log=$LOG/stress/$(tr '/.' '__' <<<"$dir")-$$.log
   if ! go test "${flags[@]}" -run "$2" "./$dir" >"$log" 2>&1; then
     echo "--- FAIL $dir: a test this change adds or touches failed in one of its repeated runs (${flags[*]}); it is flaky"
     cat "$log"
@@ -262,7 +262,8 @@ stress_go() {
   for dir in $(cut -d' ' -f1 "$LOG/stress/tests" | uniq); do
     names=$(awk -v d="$dir" '$1 == d { print $2 }' "$LOG/stress/tests")
     [ "$(wc -l <<<"$names")" -gt "$STRESS_CAP" ] && echo "$dir: $(wc -l <<<"$names") touched tests, stressing the first $STRESS_CAP" >&2
-    echo "$dir ^($(head -n "$STRESS_CAP" <<<"$names" | paste -sd'|'))\$"
+    # Eight a process: a day's changes at once repeat 40 of a package's tests, which one process can't in its time.
+    head -n "$STRESS_CAP" <<<"$names" | xargs -n 8 | sed "s/ /|/g; s/.*/${dir//\//\\/} ^(&)\$/"
   done >"$LOG/stress/units"
   xargs -P "${CI_GO_PROCS:-$(nproc)}" -L 1 bash -c 'stress_unit "$@"' _ <"$LOG/stress/units"
 }

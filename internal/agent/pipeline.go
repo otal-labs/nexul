@@ -621,7 +621,7 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 	result, err := s.openTurn(setupCtx, turn, threadTitle(conv, thread), prompts, req.Watch)
 	disarm()
 	if err != nil {
-		turn.agentDone = neverWent(req, turn, err)
+		s.agentDone(turn, neverWent(req, turn, err))
 		s.takeBack(ctx, conv, viaUserID, turn, err, ownSession)
 		if setupCtx.Err() != nil && ctx.Err() == nil {
 			err = context.Cause(setupCtx)
@@ -646,7 +646,7 @@ func (s *Service) readTurn(ctx context.Context, conversationID, viaUserID string
 	finalText, handoffs, term := s.drainTurn(ctx, turn, conversationID, viaUserID, updates, obs, window)
 	s.lastRefusals(ctx, turn, obs)
 	// Only an end heard from the harness carries a marker.
-	turn.agentDone = turn.agentDone || term != nil && term.Marker != "" && !term.LeftRunning
+	s.agentDone(turn, turn.agentDone || term != nil && term.Marker != "" && !term.LeftRunning)
 	s.setQueued(ctx, conversationID, turn, false)
 	s.finishTurn(ctx, conversationID, viaUserID, finalText, handoffs, term, obs, turn)
 	if !req.Aside {

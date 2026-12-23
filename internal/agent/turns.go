@@ -50,7 +50,7 @@ type activeTurn struct {
 	abort context.CancelCauseFunc
 	// held is the rules the turn's agent asks about before each call; nil holds it to none.
 	held *pairing.HeldRun
-	// agentDone is that the turn's agent is known to be done, not only that nobody follows it any more.
+	// agentDone is that the turn's agent is known to be done, not only that nobody follows it any more; written under Service.mu.
 	agentDone bool
 	// opened is the thread the turn's prompt went to, "" before it does and once the harness refused it.
 	opened string

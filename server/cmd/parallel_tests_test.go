@@ -15,6 +15,7 @@ import (
 // serialTests change process-wide state, so they run alone: version.Version, PATH, or the memo suite's testMemo.
 var serialTests = map[string]bool{
 	"TestAboutHandler_WithoutAuth_ReturnsOnlyProductAndVersion":     true,
+	"TestContainerTerminal_TakesTheMachinesRightAndTheStacks":       true,
 	"TestInstanceUpgradeGetHandler":                                 true,
 	"TestInstanceUpgradePostHandler":                                true,
 	"TestIntegration_PersonalRunnerPairsT3CodeWithNoHumanInput":     true,

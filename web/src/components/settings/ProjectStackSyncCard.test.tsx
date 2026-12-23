@@ -12,9 +12,11 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const base = "/api/projects/p-1/stack-sync";
 const sync = { project_id: "p-1", owner: "acme", repo: "app", path: "nexul.yml", enabled: true, commit: "", compared_at: "2026-12-01T10:00:00Z", differences: 1, error: "" };
 const change = { kind: "change_stack", stack: "web", machine: "m1", fields: [{ name: "compose_path", now: "hand.yml", file: "compose.yml" }] };
-let plan = { digest: "d-1", repository: "acme/app", path: "nexul.yml", changes: [change], not_in_file: [{ stack: "worker", machine: "m1" }], notes: [], blocked: false };
+const firstPlan = { digest: "d-1", repository: "acme/app", path: "nexul.yml", changes: [change], not_in_file: [{ stack: "worker", machine: "m1" }], notes: [], blocked: false };
+let plan = firstPlan;
 
 beforeEach(() => {
+  plan = firstPlan;
   vi.clearAllMocks();
   vi.mocked(api.get).mockImplementation(async (url) => {
     if (url === base) return { data: { sync } };

@@ -17,7 +17,7 @@ const ownerRoles = `(SELECT r.id, r.name FROM roles r JOIN projects pj ON pj.wor
 var passes = map[deploy.ScorecardRule]string{
 	deploy.RuleOwner: `EXISTS (SELECT 1 FROM stack_ownership o WHERE o.stack_id = s.id
 		AND (o.owner_id <> '' OR o.owner_role_id IN (SELECT id FROM ` + ownerRoles + `)))`,
-	deploy.RuleRunbook: `EXISTS (SELECT 1 FROM stack_runbooks r JOIN docs d ON d.id = r.doc_id WHERE r.stack_id = s.id
+	deploy.RuleRunbook: `EXISTS (SELECT 1 FROM stack_runbooks r CROSS JOIN docs d ON d.id = r.doc_id WHERE r.stack_id = s.id
 		AND d.project_id = s.project_id AND d.archived = 0 AND d.deleted_at IS NULL AND r.doc_id IN (SELECT value FROM json_each(?)))`,
 	deploy.RuleHealthCheck:  `EXISTS (SELECT 1 FROM stack_checks c WHERE c.stack_id = s.id AND c.enabled = 1)`,
 	deploy.RuleCrashTickets: `s.crash_tickets = 1`,
@@ -115,12 +115,15 @@ func (r *StacksRepo) CountPassing(ctx context.Context, f deploy.StackFilter, sco
 	return n, nil
 }
 
+// linkedRunbooks starts from the links: a CROSS JOIN keeps SQLite from reading every doc of the project for each stack.
+const linkedRunbooks = `stack_runbooks rb CROSS JOIN stacks s ON s.id = rb.stack_id CROSS JOIN docs d ON d.id = rb.doc_id`
+
 // ReachedRunbooks is the live runbook docs linked to the stacks f and scope reach, by project; one row a project.
 func (r *StacksRepo) ReachedRunbooks(ctx context.Context, f deploy.StackFilter, scope deploy.DeployScope) (map[string][]string, error) {
 	q := reachedStacks(f, scope)
 	q.where("d.project_id = s.project_id AND d.archived = 0 AND d.deleted_at IS NULL")
 	rows, err := r.db.QueryContext(ctx, `SELECT s.project_id, json_group_array(DISTINCT rb.doc_id)
-		FROM stacks s JOIN stack_runbooks rb ON rb.stack_id = s.id JOIN docs d ON d.id = rb.doc_id`+q.clause()+` GROUP BY s.project_id`, q.args...)
+		FROM `+linkedRunbooks+q.clause()+` GROUP BY s.project_id`, q.args...)
 	if err != nil {
 		return nil, fmt.Errorf("read the runbooks of the stacks in reach: %w", err)
 	}

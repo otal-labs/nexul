@@ -83,7 +83,7 @@ export const ListPaneRow = ({ to, title, muted = false, leading, titleIcon, titl
         className={cn(
           "group relative my-0.5 flex scroll-my-10 gap-2 rounded-md px-3 transition-colors duration-150 ease-standard",
           metaOnTitleLine ? "items-start" : "items-center",
-          snippet === "" && !detail && (dense ? "min-h-8" : "min-h-10"),
+          snippet === "" && !detail && (dense ? "min-h-8" : "min-h-10 pointer-coarse:min-h-11"),
           (snippet !== "" || !!detail) && "min-h-14",
           selected ? currentRowFillClass : "hover:bg-accent",
           drag?.isDragging && "opacity-50",

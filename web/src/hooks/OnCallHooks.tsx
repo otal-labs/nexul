@@ -24,7 +24,7 @@ export const useFetchOnCallShifts = (workspaceId: string, from: string, to: stri
   useQuery({
     queryKey: [getOnCallShiftsKey, workspaceId, from, to],
     queryFn: async () => (await api.get<{ shifts: OnCallShift[] }>(`/api/workspaces/${workspaceId}/on-call`, { params: { from, to } })).data.shifts,
-    enabled: !!workspaceId && onCallWithinReach(new Date(from), Date.now()),
+    enabled: () => !!workspaceId && onCallWithinReach(new Date(from), Date.now()),
   });
 
 // An empty role turns the rotation off.

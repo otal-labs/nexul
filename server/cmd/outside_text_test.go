@@ -186,6 +186,7 @@ var outsideCalls = [][2]string{
 // asks every read-only tool, and holds each answer to mcp.OutsideText: the text is between marker lines, or its field is
 // there with why it is open. A row no planted text reaches is one nothing shows to be right.
 func TestToolAnswers_FenceTheTextOfStrangersAndPrograms(t *testing.T) {
+	t.Parallel()
 	p := costedServer(t)
 	p.g.plant()
 	p.f.svc.deploySvc.SetLogSource(outsideLogs{})
@@ -247,6 +248,7 @@ var fencedElsewhere = map[string]bool{
 }
 
 func TestColumns_NamedLikeAProgramsTextAreKnownToTheFence(t *testing.T) {
+	t.Parallel()
 	p := costedServer(t)
 	for _, tbl := range p.g.tables {
 		for _, c := range tbl.cols {

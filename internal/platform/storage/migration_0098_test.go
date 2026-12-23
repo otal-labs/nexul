@@ -75,7 +75,8 @@ INSERT INTO permission_overwrites (resource_type, resource_id, target, user_id, 
 	assert.Empty(t, override.Allow)
 	assert.Equal(t, permissions.SetOf(permissions.TicketsWrite), override.Deny, "overrides are untouched")
 
-	require.NoError(t, s.WorkspaceMembers.RemoveMember(ctx, "ws-acme", "lena"))
+	_, err = db.Exec(`DELETE FROM workspace_members WHERE workspace_id = 'ws-acme' AND user_id = 'lena'`)
+	require.NoError(t, err)
 	assert.Equal(t, []string{"lena|role-dev"}, rows(`SELECT user_id || '|' || role_id FROM member_roles WHERE user_id = 'lena'`), "roles go with their membership")
 	_, err = db.Exec(`DELETE FROM roles WHERE id = 'role-empty'`)
 	require.NoError(t, err)
