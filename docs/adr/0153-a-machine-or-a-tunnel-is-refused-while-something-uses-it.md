@@ -18,7 +18,8 @@ first. Nothing is removed on the person's behalf.
 - **What goes with a free machine.** Its offline runners, their credentials, its rules, and the enrollment codes still
   waiting to put a runner on it, in one transaction with the `machine.deleted` event. This follows removing a computer,
   which retires its runner: a runner that comes back is refused as removed and uninstalls itself. An offline machine
-  therefore goes in one step.
+  therefore goes in one step. The container removals still waiting for its runner go too: they name containers alone, and
+  the next machine of that name may run something else under them.
 - **Connected runners are users, offline ones are not.** A connected runner is live work on the host, and deleting the
   machine would have to uninstall it from under a job. Removing it first is a deliberate act, and the refusal says so.
 - **The frame is addressed to the people who saw the machine.** A machine's rules go with it, so by the time the frame is

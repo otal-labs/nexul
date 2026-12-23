@@ -155,6 +155,26 @@ func TestMachinesRepo_Rename_CarriesEveryReferenceAlong(t *testing.T) {
 	assert.Equal(t, []string{"api"}, dep.Stacks, "the delete guard asks by the new name")
 }
 
+// A teardown names containers alone, so one that outlived its machine would stop what runs under that name on the next one.
+func TestMachinesRepo_Delete_ForgetsTheTeardownsThatWaitForIt(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	prod := newTestMachine("m-1", "prod")
+	require.NoError(t, s.Machines.Create(t.Context(), prod))
+	require.NoError(t, s.Machines.Create(t.Context(), newTestMachine("m-2", "staging")))
+	for _, machine := range []string{"prod", "staging"} {
+		require.NoError(t, s.Teardowns.Save(t.Context(), machine, teardownFrame("shop", "compose")))
+	}
+	require.NoError(t, s.Machines.Delete(t.Context(), prod, time.Now(), eventbus.OutboxEvent{ID: "ev-1", Topic: runner.TopicMachineDeleted, Payload: runner.MachineDeletedEvent{MachineID: "m-1"}}))
+
+	kept, err := s.Teardowns.List(t.Context(), "prod")
+	require.NoError(t, err)
+	assert.Empty(t, kept)
+	kept, err = s.Teardowns.List(t.Context(), "staging")
+	require.NoError(t, err)
+	assert.Len(t, kept, 1, "another machine's wait on")
+}
+
 func TestMachinesRepo_Touch_UpdatesLastSeenAndReportedHostname(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

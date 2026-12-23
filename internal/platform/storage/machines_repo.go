@@ -165,6 +165,10 @@ func (r *MachinesRepo) Delete(ctx context.Context, m *runner.Machine, at time.Ti
 		if err := q.DeleteMachineEnrollments(ctx, m.Name); err != nil {
 			return fmt.Errorf("delete enrollment codes for machine %s: %w", m.Name, err)
 		}
+		// Kept, they would remove what runs under those names on the next machine called so.
+		if err := q.DeleteMachineTeardowns(ctx, m.Name); err != nil {
+			return fmt.Errorf("delete the stack teardowns waiting for machine %s: %w", m.Name, err)
+		}
 		return insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload)
 	})
 }
