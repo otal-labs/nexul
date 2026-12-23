@@ -45,6 +45,9 @@ type DeliveryStore interface {
 	// MarkFailed and MarkDead keep why, which the Owner reads on the integration's deliveries.
 	MarkFailed(ctx context.Context, id string, attempts int, nextAttemptAt int64, why string) error
 	MarkDead(ctx context.Context, id string, why string) error
+	// RetryDead makes an install's failed deliveries due at now with a fresh budget of attempts, but none that was refused,
+	// and records evt when there was one; it says how many.
+	RetryDead(ctx context.Context, installID string, now int64, evt eventbus.OutboxEvent) (int, error)
 	ListByInstall(ctx context.Context, installID string) ([]*Delivery, error)
 }
 

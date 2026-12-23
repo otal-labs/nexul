@@ -353,6 +353,28 @@ func (s *Service) ListDeliveries(ctx context.Context, actorID, installID string)
 	return deliveries, nil
 }
 
+// RetryFailed puts an install's failed deliveries in line again and says how many; Release still decides on each as it is
+// sent, so one its installer may no longer read stays here. An install that is off gets none.
+func (s *Service) RetryFailed(ctx context.Context, actorID, installID string) (int, error) {
+	if err := s.require(ctx, actorID, permissions.IntegrationsWrite); err != nil {
+		return 0, err
+	}
+	install, err := s.cfg.Installs.GetByID(ctx, strings.TrimSpace(installID))
+	if err != nil {
+		return 0, fmt.Errorf("get install %s: %w", installID, err)
+	}
+	if refused := install.refusal(); refused != "" {
+		return 0, fmt.Errorf("%w: %s", apperrs.ErrInvalid, refused)
+	}
+	n, err := s.cfg.Deliveries.RetryDead(ctx, install.ID, s.cfg.Now().Unix(), eventbus.OutboxEvent{
+		ID: ids.New(), Topic: TopicDeliveriesRetried, Payload: DeliveriesRetriedEvent{InstallID: install.ID, ActorID: actorID},
+	})
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
 // Catalog returns every published schema version, newest first per topic.
 func (s *Service) Catalog(ctx context.Context) ([]SchemaEntry, error) {
 	entries, err := s.cfg.Schemas.Catalog(ctx)

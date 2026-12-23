@@ -116,6 +116,21 @@ describe("IntegrationsSection", () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/api/integrations/i-1", { scopes: ["tickets:read", "events:read"] }));
   });
 
+  it("sends the failed deliveries again, and offers it only while there are some and the integration is on", async () => {
+    answers([{ ...relay, failed_deliveries: 3 }, { ...relay, id: "i-2", name: "Stopped relay", failed_deliveries: 1, installer_inactive: true }]);
+    const user = userEvent.setup();
+    renderSection();
+    expect(await screen.findByText(/3 failed/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Actions for Stopped relay" }));
+    expect(screen.queryByText("Retry failed")).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Actions for Status relay" }));
+    answers([relay]);
+    await user.click(screen.getByText("Retry failed"));
+    expect(api.post).toHaveBeenCalledWith("/api/integrations/i-1/deliveries/retry");
+    await waitFor(() => expect(screen.queryByText(/3 failed/)).not.toBeInTheDocument());
+  });
+
   it("removes one only once it is confirmed", async () => {
     answers([{ ...relay, installer_inactive: true }]);
     const user = userEvent.setup();

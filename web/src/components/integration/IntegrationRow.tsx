@@ -5,7 +5,7 @@ import { IntegrationPermissionsDialog } from "@/components/integration/Integrati
 import { RowActionsMenu } from "@/components/settings/RowActionsMenu";
 import { ColorDot, SettingsListRow } from "@/components/settings/SettingsListRow";
 import { statusDotFor, type SettingsStatusTone } from "@/components/settings/SettingsStatus";
-import { useRemoveIntegration } from "@/hooks/IntegrationHooks";
+import { useRemoveIntegration, useRetryIntegrationDeliveries } from "@/hooks/IntegrationHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import type { Integration, IntegrationDeliveryStatus } from "@/models/Integration";
 import { formatRelativeTime } from "@/utils/TimeUtility";
@@ -25,11 +25,12 @@ const dot = ({ installer_inactive: stopped, last_delivery: last, unheard }: Inte
   return statusDotFor(last ? DELIVERY[last.status].tone : "muted");
 };
 
-const meta = ({ webhook_url: url, topics = [], unheard = [], installer_inactive: stopped }: Integration) => {
+const meta = ({ webhook_url: url, topics = [], unheard = [], installer_inactive: stopped, failed_deliveries: failed = 0 }: Integration) => {
   if (stopped) return "Stopped: the account that added it isn't active";
   if (!url) return "no webhook, token only";
   const lost = unheard.length > 0 ? ` · ${unheard.length} not sent` : "";
-  return `${new URL(url).host} · ${topics.length} ${topics.length === 1 ? "event" : "events"}${lost}`;
+  const undelivered = failed > 0 ? ` · ${failed} failed` : "";
+  return `${new URL(url).host} · ${topics.length} ${topics.length === 1 ? "event" : "events"}${lost}${undelivered}`;
 };
 
 export const IntegrationRow = ({ integration }: { integration: Integration }) => {
@@ -37,6 +38,8 @@ export const IntegrationRow = ({ integration }: { integration: Integration }) =>
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const { open: confirm } = useConfirmationDialog();
   const remove = useRemoveIntegration();
+  const retry = useRetryIntegrationDeliveries(integration.id);
+  const failed = integration.installer_inactive ? 0 : (integration.failed_deliveries ?? 0);
 
   const onRemove = async () => {
     const ok = await confirm({
@@ -65,6 +68,9 @@ export const IntegrationRow = ({ integration }: { integration: Integration }) =>
             actions={[
               { label: "Events", permission: "integrations:write", verb: "change an integration's events", disabled: !integration.webhook_url, hint: integration.webhook_url ? undefined : "It has no webhook URL", onSelect: () => setEventsOpen(true) },
               { label: "Permissions", permission: "integrations:write", verb: "change what an integration may do", onSelect: () => setPermissionsOpen(true) },
+              ...(failed > 0
+                ? [{ label: "Retry failed", permission: "integrations:write" as const, verb: "retry failed deliveries", disabled: retry.isPending, hint: `Sends ${failed} ${failed === 1 ? "delivery" : "deliveries"} again`, onSelect: () => retry.mutate() }]
+                : []),
               { label: "Remove", destructive: true, permission: "integrations:delete", verb: "remove integrations", onSelect: () => void onRemove() },
             ]}
           />

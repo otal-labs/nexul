@@ -303,6 +303,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		Pairing:            svc.pairingSvc,
 		DeadLetter:         store.DeadLetters,
 		DeadLetterReads:    payloadReader(svc, store),
+		Deliveries:         svc.integrationsSvc,
 		Publisher:          bus,
 		Logger:             logger,
 		InstanceURL:        dnsSettingsAdapter{store.Settings}.GetInstanceURL,
@@ -840,6 +841,7 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("GET", "/api/integrations/{id}/subscriptions", "List subscriptions", "integrations")
 	spec.Register("DELETE", "/api/integrations/{id}/subscriptions/{topic}", "Unsubscribe from a topic", "integrations")
 	spec.Register("GET", "/api/integrations/{id}/deliveries", "List webhook deliveries", "integrations")
+	spec.Register("POST", "/api/integrations/{id}/deliveries/retry", "Send its failed deliveries again", "integrations")
 	spec.Register("GET", "/api/events/catalog", "Published event-schema catalog", "events")
 	spec.Register("GET", "/api/templates", "List every instance template, the code default where none was edited; any signed-in member", "templates")
 	spec.Register("GET", "/api/templates/{kind}", "Get one template; ?key= names a play or ticket type, ?scope= with workspace_id or project_id reads it below the instance", "templates")

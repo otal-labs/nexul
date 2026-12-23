@@ -182,6 +182,48 @@ func TestIntegration_ItsWebhook_StopsWithItsInstaller(t *testing.T) {
 	assert.Contains(t, why, "not active")
 }
 
+// TestIntegration_RetryFailed_SendsWhatItsInstallerMayStillRead: over MCP, carol's failed deliveries go out again but for the
+// one in a project she has left since; without integrations:write, or once her account is off, none does.
+func TestIntegration_RetryFailed_SendsWhatItsInstallerMayStillRead(t *testing.T) {
+	t.Parallel()
+	c, hidden, open := newHookCast(t)
+	rule := func(project, state string) {
+		callTool(t, c.h, c.owner, "permission_overwrite_update", `{"resource_type":"project","resource_ids":["`+project+`"],"role_ids":["role-everything"],"actions":["projects:open"],"state":"`+state+`"}`)
+	}
+	rule(hidden, "allow")
+	carols := newHook(t)
+	id := install(t, c, "u-carol", carols, "ticket.created")
+	for project, title := range map[string]string{hidden: "Globex ticket", open: "Checkout ticket"} {
+		toolJSON(t, c.h, c.owner, "ticket_create", `{"project_id":"`+project+`","title":"`+title+`"}`)
+	}
+	c.settle(t)
+	require.Contains(t, carols.all(), "Globex ticket")
+	_, err := c.db.Exec(`UPDATE integration_deliveries SET status = 'dead', attempts = 8, last_error = 'webhook returned 500'`)
+	require.NoError(t, err)
+	rule(hidden, "fallback")
+	carols.mu.Lock()
+	carols.sent = nil
+	carols.mu.Unlock()
+
+	failed := toolJSON(t, c.h, c.owner, "dead_letter_list", `{}`)["integrations"]
+	assert.Equal(t, []any{map[string]any{"id": id, "name": "Relay", "failed": 2.0}}, failed)
+	assert.Equal(t, http.StatusForbidden, callAPI(t, c.h, http.MethodPost, "/api/integrations/"+id+"/deliveries/retry", c.alice, "").Code)
+	assert.Equal(t, 2.0, toolJSON(t, c.h, c.owner, "dead_letter_replay", `{"integration_id":"`+id+`"}`)["queued"])
+	c.settle(t)
+	assert.Contains(t, carols.all(), "Checkout ticket")
+	assert.NotContains(t, carols.all(), "Globex")
+	assert.Nil(t, toolJSON(t, c.h, c.owner, "dead_letter_list", `{}`)["integrations"], "the refused one failed no more")
+
+	require.NoError(t, c.svc.authSvc.DisableAccount(as("u-bob"), "u-bob", "u-carol"))
+	_, err = c.db.Exec(`UPDATE integration_deliveries SET status = 'dead', last_error = 'webhook returned 500'`)
+	require.NoError(t, err)
+	rec := callAPI(t, c.h, http.MethodPost, "/api/integrations/"+id+"/deliveries/retry", c.owner, "")
+	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	var dead int
+	require.NoError(t, c.db.QueryRow(`SELECT COUNT(*) FROM integration_deliveries WHERE status = 'dead'`).Scan(&dead))
+	assert.Equal(t, 2, dead, "nothing is queued while it is off")
+}
+
 // TestIntegration_DeliveriesQueuedBefore_AreDecidedOnAsTheyAreSent: what was queued for carol when nobody asked goes out
 // only where she may read it, a deleted thing by the readers its stored event names.
 func TestIntegration_DeliveriesQueuedBefore_AreDecidedOnAsTheyAreSent(t *testing.T) {

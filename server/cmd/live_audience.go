@@ -294,6 +294,7 @@ var liveRules = map[string]liveRule{
 	plays.TopicPipelineChanged:           pipelineFrame,
 	automations.TopicChanged:             automationFrame,
 	integrations.TopicPermissionsChanged: anywhere(permissions.IntegrationsRead),
+	integrations.TopicDeliveriesRetried:  anywhere(permissions.IntegrationsRead),
 	automations.TopicEventSkipped:        skippedEventFrame,
 	deadletter.TopicChanged:              anywhere(permissions.InstanceRead),
 	plays.TopicPipelineRunUpdated:        pipelineRunFrame,

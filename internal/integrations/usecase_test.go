@@ -272,6 +272,10 @@ func (f *fakeDeliveryStore) MarkDead(ctx context.Context, id string, why string)
 	return nil
 }
 
+func (f *fakeDeliveryStore) RetryDead(context.Context, string, int64, eventbus.OutboxEvent) (int, error) {
+	return 0, errors.New("the retry is tested over real storage")
+}
+
 func (f *fakeDeliveryStore) ListByInstall(ctx context.Context, installID string) ([]*Delivery, error) {
 	f.d.mu.Lock()
 	defer f.d.mu.Unlock()

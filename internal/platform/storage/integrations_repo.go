@@ -78,7 +78,7 @@ func (r *IntegrationInstallsRepo) List(ctx context.Context) ([]*integrations.Ins
 		if err != nil {
 			return nil, fmt.Errorf("scan install: %w", err)
 		}
-		install.InstallerInactive = row.InstallerInactive
+		install.InstallerInactive, install.FailedDeliveries = row.InstallerInactive, int(row.Failed)
 		if err := json.Unmarshal([]byte(row.Topics), &install.Topics); err != nil {
 			return nil, fmt.Errorf("decode topics of install %s: %w", install.ID, err)
 		}

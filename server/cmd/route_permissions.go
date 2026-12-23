@@ -284,6 +284,7 @@ var routePermissions = map[string][]string{
 	"POST /api/integrations":                              {"integrations:write"},
 	"PATCH /api/integrations/{id}":                        {"integrations:write"},
 	"DELETE /api/integrations/{id}":                       {"integrations:delete"},
+	"POST /api/integrations/{id}/deliveries/retry":        {"integrations:write"},
 	"POST /api/integrations/{id}/subscriptions":           {"integrations:write"},
 	"DELETE /api/integrations/{id}/subscriptions/{topic}": {"integrations:write"},
 

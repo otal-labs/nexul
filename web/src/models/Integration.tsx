@@ -16,6 +16,8 @@ export interface Integration {
   // Those of its events its permissions don't cover, so it isn't sent them, with the permission each takes.
   unheard?: { topic: string; needs: string }[];
   last_delivery?: { topic: string; status: IntegrationDeliveryStatus; created_at: string; last_error?: string };
+  // How many it was sent and never took, which can be sent again.
+  failed_deliveries?: number;
 }
 
 // The token and the signing secret come with the answer that makes the integration, and never again.

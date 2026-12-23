@@ -7,9 +7,10 @@ SELECT sqlc.embed(integration_installs), EXISTS (SELECT 1 FROM users u WHERE u.i
 FROM integration_installs WHERE integration_installs.id = ?;
 
 -- name: ListIntegrationInstalls :many
--- Each with the topics it hears and its newest delivery, in one statement however many there are.
+-- Each with the topics it hears, how many deliveries failed for good and its newest one, in one statement however many there are.
 SELECT sqlc.embed(i), EXISTS (SELECT 1 FROM users u WHERE u.id = i.created_by AND u.account_status <> 'active') AS installer_inactive,
     CAST((SELECT json_group_array(topic) FROM (SELECT s.topic FROM integration_subscriptions s WHERE s.install_id = i.id ORDER BY s.topic)) AS TEXT) AS topics,
+    (SELECT COUNT(*) FROM integration_deliveries f WHERE f.install_id = i.id AND f.status = 'dead' AND substr(f.last_error, 1, 9) <> 'not sent:') AS failed,
     d.topic AS last_topic, d.status AS last_status, d.created_at AS last_at, d.last_error
 FROM integration_installs i
 LEFT JOIN integration_deliveries d ON d.id = (SELECT x.id FROM integration_deliveries x WHERE x.install_id = i.id ORDER BY x.created_at DESC, x.id DESC LIMIT 1)
