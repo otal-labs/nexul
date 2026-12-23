@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -65,7 +66,11 @@ func RequireHeld(grant, held Set) error {
 type NotHeldError struct{ Missing Set }
 
 func (e NotHeldError) Error() string {
-	return fmt.Sprintf("%s: you can only grant permissions you hold yourself; you lack %s", apperrs.ErrForbidden, e.Missing)
+	msg := fmt.Sprintf("%s: you can only grant permissions you hold yourself; you lack %s", apperrs.ErrForbidden, e.Missing)
+	if !slices.ContainsFunc(e.Missing, func(a Action) bool { return slices.Contains(MachineActions, a) }) {
+		return msg
+	}
+	return msg + "; a machine's permission is yours to give only while no machine denies it to you, one you can't see included"
 }
 
 func (e NotHeldError) Unwrap() error { return apperrs.ErrForbidden }

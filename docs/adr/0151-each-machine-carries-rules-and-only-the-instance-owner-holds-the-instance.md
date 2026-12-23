@@ -45,3 +45,12 @@ which makes creating a workspace an instance takeover.
 
 Amended 2026-11-25 by ADR 0209: Run commands (`machines:shell`) joins See, Deploy to, Manage and Delete as a machine's
 fifth action, for the shell jobs a machine's runners run; no role gains it on upgrade.
+
+Amended 2026-12-23: what someone may give is what they hold on every instance area listing the action, and a machine's
+action only while no machine denies them it, or See. Before, holding it on one was enough, so someone denied Deploy to by
+name could give their own role to a second account and hold it there. A machine they can't see for want of a rule counts
+for nothing; one that denies them counts though they can't see it, and the refusal says so without naming it. It applies
+wherever ADR 0088's rule does: giving, taking, creating or changing a role, an invitation, and viewing as someone. It is
+wider than the Deny itself: a person denied an action on one machine gives no role carrying it, one that never reaches
+that machine included. Rejected: comparing only on the machines each role reaches, since the person given the role may
+reach others through another role.
