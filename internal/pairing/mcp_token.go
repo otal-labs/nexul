@@ -43,12 +43,12 @@ var errMintOnOwnDevice = fmt.Errorf("%w: only the computer's person mints its MC
 // MintMCPToken mints the caller's computer its "Nexul MCP on <computer>" token, replacing the one it had.
 func (s *Service) MintMCPToken(own identity.OwnDevice, userID, computerID string) (*MintedMCPToken, error) {
 	ctx := own.Context()
+	s.tokenMu.Lock()
+	defer s.tokenMu.Unlock()
 	computer, tokens, err := s.tokenComputer(ctx, userID, computerID)
 	if err != nil {
 		return nil, err
 	}
-	s.tokenMu.Lock()
-	defer s.tokenMu.Unlock()
 	raw, token, err := s.mintAndKeep(ctx, tokens, *computer)
 	if err != nil {
 		return nil, err

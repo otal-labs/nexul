@@ -78,6 +78,12 @@ func (s *Service) DeleteComputer(ctx context.Context, userID, id string) error {
 		}
 		evts = append(evts, tunnelEvent(TopicTunnelRemoved, *computer))
 	}
+	// A setup may have minted a token since: with the lock held none can before the computer is gone.
+	s.tokenMu.Lock()
+	defer s.tokenMu.Unlock()
+	if err := s.revokeMCPToken(ctx, *computer); err != nil {
+		return err
+	}
 	if err := s.repo.DeleteComputer(ctx, userID, computer.ID, evts...); err != nil {
 		return fmt.Errorf("delete computer %s: %w", computer.ID, err)
 	}

@@ -1242,3 +1242,42 @@ func TestStopSetupProvider_WhileItsSessionOpens_StopsTheAgentItMayHaveStarted(t 
 	assert.NotEmpty(t, prompt.TurnID)
 	assert.Equal(t, []string{"th-1", prompt.TurnID}, []string{got.SessionID, got.TurnID})
 }
+
+// Two providers' first setups pressed at once each read the computer before either had a token: the second must take the
+// first one's, or it revokes the token the first provider was just given.
+func TestStartSetup_TwoProvidersPressedAtOnce_ShareOneToken(t *testing.T) {
+	t.Parallel()
+	f := newSetupFixture(t)
+	list := f.exch.ListProvidersFn
+	var both sync.WaitGroup
+	both.Add(2)
+	f.exch.ListProvidersFn = func(ctx context.Context, session harness.Session) ([]harness.Provider, error) {
+		both.Done()
+		both.Wait()
+		return list(ctx, session)
+	}
+	var presses sync.WaitGroup
+	for _, provider := range []string{"codex-main", "claude"} {
+		presses.Go(func() {
+			_, err := f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, nil, nil, "", []string{provider})
+			assert.NoError(t, err)
+		})
+	}
+	presses.Wait()
+	f.svc.setupRuns.Wait()
+	assert.Empty(t, f.tokens.revoked, "neither press ends the token the other one writes")
+}
+
+// A setup that was going on while its computer was removed must not leave a token of a computer that is gone.
+func TestDeleteComputer_WhileSetupMints_LeavesNoToken(t *testing.T) {
+	t.Parallel()
+	f := newSetupFixture(t)
+	list := f.exch.ListProvidersFn
+	f.exch.ListProvidersFn = func(ctx context.Context, session harness.Session) ([]harness.Provider, error) {
+		assert.NoError(t, f.svc.DeleteComputer(ctx, "u1", f.computer.ID))
+		return list(ctx, session)
+	}
+	_, err := f.svc.StartSetup(onDevice(t), "u1", f.computer.ID, nil, nil, "", nil)
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	assert.Empty(t, f.tokens.active)
+}
