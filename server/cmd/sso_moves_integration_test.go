@@ -29,15 +29,15 @@ func TestSSOMoves_AnswerHoldersOfMoveSignInsThroughTheRouter(t *testing.T) {
 	now := time.Now()
 	require.NoError(t, store.Roles.Create(ctx, &roles.Role{ID: "role-mover", WorkspaceID: "workspace-default", Name: "Mover", Permissions: permissions.SetOf(permissions.SignInsMove), CreatedAt: now, UpdatedAt: now}))
 	require.NoError(t, store.Roles.Create(ctx, &roles.Role{ID: "role-admin", WorkspaceID: "workspace-default", Name: "Admin", Permissions: permissions.SetOf(permissions.InstanceRead, permissions.InstanceWrite), CreatedAt: now, UpdatedAt: now}))
-	token := func(user, role string) string {
+	session := func(user, role string) string {
 		_, _, err := store.Users.UpsertUser(ctx, &auth.Identity{UserID: user, Provider: auth.ProviderGitHub, ProviderUserID: user, Login: user[2:]})
 		require.NoError(t, err)
 		require.NoError(t, store.WorkspaceMembers.AddMember(ctx, &tenancy.Member{UserID: user, WorkspaceID: "workspace-default", RoleID: role, CreatedAt: now}))
-		raw, _, err := svc.authSvc.MintPAT(ctx, user, "moves test")
+		raw, err := svc.authSvc.CreateSession(ctx, user)
 		require.NoError(t, err)
 		return raw
 	}
-	mover, admin, ruled := token("u-mover", "role-mover"), token("u-admin", "role-admin"), token("u-ruled", "role-member")
+	mover, admin, ruled := session("u-mover", "role-mover"), session("u-admin", "role-admin"), session("u-ruled", "role-member")
 	_, err := db.Exec(`INSERT INTO permission_overwrites (resource_type, resource_id, target, user_id, allow, deny, created_at, updated_at)
 VALUES ('instance_area', 'sign_ins', 'person', 'u-ruled', '["sign_ins:move"]', '[]', 1, 1)`)
 	require.NoError(t, err)
@@ -49,7 +49,7 @@ VALUES ('instance_area', 'sign_ins', 'person', 'u-ruled', '["sign_ins:move"]', '
 	require.NoError(t, store.SSO.Link(ctx, "u-dana", sso.Identity{Provider: sso.ProtocolSAML, Key: "https://idp.example.com#dana", Email: "dana@example.com"}))
 	require.NoError(t, store.SSO.Create(ctx, "u-dup", sso.Identity{Provider: sso.ProtocolOIDC, Key: "https://login.example.com#dana", Email: "dana@example.com"}, "role-member", now))
 
-	for name, tok := range map[string]string{"the instance Owner": owner, "a role holding it": mover, "a rule on its area": ruled} {
+	for name, tok := range map[string]string{"the instance Owner, on a token": owner, "a role holding it": mover, "a rule on its area": ruled} {
 		rec := callAPI(t, h, http.MethodGet, "/api/instance/sso/moves", tok, "")
 		require.Equal(t, http.StatusOK, rec.Code, "%s: %s", name, rec.Body.String())
 		assert.Contains(t, rec.Body.String(), `"protocol":"oidc"`, name)

@@ -54,3 +54,7 @@ instance Owner's account, nor expect one for it, because either would hand them 
 `account_list` gains `old_sign_in` and `account_update` gains `expect_sign_in`, for which the advertised size budget
 rises by 500 characters; `instance.sso_expected_changed` is the event, and `identity.linked` is now pushed to holders of
 the permission, so the page follows sign-ins as they happen.
+
+Amended 2026-12-22: moving a sign-in, linking matched pairs, and saving or removing an expected sign-in take a person's
+own web or phone session (ADR 0309), so `sso_from` and `expect_sign_in` are refused over MCP with where to do it, and
+the routes refuse a token. `account_list` with `old_sign_in` still reads the list.

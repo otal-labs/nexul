@@ -93,7 +93,7 @@ An expected sign-in names an account and an email. The first sign-in through the
 
 ### Who can move sign-ins
 
-Moving sign-ins is its own permission, **Move sign-ins between accounts** (`sign_ins:move`). The instance Owner holds it. To hand it to someone else, give a role it on the role's **Instance** tab, or add a rule for a role or a person on **moving sign-ins between accounts** in the **Access** card under **Settings → Sign-in providers**. A holder who is not an instance Owner opens **Settings → Sign-in providers** on this page alone, and can't move a sign-in onto or off an instance Owner's account, nor expect one for it, since that would hand them an instance Owner's way in.
+Moving sign-ins is its own permission, **Move sign-ins between accounts** (`sign_ins:move`). The instance Owner holds it. It takes you signed in to the web app as yourself: a token, an agent or someone viewing as you can't move a sign-in or change an expected one, and is told where to do it. To hand it to someone else, give a role it on the role's **Instance** tab, or add a rule for a role or a person on **moving sign-ins between accounts** in the **Access** card under **Settings → Sign-in providers**. A holder who is not an instance Owner opens **Settings → Sign-in providers** on this page alone, and can't move a sign-in onto or off an instance Owner's account, nor expect one for it, since that would hand them an instance Owner's way in.
 
 ## Only single sign-on
 
@@ -117,6 +117,6 @@ When the key expires, is removed or stops fitting the instance's address, the sw
 
 ## Over MCP
 
-`instance_get` returns the single sign-on settings with the license, never the client secret. Changing them, for OpenID Connect or SAML, takes you, signed in to the web app: `instance_update` and the API answer a token with where to do it. `account_update` with `sso_from` set to the second account's id joins it onto the account named by `id`, as above, and `expect_sign_in` saves an expected sign-in for that account (an empty string removes it). `account_list` with `old_sign_in: true` lists the people still on the other protocol, each with their email, the account it matches and any expected sign-in. These need `sign_ins:move`.
+`instance_get` returns the single sign-on settings with the license, never the client secret. Changing them, for OpenID Connect or SAML, takes you, signed in to the web app: `instance_update` and the API answer a token with where to do it. [Moving sign-ins](#who-can-move-sign-ins) takes you there too: `account_update` with `sso_from` or `expect_sign_in` is refused the same way. `account_list` with `old_sign_in: true` lists the people still on the other protocol, each with their email, the account it matches and any expected sign-in, and needs `sign_ins:move`.
 
 For SAML, `instance_get` returns a `saml` object beside it, with the values to register (`sp`), each certificate's expiry and whether the last metadata read failed, never Nexul's private key.

@@ -12,6 +12,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
@@ -73,7 +74,7 @@ func (m *fakeMoves) LinkExpected(_ context.Context, userID string, id Identity, 
 
 func asHolder(t *testing.T) context.Context {
 	t.Helper()
-	return identity.WithActor(t.Context(), identity.Actor{ID: "u-helper"})
+	return identity.WithActor(t.Context(), identity.Actor{ID: "u-helper", Session: true})
 }
 
 func TestMoveSignIn_AHolderWhoIsNotAnInstanceOwner_NeverTouchesAnOwnersAccount(t *testing.T) {
@@ -86,19 +87,19 @@ func TestMoveSignIn_AHolderWhoIsNotAnInstanceOwner_NeverTouchesAnOwnersAccount(t
 			t.Parallel()
 			h := newHarness(t, true)
 
-			err := h.svc.MoveSignIn(asHolder(t), pair.FromAccountID, pair.ToAccountID)
+			err := h.svc.MoveSignIn(identitytest.OwnDevice(asHolder(t)), pair.FromAccountID, pair.ToAccountID)
 
 			require.ErrorIs(t, err, apperrs.ErrForbidden)
 			assert.Empty(t, h.accounts.moved)
-			results, err := h.svc.LinkMatched(asHolder(t), []MovePair{pair})
+			results, err := h.svc.LinkMatched(identitytest.OwnDevice(asHolder(t)), []MovePair{pair})
 			require.NoError(t, err)
 			require.ErrorIs(t, results[0].Err, apperrs.ErrForbidden)
 			assert.Empty(t, h.accounts.moved)
 		})
 	}
 	h := newHarness(t, true)
-	require.NoError(t, h.svc.MoveSignIn(asActor(t), "u-dup", "owner-1"), "an instance Owner may")
-	require.NoError(t, h.svc.MoveSignIn(asHolder(t), "u-dup", "u-alice"), "a holder may on anyone else's")
+	require.NoError(t, h.svc.MoveSignIn(identitytest.OwnDevice(asActor(t)), "u-dup", "owner-1"), "an instance Owner may")
+	require.NoError(t, h.svc.MoveSignIn(identitytest.OwnDevice(asHolder(t)), "u-dup", "u-alice"), "a holder may on anyone else's")
 	assert.Equal(t, []string{"u-dup>owner-1", "u-dup>u-alice"}, h.accounts.moved)
 }
 
@@ -106,11 +107,11 @@ func TestExpectSignIn_AHolderWhoIsNotAnInstanceOwner_CannotExpectOneForAnOwner(t
 	t.Parallel()
 	h := newHarness(t, true)
 
-	_, err := h.svc.ExpectSignIn(asHolder(t), "owner-1", "owner@example.com")
+	_, err := h.svc.ExpectSignIn(identitytest.OwnDevice(asHolder(t)), "owner-1", "owner@example.com")
 
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	assert.Empty(t, h.moves.links)
-	_, err = h.svc.ExpectSignIn(asActor(t), "owner-1", "owner@example.com")
+	_, err = h.svc.ExpectSignIn(identitytest.OwnDevice(asActor(t)), "owner-1", "owner@example.com")
 	require.NoError(t, err, "an instance Owner may")
 }
 
@@ -118,7 +119,7 @@ func TestLinkMatched_MovesEachPairAndSaysWhichDidNot(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, true)
 
-	results, err := h.svc.LinkMatched(asHolder(t), []MovePair{
+	results, err := h.svc.LinkMatched(identitytest.OwnDevice(asHolder(t)), []MovePair{
 		{FromAccountID: "u-dup-a", ToAccountID: "u-alice"},
 		{FromAccountID: "u-dup-o", ToAccountID: "owner-1"},
 		{FromAccountID: "u-bob", ToAccountID: "u-bob"},
@@ -153,7 +154,7 @@ func TestLinkMatched_RefusesBeforeMovingAnything(t *testing.T) {
 			h := newHarness(t, tc.licensed)
 			h.svc.cfg.Gate = fakeGate{err: tc.gate}
 
-			_, err := h.svc.LinkMatched(asActor(t), tc.pairs)
+			_, err := h.svc.LinkMatched(identitytest.OwnDevice(asActor(t)), tc.pairs)
 
 			require.ErrorIs(t, err, tc.want)
 			assert.Empty(t, h.accounts.moved)
@@ -161,7 +162,7 @@ func TestLinkMatched_RefusesBeforeMovingAnything(t *testing.T) {
 	}
 	h := newHarness(t, true)
 	h.svc.cfg.InstanceOwners = func(context.Context) ([]string, error) { return nil, errors.New("db down") }
-	_, err := h.svc.LinkMatched(asActor(t), []MovePair{{FromAccountID: "a", ToAccountID: "b"}})
+	_, err := h.svc.LinkMatched(identitytest.OwnDevice(asActor(t)), []MovePair{{FromAccountID: "a", ToAccountID: "b"}})
 	require.Error(t, err)
 	assert.Empty(t, h.accounts.moved)
 }
@@ -235,7 +236,7 @@ func TestExpectSignIn_RefusesWhatCannotBeExpected(t *testing.T) {
 				h.repo.st = Settings{}
 			}
 
-			_, err := h.svc.ExpectSignIn(asActor(t), tc.account, tc.email)
+			_, err := h.svc.ExpectSignIn(identitytest.OwnDevice(asActor(t)), tc.account, tc.email)
 
 			require.ErrorIs(t, err, tc.want)
 			assert.Empty(t, h.moves.links)
@@ -247,7 +248,7 @@ func TestExpectSignIn_SavesItForTheSavedProtocolWithItsEvent(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, true)
 
-	link, err := h.svc.ExpectSignIn(asActor(t), " u-bob ", " bob@example.com ")
+	link, err := h.svc.ExpectSignIn(identitytest.OwnDevice(asActor(t)), " u-bob ", " bob@example.com ")
 
 	require.NoError(t, err)
 	assert.Equal(t, MoveAccount{ID: "u-bob", Email: "bob@example.com"}, link.Account)
@@ -263,8 +264,8 @@ func TestRemoveExpected_DeletesItWithItsEvent(t *testing.T) {
 	h := newHarness(t, false)
 	h.moves.links["u-bob"] = ExpectedLink{Account: MoveAccount{ID: "u-bob", Email: "bob@example.com"}}
 
-	require.ErrorIs(t, h.svc.RemoveExpected(asActor(t), "u-carol"), apperrs.ErrNotFound)
-	require.NoError(t, h.svc.RemoveExpected(asActor(t), "u-bob"), "a lapsed key still lets one go")
+	require.ErrorIs(t, h.svc.RemoveExpected(identitytest.OwnDevice(asActor(t)), "u-carol"), apperrs.ErrNotFound)
+	require.NoError(t, h.svc.RemoveExpected(identitytest.OwnDevice(asActor(t)), "u-bob"), "a lapsed key still lets one go")
 
 	assert.Empty(t, h.moves.links)
 	require.Len(t, h.moves.events, 1)
@@ -272,7 +273,7 @@ func TestRemoveExpected_DeletesItWithItsEvent(t *testing.T) {
 	assert.True(t, payload.Removed)
 	assert.Equal(t, "bob@example.com", payload.Email)
 	h.svc.cfg.Gate = fakeGate{err: apperrs.ErrForbidden}
-	require.ErrorIs(t, h.svc.RemoveExpected(asActor(t), "u-bob"), apperrs.ErrForbidden)
+	require.ErrorIs(t, h.svc.RemoveExpected(identitytest.OwnDevice(asActor(t)), "u-bob"), apperrs.ErrForbidden)
 }
 
 func TestComplete_AnExpectedSignIn_BeatsTheEmailMatchAndIsUsed(t *testing.T) {

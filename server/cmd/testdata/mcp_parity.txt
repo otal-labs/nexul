@@ -339,11 +339,11 @@ POST /api/instance/saml/verify legacy
 DELETE /api/instance/sso session Remove takes identity.OwnDevice
 GET /api/instance/sso legacy
 PUT /api/instance/sso session Update takes identity.OwnDevice
-DELETE /api/instance/sso/expected/{account_id} legacy
-PUT /api/instance/sso/expected/{account_id} legacy
-POST /api/instance/sso/move legacy
+DELETE /api/instance/sso/expected/{account_id} session RemoveExpected takes identity.OwnDevice
+PUT /api/instance/sso/expected/{account_id} session ExpectSignIn takes identity.OwnDevice
+POST /api/instance/sso/move session MoveSignIn takes identity.OwnDevice
 GET /api/instance/sso/moves legacy
-POST /api/instance/sso/moves legacy
+POST /api/instance/sso/moves session LinkMatched takes identity.OwnDevice
 POST /api/instance/sso/verify legacy
 GET /api/instance/upgrade tool instance_get
 POST /api/instance/upgrade tool instance_upgrade

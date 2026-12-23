@@ -10,6 +10,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -20,10 +21,15 @@ const maxMovePairs = 200
 
 var errOwnerAccount = fmt.Errorf("%w: only an instance Owner moves a sign-in onto or off an instance Owner's account, or expects one for it", apperrs.ErrForbidden)
 
+// ErrMoveOnOwnDevice refuses moving a sign-in between accounts, or changing the one an account expects, to anything but a
+// person's own session: either hands someone a way in to the account.
+var ErrMoveOnOwnDevice = fmt.Errorf("%w: move a sign-in between accounts in the web app under Settings, Sign-in providers, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
 // MoveSignIn joins the two accounts a person ends up with when their first sign-in through the provider found no
 // account to match: the single sign-on moves from fromID, the account it made, onto toID, and fromID is disabled and
 // signed out with everything it made kept. It needs sign_ins:move and a key that unlocks sso.
-func (s *Service) MoveSignIn(ctx context.Context, fromID, toID string) error {
+func (s *Service) MoveSignIn(own identity.OwnDevice, fromID, toID string) error {
+	ctx := own.Context()
 	if err := s.requireMoves(ctx); err != nil {
 		return err
 	}
@@ -36,7 +42,8 @@ func (s *Service) MoveSignIn(ctx context.Context, fromID, toID string) error {
 
 // LinkMatched moves each pair's sign-in as MoveSignIn does, each in its own transaction, and says per pair whether it
 // moved; one that fails leaves the others moved.
-func (s *Service) LinkMatched(ctx context.Context, pairs []MovePair) ([]MoveResult, error) {
+func (s *Service) LinkMatched(own identity.OwnDevice, pairs []MovePair) ([]MoveResult, error) {
+	ctx := own.Context()
 	if err := s.requireMoves(ctx); err != nil {
 		return nil, err
 	}
@@ -176,7 +183,8 @@ func matchOldSignIns(old, only []MoveAccount, expected []ExpectedLink) ([]OldSig
 // ExpectSignIn saves an expected sign-in: the first sign-in through the saved provider that brings email lands on the
 // account instead of matching by email or making one. It replaces the account's earlier one, and needs sign_ins:move,
 // a key that unlocks sso and a saved provider the account does not sign in through yet.
-func (s *Service) ExpectSignIn(ctx context.Context, accountID, email string) (ExpectedLink, error) {
+func (s *Service) ExpectSignIn(own identity.OwnDevice, accountID, email string) (ExpectedLink, error) {
+	ctx := own.Context()
 	if err := s.requireMoves(ctx); err != nil {
 		return ExpectedLink{}, err
 	}
@@ -208,7 +216,8 @@ func (s *Service) ExpectSignIn(ctx context.Context, accountID, email string) (Ex
 
 // RemoveExpected deletes the account's expected sign-in, so its first sign-in matches as any other does. It needs
 // sign_ins:move and works without a key, so a lapsed license never traps one in place.
-func (s *Service) RemoveExpected(ctx context.Context, accountID string) error {
+func (s *Service) RemoveExpected(own identity.OwnDevice, accountID string) error {
+	ctx := own.Context()
 	if err := s.require(ctx, permissions.SignInsMove); err != nil {
 		return err
 	}

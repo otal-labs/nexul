@@ -78,10 +78,6 @@ func (f *fakeTeam) UpdateMemberRoles(_ context.Context, _, workspaceID, _ string
 	return f.record("roles " + workspaceID + " +" + strings.Join(add, ",") + " -" + strings.Join(remove, ","))
 }
 
-func (f *fakeTeam) MoveSignIn(_ context.Context, fromID, toID string) error {
-	return f.record("sso " + fromID + ">" + toID)
-}
-
 // PageOldSignIns answers a window of two old sign-ins, the first matched and the second expected elsewhere.
 func (f *fakeTeam) PageOldSignIns(_ context.Context, w paging.Window) ([]sso.OldSignIn, int, error) {
 	if err := f.record("moves"); err != nil {
@@ -93,14 +89,6 @@ func (f *fakeTeam) PageOldSignIns(_ context.Context, w paging.Window) ([]sso.Old
 	}
 	start := min(w.Offset, len(people))
 	return people[start:min(start+w.Limit, len(people))], len(people), nil
-}
-
-func (f *fakeTeam) ExpectSignIn(_ context.Context, accountID, email string) (sso.ExpectedLink, error) {
-	return sso.ExpectedLink{}, f.record("expect " + accountID + " " + email)
-}
-
-func (f *fakeTeam) RemoveExpected(_ context.Context, accountID string) error {
-	return f.record("unexpect " + accountID)
 }
 
 func (f *fakeTeam) RemoveMember(_ context.Context, _, workspaceID, _ string) error {
@@ -179,13 +167,11 @@ func TestAccountList_CarriesPresenceProvidersAndEachMembershipWithTheViewersMana
 func TestAccountUpdate_NamesWhatEveryAccountItShutsOutLeaves(t *testing.T) {
 	acme, globex := tenancy.NamedWorkspace{ID: "ws-a", Name: "Acme"}, tenancy.NamedWorkspace{ID: "ws-g", Name: "Globex"}
 	team := &fakeTeam{leaves: map[string]*tenancy.WithoutOwner{
-		"dup": {Workspaces: []tenancy.NamedWorkspace{acme}, Others: 1},
-		"bob": {Workspaces: []tenancy.NamedWorkspace{globex}},
+		"bob": {Workspaces: []tenancy.NamedWorkspace{acme, globex}, Others: 1},
 	}}
 	for args, want := range map[string]*tenancy.WithoutOwner{
-		`{"id":"bob","sso_from":"dup"}`:                     {Workspaces: []tenancy.NamedWorkspace{acme}, Others: 1},
-		`{"id":"bob","sso_from":"dup","status":"disabled"}`: {Workspaces: []tenancy.NamedWorkspace{acme, globex}, Others: 1},
-		`{"id":"bob","status":"active"}`:                    nil,
+		`{"id":"bob","status":"disabled"}`: {Workspaces: []tenancy.NamedWorkspace{acme, globex}, Others: 1},
+		`{"id":"bob","status":"active"}`:   nil,
 	} {
 		got, err := callAccountTool(t, AccountTools(&fakeStatusSetter{}, team, team), "account_update", args)
 		require.NoError(t, err)
@@ -220,10 +206,9 @@ func TestAccountUpdate_RoutesEachWorkspaceToAddOrChangeAndStopsAtTheFirstFailure
 		{"a workspace the account is in gives and takes away", `{"id":"bob","workspaces":[{"workspace_id":"ws-nexul","add_roles":["editor"],"remove_roles":["viewer"]}]}`, "", []string{"roles ws-nexul +editor -viewer"}, nil},
 		{"taking a role from a non-member is invalid", `{"id":"bob","workspaces":[{"workspace_id":"ws-acme","remove_roles":["viewer"]}]}`, "", nil, apperrs.ErrInvalid},
 		{"removal comes after the workspaces", `{"id":"bob","remove_workspace_ids":["ws-nexul"],"workspaces":[{"workspace_id":"ws-acme","add_roles":["viewer"]}]}`, "", []string{"add ws-acme viewer", "remove ws-nexul"}, nil},
-		{"a duplicate's single sign-on moves first", `{"id":"bob","sso_from":"dup","remove_workspace_ids":["ws-nexul"]}`, "", []string{"sso dup>bob", "remove ws-nexul"}, nil},
-		{"an expected sign-in is saved, before the status", `{"id":"bob","expect_sign_in":"bob@example.com","status":"active"}`, "", []string{"expect bob bob@example.com"}, nil},
-		{"an empty expected sign-in removes it", `{"id":"bob","expect_sign_in":" "}`, "", []string{"unexpect bob"}, nil},
-		{"a refused expected sign-in stops the rest", `{"id":"bob","expect_sign_in":"bob@example.com","remove_workspace_ids":["ws-nexul"]}`, "expect bob bob@example.com", []string{"expect bob bob@example.com"}, apperrs.ErrForbidden},
+		{"moving a sign-in is a person's, and stops the rest", `{"id":"bob","sso_from":"dup","remove_workspace_ids":["ws-nexul"]}`, "", nil, sso.ErrMoveOnOwnDevice},
+		{"so is expecting one", `{"id":"bob","expect_sign_in":"bob@example.com","remove_workspace_ids":["ws-nexul"]}`, "", nil, sso.ErrMoveOnOwnDevice},
+		{"and no longer expecting one", `{"id":"bob","expect_sign_in":""}`, "", nil, sso.ErrMoveOnOwnDevice},
 		{"a refused workspace stops the rest", `{"id":"bob","workspaces":[{"workspace_id":"ws-acme","add_roles":["viewer"]}],"remove_workspace_ids":["ws-nexul"]}`, "add ws-acme viewer", []string{"add ws-acme viewer"}, apperrs.ErrForbidden},
 	}
 	for _, tt := range tests {
