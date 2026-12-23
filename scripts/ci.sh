@@ -303,13 +303,14 @@ go_deadcode() { # every function is reachable from a main or a test; one only te
   return 1
 }
 
-# Side by side these steps take over 16 GB, a GitHub runner's all: a machine with less than 32 runs them in three rounds.
+# Side by side these steps take over 16 GB, a GitHub runner's all: a machine with less than 32 runs them in four rounds.
 job_go() {
   local rc=0
   step go-sqlc-vet go tool sqlc vet
   step go-sqlc-diff go tool sqlc diff
   step go-build-vet sh -c 'go build ./... && go vet ./...'
   step go-lint golangci-lint run --allow-parallel-runners ./...
+  ! small_machine || wait_steps || rc=1
   step go-vuln go tool govulncheck ./...
   # Both deadcode passes take about 20s.
   step go-deadcode go_deadcode
