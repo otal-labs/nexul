@@ -4,7 +4,7 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
-import type { LiveFollower } from "@/lib/live";
+import { followEach, type LiveFollower } from "@/lib/live";
 import type { FailedEventPage } from "@/models/FailedEvent";
 
 const getFailedEventsKey = "getFailedEvents";
@@ -37,6 +37,7 @@ export const useDeleteFailedEvents = () =>
     done: ({ deleted }) => (deleted === 1 ? "1 failed event deleted" : `${deleted} failed events deleted`),
   });
 
-export const failedEventFollower: LiveFollower = {
-  "instance.failed_events_changed": (_: unknown, { client }) => client.invalidateQueries({ queryKey: [getFailedEventsKey] }),
-};
+// An automation that skips an event adds it to the list.
+export const failedEventFollower: LiveFollower = followEach(["instance.failed_events_changed", "automation.event_skipped"], (_: unknown, { client }) =>
+  client.invalidateQueries({ queryKey: [getFailedEventsKey] }),
+);
