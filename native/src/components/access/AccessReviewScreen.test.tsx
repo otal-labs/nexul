@@ -43,6 +43,7 @@ const renderScreen = (people: AccessReviewPerson[] = [alice]) => {
     if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }];
     if (url === "/api/workspaces/ws-1/me") return member;
     if (url === "/api/team/u-2/without-owner") return { workspaces: [{ id: "ws-2", name: "Globex" }], others: 0 };
+    if (url === "/api/notification-destinations?owner_id=u-2") return { destinations: [{ id: "d-1", name: "#ops", workspace_id: "ws-1", workspace_name: "Acme" }], others: 0 };
     return { items: people, total: people.length, stale_days: 30, has_more: false, next_offset: people.length };
   });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -81,7 +82,7 @@ test("Disable asks with the web's words and sends nothing until confirmed", asyn
 
   await user.press(await screen.findByRole("button", { name: "Disable" }));
   expect(await screen.findByText("Disable account?")).toBeTruthy();
-  expect(screen.getByText("Alice Example will lose sign-in but keep their workspace access. Their computers are disconnected and their yes to run goals' pieces ends. This leaves Globex without an active Owner.")).toBeTruthy();
+  expect(screen.getByText("Alice Example will lose sign-in but keep their workspace access. Their computers are disconnected and their yes to run goals' pieces ends. This notification destination stops: #ops (Acme). This leaves Globex without an active Owner.")).toBeTruthy();
   await user.press(screen.getByRole("button", { name: "Cancel" }));
   expect(api.patch).not.toHaveBeenCalled();
 
