@@ -642,6 +642,9 @@ func (s *Service) AccessToken(ctx context.Context, connectorID string) (string, 
 	return s.refreshed(ctx, c)
 }
 
+// refreshLimit bounds a refresh, which outlives the request that asked for it.
+const refreshLimit = 30 * time.Second
+
 // refreshed is c's access token after a refresh, by this caller or one before it: a provider takes a refresh token once.
 func (s *Service) refreshed(ctx context.Context, c Connector) (string, error) {
 	connectorID := c.ID
@@ -653,6 +656,9 @@ func (s *Service) refreshed(ctx context.Context, c Connector) (string, error) {
 	if cred.ExpiresAt.After(s.now().UTC()) || cred.RefreshToken == "" {
 		return cred.AccessToken, nil
 	}
+	// The provider ends the old refresh token with its answer, so the new one is kept also when the caller is gone.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshLimit)
+	defer cancel()
 	ts, err := c.OAuth.Refresh(ctx, cred.RefreshToken)
 	if err != nil {
 		return "", fmt.Errorf("refresh %s oauth token: %w", connectorID, err)

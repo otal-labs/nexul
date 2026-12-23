@@ -31,6 +31,9 @@ func (f *slowRefresh) Refresh(ctx context.Context, token string) (*TokenSet, err
 	case <-done:
 	case <-time.After(200 * time.Millisecond):
 	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	return f.fakeOAuthClient.Refresh(ctx, token)
 }
 
@@ -53,6 +56,16 @@ func TestAccessToken_DisconnectedWhileItRefreshes_StaysDisconnected(t *testing.T
 	require.NoError(t, <-gone)
 	_, err = store.GetCredentials(t.Context(), "github")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
+}
+
+// The provider has ended the old refresh token by the time it answers, so the new one is kept though nobody waits for it.
+func TestAccessToken_CallerGoneWhileItRefreshes_KeepsTheNewToken(t *testing.T) {
+	svc, store, oauth := expiredGitHub(t)
+	ctx, leave := context.WithCancel(t.Context())
+	oauth.during = leave
+	_, err := svc.AccessToken(ctx, "github")
+	require.NoError(t, err)
+	assert.Equal(t, "r-2", store.rows["github"].RefreshToken)
 }
 
 // A provider takes a refresh token once, so two requests at the hour's end must share one refresh.
