@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
 const testStackID = "01a2a000-0000-7000-8000-000000000000"
@@ -180,6 +183,63 @@ func TestBuild_ARollbackStartsTheImageThatIsStillThere(t *testing.T) {
 			end := frames[len(frames)-1]
 			require.Equal(t, DeployStatusHealthy, end.Status)
 			assert.Equal(t, sha, end.Commit, "the next rollback tells versions apart by their commit")
+		})
+	}
+}
+
+// TestBuild_ARollbackNeedsNoGitHostWhileItsImageIsThere: the server says why there is nothing to clone with, which only
+// matters once the image is gone.
+func TestBuild_ARollbackNeedsNoGitHostWhileItsImageIsThere(t *testing.T) {
+	t.Parallel()
+	sha := strings.Repeat("a", 40)
+	for name, tc := range map[string]struct {
+		has    []heldImage
+		status string
+		says   string
+	}{
+		"still there": {has: []heldImage{built("5")}, status: DeployStatusHealthy},
+		"gone":        {status: DeployStatusFailed, says: "gone from this machine, and its commit can't be built again now: GitHub gave no clone token"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := &imageHost{images: tc.has, fakeCmd: fakeCmd{headOut: sha}}
+			req := oldImagesRequest(t, "9", "8")
+			req.Ref, req.ReuseImage, req.NoClone = sha, oldTag("5"), "GitHub gave no clone token"
+			rec := &frameRecorder{}
+			newTestExecutor(h.run).Build(t.Context(), req, rec.send)
+
+			frames := rec.lifecycle()
+			end := frames[len(frames)-1]
+			assert.Equal(t, tc.status, end.Status)
+			assert.Contains(t, end.Error, tc.says)
+			assert.Empty(t, h.argsFor("git"))
+		})
+	}
+}
+
+// TestHandler_buildFrame_ARollbackGoesOutWithoutACloneToken: a git host that is down, or was disconnected, holds up no
+// rollback whose image may still be there. A runner that would not look for it is sent nothing, as any other build.
+func TestHandler_buildFrame_ARollbackGoesOutWithoutACloneToken(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		err  error
+		says string
+	}{
+		"the host is down":         {errors.New("dial tcp: refused"), "GitHub gave no clone token"},
+		"the host is disconnected": {fmt.Errorf("%w: git.example.com is not connected to this workspace", apperrs.ErrInvalid), "git.example.com is not connected to this workspace"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newTestHandler(newFakeBus(), newFakeRunnerRepo(), func(c *HandlerConfig) { c.GitTokens = fakeGitTokens{err: tc.err} })
+			req := DeployRequestedEvent{ID: "b1", Kind: RequestBuild, Repo: "acme/shop", Ref: strings.Repeat("a", 40), ReuseImage: oldTag("5")}
+			frame, err := h.buildFrame(t.Context(), req, nil, "v0.3.200-beta")
+			require.NoError(t, err)
+			assert.Contains(t, frame.NoClone, tc.says)
+			assert.Empty(t, frame.GitToken)
+
+			_, err = h.buildFrame(t.Context(), req, nil, lastWithout0125)
+			require.Error(t, err, "an older runner would clone without a token")
+			req.ReuseImage = ""
+			_, err = h.buildFrame(t.Context(), req, nil, "v0.3.200-beta")
+			require.Error(t, err, "a build that goes back to nothing waits for its token")
 		})
 	}
 }

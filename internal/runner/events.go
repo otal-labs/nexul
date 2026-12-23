@@ -245,6 +245,8 @@ type DeployRequestedEvent struct {
 	// GitURL and GitCACert come with GitToken for a repository on a connected host.
 	GitURL    string `json:"-"`
 	GitCACert string `json:"-"`
+	// NoClone is why there is nothing to clone with, which only a rollback whose image is gone needs.
+	NoClone string `json:"-"`
 	// Dockerfile is a repo-relative path, carried so a build job can build from the checkout.
 	Dockerfile string `json:"dockerfile,omitempty"`
 	// Railpack, when set, builds a checkout that has no Dockerfile of its own (ADR 0540).

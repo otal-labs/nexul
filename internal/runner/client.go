@@ -440,6 +440,7 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 		ContainerEnv:     f.ContainerEnv,
 		GitURL:           f.GitURL,
 		GitCACert:        f.GitCACert,
+		NoClone:          f.NoClone,
 		Dockerfile:       f.Dockerfile,
 		Railpack:         f.Railpack,
 		ComposePath:      f.ComposePath,
