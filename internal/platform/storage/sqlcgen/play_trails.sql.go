@@ -527,7 +527,8 @@ func (q *Queries) ListAnsweredWaitingPlayTrails(ctx context.Context) ([]PlayTrai
 }
 
 const listCutPlayTrails = `-- name: ListCutPlayTrails :many
-SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs, writes_memories, tickets_filed, attempts_id, attempt, archived, mcp_server_ids FROM play_trails WHERE state IN ('starting', 'running') OR (state = 'waiting' AND last_error <> '')
+SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs, writes_memories, tickets_filed, attempts_id, attempt, archived, mcp_server_ids FROM play_trails WHERE rowid IN (SELECT a.rowid FROM play_trails a WHERE a.state IN ('starting', 'running', 'waiting'))
+  AND (state <> 'waiting' OR last_error <> '')
 `
 
 func (q *Queries) ListCutPlayTrails(ctx context.Context) ([]PlayTrail, error) {
@@ -1000,9 +1001,10 @@ func (q *Queries) ListRecentPlayTrails(ctx context.Context, since sql.NullInt64)
 }
 
 const listRunningPlayTrails = `-- name: ListRunningPlayTrails :many
-SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs, writes_memories, tickets_filed, attempts_id, attempt, archived, mcp_server_ids FROM play_trails WHERE state IN ('starting', 'running')
+SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs, writes_memories, tickets_filed, attempts_id, attempt, archived, mcp_server_ids FROM play_trails WHERE rowid IN (SELECT a.rowid FROM play_trails a WHERE a.state IN ('starting', 'running'))
 `
 
+// The going ones come from idx_play_trails_computer_active alone, as in ListActiveRunTargets: a run's row carries its activity.
 func (q *Queries) ListRunningPlayTrails(ctx context.Context) ([]PlayTrail, error) {
 	rows, err := q.db.QueryContext(ctx, listRunningPlayTrails)
 	if err != nil {

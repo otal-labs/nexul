@@ -33,10 +33,12 @@ SELECT * FROM play_trails WHERE target_type = ? AND target_id IN (sqlc.slice('id
 SELECT * FROM play_trails WHERE conversation_id = ? AND archived = 0 ORDER BY started_at DESC, id DESC LIMIT 1;
 
 -- name: ListRunningPlayTrails :many
-SELECT * FROM play_trails WHERE state IN ('starting', 'running');
+-- The going ones come from idx_play_trails_computer_active alone, as in ListActiveRunTargets: a run's row carries its activity.
+SELECT * FROM play_trails WHERE rowid IN (SELECT a.rowid FROM play_trails a WHERE a.state IN ('starting', 'running'));
 
 -- name: ListCutPlayTrails :many
-SELECT * FROM play_trails WHERE state IN ('starting', 'running') OR (state = 'waiting' AND last_error <> '');
+SELECT * FROM play_trails WHERE rowid IN (SELECT a.rowid FROM play_trails a WHERE a.state IN ('starting', 'running', 'waiting'))
+  AND (state <> 'waiting' OR last_error <> '');
 
 -- name: ListEndedPlayTrailsWithRunningRound :many
 -- The rows the invariant clarification_round_ends_with_its_run reports.
