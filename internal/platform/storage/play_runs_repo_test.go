@@ -219,13 +219,13 @@ VALUES ('q-1', 'ws-1', 'p-web', 'ticket', 't-1', 'play-1', 'Fix', 'ap-1', 'devel
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"play-1", "play-2"}, queued)
 
-	items, total, err := s.PlayQueue.PageQueueByTarget(t.Context(), plays.TargetTicket, "t-1", []string{"play-1"}, paging.Window{Limit: 1})
+	items, total, err := s.PlayQueue.PageQueueByTarget(t.Context(), plays.TargetTicket, "t-1", []string{"play-1"}, "", paging.Window{Limit: 1})
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	assert.Equal(t, "q-3", items[0].ID, "newest first")
 	assert.Equal(t, 2, total)
 
-	items, total, err = s.PlayQueue.PageQueueByTarget(t.Context(), plays.TargetTicket, "t-1", nil, paging.Window{Limit: 50})
+	items, total, err = s.PlayQueue.PageQueueByTarget(t.Context(), plays.TargetTicket, "t-1", nil, "", paging.Window{Limit: 50})
 	require.NoError(t, err)
 	assert.Empty(t, items, "no play seen")
 	assert.Zero(t, total)

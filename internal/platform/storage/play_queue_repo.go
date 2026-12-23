@@ -139,15 +139,15 @@ func (r *PlayQueueRepo) QueuePlaysOnTarget(ctx context.Context, targetType plays
 	return ids, nil
 }
 
-func (r *PlayQueueRepo) PageQueueByTarget(ctx context.Context, targetType plays.TargetType, targetID string, playIDs []string, w paging.Window) ([]*plays.QueueItem, int, error) {
-	total, err := r.q.CountPlayQueueByTarget(ctx, sqlcgen.CountPlayQueueByTargetParams{TargetType: string(targetType), TargetID: targetID, PlayIds: idsJSON(playIDs)})
+func (r *PlayQueueRepo) PageQueueByTarget(ctx context.Context, targetType plays.TargetType, targetID string, playIDs []string, onlyOf string, w paging.Window) ([]*plays.QueueItem, int, error) {
+	total, err := r.q.CountPlayQueueByTarget(ctx, sqlcgen.CountPlayQueueByTargetParams{TargetType: string(targetType), TargetID: targetID, PlayIds: idsJSON(playIDs), OnlyOf: onlyOf})
 	if err != nil {
 		return nil, 0, fmt.Errorf("count the queue of %s %s: %w", targetType, targetID, err)
 	}
 	if total <= int64(w.Offset) {
 		return []*plays.QueueItem{}, int(total), nil
 	}
-	rows, err := r.q.PagePlayQueueByTarget(ctx, sqlcgen.PagePlayQueueByTargetParams{TargetType: string(targetType), TargetID: targetID, PlayIds: idsJSON(playIDs),
+	rows, err := r.q.PagePlayQueueByTarget(ctx, sqlcgen.PagePlayQueueByTargetParams{TargetType: string(targetType), TargetID: targetID, PlayIds: idsJSON(playIDs), OnlyOf: onlyOf,
 		Off: int64(w.Offset), Lim: int64(w.Limit)})
 	if err != nil {
 		return nil, 0, fmt.Errorf("page the queue of %s %s: %w", targetType, targetID, err)

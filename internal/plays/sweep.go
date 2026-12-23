@@ -467,8 +467,8 @@ func (r *Runner) LastSweeps(ctx context.Context, playID string) (map[string]*Swe
 	return out, nil
 }
 
-// GetSweepDigest returns a sweep and its tickets to whoever may see its play, leaving out tickets in projects they
-// cannot open.
+// GetSweepDigest returns a sweep and its tickets to whoever may see its play, leaving out tickets they cannot read, unless
+// the run on it is theirs.
 func (r *Runner) GetSweepDigest(ctx context.Context, sweepID string) (*SweepDigest, error) {
 	sweepID = strings.TrimSpace(sweepID)
 	if sweepID == "" {
@@ -489,11 +489,7 @@ func (r *Runner) GetSweepDigest(ctx context.Context, sweepID string) (*SweepDige
 		return nil, fmt.Errorf("list the items of sweep %s: %w", s.ID, err)
 	}
 	d := &SweepDigest{Sweep: *s, Lines: []SweepLine{}}
-	actor := actorID(ctx)
-	for _, it := range items {
-		if !r.perm.HasPermission(ctx, actor, it.WorkspaceID, permissions.Member, resourceTypeProject, it.ProjectID) {
-			continue
-		}
+	for _, it := range readableRuns(ctx, r, items, queueOwner) {
 		line, err := r.sweepLine(ctx, s, it)
 		if err != nil {
 			return nil, err

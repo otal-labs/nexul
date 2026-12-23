@@ -14,16 +14,23 @@ import (
 const countPlayQueueByTarget = `-- name: CountPlayQueueByTarget :one
 SELECT COUNT(*) FROM play_queue
 WHERE target_type = ?1 AND target_id = ?2 AND play_id IN (SELECT value FROM json_each(?3))
+  AND (?4 = '' OR person_id = ?4)
 `
 
 type CountPlayQueueByTargetParams struct {
 	TargetType string
 	TargetID   string
 	PlayIds    interface{}
+	OnlyOf     interface{}
 }
 
 func (q *Queries) CountPlayQueueByTarget(ctx context.Context, arg CountPlayQueueByTargetParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countPlayQueueByTarget, arg.TargetType, arg.TargetID, arg.PlayIds)
+	row := q.db.QueryRowContext(ctx, countPlayQueueByTarget,
+		arg.TargetType,
+		arg.TargetID,
+		arg.PlayIds,
+		arg.OnlyOf,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -797,13 +804,15 @@ func (q *Queries) NextPlayQueueStartBy(ctx context.Context, startBy sql.NullInt6
 const pagePlayQueueByTarget = `-- name: PagePlayQueueByTarget :many
 SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device, goal_id, pipeline_run_id, attempts_id, attempt FROM play_queue
 WHERE target_type = ?1 AND target_id = ?2 AND play_id IN (SELECT value FROM json_each(?3))
-ORDER BY queued_at DESC, id DESC LIMIT ?5 OFFSET ?4
+  AND (?4 = '' OR person_id = ?4)
+ORDER BY queued_at DESC, id DESC LIMIT ?6 OFFSET ?5
 `
 
 type PagePlayQueueByTargetParams struct {
 	TargetType string
 	TargetID   string
 	PlayIds    interface{}
+	OnlyOf     interface{}
 	Off        int64
 	Lim        int64
 }
@@ -813,6 +822,7 @@ func (q *Queries) PagePlayQueueByTarget(ctx context.Context, arg PagePlayQueueBy
 		arg.TargetType,
 		arg.TargetID,
 		arg.PlayIds,
+		arg.OnlyOf,
 		arg.Off,
 		arg.Lim,
 	)

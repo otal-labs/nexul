@@ -61,7 +61,7 @@ func newRunnerFixture() *runnerFixture {
 	f := &runnerFixture{
 		plays:   newFakeRepo(),
 		trails:  newFakeTrailRepo(),
-		perm:    newFakePerm(map[string][]permissions.Action{starter: {permissions.PlaysRead, permissions.PlaysRun, permissions.DocsThread}}),
+		perm:    newFakePerm(map[string][]permissions.Action{starter: {permissions.PlaysRead, permissions.PlaysRun, permissions.DocsThread, permissions.TicketsRead}}),
 		harness: &fakeHarnessResolver{},
 		threads: &fakeThreads{},
 		turns:   newFakeTurns(),
@@ -873,7 +873,7 @@ func TestGetTrail(t *testing.T) {
 	assert.ErrorIs(t, err, apperrs.ErrNotFound)
 	_, err = f.runner.GetTrail(ctxAs("stranger"), "tr-ticket")
 	assert.ErrorIs(t, err, apperrs.ErrNotFound, "a run of a play the caller can't see")
-	f.perm.grants["reader"] = []permissions.Action{permissions.PlaysRead}
+	f.perm.grants["reader"] = []permissions.Action{permissions.PlaysRead, permissions.TicketsRead}
 	_, err = f.runner.GetTrail(ctxAs("reader"), "tr-ticket")
 	assert.NoError(t, err, "whoever sees the play reads its runs")
 	f.perm.hide(starter, fixPlayID)

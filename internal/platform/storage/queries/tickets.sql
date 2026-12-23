@@ -200,6 +200,10 @@ SELECT label FROM ticket_labels WHERE ticket_id = ? ORDER BY label;
 -- name: ListTicketProjects :many
 SELECT id, project_id FROM tickets WHERE id IN (sqlc.slice('ids'));
 
+-- name: ListTicketPlaces :many
+SELECT t.id, p.id AS project_id, p.workspace_id FROM tickets t JOIN projects p ON p.id = t.project_id
+WHERE t.id IN (SELECT value FROM json_each(sqlc.arg(ids)));
+
 -- name: ListTicketKeys :many
 SELECT tickets.id, projects.prefix, tickets.number, tickets.title
 FROM tickets JOIN projects ON projects.id = tickets.project_id

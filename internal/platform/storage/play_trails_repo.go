@@ -252,6 +252,7 @@ func (r *PlayTrailsRepo) PageTrailsByTarget(ctx context.Context, f plays.TargetR
 	if !f.Projects.All {
 		q.where("(pt.project_id = '' OR pt.project_id IN (SELECT value FROM json_each(?)))", idsJSON(f.Projects.ProjectIDs))
 	}
+	whereTicketRuns(q.where, f.Tickets)
 	ids, total, err := q.page(ctx, r.db, w)
 	if err != nil {
 		return nil, 0, fmt.Errorf("page trails for %s %s: %w", f.TargetType, f.TargetID, err)
@@ -272,6 +273,18 @@ func (r *PlayTrailsRepo) PageTrailsByTarget(ctx context.Context, f plays.TargetR
 		out = append(out, t)
 	}
 	return inOrder(ids, out, func(t *plays.Trail) string { return t.ID }), total, nil
+}
+
+func (r *PlayTrailsRepo) TicketPlaces(ctx context.Context, ticketIDs []string) (map[string]plays.TicketPlace, error) {
+	rows, err := r.q.ListTicketPlaces(ctx, idsJSON(ticketIDs))
+	if err != nil {
+		return nil, fmt.Errorf("read the projects of %d tickets: %w", len(ticketIDs), err)
+	}
+	out := make(map[string]plays.TicketPlace, len(rows))
+	for _, row := range rows {
+		out[row.ID] = plays.TicketPlace{WorkspaceID: row.WorkspaceID, ProjectID: row.ProjectID}
+	}
+	return out, nil
 }
 
 func (r *PlayTrailsRepo) ListActiveTrailsByTargets(ctx context.Context, targetType plays.TargetType, targetIDs []string) ([]*plays.Trail, error) {

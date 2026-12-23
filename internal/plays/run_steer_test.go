@@ -30,7 +30,7 @@ func browserAs(userID string) context.Context {
 func steerFixture(t *testing.T) (*runnerFixture, *Trail) {
 	t.Helper()
 	f := heldFixture(t)
-	f.perm.grants[teammate] = []permissions.Action{permissions.PlaysRead}
+	f.perm.grants[teammate] = []permissions.Action{permissions.PlaysRead, permissions.TicketsRead}
 	trail, obs := driveTurn(t, f, ticketRun())
 	obs.OnStarted("sess-1")
 	return f, trail
@@ -124,7 +124,7 @@ func TestSteer_ATeammatesSteerReachesTheRunFencedAsTheStartersTurn(t *testing.T)
 // harness takes the steer in, so one queued before it went off is dropped, while the starter's own still goes.
 func TestSteer_TurningTeammatesOffDropsASteerNotYetInTheRun(t *testing.T) {
 	f, trail := steerFixture(t)
-	f.perm.grants["u-manager"] = []permissions.Action{permissions.PlaysRead, permissions.PlaysWrite}
+	f.perm.grants["u-manager"] = []permissions.Action{permissions.PlaysRead, permissions.PlaysWrite, permissions.TicketsRead}
 	letTeammatesSteer(t, f, trail.ID)
 	_, err := f.runner.Steer(browserAs(teammate), trail.ID, "try the staging database", ViaWeb)
 	require.NoError(t, err)
@@ -151,7 +151,7 @@ func TestSteer_TurningTeammatesOffDropsASteerNotYetInTheRun(t *testing.T) {
 // holder, can't open the starter's computer to teammates; and the run ending turns it off.
 func TestSetTeammatesSteer_OnlyTheStarterInTheirBrowserTurnsItOn(t *testing.T) {
 	f, trail := steerFixture(t)
-	f.perm.grants["u-manager"] = []permissions.Action{permissions.PlaysRead, permissions.PlaysWrite}
+	f.perm.grants["u-manager"] = []permissions.Action{permissions.PlaysRead, permissions.PlaysWrite, permissions.TicketsRead}
 	for name, ctx := range map[string]context.Context{"the starter's token": ctxAs(starter), "a plays:write holder": browserAs("u-manager")} {
 		_, err := f.runner.SetTeammatesSteer(ctx, trail.ID, true, ViaWeb)
 		assert.ErrorIs(t, err, apperrs.ErrForbidden, name)
