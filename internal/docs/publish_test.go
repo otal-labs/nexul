@@ -1,8 +1,10 @@
 package docs
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -266,6 +268,23 @@ func TestPublicRoutes_ServeOnlyTheSite(t *testing.T) {
 	for _, path := range []string{site, site + "d-install", site + "d-upgrade.md", site + "llms.txt"} {
 		assert.Equal(t, http.StatusNotFound, call(http.MethodGet, path, "").Code, path)
 	}
+}
+
+// The error quotes the page the address asked for, which can be a token pasted in the wrong place.
+func TestPublicRoutes_AFaultIsLoggedWithoutATokenItsAddressHolds(t *testing.T) {
+	s, repo, _ := publishing(t)
+	f, err := s.PublishFolder(testCtx(), "f-guides", false)
+	require.NoError(t, err)
+	repo.getErr = errors.New("database is locked")
+	var logs bytes.Buffer
+	h := NewPublicHandler(s, publicweb.NewGate(), slog.New(slog.NewTextHandler(&logs, nil))).Routes()
+	token := "dat_" + strings.Repeat("a1", 22)
+
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/pub/"+f.Public.Site+"/"+token, nil))
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.Contains(t, logs.String(), "database is locked")
+	assert.NotContains(t, logs.String(), token)
 }
 
 // Publish denied on a folder, by a rule on it, refuses publishing that folder and putting a doc into it once it is

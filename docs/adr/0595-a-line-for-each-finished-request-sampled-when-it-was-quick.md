@@ -4,7 +4,7 @@ The server logged a request only when it answered 500 or more, so nothing in the
 a slow request had nothing to be compared with.
 
 Decision: `logging.Observe` writes at most one line when a request ends. A failure keeps its line (`http request failed`, or
-the panic's) and gains `duration` and, under a prefix, `path`. Any other request may get an info line, `http request`, with
+the panic's) and gains `duration` and, on a signed-in API route, `path`. Any other request may get an info line, `http request`, with
 `request_id`, `route`, `status`, `duration`, `sample_rate` and `suppressed`. `duration` is the attribute a tool call's line
 already has, in nanoseconds, so one filter reads both.
 
@@ -22,8 +22,11 @@ already has, in nanoseconds, so one filter reads both.
   session, or that matched nothing further in, names the prefix (`GET /api/`). The method is in `route` alone; one the sender
   made up reads `OTHER`, since it may be as long as a header.
 - **A failure adds its path.** Its `route` is the same pattern, so failed, slow and ordinary requests compare by one field. When
-  the server's own mux matched only a prefix, such as `/api/`, the line also has `path`, with tokens hidden, because a failure is
-  looked up by its record. A route that mux matches whole, such as a bot's webhook, gets none: its path may be the credential.
+  a whole route under the signed-in `/api/` gateway failed, the line also has `path`, with tokens hidden, because a failure is
+  looked up by its record. No other line has one, because the path may be the credential: a bot's webhook, a doc's share link
+  under `/pub/` (whose secret has no shape to hide it by), or either sent with a method or to a route that does not exist. A
+  request that failed before the gateway routed it names only `GET /api/`. A new public route is left out without being
+  listed. The cause and a panic's text have tokens hidden too, since an error may quote what the address held.
 - **What is left out.** A socket and an event stream last as long as the client stays. They are told by the connection being
   taken over and by the answer's content type, not by a list. Three routes are listed (`quietRoutes`): the readiness probe,
   the web app's files, and `/openobserve/`, whose requests would otherwise be written into the store they read. Each still
