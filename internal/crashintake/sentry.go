@@ -38,9 +38,15 @@ var (
 	hexPattern    = regexp.MustCompile(`(?i)\b(?:0x[0-9a-f]+|[0-9a-f]*[0-9][0-9a-f]*[a-f][0-9a-f]*|[0-9a-f]*[a-f][0-9a-f]*[0-9][0-9a-f]*)\b`)
 	numberPattern = regexp.MustCompile(`\d+`)
 	urlPattern    = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s"'<>]+`)
-	emailPattern  = regexp.MustCompile(`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}`)
+	// A backtick closes a quoted URL here, but not in urlPattern, where a password holding one would show.
+	maskedURLPattern = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s"'<>\x60]+`)
+	closingBacktick  = regexp.MustCompile("`[.,:;)\\]}]*$")
+	emailPattern     = regexp.MustCompile(`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}`)
 	// A single-quoted run holds no space, so the apostrophe in "doesn't" never pairs with a later quote.
 	quotedPattern = regexp.MustCompile("\"[^\"]*\"|`[^`]*`|'[^'\\s]*'")
+	objectPattern = regexp.MustCompile(`\{\s*(?:"[^"]*"|'[^']*'|\w+)\s*:`)
+	maskPattern   = regexp.MustCompile(`<\w+>`)
+	wordPattern   = regexp.MustCompile(`\p{L}{2}`)
 
 	bundlePattern = regexp.MustCompile(`^([^?]*[/\\])?([^/\\?]+?)((?:\.(?:min|chunk|bundle))*\.(?:js|mjs|cjs|css))(\?[^#]*)?$`)
 	// The greedy name leaves the shortest tail that can be a hash, so "user-settings-DxK3f9Qa" keeps "user-settings".
@@ -324,7 +330,7 @@ func scrub(s string) string {
 			rest = "[redacted]" + rest[at:]
 		}
 		if q := strings.Index(rest, "?"); q >= 0 {
-			tail := ""
+			tail := closingBacktick.FindString(rest[q:])
 			if h := strings.Index(rest[q:], "#"); h >= 0 {
 				tail = rest[q+h:]
 			}
@@ -423,10 +429,6 @@ func withoutHash(f Frame) Frame {
 	if tail := hashTailPattern.FindStringSubmatch(stem); tail != nil && isHash(tail[2]) {
 		name = tail[1]
 	}
-	// Alone, only hex counts: nothing else tells the hash "DxK3f9Qa.js" from the file "Md5Utils.js".
-	if hexHashPattern.MatchString(stem) && isHash(stem) {
-		name = ""
-	}
 	if query != "" {
 		query = "?[redacted]"
 	}
@@ -448,11 +450,19 @@ func isHash(s string) bool {
 }
 
 // maskValues replaces URLs, email addresses, quoted values, uuids, hex ids and numbers, so "user 41 not found" and
-// "user 42 not found" read the same; URLs and addresses go first, while they are still whole.
+// "user 42 not found" read the same; URLs and addresses go first, while they are still whole. Quoted text stays where it
+// is what the message says: in a logged object, or with no word beside it.
 func maskValues(text string) string {
-	text = urlPattern.ReplaceAllString(text, "<url>")
+	text = maskedURLPattern.ReplaceAllString(text, "<url>")
 	text = emailPattern.ReplaceAllString(text, "<email>")
-	text = quotedPattern.ReplaceAllString(text, "<quoted>")
+	masked := maskIDs(quotedPattern.ReplaceAllString(text, "<quoted>"))
+	if objectPattern.MatchString(text) || !wordPattern.MatchString(maskPattern.ReplaceAllString(masked, "")) {
+		return maskIDs(text)
+	}
+	return masked
+}
+
+func maskIDs(text string) string {
 	text = uuidPattern.ReplaceAllString(text, "<id>")
 	text = hexPattern.ReplaceAllString(text, "<hex>")
 	return numberPattern.ReplaceAllString(text, "<n>")
