@@ -3,13 +3,14 @@ package logstore
 import (
 	"cmp"
 	"context"
-	"encoding/json"
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
 
-// groupPatterns is the one value Params.Group takes.
+// groupPatterns counts alike lines (ADR 0596).
 const groupPatterns = "patterns"
 
 // maxDistinct is how many different messages one read turns into patterns, the most frequent first.
@@ -33,7 +34,7 @@ type Pattern struct {
 	Text         string    `json:"text,omitempty"`
 }
 
-// Coverage is how many lines matched the filters, and how many of them the patterns count.
+// Coverage is how many lines matched, and how many of them the answer was made from.
 type Coverage struct {
 	Matched int `json:"matched"`
 	Covered int `json:"covered"`
@@ -159,9 +160,9 @@ func foundIn(row map[string]any) *found {
 	return f
 }
 
+// number reads a string too: one sender's text in a column turns all its numbers into text.
 func number(v any) int64 {
-	n, _ := v.(json.Number)
-	i, _ := n.Int64() //nolint:errcheck // a column that is not a number reads as zero
+	i, _ := strconv.ParseInt(fmt.Sprint(v), 10, 64) //nolint:errcheck // a column that is not a number reads as zero
 	return i
 }
 

@@ -106,3 +106,30 @@ func groupSQL(cols []string, clause string) string {
 func countSQL(clause string) string {
 	return fmt.Sprintf(`SELECT count(*) AS c FROM "%s"%s`, stream, clause)
 }
+
+// and adds cond to clause, which is what where returned.
+func and(clause, cond string) string {
+	if clause == "" {
+		return " WHERE " + cond
+	}
+	return clause + " AND " + cond
+}
+
+// sidesSQL splits finished work, the lines with a duration, into what q selects and the rest. The cast keeps the
+// comparison one of numbers after a sender's text has turned the column into text.
+func sidesSQL(q Query) (selected, rest string) {
+	const duration = "TRY_CAST(duration AS BIGINT)"
+	if q.SlowerThan > 0 {
+		return fmt.Sprintf("%s >= %d", duration, q.SlowerThan), fmt.Sprintf("%s < %d", duration, q.SlowerThan)
+	}
+	return duration + " IS NOT NULL AND severity IN ('WARN', 'ERROR')", duration + " IS NOT NULL AND severity NOT IN ('WARN', 'ERROR')"
+}
+
+// sampleSQL keeps about sampleAim of matched lines, picked by a hash of their time. ORDER BY random() would read
+// better, but OpenObserve can answer it with the newest lines.
+func sampleSQL(matched int) string {
+	if matched <= maxSample {
+		return ""
+	}
+	return fmt.Sprintf(" AND md5(CAST(_timestamp AS VARCHAR)) < '%08x'", uint64(sampleAim)<<32/uint64(matched))
+}

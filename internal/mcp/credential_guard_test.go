@@ -66,6 +66,7 @@ var notCredentials = map[string]string{
 	"instance_update saml.sp.metadata_url":          "this instance's own public SAML metadata",
 	"instance_get latest.url":                       "the latest release's page",
 	"instance_get logs.items.url":                   "the page a browser log line came from, with tokens redacted",
+	"instance_get logs.outliers.examples.url":       "the page a browser log line came from, with tokens redacted",
 	"meeting_list items.link":                       "where a meeting takes place, as a person typed it",
 	"meeting_create link":                           "where a meeting takes place, as a person typed it",
 	"meeting_update link":                           "where a meeting takes place, as a person typed it",

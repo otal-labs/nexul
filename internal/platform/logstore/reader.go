@@ -50,7 +50,7 @@ func New(cfg Config) *Reader {
 
 // Page is one newest-first stretch of lines. Until is the time the read is pinned to: pass it back with NextOffset so
 // lines logged meanwhile do not shift the pages. A read grouped into patterns leaves Items empty and pages Patterns, which
-// Total then counts.
+// Total then counts; one of outliers has them in Outliers, whole.
 type Page struct {
 	Items      []Line    `json:"items"`
 	Total      int       `json:"total"`
@@ -59,6 +59,7 @@ type Page struct {
 	Until      time.Time `json:"until"`
 	Patterns   []Pattern `json:"patterns,omitzero"`
 	Lines      *Coverage `json:"lines,omitempty"`
+	Outliers   *Outliers `json:"outliers,omitempty"`
 }
 
 // Read answers q: the stream's columns first, so a filter or a column the stream has no line for yet is an empty page
@@ -68,6 +69,9 @@ func (r *Reader) Read(ctx context.Context, q Query) (Page, error) {
 	if q.Group == groupPatterns {
 		page.Patterns, page.Lines = []Pattern{}, &Coverage{}
 	}
+	if q.Group == groupOutliers {
+		page.Outliers = compare(q, nil, nil, nil)
+	}
 	schema, err := r.schema(ctx)
 	if err != nil || len(schema) == 0 {
 		return page, err
@@ -76,24 +80,23 @@ func (r *Reader) Read(ctx context.Context, q Query) (Page, error) {
 	if none {
 		return page, nil
 	}
-	rows, err := r.search(ctx, q, countSQL(clause), 0, 1)
-	if err != nil || len(rows) == 0 {
+	if q.Group == groupOutliers {
+		err := r.readOutliers(ctx, q, schema, clause, &page)
 		return page, err
 	}
-	count, ok := rows[0]["c"].(json.Number)
-	total, err := count.Int64()
-	if !ok || err != nil {
-		return page, r.unavailable(ctx, "decode count", fmt.Errorf("count is %v", rows[0]["c"]))
+	total, err := r.count(ctx, q, clause)
+	if err != nil {
+		return page, err
 	}
 	if q.Group == groupPatterns {
-		err := r.readPatterns(ctx, q, schema, clause, int(total), &page)
+		err := r.readPatterns(ctx, q, schema, clause, total, &page)
 		return page, err
 	}
-	page.Total = int(total)
+	page.Total = total
 	if page.Total <= q.Window.Offset {
 		return page, nil
 	}
-	rows, err = r.search(ctx, q, listSQL(selectable(schema), clause), q.Window.Offset, q.Window.Limit)
+	rows, err := r.search(ctx, q, listSQL(selectable(schema), clause), q.Window.Offset, q.Window.Limit)
 	if err != nil {
 		return page, err
 	}
@@ -105,6 +108,20 @@ func (r *Reader) Read(ctx context.Context, q Query) (Page, error) {
 		page.NextOffset = end
 	}
 	return page, nil
+}
+
+// count is how many lines clause selects.
+func (r *Reader) count(ctx context.Context, q Query, clause string) (int, error) {
+	rows, err := r.search(ctx, q, countSQL(clause), 0, 1)
+	if err != nil || len(rows) == 0 {
+		return 0, err
+	}
+	count, ok := rows[0]["c"].(json.Number)
+	total, err := count.Int64()
+	if !ok || err != nil {
+		return 0, r.unavailable(ctx, "decode count", fmt.Errorf("count is %v", rows[0]["c"]))
+	}
+	return int(total), nil
 }
 
 // schema lists the stream's columns; none while nothing has been logged yet.
