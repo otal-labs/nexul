@@ -11,7 +11,7 @@ sidebar:
 
 | `source` | What it is |
 | --- | --- |
-| `server` | Every line the server logs. |
+| `server` | Every line the server logs, with [a line for finished requests](#requests). |
 | `web` | Errors and warnings from people's browsers, and a `main thread stalled for …ms` warning when a tab freezes for 2 seconds or more, sent once it recovers and naming the scripts that ran during the freeze. A tab the browser kills, after **Exit page** on a frozen tab or when it runs out of memory, logs `browser tab crashed (unresponsive)` or `(oom)` with the JavaScript call stack it was stuck in; Chrome sends these, and since it sends them without the person's sign-in, they name no user. |
 | `runner` | The log of each runner that serves a [machine](/docs/guide/runners/), the one bundled with the instance included. |
 | `automations` | The log of each [automations host](/docs/guide/automations/), the one bundled with the instance included. A script's own output is not here; it stays with the automation's runs. |
@@ -23,6 +23,23 @@ A runner or host sends its lines to the server over the connection it already ho
 While the server is unreachable a runner or host keeps its newest 1000 lines and sends them when it connects again, so the line saying why the connection dropped is there. If more than 1000 pile up, the oldest go and the next batch carries one `dropped N log lines` warning. Restarting the runner or host loses what was still queued; its journal still has it.
 
 A [paired computer](/docs/guide/paired-computers/)'s runner never sends its lines. They stay on that computer, and its owner, or anyone its share gives **Read logs**, reads them through Nexul instead.
+
+## Requests
+
+The server writes an `http request` line when a request ends, so you can see which routes are slow. A request that takes a second or more always gets one, and so does one refused with a 4xx status. Of the quick ones that went well, one in ten does.
+
+| Field | What it says |
+| --- | --- |
+| `route` | The method and the route's pattern, such as `GET /api/tickets/{id}`, never the address that was asked for. A request refused before Nexul knew the route, such as one with no sign-in, shows the start of it: `GET /api/`. |
+| `status` | The HTTP status of the answer. |
+| `duration` | How long it took, in nanoseconds: `1000000000` is one second. A tool call's line has the same field. It includes the time a client takes to send a file or download one. |
+| `sample_rate` | How many requests the line stands for: `10` on a quick one, `1` on the others. |
+| `suppressed` | How many lines like it were left out since the last one. At most 5 refused, 5 quick and 100 slow requests are written each second, so a flood can't fill the disk. |
+| `request_id` | The id the answer carried in its `X-Request-Id` header. |
+
+To count requests, add up `sample_rate` × (1 + `suppressed`).
+
+A request that fails with a 5xx status has an `http request failed` line instead, with the same `route`, its `duration` and the cause, and is never sampled. Most of them also have a `path`, the address that was asked for with tokens hidden, so you can find the ticket or doc that failed. A bot's webhook, a heartbeat and a calendar feed have none, because their address is the credential. Live connections, such as the page's own socket or a terminal, get no line, because they last as long as someone keeps them open. Neither do `/readyz`, `/openobserve/` and the web app's files, unless they fail. No line says who made the request or from where.
 
 ## Reading the logs through Nexul
 

@@ -452,9 +452,13 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("/openapi.json", spec.Handler())
 	httpMux.Handle("/swagger", spec.Handler())
 	httpMux.Handle("/", webui.Handler(webui.Assets(), svc.brandingSvc.Index))
-	bounded := httpx.BodyDeadline(httpx.BodyGrace, logging.Observe(logger, httpMux))
+	bounded := httpx.BodyDeadline(httpx.BodyGrace, logging.Observe(logger, httpMux, quietRoutes...))
 	return newHTTPServer(cfg.HTTPAddr, httpx.TrustProxies(cfg.TrustedProxies, bounded), logger)
 }
+
+// quietRoutes get no line for an ordinary request (ADR 0595): the readiness probe, the log store's own pages, and the
+// web app's files.
+var quietRoutes = []string{"GET /readyz", "/openobserve/", "/"}
 
 func newHTTPServer(addr string, handler http.Handler, logger *slog.Logger) *http.Server {
 	return &http.Server{
