@@ -1,8 +1,11 @@
 package logstore
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -10,6 +13,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/contrib/bridges/otelslog"
+	"go.opentelemetry.io/otel/attribute"
+	sdklog "go.opentelemetry.io/otel/sdk/log"
 )
 
 func TestMask(t *testing.T) {
@@ -28,6 +34,7 @@ func TestMask(t *testing.T) {
 		{"an escaped quote does not close", `name "a \"b\" c" taken`, "name <value> taken"},
 		{"a quote never closed stays", `bad " at end`, `bad " at end`},
 		{"the value side of a pair", `retry key=abc url="a b" (n=3)`, "retry key=<value> url=<value> (n=<value>)"},
+		{"the names in an object stay", `sent {"code":5, "0191f3a2-7c1e-7d10-9a51-0d5a3c1e9b7f": "x"}`, `sent {"code":<num>, "<id>": <value>}`},
 		{"a path keeps its names", "GET /orders/9f86d081884c7d65/items", "GET /orders/<id>/items"},
 		{"words with a digit stay", "utf8 s3 v2 sha256 http2 größe", "utf8 s3 v2 sha256 http2 größe"},
 		{"a redacted secret is one word", "used [redacted token] and [masked secret]", "used <secret> and <secret>"},
@@ -43,6 +50,13 @@ func TestMask(t *testing.T) {
 // counted is one row of the grouped search.
 func counted(n, body, errText string) map[string]any {
 	return map[string]any{"body": body, "severity": "WARN", "error": errText, "c": json.Number(n), "first_seen": json.Number("1790000000000000"), "last_seen": json.Number("1790000000000000")}
+}
+
+func grouped(t *testing.T, rows []map[string]any) []Pattern {
+	t.Helper()
+	patterns, _, err := patternsOf(t.Context(), rows)
+	require.NoError(t, err)
+	return patterns
 }
 
 func TestPatternsOf_Merging(t *testing.T) {
@@ -66,12 +80,16 @@ func TestPatternsOf_Merging(t *testing.T) {
 		{"another source", []map[string]any{from("web", "WARN", counted("2", "socket closed", "")), from("", "WARN", counted("1", "socket closed", ""))}, []string{"2 socket closed", "1 socket closed"}},
 		{"another error under a long equal message", []map[string]any{counted("2", "the nightly copy to the bucket did not finish", "access denied"), counted("1", "the nightly copy to the bucket did not finish", "connection refused")},
 			[]string{"2 the nightly copy to the bucket did not finish | access denied", "1 the nightly copy to the bucket did not finish | connection refused"}},
+		{"another error of the same shape", []map[string]any{counted("2", "backup did not finish", "open bucket: access denied"), counted("1", "backup did not finish", "open volume: disk full")},
+			[]string{"2 backup did not finish | open bucket: access denied", "1 backup did not finish | open volume: disk full"}},
+		{"objects with other names", []map[string]any{counted("2", `{"event":"login","ok":true}`, ""), counted("1", `{"disk":"full","ok":true}`, "")},
+			[]string{`2 {"event":<value>,"ok":true}`, `1 {"disk":<value>,"ok":true}`}},
 		{"errors that differ in an id", []map[string]any{counted("2", "call failed", "get ticket 9f86d081884c7d65: not found"), counted("1", "call failed", "get ticket 1a86d081884c7d65: not found")},
 			[]string{"3 call failed | get ticket <id>: not found"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			patterns, _ := patternsOf(tt.rows)
+			patterns := grouped(t, tt.rows)
 			var got []string
 			for _, p := range patterns {
 				line := fmt.Sprintf("%d %s", p.Count, p.Pattern)
@@ -95,7 +113,8 @@ func TestPatternsOf_TextFindsEveryLineCounted(t *testing.T) {
 		{"no word of its own", []string{"9f86d081884c7d65 12"}, ""},
 		{"no stretch a filter would refuse", []string{`read C:\acme data	of the site`}, "of the site"},
 		{"cut to what the filter takes", []string{strings.Repeat("é", maxValueLen)}, strings.Repeat("é", maxValueLen/2)},
-		{"redaction rewrote the message, so nothing it left is offered", []string{`{"note":  "x", "acme":  [1], "token": "abcdefgh1"}`}, ""},
+		{"redaction rewrote the message, so nothing it left is offered", []string{`{"ok":  true, "token": "abcdefgh1"}`}, ""},
+		{"nor when it rewrote one of two", []string{`{"ok":true,"token":"abcdefgh1"}`, `{"ok":  true, "token": "abcdefgh1"}`}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -103,7 +122,7 @@ func TestPatternsOf_TextFindsEveryLineCounted(t *testing.T) {
 			for _, b := range tt.bodies {
 				rows = append(rows, counted("1", b, ""))
 			}
-			patterns, _ := patternsOf(rows)
+			patterns := grouped(t, rows)
 			require.Len(t, patterns, 1)
 			got := patterns[0].Text
 			assert.Equal(t, tt.want, got)
@@ -112,6 +131,51 @@ func TestPatternsOf_TextFindsEveryLineCounted(t *testing.T) {
 				assert.Contains(t, b, got)
 			}
 		})
+	}
+}
+
+func TestPatternsOf_ComparingLongTextsAllocatesNothing(t *testing.T) {
+	// Two thirds of the words are equal and none of those is a real one, so every pair is read to its end and none merges.
+	allocated := func(n int) float64 {
+		rows := make([]map[string]any, n)
+		for i := range rows {
+			own := string([]rune{'w', 'a' + rune(i%26), 'a' + rune(i/26), ' '})
+			rows[i] = counted("1", strings.Repeat("- ", 60)+strings.Repeat(own, 30), "")
+		}
+		return testing.AllocsPerRun(1, func() { require.Len(t, grouped(t, rows), n) })
+	}
+	assert.Less(t, allocated(200), 40*allocated(10), "20 times the lines cost about 20 times as much, not 400")
+}
+
+func TestPatternsOf_StopsWhenTheCallerHasLeft(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, _, err := patternsOf(ctx, []map[string]any{counted("1", "disk is full", "")})
+	require.ErrorIs(t, err, context.Canceled)
+}
+
+// recorded is the column names of the last record, as OpenObserve writes them.
+type recorded map[string]any
+
+func (r recorded) Export(_ context.Context, records []sdklog.Record) error {
+	for _, rec := range records {
+		rec.WalkAttributes(func(kv attribute.KeyValue) bool {
+			r[strings.ReplaceAll(string(kv.Key), ".", "_")] = kv.Value.AsString()
+			return true
+		})
+	}
+	return nil
+}
+func (recorded) Shutdown(context.Context) error   { return nil }
+func (recorded) ForceFlush(context.Context) error { return nil }
+
+func TestPatternsOf_FindsTheErrorWhereTheLogBridgePutsIt(t *testing.T) {
+	for _, cause := range []any{errors.New("disk is full"), "disk is full"} {
+		row := recorded(counted("1", "webhook relay flush", ""))
+		delete(row, "error")
+		bridge := otelslog.NewHandler("nexul", otelslog.WithLoggerProvider(sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewSimpleProcessor(row)))))
+		slog.New(bridge).Error("webhook relay flush", "err", cause)
+		assert.Equal(t, "disk is full", grouped(t, []map[string]any{row})[0].Error, "%T", cause)
 	}
 }
 
@@ -136,7 +200,7 @@ func TestReader_Read_Patterns(t *testing.T) {
 
 	require.Len(t, f.reqs, 2, "a count and one grouped search, however many lines match")
 	assert.Equal(t, `SELECT "body", "severity", "source", "error", count(*) AS c, min(_timestamp) AS first_seen, max(_timestamp) AS last_seen FROM "nexul"`+
-		` WHERE severity IN ('INFO', 'WARN', 'ERROR') AND str_match_ignore_case(body, 'it''s') GROUP BY "body", "severity", "source", "error" ORDER BY c DESC, last_seen DESC`,
+		` WHERE severity IN ('INFO', 'WARN', 'ERROR') AND str_match_ignore_case(body, lower('it''s')) GROUP BY "body", "severity", "source", "error" ORDER BY c DESC, last_seen DESC`,
 		f.reqs[1].Query.SQL, "the err column is not in the schema, so it is not named")
 	assert.Equal(t, 0, f.reqs[1].Query.From)
 	assert.Equal(t, maxDistinct, f.reqs[1].Query.Size)

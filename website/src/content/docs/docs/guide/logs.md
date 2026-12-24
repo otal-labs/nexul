@@ -57,15 +57,15 @@ Call `instance_get` with a `logs` object. Every field is optional:
 | `slower_than` | With `outliers` only: compare what took at least this long, such as `500ms` or `2s`, instead of what failed. |
 | `limit`, `offset` | 1 to 500 lines or patterns, 100 by default, and how many to skip. `outliers` takes neither. |
 
-Lines come back newest first, in the same `items`, `total`, `has_more` and `next_offset` shape as every list. Each line has its `time`, `level`, `source`, `message` and `trace_id`. A runner's or host's lines add `name`, `machine` and `version`, a browser's add `user_id` and `url`, and every other field the line carries sits in `attrs`: the `error` and ids a server line logs are there.
+Lines come back newest first, in the same `items`, `total`, `has_more` and `next_offset` shape as every list. Each line has its `time`, `level`, `source`, `message` and `trace_id`. A runner's or host's lines add `name`, `machine` and `version`, a browser's add `user_id` and `url`, and every other field the line carries sits in `attrs`: the ids a server line logs and its error, under `exception_message` or `error`, are there.
 
 The answer also carries the `until` it read up to. A first page pins `until` to now; pass it back with `next_offset` for the next page, so lines logged meanwhile do not shift the pages.
 
 The same read is `GET /api/instance/logs`, with those fields as query strings, for the browser, an integration token with `logs:read`, or `curl`.
 
-Before a line leaves the server, any field whose name holds `token`, `secret`, `password`, `key`, `auth`, `cookie`, `credential` or `env` is dropped, every token Nexul made (such as `dep_` or `ses_`) and `token=` value is replaced by `[redacted token]`, every other secret a trail masks by `[masked secret]` ([Secrets in a trail](/docs/guide/secrets-in-trails/#what-it-masks)), and a message or field value is cut at 2000 characters.
+Before a line leaves the server, any field whose name holds `token`, `secret`, `password`, `key`, `auth`, `cookie`, `credential` or `env` is dropped, every token Nexul made (such as `dep_` or `ses_`) and `token=` value is replaced by `[redacted token]`, every other secret a trail masks by `[masked secret]` ([Secrets in a trail](/docs/guide/secrets-in-trails/#what-it-masks)), and a message or field value is cut at 2000 characters. A browser's message is cut like that before it is stored.
 
-When the instance has no log store (a server run by hand), the call is refused with "this instance keeps no logs". When OpenObserve does not answer, it fails with a conflict naming the log store and telling you to retry, never an empty list.
+When the instance has no log store (a server run by hand), the call is refused with "this instance keeps no logs". When OpenObserve does not answer, it fails with a conflict naming the log store and telling you to retry, never an empty list. When the lines are too large for one answer, the conflict says to narrow the time range or the filters.
 
 An agent can use these reads to [triage a bug in Nexul](/docs/guide/triage/) and file it as an issue.
 
@@ -75,7 +75,7 @@ With `group: "patterns"`, or `?group=patterns`, the same filters answer with wha
 
 `patterns` lists them, the most frequent first and the newest first among equals. Each one has:
 
-- `pattern`, the first line of the message with the parts that vary masked, and `error`, the same for the line's `error` or `err` field. Lines with the same message and different errors are different patterns, since most of Nexul's own messages are constant. The masks are `<id>`, `<num>`, `<time>`, `<ip>`, `<url>`, `<email>`, `<hex>`, `<secret>`, and `<value>` for what stands in quotes or after `key=`. `<*>` stands where otherwise alike lines have different words, so `open doc <id>: <*>` can cover more than one cause.
+- `pattern`, the first line of the message with the parts that vary masked, and `error`, the same for the line's error: its `error`, `err` or `exception_message` field. Lines with the same message and different errors are different patterns, since most of Nexul's own messages are constant. The masks are `<id>`, `<num>`, `<time>`, `<ip>`, `<url>`, `<email>`, `<hex>`, `<secret>`, and `<value>` for what stands in quotes or after `key=`; the names in a JSON object stay. `<*>` stands where otherwise alike lines have different words, so `open doc <id>: <*>` can cover more than one cause.
 - `count`, `first_seen`, `last_seen`, `level` and `source`.
 - `example` and `example_error`, one line's message and error as a plain read shows them.
 - `text`, to pass back as the `text` filter: it finds every line the pattern counted. It searches the message alone, so it also finds lines with the same message and another error. It is left out when the message has no words of its own.

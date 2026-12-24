@@ -52,7 +52,8 @@ func mask(s string) []string {
 	return words
 }
 
-// maskQuoted masks what stands in double quotes, and in single quotes when it holds no space, since an apostrophe is one too.
+// maskQuoted masks what stands in double quotes, and in single quotes when it holds no space, since an apostrophe is one
+// too. The names in a JSON object stay, being all that says what it is.
 func maskQuoted(s string) string {
 	var b strings.Builder
 	unclosed := false
@@ -72,10 +73,21 @@ func maskQuoted(s string) string {
 			i++
 			continue
 		}
-		b.WriteString(maskValue)
+		as := maskValue
+		if c == '"' && isKey(s[:i], s[i+n:]) {
+			as = s[i : i+n]
+		}
+		b.WriteString(as)
 		i += n
 	}
 	return b.String()
+}
+
+// isKey reports whether a quoted text is a name in a JSON object by what stands around it. A colon alone does not say so:
+// an error quotes an address and goes on with one.
+func isKey(before, after string) bool {
+	before = strings.TrimRight(before, " ")
+	return strings.HasPrefix(after, ":") && (strings.HasSuffix(before, "{") || strings.HasSuffix(before, ","))
 }
 
 // doubleQuoted is the length of the quoted text s starts with, 0 when it is never closed.
@@ -214,8 +226,8 @@ func isDigit(c byte) bool { return '0' <= c && c <= '9' }
 func isLetter(c byte) bool { return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' }
 
 // alike reports whether two masked texts are equal, or differ in a word here and there: as many words, the same first
-// one, 60% of them equal and a real word among those, so two texts made of values alone never are.
-func alike(a, b []string) bool {
+// one, 60% of them equal and a real word among those, so two texts made of values alone never are. isWord is wordsIn(b).
+func alike(a, b []string, isWord []bool) bool {
 	if slices.Equal(a, b) {
 		return true
 	}
@@ -228,9 +240,18 @@ func alike(a, b []string) bool {
 			continue
 		}
 		equal++
-		word = word || hasWord(a[i])
+		word = word || isWord[i]
 	}
 	return word && 5*equal >= 3*len(a)
+}
+
+// wordsIn says which of texts are real words, more than a mask or a mark.
+func wordsIn(texts []string) []bool {
+	isWord := make([]bool, len(texts))
+	for i, s := range texts {
+		isWord[i] = hasWord(s)
+	}
+	return isWord
 }
 
 func hasWord(s string) bool {

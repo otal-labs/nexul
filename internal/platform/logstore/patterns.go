@@ -16,8 +16,9 @@ const groupPatterns = "patterns"
 // maxDistinct is how many different messages one read turns into patterns, the most frequent first.
 const maxDistinct = 1000
 
-// errorColumns hold what a line of a constant message is about; the pattern is masked over them too.
-var errorColumns = []string{"error", "err"}
+// errorColumns hold what a line of a constant message is about; the pattern is masked over them too. The log bridge
+// files an attribute whose value is an error under exception_message, whatever its name.
+var errorColumns = []string{"error", "err", "exception_message"}
 
 // Pattern is what a run of lines alike comes to: their message and error with the parts that vary masked, and one of
 // the lines. Text is what Params.Text finds them by.
@@ -53,7 +54,10 @@ func (r *Reader) readPatterns(ctx context.Context, q Query, schema []string, cla
 	if err != nil {
 		return err
 	}
-	patterns, covered := patternsOf(rows)
+	patterns, covered, err := patternsOf(ctx, rows)
+	if err != nil {
+		return r.unavailable(ctx, "merge patterns", err)
+	}
 	page.Lines = &Coverage{Matched: max(matched, covered), Covered: covered}
 	page.Total = len(patterns)
 	start := min(q.Window.Offset, len(patterns))
@@ -74,7 +78,7 @@ type found struct {
 
 // patternsOf masks rows of counted lines, the most frequent first, and merges those left alike. covered is the lines
 // they stand for.
-func patternsOf(rows []map[string]any) (patterns []Pattern, covered int) {
+func patternsOf(ctx context.Context, rows []map[string]any) (patterns []Pattern, covered int, err error) {
 	same := map[string]*found{}
 	var masked []*found
 	for _, row := range rows {
@@ -92,19 +96,22 @@ func patternsOf(rows []map[string]any) (patterns []Pattern, covered int) {
 		return cmp.Or(b.Count-a.Count, b.LastSeen.Compare(a.LastSeen), strings.Compare(a.Example, b.Example), strings.Compare(a.ExampleError, b.ExampleError))
 	}
 	slices.SortStableFunc(masked, byCount)
-	merged := merge(masked)
+	merged, err := merge(ctx, masked)
+	if err != nil {
+		return nil, 0, err
+	}
 	slices.SortStableFunc(merged, byCount)
 	for _, f := range merged {
 		f.Pattern.Pattern, f.Error = strings.Join(f.message, " "), strings.Join(f.err, " ")
 		f.Text = findable(f.message, f.raws)
 		patterns = append(patterns, f.Pattern)
 	}
-	return patterns, covered
+	return patterns, covered, nil
 }
 
 // merge folds each into the first before it that it is alike, only within a bucket of the same source, level, word
-// counts and first words.
-func merge(masked []*found) []*found {
+// counts and first words. It stops when ctx ends, since a thousand long texts can take seconds.
+func merge(ctx context.Context, masked []*found) ([]*found, error) {
 	type bucket struct {
 		source, level, word, errWord string
 		words, errWords              int
@@ -112,8 +119,14 @@ func merge(masked []*found) []*found {
 	buckets := map[bucket][]*found{}
 	var out []*found
 	for _, f := range masked {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		b := bucket{f.Source, f.Level, first(f.message), first(f.err), len(f.message), len(f.err)}
-		i := slices.IndexFunc(buckets[b], func(have *found) bool { return alike(have.message, f.message) && alike(have.err, f.err) })
+		inMessage, inErr := wordsIn(f.message), wordsIn(f.err)
+		i := slices.IndexFunc(buckets[b], func(have *found) bool {
+			return alike(have.message, f.message, inMessage) && alike(have.err, f.err, inErr)
+		})
 		if i < 0 {
 			buckets[b] = append(buckets[b], f)
 			out = append(out, f)
@@ -124,7 +137,7 @@ func merge(masked []*found) []*found {
 		widen(have.err, f.err)
 		have.add(f)
 	}
-	return out
+	return out, nil
 }
 
 func first(words []string) string {

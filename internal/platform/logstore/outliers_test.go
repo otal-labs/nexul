@@ -147,7 +147,7 @@ func TestReader_Read_Outliers(t *testing.T) {
 	page, err := newStore(t, f).Read(t.Context(), mustQuery(t, Params{Group: "outliers", Text: "call"}))
 	require.NoError(t, err)
 	const (
-		filters = ` WHERE severity IN ('INFO', 'WARN', 'ERROR') AND str_match_ignore_case(body, 'call') AND TRY_CAST(duration AS BIGINT) IS NOT NULL AND severity `
+		filters = ` WHERE severity IN ('INFO', 'WARN', 'ERROR') AND str_match_ignore_case(body, lower('call')) AND TRY_CAST(duration AS BIGINT) IS NOT NULL AND severity `
 		failed  = filters + `IN ('WARN', 'ERROR')`
 		others  = filters + `NOT IN ('WARN', 'ERROR')`
 	)
