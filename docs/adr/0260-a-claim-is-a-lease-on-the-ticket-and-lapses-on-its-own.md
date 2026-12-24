@@ -63,4 +63,10 @@ and the last `approval.decided` gives the usual window back. The event names a t
 runs are held; an unrelated approval only delays a stall, never fails a run, and an expiry publishes nothing, which is
 why the hold is bounded.
 
+Amended 2026-12-24: a live claim keeps an auto play that waits for tickets to enter progress off the ticket, both when it
+enters and when a waiting run reaches the front of the queue; the thread's skipped line names the holder. An agent that
+claimed a ticket and moved it to In progress used to start a second run of its own work. The mover is not what decides: agents
+also move tickets there to hand them to the play, and those moves carry no claim. Only progress is held, since entering review
+or testing hands the ticket on while its builder may still hold the claim.
+
 Decided 2026-12-10.

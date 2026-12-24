@@ -41,6 +41,8 @@ type Facts struct {
 	Stranger bool
 	// Merged holds once the ticket was merged into another: it is closed, and its work goes on there (ADR 0265).
 	Merged bool
+	// ClaimedBy is the login holding a live claim on a ticket, "" once it lapsed (ADR 0260).
+	ClaimedBy string
 }
 
 // FactReader reads a ticket's or doc's facts without an access check, since matching runs in the background as
@@ -606,6 +608,9 @@ func (r *Runner) matchOne(ctx context.Context, workspaceID string, a *AutoPlay, 
 	if reason := skipReason(ctx, f); reason != "" {
 		return false, r.recordSkip(ctx, it, reason)
 	}
+	if reason := alreadyClaimed(a, f); reason != "" {
+		return false, r.recordSkip(ctx, it, reason)
+	}
 	if m.refused != "" {
 		return false, r.didntRun(ctx, it, m.refused)
 	}
@@ -661,6 +666,15 @@ func skipReason(ctx context.Context, f Facts) string {
 		return strangerSkip
 	}
 	return ""
+}
+
+// alreadyClaimed is why a, waiting for tickets to enter progress, leaves one its worker claimed, "" when it doesn't: a
+// run would build it a second time. Later stages hand the ticket on, so a claim keeps nothing from them (ADR 0260).
+func alreadyClaimed(a *AutoPlay, f Facts) string {
+	if f.ClaimedBy == "" || a.Moment != MomentTicketEnteredStage || a.MomentStage == nil || *a.MomentStage != StageProgress {
+		return ""
+	}
+	return f.ClaimedBy + " holds a claim on this ticket, so it is already being worked on"
 }
 
 // recordSkip records it skipped with reason, so the ticket's thread says why the moment started nothing.

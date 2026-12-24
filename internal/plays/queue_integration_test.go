@@ -203,6 +203,59 @@ func TestQueue_MomentFromAnMCPMove_RecordsViaMCP(t *testing.T) {
 	assert.Equal(t, plays.ViaMCP, r.only(t, "t-1").Via)
 }
 
+// entersStage moves t-1 from a backlog column into a stage's, as an agent does over MCP.
+func (r *rig) entersStage(t *testing.T, stage plays.Stage) {
+	t.Helper()
+	r.SetStatus("st-from", plays.StageBacklog)
+	r.SetStatus("st-to", stage)
+	r.moment(t, "ticket.status_changed", map[string]any{
+		"ticket": map[string]any{"id": "t-1", "project_id": project}, "from": "st-from", "to": "st-to", "actor": map[string]any{"kind": "user:mcp", "user_id": dev},
+	})
+}
+
+func TestQueue_ClaimedTicketEntersAStage(t *testing.T) {
+	const held = "alice holds a claim on this ticket, so it is already being worked on"
+	tests := []struct {
+		name      string
+		claimedBy string
+		stage     plays.Stage
+		status    plays.QueueStatus
+		reason    string
+	}{
+		{"claimed, into progress", "alice", plays.StageProgress, plays.QueueSkipped, held},
+		{"not claimed, into progress", "", plays.StageProgress, plays.QueueQueued, ""},
+		{"claimed, handed on to review", "alice", plays.StageReview, plays.QueueQueued, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRig(t, openStore(t))
+			r.autoPlay(t, r.play(t, "Fix it").ID, plays.MomentTicketEnteredStage, func(a *plays.AutoPlay) { a.MomentStage = &tt.stage })
+			r.ticket("t-1", func(f *plays.Facts) { f.Stage, f.ClaimedBy = tt.stage, tt.claimedBy })
+
+			r.entersStage(t, tt.stage)
+
+			it := r.only(t, "t-1")
+			assert.Equal(t, []any{tt.status, tt.reason}, []any{it.Status, it.Reason})
+		})
+	}
+}
+
+func TestQueue_ClaimTakenWhileARunWaits_SkipsIt(t *testing.T) {
+	r := newRig(t, openStore(t))
+	progress := plays.StageProgress
+	r.autoPlay(t, r.play(t, "Fix it").ID, plays.MomentTicketEnteredStage, func(a *plays.AutoPlay) { a.MomentStage = &progress })
+	r.ticket("t-1", func(f *plays.Facts) { f.Stage = progress })
+	r.entersStage(t, progress)
+	r.ticket("t-1", func(f *plays.Facts) { f.Stage, f.ClaimedBy = progress, "alice" })
+
+	r.dispatch(t)
+
+	it := r.only(t, "t-1")
+	assert.Equal(t, plays.QueueSkipped, it.Status)
+	assert.Contains(t, it.Reason, "alice holds a claim")
+	assert.Empty(t, r.trails(t, "t-1"))
+}
+
 func TestQueue_MatchOnNobody_DidntRunWithAFailedTrail(t *testing.T) {
 	tests := []struct {
 		name    string
