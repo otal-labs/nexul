@@ -181,6 +181,8 @@ var outsideCalls = [][2]string{
 	{"pull_request_get", `{"owner":"acme","repo":"app","number":7,"diff":"all"}`},
 	{"pull_request_list", `{"owner":"acme","repo":"app"}`},
 	{"instance_get", `{"logs":{}}`},
+	{"instance_get", `{"logs":{"group":"patterns"}}`},
+	{"instance_get", `{"logs":{"group":"outliers"}}`},
 	{"error_group_update", `{"id":"{error_groups}","status":"resolved"}`},
 	{"meeting_update", `{"id":"{meetings}","remind_minutes":15}`},
 	{"ticket_update", `{"id":"{tickets}","priority":"high"}`},
@@ -207,7 +209,7 @@ func TestToolAnswers_FenceTheTextOfStrangersAndPrograms(t *testing.T) {
 	seen := map[string]bool{}
 	for _, c := range calls {
 		h := p.h
-		if c[0] == "pull_request_get" || c[0] == "pull_request_list" || strings.Contains(c[1], `"logs":{}`) {
+		if c[0] == "pull_request_get" || c[0] == "pull_request_list" || c[0] == "instance_get" && strings.Contains(c[1], `"logs"`) {
 			h = live
 		}
 		require.NoError(t, p.calls[uOwner].Wait(t.Context()))
@@ -327,12 +329,14 @@ func outsideLogStore(t *testing.T) *url.URL {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked, _ := io.ReadAll(r.Body) //nolint:errcheck // a request that is cut short answers no line, and the test fails
-		answer := `{"hits":[{"_timestamp":1790000000000000,"severity":"ERROR","body":"` + outside("instance.log") + `"}]}`
-		if strings.HasSuffix(r.URL.Path, "/schema") {
-			answer = `{"schema":[{"name":"_timestamp"},{"name":"body"},{"name":"severity"}]}`
+		line := `{"_timestamp":1790000000000000,"severity":"ERROR","url":"` + outside("instance.log") + `","body":"` + outside("instance.log") + `","c":1}`
+		if bytes.Contains(asked, []byte("severity NOT IN")) {
+			// The other side of outliers, which differs from the first in its url.
+			line = `{"_timestamp":1790000000000000,"severity":"INFO","url":"/","body":"ok","c":20,"work":"other"}`
 		}
-		if bytes.Contains(asked, []byte("count(*)")) {
-			answer = `{"hits":[{"c":1}]}`
+		answer := `{"hits":[` + strings.Repeat(line+",", 19) + line + `]}`
+		if strings.HasSuffix(r.URL.Path, "/schema") {
+			answer = `{"schema":[{"name":"_timestamp"},{"name":"body"},{"name":"severity"},{"name":"url"},{"name":"duration"}]}`
 		}
 		_, _ = io.WriteString(w, answer) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
