@@ -148,6 +148,7 @@ func (f writerFunc) Write(b []byte) (int, error) { return f(b) }
 
 // A line for each request to the log store would be written into the store that request read.
 func TestRouter_TheProbeTheLogStoreAndTheAppsFilesWriteNoLine(t *testing.T) {
+	t.Parallel()
 	store := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer store.Close()
 	target, err := url.Parse(store.URL)
