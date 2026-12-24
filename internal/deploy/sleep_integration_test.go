@@ -146,7 +146,7 @@ func (r *sleepRig) nothingAsked(t *testing.T) {
 // settled waits until the runner's answer has been taken, whatever it was.
 func (r *sleepRig) settled(t *testing.T) {
 	t.Helper()
-	require.Eventually(t, func() bool { return len(r.runner.fail) == 0 }, time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return len(r.runner.fail) == 0 }, 30*time.Second, time.Millisecond)
 	r.svc.WaitForSleeps()
 }
 
@@ -209,7 +209,7 @@ func TestSleep_AnIdleCopyStopsAndItsNextRequestStartsIt(t *testing.T) {
 	assert.Equal(t, "wake api-x copy-1-web-1:80", <-rig.runner.asked)
 	rig.nothingAsked(t)
 	rig.runner.fail <- nil
-	require.Eventually(t, func() bool { return !rig.sleepOf(t, "copy-1").Asleep }, time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return !rig.sleepOf(t, "copy-1").Asleep }, 30*time.Second, time.Millisecond)
 	assert.True(t, outboxTopics(t, rig.store)[deploy.TopicStackWoke])
 	rig.quiet(t, 29*time.Minute)
 	rig.nothingAsked(t)
@@ -404,7 +404,7 @@ func TestSleep_WhatTheRunnerCouldNotDo(t *testing.T) {
 		rig.runner.fail <- nil
 		rig.report(t, "nexul-e-copy"+deploy.AsleepSuffix)
 		assert.Contains(t, <-rig.runner.asked, "wake api-x")
-		require.Eventually(t, func() bool { return !rig.sleepOf(t, "copy-1").Asleep }, time.Second, time.Millisecond)
+		require.Eventually(t, func() bool { return !rig.sleepOf(t, "copy-1").Asleep }, 30*time.Second, time.Millisecond)
 	})
 	t.Run("a stop that never happened shows in the runner's next look, once none can be under way", func(t *testing.T) {
 		rig := newSleepRig(t)
@@ -434,7 +434,7 @@ func TestSleep_WhatTheRunnerCouldNotDo(t *testing.T) {
 		_, err := rig.svc.WakeStack(t.Context(), "copy-1")
 		require.NoError(t, err)
 		<-rig.runner.asked
-		require.Eventually(t, func() bool { return rig.sleepOf(t, "copy-1").Error != "" }, time.Second, time.Millisecond)
+		require.Eventually(t, func() bool { return rig.sleepOf(t, "copy-1").Error != "" }, 30*time.Second, time.Millisecond)
 		assert.Equal(t, "docker is not running", rig.sleepOf(t, "copy-1").Error)
 		assert.Equal(t, 1, countTopic(t, rig.store, deploy.TopicStackWakeFailed))
 		var logs bytes.Buffer
@@ -450,7 +450,7 @@ func TestSleep_WhatTheRunnerCouldNotDo(t *testing.T) {
 		rig.runner.fail <- nil
 		rig.report(t, "nexul-e-copy"+deploy.AsleepSuffix)
 		<-rig.runner.asked
-		require.Eventually(t, func() bool { return !rig.sleepOf(t, "copy-1").Asleep }, time.Second, time.Millisecond)
+		require.Eventually(t, func() bool { return !rig.sleepOf(t, "copy-1").Asleep }, 30*time.Second, time.Millisecond)
 	})
 }
 

@@ -401,8 +401,11 @@ GREMLINS_VERSION=0.9.2
 MUTATED_GO=${MUTATED_GO:-internal/platform/fence internal/platform/redact internal/platform/netguard internal/platform/identity}
 
 nightly_invariants() { # the Go suite with every test database checked against the invariants (ADR 0325), rapid at 1,000 checks
-  local rc=0
-  # This part checks data, not speed: a small runner shares its cores among 36 test processes, so each takes long.
+  local rc=0 cores SPLIT_PLAIN
+  cores=$(nproc)
+  # The gate's 36 processes on a runner's four cores starve tests that wait a second for something. This part checks data,
+  # not speed, so it splits by the cores there are and gives each process longer.
+  SPLIT_PLAIN="internal/platform/storage=$((cores < 24 ? cores : 24)) server/cmd=$((cores < 12 ? cores : 12))"
   NEXUL_INVARIANTS=1 RAPID_CHECKS=${RAPID_CHECKS:-1000} PLAIN_BUDGET=1800 PLAIN_TIMEOUT=30m plain_tests || rc=1
   { echo "### Go suite with NEXUL_INVARIANTS=1"
     grep -hE -- '--- FAIL|database invariant broken' "$LOG"/plain/*.log || echo "Every test passed and kept every invariant."
