@@ -69,15 +69,11 @@ func WriteFieldError(w http.ResponseWriter, err error, field string) {
 // noteCause leaves a 5xx's err with the server's observer (logging.Observe) for its one log line, and returns the
 // request's id for the body; a 4xx carries it in the header alone, so two refusals stay byte for byte the same.
 func noteCause(w http.ResponseWriter, status int, err error) string {
-	for status >= http.StatusInternalServerError && w != nil {
-		if o, ok := w.(interface{ NoteCause(error) string }); ok {
-			return o.NoteCause(err)
-		}
-		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
-		if !ok {
-			return ""
-		}
-		w = u.Unwrap()
+	if status < http.StatusInternalServerError {
+		return ""
+	}
+	if o, ok := beneath[interface{ NoteCause(error) string }](w); ok {
+		return o.NoteCause(err)
 	}
 	return ""
 }

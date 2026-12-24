@@ -33,6 +33,36 @@ func (m *ServeMux) HandleFunc(pattern string, handler func(http.ResponseWriter, 
 	m.Handle(pattern, http.HandlerFunc(handler))
 }
 
+// ServeHTTP serves r and leaves the pattern it matched with the server's observer (logging.Observe). A mux mounted under
+// this one ends first, by a panic too, so the observer hears the whole pattern before the prefix.
+func (m *ServeMux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	defer func() {
+		if r.Pattern == "" {
+			return
+		}
+		if o, ok := beneath[interface{ NotePattern(string) }](w); ok {
+			o.NotePattern(r.Pattern)
+		}
+	}()
+	m.ServeMux.ServeHTTP(w, r)
+}
+
+// beneath finds the writer that is a T in w or under the middleware writers around it.
+func beneath[T any](w http.ResponseWriter) (T, bool) {
+	for w != nil {
+		if t, ok := w.(T); ok {
+			return t, true
+		}
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			break
+		}
+		w = u.Unwrap()
+	}
+	var none T
+	return none, false
+}
+
 // Mount registers a gateway handler and propagates its tracked routes.
 func (m *ServeMux) Mount(prefix string, handler http.Handler) {
 	m.Handle(prefix, handler)

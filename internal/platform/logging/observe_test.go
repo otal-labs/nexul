@@ -1,15 +1,19 @@
 package logging
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/coder/websocket"
@@ -18,6 +22,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // observedServer serves mux behind Observe and returns the server and the sink its logger writes from the server's
@@ -73,6 +78,7 @@ func TestObserve_APanicAnswersTheEnvelopeLogsOnceWithStackAndTheServerServesTheN
 	assert.Equal(t, "GET /things/{id}", lines[0]["route"])
 	assert.Equal(t, "boom", lines[0]["panic"])
 	assert.Contains(t, lines[0]["stack"], "observe_test.go")
+	assert.Contains(t, lines[0], "duration")
 
 	resp, err = http.Get(srv.URL + "/ok")
 	require.NoError(t, err)
@@ -110,7 +116,11 @@ func TestObserve_AServerFaultLogsItsCauseWithTheRequestIDAndKeepsItOutOfTheAnswe
 	_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 
 	lines := logLines(t, logs)
-	require.Len(t, lines, 2, "a 4xx writes no line, each 5xx exactly one")
+	require.Len(t, lines, 3, "one line for each request")
+	assert.Equal(t, "INFO", lines[1]["level"], "a refusal is no fault")
+	lines = slices.Delete(lines, 1, 2)
+	assert.Equal(t, "http request failed", lines[0]["msg"])
+	assert.Contains(t, lines[0], "duration")
 	assert.Equal(t, id, lines[0]["request_id"])
 	assert.Equal(t, fault.Error(), lines[0]["err"])
 	assert.Equal(t, "POST /fail", lines[0]["route"])
@@ -167,18 +177,162 @@ type unwrapping struct{ http.ResponseWriter }
 
 func (u unwrapping) Unwrap() http.ResponseWriter { return u.ResponseWriter }
 
-func TestObserve_FindsTheCauseBeneathAWrappingWriterAndHidesAPathToken(t *testing.T) {
+func TestObserve_AFailureNamesItsPatternAndCauseAndItsPathOnlyUnderAPrefixWithTokensHidden(t *testing.T) {
+	fail := func(w http.ResponseWriter, _ *http.Request) { httpx.WriteError(w, errors.New("store failed")) }
+	api := httpx.NewServeMux()
+	api.HandleFunc("GET /api/things/{id}", fail)
+	api.HandleFunc("DELETE /api/things/{id}", func(http.ResponseWriter, *http.Request) { panic("boom") })
 	mux := httpx.NewServeMux()
-	mux.HandleFunc("/hooks/", func(w http.ResponseWriter, _ *http.Request) {
-		httpx.WriteError(unwrapping{w}, errors.New("store failed"))
-	})
-	srv, logs := observedServer(t, mux)
+	mux.HandleFunc("POST /api/hooks/{id}/{token}", fail)
+	mux.Handle("/api/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		api.ServeHTTP(unwrapping{w}, r.WithContext(context.WithValue(r.Context(), http.ServerContextKey, nil)))
+	}))
+	for _, tt := range []struct {
+		name, method, path string
+		route, shown, err  any
+	}{
+		{"a nested route", "GET", "/api/things/dat_0123456789abcdef0123456789abcdef0123456789abc", "GET /api/things/{id}", "/api/things/" + redact.Placeholder, "store failed"},
+		{"a nested route that panics", "DELETE", "/api/things/42", "DELETE /api/things/{id}", "/api/things/42", nil},
+		{"a top-level route with its credential in the path", "POST", "/api/hooks/h1/wrong-secret", "POST /api/hooks/{id}/{token}", nil, "store failed"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			l, logs := loggedRequests(mux, false)
+			l.serve(httptest.NewRecorder(), httptest.NewRequest(tt.method, tt.path, nil))
+			lines := logLines(t, logs)
+			require.Len(t, lines, 1)
+			assert.Equal(t, tt.route, lines[0]["route"])
+			assert.Equal(t, tt.shown, lines[0]["path"])
+			assert.Equal(t, tt.err, lines[0]["err"])
+		})
+	}
+}
 
-	resp, err := http.Get(srv.URL + "/hooks/dat_0123456789abcdef0123456789abcdef0123456789abc")
-	require.NoError(t, err)
-	_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
-	lines := logLines(t, logs)
-	require.Len(t, lines, 1)
-	assert.Equal(t, "store failed", lines[0]["err"])
-	assert.NotContains(t, lines[0]["route"], "0123456789abcdef")
+// loggedRequests is the request log of mux with the sampling decided by sampled, and the lines it wrote.
+func loggedRequests(mux *httpx.ServeMux, sampled bool, quiet ...string) (*requestLog, *lockedBuffer) {
+	logs := &lockedBuffer{}
+	l := newRequestLog(slog.New(slog.NewJSONHandler(logs, nil)), mux, quiet)
+	l.sampled = func() bool { return sampled }
+	return l, logs
+}
+
+func TestObserve_ASlowRequestIsAlwaysWrittenAndAQuickOneOnlyWhenSampledWithItsWeight(t *testing.T) {
+	for _, tt := range []struct {
+		path    string
+		sampled bool
+		want    map[string]any
+	}{
+		{"/slow", false, map[string]any{"route": "GET /slow", "status": 201.0, "duration": 2e9, "sample_rate": 1.0}},
+		{"/quick", true, map[string]any{"route": "GET /quick", "status": 200.0, "duration": 0.0, "sample_rate": 10.0}},
+		{"/quick", false, nil},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			mux := httpx.NewServeMux()
+			mux.HandleFunc("GET /quick", func(http.ResponseWriter, *http.Request) {})
+			mux.HandleFunc("GET /slow", func(w http.ResponseWriter, _ *http.Request) {
+				time.Sleep(2 * time.Second)
+				w.WriteHeader(http.StatusCreated)
+			})
+			l, logs := loggedRequests(mux, tt.sampled)
+			rec := httptest.NewRecorder()
+			l.serve(rec, httptest.NewRequest(http.MethodGet, tt.path, nil))
+			lines := logLines(t, logs)
+			if tt.want == nil {
+				assert.Empty(t, lines)
+				return
+			}
+			require.Len(t, lines, 1)
+			assert.Subset(t, lines[0], tt.want)
+			assert.Equal(t, rec.Header().Get(RequestIDHeader), lines[0]["request_id"])
+			assert.Equal(t, "INFO", lines[0]["level"])
+		})
+	}
+}
+
+func TestObserve_AFloodOfRefusalsIsBoundedCountedAndLeavesTheSlowLinesAlone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		mux := httpx.NewServeMux()
+		mux.HandleFunc("GET /refused", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) })
+		mux.HandleFunc("GET /slow", func(http.ResponseWriter, *http.Request) { time.Sleep(slowRequest) })
+		l, logs := loggedRequests(mux, false)
+		get := func(path string) {
+			l.serve(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
+		}
+		for range 50 {
+			get("/refused")
+		}
+		require.Len(t, logLines(t, logs), 5)
+		get("/slow")
+		get("/refused")
+		lines := logLines(t, logs)
+		require.Len(t, lines, 7)
+		assert.Equal(t, "GET /slow", lines[5]["route"])
+		assert.InDelta(t, 45, lines[6]["suppressed"], 0)
+	})
+}
+
+// takenOver is a writer whose connection a handler can take, as a socket's does.
+type takenOver struct{ http.ResponseWriter }
+
+func (takenOver) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, _ := net.Pipe()
+	return conn, nil, nil
+}
+
+func TestObserve_AStreamAndAQuietRouteWriteNoLineUnlessTheyFail(t *testing.T) {
+	for path, want := range map[string]int{"/socket": 0, "/socket-refused": 1, "/stream": 0, "/app.js": 0, "/broken": 1} {
+		synctest.Test(t, func(t *testing.T) {
+			mux := httpx.NewServeMux()
+			mux.HandleFunc("GET /socket", func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusSwitchingProtocols)
+				_, _, err := http.NewResponseController(w).Hijack()
+				require.NoError(t, err)
+				time.Sleep(time.Hour)
+			})
+			mux.HandleFunc("GET /socket-refused", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) })
+			mux.HandleFunc("GET /stream", func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+				w.WriteHeader(http.StatusOK)
+				time.Sleep(time.Hour)
+			})
+			mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/broken" {
+					httpx.WriteError(w, errors.New("no file"))
+				}
+			})
+			l, logs := loggedRequests(mux, true, "/")
+			l.serve(takenOver{httptest.NewRecorder()}, httptest.NewRequest(http.MethodGet, path, nil))
+			assert.Len(t, logLines(t, logs), want, path)
+		})
+	}
+}
+
+// A path can hold a token, an address or a file's name, so an ordinary line names the innermost pattern, or the prefix
+// when nothing under it matched.
+func TestObserve_AnOrdinaryLineNamesTheInnermostPatternAndNeverThePath(t *testing.T) {
+	answer := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }
+	things := httpx.NewServeMux()
+	things.HandleFunc("GET /api/things/{id}", answer)
+	api := httpx.NewServeMux()
+	api.Mount("/api/things", things)
+	mux := httpx.NewServeMux()
+	mux.HandleFunc("POST /api/hooks/{id}/{token}", answer)
+	mux.Handle("/shared/", things)
+	mux.Handle("/api/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		api.ServeHTTP(unwrapping{w}, r.WithContext(context.WithValue(r.Context(), http.ServerContextKey, nil)))
+	}))
+	for _, tt := range []struct{ name, method, path, want string }{
+		{"a token in a matched path", "POST", "/api/hooks/h1/wrong-secret", "POST /api/hooks/{id}/{token}"},
+		{"a nested route behind a middleware", "GET", "/api/things/alice@example.com?key=wrong-secret", "GET /api/things/{id}"},
+		{"no route under a nested prefix", "GET", "/api/things/alice@example.com/wrong-secret.pdf", "GET /api/"},
+		{"no route in a mux that shares the request", "GET", "/shared/wrong-secret", "GET /shared/"},
+		{"a method of the sender's making", "WRONG-SECRET", "/api/things", "OTHER /api/"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			l, logs := loggedRequests(mux, false)
+			l.serve(httptest.NewRecorder(), httptest.NewRequest(tt.method, tt.path, nil))
+			lines := logLines(t, logs)
+			require.Len(t, lines, 1)
+			assert.Equal(t, tt.want, lines[0]["route"])
+		})
+	}
 }
