@@ -94,7 +94,7 @@ func TestSampleGroup_GroupsByWhatStaysTheSameAcrossRepeats(t *testing.T) {
 		{"a hash holding the separator", file("/assets/user-settings-B7t-z2Lm.mjs"), file("/assets/user-settings-_x3K9a-Q.mjs"), true, "render in /assets/user-settings-B7t-z2Lm.mjs"},
 		{"a hex hash after a dot", file("/js/main.3f2a9c1e.chunk.js"), file("/js/main.0b8c7d6e.chunk.js"), true, "render in /js/main.3f2a9c1e.chunk.js"},
 		{"an upper-case hash", file("chunk-ABCD1234.js"), file("chunk-QWERTZUI.js"), true, "render in chunk-ABCD1234.js"},
-		{"a file named by its hash alone", file("/js/3f2a9c1e5b7d8a9c.js"), file("/js/0b8c7d6e1122aabb.js"), true, "render in /js/3f2a9c1e5b7d8a9c.js"},
+		{"a file named by its hash alone", file("/js/3f2a9c1e5b7d8a9c.js"), file("/js/0b8c7d6e1122aabb.js"), false, "render in /js/3f2a9c1e5b7d8a9c.js"},
 		{"a module naming the hashed file", module("/srv/dist/server-DxK3f9Qa.cjs", "dist:server-DxK3f9Qa"), module("/srv/dist/server-B7tPz2Lm.cjs", "dist:server-B7tPz2Lm"), true,
 			"render in dist:server-DxK3f9Qa"},
 		{"a cache-busting query", file("/app.js?v=41a"), file("/app.js?v=42b"), true, "render in /app.js?v=41a"},
@@ -106,6 +106,8 @@ func TestSampleGroup_GroupsByWhatStaysTheSameAcrossRepeats(t *testing.T) {
 		{"versions", file("jquery-3.7.1.min.js"), file("jquery-3.6.0.min.js"), false, "render in jquery-3.7.1.min.js"},
 		{"dates", file("report-20240101.js"), file("report-20240202.js"), false, "render in report-20240101.js"},
 		{"a mixed-case name alone", file("Md5Utils.js"), file("I18nKeys.js"), false, "render in Md5Utils.js"},
+		{"a longer word in capitals", file("strings-CONSTANTS.js"), file("strings-PORTUGUESE.js"), false, "render in strings-CONSTANTS.js"},
+		{"a short tail", file("texts-i18nEN.js"), file("texts-i18nDE.js"), false, "render in texts-i18nEN.js"},
 		{"a file no bundler wrote", file("worker-3f2a9c1e.py"), file("worker-0b8c7d6e.py"), false, "render in worker-3f2a9c1e.py"},
 
 		{"a double-quoted value", message(`user "alice" not found`), message(`user "bob smith" not found`), true, ""},
@@ -115,6 +117,11 @@ func TestSampleGroup_GroupsByWhatStaysTheSameAcrossRepeats(t *testing.T) {
 		{"an email address", message("no mailbox alice@example.com"), message("no mailbox bob.b+7@mail.example.org"), true, ""},
 		{"a package's version is no email", message("cannot load cart@1.2.3"), message("cannot load user@1.2.3"), false, ""},
 		{"a URL", message("GET https://example.com/users/alice timed out"), message("GET https://example.org/carts timed out"), true, ""},
+		{"a value after a backticked URL", message("GET `https://example.com/a`: refused for `alice`"), message("GET `https://example.com/a`: refused for `bob`"), true, ""},
+		{"another error after a backticked URL", message("GET `https://example.com/a`: refused by `proxy`"), message("GET `https://example.com/a`: certificate expired at `proxy`"), false, ""},
+		{"a quoted value before a colon", message(`parsing "abc": invalid syntax`), message(`parsing "x y": invalid syntax`), true, ""},
+		{"JSON after a word", message(`Error: {"msg":"disk full","retry":true}`), message(`Error: {"msg":"bad signature","retry":true}`), false, ""},
+		{"messages that are all quote", message(`"payment failed" 41`), message(`"cart empty" 42`), false, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -139,6 +146,8 @@ func TestSampleGroup_WithNothingNewToMask_KeepsTheStoredFingerprint(t *testing.T
 		{"an exception", exception(Frame{Filename: "app.py", Function: "handler"}), "0a7c7afdabe861659eef8bbc5747aed4afa74ab15c4b43c1942c62c24444a1a1"},
 		{"a bundle without a hash", exception(Frame{Filename: "https://app.example.com/js/jquery-3.7.1.min.js?[redacted]", Function: "ajax"}), "1f88e85e0d6ba53e662124320576709632d613c5c9e5d32d34586087c40809c2"},
 		{"a message", Sample{Level: "error", Message: "user 41 doesn't exist in 3f2a9c1e-77aa-4b1e-9d2a-1c2b3d4e5f60 at 0xc000"}, "5b5778415ff569fa81ff1f73d2b2706c6c5cfeebf852f24406017bc0d6b5d61b"},
+		{"a bundle named by its hash alone", exception(Frame{Filename: "/js/3f2a9c1e5b7d8a9c.js", Function: "render"}), "cee40ca8c302da1dfc42b0001b5c1a65d7fe89b7ddb31f13b43774c9c65cf5dc"},
+		{"a message logged as JSON", Sample{Level: "error", Message: `{"code":"E_DISK","msg":"order 41 is stuck"}`}, "679574647bed6c32eb36b08a11e28a7f755e1e9136338e3caa79b733e75b2f14"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -184,6 +193,8 @@ func TestClip_HidesASecretInAURL(t *testing.T) {
 			"Max retries exceeded with url: https://api.example.com/v1/pay?[redacted]#top (Caused by timeout)"},
 		{"userinfo", "connect postgres://app:s3cret@db.example.com:5432/shop failed", "connect postgres://[redacted]@db.example.com:5432/shop failed"},
 		{"the URL's userinfo, not an email after it", "https://example.com/x?q=1 for bob@acme.com", "https://example.com/x?[redacted] for bob@acme.com"},
+		{"a backtick in a password", "connect postgres://app:s3`cret@db.example.com/shop failed", "connect postgres://[redacted]@db.example.com/shop failed"},
+		{"a backtick closing a query", "GET `https://example.com/x?key=a`b`: refused", "GET `https://example.com/x?[redacted]`: refused"},
 		{"a plain URL", "GET https://example.com/health", "GET https://example.com/health"},
 	}
 	for _, tt := range tests {
