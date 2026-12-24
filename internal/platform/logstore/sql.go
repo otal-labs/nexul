@@ -126,6 +126,36 @@ func sidesSQL(q Query) (selected, rest string) {
 	return duration + " IS NOT NULL AND severity IN ('WARN', 'ERROR')", duration + " IS NOT NULL AND severity NOT IN ('WARN', 'ERROR')"
 }
 
+// What a finished line is about.
+const (
+	workCall    = "tool call"
+	workRequest = "request"
+	workOther   = "other"
+)
+
+// workSQL answers for a line what kind does, for the columns the stream has.
+func workSQL(schema []string) string {
+	arms := ""
+	for _, a := range []struct{ column, work string }{{"tool", workCall}, {"route", workRequest}} {
+		if slices.Contains(schema, a.column) {
+			arms += " WHEN " + a.column + " IS NOT NULL THEN " + quote(a.work)
+		}
+	}
+	if arms == "" {
+		return quote(workOther)
+	}
+	return "CASE" + arms + " ELSE " + quote(workOther) + " END"
+}
+
+// mixSQL counts the lines of each kind of work, and what they stand for.
+func mixSQL(schema []string, clause string) string {
+	weight := "1"
+	if slices.Contains(schema, "sample_rate") {
+		weight = "coalesce(TRY_CAST(sample_rate AS DOUBLE), 1)"
+	}
+	return fmt.Sprintf(`SELECT %s AS work, count(*) AS c, sum(%s) AS weight FROM "%s"%s GROUP BY %s`, workSQL(schema), weight, stream, clause, workSQL(schema))
+}
+
 // sampleSQL keeps about sampleAim of matched lines, picked by a hash of their time. ORDER BY random() would read
 // better, but OpenObserve can answer it with the newest lines.
 func sampleSQL(matched int) string {

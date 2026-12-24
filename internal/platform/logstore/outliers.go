@@ -31,7 +31,7 @@ const (
 var unranked = []string{"_timestamp", "request_id", "trace_id", "path", "stack", "sample_rate", "suppressed"}
 
 // failedColumns differ between failed and other work by what a failure is.
-var failedColumns = []string{"body", "severity", "status", "outcome", "err", "error", "panic"}
+var failedColumns = []string{"body", "severity", "status", "outcome", "err", "error", "exception_message", "exception_type", "panic"}
 
 // Outliers says what sets the selected work, slow or failed, apart from the rest of the window's.
 // Kinds is the mix of requests and tool calls on each side; Fields compares like with like.
@@ -60,41 +60,65 @@ type Share struct {
 	Rest     float64 `json:"rest"`
 }
 
-// readOutliers fills page with the comparison of the finished work clause lets through, from one sample a side.
+// readOutliers fills page with the comparison of the finished work clause lets through: a sample of the selected lines,
+// and one of the rest for each kind of work the selected have, since many quick requests would crowd out a few tool calls.
 func (r *Reader) readOutliers(ctx context.Context, q Query, schema []string, clause string, page *Page) error {
 	if !slices.Contains(schema, "duration") {
 		return nil
 	}
 	chosen, others := sidesSQL(q)
-	ranked := rankedColumns(q, schema)
-	// The selected lines are also shown as examples, so they come whole but for the stack, which can be long.
-	whole := slices.DeleteFunc(selectable(schema), func(c string) bool { return c == "stack" })
-	selected, selectedOf, err := r.sample(ctx, q, whole, and(clause, chosen))
+	chosen, others = and(clause, chosen), and(clause, others)
+	matched, err := r.count(ctx, q, chosen)
 	if err != nil {
 		return err
 	}
+	// The selected lines are also shown as examples, so they come whole but for the stack, which can be long.
+	whole := slices.DeleteFunc(selectable(schema), func(c string) bool { return c == "stack" })
+	selected, err := r.sample(ctx, q, whole, chosen, matched)
+	if err != nil {
+		return err
+	}
+	mix, err := r.search(ctx, q, mixSQL(schema, others), 0, maxSample)
+	if err != nil {
+		return err
+	}
+	ranked := rankedColumns(q, schema)
 	cols := ranked
 	if slices.Contains(schema, "sample_rate") {
 		cols = append(slices.Clone(ranked), "sample_rate")
 	}
-	rest, restOf, err := r.sample(ctx, q, cols, and(clause, others))
-	if err != nil {
-		return err
+	lines, weights, total := map[string]int{}, map[string]float64{}, 0.0
+	for _, row := range mix {
+		k := text(row["work"])
+		lines[k], weights[k] = int(number(row["c"])), float64(number(row["weight"]))
+		total += weights[k]
+	}
+	var rest []map[string]any
+	for _, k := range slices.Sorted(maps.Keys(weigh(selected, nil).kinds())) {
+		rows, err := r.sample(ctx, q, cols, and(others, workSQL(schema)+" = "+quote(k)), lines[k])
+		if err != nil {
+			return err
+		}
+		rest = append(rest, rows...)
 	}
 	page.Outliers = compare(q, ranked, selected, rest)
-	page.Outliers.Selected.Matched, page.Outliers.Rest.Matched = selectedOf, restOf
+	page.Outliers.Selected.Matched = max(matched, len(selected))
+	for _, n := range lines {
+		page.Outliers.Rest.Matched += n
+	}
+	for i, k := range page.Outliers.Kinds {
+		page.Outliers.Kinds[i].Rest = round(weights[k.Value] / max(total, 1))
+	}
 	page.Total = len(page.Outliers.Fields)
 	return nil
 }
 
-// sample reads at most maxSample of the lines clause selects, spread evenly over them.
-func (r *Reader) sample(ctx context.Context, q Query, cols []string, clause string) (rows []map[string]any, matched int, err error) {
-	matched, err = r.count(ctx, q, clause)
-	if err != nil || matched == 0 {
-		return nil, 0, err
+// sample reads at most maxSample of the matched lines clause selects, spread evenly over them.
+func (r *Reader) sample(ctx context.Context, q Query, cols []string, clause string, matched int) ([]map[string]any, error) {
+	if matched == 0 {
+		return nil, nil
 	}
-	rows, err = r.search(ctx, q, listSQL(cols, clause+sampleSQL(matched)), 0, maxSample)
-	return rows, max(matched, len(rows)), err
+	return r.search(ctx, q, listSQL(cols, clause+sampleSQL(matched)), 0, maxSample)
 }
 
 // rankedColumns are the ones to compare: not what names a line, nor what q selects by.
@@ -110,23 +134,25 @@ func rankedColumns(q Query, schema []string) []string {
 
 // compare ranks cols by how differently the two sides' values are spread. The rest is weighed to the selected side's mix
 // of requests and tool calls: each kind has fields of its own, and a difference in the mix would outrank its cause.
+// The kinds' shares of the rest are left to the caller, who read each kind by itself.
 func compare(q Query, cols []string, selected, rest []map[string]any) *Outliers {
-	out := &Outliers{Fields: []Outlier{}}
-	a, b := weigh(selected, nil), weigh(rest, nil)
-	target, mix := a.kinds(), b.kinds()
-	rest = slices.DeleteFunc(rest, func(row map[string]any) bool { return target[kind(row)] == 0 })
+	out := &Outliers{Fields: []Outlier{}, Examples: examples(selected, func(map[string]any) bool { return true })}
+	mix := weigh(selected, nil).kinds()
+	for _, k := range slices.Sorted(maps.Keys(mix)) {
+		out.Kinds = append(out.Kinds, Share{Value: k, Selected: round(mix[k])})
+	}
+	out.Note = tooFew(q, len(selected))
+	if out.Note == "" {
+		selected, rest, out.Note = likeWithLike(q, selected, rest)
+	}
 	out.Selected.Covered, out.Rest.Covered = len(selected), len(rest)
-	out.Note = tooFew(q, len(selected), len(rest))
-	if out.Note != "" {
-		out.Examples = examples(selected, func(map[string]any) bool { return true })
+	if len(selected) < minCompared {
 		return out
 	}
-	scale := map[string]float64{}
-	for _, k := range slices.Sorted(maps.Keys(target)) {
-		out.Kinds = append(out.Kinds, Share{Value: k, Selected: round(target[k]), Rest: round(mix[k])})
-		if mix[k] > 0 {
-			scale[k] = target[k] / mix[k]
-		}
+	a, b := weigh(selected, nil), weigh(rest, nil)
+	scale, drawn := a.kinds(), b.kinds()
+	for k := range scale {
+		scale[k] /= drawn[k]
 	}
 	b = weigh(rest, scale)
 	columns := map[string]string{}
@@ -141,8 +167,7 @@ func compare(q Query, cols []string, selected, rest []map[string]any) *Outliers 
 	})
 	out.Fields = out.Fields[:min(len(out.Fields), maxOutliers)]
 	if len(out.Fields) == 0 {
-		out.Note = "No field sets them apart: every difference within a kind is one chance alone could make."
-		out.Examples = examples(selected, func(map[string]any) bool { return true })
+		out.Note = strings.TrimSpace(out.Note + " No field sets them apart: every difference within a kind is one chance alone could make.")
 		return out
 	}
 	field, top := out.Fields[0].Field, out.Fields[0].Values[0]
@@ -151,6 +176,35 @@ func compare(q Query, cols []string, selected, rest []map[string]any) *Outliers 
 		return top.Selected <= top.Rest || fieldValue(columns[field], row) == top.Value
 	})
 	return out
+}
+
+// likeWithLike keeps the lines of each kind of work that both sides have and the rest has enough of. note names the
+// kinds left out: one or two lines standing for a whole kind would show their own values as a difference.
+func likeWithLike(q Query, selected, rest []map[string]any) (a, b []map[string]any, note string) {
+	mix, others := weigh(selected, nil).kinds(), map[string]int{}
+	for _, row := range rest {
+		others[kind(row)]++
+	}
+	out := func(row map[string]any) bool { return mix[kind(row)] == 0 || others[kind(row)] < minCompared }
+	a, b = slices.DeleteFunc(slices.Clone(selected), out), slices.DeleteFunc(rest, out)
+	var left []string
+	for _, k := range slices.Sorted(maps.Keys(mix)) {
+		if others[k] < minCompared {
+			left = append(left, fmt.Sprintf("%s, with only %d others of its kind here to compare with", k, others[k]))
+		}
+	}
+	if len(left) == 0 {
+		return a, b, ""
+	}
+	note = "Left out: " + strings.Join(left, "; ") + ". Widen the window or the filters"
+	if q.SlowerThan > 0 {
+		note += ", or raise slower_than"
+	}
+	note += "."
+	if len(a) > 0 {
+		note = strings.TrimSpace(note + " " + tooFew(q, len(a)))
+	}
+	return a, b, note
 }
 
 // examples are the newest few of rows that fit.
@@ -164,8 +218,8 @@ func examples(rows []map[string]any, fits func(map[string]any) bool) []Line {
 	return lines
 }
 
-// tooFew is why there is nothing to compare, empty when there is.
-func tooFew(q Query, selected, rest int) string {
+// tooFew is why so few selected lines are not compared, empty when they are enough.
+func tooFew(q Query, selected int) string {
 	what := "failed"
 	if q.SlowerThan > 0 {
 		what = "took " + q.SlowerThan.String() + " or longer"
@@ -175,41 +229,44 @@ func tooFew(q Query, selected, rest int) string {
 		return "No finished request or tool call here " + what + "."
 	case selected < minCompared:
 		return fmt.Sprintf("Only %d here %s, too few to compare: read them in examples, or widen the window.", selected, what)
-	case rest < minCompared:
-		return fmt.Sprintf("Only %d others of the same kind here to compare with, too few: widen the window or the filters.", rest)
 	}
 	return ""
 }
 
-// weighed is one side's lines, each counted as the requests it stands for. effective is how many equally weighted
-// lines would say as much, since a few heavy ones say less.
+// weighed is one side's lines, each counted as the requests it stands for, with what each kind of work comes to.
 type weighed struct {
-	rows             []map[string]any
-	weights          []float64
-	total, effective float64
+	rows    []map[string]any
+	weights []float64
+	total   float64
+	works   map[string]mass
 }
+
+type mass struct{ total, squares float64 }
+
+// effective is how many equally weighted lines would say as much, since a few heavy ones say less.
+func (m mass) effective() float64 { return m.total * m.total / m.squares }
 
 // weigh takes each line's weight times its kind's scale; a nil scale changes nothing.
 func weigh(rows []map[string]any, scale map[string]float64) weighed {
-	w := weighed{rows: rows, weights: make([]float64, len(rows))}
-	squares := 0.0
+	w := weighed{rows: rows, weights: make([]float64, len(rows)), works: map[string]mass{}}
 	for i, row := range rows {
+		k := kind(row)
 		w.weights[i] = float64(max(number(row["sample_rate"]), 1))
 		if scale != nil {
-			w.weights[i] *= scale[kind(row)]
+			w.weights[i] *= scale[k]
 		}
 		w.total += w.weights[i]
-		squares += w.weights[i] * w.weights[i]
+		m := w.works[k]
+		w.works[k] = mass{m.total + w.weights[i], m.squares + w.weights[i]*w.weights[i]}
 	}
-	w.effective = w.total * w.total / squares
 	return w
 }
 
 // kinds is each kind's share of the side.
 func (w weighed) kinds() map[string]float64 {
 	shares := map[string]float64{}
-	for i, row := range w.rows {
-		shares[kind(row)] += w.weights[i] / w.total
+	for k, m := range w.works {
+		shares[k] = m.total / w.total
 	}
 	return shares
 }
@@ -217,17 +274,18 @@ func (w weighed) kinds() map[string]float64 {
 func kind(row map[string]any) string {
 	switch {
 	case row["tool"] != nil:
-		return "tool call"
+		return workCall
 	case row["route"] != nil:
-		return "request"
+		return workRequest
 	}
-	return "other"
+	return workOther
 }
 
 // outlier compares col on the two sides. A value whose shares chance could explain counts as part of one "other", so
-// neither a long tail nor a small sample reads as a difference. ok is false when that leaves nothing.
+// neither a long tail nor a small sample reads as a difference. ok is false when that leaves nothing. The evidence is
+// weighed within each kind of work, or a few tool calls would count for as much as the many requests beside them.
 func outlier(col string, selected, rest weighed) (o Outlier, ok bool) {
-	shares := map[string]*Share{}
+	shares := map[string]map[string]*Share{}
 	carrying := 0
 	tally := func(side weighed, share func(*Share) *float64) {
 		for i, row := range side.rows {
@@ -236,9 +294,9 @@ func outlier(col string, selected, rest weighed) (o Outlier, ok bool) {
 				carrying++
 			}
 			if shares[v] == nil {
-				shares[v] = &Share{Value: v, Absent: v == ""}
+				shares[v] = map[string]*Share{workCall: {}, workRequest: {}, workOther: {}}
 			}
-			*share(shares[v]) += side.weights[i]
+			*share(shares[v][kind(row)]) += side.weights[i]
 		}
 	}
 	tally(selected, func(s *Share) *float64 { return &s.Selected })
@@ -253,9 +311,14 @@ func outlier(col string, selected, rest weighed) (o Outlier, ok bool) {
 	}
 	apart, other := 0.0, 0.0
 	for _, v := range slices.Sorted(maps.Keys(shares)) {
-		s := *shares[v]
-		s.Selected, s.Rest = s.Selected/selected.total, s.Rest/rest.total
-		if evidence(s, selected.effective, rest.effective) < beyondChance {
+		s, proof := Share{Value: v, Absent: v == ""}, 0.0
+		for k, m := range selected.works {
+			n, part := rest.works[k], *shares[v][k]
+			s.Selected += part.Selected / selected.total
+			s.Rest += part.Rest / rest.total
+			proof += evidence(Share{Selected: part.Selected / m.total, Rest: part.Rest / n.total}, m.effective(), n.effective())
+		}
+		if proof < beyondChance {
 			continue
 		}
 		apart += math.Abs(s.Selected - s.Rest)
@@ -263,10 +326,13 @@ func outlier(col string, selected, rest weighed) (o Outlier, ok bool) {
 		s.Selected, s.Rest = round(s.Selected), round(s.Rest)
 		o.Values = append(o.Values, s)
 	}
-	slices.SortStableFunc(o.Values, func(a, b Share) int { return cmp.Compare(b.Selected-b.Rest, a.Selected-a.Rest) })
+	slices.SortStableFunc(o.Values, func(a, b Share) int {
+		return cmp.Compare(math.Abs(b.Selected-b.Rest), math.Abs(a.Selected-a.Rest))
+	})
 	o.Values = o.Values[:min(len(o.Values), maxShares)]
+	slices.SortStableFunc(o.Values, func(a, b Share) int { return cmp.Compare(b.Selected-b.Rest, a.Selected-a.Rest) })
 	o.Field, o.Score = fieldName(col), round((apart+math.Abs(other))/2)
-	return o, len(o.Values) > 0
+	return o, o.Score > 0
 }
 
 // evidence is the log-likelihood ratio (G-test) of a value having two shares rather than one, for m and n lines.

@@ -173,10 +173,15 @@ func foundIn(row map[string]any) *found {
 	return f
 }
 
-// number reads a string too: one sender's text in a column turns all its numbers into text.
+// number reads a string and a float too: one sender's text in a column turns all its numbers into text, and a fraction
+// all of them into floats.
 func number(v any) int64 {
-	i, _ := strconv.ParseInt(fmt.Sprint(v), 10, 64) //nolint:errcheck // a column that is not a number reads as zero
-	return i
+	s := fmt.Sprint(v)
+	if i, err := strconv.ParseInt(s, 10, 64); err == nil {
+		return i
+	}
+	f, _ := strconv.ParseFloat(s, 64) //nolint:errcheck // a column that is not a number reads as zero
+	return int64(f)
 }
 
 func at(v any) time.Time { return time.UnixMicro(number(v)).UTC() }
