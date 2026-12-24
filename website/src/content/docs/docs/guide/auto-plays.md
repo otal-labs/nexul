@@ -38,6 +38,7 @@ Setting the developer or tester after the ticket entered a stage counts as enter
 - A ticket arriving with an import, or with the first batch of a GitHub [issue sync](/docs/guide/projects-and-repositories/#sync-github-issues-to-tickets). Nothing shows on the ticket.
 - A ticket Nexul files itself, such as a crash or an error tracking ticket, on **Ticket created**. Its text may come from outside your team. The ticket shows a **didn't run** line saying why.
 - A ticket a stranger wrote, such as a mailed one, at any moment, with the same line.
+- A ticket entering an In progress column while someone holds a live [claim](/docs/guide/docs-tickets-and-board/) on it, since they are already working on it. The thread shows a **skipped** line naming who holds it. An agent that works on a ticket itself claims it as it moves it (`ticket_update` with `claim_minutes` and `status_id`); one that wants the play to do the work moves it without a claim. Later stages, such as Review, start their plays as usual.
 - Anything a run of a [narrowed play](/docs/guide/writing-plays/#nexul-tools) changes, with the same line.
 
 ## When a run waits or is skipped

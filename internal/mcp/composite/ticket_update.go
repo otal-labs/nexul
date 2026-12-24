@@ -49,8 +49,8 @@ type ticketUpdateIn struct {
 	UnlinkPR         *prRefIn          `json:"unlink_pr,omitempty" jsonschema:"A linked pull request to unlink."`
 	UnlinkBranch     *branchLinkIn     `json:"unlink_branch,omitempty" jsonschema:"A linked branch to unlink."`
 	RevertToVersion  *int              `json:"revert_to_version,omitempty" jsonschema:"Restore this version from ticket_get as a new one; send it alone."`
-	ClaimMinutes     *int              `json:"claim_minutes,omitempty" jsonschema:"Claim it for 1 to 1440 minutes, out of ready; 0 releases it."`
-	ClaimID          string            `json:"claim_id,omitempty" jsonschema:"Your claim's claim_id, to renew it."`
+	ClaimMinutes     *int              `json:"claim_minutes,omitempty" jsonschema:"Claim for 1 to 1440 minutes: not ready, no progress auto play; 0 releases it."`
+	ClaimID          string            `json:"claim_id,omitempty" jsonschema:"Renews your claim."`
 	MergeInto        string            `json:"merge_into,omitempty" jsonschema:"Fold this duplicate into that id or key, in its project; from an agent, a person confirms it."`
 
 	Edits []textedit.Edit `json:"edits,omitempty" jsonschema:"Replace text in the body instead of resending it."`

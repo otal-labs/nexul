@@ -613,6 +613,7 @@ func momentGone(a *AutoPlay, f Facts) string {
 		if a.MomentStage != nil && f.Stage != *a.MomentStage {
 			return "no longer in " + string(*a.MomentStage)
 		}
+		return alreadyClaimed(a, f)
 	case MomentTicketDeveloperSet:
 		if f.Developer == "" {
 			return "no longer has a developer"
