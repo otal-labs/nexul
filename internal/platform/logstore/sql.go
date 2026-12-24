@@ -96,6 +96,13 @@ func listSQL(cols []string, clause string) string {
 	return fmt.Sprintf(`SELECT %s FROM "%s"%s ORDER BY _timestamp DESC`, strings.Join(quoted, ", "), stream, clause)
 }
 
+// groupSQL counts the lines alike in every one of cols, the most frequent first.
+func groupSQL(cols []string, clause string) string {
+	by := `"` + strings.Join(cols, `", "`) + `"`
+	return fmt.Sprintf(`SELECT %s, count(*) AS c, min(_timestamp) AS first_seen, max(_timestamp) AS last_seen FROM "%s"%s GROUP BY %s ORDER BY c DESC, last_seen DESC`,
+		by, stream, clause, by)
+}
+
 func countSQL(clause string) string {
 	return fmt.Sprintf(`SELECT count(*) AS c FROM "%s"%s`, stream, clause)
 }

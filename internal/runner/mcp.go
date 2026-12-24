@@ -324,8 +324,7 @@ func instanceGetTool(s *Service) mcptool.Tool {
 			"state) the single sign-on settings (sso for OIDC, saml), the branding (product name, accent, themes, css), the "+
 			"audit log's days kept and stream, email, its SMTP server and whether mail is on, and backups, the nightly backup's bucket and newest copies (instance_update changes them). Poll it after instance_upgrade; refresh asks "+
 			"GitHub for a release from the last few minutes. Pass logs to also read the instance's own logs (server, "+
-			"browser, runners, automations hosts), newest first, 100 lines by default, at most 500; pass the result's "+
-			"until back with next_offset for the next page. It needs logs:read besides instance:read and never includes a "+
+			"browser, runners, automations hosts), newest first. It needs logs:read besides instance:read and never includes a "+
 			"container's output; stack_get with logs reads that.",
 		mcptool.Hints{ReadOnly: true},
 		func(ctx context.Context, in instanceGetIn) (any, error) {
@@ -403,7 +402,7 @@ func instanceUpgradeTool(s *Service) mcptool.Tool {
 
 type instanceGetIn struct {
 	Refresh      bool             `json:"refresh,omitempty" jsonschema:"Skip the few-minute release cache and ask GitHub for the newest release now."`
-	Logs         *logstore.Params `json:"logs,omitzero" jsonschema:"Also read the instance's own logs, filtered by these optional fields. Needs logs:read."`
+	Logs         *logstore.Params `json:"logs,omitzero" jsonschema:"Filters for the instance's own logs, all optional."`
 	StylingGuide bool             `json:"styling_guide,omitempty" jsonschema:"Also return how to write the branding's css."`
 }
 

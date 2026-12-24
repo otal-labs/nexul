@@ -49,19 +49,25 @@ func New(cfg Config) *Reader {
 }
 
 // Page is one newest-first stretch of lines. Until is the time the read is pinned to: pass it back with NextOffset so
-// lines logged meanwhile do not shift the pages.
+// lines logged meanwhile do not shift the pages. A read grouped into patterns leaves Items empty and pages Patterns, which
+// Total then counts.
 type Page struct {
 	Items      []Line    `json:"items"`
 	Total      int       `json:"total"`
 	HasMore    bool      `json:"has_more"`
 	NextOffset int       `json:"next_offset,omitzero"`
 	Until      time.Time `json:"until"`
+	Patterns   []Pattern `json:"patterns,omitzero"`
+	Lines      *Coverage `json:"lines,omitempty"`
 }
 
 // Read answers q: the stream's columns first, so a filter or a column the stream has no line for yet is an empty page
 // and not an error, then the count and the page.
 func (r *Reader) Read(ctx context.Context, q Query) (Page, error) {
 	page := Page{Items: []Line{}, Until: q.Until}
+	if q.Group == groupPatterns {
+		page.Patterns, page.Lines = []Pattern{}, &Coverage{}
+	}
 	schema, err := r.schema(ctx)
 	if err != nil || len(schema) == 0 {
 		return page, err
@@ -78,6 +84,10 @@ func (r *Reader) Read(ctx context.Context, q Query) (Page, error) {
 	total, err := count.Int64()
 	if !ok || err != nil {
 		return page, r.unavailable(ctx, "decode count", fmt.Errorf("count is %v", rows[0]["c"]))
+	}
+	if q.Group == groupPatterns {
+		err := r.readPatterns(ctx, q, schema, clause, int(total), &page)
+		return page, err
 	}
 	page.Total = int(total)
 	if page.Total <= q.Window.Offset {

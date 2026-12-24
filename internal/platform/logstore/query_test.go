@@ -22,6 +22,7 @@ func TestParams_Query_RefusesWhatTheTableDoesNotAllow(t *testing.T) {
 	}{
 		{"unknown source", Params{Source: "database"}, "source must be one of"},
 		{"unknown level", Params{Level: "fatal"}, "level must be one of"},
+		{"unknown group", Params{Group: "lines"}, "group must be one of patterns"},
 		{"since that is no time", Params{Since: "yesterday"}, "since must be a time"},
 		{"a negative duration", Params{Since: "-5m"}, "since must be a time"},
 		{"days past the cap are refused before they overflow", Params{Since: "999999999999d"}, "since must be a time"},
@@ -99,10 +100,10 @@ func TestParams_Query_Window(t *testing.T) {
 func TestParamsOf(t *testing.T) {
 	t.Run("reads every field", func(t *testing.T) {
 		v := url.Values{"source": {"web"}, "level": {"warn"}, "since": {"2h"}, "until": {"2026-09-25T10:00:00Z"},
-			"trace_id": {"t1"}, "name": {"edge"}, "text": {"boom"}, "limit": {"20"}, "offset": {"40"}}
+			"trace_id": {"t1"}, "name": {"edge"}, "text": {"boom"}, "group": {"patterns"}, "limit": {"20"}, "offset": {"40"}}
 		p, err := ParamsOf(v)
 		require.NoError(t, err)
-		assert.Equal(t, Params{Source: "web", Level: "warn", Since: "2h", Until: "2026-09-25T10:00:00Z", TraceID: "t1", Name: "edge", Text: "boom", Limit: 20, Offset: 40}, p)
+		assert.Equal(t, Params{Source: "web", Level: "warn", Since: "2h", Until: "2026-09-25T10:00:00Z", TraceID: "t1", Name: "edge", Text: "boom", Group: "patterns", Limit: 20, Offset: 40}, p)
 	})
 
 	for _, key := range []string{"limit", "offset"} {
