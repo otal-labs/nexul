@@ -2,6 +2,9 @@
 
 Amends ADR 0168.
 
+Amended by ADR 0594: the fingerprint leaves out a bundle's content hash, and a message's URLs, email addresses and quoted
+values.
+
 Nexul saw a container crash and a stack's 5xx share, never the exception inside the app behind either. Teams that want
 that run a second tool beside Nexul. Every mainstream language already has an official Sentry SDK, and the SDKs only
 need a DSN and an endpoint that speaks their envelope format.

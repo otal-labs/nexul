@@ -31,8 +31,10 @@ A DSN is not a secret: a browser app's DSN ships in its JavaScript, so anyone ca
 
 Each event joins a group:
 
-- **An exception** groups by its type and its top frame, the newest frame in the app's own code (the newest frame when none is marked as the app's). The line number is left out, so editing the file keeps the group.
-- **A message** groups by its text with numbers and ids masked, so `order 41 not found` and `order 42 not found` are one group.
+- **An exception** groups by its type and its top frame, the newest frame in the app's own code (the newest frame when none is marked as the app's). The line number is left out, so editing the file keeps the group. So is the content hash a bundler puts in a file's name: `index-DxK3f9Qa.js` and the next build's `index-B7tPz2Lm.js` are one file, and a resolved error is recognised after the next deploy. Now and then a hash reads like a word, or the build renames the function, and the error then opens a new group.
+- **A message** groups by its text with numbers, ids, URLs, email addresses and quoted values masked, so `order 41 not found` and `order 42 not found` are one group, and so are `user "alice" not found` and `user "bob" not found`.
+
+The group's title and its ticket still show the first event as your app sent it.
 
 The first event of a new group opens a ticket in the stack's project, of its **bug** type, filed by Nexul as **Error tracking**, assigned to whoever the stack's [ownership](/docs/guide/stack-catalog/#ownership) names for the file of its newest frame of your app's code, with the stack trace newest frame first, the release, environment, server and tags. A stack with no project keeps its groups without tickets. Each repeat raises the group's count and last seen; at most once a minute a note on the ticket, **Seen N times**, catches up with the count, and the Errors tab updates live.
 

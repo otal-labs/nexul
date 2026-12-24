@@ -38,7 +38,22 @@ var (
 	hexPattern    = regexp.MustCompile(`(?i)\b(?:0x[0-9a-f]+|[0-9a-f]*[0-9][0-9a-f]*[a-f][0-9a-f]*|[0-9a-f]*[a-f][0-9a-f]*[0-9][0-9a-f]*)\b`)
 	numberPattern = regexp.MustCompile(`\d+`)
 	urlPattern    = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s"'<>]+`)
+	emailPattern  = regexp.MustCompile(`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}`)
+	// A single-quoted run holds no space, so the apostrophe in "doesn't" never pairs with a later quote.
+	quotedPattern = regexp.MustCompile("\"[^\"]*\"|`[^`]*`|'[^'\\s]*'")
+
+	bundlePattern = regexp.MustCompile(`^([^?]*[/\\])?([^/\\?]+?)((?:\.(?:min|chunk|bundle))*\.(?:js|mjs|cjs|css))(\?[^#]*)?$`)
+	// The greedy name leaves the shortest tail that can be a hash, so "user-settings-DxK3f9Qa" keeps "user-settings".
+	hashTailPattern  = regexp.MustCompile(`^(.+)[-.]([\w-]{8,})$`)
+	hexHashPattern   = regexp.MustCompile(`^[0-9a-f]{8,}$`)
+	upperHashPattern = regexp.MustCompile(`^[0-9A-Z]*[A-Z][0-9A-Z]*$`)
+	wordsPattern     = regexp.MustCompile(`^` + wordPart + `(?:[-_]+` + wordPart + `)*$`)
+	longWordPattern  = regexp.MustCompile(`[a-z]{5}`)
 )
+
+// wordPart is what a person names a file: lower case, capitals or camel case, each word with up to 4 digits after it, or
+// a plain number.
+const wordPart = `(?:(?:[A-Z]*|[A-Z]?[a-z]+)\d{0,4}(?:(?:[A-Z][a-z]{2,}|V)\d{0,4})*|\d+)`
 
 // Sample is what Nexul keeps of one Sentry event: never request bodies, headers, cookies, query strings, user data,
 // breadcrumbs or local variables, whatever the SDK sent.
@@ -342,18 +357,19 @@ type Grouping struct {
 }
 
 // Group is the event's grouping: an exception by its type and top frame, in-app first, without line numbers so an
-// edit elsewhere in the file keeps the group; a message by its text with numbers and ids masked.
+// edit elsewhere in the file keeps the group, nor a bundle's content hash, so the next build does too; a message by its
+// text with what varies between repeats masked.
 func (s Sample) Group() Grouping {
 	if n := len(s.Exceptions); n > 0 {
 		ex := s.Exceptions[n-1]
 		frame := topFrame(ex.Frames)
 		culprit := frameName(frame)
 		title := strings.TrimSuffix(oneLine(ex.Type)+": "+oneLine(ex.Value), ": ")
-		return Grouping{Fingerprint: fingerprint("exception", ex.Type, culprit), Title: clip(cmp.Or(title, "Error"), maxTitle), Culprit: oneLine(culprit)}
+		return Grouping{Fingerprint: fingerprint("exception", ex.Type, frameName(withoutHash(frame))), Title: clip(cmp.Or(title, "Error"), maxTitle), Culprit: oneLine(culprit)}
 	}
 	const noMessage = "Event without a message"
 	if s.Message != "" {
-		return Grouping{Fingerprint: fingerprint("message", s.Level, maskIDs(s.Message)), Title: clip(cmp.Or(oneLine(s.Message), noMessage), maxTitle)}
+		return Grouping{Fingerprint: fingerprint("message", s.Level, maskValues(s.Message)), Title: clip(cmp.Or(oneLine(s.Message), noMessage), maxTitle)}
 	}
 	return Grouping{Fingerprint: fingerprint("event", s.Level), Title: noMessage}
 }
@@ -395,8 +411,48 @@ func frameName(f Frame) string {
 	return f.Function + " in " + where
 }
 
-// maskIDs replaces uuids, hex ids and numbers, so "user 41 not found" and "user 42 not found" read the same.
-func maskIDs(text string) string {
+// withoutHash is the frame without the content hash in its bundle's name, and with the file's query masked as clip masks
+// a URL's; any other frame comes back as sent, so its stored group keeps taking its events.
+func withoutHash(f Frame) Frame {
+	m := bundlePattern.FindStringSubmatch(f.Filename)
+	if m == nil {
+		return f
+	}
+	dir, stem, ext, query := m[1], m[2], m[3], m[4]
+	name := stem
+	if tail := hashTailPattern.FindStringSubmatch(stem); tail != nil && isHash(tail[2]) {
+		name = tail[1]
+	}
+	// Alone, only hex counts: nothing else tells the hash "DxK3f9Qa.js" from the file "Md5Utils.js".
+	if hexHashPattern.MatchString(stem) && isHash(stem) {
+		name = ""
+	}
+	if query != "" {
+		query = "?[redacted]"
+	}
+	f.Filename = dir + name + ext + query
+	f.Module = strings.ReplaceAll(f.Module, stem, name)
+	return f
+}
+
+// isHash reports whether the end of a bundle's name is a content hash. A hash that reads as words is taken for a name,
+// which splits a group; the other mistake would merge two files.
+func isHash(s string) bool {
+	if len(s) == 8 && upperHashPattern.MatchString(s) {
+		return true
+	}
+	if wordsPattern.MatchString(s) {
+		return false
+	}
+	return hexHashPattern.MatchString(s) || (s != strings.ToLower(s) && !longWordPattern.MatchString(s))
+}
+
+// maskValues replaces URLs, email addresses, quoted values, uuids, hex ids and numbers, so "user 41 not found" and
+// "user 42 not found" read the same; URLs and addresses go first, while they are still whole.
+func maskValues(text string) string {
+	text = urlPattern.ReplaceAllString(text, "<url>")
+	text = emailPattern.ReplaceAllString(text, "<email>")
+	text = quotedPattern.ReplaceAllString(text, "<quoted>")
 	text = uuidPattern.ReplaceAllString(text, "<id>")
 	text = hexPattern.ReplaceAllString(text, "<hex>")
 	return numberPattern.ReplaceAllString(text, "<n>")
