@@ -30,21 +30,22 @@ var levels = []string{"debug", "info", "warn", "error"}
 
 // Params are the filters as a caller sent them, the same over MCP and HTTP.
 type Params struct {
-	Source  string `json:"source,omitempty" jsonschema:"Only lines from this source: server, web, runner or automations. Omit for all of them."`
+	Source  string `json:"source,omitempty" jsonschema:"Only this source: server, web, runner or automations. Omit for all."`
 	Level   string `json:"level,omitempty" jsonschema:"The lowest level to return: debug, info, warn or error. Defaults to info."`
 	Since   string `json:"since,omitempty" jsonschema:"How far back to read, as a duration such as 30m or 2d, or a time such as 2026-09-25T10:00:00Z. Defaults to the last hour; at most 7 days before until."`
-	Until   string `json:"until,omitempty" jsonschema:"The newest time to read, as a time such as 2026-09-25T10:30:00Z. Defaults to now on the first page; pass the until a page returned back for the next one."`
+	Until   string `json:"until,omitempty" jsonschema:"The newest time to read, written like since. Defaults to now on the first page; pass the until a page returned back for the next one."`
 	TraceID string `json:"trace_id,omitempty" jsonschema:"Only lines of this request, from a trace_id another line carries."`
-	Name    string `json:"name,omitempty" jsonschema:"Only lines from the runner or automations host with this name."`
-	Text    string `json:"text,omitempty" jsonschema:"Only lines whose message contains this text, ignoring case. It cannot hold a backslash."`
-	Limit   int    `json:"limit,omitzero" jsonschema:"How many lines to return, 1 to 500. Defaults to 100."`
-	Offset  int    `json:"offset,omitzero" jsonschema:"How many lines to skip, from next_offset of the previous page. Defaults to 0."`
+	Name    string `json:"name,omitempty" jsonschema:"Only the runner or automations host with this name."`
+	Text    string `json:"text,omitempty" jsonschema:"Only lines whose message contains this text, ignoring case. No backslash."`
+	Group   string `json:"group,omitempty" jsonschema:"Set to patterns to count alike lines rather than list them, ids and numbers masked. Start here on a noisy window, then read lines with a pattern's text. If lines.covered is below lines.matched, narrow the filters."`
+	Limit   int    `json:"limit,omitzero" jsonschema:"How many lines or patterns to return, 1 to 500. Defaults to 100."`
+	Offset  int    `json:"offset,omitzero" jsonschema:"The previous page's next_offset. Defaults to 0."`
 }
 
 // ParamsOf reads Params from an HTTP query string.
 func ParamsOf(v url.Values) (Params, error) {
 	p := Params{Source: v.Get("source"), Level: v.Get("level"), Since: v.Get("since"), Until: v.Get("until"),
-		TraceID: v.Get("trace_id"), Name: v.Get("name"), Text: v.Get("text")}
+		TraceID: v.Get("trace_id"), Name: v.Get("name"), Text: v.Get("text"), Group: v.Get("group")}
 	var err error
 	if p.Limit, err = wholeNumber(v, "limit"); err != nil {
 		return Params{}, err
@@ -69,22 +70,24 @@ func wholeNumber(v url.Values, key string) (int, error) {
 
 // Query is Params resolved against a clock and checked against Nexul's limits.
 type Query struct {
-	Source, Level, TraceID, Name, Text string
-	Since, Until                       time.Time
-	Window                             paging.Window
+	Source, Level, TraceID, Name, Text, Group string
+	Since, Until                              time.Time
+	Window                                    paging.Window
 }
 
 // Query validates p; an until left out becomes now, which is what pins a paged read.
 func (p Params) Query(now time.Time) (Query, error) {
-	q := Query{Source: p.Source, Level: strings.ToLower(p.Level), TraceID: p.TraceID, Name: p.Name, Text: p.Text, Until: now.UTC().Truncate(time.Microsecond)}
+	q := Query{Source: p.Source, Level: strings.ToLower(p.Level), TraceID: p.TraceID, Name: p.Name, Text: p.Text, Group: p.Group, Until: now.UTC().Truncate(time.Microsecond)}
 	if q.Level == "" {
 		q.Level = "info"
 	}
-	if q.Source != "" && !slices.Contains(sources, q.Source) {
-		return Query{}, fmt.Errorf("%w: source must be one of %s", apperrs.ErrInvalid, strings.Join(sources, ", "))
-	}
-	if !slices.Contains(levels, q.Level) {
-		return Query{}, fmt.Errorf("%w: level must be one of %s", apperrs.ErrInvalid, strings.Join(levels, ", "))
+	for _, f := range []struct {
+		name, value string
+		allowed     []string
+	}{{"source", q.Source, sources}, {"level", q.Level, levels}, {"group", q.Group, []string{groupPatterns}}} {
+		if f.value != "" && !slices.Contains(f.allowed, f.value) {
+			return Query{}, fmt.Errorf("%w: %s must be one of %s", apperrs.ErrInvalid, f.name, strings.Join(f.allowed, ", "))
+		}
 	}
 	for name, value := range map[string]string{"trace_id": p.TraceID, "name": p.Name, "text": p.Text} {
 		if err := checkValue(name, value); err != nil {

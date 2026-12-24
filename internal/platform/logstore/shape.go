@@ -1,7 +1,6 @@
 package logstore
 
 import (
-	"encoding/json"
 	"strings"
 	"time"
 
@@ -45,9 +44,7 @@ func shape(row map[string]any) Line {
 		}
 		switch col {
 		case "_timestamp":
-			n, _ := v.(json.Number)
-			micros, _ := n.Int64() //nolint:errcheck // a column that is not a number reads as the zero time
-			l.Time = time.UnixMicro(micros).UTC()
+			l.Time = at(v)
 		case "severity":
 			l.Level = strings.ToLower(text(v))
 		default:

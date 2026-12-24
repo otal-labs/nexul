@@ -36,7 +36,8 @@ Call `instance_get` with a `logs` object. Every field is optional:
 | `trace_id` | Only the lines of one request, from a `trace_id` another line carries. |
 | `name` | Only the lines of the runner or automations host with this name. |
 | `text` | Only lines whose message contains this text, ignoring case. It cannot hold a backslash. |
-| `limit`, `offset` | 1 to 500 lines, 100 by default, and how many to skip. |
+| `group` | `patterns` counts alike lines instead of listing them: [Patterns](#patterns-in-a-noisy-window). |
+| `limit`, `offset` | 1 to 500 lines or patterns, 100 by default, and how many to skip. |
 
 Lines come back newest first, in the same `items`, `total`, `has_more` and `next_offset` shape as every list. Each line has its `time`, `level`, `source`, `message` and `trace_id`. A runner's or host's lines add `name`, `machine` and `version`, a browser's add `user_id` and `url`, and every other field the line carries sits in `attrs`: the `error` and ids a server line logs are there.
 
@@ -49,6 +50,19 @@ Before a line leaves the server, any field whose name holds `token`, `secret`, `
 When the instance has no log store (a server run by hand), the call is refused with "this instance keeps no logs". When OpenObserve does not answer, it fails with a conflict naming the log store and telling you to retry, never an empty list.
 
 An agent can use these reads to [triage a bug in Nexul](/docs/guide/triage/) and file it as an issue.
+
+### Patterns in a noisy window
+
+With `group: "patterns"`, or `?group=patterns`, the same filters answer with what the lines come to: 4,000 repeats of one message are one row. Look at a busy window this way first, then read the lines behind the row you care about.
+
+`patterns` lists them, the most frequent first and the newest first among equals. Each one has:
+
+- `pattern`, the first line of the message with the parts that vary masked, and `error`, the same for the line's `error` or `err` field. Lines with the same message and different errors are different patterns, since most of Nexul's own messages are constant. The masks are `<id>`, `<num>`, `<time>`, `<ip>`, `<url>`, `<email>`, `<hex>`, `<secret>`, and `<value>` for what stands in quotes or after `key=`. `<*>` stands where otherwise alike lines have different words, so `open doc <id>: <*>` can cover more than one cause.
+- `count`, `first_seen`, `last_seen`, `level` and `source`.
+- `example` and `example_error`, one line's message and error as a plain read shows them.
+- `text`, to pass back as the `text` filter: it finds every line the pattern counted. It searches the message alone, so it also finds lines with the same message and another error. It is left out when the message has no words of its own.
+
+`items` is empty, and `total`, `has_more` and `next_offset` count patterns. `lines` says how much of the window they stand for: `matched` lines passed the filters, and the patterns count `covered` of them. One read takes the 1,000 most frequent different messages, compared before anything is masked, so a window with more of them leaves some out, and counts too few lines for a message with an id in it. When `covered` is below `matched`, narrow the time range or the filters.
 
 ## Failed events
 
