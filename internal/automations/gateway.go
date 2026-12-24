@@ -87,9 +87,13 @@ func isSelfRead(r *http.Request, automationID string) bool {
 	return r.URL.Path == self || strings.HasPrefix(r.URL.Path, self+"/")
 }
 
-// refusal is what a refused token is told: only an automation that does not run learns why, every other refusal is bare.
+// refusal is what a refused token is told: only an automation that does not run learns why, every other refusal is bare. A
+// store that failed says nothing of the token, so it stays a fault.
 func refusal(err error) error {
 	if errors.Is(err, errSwitchedOff) || errors.Is(err, errWorkspaceArchived) || errors.Is(err, errCreatorInactive) {
+		return err
+	}
+	if !errors.Is(err, apperrs.ErrUnauthorized) && !errors.Is(err, apperrs.ErrNotFound) {
 		return err
 	}
 	return apperrs.ErrUnauthorized

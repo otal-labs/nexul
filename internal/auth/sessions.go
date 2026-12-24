@@ -114,7 +114,7 @@ func (s *Service) AuthenticateSession(ctx context.Context, raw, ip string) (*Use
 	}
 	ses, err := s.cfg.Sessions.GetSessionByHash(ctx, crypto.Digest(raw))
 	if err != nil {
-		return nil, nil, apperrs.ErrUnauthorized
+		return nil, nil, unknownOr(err)
 	}
 	now := s.cfg.Now()
 	if !now.Before(ses.ExpiresAt) {
@@ -122,7 +122,7 @@ func (s *Service) AuthenticateSession(ctx context.Context, raw, ip string) (*Use
 	}
 	user, err := s.cfg.Users.GetUserByID(ctx, ses.UserID)
 	if err != nil {
-		return nil, nil, apperrs.ErrUnauthorized
+		return nil, nil, unknownOr(err)
 	}
 	if !accountIsActive(user.AccountStatus) {
 		return nil, nil, apperrs.ErrUnauthorized

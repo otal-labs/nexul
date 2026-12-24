@@ -375,6 +375,9 @@ func (s *Service) ExchangeOAuthCode(ctx context.Context, clientID, code, redirec
 		return nil, fmt.Errorf("get oauth client: %w", err)
 	}
 	user, err := s.cfg.Users.GetUserByID(ctx, grant.userID)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return nil, fmt.Errorf("get the grant's user: %w", err)
+	}
 	if err != nil || !accountIsActive(user.AccountStatus) {
 		return nil, errOAuthBadGrant
 	}
@@ -432,16 +435,12 @@ func (s *Service) RefreshOAuth(ctx context.Context, clientID, refresh string) (*
 	}
 	// A grant's expires_at is its last rotation plus the access token's life.
 	expiresAfter := s.cfg.Now().Add(oauthAccessTTL - oauthRefreshIdle)
-	pat, err := s.cfg.PATs.RotateByRefresh(ctx, crypto.Digest(refresh), clientID, expiresAfter, next)
+	_, err = s.cfg.PATs.RotateByRefresh(ctx, crypto.Digest(refresh), clientID, expiresAfter, next)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return nil, s.revokeReused(ctx, crypto.Digest(refresh))
 	}
 	if err != nil {
 		return nil, fmt.Errorf("rotate grant: %w", err)
-	}
-	user, err := s.cfg.Users.GetUserByID(ctx, pat.UserID)
-	if err != nil || !accountIsActive(user.AccountStatus) {
-		return nil, errOAuthBadGrant
 	}
 	return tokens, nil
 }

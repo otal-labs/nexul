@@ -118,7 +118,8 @@ type PATStore interface {
 	// GetActiveForComputer returns the computer's unrevoked token, or ErrNotFound.
 	GetActiveForComputer(ctx context.Context, userID, computerID string) (*PersonalAccessToken, error)
 	// RotateByRefresh swaps an unrevoked grant's token and refresh hashes for next's, keeping the old refresh hash as its
-	// previous one; a grant whose access token expired before expiresAfter is ErrNotFound, as is a missing one.
+	// previous one; a grant whose access token expired before expiresAfter is ErrNotFound, as is a missing one or a closed
+	// account's. The account is part of the swap: read after it, a fault would lose the client the tokens it now needs.
 	RotateByRefresh(ctx context.Context, oldRefreshHash, clientID string, expiresAfter time.Time, next PersonalAccessToken) (*PersonalAccessToken, error)
 	// GetByPreviousRefresh returns the unrevoked grant that last rotated away from this refresh hash, or ErrNotFound.
 	GetByPreviousRefresh(ctx context.Context, hash string) (*PersonalAccessToken, error)

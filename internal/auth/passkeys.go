@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -267,20 +268,15 @@ func (s *Service) FinishPasskeyLogin(ctx context.Context, origin, ceremonyID str
 		return "", fmt.Errorf("%w: the browser's passkey response can't be read", apperrs.ErrInvalid)
 	}
 	var owner passkeyUser
+	// Kept apart from the verifier's own error, which a wrong signature gives too.
+	var lookup error
 	_, cred, err := rp.ValidatePasskeyLogin(func(rawID, userHandle []byte) (webauthn.User, error) {
-		p, err := s.cfg.Passkeys.GetPasskey(ctx, base64.RawURLEncoding.EncodeToString(rawID))
-		if err != nil {
-			return nil, err
-		}
-		if p.UserID != string(userHandle) {
-			return nil, errPasskeyRefused
-		}
-		owner, err = s.loadPasskeyUser(ctx, p.UserID)
-		return owner, err
+		owner, lookup = s.passkeyOwner(ctx, rawID, userHandle)
+		return owner, lookup
 	}, cer.session, parsed)
 	if err != nil {
 		logging.FromCtx(ctx).Info("passkey sign-in refused", "error", err)
-		return "", errPasskeyRefused
+		return "", cmp.Or(lookup, errPasskeyRefused)
 	}
 	if cred.Authenticator.CloneWarning {
 		return "", fmt.Errorf("%w: its counter went backwards, so it may have been copied", errPasskeyRefused)
@@ -302,6 +298,25 @@ func (s *Service) FinishPasskeyLogin(ctx context.Context, origin, ceremonyID str
 		return "", fmt.Errorf("record passkey use: %w", err)
 	}
 	return s.CreateSession(ctx, owner.user.ID)
+}
+
+// passkeyOwner is whose passkey rawID is, errPasskeyRefused when it is nobody's or not userHandle's.
+func (s *Service) passkeyOwner(ctx context.Context, rawID, userHandle []byte) (passkeyUser, error) {
+	p, err := s.cfg.Passkeys.GetPasskey(ctx, base64.RawURLEncoding.EncodeToString(rawID))
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return passkeyUser{}, errPasskeyRefused
+	}
+	if err != nil {
+		return passkeyUser{}, fmt.Errorf("get passkey: %w", err)
+	}
+	if p.UserID != string(userHandle) {
+		return passkeyUser{}, errPasskeyRefused
+	}
+	owner, err := s.loadPasskeyUser(ctx, p.UserID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return passkeyUser{}, errPasskeyRefused
+	}
+	return owner, err
 }
 
 // RenamePasskey names one of the caller's passkeys.

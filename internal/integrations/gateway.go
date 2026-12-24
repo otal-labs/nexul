@@ -40,7 +40,7 @@ func (s *Service) RequireIntegration(userAuth func(http.Handler) http.Handler, n
 		}
 		install, integrationToken, err := s.AuthenticateToken(r.Context(), token)
 		if err != nil {
-			httpx.WriteError(w, apperrs.ErrUnauthorized)
+			httpx.WriteError(w, err)
 			return
 		}
 		if !scopeAllows(r.Method, r.URL.Path, install.Scopes) {
