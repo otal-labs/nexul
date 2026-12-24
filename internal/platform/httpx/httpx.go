@@ -78,6 +78,14 @@ func noteCause(w http.ResponseWriter, status int, err error) string {
 	return ""
 }
 
+// NoteIntended tells the server's observer (logging.Observe) that the 5xx w is about to answer is the feature working, so
+// it logs no failure.
+func NoteIntended(w http.ResponseWriter) {
+	if o, ok := beneath[interface{ NoteIntended() }](w); ok {
+		o.NoteIntended()
+	}
+}
+
 // details stays empty on a 500, whose message is hidden too.
 func details(status int, err error) any {
 	var d DetailedError

@@ -31,7 +31,7 @@ The server writes an `http request` line when a request ends, so you can see whi
 | Field | What it says |
 | --- | --- |
 | `route` | The method and the route's pattern, such as `GET /api/tickets/{id}`, never the address that was asked for. A request refused before Nexul knew the route, such as one with no sign-in, shows the start of it: `GET /api/`. |
-| `status` | The HTTP status of the answer. |
+| `status` | The HTTP status of the answer, or `499` when the client left before there was one. |
 | `duration` | How long it took, in nanoseconds: `1000000000` is one second. A tool call's line has the same field. It includes the time a client takes to send a file or download one. |
 | `sample_rate` | How many requests the line stands for: `10` on a quick one, `1` on the others. |
 | `suppressed` | How many lines like it were left out since the last one. At most 5 refused, 5 quick and 100 slow requests are written each second, so a flood can't fill the disk. |
@@ -39,7 +39,7 @@ The server writes an `http request` line when a request ends, so you can see whi
 
 To count requests, add up `sample_rate` × (1 + `suppressed`).
 
-A request that fails with a 5xx status has an `http request failed` line instead, with the same `route`, its `duration` and the cause, and is never sampled. One for a signed-in API route also has a `path`, the address that was asked for with tokens hidden, so you can find the ticket or doc that failed. No other line has one, because the address can be the credential, as a doc's share link, a bot's webhook, a heartbeat and a calendar feed are. Live connections, such as the page's own socket or a terminal, get no line, because they last as long as someone keeps them open. Neither do `/readyz`, `/openobserve/` and the web app's files, unless they fail. No line says who made the request or from where.
+A request that fails with a 5xx status has an `http request failed` line instead, with the same `route`, its `duration` and the cause, and is never sampled. When Nexul's own code crashed, the line is `http handler panicked`, with the stack. On a signed-in API route either one also has a `path`, the address that was asked for with tokens hidden, so you can find the ticket or doc that failed. No other line has one, because the address can be the credential, as a doc's share link, a bot's webhook, a heartbeat and a calendar feed are. Live connections, such as the page's own socket or a terminal, get no line, because they last as long as someone keeps them open. Neither do `/readyz`, `/openobserve/` and the web app's files, unless they fail. No line says who made the request or from where, but for a `request body cut` warning: a client that stops sending in the middle of a request is cut off after 30 seconds, and the line has its address, the route and how many bytes arrived.
 
 ## Reading the logs through Nexul
 

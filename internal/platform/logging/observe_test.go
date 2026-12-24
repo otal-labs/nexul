@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -12,6 +13,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -270,26 +272,51 @@ func TestObserve_ASlowRequestIsAlwaysWrittenAndAQuickOneOnlyWhenSampledWithItsWe
 	}
 }
 
-func TestObserve_AFloodOfRefusalsIsBoundedCountedAndLeavesTheSlowLinesAlone(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		mux := httpx.NewServeMux()
-		mux.HandleFunc("GET /refused", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) })
-		mux.HandleFunc("GET /slow", func(http.ResponseWriter, *http.Request) { time.Sleep(slowRequest) })
-		l, logs := loggedRequests(mux, false)
-		get := func(path string) {
-			l.serve(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
-		}
-		for range 50 {
-			get("/refused")
-		}
-		require.Len(t, logLines(t, logs), 5)
-		get("/slow")
-		get("/refused")
-		lines := logLines(t, logs)
-		require.Len(t, lines, 7)
-		assert.Equal(t, "GET /slow", lines[5]["route"])
-		assert.InDelta(t, 45, lines[6]["suppressed"], 0)
-	})
+func TestObserve_EachKindHasItsOwnBoundAndCountsWhatItLeftOutOnce(t *testing.T) {
+	for _, tt := range []struct {
+		path  string
+		bound int
+	}{{"/quick", 5}, {"/refused", 5}, {"/slow", 100}, {"/slow-refused", 100}} {
+		t.Run(tt.path, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				mux := httpx.NewServeMux()
+				mux.HandleFunc("GET /quick", func(http.ResponseWriter, *http.Request) {})
+				mux.HandleFunc("GET /quiet", func(http.ResponseWriter, *http.Request) {})
+				mux.HandleFunc("GET /refused", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) })
+				mux.HandleFunc("GET /slow", func(http.ResponseWriter, *http.Request) { time.Sleep(slowRequest) })
+				mux.HandleFunc("GET /slow-refused", func(w http.ResponseWriter, _ *http.Request) {
+					time.Sleep(slowRequest)
+					w.WriteHeader(http.StatusForbidden)
+				})
+				l, logs := loggedRequests(mux, true, "GET /quiet")
+				burst := func(path string, n int) int {
+					before := len(logLines(t, logs))
+					var sent sync.WaitGroup
+					for range n {
+						sent.Go(func() { l.serve(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil)) })
+					}
+					sent.Wait()
+					return len(logLines(t, logs)) - before
+				}
+				require.Zero(t, burst("/quiet", 120))
+				require.Equal(t, tt.bound, burst(tt.path, 120))
+				for _, other := range []string{"/quick", "/refused", "/slow"} {
+					if other != strings.TrimSuffix(tt.path, "-refused") {
+						assert.Equal(t, 1, burst(other, 1), "a flood of %s hides %s", tt.path, other)
+					}
+				}
+				time.Sleep(time.Second)
+				burst(tt.path, 2)
+				total := 0.0
+				for _, line := range logLines(t, logs) {
+					if line["route"] == "GET "+tt.path {
+						total += 1 + line["suppressed"].(float64)
+					}
+				}
+				assert.InDelta(t, 122, total, 0, "the requests the lines stand for")
+			})
+		})
+	}
 }
 
 // takenOver is a writer whose connection a handler can take, as a socket's does.
@@ -357,4 +384,96 @@ func TestObserve_AnOrdinaryLineNamesTheInnermostPatternAndNeverThePath(t *testin
 			assert.Equal(t, tt.want, lines[0]["route"])
 		})
 	}
+}
+
+// The path of a cut request may be its credential, as a bot webhook's is, and anyone can cause the line.
+func TestObserve_ACutBodysLineNamesTheRouteNeverThePathAndIsBounded(t *testing.T) {
+	const token = "0XkvO18vPi8NcibkHNSgCJWUEf4exe1SrjbTby_7Drc"
+	mux := httpx.NewServeMux()
+	var cut sync.WaitGroup
+	cut.Add(8)
+	mux.HandleFunc("POST /api/hooks/{id}/{token}", func(_ http.ResponseWriter, r *http.Request) {
+		defer cut.Done()
+		_, err := io.ReadAll(r.Body)
+		assert.ErrorIs(t, err, httpx.ErrBodyCut)
+	})
+	l, logs := loggedRequests(mux, false)
+	l.cut.now = func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) }
+	srv := httptest.NewServer(httpx.BodyDeadline(50*time.Millisecond, http.HandlerFunc(l.serve)))
+	for range 8 {
+		c, err := net.Dial("tcp", srv.Listener.Addr().String())
+		require.NoError(t, err)
+		defer c.Close() //nolint:errcheck // a close error says nothing about what the test checks
+		_, err = io.WriteString(c, "POST /api/hooks/h1/"+token+" HTTP/1.1\r\nHost: x\r\nContent-Length: 9\r\n\r\n{")
+		require.NoError(t, err)
+	}
+	cut.Wait()
+	srv.Close()
+	lines := logLines(t, logs)
+	require.Len(t, lines, 5)
+	assert.Equal(t, "request body cut", lines[0]["msg"])
+	assert.Equal(t, "POST /api/hooks/{id}/{token}", lines[0]["route"])
+	assert.InDelta(t, 1, lines[0]["arrived"], 0)
+	assert.NotContains(t, logs.String(), token)
+}
+
+func TestObserve_WhichAnswersAreFailures(t *testing.T) {
+	cancelled := fmt.Errorf("begin tx: %w", context.Canceled)
+	fail := func(err error) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) { httpx.WriteError(w, err) }
+	}
+	for _, tt := range []struct {
+		name    string
+		left    bool
+		handler http.HandlerFunc
+		sent    int
+		want    map[string]any
+	}{
+		{"a fault after an informational answer", false, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusEarlyHints)
+			httpx.WriteError(w, errors.New("db away"))
+		}, 500, map[string]any{"level": "ERROR", "msg": "http request failed", "status": 500.0, "err": "db away"}},
+		{"a switch of protocols", false, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusSwitchingProtocols) }, 101,
+			map[string]any{"msg": "http request", "status": 101.0}},
+		{"the client left", true, fail(cancelled), 500, map[string]any{"level": "INFO", "msg": "http request", "status": 499.0, "sample_rate": 1.0}},
+		{"the client left after another fault", true, fail(errors.New("disk full")), 500, map[string]any{"level": "ERROR", "msg": "http request failed", "status": 500.0}},
+		{"work the server itself cancelled", false, fail(cancelled), 500, map[string]any{"level": "ERROR", "msg": "http request failed", "status": 500.0}},
+		{"a timeout inside, and then the client left", true, fail(context.DeadlineExceeded), 500, map[string]any{"level": "ERROR", "msg": "http request failed", "status": 500.0}},
+		{"a 503 that is the intended answer", false, func(w http.ResponseWriter, _ *http.Request) {
+			httpx.NoteIntended(unwrapping{w})
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}, 503, map[string]any{"level": "INFO", "msg": "http request", "status": 503.0, "sample_rate": 1.0}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			mux := httpx.NewServeMux()
+			mux.HandleFunc("GET /x", tt.handler)
+			l, logs := loggedRequests(mux, true)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				ctx, leave := context.WithCancel(r.Context())
+				defer leave()
+				if tt.left {
+					leave()
+				}
+				l.serve(w, r.WithContext(ctx))
+			}))
+			resp, err := http.Get(srv.URL + "/x")
+			require.NoError(t, err)
+			_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
+			srv.Close()
+			assert.Equal(t, tt.sent, resp.StatusCode, "what the client is sent")
+			lines := logLines(t, logs)
+			require.Len(t, lines, 1)
+			assert.Subset(t, lines[0], tt.want)
+		})
+	}
+}
+
+func TestObserve_TheShareSampledIsWhatTheLineSays(t *testing.T) {
+	l, n := newRequestLog(slog.New(slog.DiscardHandler), httpx.NewServeMux(), nil), 0
+	for range 100_000 {
+		if l.sampled() {
+			n++
+		}
+	}
+	assert.InDelta(t, 100_000/sampleRate, n, 1000)
 }

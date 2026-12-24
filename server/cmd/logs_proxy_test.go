@@ -2,11 +2,13 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 
@@ -14,7 +16,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/config"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/server/webui"
 )
 
@@ -135,4 +139,37 @@ func TestLogsProxy_Unset_NoRouteAndNoSPAFallback(t *testing.T) {
 		_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode, path)
 	}
+}
+
+// writerFunc is a log's sink.
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(b []byte) (int, error) { return f(b) }
+
+// A line for each request to the log store would be written into the store that request read.
+func TestRouter_TheProbeTheLogStoreAndTheAppsFilesWriteNoLine(t *testing.T) {
+	store := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer store.Close()
+	target, err := url.Parse(store.URL)
+	require.NoError(t, err)
+	var lines atomic.Int64
+	logger := slog.New(slog.NewTextHandler(writerFunc(func(b []byte) (int, error) {
+		if bytes.Contains(b, []byte(`msg="http request"`)) {
+			lines.Add(1)
+		}
+		return len(b), nil
+	}), nil))
+	h, _, _ := routerUntil(t.Context(), t, migrated.DB(t), logger, func(c *config.Config) { c.LogsURL = target })
+	// One request in ten is sampled, so none of a route's 200 is written once in a billion runs.
+	ask := func(path string) {
+		for range 200 {
+			h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
+		}
+	}
+	for _, path := range []string{"/readyz", "/", "/assets/index.js", "/openobserve/web/", "/openobserve/api/default/_search"} {
+		ask(path)
+		assert.Zero(t, lines.Load(), path)
+	}
+	ask("/api/about")
+	assert.Positive(t, lines.Load())
 }

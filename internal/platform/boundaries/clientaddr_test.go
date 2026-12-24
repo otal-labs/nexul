@@ -32,8 +32,8 @@ var addressReaders = map[string]string{
 	"internal/platform/httpx/proxy.go:ProxyUntrusted":            "tells whether a proxy hides it",
 	"internal/platform/httpx/proxy.go:TrustProxies":              "sets it from a trusted proxy's header",
 	"internal/platform/httpx/proxy.go:forwardedClient":           "reads it from a trusted proxy's header",
-	"internal/platform/httpx/slowbody.go:bodyDeadline.ServeHTTP": "logs it",
 	"internal/platform/live/hub.go:Hub.ServeHTTP":                "logs it",
+	"internal/platform/logging/observe.go:observed.finish":       "logs it",
 	"internal/platform/publicweb/gate.go:Gate.readBody":          "counts bodies by the wider IPv6 /56 too, beside the key Gate.wrap took",
 	"internal/runner/streams.go:Client.stream":                   "logs the runner's own connection to T3 Code",
 }

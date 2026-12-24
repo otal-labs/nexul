@@ -1,9 +1,11 @@
 package deploy_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,6 +19,8 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/testutil"
+	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/publicweb"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 )
@@ -178,11 +182,15 @@ func TestSleep_AnIdleCopyStopsAndItsNextRequestStartsIt(t *testing.T) {
 	assert.Nil(t, rig.sleepOf(t, "svc-1"))
 	assert.True(t, outboxTopics(t, rig.store)[deploy.TopicStackSlept])
 
+	var logs bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+	mux := httpx.NewServeMux()
+	mux.Handle(deploy.AsleepPath+"{container}", deploy.NewAsleepHandler(rig.svc, publicweb.NewGate(), log).Routes())
 	page := func(method, accept string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		req := httptest.NewRequestWithContext(t.Context(), method, deploy.AsleepPath+"c-copy", http.NoBody)
 		req.Header.Set("Accept", accept)
-		deploy.NewAsleepHandler(rig.svc, publicweb.NewGate(), testutil.DiscardLogger()).Routes().ServeHTTP(w, req)
+		logging.Observe(log, mux).ServeHTTP(w, req)
 		return w
 	}
 	for range 3 {
@@ -196,6 +204,7 @@ func TestSleep_AnIdleCopyStopsAndItsNextRequestStartsIt(t *testing.T) {
 	assert.NotContains(t, sent, `http-equiv="refresh"`, "a reload would lose what was sent without a word")
 	api := page(http.MethodPost, "application/json")
 	assert.Equal(t, []string{"2", "text/plain; charset=utf-8"}, []string{api.Header().Get("Retry-After"), api.Header().Get("Content-Type")})
+	assert.NotContains(t, logs.String(), "http request failed", "a copy that is waking is no failure")
 
 	assert.Equal(t, "wake api-x copy-1-web-1:80", <-rig.runner.asked)
 	rig.nothingAsked(t)
@@ -428,6 +437,11 @@ func TestSleep_WhatTheRunnerCouldNotDo(t *testing.T) {
 		require.Eventually(t, func() bool { return rig.sleepOf(t, "copy-1").Error != "" }, time.Second, time.Millisecond)
 		assert.Equal(t, "docker is not running", rig.sleepOf(t, "copy-1").Error)
 		assert.Equal(t, 1, countTopic(t, rig.store, deploy.TopicStackWakeFailed))
+		var logs bytes.Buffer
+		mux := httpx.NewServeMux()
+		mux.Handle(deploy.AsleepPath+"{container}", deploy.NewAsleepHandler(rig.svc, publicweb.NewGate(), testutil.DiscardLogger()).Routes())
+		logging.Observe(slog.New(slog.NewTextHandler(&logs, nil)), mux).ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, deploy.AsleepPath+"c-copy", http.NoBody))
+		assert.Contains(t, logs.String(), "http request failed")
 
 		_, err = rig.svc.WakeStack(t.Context(), "copy-1")
 		require.NoError(t, err)
