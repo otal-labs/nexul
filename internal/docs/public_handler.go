@@ -15,6 +15,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/publicweb"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 const publicMCPBody = 64 << 10
@@ -90,8 +91,8 @@ func (h *PublicHandler) fail(w http.ResponseWriter, r *http.Request, err error) 
 		http.Error(w, "Search is busy; try again in a moment.", http.StatusTooManyRequests)
 		return
 	}
-	// The pattern, not the path: a share link's path is its secret.
-	h.log.ErrorContext(r.Context(), "public site", "route", r.Pattern, "error", err)
+	// The pattern, not the path: a share link's path is its secret. The error may quote the page the address asked for.
+	h.log.ErrorContext(r.Context(), "public site", "route", r.Pattern, "error", redact.Tokens(err.Error()))
 	http.Error(w, "Something went wrong.", http.StatusInternalServerError)
 }
 

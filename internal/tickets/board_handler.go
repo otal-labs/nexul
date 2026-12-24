@@ -12,6 +12,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/publicweb"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 func (h *Handler) getBoard(w http.ResponseWriter, r *http.Request) {
@@ -288,7 +289,8 @@ func (h *BoardHandler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, apperrs.ErrConflict):
 		http.Error(w, "That is today's limit for this board; try again tomorrow.", http.StatusTooManyRequests)
 	default:
-		h.log.ErrorContext(r.Context(), "public feedback board", "error", err)
+		// The error may quote the request the address asked for.
+		h.log.ErrorContext(r.Context(), "public feedback board", "error", redact.Tokens(err.Error()))
 		http.Error(w, "Something went wrong.", http.StatusInternalServerError)
 	}
 }

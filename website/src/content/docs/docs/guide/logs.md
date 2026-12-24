@@ -39,7 +39,7 @@ The server writes an `http request` line when a request ends, so you can see whi
 
 To count requests, add up `sample_rate` × (1 + `suppressed`).
 
-A request that fails with a 5xx status has an `http request failed` line instead, with the same `route`, its `duration` and the cause, and is never sampled. Most of them also have a `path`, the address that was asked for with tokens hidden, so you can find the ticket or doc that failed. A bot's webhook, a heartbeat and a calendar feed have none, because their address is the credential. Live connections, such as the page's own socket or a terminal, get no line, because they last as long as someone keeps them open. Neither do `/readyz`, `/openobserve/` and the web app's files, unless they fail. No line says who made the request or from where.
+A request that fails with a 5xx status has an `http request failed` line instead, with the same `route`, its `duration` and the cause, and is never sampled. One for a signed-in API route also has a `path`, the address that was asked for with tokens hidden, so you can find the ticket or doc that failed. No other line has one, because the address can be the credential, as a doc's share link, a bot's webhook, a heartbeat and a calendar feed are. Live connections, such as the page's own socket or a terminal, get no line, because they last as long as someone keeps them open. Neither do `/readyz`, `/openobserve/` and the web app's files, unless they fail. No line says who made the request or from where.
 
 ## Reading the logs through Nexul
 

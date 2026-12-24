@@ -177,32 +177,54 @@ type unwrapping struct{ http.ResponseWriter }
 
 func (u unwrapping) Unwrap() http.ResponseWriter { return u.ResponseWriter }
 
-func TestObserve_AFailureNamesItsPatternAndCauseAndItsPathOnlyUnderAPrefixWithTokensHidden(t *testing.T) {
-	fail := func(w http.ResponseWriter, _ *http.Request) { httpx.WriteError(w, errors.New("store failed")) }
+func TestObserve_AFailureNamesItsPatternAndCauseAndItsPathOnlyOnAWholeAPIRouteWithTokensHidden(t *testing.T) {
+	const token = "dat_0123456789abcdef0123456789abcdef0123456789abc"
+	fail := func(w http.ResponseWriter, r *http.Request) {
+		httpx.WriteError(w, errors.New("get "+r.PathValue("id")+": store failed"))
+	}
 	api := httpx.NewServeMux()
 	api.HandleFunc("GET /api/things/{id}", fail)
-	api.HandleFunc("DELETE /api/things/{id}", func(http.ResponseWriter, *http.Request) { panic("boom") })
+	api.HandleFunc("DELETE /api/things/{id}", func(_ http.ResponseWriter, r *http.Request) { panic("no " + r.PathValue("id")) })
+	public := httpx.NewServeMux()
+	public.HandleFunc("GET /pub/{site}/{id}", fail)
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("POST /api/hooks/{id}/{token}", fail)
+	mux.Handle("/pub/", public)
 	mux.Handle("/api/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "" {
+			httpx.WriteError(w, errors.New("read session: store failed"))
+			return
+		}
 		api.ServeHTTP(unwrapping{w}, r.WithContext(context.WithValue(r.Context(), http.ServerContextKey, nil)))
 	}))
 	for _, tt := range []struct {
 		name, method, path string
-		route, shown, err  any
+		anonymous          bool
+		route              string
+		shown, err, panic  any
 	}{
-		{"a nested route", "GET", "/api/things/dat_0123456789abcdef0123456789abcdef0123456789abc", "GET /api/things/{id}", "/api/things/" + redact.Placeholder, "store failed"},
-		{"a nested route that panics", "DELETE", "/api/things/42", "DELETE /api/things/{id}", "/api/things/42", nil},
-		{"a top-level route with its credential in the path", "POST", "/api/hooks/h1/wrong-secret", "POST /api/hooks/{id}/{token}", nil, "store failed"},
+		{"a nested route", "GET", "/api/things/42", false, "GET /api/things/{id}", "/api/things/42", "get 42: store failed", nil},
+		{"a nested route that panics", "DELETE", "/api/things/42", false, "DELETE /api/things/{id}", "/api/things/42", nil, "no 42"},
+		{"a token where an id belongs", "GET", "/api/things/" + token, false, "GET /api/things/{id}", "/api/things/" + redact.Placeholder, "get " + redact.Placeholder + ": store failed", nil},
+		{"a token where an id belongs, and a panic", "DELETE", "/api/things/" + token, false, "DELETE /api/things/{id}", "/api/things/" + redact.Placeholder, nil, "no " + redact.Placeholder},
+		{"a top-level route with its credential in the path", "POST", "/api/hooks/h1/wrong-secret", false, "POST /api/hooks/{id}/{token}", nil, "get h1: store failed", nil},
+		{"a public prefix with its credential in the path", "GET", "/pub/wrong-secret/d1", false, "GET /pub/{site}/{id}", nil, "get d1: store failed", nil},
+		{"a credential's path sent with another method, failing before its route", "GET", "/api/hooks/h1/wrong-secret", true, "GET /api/", nil, "read session: store failed", nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			l, logs := loggedRequests(mux, false)
-			l.serve(httptest.NewRecorder(), httptest.NewRequest(tt.method, tt.path, nil))
+			r := httptest.NewRequest(tt.method, tt.path, nil)
+			if !tt.anonymous {
+				r.Header.Set("Authorization", "Bearer alice")
+			}
+			l.serve(httptest.NewRecorder(), r)
 			lines := logLines(t, logs)
 			require.Len(t, lines, 1)
 			assert.Equal(t, tt.route, lines[0]["route"])
 			assert.Equal(t, tt.shown, lines[0]["path"])
 			assert.Equal(t, tt.err, lines[0]["err"])
+			assert.Equal(t, tt.panic, lines[0]["panic"])
+			assert.NotContains(t, logs.String(), token)
 		})
 	}
 }

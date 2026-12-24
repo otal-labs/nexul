@@ -26,6 +26,8 @@ const (
 	slowRequest = time.Second
 	// sampleRate is how many quick, successful requests one written line stands for.
 	sampleRate = 10
+	// gateway is the prefix of the routes a caller signs in to, so a path under it is no credential of its own.
+	gateway = "/api/"
 )
 
 // Observe gives each request an id (its trace id, on the context and the answer) and writes at most one line when it
@@ -184,7 +186,7 @@ func (o *observed) finish(l *requestLog, r *http.Request) {
 	if err, ok := p.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 		panic(p)
 	}
-	l.failure(o, r).Error("http handler panicked", "duration", time.Since(o.start), "panic", fmt.Sprint(p), "stack", string(debug.Stack()))
+	l.failure(o, r).Error("http handler panicked", "duration", time.Since(o.start), "panic", redact.Tokens(fmt.Sprint(p)), "stack", string(debug.Stack()))
 	if o.hijacked != nil {
 		// A WebSocket close frame with 1001 (going away), so the client reconnects instead of reading a reset.
 		_, _ = o.hijacked.Write([]byte{0x88, 0x02, 0x03, 0xe9}) //nolint:errcheck // the handler panicked; a client that misses the frame reads the reset
@@ -201,7 +203,7 @@ func (o *observed) finish(l *requestLog, r *http.Request) {
 func (l *requestLog) failed(o *observed, r *http.Request, took time.Duration) {
 	cause := "none recorded: the handler wrote the status itself"
 	if o.cause != nil {
-		cause = o.cause.Error()
+		cause = redact.Tokens(o.cause.Error())
 	}
 	level := slog.LevelError
 	if o.status != http.StatusInternalServerError {
@@ -211,12 +213,13 @@ func (l *requestLog) failed(o *observed, r *http.Request, took time.Duration) {
 	l.failure(o, r).Log(r.Context(), level, "http request failed", "status", o.status, "duration", took, "err", cause)
 }
 
-// failure is the logger of a failed request's line: the route an ordinary line names and, under a prefix pattern such as
-// /api/, the path with tokens hidden, since a failure is looked up by its record. A route matched at the top level gets no
-// path, which may hold a credential, such as a bot webhook's.
+// failure is the logger of a failed request's line: the route an ordinary line names and, when the gateway matched a whole
+// route, the path with tokens hidden, since a failure is looked up by its record. Any other path may be a credential, such
+// as a share link's, or a bot webhook's sent with a method that only the gateway's prefix takes.
 func (l *requestLog) failure(o *observed, r *http.Request) *slog.Logger {
-	log := l.logger.With("request_id", o.id, "route", methodAnd(l.pattern(o, r), r))
-	if _, top := l.mux.Handler(r); top != "" && !strings.HasSuffix(top, "/") {
+	pattern := l.pattern(o, r)
+	log := l.logger.With("request_id", o.id, "route", methodAnd(pattern, r))
+	if _, top := l.mux.Handler(r); top != gateway || strings.HasSuffix(pattern, "/") {
 		return log
 	}
 	return log.With("path", redact.Tokens(r.URL.Path))
