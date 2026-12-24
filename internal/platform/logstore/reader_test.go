@@ -187,7 +187,7 @@ func TestReader_Read_QuoteInjectionStaysInsideTheString(t *testing.T) {
 	}
 	_, err := newStore(t, f).Read(t.Context(), mustQuery(t, Params{TraceID: "x' OR '1'='1", Text: "'; DROP TABLE nexul; --"}))
 	require.NoError(t, err)
-	assert.Equal(t, `SELECT count(*) AS c FROM "nexul" WHERE severity IN ('INFO', 'WARN', 'ERROR') AND trace_id = 'x'' OR ''1''=''1' AND str_match_ignore_case(body, '''; DROP TABLE nexul; --')`, f.reqs[0].Query.SQL)
+	assert.Equal(t, `SELECT count(*) AS c FROM "nexul" WHERE severity IN ('INFO', 'WARN', 'ERROR') AND trace_id = 'x'' OR ''1''=''1' AND str_match_ignore_case(body, lower('''; DROP TABLE nexul; --'))`, f.reqs[0].Query.SQL)
 }
 
 func TestReader_Read_TheStoreNotAnswering(t *testing.T) {
@@ -221,6 +221,13 @@ func TestReader_Read_TheStoreNotAnswering(t *testing.T) {
 			assert.Empty(t, page.Items)
 		})
 	}
+}
+
+func TestReader_Read_AnAnswerTooLargeSaysToNarrowTheRead(t *testing.T) {
+	f := &fakeStore{schema: reply(fullSchema), search: func(w http.ResponseWriter, _ string) { reply(strings.Repeat(" ", maxResponse+1))(w) }}
+	_, err := newStore(t, f).Read(t.Context(), mustQuery(t, Params{Group: "patterns"}))
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.ErrorContains(t, err, "narrow the time range")
 }
 
 func TestReader_Read_TheStoreUnreachable(t *testing.T) {

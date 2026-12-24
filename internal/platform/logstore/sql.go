@@ -79,7 +79,8 @@ func where(q Query, have func(string) bool) (clause string, none bool) {
 		conds = append(conds, "source = "+quote(q.Source))
 	}
 	if q.Text != "" {
-		conds = append(conds, "str_match_ignore_case(body, "+quote(q.Text)+")")
+		// The function lowers the line alone, and only the store's own lower() folds every letter as it does.
+		conds = append(conds, "str_match_ignore_case(body, lower("+quote(q.Text)+"))")
 	}
 	if len(conds) == 0 {
 		return "", false

@@ -41,9 +41,10 @@ func BrowserHandler(logger *slog.Logger, userID func(*http.Request) string) http
 			return
 		}
 		l := logger.With("source", "web", "user_id", userID(r), "user_agent", r.UserAgent())
-		// A browser logs whatever it holds, such as a socket URL carrying its session token, so nothing reaches the sinks unredacted.
+		// A browser logs whatever it holds, such as a socket URL carrying its session token or a whole object as its message,
+		// so nothing reaches the sinks unredacted and a message is cut as a runner's is.
 		for _, rec := range body.Records {
-			l.LogAttrs(r.Context(), browserLevel(rec.Level), redact.Tokens(rec.Message), slog.String("url", redact.Tokens(rec.URL)), slog.Any("attrs", redactAttrs(rec.Attrs)))
+			l.LogAttrs(r.Context(), browserLevel(rec.Level), cut(redact.Tokens(rec.Message)), slog.String("url", redact.Tokens(rec.URL)), slog.Any("attrs", redactAttrs(rec.Attrs)))
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})

@@ -184,7 +184,7 @@ func (r *Reader) search(ctx context.Context, q Query, sql string, from, size int
 }
 
 // do sends one request with the server's login. A 404 comes back with its status and no error, for the schema of a
-// stream not created yet; any other failure is the log store being unavailable.
+// stream not created yet; an answer over maxResponse is refused, and any other failure is the log store being unavailable.
 func (r *Reader) do(ctx context.Context, method, path string, payload []byte) ([]byte, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, searchTimeout+5*time.Second)
 	defer cancel()
@@ -199,9 +199,12 @@ func (r *Reader) do(ctx context.Context, method, path string, payload []byte) ([
 		return nil, 0, r.unavailable(ctx, "reach", err)
 	}
 	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // read-only response body
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
 	if err != nil {
 		return nil, 0, r.unavailable(ctx, "read answer", err)
+	}
+	if len(body) > maxResponse {
+		return nil, 0, fmt.Errorf("%w: these log lines are too large to read at once; narrow the time range or the filters", apperrs.ErrConflict)
 	}
 	if resp.StatusCode == http.StatusNotFound || streamMissing(body) {
 		return nil, http.StatusNotFound, nil

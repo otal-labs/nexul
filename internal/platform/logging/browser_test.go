@@ -42,6 +42,13 @@ func TestBrowserHandler_RelaysEachRecordWithSourceAndUser(t *testing.T) {
 	}
 }
 
+func TestBrowserHandler_CutsALongMessageOnceItIsRedacted(t *testing.T) {
+	_, out := postBrowserLogs(t, `{"records":[{"level":"error","message":"`+strings.Repeat("x", maxChars-10)+` ses_`+strings.Repeat("a", 43)+strings.Repeat(" x", maxChars)+`"}]}`)
+	if strings.Contains(out, "ses_") || !strings.Contains(out, ` [redacted…"`) {
+		t.Fatalf("message not redacted and then cut at %d characters: %s", maxChars, out)
+	}
+}
+
 func TestBrowserHandler_RejectsMalformedEmptyAndOversizedBatches(t *testing.T) {
 	for name, body := range map[string]string{
 		"malformed": `{"records":`,
