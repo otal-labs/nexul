@@ -258,12 +258,15 @@ func reads(st *testutil.Statements, table string) int {
 	return n
 }
 
-// socketOf opens the live socket the way a browser does, with token in the query.
+// socketOf opens the live socket the way a browser does, with a ticket for token: what is published while it opens is
+// held for it, where a bare token in the query would miss that.
 func (p *accessProbe) socketOf(srv *httptest.Server, token string) *websocket.Conn {
 	p.t.Helper()
 	ctx, cancel := context.WithTimeout(p.t.Context(), 5*time.Second)
 	defer cancel()
-	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws/events?token="+token, nil)
+	ticket, err := p.f.svc.authSvc.MintSocketTicket(token)
+	require.NoError(p.t, err)
+	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws/events?ticket="+ticket, nil)
 	require.NoError(p.t, err)
 	p.t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	return conn
