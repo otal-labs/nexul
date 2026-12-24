@@ -15,7 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         # Each timeout is about twice the expected run: the plain Go suite plus a third, 24 fuzz targets at ~70 s,
-        # gremlins ~4 min, Stryker's 8,200 client-core mutants ~45 min.
+        # gremlins ~4 min, Stryker's 7,200 client-core mutants ~50 min
+        # (the 1,000 in code that runs once, at import, would each run every test, for hours).
         include:
           - part: invariants
             minutes: 60
@@ -24,7 +25,7 @@ jobs:
           - part: gremlins
             minutes: 20
           - part: web
-            minutes: 90
+            minutes: 120
     name: nightly-${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.minutes }}
@@ -39,8 +40,9 @@ jobs:
         with:
           bun-version: 1.3.11
       - run: scripts/ci.sh nightly ${{ matrix.part }}
-      - if: failure()
-        run: tail -n 200 .ci/*.log
+      # A part that ran out of time is cancelled, not failed. The failing lines first: a log's end is another target's.
+      - if: failure() || cancelled()
+        run: grep -n -A 12 -e '--- FAIL' .ci/*.log || tail -n 200 .ci/*.log
       # A fuzz target's new failing inputs, and the mutation reports, for a person to turn into seeds and tests.
       - if: always()
         uses: actions/upload-artifact@v7
@@ -50,3 +52,4 @@ jobs:
             .ci/fuzz/
             .ci/*.json
           if-no-files-found: ignore
+          include-hidden-files: true

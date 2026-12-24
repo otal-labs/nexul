@@ -54,6 +54,7 @@ func FuzzReplyText(f *testing.F) {
 	f.Add("> quoted\nmine\n-- \nsig")
 	f.Add("From: Alice\nSent: Monday\nold")
 	f.Add("hi\n________________\nold")
+	f.Add("mine\n--\f")
 	f.Fuzz(func(t *testing.T, text string) {
 		out := ReplyText(text)
 		if len(out) > len(text) {
