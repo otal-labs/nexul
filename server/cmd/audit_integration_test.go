@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -69,15 +68,14 @@ func routerOver(t *testing.T, db *sql.DB) (http.Handler, *storage.Store, *coreSe
 // routerWith is routerOver with the config adjusted first, for a test of a setting.
 func routerWith(t *testing.T, db *sql.DB, adjust func(*config.Config)) (http.Handler, *storage.Store, *coreServices) {
 	t.Helper()
-	return routerUntil(t.Context(), t, db, adjust)
+	return routerUntil(t.Context(), t, db, slog.New(slog.DiscardHandler), adjust)
 }
 
-// routerUntil is routerWith whose background loops and event handling end with ctx.
-func routerUntil(ctx context.Context, t *testing.T, db *sql.DB, adjust func(*config.Config)) (http.Handler, *storage.Store, *coreServices) {
+// routerUntil is routerWith that logs to logger and whose background loops and event handling end with ctx.
+func routerUntil(ctx context.Context, t *testing.T, db *sql.DB, logger *slog.Logger, adjust func(*config.Config)) (http.Handler, *storage.Store, *coreServices) {
 	t.Helper()
 	key := []byte("0123456789abcdef0123456789abcdef")
 	store := storage.New(db, key)
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	bus := inprocess.New(inprocess.Options{Logger: logger, DedupeStore: store.ProcessedEvents, DeadLetterStore: store.DeadLetters})
 	t.Cleanup(func() { _ = bus.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "nexul.db"), HTTPAddr: "127.0.0.1:0", AuthSecret: string(key)}

@@ -26,8 +26,8 @@ func logsProxy(target *url.URL, logger *slog.Logger) http.Handler {
 			r.SetXForwarded()
 		},
 		FlushInterval: -1,
-		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			logger.Warn("logs proxy upstream unavailable", "path", r.URL.Path, "error", err)
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			logger.Warn("logs proxy upstream unavailable", "error", err)
 			w.WriteHeader(http.StatusBadGateway)
 		},
 	}

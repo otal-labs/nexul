@@ -3,6 +3,7 @@ package logging
 import (
 	"bufio"
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/httpx"
@@ -28,13 +30,15 @@ const (
 	sampleRate = 10
 	// gateway is the prefix of the routes a caller signs in to, so a path under it is no credential of its own.
 	gateway = "/api/"
+	// clientLeft is the status of a request whose client left before its answer, the one nginx gives it.
+	clientLeft = 499
 )
 
 // Observe gives each request an id (its trace id, on the context and the answer) and writes at most one line when it
 // ends (ADR 0595): for an answer of 500 or more an error with the cause WriteError was given, for a panic its stack, and
-// for any other an info line with how long it took, sampled when it was quick and went well. A panic before the answer
-// started is answered with the 500 envelope; the server stays up either way. A route whose pattern is in quiet gets a
-// line only when it fails.
+// for any other an info line with how long it took, sampled when it was quick and went well. A body its deadline cut has one
+// more. A panic before the answer started is answered with the 500 envelope; the server stays up either way. A route
+// whose pattern is in quiet gets a line only when it fails.
 func Observe(logger *slog.Logger, mux *httpx.ServeMux, quiet ...string) http.Handler {
 	return httpx.WithRoutes(http.HandlerFunc(newRequestLog(logger, mux, quiet).serve), mux.Routes())
 }
@@ -45,7 +49,7 @@ type requestLog struct {
 	mux    *httpx.ServeMux
 	quiet  []string
 	// Anyone can cause a line of each kind, so each has a bound, and a flood of one leaves the others theirs.
-	slow, refused, quick Occasional
+	slow, refused, quick, cut Occasional
 	// sampled picks the quick requests that get a line.
 	sampled func() bool
 }
@@ -53,7 +57,7 @@ type requestLog struct {
 func newRequestLog(logger *slog.Logger, mux *httpx.ServeMux, quiet []string) *requestLog {
 	return &requestLog{
 		logger: logger, mux: mux, quiet: quiet,
-		slow: Occasional{PerSecond: 100}, refused: Occasional{PerSecond: 5}, quick: Occasional{PerSecond: 5},
+		slow: Occasional{PerSecond: 100}, refused: Occasional{PerSecond: 5}, quick: Occasional{PerSecond: 5}, cut: Occasional{PerSecond: 5},
 		sampled: func() bool { return rand.N(sampleRate) == 0 },
 	}
 }
@@ -62,6 +66,7 @@ func (l *requestLog) serve(w http.ResponseWriter, r *http.Request) {
 	id := NewTraceID()
 	w.Header().Set(RequestIDHeader, id)
 	o := &observed{ResponseWriter: w, id: id, start: time.Now()}
+	httpx.OnBodyCut(r, func(arrived int64, waited time.Duration) { o.cut.Store(&bodyCut{arrived, waited}) })
 	r = r.WithContext(CtxWithTraceID(r.Context(), id))
 	defer o.finish(l, r)
 	l.mux.ServeHTTP(o, r)
@@ -69,8 +74,11 @@ func (l *requestLog) serve(w http.ResponseWriter, r *http.Request) {
 
 // answered writes the line of a request that ended without a panic.
 func (l *requestLog) answered(o *observed, r *http.Request) {
-	took := time.Since(o.start)
-	if o.status >= http.StatusInternalServerError {
+	took, status := time.Since(o.start), cmp.Or(o.status, http.StatusOK)
+	if errors.Is(o.cause, context.Canceled) && errors.Is(r.Context().Err(), context.Canceled) {
+		status = clientLeft
+	}
+	if status >= http.StatusInternalServerError && !o.intended {
 		l.failed(o, r, took)
 		return
 	}
@@ -80,10 +88,10 @@ func (l *requestLog) answered(o *observed, r *http.Request) {
 	}
 	bound, rate := &l.quick, sampleRate
 	switch {
-	case o.status >= http.StatusBadRequest:
-		bound, rate = &l.refused, 1
 	case took >= slowRequest:
 		bound, rate = &l.slow, 1
+	case status >= http.StatusBadRequest:
+		bound, rate = &l.refused, 1
 	case !l.sampled():
 		return
 	}
@@ -92,7 +100,7 @@ func (l *requestLog) answered(o *observed, r *http.Request) {
 		return
 	}
 	bound.Do(func(suppressed int) {
-		l.logger.InfoContext(r.Context(), "http request", "request_id", o.id, "route", methodAnd(pattern, r), "status", cmp.Or(o.status, http.StatusOK),
+		l.logger.InfoContext(r.Context(), "http request", "request_id", o.id, "route", methodAnd(pattern, r), "status", status,
 			"duration", took, "sample_rate", rate, "suppressed", suppressed)
 	})
 }
@@ -134,10 +142,21 @@ type observed struct {
 	status   int
 	cause    error
 	hijacked net.Conn
+	// intended is that an answer of 500 or more is no failure.
+	intended bool
+	// cut is atomic because a proxy reads the body on a goroutine of its own.
+	cut atomic.Pointer[bodyCut]
+}
+
+// bodyCut is how much of a request's body arrived, and how long it was waited for, when its deadline cut it.
+type bodyCut struct {
+	arrived int64
+	waited  time.Duration
 }
 
 func (o *observed) WriteHeader(status int) {
-	if o.status == 0 {
+	// An informational answer comes before the real one; 101 is the real one.
+	if o.status == 0 && (status >= http.StatusOK || status == http.StatusSwitchingProtocols) {
 		o.status = status
 	}
 	o.ResponseWriter.WriteHeader(status)
@@ -157,6 +176,9 @@ func (o *observed) NoteCause(err error) string {
 	o.cause = err
 	return o.id
 }
+
+// NoteIntended marks the answer as the feature working, whatever its status.
+func (o *observed) NoteIntended() { o.intended = true }
 
 // NotePattern keeps the first pattern it is given, the innermost mux's, for the request's log line.
 func (o *observed) NotePattern(pattern string) {
@@ -179,6 +201,12 @@ func (o *observed) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 
 func (o *observed) finish(l *requestLog, r *http.Request) {
 	p := recover()
+	if c := o.cut.Load(); c != nil {
+		l.cut.Do(func(suppressed int) {
+			l.logger.WarnContext(r.Context(), "request body cut", "request_id", o.id, "route", methodAnd(l.pattern(o, r), r), "client", httpx.ClientAddr(r),
+				"arrived", c.arrived, "waited", c.waited.Round(time.Millisecond), "suppressed", suppressed)
+		})
+	}
 	if p == nil {
 		l.answered(o, r)
 		return

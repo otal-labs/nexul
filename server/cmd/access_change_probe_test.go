@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -47,7 +48,7 @@ func newAccessProbe(t *testing.T) *accessProbe {
 func accessProbeUntil(ctx context.Context, t *testing.T) *accessProbe {
 	t.Helper()
 	db, st := countedDB(t)
-	h, store, svc := routerUntil(ctx, t, db, func(*config.Config) {})
+	h, store, svc := routerUntil(ctx, t, db, slog.New(slog.DiscardHandler), func(*config.Config) {})
 	p := &accessProbe{t: t, h: h, st: st, f: seedPermFixture(t, db, svc, store), audience: memoizedAudience(svc), tokens: map[string]string{}}
 	for _, user := range people {
 		raw, _, err := svc.authSvc.MintPAT(t.Context(), user, "probe")

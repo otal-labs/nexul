@@ -1,10 +1,8 @@
 package httpx
 
 import (
-	"bytes"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -152,26 +150,28 @@ func TestBodyDeadline_ABodyThatStopsIsCutAtTheGraceAndAnyBodyAtTheCeiling(t *tes
 	}
 }
 
-// TestBodyDeadline_ACutBodyIsLoggedOnceAndAnswered408: a JSON save whose body stops is answered 408 with its own code,
-// not as a malformed body, and the cut is logged once with the route and how much arrived.
-func TestBodyDeadline_ACutBodyIsLoggedOnceAndAnswered408(t *testing.T) {
-	var logged bytes.Buffer
+// TestBodyDeadline_ACutBodyIsToldOnceAndAnswered408: a JSON save whose body stops is answered 408 with its own code, not
+// as a malformed body, and the observer is told once how much arrived.
+func TestBodyDeadline_ACutBodyIsToldOnceAndAnswered408(t *testing.T) {
+	told := make(chan int64, 2)
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /save", func(w http.ResponseWriter, r *http.Request) {
+		OnBodyCut(r, func(arrived int64, _ time.Duration) { told <- arrived })
 		var v map[string]any
 		if err := DecodeJSON(r, &v); err != nil {
+			_, again := r.Body.Read(make([]byte, 1))
+			assert.ErrorIs(t, again, ErrBodyCut)
 			WriteError(w, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
-	srv := httptest.NewServer(bodyDeadline{grace: 100 * time.Millisecond, ceiling: time.Second, next: mux, log: slog.New(slog.NewTextHandler(&logged, nil))})
+	srv := httptest.NewServer(bodyDeadline{grace: 100 * time.Millisecond, ceiling: time.Second, next: mux})
 	t.Cleanup(srv.Close)
 
 	answer := untilClosed(t, post(t, srv, "/save", 1000, `{"title":"`))
 	assert.Contains(t, answer, "408 Request Timeout")
 	assert.Contains(t, answer, `"code":"TIMEOUT"`)
-	assert.Equal(t, 1, strings.Count(logged.String(), "request body cut"), logged.String())
-	assert.Contains(t, logged.String(), "path=/save")
-	assert.Contains(t, logged.String(), "arrived=10")
+	require.Len(t, told, 1)
+	assert.Equal(t, int64(10), <-told)
 }

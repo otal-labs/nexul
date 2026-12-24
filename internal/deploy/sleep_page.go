@@ -67,6 +67,9 @@ func (h *AsleepHandler) wait(w http.ResponseWriter, r *http.Request) {
 	if p.Failed {
 		p.Refresh = failedRefresh
 	}
+	if !p.Failed {
+		httpx.NoteIntended(w)
+	}
 	h.answer(w, r, p, http.StatusServiceUnavailable)
 }
 

@@ -1,11 +1,9 @@
 package httpx
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"os"
 	"time"
@@ -29,14 +27,13 @@ const (
 // a long upload, a handler that thinks before it reads and a streamed answer are all left alone, and a request with no
 // body (a socket's upgrade, a GET) is untouched. A handler with a tighter rule of its own takes over with OwnBodyDeadline.
 func BodyDeadline(grace time.Duration, next http.Handler) http.Handler {
-	return bodyDeadline{grace: grace, ceiling: BodyCeiling, next: next, log: slog.Default()}
+	return bodyDeadline{grace: grace, ceiling: BodyCeiling, next: next}
 }
 
 type bodyDeadline struct {
 	grace   time.Duration
 	ceiling time.Duration
 	next    http.Handler
-	log     *slog.Logger
 }
 
 // Routes keeps the wrapped router's routes listed.
@@ -47,10 +44,7 @@ func (d bodyDeadline) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.next.ServeHTTP(w, r)
 		return
 	}
-	body := &timedBody{ReadCloser: r.Body, conn: http.NewResponseController(w), grace: d.grace, ceiling: d.ceiling,
-		cut: func(arrived int64, waited time.Duration) {
-			cmp.Or(d.log, slog.Default()).Warn("request body cut", "method", r.Method, "path", r.URL.Path, "client", ClientAddr(r), "arrived", arrived, "waited", waited.Round(time.Millisecond))
-		}}
+	body := &timedBody{ReadCloser: r.Body, conn: http.NewResponseController(w), grace: d.grace, ceiling: d.ceiling}
 	//nolint:errcheck // A handler that answers without reading leaves the server to wait for the body itself, under this deadline.
 	_ = body.conn.SetReadDeadline(time.Now().Add(d.grace))
 	r.Body = body
@@ -62,6 +56,14 @@ func (d bodyDeadline) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func OwnBodyDeadline(r *http.Request) {
 	if b, ok := r.Body.(*timedBody); ok {
 		b.owned = true
+	}
+}
+
+// OnBodyCut has the server's observer (logging.Observe) told, once, that the deadline cut r's body. The line is its to
+// write: only it knows the route, and the path may hold a credential.
+func OnBodyCut(r *http.Request, told func(arrived int64, waited time.Duration)) {
+	if b, ok := r.Body.(*timedBody); ok {
+		b.cut = told
 	}
 }
 

@@ -1,6 +1,8 @@
 package tickets_test
 
 import (
+	"bytes"
+	"context"
 	"database/sql"
 	"fmt"
 	"log/slog"
@@ -287,4 +289,24 @@ func TestBoardHandler_RefusesAnotherSitesPostAndAnswersUnknownPathsInsideTheGate
 	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tickets.BoardPath+site+"/nothing/here", nil))
 	assert.Equal(t, http.StatusNotFound, w.Code)
 	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"), "answered inside the gate")
+}
+
+// brokenBoards is a store whose fault quotes the address it was asked for.
+type brokenBoards struct{ tickets.BoardRepo }
+
+func (brokenBoards) BoardBySite(_ context.Context, site string) (*tickets.Board, error) {
+	return nil, fmt.Errorf("board %s: database is locked", site)
+}
+
+func TestBoardHandler_AFaultIsLoggedWithoutATokenItsAddressHolds(t *testing.T) {
+	svc := tickets.NewService(nil, nil, nil)
+	svc.SetBoards(brokenBoards{}, []byte("board key"), nil)
+	var logs bytes.Buffer
+	token := "dat_" + strings.Repeat("a1", 22)
+	w := httptest.NewRecorder()
+	tickets.NewBoardHandler(svc, publicweb.NewGate(), slog.New(slog.NewTextHandler(&logs, nil))).Routes().
+		ServeHTTP(w, httptest.NewRequest(http.MethodGet, tickets.BoardPath+token, nil))
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.Contains(t, logs.String(), "database is locked")
+	assert.NotContains(t, logs.String(), token)
 }
