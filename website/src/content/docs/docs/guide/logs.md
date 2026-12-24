@@ -88,11 +88,11 @@ Ask this when the instance is slow or something keeps failing and you don't know
 
 Only lines with a `duration` take part, on both sides, and the other filters narrow both. The answer's `outliers` has:
 
-- `selected` and `rest`, the slow or failed work and the other. `matched` is how many lines there are and `covered` how many were compared. Past 1,000 lines on a side, about 900 spread evenly over the whole window are read.
-- `kinds`, how much of each side is a `request` and how much a `tool call`. The fields are then compared like with like: slow tool calls with other tool calls, and slow requests with other requests.
+- `selected` and `rest`, the slow or failed work and the other. `matched` is how many lines there are and `covered` how many were compared. Of more than 1,000 slow or failed lines, about 900 spread evenly over the whole window are read. The rest is read the same way, its requests and its tool calls each by themselves.
+- `kinds`, how much of each side is a `request` and how much a `tool call`. The fields are then compared like with like: slow tool calls with other tool calls, and slow requests with other requests. A kind with fewer than 5 others to compare with is left out.
 - `fields`, at most 15, the most telling first. `score` runs from 0, spread alike, to 1, nothing in common. `values` are the ones that differ most, up to 5, first those the selected work has more of, each with its share of both sides. `absent` stands for lines without the field.
 - `examples`, up to 5 of the selected lines that have the first value of the first field. To see what else happened during one, read again with its `trace_id`, or its `request_id`, as the `trace_id` filter.
-- `note`, when `fields` is empty: nothing failed or was that slow, fewer than 5 lines on a side are too few to compare, or no field differs by more than chance would explain.
+- `note`, when a kind was left out, or when `fields` is empty: nothing failed or was that slow, fewer than 5 lines on a side are too few to compare, or no field differs by more than chance would explain.
 
 A quick request's line stands for ten, and its share counts it so. Ids that differ on nearly every line are left out, and so is what differs by definition: the message, level, status and error of failed work, and the duration of slow work. When failed work is compared, `duration` is one of the fields, in steps such as `100ms to 1s`.
 
