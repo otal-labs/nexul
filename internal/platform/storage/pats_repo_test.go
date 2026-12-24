@@ -155,8 +155,13 @@ func TestPATsRepo_RotateByRefresh_WorksOnceAndNeverOnARevokedOrOtherClientsGrant
 	_, err = s.PATs.RotateByRefresh(ctx, "refresh-1", "client-2", time.Unix(0, 0), next)
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "another client's refresh")
 
+	require.NoError(t, s.Users.SetAccountStatus(ctx, "u1", auth.AccountDisabled))
+	_, err = s.PATs.RotateByRefresh(ctx, "refresh-1", "client-1", time.Unix(0, 0), next)
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "a closed account's grant")
+	require.NoError(t, s.Users.SetAccountStatus(ctx, "u1", auth.AccountActive))
+
 	got, err := s.PATs.RotateByRefresh(ctx, "refresh-1", "client-1", time.Unix(0, 0), next)
-	require.NoError(t, err)
+	require.NoError(t, err, "a refusal leaves the refresh token as it was")
 	assert.Equal(t, "g1", got.ID)
 	assert.Equal(t, later, *got.ExpiresAt)
 	_, err = s.PATs.GetByHash(ctx, "access-1")

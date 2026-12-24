@@ -2,6 +2,7 @@ package integrations
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -207,4 +208,40 @@ func (f *fakeData) auditEntries() []AuditEntry {
 	out := make([]AuditEntry, len(f.audit))
 	copy(out, f.audit)
 	return out
+}
+
+type downTokens struct{ TokenStore }
+
+func (downTokens) GetByHash(context.Context, string) (*IntegrationToken, error) {
+	return nil, errors.New("read tokens: disk I/O error")
+}
+
+type downInstalls struct{ InstallStore }
+
+func (downInstalls) GetByID(context.Context, string) (*Install, error) {
+	return nil, errors.New("read installs: disk I/O error")
+}
+
+// A 401 tells an integration its token is dead; a store that cannot be read says nothing of the token, and lets nobody in.
+func TestRequireIntegration_AStoreThatCannotBeReadIsAFault(t *testing.T) {
+	for name, breakStore := range map[string]func(*Service){
+		"tokens":   func(s *Service) { s.cfg.Tokens = downTokens{s.cfg.Tokens} },
+		"installs": func(s *Service) { s.cfg.Installs = downInstalls{s.cfg.Installs} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := newTestServiceWithOwner(newFakeData(), true)
+			raw, _, _, err := svc.Install(onDevice(t.Context()), "owner-1", "discord", TrustCommunity, "https://example.com", []Scope{ScopeDocsRead})
+			require.NoError(t, err)
+			breakStore(svc)
+			reached := false
+			handler := svc.RequireIntegration(fakeUserAuth, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
+			req := httptest.NewRequest(http.MethodGet, "/api/docs", nil)
+			req.Header.Set("Authorization", "Bearer "+raw)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			assert.Equal(t, http.StatusInternalServerError, rec.Code)
+			assert.False(t, reached)
+			assert.NotContains(t, rec.Body.String(), "disk")
+		})
+	}
 }

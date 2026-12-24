@@ -2,6 +2,7 @@ package integrations
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -255,21 +256,28 @@ func (s *Service) RevokeInstall(ctx context.Context, actorID, id string) error {
 	return nil
 }
 
-// AuthenticateToken resolves a raw scoped token to its install (ADR 0043); a revoked or unknown token is ErrUnauthorized.
+// AuthenticateToken resolves a raw scoped token to its install (ADR 0043); a revoked or unknown token is ErrUnauthorized,
+// and any other error is a store that failed.
 func (s *Service) AuthenticateToken(ctx context.Context, raw string) (*Install, *IntegrationToken, error) {
 	if !strings.HasPrefix(raw, tokenPrefix) {
 		return nil, nil, apperrs.ErrUnauthorized
 	}
 	token, err := s.cfg.Tokens.GetByHash(ctx, crypto.Digest(raw))
-	if err != nil {
+	if errors.Is(err, apperrs.ErrNotFound) {
 		return nil, nil, apperrs.ErrUnauthorized
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("get integration token: %w", err)
 	}
 	if token.RevokedAt != nil {
 		return nil, nil, apperrs.ErrUnauthorized
 	}
 	install, err := s.cfg.Installs.GetByID(ctx, token.InstallID)
-	if err != nil {
+	if errors.Is(err, apperrs.ErrNotFound) {
 		return nil, nil, apperrs.ErrUnauthorized
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("get the token's install: %w", err)
 	}
 	if install.RevokedAt != nil {
 		return nil, nil, apperrs.ErrUnauthorized

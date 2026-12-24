@@ -2,6 +2,8 @@ package auth
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -127,7 +129,8 @@ func ViewerFromCtx(ctx context.Context) *identity.ViewerRef {
 	return v
 }
 
-// RequireAuth resolves the full User into context, or 401s; a setup pass resolves to the setup identity (setup.go).
+// RequireAuth resolves the full User into context, or 401s; a store that failed answers 500. A setup pass resolves to the
+// setup identity (setup.go).
 func (s *Service) RequireAuth(next http.Handler) http.Handler {
 	return s.requireAuth(next, false, func(*http.Request) string { return bearerChallenge })
 }
@@ -154,6 +157,10 @@ func (s *Service) requireAuth(next http.Handler, mcp bool, challenge func(*http.
 			return
 		}
 		user, ses, pat, err := s.authenticate(r, token)
+		if err != nil && !errors.Is(err, apperrs.ErrUnauthorized) {
+			httpx.WriteError(w, err)
+			return
+		}
 		if err != nil || mcpOnly(pat) && !mcp {
 			unauthorized(w, challenge(r))
 			return
@@ -181,7 +188,7 @@ func unauthorized(w http.ResponseWriter, challenge string) {
 }
 
 // authenticate resolves a Bearer token (session, PAT or setup pass) to its user, and a PAT to its record; every path
-// re-reads its store.
+// re-reads its store. ErrUnauthorized is a credential that is not good, and any other error a store that failed.
 func (s *Service) authenticate(r *http.Request, token string) (*User, *Session, *PersonalAccessToken, error) {
 	if isSetupPass(token) {
 		user, err := s.authenticateSetupPass(r, token)
@@ -195,6 +202,15 @@ func (s *Service) authenticate(r *http.Request, token string) (*User, *Session, 
 	}
 	user, ses, err := s.AuthenticateSession(r.Context(), token, httpx.ClientAddr(r))
 	return user, ses, nil, err
+}
+
+// unknownOr is ErrUnauthorized for a credential, or its user, that is not there. A store that could not be read keeps its
+// own error: answered 401, it would sign out everyone whose credential is good.
+func unknownOr(err error) error {
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return apperrs.ErrUnauthorized
+	}
+	return fmt.Errorf("authenticate: %w", err)
 }
 
 // Sockets is the open sockets RequireWS let through, for the composition root to say what ends one.
@@ -214,7 +230,11 @@ func (s *Service) RequireWS(next http.Handler) http.Handler {
 			return
 		}
 		user, ses, pat, err := s.authenticate(r, ticket.credential)
-		if err != nil || mcpOnly(pat) {
+		if err != nil {
+			httpx.WriteError(w, err)
+			return
+		}
+		if mcpOnly(pat) {
 			httpx.WriteError(w, apperrs.ErrUnauthorized)
 			return
 		}

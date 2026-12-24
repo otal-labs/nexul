@@ -345,6 +345,7 @@ SET token_hash = ?1, refresh_hash = ?2, expires_at = ?3, prefix = ?4,
     previous_refresh_hash = refresh_hash
 WHERE refresh_hash = ?5 AND oauth_client_id = ?6 AND revoked_at IS NULL
     AND expires_at > ?7
+    AND EXISTS (SELECT 1 FROM users u WHERE u.id = user_id AND u.account_status = 'active')
 RETURNING id, user_id, name, token_hash, prefix, created_at, last_used_at, revoked_at, computer_id, oauth_client_id, refresh_hash, expires_at, previous_refresh_hash, toolset, ask_tools, project_ids, run_computer_id, run_trail_id, writes_memories
 `
 

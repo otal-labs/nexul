@@ -17,6 +17,7 @@ func newPATHarness() (*Service, *fakeUserStore, *fakePATStore) {
 	users := newFakeUserStore()
 	s := newTestService(&fakeGitHub{user: ghUser("1", "owner")}, users, newFakeAllowlist(), newFakeSettings())
 	pats := newFakePATStore()
+	pats.users = users
 	s.cfg.PATs = pats
 	return s, users, pats
 }

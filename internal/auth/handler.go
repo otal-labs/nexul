@@ -257,7 +257,11 @@ func (h *Handler) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 	if req.Token != "" {
 		rawAuth := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
 		user, _, pat, authErr := h.svc.authenticate(r.WithContext(ctx), rawAuth)
-		if authErr != nil || user == nil || mcpOnly(pat) {
+		if authErr != nil {
+			httpx.WriteError(w, authErr)
+			return
+		}
+		if user == nil || mcpOnly(pat) {
 			httpx.WriteError(w, apperrs.ErrUnauthorized)
 			return
 		}

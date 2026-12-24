@@ -2,6 +2,7 @@ package automations
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -189,4 +190,25 @@ func TestRequireAutomation_SelfRead(t *testing.T) {
 			assert.Equal(t, tt.want, rec.Code)
 		})
 	}
+}
+
+type downRepo struct{ Repo }
+
+func (downRepo) GetByTokenHash(context.Context, string) (*Automation, error) {
+	return nil, errors.New("read automations: disk I/O error")
+}
+
+// A 401 tells an automation its token is dead; a store that cannot be read says nothing of the token, and lets nobody in.
+func TestRequireAutomation_AStoreThatCannotBeReadIsAFault(t *testing.T) {
+	svc, raw := newGatewaySvc(t, "tickets:read", true)
+	svc.repo = downRepo{svc.repo}
+	reached := false
+	handler := svc.RequireAutomation(fakeUserAuth, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
+	req := httptest.NewRequest(http.MethodGet, "/api/tickets", nil)
+	req.Header.Set("Authorization", "Bearer "+raw)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.False(t, reached)
+	assert.NotContains(t, rec.Body.String(), "disk")
 }

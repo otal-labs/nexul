@@ -227,7 +227,7 @@ func (s *Service) AuthenticatePAT(ctx context.Context, raw string) (*User, error
 func (s *Service) authenticatePAT(ctx context.Context, raw string) (*User, *Session, *PersonalAccessToken, error) {
 	pat, err := s.cfg.PATs.GetByHash(ctx, crypto.Digest(raw))
 	if err != nil {
-		return nil, nil, nil, apperrs.ErrUnauthorized
+		return nil, nil, nil, unknownOr(err)
 	}
 	if pat.RevokedAt != nil {
 		return nil, nil, nil, apperrs.ErrUnauthorized
@@ -237,7 +237,7 @@ func (s *Service) authenticatePAT(ctx context.Context, raw string) (*User, *Sess
 	}
 	user, err := s.cfg.Users.GetUserByID(ctx, pat.UserID)
 	if err != nil {
-		return nil, nil, nil, apperrs.ErrUnauthorized
+		return nil, nil, nil, unknownOr(err)
 	}
 	if !accountIsActive(user.AccountStatus) {
 		return nil, nil, nil, apperrs.ErrUnauthorized

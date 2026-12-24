@@ -440,6 +440,8 @@ func (f *fakeSettings) SetProviderOAuth(_ context.Context, provider Provider, cl
 
 // fakePATStore is an in-memory PATStore that mimics the real repo's contract: only hashes are stored and revoke is user-scoped + idempotent-once.
 type fakePATStore struct {
+	// users has the accounts, since the real swap refuses a closed one's grant.
+	users  *fakeUserStore
 	mu     sync.Mutex
 	seq    int
 	byID   map[string]*PersonalAccessToken
@@ -533,11 +535,14 @@ func (f *fakePATStore) GetActiveForComputer(_ context.Context, userID, computerI
 	return nil, apperrs.ErrNotFound
 }
 
-func (f *fakePATStore) RotateByRefresh(_ context.Context, oldRefreshHash, clientID string, expiresAfter time.Time, next PersonalAccessToken) (*PersonalAccessToken, error) {
+func (f *fakePATStore) RotateByRefresh(ctx context.Context, oldRefreshHash, clientID string, expiresAfter time.Time, next PersonalAccessToken) (*PersonalAccessToken, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, p := range f.byID {
 		if p.RefreshHash != oldRefreshHash || p.OAuthClientID != clientID || p.RevokedAt != nil || !p.ExpiresAt.After(expiresAfter) {
+			continue
+		}
+		if u, err := f.users.GetUserByID(ctx, p.UserID); err != nil || !accountIsActive(u.AccountStatus) {
 			continue
 		}
 		f.previous[p.ID] = p.RefreshHash

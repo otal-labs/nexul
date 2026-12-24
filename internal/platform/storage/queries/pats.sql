@@ -28,6 +28,7 @@ SET token_hash = sqlc.arg(token_hash), refresh_hash = sqlc.arg(refresh_hash), ex
     previous_refresh_hash = refresh_hash
 WHERE refresh_hash = sqlc.arg(old_refresh_hash) AND oauth_client_id = sqlc.arg(oauth_client_id) AND revoked_at IS NULL
     AND expires_at > sqlc.arg(expires_after)
+    AND EXISTS (SELECT 1 FROM users u WHERE u.id = user_id AND u.account_status = 'active')
 RETURNING *;
 
 -- name: GetPATByPreviousRefresh :one
