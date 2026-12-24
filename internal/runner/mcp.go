@@ -319,13 +319,12 @@ func withoutLabels(g GroupedDiscovery) GroupedDiscovery {
 
 func instanceGetTool(s *Service) mcptool.Tool {
 	return mcptool.New("instance_get", "Get instance",
-		"Returns the instance's running version and release channel, the channel's newest release, whether an upgrade "+
-			"can start now and if not why, the latest upgrade record, and the enterprise license (licensee, features, expiry, "+
-			"state) the single sign-on settings (sso for OIDC, saml), the branding (product name, accent, themes, css), the "+
-			"audit log's days kept and stream, email, its SMTP server and whether mail is on, and backups, the nightly backup's bucket and newest copies (instance_update changes them). Poll it after instance_upgrade; refresh asks "+
-			"GitHub for a release from the last few minutes. Pass logs to also read the instance's own logs (server, "+
-			"browser, runners, automations hosts), newest first. It needs logs:read besides instance:read and never includes a "+
-			"container's output; stack_get with logs reads that.",
+		"Returns the instance's running version, release channel and its newest release, whether an upgrade "+
+			"can start now and if not why, the latest upgrade record, the enterprise license, and what instance_update "+
+			"changes: single sign-on (sso for OIDC, saml), branding, the audit log's days kept and stream, email, and "+
+			"backups with the newest copies. Poll it after instance_upgrade. Pass logs to also read the instance's own logs "+
+			"(server, browser, runners, automations hosts), newest first, which needs logs:read too. A container's output is "+
+			"in stack_get with logs.",
 		mcptool.Hints{ReadOnly: true},
 		func(ctx context.Context, in instanceGetIn) (any, error) {
 			if in.Refresh {

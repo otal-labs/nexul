@@ -30,22 +30,23 @@ var levels = []string{"debug", "info", "warn", "error"}
 
 // Params are the filters as a caller sent them, the same over MCP and HTTP.
 type Params struct {
-	Source  string `json:"source,omitempty" jsonschema:"Only this source: server, web, runner or automations. Omit for all."`
+	Source  string `json:"source,omitempty" jsonschema:"Only this source: server, web, runner or automations."`
 	Level   string `json:"level,omitempty" jsonschema:"The lowest level to return: debug, info, warn or error. Defaults to info."`
 	Since   string `json:"since,omitempty" jsonschema:"How far back to read, as a duration such as 30m or 2d, or a time such as 2026-09-25T10:00:00Z. Defaults to the last hour; at most 7 days before until."`
-	Until   string `json:"until,omitempty" jsonschema:"The newest time to read, written like since. Defaults to now on the first page; pass the until a page returned back for the next one."`
-	TraceID string `json:"trace_id,omitempty" jsonschema:"Only lines of this request, from a trace_id another line carries."`
+	Until   string `json:"until,omitempty" jsonschema:"The newest time to read, written like since. Defaults to now; pass a page's until back for the next one."`
+	TraceID string `json:"trace_id,omitempty" jsonschema:"Only this request's lines, from a trace_id one of them carries."`
 	Name    string `json:"name,omitempty" jsonschema:"Only the runner or automations host with this name."`
 	Text    string `json:"text,omitempty" jsonschema:"Only lines whose message contains this text, ignoring case. No backslash."`
-	Group   string `json:"group,omitempty" jsonschema:"Set to patterns to count alike lines rather than list them, ids and numbers masked. Start here on a noisy window, then read lines with a pattern's text. If lines.covered is below lines.matched, narrow the filters."`
-	Limit   int    `json:"limit,omitzero" jsonschema:"How many lines or patterns to return, 1 to 500. Defaults to 100."`
+	Group   string `json:"group,omitempty" jsonschema:"patterns counts alike lines, ids and numbers masked: start here on a noisy window, then read lines with a pattern's text. Narrow it if lines.covered is below lines.matched. outliers says why requests and tool calls fail, or with slower_than are slow: it ranks the fields that set them apart from the rest. Then read examples, lines with the top value, and by trace_id (or request_id) what else they logged."`
+	Slower  string `json:"slower_than,omitempty" jsonschema:"With outliers: compare what took this long or longer, such as 500ms, not what failed."`
+	Limit   int    `json:"limit,omitzero" jsonschema:"Lines or patterns to return, 1 to 500. Defaults to 100."`
 	Offset  int    `json:"offset,omitzero" jsonschema:"The previous page's next_offset. Defaults to 0."`
 }
 
 // ParamsOf reads Params from an HTTP query string.
 func ParamsOf(v url.Values) (Params, error) {
 	p := Params{Source: v.Get("source"), Level: v.Get("level"), Since: v.Get("since"), Until: v.Get("until"),
-		TraceID: v.Get("trace_id"), Name: v.Get("name"), Text: v.Get("text"), Group: v.Get("group")}
+		TraceID: v.Get("trace_id"), Name: v.Get("name"), Text: v.Get("text"), Group: v.Get("group"), Slower: v.Get("slower_than")}
 	var err error
 	if p.Limit, err = wholeNumber(v, "limit"); err != nil {
 		return Params{}, err
@@ -73,6 +74,8 @@ type Query struct {
 	Source, Level, TraceID, Name, Text, Group string
 	Since, Until                              time.Time
 	Window                                    paging.Window
+	// SlowerThan is what outliers selects by; zero selects the failed.
+	SlowerThan time.Duration
 }
 
 // Query validates p; an until left out becomes now, which is what pins a paged read.
@@ -84,7 +87,7 @@ func (p Params) Query(now time.Time) (Query, error) {
 	for _, f := range []struct {
 		name, value string
 		allowed     []string
-	}{{"source", q.Source, sources}, {"level", q.Level, levels}, {"group", q.Group, []string{groupPatterns}}} {
+	}{{"source", q.Source, sources}, {"level", q.Level, levels}, {"group", q.Group, []string{groupPatterns, groupOutliers}}} {
 		if f.value != "" && !slices.Contains(f.allowed, f.value) {
 			return Query{}, fmt.Errorf("%w: %s must be one of %s", apperrs.ErrInvalid, f.name, strings.Join(f.allowed, ", "))
 		}
@@ -94,6 +97,11 @@ func (p Params) Query(now time.Time) (Query, error) {
 			return Query{}, err
 		}
 	}
+	slower, err := p.slowerThan()
+	if err != nil {
+		return Query{}, err
+	}
+	q.SlowerThan = slower
 	if p.Until != "" {
 		at, err := parseMoment("until", p.Until, q.Until)
 		if err != nil {
@@ -118,6 +126,24 @@ func (p Params) Query(now time.Time) (Query, error) {
 	}
 	q.Window.Limit = min(q.Window.Limit, MaxLimit)
 	return q, nil
+}
+
+// slowerThan checks what goes only with outliers, or never with them.
+func (p Params) slowerThan() (time.Duration, error) {
+	if p.Group == groupOutliers && (p.Limit != 0 || p.Offset != 0) {
+		return 0, fmt.Errorf("%w: group outliers answers whole, so it takes no limit or offset", apperrs.ErrInvalid)
+	}
+	if p.Slower == "" {
+		return 0, nil
+	}
+	if p.Group != groupOutliers {
+		return 0, fmt.Errorf("%w: slower_than goes with group outliers", apperrs.ErrInvalid)
+	}
+	d, err := parseDuration(p.Slower)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("%w: slower_than must be a duration such as 500ms", apperrs.ErrInvalid)
+	}
+	return d, nil
 }
 
 // checkValue refuses what could end the string a value is written into: OpenObserve reads a backslash as an escape,

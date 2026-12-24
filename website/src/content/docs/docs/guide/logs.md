@@ -53,8 +53,9 @@ Call `instance_get` with a `logs` object. Every field is optional:
 | `trace_id` | Only the lines of one request, from a `trace_id` another line carries. |
 | `name` | Only the lines of the runner or automations host with this name. |
 | `text` | Only lines whose message contains this text, ignoring case. It cannot hold a backslash. |
-| `group` | `patterns` counts alike lines instead of listing them: [Patterns](#patterns-in-a-noisy-window). |
-| `limit`, `offset` | 1 to 500 lines or patterns, 100 by default, and how many to skip. |
+| `group` | `patterns` counts alike lines instead of listing them: [Patterns](#patterns-in-a-noisy-window). `outliers` ranks what sets failed or slow work apart: [Outliers](#what-sets-slow-or-failed-work-apart). |
+| `slower_than` | With `outliers` only: compare what took at least this long, such as `500ms` or `2s`, instead of what failed. |
+| `limit`, `offset` | 1 to 500 lines or patterns, 100 by default, and how many to skip. `outliers` takes neither. |
 
 Lines come back newest first, in the same `items`, `total`, `has_more` and `next_offset` shape as every list. Each line has its `time`, `level`, `source`, `message` and `trace_id`. A runner's or host's lines add `name`, `machine` and `version`, a browser's add `user_id` and `url`, and every other field the line carries sits in `attrs`: the `error` and ids a server line logs are there.
 
@@ -80,6 +81,22 @@ With `group: "patterns"`, or `?group=patterns`, the same filters answer with wha
 - `text`, to pass back as the `text` filter: it finds every line the pattern counted. It searches the message alone, so it also finds lines with the same message and another error. It is left out when the message has no words of its own.
 
 `items` is empty, and `total`, `has_more` and `next_offset` count patterns. `lines` says how much of the window they stand for: `matched` lines passed the filters, and the patterns count `covered` of them. One read takes the 1,000 most frequent different messages, compared before anything is masked, so a window with more of them leaves some out, and counts too few lines for a message with an id in it. When `covered` is below `matched`, narrow the time range or the filters.
+
+### What sets slow or failed work apart
+
+Ask this when the instance is slow or something keeps failing and you don't know where to look. With `group: "outliers"`, Nexul compares the requests and tool calls that failed, those logged at `warn` or `error`, with the ones that didn't. Add `slower_than: "500ms"` to compare the slow ones with the quick ones instead. It goes through the fields of their lines one by one and ranks them by how differently the values are spread, so the cause is usually at the top: one route, one tool, one account.
+
+Only lines with a `duration` take part, on both sides, and the other filters narrow both. The answer's `outliers` has:
+
+- `selected` and `rest`, the slow or failed work and the other. `matched` is how many lines there are and `covered` how many were compared. Past 1,000 lines on a side, about 900 spread evenly over the whole window are read.
+- `kinds`, how much of each side is a `request` and how much a `tool call`. The fields are then compared like with like: slow tool calls with other tool calls, and slow requests with other requests.
+- `fields`, at most 15, the most telling first. `score` runs from 0, spread alike, to 1, nothing in common. `values` are the ones that differ most, up to 5, first those the selected work has more of, each with its share of both sides. `absent` stands for lines without the field.
+- `examples`, up to 5 of the selected lines that have the first value of the first field. To see what else happened during one, read again with its `trace_id`, or its `request_id`, as the `trace_id` filter.
+- `note`, when `fields` is empty: nothing failed or was that slow, fewer than 5 lines on a side are too few to compare, or no field differs by more than chance would explain.
+
+A quick request's line stands for ten, and its share counts it so. Ids that differ on nearly every line are left out, and so is what differs by definition: the message, level, status and error of failed work, and the duration of slow work. When failed work is compared, `duration` is one of the fields, in steps such as `100ms to 1s`.
+
+A high score says the two go together, not that one causes the other, and one client that sends the same slow call fifty times counts as fifty. A request Nexul refused, such as one answered 404, is not counted as failed.
 
 ## Failed events
 

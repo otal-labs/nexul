@@ -22,7 +22,12 @@ func TestParams_Query_RefusesWhatTheTableDoesNotAllow(t *testing.T) {
 	}{
 		{"unknown source", Params{Source: "database"}, "source must be one of"},
 		{"unknown level", Params{Level: "fatal"}, "level must be one of"},
-		{"unknown group", Params{Group: "lines"}, "group must be one of patterns"},
+		{"unknown group", Params{Group: "lines"}, "group must be one of patterns, outliers"},
+		{"slower_than on a plain read", Params{Slower: "500ms"}, "slower_than goes with group outliers"},
+		{"slower_than that is no duration", Params{Group: "outliers", Slower: "slow"}, "slower_than must be a duration"},
+		{"slower_than nothing", Params{Group: "outliers", Slower: "0s"}, "slower_than must be a duration"},
+		{"a limit on outliers", Params{Group: "outliers", Limit: 5}, "takes no limit or offset"},
+		{"an offset on outliers", Params{Group: "outliers", Offset: 5}, "takes no limit or offset"},
 		{"since that is no time", Params{Since: "yesterday"}, "since must be a time"},
 		{"a negative duration", Params{Since: "-5m"}, "since must be a time"},
 		{"days past the cap are refused before they overflow", Params{Since: "999999999999d"}, "since must be a time"},
@@ -100,10 +105,10 @@ func TestParams_Query_Window(t *testing.T) {
 func TestParamsOf(t *testing.T) {
 	t.Run("reads every field", func(t *testing.T) {
 		v := url.Values{"source": {"web"}, "level": {"warn"}, "since": {"2h"}, "until": {"2026-09-25T10:00:00Z"},
-			"trace_id": {"t1"}, "name": {"edge"}, "text": {"boom"}, "group": {"patterns"}, "limit": {"20"}, "offset": {"40"}}
+			"trace_id": {"t1"}, "name": {"edge"}, "text": {"boom"}, "group": {"patterns"}, "slower_than": {"1s"}, "limit": {"20"}, "offset": {"40"}}
 		p, err := ParamsOf(v)
 		require.NoError(t, err)
-		assert.Equal(t, Params{Source: "web", Level: "warn", Since: "2h", Until: "2026-09-25T10:00:00Z", TraceID: "t1", Name: "edge", Text: "boom", Group: "patterns", Limit: 20, Offset: 40}, p)
+		assert.Equal(t, Params{Source: "web", Level: "warn", Since: "2h", Until: "2026-09-25T10:00:00Z", TraceID: "t1", Name: "edge", Text: "boom", Group: "patterns", Slower: "1s", Limit: 20, Offset: 40}, p)
 	})
 
 	for _, key := range []string{"limit", "offset"} {
