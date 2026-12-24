@@ -62,7 +62,7 @@ func TestLookAtScorecards_SaysOnlyWhichRulesStartedFailing(t *testing.T) {
 
 	exec(`UPDATE docs SET archived = 0 WHERE id = 'doc-1'`)
 	change("doc.updated", `{"doc":{"id":"doc-1"}}`)
-	exec(`UPDATE docs SET deleted_at = 5 WHERE id = 'doc-1'`)
+	exec(`UPDATE docs SET deleted_at = 5, deleted_by = 'alice' WHERE id = 'doc-1'`)
 	change("doc.trashed", `{"id":"doc-1","project_id":"project-general"}`)
 	exec(`UPDATE stacks SET crash_tickets = 0`)
 	change(deploy.TopicStackUpdated, `{"stack":{"id":"s-1"}}`)

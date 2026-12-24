@@ -352,6 +352,7 @@ func TestRoles_ARuleOnATrashedDoc_IsJudgedAsBeforeTheTrash(t *testing.T) {
 func TestRoles_WhoseDenyIsOnSomethingDeleted_AreTaken(t *testing.T) {
 	t.Parallel()
 	f := newRoleGiving(t)
+	migrated.PlantsBrokenRows(t) // rules an older version left on what it deleted
 	ctx := t.Context()
 	kinds := map[string]string{"channel": "ch-far", "play": "play-far", "doc": "d-far", "folder": "f-far", "stack": "s-far", "project": "p-far", "machine": "m-1"}
 	f.rule(t, "doc", f.doc, access.Targets{RoleIDs: []string{roleQuiet}}, access.StateFallback, permissions.DocsRead)

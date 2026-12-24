@@ -50,11 +50,12 @@ func TestCheckInvariants_TimeUnitsPerColumn(t *testing.T) {
 	db := newTestDB(t)
 	now := time.Now()
 	_, err := db.Exec(`INSERT INTO tickets (id, title, body, status, project_id, position, created_at, updated_at) VALUES ('t-1', 't', '', 'open', 'project-general', 0, 1, 1);
-INSERT INTO github_issue_pushes (ticket_id, owner, repo, create_issue, due_at, attempts) VALUES ('t-1', 'acme', 'app', 0, ?, 0)`, now.UnixMilli())
+INSERT INTO github_issue_pushes (ticket_id, owner, repo, create_issue, due_at, attempts) VALUES ('t-1', 'acme', 'app', 0, ?, 0);
+INSERT INTO pending_stack_teardowns (machine, slug, strategy, created_at) VALUES ('m-1', 'shop', 'compose', ?)`, now.UnixMilli(), now.UnixNano())
 	require.NoError(t, err)
 	got, err := CheckInvariants(context.Background(), db, true)
 	require.NoError(t, err)
-	require.Empty(t, got, "a due time in milliseconds is a time")
+	require.Empty(t, got, "a due time in milliseconds is a time, and so is a teardown's in nanoseconds")
 	_, err = db.Exec(`UPDATE tickets SET created_at = ? WHERE id = 't-1'`, now.UnixMilli())
 	require.NoError(t, err)
 	got, err = CheckInvariants(context.Background(), db, true)

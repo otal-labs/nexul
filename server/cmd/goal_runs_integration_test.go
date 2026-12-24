@@ -26,7 +26,7 @@ func TestGoalRuns_ReadCostsTheSameForAnyNumberOfPieces(t *testing.T) {
 	split := func(from, to int) {
 		for i := from; i < to; i++ {
 			id := fmt.Sprintf("piece-%d", i)
-			_, err := db.ExecContext(t.Context(), `INSERT INTO tickets (id, title, body, status, project_id, created_at, updated_at) VALUES (?, ?, '', 'open', 'project-general', 1, 1)`, id, id)
+			_, err := db.ExecContext(t.Context(), `INSERT INTO tickets (id, title, body, status, project_id, position, created_at, updated_at) VALUES (?, ?, '', 'open', 'project-general', (SELECT COUNT(*) FROM tickets), 1, 1)`, id, id)
 			require.NoError(t, err)
 			_, err = db.ExecContext(t.Context(), `INSERT INTO ticket_links (ticket_id, kind, target_id, created_at) VALUES (?, 'parent', ?, 1)`, id, f.ticket.ID)
 			require.NoError(t, err)

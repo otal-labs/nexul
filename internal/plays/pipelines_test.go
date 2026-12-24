@@ -469,7 +469,7 @@ func TestPipeline_AStrangersTicketMergedInTakesANewYes(t *testing.T) {
 			require.Equal(t, "Plan as "+dev, p.going(t), "the press on the ticket is a yes to it as it stands")
 			p.finish(t, plays.TrailDone, "")
 			p.ticket("t-1", func(f *plays.Facts) { f.Stranger = true })
-			p.exec(t, `INSERT INTO tickets (id, title, body, status, project_id, created_at, updated_at) VALUES ('t-mail', 'Mail', '', 'open', ?, 1, 1)`, project)
+			p.exec(t, `INSERT INTO tickets (id, title, body, status, project_id, position, created_at, updated_at) VALUES ('t-mail', 'Mail', '', 'open', ?, 1, 1, 1)`, project)
 			p.exec(t, `INSERT INTO ticket_merges (ticket_id, into_id, state, merged_by, merged_at, created_at) VALUES ('t-mail', 't-1', 'merged', ?, ?, ?)`, dev, p.clock.Unix(), p.clock.Unix())
 			p.clock = p.clock.Add(time.Minute)
 

@@ -185,14 +185,14 @@ plain_tests() { # the Go tests without -race or coverage, as the merge gate runs
   for p in $SPLIT_PLAIN; do split="$split|github.com/otal-labs/nexul/${p%=*}"; done
   pkgs=$(go list ./... | grep -v /node_modules/) || return 1
   # shellcheck disable=SC2046 # one argument per package
-  go test $(grep -vE "^(${split#|})\$" <<<"$pkgs") >"$out/rest.log" 2>&1 &
+  go test -timeout "${PLAIN_TIMEOUT:-10m}" $(grep -vE "^(${split#|})\$" <<<"$pkgs") >"$out/rest.log" 2>&1 &
   ps+=($!)
   for p in $SPLIT_PLAIN; do
     of=${p#*=} p=./${p%=*}
     list=$(go test -list . "$p" | grep -E '^(Test|Fuzz|Example)') || return 1
     for i in $(seq 0 $((of - 1))); do
       run="^($(awk -v of="$of" -v i="$i" 'NR % of == i' <<<"$list" | paste -sd'|'))\$"
-      go test -run "$run" "$p" >"$out/${p##*/}-$i.log" 2>&1 &
+      go test -timeout "${PLAIN_TIMEOUT:-10m}" -run "$run" "$p" >"$out/${p##*/}-$i.log" 2>&1 &
       ps+=($!)
     done
   done
@@ -402,8 +402,8 @@ MUTATED_GO=${MUTATED_GO:-internal/platform/fence internal/platform/redact intern
 
 nightly_invariants() { # the Go suite with every test database checked against the invariants (ADR 0325), rapid at 1,000 checks
   local rc=0
-  # go test's own ten-minute timeout bounds a package process here: the checks add to every test the gate times.
-  NEXUL_INVARIANTS=1 RAPID_CHECKS=${RAPID_CHECKS:-1000} PLAIN_BUDGET=600 plain_tests || rc=1
+  # This part checks data, not speed: a small runner shares its cores among 36 test processes, so each takes long.
+  NEXUL_INVARIANTS=1 RAPID_CHECKS=${RAPID_CHECKS:-1000} PLAIN_BUDGET=1800 PLAIN_TIMEOUT=30m plain_tests || rc=1
   { echo "### Go suite with NEXUL_INVARIANTS=1"
     grep -hE -- '--- FAIL|database invariant broken' "$LOG"/plain/*.log || echo "Every test passed and kept every invariant."
   } >>"$SUMMARY"

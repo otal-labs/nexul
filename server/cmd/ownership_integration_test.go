@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -56,8 +57,9 @@ func TestOwnership_CrashAndErrorTicketsTakeTheirDeveloperAndStartNoDeveloperSetM
 	assert.Contains(t, errTicket.Body, "from this stack's ownership: the rule for path `*.py`, matched against the file this error's report names.")
 	assert.Equal(t, tickets.ActorKindAutomation, errTicket.Reporter.Kind)
 
-	require.NoError(t, f.store.Workspaces.Create(t.Context(), &tenancy.Workspace{ID: "ws-elsewhere", Name: "Elsewhere", Slug: "elsewhere"}))
-	require.NoError(t, f.store.Roles.Create(t.Context(), &roles.Role{ID: "role-elsewhere", WorkspaceID: "ws-elsewhere", Name: "Elsewhere"}))
+	now := time.Now()
+	require.NoError(t, f.store.Workspaces.Create(t.Context(), &tenancy.Workspace{ID: "ws-elsewhere", Name: "Elsewhere", Slug: "elsewhere", CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, f.store.Roles.Create(t.Context(), &roles.Role{ID: "role-elsewhere", WorkspaceID: "ws-elsewhere", Name: "Elsewhere", CreatedAt: now, UpdatedAt: now}))
 	_, err = d.UpdateOwnership(as(uOwner), f.stack, deploy.Ownership{OwnerRole: "role-elsewhere"})
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "another workspace's role can't own this stack, nor is it named")
 	assert.NotContains(t, err.Error(), "Elsewhere")

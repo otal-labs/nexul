@@ -24,9 +24,9 @@ func TestRunTickets_ANarrowedRunFilesUpToItsCapAndNobodyElseIsHeld(t *testing.T)
 	run := func(trail string, toolset mcptool.Toolset) context.Context {
 		return identity.WithActor(context.Background(), identity.Actor{ID: "alice", MCP: true, Run: true, Trail: trail, Toolset: string(toolset)})
 	}
-	for _, trail := range []string{"held", "other"} {
+	for trail, target := range map[string]string{"held": "ticket", "other": "doc"} {
 		m.exec(`INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, starter_id, via, state, started_at)
-VALUES (?, 'workspace-default', 'p', 'Split with AI', 'ticket', ?, 'project-general', 'alice', 'mcp', 'running', 1)`, trail, m.keep.ID)
+VALUES (?, 'workspace-default', 'p', 'Split with AI', ?, ?, 'project-general', 'alice', 'mcp', 'running', 1)`, trail, target, m.keep.ID)
 	}
 	held := run("held", mcptool.ToolsetTicketsDocs)
 	file := func(ctx context.Context, title string) (*tickets.Ticket, error) {

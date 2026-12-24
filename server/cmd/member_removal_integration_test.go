@@ -24,6 +24,7 @@ func TestRemoveMember_ComingBackStartsFromNothing(t *testing.T) {
 	seedRow(t, f.db, "doc_folders", map[string]any{"id": "folder-plans", "project_id": pGeneral, "name": "Plans"})
 	seedRow(t, f.db, "stacks", map[string]any{"id": "stack-shop", "project_id": pGeneral, "name": "storefront", "slug": "storefront", "machine": "m1"})
 	seedRow(t, f.db, "plays", map[string]any{"id": "play-own", "workspace_id": wsDefault, "label": "Fix"})
+	seedRow(t, f.db, "machines", map[string]any{"id": machineM1, "name": "m1"})
 	rule := func(resource, id string) {
 		seedRow(t, f.db, "permission_overwrites", map[string]any{"resource_type": resource, "resource_id": id, "target": "person", "user_id": uReader, "allow": `["docs:read"]`, "deny": `[]`})
 	}
