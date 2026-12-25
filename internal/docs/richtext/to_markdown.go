@@ -179,9 +179,30 @@ func renderImage(n Node) string {
 	alt, _ := n.Attrs["alt"].(string)
 	title, _ := n.Attrs["title"].(string)
 	if title != "" {
-		return "![" + escapeMarkdownText(alt) + "](" + src + " \"" + title + "\")"
+		return "![" + escapeMarkdownText(alt) + "](" + linkTarget(src) + " \"" + escapeQuoted(title) + "\")"
 	}
-	return "![" + escapeMarkdownText(alt) + "](" + src + ")"
+	return "![" + escapeMarkdownText(alt) + "](" + linkTarget(src) + ")"
+}
+
+// linkTarget is an address as markdown reads it back: one with a space or an open bracket would end early, so it is
+// wrapped in angle brackets.
+func linkTarget(href string) string {
+	if strings.ContainsAny(href, " \t\n<>") || strings.Count(href, "(") != strings.Count(href, ")") {
+		return "<" + strings.NewReplacer("<", "\\<", ">", "\\>", "\n", "%0A").Replace(escapeQuoted(href)) + ">"
+	}
+	return escapeQuoted(href)
+}
+
+// escapeQuoted keeps a backslash, a quote mark and an entity in an address or a title as the characters they are.
+func escapeQuoted(s string) string {
+	var b strings.Builder
+	for i := range len(s) {
+		if s[i] == '\\' || s[i] == '"' || s[i] == '&' && entityRef.MatchString(s[i:]) {
+			b.WriteByte('\\')
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
 }
 
 // renderUnknownBlock renders an unrecognized node's text content so nothing is lost.
@@ -431,7 +452,7 @@ func markDelimiter(m Mark, open bool) string {
 			return "["
 		}
 		href, _ := m.Attrs["href"].(string)
-		return "](" + href + ")"
+		return "](" + linkTarget(href) + ")"
 	}
 	return ""
 }

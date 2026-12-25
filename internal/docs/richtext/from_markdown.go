@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/yuin/goldmark"
@@ -18,7 +19,7 @@ var brTag = regexp.MustCompile(`(?i)^<br\s*/?>$`)
 
 // MarkdownToDoc parses CommonMark/GFM into a Tiptap document; unmappable content flattens to text, never dropped.
 func MarkdownToDoc(md string) (*Doc, error) {
-	source := []byte(md)
+	source := []byte(strings.ReplaceAll(md, "\r\n", "\n"))
 	gm := goldmark.New(goldmark.WithExtensions(extension.GFM))
 	doc := gm.Parser().Parse(text.NewReader(source))
 
@@ -49,10 +50,59 @@ func blocks(parent ast.Node, source []byte) ([]Node, error) {
 			return nil, err
 		}
 		if n.Type != "" {
-			out = append(out, n)
+			out = append(out, liftImages(n)...)
 		}
 	}
 	return out, nil
+}
+
+// liftImages takes the images out of a line of text into blocks of their own, where the editor's are: a paragraph splits
+// around each, a heading keeps its text and has them under it. It mirrors web/src/components/doc/blockImages.ts.
+func liftImages(n Node) []Node {
+	isImage := func(c Node) bool { return c.Type == "image" }
+	if n.Type != "paragraph" && n.Type != "heading" || !slices.ContainsFunc(n.Content, isImage) {
+		return []Node{n}
+	}
+	var out, images, run []Node
+	flush := func() {
+		if run = trimRun(run); len(run) > 0 {
+			out = append(out, Node{Type: n.Type, Attrs: n.Attrs, Content: run})
+		}
+		out, images, run = append(out, images...), nil, nil
+	}
+	for _, c := range n.Content {
+		if !isImage(c) {
+			run = append(run, c)
+			continue
+		}
+		images = append(images, c)
+		if n.Type == "paragraph" {
+			flush()
+		}
+	}
+	flush()
+	return out
+}
+
+// trimRun drops the spaces and breaks that set text apart from an image beside it.
+func trimRun(run []Node) []Node {
+	for len(run) > 0 {
+		first := &run[0]
+		first.Text = strings.TrimLeft(first.Text, " ")
+		if first.Type != "hardBreak" && (first.Type != "text" || first.Text != "") {
+			break
+		}
+		run = run[1:]
+	}
+	for len(run) > 0 {
+		last := &run[len(run)-1]
+		last.Text = strings.TrimRight(last.Text, " ")
+		if last.Type != "hardBreak" && (last.Type != "text" || last.Text != "") {
+			break
+		}
+		run = run[:len(run)-1]
+	}
+	return run
 }
 
 func block(n ast.Node, source []byte) (Node, error) {
@@ -73,22 +123,42 @@ func block(n ast.Node, source []byte) (Node, error) {
 		return blockAutoLink(v, source), nil
 	case *gast.Table:
 		return blockTable(v, source)
+	case *ast.HTMLBlock:
+		return blockHTML(v, source), nil
 	default:
 		return blockFallback(n, source), nil
 	}
 }
 
-// blockParagraph maps a paragraph/text block. The editor's image node is block-level: an image-only paragraph
-// maps to it; mixed-in images flatten to alt text.
 func blockParagraph(n ast.Node, source []byte) (Node, error) {
-	if img, ok := soleImage(n); ok {
-		return imageNode(img, source), nil
-	}
 	inline, err := inlines(n, source, nil)
 	if err != nil {
 		return Node{}, err
 	}
 	return Node{Type: "paragraph", Content: inline}, nil
+}
+
+// blockHTML keeps an HTML block as the text it was written as, a line each, like HTML inside a line; the editor holds
+// no HTML of its own. A comment or a lone <br> shows nothing, so it leaves nothing.
+func blockHTML(v *ast.HTMLBlock, source []byte) Node {
+	raw := string(v.Lines().Value(source))
+	if v.HasClosure() {
+		raw += string(v.ClosureLine.Value(source))
+	}
+	raw = strings.TrimSpace(raw)
+	if raw == "" || brTag.MatchString(raw) || strings.HasPrefix(raw, "<!--") && strings.Index(raw, "-->") == len(raw)-len("-->") {
+		return Node{}
+	}
+	p := Node{Type: "paragraph"}
+	for line := range strings.SplitSeq(raw, "\n") {
+		if len(p.Content) > 0 {
+			p.Content = append(p.Content, Node{Type: "hardBreak"})
+		}
+		if line = strings.TrimRight(line, " \t"); line != "" {
+			p.Content = append(p.Content, Node{Type: "text", Text: line})
+		}
+	}
+	return p
 }
 
 func blockHeading(v *ast.Heading, source []byte) (Node, error) {
@@ -225,7 +295,7 @@ func blockTable(v *gast.Table, source []byte) (Node, error) {
 			if err != nil {
 				return Node{}, err
 			}
-			n := Node{Type: cellType, Content: []Node{{Type: "paragraph", Content: inline}}}
+			n := Node{Type: cellType, Content: liftImages(Node{Type: "paragraph", Content: inline})}
 			if cell.Alignment != gast.AlignNone {
 				n.Attrs = map[string]any{"align": cell.Alignment.String()}
 			}
@@ -236,7 +306,7 @@ func blockTable(v *gast.Table, source []byte) (Node, error) {
 	return Node{Type: "table", Content: rows}, nil
 }
 
-// blockFallback flattens unhandled nodes to their text so content is never silently dropped (task lists, raw HTML).
+// blockFallback flattens unhandled nodes to their text so content is never silently dropped.
 func blockFallback(n ast.Node, source []byte) Node {
 	var b bytes.Buffer
 	_ = ast.Walk(n, func(node ast.Node, entering bool) (ast.WalkStatus, error) { //nolint:errcheck // the walker never returns an error
@@ -258,19 +328,10 @@ func blockFallback(n ast.Node, source []byte) Node {
 	return Node{Type: "paragraph", Content: []Node{{Type: "text", Text: text}}}
 }
 
-func soleImage(n ast.Node) (*ast.Image, bool) {
-	first := n.FirstChild()
-	if first == nil || first != n.LastChild() {
-		return nil, false
-	}
-	img, ok := first.(*ast.Image)
-	return img, ok
-}
-
 func imageNode(img *ast.Image, source []byte) Node {
-	attrs := map[string]any{"src": string(img.Destination), "alt": inlineText(img, source)}
+	attrs := map[string]any{"src": decodeText(img.Destination), "alt": inlineText(img, source)}
 	if len(img.Title) > 0 {
-		attrs["title"] = string(img.Title)
+		attrs["title"] = decodeText(img.Title)
 	}
 	return Node{Type: "image", Attrs: attrs}
 }
@@ -308,6 +369,12 @@ func inlineNodes(child ast.Node, source []byte, marks []Mark) ([]Node, error) {
 		return []Node{inlineAutoLink(v, source, marks)}, nil
 	case *ast.RawHTML:
 		return inlineRawHTML(v, source, marks), nil
+	case *ast.Image:
+		// An image inside a link stays the link, as the editor's image holds none.
+		if !slices.ContainsFunc(marks, func(m Mark) bool { return m.Type == "link" }) {
+			return []Node{imageNode(v, source)}, nil
+		}
+		return inlineFallback(child, source, marks), nil
 	default:
 		return inlineFallback(child, source, marks), nil
 	}
@@ -385,7 +452,7 @@ func inlineEmphasis(v *ast.Emphasis, child ast.Node, source []byte, marks []Mark
 }
 
 func inlineLink(v *ast.Link, child ast.Node, source []byte, marks []Mark) ([]Node, error) {
-	href := string(v.Destination)
+	href := decodeText(v.Destination)
 	if kind, id, ok := ParseMentionHref(href); ok {
 		label := mentionNodeLabel(kind, inlineText(child, source))
 		return []Node{{Type: "mention", Attrs: map[string]any{"type": kind, "id": id, "label": label}}}, nil
@@ -393,9 +460,13 @@ func inlineLink(v *ast.Link, child ast.Node, source []byte, marks []Mark) ([]Nod
 	return inlines(child, source, append(cloneMarks(marks), Mark{Type: "link", Attrs: map[string]any{"href": href}}))
 }
 
+// inlineAutoLink links an address written as plain text, which stays the text it was.
 func inlineAutoLink(v *ast.AutoLink, source []byte, marks []Mark) Node {
-	url := string(v.URL(source))
-	return Node{Type: "text", Text: url, Marks: append(cloneMarks(marks), Mark{Type: "link", Attrs: map[string]any{"href": url}})}
+	href := string(v.URL(source))
+	if v.AutoLinkType == ast.AutoLinkEmail && !strings.HasPrefix(href, "mailto:") {
+		href = "mailto:" + href
+	}
+	return Node{Type: "text", Text: string(v.Label(source)), Marks: append(cloneMarks(marks), Mark{Type: "link", Attrs: map[string]any{"href": href}})}
 }
 
 // inlineRawHTML matches the Tiptap markdown pipeline, which reads <br> as a hard break and other inline HTML as text.
@@ -410,22 +481,9 @@ func inlineRawHTML(v *ast.RawHTML, source []byte, marks []Mark) []Node {
 	return []Node{{Type: "text", Text: text, Marks: cloneMarks(marks)}}
 }
 
-// inlineFallback flattens unknown inline nodes to text (images).
+// inlineFallback flattens unknown inline nodes to text (an image inside a link).
 func inlineFallback(child ast.Node, source []byte, marks []Mark) []Node {
-	var b bytes.Buffer
-	_ = ast.Walk(child, func(node ast.Node, entering bool) (ast.WalkStatus, error) { //nolint:errcheck // the walker never returns an error
-		if !entering {
-			return ast.WalkContinue, nil
-		}
-		if t, ok := node.(*ast.Text); ok {
-			b.Write(t.Value(source))
-		}
-		if s, ok := node.(*ast.String); ok {
-			b.Write(s.Value)
-		}
-		return ast.WalkContinue, nil
-	})
-	text := strings.TrimSpace(b.String())
+	text := strings.TrimSpace(inlineText(child, source))
 	if text == "" {
 		return nil
 	}
@@ -473,16 +531,25 @@ func nodeText(segments *text.Segments, source []byte) string {
 	return strings.TrimSuffix(string(segments.Value(source)), "\n")
 }
 
-// inlineText extracts the plain text of an inline node's children (e.g. a link label), flattening any marks inside.
+// inlineText is the plain text of an inline node (e.g. a link label), flattening any marks inside.
 func inlineText(parent ast.Node, source []byte) string {
-	var b bytes.Buffer
-	for c := parent.FirstChild(); c != nil; c = c.NextSibling() {
-		if t, ok := c.(*ast.Text); ok {
-			b.Write(t.Value(source))
+	var b strings.Builder
+	_ = ast.Walk(parent, func(node ast.Node, entering bool) (ast.WalkStatus, error) { //nolint:errcheck // the walker never returns an error
+		if !entering {
+			return ast.WalkContinue, nil
 		}
-		if s, ok := c.(*ast.String); ok {
-			b.Write(s.Value)
+		switch v := node.(type) {
+		case *ast.Text:
+			raw := v.Value(source)
+			if _, code := v.Parent().(*ast.CodeSpan); code {
+				b.Write(raw)
+				return ast.WalkContinue, nil
+			}
+			b.WriteString(decodeText(raw))
+		case *ast.String:
+			b.Write(v.Value)
 		}
-	}
+		return ast.WalkContinue, nil
+	})
 	return b.String()
 }
