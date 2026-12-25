@@ -41,16 +41,21 @@ const splitParagraph = (paragraph: JSONContent): JSONContent[] => {
   return blocks;
 };
 
-const opensWithParagraph = new Set(["listItem", "taskItem"]);
+const isItem = (block: JSONContent) => block.type === "listItem" || block.type === "taskItem";
 
-const liftBlocks = (blocks: JSONContent[]): JSONContent[] =>
+const needsParagraph = (block: JSONContent, content: JSONContent[]) =>
+  (isItem(block) && content[0]?.type !== "paragraph") || (block.type === "blockquote" && content.length === 0);
+
+const fitBlocks = (blocks: JSONContent[]): JSONContent[] =>
   blocks.flatMap((block) => {
+    if (block.type === "text" && !block.text) return [];
     if (block.type === "paragraph") return splitParagraph(block);
-    if (!block.content) return [block];
-    const content = liftBlocks(block.content);
-    const needsOpening = opensWithParagraph.has(block.type ?? "") && content[0]?.type !== "paragraph";
-    return [{ ...block, content: needsOpening ? [{ type: "paragraph" }, ...content] : content }];
+    if (!block.content && !isItem(block) && block.type !== "blockquote") return [block];
+    const content = fitBlocks(block.content ?? []);
+    return [{ ...block, content: needsParagraph(block, content) ? [{ type: "paragraph" }, ...content] : content }];
   });
 
-// Markdown nests an image under a line of text inside that paragraph; the editor's image is a block, and a live room refuses an inline one.
-export const liftImages = (doc: JSONContent): JSONContent => ({ ...doc, content: liftBlocks(doc.content ?? []) });
+// The editor opens a doc holding an empty text node blank, and a live room deletes a block whose content it refuses: an
+// image inside a paragraph, a list item that opens with anything but a paragraph, an empty quote. Markdown nests an image
+// under a line of text that way, and bodies saved before the server's reader avoided the rest still hold them.
+export const fitToEditor = <T extends JSONContent>(doc: T): T => ({ ...doc, content: fitBlocks(doc.content ?? []) });

@@ -150,6 +150,25 @@ describe("parseBodyToJSON with images in markdown", () => {
     expect(doc.content?.[0]?.content?.[0]?.content?.map((n) => n.type)).toEqual(["paragraph", "image"]);
   });
 
+  it("opens a stored body holding an empty code block, a list item that starts with code and an empty quote", () => {
+    const text = (value: string) => ({ type: "text", text: value });
+    const code = { type: "codeBlock", content: [text("make ci")] };
+    const doc: JSONContent = parseBodyToJSON(
+      JSON.stringify({
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [text("kept")] },
+          { type: "codeBlock", attrs: { language: "" }, content: [{ type: "text" }] },
+          { type: "bulletList", content: [{ type: "listItem", content: [code] }] },
+          { type: "blockquote" },
+        ],
+      }),
+    );
+
+    expect(() => schema.nodeFromJSON(doc).check()).not.toThrow();
+    expect(schema.nodeFromJSON(doc).textContent).toBe("keptmake ci");
+  });
+
   it("keeps a paragraph without images as the parser wrote it", () => {
     const doc: JSONContent = parseBodyToJSON("Plain line\nsecond line");
     expect(typesOf(doc)).not.toContain("image");

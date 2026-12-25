@@ -104,6 +104,9 @@ func blockBlockquote(v *ast.Blockquote, source []byte) (Node, error) {
 	if err != nil {
 		return Node{}, err
 	}
+	if len(content) == 0 {
+		content = []Node{{Type: "paragraph"}}
+	}
 	return Node{Type: "blockquote", Content: content}, nil
 }
 
@@ -112,18 +115,20 @@ func blockFencedCode(v *ast.FencedCodeBlock, source []byte) Node {
 	if l := v.Language(source); l != nil {
 		lang = string(l)
 	}
-	return Node{
-		Type:    "codeBlock",
-		Attrs:   map[string]any{"language": lang},
-		Content: []Node{{Type: "text", Text: nodeText(v.Lines(), source)}},
-	}
+	return Node{Type: "codeBlock", Attrs: map[string]any{"language": lang}, Content: codeText(v.Lines(), source)}
 }
 
 func blockCodeBlock(v *ast.CodeBlock, source []byte) Node {
-	return Node{
-		Type:    "codeBlock",
-		Content: []Node{{Type: "text", Text: nodeText(v.Lines(), source)}},
+	return Node{Type: "codeBlock", Content: codeText(v.Lines(), source)}
+}
+
+// codeText is a code block's text node, none when it is empty: the editor opens a doc holding an empty text node blank.
+func codeText(lines *text.Segments, source []byte) []Node {
+	code := nodeText(lines, source)
+	if code == "" {
+		return nil
 	}
+	return []Node{{Type: "text", Text: code}}
 }
 
 // blockLists maps a list to the editor's list nodes. A "- [ ]" item becomes a task item, so a list that mixes
@@ -172,8 +177,9 @@ func taskState(item ast.Node) (checked, isTask bool) {
 	return box.IsChecked, true
 }
 
+// listItemNode opens every item with a paragraph: a live editor deletes an item that starts with any other block.
 func listItemNode(content []Node, checked, isTask bool) Node {
-	if len(content) == 0 || isTask && content[0].Type != "paragraph" {
+	if len(content) == 0 || content[0].Type != "paragraph" {
 		content = append([]Node{{Type: "paragraph"}}, content...)
 	}
 	if isTask {
