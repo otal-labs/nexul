@@ -383,6 +383,14 @@ func (r *PairingRepo) SharedWithAnyone(ctx context.Context, computerIDs []string
 	return shared, nil
 }
 
+func (r *PairingRepo) SharedWith(ctx context.Context, computerID string) ([]string, error) {
+	people, err := r.q.ListPeopleWithPairingComputer(ctx, computerID)
+	if err != nil {
+		return nil, fmt.Errorf("read who computer %s is shared with: %w", computerID, err)
+	}
+	return people, nil
+}
+
 func (r *PairingRepo) OwnSessions(ctx context.Context, computerID, userID string, sessionIDs []string) ([]string, error) {
 	own, err := r.q.ListPairingOwnSessions(ctx, sqlcgen.ListPairingOwnSessionsParams{ComputerID: computerID, StarterID: userID, SessionIds: sessionIDs})
 	if err != nil {

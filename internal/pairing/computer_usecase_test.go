@@ -213,6 +213,24 @@ func TestRenameComputer(t *testing.T) {
 	assert.Equal(t, "Work laptop", stored.Name)
 }
 
+// Those a computer is shared with read its name, labels and runs at once, on a page that may be open.
+func TestUpdateComputer_WhatASharedComputerShowsIsToldToThoseItIsSharedWith(t *testing.T) {
+	t.Parallel()
+	repo, bus := newFakeRepo(), &fakeBus{}
+	svc := NewService(Config{Repo: repo, Harnesses: registry(&fakeExchanger{}), EncryptionKey: testEncKey, Tokens: newFakeTokens(), Runners: &fakeRunners{runners: map[string]ComputerRunner{}}, Bus: bus,
+		Now: func() time.Time { return testNow }})
+	added, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", "Laptop")
+	require.NoError(t, err)
+	repo.sharedWith = map[string][]Computer{"u-dave": {{ID: added.Computer.ID}}, "u-erin": {{ID: "c-other"}}}
+
+	for name, patch := range map[string]ComputerPatch{"name": {Name: new("Studio")}, "labels": {Labels: &[]string{"gpu"}}, "runs at once": {RunsAtOnce: new(3)}} {
+		bus.placements = nil
+		_, err := svc.UpdateComputer(onDevice(t), "u-alice", added.Computer.ID, patch)
+		require.NoError(t, err, name)
+		assert.ElementsMatch(t, []PlacementChangedEvent{{UserID: "u-alice", MembersOnly: true}, {UserID: "u-dave", MembersOnly: true}}, bus.placements, name)
+	}
+}
+
 func TestListComputers_ShowsEachComputersRunner(t *testing.T) {
 	t.Parallel()
 	svc, _, runners := newComputerService()

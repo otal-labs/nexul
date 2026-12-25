@@ -215,6 +215,10 @@ WHERE +computer_id = sqlc.arg(computer_id) AND +starter_id = sqlc.arg(starter_id
 -- name: ListSharedPairingComputers :many
 SELECT DISTINCT resource_id FROM permission_overwrites WHERE resource_type = 'computer' AND resource_id IN (SELECT value FROM json_each(sqlc.arg(computer_ids)));
 
+-- name: ListPeopleWithPairingComputer :many
+SELECT CAST(user_id AS TEXT) AS user_id FROM permission_overwrites
+WHERE resource_type = 'computer' AND resource_id = sqlc.arg(computer_id) AND target = 'person';
+
 -- name: SetPairingComputerPlaysOff :execrows
 UPDATE pairing_computers SET plays_off = ?, updated_at = ? WHERE id = ? AND user_id = ?;
 
