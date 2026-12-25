@@ -38,7 +38,13 @@ export const BookingManagePage = () => {
 
   const move = () => {
     if (!picked) return;
+    cancel.reset();
     reschedule.mutate(picked, { onSuccess: () => { setMoving(false); setPicked(undefined); } });
+  };
+
+  const cancelCall = () => {
+    reschedule.reset();
+    cancel.mutate();
   };
 
   return (
@@ -88,7 +94,7 @@ export const BookingManagePage = () => {
                 </Button>
               )}
               <div className="flex justify-center pt-1">
-                <ConfirmDestroyButton icon={CalendarX} labelled idleLabel="Cancel call" confirmLabel="Yes, cancel it" loading={cancel.isPending} onConfirm={() => cancel.mutate()} />
+                <ConfirmDestroyButton icon={CalendarX} labelled idleLabel="Cancel call" confirmLabel="Yes, cancel it" loading={cancel.isPending} onConfirm={cancelCall} />
               </div>
             </div>
           )}

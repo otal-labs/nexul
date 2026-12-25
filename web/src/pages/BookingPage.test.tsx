@@ -174,6 +174,24 @@ describe("BookingManagePage", () => {
     expect(screen.queryByRole("link", { name: "Join link" })).not.toBeInTheDocument();
   });
 
+  it("drops a failed cancel's error once the call is moved", async () => {
+    mocks.post.mockImplementation(async (url: string, body: { starts_at?: string }) => {
+      if (url.endsWith("/cancel")) throw Object.assign(new Error("conflict"), { response: { status: 409, data: { message: "try again" } } });
+      return { data: url.endsWith("/reschedule") ? { ...view, starts_at: body.starts_at, ends_at: "2099-11-02T10:30:00Z" } : view };
+    });
+    renderAt("/book/alice/manage/b-1#tok");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Cancel call" }));
+    await user.click(screen.getByRole("button", { name: "Yes, cancel it" }));
+    expect(await screen.findByText("Couldn't change the call")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Pick another time" }));
+    await user.click(within(screen.getByRole("group", { name: "Times" })).getAllByRole("button")[0]!);
+    await user.click(screen.getByRole("button", { name: "Move call" }));
+    expect(await screen.findByRole("button", { name: "Pick another time" })).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't change the call")).not.toBeInTheDocument();
+  });
+
   it("moves the call to a picked time, and cancels it only once confirmed", async () => {
     mocks.post.mockImplementation(async (url: string, body: { starts_at?: string }) => {
       if (url.endsWith("/reschedule")) return { data: { ...view, starts_at: body.starts_at, ends_at: "2099-11-02T10:30:00Z" } };
