@@ -71,7 +71,7 @@ export const useLiveEvents = () => {
   useEffect(() => {
     if (!host) return;
     let events: LiveEventsClient | null = null;
-    const replay = createLiveReplay(client, { hashKey, matchQuery, joinReads: true });
+    const replay = createLiveReplay(client, { hashKey, matchQuery });
     // Each frame is its own task, so a burst is gathered until the tasks already waiting have run.
     let burst: ServerFrame[] = [];
     let flushing: ReturnType<typeof setTimeout> | undefined;

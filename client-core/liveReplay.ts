@@ -18,9 +18,6 @@ interface CacheClient {
 interface Library {
   matchQuery(filters: Filters, query: Read): boolean;
   hashKey(queryKey: readonly unknown[]): string;
-  // Lets a read that is out finish when a frame refetches its query, instead of starting it over for every frame of a
-  // burst; the frame is followed again once it answers. A refetch of everything still starts each read over.
-  joinReads?: boolean;
 }
 
 interface Filters {
@@ -56,7 +53,7 @@ export interface LiveReplay<C> {
 
 // A read that was out when a frame landed can answer from before the frame's write, over the patch or refetch the frame
 // asked for. So once that read answers, the frame is followed again, if it touched that query.
-export const createLiveReplay = <C extends CacheClient & object>(client: C, { matchQuery, hashKey, joinReads = false }: Library): LiveReplay<C> => {
+export const createLiveReplay = <C extends CacheClient & object>(client: C, { matchQuery, hashKey }: Library): LiveReplay<C> => {
   const cache = client.getQueryCache();
   let held: Held<C>[] = [];
   let following: { frame: Held<C>; again: boolean } | null = null;
@@ -119,7 +116,9 @@ export const createLiveReplay = <C extends CacheClient & object>(client: C, { ma
         if (following) {
           following.frame.touched.push(filtersOf(args[0]));
           if (following.again) return callAgain(call, name, args, following.frame);
-          if (joinReads && name === "invalidateQueries" && args[0]) return call(args[0], { ...(args[1] as object | undefined), cancelRefetch: false });
+          // A read that is out finishes, instead of starting over for every frame of a burst, and the frame is followed
+          // again once it answers. A refetch of everything still starts each read over.
+          if (name === "invalidateQueries" && args[0]) return call(args[0], { ...(args[1] as object | undefined), cancelRefetch: false });
           return call(...args);
         }
         if (String(name).startsWith("get")) return call(...args);
