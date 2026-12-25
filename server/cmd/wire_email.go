@@ -28,9 +28,12 @@ type mailDesk struct {
 	files    *attachments.Service
 	chat     *chat.Service
 	projects *storage.ProjectsRepo
-	merges   interface {
-		GetMerge(ctx context.Context, ticketID string) (*tickets.Merge, error)
-	}
+	merges   ticketMerges
+}
+
+// ticketMerges reads a ticket's merge record.
+type ticketMerges interface {
+	GetMerge(ctx context.Context, ticketID string) (*tickets.Merge, error)
 }
 
 func (d mailDesk) FileMail(ctx context.Context, f email.Filing) (string, error) {
@@ -54,7 +57,7 @@ func (d mailDesk) FileMail(ctx context.Context, f email.Filing) (string, error) 
 // notifies nobody and starts no @Agent turn.
 func (d mailDesk) PostReply(ctx context.Context, r email.Reply) error {
 	ctx = identity.WithActor(ctx, identity.Actor{ID: r.UserID})
-	id, err := d.survivor(ctx, r.TicketID)
+	id, err := survivor(ctx, d.merges, r.TicketID)
 	if err != nil {
 		return err
 	}
@@ -73,11 +76,11 @@ func (d mailDesk) PostReply(ctx context.Context, r email.Reply) error {
 	return d.chat.PostHarnessMessage(ctx, thread.ID, r.UserID, r.Body, chat.ViaEmail, "mail\x00"+r.Key, time.Now())
 }
 
-// survivor is the ticket id was merged into, through every later merge, since a merge moved its thread there and a
-// reply left on the duplicate's would sit where nobody reads it; id itself when it is not merged.
-func (d mailDesk) survivor(ctx context.Context, id string) (string, error) {
+// survivor is the ticket id was merged into, through every later merge, since a merge moved its thread and pull requests
+// there and one left on the duplicate would sit where nobody looks; id itself when it is not merged.
+func survivor(ctx context.Context, merges ticketMerges, id string) (string, error) {
 	for range maxMergeHops {
-		m, err := d.merges.GetMerge(ctx, id)
+		m, err := merges.GetMerge(ctx, id)
 		if errors.Is(err, apperrs.ErrNotFound) {
 			return id, nil
 		}
