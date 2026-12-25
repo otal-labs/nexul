@@ -441,7 +441,7 @@ func (a playsFacts) Facts(ctx context.Context, targetType plays.TargetType, id s
 	}
 	f := plays.Facts{
 		ProjectID: t.ProjectID, Status: string(t.Status), Labels: t.Labels, SourceDoc: t.DocID != "", Developer: t.DeveloperID, Tester: t.TesterID,
-		Reporter: t.Reporter.Kind, Stranger: stranger[id],
+		Reporter: t.Reporter.Kind, Stranger: stranger[id], ClaimedBy: liveClaim(t),
 	}
 	if f.Type, err = optional(a.store.TicketTypes.TypeName(ctx, t.TypeID)); err != nil {
 		return plays.Facts{}, err
@@ -554,7 +554,7 @@ func (a playsFacts) projectTickets(ctx context.Context, projectID, prefix string
 		f := plays.Facts{
 			ProjectID: t.ProjectID, Status: string(t.Status), Labels: t.Labels, SourceDoc: t.DocID != "", Developer: t.DeveloperID,
 			Tester: t.TesterID, Type: typeName[t.TypeID], Category: categoryName[t.CategoryID], LinkedPR: len(prs[t.ID]) > 0,
-			Blocked: len(blockers[t.ID]) > 0, Reporter: t.Reporter.Kind, Stranger: strangers[t.ID],
+			Blocked: len(blockers[t.ID]) > 0, Reporter: t.Reporter.Kind, Stranger: strangers[t.ID], ClaimedBy: liveClaim(t),
 		}
 		if s := status[string(t.Status)]; s != nil {
 			f.Stage = plays.Stage(s.Kind)
@@ -569,6 +569,14 @@ func (a playsFacts) projectTickets(ctx context.Context, projectID, prefix string
 		)
 	})
 	return out, nil
+}
+
+// liveClaim is the login holding t now, "" for nobody and for a lapsed claim.
+func liveClaim(t *tickets.Ticket) string {
+	if !t.Claim.Live(time.Now()) {
+		return ""
+	}
+	return t.Claim.By
 }
 
 func statusPosition(status map[string]*workspace.Status, id string) int {
