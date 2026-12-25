@@ -218,7 +218,7 @@ func TestOutageTarget_MatchesTheStackByProjectOrRunContainer(t *testing.T) {
 		{name: "unknown container", machine: outageMachine, name_: "redis", wantIgnore: true},
 		{name: "same slug on another machine", machine: "elsewhere", project: "api", name_: "api-web-1", service: "web", wantIgnore: true},
 		{name: "no machine", project: "api", name_: "api-web-1", service: "web", wantIgnore: true},
-		{name: "deploy under way", machine: outageMachine, project: "api", name_: "api-web-1", service: "web", runningDeploy: true, wantIgnore: true},
+		{name: "deploy under way", machine: outageMachine, project: "api", name_: "api-web-1", service: "web", runningDeploy: true, wantStack: outageStack, wantService: "web"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -226,8 +226,9 @@ func TestOutageTarget_MatchesTheStackByProjectOrRunContainer(t *testing.T) {
 			if tt.runningDeploy {
 				seedDeploy(t, env.deploys, &Deploy{ID: "d1", StackID: outageStack, Status: StatusRunning})
 			}
-			stack, service, err := env.svc.outageTarget(t.Context(), tt.machine, tt.project, tt.name_, tt.service)
+			stack, service, busy, err := env.svc.outageTarget(t.Context(), tt.machine, tt.project, tt.name_, tt.service)
 			require.NoError(t, err)
+			assert.Equal(t, tt.runningDeploy, busy)
 			if tt.wantIgnore {
 				assert.Nil(t, stack)
 				return
@@ -499,7 +500,7 @@ func TestOutageTarget_NamesTheServiceAsTheStacksRowsDo(t *testing.T) {
 			if tt.label != "" {
 				project = "api"
 			}
-			stack, service, err := env.svc.outageTarget(t.Context(), outageMachine, project, tt.container, tt.label)
+			stack, service, _, err := env.svc.outageTarget(t.Context(), outageMachine, project, tt.container, tt.label)
 			require.NoError(t, err)
 			require.NotNil(t, stack)
 			assert.Equal(t, tt.want, service)
@@ -582,7 +583,7 @@ func TestHandleContainerStates_AReportOlderThanTheDeathEndsNothing(t *testing.T)
 func TestOutageTarget_AFailedRowReadIsReturned(t *testing.T) {
 	env := newOutageEnv(t)
 	env.svc.services = failingRows{env.rows}
-	_, _, err := env.svc.outageTarget(t.Context(), outageMachine, "api", "api-web-1", "web")
+	_, _, _, err := env.svc.outageTarget(t.Context(), outageMachine, "api", "api-web-1", "web")
 	assert.ErrorContains(t, err, "rows unreadable")
 }
 

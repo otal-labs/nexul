@@ -1,8 +1,8 @@
 import type { LucideIcon } from "lucide-react";
-import { BellIcon, BugIcon, HandIcon, CheckCircle2Icon, LightbulbIcon, MessageSquareIcon, PlayIcon, RocketIcon, SirenIcon, TicketIcon, XCircleIcon } from "lucide-react";
+import { BellIcon, BugIcon, HandIcon, CheckCircle2Icon, CircleStopIcon, LightbulbIcon, MessageSquareIcon, PlayIcon, RocketIcon, SirenIcon, TicketIcon, XCircleIcon } from "lucide-react";
 import { Link } from "react-router";
 
-import { episodeLineText, episodeQuiet, type EpisodeLine, type EpisodeLineKind } from "@nexul/client-core/episode";
+import { episodeLineText, episodeQuiet, type Episode, type EpisodeLine, type EpisodeLineKind } from "@nexul/client-core/episode";
 
 import { Button } from "@/components/ui/button";
 import { Microheader } from "@/components/Microheader";
@@ -37,6 +37,7 @@ const icons: Record<EpisodeLineKind, LucideIcon> = {
   paged: SirenIcon,
   acknowledged: HandIcon,
   recovered: CheckCircle2Icon,
+  ended: CircleStopIcon,
   suspect: RocketIcon,
   deploy: RocketIcon,
   ticket: TicketIcon,
@@ -47,8 +48,8 @@ const icons: Record<EpisodeLineKind, LucideIcon> = {
   sent: BellIcon,
 };
 
-const iconTone = (line: EpisodeLine): string => {
-  if (line.kind === "opened") return "text-destructive";
+const iconTone = (line: EpisodeLine, episode: Episode): string => {
+  if (line.kind === "opened") return episode.degraded ? "text-warning-mark" : "text-destructive";
   if (line.kind === "recovered") return "text-success";
   if (line.kind === "deploy" || line.kind === "suspect") return statusTone[line.status ?? ""] ?? "text-muted-foreground";
   return "text-muted-foreground";
@@ -75,7 +76,7 @@ const Row = ({ line, timeline }: { line: EpisodeLine; timeline: EpisodeTimeline 
       <time dateTime={line.at} title={formatFullTime(line.at)} className="font-mono text-xs text-muted-foreground tabular-nums whitespace-pre">
         {formatColumnTime(line.at)}
       </time>
-      <Icon className={cn("size-3.5 translate-y-0.5 self-start", iconTone(line))} aria-hidden />
+      <Icon className={cn("size-3.5 translate-y-0.5 self-start", iconTone(line, timeline.episode))} aria-hidden />
       <p className="min-w-0 text-sm wrap-anywhere">
         {to && (
           <Link to={to} className="hover:underline hover:underline-offset-2">

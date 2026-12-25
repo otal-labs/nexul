@@ -30,7 +30,8 @@ var passes = map[deploy.ScorecardRule]string{
 const (
 	stackDown = `(EXISTS (SELECT 1 FROM service_outages so WHERE so.stack_id = s.id AND so.ended_at IS NULL)
 		OR EXISTS (SELECT 1 FROM stack_checks c WHERE c.stack_id = s.id AND c.enabled = 1 AND c.failing_since IS NOT NULL))`
-	stackDegraded = `EXISTS (SELECT 1 FROM error_rate_episodes e WHERE e.stack_id = s.id AND e.ended_at IS NULL)`
+	stackDegraded = `(EXISTS (SELECT 1 FROM error_rate_episodes e WHERE e.stack_id = s.id AND e.ended_at IS NULL)
+		OR EXISTS (SELECT 1 FROM degraded_episodes h WHERE h.stack_id = s.id AND h.ended_at IS NULL))`
 )
 
 var stackHealth = map[string]string{

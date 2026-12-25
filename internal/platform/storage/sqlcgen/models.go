@@ -519,6 +519,18 @@ type DeadLetter struct {
 	EventID      string
 }
 
+type DegradedEpisode struct {
+	ID                 string
+	StackID            string
+	Service            string
+	Container          string
+	StartedAt          int64
+	Output             string
+	EndedAt            sql.NullInt64
+	EndedBy            string
+	RetrospectiveDocID string
+}
+
 type Deploy struct {
 	ID          string
 	Service     string

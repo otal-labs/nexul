@@ -5,6 +5,8 @@ during it is already held elsewhere: the stack's deploys, its crash ticket and t
 stack, error groups, a memory proposal drawn from the ticket, and notification sends. People read those one by one,
 and nobody could say "I'm on it".
 
+ADR 0601 adds a third record, a container that runs unhealthy (`degraded_episodes`), read the same way and never acknowledged.
+
 Decision: the episode page is a read over those records, not a new incident object. `deploy.Service.EpisodeTimeline`
 is the one use-case behind `GET /api/stacks/{id}/episodes/{episode_id}` and `stack_get`'s `episode`, and the one a
 retrospective should build on. The only thing stored is an acknowledgement, on the episode's own row.

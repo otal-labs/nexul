@@ -95,6 +95,8 @@ type Client struct {
 	life          context.Context
 	// writeMu serializes writes: a websocket.Conn allows only one writer at a time.
 	writeMu sync.Mutex
+	// statesMu keeps a report of containers whole from its read to its write, so one read earlier is never sent after a later one.
+	statesMu sync.Mutex
 	// logsMu/logs hold the cancel of every open container log stream, keyed by stream id.
 	logsMu sync.Mutex
 	logs   map[string]context.CancelFunc
@@ -483,6 +485,7 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 			if stop.wasEnded() && !answered {
 				send(Frame{Type: FrameDeployResult, ID: f.ID, Status: DeployStatusFailed, Error: DeployErrorCancelled})
 			}
+			c.reportAfterDeploy(ctx, conn)
 		})
 	}
 	switch f.Type {

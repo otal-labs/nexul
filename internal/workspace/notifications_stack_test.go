@@ -163,6 +163,35 @@ func errorRatePayload(overrides map[string]any) map[string]any {
 	return payload
 }
 
+// TestHandleDegraded_OneNoticeAtEachEnd: the watchers hear that it started and how it ended, except of a crash, which the
+// service's outage tells them itself.
+func TestHandleDegraded_OneNoticeAtEachEnd(t *testing.T) {
+	for _, tt := range []struct{ topic, endedBy, want string }{
+		{"service.degraded_started", "", "api is unhealthy on acme-web: it runs, but its health check fails"},
+		{"service.degraded_ended", "healthy", "api is healthy again on acme-web"},
+		{"service.degraded_ended", "stopped", "api was stopped on acme-web while unhealthy"},
+		{"service.degraded_ended", "replaced", "api was unhealthy on acme-web and has been replaced"},
+		{"service.degraded_ended", "crashed", ""},
+	} {
+		repo := newFakeNotifRepo()
+		s := newStackNotifService(repo, &fakeAccessChecker{}, &fakeStackUnwatchers{byStack: map[string][]string{"st-1": {"bob"}}})
+		handle := HandleDegradedStarted
+		if tt.endedBy != "" {
+			handle = HandleDegradedEnded
+		}
+		require.NoError(t, handle(t.Context(), s, notifEvFor(t, tt.topic, stackOutagePayload(map[string]any{"ended_by": tt.endedBy}))))
+		assert.Empty(t, repo.notifsFor("bob"), "an opt-out is not told")
+		got := repo.notifsFor("alice")
+		if tt.want == "" {
+			assert.Empty(t, got, tt.endedBy)
+			continue
+		}
+		require.Len(t, got, 1, tt.want)
+		assert.Equal(t, Kind(tt.topic), got[0].Kind)
+		assert.Equal(t, tt.want, got[0].SubjectTitle)
+	}
+}
+
 func TestHandleErrorRateCrossed(t *testing.T) {
 	t.Run("tells every member who reads the stack and has not opted out", func(t *testing.T) {
 		repo := newFakeNotifRepo()

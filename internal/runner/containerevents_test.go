@@ -155,6 +155,17 @@ func collect(t *testing.T, frames <-chan Frame, n int) []Frame {
 	return out
 }
 
+// frameWith is the next frame about container.
+func frameWith(t *testing.T, frames <-chan Frame, container string) Frame {
+	t.Helper()
+	for {
+		f := nextFrame(t, frames)
+		if f.Container == container || len(f.States) > 0 && f.States[0].Container == container {
+			return f
+		}
+	}
+}
+
 func TestContainerWatch_ForwardsDieOOMStartKillStopAndASnapshot(t *testing.T) {
 	compose := map[string]string{"name": "shop-web-1", composeProjectLabel: "shop", composeServiceLabel: "web"}
 	docker := &fakeHostDocker{
@@ -199,7 +210,7 @@ func TestContainerWatch_ForwardsDieOOMStartKillStopAndASnapshot(t *testing.T) {
 	docker.mu.Lock()
 	defer docker.mu.Unlock()
 	assert.Equal(t, append([]string{"docker"}, containerEventsArgs...), docker.argv)
-	assert.Equal(t, []string{"event=die", "event=oom", "event=start", "event=kill", "event=stop"}, filterValues(docker.argv, "event="))
+	assert.Equal(t, []string{"event=die", "event=oom", "event=start", "event=kill", "event=stop", "event=health_status"}, filterValues(docker.argv, "event="))
 }
 
 func withAttr(attrs map[string]string, k, v string) map[string]string {
@@ -380,8 +391,105 @@ func TestSendContainerStates_SplitsIntoFramesThatFitTheServersLimit(t *testing.T
 		require.NoError(t, err)
 		assert.Less(t, len(raw), 64<<10, "the server closes a connection that sends a frame over its read limit")
 		sizes = append(sizes, len(f.States))
+		assert.Equal(t, []int{len(sizes), 3}, []int{f.Step, f.Total}, "so the server knows when it has heard of every container")
 	}
 	assert.Equal(t, []int{50, 50, 20}, sizes)
+}
+
+// withHealth is an inspect line of a container whose healthcheck, unhealthy after retries failures, has failed streak times in a
+// row, the last few of them kept in its log one probe a minute, newest now.
+func withHealth(line, status string, retries, streak, kept int, output string) string {
+	var in map[string]any
+	_ = json.Unmarshal([]byte(line), &in) //nolint:errcheck // a line inspectLine made parses
+	log := make([]map[string]any, kept)
+	for i := range log {
+		log[i] = map[string]any{"End": time.Now().Add(-time.Duration(kept-1-i) * time.Minute).Format(time.RFC3339Nano), "ExitCode": 1, "Output": output}
+	}
+	in["health"], in["healthcheck"] = map[string]any{"Status": status, "FailingStreak": streak, "Log": log}, map[string]any{"Retries": retries}
+	b, _ := json.Marshal(in) //nolint:errcheck // marshalling plain test values cannot fail
+	return string(b) + "\n"
+}
+
+func TestContainerStates_SaysHowLongAContainerHasBeenUnhealthyAndWhy(t *testing.T) {
+	running := inspectLine("api", "running", 0, false, "", nil)
+	for _, tt := range []struct {
+		name, line, health string
+		minutes            int64
+		output             string
+	}{
+		{"no healthcheck", running, "", 0, ""},
+		{"healthy", withHealth(running, "healthy", 3, 0, 5, "ok"), "healthy", 0, ""},
+		{"starting, with no probe yet", withHealth(running, "starting", 0, 0, 0, ""), "starting", 0, ""},
+		{"just turned, by its third failure", withHealth(running, "unhealthy", 3, 3, 5, " refused\n"), "unhealthy", 0, "refused"},
+		{"two probes after the one that turned it", withHealth(running, "unhealthy", 2, 4, 5, "refused"), "unhealthy", 2, "refused"},
+		{"by Docker's own count of three", withHealth(running, "unhealthy", 0, 4, 5, "refused"), "unhealthy", 1, "refused"},
+		{"longer than Docker keeps probes", withHealth(running, "unhealthy", 3, 900, 5, "refused"), "unhealthy", 4, "refused"},
+	} {
+		c := newTestClient("ws://unused", &fakeExecutor{})
+		st, ok := c.containerState(tt.line)
+		require.True(t, ok, tt.name)
+		assert.Equal(t, tt.health, st.Health, tt.name)
+		assert.InDelta(t, tt.minutes*60_000, st.HealthMS, 10_000, tt.name)
+		assert.Equal(t, tt.output, st.HealthOutput, tt.name)
+	}
+}
+
+// TestContainerWatch_AChangeOfHealthGoesOutAsTheContainersState: a server from before health hangs up on a container event it does
+// not know, and reads the state of a running container as it always has.
+func TestContainerWatch_AChangeOfHealthGoesOutAsTheContainersState(t *testing.T) {
+	attrs := map[string]string{"name": "shop-web-1", composeProjectLabel: "shop", composeServiceLabel: "web"}
+	page := strings.Repeat("<p>502</p>", 400)
+	docker := &fakeHostDocker{
+		streamOut: eventLine("health_status: unhealthy", attrs) + eventLine("health_status: healthy", withAttr(attrs, composeOneOffLabel, "True")),
+		inspect: func([]string) string {
+			return withHealth(inspectLine("shop-web-1", "running", 0, false, "", attrs), "unhealthy", 3, 3, 3, page)
+		},
+	}
+	f := frameWith(t, framesFrom(t, docker.watch(), false), "shop-web-1")
+	require.Equal(t, FrameContainerStates, f.Type)
+	require.Len(t, f.States, 1)
+	assert.Zero(t, f.Total, "it is not all the machine has")
+	assert.Equal(t, "unhealthy", f.States[0].Health)
+	assert.True(t, strings.HasPrefix(page, f.States[0].HealthOutput))
+	assert.LessOrEqual(t, wireBytes(f.States[0].HealthOutput), healthOutputBytes)
+	require.NoError(t, f.Validate())
+
+	docker = &fakeHostDocker{streamOut: eventLine("health_status: unhealthy", attrs), inspect: func([]string) string { return "" }, inspectErr: errors.New("timed out")}
+	f = frameWith(t, framesFrom(t, docker.watch(), false), "shop-web-1")
+	assert.Equal(t, []ContainerState{{Container: "shop-web-1", Project: "shop", Service: "web", State: ContainerStateRunning, UpMS: 1, Health: "unhealthy"}}, f.States,
+		"what the event said still goes out when Docker does not answer")
+}
+
+// TestSendContainerStates_AHostWithNothingOnItSaysSo: an episode of its last container, gone while the runner was away, would
+// otherwise never end. The entry it takes is one a server from before it reads too.
+func TestSendContainerStates_AHostWithNothingOnItSaysSo(t *testing.T) {
+	f := nextFrame(t, framesFrom(t, (&fakeHostDocker{inspect: func([]string) string { return "" }}).watch(), false))
+	assert.Equal(t, FrameContainerStates, f.Type)
+	assert.Equal(t, []int{1, 1}, []int{f.Step, f.Total})
+	assert.Equal(t, []ContainerState{{Container: "-", State: ContainerStateExited}}, f.States)
+	require.NoError(t, f.Validate())
+}
+
+// TestContainerWatch_AFinishedDeployIsFollowedByAReportOfWhatRuns: only what runs, since what the deploy left exited is its result's.
+func TestContainerWatch_AFinishedDeployIsFollowedByAReportOfWhatRuns(t *testing.T) {
+	docker := &fakeHostDocker{ps: "id1\nid2\n", inspect: func([]string) string {
+		return inspectLine("api", "running", 0, false, "", nil) + inspectLine("old", "exited", 143, false, "", nil)
+	}}
+	frames := framesAfter(t, docker.watch(), false, func(ctx context.Context, conn *websocket.Conn) {
+		_ = wsjson.Write(ctx, conn, Frame{Type: FrameAssignDeploy, ID: "d1", Service: "api", Image: "api:1", StackSlug: "api"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+	})
+	onlyRunning := 0
+	for range 2 {
+		f := nextFrame(t, frames)
+		for f.Type != FrameContainerStates {
+			f = nextFrame(t, frames)
+		}
+		if len(f.States) == 1 && f.Total == 1 {
+			onlyRunning++
+			assert.Equal(t, "api", f.States[0].Container)
+		}
+	}
+	assert.Equal(t, 1, onlyRunning, "the other report is the one of a new connection")
 }
 
 func TestHost_ContainerFramesBecomeInternalBusEvents(t *testing.T) {
@@ -407,6 +515,31 @@ func TestHost_ContainerFramesBecomeInternalBusEvents(t *testing.T) {
 	var states ContainerStatesEvent
 	require.NoError(t, json.Unmarshal(f.bus.topicEvents(TopicContainerStates)[0].Payload, &states))
 	assert.Equal(t, ContainerStatesEvent{Machine: "m1", States: []ContainerState{state}}, states)
+}
+
+// TestHost_AHealthchecksOutputIsMaskedBeforeItIsAnEvent: an event its consumer can't handle is stored as it was published.
+func TestHost_AHealthchecksOutputIsMaskedBeforeItIsAnEvent(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		mask func(ctx context.Context, machine, project, container, output string) string
+		want string
+	}{
+		{"by the stack it is of", func(_ context.Context, _, project, container, output string) string {
+			return project + "/" + container + " " + strings.ReplaceAll(output, "hunter2", "••••")
+		}, "shop/shop-web-1 key ••••"},
+		{"with nothing to mask it by it is dropped", nil, ""},
+	} {
+		f := newT3Fixture(t)
+		f.h.cfg.MaskHealth = tt.mask
+		_, conn := f.control(t, f.deploy)
+		state := ContainerState{Container: "shop-web-1", Project: "shop", State: ContainerStateRunning, Health: ContainerUnhealthy, HealthOutput: "key hunter2"}
+		require.NoError(t, wsjson.Write(t.Context(), conn, Frame{Type: FrameContainerStates, States: []ContainerState{state}}))
+		eventually(t, 30*time.Second, func() bool { return len(f.bus.topicEvents(TopicContainerStates)) > 0 })
+		state.HealthOutput = tt.want
+		var ev ContainerStatesEvent
+		require.NoError(t, json.Unmarshal(f.bus.topicEvents(TopicContainerStates)[0].Payload, &ev))
+		assert.Equal(t, []ContainerState{state}, ev.States, tt.name)
+	}
 }
 
 func TestHost_AContainerFramePublishFailureIsLoggedNotFatal(t *testing.T) {

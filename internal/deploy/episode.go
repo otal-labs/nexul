@@ -17,16 +17,18 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
-// Episode kinds: a service outage, or a stack's error-rate episode (ADR 0259).
+// Episode kinds: a service outage, a stack's error-rate episode (ADR 0259), or a container that runs unhealthy (ADR 0601).
 const (
 	EpisodeKindOutage    = "outage"
 	EpisodeKindErrorRate = "error_rate"
+	EpisodeKindDegraded  = "degraded"
 )
 
 // Timeline line kinds, each read from the record named in its id.
 const (
 	LineOpened    = "opened"
 	LineRecovered = "recovered"
+	LineEnded     = "ended"
 	LineSuspect   = "suspect"
 	LineDeploy    = "deploy"
 	LineTicket    = "ticket"
@@ -51,12 +53,13 @@ const (
 	lastKey = "~"
 )
 
-// Episode is one stretch of a stack failing, read from the record that already holds it: exactly one of Outage and
-// ErrorRate is set. Nothing about an episode is stored beyond that record (ADR 0259).
+// Episode is one stretch of a stack failing, read from the record that already holds it: exactly one of Outage,
+// ErrorRate and Degraded is set. Nothing about an episode is stored beyond that record (ADR 0259).
 type Episode struct {
 	Kind      string            `json:"kind"`
 	Outage    *Outage           `json:"outage,omitempty"`
 	ErrorRate *ErrorRateEpisode `json:"error_rate,omitempty"`
+	Degraded  *Degraded         `json:"degraded,omitempty"`
 	// Acknowledged is the person who acknowledged it and until when its repeats are held back; nil when nobody did.
 	Acknowledged *Acknowledgement `json:"acknowledged,omitempty"`
 	// RetrospectiveDocID is the doc its retrospective was written into, read only through readableRetrospective.
@@ -76,12 +79,18 @@ func (e *Episode) id() string {
 	if e.Outage != nil {
 		return e.Outage.ID
 	}
+	if e.Degraded != nil {
+		return e.Degraded.ID
+	}
 	return e.ErrorRate.ID
 }
 
 func (e *Episode) stackID() string {
 	if e.Outage != nil {
 		return e.Outage.StackID
+	}
+	if e.Degraded != nil {
+		return e.Degraded.StackID
 	}
 	return e.ErrorRate.StackID
 }
@@ -90,11 +99,17 @@ func (e *Episode) span() (time.Time, *time.Time) {
 	if e.Outage != nil {
 		return e.Outage.StartedAt, e.Outage.EndedAt
 	}
+	if e.Degraded != nil {
+		return e.Degraded.StartedAt, e.Degraded.EndedAt
+	}
 	return e.ErrorRate.StartedAt, e.ErrorRate.EndedAt
 }
 
-// subject is the crash ticket key the episode files under: its service, or the stack's error-rate subject.
+// subject is the crash ticket key the episode files under: its service, or the stack's error-rate subject. A degraded one files none.
 func (e *Episode) subject() string {
+	if e.Degraded != nil {
+		return ""
+	}
 	if e.Outage != nil {
 		return e.Outage.Service
 	}
@@ -233,6 +248,11 @@ func (s *Service) EpisodeTimeline(ctx context.Context, stackID, episodeID, befor
 		return nil, fmt.Errorf("%w: episode %s", apperrs.ErrNotFound, episodeID)
 	}
 	out := &EpisodeTimeline{Episode: ep, StackID: stack.ID, StackName: stack.Name, Ticket: ticket, Partial: !sight.deploys || hiddenTicket, DeploysHidden: !sight.deploys, PagedYou: sight.stack && wasPaged(ep, watcherID(ctx))}
+	if ep.Degraded != nil {
+		if err := s.hideHealthOutput(ctx, stack, ep.Degraded); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.fillTimeline(ctx, out, sight, until, beforeAt, beforeKey); err != nil {
 		return nil, fmt.Errorf("read timeline of episode %s: %w", episodeID, err)
 	}
@@ -363,6 +383,9 @@ func (s *Service) ackTarget(ctx context.Context, stackID, episodeID string) (str
 	if err := s.requireStack(ctx, stack, needs); err != nil {
 		return "", nil, nil, err
 	}
+	if ep.Degraded != nil {
+		return "", nil, nil, fmt.Errorf("%w: an unhealthy container pages nobody, so there is nothing to acknowledge", apperrs.ErrInvalid)
+	}
 	if _, end := ep.span(); end != nil {
 		return "", nil, nil, fmt.Errorf("%w: this episode is over, and an acknowledgement ends with it", apperrs.ErrConflict)
 	}
@@ -408,7 +431,7 @@ func allowed(err error) (bool, error) {
 // episodeTicket is the subject's crash ticket when it was filed by the episode's end, one filed later belonging to a
 // later episode, and the caller reads tickets in the project it is in now; hidden says one was there for someone else.
 func (s *Service) episodeTicket(ctx context.Context, stack *Stack, ep *Episode, until time.Time) (*EpisodeTicket, bool, error) {
-	if stack.ProjectID == "" {
+	if stack.ProjectID == "" || ep.Degraded != nil {
 		return nil, false, nil
 	}
 	t, err := s.episodes.CrashTicket(ctx, ep.stackID(), ep.subject())
@@ -489,6 +512,9 @@ func episodePoints(ep *Episode) []EpisodeLine {
 		opened.Title = "5xx over " + percentText(ep.ErrorRate.LimitPercent)
 		opened.Detail = fmt.Sprintf("worst window %s (%d of %d)", percentText(ep.ErrorRate.PeakPercent), ep.ErrorRate.Errors, ep.ErrorRate.Requests)
 	}
+	if ep.Degraded != nil {
+		opened.Title = ep.Degraded.Service + " turned unhealthy"
+	}
 	lines := []EpisodeLine{opened}
 	// One that carries the pages of the outage just before it shows only its own.
 	if o := ep.Outage; o != nil && o.PageCount > 0 && !o.PagedAt.Before(o.StartedAt) {
@@ -500,7 +526,11 @@ func episodePoints(ep *Episode) []EpisodeLine {
 	if end == nil {
 		return lines
 	}
-	return append(lines, EpisodeLine{At: *end, Kind: LineRecovered, ID: ep.id(), Title: "Recovered", Key: "recovered:" + ep.id()})
+	kind, title := LineRecovered, "Recovered"
+	if ep.Degraded != nil && ep.Degraded.EndedBy != DegradedHealthy {
+		kind, title = LineEnded, degradedEnds[ep.Degraded.EndedBy]
+	}
+	return append(lines, EpisodeLine{At: *end, Kind: kind, ID: ep.id(), Title: title, Key: "recovered:" + ep.id()})
 }
 
 func suspectLine(d *Deploy) []EpisodeLine {

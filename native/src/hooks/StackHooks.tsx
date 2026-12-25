@@ -50,6 +50,8 @@ const catalogQuery = defineQuery({
     "service.deleted": "all",
     "service.container_stopped": "all",
     "service.container_recovered": "all",
+    "service.degraded_started": "all",
+    "service.degraded_ended": "all",
     "stack.error_rate_crossed": "all",
     "stack.error_rate_recovered": "all",
     "stack.checks_changed": "all",
@@ -68,7 +70,7 @@ export const useFetchCatalog = () => {
   return useQuery({ ...catalogQuery.options(workspaceId), enabled: !!workspaceId });
 };
 
-// The read carries the stack's open outages and error-rate episode, so a service going down or coming back and the error rate crossing or recovering refetch the stack they name, and so do a change in the value of a secret it references and a runbook linked or unlinked.
+// The read carries the stack's open outages and error-rate episode, so a service going down, coming back or turning unhealthy and the error rate crossing or recovering refetch the stack they name, and so do a change in the value of a secret it references and a runbook linked or unlinked.
 const stackQuery = defineQuery({
   key: getStackKey,
   fetch: (id: string | undefined) => api.get<Stack>(`/api/stacks/${id}`),
@@ -76,6 +78,8 @@ const stackQuery = defineQuery({
     "machine.updated": "all",
     "service.container_stopped": { key: (p) => p.stack_id },
     "service.container_recovered": { key: (p) => p.stack_id },
+    "service.degraded_started": { key: (p) => p.stack_id },
+    "service.degraded_ended": { key: (p) => p.stack_id },
     "stack.error_rate_crossed": { key: (p) => p.stack_id },
     "stack.error_rate_recovered": { key: (p) => p.stack_id },
     "service.secrets_changed": { key: (p) => p.stack_id },

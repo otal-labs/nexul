@@ -17,7 +17,7 @@ Nothing is public until an Owner sets the page up and switches it on.
 
 That is all. The page never shows a stack's own name, a hostname, a service, an error message, a status code, a deploy, a ticket or a person.
 
-A service is **Down** while one of its switched-on checks is failing, and **Degraded** while one of its containers is crashing or its error rate is over its rule. Trouble that overlaps on one service is one incident. Acknowledging an episode in Nexul doesn't change the page. If no service is listed, the page says so instead of claiming everything works.
+A service is **Down** while one of its switched-on checks is failing, and **Degraded** while one of its containers is crashing or [runs unhealthy](/docs/guide/stack-health/#unhealthy-containers), or its error rate is over its rule. Trouble that overlaps on one service is one incident. Acknowledging an episode in Nexul doesn't change the page. If no service is listed, the page says so instead of claiming everything works.
 
 ## Who can change it
 

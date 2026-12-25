@@ -44,6 +44,7 @@ var outsideColumns = map[string]string{
 	"code_review_checks.name":            "",
 	"dead_letters.error":                 "",
 	"dead_letters.payload":               `{"title":"MARK"}`,
+	"degraded_episodes.output":           "",
 	"deploy_log_lines.line":              "",
 	"docs_git_mirrors.last_error":        "",
 	"email_settings.last_error":          "",
@@ -164,6 +165,7 @@ func (g *tableGrower) plant() {
 // outsideCalls ask a tool for the parts the other calls leave out, the ones that change something last.
 var outsideCalls = [][2]string{
 	{"stack_get", `{"id":"{stacks}","episode":{"id":"{service_outages}"}}`},
+	{"stack_get", `{"id":"{stacks}","episode":{"id":"{degraded_episodes}"}}`},
 	{"stack_get", `{"id":"{stacks}","logs":{"service":"web"}}`},
 	{"stack_get", `{"id":"{stacks}","job_runs":{}}`},
 	{"stack_get", `{"id":"{stacks}","job_runs":{"run_id":"{stack_job_runs}"}}`},

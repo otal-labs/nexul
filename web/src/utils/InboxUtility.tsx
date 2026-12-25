@@ -19,6 +19,8 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.ComputerMoveRequested]: "move to the Nexul app",
   [NotificationKind.ServiceStopped]: "service crashed",
   [NotificationKind.ServiceRecovered]: "service came back",
+  [NotificationKind.DegradedStarted]: "service unhealthy",
+  [NotificationKind.DegradedEnded]: "no longer unhealthy",
   [NotificationKind.ErrorRateCrossed]: "5xx over the limit",
   [NotificationKind.ErrorRateRecovered]: "5xx back under the limit",
   [NotificationKind.VulnerabilitiesFound]: "critical vulnerabilities",

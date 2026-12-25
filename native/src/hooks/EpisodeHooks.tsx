@@ -38,6 +38,8 @@ defineQuery({
     "service.container_recovered": { patch: (client, p) => refetchEpisode(client, p.stack_id, p.outage_id) },
     "stack.error_rate_crossed": { patch: (client, p) => refetchEpisode(client, p.stack_id, p.episode_id) },
     "stack.error_rate_recovered": { patch: (client, p) => refetchEpisode(client, p.stack_id, p.episode_id) },
+    "service.degraded_started": { patch: (client, p) => refetchEpisode(client, p.stack_id, p.episode_id) },
+    "service.degraded_ended": { patch: (client, p) => refetchEpisode(client, p.stack_id, p.episode_id) },
     "stack.episode_acknowledged": { patch: (client, p) => refetchEpisode(client, p.stack_id, p.episode_id) },
     "stack.episode_unacknowledged": { patch: (client, p) => refetchEpisode(client, p.stack_id, p.episode_id) },
     "stack.episode_retrospective_written": { patch: (client, p) => refetchEpisode(client, p.stack_id, p.episode_id) },

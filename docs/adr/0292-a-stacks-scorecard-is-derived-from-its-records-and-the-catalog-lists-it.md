@@ -35,7 +35,7 @@ opinion, and custom rules are later work.
 
 One row per base stack the caller reads: owner, repository, last deploy, health, open crash tickets, runbooks and the
 scorecard. Health is down while a service is down or an enabled check fails, degraded while the error rate is over its
-rule, and up otherwise. The list is narrowed by access in SQL exactly as every stack list is (ADR 0140), then the facts
+rule or a container runs unhealthy (ADR 0601), and up otherwise. The list is narrowed by access in SQL exactly as every stack list is (ADR 0140), then the facts
 are read for those ids only: one more statement for any number of stacks.
 
 Its filters and pages run in SQL since ADR 0356, as `stack_list`'s do. The phone still reads the whole catalog.

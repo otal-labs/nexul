@@ -81,8 +81,9 @@ const (
 	FrameGitIdentity       FrameType = "git_identity"
 	FrameGitIdentityResult FrameType = "git_identity_result"
 	// FrameContainerEvent (runner -> server) is one die, oom or start of a container on a machine runner's host, and
-	// FrameContainerStates a snapshot of that host's containers sent when the event stream (re)starts. The runner
-	// does not know which containers are Nexul's; the server matches them to stacks.
+	// FrameContainerStates a snapshot of that host's containers sent when the event stream (re)starts, step of total frames, or
+	// one container whose health changed, with neither. The runner does not know which containers are Nexul's; the server
+	// matches them to stacks.
 	FrameContainerEvent  FrameType = "container_event"
 	FrameContainerStates FrameType = "container_states"
 	// FrameFacts (runner -> server) is a personal runner's report about its computer, on connect and every 6 hours.
@@ -185,6 +186,9 @@ const (
 
 	ContainerStateRunning = "running"
 	ContainerStateExited  = "exited"
+
+	// ContainerUnhealthy is a container's health once its healthcheck failed as often as it may; others are healthy and starting.
+	ContainerUnhealthy = "unhealthy"
 
 	LogStreamStdout = "stdout"
 	LogStreamStderr = "stderr"
@@ -408,6 +412,11 @@ type ContainerState struct {
 	// Stopped is an exited one that somebody stopped. It goes out with exit code 0 whatever its process left with: a server
 	// from before this takes that for a job that finished, and one that hears of a state it does not know hangs up.
 	Stopped bool `json:"stopped,omitempty"`
+	// Health is a running one's, empty without a healthcheck; HealthMS is how long it had been unhealthy when it was read, and
+	// HealthOutput the start of what its last healthcheck printed. A runner older than them never says so.
+	Health       string `json:"health,omitempty"`
+	HealthMS     int64  `json:"health_ms,omitempty"`
+	HealthOutput string `json:"health_output,omitempty"`
 }
 
 // ContainerLogLine is one line a container printed: Docker's RFC 3339 timestamp, stdout or stderr, and the text.

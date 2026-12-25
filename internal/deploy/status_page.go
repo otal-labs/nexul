@@ -80,8 +80,8 @@ type StatusPageInput struct {
 	Stacks []StatusPageStack `json:"stacks"`
 }
 
-// StatusIncident is a listed stack's stretch of trouble: its outages, error-rate episodes and failing checks that
-// overlap, as one. ID is the id of the stretch that opened it, which an Owner's summary is kept by.
+// StatusIncident is a listed stack's stretch of trouble: its outages, error-rate and degraded episodes and failing checks
+// that overlap, as one. ID is the id of the stretch that opened it, which an Owner's summary is kept by.
 type StatusIncident struct {
 	ID        string      `json:"id"`
 	StackID   string      `json:"stack_id"`
@@ -118,7 +118,7 @@ type PublicStatusStack struct {
 	State StatusState
 }
 
-// StatusStretch is one stretch of trouble on a stack: an outage, an error-rate episode or a check's episode.
+// StatusStretch is one stretch of trouble on a stack: an outage, an error-rate or degraded episode or a check's episode.
 type StatusStretch struct {
 	Kind      string
 	ID        string
@@ -366,7 +366,7 @@ func (s *Service) statusOf(ctx context.Context, projectID string, listed []Statu
 }
 
 // foldIncidents joins each listed stack's overlapping stretches into one incident: a failing check is the stack down
-// from outside, a crashed service or an error-rate episode is it degraded. An open incident is as bad as the stretches
+// from outside, a crashed or unhealthy service or an error-rate episode is it degraded. An open incident is as bad as the stretches
 // still open, so a recovered check inside a longer outage stops reading as down; a past one keeps the worst it was.
 func foldIncidents(listed []StatusPageStack, stretches []StatusStretch) []StatusIncident {
 	byStack := map[string][]StatusStretch{}

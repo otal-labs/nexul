@@ -389,7 +389,7 @@ export const stackFollower: LiveFollower = {
   // The stack's own read says whether its machine's runner is connected.
   ...followEach(["runner.connected", "runner.disconnected"], (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getStackKey] })),
   // These a catalog row shows or is scored on too.
-  ...followEach(["service.container_stopped", "service.container_recovered", "stack.runbooks_changed", "stack.ownership_changed"], ({ stack_id }: { stack_id: string }, { client }) =>
+  ...followEach(["service.container_stopped", "service.container_recovered", "service.degraded_started", "service.degraded_ended", "stack.runbooks_changed", "stack.ownership_changed"], ({ stack_id }: { stack_id: string }, { client }) =>
     Promise.all([client.invalidateQueries({ queryKey: [getStackKey, stack_id] }), client.invalidateQueries({ queryKey: catalogKey })]),
   ),
   "stack.checks_changed": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: catalogKey }),

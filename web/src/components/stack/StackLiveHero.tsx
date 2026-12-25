@@ -49,6 +49,9 @@ const Health = ({ services, stack }: { services: Container[] | undefined; stack:
   const total = services?.length ?? 0;
   const stopped = !!services && allStopped(names, services, stack);
   const state = stopped ? "stopped" : "down";
+  // Names once each: a service can run in several containers. One that is down is named above already.
+  const unhealthy = stack.sleep?.asleep ? [] : (stack.degraded ?? []).filter((d, i, all) => !names.includes(d.service) && all.findIndex((o) => o.service === d.service) === i);
+  const onlyUnhealthy = unhealthy.length === 1 ? unhealthy[0] : undefined;
   const rate = errorRateHealth(stack);
   const { data: checks } = useFetchStackChecks(stack.id);
   const failing = failingCheckNames(checks?.checks);
@@ -57,7 +60,7 @@ const Health = ({ services, stack }: { services: Container[] | undefined; stack:
   const stale = !stack.reporting && !!observed && now - Date.parse(observed) > STALE_MS;
   const seen = stale ? `observed ${formatRelativeTime(observed)}` : "";
   const asleep = !!stack.sleep?.asleep;
-  const clear = !asleep && !!services && names.length === 0 && !rate && failing.length === 0;
+  const clear = !asleep && !!services && names.length === 0 && unhealthy.length === 0 && !rate && failing.length === 0;
   const wsPath = useWorkspacePath();
   const episodePath = (id: string) => wsPath(`/stacks/${stack.id}/episodes/${id}`);
   // One service down opens its outage's page; with several, each service's row below links its own.
@@ -98,6 +101,21 @@ const Health = ({ services, stack }: { services: Container[] | undefined; stack:
           )}
         </HeroLine>
       )}
+      {unhealthy.length > 0 && (
+        <HeroLine dot="bg-warning-mark">
+          {onlyUnhealthy && (
+            <Link to={episodePath(onlyUnhealthy.id)} className={episodeLink}>
+              {`${onlyUnhealthy.service} unhealthy`}
+            </Link>
+          )}
+          {unhealthy.length > 1 && (
+            <OverflowCount label={`${unhealthy.length} of ${total} unhealthy`} items={unhealthy.map((d) => d.service)} className="font-sans">
+              {`${unhealthy.length} of ${total} unhealthy`}
+            </OverflowCount>
+          )}
+        </HeroLine>
+      )}
+      {onlyUnhealthy && <HeroDetail indent>{`since ${formatClockTime(onlyUnhealthy.started_at)}`}</HeroDetail>}
       {/* The rule's own window, which the Requests cell's hour would otherwise contradict. */}
       {rate && (
         <HeroLine dot={rate.tone === "warning" ? "bg-warning-mark" : "bg-success"}>

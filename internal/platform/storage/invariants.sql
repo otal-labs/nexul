@@ -385,9 +385,10 @@ GROUP BY series_id, replaces_at HAVING COUNT(*) > 1;
 SELECT id FROM meetings WHERE ends_at < starts_at;
 
 -- name: episodes_end_after_start
--- why: An outage, error-rate or check episode that ends before it starts has a negative duration on every report.
+-- why: An outage, error-rate, degraded or check episode that ends before it starts has a negative duration on every report.
 SELECT 'outage ' || id FROM service_outages WHERE ended_at IS NOT NULL AND ended_at < started_at
 UNION ALL SELECT 'error rate ' || id FROM error_rate_episodes WHERE ended_at IS NOT NULL AND ended_at < started_at
+UNION ALL SELECT 'degraded ' || id FROM degraded_episodes WHERE ended_at IS NOT NULL AND ended_at < started_at
 UNION ALL SELECT 'check ' || id FROM stack_check_episodes WHERE ended_at <> 0 AND ended_at < started_at;
 
 -- name: runs_end_after_start

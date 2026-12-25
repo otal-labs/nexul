@@ -17,7 +17,8 @@ These raise nothing:
 - a container you stopped yourself with `docker stop`, `docker kill` or a recreate by `docker compose up`. Its service reads **stopped** until you start it again or the stack is deployed;
 - a memory kill of one process inside a container that keeps running;
 - anything that happens while a deploy of the stack is running;
-- a container on a computer's own runner.
+- a container on a computer's own runner;
+- a container that runs while its healthcheck fails. That is [an episode of its own](/docs/guide/stack-health/#unhealthy-containers), which pages nobody.
 
 If Nexul or a runner was offline when a container died, the runner reports it the next time it connects. Docker does not keep whether a container without a restart policy crashed or was stopped, so one you stop while either is offline counts as a crash. Set `restart: unless-stopped` in the compose file to avoid that.
 
@@ -33,7 +34,7 @@ Nexul keeps no copy of what the container printed. Docker holds it until the con
 | **A channel** in Nexul | It starts, and when it is over | [Crash notices](#crash-notices), off by default |
 | **Slack, Discord or your own endpoint** | It starts | A [notification destination](/docs/guide/notifications/) |
 
-An error-rate episode and a failed check go to the same places, except that they page nobody. A repeating crash is one outage everywhere: one notice, not one per restart.
+An error-rate episode and a failed check go to the same places, except that they page nobody. A container that [runs unhealthy](/docs/guide/stack-health/#unhealthy-containers) is told to the watchers alone. A repeating crash is one outage everywhere: one notice, not one per restart.
 
 [Automations](/docs/guide/automations/#when-a-service-goes-down) can act on `service.container_stopped` and `service.container_recovered`, and a stack [auto play](/docs/guide/auto-plays/) can start [Investigate a crash](/docs/guide/built-in-plays/#investigate-a-crash).
 
@@ -91,19 +92,19 @@ You and the person you ask get the notices, and whoever put the role on call hea
 
 ## The episode page
 
-Each outage, and each [error-rate episode](/docs/guide/stack-health/#error-rate), has a page that tells it as one story. Open it from the down service's line on the stack's **Overview**, from the **Health** cell, or from the id in its crash ticket. Its header says whether it is still open, since when and for how long, how it failed, its ticket, and the last deploy that was live before it began, for whoever may read the stack's deploys.
+Each outage, each [error-rate episode](/docs/guide/stack-health/#error-rate) and each stretch of a container [running unhealthy](/docs/guide/stack-health/#unhealthy-containers) has a page that tells it as one story. Open it from the down service's line on the stack's **Overview**, from the **Health** cell, or from the id in its crash ticket. Its header says whether it is still open, since when and for how long, how it failed, its ticket, and the last deploy that was live before it began, for whoever may read the stack's deploys.
 
 The **Timeline** lists newest first what happened until an hour after it recovered: deploys, comments on its crash ticket, play runs on the stack, errors first seen, a lesson proposed from the ticket, and which kinds of notification destination were told. It keeps itself up to date.
 
 Each line shows only to someone who could open the record it comes from. Without **Read** on the stack's deploys, the page leaves them out and says they are hidden. When another part is hidden from you it says so too, and someone who may open none of it gets not found. A machine's disk alert and a failing check have no page.
 
-Agents read the same timeline with `stack_get` and `episode`, set to the `id` from `open_outages`, `open_error_rate_episode` or a crash ticket, and `before` from the previous answer for older lines. A page of lines can come back empty with a `before` when everything on it was hidden; keep paging.
+Agents read the same timeline with `stack_get` and `episode`, set to the `id` from `open_outages`, `degraded`, `open_error_rate_episode` or a crash ticket, and `before` from the previous answer for older lines. A page of lines can come back empty with a `before` when everything on it was hidden; keep paging.
 
 ### Acknowledge it
 
 **Acknowledge** in the page's header tells everyone you are on it, while the episode is open. It needs permission to change the stack, unless you were paged. The header reads `acknowledged by` you and until when.
 
-For the next 30 minutes, or until the episode ends, it pages nobody and its notice is not mailed to people who have not read it yet. While that holds, those people's other missed-item mail waits too. The inbox still shows everything at once. **Withdraw acknowledgement** takes it back. An episode that recovers and comes back is a new one. Only a person signed in to the web app can acknowledge.
+For the next 30 minutes, or until the episode ends, it pages nobody and its notice is not mailed to people who have not read it yet. While that holds, those people's other missed-item mail waits too. The inbox still shows everything at once. **Withdraw acknowledgement** takes it back. An episode that recovers and comes back is a new one. Only a person signed in to the web app can acknowledge. An unhealthy container pages nobody, so its page has no such button.
 
 ### Retrospective
 

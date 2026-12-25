@@ -99,7 +99,7 @@ A stack's page also shows:
 
 - its [CPU and memory](/docs/guide/stack-health/#resources) over the last hour, day or week, every service together or one picked, with a dashed line at each deploy;
 - its [runbooks](/docs/guide/outages/#runbooks), each opening its doc;
-- its services. One that is down reads **down**, with when it went down and why under it. Tap that line for its [episode](/docs/guide/outages/#the-episode-page): whether it is still open or how long it lasted, its crash ticket, the deploy live before it, and its timeline, newest first, with **Show older** for the rest. The episode link in a crash ticket opens the same screen;
+- its services. One that is down reads **down**, with when it went down and why under it, and one that [runs unhealthy](/docs/guide/stack-health/#unhealthy-containers) reads **unhealthy** the same way. Tap that line for its [episode](/docs/guide/outages/#the-episode-page): whether it is still open or how long it lasted, its crash ticket, the deploy live before it, and its timeline, newest first, with **Show older** for the rest. The episode link in a crash ticket opens the same screen;
 - with **Read container logs**, its [errors](/docs/guide/error-tracking/#groups-and-tickets), each with its count and when it was last seen, to resolve, archive or reopen;
 - its [ownership](/docs/guide/stack-catalog/#ownership), read-only: the owner, the rules in order, whether CODEOWNERS is on and which of its owners map to nobody.
 

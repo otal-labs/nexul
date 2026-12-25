@@ -6,7 +6,8 @@ search, or the install's OpenObserve (ADR 0008), which would give search and ret
 every runner host and disk on the server.
 
 Decision: Nexul reads a service's container logs live from Docker through the runner holding the machine's WebSocket
-(ADR 0031), and stores none of it.
+(ADR 0031), and stores none of it. ADR 0601 makes one exception: an unhealthy container's episode keeps the start of what its
+healthcheck last printed.
 
 - The server sends `logs_request {id, container, tail, follow}`. The runner runs
   `docker logs --timestamps --tail <n> [--follow] <container>` with stdout and stderr on separate pipes, sends the

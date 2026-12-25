@@ -13,7 +13,7 @@ strangers, so what it may show is the design.
   deploy, a person, a ticket or anything from a crash ticket. A listed stack starts with an empty display name in the
   web, so an internal name reaches strangers only if someone types it.
 - **State from the stretches.** A listed stack with an open episode of an enabled check is **down** (failing from
-  outside is down, as ADR 0240 has it); one with an open service outage or error-rate episode is **degraded**; else
+  outside is down, as ADR 0240 has it); one with an open service outage, error-rate episode or unhealthy container (ADR 0601) is **degraded**; else
   **operational**, all from the stretches still open: a check that failed and recovered inside an outage still open
   leaves the stack degraded, not down. The page's banner is the worst of them, and a page with nothing listed says so
   rather than claiming all is operational. Acknowledging an episode (ADR 0259) changes nothing on the page: it says

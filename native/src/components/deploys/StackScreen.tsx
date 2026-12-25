@@ -44,6 +44,7 @@ export const StackScreen = () => {
   };
 
   const outageOf = (service: string) => stack?.outages?.find((o) => o.service === service);
+  const degradedOf = (service: string) => stack?.degraded?.find((d) => d.service === service);
   const openEpisode = (stackId: string, episodeId: string | undefined) =>
     episodeId && router.push({ pathname: "/deploys/stack/[id]/episodes/[episodeId]", params: { id: stackId, episodeId } });
 
@@ -101,7 +102,8 @@ export const StackScreen = () => {
                     first={i === 0}
                     onOpenLogs={logsOpener(stack.id, c.name)}
                     outage={outageOf(c.name)}
-                    onOpenEpisode={() => openEpisode(stack.id, outageOf(c.name)?.id)}
+                    degraded={degradedOf(c.name)}
+                    onOpenEpisode={() => openEpisode(stack.id, (outageOf(c.name) ?? degradedOf(c.name))?.id)}
                   />
                 ))}
               </View>

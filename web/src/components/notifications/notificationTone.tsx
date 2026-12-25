@@ -11,6 +11,8 @@ export const notificationToneText: Partial<Record<NotificationKind, string>> = {
   [NotificationKind.ServiceStopped]: "text-destructive",
   [NotificationKind.OnCallPaged]: "text-destructive",
   [NotificationKind.OnCallOver]: "text-success",
+  [NotificationKind.DegradedStarted]: "text-warning",
+  [NotificationKind.DegradedEnded]: "text-success",
   [NotificationKind.ErrorRateCrossed]: "text-destructive",
   [NotificationKind.VulnerabilitiesFound]: "text-destructive",
   [NotificationKind.CheckFailed]: "text-destructive",

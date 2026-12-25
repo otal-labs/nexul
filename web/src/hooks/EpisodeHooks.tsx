@@ -56,7 +56,7 @@ export const episodeFollower: LiveFollower = {
   ...followEach(["service.container_stopped", "service.container_recovered"], ({ stack_id, outage_id }: { stack_id: string; outage_id: string }, { client }) =>
     client.invalidateQueries({ queryKey: [getEpisodeKey, stack_id, outage_id] }),
   ),
-  ...followEach(["stack.error_rate_crossed", "stack.error_rate_recovered"], ({ stack_id, episode_id }: { stack_id: string; episode_id: string }, { client }) =>
+  ...followEach(["stack.error_rate_crossed", "stack.error_rate_recovered", "service.degraded_started", "service.degraded_ended"], ({ stack_id, episode_id }: { stack_id: string; episode_id: string }, { client }) =>
     client.invalidateQueries({ queryKey: [getEpisodeKey, stack_id, episode_id] }),
   ),
   ...followEach(

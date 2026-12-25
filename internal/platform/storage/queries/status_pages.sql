@@ -60,6 +60,12 @@ SELECT kind, id, stack_id, started_at, ended_at FROM (
     SELECT 'error_rate', e.id, e.stack_id, e.started_at, e.ended_at FROM error_rate_episodes e
     WHERE e.stack_id IN (SELECT stack_id FROM listed) AND e.ended_at IS NULL
     UNION ALL
+    SELECT 'degraded', d.id, d.stack_id, d.started_at, d.ended_at FROM degraded_episodes d
+    WHERE d.stack_id IN (SELECT stack_id FROM listed) AND d.ended_at >= sqlc.arg(since)
+    UNION ALL
+    SELECT 'degraded', d.id, d.stack_id, d.started_at, d.ended_at FROM degraded_episodes d
+    WHERE d.stack_id IN (SELECT stack_id FROM listed) AND d.ended_at IS NULL
+    UNION ALL
     SELECT 'check', c.id, c.stack_id, c.started_at, c.ended_at FROM stack_check_episodes c
     WHERE c.stack_id IN (SELECT stack_id FROM listed) AND c.ended_at >= sqlc.arg(since)
     UNION ALL

@@ -330,6 +330,20 @@ func (e serviceOutageEvent) stack() stackNotice {
 	return stackNotice{ID: e.StackID, WorkspaceID: e.WorkspaceID, ProjectID: e.ProjectID}
 }
 
+// degradedEvent mirrors the deploy domain's service.degraded_started and service.degraded_ended payloads.
+type degradedEvent struct {
+	WorkspaceID string `json:"workspace_id"`
+	ProjectID   string `json:"project_id"`
+	StackID     string `json:"stack_id"`
+	StackName   string `json:"stack_name"`
+	Service     string `json:"service"`
+	EndedBy     string `json:"ended_by"`
+}
+
+func (e degradedEvent) stack() stackNotice {
+	return stackNotice{ID: e.StackID, WorkspaceID: e.WorkspaceID, ProjectID: e.ProjectID}
+}
+
 // onCallPagedEvent mirrors the deploy domain's stack.on_call_paged payload.
 type onCallPagedEvent struct {
 	WorkspaceID string   `json:"workspace_id"`
@@ -669,6 +683,16 @@ func HandleServiceStopped(ctx context.Context, svc *NotificationService, ev even
 // HandleServiceRecovered tells the stack's watchers the service has stayed up.
 func HandleServiceRecovered(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
 	return onEvent(ctx, ev, "stack id", func(e serviceOutageEvent) bool { return e.StackID != "" }, svc.onServiceRecovered)
+}
+
+// HandleDegradedStarted tells the stack's watchers a container has been unhealthy for a while.
+func HandleDegradedStarted(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	return onEvent(ctx, ev, "stack id", func(e degradedEvent) bool { return e.StackID != "" }, svc.onDegradedStarted)
+}
+
+// HandleDegradedEnded tells the stack's watchers that is over.
+func HandleDegradedEnded(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	return onEvent(ctx, ev, "stack id", func(e degradedEvent) bool { return e.StackID != "" }, svc.onDegradedEnded)
 }
 
 // HandleOnCallPaged pages the person whose week it is.

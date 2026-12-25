@@ -309,6 +309,8 @@ const (
 	KindComputerMove         Kind = "computer.move_requested"
 	KindServiceStopped       Kind = "service.container_stopped"
 	KindServiceRecovered     Kind = "service.container_recovered"
+	KindDegradedStarted      Kind = "service.degraded_started"
+	KindDegradedEnded        Kind = "service.degraded_ended"
 	KindErrorRateCrossed     Kind = "stack.error_rate_crossed"
 	KindScanCompleted        Kind = "stack.scan_completed"
 	KindErrorRateRecovered   Kind = "stack.error_rate_recovered"

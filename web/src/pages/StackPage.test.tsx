@@ -124,6 +124,23 @@ describe("StackPage", () => {
     expect(screen.getAllByText(/^Down since/)).toHaveLength(1);
   });
 
+  it("shows a service that runs unhealthy on its row and in Health, with since when and why", async () => {
+    const sick = { id: "h-1", service: "worker", container: "api-worker-1", started_at: "2026-10-01T10:42:00Z", output: "curl: (7) Failed to connect" };
+    mocks.get.mockImplementation((url: string) => {
+      if (url === "/api/stacks/stack-1") return Promise.resolve({ data: { ...stack, degraded: [sick] } });
+      if (url === "/api/stacks/stack-1/services") return Promise.resolve({ data: [container, { ...container, id: "svc-2", name: "worker", container_name: "api-worker-1", status: "healthy" }] });
+      return Promise.resolve({ data: [] });
+    });
+    renderPage();
+    const line = await screen.findByRole("link", { name: /^Unhealthy since \d\d:\d\d · curl: \(7\) Failed to connect$/ });
+    expect(line).toHaveAttribute("href", expect.stringContaining("/stacks/stack-1/episodes/h-1"));
+    expect(within(line.closest("li")!).getByText("worker")).toBeInTheDocument();
+    expect(within(line.closest("li")!).queryByText("healthy")).not.toBeInTheDocument();
+    const strip = screen.getByRole("region", { name: "Live status" });
+    expect(within(strip).getByText("worker unhealthy")).toBeInTheDocument();
+    expect(within(strip).queryByText("No issues")).not.toBeInTheDocument();
+  });
+
   it("reads the last deploy in deploy words, so a service that is down never sits beside a green Healthy", async () => {
     mocks.get.mockImplementation((url: string) => {
       if (url === "/api/stacks/stack-1") return Promise.resolve({ data: stack });

@@ -295,7 +295,7 @@ func failingRules(f CatalogFacts, runbooks int, rules []ScorecardRule) []Scoreca
 var catalogHealths = []string{"ok", "degraded", "down"}
 
 // catalogHealth is down while a service is down or an enabled check fails, degraded while the error rate is over its
-// rule, and ok otherwise.
+// rule or a container runs unhealthy, and ok otherwise.
 func catalogHealth(f CatalogFacts) string {
 	if f.Down {
 		return "down"

@@ -48,6 +48,8 @@ func TestStatusPages_RoundTrip(t *testing.T) {
 		`INSERT INTO service_outages (id, stack_id, service, container, started_at, ended_at) VALUES ('o-long', 's-api', 'db', 'c', ?, ?2)`,
 		`INSERT INTO service_outages (id, stack_id, service, container, started_at) VALUES ('o-open', 's-api', 'web', 'c', ?)`,
 		`INSERT INTO error_rate_episodes (id, stack_id, started_at, peak_percent, requests, errors, limit_percent, window_minutes, min_requests, ended_at) VALUES ('e-new', 's-web', ?2, 9, 100, 9, 5, 5, 20, ?2)`,
+		`INSERT INTO degraded_episodes (id, stack_id, service, container, started_at, ended_at) VALUES ('h-new', 's-web', 'web', 'c', ?2, ?2), ('h-old', 's-web', 'web', 'c', ?1, ?1)`,
+		`INSERT INTO degraded_episodes (id, stack_id, service, container, started_at) VALUES ('h-open', 's-web', 'web', 'c', ?)`,
 		`INSERT INTO stack_check_episodes (id, check_id, stack_id, started_at, ended_at) VALUES ('c-new', 'k-1', 's-web', ?2, ?2)`,
 	} {
 		_, err := db.ExecContext(ctx, q, old, recent)
@@ -59,8 +61,8 @@ func TestStatusPages_RoundTrip(t *testing.T) {
 	for _, st := range stretches {
 		ids = append(ids, st.ID)
 	}
-	assert.Equal(t, []string{"o-open", "c-new", "e-new", "o-long"}, ids,
-		"the open one first however old; one that began before the window and ended inside it is in; one over before it is out")
+	assert.Equal(t, []string{"h-open", "o-open", "c-new", "e-new", "h-new", "o-long"}, ids,
+		"the open ones first however old; one that began before the window and ended inside it is in; one over before it is out")
 
 	require.NoError(t, r.SaveIncidentSummary(ctx, "project-general", "c-new", "Fixed", "u-alice", now))
 	sums, err := r.IncidentSummaries(ctx, "project-general", []string{"c-new", "e-new"})

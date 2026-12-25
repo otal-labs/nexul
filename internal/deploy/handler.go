@@ -343,6 +343,8 @@ type stackResponse struct {
 	Reporting bool `json:"reporting"`
 	// Outages are the services that are down now; a stack with none has an empty list.
 	Outages []*Outage `json:"outages"`
+	// Degraded are the containers that run while their healthcheck fails (ADR 0601); a stack with none has an empty list.
+	Degraded []*Degraded `json:"degraded"`
 	// ErrorRateEpisode is set while the stack's 5xx share is over its rule, and ErrorRateRecoveredAt when the last
 	// episode ended within the hour; both are empty while the rule is off.
 	ErrorRateEpisode     *ErrorRateEpisode `json:"error_rate_episode"`
@@ -372,6 +374,10 @@ func (h *Handler) getStack(w http.ResponseWriter, r *http.Request) {
 	resp := stackResponse{Stack: stack, Reporting: h.svc.reporting(stack)}
 	resp.Outages, err = h.svc.OpenOutages(r.Context(), stack.ID)
 	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	if resp.Degraded, err = h.svc.OpenDegraded(r.Context(), stack); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}

@@ -8,7 +8,7 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { useFetchEpisode } from "@/hooks/EpisodeHooks";
 import { isMissing } from "@/utils/isMissing";
 
-// One outage or error-rate episode as one story: its state, its ticket and the deploy before it, then what happened.
+// One outage, error-rate or degraded episode as one story: its state, its ticket and the deploy before it, then what happened.
 export const EpisodePage = () => {
   const { stackId = "", episodeId = "" } = useParams();
   const { data, isPending, error, hasNextPage, isFetchingNextPage, fetchNextPage } = useFetchEpisode(stackId, episodeId);

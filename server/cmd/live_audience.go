@@ -343,6 +343,8 @@ var liveRules = map[string]liveRule{
 	deploy.TopicServiceStatusChanged:   outageFrame,
 	deploy.TopicContainerStopped:       outageFrame,
 	deploy.TopicContainerRecovered:     outageFrame,
+	deploy.TopicDegradedStarted:        outageFrame,
+	deploy.TopicDegradedEnded:          outageFrame,
 	deploy.TopicErrorRateCrossed:       outageFrame,
 	deploy.TopicErrorRateRecovered:     outageFrame,
 	crashintake.TopicGroupCreated:      errorGroupFrame,
@@ -1312,7 +1314,7 @@ func stackCandidates(ctx context.Context, store *storage.Store, projectID string
 	return out, nil
 }
 
-// outageFrame reaches whoever reads the stack an outage, an error-rate episode or a changed secret is on, through the same read the stack's own fetch runs.
+// outageFrame reaches whoever reads the stack an outage, an error-rate or degraded episode or a changed secret is on, through the same read the stack's own fetch runs.
 var outageFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	StackID string `json:"stack_id"`
 }) bool {

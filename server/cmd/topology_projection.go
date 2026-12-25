@@ -139,7 +139,7 @@ func topologyDeployStatusHandler(deploySvc *deploy.Service, topoSvc *topology.Se
 	}
 }
 
-// topologyServiceStatusHandler shows on the canvas that a service crashed or came back, or that somebody stopped it by hand
+// topologyServiceStatusHandler shows on the canvas that a service crashed or came back, runs but is not healthy, or that somebody stopped it by hand
 // or started it again. It draws what is so now, so an event handled late says nothing old.
 func topologyServiceStatusHandler(deploySvc *deploy.Service, topoSvc *topology.Service) eventbus.Handler {
 	return func(ctx context.Context, ev eventbus.Event) error {
@@ -165,6 +165,10 @@ func topologyServiceStatusHandler(deploySvc *deploy.Service, topoSvc *topology.S
 		if err != nil {
 			return err
 		}
+		degraded, err := deploySvc.OpenDegraded(ctx, stack)
+		if err != nil {
+			return err
+		}
 		i := slices.IndexFunc(services, func(svc *deploy.Container) bool { return svc.Name == e.Service })
 		if i < 0 {
 			return nil
@@ -174,6 +178,9 @@ func topologyServiceStatusHandler(deploySvc *deploy.Service, topoSvc *topology.S
 		crashed := slices.ContainsFunc(down, func(o *deploy.Outage) bool { return o.Service == svc.Name })
 		if crashed && status != topology.ServiceStopped {
 			status = topology.ServiceFailed
+		}
+		if status == topology.ServiceHealthy && slices.ContainsFunc(degraded, func(d *deploy.Degraded) bool { return d.Service == svc.Name }) {
+			status = topology.ServiceRunning
 		}
 		// The row keeps what the last deploy saw, which may be the crash this ends.
 		if !crashed && status == topology.ServiceFailed {

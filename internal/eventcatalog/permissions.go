@@ -37,7 +37,7 @@ var permissionTopics = map[permissions.Action][]string{
 	},
 	permissions.StacksRead: {
 		"instance.checks_paused", "instance.checks_resumed",
-		"new_service.changed", "service.container_recovered", "service.container_stopped", "service.created", "service.deleted", "service.secrets_changed",
+		"new_service.changed", "service.container_recovered", "service.container_stopped", "service.created", "service.degraded_ended", "service.degraded_started", "service.deleted", "service.secrets_changed",
 		"service.status_changed", "service.updated", "stack.campaign_changed", "stack.check_certificate_expiring", "stack.check_failed",
 		"stack.check_recovered", "stack.check_switched_off", "stack.checks_changed", "stack.database_backup_failed", "stack.database_changed", "stack.database_restored",
 		"stack.episode_acknowledged", "stack.episode_retrospective_written",
