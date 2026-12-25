@@ -32,8 +32,8 @@ SELECT COUNT(*) FROM backups;
 -- name: ListAllBackups :many
 SELECT * FROM backups ORDER BY started_at DESC, id DESC;
 
--- name: CountBackupsStartedSince :one
-SELECT COUNT(*) FROM backups WHERE started_at >= ? AND origin != 'found';
+-- name: CountBackupsStartedBetween :one
+SELECT COUNT(*) FROM backups WHERE started_at BETWEEN sqlc.arg(since) AND sqlc.arg(until) AND origin != 'found';
 
 -- name: DeleteBackup :exec
 DELETE FROM backups WHERE id = ?;

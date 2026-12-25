@@ -61,10 +61,16 @@ func TestStart_Nightly_BacksUpOnceANightAndOnlyWhileSwitchedOn(t *testing.T) {
 	tests := []struct {
 		name    string
 		enabled bool
-		want    []string
+		// ahead is when a backup already in the list says it started.
+		ahead string
+		want  []string
 	}{
 		{name: "switched off", enabled: false, want: []string{}},
 		{name: "switched on", enabled: true, want: []string{"2000-01-02T02:00:00Z", "2000-01-01T02:00:00Z", "2000-01-01T00:01:00Z"}},
+		{
+			name: "after a backup made while the clock was a year ahead", enabled: true, ahead: "2001-01-01T02:00:00Z",
+			want: []string{"2001-01-01T02:00:00Z", "2000-01-02T02:00:00Z", "2000-01-01T02:00:00Z", "2000-01-01T00:01:00Z"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -85,6 +91,13 @@ func TestStart_Nightly_BacksUpOnceANightAndOnlyWhileSwitchedOn(t *testing.T) {
 					Enabled: ptr(tt.enabled), Endpoint: ptr("https://s3.example.com"), Bucket: ptr(bucketName), AccessKeyID: ptr("AKIAEXAMPLE"), SecretAccessKey: ptr("s3cret"),
 				})
 				require.NoError(t, err)
+				if tt.ahead != "" {
+					at, err := time.Parse(time.RFC3339, tt.ahead)
+					require.NoError(t, err)
+					made := backups.Backup{ID: "ahead", Name: backups.NameFor("acme", version, at), Status: backups.StatusCompleted, Origin: backups.OriginSchedule, SizeBytes: 1, StartedAt: at, FinishedAt: &at}
+					require.NoError(t, store.Backups.Insert(ctx, made))
+					bucket.objects[made.Name] = 1
+				}
 
 				svc.Start(ctx, func() {})
 				time.Sleep(27 * time.Hour)

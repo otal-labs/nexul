@@ -162,11 +162,11 @@ func (r *BackupsRepo) All(ctx context.Context) ([]backups.Backup, error) {
 	return toBackups(rows), nil
 }
 
-// StartedSince reports whether a backup this instance made started at or after t.
-func (r *BackupsRepo) StartedSince(ctx context.Context, t time.Time) (bool, error) {
-	n, err := r.q.CountBackupsStartedSince(ctx, t.Unix())
+// StartedBetween reports whether a backup this instance made started from since until until, both included.
+func (r *BackupsRepo) StartedBetween(ctx context.Context, since, until time.Time) (bool, error) {
+	n, err := r.q.CountBackupsStartedBetween(ctx, sqlcgen.CountBackupsStartedBetweenParams{Since: since.Unix(), Until: until.Unix()})
 	if err != nil {
-		return false, fmt.Errorf("count backups since %s: %w", t.Format(time.RFC3339), err)
+		return false, fmt.Errorf("count backups since %s: %w", since.Format(time.RFC3339), err)
 	}
 	return n > 0, nil
 }

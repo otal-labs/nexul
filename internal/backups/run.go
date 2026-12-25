@@ -143,7 +143,9 @@ func (s *Service) startIfDue(ctx context.Context) error {
 	if err != nil || !st.Enabled || !st.Configured() {
 		return err
 	}
-	started, err := s.cfg.Repo.StartedSince(ctx, LastRun(s.cfg.Now()))
+	// One stamped later than now was made while the clock was wrong, and must not hold back every night until then.
+	now := s.cfg.Now()
+	started, err := s.cfg.Repo.StartedBetween(ctx, LastRun(now), now)
 	if err != nil || started {
 		return err
 	}
