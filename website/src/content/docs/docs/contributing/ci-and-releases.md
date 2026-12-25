@@ -27,6 +27,7 @@ prints PASS or FAIL and logs to `.ci/<step>.log`.
 | `crawl` | `web/src/`, `client-core/`, `web/e2e/crawl*`, `web/package.json`, `web/bun.lock`, `web/index.html` |
 
 A change to `scripts/ci.sh`, the `Makefile` or `ci.yml` itself runs every job.
+A new push to a pull request cancels the run of the commit it replaces.
 
 - **`repo-check`** runs `scripts/public-text.sh` over the commit messages, the
   pull request's title and body, and the added lines. It fails on what a
@@ -37,13 +38,18 @@ A change to `scripts/ci.sh`, the `Makefile` or `ci.yml` itself runs every job.
   current), build and vet, `golangci-lint`, `govulncheck`, a dead-code check
   (`scripts/deadcode-allow.txt` lists the functions only tests may reach), the
   coverage gate (`make coverage`), the tests a `-race` build leaves out, and
-  the flake gate. Uploads `coverage.filtered.out` and `coverage.html` as
-  `go-coverage`.
+  the flake gate. The workflow splits them: `go-static` runs the checks,
+  `go-repeat` the tests a `-race` build leaves out and the flake gate, and six
+  `go-tests` jobs a share of the tests each. `go-test` passes when all of them
+  do and the coverage of the six together holds. Uploads
+  `coverage.filtered.out` and `coverage.html` as `go-coverage`.
 - **`web-test`** type-checks, lints, builds, and runs `knip`, which fails on a
   file, export or dependency nothing uses. Then it runs the tests with
   coverage and the flake gate. `client-core/` is linted, tested and counted
-  toward the coverage gate here. Uploads `web/coverage/lcov.info` as
-  `web-coverage`.
+  toward the coverage gate here. The workflow splits it: `web-static` runs all but
+  the tests, two `web-tests` jobs run half the test files each, and `web-test`
+  passes when all three do and the merged coverage holds. Uploads
+  `web/coverage/lcov.info` as `web-coverage`.
 - **`desktop-test`** type-checks, builds, and runs the tests with coverage.
   `ELECTRON_SKIP_BINARY_DOWNLOAD=1` keeps CI from downloading Electron, which
   the unit tests never launch.
@@ -62,8 +68,9 @@ A change to `scripts/ci.sh`, the `Makefile` or `ci.yml` itself runs every job.
   and on a listed line the crawled pages no longer show, so the baseline only
   shrinks. Timing findings (slow paint, layout shift, repeated requests) are
   reported, not gated. A change that only some pages import crawls those
-  pages' routes; anything in the app shell crawls everything. Uploads the
-  report as `crawl-report`.
+  pages' routes; anything in the app shell crawls everything. The workflow
+  splits the crawl over three `crawl-part` jobs, each uploading its report as
+  `crawl-report-<part>`, and `crawl` passes when all three do.
 
 Every install uses the frozen lockfile.
 
@@ -87,7 +94,8 @@ UTC or by hand. `scripts/ci.sh nightly <part>` runs one part locally.
 - `web`: `client-core`'s property tests at 1,000 runs, then mutation testing
   of `client-core`.
 
-Mutation scores are reported, not gated.
+Mutation scores are reported, not gated. When a scheduled run fails, it opens
+a GitHub issue, or comments on the one still open.
 
 ## Releases — `.github/workflows/release.yml`
 

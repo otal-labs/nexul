@@ -16,6 +16,11 @@ permissions:
   contents: read
   pull-requests: read
 
+# A new push to a pull request stops the run of the commit it replaces; every push to master keeps its own run.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   detect-changes:
     runs-on: ubuntu-latest
@@ -29,6 +34,7 @@ jobs:
       native: ${{ steps.jobs.outputs.native }}
       repo: ${{ steps.jobs.outputs.repo }}
       crawl: ${{ steps.jobs.outputs.crawl }}
+      day: ${{ steps.jobs.outputs.day }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,7 +43,9 @@ jobs:
       - id: jobs
         env:
           CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || inputs.base || github.event.before }}
-        run: scripts/ci.sh jobs | sed 's/$/=true/' >> "$GITHUB_OUTPUT"
+        run: |
+          scripts/ci.sh jobs | sed 's/$/=true/' >> "$GITHUB_OUTPUT"
+          echo "day=$(date +%F)" >> "$GITHUB_OUTPUT"
 
   repo-check:
     needs: detect-changes
@@ -57,7 +65,50 @@ jobs:
       - if: failure()
         run: tail -n 200 .ci/*.log
 
-  go-test:
+  # The Go job in parts that run side by side (scripts/ci.sh job_go runs them all in one); go-test, last, gates on them.
+  # Go's build cache is saved once a day, from master: a pull request's own would only push the shared ones out of the 10 GB.
+  go-static:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache/restore@v6
+        id: cache
+        with:
+          path: &static-cache |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+            ~/.cache/golangci-lint
+          key: go-static-${{ hashFiles('go.mod', 'go.sum') }}-${{ needs.detect-changes.outputs.day }}
+          restore-keys: |
+            go-static-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-static-
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          install-only: true
+          skip-cache: true
+      - name: Release config is valid
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: check
+      - run: scripts/ci.sh go_static
+      - if: failure()
+        run: tail -n 200 .ci/*.log
+      - if: github.ref == 'refs/heads/master' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: *static-cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  go-repeat:
     needs: detect-changes
     if: needs.detect-changes.outputs.go == 'true'
     runs-on: ubuntu-latest
@@ -71,19 +122,86 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
+          cache: false
+      - uses: actions/cache/restore@v6
+        id: cache
         with:
-          version: v2.15.0
-          install-only: true
-      - name: Release config is valid
-        uses: goreleaser/goreleaser-action@v7
-        with:
-          version: "~> v2"
-          args: check
+          path: *static-cache
+          key: go-static-${{ hashFiles('go.mod', 'go.sum') }}-${{ needs.detect-changes.outputs.day }}
+          restore-keys: |
+            go-static-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-static-
       # Ubuntu refuses root inside a user namespace its rights, and the tests of commands run as root need them.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: scripts/ci.sh go
+      - run: scripts/ci.sh go_repeat
+      - if: failure()
+        run: tail -n 200 .ci/*.log
+
+  go-tests:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache/restore@v6
+        id: cache
+        with:
+          path: &race-cache |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-race-${{ hashFiles('go.mod', 'go.sum') }}-${{ needs.detect-changes.outputs.day }}
+          restore-keys: |
+            go-race-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-race-
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: scripts/ci.sh go_tests
+        env:
+          CI_GO_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+      - if: failure()
+        run: tail -n 200 .ci/*.log
+      - uses: actions/upload-artifact@v7
+        with:
+          name: go-cover-${{ matrix.shard }}
+          path: |
+            .ci/cover/*.out
+            .ci/cover/*.list
+            .ci/cover/seconds
+          include-hidden-files: true
+          retention-days: 1
+      - if: github.ref == 'refs/heads/master' && matrix.shard == 1 && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: *race-cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # Branch protection requires this name. always(): a skipped job counts as passed, so a failed or cancelled part must fail here.
+  go-test:
+    needs: [detect-changes, go-static, go-repeat, go-tests]
+    if: always() && needs.detect-changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: '[ "$RESULTS" = "success success success" ] || { echo "go-static, go-repeat, go-tests: $RESULTS"; exit 1; }'
+        env:
+          RESULTS: ${{ needs.go-static.result }} ${{ needs.go-repeat.result }} ${{ needs.go-tests.result }}
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: go-cover-*
+          path: .ci/cover
+          merge-multiple: true
+      - run: scripts/ci.sh go_gate
       - if: failure()
         run: tail -n 200 .ci/*.log
       - uses: actions/upload-artifact@v7
@@ -93,7 +211,7 @@ jobs:
             coverage.filtered.out
             coverage.html
 
-  web-test:
+  web-static:
     needs: detect-changes
     if: needs.detect-changes.outputs.web == 'true'
     runs-on: ubuntu-latest
@@ -106,7 +224,54 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.11
-      - run: scripts/ci.sh web
+      - run: scripts/ci.sh web_static
+      - if: failure()
+        run: tail -n 200 .ci/*.log
+
+  web-tests:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+      - run: scripts/ci.sh web_tests
+        env:
+          CI_WEB_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+      - if: failure()
+        run: tail -n 200 .ci/*.log
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-report-${{ matrix.shard }}
+          path: .ci/web-reports/
+          include-hidden-files: true
+          retention-days: 1
+
+  # Branch protection requires this name. always(): a skipped job counts as passed, so a failed or cancelled share must fail here.
+  web-test:
+    needs: [detect-changes, web-static, web-tests]
+    if: always() && needs.detect-changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: '[ "$RESULTS" = "success success" ] || { echo "web-static, web-tests: $RESULTS"; exit 1; }'
+        env:
+          RESULTS: ${{ needs.web-static.result }} ${{ needs.web-tests.result }}
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: web-report-*
+          path: .ci/web-reports
+          merge-multiple: true
+      - run: scripts/ci.sh web_gate
       - if: failure()
         run: tail -n 200 .ci/*.log
       - uses: actions/upload-artifact@v7
@@ -194,12 +359,16 @@ jobs:
         run: tail -n 200 .ci/*.log
 
   # The crawl gate: the built app on a fresh e2e seed at every width, theme and pointer (scripts/ci.sh crawl_gate).
-  # Budget 15 minutes for a full crawl; a change only pages import crawls those pages.
-  crawl:
+  # Budget 15 minutes for a full crawl; a change only pages import crawls those pages. Split in parts that run side by side.
+  crawl-part:
     needs: detect-changes
     if: needs.detect-changes.outputs.crawl == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -214,16 +383,34 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.11
+      # The runner's package mirror can take minutes over the 22 MB of fonts and libraries Chromium needs.
+      - run: sudo chown "$USER" /var/cache/apt/archives
+      - uses: actions/cache@v6
+        with:
+          path: /var/cache/apt/archives/*.deb
+          key: chromium-packages-${{ hashFiles('web/bun.lock') }}
+          restore-keys: chromium-packages-
       # The Chromium the lockfile's Playwright pins, as web/e2e.Dockerfile installs it.
       - run: cd web && bun install --frozen-lockfile && bunx playwright install --with-deps chromium
       - run: scripts/ci.sh crawl
         env:
+          CI_CRAWL_PART: ${{ matrix.part }}/${{ strategy.job-total }}
           CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || inputs.base || github.event.before }}
       - if: failure()
         run: tail -n 200 .ci/*.log
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: crawl-report
+          name: crawl-report-${{ matrix.part }}
           path: .ci/crawl/
           include-hidden-files: true
+
+  # Branch protection requires this name. always(): a skipped job counts as passed, so a failed or cancelled part must fail here.
+  crawl:
+    needs: [detect-changes, crawl-part]
+    if: always() && needs.detect-changes.outputs.crawl == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: '[ "$RESULT" = success ] || { echo "crawl-part: $RESULT"; exit 1; }'
+        env:
+          RESULT: ${{ needs.crawl-part.result }}

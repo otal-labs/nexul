@@ -95,11 +95,15 @@ func TestHandler_StopLeft_StopsNothingOnTheDockerTheStackRunsOn(t *testing.T) {
 	exec := &fakeExecutor{dockerID: "one"}
 	h := connectLogsRunner(t, exec)
 	h.connOnMachine("m1").version = "v9.0.0"
-	machines := newFakeMachineRepo()
-	h.cfg.Machines = machines
+	// The runner's heartbeat reads the handler's repository from here on, so the machine changes under its lock.
+	machines, ok := h.cfg.Machines.(*fakeMachineRepo)
+	require.True(t, ok)
+	machines.mu.Lock()
+	machines.machines["m-m1"].StackRoot = ""
+	machines.mu.Unlock()
 	_, err := h.StopLeft(t.Context(), "m1", "m1", "stack-1", "shop", time.Hour)
 	require.ErrorContains(t, err, "the folder m1 keeps its stacks in is not known")
-	require.NoError(t, machines.Create(t.Context(), &Machine{ID: "id-1", Name: "m1", StackRoot: "/srv/nexul"}))
+	require.NoError(t, machines.Update(t.Context(), "m-m1", MachinePatch{StackRoot: "/srv/nexul"}))
 
 	said, err := h.StopLeft(t.Context(), "m1", "m1", "stack-1", "shop", time.Hour)
 	require.NoError(t, err)
