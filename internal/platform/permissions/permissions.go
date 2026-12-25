@@ -67,6 +67,7 @@ const (
 	RepositoriesScan Action = "repositories:scan"
 	ConnectorsRead   Action = "connectors:read"
 	ConnectorsWrite  Action = "connectors:write"
+	ChatRead         Action = "chat:read"
 	ChatWrite        Action = "chat:write"
 	ChannelsRead     Action = "channels:read"
 	ChannelsWrite    Action = "channels:write"

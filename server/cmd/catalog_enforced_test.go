@@ -26,7 +26,7 @@ import (
 
 // catalogOnly are the files that list actions without checking any: this package, the role templates, the token
 // scope table and the route table.
-var catalogOnly = []string{"internal/platform/permissions/", "internal/roles/template.go", "internal/integrations/gateway.go", "server/cmd/route_permissions.go"}
+var catalogOnly = []string{"internal/platform/permissions/", "internal/roles/template.go", "internal/integrations/gateway.go", "internal/integrations/scopes_before.go", "server/cmd/route_permissions.go"}
 
 // checkedInCode is every catalog action named, by its constant or its value, in a non-test Go file under root outside
 // the catalog's own lists: the actions some use-case checks.
@@ -101,7 +101,9 @@ func actionConstants(t *testing.T, file string) map[string]permissions.Action {
 }
 
 // unenforcedPending are the catalog actions nothing checks yet, each waiting on the owner's decision in its ticket.
-var unenforcedPending = map[permissions.Action]string{}
+var unenforcedPending = map[permissions.Action]string{
+	"repositories:write": "finding a repository and attaching one take projects:create and projects:write; drop it, or give it something to do",
+}
 
 // TestCatalog_EveryActionIsEnforced: each action a role or a token can be granted is checked by some use-case, or is the
 // scope some real route asks a token for, so no box in the role or token editor guards nothing.
@@ -113,7 +115,7 @@ func TestCatalog_EveryActionIsEnforced(t *testing.T) {
 	for _, info := range permissions.Catalog() {
 		for _, route := range routes {
 			method, path, _ := strings.Cut(route, " ")
-			if !enforced[info.Value] && integrations.ScopeAllows(method, path, []string{string(info.Value)}) {
+			if !enforced[info.Value] && integrations.RequireScope(method, path, []string{string(info.Value)}) == nil {
 				enforced[info.Value] = true
 			}
 		}

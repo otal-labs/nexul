@@ -73,8 +73,8 @@ func (s *Service) HoldsArea(ctx context.Context, userID, area string, action per
 
 // decideArea is HoldsArea with its source; with own false, the area's rule naming userID holds action at Fallback.
 func (s *Service) decideArea(ctx context.Context, userID, area string, action permissions.Action, own bool) (bool, Source, error) {
-	if scoped(ctx, userID) {
-		return false, sourceOf(SourceNotInProject, resourceTypeInstanceArea, area, TargetPerson, userID, false), nil
+	if src, kept := keptFromAreas(ctx, userID, area, action); kept {
+		return false, src, nil
 	}
 	workspaceIDs, err := s.workspacesOf(ctx, userID)
 	if err != nil {
@@ -118,6 +118,15 @@ func (s *Service) decideArea(ctx context.Context, userID, area string, action pe
 	}
 	allowed, src = applyRules(allowed, src, r, roleIDs, action)
 	return allowed, src, nil
+}
+
+// keptFromAreas is why the token behind a check about its own person holds action on no area: it is held to projects, or was
+// not given the action.
+func keptFromAreas(ctx context.Context, userID, area string, action permissions.Action) (Source, bool) {
+	if scoped(ctx, userID) {
+		return sourceOf(SourceNotInProject, resourceTypeInstanceArea, area, TargetPerson, userID, false), true
+	}
+	return tokenSource(userID), withheld(ctx, userID, action)
 }
 
 // ownerHolds is whether being Owner of workspaceID settles action on area: the default workspace's Owner holds every

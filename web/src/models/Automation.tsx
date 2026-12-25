@@ -28,6 +28,8 @@ export interface Automation {
   last_run?: AutomationLastRun | null;
   runs_7d?: AutomationRunCounts;
   pending_version?: number | null;
+  // The events its code subscribes to that its scopes keep from it, each with the scope it lacks.
+  unheard?: { topic: string; needs: string }[];
   // Read with the record only: whether the workspace's pool holds a secret reference, which only a host with a ready manager delivers.
   pool_has_references?: boolean;
 }
@@ -58,6 +60,7 @@ export const AutomationAttention = {
   HostOffline: "host_offline",
   NeedsConfiguration: "needs_configuration",
   TokenRevoked: "token_revoked",
+  Unheard: "unheard",
   PendingVersion: "pending_version",
 } as const;
 
@@ -70,6 +73,7 @@ export const automationAttentions = (automation: Automation, offlineHostIds: Rea
     [!!automation.host_id && offlineHostIds.has(automation.host_id), AutomationAttention.HostOffline],
     [automationNeedsConfiguration(automation), AutomationAttention.NeedsConfiguration],
     [!!automation.token_revoked_at, AutomationAttention.TokenRevoked],
+    [(automation.unheard?.length ?? 0) > 0, AutomationAttention.Unheard],
     [automation.pending_version != null, AutomationAttention.PendingVersion],
   ];
   return causes.filter(([applies]) => applies).map(([, cause]) => cause);

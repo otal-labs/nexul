@@ -8,6 +8,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { useFetchScopeCatalog } from "@/hooks/AutomationHooks";
 import { useSetIntegrationScopes } from "@/hooks/IntegrationHooks";
 import type { Integration } from "@/models/Integration";
+import { SCOPES_AS_BEFORE } from "@/models/Permission";
 
 interface IntegrationPermissionsDialogProps {
   integration: Integration;
@@ -17,11 +18,14 @@ interface IntegrationPermissionsDialogProps {
 
 const PermissionsForm = ({ integration, onClose }: { integration: Integration; onClose: () => void }) => {
   const { data: catalog, isPending, error } = useFetchScopeCatalog();
-  const [scopes, setScopes] = useState(integration.scopes);
+  const [scopes, setScopes] = useState(() => integration.scopes.filter((scope) => scope !== SCOPES_AS_BEFORE));
   const save = useSetIntegrationScopes(integration.id);
   return (
     <>
-      <DialogBody className="scroll-edge">
+      <DialogBody className="scroll-edge space-y-4">
+        {integration.scopes.includes(SCOPES_AS_BEFORE) && (
+          <p className="text-sm">Added before an update, so these still allow what they did then. Save to hold it to exactly what you pick here.</p>
+        )}
         {isPending && <LoadingDisplay />}
         {error && <ErrorDisplay error={error} />}
         {catalog && (

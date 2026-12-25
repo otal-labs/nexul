@@ -20,6 +20,9 @@ export interface PermissionInfo {
   area: PermissionArea;
 }
 
+// Among a token's scopes, marks one made before a permission opened exactly the routes that check it (ADR 0599).
+export const SCOPES_AS_BEFORE = "as_before:0599";
+
 // An instance area a rule may sit on (the catalog's instance_areas): its key, its name in a sentence, its actions.
 export interface InstanceArea {
   key: string;

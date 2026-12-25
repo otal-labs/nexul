@@ -28,6 +28,7 @@ export const AutomationProblemChips = ({ automation }: AutomationProblemChipsPro
     [AutomationAttention.HostOffline]: wsPath("/automations/hosts"),
     [AutomationAttention.NeedsConfiguration]: tabPath("settings"),
     [AutomationAttention.TokenRevoked]: tabPath("settings"),
+    [AutomationAttention.Unheard]: tabPath("versions"),
     [AutomationAttention.PendingVersion]: tabPath("versions"),
   };
   const lastRun = automation.last_run && runOutcomes[automation.last_run.outcome];

@@ -278,6 +278,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	automationVersionsSvc := automations.NewVersionsService(store.AutomationVersions, store.Automations, accessSvc)
 	automationSecretsSvc := automations.NewSecretsService(store.AutomationSecrets, accessSvc)
 	automationsSvc.SetSecrets(automationSecretsSvc)
+	automationsSvc.SetEventScopes(eventcatalog.Lacks)
 	automationSeeder := automations.NewSeeder(store.Automations, automationVersionsSvc, automations.DefaultDefinitions(), store.EventWorkspaces, tenancy.DefaultWorkspaceID, logger)
 	automationRunsSvc := automations.NewRunsService(store.AutomationRuns, store.Automations, accessSvc)
 	if cfg.DevLogin {
@@ -549,10 +550,11 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Perms:             accessSvc,
 		Owners:            accessSvc,
 		Topics:            eventcatalog.Permissions(),
+		EventScopes:       eventcatalog.Lacks,
 		Events:            store.Outbox,
 	})
-	// ScopeAllows is injected as a function value rather than automations importing integrations (ADR 0017 seam rule).
-	automationsSvc.SetGateway(integrations.ScopeAllows, integrations.ResolveScopes)
+	// RequireScope is injected as a function value rather than automations importing integrations (ADR 0017 seam rule).
+	automationsSvc.SetGateway(integrations.RequireScope, integrations.ResolveScopes)
 	// Its own key, derived from the auth secret, signs the tokens host workers dial in with.
 	automationHostsSvc := automations.NewHostsService(store.AutomationHosts, store.Automations, crypto.DeriveKey("nexul automations host token key:"+cfg.AuthSecret)).
 		WithGate(accessSvc).

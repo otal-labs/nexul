@@ -42,6 +42,11 @@ type simActor struct {
 // person reports a member on their own signed-in device: the only caller whose act counts as a person's decision.
 func (a simActor) person() bool { return a.actor.OnOwnDevice() && a.wrap == nil }
 
+// given is whether the caller's credential was given action, which only a scoped token's scopes say no to (ADR 0599).
+func (a simActor) given(action permissions.Action) bool {
+	return a.actor.Scopes == nil || action == permissions.Member || slices.Contains(a.actor.Scopes, string(action))
+}
+
 // castOf is every way the people call: each in their browser, then the first writer's and the second's tokens and
 // agents, and last someone who is no member. owner, writer and other are account ids; others join as browsers only.
 func (w *simWorld) castOf(owner, writer, other, outsider string, more ...string) []simActor {
@@ -151,7 +156,7 @@ func (m *simModel) owner(user string) bool {
 // can is the model's answer for action on what sits in project under the entities in chain, outermost first.
 func (m *simModel) can(a simActor, action permissions.Action, project string, chain ...string) bool {
 	user := a.actor.ID
-	if len(a.actor.Projects) > 0 && !slices.Contains(a.actor.Projects, project) {
+	if len(a.actor.Projects) > 0 && !slices.Contains(a.actor.Projects, project) || !a.given(action) {
 		return false
 	}
 	if m.owner(user) {

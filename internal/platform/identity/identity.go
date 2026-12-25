@@ -32,10 +32,14 @@ type Actor struct {
 	Run bool
 	// Trail is that run's trail id, empty for a run no play started.
 	Trail string
-	// Scopes are the actions an integration or automation token was given, which narrow what its person may do; nil for
-	// any other credential. A use-case that guards more than one route's scope checks them itself.
+	// Scopes are the actions an integration, automation or stack token was given, which narrow what its person may do; nil
+	// for any other credential. The access layer answers no for every other action (ADR 0599).
 	Scopes []string
 }
+
+// ScopesAsBefore among a token's scopes marks one from before ADR 0599, whose scopes open the routes they opened then: no
+// permission of the catalog, so nobody can ask for it.
+const ScopesAsBefore = "as_before:0599"
 
 // ViewerRef names the person behind a view-as request and the one workspace the view is held to.
 type ViewerRef struct {
@@ -140,6 +144,18 @@ func (a Actor) Lacks(scopes []string) string {
 		}
 	}
 	return ""
+}
+
+// Withholds reports that the token of a request was not given action, whatever its person may do. A token from before ADR
+// 0599 is held by its routes alone, and so is a stack's, whose few routes each name what they take (ADR 0520).
+func (a Actor) Withholds(action string) bool {
+	return a.Narrowed() && !slices.Contains(a.Scopes, action)
+}
+
+// Narrowed reports a token that holds only what its scopes name, so none of what its person is without a permission: the
+// Owner, or whose computer it is.
+func (a Actor) Narrowed() bool {
+	return a.Scopes != nil && !a.IsStack() && !slices.Contains(a.Scopes, ScopesAsBefore)
 }
 
 // Internal reports a call the server makes on its own behalf (event consumers, workers): every adapter attaches

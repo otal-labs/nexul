@@ -10,10 +10,10 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/webhooksig"
 )
 
-// Audience holds an event to what the person who installed an integration may read of its subject (ADR 0043): it returns
+// Audience holds an event to what the person who installed an integration may read of its subject (ADR 0043), as its scopes narrow them (ADR 0599): it returns
 // the payload as they would be shown it, false when they may not read it, and an error when that could not be found out.
 type Audience interface {
-	Shown(ctx context.Context, installerID string, ev eventbus.Event) (shown json.RawMessage, ok bool, err error)
+	Shown(ctx context.Context, installerID string, scopes []string, ev eventbus.Event) (shown json.RawMessage, ok bool, err error)
 }
 
 // EventSource reads a stored event by its id, false once it is gone.
@@ -50,7 +50,7 @@ func (s *Service) shown(ctx context.Context, install *Install, ev eventbus.Event
 	if s.audience == nil {
 		return nil, false, nil
 	}
-	return s.audience.Shown(ctx, install.CreatedBy, ev)
+	return s.audience.Shown(ctx, install.CreatedBy, scopeNames(install.Scopes), ev)
 }
 
 // Release asks once more, as d is about to be sent, whether its installer may read the event, and leaves in d the payload

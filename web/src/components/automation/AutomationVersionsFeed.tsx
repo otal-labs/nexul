@@ -26,7 +26,7 @@ export const AutomationVersionsFeed = ({ automation }: AutomationVersionsFeedPro
 
   return (
     <div className="space-y-6">
-      <AutomationSubscriptionsSection subscriptions={automation.subscriptions} />
+      <AutomationSubscriptionsSection subscriptions={automation.subscriptions} unheard={automation.unheard} />
       {isPending && <LoadingDisplay />}
       {error && <ErrorDisplay error={error} />}
       {diff?.pending && <AutomationVersionDiff automationId={automation.id} pending={diff.pending} active={diff.active} />}

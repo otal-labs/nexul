@@ -90,11 +90,11 @@ const (
 	maxViewValues = 100
 )
 
-// viewer is the signed-in person whose views the caller sees, or "" for an automation, the server, or someone viewing
+// viewer is the signed-in person whose views the caller sees, or "" for an automation, an integration, the server, or someone viewing
 // as a member, who see only shared ones: a private view stays its owner's (ADR 0160).
 func viewer(ctx context.Context) string {
 	actor, ok := identity.ActorFromCtx(ctx)
-	if !ok || actor.Automation != nil || actor.Viewer != nil {
+	if !ok || actor.Automation != nil || actor.Narrowed() || actor.Viewer != nil {
 		return ""
 	}
 	return actor.ID

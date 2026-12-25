@@ -5,6 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
 // TestMigration0107_WhoPostedKeepsPosting: every member who reads a channel posts in it before the upgrade, so every
@@ -44,16 +46,16 @@ INSERT INTO automations (id, name, kind, subscriptions, config_schema, config_va
 	}
 
 	for id, want := range map[string][]string{
-		"install-chat": {"channels:post", "chat:write"},
-		"install-docs": {"docs:read"},
+		"install-chat": {"channels:post", "chat:write", identity.ScopesAsBefore},
+		"install-docs": {"docs:read", identity.ScopesAsBefore},
 	} {
 		install, err := s.IntegrationInstalls.GetByID(ctx, id)
 		require.NoError(t, err)
 		assert.ElementsMatch(t, want, scopeStrings(install.Scopes), id)
 	}
 	for id, want := range map[string][]string{
-		"auto-chat": {"channels:post", "chat:write"},
-		"auto-docs": {"docs:read"},
+		"auto-chat": {"channels:post", "chat:write", identity.ScopesAsBefore},
+		"auto-docs": {"docs:read", identity.ScopesAsBefore},
 	} {
 		automation, err := s.Automations.Get(ctx, id)
 		require.NoError(t, err)

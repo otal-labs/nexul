@@ -606,7 +606,7 @@ theirs has Show locked actions on, and not at all otherwise.
   itself where no function stands apart (`requires("none", api.post(...))`).
   The permission is a `PermissionAction`, or `"none"` for a person's own
   records and public plumbing, so a typo fails `typecheck`. A route's
-  permission is its row in `server/cmd/route_permissions.go`, written to
+  permission is its row in `internal/platform/permissions/routes.go`, written to
   `client-core/routePermissions.json` by `make permission-catalog`, and
   `client-core/routePermissions.test.ts` fails on a write with no `requires`,
   one the table disagrees with, or a URL it can't read (write it as a string

@@ -36,13 +36,13 @@ func fellThroughUserAuth(next http.Handler) http.Handler {
 // TestRequireAutomation_EndToEndScopedTicketsRead proves ticket 16's actual
 // deliverable: a dat_ automation token, wired the same way the composition
 // root wires it (automations.Service.RequireAutomation + the exported
-// integrations.ScopeAllows table, not a duplicated one), can reach a
+// integrations.RequireScope table, not a duplicated one), can reach a
 // tickets:read-scoped endpoint and is refused a tickets:write one it wasn't
 // granted.
 func TestRequireAutomation_EndToEndScopedTicketsRead(t *testing.T) {
 	store := migrated.Store(t)
 	svc := automations.NewService(store.Automations, allowAutomationPerm{userID: "creator-1"})
-	svc.SetGateway(integrations.ScopeAllows, integrations.ResolveScopes)
+	svc.SetGateway(integrations.RequireScope, integrations.ResolveScopes)
 
 	a, raw, err := svc.Create(context.Background(), "creator-1", "ws-1", "ticket-reader", []string{"tickets:read"})
 	require.NoError(t, err)
@@ -83,7 +83,7 @@ func TestRequireAutomation_EndToEndScopedTicketsRead(t *testing.T) {
 func TestRequireAutomation_SwitchedOff_CannotQueuePlays(t *testing.T) {
 	store := migrated.Store(t)
 	svc := automations.NewService(store.Automations, allowAutomationPerm{userID: "creator-1"})
-	svc.SetGateway(integrations.ScopeAllows, integrations.ResolveScopes)
+	svc.SetGateway(integrations.RequireScope, integrations.ResolveScopes)
 	a, raw, err := svc.Create(t.Context(), "creator-1", "ws-1", "fixer", []string{"plays:run"})
 	require.NoError(t, err)
 	queued := 0
@@ -112,7 +112,7 @@ func TestRequireAutomation_SwitchedOff_CannotQueuePlays(t *testing.T) {
 func TestCreate_ScopesUseTheIntegrationsVocabulary(t *testing.T) {
 	store := migrated.Store(t)
 	svc := automations.NewService(store.Automations, allowAutomationPerm{userID: "creator-1"})
-	svc.SetGateway(integrations.ScopeAllows, integrations.ResolveScopes)
+	svc.SetGateway(integrations.RequireScope, integrations.ResolveScopes)
 
 	t.Run("a typo'd scope is rejected instead of minting a token the gate refuses everywhere", func(t *testing.T) {
 		_, _, err := svc.Create(context.Background(), "creator-1", "ws-1", "typo", []string{"ticket:write"})

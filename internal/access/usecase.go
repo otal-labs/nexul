@@ -201,6 +201,9 @@ func decideAlone(ws workspaceLayers, action permissions.Action, chain func() []*
 	if ws.hidden() {
 		return false, sourceOf(SourceNotInProject, resourceTypeProject, ws.projectID, TargetPerson, ws.userID, false)
 	}
+	if ws.withheld != nil && ws.withheld(action) {
+		return false, tokenSource(ws.userID)
+	}
 	if ws.owner {
 		return true, sourceOf(SourceOwner, resourceTypeWorkspace, ws.workspaceID, TargetRole, ws.roles.sourceRole(""), true)
 	}
@@ -228,6 +231,8 @@ type workspaceLayers struct {
 	listed bool
 	// scope is the projects a project-scoped token holds the person to, nil for any other request (ADR 0249).
 	scope []string
+	// withheld is whether the caller's token was not given an action.
+	withheld func(permissions.Action) bool
 }
 
 // layers reads userID's roles in workspaceID and projectID's rules for them and their roles, built
@@ -240,7 +245,14 @@ func (s *Service) layers(ctx context.Context, userID, workspaceID, projectID str
 	ws, _ := remember(ctx, layersKey{userID, workspaceID, projectID}, func() (workspaceLayers, error) {
 		return s.readLayers(ctx, userID, workspaceID, projectID)
 	})
-	ws.scope = scopeOf(ctx, userID)
+	ws = ws.heldBy(ctx)
+	return ws
+}
+
+// heldBy is ws held to the projects and the actions of the token on ctx; the memo keeps the layers without either.
+func (ws workspaceLayers) heldBy(ctx context.Context) workspaceLayers {
+	ws.scope = scopeOf(ctx, ws.userID)
+	ws.withheld = func(action permissions.Action) bool { return withheld(ctx, ws.userID, action) }
 	return ws
 }
 
@@ -332,6 +344,9 @@ func (ws workspaceLayers) actions(byRole bool) []string {
 		return out
 	}
 	for _, a := range all {
+		if ws.withheld != nil && ws.withheld(a) {
+			continue
+		}
 		held, _ := ws.has(a)
 		if byRole {
 			held, _ = ws.granted(a)
@@ -423,7 +438,7 @@ func (s *Service) InProject(ctx context.Context, userID, projectID string, actio
 	if err != nil {
 		return false, fmt.Errorf("read the access of %s in project %s: %w", userID, projectID, err)
 	}
-	ws.scope = scopeOf(ctx, userID)
+	ws = ws.heldBy(ctx)
 	held, _ := decide(ws, action, func() []*Rules { return nil })
 	return held, nil
 }
@@ -569,7 +584,8 @@ func (s *Service) resolvePlayWorkspace(ctx context.Context, playID string) strin
 // rules, which only take it away or give it back (ADR 0148); with own false the rule naming them says nothing.
 func (s *Service) channelRead(ctx context.Context, userID, workspaceID, channelID string, own bool) (bool, Source) {
 	ws := s.layers(ctx, userID, workspaceID, "")
-	if ws.owner || !ws.member || ws.hidden() {
+	// An Owner reads a private channel they are not in by being the Owner, which a scoped token is not (ADR 0599).
+	if ws.owner && !narrowed(ctx, userID) || !ws.member || ws.hidden() {
 		return decide(ws, permissions.ChannelsRead, noRules)
 	}
 	scope, err := s.channelScope(ctx, channelID)

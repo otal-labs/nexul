@@ -418,7 +418,7 @@ func newTestServiceWithOwner(f *fakeData, allowCreate bool) *Service {
 // everyone lets every installer read every event.
 type everyone struct{}
 
-func (everyone) Shown(_ context.Context, _ string, ev eventbus.Event) (json.RawMessage, bool, error) {
+func (everyone) Shown(_ context.Context, _ string, _ []string, ev eventbus.Event) (json.RawMessage, bool, error) {
 	return ev.Payload, true, nil
 }
 

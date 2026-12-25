@@ -32,7 +32,7 @@ func (a *answers) set(installer, answer string) {
 	a.of[installer] = answer
 }
 
-func (a *answers) Shown(_ context.Context, installerID string, _ eventbus.Event) (json.RawMessage, bool, error) {
+func (a *answers) Shown(_ context.Context, installerID string, _ []string, _ eventbus.Event) (json.RawMessage, bool, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch answer := a.of[installerID]; answer {

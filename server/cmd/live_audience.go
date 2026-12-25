@@ -581,7 +581,7 @@ var grantFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	case "workspace":
 		return a.access.Require(ctx, p.ResourceID, permissions.Member) == nil
 	case "instance_area":
-		owner, err := a.access.IsInstanceOwner(ctx, actorID(ctx))
+		owner, err := a.access.OwnsInstance(ctx, actorID(ctx))
 		return err == nil && owner
 	case "machine":
 		return a.access.RequireMachine(ctx, p.ResourceID, permissions.MachinesWrite) == nil
@@ -591,7 +591,7 @@ var grantFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 
 // instanceOwnerFrame reaches the instance Owners alone.
 var instanceOwnerFrame = perPerson(func(ctx context.Context, a liveAudience, _ struct{}) bool {
-	owner, err := a.access.IsInstanceOwner(ctx, actorID(ctx))
+	owner, err := a.access.OwnsInstance(ctx, actorID(ctx))
 	return err == nil && owner
 })
 
@@ -685,7 +685,7 @@ var automationHostFrame = perPerson(func(ctx context.Context, a liveAudience, p 
 
 // onMachineNamed is the instance Owner for any name, known or not, and anyone else by the machine's rules.
 func onMachineNamed(ctx context.Context, a liveAudience, name string, action permissions.Action) bool {
-	owner, err := a.access.IsInstanceOwner(ctx, actorID(ctx))
+	owner, err := a.access.OwnsInstance(ctx, actorID(ctx))
 	if passes(ctx, err) && owner {
 		return true
 	}

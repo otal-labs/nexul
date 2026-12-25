@@ -106,7 +106,7 @@ func TestExpandScopes(t *testing.T) {
 	}
 }
 
-func TestScopeAllows(t *testing.T) {
+func TestRequireScope(t *testing.T) {
 	write := []Scope{ScopeTicketsWrite, ScopeTicketsRead, ScopeProjectsRead}
 	read := []Scope{ScopeTicketsRead}
 	empty := []Scope{}
@@ -134,10 +134,10 @@ func TestScopeAllows(t *testing.T) {
 		{"roles take roles:read", "GET", "/api/workspaces/ws1/roles", []Scope{Scope("roles:read")}, true},
 		{"roles are not workspaces:read", "GET", "/api/workspaces/ws1/roles/r1", []Scope{Scope("workspaces:read")}, false},
 		{"the member list takes members:read", "GET", "/api/workspaces/ws1/members", []Scope{Scope("workspaces:read")}, false},
-		{"roles under workspaces: write", "POST", "/api/workspaces/ws1/roles", []Scope{Scope("workspaces:write")}, true},
-		{"roles under workspaces: delete", "DELETE", "/api/workspaces/ws1/roles/r1", []Scope{Scope("workspaces:delete")}, true},
-		{"role clone under workspaces: write", "POST", "/api/workspaces/ws1/roles/r1/clone", []Scope{Scope("workspaces:write")}, true},
-		{"role clone is not a read", "POST", "/api/workspaces/ws1/roles/r1/clone", []Scope{Scope("workspaces:read")}, false},
+		{"a role is made with roles:write", "POST", "/api/workspaces/ws1/roles", []Scope{Scope("roles:write")}, true},
+		{"a role is deleted with roles:delete", "DELETE", "/api/workspaces/ws1/roles/r1", []Scope{Scope("roles:delete")}, true},
+		{"a role is cloned with roles:clone", "POST", "/api/workspaces/ws1/roles/r1/clone", []Scope{Scope("roles:clone")}, true},
+		{"workspaces:write makes, changes and clones no role", "POST", "/api/workspaces/ws1/roles", []Scope{Scope("workspaces:write"), Scope("workspaces:delete")}, false},
 
 		{"projects read with implied scope", "GET", "/api/projects", write, true},
 		{"projects read denied without scope", "GET", "/api/projects", read, false},
@@ -161,8 +161,13 @@ func TestScopeAllows(t *testing.T) {
 		{"a channel is deleted with channels:delete", "DELETE", "/api/chat/conversations/c1", []Scope{Scope("channels:delete")}, true},
 		{"channels:write does not delete one", "DELETE", "/api/chat/conversations/c1", []Scope{Scope("channels:write"), Scope("chat:delete")}, false},
 		{"a DM still takes chat:write", "POST", "/api/chat/dms", []Scope{Scope("chat:write")}, true},
+		{"a label with a slash in it is one label", "DELETE", "/api/tickets/t1/labels/a%2Fb", []Scope{ScopeTicketsWrite}, true},
+		{"an escaped letter hides no closed route", "POST", "/api/instance/%75pgrade", []Scope{Scope("instance:write")}, false},
+		{"an escaped letter hides no closed domain", "PATCH", "/api/%61uth/accounts/u1", []Scope{Scope("accounts:write")}, false},
+		{"restoring a backup is not instance:write", "POST", "/api/instance/backups/b1/restore", []Scope{Scope("instance:write")}, false},
+		{"a release takes tickets:write", "POST", "/api/releases", []Scope{ScopeTicketsWrite}, true},
 		{"a message is posted with channels:post", "POST", "/api/chat/conversations/c1/messages", []Scope{Scope("channels:post")}, true},
-		{"chat:write no longer posts one", "POST", "/api/chat/conversations/c1/messages", []Scope{Scope("chat:write")}, false},
+		{"chat:write gets as far as a message, for a DM; a channel takes channels:post", "POST", "/api/chat/conversations/c1/messages", []Scope{Scope("chat:write")}, true},
 		{"a conversation's bots are listed with botwebhook:read", "GET", "/api/conversations/c1/botwebhooks", []Scope{Scope("botwebhook:read")}, true},
 		{"botwebhook:read does not create a bot", "POST", "/api/conversations/c1/botwebhooks", []Scope{Scope("botwebhook:read")}, false},
 		{"a bot is created with botwebhook:write", "POST", "/api/conversations/c1/botwebhooks", []Scope{Scope("botwebhook:write")}, true},
@@ -182,8 +187,7 @@ func TestScopeAllows(t *testing.T) {
 		{"alias: agent denied with its own name", "POST", "/api/agent/conversations/1/interrupt", []Scope{Scope("agent:write")}, false},
 		{"alias: automation-secrets routes to automations", "GET", "/api/automation-secrets", []Scope{Scope("automations:read")}, true},
 		{"alias: automation-secrets denied with its own name", "GET", "/api/automation-secrets", []Scope{Scope("automation-secrets:read")}, false},
-		{"members under workspaces: write", "POST", "/api/workspaces/ws1/members", []Scope{Scope("workspaces:write")}, true},
-		{"roles:write opens no role route", "POST", "/api/workspaces/ws1/roles", []Scope{Scope("roles:write")}, false},
+		{"a member is added with members:write", "POST", "/api/workspaces/ws1/members", []Scope{Scope("members:write")}, true},
 
 		{"runner enrollment denylisted even with machines:write", "POST", "/api/runners/enrollments", []Scope{Scope("machines:write")}, false},
 		{"instance upgrade denylisted even with instance:write", "POST", "/api/instance/upgrade", []Scope{Scope("instance:write")}, false},
@@ -200,7 +204,7 @@ func TestScopeAllows(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := scopeAllows(tt.method, tt.path, tt.scopes)
+			got := requireScope(tt.method, tt.path, tt.scopes) == nil
 			assert.Equal(t, tt.want, got)
 		})
 	}
@@ -217,5 +221,5 @@ func TestCatalog_CoversEveryGrantableScopeOnce(t *testing.T) {
 		assert.NotEmpty(t, info.Action, "%q has no action", sc)
 		seen[sc] = true
 	}
-	assert.Len(t, seen, len(allScopes))
+	assert.Len(t, seen, len(allScopes)-len(opensNothing), "all of them but what opens nothing")
 }

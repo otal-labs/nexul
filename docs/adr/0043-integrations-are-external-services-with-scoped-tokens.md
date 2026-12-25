@@ -33,3 +33,6 @@ nothing is sent once the installer's account is disabled or removed.
 - **The delivery list** shows a payload to someone who may read its event, and only ids to anyone else with
   `integrations:read`.
 - **Subscribing takes a topic that exists**, and since ADR 0585 one the install's scopes cover.
+
+Amended 2026-12-25 by ADR 0599: a scope opens the routes whose use-case checks it, no longer the ones whose address begins
+with its domain. A token made before then keeps what it opened.

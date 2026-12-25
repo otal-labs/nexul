@@ -1954,7 +1954,9 @@ _Avoid_: Device token, FCM token (that is Expo's concern), notification key
 **Scoped token**:
 The credential an integration (`int_`) or an automation (`dat_`) acts with,
 minted with a chosen subset of permissions and revocable on its own. A scoped
-token granted `X:write` also receives `X:read` at mint.
+token granted `X:write` also receives `X:read` at mint. It does what its
+permissions name and no more: a route opens on the permission its use-case
+checks (ADR 0599). One made before that keeps what it opened then.
 
 **Audit log**:
 The instance's record of changes: one row per change made over the HTTP

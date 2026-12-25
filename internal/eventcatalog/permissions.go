@@ -1,9 +1,13 @@
 package eventcatalog
 
-import "github.com/otal-labs/nexul/internal/platform/permissions"
+import (
+	"slices"
+
+	"github.com/otal-labs/nexul/internal/platform/permissions"
+)
 
 // permissionTopics is which permission an integration must hold to hear each event (ADR 0585): the one a token
-// reads the same thing with over the API (integrations/gateway.go). Every published topic is in it once.
+// reads the same thing with over the API (permissions/routes.go). Every published topic is in it once.
 var permissionTopics = map[permissions.Action][]string{
 	permissions.TicketsRead: {
 		"due_date.reminder_due", "release.created", "release.deleted", "release.shipped", "release.updated",
@@ -112,7 +116,7 @@ var permissionTopics = map[permissions.Action][]string{
 		"computer.setup_unconfirmed", "computer.shell_job_changed", "computer.team_sessions_changed", "computer.tunnel_created",
 		"computer.tunnel_removed", "computer.tunnel_status_changed", "runner.facts_reported", "runner.personal_changed",
 	},
-	// Machines and runners have no read of their own: a token lists them with Deploy to (integrations/gateway.go).
+	// Machines and runners have no read of their own: a token lists them with Deploy to (permissions/routes.go).
 	permissions.MachinesDeploy: {
 		"machine.deleted", "machine.updated", "machine.metrics_sampled", "machine.threshold_crossed", "machine.threshold_recovered", "runner.connected", "runner.disconnected",
 		"runner.heartbeat", "runner.enrollments_changed",
@@ -130,6 +134,50 @@ var permissionTopics = map[permissions.Action][]string{
 		"instance.sso_changed", "instance.private_targets_changed", "instance.settings_changed", "instance.upgrade_changed", "instance.upgrade_requested",
 		"secret_manager.token_rejected",
 	},
+}
+
+// onWritten are the events of a run, a queue or a file, which sits on something people wrote. What hears one holds the read
+// of that too, so at least one of writtenReads beside the event's own permission (ADR 0599).
+var onWritten = []string{
+	"attachment.added", "attachment.deleted", "auto_play.breaker_reset", "auto_play.breaker_tripped", "pipeline.gate_waiting", "pipeline.run_updated",
+	"pipeline.sent_back", "play.attempts_changed", "play.case_changed", "play.queue_resumed", "play.queue_updated", "play.queued", "play.run_finished",
+	"play.run_resumed", "play.run_started", "play.run_steered", "play.run_waiting",
+}
+
+var writtenReads = []permissions.Action{permissions.TicketsRead, permissions.DocsRead, permissions.MemoriesRead, permissions.StacksRead, permissions.ChatRead}
+
+// Lacks is the permission scopes are missing to hear topic, "" when they cover it or the topic is not published.
+func Lacks(topic string, scopes []string) permissions.Action {
+	needs, published := takes[topic]
+	if !published {
+		return ""
+	}
+	if !slices.Contains(scopes, string(needs)) {
+		return needs
+	}
+	holds := func(a permissions.Action) bool { return slices.Contains(scopes, string(a)) }
+	if slices.Contains(onWritten, topic) && !slices.ContainsFunc(writtenReads, holds) {
+		return writtenReads[0]
+	}
+	return ""
+}
+
+var takes = Permissions()
+
+// HeldForEvents is what someone holding scopes is asked by as an event's subject is read: the event's own permission has
+// been checked, so only the reads of what people wrote are held to scopes.
+func HeldForEvents(scopes []string) []string {
+	out := []string{}
+	for _, a := range permissions.AllActions() {
+		if slices.Contains(scopes, string(a)) || !slices.Contains(written, a) {
+			out = append(out, string(a))
+		}
+	}
+	return out
+}
+
+var written = []permissions.Action{
+	permissions.TicketsRead, permissions.DocsRead, permissions.DocsThread, permissions.MemoriesRead, permissions.ChatRead, permissions.StacksLogs, permissions.ReposCode,
 }
 
 // Permissions is the permission an integration must hold to hear each topic.

@@ -27,8 +27,16 @@ type automationAudience struct {
 
 // Shown implements automations.EventAudience. An event a frame would carry in two versions, such as a doc comment with
 // and without the text it quotes, is delivered in the one its creator is shown.
-func (a automationAudience) Shown(ctx context.Context, creatorID string, ev automations.LogEvent) ([]byte, bool, error) {
-	return a.shownTo(identity.WithActor(ctx, identity.Actor{ID: creatorID}), ev)
+// What an automation or integration is sent follows its scopes too: the permission the event takes, and the reads of what
+// people wrote. One from before ADR 0599 is sent what its creator may read.
+func (a automationAudience) Shown(ctx context.Context, creatorID string, scopes []string, ev automations.LogEvent) ([]byte, bool, error) {
+	if slices.Contains(scopes, identity.ScopesAsBefore) {
+		return a.shownTo(identity.WithActor(ctx, identity.Actor{ID: creatorID}), ev)
+	}
+	if eventcatalog.Lacks(ev.Topic, scopes) != "" {
+		return nil, false, nil
+	}
+	return a.shownTo(identity.WithActor(ctx, identity.Actor{ID: creatorID, Scopes: eventcatalog.HeldForEvents(scopes)}), ev)
 }
 
 // shownTo is Shown for the person on ctx, held to whatever their token is held to.
@@ -66,11 +74,11 @@ func (a automationAudience) shown(ctx context.Context, ev automations.LogEvent) 
 type integrationAudience struct{ of automationAudience }
 
 // Shown implements integrations.Audience. A meeting shows only to the people in it, so its events leave with neither (ADR 0168).
-func (a integrationAudience) Shown(ctx context.Context, installerID string, ev eventbus.Event) (json.RawMessage, bool, error) {
+func (a integrationAudience) Shown(ctx context.Context, installerID string, scopes []string, ev eventbus.Event) (json.RawMessage, bool, error) {
 	if eventbus.MembersOnly(ev.Payload) || strings.HasPrefix(ev.Topic, "meeting.") {
 		return nil, false, nil
 	}
-	return a.of.Shown(ctx, installerID, automations.LogEvent{Topic: ev.Topic, Payload: ev.Payload, Audience: ev.Audience})
+	return a.of.Shown(ctx, installerID, scopes, automations.LogEvent{Topic: ev.Topic, Payload: ev.Payload, Audience: ev.Audience})
 }
 
 func automationAudienceOf(svc *coreServices, store *storage.Store) automationAudience {
