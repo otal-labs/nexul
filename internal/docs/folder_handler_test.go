@@ -21,6 +21,9 @@ func TestDocsHandler_FolderRoundTrip(t *testing.T) {
 	require.Equal(t, http.StatusCreated, rec.Code)
 	doc := decodeDoc(t, rec)
 	assert.Equal(t, folder.ID, doc.FolderID, "a doc is created in the folder the request names")
+	rec = serve(t, h, http.MethodPost, "/api/docs/import", `{"project_id":"project-1","folder_id":"`+folder.ID+`","title":"EP02","body":"# EP02"}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Equal(t, folder.ID, decodeDoc(t, rec).FolderID, "and so is an imported one")
 
 	rec = serve(t, h, http.MethodGet, "/api/docs/folders?project_id=project-1", "")
 	require.Equal(t, http.StatusOK, rec.Code)
