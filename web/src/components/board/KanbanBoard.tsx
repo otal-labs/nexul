@@ -113,13 +113,15 @@ export const KanbanBoard = ({
   }, [onGutter]);
   const dropAnimation = useMemo(() => dropAnimationFor(), []);
 
-  const allTickets = swimlanes.flatMap((lane) => lane.tickets);
+  // A drop still being saved counts as made, so a card picked up meanwhile is moved on the board as it is seen.
+  const board = settled ?? swimlanes;
+  const allTickets = board.flatMap((lane) => lane.tickets);
   const findTicket = (ticketId: string) => allTickets.find((t) => t.id === ticketId);
 
-  // Purely cosmetic; the real move resolves from the untouched `swimlanes` prop in handleDragEnd below.
+  // Purely cosmetic; the real move resolves from the untouched `board` in handleDragEnd below.
   const displaySwimlanes = useMemo(
-    () => (activeTicket ? applyDragPreview(swimlanes, activeTicket.id, overCell) : swimlanes),
-    [swimlanes, activeTicket, overCell],
+    () => (activeTicket ? applyDragPreview(board, activeTicket.id, overCell) : board),
+    [board, activeTicket, overCell],
   );
 
   // A column drag has no ticket, so the overlay stays empty and dnd-kit moves the column in place.
@@ -128,7 +130,6 @@ export const KanbanBoard = ({
     setActiveTicket(findTicket(String(event.active.id)) ?? null);
     setOverCell(null);
     lastOverDelta.current = null;
-    setSettled(null);
     setSettledColumns(null);
   };
 
@@ -189,14 +190,15 @@ export const KanbanBoard = ({
     if (actions.length === 0) return;
     const kindOf = (statusId: string) => columns.find((column) => column.id === statusId)?.kind;
     landsInDone(kindOf(cell.status) === "done" && kindOf(active.status) !== "done");
-    setSettled(applyDropResult(swimlanes, active.id, actions));
-    void Promise.resolve(onDrop(actions)).finally(() => setSettled(null));
+    const dropped = applyDropResult(board, active.id, actions);
+    setSettled(dropped);
+    // A later drop's preview holds this one too, so it stays until its own save lands.
+    void Promise.resolve(onDrop(actions)).finally(() => setSettled((now) => (now === dropped ? null : now)));
   };
 
-  const shownSwimlanes = settled ?? displaySwimlanes;
   const shownColumns = settledColumns ?? columns;
   const doneOpen = useBoardStore((s) => s.doneOpen);
-  const counts = countByStatus(shownSwimlanes);
+  const counts = countByStatus(displaySwimlanes);
 
   return (
     <BoardCardProvider projectId={projectId}>
@@ -230,7 +232,7 @@ export const KanbanBoard = ({
             <div className="relative mx-auto min-h-full w-full" style={{ minWidth: boardGridMinWidth(shownColumns, doneOpen) }}>
               <div className="relative space-y-3">
                 <BoardStageHeader columns={shownColumns} counts={counts} onAddTicket={onAddTicket} overflowing={overflowing} />
-                {shownSwimlanes.map((lane) => (
+                {displaySwimlanes.map((lane) => (
                   <SwimlaneSection key={lane.key} lane={lane} columns={shownColumns} overflowing={overflowing} />
                 ))}
                 {empty}
