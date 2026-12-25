@@ -59,7 +59,7 @@ func anothers(all []ownedContainer, slug string) error {
 	if i < 0 {
 		return nil
 	}
-	return fmt.Errorf("the container %s on this machine is the stack %s's by its label, so it was left alone; try again once that stack's deploy is over; if the container stays, deploy that stack again, which removes it", slug, all[i].owner)
+	return fmt.Errorf("the container %[1]s on this machine is the stack %[2]s's by its label, so it was left alone; try again once that stack's deploy is over; if the container stays, deploy that stack again, which removes it; one that somebody renamed stays, and docker rm -f %[1]s removes it", slug, all[i].owner)
 }
 
 func sayLeftAlone(logs *logStream, others []string) {

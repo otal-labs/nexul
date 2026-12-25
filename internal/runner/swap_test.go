@@ -432,6 +432,7 @@ func TestShellExecutor_Deploy_AContainerOfItsNameIsReplacedUnlessItSaysItIsAnoth
 				if tt.status == DeployStatusFailed {
 					assert.Empty(t, docker.order("docker rename", "docker stop", "docker run"), "nothing of the other stack is touched")
 					assert.Contains(t, rec.last().Error, "is the stack api's by its label")
+					assert.Contains(t, rec.last().Error, "docker rm -f api-next", "the way out when somebody renamed it")
 				}
 			})
 		}
