@@ -681,15 +681,17 @@ func (r *TicketsRepo) SetNeighbours(ctx context.Context, id string, next tickets
 		if len(below) == 0 || below[0].Position > position {
 			return position, nil
 		}
-		ids := make([]string, len(below))
-		for i, o := range below {
-			ids[i] = o.ID
+		by := position + 1 - below[0].Position
+		ids := []string{below[0].ID}
+		// Only the cards up to the next gap make room: each one moved is indexed for search again.
+		for i := 1; i < len(below) && below[i].Position <= below[i-1].Position+by; i++ {
+			ids = append(ids, below[i].ID)
 		}
 		list, err := json.Marshal(ids)
 		if err != nil {
 			return 0, err
 		}
-		return position, q.ShiftTickets(ctx, sqlcgen.ShiftTicketsParams{By: position + 1 - below[0].Position, Ids: string(list)})
+		return position, q.ShiftTickets(ctx, sqlcgen.ShiftTicketsParams{By: by, Ids: string(list)})
 	})
 }
 

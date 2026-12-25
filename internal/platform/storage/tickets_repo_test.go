@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -504,6 +505,37 @@ func TestTicketsRepo_SetNeighbours_KeepsBothOfTwoDrags(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+// A drop once moved every card below it, thousands in a long column, and held up every other write while they were indexed.
+func TestTicketsRepo_SetNeighbours_MovesOnlyTheCardsUpToTheNextGap(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	const cards = 40
+	card := func(i int) string { return fmt.Sprintf("t-%02d", i) }
+	for i := range cards {
+		require.NoError(t, s.Tickets.Create(t.Context(), newTestTicket(card(i), "")))
+	}
+	_, err := s.db.Exec(`UPDATE tickets SET position = CASE WHEN position > 12 THEN position + 1 ELSE position END`)
+	require.NoError(t, err)
+	order := func() (ids, places []string) {
+		rows, err := s.db.Query(`SELECT id, id || '@' || position FROM tickets ORDER BY position, id`)
+		require.NoError(t, err)
+		defer func() { require.NoError(t, rows.Close()) }()
+		for rows.Next() {
+			var id, place string
+			require.NoError(t, rows.Scan(&id, &place))
+			ids, places = append(ids, id), append(places, place)
+		}
+		require.NoError(t, rows.Err())
+		return ids, places
+	}
+	ids, before := order()
+	require.NoError(t, s.Tickets.SetNeighbours(t.Context(), card(39), tickets.Neighbours{After: card(9), Before: card(10)}, time.Now(), positionMoved(card(39))))
+	moved, after := order()
+	assert.Equal(t, slices.Insert(slices.Clone(ids[:cards-1]), 10, card(39)), moved)
+	kept := slices.DeleteFunc(slices.Clone(after), func(place string) bool { return !slices.Contains(before, place) })
+	assert.Len(t, kept, cards-4, "the dragged card and the three between its slot and the gap")
 }
 
 // TestTicketsRepo_Create_FromAMessage_IsOneWriteWithItsLink: a second ticket from the message, or one from a deleted
