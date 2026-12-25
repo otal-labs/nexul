@@ -172,6 +172,11 @@ export const useCollabSession = (
     // Deferred a tick so a StrictMode-discarded instance never opens a real socket.
     const connectTimer = setTimeout(() => provider.connect(), 0);
     const stopWatching = onNetworkChange(() => provider.reopen());
+    // A closed tab unmounts nothing, so the seconds since the last commit are saved as the page goes out of sight.
+    const saveWhenHidden = () => {
+      if (document.visibilityState === "hidden") provider.flushCommit();
+    };
+    document.addEventListener("visibilitychange", saveWhenHidden);
     setSession({ doc, provider, user });
 
     const refresh = () => {
@@ -185,6 +190,7 @@ export const useCollabSession = (
     return () => {
       clearTimeout(connectTimer);
       stopWatching();
+      document.removeEventListener("visibilitychange", saveWhenHidden);
       provider.awareness.off("change", refresh);
       // Flushes what the 5s commit loop missed — the editor unmounts before cleanup, so refs carry the latest state.
       provider.flushCommit();
