@@ -138,12 +138,18 @@ describe("ConnectorsSection", () => {
   });
 
   it("shows who connected a configured connector and its Disconnect button", async () => {
-    serve({
-      data: [connectorEntry({ status: { configured: true, connected_by: "u1" } })],
+    const connectors = { data: [connectorEntry({ status: { configured: true, connected_by: "u1" } })] };
+    const elsewhere = { data: { people: [{ id: "u1", login: "alice", name: "Alice" }] } };
+    mocks.get.mockImplementation(async (url: string) => {
+      if (url === "/api/auth/me") return { data: { ...owner, instance_permissions: [...owner.instance_permissions, "accounts:read"] } };
+      if (url.endsWith("/people")) return { data: { people: [] } };
+      return url === "/api/team" ? elsewhere : connectors;
     });
+    useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
     renderSection();
 
-    expect(await screen.findByText(/^Connected by /)).toBeInTheDocument();
+    // A colleague of another workspace: this one's people don't list them, and once made them a former member.
+    expect(await screen.findByText(/^Connected by Alice/)).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /^disconnect$/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^connect$/i })).not.toBeInTheDocument();
   });
