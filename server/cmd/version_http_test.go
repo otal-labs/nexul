@@ -45,7 +45,8 @@ func (f fakeUpgradeDispatch) Queue() []runner.QueuedJob      { return nil }
 func (f fakeUpgradeDispatch) Discover(context.Context, string, time.Duration) (runner.DiscoverReport, error) {
 	return runner.DiscoverReport{}, nil
 }
-func (f fakeUpgradeDispatch) Uninstall(context.Context, string) {}
+func (f fakeUpgradeDispatch) Uninstall(context.Context, string)     {}
+func (f fakeUpgradeDispatch) MachineRenamed(string, string, string) {}
 
 // memUpgradeRepo is an in-memory runner.UpgradeRepo for the HTTP handler tests.
 type memUpgradeRepo struct {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"sync"
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -27,6 +28,8 @@ type Dispatch interface {
 	Discover(ctx context.Context, machine string, timeout time.Duration) (DiscoverReport, error)
 	// Uninstall tells a connected runner to remove itself and drops its connection; a no-op when it is offline.
 	Uninstall(ctx context.Context, runnerID string)
+	// MachineRenamed has the connected runners and the waiting deploys of machine id follow its new name.
+	MachineRenamed(id, from, to string)
 }
 
 // RunnerStatus pairs a live connection with its running job.
@@ -64,6 +67,7 @@ type Service struct {
 	live     Dispatch
 	install  InstallConfig
 	machines MachineRepo
+	renames  sync.Mutex
 	managed  ManagedLookup
 	tunnels  TunnelDescriber
 	upgrades UpgradeRepo
@@ -504,8 +508,19 @@ func (s *Service) UpdateMachine(ctx context.Context, id string, p MachinePatch) 
 	if err := s.requireMachine(ctx, id, permissions.MachinesWrite); err != nil {
 		return nil, err
 	}
+	// One at a time, so the live side hears of renames in the order they were stored.
+	s.renames.Lock()
+	defer s.renames.Unlock()
+	before, err := s.machines.Get(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("update machine %s: %w", id, err)
+	}
+	from := before.Name
 	if err := s.machines.Update(ctx, id, p, machineUpdated(id)); err != nil {
 		return nil, fmt.Errorf("update machine %s: %w", id, err)
+	}
+	if p.Name != "" && p.Name != from {
+		s.live.MachineRenamed(id, from, p.Name)
 	}
 	return s.machines.Get(ctx, id)
 }

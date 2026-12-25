@@ -693,7 +693,7 @@ func (h *Handler) builderOn(job DeployRequestedEvent) (*runnerConn, error) {
 	defer h.mu.Unlock()
 	why := errors.New("no runner on it is connected")
 	for _, c := range h.conns {
-		if c.personal || c.machine != job.BuildOn {
+		if c.personal || c.on() != job.BuildOn {
 			continue
 		}
 		if !takesBuildOn(c.version) {

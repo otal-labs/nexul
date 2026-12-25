@@ -28,6 +28,8 @@ func (f *fakeDispatch) Uninstall(_ context.Context, runnerID string) {
 	f.uninstalled = append(f.uninstalled, runnerID)
 }
 
+func (f *fakeDispatch) MachineRenamed(string, string, string) {}
+
 func (f *fakeDispatch) Runners() []RunnerStatus { return f.runners }
 func (f *fakeDispatch) Queue() []QueuedJob      { return f.queue }
 func (f *fakeDispatch) Discover(ctx context.Context, machine string, timeout time.Duration) (DiscoverReport, error) {
