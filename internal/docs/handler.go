@@ -110,7 +110,7 @@ func (h *Handler) importDoc(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	d, err := h.svc.ImportMarkdown(r.Context(), req.ProjectID, req.Title, req.Body)
+	d, err := h.svc.ImportMarkdown(r.Context(), req.ProjectID, req.FolderID, req.Title, req.Body)
 	httpx.Reply(w, http.StatusCreated, d, err)
 }
 
