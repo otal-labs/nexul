@@ -167,7 +167,8 @@ func wordBefore(s string, i int) bool { return i > 0 && isWordByte(s[i-1]) }
 
 func wordAt(s string, i int) bool { return i < len(s) && isWordByte(s[i]) }
 
-// isWordByte counts any non-ASCII byte as a word character, so a boundary is only ever punctuation or space.
+// isWordByte counts no byte outside ASCII: a key or a link holds none, and people type them beside curly quotes, long
+// dashes and words of languages that put no space between.
 func isWordByte(b byte) bool {
-	return b == '_' || b == '-' || b >= 0x80 || ('0' <= b && b <= '9') || ('a' <= b && b <= 'z') || ('A' <= b && b <= 'Z')
+	return b == '_' || b == '-' || ('0' <= b && b <= '9') || ('a' <= b && b <= 'z') || ('A' <= b && b <= 'Z')
 }
