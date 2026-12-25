@@ -248,3 +248,23 @@ func TestAutomationDryRun_AnAgentReadsAStrangersTitleFenced(t *testing.T) {
 		requireFenced(t, body, where)
 	}
 }
+
+// After a restore without the old auth secret one secret can't be opened. What names it, and what shows its automation, is
+// where it is found and replaced, so all of that still answers.
+func TestAutomations_ALostSecret_IsNamedOnEveryReadOfItsAutomation(t *testing.T) {
+	t.Parallel()
+	d := newDryRunCast(t)
+	require.NoError(t, d.svc.automationSecretsSvc.Set(as("u-carol"), "u-carol", "workspace-default", "DB_PASSWORD", "op://Acme/db/password"))
+	sealed, err := crypto.Encrypt(crypto.DeriveKey("the old auth secret"), []byte("hunter2-and-more"))
+	require.NoError(t, err)
+	_, err = d.db.Exec(`UPDATE automation_secrets SET value = ? WHERE name = 'API_KEY'`, sealed)
+	require.NoError(t, err)
+
+	rec := callAPI(t, d.h, http.MethodGet, "/api/automations/"+d.automation, d.everyBits, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.True(t, decodeBody[automations.Automation](t, rec).PoolHasReferences, "the secrets that open are still read")
+	assert.Equal(t, []any{"API_KEY"}, toolJSON(t, d.h, d.everyBits, "automation_list", `{"id":"`+d.automation+`"}`)["lost_secret_names"])
+
+	d.press(t, d.everyBits, `{"event_id":"`+d.storeEvent+`","version_id":"`+d.version+`"}`)
+	assert.ElementsMatch(t, []string{"API_KEY", "DB_PASSWORD"}, d.fetch(t).SecretNames, "a dry run is handed names only, so it needs no value")
+}

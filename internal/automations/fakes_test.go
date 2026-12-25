@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/secretref"
 )
 
 // testLogger discards output so tests don't spam stderr with expected
@@ -348,7 +349,8 @@ func (f *fakeSecretsRepo) List(_ context.Context, workspaceID string) ([]SecretM
 		if !ok {
 			continue
 		}
-		out = append(out, SecretMeta{Name: name, CreatedAt: row.createdAt, UpdatedAt: row.updatedAt})
+		kind, _ := secretref.Parse(row.value)
+		out = append(out, SecretMeta{Name: name, CreatedAt: row.createdAt, UpdatedAt: row.updatedAt, Reference: kind == secretref.Reference})
 	}
 	return out, nil
 }

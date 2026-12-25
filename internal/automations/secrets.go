@@ -26,6 +26,8 @@ type SecretMeta struct {
 	// Lost is one sealed under another auth secret, as after a restore without the old one: until it is set again or
 	// deleted, no automation of its workspace is handed any.
 	Lost bool `json:"lost,omitempty"`
+	// Reference is a value that names a secret in a secrets manager; one that is lost is none, as far as anyone can tell.
+	Reference bool `json:"-"`
 }
 
 // SecretsRepo is the consumer-side persistence contract for the secrets pool, encrypted at rest (platform/crypto).
@@ -93,11 +95,7 @@ func (s *SecretsService) List(ctx context.Context, actorID, workspaceID string) 
 	if err := s.require(ctx, actorID, workspaceID, permissions.AutomationsRead); err != nil {
 		return nil, err
 	}
-	list, err := s.repo.List(ctx, workspaceID)
-	if err != nil {
-		return nil, fmt.Errorf("list secrets: %w", err)
-	}
-	return list, nil
+	return s.Pool(ctx, workspaceID)
 }
 
 // AllSecrets returns workspaceID's secrets decrypted as name->value; ungated, an internal call the dial-in host makes.
@@ -107,6 +105,20 @@ func (s *SecretsService) AllSecrets(ctx context.Context, workspaceID string) (ma
 		return nil, fmt.Errorf("load secrets: %w", err)
 	}
 	return all, nil
+}
+
+// Pool is List for the server's own reads of an automation, whose callers are checked there.
+func (s *SecretsService) Pool(ctx context.Context, workspaceID string) ([]SecretMeta, error) {
+	list, err := s.repo.List(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list secrets: %w", err)
+	}
+	return list, nil
+}
+
+// SecretPool says what secrets a workspace has without their values, lost ones too.
+type SecretPool interface {
+	Pool(ctx context.Context, workspaceID string) ([]SecretMeta, error)
 }
 
 // SecretsProvider is the narrow consumer seam the dial-in layer uses to

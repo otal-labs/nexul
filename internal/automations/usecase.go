@@ -16,7 +16,6 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/redact"
-	"github.com/otal-labs/nexul/internal/platform/secretref"
 	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
@@ -35,7 +34,7 @@ type Service struct {
 	// hosts checks host-scoped tokens and backs placement; nil until SetHosts wires it.
 	hosts *HostsService
 	// pool is the workspace's secrets, read only to say whether it holds references; nil until SetSecrets wires it.
-	pool SecretsProvider
+	pool SecretPool
 	// dryRuns holds the tokens of the dry runs going on; nil until NewDryRunService wires it.
 	dryRuns *dryRunJobs
 	// changing has changes to one automation made one after the other: each saves it whole, its token included.
@@ -58,7 +57,7 @@ func (s *Service) SetHosts(h *HostsService) {
 }
 
 // SetSecrets wires the workspace secrets pool, so a read can say whether it holds references.
-func (s *Service) SetSecrets(p SecretsProvider) {
+func (s *Service) SetSecrets(p SecretPool) {
 	s.pool = p
 }
 
@@ -235,16 +234,11 @@ func (s *Service) withPoolReferences(ctx context.Context, a *Automation) error {
 	if s.pool == nil {
 		return nil
 	}
-	pool, err := s.pool.AllSecrets(ctx, a.WorkspaceID)
+	pool, err := s.pool.Pool(ctx, a.WorkspaceID)
 	if err != nil {
 		return fmt.Errorf("read workspace secrets: %w", err)
 	}
-	for _, value := range pool {
-		if kind, _ := secretref.Parse(value); kind == secretref.Reference {
-			a.PoolHasReferences = true
-			return nil
-		}
-	}
+	a.PoolHasReferences = slices.ContainsFunc(pool, func(m SecretMeta) bool { return m.Reference })
 	return nil
 }
 
