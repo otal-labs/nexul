@@ -84,7 +84,7 @@ func (f *fakePasskeyStore) UpdatePasskeyUse(_ context.Context, id string, creden
 	return nil
 }
 
-func (f *fakePasskeyStore) RenamePasskey(_ context.Context, userID, id, name string) error {
+func (f *fakePasskeyStore) RenamePasskey(_ context.Context, userID, id, name string, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	p, ok := f.byID[id]

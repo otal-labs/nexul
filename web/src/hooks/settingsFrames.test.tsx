@@ -2,15 +2,21 @@ import type { QueryKey } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
 import { automationHostFollower } from "@/hooks/AutomationHostHooks";
+import { bookingFollower } from "@/hooks/BookingHooks";
 import { ciReportFollower } from "@/hooks/CIReportHooks";
+import { computerSetupFollower } from "@/hooks/ComputerSetupHooks";
 import { connectorFollower } from "@/hooks/ConnectorsHooks";
 import { docsMirrorFollower } from "@/hooks/DocsMirrorHooks";
 import { integrationFollower } from "@/hooks/IntegrationHooks";
 import { issueSyncFollower } from "@/hooks/IssueSyncHooks";
 import { labelFollower } from "@/hooks/LabelHooks";
 import { machineFollower } from "@/hooks/MachineHooks";
+import { pairingFollower } from "@/hooks/PairingHooks";
+import { projectLinkFollower } from "@/hooks/PairingProjectHooks";
+import { passkeyFollower } from "@/hooks/PasskeyHooks";
 import { reviewFollower } from "@/hooks/ReviewHooks";
 import { runnerFollower } from "@/hooks/RunnerHooks";
+import { stackFollower } from "@/hooks/StackHooks";
 import type { LiveFollower } from "@/lib/live";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 
@@ -84,10 +90,29 @@ describe("settings somebody else changed", () => {
       "another connector connected",
       { topic: "connector.changed", follower: connectorFollower, payload: { connector_id: "cloudflare" }, held: connections, stale: [["connectors"], ["connector-app-config", "cloudflare"]] },
     ],
+    [
+      "the person's own computer order, defaults or project link",
+      {
+        topic: "computer.placement_changed",
+        follower: { "computer.placement_changed": (p: never, live) => Promise.all([pairingFollower, projectLinkFollower, computerSetupFollower].map((f) => f["computer.placement_changed"]?.(p, live))) },
+        payload: { user_id: "u-1" },
+        held: [[["getPairingDefaults"], {}], [["getProjectLinks"], []], [["getComputerSetup", "c-1"], {}], [["getLiveSessions"], []]],
+        stale: [["getPairingDefaults"], ["getProjectLinks"], ["getComputerSetup", "c-1"]],
+      },
+    ],
+    ["the person's booking page", { topic: "calendar.booking_page_changed", follower: bookingFollower, payload: { user_id: "u-1" }, held: [[["getMyBookingPage"], {}]], stale: [["getMyBookingPage"]] }],
+    ["a passkey's new name", { topic: "passkey.renamed", follower: passkeyFollower, payload: { user_id: "u-1" }, held: [[["getPasskeys"], {}]], stale: [["getPasskeys"]] }],
     ["a note, which is no review", { topic: "ticket.evidence_changed", follower: reviewFollower, payload: { ticket_id: "t-1", cause: "note" }, held: [[["getReviewsByTicket", "t-1"], []]], stale: [] }],
   ])("rereads only what shows %s", async (_name, { topic, follower, payload, held, stale }) => {
     const client = seeded(held as [unknown[], unknown][]);
     await followFrame(follower, topic, payload, client);
     expect(held.map(([key]) => key).filter((key) => isStale(client, key as unknown[]))).toEqual(stale);
+  });
+
+  it("flips the watch switch of the stack the frame names without a request", async () => {
+    const client = seeded([[["getStack", "s-1"], { watching: true }], [["getStack", "s-2"], { watching: true }]]);
+    await followFrame(stackFollower, "stack.watching_changed", { stack_id: "s-1", watching: false }, client);
+    expect([client.getQueryData(["getStack", "s-1"]), client.getQueryData(["getStack", "s-2"])]).toEqual([{ watching: false }, { watching: true }]);
+    expect(isStale(client, ["getStack", "s-1"])).toBe(false);
   });
 });

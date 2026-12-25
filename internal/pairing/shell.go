@@ -193,6 +193,7 @@ func (s *Service) SetShellEnabled(ctx context.Context, userID, computerID string
 	if err := s.repo.SetComputerShell(ctx, userID, c.ID, enabled, s.now().UTC()); err != nil {
 		return nil, err
 	}
+	s.placementChanged(ctx, userID)
 	c.ShellEnabled = enabled
 	c.BearerToken = ""
 	if !enabled {

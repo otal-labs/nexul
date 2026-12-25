@@ -1106,6 +1106,7 @@ func (s *Service) SaveSetupChoices(ctx context.Context, userID, computerID strin
 	if err := s.repo.SaveSetupChoices(ctx, userID, computer.ID, choices); err != nil {
 		return Setup{}, fmt.Errorf("save setup choices for %s: %w", computer.ID, err)
 	}
+	s.placementChanged(ctx, userID)
 	return s.GetSetup(ctx, userID, computer.ID)
 }
 

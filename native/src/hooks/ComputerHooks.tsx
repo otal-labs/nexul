@@ -11,7 +11,7 @@ export const getComputersKey = "getComputers";
 const computersQuery = defineQuery({
   key: getComputersKey,
   fetch: async () => (await api.get<{ computers: Computer[] }>("/api/pairing/computers")).computers,
-  refreshes: { "computer.paired": "all", "computer.facts_changed": "all", "computer.presence_changed": "all", "runner.connected": "all", "runner.disconnected": "all" },
+  refreshes: { "computer.paired": "all", "computer.placement_changed": "all", "computer.facts_changed": "all", "computer.presence_changed": "all", "runner.connected": "all", "runner.disconnected": "all" },
 });
 
 // The viewer's run order: their own computers and the shared ones they added.

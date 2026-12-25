@@ -15,15 +15,18 @@ const (
 	TopicProfileUpdated     = "account.profile_updated"
 	TopicTokenMinted        = "personal_access_token.minted"
 	TopicTokenRevoked       = "personal_access_token.revoked"
-	TopicSessionCreated     = "session.created"
-	TopicSessionRevoked     = "session.revoked"
-	TopicIdentityLinked     = "identity.linked"
-	TopicIdentityUnlinked   = "identity.unlinked"
-	TopicGitHubLinkChanged  = "github_link.changed"
-	TopicPasskeyAdded       = "passkey.added"
-	TopicPasskeyRemoved     = "passkey.removed"
-	TopicApprovalRequested  = "approval.requested"
-	TopicApprovalDecided    = "approval.decided"
+	// TopicTokenUpdated is a token asked to check first before other tools, or held to other projects.
+	TopicTokenUpdated      = "personal_access_token.updated"
+	TopicSessionCreated    = "session.created"
+	TopicSessionRevoked    = "session.revoked"
+	TopicIdentityLinked    = "identity.linked"
+	TopicIdentityUnlinked  = "identity.unlinked"
+	TopicGitHubLinkChanged = "github_link.changed"
+	TopicPasskeyAdded      = "passkey.added"
+	TopicPasskeyRemoved    = "passkey.removed"
+	TopicPasskeyRenamed    = "passkey.renamed"
+	TopicApprovalRequested = "approval.requested"
+	TopicApprovalDecided   = "approval.decided"
 
 	TopicAccessReviewSignedOff       = "access_review.signed_off"
 	TopicAccessReviewReminderChanged = "access_review.reminder_changed"
@@ -89,7 +92,7 @@ type IdentityChangedEvent struct {
 	Login    string   `json:"login"`
 }
 
-// PasskeyChangedEvent is the payload for both passkey topics; it never carries the credential or its public key.
+// PasskeyChangedEvent is the payload for every passkey topic; it never carries the credential or its public key.
 type PasskeyChangedEvent struct {
 	UserID    string `json:"user_id"`
 	PasskeyID string `json:"passkey_id"`
@@ -102,7 +105,7 @@ type AccountLifecycleEvent struct {
 	ActorID   string `json:"actor_id,omitempty"`
 }
 
-// TokenChangedEvent is the payload for both token topics; it never carries the token or its hash.
+// TokenChangedEvent is the payload for every token topic; it never carries the token or its hash.
 type TokenChangedEvent struct {
 	TokenID    string `json:"token_id"`
 	UserID     string `json:"user_id"`
@@ -134,6 +137,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicProfileUpdated, Payload: AccountLifecycleEvent{}},
 		{Name: TopicTokenMinted, Payload: TokenChangedEvent{}},
 		{Name: TopicTokenRevoked, Payload: TokenChangedEvent{}},
+		{Name: TopicTokenUpdated, Payload: TokenChangedEvent{}, Description: "The tools a token asks its owner before, or the projects it is held to, were changed; the event names neither."},
 		{Name: TopicSessionCreated, Payload: SessionChangedEvent{}},
 		{Name: TopicSessionRevoked, Payload: SessionChangedEvent{}},
 		{Name: TopicIdentityLinked, Payload: IdentityChangedEvent{}},
@@ -141,6 +145,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicGitHubLinkChanged, Payload: GitHubLinkEvent{}},
 		{Name: TopicPasskeyAdded, Payload: PasskeyChangedEvent{}},
 		{Name: TopicPasskeyRemoved, Payload: PasskeyChangedEvent{}},
+		{Name: TopicPasskeyRenamed, Payload: PasskeyChangedEvent{}, Description: "A person gave one of their passkeys another name."},
 		{Name: TopicApprovalRequested, Payload: ApprovalEvent{}},
 		{Name: TopicApprovalDecided, Payload: ApprovalEvent{}},
 		{Name: TopicAccessReviewSignedOff, Payload: AccessReviewSignedOffEvent{}, Description: "An Owner signed off an access review."},

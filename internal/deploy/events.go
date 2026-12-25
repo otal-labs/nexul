@@ -68,6 +68,8 @@ const (
 	TopicChecksResumed = "instance.checks_resumed"
 	// TopicChecksChanged is a stack's checks added, changed or removed, or one's status flipping; only open pages follow it.
 	TopicChecksChanged = "stack.checks_changed"
+	// TopicWatchingChanged is a person turning their own notices for a stack on or off.
+	TopicWatchingChanged = "stack.watching_changed"
 	// TopicWaitingPushChanged is a push that began to wait on a stack, took an older one's place, or waits no longer.
 	TopicWaitingPushChanged = "stack.waiting_push_changed"
 	// TopicRunbooksChanged is a doc linked to or unlinked from a stack as a runbook, or a linked one archived, trashed,
@@ -109,6 +111,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicDeployCancelRequested, Payload: DeployCancelRequestedEvent{}},
 		{Name: TopicDeployRetried, Payload: DeployRetriedEvent{}},
 		{Name: TopicDeployUpdated, Payload: DeployUpdatedEvent{}},
+		{Name: TopicWatchingChanged, Payload: WatchingChangedEvent{}, Description: "A person turned their own notices for a stack on or off."},
 		{Name: TopicStackCreated, Payload: StackEvent{}},
 		{Name: TopicStackUpdated, Payload: StackEvent{}},
 		{Name: TopicStackDeleted, Payload: StackDeletedEvent{}},
@@ -154,6 +157,13 @@ func Topics() []eventbus.Topic {
 		{Name: TopicRuleFailing, Payload: RuleFailingEvent{}},
 		{Name: TopicCampaignChanged, Payload: CampaignChangedEvent{}},
 	}
+}
+
+// WatchingChangedEvent is the stack.watching_changed payload.
+type WatchingChangedEvent struct {
+	UserID   string `json:"user_id" jsonschema:"The person whose notices these are."`
+	StackID  string `json:"stack_id"`
+	Watching bool   `json:"watching" jsonschema:"Whether they get the stack's notices now."`
 }
 
 // DeployUpdatedEvent is the deploy.updated payload: the record's status or its log changed.

@@ -3,10 +3,13 @@ package main
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/auth"
+	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/integrations"
@@ -25,7 +28,7 @@ func TestSettingsEvents_EachWriteLeavesOneFrame(t *testing.T) {
 	address, mentions, off := "alice@example.com", email.Level("mentions"), email.Level("off")
 
 	own := func(user string) identity.OwnDevice { return identitytest.OwnDevice(signedIn(user)) }
-	var install string
+	var install, token string
 
 	tests := []struct {
 		name, topic string
@@ -92,6 +95,28 @@ func TestSettingsEvents_EachWriteLeavesOneFrame(t *testing.T) {
 			_, err := f.svc.connectorsSvc.RemovePrivateKey(signedIn(uOwner), uOwner, "github")
 			return err
 		}, map[string]any{"connector_id": "github"}},
+		{"a passkey is renamed", "passkey.renamed", func() error {
+			require.NoError(t, f.store.Passkeys.InsertPasskey(t.Context(), &auth.Passkey{ID: "pk-1", UserID: uWriter, Name: "Laptop", CreatedAt: time.Now()}))
+			return f.svc.authSvc.RenamePasskey(as(uWriter), uWriter, "pk-1", "Work laptop")
+		}, map[string]any{"user_id": uWriter, "name": "Work laptop"}},
+		{"a token asks before a tool", "personal_access_token.updated", func() error {
+			_, pat, err := f.svc.authSvc.MintPAT(as(uWriter), uWriter, "Editor")
+			require.NoError(t, err)
+			token = pat.ID
+			return f.svc.authSvc.SetAskTools(own(uWriter), uWriter, token, nil)
+		}, map[string]any{"user_id": uWriter, "name": "Editor"}},
+		{"a token is held to a project", "personal_access_token.updated", func() error {
+			return f.svc.authSvc.SetProjects(own(uWriter), uWriter, token, []string{pGeneral})
+		}, map[string]any{"user_id": uWriter, "project_ids": nil}},
+		{"a booking page is saved", "calendar.booking_page_changed", func() error {
+			link := "https://meet.example.com/alice"
+			_, err := f.svc.calendarSvc.UpdateBookingPage(as(uWriter), calendar.BookingPatch{Link: &link})
+			return err
+		}, map[string]any{"user_id": uWriter, "link": nil}},
+		{"a stack's notices are turned off", "stack.watching_changed", func() error {
+			_, err := f.svc.deploySvc.SetWatching(as(uReader), f.stack, false)
+			return err
+		}, map[string]any{"user_id": uReader, "stack_id": f.stack, "watching": false}},
 		{"play traces are switched", "instance.play_traces_changed", func() error {
 			_, err := f.svc.traceSvc.SetEnabled(as(uSteward), false)
 			return err

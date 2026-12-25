@@ -7,7 +7,9 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -16,7 +18,7 @@ type StackWatchRepo interface {
 	Unwatching(ctx context.Context, stackID, userID string) (bool, error)
 	ListUnwatcherIDs(ctx context.Context, stackID string) ([]string, error)
 	// SetWatching starts watching by deleting the caller's opt-out and stops it by writing one.
-	SetWatching(ctx context.Context, stackID, userID string, watching bool, at time.Time) error
+	SetWatching(ctx context.Context, stackID, userID string, watching bool, at time.Time, evts ...eventbus.OutboxEvent) error
 }
 
 // SetStackWatchRepo wires opt-out storage; unset, every viewer reads as watching and cannot change it.
@@ -56,7 +58,8 @@ func (s *Service) SetWatching(ctx context.Context, stackID string, watching bool
 	if _, err := s.loadStack(ctx, stackID, permissions.StacksRead); err != nil {
 		return false, fmt.Errorf("get stack %s: %w", stackID, err)
 	}
-	if err := s.watchers.SetWatching(ctx, stackID, userID, watching, s.now().UTC()); err != nil {
+	changed := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicWatchingChanged, Payload: WatchingChangedEvent{UserID: userID, StackID: stackID, Watching: watching}}
+	if err := s.watchers.SetWatching(ctx, stackID, userID, watching, s.now().UTC(), changed); err != nil {
 		return false, fmt.Errorf("set watching on stack %s: %w", stackID, err)
 	}
 	return watching, nil

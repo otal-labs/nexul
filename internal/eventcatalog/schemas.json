@@ -1840,6 +1840,20 @@
       "name"
     ]
   },
+  "calendar.booking_page_changed": {
+    "type": "object",
+    "properties": {
+      "user_id": {
+        "type": "string",
+        "description": "The person whose page changed."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A person saved the page visitors book a call with them on.",
+    "required": [
+      "user_id"
+    ]
+  },
   "calendar.feed_changed": {
     "type": "object",
     "properties": {
@@ -9787,6 +9801,27 @@
       "name"
     ]
   },
+  "passkey.renamed": {
+    "type": "object",
+    "properties": {
+      "user_id": {
+        "type": "string"
+      },
+      "passkey_id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A person gave one of their passkeys another name.",
+    "required": [
+      "user_id",
+      "passkey_id",
+      "name"
+    ]
+  },
   "personal_access_token.minted": {
     "type": "object",
     "properties": {
@@ -9849,6 +9884,41 @@
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "token_id",
+      "user_id",
+      "name"
+    ]
+  },
+  "personal_access_token.updated": {
+    "type": "object",
+    "properties": {
+      "token_id": {
+        "type": "string"
+      },
+      "user_id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "computer_id": {
+        "type": "string"
+      },
+      "toolset": {
+        "type": "string",
+        "enum": [
+          "full",
+          "read_only",
+          "tickets_docs"
+        ]
+      },
+      "writes_memories": {
+        "type": "boolean"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "The tools a token asks its owner before, or the projects it is held to, were changed; the event names neither.",
     "required": [
       "token_id",
       "user_id",
@@ -14892,6 +14962,29 @@
       "stack_name",
       "base_stack_id",
       "branch"
+    ]
+  },
+  "stack.watching_changed": {
+    "type": "object",
+    "properties": {
+      "user_id": {
+        "type": "string",
+        "description": "The person whose notices these are."
+      },
+      "stack_id": {
+        "type": "string"
+      },
+      "watching": {
+        "type": "boolean",
+        "description": "Whether they get the stack's notices now."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A person turned their own notices for a stack on or off.",
+    "required": [
+      "user_id",
+      "stack_id",
+      "watching"
     ]
   },
   "stack.woke": {

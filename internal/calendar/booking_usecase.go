@@ -146,7 +146,7 @@ func (s *Service) UpdateBookingPage(ctx context.Context, patch BookingPatch) (*B
 		p.CreatedAt = now
 	}
 	p.UpdatedAt = now
-	err = s.repo.SaveBookingPage(ctx, p)
+	err = s.repo.SaveBookingPage(ctx, p, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicBookingPageChanged, Payload: BookingPageChangedEvent{UserID: p.UserID}})
 	if errors.Is(err, apperrs.ErrConflict) {
 		return nil, fmt.Errorf("%w: the address %s is taken; pick another slug", apperrs.ErrConflict, p.Slug)
 	}

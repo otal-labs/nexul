@@ -20,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/attachments"
 	"github.com/otal-labs/nexul/internal/auth"
+	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/deploy"
@@ -29,6 +30,7 @@ import (
 	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/issuesync"
 	"github.com/otal-labs/nexul/internal/memories"
+	"github.com/otal-labs/nexul/internal/pairing"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
@@ -127,6 +129,11 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 		{deploy.TopicStatsSampled, deploy.StatsSampledEvent{Machine: "m1", StackIDs: []string{"stack-gone"}}, map[string]bool{uReader: false, uOwner: false}},
 		{chat.TopicConversationRead, chat.ConversationReadEvent{UserID: uPlain, ConversationID: f.dm.ID, MembersOnly: true}, map[string]bool{uPlain: true, uOwner: false}},
 		{workspace.TopicNotificationReadChanged, workspace.NotificationReadChangedEvent{UserID: uPlain, MembersOnly: true}, map[string]bool{uPlain: true, uOwner: false}},
+		{auth.TopicPasskeyRenamed, auth.PasskeyChangedEvent{UserID: uPlain}, map[string]bool{uPlain: true, uOwner: false}},
+		{auth.TopicTokenUpdated, auth.TokenChangedEvent{UserID: uPlain}, map[string]bool{uPlain: true, uOwner: false}},
+		{calendar.TopicBookingPageChanged, calendar.BookingPageChangedEvent{UserID: uPlain}, map[string]bool{uPlain: true, uOwner: false}},
+		{deploy.TopicWatchingChanged, deploy.WatchingChangedEvent{UserID: uReader, StackID: f.stack}, map[string]bool{uReader: true, uOwner: false}},
+		{pairing.TopicPlacementChanged, pairing.PlacementChangedEvent{UserID: uPlain, MembersOnly: true}, map[string]bool{uPlain: true, uOwner: false}},
 		{auth.TopicSessionCreated, auth.SessionChangedEvent{UserID: uPlain}, map[string]bool{uPlain: true, uOwner: false}},
 		{tenancy.TopicWorkspaceUpdated, tenancy.WorkspaceEvent{WorkspaceID: "workspace-default", Name: "Acme", Slug: "acme"}, map[string]bool{uOwner: true, uPlain: true, uOutsider: false}},
 		{access.TopicGrantChanged, access.GrantEvent{ResourceType: "doc", ResourceID: "doc-gone", UserID: uPlain}, map[string]bool{uPlain: true, uOwner: false, uOutsider: false}},

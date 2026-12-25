@@ -782,7 +782,8 @@ func (s *Service) setSwitch(
 	return c, nil
 }
 
-// placementChanged tells the queue a person's runs may land somewhere new; a failed publish waits out the queue's retry.
+// placementChanged tells a person's other tabs, and the queue that their runs may land somewhere new; a failed publish waits out
+// the queue's retry.
 func (s *Service) placementChanged(ctx context.Context, userID string) {
 	if s.bus == nil {
 		return

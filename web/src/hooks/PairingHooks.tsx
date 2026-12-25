@@ -395,6 +395,9 @@ export const pairingFollower: LiveFollower = {
   ...followEach(["computer.paired", "computer.removed", "computer.harness_switched", "computer.tunnel_removed"], (_p: unknown, { client }) => refetchComputers(client, true)),
   // A computer row and readiness follow its personal runner enrolling, connecting and going away.
   "runner.personal_changed": (_p: unknown, { client }) => refetchComputers(client, true),
+  // The person's own order, defaults, and each computer's name, switches and runs at once, changed in another of their tabs.
+  "computer.placement_changed": (_p: unknown, { client }) =>
+    Promise.all([refetchComputers(client, true), client.invalidateQueries({ queryKey: [getPairingDefaultsKey] })]),
   // A computer row follows a failed pairing's reason.
   "computer.pair_failed": (_p: unknown, { client }) => refetchComputers(client, false),
   // A computer row, its readiness and its pickers follow its facts, T3 Code answering among them.

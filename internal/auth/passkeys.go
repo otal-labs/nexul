@@ -328,7 +328,7 @@ func (s *Service) RenamePasskey(ctx context.Context, userID, id, name string) er
 	if s.cfg.Passkeys == nil {
 		return fmt.Errorf("%w: no such passkey", apperrs.ErrNotFound)
 	}
-	if err := s.cfg.Passkeys.RenamePasskey(ctx, userID, id, name); err != nil {
+	if err := s.cfg.Passkeys.RenamePasskey(ctx, userID, id, name, passkeyEvent(TopicPasskeyRenamed, &Passkey{ID: id, UserID: userID, Name: name})); err != nil {
 		return fmt.Errorf("rename passkey: %w", err)
 	}
 	return nil

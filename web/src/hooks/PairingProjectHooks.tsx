@@ -13,6 +13,7 @@ import {
   useListOrderComputers,
   useModelComputerId,
 } from "@/hooks/PairingHooks";
+import type { LiveFollower } from "@/lib/live";
 import { COMPUTER_DEFAULT, findModel, slugName, type ModelPick } from "@/models/ModelPick";
 import {
   canChooseRunLocation,
@@ -52,6 +53,10 @@ export const invalidateProjectLinks = (client: QueryClient) =>
     client.invalidateQueries({ queryKey: [getProjectLinksKey] }),
     client.invalidateQueries({ queryKey: [getHarnessResolveKey] }),
   ]);
+
+export const projectLinkFollower: LiveFollower = {
+  "computer.placement_changed": (_p: unknown, { client }) => client.invalidateQueries({ queryKey: [getProjectLinksKey] }),
+};
 
 export const useSetProjectLink = (projectId: string, projectName: string) => {
   const client = useQueryClient();

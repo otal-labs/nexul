@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -35,12 +36,18 @@ func (r *StackWatchersRepo) ListUnwatcherIDs(ctx context.Context, stackID string
 	return ids, nil
 }
 
-func (r *StackWatchersRepo) SetWatching(ctx context.Context, stackID, userID string, watching bool, at time.Time) error {
+func (r *StackWatchersRepo) SetWatching(ctx context.Context, stackID, userID string, watching bool, at time.Time, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		if watching {
-			return q.DeleteStackUnwatcher(ctx, sqlcgen.DeleteStackUnwatcherParams{StackID: stackID, UserID: userID})
+		set := func() error {
+			if watching {
+				return q.DeleteStackUnwatcher(ctx, sqlcgen.DeleteStackUnwatcherParams{StackID: stackID, UserID: userID})
+			}
+			return q.AddStackUnwatcher(ctx, sqlcgen.AddStackUnwatcherParams{StackID: stackID, UserID: userID, CreatedAt: at.Unix()})
 		}
-		return q.AddStackUnwatcher(ctx, sqlcgen.AddStackUnwatcherParams{StackID: stackID, UserID: userID, CreatedAt: at.Unix()})
+		if err := set(); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }

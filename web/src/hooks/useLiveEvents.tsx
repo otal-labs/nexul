@@ -16,6 +16,7 @@ import { automationHostFollower } from "@/hooks/AutomationHostHooks";
 import { automationFollower } from "@/hooks/AutomationVersionHooks";
 import { backupFollower } from "@/hooks/BackupHooks";
 import { searchIndexFollower } from "@/hooks/SearchIndexHooks";
+import { bookingFollower } from "@/hooks/BookingHooks";
 import { botwebhookFollower } from "@/hooks/BotwebhookHooks";
 import { calendarFollower } from "@/hooks/CalendarHooks";
 import { callNotesFollower } from "@/hooks/CallNotesHooks";
@@ -60,6 +61,7 @@ import { gitHostFollower } from "@/hooks/GitHostHooks";
 import { notificationDestinationFollower } from "@/hooks/NotificationDestinationHooks";
 import { notificationFollower } from "@/hooks/NotificationHooks";
 import { pairingFollower } from "@/hooks/PairingHooks";
+import { projectLinkFollower } from "@/hooks/PairingProjectHooks";
 import { peopleFollower } from "@/hooks/PeopleHooks";
 import { permissionRulesFollower } from "@/hooks/PermissionHooks";
 import { playFollower } from "@/hooks/PlayHooks";
@@ -162,6 +164,7 @@ const followers: LiveFollower[] = [
   gitHubLinkFollower,
   automationFollower,
   automationHostFollower,
+  bookingFollower,
   botwebhookFollower,
   importFollower,
   integrationFollower,
@@ -208,6 +211,7 @@ const followers: LiveFollower[] = [
   docCommentFollower,
   notificationFollower,
   pairingFollower,
+  projectLinkFollower,
   peopleFollower,
   permissionRulesFollower,
   permissionFollower,

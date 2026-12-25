@@ -983,7 +983,7 @@ func (f *fakeConnectCodes) ConsumeConnectCode(_ context.Context, hash string, no
 	return c.userID, c.sso, nil
 }
 
-func (f *fakePATStore) SetAskTools(_ context.Context, id, userID string, tools []string) error {
+func (f *fakePATStore) SetAskTools(_ context.Context, id, userID string, tools []string, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	p := f.byID[id]
@@ -994,7 +994,7 @@ func (f *fakePATStore) SetAskTools(_ context.Context, id, userID string, tools [
 	return nil
 }
 
-func (f *fakePATStore) SetProjects(_ context.Context, id, userID string, projectIDs []string) error {
+func (f *fakePATStore) SetProjects(_ context.Context, id, userID string, projectIDs []string, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	p := f.byID[id]

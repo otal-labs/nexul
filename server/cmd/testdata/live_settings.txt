@@ -28,8 +28,8 @@ PUT /api/memories/interview-template open
 PUT /api/memories/review memory.review_changed
 PUT /api/memories/{id} memory.updated
 PUT /api/notifications/shipped-digest notification.shipped_digest_changed
-PUT /api/pairing/defaults open
-PUT /api/pairing/projects/{id} open
+PUT /api/pairing/defaults computer.placement_changed
+PUT /api/pairing/projects/{id} computer.placement_changed
 PUT /api/permissions access.grant.changed
 PUT /api/plays/goals/{goalID} play.goal_updated
 PUT /api/projects/{id}/ci-reports project.ci_reports_changed

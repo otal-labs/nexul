@@ -28,7 +28,7 @@ func (r *MeetingsRepo) BookingPageBySlug(ctx context.Context, slug string) (*cal
 	return toBookingPage(row)
 }
 
-func (r *MeetingsRepo) SaveBookingPage(ctx context.Context, p *calendar.BookingPage) error {
+func (r *MeetingsRepo) SaveBookingPage(ctx context.Context, p *calendar.BookingPage, evts ...eventbus.OutboxEvent) error {
 	hours, err := json.Marshal(p.Hours)
 	if err != nil {
 		return fmt.Errorf("encode booking hours: %w", err)
@@ -42,7 +42,7 @@ func (r *MeetingsRepo) SaveBookingPage(ctx context.Context, p *calendar.BookingP
 		if err != nil {
 			return fmt.Errorf("save booking page of %s: %w", p.UserID, classifyWriteErr(err))
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

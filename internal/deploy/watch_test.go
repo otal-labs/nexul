@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -34,7 +35,7 @@ func (f *fakeWatchRepo) ListUnwatcherIDs(context.Context, string) ([]string, err
 	return nil, f.err
 }
 
-func (f *fakeWatchRepo) SetWatching(_ context.Context, stackID, userID string, watching bool, _ time.Time) error {
+func (f *fakeWatchRepo) SetWatching(_ context.Context, stackID, userID string, watching bool, _ time.Time, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {

@@ -130,7 +130,6 @@ var automationRules = map[string]automationRule{
 	"voice.huddle.started":            huddleEvent,
 	"voice.huddle.ended":              huddleEvent,
 	"computer.move_requested":         ownEvent,
-	"computer.placement_changed":      ownEvent,
 	"computer.tunnel_created":         ownEvent,
 	"computer.tunnel_status_changed":  ownEvent,
 	"runner.facts_reported":           ownEvent,

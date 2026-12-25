@@ -44,7 +44,11 @@ func (s *Service) SetProjects(own identity.OwnDevice, userID, tokenID string, pr
 	if err != nil {
 		return err
 	}
-	return s.cfg.PATs.SetProjects(ctx, tokenID, userID, projects)
+	pat, err := s.ownPAT(ctx, userID, tokenID)
+	if err != nil {
+		return err
+	}
+	return s.cfg.PATs.SetProjects(ctx, tokenID, userID, projects, tokenEvent(TopicTokenUpdated, *pat))
 }
 
 // openedProjects is projectIDs sorted without repeats, each one a project the caller on ctx may open.
@@ -170,15 +174,24 @@ func (s *Service) ListPATs(ctx context.Context, userID string) ([]PersonalAccess
 
 // RevokePAT invalidates a token immediately; later requests fail, since AuthenticatePAT re-reads the store each time.
 func (s *Service) RevokePAT(ctx context.Context, userID, id string) error {
+	pat, err := s.ownPAT(ctx, userID, id)
+	if err != nil {
+		return err
+	}
+	return s.cfg.PATs.Revoke(ctx, id, userID, tokenEvent(TopicTokenRevoked, *pat))
+}
+
+// ownPAT is one of userID's own tokens, for the event that names it.
+func (s *Service) ownPAT(ctx context.Context, userID, id string) (*PersonalAccessToken, error) {
 	tokens, err := s.cfg.PATs.ListByUser(ctx, userID)
 	if err != nil {
-		return fmt.Errorf("list pats: %w", err)
+		return nil, fmt.Errorf("list pats: %w", err)
 	}
 	i := slices.IndexFunc(tokens, func(p PersonalAccessToken) bool { return p.ID == id })
 	if i < 0 {
-		return fmt.Errorf("revoke pat %s: %w", id, apperrs.ErrNotFound)
+		return nil, fmt.Errorf("get pat %s: %w", id, apperrs.ErrNotFound)
 	}
-	return s.cfg.PATs.Revoke(ctx, id, userID, tokenEvent(TopicTokenRevoked, tokens[i]))
+	return &tokens[i], nil
 }
 
 // RevokeRunPATs revokes every run's own token still active; called at startup, when no run is live, so each one

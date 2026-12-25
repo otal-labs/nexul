@@ -63,10 +63,13 @@ func (r *PasskeysRepo) UpdatePasskeyUse(ctx context.Context, id string, credenti
 	})
 }
 
-func (r *PasskeysRepo) RenamePasskey(ctx context.Context, userID, id, name string) error {
+func (r *PasskeysRepo) RenamePasskey(ctx context.Context, userID, id, name string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).RenamePasskey(ctx, sqlcgen.RenamePasskeyParams{Name: name, ID: id, UserID: userID})
-		return affectedOne(n, err, "rename passkey %s", id)
+		if err := affectedOne(n, err, "rename passkey %s", id); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

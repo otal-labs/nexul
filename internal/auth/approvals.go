@@ -99,7 +99,11 @@ func (s *Service) SetAskTools(own identity.OwnDevice, userID, tokenID string, to
 		clean = append(clean, t)
 	}
 	slices.Sort(clean)
-	return s.cfg.PATs.SetAskTools(ctx, tokenID, userID, slices.Compact(clean))
+	pat, err := s.ownPAT(ctx, userID, tokenID)
+	if err != nil {
+		return err
+	}
+	return s.cfg.PATs.SetAskTools(ctx, tokenID, userID, slices.Compact(clean), tokenEvent(TopicTokenUpdated, *pat))
 }
 
 // Gate lets a call on the request's token through, or holds it on an approval when the token asks before tool: an

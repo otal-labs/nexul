@@ -127,6 +127,8 @@ export const computerSetupFollower: LiveFollower = {
   ...followEach(setupTopics, ({ computer_id }: { computer_id: string }, { client }) =>
     client.invalidateQueries({ queryKey: [getComputerSetupKey, computer_id], exact: true }),
   ),
+  // The Set up step's choices, kept in another of the person's tabs.
+  "computer.placement_changed": (_p: unknown, { client }) => client.invalidateQueries({ queryKey: [getComputerSetupKey] }),
   "computer.setup_turn_activity": (p: SetupTurnActivityPayload) =>
     useSetupActivityStore
       .getState()
