@@ -1,6 +1,8 @@
 import { AppState } from "react-native";
 import { create } from "zustand";
 
+import { dayKey } from "@nexul/client-core/calendar";
+
 const MINUTE_MS = 60_000;
 
 type ClockStore = {
@@ -13,6 +15,9 @@ export const useClockStore = create<ClockStore>()((set) => ({
   now: Date.now(),
   tick: () => set({ now: Date.now() }),
 }));
+
+// Today as YYYY-MM-DD: a screen kept open overnight, as a tab's is, renders again when the day turns and not before.
+export const useToday = (): string => useClockStore((s) => dayKey(new Date(s.now)));
 
 // Ticks once a minute while the app is in the foreground, and immediately on return from the background.
 export const startClock = (): (() => void) => {

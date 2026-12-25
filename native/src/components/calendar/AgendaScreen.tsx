@@ -14,16 +14,18 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchDueTickets, useFetchMeetings } from "@/hooks/CalendarHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
-import { agendaDays } from "@/lib/agenda";
+import { agendaDays, dateOf } from "@/lib/agenda";
+import { useToday } from "@/stores/clockStore";
 
 // Meetings and due tickets for the next 30 days, by the day they fall on in the phone's own zone.
 export const AgendaScreen = () => {
   const workspace = useSelectedWorkspace();
   const meetings = useFetchMeetings();
   const due = useFetchDueTickets();
+  const today = useToday();
   const days = useMemo(
-    () => (meetings.data && due.data ? agendaDays(meetings.data, due.data.items, new Date()) : undefined),
-    [meetings.data, due.data],
+    () => (meetings.data && due.data ? agendaDays(meetings.data, due.data.items, dateOf(today)) : undefined),
+    [meetings.data, due.data, today],
   );
   const error = meetings.error ?? due.error;
   const router = useRouter();

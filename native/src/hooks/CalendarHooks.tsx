@@ -12,8 +12,9 @@ import { useFetchConversations } from "@/hooks/ChatHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
 import { recordQueries } from "@/lib/queryClient";
-import { agendaWindow } from "@/lib/agenda";
+import { agendaWindow, dateOf } from "@/lib/agenda";
 import type { Ticket } from "@/models/Ticket";
+import { useToday } from "@/stores/clockStore";
 
 export const getMeetingsKey = "getMeetings";
 export const getMeetingKey = "getMeeting";
@@ -37,7 +38,10 @@ const meetingsQuery = defineQuery({
 });
 
 // Today and the 29 days after it, in the phone's own zone; the window is stable for the day, so it is one cache entry.
-export const useAgendaWindow = () => useMemo(() => agendaWindow(new Date()), []);
+export const useAgendaWindow = () => {
+  const today = useToday();
+  return useMemo(() => agendaWindow(dateOf(today)), [today]);
+};
 
 export const useFetchMeetings = () => {
   const workspaceId = useCurrentWorkspaceId();
