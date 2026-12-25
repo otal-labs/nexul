@@ -503,6 +503,25 @@ func TestDialinHandler_StepsSurviveCrash_HandedBackOnRedelivery(t *testing.T) {
 
 // A run past its length cap fails, moves past its event and loses its connection, so a stuck or sleeping handler can't
 // hold the automation's queue; the hello tells the SDK this server stores steps.
+func TestDialinHandler_AStepMayStart_OnlyInTheRunInFlight(t *testing.T) {
+	setup := newDialinSetup(t)
+	created, token, err := setup.svc.Create(t.Context(), "owner", "ws-1", "x", []string{"tickets:read"})
+	require.NoError(t, err)
+	_, err = setup.svc.SetEnabled(t.Context(), "owner", created.ID, true)
+	require.NoError(t, err)
+	conn := dialAnnounce(t, setup.wsURL(token), automations.Frame{Subscriptions: []string{"ticket.created"}})
+	setup.seedEvent(t, "ev-1", "ticket.created", `{}`, time.Now().Add(time.Second))
+	var ev automations.Frame
+	require.NoError(t, wsjson.Read(t.Context(), conn, &ev))
+
+	require.NoError(t, wsjson.Write(t.Context(), conn, automations.Frame{Type: automations.FrameStepStarted, RunID: "an-earlier-run", Name: "charge"}))
+	require.NoError(t, wsjson.Write(t.Context(), conn, automations.Frame{Type: automations.FrameStepStarted, RunID: ev.RunID, Name: "charge"}))
+
+	var answer automations.Frame
+	require.NoError(t, wsjson.Read(t.Context(), conn, &answer))
+	assert.Equal(t, automations.Frame{Type: automations.FrameStepGo, RunID: ev.RunID, Name: "charge"}, answer, "the earlier run's step gets no answer")
+}
+
 func TestDialinHandler_RunPastLengthCap_FailsAndDropsConnection(t *testing.T) {
 	ctx := context.Background()
 	db, store := newTestStore(t)
@@ -526,7 +545,7 @@ func TestDialinHandler_RunPastLengthCap_FailsAndDropsConnection(t *testing.T) {
 	require.NoError(t, wsjson.Write(ctx, conn, automations.Frame{Type: automations.FrameAnnounce, Name: "x", Subscriptions: []string{"ticket.created"}}))
 	var hello automations.Frame
 	require.NoError(t, wsjson.Read(ctx, conn, &hello))
-	assert.Equal(t, []string{automations.FeatureSteps, automations.FeaturePings}, hello.Features)
+	assert.Equal(t, []string{automations.FeatureSteps, automations.FeaturePings, automations.FeatureStepGo}, hello.Features)
 
 	setup.seedEvent(t, "ev-1", "ticket.created", `{}`, time.Now())
 	var ev automations.Frame

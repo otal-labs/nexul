@@ -27,12 +27,19 @@ const (
 	FrameRunLog      FrameType = "run_log"
 	FrameRunFinished FrameType = "run_finished"
 	FrameRunCrashed  FrameType = "run_crashed"
+	// FrameStepStarted asks whether a step may start, and FrameStepGo says yes. No answer comes on a connection whose server
+	// is gone or that no longer has the run, so its host starts no step another one may have done since (ADR 0291).
+	FrameStepStarted FrameType = "step_started"
+	FrameStepGo      FrameType = "step_go"
 	// FrameStepFinished reports one durable step's end, done with its result or failed with its error (ADR 0291).
 	FrameStepFinished FrameType = "step_finished"
 )
 
 // FeatureSteps on a hello tells an SDK this server stores step results, so it may run steps (ADR 0291).
 const FeatureSteps = "steps"
+
+// FeatureStepGo on a hello promises an answer to each step_started of the run in flight.
+const FeatureStepGo = "step_go"
 
 // FeaturePings on a hello promises a frame at least every PingInterval, so an SDK may give up on a silent connection.
 const FeaturePings = "pings"
@@ -91,6 +98,10 @@ func (f *Frame) Validate() error {
 	case FrameRunStarted, FrameRunLog, FrameRunCrashed:
 		if f.RunID == "" {
 			return fmt.Errorf("%w: %s requires run_id", apperrs.ErrInvalid, f.Type)
+		}
+	case FrameStepStarted, FrameStepGo:
+		if f.RunID == "" || f.Name == "" {
+			return fmt.Errorf("%w: %s requires run_id and a name", apperrs.ErrInvalid, f.Type)
 		}
 	case FrameRunFinished, FrameStepFinished:
 		return f.validateReport()

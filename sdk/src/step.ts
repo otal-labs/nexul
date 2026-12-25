@@ -32,6 +32,9 @@ export interface StepDeps {
   pause: (ms: number) => Promise<void>;
   // Fires when the run times out or its connection closes; no step starts after it.
   signal?: AbortSignal;
+  // Resolves once the server says the step may start, and never on a connection whose server is gone: the event may have
+  // been handed to another host by then, and the step done there. Absent, a step starts at once.
+  mayStart?: (name: string) => Promise<void>;
   // Whether the server said it stores step results; without it a step would run again on every redelivery.
   serverStores: boolean;
 }
@@ -43,7 +46,7 @@ const MAX_STEP_NAME = 200;
 const MAX_RETRIES = 10;
 const DEFAULT_BACKOFF_MS = 1000;
 
-export function createStep({ stored, report, pause, signal, serverStores }: StepDeps): Step {
+export function createStep({ stored, report, pause, signal, mayStart, serverStores }: StepDeps): Step {
   const seen = new Set<string>();
 
   const claim = (name: string) => {
@@ -63,6 +66,8 @@ export function createStep({ stored, report, pause, signal, serverStores }: Step
     let attempts = 0;
     const fail = (message: string) => report({ name, ok: false, error: message, attempts, startedAt });
     const attempt = async (): Promise<unknown> => {
+      signal?.throwIfAborted();
+      await mayStart?.(name);
       signal?.throwIfAborted();
       attempts++;
       try {

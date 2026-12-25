@@ -361,7 +361,7 @@ func (h *DialinHandler) sayHello(ctx context.Context, c *automationConn, a *Auto
 	if err != nil {
 		secrets = c.told.Secrets
 	}
-	hello := Frame{Type: FrameHello, ConfigValues: a.ConfigValues, Secrets: secrets, Features: []string{FeatureSteps, FeaturePings}}
+	hello := Frame{Type: FrameHello, ConfigValues: a.ConfigValues, Secrets: secrets, Features: []string{FeatureSteps, FeaturePings, FeatureStepGo}}
 	if c.told.Type == FrameHello && maps.Equal(c.told.Secrets, secrets) && bytes.Equal(c.told.ConfigValues, a.ConfigValues) {
 		return nil
 	}
@@ -430,6 +430,11 @@ func (h *DialinHandler) dispatchFrame(ctx context.Context, c *automationConn, f 
 		// wake itself with its own write, without end.
 		h.recordRun(ctx, c.id, a, RunOutcomeFailure, f.Error, f.Log)
 		return nil
+	case FrameStepStarted:
+		if _, err := c.activeEvent(f.RunID); err != nil {
+			return err
+		}
+		return h.sendFrame(ctx, c, Frame{Type: FrameStepGo, RunID: f.RunID, Name: f.Name})
 	case FrameStepFinished:
 		return h.saveStep(ctx, c, f)
 	default:
@@ -846,7 +851,7 @@ func (c *automationConn) activeEvent(runID string) (string, error) {
 	c.runMu.Lock()
 	defer c.runMu.Unlock()
 	if c.active == nil || c.active.id != runID {
-		return "", fmt.Errorf("%w: step_finished for unknown run %s", apperrs.ErrInvalid, runID)
+		return "", fmt.Errorf("%w: a step of unknown run %s", apperrs.ErrInvalid, runID)
 	}
 	return c.active.eventID, nil
 }

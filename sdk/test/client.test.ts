@@ -367,6 +367,27 @@ describe("DialinClient protocol", () => {
     expect(ws.sent.map((f) => f.type)).not.toContain("run_finished");
   });
 
+  it("starts no step on a connection whose server is gone, though nothing closed it", async () => {
+    const calls: string[] = [];
+    const client = new DialinClient(sleepyAutomation(calls), { url: "http://instance", token: "dat_x" });
+    const { ws } = await connect(client, { features: ["steps", "pings", "step_go"] });
+    ws.emit({ type: "event", run_id: "r1", event_id: "e1", topic: "ticket.created", payload: {} });
+    while (ws.sent.filter((f) => f.type === "step_finished").length < 2) {
+      for (const name of ["a", "wait"]) ws.emit({ type: "step_go", run_id: "r1", name });
+      await tick();
+    }
+
+    // The server vanishes during the sleep, and another host may finish b before this one wakes.
+    await new Promise((r) => setTimeout(r, 200));
+    expect(calls).toEqual(["a"]);
+
+    ws.emit({ type: "step_go", run_id: "r1", name: "b" });
+    await ws.sentFrame("run_finished", "run_crashed");
+    client.stop();
+    expect(calls).toEqual(["a", "b"]);
+    expect(ws.sent).toContainEqual({ type: "run_finished", run_id: "r1", outcome: "success" });
+  });
+
   it("refuses a step before running it when the server never said it stores steps", async () => {
     const calls: string[] = [];
     const client = new DialinClient(sleepyAutomation(calls), { url: "http://instance", token: "dat_x" });
