@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -266,6 +267,31 @@ func TestInstall_Rerun_KeepsSecretsPortsAndTheBundledHosts(t *testing.T) {
 	assert.Equal(t, first, second)
 	assert.Len(t, th.instance.calls("/api/runners/enroll"), 1, "the bundled runner is not enrolled twice")
 	assert.Contains(t, th.out.String(), "nexul-runner-instance, already installed")
+}
+
+func TestInstall_Rerun_OnAnotherPort_TakesTheBundledHostsAlong(t *testing.T) {
+	th := newTestHost(t)
+	dir := th.serverInstall(t)
+	for _, name := range []string{"runner-instance", "automations-instance"} {
+		th.set("systemctl is-active nexul-"+name+".service", "active", nil)
+	}
+	moved := httptest.NewServer(th.web.Config.Handler)
+	t.Cleanup(moved.Close)
+	old := th.webPort(t)
+	th.web = moved
+	require.NotEqual(t, old, th.webPort(t))
+	restarts := func(unit string) int { return len(th.exec.callsTo("systemctl restart " + unit)) }
+	before := restarts("nexul-runner-instance.service")
+
+	require.NoError(t, th.Install(t.Context(), Options{Dir: dir, Port: th.webPort(t), Yes: true}))
+
+	for _, name := range []string{"runner-instance", "automations-instance"} {
+		env, err := readEnvFile(filepath.Join(th.Paths.UnitRoot, name, "env"))
+		require.NoError(t, err)
+		assert.Equal(t, "http://127.0.0.1:"+strconv.Itoa(th.webPort(t)), env["NEXUL_SERVER_URL"], name)
+	}
+	assert.Equal(t, before+1, restarts("nexul-runner-instance.service"), "it runs on the new address")
+	assert.Len(t, th.instance.calls("/api/runners/enroll"), 1)
 }
 
 func TestInstall_KeptDirectory_ReusesItsSecretsAndPorts(t *testing.T) {

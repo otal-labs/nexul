@@ -421,7 +421,7 @@ func (h *Host) installBundled(ctx context.Context, o Options, kind, tag string) 
 	if err != nil {
 		return "", err
 	}
-	host := HostOptions{Kind: kind, Server: fmt.Sprintf("http://127.0.0.1:%d", o.Port), Name: "instance", Code: code}
+	host := HostOptions{Kind: kind, Server: localServer(o.Port), Name: "instance", Code: code}
 	if kind == kindRunner {
 		host.StackRoot = o.Dir
 		host.OnePasswordToken = o.RunnerOnePasswordToken
@@ -429,11 +429,17 @@ func (h *Host) installBundled(ctx context.Context, o Options, kind, tag string) 
 	return h.installHost(ctx, host, tag)
 }
 
-// keepBundled leaves an installed bundled host as it is, except that one that is not running is started, since an
-// install may have been cut short before it was, and that a runner token pasted at this install is stored on it, which
+// localServer is where a host on the server's own machine reaches it.
+func localServer(port int) string { return fmt.Sprintf("http://127.0.0.1:%d", port) }
+
+// keepBundled leaves an installed bundled host as it is, except that it follows the server to another port, that one
+// that is not running is started, since an install may have been cut short before it was, and that a runner token pasted at this install is stored on it, which
 // restarts the runner; with none given the runner's token stays.
 func (h *Host) keepBundled(ctx context.Context, existing *Unit, o Options) (string, error) {
-	if existing.Pending || !h.unitRuns(ctx, *existing) {
+	server := localServer(o.Port)
+	moved := existing.Env["NEXUL_SERVER_URL"] != server
+	existing.Env["NEXUL_SERVER_URL"] = server
+	if moved || existing.Pending || !h.unitRuns(ctx, *existing) {
 		if err := h.handOver(ctx, *existing); err != nil { // an earlier release left no mark on a host it did not finish
 			return "", err
 		}
