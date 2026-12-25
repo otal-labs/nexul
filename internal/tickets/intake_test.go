@@ -118,6 +118,20 @@ func TestSubmitIntake_RefusesWhatAStrangerMayNotFile(t *testing.T) {
 	assert.Empty(t, fake.filed)
 }
 
+func TestSubmitIntake_FilesAReportFromAPageWithAVeryLongAddress(t *testing.T) {
+	svc, fake, site := newIntakeService(t)
+	for _, state := range []string{"?state=", "#/cart?state="} {
+		_, err := svc.SubmitIntake(t.Context(), site, IntakeSubmission{Title: "Broken", PageURL: "https://example.com/cart" + state + strings.Repeat("a", MaxIntakePageURL)})
+		require.NoError(t, err)
+	}
+	_, err := svc.SubmitIntake(t.Context(), site, IntakeSubmission{Title: "Broken", PageURL: "https://example.com/" + strings.Repeat("a", MaxIntakePageURL) + "?state=1"})
+	require.NoError(t, err)
+	require.Len(t, fake.filed, 3)
+	assert.Equal(t, "Sent from <https://example.com/cart>", fake.filed[0].Description)
+	assert.Equal(t, "Sent from <https://example.com/cart>", fake.filed[1].Description)
+	assert.Equal(t, "Sent from <https://example.com>", fake.filed[2].Description, "a path cut short would name another page")
+}
+
 // TestSubmitIntake_TakesExactlyItsCaps: a title, a description and three images each exactly at their cap are filed.
 func TestSubmitIntake_TakesExactlyItsCaps(t *testing.T) {
 	svc, fake, site := newIntakeService(t)
