@@ -191,6 +191,9 @@ func (s *Service) changeAccountStatus(ctx context.Context, actorID, targetID str
 	if strings.TrimSpace(targetID) == "" {
 		return fmt.Errorf("%w: account id is required", apperrs.ErrInvalid)
 	}
+	if status != AccountActive && targetID == actorID {
+		return fmt.Errorf("%w: you can't disable or remove your own account; ask someone else who manages accounts", apperrs.ErrInvalid)
+	}
 	target, err := s.cfg.Users.GetUserByID(ctx, targetID)
 	if err != nil {
 		return fmt.Errorf("get account %s: %w", targetID, err)

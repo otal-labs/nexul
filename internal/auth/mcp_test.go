@@ -146,6 +146,7 @@ func TestUpdateAccountStatus_Refusals(t *testing.T) {
 		{"to removed", "owner", "member", AccountRemoved, apperrs.ErrInvalid},
 		{"an unknown account", "owner", "ghost", AccountDisabled, apperrs.ErrNotFound},
 		{"member disables an account", "member", "owner", AccountDisabled, apperrs.ErrForbidden},
+		{"someone disables their own account", "owner", "owner", AccountDisabled, apperrs.ErrInvalid},
 		{"member probes an unknown account", "member", "ghost", AccountActive, apperrs.ErrForbidden},
 		{"member re-activates an active account", "member", "owner", AccountActive, apperrs.ErrForbidden},
 	}
@@ -180,6 +181,7 @@ func TestUpdateAccountStatus_ActivePicksReactivateOrRestore(t *testing.T) {
 	require.ErrorIs(t, s.RemoveAccount(t.Context(), "owner", ""), apperrs.ErrInvalid)
 	require.ErrorIs(t, s.RemoveAccount(t.Context(), "owner", "ghost"), apperrs.ErrNotFound)
 	require.ErrorIs(t, s.RemoveAccount(t.Context(), "member", "owner"), apperrs.ErrForbidden)
+	require.ErrorIs(t, s.RemoveAccount(t.Context(), "owner", "owner"), apperrs.ErrInvalid, "nobody removes their own account")
 	require.NoError(t, s.RemoveAccount(t.Context(), "owner", "member"))
 	removed, err := users.GetUserByID(t.Context(), "member")
 	require.NoError(t, err)
