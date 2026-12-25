@@ -8773,6 +8773,11 @@
               "monthly"
             ]
           },
+          "repeat_until": {
+            "type": "string",
+            "description": "When the series ends; no date starts after it. Absent while it repeats for good.",
+            "format": "date-time"
+          },
           "series_id": {
             "type": "string",
             "description": "The series this meeting is one changed occurrence of."
@@ -8857,6 +8862,11 @@
               "weekly",
               "monthly"
             ]
+          },
+          "repeat_until": {
+            "type": "string",
+            "description": "When the series ends; no date starts after it. Absent while it repeats for good.",
+            "format": "date-time"
           },
           "series_id": {
             "type": "string",
@@ -8954,6 +8964,11 @@
               "monthly"
             ]
           },
+          "repeat_until": {
+            "type": "string",
+            "description": "When the series ends; no date starts after it. Absent while it repeats for good.",
+            "format": "date-time"
+          },
           "series_id": {
             "type": "string",
             "description": "The series this meeting is one changed occurrence of."
@@ -9049,6 +9064,11 @@
               "weekly",
               "monthly"
             ]
+          },
+          "repeat_until": {
+            "type": "string",
+            "description": "When the series ends; no date starts after it. Absent while it repeats for good.",
+            "format": "date-time"
           },
           "series_id": {
             "type": "string",
@@ -9168,6 +9188,11 @@
               "monthly"
             ]
           },
+          "repeat_until": {
+            "type": "string",
+            "description": "When the series ends; no date starts after it. Absent while it repeats for good.",
+            "format": "date-time"
+          },
           "series_id": {
             "type": "string",
             "description": "The series this meeting is one changed occurrence of."
@@ -9263,6 +9288,11 @@
               "weekly",
               "monthly"
             ]
+          },
+          "repeat_until": {
+            "type": "string",
+            "description": "When the series ends; no date starts after it. Absent while it repeats for good.",
+            "format": "date-time"
           },
           "series_id": {
             "type": "string",

@@ -64,6 +64,7 @@ type MeetingRef struct {
 	EndsAt         time.Time  `json:"ends_at"`
 	Timezone       string     `json:"timezone"`
 	Repeats        string     `json:"repeats" enum:"none,daily,weekly,monthly"`
+	RepeatUntil    *time.Time `json:"repeat_until,omitempty" jsonschema:"When the series ends; no date starts after it. Absent while it repeats for good."`
 	SeriesID       string     `json:"series_id,omitempty" jsonschema:"The series this meeting is one changed occurrence of."`
 	VoiceChannelID string     `json:"voice_channel_id,omitempty"`
 	Link           string     `json:"link,omitempty"`
@@ -73,7 +74,7 @@ type MeetingRef struct {
 func refOf(m *Meeting) MeetingRef {
 	return MeetingRef{
 		ID: m.ID, WorkspaceID: m.WorkspaceID, OrganiserID: m.OrganiserID, Title: m.Title, StartsAt: m.StartsAt,
-		EndsAt: m.EndsAt, Timezone: m.Timezone, Repeats: string(m.Repeats), SeriesID: m.SeriesID,
+		EndsAt: m.EndsAt, Timezone: m.Timezone, Repeats: string(m.Repeats), RepeatUntil: m.RepeatUntil, SeriesID: m.SeriesID,
 		VoiceChannelID: m.VoiceChannelID, Link: m.Link, CancelledAt: m.CancelledAt,
 	}
 }

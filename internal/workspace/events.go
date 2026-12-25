@@ -893,6 +893,7 @@ type meetingEvent struct {
 		StartsAt    time.Time `json:"starts_at"`
 		Timezone    string    `json:"timezone"`
 		Repeats     string    `json:"repeats"`
+		RepeatUntil time.Time `json:"repeat_until"`
 		SeriesID    string    `json:"series_id"`
 	} `json:"meeting"`
 	ActorID    string    `json:"actor_id"`
@@ -935,7 +936,8 @@ func HandleMeetingCancelled(ctx context.Context, svc *NotificationService, ev ev
 	return svc.onMeeting(CtxWithEventKey(ctx, ev.ID), e, KindMeetingCancelled, cancelledTitle(e, svc.now()), e.UserIDs)
 }
 
-// cancelledTitle says which dates are off when others of the series still stand: one date alone, or a date and all after it.
+// cancelledTitle says which dates are off when others of the series still stand: one date alone, a date and all after it, or
+// the dates of a part in the middle, whose later ones someone split off before.
 func cancelledTitle(e meetingEvent, now time.Time) string {
 	loc, err := time.LoadLocation(e.Meeting.Timezone)
 	if err != nil {
@@ -946,9 +948,21 @@ func cancelledTitle(e meetingEvent, now time.Time) string {
 		return e.Meeting.Title + " on " + date + " was cancelled"
 	}
 	if e.Meeting.Repeats != "" && e.Meeting.Repeats != "none" && e.Meeting.StartsAt.After(now) {
-		return e.Meeting.Title + " was cancelled from " + date + " on"
+		if e.Meeting.RepeatUntil.IsZero() {
+			return e.Meeting.Title + " was cancelled from " + date + " on"
+		}
+		return e.Meeting.Title + " was cancelled from " + date + " until " + lastRepeatDay(e.Meeting.StartsAt.In(loc), e.Meeting.RepeatUntil.In(loc)).Format("Mon 2 Jan")
 	}
 	return e.Meeting.Title + " was cancelled"
+}
+
+// lastRepeatDay is the last day a series can take place on: a split ends it a second before a date it no longer has, which
+// is on that date's own day.
+func lastRepeatDay(start, until time.Time) time.Time {
+	if time.Date(until.Year(), until.Month(), until.Day(), start.Hour(), start.Minute(), 0, 0, until.Location()).After(until) {
+		return until.AddDate(0, 0, -1)
+	}
+	return until
 }
 
 // HandleMeetingReminder tells each attendee an occurrence is about to start.

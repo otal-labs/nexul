@@ -56,6 +56,18 @@ func TestHandleMeetingEvents(t *testing.T) {
 			"id": "m-1", "workspace_id": "ws-1", "organiser_id": "u1", "title": "Standup", "repeats": "weekly",
 			"timezone": "UTC", "starts_at": time.Date(2027, 3, 8, 10, 0, 0, 0, time.UTC),
 		}}), KindMeetingCancelled, "Standup was cancelled from Mon 8 Mar on", []string{"u2", "u3"}},
+		{"the middle part of a split series names its end, not the day the next part starts", "meeting.cancelled", func(t *testing.T, s *NotificationService, p map[string]any) error {
+			return HandleMeetingCancelled(t.Context(), s, notifEvFor(t, "meeting.cancelled", p))
+		}, meetingPayload(map[string]any{"meeting": map[string]any{
+			"id": "m-1", "workspace_id": "ws-1", "organiser_id": "u1", "title": "Standup", "repeats": "daily",
+			"timezone": "Australia/Sydney", "starts_at": time.Date(2027, 3, 7, 22, 0, 0, 0, time.UTC), "repeat_until": time.Date(2027, 3, 11, 21, 59, 59, 0, time.UTC),
+		}}), KindMeetingCancelled, "Standup was cancelled from Mon 8 Mar until Thu 11 Mar", []string{"u2", "u3"}},
+		{"a series called off whole with an end of its own names that day", "meeting.cancelled", func(t *testing.T, s *NotificationService, p map[string]any) error {
+			return HandleMeetingCancelled(t.Context(), s, notifEvFor(t, "meeting.cancelled", p))
+		}, meetingPayload(map[string]any{"meeting": map[string]any{
+			"id": "m-1", "workspace_id": "ws-1", "organiser_id": "u1", "title": "Standup", "repeats": "daily",
+			"timezone": "UTC", "starts_at": time.Date(2027, 3, 8, 10, 0, 0, 0, time.UTC), "repeat_until": time.Date(2027, 3, 12, 23, 59, 59, 0, time.UTC),
+		}}), KindMeetingCancelled, "Standup was cancelled from Mon 8 Mar until Fri 12 Mar", []string{"u2", "u3"}},
 		{"a reminder tells every attendee how soon", "meeting.reminder_due", func(t *testing.T, s *NotificationService, p map[string]any) error {
 			return HandleMeetingReminder(t.Context(), s, notifEvFor(t, "meeting.reminder_due", p))
 		}, meetingPayload(map[string]any{"actor_id": "", "occurrence_starts_at": notifFixedNow.Add(10 * time.Minute)}),

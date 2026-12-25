@@ -329,6 +329,19 @@ func TestUpdate_CancellingASeriesCancelsItsMovedOccurrence(t *testing.T) {
 	}
 }
 
+// The notice of it says which dates are off, and the ones split off before still stand.
+func TestUpdate_CancellingAMiddlePartOfASeries_SaysWhereItEnds(t *testing.T) {
+	h := newHarness()
+	m := mustCreate(t, h, weeklyStandup())
+	_, err := h.svc.Update(as(t, "alice"), m.ID, Change{Details: Details{Title: ptr("Sync")}, Slot: ptr(at("2026-11-23T10:00:00Z")), Scope: ScopeFollowing})
+	require.NoError(t, err)
+	_, err = h.svc.Update(as(t, "alice"), m.ID, Change{Cancelled: ptr(true), Slot: ptr(at("2026-11-09T10:00:00Z")), Scope: ScopeFollowing})
+	require.NoError(t, err)
+	last := h.repo.lastEvent(t)
+	require.Equal(t, TopicMeetingCancelled, last.Topic)
+	assert.Equal(t, ptr(at("2026-11-23T09:59:59Z")), last.Payload.(MeetingEvent).Meeting.RepeatUntil)
+}
+
 func TestUpdate_ThisAndTheFollowingOnes(t *testing.T) {
 	h := newHarness()
 	m := mustCreate(t, h, weeklyStandup())
