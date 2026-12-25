@@ -67,6 +67,25 @@ describe("a chat message's html-page fence", () => {
   });
 });
 
+describe("a chat message's image", () => {
+  test.each([
+    ["a member's post", {}, false],
+    ["your own post", {}, true],
+    ["the Agent's reply", { author_kind: "agent" as const }, false],
+  ])("in %s waits for a tap when it is on another site", async (_name, over, own) => {
+    await render(<MessageRow message={message({ body: "see ![chart](https://example.com/pixel.png)", ...over })} own={own} />);
+
+    expect(screen.getByText("see [Show image from example.com](https://example.com/pixel.png)")).toBeTruthy();
+  });
+
+  test("shows at once when it is the instance's own attachment", async () => {
+    const body = "see ![chart](/api/attachments/a-1) here";
+    await render(<MessageRow message={message({ body })} own={false} />);
+
+    expect(screen.getByText(body)).toBeTruthy();
+  });
+});
+
 describe("holding someone else's message", () => {
   type Node = { props: { disabled?: boolean; accessibilityState?: { disabled?: boolean } }; parent: Node | null };
   const ancestors = (node: Node | null): Node[] => (node ? [node, ...ancestors(node.parent)] : []);
