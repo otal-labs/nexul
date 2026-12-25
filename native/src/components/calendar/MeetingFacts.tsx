@@ -2,7 +2,7 @@ import ExternalLink from "lucide-react-native/icons/external-link";
 import { Linking, Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
-import { isCancelled, REPEAT_LABELS, type Meeting } from "@nexul/client-core/calendar";
+import { isCancelled, lastRepeatDay, REPEAT_LABELS, type Meeting } from "@nexul/client-core/calendar";
 
 import { MeetingPerson } from "@/components/calendar/MeetingPerson";
 import { FactRow } from "@/components/FactRow";
@@ -34,8 +34,10 @@ const Place = ({ meeting }: { meeting: Meeting }) => {
   );
 };
 
-const repeatText = (meeting: Meeting) =>
-  meeting.repeat_until ? `${REPEAT_LABELS[meeting.repeats]} until ${formatDayLabel(meeting.repeat_until)}` : REPEAT_LABELS[meeting.repeats];
+const repeatText = (meeting: Meeting) => {
+  const lastDay = lastRepeatDay(meeting);
+  return lastDay ? `${REPEAT_LABELS[meeting.repeats]} until ${formatDayLabel(lastDay.toISOString())}` : REPEAT_LABELS[meeting.repeats];
+};
 
 // What and where, as the card a ticket's facts sit in; the time is in the header, in the phone's own zone.
 export const MeetingFacts = ({ meeting }: { meeting: Meeting }) => {

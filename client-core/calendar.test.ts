@@ -6,6 +6,7 @@ import {
   canChangeMeeting,
   dayKey,
   groupReplies,
+  lastRepeatDay,
   madeFeedURL,
   type Meeting,
   myReply,
@@ -146,5 +147,19 @@ describe("madeFeedURL", () => {
     ["a turn-off on another device", { on: false }, undefined],
   ])("shows the made link only while the feed is %s", (_name, feed, want) => {
     expect(madeFeedURL(made, feed)).toBe(want);
+  });
+});
+
+describe("lastRepeatDay", () => {
+  const until = (end?: Date) => {
+    const day = lastRepeatDay(meeting({ starts_at: new Date(2026, 10, 2, 10).toISOString(), ...(end && { repeat_until: end.toISOString() }) }));
+    return day && dayKey(day);
+  };
+
+  it("is the day it ends on, unless it ends before that day's start", () => {
+    expect(until()).toBeUndefined();
+    expect(until(new Date(2026, 10, 23, 23, 59, 59))).toBe("2026-11-23");
+    expect(until(new Date(2026, 10, 23, 9, 59, 59))).toBe("2026-11-22");
+    expect(until(new Date(2026, 10, 23, 10))).toBe("2026-11-23");
   });
 });
