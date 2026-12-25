@@ -28,20 +28,24 @@ const (
 	// TopicViewChanged is a saved board view made, changed or deleted, so the other boards it shows on list it anew.
 	TopicViewChanged     = "ticket_view.changed"
 	TopicEvidenceChanged = "ticket.evidence_changed"
-	TopicTestRegressed   = "ticket.test_regressed"
-	TopicTestFlaky       = "ticket.test_flaky_marked"
-	TopicTestClassified  = "ticket.test_classified"
-	TopicReleaseCreated  = "release.created"
-	TopicReleaseUpdated  = "release.updated"
-	TopicReleaseShipped  = "release.shipped"
-	TopicReleaseDeleted  = "release.deleted"
-	TopicClaimed         = "ticket.claimed"
-	TopicClaimReleased   = "ticket.claim_released"
-	TopicClaimExpired    = "ticket.claim_expired"
-	TopicMerged          = "ticket.merged"
-	TopicUnmerged        = "ticket.unmerged"
-	TopicMergeProposed   = "ticket.merge_proposed"
-	TopicMergeDismissed  = "ticket.merge_dismissed"
+	// TopicLabelColorsChanged is a project's label made, given another color or deleted, and TopicCIReportsChanged its CI
+	// test reports turned on or off; only open pages follow either.
+	TopicLabelColorsChanged = "ticket.label_colors_changed"
+	TopicCIReportsChanged   = "project.ci_reports_changed"
+	TopicTestRegressed      = "ticket.test_regressed"
+	TopicTestFlaky          = "ticket.test_flaky_marked"
+	TopicTestClassified     = "ticket.test_classified"
+	TopicReleaseCreated     = "release.created"
+	TopicReleaseUpdated     = "release.updated"
+	TopicReleaseShipped     = "release.shipped"
+	TopicReleaseDeleted     = "release.deleted"
+	TopicClaimed            = "ticket.claimed"
+	TopicClaimReleased      = "ticket.claim_released"
+	TopicClaimExpired       = "ticket.claim_expired"
+	TopicMerged             = "ticket.merged"
+	TopicUnmerged           = "ticket.unmerged"
+	TopicMergeProposed      = "ticket.merge_proposed"
+	TopicMergeDismissed     = "ticket.merge_dismissed"
 	// TopicFeedbackChanged is a feedback board saved, or a request on it posted, voted, commented, promoted, archived or restored.
 	TopicFeedbackChanged = "ticket.feedback_changed"
 	// TopicIntakeFormChanged is a project's intake form saved or switched on or off (ADR 0300).
@@ -71,6 +75,8 @@ func Topics() []eventbus.Topic {
 		{Name: TopicTestPassed, Payload: TestedEvent{}, Description: "A ticket passed testing and moved to a done-stage column; tester is the login of whoever passed it, report the note posted to its thread, and actor's kind ends in :mcp when an agent passed it."},
 		{Name: TopicTestFailed, Payload: TestedEvent{}, Description: "A ticket failed testing and moved back to a progress-stage column; report is the bug report posted to its thread, and actor's kind ends in :mcp when an agent failed it. A fail labelled anything but product_bug leaves the ticket in its column (ADR 0284)."},
 		{Name: TopicLabelsChanged, Payload: LabelsChangedEvent{}, Description: "A label was added to a ticket or removed from it; a label already on it, or never on it, publishes nothing."},
+		{Name: TopicLabelColorsChanged, Payload: LabelColorsChangedEvent{}, Description: "A label of a project was made, given another color, or deleted; no ticket's labels changed by it."},
+		{Name: TopicCIReportsChanged, Payload: CIReportsChangedEvent{}, Description: "A project's CI test reports were turned on or off."},
 		{Name: TopicPositionChanged, Payload: PositionChangedEvent{}, Description: "A ticket was put at a place by hand within its column and category. When another ticket held that place, it and every one after it moved down one, which publishes nothing of its own. A ticket that changes column or category goes to the end there and publishes that change instead."},
 		{Name: TopicViewChanged, Payload: ViewChangedEvent{}, Description: "A saved view of a project's board was made, changed or deleted. It names the view and never its name or filter, since a private view is its owner's alone."},
 		{Name: TopicReviewPosted, Payload: ReviewPostedEvent{}, Description: "An advisory review comment was posted on a ticket's open linked pull request, pinned to head_sha; each head is reviewed once."},
@@ -204,6 +210,19 @@ type ViewChangedEvent struct {
 	OwnerID   string `json:"owner_id" jsonschema:"The user the view belongs to."`
 	Shared    bool   `json:"shared" jsonschema:"Whether the project's readers saw it before or after the change; false for one only its owner ever saw."`
 	Deleted   bool   `json:"deleted,omitempty"`
+}
+
+// LabelColorsChangedEvent is the payload for ticket.label_colors_changed.
+type LabelColorsChangedEvent struct {
+	ProjectID string `json:"project_id"`
+	Label     string `json:"label"`
+	Color     string `json:"color,omitempty" jsonschema:"The label's color now; left out when the label was deleted."`
+}
+
+// CIReportsChangedEvent is the payload for project.ci_reports_changed; it never holds the token.
+type CIReportsChangedEvent struct {
+	ProjectID string `json:"project_id"`
+	Enabled   bool   `json:"enabled" jsonschema:"Whether the project takes CI reports now."`
 }
 
 // LabelsChangedEvent is the payload for ticket.labels_changed; Ticket carries its labels after the change.

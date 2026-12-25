@@ -23,8 +23,6 @@ var openSettings = []string{
 	"PUT /api/memories/interview-template",
 	"PUT /api/pairing/defaults",
 	"PUT /api/pairing/projects/{id}",
-	"PUT /api/projects/{id}/ci-reports",
-	"PUT /api/projects/{id}/issue-sync",
 	"PUT /api/stacks/{id}/errors",
 }
 

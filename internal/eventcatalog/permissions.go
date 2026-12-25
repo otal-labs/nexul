@@ -9,7 +9,7 @@ var permissionTopics = map[permissions.Action][]string{
 		"due_date.reminder_due", "release.created", "release.deleted", "release.shipped", "release.updated",
 		"ticket.assignee_changed", "ticket.category_changed", "ticket.claim_expired", "ticket.claim_released", "ticket.claimed", "ticket.created",
 		"ticket.deleted", "ticket.developer_changed", "ticket.due_date_changed", "ticket.evidence_changed", "ticket.feedback_changed",
-		"ticket.field_changed", "ticket.finished", "ticket.intake_form_changed", "ticket.labels_changed", "ticket.link_created", "ticket.link_deleted",
+		"ticket.field_changed", "ticket.finished", "ticket.intake_form_changed", "ticket.labels_changed", "ticket.label_colors_changed", "ticket.link_created", "ticket.link_deleted",
 		"ticket.merge_dismissed", "ticket.merge_proposed", "ticket.merged", "ticket.position_changed", "ticket.project_changed", "ticket.review_posted",
 		"ticket.status_changed", "ticket.test_classified", "ticket.test_failed", "ticket.test_flaky_marked", "ticket.test_passed", "ticket.test_regressed",
 		"ticket.tester_changed", "ticket.unblocked", "ticket.unmerged", "ticket.updated", "ticket_field.changed", "ticket_view.changed", "visual_check.changed",
@@ -23,7 +23,7 @@ var permissionTopics = map[permissions.Action][]string{
 	},
 	permissions.ProjectsRead: {
 		"category.created", "category.deleted", "category.reordered", "category.updated", "import.progress",
-		"project.created", "project.deleted", "project.reordered", "project.setup_changed", "project.updated",
+		"project.created", "project.deleted", "project.reordered", "project.setup_changed", "project.updated", "project.issue_sync_changed", "project.ci_reports_changed",
 		"status.created", "status.deleted", "status.reordered", "status.updated",
 		"ticket_type.created", "ticket_type.deleted", "ticket_type.reordered", "ticket_type.updated",
 	},

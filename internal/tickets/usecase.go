@@ -1277,10 +1277,14 @@ func (s *Service) SetLabelColor(ctx context.Context, projectID, label string, co
 	if err := s.require(ctx, projectID, permissions.TicketsWrite); err != nil {
 		return nil, fmt.Errorf("set color for label %q: %w", label, err)
 	}
-	if err := s.repo.SetLabelColor(ctx, projectID, label, color); err != nil {
+	if err := s.repo.SetLabelColor(ctx, projectID, label, color, labelColorsChanged(projectID, label, color)); err != nil {
 		return nil, fmt.Errorf("set color for label %q: %w", label, err)
 	}
 	return &LabelColor{Label: label, Color: color}, nil
+}
+
+func labelColorsChanged(projectID, label string, color colors.Color) eventbus.OutboxEvent {
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicLabelColorsChanged, Payload: LabelColorsChangedEvent{ProjectID: projectID, Label: label, Color: string(color)}}
 }
 
 // DeleteLabel removes a label made in the project; one a ticket still carries stays, since it lives on the ticket.
@@ -1296,7 +1300,7 @@ func (s *Service) DeleteLabel(ctx context.Context, projectID, label string) erro
 	if err := s.require(ctx, projectID, permissions.TicketsWrite); err != nil {
 		return fmt.Errorf("delete label %q: %w", label, err)
 	}
-	deleted, err := s.repo.DeleteUnusedLabel(ctx, projectID, label)
+	deleted, err := s.repo.DeleteUnusedLabel(ctx, projectID, label, labelColorsChanged(projectID, label, ""))
 	if err != nil {
 		return fmt.Errorf("delete label %q: %w", label, err)
 	}

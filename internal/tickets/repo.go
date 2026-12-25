@@ -159,13 +159,13 @@ type Repo interface {
 	// ListLabels returns a ticket's labels.
 	ListLabels(ctx context.Context, id string) ([]string, error)
 	// SetLabelColor works even for a label no ticket has used yet, with no separate registration step.
-	SetLabelColor(ctx context.Context, projectID, label string, color colors.Color) error
+	SetLabelColor(ctx context.Context, projectID, label string, color colors.Color, evts ...eventbus.OutboxEvent) error
 	// LabelColors batches lookups in one query for the board, which renders many labels per screen.
 	LabelColors(ctx context.Context, projectID string, labels []string) (map[string]colors.Color, error)
 	// ColoredLabels returns every label with a color in a project, including ones no ticket carries.
 	ColoredLabels(ctx context.Context, projectID string) ([]string, error)
-	// DeleteUnusedLabel removes a label's color unless a ticket in the project carries the label, reporting whether it did.
-	DeleteUnusedLabel(ctx context.Context, projectID, label string) (bool, error)
+	// DeleteUnusedLabel removes a label's color unless a ticket in the project carries the label, reporting whether it did; evts are written only if so.
+	DeleteUnusedLabel(ctx context.Context, projectID, label string, evts ...eventbus.OutboxEvent) (bool, error)
 	Delete(ctx context.Context, id string, unblocked UnblockedEvents, evts ...eventbus.OutboxEvent) error
 	Search(ctx context.Context, query string, limit int) ([]SearchResult, error)
 	// CloseTo returns the ids of the tickets f and scope keep that are nearest in meaning to near and hold none of

@@ -11261,6 +11261,24 @@
       "play"
     ]
   },
+  "project.ci_reports_changed": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string"
+      },
+      "enabled": {
+        "type": "boolean",
+        "description": "Whether the project takes CI reports now."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A project's CI test reports were turned on or off.",
+    "required": [
+      "project_id",
+      "enabled"
+    ]
+  },
   "project.created": {
     "type": "object",
     "properties": {
@@ -11312,6 +11330,19 @@
     "description": "An empty project was deleted. A browser's live frame leaves out project_id, since it also reaches members who could not open the project.",
     "required": [
       "workspace_id"
+    ]
+  },
+  "project.issue_sync_changed": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "The issue sync of one of a project's repositories was turned on or off, or given another label or mode; read the project's syncs for it.",
+    "required": [
+      "project_id"
     ]
   },
   "project.mail_address_changed": {
@@ -17068,6 +17099,27 @@
       "project_id",
       "public",
       "actor_id"
+    ]
+  },
+  "ticket.label_colors_changed": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string"
+      },
+      "label": {
+        "type": "string"
+      },
+      "color": {
+        "type": "string",
+        "description": "The label's color now; left out when the label was deleted."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A label of a project was made, given another color, or deleted; no ticket's labels changed by it.",
+    "required": [
+      "project_id",
+      "label"
     ]
   },
   "ticket.labels_changed": {

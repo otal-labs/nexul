@@ -10,6 +10,21 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/fence"
 )
 
+// TopicChanged is a project's issue sync saved for one of its repositories, so an open settings page lists it anew.
+const TopicChanged = "project.issue_sync_changed"
+
+// Topics returns every topic the issue sync publishes.
+func Topics() []eventbus.Topic {
+	return []eventbus.Topic{
+		{Name: TopicChanged, Payload: ChangedEvent{}, Description: "The issue sync of one of a project's repositories was turned on or off, or given another label or mode; read the project's syncs for it."},
+	}
+}
+
+// ChangedEvent is the payload for project.issue_sync_changed; it names no repository.
+type ChangedEvent struct {
+	ProjectID string `json:"project_id"`
+}
+
 // The topics the sync consumes, published by gitprovider, tickets and chat; named here so the domain stays apart from
 // them (ADR 0017).
 const (

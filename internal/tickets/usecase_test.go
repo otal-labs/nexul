@@ -657,7 +657,7 @@ func (f *fakeRepo) ListLabels(_ context.Context, id string) ([]string, error) {
 	return append([]string(nil), t.Labels...), nil
 }
 
-func (f *fakeRepo) SetLabelColor(_ context.Context, projectID, label string, color colors.Color) error {
+func (f *fakeRepo) SetLabelColor(_ context.Context, projectID, label string, color colors.Color, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.labelColorErr != nil {
@@ -692,7 +692,7 @@ func (f *fakeRepo) ColoredLabels(_ context.Context, projectID string) ([]string,
 	return slices.Collect(maps.Keys(f.labelColors[projectID])), nil
 }
 
-func (f *fakeRepo) DeleteUnusedLabel(_ context.Context, projectID, label string) (bool, error) {
+func (f *fakeRepo) DeleteUnusedLabel(_ context.Context, projectID, label string, _ ...eventbus.OutboxEvent) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.labelColorErr != nil {

@@ -6,6 +6,7 @@ import { requires } from "@nexul/client-core/requires";
 import { api, errorMessage } from "@/api/client";
 import { useFetchGitHubLink } from "@/hooks/GitHubLinkHooks";
 import { useFetchInstallations } from "@/hooks/RepositoryHooks";
+import type { LiveFollower } from "@/lib/live";
 import { IssueSyncMode, type IssueSync, type IssueSyncChange } from "@/models/IssueSync";
 
 export const getIssueSyncsKey = "getIssueSyncs";
@@ -16,6 +17,11 @@ export const useFetchIssueSyncs = (projectId: string) =>
     queryFn: async () => (await api.get<IssueSync[]>(`/api/projects/${projectId}/issue-sync`)).data,
     enabled: !!projectId,
   });
+
+export const issueSyncFollower: LiveFollower = {
+  "project.issue_sync_changed": ({ project_id }: { project_id: string }, { client }) =>
+    client.invalidateQueries({ queryKey: [getIssueSyncsKey, project_id], exact: true }),
+};
 
 // Optimistic: the switch is the feedback, so a failure puts it back and says why.
 export const useSetIssueSync = (projectId: string) => {

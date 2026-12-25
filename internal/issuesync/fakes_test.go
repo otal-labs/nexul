@@ -9,6 +9,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
 type linkKey struct {
@@ -268,7 +269,7 @@ func (r *fakeRepo) ListEnabledSyncs(context.Context) ([]Sync, error) {
 	return out, nil
 }
 
-func (r *fakeRepo) PutSync(_ context.Context, s Sync) error {
+func (r *fakeRepo) PutSync(_ context.Context, s Sync, _ ...eventbus.OutboxEvent) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.syncs[s.Owner+"/"+s.Repo] = s

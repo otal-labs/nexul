@@ -32,7 +32,10 @@ func (s automationScope) Workspaces(ctx context.Context, topic string, payload [
 }
 
 var scopeRules = map[string]scopeRule{
-	"invitation.created": instanceScope, "invitation.revoked": instanceScope, "invitation.redeemed": instanceScope,
+	"project.issue_sync_changed":  projectScope,
+	"project.ci_reports_changed":  projectScope,
+	"ticket.label_colors_changed": projectScope,
+	"invitation.created":          instanceScope, "invitation.revoked": instanceScope, "invitation.redeemed": instanceScope,
 	"invitation.deleted": instanceScope, "account.admitted": instanceScope, "account.disabled": instanceScope,
 	"account.reactivated": instanceScope, "account.removed": instanceScope, "account.restored": instanceScope,
 	"account.profile_updated": instanceScope, "account.presence_changed": instanceScope,

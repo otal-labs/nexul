@@ -25,6 +25,7 @@ import (
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/eventcatalog"
+	"github.com/otal-labs/nexul/internal/issuesync"
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -111,6 +112,10 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 		{tickets.TopicCreated, tickets.CreatedEvent{Ticket: *f.ticket}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{chat.TopicMessageCreated, chat.MessageCreatedEvent{Message: chat.Message{ConversationID: f.dm.ID, Body: "hi"}}, map[string]bool{uWriter: true, uPlain: false, uOutsider: false}},
 		{chat.TopicMessageCreated, chat.MessageCreatedEvent{Message: chat.Message{ConversationID: quoted.ID, Body: "hi"}}, map[string]bool{uWriter: true, uOwner: true, uReader: false}},
+		{tickets.TopicLabelColorsChanged, tickets.LabelColorsChangedEvent{ProjectID: pGeneral, Label: "infra"}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
+		{tickets.TopicCIReportsChanged, tickets.CIReportsChangedEvent{ProjectID: pGeneral, Enabled: true}, map[string]bool{uOwner: true, uReader: false, uPlain: false, uOutsider: false}},
+		{issuesync.TopicChanged, issuesync.ChangedEvent{ProjectID: pGeneral}, map[string]bool{uOwner: true, uReader: false, uPlain: false, uOutsider: false}},
+		{issuesync.TopicChanged, issuesync.ChangedEvent{}, map[string]bool{uOwner: false}},
 		{deploy.TopicStackUpdated, deploy.StackEvent{Stack: *stack}, map[string]bool{uReader: true, uPlain: false}},
 		{deploy.TopicStatsSampled, deploy.StatsSampledEvent{Machine: "m1", StackIDs: []string{"stack-gone", f.stack}}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{deploy.TopicStatsSampled, deploy.StatsSampledEvent{Machine: "m1", StackIDs: []string{"stack-gone"}}, map[string]bool{uReader: false, uOwner: false}},

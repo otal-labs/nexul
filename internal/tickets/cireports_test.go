@@ -149,7 +149,7 @@ func (f *fakeCIStore) CIReportsSince(context.Context, string) (time.Time, error)
 	return fixedNow, nil
 }
 
-func (f *fakeCIStore) SetCIReportToken(_ context.Context, projectID, hash, _ string, _ time.Time) error {
+func (f *fakeCIStore) SetCIReportToken(_ context.Context, projectID, hash, _ string, _ time.Time, _ ...eventbus.OutboxEvent) error {
 	f.projectID, f.hash = projectID, hash
 	return nil
 }

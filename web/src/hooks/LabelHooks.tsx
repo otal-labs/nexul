@@ -64,10 +64,22 @@ export const useDeleteLabel = () =>
   });
 
 // Only a label no list has yet is news: a board's filter and colors, the pickers and the settings list then read it.
-export const labelFollower: LiveFollower = followEach(["ticket.created", "ticket.labels_changed"], ({ ticket }: { ticket: Ticket }, { client }) =>
-  Promise.all(
-    [ticket.project_id, undefined].map((projectId) =>
-      refetchHolding(client, [getAllLabelsKey, projectId], (known: string[]) => (ticket.labels ?? []).some((label) => !known.includes(label))),
+export const labelFollower: LiveFollower = {
+  ...followEach(["ticket.created", "ticket.labels_changed"], ({ ticket }: { ticket: Ticket }, { client }) =>
+    Promise.all(
+      [ticket.project_id, undefined].map((projectId) =>
+        refetchHolding(client, [getAllLabelsKey, projectId], (known: string[]) => (ticket.labels ?? []).some((label) => !known.includes(label))),
+      ),
     ),
   ),
-);
+  // The colors are read for the names listed, so a label made or deleted reads only the names, whose new list asks for its own colors.
+  "ticket.label_colors_changed": ({ project_id: projectId, label, color }: { project_id: string; label: string; color?: string }, { client }) =>
+    Promise.all([
+      refetchHolding(client, [getAllLabelsKey, projectId], (known: string[]) => known.includes(label) !== !!color),
+      !!color &&
+        client.invalidateQueries({
+          queryKey: [getLabelColorsKey, projectId],
+          predicate: ({ queryKey: [, , labels], state }) => !!(labels as string[] | undefined)?.includes(label) && (state.data as Record<string, string> | undefined)?.[label] !== color,
+        }),
+    ]),
+};
