@@ -224,3 +224,25 @@ func TestComposePlaceholder_ItsHostnameFollowsTheServiceThatRunsAndGoesWithTheSt
 		})
 	}
 }
+
+// Whoever deployed reads in the deploy's log why the hostname does not show what they shipped.
+func TestDeploy_AHostnameRoutedElsewhereAtCloudflare_IsNamedInItsLog(t *testing.T) {
+	t.Parallel()
+	f := twoStacksNamedAPI(t)
+	ctx, now := t.Context(), time.Now().UTC()
+	cf := &cloudflareState{routes: []dns.TunnelRoute{{Hostname: "bob.example.com", Service: "http://theirs:3000"}}}
+	dnsSvc := dns.NewService(dns.Config{Repo: f.store.DNS, Provider: cf, TunnelProvider: cf, Containers: dnsContainerLookupAdapter{deploy: f.svc.deploySvc}})
+	require.NoError(t, f.store.DNS.SaveTunnel(ctx, dns.Tunnel{ID: "tun-1", Name: "edge", CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, f.store.DNS.SaveGateway(ctx, dns.Gateway{ID: "gw-tunnel", Kind: dns.GatewayTunnel, Machine: "m1", TunnelID: "tun-1", DockerNetwork: "tunnel_net", CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, f.store.DNS.SaveExposure(ctx, dns.Exposure{ID: "exp-bob", GatewayID: "gw-tunnel", Hostname: "bob.example.com", ServiceID: "ctr-stack-bob", Service: "api-old", Port: 8080, CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, f.store.Deploys.Create(ctx, &deploy.Deploy{ID: "d-bob", StackID: "stack-bob", Service: "api", Status: deploy.StatusRunning, CreatedAt: now, UpdatedAt: now}))
+	payload, err := json.Marshal(runner.DeployStatusChangedEvent{ID: "d-bob", Status: runner.DeployStatusHealthy, Services: []runner.ObservedService{{Name: "api", ContainerName: "api", Status: "running"}}})
+	require.NoError(t, err)
+
+	require.NoError(t, exposureReconcileHandler(f.svc.deploySvc, dnsSvc)(ctx, eventbus.Event{ID: "ev-bob", Payload: payload}))
+	assert.Len(t, cf.routes, 1)
+	log, err := f.svc.deploySvc.Log(ctx, "d-bob", 0)
+	require.NoError(t, err)
+	require.Len(t, log, 1)
+	assert.Contains(t, log[0].Text, "bob.example.com still goes to http://theirs:3000")
+}

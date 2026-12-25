@@ -196,7 +196,12 @@ func (s *Service) sayLeft(ctx context.Context, say bool, d *Deploy, c LeftCopy, 
 	if !say {
 		return nil
 	}
-	line := LogLine{TS: s.now().UnixMilli(), Phase: "deploy", Text: "On " + c.Machine + ", which the stack moved away from: " + what + "."}
+	return s.SayAfter(ctx, d, "On "+c.Machine+", which the stack moved away from: "+what+".")
+}
+
+// SayAfter adds a line to the log of a deploy that ended, for what followed from it.
+func (s *Service) SayAfter(ctx context.Context, d *Deploy, text string) error {
+	line := LogLine{TS: s.now().UnixMilli(), Phase: "deploy", Text: text}
 	if err := s.repo.AppendLogLines(ctx, d.ID, []LogLine{line}, s.updatedEvent(d, d.Status)); err != nil {
 		return fmt.Errorf("append deploy %s log: %w", d.ID, err)
 	}

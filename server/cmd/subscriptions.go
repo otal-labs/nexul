@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/agent"
@@ -125,7 +126,12 @@ func exposureReconcileHandler(deploySvc *deploy.Service, dnsSvc *dns.Service) ev
 		if err != nil {
 			return err
 		}
-		return dnsSvc.ReconcileExposures(ctx, runningTargets(stack, containers, e))
+		left, err := dnsSvc.ReconcileExposures(ctx, runningTargets(stack, containers, e))
+		if len(left) > 0 {
+			d.Status = deploy.StatusHealthy // as the event has it: another consumer may not have written it yet
+			err = errors.Join(err, deploySvc.SayAfter(ctx, d, strings.Join(left, "; ")+"."))
+		}
+		return err
 	}
 }
 
