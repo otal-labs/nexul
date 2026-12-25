@@ -376,7 +376,10 @@ func foldIncidents(listed []StatusPageStack, stretches []StatusStretch) []Status
 	out := []StatusIncident{}
 	for _, l := range listed {
 		own := byStack[l.StackID]
-		slices.SortFunc(own, func(a, b StatusStretch) int { return a.StartedAt.Compare(b.StartedAt) })
+		// By id as well: the first names the incident, and an Owner's note is kept under that name.
+		slices.SortFunc(own, func(a, b StatusStretch) int {
+			return cmp.Or(a.StartedAt.Compare(b.StartedAt), strings.Compare(a.ID, b.ID))
+		})
 		var cur *StatusIncident
 		var openState StatusState
 		push := func() {
