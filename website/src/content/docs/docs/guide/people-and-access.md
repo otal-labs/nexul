@@ -55,7 +55,7 @@ Team takes `accounts:read`, and shows everyone on the instance.
 
 Anyone who holds `accounts:read` (the Owner, and anyone given the Administrator role in any workspace) sees every person's token names, kinds, projects and last use here, across the instance, not just their own. A token's name may name a machine or a client.
 
-Nothing is removed because it looks stale. **Disable** and **Remove account** sit on each row, with the same confirmations as on People. To end a single token, its owner revokes it in **Settings → Security**, and disabling the account stops all of its tokens, and those of the integrations and automations it made. No token value is ever shown. The review takes `accounts:read`.
+Nothing is removed because it looks stale. **Disable** and **Remove account** sit on each row but your own, with the same confirmations as on People. To end a single token, its owner revokes it in **Settings → Security**, and disabling the account stops all of its tokens, and those of the integrations and automations it made. No token value is ever shown. The review takes `accounts:read`.
 
 On the [phone app](/docs/guide/phone-app/), **More → Access review** shows the same rows in the same order, with the same 30, 60 and 90 day window, and **Disable** and **Remove account** ask the same questions before they run. It updates while open when an account or a role changes. The credentials no person signs in with stay on the web.
 

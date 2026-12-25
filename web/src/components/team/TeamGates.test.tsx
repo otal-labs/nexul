@@ -98,6 +98,19 @@ it("Remove account confirms with the destructive button, as Disable does", async
   expect(confirm).toHaveAttribute("data-variant", "destructive");
 });
 
+it("the viewer's own account offers neither Disable nor Remove account", async () => {
+  mocks.get.mockImplementation(asOwner((url) => (url === "/api/auth/me" ? { user: { id: "u-me", login: "me", name: "Me" } } : [])));
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TeamAccountActions person={person("active")} />
+      <TeamAccountActions person={{ ...person("active"), id: "u-me" }} />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("button", { name: "Disable" })).toBeInTheDocument();
+  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Disable", "Remove account"]);
+});
+
 it.each([
   { what: "names the workspaces and counts the rest", answer: async () => ({ data: { workspaces: [{ id: "ws-2", name: "Globex" }], others: 2 } }), says: "This leaves Globex and 2 workspaces you can't see without an active Owner." },
   { what: "still asks when that can't be read", answer: () => Promise.reject(new Error("offline")), says: "Couldn't check whether this leaves a workspace without an active Owner." },

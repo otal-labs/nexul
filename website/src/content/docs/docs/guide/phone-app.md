@@ -117,7 +117,7 @@ A resolved episode has **Write retrospective** for whoever may write docs in the
 - [**Notification destinations**](/docs/guide/notifications/), [**Exports**](/docs/guide/exporting/#on-the-phone), [**Backups**](/docs/guide/backups/#on-the-phone) and [**Play traces**](/docs/guide/logs/), each for whoever may use it on the web. Setting up a destination, an export or a backup stays there.
 - **Audit log** checks the [hash chain](/docs/guide/audit-log/#check-nobody-changed-it) and copies its head, for whoever may read the audit log.
 - [**Import**](/docs/guide/importing/), for the workspace's Owner.
-- **Access review**, for whoever may read every account: the same rows as the web's [Review access](/docs/guide/people-and-access/#review-access), with **Disable** and **Remove account** on each.
+- **Access review**, for whoever may read every account: the same rows as the web's [Review access](/docs/guide/people-and-access/#review-access), with **Disable** and **Remove account** on each but your own.
 - **Your settings**: your name and sign-in accounts, appearance, devices, which workspace the app shows, the weekly digest and missed-item emails.
 
 ### Links and pictures

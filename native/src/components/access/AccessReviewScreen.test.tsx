@@ -130,6 +130,14 @@ test("a disabled account offers Reactivate and Remove, a removed one only Restor
   expect(screen.getAllByRole("button", { name: "Remove account" })).toHaveLength(1);
 });
 
+test("the viewer's own row offers neither Disable nor Remove account", async () => {
+  await renderScreen([alice, { ...alice, id: "u-1", login: "bob", name: "Bob Example" }]);
+
+  expect(await screen.findByText("Bob Example")).toBeTruthy();
+  expect(await screen.findAllByRole("button", { name: "Disable" })).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: "Remove account" })).toHaveLength(1);
+});
+
 test("a reviewer holding only accounts:read sees Disable and Remove locked, saying why", async () => {
   account = { instance_owner: false, instance_permissions: ["accounts:read"] };
   await renderScreen();

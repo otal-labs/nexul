@@ -62,6 +62,13 @@ export const ACCOUNT_ACTION_LABEL: Record<AccountAction, string> = {
   remove: "Remove account",
 };
 
+// Each account state's way back or out; nobody shuts their own account, since the server refuses it.
+export const accountActions = (person: { id: string; status: ReviewAccountStatus }, viewerId: string | undefined): AccountAction[] => {
+  if (person.status === "removed") return ["restore"];
+  if (person.status === "disabled") return ["reactivate", "remove"];
+  return person.id === viewerId ? [] : ["disable", "remove"];
+};
+
 export interface AccountConfirm {
   title: string;
   message: string;
