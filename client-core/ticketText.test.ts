@@ -37,6 +37,13 @@ describe("holdOutsideImages", () => {
     expect(holdOutsideImages("![a](https://example.com/x_(1).png)")).not.toMatch(/(?<!\\)!\[/);
   });
 
+  it("leaves an escaped exclamation mark before a link alone, which would make it an image", () => {
+    for (const text of ["Look\\![`a\\]b`](https://example.com/x.png)", "\\![a[b]](https://example.com/x.png)", "Look\\![here](https://example.com/x)"]) {
+      expect(holdOutsideImages(text)).toBe(text);
+    }
+    expect(holdOutsideImages("\\\\![a](https://example.com/x.png)")).toBe("\\\\[Show image from example.com](https://example.com/x.png)");
+  });
+
   it("keeps the instance's own attachments as images", () => {
     const own = "![shot](/api/attachments/01a2-b3)";
     expect(holdOutsideImages(own)).toBe(own);

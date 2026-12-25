@@ -148,8 +148,8 @@ const renderTicketBody = async (held: boolean) => {
 test("a ticket no member filed loads no image from elsewhere until the reader follows it, and keeps the lock", async () => {
   await renderTicketBody(true);
 
-  expect(await screen.findByRole("link", { name: "Show image from 203.0.113.9" })).toBeOnTheScreen();
-  expect(screen.getByRole("link", { name: "Show image from example.com" })).toBeOnTheScreen();
+  // Image syntax typed as text stays text, as on the web; the image beside it waits.
+  expect(await screen.findByRole("link", { name: "Show image from example.com" })).toBeOnTheScreen();
   expect(screen.queryByRole("img", { name: "tracker" })).toBeNull();
   expect(screen.queryByRole("img", { name: "shot" })).toBeNull();
   expect(screen.getAllByRole("img", { name: "You don't have access" })).toHaveLength(1);

@@ -70,19 +70,46 @@ export const parseRichBody = (body: string): RichNode[] | null => {
   }
 };
 
-const wrapMark = (text: string, mark: RichMark): string => {
-  if (mark.type === "bold") return `**${text}**`;
-  if (mark.type === "italic") return `*${text}*`;
-  if (mark.type === "strike") return `~~${text}~~`;
-  if (mark.type === "code") return `\`${text}\``;
-  if (mark.type === "link") return `[${text}](${String(mark.attrs?.href ?? "")})`;
-  return text;
+// What the renderer would take for marks, links, tags, math or spoilers; a "<t:" stays, which the reader shows as a time.
+const SIGNS = /[\\*_`[\]#~$|]|<(?!t:-?\d)|&(?=#?\w+;)|!$/g;
+export const escapeText = (text: string): string => text.replace(SIGNS, "\\$&");
+
+// An address the renderer links by itself, which an escape inside it would cut short.
+const ADDRESS = /(?:https?:\/\/|www\.)[^\s<>]*[^\s<>.,;:!?'")*_~]|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gi;
+
+const plainText = (text: string): string => {
+  let out = "";
+  let written = 0;
+  for (const { 0: address, index } of text.matchAll(ADDRESS)) {
+    const signs = /^http/i.test(address) && escapeText(address) !== address;
+    out += escapeText(text.slice(written, index)) + (signs ? `<${address}>` : address);
+    written = index + address.length;
+  }
+  return out + escapeText(text.slice(written));
 };
 
-// A person mention reads as their name; a doc or ticket one was already written by the body's MentionWriter.
-const mentionMarkdown = (attrs: Record<string, unknown> = {}): string => {
-  if (attrs.type === "person") return `**@${String(attrs.label ?? "")}**`;
-  return "";
+const codeSpan = (code: string): string => {
+  const fence = "`".repeat(Math.max(0, ...(code.match(/`+/g) ?? []).map((run) => run.length)) + 1);
+  const pad = /^`|`$|^ .*[^ ].* $/.test(code) ? " " : "";
+  return `${fence}${pad}${code}${pad}${fence}`;
+};
+
+const MARK_SIGNS: Record<string, string> = { bold: "**", italic: "*", strike: "~~" };
+
+// Nothing to see, but a sign to the parser: beside a letter, a mark may not begin with punctuation or be struck at all.
+const JOINT = "&#8203;";
+const joint = (beside: string): string => (/\S$/.test(beside) && !beside.endsWith(JOINT) ? JOINT : "");
+
+// A mark's signs count only against a word, so the spaces at its ends go outside them.
+const wrapMark = (inner: string, mark: RichMark, before: string, after: string): string => {
+  const text = inner.trim();
+  const lead = inner.slice(0, inner.length - inner.trimStart().length);
+  const trail = inner.slice(lead.length + text.length);
+  if (!text) return inner;
+  if (mark.type === "link") return `${lead}[${text}](${String(mark.attrs?.href ?? "")})${trail}`;
+  const sign = MARK_SIGNS[mark.type];
+  if (!sign) return inner;
+  return `${lead || joint(before)}${sign}${text}${sign}${trail || joint(after)}`;
 };
 
 // Names a person mention by user id; undefined keeps the login the mention was saved with.
@@ -92,18 +119,24 @@ export type MentionName = (userId: string) => string | undefined;
 export type MentionWriter = (type: MentionType, id: string, label: string) => string;
 
 // Mirrors richtext.MentionHref: a mention is a link to its target.
-export const linkMention: MentionWriter = (type, id, label) => `[${label}](/${type === "ticket" ? "tickets" : "docs"}/${id})`;
+export const linkMention: MentionWriter = (type, id, label) => `[${escapeText(label)}](/${type === "ticket" ? "tickets" : "docs"}/${id})`;
 
 const isRecordMention = (node: RichNode): node is RichNode & { attrs: { type: MentionType } } =>
   node.type === "mention" && (node.attrs?.type === "doc" || node.attrs?.type === "ticket");
 
-// Swaps each person mention's stored login for the name People gives it now, and writes each doc and ticket mention.
+// A mention already written as markdown, which nothing escapes again.
+const MARKDOWN = "markdown";
+
+// Writes each mention: a person as the name People gives them now, or the login it was saved with, a doc or ticket by write.
 const writeMentions = (nodes: RichNode[], nameFor: MentionName, write: MentionWriter): RichNode[] =>
   nodes.map((node) => {
-    if (isRecordMention(node)) return { type: "text", text: write(node.attrs.type, String(node.attrs.id ?? ""), String(node.attrs.label ?? "")) };
-    const name = node.type === "mention" && node.attrs?.type === "person" ? nameFor(String(node.attrs.id ?? "")) : undefined;
-    const content = node.content && writeMentions(node.content, nameFor, write);
-    return { ...node, ...(name !== undefined && { attrs: { ...node.attrs, label: name } }), ...(content && { content }) };
+    const id = String(node.attrs?.id ?? "");
+    const label = String(node.attrs?.label ?? "");
+    if (isRecordMention(node)) return { type: MARKDOWN, text: write(node.attrs.type, id, label) };
+    if (node.type === "mention" && node.attrs?.type === "person") {
+      return { type: MARKDOWN, text: `@${escapeText(nameFor(id) ?? label)}`, marks: [{ type: "bold" }] };
+    }
+    return node.content ? { ...node, content: writeMentions(node.content, nameFor, write) } : node;
   });
 
 // Every doc and ticket a body mentions, once each, in the order they appear.
@@ -120,34 +153,84 @@ export const mentionRefs = (body: string): MentionRef[] => {
   return [...refs.values()];
 };
 
-const renderInlineMarkdown = (nodes: RichNode[]): string =>
-  nodes
-    .map((node) => {
-      if (node.type === "hardBreak") return "  \n";
-      if (node.type === "mention") return mentionMarkdown(node.attrs);
-      if (node.type !== "text") return "";
-      return (node.marks ?? []).reduce((text, mark) => wrapMark(text, mark), node.text ?? "");
-    })
-    .join("");
+const sameMark = (a: RichMark, b: RichMark) => a.type === b.type && a.attrs?.href === b.attrs?.href;
+
+const renderLeaf = (node: RichNode): string => {
+  if (node.type === "hardBreak") return "  \n";
+  if (node.type === MARKDOWN) return node.text ?? "";
+  if (node.type !== "text") return "";
+  if (node.marks?.some((m) => m.type === "code")) return codeSpan(node.text ?? "");
+  if (node.marks?.some((m) => m.type === "link")) return escapeText(node.text ?? "");
+  return plainText(node.text ?? "");
+};
+
+// Each mark is written once around the whole run that carries it, the widest outermost, so two never meet as one sign.
+const renderInlineMarkdown = (nodes: RichNode[], done: RichMark[] = []): string => {
+  let out = "";
+  for (let i = 0; i < nodes.length; ) {
+    const node = nodes[i] as RichNode;
+    let end = i + 1;
+    let widest: RichMark | undefined;
+    for (const mark of node.marks ?? []) {
+      if (mark.type === "code" || done.some((d) => sameMark(d, mark))) continue;
+      const stop = nodes.findIndex((n, at) => at > i && !n.marks?.some((m) => sameMark(m, mark)));
+      const reach = stop < 0 ? nodes.length : stop;
+      if (widest && reach <= end) continue;
+      [widest, end] = [mark, reach];
+    }
+    const run = widest && renderInlineMarkdown(nodes.slice(i, end), [...done, widest]);
+    out += widest && run ? wrapMark(run, widest, out.slice(-JOINT.length), nodes[end]?.text?.slice(0, 1) ?? "") : renderLeaf(node);
+    i = end;
+  }
+  return out;
+};
+
+// A line of a paragraph that would read as a list, a quote, a rule or a heading's underline is escaped, and its indent kept.
+const renderParagraph = (node: RichNode): string =>
+  renderInlineMarkdown(node.content ?? [])
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/^[ \t]+(?=\S)/, (space) => "\u00A0".repeat(space.replaceAll("\t", "    ").length))
+        .replace(/^[>+=-]/, "\\$&")
+        .replace(/^(\d{1,9})([.)])(?=\s|$)/, "$1\\$2"),
+    )
+    .join("\n");
 
 const listMarker = (list: RichNode, item: RichNode, index: number, start: number): string => {
   if (list.type === "taskList") return item.attrs?.checked === true ? "- [x] " : "- [ ] ";
   return list.type === "orderedList" ? `${start + index}. ` : "- ";
 };
 
-const renderListMarkdown = (list: RichNode, depth: number): string => {
-  const ordered = list.type === "orderedList";
-  const start = ordered && typeof list.attrs?.start === "number" ? (list.attrs.start as number) : 1;
-  const indent = "  ".repeat(depth);
-  return (list.content ?? [])
-    .map((item, i) => {
-      const marker = listMarker(list, item, i, start);
-      const [first, ...rest] = item.content ?? [];
-      const firstLine = first ? renderBlockMarkdown(first, depth) : "";
-      const restLines = rest.map((child) => renderBlockMarkdown(child, depth + 1)).join("\n");
-      return `${indent}${marker}${firstLine}${restLines ? `\n${restLines}` : ""}`;
-    })
-    .join("\n");
+// A line splitMessageBody lifts out as code, an image or a file, only where it starts the line; it ends the list there.
+const LIFTED = /^(?:`{3,}[^`]*|!\[[^\]]*\]\(.+\)|\[.*\]\(\/api\/attachments\/[\w-]+\))$/m;
+
+const hang = (text: string, width: number): string => {
+  const lifted = text.search(LIFTED);
+  const end = lifted < 0 ? text.length : lifted;
+  return text.slice(0, end).replace(/\n(?=[^\n])/g, `\n${" ".repeat(width)}`) + text.slice(end);
+};
+
+const listStart = (list: RichNode): number => (list.type === "orderedList" && typeof list.attrs?.start === "number" ? list.attrs.start : 1);
+
+const LISTS = new Set(["bulletList", "orderedList", "taskList"]);
+
+// Blocks one under the other; a list may follow its paragraph at once, unless it starts past 1.
+const renderBlocks = (nodes: RichNode[]): string =>
+  nodes.reduce((out, node, i) => {
+    const gap = i > 0 && !(LISTS.has(node.type) && listStart(node) === 1) ? "\n\n" : "\n";
+    return `${out}${i > 0 ? gap : ""}${renderBlockMarkdown(node)}`;
+  }, "");
+
+const renderListMarkdown = (list: RichNode): string => {
+  const start = listStart(list);
+  let out = "";
+  (list.content ?? []).forEach((item, i) => {
+    const marker = listMarker(list, item, i, start);
+    const text = hang(renderBlocks(item.content ?? []), list.type === "orderedList" ? marker.length : 2);
+    out += `${marker}${text}${LIFTED.test(text) ? "\n\n" : "\n"}`;
+  });
+  return out.trimEnd();
 };
 
 const cellMarkdown = (cell: RichNode): string =>
@@ -155,7 +238,7 @@ const cellMarkdown = (cell: RichNode): string =>
     .map((block) => renderBlockMarkdown(block))
     .join(" ")
     .replace(/\s*\n\s*/g, " ")
-    .replaceAll("|", "\\|");
+    .replace(/(?<!\\)\|/g, "\\|");
 
 const tableRowMarkdown = (cells: string[]): string => `| ${cells.join(" | ")} |`;
 
@@ -172,11 +255,11 @@ const renderTableMarkdown = (table: RichNode): string => {
 
 // One node of the Tiptap tree (ADR 0026), mirroring internal/docs/richtext's renderBlock so the phone reads
 // the same content the web editor produces, through the shared markdown renderer rather than a second one.
-const renderBlockMarkdown = (node: RichNode, depth = 0): string => {
-  if (node.type === "paragraph") return renderInlineMarkdown(node.content ?? []);
+const renderBlockMarkdown = (node: RichNode): string => {
+  if (node.type === "paragraph") return renderParagraph(node);
   if (node.type === "heading") {
     const level = Math.min(Math.max(Number(node.attrs?.level) || 1, 1), 6);
-    return `${"#".repeat(level)} ${renderInlineMarkdown(node.content ?? [])}`;
+    return `${"#".repeat(level)} ${renderInlineMarkdown(node.content ?? []).replace(/\s*\n\s*/g, " ")}`;
   }
   if (node.type === "codeBlock") {
     const lang = String(node.attrs?.language ?? "");
@@ -190,14 +273,12 @@ const renderBlockMarkdown = (node: RichNode, depth = 0): string => {
   if (node.type === "horizontalRule") return "---";
   if (node.type === "table") return renderTableMarkdown(node);
   if (node.type === "blockquote") {
-    return (node.content ?? [])
-      .map((child) => renderBlockMarkdown(child, depth))
-      .join("\n")
+    return renderBlocks(node.content ?? [])
       .split("\n")
       .map((line) => `> ${line}`)
       .join("\n");
   }
-  if (node.type === "bulletList" || node.type === "orderedList" || node.type === "taskList") return renderListMarkdown(node, depth);
+  if (LISTS.has(node.type)) return renderListMarkdown(node);
   // Unrecognized node: render its inline text rather than dropping it silently.
   return renderInlineMarkdown(node.content ?? []);
 };
