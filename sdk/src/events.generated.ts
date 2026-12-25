@@ -156,7 +156,7 @@ export interface EventPayloads {
   "instance.restore_changed": { "name": string; "state": "preparing" | "applied" | "failed"; "error": string; "kept_as": string; "requested_by": string; "changed_at": string; };
   "instance.saml_changed": { "display_name": string; "entity_id": string; "only": boolean; "removed": boolean; "changed_by": string; "changed_at": string; };
   "instance.search_index_changed": { "state": "off" | "filling" | "ready" | "full" | "failing"; "changed_by": string; };
-  "instance.settings_changed": { "setting": "address" | "google" | "discord"; };
+  "instance.settings_changed": { "setting": "address" | "github" | "google" | "discord"; };
   "instance.speech_service_changed": { "set": boolean; "changed_by": string; "changed_at": string; };
   "instance.sso_changed": { "display_name": string; "issuer_url": string; "only": boolean; "removed": boolean; "changed_by": string; "changed_at": string; };
   "instance.sso_expected_changed": { "account_id": string; "email": string; "removed": boolean; "used": boolean; "changed_by": string; "changed_at": string; };

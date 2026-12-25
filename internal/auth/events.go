@@ -38,7 +38,7 @@ const (
 
 // SettingsChangedEvent says which setting was saved and holds none of it.
 type SettingsChangedEvent struct {
-	Setting string `json:"setting" enum:"address,google,discord" jsonschema:"The instance's own address, or the sign-in provider whose app was set or removed."`
+	Setting string `json:"setting" enum:"address,github,google,discord" jsonschema:"The instance's own address, or the sign-in provider whose app was set or removed."`
 }
 
 func settingsChanged(setting string) eventbus.OutboxEvent {
