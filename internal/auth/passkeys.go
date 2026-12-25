@@ -340,6 +340,9 @@ func (s *Service) DeletePasskey(ctx context.Context, userID, id string) error {
 		return fmt.Errorf("%w: no such passkey", apperrs.ErrNotFound)
 	}
 	p, err := s.cfg.Passkeys.GetPasskey(ctx, id)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return fmt.Errorf("delete passkey: %w", err)
+	}
 	if err != nil || p.UserID != userID {
 		return fmt.Errorf("%w: no such passkey", apperrs.ErrNotFound)
 	}

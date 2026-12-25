@@ -425,7 +425,7 @@ func (h *Handler) identityLinkCallback(w http.ResponseWriter, r *http.Request, p
 	target := h.spaOrigin(r) + back + sep + "provider=" + string(provider)
 	if err := h.svc.CompleteIdentityLink(r.Context(), provider, state, code); err != nil {
 		logging.FromCtx(r.Context()).Warn("link identity", "provider", provider, "error", err)
-		http.Redirect(w, r, target+"&error="+url.QueryEscape(err.Error()), http.StatusFound)
+		http.Redirect(w, r, target+"&error="+url.QueryEscape(httpx.Message(err)), http.StatusFound)
 		return
 	}
 	http.Redirect(w, r, target+"&linked=1", http.StatusFound)
