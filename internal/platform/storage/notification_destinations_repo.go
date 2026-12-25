@@ -192,7 +192,7 @@ func (r *NotificationDestinationsRepo) DestinationsFor(ctx context.Context, work
 }
 
 // Enqueue inserts each row unless its (destination, event key) pair is already there.
-func (r *NotificationDestinationsRepo) Enqueue(ctx context.Context, ds []*workspace.Delivery) error {
+func (r *NotificationDestinationsRepo) Enqueue(ctx context.Context, ds []*workspace.Delivery, evts ...eventbus.OutboxEvent) error {
 	if len(ds) == 0 {
 		return nil
 	}
@@ -209,7 +209,7 @@ func (r *NotificationDestinationsRepo) Enqueue(ctx context.Context, ds []*worksp
 				return fmt.Errorf("queue a send to %s: %w", d.DestinationID, classifyWriteErr(err))
 			}
 		}
-		return nil
+		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
 }
 

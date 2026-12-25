@@ -348,7 +348,7 @@ func (s *NotificationService) TestDestination(ctx context.Context, id string) (*
 	if sendErr != nil {
 		row.Status, row.Error = DeliveryFailed, sendErr.Error()
 	}
-	if err := s.dest.repo.Enqueue(ctx, []*Delivery{row}); err != nil {
+	if err := s.dest.repo.Enqueue(ctx, []*Delivery{row}, destinationChanged(dest, false)); err != nil {
 		return nil, err
 	}
 	return row, nil
