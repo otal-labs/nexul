@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // JSONToMarkdown renders a canonical Tiptap document as markdown.
@@ -56,12 +58,16 @@ func renderBlock(n Node) (string, error) {
 // renderParagraph escapes every line of a paragraph, not only its first: a line after a break would otherwise read back
 // as a list, a quote, a rule or the underline of a heading.
 func renderParagraph(n Node) string {
-	lines := strings.Split(renderInline(n.Content), "\n")
+	content := n.Content
+	for len(content) > 0 && content[len(content)-1].Type == "hardBreak" {
+		content = content[:len(content)-1]
+	}
+	lines := strings.Split(renderInline(content), "\n")
 	for i, line := range lines {
 		switch {
-		case line == "  " && i < len(lines)-1:
-			// A line holding only its own break is a backslash, since a blank one ends the paragraph.
-			lines[i] = "\\"
+		case strings.TrimSpace(line) == "" && strings.HasSuffix(line, "  ") && i < len(lines)-1:
+			// A line holding only its own break ends in a backslash, since a blank one ends the paragraph.
+			lines[i] = indentEntities.Replace(strings.TrimSuffix(line, "  ")) + "\\"
 		case i > 0 && (strings.HasPrefix(line, "=") || tableDelimiterRow.MatchString(line)):
 			lines[i] = "\\" + line
 		default:
@@ -267,7 +273,7 @@ var tableDelimiters = map[string]string{"left": ":---", "center": ":---:", "righ
 var (
 	cellLineBreak = regexp.MustCompile(`[ \t]*\r?\n[ \t]*`)
 	// breakLine is the line renderParagraph writes for a break with nothing on it.
-	breakLine = regexp.MustCompile(`(?m)^\\$`)
+	breakLine = regexp.MustCompile(`(?m)^((?:&#32;|&#9;)*)\\$`)
 	// tableDelimiterRow turns the line above it into a table's header.
 	tableDelimiterRow = regexp.MustCompile(`^[|:-][|: \t-]*$`)
 )
@@ -281,7 +287,7 @@ func renderTableCell(cell Node) (string, error) {
 		}
 		parts = append(parts, rendered)
 	}
-	text := cellLineBreak.ReplaceAllString(breakLine.ReplaceAllString(strings.Join(parts, "\n"), ""), "<br>")
+	text := cellLineBreak.ReplaceAllString(breakLine.ReplaceAllString(strings.Join(parts, "\n"), "$1"), "<br>")
 	return strings.ReplaceAll(strings.Join(strings.Fields(text), " "), "|", `\|`), nil
 }
 
@@ -330,14 +336,12 @@ func indentLines(text, marker string) string {
 
 // renderInline renders inline nodes, keeping shared mark delimiters open across runs so nested emphasis round-trips.
 func renderInline(nodes []Node) string {
-	var b strings.Builder
-	var open []Mark
-	for _, n := range nodes {
+	var w inlineWriter
+	for _, n := range spacesOutsideMarks(nodes) {
 		switch n.Type {
 		case "hardBreak":
-			closeMarks(&b, open, nil)
-			open = nil
-			b.WriteString("  \n")
+			w.close(nil)
+			w.text("  \n")
 		case "mention":
 			kind, _ := n.Attrs["type"].(string)
 			id, _ := n.Attrs["id"].(string)
@@ -346,51 +350,222 @@ func renderInline(nodes []Node) string {
 			if href == "" {
 				continue
 			}
-			closeMarks(&b, open, nil)
-			open = nil
-			b.WriteString("[" + escapeMarkdownText(mentionMarkdownLabel(kind, label)) + "](" + href + ")")
+			w.close(nil)
+			w.text("[" + escapeMarkdownText(mentionMarkdownLabel(kind, label)) + "](" + href + ")")
 		case "text":
-			open = renderTextRun(&b, n.Text, n.Marks, open)
+			w.run(n.Text, n.Marks)
 		case "horizontalRule":
-			closeMarks(&b, open, nil)
-			open = nil
-			b.WriteString("\n\n---\n\n")
+			w.close(nil)
+			w.text("\n\n---\n\n")
 		default:
 			rendered, err := renderBlock(n)
 			if err == nil {
-				closeMarks(&b, open, nil)
-				open = nil
-				b.WriteString(rendered)
+				w.close(nil)
+				w.text(rendered)
 			}
 		}
 	}
-	closeMarks(&b, open, nil)
-	return b.String()
+	w.close(nil)
+	w.flush("")
+	return w.b.String()
 }
 
-// renderTextRun writes one text run, closing ended marks and opening new ones, keeping the shared prefix open.
-func renderTextRun(b *strings.Builder, text string, marks []Mark, open []Mark) []Mark {
+// emphasis marks are read by what stands beside their delimiters; a link's bracket and <u> are not.
+func isEmphasis(m Mark) bool {
+	return m.Type == "bold" || m.Type == "italic" || m.Type == "strike"
+}
+
+// spacesOutsideMarks moves the spaces at the edges of an emphasis out of it, since "**a **b" reads as asterisks.
+func spacesOutsideMarks(nodes []Node) []Node {
+	out := make([]Node, 0, len(nodes))
+	for _, n := range nodes {
+		if n.Type != "text" || hasMark(n.Marks, "code") || !slices.ContainsFunc(n.Marks, isEmphasis) {
+			out = append(out, n)
+			continue
+		}
+		start := len(n.Text) - len(strings.TrimLeftFunc(n.Text, unicode.IsSpace))
+		end := max(start, len(strings.TrimRightFunc(n.Text, unicode.IsSpace)))
+		for _, part := range []string{n.Text[:start], n.Text[start:end], n.Text[end:]} {
+			if part != "" {
+				out = append(out, Node{Type: "text", Text: part, Marks: n.Marks})
+			}
+		}
+	}
+	for i := 0; i < len(out); i++ {
+		end := i
+		for end < len(out) && isSpaces(out[end]) {
+			end++
+		}
+		if end > i {
+			unmarkSpaces(out, i, end)
+			i = end
+		}
+	}
+	return out
+}
+
+// unmarkSpaces leaves the spaces in nodes[start:end] only the emphasis open on both sides of them and around every one.
+func unmarkSpaces(nodes []Node, start, end int) {
+	var around []Mark
+	if start > 0 && end < len(nodes) && nodes[start-1].Type == "text" && nodes[end].Type == "text" {
+		around = sharedMarks(nodes[start-1].Marks, nodes[end].Marks)
+	}
+	spaces := nodes[start:end]
+	for _, n := range spaces {
+		around = sharedMarks(around, n.Marks)
+	}
+	for i := range spaces {
+		spaces[i].Marks = slices.DeleteFunc(cloneMarks(spaces[i].Marks), func(m Mark) bool { return isEmphasis(m) && !hasMark(around, m.Type) })
+	}
+}
+
+// isSpaces reports a run of nothing but spaces; in code they are text.
+func isSpaces(n Node) bool {
+	return n.Type == "text" && strings.TrimSpace(n.Text) == "" && !hasMark(n.Marks, "code")
+}
+
+func hasMark(marks []Mark, kind string) bool {
+	return slices.ContainsFunc(marks, func(m Mark) bool { return m.Type == kind })
+}
+
+// inlineWriter writes runs of text and the delimiters between them. A run waits as the tail until what follows it is
+// known, as the characters on both sides of a delimiter decide whether it reads as emphasis.
+type inlineWriter struct {
+	b    strings.Builder
+	tail string
+	// open are the marks around the next text; delims are the characters those around the tail were opened with.
+	open    []Mark
+	delims  []string
+	closers string
+}
+
+func (w *inlineWriter) run(text string, marks []Mark) {
+	if text == "" {
+		return
+	}
 	outer := slices.DeleteFunc(cloneMarks(marks), func(m Mark) bool { return m.Type == "code" })
-	text = runText(text, len(outer) < len(marks))
-	marks = outer
-	shared := sharedMarks(open, marks)
-
-	closeMarks(b, open, shared)
-	openNewMarks(b, marks, shared)
-	b.WriteString(text)
-	return cloneMarks(marks)
+	w.close(sharedMarks(w.open, outer))
+	w.open = outer
+	w.text(runText(text, len(outer) < len(marks), hasMark(outer, "link")))
 }
 
-// runText writes code as a literal span, since code spans take no backslash escapes, and escapes prose.
-func runText(text string, code bool) string {
+// close ends the open marks after the ones kept.
+func (w *inlineWriter) close(keep []Mark) {
+	for i := len(w.open) - 1; i >= len(keep); i-- {
+		w.closers += closingDelimiter(w.open[i], w.delims[i])
+	}
+	w.open, w.delims = w.open[:len(keep)], w.delims[:len(keep)]
+}
+
+// text writes the tail and the delimiters between it and text, which becomes the tail.
+func (w *inlineWriter) text(text string) {
+	before, _ := utf8.DecodeLastRuneInString(w.tail)
+	after, size := utf8.DecodeRuneInString(text)
+	var fresh []string
+	for _, m := range w.open[len(w.delims):] {
+		fresh = append(fresh, openingDelimiter(m))
+	}
+	// Emphasis opens or closes beside punctuation only when what is on its other side is no letter, so a letter there is
+	// written as its character reference, which starts and ends as punctuation.
+	if w.closers == "" && len(fresh) > 0 && isLetter(before) && isMarkup(charAfterOpener(strings.Join(fresh, ""), after)) {
+		w.tail = w.tail[:len(w.tail)-utf8.RuneLen(before)] + characterRef(before)
+		before = ';'
+	}
+	if len(fresh) == 0 && w.closers != "" && isLetter(after) && closesBesidePunctuation(w.closers, before) {
+		text = characterRef(after) + text[size:]
+	}
+	if w.closers != "" || isMarkup(before) {
+		w.apart(fresh)
+	}
+	openers := strings.Join(fresh, "")
+	// An exclamation mark right before a link would make it an image.
+	if tail, ok := strings.CutSuffix(w.tail, "!"); ok && strings.HasPrefix(w.closers+openers+text, "[") {
+		w.tail = tail + `\!`
+	}
+	w.flush(openers)
+	w.tail, w.delims = text, append(w.delims, fresh...)
+}
+
+// apart writes openers with underscores where asterisks right after punctuation could close a mark still open, or join
+// the ones that just closed; they mean the same and do neither.
+func (w *inlineWriter) apart(openers []string) {
+	around := strings.Join(w.delims, "")
+	if !strings.Contains(w.closers+around, "*") || strings.Contains(around, "_") {
+		return
+	}
+	for i := range openers {
+		openers[i] = strings.ReplaceAll(openers[i], "*", "_")
+	}
+}
+
+// flush writes the tail and the delimiters after it.
+func (w *inlineWriter) flush(openers string) {
+	// The reader takes no "~~" right after a tilde, an escaped one included.
+	if tail, tilde := strings.CutSuffix(w.tail, `\~`); tilde && strings.HasPrefix(w.closers+openers, "~") {
+		w.tail = tail + characterRef('~')
+	}
+	w.b.WriteString(w.tail + w.closers + openers)
+	w.closers, w.tail = "", ""
+}
+
+// charAfterOpener is what stands right inside the outermost emphasis of openers, before the text; a link's bracket or a
+// tag outside it is punctuation already, so nothing before it matters.
+func charAfterOpener(openers string, text rune) rune {
+	first := openers[0]
+	if !strings.ContainsRune("*_~", rune(first)) {
+		return 'a'
+	}
+	if rest := strings.TrimLeft(openers, string(first)); rest != "" {
+		return rune(rest[0])
+	}
+	return text
+}
+
+// closesBesidePunctuation reports closers whose outermost emphasis has punctuation, text's or an inner delimiter's, right
+// inside it. An underscore closes beside no letter at all.
+func closesBesidePunctuation(closers string, text rune) bool {
+	last := closers[len(closers)-1]
+	if !strings.ContainsRune("*_~", rune(last)) {
+		return false
+	}
+	return last == '_' || isMarkup(text) || strings.TrimRight(closers, string(last)) != ""
+}
+
+func isMarkup(r rune) bool { return unicode.IsPunct(r) || unicode.IsSymbol(r) }
+
+func isLetter(r rune) bool { return !isMarkup(r) && !unicode.IsSpace(r) }
+
+func characterRef(r rune) string { return fmt.Sprintf("&#%d;", r) }
+
+// bareAddress is an address written in text with no link on it.
+var bareAddress = regexp.MustCompile(`https?://[^\s<>]+`)
+
+// runText writes code as a literal span, since code spans take no backslash escapes, and escapes prose. An address the
+// escapes would cut short stands in angle brackets, which take none either.
+func runText(text string, code, linked bool) string {
 	if code {
 		return codeSpan(text)
 	}
-	return escapeMarkdownText(text)
+	if linked {
+		return escapeMarkdownText(text)
+	}
+	var b strings.Builder
+	written := 0
+	for _, at := range bareAddress.FindAllStringIndex(text, -1) {
+		address := strings.TrimRight(text[at[0]:at[1]], ".,;:!?'\")*_~")
+		if escapeMarkdownText(address) == address {
+			continue
+		}
+		b.WriteString(escapeMarkdownText(text[written:at[0]]) + "<" + address + ">")
+		written = at[0] + len(address)
+	}
+	b.WriteString(escapeMarkdownText(text[written:]))
+	return b.String()
 }
 
 // codeSpan fences text with a backtick run it does not contain, padded so a reader strips back to the exact text.
 func codeSpan(text string) string {
+	text = strings.ReplaceAll(text, "\n", " ")
 	fence := strings.Repeat("`", longestBackticks(text)+1)
 	edgeSpaces := len(text) > 1 && text[0] == ' ' && text[len(text)-1] == ' ' && strings.Trim(text, " ") != ""
 	if strings.HasPrefix(text, "`") || strings.HasSuffix(text, "`") || edgeSpaces {
@@ -426,20 +601,7 @@ func sharedMarks(a, b []Mark) []Mark {
 	return shared
 }
 
-func closeMarks(b *strings.Builder, open, keep []Mark) {
-	keepCount := len(keep)
-	for i := len(open) - 1; i >= keepCount; i-- {
-		b.WriteString(markDelimiter(open[i], false))
-	}
-}
-
-func openNewMarks(b *strings.Builder, marks, already []Mark) {
-	for i := len(already); i < len(marks); i++ {
-		b.WriteString(markDelimiter(marks[i], true))
-	}
-}
-
-func markDelimiter(m Mark, open bool) string {
+func openingDelimiter(m Mark) string {
 	switch m.Type {
 	case "bold":
 		return "**"
@@ -447,14 +609,23 @@ func markDelimiter(m Mark, open bool) string {
 		return "*"
 	case "strike":
 		return "~~"
+	case "underline":
+		return "<u>"
 	case "link":
-		if open {
-			return "["
-		}
+		return "["
+	}
+	return ""
+}
+
+func closingDelimiter(m Mark, opened string) string {
+	switch m.Type {
+	case "underline":
+		return "</u>"
+	case "link":
 		href, _ := m.Attrs["href"].(string)
 		return "](" + linkTarget(href) + ")"
 	}
-	return ""
+	return opened
 }
 
 var (
@@ -462,6 +633,10 @@ var (
 	indentEntities     = strings.NewReplacer(" ", "&#32;", "\t", "&#9;")
 	// entityRef matches what CommonMark reads as an entity or numeric character reference.
 	entityRef = regexp.MustCompile(`^&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});`)
+	tagStart  = regexp.MustCompile(`^<[A-Za-z/!?]`)
+	htmlTag   = regexp.MustCompile(`^<[A-Za-z/!?][^<>]*>`)
+	// readTag is a tag the reader takes for a mark, a break or a link instead of text.
+	readTag = regexp.MustCompile(`(?i)^<(?:/?u|br\s*/?|[a-z][a-z0-9+.-]{1,31}:[^\s]*|[^\s]+@[^\s]+)>$`)
 )
 
 // escapeBlockStart keeps a paragraph's own text from opening another block: a leading ">", "-", "+" or "<", or a number
@@ -474,10 +649,21 @@ func escapeBlockStart(s string) string {
 	if n := len(s) - len(strings.TrimLeft(s, " \t")); n > 0 {
 		return indentEntities.Replace(s[:n]) + s[n:]
 	}
-	if strings.ContainsRune(">-+<", rune(s[0])) {
+	// What an underline or a bare address begins with is no text of the paragraph's.
+	if strings.ContainsRune(">-+<", rune(s[0])) && !strings.HasPrefix(s, "<u>") && !strings.HasPrefix(s, "<http") {
 		return "\\" + s
 	}
 	return orderedMarkerStart.ReplaceAllString(s, `$1\$2`)
+}
+
+// plainTag reports a "<" that reads back as the text it is: before no name, or a whole tag that means nothing and holds
+// nothing to escape, since a tag's own characters take no escapes.
+func plainTag(s string) bool {
+	if len(s) > 1 && !tagStart.MatchString(s) {
+		return true
+	}
+	tag := htmlTag.FindString(s)
+	return tag != "" && !strings.ContainsAny(tag, "\\*_`[]#~&") && !readTag.MatchString(tag)
 }
 
 func escapeMarkdownText(s string) string {
@@ -490,6 +676,11 @@ func escapeMarkdownText(s string) string {
 			b.WriteByte(c)
 		case '&':
 			if entityRef.MatchString(s[i:]) {
+				b.WriteByte('\\')
+			}
+			b.WriteByte(c)
+		case '<':
+			if !plainTag(s[i:]) {
 				b.WriteByte('\\')
 			}
 			b.WriteByte(c)

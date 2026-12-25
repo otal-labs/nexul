@@ -267,3 +267,83 @@ func TestBlocks_ReadBackAsWritten(t *testing.T) {
 		}
 	})
 }
+
+// markedText is a paragraph's characters with the marks on each, leaving out marks on spaces, which show nothing.
+func markedText(nodes []Node) string {
+	var b strings.Builder
+	for _, n := range nodes {
+		if n.Type == "hardBreak" {
+			text := strings.TrimRight(b.String(), " ")
+			b.Reset()
+			b.WriteString(text + "<break>")
+			continue
+		}
+		if n.Type != "text" {
+			fmt.Fprintf(&b, "<%s %v>", n.Type, n.Attrs["label"])
+			continue
+		}
+		var marks []string
+		for _, m := range n.Marks {
+			// An address typed as text gains its link.
+			if href, _ := m.Attrs["href"].(string); !strings.HasPrefix(href, "https://example.com/a_b") {
+				marks = append(marks, m.Type+href)
+			}
+		}
+		slices.Sort(marks)
+		for _, r := range n.Text {
+			if r == ' ' && !slices.Contains(marks, "code") {
+				b.WriteRune(r)
+				continue
+			}
+			fmt.Fprintf(&b, "%c%v", r, marks)
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// TestMarks_ReadBackOnTheSameCharacters saves random runs of bold, italic, struck, underlined, code and linked text side
+// by side. A bold run ending in a space or a bracket, or touching a letter or another mark, once read back as asterisks.
+func TestMarks_ReadBackOnTheSameCharacters(t *testing.T) {
+	piece := rapid.SampledFrom([]string{"ab", "word", " ", ".", ":", "(", ")", "「", "日本", "né", "_", "*", "~", "`", "<", ">", "<u>", "</u>", "<b c=\"_\">", "\\", "&", "&amp;", "12", "[", "]", "!", "|", "https://example.com/a_b#c", "/x_y"})
+	rapid.Check(t, func(t *rapid.T) {
+		var content []Node
+		for range rapid.IntRange(1, 3).Draw(t, "runs") {
+			n := Node{Type: "text", Text: strings.Join(rapid.SliceOfN(piece, 1, 3).Draw(t, "pieces"), "")}
+			for _, kind := range []string{"link", "bold", "italic", "strike", "underline"} {
+				if rapid.IntRange(0, 2).Draw(t, kind) > 0 {
+					continue
+				}
+				m := Mark{Type: kind}
+				if kind == "link" {
+					m.Attrs = map[string]any{"href": "https://example.com/(x y"}
+				}
+				n.Marks = append(n.Marks, m)
+			}
+			switch rapid.IntRange(0, 7).Draw(t, "node") {
+			case 0:
+				n = Node{Type: "hardBreak"}
+			case 1:
+				n = Node{Type: "mention", Attrs: map[string]any{"type": "doc", "id": "d-1", "label": "Plan_[1]"}}
+			case 2:
+				n.Marks = []Mark{{Type: "code"}}
+			}
+			content = append(content, n)
+		}
+		content = mergeAdjacentText(append(content, Node{Type: "text", Text: "end"}))
+		body, err := MarshalJSON(&Doc{Type: "doc", Content: []Node{{Type: "paragraph", Content: content}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		md, err := ToMarkdown(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := MarkdownToDoc(md)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := markedText(doc.Content[0].Content), markedText(content); got != want || len(doc.Content) != 1 {
+			t.Fatalf("wrote %q\nread %s\nwant %s", md, got, want)
+		}
+	})
+}
