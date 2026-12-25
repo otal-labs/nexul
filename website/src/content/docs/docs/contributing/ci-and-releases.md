@@ -67,8 +67,9 @@ A change to `scripts/ci.sh`, the `Makefile` or `ci.yml` itself runs every job.
   and on a listed line the crawled pages no longer show, so the baseline only
   shrinks. Timing findings (slow paint, layout shift, repeated requests) are
   reported, not gated. A change that only some pages import crawls those
-  pages' routes; anything in the app shell crawls everything. Uploads the
-  report as `crawl-report`.
+  pages' routes; anything in the app shell crawls everything. The workflow
+  splits the crawl over three `crawl-part` jobs, each uploading its report as
+  `crawl-report-<part>`, and `crawl` passes when all three do.
 
 Every install uses the frozen lockfile.
 
