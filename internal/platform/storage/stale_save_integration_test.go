@@ -139,7 +139,7 @@ func TestTicketRevision_EveryChangeRefusesASaveFromBeforeIt(t *testing.T) {
 		do   func() (*tickets.Ticket, error)
 	}{
 		{"a title and body save", func() (*tickets.Ticket, error) { return svc.UpdateTicket(ctx, tk.ID, "Login is slow", "second") }},
-		{"a live room's commit", func() (*tickets.Ticket, error) { return nil, svc.CommitCollab(ctx, tk.ID, "", "third") }},
+		{"a live room's commit", func() (*tickets.Ticket, error) { return nil, live(svc.CommitCollab(ctx, tk.ID, "", "third")) }},
 		{"a new column", func() (*tickets.Ticket, error) { return svc.UpdateStatus(ctx, tk.ID, tickets.Status(other)) }},
 		{"a place on the board", func() (*tickets.Ticket, error) { return svc.SetPosition(ctx, tk.ID, 4) }},
 		{"a due date", func() (*tickets.Ticket, error) { return svc.SetDueOn(ctx, tk.ID, "2027-01-31") }},

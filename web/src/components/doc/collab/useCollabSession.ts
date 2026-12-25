@@ -56,6 +56,10 @@ export interface CollabSession {
   seed: boolean;
   /** The room's replay has landed; before it the doc is empty, so an editor on it would look like a lost body. */
   synced: boolean;
+  /** What was typed here in the session before this one, on the text still saved: it goes in as an edit. */
+  kept: string | null;
+  /** Somebody typed first, so what was kept is offered as a copy instead. */
+  onKeptRefused: () => void;
   connected: boolean;
   participants: CollabParticipant[];
   applyError: boolean;
@@ -76,11 +80,11 @@ export interface CollabSessionOptions {
   reloadKey?: QueryKey;
 }
 
-// The room drops what was typed since its last save (ADR 0109), so whoever typed it hears so and can take it with them.
-const sayReplaced = (body: string | undefined) => {
+// The room drops what was typed since its last save (ADR 0109), so whoever has it on screen hears so and can take it with them.
+const sayReplaced = (body: string | undefined, typed: boolean) => {
   if (!body) return;
-  toast.warning("This text was replaced while you were typing", {
-    description: "What you typed in the last few seconds isn't in it.",
+  toast.warning(typed ? "This text was replaced while you were typing" : "This text was replaced", {
+    description: typed ? "What you typed since the last save isn't in it." : "It held words that were never saved.",
     action: { label: "Copy my version", onClick: () => void navigator.clipboard.writeText(bodyToMarkdown(body)) },
     duration: Infinity,
     closeButton: true,
@@ -116,9 +120,10 @@ export const useCollabSession = (
   opts: CollabSessionOptions = {},
 ): CollabSession | null => {
   const [sessionKey, setSessionKey] = useState(0);
-  const [session, setSession] = useState<{ doc: Y.Doc; provider: RelayCollabProvider; user: CollabUser } | null>(
+  const [session, setSession] = useState<{ doc: Y.Doc; provider: RelayCollabProvider; user: CollabUser; kept: string | null } | null>(
     null,
   );
+  const keptRef = useRef<{ title: string; body: string } | null>(null);
   const queryClient = useQueryClient();
   const viewing = useIsViewingAs();
   const [seededDoc, setSeededDoc] = useState<Y.Doc | null>(null);
@@ -144,7 +149,10 @@ export const useCollabSession = (
       activity: mode === "edit" ? "editing" : "viewing",
       ...(opts.userId ? { id: opts.userId } : {}),
     };
+    const kept = keptRef.current;
+    keptRef.current = null;
     const provider = new RelayCollabProvider({
+      ...(kept?.title ? { title: kept.title } : {}),
       url: collabAddress(room, mode),
       doc,
       wsFactory: opts.wsFactory ?? ((u) => new WebSocket(u) as unknown as LiveSocket),
@@ -153,13 +161,21 @@ export const useCollabSession = (
       onSeed: () => setSeededDoc(doc),
       onSynced: () => setSyncedDoc(doc),
       // A server-side write replaced the body: reload it first, so the fresh session seeds the new one, not the old.
-      onReset: () => {
+      onReset: (keep) => {
         const key = reloadKey();
-        if (provider.dirty) sayReplaced(getStateRef.current?.()?.body);
+        const state = getStateRef.current?.();
+        const [typed, sent] = [provider.unsaved, provider.lastSent];
+        const shown = typed || provider.roomUnsaved;
         void queryClient
           .invalidateQueries({ queryKey: key })
-          .then(() => {
-            const fresh = queryClient.getQueryData<Partial<Doc>>(key);
+          .then(() => queryClient.getQueryData<Partial<Doc>>(key), () => undefined)
+          .then((fresh) => {
+            // The answer to our own last commit can die with the server, which had saved it.
+            if (typed && state && (keep || fresh?.body === sent.body)) {
+              keptRef.current = { title: state.title || sent.title, body: state.body };
+              return;
+            }
+            if (shown) sayReplaced(state?.body, typed);
             if (typeof fresh?.title === "string") remoteTitleRef.current?.(fresh.title);
           })
           .catch(() => undefined)
@@ -177,7 +193,7 @@ export const useCollabSession = (
       if (document.visibilityState === "hidden") provider.flushCommit();
     };
     document.addEventListener("visibilitychange", saveWhenHidden);
-    setSession({ doc, provider, user });
+    setSession({ doc, provider, user, kept: kept?.body ?? null });
 
     const refresh = () => {
       const out = participantsFrom(provider.awareness.getStates());
@@ -213,6 +229,9 @@ export const useCollabSession = (
   const resetSession = useCallback(() => setSessionKey((k) => k + 1), []);
   const dismissApplyError = useCallback(() => setApplyError(false), []);
 
+  const kept = session?.kept;
+  const onKeptRefused = useCallback(() => sayReplaced(kept ?? undefined, true), [kept]);
+
   if (!session) return null;
   return {
     key: sessionKey,
@@ -221,6 +240,8 @@ export const useCollabSession = (
     user: session.user,
     seed: seededDoc === session.doc,
     synced: syncedDoc === session.doc,
+    kept: session.kept,
+    onKeptRefused,
     connected,
     participants,
     applyError,

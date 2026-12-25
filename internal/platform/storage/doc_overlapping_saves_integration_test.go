@@ -75,10 +75,10 @@ func TestDocSaves_OneLandingInsideAnother_KeepBoth(t *testing.T) {
 		title, body string
 	}{
 		"live commit": {body: "typed live", run: func(t *testing.T, s *docs.Service, id string) {
-			require.NoError(t, s.CommitCollab(ctx, id, "", "typed live: first"))
+			require.NoError(t, live(s.CommitCollab(ctx, id, "", "typed live: first")))
 		}},
 		"live commit with a title": {title: "Retitled", body: "typed under it", run: func(t *testing.T, s *docs.Service, id string) {
-			require.NoError(t, s.CommitCollab(ctx, id, "Retitled", "typed under it: first"))
+			require.NoError(t, live(s.CommitCollab(ctx, id, "Retitled", "typed under it: first")))
 		}},
 		"rename": {title: "Renamed", run: func(t *testing.T, s *docs.Service, id string) {
 			_, err := s.Update(ctx, id, "Renamed", "first")
@@ -132,7 +132,7 @@ func TestDocSaves_OneLandingInsideAnother_KeepBoth(t *testing.T) {
 func TestDocRestore_OfTheTextItHasWhileSomeoneTypes_NamesNoVersion(t *testing.T) {
 	f := newOverlapFixture(t)
 	ctx, id := actor("alice"), f.newDoc(t)
-	f.repo.countdown, f.repo.meanwhile = 1, func() { require.NoError(t, f.quick.CommitCollab(ctx, id, "", "typed live")) }
+	f.repo.countdown, f.repo.meanwhile = 1, func() { require.NoError(t, live(f.quick.CommitCollab(ctx, id, "", "typed live"))) }
 	_, err := f.slow.RestoreVersion(ctx, id, 2)
 	require.NoError(t, err)
 
@@ -158,7 +158,7 @@ func TestDocSaves_WithTheCounterBehindItsVersions_CatchUp(t *testing.T) {
 			require.NoError(t, err)
 		},
 		"live sitting": func(t *testing.T, id string) {
-			require.NoError(t, f.quick.CommitCollab(ctx, id, "", "typed live"))
+			require.NoError(t, live(f.quick.CommitCollab(ctx, id, "", "typed live")))
 			require.NoError(t, f.quick.CommitSitting(ctx, id, []string{"alice"}))
 		},
 	}
@@ -187,7 +187,7 @@ func TestDocSaves_WithTheCounterBehindItsVersions_CatchUp(t *testing.T) {
 func TestDocUpdated_CarriesTheDocAsStored(t *testing.T) {
 	f := newOverlapFixture(t)
 	ctx, id := actor("alice"), f.newDoc(t)
-	f.repo.countdown, f.repo.meanwhile = 1, func() { require.NoError(t, f.quick.CommitCollab(ctx, id, "", "typed live")) }
+	f.repo.countdown, f.repo.meanwhile = 1, func() { require.NoError(t, live(f.quick.CommitCollab(ctx, id, "", "typed live"))) }
 	_, err := f.slow.Update(ctx, id, "Renamed", "first")
 	require.NoError(t, err)
 
@@ -199,3 +199,6 @@ func TestDocUpdated_CarriesTheDocAsStored(t *testing.T) {
 	assert.Contains(t, evt.Doc.Body, "typed live")
 	assert.Equal(t, 4, evt.Doc.Version)
 }
+
+// live is a live room's commit for a test that asks only whether the whole of it was taken.
+func live(_ bool, err error) error { return err }

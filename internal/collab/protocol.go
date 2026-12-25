@@ -39,13 +39,26 @@ type ClientMsg struct {
 type ServerMsg struct {
 	Type     string         `json:"type"`
 	From     string         `json:"from,omitempty"`      // actor id that authored the relay
-	ClientID int            `json:"client_id,omitempty"` // y client id (presence/leave routing)
+	ClientID int            `json:"client_id,omitempty"` // y client id (presence/leave routing, commit author)
 	Seq      int64          `json:"seq,omitempty"`       // stored seq of the payload/state
 	Snapshot *StoredUpdate  `json:"snapshot,omitempty"`  // init: newest full-state commit
 	Updates  []StoredUpdate `json:"updates,omitempty"`   // init: increments the snapshot may not hold
 	Payload  string         `json:"payload,omitempty"`   // relayed update/awareness payload
 	Presence []PresenceMsg  `json:"presence,omitempty"`  // init: current roster
 	Title    string         `json:"title,omitempty"`     // commit: new canonical title, when it changed
+	Refused  bool           `json:"refused,omitempty"`   // commit: the state is kept in the room, and the body was not saved
+	// BaseSeq is how far a saved commit's text goes, and for a refused one how far the room had come: a later commit that
+	// goes as far holds what was refused.
+	BaseSeq int64 `json:"base_seq,omitempty"`
+	// Behind is a commit refused because another landed that its author had not heard of: it commits again at once.
+	Behind bool `json:"behind,omitempty"`
+	// Leftover is set on the answer to a leftover commit, which held nobody's new typing.
+	Leftover bool `json:"leftover,omitempty"`
+	// Saved names the saved text (init, commit), so a browser back in a room that lost its state knows whether that changed.
+	Saved string `json:"saved,omitempty"`
+	// Seeds tells a joiner that it gets the seed (init), and Unseeded that the saved text is blank, which sends none.
+	Seeds    bool `json:"seeds,omitempty"`
+	Unseeded bool `json:"unseeded,omitempty"`
 }
 
 // PresenceMsg is one participant's awareness state, relayed to a new joiner so it sees who is already present.

@@ -267,7 +267,7 @@ func TestTicketUpdate_ChangedBody_WritesTheNextVersionAndSkipsAnEqualBody(t *tes
 func TestTicketCommitSitting_WritesOneVersionCreditingEveryEditorAndSkipsAnUnchangedBody(t *testing.T) {
 	f := newTicketHistoryFixture(t)
 	ctx, id := actor("alice"), f.ticket.ID
-	require.NoError(t, f.svc.CommitCollab(ctx, id, "Renamed live", "typed in the editor"))
+	require.NoError(t, live(f.svc.CommitCollab(ctx, id, "Renamed live", "typed in the editor")))
 	assert.Equal(t, []int{1}, f.versionNumbers(t), "an editor flush alone writes no version")
 	assert.Equal(t, [3]string{"title", "Login times out", "Renamed live"}, fieldOf(f.history(t).Changes[0]), "a flush that renames the ticket is a title change")
 
@@ -281,7 +281,7 @@ func TestTicketCommitSitting_WritesOneVersionCreditingEveryEditorAndSkipsAnUncha
 	require.NoError(t, f.svc.CommitSitting(ctx, id, []string{"alice"}))
 	assert.Equal(t, []int{2, 1}, f.versionNumbers(t), "a sitting that left the text as the newest version has it adds none")
 
-	require.NoError(t, f.svc.CommitCollab(ctx, id, "", "typed again"))
+	require.NoError(t, live(f.svc.CommitCollab(ctx, id, "", "typed again")))
 	_, err := f.svc.UpdateTicket(ctx, id, "Renamed live", "typed in the editor")
 	require.NoError(t, err)
 	assert.Equal(t, []int{2, 1}, f.versionNumbers(t), "a save of the text the newest version holds adds none, though the live text had moved on")

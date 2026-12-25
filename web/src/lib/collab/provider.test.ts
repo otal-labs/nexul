@@ -104,7 +104,7 @@ describe("RelayCollabProvider", () => {
     });
     provider.connect();
     socket.onopen?.({});
-    socket.dispatch(JSON.stringify({ type: "init", seq: 4, snapshot: null, updates: [], presence: [] }));
+    socket.dispatch(JSON.stringify({ type: "init", seq: 4, snapshot: null, updates: [], presence: [], unseeded: true }));
     doc.getText("body").insert(0, "lost in flight");
     provider.flushCommit();
     expect(provider.dirty).toBe(false);
@@ -114,7 +114,7 @@ describe("RelayCollabProvider", () => {
     vi.advanceTimersByTime(1000);
     const sentBeforeRejoin = socket.sent.length;
     socket.onopen?.({});
-    socket.dispatch(JSON.stringify({ type: "init", seq: 4, snapshot: null, updates: [], presence: [] }));
+    socket.dispatch(JSON.stringify({ type: "init", seq: 4, snapshot: null, updates: [], presence: [], unseeded: true }));
 
     const resent = socket
       .frames<{ type: string; update: string }>()
@@ -134,7 +134,7 @@ describe("RelayCollabProvider", () => {
     const sockets: FakeSocket[] = [];
     const onStatus = vi.fn();
     const { doc, provider } = setup({ wsFactory: () => sockets[sockets.push(new FakeSocket()) - 1]!, onStatus });
-    const init = JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [] });
+    const init = JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [], unseeded: true });
     sockets[0]!.onopen?.({});
     sockets[0]!.dispatch(init);
     doc.getText("body").insert(0, "typed while asleep");
@@ -203,6 +203,15 @@ describe("RelayCollabProvider", () => {
       provider.destroy();
     });
 
+    it("counts the first stored update as typing when the saved text is blank, since that sends no seed", () => {
+      const { socket, provider } = setup({ getState: () => ({ title: "", body: "{}" }), commitIntervalMs: 50 });
+      socket.dispatch(JSON.stringify({ type: "init", seq: 1, snapshot: null, updates: [row(1, "update", typed().saved)], presence: [], unseeded: true }));
+      provider.markShown();
+      vi.advanceTimersByTime(50);
+      expect(socket.framesOf("commit")).toEqual([expect.objectContaining({ leftover: true })]);
+      provider.destroy();
+    });
+
     it("sends nothing when the last commit or the seed holds every stored update, or a peer saved them first", () => {
       const { saved, all } = typed();
       const rooms = [
@@ -228,28 +237,71 @@ describe("RelayCollabProvider", () => {
       expect(socket.framesOf("commit")).toEqual([expect.not.objectContaining({ leftover: true })]);
       provider.destroy();
     });
+  });
 
-    it("keeps its own unsaved words over the saved text when a restart emptied the room", () => {
-      const onSeed = vi.fn();
-      const { doc, socket, provider } = setup({ getState: () => ({ title: "", body: "{}" }), commitIntervalMs: 50, onSeed });
-      const empty = JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [] });
-      const back = () => {
-        socket.onclose?.({});
-        vi.advanceTimersByTime(1000);
-        socket.onopen?.({});
-        socket.dispatch(empty);
-        socket.dispatch(JSON.stringify({ type: "seed" }));
-      };
-      socket.dispatch(empty);
-      doc.getText("body").insert(0, "typed");
-      vi.advanceTimersByTime(50);
-      back();
-      expect(onSeed).not.toHaveBeenCalled();
+  // The server forgets a ticket's room, and every reset, when it restarts; a tab may come back to it hours later.
+  describe("back after the server restarted", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
 
-      vi.advanceTimersByTime(50);
-      socket.dispatch(JSON.stringify({ type: "commit", from: "alice", seq: 3 }));
-      back();
-      expect(onSeed).toHaveBeenCalledTimes(1);
+    const seedOf = (text: string) => {
+      const seeder = new Y.Doc();
+      seeder.getText("body").insert(0, text);
+      return encode(seeder);
+    };
+    const mine = seedOf("saved");
+    const init = (saved: string, payloads: string[], more: object = {}) =>
+      JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: payloads.map((payload, i) => ({ seq: i, kind: "update", actor_id: "u", payload })), presence: [], saved, ...more });
+    const away = (offline: string) => {
+      const [onReset, onSeed] = [vi.fn(), vi.fn()];
+      const { doc, socket, provider } = setup({ getState: () => ({ title: "", body: "{}" }), onReset, onSeed });
+      socket.dispatch(init("v1", [mine]));
+      socket.onclose?.({});
+      if (offline) doc.getText("body").insert(5, offline);
+      vi.advanceTimersByTime(1000);
+      socket.onopen?.({});
+      doc.getText("body").insert(0, offline && ">");
+      const before = socket.framesOf("update").length;
+      return { socket, provider, onReset, onSeed, sent: () => socket.framesOf("update").slice(before) as unknown as { update: string }[] };
+    };
+
+    it.each([
+      ["lets a text saved since win, whoever filled the room", " typed", init("v2", []), [false]],
+      ["and also when it has a new room already", " typed", init("v2", [seedOf("a tool's")]), [false]],
+      ["starts afresh in a room that somebody filled first, with its words to put in", " typed", init("v1", [seedOf("saved")]), [true]],
+      ["starts afresh there when it has nothing unsaved", "", init("v1", [seedOf("saved")]), [false]],
+    ])("%s", (_name, offline, back, reset) => {
+      const { socket, sent, onReset, provider } = away(offline);
+      socket.dispatch(back);
+      vi.advanceTimersByTime(60_000);
+      expect(onReset.mock.calls.map(([keep]) => keep as boolean)).toEqual(reset);
+      expect(sent()).toHaveLength(0);
+      expect(socket.framesOf("commit")).toHaveLength(0);
+      expect(provider.unsaved).toBe(offline !== "");
+      provider.destroy();
+    });
+
+    it("fills an empty room with its own text and words when its turn comes, and waits while it is another's", () => {
+      const { socket, sent, onReset, onSeed, provider } = away(" typed");
+      socket.dispatch(init("v1", []));
+      expect(provider.isConnected).toBe(false);
+      vi.advanceTimersByTime(5000);
+      socket.onopen?.({});
+      socket.dispatch(init("v1", [], { seeds: true }));
+      socket.dispatch(JSON.stringify({ type: "seed" }));
+      expect([onReset, onSeed].flatMap((fn) => fn.mock.calls)).toEqual([]);
+      const room = new Y.Doc();
+      for (const { update } of sent()) Y.applyUpdate(room, fromBase64(update));
+      expect(room.getText("body").toString()).toBe(">saved typed");
+      expect(provider.dirty).toBe(true);
+      provider.destroy();
+    });
+
+    it("goes on in a room that still holds its text, whatever was saved since", () => {
+      const { socket, sent, onReset, provider } = away(" typed");
+      socket.dispatch(init("v2", [mine]));
+      expect(onReset).not.toHaveBeenCalled();
+      expect(sent()).toHaveLength(1);
       provider.destroy();
     });
   });
@@ -384,5 +436,89 @@ describe("RelayCollabProvider", () => {
     expect(factory).toHaveBeenCalledTimes(2);
     provider.destroy();
     vi.useRealTimers();
+  });
+
+  describe("a commit the server refuses", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    const refusedOnce = (frame: Record<string, unknown> = {}) => {
+      const state = { title: "Renamed", body: "{}" };
+      const { doc, socket, provider } = setup({ getState: () => ({ ...state }) });
+      doc.getText("body").insert(0, "typed");
+      vi.advanceTimersByTime(5000);
+      state.title = "";
+      socket.dispatch(JSON.stringify({ type: "commit", from: "u-1", client_id: doc.clientID, seq: 4, base_seq: 6, refused: true, ...frame }));
+      const titles = () => socket.framesOf("commit").map((f) => (f as unknown as { title: string }).title);
+      return { doc, socket, provider, titles };
+    };
+
+    it("stays unsaved until a commit is taken, whoever sends it, and is not sent every few seconds meanwhile", () => {
+      const { doc, socket, provider } = refusedOnce({ title: "Renamed" });
+      expect(provider.unsaved).toBe(true);
+      vi.advanceTimersByTime(30_000);
+      expect(socket.framesOf("commit")).toHaveLength(1);
+      vi.advanceTimersByTime(35_000);
+      expect(socket.framesOf("commit")).toHaveLength(2);
+      socket.dispatch(JSON.stringify({ type: "commit", from: "u-1", client_id: doc.clientID, seq: 6, base_seq: 6, refused: true }));
+      // Sent before its author had seen what was refused here, so it does not hold it.
+      socket.dispatch(JSON.stringify({ type: "commit", from: "u-2", client_id: 9, seq: 7, base_seq: 5 }));
+      expect(provider.unsaved).toBe(true);
+      socket.dispatch(JSON.stringify({ type: "commit", from: "u-2", client_id: 9, seq: 8, base_seq: 7 }));
+      expect(provider.unsaved).toBe(false);
+    });
+
+    it.each([
+      ["sends the title again when it was not saved either", {}, ["Renamed", "Renamed"]],
+      ["leaves the title be once it was saved without the text", { title: "Renamed" }, ["Renamed", ""]],
+    ])("%s", (_name, frame, want) => {
+      const { doc, titles } = refusedOnce(frame);
+      doc.getText("body").insert(0, "more ");
+      vi.advanceTimersByTime(5000);
+      expect(titles()).toEqual(want);
+    });
+
+    it("goes out again with the next tick when only another commit had landed first, once, and not when that one holds it", () => {
+      const { doc, socket, provider } = refusedOnce({ title: "Renamed", behind: true });
+      vi.advanceTimersByTime(5000);
+      expect(socket.framesOf("commit").at(-1)).toMatchObject({ base_seq: 4 });
+      vi.advanceTimersByTime(20_000);
+      expect(socket.framesOf("commit")).toHaveLength(2);
+
+      socket.dispatch(JSON.stringify({ type: "commit", from: "u-1", client_id: doc.clientID, base_seq: 7, refused: true, behind: true }));
+      socket.dispatch(JSON.stringify({ type: "commit", from: "u-2", client_id: 9, seq: 8, base_seq: 7 }));
+      vi.advanceTimersByTime(20_000);
+      expect(socket.framesOf("commit")).toHaveLength(2);
+      expect(provider.unsaved).toBe(false);
+    });
+
+    it("stays unsaved until every commit on its way is answered", () => {
+      const { doc, socket, provider } = setup({ getState: () => ({ title: "", body: "{}" }) });
+      for (const word of ["one", "two"]) {
+        doc.getText("body").insert(0, word);
+        vi.advanceTimersByTime(5000);
+      }
+      const answer = () => socket.dispatch(JSON.stringify({ type: "commit", from: "u-1", client_id: doc.clientID, seq: 1 }));
+      answer();
+      expect(provider.unsaved).toBe(true);
+      answer();
+      expect(provider.unsaved).toBe(false);
+    });
+
+    it("waits for the answer to its own commit, since another's may lack what it sent", () => {
+      const { doc, socket, provider } = setup({ getState: () => ({ title: "", body: "{}" }) });
+      doc.getText("body").insert(0, "typed");
+      vi.advanceTimersByTime(5000);
+      socket.dispatch(JSON.stringify({ type: "commit", from: "u-2", client_id: 9, seq: 2, base_seq: 1 }));
+      expect(provider.unsaved).toBe(true);
+      socket.dispatch(JSON.stringify({ type: "commit", from: "u-1", client_id: doc.clientID, seq: 3, base_seq: 2 }));
+      expect(provider.unsaved).toBe(false);
+    });
+
+    it("is not one of its own when it sent none", () => {
+      const { socket, provider } = setup();
+      socket.dispatch(JSON.stringify({ type: "commit", from: "u-2", client_id: 9, seq: 1, refused: true }));
+      expect(provider.unsaved).toBe(false);
+    });
   });
 });

@@ -39,17 +39,19 @@ func saveLeftover(t *testing.T, s *session, c *client) {
 func TestLeftover_IsSavedOnceAsWhoeverTypedItLast(t *testing.T) {
 	tests := []struct {
 		name    string
+		saved   string
 		rows    []storedRow
 		by      string
 		editors []string
 	}{
-		{"typed after the last commit", []storedRow{{"alice", KindSnapshot, 0}, {"bob", KindUpdate, 0}, {"alice", KindUpdate, 0}}, "alice", []string{"bob", "alice"}},
-		{"landed too late for the last commit", []storedRow{{"bob", KindUpdate, 0}, {"alice", KindSnapshot, 0}}, "bob", []string{"bob"}},
-		{"typed into a room nobody had committed", []storedRow{{"carol", KindUpdate, 0}, {"alice", KindUpdate, 0}}, "alice", []string{"alice"}},
+		{"typed after the last commit", "saved", []storedRow{{"alice", KindSnapshot, 0}, {"bob", KindUpdate, 0}, {"alice", KindUpdate, 0}}, "alice", []string{"bob", "alice"}},
+		{"landed too late for the last commit", "saved", []storedRow{{"bob", KindUpdate, 0}, {"alice", KindSnapshot, 0}}, "bob", []string{"bob"}},
+		{"typed into a room nobody had committed", "saved", []storedRow{{"carol", KindUpdate, 0}, {"alice", KindUpdate, 0}}, "alice", []string{"alice"}},
+		{"pasted into a blank text, which sends no seed", "", []storedRow{{"alice", KindUpdate, 0}}, "alice", []string{"alice"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			w := &fakeWriter{}
+			w := &fakeWriter{start: tt.saved}
 			dave, erin := newTestClient("dave"), newTestClient("erin")
 			s := crashedRoom(t, w, tt.rows, dave, erin)
 
@@ -60,7 +62,7 @@ func TestLeftover_IsSavedOnceAsWhoeverTypedItLast(t *testing.T) {
 			assert.Equal(t, [][]string{tt.editors}, w.sittings)
 			replay, err := s.store.LoadReplay(t.Context(), "doc-1")
 			require.NoError(t, err)
-			assert.Empty(t, unsavedTypers(replay), "the next opening finds nothing left")
+			assert.Empty(t, unsavedTypers(replay, false), "the next opening finds nothing left")
 		})
 	}
 }
@@ -75,7 +77,7 @@ func TestLeftover_IsNotTakenFromARoomWithNothingUnsaved(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			w := &fakeWriter{}
+			w := &fakeWriter{start: "saved"}
 			dave := newTestClient("dave")
 			s := crashedRoom(t, w, tt.rows, dave)
 			saveLeftover(t, s, dave)
@@ -93,8 +95,11 @@ func TestLeftover_ARefusedSaveLeavesItForTheNextOpening(t *testing.T) {
 
 	replay, err := s.store.LoadReplay(t.Context(), "doc-1")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"alice"}, unsavedTypers(replay))
+	assert.Equal(t, []string{"alice"}, unsavedTypers(replay, false))
 	assert.Empty(t, w.sittings)
+	require.Equal(t, msgInit, drain(t, dave).Type)
+	answer := drain(t, dave)
+	assert.True(t, answer.Refused && answer.Leftover, "whoever reads it learns that it is not saved")
 }
 
 // Somebody typing first saves the leftover in their own commit, so a leftover sent late must not put their words back.

@@ -2,6 +2,8 @@ package collab
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -24,7 +26,8 @@ type client struct {
 	done     chan struct{} // closed by the pump when the peer is gone
 	hangUp   func()        // closes the socket so the read loop ends and the peer reconnects
 	closed   bool
-	stale    bool // joined before a reset, so its writes describe state the room no longer holds
+	stale    bool  // joined before a reset, so its writes describe state the room no longer holds
+	typedAt  int64 // the seq of its last update, or where the room stood when it joined; guarded by session.mu
 }
 
 // session is one document's live collaboration room; a persistence failure logs but still relays.
@@ -49,7 +52,11 @@ type session struct {
 	hasState  bool           // the room holds stored or relayed state, so nobody seeds it
 	seeder    *client        // the one joiner told to seed the empty room
 	editors   []string       // users who sent a writable update since the last sitting version, first edit first
-	loaded    bool           // the first joiner's replay has set leftover
+	loaded    bool           // the first joiner's replay has set leftover and snapSeq
+	snapSeq   int64          // the stored snapshot's seq: another's commit based below it lacks what that snapshot holds
+	snapBase  int64          // how far that commit's text goes: it holds every update up to here
+	snapBy    *client        // whose commit it was, whose next one holds it whether or not its answer has arrived
+	saved     string         // names the saved text, as the browsers in the room know it
 	leftover  []string       // who typed each stored update the saved text lacks, in order; empty once somebody edits
 	sitting   *time.Timer    // ends the sitting once SittingIdle passes with no writable update
 }
@@ -69,10 +76,18 @@ func (s *session) sendInit(ctx context.Context, c *client) error {
 	if err != nil {
 		return err
 	}
+	body, blank, err := s.writer.SavedText(ctx, s.docID)
+	if err != nil {
+		return err
+	}
 	s.mu.Lock()
-	s.seq = replay.Seq
+	s.seq, c.typedAt = replay.Seq, replay.Seq
+	s.saved = nameOf(body)
 	if !s.loaded {
-		s.loaded, s.leftover = true, unsavedTypers(replay)
+		s.loaded, s.leftover = true, unsavedTypers(replay, blank)
+		if replay.Snapshot != nil {
+			s.snapSeq = replay.Snapshot.Seq
+		}
 	}
 	if replay.Snapshot != nil || len(replay.Increments) > 0 {
 		s.hasState = true
@@ -82,8 +97,9 @@ func (s *session) sendInit(ctx context.Context, c *client) error {
 	for id, p := range s.presence {
 		presence = append(presence, PresenceMsg{ClientID: id, Payload: p})
 	}
+	init := ServerMsg{Type: msgInit, Seq: replay.Seq, Snapshot: replay.Snapshot, Updates: replay.Increments, Presence: presence, Saved: s.saved, Seeds: seed, Unseeded: blank}
 	s.mu.Unlock()
-	if err := s.send(c, ServerMsg{Type: msgInit, Seq: replay.Seq, Snapshot: replay.Snapshot, Updates: replay.Increments, Presence: presence}); err != nil {
+	if err := s.send(c, init); err != nil {
 		return err
 	}
 	if !seed {
@@ -92,11 +108,17 @@ func (s *session) sendInit(ctx context.Context, c *client) error {
 	return s.send(c, ServerMsg{Type: msgSeed})
 }
 
+// nameOf tells one saved text from another without sending it.
+func nameOf(body string) string {
+	sum := sha256.Sum256([]byte(body))
+	return hex.EncodeToString(sum[:8])
+}
+
 // unsavedTypers names who typed each stored update no commit holds: a commit holds all its author had sent, and an empty
-// room's first update is its seed, which mirrors the saved text.
-func unsavedTypers(r Replay) []string {
+// room's first update is its seed, which mirrors the saved text unless that is blank and seeds nothing.
+func unsavedTypers(r Replay, blank bool) []string {
 	rows := r.Increments
-	if r.Snapshot == nil && len(rows) > 0 {
+	if r.Snapshot == nil && !blank && len(rows) > 0 {
 		rows = rows[1:]
 	}
 	var typers []string
@@ -164,6 +186,10 @@ func (s *session) handleUpdate(ctx context.Context, c *client, m ClientMsg) {
 		if seq > s.seq {
 			s.seq = seq
 		}
+	}
+	c.typedAt = s.seq
+	if err != nil {
+		c.typedAt++ // in no replay, so only this browser's own commit is sure to hold it
 	}
 	s.noteEdit(c.id)
 	s.mu.Unlock()
@@ -241,7 +267,8 @@ func (s *session) commitSitting(ctx context.Context) {
 	}
 }
 
-// handleCommit persists a snapshot, which replaces the stored rows before it, writes the canonical body, and broadcasts.
+// handleCommit writes the canonical body, then persists the snapshot that replaces the stored rows before it, and broadcasts:
+// a crash or a refused save in between leaves the rows, which the next opening saves as a leftover.
 func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -249,7 +276,7 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 		return
 	}
 	s.mu.Lock()
-	predatesReset := m.BaseSeq < s.resetSeq
+	predatesReset, behind := m.BaseSeq < s.resetSeq, m.BaseSeq < s.snapSeq && s.snapBy != c
 	s.mu.Unlock()
 	if predatesReset {
 		s.log.Info("collab: dropped a commit based on state from before a reset", "doc", s.docID, "user", c.id)
@@ -259,32 +286,97 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 		s.commitLeftover(ctx, c, m)
 		return
 	}
-	seq, err := s.storeSnapshot(ctx, c, m)
-	if err != nil {
-		s.log.Warn("collab: persist snapshot failed", "doc", s.docID, "error", err)
+	if behind {
+		s.refuseBehind(ctx, c, m)
 		return
 	}
 	s.mu.Lock()
 	s.hasState = true
 	s.creditLeftover()
-	if seq > s.seq {
-		s.seq = seq
+	s.mu.Unlock()
+	out, overPeer := s.saveCommit(ctx, c, m)
+	if !out.Refused {
+		out = s.keepSnapshot(ctx, c, m, out)
 	}
+	s.answerCommit(c, out, overPeer)
+}
+
+// refuseBehind answers a commit that lacks what the stored snapshot holds, so its text would take that out of the saved one.
+// Its title is saved all the same, and it counts as saved when that snapshot holds all its author typed. If not, the author
+// has every update by the time it reads this, so its next commit is behind only if yet another landed: each refusal is
+// another's save, and those end with the typing.
+func (s *session) refuseBehind(ctx context.Context, c *client, m ClientMsg) {
+	s.log.Info("collab: refused a commit based below the stored snapshot", "doc", s.docID, "user", c.id)
+	var out ServerMsg
+	overPeer := false
+	if body, _, err := s.writer.SavedText(ctx, s.docID); err == nil && m.Title != "" {
+		m.Body = body
+		out, overPeer = s.saveCommit(ctx, c, m)
+	}
+	s.mu.Lock()
+	if s.snapBase >= c.typedAt {
+		out.Seq, out.BaseSeq, out.Saved = s.snapSeq, s.snapBase, s.saved
+	}
+	if s.snapBase < c.typedAt {
+		out.Refused, out.Behind, out.BaseSeq = true, true, c.typedAt
+	}
+	s.mu.Unlock()
+	s.answerCommit(c, out, overPeer)
+}
+
+// refusal turns out into the answer to a commit whose text is not saved.
+func (s *session) refusal(out ServerMsg) ServerMsg {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out.Refused, out.BaseSeq = true, s.seq
+	return out
+}
+
+// keepSnapshot stores the snapshot of a saved commit and completes its answer. One sent before its author heard of its last
+// may lack what others typed in between, so the store keeps that last one and the updates after it.
+func (s *session) keepSnapshot(ctx context.Context, c *client, m ClientMsg, out ServerMsg) ServerMsg {
+	seq, err := s.store.AppendUpdate(ctx, s.docID, c.id, KindSnapshot, m.Update, m.BaseSeq)
+	kept := errors.Is(err, ErrSnapshotBehind)
+	if err != nil && !kept {
+		s.log.Warn("collab: persist snapshot failed", "doc", s.docID, "error", err)
+		return s.refusal(out)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !kept {
+		s.seq, s.snapSeq, s.snapBase, s.snapBy = max(s.seq, seq), seq, m.BaseSeq, c
+	}
+	out.Seq, out.Saved = s.snapSeq, s.saved
+	return out
+}
+
+// saveCommit writes what a commit changes of the canonical title and body, and is the answer to it; overPeer is a title that
+// replaced a peer's.
+func (s *session) saveCommit(ctx context.Context, c *client, m ClientMsg) (out ServerMsg, overPeer bool) {
+	s.mu.Lock()
 	// Write only on an actual title/body change; a peer's stale mount-time title would otherwise clobber a rename.
 	titleChanged := m.Title != "" && m.Title != s.lastTitle
 	skip := m.Body == "" || (m.Body == s.lastBody && !titleChanged)
-	overPeer := titleChanged && s.titledBy != nil && s.titledBy != c
+	overPeer = titleChanged && s.titledBy != nil && s.titledBy != c
 	s.mu.Unlock()
-	// Only what was written may be skipped when it is sent again.
-	if !skip && s.writeBody(ctx, m.Title, m.Body) {
-		s.mu.Lock()
-		s.lastBody = m.Body
-		if titleChanged {
-			s.lastTitle, s.titledBy = m.Title, c
-		}
-		s.mu.Unlock()
+	out.BaseSeq = m.BaseSeq
+	if skip {
+		return out, overPeer
 	}
-	s.answerCommit(c, m.Title, seq, titleChanged, overPeer)
+	titled, saved := s.writeBody(ctx, m.Title, m.Body)
+	if !saved {
+		out = s.refusal(out)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// Only what was written may be skipped when it is sent again.
+	if saved {
+		s.lastBody = m.Body
+	}
+	if titleChanged && titled {
+		out.Title, s.lastTitle, s.titledBy = m.Title, m.Title, c
+	}
+	return out, overPeer
 }
 
 // commitLeftover saves what was typed before the room last closed and never reached the saved text, as whoever typed it
@@ -299,62 +391,59 @@ func (s *session) commitLeftover(ctx context.Context, c *client, m ClientMsg) {
 	// Before the snapshot, unlike an edit's commit: a refused save (past 2 MB, ADR 0604) leaves the updates marked unsaved.
 	if err := s.writer.CommitLeftover(ctx, s.docID, m.Body, typers[len(typers)-1]); err != nil {
 		s.log.Warn("collab: commit leftover failed", "doc", s.docID, "error", err)
+		s.answerCommit(c, s.refusal(ServerMsg{Leftover: true}), false)
 		return
 	}
+	s.nameSaved(ctx)
 	s.mu.Lock()
 	s.creditLeftover()
 	s.lastBody = m.Body
 	s.mu.Unlock()
 	s.commitSitting(ctx)
-	seq, err := s.storeSnapshot(ctx, c, m)
-	if err != nil {
-		s.log.Warn("collab: persist snapshot failed", "doc", s.docID, "error", err)
-		return
-	}
-	s.mu.Lock()
-	s.seq = max(s.seq, seq)
-	s.mu.Unlock()
-	s.answerCommit(c, "", seq, false, false)
+	s.answerCommit(c, s.keepSnapshot(ctx, c, m, ServerMsg{Leftover: true, BaseSeq: m.BaseSeq}), false)
 }
 
-// answerCommit tells the peers of a stored commit, and the committer its seq.
-func (s *session) answerCommit(c *client, title string, seq int64, titleChanged, overPeer bool) {
+// answerCommit tells the peers of a stored commit, with the title when it was changed, and the committer its seq.
+func (s *session) answerCommit(c *client, out ServerMsg, overPeer bool) {
+	s.mu.Lock()
+	out.Type, out.From, out.ClientID = msgCommit, c.id, c.clientID
+	s.mu.Unlock()
 	// Broadcast carries the rename since peers hold the title in plain component state, not the CRDT.
-	out := ServerMsg{Type: msgCommit, From: c.id, Seq: seq}
-	if titleChanged {
-		out.Title = title
-	}
 	s.broadcast(c, out)
 	// The committer learns its snapshot's seq too, so its next commit's base is not refused as behind it (NEXUL-512).
-	if seq > 0 || overPeer {
-		ack := ServerMsg{Type: msgCommit, From: c.id, Seq: seq}
-		// The peer's rename may have reached the committer after its own left, so it hears that its own came last.
-		if overPeer {
-			ack.Title = title
+	if out.Seq > 0 || overPeer || out.Refused {
+		ack := out
+		// The peer's rename may have reached the committer after its own left, so it hears that its own came last. With a
+		// refusal it hears whether its title was saved, or has to go out again.
+		if !overPeer && !out.Refused {
+			ack.Title = ""
 		}
 		_ = s.send(c, ack) //nolint:errcheck // a committer gone mid-commit rejoins from init
 	}
 }
 
-// storeSnapshot keeps the stored snapshot when m's is based below it: that one and the increments after it already replay
-// everything, so only the body write is left to do.
-func (s *session) storeSnapshot(ctx context.Context, c *client, m ClientMsg) (int64, error) {
-	seq, err := s.store.AppendUpdate(ctx, s.docID, c.id, KindSnapshot, m.Update, m.BaseSeq)
-	if errors.Is(err, ErrSnapshotBehind) {
-		s.log.Info("collab: kept the stored snapshot over a commit based below it", "doc", s.docID, "user", c.id)
-		return seq, nil
+// nameSaved names the text just stored, which need not be the one sent: a note's is markdown.
+func (s *session) nameSaved(ctx context.Context) {
+	body, _, err := s.writer.SavedText(ctx, s.docID)
+	if err != nil {
+		s.log.Warn("collab: read saved text failed", "doc", s.docID, "error", err)
+		return
 	}
-	return seq, err
+	s.mu.Lock()
+	s.saved = nameOf(body)
+	s.mu.Unlock()
 }
 
 // writeBody pushes a converged state into the canonical doc, firing doc.updated per commit, not per keystroke, and reports
-// whether it was written.
-func (s *session) writeBody(ctx context.Context, title, body string) bool {
-	err := s.writer.CommitCollab(ctx, s.docID, title, body)
+// whether its title and its body are stored.
+func (s *session) writeBody(ctx context.Context, title, body string) (titled, saved bool) {
+	titled, err := s.writer.CommitCollab(ctx, s.docID, title, body)
 	if err != nil {
 		s.log.Warn("collab: commit body failed", "doc", s.docID, "error", err)
+		return titled, false
 	}
-	return err == nil
+	s.nameSaved(ctx)
+	return titled, true
 }
 
 // handlePresence relays a participant's awareness state and remembers it for late joiners.
@@ -404,7 +493,7 @@ func (s *session) handOffSeed(gone *client) *client {
 // reset forgets the room's state after a server-side write: current participants turn stale and are told to rejoin.
 func (s *session) reset(seq int64) {
 	s.mu.Lock()
-	s.resetSeq, s.seq = seq, seq
+	s.resetSeq, s.seq, s.snapSeq, s.snapBase, s.snapBy = seq, seq, 0, 0, nil
 	s.lastBody, s.lastTitle, s.titledBy = "", "", nil
 	s.hasState, s.seeder, s.leftover = false, nil, nil
 	for c := range s.clients {

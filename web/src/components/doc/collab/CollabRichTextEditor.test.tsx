@@ -10,7 +10,7 @@ vi.mock("@/components/doc/DocBodyView", () => ({ DocBodyView: () => <p>static bo
 
 afterEach(() => vi.restoreAllMocks());
 
-const session = (key: number, synced: boolean) => ({ key, synced, doc: new Y.Doc(), provider: {}, user: {}, seed: false, applyError: false }) as unknown as CollabSession;
+const session = (key: number, synced: boolean) => ({ key, synced, connected: true, doc: new Y.Doc(), provider: {}, user: {}, seed: false, applyError: false }) as unknown as CollabSession;
 
 describe("CollabRichTextEditor", () => {
   // jsdom has no layout, so the held height stands in for the scroll position a collapse to nothing would lose.

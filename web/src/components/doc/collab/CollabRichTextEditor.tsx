@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 
 import { ConflictBanner } from "@/components/doc/collab/ConflictBanner";
+import { OfflineLeaveGuard } from "@/components/doc/collab/OfflineLeaveGuard";
 import type { CollabSession } from "@/components/doc/collab/useCollabSession";
 import { DocBodyView } from "@/components/doc/DocBodyView";
 import { RichTextEditor } from "@/components/doc/RichTextEditor";
@@ -35,9 +36,10 @@ export const CollabRichTextEditor = ({ session, ...editor }: CollabRichTextEdito
     )}
     {session.synced && (
       <div key={session.key} ref={holdHeight}>
-        <RichTextEditor {...editor} collab={{ doc: session.doc, provider: session.provider, user: session.user, seed: session.seed }} />
+        <RichTextEditor {...editor} collab={{ doc: session.doc, provider: session.provider, user: session.user, seed: session.seed, kept: session.kept, onKeptRefused: session.onKeptRefused }} />
       </div>
     )}
+    {session.synced && !session.connected && <OfflineLeaveGuard provider={session.provider} />}
     {session.applyError && (
       <ConflictBanner
         onKeepMine={() => {

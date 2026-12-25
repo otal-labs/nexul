@@ -130,7 +130,8 @@ func TestDocWatchers_ChangesNotifyOnlyWatchers(t *testing.T) {
 	t.Run("a collaborative save from the editor makes its editor a watcher too", func(t *testing.T) {
 		notes, err := svc.docsSvc.Create(as("u-oscar"), "project-general", "Meeting notes", "")
 		require.NoError(t, err)
-		require.NoError(t, svc.docsSvc.CommitCollab(as("u-kai"), notes.ID, "", personMentionBody()))
+		_, err = svc.docsSvc.CommitCollab(as("u-kai"), notes.ID, "", personMentionBody())
+		require.NoError(t, err)
 		assert.ElementsMatch(t, []string{"u-oscar", "u-kai"}, watcherIDs(t, svc, "u-oscar", notes.ID))
 	})
 }

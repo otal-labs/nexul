@@ -309,6 +309,27 @@ describe("RichTextEditor", () => {
     toJSON.mockRestore();
   });
 
+  it.each([
+    ["puts what was kept from a lost room in as an edit once the room shows the saved text", "saved", "saved and typed", 0],
+    ["hands it back when somebody typed there first", "saved by Bob", "saved by Bob", 1],
+  ])("%s", async (_name, inRoom, shown, refused) => {
+    const body = (text: string) => `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"${text}"}]}]}`;
+    const room = new Y.Doc();
+    const [paragraph, onKeptRefused] = [new Y.XmlElement("paragraph"), vi.fn()];
+    paragraph.insert(0, [new Y.XmlText(inRoom)]);
+    room.getXmlFragment("prosemirror").insert(0, [paragraph]);
+    const provider = new RelayCollabProvider({ url: "ws://test/collab", doc: room });
+    renderWithClient(
+      <MemoryRouter>
+        <RichTextEditor value={body("saved")} onChange={vi.fn()} collab={{ doc: room, provider, user: { name: "Ann", color: "#3b82f6" }, seed: false, kept: body("saved and typed"), onKeptRefused }} />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(provider.dirty || onKeptRefused.mock.calls.length > 0).toBe(true));
+    expect(screen.getByLabelText(/doc body/i)).toHaveTextContent(shown);
+    expect(onKeptRefused).toHaveBeenCalledTimes(refused);
+    expect(provider.dirty).toBe(refused === 0);
+  });
+
   it("reports a live room whose text was all deleted, and nothing for one still waiting for its seed", async () => {
     const emptied = new Y.Doc();
     emptied.getXmlFragment("prosemirror").insert(0, [new Y.XmlElement("paragraph")]);

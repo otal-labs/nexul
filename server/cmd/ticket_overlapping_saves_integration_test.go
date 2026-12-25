@@ -53,7 +53,8 @@ func TestTicketSaves_OneLandingInsideAnother_KeepBoth(t *testing.T) {
 		title, body string
 	}{
 		"live commit": {body: "typed live", run: func(t *testing.T, s *tickets.Service, id string) {
-			require.NoError(t, s.CommitCollab(ctx, id, "", "typed live"))
+			_, err := s.CommitCollab(ctx, id, "", "typed live")
+			require.NoError(t, err)
 		}},
 		"rename": {title: "Renamed", run: func(t *testing.T, s *tickets.Service, id string) {
 			_, err := s.UpdateTicket(ctx, id, "Renamed", "first")

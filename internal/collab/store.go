@@ -63,9 +63,12 @@ type EditGate interface {
 
 // DocWriter commits skip heavyweight version rows: no version per keystroke or save.
 type DocWriter interface {
-	CommitCollab(ctx context.Context, docID, title, body string) error
+	// titled is whether the title is stored, which it can be when the body is refused: past the length limit (ADR 0604).
+	CommitCollab(ctx context.Context, docID, title, body string) (titled bool, err error)
 	// CommitLeftover writes a body a crash kept from being saved: the caller's rights are asked, and typedBy is recorded.
 	CommitLeftover(ctx context.Context, docID, body, typedBy string) error
+	// SavedText is the canonical body, and whether it is blank: a room for a blank one is never seeded.
+	SavedText(ctx context.Context, docID string) (body string, blank bool, err error)
 	// CommitSitting writes the version a sitting ends with, crediting editorIDs in first-edit order, when the body changed.
 	CommitSitting(ctx context.Context, docID string, editorIDs []string) error
 	// Locked reports a doc that refuses edits, so the relay drops its updates instead of storing them.

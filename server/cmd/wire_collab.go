@@ -18,12 +18,16 @@ type collabDocWriter struct {
 	docs *docs.Service
 }
 
-func (w collabDocWriter) CommitCollab(ctx context.Context, docID, title, body string) error {
+func (w collabDocWriter) CommitCollab(ctx context.Context, docID, title, body string) (bool, error) {
 	return w.docs.CommitCollab(ctx, docID, title, body)
 }
 
 func (w collabDocWriter) CommitLeftover(ctx context.Context, docID, body, typedBy string) error {
 	return w.docs.CommitLeftover(ctx, docID, body, typedBy)
+}
+
+func (w collabDocWriter) SavedText(ctx context.Context, docID string) (string, bool, error) {
+	return w.docs.SavedText(ctx, docID)
 }
 
 func (w collabDocWriter) CommitSitting(ctx context.Context, docID string, editorIDs []string) error {
@@ -52,17 +56,23 @@ func (n collabNoteRooms) Can(ctx context.Context, userID, messageID string, acti
 }
 
 // CommitCollab ignores the title: a note's file is markdown only, converted from the editor's tree.
-func (n collabNoteRooms) CommitCollab(ctx context.Context, messageID, _, body string) error {
+func (n collabNoteRooms) CommitCollab(ctx context.Context, messageID, _, body string) (bool, error) {
 	markdown, err := richtext.ToMarkdown(body)
 	if err != nil {
-		return fmt.Errorf("%w: note %s body is not valid document content", apperrs.ErrInvalid, messageID)
+		return false, fmt.Errorf("%w: note %s body is not valid document content", apperrs.ErrInvalid, messageID)
 	}
-	return n.chat.CommitNote(ctx, messageID, markdown)
+	return false, n.chat.CommitNote(ctx, messageID, markdown)
 }
 
 // CommitLeftover names nobody: a note's file does not say who wrote it.
 func (n collabNoteRooms) CommitLeftover(ctx context.Context, messageID, body, _ string) error {
-	return n.CommitCollab(ctx, messageID, "", body)
+	_, err := n.CommitCollab(ctx, messageID, "", body)
+	return err
+}
+
+func (n collabNoteRooms) SavedText(ctx context.Context, messageID string) (string, bool, error) {
+	markdown, err := n.chat.NoteMarkdown(ctx, messageID)
+	return markdown, err == nil && richtext.Blank(markdown), err
 }
 
 // CommitSitting writes nothing: a note keeps no history.

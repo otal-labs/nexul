@@ -745,9 +745,9 @@ func TestService_Refusals_ChangeNothing(t *testing.T) {
 		{"get a missing version", nil, nil, func(s *Service, id string) error { _, err := s.GetVersion(testCtx(), id, 9); return err }, apperrs.ErrNotFound},
 		{"list a project's docs without a project", nil, nil, func(s *Service, _ string) error { _, err := s.ListByProject(testCtx(), " "); return err }, apperrs.ErrInvalid},
 		{"list a project's docs when the repo fails", nil, func(r *fakeRepo) { r.listErr = errDown }, func(s *Service, _ string) error { _, err := s.ListByProject(testCtx(), "project-1"); return err }, errDown},
-		{"commit without an id", nil, nil, func(s *Service, _ string) error { return s.CommitCollab(testCtx(), " ", "T", `{"type":"doc"}`) }, apperrs.ErrInvalid},
-		{"commit to a missing doc", nil, nil, func(s *Service, _ string) error { return s.CommitCollab(testCtx(), "nope", "T", `{"type":"doc"}`) }, apperrs.ErrNotFound},
-		{"commit when the repo fails", nil, func(r *fakeRepo) { r.commitErr = errDown }, func(s *Service, id string) error { return s.CommitCollab(testCtx(), id, "T", `{"type":"doc"}`) }, errDown},
+		{"commit without an id", nil, nil, func(s *Service, _ string) error { return commitLive(s, testCtx(), " ", "T", `{"type":"doc"}`) }, apperrs.ErrInvalid},
+		{"commit to a missing doc", nil, nil, func(s *Service, _ string) error { return commitLive(s, testCtx(), "nope", "T", `{"type":"doc"}`) }, apperrs.ErrNotFound},
+		{"commit when the repo fails", nil, func(r *fakeRepo) { r.commitErr = errDown }, func(s *Service, id string) error { return commitLive(s, testCtx(), id, "T", `{"type":"doc"}`) }, errDown},
 		{"name a version without a doc", nil, nil, func(s *Service, _ string) error { _, err := s.CreateNamedVersion(testCtx(), " ", "v1"); return err }, apperrs.ErrInvalid},
 		{"name a version without a name", nil, nil, func(s *Service, id string) error { _, err := s.CreateNamedVersion(testCtx(), id, "  "); return err }, apperrs.ErrInvalid},
 		{"name a version of a missing doc", nil, nil, func(s *Service, _ string) error { _, err := s.CreateNamedVersion(testCtx(), "nope", "v1"); return err }, apperrs.ErrNotFound},
@@ -840,7 +840,7 @@ func TestLock_RefusesTitleAndBodyEditsUntilUnlocked(t *testing.T) {
 
 	_, err = s.Update(testCtx(), d.ID, "Renamed", "new body")
 	require.ErrorIs(t, err, apperrs.ErrConflict)
-	require.ErrorIs(t, s.CommitCollab(testCtx(), d.ID, "Renamed", "new body"), apperrs.ErrConflict)
+	require.ErrorIs(t, commitLive(s, testCtx(), d.ID, "Renamed", "new body"), apperrs.ErrConflict)
 	got, err := s.Get(testCtx(), d.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "Spec", got.Title)
@@ -1016,6 +1016,12 @@ func TestImportMarkdown(t *testing.T) {
 	assert.NotEmpty(t, repo.eventsFor(TopicCreated))
 }
 
+// commitLive is CommitCollab for a test that asks only whether the whole commit was taken.
+func commitLive(s *Service, ctx context.Context, id, title, body string) error {
+	_, err := s.CommitCollab(ctx, id, title, body)
+	return err
+}
+
 func TestCommitCollab(t *testing.T) {
 	newDoc := func(t *testing.T, s *Service, repo *fakeRepo) *Doc {
 		t.Helper()
@@ -1028,7 +1034,7 @@ func TestCommitCollab(t *testing.T) {
 		s := newTestService(repo)
 		created, err := s.Create(testCtx(), "project-1", "Original title", `{"type":"doc"}`)
 		require.NoError(t, err)
-		require.NoError(t, s.CommitCollab(testCtx(), created.ID, "  ", `{"type":"doc","content":[]}`))
+		require.NoError(t, commitLive(s, testCtx(), created.ID, "  ", `{"type":"doc","content":[]}`))
 		got, err := s.Get(testCtx(), created.ID)
 		require.NoError(t, err)
 		assert.Equal(t, "Original title", got.Title)
@@ -1040,10 +1046,10 @@ func TestCommitCollab(t *testing.T) {
 		paragraph := func(n int) string {
 			return `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"` + strings.Repeat("a", n) + `"}]}]}`
 		}
-		require.ErrorIs(t, s.CommitCollab(testCtx(), d.ID, "", paragraph(limits.TextBytes)), apperrs.ErrInvalid)
+		require.ErrorIs(t, commitLive(s, testCtx(), d.ID, "", paragraph(limits.TextBytes)), apperrs.ErrInvalid)
 		repo.docs[d.ID].Body = paragraph(limits.TextBytes + 50)
-		require.NoError(t, s.CommitCollab(testCtx(), d.ID, "", paragraph(limits.TextBytes+20)))
-		require.ErrorIs(t, s.CommitCollab(testCtx(), d.ID, "", paragraph(limits.TextBytes+30)), apperrs.ErrInvalid)
+		require.NoError(t, commitLive(s, testCtx(), d.ID, "", paragraph(limits.TextBytes+20)))
+		require.ErrorIs(t, commitLive(s, testCtx(), d.ID, "", paragraph(limits.TextBytes+30)), apperrs.ErrInvalid)
 	})
 	t.Run("writes converged body without a version row and fires doc.updated", func(t *testing.T) {
 		repo := newFakeRepo()
@@ -1052,7 +1058,7 @@ func TestCommitCollab(t *testing.T) {
 		before := len(repo.versions[d.ID])
 
 		body := `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"merged"}]}]}`
-		require.NoError(t, s.CommitCollab(testCtx(), d.ID, "Spec v2", body))
+		require.NoError(t, commitLive(s, testCtx(), d.ID, "Spec v2", body))
 
 		got, err := s.Get(testCtx(), d.ID)
 		require.NoError(t, err)

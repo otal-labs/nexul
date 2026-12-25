@@ -21,7 +21,7 @@ merely opening a doc writes nothing back.
 The trade-off: whatever an editor typed between its last relayed update and the reset is discarded, because the
 server write is the newer intent and merging two unrelated Y.js histories would duplicate the doc. The hub keeps the
 last reset seq per room in memory, so a browser that is offline across both a reset and a server restart rejoins
-with its old state; persisting the seq beside `collab_sessions` is the fix if that shows up.
+with its old state; the amendment below closes that.
 
 The same reset is keyed on the room id, not on docs, so another live-edited body can reuse it.
 
@@ -32,10 +32,20 @@ Decided 2026-10-02.
 
 Amended 2026-12-25: opening a doc writes one thing back, the words a crash of the server left in the room and not in the saved
 text. The browser finds them, since only it can merge Y.js: the stored updates after the last commit, or after the seed, add
-something. It sends them in a commit marked `leftover`, within the five seconds of the commit loop. The hub takes the first one
-of a room nobody has edited since it opened, and writes it as the person who typed last, with a version crediting everyone who
-typed; whoever opened the doc is not named. A reader's browser joins no room and saves nothing, so the words wait for the next
-person who may edit. Saving at server start instead would have needed a second Y.js implementation in Go, and one mistake in it
-would rewrite docs nobody was looking at. A body save now also drops the room's stored updates in its own transaction, so a
-crash between the save and the reset never leaves older words to be written over it. A leftover past the length limit (ADR
-0604) is refused like any save and stays in the room.
+something (a blank text sends no seed, and `init` says so). It sends them in a commit marked `leftover`, within the five
+seconds of the commit loop. The hub takes the first one of a room nobody has edited since it opened, and writes it as the
+person who typed last, with a version crediting everyone who typed; whoever opened the doc is not named. A reader's browser
+joins no room and saves nothing, so the words wait for the next person who may edit. Saving at server start instead would have
+needed a second Y.js implementation in Go, and one mistake in it would rewrite docs nobody was looking at.
+
+What makes that safe:
+
+- A commit writes the text first and stores its snapshot after, so a stored snapshot never holds words the saved text lacks.
+  A refused save (ADR 0604) stores none. A body save from outside drops the room's stored updates in its own transaction.
+- A commit based below another person's stored snapshot is refused, since its text lacks what they typed; its title is saved.
+  Its author has heard everything by the time it reads the answer and commits again. Each refusal is another's save, so they
+  end with the typing, and a commit that holds the refused words spares its author the second one.
+- The hub forgets its resets when it restarts, so a returning browser tells for itself. `init` and every commit name the saved
+  text by a hash. A room that no longer holds what the browser knows was in it was reset or lost, and is never merged with. If
+  the saved text changed since, it wins and the browser offers its own as a copy. If not, the browser fills the empty room with
+  its text when it is told to seed, or puts its words into the room somebody else filled, as one edit.
