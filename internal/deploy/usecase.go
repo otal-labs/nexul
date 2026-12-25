@@ -306,6 +306,9 @@ func (s *Service) loadForUpdate(ctx context.Context, stack *Stack) (*Stack, erro
 	if existing.DerivedFrom != "" {
 		stack.ProjectID = cmp.Or(stack.ProjectID, existing.ProjectID)
 	}
+	if err := s.keepStrategy(ctx, existing, stack); err != nil {
+		return nil, err
+	}
 	stack.BranchDeployRules = keepLogins(existing.BranchDeployRules, stack.BranchDeployRules)
 	if existing.ProjectID != stack.ProjectID {
 		if err := s.requireIn(ctx, stack.ProjectID, permissions.StacksWrite); err != nil {
@@ -325,6 +328,32 @@ func (s *Service) loadForUpdate(ctx context.Context, stack *Stack) (*Stack, erro
 		return nil, err
 	}
 	return existing, nil
+}
+
+// keepStrategy refuses to turn a stack that has deployed from a single container to compose or back: a deploy or a delete of the
+// one kind never removes the containers of the other, which would run on for ever.
+func (s *Service) keepStrategy(ctx context.Context, existing, stack *Stack) error {
+	if stack.Strategy == existing.Strategy {
+		return nil
+	}
+	started, err := s.repo.HasStarted(ctx, stack.ID)
+	if err != nil || !started {
+		return err
+	}
+	return fmt.Errorf("%w: %s, or a branch copy of it, has deployed as %s, and can't change to %s: its old containers would run on beside the new ones. Make a new stack, move the hostnames to it, then delete this one",
+		apperrs.ErrConflict, existing.Name, kindName(existing.Strategy), kindName(stack.Strategy))
+}
+
+func kindName(st Strategy) string {
+	if st == StrategyCompose {
+		return "a compose stack"
+	}
+	return "a single container"
+}
+
+// StrategyFixed reports whether keepStrategy would refuse another strategy.
+func (s *Service) StrategyFixed(ctx context.Context, stackID string) (bool, error) {
+	return s.repo.HasStarted(ctx, stackID)
 }
 
 // requireDeploy checks action on a deploy through its stack; a deleted stack's kept history is instance-level.

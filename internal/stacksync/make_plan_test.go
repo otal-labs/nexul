@@ -51,7 +51,7 @@ func TestPlan_BlocksWhatAFileHasNoSayIn(t *testing.T) {
 	}{
 		"two stacks of one name": {goodStack, func(w *world) { w.stacks = append(w.stacks, Stack{ID: "st-2", Name: "web", Machine: "m1"}) }, "two stacks have this name"},
 		"a template's stack":     {goodStack, func(w *world) { w.stacks[0].Template = "postgres" }, "service template"},
-		"another strategy":       {goodStack + "    strategy: run\n", func(*world) {}, "can't change a stack's strategy"},
+		"another strategy":       {goodStack + "    strategy: run\n", func(*world) {}, "make a new stack, move the hostnames to it, then delete this one"},
 		"a new run stack":        {goodStack + "    strategy: run\n", func(w *world) { w.stacks = nil }, "a run stack is created in the app"},
 		"a stack they may not make": {goodStack, func(w *world) {
 			w.stacks, w.refuses["check web"] = nil, fmt.Errorf("%w: m1 is not yours", apperrs.ErrForbidden)

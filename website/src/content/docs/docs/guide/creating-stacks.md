@@ -169,6 +169,16 @@ An agent moves one with `stack_update` and `machine`; the web app has no control
 
 Volumes don't move either, and the stack's old images stay on the machine it left. For a database made from a template, [restore a backup](/docs/guide/databases/#when-the-stack-changes) on the new machine.
 
+## Changing between compose and a single container
+
+A stack runs either a compose project or one container, and that is fixed once it has deployed: a deploy or a delete of the one kind never removes what the other started, so the old containers would run on beside the new ones. **Attach repository** says so when the file you pick is of the other kind, and `stack_update` and a [stacks file](/docs/guide/stacks-file/) are refused with the same reason. A deploy under way counts, one that failed after starting its containers counts too, and so does a [branch copy](/docs/guide/branch-deploys/) that has deployed. A stack that never got that far can still change.
+
+To change one that has deployed:
+
+1. Make a new stack from the repository, under another name, and deploy it.
+2. Move the hostnames: **Unexpose** each on the old stack, then **Expose** it on the new one.
+3. Delete the old stack. Its volumes stay on the machine, so copy the data over first if the new stack needs it.
+
 ## Deleting a stack
 
 **Delete stack**, under **Settings → Danger zone**, removes the stack, its hostnames' routes and its services from Nexul, and keeps its deploy history. A hostname you have since routed to something else at Cloudflare keeps that route and its DNS record, and a DNS record that was [there before Nexul](/docs/guide/topology-and-dns/#exposures) stays; the confirm names it. Its [branch copies](/docs/guide/branch-deploys/) are deleted with it, in the same way; the confirm names them.

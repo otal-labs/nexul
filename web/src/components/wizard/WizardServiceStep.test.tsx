@@ -194,6 +194,31 @@ describe("WizardServiceStep", () => {
     );
   });
 
+  it("attach mode: says why a stack that has deployed can't become the other kind, and what to do", async () => {
+    useProjectWizardStore.getState().setProjectId("p-1", "API");
+    useProjectWizardStore.getState().setAttachStackId("stack-9");
+    useProjectWizardStore.getState().setRepository(repository);
+    const compose = { kind: "compose" as const, path: "docker-compose.yml", name: "api", services: [] };
+    const dockerfile = { kind: "dockerfile" as const, path: "Dockerfile", name: "api", services: [] };
+    useProjectWizardStore.getState().setScanResult({ default_branch: "main", candidates: [dockerfile, compose], env_keys: [] });
+    useProjectWizardStore.getState().setCandidate(dockerfile);
+    mocks.get.mockImplementation(async (url: string) => {
+      if (url === "/api/stacks/stack-9") return { data: { ...attachStack, strategy_fixed: true } };
+      if (url === "/api/machines") return { data: machines };
+      return { data: [] };
+    });
+    renderStep();
+    const user = userEvent.setup();
+
+    expect(await screen.findByText("api has deployed as a compose stack")).toBeInTheDocument();
+    expect(screen.getByText(/make a new stack from this repository, move the hostnames to it, then delete api/i)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^attach$/i })).toBeDisabled();
+
+    await user.click(screen.getByRole("radio", { name: /compose/i }));
+    expect(screen.queryByText("api has deployed as a compose stack")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^attach$/i })).toBeEnabled();
+  });
+
   it("attach mode: holds the deploy back when an env step follows", async () => {
     useProjectWizardStore.getState().setProjectId("p-1", "API");
     useProjectWizardStore.getState().setAttachStackId("stack-9");

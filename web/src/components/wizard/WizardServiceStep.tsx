@@ -13,6 +13,7 @@ import { TemplateDoorLink } from "@/components/wizard/TemplateDoorLink";
 import { WizardSkipLink } from "@/components/wizard/WizardSkipLink";
 import { CandidateChoice } from "@/components/wizard/CandidateChoice";
 import { declaredFrom } from "@/components/wizard/declaredFrom";
+import { StrategyClash } from "@/components/wizard/StrategyClash";
 import { WizardRailpackPlan } from "@/components/wizard/WizardRailpackPlan";
 import { RailpackFormSchema, railpackDefaults, railpackFrom, type RailpackFormData } from "@/components/stack/railpackForm";
 import { useFetchBuildPlan } from "@/hooks/RepositoryHooks";
@@ -125,9 +126,10 @@ export const WizardServiceStep = ({ onDone, onBack, onSkip }: WizardServiceStepP
 
     // Import adopts everything as compose, so the candidate's kind decides the strategy the same way create does;
     // a Dockerfile candidate turns the stack into a run stack, which needs a docker network like create gives it.
+    const strategy = candidate.kind === "compose" ? "compose" : "run";
+    const clashes = !!attachStack.strategy_fixed && strategy !== attachStack.strategy;
     const onAttach = async () => {
       if (!(await builds())) return;
-      const strategy = candidate.kind === "compose" ? "compose" : "run";
       try {
         const stack = await updateStack.mutateAsync({
           ...attachStack,
@@ -153,15 +155,16 @@ export const WizardServiceStep = ({ onDone, onBack, onSkip }: WizardServiceStepP
           Attaching to <span className="font-medium text-foreground">{attachStack.name}</span> on{" "}
           <span className="font-mono text-foreground">{attachStack.machine}</span>.
         </p>
-        {railpackPlan}
+        {clashes && <StrategyClash stack={attachStack} />}
+        {!clashes && railpackPlan}
         <WizardFooter onBack={onBack}>
           {envStepFollows && (
-            <ActionButton permission={writes} projectId={projectId} verb="attach stacks" type="button" onClick={() => void onAttach()} loading={updateStack.isPending} disabled={plan.isLoading}>
+            <ActionButton permission={writes} projectId={projectId} verb="attach stacks" type="button" onClick={() => void onAttach()} loading={updateStack.isPending} disabled={plan.isLoading || clashes}>
               Attach
             </ActionButton>
           )}
           {!envStepFollows && deployTo && (
-            <ActionButton permission={["machines:deploy", ...STACK_AND_DEPLOY]} answer={deployTo} projectId={projectId} verb="attach stacks and deploy" type="button" onClick={() => void onAttach()} loading={updateStack.isPending || deployStack.isPending} disabled={plan.isLoading}>
+            <ActionButton permission={["machines:deploy", ...STACK_AND_DEPLOY]} answer={deployTo} projectId={projectId} verb="attach stacks and deploy" type="button" onClick={() => void onAttach()} loading={updateStack.isPending || deployStack.isPending} disabled={plan.isLoading || clashes}>
               Attach
             </ActionButton>
           )}
