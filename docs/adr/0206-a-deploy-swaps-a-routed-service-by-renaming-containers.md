@@ -55,10 +55,15 @@ or `<slug>-old` beside a labelled `<slug>`, still the same container seven minut
 than a swap takes, whose new container has five minutes to turn healthy, so another runner on the machine that is in the middle
 of one keeps both.
 
+A compose container has no label that tells a swap's second one from one a person made or renamed by hand. So the runner
+notes a compose swap in a file of its own, with both containers' ids and names, from before the first rename until the old
+one is gone. The next start of that runner goes on from the note at once: the new container goes if it had not taken over,
+and otherwise it takes the name and the old one goes. Where an id is gone or a name is not one the swap gave, somebody has
+been at them since, and both stay. A runner killed while compose still starts the second container has noted nothing yet, and
+the next deploy removes that one.
+
 Known limits: a leftover without the label, from a runner older than it, stays until a person removes it, since nothing
-certain tells whose it is. A compose swap killed between its renames is not finished until the next deploy: a person may
-have renamed a compose container to `-old` by hand, and nothing on it tells the two apart. The runner looks once, as it
-starts, so when Docker does not answer then, the next deploy does it.
+certain tells whose it is. The runner looks once, as it starts, so when Docker does not answer then, the next deploy does it.
 
 Rewriting the gateway's route to the new container was rejected: a tunnel's ingress lives in Cloudflare and changes in
 seconds, not milliseconds, through the server, and the routes and exposures would then name a container that is gone

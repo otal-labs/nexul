@@ -175,6 +175,8 @@ type ExecutorConfig struct {
 	Fingerprints *Fingerprints
 	// UnfinishedBuilds is this runner's own folder for notes of the builds it has under way (unfinished.go); "" keeps none.
 	UnfinishedBuilds string
+	// UnfinishedSwaps is the same for the compose swaps it has under way (swapnote.go).
+	UnfinishedSwaps string
 	// StateDir is where the runner keeps its files, shared by the runners of a machine; "" for one with none.
 	StateDir string
 }
@@ -202,8 +204,10 @@ type ShellExecutor struct {
 	// fingerprints is shared with the secret check, so a copy of the executor made per deploy still writes the same files.
 	fingerprints *Fingerprints
 	unfinished   unfinishedBuilds
-	stateDir     string
-	scans        scanHost
+	// unfinishedSwaps is the folder of this runner's swap notes; "" keeps none.
+	unfinishedSwaps string
+	stateDir        string
+	scans           scanHost
 }
 
 // NewShellExecutor wires the host executor; a nil cmd falls back to the real shell runner.
@@ -220,7 +224,7 @@ func NewShellExecutor(cmd CommandRunner, cfg ExecutorConfig, log *slog.Logger) *
 		cmd: cmd, rawCmd: cmd, streams: streams, pipe: shellPipe, feed: shellFeed, gitToken: cfg.GitToken, stackRoot: cfg.StackRoot, ctl: cfg.Ctl,
 		tempDir: os.TempDir(), reportPoll: 2 * time.Second, healthyTimeout: healthyTimeout, healthyPoll: healthyPoll, log: log, registry: cfg.Registry,
 		fingerprints: cfg.Fingerprints, unfinished: unfinishedBuilds{dir: cfg.UnfinishedBuilds, log: log},
-		stateDir: cfg.StateDir, scans: realScanHost(),
+		unfinishedSwaps: cfg.UnfinishedSwaps, stateDir: cfg.StateDir, scans: realScanHost(),
 	}
 }
 

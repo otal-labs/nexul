@@ -487,6 +487,7 @@ func (e *ShellExecutor) swapCompose(ctx context.Context, req DeployRequestedEven
 		e.removeNewReplicas(ctx, req.StackSlug, s)
 		return fmt.Errorf("start new %s: compose started no second container", s.service)
 	}
+	defer e.noteSwap(ctx, req.StackSlug, s.old, next)()
 	return e.swapIn(ctx, logs, next, s.old)
 }
 
