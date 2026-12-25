@@ -9,6 +9,7 @@ import (
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/secretref"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -56,13 +57,15 @@ func (r *AutomationSecretsRepo) List(ctx context.Context, workspaceID string) ([
 	}
 	var out []automations.SecretMeta
 	for _, row := range rows {
-		_, lost, err := openOrLost(ctx, r.encKey, row.Value, "automation secret "+row.Name)
+		plain, lost, err := openOrLost(ctx, r.encKey, row.Value, "automation secret "+row.Name)
 		if err != nil {
 			return nil, err
 		}
+		kind, _ := secretref.Parse(plain)
 		out = append(out, automations.SecretMeta{
 			Name:      row.Name,
 			Lost:      lost,
+			Reference: kind == secretref.Reference,
 			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
 			UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 		})

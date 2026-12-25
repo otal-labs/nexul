@@ -420,11 +420,15 @@ func (s *DryRunService) secretNames(ctx context.Context, workspaceID string) ([]
 	if s.Automations.pool == nil {
 		return []string{}, nil
 	}
-	pool, err := s.Automations.pool.AllSecrets(ctx, workspaceID)
+	pool, err := s.Automations.pool.Pool(ctx, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("read the workspace's secret names: %w", err)
 	}
-	return slices.AppendSeq([]string{}, maps.Keys(pool)), nil
+	names := make([]string, len(pool))
+	for i, secret := range pool {
+		names[i] = secret.Name
+	}
+	return names, nil
 }
 
 // ListEvents lists what a version can be dry run on. Its topics are those its code names, since a version that never ran
