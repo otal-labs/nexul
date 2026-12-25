@@ -55,6 +55,10 @@ func rollbackCommand(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if keptAs == "" && since.IsZero() {
+		_, _ = fmt.Fprintln(out, "no upgrade was cut short; to undo one that finished, pass --since with when it started, in unix seconds") //nolint:errcheck // best-effort: the exit code says it worked
+		return nil
+	}
 	if keptAs == "" {
 		_, _ = fmt.Fprintln(out, "the upgrade changed nothing in the database") //nolint:errcheck // best-effort: the exit code says it worked
 		return nil
