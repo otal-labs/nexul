@@ -137,7 +137,7 @@ func TestSlots(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var got []string
-			for _, s := range tt.page.Slots(tt.now, tt.now, to, tt.busy) {
+			for _, s := range tt.page.Slots(tt.now, tt.now, to, tt.page.callLength(), tt.busy) {
 				assert.Equal(t, "2026-11-02", s.Format(time.DateOnly))
 				got = append(got, s.Format("15:04"))
 			}
@@ -158,7 +158,7 @@ func TestSlots_ADayWithoutMidnightIsOneDay(t *testing.T) {
 			p.Hours = append(p.Hours, Window{Day: d, Start: "09:00", End: "10:00"})
 		}
 		var got []string
-		for _, s := range p.Slots(day.AddDate(0, 0, -2).Add(-6*time.Hour), day.AddDate(0, 0, -2).Add(-6*time.Hour), day.AddDate(0, 0, 2), nil) {
+		for _, s := range p.Slots(day.AddDate(0, 0, -2).Add(-6*time.Hour), day.AddDate(0, 0, -2).Add(-6*time.Hour), day.AddDate(0, 0, 2), p.callLength(), nil) {
 			got = append(got, s.In(loc).Format("Mon 15:04"))
 		}
 		assert.Equal(t, []string{"Fri 09:00", "Sat 09:00", "Sun 09:00", "Mon 09:00", "Tue 09:00"}, got, zone)
@@ -400,6 +400,40 @@ func TestManageBooking_TheMemberChangedTheMeetingMeanwhile_KeepsBoth(t *testing.
 			changed := h.repo.meetings[id]
 			assert.True(t, changed.Cancelled() || changed.StartsAt.Equal(at("2026-11-02T10:00:00Z")))
 		})
+	}
+}
+
+// TestRescheduleBooking_ACallBookedLongerThanCallsAreNow: an hour's call moves only where an hour is free.
+func TestRescheduleBooking_ACallBookedLongerThanCallsAreNow(t *testing.T) {
+	h := newHarness()
+	openAlicePage(t, h)
+	_, err := h.svc.UpdateBookingPage(as(t, "alice"), BookingPatch{DurationMinutes: ptr(60)})
+	require.NoError(t, err)
+	receipt, err := h.svc.Book(t.Context(), "alice", "203.0.113.7", visitor(t, h, "2026-11-02T09:00:00Z"))
+	require.NoError(t, err)
+	_, err = h.svc.UpdateBookingPage(as(t, "alice"), BookingPatch{DurationMinutes: ptr(30)})
+	require.NoError(t, err)
+	mustCreate(t, h, Details{Title: ptr("Review"), StartsAt: ptr(at("2026-11-02T11:00:00Z")), EndsAt: ptr(at("2026-11-02T12:00:00Z"))})
+
+	v, err := h.svc.ViewBooking(t.Context(), receipt.ID, receipt.Token)
+	require.NoError(t, err)
+	assert.Equal(t, []time.Time{at("2026-11-02T09:00:00Z"), at("2026-11-02T09:30:00Z"), at("2026-11-02T10:00:00Z")}, v.Slots[:3])
+	_, err = h.svc.RescheduleBooking(t.Context(), receipt.ID, receipt.Token, at("2026-11-02T10:30:00Z"))
+	require.ErrorIs(t, err, apperrs.ErrConflict, "it would run into the 11:00 meeting")
+}
+
+func TestPublicBookingPage_AMeetingJustOverKeepsItsBuffer(t *testing.T) {
+	h := newHarness()
+	openAlicePage(t, h)
+	_, err := h.svc.UpdateBookingPage(as(t, "alice"), BookingPatch{BufferMinutes: ptr(30), NoticeMinutes: ptr(0)})
+	require.NoError(t, err)
+	mustCreate(t, h, Details{Title: ptr("Review"), StartsAt: ptr(at("2026-11-02T09:00:00Z")), EndsAt: ptr(at("2026-11-02T09:55:00Z"))})
+
+	for _, now := range []string{"2026-11-02T09:50:00Z", "2026-11-02T09:56:00Z"} {
+		h.now = at(now)
+		page, err := h.svc.PublicBookingPage(t.Context(), "alice")
+		require.NoError(t, err)
+		assert.Equal(t, at("2026-11-02T10:30:00Z"), page.Slots[0], now)
 	}
 }
 

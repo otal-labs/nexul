@@ -172,7 +172,7 @@ func (s *Service) PublicBookingPage(ctx context.Context, slug string) (*PublicBo
 		return nil, err
 	}
 	now := s.now().UTC()
-	slots, err := s.freeSlots(ctx, p, now, "")
+	slots, err := s.freeSlots(ctx, p, now, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -209,15 +209,23 @@ func (s *Service) openPage(ctx context.Context, slug string) (*BookingPage, erro
 	return p, nil
 }
 
-// freeSlots are p's bookable starts over the next 30 days, leaving the meeting ignore out of the busy time.
-func (s *Service) freeSlots(ctx context.Context, p *BookingPage, now time.Time, ignore string) ([]time.Time, error) {
+// freeSlots are p's bookable starts over the next 30 days. For a call already booked, moving, they are those its own length
+// fits, which p may have changed since, and it takes no time itself; nil is a new call.
+func (s *Service) freeSlots(ctx context.Context, p *BookingPage, now time.Time, moving *Meeting) ([]time.Time, error) {
+	length := p.callLength()
+	if moving != nil {
+		length = moving.EndsAt.Sub(moving.StartsAt)
+	}
 	to := now.Add(bookingHorizon)
-	ms, err := s.repo.Busy(ctx, p.UserID, RangeFilter{From: now, To: to})
+	// A meeting just over, or one after the last start, still holds its buffer.
+	buffer := time.Duration(p.BufferMinutes) * time.Minute
+	from, until := now.Add(-buffer), to.Add(length+buffer)
+	ms, err := s.repo.Busy(ctx, p.UserID, RangeFilter{From: from, To: until})
 	if err != nil {
 		return nil, err
 	}
-	ms = slices.DeleteFunc(ms, func(m *Meeting) bool { return m.ID == ignore })
-	byMeeting, err := s.Expand(ctx, ms, now, to)
+	ms = slices.DeleteFunc(ms, func(m *Meeting) bool { return moving != nil && m.ID == moving.ID })
+	byMeeting, err := s.Expand(ctx, ms, from, until)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +233,7 @@ func (s *Service) freeSlots(ctx context.Context, p *BookingPage, now time.Time, 
 	for _, m := range ms {
 		busy = append(busy, byMeeting[m.ID]...)
 	}
-	return p.Slots(now, now, to, busy), nil
+	return p.Slots(now, now, to, length, busy), nil
 }
 
 // Book books a free slot on the page at slug for a visitor at addr: it puts a meeting on the member's calendar,
@@ -260,7 +268,7 @@ func (s *Service) Book(ctx context.Context, slug, addr string, req BookingReques
 	if booked >= bookingsPerDay {
 		return nil, fmt.Errorf("%w: this page takes no more bookings today; try again tomorrow", apperrs.ErrRateLimited)
 	}
-	if err := s.requireFree(ctx, p, now, req.StartsAt, ""); err != nil {
+	if err := s.requireFree(ctx, p, now, req.StartsAt, nil); err != nil {
 		return nil, err
 	}
 	m := bookedMeeting(p, req, now)
@@ -277,8 +285,8 @@ func (s *Service) Book(ctx context.Context, slug, addr string, req BookingReques
 
 // requireFree refuses a start that is not one of p's free slots now; a caller holds the page's turn until it has saved, or two
 // visitors both get the slot.
-func (s *Service) requireFree(ctx context.Context, p *BookingPage, now, start time.Time, ignore string) error {
-	slots, err := s.freeSlots(ctx, p, now, ignore)
+func (s *Service) requireFree(ctx context.Context, p *BookingPage, now, start time.Time, moving *Meeting) error {
+	slots, err := s.freeSlots(ctx, p, now, moving)
 	if err != nil {
 		return err
 	}
@@ -365,7 +373,7 @@ func (s *Service) RescheduleBooking(ctx context.Context, id, token string, start
 	}
 	start = start.UTC()
 	defer s.changingPages.Take(p.UserID)()
-	if err := s.requireFree(ctx, p, now, start, m.ID); err != nil {
+	if err := s.requireFree(ctx, p, now, start, m); err != nil {
 		return nil, err
 	}
 	err = s.repo.Change(ctx, m.ID, func(stored *Meeting, _ []*Meeting) (Changed, error) {
@@ -439,7 +447,7 @@ func (s *Service) bookingView(ctx context.Context, b *Booking, m *Meeting, p *Bo
 	if err != nil {
 		return nil, err
 	}
-	if v.Slots, err = s.freeSlots(ctx, p, now, m.ID); err != nil {
+	if v.Slots, err = s.freeSlots(ctx, p, now, m); err != nil {
 		return nil, err
 	}
 	return v, nil

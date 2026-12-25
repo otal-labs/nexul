@@ -250,14 +250,18 @@ func (r *BookingRequest) validate() error {
 	return nil
 }
 
-// Slots are the starts a visitor may book on p between from and to, in order: inside its hours, after its notice,
-// and clear of busy, each busy time widened by the buffer on both sides.
-func (b *BookingPage) Slots(now, from, to time.Time, busy []Occurrence) []time.Time {
+// callLength is how long a call booked on p lasts.
+func (b *BookingPage) callLength() time.Duration {
+	return time.Duration(b.DurationMinutes) * time.Minute
+}
+
+// Slots are the starts a visitor may book on p between from and to for a call of length, in order: inside its hours, after
+// its notice, and clear of busy, each busy time widened by the buffer on both sides.
+func (b *BookingPage) Slots(now, from, to time.Time, length time.Duration, busy []Occurrence) []time.Time {
 	loc, err := time.LoadLocation(b.Timezone)
 	if err != nil {
 		loc = time.UTC
 	}
-	length := time.Duration(b.DurationMinutes) * time.Minute
 	buffer := time.Duration(b.BufferMinutes) * time.Minute
 	earliest := now.Add(time.Duration(b.NoticeMinutes) * time.Minute)
 	if from.Before(earliest) {
@@ -274,7 +278,7 @@ func (b *BookingPage) Slots(now, from, to time.Time, busy []Occurrence) []time.T
 			startMin, _ := clockMinutes(w.Start)
 			endMin, _ := clockMinutes(w.End)
 			end := time.Date(day.Year(), day.Month(), day.Day(), 0, endMin, 0, 0, loc)
-			for s := time.Date(day.Year(), day.Month(), day.Day(), 0, startMin, 0, 0, loc); !s.Add(length).After(end); s = s.Add(length) {
+			for s := time.Date(day.Year(), day.Month(), day.Day(), 0, startMin, 0, 0, loc); !s.Add(length).After(end); s = s.Add(b.callLength()) {
 				if s.Before(from) || !s.Before(to) || overlapsBusy(s, s.Add(length), buffer, busy) {
 					continue
 				}
