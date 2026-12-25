@@ -268,6 +268,9 @@ func (l publicLinks) html(md string) (string, []Heading, error) {
 		goldmark.WithParserOptions(parser.WithAutoHeadingID()),
 	)
 	root := gm.Parser().Parse(text.NewReader(src))
+	if err := showTags(root, src); err != nil {
+		return "", nil, fmt.Errorf("read page: %w", err)
+	}
 	var toc []Heading
 	var drop []ast.Node
 	err := ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -313,6 +316,34 @@ func (l publicLinks) html(md string) (string, []Heading, error) {
 	return b.String(), toc, nil
 }
 
+// ownTags are the tags a body's markdown is written with, for a break in a table cell or a heading and for an underline.
+var ownTags = map[string]bool{"<br>": true, "<u>": true, "</u>": true}
+
+// showTags keeps those three, and turns any other tag back into the text it was in the body: the renderer leaves raw HTML
+// out, words that only look like it included, such as the <T> of a generic type.
+func showTags(root ast.Node, src []byte) error {
+	var tags []*ast.RawHTML
+	err := ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if v, ok := n.(*ast.RawHTML); ok && entering {
+			tags = append(tags, v)
+		}
+		return ast.WalkContinue, nil
+	})
+	for _, v := range tags {
+		tag := v.Segments.Value(src)
+		if bytes.HasPrefix(tag, []byte("<!--")) {
+			v.Parent().RemoveChild(v.Parent(), v) // a note to whoever edits the page
+			continue
+		}
+		shown := ast.NewString(tag)
+		// A code string is written as it is, a raw one with its angle brackets escaped.
+		shown.SetCode(ownTags[string(tag)])
+		shown.SetRaw(true)
+		v.Parent().ReplaceChild(v.Parent(), v, shown)
+	}
+	return err
+}
+
 // unlink puts a link's text where the link was: its children, or for an autolink, whose text is its address, a stand-in.
 func unlink(n ast.Node) {
 	parent := n.Parent()
@@ -341,9 +372,13 @@ func inlineText(n ast.Node, src []byte) string {
 		case *ast.Text:
 			b.Write(v.Segment.Value(src))
 		case *ast.String:
+			if v.IsCode() {
+				b.WriteByte(' ')
+				return ast.WalkContinue, nil
+			}
 			b.Write(v.Value)
 		}
 		return ast.WalkContinue, nil
 	})
-	return b.String()
+	return strings.Join(strings.Fields(b.String()), " ")
 }
