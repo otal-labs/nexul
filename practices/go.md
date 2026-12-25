@@ -270,9 +270,10 @@ func CtxWithLogger(ctx context.Context, l *slog.Logger) context.Context {
 - A loop that delivers what a commit wrote (the outbox relay, the webhook
   relay, the audit stream relay, each automations dial-in connection) waits on the storage
   serializer's commit broadcast (`internal/platform/wake`). Between commits a
-  relay sleeps on a one-shot timer (`wake.Sleep`) set to the earliest retry
+  relay sleeps with `wake.Sleep` until the earliest retry
   its queue holds, or a few seconds after a failed pass, so an idle relay
-  reads nothing; a dial-in connection keeps a fallback ticker of minutes,
+  reads nothing; `wake.Sleep` also ends by the wall clock, which a bare timer
+  misses while the machine is suspended; a dial-in connection keeps a fallback ticker of minutes,
   which an idle automation holds open indefinitely. A fast ticker per loop
   costs a read on every tick while nothing happens, and still adds its
   interval to every delivery. Take `Next()` before reading, so a commit that
