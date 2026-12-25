@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -231,23 +232,35 @@ func (s *Service) fold(ctx context.Context, src, into *Ticket) error {
 }
 
 // noneMergedInto refuses to delete a ticket duplicates were merged into: their threads, files and links would go with
-// it, and nothing would be left to un-merge (ADR 0265).
+// it, and nothing would be left to un-merge (ADR 0265). It names those the caller may read and counts the rest, which
+// stayed in a project the kept ticket has left.
 func (s *Service) noneMergedInto(ctx context.Context, t *Ticket) error {
 	_, to, err := s.repo.ListLinkEnds(ctx, t.ID)
 	if err != nil {
 		return err
 	}
-	var merged []string
-	for _, e := range to {
-		if e.Kind == LinkMergedInto && e.Ticket != nil {
-			merged = append(merged, strings.TrimSpace(fmt.Sprintf("%s %q", linkedKey(*e.Ticket), e.Ticket.Title)))
-		}
-	}
+	merged := slices.DeleteFunc(to, func(e LinkEnd) bool { return e.Kind != LinkMergedInto || e.Ticket == nil })
 	if len(merged) == 0 {
 		return nil
 	}
+	total := len(merged)
+	readable, err := s.readableEnds(ctx, merged)
+	if err != nil {
+		return err
+	}
+	var named []string
+	for _, e := range readable {
+		named = append(named, strings.TrimSpace(fmt.Sprintf("%s %q", linkedKey(*e.Ticket), e.Ticket.Title)))
+	}
+	switch hidden := total - len(readable); hidden {
+	case 0:
+	case 1:
+		named = append(named, "a ticket you can't open")
+	default:
+		named = append(named, fmt.Sprintf("%d tickets you can't open", hidden))
+	}
 	return fmt.Errorf("%w: %s %s merged into %q, and deleting it would delete what was merged in; un-merge first",
-		apperrs.ErrConflict, strings.Join(merged, ", "), wereOrWas(len(merged)), t.Title)
+		apperrs.ErrConflict, strings.Join(named, ", "), wereOrWas(total), t.Title)
 }
 
 func linkedKey(l LinkedTicket) string {
