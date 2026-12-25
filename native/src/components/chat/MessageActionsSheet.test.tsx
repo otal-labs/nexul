@@ -137,7 +137,7 @@ describe("MessageActionsSheet", () => {
   test("a message that already has a ticket opens it instead of filing a second", async () => {
     mockParams.current = { conversationId: "c1", messageId: "m3" };
     const client = await renderSheet();
-    client.setQueryData([getChatMessagesKey, "c1"], [mine, { ...theirs, ticket_id: "t-9" }]);
+    client.setQueryData([getChatMessagesKey, "c1"], [mine, { ...theirs, ticket_id: "t-9", ticket_title: "Login loops" }]);
 
     await userEvent.setup().press(await screen.findByRole("button", { name: "Open ticket" }));
 
@@ -145,10 +145,21 @@ describe("MessageActionsSheet", () => {
     expect(mockPush).toHaveBeenCalledWith("/board/ticket/t-9", { withAnchor: true });
   });
 
+  test("a message whose ticket the viewer can't read offers no ticket at all", async () => {
+    mockParams.current = { conversationId: "c1", messageId: "m3" };
+    const client = await renderSheet();
+    await screen.findByRole("button", { name: "Create ticket" });
+
+    client.setQueryData([getChatMessagesKey, "c1"], [mine, { ...theirs, ticket_id: "t-9" }]);
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: /ticket/ })).toBeNull());
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+  });
+
   test("once its ticket is deleted, the message offers Create ticket again", async () => {
     mockParams.current = { conversationId: "c1", messageId: "m3" };
     const client = await renderSheet();
-    client.setQueryData([getChatMessagesKey, "c1"], [mine, { ...theirs, ticket_id: "t-9" }]);
+    client.setQueryData([getChatMessagesKey, "c1"], [mine, { ...theirs, ticket_id: "t-9", ticket_title: "Login loops" }]);
     await screen.findByRole("button", { name: "Open ticket" });
 
     await act(async () => dispatch(client)({ topic: "ticket.deleted", payload: { id: "t-9", project_id: "p-1" } } as never));

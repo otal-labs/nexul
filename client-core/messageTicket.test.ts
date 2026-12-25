@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import mirrored from "@nexul/client-core/testdata/mirrored.json";
 
 import type { ChatMessage } from "./chat";
-import { linksNewTicket, messageTicketTitle, renameMessageTicket, ticketProjects } from "./messageTicket";
+import { linksNewTicket, messageTicketTitle, renameMessageTicket, ticketAction, ticketProjects } from "./messageTicket";
 
 describe("messageTicketTitle", () => {
   test("a mailed message is titled from its fenced text, not the unchecked-sender note above it", () => {
@@ -29,6 +29,17 @@ test("ticketProjects keeps the projects the viewer may file in, the one in view 
 
 const filed = (id: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
   id, conversation_id: "c1", author_id: "alice", author_kind: "user", body: id, mentions: null, created_at: "", updated_at: "", ...extra,
+});
+
+describe("ticketAction", () => {
+  test.each([
+    ["a ticket the viewer can read opens", { ticket_id: "t-1", ticket_title: "Login loops" }, true, "open"],
+    ["a ticket the viewer can't read offers nothing, not even filing again", { ticket_id: "t-1" }, true, undefined],
+    ["an unfiled message is filed", {}, true, "create"],
+    ["an unfiled message where the viewer may file nowhere", {}, false, undefined],
+  ])("%s", (_case, ticket, mayFile, want) => {
+    expect(ticketAction(filed("m1", ticket), mayFile)).toBe(want);
+  });
 });
 
 describe("linksNewTicket", () => {
