@@ -232,7 +232,7 @@ INSERT INTO label_colors (project_id, label, color, created_at, updated_at) VALU
 ON CONFLICT(project_id, label) DO UPDATE SET color = excluded.color, updated_at = excluded.updated_at;
 
 -- name: ListLabelColors :many
-SELECT label, color FROM label_colors WHERE project_id = ? AND label IN (sqlc.slice('labels'));
+SELECT label, color FROM label_colors WHERE project_id = ? AND label IN (SELECT value FROM json_each(sqlc.arg(labels)));
 
 -- name: ListProjectColoredLabels :many
 SELECT label FROM label_colors WHERE project_id = ?;
