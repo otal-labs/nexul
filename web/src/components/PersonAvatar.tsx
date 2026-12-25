@@ -37,7 +37,7 @@ const AvatarImage = ({ login, src, className, label = login, name }: PersonAvata
       )}
     >
       {!showImage && (
-        <span className="text-[max(var(--text-initial),38cqw)] leading-none @min-[1.5rem]:text-[max(var(--text-micro),38cqw)]">
+        <span aria-hidden className="text-[max(var(--text-initial),38cqw)] leading-none @min-[1.5rem]:text-[max(var(--text-micro),38cqw)]">
           {first}
           <span className="@max-[1.5rem]:hidden">{second}</span>
         </span>

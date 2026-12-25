@@ -27,6 +27,11 @@ describe("PersonAvatar", () => {
     expect(screen.getByTitle("Alice Moreau")).toHaveTextContent("AM");
   });
 
+  it("reads a missing picture as nothing beside the person's name, as one that loaded", () => {
+    fallback(<button type="button"><PersonAvatar login="alice_nw" name="Alice Moreau" src="/a.png" />Alice Moreau</button>);
+    expect(screen.getByRole("button")).toHaveAccessibleName("Alice Moreau");
+  });
+
   it("falls back to the login's initial without a display name", () => {
     fallback(<PersonAvatar login="alice_nw" name="" src="/a.png" />);
     expect(screen.getByTitle("alice_nw")).toHaveTextContent(/^A$/);
