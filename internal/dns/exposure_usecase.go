@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net"
 	"net/url"
@@ -105,7 +106,7 @@ func (s *Service) createExposure(ctx context.Context, in CreateExposureInput, ta
 	now := s.now().UTC()
 	*e = Exposure{
 		ID: e.ID, GatewayID: g.ID, Hostname: hostname, ServiceID: target.ContainerID, Service: target.Name,
-		Port: in.Port, ZoneID: in.ZoneID, Zone: in.Zone, RecordID: rec.ID, CreatedAt: now, UpdatedAt: now, Trial: e.Trial,
+		Port: in.Port, ZoneID: in.ZoneID, Zone: in.Zone, RecordID: rec.ID, RecordAdopted: rec.reused, RecordBefore: rec.before, CreatedAt: now, UpdatedAt: now, Trial: e.Trial,
 	}
 	evt := s.exposureEvent(ExposureChangedEvent{
 		ExposureID: e.ID, GatewayID: g.ID, Hostname: hostname, Service: target.Name, Port: in.Port, Action: "created",
@@ -114,15 +115,16 @@ func (s *Service) createExposure(ctx context.Context, in CreateExposureInput, ta
 		e.Trial.KeepRecord = rec.reused
 	}
 	if err := s.saveNewExposure(ctx, e, evt); err != nil {
-		return nil, err
+		return nil, errors.Join(err, s.putBack(ctx, dnsp, in.ZoneID, rec))
 	}
 	// The provider was asked since the check, and the copy may have been closed, or its stack deleted, meanwhile.
 	if err := cmp.Or(s.refuseOpenTunnel(ctx, g, target), s.refuseDeleted(ctx, target)); err != nil {
-		how := exposureRemoval{keepRecord: rec.reused}
+		how := exposureRemoval{}
 		if e.Trial != nil {
 			how.trialID, how.prevRoute = e.Trial.ID, e.Trial.PrevRoute
 		}
-		return nil, errors.Join(err, s.removeExposure(context.WithoutCancel(ctx), e, how))
+		_, removed := s.removeExposure(context.WithoutCancel(ctx), e, how)
+		return nil, errors.Join(err, removed)
 	}
 	// The exposure is saved; routes that miss the gateway now go with its next sync, at the latest the runner's next connect.
 	if err := s.syncProxyRoutes(ctx, g); err != nil {
@@ -570,25 +572,21 @@ func (s *Service) createExposureRecord(ctx context.Context, g *Gateway, in Creat
 			return nil, err
 		}
 		// The record first: a hostname that is somebody's live site has one, and is refused before the tunnel is touched.
-		rec, err := s.createOrReuseRecord(ctx, dnsp, in.ZoneID, hostname, RecordInput{
-			Type: RecordCNAME, Name: name, Content: g.TunnelID + ".cfargotunnel.com", TTL: 1, Proxied: true,
-		})
+		rec, err := s.createOrReuseRecord(ctx, dnsp, in.ZoneID, hostname, g.record(name))
 		if err != nil {
 			return nil, err
 		}
 		origin := tunnelOrigin(target.Name, in.Port)
 		if err := tp.RouteTunnelHostname(ctx, g.TunnelID, TunnelRoute{Hostname: hostname, Service: origin}); err != nil {
 			err = s.classify(err)
-			if !rec.reused {
+			if !rec.found {
 				err = errors.Join(err, s.classify(dnsp.DeleteRecord(context.WithoutCancel(ctx), in.ZoneID, rec.ID)))
 			}
-			return nil, err
+			return nil, errors.Join(err, s.putBack(ctx, dnsp, in.ZoneID, rec))
 		}
 		return rec, nil
 	case GatewayProxy:
-		return s.createOrReuseRecord(ctx, dnsp, in.ZoneID, hostname, RecordInput{
-			Type: aOrAAAA(g.ServerAddress), Name: name, Content: g.ServerAddress, TTL: 1,
-		})
+		return s.createOrReuseRecord(ctx, dnsp, in.ZoneID, hostname, g.record(name))
 	default:
 		return nil, apperrs.Fatal(fmt.Errorf("%w: unsupported gateway kind %q", apperrs.ErrInvalid, g.Kind))
 	}
@@ -644,25 +642,94 @@ func decodeRoute(hostname, stored string) TunnelRoute {
 	return TunnelRoute{Hostname: hostname, Service: r.Service, OriginRequest: r.OriginRequest}
 }
 
-// createOrReuseRecord creates the record unless an interrupted attempt already left one with the same name,
-// type and content; any other record on the name still fails with the provider's own message.
+// record is what brings name to the gateway.
+func (g *Gateway) record(name string) RecordInput {
+	if g.Kind == GatewayTunnel {
+		return tunnelRecord(g.TunnelID, name)
+	}
+	return RecordInput{Type: aOrAAAA(g.ServerAddress), Name: name, Content: g.ServerAddress, TTL: 1}
+}
+
+// createOrReuseRecord creates the record unless one with the same name, type and content is there: an interrupted attempt's or
+// somebody else's, which it adopts, or one Nexul made and left there. One that leads nowhere any more is pointed here; any other
+// for the hostname is refused, with what to do about it.
 func (s *Service) createOrReuseRecord(ctx context.Context, dnsp DNSProvider, zoneID, hostname string, in RecordInput) (*Record, error) {
 	records, err := dnsp.ListRecords(ctx, zoneID)
 	if err != nil {
 		return nil, s.classify(err)
 	}
-	for i := range records {
-		r := records[i]
-		if strings.EqualFold(r.Name, hostname) && r.Type == in.Type && strings.EqualFold(r.Content, in.Content) {
-			r.reused = true
-			return &r, nil
-		}
+	i := slices.IndexFunc(records, func(r Record) bool { return r.is(hostname, in) })
+	if i < 0 {
+		i = slices.IndexFunc(records, func(r Record) bool { return r.standsInTheWay(hostname, in) })
 	}
-	rec, err := dnsp.CreateRecord(ctx, zoneID, in)
+	if i < 0 {
+		rec, err := dnsp.CreateRecord(ctx, zoneID, in)
+		if err != nil {
+			return nil, s.classify(err)
+		}
+		return rec, nil
+	}
+	r := records[i]
+	own, err := s.leftByNexul(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	if r.is(hostname, in) {
+		r.found, r.reused = true, !own
+		return &r, nil
+	}
+	if !s.leadsNowhere(ctx, r, hostname) {
+		return nil, fmt.Errorf("%w: %s has the DNS record %s %s from before, which was kept. To have the hostname lead here instead, delete that record at your DNS provider, or with dns_record_delete, then try again", apperrs.ErrConflict, hostname, r.Type, r.Content)
+	}
+	rec, err := dnsp.UpdateRecord(ctx, zoneID, r.ID, in)
 	if err != nil {
 		return nil, s.classify(err)
 	}
+	rec.found, rec.reused, rec.undo = true, !own, r.input()
+	if !own {
+		rec.before = r.input()
+	}
 	return rec, nil
+}
+
+// standsInTheWay reports whether the hostname can't have in as well: beside a CNAME nothing else may lead anywhere, and a second
+// address would send every other visitor to the first.
+func (r Record) standsInTheWay(hostname string, in RecordInput) bool {
+	leads := r.Type == RecordCNAME || r.Type == RecordA || r.Type == RecordAAAA
+	return strings.EqualFold(r.Name, hostname) && leads && (r.Type == in.Type || r.Type == RecordCNAME || in.Type == RecordCNAME)
+}
+
+// leftByNexul reports whether the record is one Nexul made and left where it was when its hostname moved, as it was then.
+func (s *Service) leftByNexul(ctx context.Context, r Record) (bool, error) {
+	tunnels, err := s.repo.ListTunnels(ctx)
+	if err != nil {
+		return false, fmt.Errorf("list tunnels: %w", err)
+	}
+	services, err := s.repo.ListServiceHostnames(ctx)
+	if err != nil {
+		return false, fmt.Errorf("list service hostnames: %w", err)
+	}
+	is := func(left LeftRecord) bool { return left.ID == r.ID && r.is(left.Name, left.RecordInput) }
+	return slices.ContainsFunc(tunnels, func(t *Tunnel) bool { return slices.ContainsFunc(t.LeftRecords, is) }) ||
+		slices.ContainsFunc(services, func(o *ServiceHostname) bool { return slices.ContainsFunc(o.LeftRecords, is) }), nil
+}
+
+// leadsNowhere reports whether the record points at a tunnel of ours that has no route for its hostname, as one does that stayed
+// when its exposure went: nobody's site is behind it. In doubt somebody's is.
+func (s *Service) leadsNowhere(ctx context.Context, r Record, hostname string) bool {
+	tunnelID, ok := strings.CutSuffix(r.Content, ".cfargotunnel.com")
+	if !ok || r.Type != RecordCNAME {
+		return false
+	}
+	if _, err := s.repo.GetTunnel(ctx, tunnelID); err != nil {
+		return false
+	}
+	tp, err := s.tunnelProviderFor(ctx, tunnelID)
+	if err != nil {
+		return false
+	}
+	nothing, err := tp.AnswersNothing(ctx, tunnelID, hostname)
+	return err == nil && nothing && s.recordFree(ctx, r.ID, "", hostname) == nil
 }
 
 // ListExposures returns every locally-tracked exposure, oldest first.
@@ -850,118 +917,134 @@ func (s *Service) RepairExposure(ctx context.Context, e *Exposure, containerID s
 	return s.reconcileExposure(ctx, e, target)
 }
 
-// DeleteExposure reverses CreateExposure: removes the ingress rule or A/AAAA record and drops the DNS record and row.
-func (s *Service) DeleteExposure(ctx context.Context, exposureID string) error {
+// DeleteExposure reverses CreateExposure: removes the ingress rule, the DNS record unless it was adopted, and the row.
+// left says what it found changed by somebody and did not remove.
+func (s *Service) DeleteExposure(ctx context.Context, exposureID string) (left string, err error) {
 	if err := s.require(ctx, permissions.DNSDelete); err != nil {
-		return err
+		return "", err
 	}
 	return s.deleteExposure(ctx, exposureID, exposureRemoval{})
 }
 
-func (s *Service) deleteExposure(ctx context.Context, exposureID string, how exposureRemoval) error {
+func (s *Service) deleteExposure(ctx context.Context, exposureID string, how exposureRemoval) (left string, err error) {
 	if strings.TrimSpace(exposureID) == "" {
-		return fmt.Errorf("%w: exposure id is required", apperrs.ErrInvalid)
+		return "", fmt.Errorf("%w: exposure id is required", apperrs.ErrInvalid)
 	}
 	live, err := s.trialsLive(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if live {
 		if t, err := s.openTrialFor(ctx, "", exposureID); err != nil || t != nil {
-			return errors.Join(err, s.revertNow(ctx, t))
+			return "", errors.Join(err, s.revertNow(ctx, t))
 		}
 	}
 	release, err := s.holdProvider(ctx, live)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer release()
 	e, err := s.repo.GetExposure(ctx, exposureID)
 	if err != nil {
-		return fmt.Errorf("get exposure %s: %w", exposureID, err)
+		return "", fmt.Errorf("get exposure %s: %w", exposureID, err)
 	}
 	defer s.publishing.Take("hostname " + e.Hostname)()
 	// A deploy's report may have led it to another container while this waited.
 	if e, err = s.repo.GetExposure(ctx, exposureID); err != nil {
-		return fmt.Errorf("get exposure %s: %w", exposureID, err)
+		return "", fmt.Errorf("get exposure %s: %w", exposureID, err)
 	}
 	return s.removeExposure(ctx, e, how)
 }
 
 // exposureRemoval is how an exposure is removed; the zero value is a plain delete.
 type exposureRemoval struct {
-	// forStack is a stack's delete. A hostname that someone has since routed at the provider to anything but one of
-	// stackContainers, by Docker's names, then stays up, and only the row goes.
-	forStack        bool
+	// stackContainers are the stack's, by Docker's names, on its delete: a hostname routed to one of them is the exposure's too.
 	stackContainers []string
 	// trialID notes the row's delete on that trial, in the delete's own transaction.
 	trialID string
-	// keepRecord leaves the DNS record, one that existed before the exposure.
-	keepRecord bool
 	// prevRoute is the tunnel route the hostname had before the exposure, put back in place of a remove.
 	prevRoute string
 }
 
 // removeExposure reverses CreateExposure step by step; each step already done at the provider counts as done.
-func (s *Service) removeExposure(ctx context.Context, e *Exposure, how exposureRemoval) error {
+func (s *Service) removeExposure(ctx context.Context, e *Exposure, how exposureRemoval) (left string, err error) {
 	g, err := s.repo.GetGateway(ctx, e.GatewayID)
 	if err != nil {
-		return fmt.Errorf("get gateway %s: %w", e.GatewayID, err)
+		return "", fmt.Errorf("get gateway %s: %w", e.GatewayID, err)
 	}
-	elsewhere, err := s.routedElsewhere(ctx, g, e, how)
+	left, err = s.routedElsewhere(ctx, g, e, how)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if g.Kind == GatewayTunnel && !elsewhere {
+	if g.Kind == GatewayTunnel && left == "" {
 		if err := s.removeTunnelRoute(ctx, g, e, how.prevRoute); err != nil {
-			return err
+			return "", err
 		}
 	}
-	if e.RecordID != "" && !how.keepRecord && !elsewhere {
-		dnsp, err := s.providerFor(ctx)
-		if err != nil {
-			return err
-		}
-		if err := dnsp.DeleteRecord(ctx, e.ZoneID, e.RecordID); err != nil && !errors.Is(s.classify(err), apperrs.ErrNotFound) {
-			return s.classify(err)
+	if left == "" {
+		if left, err = s.releaseExposureRecord(ctx, g, e); err != nil {
+			return "", err
 		}
 	}
 	evt := s.exposureEvent(ExposureChangedEvent{
 		ExposureID: e.ID, GatewayID: e.GatewayID, Hostname: e.Hostname, Service: e.Service, Port: e.Port, Action: "deleted",
 	})
 	if err := s.deleteExposureRow(ctx, e.ID, how.trialID, evt); err != nil {
-		return fmt.Errorf("delete exposure %s: %w", e.ID, err)
+		return "", fmt.Errorf("delete exposure %s: %w", e.ID, err)
 	}
 	// Deleted; routes that miss the gateway now go with its next sync, at the latest the runner's next connect.
 	if err := s.syncProxyRoutes(ctx, g); err != nil {
 		logging.FromCtx(ctx).Warn("exposure routes not sent", "gateway_id", g.ID, "error", err)
 	}
-	return nil
+	return left, nil
 }
 
-// routedElsewhere reports whether the tunnel sends the hostname to a container that is not the stack's. A route to any of
-// the stack's own is still its, on another port too: left up, a later stack of that name would be public on it.
-func (s *Service) routedElsewhere(ctx context.Context, g *Gateway, e *Exposure, how exposureRemoval) (bool, error) {
-	if !how.forStack || g.Kind != GatewayTunnel {
-		return false, nil
+// releaseExposureRecord deletes the exposure's DNS record, or leaves one it adopted as somebody had it.
+func (s *Service) releaseExposureRecord(ctx context.Context, g *Gateway, e *Exposure) (left string, err error) {
+	if e.RecordID == "" || e.RecordAdopted && e.RecordBefore == nil {
+		return "", nil
+	}
+	dnsp, err := s.providerFor(ctx)
+	if err != nil {
+		return "", err
+	}
+	wrote := g.record(e.Hostname)
+	held := Record{ID: e.RecordID, ZoneID: e.ZoneID, Name: e.Hostname, Type: wrote.Type, Content: wrote.Content, reused: e.RecordAdopted, before: e.RecordBefore}
+	if e.RecordAdopted {
+		_, err := s.leaveAdopted(ctx, dnsp, held, "exposure:"+e.ID)
+		return "", err
+	}
+	return s.deleteOwn(ctx, dnsp, held)
+}
+
+// routedElsewhere says where the tunnel sends the hostname when that is a container that is not the exposure's, nor the stack's
+// whose delete this is: somebody led it there since. A route to any of their own is still theirs, on another port too: left up, a
+// later stack of that name would be public on it.
+func (s *Service) routedElsewhere(ctx context.Context, g *Gateway, e *Exposure, how exposureRemoval) (left string, err error) {
+	if g.Kind != GatewayTunnel {
+		return "", nil
 	}
 	tp, err := s.tunnelProviderFor(ctx, g.TunnelID)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	routes, err := tp.ListTunnelHostnames(ctx, g.TunnelID)
 	if err != nil {
 		if err = s.classify(err); errors.Is(err, apperrs.ErrNotFound) {
-			return false, nil // the tunnel is gone, and its routes with it
+			return "", nil // the tunnel is gone, and its routes with it
 		}
-		return false, err
+		return "", err
 	}
 	i := slices.IndexFunc(routes, func(r TunnelRoute) bool { return r.of(e.Hostname) })
 	if i < 0 {
-		return false, nil
+		return "", nil
 	}
 	host, _ := routeTarget(routes[i].Service)
-	return host == "" || host != e.Service && !slices.Contains(how.stackContainers, host), nil
+	if host != "" && (host == e.Service || slices.Contains(how.stackContainers, host)) {
+		return "", nil
+	}
+	slog.WarnContext(ctx, "a hostname was left up, since somebody routed it elsewhere", "hostname", e.Hostname, "service", routes[i].Service)
+	return fmt.Sprintf("%s and its DNS record, since the tunnel sends it to %s now, which Nexul didn't set", e.Hostname, routes[i].Service), nil
 }
 
 func (s *Service) removeTunnelRoute(ctx context.Context, g *Gateway, e *Exposure, prevRoute string) error {
@@ -1013,7 +1096,7 @@ func (s *Service) DeleteExposuresForStack(ctx context.Context, stackID string, c
 
 // releaseForStack is done also when somebody deleted e since it was listed: "not found" would read as the stack being gone.
 func (s *Service) releaseForStack(ctx context.Context, e *Exposure, containers []string) error {
-	err := s.deleteExposure(ctx, e.ID, exposureRemoval{forStack: true, stackContainers: containers})
+	_, err := s.deleteExposure(ctx, e.ID, exposureRemoval{stackContainers: containers})
 	if err == nil {
 		return nil
 	}

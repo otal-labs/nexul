@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StackDangerZoneSection } from "@/components/stack/StackDangerZoneSection";
 import { asOwner } from "@/test/viewer";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { keptRecordsClause } from "@/models/DNS";
 import type { StackWithBranches } from "@/models/Stack";
 import { renderWithClient } from "@/test/renderWithClient";
 import { makeStack } from "@/test/makeStack";
@@ -20,12 +21,12 @@ vi.mock("@/api/client", () => ({
 
 const stack: StackWithBranches = makeStack({ name: "edge", slug: "edge", strategy: "run", managed: true });
 
-const openConfirm = async (s: StackWithBranches) => {
+const openConfirm = async (s: StackWithBranches, keptRecords = "") => {
   const user = userEvent.setup();
   renderWithClient(
     <MemoryRouter>
       <ContextAwareConfirmation.ConfirmationRoot />
-      <StackDangerZoneSection stack={s} projectPath="/p" hostnames={[]} />
+      <StackDangerZoneSection stack={s} projectPath="/p" hostnames={[]} keptRecords={keptRecords} />
     </MemoryRouter>,
   );
   await user.click(await screen.findByRole("button", { name: "Delete stack" }));
@@ -49,6 +50,18 @@ describe("StackDangerZoneSection delete confirm", () => {
     const dialog = await openConfirm({ ...stack, managed: false });
     expect(dialog.getByText(/containers keep running, because they were started outside Nexul/)).toBeInTheDocument();
     expect(dialog.queryByText(/removes its containers/)).not.toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  });
+
+  it("names the DNS records that stay", async () => {
+    const exposure = { id: "e1", gateway_id: "g1", service: "web", port: 80, zone_id: "z1", zone: "example.com", created_at: "", updated_at: "" };
+    const exposures = [
+      { ...exposure, hostname: "own.example.com", record_adopted: true },
+      { ...exposure, hostname: "made.example.com" },
+      { ...exposure, hostname: "other-stack.example.com", record_adopted: true },
+    ];
+    const dialog = await openConfirm(stack, keptRecordsClause(exposures, ["own.example.com", "made.example.com"]));
+    expect(dialog.getByText(/The DNS record of own\.example\.com was there before Nexul and stays\./)).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
   });
 

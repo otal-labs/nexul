@@ -155,30 +155,34 @@ type exposureDeleteIn struct {
 }
 
 type exposureResult struct {
-	ID          string       `json:"id"`
-	Hostname    string       `json:"hostname"`
-	GatewayID   string       `json:"gateway_id"`
-	ServiceID   string       `json:"service_id,omitempty"`
-	ServiceName string       `json:"service_name,omitempty"`
-	Port        int          `json:"port"`
-	ZoneID      string       `json:"zone_id"`
-	Zone        string       `json:"zone"`
-	RecordID    string       `json:"record_id,omitempty"`
-	Trial       *trialResult `json:"trial,omitempty"`
+	ID          string `json:"id"`
+	Hostname    string `json:"hostname"`
+	GatewayID   string `json:"gateway_id"`
+	ServiceID   string `json:"service_id,omitempty"`
+	ServiceName string `json:"service_name,omitempty"`
+	Port        int    `json:"port"`
+	ZoneID      string `json:"zone_id"`
+	Zone        string `json:"zone"`
+	RecordID    string `json:"record_id,omitempty"`
+	// RecordAdopted is a DNS record that was there before the exposure and stays when it is deleted.
+	RecordAdopted bool `json:"record_adopted,omitempty"`
+	// RecordBefore is what that record goes back to then, when Nexul changed it.
+	RecordBefore *RecordInput `json:"record_before,omitempty"`
+	Trial        *trialResult `json:"trial,omitempty"`
 }
 
 func toExposureResult(e *Exposure) exposureResult {
 	return exposureResult{
 		ID: e.ID, Hostname: e.Hostname, GatewayID: e.GatewayID, ServiceID: e.ServiceID, ServiceName: e.Service,
-		Port: e.Port, ZoneID: e.ZoneID, Zone: e.Zone, RecordID: e.RecordID, Trial: toTrialResult(e.Trial),
+		Port: e.Port, ZoneID: e.ZoneID, Zone: e.Zone, RecordID: e.RecordID, RecordAdopted: e.RecordAdopted, RecordBefore: e.RecordBefore, Trial: toTrialResult(e.Trial),
 	}
 }
 
 func exposureTools(s *Service) []mcptool.Tool {
 	return []mcptool.Tool{
 		mcptool.New("exposure_list", "List exposures",
-			"Lists exposures, the hostnames Nexul routes through a gateway to a container, oldest first. Each carries the "+
-				"record_id of its DNS record. Use it to find where a service is reachable, or the id exposure_delete needs.",
+			"Lists exposures, the hostnames Nexul routes through a gateway to a container, oldest first. record_adopted "+
+				"marks a DNS record that was there before and stays on delete. It shows where a service is reachable.",
 			mcptool.Hints{ReadOnly: true, Local: true},
 			func(ctx context.Context, in exposureListIn) (any, error) {
 				exps, err := s.ListExposures(ctx)
@@ -205,14 +209,15 @@ func exposureTools(s *Service) []mcptool.Tool {
 				return toExposureResult(e), nil
 			}),
 		mcptool.New("exposure_delete", "Delete exposure",
-			"Removes an exposure: the hostname's route, its DNS record, and Nexul's record of it. The container and the "+
-				"gateway keep running. gateway_delete removes a gateway.",
+			"Removes an exposure: the hostname's route, its DNS record, and Nexul's record of it. A "+
+				"record_adopted DNS record stays. The container and gateway keep running.",
 			mcptool.Hints{Idempotent: true},
 			func(ctx context.Context, in exposureDeleteIn) (any, error) {
-				if err := s.DeleteExposure(ctx, in.ID); err != nil {
+				left, err := s.DeleteExposure(ctx, in.ID)
+				if err != nil {
 					return nil, listedBy(err, "exposure_list lists exposures")
 				}
-				return mcptool.Gone(in.ID), nil
+				return gone(in.ID, left), nil
 			}),
 	}
 }

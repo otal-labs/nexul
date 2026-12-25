@@ -340,7 +340,7 @@ func TestService_DeleteExposure_Tunnel(t *testing.T) {
 	e, err := s.CreateExposure(context.Background(), CreateExposureInput{GatewayID: g.ID, Hostname: "app.example.com", ServiceID: "c-app", Port: 8080, ZoneID: "z1", Zone: "example.com"})
 	require.NoError(t, err)
 
-	require.NoError(t, s.DeleteExposure(context.Background(), e.ID))
+	require.NoError(t, errOf(s.DeleteExposure(context.Background(), e.ID)))
 	require.Len(t, tunnel.removeCalls, 1)
 	assert.Equal(t, "app.example.com", tunnel.removeCalls[0].Hostname)
 	_, err = repo.GetExposure(context.Background(), e.ID)
@@ -357,7 +357,7 @@ func TestService_DeleteExposure_OneOfTwoKeepsTheOther(t *testing.T) {
 	_, err = s.CreateExposure(context.Background(), CreateExposureInput{GatewayID: g.ID, Hostname: "api.example.com", ServiceID: "c-api", Port: 9090, ZoneID: "z1", Zone: "example.com"})
 	require.NoError(t, err)
 
-	require.NoError(t, s.DeleteExposure(context.Background(), e1.ID))
+	require.NoError(t, errOf(s.DeleteExposure(context.Background(), e1.ID)))
 	require.Len(t, tunnel.removeCalls, 1)
 	assert.Equal(t, "app.example.com", tunnel.removeCalls[0].Hostname)
 
@@ -501,7 +501,7 @@ func TestService_Exposures_WithTrialsOff_NeitherWaitOnEachOtherNorReadTrials(t *
 		exps, err := repo.ListExposures(context.Background())
 		require.NoError(t, err)
 		require.Len(t, exps, 2)
-		require.NoError(t, s.DeleteExposure(context.Background(), exps[0].ID))
+		require.NoError(t, errOf(s.DeleteExposure(context.Background(), exps[0].ID)))
 		assert.Zero(t, repo.trialReads.Load(), "neither the switch nor the open trials are read")
 	})
 }

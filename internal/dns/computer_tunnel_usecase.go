@@ -30,8 +30,9 @@ func (s *Service) DeleteComputerTunnel(ctx context.Context, ct ComputerTunnel) e
 		if err != nil {
 			return err
 		}
-		if err := dnsp.DeleteRecord(ctx, ct.ZoneID, ct.RecordID); err != nil {
-			return s.classify(err)
+		wrote := tunnelRecord(ct.TunnelID, ct.Hostname)
+		if _, err := s.deleteOwn(ctx, dnsp, Record{ID: ct.RecordID, ZoneID: ct.ZoneID, Name: ct.Hostname, Type: wrote.Type, Content: wrote.Content}); err != nil {
+			return err
 		}
 	}
 	if ct.AccessAppID != "" {

@@ -87,16 +87,23 @@ export const useRouteTunnelHostname = () =>
       service: string;
     }) => (await api.post<Tunnel>(`/api/dns/tunnels/${encodeURIComponent(input.tunnel_id)}/route`, input)).data),
     refresh: [[getDnsTunnelsKey]],
-    done: "Hostname routed to tunnel",
+    done: ({ left_record: left }) =>
+      left ? `Hostname routed to tunnel. The DNS record of ${left} was there before Nexul and stays.` : "Hostname routed to tunnel",
   });
+
+// left is what stayed at Cloudflare, since somebody changed it after Nexul made it.
+interface Removed {
+  left?: string;
+}
+const removedText = (done: string, left?: string) => (left ? `${done}. Left at Cloudflare: ${left}.` : done);
 
 // The server refuses while a gateway or hostname uses the tunnel and names them; the toast shows that message.
 export const useDeleteTunnel = () =>
   useChange({
     mutationFn: requires("dns:delete", async (tunnelId: string) =>
-      (await api.delete(`/api/dns/tunnels/${encodeURIComponent(tunnelId)}`)).data),
+      (await api.delete<Removed>(`/api/dns/tunnels/${encodeURIComponent(tunnelId)}`)).data),
     refresh: [[getDnsTunnelsKey]],
-    done: "Tunnel deleted",
+    done: ({ left }) => removedText("Tunnel deleted", left),
   });
 
 export const useProvisionTunnelAgent = () =>
@@ -230,9 +237,9 @@ export const useCreateServiceExposure = () =>
 export const useDeleteExposure = () =>
   useChange({
     mutationFn: requires("dns:delete", async (exposureId: string) =>
-      (await api.delete(`/api/dns/exposures/${encodeURIComponent(exposureId)}`)).data),
+      (await api.delete<Removed>(`/api/dns/exposures/${encodeURIComponent(exposureId)}`)).data),
     refresh: [[getDnsExposuresKey]],
-    done: "Service unexposed",
+    done: ({ left }) => removedText("Service unexposed", left),
   });
 
 // One tunnel ticker check (ingress, record or reachable); resolves with what the server found.

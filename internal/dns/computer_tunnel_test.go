@@ -58,6 +58,7 @@ var routes = []struct {
 	op     string
 }{
 	{http.MethodGet, regexp.MustCompile(`^zones$`), "list_zones"},
+	{http.MethodGet, regexp.MustCompile(`^zones/[^/]+/dns_records$`), "list_records"},
 	{http.MethodDelete, regexp.MustCompile(`^zones/[^/]+/dns_records/([^/]+)$`), "delete_record"},
 	{http.MethodDelete, regexp.MustCompile(`/cfd_tunnel/([^/]+)/connections$`), "delete_connections"},
 	{http.MethodGet, regexp.MustCompile(`/cfd_tunnel/([^/]+)$`), "get_tunnel"},
@@ -81,6 +82,13 @@ func (f *fakeCloudflare) serve(w http.ResponseWriter, op, id string, body map[st
 	switch op {
 	case "list_zones":
 		reply(w, 200, []map[string]string{{"id": "z-root", "name": "example.com"}, {"id": "z-dev", "name": "dev.example.com"}}, "")
+	case "list_records":
+		out := []map[string]any{}
+		for id, rec := range f.records {
+			rec["id"] = id
+			out = append(out, rec)
+		}
+		reply(w, 200, out, "")
 	case "delete_record":
 		f.remove(w, f.records, id)
 	default:
@@ -159,7 +167,7 @@ func (f *fakeCloudflare) leftover() dns.ComputerTunnel {
 	defer f.mu.Unlock()
 	f.tunnels["tun-1"] = true
 	f.ingress["tun-1"] = []map[string]any{{"hostname": "laptop-a1b2c3d4.example.com", "service": "http://127.0.0.1:3773"}}
-	f.records["rec-1"] = map[string]any{"type": "CNAME", "name": "laptop-a1b2c3d4"}
+	f.records["rec-1"] = map[string]any{"type": "CNAME", "name": "laptop-a1b2c3d4.example.com", "content": "tun-1.cfargotunnel.com"}
 	f.apps["app-1"] = "laptop-a1b2c3d4.example.com"
 	return dns.ComputerTunnel{TunnelID: "tun-1", Hostname: "laptop-a1b2c3d4.example.com", ZoneID: "z-root", RecordID: "rec-1", AccessAppID: "app-1"}
 }

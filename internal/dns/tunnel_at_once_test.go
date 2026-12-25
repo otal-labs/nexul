@@ -81,7 +81,7 @@ func TestProvisionTunnelAgent_HostnameRoutedMeanwhile_IsKept(t *testing.T) {
 
 func TestRouteTunnelHostname_TunnelDeletedMeanwhile_StaysDeleted(t *testing.T) {
 	s, repo, tunnels, was := newSlowTunnel(t)
-	s.tunnel = slowTunnels{tunnels, func() { require.NoError(t, s.DeleteTunnel(t.Context(), was.ID)) }}
+	s.tunnel = slowTunnels{tunnels, func() { require.NoError(t, errOf(s.DeleteTunnel(t.Context(), was.ID))) }}
 	_, err := s.RouteTunnelHostname(t.Context(), shopRoute)
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 	_, err = repo.GetTunnel(t.Context(), was.ID)

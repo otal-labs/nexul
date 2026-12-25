@@ -561,17 +561,19 @@ type DnsAccessServiceToken struct {
 }
 
 type DnsExposure struct {
-	ID        string
-	GatewayID string
-	Hostname  string
-	Service   string
-	Port      int64
-	ZoneID    string
-	Zone      string
-	RecordID  string
-	CreatedAt int64
-	UpdatedAt int64
-	ServiceID sql.NullString
+	ID            string
+	GatewayID     string
+	Hostname      string
+	Service       string
+	Port          int64
+	ZoneID        string
+	Zone          string
+	RecordID      string
+	CreatedAt     int64
+	UpdatedAt     int64
+	ServiceID     sql.NullString
+	RecordAdopted int64
+	RecordBefore  string
 }
 
 type DnsGateway struct {
@@ -591,14 +593,17 @@ type DnsGateway struct {
 }
 
 type DnsServiceHostname struct {
-	Service   string
-	Hostname  string
-	ZoneID    string
-	Zone      string
-	RecordID  string
-	Type      string
-	Content   string
-	CreatedAt int64
+	Service       string
+	Hostname      string
+	ZoneID        string
+	Zone          string
+	RecordID      string
+	Type          string
+	Content       string
+	CreatedAt     int64
+	RecordAdopted int64
+	RecordBefore  string
+	LeftRecords   string
 }
 
 type DnsTrial struct {
@@ -640,6 +645,9 @@ type DnsTunnel struct {
 	Token          string
 	CreatedAt      int64
 	UpdatedAt      int64
+	RecordAdopted  int64
+	RecordBefore   string
+	LeftRecords    string
 }
 
 type Doc struct {

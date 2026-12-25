@@ -151,12 +151,15 @@ func (h *Handler) setServiceHostname(w http.ResponseWriter, r *http.Request) {
 	httpx.Reply(w, http.StatusCreated, sh, err)
 }
 
+// removed answers a delete. Left is what stayed, since somebody changed it after Nexul made it.
+type removed struct {
+	Status string `json:"status"`
+	Left   string `json:"left,omitempty"`
+}
+
 func (h *Handler) removeServiceHostname(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.RemoveServiceHostname(r.Context(), r.PathValue("service")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	left, err := h.svc.RemoveServiceHostname(r.Context(), r.PathValue("service"))
+	httpx.Reply(w, http.StatusOK, removed{Status: "deleted", Left: left}, err)
 }
 
 func (h *Handler) createTunnel(w http.ResponseWriter, r *http.Request) {
@@ -256,11 +259,8 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) deleteTunnel(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteTunnel(r.Context(), r.PathValue("tunnelID")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	left, err := h.svc.DeleteTunnel(r.Context(), r.PathValue("tunnelID"))
+	httpx.Reply(w, http.StatusOK, removed{Status: "deleted", Left: left}, err)
 }
 
 func (h *Handler) createGateway(w http.ResponseWriter, r *http.Request) {
@@ -314,11 +314,8 @@ func (h *Handler) getExposure(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) deleteExposure(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteExposure(r.Context(), r.PathValue("exposureID")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	left, err := h.svc.DeleteExposure(r.Context(), r.PathValue("exposureID"))
+	httpx.Reply(w, http.StatusOK, removed{Status: "deleted", Left: left}, err)
 }
 
 func (h *Handler) exposuresForService(w http.ResponseWriter, r *http.Request) {

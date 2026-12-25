@@ -163,7 +163,7 @@ func (q *Queries) GetAccessServiceToken(ctx context.Context) (DnsAccessServiceTo
 }
 
 const getExposure = `-- name: GetExposure :one
-SELECT id, gateway_id, hostname, service, port, zone_id, zone, record_id, created_at, updated_at, service_id FROM dns_exposures WHERE id = ?
+SELECT id, gateway_id, hostname, service, port, zone_id, zone, record_id, created_at, updated_at, service_id, record_adopted, record_before FROM dns_exposures WHERE id = ?
 `
 
 func (q *Queries) GetExposure(ctx context.Context, id string) (DnsExposure, error) {
@@ -181,6 +181,8 @@ func (q *Queries) GetExposure(ctx context.Context, id string) (DnsExposure, erro
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ServiceID,
+		&i.RecordAdopted,
+		&i.RecordBefore,
 	)
 	return i, err
 }
@@ -236,7 +238,7 @@ func (q *Queries) GetGatewayByNetwork(ctx context.Context, dockerNetwork string)
 }
 
 const getServiceHostname = `-- name: GetServiceHostname :one
-SELECT service, hostname, zone_id, zone, record_id, type, content, created_at FROM dns_service_hostnames WHERE service = ?
+SELECT service, hostname, zone_id, zone, record_id, type, content, created_at, record_adopted, record_before, left_records FROM dns_service_hostnames WHERE service = ?
 `
 
 func (q *Queries) GetServiceHostname(ctx context.Context, service string) (DnsServiceHostname, error) {
@@ -251,6 +253,9 @@ func (q *Queries) GetServiceHostname(ctx context.Context, service string) (DnsSe
 		&i.Type,
 		&i.Content,
 		&i.CreatedAt,
+		&i.RecordAdopted,
+		&i.RecordBefore,
+		&i.LeftRecords,
 	)
 	return i, err
 }
@@ -299,7 +304,7 @@ func (q *Queries) GetTrialSettings(ctx context.Context) (DnsTrialSetting, error)
 }
 
 const getTunnel = `-- name: GetTunnel :one
-SELECT id, name, account_id, status, hostname, zone_id, zone, record_id, service, agent_service_id, token, created_at, updated_at FROM dns_tunnels WHERE id = ?
+SELECT id, name, account_id, status, hostname, zone_id, zone, record_id, service, agent_service_id, token, created_at, updated_at, record_adopted, record_before, left_records FROM dns_tunnels WHERE id = ?
 `
 
 func (q *Queries) GetTunnel(ctx context.Context, id string) (DnsTunnel, error) {
@@ -319,6 +324,9 @@ func (q *Queries) GetTunnel(ctx context.Context, id string) (DnsTunnel, error) {
 		&i.Token,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RecordAdopted,
+		&i.RecordBefore,
+		&i.LeftRecords,
 	)
 	return i, err
 }
@@ -514,7 +522,7 @@ func (q *Queries) ListDueTrials(ctx context.Context, deadline int64) ([]DnsTrial
 }
 
 const listExposures = `-- name: ListExposures :many
-SELECT id, gateway_id, hostname, service, port, zone_id, zone, record_id, created_at, updated_at, service_id FROM dns_exposures ORDER BY created_at
+SELECT id, gateway_id, hostname, service, port, zone_id, zone, record_id, created_at, updated_at, service_id, record_adopted, record_before FROM dns_exposures ORDER BY created_at
 `
 
 func (q *Queries) ListExposures(ctx context.Context) ([]DnsExposure, error) {
@@ -538,6 +546,8 @@ func (q *Queries) ListExposures(ctx context.Context) ([]DnsExposure, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ServiceID,
+			&i.RecordAdopted,
+			&i.RecordBefore,
 		); err != nil {
 			return nil, err
 		}
@@ -553,7 +563,7 @@ func (q *Queries) ListExposures(ctx context.Context) ([]DnsExposure, error) {
 }
 
 const listExposuresByGateway = `-- name: ListExposuresByGateway :many
-SELECT id, gateway_id, hostname, service, port, zone_id, zone, record_id, created_at, updated_at, service_id FROM dns_exposures WHERE gateway_id = ? ORDER BY created_at
+SELECT id, gateway_id, hostname, service, port, zone_id, zone, record_id, created_at, updated_at, service_id, record_adopted, record_before FROM dns_exposures WHERE gateway_id = ? ORDER BY created_at
 `
 
 func (q *Queries) ListExposuresByGateway(ctx context.Context, gatewayID string) ([]DnsExposure, error) {
@@ -577,6 +587,8 @@ func (q *Queries) ListExposuresByGateway(ctx context.Context, gatewayID string) 
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ServiceID,
+			&i.RecordAdopted,
+			&i.RecordBefore,
 		); err != nil {
 			return nil, err
 		}
@@ -592,7 +604,7 @@ func (q *Queries) ListExposuresByGateway(ctx context.Context, gatewayID string) 
 }
 
 const listExposuresByService = `-- name: ListExposuresByService :many
-SELECT id, gateway_id, hostname, service, port, zone_id, zone, record_id, created_at, updated_at, service_id FROM dns_exposures WHERE service_id = ? ORDER BY created_at
+SELECT id, gateway_id, hostname, service, port, zone_id, zone, record_id, created_at, updated_at, service_id, record_adopted, record_before FROM dns_exposures WHERE service_id = ? ORDER BY created_at
 `
 
 func (q *Queries) ListExposuresByService(ctx context.Context, serviceID sql.NullString) ([]DnsExposure, error) {
@@ -616,6 +628,8 @@ func (q *Queries) ListExposuresByService(ctx context.Context, serviceID sql.Null
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ServiceID,
+			&i.RecordAdopted,
+			&i.RecordBefore,
 		); err != nil {
 			return nil, err
 		}
@@ -631,7 +645,7 @@ func (q *Queries) ListExposuresByService(ctx context.Context, serviceID sql.Null
 }
 
 const listExposuresByServiceName = `-- name: ListExposuresByServiceName :many
-SELECT id, gateway_id, hostname, service, port, zone_id, zone, record_id, created_at, updated_at, service_id FROM dns_exposures WHERE service = ? ORDER BY created_at
+SELECT id, gateway_id, hostname, service, port, zone_id, zone, record_id, created_at, updated_at, service_id, record_adopted, record_before FROM dns_exposures WHERE service = ? ORDER BY created_at
 `
 
 func (q *Queries) ListExposuresByServiceName(ctx context.Context, service string) ([]DnsExposure, error) {
@@ -655,6 +669,8 @@ func (q *Queries) ListExposuresByServiceName(ctx context.Context, service string
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ServiceID,
+			&i.RecordAdopted,
+			&i.RecordBefore,
 		); err != nil {
 			return nil, err
 		}
@@ -670,7 +686,7 @@ func (q *Queries) ListExposuresByServiceName(ctx context.Context, service string
 }
 
 const listExposuresByStacks = `-- name: ListExposuresByStacks :many
-SELECT s.id AS stack_id, e.id, e.gateway_id, e.hostname, e.service, e.port, e.zone_id, e.zone, e.record_id, e.created_at, e.updated_at, e.service_id FROM dns_exposures e
+SELECT s.id AS stack_id, e.id, e.gateway_id, e.hostname, e.service, e.port, e.zone_id, e.zone, e.record_id, e.created_at, e.updated_at, e.service_id, e.record_adopted, e.record_before FROM dns_exposures e
 JOIN stacks s ON s.id IN (/*SLICE:stack_ids*/?)
 LEFT JOIN dns_gateways g ON g.id = e.gateway_id
 WHERE e.service_id IN (SELECT c.id FROM services c WHERE c.stack_id = s.id)
@@ -722,6 +738,8 @@ func (q *Queries) ListExposuresByStacks(ctx context.Context, stackIds []string) 
 			&i.DnsExposure.CreatedAt,
 			&i.DnsExposure.UpdatedAt,
 			&i.DnsExposure.ServiceID,
+			&i.DnsExposure.RecordAdopted,
+			&i.DnsExposure.RecordBefore,
 		); err != nil {
 			return nil, err
 		}
@@ -891,7 +909,7 @@ func (q *Queries) ListOpenTrials(ctx context.Context) ([]DnsTrial, error) {
 }
 
 const listServiceHostnames = `-- name: ListServiceHostnames :many
-SELECT service, hostname, zone_id, zone, record_id, type, content, created_at FROM dns_service_hostnames ORDER BY created_at
+SELECT service, hostname, zone_id, zone, record_id, type, content, created_at, record_adopted, record_before, left_records FROM dns_service_hostnames ORDER BY created_at
 `
 
 func (q *Queries) ListServiceHostnames(ctx context.Context) ([]DnsServiceHostname, error) {
@@ -912,6 +930,9 @@ func (q *Queries) ListServiceHostnames(ctx context.Context) ([]DnsServiceHostnam
 			&i.Type,
 			&i.Content,
 			&i.CreatedAt,
+			&i.RecordAdopted,
+			&i.RecordBefore,
+			&i.LeftRecords,
 		); err != nil {
 			return nil, err
 		}
@@ -972,7 +993,7 @@ func (q *Queries) ListTrialsToShow(ctx context.Context) ([]DnsTrial, error) {
 }
 
 const listTunnels = `-- name: ListTunnels :many
-SELECT id, name, account_id, status, hostname, zone_id, zone, record_id, service, agent_service_id, token, created_at, updated_at FROM dns_tunnels ORDER BY created_at
+SELECT id, name, account_id, status, hostname, zone_id, zone, record_id, service, agent_service_id, token, created_at, updated_at, record_adopted, record_before, left_records FROM dns_tunnels ORDER BY created_at
 `
 
 func (q *Queries) ListTunnels(ctx context.Context) ([]DnsTunnel, error) {
@@ -998,6 +1019,9 @@ func (q *Queries) ListTunnels(ctx context.Context) ([]DnsTunnel, error) {
 			&i.Token,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.RecordAdopted,
+			&i.RecordBefore,
+			&i.LeftRecords,
 		); err != nil {
 			return nil, err
 		}
@@ -1052,26 +1076,29 @@ func (q *Queries) SaveAccessServiceToken(ctx context.Context, arg SaveAccessServ
 }
 
 const saveExposure = `-- name: SaveExposure :exec
-INSERT INTO dns_exposures (id, gateway_id, hostname, service, service_id, port, zone_id, zone, record_id, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO dns_exposures (id, gateway_id, hostname, service, service_id, port, zone_id, zone, record_id, record_adopted, record_before, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   gateway_id = excluded.gateway_id, hostname = excluded.hostname, service = excluded.service, service_id = excluded.service_id,
   port = excluded.port, zone_id = excluded.zone_id, zone = excluded.zone,
-  record_id = excluded.record_id, updated_at = excluded.updated_at
+  record_id = excluded.record_id, record_adopted = excluded.record_adopted, record_before = excluded.record_before,
+  updated_at = excluded.updated_at
 `
 
 type SaveExposureParams struct {
-	ID        string
-	GatewayID string
-	Hostname  string
-	Service   string
-	ServiceID sql.NullString
-	Port      int64
-	ZoneID    string
-	Zone      string
-	RecordID  string
-	CreatedAt int64
-	UpdatedAt int64
+	ID            string
+	GatewayID     string
+	Hostname      string
+	Service       string
+	ServiceID     sql.NullString
+	Port          int64
+	ZoneID        string
+	Zone          string
+	RecordID      string
+	RecordAdopted int64
+	RecordBefore  string
+	CreatedAt     int64
+	UpdatedAt     int64
 }
 
 func (q *Queries) SaveExposure(ctx context.Context, arg SaveExposureParams) error {
@@ -1085,6 +1112,8 @@ func (q *Queries) SaveExposure(ctx context.Context, arg SaveExposureParams) erro
 		arg.ZoneID,
 		arg.Zone,
 		arg.RecordID,
+		arg.RecordAdopted,
+		arg.RecordBefore,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -1194,12 +1223,13 @@ func (q *Queries) SaveTrialSettings(ctx context.Context, arg SaveTrialSettingsPa
 }
 
 const saveTunnel = `-- name: SaveTunnel :exec
-INSERT INTO dns_tunnels (id, name, account_id, status, hostname, zone_id, zone, record_id, service, agent_service_id, token, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO dns_tunnels (id, name, account_id, status, hostname, zone_id, zone, record_id, record_adopted, record_before, left_records, service, agent_service_id, token, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   name = excluded.name, account_id = excluded.account_id, status = excluded.status,
   hostname = excluded.hostname, zone_id = excluded.zone_id, zone = excluded.zone,
-  record_id = excluded.record_id, service = excluded.service,
+  record_id = excluded.record_id, record_adopted = excluded.record_adopted, record_before = excluded.record_before,
+  left_records = excluded.left_records, service = excluded.service,
   agent_service_id = excluded.agent_service_id, token = excluded.token,
   updated_at = excluded.updated_at
 `
@@ -1213,6 +1243,9 @@ type SaveTunnelParams struct {
 	ZoneID         string
 	Zone           string
 	RecordID       string
+	RecordAdopted  int64
+	RecordBefore   string
+	LeftRecords    string
 	Service        string
 	AgentServiceID string
 	Token          string
@@ -1230,6 +1263,9 @@ func (q *Queries) SaveTunnel(ctx context.Context, arg SaveTunnelParams) error {
 		arg.ZoneID,
 		arg.Zone,
 		arg.RecordID,
+		arg.RecordAdopted,
+		arg.RecordBefore,
+		arg.LeftRecords,
 		arg.Service,
 		arg.AgentServiceID,
 		arg.Token,
@@ -1296,23 +1332,27 @@ func (q *Queries) UpdateTunnelStatus(ctx context.Context, arg UpdateTunnelStatus
 }
 
 const upsertServiceHostname = `-- name: UpsertServiceHostname :exec
-INSERT INTO dns_service_hostnames (service, hostname, zone_id, zone, record_id, type, content, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO dns_service_hostnames (service, hostname, zone_id, zone, record_id, record_adopted, record_before, left_records, type, content, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(service) DO UPDATE SET
   hostname = excluded.hostname, zone_id = excluded.zone_id, zone = excluded.zone,
-  record_id = excluded.record_id, type = excluded.type, content = excluded.content,
+  record_id = excluded.record_id, record_adopted = excluded.record_adopted, record_before = excluded.record_before,
+  left_records = excluded.left_records, type = excluded.type, content = excluded.content,
   created_at = excluded.created_at
 `
 
 type UpsertServiceHostnameParams struct {
-	Service   string
-	Hostname  string
-	ZoneID    string
-	Zone      string
-	RecordID  string
-	Type      string
-	Content   string
-	CreatedAt int64
+	Service       string
+	Hostname      string
+	ZoneID        string
+	Zone          string
+	RecordID      string
+	RecordAdopted int64
+	RecordBefore  string
+	LeftRecords   string
+	Type          string
+	Content       string
+	CreatedAt     int64
 }
 
 func (q *Queries) UpsertServiceHostname(ctx context.Context, arg UpsertServiceHostnameParams) error {
@@ -1322,6 +1362,9 @@ func (q *Queries) UpsertServiceHostname(ctx context.Context, arg UpsertServiceHo
 		arg.ZoneID,
 		arg.Zone,
 		arg.RecordID,
+		arg.RecordAdopted,
+		arg.RecordBefore,
+		arg.LeftRecords,
 		arg.Type,
 		arg.Content,
 		arg.CreatedAt,

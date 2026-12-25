@@ -216,7 +216,7 @@ func (s *Service) saveAdoptedExposure(ctx context.Context, g *Gateway, hostname,
 	}
 	for _, r := range records {
 		if strings.EqualFold(r.Name, hostname) {
-			e.ZoneID, e.Zone, e.RecordID = r.ZoneID, zoneNames[r.ZoneID], r.ID
+			e.ZoneID, e.Zone, e.RecordID, e.RecordAdopted = r.ZoneID, zoneNames[r.ZoneID], r.ID, true
 			break
 		}
 	}

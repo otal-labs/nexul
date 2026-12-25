@@ -2,6 +2,7 @@ package dns
 
 import (
 	"fmt"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -33,13 +34,43 @@ type Record struct {
 	ID     string     `json:"id"`
 	ZoneID string     `json:"zone_id"`
 	Type   RecordType `json:"type"`
-	// reused is set when an exposure adopted this record instead of creating it, so its trial never deletes it.
-	reused    bool
-	Name      string    `json:"name"`
-	Content   string    `json:"content"`
-	TTL       int       `json:"ttl"`
-	Proxied   bool      `json:"proxied"`
-	CreatedAt time.Time `json:"created_at,omitempty"`
+	// reused is set when this record was there already and an exposure or a tunnel adopted it, so nothing of Nexul's deletes it.
+	reused bool
+	// found is set when it was there already, whoever made it.
+	found bool
+	// before is what an adopted record was until Nexul changed it, nil while it is unchanged, and undo what a record was right before
+	// this change, for a change that is not saved.
+	before, undo *RecordInput
+	Name         string    `json:"name"`
+	Content      string    `json:"content"`
+	TTL          int       `json:"ttl"`
+	Proxied      bool      `json:"proxied"`
+	CreatedAt    time.Time `json:"created_at,omitempty"`
+}
+
+func (r Record) input() *RecordInput {
+	return &RecordInput{Type: r.Type, Name: r.Name, Content: r.Content, TTL: r.TTL, Proxied: r.Proxied}
+}
+
+// is reports whether r already brings hostname where in would.
+func (r Record) is(hostname string, in RecordInput) bool {
+	return strings.EqualFold(r.Name, hostname) && r.Type == in.Type && sameContent(r.Content, in.Content)
+}
+
+// sameContent takes an address or a hostname written another way for the same.
+func sameContent(a, b string) bool {
+	if x, err := netip.ParseAddr(a); err == nil {
+		y, err := netip.ParseAddr(b)
+		return err == nil && x == y
+	}
+	return strings.EqualFold(strings.TrimSuffix(a, "."), strings.TrimSuffix(b, "."))
+}
+
+// LeftRecord is a record Nexul made that stayed when its hostname left it, as it stood then. Somebody may have changed it since,
+// which keeps its id.
+type LeftRecord struct {
+	ID string `json:"id"`
+	RecordInput
 }
 
 // RecordInput is the validated input to a record create/update. Provider
@@ -83,6 +114,16 @@ type ServiceHostname struct {
 	Type      RecordType `json:"type"`
 	Content   string     `json:"content"`
 	CreatedAt time.Time  `json:"created_at"`
+	// RecordAdopted, RecordBefore and LeftRecord are what they are on a Tunnel.
+	RecordAdopted bool         `json:"record_adopted,omitempty"`
+	RecordBefore  *RecordInput `json:"record_before,omitempty"`
+	LeftRecord    string       `json:"left_record,omitempty"`
+	// LeftRecords are the records Nexul made that stayed when the hostname left them.
+	LeftRecords []LeftRecord `json:"-"`
+}
+
+func (sh ServiceHostname) held() Record {
+	return Record{ID: sh.RecordID, ZoneID: sh.ZoneID, Name: sh.Hostname, Type: sh.Type, Content: sh.Content, reused: sh.RecordAdopted, before: sh.RecordBefore}
 }
 
 // ServiceHostnameInput is the validated input to Service.SetServiceHostname.

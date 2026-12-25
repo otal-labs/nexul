@@ -23,6 +23,7 @@ func TestDNSRepo_ServiceHostnameLifecycle(t *testing.T) {
 	sh := dns.ServiceHostname{
 		Service: "api", Hostname: "api.example.com", ZoneID: "z1", Zone: "example.com",
 		RecordID: "r1", Type: dns.RecordA, Content: "1.2.3.4", CreatedAt: now,
+		RecordAdopted: true, RecordBefore: &dns.RecordInput{Type: dns.RecordA, Name: "api.example.com", Content: "192.0.2.7", TTL: 300}, LeftRecords: []dns.LeftRecord{{ID: "r7", RecordInput: dns.RecordInput{Type: dns.RecordA, Name: "old.example.com", Content: "192.0.2.8", TTL: 1}}},
 	}
 
 	evt := eventbus.OutboxEvent{ID: "evt-1", Topic: dns.TopicRecordChanged, Payload: map[string]any{"action": "created"}}
@@ -30,7 +31,7 @@ func TestDNSRepo_ServiceHostnameLifecycle(t *testing.T) {
 
 	got, err := repo.GetServiceHostname(ctx, "api")
 	require.NoError(t, err)
-	assert.Equal(t, "api.example.com", got.Hostname)
+	assert.Equal(t, sh, *got)
 
 	list, err := repo.ListServiceHostnames(ctx)
 	require.NoError(t, err)

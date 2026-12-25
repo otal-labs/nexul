@@ -2,9 +2,12 @@ import { LockIcon, MoonIcon } from "lucide-react";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { NoFillBadge } from "@/components/ui/badge";
+import { useHasInstancePermission } from "@/hooks/AccessHooks";
+import { useFetchExposures } from "@/hooks/DnsHooks";
 import { useDeleteStack } from "@/hooks/StackHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useEntityActions } from "@/hooks/useEntityActions";
+import { keptRecordsClause } from "@/models/DNS";
 import type { BranchDeployment } from "@/models/Stack";
 
 interface BranchDeploymentRowProps {
@@ -16,6 +19,8 @@ interface BranchDeploymentRowProps {
 export const BranchDeploymentRow = ({ deployment, orphaned = false }: BranchDeploymentRowProps) => {
   const deleteStack = useDeleteStack();
   const { open: confirm } = useConfirmationDialog();
+  const readsDns = useHasInstancePermission("dns:read");
+  const { data: exposures } = useFetchExposures(readsDns && !!deployment.hostnames?.length);
   const answer = useEntityActions("stack", deployment.derived_from ?? "", !orphaned && !!deployment.derived_from && !!deployment.project_id);
 
   // A tear-down deletes the branch's own stack, containers and all; the next matching push makes a new one.
@@ -25,7 +30,7 @@ export const BranchDeploymentRow = ({ deployment, orphaned = false }: BranchDepl
   const tearDown = async () => {
     const ok = await confirm({
       title: `Tear down ${deployment.name}?`,
-      message: consequence,
+      message: `${consequence}${keptRecordsClause(exposures, deployment.hostnames ?? [])}`,
       confirmLabel: "Tear down",
     });
     if (ok) deleteStack.mutate(deployment.id);

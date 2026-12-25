@@ -92,7 +92,7 @@ func TestService_ListRecords(t *testing.T) {
 		records, err := s.ListRecords(context.Background(), "z1")
 		require.NoError(t, err)
 		require.Len(t, records, 1)
-		assert.Equal(t, "api", records[0].Name)
+		assert.Equal(t, "api.example.com", records[0].Name)
 	})
 }
 
@@ -140,7 +140,7 @@ func TestService_CreateRecord(t *testing.T) {
 		s := newTestService(repo, newFakeProvider(), nil)
 		rec, err := s.CreateRecord(context.Background(), "z1", RecordInput{Type: RecordA, Name: "api", Content: "1.2.3.4", TTL: 300})
 		require.NoError(t, err)
-		assert.Equal(t, "api", rec.Name)
+		assert.Equal(t, "api.example.com", rec.Name)
 		assert.Equal(t, TopicRecordChanged, repo.topics()[0])
 
 		var evt RecordChangedEvent
@@ -291,7 +291,7 @@ func TestService_CreateInstanceRecord(t *testing.T) {
 		s := newTestService(repo, newFakeProvider(), nil)
 		rec, err := s.CreateInstanceRecord(context.Background(), "z1", "example.com", RecordA, "10.0.0.1")
 		require.NoError(t, err)
-		assert.Equal(t, "deploy", rec.Name, "record name derives from deploy.example.com under example.com")
+		assert.Equal(t, "deploy.example.com", rec.Name, "record name derives from deploy.example.com under example.com")
 		assert.Equal(t, "10.0.0.1", rec.Content)
 		assert.Equal(t, "created", outboxAction(t, repo, 0))
 	})
@@ -300,7 +300,7 @@ func TestService_CreateInstanceRecord(t *testing.T) {
 		s.settings = &fakeSettings{instanceURL: "https://example.com"}
 		rec, err := s.CreateInstanceRecord(context.Background(), "z1", "example.com", RecordA, "10.0.0.1")
 		require.NoError(t, err)
-		assert.Equal(t, "@", rec.Name)
+		assert.Equal(t, "example.com", rec.Name)
 	})
 }
 
@@ -433,13 +433,13 @@ func TestService_GetServiceHostname(t *testing.T) {
 func TestService_RemoveServiceHostname(t *testing.T) {
 	t.Run("empty service is invalid", func(t *testing.T) {
 		s := newTestService(newFakeRepo(), newFakeProvider(), nil)
-		err := s.RemoveServiceHostname(context.Background(), "")
+		err := errOf(s.RemoveServiceHostname(context.Background(), ""))
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
 	t.Run("missing association is not found", func(t *testing.T) {
 		s := newTestService(newFakeRepo(), newFakeProvider(), nil)
-		err := s.RemoveServiceHostname(context.Background(), "ghost")
+		err := errOf(s.RemoveServiceHostname(context.Background(), "ghost"))
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	})
@@ -449,7 +449,7 @@ func TestService_RemoveServiceHostname(t *testing.T) {
 		s := newTestService(repo, p, nil)
 		sh, err := s.SetServiceHostname(context.Background(), validHostnameInput())
 		require.NoError(t, err)
-		require.NoError(t, s.RemoveServiceHostname(context.Background(), "api"))
+		require.NoError(t, errOf(s.RemoveServiceHostname(context.Background(), "api")))
 
 		_, err = repo.GetServiceHostname(context.Background(), "api")
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound), "association removed")

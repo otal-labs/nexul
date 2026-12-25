@@ -38,6 +38,8 @@ type tunnelAPI struct {
 	// .../configurations and served back by GET .../configurations — lets
 	// tests exercise the real read-modify-write round trip.
 	ingress []map[string]any
+	// source is where the tunnel says it is set up.
+	source string
 	// settings is the rest of that configuration, replaced whole by a PUT as Cloudflare does.
 	settings map[string]any
 	// meanwhile runs once, before the first PUT of a configuration is taken.
@@ -100,7 +102,7 @@ func (f *tunnelAPI) serveConfigurations(w http.ResponseWriter, r *http.Request) 
 	}
 	config := map[string]any{"ingress": f.ingress}
 	maps.Copy(config, f.settings)
-	writeJSON(w, map[string]any{"success": true, "result": map[string]any{"config": config}, "errors": []any{}})
+	writeJSON(w, map[string]any{"success": true, "result": map[string]any{"config": config, "source": f.source}, "errors": []any{}})
 }
 
 // resultFor picks the stubbed response body for every other tunnel endpoint by method and path.
@@ -547,4 +549,35 @@ func TestClient_ListTunnelHostnames_DropsCatchAll(t *testing.T) {
 		{Hostname: "app.example.com", Service: "http://web:80"},
 		{Hostname: "api.example.com", Service: "http://api:8080"},
 	}, routes)
+}
+
+// A hostname is anybody's live site while a rule, the catch-all or a file Cloudflare doesn't show may serve it.
+func TestClient_AnswersNothing_OnlyWhereTheTunnelSurelyLeadsNowhere(t *testing.T) {
+	notFound := map[string]any{"service": "http_status:404"}
+	rule := func(hostname string) map[string]any {
+		return map[string]any{"hostname": hostname, "service": "http://web:80"}
+	}
+	for name, tt := range map[string]struct {
+		source string
+		rules  []map[string]any
+		want   bool
+	}{
+		"no rule for it, and a plain 404":   {"cloudflare", []map[string]any{rule("other.example.com"), notFound}, true},
+		"a rule of its own":                 {"cloudflare", []map[string]any{rule("App.example.com"), notFound}, false},
+		"a rule for a path of it":           {"cloudflare", []map[string]any{{"hostname": "app.example.com", "path": "^/x", "service": "http://web:80"}, notFound}, false},
+		"a wildcard":                        {"cloudflare", []map[string]any{rule("*.example.com"), notFound}, false},
+		"a path of every hostname":          {"cloudflare", []map[string]any{{"path": "^/x", "service": "http://web:80"}, notFound}, false},
+		"a catch-all with a site behind it": {"cloudflare", []map[string]any{{"service": "http://web:80"}}, false},
+		"set up by a file on its host":      {"local", []map[string]any{notFound}, false},
+		"no word of where it is set up":     {"", []map[string]any{notFound}, false},
+		"no rules at all":                   {"cloudflare", nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, srv := newTunnelClient(t, &tunnelAPI{source: tt.source, ingress: tt.rules})
+			defer srv.Close()
+			got, err := c.AnswersNothing(t.Context(), "t1", "app.example.com")
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }

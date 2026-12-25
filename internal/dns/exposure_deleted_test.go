@@ -14,7 +14,7 @@ func TestReconcileExposures_DeletedWhileItIsRouted_StaysDeleted(t *testing.T) {
 	e, err := s.CreateExposure(t.Context(), whoamiExposure)
 	require.NoError(t, err)
 	deleted := make(chan error, 1)
-	s.tunnel = tunnelsMeanwhile{tunnels, &meanwhile{func() { deleted <- s.DeleteExposure(t.Context(), e.ID) }}}
+	s.tunnel = tunnelsMeanwhile{tunnels, &meanwhile{func() { deleted <- errOf(s.DeleteExposure(t.Context(), e.ID)) }}}
 
 	running := ExposureTarget{ContainerID: "c-whoami", Name: "whoami-app-1", StackID: "s-whoami", Machine: "host1", Networks: []string{"whoami-app_default"}}
 	require.NoError(t, s.ReconcileExposures(t.Context(), []ExposureTarget{running}))

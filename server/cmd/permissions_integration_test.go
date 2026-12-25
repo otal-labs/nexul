@@ -445,7 +445,8 @@ func TestIntegration_PermissionTable(t *testing.T) {
 			return err
 		}, map[string]string{uOwner: ok, uReader: ok, uOverwrite: forbidden, uPlain: forbidden, uOutsider: forbidden}},
 		{"dns: delete an exposure (the owner passes the gate to a missing id)", func(ctx context.Context) error {
-			return s.dnsSvc.DeleteExposure(ctx, "exposure-missing")
+			_, err := s.dnsSvc.DeleteExposure(ctx, "exposure-missing")
+			return err
 		}, map[string]string{uOwner: notFound, uReader: forbidden, uWriter: forbidden, uOutsider: forbidden}},
 		{"dns: create a record", func(ctx context.Context) error {
 			_, err := s.dnsSvc.CreateRecord(ctx, "zone-1", dns.RecordInput{Type: dns.RecordA, Name: "app", Content: "192.0.2.1"})

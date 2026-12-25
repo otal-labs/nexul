@@ -91,7 +91,7 @@ func TestService_ProxyExposure_RoutesFollowCreateAndDelete(t *testing.T) {
 	assert.Equal(t, "Host(`web.example.com`)", created.Routers[RouterName(e.ID)].Rule)
 	assert.Equal(t, "http://web-1:8000", created.Services[RouterName(e.ID)].LoadBalancer.Servers[0].URL)
 
-	require.NoError(t, s.DeleteExposure(t.Context(), e.ID))
+	require.NoError(t, errOf(s.DeleteExposure(t.Context(), e.ID)))
 
 	require.Len(t, joiner.routes, 2)
 	assert.JSONEq(t, `{"routers":{},"services":{}}`, joiner.routes[1].Routes, "the deleted exposure's route is gone")

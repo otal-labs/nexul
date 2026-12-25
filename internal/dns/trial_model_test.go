@@ -78,6 +78,8 @@ func (w *world) ListTunnelHostnames(context.Context, string) ([]dns.TunnelRoute,
 	return out, nil
 }
 
+func (w *world) AnswersNothing(context.Context, string, string) (bool, error) { return false, nil }
+
 func (w *world) route(hostname string) string {
 	w.mu.Lock()
 	defer w.mu.Unlock()

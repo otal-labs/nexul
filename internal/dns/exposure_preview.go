@@ -227,7 +227,7 @@ func (p *exposurePreviewer) checkRecord(ctx context.Context, in CreateExposureIn
 		if r.Type != RecordA && r.Type != RecordAAAA && r.Type != RecordCNAME {
 			continue
 		}
-		if strings.EqualFold(r.Name, in.Hostname) && (r.Type != kind || !strings.EqualFold(r.Content, content)) {
+		if strings.EqualFold(r.Name, in.Hostname) && (r.Type != kind || !strings.EqualFold(r.Content, content)) && !p.leadsNowhere(ctx, r, in.Hostname) {
 			return errHostnameInUse
 		}
 		if WildcardCovers(r.Name, in.Hostname) {

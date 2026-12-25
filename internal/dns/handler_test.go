@@ -49,7 +49,7 @@ func TestHandler_CreateRecord(t *testing.T) {
 	require.Equal(t, http.StatusCreated, rec.Code)
 	var rec_ Record
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &rec_))
-	assert.Equal(t, "api", rec_.Name)
+	assert.Equal(t, "api.example.com", rec_.Name)
 	assert.Equal(t, []string{TopicRecordChanged}, repo.topics(), "record_changed enqueued to outbox")
 }
 

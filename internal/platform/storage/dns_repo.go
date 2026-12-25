@@ -26,10 +26,18 @@ type DNSRepo struct {
 }
 
 func (r *DNSRepo) UpsertServiceHostname(ctx context.Context, sh dns.ServiceHostname, evts ...eventbus.OutboxEvent) error {
+	before, err := encodeRecord(sh.RecordBefore)
+	if err != nil {
+		return fmt.Errorf("encode the record of service %s: %w", sh.Service, err)
+	}
+	left, err := encodeLeft(sh.LeftRecords)
+	if err != nil {
+		return fmt.Errorf("encode the records service %s left: %w", sh.Service, err)
+	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).UpsertServiceHostname(ctx, sqlcgen.UpsertServiceHostnameParams{
 			Service: sh.Service, Hostname: sh.Hostname, ZoneID: sh.ZoneID, Zone: sh.Zone,
-			RecordID: sh.RecordID, Type: string(sh.Type), Content: sh.Content, CreatedAt: sh.CreatedAt.Unix(),
+			RecordID: sh.RecordID, RecordAdopted: int64(boolInt(sh.RecordAdopted)), RecordBefore: before, LeftRecords: left, Type: string(sh.Type), Content: sh.Content, CreatedAt: sh.CreatedAt.Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("upsert service hostname %s: %w", sh.Service, classifyWriteErr(err))
@@ -48,7 +56,7 @@ func (r *DNSRepo) GetServiceHostname(ctx context.Context, service string) (*dns.
 	if err != nil {
 		return nil, fmt.Errorf("get service hostname %s: %w", service, notFoundIfNoRows(err))
 	}
-	return toServiceHostname(row), nil
+	return toServiceHostname(row)
 }
 
 func (r *DNSRepo) ListServiceHostnames(ctx context.Context) ([]*dns.ServiceHostname, error) {
@@ -56,7 +64,7 @@ func (r *DNSRepo) ListServiceHostnames(ctx context.Context) ([]*dns.ServiceHostn
 	if err != nil {
 		return nil, fmt.Errorf("list service hostnames: %w", err)
 	}
-	return toServiceHostnames(rows), nil
+	return toServiceHostnames(rows)
 }
 
 func (r *DNSRepo) DeleteServiceHostname(ctx context.Context, service string, evts ...eventbus.OutboxEvent) error {
@@ -81,10 +89,19 @@ func (r *DNSRepo) RecordChanged(ctx context.Context, evt eventbus.OutboxEvent) e
 }
 
 func (r *DNSRepo) SaveTunnel(ctx context.Context, t dns.Tunnel, evts ...eventbus.OutboxEvent) error {
+	before, err := encodeRecord(t.RecordBefore)
+	if err != nil {
+		return fmt.Errorf("encode the record of tunnel %s: %w", t.ID, err)
+	}
+	left, err := encodeLeft(t.LeftRecords)
+	if err != nil {
+		return fmt.Errorf("encode the records tunnel %s left: %w", t.ID, err)
+	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).SaveTunnel(ctx, sqlcgen.SaveTunnelParams{
 			ID: t.ID, Name: t.Name, AccountID: t.AccountID, Status: t.Status, Hostname: t.Hostname,
-			ZoneID: t.ZoneID, Zone: t.Zone, RecordID: t.RecordID, Service: t.Service,
+			ZoneID: t.ZoneID, Zone: t.Zone, RecordID: t.RecordID, RecordAdopted: int64(boolInt(t.RecordAdopted)), RecordBefore: before,
+			LeftRecords: left, Service: t.Service,
 			AgentServiceID: t.AgentServiceID, Token: t.Token, CreatedAt: t.CreatedAt.Unix(), UpdatedAt: t.UpdatedAt.Unix(),
 		})
 		if err != nil {
@@ -104,7 +121,7 @@ func (r *DNSRepo) GetTunnel(ctx context.Context, tunnelID string) (*dns.Tunnel, 
 	if err != nil {
 		return nil, fmt.Errorf("get tunnel %s: %w", tunnelID, notFoundIfNoRows(err))
 	}
-	return toTunnel(row), nil
+	return toTunnel(row)
 }
 
 func (r *DNSRepo) ListTunnels(ctx context.Context) ([]*dns.Tunnel, error) {
@@ -112,7 +129,7 @@ func (r *DNSRepo) ListTunnels(ctx context.Context) ([]*dns.Tunnel, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list tunnels: %w", err)
 	}
-	return toTunnels(rows), nil
+	return toTunnels(rows)
 }
 
 func (r *DNSRepo) UpdateTunnelStatus(ctx context.Context, tunnelID, status string) error {
@@ -317,10 +334,14 @@ func (r *DNSRepo) saveExposure(ctx context.Context, tx *sql.Tx, e dns.Exposure, 
 			return err
 		}
 	}
+	before, err := encodeRecord(e.RecordBefore)
+	if err != nil {
+		return fmt.Errorf("encode the record of exposure %s: %w", e.ID, err)
+	}
 	err = q.SaveExposure(ctx, sqlcgen.SaveExposureParams{
 		ID: e.ID, GatewayID: e.GatewayID, Hostname: e.Hostname, Service: e.Service,
 		ServiceID: sql.NullString{String: e.ServiceID, Valid: e.ServiceID != ""}, Port: int64(e.Port),
-		ZoneID: e.ZoneID, Zone: e.Zone, RecordID: e.RecordID, CreatedAt: e.CreatedAt.Unix(), UpdatedAt: e.UpdatedAt.Unix(),
+		ZoneID: e.ZoneID, Zone: e.Zone, RecordID: e.RecordID, RecordAdopted: int64(boolInt(e.RecordAdopted)), RecordBefore: before, CreatedAt: e.CreatedAt.Unix(), UpdatedAt: e.UpdatedAt.Unix(),
 	})
 	if err != nil {
 		return fmt.Errorf("save exposure %s: %w", e.ID, classifyWriteErr(err))
@@ -351,7 +372,7 @@ func (r *DNSRepo) GetExposure(ctx context.Context, exposureID string) (*dns.Expo
 	if err != nil {
 		return nil, fmt.Errorf("get exposure %s: %w", exposureID, notFoundIfNoRows(err))
 	}
-	return toExposure(row), nil
+	return toExposure(row)
 }
 
 func (r *DNSRepo) ListExposures(ctx context.Context) ([]*dns.Exposure, error) {
@@ -359,7 +380,7 @@ func (r *DNSRepo) ListExposures(ctx context.Context) ([]*dns.Exposure, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list exposures: %w", err)
 	}
-	return toExposures(rows), nil
+	return toExposures(rows)
 }
 
 func (r *DNSRepo) ListExposuresByGateway(ctx context.Context, gatewayID string) ([]*dns.Exposure, error) {
@@ -367,7 +388,7 @@ func (r *DNSRepo) ListExposuresByGateway(ctx context.Context, gatewayID string) 
 	if err != nil {
 		return nil, fmt.Errorf("list exposures: %w", err)
 	}
-	return toExposures(rows), nil
+	return toExposures(rows)
 }
 
 func (r *DNSRepo) ListExposuresByService(ctx context.Context, serviceID string) ([]*dns.Exposure, error) {
@@ -375,7 +396,7 @@ func (r *DNSRepo) ListExposuresByService(ctx context.Context, serviceID string) 
 	if err != nil {
 		return nil, fmt.Errorf("list exposures: %w", err)
 	}
-	return toExposures(rows), nil
+	return toExposures(rows)
 }
 
 func (r *DNSRepo) ListExposuresByServiceName(ctx context.Context, serviceName string) ([]*dns.Exposure, error) {
@@ -383,7 +404,7 @@ func (r *DNSRepo) ListExposuresByServiceName(ctx context.Context, serviceName st
 	if err != nil {
 		return nil, fmt.Errorf("list exposures: %w", err)
 	}
-	return toExposures(rows), nil
+	return toExposures(rows)
 }
 
 func (r *DNSRepo) ListExposuresByStack(ctx context.Context, stackID string) ([]*dns.Exposure, error) {
@@ -398,7 +419,11 @@ func (r *DNSRepo) ListExposuresByStacks(ctx context.Context, stackIDs []string) 
 	}
 	out := make(map[string][]*dns.Exposure, len(stackIDs))
 	for _, row := range rows {
-		out[row.StackID] = append(out[row.StackID], toExposure(row.DnsExposure))
+		e, err := toExposure(row.DnsExposure)
+		if err != nil {
+			return nil, err
+		}
+		out[row.StackID] = append(out[row.StackID], e)
 	}
 	return out, nil
 }
@@ -467,54 +492,105 @@ func networksListFromJSON(raw string) []string {
 	return out
 }
 
-func toExposure(row sqlcgen.DnsExposure) *dns.Exposure {
+func encodeRecord(in *dns.RecordInput) (string, error) {
+	if in == nil {
+		return "", nil
+	}
+	b, err := json.Marshal(in)
+	return string(b), err
+}
+
+func decodeRecord(stored string) (*dns.RecordInput, error) {
+	if stored == "" {
+		return nil, nil
+	}
+	var in dns.RecordInput
+	if err := json.Unmarshal([]byte(stored), &in); err != nil {
+		return nil, err
+	}
+	return &in, nil
+}
+
+func encodeLeft(left []dns.LeftRecord) (string, error) {
+	if len(left) == 0 {
+		return "", nil
+	}
+	b, err := json.Marshal(left)
+	return string(b), err
+}
+
+func decodeLeft(stored string) (left []dns.LeftRecord, err error) {
+	if stored != "" {
+		err = json.Unmarshal([]byte(stored), &left)
+	}
+	return left, err
+}
+
+// each converts rows, or fails with the first that can't be read.
+func each[Row, T any](rows []Row, to func(Row) (*T, error)) ([]*T, error) {
+	var out []*T
+	for _, row := range rows {
+		v, err := to(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+func toExposure(row sqlcgen.DnsExposure) (*dns.Exposure, error) {
+	before, err := decodeRecord(row.RecordBefore)
+	if err != nil {
+		return nil, fmt.Errorf("decode the record of exposure %s: %w", row.ID, err)
+	}
 	return &dns.Exposure{
 		ID: row.ID, GatewayID: row.GatewayID, Hostname: row.Hostname, Service: row.Service,
 		ServiceID: row.ServiceID.String, Port: int(row.Port),
-		ZoneID: row.ZoneID, Zone: row.Zone, RecordID: row.RecordID,
+		ZoneID: row.ZoneID, Zone: row.Zone, RecordID: row.RecordID, RecordAdopted: row.RecordAdopted != 0, RecordBefore: before,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
-	}
+	}, nil
 }
 
-func toExposures(rows []sqlcgen.DnsExposure) []*dns.Exposure {
-	var out []*dns.Exposure
-	for _, row := range rows {
-		out = append(out, toExposure(row))
-	}
-	return out
-}
+func toExposures(rows []sqlcgen.DnsExposure) ([]*dns.Exposure, error) { return each(rows, toExposure) }
 
-func toTunnel(row sqlcgen.DnsTunnel) *dns.Tunnel {
+func toTunnel(row sqlcgen.DnsTunnel) (*dns.Tunnel, error) {
+	before, err := decodeRecord(row.RecordBefore)
+	if err != nil {
+		return nil, fmt.Errorf("decode the record of tunnel %s: %w", row.ID, err)
+	}
+	left, err := decodeLeft(row.LeftRecords)
+	if err != nil {
+		return nil, fmt.Errorf("decode the records tunnel %s left: %w", row.ID, err)
+	}
 	return &dns.Tunnel{
 		ID: row.ID, Name: row.Name, AccountID: row.AccountID, Status: row.Status, Hostname: row.Hostname,
-		ZoneID: row.ZoneID, Zone: row.Zone, RecordID: row.RecordID, Service: row.Service,
-		AgentServiceID: row.AgentServiceID, Token: row.Token,
+		ZoneID: row.ZoneID, Zone: row.Zone, RecordID: row.RecordID, RecordAdopted: row.RecordAdopted != 0, RecordBefore: before,
+		LeftRecords: left, Service: row.Service, AgentServiceID: row.AgentServiceID, Token: row.Token,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
-	}
+	}, nil
 }
 
-func toTunnels(rows []sqlcgen.DnsTunnel) []*dns.Tunnel {
-	var out []*dns.Tunnel
-	for _, row := range rows {
-		out = append(out, toTunnel(row))
-	}
-	return out
-}
+func toTunnels(rows []sqlcgen.DnsTunnel) ([]*dns.Tunnel, error) { return each(rows, toTunnel) }
 
-func toServiceHostname(row sqlcgen.DnsServiceHostname) *dns.ServiceHostname {
+func toServiceHostname(row sqlcgen.DnsServiceHostname) (*dns.ServiceHostname, error) {
+	before, err := decodeRecord(row.RecordBefore)
+	if err != nil {
+		return nil, fmt.Errorf("decode the record of service %s: %w", row.Service, err)
+	}
+	left, err := decodeLeft(row.LeftRecords)
+	if err != nil {
+		return nil, fmt.Errorf("decode the records service %s left: %w", row.Service, err)
+	}
 	return &dns.ServiceHostname{
 		Service: row.Service, Hostname: row.Hostname, ZoneID: row.ZoneID, Zone: row.Zone,
-		RecordID: row.RecordID, Type: dns.RecordType(row.Type), Content: row.Content,
-		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
-	}
+		RecordID: row.RecordID, RecordAdopted: row.RecordAdopted != 0, RecordBefore: before, LeftRecords: left,
+		Type: dns.RecordType(row.Type), Content: row.Content, CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
+	}, nil
 }
 
-func toServiceHostnames(rows []sqlcgen.DnsServiceHostname) []*dns.ServiceHostname {
-	var out []*dns.ServiceHostname
-	for _, row := range rows {
-		out = append(out, toServiceHostname(row))
-	}
-	return out
+func toServiceHostnames(rows []sqlcgen.DnsServiceHostname) ([]*dns.ServiceHostname, error) {
+	return each(rows, toServiceHostname)
 }
 
 func (r *DNSRepo) SaveAccessServiceToken(ctx context.Context, t dns.ServiceToken) error {

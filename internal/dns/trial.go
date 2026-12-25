@@ -114,7 +114,7 @@ type Trial struct {
 	ID         string `json:"id"`
 	GatewayID  string `json:"gateway_id,omitempty"`
 	ExposureID string `json:"exposure_id,omitempty"`
-	// KeepRecord is set when the exposure adopted a DNS record that existed before it; the revert leaves it.
+	// KeepRecord is set when the exposure adopted a DNS record that existed before it, for the audit row to say it stayed.
 	KeepRecord bool `json:"-"`
 	// KeepStack is set when the gateway's backing stack existed before it; the revert leaves it.
 	KeepStack bool `json:"-"`
@@ -358,7 +358,8 @@ func (s *Service) removeTrialExposure(ctx context.Context, t *Trial) error {
 	if err != nil {
 		return fmt.Errorf("get exposure %s: %w", t.ExposureID, err)
 	}
-	return s.removeExposure(ctx, e, exposureRemoval{trialID: t.ID, keepRecord: t.KeepRecord, prevRoute: t.PrevRoute})
+	_, err = s.removeExposure(ctx, e, exposureRemoval{trialID: t.ID, prevRoute: t.PrevRoute})
+	return err
 }
 
 // endRevert ends a claimed trial with the audit row that says what its revert removed, read back from the trial so a

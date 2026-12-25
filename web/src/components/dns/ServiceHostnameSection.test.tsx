@@ -119,6 +119,24 @@ describe("ServiceHostnameSection", () => {
     expect(await screen.findByText(/nothing serves this hostname/i)).toBeInTheDocument();
   });
 
+  it("says that a DNS record from before Nexul stays, or what it goes back to", async () => {
+    const exposure = { gateway_id: "gw1", service_id: "svc-api", service: "api", port: 8080, zone_id: "z1", zone: "example.com" };
+    mocks.get.mockImplementation(async (url: string) => {
+      if (url === "/api/connectors") return { data: cloudflareConnector(true) };
+      if (url === "/api/dns/gateways") return { data: [gateway] };
+      const exposures = [
+        { ...exposure, id: "exp1", hostname: "made.example.com" },
+        { ...exposure, id: "exp2", hostname: "kept.example.com", record_adopted: true },
+        { ...exposure, id: "exp3", hostname: "changed.example.com", record_adopted: true, record_before: { type: "A", content: "192.0.2.7" } },
+      ];
+      return { data: url === "/api/dns/exposures" ? exposures : [] };
+    });
+    renderSection();
+    expect(await screen.findByText("Its DNS record was there before Nexul and stays when you unexpose it.")).toBeInTheDocument();
+    expect(screen.getByText("Its DNS record was there before Nexul and goes back to A 192.0.2.7 when you unexpose it.")).toBeInTheDocument();
+    expect(screen.getAllByText(/was there before Nexul/)).toHaveLength(2);
+  });
+
   it("lists existing exposures for this stack's containers, by container id, with their gateway kind", async () => {
     mocks.get.mockImplementation(async (url: string) => {
       if (url === "/api/connectors") return { data: cloudflareConnector(true) };

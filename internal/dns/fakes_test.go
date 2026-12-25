@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -423,14 +424,16 @@ func (f *fakeRepo) topics() []string {
 
 // fakeProvider is an in-memory DNSProvider for use-case tests.
 type fakeProvider struct {
-	mu           sync.Mutex
-	zones        []Zone
-	records      map[string][]Record
-	nextID       int
-	verifyErr    error
-	zonesErr     error
-	listErr      error
-	createErr    error
+	mu        sync.Mutex
+	zones     []Zone
+	records   map[string][]Record
+	nextID    int
+	verifyErr error
+	zonesErr  error
+	listErr   error
+	createErr error
+	// onUpdate runs once, as the next record is updated.
+	onUpdate     func()
 	updateErr    error
 	deleteErr    error
 	propagateErr error
@@ -464,7 +467,20 @@ func (f *fakeProvider) ListRecords(_ context.Context, zoneID string) ([]Record, 
 	if f.listErr != nil {
 		return nil, f.listErr
 	}
-	return f.records[zoneID], nil
+	return slices.Clone(f.records[zoneID]), nil
+}
+
+// fullName is a record's name as Cloudflare answers it, whatever it was sent: z1 is example.com, z2 example.org.
+func fullName(zoneID, name string) string {
+	zone := map[string]string{"z2": "example.org"}[zoneID]
+	zone = cmp.Or(zone, "example.com")
+	if name == "@" {
+		return zone
+	}
+	if strings.HasSuffix(name, zone) {
+		return name
+	}
+	return name + "." + zone
 }
 
 func (f *fakeProvider) CreateRecord(_ context.Context, zoneID string, in RecordInput) (*Record, error) {
@@ -474,7 +490,7 @@ func (f *fakeProvider) CreateRecord(_ context.Context, zoneID string, in RecordI
 		return nil, f.createErr
 	}
 	f.nextID++
-	rec := &Record{ID: "r" + itoa(f.nextID), ZoneID: zoneID, Type: in.Type, Name: in.Name, Content: in.Content, TTL: in.TTL, Proxied: in.Proxied}
+	rec := &Record{ID: "r" + itoa(f.nextID), ZoneID: zoneID, Type: in.Type, Name: fullName(zoneID, in.Name), Content: in.Content, TTL: in.TTL, Proxied: in.Proxied}
 	f.records[zoneID] = append(f.records[zoneID], *rec)
 	return rec, nil
 }
@@ -487,9 +503,13 @@ func (f *fakeProvider) UpdateRecord(_ context.Context, zoneID, recordID string, 
 	}
 	for i := range f.records[zoneID] {
 		if f.records[zoneID][i].ID == recordID {
-			f.records[zoneID][i].Type, f.records[zoneID][i].Name = in.Type, in.Name
+			f.records[zoneID][i].Type, f.records[zoneID][i].Name = in.Type, fullName(zoneID, in.Name)
 			f.records[zoneID][i].Content, f.records[zoneID][i].TTL = in.Content, in.TTL
 			f.records[zoneID][i].Proxied = in.Proxied
+			if f.onUpdate != nil {
+				f.onUpdate()
+				f.onUpdate = nil
+			}
 			r := f.records[zoneID][i]
 			return &r, nil
 		}
@@ -557,19 +577,21 @@ type routeCall struct {
 type fakeTunnelProvider struct {
 	mu sync.Mutex
 	// account is the account tunnels are created in, acct-1 when empty.
-	account     string
-	tunnels     map[string]*Tunnel
-	nextID      int
-	createErr   error
-	listErr     error
-	listCalls   int
-	getErr      error
-	deleteErr   error
-	routeErr    error
-	removeErr   error
-	rotateErr   error
-	tokenErr    error
-	rotated     string
+	account   string
+	tunnels   map[string]*Tunnel
+	nextID    int
+	createErr error
+	listErr   error
+	listCalls int
+	getErr    error
+	deleteErr error
+	routeErr  error
+	removeErr error
+	rotateErr error
+	tokenErr  error
+	rotated   string
+	// unknown is a tunnel whose rules or catch-all may serve any hostname.
+	unknown     bool
 	routeCalls  []routeCall
 	removeCalls []routeCall
 }
@@ -1026,4 +1048,13 @@ func (f *fakeRepo) RemoveOnTrial(ctx context.Context, _, kind, id string, evts .
 		return f.DeleteGateway(ctx, id, evts...)
 	}
 	return f.DeleteExposure(ctx, id, evts...)
+}
+
+// errOf is the error of a delete whose answer about what stayed the test does not look at.
+func errOf(_ string, err error) error { return err }
+
+func (f *fakeTunnelProvider) AnswersNothing(ctx context.Context, tunnelID, hostname string) (bool, error) {
+	routes, err := f.ListTunnelHostnames(ctx, tunnelID)
+	taken := slices.ContainsFunc(routes, func(r TunnelRoute) bool { return r.Hostname == hostname || WildcardCovers(r.Hostname, hostname) })
+	return !taken && !f.unknown, err
 }

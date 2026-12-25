@@ -33,6 +33,7 @@ import { useFetchExposures } from "@/hooks/DnsHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchStack, useFetchStackDeploys, useFetchStackServices } from "@/hooks/StackHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
+import { keptRecordsClause } from "@/models/DNS";
 import type { Container as StackContainer } from "@/models/Stack";
 import { projectSettingsPath, projectTokenById } from "@/models/Project";
 import { isMissing } from "@/utils/isMissing";
@@ -69,6 +70,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
   const hostnames = (exposures ?? [])
     .filter((e) => !!e.service_id && containerIds.has(e.service_id))
     .map((e) => e.hostname);
+  const keptRecords = keptRecordsClause(exposures, [...hostnames, ...(stack?.branch_deployments ?? []).flatMap((copy) => copy.hostnames ?? [])]);
   // An instance stack (a gateway) has no project; Topology is where it lives.
   const projectPath = wsPath(stack?.project_id ? projectSettingsPath(projectTokenById(projects, stack.project_id)) : "/topology");
   const image = latest?.image || (stack?.strategy === "run" ? imageOf(services?.[0]) : undefined);
@@ -109,7 +111,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
               {section === "alerts" && <StackAlertsSection stack={stack} />}
               {section === "exposures" && <ServiceHostnameSection containers={services ?? []} />}
               {section === "branches" && <StackBranchDeploySection stack={stack} />}
-              {section === "danger" && <StackDangerZoneSection stack={stack} projectPath={projectPath} hostnames={hostnames} database={database ?? undefined} />}
+              {section === "danger" && <StackDangerZoneSection stack={stack} projectPath={projectPath} hostnames={hostnames} keptRecords={keptRecords} database={database ?? undefined} />}
             </SettingsShell>
           )}
         </div>
