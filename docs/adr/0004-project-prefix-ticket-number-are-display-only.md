@@ -17,3 +17,6 @@ into git history.
 Amended: a prefix is 2-5 characters, a letter followed by letters or digits (`P1`, `V2API`), not letters only.
 
 Amended by ADR 0089: a prefix is unique within its workspace, in the database as well as the use-case, so two workspaces may share one; a key names a ticket only together with its workspace, and every key lookup takes one.
+
+Amended: a ticket moved to another project keeps its number unless a ticket there holds it, and then takes the next one. Both
+kept it before, and a key naming two tickets opened neither and linked no pull request.

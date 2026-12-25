@@ -319,7 +319,7 @@ func TestTicketsRepo_Delete_RemovesTicket(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
 
-func TestTicketsRepo_ListByKey_MovedTicketKeepsItsNumber(t *testing.T) {
+func TestTicketsRepo_MoveTicket_KeepsItsNumberUnlessTaken(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
@@ -331,15 +331,26 @@ func TestTicketsRepo_ListByKey_MovedTicketKeepsItsNumber(t *testing.T) {
 		require.NoError(t, s.Projects.Create(ctx, p))
 	}
 	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-1")))
-	first, moved := newTestTicket("t-1", "doc-1"), newTestTicket("t-2", "doc-1")
-	first.ProjectID, moved.ProjectID = "p-erf", "p-oth"
-	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, first)))
-	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, moved)))
-	require.NoError(t, s.Projects.MoveTicket(ctx, "t-2", "p-erf"))
+	for _, tk := range []struct{ id, project string }{{"t-1", "p-erf"}, {"t-2", "p-oth"}, {"t-3", "p-oth"}, {"t-4", "p-oth"}} {
+		ticket := newTestTicket(tk.id, "doc-1")
+		ticket.ProjectID = tk.project
+		require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, ticket)))
+	}
+	number := func(id string) int {
+		tk, err := s.Tickets.GetByID(ctx, id)
+		require.NoError(t, err)
+		return tk.Number
+	}
 
+	require.NoError(t, s.Projects.MoveTicket(ctx, "t-4", "p-erf"))
+	assert.Equal(t, 3, number("t-4"), "a free number stays")
+	require.NoError(t, s.Projects.MoveTicket(ctx, "t-2", "p-erf"))
+	assert.Equal(t, 4, number("t-2"), "ERF-1 is another ticket's, so it takes the next one")
+	require.NoError(t, s.Projects.MoveTicket(ctx, "t-2", "p-erf"))
+	assert.Equal(t, 4, number("t-2"), "a move to where it is changes nothing")
 	got, err := s.Tickets.ListByKey(ctx, "ERF", 1)
 	require.NoError(t, err)
-	assert.Len(t, got, 2, "a moved ticket keeps its number, so ERF-1 names two tickets")
+	assert.Len(t, got, 1, "a key opens one ticket")
 }
 
 func TestTicketsRepo_Lists_LoadLabelsWithoutBindingEveryTicketID(t *testing.T) {

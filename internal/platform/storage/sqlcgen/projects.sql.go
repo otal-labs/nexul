@@ -469,7 +469,10 @@ func (q *Queries) ListProjectsByWorkspace(ctx context.Context, workspaceID strin
 }
 
 const moveTicketProject = `-- name: MoveTicketProject :execrows
-UPDATE tickets SET revision = revision + 1, project_id = ? WHERE id = ?
+UPDATE tickets SET revision = revision + 1, project_id = ?1,
+  number = CASE WHEN EXISTS (SELECT 1 FROM tickets o WHERE o.project_id = ?1 AND o.number = tickets.number AND o.id != tickets.id)
+    THEN (SELECT MAX(o.number) + 1 FROM tickets o WHERE o.project_id = ?1) ELSE tickets.number END
+WHERE tickets.id = ?2
 `
 
 type MoveTicketProjectParams struct {
@@ -477,6 +480,7 @@ type MoveTicketProjectParams struct {
 	ID        string
 }
 
+// A number another ticket of the project holds would leave both without a key that opens them, so the next one is taken.
 func (q *Queries) MoveTicketProject(ctx context.Context, arg MoveTicketProjectParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, moveTicketProject, arg.ProjectID, arg.ID)
 	if err != nil {
