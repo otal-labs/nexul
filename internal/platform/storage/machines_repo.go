@@ -74,7 +74,7 @@ func (r *MachinesRepo) ListIn(ctx context.Context, ids []string) ([]*runner.Mach
 	return out, nil
 }
 
-func (r *MachinesRepo) Update(ctx context.Context, id string, p runner.MachinePatch) error {
+func (r *MachinesRepo) Update(ctx context.Context, id string, p runner.MachinePatch, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		m, err := q.GetMachine(ctx, id)
@@ -99,7 +99,7 @@ func (r *MachinesRepo) Update(ctx context.Context, id string, p runner.MachinePa
 				return fmt.Errorf("set disk alert of machine %s: %w", id, err)
 			}
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -120,10 +120,13 @@ func renameMachineRefs(ctx context.Context, q *sqlcgen.Queries, from, to string)
 	)
 }
 
-func (r *MachinesRepo) SetShell(ctx context.Context, id string, enabled bool) error {
+func (r *MachinesRepo) SetShell(ctx context.Context, id string, enabled bool, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetMachineShell(ctx, sqlcgen.SetMachineShellParams{ShellEnabled: boolToInt(enabled), ID: id})
-		return affectedOne(n, err, "set commands of machine %s", id)
+		if err := affectedOne(n, err, "set commands of machine %s", id); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

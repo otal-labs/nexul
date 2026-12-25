@@ -16,7 +16,7 @@ var updateLiveWrites = flag.Bool("update-live-writes", false, "add a row for eve
 const liveWritesFile = "testdata/live_writes.txt"
 
 // liveGaps is how many writing routes leave another open page old; it only goes down, as each gets its event.
-const liveGaps = 40
+const liveGaps = 29
 
 const liveWritesChoices = "give it `live <topic>...` (the frame the write sends; add an event if it has none) or " +
 	"`silent <why>` (nothing an open page shows changes); the classes are defined at the top of server/cmd/" + liveWritesFile

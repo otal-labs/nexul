@@ -195,7 +195,7 @@ func (s *Service) SetMachineShell(ctx context.Context, machineID string, enabled
 	if err := s.requireMachine(ctx, machineID, permissions.MachinesShell); err != nil {
 		return nil, err
 	}
-	if err := s.machines.SetShell(ctx, machineID, enabled); err != nil {
+	if err := s.machines.SetShell(ctx, machineID, enabled, machineUpdated(machineID)); err != nil {
 		return nil, err
 	}
 	if !enabled {

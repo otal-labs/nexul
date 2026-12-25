@@ -63,7 +63,7 @@ func (s *Service) RevokeEnrollment(ctx context.Context, id string) error {
 	if !s.mayRevoke(ctx, actor.ID, r, c) {
 		return fmt.Errorf("revoke enrollment code %s: %w", id, apperrs.ErrNotFound)
 	}
-	if err := s.repo.RevokeEnrollment(ctx, id); err != nil {
+	if err := s.repo.RevokeEnrollment(ctx, id, enrollmentsChanged(c)...); err != nil {
 		return fmt.Errorf("revoke enrollment code %s: %w", id, err)
 	}
 	return nil

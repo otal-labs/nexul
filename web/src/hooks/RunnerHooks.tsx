@@ -111,6 +111,7 @@ export const runnerFollower: LiveFollower = {
     return refetchRunnerRows(client);
   },
   "runner.disconnected": (_payload: unknown, { client }) => refetchRunnerRows(client),
+  "runner.enrollments_changed": (_payload: unknown, { client }) => refetch(client, getRunnerEnrollmentsKey),
   // A personal runner enrolling spends its computer's code.
   "runner.personal_changed": (_payload: unknown, { client }) => refetch(client, getRunnerEnrollmentsKey),
   ...followEach(["deploy.build_started", "deploy.build_progress", "deploy.build_completed", "deploy.deploy_progress"], followJob),

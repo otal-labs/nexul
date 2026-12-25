@@ -228,7 +228,7 @@ func (s *Service) storeCode(ctx context.Context, code *EnrollmentCode, ttl time.
 	raw, hash := hostcred.MintCode()
 	now := s.now().UTC()
 	code.ID, code.CodeHash, code.CreatedAt, code.ExpiresAt = ids.New(), hash, now, now.Add(ttl)
-	if err := s.repo.CreateEnrollment(ctx, code); err != nil {
+	if err := s.repo.CreateEnrollment(ctx, code, enrollmentsChanged(code)...); err != nil {
 		return "", fmt.Errorf("create enrollment for %s: %w", code.Name, err)
 	}
 	return raw, nil

@@ -14,6 +14,7 @@ const machinesQuery = defineQuery({
   key: getMachinesKey,
   fetch: () => api.get<Machine[]>("/api/machines"),
   refreshes: {
+    "machine.updated": "all",
     "machine.deleted": {
       patch: (client, p) => client.setQueriesData<Machine[]>({ queryKey: [getMachinesKey] }, (rows) => rows?.filter((m) => m.id !== p.machine_id)),
     },
@@ -32,6 +33,7 @@ const machineMetricsQuery = defineQuery({
   key: getMachineMetricsKey,
   fetch: (machineId: string | undefined) => api.get<MachineMetrics>(`/api/machines/${machineId}/metrics`),
   refreshes: {
+    "machine.updated": { key: (p) => p.machine_id },
     "machine.metrics_sampled": { key: (p) => p.machine_id },
     "machine.threshold_crossed": { key: (p) => p.machine_id },
     "machine.threshold_recovered": { key: (p) => p.machine_id },

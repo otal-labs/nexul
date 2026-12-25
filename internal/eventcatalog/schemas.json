@@ -1642,6 +1642,24 @@
       "event_topic"
     ]
   },
+  "automation.host_changed": {
+    "type": "object",
+    "properties": {
+      "host_id": {
+        "type": "string"
+      },
+      "machine": {
+        "type": "string",
+        "description": "The machine the host is filed under, by name; it may be one Nexul has no runner on."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "An automations host was enrolled, or removed, which puts its automations back on the instance's own host.",
+    "required": [
+      "host_id",
+      "machine"
+    ]
+  },
   "botwebhook.created": {
     "type": "object",
     "properties": {
@@ -8475,6 +8493,19 @@
       "started_at"
     ]
   },
+  "machine.updated": {
+    "type": "object",
+    "properties": {
+      "machine_id": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A machine was renamed, given another stack root, or its disk alert or commands from Nexul were switched; read the machine for what it is now.",
+    "required": [
+      "machine_id"
+    ]
+  },
   "mail.dropped": {
     "type": "object",
     "properties": {
@@ -12018,6 +12049,28 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "required": [
       "runner_id"
+    ]
+  },
+  "runner.enrollments_changed": {
+    "type": "object",
+    "properties": {
+      "user_id": {
+        "type": "string",
+        "description": "Who made the code, or whose computer it adds."
+      },
+      "machine": {
+        "type": "string",
+        "description": "The machine the code's runner is to join, by name; empty when it names none."
+      },
+      "computer_id": {
+        "type": "string",
+        "description": "Set when the code adds a person's computer; only that person sees such a code."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A one-time code that enrolls a runner was made or revoked. It never holds the code.",
+    "required": [
+      "user_id"
     ]
   },
   "runner.facts_reported": {

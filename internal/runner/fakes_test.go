@@ -151,7 +151,7 @@ func (f *fakeRunnerRepo) DeleteOwnerEnrollments(_ context.Context, userID string
 	return nil
 }
 
-func (f *fakeRunnerRepo) CreateEnrollment(_ context.Context, e *EnrollmentCode) error {
+func (f *fakeRunnerRepo) CreateEnrollment(_ context.Context, e *EnrollmentCode, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.createErr != nil {
@@ -189,7 +189,7 @@ func (f *fakeRunnerRepo) GetEnrollmentByID(_ context.Context, id string, now tim
 	return nil, apperrs.ErrNotFound
 }
 
-func (f *fakeRunnerRepo) RevokeEnrollment(_ context.Context, id string) error {
+func (f *fakeRunnerRepo) RevokeEnrollment(_ context.Context, id string, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for hash, e := range f.codes {
@@ -453,7 +453,7 @@ func (f *fakeMachineRepo) ListIn(ctx context.Context, ids []string) ([]*Machine,
 	return out, nil
 }
 
-func (f *fakeMachineRepo) Update(_ context.Context, id string, p MachinePatch) error {
+func (f *fakeMachineRepo) Update(_ context.Context, id string, p MachinePatch, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	m, ok := f.machines[id]
@@ -472,7 +472,7 @@ func (f *fakeMachineRepo) Update(_ context.Context, id string, p MachinePatch) e
 	return nil
 }
 
-func (f *fakeMachineRepo) SetShell(_ context.Context, id string, enabled bool) error {
+func (f *fakeMachineRepo) SetShell(_ context.Context, id string, enabled bool, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	m, ok := f.machines[id]

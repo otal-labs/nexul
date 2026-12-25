@@ -175,14 +175,14 @@ type HostCredentialStore interface {
 	GetHostEnrollment(ctx context.Context, codeHash string, now time.Time) (*HostEnrollmentCode, error)
 	// EnrollHost consumes the code, creates the host and stores its credential in one transaction; a code already
 	// used or expired is apperrs.ErrNotFound, a taken name apperrs.ErrConflict.
-	EnrollHost(ctx context.Context, codeHash string, h *Host, credentialHash string, now time.Time) error
+	EnrollHost(ctx context.Context, codeHash string, h *Host, credentialHash string, now time.Time, evts ...eventbus.OutboxEvent) error
 	// GetHostCredential returns the credential with hash, revoked ones included, or apperrs.ErrNotFound.
 	GetHostCredential(ctx context.Context, hash string) (*HostCredential, error)
 	// LiveHostCredential returns the host's unrevoked credential, or apperrs.ErrNotFound.
 	LiveHostCredential(ctx context.Context, hostID string) (*HostCredential, error)
 	// RemoveHost revokes the host's credentials and deletes it, moving its automations back to the instance host;
 	// an unknown id is apperrs.ErrNotFound.
-	RemoveHost(ctx context.Context, id string, at time.Time) error
+	RemoveHost(ctx context.Context, id string, at time.Time, evts ...eventbus.OutboxEvent) error
 }
 
 // InstanceURLReader resolves the configured instance URL the install commands point at.

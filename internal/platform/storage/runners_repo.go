@@ -147,7 +147,7 @@ func (r *RunnersRepo) update(ctx context.Context, id string, lastSeen int64, con
 	})
 }
 
-func (r *RunnersRepo) CreateEnrollment(ctx context.Context, e *runner.EnrollmentCode) error {
+func (r *RunnersRepo) CreateEnrollment(ctx context.Context, e *runner.EnrollmentCode, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		if err := q.PruneRunnerEnrollmentCodes(ctx, e.CreatedAt.Unix()); err != nil {
@@ -160,7 +160,7 @@ func (r *RunnersRepo) CreateEnrollment(ctx context.Context, e *runner.Enrollment
 		if err != nil {
 			return fmt.Errorf("insert runner enrollment code: %w", classifyWriteErr(err))
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -210,10 +210,13 @@ func (r *RunnersRepo) ListEnrollments(ctx context.Context, userID string, now ti
 	return out, nil
 }
 
-func (r *RunnersRepo) RevokeEnrollment(ctx context.Context, id string) error {
+func (r *RunnersRepo) RevokeEnrollment(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteRunnerEnrollmentCodeByID(ctx, id)
-		return affectedOne(n, err, "revoke runner enrollment code %s", id)
+		if err := affectedOne(n, err, "revoke runner enrollment code %s", id); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

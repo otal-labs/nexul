@@ -53,13 +53,13 @@ POST /api/auth/tokens live personal_access_token.minted
 DELETE /api/auth/tokens/{id} live personal_access_token.revoked
 PATCH /api/auth/tokens/{id} gap the person's other tabs keep the old account settings
 POST /api/auth/tokens/{id}/deny-waiting live approval.decided
-POST /api/automation-hosts/enroll gap the automations pages keep the old automation, version, secret or host
-POST /api/automation-hosts/enrollments gap the automations pages keep the old automation, version, secret or host
+POST /api/automation-hosts/enroll live automation.host_changed
+POST /api/automation-hosts/enrollments silent answers with a one-time code, ticket or link and stores nothing a page lists
 POST /api/automation-hosts/self/dry-runs/{id} silent a host's answer to the request that waits for it
 POST /api/automation-hosts/self/logs silent a report from a browser, a host or a service; the pages read it when opened
 POST /api/automation-hosts/self/managers silent a report from a browser, a host or a service; the pages read it when opened
-POST /api/automation-hosts/self/remove gap the automations pages keep the old automation, version, secret or host
-DELETE /api/automation-hosts/{id} gap the automations pages keep the old automation, version, secret or host
+POST /api/automation-hosts/self/remove live automation.host_changed
+DELETE /api/automation-hosts/{id} live automation.host_changed
 DELETE /api/automation-secrets/{name} live automation.changed
 PUT /api/automation-secrets/{name} live automation.changed
 POST /api/automations live automation.changed
@@ -259,10 +259,10 @@ DELETE /api/invitations/{invitationID} live invitation.revoked
 POST /api/invitations/{invitationID}/send silent mails the link; the lists show nothing of it
 POST /api/logs silent a report from a browser, a host or a service; the pages read it when opened
 DELETE /api/machines/{id} live machine.deleted
-PATCH /api/machines/{id} gap the machines page keeps the old name or shell switch
+PATCH /api/machines/{id} live machine.updated
 POST /api/machines/{id}/discover silent a check: it answers whether the values work and saves nothing
 POST /api/machines/{id}/import live service.created
-PUT /api/machines/{id}/shell gap the machines page keeps the old name or shell switch
+PUT /api/machines/{id}/shell live machine.updated
 POST /api/mcp-servers/sign-in live play.mcp_servers_changed
 DELETE /api/mcp-servers/{id} live play.mcp_servers_changed
 PATCH /api/mcp-servers/{id} live play.mcp_servers_changed
@@ -304,10 +304,10 @@ PUT /api/notifications/shipped-digest live notification.shipped_digest_changed
 POST /api/notifications/{id}/read live notification.read_changed
 POST /api/notifications/{id}/unread live notification.read_changed
 POST /api/pairing/commands/{jobID}/cancel silent asks the runner; what it then does arrives as computer.shell_job_changed
-POST /api/pairing/computers gap a computer still being set up is not in the other tabs' list
-POST /api/pairing/computers/enrollments gap a computer still being set up is not in the other tabs' list
+POST /api/pairing/computers silent retired: it answers that it is gone and stores nothing
+POST /api/pairing/computers/enrollments live runner.enrollments_changed
 PUT /api/pairing/computers/order gap the person's other tabs keep the old computer order, defaults or project link
-POST /api/pairing/computers/tunnel gap a computer still being set up is not in the other tabs' list
+POST /api/pairing/computers/tunnel silent retired: it answers that it is gone and stores nothing
 DELETE /api/pairing/computers/{id} live computer.removed
 PATCH /api/pairing/computers/{id} gap the person's other tabs keep the old computer order, defaults or project link
 POST /api/pairing/computers/{id}/commands silent asks the runner; what it then does arrives as computer.shell_job_changed
@@ -414,8 +414,8 @@ PUT /api/repositories/installations/{account}/workspaces/{workspaceID} live repo
 POST /api/repositories/scan silent a check: it answers whether the values work and saves nothing
 POST /api/runners/commands/{jobID}/cancel silent asks the runner; what it then does arrives as runner.shell_job_changed
 POST /api/runners/enroll live runner.personal_changed
-POST /api/runners/enrollments gap the enrollment codes waiting stay old
-DELETE /api/runners/enrollments/{id} gap the enrollment codes waiting stay old
+POST /api/runners/enrollments live runner.enrollments_changed
+DELETE /api/runners/enrollments/{id} live runner.enrollments_changed
 POST /api/runners/self/remove live runner.disconnected runner.personal_changed
 DELETE /api/runners/{id} live runner.disconnected runner.personal_changed
 POST /api/runners/{id}/commands silent asks the runner; what it then does arrives as runner.shell_job_changed
