@@ -93,21 +93,33 @@ type ticketPRStates struct {
 
 // PRState asks no connected host for an event's link, since GitHub's wait behind it. Such a host's queue brings its merge
 // after its opening, and that event links the tickets merged by itself.
-func (s ticketPRStates) PRState(ctx context.Context, owner, repo string, number int) (tickets.PRState, error) {
+func (s ticketPRStates) PRState(ctx context.Context, owner, repo string, number int) (tickets.PRState, string, error) {
 	if identity.Internal(ctx) && repohost.ConnectorOf(owner) == repohost.Connector {
-		return tickets.PRStateOpen, nil
+		return tickets.PRStateOpen, "", nil
 	}
 	pr, err := s.git.GetPR(ctx, owner, repo, number)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if pr.Merged {
-		return tickets.PRStateMerged, nil
+		return tickets.PRStateMerged, pr.HeadSHA, nil
 	}
 	if pr.State == gitprovider.PRStateClosed {
-		return tickets.PRStateClosed, nil
+		return tickets.PRStateClosed, pr.HeadSHA, nil
 	}
-	return tickets.PRStateOpen, nil
+	return tickets.PRStateOpen, pr.HeadSHA, nil
+}
+
+// reviewHeads asks a repository's host where a pull request is, for its review record (ADR 0017).
+type reviewHeads struct{ git gitprovider.GitProvider }
+
+func (h reviewHeads) Head(ctx context.Context, repo string, number int) (string, error) {
+	owner, name, _ := strings.Cut(repo, "/")
+	pr, err := h.git.GetPR(ctx, owner, name, number)
+	if err != nil {
+		return "", err
+	}
+	return pr.HeadSHA, nil
 }
 
 // ticketPRHost reads and comments on a ticket's pull request through Nexul's own git connection (ADR 0220).

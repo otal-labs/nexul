@@ -188,3 +188,63 @@ func TestService_SetHeadChecks_AnnouncesAHeadThatHasNoChecksYet(t *testing.T) {
 	require.NoError(t, svc.SetHeadChecks(t.Context(), on, 7, "b", time.Now(), nil))
 	assert.Len(t, repo.outbox, 2, "the same answer again announces nothing")
 }
+
+// headsAt answers every pull request with one commit, or fails.
+type headsAt struct {
+	sha string
+	err error
+}
+
+func (h headsAt) Head(context.Context, string, int) (string, error) { return h.sha, h.err }
+
+// GitHub tells of a commit's run when it ends, which may be after the push that left it behind, and may tell of the new
+// head's first run before the push itself.
+func TestService_ApplyCheckRun_OnAnotherCommitThanTheHead_AsksTheHostWhichIsNow(t *testing.T) {
+	for name, tc := range map[string]struct {
+		host    headsAt
+		head    string
+		refused bool
+	}{
+		"a run of a commit pushed over changes nothing":  {host: headsAt{sha: "b"}, head: "b"},
+		"a run of the newest commit moves the head":      {host: headsAt{sha: "c"}, head: "c"},
+		"a host that is down is asked again":             {host: headsAt{err: errors.New("502")}, head: "b", refused: true},
+		"a host that shows nothing leaves it to the run": {host: headsAt{err: apperrs.ErrNotFound}, head: "c"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := newFakeRepo()
+			svc := newTestService(repo)
+			svc.SetHeads(tc.host)
+			require.NoError(t, svc.ApplyPRPushed(t.Context(), "acme/app", 7, HeadMove{SHA: "b", Before: "a", At: time.Unix(10, 0)}))
+			got, err := svc.ApplyCheckRun(t.Context(), "acme/app", 7, run(9, "build", "c", "completed", "success"))
+			assert.Equal(t, tc.refused, err != nil)
+			assert.Equal(t, tc.head, repo.heads[got.ID])
+			assert.Equal(t, tc.head == "c", got.Checks == ChecksPassing)
+		})
+	}
+}
+
+// A check run moves the head and says no time, so a push from before it that is told again looks newer than what is kept.
+func TestService_ApplyPRPushed_FromAnotherCommitThanTheHead_AsksTheHostWhichIsNow(t *testing.T) {
+	for name, tc := range map[string]struct {
+		host headsAt
+		head string
+	}{
+		"told again after the head moved on": {headsAt{sha: "h3"}, "h3"},
+		"a newer push still missing":         {headsAt{sha: "h4"}, "h4"},
+		"the push is the newest":             {headsAt{sha: "h2"}, "h2"},
+		"a host that has not caught up":      {headsAt{sha: "h1"}, "h2"},
+		"a host that does not answer":        {headsAt{err: errors.New("502")}, "h2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := newFakeRepo()
+			svc := newTestService(repo)
+			require.NoError(t, svc.ApplyPRPushed(t.Context(), "acme/app", 7, HeadMove{SHA: "h1", Before: "h0", At: time.Unix(10, 0)}))
+			got, err := svc.ApplyCheckRun(t.Context(), "acme/app", 7, run(9, "build", "h3", "completed", "failure"))
+			require.NoError(t, err)
+			svc.SetHeads(tc.host)
+			require.NoError(t, svc.ApplyPRPushed(t.Context(), "acme/app", 7, HeadMove{SHA: "h2", Before: "h1", At: time.Unix(20, 0)}))
+			assert.Equal(t, tc.head, repo.heads[got.ID])
+			assert.Equal(t, tc.head == "h3", checkState(repo.reviews[got.ID].CheckRuns) == ChecksFailing, "the failure stays with its commit alone")
+		})
+	}
+}

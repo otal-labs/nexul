@@ -29,8 +29,8 @@ type ticketHistoryFixture struct {
 // project's, so linking one is allowed.
 type mergedPRs struct{}
 
-func (mergedPRs) PRState(context.Context, string, string, int) (tickets.PRState, error) {
-	return tickets.PRStateMerged, nil
+func (mergedPRs) PRState(context.Context, string, string, int) (tickets.PRState, string, error) {
+	return tickets.PRStateMerged, "", nil
 }
 
 func (mergedPRs) HasRepo(context.Context, string, string, string) (bool, error) { return true, nil }

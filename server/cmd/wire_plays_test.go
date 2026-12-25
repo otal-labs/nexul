@@ -292,7 +292,7 @@ func TestIntegration_PlaysPullRequests_ReadsLinksHeadAndState(t *testing.T) {
 	assert.Empty(t, none, "a repository without its owner names nothing")
 
 	require.NoError(t, s.CodeReviews.Create(ctx, &codereview.CodeReview{ID: "rev-7", Repo: "acme/app", PRNumber: 7, Status: codereview.StatusPending, CreatedAt: now}))
-	require.NoError(t, s.CodeReviews.SetChecks(ctx, "rev-7", []codereview.CheckRun{
+	require.NoError(t, s.CodeReviews.SetChecks(ctx, "rev-7", "", "aaa", []codereview.CheckRun{
 		{ID: 2, Name: "lint", HeadSHA: "aaa", Status: "completed", Conclusion: "failure", URL: "https://example.com/runs/2"},
 	}))
 	linked, err := prs.TicketsOnPR(ctx, "acme/app", 7)

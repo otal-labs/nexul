@@ -11,6 +11,8 @@ import (
 const (
 	// TopicPROpened is published when a pull request is opened, or opened again after it was closed.
 	TopicPROpened = "git.pr_opened"
+	// TopicPRSynchronized is published when a push, forced or not, moves an open pull request's head; a draft's too.
+	TopicPRSynchronized = "git.pr_synchronized"
 	// TopicPRReviewSubmitted is published when a review is submitted (approved/changes_requested/commented/dismissed).
 	TopicPRReviewSubmitted = "git.pr_review_submitted"
 	// TopicPRMerged is published when a pull request is merged.
@@ -36,6 +38,7 @@ func Topics() []eventbus.Topic {
 	return []eventbus.Topic{
 		{Name: TopicProviderEvent, Payload: ProviderEvent{}},
 		{Name: TopicPROpened, Payload: PREvent{}},
+		{Name: TopicPRSynchronized, Payload: PRSynchronizedEvent{}},
 		{Name: TopicPRReviewSubmitted, Payload: ReviewSubmittedEvent{}},
 		{Name: TopicPRMerged, Payload: PREvent{}},
 		{Name: TopicPRClosed, Payload: PREvent{}},
@@ -72,6 +75,15 @@ type PREvent struct {
 	Owner string `json:"owner"`
 	Repo  string `json:"repo"`
 	PR    PR     `json:"pr"`
+}
+
+// PRSynchronizedEvent is the git.pr_synchronized payload: PR's head_sha is the commit the push left it at.
+type PRSynchronizedEvent struct {
+	Owner string `json:"owner"`
+	Repo  string `json:"repo"`
+	PR    PR     `json:"pr"`
+	// Before is the head the push moved it from.
+	Before string `json:"before,omitempty" jsonschema:"The head before the push; absent when the host does not say."`
 }
 
 // ReviewSubmittedEvent is the git.pr_review_submitted payload: one review outcome (State: approved/etc).

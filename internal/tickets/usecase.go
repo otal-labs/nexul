@@ -88,9 +88,10 @@ type LiveSessions interface {
 // SetLiveSessions wires the editing rooms a body write must win over; without it a write touches only the ticket.
 func (s *Service) SetLiveSessions(live LiveSessions) { s.live = live }
 
-// PRStates reads a pull request's state from its git host, so a link made after the merge records it merged (ADR 0017).
+// PRStates reads a pull request's state and head commit from its git host, so a link made after the merge records it merged,
+// and one made after a push the commit pushed (ADR 0017). An empty head is one the host was not asked for.
 type PRStates interface {
-	PRState(ctx context.Context, owner, repo string, number int) (PRState, error)
+	PRState(ctx context.Context, owner, repo string, number int) (state PRState, head string, err error)
 }
 
 // SetPRStates wires the git host lookup; without it every new link starts open and waits for its webhook.
@@ -1564,7 +1565,8 @@ func (s *Service) LinkPR(ctx context.Context, id string, ref PRRef) error {
 		return fmt.Errorf("link pr to ticket %s: %w", id, err)
 	}
 	ref.Title = limits.CutName(ref.Title)
-	state := s.currentPRState(ctx, ref)
+	state, head := s.currentPRState(ctx, ref)
+	ref.SHA = cmp.Or(head, ref.SHA)
 	if err := s.repo.LinkPR(ctx, t.ID, ref, state); err != nil {
 		return fmt.Errorf("link pr to ticket %s: %w", id, err)
 	}
@@ -1578,16 +1580,16 @@ func (s *Service) LinkPR(ctx context.Context, id string, ref PRRef) error {
 }
 
 // currentPRState falls back to open, since the merge webhook still finishes a ticket whose link exists by then.
-func (s *Service) currentPRState(ctx context.Context, ref PRRef) PRState {
+func (s *Service) currentPRState(ctx context.Context, ref PRRef) (PRState, string) {
 	if s.prStates == nil {
-		return PRStateOpen
+		return PRStateOpen, ""
 	}
-	state, err := s.prStates.PRState(ctx, ref.Owner, ref.Repo, ref.Number)
+	state, head, err := s.prStates.PRState(ctx, ref.Owner, ref.Repo, ref.Number)
 	if err != nil {
 		logging.FromCtx(ctx).Warn("read pull request state for a new link", "owner", ref.Owner, "repo", ref.Repo, "number", ref.Number, "error", err)
-		return PRStateOpen
+		return PRStateOpen, ""
 	}
-	return state
+	return state, head
 }
 
 // LinkBranch allows a branch to link to multiple tickets; a duplicate link is a no-op.

@@ -55,7 +55,8 @@ func (s *Service) HandlePROpened(ctx context.Context, ev eventbus.Event) error {
 	for _, id := range ids {
 		if slices.ContainsFunc(links[id], closed) {
 			// Asked of the host, since this event may arrive after the close it came before.
-			return s.setPRState(ctx, ref, s.currentPRState(ctx, ref))
+			state, _ := s.currentPRState(ctx, ref)
+			return s.setPRState(ctx, ref, state)
 		}
 	}
 	return nil

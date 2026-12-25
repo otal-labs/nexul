@@ -145,7 +145,7 @@ func (h repoWebhooks) remove(ctx context.Context, owner, name string) error {
 	return nil
 }
 
-// catchUp publishes the merge or close of every PR a ticket still links as open, for deliveries no webhook was there to receive.
+// catchUp publishes the merge, close or head of every PR a ticket still links as open, for deliveries no webhook was there to receive.
 func (h repoWebhooks) catchUp(ctx context.Context, owner, name string) error {
 	numbers, err := h.openPRs(ctx, owner, name)
 	if err != nil {
@@ -158,14 +158,15 @@ func (h repoWebhooks) catchUp(ctx context.Context, owner, name string) error {
 			errs = append(errs, err)
 			continue
 		}
+		pr.LinkedTicketIDs = []string{}
+		topic, ev := gitprovider.TopicPRClosed, any(gitprovider.PREvent{Owner: owner, Repo: name, PR: *pr})
 		if pr.State != gitprovider.PRStateClosed {
-			continue
+			topic, ev = gitprovider.TopicPRSynchronized, gitprovider.PRSynchronizedEvent{Owner: owner, Repo: name, PR: *pr}
 		}
-		topic := gitprovider.TopicPRClosed
 		if pr.Merged {
 			topic = gitprovider.TopicPRMerged
 		}
-		if err := h.bus.Publish(ctx, topic, gitprovider.PREvent{Owner: owner, Repo: name, PR: *pr}); err != nil {
+		if err := h.bus.Publish(ctx, topic, ev); err != nil {
 			errs = append(errs, err)
 		}
 	}

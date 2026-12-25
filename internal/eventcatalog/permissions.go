@@ -82,7 +82,7 @@ var permissionTopics = map[permissions.Action][]string{
 	},
 	permissions.ReposRead: {
 		"git.branch_deleted", "git.check_run", "git.issue", "git.issue_comment", "git.pr_closed", "git.pr_comment", "git.pr_merged", "git.pr_opened",
-		"git.pr_review_submitted", "git.provider_event", "git.push",
+		"git.pr_review_submitted", "git.pr_synchronized", "git.provider_event", "git.push",
 	},
 	permissions.ReviewsRead:          {"review.checks_changed", "review.status_changed"},
 	permissions.RepositoriesRead:     {"git_host.changed", "repository.installation.assigned", "repository.installation.unassigned", "secret_scan.changed"},

@@ -14,8 +14,8 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/ids"
 )
 
-// PullRequest is a pull request as a pull request moment reads it now; HeadSHA is the commit its newest checks ran on,
-// "" before any ran, and Checks are that commit's.
+// PullRequest is a pull request as a pull request moment reads it now; HeadSHA is the commit it is at, "" when
+// that is not known, and Checks are that commit's.
 type PullRequest struct {
 	Open    bool
 	HeadSHA string

@@ -27,6 +27,23 @@ func (q *Queries) AskedCodeReviewChecks(ctx context.Context, arg AskedCodeReview
 	return result.RowsAffected()
 }
 
+const codeReviewHead = `-- name: CodeReviewHead :one
+SELECT CAST(COALESCE(
+    (SELECT c.head_sha FROM code_review_checks c WHERE c.review_id = r.id ORDER BY c.run_id DESC LIMIT 1),
+    (SELECT l.pr_sha FROM ticket_pr_links l
+     WHERE l.pr_owner = substr(r.repo, 1, instr(r.repo, '/') - 1) AND l.pr_repo = substr(r.repo, instr(r.repo, '/') + 1) AND l.pr_number = r.pr_number
+     ORDER BY l.linked_at DESC, l.ticket_id LIMIT 1), '') AS TEXT) AS head
+FROM code_reviews r WHERE r.id = ?
+`
+
+// The commit a pull request is at: its check runs', else the one its newest ticket link holds.
+func (q *Queries) CodeReviewHead(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRowContext(ctx, codeReviewHead, id)
+	var head string
+	err := row.Scan(&head)
+	return head, err
+}
+
 const createCodeReview = `-- name: CreateCodeReview :exec
 INSERT INTO code_reviews (id, pr_number, repo, status, reviewer, created_at) VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT(repo, pr_number) DO NOTHING
@@ -285,6 +302,22 @@ func (q *Queries) ListCodeReviewsByTickets(ctx context.Context, ticketIds []stri
 		return nil, err
 	}
 	return items, nil
+}
+
+const moveLinkedPullRequestHead = `-- name: MoveLinkedPullRequestHead :exec
+UPDATE ticket_pr_links SET pr_sha = ?1
+WHERE pr_sha <> ?1 AND (pr_owner, pr_repo, pr_number) =
+    (SELECT substr(r.repo, 1, instr(r.repo, '/') - 1), substr(r.repo, instr(r.repo, '/') + 1), r.pr_number FROM code_reviews r WHERE r.id = ?2)
+`
+
+type MoveLinkedPullRequestHeadParams struct {
+	Sha      string
+	ReviewID string
+}
+
+func (q *Queries) MoveLinkedPullRequestHead(ctx context.Context, arg MoveLinkedPullRequestHeadParams) error {
+	_, err := q.db.ExecContext(ctx, moveLinkedPullRequestHead, arg.Sha, arg.ReviewID)
+	return err
 }
 
 const updateCodeReviewStatus = `-- name: UpdateCodeReviewStatus :execrows

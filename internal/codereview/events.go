@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -13,7 +14,8 @@ import (
 const (
 	// TopicStatusChanged is published on every review status change.
 	TopicStatusChanged = "review.status_changed"
-	// TopicChecksChanged is published when a pull request's checks move between none, pending, passing and failing.
+	// TopicChecksChanged is published when a pull request's checks move between none, pending, passing and failing, or its
+	// head moves.
 	TopicChecksChanged = "review.checks_changed"
 )
 
@@ -48,10 +50,14 @@ type prEvent struct {
 	Owner string `json:"owner"`
 	Repo  string `json:"repo"`
 	PR    prRef  `json:"pr"`
+	// Before is on git.pr_synchronized alone.
+	Before string `json:"before"`
 }
 
 type prRef struct {
-	Number int `json:"number"`
+	Number    int       `json:"number"`
+	HeadSHA   string    `json:"head_sha"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // reviewSubmittedEvent mirrors the git.pr_review_submitted payload published by the gitprovider domain.
@@ -67,9 +73,31 @@ type reviewSubmittedRef struct {
 	Reviewer string `json:"reviewer"`
 }
 
+// head is the commit the event says its pull request is at. A connected git host's heads are kept by SetHeadChecks, as it is
+// asked for them, so an event of one names none.
+func (e prEvent) head() HeadMove {
+	if repohost.ConnectorOf(e.Owner) == repohost.Connector {
+		return HeadMove{}
+	}
+	return HeadMove{SHA: e.PR.HeadSHA, Before: e.Before, At: e.PR.UpdatedAt}
+}
+
 // HandlePROpened is registered on git.pr_opened.
 func HandlePROpened(ctx context.Context, svc *Service, ev eventbus.Event) error {
-	return onPR(ctx, ev, svc.ApplyPROpened)
+	return onPR(ctx, ev, func(ctx context.Context, repo string, e prEvent) error {
+		_, err := svc.ApplyPROpened(ctx, repo, e.PR.Number, e.head())
+		return err
+	})
+}
+
+// HandlePRSynchronized is registered on git.pr_synchronized.
+func HandlePRSynchronized(ctx context.Context, svc *Service, ev eventbus.Event) error {
+	return onPR(ctx, ev, func(ctx context.Context, repo string, e prEvent) error {
+		if e.head().SHA == "" {
+			return nil
+		}
+		return svc.ApplyPRPushed(ctx, repo, e.PR.Number, e.head())
+	})
 }
 
 // HandlePRReviewSubmitted is registered on git.pr_review_submitted.
@@ -118,21 +146,27 @@ func HandleCheckRun(ctx context.Context, svc *Service, ev eventbus.Event) error 
 
 // HandlePRMerged is registered on git.pr_merged.
 func HandlePRMerged(ctx context.Context, svc *Service, ev eventbus.Event) error {
-	return onPR(ctx, ev, svc.ApplyPRMerged)
+	return onPR(ctx, ev, func(ctx context.Context, repo string, e prEvent) error {
+		_, err := svc.ApplyPRMerged(ctx, repo, e.PR.Number)
+		return err
+	})
 }
 
 // HandlePRClosed is registered on git.pr_closed.
 func HandlePRClosed(ctx context.Context, svc *Service, ev eventbus.Event) error {
-	return onPR(ctx, ev, svc.ApplyPRClosed)
+	return onPR(ctx, ev, func(ctx context.Context, repo string, e prEvent) error {
+		_, err := svc.ApplyPRClosed(ctx, repo, e.PR.Number)
+		return err
+	})
 }
 
 // onPR hands apply the pull request a git event names; what apply could not write is tried again.
-func onPR(ctx context.Context, ev eventbus.Event, apply func(ctx context.Context, repo string, number int) (*CodeReview, error)) error {
+func onPR(ctx context.Context, ev eventbus.Event, apply func(ctx context.Context, repo string, e prEvent) error) error {
 	e, err := unmarshalPREvent(ev)
 	if err != nil {
 		return err
 	}
-	if _, err := apply(ctx, e.Owner+"/"+e.Repo, e.PR.Number); err != nil {
+	if err := apply(ctx, e.Owner+"/"+e.Repo, e); err != nil {
 		return apperrs.Retryable(err)
 	}
 	return nil

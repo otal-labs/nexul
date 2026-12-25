@@ -434,7 +434,7 @@ func TestGitHosts_AStalledHostHoldsUpNoOther(t *testing.T) {
 	require.Eventually(t, func() bool { return queued(t, f) == 1 }, 20*time.Second, 5*time.Millisecond, "the stalled host's own waits")
 
 	asked := calls(stalled)
-	state, err := ticketPRStates{git: f.svc.gitRouter}.PRState(t.Context(), "acme@"+stalled.key(), "widgets", 7)
+	state, _, err := ticketPRStates{git: f.svc.gitRouter}.PRState(t.Context(), "acme@"+stalled.key(), "widgets", 7)
 	require.NoError(t, err)
 	assert.Equal(t, tickets.PRStateOpen, state)
 	assert.Equal(t, asked, calls(stalled), "linking a pull request from its event, which GitHub's wait behind, asks no host")

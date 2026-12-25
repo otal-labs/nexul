@@ -634,7 +634,10 @@ func (a playsPullRequests) PullRequest(ctx context.Context, repo string, number 
 		pr.HeadSHA = c.HeadSHA
 		pr.Checks = append(pr.Checks, plays.PullRequestCheck{Name: c.Name, Conclusion: c.Conclusion, URL: c.URL})
 	}
-	return pr, nil
+	if pr.HeadSHA == "" {
+		pr.HeadSHA, err = a.store.CodeReviews.Head(ctx, r.ID)
+	}
+	return pr, err
 }
 
 // playsStackReader reads a stack run's stack through the deploy use-cases, as the run's person and with their access.

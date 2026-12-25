@@ -171,6 +171,7 @@ var automationRules = map[string]automationRule{
 	"git.pr_opened":                   repoEvent,
 	"git.pr_merged":                   repoEvent,
 	"git.pr_closed":                   repoEvent,
+	"git.pr_synchronized":             repoEvent,
 	"git.pr_comment":                  repoEvent,
 	"git.pr_review_submitted":         repoEvent,
 	"git.push":                        repoEvent,

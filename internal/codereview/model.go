@@ -50,6 +50,22 @@ type CheckRun struct {
 	URL        string `json:"html_url,omitempty"`
 }
 
+// HeadMove is a push to a pull request as its host tells it: the commit it is at now, the one before when that is known, and
+// the host's time of it.
+type HeadMove struct {
+	SHA, Before string
+	At          time.Time
+}
+
+// After reports whether m comes after what is kept: known, the head of kept. Deliveries arrive in any order and more than
+// once, and a host's times are whole seconds, so one of the same second counts only when it goes on from known.
+func (m HeadMove) After(kept time.Time, known string) bool {
+	if m.At.IsZero() || m.At.UnixMilli() == kept.UnixMilli() {
+		return m.Before != "" && m.Before == known
+	}
+	return m.At.After(kept)
+}
+
 // Passed reports whether a completed run's conclusion lets the pull request through, as GitHub's merge box reads it.
 func (c CheckRun) Passed() bool {
 	return c.Conclusion == "success" || c.Conclusion == "neutral" || c.Conclusion == "skipped"

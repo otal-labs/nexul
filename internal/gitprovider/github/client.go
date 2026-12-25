@@ -653,6 +653,7 @@ func toPR(p *githubapi.PullRequest) *gitprovider.PR {
 		BaseBranch: p.GetBase().GetRef(),
 		Author:     p.GetUser().GetLogin(),
 		Fork:       gitprovider.FromFork(p),
+		UpdatedAt:  p.GetUpdatedAt().Time,
 	}
 	// A fork's branch lives in another repository, so it is no branch of this one.
 	if !pr.Fork {

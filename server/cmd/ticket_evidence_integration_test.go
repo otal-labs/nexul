@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 	"github.com/otal-labs/nexul/internal/codereview"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/dns"
+	"github.com/otal-labs/nexul/internal/gitprovider"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -32,10 +35,10 @@ func deliverEvidence(t *testing.T, f permFixture) []tickets.EvidenceChangedEvent
 	handlers := map[string]eventbus.Handler{
 		tickets.TopicTestPassed: f.svc.ticketsSvc.HandleTestResult, tickets.TopicTestFailed: f.svc.ticketsSvc.HandleTestResult,
 		chat.TopicMessageCreated: f.svc.ticketsSvc.HandleNotePosted, codereview.TopicChecksChanged: f.svc.ticketsSvc.HandleChecksChanged,
-		chat.TopicMessageDeleted: f.svc.ticketsSvc.HandleMessageDeleted,
+		chat.TopicMessageDeleted: f.svc.ticketsSvc.HandleMessageDeleted, gitprovider.TopicPRSynchronized: handledBy(f.svc.reviewSvc, codereview.HandlePRSynchronized),
 	}
 	var changed []tickets.EvidenceChangedEvent
-	for range 2 {
+	for range 3 {
 		entries, err := f.store.Outbox.Unpublished(ctx, 500)
 		require.NoError(t, err)
 		for _, e := range entries {
@@ -160,6 +163,73 @@ func TestIntegration_TicketEvidence_GoesGreenOnTheHeadAndStaleWhenItMoves(t *tes
 	require.NoError(t, err)
 	assert.Nil(t, e.Note, "a deleted note is no evidence")
 	assert.Empty(t, e.Checks)
+}
+
+// staticHead is a host that names one commit for every pull request.
+type staticHead string
+
+func (h staticHead) Head(context.Context, string, int) (string, error) { return string(h), nil }
+
+// TestIntegration_APushMakesAPullRequestsEvidenceOldAtOnce takes GitHub's own deliveries of pushes to a ticket's pull
+// request in the orders they can arrive in: only one that comes after what is known moves the head, whether or not a check
+// ever runs on it.
+func TestIntegration_APushMakesAPullRequestsEvidenceOldAtOnce(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	ctx := t.Context()
+	owner := access.WithMemo(identity.WithActor(ctx, identity.Actor{ID: uOwner}), f.svc.accessSvc.NewMemo())
+	id := f.ticket.ID
+	_, err := f.svc.reviewSvc.ApplyCheckRun(ctx, "acme/app", 7, checkRun(1, "a", "completed", "success"))
+	require.NoError(t, err)
+	_, err = f.svc.reviewSvc.ApplyReviewSubmitted(ctx, "acme/app", 7, "approved", "bob")
+	require.NoError(t, err)
+	_, err = f.svc.ticketsSvc.TestPass(owner, id, tickets.TestReport{Screenshots: []string{screenshotOn(t, f, id)}, Checked: []string{"Sign in works"}}, true)
+	require.NoError(t, err)
+	deliverEvidence(t, f)
+
+	hook := gitprovider.NewWebhookHandler("shhh", f.store.Outbox)
+	f.svc.reviewSvc.SetHeads(staticHead("e"))
+	moved := func(head string) []tickets.EvidenceChangedEvent {
+		return []tickets.EvidenceChangedEvent{{TicketID: id, ProjectID: "project-general", Cause: "checks", HeadSHA: head}}
+	}
+	for i, step := range []struct {
+		name, before, after string
+		second              int
+		draft               bool
+		want                string
+		heard               []tickets.EvidenceChangedEvent
+	}{
+		{"a push", "a", "b", 10, false, "b", moved("b")},
+		{"the same delivery sent again by hand", "a", "b", 10, false, "b", nil},
+		{"one from before it, late", "0", "a", 9, false, "b", nil},
+		{"a second push in the same second", "b", "c", 10, false, "c", moved("c")},
+		{"the first of that second, late", "a", "b", 10, false, "c", nil},
+		{"a forced push back to the first commit, on a draft", "c", "a", 20, true, "a", moved("a")},
+		{"a push on", "a", "e", 30, false, "e", moved("e")},
+	} {
+		rec := httptest.NewRecorder()
+		hook.ServeHTTP(rec, signedDelivery(t, "shhh", "pull_request", fmt.Sprintf("push-%d", i), map[string]any{
+			"action": "synchronize", "before": step.before, "after": step.after,
+			"pull_request": map[string]any{
+				"number": 7, "title": "Fix login", "state": "open", "draft": step.draft, "updated_at": time.Unix(int64(step.second), 0).UTC(),
+				"head": map[string]any{"ref": "fix-login", "sha": step.after}, "base": map[string]any{"ref": "main"},
+			},
+			"repository": map[string]any{"name": "app", "owner": map[string]any{"login": "acme"}},
+		}))
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, step.heard, deliverEvidence(t, f), "open pages after %s", step.name)
+		e, err := f.svc.ticketsSvc.Evidence(owner, id)
+		require.NoError(t, err)
+		assert.Equal(t, []tickets.PRCheck{{Owner: "acme", Repo: "app", Number: 7, State: "none", HeadSHA: step.want}}, e.Checks, step.name)
+		assert.Equal(t, step.want != "a", e.Test.Stale, "the test passed on a, and %s left the pull request at %s", step.name, step.want)
+	}
+
+	_, err = f.svc.reviewSvc.ApplyCheckRun(ctx, "acme/app", 7, checkRun(2, "a", "completed", "success"))
+	require.NoError(t, err)
+	assert.Empty(t, deliverEvidence(t, f), "a check of the tested commit that ends after the push does not bring it back")
+	reviews, err := f.store.CodeReviews.ListByPR(ctx, "acme/app", 7)
+	require.NoError(t, err)
+	assert.Equal(t, codereview.StatusApproved, reviews[0].Status, "a push withdraws no review")
 }
 
 // TestIntegration_TicketTestHistory_ListsEveryResultAndAnnouncesEachRegressionOnce fails, passes, then fails one ticket

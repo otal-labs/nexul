@@ -165,7 +165,7 @@ var scopeRules = map[string]scopeRule{
 	"deploy.updated": deployScope, "deploy.build_started": deployScope, "deploy.build_progress": deployScope,
 	"deploy.build_completed": deployScope, "deploy.deploy_progress": deployScope, "deploy.log": deployScope,
 
-	"git.pr_opened": pullRequestScope, "git.pr_merged": pullRequestScope, "git.pr_closed": pullRequestScope,
+	"git.pr_opened": pullRequestScope, "git.pr_merged": pullRequestScope, "git.pr_closed": pullRequestScope, "git.pr_synchronized": pullRequestScope,
 	"git.pr_review_submitted": repoScope, "git.pr_comment": pullRequestScope, "git.push": repoScope,
 	"git.branch_deleted": repoScope, "git.issue": repoScope, "git.issue_comment": repoScope,
 	"git.check_run": repoScope, "git.provider_event": providerEventScope, "review.status_changed": reviewScope,

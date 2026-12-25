@@ -1,6 +1,7 @@
 package gitea
 
 import (
+	"cmp"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,6 +18,8 @@ const headSHA = "a453a39e37f84e4038a567afa6886e0d16c0cba8"
 // pull1 is acme/widgets with pull request 1 at head, and what its commits' checks are.
 type pull1 struct {
 	head string
+	// from is the repository id the head lives in when it is a fork, 0 for none.
+	from int
 	// permission is what everybody holds on the repository.
 	permission string
 	statuses   map[string][]map[string]any
@@ -45,7 +48,7 @@ func (p *pull1) host(t *testing.T) *Client {
 		}))(w, r)
 	})
 	mux.HandleFunc(repo+"/pulls/1", func(w http.ResponseWriter, r *http.Request) {
-		answer(http.StatusOK, map[string]any{"number": 1, "state": "open", "head": side(p.head, 1), "base": side("b", 1)})(w, r)
+		answer(http.StatusOK, map[string]any{"number": 1, "state": "open", "head": side(p.head, cmp.Or(p.from, 1)), "base": side("b", 1)})(w, r)
 	})
 	mux.HandleFunc(repo+"/pulls", func(w http.ResponseWriter, r *http.Request) {
 		answer(http.StatusOK, page(r, []map[string]any{
@@ -140,13 +143,19 @@ func TestTranslator_ChecksAreThoseOfTheHeadWhateverTheirIDs(t *testing.T) {
 }
 
 func TestTranslator_APushLeavesNoCheckOfTheCommitBefore(t *testing.T) {
-	p := &pull1{head: "aaa", statuses: map[string][]map[string]any{"aaa": {status(1, "ci", "success")}}}
-	h := newReceiver(t, p.host(t), widgets)
-	h.take(widgets, "status", statusOf("aaa"))
-	require.Len(t, h.kept(), 1)
-	p.head = "bbb"
-	h.take(widgets, "pull_request", []byte(strings.Replace(string(payload(t, "pull_opened")), `"action": "opened"`, `"action": "synchronized"`, 1)))
-	assert.Empty(t, h.kept(), "the new head has no check yet, so the old pass is not its")
+	for name, from := range map[string]int{"a branch of the repository": 1, "a fork's": 9} {
+		t.Run(name, func(t *testing.T) {
+			p := &pull1{head: "aaa", statuses: map[string][]map[string]any{"aaa": {status(1, "ci", "success")}, "bbb": nil}}
+			h := newReceiver(t, p.host(t), widgets)
+			h.take(widgets, "status", statusOf("aaa"))
+			require.Len(t, h.kept(), 1)
+			p.head, p.from = "bbb", from
+			h.take(widgets, "pull_request", []byte(strings.Replace(string(payload(t, "pull_opened")), `"action": "opened"`, `"action": "synchronized"`, 1)))
+			assert.Empty(t, h.kept(), "the new head has no check yet, so the old pass is not its")
+			pushed := sent[gitprovider.PRSynchronizedEvent](t, h.rec, gitprovider.TopicPRSynchronized)
+			assert.Equal(t, []any{1, "bbb"}, []any{pushed.PR.Number, pushed.PR.HeadSHA}, "the head is the one its host names, not the delivery's")
+		})
+	}
 }
 
 func TestTranslator_EveryCheckOfACommitIsReadHoweverMany(t *testing.T) {

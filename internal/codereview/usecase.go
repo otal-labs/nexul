@@ -11,15 +11,25 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
 // Service records are created and mutated only by git provider events; HTTP/MCP adapters are read-only (ADR 0034).
 type Service struct {
-	repo Repo
-	gate Gate
-	now  func() time.Time
+	repo  Repo
+	gate  Gate
+	heads HeadReader
+	now   func() time.Time
 }
+
+// HeadReader asks a repository's host for the commit a pull request is at now.
+type HeadReader interface {
+	Head(ctx context.Context, repo string, number int) (string, error)
+}
+
+// SetHeads wires the host; without it a check run on another commit than the known head counts by its run id alone.
+func (s *Service) SetHeads(h HeadReader) { s.heads = h }
 
 // Gate is the permission check a review record's reads pass: a record is read where its repository lives, its
 // project's workspace, and a ticket's records only by someone who may read the ticket (ADR 0087).
@@ -123,11 +133,84 @@ func (s *Service) ApplyCheckRun(ctx context.Context, repo string, number int, ru
 	if slices.Equal(runs, review.CheckRuns) {
 		return withChecks(review), nil
 	}
-	if err := s.repo.SetChecks(ctx, review.ID, runs, checksChanged(review, run.HeadSHA, runs)...); err != nil {
+	head, err := s.repo.Head(ctx, review.ID)
+	if err != nil {
+		return nil, fmt.Errorf("head of review %s: %w", review.ID, err)
+	}
+	if head != "" && run.HeadSHA != head {
+		past, err := s.movedPast(ctx, repo, number, run.HeadSHA)
+		if err != nil || past {
+			return withChecks(review), err
+		}
+	}
+	if err := s.repo.SetChecks(ctx, review.ID, head, run.HeadSHA, runs, checksChanged(review, head, run.HeadSHA, runs)...); err != nil {
 		return nil, fmt.Errorf("set checks of review %s: %w", review.ID, err)
 	}
 	review.CheckRuns = runs
 	return withChecks(review), nil
+}
+
+// movedPast reports whether the pull request is no longer at sha: a run of a commit that was pushed over may end after the
+// push, and one of a new head may arrive before the push is told, so its host is asked. A host Nexul may not read says no.
+func (s *Service) movedPast(ctx context.Context, repo string, number int, sha string) (bool, error) {
+	if s.heads == nil {
+		return false, nil
+	}
+	now, err := s.heads.Head(ctx, repo, number)
+	if isNotFound(err) || errors.Is(err, apperrs.ErrForbidden) || errors.Is(err, apperrs.ErrUnauthorized) || errors.Is(err, apperrs.ErrInvalid) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read the head of %s#%d: %w", repo, number, err)
+	}
+	return now != sha, nil
+}
+
+// ApplyPRPushed is the git.pr_synchronized consumer: the head moves at once, so the checks, tests and notes of the commit
+// before read as old before any check runs on the new one. The review status stays, as on GitHub.
+func (s *Service) ApplyPRPushed(ctx context.Context, repo string, number int, m HeadMove) error {
+	if strings.TrimSpace(repo) == "" || number < 1 || m.SHA == "" {
+		return fmt.Errorf("%w: a push needs a repository, a pull request number and a commit", apperrs.ErrInvalid)
+	}
+	review, err := s.recordOf(ctx, repo, number)
+	if err != nil {
+		return err
+	}
+	return s.moveHead(ctx, review, m)
+}
+
+func (s *Service) moveHead(ctx context.Context, review *CodeReview, m HeadMove) error {
+	head, err := s.repo.Head(ctx, review.ID)
+	if err != nil {
+		return fmt.Errorf("head of review %s: %w", review.ID, err)
+	}
+	if head != "" && head != m.SHA && head != m.Before {
+		m.SHA = s.newestHead(ctx, review, m)
+	}
+	ev := ChecksChangedEvent{ID: review.ID, Repo: review.Repo, PRNumber: review.PRNumber, Checks: string(ChecksNone), HeadSHA: m.SHA}
+	if err := s.repo.MoveHead(ctx, review.ID, m, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicChecksChanged, Payload: ev}); err != nil {
+		return fmt.Errorf("move the head of review %s: %w", review.ID, err)
+	}
+	return nil
+}
+
+// newestHead is where a push that does not go on from the known head leaves the pull request. A check run moves the head and
+// says no time, so a push from before it, told late or again, looks newer than what is kept: its host is asked. A host that
+// does not answer, or still names the commit before the push, leaves it to the push: a real one lost would keep old evidence
+// current, and a wrong one is put right by the next check run, which asks again.
+func (s *Service) newestHead(ctx context.Context, review *CodeReview, m HeadMove) string {
+	if s.heads == nil {
+		return m.SHA
+	}
+	now, err := s.heads.Head(ctx, review.Repo, review.PRNumber)
+	if err != nil {
+		logging.FromCtx(ctx).Warn("read a pull request's head for a push from another commit", "repo", review.Repo, "number", review.PRNumber, "error", err)
+		return m.SHA
+	}
+	if now == "" || now == m.Before {
+		return m.SHA
+	}
+	return now
 }
 
 // SetHeadChecks replaces a pull request's checks with runs, all there are on its head sha as its host answered at asked: a
@@ -140,7 +223,11 @@ func (s *Service) SetHeadChecks(ctx context.Context, repo string, number int, sh
 	if err != nil {
 		return err
 	}
-	if _, err := s.repo.SetHeadChecks(ctx, review.ID, asked, runs, checksChanged(review, sha, runs)...); err != nil {
+	head, err := s.repo.Head(ctx, review.ID)
+	if err != nil {
+		return fmt.Errorf("head of review %s: %w", review.ID, err)
+	}
+	if _, err := s.repo.SetHeadChecks(ctx, review.ID, sha, asked, runs, checksChanged(review, head, sha, runs)...); err != nil {
 		return fmt.Errorf("set head checks of review %s: %w", review.ID, err)
 	}
 	return nil
@@ -158,11 +245,11 @@ func (s *Service) recordOf(ctx context.Context, repo string, number int) (*CodeR
 	return s.byPR(ctx, repo, number)
 }
 
-// checksChanged is review.checks_changed when runs on sha move the record's state or commit. A new head is announced even
+// checksChanged is review.checks_changed when runs on sha move the record's state, or its commit from head. A new head is announced even
 // when the state holds, since it leaves the ticket's recorded evidence stale (ADR 0225).
-func checksChanged(review *CodeReview, sha string, runs []CheckRun) []eventbus.OutboxEvent {
+func checksChanged(review *CodeReview, head, sha string, runs []CheckRun) []eventbus.OutboxEvent {
 	before, after := checkState(review.CheckRuns), checkState(runs)
-	headMoved := len(review.CheckRuns) > 0 && review.CheckRuns[0].HeadSHA != sha
+	headMoved := head != "" && head != sha
 	if before == after && !headMoved {
 		return nil
 	}
@@ -179,14 +266,20 @@ func withChecks(r *CodeReview) *CodeReview {
 	return r
 }
 
-// ApplyPROpened mirrors a pull request that opened; one that was closed awaits review again.
-func (s *Service) ApplyPROpened(ctx context.Context, repo string, number int) (*CodeReview, error) {
+// ApplyPROpened mirrors a pull request that opened; one that was closed awaits review again, at m, since its branch may have
+// moved while it was closed.
+func (s *Service) ApplyPROpened(ctx context.Context, repo string, number int, m HeadMove) (*CodeReview, error) {
 	if _, err := s.Create(ctx, repo, number); err != nil {
 		return nil, err
 	}
 	review, err := s.byPR(ctx, strings.TrimSpace(repo), number)
 	if err != nil || review.Status != StatusClosed {
 		return review, err
+	}
+	if m.SHA != "" {
+		if err := s.moveHead(ctx, review, m); err != nil {
+			return nil, err
+		}
 	}
 	return s.setStatus(ctx, review, StatusPending, "")
 }

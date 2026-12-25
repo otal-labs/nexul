@@ -267,11 +267,12 @@ func (h *WebhookHandler) mapEvent(ctx context.Context, parsed any) (topic string
 	return "", nil, false, fmt.Errorf("no event is mapped from a %T", parsed)
 }
 
-// mapPullRequest maps opened, reopened, merged close, and unmerged close to a git.pr_* event with the tickets it links.
+// mapPullRequest maps opened, reopened, a push, merged close, and unmerged close to a git.pr_* event with the tickets it links.
 func (h *WebhookHandler) mapPullRequest(ctx context.Context, e *githubapi.PullRequestEvent) (string, any, bool, error) {
 	ev, ok := mapPREvent(e)
 	opened := e.GetAction() == "opened" || e.GetAction() == "reopened"
-	if !ok || (!opened && e.GetAction() != "closed") {
+	pushed := e.GetAction() == "synchronize"
+	if !ok || (!opened && !pushed && e.GetAction() != "closed") {
 		return "", nil, false, nil
 	}
 	pr := e.GetPullRequest()
@@ -287,6 +288,8 @@ func (h *WebhookHandler) mapPullRequest(ctx context.Context, e *githubapi.PullRe
 	switch {
 	case opened:
 		return TopicPROpened, ev, true, nil
+	case pushed:
+		return TopicPRSynchronized, PRSynchronizedEvent{Owner: ev.Owner, Repo: ev.Repo, PR: ev.PR, Before: e.GetBefore()}, true, nil
 	case pr.GetMerged():
 		return TopicPRMerged, ev, true, nil
 	}
@@ -403,6 +406,7 @@ func mapPREvent(e *githubapi.PullRequestEvent) (PREvent, bool) {
 			HeadSHA:    p.GetHead().GetSHA(),
 			BaseBranch: p.GetBase().GetRef(),
 			Author:     p.GetUser().GetLogin(),
+			UpdatedAt:  p.GetUpdatedAt().Time,
 		},
 	}
 	// A fork's branch lives in another repository, so it is no branch of this one.

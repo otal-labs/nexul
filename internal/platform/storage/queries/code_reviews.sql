@@ -33,3 +33,17 @@ DELETE FROM code_review_checks WHERE review_id = ?;
 
 -- name: InsertCodeReviewCheck :exec
 INSERT INTO code_review_checks (review_id, name, run_id, head_sha, status, conclusion, url) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+-- name: CodeReviewHead :one
+-- The commit a pull request is at: its check runs', else the one its newest ticket link holds.
+SELECT CAST(COALESCE(
+    (SELECT c.head_sha FROM code_review_checks c WHERE c.review_id = r.id ORDER BY c.run_id DESC LIMIT 1),
+    (SELECT l.pr_sha FROM ticket_pr_links l
+     WHERE l.pr_owner = substr(r.repo, 1, instr(r.repo, '/') - 1) AND l.pr_repo = substr(r.repo, instr(r.repo, '/') + 1) AND l.pr_number = r.pr_number
+     ORDER BY l.linked_at DESC, l.ticket_id LIMIT 1), '') AS TEXT) AS head
+FROM code_reviews r WHERE r.id = ?;
+
+-- name: MoveLinkedPullRequestHead :exec
+UPDATE ticket_pr_links SET pr_sha = sqlc.arg(sha)
+WHERE pr_sha <> sqlc.arg(sha) AND (pr_owner, pr_repo, pr_number) =
+    (SELECT substr(r.repo, 1, instr(r.repo, '/') - 1), substr(r.repo, instr(r.repo, '/') + 1), r.pr_number FROM code_reviews r WHERE r.id = sqlc.arg(review_id));
