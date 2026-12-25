@@ -28,9 +28,10 @@ export const ticketProjects = <P extends { id: string }>(me: MyWorkspaceInfo | u
 export const messageTicketAudience = (projectName: string | undefined): string =>
   `The message and up to 10 of its files become visible to everyone who can see ${projectName ? `${projectName}'s` : "this project's"} board.`;
 
-// A message files one ticket, so once it has one the action opens it; Create ticket shows only where the viewer may file one.
-export const ticketAction = (message: Pick<ChatMessage, "body" | "ticket_id">, mayFile: boolean): "open" | "create" | undefined => {
-  if (message.ticket_id) return "open";
+// A message files one ticket, so once it has one the action opens it, for a viewer who can read it: the thread's list
+// names it to them alone. Create ticket shows only where the viewer may file one.
+export const ticketAction = (message: Pick<ChatMessage, "body" | "ticket_id" | "ticket_title">, mayFile: boolean): "open" | "create" | undefined => {
+  if (message.ticket_id) return message.ticket_title ? "open" : undefined;
   if (mayFile && message.body !== "") return "create";
   return undefined;
 };

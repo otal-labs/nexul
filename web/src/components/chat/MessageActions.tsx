@@ -1,3 +1,4 @@
+import { ticketAction } from "@nexul/client-core/messageTicket";
 import { Pencil, SmilePlus, TicketIcon, TicketPlusIcon, Trash2 } from "lucide-react";
 import { Link } from "react-router";
 
@@ -35,6 +36,7 @@ const OpenTicketButton = ({ ticketId }: { ticketId: string }) => {
 export const MessageActions = ({ message, onEdit, onDelete, corner = "bubble" }: MessageActionsProps) => {
   const toggle = useToggleReaction(message);
   const fileTicket = useMessageTicketDialog();
+  const ticket = ticketAction(message, !!fileTicket);
   return (
     <div className={cn("pointer-events-none absolute z-10 flex rounded-md pointer-coarse:gap-5 border border-input bg-popover text-popover-foreground opacity-0 shadow-card transition-opacity duration-150 ease-standard group-hover:pointer-events-auto group-hover:opacity-100 group-has-[:focus]:pointer-events-auto group-has-[:focus]:opacity-100 [@media(hover:none)]:group-focus:pointer-events-auto [@media(hover:none)]:group-focus:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100", corner === "bubble" ? "-top-3.5 -right-2 pointer-coarse:right-0" : "top-0 right-3")}>
       <EmojiPickerPopover onPick={toggle}>
@@ -42,8 +44,8 @@ export const MessageActions = ({ message, onEdit, onDelete, corner = "bubble" }:
           <SmilePlus className="size-3.5" aria-hidden />
         </Button>
       </EmojiPickerPopover>
-      {message.ticket_id && <OpenTicketButton ticketId={message.ticket_id} />}
-      {!message.ticket_id && fileTicket && message.body !== "" && (
+      {ticket === "open" && message.ticket_id && <OpenTicketButton ticketId={message.ticket_id} />}
+      {ticket === "create" && fileTicket && (
         <Button size="icon" variant="ghost" className="size-6" aria-label="Create ticket" onClick={() => fileTicket(message)}>
           <TicketPlusIcon className="size-3.5" aria-hidden />
         </Button>

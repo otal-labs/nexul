@@ -493,6 +493,9 @@ describe("MessageList filed messages", () => {
     expect(screen.getByRole("link", { name: "ACME-7 Login loops" })).toHaveAttribute("href", expect.stringMatching(/\/tickets\/ACME-7$/));
     expect(screen.getByRole("link", { name: "Disk full" })).toHaveAttribute("href", expect.stringMatching(/\/tickets\/t-2$/));
     expect(screen.getAllByRole("link").filter((link) => link.dataset.slot === "message-ticket")).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: "Open ticket" }).map((link) => link.getAttribute("href"))).toEqual([
+      expect.stringMatching(/\/tickets\/t-1$/), expect.stringMatching(/\/tickets\/t-2$/),
+    ]);
     expect(get.mock.calls.filter(([path]) => String(path).startsWith("/api/tickets"))).toEqual([]);
   });
 });
