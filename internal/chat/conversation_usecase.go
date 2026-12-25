@@ -101,8 +101,8 @@ func (s *Service) GetOrCreateDocThread(ctx context.Context, workspaceID, docID, 
 	if callerID == "" {
 		return nil, fmt.Errorf("%w: caller id is required", apperrs.ErrInvalid)
 	}
-	if !s.canThread(ctx, callerID, docID) {
-		return nil, s.threadRefusal(ctx, callerID, docID)
+	if err := s.requireThread(ctx, callerID, docID); err != nil {
+		return nil, err
 	}
 	existing, err := s.repo.GetDocThread(ctx, docID)
 	if err == nil {
@@ -205,8 +205,8 @@ func (s *Service) ExistingThread(ctx context.Context, kind Kind, targetID, calle
 	var err error
 	switch kind {
 	case KindDocThread:
-		if !s.canThread(ctx, callerID, targetID) {
-			return nil, s.threadRefusal(ctx, callerID, targetID)
+		if err := s.requireThread(ctx, callerID, targetID); err != nil {
+			return nil, err
 		}
 		c, err = s.repo.GetDocThread(ctx, targetID)
 	case KindTicketThread:
@@ -329,42 +329,32 @@ func (s *Service) threadProjects(ctx context.Context, cs []*Conversation) (map[s
 	return reads, nil
 }
 
-// canThread reports whether userID holds docs:thread on docID; a service with no wired DocAccess fails closed.
-func (s *Service) canThread(ctx context.Context, userID, docID string) bool {
+// requireThread takes docs:thread on docID: not found for a doc userID cannot read, as for one that does not exist, so
+// the answer never tells them it is there (ADR 0148). A service with no wired DocAccess fails closed.
+func (s *Service) requireThread(ctx context.Context, userID, docID string) error {
+	refused := fmt.Errorf("%w: docs:thread required on doc %s", apperrs.ErrForbidden, docID)
 	if s.docAccess == nil || userID == "" || docID == "" {
-		return false
+		return refused
 	}
 	ok, err := s.docAccess.Can(ctx, userID, docID, permissions.DocsThread)
-	return err == nil && ok
-}
-
-// threadRefusal is what userID is told without docs:thread on docID: not found for a doc they cannot read, as for one
-// that does not exist, so the answer never tells them it is there (ADR 0148).
-func (s *Service) threadRefusal(ctx context.Context, userID, docID string) error {
-	if s.docAccess != nil && userID != "" {
-		if reads, err := s.docAccess.Can(ctx, userID, docID, permissions.DocsRead); err != nil || !reads {
-			return fmt.Errorf("%w: doc %s", apperrs.ErrNotFound, docID)
-		}
+	if err != nil {
+		return fmt.Errorf("check docs:thread on doc %s: %w", docID, err)
 	}
-	return fmt.Errorf("%w: docs:thread required on doc %s", apperrs.ErrForbidden, docID)
-}
-
-// existingConversation is requireConversation for a read or a change that names a conversation by id: one that does
-// not exist is not found, exactly as one the caller cannot read is.
-func (s *Service) existingConversation(ctx context.Context, conversationID, callerID string) (*Conversation, error) {
-	c, err := s.requireConversation(ctx, conversationID, callerID)
-	if err == nil && c == nil {
-		return nil, fmt.Errorf("%w: conversation %s", apperrs.ErrNotFound, conversationID)
+	if ok {
+		return nil
 	}
-	return c, err
+	if err := s.requireDocRead(ctx, userID, docID); err != nil {
+		return err
+	}
+	return refused
 }
 
-// requireConversation gates a conversation's messages behind reading it and returns it; one that doesn't exist yet is
-// left to the caller's own error path, with a nil conversation.
+// requireConversation gates a conversation's messages behind reading it and returns it: one that does not exist is not
+// found, exactly as one the caller cannot read is.
 func (s *Service) requireConversation(ctx context.Context, conversationID, callerID string) (*Conversation, error) {
 	conv, err := s.repo.GetConversation(ctx, conversationID)
 	if err != nil {
-		return nil, nil
+		return nil, fmt.Errorf("get conversation %s: %w", conversationID, err)
 	}
 	return conv, s.requireRead(ctx, conv, callerID)
 }

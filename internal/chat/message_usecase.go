@@ -28,7 +28,7 @@ func (s *Service) ListMessages(ctx context.Context, conversationID, callerID str
 	if conversationID == "" {
 		return nil, fmt.Errorf("%w: conversation id is required", apperrs.ErrInvalid)
 	}
-	c, err := s.existingConversation(ctx, conversationID, callerID)
+	c, err := s.requireConversation(ctx, conversationID, callerID)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +72,7 @@ func (s *Service) PageMessages(ctx context.Context, conversationID, callerID str
 	if conversationID == "" {
 		return nil, 0, fmt.Errorf("%w: conversation id is required", apperrs.ErrInvalid)
 	}
-	c, err := s.existingConversation(ctx, conversationID, callerID)
+	c, err := s.requireConversation(ctx, conversationID, callerID)
 	if err != nil {
 		return nil, 0, err
 	}
