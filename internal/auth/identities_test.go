@@ -229,6 +229,26 @@ func TestHandler_IdentityRoutes(t *testing.T) {
 		assert.Contains(t, location, "already+linked")
 	})
 
+	t.Run("a fault lands back without its cause", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		protected.ServeHTTP(rec, protectedRequest(t, s, users, http.MethodPost, "/api/auth/identities/link", userID, `{"provider":"google"}`))
+		require.Equal(t, http.StatusOK, rec.Code)
+		var state string
+		for _, c := range rec.Result().Cookies() {
+			if c.Name == stateCookie {
+				state = c.Value
+			}
+		}
+		healthy := s.cfg.Users
+		s.cfg.Users = downUsers{healthy}
+		defer func() { s.cfg.Users = healthy }()
+		req := httptest.NewRequest(http.MethodGet, "/auth/google/callback?code=good-code&state="+state, nil)
+		req.AddCookie(&http.Cookie{Name: stateCookie, Value: state})
+		rec = httptest.NewRecorder()
+		public.ServeHTTP(rec, req)
+		assert.Equal(t, "https://deploy.example.com/settings/profile?provider=google&error=internal+error", rec.Header().Get("Location"))
+	})
+
 	t.Run("a link started from the Welcome wizard lands back on its step", func(t *testing.T) {
 		rec := httptest.NewRecorder()
 		body := `{"provider":"google","return_to":"/wizard/welcome?step=github"}`

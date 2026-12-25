@@ -168,7 +168,7 @@ func (s *Service) secureCookie(ctx context.Context, requestTLS bool) bool {
 	}
 	settings, err := s.cfg.Settings.Get(ctx)
 	if err != nil {
-		return false
+		return true // a cookie the browser drops on plain http costs one more try; one sent in the clear cannot be taken back
 	}
 	parsed, err := url.Parse(settings.InstanceURL)
 	return err == nil && strings.EqualFold(parsed.Scheme, "https")

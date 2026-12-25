@@ -38,6 +38,10 @@ type downPasskeys struct{ PasskeyStore }
 
 func (downPasskeys) GetPasskey(context.Context, string) (*Passkey, error) { return nil, errDisk }
 
+type downSettings struct{ SettingsStore }
+
+func (downSettings) Get(context.Context) (Settings, error) { return Settings{}, errDisk }
+
 // readOnlyPATs cannot stamp a token's last use.
 type readOnlyPATs struct{ PATStore }
 
@@ -138,4 +142,19 @@ func TestFinishPasskeyLogin_AStoreThatCannotBeReadIsAFaultAndSignsNobodyIn(t *te
 			assert.Empty(t, token)
 		})
 	}
+}
+
+func TestDeletePasskey_AStoreThatCannotBeReadIsAFaultNotAMissingPasskey(t *testing.T) {
+	h := newPasskeyHarness(t)
+	h.s.cfg.Passkeys = downPasskeys{h.s.cfg.Passkeys}
+	err := h.s.DeletePasskey(t.Context(), h.userID, "pk")
+	require.ErrorIs(t, err, errDisk)
+	assert.NotErrorIs(t, err, apperrs.ErrNotFound)
+}
+
+func TestSecureCookie_WhenTheSettingsCannotBeReadStaysSecure(t *testing.T) {
+	s, _, _, settings := newTestHarness(&fakeGitHub{})
+	assert.False(t, s.secureCookie(t.Context(), false), "an instance on plain http")
+	s.cfg.Settings = downSettings{settings}
+	assert.True(t, s.secureCookie(t.Context(), false))
 }
