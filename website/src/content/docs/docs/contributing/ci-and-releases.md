@@ -37,8 +37,11 @@ A change to `scripts/ci.sh`, the `Makefile` or `ci.yml` itself runs every job.
   current), build and vet, `golangci-lint`, `govulncheck`, a dead-code check
   (`scripts/deadcode-allow.txt` lists the functions only tests may reach), the
   coverage gate (`make coverage`), the tests a `-race` build leaves out, and
-  the flake gate. Uploads `coverage.filtered.out` and `coverage.html` as
-  `go-coverage`.
+  the flake gate. The workflow splits them: `go-static` runs the checks,
+  `go-repeat` the tests a `-race` build leaves out and the flake gate, and six
+  `go-tests` jobs a share of the tests each. `go-test` passes when all of them
+  do and the coverage of the six together holds. Uploads
+  `coverage.filtered.out` and `coverage.html` as `go-coverage`.
 - **`web-test`** type-checks, lints, builds, and runs `knip`, which fails on a
   file, export or dependency nothing uses. Then it runs the tests with
   coverage and the flake gate. `client-core/` is linted, tested and counted

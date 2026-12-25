@@ -2,6 +2,9 @@
 # The checks CI runs, the same here and in .github/workflows/ci.yml.
 #   scripts/ci.sh             the jobs the changed paths need (against $CI_BASE, default origin/master), side by side
 #   scripts/ci.sh go web ...  those jobs
+#   scripts/ci.sh go_static   the parts of the go job, each a job of its own in the workflow: go_static lints and builds,
+#                             go_repeat runs the race-excluded and the touched tests, go_tests the tests (one share with
+#                             CI_GO_SHARD=1/4), and go_gate the coverage gate over every share's .ci/cover
 #   scripts/ci.sh jobs        print the jobs the changed paths need
 #   scripts/ci.sh coverage    the Go tests and the coverage gate (make coverage)
 #   scripts/ci.sh test        the Go tests without -race or coverage, as the merge gate runs them
@@ -88,6 +91,8 @@ run_unit() { # run_unit <weight> <binary> <package dir> <name> [<shard> <of>]: o
     >"$LOG/cover/$name.log" 2>&1 || rc=1
   local secs=$((SECONDS - start))
   echo "$secs $name" >>"$LOG/cover/seconds"
+  # Every process of a package lists the same blocks: the first keeps them all, the others only what they ran.
+  if [ $rc = 0 ] && [ "${shard:-0}" != 0 ]; then sed -i.all '/ 0$/d' "$LOG/cover/$name.out" && rm "$LOG/cover/$name.out.all"; fi
   [ $rc = 0 ] && [ $secs -le "$BUDGET" ] && return 0
   [ $rc = 0 ] && echo "--- $name took ${secs}s, over the ${BUDGET}s budget for one test process" && return 1
   echo "--- FAIL $name"
@@ -102,7 +107,29 @@ list_tests() { # list_tests <binary> <package dir>: the binary's tests, one a li
 export -f run_unit list_tests
 export LOG ROOT BUDGET
 
-coverage() {
+# Seconds each heavy package's test processes add up to on a runner, for sharing the packages out; one not listed counts as 10.
+# After a colon, how many pieces its processes are dealt out in, since a share runs whole packages otherwise.
+WEIGHTS='server/cmd=2800:8 internal/platform/storage=660 internal/plays=300 internal/deploy=200 internal/backups=125
+  internal/runner=100 internal/tickets=90 internal/platform/logstore=75 internal/mcp=65 internal/automations=60
+  internal/platform/boundaries=50 internal/pairing=50'
+share() { # share <i> <of>: from the import paths on stdin, prints "<path> <piece> <pieces>" for the i-th of the even shares
+  awk -v weights="$WEIGHTS" -v of="$2" '
+    BEGIN { split(weights, m, " "); for (i in m) { split(m[i], kv, "[=:]")
+      p = "github.com/otal-labs/nexul/" kv[1]; seconds[p] = kv[2]; pieces[p] = kv[3] } }
+    { s = $1 in seconds ? seconds[$1] : 10; n = pieces[$1] ? pieces[$1] : 1
+      for (j = 0; j < n; j++) print s / n, $1, j, n }' | sort -k1,1nr -k2,3 |
+    awk -v i="$1" -v of="$2" '
+      { best = 1; for (s = 2; s <= of; s++) if (sum[s] < sum[best]) best = s; sum[best] += $1; if (best == i) print $2, $3, $4 }'
+}
+
+coverage() { # the Go tests, then the coverage gate over what they wrote
+  local rc=0
+  cover_tests || rc=1
+  cover_gate || rc=1
+  return $rc
+}
+
+cover_tests() { # runs the test processes, every one or CI_GO_SHARD's, and leaves their profiles in .ci/cover
   local out=$LOG/cover rc=0
   rm -rf "$out" && mkdir -p "$out" || return 1
   migrated_image || return 1
@@ -111,6 +138,10 @@ coverage() {
   pkgs=$(go list ./... | grep -v /node_modules/) || return 1
   # shellcheck disable=SC2086 # one argument per package
   tested=$(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' $pkgs) || return 1
+  local i=1 of=1
+  [ -z "${CI_GO_SHARD:-}" ] || { i=${CI_GO_SHARD%/*} of=${CI_GO_SHARD#*/}; }
+  share "$i" "$of" <<<"$tested" >"$out/share" || return 1
+  tested=$(cut -d' ' -f1 "$out/share" | sort -u)
   # Every test binary counts every package (-coverpkg), so one run yields both the own-package number and the whole one.
   local flags=(-covermode=atomic -coverpkg="$(paste -sd, <<<"$pkgs")")
   # go test -c names a binary after its package's last element, so namesakes build in separate batches.
@@ -133,7 +164,7 @@ coverage() {
   # process tops out at a few cores whatever -parallel says. Heaviest first, so the long ones start at once.
   # Listing starts every binary once; side by side, since one after another it took minutes on a loaded host.
   xargs -P "${CI_GO_PROCS:-$(nproc)}" -L 1 bash -c 'list_tests "$@"' _ <"$out/binaries" || return 1
-  local bin dir name n of i
+  local bin dir name n
   while read -r bin dir; do
     name=$(tr '/.' '__' <<<"$dir")
     n=$(wc -l <"$out/$name.list")
@@ -145,11 +176,18 @@ coverage() {
       continue
     fi
     for i in $(seq 0 $((of - 1))); do echo "$((n / of)) $ROOT/$bin $dir $name $i $of"; done
-  done <"$out/binaries" | sort -rn >"$out/units"
+  done <"$out/binaries" | sort -rn >"$out/units.all"
+  # A package split between shares runs this share's pieces: every <pieces>th process of it.
+  awk 'NR == FNR { p = $1; sub(/^github.com\/otal-labs\/nexul\//, "", p); mine[p, $2] = 1; pieces[p] = $3; next }
+    ($3, $5 % pieces[$3]) in mine' "$out/share" "$out/units.all" >"$out/units"
   xargs -P "${CI_GO_PROCS:-$(nproc)}" -L 1 bash -c 'run_unit "$@"' _ <"$out/units" || rc=1
   echo "test processes: $(wc -l <"$out/units"); slowest (seconds):"
   sort -rn "$out/seconds" | head -5
+  return $rc
+}
 
+cover_gate() {
+  local out=$LOG/cover rc=0
   # Own tests: a block counts as covered only in its own package's processes, as go test without -coverpkg counts it.
   LC_ALL=C awk -v exempt="$EXEMPT" '
     FNR == 1 { own = FILENAME; sub(/.*\//, "", own); sub(/\.out$/, "", own); sub(/-[0-9]+$/, "", own) }
@@ -305,7 +343,7 @@ go_deadcode() { # every function is reachable from a main or a test; one only te
 }
 
 # Side by side these steps take over 16 GB, a GitHub runner's all: a machine with less than 32 runs them in four rounds.
-job_go() {
+go_static_steps() {
   local rc=0
   step go-sqlc-vet go tool sqlc vet
   step go-sqlc-diff go tool sqlc diff
@@ -315,14 +353,27 @@ job_go() {
   step go-vuln go tool govulncheck ./...
   # Both deadcode passes take about 20s.
   step go-deadcode go_deadcode
+  return $rc
+}
+go_repeat_steps() {
+  step go-race-excluded race_excluded
+  step go-stress stress_go
+}
+job_go() {
+  local rc=0
+  go_static_steps || rc=1
   ! small_machine || wait_steps || rc=1
   step go-coverage coverage
   ! small_machine || wait_steps || rc=1
-  step go-race-excluded race_excluded
-  step go-stress stress_go
+  go_repeat_steps
   wait_steps || rc=1
   return $rc
 }
+# The workflow's go jobs, one part of job_go each.
+job_go_static() { local rc=0; go_static_steps || rc=1; wait_steps || rc=1; return $rc; }
+job_go_repeat() { go_repeat_steps; wait_steps; }
+job_go_tests() { step go-tests cover_tests; wait_steps; }
+job_go_gate() { step go-gate cover_gate; wait_steps; }
 
 js_install() { # js_install <dir>: one install at a time in a folder; two at once collide on its node_modules
   (
