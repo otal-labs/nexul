@@ -366,7 +366,7 @@ func TestHandler_Dispatch_ABuildSaysWhatItWaitsForAndKeepsToTheHostsRetryTime(t 
 	now = now.Add(59 * time.Minute)
 	try(nil)
 	require.Len(t, tokens, 1, "asked before the time GitHub gave")
-	<-tokens
+	require.NoError(t, <-tokens)
 
 	for range 5 {
 		now = now.Add(time.Hour)

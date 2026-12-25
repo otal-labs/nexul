@@ -66,7 +66,7 @@ func (d *hostDocker) streams(ctx context.Context, stdout, stderr io.Writer, _ st
 		return err
 	case <-ctx.Done():
 		_, _ = fmt.Fprintln(stdout, cmd.Process.Pid) //nolint:errcheck // the runner's own writers never fail
-		d.t.Cleanup(func() { <-ended })
+		d.t.Cleanup(func() { <-ended })              //nolint:errcheck // the command was killed, so how it ended says nothing
 		return ctx.Err()
 	}
 }
