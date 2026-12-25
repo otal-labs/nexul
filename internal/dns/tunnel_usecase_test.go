@@ -3,6 +3,7 @@ package dns
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -200,6 +201,32 @@ func TestService_RouteTunnelHostname(t *testing.T) {
 		assert.Equal(t, "z2", got.ZoneID)
 		assert.Len(t, dnsp.records["z1"], 1, "everybody still opens Nexul there")
 	})
+
+	for name, before := range map[string][]TunnelRoute{
+		"a hostname whose record is refused is routed nowhere":      nil,
+		"a hostname whose record is refused is routed where it was": {{Hostname: "app.example.com", Service: "http://theirs:80"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, dnsp, tunnels := newFakeRepo(), newFakeProvider(), newFakeTunnelProvider()
+			dnsp.createErr = fmt.Errorf("%w: a record with that name exists", apperrs.ErrConflict)
+			for _, r := range before {
+				require.NoError(t, tunnels.RouteTunnelHostname(t.Context(), "t1", r))
+			}
+			was := Tunnel{ID: "t1", Name: "tunnel-1", Hostname: "old.example.com", Service: "http://web:80"}
+			require.NoError(t, repo.SaveTunnel(t.Context(), was))
+			s := newTunnelServiceOver(repo, dnsp)
+			s.tunnel = tunnels
+			_, err := s.RouteTunnelHostname(t.Context(), RouteTunnelInput{TunnelID: "t1", Hostname: "app.example.com", ZoneID: "z1", Zone: "example.com", Service: "http://web:8080"})
+			require.ErrorIs(t, err, apperrs.ErrConflict)
+
+			routes, err := tunnels.ListTunnelHostnames(t.Context(), "t1")
+			require.NoError(t, err)
+			assert.Equal(t, before, routes)
+			kept, err := repo.GetTunnel(t.Context(), "t1")
+			require.NoError(t, err)
+			assert.Equal(t, []string{was.Hostname, was.Service}, []string{kept.Hostname, kept.Service}, "deleting the tunnel would look for a hostname it never served")
+		})
+	}
 
 	t.Run("a service's hostname is refused before anything is routed", func(t *testing.T) {
 		repo, dnsp := newFakeRepo(), newFakeProvider()
