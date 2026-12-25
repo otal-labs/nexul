@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as Y from "yjs";
 import { Awareness, encodeAwarenessUpdate } from "y-protocols/awareness";
@@ -174,7 +174,85 @@ describe("RelayCollabProvider", () => {
     vi.useRealTimers();
   });
 
+  describe("on words a crash left in the room and not in the saved text", () => {
+    const row = (seq: number, kind: string, payload: string) => ({ seq, kind, actor_id: "alice", payload });
+    const typed = () => {
+      const alice = new Y.Doc();
+      alice.getText("body").insert(0, "saved");
+      const saved = encode(alice);
+      alice.getText("body").insert(5, " and typed");
+      return { saved, all: encode(alice) };
+    };
+    const open = (snapshot: object | null, updates: object[]) => {
+      const room = setup({ getState: () => ({ title: "", body: "{}" }), commitIntervalMs: 50 });
+      room.socket.dispatch(JSON.stringify({ type: "init", seq: 9, snapshot, updates, presence: [] }));
+      return room;
+    };
 
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it("saves them once as the leftover, and only when the editor has drawn them", () => {
+      const { saved, all } = typed();
+      const { socket, provider } = open(row(5, "snapshot", saved), [row(9, "update", all)]);
+      vi.advanceTimersByTime(50);
+      expect(socket.framesOf("commit")).toHaveLength(0);
+      provider.markShown();
+      vi.advanceTimersByTime(200);
+      expect(socket.framesOf("commit")).toEqual([expect.objectContaining({ leftover: true, base_seq: 9 })]);
+      provider.destroy();
+    });
+
+    it("sends nothing when the last commit or the seed holds every stored update, or a peer saved them first", () => {
+      const { saved, all } = typed();
+      const rooms = [
+        open(row(9, "snapshot", all), [row(4, "update", saved), row(5, "update", all)]),
+        open(null, [row(1, "update", saved)]),
+        open(row(5, "snapshot", saved), [row(9, "update", all)]),
+      ];
+      rooms[2]!.socket.dispatch(JSON.stringify({ type: "commit", from: "bob", seq: 10 }));
+      for (const { provider } of rooms) provider.markShown();
+      vi.advanceTimersByTime(200);
+      for (const { socket, provider } of rooms) {
+        expect(socket.framesOf("commit")).toHaveLength(0);
+        provider.destroy();
+      }
+    });
+
+    it("commits them as this person's own edit once they type", () => {
+      const { saved, all } = typed();
+      const { doc, socket, provider } = open(row(5, "snapshot", saved), [row(9, "update", all)]);
+      provider.markShown();
+      doc.getText("body").insert(0, "!");
+      vi.advanceTimersByTime(50);
+      expect(socket.framesOf("commit")).toEqual([expect.not.objectContaining({ leftover: true })]);
+      provider.destroy();
+    });
+
+    it("keeps its own unsaved words over the saved text when a restart emptied the room", () => {
+      const onSeed = vi.fn();
+      const { doc, socket, provider } = setup({ getState: () => ({ title: "", body: "{}" }), commitIntervalMs: 50, onSeed });
+      const empty = JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [] });
+      const back = () => {
+        socket.onclose?.({});
+        vi.advanceTimersByTime(1000);
+        socket.onopen?.({});
+        socket.dispatch(empty);
+        socket.dispatch(JSON.stringify({ type: "seed" }));
+      };
+      socket.dispatch(empty);
+      doc.getText("body").insert(0, "typed");
+      vi.advanceTimersByTime(50);
+      back();
+      expect(onSeed).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(50);
+      socket.dispatch(JSON.stringify({ type: "commit", from: "alice", seq: 3 }));
+      back();
+      expect(onSeed).toHaveBeenCalledTimes(1);
+      provider.destroy();
+    });
+  });
 
   it("applies relayed remote updates and tracks base_seq", () => {
     const { doc, socket, provider } = setup();

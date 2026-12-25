@@ -63,16 +63,24 @@ type fakeWriter struct {
 }
 
 type commitCall struct {
-	docID, title, body string
+	docID, title, body, by string
 }
 
 func (f *fakeWriter) CommitCollab(_ context.Context, docID, title, body string) error {
+	return f.commit(commitCall{docID: docID, title: title, body: body})
+}
+
+func (f *fakeWriter) CommitLeftover(_ context.Context, docID, body, typedBy string) error {
+	return f.commit(commitCall{docID: docID, body: body, by: typedBy})
+}
+
+func (f *fakeWriter) commit(c commitCall) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail {
 		return errors.New("commit rejected")
 	}
-	f.calls = append(f.calls, commitCall{docID: docID, title: title, body: body})
+	f.calls = append(f.calls, c)
 	return nil
 }
 

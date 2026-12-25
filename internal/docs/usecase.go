@@ -1038,22 +1038,42 @@ func (s *Service) RestoreVersion(ctx context.Context, docID string, version int)
 
 // CommitCollab persists a converged collaboration state to the canonical doc without a heavyweight version row.
 func (s *Service) CommitCollab(ctx context.Context, id, title, body string) error {
-	if strings.TrimSpace(id) == "" {
-		return fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
-	}
-	body, err := richtext.Normalize(body)
+	current, err := s.openToLiveEdit(ctx, id)
 	if err != nil {
-		return fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
+		return err
+	}
+	return s.commitLiveBody(ctx, current, title, body)
+}
+
+// CommitLeftover saves what typedBy typed before a crash, found by the caller opening the doc: the caller must be able to
+// edit it live, and the save is recorded as typedBy's.
+func (s *Service) CommitLeftover(ctx context.Context, id, body, typedBy string) error {
+	current, err := s.openToLiveEdit(ctx, id)
+	if err != nil {
+		return err
+	}
+	return s.commitLiveBody(identity.WithActor(ctx, identity.Actor{ID: typedBy}), current, "", body)
+}
+
+// openToLiveEdit is the doc, unless it is locked or its folder's review refuses the caller.
+func (s *Service) openToLiveEdit(ctx context.Context, id string) (*Doc, error) {
+	if strings.TrimSpace(id) == "" {
+		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
 	current, err := s.repo.GetByID(ctx, id)
 	if err != nil {
-		return fmt.Errorf("commit doc %s: %w", id, err)
+		return nil, fmt.Errorf("commit doc %s: %w", id, err)
 	}
 	if current.Locked {
-		return errLocked(current.ID)
+		return nil, errLocked(current.ID)
 	}
-	if err := s.requireReviewed(ctx, current); err != nil {
-		return err
+	return current, s.requireReviewed(ctx, current)
+}
+
+func (s *Service) commitLiveBody(ctx context.Context, current *Doc, title, body string) error {
+	body, err := richtext.Normalize(body)
+	if err != nil {
+		return fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
 	}
 	title = strings.TrimSpace(title)
 	if err := saveFits(current, title, body); err != nil {
@@ -1070,7 +1090,7 @@ func (s *Service) CommitCollab(ctx context.Context, id, title, body string) erro
 	current.Body = body
 	current.UpdatedAt = s.now().UTC()
 	if err := s.repo.CommitBody(ctx, current, actorID(ctx), updatedEvents(ctx, mentioned)); err != nil {
-		return fmt.Errorf("commit doc %s: %w", id, err)
+		return fmt.Errorf("commit doc %s: %w", current.ID, err)
 	}
 	return nil
 }

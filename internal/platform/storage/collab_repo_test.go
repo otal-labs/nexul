@@ -195,3 +195,23 @@ func TestCollabRepo_ResetDropsLogAndRaisesSeq(t *testing.T) {
 	require.NoError(t, err)
 	assert.Positive(t, first, "a doc never edited live still gets a seq above the zero a client starts from")
 }
+
+// A crash after a save from outside the room and before the room's reset must not leave text older than the save, which the
+// next opening would write back over it.
+func TestDocsRepo_Update_ANewBodyDropsTheRoomsStoredUpdatesWithIt(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s := newTestStore(t)
+	d := newTestDoc("doc-1")
+	require.NoError(t, s.Docs.Create(ctx, d))
+	_, err := s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindUpdate, "dHlwZWQ=", 0)
+	require.NoError(t, err)
+
+	d.Title, d.KeepBody = "Renamed", true
+	require.NoError(t, s.Docs.Update(ctx, d, "", "", nil))
+	assert.Len(t, collabUpdatesFor(t, s, "doc-1"), 1, "a rename leaves the room its text")
+
+	d.Body, d.KeepBody = "Written by a tool", false
+	require.NoError(t, s.Docs.Update(ctx, d, "", "", nil))
+	assert.Empty(t, collabUpdatesFor(t, s, "doc-1"))
+}

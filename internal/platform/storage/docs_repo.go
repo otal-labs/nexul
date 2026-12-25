@@ -189,6 +189,12 @@ func (r *DocsRepo) Update(ctx context.Context, d *docs.Doc, editorID, via string
 			return fmt.Errorf("update doc %s: %w", d.ID, notFoundIfNoRows(err))
 		}
 		d.Version = int(version)
+		// In the save's own transaction: a crash before the room's reset would otherwise leave its older text to be saved back.
+		if !d.KeepBody {
+			if err := q.DeleteCollabUpdates(ctx, d.ID); err != nil {
+				return fmt.Errorf("drop the live updates of doc %s: %w", d.ID, err)
+			}
+		}
 		if err := acceptChange(ctx, q, d, int(cur.Version)); err != nil {
 			return err
 		}

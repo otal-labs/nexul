@@ -32,6 +32,7 @@ type ClientMsg struct {
 	BaseSeq  int64  `json:"base_seq,omitempty"`  // commit: highest seq already applied
 	Title    string `json:"title,omitempty"`     // commit: converged title (LWW)
 	Body     string `json:"body,omitempty"`      // commit: converged canonical body
+	Leftover bool   `json:"leftover,omitempty"`  // commit: nobody edited; it holds what the replay had and the saved text lacks
 }
 
 // ServerMsg is the wire shape of a server→client frame.

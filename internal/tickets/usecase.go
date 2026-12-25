@@ -1164,6 +1164,20 @@ func (s *Service) CommitCollab(ctx context.Context, id, title, body string) erro
 	if err != nil {
 		return fmt.Errorf("commit ticket %s: %w", id, err)
 	}
+	return s.commitLiveBody(ctx, current, title, body)
+}
+
+// CommitLeftover saves what typedBy typed into the ticket's room and nobody committed, found by the caller opening it: the
+// caller must be able to edit the ticket, and the save is recorded as typedBy's.
+func (s *Service) CommitLeftover(ctx context.Context, id, body, typedBy string) error {
+	current, err := s.load(ctx, id, permissions.TicketsWrite)
+	if err != nil {
+		return fmt.Errorf("commit ticket %s: %w", id, err)
+	}
+	return s.commitLiveBody(identity.WithActor(ctx, identity.Actor{ID: typedBy}), current, "", body)
+}
+
+func (s *Service) commitLiveBody(ctx context.Context, current *Ticket, title, body string) error {
 	var renamed *string
 	if title = strings.TrimSpace(title); title != "" {
 		renamed = &title
@@ -1172,8 +1186,8 @@ func (s *Service) CommitCollab(ctx context.Context, id, title, body string) erro
 		return err
 	}
 	updated := *current
-	if err := s.repo.UpdateTicket(ctx, id, renamed, &body, SaveGuard{}, s.titleChanged(ctx, current, renamed), nil, s.saved(ctx, current, &body, &updated)); err != nil {
-		return fmt.Errorf("commit ticket %s: %w", id, err)
+	if err := s.repo.UpdateTicket(ctx, current.ID, renamed, &body, SaveGuard{}, s.titleChanged(ctx, current, renamed), nil, s.saved(ctx, current, &body, &updated)); err != nil {
+		return fmt.Errorf("commit ticket %s: %w", current.ID, err)
 	}
 	return nil
 }

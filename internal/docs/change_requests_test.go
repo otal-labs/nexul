@@ -360,6 +360,17 @@ func TestCommitCollab_ByAnythingButAPersonInTheirBrowser_InAReviewFolder_IsRefus
 	require.NoError(t, s.CommitCollab(sessionCtx(), d.ID, "", "Restart nothing."))
 }
 
+// The opener's rights decide and the typist's name is recorded: neither may stand in for the other.
+func TestCommitLeftover_AsksTheOpenerAndNamesTheTypist(t *testing.T) {
+	repo, s, d, _ := reviewFixture(t, fakeAccess{can: true})
+	require.ErrorIs(t, s.CommitLeftover(testCtx(), d.ID, "Typed before the crash.", "bob"), apperrs.ErrForbidden)
+	require.NoError(t, s.CommitLeftover(sessionCtx(), d.ID, "Typed before the crash.", "bob"))
+
+	assert.Equal(t, "Typed before the crash.", bodyText(t, repo, d.ID))
+	saved := repo.eventsFor(TopicUpdated)
+	assert.Equal(t, "bob", saved[len(saved)-1].Payload.(UpdatedEvent).ActorID)
+}
+
 func TestCreatingADocInAReviewFolder_ByAnythingButAPersonInTheirBrowser_IsRefused(t *testing.T) {
 	repo, s, d, _ := reviewFixture(t, fakeAccess{can: true})
 	_, err := s.CreateInFolder(testCtx(), "project-1", d.FolderID, "Runbook", "Restart nothing.")

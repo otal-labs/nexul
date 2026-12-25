@@ -22,3 +22,8 @@ Amends ADR 0050: a ticket no longer autosaves on a debounce; its meta row shows 
 Saving/Saved.
 
 Decided 2026-10-04.
+
+Amended 2026-12-25: after a restart, a browser still open on the ticket with words nobody saved keeps them and saves them when it
+is back; until now a second person's browser loaded the saved body over them. With no browser open, words typed in the last
+five seconds before a crash are still lost. Words left behind by a closed browser while the server runs are saved at the next
+opening, as in a doc (ADR 0109).

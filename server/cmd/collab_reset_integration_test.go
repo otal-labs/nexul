@@ -147,3 +147,46 @@ func TestCollabReset_SavesTheOpenSittingBeforeTheServerWrite(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, save.Body, "agent rewrite")
 }
+
+// TestCollabLeftover_WordsACrashLeftInTheRoomReachTheSavedText opens a doc whose room holds typing its last commit lacks,
+// as the server finds it after a crash: a reader's opening changes nothing, and the first editor's saves the text for the
+// people who typed it.
+func TestCollabLeftover_WordsACrashLeftInTheRoomReachTheSavedText(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	ctx := t.Context()
+	doc, err := f.svc.docsSvc.Create(as(uWriter), "project-general", "Plan", paragraphBody("first draft"))
+	require.NoError(t, err)
+	_, err = f.store.Collab.AppendUpdate(ctx, doc.ID, uWriter, collab.KindSnapshot, "c25hcA==", 0)
+	require.NoError(t, err)
+	_, err = f.store.Collab.AppendUpdate(ctx, doc.ID, uOwner, collab.KindUpdate, "dHlwZWQ=", 0)
+	require.NoError(t, err)
+
+	mux := http.NewServeMux()
+	mux.Handle("GET /ws/collab/{id}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.svc.collabHub.ServeHTTP(w, r.WithContext(identity.WithActor(r.Context(), identity.Actor{ID: r.URL.Query().Get("as")})))
+	}))
+	srv := httptest.NewServer(opensockettest.Hold(mux))
+	t.Cleanup(srv.Close)
+
+	reader := dialCollab(t, srv, doc.ID, "view&as="+uReader)
+	init := readCollab(t, reader)
+	require.Len(t, init.Updates, 1)
+	leftover := collab.ClientMsg{Type: "commit", Leftover: true, Update: "bWVyZ2Vk", BaseSeq: init.Seq, Body: paragraphBody("typed before the crash")}
+	sendCollab(t, reader, leftover)
+	writer := dialCollab(t, srv, doc.ID, "edit&as="+uWriter)
+	readCollab(t, writer) // init
+	saved, err := f.svc.docsSvc.Get(as(uReader), doc.ID)
+	require.NoError(t, err)
+	assert.Contains(t, saved.Body, "first draft")
+
+	sendCollab(t, writer, leftover)
+	require.Equal(t, "commit", readCollab(t, writer).Type)
+
+	saved, err = f.svc.docsSvc.Get(as(uReader), doc.ID)
+	require.NoError(t, err)
+	assert.Contains(t, saved.Body, "typed before the crash")
+	hist, err := f.svc.docsSvc.History(as(uWriter), doc.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{uOwner}, hist.Versions[0].EditorIDs, "neither opener is credited")
+}

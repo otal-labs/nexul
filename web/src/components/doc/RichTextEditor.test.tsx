@@ -309,6 +309,16 @@ describe("RichTextEditor", () => {
     toJSON.mockRestore();
   });
 
+  it("reports a live room whose text was all deleted, and nothing for one still waiting for its seed", async () => {
+    const emptied = new Y.Doc();
+    emptied.getXmlFragment("prosemirror").insert(0, [new Y.XmlElement("paragraph")]);
+    const [ofEmptied, ofWaiting] = [vi.fn(), vi.fn()];
+    renderCollabEditor(structured, ofWaiting, new Y.Doc(), false);
+    renderCollabEditor(structured, ofEmptied, emptied, false);
+    await waitFor(() => expect(ofEmptied).toHaveBeenCalledWith(emptyDocJson));
+    expect(ofWaiting).not.toHaveBeenCalled();
+  });
+
   it("never reports an empty outline while a collab body with headings loads", async () => {
     const onHeadingsChange = vi.fn();
     const body = `{"type":"doc","content":[{"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"One"}]},{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Two"}]}]}`;

@@ -49,6 +49,8 @@ type session struct {
 	hasState  bool           // the room holds stored or relayed state, so nobody seeds it
 	seeder    *client        // the one joiner told to seed the empty room
 	editors   []string       // users who sent a writable update since the last sitting version, first edit first
+	loaded    bool           // the first joiner's replay has set leftover
+	leftover  []string       // who typed each stored update the saved text lacks, in order; empty once somebody edits
 	sitting   *time.Timer    // ends the sitting once SittingIdle passes with no writable update
 }
 
@@ -69,6 +71,9 @@ func (s *session) sendInit(ctx context.Context, c *client) error {
 	}
 	s.mu.Lock()
 	s.seq = replay.Seq
+	if !s.loaded {
+		s.loaded, s.leftover = true, unsavedTypers(replay)
+	}
 	if replay.Snapshot != nil || len(replay.Increments) > 0 {
 		s.hasState = true
 	}
@@ -85,6 +90,23 @@ func (s *session) sendInit(ctx context.Context, c *client) error {
 		return nil
 	}
 	return s.send(c, ServerMsg{Type: msgSeed})
+}
+
+// unsavedTypers names who typed each stored update no commit holds: a commit holds all its author had sent, and an empty
+// room's first update is its seed, which mirrors the saved text.
+func unsavedTypers(r Replay) []string {
+	rows := r.Increments
+	if r.Snapshot == nil && len(rows) > 0 {
+		rows = rows[1:]
+	}
+	var typers []string
+	for _, u := range rows {
+		if r.Snapshot != nil && u.Seq < r.Snapshot.Seq && u.ActorID == r.Snapshot.ActorID {
+			continue
+		}
+		typers = append(typers, u.ActorID)
+	}
+	return typers
 }
 
 // claimSeed makes c the empty room's one seeder, since two seeding it would show the body twice; callers hold s.mu.
@@ -150,9 +172,8 @@ func (s *session) handleUpdate(ctx context.Context, c *client, m ClientMsg) {
 
 // noteEdit credits userID with the sitting and restarts its idle timer; callers hold s.mu.
 func (s *session) noteEdit(userID string) {
-	if !slices.Contains(s.editors, userID) {
-		s.editors = append(s.editors, userID)
-	}
+	s.creditLeftover()
+	s.credit(userID)
 	if s.sitting != nil {
 		s.sitting.Reset(SittingIdle)
 		return
@@ -161,6 +182,21 @@ func (s *session) noteEdit(userID string) {
 		defer logging.Recover(s.log, "collab sitting timer")
 		s.sittingIdle()
 	})
+}
+
+// credit adds each user to the sitting's editors once, in order; callers hold s.mu.
+func (s *session) credit(userIDs ...string) {
+	for _, id := range userIDs {
+		if !slices.Contains(s.editors, id) {
+			s.editors = append(s.editors, id)
+		}
+	}
+}
+
+// creditLeftover gives the leftover's typers their share of the sitting whose commit will hold it; callers hold s.mu.
+func (s *session) creditLeftover() {
+	s.credit(s.leftover...)
+	s.leftover = nil
 }
 
 // sittingIdle ends the sitting from its timer, fenced like any stored write.
@@ -219,6 +255,10 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 		s.log.Info("collab: dropped a commit based on state from before a reset", "doc", s.docID, "user", c.id)
 		return
 	}
+	if m.Leftover {
+		s.commitLeftover(ctx, c, m)
+		return
+	}
 	seq, err := s.storeSnapshot(ctx, c, m)
 	if err != nil {
 		s.log.Warn("collab: persist snapshot failed", "doc", s.docID, "error", err)
@@ -226,6 +266,7 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 	}
 	s.mu.Lock()
 	s.hasState = true
+	s.creditLeftover()
 	if seq > s.seq {
 		s.seq = seq
 	}
@@ -244,6 +285,36 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 		s.mu.Unlock()
 	}
 	s.answerCommit(c, m.Title, seq, titleChanged, overPeer)
+}
+
+// commitLeftover saves what was typed before the room last closed and never reached the saved text, as whoever typed it
+// last: opening a room is no edit. The first one lands, and none once somebody edits, whose own commit holds it.
+func (s *session) commitLeftover(ctx context.Context, c *client, m ClientMsg) {
+	s.mu.Lock()
+	typers := s.leftover
+	s.mu.Unlock()
+	if len(typers) == 0 || m.Body == "" {
+		return
+	}
+	// Before the snapshot, unlike an edit's commit: a refused save (past 2 MB, ADR 0604) leaves the updates marked unsaved.
+	if err := s.writer.CommitLeftover(ctx, s.docID, m.Body, typers[len(typers)-1]); err != nil {
+		s.log.Warn("collab: commit leftover failed", "doc", s.docID, "error", err)
+		return
+	}
+	s.mu.Lock()
+	s.creditLeftover()
+	s.lastBody = m.Body
+	s.mu.Unlock()
+	s.commitSitting(ctx)
+	seq, err := s.storeSnapshot(ctx, c, m)
+	if err != nil {
+		s.log.Warn("collab: persist snapshot failed", "doc", s.docID, "error", err)
+		return
+	}
+	s.mu.Lock()
+	s.seq = max(s.seq, seq)
+	s.mu.Unlock()
+	s.answerCommit(c, "", seq, false, false)
 }
 
 // answerCommit tells the peers of a stored commit, and the committer its seq.
@@ -335,7 +406,7 @@ func (s *session) reset(seq int64) {
 	s.mu.Lock()
 	s.resetSeq, s.seq = seq, seq
 	s.lastBody, s.lastTitle, s.titledBy = "", "", nil
-	s.hasState, s.seeder = false, nil
+	s.hasState, s.seeder, s.leftover = false, nil, nil
 	for c := range s.clients {
 		c.stale = true
 	}
