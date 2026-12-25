@@ -2,6 +2,7 @@ import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
 
 import { queryClient } from "@/lib/queryClient";
+import { useChatDraftStore } from "@/stores/chatDraftStore";
 
 const HOST_KEY = "session_host";
 const TOKEN_KEY = "session_token";
@@ -40,6 +41,7 @@ export const useSessionStore = create<SessionStore>((set) => ({
     sessionToken = token;
     // A request answered while signed out may have written the last account's data after signOut cleared it.
     queryClient.getQueryCache().clear();
+    useChatDraftStore.setState({ drafts: {} });
     set({ host, signedIn: true });
   },
   signOut: () => {

@@ -7,7 +7,6 @@ import { useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
-import { handBack } from "@nexul/client-core/chat";
 import { findPlayTrigger } from "@nexul/client-core/mention";
 
 import { PlayMentionList } from "@/components/chat/PlayMentionList";
@@ -17,18 +16,23 @@ import { useEditMessage, usePostMessage } from "@/hooks/ChatHooks";
 import { useAgentComputer } from "@/hooks/useAgentComputer";
 import { cn } from "@/lib/utils";
 import { computerName } from "@/models/Computer";
+import { useChatDraftStore } from "@/stores/chatDraftStore";
 import { useMessageEditStore, type EditingMessage } from "@/stores/messageEditStore";
 
 interface ChatComposerProps {
   conversationId: string;
-  // Mounted with key={editing?.messageId}: the draft seeds once, so entering or leaving an edit must remount.
+  // Mounted with key={editing?.messageId}: the edit seeds once, so entering or leaving an edit must remount.
   editing?: EditingMessage | null;
 }
 
 // One framed field holding the text and the send button; the frame turns to the ink focus ring, and Send is the ember once
 // there is something to send. Holding Send queues the message behind the Agent's turn instead of steering into it.
 export const ChatComposer = ({ conversationId, editing = null }: ChatComposerProps) => {
-  const [draft, setDraft] = useState(editing?.body ?? "");
+  const unsent = useChatDraftStore((s) => s.drafts[conversationId] ?? "");
+  const keepUnsent = useChatDraftStore((s) => s.setDraft);
+  const [edited, setEdited] = useState(editing?.body ?? "");
+  const draft = editing ? edited : unsent;
+  const setDraft = (text: string) => (editing ? setEdited(text) : keepUnsent(conversationId, text));
   const [focused, setFocused] = useState(false);
   // null while the caret sits at the end, the usual place after typing.
   const [caret, setCaret] = useState<number | null>(null);
@@ -69,7 +73,7 @@ export const ChatComposer = ({ conversationId, editing = null }: ChatComposerPro
       return;
     }
     changeDraft("");
-    post.mutate({ body, queue, computerId }, { onError: () => setDraft((now) => handBack(body, now)) });
+    post.mutate({ body, queue, computerId });
   };
 
   return (

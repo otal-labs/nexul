@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
 import { useScheduleMessage, useUpdateScheduledMessage } from "@/hooks/ScheduledMessageHooks";
-import { useScheduleStore } from "@/stores/scheduleStore";
+import { useChatDraftStore } from "@/stores/chatDraftStore";
 
 interface ScheduleMessageFormProps {
   conversationId: string;
@@ -29,7 +29,7 @@ export const ScheduleMessageForm = ({ conversationId, body: draft, editing }: Sc
   const [openedAt] = useState(() => Date.now());
   const schedule = useScheduleMessage(conversationId);
   const update = useUpdateScheduledMessage();
-  const handOff = useScheduleStore((s) => s.handOff);
+  const setDraft = useChatDraftStore((s) => s.setDraft);
   const pending = schedule.isPending || update.isPending;
   const moved = !editing || at.getTime() !== Date.parse(editing.send_at);
   const past = moved && at.getTime() <= openedAt;
@@ -45,7 +45,7 @@ export const ScheduleMessageForm = ({ conversationId, body: draft, editing }: Sc
     }
     schedule.mutate(input, {
       onSuccess: () => {
-        handOff(conversationId);
+        setDraft(conversationId, "");
         router.back();
       },
     });

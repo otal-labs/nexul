@@ -18,7 +18,6 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { useFetchMessages, useMarkThreadRead } from "@/hooks/ChatHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
 import { useMessageEditStore } from "@/stores/messageEditStore";
-import { useScheduleStore } from "@/stores/scheduleStore";
 
 // Bots shows to anyone who may read them; creating and changing one is gated on its own screen.
 const BotsButton = ({ conversationId }: { conversationId: string }) => {
@@ -60,8 +59,6 @@ export const ChatThreadScreen = () => {
   // Edge-to-edge Android never resizes the window for the keyboard, and this view's frame starts below the header.
   const headerHeight = useHeaderHeight();
   const editing = useMessageEditStore((s) => (s.editing?.conversationId === id ? s.editing : null));
-  // Text handed to a schedule leaves the composer, which remounts empty.
-  const handedOff = useScheduleStore((s) => s.handedOff[id] ?? 0);
   return (
     <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={headerHeight} className="flex-1 bg-background">
       <Stack.Screen options={{ headerRight: gone ? () => null : headerActions(id) }} />
@@ -85,7 +82,7 @@ export const ChatThreadScreen = () => {
         )}
       </ChatThreadTitle>
       {!gone && <ScheduledMessagesLine conversationId={id} />}
-      {!gone && <ChatComposer key={`${editing?.messageId ?? "new"}-${handedOff}`} conversationId={id} editing={editing} />}
+      {!gone && <ChatComposer key={editing?.messageId ?? "new"} conversationId={id} editing={editing} />}
     </KeyboardAvoidingView>
   );
 };

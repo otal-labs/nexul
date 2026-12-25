@@ -1,4 +1,5 @@
 import { queryClient } from "@/lib/queryClient";
+import { useChatDraftStore } from "@/stores/chatDraftStore";
 import { readSessionToken, useSessionStore } from "@/stores/sessionStore";
 
 // The store reads the secure store while its module loads, so the fake owns its map inside the hoisted factory.
@@ -77,10 +78,12 @@ describe("sessionStore", () => {
     useSessionStore.getState().signIn("https://nexul.example.com", "ses_abc");
     useSessionStore.getState().signOut();
     queryClient.setQueryData(["getMailPreference"], { address: "alice@example.com" });
+    useChatDraftStore.getState().setDraft("c1", "for Bob only");
 
     useSessionStore.getState().signIn("https://nexul.example.com", "ses_new");
 
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
+    expect(useChatDraftStore.getState().drafts).toEqual({});
   });
 
   test("a sign-in right after a sign-out is still there on the next launch", async () => {
