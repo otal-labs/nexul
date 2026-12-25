@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
@@ -11,7 +12,7 @@ import { CategoryPill, DocChip, PersonPill, TypePill } from "@/components/ticket
 import { dialogTitleInputClass } from "@/components/ticket/ticketFormPillStyles";
 import { useFetchCategories } from "@/hooks/CategoryHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
-import { useCreateTicket, useUpdateTicket } from "@/hooks/TicketHooks";
+import { ticketQuery, useCreateTicket, useUpdateTicket } from "@/hooks/TicketHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import { useFileStage } from "@/hooks/useFileStage";
 import type { Category } from "@/models/Category";
@@ -87,6 +88,7 @@ export const CreateTicketForm = ({
     useFormDialogContext<SaveTicketFormData>();
   const createTicket = useCreateTicket();
   const updateTicket = useUpdateTicket();
+  const client = useQueryClient();
   const stage = useFileStage();
   const { data: projects } = useFetchProjects();
   const { data: categories } = useFetchCategories();
@@ -120,7 +122,8 @@ export const CreateTicketForm = ({
     const ticket = await createWithStagedFiles(stage, input.body, {
       create: (body) => createTicket.mutateAsync({ ...input, body }),
       ownerOf: (created) => ({ ticket_id: created.id }),
-      save: (created, body) => updateTicket.mutateAsync({ id: created.id, title: created.title, body, silent: true }),
+      reload: (created) => client.fetchQuery({ ...ticketQuery(created.id), staleTime: 0 }),
+      save: (created, now) => updateTicket.mutateAsync({ id: created.id, title: now.title, body: now.body, silent: true }),
     });
     return { id: ticket.id, ...input };
   });
