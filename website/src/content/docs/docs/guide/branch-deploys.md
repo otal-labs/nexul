@@ -21,7 +21,7 @@ While a push waits, the stack's page says which commit and what it waits for, an
 
 Optionally, set:
 
-- **Hostname template**: `{branch}` becomes the branch as a hostname label. For a wildcard, only the part the wildcard matched counts, so `feature/dot.test` under `feature/*` with `{branch}.example.com` is served at `dot-test.example.com`. Dots, slashes and capitals become dashes and lower case, cut to 63 characters. A template needs a **Port**.
+- **Hostname template**: `{branch}` becomes the branch as a hostname label. For a wildcard, only the part the wildcard matched counts, so `feature/dot.test` under `feature/*` with `{branch}.example.com` is served at `dot-test.example.com`. Dots, slashes and capitals become dashes and lower case, cut to 63 characters. A template needs a **Port**. On a stack the rule deploys in place, the hostname joins the ones you gave it, and one made from an earlier template stays until you unexpose it.
 - **Overrides**: `KEY=value` lines that replace the stack's environment values for this branch only, such as a `DATABASE_URL` pointing at a test database. Remove one and the next deploy of that branch goes back to the stack's value. A rule that redeploys the stack itself has nothing to override, so the field shows only for a pattern that makes a copy.
 
 Rules take `stacks:write` on the stack. Agents set them with `stack_update`, and read each copy's hostnames with `stack_get`.

@@ -105,13 +105,14 @@ func TestTwoStacksOfOneName_DeletingOneKeepsTheOthersHostname(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "and goes with alice's own stack")
 }
 
-func TestTwoStacksOfOneName_ARulesHostnameReplacesOnlyItsOwnStacks(t *testing.T) {
+func TestTwoStacksOfOneName_ARulesHostnameReplacesOnlyItsOwnCopys(t *testing.T) {
 	t.Parallel()
 	f := twoStacksNamedAPI(t)
 	ctx := t.Context()
 	dnsSvc := dns.NewService(dns.Config{Repo: f.store.DNS, Provider: plainRecords{}, Containers: dnsContainerLookupAdapter{deploy: f.svc.deploySvc}})
 	bob, err := f.store.Stacks.GetByID(ctx, "stack-bob")
 	require.NoError(t, err)
+	bob.DerivedFrom = "stack-base"
 
 	for _, hostname := range []string{"old.example.com", "staging.example.com", "staging.example.com"} {
 		require.NoError(t, deployExposureAdapter{dns: dnsSvc}.EnsureExposures(ctx, bob, "edge-m1", []deploy.HostnameRoute{{Hostname: hostname, ContainerID: "ctr-stack-bob", Port: 8080}}))
