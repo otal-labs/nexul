@@ -261,8 +261,8 @@ func (s *Service) seenByID(ctx context.Context, id string) (*Play, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get play %s: %w", id, err)
 	}
-	if !s.sees(ctx, p) {
-		return nil, fmt.Errorf("get play %s: %w", p.ID, apperrs.ErrNotFound)
+	if err := s.requireSees(ctx, p); err != nil {
+		return nil, err
 	}
 	return p, nil
 }

@@ -96,10 +96,12 @@ func (s *Service) openProject(ctx context.Context, actorID, projectID string) (s
 	if err != nil {
 		return "", fmt.Errorf("resolve project %s: %w", projectID, err)
 	}
-	if _, opens := s.projects.ProjectPermissions(ctx, actorID, projectID); !opens {
-		return "", fmt.Errorf("%w: project %s", apperrs.ErrNotFound, projectID)
-	}
-	return workspaceID, nil
+	return workspaceID, permissions.Told(ctx, func(ctx context.Context) error {
+		if _, opens := s.projects.ProjectPermissions(ctx, actorID, projectID); !opens {
+			return fmt.Errorf("%w: project %s", apperrs.ErrNotFound, projectID)
+		}
+		return nil
+	})
 }
 
 // peopleNamed is the Person of each of userIDs with an account, in their order.

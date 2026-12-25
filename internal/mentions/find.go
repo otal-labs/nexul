@@ -104,6 +104,12 @@ func (s *Service) SetNamed(named map[Kind]NamedSource) {
 // at most limit title hits and limit body hits per kind. Within a kind a title equal to the query ranks first, then
 // one holding each word whole, then one holding each word as a prefix; ties go to the most recently updated.
 func (s *Service) Find(ctx context.Context, query, workspaceID, kind string, limit int, patience meaning.Patience) (Found, error) {
+	return permissions.ToldOf(ctx, func(ctx context.Context) (Found, error) {
+		return s.find(ctx, query, workspaceID, kind, limit, patience)
+	})
+}
+
+func (s *Service) find(ctx context.Context, query, workspaceID, kind string, limit int, patience meaning.Patience) (Found, error) {
 	if s.cfg.Tickets == nil || s.cfg.Docs == nil || s.cfg.Statuses == nil || s.cfg.Projects == nil {
 		return Found{}, errors.New("mentions: resolution sources are not wired")
 	}

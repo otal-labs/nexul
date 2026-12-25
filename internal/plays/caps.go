@@ -301,8 +301,14 @@ func (r *Runner) noticeCap(ctx context.Context, workspaceID string, caps RunCaps
 		return
 	}
 	people := []string{}
-	if caps.UpdatedBy != "" && r.perm.HasPermission(ctx, caps.UpdatedBy, workspaceID, permissions.WorkspacesWrite, "", "") {
+	checked, unread := permissions.WithUnread(ctx)
+	if caps.UpdatedBy != "" && r.perm.HasPermission(checked, caps.UpdatedBy, workspaceID, permissions.WorkspacesWrite, "", "") {
 		people = append(people, caps.UpdatedBy)
+	}
+	// The notice goes out once a month, so it waits for the next run rather than leave out who set the cap.
+	if err := unread(); err != nil {
+		r.log.Error("plays: read who the cap notice is for", "workspace", workspaceID, "error", err)
+		return
 	}
 	start := monthStart(now)
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCapCrossed, Payload: CapCrossedEvent{
@@ -346,11 +352,17 @@ func (r *Runner) ResetBreaker(ctx context.Context, id string) (*Breaker, error) 
 		return nil, err
 	}
 	actor := actorID(ctx)
-	if !r.readsTarget(ctx, workspaceID, b.TargetType, f) || !r.perm.HasPermission(ctx, actor, workspaceID, permissions.PlaysRead, resourceTypePlay, b.PlayID) {
-		return nil, fmt.Errorf("get loop breaker %s: %w", id, apperrs.ErrNotFound)
-	}
-	if (actor == "" || actor != f.Developer) && !r.perm.HasPermission(ctx, actor, workspaceID, permissions.AutoplaysWrite, "", "") {
-		return nil, fmt.Errorf("%w: only the ticket's developer or an %s holder can reset a loop breaker", apperrs.ErrForbidden, permissions.AutoplaysWrite)
+	err = permissions.Told(ctx, func(ctx context.Context) error {
+		if !r.readsTarget(ctx, workspaceID, b.TargetType, f) || !r.perm.HasPermission(ctx, actor, workspaceID, permissions.PlaysRead, resourceTypePlay, b.PlayID) {
+			return fmt.Errorf("get loop breaker %s: %w", id, apperrs.ErrNotFound)
+		}
+		if (actor == "" || actor != f.Developer) && !r.perm.HasPermission(ctx, actor, workspaceID, permissions.AutoplaysWrite, "", "") {
+			return fmt.Errorf("%w: only the ticket's developer or an %s holder can reset a loop breaker", apperrs.ErrForbidden, permissions.AutoplaysWrite)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	if !b.Tripped {
 		return nil, fmt.Errorf("%w: the loop breaker of %s here is not tripped", apperrs.ErrConflict, b.PlayLabel)

@@ -402,12 +402,12 @@ func (s *Service) MyAccess(ctx context.Context, workspaceID, userID string) (*My
 
 // requireWorkspacePermission already covers Owner via WorkspacePermissionGate's bypass.
 func (s *Service) requireWorkspacePermission(ctx context.Context, actorID, workspaceID string, action permissions.Action) error {
-	for _, p := range s.wsPerms.WorkspacePermissions(ctx, actorID, workspaceID) {
-		if p == string(action) {
+	return permissions.Told(ctx, func(ctx context.Context) error {
+		if slices.Contains(s.wsPerms.WorkspacePermissions(ctx, actorID, workspaceID), string(action)) {
 			return nil
 		}
-	}
-	return fmt.Errorf("%w: %s permission required", apperrs.ErrForbidden, action)
+		return fmt.Errorf("%w: %s permission required", apperrs.ErrForbidden, action)
+	})
 }
 
 func (s *Service) requireManageWorkspaceMembers(ctx context.Context, actorID, workspaceID string) error {
@@ -426,7 +426,9 @@ func (s *Service) requireRemoveMembers(ctx context.Context, actorID, workspaceID
 // requireHolds refuses a grant in workspaceID carrying an action actorID does not hold there, or an instance area's they
 // do not hold at instance level (ADR 0088, ADR 0151).
 func (s *Service) requireHolds(ctx context.Context, actorID, workspaceID string, grant permissions.Set) error {
-	return permissions.RequireHeld(grant, permissions.SetOfStrings(s.wsPerms.GrantablePermissions(ctx, actorID, workspaceID)))
+	return permissions.Told(ctx, func(ctx context.Context) error {
+		return permissions.RequireHeld(grant, permissions.SetOfStrings(s.wsPerms.GrantablePermissions(ctx, actorID, workspaceID)))
+	})
 }
 
 // requireHoldsRole refuses assigning roleID unless actorID holds every action it grants in workspaceID.

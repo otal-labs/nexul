@@ -11,6 +11,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/meaning"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -474,6 +475,19 @@ func TestSearch_KeyMatch_SortsFirstAndDedupsTitleHit(t *testing.T) {
 		ids = append(ids, r.Type+":"+r.ID)
 	}
 	assert.Equal(t, []string{"ticket:t-1", "ticket:t-2", "doc:d-1"}, ids, "key match first, deduped title hit, then docs")
+}
+
+// A result left out over a failed read reads as nothing found.
+func TestSearch_WhileAccessCannotBeRead_IsAFaultNotAShorterList(t *testing.T) {
+	fault := errors.New("database is locked")
+	ticket := &fakeTicketSource{tickets: map[string]Ticket{"t-1": {ID: "t-1", Title: "Fix auth"}}, search: []SearchHit{{ID: "t-1", Title: "Fix auth"}}}
+	svc := newTestService(t, ticket, nil, nil, &fakeAccessChecker{err: fault})
+	_, err := svc.Search(actorCtx("u-1"), "auth", "", 20)
+	require.ErrorIs(t, err, fault)
+	_, err = svc.Find(actorCtx("u-1"), "auth", "ws", "", 5, meaning.Quick)
+	require.ErrorIs(t, err, fault)
+	_, err = svc.Resolve(actorCtx("u-1"), "", []Ref{{Type: "ticket", ID: "t-1"}})
+	require.ErrorIs(t, err, fault)
 }
 
 func TestSearch_LimitClamping(t *testing.T) {

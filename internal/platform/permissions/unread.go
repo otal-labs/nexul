@@ -63,6 +63,20 @@ func Sure(ctx context.Context, check func(context.Context) bool) bool {
 	return false
 }
 
+// ToldOf is Told for a check that hands back what it opens.
+func ToldOf[T any](ctx context.Context, check func(context.Context) (T, error)) (T, error) {
+	var got T
+	err := Told(ctx, func(ctx context.Context) (err error) {
+		got, err = check(ctx)
+		return err
+	})
+	if err != nil {
+		var none T
+		return none, err
+	}
+	return got, nil
+}
+
 // Told is check's answer, or the read behind it that failed: told as a refusal, a fault reads as a thing that is gone.
 func Told(ctx context.Context, check func(context.Context) error) error {
 	checked, unread := WithUnread(ctx)

@@ -1,7 +1,6 @@
 package access
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -58,6 +57,10 @@ func (s *Service) entityOf(ctx context.Context, resourceType, resourceID string)
 			e.folders = append(slices.Clone(s.folderScope(ctx, scope.FolderID).Folders), scope.FolderID)
 		}
 		e.open, e.manage, e.actions = permissions.DocsRead, permissions.PermissionsWrite, docActions
+		// Only who may delete a doc finds it in the trash, as HasPermission answers.
+		if scope.Trashed {
+			e.open = permissions.DocsDelete
+		}
 		return e, nil
 	case resourceTypeFolder:
 		scope := s.folderScope(ctx, resourceID)
@@ -179,6 +182,12 @@ func (s *Service) Decide(ctx context.Context, userID, resourceType, resourceID s
 // caller when empty, with its source as a sentence. Explaining yourself takes opening the entity, anyone else its
 // manage permission; an entity the caller can't open is not found.
 func (s *Service) Explain(ctx context.Context, actorID, resourceType, resourceID, userID string) (*Explanation, error) {
+	return permissions.ToldOf(ctx, func(ctx context.Context) (*Explanation, error) {
+		return s.explain(ctx, actorID, resourceType, resourceID, userID)
+	})
+}
+
+func (s *Service) explain(ctx context.Context, actorID, resourceType, resourceID, userID string) (*Explanation, error) {
 	if actorID == "" {
 		return nil, fmt.Errorf("%w: actor is required", apperrs.ErrUnauthorized)
 	}
@@ -199,9 +208,8 @@ func (s *Service) Explain(ctx context.Context, actorID, resourceType, resourceID
 	if err != nil {
 		return nil, err
 	}
-	checked, unread := permissions.WithUnread(ctx)
-	if opens, _ := s.answer(checked, actorID, e, e.open, true); !opens {
-		return nil, cmp.Or(unread(), fmt.Errorf("%w: %s %s", apperrs.ErrNotFound, resourceType, resourceID))
+	if opens, _ := s.answer(ctx, actorID, e, e.open, true); !opens {
+		return nil, fmt.Errorf("%w: %s %s", apperrs.ErrNotFound, resourceType, resourceID)
 	}
 	if userID != actorID {
 		if manages, src := s.answer(ctx, actorID, e, e.manage, true); !manages {
@@ -252,6 +260,12 @@ func (s *Service) stackNoDeployTo(ctx context.Context, e entity, viewer machineV
 // Fallback. It takes managing the
 // entity, and a role of another workspace is not found.
 func (s *Service) ExplainRole(ctx context.Context, actorID, resourceType, resourceID, roleID string) (*Explanation, error) {
+	return permissions.ToldOf(ctx, func(ctx context.Context) (*Explanation, error) {
+		return s.explainRole(ctx, actorID, resourceType, resourceID, roleID)
+	})
+}
+
+func (s *Service) explainRole(ctx context.Context, actorID, resourceType, resourceID, roleID string) (*Explanation, error) {
 	if actorID == "" {
 		return nil, fmt.Errorf("%w: actor is required", apperrs.ErrUnauthorized)
 	}
@@ -266,9 +280,8 @@ func (s *Service) ExplainRole(ctx context.Context, actorID, resourceType, resour
 	if err != nil {
 		return nil, err
 	}
-	checked, unread := permissions.WithUnread(ctx)
-	if opens, _ := s.answer(checked, actorID, e, e.open, true); !opens {
-		return nil, cmp.Or(unread(), fmt.Errorf("%w: %s %s", apperrs.ErrNotFound, resourceType, resourceID))
+	if opens, _ := s.answer(ctx, actorID, e, e.open, true); !opens {
+		return nil, fmt.Errorf("%w: %s %s", apperrs.ErrNotFound, resourceType, resourceID)
 	}
 	if manages, src := s.answer(ctx, actorID, e, e.manage, true); !manages {
 		return nil, s.refusal(ctx, e.manage, src)
@@ -293,7 +306,7 @@ func (s *Service) ExplainRole(ctx context.Context, actorID, resourceType, resour
 	out := &Explanation{ResourceType: resourceType, ResourceID: resourceID, RoleID: roleID, Effective: make([]Answer, 0, len(e.actions))}
 	private := false
 	if e.kind == resourceTypeChannel {
-		scope, _ := s.channelScope(ctx, e.id) //nolint:errcheck // an unreadable scope explains the channel as not private; an explanation grants nothing
+		scope, _ := s.channelScope(ctx, e.id) //nolint:errcheck // the read is noted, and the explanation is not given on a failed one
 		private = scope.Private
 	}
 	roleView := func(ctx context.Context, machineID string) (machineView, error) {

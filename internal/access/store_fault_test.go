@@ -47,6 +47,15 @@ func TestChecks_AMembershipThatCannotBeRead_IsAFaultNotARefusal(t *testing.T) {
 			_, _, err := s.Decide(ctx, "team", "project", "p-open", permissions.TicketsRead)
 			return err
 		},
+		"your access explained": func(ctx context.Context, s *Service) error {
+			_, err := s.Explain(ctx, "team", "doc", "d-open", "")
+			return err
+		},
+		"a role's access explained": func(ctx context.Context, s *Service) error {
+			_, err := s.ExplainRole(ctx, "team", "doc", "d-open", "role-team")
+			return err
+		},
+		"posting in a channel": func(ctx context.Context, s *Service) error { return s.ChannelPost(ctx, "team", "ws", "c-general") },
 		"the Access page": func(ctx context.Context, s *Service) error {
 			_, err := s.Grid(ctx, "team", "ws")
 			return err
@@ -80,4 +89,22 @@ func TestDocChecks_APlaceThatCannotBeRead_OpensNothingAndIsLoggedOnce(t *testing
 	require.ErrorContains(t, err, "database is locked")
 	assert.False(t, held)
 	assert.Empty(t, logs.String(), "the caller is told, and logs it")
+
+	for name, explain := range map[string]func() (*Explanation, error){
+		"a person": func() (*Explanation, error) { return s.Explain(ctx, "client", "doc", "d-hidden", "") },
+		"a role":   func() (*Explanation, error) { return s.ExplainRole(ctx, "client", "doc", "d-hidden", "role-client") },
+	} {
+		_, err := explain()
+		require.ErrorContains(t, err, "database is locked", name)
+		assert.False(t, permissions.Refused(err), "%s: %v", name, err)
+	}
+}
+
+func TestManagesRules_WhileAccessCannotBeRead_IsANoWithOneLogLine(t *testing.T) {
+	s, _ := projectsFixture(t)
+	s.SetRoles(&flakyRoles{fakeRoles: newFakeRoles(), failing: true})
+	var logs bytes.Buffer
+	ctx := logging.CtxWithLogger(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)))
+	assert.False(t, s.ManagesRules(ctx, "team", "project", "p-open"))
+	assert.Equal(t, 1, strings.Count(logs.String(), "database is locked"), logs.String())
 }

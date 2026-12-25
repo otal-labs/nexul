@@ -60,9 +60,15 @@ func (s *Service) CheckViewAs(ctx context.Context, viewerID, workspaceID, target
 		name = person.Login
 	}
 	// Hold-what-you-give (ADR 0088): a view must not show what the viewer couldn't hand out themselves.
-	missing := given.Except(permissions.SetOfStrings(s.wsPerms.GrantablePermissions(ctx, viewerID, workspaceID)))
-	if len(missing) > 0 {
-		return nil, ViewAsRefusal(fmt.Sprintf("%s's roles give permissions you don't hold (%s), so you can't view as them", name, labels(missing)))
+	err = permissions.Told(ctx, func(ctx context.Context) error {
+		missing := given.Except(permissions.SetOfStrings(s.wsPerms.GrantablePermissions(ctx, viewerID, workspaceID)))
+		if len(missing) > 0 {
+			return ViewAsRefusal(fmt.Sprintf("%s's roles give permissions you don't hold (%s), so you can't view as them", name, labels(missing)))
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return &ViewedMember{WorkspaceID: workspaceID, UserID: targetID, Name: name, AvatarURL: person.AvatarURL}, nil
 }
