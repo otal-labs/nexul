@@ -346,7 +346,7 @@ func cleanName(name string) string {
 		name = "file"
 	}
 	if len(name) > maxNameLen {
-		name = name[len(name)-maxNameLen:]
+		name = strings.ToValidUTF8(name[len(name)-maxNameLen:], "")
 	}
 	return name
 }

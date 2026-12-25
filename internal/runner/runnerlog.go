@@ -184,10 +184,7 @@ func renderRunnerLine(raw string) ContainerLogLine {
 	if err := dec.Decode(&rec); err == nil {
 		line = renderRecord(rec)
 	}
-	line.Line = redact.Tokens(line.Line)
-	if len(line.Line) > logLineMaxBytes {
-		line.Line = line.Line[:logLineMaxBytes] + "…"
-	}
+	line.Line = headString(redact.Tokens(line.Line), logLineMaxBytes)
 	return line
 }
 

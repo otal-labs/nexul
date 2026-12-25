@@ -136,10 +136,7 @@ func (l *containerLogStream) add(stream, raw string) {
 		l.addLine(parseLogLine(stream, raw))
 		return
 	}
-	if len(raw) > logLineMaxBytes {
-		raw = raw[:logLineMaxBytes] + "…"
-	}
-	l.addLine(ContainerLogLine{TS: time.Now().UTC().Format(time.RFC3339Nano), Stream: stream, Line: raw})
+	l.addLine(ContainerLogLine{TS: time.Now().UTC().Format(time.RFC3339Nano), Stream: stream, Line: headString(raw, logLineMaxBytes)})
 }
 
 // capFrom holds the lines added from now on to the rate cap; what came before it was a snapshot.
@@ -245,9 +242,7 @@ func parseLogLine(stream, raw string) ContainerLogLine {
 			line.TS, line.Line = ts, rest
 		}
 	}
-	if len(line.Line) > logLineMaxBytes {
-		line.Line = line.Line[:logLineMaxBytes] + "…"
-	}
+	line.Line = headString(line.Line, logLineMaxBytes)
 	return line
 }
 

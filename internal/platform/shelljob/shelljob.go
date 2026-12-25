@@ -95,7 +95,7 @@ type Job struct {
 // TailForAgent cuts j's output to its last AgentTail bytes, marking it truncated when it cut any.
 func (j *Job) TailForAgent() {
 	if len(j.Output) > AgentTail {
-		j.Output, j.OutputTruncated = j.Output[len(j.Output)-AgentTail:], true
+		j.Output, j.OutputTruncated = strings.ToValidUTF8(j.Output[len(j.Output)-AgentTail:], ""), true
 	}
 }
 

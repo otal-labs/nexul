@@ -591,7 +591,7 @@ func lastLine(b []byte) string {
 	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
 	line := strings.TrimSpace(lines[len(lines)-1])
 	if len(line) > 300 {
-		line = line[:300]
+		line = strings.ToValidUTF8(line[:300], "")
 	}
 	return line
 }

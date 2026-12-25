@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/coder/websocket"
 
@@ -429,6 +430,9 @@ func (t *tail) write(p []byte) {
 	t.b = append(t.b, p...)
 	if len(t.b) > MaxOutput {
 		t.b, t.truncated = t.b[len(t.b)-MaxOutput:], true
+		for len(t.b) > 0 && !utf8.RuneStart(t.b[0]) {
+			t.b = t.b[1:]
+		}
 	}
 }
 

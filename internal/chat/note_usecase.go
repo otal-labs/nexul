@@ -213,7 +213,7 @@ func noteFileName(name string) string {
 		name = strings.TrimSuffix(name, path.Ext(name))
 	}
 	if len(name) > maxNoteNameLen {
-		name = name[:maxNoteNameLen]
+		name = strings.ToValidUTF8(name[:maxNoteNameLen], "")
 	}
 	return name + ".md"
 }
