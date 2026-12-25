@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -49,7 +48,7 @@ func (r *BackupsRepo) Settings(ctx context.Context) (backups.Settings, error) {
 	}
 	secret, err := crypto.Decrypt(r.encKey, row.SecretAccessKey)
 	if err != nil {
-		slog.WarnContext(ctx, "the backup bucket's secret key cannot be unsealed with this auth secret; enter it again", "error", err)
+		warnLost(ctx, row.SecretAccessKey, "the backup bucket's secret key")
 		st.Enabled = false
 		return st, nil
 	}

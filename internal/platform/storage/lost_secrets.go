@@ -4,11 +4,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
+	"sync"
 
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
+
+// warnedLost holds the digest of each sealed value already warned of, since a page or a loop reads the same one again and again.
+var warnedLost sync.Map
+
+// warnLost says once a start that the stored secret what names is lost; the value itself is never in it.
+func warnLost(ctx context.Context, sealed, what string) {
+	if _, said := warnedLost.LoadOrStore(crypto.Digest(sealed), true); said {
+		return
+	}
+	logging.FromCtx(ctx).Warn("a stored secret can't be opened with this auth secret; enter it again, or put the old auth-secret file back", "secret", what)
+}
 
 // openOrLost opens a sealed setting, "" for one never set. One sealed under another auth secret, as after a restore onto
 // a new machine without its auth-secret file, is lost: it reads as never set, so its page opens and it can be entered
@@ -19,7 +31,7 @@ func openOrLost(ctx context.Context, encKey []byte, sealed, what string) (plain 
 	}
 	b, err := crypto.Decrypt(encKey, sealed)
 	if errors.Is(err, crypto.ErrDecrypt) {
-		slog.DebugContext(ctx, "a stored secret cannot be unsealed with this auth secret; enter it again", "secret", what)
+		warnLost(ctx, sealed, what)
 		return "", true, nil
 	}
 	if err != nil {

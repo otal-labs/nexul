@@ -1,6 +1,9 @@
 package storage
 
 import (
+	"bytes"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +17,9 @@ import (
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/modelservice"
+	"github.com/otal-labs/nexul/internal/searchindex"
 )
 
 // After a restore onto a machine without the old auth-secret file every page must open, with the secret to enter again
@@ -95,4 +101,33 @@ func TestASettingSealedUnderAnotherAuthSecret_ReadsAsNotEntered_AndOpensAgainWit
 	back, err = s.Email.Inbound(ctx)
 	require.NoError(t, err)
 	assert.Empty(t, back.Secret)
+}
+
+// The log is where an operator learns after a restore that something has to be entered again, and a loop reads the same
+// secret every minute.
+func TestALostSecret_IsWarnedOfOnceAStartWithoutItsValue(t *testing.T) {
+	t.Parallel()
+	var logs bytes.Buffer
+	ctx := logging.CtxWithLogger(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)))
+	s := newTestStore(t)
+	require.NoError(t, s.AutomationSecrets.Set(ctx, "ws-a", "API_KEY", "for-a", time.Now().UTC()))
+	require.NoError(t, s.AutomationSecrets.Set(ctx, "ws-b", "API_KEY", "for-b", time.Now().UTC()))
+	require.NoError(t, s.SearchIndex.Save(ctx, searchindex.Settings{Settings: modelservice.Settings{URL: "https://models.example.com", Key: "sk-acme"}, UpdatedAt: time.Now().UTC()}, false))
+	other := otherKeyStore(s)
+	for range 3 {
+		for _, ws := range []string{"ws-a", "ws-b"} {
+			_, err := other.AutomationSecrets.List(ctx, ws)
+			require.NoError(t, err)
+		}
+		_, err := other.SearchIndex.Settings(ctx)
+		require.NoError(t, err)
+	}
+	lines := strings.Split(strings.TrimSpace(logs.String()), "\n")
+	require.Len(t, lines, 3, "one for each secret, the two of one name too")
+	assert.Contains(t, lines[0], "automation secret API_KEY")
+	assert.Contains(t, lines[2], "the search address's key")
+	for _, line := range lines {
+		assert.Contains(t, line, "level=WARN")
+		assert.NotRegexp(t, "for-a|for-b|sk-acme", line)
+	}
 }

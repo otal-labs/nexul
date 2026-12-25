@@ -38,7 +38,7 @@ func (r *NotificationDestinationsRepo) seal(plain string) (string, error) {
 	return sealed, nil
 }
 
-func (r *NotificationDestinationsRepo) open(sealed string) (string, error) {
+func (r *NotificationDestinationsRepo) open(sealed, id string) (string, error) {
 	if sealed == "" {
 		return "", nil
 	}
@@ -46,6 +46,9 @@ func (r *NotificationDestinationsRepo) open(sealed string) (string, error) {
 	plain, err := crypto.Decrypt(r.encKey, sealed)
 	if err != nil && !errors.Is(err, crypto.ErrDecrypt) {
 		return "", fmt.Errorf("open destination secret: %w", err)
+	}
+	if err != nil {
+		warnLost(context.Background(), sealed, "a secret of notification destination "+id)
 	}
 	return string(plain), nil
 }
@@ -321,11 +324,11 @@ func (r *NotificationDestinationsRepo) DestinationsOf(ctx context.Context, owner
 }
 
 func (r *NotificationDestinationsRepo) toDestination(row sqlcgen.NotificationDestination) (*workspace.Destination, error) {
-	plainURL, err := r.open(row.Url)
+	plainURL, err := r.open(row.Url, row.ID)
 	if err != nil {
 		return nil, err
 	}
-	secret, err := r.open(row.Secret)
+	secret, err := r.open(row.Secret, row.ID)
 	if err != nil {
 		return nil, err
 	}
