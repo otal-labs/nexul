@@ -100,8 +100,9 @@ type SetupCodeStore interface {
 
 // ConnectCodeStore keeps connect code hashes; Replace leaves the user exactly one code, Consume deletes it and names its user.
 type ConnectCodeStore interface {
-	// sso marks a code issued from a single sign-on session, whose phone session counts as one too.
-	ReplaceConnectCode(ctx context.Context, userID, hash string, sso bool, createdAt, expiresAt time.Time) error
+	// sessionID is the session the code is made on, whose sign-out ends it: ErrUnauthorized once it has. "" is a code no device made. sso marks one made on a
+	// single sign-on session, whose phone session counts as one too.
+	ReplaceConnectCode(ctx context.Context, userID, hash, sessionID string, sso bool, createdAt, expiresAt time.Time) error
 	// ConsumeConnectCode returns the code's user and its sso mark, and deletes it; a missing or expired code is ErrNotFound.
 	ConsumeConnectCode(ctx context.Context, hash string, now time.Time) (string, bool, error)
 }

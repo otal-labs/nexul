@@ -80,7 +80,7 @@ func (s *Service) MintOwnerLink(ctx context.Context, login string) (OwnerLink, e
 	raw, hash := hostcred.MintCredential(ownerLinkPrefix)
 	now := s.cfg.Now().UTC()
 	expires := now.Add(ownerLinkTTL)
-	if err := s.cfg.ConnectCodes.ReplaceConnectCode(ctx, owner.ID, hash, false, now, expires); err != nil {
+	if err := s.cfg.ConnectCodes.ReplaceConnectCode(ctx, owner.ID, hash, "", false, now, expires); err != nil {
 		return OwnerLink{}, fmt.Errorf("store the link: %w", err)
 	}
 	return OwnerLink{Owner: owner, InstanceURL: strings.TrimSuffix(s.InstanceURL(ctx), "/"), Path: ownerLinkPath + raw, ExpiresAt: expires}, nil

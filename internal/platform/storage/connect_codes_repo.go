@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/auth"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -20,17 +21,21 @@ type ConnectCodesRepo struct {
 }
 
 // ReplaceConnectCode drops the user's earlier code and stores hash, in one transaction.
-func (r *ConnectCodesRepo) ReplaceConnectCode(ctx context.Context, userID, hash string, sso bool, createdAt, expiresAt time.Time) error {
+func (r *ConnectCodesRepo) ReplaceConnectCode(ctx context.Context, userID, hash, sessionID string, sso bool, createdAt, expiresAt time.Time) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		if err := q.DeleteConnectCodesByUser(ctx, userID); err != nil {
 			return fmt.Errorf("delete connect codes of %s: %w", userID, err)
 		}
-		err := q.CreateConnectCode(ctx, sqlcgen.CreateConnectCodeParams{
+		n, err := q.CreateConnectCode(ctx, sqlcgen.CreateConnectCodeParams{
 			CodeHash: hash, UserID: userID, CreatedAt: createdAt.Unix(), ExpiresAt: expiresAt.Unix(), Sso: boolToInt(sso),
+			SessionID: sql.NullString{String: sessionID, Valid: true},
 		})
 		if err != nil {
 			return fmt.Errorf("insert connect code: %w", classifyWriteErr(err))
+		}
+		if n == 0 {
+			return fmt.Errorf("%w: session %s is signed out", apperrs.ErrUnauthorized, sessionID)
 		}
 		return nil
 	})

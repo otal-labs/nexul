@@ -7,10 +7,13 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 )
 
-const createConnectCode = `-- name: CreateConnectCode :exec
-INSERT INTO connect_codes (code_hash, user_id, created_at, expires_at, sso) VALUES (?, ?, ?, ?, ?)
+const createConnectCode = `-- name: CreateConnectCode :execrows
+INSERT INTO connect_codes (code_hash, user_id, created_at, expires_at, sso, session_id)
+SELECT ?1, ?2, ?3, ?4, ?5, ?6
+WHERE ?6 = '' OR EXISTS (SELECT 1 FROM sessions s WHERE s.id = ?6 AND s.user_id = ?2)
 `
 
 type CreateConnectCodeParams struct {
@@ -19,17 +22,23 @@ type CreateConnectCodeParams struct {
 	CreatedAt int64
 	ExpiresAt int64
 	Sso       int64
+	SessionID sql.NullString
 }
 
-func (q *Queries) CreateConnectCode(ctx context.Context, arg CreateConnectCodeParams) error {
-	_, err := q.db.ExecContext(ctx, createConnectCode,
+// A code made on a session is stored only while that session is, or one asked for during its sign-out would outlive it.
+func (q *Queries) CreateConnectCode(ctx context.Context, arg CreateConnectCodeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, createConnectCode,
 		arg.CodeHash,
 		arg.UserID,
 		arg.CreatedAt,
 		arg.ExpiresAt,
 		arg.Sso,
+		arg.SessionID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const deleteConnectCode = `-- name: DeleteConnectCode :exec
@@ -47,6 +56,21 @@ DELETE FROM connect_codes WHERE user_id = ?
 
 func (q *Queries) DeleteConnectCodesByUser(ctx context.Context, userID string) error {
 	_, err := q.db.ExecContext(ctx, deleteConnectCodesByUser, userID)
+	return err
+}
+
+const deleteConnectCodesOfSession = `-- name: DeleteConnectCodesOfSession :exec
+DELETE FROM connect_codes WHERE user_id = ? AND (session_id = ? OR session_id IS NULL)
+`
+
+type DeleteConnectCodesOfSessionParams struct {
+	UserID    string
+	SessionID sql.NullString
+}
+
+// A NULL session is a code from before it was kept.
+func (q *Queries) DeleteConnectCodesOfSession(ctx context.Context, arg DeleteConnectCodesOfSessionParams) error {
+	_, err := q.db.ExecContext(ctx, deleteConnectCodesOfSession, arg.UserID, arg.SessionID)
 	return err
 }
 

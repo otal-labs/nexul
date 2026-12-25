@@ -953,7 +953,7 @@ func newFakeConnectCodes() *fakeConnectCodes {
 	return &fakeConnectCodes{byHash: map[string]fakeConnectCode{}}
 }
 
-func (f *fakeConnectCodes) ReplaceConnectCode(_ context.Context, userID, hash string, sso bool, _, expiresAt time.Time) error {
+func (f *fakeConnectCodes) ReplaceConnectCode(_ context.Context, userID, hash, _ string, sso bool, _, expiresAt time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {

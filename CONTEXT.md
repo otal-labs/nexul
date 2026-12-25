@@ -1938,7 +1938,7 @@ _Avoid_: Paired computer (that runs a harness), machine, host
 The code a phone trades for its session: twelve Crockford base32 characters
 shown as `XXXX-XXXX-XXXX` and inside the QR link `nexul://connect?host=…&code=…`,
 valid two minutes, single use, one live code per user with a newer one
-replacing the last. Issued only from a signed-in device, never by a personal
+replacing the last. Signing out the device it was made on ends it. Issued only from a signed-in device, never by a personal
 access token, so no agent can sign a phone in. Only its hash is stored.
 _Avoid_: Pairing code (that pairs a computer), QR token, login code
 

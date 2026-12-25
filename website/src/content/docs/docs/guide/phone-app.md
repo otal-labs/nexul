@@ -29,7 +29,7 @@ The phone signs in with a code from a computer where you're already signed in. T
 
 The [Welcome wizard](/docs/guide/welcome-wizard/)'s **Get the phone app** step shows the same code, for anyone whose role gives that step.
 
-The code works once, for two minutes. If it runs out, press **New code**. Without a camera, press **Enter it by hand** in the app and type the instance address and the 12-character code shown under the QR code.
+The code works once, for two minutes. If it runs out, press **New code**. Signing out the device it was made on ends it, and so does **Sign out everywhere else**; signing out another device doesn't. Without a camera, press **Enter it by hand** in the app and type the instance address and the 12-character code shown under the QR code.
 
 The phone stays signed in for 90 days after you last used it. It shows under **Devices** with its model, in the web app and in the app's **More → Your settings → Devices**. Sign it out from either.
 

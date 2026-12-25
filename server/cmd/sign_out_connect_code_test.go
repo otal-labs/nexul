@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -48,5 +49,55 @@ func TestSignOut_EndsTheConnectCodeASessionMade(t *testing.T) {
 		rec := callAPI(t, h, method, path, by, "")
 		require.Less(t, rec.Code, 300, "%s: %s", name, rec.Body.String())
 		assert.Equal(t, http.StatusBadRequest, exchange(code), name)
+	}
+}
+
+// TestSignOut_OfOneDevice_LeavesWhatItDidNotMake: a code on the desk's screen outlives the phone's sign-out, and an Owner's
+// link, kept in the same table, was made on no device. Signing out everywhere else still ends both.
+func TestSignOut_OfOneDevice_LeavesWhatItDidNotMake(t *testing.T) {
+	t.Parallel()
+	h, store, svc := newRouter(t)
+	userID, _ := signedInOwner(t, store, svc)
+	session := func() string {
+		token, err := svc.authSvc.CreateSession(t.Context(), userID)
+		require.NoError(t, err)
+		return token
+	}
+	makers := map[string]struct {
+		mint func(desk string) string
+		use  func(minted string) int
+	}{
+		"another device's code": {
+			func(desk string) string {
+				rec := callAPI(t, h, http.MethodPost, "/api/auth/connect-codes", desk, "")
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				return decodeBody[struct {
+					Code string `json:"code"`
+				}](t, rec).Code
+			},
+			func(code string) int {
+				return callAPI(t, h, http.MethodPost, "/api/auth/connect-codes/exchange", "", `{"code":"`+code+`"}`).Code
+			},
+		},
+		"an Owner's link": {
+			func(string) string {
+				link, err := svc.authSvc.MintOwnerLink(t.Context(), "")
+				require.NoError(t, err)
+				return link.Path[strings.Index(link.Path, "#")+1:]
+			},
+			func(token string) int {
+				return callAPI(t, h, http.MethodPost, "/api/auth/owner-links/redeem", "", `{"token":"`+token+`"}`).Code
+			},
+		},
+	}
+	for name, m := range makers {
+		desk, other := session(), session()
+		minted := m.mint(desk)
+		require.Less(t, callAPI(t, h, http.MethodDelete, "/api/auth/sessions/current", other, "").Code, 300)
+		assert.Equal(t, http.StatusOK, m.use(minted), "%s: after another device signed out", name)
+
+		minted = m.mint(desk)
+		require.Less(t, callAPI(t, h, http.MethodDelete, "/api/auth/sessions/others", desk, "").Code, 300)
+		assert.Equal(t, http.StatusBadRequest, m.use(minted), "%s: after signing out everywhere else", name)
 	}
 }
