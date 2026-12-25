@@ -107,6 +107,9 @@ type ContainerEvent struct {
 type ContainerStatesEvent struct {
 	Machine string           `json:"machine"`
 	States  []ContainerState `json:"states"`
+	// Step of Total are the frames of one whole report; both zero when States is not all the host has.
+	Step  int `json:"step,omitempty"`
+	Total int `json:"total,omitempty"`
 }
 
 // RequestCountsEvent is one read of a machine's proxy gateways: the requests each router served since the last one.

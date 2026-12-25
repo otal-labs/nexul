@@ -30,6 +30,8 @@ The events are:
 | Error rate over its rule | A stack's [error-rate rule](/docs/guide/stack-health/#error-rate) trips | `5xx at 12% on web over the last 5 minutes, above 5%` |
 | Play waiting on an answer | A [play](/docs/guide/plays/) stops to ask a question | `Fix with AI is waiting on an answer` |
 
+A container that [runs unhealthy](/docs/guide/stack-health/#unhealthy-containers) is not posted: only the stack's watchers hear of it, in their inbox.
+
 Each message is that line and a link to the page in Nexul. It never carries logs, ticket or doc titles, or secrets, so a Slack channel shared with people outside a project learns only that something needs a look. Links need the instance's address, set in **Settings → Instance**; without one the message is the line alone.
 
 A destination sends only what its owner can read: the person who last set its URL, events or project, shown on its row. It is checked when a message is queued and again just before it is sent. If they lose access to a stack or leave the workspace, its messages about that stack are skipped, and **Last sends** says so, until someone with access saves it again.

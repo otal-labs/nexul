@@ -114,7 +114,6 @@ GET /api/projects/{id}/secret-scans 0 2 # answers the project's secret scans; re
 GET /api/projects/{id}/shipped 0 2 # reads the workspace's projects to find the ones the caller sees
 GET /api/projects/{id}/stack-sync/file 0 4 # answers the project's stacks; reads their containers to name the service behind each hostname, and the workspace's projects to find the ones the caller sees
 GET /api/projects/{id}/stack-sync/plan answers 400 # no GitHub token; TestStackSync_APlanReadsNoMoreForAnotherProjectsStacks counts it over a file
-GET /api/projects/{id}/status-page 0 1 # reads at most 200 outages without answering them
 GET /api/projects/{id}/ticket-counts 0 1 # answers a count per label
 GET /api/projects/{projectID}/people 0 6 # answers every account's sign-ins and the project's people; reads every account without answering them
 GET /api/releases/{id}/tickets 0 4 # answers the linked pull requests; reads the labels of the tickets listed without answering them; reads the workspace's projects to find the ones the caller sees
@@ -138,7 +137,7 @@ GET /api/search 0 9 # reads each automation's health, the workspace's automation
 GET /api/stacks 0 3 # answers every stack in reach; reads the workspace's projects to find the ones the caller sees
 GET /api/stacks/catalog 0 4 # answers every stack in reach; reads the workspace's projects to find the ones the caller sees
 GET /api/stacks/orphaned 0 2 # answers one page; reads the exposures and the gateways to name the hostnames of that page
-GET /api/stacks/{id} 0 2 # answers the stack's open outages
+GET /api/stacks/{id} 0 3 # answers the stack's open outages and unhealthy containers
 GET /api/stacks/{id}/checks 0 4 # answers the stack's checks; reads the stack's containers, the exposures and the gateways without answering them
 GET /api/stacks/{id}/database/connection answers 400 # the fixture's stack has no database; it reads that one stack
 GET /api/stacks/{id}/database/users answers 400 # the fixture's stack has no database; it reads the project's stacks to find whose environment names it
@@ -215,7 +214,7 @@ tool pull_request_get uncalled # asks another server
 tool pull_request_list uncalled # asks another server
 tool repository_list uncalled # asks another server
 tool repository_scan uncalled # asks another server
-tool stack_get 0 11 longer # answers the stack's containers, the exposures, the gateways, the stack's open outages, the stack's checks and its jobs, 20 at most
+tool stack_get 0 12 longer # answers the stack's containers, the exposures, the gateways, the stack's open outages and unhealthy containers, the stack's checks and its jobs, 20 at most
 tool stack_list 0 2 # reads the workspace's projects to find the ones the caller sees
 tool ticket_get 0 24 longer # answers the project's categories, the review's checks, the project's stacks, the ticket's branches, the ticket's description versions, the ticket's labels, the ticket's links, the linked pull requests, the ticket's pull requests and the ticket's last 100 test results, and the ticket's field values, and the project's visual pages with the ticket's pictures and their baselines
 tool ticket_list 0 5 longer # answers the labels of the tickets listed; reads the project's categories without answering them; reads the workspace's projects to find the ones the caller sees

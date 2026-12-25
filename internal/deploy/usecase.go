@@ -140,9 +140,12 @@ type Service struct {
 	// settled, and when they are first settled after a start.
 	unanswered map[string]bool
 	settleFrom time.Time
-	// outageMu serializes outage changes with the recovery timers; recoveries are the steady-state waits in flight.
+	// outageMu serializes changes of outages and degraded episodes with their timers; recoveries are the waits in flight.
 	outageMu   sync.Mutex
 	recoveries map[string]*recovery
+	// degraded are containers that run while their healthcheck fails (ADR 0601), and reports the whole reports still coming in, by machine.
+	degraded DegradedRepo
+	reports  map[string]*machineReport
 	// containerMarks holds the oom, kill and stop events a following die is read against, by kind, stack and container.
 	containerMarks map[string]time.Time
 	// runbooks are the docs linked as each stack's steps, and runbookAccess who may read them.

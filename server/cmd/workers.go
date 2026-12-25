@@ -53,6 +53,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 		Teardowns:     store.Teardowns,
 		Envs:          runnerEnvLookupAdapter{deploy: svc.deploySvc},
 		ContainerEnvs: runnerEnvLookupAdapter{deploy: svc.deploySvc},
+		MaskHealth:    svc.deploySvc.MaskHealthOutput,
 		GitTokens:     svc.gitRouter,
 		Logger:        logger,
 		Logs:          logRelay,

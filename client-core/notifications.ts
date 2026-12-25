@@ -16,6 +16,9 @@ export const NotificationKind = {
   ComputerMoveRequested: "computer.move_requested",
   ServiceStopped: "service.container_stopped",
   ServiceRecovered: "service.container_recovered",
+  // A container of the stack has run unhealthy for two minutes, and how that ended.
+  DegradedStarted: "service.degraded_started",
+  DegradedEnded: "service.degraded_ended",
   ErrorRateCrossed: "stack.error_rate_crossed",
   ErrorRateRecovered: "stack.error_rate_recovered",
   // A stack's scan found critical vulnerabilities with a fix that no earlier scan told of.

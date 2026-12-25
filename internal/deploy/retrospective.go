@@ -254,7 +254,7 @@ type retroSight struct {
 // no agent reads a proposal until a person accepts it, and a send's destination is not every reader's to see.
 func (v retroSight) shows(kind string) bool {
 	switch kind {
-	case LineOpened, LineRecovered, LineAck:
+	case LineOpened, LineRecovered, LineEnded, LineAck:
 		return v.stack || v.ticket
 	case LineSuspect, LineDeploy:
 		return v.deploys
@@ -285,6 +285,9 @@ func retroTitle(tl *EpisodeTimeline) string {
 	what := "Error rate"
 	if tl.Episode.Outage != nil {
 		what = tl.Episode.Outage.Service + " down"
+	}
+	if tl.Episode.Degraded != nil {
+		what = tl.Episode.Degraded.Service + " unhealthy"
 	}
 	return cutRunes(fmt.Sprintf("Retrospective: %s on %s, %s", what, tl.StackName, start.Format("Jan 2 2006")), 150)
 }

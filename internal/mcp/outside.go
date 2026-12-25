@@ -91,6 +91,8 @@ var OutsideText = []OutsideField{
 	{Tool: "repository_scan", Field: "candidates", Open: "paths and names from the files of a repository the workspace connected, which a person picks from"},
 	{Tool: "stack_get", Field: "database.dumps[].says"},
 	{Tool: "stack_get", Field: "database.last_restore.says"},
+	{Tool: "stack_get", Field: "degraded[].healthcheck_output"},
+	{Tool: "stack_get", Field: "episode.episode.degraded.output"},
 	{Tool: "stack_get", Field: "episode.lines"},
 	{Tool: "stack_get", Field: "episode.ticket.title"},
 	{Tool: "stack_get", Field: "vulnerabilities.error"},

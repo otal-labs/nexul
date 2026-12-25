@@ -708,6 +708,21 @@ func (s *NotificationService) onServiceRecovered(ctx context.Context, e serviceO
 	return s.notifyStackWatchers(ctx, e.stack(), KindServiceRecovered, message)
 }
 
+func (s *NotificationService) onDegradedStarted(ctx context.Context, e degradedEvent) error {
+	return s.notifyStackWatchers(ctx, e.stack(), KindDegradedStarted, fmt.Sprintf("%s is unhealthy on %s: it runs, but its health check fails", e.Service, e.StackName))
+}
+
+// onDegradedEnded stays quiet about a container that crashed: the outage that takes over tells the same people.
+func (s *NotificationService) onDegradedEnded(ctx context.Context, e degradedEvent) error {
+	message := map[string]string{
+		"healthy": "%s is healthy again on %s", "stopped": "%s was stopped on %s while unhealthy", "replaced": "%s was unhealthy on %s and has been replaced",
+	}[e.EndedBy]
+	if message == "" {
+		return nil
+	}
+	return s.notifyStackWatchers(ctx, e.stack(), KindDegradedEnded, fmt.Sprintf(message, e.Service, e.StackName))
+}
+
 // onOnCallPaged pages the one person on call. The title says it all by itself, since a phone app from before pages shows
 // nothing else of one.
 func (s *NotificationService) onOnCallPaged(ctx context.Context, e onCallPagedEvent) error {

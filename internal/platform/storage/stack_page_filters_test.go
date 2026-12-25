@@ -101,8 +101,10 @@ func TestStacksRepo_Page_ByHealth(t *testing.T) {
 INSERT INTO stack_checks (id, stack_id, kind, name, interval_seconds, enabled, failing_since, created_at, updated_at) VALUES
 ('k-1', 'blog', 'http', 'Page', 60, 1, 5, 1, 1), ('k-2', 'shop', 'http', 'Page', 60, 0, 5, 1, 1);
 INSERT INTO error_rate_episodes (id, stack_id, started_at, peak_percent, requests, errors, limit_percent, window_minutes, min_requests, ended_at) VALUES
-('e-1', 'shop', 1, 9, 9, 9, 5, 5, 5, NULL), ('e-2', 'api', 1, 9, 9, 9, 5, 5, 5, NULL), ('e-3', 'web', 1, 9, 9, 9, 5, 5, 5, 2)`)
-	for health, want := range map[string][]string{"down": {"api", "blog"}, "degraded": {"shop"}, "ok": {"web"}} {
+('e-1', 'shop', 1, 9, 9, 9, 5, 5, 5, NULL), ('e-2', 'api', 1, 9, 9, 9, 5, 5, 5, NULL), ('e-3', 'web', 1, 9, 9, 9, 5, 5, 5, 2);
+INSERT INTO stacks (id, project_id, name, slug, machine, strategy, created_at, updated_at) VALUES ('sick', 'project-general', 'sick', 'sick', 'm', 'run', 1, 1);
+INSERT INTO degraded_episodes (id, stack_id, service, container, started_at, ended_at) VALUES ('h-1', 'sick', 'api', 'c', 1, NULL), ('h-2', 'web', 'api', 'c', 1, 2), ('h-3', 'api', 'api', 'c', 1, NULL)`)
+	for health, want := range map[string][]string{"down": {"api", "blog"}, "degraded": {"shop", "sick"}, "ok": {"web"}} {
 		got, total := pagedStacks(t, s, deploy.StackFilter{ProjectID: "project-general", Health: health}, everyStack, paging.Window{Limit: 10})
 		assert.Equal(t, want, got, health)
 		assert.Equal(t, len(want), total, health)

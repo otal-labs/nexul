@@ -657,6 +657,10 @@ func (a playsStackReader) StackState(ctx context.Context, stackID, deployID, ser
 	if err != nil {
 		return plays.StackState{}, err
 	}
+	unhealthy, err := a.unhealthyFacts(ctx, stackID)
+	if err != nil {
+		return plays.StackState{}, err
+	}
 	// A person may run a stack play without deploys:read; the run is then told so instead of refused.
 	recent, deploysErr := a.deploy.RecentByStackID(ctx, stackID, stackRunDeploys)
 	if deploysErr != nil && !refused(deploysErr) {
@@ -677,6 +681,7 @@ func (a playsStackReader) StackState(ctx context.Context, stackID, deployID, ser
 		st.Facts = append(st.Facts, fmt.Sprintf("- Service %s has been down since %s: exit code %d, oom %t, crashed %d more times.",
 			o.Service, o.StartedAt.UTC().Format(time.RFC3339), o.ExitCode, o.OOM, o.RestartCount))
 	}
+	st.Facts = append(st.Facts, unhealthy...)
 	if deploysErr != nil {
 		st.Facts = append(st.Facts, "- The stack's deploys could not be read: the person this run is for has no deploys:read on it.")
 	}
@@ -692,6 +697,22 @@ func (a playsStackReader) StackState(ctx context.Context, stackID, deployID, ser
 		st.Output = append(st.Output, a.serviceOutput(ctx, stackID, name))
 	}
 	return st, nil
+}
+
+func (a playsStackReader) unhealthyFacts(ctx context.Context, stackID string) ([]string, error) {
+	stack, err := a.deploy.GetStack(ctx, stackID)
+	if err != nil {
+		return nil, err
+	}
+	open, err := a.deploy.OpenDegraded(ctx, stack)
+	if err != nil {
+		return nil, err
+	}
+	facts := make([]string, 0, len(open))
+	for _, d := range open {
+		facts = append(facts, fmt.Sprintf("- Service %s runs but its health check has failed since %s.", d.Service, d.StartedAt.UTC().Format(time.RFC3339)))
+	}
+	return facts, nil
 }
 
 // deployState reads the deploy, its log's tail, and the newest healthy deploy before it; a deploy of another stack is invalid.

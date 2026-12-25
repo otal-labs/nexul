@@ -26,17 +26,23 @@ const (
 	containerStreamSteady = time.Minute
 	containerCommandWait  = 30 * time.Second
 	containerKillWait     = 2 * time.Second
+	// healthOutputBytes is how much of a healthcheck's output goes out, in a frame's own bytes: containerChunk of them fit in one.
+	healthOutputBytes = 700
+	// healthEvent is what the action of Docker's health events starts with; the new state follows it.
+	healthEvent = "health_status: "
+	// defaultHealthRetries is how many failures in a row make a container unhealthy when its healthcheck does not say.
+	defaultHealthRetries = 3
 )
 
 // containerEventsArgs is the one Docker event stream a machine runner keeps open; kill and stop mark a requested stop.
 var containerEventsArgs = []string{
-	"events", "--filter", "type=container", "--filter", "event=die", "--filter", "event=oom", "--filter", "event=start", "--filter", "event=kill", "--filter", "event=stop", "--format", "{{json .}}",
+	"events", "--filter", "type=container", "--filter", "event=die", "--filter", "event=oom", "--filter", "event=start", "--filter", "event=kill", "--filter", "event=stop", "--filter", "event=health_status", "--format", "{{json .}}",
 }
 
 // inspectTemplate projects only what a snapshot needs, so no container environment is ever read.
 const inspectTemplate = `{"name":{{json .Name}},"labels":{{json .Config.Labels}},"state":{{json .State.Status}},` +
 	`"exit_code":{{.State.ExitCode}},"oom":{{.State.OOMKilled}},"started_at":{{json .State.StartedAt}},"finished_at":{{json .State.FinishedAt}},` +
-	`"policy":{{json .HostConfig.RestartPolicy.Name}},"error":{{json .State.Error}}}`
+	`"policy":{{json .HostConfig.RestartPolicy.Name}},"error":{{json .State.Error}},"health":{{json .State.Health}},"healthcheck":{{json .Config.Healthcheck}}}`
 
 // ContainerWatch is how a machine runner reads its host's containers: Stream runs `docker events`, Output any other
 // docker command, Fetch a gateway's metrics page. A client without one watches nothing, and without Fetch counts no requests.
@@ -95,7 +101,7 @@ func (c *Client) streamContainerEvents(ctx context.Context, conn *websocket.Conn
 	defer snapshot.Wait()
 	snapshot.Go(func() {
 		defer logging.Recover(c.log, "container states")
-		c.sendContainerStates(ctx, conn)
+		c.sendContainerStates(ctx, conn, false)
 	})
 	var lastErr string
 	stdout := &lineSplitter{emit: func(raw string) { c.forwardContainerEvent(ctx, conn, raw) }}
@@ -113,13 +119,14 @@ func (c *Client) streamContainerEvents(ctx context.Context, conn *websocket.Conn
 type dockerEvent struct {
 	Action string `json:"Action"`
 	Actor  struct {
+		ID         string            `json:"ID"`
 		Attributes map[string]string `json:"Attributes"`
 	} `json:"Actor"`
 	Time int64 `json:"time"`
 }
 
 // forwardContainerEvent sends one event line as a container_event; lines that are not a die, oom, start, kill or stop of a
-// container that compose did not start for a one-off command are dropped.
+// container that compose did not start for a one-off command are dropped, and a change of health goes out as a snapshot's entry.
 func (c *Client) forwardContainerEvent(ctx context.Context, conn *websocket.Conn, raw string) {
 	var ev dockerEvent
 	if err := json.Unmarshal([]byte(raw), &ev); err != nil {
@@ -127,6 +134,10 @@ func (c *Client) forwardContainerEvent(ctx context.Context, conn *websocket.Conn
 		return
 	}
 	attrs := ev.Actor.Attributes
+	if health, ok := strings.CutPrefix(ev.Action, healthEvent); ok && attrs["name"] != "" && !oneOff(attrs) {
+		c.sendHealth(ctx, conn, ev, health)
+		return
+	}
 	if !oneOf(ev.Action, ContainerActionDie, ContainerActionOOM, ContainerActionStart, ContainerActionKill, ContainerActionStop) || attrs["name"] == "" || oneOff(attrs) {
 		return
 	}
@@ -140,18 +151,63 @@ func (c *Client) forwardContainerEvent(ctx context.Context, conn *websocket.Conn
 	})
 }
 
+// sendHealth reports a container whose health changed the way a snapshot does: the event has no output of the healthcheck, and an
+// older server hangs up on a container event it does not know.
+func (c *Client) sendHealth(ctx context.Context, conn *websocket.Conn, ev dockerEvent, health string) {
+	c.statesMu.Lock()
+	defer c.statesMu.Unlock()
+	attrs := ev.Actor.Attributes
+	out, err := c.cfg.Containers.Output(ctx, "inspect", "--format", inspectTemplate, ev.Actor.ID)
+	st, ok := c.containerState(out)
+	if err != nil {
+		c.log.Warn("inspect of a container whose health changed failed", "runner", c.cfg.Name, "container", attrs["name"], "error", err)
+		// It runs, as only a running container has its health checked; for how long is not known.
+		st, ok = ContainerState{Container: attrs["name"], Project: attrs[composeProjectLabel], Service: attrs[composeServiceLabel], State: ContainerStateRunning, UpMS: 1, Health: health}, true
+	}
+	if ok && st.State == ContainerStateRunning {
+		c.sendFrame(ctx, conn, Frame{Type: FrameContainerStates, States: []ContainerState{st}})
+	}
+}
+
 func oneOff(labels map[string]string) bool {
 	return strings.EqualFold(labels[composeOneOffLabel], "true")
 }
 
-// sendContainerStates reports the host's containers in frames of containerChunk entries.
-func (c *Client) sendContainerStates(ctx context.Context, conn *websocket.Conn) {
+// reportAfterDeploy says what runs once a deploy is over: a swap ends by renaming, which Docker's events don't tell of as the end
+// of the old container, and one that turned unhealthy meanwhile is told of only once. What exited is left to the deploy's own result.
+func (c *Client) reportAfterDeploy(ctx context.Context, conn *websocket.Conn) {
+	if c.cfg.Personal || c.cfg.Containers == nil {
+		return
+	}
+	logging.Go(c.log, "container states", func() { c.sendContainerStates(ctx, conn, true) })
+}
+
+// noContainer is the name in the one entry of a report of a host with nothing on it: no stack and no container can have it, and a
+// server hangs up on a report with no entry.
+const noContainer = "-"
+
+// sendContainerStates reports the host's containers, or only those that run, in frames of containerChunk entries, numbered when
+// they are all of them.
+func (c *Client) sendContainerStates(ctx context.Context, conn *websocket.Conn, onlyRunning bool) {
+	c.statesMu.Lock()
+	defer c.statesMu.Unlock()
 	states, err := c.containerStates(ctx)
 	if err != nil {
 		c.log.Warn("container snapshot failed", "runner", c.cfg.Name, "error", err)
 	}
-	for chunk := range slices.Chunk(states, containerChunk) {
-		c.sendFrame(ctx, conn, Frame{Type: FrameContainerStates, States: chunk})
+	if onlyRunning {
+		states = slices.DeleteFunc(states, func(st ContainerState) bool { return st.State != ContainerStateRunning })
+	}
+	if err == nil && len(states) == 0 {
+		states = []ContainerState{{Container: noContainer, State: ContainerStateExited}}
+	}
+	chunks := slices.Collect(slices.Chunk(states, containerChunk))
+	for i, chunk := range chunks {
+		f := Frame{Type: FrameContainerStates, States: chunk}
+		if err == nil {
+			f.Step, f.Total = i+1, len(chunks)
+		}
+		c.sendFrame(ctx, conn, f)
 	}
 }
 
@@ -190,6 +246,40 @@ type inspectedContainer struct {
 	Policy     string            `json:"policy"`
 	// Error is why Docker could not start it.
 	Error string `json:"error"`
+	// Health is its healthcheck's standing with the last few probes, oldest first; nil without a healthcheck.
+	Health *struct {
+		Status        string `json:"Status"`
+		FailingStreak int    `json:"FailingStreak"`
+		Log           []struct {
+			End    string `json:"End"`
+			Output string `json:"Output"`
+		} `json:"Log"`
+	} `json:"health"`
+	Healthcheck *struct {
+		Retries int `json:"Retries"`
+	} `json:"healthcheck"`
+}
+
+// healthNow is the container's health and, for an unhealthy one, for how long and what its last probe printed. It counts from the
+// probe that made it unhealthy, or from the oldest Docker still keeps when that one is gone.
+func (in inspectedContainer) healthNow() (status string, ms int64, output string) {
+	h := in.Health
+	if h == nil {
+		return "", 0, ""
+	}
+	if h.Status != ContainerUnhealthy || len(h.Log) == 0 {
+		return h.Status, 0, ""
+	}
+	retries := defaultHealthRetries
+	if in.Healthcheck != nil && in.Healthcheck.Retries > 0 {
+		retries = in.Healthcheck.Retries
+	}
+	turned := h.Log[min(max(len(h.Log)-h.FailingStreak+retries-1, 0), len(h.Log)-1)]
+	if at, err := time.Parse(time.RFC3339Nano, turned.End); err == nil {
+		ms = max(time.Since(at).Milliseconds(), 0)
+	}
+	output, _ = cutToWire(strings.TrimSpace(h.Log[len(h.Log)-1].Output), healthOutputBytes)
+	return h.Status, ms, output
 }
 
 // stoppedByHand reports whether someone stopped the container: Docker starts one it keeps up again after any crash, so one
@@ -217,6 +307,7 @@ func (c *Client) containerState(line string) (ContainerState, bool) {
 		if started, err := time.Parse(time.RFC3339Nano, in.StartedAt); err == nil && started.Unix() > 0 {
 			st.UpMS = max(time.Since(started).Milliseconds(), 1)
 		}
+		st.Health, st.HealthMS, st.HealthOutput = in.healthNow()
 		return st, true
 	}
 	st.State, st.Stopped = ContainerStateExited, in.stoppedByHand()

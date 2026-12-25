@@ -31,6 +31,7 @@ type Store struct {
 	Services              *ServicesRepo
 	Outages               *OutagesRepo
 	ErrorRate             *ErrorRateRepo
+	Degraded              *DegradedRepo
 	StackChecks           *StackChecksRepo
 	StackJobs             *StackJobsRepo
 	StackDatabases        *StackDatabasesRepo
@@ -169,6 +170,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		Services:              &ServicesRepo{db: db, w: w, q: q},
 		Outages:               &OutagesRepo{db: db, w: w, q: q},
 		ErrorRate:             &ErrorRateRepo{db: db, w: w, q: q},
+		Degraded:              &DegradedRepo{db: db, w: w, q: q},
 		StackChecks:           &StackChecksRepo{db: db, w: w, q: q},
 		StackJobs:             &StackJobsRepo{db: db, w: w, q: q},
 		StackDatabases:        &StackDatabasesRepo{db: db, w: w, q: q},

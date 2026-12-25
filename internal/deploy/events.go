@@ -29,6 +29,9 @@ const (
 	TopicContainerStopped = "service.container_stopped"
 	// TopicContainerRecovered closes an outage once the container has stayed running.
 	TopicContainerRecovered = "service.container_recovered"
+	// TopicDegradedStarted opens a degraded episode: a container has been unhealthy for two minutes. TopicDegradedEnded closes it.
+	TopicDegradedStarted = "service.degraded_started"
+	TopicDegradedEnded   = "service.degraded_ended"
 	// TopicErrorRateCrossed opens an error-rate episode: the stack's share of 5xx answers went over its rule.
 	TopicErrorRateCrossed = "stack.error_rate_crossed"
 	// TopicErrorRateRecovered closes it once every minute of a window has stayed under the limit.
@@ -119,6 +122,8 @@ func Topics() []eventbus.Topic {
 		{Name: TopicServiceStatusChanged, Payload: ServiceStatusChangedEvent{}},
 		{Name: TopicContainerStopped, Payload: OutageEvent{}},
 		{Name: TopicContainerRecovered, Payload: OutageEvent{}},
+		{Name: TopicDegradedStarted, Payload: DegradedEvent{}, Description: "A container's Docker healthcheck has said unhealthy for two minutes while it runs, outside a deploy."},
+		{Name: TopicDegradedEnded, Payload: DegradedEvent{}, Description: "That container is healthy again, or was stopped, crashed or was replaced."},
 		{Name: TopicErrorRateCrossed, Payload: ErrorRateEvent{}},
 		{Name: TopicErrorRateRecovered, Payload: ErrorRateEvent{}},
 		{Name: TopicRunbooksChanged, Payload: RunbooksChangedEvent{}},

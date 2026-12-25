@@ -28,6 +28,7 @@ import PackageCheck from "lucide-react-native/icons/package-check";
 import ShieldAlert from "lucide-react-native/icons/shield-alert";
 import ShieldQuestion from "lucide-react-native/icons/shield-question-mark";
 import Sparkles from "lucide-react-native/icons/sparkles";
+import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import UserPlus from "lucide-react-native/icons/user-plus";
 import UserRoundCheck from "lucide-react-native/icons/user-round-check";
 import Workflow from "lucide-react-native/icons/workflow";
@@ -53,6 +54,8 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.ComputerMoveRequested]: Laptop,
   [NotificationKind.ServiceStopped]: CircleX,
   [NotificationKind.ServiceRecovered]: CircleCheck,
+  [NotificationKind.DegradedStarted]: TriangleAlert,
+  [NotificationKind.DegradedEnded]: CircleCheck,
   [NotificationKind.ErrorRateCrossed]: CircleX,
   [NotificationKind.ErrorRateRecovered]: CircleCheck,
   [NotificationKind.VulnerabilitiesFound]: ShieldAlert,
@@ -100,6 +103,8 @@ export const notificationKindTone: Partial<Record<NotificationKind, "destructive
   [NotificationKind.ServiceStopped]: "destructive",
   [NotificationKind.OnCallPaged]: "destructive",
   [NotificationKind.OnCallOver]: "success",
+  [NotificationKind.DegradedStarted]: "warning",
+  [NotificationKind.DegradedEnded]: "success",
   [NotificationKind.ErrorRateCrossed]: "destructive",
   [NotificationKind.VulnerabilitiesFound]: "destructive",
   [NotificationKind.CheckFailed]: "destructive",

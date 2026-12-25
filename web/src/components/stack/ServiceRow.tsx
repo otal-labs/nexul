@@ -1,9 +1,9 @@
-import { MoonIcon, ScrollTextIcon, XCircle } from "lucide-react";
+import { MoonIcon, ScrollTextIcon, TriangleAlert, XCircle } from "lucide-react";
 import { Link } from "react-router";
 
 import { machineAnswer } from "@nexul/client-core/actionState";
 import { ContainerStatus } from "@nexul/client-core/deployStates";
-import type { ServiceOutage } from "@nexul/client-core/episode";
+import type { DegradedEpisode, ServiceOutage } from "@nexul/client-core/episode";
 
 import { NoFillBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { MonoRef } from "@/components/MonoRef";
 import { OverflowCount } from "@/components/OverflowCount";
 import { ContainerStatusBadge } from "@/components/stack/ContainerStatusBadge";
 import { ContainerTerminalButton } from "@/components/stack/ContainerTerminalButton";
-import { ServiceOutageLine } from "@/components/stack/ServiceOutageLine";
+import { ServiceDegradedLine, ServiceOutageLine } from "@/components/stack/ServiceOutageLine";
 import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
@@ -26,6 +26,7 @@ interface ServiceRowProps {
   machine: Machine | undefined;
   hostnames: string[];
   outage?: ServiceOutage | undefined;
+  degraded?: DegradedEpisode | undefined;
   // Its stack is a sleeping branch copy, so the runner's last word on it is out of date.
   asleep: boolean;
   deployNote: string;
@@ -82,8 +83,10 @@ const LogsButton = ({ container }: { container: Container }) => {
   );
 };
 
-// One line per service: name and status, the image, how it is reached, and its terminal and logs; an open outage adds why under it.
-export const ServiceRow = ({ container, machine, hostnames, outage, asleep, deployNote }: ServiceRowProps) => {
+// One line per service: name and status, the image, how it is reached, and its terminal and logs; an open outage or a failing healthcheck adds why under it.
+export const ServiceRow = ({ container, machine, hostnames, outage, degraded, asleep, deployNote }: ServiceRowProps) => {
+  // Its last deploy may have left it "healthy"; asleep and down both outrank a health nobody checks then.
+  const unhealthy = !outage && !asleep ? degraded : undefined;
   const canReadLogs = useAreaAccess()?.("stackLogs") ?? false;
   const opensShells = !!machine && machineAnswer(machine, "machines:shell").allowed;
   const up = !asleep && !!container.container_name && (container.status === ContainerStatus.Running || container.status === ContainerStatus.Healthy);
@@ -123,7 +126,12 @@ export const ServiceRow = ({ container, machine, hostnames, outage, asleep, depl
               asleep
             </NoFillBadge>
           )}
-          {!outage && !asleep && <ContainerStatusBadge status={container.status} />}
+          {unhealthy && (
+            <NoFillBadge icon={TriangleAlert} color="text-warning-mark" className="text-foreground">
+              unhealthy
+            </NoFillBadge>
+          )}
+          {!outage && !asleep && !unhealthy && <ContainerStatusBadge status={container.status} />}
         </span>
         {/* As wide on every row, so a stopped service keeps the columns in line. */}
         <span className={cn("flex min-w-7 justify-end gap-1", opensShells && canReadLogs && "min-w-15")}>
@@ -134,6 +142,11 @@ export const ServiceRow = ({ container, machine, hostnames, outage, asleep, depl
       {outage && (
         <div className="mt-1">
           <ServiceOutageLine stackId={container.stack_id} outage={outage} />
+        </div>
+      )}
+      {unhealthy && (
+        <div className="mt-1">
+          <ServiceDegradedLine stackId={container.stack_id} episode={unhealthy} />
         </div>
       )}
     </li>

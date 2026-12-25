@@ -26,8 +26,20 @@ export interface ErrorRateEpisode {
   min_requests: number;
 }
 
+// A container that runs while its healthcheck fails, for two minutes or more (internal/deploy/degraded.go).
+export interface DegradedEpisode {
+  id: string;
+  service: string;
+  container: string;
+  started_at: string;
+  // The start of what the healthcheck last printed, for a viewer with stacks:logs.
+  output?: string;
+  ended_at?: string;
+  ended_by?: "healthy" | "stopped" | "crashed" | "replaced";
+}
+
 // One thing that happened during an episode; id is the record it was read from (internal/deploy/episode.go).
-export type EpisodeLineKind = "opened" | "paged" | "acknowledged" | "recovered" | "suspect" | "deploy" | "ticket" | "comment" | "run" | "error" | "lesson" | "sent";
+export type EpisodeLineKind = "opened" | "paged" | "acknowledged" | "recovered" | "ended" | "suspect" | "deploy" | "ticket" | "comment" | "run" | "error" | "lesson" | "sent";
 
 export interface EpisodeLine {
   at: string;
@@ -47,12 +59,13 @@ export interface Acknowledgement {
   live: boolean;
 }
 
-// Exactly one of outage and error_rate is set; ended_at is absent while the episode is open.
+// Exactly one of outage, error_rate and degraded is set; ended_at is absent while the episode is open.
 export interface Episode {
-  kind: "outage" | "error_rate";
+  kind: "outage" | "error_rate" | "degraded";
   acknowledged?: Acknowledgement;
   outage?: ServiceOutage & { stack_id: string; ended_at?: string };
   error_rate?: ErrorRateEpisode & { ended_at?: string };
+  degraded?: DegradedEpisode;
 }
 
 export interface EpisodeTicket {
@@ -91,7 +104,7 @@ export interface EpisodeRetrospective {
 }
 
 export const episodeSpan = (episode: Episode): { startedAt: string; endedAt?: string | undefined } => {
-  const record = episode.outage ?? episode.error_rate;
+  const record = episode.outage ?? episode.degraded ?? episode.error_rate;
   return { startedAt: record?.started_at ?? "", endedAt: record?.ended_at };
 };
 
@@ -110,7 +123,10 @@ export const deployMovesEpisode = (
   return !!frame.created_at && Date.parse(frame.created_at) >= Date.parse(startedAt);
 };
 
-export const episodeId = (episode: Episode): string => episode.outage?.id ?? episode.error_rate?.id ?? "";
+export const episodeId = (episode: Episode): string => episode.outage?.id ?? episode.degraded?.id ?? episode.error_rate?.id ?? "";
+
+// How an episode that is over reads: a degraded one ends in other ways than by recovering.
+export const episodeEnd = (episode: Episode): string => (episode.degraded && episode.degraded.ended_by !== "healthy" ? "Over" : "Recovered");
 
 // "exit 137 · out of memory · crashed 2 more times"; a kill with no exit seen yet says nothing about one.
 export const outageCause = (outage: Pick<ServiceOutage, "exit_code" | "oom" | "restart_count">): string => {
@@ -124,12 +140,14 @@ export const outageCause = (outage: Pick<ServiceOutage, "exit_code" | "oom" | "r
 // "web is down" while open, "web was down" after; an error-rate episode names the limit it crossed.
 export const episodeTitle = (episode: Episode, open: boolean): string => {
   if (episode.outage) return `${episode.outage.service} ${open ? "is" : "was"} down`;
+  if (episode.degraded) return `${episode.degraded.service} ${open ? "is" : "was"} unhealthy`;
   return `5xx ${open ? "over" : "went over"} ${formatShare((episode.error_rate?.limit_percent ?? 0) / 100)}`;
 };
 
 // What broke, in the words the stack page's own outage line and Health cell use.
 export const episodeCause = (episode: Episode): string => {
   if (episode.outage) return outageCause(episode.outage);
+  if (episode.degraded) return episode.degraded.output ?? "";
   const rate = episode.error_rate;
   if (!rate) return "";
   return `worst ${formatShare(rate.peak_percent / 100)} · ${rate.errors.toLocaleString()} of ${rate.requests.toLocaleString()} over ${rate.window_minutes} min`;

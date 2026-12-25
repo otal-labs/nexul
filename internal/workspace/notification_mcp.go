@@ -66,10 +66,10 @@ type notificationUpdated struct {
 func NotificationMCPTools(s *NotificationService) []mcptool.Tool {
 	return []mcptool.Tool{
 		mcptool.New("notification_list", "List notifications",
-			"Lists your own notifications newest first: what happened (kind), to which ticket, doc, memory, or stack (subject), and whether you have read it. "+
-				"A stack's item is a service that crashed (service.container_stopped) or came back (service.container_recovered), or its 5xx share went over its error-rate rule (stack.error_rate_crossed) or back under it (stack.error_rate_recovered), worded in subject_title, and its subject_id is the stack to read with stack_get. "+
-				"A doc's item also names its current folder (folder_id, folder_name, folder_is_default). "+
-				"Mark items read with notification_update.",
+			"Lists your notifications newest first: what happened (kind), to which ticket, doc, memory, or stack (subject), and whether it is read. "+
+				"A stack's item, whose subject_id is for stack_get, is a service that crashed (service.container_stopped) or came back (service.container_recovered), one unhealthy (service.degraded_started, service.degraded_ended), or its 5xx share over its rule (stack.error_rate_crossed) or under (stack.error_rate_recovered). "+
+				"A doc's item names its folder (folder_id, folder_name, folder_is_default). "+
+				"notification_update marks items read.",
 			mcptool.Hints{ReadOnly: true, Local: true},
 			func(ctx context.Context, in notificationListIn) (any, error) {
 				userID, err := notificationCaller(ctx)

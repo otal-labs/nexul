@@ -263,6 +263,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	deploySvc.SetStackReaders(stackReaders(accessSvc, store))
 	deploySvc.SetOutageRepo(store.Outages)
 	deploySvc.SetErrorRateRepo(store.ErrorRate)
+	deploySvc.SetDegradedRepo(store.Degraded)
 	deploySvc.SetChecks(store.StackChecks, deploy.NewProber(), dnsSettingsAdapter{store.Settings}.GetInstanceURL)
 	deploySvc.SetStatusPages(store.StatusPages)
 	ticketsSvc.SetBoards(store.FeedbackBoards, encKey, dnsSettingsAdapter{store.Settings}.GetInstanceURL)

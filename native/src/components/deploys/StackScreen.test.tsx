@@ -24,7 +24,7 @@ jest.mock("expo-router", () => ({
 }));
 
 const baseStack = { id: "s-1", project_id: "p-1", name: "api", machine: "hetzner-1", strategy: "run", managed: true };
-let stack: typeof baseStack & { secrets_changed?: string[]; runbooks?: { doc_id: string; title: string; snippet: string }[]; outages?: unknown[] };
+let stack: typeof baseStack & { secrets_changed?: string[]; runbooks?: { doc_id: string; title: string; snippet: string }[]; outages?: unknown[]; degraded?: unknown[] };
 
 const web = { id: "c-1", stack_id: "s-1", name: "web", declared: { image: "nginx" }, status: "running" };
 
@@ -97,6 +97,16 @@ describe("StackScreen", () => {
 
     expect(screen.getByText("down")).toBeTruthy();
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/deploys/stack/[id]/episodes/[episodeId]", params: { id: "s-1", episodeId: "out-1" } });
+  });
+
+  test("a service that runs unhealthy says so and opens its episode", async () => {
+    stack = { ...baseStack, degraded: [{ id: "h-1", service: "web", container: "api-web-1", started_at: "2026-09-29T10:42:00Z", output: "connection refused" }] };
+    await renderWithLatest("healthy", [web]);
+
+    await userEvent.press(await screen.findByText(/^Unhealthy since \d\d:\d\d · connection refused$/));
+
+    expect(screen.getByText("unhealthy")).toBeTruthy();
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/deploys/stack/[id]/episodes/[episodeId]", params: { id: "s-1", episodeId: "h-1" } });
   });
 
   test("a service row is plain, with no logs affordance, without the permission", async () => {

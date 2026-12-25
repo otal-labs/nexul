@@ -13327,6 +13327,142 @@
       "stack"
     ]
   },
+  "service.degraded_ended": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the stack's project; empty for an instance stack."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project; empty for an instance stack."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The stack the service belongs to."
+      },
+      "stack_name": {
+        "type": "string",
+        "description": "The stack's name."
+      },
+      "service": {
+        "type": "string",
+        "description": "The service's name in the stack."
+      },
+      "container": {
+        "type": "string",
+        "description": "The container's name on the machine."
+      },
+      "machine": {
+        "type": "string",
+        "description": "The machine the stack runs on."
+      },
+      "episode_id": {
+        "type": "string",
+        "description": "The episode this event opens or closes; stack_get with episode reads it."
+      },
+      "started_at": {
+        "type": "string",
+        "description": "When the container turned unhealthy.",
+        "format": "date-time"
+      },
+      "ended_at": {
+        "type": "string",
+        "description": "When it ended; sent only with service.degraded_ended.",
+        "format": "date-time"
+      },
+      "ended_by": {
+        "type": "string",
+        "description": "How it ended: the container is healthy again, was stopped, crashed (service.container_stopped tells of that), or was replaced or started again. Sent only with service.degraded_ended.",
+        "enum": [
+          "healthy",
+          "stopped",
+          "crashed",
+          "replaced"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "That container is healthy again, or was stopped, crashed or was replaced.",
+    "required": [
+      "stack_id",
+      "stack_name",
+      "service",
+      "container",
+      "machine",
+      "episode_id",
+      "started_at"
+    ]
+  },
+  "service.degraded_started": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the stack's project; empty for an instance stack."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project; empty for an instance stack."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The stack the service belongs to."
+      },
+      "stack_name": {
+        "type": "string",
+        "description": "The stack's name."
+      },
+      "service": {
+        "type": "string",
+        "description": "The service's name in the stack."
+      },
+      "container": {
+        "type": "string",
+        "description": "The container's name on the machine."
+      },
+      "machine": {
+        "type": "string",
+        "description": "The machine the stack runs on."
+      },
+      "episode_id": {
+        "type": "string",
+        "description": "The episode this event opens or closes; stack_get with episode reads it."
+      },
+      "started_at": {
+        "type": "string",
+        "description": "When the container turned unhealthy.",
+        "format": "date-time"
+      },
+      "ended_at": {
+        "type": "string",
+        "description": "When it ended; sent only with service.degraded_ended.",
+        "format": "date-time"
+      },
+      "ended_by": {
+        "type": "string",
+        "description": "How it ended: the container is healthy again, was stopped, crashed (service.container_stopped tells of that), or was replaced or started again. Sent only with service.degraded_ended.",
+        "enum": [
+          "healthy",
+          "stopped",
+          "crashed",
+          "replaced"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A container's Docker healthcheck has said unhealthy for two minutes while it runs, outside a deploy.",
+    "required": [
+      "stack_id",
+      "stack_name",
+      "service",
+      "container",
+      "machine",
+      "episode_id",
+      "started_at"
+    ]
+  },
   "service.deleted": {
     "type": "object",
     "properties": {

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { ContainerStatus, DeployStatus, DeployStrategy, type Runbook } from "@nexul/client-core/deployStates";
-import type { ErrorRateEpisode, ServiceOutage } from "@nexul/client-core/episode";
+import type { DegradedEpisode, ErrorRateEpisode, ServiceOutage } from "@nexul/client-core/episode";
 
 // A stack owns one or more observed Container records. This is the canonical model for /api/stacks;
 // models/Service.tsx keeps the older ServiceDef shape alive for the project-page "add service" flow until that
@@ -173,6 +173,8 @@ export interface StackWithBranches extends Stack {
   strategy_fixed?: boolean;
   sleep?: StackSleep;
   outages?: ServiceOutage[];
+  // Containers that run while their healthcheck fails.
+  degraded?: DegradedEpisode[];
   // Whether a runner on the stack's machine is connected, so a service that stops shows in outages at once.
   reporting?: boolean;
   // Set while the stack's 5xx share is over its rule; the time the last episode ended when that was within the hour.

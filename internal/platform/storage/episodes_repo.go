@@ -16,7 +16,7 @@ import (
 
 var _ deploy.EpisodeRepo = (*EpisodesRepo)(nil)
 
-// EpisodesRepo backs deploy.EpisodeRepo: reads over outages, error-rate episodes and the records their timelines
+// EpisodesRepo backs deploy.EpisodeRepo: reads over outages, error-rate and degraded episodes and the records their timelines
 // gather. It writes nothing.
 type EpisodesRepo struct {
 	db *sql.DB
@@ -36,10 +36,17 @@ func (r *EpisodesRepo) Get(ctx context.Context, id string) (*deploy.Episode, err
 		return nil, fmt.Errorf("get outage %s: %w", id, err)
 	}
 	e, err := r.q.EpisodeGetErrorRate(ctx, id)
+	if err == nil {
+		return &deploy.Episode{Kind: deploy.EpisodeKindErrorRate, ErrorRate: toErrorRateEpisode(e), Acknowledged: toAck(e.AcknowledgedBy, e.AcknowledgedAt), RetrospectiveDocID: e.RetrospectiveDocID}, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("get error-rate episode %s: %w", id, err)
+	}
+	d, err := r.q.EpisodeGetDegraded(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("get episode %s: %w", id, notFoundIfNoRows(err))
 	}
-	return &deploy.Episode{Kind: deploy.EpisodeKindErrorRate, ErrorRate: toErrorRateEpisode(e), Acknowledged: toAck(e.AcknowledgedBy, e.AcknowledgedAt), RetrospectiveDocID: e.RetrospectiveDocID}, nil
+	return &deploy.Episode{Kind: deploy.EpisodeKindDegraded, Degraded: toDegraded(d), RetrospectiveDocID: d.RetrospectiveDocID}, nil
 }
 
 func toAck(by string, at int64) *deploy.Acknowledgement {
@@ -71,6 +78,9 @@ func (r *EpisodesRepo) LinkRetrospective(ctx context.Context, ep *deploy.Episode
 	return r.change(ctx, evt, func(q *sqlcgen.Queries) (int64, error) {
 		if ep.Outage != nil {
 			return q.EpisodeLinkRetrospectiveOutage(ctx, sqlcgen.EpisodeLinkRetrospectiveOutageParams{DocID: docID, ID: ep.Outage.ID, Was: ep.RetrospectiveDocID})
+		}
+		if ep.Degraded != nil {
+			return q.EpisodeLinkRetrospectiveDegraded(ctx, sqlcgen.EpisodeLinkRetrospectiveDegradedParams{DocID: docID, ID: ep.Degraded.ID, Was: ep.RetrospectiveDocID})
 		}
 		return q.EpisodeLinkRetrospectiveErrorRate(ctx, sqlcgen.EpisodeLinkRetrospectiveErrorRateParams{DocID: docID, ID: ep.ErrorRate.ID, Was: ep.RetrospectiveDocID})
 	})

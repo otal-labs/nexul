@@ -272,6 +272,7 @@ describe("dispatch", () => {
     ["doc.restored", { doc: { id: "d1", project_id: "p-1" }, folder_gone: false }, getDocTrashKey, "p-1", "p-2"],
     ["service.container_stopped", { stack_id: "s-1", service: "web" }, getStackKey, "s-1", "s-2"],
     ["service.container_recovered", { stack_id: "s-1", service: "web" }, getStackKey, "s-1", "s-2"],
+    ["service.degraded_started", { stack_id: "s-1", service: "web" }, getStackKey, "s-1", "s-2"],
     ["stack.error_rate_crossed", { stack_id: "s-1", episode_id: "e-1" }, getStackKey, "s-1", "s-2"],
     ["stack.error_rate_recovered", { stack_id: "s-1", episode_id: "e-1" }, getStackKey, "s-1", "s-2"],
     ["service.secrets_changed", { stack_id: "s-1", stack_name: "api", variables: ["DB_PASSWORD"] }, getStackKey, "s-1", "s-2"],

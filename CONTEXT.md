@@ -178,7 +178,7 @@ _Avoid_: Feedback board, portal
 
 **Status page**:
 A project's public page at `/pub/status/<address>`: the stacks an Owner listed, under display names they typed, each
-operational, degraded or down from its checks, outages and error-rate episodes, with its incidents and their one-line
+operational, degraded or down from its checks, outages, degraded and error-rate episodes, with its incidents and their one-line
 summaries. Changing it takes `stacks:publish` from a person's web session; switching it off answers 404 from the next
 request (ADR 0270).
 _Avoid_: Uptime page, public dashboard
@@ -1159,6 +1159,13 @@ grows. Opening one publishes `service.container_stopped` and closing one `servic
 output lines, because event payloads are stored and container output never is. Nothing is opened while a deploy of the
 stack runs, for a container that exits 0, or from a personal runner.
 _Avoid_: Incident, downtime, crash (one exit is not an outage)
+
+**Degraded episode**:
+One stretch of a container that runs while its own Docker healthcheck fails: it opens once Docker has called it unhealthy for two
+minutes, outside a deploy, and ends when it has been healthy for a minute, or is stopped, crashes or is replaced. Opening one
+publishes `service.degraded_started` and closing one `service.degraded_ended`. It tells the stack's watchers and nobody else: no
+page, no ticket.
+_Avoid_: Outage (its container still runs), incident
 
 **Error-rate episode**:
 One stretch of a stack answering too many requests with 5xx: it opens when the stack's error-rate rule trips (the share of

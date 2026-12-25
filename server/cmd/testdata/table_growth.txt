@@ -46,6 +46,7 @@ conversation_participants one-per # one per person in each
 conversations person # someone adds each one and can delete or archive it
 conversation_unread_state one-per # one per person in each
 dead_letters kept # one per event a consumer gave up on or an automation skipped, until someone replays or deletes it
+degraded_episodes kept # one per stretch a container ran unhealthy, for the status page
 deploy_log_lines swept # kept 45 days
 deploys kept # the stack's history; the log lines go after 45 days
 dns_access_service_token one # settings

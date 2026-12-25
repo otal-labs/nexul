@@ -251,3 +251,33 @@ func TestAcknowledgeEpisode_APersonInTheWebAppWhoMayChangeTheStack(t *testing.T)
 	_, err = f.svc.AcknowledgeEpisode(identitytest.OwnDevice(signedIn()), episodeStack, "o-nope")
 	assert.ErrorIs(t, err, apperrs.ErrNotFound)
 }
+
+// TestEpisodeTimeline_AnUnhealthyContainer: it is an episode of its own, not of its service's crash ticket, its healthcheck's
+// output takes stacks:logs as container output does, and it pages nobody, so nobody acknowledges it.
+func TestEpisodeTimeline_AnUnhealthyContainer(t *testing.T) {
+	f := newEpisodeFixture(t)
+	_, err := f.db.Exec(`INSERT INTO degraded_episodes (id, stack_id, service, container, started_at, output, ended_at, ended_by)
+		VALUES ('h-open', ?, 'worker', 'shop-worker-1', ?, 'connection refused', NULL, ''), ('h-over', ?, 'api', 'shop-api-1', ?, '', ?, 'crashed')`,
+		episodeStack, f.start.Unix(), episodeStack, f.start.Unix(), f.start.Unix()+60)
+	require.NoError(t, err)
+
+	f.svc.SetGate(episodeGate{})
+	tl, err := f.svc.EpisodeTimeline(signedIn(), episodeStack, "h-open", "")
+	require.NoError(t, err)
+	assert.Equal(t, deploy.EpisodeKindDegraded, tl.Episode.Kind)
+	assert.Equal(t, "connection refused", tl.Episode.Degraded.Output)
+	_, err = f.svc.AcknowledgeEpisode(identitytest.OwnDevice(signedIn()), episodeStack, "h-open")
+	assert.ErrorIs(t, err, apperrs.ErrInvalid)
+
+	over, err := f.svc.EpisodeTimeline(signedIn(), episodeStack, "h-over", "")
+	require.NoError(t, err)
+	assert.Nil(t, over.Ticket, "the service's crash ticket is about its crashes")
+	i := slices.IndexFunc(over.Lines, func(l deploy.EpisodeLine) bool { return l.Kind == deploy.LineEnded })
+	require.GreaterOrEqual(t, i, 0)
+	assert.Equal(t, "The container crashed", over.Lines[i].Title)
+
+	f.svc.SetGate(episodeGate{refused: []permissions.Action{permissions.StacksLogs}})
+	tl, err = f.svc.EpisodeTimeline(signedIn(), episodeStack, "h-open", "")
+	require.NoError(t, err)
+	assert.Empty(t, tl.Episode.Degraded.Output)
+}

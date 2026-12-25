@@ -228,6 +228,27 @@ func (q *Queries) EpisodeErrorGroups(ctx context.Context, arg EpisodeErrorGroups
 	return items, nil
 }
 
+const episodeGetDegraded = `-- name: EpisodeGetDegraded :one
+SELECT id, stack_id, service, container, started_at, output, ended_at, ended_by, retrospective_doc_id FROM degraded_episodes WHERE id = ?
+`
+
+func (q *Queries) EpisodeGetDegraded(ctx context.Context, id string) (DegradedEpisode, error) {
+	row := q.db.QueryRowContext(ctx, episodeGetDegraded, id)
+	var i DegradedEpisode
+	err := row.Scan(
+		&i.ID,
+		&i.StackID,
+		&i.Service,
+		&i.Container,
+		&i.StartedAt,
+		&i.Output,
+		&i.EndedAt,
+		&i.EndedBy,
+		&i.RetrospectiveDocID,
+	)
+	return i, err
+}
+
 const episodeGetErrorRate = `-- name: EpisodeGetErrorRate :one
 SELECT id, stack_id, started_at, peak_percent, requests, errors, limit_percent, window_minutes, min_requests, ended_at, acknowledged_by, acknowledged_at, retrospective_doc_id FROM error_rate_episodes WHERE id = ?
 `
@@ -306,6 +327,24 @@ func (q *Queries) EpisodeLesson(ctx context.Context, ticketID string) (EpisodeLe
 		&i.ProposedAt,
 	)
 	return i, err
+}
+
+const episodeLinkRetrospectiveDegraded = `-- name: EpisodeLinkRetrospectiveDegraded :execrows
+UPDATE degraded_episodes SET retrospective_doc_id = ?1 WHERE id = ?2 AND retrospective_doc_id = ?3
+`
+
+type EpisodeLinkRetrospectiveDegradedParams struct {
+	DocID string
+	ID    string
+	Was   string
+}
+
+func (q *Queries) EpisodeLinkRetrospectiveDegraded(ctx context.Context, arg EpisodeLinkRetrospectiveDegradedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, episodeLinkRetrospectiveDegraded, arg.DocID, arg.ID, arg.Was)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const episodeLinkRetrospectiveErrorRate = `-- name: EpisodeLinkRetrospectiveErrorRate :execrows
@@ -559,10 +598,11 @@ func (q *Queries) EpisodeUnacknowledgeOutage(ctx context.Context, id string) (in
 
 const episodesOfRetrospective = `-- name: EpisodesOfRetrospective :one
 SELECT CAST((SELECT COUNT(*) FROM service_outages AS o WHERE o.retrospective_doc_id = ?1 AND o.retrospective_doc_id != '')
-    + (SELECT COUNT(*) FROM error_rate_episodes AS e WHERE e.retrospective_doc_id = ?1 AND e.retrospective_doc_id != '') AS INTEGER)
+    + (SELECT COUNT(*) FROM error_rate_episodes AS e WHERE e.retrospective_doc_id = ?1 AND e.retrospective_doc_id != '')
+    + (SELECT COUNT(*) FROM degraded_episodes AS d WHERE d.retrospective_doc_id = ?1 AND d.retrospective_doc_id != '') AS INTEGER)
 `
 
-// The != ” lets each half use its partial index.
+// The != ” lets each part use its partial index.
 func (q *Queries) EpisodesOfRetrospective(ctx context.Context, docID string) (int64, error) {
 	row := q.db.QueryRowContext(ctx, episodesOfRetrospective, docID)
 	var column_1 int64

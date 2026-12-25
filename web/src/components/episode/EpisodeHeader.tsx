@@ -2,7 +2,7 @@ import { EyeOffIcon, FileTextIcon, HandIcon, NotebookPenIcon } from "lucide-reac
 import { Link, useNavigate } from "react-router";
 
 import { elapsedShort } from "@nexul/client-core/duration";
-import { episodeCause, episodeId, episodeSpan, episodeTitle, type Episode } from "@nexul/client-core/episode";
+import { episodeCause, episodeEnd, episodeId, episodeSpan, episodeTitle, type Episode } from "@nexul/client-core/episode";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { PageHeader } from "@/components/PageHeader";
@@ -37,7 +37,7 @@ const State = ({ episode }: { episode: Episode }) => {
   const lasted = elapsedShort(startedAt, endedAt ? Date.parse(endedAt) : now);
   return (
     <HeroCell label="State">
-      <HeroLine dot={endedAt ? "bg-success" : "bg-destructive"}>{endedAt ? `Recovered after ${lasted}` : `Open for ${lasted}`}</HeroLine>
+      <HeroLine dot={endedAt ? "bg-success" : episode.degraded ? "bg-warning-mark" : "bg-destructive"}>{endedAt ? `${episodeEnd(episode)} after ${lasted}` : `Open for ${lasted}`}</HeroLine>
       <HeroDetail indent>{endedAt ? `${formatColumnTime(startedAt)} – ${formatColumnTime(endedAt)}` : `since ${formatColumnTime(startedAt)}`}</HeroDetail>
       {ack && <HeroDetail indent>{`acknowledged by ${name(ack.by) ?? "someone"}, quiet until ${formatClockTime(ack.until)}`}</HeroDetail>}
     </HeroCell>
@@ -50,7 +50,7 @@ const Ticket = ({ timeline }: { timeline: EpisodeTimeline }) => {
   return (
     <HeroCell label="Ticket">
       {!ticket && <HeroLine>None</HeroLine>}
-      {!ticket && <HeroDetail>no crash ticket you can open</HeroDetail>}
+      {!ticket && <HeroDetail>{timeline.episode.degraded ? "an unhealthy service opens none" : "no crash ticket you can open"}</HeroDetail>}
       {ticket && (
         <HeroLine dot={ticket.done ? "bg-success" : "bg-info"}>
           <Link to={wsPath(`/tickets/${ticket.id}`)} className={linkClass}>
@@ -163,7 +163,7 @@ export const EpisodeHeader = ({ timeline }: EpisodeHeaderProps) => {
         title={episodeTitle(timeline.episode, !endedAt)}
         actions={
           stack &&
-          (endedAt ? stack.project_id && <RetrospectiveButton timeline={timeline} projectId={stack.project_id} /> : <AckButton timeline={timeline} stack={stack} />)
+          (endedAt ? stack.project_id && <RetrospectiveButton timeline={timeline} projectId={stack.project_id} /> : !timeline.episode.degraded && <AckButton timeline={timeline} stack={stack} />)
         }
         meta={
           <>

@@ -226,6 +226,8 @@
   "service.container_recovered",
   "service.container_stopped",
   "service.created",
+  "service.degraded_ended",
+  "service.degraded_started",
   "service.deleted",
   "service.secrets_changed",
   "service.status_changed",

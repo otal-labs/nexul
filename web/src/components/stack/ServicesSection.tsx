@@ -1,5 +1,4 @@
 import { ContainerStatus } from "@nexul/client-core/deployStates";
-import type { ServiceOutage } from "@nexul/client-core/episode";
 
 import { EnterList } from "@/components/EnterList";
 import { EmptyRow } from "@/components/EmptyRow";
@@ -12,7 +11,7 @@ import { useHasInstancePermission } from "@/hooks/AccessHooks";
 import { useFetchExposures } from "@/hooks/DnsHooks";
 import { useFetchMachines } from "@/hooks/RunnerHooks";
 import { useFetchStack, useFetchStackServices } from "@/hooks/StackHooks";
-import { isServiceDown, type Container } from "@/models/Stack";
+import { isServiceDown, type Container, type StackWithBranches } from "@/models/Stack";
 import { deployModes, type DeployModes } from "@/utils/DeploySwapUtility";
 
 interface ServicesSectionProps {
@@ -33,12 +32,13 @@ const deployNote = (modes: DeployModes, name: string): string => {
   return restart ? `next deploy restarts it in place (${restart.reason})` : "";
 };
 
-// What needs a look first: the services Health counts as down (the red ones before the stopped), then the ones on their
-// way, then the healthy.
-const rank = (c: Container, outages: ServiceOutage[] | undefined): number => {
-  if (isServiceDown(c, outages)) return c.status === ContainerStatus.Stopped && !outages?.some((o) => o.service === c.name) ? 1 : 0;
-  if (c.status === ContainerStatus.Healthy) return 3;
-  return 2;
+// What needs a look first: the services Health counts as down (the red ones before the stopped), then the unhealthy, then
+// the ones on their way, then the healthy.
+const rank = (c: Container, stack: StackWithBranches | undefined): number => {
+  if (isServiceDown(c, stack?.outages)) return c.status === ContainerStatus.Stopped && !stack?.outages?.some((o) => o.service === c.name) ? 1 : 0;
+  if (stack?.degraded?.some((d) => d.service === c.name)) return 2;
+  if (c.status === ContainerStatus.Healthy) return 4;
+  return 3;
 };
 
 export const ServicesSection = ({ stackId }: ServicesSectionProps) => {
@@ -52,7 +52,7 @@ export const ServicesSection = ({ stackId }: ServicesSectionProps) => {
   const machine = machines?.find((m) => m.name === stack?.machine);
   // Until the exposures load, or without dns:read, every service would read as having no hostname.
   const modes = services && exposures ? deployModes(services, hostnamesOf) : undefined;
-  const sorted = [...(services ?? [])].sort((a, b) => rank(a, stack?.outages) - rank(b, stack?.outages));
+  const sorted = [...(services ?? [])].sort((a, b) => rank(a, stack) - rank(b, stack));
 
   return (
     <SettingsCard
@@ -72,6 +72,7 @@ export const ServicesSection = ({ stackId }: ServicesSectionProps) => {
               machine={machine}
               hostnames={hostnamesOf(c.id)}
               outage={outageOf(c)}
+              degraded={stack?.degraded?.find((d) => d.service === c.name)}
               asleep={!!stack?.sleep?.asleep}
               deployNote={modes ? deployNote(modes, c.name) : ""}
             />

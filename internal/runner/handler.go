@@ -70,6 +70,9 @@ type HandlerConfig struct {
 	Envs EnvLookup
 	// ContainerEnvs is optional; nil means no deploy's containers get anything beside the stack's env.
 	ContainerEnvs ContainerEnvLookup
+	// MaskHealth hides a stack's values in what a healthcheck of its container printed, so none is in an event the server may
+	// store; nil, or an answer of "", drops the output.
+	MaskHealth func(ctx context.Context, machine, project, container, output string) string
 	// GitTokens is optional; nil means a build clones with whatever token the runner's own env provides.
 	GitTokens GitTokenLookup
 	// Machines is optional; nil means the handshake skips machine resolution and an assign frame's stack_root
@@ -1364,11 +1367,23 @@ func (h *Handler) publishContainers(ctx context.Context, c *runnerConn, f Frame)
 		return nil
 	}
 	if f.Type == FrameContainerStates {
-		return h.bus.Publish(ctx, TopicContainerStates, ContainerStatesEvent{Machine: c.on(), States: f.States})
+		for i, st := range f.States {
+			if st.HealthOutput != "" {
+				f.States[i].HealthOutput = h.maskHealth(ctx, c, st)
+			}
+		}
+		return h.bus.Publish(ctx, TopicContainerStates, ContainerStatesEvent{Machine: c.on(), States: f.States, Step: f.Step, Total: f.Total})
 	}
 	return h.bus.Publish(ctx, TopicContainerEvent, ContainerEvent{
 		Machine: c.on(), Container: f.Container, Project: f.Project, Service: f.Service, Action: f.Action, ExitCode: f.ExitCode, At: f.TS,
 	})
+}
+
+func (h *Handler) maskHealth(ctx context.Context, c *runnerConn, st ContainerState) string {
+	if h.cfg.MaskHealth == nil {
+		return ""
+	}
+	return h.cfg.MaskHealth(ctx, c.on(), st.Project, st.Container, st.HealthOutput)
 }
 
 // relayLogs writes a machine runner's records to the log store, stamped from its connection; a personal runner's

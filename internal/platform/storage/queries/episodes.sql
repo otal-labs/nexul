@@ -7,6 +7,9 @@ SELECT * FROM service_outages WHERE id = ?;
 -- name: EpisodeGetErrorRate :one
 SELECT * FROM error_rate_episodes WHERE id = ?;
 
+-- name: EpisodeGetDegraded :one
+SELECT * FROM degraded_episodes WHERE id = ?;
+
 -- name: EpisodeCrashTicket :one
 -- Done is a done-stage column or a legacy done or closed status, as the crash ticket desk reads it.
 SELECT t.id, t.project_id, t.title, t.number, t.created_at, p.prefix,
@@ -77,7 +80,11 @@ UPDATE service_outages SET retrospective_doc_id = sqlc.arg(doc_id) WHERE id = sq
 -- name: EpisodeLinkRetrospectiveErrorRate :execrows
 UPDATE error_rate_episodes SET retrospective_doc_id = sqlc.arg(doc_id) WHERE id = sqlc.arg(id) AND retrospective_doc_id = sqlc.arg(was);
 
+-- name: EpisodeLinkRetrospectiveDegraded :execrows
+UPDATE degraded_episodes SET retrospective_doc_id = sqlc.arg(doc_id) WHERE id = sqlc.arg(id) AND retrospective_doc_id = sqlc.arg(was);
+
 -- name: EpisodesOfRetrospective :one
--- The != '' lets each half use its partial index.
+-- The != '' lets each part use its partial index.
 SELECT CAST((SELECT COUNT(*) FROM service_outages AS o WHERE o.retrospective_doc_id = sqlc.arg(doc_id) AND o.retrospective_doc_id != '')
-    + (SELECT COUNT(*) FROM error_rate_episodes AS e WHERE e.retrospective_doc_id = sqlc.arg(doc_id) AND e.retrospective_doc_id != '') AS INTEGER);
+    + (SELECT COUNT(*) FROM error_rate_episodes AS e WHERE e.retrospective_doc_id = sqlc.arg(doc_id) AND e.retrospective_doc_id != '')
+    + (SELECT COUNT(*) FROM degraded_episodes AS d WHERE d.retrospective_doc_id = sqlc.arg(doc_id) AND d.retrospective_doc_id != '') AS INTEGER);

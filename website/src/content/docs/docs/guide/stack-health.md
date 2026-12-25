@@ -7,7 +7,7 @@ sidebar:
 
 This page is about seeing how a [stack](/docs/guide/stacks-and-deploys/) is doing and setting what should raise an alarm. For what happens once something is down, see [Outages and on call](/docs/guide/outages/).
 
-A crash is noticed without any setup. The error-rate rule and checks below are off until you turn them on, under the stack's **Settings → Alerts**, which takes `stacks:write`.
+A crash, and a container that [runs but is unhealthy](#unhealthy-containers), are noticed without any setup. The error-rate rule and checks below are off until you turn them on, under the stack's **Settings → Alerts**, which takes `stacks:write`.
 
 ## Logs
 
@@ -35,6 +35,16 @@ CPU is in percent of one core, so a service busy on two cores shows 200%. Memory
 The machine's runner reads every container once a minute, with no switch. The hour view draws a reading a minute; the day and week views draw one per 15 minutes, each the busiest minute of the fifteen. Older readings are deleted. A machine reports at most its 64 biggest containers by memory, and containers on a Windows container host are not charted yet. If the card stays empty while a stack runs on Linux, report it with the runner's log.
 
 Anyone who can open the stack sees the card. `GET /api/stacks/{id}/stats?hours=1..168` serves it, and `stack_get` with `stats_hours` returns each service's latest and peak CPU and memory.
+
+## Unhealthy containers
+
+A container can run and still not work. If its image or compose file has a Docker `healthcheck`, the machine's runner follows it. Once Docker has called the container unhealthy for two minutes in a row, its service on the stack's **Overview** reads **unhealthy**, with a line such as `Unhealthy since 10:42 · curl: (7) Failed to connect`, and **Health** names it in amber. The line ends with what the healthcheck last printed, cut to 500 characters, with values from the stack's environment masked. Reading that part takes `stacks:logs`.
+
+It clears once the container has been healthy for a minute, or at once when it is stopped, crashes or is replaced. One that keeps going back and forth stays a single episode. Nothing opens while a deploy of the stack runs.
+
+It isn't an outage: the stack's watchers get one notice when it starts and one when it is over, nobody is paged and no ticket opens. A crash's own notice takes the place of the second. The line opens [the episode's page](/docs/guide/outages/#the-episode-page). Agents find it in `stack_get` under `degraded`.
+
+A container without a healthcheck is never unhealthy; watch it with a [check](#checks) from outside. A machine whose runner is older than this feature reports no health until the runner is updated.
 
 ## Error rate
 

@@ -5,7 +5,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { elapsedShort } from "@nexul/client-core/duration";
-import { episodeCause, episodeId, episodeLineText, episodeQuiet, episodeSpan, episodeTitle, type EpisodeLine } from "@nexul/client-core/episode";
+import { episodeCause, episodeEnd, episodeId, episodeLineText, episodeQuiet, episodeSpan, episodeTitle, type EpisodeLine } from "@nexul/client-core/episode";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -28,8 +28,8 @@ import { useClockStore } from "@/stores/clockStore";
 const PARTIAL = "Some of this episode is in places you can't open, so it isn't shown.";
 
 // Only the lines that say how it went carry a hue, so the red and green ones are the ones the eye finds.
-const lineDot = (line: EpisodeLine): string => {
-  if (line.kind === "opened") return "bg-destructive";
+const lineDot = (line: EpisodeLine, degraded: boolean): string => {
+  if (line.kind === "opened") return degraded ? "bg-warning-mark" : "bg-destructive";
   if (line.kind === "recovered") return "bg-success";
   return "bg-muted-foreground/40";
 };
@@ -56,8 +56,8 @@ const Facts = ({ timeline, name }: { timeline: EpisodeTimeline; name: (id: strin
       <FactRow label="State" first>
         <View className="min-w-0 shrink items-end gap-0.5">
           <View className="flex-row items-start gap-2">
-            <View className={cn("mt-2 size-2 rounded-full", endedAt ? "bg-success" : "bg-destructive")} />
-            <Text className="shrink text-right text-row">{endedAt ? `Recovered after ${lasted}` : `Open for ${lasted}`}</Text>
+            <View className={cn("mt-2 size-2 rounded-full", endedAt ? "bg-success" : timeline.episode.degraded ? "bg-warning-mark" : "bg-destructive")} />
+            <Text className="shrink text-right text-row">{endedAt ? `${episodeEnd(timeline.episode)} after ${lasted}` : `Open for ${lasted}`}</Text>
           </View>
           <Text className="text-right text-micro text-muted-foreground">
             {endedAt ? `${formatCalendarTime(startedAt, now)} – ${formatCalendarTime(endedAt, now)}` : `since ${formatCalendarTime(startedAt, now)}`}
@@ -78,7 +78,7 @@ const Facts = ({ timeline, name }: { timeline: EpisodeTimeline; name: (id: strin
             </View>
           </LinkValue>
         )}
-        {!ticket && <Text className="text-right text-row text-muted-foreground">None you can open</Text>}
+        {!ticket && <Text className="text-right text-row text-muted-foreground">{timeline.episode.degraded ? "None is opened" : "None you can open"}</Text>}
       </FactRow>
       <FactRow label="Deploy before it">
         {suspect && (
@@ -125,12 +125,12 @@ const Retrospective = ({ timeline, projectId }: { timeline: EpisodeTimeline; pro
   );
 };
 
-const LineRow = ({ line, first, name }: { line: EpisodeLine; first: boolean; name: (id: string | undefined) => string | undefined }) => {
+const LineRow = ({ line, first, degraded, name }: { line: EpisodeLine; first: boolean; degraded: boolean; name: (id: string | undefined) => string | undefined }) => {
   const now = useClockStore((s) => s.now);
   const { lead, body } = episodeLineText(line, name);
   return (
     <View className={cn("flex-row gap-3 px-4 py-2.5", !first && "border-t border-border")}>
-      <View className={cn("mt-1.5 size-2 rounded-full", lineDot(line))} />
+      <View className={cn("mt-1.5 size-2 rounded-full", lineDot(line, degraded))} />
       <View className="min-w-0 flex-1 gap-0.5">
         <Text className="text-row font-medium">{lead}</Text>
         {body ? <Text className={cn("text-row text-muted-foreground", (line.kind === "deploy" || line.kind === "suspect") && "font-mono")}>{body}</Text> : null}
@@ -140,7 +140,7 @@ const LineRow = ({ line, first, name }: { line: EpisodeLine; first: boolean; nam
   );
 };
 
-// One outage or error-rate episode as one story: its state, its ticket and the deploy before it, then what happened, newest first.
+// One outage, error-rate or degraded episode as one story: its state, its ticket and the deploy before it, then what happened, newest first.
 export const EpisodeScreen = () => {
   const { id, episodeId } = useLocalSearchParams<{ id: string; episodeId: string }>();
   const { data, error, isPending, hasNextPage, isFetchingNextPage, fetchNextPage } = useFetchEpisode(id, episodeId);
@@ -174,7 +174,7 @@ export const EpisodeScreen = () => {
             <Microheader className="px-1">Timeline</Microheader>
             <View className="overflow-hidden rounded-xl border border-border bg-card">
               {lines.map((line, i) => (
-                <LineRow key={`${line.kind}/${line.id}`} line={line} first={i === 0} name={name} />
+                <LineRow key={`${line.kind}/${line.id}`} line={line} first={i === 0} degraded={!!first.episode.degraded} name={name} />
               ))}
             </View>
             {episodeQuiet(first.episode, lines) && (

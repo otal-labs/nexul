@@ -1,4 +1,4 @@
-import type { ServiceOutage } from "@nexul/client-core/episode";
+import type { DegradedEpisode, ServiceOutage } from "@nexul/client-core/episode";
 import type { LogStream } from "@nexul/client-core/containerLog";
 import { type DeployStrategy, DeployStatus, ContainerStatus, type Runbook } from "@nexul/client-core/deployStates";
 
@@ -39,6 +39,8 @@ export interface Stack {
   runbooks?: Runbook[];
   // Services down right now, one per service; absent when none is.
   outages?: ServiceOutage[];
+  // Containers that run while their healthcheck fails.
+  degraded?: DegradedEpisode[];
   created_at: string;
   updated_at: string;
 }

@@ -240,8 +240,10 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "topology.service_status", deploy.TopicServiceStatusChanged, "", serviceStatus)
 	mustSubscribe(ctx, bus, "topology.service_status", deploy.TopicContainerStopped, "", serviceStatus)
 	mustSubscribe(ctx, bus, "topology.service_status", deploy.TopicContainerRecovered, "", serviceStatus)
+	mustSubscribe(ctx, bus, "topology.service_status", deploy.TopicDegradedStarted, "", serviceStatus)
+	mustSubscribe(ctx, bus, "topology.service_status", deploy.TopicDegradedEnded, "", serviceStatus)
 	mustSubscribe(ctx, bus, "deploy.log", deploy.TopicDeployLog, "", svc.deploySvc.HandleLog)
-	// A machine runner's Docker events and reconnect snapshots become service outages.
+	// A machine runner's Docker events and reconnect snapshots become service outages and degraded episodes.
 	mustSubscribe(ctx, bus, "deploy.container_event", deploy.TopicRunnerContainerEvent, "", svc.deploySvc.HandleContainerEvent)
 	mustSubscribe(ctx, bus, "deploy.container_states", deploy.TopicRunnerContainerStates, "", svc.deploySvc.HandleContainerStates)
 	// A machine runner's proxy router counts become the stacks' minutes.
@@ -350,6 +352,9 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicContainerStopped, "", handledBy(svc.notifSvc, workspace.HandleServiceStopped))
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicContainerRecovered, "", handledBy(svc.notifSvc, workspace.HandleServiceRecovered))
+
+	mustSubscribe(ctx, bus, "notifications", deploy.TopicDegradedStarted, "", handledBy(svc.notifSvc, workspace.HandleDegradedStarted))
+	mustSubscribe(ctx, bus, "notifications", deploy.TopicDegradedEnded, "", handledBy(svc.notifSvc, workspace.HandleDegradedEnded))
 
 	wireOnCallSubscriptions(ctx, bus, svc)
 	mustSubscribe(ctx, bus, "notifications", automations.TopicEventSkipped, "", handledBy(svc.notifSvc, workspace.HandleAutomationSkipped))

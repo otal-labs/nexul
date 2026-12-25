@@ -278,13 +278,9 @@ func (s *Service) closeErrorRate(ctx context.Context, stack *Stack, open *ErrorR
 
 // errorRateEvent builds the outbox row announcing e, written in the same transaction as the episode itself.
 func (s *Service) errorRateEvent(ctx context.Context, topic string, stack *Stack, e *ErrorRateEpisode) (eventbus.OutboxEvent, error) {
-	var workspaceID string
-	if stack.ProjectID != "" && s.projects != nil {
-		id, err := s.projects.WorkspaceOf(ctx, stack.ProjectID)
-		if err != nil {
-			return eventbus.OutboxEvent{}, fmt.Errorf("find workspace of project %s: %w", stack.ProjectID, err)
-		}
-		workspaceID = id
+	workspaceID, err := s.stackWorkspace(ctx, stack)
+	if err != nil {
+		return eventbus.OutboxEvent{}, err
 	}
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: ErrorRateEvent{
 		WorkspaceID: workspaceID, ProjectID: stack.ProjectID, StackID: stack.ID, StackName: stack.Name, EpisodeID: e.ID,

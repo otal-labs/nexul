@@ -9,7 +9,7 @@ Once you run more than a few [stacks](/docs/guide/stacks-and-deploys/), the ques
 
 ## Catalog and scorecards
 
-**Catalog**, in the sidebar under the workspace, is one table of every stack you can read: its owner, repository, last deploy, health, open crash tickets, runbooks and score. Health is **Down** while a service is down or a switched-on check fails, **Degraded** while the error rate is over its rule, and **Up** otherwise. The last deploy reads **Hidden** on a stack whose deploys you may not read.
+**Catalog**, in the sidebar under the workspace, is one table of every stack you can read: its owner, repository, last deploy, health, open crash tickets, runbooks and score. Health is **Down** while a service is down or a switched-on check fails, **Degraded** while the error rate is over its rule or a container [runs unhealthy](/docs/guide/stack-health/#unhealthy-containers), and **Up** otherwise. The last deploy reads **Hidden** on a stack whose deploys you may not read.
 
 Filter by name, owner or repository, by project, by health, or by a rule the stack fails, such as **No runbook**. The filters stay in the address, so a filtered view is a link you can share.
 
