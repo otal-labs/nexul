@@ -231,6 +231,31 @@ describe("KanbanBoard", () => {
     expect(onDrop).toHaveBeenCalledWith([{ kind: "status", ticketId: "t-none", status: "open" }]);
   });
 
+  it("keeps a dropped card in its new column while another is dragged, dropped and saved after it", async () => {
+    const cards = [lane("Sprint 1", "Sprint 1", "c-1", [ticket("t-1", "Fix login", "open", "c-1"), ticket("t-2", "Ship search", "open", "c-1")])];
+    const saves: (() => void)[] = [];
+    const onDrop = vi.fn(() => new Promise<void>((saved) => saves.push(saved)));
+    renderWithClient(<KanbanBoard projectId="p-1" maxWidth="100%" columns={columns} swimlanes={cards} onDrop={onDrop} onReorderColumns={() => {}} onAddTicket={() => {}} />);
+    const inProgress = () => within(screen.getByRole("region", { name: "In progress column in Sprint 1" }));
+    const active = (id: string) => ({ id, data: { current: undefined }, rect: { current: { initial: null, translated: null } } });
+    const pickUp = (id: string) => act(() => dnd.props!.onDragStart!({ active: active(id) } as unknown as DragStartEvent));
+    const drop = (id: string, statusId: string) =>
+      act(() => dnd.props!.onDragEnd!({ active: active(id), over: { id: "cell", rect: null, disabled: false, data: { current: { type: "column", statusId, categoryId: "c-1" } } } } as unknown as DragEndEvent));
+
+    pickUp("t-1");
+    drop("t-1", "in_progress");
+    pickUp("t-2");
+    expect(inProgress().getByText("Fix login")).toBeInTheDocument();
+    drop("t-2", "in_progress");
+    await act(async () => saves[0]!());
+    expect(inProgress().getByText("Fix login")).toBeInTheDocument();
+    expect(inProgress().getByText("Ship search")).toBeInTheDocument();
+
+    pickUp("t-2");
+    drop("t-2", "open");
+    expect(onDrop).toHaveBeenLastCalledWith(expect.arrayContaining([{ kind: "status", ticketId: "t-2", status: "open" }]));
+  });
+
   it("renders the dragged card's overlay outside the page, so a blurred page frame cannot offset it from the pointer", async () => {
     const { container } = renderWithClient(
       <KanbanBoard projectId="p-1" maxWidth="100%" columns={columns} swimlanes={swimlanes} onDrop={() => {}} onReorderColumns={() => {}} onAddTicket={() => {}} />,
