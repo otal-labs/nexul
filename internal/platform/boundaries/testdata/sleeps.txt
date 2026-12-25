@@ -1,5 +1,6 @@
 # Wall-clock time.Sleep calls in Go test files, outside a testing/synctest bubble: "path count why".
 # TestSleeps_WallClockSleepsInTestsOnlyGoDown fails when a count rises and when it falls without its line here.
+internal/deploy/degraded_test.go 4 false positive: the stories run only inside synctest.Test
 internal/install/step_test.go 4 false positive: the steps' run funcs are table values called only inside synctest.Test
 internal/pairing/setup_ends_property_test.go 4 false positive: the story and its fake providers run only inside the property's synctest.Test
 internal/platform/httpx/slowbody_test.go 2 a slow peer: paces bytes on a real socket, which a bubble cannot wait on
