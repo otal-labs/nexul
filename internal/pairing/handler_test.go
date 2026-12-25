@@ -125,7 +125,7 @@ func TestHandler_ProjectLink_GetSetClear(t *testing.T) {
 
 	rec := doRequest(routes, http.MethodGet, "/api/pairing/projects/proj-1", "u1", nil)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.JSONEq(t, `{"project_id":"proj-1","computers":[],"checkouts":[],"updated_at":"0001-01-01T00:00:00Z"}`, rec.Body.String(),
+	assert.JSONEq(t, `{"project_id":"proj-1","computers":[],"checkouts":[]}`, rec.Body.String(),
 		"an unlinked project is a zero value that follows the order, not a 404")
 
 	rec = doRequest(routes, http.MethodPut, "/api/pairing/projects/proj-1", "u1", projectLinkRequest{

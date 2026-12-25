@@ -45,7 +45,7 @@ type Record struct {
 	Content      string    `json:"content"`
 	TTL          int       `json:"ttl"`
 	Proxied      bool      `json:"proxied"`
-	CreatedAt    time.Time `json:"created_at,omitempty"`
+	CreatedAt    time.Time `json:"created_at,omitzero"`
 }
 
 func (r Record) input() *RecordInput {
