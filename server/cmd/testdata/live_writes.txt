@@ -162,9 +162,9 @@ DELETE /api/docs/folders/{id}/publication live doc.folder.updated
 PUT /api/docs/folders/{id}/publication live doc.folder.updated
 PUT /api/docs/folders/{id}/review live doc.folder.updated
 POST /api/docs/import live doc.created
-DELETE /api/docs/mirror gap the docs mirror's settings and last sync stay old; only a failed push is announced
-PUT /api/docs/mirror gap the docs mirror's settings and last sync stay old; only a failed push is announced
-POST /api/docs/mirror/sync gap the docs mirror's settings and last sync stay old; only a failed push is announced
+DELETE /api/docs/mirror live doc.mirror.changed
+PUT /api/docs/mirror live doc.mirror.changed
+POST /api/docs/mirror/sync live doc.mirror.changed
 DELETE /api/docs/trash/{id} live doc.deleted
 POST /api/docs/trash/{id}/restore live doc.restored
 DELETE /api/docs/{id} live doc.trashed
@@ -184,7 +184,7 @@ POST /api/docs/{id}/restore live doc.updated
 POST /api/docs/{id}/share-links live doc.share_link.created
 POST /api/docs/{id}/share-links/{linkId}/revoke live doc.share_link.revoked
 POST /api/docs/{id}/unlock live doc.updated
-POST /api/docs/{id}/versions gap an open doc's history does not show the new version
+POST /api/docs/{id}/versions silent a history is read when its dialog opens and never moves under the reader; no other page shows a version
 POST /api/docs/{id}/versions/{version}/restore live doc.updated
 DELETE /api/docs/{id}/watchers/me live doc.watchers.changed
 PUT /api/docs/{id}/watchers/me live doc.watchers.changed

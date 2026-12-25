@@ -18,7 +18,6 @@ var openSettings = []string{
 	"PUT /api/auth/settings",
 	"PUT /api/connectors/{id}/app-config",
 	"PUT /api/dns/trial-settings",
-	"PUT /api/docs/mirror",
 	"PUT /api/instance/private-network-targets",
 	"PUT /api/memories/interview-template",
 	"PUT /api/pairing/defaults",

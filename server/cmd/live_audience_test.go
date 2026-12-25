@@ -112,6 +112,7 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 		{tickets.TopicCreated, tickets.CreatedEvent{Ticket: *f.ticket}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{chat.TopicMessageCreated, chat.MessageCreatedEvent{Message: chat.Message{ConversationID: f.dm.ID, Body: "hi"}}, map[string]bool{uWriter: true, uPlain: false, uOutsider: false}},
 		{chat.TopicMessageCreated, chat.MessageCreatedEvent{Message: chat.Message{ConversationID: quoted.ID, Body: "hi"}}, map[string]bool{uWriter: true, uOwner: true, uReader: false}},
+		{docs.TopicMirrorChanged, docs.MirrorChangedEvent{ProjectID: pGeneral}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{tickets.TopicLabelColorsChanged, tickets.LabelColorsChangedEvent{ProjectID: pGeneral, Label: "infra"}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{tickets.TopicCIReportsChanged, tickets.CIReportsChangedEvent{ProjectID: pGeneral, Enabled: true}, map[string]bool{uOwner: true, uReader: false, uPlain: false, uOutsider: false}},
 		{issuesync.TopicChanged, issuesync.ChangedEvent{ProjectID: pGeneral}, map[string]bool{uOwner: true, uReader: false, uPlain: false, uOutsider: false}},

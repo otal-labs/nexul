@@ -5250,6 +5250,19 @@
       "previous_parent_id"
     ]
   },
+  "doc.mirror.changed": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A project's docs mirror was set up, changed or removed, was asked to push, or a push landed or failed for another reason than before; read the mirror for what it is now.",
+    "required": [
+      "project_id"
+    ]
+  },
   "doc.mirror.push_failed": {
     "type": "object",
     "properties": {

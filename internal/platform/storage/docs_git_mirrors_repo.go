@@ -36,7 +36,7 @@ func (r *DocsRepo) EnabledMirrors(ctx context.Context) ([]*docs.Mirror, error) {
 }
 
 // SaveMirror writes the mirror's settings and asks for a push.
-func (r *DocsRepo) SaveMirror(ctx context.Context, m *docs.Mirror) error {
+func (r *DocsRepo) SaveMirror(ctx context.Context, m *docs.Mirror, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).UpsertDocsGitMirror(ctx, sqlcgen.UpsertDocsGitMirrorParams{
 			ProjectID: m.ProjectID, Repository: m.Repository, Path: m.Path, Enabled: boolToInt(m.Enabled),
@@ -45,14 +45,17 @@ func (r *DocsRepo) SaveMirror(ctx context.Context, m *docs.Mirror) error {
 		if err != nil {
 			return fmt.Errorf("save docs mirror of project %s: %w", m.ProjectID, classifyWriteErr(err))
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
 // RequestMirrorPush clears the tried hash so the next pass pushes.
-func (r *DocsRepo) RequestMirrorPush(ctx context.Context, projectID string) error {
+func (r *DocsRepo) RequestMirrorPush(ctx context.Context, projectID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		return r.q.WithTx(tx).RequestDocsGitMirrorPush(ctx, projectID)
+		if err := r.q.WithTx(tx).RequestDocsGitMirrorPush(ctx, projectID); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -74,9 +77,12 @@ func (r *DocsRepo) RecordMirrorTry(ctx context.Context, m *docs.Mirror, evts ...
 }
 
 // DeleteMirror removes the project's mirror; the files already pushed stay in the repository.
-func (r *DocsRepo) DeleteMirror(ctx context.Context, projectID string) error {
+func (r *DocsRepo) DeleteMirror(ctx context.Context, projectID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		return r.q.WithTx(tx).DeleteDocsGitMirror(ctx, projectID)
+		if err := r.q.WithTx(tx).DeleteDocsGitMirror(ctx, projectID); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

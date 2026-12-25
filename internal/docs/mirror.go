@@ -56,11 +56,11 @@ type Mirror struct {
 type MirrorStore interface {
 	GetMirror(ctx context.Context, projectID string) (*Mirror, error)
 	EnabledMirrors(ctx context.Context) ([]*Mirror, error)
-	SaveMirror(ctx context.Context, m *Mirror) error
-	RequestMirrorPush(ctx context.Context, projectID string) error
+	SaveMirror(ctx context.Context, m *Mirror, evts ...eventbus.OutboxEvent) error
+	RequestMirrorPush(ctx context.Context, projectID string, evts ...eventbus.OutboxEvent) error
 	// RecordMirrorTry stores a try's outcome with its events in one transaction.
 	RecordMirrorTry(ctx context.Context, m *Mirror, evts ...eventbus.OutboxEvent) error
-	DeleteMirror(ctx context.Context, projectID string) error
+	DeleteMirror(ctx context.Context, projectID string, evts ...eventbus.OutboxEvent) error
 	// MirrorDocs is the project's live, unarchived docs with their bodies.
 	MirrorDocs(ctx context.Context, projectID string) ([]*Doc, error)
 }
@@ -157,7 +157,7 @@ func (s *Service) SaveMirror(own identity.OwnDevice, projectID, repository, dir 
 		}
 	}
 	m := &Mirror{ProjectID: projectID, Repository: repository, Path: dir, Branch: MirrorBranch, Enabled: enabled, UpdatedBy: actorID(ctx), UpdatedAt: s.now().UTC()}
-	if err := s.mirrors.SaveMirror(ctx, m); err != nil {
+	if err := s.mirrors.SaveMirror(ctx, m, mirrorChanged(projectID)); err != nil {
 		return nil, err
 	}
 	return s.mirrors.GetMirror(ctx, projectID)
@@ -176,7 +176,7 @@ func (s *Service) SyncMirror(own identity.OwnDevice, projectID string) (*Mirror,
 	if !m.Enabled {
 		return nil, fmt.Errorf("%w: turn the docs mirror on first", apperrs.ErrInvalid)
 	}
-	if err := s.mirrors.RequestMirrorPush(ctx, projectID); err != nil {
+	if err := s.mirrors.RequestMirrorPush(ctx, projectID, mirrorChanged(projectID)); err != nil {
 		return nil, err
 	}
 	return m, nil
@@ -188,7 +188,11 @@ func (s *Service) DeleteMirror(own identity.OwnDevice, projectID string) error {
 	if err := s.requireMirrorOwner(ctx, projectID); err != nil {
 		return err
 	}
-	return s.mirrors.DeleteMirror(ctx, projectID)
+	return s.mirrors.DeleteMirror(ctx, projectID, mirrorChanged(projectID))
+}
+
+func mirrorChanged(projectID string) eventbus.OutboxEvent {
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicMirrorChanged, Payload: MirrorChangedEvent{ProjectID: projectID}}
 }
 
 // RunMirrorLoop pushes each enabled mirror whose files changed, after every commit that wake names.
@@ -261,18 +265,18 @@ func (s *Service) recordTry(ctx context.Context, m *Mirror, hash string, n int, 
 	if hash == m.TriedHash && msg == m.Error {
 		return
 	}
-	var evts []eventbus.OutboxEvent
+	evt := mirrorChanged(m.ProjectID)
 	if msg != "" && m.Error == "" {
-		evts = append(evts, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicMirrorPushFailed, Payload: MirrorPushFailedEvent{
+		evt.Topic, evt.Payload = TopicMirrorPushFailed, MirrorPushFailedEvent{
 			ProjectID: m.ProjectID, Repository: m.Repository, Path: m.Path, Error: msg, UpdatedBy: m.UpdatedBy,
-		}})
+		}
 	}
 	m.TriedHash, m.Error = hash, msg
 	if err == nil {
 		at := s.now().UTC()
 		m.PushedAt, m.PushedDocs = &at, n
 	}
-	if werr := s.mirrors.RecordMirrorTry(ctx, m, evts...); werr != nil {
+	if werr := s.mirrors.RecordMirrorTry(ctx, m, evt); werr != nil {
 		slog.Default().Error("record docs mirror try", "project_id", m.ProjectID, "error", werr)
 	}
 }

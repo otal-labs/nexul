@@ -41,6 +41,8 @@ const (
 
 	// TopicMirrorPushFailed is the first failed push of a streak, so its notice goes out once until a push lands.
 	TopicMirrorPushFailed = "doc.mirror.push_failed"
+	// TopicMirrorChanged is every other change to a project's docs mirror: set up, removed, asked to push, or a push landing.
+	TopicMirrorChanged = "doc.mirror.changed"
 )
 
 // Topics returns every topic the docs domain publishes.
@@ -71,6 +73,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicChangeAccepted, Payload: ChangeRequestEvent{}, Description: "A person accepted a doc's change request, saving its edits as a new version; doc.updated carries the new text."},
 		{Name: TopicChangeDeclined, Payload: ChangeRequestEvent{}, Description: "A person declined a doc's change request; the doc is unchanged."},
 		{Name: TopicMirrorPushFailed, Payload: MirrorPushFailedEvent{}, Description: "A project's docs mirror failed to push after its last push landed, or after it was set up; later failures of the same streak send nothing until a push lands."},
+		{Name: TopicMirrorChanged, Payload: MirrorChangedEvent{}, Description: "A project's docs mirror was set up, changed or removed, was asked to push, or a push landed or failed for another reason than before; read the mirror for what it is now."},
 	}
 }
 
@@ -229,4 +232,9 @@ type MirrorPushFailedEvent struct {
 	Path       string `json:"path" jsonschema:"The folder in the repository the mirror writes."`
 	Error      string `json:"error" jsonschema:"Why the push failed."`
 	UpdatedBy  string `json:"updated_by" jsonschema:"Who last set the mirror up, whom the failure is told to."`
+}
+
+// MirrorChangedEvent is the payload for doc.mirror.changed.
+type MirrorChangedEvent struct {
+	ProjectID string `json:"project_id"`
 }
