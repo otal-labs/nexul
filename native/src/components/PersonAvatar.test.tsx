@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import { PixelRatio } from "react-native";
 
 import { PersonAvatar } from "@/components/PersonAvatar";
@@ -17,4 +17,13 @@ test("an uploaded avatar is asked for as a still at the pixels its box takes, ne
   );
   const [source] = (screen.toJSON() as { props: Record<string, unknown> }).props.source as [{ uri: string }];
   expect(source.uri).toBe(`https://nexul.example.com/api/people/u1/avatar?v=abc&size=${Math.ceil(22 * PixelRatio.get())}`);
+});
+
+test("a picture that failed gives way to the initials, and the next picture is tried", async () => {
+  const alice = (picture: string) => <PersonAvatar person={{ user_id: "u1", login: "alice", display_name: "Alice Moreau", avatar_url: picture }} size={32} />;
+  const { rerender } = await render(alice("https://pictures.example.com/old.png"));
+  await fireEvent(screen.root!, "error");
+  expect(screen.getByText("AM")).toBeOnTheScreen();
+  await rerender(alice("https://pictures.example.com/new.png"));
+  expect(screen.queryByText("AM")).toBeNull();
 });
