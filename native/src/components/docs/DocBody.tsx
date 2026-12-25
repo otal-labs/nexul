@@ -11,7 +11,7 @@ import { HtmlPageView } from "@/components/docs/HtmlPageView";
 import { useResolveMentions } from "@/hooks/MentionHooks";
 import { useMentionName } from "@/hooks/PeopleHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
-import { linkMention, LOCK_MARK, mentionRefs, readerMarkdown, splitHtmlPages, type MentionWriter } from "@/models/Doc";
+import { escapeText, linkMention, LOCK_MARK, mentionRefs, readerMarkdown, splitHtmlPages, type MentionWriter } from "@/models/Doc";
 import { taskStarts } from "@/models/TaskList";
 
 // The markdown renderer takes only images inline, so the lock is a bundled glyph per theme (web/scripts/generateIcons.ts).
@@ -45,7 +45,7 @@ export const DocBody = ({ body, pageAuthor, holdOutsideImages = false, onTaskPre
     const chip = chips?.find((c) => c.type === type && c.id === id);
     const text = mentionChipText(type, workspace?.mention_chip_template ?? "", chip, label, id);
     if (chip?.can_open) return linkMention(type, id, text);
-    return `${text} ${LOCK_MARK}`;
+    return `${escapeText(text)} ${LOCK_MARK}`;
   };
 
   const markdowns = parts.map((part) => (part.kind === "body" ? readerMarkdown(part.body, holdOutsideImages, lock, nameFor, write) : ""));

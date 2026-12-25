@@ -23,10 +23,11 @@ export const imageHost = (src: string): string => {
 };
 
 // An inline image, ![alt](destination), its destination being everything up to the closing parenthesis.
-const inlineImage = /!\[((?:\\.|[^\]\\])*)\]\(([^)]*)\)/g;
+// An escaped "!" is text, and its link stays a link.
+const inlineImage = /(?<=(?<!\\)(?:\\\\)*)!\[((?:\\.|[^\]\\])*)\]\(([^)]*)\)/g;
 
 // Any image syntax left, a reference one or one this reading did not split, unless it is an attachment's.
-const otherImage = /!(?=\[)(?!\[(?:\\.|[^\]\\])*\]\(\s*<?\/api\/attachments\/)/g;
+const otherImage = /(?<=(?<!\\)(?:\\\\)*)!(?=\[)(?!\[(?:\\.|[^\]\\])*\]\(\s*<?\/api\/attachments\/)/g;
 
 // Markdown with every held image turned into a link the reader follows to see it, so a renderer loads none of them;
 // an attachment stays an image, and a code block, which shows no image, keeps its text. What it cannot read as an
