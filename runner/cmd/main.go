@@ -53,7 +53,7 @@ func main() {
 	}
 
 	managers := openManagers(cfg, logger)
-	execCfg := runner.ExecutorConfig{GitToken: cfg.GitToken, StackRoot: cfg.StackRoot, Ctl: cfg.Ctl, UnfinishedBuilds: cfg.UnfinishedBuildsDir(), StateDir: cfg.StateDir()}
+	execCfg := runner.ExecutorConfig{GitToken: cfg.GitToken, StackRoot: cfg.StackRoot, Ctl: cfg.Ctl, UnfinishedBuilds: cfg.UnfinishedBuildsDir(), UnfinishedSwaps: cfg.UnfinishedSwapsDir(), StateDir: cfg.StateDir()}
 	var secretCheck *runner.SecretCheck
 	if cfg.Mode != runner.ModePersonal {
 		execCfg.Fingerprints = runner.NewFingerprints(cfg.StateDir())
@@ -64,6 +64,7 @@ func main() {
 	}
 	executor := runner.NewShellExecutor(nil, execCfg, logger)
 	executor.FinishSwaps(ctx)
+	executor.FinishComposeSwaps(ctx)
 	logging.Go(logger, "swap leftovers", func() { executor.RemoveLeftovers(ctx) })
 	executor.FinishBuilds(ctx)
 	if cfg.Mode != runner.ModePersonal {

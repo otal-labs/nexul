@@ -187,6 +187,14 @@ func (c *RunnerConfig) UnfinishedBuildsDir() string {
 	return filepath.Join(c.StateDir(), "unfinished-builds", c.Name)
 }
 
+// UnfinishedSwapsDir is where the runner notes the compose swaps it has under way, as UnfinishedBuildsDir does builds.
+func (c *RunnerConfig) UnfinishedSwapsDir() string {
+	if c.StateDir() == "" || c.Mode == ModePersonal {
+		return ""
+	}
+	return filepath.Join(c.StateDir(), "unfinished-swaps", c.Name)
+}
+
 // defaultT3Home is T3 Code's own default base directory, ~/.t3.
 func defaultT3Home() string {
 	home, err := os.UserHomeDir()
