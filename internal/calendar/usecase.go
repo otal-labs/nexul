@@ -301,9 +301,11 @@ func (s *Service) changeWhole(ctx context.Context, m *Meeting, c Change) (*Meeti
 					continue
 				}
 				at := movedSlot(before, m, *r.ReplacesAt)
-				if !at.Equal(*r.ReplacesAt) {
+				moved := !at.Equal(*r.ReplacesAt)
+				events := cancelAlong(ctx, before, m, r, now)
+				if moved || events != nil {
 					r.ReplacesAt, r.UpdatedAt = &at, now
-					out.Meetings = append(out.Meetings, r)
+					out.Meetings, out.Events = append(out.Meetings, r), append(out.Events, events...)
 				}
 			}
 			replaced = slotSet(replacements)
@@ -444,7 +446,7 @@ func (s *Service) changeFollowing(ctx context.Context, m *Meeting, slot time.Tim
 			at := movedSlot(restBefore, rest, *r.ReplacesAt)
 			r.SeriesID, r.ReplacesAt, r.UpdatedAt = rest.ID, &at, now
 			moved[at.Unix()] = true
-			out.Meetings = append(out.Meetings, r)
+			out.Meetings, out.Events = append(out.Meetings, r), append(out.Events, cancelAlong(ctx, restBefore, rest, r, now)...)
 		}
 		m.replanReminder(before, now, kept)
 		rest.replanReminder(restBefore, now, moved)
@@ -453,10 +455,10 @@ func (s *Service) changeFollowing(ctx context.Context, m *Meeting, slot time.Tim
 		if rest.Cancelled() {
 			topic = TopicMeetingCancelled
 		}
-		out.Events = []eventbus.OutboxEvent{changeEvent(ctx, before, m), outboxEvent(topic, MeetingEvent{
+		out.Events = append([]eventbus.OutboxEvent{changeEvent(ctx, before, m), outboxEvent(topic, MeetingEvent{
 			Meeting: refOf(rest), ActorID: actorID(ctx), UserIDs: union(m.Audience(), rest.Audience()),
 			InvitedIDs: newlyInvited(restBefore, rest),
-		})}
+		})}, out.Events...)
 		return rest, out, nil
 	})
 	if err != nil {
@@ -571,6 +573,30 @@ func applyCancel(m *Meeting, cancelled *bool, now time.Time) {
 	if m.CancelledAt == nil {
 		m.CancelledAt = &now
 	}
+}
+
+// cancelAlong cancels r, an occurrence of a series changed on its own that has not started, when the series goes from before
+// to a cancelled after, and restores one cancelled so when the series is. Whoever the series invites hears of it from the
+// series, so only the people r alone invites are told; the rest get a plain change. No events means r stays as it was.
+func cancelAlong(ctx context.Context, before, after, r *Meeting, now time.Time) []eventbus.OutboxEvent {
+	was, topic := r.clone(), TopicMeetingCancelled
+	switch {
+	case !before.Cancelled() && after.Cancelled() && !r.Cancelled() && r.StartsAt.After(now):
+		r.CancelledAt = after.CancelledAt
+	case before.Cancelled() && !after.Cancelled() && r.Cancelled() && r.CancelledAt.Equal(*before.CancelledAt):
+		r.CancelledAt, topic = nil, TopicMeetingRestored
+	default:
+		return nil
+	}
+	r.replanReminder(was, now, nil)
+	told := union(before.Audience(), after.Audience())
+	alone := slices.DeleteFunc(r.Audience(), func(id string) bool { return slices.Contains(told, id) })
+	shared := slices.DeleteFunc(r.Audience(), func(id string) bool { return slices.Contains(alone, id) })
+	events := []eventbus.OutboxEvent{outboxEvent(TopicMeetingUpdated, MeetingEvent{Meeting: refOf(r), ActorID: actorID(ctx), UserIDs: shared})}
+	if len(alone) > 0 {
+		events = append(events, outboxEvent(topic, MeetingEvent{Meeting: refOf(r), ActorID: actorID(ctx), UserIDs: alone}))
+	}
+	return events
 }
 
 // changeEvent is the event for a meeting going from before to after: cancelled, restored, or changed.

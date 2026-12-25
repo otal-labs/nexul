@@ -278,6 +278,57 @@ func TestUpdate_CancelOneOccurrence(t *testing.T) {
 	assert.Equal(t, at("2026-11-09T09:50:00Z"), *series.NextRemindAt, "the series reminds of the next occurrence instead")
 }
 
+// TestUpdate_CancellingASeriesCancelsItsMovedOccurrence calls off a weekly standup whose third date moved to another day, with
+// erin invited to that date alone, and puts it back on.
+func TestUpdate_CancellingASeriesCancelsItsMovedOccurrence(t *testing.T) {
+	for name, slot := range map[string]*time.Time{"the whole of it": nil, "from its second date on": ptr(at("2026-11-09T10:00:00Z"))} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness()
+			m := mustCreate(t, h, weeklyStandup())
+			moveTo := func(slot, start string) *Meeting {
+				one, err := h.svc.Update(as(t, "alice"), m.ID, Change{
+					Details: Details{StartsAt: ptr(at(start)), EndsAt: ptr(at(start).Add(time.Hour)), AddInviteeIDs: []string{"erin"}},
+					Slot:    ptr(at(slot)), Scope: ScopeThis,
+				})
+				require.NoError(t, err)
+				return one
+			}
+			held := moveTo("2026-11-02T10:00:00Z", "2026-11-01T09:00:00Z")
+			moved := moveTo("2026-11-16T10:00:00Z", "2026-11-17T10:00:00Z")
+			h.now = at("2026-11-01T09:30:00Z")
+			before := len(h.repo.topics())
+
+			off, err := h.svc.Update(as(t, "alice"), m.ID, Change{Cancelled: ptr(true), Slot: slot, Scope: ScopeFollowing})
+			require.NoError(t, err)
+
+			got, err := h.repo.Get(t.Context(), moved.ID)
+			require.NoError(t, err)
+			assert.True(t, got.Cancelled())
+			assert.Nil(t, got.NextRemindAt, "nobody is reminded of it")
+			told := map[string]int{}
+			for _, ev := range h.repo.events[before:] {
+				if ev.Topic != TopicMeetingCancelled {
+					continue
+				}
+				for _, id := range ev.Payload.(MeetingEvent).UserIDs {
+					told[id]++
+				}
+			}
+			assert.Equal(t, map[string]int{"alice": 1, "bob": 1, "erin": 1}, told, "each hears of it once")
+			got, err = h.repo.Get(t.Context(), held.ID)
+			require.NoError(t, err)
+			assert.False(t, got.Cancelled(), "one already under way took place")
+
+			_, err = h.svc.Update(as(t, "alice"), off.ID, Change{Cancelled: ptr(false)})
+			require.NoError(t, err)
+			got, err = h.repo.Get(t.Context(), moved.ID)
+			require.NoError(t, err)
+			assert.False(t, got.Cancelled())
+			assert.Equal(t, at("2026-11-17T09:50:00Z"), *got.NextRemindAt)
+		})
+	}
+}
+
 func TestUpdate_ThisAndTheFollowingOnes(t *testing.T) {
 	h := newHarness()
 	m := mustCreate(t, h, weeklyStandup())

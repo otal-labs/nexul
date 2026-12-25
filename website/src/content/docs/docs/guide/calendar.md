@@ -34,7 +34,7 @@ Select a meeting to open it beside the calendar. It shows where it takes place, 
 - **Edit** changes a meeting. Its organiser can change it, and so can anyone holding **Change or cancel anyone's meetings** (`calendar:delete`).
 - **Cancel** tells everyone invited. A cancelled meeting stays on the calendar, crossed out, until someone restores it with **Restore**.
 
-For a repeating meeting, an edit or a cancel asks whether it's for **This meeting** or **This and following meetings**. Changing only this one leaves the rest as they were. Changing the following ones ends the series there and carries on with your change from that date.
+For a repeating meeting, an edit or a cancel asks whether it's for **This meeting** or **This and following meetings**. Changing only this one leaves the rest as they were. Changing the following ones ends the series there and carries on with your change from that date. Cancelling a series, or the rest of it, also cancels its dates you had changed on their own that haven't started, and restoring it restores them.
 
 ## Call notes
 
