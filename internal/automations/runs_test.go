@@ -266,6 +266,8 @@ func runsAutomations() *fakeRepo {
 func TestValidateStep_RefusesWhatTheCapsDoNotAllow(t *testing.T) {
 	ok := Step{Name: "post", Status: StepDone, Result: json.RawMessage(`{}`)}
 	require.NoError(t, validateStep(ok))
+	// The SDK counts characters, and a step the server refuses to store runs again on a redelivery.
+	require.NoError(t, validateStep(Step{Name: strings.Repeat("é", maxStepNameLength), Status: StepDone}))
 	for name, bad := range map[string]Step{
 		"no name":      {Status: StepDone},
 		"long name":    {Name: strings.Repeat("x", maxStepNameLength+1), Status: StepDone},
