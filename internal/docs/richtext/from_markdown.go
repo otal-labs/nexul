@@ -20,7 +20,7 @@ var brTag = regexp.MustCompile(`(?i)^<br\s*/?>$`)
 // MarkdownToDoc parses CommonMark/GFM into a Tiptap document; unmappable content flattens to text, never dropped.
 func MarkdownToDoc(md string) (*Doc, error) {
 	source := []byte(strings.ReplaceAll(md, "\r\n", "\n"))
-	gm := goldmark.New(goldmark.WithExtensions(extension.GFM))
+	gm := goldmark.New(goldmark.WithExtensions(extension.Linkify, Tables, extension.Strikethrough, extension.TaskList))
 	doc := gm.Parser().Parse(text.NewReader(source))
 
 	content, err := blocks(doc, source)
@@ -30,7 +30,7 @@ func MarkdownToDoc(md string) (*Doc, error) {
 	if len(content) == 0 {
 		content = []Node{{Type: "paragraph"}}
 	}
-	return &Doc{Type: "doc", Content: content}, nil
+	return &Doc{Type: "doc", Content: unnested(nil, content, 0, false)}, nil
 }
 
 // blocks converts the block-level children of a node into Tiptap block nodes.
@@ -339,17 +339,18 @@ func imageNode(img *ast.Image, source []byte) Node {
 // inlines converts the inline children of a node into Tiptap text nodes, carrying the active mark stack down the tree.
 func inlines(parent ast.Node, source []byte, marks []Mark) ([]Node, error) {
 	var out []Node
+	outer := marks
 	underlined, neverCloses := false, false
 	for child := parent.FirstChild(); child != nil; child = child.NextSibling() {
 		if tag := rawTag(child, source); !underlined && !neverCloses && tag == "<u>" {
 			if closesUnderline(child, source) {
-				underlined, marks = true, append(cloneMarks(marks), Mark{Type: "underline"})
+				underlined, marks = true, withMark(marks, Mark{Type: "underline"})
 				continue
 			}
 			neverCloses = true
 		}
 		if underlined && rawTag(child, source) == "</u>" {
-			underlined, marks = false, marks[:len(marks)-1]
+			underlined, marks = false, outer
 			continue
 		}
 		nodes, err := inlineNodes(child, source, marks)
@@ -392,7 +393,7 @@ func inlineNodes(child ast.Node, source []byte, marks []Mark) ([]Node, error) {
 	case *ast.Emphasis:
 		return inlineEmphasis(v, child, source, marks)
 	case *gast.Strikethrough:
-		return inlines(child, source, append(cloneMarks(marks), Mark{Type: "strike"}))
+		return inlines(child, source, withMark(marks, Mark{Type: "strike"}))
 	case *ast.Link:
 		return inlineLink(v, child, source, marks)
 	case *ast.AutoLink:
@@ -478,7 +479,7 @@ func inlineEmphasis(v *ast.Emphasis, child ast.Node, source []byte, marks []Mark
 	if v.Level == 2 {
 		mark = "bold"
 	}
-	return inlines(child, source, append(cloneMarks(marks), Mark{Type: mark}))
+	return inlines(child, source, withMark(marks, Mark{Type: mark}))
 }
 
 func inlineLink(v *ast.Link, child ast.Node, source []byte, marks []Mark) ([]Node, error) {
@@ -487,7 +488,7 @@ func inlineLink(v *ast.Link, child ast.Node, source []byte, marks []Mark) ([]Nod
 		label := mentionNodeLabel(kind, inlineText(child, source))
 		return []Node{{Type: "mention", Attrs: map[string]any{"type": kind, "id": id, "label": label}}}, nil
 	}
-	return inlines(child, source, append(cloneMarks(marks), Mark{Type: "link", Attrs: map[string]any{"href": href}}))
+	return inlines(child, source, withMark(marks, Mark{Type: "link", Attrs: map[string]any{"href": href}}))
 }
 
 // inlineAutoLink links an address written as plain text, which stays the text it was.
@@ -523,15 +524,19 @@ func inlineFallback(child ast.Node, source []byte, marks []Mark) []Node {
 // mergeAdjacentText keeps the document small and round-trippable.
 func mergeAdjacentText(nodes []Node) []Node {
 	out := make([]Node, 0, len(nodes))
-	for _, n := range nodes {
-		if n.Type == "text" && len(out) > 0 {
-			last := &out[len(out)-1]
-			if last.Type == "text" && marksEqual(last.Marks, n.Marks) {
-				last.Text += n.Text
-				continue
-			}
+	for len(nodes) > 0 {
+		n, run := nodes[0], 1
+		for n.Type == "text" && run < len(nodes) && nodes[run].Type == "text" && marksEqual(n.Marks, nodes[run].Marks) {
+			run++
 		}
-		out = append(out, n)
+		if run > 1 {
+			var b strings.Builder
+			for _, part := range nodes[:run] {
+				b.WriteString(part.Text)
+			}
+			n.Text = b.String()
+		}
+		out, nodes = append(out, n), nodes[run:]
 	}
 	return out
 }
@@ -546,6 +551,14 @@ func marksEqual(a, b []Mark) bool {
 		}
 	}
 	return true
+}
+
+// withMark is marks with m inside them; text the editor holds has a kind of mark once, however often it is nested.
+func withMark(marks []Mark, m Mark) []Mark {
+	if hasMark(marks, m.Type) {
+		return marks
+	}
+	return append(cloneMarks(marks), m)
 }
 
 func cloneMarks(marks []Mark) []Mark {

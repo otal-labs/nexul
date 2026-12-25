@@ -20,7 +20,7 @@ func JSONToMarkdown(body string) (string, error) {
 
 func docToMarkdown(doc *Doc) (string, error) {
 	var blocks []string
-	for _, n := range upgradeChecklists(doc.Content) {
+	for _, n := range upgradeChecklists(unnested(nil, doc.Content, 0, false)) {
 		rendered, err := renderBlock(n)
 		if err != nil {
 			return "", err
@@ -263,7 +263,8 @@ func renderTable(n Node) (string, error) {
 	}
 	lines := []string{tableLine(header, len(aligns)), tableLine(delimiter, len(aligns))}
 	for _, cells := range body {
-		lines = append(lines, tableLine(cells, len(aligns)))
+		// A reader fills up a short row itself, and doing it here wrote a cell for every row and column.
+		lines = append(lines, tableLine(cells, len(cells)))
 	}
 	return strings.Join(lines, "\n"), nil
 }
