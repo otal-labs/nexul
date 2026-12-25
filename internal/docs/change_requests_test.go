@@ -350,14 +350,14 @@ func TestChangeRequests_AStoreFailure_SurfacesAndSavesNothing(t *testing.T) {
 
 func TestCommitCollab_ByAnythingButAPersonInTheirBrowser_InAReviewFolder_IsRefused(t *testing.T) {
 	repo, s, d, _ := reviewFixture(t, fakeAccess{can: true})
-	err := s.CommitCollab(testCtx(), d.ID, "Replaced", "Restart nothing.")
+	err := commitLive(s, testCtx(), d.ID, "Replaced", "Restart nothing.")
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	require.ErrorIs(t, s.RefuseLiveEdit(testCtx(), d.ID), apperrs.ErrForbidden)
 	assert.Equal(t, "Runbook", repo.docs[d.ID].Title)
 	assert.Equal(t, "Restart the api first.", bodyText(t, repo, d.ID))
 
 	require.NoError(t, s.RefuseLiveEdit(sessionCtx(), d.ID))
-	require.NoError(t, s.CommitCollab(sessionCtx(), d.ID, "", "Restart nothing."))
+	require.NoError(t, commitLive(s, sessionCtx(), d.ID, "", "Restart nothing."))
 }
 
 // The opener's rights decide and the typist's name is recorded: neither may stand in for the other.

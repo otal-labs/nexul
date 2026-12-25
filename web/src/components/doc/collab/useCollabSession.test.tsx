@@ -266,11 +266,23 @@ describe("useCollabSession", () => {
     act(() => socket.onopen?.({}));
     act(() => void result.current!.doc.getText("body").insert(0, "Half a sentence"));
     act(() => socket.dispatch(JSON.stringify({ type: "reset" })));
-    expect(warning).toHaveBeenCalledWith("This text was replaced while you were typing", expect.anything());
+    await waitFor(() => expect(warning).toHaveBeenCalledWith("This text was replaced while you were typing", expect.anything()));
     const { action } = warning.mock.lastCall![1] as unknown as { action: { onClick: () => void } };
     action.onClick();
     expect(copied).toHaveBeenCalledWith("Half a sentence");
     vi.unstubAllGlobals();
+  });
+
+  it("offers the text on screen to someone who typed none of it, when a peer's words in it were refused", async () => {
+    const warning = vi.spyOn(toast, "warning").mockClear();
+    const { socket, factory } = makeSocket();
+    const { result } = renderHook(() => useCollabSession("doc-1", "edit", "Alice", "token-1", { wsFactory: factory }), { wrapper: withClient });
+    await flushConnect();
+    act(() => socket.onopen?.({}));
+    act(() => result.current!.setGetState(() => ({ title: "", body: "Past the limit" })));
+    act(() => socket.dispatch(JSON.stringify({ type: "commit", from: "u-2", client_id: 9, base_seq: 3, refused: true })));
+    act(() => socket.dispatch(JSON.stringify({ type: "reset" })));
+    await waitFor(() => expect(warning).toHaveBeenCalledWith("This text was replaced", expect.anything()));
   });
 
   // A note's room reloads the note's own query on a reset; reloading the doc key would rejoin with the stale file.

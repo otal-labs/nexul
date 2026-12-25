@@ -823,6 +823,15 @@ func (s *Service) Locked(ctx context.Context, id string) (bool, error) {
 	return d.Locked, nil
 }
 
+// SavedText is the doc's stored body for its live room, and whether it is blank; the hub has asked who may join.
+func (s *Service) SavedText(ctx context.Context, id string) (body string, blank bool, err error) {
+	d, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return "", false, fmt.Errorf("get doc %s: %w", id, err)
+	}
+	return d.Body, richtext.Blank(d.Body), nil
+}
+
 func errLocked(id string) error {
 	return fmt.Errorf("%w: doc %s is locked; unlock it before changing its title or body", apperrs.ErrConflict, id)
 }
@@ -1036,11 +1045,12 @@ func (s *Service) RestoreVersion(ctx context.Context, docID string, version int)
 	return s.update(ctx, docID, &v.Title, &v.Body, saveOpts{restoredFrom: version})
 }
 
-// CommitCollab persists a converged collaboration state to the canonical doc without a heavyweight version row.
-func (s *Service) CommitCollab(ctx context.Context, id, title, body string) error {
+// CommitCollab persists a converged collaboration state to the canonical doc without a heavyweight version row. A body past
+// the length limit is refused and its title saved all the same, which titled tells.
+func (s *Service) CommitCollab(ctx context.Context, id, title, body string) (titled bool, err error) {
 	current, err := s.openToLiveEdit(ctx, id)
 	if err != nil {
-		return err
+		return false, err
 	}
 	return s.commitLiveBody(ctx, current, title, body)
 }
@@ -1052,7 +1062,8 @@ func (s *Service) CommitLeftover(ctx context.Context, id, body, typedBy string) 
 	if err != nil {
 		return err
 	}
-	return s.commitLiveBody(identity.WithActor(ctx, identity.Actor{ID: typedBy}), current, "", body)
+	_, err = s.commitLiveBody(identity.WithActor(ctx, identity.Actor{ID: typedBy}), current, "", body)
+	return err
 }
 
 // openToLiveEdit is the doc, unless it is locked or its folder's review refuses the caller.
@@ -1070,14 +1081,21 @@ func (s *Service) openToLiveEdit(ctx context.Context, id string) (*Doc, error) {
 	return current, s.requireReviewed(ctx, current)
 }
 
-func (s *Service) commitLiveBody(ctx context.Context, current *Doc, title, body string) error {
+func (s *Service) commitLiveBody(ctx context.Context, current *Doc, title, body string) (bool, error) {
 	body, err := richtext.Normalize(body)
 	if err != nil {
-		return fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
+		return false, fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
 	}
 	title = strings.TrimSpace(title)
-	if err := saveFits(current, title, body); err != nil {
-		return err
+	if err := limits.Name("a doc's title", title, current.Title); err != nil {
+		return false, err
+	}
+	tooLong := richtext.Fits("a doc", body, current.Body)
+	if tooLong != nil && title == "" {
+		return false, tooLong
+	}
+	if tooLong != nil {
+		body = current.Body
 	}
 	current.Settler = settler(ctx, body != current.Body || title != "" && title != current.Title)
 	// An empty title means "unchanged": commits carry the title only from the
@@ -1090,9 +1108,9 @@ func (s *Service) commitLiveBody(ctx context.Context, current *Doc, title, body 
 	current.Body = body
 	current.UpdatedAt = s.now().UTC()
 	if err := s.repo.CommitBody(ctx, current, actorID(ctx), updatedEvents(ctx, mentioned)); err != nil {
-		return fmt.Errorf("commit doc %s: %w", current.ID, err)
+		return false, fmt.Errorf("commit doc %s: %w", current.ID, err)
 	}
-	return nil
+	return title != "", tooLong
 }
 
 // CommitSitting writes the version a live editing sitting ends with, crediting everyone who edited; the room already

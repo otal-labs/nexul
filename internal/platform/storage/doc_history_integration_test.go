@@ -67,7 +67,7 @@ func TestDocUpdate_UnchangedTitleAndBody_WritesNoVersion(t *testing.T) {
 func TestDocCommitSitting_WritesOneVersionCreditingEveryEditorAndSkipsAnUnchangedBody(t *testing.T) {
 	f := newHistoryFixture(t)
 	ctx := actor("alice")
-	require.NoError(t, f.svc.CommitCollab(ctx, f.doc.ID, "", "typed in the editor"))
+	require.NoError(t, live(f.svc.CommitCollab(ctx, f.doc.ID, "", "typed in the editor")))
 	assert.Equal(t, []int{1}, f.versionNumbers(t), "an editor flush alone writes no version")
 
 	require.NoError(t, f.svc.CommitSitting(ctx, f.doc.ID, []string{"bob", "alice"}))

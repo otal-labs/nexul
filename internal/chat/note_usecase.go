@@ -188,6 +188,22 @@ func (s *Service) NoteLocked(ctx context.Context, messageID string) (bool, error
 	return m.DeletedAt != nil || m.AttachmentID == "", nil
 }
 
+// NoteMarkdown is a note's stored file for its live room; the hub has asked who may join.
+func (s *Service) NoteMarkdown(ctx context.Context, messageID string) (string, error) {
+	m, err := s.repo.GetMessage(ctx, messageID)
+	if err != nil {
+		return "", err
+	}
+	files, err := s.repo.ListNoteFiles(ctx, []string{m.AttachmentID})
+	if err != nil {
+		return "", fmt.Errorf("read note %s: %w", messageID, err)
+	}
+	if len(files) == 0 {
+		return "", fmt.Errorf("read note %s: %w", messageID, apperrs.ErrNotFound)
+	}
+	return files[0].Markdown, nil
+}
+
 // CanJoinNote reports whether userID may join a note's live room under action, checked on the note's ticket.
 func (s *Service) CanJoinNote(ctx context.Context, userID, messageID string, action permissions.Action) (bool, error) {
 	m, err := s.repo.GetMessage(ctx, messageID)

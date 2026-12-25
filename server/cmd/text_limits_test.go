@@ -13,8 +13,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/docs/richtext"
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/pairing"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 )
@@ -189,4 +191,43 @@ func TestTextLimits_ARowLongerThanTheLimitKeepsItsOtherFieldsEditable(t *testing
 	assert.Equal(t, http.StatusOK, code, answer)
 	code, _ = save(map[string]string{"title": long})
 	assert.Equal(t, http.StatusBadRequest, code, "a longer title than the one it has")
+}
+
+// TestTextLimits_ALiveRenameIsSavedThoughItsBodyIsRefused: the browser sends a new title once, with whatever body it holds.
+func TestTextLimits_ALiveRenameIsSavedThoughItsBodyIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	tooLong := `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"` + strings.Repeat("a", limits.TextBytes) + `"}]}]}`
+	titled, err := f.svc.docsSvc.CommitCollab(as(uOwner), f.doc, "Renamed", tooLong)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.True(t, titled)
+	doc, err := f.svc.docsSvc.Get(as(uOwner), f.doc)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Renamed", `{"type":"doc","content":[]}`}, []string{doc.Title, doc.Body})
+
+	titled, err = f.svc.ticketsSvc.CommitCollab(as(uOwner), f.ticket.ID, "Renamed", tooLong)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.True(t, titled)
+	ticket, err := f.svc.ticketsSvc.Get(as(uOwner), f.ticket.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Renamed", ""}, []string{ticket.Title, ticket.Body})
+}
+
+// TestTextLimits_ATicketTakenAsMarkdownCanBeEditedInTheEditor: a checklist is about eleven times longer as the editor saves
+// it, so a ticket is held to its limit in that form, and one filed before it was still takes an edit that makes it no longer.
+func TestTextLimits_ATicketTakenAsMarkdownCanBeEditedInTheEditor(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	owner := as(uOwner)
+	checklist := strings.Repeat("- [ ] step\n", 17_000)
+	require.Less(t, len(checklist), limits.TextBytes/10)
+	_, err := f.svc.ticketsSvc.Create(owner, pGeneral, "Runbook", checklist, "", "")
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "the editor could never save it")
+
+	_, err = f.db.ExecContext(t.Context(), `UPDATE tickets SET body = ? WHERE id = ?`, checklist, f.ticket.ID)
+	require.NoError(t, err)
+	edited, err := richtext.Normalize(strings.Replace(checklist, "- [ ] step", "- [x] step", 1))
+	require.NoError(t, err)
+	_, err = f.svc.ticketsSvc.CommitCollab(owner, f.ticket.ID, "", edited)
+	require.NoError(t, err)
 }

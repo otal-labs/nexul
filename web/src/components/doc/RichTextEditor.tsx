@@ -53,6 +53,9 @@ interface RichTextEditorProps {
     provider: RelayCollabProvider;
     user: { name: string; color: string };
     seed: boolean;
+    /** Typed here before the room was lost: put in as an edit when the room shows the saved text, handed back when it doesn't. */
+    kept?: string | null;
+    onKeptRefused?: () => void;
   };
 }
 
@@ -105,6 +108,25 @@ export const RichTextEditor = ({
 
   const bodyLimit = BodyLimit.configure({ onRefused: () => setRefused(true) });
 
+  const savedDoc = (e: Editor) => e.schema.nodeFromJSON(parseBodyToJSON(value));
+  const keptPlaced = useRef(false);
+  // Deferred a tick, since the room's text may still be going in as its seed.
+  const placeKept = (e: Editor) => {
+    const kept = collab?.kept;
+    if (!kept || keptPlaced.current) return;
+    keptPlaced.current = true;
+    setTimeout(() => {
+      if (e.isDestroyed) return;
+      const saved = savedDoc(e);
+      if (!e.state.doc.eq(saved) && !(isBlankDoc(e.state.doc) && isBlankDoc(saved))) {
+        collab.onKeptRefused?.();
+        return;
+      }
+      setBody(e, kept);
+      collab.provider.markDirty();
+    }, 0);
+  };
+
   const editor = useEditor(
     {
       extensions: collab
@@ -131,12 +153,15 @@ export const RichTextEditor = ({
         setRefused(false);
         onChange(json);
         collab?.provider.markShown();
+        placeKept(e);
       },
       // A room whose text was all deleted draws no update; one still waiting for its seed has nothing to report.
       onCreate: ({ editor: e }) => {
+        if (collab?.kept && isBlankDoc(savedDoc(e))) placeKept(e);
         if (!collab || collab.doc.getXmlFragment("prosemirror").length === 0) return;
         onChange(readBody(e.state.doc).json);
         collab.provider.markShown();
+        placeKept(e);
       },
     },
     // Editor is recreated when the collab binding changes (a fresh session after a conflict reset).

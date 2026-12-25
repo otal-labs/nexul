@@ -1158,11 +1158,11 @@ func (s *Service) fence(ctx context.Context, id string, bodyChanged bool, write 
 }
 
 // CommitCollab writes a ticket's live room into its title and body; an empty title means unchanged, since only
-// the client that renamed sends one.
-func (s *Service) CommitCollab(ctx context.Context, id, title, body string) error {
+// the client that renamed sends one. A body past the length limit is refused and its title saved all the same, which titled tells.
+func (s *Service) CommitCollab(ctx context.Context, id, title, body string) (titled bool, err error) {
 	current, err := s.load(ctx, id, permissions.TicketsWrite)
 	if err != nil {
-		return fmt.Errorf("commit ticket %s: %w", id, err)
+		return false, fmt.Errorf("commit ticket %s: %w", id, err)
 	}
 	return s.commitLiveBody(ctx, current, title, body)
 }
@@ -1174,22 +1174,31 @@ func (s *Service) CommitLeftover(ctx context.Context, id, body, typedBy string) 
 	if err != nil {
 		return fmt.Errorf("commit ticket %s: %w", id, err)
 	}
-	return s.commitLiveBody(identity.WithActor(ctx, identity.Actor{ID: typedBy}), current, "", body)
+	_, err = s.commitLiveBody(identity.WithActor(ctx, identity.Actor{ID: typedBy}), current, "", body)
+	return err
 }
 
-func (s *Service) commitLiveBody(ctx context.Context, current *Ticket, title, body string) error {
+func (s *Service) commitLiveBody(ctx context.Context, current *Ticket, title, body string) (bool, error) {
 	var renamed *string
+	saved := &body
 	if title = strings.TrimSpace(title); title != "" {
 		renamed = &title
 	}
-	if err := saveFits(current, renamed, &body); err != nil {
-		return err
+	if err := saveFits(current, renamed, nil); err != nil {
+		return false, err
+	}
+	tooLong := saveFits(current, nil, saved)
+	if tooLong != nil && renamed == nil {
+		return false, tooLong
+	}
+	if tooLong != nil {
+		saved = nil
 	}
 	updated := *current
-	if err := s.repo.UpdateTicket(ctx, current.ID, renamed, &body, SaveGuard{}, s.titleChanged(ctx, current, renamed), nil, s.saved(ctx, current, &body, &updated)); err != nil {
-		return fmt.Errorf("commit ticket %s: %w", current.ID, err)
+	if err := s.repo.UpdateTicket(ctx, current.ID, renamed, saved, SaveGuard{}, s.titleChanged(ctx, current, renamed), nil, s.saved(ctx, current, saved, &updated)); err != nil {
+		return false, fmt.Errorf("commit ticket %s: %w", current.ID, err)
 	}
-	return nil
+	return renamed != nil, tooLong
 }
 
 // CanJoin reports whether the caller may join a ticket's live room under action; the hub's context carries them.
@@ -1204,6 +1213,15 @@ func (s *Service) CanJoin(ctx context.Context, id string, action permissions.Act
 func (s *Service) Locked(ctx context.Context, id string) (bool, error) {
 	_, err := s.repo.GetByID(ctx, id)
 	return false, err
+}
+
+// SavedText is the ticket's stored body for its live room, and whether it is blank; the hub has asked who may join.
+func (s *Service) SavedText(ctx context.Context, id string) (body string, blank bool, err error) {
+	t, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return "", false, fmt.Errorf("get ticket %s: %w", id, err)
+	}
+	return t.Body, richtext.Blank(t.Body), nil
 }
 
 // AddLabel attaches a cross-cutting tag to a ticket; the ticket must exist, a duplicate label is a no-op.

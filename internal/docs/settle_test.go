@@ -172,7 +172,7 @@ func TestSettler_OnlyAPersonsOwnEditOpensTheWindow(t *testing.T) {
 			return err
 		}, "user-1"},
 		{"a person's live editor commit", func(_ *testing.T, s *Service, d *Doc) error {
-			return s.CommitCollab(testCtx(), d.ID, "Renamed", d.Body)
+			return commitLive(s, testCtx(), d.ID, "Renamed", d.Body)
 		}, "user-1"},
 		{"a person's save that changes nothing", func(_ *testing.T, s *Service, d *Doc) error {
 			_, err := s.Update(testCtx(), d.ID, d.Title, d.Body)

@@ -69,6 +69,25 @@ func Normalize(body string) (string, error) {
 	return MarshalJSON(doc)
 }
 
+// longestBlank is more than a blank body ever takes, so a long one is not parsed to learn that it holds something.
+const longestBlank = 1024
+
+// Blank reports a body the editor draws as its one empty line, however it is stored.
+func Blank(body string) bool {
+	if len(body) > longestBlank {
+		return false
+	}
+	body, err := Normalize(body)
+	if err != nil {
+		return false
+	}
+	doc, err := UnmarshalJSON(body)
+	if err != nil {
+		return false
+	}
+	return len(doc.Content) == 0 || len(doc.Content) == 1 && doc.Content[0].Type == "paragraph" && len(doc.Content[0].Content) == 0
+}
+
 // ToMarkdown renders a stored body as markdown; a structured body converts, legacy markdown passes through unchanged.
 func ToMarkdown(body string) (string, error) {
 	doc, err := UnmarshalJSON(body)

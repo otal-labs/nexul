@@ -6,15 +6,17 @@ import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { OPEN_PARAM } from "@/models/Agent";
 
 // Leaving held changes asks first; `stays` says which addresses still show them (a page's own tabs). A reload asks in
-// the browser's own words. It hands back a release: called before a close that was saved or already confirmed.
+// the browser's own words. dirty may be asked at the moment of leaving. It hands back a release: called before a close that was saved or already confirmed.
 export const useLeaveGuard = (
-  dirty: boolean,
+  dirty: boolean | (() => boolean),
   stays: (next: Location) => boolean,
   onDiscard: () => void,
   message = "Your ticks on this page haven't been saved.",
 ) => {
   const released = useRef(false);
-  const blocker = useBlocker(({ nextLocation }) => dirty && !released.current && !stays(nextLocation));
+  const isDirty = useLatestCallback(() => (typeof dirty === "function" ? dirty() : dirty));
+  const watches = dirty !== false;
+  const blocker = useBlocker(({ nextLocation }) => isDirty() && !released.current && !stays(nextLocation));
   const { open } = useConfirmationDialog();
   const discard = useLatestCallback(onDiscard);
   useEffect(() => {
@@ -29,13 +31,13 @@ export const useLeaveGuard = (
     });
   }, [blocker, open, discard, message]);
   useEffect(() => {
-    if (!dirty) return;
+    if (!watches) return;
     const ask = (event: BeforeUnloadEvent) => {
-      if (!released.current) event.preventDefault();
+      if (isDirty() && !released.current) event.preventDefault();
     };
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
-  }, [dirty]);
+  }, [watches, isDirty]);
   return useCallback(() => {
     released.current = true;
   }, []);

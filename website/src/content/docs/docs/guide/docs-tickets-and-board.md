@@ -135,7 +135,7 @@ A ticket opened inside the Inbox has the same tabs.
 
 ### When someone else is on it
 
-A ticket's title and description are edited live, like a doc: everyone who can edit it and has it open shows as an avatar in the line under the title, and leaves it when they close the page. People who can only read a ticket or doc don't join, so they neither see the avatars nor show in them.
+A ticket's title and description are edited live, like a doc: everyone who can edit it and has it open shows as an avatar in the line under the title, and leaves it when they close the page. People who can only read a ticket or doc don't join, so they neither see the avatars nor show in them. Words you type while offline are sent once you're back; leave the page before that and Nexul asks first.
 
 While a play run is working on a ticket or a doc, a line above the description says which play, who started it and how long ago, with **Open the run**. A save the run makes replaces the description and your open page reloads it, dropping whatever you typed that the page hadn't sent yet, so this is the moment to wait or to stop the run. The line goes away when the run ends, and turns into **is waiting for an answer** while the run waits on one. With no run on it, a ticket someone has claimed shows the same line with who holds it and until when.
 
