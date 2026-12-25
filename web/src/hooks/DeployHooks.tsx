@@ -57,15 +57,15 @@ export const refetchDeployHistory = (client: QueryClient, key: string, { id, sta
 };
 
 // An open log fetches only the lines after its newest one, up to four batches a second; a closed one loads whole on open.
-const appendDeployLog = async (client: QueryClient, id: string, again: boolean) => {
+const appendDeployLog = async (client: QueryClient, id: string) => {
   const queryKey = [getDeployLogKey, id];
   const cached = client.getQueryData<DeployLogLine[]>(queryKey);
   if (!cached || !client.getQueryCache().find({ queryKey, exact: true })?.isActive()) return client.invalidateQueries({ queryKey, exact: true });
   const after = lastLogSeq(cached);
   const readTail = async () => (await api.get<DeployLogLine[]>(`/api/deploys/${id}/log?after=${after}`)).data;
   try {
-    // Frames followed again arrive together, so they share one request.
-    const added = await (again ? client.fetchQuery({ queryKey: [getDeployLogTailKey, id, after], queryFn: readTail, staleTime: 0, gcTime: 0 }) : readTail());
+    // Frames that land while this read is out share it, and are followed once more after it for the lines it missed.
+    const added = await client.fetchQuery({ queryKey: [getDeployLogTailKey, id, after], queryFn: readTail, staleTime: 0, gcTime: 0 });
     client.setQueryData<DeployLogLine[]>(queryKey, (lines) => appendLogLines(lines ?? [], added));
   } catch {
     await client.invalidateQueries({ queryKey, exact: true });
@@ -74,8 +74,8 @@ const appendDeployLog = async (client: QueryClient, id: string, again: boolean) 
 
 export const deployFollower: LiveFollower = {
   // Only deploy.updated refetches the record; the runner's topics fire before the deploy domain commits the change.
-  "deploy.updated": ({ id }: DeployFrame, { client, again }) =>
-    Promise.all([client.invalidateQueries({ queryKey: [getDeployKey, id], exact: true }), appendDeployLog(client, id, again)]),
+  "deploy.updated": ({ id }: DeployFrame, { client }) =>
+    Promise.all([client.invalidateQueries({ queryKey: [getDeployKey, id], exact: true }), appendDeployLog(client, id)]),
   // A deleted stack takes its deploys with it, so an open one finds out by reading it.
   "service.deleted": ({ id }: { id: string }, { client }) => refetchHolding(client, [getDeployKey], (deploy: Deploy) => deploy.stack_id === id),
 };

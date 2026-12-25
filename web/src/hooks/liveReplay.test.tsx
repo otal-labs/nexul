@@ -167,9 +167,11 @@ describe("a frame that lands while a read is out", () => {
     const frame = { id: "d-1", status: "building", stack_id: "s-1" };
     const followers = { "deploy.updated": (payload: never, live: Live) => [deployFollower, stackFollower].forEach((f) => void f["deploy.updated"]?.(payload, live)) };
     for (let i = 0; i < 5; i++) push(followers, "deploy.updated", frame);
-    expect(api.get).toHaveBeenCalledTimes(5);
+    expect(api.get).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(client.isFetching({ queryKey: ["getDeployLogTail"] })).toBe(0));
+    vi.mocked(api.get).mockClear();
     await deploys.answer({ items: [{ id: "d-1", status: "queued" }] });
-    expect(api.get).toHaveBeenCalledTimes(6);
+    expect(api.get).toHaveBeenCalledTimes(1);
   });
 
   it("searches no cache for the frames held behind a read none of them touched", async () => {
