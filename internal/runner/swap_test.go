@@ -439,10 +439,27 @@ func TestShellExecutor_Build_ComposeSwap_AnUnhealthyNewContainerFailsWithTheOldS
 	})
 }
 
+// Compose would start a container that never ran again as the new one, as it was made, however the stack has been fixed since.
+func TestShellExecutor_Build_ComposeSwap_AnEarlierSwapsContainerGoesFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const up = "docker compose -p api up -d --no-deps --no-recreate --scale web=2 web"
+		cmd := swapComposeScript(composeConfig, stateHealthy)
+		cmd.answers[composeWebPSAll] = []scripted{{out: "api-web-2\napi-web-1\n"}}
+		rec := &frameRecorder{}
+		newTestExecutor(cmd.run).Build(t.Context(), composeSwapRequest(t), rec.send)
+
+		require.Equal(t, DeployStatusHealthy, rec.last().Status, rec.last().Error)
+		assert.Equal(t, []string{"docker rm -f api-web-2", up, "docker rm -f api-web-1-old"}, cmd.order("docker rm", up))
+	})
+}
+
 func TestShellExecutor_Build_ComposeSwap_AFailedScaleUpRemovesWhatItStarted(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cmd := swapComposeScript(composeConfig)
-		cmd.answers["docker compose -p api up -d --no-deps --no-recreate"] = []scripted{{err: errors.New("pull access denied")}}
+		cmd.answers["docker compose -p api up -d --no-deps --no-recreate"] = []scripted{{err: errors.New("exec: no-such-binary: not found")}}
+		// It never ran, so only a listing of every container has it.
+		cmd.answers[composeWebPS] = []scripted{{out: "api-web-1\n"}}
+		cmd.answers[composeWebPSAll] = []scripted{{out: "api-web-1\n"}, {out: "api-web-2\napi-web-1\n"}}
 		rec := &frameRecorder{}
 		newTestExecutor(cmd.run).Build(t.Context(), composeSwapRequest(t), rec.send)
 
@@ -510,7 +527,10 @@ func TestShellExecutor_Build_ComposeNoSwap_UpsAsBeforeAndSaysWhy(t *testing.T) {
 	}
 }
 
-const composeWebPS = "docker ps --filter label=com.docker.compose.project=api --filter label=com.docker.compose.service=web"
+const (
+	composeWebPS    = "docker ps --filter label=com.docker.compose.project=api --filter label=com.docker.compose.service=web"
+	composeWebPSAll = "docker ps --all --filter label=com.docker.compose.project=api --filter label=com.docker.compose.service=web"
+)
 
 func TestShellExecutor_Build_ComposeSwap_AnImageHealthcheckIsEnough(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -544,13 +564,14 @@ func TestShellExecutor_Build_ComposeSwap_ARebuiltImageIsSwappedEvenWithTheSameCo
 		cmd.answers["docker image inspect --format {{.Id}} web:2"] = []scripted{{out: "sha256:b000"}}
 		cmd.answers[`docker inspect --format {{index .Config.Labels "com.docker.compose.config-hash"}} {{.Image}} api-web-1`] = []scripted{{out: "f7b86ac1 sha256:a462"}}
 		cmd.answers["docker ps -a"] = []scripted{{out: "c1 api-web-1 api\nc2 api-web-1-old api"}}
+		cmd.answers[composeWebPSAll] = []scripted{{out: "api-web-1\napi-web-1-old\n"}}
 		rec := &frameRecorder{}
 		newTestExecutor(cmd.run).Build(t.Context(), composeSwapRequest(t), rec.send)
 
 		require.Equal(t, DeployStatusHealthy, rec.last().Status, rec.last().Error)
 		assert.True(t, cmd.ran("docker rename api-web-2 api-web-1"))
-		assert.Equal(t, []string{"docker rm -f c2", "docker compose -p api up -d --no-deps --no-recreate --scale web=2 web"},
-			cmd.order("docker rm -f c2", "docker compose -p api up -d --no-deps --no-recreate")[:2],
+		assert.Equal(t, []string{"docker rm -f api-web-1-old", "docker compose -p api up -d --no-deps --no-recreate --scale web=2 web"},
+			cmd.order("docker rm -f api-web-1-old", "docker compose -p api up -d --no-deps --no-recreate")[:2],
 			"a stopped leftover of an earlier swap is removed before compose could restart it as the second container")
 	})
 }
