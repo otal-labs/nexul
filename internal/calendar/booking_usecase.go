@@ -356,7 +356,11 @@ func (s *Service) RescheduleBooking(ctx context.Context, id, token string, start
 	if err := movable(m, now); err != nil {
 		return nil, err
 	}
-	if _, err := s.openPage(ctx, p.Slug); err != nil {
+	_, err = s.openPage(ctx, p.Slug)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return nil, fmt.Errorf("reschedule booking %s: %w", id, err)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("%w: this booking page is off, so the call can't move; cancel it instead", apperrs.ErrConflict)
 	}
 	start = start.UTC()

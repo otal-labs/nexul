@@ -318,11 +318,17 @@ func (s *Service) gatewayToProvision(ctx context.Context, in CreateExposureInput
 	kind := in.Kind
 	tunnelID := ""
 	if kind == "" {
-		kind, tunnelID = s.autoGatewayKind(ctx)
+		var err error
+		if kind, tunnelID, err = s.autoGatewayKind(ctx); err != nil {
+			return nil, none, err
+		}
 	}
 	if kind == GatewayTunnel && tunnelID == "" {
-		id, ok := s.defaultTunnelID(ctx)
-		if !ok {
+		id, err := s.defaultTunnelID(ctx)
+		if err != nil {
+			return nil, none, err
+		}
+		if id == "" {
 			return nil, none, fmt.Errorf("%w: no Cloudflare tunnel is set up to provision a tunnel gateway", apperrs.ErrInvalid)
 		}
 		tunnelID = id
@@ -378,23 +384,35 @@ func (s *Service) gatewayOnTunnelAgent(ctx context.Context, tunnelID string, in 
 }
 
 // autoGatewayKind defaults to tunnel when Cloudflare is connected and a tunnel already exists, else proxy.
-func (s *Service) autoGatewayKind(ctx context.Context) (GatewayKind, string) {
-	if s.cloudflareConnected(ctx) {
-		if tunnelID, ok := s.defaultTunnelID(ctx); ok {
-			return GatewayTunnel, tunnelID
-		}
+func (s *Service) autoGatewayKind(ctx context.Context) (GatewayKind, string, error) {
+	connected, err := s.cloudflareConnected(ctx)
+	if err != nil {
+		return "", "", err
 	}
-	return GatewayProxy, ""
+	if !connected {
+		return GatewayProxy, "", nil
+	}
+	tunnelID, err := s.defaultTunnelID(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	if tunnelID == "" {
+		return GatewayProxy, "", nil
+	}
+	return GatewayTunnel, tunnelID, nil
 }
 
 // defaultTunnelID picks the instance's tunnel to provision a new tunnel gateway against; there is normally
-// exactly one, created during Cloudflare onboarding.
-func (s *Service) defaultTunnelID(ctx context.Context) (string, bool) {
+// exactly one, created during Cloudflare onboarding, and "" with none.
+func (s *Service) defaultTunnelID(ctx context.Context) (string, error) {
 	tunnels, err := s.repo.ListTunnels(ctx)
-	if err != nil || len(tunnels) == 0 {
-		return "", false
+	if err != nil {
+		return "", fmt.Errorf("list tunnels: %w", err)
 	}
-	return tunnels[0].ID, true
+	if len(tunnels) == 0 {
+		return "", nil
+	}
+	return tunnels[0].ID, nil
 }
 
 // instanceServerAddress defaults a new proxy gateway's server address to the instance's own configured host.

@@ -328,6 +328,9 @@ func (s *Service) decidable(ctx context.Context, docID, id string) (*ChangeReque
 		return nil, nil, err
 	}
 	c, err := s.repo.GetChangeRequest(ctx, strings.TrimSpace(id))
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return nil, nil, fmt.Errorf("get change request %s: %w", id, err)
+	}
 	if err != nil || c.DocID != d.ID {
 		return nil, nil, fmt.Errorf("%w: change request %s on doc %s", apperrs.ErrNotFound, id, d.ID)
 	}

@@ -160,6 +160,19 @@ func TestService_CreateExposure_ProvisionsGatewayWhenNoneExists(t *testing.T) {
 	assert.Equal(t, "deploy.example.com", g.ServerAddress, "defaults to the instance's own host")
 }
 
+// A proxy gateway publishes the machine's own address, so it is never the answer to "is Cloudflare connected?" failing.
+func TestCreateExposure_WhenTheCloudflareTokenCannotBeRead_SetsUpNoProxy(t *testing.T) {
+	containers, prov := newFakeContainerLookup(), &fakeProvisioner{}
+	containers.add("web", ExposureTarget{ContainerID: "c-web", Name: "web", StackID: "s-web", Machine: "host9", Networks: []string{"net9"}})
+	s := NewService(Config{
+		Repo: newFakeRepo(), Provider: newFakeProvider(), TunnelProvider: newFakeTunnelProvider(), Provisioner: prov, Containers: containers,
+		EncryptionKey: testKey(), Settings: &fakeSettings{instanceURL: "https://deploy.example.com"}, Tokens: &fakeTokenProvider{err: errBoom},
+	})
+	_, err := s.CreateExposure(t.Context(), CreateExposureInput{Hostname: "web.example.com", ServiceID: "c-web", Port: 3000, ZoneID: "z1", Zone: "example.com"})
+	require.ErrorContains(t, err, errBoom.Error())
+	assert.Empty(t, prov.calls)
+}
+
 // TestService_CreateExposure_JoinsGatewayNetworks covers the network-union + immediate-runner-join step: a
 // target on a network the gateway hasn't joined yet gets unioned in, and — since it's running — the runner
 // seam is asked to join it right away.
