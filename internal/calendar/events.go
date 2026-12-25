@@ -106,7 +106,7 @@ type ReminderEvent struct {
 	UserIDs  []string   `json:"user_ids"`
 }
 
-// DueDateReminderEvent is the payload for due_date.reminder_due: a ticket is due tomorrow for its developer.
+// DueDateReminderEvent is the payload for due_date.reminder_due: a ticket is due tomorrow, or today, for its developer.
 type DueDateReminderEvent struct {
 	TicketID    string   `json:"ticket_id"`
 	ProjectID   string   `json:"project_id"`
