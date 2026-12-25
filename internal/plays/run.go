@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/agent"
@@ -376,6 +377,8 @@ type Runner struct {
 	silence    time.Duration
 	// kick wakes the queue's dispatcher; one buffered kick is enough, since a pass reads everything due.
 	kick chan struct{}
+	// undone is set by stepFailed: the next pass settles what the failed one left, and comes soon.
+	undone atomic.Bool
 	// scheduleKick wakes the scheduler to read the schedules again.
 	scheduleKick chan struct{}
 	// questionKick wakes the question loop to read the waiting runs again.

@@ -202,13 +202,16 @@ func (p *queuePass) wakeAt(t time.Time) {
 // dispatch makes one pass over every person with a due item and returns how long to sleep, -1 for until kicked.
 func (r *Runner) dispatch(ctx context.Context) (time.Duration, error) {
 	pass := &queuePass{now: r.now().UTC()}
+	if err := r.settleUndone(ctx); err != nil {
+		return 0, err
+	}
 	if err := r.resumeAnswered(ctx, pass); err != nil {
 		return 0, err
 	}
 	if err := r.advancePipelines(ctx, pass); err != nil {
 		return 0, err
 	}
-	if err := errors.Join(r.queueGoalPieces(ctx), r.queueAttempts(ctx)); err != nil {
+	if err := errors.Join(r.queueGoalPieces(ctx, pass), r.queueAttempts(ctx, pass)); err != nil {
 		return 0, err
 	}
 	people, err := r.queue.QueuedPeople(ctx, pass.now)
@@ -225,6 +228,17 @@ func (r *Runner) dispatch(ctx context.Context) (time.Duration, error) {
 			return 0, err
 		}
 	}
+	if err := r.finishSweeps(ctx); err != nil {
+		return 0, err
+	}
+	return r.untilNext(ctx, pass)
+}
+
+// untilNext is how long until something waiting may go after pass, -1 for until kicked.
+func (r *Runner) untilNext(ctx context.Context, pass *queuePass) (time.Duration, error) {
+	if r.undone.Load() {
+		pass.wakeAt(pass.now.Add(queueRetry))
+	}
 	next, ok, err := r.queue.NextNotBefore(ctx, pass.now)
 	if err != nil {
 		return 0, fmt.Errorf("read the next held run: %w", err)
@@ -239,13 +253,30 @@ func (r *Runner) dispatch(ctx context.Context) (time.Duration, error) {
 	if ok {
 		pass.wakeAt(closes)
 	}
-	if err := r.finishSweeps(ctx); err != nil {
-		return 0, err
-	}
 	if pass.next.IsZero() {
 		return -1, nil
 	}
 	return max(pass.next.Sub(r.now().UTC()), 0), nil
+}
+
+// stepFailed logs a queued run's failed read or write and has the queue pass again soon: nothing else may ever wake it, and
+// a run left dispatching holds its lock.
+func (r *Runner) stepFailed(msg string, args ...any) {
+	r.log.Error(msg, args...)
+	r.undone.Store(true)
+}
+
+// settleUndone settles the runs an earlier pass left dispatching when a write of its failed. Only the dispatcher starts
+// queued runs, one after the other, so between passes none is truly dispatching.
+func (r *Runner) settleUndone(ctx context.Context) error {
+	if !r.undone.Swap(false) {
+		return nil
+	}
+	if err := r.queue.RecoverDispatching(ctx); err != nil {
+		r.undone.Store(true)
+		return fmt.Errorf("settle the runs left dispatching: %w", err)
+	}
+	return nil
 }
 
 // dispatchPerson starts a person's due items, highest priority then oldest first, each on the first of their computers
@@ -272,8 +303,7 @@ func (r *Runner) dispatchItem(ctx context.Context, pass *queuePass, it *QueueIte
 	}
 	trails, err := r.trails.ListTrailsByTarget(ctx, it.TargetType, it.TargetID)
 	if err != nil {
-		r.log.Error("plays: read the trails of a queued run's target", "item", it.ID, "error", err)
-		pass.wakeAt(pass.now.Add(queueRetry))
+		r.stepFailed("plays: read the trails of a queued run's target", "item", it.ID, "error", err)
 		return
 	}
 	if slices.ContainsFunc(trails, func(t *Trail) bool { return t.State.Active() }) {
@@ -294,8 +324,7 @@ func (r *Runner) dispatchItem(ctx context.Context, pass *queuePass, it *QueueIte
 	defer free()
 	play, tgt, v, err := r.recheck(ctx, it, trails)
 	if err != nil {
-		r.log.Error("plays: check a queued run again", "item", it.ID, "error", err)
-		pass.wakeAt(pass.now.Add(queueRetry))
+		r.stepFailed("plays: check a queued run again", "item", it.ID, "error", err)
 		return
 	}
 	if v.moveTo != "" {
@@ -311,7 +340,7 @@ func (r *Runner) dispatchItem(ctx context.Context, pass *queuePass, it *QueueIte
 	}
 	caps, err := r.checkCaps(ctx, it, pass.now)
 	if err != nil {
-		r.log.Error("plays: check a queued run against the caps", "item", it.ID, "error", err)
+		r.stepFailed("plays: check a queued run against the caps", "item", it.ID, "error", err)
 		return
 	}
 	if caps.refused != "" {
@@ -326,7 +355,7 @@ func (r *Runner) dispatchItem(ctx context.Context, pass *queuePass, it *QueueIte
 // moveTo puts it on its auto play's new person, as HandleAutoPlayPersonChanged would, and passes again for them.
 func (r *Runner) moveTo(ctx context.Context, it *QueueItem, personID string) {
 	if err := r.repoint(ctx, it, personID); err != nil && !errors.Is(err, apperrs.ErrConflict) {
-		r.log.Error("plays: move a queued run onto its new person", "item", it.ID, "error", err)
+		r.stepFailed("plays: move a queued run onto its new person", "item", it.ID, "error", err)
 		return
 	}
 	r.Kick()
@@ -342,7 +371,7 @@ func (r *Runner) hold(ctx context.Context, it *QueueItem, reason string) {
 
 func (r *Runner) logDecide(ctx context.Context, it *QueueItem, from, to QueueStatus, reason string) {
 	if err := r.decide(ctx, it, from, to, reason); err != nil && !errors.Is(err, apperrs.ErrConflict) {
-		r.log.Error("plays: move a queued run", "item", it.ID, "to", to, "error", err)
+		r.stepFailed("plays: move a queued run", "item", it.ID, "to", to, "error", err)
 	}
 }
 
@@ -354,7 +383,7 @@ func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt
 	if err := r.move(ctx, it, QueueQueued, QueueDispatching, "", false); err != nil {
 		it.TrailID = ""
 		if !errors.Is(err, apperrs.ErrConflict) {
-			r.log.Error("plays: mark a queued run dispatching", "item", it.ID, "error", err)
+			r.stepFailed("plays: mark a queued run dispatching", "item", it.ID, "error", err)
 		}
 		return
 	}
@@ -430,7 +459,7 @@ func (r *Runner) requeue(ctx context.Context, it *QueueItem, reason string, held
 	it.TrailID, it.NotBefore = "", notBefore
 	changed := reason != held.Reason || !slices.Equal(it.WaitingOn, held.WaitingOn)
 	if err := r.move(ctx, it, QueueDispatching, QueueQueued, reason, changed); err != nil {
-		r.log.Error("plays: put a queued run back", "item", it.ID, "error", err)
+		r.stepFailed("plays: put a queued run back", "item", it.ID, "error", err)
 	}
 }
 
@@ -640,7 +669,7 @@ func momentGone(a *AutoPlay, f Facts) string {
 func (r *Runner) lockHeld(ctx context.Context, it *QueueItem) (free func(), held bool, err error) {
 	free, held, err = r.checkLock(ctx, it.ID, it.LockKey)
 	if err != nil {
-		r.log.Error("plays: check a queued run's lock", "item", it.ID, "error", err)
+		r.stepFailed("plays: check a queued run's lock", "item", it.ID, "error", err)
 		return nil, true, err
 	}
 	if held {

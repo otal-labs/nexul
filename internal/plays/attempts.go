@@ -255,7 +255,7 @@ func (r *Runner) attemptItem(a *Attempts, n int) *QueueItem {
 
 // queueAttempts queues the next attempt of every press whose last one ended. The dispatcher calls it before each pass, so
 // whatever ended it, a restart included, it is found.
-func (r *Runner) queueAttempts(ctx context.Context) error {
+func (r *Runner) queueAttempts(ctx context.Context, pass *queuePass) error {
 	if r.attempts == nil {
 		return nil
 	}
@@ -276,6 +276,7 @@ func (r *Runner) queueAttempts(ctx context.Context) error {
 		it := r.attemptItem(a, a.Queued+1)
 		if _, err := r.attempts.Enqueue(ctx, it, r.queueEvent(TopicQueued, it)); err != nil {
 			r.log.Error("plays: queue the next attempt", "ticket", a.TicketID, "attempts", a.ID, "error", err)
+			pass.wakeAt(pass.now.Add(heldRetry))
 		}
 	}
 	return nil
