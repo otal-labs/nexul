@@ -264,6 +264,7 @@ type fakeNotifUsers struct {
 	mu      sync.Mutex
 	byLogin map[string]*User
 	list    []*User
+	zones   map[string]string
 	err     error
 }
 
@@ -296,6 +297,10 @@ func (f *fakeNotifUsers) ListUsers(_ context.Context) ([]*User, error) {
 		return nil, f.err
 	}
 	return append([]*User(nil), f.list...), nil
+}
+
+func (f *fakeNotifUsers) Timezones(context.Context, []string) (map[string]string, error) {
+	return f.zones, f.err
 }
 
 func (f *fakeNotifUsers) NameForUserID(ctx context.Context, userID string) (string, error) {

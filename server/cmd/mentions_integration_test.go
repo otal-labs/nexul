@@ -14,6 +14,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/auth"
+	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/mentions"
@@ -242,13 +243,15 @@ func TestMentionSearch_FindsWorkspacePeople(t *testing.T) {
 	}
 }
 
-// deliverNotifications runs every unpublished doc and ticket event through the inbox's handlers, as the relay would.
+// deliverNotifications runs every unpublished doc, ticket, message and meeting event through the inbox's handlers, as the relay would.
 func deliverNotifications(t *testing.T, svc *coreServices, store *storage.Store) {
 	t.Helper()
 	ctx := context.Background()
 	handlers := map[string]func(context.Context, *workspace.NotificationService, eventbus.Event) error{
 		docs.TopicCreated: workspace.HandleDocCreated, docs.TopicUpdated: workspace.HandleDocUpdated,
 		tickets.TopicCreated: workspace.HandleTicketCreated, tickets.TopicUpdated: workspace.HandleTicketUpdated,
+		calendar.TopicMeetingCreated: workspace.HandleMeetingChanged, calendar.TopicMeetingUpdated: workspace.HandleMeetingChanged,
+		calendar.TopicMeetingRestored: workspace.HandleMeetingChanged, calendar.TopicMeetingCancelled: workspace.HandleMeetingCancelled,
 		chat.TopicMessageCreated: workspace.HandleMessagePosted, chat.TopicMessageUpdated: workspace.HandleMessageEdited,
 	}
 	entries, err := store.Outbox.Unpublished(ctx, 500)

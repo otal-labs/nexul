@@ -118,6 +118,89 @@ func movedEnd(before, after *Meeting) *time.Time {
 	return new(next.Add(-time.Second).UTC())
 }
 
+// movedWithin is how far ahead moveOf looks for a date that moved: a year holds every clock change that sets two zones apart.
+const movedWithin = 366 * 24 * time.Hour
+
+// moveOf is how the change from before to after moved the meeting, told by the first date ahead that moved: a new timezone may
+// move only those past a clock change. nil when none moved, after is off, or neither has a date left. replaced holds after's
+// slots another meeting stands in for.
+func moveOf(before, after *Meeting, now time.Time, replaced map[int64]bool) *Move {
+	if after.Cancelled() {
+		return nil
+	}
+	if before.Repeats != after.Repeats {
+		return movedRule(before, after, now, replaced)
+	}
+	from, to := before.StartsAt.In(before.location()), after.StartsAt.In(after.location())
+	last := after.lastMoved(now)
+	var over *Move
+	for k, steps := min(before.firstStep(now), after.firstStep(now)), 0; steps < maxSteps; k, steps = k+1, steps+1 {
+		was, had := before.slot(from, k)
+		is, has := after.slot(to, k)
+		if is.After(last) || (!after.Repeating() && k > 0) {
+			break
+		}
+		if !had || !has || replaced[is.Unix()] {
+			continue
+		}
+		m := after.movedFrom(before, was.UTC(), is.UTC())
+		if m == nil {
+			continue
+		}
+		if m.EndsAt.After(now) {
+			return m
+		}
+		if over == nil && m.WasEndsAt.After(now) {
+			over = m
+		}
+	}
+	return over
+}
+
+// movedFrom is the date before had at was, which m has at is; nil when it kept its times.
+func (m *Meeting) movedFrom(before *Meeting, was, is time.Time) *Move {
+	moved := &Move{
+		StartsAt: is, EndsAt: is.Add(m.EndsAt.Sub(m.StartsAt)), WasStartsAt: was, WasEndsAt: was.Add(before.EndsAt.Sub(before.StartsAt)),
+		NewTimezone: m.Repeating() && before.Timezone != m.Timezone,
+	}
+	if is.Equal(was) && moved.EndsAt.Equal(moved.WasEndsAt) {
+		return nil
+	}
+	return moved
+}
+
+// lastMoved is the last start of m moveOf looks at: a year on from now or its first, or its end when that is sooner.
+func (m *Meeting) lastMoved(now time.Time) time.Time {
+	last := m.StartsAt
+	if now.After(last) {
+		last = now
+	}
+	last = last.Add(movedWithin)
+	if m.RepeatUntil != nil && m.RepeatUntil.Before(last) {
+		return *m.RepeatUntil
+	}
+	return last
+}
+
+// movedRule is moveOf under a new repeat rule, whose dates have no counterpart: the next of each, nothing while the first stays.
+func movedRule(before, after *Meeting, now time.Time, replaced map[int64]bool) *Move {
+	if before.StartsAt.Equal(after.StartsAt) && before.EndsAt.Equal(after.EndsAt) {
+		return nil
+	}
+	was, is := before.Occurrences(now, time.Time{}, nil), after.Occurrences(now, time.Time{}, replaced)
+	if len(was)+len(is) == 0 {
+		return nil
+	}
+	m := &Move{StartsAt: after.StartsAt, EndsAt: after.EndsAt, WasStartsAt: before.StartsAt, WasEndsAt: before.EndsAt}
+	if len(is) > 0 {
+		m.StartsAt, m.EndsAt = is[0].StartsAt, is[0].EndsAt
+	}
+	if len(was) > 0 {
+		m.WasStartsAt, m.WasEndsAt = was[0].StartsAt, was[0].EndsAt
+	}
+	return m
+}
+
 func utcDate(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 }

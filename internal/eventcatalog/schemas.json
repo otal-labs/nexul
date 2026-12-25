@@ -8916,6 +8916,44 @@
           "type": "string"
         }
       },
+      "uninvited_ids": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "moved": {
+        "type": "object",
+        "properties": {
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "was_starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "was_ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "new_timezone": {
+            "type": "boolean",
+            "description": "Set when the series repeats in another time zone now, so later dates may have moved by another amount or not at all."
+          }
+        },
+        "description": "Set when the change moved a meeting that is on.",
+        "required": [
+          "starts_at",
+          "ends_at",
+          "was_starts_at",
+          "was_ends_at"
+        ]
+      },
       "booked_by": {
         "type": "string",
         "description": "The visitor's name when they booked, moved or cancelled this call on a booking page."
@@ -9016,6 +9054,44 @@
         "items": {
           "type": "string"
         }
+      },
+      "uninvited_ids": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "moved": {
+        "type": "object",
+        "properties": {
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "was_starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "was_ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "new_timezone": {
+            "type": "boolean",
+            "description": "Set when the series repeats in another time zone now, so later dates may have moved by another amount or not at all."
+          }
+        },
+        "description": "Set when the change moved a meeting that is on.",
+        "required": [
+          "starts_at",
+          "ends_at",
+          "was_starts_at",
+          "was_ends_at"
+        ]
       },
       "booked_by": {
         "type": "string",
@@ -9241,6 +9317,44 @@
           "type": "string"
         }
       },
+      "uninvited_ids": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "moved": {
+        "type": "object",
+        "properties": {
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "was_starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "was_ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "new_timezone": {
+            "type": "boolean",
+            "description": "Set when the series repeats in another time zone now, so later dates may have moved by another amount or not at all."
+          }
+        },
+        "description": "Set when the change moved a meeting that is on.",
+        "required": [
+          "starts_at",
+          "ends_at",
+          "was_starts_at",
+          "was_ends_at"
+        ]
+      },
       "booked_by": {
         "type": "string",
         "description": "The visitor's name when they booked, moved or cancelled this call on a booking page."
@@ -9341,6 +9455,44 @@
         "items": {
           "type": "string"
         }
+      },
+      "uninvited_ids": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "moved": {
+        "type": "object",
+        "properties": {
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "was_starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "was_ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "new_timezone": {
+            "type": "boolean",
+            "description": "Set when the series repeats in another time zone now, so later dates may have moved by another amount or not at all."
+          }
+        },
+        "description": "Set when the change moved a meeting that is on.",
+        "required": [
+          "starts_at",
+          "ends_at",
+          "was_starts_at",
+          "was_ends_at"
+        ]
       },
       "booked_by": {
         "type": "string",

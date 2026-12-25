@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -899,32 +900,98 @@ type meetingEvent struct {
 	ActorID    string    `json:"actor_id"`
 	UserIDs    []string  `json:"user_ids"`
 	InvitedIDs []string  `json:"invited_ids"`
+	Uninvited  []string  `json:"uninvited_ids"`
 	StartsAt   time.Time `json:"occurrence_starts_at"`
 	BookedBy   string    `json:"booked_by"`
+	Moved      *struct {
+		StartsAt    time.Time `json:"starts_at"`
+		EndsAt      time.Time `json:"ends_at"`
+		WasStartsAt time.Time `json:"was_starts_at"`
+		WasEndsAt   time.Time `json:"was_ends_at"`
+		NewTimezone bool      `json:"new_timezone"`
+	} `json:"moved"`
 }
+
+func (e meetingEvent) repeating() bool { return e.Meeting.Repeats != "" && e.Meeting.Repeats != "none" }
 
 func parseMeetingEvent(ev eventbus.Event) (meetingEvent, error) {
 	return readEvent(ev, "meeting id", func(e meetingEvent) bool { return e.Meeting.ID != "" })
 }
 
-// HandleMeetingInvited tells the people a new or changed meeting invites for the first time, and a meeting's organiser
-// that a visitor booked or moved a call on their booking page.
-func HandleMeetingInvited(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+// HandleMeetingChanged tells the people a new or changed meeting invites for the first time, a meeting's organiser that a
+// visitor booked or moved a call on their booking page, and everyone else in it that it moved or is back on.
+func HandleMeetingChanged(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
 	e, err := parseMeetingEvent(ev)
 	if err != nil {
 		return err
 	}
+	ctx = CtxWithEventKey(ctx, ev.ID)
+	told, kind, title := e.InvitedIDs, KindMeetingInvited, "Invited to "+e.Meeting.Title
 	if e.BookedBy != "" {
-		title := e.BookedBy + " booked a call"
+		told, kind, title = []string{e.Meeting.OrganiserID}, KindMeetingBooked, e.BookedBy+" booked a call"
 		if ev.Topic != "meeting.created" {
 			title = e.BookedBy + " moved their call"
 		}
-		return svc.onMeeting(CtxWithEventKey(ctx, ev.ID), e, KindMeetingBooked, title, []string{e.Meeting.OrganiserID})
 	}
-	if len(e.InvitedIDs) == 0 {
+	if len(told) > 0 {
+		if err := svc.onMeeting(ctx, e, kind, title, told); err != nil {
+			return err
+		}
+	}
+	rest := slices.DeleteFunc(e.UserIDs, func(id string) bool { return slices.Contains(told, id) || slices.Contains(e.Uninvited, id) })
+	if ev.Topic == "meeting.restored" {
+		return svc.onMeetingTimes(ctx, e, KindMeetingRestored, func(loc *time.Location) string { return restoredTitle(e, svc.now(), loc) }, rest)
+	}
+	if e.Moved == nil {
 		return nil
 	}
-	return svc.onMeeting(CtxWithEventKey(ctx, ev.ID), e, KindMeetingInvited, "Invited to "+e.Meeting.Title, e.InvitedIDs)
+	return svc.onMeetingTimes(ctx, e, KindMeetingMoved, func(loc *time.Location) string { return e.Meeting.Title + movedWords(e, loc) }, rest)
+}
+
+// meetingTime is a time as a notice tells it to someone in loc; UTC says so, being also where a reader with no timezone is.
+func meetingTime(t time.Time, loc *time.Location) string {
+	if loc == time.UTC {
+		return t.UTC().Format("Mon 2 Jan 15:04 UTC")
+	}
+	return t.In(loc).Format("Mon 2 Jan 15:04")
+}
+
+// movedWords is " moved to Tue 9 Mar 14:00, was Mon 8 Mar 10:00": the new time first, since a phone cuts a long title.
+func movedWords(e meetingEvent, loc *time.Location) string {
+	verb, now, was := " moved to ", e.Moved.StartsAt, e.Moved.WasStartsAt
+	if now.Equal(was) {
+		verb, now, was = " now ends ", e.Moved.EndsAt, e.Moved.WasEndsAt
+	}
+	words := verb + meetingTime(now, loc) + ", was " + meetingTime(was, loc)
+	if !e.repeating() {
+		return words
+	}
+	if e.Moved.NewTimezone {
+		return words + ", and later dates" + untilDay(e, loc) + " keep to " + e.Meeting.Timezone + " time"
+	}
+	return words + ", and later dates" + untilDay(e, loc) + " with it"
+}
+
+// restoredTitle says when a meeting put back takes place: its one date, or the dates of a series still ahead.
+func restoredTitle(e meetingEvent, now time.Time, loc *time.Location) string {
+	title := e.Meeting.Title + " is back on"
+	switch {
+	case e.Moved != nil:
+		return title + " and" + movedWords(e, loc)
+	case !e.repeating():
+		return title + ", " + meetingTime(e.Meeting.StartsAt, loc)
+	case e.Meeting.StartsAt.After(now):
+		return title + " from " + meetingTime(e.Meeting.StartsAt, loc) + untilDay(e, loc)
+	}
+	return title
+}
+
+// untilDay is " until Thu 11 Mar", the last day a series takes place on, or nothing for one that repeats for good.
+func untilDay(e meetingEvent, loc *time.Location) string {
+	if e.Meeting.RepeatUntil.IsZero() {
+		return ""
+	}
+	return " until " + lastRepeatDay(e.Meeting.StartsAt.In(loc), e.Meeting.RepeatUntil.In(loc)).Format("Mon 2 Jan")
 }
 
 // HandleMeetingCancelled tells everyone invited that a meeting is off.
@@ -947,11 +1014,11 @@ func cancelledTitle(e meetingEvent, now time.Time) string {
 	if e.Meeting.SeriesID != "" {
 		return e.Meeting.Title + " on " + date + " was cancelled"
 	}
-	if e.Meeting.Repeats != "" && e.Meeting.Repeats != "none" && e.Meeting.StartsAt.After(now) {
+	if e.repeating() && e.Meeting.StartsAt.After(now) {
 		if e.Meeting.RepeatUntil.IsZero() {
 			return e.Meeting.Title + " was cancelled from " + date + " on"
 		}
-		return e.Meeting.Title + " was cancelled from " + date + " until " + lastRepeatDay(e.Meeting.StartsAt.In(loc), e.Meeting.RepeatUntil.In(loc)).Format("Mon 2 Jan")
+		return e.Meeting.Title + " was cancelled from " + date + untilDay(e, loc)
 	}
 	return e.Meeting.Title + " was cancelled"
 }

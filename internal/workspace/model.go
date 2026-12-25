@@ -338,6 +338,8 @@ const (
 	KindMeetingCancelled Kind = "meeting.cancelled"
 	KindMeetingReminder  Kind = "meeting.reminder"
 	KindMeetingBooked    Kind = "meeting.booked"
+	KindMeetingMoved     Kind = "meeting.moved"
+	KindMeetingRestored  Kind = "meeting.restored"
 	KindTicketDueSoon    Kind = "ticket.due_soon"
 	KindSweepFinished    Kind = "auto_play.sweep_finished"
 	KindTokenRejected    Kind = "secret_manager.token_rejected"

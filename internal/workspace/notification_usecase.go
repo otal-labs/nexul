@@ -1128,6 +1128,11 @@ func tokenRejectedTitle(e secretref.TokenRejectedEvent) string {
 // onMeeting tells userIDs who still belong to the meeting's workspace about it; whoever made the change is left out, as
 // for every notice.
 func (s *NotificationService) onMeeting(ctx context.Context, e meetingEvent, kind Kind, title string, userIDs []string) error {
+	return s.onMeetingTimes(ctx, e, kind, func(*time.Location) string { return title }, userIDs)
+}
+
+// onMeetingTimes is onMeeting with a title that tells a time, worded for each reader in their own timezone.
+func (s *NotificationService) onMeetingTimes(ctx context.Context, e meetingEvent, kind Kind, title func(*time.Location) string, userIDs []string) error {
 	if s.members != nil {
 		members, err := s.members.ListMemberUserIDs(ctx, e.Meeting.WorkspaceID)
 		if err != nil {
@@ -1135,8 +1140,20 @@ func (s *NotificationService) onMeeting(ctx context.Context, e meetingEvent, kin
 		}
 		userIDs = slices.DeleteFunc(slices.Clone(userIDs), func(id string) bool { return !slices.Contains(members, id) })
 	}
-	n := notice{subjectType: SubjectMeeting, subjectID: e.Meeting.ID, subjectTitle: title, workspaceID: e.Meeting.WorkspaceID, actorID: e.ActorID}
-	return s.fanOutByUserID(ctx, evtKey(ctx), n, kind, userIDs)
+	n := notice{subjectType: SubjectMeeting, subjectID: e.Meeting.ID, subjectTitle: e.Meeting.Title, workspaceID: e.Meeting.WorkspaceID, actorID: e.ActorID}
+	zones, err := s.users.Timezones(ctx, userIDs)
+	if err != nil {
+		return fmt.Errorf("read the timezones of meeting %s's people: %w", e.Meeting.ID, err)
+	}
+	recipients := make([]recipient, 0, len(userIDs))
+	for _, id := range userIDs {
+		loc, err := time.LoadLocation(zones[id])
+		if err != nil {
+			loc = time.UTC
+		}
+		recipients = append(recipients, recipient{UserID: id, Kind: kind, Title: title(loc)})
+	}
+	return s.fanOut(ctx, evtKey(ctx), n, recipients)
 }
 
 // startsIn words how soon a meeting starts: "starts now", "starts in 10 minutes", "starts in 2 hours".

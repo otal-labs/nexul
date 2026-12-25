@@ -352,7 +352,7 @@ func (s *Service) CancelBooking(ctx context.Context, id, token string) (*Booking
 			return Changed{}, err
 		}
 		applyCancel(m, new(true), now)
-		return bookingChanged(b, m, TopicMeetingCancelled, now), nil
+		return bookingChanged(b, m, m, TopicMeetingCancelled, now), nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("cancel booking %s: %w", b.ID, err)
@@ -387,8 +387,9 @@ func (s *Service) RescheduleBooking(ctx context.Context, id, token string, start
 		if err := movable(m, now); err != nil {
 			return Changed{}, err
 		}
+		before := m.clone()
 		m.EndsAt, m.StartsAt = start.Add(m.EndsAt.Sub(m.StartsAt)), start
-		return bookingChanged(b, m, TopicMeetingUpdated, now), nil
+		return bookingChanged(b, before, m, TopicMeetingUpdated, now), nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("move booking %s: %w", b.ID, err)
@@ -415,10 +416,10 @@ func movable(m *Meeting, now time.Time) error {
 	return nil
 }
 
-func bookingChanged(b *Booking, m *Meeting, topic string, now time.Time) Changed {
+func bookingChanged(b *Booking, before, m *Meeting, topic string, now time.Time) Changed {
 	m.UpdatedAt = now
 	m.planReminder(now, nil)
-	return Changed{Meetings: []*Meeting{m}, Events: []eventbus.OutboxEvent{outboxEvent(topic, MeetingEvent{Meeting: refOf(m), UserIDs: m.Audience(), BookedBy: b.Name})}}
+	return Changed{Meetings: []*Meeting{m}, Events: []eventbus.OutboxEvent{outboxEvent(topic, MeetingEvent{Meeting: refOf(m), UserIDs: m.Audience(), BookedBy: b.Name, Moved: moveOf(before, m, now, nil)})}}
 }
 
 // managed reads a booking whose link token is right, with its meeting and page; a wrong token finds nothing.

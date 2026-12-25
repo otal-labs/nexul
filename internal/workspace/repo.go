@@ -147,6 +147,8 @@ type UserStore interface {
 	LoginForUserID(ctx context.Context, userID string) (string, error)
 	// NameForUserID is what the person is called: their display name, else their account's name, else their login.
 	NameForUserID(ctx context.Context, userID string) (string, error)
+	// Timezones is each person's IANA timezone by user id; one whose app never named theirs is absent.
+	Timezones(ctx context.Context, userIDs []string) (map[string]string, error)
 }
 
 // WorkspaceMemberStore resolves a workspace's member user ids, adapted at the composition root (ADR 0017)

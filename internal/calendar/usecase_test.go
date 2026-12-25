@@ -186,6 +186,7 @@ func TestUpdate_InviteeChangesKeepReplies(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"dave"}, got.InviteeIDs())
 	assert.ElementsMatch(t, []string{"alice", "bob", "dave"}, h.repo.lastEvent(t).Payload.(MeetingEvent).UserIDs, "bob, just uninvited, still hears of it")
+	assert.Equal(t, []string{"bob"}, h.repo.lastEvent(t).Payload.(MeetingEvent).UninvitedIDs)
 }
 
 func TestUpdate_CancelAndRestore(t *testing.T) {
@@ -340,6 +341,122 @@ func TestUpdate_CancellingAMiddlePartOfASeries_SaysWhereItEnds(t *testing.T) {
 	last := h.repo.lastEvent(t)
 	require.Equal(t, TopicMeetingCancelled, last.Topic)
 	assert.Equal(t, ptr(at("2026-11-23T09:59:59Z")), last.Payload.(MeetingEvent).Meeting.RepeatUntil)
+}
+
+// TestUpdate_SaysHowTheMeetingMoved: the notice of a move tells the next date as it is now and as it was, whichever dates the
+// change covered, and nothing tells of a change that moved none.
+func TestUpdate_SaysHowTheMeetingMoved(t *testing.T) {
+	move := func(starts, ends, wasStarts, wasEnds string) *Move {
+		return &Move{StartsAt: at(starts), EndsAt: at(ends), WasStartsAt: at(wasStarts), WasEndsAt: at(wasEnds)}
+	}
+	times := func(starts, ends string) Details {
+		return Details{Title: ptr("Standup"), StartsAt: ptr(at(starts)), EndsAt: ptr(at(ends))}
+	}
+	weeklyIn := func(zone string) Details {
+		d := weeklyStandup()
+		d.Timezone, d.StartsAt, d.EndsAt = ptr(zone), ptr(at("2026-11-02T15:00:00Z")), ptr(at("2026-11-02T15:30:00Z"))
+		return d
+	}
+	until := func(d Details, last string) Details {
+		d.RepeatUntil = ptr(at(last))
+		return d
+	}
+	for name, tc := range map[string]struct {
+		plan   Details
+		now    string
+		first  []Change
+		change Change
+		topic  string
+		want   *Move
+	}{
+		"a meeting that takes place once": {
+			plan: standup(), change: Change{Details: times("2026-11-03T14:00:00Z", "2026-11-03T14:30:00Z")}, topic: TopicMeetingUpdated,
+			want: move("2026-11-03T14:00:00Z", "2026-11-03T14:30:00Z", "2026-11-02T10:00:00Z", "2026-11-02T10:30:00Z"),
+		},
+		"one that only ends later": {
+			plan: standup(), change: Change{Details: Details{EndsAt: ptr(at("2026-11-02T11:00:00Z"))}}, topic: TopicMeetingUpdated,
+			want: move("2026-11-02T10:00:00Z", "2026-11-02T11:00:00Z", "2026-11-02T10:00:00Z", "2026-11-02T10:30:00Z"),
+		},
+		"a new title and link": {
+			plan: standup(), change: Change{Details: Details{Title: ptr("Sync"), Link: ptr("https://meet.example.com/sync")}}, topic: TopicMeetingUpdated,
+		},
+		"one that is cancelled": {
+			plan: standup(), first: []Change{{Cancelled: ptr(true)}},
+			change: Change{Details: times("2026-11-03T14:00:00Z", "2026-11-03T14:30:00Z")}, topic: TopicMeetingUpdated,
+		},
+		"one put back at another time": {
+			plan: standup(), first: []Change{{Cancelled: ptr(true)}},
+			change: Change{Details: times("2026-11-03T14:00:00Z", "2026-11-03T14:30:00Z"), Cancelled: ptr(false)}, topic: TopicMeetingRestored,
+			want: move("2026-11-03T14:00:00Z", "2026-11-03T14:30:00Z", "2026-11-02T10:00:00Z", "2026-11-02T10:30:00Z"),
+		},
+		"a series under way, past a date that stands on its own": {
+			plan: weeklyStandup(), first: []Change{{Slot: ptr(at("2026-11-16T10:00:00Z")), Scope: ScopeThis, Cancelled: ptr(true)}},
+			change: Change{Details: times("2026-11-03T14:00:00Z", "2026-11-03T15:00:00Z")}, topic: TopicMeetingUpdated,
+			want: move("2026-11-24T14:00:00Z", "2026-11-24T15:00:00Z", "2026-11-23T10:00:00Z", "2026-11-23T10:30:00Z"),
+		},
+		"one date of a series": {
+			plan: weeklyStandup(), change: Change{Details: times("2026-11-24T14:00:00Z", "2026-11-24T14:30:00Z"), Slot: ptr(at("2026-11-23T10:00:00Z")), Scope: ScopeThis}, topic: TopicMeetingUpdated,
+			want: move("2026-11-24T14:00:00Z", "2026-11-24T14:30:00Z", "2026-11-23T10:00:00Z", "2026-11-23T10:30:00Z"),
+		},
+		"a series from one date on": {
+			plan: weeklyStandup(), change: Change{Details: times("2026-12-01T14:00:00Z", "2026-12-01T14:30:00Z"), Slot: ptr(at("2026-11-30T10:00:00Z")), Scope: ScopeFollowing}, topic: TopicMeetingCreated,
+			want: move("2026-12-01T14:00:00Z", "2026-12-01T14:30:00Z", "2026-11-30T10:00:00Z", "2026-11-30T10:30:00Z"),
+		},
+		"a series under way read in a zone whose clocks change on another day": {
+			plan: weeklyIn("America/New_York"), change: Change{Details: Details{Timezone: ptr("Europe/London")}}, topic: TopicMeetingUpdated,
+			want: &Move{
+				StartsAt: at("2027-03-15T15:00:00Z"), EndsAt: at("2027-03-15T15:30:00Z"), WasStartsAt: at("2027-03-15T14:00:00Z"), WasEndsAt: at("2027-03-15T14:30:00Z"),
+				NewTimezone: true,
+			},
+		},
+		"a series read in a zone with the same clock": {
+			plan: weeklyIn("Europe/London"), change: Change{Details: Details{Timezone: ptr("Europe/Lisbon")}}, topic: TopicMeetingUpdated,
+		},
+		"a series over before the clocks change": {
+			plan: until(weeklyIn("America/New_York"), "2027-01-31T00:00:00Z"), change: Change{Details: Details{Timezone: ptr("Europe/London")}}, topic: TopicMeetingUpdated,
+		},
+		"a meeting gone by, corrected": {
+			plan: times("2026-11-02T10:00:00Z", "2026-11-02T10:30:00Z"), now: "2026-11-20T09:00:00Z",
+			change: Change{Details: times("2026-11-02T14:00:00Z", "2026-11-02T14:30:00Z")}, topic: TopicMeetingUpdated,
+		},
+		"a series gone by, corrected": {
+			plan: until(weeklyStandup(), "2026-11-10T00:00:00Z"), now: "2026-11-28T09:00:00Z",
+			change: Change{Details: times("2026-11-02T14:00:00Z", "2026-11-02T14:30:00Z")}, topic: TopicMeetingUpdated,
+		},
+		"a series gone by, repeated by another rule": {
+			plan: until(weeklyStandup(), "2026-11-10T00:00:00Z"), now: "2026-11-28T09:00:00Z",
+			change: Change{Details: Details{Repeats: ptr(RepeatDaily), StartsAt: ptr(at("2026-11-02T14:00:00Z")), EndsAt: ptr(at("2026-11-02T14:30:00Z"))}}, topic: TopicMeetingUpdated,
+		},
+		"a meeting gone by, held again": {
+			plan: times("2026-11-02T10:00:00Z", "2026-11-02T10:30:00Z"), now: "2026-11-20T09:00:00Z",
+			change: Change{Details: times("2026-11-24T10:00:00Z", "2026-11-24T10:30:00Z")}, topic: TopicMeetingUpdated,
+			want: move("2026-11-24T10:00:00Z", "2026-11-24T10:30:00Z", "2026-11-02T10:00:00Z", "2026-11-02T10:30:00Z"),
+		},
+		"a cancelled series put back from one date on": {
+			plan: weeklyStandup(), first: []Change{{Cancelled: ptr(true)}},
+			change: Change{Cancelled: ptr(false), Slot: ptr(at("2026-11-30T10:00:00Z")), Scope: ScopeFollowing}, topic: TopicMeetingRestored,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness()
+			m := mustCreate(t, h, tc.plan)
+			for _, c := range tc.first {
+				_, err := h.svc.Update(as(t, "alice"), m.ID, c)
+				require.NoError(t, err)
+			}
+			if m.Repeating() {
+				h.now = at("2026-11-12T09:00:00Z")
+			}
+			if tc.now != "" {
+				h.now = at(tc.now)
+			}
+			_, err := h.svc.Update(as(t, "alice"), m.ID, tc.change)
+			require.NoError(t, err)
+			last := h.repo.lastEvent(t)
+			assert.Equal(t, tc.topic, last.Topic)
+			assert.Equal(t, tc.want, last.Payload.(MeetingEvent).Moved)
+		})
+	}
 }
 
 func TestUpdate_ThisAndTheFollowingOnes(t *testing.T) {

@@ -82,7 +82,7 @@ type meetingUpdateIn struct {
 	meetingFields
 	AddInviteeIDs    []string    `json:"add_invitee_ids,omitempty" jsonschema:"Account ids of workspace members to invite."`
 	RemoveInviteeIDs []string    `json:"remove_invitee_ids,omitempty" jsonschema:"Account ids of invitees to uninvite."`
-	Cancelled        *bool       `json:"cancelled,omitempty" jsonschema:"true cancels the meeting and tells its invitees; false restores a cancelled one."`
+	Cancelled        *bool       `json:"cancelled,omitempty" jsonschema:"true cancels the meeting, false restores it; its invitees hear, as of a new time."`
 	Slot             string      `json:"slot,omitempty" jsonschema:"For a repeating meeting, the slot of the occurrence to change, as meeting_list's occurrences give it. Omit to change every occurrence."`
 	Scope            string      `json:"scope,omitempty" jsonschema:"With slot: this changes that occurrence alone, following changes it and every later one."`
 	Reply            string      `json:"reply,omitempty" jsonschema:"Your own answer as an invitee, accepted or declined; it takes no other field in the same call."`

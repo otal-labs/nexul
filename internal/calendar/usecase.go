@@ -293,7 +293,7 @@ func (s *Service) changeWhole(ctx context.Context, m *Meeting, c Change) (*Meeti
 			return nil, Changed{}, err
 		}
 		m.UpdatedAt = now
-		out := Changed{Meetings: []*Meeting{m}, Events: []eventbus.OutboxEvent{changeEvent(ctx, before, m)}}
+		out := Changed{Meetings: []*Meeting{m}}
 		replaced := map[int64]bool{}
 		if m.Repeating() {
 			for _, r := range replacements {
@@ -314,6 +314,7 @@ func (s *Service) changeWhole(ctx context.Context, m *Meeting, c Change) (*Meeti
 			out.Meetings, replaced[first.ReplacesAt.Unix()] = append(out.Meetings, first), true
 			out.Notes = []NotesWrite{{Meeting: first}, {Meeting: m}}
 		}
+		out.Events = append([]eventbus.OutboxEvent{changeEvent(ctx, before, m, now, replaced)}, out.Events...)
 		m.replanReminder(before, now, replaced)
 		return m, out, nil
 	})
@@ -407,7 +408,7 @@ func (s *Service) changeOne(ctx context.Context, m *Meeting, slot time.Time, rep
 		}
 		return one, Changed{Meetings: []*Meeting{m, one}, Events: []eventbus.OutboxEvent{outboxEvent(topic, MeetingEvent{
 			Meeting: refOf(one), ActorID: actorID(ctx), UserIDs: union(m.Audience(), one.Audience()),
-			InvitedIDs: newlyInvited(before, one),
+			InvitedIDs: newlyInvited(before, one), UninvitedIDs: newlyInvited(one, before), Moved: moveOf(before, one, now, nil),
 		})}}, nil
 	})
 	if err != nil {
@@ -455,9 +456,12 @@ func (s *Service) changeFollowing(ctx context.Context, m *Meeting, slot time.Tim
 		if rest.Cancelled() {
 			topic = TopicMeetingCancelled
 		}
-		out.Events = append([]eventbus.OutboxEvent{changeEvent(ctx, before, m), outboxEvent(topic, MeetingEvent{
+		if restBefore.Cancelled() && !rest.Cancelled() {
+			topic = TopicMeetingRestored
+		}
+		out.Events = append([]eventbus.OutboxEvent{changeEvent(ctx, before, m, now, kept), outboxEvent(topic, MeetingEvent{
 			Meeting: refOf(rest), ActorID: actorID(ctx), UserIDs: union(m.Audience(), rest.Audience()),
-			InvitedIDs: newlyInvited(restBefore, rest),
+			InvitedIDs: newlyInvited(restBefore, rest), UninvitedIDs: newlyInvited(rest, restBefore), Moved: moveOf(restBefore, rest, now, moved),
 		})}, out.Events...)
 		return rest, out, nil
 	})
@@ -599,8 +603,9 @@ func cancelAlong(ctx context.Context, before, after, r *Meeting, now time.Time) 
 	return events
 }
 
-// changeEvent is the event for a meeting going from before to after: cancelled, restored, or changed.
-func changeEvent(ctx context.Context, before, after *Meeting) eventbus.OutboxEvent {
+// changeEvent is the event for a meeting going from before to after: cancelled, restored, or changed. replaced holds after's
+// slots another meeting stands in for.
+func changeEvent(ctx context.Context, before, after *Meeting, now time.Time, replaced map[int64]bool) eventbus.OutboxEvent {
 	topic := TopicMeetingUpdated
 	if !before.Cancelled() && after.Cancelled() {
 		topic = TopicMeetingCancelled
@@ -610,7 +615,7 @@ func changeEvent(ctx context.Context, before, after *Meeting) eventbus.OutboxEve
 	}
 	return outboxEvent(topic, MeetingEvent{
 		Meeting: refOf(after), ActorID: actorID(ctx), UserIDs: union(before.Audience(), after.Audience()),
-		InvitedIDs: newlyInvited(before, after),
+		InvitedIDs: newlyInvited(before, after), UninvitedIDs: newlyInvited(after, before), Moved: moveOf(before, after, now, replaced),
 		SameCall: topic == TopicMeetingUpdated && before.Repeats == after.Repeats && before.Link == after.Link &&
 			before.StartsAt.Equal(after.StartsAt) && before.EndsAt.Equal(after.EndsAt),
 	})
