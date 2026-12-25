@@ -59,10 +59,14 @@ func (h *healthcheckConfig) present() bool {
 
 // runContainer deploys a run stack: a swap when its container can run twice, else a fresh `docker run` in its place.
 func (e *ShellExecutor) runContainer(ctx context.Context, req DeployRequestedEvent, logs *logStream) error {
-	own, others, err := e.runLeftovers(ctx, req.StackSlug)
+	all, err := e.ownedContainers(ctx, stackLabel)
 	if err != nil {
 		return fmt.Errorf("look for containers an earlier deploy left: %w", err)
 	}
+	if err := anothers(all, req.StackSlug); err != nil {
+		return err
+	}
+	own, others := split(all, req.StackSlug, req.StackSlug+"-next", req.StackSlug+"-old")
 	sayLeftAlone(logs, others)
 	reason := e.runSwapBlocker(ctx, req, len(others) > 0)
 	if reason == "" {

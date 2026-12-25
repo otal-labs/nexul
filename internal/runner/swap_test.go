@@ -400,6 +400,44 @@ func composeSwapRequest(t *testing.T) DeployRequestedEvent {
 	return req
 }
 
+// A swap of a stack called api has a container called api-next. A stack of that name must not take it for its own, nor may it
+// leave the one a runner older than the label started.
+func TestShellExecutor_Deploy_AContainerOfItsNameIsReplacedUnlessItSaysItIsAnotherStacks(t *testing.T) {
+	for name, tt := range map[string]struct {
+		found, status string
+		removed       []string
+	}{
+		"its own":                        {"c1 api-next api-next\n", DeployStatusHealthy, []string{"docker rm -f api-next"}},
+		"from a runner before the label": {"c1 api-next\n", DeployStatusHealthy, []string{"docker rm -f api-next"}},
+		"another stack's":                {"c1 api api\nc2 api-next api\n", DeployStatusFailed, nil},
+	} {
+		for _, routed := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, routed %t", name, routed), func(t *testing.T) {
+				docker := &scriptCmd{answers: map[string][]scripted{
+					"docker ps -a": {{out: tt.found}}, "docker image inspect": {{out: withHealthcheck}},
+					"docker inspect --format {{.State.Status}}": {{out: "running"}}, "docker inspect --format {{json .State}}": {{out: stateHealthy}},
+				}}
+				req := DeployRequestedEvent{ID: "d1", Kind: RequestDeploy, Service: "api-next", StackSlug: "api-next", Image: "img:2", Strategy: "run"}
+				want := tt.removed
+				if routed {
+					req.SwapServices = []string{"api-next"}
+				}
+				if routed && want != nil {
+					want = []string{"docker rm -f api-next-old"}
+				}
+				rec := &frameRecorder{}
+				newTestExecutor(docker.run).Deploy(t.Context(), req, rec.send)
+				assert.Equal(t, tt.status, rec.last().Status, rec.last().Error)
+				assert.Equal(t, want, docker.order("docker rm"))
+				if tt.status == DeployStatusFailed {
+					assert.Empty(t, docker.order("docker rename", "docker stop", "docker run"), "nothing of the other stack is touched")
+					assert.Contains(t, rec.last().Error, "is the stack api's by its label")
+				}
+			})
+		}
+	}
+}
+
 func TestShellExecutor_Build_ComposeSwap_SwapsTheRoutedServiceAndUpdatesTheRest(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cmd := swapComposeScript(composeConfig, stateStarting, stateHealthy)

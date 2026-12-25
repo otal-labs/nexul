@@ -418,6 +418,10 @@ func (e *ShellExecutor) teardownStack(ctx context.Context, slug, strategy string
 	}
 	// A swap its runner died in leaves a second container, which runs on with the stack's environment.
 	left := e.removeRunLeftovers(ctx, slug)
+	if all, err := e.ownedContainers(ctx, stackLabel); err == nil && anothers(all, slug) != nil {
+		e.log.Warn("teardown left the container of this name alone, labelled as another stack's", "stack", slug)
+		return left
+	}
 	err := e.cmd(ctx, "", discardLog, "docker", "rm", "-f", slug)
 	if err != nil && strings.Contains(err.Error(), "No such container") {
 		err = nil

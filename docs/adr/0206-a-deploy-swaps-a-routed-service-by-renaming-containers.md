@@ -38,6 +38,11 @@ label names the stack, by its id; a compose container already carries its projec
 leaves a stack named `api-next` alone. While a container that does not say it is the stack's has one of the two names, the
 service restarts in place instead of swapping, and the deploy's log names that container.
 
+The container under the stack's own name goes the same way: when its label names another stack, such as the `api-next` a swap
+of `api` is starting while a stack `api-next` is deployed or deleted, the deploy fails and says so, and the deletion leaves it.
+One without the label is still replaced. It may be from a runner older than the label or imported from the machine, and the
+runner can't tell either from one a person started by hand under that name.
+
 A runner killed between the two renames leaves nothing under the name the gateway sends to. A run stack's swap is
 finished as the next runner starts: when `<slug>` is missing, a labelled `<slug>-next` and any `<slug>-old` are there, and
 all is the same five seconds later (another runner on the machine may be between its own renames), the new container takes
