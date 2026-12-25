@@ -23,7 +23,6 @@ var unpushedTopics = map[string]string{
 	"access_review.due":              "becomes a notification, whose notification.created is pushed",
 	"chat.bot_message.posted":        "published beside the chat.message.created that open clients follow",
 	"computer.move_requested":        "a one-time notice to the owner, whose notification.created is pushed",
-	"computer.placement_changed":     "wakes the run queue; the runs it moves send play.queue_updated",
 	"computer.tunnel_created":        retired,
 	"computer.tunnel_status_changed": retired,
 	"deploy.cancel_requested":        "an order to the runner, whose answer is pushed as the deploy's status",

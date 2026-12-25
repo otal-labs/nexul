@@ -357,6 +357,8 @@ export const stackFollower: LiveFollower = {
         ? [stackNexulAccessKey(frame.stack_id), [getStackServicesKey, frame.stack_id]].map((queryKey) => client.invalidateQueries({ queryKey }))
         : []),
     ]),
+  "stack.watching_changed": ({ stack_id, watching }: { stack_id: string; watching: boolean }, { client }) =>
+    client.setQueryData<StackWithBranches>([getStackKey, stack_id], (stack) => stack && { ...stack, watching }),
   "service.created": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getStacksKey] }),
   // An open page of a deleted stack finds out by reading it.
   "service.deleted": ({ id }: { id: string }, { client }) =>

@@ -13,6 +13,7 @@ import type {
   BookingView,
   PublicBookingPage,
 } from "@/models/Booking";
+import type { LiveFollower } from "@/lib/live";
 import { solveChallenge } from "@/utils/BookingChallengeUtility";
 
 export const getMyBookingPageKey = "getMyBookingPage";
@@ -24,6 +25,10 @@ export const useFetchMyBookingPage = () =>
     queryKey: [getMyBookingPageKey],
     queryFn: async () => (await api.get<BookingPage>("/api/booking-page")).data,
   });
+
+export const bookingFollower: LiveFollower = {
+  "calendar.booking_page_changed": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getMyBookingPageKey] }),
+};
 
 export const useUpdateBookingPage = () => {
   const client = useQueryClient();

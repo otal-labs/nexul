@@ -129,9 +129,9 @@ type PATStore interface {
 	// unrevoked tokens and each computer's newest one.
 	RunAskTools(ctx context.Context, userID string) ([]string, error)
 	// SetAskTools replaces an unrevoked token's ask-first tools; another user's or a revoked token is ErrNotFound.
-	SetAskTools(ctx context.Context, id, userID string, tools []string) error
+	SetAskTools(ctx context.Context, id, userID string, tools []string, evts ...eventbus.OutboxEvent) error
 	// SetProjects replaces an unrevoked token's projects; another user's or a revoked token is ErrNotFound.
-	SetProjects(ctx context.Context, id, userID string, projectIDs []string) error
+	SetProjects(ctx context.Context, id, userID string, projectIDs []string, evts ...eventbus.OutboxEvent) error
 }
 
 // AskResult is what asking for an approval did.
@@ -195,7 +195,7 @@ type PasskeyStore interface {
 	GetPasskey(ctx context.Context, id string) (*Passkey, error)
 	ListPasskeys(ctx context.Context, userID string) ([]Passkey, error)
 	UpdatePasskeyUse(ctx context.Context, id string, credential []byte, usedAt time.Time) error
-	RenamePasskey(ctx context.Context, userID, id, name string) error
+	RenamePasskey(ctx context.Context, userID, id, name string, evts ...eventbus.OutboxEvent) error
 	DeletePasskey(ctx context.Context, userID, id string, events ...eventbus.OutboxEvent) error
 }
 

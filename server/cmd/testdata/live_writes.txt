@@ -39,7 +39,7 @@ POST /api/auth/passkeys/login/finish live session.created
 POST /api/auth/passkeys/login/start silent answers with a one-time code, ticket or link and stores nothing a page lists
 POST /api/auth/passkeys/start silent answers with a one-time code, ticket or link and stores nothing a page lists
 DELETE /api/auth/passkeys/{id} live passkey.removed
-PATCH /api/auth/passkeys/{id} gap the person's other tabs keep the old account settings
+PATCH /api/auth/passkeys/{id} live passkey.renamed
 PUT /api/auth/profile live account.profile_updated
 DELETE /api/auth/sessions/current live session.revoked
 PUT /api/auth/sessions/current/push-token silent the device's own push token; no page shows it
@@ -48,10 +48,10 @@ DELETE /api/auth/sessions/{id} live session.revoked
 PUT /api/auth/settings gap an open settings page keeps the old values
 PUT /api/auth/settings/oauth/{provider} gap an open settings page keeps the old values
 POST /api/auth/socket-tickets silent answers with a one-time code, ticket or link and stores nothing a page lists
-PUT /api/auth/timezone gap the person's other tabs keep the old account settings
+PUT /api/auth/timezone silent each app reports its own zone as it opens and no page shows it; a frame would set two devices in two zones against each other
 POST /api/auth/tokens live personal_access_token.minted
 DELETE /api/auth/tokens/{id} live personal_access_token.revoked
-PATCH /api/auth/tokens/{id} gap the person's other tabs keep the old account settings
+PATCH /api/auth/tokens/{id} live personal_access_token.updated
 POST /api/auth/tokens/{id}/deny-waiting live approval.decided
 POST /api/automation-hosts/enroll live automation.host_changed
 POST /api/automation-hosts/enrollments silent answers with a one-time code, ticket or link and stores nothing a page lists
@@ -73,7 +73,7 @@ POST /api/automations/{id}/token live automation.changed
 POST /api/automations/{id}/versions live automation.changed
 POST /api/automations/{id}/versions/{versionID}/merge live automation.changed
 POST /api/automations/{id}/versions/{versionID}/rollback live automation.changed
-PATCH /api/booking-page gap the person's other tabs keep the old booking page
+PATCH /api/booking-page live calendar.booking_page_changed
 POST /api/booking-pages/{slug}/bookings live meeting.created
 POST /api/bookings/{id}/cancel live meeting.cancelled
 POST /api/bookings/{id}/reschedule live meeting.updated
@@ -306,21 +306,21 @@ POST /api/notifications/{id}/unread live notification.read_changed
 POST /api/pairing/commands/{jobID}/cancel silent asks the runner; what it then does arrives as computer.shell_job_changed
 POST /api/pairing/computers silent retired: it answers that it is gone and stores nothing
 POST /api/pairing/computers/enrollments live runner.enrollments_changed
-PUT /api/pairing/computers/order gap the person's other tabs keep the old computer order, defaults or project link
+PUT /api/pairing/computers/order live computer.placement_changed
 POST /api/pairing/computers/tunnel silent retired: it answers that it is gone and stores nothing
 DELETE /api/pairing/computers/{id} live computer.removed
-PATCH /api/pairing/computers/{id} gap the person's other tabs keep the old computer order, defaults or project link
+PATCH /api/pairing/computers/{id} live computer.placement_changed
 POST /api/pairing/computers/{id}/commands silent asks the runner; what it then does arrives as computer.shell_job_changed
 POST /api/pairing/computers/{id}/git-identity silent asks the computer; what it then does arrives as computer.facts_changed
 DELETE /api/pairing/computers/{id}/mcp-token live personal_access_token.revoked
 POST /api/pairing/computers/{id}/mcp-token live personal_access_token.minted personal_access_token.revoked
-DELETE /api/pairing/computers/{id}/order gap the person's other tabs keep the old computer order, defaults or project link
-POST /api/pairing/computers/{id}/order gap the person's other tabs keep the old computer order, defaults or project link
+DELETE /api/pairing/computers/{id}/order live computer.placement_changed
+POST /api/pairing/computers/{id}/order live computer.placement_changed
 POST /api/pairing/computers/{id}/pair live computer.paired computer.pair_failed
 POST /api/pairing/computers/{id}/projects live computer.facts_changed
 POST /api/pairing/computers/{id}/repair silent asks the computer; what it then does arrives as computer.facts_changed
 POST /api/pairing/computers/{id}/restart silent asks the computer; what it then does arrives as computer.facts_changed
-PUT /api/pairing/computers/{id}/setup/choices gap the person's other tabs keep the old setup choices
+PUT /api/pairing/computers/{id}/setup/choices live computer.placement_changed
 DELETE /api/pairing/computers/{id}/setup/providers/{provider} live computer.setup_confirmed computer.setup_unconfirmed
 POST /api/pairing/computers/{id}/setup/providers/{provider}/retry live computer.setup_turn_changed
 POST /api/pairing/computers/{id}/setup/providers/{provider}/stop silent stops the run; its end arrives as computer.setup_finished
@@ -329,9 +329,9 @@ POST /api/pairing/computers/{id}/setup/skills live computer.setup_turn_changed
 PUT /api/pairing/computers/{id}/show-sessions live computer.sessions_changed computer.team_sessions_changed
 POST /api/pairing/computers/{id}/terminals silent the terminal's own stream shows it
 POST /api/pairing/computers/{id}/tools silent asks the computer; what it then does arrives as computer.facts_changed
-PUT /api/pairing/defaults gap the person's other tabs keep the old computer order, defaults or project link
-DELETE /api/pairing/projects/{id} gap the person's other tabs keep the old computer order, defaults or project link
-PUT /api/pairing/projects/{id} gap the person's other tabs keep the old computer order, defaults or project link
+PUT /api/pairing/defaults live computer.placement_changed
+DELETE /api/pairing/projects/{id} live computer.placement_changed
+PUT /api/pairing/projects/{id} live computer.placement_changed
 PUT /api/permissions live access.grant.changed
 DELETE /api/plays/attempts/{attemptsID}/kept live play.attempts_changed
 PUT /api/plays/attempts/{attemptsID}/kept live play.attempts_changed
@@ -454,8 +454,8 @@ PUT /api/stacks/{id}/runbooks/{doc_id} live stack.runbooks_changed
 POST /api/stacks/{id}/services/{name}/terminals silent the terminal's own stream shows it
 POST /api/stacks/{id}/scan live stack.findings_changed
 POST /api/stacks/{id}/wake live stack.woke stack.wake_failed
-DELETE /api/stacks/{id}/watchers/me gap the person's other tabs keep the old watch switch
-PUT /api/stacks/{id}/watchers/me gap the person's other tabs keep the old watch switch
+DELETE /api/stacks/{id}/watchers/me live stack.watching_changed
+PUT /api/stacks/{id}/watchers/me live stack.watching_changed
 POST /api/statuses live status.created
 POST /api/statuses/reorder live status.reordered
 DELETE /api/statuses/{id} live status.deleted

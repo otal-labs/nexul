@@ -59,7 +59,7 @@ func (f *fakeRepo) BookingPageBySlug(ctx context.Context, slug string) (*Booking
 	return f.BookingPage(ctx, owner)
 }
 
-func (f *fakeRepo) SaveBookingPage(_ context.Context, p *BookingPage) error {
+func (f *fakeRepo) SaveBookingPage(_ context.Context, p *BookingPage, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for id, other := range f.pages {

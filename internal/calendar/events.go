@@ -19,6 +19,8 @@ const (
 	TopicDueDateReminder  = "due_date.reminder_due"
 	// TopicFeedChanged is a person's feed address made, reset or turned off, so their other devices stop showing the old one.
 	TopicFeedChanged = "calendar.feed_changed"
+	// TopicBookingPageChanged is a person's own booking page saved, so their other tabs show it as it is.
+	TopicBookingPageChanged = "calendar.booking_page_changed"
 )
 
 // Topics returns every topic the calendar domain publishes.
@@ -33,6 +35,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicReminderDue, Payload: ReminderEvent{}},
 		{Name: TopicDueDateReminder, Payload: DueDateReminderEvent{}},
 		{Name: TopicFeedChanged, Payload: FeedChangedEvent{}, Description: "A person's calendar feed address was made, reset or turned off; the address itself stays out."},
+		{Name: TopicBookingPageChanged, Payload: BookingPageChangedEvent{}, Description: "A person saved the page visitors book a call with them on."},
 	}
 }
 
@@ -44,6 +47,11 @@ type FeedChangedEvent struct {
 
 func feedChanged(userID string, on bool) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicFeedChanged, Payload: FeedChangedEvent{UserID: userID, On: on}}
+}
+
+// BookingPageChangedEvent names whose booking page was saved, and nothing on it.
+type BookingPageChangedEvent struct {
+	UserID string `json:"user_id" jsonschema:"The person whose page changed."`
 }
 
 // MeetingRef is a meeting event's identity, everything but its notes and invitees.

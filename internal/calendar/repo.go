@@ -77,7 +77,7 @@ type BookingRepo interface {
 	// BookingPageBySlug returns the page at an address, or ErrNotFound.
 	BookingPageBySlug(ctx context.Context, slug string) (*BookingPage, error)
 	// SaveBookingPage inserts or updates a page; ErrConflict when another page holds its slug.
-	SaveBookingPage(ctx context.Context, p *BookingPage) error
+	SaveBookingPage(ctx context.Context, p *BookingPage, evts ...eventbus.OutboxEvent) error
 	// Busy returns the meetings in any workspace userID organises or has not declined that may fall in the range,
 	// leaving out cancelled ones.
 	Busy(ctx context.Context, userID string, f RangeFilter) ([]*Meeting, error)

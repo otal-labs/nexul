@@ -81,6 +81,6 @@ export const usePasskeySignIn = () => {
   });
 };
 
-export const passkeyFollower: LiveFollower = followEach(["passkey.added", "passkey.removed"], (_payload: unknown, { client }) =>
+export const passkeyFollower: LiveFollower = followEach(["passkey.added", "passkey.removed", "passkey.renamed"], (_payload: unknown, { client }) =>
   client.invalidateQueries({ queryKey: [getPasskeysKey] }),
 );

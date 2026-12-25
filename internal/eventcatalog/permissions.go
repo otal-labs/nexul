@@ -40,7 +40,7 @@ var permissionTopics = map[permissions.Action][]string{
 		"stack.episode_unacknowledged", "stack.error_rate_crossed", "stack.error_rate_recovered", "stack.findings_changed", "stack.job_failed", "stack.job_succeeded",
 		"stack.jobs_changed", "stack.on_call_assigned", "stack.on_call_changed", "stack.on_call_empty", "stack.on_call_handover", "stack.on_call_over", "stack.on_call_paged", "stack.ownership_changed",
 		"stack.rule_failing", "stack.runbooks_changed", "stack.scan_completed", "stack.slept", "stack.stats_sampled", "stack.status_page_changed", "stack.wake_failed",
-		"stack.woke", "stack_sync.changed",
+		"stack.woke", "stack.watching_changed", "stack_sync.changed",
 	},
 	"attachments:read":     {"attachment.added", "attachment.deleted"},
 	permissions.StacksLogs: {"error.group_created", "error.group_updated", "error.regressed"},
@@ -73,7 +73,7 @@ var permissionTopics = map[permissions.Action][]string{
 	// The calendar has no read. A meeting's events go to no integration whatever it holds (ADR 0168), and neither do a call's
 	// notes (ADR 0555), which an integration's token cannot read.
 	permissions.CalendarWrite: {
-		"calendar.feed_changed", "call_notes.changed", "call_notes.ready", "meeting.call_notes_saved", "meeting.cancelled", "meeting.created", "meeting.reminder_due", "meeting.replied",
+		"calendar.feed_changed", "calendar.booking_page_changed", "call_notes.changed", "call_notes.ready", "meeting.call_notes_saved", "meeting.cancelled", "meeting.created", "meeting.reminder_due", "meeting.replied",
 		"meeting.restored", "meeting.updated",
 	},
 	permissions.ReposRead: {
@@ -102,8 +102,8 @@ var permissionTopics = map[permissions.Action][]string{
 		"mail.failed", "welcome.progress_changed",
 		"access_review.due", "access_review.reminder_changed", "access_review.signed_off", "account.admitted", "account.disabled",
 		"account.profile_updated", "account.reactivated", "account.removed", "account.restored", "approval.decided", "approval.requested",
-		"github_link.changed", "identity.linked", "identity.unlinked", "passkey.added", "passkey.removed", "personal_access_token.minted",
-		"personal_access_token.revoked", "session.created", "session.revoked",
+		"github_link.changed", "identity.linked", "identity.unlinked", "passkey.added", "passkey.removed", "passkey.renamed", "personal_access_token.minted",
+		"personal_access_token.revoked", "personal_access_token.updated", "session.created", "session.revoked",
 	},
 	permissions.ComputerActivityRead: {
 		"computer.facts_changed", "computer.grant_changed", "computer.harness_switched", "computer.move_requested", "computer.pair_failed",

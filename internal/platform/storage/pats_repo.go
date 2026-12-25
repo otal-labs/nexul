@@ -167,25 +167,31 @@ func (r *PATsRepo) GetByPreviousRefresh(ctx context.Context, hash string) (*auth
 	return toPAT(row)
 }
 
-func (r *PATsRepo) SetAskTools(ctx context.Context, id, userID string, tools []string) error {
+func (r *PATsRepo) SetAskTools(ctx context.Context, id, userID string, tools []string, evts ...eventbus.OutboxEvent) error {
 	ask, err := askToolsJSON(tools)
 	if err != nil {
 		return err
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetPATAskTools(ctx, sqlcgen.SetPATAskToolsParams{AskTools: ask, ID: id, UserID: userID})
-		return affectedOne(n, err, "set ask tools of pat %s", id)
+		if err := affectedOne(n, err, "set ask tools of pat %s", id); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
-func (r *PATsRepo) SetProjects(ctx context.Context, id, userID string, projectIDs []string) error {
+func (r *PATsRepo) SetProjects(ctx context.Context, id, userID string, projectIDs []string, evts ...eventbus.OutboxEvent) error {
 	projects, err := askToolsJSON(projectIDs)
 	if err != nil {
 		return err
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetPATProjects(ctx, sqlcgen.SetPATProjectsParams{ProjectIds: projects, ID: id, UserID: userID})
-		return affectedOne(n, err, "set projects of pat %s", id)
+		if err := affectedOne(n, err, "set projects of pat %s", id); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
