@@ -101,6 +101,23 @@ func movedSlot(before, after *Meeting, slot time.Time) time.Time {
 		at.Second()+to.Second()-from.Second(), 0, after.location()).UTC()
 }
 
+// movedEnd is where after's repeats end when the change named no end. One cut a second before the slot another series goes on
+// from moves along with that slot, or a part moved earlier would take place once more, beside the series after it.
+func movedEnd(before, after *Meeting) *time.Time {
+	if before.RepeatUntil == nil || before.Repeats != after.Repeats {
+		return after.RepeatUntil
+	}
+	k, ok := before.stepAt(before.RepeatUntil.Add(time.Second))
+	if !ok {
+		return after.RepeatUntil
+	}
+	next, ok := after.slot(after.StartsAt.In(after.location()), k)
+	if !ok {
+		return after.RepeatUntil
+	}
+	return new(next.Add(-time.Second).UTC())
+}
+
 func utcDate(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 }
