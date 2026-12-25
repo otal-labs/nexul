@@ -63,6 +63,21 @@ func (r *StackRunbooksRepo) Add(ctx context.Context, stackID, docID string, at t
 	})
 }
 
+func (r *StackRunbooksRepo) Announce(ctx context.Context, docID string, event func(*deploy.Stack) eventbus.OutboxEvent) (int, error) {
+	rows, err := r.q.ListRunbookStacks(ctx, docID)
+	if err != nil {
+		return 0, fmt.Errorf("list stacks linking doc %s: %w", docID, err)
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	evts := make([]eventbus.OutboxEvent, len(rows))
+	for i, row := range rows {
+		evts[i] = event(&deploy.Stack{ID: row.ID, ProjectID: row.ProjectID.String})
+	}
+	return len(rows), r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error { return enqueueServicesOutbox(ctx, tx, evts) })
+}
+
 func (r *StackRunbooksRepo) Remove(ctx context.Context, stackID, docID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		if err := r.q.WithTx(tx).RemoveStackRunbook(ctx, sqlcgen.RemoveStackRunbookParams{StackID: stackID, DocID: docID}); err != nil {

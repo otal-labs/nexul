@@ -40,8 +40,10 @@ without saying how many it holds.
   `command_run`, a play), and the play that investigates a crash still never deploys or restarts.
 - **A live topic of its own.** Adding or removing a runbook publishes `stack.runbooks_changed` with the stack's id (never
   the doc's, which some of its readers can't open), to whoever reads the stack; the web refetches that stack's read.
-  It is not `service.updated`, which would wake runners and automations for a change that is not theirs, and nothing
-  on the server consumes it.
+  It is not `service.updated`, which would wake runners and automations for a change that is not theirs. A linked doc
+  that is archived, trashed, restored, moved to another folder or renamed publishes it too, for each stack that links
+  the doc (amended 2026-12-25), so an open page loses the runbook, or gets it back, as it happens. The saves of an open
+  doc's text do not: one lands every few seconds.
 
 The MCP text budget rises by 532 characters for the two `stack_update` fields, `stack_get`'s `runbooks` flag and its clause.
 

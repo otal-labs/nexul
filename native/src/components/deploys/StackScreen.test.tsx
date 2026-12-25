@@ -204,6 +204,21 @@ describe("StackScreen runbooks", () => {
     await act(async () => dispatch(client)({ topic: "stack.runbooks_changed", type: "event", payload: { project_id: "p-1", stack_id: "s-1" } }));
     expect(await screen.findByText("Restart acme-web safely")).toBeTruthy();
   });
+
+  test("a folder that moves under other rules rereads the stack, a renamed one doesn't", async () => {
+    stack = { ...baseStack, runbooks: [restart] };
+    await renderWithLatest("healthy", [web]);
+    await screen.findByText("Restart acme-web safely");
+    const before = stackReads();
+    stack = { ...baseStack, runbooks: [] };
+    const moved = (from: string) => ({ topic: "doc.folder.updated", type: "event", payload: { folder: { id: "f-1", project_id: "p-1", parent_id: "f-2" }, previous_parent_id: from } });
+
+    await act(async () => dispatch(client)(moved("f-2")));
+    expect(stackReads()).toBe(before);
+
+    await act(async () => dispatch(client)(moved("")));
+    await waitFor(() => expect(screen.queryByText("Restart acme-web safely")).toBeNull());
+  });
 });
 
 describe("StackScreen errors", () => {

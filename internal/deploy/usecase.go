@@ -146,6 +146,7 @@ type Service struct {
 	containerMarks map[string]time.Time
 	// runbooks are the docs linked as each stack's steps, and runbookAccess who may read them.
 	runbooks      RunbookRepo
+	runbookDocs   runbookDocs
 	runbookAccess RunbookAccess
 	// episodes reads outages and error-rate episodes as timelines, and runAccess which play runs a caller may read.
 	episodes  EpisodeRepo

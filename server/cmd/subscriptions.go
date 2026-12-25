@@ -275,6 +275,11 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "deploy.crash_tickets", deploy.TopicCheckFailed, "", svc.deploySvc.HandleCheckFailed)
 	mustSubscribe(ctx, bus, "deploy.crash_tickets", deploy.TopicCheckRecovered, "", svc.deploySvc.HandleCheckRecovered)
 	mustSubscribe(ctx, bus, "deploy.crash_tickets", deploy.TopicCertificateExpiring, "", svc.deploySvc.HandleCertificateExpiring)
+	// A linked doc that leaves its stacks' runbooks, or comes back, shows on their open pages.
+	mustSubscribe(ctx, bus, "deploy.runbooks", docs.TopicUpdated, "", svc.deploySvc.HandleRunbookDocChange)
+	mustSubscribe(ctx, bus, "deploy.runbooks", docs.TopicTrashed, "", svc.deploySvc.HandleRunbookDocChange)
+	mustSubscribe(ctx, bus, "deploy.runbooks", docs.TopicRestored, "", svc.deploySvc.HandleRunbookDocChange)
+	mustSubscribe(ctx, bus, "deploy.runbooks", docs.TopicMoved, "", svc.deploySvc.HandleRunbookDocChange)
 	// Every event that can turn a scorecard rule looks at its stacks again; a rule that starts failing says so.
 	for _, topic := range []string{
 		deploy.TopicStackCreated, deploy.TopicStackUpdated, deploy.TopicOwnershipChanged, deploy.TopicRunbooksChanged, deploy.TopicChecksChanged,

@@ -16,5 +16,8 @@ ON CONFLICT(stack_id, doc_id) DO NOTHING;
 -- name: RemoveStackRunbook :exec
 DELETE FROM stack_runbooks WHERE stack_id = ? AND doc_id = ?;
 
+-- name: ListRunbookStacks :many
+SELECT s.id, s.project_id FROM stack_runbooks r JOIN stacks s ON s.id = r.stack_id WHERE r.doc_id = ? AND s.project_id IS NOT NULL;
+
 -- name: ListStackRunbookBodies :many
 SELECT id, body FROM docs WHERE id IN (SELECT value FROM json_each(sqlc.arg(doc_ids))) AND deleted_at IS NULL;
