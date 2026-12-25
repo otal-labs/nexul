@@ -1001,7 +1001,15 @@ func stackUpdateTool(s *Service) mcptool.Tool {
 			}
 			updated := cur
 			if !onlyWatchingOrRunbooks(in) {
-				if updated, err = s.ChangeStack(ctx, cur.ID, func(cur Stack) (Stack, error) { return patchStack(cur, in), nil }); err != nil {
+				if updated, err = s.ChangeStack(ctx, cur.ID, func(cur Stack) (Stack, error) {
+					if in.Env != nil {
+						// A patch over variables nobody can read would store what it sets as all of them.
+						if err := cur.requireEnv(); err != nil {
+							return cur, err
+						}
+					}
+					return patchStack(cur, in), nil
+				}); err != nil {
 					return nil, err
 				}
 				applied = append(applied, "stack")

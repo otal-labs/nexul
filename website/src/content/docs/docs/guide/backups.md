@@ -104,6 +104,10 @@ If `data/backups/` is on another disk, that disk needs room for one more copy of
 
 The restored instance writes under a new id and lists every earlier backup as **Found**. So the same steps are safe as a drill on a second machine while the original still runs: neither overwrites nor deletes the other's backups, even in one folder.
 
+Restored without the old `auth-secret`, a stack's environment variables and branch rules read as empty. What runs goes on running, but the stack can't be deployed, and its logs and shells stay closed because its values can't be masked, until its variables are entered again on its Environment page.
+
+For a stack that needs no variables any more, add one on its Environment page, leave it blank and save. It then deploys with none.
+
 A gateway or exposure that was [on trial](/docs/guide/topology-and-dns/#changes-on-trial) when the backup was taken counts as kept in the restored instance, whose own countdown would otherwise undo a change someone has kept since; its audit log has a row for each. Delete it there if you don't want it. Other work that was waiting in the backup, such as webhook deliveries and mail, still goes out from the restored instance. So does the removal of a deleted stack's containers, once a runner on its machine connects.
 
 ## Stop or remove

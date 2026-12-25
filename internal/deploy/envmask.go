@@ -2,8 +2,10 @@ package deploy
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -18,6 +20,15 @@ func (s Stack) withoutEnvValues() Stack {
 		}
 	}
 	return s
+}
+
+// requireEnv refuses what would run without the stack's variables, or show their values, while they are lost.
+func (s *Stack) requireEnv() error {
+	if !s.EnvLost {
+		return nil
+	}
+	return fmt.Errorf("%w: the environment variables of %s were sealed with another auth secret and can't be read; "+
+		"enter them again on its Environment page, or put the old auth-secret file back and restart the server", apperrs.ErrInvalid, s.Name)
 }
 
 func blankValues(m map[string]string) map[string]string {

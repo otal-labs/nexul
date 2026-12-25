@@ -291,6 +291,9 @@ func (r *OldRunMaskingRepo) secrets(ctx context.Context) (held *redact.Held, uno
 			unopened++
 			continue
 		}
+		if stack.EnvLost || stack.RulesLost {
+			unopened++
+		}
 		addNamed(held, stack.Env)
 		for _, rule := range stack.BranchDeployRules {
 			addNamed(held, rule.Overrides)

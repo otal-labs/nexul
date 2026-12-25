@@ -401,7 +401,7 @@ func (s *Service) start(ctx context.Context, req DeployRequest, retryOf string) 
 	if err := req.validateSource(stack); err != nil {
 		return nil, fmt.Errorf("deploy %s: %w", stack.Name, err)
 	}
-	if err := errors.Join(s.requireDeployTo(ctx, stack), s.requireNoRestore(stack)); err != nil {
+	if err := errors.Join(s.requireDeployTo(ctx, stack), s.requireNoRestore(stack), stack.requireEnv()); err != nil {
 		return nil, fmt.Errorf("deploy %s: %w", stack.Name, err)
 	}
 	if err := s.checkNotTestsRepo(ctx, stack); err != nil {
@@ -889,7 +889,7 @@ func (s *Service) EnvOf(ctx context.Context, deployID string) (map[string]string
 	if err != nil {
 		return nil, fmt.Errorf("get stack of deploy %s: %w", deployID, err)
 	}
-	return stack.Env, nil
+	return stack.Env, stack.requireEnv()
 }
 
 // ListStacks returns a project's base stacks; branch deployments list separately, via ListBranchDeployments.
@@ -1160,6 +1160,8 @@ func (s *Service) keepStored(ctx context.Context, existing, stack *Stack) error 
 	}
 	stack.CreatedAt = existing.CreatedAt
 	stack.UpdatedAt = s.now().UTC()
+	stack.EnvLost = existing.EnvLost && stack.Env == nil // an empty list is one saved with none on purpose
+	stack.RulesLost = existing.RulesLost && len(stack.BranchDeployRules) == 0
 	var err error
 	stack.ContainersMachine, err = s.containersMachine(ctx, existing, stack.Machine)
 	return err
