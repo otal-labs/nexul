@@ -34,12 +34,12 @@ func TestCatalog_RefusesARuleItDoesNotKnow(t *testing.T) {
 // denyDocs is doc access that refuses the listed docs, as a folder rule would.
 type denyDocs []string
 
-func (d denyDocs) Readable(_ context.Context, _ string, docIDs []string) map[string]bool {
+func (d denyDocs) Readable(_ context.Context, _ string, docIDs []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, id := range docIDs {
 		out[id] = !slices.Contains(d, id)
 	}
-	return out
+	return out, nil
 }
 
 func (denyDocs) OpenToTicketReaders(context.Context, string, []string) (map[string]bool, error) {

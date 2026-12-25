@@ -34,12 +34,14 @@ type runbookAccess struct {
 	}
 }
 
-func (a runbookAccess) Readable(ctx context.Context, projectID string, docIDs []string) map[string]bool {
+func (a runbookAccess) Readable(ctx context.Context, projectID string, docIDs []string) (map[string]bool, error) {
 	actor, ok := identity.ActorFromCtx(ctx)
 	if !ok || actor.ID == "" {
-		return map[string]bool{}
+		return map[string]bool{}, nil
 	}
-	return a.access.CanDocs(ctx, actor.ID, projectID, docIDs, permissions.DocsRead)
+	return permissions.ToldOf(ctx, func(ctx context.Context) (map[string]bool, error) {
+		return a.access.CanDocs(ctx, actor.ID, projectID, docIDs, permissions.DocsRead), nil
+	})
 }
 
 // OpenToTicketReaders fails closed: a member whose check fails, or a workspace too big to check, names no doc.

@@ -49,8 +49,8 @@ type RunbookRepo interface {
 
 // RunbookAccess answers who may read a runbook's doc (the access domain, ADR 0017).
 type RunbookAccess interface {
-	// Readable is which of docIDs, all in projectID, the caller may read.
-	Readable(ctx context.Context, projectID string, docIDs []string) map[string]bool
+	// Readable is which of docIDs, all in projectID, the caller may read; access that can't be read is an error, not a no.
+	Readable(ctx context.Context, projectID string, docIDs []string) (map[string]bool, error)
 	// OpenToTicketReaders is which of docIDs everyone who reads projectID's tickets may read too.
 	OpenToTicketReaders(ctx context.Context, projectID string, docIDs []string) (map[string]bool, error)
 }
@@ -78,7 +78,10 @@ func (s *Service) readableRunbooks(ctx context.Context, stack *Stack, bodies boo
 	if err != nil {
 		return nil, fmt.Errorf("list runbooks of stack %s: %w", stack.ID, err)
 	}
-	can := s.runbookAccess.Readable(ctx, stack.ProjectID, runbookDocIDs(all))
+	can, err := s.runbookAccess.Readable(ctx, stack.ProjectID, runbookDocIDs(all))
+	if err != nil {
+		return nil, fmt.Errorf("list runbooks of stack %s: %w", stack.ID, err)
+	}
 	readable := slices.DeleteFunc(all, func(r Runbook) bool { return !can[r.DocID] })
 	if !bodies || len(readable) == 0 {
 		return readable, nil
@@ -101,7 +104,11 @@ func (s *Service) AddRunbook(ctx context.Context, stackID, docID string) ([]Runb
 	if err != nil {
 		return nil, err
 	}
-	if !s.runbookAccess.Readable(ctx, stack.ProjectID, []string{docID})[docID] {
+	can, err := s.runbookAccess.Readable(ctx, stack.ProjectID, []string{docID})
+	if err != nil {
+		return nil, fmt.Errorf("add runbook %s to stack %s: %w", docID, stack.ID, err)
+	}
+	if !can[docID] {
 		return nil, notARunbookDoc(docID)
 	}
 	defer s.adding.Take(stack.ID)()
