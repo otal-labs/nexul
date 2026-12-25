@@ -321,7 +321,7 @@ func (h *Host) answersAs(ctx context.Context, u Unit, version string) bool {
 	if h.runningVersion(ctx, port) != version {
 		return false
 	}
-	return h.waitHealthyFor(ctx, port, u, min(h.HealthTimeout, 5*time.Second)) == nil
+	return h.waitSteady(ctx, port, u, min(h.HealthTimeout, 5*time.Second)) == nil
 }
 
 // checkUpgradeRoom refuses an upgrade the disk cannot hold: the snapshot before the migrations, the rehearsal's copy
@@ -377,13 +377,13 @@ func (h *Host) rehearse(ctx context.Context, u Unit, bin, dbPath string) (string
 	return ", rehearsed: " + strings.ReplaceAll(out, "\n", "\n    "), nil
 }
 
-// serverAnswers waits up to wait for the restarted server, which migrates its database before it serves.
+// serverAnswers waits up to wait for the restarted server, which migrates its database before it serves, and sees it stay up.
 func (h *Host) serverAnswers(ctx context.Context, u Unit, wait time.Duration) error {
 	prev, err := h.loadInstall()
 	if err != nil || prev == nil {
 		return err
 	}
-	return h.waitHealthyFor(ctx, prev.intEnv("NEXUL_PORT", defaultPort), u, wait)
+	return h.waitSteady(ctx, prev.intEnv("NEXUL_PORT", defaultPort), u, wait)
 }
 
 // goBack goes back after the new server failed with cause, unless the upgrade was first started too long ago for that

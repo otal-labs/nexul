@@ -365,6 +365,7 @@ func newTestHost(t *testing.T) *testHost {
 		},
 		OpenObserve:   oo,
 		HealthTimeout: time.Second,
+		SteadyFor:     time.Millisecond,
 		PollInterval:  time.Millisecond,
 	}
 	th.T3Port = th.t3.port()

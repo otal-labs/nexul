@@ -146,31 +146,18 @@ func (h *Host) waitHealthy(ctx context.Context, port int, u Unit) error {
 	return h.waitHealthyFor(ctx, port, u, h.HealthTimeout)
 }
 
-// waitHealthyFor is waitHealthy with its own bound; a release from before /readyz serves a page there, held to GET /.
+// waitHealthyFor is waitHealthy with its own bound.
 func (h *Host) waitHealthyFor(ctx context.Context, port int, u Unit, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	base := fmt.Sprintf("http://127.0.0.1:%d", port)
 	why := ""
 	for {
-		status, answer, err := h.probe(ctx, base+"/readyz")
-		if err != nil {
+		ready, reason, err := h.ready(ctx, port)
+		if err != nil || ready {
 			return err
 		}
-		if status == http.StatusOK && answer.Ready {
-			return nil
-		}
-		if status == http.StatusServiceUnavailable && answer.Reason != "" {
-			why = " (not ready: " + answer.Reason + ")"
-		}
-		if status == http.StatusOK || status == http.StatusNotFound {
-			status, _, err = h.probe(ctx, base+"/")
-			if err != nil {
-				return err
-			}
-			if status == http.StatusOK {
-				return nil
-			}
+		if reason != "" {
+			why = " (not ready: " + reason + ")"
 		}
 		select {
 		case <-ctx.Done():
@@ -178,6 +165,62 @@ func (h *Host) waitHealthyFor(ctx context.Context, port int, u Unit, timeout tim
 		case <-time.After(h.PollInterval):
 		}
 	}
+}
+
+// ready asks the server on port once; a release from before /readyz serves a page there, held to GET /.
+func (h *Host) ready(ctx context.Context, port int) (ready bool, reason string, err error) {
+	base := fmt.Sprintf("http://127.0.0.1:%d", port)
+	status, answer, err := h.probe(ctx, base+"/readyz")
+	if err != nil {
+		return false, "", err
+	}
+	if status == http.StatusOK && answer.Ready {
+		return true, "", nil
+	}
+	if status == http.StatusServiceUnavailable {
+		return false, answer.Reason, nil
+	}
+	if status != http.StatusOK && status != http.StatusNotFound {
+		return false, "", nil
+	}
+	status, _, err = h.probe(ctx, base+"/")
+	return status == http.StatusOK, "", err
+}
+
+// waitSteady is waitHealthyFor for a server that also has to stay up: one that answers and then crashes, over and over,
+// answers often enough to pass for a running one.
+func (h *Host) waitSteady(ctx context.Context, port int, u Unit, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for answered := false; ; answered = true {
+		err := h.waitHealthyFor(ctx, port, u, time.Until(deadline))
+		if err == nil && h.staysUp(ctx, port, u) {
+			return nil
+		}
+		if err != nil && !answered {
+			return err
+		}
+		if err != nil || !time.Now().Before(deadline) {
+			return fmt.Errorf("the server answered on port %d but did not stay up; %s", port, h.logHint(u))
+		}
+	}
+}
+
+// staysUp reports whether the server goes on answering for SteadyFor, as the process that answers now.
+func (h *Host) staysUp(ctx context.Context, port int, u Unit) bool {
+	ctx, cancel := context.WithTimeout(ctx, h.SteadyFor+10*time.Second) // one that takes the request and says nothing is not up
+	defer cancel()
+	pid, until := h.services().pid(ctx, u), time.Now().Add(h.SteadyFor)
+	for left := h.SteadyFor; left > 0; left = time.Until(until) {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(min(left, h.PollInterval)):
+		}
+		if ready, _, err := h.ready(ctx, port); err != nil || !ready || h.services().pid(ctx, u) != pid {
+			return false
+		}
+	}
+	return true
 }
 
 // runningVersion is the release the server on port says it is, "" when none answers.

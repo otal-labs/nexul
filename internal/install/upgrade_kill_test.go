@@ -39,6 +39,8 @@ type machine struct {
 	server  Unit
 	db      string
 	broken  bool // the new server never answers
+	crashes bool // the new server crashes soon after each start, having answered
+	pid     int
 	running map[string]string
 	owner   string // who the database a rollback put back belongs to
 	n       int
@@ -75,7 +77,7 @@ func upgradeMachine(t *testing.T, broken bool) *machine {
 // answerInMemory leaves nothing but the clock in how long a wait takes, for a test whose clock is virtual: on a real one
 // a loaded machine misses a short wait that ends in an answer.
 func (th *testHost) answerInMemory() {
-	th.HealthTimeout, th.PollInterval = 3*time.Minute, time.Minute
+	th.HealthTimeout, th.SteadyFor, th.PollInterval = 3*time.Minute, time.Minute, time.Minute
 	th.HTTP = &http.Client{Transport: inMemory{release: th.release.handler(), instance: th.instance.handler()}}
 }
 
@@ -126,6 +128,12 @@ func (m *machine) run(line string) {
 		if m.running[name] == newServer {
 			require.NoError(m.t, os.WriteFile(m.db, []byte("migrated"), 0o600))
 		}
+	}
+	if strings.HasPrefix(line, "systemctl show --property=MainPID ") {
+		if m.crashes && m.running[m.server.Name] == newServer {
+			m.pid++
+		}
+		m.set(line, fmt.Sprintf("MainPID=%d", 100+m.pid), nil)
 	}
 	if name, ok := strings.CutPrefix(line, "systemctl disable --now "); ok {
 		delete(m.running, strings.TrimSuffix(name, ".service"))
@@ -185,12 +193,15 @@ var (
 // nobody ends leaves every service on the new release, or, when the new server never answers, the server and its
 // database on the one before. Two kills that leave the machine the same are one case.
 func TestUpgrade_KilledAtAnyCommandAndAgain_TheNextRunSettlesIt(t *testing.T) {
-	for _, broken := range []bool{false, true} {
-		t.Run(fmt.Sprintf("the new server never answers: %t", broken), func(t *testing.T) {
+	for name, tt := range map[string]struct{ broken, crashes bool }{
+		"the new server works": {}, "the new server never answers": {broken: true}, "the new server answers and crashes, each time": {crashes: true},
+	} {
+		t.Run(name, func(t *testing.T) {
 			left := map[string]bool{}
 			// run kills the upgrade at each of kills in turn, and settles what that left unless it was settled before.
 			run := func(kills ...int) (killedAtAll, isNew bool) {
-				m := upgradeMachine(t, broken)
+				m := upgradeMachine(t, tt.broken)
+				m.crashes = tt.crashes
 				var at []string
 				for _, k := range kills {
 					m.n, m.killAt = 0, k
@@ -208,7 +219,7 @@ func TestUpgrade_KilledAtAnyCommandAndAgain_TheNextRunSettlesIt(t *testing.T) {
 				m.n, m.killAt = 0, 0
 				_, err := m.upgrade()
 				why := fmt.Sprintf("killed at %q; the next run said: %v\n%s", at, err, m.out)
-				if broken {
+				if tt.broken || tt.crashes {
 					require.ErrorContains(t, err, "v0.2.0 is running again", why)
 					m.assertSettled("v0.2.0", allOld, why)
 					return true, true
