@@ -21,7 +21,8 @@ Provisioning people from the provider and several providers at once are out; SAM
   permission, `sign_ins:move`.
 - **SSO-only.** The switch hides every other method on the sign-in page and refuses them on the server too: the GitHub,
   Google and Discord callbacks, and passkeys other than an instance Owner's. It can be turned on only while an instance
-  Owner holds a passkey, so a provider that breaks never locks the instance out. While it is on, no change takes the
+  Owner holds a passkey, so a provider that breaks never locks the instance out. While the switch or the key
+  can't be read, only that passkey gets in; a provider sealed with another server's key counts as off. While it is on, no change takes the
   last one that works on the instance's domain: not deleting it, closing its account or moving that sign-in, nor moving
   the instance to another domain; and each write that stores the switch as on asks for one again, in its transaction.
   The stored switch counts while a lapsed license has it off, since a renewed one puts it back, so turning it off, and

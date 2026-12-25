@@ -13,10 +13,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/otal-labs/nexul/ee/license"
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
@@ -32,6 +34,8 @@ type Gate interface {
 // Licenses is the check every enterprise feature asks before it runs.
 type Licenses interface {
 	Enabled(ctx context.Context, f license.Feature) bool
+	// Unlocks is Enabled with the read that failed, for the switch that must not open on one.
+	Unlocks(ctx context.Context, f license.Feature) (bool, error)
 }
 
 // Secrets resolves a client secret that is a secret reference; a nil Secrets takes each stored value as it is.
@@ -114,22 +118,49 @@ func (s *Service) redirectURI(ctx context.Context) (string, error) {
 
 // Public is what the sign-in page shows: the button of whichever provider is set, so the people it signs in keep a way
 // in when the key lapses (ADR 0184), and every other method hidden only while the switch is on and the key unlocks sso.
-// A failed read counts as off.
+// A failed read shows it as off, which opens nothing: a sign-in asks OnlySSO.
 func (s *Service) Public(ctx context.Context) Public {
-	st, err := s.cfg.Repo.Get(ctx)
-	if err == nil && st.Configured() {
-		return Public{Active: true, Name: st.DisplayName, Only: st.Only && s.unlocked(ctx), Protocol: ProtocolOIDC}
+	p, err := s.current(ctx)
+	if err != nil {
+		logging.FromCtx(ctx).Warn("read single sign-on for the sign-in page", "error", err)
 	}
-	sm, err := s.cfg.SAML.GetSAML(ctx)
-	if err != nil || !sm.Configured() {
-		return Public{}
-	}
-	return Public{Active: true, Name: sm.DisplayName, Only: sm.Only && s.unlocked(ctx), Protocol: ProtocolSAML}
+	return p
 }
 
 // OnlySSO reports whether every other sign-in method is off right now.
-func (s *Service) OnlySSO(ctx context.Context) bool {
-	return s.Public(ctx).Only
+func (s *Service) OnlySSO(ctx context.Context) (bool, error) {
+	p, err := s.current(ctx)
+	return p.Only, err
+}
+
+// current is Public with the read that failed. A provider sealed with another key than this server's is off rather than a
+// fault: it signs nobody in until it is typed again, so the switch holding everyone to it would lock the instance.
+func (s *Service) current(ctx context.Context) (Public, error) {
+	st, err := s.cfg.Repo.Get(ctx)
+	if err != nil && !errors.Is(err, crypto.ErrDecrypt) {
+		return Public{}, err
+	}
+	if err == nil && st.Configured() {
+		only, err := s.only(ctx, st.Only)
+		return Public{Active: true, Name: st.DisplayName, Only: only, Protocol: ProtocolOIDC}, err
+	}
+	sm, err := s.cfg.SAML.GetSAML(ctx)
+	if err != nil && !errors.Is(err, crypto.ErrDecrypt) {
+		return Public{}, err
+	}
+	if err != nil || !sm.Configured() {
+		return Public{}, nil
+	}
+	only, err := s.only(ctx, sm.Only)
+	return Public{Active: true, Name: sm.DisplayName, Only: only, Protocol: ProtocolSAML}, err
+}
+
+// only is the switch as it counts: on while the key unlocks sso.
+func (s *Service) only(ctx context.Context, on bool) (bool, error) {
+	if !on {
+		return false, nil
+	}
+	return s.cfg.Licenses.Unlocks(ctx, license.FeatureSSO)
 }
 
 // View returns the settings as they stand, whatever the license says; it needs instance:read.

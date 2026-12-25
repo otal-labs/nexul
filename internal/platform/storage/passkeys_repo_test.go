@@ -183,7 +183,8 @@ func TestSingleSignOnOnly_AWriteThatTurnsItOn_NeedsAWorkingInstanceOwnerPasskey(
 
 type licenseOn bool
 
-func (l licenseOn) Enabled(context.Context, license.Feature) bool { return bool(l) }
+func (l licenseOn) Enabled(context.Context, license.Feature) bool          { return bool(l) }
+func (l licenseOn) Unlocks(context.Context, license.Feature) (bool, error) { return bool(l), nil }
 
 type openGate struct{}
 
@@ -220,10 +221,12 @@ func TestSingleSignOnOnly_LicenseLapsed_TheSwitchStillTurnsOff(t *testing.T) {
 	s := onlySSOFixture(t, true)
 	ctx, off := t.Context(), false
 	svc := onlySSOService(s, false, func(context.Context) error { return nil })
-	require.False(t, svc.OnlySSO(ctx))
+	only, err := svc.OnlySSO(ctx)
+	require.NoError(t, err)
+	require.False(t, only)
 	require.ErrorContains(t, s.Passkeys.DeletePasskey(ctx, "u-bob", "pk-bob"), "turn off Only single sign-on first")
 
-	_, err := svc.Update(identitytest.OwnDevice(identity.WithActor(ctx, identity.Actor{ID: "u-bob", Session: true})), sso.Patch{Only: &off})
+	_, err = svc.Update(identitytest.OwnDevice(identity.WithActor(ctx, identity.Actor{ID: "u-bob", Session: true})), sso.Patch{Only: &off})
 	require.NoError(t, err)
 
 	require.NoError(t, s.Passkeys.DeletePasskey(ctx, "u-bob", "pk-bob"))

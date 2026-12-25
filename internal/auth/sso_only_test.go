@@ -12,7 +12,34 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
-func ssoOnly(on *bool) func(context.Context) bool { return func(context.Context) bool { return *on } }
+func ssoOnly(on *bool) func(context.Context) (bool, error) {
+	return func(context.Context) (bool, error) { return *on, nil }
+}
+
+func unreadSSO(context.Context) (bool, error) { return false, errDisk }
+
+// Read as off, the switch would let in whoever a company has taken out of its own sign-in.
+func TestSignIn_WhileTheSSOSwitchCannotBeRead_LetsOnlyAnInstanceOwnersPasskeyIn(t *testing.T) {
+	t.Parallel()
+	h := newPasskeyHarness(t)
+	h.users.insert(&Identity{UserID: "user-bob", Provider: ProviderGitHub, ProviderUserID: "2", Login: "bob"})
+	alice := h.register(t, h.userID)
+	bob := h.register(t, "user-bob")
+	h.users.setOwner(h.userID)
+	h.s.SetSSOOnly(unreadSSO)
+
+	_, err := h.signIn(t, bob, "nexul.example.com", testOrigin)
+	require.ErrorIs(t, err, errDisk)
+	token, err := h.signIn(t, alice, "nexul.example.com", testOrigin)
+	require.NoError(t, err)
+	assert.Equal(t, h.userID, mustVerify(t, h.s, token))
+
+	s, _, _, _ := newTestHarness(&fakeGitHub{token: "at", user: ghUser("42", "oscar")})
+	s.SetSSOOnly(unreadSSO)
+	token, err = s.Login(t.Context(), "good-code")
+	require.ErrorIs(t, err, errDisk)
+	assert.Empty(t, token)
+}
 
 func TestLoginWith_WhileSSOIsTheOnlySignIn_RefusesEveryProviderAndTellsTheBrowserWhy(t *testing.T) {
 	t.Parallel()

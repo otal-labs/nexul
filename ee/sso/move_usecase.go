@@ -120,7 +120,10 @@ func (s *Service) SignInMoves(ctx context.Context) (SignInMoves, error) {
 	if err := s.require(ctx, permissions.SignInsMove); err != nil {
 		return SignInMoves{}, err
 	}
-	pub := s.Public(ctx)
+	pub, err := s.current(ctx)
+	if err != nil {
+		return SignInMoves{}, err
+	}
 	expected, err := s.cfg.Moves.ExpectedLinks(ctx)
 	if err != nil {
 		return SignInMoves{}, err
@@ -146,11 +149,14 @@ func (s *Service) PageOldSignIns(ctx context.Context, w paging.Window) ([]OldSig
 	if err := s.require(ctx, permissions.SignInsMove); err != nil {
 		return nil, 0, err
 	}
-	protocol := s.Public(ctx).Protocol
-	if protocol == "" {
+	pub, err := s.current(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	if pub.Protocol == "" {
 		return []OldSignIn{}, 0, nil
 	}
-	return s.cfg.Moves.PageOldSignIns(ctx, protocol, w.Clamped())
+	return s.cfg.Moves.PageOldSignIns(ctx, pub.Protocol, w.Clamped())
 }
 
 // matchOldSignIns pairs each old sign-in with the first unclaimed account only the saved provider signs in whose email
@@ -198,7 +204,10 @@ func (s *Service) ExpectSignIn(own identity.OwnDevice, accountID, email string) 
 	if addr, err := mail.ParseAddress(email); err != nil || addr.Address != email {
 		return ExpectedLink{}, fmt.Errorf("%w: email must be an address such as alice@example.com", apperrs.ErrInvalid)
 	}
-	pub := s.Public(ctx)
+	pub, err := s.current(ctx)
+	if err != nil {
+		return ExpectedLink{}, err
+	}
 	if pub.Protocol == "" {
 		return ExpectedLink{}, fmt.Errorf("%w: set up a single sign-on provider first", apperrs.ErrInvalid)
 	}

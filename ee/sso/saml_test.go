@@ -300,7 +300,9 @@ func TestUpdateSAML_TurningSSOOnlyOn_KeepsOnlyTheOwnersSignedIn(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"owner-1"}, h.saml.kept)
-	assert.True(t, h.svc.OnlySSO(t.Context()))
+	only, err := h.svc.OnlySSO(t.Context())
+	require.NoError(t, err)
+	assert.True(t, only)
 }
 
 func TestRemoveSAML_WorksWithoutAKeyAndBringsTheOtherSignInsBack(t *testing.T) {

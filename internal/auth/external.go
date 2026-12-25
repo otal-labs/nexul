@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -13,12 +14,19 @@ import (
 var errSSOOnly = fmt.Errorf("%w: this instance signs in through single sign-on only", apperrs.ErrUnauthorized)
 
 // SetSSOOnly wires the enterprise single sign-on switch; unset, every sign-in method stays on.
-func (s *Service) SetSSOOnly(only func(context.Context) bool) {
+func (s *Service) SetSSOOnly(only func(context.Context) (bool, error)) {
 	s.ssoOnly = only
 }
 
-func (s *Service) onlySSO(ctx context.Context) bool {
-	return s.ssoOnly != nil && s.ssoOnly(ctx)
+func (s *Service) onlySSO(ctx context.Context) (bool, error) {
+	if s.ssoOnly == nil {
+		return false, nil
+	}
+	only, err := s.ssoOnly(ctx)
+	if err != nil {
+		return false, fmt.Errorf("read whether single sign-on is the only sign-in: %w", err)
+	}
+	return only, nil
 }
 
 // InstanceOwnerHasPasskey reports whether an active instance Owner holds a passkey for the domain the instance is on, the
@@ -34,7 +42,10 @@ func (s *Service) InstanceOwnerHasPasskey(ctx context.Context) (bool, error) {
 	}
 	for _, id := range owners {
 		owner, err := s.isInstanceOwner(ctx, id)
-		if err != nil || !owner {
+		if err != nil {
+			return false, fmt.Errorf("check owner %s: %w", id, err)
+		}
+		if !owner {
 			continue
 		}
 		passkeys, err := s.cfg.Passkeys.ListPasskeys(ctx, id)
@@ -66,9 +77,10 @@ func (h *Handler) SSOSessionFor(r *http.Request, userID string) (string, error) 
 }
 
 // requireOutsideSSOAllowed lets a sign-in that skips single sign-on through unless SSO-only is on and the account is not
-// an instance Owner's.
+// an instance Owner's, who is let in even while the switch cannot be read.
 func (s *Service) requireOutsideSSOAllowed(ctx context.Context, userID string) error {
-	if !s.onlySSO(ctx) {
+	only, unread := s.onlySSO(ctx)
+	if !only && unread == nil {
 		return nil
 	}
 	owner, err := s.isInstanceOwner(ctx, userID)
@@ -76,7 +88,7 @@ func (s *Service) requireOutsideSSOAllowed(ctx context.Context, userID string) e
 		return err
 	}
 	if !owner {
-		return errSSOOnly
+		return cmp.Or(unread, errSSOOnly)
 	}
 	return nil
 }

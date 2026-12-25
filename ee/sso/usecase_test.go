@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/ee/license"
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -23,6 +24,7 @@ import (
 
 type fakeRepo struct {
 	st     Settings
+	getErr error
 	events []eventbus.OutboxEvent
 	// kept is the users TurnOnOnly was told to keep signed in; nil until it runs.
 	kept   []string
@@ -34,7 +36,12 @@ type fakeRepo struct {
 	sessions map[string]int
 }
 
-func (r *fakeRepo) Get(context.Context) (Settings, error) { return r.st, nil }
+func (r *fakeRepo) Get(context.Context) (Settings, error) {
+	if r.getErr != nil {
+		return Settings{}, r.getErr
+	}
+	return r.st, nil
+}
 func (r *fakeRepo) Set(_ context.Context, s Settings, e ...eventbus.OutboxEvent) error {
 	r.st = s
 	r.events = append(r.events, e...)
@@ -134,10 +141,18 @@ func (a *fakeAccounts) CanJoinAs(_ context.Context, roleID string) (bool, error)
 	return a.roles[roleID], nil
 }
 
-type fakeLicenses struct{ on bool }
+type fakeLicenses struct {
+	on  bool
+	err error
+}
 
-func (l fakeLicenses) Enabled(_ context.Context, f license.Feature) bool {
-	return l.on && f == license.FeatureSSO
+func (l fakeLicenses) Enabled(ctx context.Context, f license.Feature) bool {
+	on, err := l.Unlocks(ctx, f)
+	return on && err == nil
+}
+
+func (l fakeLicenses) Unlocks(_ context.Context, f license.Feature) (bool, error) {
+	return l.on && f == license.FeatureSSO && l.err == nil, l.err
 }
 
 type fakeGate struct{ err error }
@@ -620,7 +635,32 @@ func TestPublic_ShowsTheButtonWhileConfigured_AndTheSwitchOnlyWhileLicensed(t *t
 			h := newHarness(t, tt.licensed)
 			tt.st(&h.repo.st)
 			assert.Equal(t, tt.want, h.svc.Public(t.Context()))
-			assert.Equal(t, tt.want.Only, h.svc.OnlySSO(t.Context()))
+			only, err := h.svc.OnlySSO(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, tt.want.Only, only)
+		})
+	}
+}
+
+// Read as off, a fault would bring back every sign-in the switch turned off.
+func TestOnlySSO_WhatCannotBeReadIsAFault_AndASecretOfAnotherKeyIsOff(t *testing.T) {
+	t.Parallel()
+	errDisk := errors.New("disk I/O error")
+	for name, tt := range map[string]struct {
+		settings, license, want error
+	}{
+		"the settings":                   {settings: errDisk, want: errDisk},
+		"the license":                    {license: errDisk, want: errDisk},
+		"a secret sealed by another key": {settings: fmt.Errorf("decrypt sso client secret: %w", crypto.ErrDecrypt)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t, true)
+			h.repo.st.Only, h.repo.getErr = true, tt.settings
+			h.svc.cfg.Licenses = fakeLicenses{on: true, err: tt.license}
+			only, err := h.svc.OnlySSO(t.Context())
+			require.ErrorIs(t, err, tt.want)
+			assert.False(t, only)
 		})
 	}
 }

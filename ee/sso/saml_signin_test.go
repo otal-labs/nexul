@@ -359,7 +359,9 @@ func TestSSOOnly_WithSAMLAsTheProvider_RefusesTheOIDCCallback(t *testing.T) {
 
 	rec := serve(t, NewHandler(h.svc, &fakeBrowser{}).PublicRoutes(), http.MethodGet, "/auth/oidc/callback?state=s&code=c", "", state)
 
-	assert.True(t, h.svc.OnlySSO(t.Context()), "every other method is off")
+	only, err := h.svc.OnlySSO(t.Context())
+	require.NoError(t, err)
+	assert.True(t, only, "every other method is off")
 	assert.Equal(t, "https://nexul.example.com/login?error=not_configured", rec.Header().Get("Location"))
 }
 
