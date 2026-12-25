@@ -15,7 +15,7 @@ const (
 	// FrameAnnounce is sent right after connecting, carrying the surface SyncFromCode overwrites the record with.
 	FrameAnnounce FrameType = "announce"
 	// FrameHello answers a successful announce: current config values and
-	// workspace secrets, pushed once per connection.
+	// workspace secrets, and comes again before an event once either changed.
 	FrameHello FrameType = "hello"
 	// FramePing carries nothing: an idle connection's silence then means its server is gone (ADR 0046).
 	FramePing FrameType = "ping"
