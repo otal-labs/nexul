@@ -22,6 +22,8 @@ import { imageShortName } from "@/utils/ImageRefUtility";
 
 interface ServiceRowProps {
   container: Container;
+  // False for one known only from its open episode, whose logs and terminal the server can't open.
+  listed: boolean;
   // The machine it runs on, for a viewer who can see it.
   machine: Machine | undefined;
   hostnames: string[];
@@ -84,11 +86,11 @@ const LogsButton = ({ container }: { container: Container }) => {
 };
 
 // One line per service: name and status, the image, how it is reached, and its terminal and logs; an open outage or a failing healthcheck adds why under it.
-export const ServiceRow = ({ container, machine, hostnames, outage, degraded, asleep, deployNote }: ServiceRowProps) => {
+export const ServiceRow = ({ container, listed, machine, hostnames, outage, degraded, asleep, deployNote }: ServiceRowProps) => {
   // Its last deploy may have left it "healthy"; asleep and down both outrank a health nobody checks then.
   const unhealthy = !outage && !asleep ? degraded : undefined;
-  const canReadLogs = useAreaAccess()?.("stackLogs") ?? false;
-  const opensShells = !!machine && machineAnswer(machine, "machines:shell").allowed;
+  const canReadLogs = (useAreaAccess()?.("stackLogs") ?? false) && listed;
+  const opensShells = listed && !!machine && machineAnswer(machine, "machines:shell").allowed;
   const up = !asleep && !!container.container_name && (container.status === ContainerStatus.Running || container.status === ContainerStatus.Healthy);
   const image = imageOf(container);
   const ports = (container.ports ?? []).map(parseContainerPort).filter((p): p is ContainerPort => p != null);

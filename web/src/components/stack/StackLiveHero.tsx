@@ -2,6 +2,7 @@ import { deployOutcome } from "@nexul/client-core/deployOutcome";
 import { ContainerStatus } from "@nexul/client-core/deployStates";
 import { elapsedShort } from "@nexul/client-core/duration";
 import { failingCheckNames } from "@nexul/client-core/stackChecks";
+import { shownServices } from "@nexul/client-core/stackServices";
 
 import { Link } from "react-router";
 
@@ -31,7 +32,6 @@ interface StackLiveHeroProps {
 // A runner reports what it sees after each deploy and each container event; older than this, Health says how old it is.
 const STALE_MS = 60 * 60_000;
 
-// An outage whose service the runner no longer lists is still down, so its name is counted too.
 const downNames = (services: Container[], stack: StackWithBranches): string[] => [
   ...new Set([...(stack.outages ?? []).map((o) => o.service), ...services.filter((c) => isServiceDown(c, stack.outages)).map((c) => c.name)]),
 ];
@@ -47,6 +47,8 @@ const newestObservation = (services: Container[]): string => services.map((c) =>
 const Health = ({ services, stack }: { services: Container[] | undefined; stack: StackWithBranches }) => {
   const names = services && !stack.sleep?.asleep ? downNames(services, stack) : [];
   const total = services?.length ?? 0;
+  // A pending service was never reported, so nobody can call it up.
+  const up = services?.filter((c) => c.status !== ContainerStatus.Pending).length ?? 0;
   const stopped = !!services && allStopped(names, services, stack);
   const state = stopped ? "stopped" : "down";
   // Names once each: a service can run in several containers. One that is down is named above already.
@@ -72,10 +74,11 @@ const Health = ({ services, stack }: { services: Container[] | undefined; stack:
       {asleep && <HeroLine dot="bg-muted-foreground">{stack.sleep?.waking ? "Waking up" : "Asleep"}</HeroLine>}
       {asleep && stack.sleep?.since && <HeroDetail indent>{formatRelativeTime(stack.sleep.since)}</HeroDetail>}
       {/* Services are listed at a deploy; after it only a connected runner tells of one that stops, so without one an old list is not today's health. */}
-      {clear && !stale && <HeroLine dot="bg-success">No issues</HeroLine>}
-      {clear && stale && <HeroLine dot="bg-muted-foreground">No recent report</HeroLine>}
+      {clear && up === total && !stale && <HeroLine dot="bg-success">No issues</HeroLine>}
+      {clear && up === total && stale && <HeroLine dot="bg-muted-foreground">No recent report</HeroLine>}
+      {clear && up < total && <HeroLine dot="bg-muted-foreground">No report yet</HeroLine>}
       {/* One line, so the count and its age read as one sentence. */}
-      {clear && <HeroDetail indent>{[`${total} of ${total} up`, seen].filter(Boolean).join(" · ")}</HeroDetail>}
+      {clear && <HeroDetail indent>{[`${up} of ${total} up`, seen].filter(Boolean).join(" · ")}</HeroDetail>}
       {names.length > 0 && (
         <HeroLine dot={stopped ? "bg-muted-foreground" : "bg-destructive"}>
           {outage && (
@@ -162,7 +165,7 @@ const LastDeploy = ({ latest, lastHealthy }: { latest: Deploy | undefined; lastH
 
 // What a stack is doing right now, read before anything else on its page: one strip, health first.
 export const StackLiveHero = ({ stack, latest, lastHealthy, hostnames }: StackLiveHeroProps) => {
-  const { data: services } = useFetchStackServices(stack.id);
+  const { data: listed } = useFetchStackServices(stack.id);
   return (
     <div className="@container">
       <section
@@ -172,7 +175,7 @@ export const StackLiveHero = ({ stack, latest, lastHealthy, hostnames }: StackLi
           "@3xl:grid-cols-4",
         )}
       >
-        <Health services={services} stack={stack} />
+        <Health services={listed && shownServices(listed, stack)} stack={stack} />
         <LastDeploy latest={latest} lastHealthy={lastHealthy} />
         <StackRequestsCell stack={stack} />
         <StackHostnamesCell hostnames={hostnames} />

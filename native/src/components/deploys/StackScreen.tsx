@@ -4,6 +4,7 @@ import { ScrollView, View } from "react-native";
 import { latestDeploy } from "@nexul/client-core/deployLog";
 import { DEPLOY_PAGE_SIZE } from "@nexul/client-core/deployPages";
 import { failingCheckNames } from "@nexul/client-core/stackChecks";
+import { shownServices } from "@nexul/client-core/stackServices";
 import { DeployStatus, DeployStrategy } from "@nexul/client-core/deployStates";
 
 import { ActionButton } from "@/components/action/ActionButton";
@@ -24,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useFetchStack, useFetchStackChecks, useFetchStackDeployHistory, useFetchStackServices, useStackActions } from "@/hooks/StackHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
+import type { Container } from "@/models/Stack";
 
 export const StackScreen = () => {
   const router = useRouter();
@@ -33,13 +35,14 @@ export const StackScreen = () => {
   const history = useFetchStackDeployHistory(id);
   const deploys = history.data?.pages.flatMap((p) => p.items);
   const older = (history.data?.pages.at(-1)?.total ?? 0) - (deploys?.length ?? 0);
-  const { data: containers, error: containersError, isPending: containersPending } = useFetchStackServices(id);
+  const { data: listed, error: containersError, isPending: containersPending } = useFetchStackServices(id);
+  const containers: Container[] | undefined = listed && shownServices(listed, stack);
   // A failed read leaves Health unsaid rather than claiming every check passes, the same as no checks at all.
   const { data: checks } = useFetchStackChecks(id);
   const canReadLogs = useAreaAccess(stack?.project_id || undefined)?.("stackLogs") === true;
 
   const logsOpener = (stackId: string, service: string) => {
-    if (!canReadLogs) return undefined;
+    if (!canReadLogs || !listed?.some((c) => c.name === service)) return undefined;
     return () => router.push({ pathname: "/deploys/stack/[id]/logs/[service]", params: { id: stackId, service } });
   };
 

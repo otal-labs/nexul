@@ -24,7 +24,7 @@ jest.mock("expo-router", () => ({
 }));
 
 const baseStack = { id: "s-1", project_id: "p-1", name: "api", machine: "hetzner-1", strategy: "run", managed: true };
-let stack: typeof baseStack & { secrets_changed?: string[]; runbooks?: { doc_id: string; title: string; snippet: string }[]; outages?: unknown[]; degraded?: unknown[] };
+let stack: typeof baseStack & { slug?: string; secrets_changed?: string[]; runbooks?: { doc_id: string; title: string; snippet: string }[]; outages?: unknown[]; degraded?: unknown[] };
 
 const web = { id: "c-1", stack_id: "s-1", name: "web", declared: { image: "nginx" }, status: "running" };
 
@@ -107,6 +107,16 @@ describe("StackScreen", () => {
 
     expect(screen.getByText("unhealthy")).toBeTruthy();
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/deploys/stack/[id]/episodes/[episodeId]", params: { id: "s-1", episodeId: "h-1" } });
+  });
+
+  test("a service its first deploy left failing takes the place of the row guessed before anything ran", async () => {
+    stack = { ...baseStack, slug: "api", strategy: "compose", degraded: [{ id: "h-1", service: "worker", container: "api-worker-1", started_at: "2026-09-29T10:42:00Z" }] };
+    await renderWithLatest("failed", [{ id: "c-1", stack_id: "s-1", name: "api", declared: {}, status: "pending" }]);
+
+    expect(await screen.findByText("worker")).toBeTruthy();
+    expect(screen.getByText("unhealthy")).toBeTruthy();
+    expect(screen.queryByText("pending")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Logs for worker" })).toBeNull();
   });
 
   test("a service row is plain, with no logs affordance, without the permission", async () => {

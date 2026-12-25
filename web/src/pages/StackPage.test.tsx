@@ -141,6 +141,35 @@ describe("StackPage", () => {
     expect(within(strip).queryByText("No issues")).not.toBeInTheDocument();
   });
 
+  it("shows a service its first deploy left failing on a row of its own, not the row guessed before anything ran", async () => {
+    const sick = { id: "h-1", service: "worker", container: "api-worker-1", started_at: "2026-10-01T10:42:00Z" };
+    const guess = { id: "svc-1", stack_id: "stack-1", name: "api", declared: {}, status: "pending" };
+    mocks.get.mockImplementation((url: string) => {
+      if (url === "/api/stacks/stack-1") return Promise.resolve({ data: { ...stack, degraded: [sick] } });
+      if (url === "/api/stacks/stack-1/services") return Promise.resolve({ data: [guess] });
+      return Promise.resolve({ data: [] });
+    });
+    renderPage();
+    expect(await screen.findByText("worker unhealthy")).toBeInTheDocument();
+    const row = (await screen.findByRole("link", { name: /^Unhealthy since/ })).closest("li")!;
+    expect(within(row).getByText("worker")).toBeInTheDocument();
+    expect(within(row).queryByRole("link", { name: "Logs of worker" })).not.toBeInTheDocument();
+    expect(screen.queryByText("pending")).not.toBeInTheDocument();
+  });
+
+  it("never calls a service up before a runner has reported it", async () => {
+    mocks.get.mockImplementation((url: string) => {
+      if (url === "/api/stacks/stack-1") return Promise.resolve({ data: stack });
+      if (url === "/api/stacks/stack-1/services") return Promise.resolve({ data: [container, { ...container, id: "svc-2", name: "worker", status: "pending" }] });
+      return Promise.resolve({ data: [] });
+    });
+    renderPage();
+    const strip = await screen.findByRole("region", { name: "Live status" });
+    expect(await within(strip).findByText("No report yet")).toBeInTheDocument();
+    expect(within(strip).getByText("1 of 2 up")).toBeInTheDocument();
+    expect(within(strip).queryByText("No issues")).not.toBeInTheDocument();
+  });
+
   it("reads the last deploy in deploy words, so a service that is down never sits beside a green Healthy", async () => {
     mocks.get.mockImplementation((url: string) => {
       if (url === "/api/stacks/stack-1") return Promise.resolve({ data: stack });
