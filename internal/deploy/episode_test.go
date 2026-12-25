@@ -52,12 +52,12 @@ func (g episodeGate) RequireStack(_ context.Context, projectID, _ string, action
 // runsReadable answers every run readable, or none.
 type runsReadable bool
 
-func (r runsReadable) Readable(_ context.Context, runs map[string]deploy.RunOwner) map[string]bool {
+func (r runsReadable) Readable(_ context.Context, runs map[string]deploy.RunOwner) (map[string]bool, error) {
 	out := map[string]bool{}
 	for id := range runs {
 		out[id] = bool(r)
 	}
-	return out
+	return out, nil
 }
 
 const episodeStack = "stack-shop"

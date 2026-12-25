@@ -117,8 +117,15 @@ func (r *Runner) GetQueue(ctx context.Context, targetType TargetType, targetID s
 	if err != nil {
 		return nil, fmt.Errorf("list the queue of %s %s: %w", targetType, targetID, err)
 	}
-	items = r.seenItems(ctx, workspaceID, items)
-	if !r.readsTarget(ctx, workspaceID, targetType, f) {
+	items, err = r.seenItems(ctx, workspaceID, items)
+	if err != nil {
+		return nil, err
+	}
+	reads, err := r.readsTarget(ctx, workspaceID, targetType, f)
+	if err != nil {
+		return nil, err
+	}
+	if !reads {
 		return &Queue{Items: items, Breakers: []*Breaker{}}, nil
 	}
 	breakers, err := r.trippedBreakers(ctx, workspaceID, targetType, targetID)
@@ -146,13 +153,15 @@ func (r *Runner) PageQueue(ctx context.Context, targetType TargetType, targetID 
 	if err != nil {
 		return nil, fmt.Errorf("list the plays queued on %s %s: %w", targetType, targetID, err)
 	}
-	seen := []string{}
-	for id, sees := range r.perm.PlaysWith(ctx, actorID(ctx), workspaceID, permissions.PlaysRead, queued) {
-		if sees {
-			seen = append(seen, id)
-		}
+	seen, err := r.seenPlays(ctx, workspaceID, queued)
+	if err != nil {
+		return nil, err
 	}
-	reads, onlyOf := r.readsTarget(ctx, workspaceID, targetType, f), ""
+	reads, err := r.readsTarget(ctx, workspaceID, targetType, f)
+	if err != nil {
+		return nil, err
+	}
+	onlyOf := ""
 	if !reads {
 		onlyOf = actorID(ctx)
 	}
@@ -202,7 +211,7 @@ func (r *Runner) QueuedForPlay(ctx context.Context, playID string) ([]*QueueItem
 	if err != nil {
 		return nil, fmt.Errorf("list the queued runs of play %s: %w", play.ID, err)
 	}
-	return r.seenItems(ctx, play.WorkspaceID, items), nil
+	return r.seenItems(ctx, play.WorkspaceID, items)
 }
 
 // QueuedInWorkspace returns what waits for any play of a workspace, in queue order, in the projects the caller may open
@@ -226,7 +235,7 @@ func (r *Runner) QueuedInWorkspace(ctx context.Context, workspaceID string) ([]*
 	if err != nil {
 		return nil, fmt.Errorf("list the queued runs of workspace %s: %w", workspaceID, err)
 	}
-	return r.seenItems(ctx, workspaceID, items), nil
+	return r.seenItems(ctx, workspaceID, items)
 }
 
 // CancelQueued drops a queued item before it starts: the person it runs on or an autoplays:write holder may.
@@ -269,28 +278,34 @@ func (r *Runner) queuedItem(ctx context.Context, id string) (*QueueItem, error) 
 	if err != nil {
 		return nil, err
 	}
-	return it, permissions.Told(ctx, func(ctx context.Context) error {
-		if len(r.seenItems(ctx, workspaceID, []*QueueItem{it})) == 0 {
-			return fmt.Errorf("get queue item %s: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
-	})
+	seen, err := r.seenItems(ctx, workspaceID, []*QueueItem{it})
+	if err == nil && len(seen) == 0 {
+		err = apperrs.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get queue item %s: %w", id, err)
+	}
+	return it, nil
 }
 
 // readsTarget is whether the caller reads what f is of, for a ticket; a doc or a stack asks no more than queueTarget did.
-func (r *Runner) readsTarget(ctx context.Context, workspaceID string, targetType TargetType, f Facts) bool {
-	return targetType != TargetTicket || r.perm.HasPermission(ctx, actorID(ctx), workspaceID, permissions.TicketsRead, resourceTypeProject, f.ProjectID)
+func (r *Runner) readsTarget(ctx context.Context, workspaceID string, targetType TargetType, f Facts) (bool, error) {
+	return permissions.ToldOf(ctx, func(ctx context.Context) (bool, error) {
+		return targetType != TargetTicket || r.perm.HasPermission(ctx, actorID(ctx), workspaceID, permissions.TicketsRead, resourceTypeProject, f.ProjectID), nil
+	})
 }
 
 // seenItems keeps the items of plays the caller can see on tickets they read, or theirs on any, from one read of the rules.
-func (r *Runner) seenItems(ctx context.Context, workspaceID string, items []*QueueItem) []*QueueItem {
+func (r *Runner) seenItems(ctx context.Context, workspaceID string, items []*QueueItem) ([]*QueueItem, error) {
 	playIDs := make([]string, 0, len(items))
 	for _, it := range items {
 		playIDs = append(playIDs, it.PlayID)
 	}
-	sees := r.perm.PlaysWith(ctx, actorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
-	readsTicket := r.ticketReader(ctx, ownersOf(items, queueOwner))
-	return ownersOnly(ctx, slices.DeleteFunc(slices.Clone(items), func(it *QueueItem) bool { return !sees[it.PlayID] || !readsTicket(queueOwner(it)) }))
+	return permissions.ToldOf(ctx, func(ctx context.Context) ([]*QueueItem, error) {
+		sees := r.perm.PlaysWith(ctx, actorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
+		readsTicket := r.ticketReader(ctx, ownersOf(items, queueOwner))
+		return ownersOnly(ctx, slices.DeleteFunc(slices.Clone(items), func(it *QueueItem) bool { return !sees[it.PlayID] || !readsTicket(queueOwner(it)) })), nil
+	})
 }
 
 // isPerson reports the caller as userID themselves, or their agent: an automation carries its creator's id and is neither.

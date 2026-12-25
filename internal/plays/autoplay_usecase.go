@@ -53,7 +53,10 @@ func (s *Service) AutoPlaysByPlay(ctx context.Context, workspaceID string, playI
 	if err := s.require(ctx, workspaceID, permissions.AutoplaysRead); err != nil {
 		return nil, err
 	}
-	sees := s.perm.PlaysWith(ctx, actorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
+	sees, err := playsWith(ctx, s.perm, actorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
+	if err != nil {
+		return nil, err
+	}
 	playIDs = slices.DeleteFunc(slices.Clone(playIDs), func(id string) bool { return !sees[id] })
 	out := make(map[string][]*AutoPlay, len(playIDs))
 	for _, id := range playIDs {

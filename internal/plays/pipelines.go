@@ -160,7 +160,9 @@ func (r *Runner) showSteps(ctx context.Context, workspaceID, personID string, li
 	own := personID != "" && personID == actor
 	sees := map[string]bool{}
 	if !own {
-		sees = r.perm.PlaysWith(ctx, actor, workspaceID, permissions.PlaysRead, playIDs)
+		if sees, err = playsWith(ctx, r.perm, actor, workspaceID, permissions.PlaysRead, playIDs); err != nil {
+			return err
+		}
 	}
 	for _, steps := range lists {
 		for i := range steps {

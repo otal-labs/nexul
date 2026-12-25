@@ -193,7 +193,10 @@ func (s *Service) List(ctx context.Context, workspaceID string) ([]Listed, error
 	if err != nil {
 		return nil, fmt.Errorf("list plays for workspace %s: %w", workspaceID, err)
 	}
-	out := s.listed(ctx, actorID(ctx), workspaceID, list)
+	out, err := s.listed(ctx, actorID(ctx), workspaceID, list)
+	if err != nil {
+		return nil, err
+	}
 	return out, s.withHealth(ctx, out)
 }
 
@@ -227,26 +230,29 @@ func (s *Service) ListApplicable(ctx context.Context, workspaceID, userID, proje
 		}
 		out = append(out, p)
 	}
-	return slices.DeleteFunc(s.listed(ctx, userID, workspaceID, out), func(l Listed) bool { return !l.CanRun }), nil
+	seen, err := s.listed(ctx, userID, workspaceID, out)
+	return slices.DeleteFunc(seen, func(l Listed) bool { return !l.CanRun }), err
 }
 
 // listed keeps the plays of list userID can see, each with whether they can run and edit it, from one read of the rules
 // per action.
-func (s *Service) listed(ctx context.Context, userID, workspaceID string, list []*Play) []Listed {
+func (s *Service) listed(ctx context.Context, userID, workspaceID string, list []*Play) ([]Listed, error) {
 	ids := make([]string, 0, len(list))
 	for _, p := range list {
 		ids = append(ids, p.ID)
 	}
-	sees := s.perm.PlaysWith(ctx, userID, workspaceID, permissions.PlaysRead, ids)
-	runs := s.perm.PlaysWith(ctx, userID, workspaceID, permissions.PlaysRun, ids)
-	writes := s.perm.PlaysWith(ctx, userID, workspaceID, permissions.PlaysWrite, ids)
-	out := make([]Listed, 0, len(list))
-	for _, p := range list {
-		if sees[p.ID] {
-			out = append(out, Listed{Play: *p, CanRun: runs[p.ID], CanWrite: writes[p.ID]})
+	return permissions.ToldOf(ctx, func(ctx context.Context) ([]Listed, error) {
+		sees := s.perm.PlaysWith(ctx, userID, workspaceID, permissions.PlaysRead, ids)
+		runs := s.perm.PlaysWith(ctx, userID, workspaceID, permissions.PlaysRun, ids)
+		writes := s.perm.PlaysWith(ctx, userID, workspaceID, permissions.PlaysWrite, ids)
+		out := make([]Listed, 0, len(list))
+		for _, p := range list {
+			if sees[p.ID] {
+				out = append(out, Listed{Play: *p, CanRun: runs[p.ID], CanWrite: writes[p.ID]})
+			}
 		}
-	}
-	return out
+		return out, nil
+	})
 }
 
 // Get returns a single play scoped to workspaceID; a play from another workspace, or one the caller can't see, is
@@ -673,6 +679,13 @@ func allowed(ctx context.Context, perm PermissionGate, userID, workspaceID strin
 			return refused
 		}
 		return nil
+	})
+}
+
+// playsWith is which of playIDs userID holds action on, or the read behind it that failed: a list left short looks whole.
+func playsWith(ctx context.Context, perm PermissionGate, userID, workspaceID string, action permissions.Action, playIDs []string) (map[string]bool, error) {
+	return permissions.ToldOf(ctx, func(ctx context.Context) (map[string]bool, error) {
+		return perm.PlaysWith(ctx, userID, workspaceID, action, playIDs), nil
 	})
 }
 

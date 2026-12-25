@@ -15,9 +15,9 @@ type episodeRuns struct {
 	svc *coreServices
 }
 
-func (e episodeRuns) Readable(ctx context.Context, runs map[string]deploy.RunOwner) map[string]bool {
+func (e episodeRuns) Readable(ctx context.Context, runs map[string]deploy.RunOwner) (map[string]bool, error) {
 	if e.svc.playsRunner == nil {
-		return map[string]bool{}
+		return map[string]bool{}, nil
 	}
 	in := make(map[string]plays.RunOwner, len(runs))
 	for id, o := range runs {
