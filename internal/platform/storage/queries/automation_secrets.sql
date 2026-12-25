@@ -6,7 +6,7 @@ ON CONFLICT(workspace_id, name) DO UPDATE SET value = excluded.value, updated_at
 DELETE FROM automation_secrets WHERE workspace_id = ? AND name = ?;
 
 -- name: ListAutomationSecretMeta :many
-SELECT name, created_at, updated_at FROM automation_secrets WHERE workspace_id = ? ORDER BY name;
+SELECT name, value, created_at, updated_at FROM automation_secrets WHERE workspace_id = ? ORDER BY name;
 
 -- name: ListAutomationSecretValues :many
 SELECT name, value FROM automation_secrets WHERE workspace_id = ?;

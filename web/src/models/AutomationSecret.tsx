@@ -5,6 +5,8 @@ export interface AutomationSecretMeta {
   name: string;
   created_at: string;
   updated_at: string;
+  // Sealed under another auth secret, as after a restore without the old one.
+  lost?: boolean;
 }
 
 // Mirrors secrets.go's secretNamePattern exactly.

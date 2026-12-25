@@ -36,6 +36,8 @@ type automationResult struct {
 	Version *VersionInfo `json:"version,omitempty"`
 	// SecretNames are its workspace's secrets, by name only; filled when one automation is read.
 	SecretNames []string `json:"secret_names,omitempty"`
+	// LostSecretNames are those of them the server can no longer read, which keep every automation of the workspace waiting.
+	LostSecretNames []string `json:"lost_secret_names,omitempty" jsonschema:"Can't be read since the server's auth secret changed; automations wait until each is set again or deleted."`
 }
 
 // mintedTokenResult is the only result that carries a token, returned once by the tools that mint one.
@@ -297,10 +299,17 @@ func readAutomation(ctx context.Context, svc MCPServices, in automationListIn) (
 	if err != nil {
 		return nil, err
 	}
-	for _, secret := range secrets {
-		out.SecretNames = append(out.SecretNames, secret.Name)
-	}
+	out.nameSecrets(secrets)
 	return out, nil
+}
+
+func (r *automationResult) nameSecrets(secrets []SecretMeta) {
+	for _, secret := range secrets {
+		r.SecretNames = append(r.SecretNames, secret.Name)
+		if secret.Lost {
+			r.LostSecretNames = append(r.LostSecretNames, secret.Name)
+		}
+	}
 }
 
 // pendingVersion is what activate_version takes for the version push_version uploads in the same call. It never means

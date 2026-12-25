@@ -623,7 +623,7 @@ func (s *Service) ProvisionTunnelAgent(ctx context.Context, tunnelID string, spe
 	if err != nil {
 		return nil, fmt.Errorf("get tunnel %s: %w", tunnelID, err)
 	}
-	token, err := s.decryptTunnelToken(t.Token)
+	token, err := s.agentToken(ctx, t)
 	if err != nil {
 		return nil, err
 	}
@@ -704,9 +704,34 @@ func (s *Service) decryptTunnelToken(token string) (string, error) {
 	}
 	raw, err := crypto.Decrypt(s.key, token)
 	if err != nil {
-		return "", apperrs.Fatal(fmt.Errorf("%w: stored tunnel token cannot be decrypted (auth secret changed?)", apperrs.ErrFatal))
+		return "", apperrs.Fatal(fmt.Errorf("open the tunnel's stored token: %w", err))
 	}
 	return string(raw), nil
+}
+
+// agentToken is t's token, read at the provider again and stored when it was sealed under another auth secret, as after a
+// restore without the old one. A cloudflared already running holds the same token and goes on.
+func (s *Service) agentToken(ctx context.Context, t *Tunnel) (string, error) {
+	token, err := s.decryptTunnelToken(t.Token)
+	if !errors.Is(err, crypto.ErrDecrypt) {
+		return token, err
+	}
+	p, err := s.tunnelProviderFor(ctx, t.ID)
+	if err != nil {
+		return "", err
+	}
+	token, err = p.TunnelToken(ctx, t.ID)
+	if err != nil {
+		return "", s.classify(err)
+	}
+	enc, err := s.encryptTunnelToken(token)
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.changeTunnel(ctx, t.ID, func(t *Tunnel) { t.Token = enc }); err != nil {
+		return "", fmt.Errorf("save the token of tunnel %s: %w", t.ID, err)
+	}
+	return token, nil
 }
 
 func (s *Service) tunnelEvent(ev TunnelChangedEvent) eventbus.OutboxEvent {

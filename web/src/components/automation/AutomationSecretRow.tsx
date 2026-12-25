@@ -25,10 +25,13 @@ export const AutomationSecretRow = ({ onLeave, secret, onReplace }: AutomationSe
     <li data-leaving={leaving || undefined} className={cn(leavingRowClass, "flex items-center justify-between gap-3 px-4 py-2.5")}>
       <div className="min-w-0">
         <p className="truncate font-mono text-sm font-medium">{secret.name}</p>
-        <p className="font-mono text-xs text-muted-foreground">
-          <span aria-hidden>•••••••• · </span>
-          <span className="sr-only">Value saved, </span>updated {formatRelativeTime(secret.updated_at)}
-        </p>
+        {secret.lost && <p className="text-xs text-warning">Can't be read any more. Automations wait until it is replaced or deleted.</p>}
+        {!secret.lost && (
+          <p className="font-mono text-xs text-muted-foreground">
+            <span aria-hidden>•••••••• · </span>
+            <span className="sr-only">Value saved, </span>updated {formatRelativeTime(secret.updated_at)}
+          </p>
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <ActionButton permission="automations:write" verb="replace automation secrets" type="button" variant="ghost" size="sm" aria-label={`Replace ${secret.name}`} onClick={onReplace}>

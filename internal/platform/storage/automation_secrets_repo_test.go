@@ -87,3 +87,28 @@ func TestAutomationSecretsRepo_PoolIsPerWorkspace(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, b)
 }
+
+func TestAutomationSecretsRepo_ASecretSealedUnderAnotherAuthSecret_IsNamedAndKeepsTheOthersBack(t *testing.T) {
+	s := newTestStore(t)
+	require.NoError(t, otherKeyStore(s).AutomationSecrets.Set(t.Context(), "workspace-default", "OLD_KEY", "sk-1", time.Now().UTC()))
+	require.NoError(t, s.AutomationSecrets.Set(t.Context(), "workspace-default", "API_KEY", "sk-2", time.Now().UTC()))
+	marked := func() map[string]bool {
+		list, err := s.AutomationSecrets.List(t.Context(), "workspace-default")
+		require.NoError(t, err)
+		out := map[string]bool{}
+		for _, m := range list {
+			out[m.Name] = m.Lost
+		}
+		return out
+	}
+
+	assert.Equal(t, map[string]bool{"API_KEY": false, "OLD_KEY": true}, marked())
+	_, err := s.AutomationSecrets.All(t.Context(), "workspace-default")
+	require.ErrorContains(t, err, "OLD_KEY", "a run without it would settle its event for good")
+
+	require.NoError(t, s.AutomationSecrets.Set(t.Context(), "workspace-default", "OLD_KEY", "sk-3", time.Now().UTC()))
+	assert.Equal(t, map[string]bool{"API_KEY": false, "OLD_KEY": false}, marked())
+	all, err := s.AutomationSecrets.All(t.Context(), "workspace-default")
+	require.NoError(t, err)
+	assert.Len(t, all, 2)
+}
