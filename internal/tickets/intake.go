@@ -242,7 +242,7 @@ func cleanSubmission(sub IntakeSubmission) (IntakeSubmission, error) {
 	if sub.Title, err = intakeLine(sub.Title, "title", MaxIntakeTitle, true); err != nil {
 		return sub, err
 	}
-	sub.Description = strings.TrimSpace(sub.Description)
+	sub.Description = typedText(sub.Description)
 	if !utf8.ValidString(sub.Description) || utf8.RuneCountInString(sub.Description) > MaxIntakeDescription {
 		return sub, fmt.Errorf("%w: the description is at most %d characters", apperrs.ErrInvalid, MaxIntakeDescription)
 	}
