@@ -38,7 +38,7 @@ func TestContainerTerminal_TakesTheMachinesRightAndTheStacks(t *testing.T) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	c := newSocketCast(t)
 	_, machineID := connectShellRunner(t, c)
-	require.NoError(t, c.store.Stacks.Create(t.Context(), &deploy.Stack{ID: "st-shop", ProjectID: c.project, Name: "shop", Slug: "shop", Machine: "prod", Strategy: deploy.StrategyCompose, Env: map[string]string{"API_KEY": "s3cr3t-value"}}))
+	require.NoError(t, c.store.Stacks.Create(t.Context(), &deploy.Stack{ID: "st-shop", ProjectID: c.project, Name: "shop", Slug: "shop", Machine: "prod", Strategy: deploy.StrategyCompose, Env: map[string]string{"API_KEY": "s3cr3t-value"}, CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 	require.NoError(t, c.store.Services.Upsert(t.Context(), &deploy.Container{ID: "svc-web", StackID: "st-shop", Name: "web", ContainerName: "shop-web-1", Status: "running"}))
 	carol := access.Targets{UserIDs: []string{"u-carol"}}
 	rule := func(kind, id, state string, actions ...permissions.Action) {

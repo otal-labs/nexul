@@ -235,7 +235,7 @@ func TestCampaigns_ATicketMergedAwayIsOpenWhileItsSurvivorIs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, fails(), len(filed), "the ticket it was merged into is still open")
 
-	_, err = f.db.Exec(`UPDATE tickets SET status = 'done' WHERE id = ?`, f.ticket.ID)
+	_, err = f.db.Exec(`UPDATE tickets SET status = 'done', position = 9 WHERE id = ?`, f.ticket.ID)
 	require.NoError(t, err)
 	assert.Len(t, fails(), len(filed)+1, "that one is done and the rule fails again")
 }

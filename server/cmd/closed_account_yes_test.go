@@ -53,7 +53,7 @@ func TestClosedAccount_ItsYesesEndAndStayEnded(t *testing.T) {
 			var play string
 			require.NoError(t, f.db.QueryRowContext(ctx, `SELECT id FROM plays WHERE builtin_key = 'fix-with-ai' AND workspace_id = 'workspace-default'`).Scan(&play))
 			for _, piece := range []string{"piece-agreed", "piece-standing"} {
-				exec(`INSERT INTO tickets (id, title, body, status, project_id, developer, created_at, updated_at) VALUES (?, ?, '', 'open', 'project-general', ?, 1, 1)`, piece, piece, uWriter)
+				exec(`INSERT INTO tickets (id, title, body, status, project_id, developer, position, created_at, updated_at) VALUES (?, ?, '', 'open', 'project-general', ?, (SELECT COUNT(*) FROM tickets), 1, 1)`, piece, piece, uWriter)
 				exec(`INSERT INTO ticket_links (ticket_id, kind, target_id, created_at) VALUES (?, 'parent', ?, 1)`, piece, f.ticket.ID)
 			}
 			now := time.Now()

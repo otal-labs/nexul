@@ -3,6 +3,7 @@ package mail
 import (
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // ReplyAbove is the start of the line a mail that takes replies opens with, after "--- ", so a reply is cut there in any
@@ -78,7 +79,7 @@ func unquoted(lines []string) []string {
 // tidy drops a signature after "-- " and trailing blank, quoted and "Sent from my" lines.
 func tidy(lines []string) string {
 	for i, line := range lines {
-		if s := strings.TrimRight(line, " \t"); (s == "--" || s == "-- ") && i > 0 {
+		if strings.TrimRightFunc(line, unicode.IsSpace) == "--" && i > 0 {
 			lines = lines[:i]
 			break
 		}

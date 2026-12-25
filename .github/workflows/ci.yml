@@ -226,3 +226,4 @@ jobs:
         with:
           name: crawl-report
           path: .ci/crawl/
+          include-hidden-files: true

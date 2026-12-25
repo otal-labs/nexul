@@ -53,7 +53,7 @@ func (g *goalRig) exec(t *testing.T, q string, args ...any) {
 
 func (g *goalRig) piece(t *testing.T, id, developer, parent string) {
 	t.Helper()
-	g.exec(t, `INSERT INTO tickets (id, title, body, status, developer, project_id, created_at, updated_at) VALUES (?, ?, '', 'open', ?, ?, 1, 1)`, id, id, developer, project)
+	g.exec(t, `INSERT INTO tickets (id, title, body, status, developer, project_id, position, created_at, updated_at) VALUES (?, ?, '', 'open', ?, ?, (SELECT COUNT(*) FROM tickets), 1, 1)`, id, id, developer, project)
 	if parent != "" {
 		g.exec(t, `INSERT INTO ticket_links (ticket_id, kind, target_id, created_at) VALUES (?, 'parent', ?, 1)`, id, parent)
 	}
@@ -198,7 +198,7 @@ func TestGoalRuns_AFailedPiecePausesWhatItBlocks(t *testing.T) {
 	g.blockedBy(t, "next", "first")
 	g.approve(t, dev, 5, true)
 	g.dispatch(t)
-	g.exec(t, `UPDATE play_trails SET state = 'failed' WHERE target_id = 'first'`)
+	g.exec(t, `UPDATE play_trails SET state = 'failed', ended_at = started_at WHERE target_id = 'first'`)
 	g.dispatch(t)
 
 	out, err := g.Runner.GoalRuns(as(t.Context(), tester), "goal")

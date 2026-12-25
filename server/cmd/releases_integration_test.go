@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
@@ -368,6 +369,7 @@ func TestReleases_NotesNeverReachAPublicDoc(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f, _ := subFixture(t)
+			migrated.PlantsBrokenRows(t) // three runs going on one doc, one of each kind
 			_, err := f.db.Exec(`DELETE FROM workspace_members WHERE user_id IN (?, ?, ?)`, uCloner, uEditor, uCopier)
 			require.NoError(t, err)
 			svc, docsSvc := f.svc.ticketsSvc, f.svc.docsSvc

@@ -1,10 +1,12 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	_ "embed"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -97,21 +99,26 @@ func checkInvariant(ctx context.Context, db *sql.DB, inv Invariant) (Violation, 
 	return v, rows.Err()
 }
 
-// lastSecond is the end of year 9999; msColumns hold milliseconds, as their repositories write them.
+// lastSecond is the end of year 9999; perSecond has the columns that hold a smaller unit, as their repositories write them.
 const lastSecond = int64(253402300799)
 
-var msColumns = map[string]bool{
-	"github_issue_pushes.due_at": true, "github_issue_pushes.tried_at": true,
-	"github_comment_pushes.due_at": true, "github_comment_pushes.tried_at": true,
-	"github_issue_merges.due_at": true, "github_issue_merges.comment_tried_at": true, "github_issue_merges.close_tried_at": true,
-	"automation_steps.started_at": true, "automation_steps.finished_at": true,
+var perSecond = map[string]int64{
+	"github_issue_pushes.due_at": 1e3, "github_issue_pushes.tried_at": 1e3,
+	"github_comment_pushes.due_at": 1e3, "github_comment_pushes.tried_at": 1e3,
+	"github_issue_merges.due_at": 1e3, "github_issue_merges.comment_tried_at": 1e3, "github_issue_merges.close_tried_at": 1e3,
+	"automation_steps.started_at": 1e3, "automation_steps.finished_at": 1e3,
+	"code_reviews.checks_asked_at": 1e3, "git_host_deliveries.next_attempt_at": 1e3, "stack_syncs.updated_at": 1e3,
+	"new_services.asked_at": 1e3, "new_services.created_at": 1e3, "new_services.updated_at": 1e3,
+	"pending_stack_teardowns.created_at": 1e9,
 }
 
-func unit(label string) int64 {
-	if msColumns[label] {
-		return 1000
+// outOfRange is the condition a time in ref breaks. A nanosecond column holds no year past 2262, so only its sign can.
+func outOfRange(ref, label string) string {
+	unit := cmp.Or(perSecond[label], 1)
+	if lastSecond > math.MaxInt64/unit {
+		return ref + " < 0"
 	}
-	return 1
+	return fmt.Sprintf("%s < 0 OR %s > %d", ref, ref, lastSecond*unit)
 }
 
 // schemaInvariants derives the time and JSON rules from the schema, so a new column is covered the day it is added.
@@ -151,7 +158,7 @@ func deriveSchemaInvariants(ctx context.Context, db *sql.DB) ([]Invariant, error
 		ref, label := fmt.Sprintf("%q.%q", table, col), table+"."+col
 		switch {
 		case strings.EqualFold(typ, "INTEGER") && strings.HasSuffix(col, "_at"):
-			times = append(times, fmt.Sprintf("SELECT '%s' FROM %q WHERE %s < 0 OR %s > %d", label, table, ref, ref, lastSecond*unit(label)))
+			times = append(times, fmt.Sprintf("SELECT '%s' FROM %q WHERE %s", label, table, outOfRange(ref, label)))
 		case strings.EqualFold(typ, "TEXT") && (dflt == "'[]'" || dflt == "'{}'"):
 			jsons = append(jsons, fmt.Sprintf("SELECT '%s' FROM %q WHERE %s IS NOT NULL AND NOT json_valid(%s) AND %s NOT LIKE '%s%%'", label, table, ref, ref, ref, sealedPrefix))
 		}

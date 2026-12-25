@@ -185,14 +185,14 @@ plain_tests() { # the Go tests without -race or coverage, as the merge gate runs
   for p in $SPLIT_PLAIN; do split="$split|github.com/otal-labs/nexul/${p%=*}"; done
   pkgs=$(go list ./... | grep -v /node_modules/) || return 1
   # shellcheck disable=SC2046 # one argument per package
-  go test $(grep -vE "^(${split#|})\$" <<<"$pkgs") >"$out/rest.log" 2>&1 &
+  go test -timeout "${PLAIN_TIMEOUT:-10m}" $(grep -vE "^(${split#|})\$" <<<"$pkgs") >"$out/rest.log" 2>&1 &
   ps+=($!)
   for p in $SPLIT_PLAIN; do
     of=${p#*=} p=./${p%=*}
     list=$(go test -list . "$p" | grep -E '^(Test|Fuzz|Example)') || return 1
     for i in $(seq 0 $((of - 1))); do
       run="^($(awk -v of="$of" -v i="$i" 'NR % of == i' <<<"$list" | paste -sd'|'))\$"
-      go test -run "$run" "$p" >"$out/${p##*/}-$i.log" 2>&1 &
+      go test -timeout "${PLAIN_TIMEOUT:-10m}" -run "$run" "$p" >"$out/${p##*/}-$i.log" 2>&1 &
       ps+=($!)
     done
   done
@@ -401,9 +401,12 @@ GREMLINS_VERSION=0.9.2
 MUTATED_GO=${MUTATED_GO:-internal/platform/fence internal/platform/redact internal/platform/netguard internal/platform/identity}
 
 nightly_invariants() { # the Go suite with every test database checked against the invariants (ADR 0325), rapid at 1,000 checks
-  local rc=0
-  # go test's own ten-minute timeout bounds a package process here: the checks add to every test the gate times.
-  NEXUL_INVARIANTS=1 RAPID_CHECKS=${RAPID_CHECKS:-1000} PLAIN_BUDGET=600 plain_tests || rc=1
+  local rc=0 cores SPLIT_PLAIN
+  cores=$(nproc)
+  # The gate's 36 processes on a runner's four cores starve tests that wait a second for something. This part checks data,
+  # not speed, so it splits by the cores there are and gives each process longer.
+  SPLIT_PLAIN="internal/platform/storage=$((cores < 24 ? cores : 24)) server/cmd=$((cores < 12 ? cores : 12))"
+  NEXUL_INVARIANTS=1 RAPID_CHECKS=${RAPID_CHECKS:-1000} PLAIN_BUDGET=1800 PLAIN_TIMEOUT=30m plain_tests || rc=1
   { echo "### Go suite with NEXUL_INVARIANTS=1"
     grep -hE -- '--- FAIL|database invariant broken' "$LOG"/plain/*.log || echo "Every test passed and kept every invariant."
   } >>"$SUMMARY"
@@ -447,8 +450,9 @@ nightly_web() { # client-core's properties at 1,000 runs, then Stryker on client
   js_install web || return 1
   (cd web && FAST_CHECK_NUM_RUNS=${FAST_CHECK_NUM_RUNS:-1000} bun run test -- property) || rc=1
   # In place, since a sandbox copy of client-core would lose web's node_modules; Stryker restores every file it mutated.
-  # Stryker runs the tests in its own process, so web's vitest env never sets the locale the date tests read.
-  (cd client-core && LC_ALL=en_GB.UTF-8 LANG=en_GB.UTF-8 ../web/node_modules/.bin/stryker run) || return 1
+  # Stryker runs the tests in its own process, so web's vitest env never sets the locale the date tests read, nor can a
+  # test in its worker threads set the time zone.
+  (cd client-core && TZ=Europe/London LC_ALL=en_GB.UTF-8 LANG=en_GB.UTF-8 ../web/node_modules/.bin/stryker run) || return 1
   echo "### TypeScript mutation testing (client-core)" >>"$SUMMARY"
   jq -r '[.files[].mutants[].status] as $s | ($s | map(select(. == "Killed" or . == "Timeout")) | length) as $k
     | ($s | map(select(. == "Survived" or . == "NoCoverage")) | length) as $l

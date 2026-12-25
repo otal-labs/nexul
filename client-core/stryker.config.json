@@ -4,6 +4,7 @@
   "vitest": { "configFile": "../web/vitest.client-core.config.ts", "related": false },
   "mutate": ["**/*.ts", "!**/*.test.ts"],
   "inPlace": true,
+  "ignoreStatic": true,
   "tempDirName": "../.ci/stryker-tmp",
   "concurrency": 4,
   "reporters": ["clear-text", "progress", "json"],

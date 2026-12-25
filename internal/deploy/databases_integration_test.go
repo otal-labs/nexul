@@ -42,6 +42,8 @@ type fakeDatabase struct {
 	refuse     error
 	objects    map[string]string
 	tablesSeen int
+	// keeps is that a runner gone as it saved had finished the file.
+	keeps bool
 }
 
 func newFakeDatabase() *fakeDatabase {
@@ -88,14 +90,17 @@ func (f *fakeDatabase) Work(_ context.Context, w deploy.DatabaseWork) (deploy.Da
 	defer f.mu.Unlock()
 	name := step(w)
 	f.saw(name)
+	if f.files[w.Machine] == nil {
+		f.files[w.Machine] = map[string]string{}
+	}
 	if f.gone[name] {
+		if name == "save" && f.keeps {
+			f.files[w.Machine][w.File] = "dump"
+		}
 		return deploy.DatabaseAnswer{}, deploy.ErrDatabaseWorkUnknown
 	}
 	if a, ok := f.fail[name]; ok {
 		return a, nil
-	}
-	if f.files[w.Machine] == nil {
-		f.files[w.Machine] = map[string]string{}
 	}
 	if name == "tidy" {
 		return deploy.DatabaseAnswer{Prints: f.left}, nil
@@ -593,10 +598,9 @@ func TestDatabases_ASwapThatBrokeOffLeavesTheOldDataForAPerson(t *testing.T) {
 // TestDatabases_AFailedDumpsFileGoes, which a runner that lost its connection as it finished may have kept.
 func TestDatabases_AFailedDumpsFileGoes(t *testing.T) {
 	r := newDatabaseRig(t, "postgres")
-	r.db.gone["save"] = true
-	failed := r.night().Dumps[0]
-	r.db.files[dbMachine] = map[string]string{failed.File: "dump"}
-	r.pass()
+	r.db.gone["save"], r.db.keeps = true, true
+	require.Equal(t, deploy.DumpFailed, r.night().Dumps[0].Status)
+	r.pass() // the first clean-up may have come with the night's dump
 	assert.Empty(t, r.db.files[dbMachine])
 }
 

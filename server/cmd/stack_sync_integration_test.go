@@ -478,7 +478,7 @@ func TestStackSync_AGatewayAnApplyDeploysIsInThePlan(t *testing.T) {
 	require.False(t, p.Blocked, said(p))
 	assert.Equal(t, 1, strings.Count(said(p), "Traefik"), "the second hostname uses the first one's")
 
-	require.NoError(t, f.store.DNS.SaveTrialSettings(t.Context(), dns.TrialSettings{Enabled: true, WindowSeconds: 60}))
+	require.NoError(t, f.store.DNS.SaveTrialSettings(t.Context(), dns.TrialSettings{Enabled: true, WindowSeconds: 60, UpdatedAt: time.Now()}))
 	p = f.plan(t, uOwner, text)
 	require.Len(t, p.Changes, 1, "no second hostname lands on a gateway that is on trial")
 	assert.Contains(t, strings.Join(p.Notes, " "), "b.example.com waits")

@@ -522,7 +522,7 @@ func (a *attemptRig) keepsTheFirstOfTwo(t *testing.T) (press *plays.Attempts, ke
 func TestKeepAttempt_AGoalsPieceShowsTheAttemptKept(t *testing.T) {
 	a := newAttemptRig(t)
 	a.SetGoals(a.store.Goals)
-	a.exec(t, `INSERT INTO tickets (id, title, body, status, developer, project_id, created_at, updated_at) VALUES ('goal', 'goal', '', 'open', '', ?, 1, 1)`, project)
+	a.exec(t, `INSERT INTO tickets (id, title, body, status, developer, project_id, position, created_at, updated_at) VALUES ('goal', 'goal', '', 'open', '', ?, 1, 1, 1)`, project)
 	a.exec(t, `INSERT INTO ticket_links (ticket_id, kind, target_id, created_at) VALUES ('t-1', 'parent', 'goal', 1)`)
 	a.ticket("goal")
 	_, kept := a.keepsTheFirstOfTwo(t)
