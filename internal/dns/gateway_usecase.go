@@ -294,9 +294,7 @@ func (s *Service) deployProxyGateway(ctx context.Context, in InstanceProxyInput)
 	if err != nil {
 		return nil, err
 	}
-	lock := s.gatewayLock(g.ID)
-	lock.Lock()
-	defer lock.Unlock()
+	defer s.gatewayTurns.Take(g.ID)()
 	// The deploy took its time: a site published meanwhile had the gateway join its network.
 	now, err := s.repo.GetGateway(ctx, g.ID)
 	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {

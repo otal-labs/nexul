@@ -11,7 +11,6 @@ import (
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/email"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -28,12 +27,7 @@ type mailDesk struct {
 	files    *attachments.Service
 	chat     *chat.Service
 	projects *storage.ProjectsRepo
-	merges   ticketMerges
-}
-
-// ticketMerges reads a ticket's merge record.
-type ticketMerges interface {
-	GetMerge(ctx context.Context, ticketID string) (*tickets.Merge, error)
+	merges   tickets.MergeReader
 }
 
 func (d mailDesk) FileMail(ctx context.Context, f email.Filing) (string, error) {
@@ -57,7 +51,7 @@ func (d mailDesk) FileMail(ctx context.Context, f email.Filing) (string, error) 
 // notifies nobody and starts no @Agent turn.
 func (d mailDesk) PostReply(ctx context.Context, r email.Reply) error {
 	ctx = identity.WithActor(ctx, identity.Actor{ID: r.UserID})
-	id, err := survivor(ctx, d.merges, r.TicketID)
+	id, err := tickets.Survivor(ctx, d.merges, r.TicketID)
 	if err != nil {
 		return err
 	}
@@ -75,29 +69,6 @@ func (d mailDesk) PostReply(ctx context.Context, r email.Reply) error {
 	}
 	return d.chat.PostHarnessMessage(ctx, thread.ID, r.UserID, r.Body, chat.ViaEmail, "mail\x00"+r.Key, time.Now())
 }
-
-// survivor is the ticket id was merged into, through every later merge, since a merge moved its thread and pull requests
-// there and one left on the duplicate would sit where nobody looks; id itself when it is not merged.
-func survivor(ctx context.Context, merges ticketMerges, id string) (string, error) {
-	for range maxMergeHops {
-		m, err := merges.GetMerge(ctx, id)
-		if errors.Is(err, apperrs.ErrNotFound) {
-			return id, nil
-		}
-		if err != nil {
-			return "", err
-		}
-		if m.State != tickets.MergeMerged {
-			return id, nil
-		}
-		id = m.IntoID
-	}
-	return id, nil
-}
-
-// maxMergeHops bounds following merges; a merge refuses a merged ticket on either side, so a chain only grows by a
-// survivor being merged in turn.
-const maxMergeHops = 16
 
 // intakeDesk files a stranger's intake form submission as a ticket in the project's backlog, with its images, for no
 // person, the way a received mail is filed (ADR 0300).

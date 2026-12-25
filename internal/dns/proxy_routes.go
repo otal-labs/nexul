@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
@@ -235,19 +234,12 @@ func (s *Service) syncGatewayOf(ctx context.Context, target *ExposureTarget) err
 	return nil
 }
 
-func (s *Service) gatewayLock(gatewayID string) *sync.Mutex {
-	lock, _ := s.gatewayLocks.LoadOrStore(gatewayID, &sync.Mutex{})
-	return lock.(*sync.Mutex) //nolint:forcetypeassert // only this stores into it
-}
-
 func (s *Service) sendProxyRoutes(ctx context.Context, g *Gateway, container string) error {
 	if s.runnerJoin == nil || container == "" {
 		return nil
 	}
 	// Held from the read to the send, so the routes a gateway is left with are never ones read before the last change.
-	lock := s.gatewayLock(g.ID)
-	lock.Lock()
-	defer lock.Unlock()
+	defer s.gatewayTurns.Take(g.ID)()
 	exps, err := s.repo.ListExposuresByGateway(ctx, g.ID)
 	if err != nil {
 		return fmt.Errorf("list exposures for gateway %s: %w", g.ID, err)
