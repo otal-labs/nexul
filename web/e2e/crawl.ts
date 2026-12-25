@@ -3,15 +3,16 @@
 // low contrast, off-token colours, layout shift, blank pages, small touch targets, slow first useful paint.
 //
 //   NEXUL_BASE_URL=http://localhost:8080 OWNER_TOKEN=ses_… MEMBER_TOKEN=ses_… bun e2e/crawl.ts [--only owner] [--configs 1440,touch] [--urls /a,/b]
-//   NEXUL_BASE_URL=… NEXUL_E2E_DB=…/nexul.db node e2e/crawl.ts --baseline e2e/crawl-baseline.txt [--changed <file listing changed paths>]
+//   NEXUL_BASE_URL=… NEXUL_E2E_DB=…/nexul.db node e2e/crawl.ts --baseline e2e/crawl-baseline.txt [--changed <file listing changed paths>] [--part 1/3]
 //
 // Writes crawl-report.json and crawl-keys.txt into CRAWL_OUT (default .crawl/) and prints the count per kind; exits 1 on
 // any finding, or with --baseline (the CI gate, scripts/ci.sh crawl) only on a gated finding the baseline lacks or a
 // baseline line the crawled pages no longer show. --changed crawls only the routes whose pages import a changed file.
+// --part crawls one share of the roles and configurations, so CI runs the shares side by side.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 
-import { compare, GATED, keyOf, pagesReaching, patternOf, routeFilter, scopeOf, type Finding } from "./crawl-gate.ts";
+import { compare, GATED, inPart, keyOf, pagesReaching, patternOf, routeFilter, scopeOf, type Finding } from "./crawl-gate.ts";
 
 const BASE = process.env.NEXUL_BASE_URL ?? "http://localhost:8080";
 const OUT = process.env.CRAWL_OUT ?? ".crawl";
@@ -44,6 +45,9 @@ const ROLES = [
   { name: "owner", token: process.env.OWNER_TOKEN },
   { name: "member", token: process.env.MEMBER_TOKEN },
 ].filter((r) => r.token && (!argOf("--only") || argOf("--only") === r.name));
+
+const [part, parts] = (argOf("--part") ?? "1/1").split("/").map(Number) as [number, number];
+const configsOf = (role: number) => CONFIGS.filter((_, c) => inPart(role, c, CONFIGS.length, part, parts));
 
 const findings: Finding[] = [];
 const timings: { role: string; config: string; url: string; fup: number | null; requests: number }[] = [];
@@ -434,9 +438,10 @@ const run = async () => {
     await ctx.close();
   }));
   process.stdout.write("\n");
-  // The remaining configurations visit what discovery found.
-  for (const role of ROLES) {
-    await Promise.all(CONFIGS.slice(given ? 0 : 1).map(async (cfg) => {
+  // The remaining configurations visit what discovery found, one role's worth side by side.
+  const rest = ROLES.flatMap((role, r) => configsOf(r).slice(given ? 0 : 1).map((cfg) => ({ role, cfg })));
+  while (rest.length) {
+    await Promise.all(rest.splice(0, CONFIGS.length - (given ? 0 : 1)).map(async ({ role, cfg }) => {
       const ctx = await newContext(browser, role.token!, cfg);
       for (const u of urlsByRole.get(role.name)!.filter(select)) await visit(ctx, role.name, cfg, u, false);
       await ctx.close();
@@ -449,7 +454,7 @@ const run = async () => {
   for (const f of findings) byKind.set(f.kind, (byKind.get(f.kind) ?? 0) + 1);
   for (const [k, n] of [...byKind].sort((a, b) => b[1] - a[1])) process.stdout.write(`${n}\t${k}${GATED.has(k) ? "" : " (reported, not gated)"}\n`);
   const crawled = [...urlsByRole.values()].reduce((a, u) => a + u.filter(select).length, 0);
-  process.stdout.write(`visited ${crawled} urls x ${CONFIGS.length} configs; ${findings.length} findings\n`);
+  process.stdout.write(`visited ${crawled} urls x ${CONFIGS.length} configs, part ${part} of ${parts}; ${findings.length} findings\n`);
   const kinds = (pick: (c: Config) => string) => [...new Set(CONFIGS.map(pick))].join(", ");
   process.stdout.write(`Checked at: ${kinds((c) => String(c.width))} · ${kinds((c) => (c.light ? "light" : "dark"))} · ${kinds((c) => (c.touch ? "touch" : "mouse"))}\n`);
 
@@ -459,7 +464,7 @@ const run = async () => {
   if (!baseline) return void (process.exitCode = findings.length ? 1 : 0);
   // A page that failed to load shows none of its findings, which is no proof they were fixed.
   const broken = new Set(findings.filter((f) => f.kind === "visit-error").map((f) => scopeOf(f.role, f.config, f.url, BASE)));
-  const visited = new Set(ROLES.flatMap((r) => CONFIGS.flatMap((c) => urlsByRole.get(r.name)!.filter(select).map((u) => scopeOf(r.name, c.name, u, BASE)))).filter((s) => !broken.has(s)));
+  const visited = new Set(ROLES.flatMap((r, i) => configsOf(i).flatMap((c) => urlsByRole.get(r.name)!.filter(select).map((u) => scopeOf(r.name, c.name, u, BASE)))).filter((s) => !broken.has(s)));
   const { added, fixed } = compare(existsSync(baseline) ? readFileSync(baseline, "utf8") : "", keys, visited);
   if (added.length) {
     process.stdout.write(`\ncrawl gate: ${added.length} new finding(s). Fix each (design tokens, 44px touch targets, a name on every control); the baseline takes no new lines:\n`);

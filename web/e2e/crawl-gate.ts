@@ -38,6 +38,11 @@ export const compare = (baseline: string, current: Set<string>, visited: Set<str
   return { added, fixed };
 };
 
+// Which part of a crawl split in parts visits this role and configuration. The first configuration discovers the pages the
+// others visit, so every part has it.
+export const inPart = (role: number, config: number, configs: number, part: number, parts: number) =>
+  config === 0 || (role * (configs - 1) + config - 1) % parts === part - 1;
+
 // Router.tsx's route paths per page: the part before the first parameter, workspace-relative unless it starts with "/".
 const ROUTE = /(?:path: "([^"]*)"|staticTabs\("([^"]+)"|(index: true))(?:(?!path:|staticTabs\(|element: <(?!\w+Page\b))[\s\S])*?<(\w+Page)\b/g;
 export const routesOf = (router: string) => {

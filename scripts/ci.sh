@@ -8,6 +8,7 @@
 #   scripts/ci.sh stress      the Go and web tests the change adds or touches, many times each, as the flake gate runs them
 #   scripts/ci.sh nightly [invariants|fuzz|gremlins|web]...  the nightly parts, every one when none is named
 # Every step logs to .ci/<step>.log and prints PASS or FAIL with its time; the exit status is non-zero on any FAIL.
+# CI_CRAWL_PART=1/3 crawls one share of the crawl's roles and configurations, as each of the workflow's crawl jobs does.
 # On a shared machine, CI_JS_TEST_ARGS adds to the JavaScript test runs (--maxWorkers=8) and CI_GO_PROCS caps the Go test processes.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
@@ -384,7 +385,7 @@ crawl_gate() {
     changed=(--changed "$ROOT/$LOG/crawl-changed.txt")
   (cd web && node --test e2e/crawl-gate.test.ts &&
     NEXUL_BASE_URL=http://127.0.0.1:$port NEXUL_E2E_DB=$dir/nexul.db CRAWL_OUT="$ROOT/$LOG/crawl" \
-      node e2e/crawl.ts --baseline e2e/crawl-baseline.txt "${changed[@]}") || rc=1
+      node e2e/crawl.ts --baseline e2e/crawl-baseline.txt --part "${CI_CRAWL_PART:-1/1}" "${changed[@]}") || rc=1
   kill "$pid"
   rm -rf "$dir"
   return $rc
