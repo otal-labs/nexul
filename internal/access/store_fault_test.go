@@ -81,7 +81,7 @@ func TestDocChecks_APlaceThatCannotBeRead_OpensNothingAndIsLoggedOnce(t *testing
 	s.SetDocWorkspaces(&fakeDocWorkspace{err: errors.New("database is locked")})
 	var logs bytes.Buffer
 	ctx := logging.CtxWithLogger(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)))
-	assert.False(t, s.CanDocs(ctx, "client", "", []string{"d-hidden"}, permissions.DocsRead)["d-hidden"])
+	assert.False(t, s.ReadBeforeTrash(ctx, "client", "d-hidden"))
 	assert.Equal(t, 1, strings.Count(logs.String(), "database is locked"), logs.String())
 
 	logs.Reset()

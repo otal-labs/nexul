@@ -380,5 +380,13 @@ func (g ticketProjectPeople) MayOpen(ctx context.Context, login, projectID strin
 	if err != nil {
 		return tickets.Person{}, false, fmt.Errorf("read the login of %s: %w", userID, err)
 	}
-	return tickets.Person{ID: userID, Login: own}, g.access.CanInProject(ctx, userID, projectID, permissions.Member), nil
+	opens, err := mayOpen(ctx, g.access, userID, projectID)
+	return tickets.Person{ID: userID, Login: own}, opens, err
+}
+
+// mayOpen is whether userID may open the project, for a caller that keeps the answer: a failed read is no "no" to it.
+func mayOpen(ctx context.Context, svc *access.Service, userID, projectID string) (bool, error) {
+	return permissions.ToldOf(ctx, func(ctx context.Context) (bool, error) {
+		return svc.CanInProject(ctx, userID, projectID, permissions.Member), nil
+	})
 }

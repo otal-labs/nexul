@@ -103,7 +103,11 @@ func docReadersHold(ctx context.Context, checks runbookChecks, projects *storage
 		held[n] = true
 	}
 	for _, userID := range userIDs {
-		if !checks.CanDocs(ctx, userID, projectID, []string{docID}, permissions.DocsRead)[docID] {
+		can, err := checks.CanDocs(ctx, userID, projectID, []string{docID}, permissions.DocsRead)
+		if err != nil {
+			return nil, fmt.Errorf("check who reads doc %s: %w", docID, err)
+		}
+		if !can[docID] {
 			continue
 		}
 		for n := range held {
@@ -118,10 +122,12 @@ func docReadersHold(ctx context.Context, checks runbookChecks, projects *storage
 	return held, nil
 }
 
-// holds is one reader's answer to one need; a stack check that cannot read its rules answers no.
+// holds is one reader's answer to one need.
 func holds(ctx context.Context, checks runbookChecks, userID string, n deploy.ReaderNeed) (bool, error) {
 	if n.StackID != "" {
-		return checks.CanStack(ctx, userID, n.StackID, n.Action), nil
+		return permissions.ToldOf(ctx, func(ctx context.Context) (bool, error) {
+			return checks.CanStack(ctx, userID, n.StackID, n.Action), nil
+		})
 	}
 	ok, err := checks.InProject(ctx, userID, n.ProjectID, n.Action)
 	if err != nil {

@@ -74,7 +74,10 @@ func (s *Service) seenFolders(ctx context.Context, projectID string, folders []*
 	if err != nil {
 		return nil, fmt.Errorf("list docs for project %s: %w", projectID, err)
 	}
-	holding := s.foldersHolding(ctx, ds, folders)
+	holding, err := s.foldersHolding(ctx, ds, folders)
+	if err != nil {
+		return nil, err
+	}
 	// A writer sees every folder but one whose docs:read a rule denies them, which shows only around a doc they can open.
 	return slices.DeleteFunc(folders, func(f *Folder) bool { return !holding[f.ID] && (!writes || slices.Contains(denied, f.ID)) }), nil
 }
@@ -108,8 +111,11 @@ func (s *Service) ListFolderViews(ctx context.Context, projectID string) ([]Fold
 }
 
 // foldersHolding is the folders holding one of ds the caller can open, and every folder those sit inside.
-func (s *Service) foldersHolding(ctx context.Context, ds []*Doc, folders []*Folder) map[string]bool {
-	reads := s.canEach(ctx, ds, permissions.DocsRead)
+func (s *Service) foldersHolding(ctx context.Context, ds []*Doc, folders []*Folder) (map[string]bool, error) {
+	reads, err := s.canEach(ctx, ds, permissions.DocsRead)
+	if err != nil {
+		return nil, err
+	}
 	parents := make(map[string]string, len(folders))
 	for _, f := range folders {
 		parents[f.ID] = f.ParentID
@@ -120,7 +126,7 @@ func (s *Service) foldersHolding(ctx context.Context, ds []*Doc, folders []*Fold
 			holding[id] = true
 		}
 	}
-	return holding
+	return holding, nil
 }
 
 // readDeniedFolders is the folders of projectID whose docs:read a rule denies the caller.

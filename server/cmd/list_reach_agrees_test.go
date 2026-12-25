@@ -157,7 +157,8 @@ func TestDocReach_AgreesWithTheCheckOnEveryRuleChain(t *testing.T) {
 	}
 	for _, action := range []permissions.Action{permissions.DocsDelete, permissions.DocsRead} {
 		for _, user := range users {
-			can := f.svc.accessSvc.CanDocs(as(user), user, "", ids, action)
+			can, err := f.svc.accessSvc.CanDocs(as(user), user, "", ids, action)
+			require.NoError(t, err)
 			reach, err := f.svc.accessSvc.DocsWith(as(user), user, "", action)
 			require.NoError(t, err)
 			for _, d := range all {

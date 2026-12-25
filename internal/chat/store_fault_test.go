@@ -55,7 +55,10 @@ func TestPostLineComment_InAConversationThatIsNotThere_IsNotFound(t *testing.T) 
 }
 
 func TestDocThread_WhenTheDocCheckCannotBeRead_IsAFaultNotAMissingDoc(t *testing.T) {
-	_, err := newTestServiceWithDocAccess(newFakeRepo(), &fakeDocAccess{err: errors.New("disk I/O error")}).GetOrCreateDocThread(as("u-1"), "w-1", "d-1", "u-1")
+	s := newTestServiceWithDocAccess(newFakeRepo(), &fakeDocAccess{err: errors.New("disk I/O error")})
+	_, err := s.GetOrCreateDocThread(as("u-1"), "w-1", "d-1", "u-1")
 	require.ErrorContains(t, err, "disk I/O error")
 	assert.False(t, permissions.Refused(err))
+	_, err = s.listed(as("u-1"), "u-1", []*Conversation{{ID: "c-1", WorkspaceID: "w-1", Kind: KindDocThread, DocID: "d-1"}})
+	require.ErrorContains(t, err, "disk I/O error", "nor a thread left out of the list")
 }

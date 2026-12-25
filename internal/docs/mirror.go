@@ -229,7 +229,8 @@ func (s *Service) MirrorPass(ctx context.Context) error {
 func (s *Service) mirrorOne(ctx context.Context, m *Mirror) {
 	files, err := s.mirrorFiles(ctx, m)
 	if err != nil {
-		s.recordTry(ctx, m, m.TriedHash, 0, err)
+		// Under no hash, so the pass that can read the files again pushes, and takes the error off, with nothing changed since.
+		s.recordTry(ctx, m, "", 0, err)
 		return
 	}
 	hash := filesHash(m, files)
@@ -304,7 +305,10 @@ func (s *Service) mirrorFiles(ctx context.Context, m *Mirror) (map[string][]byte
 		all[id] = true
 	}
 	for _, u := range readers {
-		can := s.access.CanDocs(ctx, u, m.ProjectID, ids, permissions.DocsRead)
+		can, err := s.access.CanDocs(ctx, u, m.ProjectID, ids, permissions.DocsRead)
+		if err != nil {
+			return nil, err
+		}
 		for id := range all {
 			if !can[id] {
 				delete(all, id)

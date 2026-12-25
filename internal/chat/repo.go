@@ -14,7 +14,7 @@ import (
 type DocAccess interface {
 	Can(ctx context.Context, userID, docID string, action permissions.Action) (bool, error)
 	// CanDocs answers Can for each of docIDs at the cost of one check; an empty projectID reads where each doc lives.
-	CanDocs(ctx context.Context, userID, projectID string, docIDs []string, action permissions.Action) map[string]bool
+	CanDocs(ctx context.Context, userID, projectID string, docIDs []string, action permissions.Action) (map[string]bool, error)
 	// DocsWith is what a list filters docs by in SQL for action: a doc passes exactly when CanDocs would.
 	DocsWith(ctx context.Context, userID, projectID string, action permissions.Action) (permissions.DocReach, error)
 }

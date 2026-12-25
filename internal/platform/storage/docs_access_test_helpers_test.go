@@ -16,12 +16,12 @@ func (allowAll) Can(context.Context, string, string, permissions.Action) (bool, 
 	return true, nil
 }
 
-func (allowAll) CanDocs(_ context.Context, _, _ string, docIDs []string, _ permissions.Action) map[string]bool {
+func (allowAll) CanDocs(_ context.Context, _, _ string, docIDs []string, _ permissions.Action) (map[string]bool, error) {
 	out := make(map[string]bool, len(docIDs))
 	for _, id := range docIDs {
 		out[id] = true
 	}
-	return out
+	return out, nil
 }
 
 func (allowAll) RefuseDoc(context.Context, string, string, permissions.Action) error {

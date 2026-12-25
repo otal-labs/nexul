@@ -39,7 +39,8 @@ func (p ownershipPeople) Member(ctx context.Context, projectID, login string) (s
 	if err != nil {
 		return "", "", false, fmt.Errorf("read the login of %s: %w", userID, err)
 	}
-	return userID, own, p.access.CanInProject(ctx, userID, projectID, permissions.Member), nil
+	opens, err := mayOpen(ctx, p.access, userID, projectID)
+	return userID, own, opens, err
 }
 
 func (p ownershipPeople) Logins(ctx context.Context, userIDs []string) (map[string]string, error) {

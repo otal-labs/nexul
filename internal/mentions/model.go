@@ -158,6 +158,6 @@ type TicketTypeSource interface {
 type AccessChecker interface {
 	Can(ctx context.Context, userID, docID string, action permissions.Action) (bool, error)
 	// CanDocs answers Can for many docs at once, an empty projectID meaning each doc's own.
-	CanDocs(ctx context.Context, userID, projectID string, docIDs []string, action permissions.Action) map[string]bool
+	CanDocs(ctx context.Context, userID, projectID string, docIDs []string, action permissions.Action) (map[string]bool, error)
 	RequireProject(ctx context.Context, projectID string, action permissions.Action) error
 }
