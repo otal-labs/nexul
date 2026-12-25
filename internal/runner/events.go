@@ -349,7 +349,7 @@ func (r DeployRequestedEvent) Queued() QueuedJob {
 // stack's machine (Target) and is ready for every manager the env holds references to; an empty machine still fits any
 // deploy runner, and never a personal one.
 func (r DeployRequestedEvent) fits(c *runnerConn) bool {
-	return !c.personal && (r.Target == "" || r.Target == c.machine) && c.reads(r.SecretManagers)
+	return !c.personal && (r.Target == "" || r.Target == c.on()) && c.reads(r.SecretManagers)
 }
 
 // toFrame converts the request into an assign frame; env is real values from EnvLookup, never the redacted r.Env.

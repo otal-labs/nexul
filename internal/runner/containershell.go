@@ -268,7 +268,7 @@ func (h *Handler) ContainerRunner(machine string) string {
 	defer h.mu.Unlock()
 	best, bestRank := "", -1
 	for id, c := range h.conns {
-		if c.personal || c.machine != machine {
+		if c.personal || c.on() != machine {
 			continue
 		}
 		rank := 0

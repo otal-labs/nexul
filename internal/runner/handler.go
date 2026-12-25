@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -123,6 +124,8 @@ type Handler struct {
 	teardowns map[teardownKey]*heldTeardown
 	// deleting are the slugs whose stack's end is being handled.
 	deleting map[teardownKey]bool
+	// renames are the names machines had until a moment ago: an event written just before a rename is handled just after it.
+	renames map[string]rename
 	// ended holds when each deploy that ended in the last endedFor was reported, so none is reported twice.
 	ended map[string]time.Time
 	// cancelled holds the deploys a cancel reached before the handler had them, so their request never runs.
@@ -166,8 +169,9 @@ type Handler struct {
 type runnerConn struct {
 	id   string
 	name string
-	// machine is the name of the machine the runner was enrolled on; dispatch pools on it.
+	// machine is its machine's name as the connection opened; on() is what the machine is called now, which dispatch pools on.
 	machine   string
+	renamed   atomic.Pointer[string]
 	machineID string
 	// personal marks a person's computer runner (ADR 0146): dispatch and machine lookups never pick it, and its
 	// changes reach only its owner.
@@ -243,6 +247,7 @@ func NewHandler(cfg HandlerConfig) *Handler {
 		preparing:       map[string]bool{},
 		teardowns:       map[teardownKey]*heldTeardown{},
 		deleting:        map[teardownKey]bool{},
+		renames:         map[string]rename{},
 		discoverWaiters: make(map[string]chan Frame),
 		logSubs:         make(map[string]logSub),
 		shellSubs:       make(map[string]shellSub),
@@ -380,7 +385,7 @@ func (h *Handler) handleConn(ctx context.Context, c *runnerConn, info connectInf
 		return
 	}
 
-	h.log.Info("runner connected", "runner_id", c.id, "name", c.name, "version", info.version, "machine", c.machine)
+	h.log.Info("runner connected", "runner_id", c.id, "name", c.name, "version", info.version, "machine", c.on())
 	if err := h.registerRunner(ctx, c, info); err != nil {
 		h.log.Warn("runner repo register failed", "runner_id", c.id, "error", err)
 	}
@@ -411,6 +416,10 @@ func (h *Handler) join(ctx context.Context, c *runnerConn) bool {
 	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
 		h.log.Warn("runner record check failed", "runner_id", c.id, "error", err)
 	}
+	// Renamed since admit read it, before c was in joining; a rename from here on finds c there, and its name wins.
+	if name := h.machineName(ctx, c.machineID); name != "" {
+		c.renamed.CompareAndSwap(nil, &name)
+	}
 
 	h.mu.Lock()
 	removed := !h.joining[c] || errors.Is(err, apperrs.ErrNotFound)
@@ -419,6 +428,7 @@ func (h *Handler) join(ctx context.Context, c *runnerConn) bool {
 	stale := old != nil && old.order > c.order
 	if !removed && !stale {
 		h.conns[c.id] = c
+		delete(h.renames, c.on()) // a machine has that name again
 	}
 	h.mu.Unlock()
 
@@ -517,7 +527,7 @@ func rejectedEvents(c *runnerConn, managers []ManagerState) func(prev []ManagerS
 		var out []eventbus.OutboxEvent
 		for _, m := range secretref.NewlyRejected(prev, managers) {
 			out = append(out, eventbus.OutboxEvent{ID: ids.New(), Topic: secretref.TopicTokenRejected, Payload: secretref.TokenRejectedEvent{
-				Source: secretref.SourceRunner, Name: c.name, Machine: c.machine, Manager: m.Manager,
+				Source: secretref.SourceRunner, Name: c.name, Machine: c.on(), Manager: m.Manager,
 			}})
 		}
 		return out
@@ -575,6 +585,7 @@ func (h *Handler) queue(req DeployRequestedEvent) {
 	if h.queuedAt(req.ID) >= 0 || h.runningOn(req.ID) != nil || h.justEnded(req.ID) {
 		return
 	}
+	req.Target, req.BuildOn = h.nameNow(req.Target), h.nameNow(req.BuildOn)
 	h.pending = append(h.pending, req)
 }
 
@@ -773,14 +784,15 @@ func (h *Handler) dispatchOne(ctx context.Context, c *runnerConn, req DeployRequ
 		return
 	}
 	if req.BuildOn != "" && !takesBuildOn(c.version) {
-		h.sayWaiting(ctx, req, fmt.Sprintf("The runner on %s is too old to take an image %s built, so this build runs here.", c.machine, req.BuildOn))
+		h.sayWaiting(ctx, req, fmt.Sprintf("The runner on %s is too old to take an image %s built, so this build runs here.", c.on(), req.BuildOn))
 	}
 	frame, err := h.buildFrame(ctx, req, env, c.version)
 	if err != nil {
 		h.prepareFailed(ctx, req, err)
 		return
 	}
-	if err := h.dropReplaced(ctx, c.machine, req); err != nil {
+	frame.StackRoot = h.stackRootOf(ctx, c)
+	if err := h.dropReplaced(ctx, c.on(), req); err != nil {
 		h.prepareFailed(ctx, req, err)
 		return
 	}
@@ -842,6 +854,10 @@ func (h *Handler) claim(c *runnerConn, req DeployRequestedEvent) bool {
 		w := &h.pending[i]
 		w.failingFor, w.failedAt, w.failingSince, w.retryAt = 0, time.Time{}, time.Time{}, time.Time{}
 	}
+	// A frame made while its machine was renamed was made without the machine's stack root, so it is made again.
+	if i := h.queuedAt(req.ID); i >= 0 && (h.pending[i].Target != req.Target || h.pending[i].BuildOn != req.BuildOn) {
+		return false
+	}
 	if !h.free(c) || h.holds(c, req) || !h.unqueue(req.ID) {
 		return false
 	}
@@ -857,8 +873,9 @@ func (h *Handler) takeBack(c *runnerConn, req DeployRequestedEvent) bool {
 	if !c.wants(req.ID) {
 		return false
 	}
+	job := c.jobSnapshot()
 	if c.clearJob(req.ID) {
-		h.pending = append([]DeployRequestedEvent{req}, h.pending...)
+		h.pending = append([]DeployRequestedEvent{*job}, h.pending...)
 	}
 	return true
 }
@@ -890,7 +907,6 @@ func (h *Handler) buildFrame(ctx context.Context, req DeployRequestedEvent, env 
 			return Frame{}, err
 		}
 	}
-	frame.StackRoot = h.stackRootFor(ctx, req.Target)
 	return frame, nil
 }
 
@@ -943,6 +959,19 @@ func (h *Handler) stackRootFor(ctx context.Context, machine string) string {
 	return m.StackRoot
 }
 
+// stackRootOf is stackRootFor the machine c runs on, by its id: a name may be another machine's by now, or nobody's.
+func (h *Handler) stackRootOf(ctx context.Context, c *runnerConn) string {
+	if h.cfg.Machines == nil || c.machineID == "" {
+		return h.stackRootFor(ctx, c.on())
+	}
+	m, err := h.cfg.Machines.Get(ctx, c.machineID)
+	if err != nil {
+		h.log.Warn("stack root lookup failed", "machine_id", c.machineID, "error", err)
+		return ""
+	}
+	return m.StackRoot
+}
+
 // resolveEnv fetches real env values for dispatch; never logged, never republished.
 func (h *Handler) resolveEnv(ctx context.Context, req DeployRequestedEvent) (map[string]string, error) {
 	if h.cfg.Envs == nil {
@@ -975,9 +1004,71 @@ func (h *Handler) wakeIdle(machine string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, c := range h.conns {
-		if c.idle() && !c.personal && (machine == "" || c.machine == machine) {
+		if c.idle() && !c.personal && (machine == "" || c.on() == machine) {
 			h.wake(c)
 		}
+	}
+}
+
+// MachineRenamed carries a machine's new name to its connections and to all that waits or runs under the old one, then has
+// its runners look at the queue again. Its callers give the renames in the order they were stored.
+func (h *Handler) MachineRenamed(id, from, to string) {
+	h.mu.Lock()
+	delete(h.renames, to)
+	h.renames[from] = rename{to: to, at: h.cfg.Now()}
+	for key := range h.deleting {
+		if key.machine == from {
+			delete(h.deleting, key)
+			h.deleting[teardownKey{to, key.slug}] = true
+		}
+	}
+	for _, c := range slices.Concat(slices.Collect(maps.Values(h.conns)), slices.Collect(maps.Keys(h.joining))) {
+		if c.machineID == id {
+			c.renamed.Store(&to)
+		}
+		c.renameInJob(from, to)
+	}
+	for i := range h.pending {
+		h.pending[i].renameMachine(from, to)
+	}
+	for key, held := range h.teardowns {
+		if key.machine == from {
+			delete(h.teardowns, key)
+			h.teardowns[teardownKey{to, key.slug}] = held
+		}
+	}
+	h.mu.Unlock()
+	h.wakeIdle(to)
+}
+
+// rename is a machine's next name and when it took it.
+type rename struct {
+	to string
+	at time.Time
+}
+
+// renameLate is how long after a rename an event may still come with the old name. It is short, since another machine may be
+// given that name.
+const renameLate = time.Minute
+
+// nameNow is the name of the machine an event calls name. Callers hold h.mu.
+func (h *Handler) nameNow(name string) string {
+	for range h.renames {
+		r, ok := h.renames[name]
+		if !ok || h.cfg.Now().Sub(r.at) > renameLate {
+			break
+		}
+		name = r.to
+	}
+	return name
+}
+
+func (r *DeployRequestedEvent) renameMachine(from, to string) {
+	if r.Target == from {
+		r.Target = to
+	}
+	if r.BuildOn == from {
+		r.BuildOn = to
 	}
 }
 
@@ -1039,7 +1130,7 @@ func (h *Handler) nextFor(c *runnerConn, tried map[string]bool) (DeployRequested
 		return DeployRequestedEvent{}, false
 	}
 	i := slices.IndexFunc(h.pending, func(r DeployRequestedEvent) bool {
-		return !tried[r.ID] && !h.preparing[r.ID] && !h.cfg.Now().Before(r.retryAt) && (r.Target == "" || r.Target == c.machine) && !h.holds(c, r)
+		return !tried[r.ID] && !h.preparing[r.ID] && !h.cfg.Now().Before(r.retryAt) && (r.Target == "" || r.Target == c.on()) && !h.holds(c, r)
 	})
 	if i < 0 {
 		return DeployRequestedEvent{}, false
@@ -1239,7 +1330,7 @@ func (h *Handler) publishMetrics(ctx context.Context, c *runnerConn, f Frame) er
 		return nil
 	}
 	c.sampledMinute = minute
-	return h.bus.Publish(ctx, TopicMachineMetrics, MachineMetricsEvent{MachineID: c.machineID, Machine: c.machine, Sample: *f.Metrics, Stats: f.Stats})
+	return h.bus.Publish(ctx, TopicMachineMetrics, MachineMetricsEvent{MachineID: c.machineID, Machine: c.on(), Sample: *f.Metrics, Stats: f.Stats})
 }
 
 // publishRequestCounts hands a machine runner's proxy counts to the deploy domain, stamped with the machine its
@@ -1249,7 +1340,7 @@ func (h *Handler) publishRequestCounts(ctx context.Context, c *runnerConn, f Fra
 		h.log.Warn("request counts from a personal runner", "runner_id", c.id)
 		return nil
 	}
-	return h.bus.Publish(ctx, TopicRequestCounts, RequestCountsEvent{Machine: c.machine, Counts: f.Counts, Partial: f.Partial})
+	return h.bus.Publish(ctx, TopicRequestCounts, RequestCountsEvent{Machine: c.on(), Counts: f.Counts, Partial: f.Partial})
 }
 
 // publishSecretsChanged hands a machine runner's secret check to the deploy domain, stamped with the machine its
@@ -1259,7 +1350,7 @@ func (h *Handler) publishSecretsChanged(ctx context.Context, c *runnerConn, f Fr
 		h.log.Warn("secrets_changed from a personal runner", "runner_id", c.id)
 		return nil
 	}
-	return h.bus.Publish(ctx, TopicSecretsChanged, SecretsChangedReport{Machine: c.machine, Changes: f.SecretChanges})
+	return h.bus.Publish(ctx, TopicSecretsChanged, SecretsChangedReport{Machine: c.on(), Changes: f.SecretChanges})
 }
 
 // publishContainers hands a machine runner's Docker events to the deploy domain, which knows whose containers they are;
@@ -1270,10 +1361,10 @@ func (h *Handler) publishContainers(ctx context.Context, c *runnerConn, f Frame)
 		return nil
 	}
 	if f.Type == FrameContainerStates {
-		return h.bus.Publish(ctx, TopicContainerStates, ContainerStatesEvent{Machine: c.machine, States: f.States})
+		return h.bus.Publish(ctx, TopicContainerStates, ContainerStatesEvent{Machine: c.on(), States: f.States})
 	}
 	return h.bus.Publish(ctx, TopicContainerEvent, ContainerEvent{
-		Machine: c.machine, Container: f.Container, Project: f.Project, Service: f.Service, Action: f.Action, ExitCode: f.ExitCode, At: f.TS,
+		Machine: c.on(), Container: f.Container, Project: f.Project, Service: f.Service, Action: f.Action, ExitCode: f.ExitCode, At: f.TS,
 	})
 }
 
@@ -1283,7 +1374,7 @@ func (h *Handler) relayLogs(ctx context.Context, c *runnerConn, f Frame) {
 	if c.personal {
 		return
 	}
-	machine := c.machine
+	machine := c.on()
 	if machine == "" {
 		machine = c.machineID
 	}
@@ -1426,7 +1517,7 @@ func (h *Handler) touchMachine(ctx context.Context, c *runnerConn) {
 	if h.cfg.Machines == nil || c.machineID == "" {
 		return
 	}
-	if err := h.cfg.Machines.Touch(ctx, c.machineID, c.machine, time.Now().UTC()); err != nil {
+	if err := h.cfg.Machines.Touch(ctx, c.machineID, c.on(), time.Now().UTC()); err != nil {
 		h.log.Warn("machine touch failed", "runner_id", c.id, "machine_id", c.machineID, "error", err)
 	}
 }
@@ -1577,7 +1668,7 @@ func (h *Handler) MachineOnline(machine string) bool { return h.connOnMachine(ma
 // machineConnLocked is connOnMachine for a caller already holding h.mu.
 func (h *Handler) machineConnLocked(machine string) *runnerConn {
 	for _, c := range h.conns {
-		if !c.personal && c.machine == machine {
+		if !c.personal && c.on() == machine {
 			return c
 		}
 	}
@@ -1686,6 +1777,26 @@ func (c *runnerConn) jobSnapshot() *DeployRequestedEvent {
 	c.jobMu.Lock()
 	defer c.jobMu.Unlock()
 	return c.job
+}
+
+// on is what the runner's machine is called now.
+func (c *runnerConn) on() string {
+	if name := c.renamed.Load(); name != nil {
+		return *name
+	}
+	return c.machine
+}
+
+// renameInJob replaces the job rather than changing it, since a snapshot of it is read without the lock.
+func (c *runnerConn) renameInJob(from, to string) {
+	c.jobMu.Lock()
+	defer c.jobMu.Unlock()
+	if c.job == nil {
+		return
+	}
+	job := *c.job
+	job.renameMachine(from, to)
+	c.job = &job
 }
 
 // askCancel notes a cancel of job id on a runner that answers it, and reports whether it does.
