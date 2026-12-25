@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
+// The dialog's scroll lock cancels scrolling outside its box, where the popover's portal is; Radix has let the layers
+// opened from a dialog through since 1.9, so this fails if an upgrade takes that away.
 describe("Popover inside a dialog", () => {
   it("lets the mouse wheel scroll its list", async () => {
     const tree = (open: boolean) => (

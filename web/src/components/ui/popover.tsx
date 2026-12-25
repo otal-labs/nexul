@@ -63,9 +63,6 @@ function PopoverContent({
         data-slot="popover-content"
         align={align}
         sideOffset={sideOffset}
-        // An open dialog's scroll lock cancels wheel and touch scrolling outside its own box, which includes this portal.
-        onWheel={(e) => e.stopPropagation()}
-        onTouchMove={(e) => e.stopPropagation()}
         className={cn(
           "z-50 origin-(--radix-popover-content-transform-origin) w-72 float-surface glass-menu rounded-lg p-3 text-popover-foreground outline-hidden",
           className,
