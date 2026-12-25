@@ -252,6 +252,7 @@ func (s *Service) Book(ctx context.Context, slug, addr string, req BookingReques
 	if err != nil {
 		return nil, err
 	}
+	defer s.changingPages.Take(p.UserID)()
 	booked, err := s.repo.CountBookingsSince(ctx, p.UserID, now.Add(-24*time.Hour))
 	if err != nil {
 		return nil, err
@@ -274,8 +275,8 @@ func (s *Service) Book(ctx context.Context, slug, addr string, req BookingReques
 	return &BookingReceipt{ID: b.ID, Token: s.guard.manageToken(b.ID), StartsAt: m.StartsAt, EndsAt: m.EndsAt, Link: m.Link}, nil
 }
 
-// requireFree refuses a start that is not one of p's free slots now.
-// ponytail: checked before the write, so two visitors sending the same slot in the same instant can both get it.
+// requireFree refuses a start that is not one of p's free slots now; a caller holds the page's turn until it has saved, or two
+// visitors both get the slot.
 func (s *Service) requireFree(ctx context.Context, p *BookingPage, now, start time.Time, ignore string) error {
 	slots, err := s.freeSlots(ctx, p, now, ignore)
 	if err != nil {
@@ -359,6 +360,7 @@ func (s *Service) RescheduleBooking(ctx context.Context, id, token string, start
 		return nil, fmt.Errorf("%w: this booking page is off, so the call can't move; cancel it instead", apperrs.ErrConflict)
 	}
 	start = start.UTC()
+	defer s.changingPages.Take(p.UserID)()
 	if err := s.requireFree(ctx, p, now, start, m.ID); err != nil {
 		return nil, err
 	}
