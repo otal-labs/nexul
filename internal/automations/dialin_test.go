@@ -391,6 +391,59 @@ func TestDialinHandler_CrashMidRun_RedeliveredOnReconnect(t *testing.T) {
 }
 
 // A step stored before a crash comes back on the redelivered event and is never overwritten; a failed one runs again.
+// The event behind the crashed one is not the automation's, so nothing but the cursor would move for it. A call the
+// automation made holds up the closing connection, which leaves its delivery the time to go on.
+func TestDialinHandler_CrashMidRun_AnUnheardEventBehindIt_StillRedelivers(t *testing.T) {
+	db, store := newTestStore(t)
+	svc := automations.NewService(store.Automations, allowAllPerm{})
+	var dh *automations.DialinHandler
+	crashed, calling, release := make(chan struct{}), make(chan struct{}, 1), make(chan struct{})
+	var automationID string
+	now := func() time.Time {
+		select {
+		case <-crashed:
+		default:
+			return time.Now()
+		}
+		select {
+		case calling <- struct{}{}:
+			go dh.HeldTo(automationID)
+		default:
+			<-release
+		}
+		return time.Now()
+	}
+	dh = automations.NewDialinHandler(svc, automations.DialinConfig{
+		Repo: store.Automations, Cursors: store.AutomationCursors, EventLog: store.AutomationEventLog, Runs: store.AutomationRuns,
+		Logger: testutil.DiscardLogger(), PollInterval: 10 * time.Millisecond, Scope: payloadScope{}, Now: now,
+	})
+	srv := httptest.NewServer(dh)
+	t.Cleanup(srv.Close)
+	setup := &dialinSetup{db: db, svc: svc, dh: dh, srv: srv}
+	created, token, err := svc.Create(t.Context(), "owner", "ws-1", "x", []string{"tickets:read"})
+	require.NoError(t, err)
+	automationID = created.ID
+	_, err = svc.SetEnabled(t.Context(), "owner", created.ID, true)
+	require.NoError(t, err)
+	announce := automations.Frame{Subscriptions: []string{"ticket.created"}}
+	require.NoError(t, dialAnnounce(t, setup.wsURL(token), announce).CloseNow())
+	setup.seedEvent(t, "ev-1", "ticket.created", `{"ws":"ws-1"}`, time.Now().Add(time.Second))
+	setup.seedEvent(t, "ev-2", "ticket.created", `{"ws":"ws-other"}`, time.Now().Add(2*time.Second))
+
+	conn := dialAnnounce(t, setup.wsURL(token), announce)
+	var first automations.Frame
+	require.NoError(t, wsjson.Read(t.Context(), conn, &first))
+	require.Equal(t, "ev-1", first.EventID)
+	close(crashed)
+	require.NoError(t, conn.CloseNow())
+	lost := func() bool {
+		cursor, _, err := store.AutomationCursors.Get(t.Context(), created.ID)
+		return err == nil && cursor.ID == "ev-2"
+	}
+	assert.Never(t, lost, 300*time.Millisecond, 5*time.Millisecond, "the cursor moved past the crashed event")
+	close(release)
+}
+
 func TestDialinHandler_StepsSurviveCrash_HandedBackOnRedelivery(t *testing.T) {
 	setup := newDialinSetup(t)
 	ctx := context.Background()

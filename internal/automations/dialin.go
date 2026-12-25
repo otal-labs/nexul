@@ -143,7 +143,9 @@ type activeRun struct {
 	cursor     Cursor // the log position this event occupies
 	startedAt  time.Time
 	logs       string
-	done       chan struct{}
+	// settled is whether the run was reported, not cut off; written before done closes.
+	settled bool
+	done    chan struct{}
 }
 
 // Disconnect force-drops a live connection so a revoked token stops working immediately, even mid-connection.
@@ -462,7 +464,8 @@ func (h *DialinHandler) recordRun(ctx context.Context, automationID string, a *a
 		Logs:         redact.Tokens(appendCappedLog(a.logs, finalLog)),
 		CreatedAt:    now,
 	}
-	if outcome == RunOutcomeSuccess || outcome == RunOutcomeFailure {
+	a.settled = outcome == RunOutcomeSuccess || outcome == RunOutcomeFailure
+	if a.settled {
 		h.settleRun(ctx, run, a.cursor)
 	} else if err := h.cfg.Runs.Create(ctx, run); err != nil {
 		h.log.Warn("persist automation run failed", "automation_id", automationID, "run_id", a.id, "error", err)
@@ -747,7 +750,8 @@ func (h *DialinHandler) deliverOne(ctx context.Context, c *automationConn, ev Lo
 	defer timer.Stop()
 	select {
 	case <-done:
-		return true
+		// Going on past an event whose run was cut off would move the cursor over it, and lose it.
+		return a.settled
 	case <-ctx.Done():
 		return false
 	case <-timer.C:
