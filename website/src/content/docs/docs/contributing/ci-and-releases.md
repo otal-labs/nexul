@@ -45,8 +45,10 @@ A change to `scripts/ci.sh`, the `Makefile` or `ci.yml` itself runs every job.
 - **`web-test`** type-checks, lints, builds, and runs `knip`, which fails on a
   file, export or dependency nothing uses. Then it runs the tests with
   coverage and the flake gate. `client-core/` is linted, tested and counted
-  toward the coverage gate here. Uploads `web/coverage/lcov.info` as
-  `web-coverage`.
+  toward the coverage gate here. The workflow splits it: `web-static` runs all but
+  the tests, two `web-tests` jobs run half the test files each, and `web-test`
+  passes when all three do and the merged coverage holds. Uploads
+  `web/coverage/lcov.info` as `web-coverage`.
 - **`desktop-test`** type-checks, builds, and runs the tests with coverage.
   `ELECTRON_SKIP_BINARY_DOWNLOAD=1` keeps CI from downloading Electron, which
   the unit tests never launch.
