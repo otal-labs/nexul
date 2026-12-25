@@ -2,7 +2,7 @@ import { generateText } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
 import { generateHTML } from "@tiptap/html";
 
-import { liftImages } from "@/components/doc/blockImages";
+import { fitToEditor } from "@/components/doc/blockImages";
 import { upgradeChecklists } from "@/components/doc/legacyChecklist";
 import { buildEditorExtensions } from "@/components/doc/mention/editorExtensions";
 
@@ -35,9 +35,10 @@ function manager(): MarkdownManager {
 // Legacy markdown goes through the editor's own pipeline, so mention refs extract identically either way.
 export function parseBodyToJSON(body: string) {
   if (isStructuredBody(body)) {
-    return upgradeChecklists(JSON.parse(body));
+    const parsed = JSON.parse(body);
+    return fitToEditor(upgradeChecklists(Array.isArray(parsed) ? { type: "doc", content: parsed } : parsed));
   }
-  return liftImages(manager().parse(body));
+  return fitToEditor(manager().parse(body));
 }
 
 // Legacy markdown docs are parsed through the same pipeline the editor uses so the round-trip stays consistent.

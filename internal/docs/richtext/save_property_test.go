@@ -2,6 +2,7 @@ package richtext
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -122,4 +123,52 @@ func TestSoftLineBreak_KeepsTheWordsApart(t *testing.T) {
 			t.Fatalf("%q saved as %q, which joins the lines", md, got)
 		}
 	}
+}
+
+// TestMarkdownToDoc_WritesOnlyWhatTheEditorOpens reads random block markdown and holds the result to the editor's schema:
+// an empty text node opened the whole doc blank, and a live room deleted a list item that began with code or a heading.
+func TestMarkdownToDoc_WritesOnlyWhatTheEditorOpens(t *testing.T) {
+	line := rapid.SampledFrom([]string{"", "text", "```", "```go", "~~~", "    code", "# h", "#", "> q", ">", "- a", "-", "- ```", "- # h", "- > q", "- - a", "- ---", "1. a", "1. ```", "- [ ] a", "- [ ]", "- ![x](/y)", "![x](/y)", "  more", "  ```", "|a|b|", "|-|-|", "||", "---", "``", "[](/z)", "**"})
+	rapid.Check(t, func(t *rapid.T) {
+		md := strings.Join(rapid.SliceOfN(line, 1, 8).Draw(t, "lines"), "\n")
+		doc, err := MarkdownToDoc(md)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if refused := editorRefuses(Node{Type: "doc", Content: doc.Content}); refused != "" {
+			t.Fatalf("%q reads as %s", md, refused)
+		}
+	})
+	for _, md := range []string{"before\n\n```\n```\n\nafter", "- ```\n  make\n  ```", "1. # h", "- ![x](/y)", ">"} {
+		doc, err := MarkdownToDoc(md)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if refused := editorRefuses(Node{Type: "doc", Content: doc.Content}); refused != "" {
+			t.Errorf("%q reads as %s", md, refused)
+		}
+	}
+}
+
+// openers are the containers the web editor's schema gives a first child, and which one it must be when it is held to one.
+var openers = map[string]string{"listItem": "paragraph", "taskItem": "paragraph", "blockquote": "", "table": "", "tableCell": "", "tableHeader": ""}
+
+// editorRefuses names the first node the web editor's schema has no place for.
+func editorRefuses(n Node) string {
+	if n.Type == "text" && n.Text == "" {
+		return "an empty text node"
+	}
+	if first, needs := openers[n.Type]; needs && (len(n.Content) == 0 || first != "" && n.Content[0].Type != first) {
+		return "a " + n.Type + " that does not open with a " + first
+	}
+	holdsInline := slices.Contains([]string{"paragraph", "heading", "codeBlock"}, n.Type)
+	for _, c := range n.Content {
+		if slices.Contains([]string{"text", "hardBreak", "mention"}, c.Type) != holdsInline {
+			return "a " + c.Type + " inside a " + n.Type
+		}
+		if refused := editorRefuses(c); refused != "" {
+			return refused
+		}
+	}
+	return ""
 }
