@@ -296,6 +296,28 @@ func TestRecordRound_NumbersRoundsAndKeepsTheFollowUps(t *testing.T) {
 	assert.Len(t, repo.eventsFor(TopicAnswerSaved), 5)
 }
 
+// The run has the answers by now, so one question it asked badly must not cost the person the others.
+func TestRecordRound_KeepsEveryAnswerWhateverWasAsked(t *testing.T) {
+	s := newTestService(newFakeRepo())
+	long := strings.Repeat("長", maxQuestionChars+1)
+	round, err := s.RecordRound(testCtx(), "project-1", "user-1", []InterviewAnswer{
+		{Question: "Which one?", Why: "For sign-in.", Text: "a"}, {Question: "Which one?", Why: "For mail.", Text: "b"},
+		{Question: " Which one? ", Text: "c"}, {Question: long, Text: strings.Repeat("x", MaxInterviewChars+1)},
+	})
+	require.NoError(t, err)
+	require.Equal(t, 1, round)
+	got, err := s.ListAnswers(testCtx(), "project-1")
+	require.NoError(t, err)
+	asked := map[string]string{}
+	for _, a := range got {
+		asked[a.Question] = a.Text
+	}
+	require.Len(t, asked, 4)
+	assert.Equal(t, "a", asked["Which one?"])
+	assert.Equal(t, "b", asked["Which one? For mail."])
+	assert.Equal(t, "c", asked["Which one? (2)"])
+}
+
 func TestRecordRound_Errors(t *testing.T) {
 	repoErr := errors.New("disk full")
 	tests := []struct {
@@ -309,7 +331,6 @@ func TestRecordRound_Errors(t *testing.T) {
 		{"no follow-ups", "project-1", nil, nil, apperrs.ErrInvalid},
 		{"unknown project", "project-9", []InterviewAnswer{{Question: "Q", Text: "a"}}, nil, apperrs.ErrNotFound},
 		{"empty question", "project-1", []InterviewAnswer{{Question: " ", Text: "a"}}, nil, apperrs.ErrInvalid},
-		{"asked twice", "project-1", []InterviewAnswer{{Question: "Q", Text: "a"}, {Question: " Q ", Text: "b"}}, nil, apperrs.ErrInvalid},
 		{"repo failure", "project-1", []InterviewAnswer{{Question: "Q", Text: "a"}}, repoErr, repoErr},
 	}
 	for _, tt := range tests {

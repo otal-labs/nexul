@@ -96,7 +96,8 @@ func (s *Service) ClearAnswer(ctx context.Context, projectID string, round int, 
 	return nil
 }
 
-// RecordRound stores the follow-ups a run asked and their answers as the project's next round, in one transaction.
+// RecordRound stores the follow-ups a run asked and their answers as the project's next round, in one transaction. One that
+// is too long or asked twice is made to fit: the answers were given already, and refusing it would lose them all.
 // No permission check: the play runner calls it on the server's behalf once the answer has reached the run.
 func (s *Service) RecordRound(ctx context.Context, projectID, answeredBy string, followUps []InterviewAnswer) (int, error) {
 	projectID = strings.TrimSpace(projectID)
@@ -120,12 +121,10 @@ func (s *Service) RecordRound(ctx context.Context, projectID, answeredBy string,
 	evts := make([]eventbus.OutboxEvent, 0, len(followUps))
 	for _, f := range followUps {
 		f.ProjectID, f.Round = projectID, round
+		fitFollowUp(&f, seen)
 		f.Skipped = f.Skipped || (len(f.Selected) == 0 && strings.TrimSpace(f.Text) == "")
 		if err := normalizeAnswer(&f); err != nil {
 			return 0, err
-		}
-		if seen[f.Question] {
-			return 0, fmt.Errorf("%w: the follow-up %q is asked twice in one round", apperrs.ErrInvalid, f.Question)
 		}
 		seen[f.Question] = true
 		f.ID, f.WorkspaceID, f.AnsweredBy, f.AnsweredAt = ids.New(), workspaceID, answeredBy, now
@@ -136,6 +135,28 @@ func (s *Service) RecordRound(ctx context.Context, projectID, answeredBy string,
 		return 0, fmt.Errorf("record interview round %d for project %s: %w", round, projectID, err)
 	}
 	return round, nil
+}
+
+// fitFollowUp cuts what is too long and tells a question from one of the same words in seen, by its why where it has one.
+func fitFollowUp(f *InterviewAnswer, seen map[string]bool) {
+	f.Question, f.Text = cut(f.Question, maxQuestionChars), cut(f.Text, MaxInterviewChars)
+	f.Selected = f.Selected[:min(len(f.Selected), maxSelected)]
+	if seen[f.Question] && f.Why != "" {
+		f.Question, f.Why = cut(f.Question+" "+f.Why, maxQuestionChars), ""
+	}
+	asked := f.Question
+	for n := 2; seen[f.Question]; n++ {
+		f.Question = fmt.Sprintf("%s (%d)", cut(asked, maxQuestionChars-10), n)
+	}
+}
+
+// cut is text trimmed to at most n characters, the last an ellipsis when it was longer.
+func cut(text string, n int) string {
+	text = strings.TrimSpace(text)
+	if utf8.RuneCountInString(text) <= n {
+		return text
+	}
+	return strings.TrimSpace(string([]rune(text)[:n-1])) + "…"
 }
 
 // normalizeAnswer trims and checks an answer as given; a skip carries no picks and no text.
