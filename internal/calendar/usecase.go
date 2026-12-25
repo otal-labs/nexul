@@ -63,7 +63,7 @@ type Config struct {
 // Service is the calendar use-case layer; every change goes out through the outbox.
 type Service struct {
 	repo Repo
-	// changingPages has a person's booking page changed one change after the other.
+	// changingPages has a person's booking page changed, and booked, one after the other.
 	changingPages turns.Turns
 	gate          Gate
 	channels      Channels

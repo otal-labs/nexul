@@ -3,8 +3,10 @@ package calendar
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -272,6 +274,63 @@ func TestBook_RateLimits(t *testing.T) {
 	err = book(bookingsPerDay, "192.0.2.1")
 	require.ErrorIs(t, err, apperrs.ErrRateLimited, "a page takes twenty a day whatever the address")
 	assert.Contains(t, err.Error(), "no more bookings today")
+}
+
+// yieldingRepo lets the other visitors go on between a read of the busy times and the write made of it.
+type yieldingRepo struct{ *fakeRepo }
+
+func (y yieldingRepo) Busy(ctx context.Context, userID string, r RangeFilter) ([]*Meeting, error) {
+	ms, err := y.fakeRepo.Busy(ctx, userID, r)
+	runtime.Gosched()
+	return ms, err
+}
+
+func TestBook_VisitorsAtOnce_OneGetsTheSlot(t *testing.T) {
+	const visitors = 6
+	for range 3 {
+		h := newHarness()
+		openAlicePage(t, h)
+		h.svc.repo = yieldingRepo{h.repo}
+		// oneWins has every visitor save at once: one is told it is theirs, the others that it is no longer free.
+		oneWins := func(save func(i int) error) {
+			errs := make([]error, visitors)
+			var wg sync.WaitGroup
+			for i := range visitors {
+				wg.Go(func() { errs[i] = save(i) })
+			}
+			wg.Wait()
+			won := 0
+			for _, err := range errs {
+				if err == nil {
+					won++
+					continue
+				}
+				assert.ErrorIs(t, err, apperrs.ErrConflict)
+			}
+			require.Equal(t, 1, won, "visitors told the slot is theirs")
+		}
+
+		reqs := make([]BookingRequest, visitors)
+		for i := range reqs {
+			reqs[i] = visitor(t, h, "2026-11-02T09:00:00Z")
+		}
+		oneWins(func(i int) error {
+			_, err := h.svc.Book(t.Context(), "alice", "198.51.100."+strconv.Itoa(i), reqs[i])
+			return err
+		})
+
+		var held []*BookingReceipt
+		for i := range visitors {
+			start := at("2026-11-09T09:00:00Z").Add(time.Duration(i) * 30 * time.Minute)
+			b, err := h.svc.Book(t.Context(), "alice", "203.0.113."+strconv.Itoa(i), visitor(t, h, start.Format(time.RFC3339)))
+			require.NoError(t, err)
+			held = append(held, b)
+		}
+		oneWins(func(i int) error {
+			_, err := h.svc.RescheduleBooking(t.Context(), held[i].ID, held[i].Token, at("2026-11-02T10:00:00Z"))
+			return err
+		})
+	}
 }
 
 func TestBook_MakesTheMembersMeeting(t *testing.T) {
