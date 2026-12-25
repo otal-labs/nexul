@@ -49,14 +49,26 @@ func TestIntegration_ARefusedBookingMailNamesNobody(t *testing.T) {
 	ctx := logging.CtxWithLogger(t.Context(), slog.New(slog.NewTextHandler(&logged, nil)))
 	created := eventbus.Event{ID: "evt-booked", Topic: calendar.TopicMeetingCreated, Payload: payload}
 
-	sink.Answer("sam.visitor@example.com", "550 5.1.1 <sam.visitor@example.com>: sam.visitor unknown")
+	sink.Answer("sam.visitor@example.com", "451 4.7.1 <sam.visitor@example.com>: greylisted")
 	err = s.HandleBookingMail(ctx, created)
 	require.ErrorIs(t, err, apperrs.ErrRetryable)
 	assert.NotContains(t, err.Error(), "sam.visitor")
 
-	sink.Answer("sam.visitor@example.com", "")
+	for _, final := range []string{"550 5.1.1 <sam.visitor@example.com>: sam.visitor unknown", mailtest.HangUp} {
+		sink.Answer("sam.visitor@example.com", final)
+		require.NoError(t, s.HandleBookingMail(ctx, created), "refused for good, or taken with no answer, it is not sent again")
+	}
+	assert.Len(t, sink.Mails(), 1, "the one it took")
+	require.NoError(t, s.HandleBookingMemberMail(ctx, created))
+	assert.Len(t, sink.Mails(), 2, "the member hears of it all the same")
+
+	sink.Answer(own, "451 4.7.1 <"+own+">: greylisted")
+	err = s.HandleBookingMemberMail(ctx, created)
+	require.ErrorIs(t, err, apperrs.ErrRetryable)
+	assert.NotContains(t, err.Error(), "alice.private")
 	sink.Answer(own, "550 5.1.1 <"+own+">: unknown")
-	require.NoError(t, s.HandleBookingMail(ctx, created))
+	require.NoError(t, s.HandleBookingMemberMail(ctx, created))
 	assert.Contains(t, logged.String(), "booking email to its member failed")
 	assert.NotContains(t, logged.String(), "alice.private")
+	assert.NotContains(t, logged.String(), "sam.visitor")
 }

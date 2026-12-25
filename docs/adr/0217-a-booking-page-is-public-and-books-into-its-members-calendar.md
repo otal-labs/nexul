@@ -20,10 +20,10 @@ ordinary meeting on their calendar.
 - **The visitor's link.** Cancel and reschedule work from `/book/<slug>/manage/<id>#<token>`. The token is an HMAC of
   the booking id under a key derived from the auth secret, so nothing secret is stored; it travels after the `#` and in
   POST bodies, never in a path a log records.
-- **Email.** A new manual connector, Email, holds an SMTP server, checked by signing in before it is saved. A subscriber
-  to the meeting events emails the visitor and the member a text message with an iCalendar invite (METHOD REQUEST or
-  CANCEL, the booking id as its UID). Without the connector a booking still stands, nothing is sent, and the page says so
-  to the member and never promises the visitor an email.
+- **Email.** A new manual connector, Email, holds an SMTP server, checked by signing in before it is saved. Two subscribers
+  to the meeting events email the visitor and the member, each once whatever becomes of the other's mail, a text message
+  with an iCalendar invite (METHOD REQUEST or CANCEL, the booking id as its UID). Without the connector a booking still
+  stands, nothing is sent, and the page says so to the member and never promises the visitor an email.
 - **Abuse.** The form carries a hidden field a script fills, and a proof-of-work challenge: the page hands out a signed
   token, the browser finds a nonce whose SHA-256 with it starts with 16 zero bits, and the server accepts each token
   once within the hour. One address books 5 times an hour, and one page takes 20 bookings a day from anyone, which still

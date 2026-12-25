@@ -92,6 +92,9 @@ func (b bookingMailer) Send(ctx context.Context, m calendar.Mail) error {
 	if errors.Is(err, mail.ErrOff) {
 		return calendar.ErrMailOff
 	}
+	if undelivered := (*mail.Undelivered)(nil); errors.As(err, &undelivered) && undelivered.Final {
+		return fmt.Errorf("%w: %w", calendar.ErrMailFinal, errBookingMail)
+	}
 	if err != nil {
 		return errBookingMail
 	}

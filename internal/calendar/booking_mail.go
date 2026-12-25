@@ -18,6 +18,9 @@ import (
 // ErrMailOff is a Mailer's answer when the instance has no email connector, so nothing can be sent.
 var ErrMailOff = errors.New("email is not set up")
 
+// ErrMailFinal is a Mailer's answer for a mail to not send again: it was refused for good, or taken with no answer.
+var ErrMailFinal = errors.New("the mail is not sent again")
+
 // Mail is one email with a calendar invite attached; Method is the invite's iTIP method, REQUEST or CANCEL.
 type Mail struct {
 	To      string
@@ -37,62 +40,83 @@ type Mailer interface {
 // MailReady says booked calls' invites can go out, so a booking page can warn when they can't.
 func (s *Service) MailReady(ctx context.Context) bool { return s.mailer.Ready(ctx) }
 
-// HandleBookingMail emails a booked call's visitor, and its member unless they made the change, whenever the call's
-// meeting is created, changed, cancelled or restored; a meeting no booking made sends nothing.
+// HandleBookingMail emails a booked call's visitor whenever the call's meeting is created, changed, cancelled or restored;
+// a meeting no booking made sends nothing.
 func (s *Service) HandleBookingMail(ctx context.Context, ev eventbus.Event) error {
-	var e MeetingEvent
-	if err := json.Unmarshal(ev.Payload, &e); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
-	}
-	b, err := s.repo.BookingOfMeeting(ctx, e.Meeting.ID)
-	if errors.Is(err, apperrs.ErrNotFound) {
-		return nil
-	}
-	if err != nil {
+	in, err := s.bookingMail(ctx, ev)
+	if err != nil || in == nil {
 		return err
 	}
-	m, err := s.repo.Get(ctx, b.MeetingID)
-	if err != nil {
+	return s.sendBookingMail(ctx, in.b.ID, "its visitor", visitorMail(*in))
+}
+
+// HandleBookingMemberMail emails the same to the member booked, unless they made the change. It is a consumer of its own:
+// a mail to one that is refused, or tried again, neither holds up nor repeats the other's.
+func (s *Service) HandleBookingMemberMail(ctx context.Context, ev eventbus.Event) error {
+	in, err := s.bookingMail(ctx, ev)
+	if err != nil || in == nil || in.p.Email == "" || in.actorID == in.b.UserID {
 		return err
 	}
-	p, err := s.repo.BookingPage(ctx, b.UserID)
-	if err != nil {
-		return err
-	}
-	person, err := s.people.Person(ctx, b.UserID)
-	if err != nil {
-		return fmt.Errorf("read person %s: %w", b.UserID, err)
-	}
-	page, err := s.BookingURL(ctx, p.Slug)
-	if err != nil {
-		return err
-	}
-	in := mailInput{topic: ev.Topic, b: b, m: m, p: p, member: person, manage: page + "/manage/" + b.ID + "#" + s.guard.manageToken(b.ID), now: s.now().UTC()}
-	err = s.mailer.Send(ctx, visitorMail(in))
+	return s.sendBookingMail(ctx, in.b.ID, "its member", memberMail(*in))
+}
+
+func (s *Service) sendBookingMail(ctx context.Context, bookingID, whom string, m Mail) error {
+	err := s.mailer.Send(ctx, m)
 	if errors.Is(err, ErrMailOff) {
-		logging.FromCtx(ctx).Info("booking email not sent: the instance has no email connector", "booking_id", b.ID)
+		logging.FromCtx(ctx).Info("booking email not sent: the instance has no email connector", "booking_id", bookingID)
+		return nil
+	}
+	if errors.Is(err, ErrMailFinal) {
+		logging.FromCtx(ctx).Warn("booking email to "+whom+" failed", "booking_id", bookingID, "err", err)
 		return nil
 	}
 	if err != nil {
-		return apperrs.Retryable(fmt.Errorf("email booking %s to its visitor: %w", b.ID, err))
-	}
-	if p.Email == "" || e.ActorID == b.UserID {
-		return nil
-	}
-	if err := s.mailer.Send(ctx, memberMail(in)); err != nil {
-		logging.FromCtx(ctx).Warn("booking email to its member failed", "booking_id", b.ID, "err", err)
+		return apperrs.Retryable(fmt.Errorf("email booking %s to %s: %w", bookingID, whom, err))
 	}
 	return nil
 }
 
+// bookingMail reads what a mail about the event's meeting says, nil when no booking made it.
+func (s *Service) bookingMail(ctx context.Context, ev eventbus.Event) (*mailInput, error) {
+	var e MeetingEvent
+	if err := json.Unmarshal(ev.Payload, &e); err != nil {
+		return nil, apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
+	}
+	b, err := s.repo.BookingOfMeeting(ctx, e.Meeting.ID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	m, err := s.repo.Get(ctx, b.MeetingID)
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.repo.BookingPage(ctx, b.UserID)
+	if err != nil {
+		return nil, err
+	}
+	person, err := s.people.Person(ctx, b.UserID)
+	if err != nil {
+		return nil, fmt.Errorf("read person %s: %w", b.UserID, err)
+	}
+	page, err := s.BookingURL(ctx, p.Slug)
+	if err != nil {
+		return nil, err
+	}
+	return &mailInput{topic: ev.Topic, actorID: e.ActorID, b: b, m: m, p: p, member: person, manage: page + "/manage/" + b.ID + "#" + s.guard.manageToken(b.ID), now: s.now().UTC()}, nil
+}
+
 type mailInput struct {
-	topic  string
-	b      *Booking
-	m      *Meeting
-	p      *BookingPage
-	member Person
-	manage string
-	now    time.Time
+	topic   string
+	actorID string
+	b       *Booking
+	m       *Meeting
+	p       *BookingPage
+	member  Person
+	manage  string
+	now     time.Time
 }
 
 func (in mailInput) method() string {

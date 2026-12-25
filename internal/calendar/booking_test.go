@@ -492,12 +492,19 @@ func asBusEvent(t *testing.T, ev eventbus.OutboxEvent) eventbus.Event {
 	return eventbus.Event{ID: ev.ID, Topic: ev.Topic, Payload: payload}
 }
 
+// mailBoth runs the event through both consumers that mail about it: the visitor's, then the member's.
+func mailBoth(t *testing.T, h *harness, ev eventbus.Event) {
+	t.Helper()
+	require.NoError(t, h.svc.HandleBookingMail(t.Context(), ev))
+	require.NoError(t, h.svc.HandleBookingMemberMail(t.Context(), ev))
+}
+
 func TestHandleBookingMail(t *testing.T) {
 	t.Run("a booking emails the visitor and the member, each with an invite", func(t *testing.T) {
 		h := newHarness()
 		openAlicePage(t, h)
 		receipt, ev := bookAndEvent(t, h)
-		require.NoError(t, h.svc.HandleBookingMail(t.Context(), ev))
+		mailBoth(t, h, ev)
 		require.Len(t, h.mailer.sent, 2)
 		toVisitor, toMember := h.mailer.sent[0], h.mailer.sent[1]
 		assert.Equal(t, "bob@example.com", toVisitor.To)
@@ -527,7 +534,7 @@ func TestHandleBookingMail(t *testing.T) {
 		receipt, _ := bookAndEvent(t, h)
 		_, err := h.svc.CancelBooking(t.Context(), receipt.ID, receipt.Token)
 		require.NoError(t, err)
-		require.NoError(t, h.svc.HandleBookingMail(t.Context(), asBusEvent(t, h.repo.lastEvent(t))))
+		mailBoth(t, h, asBusEvent(t, h.repo.lastEvent(t)))
 		require.Len(t, h.mailer.sent, 2)
 		assert.Equal(t, "CANCEL", h.mailer.sent[0].Method)
 		assert.Contains(t, string(h.mailer.sent[0].Invite), "STATUS:CANCELLED")
@@ -540,7 +547,7 @@ func TestHandleBookingMail(t *testing.T) {
 		receipt, _ := bookAndEvent(t, h)
 		_, err := h.svc.Update(as(t, "alice"), h.repo.bookings[receipt.ID].MeetingID, Change{Details: Details{StartsAt: ptr(at("2026-11-02T11:00:00Z")), EndsAt: ptr(at("2026-11-02T11:30:00Z"))}})
 		require.NoError(t, err)
-		require.NoError(t, h.svc.HandleBookingMail(t.Context(), asBusEvent(t, h.repo.lastEvent(t))))
+		mailBoth(t, h, asBusEvent(t, h.repo.lastEvent(t)))
 		require.Len(t, h.mailer.sent, 1)
 		assert.Equal(t, "Your call with Alice Smith has changed", h.mailer.sent[0].Subject)
 	})
@@ -548,7 +555,7 @@ func TestHandleBookingMail(t *testing.T) {
 		h := newHarness()
 		_, err := h.svc.Create(as(t, "alice"), "ws-1", standup())
 		require.NoError(t, err)
-		require.NoError(t, h.svc.HandleBookingMail(t.Context(), asBusEvent(t, h.repo.lastEvent(t))))
+		mailBoth(t, h, asBusEvent(t, h.repo.lastEvent(t)))
 		assert.Empty(t, h.mailer.sent)
 	})
 	t.Run("without an email connector the booking still stands and nothing retries", func(t *testing.T) {
@@ -556,7 +563,7 @@ func TestHandleBookingMail(t *testing.T) {
 		openAlicePage(t, h)
 		_, ev := bookAndEvent(t, h)
 		h.mailer.err = ErrMailOff
-		require.NoError(t, h.svc.HandleBookingMail(t.Context(), ev))
+		mailBoth(t, h, ev)
 	})
 	t.Run("a failed send to the visitor retries", func(t *testing.T) {
 		h := newHarness()
