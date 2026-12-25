@@ -83,6 +83,9 @@ func (r *InvitationsRepo) GetByTokenHash(ctx context.Context, tokenHash string, 
 			return nil
 		}
 		if err := validateInvitationPackage(ctx, q, candidate, candidate.InvitedBy); err != nil {
+			if !refusedPackage(err) {
+				return err
+			}
 			if endErr := endInvitation(ctx, q, tx, candidate.ID, "creator authority or grant invalid", now); endErr != nil {
 				return endErr
 			}
@@ -161,7 +164,10 @@ func (r *InvitationsRepo) List(ctx context.Context, actorID string, now time.Tim
 				}
 				return err
 			}
-			if validateInvitationPackage(ctx, q, invitation, invitation.InvitedBy) != nil {
+			if err := validateInvitationPackage(ctx, q, invitation, invitation.InvitedBy); err != nil {
+				if !refusedPackage(err) {
+					return err
+				}
 				if err := endInvitation(ctx, q, tx, invitation.ID, "creator authority or grant invalid", now); err != nil {
 					return err
 				}
@@ -285,7 +291,11 @@ func revokeInvitationRow(ctx context.Context, q *sqlcgen.Queries, tx *sql.Tx, ro
 		}
 		return err
 	}
-	if err := validateInvitationPackage(ctx, q, invitation, invitation.InvitedBy); err != nil {
+	err = validateInvitationPackage(ctx, q, invitation, invitation.InvitedBy)
+	if err != nil && !refusedPackage(err) {
+		return err
+	}
+	if err != nil {
 		return endInvitation(ctx, q, tx, row.ID, "creator authority or grant invalid", now)
 	}
 	if _, err := q.EndInvitation(ctx, sqlcgen.EndInvitationParams{Now: now.Unix(), ID: row.ID}); err != nil {
@@ -327,6 +337,9 @@ func (r *InvitationsRepo) Redeem(ctx context.Context, acceptanceHash string, ide
 		}
 		if handoff.CompletedAt.Valid {
 			user, err := q.GetUserByIdentity(ctx, sqlcgen.GetUserByIdentityParams{Provider: identity.Provider, ProviderUserID: identity.ProviderUserID})
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("get the account the invitation made: %w", err)
+			}
 			if err != nil || user.AccountStatus != "active" || !handoff.AdmittedUserID.Valid || handoff.AdmittedUserID.String != user.ID {
 				return invalidInvitation()
 			}
@@ -348,6 +361,9 @@ func (r *InvitationsRepo) Redeem(ctx context.Context, acceptanceHash string, ide
 		}
 		invitation, err := readInvitation(ctx, q, invitationRow)
 		if err != nil {
+			if !errors.Is(err, apperrs.ErrInvalid) {
+				return err
+			}
 			if endErr := endInvitation(ctx, q, tx, handoff.InvitationID, "invalid grant", now); endErr != nil {
 				return endErr
 			}
@@ -355,6 +371,9 @@ func (r *InvitationsRepo) Redeem(ctx context.Context, acceptanceHash string, ide
 			return nil
 		}
 		if err := validateInvitationPackage(ctx, q, invitation, invitation.InvitedBy); err != nil {
+			if !refusedPackage(err) {
+				return err
+			}
 			if endErr := endInvitation(ctx, q, tx, invitation.ID, "creator authority or grant invalid", now); endErr != nil {
 				return endErr
 			}
@@ -439,6 +458,12 @@ func insertInvitationUser(ctx context.Context, q *sqlcgen.Queries, identity tena
 	return nil
 }
 
+// refusedPackage is validateInvitationPackage's no, which ends the link for good. Any other error is a read that failed, and
+// ends nothing.
+func refusedPackage(err error) bool {
+	return errors.Is(err, apperrs.ErrInvalid) || errors.Is(err, apperrs.ErrForbidden)
+}
+
 func validateInvitationPackage(ctx context.Context, q *sqlcgen.Queries, invitation *tenancy.Invitation, actorID string) error {
 	if len(invitation.Grants) == 0 {
 		return fmt.Errorf("%w: invitation has no grants", apperrs.ErrInvalid)
@@ -484,14 +509,21 @@ func validateInvitationPackage(ctx context.Context, q *sqlcgen.Queries, invitati
 
 // invitationGrantActions checks one workspace's part of a package and returns every action its roles hand out.
 func invitationGrantActions(ctx context.Context, q *sqlcgen.Queries, grant *tenancy.InvitationGrant) (permissions.Set, error) {
-	if _, err := q.GetWorkspaceForInvitationGrant(ctx, grant.WorkspaceID); err != nil {
+	_, err := q.GetWorkspaceForInvitationGrant(ctx, grant.WorkspaceID)
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("%w: workspace is unavailable", apperrs.ErrInvalid)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the invited workspace: %w", err)
 	}
 	var actions permissions.Set
 	for _, roleID := range grant.Held() {
 		role, err := q.GetRoleForInvitationGrant(ctx, sqlcgen.GetRoleForInvitationGrantParams{ID: roleID, WorkspaceID: grant.WorkspaceID})
-		if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("%w: role is unavailable", apperrs.ErrInvalid)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read an invited role: %w", err)
 		}
 		if role.IsOwnerRole != 0 {
 			return nil, fmt.Errorf("%w: Owner cannot be granted by invitation", apperrs.ErrInvalid)
