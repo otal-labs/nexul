@@ -94,7 +94,7 @@ An integration's or an automation's token does what its permissions name and not
 
 What such a token can't do, whatever it was given:
 
-- hand out more than it holds: a role, an invitation or a rule it makes gives only permissions it has, and it pushes code only to automations holding no more scopes than it does, and moves only those to another host;
+- hand out more than it holds: a role, an invitation or a rule it makes gives only permissions it has, and it pushes code only to automations holding no more scopes than it does, and changes the settings of only those and moves only those to another host;
 - act as you where you need no permission: reach or share your computers, change your booking page or your saved views, or do what only an Owner does;
 - manage accounts, enroll a machine, upgrade the instance, delete one of its settings, or touch mail settings, exports, git hosts, notification destinations or the outside MCP servers of plays;
 - reach the MCP server.

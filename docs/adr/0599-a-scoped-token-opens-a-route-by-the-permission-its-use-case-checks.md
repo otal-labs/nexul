@@ -33,8 +33,8 @@ Decision: a scoped token does what its scopes name, as a role holding the same p
   it says what that is. Which projects and machines an Owner's token reaches is still every one: a scope says what a token
   may do, not where.
 - **It gives nothing it lacks**: not in a role, a rule or an invitation, nor as code. Pushing, merging and dry running an
-  automation's code, and moving it to another host, runs it on that automation's token, so the caller holds every scope of
-  it.
+  automation's code, and moving it to another host, runs it on that automation's token, and changing its settings steers
+  what that token does, so the caller holds every scope of it.
 - **Events follow the scopes too.** An automation is sent an event when its scopes hold the permission the event takes, by
   the table integrations are held to (ADR 0585), and then only of what its creator may read. Where the subject is something
   people wrote (a ticket, a doc or its thread, a memory, a message, source, a container's lines), its scopes hold the read
@@ -67,7 +67,7 @@ way round, a stored `roles:write` that opened nothing would start making roles. 
 - The mark is no permission, so nobody can ask for it. Saving an integration's permissions drops it. An automation's scopes
   can't be changed, so an old one keeps the mark for life. A shipped default's come from the code and never carry it.
 - A token with the mark mints only tokens with the mark, and can neither take a newer automation's token, push code to
-  one nor move it, which would open more. With those of its own time and the shipped defaults it does as before.
+  one, change its settings nor move it, which would open more. With those of its own time and the shipped defaults it does as before.
 - It hears what its creator may read, as before.
 - A route added later is judged for a marked token by its address, as every new route was.
 - A rollback puts back the database from before the migration, as it does after any: the release before refuses to start on

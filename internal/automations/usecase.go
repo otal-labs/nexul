@@ -399,6 +399,9 @@ func (s *Service) UpdateConfigValues(ctx context.Context, actorID, id string, va
 	if err != nil {
 		return nil, err
 	}
+	if err := refuseRunAs(ctx, a); err != nil {
+		return nil, err
+	}
 	a.ConfigValues = values
 	a.UpdatedAt = s.now().UTC()
 	if err := s.repo.Update(ctx, a, changed(a.WorkspaceID, a.ID, actorID)); err != nil {
@@ -589,14 +592,14 @@ func refuseNewer(ctx context.Context, a *Automation) error {
 	return fmt.Errorf("%w: this token is older than what permissions open now, so it cannot act for %s, which is newer; do it in the web app", apperrs.ErrForbidden, a.Name)
 }
 
-// refuseRunAs keeps a scoped token from having code run, an automation's code changed or its code run elsewhere, on a
-// token that opens more than its own. One from before ADR 0599 does so as it did, for what is no newer than it.
+// refuseRunAs keeps a scoped token from having code run, an automation's code or settings changed or its code run elsewhere,
+// on a token that opens more than its own. One from before ADR 0599 does so as it did, for what is no newer than it.
 func refuseRunAs(ctx context.Context, a *Automation) error {
 	if actor, _ := identity.ActorFromCtx(ctx); !actor.Narrowed() {
 		return refuseNewer(ctx, a)
 	}
 	if err := refuseWider(ctx, a.Scopes); err != nil {
-		return fmt.Errorf("change what %s runs: %w", a.Name, err)
+		return fmt.Errorf("change what %s does: %w", a.Name, err)
 	}
 	return nil
 }
