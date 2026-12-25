@@ -93,7 +93,7 @@ func (e *recordingExecutor) JoinNetworks(context.Context, string, []string, func
 
 func (e *recordingExecutor) SetRoutes(context.Context, string, string, func(runner.Frame)) {}
 
-func (e *recordingExecutor) Teardown(context.Context, string, string, string, func(runner.Frame)) {}
+func (e *recordingExecutor) Teardown(context.Context, runner.Frame, func(runner.Frame)) {}
 
 func (e *recordingExecutor) ScanImages(context.Context, []string) (runner.ScanReport, error) {
 	return runner.ScanReport{}, nil

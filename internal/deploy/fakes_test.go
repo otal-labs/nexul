@@ -206,6 +206,19 @@ func (f *fakeRepo) HealthyBeforeVersion(ctx context.Context, stackID, _ string) 
 	return f.LastHealthy(ctx, stackID)
 }
 
+// StartedOn leaves out failed deploys that got as far as their containers, a rule of the query's.
+func (f *fakeRepo) StartedOn(_ context.Context, stackID string) ([]StartedOn, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []StartedOn
+	for _, d := range f.stored {
+		if d.StackID == stackID && d.Status == StatusHealthy {
+			out = append(out, StartedOn{Machine: d.Target, Last: d.CreatedAt})
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeRepo) LastHealthy(_ context.Context, stackID string) (*Deploy, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

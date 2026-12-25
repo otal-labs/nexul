@@ -66,6 +66,9 @@ func (e *ShellExecutor) runContainer(ctx context.Context, req DeployRequestedEve
 	if err := anothers(all, req.StackSlug); err != nil {
 		return err
 	}
+	if err := stranger(all, req.StackSlug, req.OwnContainers); err != nil {
+		return err
+	}
 	own, others := split(all, req.StackSlug, req.StackSlug+"-next", req.StackSlug+"-old")
 	sayLeftAlone(logs, others)
 	reason := e.runSwapBlocker(ctx, req, len(others) > 0)
@@ -306,6 +309,9 @@ func upArgs(req DeployRequestedEvent, args ...string) []string {
 
 // composeUp ups the services that do not swap, swaps the rest one at a time, then ups once more to remove orphans.
 func (e *ShellExecutor) composeUp(ctx context.Context, req DeployRequestedEvent, checkout string, logs *logStream) error {
+	if err := e.refuseStrangersProject(ctx, req.StackSlug, req.OwnContainers); err != nil {
+		return err
+	}
 	swaps, rest := e.composeSwaps(ctx, req, checkout, logs)
 	e.pullMissing(ctx, req, checkout, logs)
 	if len(swaps) == 0 || len(rest) > 0 {

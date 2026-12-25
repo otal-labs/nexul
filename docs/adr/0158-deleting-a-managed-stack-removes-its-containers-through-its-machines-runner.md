@@ -15,6 +15,8 @@ is gone.
   repository and nothing Nexul created; removing it would delete someone else's workload on the strength of a button
   labelled for Nexul's own. The confirm says so. Attaching a repository makes the stack managed, and deleting it then
   removes its containers.
+- **What Nexul did not make stays** (ADR 0603). A container or a compose project of the stack's name goes only when it shows that
+  it is the stack's or the server's records say so.
 - **A compose project's networks go too.** Compose removes them itself, except one a gateway is still on, and Docker has
   some thirty networks to give: a machine whose branch copies came and went could start no new stack in the end. The
   runner takes the gateways off such a network and removes it. One that a container of another stack is on stays.

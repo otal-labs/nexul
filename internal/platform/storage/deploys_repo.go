@@ -182,6 +182,19 @@ func (r *DeploysRepo) LastHealthy(ctx context.Context, stackID string) (*deploy.
 	return toDeploy(row), nil
 }
 
+// StartedOn lists the machines on which a deploy of the stack started containers.
+func (r *DeploysRepo) StartedOn(ctx context.Context, stackID string) ([]deploy.StartedOn, error) {
+	rows, err := r.q.StackStartedOn(ctx, nullString(stackID))
+	if err != nil {
+		return nil, fmt.Errorf("where stack %s was deployed: %w", stackID, err)
+	}
+	out := make([]deploy.StartedOn, len(rows))
+	for i, row := range rows {
+		out[i] = deploy.StartedOn{Machine: row.Target, Last: time.Unix(row.LastAt, 0).UTC()}
+	}
+	return out, nil
+}
+
 func (r *DeploysRepo) SetOldServes(ctx context.Context, id string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetDeployOldServes(ctx, id)

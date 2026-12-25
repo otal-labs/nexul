@@ -41,6 +41,10 @@ func (f fakeMachineLookup) Named(_ context.Context, name string) (bool, error) {
 	return slices.Contains(slices.Collect(maps.Values(f.names)), name), nil
 }
 
+func (f fakeMachineLookup) FirstSeen(context.Context, string) (time.Time, error) {
+	return time.Time{}, nil
+}
+
 // fakeMachineDiscoverer is an in-memory deploy.MachineDiscoverer for import tests.
 type fakeMachineDiscoverer struct {
 	containers []DiscoveredContainer

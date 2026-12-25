@@ -133,7 +133,7 @@ func TestShellExecutor_KeepsFingerprintsOfAHealthyDeploy(t *testing.T) {
 	deploy(&fakeCmd{}, "d4", refEnv)
 	require.FileExists(t, record)
 	NewShellExecutor((&fakeCmd{}).run, ExecutorConfig{Fingerprints: NewFingerprints(dir)}, testLogger()).
-		Teardown(context.Background(), "", "api", "run", (&frameRecorder{}).send)
+		Teardown(context.Background(), Frame{StackSlug: "api", Strategy: "run"}, (&frameRecorder{}).send)
 	assert.NoFileExists(t, record, "the record is removed with the stack")
 }
 

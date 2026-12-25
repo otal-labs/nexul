@@ -60,6 +60,16 @@ A deploy that failed before the checkout finished has no commit yet, so **Retry*
 
 Agents deploy and retry with `stack_deploy`, with `retry` set to the failed deploy's id, and read each deploy's `ref` and `commit` with `deploy_list`.
 
+## A container already has the stack's name
+
+A deploy replaces only containers that are the stack's own: ones Nexul made for it, and ones you [imported](/docs/guide/runners/#importing-whats-already-running). When somebody else's container has the stack's name, or somebody's compose project does, the deploy fails before anything is touched, and its error names what is in the way. Then do one of these on the machine, and deploy again:
+
+- Rename the container, `docker rename api api-old-site`, or remove it if nobody needs it, `docker rm -f api`.
+- Take the compose project down with `docker compose -p shop down`, which keeps its volumes, or start it again under another project name.
+- Or delete the stack and make it under another name. Deleting it leaves what isn't the stack's running.
+
+A runner from before this replaces such a container as it always did, until it [updates itself](/docs/guide/runners/#updates).
+
 ## Deploys without downtime
 
 A service a hostname routes to through a gateway is swapped, not restarted. The runner starts the new container next to the old one, waits for its healthcheck to pass, gives it the old container's name, and then stops the old one. The deploy's log names each step: `start new`, `wait healthy`, `swap` and `stop old`. During the rename itself, a few tens of milliseconds, a new connection can fail once.

@@ -3,11 +3,14 @@ package deploy_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,6 +18,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/outbox"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 )
 
@@ -236,4 +240,183 @@ func composeOf(t *testing.T, tpl deploy.ServiceTemplate, env map[string]string) 
 	_, _, err := newService(t, store).CreateStackWithOptions(t.Context(), in, nil, deploy.CreateStackOptions{Deploy: true})
 	require.NoError(t, err)
 	return requested(t, store).ComposeFile
+}
+
+// The runner replaces no container it can't tell for the stack's, so the server claims what it has had up on the machine, or
+// imported there, and nothing on a machine the stack only moved to.
+func TestStack_ClaimsItsContainersOnlyWhereItHasThem(t *testing.T) {
+	store := openStore(t)
+	svc := newService(t, store)
+	stack, err := svc.CreateStack(t.Context(), deploy.Stack{ProjectID: "project-general", Machine: "prod-1", Name: "web", Strategy: deploy.StrategyRun, DockerNetwork: "web"}, nil)
+	require.NoError(t, err)
+	d, err := svc.Deploy(t.Context(), deploy.DeployRequest{StackID: stack.ID, Image: "web:1"})
+	require.NoError(t, err)
+	next := func(ended deploy.Status) []string {
+		require.NoError(t, store.Deploys.UpdateStatus(t.Context(), d.ID, ended))
+		d, err = svc.Deploy(t.Context(), deploy.DeployRequest{StackID: stack.ID, Image: "web:1"})
+		require.NoError(t, err)
+		return requested(t, store).OwnContainers
+	}
+	moveTo := func(machine string) {
+		moved := *stack
+		moved.Machine = machine
+		_, err := svc.UpdateStack(t.Context(), moved)
+		require.NoError(t, err)
+	}
+	assert.Equal(t, []string{}, requested(t, store).OwnContainers, "nil would be a server that does not say")
+	assert.Equal(t, []string{}, next(deploy.StatusFailed), "a first deploy that failed may have failed on a stranger's")
+	require.NoError(t, store.Deploys.AppendLogLines(t.Context(), d.ID, []deploy.LogLine{{Phase: "deploy", Text: "docker run --name web web:1"}}))
+	assert.Equal(t, []string{"web"}, next(deploy.StatusFailed), "one that failed with its container up left that container")
+	moveTo("prod-2")
+	assert.Equal(t, []string{}, next(deploy.StatusFailed), "a container of that name there is somebody else's")
+	moveTo("prod-1")
+	assert.Equal(t, []string{"web"}, next(deploy.StatusFailed), "back where it left its own")
+
+	require.NoError(t, store.Deploys.UpdateStatus(t.Context(), d.ID, deploy.StatusFailed))
+	require.NoError(t, svc.DeleteStack(t.Context(), stack.ID))
+	assert.Equal(t, []string{"web"}, deletedClaims(t, store), "its teardown takes no more than that")
+
+	imported, err := svc.CreateStack(t.Context(), deploy.Stack{ProjectID: "project-general", Machine: "prod-1", Name: "shop", Strategy: deploy.StrategyCompose}, nil)
+	require.NoError(t, err)
+	require.NoError(t, store.Services.Upsert(t.Context(), &deploy.Container{ID: "c-found", StackID: imported.ID, Name: "db", ContainerName: "shop_db", ObservedAt: time.Now()}))
+	d, err = svc.Deploy(t.Context(), deploy.DeployRequest{StackID: imported.ID, Image: "shop:1"})
+	require.NoError(t, err)
+	defer func() {
+		require.NoError(t, store.Deploys.UpdateStatus(t.Context(), d.ID, deploy.StatusFailed))
+		require.NoError(t, svc.DeleteStack(t.Context(), imported.ID))
+		assert.Equal(t, []string{"shop", "shop_db"}, deletedClaims(t, store), "and goes with it")
+	}()
+	assert.Equal(t, []string{"shop", "shop_db"}, requested(t, store).OwnContainers, "what an import found is the stack's from then on, and so is its project")
+}
+
+// sharedDocker is a runner side that stops nothing and knows which machines are one Docker.
+type sharedDocker map[string]string
+
+func (sharedDocker) StopLeft(context.Context, string, string, string, string, time.Duration) (string, error) {
+	return "", nil
+}
+
+func (d sharedDocker) MayShareDocker(_ context.Context, a, b string) bool {
+	return d[a] == "" || d[b] == "" || d[a] == d[b]
+}
+
+// enrolled are the machines there are and when each was first seen.
+type enrolled map[string]time.Time
+
+func (e enrolled) MachineName(context.Context, string) (string, error) {
+	return "", apperrs.ErrNotFound
+}
+
+func (e enrolled) Machines(context.Context) ([]deploy.MachineRef, error) { return nil, nil }
+
+func (e enrolled) Named(_ context.Context, name string) (bool, error) {
+	_, ok := e[name]
+	return ok, nil
+}
+
+func (e enrolled) FirstSeen(_ context.Context, name string) (time.Time, error) { return e[name], nil }
+
+// A host enrolled again under another name still runs what the stack started there, from a runner that set no label: refused as a
+// stranger's, the next deploy would fail where the last one worked. A stack moved to a host that was there all along has nothing
+// there, and a delete claims nothing in doubt, since what it removes by mistake is gone.
+func TestStack_ClaimsItsContainersOnAMachineThatMayBeTheOneItWasOn(t *testing.T) {
+	before, since := time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
+	for name, tt := range map[string]struct {
+		machines enrolled
+		dockers  sharedDocker
+		renamed  bool // the machine got another name before deploys and stacks noted it as a move
+		deployed bool // the next deploy claims its container on prod-2
+	}{
+		"removed, and enrolled again since":                 {machines: enrolled{"prod-2": since}, deployed: true},
+		"removed, and moved to one that was there before":   {machines: enrolled{"prod-2": before}},
+		"renamed before deploys followed one":               {machines: enrolled{"prod-2": before}, renamed: true, deployed: true},
+		"still there, with no runner to ask":                {machines: enrolled{"prod-1": before, "prod-2": since}, dockers: sharedDocker{"prod-2": "b"}, deployed: true},
+		"still there, two runners on one Docker":            {machines: enrolled{"prod-1": before, "prod-2": since}, dockers: sharedDocker{"prod-1": "a", "prod-2": "a"}, deployed: true},
+		"still there, on another Docker than the new one's": {machines: enrolled{"prod-1": before, "prod-2": since}, dockers: sharedDocker{"prod-1": "a", "prod-2": "b"}},
+	} {
+		for _, imported := range []bool{false, true} {
+			if imported && tt.renamed {
+				continue // an import notes the machine it found the containers on only as the stack moves
+			}
+			t.Run(fmt.Sprintf("%s, imported %t", name, imported), func(t *testing.T) {
+				store := openStore(t)
+				svc := newService(t, store)
+				svc.SetMachineLookup(tt.machines)
+				svc.SetLeftCopies(store.LeftCopies, tt.dockers, nil)
+				stack, err := svc.CreateStack(t.Context(), deploy.Stack{ProjectID: "project-general", Machine: "prod-1", Name: "web", Strategy: deploy.StrategyRun, DockerNetwork: "web"}, nil)
+				require.NoError(t, err)
+				if !imported {
+					d, err := svc.Deploy(t.Context(), deploy.DeployRequest{StackID: stack.ID, Image: "web:1"})
+					require.NoError(t, err)
+					require.NoError(t, store.Deploys.UpdateStatus(t.Context(), d.ID, deploy.StatusHealthy))
+				}
+				seen := &deploy.Container{ID: "c-web", StackID: stack.ID, Name: "web", ContainerName: "web", ObservedAt: time.Now()}
+				if !tt.renamed {
+					require.NoError(t, store.Services.Upsert(t.Context(), seen))
+				}
+				moved := *stack
+				moved.Machine = "prod-2"
+				_, err = svc.UpdateStack(t.Context(), moved)
+				require.NoError(t, err)
+				if tt.renamed {
+					require.NoError(t, store.Services.Upsert(t.Context(), seen))
+				}
+
+				want := []string{}
+				if tt.deployed {
+					want = []string{"web"}
+				}
+				d, err := svc.Deploy(t.Context(), deploy.DeployRequest{StackID: stack.ID, Image: "web:1"})
+				require.NoError(t, err)
+				assert.Equal(t, want, requested(t, store).OwnContainers)
+				require.NoError(t, store.Deploys.UpdateStatus(t.Context(), d.ID, deploy.StatusFailed))
+
+				require.NoError(t, svc.DeleteStack(t.Context(), stack.ID))
+				assert.Equal(t, []string{}, deletedClaims(t, store), "no deploy and no import was on prod-2")
+			})
+		}
+	}
+}
+
+// A name can go to another host once its machine is removed, and what is on record is of the first.
+func TestDeleteStack_ClaimsNothingOnANewMachineOfAnOldName(t *testing.T) {
+	for name, tt := range map[string]struct {
+		seen time.Time
+		want []string
+	}{
+		"the machine it was deployed to": {time.Now().Add(-time.Hour), []string{"web"}},
+		"enrolled since":                 {time.Now().Add(time.Hour), []string{}},
+	} {
+		for _, imported := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, imported %t", name, imported), func(t *testing.T) {
+				store := openStore(t)
+				svc := newService(t, store)
+				svc.SetMachineLookup(enrolled{"prod-1": tt.seen})
+				stack, err := svc.CreateStack(t.Context(), deploy.Stack{ProjectID: "project-general", Machine: "prod-1", Name: "web", Strategy: deploy.StrategyRun, DockerNetwork: "web"}, nil)
+				require.NoError(t, err)
+				if imported {
+					require.NoError(t, store.Services.Upsert(t.Context(), &deploy.Container{ID: "c-web", StackID: stack.ID, Name: "web", ContainerName: "web", ObservedAt: time.Now()}))
+				}
+				if !imported {
+					d, err := svc.Deploy(t.Context(), deploy.DeployRequest{StackID: stack.ID, Image: "web:1"})
+					require.NoError(t, err)
+					require.NoError(t, store.Deploys.UpdateStatus(t.Context(), d.ID, deploy.StatusHealthy))
+				}
+				require.NoError(t, svc.DeleteStack(t.Context(), stack.ID))
+				assert.Equal(t, tt.want, deletedClaims(t, store))
+			})
+		}
+	}
+}
+
+func deletedClaims(t *testing.T, store *storage.Store) []string {
+	t.Helper()
+	pending, err := store.Outbox.Unpublished(t.Context(), 100)
+	require.NoError(t, err)
+	slices.Reverse(pending)
+	i := slices.IndexFunc(pending, func(e outbox.Entry) bool { return e.Topic == deploy.TopicStackDeleted })
+	require.GreaterOrEqual(t, i, 0)
+	var deleted deploy.StackDeletedEvent
+	require.NoError(t, json.Unmarshal(pending[i].Payload, &deleted))
+	return deleted.OwnContainers
 }

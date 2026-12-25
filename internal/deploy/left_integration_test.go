@@ -29,6 +29,8 @@ type leftRig struct {
 	at        time.Time
 }
 
+func (r *leftRig) MayShareDocker(context.Context, string, string) bool { return false }
+
 func (r *leftRig) StopLeft(_ context.Context, from, to, _, slug string, age time.Duration) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

@@ -792,11 +792,11 @@ func (f *fakeExecutor) SetRoutes(ctx context.Context, gatewayContainer, routes s
 	send(Frame{Type: FrameGatewayRoutesResult, GatewayContainer: gatewayContainer, Status: BuildStatusSuccess})
 }
 
-func (f *fakeExecutor) Teardown(ctx context.Context, _, slug, strategy string, send func(Frame)) {
+func (f *fakeExecutor) Teardown(ctx context.Context, req Frame, send func(Frame)) {
 	f.mu.Lock()
-	f.teardowns = append(f.teardowns, strategy+" "+slug)
+	f.teardowns = append(f.teardowns, req.Strategy+" "+req.StackSlug)
 	f.mu.Unlock()
-	send(Frame{Type: FrameStackTeardownResult, StackSlug: slug, Status: BuildStatusSuccess})
+	send(Frame{Type: FrameStackTeardownResult, StackSlug: req.StackSlug, Status: BuildStatusSuccess})
 }
 
 // ScanImages waits until it is stopped or scanGate closes; scanCleaned is what a stopped one leaves to do.

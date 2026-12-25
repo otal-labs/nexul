@@ -459,6 +459,7 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 		GatewayContainer: f.GatewayContainer,
 		JoinNetworks:     f.JoinNetworks,
 		SwapServices:     f.SwapServices,
+		OwnContainers:    f.OwnContainers,
 	}
 	// deploy_result is the job terminal even for a build (build_result is only a phase terminal, per
 	// handler.go's dispatchFrame comment): there the client goes idle.
@@ -554,7 +555,7 @@ func (c *Client) teardownStack(ctx context.Context, conn *websocket.Conn, f Fram
 	})
 	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), stackTeardownTimeout)
 	defer cancel()
-	c.cfg.Executor.Teardown(work, f.StackRoot, f.StackSlug, f.Strategy, func(fr Frame) {
+	c.cfg.Executor.Teardown(work, f, func(fr Frame) {
 		// A runner that is stopped takes its commands along. Unanswered, the server asks again as it comes back.
 		if ctx.Err() != nil && fr.Status == BuildStatusFailed {
 			return

@@ -308,11 +308,13 @@ type DeployRequestedEvent struct {
 	// GatewayContainer/JoinNetworks make this deploy's last step "docker network connect" the gateway serving
 	// this stack onto JoinNetworks, so a compose stack that recreates its network on every deploy stays
 	// reachable; empty GatewayContainer skips the step entirely.
-	GatewayContainer string    `json:"gateway_container,omitempty"`
-	JoinNetworks     []string  `json:"join_networks,omitempty"`
-	SwapServices     []string  `json:"swap_services,omitempty" jsonschema:"The services a gateway routes to, which the runner swaps with no downtime when each can run twice and has a healthcheck."`
-	TriggeredBy      string    `json:"triggered_by,omitempty" jsonschema:"Who started the deploy; empty when nobody did."`
-	RequestedAt      time.Time `json:"requested_at,omitzero" jsonschema:"When the deploy was created; absent on a deploy requested before this field existed."`
+	GatewayContainer string   `json:"gateway_container,omitempty"`
+	JoinNetworks     []string `json:"join_networks,omitempty"`
+	SwapServices     []string `json:"swap_services,omitempty" jsonschema:"The services a gateway routes to, which the runner swaps with no downtime when each can run twice and has a healthcheck."`
+	// OwnContainers is never nil from a server that knows it, which tells its request from an older one's (ADR 0603).
+	OwnContainers []string  `json:"own_containers,omitzero" jsonschema:"The containers on the target machine that are the stack's own by Nexul's records, its slug among them once it has been up there. The runner replaces no other that does not show it is the stack's; without the field it replaces whatever has the stack's name."`
+	TriggeredBy   string    `json:"triggered_by,omitempty" jsonschema:"Who started the deploy; empty when nobody did."`
+	RequestedAt   time.Time `json:"requested_at,omitzero" jsonschema:"When the deploy was created; absent on a deploy requested before this field existed."`
 	// SecretManagers names each manager whose references the stack's env holds, so only a runner ready for each takes the deploy.
 	SecretManagers []string `json:"secret_managers,omitempty" jsonschema:"The secrets managers, named by the scheme of their references, that the deploy's environment holds references to; only a runner ready for each takes the deploy."`
 }
@@ -401,6 +403,8 @@ type StackDeletedEvent struct {
 	Slug     string   `json:"slug,omitempty"`
 	Strategy Strategy `json:"strategy,omitempty" enum:"compose,run"`
 	Managed  bool     `json:"managed,omitempty"`
+	// OwnContainers is what DeployRequestedEvent.OwnContainers is, for the teardown.
+	OwnContainers []string `json:"own_containers,omitzero" jsonschema:"The containers on the machine that were the stack's own by Nexul's records. The runner removes no other that does not show it was the stack's."`
 }
 
 // SecretsChangedEvent is the service.secrets_changed payload: the stack's runner found secrets that changed in the

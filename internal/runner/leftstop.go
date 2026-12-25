@@ -194,6 +194,22 @@ func (h *Handler) StopLeft(ctx context.Context, from, to, stackID, slug string, 
 	return left.Log, nil
 }
 
+// dockerIDWait bounds MayShareDocker, which somebody's deploy waits for.
+const dockerIDWait = 5 * time.Second
+
+// MayShareDocker reports whether two machines may be one host, enrolled twice: false only when a runner on each says it has
+// another Docker than the other's.
+func (h *Handler) MayShareDocker(ctx context.Context, a, b string) bool {
+	ctx, cancel := context.WithTimeout(ctx, dockerIDWait)
+	defer cancel()
+	first, err := h.askStackStop(ctx, a, Frame{StackSlug: "any"})
+	if err != nil {
+		return true
+	}
+	second, err := h.askStackStop(ctx, b, Frame{StackSlug: "any"})
+	return err != nil || first.DockerID == second.DockerID
+}
+
 func (h *Handler) askStackStop(ctx context.Context, machine string, f Frame) (Frame, error) {
 	c := h.connOnMachine(machine)
 	if c == nil || c.version == "" || !version.Newer(c.version, lastWithoutStackStop) {

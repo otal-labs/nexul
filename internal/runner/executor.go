@@ -127,7 +127,7 @@ type Executor interface {
 	// SetRoutes handles a gateway_routes request (gatewayroutes.go).
 	SetRoutes(ctx context.Context, gatewayContainer, routes string, send func(Frame))
 	// Teardown removes a deleted managed stack's containers (teardown.go).
-	Teardown(ctx context.Context, root, slug, strategy string, send func(Frame))
+	Teardown(ctx context.Context, req Frame, send func(Frame))
 	// Upgrade starts `nexul upgrade` on the host for req.Version; send's error return reports a transport failure.
 	Upgrade(ctx context.Context, req Frame, send func(Frame) error) error
 	// Uninstall starts `nexul uninstall <kind> [name]` on the host, outside this runner's own service.
