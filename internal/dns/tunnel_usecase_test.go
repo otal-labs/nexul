@@ -173,7 +173,7 @@ func TestService_RouteTunnelHostname(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, records, 1)
 		assert.True(t, records[0].Proxied, "cfargotunnel CNAMEs must be proxied")
-		assert.Equal(t, "app2", records[0].Name)
+		assert.Equal(t, "app2.example.com", records[0].Name)
 	})
 
 	t.Run("a hostname in another zone takes its record along", func(t *testing.T) {
@@ -336,7 +336,7 @@ func TestService_DeleteTunnel(t *testing.T) {
 		repo := newFakeRepo()
 		require.NoError(t, repo.SaveTunnel(context.Background(), Tunnel{ID: "t1", Name: "tunnel-1"}))
 		s := newTunnelService(repo, newFakeTunnelProvider(), nil)
-		require.NoError(t, s.DeleteTunnel(context.Background(), "t1"))
+		require.NoError(t, errOf(s.DeleteTunnel(context.Background(), "t1")))
 		_, err := repo.GetTunnel(context.Background(), "t1")
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 		assert.Contains(t, repo.topics(), TopicTunnelChanged)
@@ -344,14 +344,14 @@ func TestService_DeleteTunnel(t *testing.T) {
 
 	t.Run("empty id is invalid", func(t *testing.T) {
 		s := newTunnelService(newFakeRepo(), newFakeTunnelProvider(), nil)
-		err := s.DeleteTunnel(context.Background(), " ")
+		err := errOf(s.DeleteTunnel(context.Background(), " "))
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
 
 	t.Run("missing tunnel is not found", func(t *testing.T) {
 		s := newTunnelService(newFakeRepo(), newFakeTunnelProvider(), nil)
-		err := s.DeleteTunnel(context.Background(), "nope")
+		err := errOf(s.DeleteTunnel(context.Background(), "nope"))
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	})
@@ -362,7 +362,7 @@ func TestService_DeleteTunnel(t *testing.T) {
 		tunnel := newFakeTunnelProvider()
 		tunnel.deleteErr = apperrs.Retryable(errBoom)
 		s := newTunnelService(repo, tunnel, nil)
-		err := s.DeleteTunnel(context.Background(), "t1")
+		err := errOf(s.DeleteTunnel(context.Background(), "t1"))
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrRetryable))
 	})
@@ -403,7 +403,7 @@ func TestService_DeleteTunnel_RefusedWhileInUse(t *testing.T) {
 	containers.add("cloudflared-edge", ExposureTarget{ContainerID: "c-agent", Name: "cloudflared-edge", StackID: "s-agent"})
 	s := newTunnelServiceWith(repo, newFakeProvider(), tunnels, containers, "https://deploy.example.com")
 
-	err := s.DeleteTunnel(ctx, "t1")
+	err := errOf(s.DeleteTunnel(ctx, "t1"))
 
 	var inUse *apperrs.InUseError
 	require.ErrorAs(t, err, &inUse)
@@ -424,7 +424,7 @@ func TestService_DeleteTunnel_RefusedWhileItServesTheInstanceAddress(t *testing.
 			require.NoError(t, repo.SaveTunnel(ctx, Tunnel{ID: "t1", Name: "edge", Hostname: hostname, ZoneID: "z1", RecordID: "r1"}))
 			s := newTunnelServiceWith(repo, dnsp, newFakeTunnelProvider(), nil, "https://Nexul.example.com:8443")
 
-			err := s.DeleteTunnel(ctx, "t1")
+			err := errOf(s.DeleteTunnel(ctx, "t1"))
 
 			var inUse *apperrs.InUseError
 			require.ErrorAs(t, err, &inUse)
@@ -441,7 +441,7 @@ func TestService_DeleteTunnel_RemovedCloudflaredStackNoLongerBlocks(t *testing.T
 	require.NoError(t, repo.SaveTunnel(ctx, Tunnel{ID: "t1", Name: "edge", AgentServiceID: "s-gone"}))
 	s := newTunnelServiceWith(repo, newFakeProvider(), newFakeTunnelProvider(), newFakeContainerLookup(), "https://deploy.example.com")
 
-	require.NoError(t, s.DeleteTunnel(ctx, "t1"))
+	require.NoError(t, errOf(s.DeleteTunnel(ctx, "t1")))
 }
 
 func TestService_DeleteTunnel_RemovesItsCNAME(t *testing.T) {
@@ -455,7 +455,7 @@ func TestService_DeleteTunnel_RemovesItsCNAME(t *testing.T) {
 	require.NoError(t, repo.SaveTunnel(ctx, Tunnel{ID: "t1", Name: "edge", Hostname: "nexul.example.com", ZoneID: "z1", Zone: "example.com", RecordID: "r1"}))
 	s := newTunnelServiceOver(repo, dnsp)
 
-	require.NoError(t, s.DeleteTunnel(ctx, "t1"))
+	require.NoError(t, errOf(s.DeleteTunnel(ctx, "t1")))
 
 	assert.Equal(t, []Record{{ID: "r2", ZoneID: "z1", Type: RecordA, Name: "api.example.com", Content: "203.0.113.10"}}, dnsp.records["z1"])
 	assert.Contains(t, repo.topics(), TopicRecordChanged)
@@ -471,12 +471,12 @@ func TestService_DeleteTunnel_FailedCNAMERemovalKeepsTheRowForARetry(t *testing.
 	s := newTunnelServiceOver(repo, dnsp)
 	dnsp.deleteErr = apperrs.Retryable(errBoom)
 
-	require.ErrorIs(t, s.DeleteTunnel(ctx, "t1"), apperrs.ErrRetryable)
+	require.ErrorIs(t, errOf(s.DeleteTunnel(ctx, "t1")), apperrs.ErrRetryable)
 	_, err := repo.GetTunnel(ctx, "t1")
 	require.NoError(t, err)
 
 	dnsp.deleteErr = nil
-	require.NoError(t, s.DeleteTunnel(ctx, "t1"))
+	require.NoError(t, errOf(s.DeleteTunnel(ctx, "t1")))
 	assert.Empty(t, dnsp.records["z1"])
 }
 
@@ -981,6 +981,7 @@ func TestService_AdoptTunnelGateway(t *testing.T) {
 		assert.Equal(t, 3000, exposures[0].Port)
 		assert.Equal(t, "example.com", exposures[0].Zone)
 		assert.Equal(t, "r1", exposures[0].RecordID, "the existing CNAME is linked, never recreated")
+		assert.True(t, exposures[0].RecordAdopted, "and stays when its exposure goes")
 	})
 
 	t.Run("takes no tunnel that serves a preview past its sign-in", func(t *testing.T) {

@@ -12,7 +12,18 @@ export const TunnelDeleteDetails = ({ tunnel }: TunnelDeleteDetailsProps) => (
     </li>
     {tunnel.hostname && (
       <li>
-        Its route <span className="font-mono break-all">{tunnel.hostname}</span> and the DNS record pointing at the tunnel
+        Its route <span className="font-mono break-all">{tunnel.hostname}</span>
+        {!tunnel.record_adopted && " and the DNS record pointing at the tunnel"}
+      </li>
+    )}
+    {tunnel.record_adopted && (
+      <li className="text-muted-foreground">
+        The DNS record was there before Nexul and {!tunnel.record_before && "stays."}
+        {tunnel.record_before && (
+          <>
+            goes back to {tunnel.record_before.type} <span className="font-mono wrap-anywhere">{tunnel.record_before.content}</span>.
+          </>
+        )}
       </li>
     )}
   </ul>

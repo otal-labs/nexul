@@ -41,7 +41,7 @@ func TestReview_DeleteDuringTrialAuditMatchesTheRoute(t *testing.T) {
 	g := seedGateway(t, store, dns.GatewayTunnel)
 	e, err := s.CreateExposure(asPerson(false), exposeOnTrial("app.example.com", g.ID))
 	require.NoError(t, err)
-	require.NoError(t, s.DeleteExposure(asPerson(true), e.ID))
+	require.NoError(t, deleted(s.DeleteExposure(asPerson(true), e.ID)))
 	_, err = worldService(t, store, w, prov, trialStart.Add(dns.TrialWindow+time.Second)).RevertDueTrials(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, "http://legacy:80", w.route("app.example.com"), "deleting it during its trial runs its revert, which puts the route back")
@@ -83,3 +83,5 @@ func TestTrial_DeletingAGatewayDuringItsTrialLeavesAStackThatExistedBefore(t *te
 	require.NoError(t, err)
 	assert.Equal(t, dns.TrialReverted, tr.State, "and the trial ends there, with its audit row")
 }
+
+func deleted(_ string, err error) error { return err }

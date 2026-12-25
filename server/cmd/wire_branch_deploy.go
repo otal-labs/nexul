@@ -76,7 +76,7 @@ func (a deployExposureAdapter) EnsureExposures(ctx context.Context, stack *deplo
 		if at := slices.IndexFunc(existing, func(e *dns.Exposure) bool {
 			return e.Hostname == w.Hostname || (i == 0 && stack.DerivedFrom != "" && e.Service == stack.Name && !wants(want, e.Hostname))
 		}); at >= 0 {
-			if err := a.dns.DeleteExposure(ctx, existing[at].ID); err != nil {
+			if _, err := a.dns.DeleteExposure(ctx, existing[at].ID); err != nil {
 				errs = append(errs, fmt.Errorf("replace exposure of stack %s: %w", stack.Name, err))
 				continue
 			}

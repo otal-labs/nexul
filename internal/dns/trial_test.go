@@ -253,7 +253,7 @@ func TestTrial_ARevertKeepsWhatTheChangeDidNotCreate(t *testing.T) {
 	ctx := t.Context()
 	gw := dns.Gateway{ID: "gw-1", Kind: dns.GatewayProxy, DockerNetwork: "acme_net", Machine: "host1", ServerAddress: "203.0.113.10", CreatedAt: start, UpdatedAt: start}
 	require.NoError(t, store.DNS.SaveGateway(ctx, gw))
-	mine := dns.Exposure{ID: "exp-trial", GatewayID: "gw-1", Hostname: "app.example.com", ZoneID: "z1", RecordID: "rec-handmade", CreatedAt: start, UpdatedAt: start}
+	mine := dns.Exposure{ID: "exp-trial", GatewayID: "gw-1", Hostname: "app.example.com", ZoneID: "z1", RecordID: "rec-handmade", RecordAdopted: true, CreatedAt: start, UpdatedAt: start}
 	other := dns.Exposure{ID: "exp-deploy", GatewayID: "gw-1", Hostname: "preview.example.com", ZoneID: "z1", RecordID: "rec-deploy", CreatedAt: start, UpdatedAt: start}
 	require.NoError(t, store.DNS.SaveExposure(ctx, other))
 	putOnTrial(t, store, mine, dns.Trial{

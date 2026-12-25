@@ -17,13 +17,17 @@ type Exposure struct {
 	ServiceID string `json:"service_id,omitempty"`
 	// Service is the legacy name column: the container's runtime name for a wizard-created exposure, or the
 	// stack name for one created through the branch-deploy flow, which still keys by it.
-	Service   string    `json:"service,omitempty"`
-	Port      int       `json:"port"`
-	ZoneID    string    `json:"zone_id"`
-	Zone      string    `json:"zone"`
-	RecordID  string    `json:"record_id,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Service  string `json:"service,omitempty"`
+	Port     int    `json:"port"`
+	ZoneID   string `json:"zone_id"`
+	Zone     string `json:"zone"`
+	RecordID string `json:"record_id,omitempty"`
+	// RecordAdopted is set when the DNS record was there before the exposure, which leaves it when it goes.
+	RecordAdopted bool `json:"record_adopted,omitempty"`
+	// RecordBefore is what an adopted record was until Nexul changed it, and goes back to when the exposure goes.
+	RecordBefore *RecordInput `json:"record_before,omitempty"`
+	CreatedAt    time.Time    `json:"created_at"`
+	UpdatedAt    time.Time    `json:"updated_at"`
 	// Trial is set on the create that made it on trial: it is removed at the deadline unless a person confirms.
 	Trial *Trial `json:"trial,omitempty"`
 }

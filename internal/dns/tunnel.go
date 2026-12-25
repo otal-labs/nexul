@@ -47,13 +47,26 @@ type Tunnel struct {
 	ZoneID   string `json:"zone_id,omitempty"`
 	Zone     string `json:"zone,omitempty"`
 	RecordID string `json:"record_id,omitempty"`
-	Service  string `json:"service,omitempty"`
+	// RecordAdopted is set when the DNS record was there before the tunnel, which leaves it when its hostname goes.
+	RecordAdopted bool `json:"record_adopted,omitempty"`
+	// RecordBefore is what an adopted record was until Nexul changed it, and goes back to when its hostname goes.
+	RecordBefore *RecordInput `json:"record_before,omitempty"`
+	// LeftRecord is, on the answer to a move, the old hostname whose adopted DNS record stayed; it is not stored.
+	LeftRecord string `json:"left_record,omitempty"`
+	// LeftRecords are the records Nexul made that stayed when the hostname left them, its own again if it comes back.
+	LeftRecords []LeftRecord `json:"-"`
+	Service     string       `json:"service,omitempty"`
 	// AgentServiceID is the service definition running cloudflared for this tunnel, if provisioned.
 	AgentServiceID string `json:"agent_service_id,omitempty"`
 	// Token is the cloudflared tunnel token, encrypted at rest; never serialized, logged, or put on events.
 	Token     string    `json:"-"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+func (t Tunnel) held() Record {
+	wrote := tunnelRecord(t.ID, t.Hostname)
+	return Record{ID: t.RecordID, ZoneID: t.ZoneID, Type: wrote.Type, Content: wrote.Content, reused: t.RecordAdopted, before: t.RecordBefore}
 }
 
 // CreateTunnelInput is the validated input to Service.CreateTunnel.

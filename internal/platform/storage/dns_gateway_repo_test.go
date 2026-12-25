@@ -96,14 +96,13 @@ func TestDNSRepo_ExposureRoundTrip(t *testing.T) {
 	e := dns.Exposure{
 		ID: "e1", GatewayID: "g1", Hostname: "app.example.com", Service: "app", ServiceID: "c-app", Port: 8080,
 		ZoneID: "z1", Zone: "example.com", RecordID: "r1", CreatedAt: now, UpdatedAt: now,
+		RecordAdopted: true, RecordBefore: &dns.RecordInput{Type: dns.RecordA, Name: "app.example.com", Content: "192.0.2.7", TTL: 300},
 	}
 	require.NoError(t, repo.SaveExposure(ctx, e))
 
 	got, err := repo.GetExposure(ctx, "e1")
 	require.NoError(t, err)
-	assert.Equal(t, "app.example.com", got.Hostname)
-	assert.Equal(t, "c-app", got.ServiceID)
-	assert.Equal(t, 8080, got.Port)
+	assert.Equal(t, e, *got)
 
 	byGateway, err := repo.ListExposuresByGateway(ctx, "g1")
 	require.NoError(t, err)

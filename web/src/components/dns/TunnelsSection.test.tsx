@@ -58,6 +58,19 @@ describe("TunnelsSection", () => {
     expect(api.delete).not.toHaveBeenCalled();
   });
 
+  it("says that a DNS record from before Nexul stays, and what it goes back to", async () => {
+    const adopted = { ...tunnel, record_adopted: true, record_before: { type: "A", content: "192.0.2.7" } };
+    vi.mocked(api.get).mockResolvedValue({ data: [adopted] });
+    renderSection();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Delete tunnel edge" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Its route/)).not.toHaveTextContent("DNS record");
+    expect(within(dialog).getByText(/was there before Nexul/)).toHaveTextContent("goes back to A 192.0.2.7.");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  });
+
   it("shows the refusal that names the hostnames and gateways using the tunnel", async () => {
     const refusal = 'tunnel "edge" is still used by app.example.com, gateway on network web; edit or remove them first';
     vi.mocked(api.delete).mockRejectedValue({ response: { status: 409, data: { message: refusal, code: "CONFLICT" } } });

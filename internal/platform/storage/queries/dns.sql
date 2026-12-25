@@ -1,9 +1,10 @@
 -- name: UpsertServiceHostname :exec
-INSERT INTO dns_service_hostnames (service, hostname, zone_id, zone, record_id, type, content, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO dns_service_hostnames (service, hostname, zone_id, zone, record_id, record_adopted, record_before, left_records, type, content, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(service) DO UPDATE SET
   hostname = excluded.hostname, zone_id = excluded.zone_id, zone = excluded.zone,
-  record_id = excluded.record_id, type = excluded.type, content = excluded.content,
+  record_id = excluded.record_id, record_adopted = excluded.record_adopted, record_before = excluded.record_before,
+  left_records = excluded.left_records, type = excluded.type, content = excluded.content,
   created_at = excluded.created_at;
 
 -- name: GetServiceHostname :one
@@ -16,12 +17,13 @@ SELECT * FROM dns_service_hostnames ORDER BY created_at;
 DELETE FROM dns_service_hostnames WHERE service = ?;
 
 -- name: SaveTunnel :exec
-INSERT INTO dns_tunnels (id, name, account_id, status, hostname, zone_id, zone, record_id, service, agent_service_id, token, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO dns_tunnels (id, name, account_id, status, hostname, zone_id, zone, record_id, record_adopted, record_before, left_records, service, agent_service_id, token, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   name = excluded.name, account_id = excluded.account_id, status = excluded.status,
   hostname = excluded.hostname, zone_id = excluded.zone_id, zone = excluded.zone,
-  record_id = excluded.record_id, service = excluded.service,
+  record_id = excluded.record_id, record_adopted = excluded.record_adopted, record_before = excluded.record_before,
+  left_records = excluded.left_records, service = excluded.service,
   agent_service_id = excluded.agent_service_id, token = excluded.token,
   updated_at = excluded.updated_at;
 
@@ -62,12 +64,13 @@ SELECT * FROM dns_gateways WHERE machine = ? ORDER BY created_at;
 DELETE FROM dns_gateways WHERE id = ?;
 
 -- name: SaveExposure :exec
-INSERT INTO dns_exposures (id, gateway_id, hostname, service, service_id, port, zone_id, zone, record_id, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO dns_exposures (id, gateway_id, hostname, service, service_id, port, zone_id, zone, record_id, record_adopted, record_before, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   gateway_id = excluded.gateway_id, hostname = excluded.hostname, service = excluded.service, service_id = excluded.service_id,
   port = excluded.port, zone_id = excluded.zone_id, zone = excluded.zone,
-  record_id = excluded.record_id, updated_at = excluded.updated_at;
+  record_id = excluded.record_id, record_adopted = excluded.record_adopted, record_before = excluded.record_before,
+  updated_at = excluded.updated_at;
 
 -- name: GetExposure :one
 SELECT * FROM dns_exposures WHERE id = ?;

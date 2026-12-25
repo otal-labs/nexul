@@ -12,6 +12,8 @@ interface StackDangerZoneSectionProps {
   stack: StackWithBranches;
   projectPath: string;
   hostnames: string[];
+  // The sentence about the DNS records that stay, from keptRecordsClause.
+  keptRecords: string;
   database?: StackDatabase | undefined;
 }
 
@@ -21,7 +23,7 @@ const containersClause = (managed: boolean) => {
   return "its containers keep running, because they were started outside Nexul";
 };
 
-export const StackDangerZoneSection = ({ stack, projectPath, hostnames, database }: StackDangerZoneSectionProps) => {
+export const StackDangerZoneSection = ({ stack, projectPath, hostnames, keptRecords, database }: StackDangerZoneSectionProps) => {
   const navigate = useNavigate();
   const deleteStack = useDeleteStack();
   const { open: confirmDelete } = useConfirmationDialog();
@@ -37,7 +39,7 @@ export const StackDangerZoneSection = ({ stack, projectPath, hostnames, database
     const copies = stack.branch_deployments ?? [];
     const copiesClause = copies.length > 0 ? ` Its branch copies go with it: ${copies.map((copy) => copy.name).join(", ")}.` : "";
     const ok = await confirmDelete({
-      message: `The stack is deleted and ${containersClause(stack.managed)}.${copiesClause} Volumes stay on the machine, and ${releaseClause}.${templateClause}${database ? leftBehind(database) : ""} Deploy history is kept.`,
+      message: `The stack is deleted and ${containersClause(stack.managed)}.${copiesClause} Volumes stay on the machine, and ${releaseClause}.${keptRecords}${templateClause}${database ? leftBehind(database) : ""} Deploy history is kept.`,
       title: `Delete ${stack.name}?`,
       confirmLabel: "Delete stack",
     });

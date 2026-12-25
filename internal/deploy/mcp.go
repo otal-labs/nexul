@@ -1320,8 +1320,8 @@ type stackDeleteIn struct {
 
 func stackDeleteTool(s *Service) mcptool.Tool {
 	return mcptool.New("stack_delete", "Delete stack",
-		"Deletes a stack, its branch copies and their service records, releases their hostnames from the gateway and DNS, and drops its "+
-			"nodes from the topology. The machine removes the containers unless the stack is unmanaged. Volumes and deploys stay.",
+		"Deletes a stack, its branch copies, service records and topology nodes, and releases its hostnames; a DNS "+
+			"record exposure_list marks record_adopted stays. The machine removes the containers unless the stack is unmanaged. Volumes and deploys stay.",
 		mcptool.Hints{Idempotent: true},
 		func(ctx context.Context, in stackDeleteIn) (any, error) {
 			if err := s.DeleteStack(ctx, in.ID); err != nil {

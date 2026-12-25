@@ -26,7 +26,8 @@ func TestDNSRepo_TunnelRoundTrip(t *testing.T) {
 	tunnel := dns.Tunnel{
 		ID: "t1", Name: "tunnel-1", AccountID: "acct-1", Status: "inactive",
 		Hostname: "app.example.com", ZoneID: "z1", Zone: "example.com",
-		RecordID: "r1", Service: "http://localhost:80", Token: "cipher-token",
+		RecordID: "r1", RecordAdopted: true, RecordBefore: &dns.RecordInput{Type: dns.RecordA, Name: "app.example.com", Content: "192.0.2.7", TTL: 300},
+		LeftRecords: []dns.LeftRecord{{ID: "r7", RecordInput: dns.RecordInput{Type: dns.RecordCNAME, Name: "nexul.example.com", Content: "t1.cfargotunnel.com", TTL: 1, Proxied: true}}}, Service: "http://localhost:80", Token: "cipher-token",
 		CreatedAt: now, UpdatedAt: now,
 	}
 	require.NoError(t, repo.SaveTunnel(ctx, tunnel))
@@ -36,6 +37,9 @@ func TestDNSRepo_TunnelRoundTrip(t *testing.T) {
 	assert.Equal(t, "tunnel-1", got.Name)
 	assert.Equal(t, "cipher-token", got.Token, "token blob round-trips untouched")
 	assert.Equal(t, "app.example.com", got.Hostname)
+	assert.True(t, got.RecordAdopted)
+	assert.Equal(t, tunnel.RecordBefore, got.RecordBefore)
+	assert.Equal(t, tunnel.LeftRecords, got.LeftRecords)
 
 	tunnels, err := repo.ListTunnels(ctx)
 	require.NoError(t, err)

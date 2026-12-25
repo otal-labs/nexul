@@ -166,6 +166,11 @@ export interface Tunnel {
   zone_id?: string;
   zone?: string;
   record_id?: string;
+  // The DNS record was there before the tunnel and stays when its hostname goes, as record_before if Nexul changed it.
+  record_adopted?: boolean;
+  record_before?: { type: RecordType; content: string };
+  // On the answer to a move: the old hostname whose adopted record stayed.
+  left_record?: string;
   service?: string;
   agent_service_id?: string;
   created_at: string;
@@ -239,9 +244,20 @@ export interface Exposure {
   zone_id: string;
   zone: string;
   record_id?: string;
+  // The DNS record was there before the exposure and stays when it goes, as record_before if Nexul changed it.
+  record_adopted?: boolean;
+  record_before?: { type: RecordType; content: string };
   created_at: string;
   updated_at: string;
 }
+
+// What a confirm adds, with its leading space, for hostnames whose DNS record stays when they go.
+export const keptRecordsClause = (exposures: Exposure[] | undefined, hostnames: string[]): string => {
+  const kept = (exposures ?? []).filter((e) => e.record_adopted && hostnames.includes(e.hostname)).map((e) => e.hostname);
+  if (kept.length === 0) return "";
+  if (kept.length === 1) return ` The DNS record of ${kept[0]} was there before Nexul and stays.`;
+  return ` The DNS records of ${kept.join(", ")} were there before Nexul and stay.`;
+};
 
 // The gateway is resolved (reused or provisioned) by the backend now — this only picks the container, port,
 // hostname, and zone (spec §7).

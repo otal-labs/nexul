@@ -181,23 +181,31 @@ func (r ingressRule) covers(hostname string) bool {
 
 // tunnelConfig fetches the tunnel's rules in their order, and the settings beside them, which a write has to send back.
 func (c *Client) tunnelConfig(ctx context.Context, tunnelID string) ([]ingressRule, map[string]json.RawMessage, error) {
+	rules, settings, _, err := c.sourcedConfig(ctx, tunnelID)
+	return rules, settings, err
+}
+
+// sourcedConfig is tunnelConfig with where the tunnel is set up: "cloudflare", or "local" for a file on its host, which
+// Cloudflare doesn't show.
+func (c *Client) sourcedConfig(ctx context.Context, tunnelID string) ([]ingressRule, map[string]json.RawMessage, string, error) {
 	path, err := c.tunnelPath(ctx, tunnelID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	var cfg struct {
+		Source string                     `json:"source"`
 		Config map[string]json.RawMessage `json:"config"`
 	}
 	if err := c.do(ctx, http.MethodGet, path+"/configurations", nil, &cfg); err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	var rules []ingressRule
 	if raw, ok := cfg.Config["ingress"]; ok {
 		if err := json.Unmarshal(raw, &rules); err != nil {
-			return nil, nil, fmt.Errorf("decode the routes of tunnel %s: %w", tunnelID, err)
+			return nil, nil, "", fmt.Errorf("decode the routes of tunnel %s: %w", tunnelID, err)
 		}
 	}
-	return rules, cfg.Config, nil
+	return rules, cfg.Config, cfg.Source, nil
 }
 
 // putTunnelConfig writes the rules beside the tunnel's other settings, with the trailing catch-all Cloudflare requires.
@@ -247,6 +255,18 @@ func (c *Client) ListTunnelHostnames(ctx context.Context, tunnelID string) ([]dn
 		}
 	}
 	return routes, nil
+}
+
+// AnswersNothing implements dns.TunnelProvider.
+func (c *Client) AnswersNothing(ctx context.Context, tunnelID, hostname string) (bool, error) {
+	rules, _, source, err := c.sourcedConfig(ctx, tunnelID)
+	if err != nil || source != "cloudflare" || len(rules) == 0 {
+		return false, err
+	}
+	last := rules[len(rules)-1]
+	rest := last.Hostname == "" && last.Path == "" && strings.HasPrefix(last.Service, "http_status:")
+	taken := slices.ContainsFunc(rules[:len(rules)-1], func(r ingressRule) bool { return strings.EqualFold(r.Hostname, hostname) || r.covers(hostname) })
+	return rest && !taken, nil
 }
 
 // RemoveTunnelHostname drops the hostname's rule and leaves the rest of the tunnel as it is.

@@ -44,6 +44,12 @@ export const ExposureRow = ({ onLeave, exposure, gateway, container, dead }: Exp
             </NoFillBadge>
           )}
         </p>
+        {exposure.record_adopted && (
+          <p className="text-xs wrap-anywhere text-muted-foreground">
+            Its DNS record was there before Nexul and{" "}
+            {exposure.record_before ? `goes back to ${exposure.record_before.type} ${exposure.record_before.content}` : "stays"} when you unexpose it.
+          </p>
+        )}
         {dead && <p className="text-xs text-muted-foreground">Nothing serves this hostname. Unexpose it and pick a service.</p>}
       </div>
       <ConfirmDestroyButton

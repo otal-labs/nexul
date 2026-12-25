@@ -421,17 +421,18 @@ func (s *Service) SetServiceHostname(ctx context.Context, in ServiceHostnameInpu
 		return nil, fmt.Errorf("get service hostname %s: %w", in.Service, err)
 	}
 	hostname := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Hostname), "."))
-	rec, err := s.pointRecord(ctx, p, Record{ID: held.RecordID, ZoneID: held.ZoneID}, in.ZoneID, hostname, in.Service, RecordInput{Type: in.Type, Name: name, Content: in.Target, TTL: 1})
+	rec, err := s.pointRecord(ctx, p, held.held(), in.ZoneID, hostname, in.Service, RecordInput{Type: in.Type, Name: name, Content: in.Target, TTL: 1})
 	if err != nil {
 		return nil, err
 	}
-	if rec.reused {
+	if rec.found && rec.ID != held.RecordID {
 		if err := s.recordFree(ctx, rec.ID, in.Service, hostname); err != nil {
-			return nil, err
+			return nil, errors.Join(err, s.putBack(ctx, p, in.ZoneID, rec))
 		}
 	}
-	if err := s.removeLeftBehind(ctx, p, Record{ID: held.RecordID, ZoneID: held.ZoneID}, rec.ID, in.Service); err != nil {
-		return nil, err
+	left, err := s.removeLeftBehind(ctx, p, held.held(), rec, in.Service)
+	if err != nil {
+		return nil, errors.Join(err, s.putBack(ctx, p, in.ZoneID, rec))
 	}
 	sh := &ServiceHostname{
 		Service:   in.Service,
@@ -442,6 +443,8 @@ func (s *Service) SetServiceHostname(ctx context.Context, in ServiceHostnameInpu
 		Type:      rec.Type,
 		Content:   rec.Content,
 		CreatedAt: s.now().UTC(),
+
+		RecordAdopted: rec.reused, RecordBefore: rec.before, LeftRecord: left.adopted, LeftRecords: left.after(held.LeftRecords, rec.ID),
 	}
 	action := "created"
 	if rec.ID == held.RecordID {
@@ -452,36 +455,50 @@ func (s *Service) SetServiceHostname(ctx context.Context, in ServiceHostnameInpu
 		Type: rec.Type, Name: rec.Name, Service: in.Service,
 	})
 	if err := s.repo.UpsertServiceHostname(ctx, *sh, evt); err != nil {
-		return nil, fmt.Errorf("save service hostname: %w", err)
+		return nil, errors.Join(fmt.Errorf("save service hostname: %w", err), s.putBack(ctx, p, in.ZoneID, rec))
 	}
 	return sh, nil
 }
 
 // recordFree refuses the instance's own address and a record something other than service holds: removing either would take
-// the other's away. A tunnel's own hostname is held by "tunnel:" and its id.
+// the other's away. A tunnel's own hostname is held by "tunnel:" and its id, an exposure's by "exposure:" and its id.
 func (s *Service) recordFree(ctx context.Context, recordID, service, hostname string) error {
-	services, err := s.repo.ListServiceHostnames(ctx)
-	if err != nil {
-		return fmt.Errorf("list service hostnames: %w", err)
-	}
-	exposures, err := s.repo.ListExposures(ctx)
-	if err != nil {
-		return fmt.Errorf("list exposures: %w", err)
-	}
-	tunnels, err := s.repo.ListTunnels(ctx)
-	if err != nil {
-		return fmt.Errorf("list tunnels: %w", err)
-	}
 	own, err := s.instanceHost(ctx)
 	if err != nil {
 		return err
 	}
-	if strings.EqualFold(hostname, own) || slices.ContainsFunc(services, func(o *ServiceHostname) bool { return o.RecordID == recordID && o.Service != service }) ||
-		slices.ContainsFunc(exposures, func(e *Exposure) bool { return e.RecordID == recordID }) ||
-		slices.ContainsFunc(tunnels, func(t *Tunnel) bool { return t.RecordID == recordID && "tunnel:"+t.ID != service }) {
+	if strings.EqualFold(hostname, own) {
 		return fmt.Errorf("%w: %s is in use already; remove it there first", apperrs.ErrConflict, hostname)
 	}
-	return nil
+	return s.requireSoleHolder(ctx, recordID, service, hostname)
+}
+
+// heldElsewhere reports whether something other than service has the record.
+func (s *Service) heldElsewhere(ctx context.Context, recordID, service string) (bool, error) {
+	services, err := s.repo.ListServiceHostnames(ctx)
+	if err != nil {
+		return false, fmt.Errorf("list service hostnames: %w", err)
+	}
+	exposures, err := s.repo.ListExposures(ctx)
+	if err != nil {
+		return false, fmt.Errorf("list exposures: %w", err)
+	}
+	tunnels, err := s.repo.ListTunnels(ctx)
+	if err != nil {
+		return false, fmt.Errorf("list tunnels: %w", err)
+	}
+	return slices.ContainsFunc(services, func(o *ServiceHostname) bool { return o.RecordID == recordID && o.Service != service }) ||
+		slices.ContainsFunc(exposures, func(e *Exposure) bool { return e.RecordID == recordID && "exposure:"+e.ID != service }) ||
+		slices.ContainsFunc(tunnels, func(t *Tunnel) bool { return t.RecordID == recordID && "tunnel:"+t.ID != service }), nil
+}
+
+// requireSoleHolder refuses to write a record something other than service holds too.
+func (s *Service) requireSoleHolder(ctx context.Context, recordID, service, hostname string) error {
+	held, err := s.heldElsewhere(ctx, recordID, service)
+	if err != nil || !held {
+		return err
+	}
+	return fmt.Errorf("%w: %s is in use already; remove it there first", apperrs.ErrConflict, hostname)
 }
 
 // GetServiceHostname returns one service's hostname association.
@@ -511,32 +528,44 @@ func (s *Service) ListServiceHostnames(ctx context.Context) ([]*ServiceHostname,
 	return shs, nil
 }
 
-// RemoveServiceHostname deletes the provider record and the local association.
-func (s *Service) RemoveServiceHostname(ctx context.Context, service string) error {
+// RemoveServiceHostname deletes the provider record, unless it was adopted, and the local association.
+// left says what it found changed by somebody and did not remove.
+func (s *Service) RemoveServiceHostname(ctx context.Context, service string) (left string, err error) {
 	if err := s.require(ctx, permissions.DNSDelete); err != nil {
-		return err
+		return "", err
 	}
 	if strings.TrimSpace(service) == "" {
-		return fmt.Errorf("%w: service is required", apperrs.ErrInvalid)
+		return "", fmt.Errorf("%w: service is required", apperrs.ErrInvalid)
 	}
 	sh, err := s.repo.GetServiceHostname(ctx, service)
 	if err != nil {
-		return fmt.Errorf("get service hostname %s: %w", service, err)
+		return "", fmt.Errorf("get service hostname %s: %w", service, err)
 	}
 	p, err := s.providerFor(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if err := p.DeleteRecord(ctx, sh.ZoneID, sh.RecordID); err != nil {
-		return s.classify(err)
+	action := "deleted"
+	if sh.RecordAdopted {
+		action = "updated"
+		_, err = s.leaveAdopted(ctx, p, sh.held(), service)
+	}
+	if !sh.RecordAdopted {
+		left, err = s.deleteOwn(ctx, p, sh.held())
+	}
+	if err != nil {
+		return "", err
+	}
+	if left != "" {
+		action = "updated"
 	}
 	evt := s.recordEvent(RecordChangedEvent{
-		ZoneID: sh.ZoneID, Zone: sh.Zone, RecordID: sh.RecordID, Action: "deleted", Service: service,
+		ZoneID: sh.ZoneID, Zone: sh.Zone, RecordID: sh.RecordID, Action: action, Service: service,
 	})
 	if err := s.repo.DeleteServiceHostname(ctx, service, evt); err != nil {
-		return fmt.Errorf("delete service hostname %s: %w", service, err)
+		return "", fmt.Errorf("delete service hostname %s: %w", service, err)
 	}
-	return nil
+	return left, nil
 }
 
 // providerFor treats a bad credential as a fatal config error, not retryable.
