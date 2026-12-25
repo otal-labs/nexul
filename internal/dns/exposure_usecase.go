@@ -461,9 +461,7 @@ func (s *Service) joinGatewayNetworks(ctx context.Context, g *Gateway, target *E
 
 // recordNetworks adds networks to the gateway as it is now, since another stack's may have been added since g was read.
 func (s *Service) recordNetworks(ctx context.Context, g *Gateway, networks []string) error {
-	lock := s.gatewayLock(g.ID)
-	lock.Lock()
-	defer lock.Unlock()
+	defer s.gatewayTurns.Take(g.ID)()
 	now, err := s.repo.GetGateway(ctx, g.ID)
 	if err != nil {
 		return err

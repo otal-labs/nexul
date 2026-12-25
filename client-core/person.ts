@@ -37,17 +37,21 @@ export const unknownPerson = (key: string, words = "a former member"): Person =>
 };
 
 // Some records hold user ids and some logins, so either resolves.
+const listed = (people: Person[] | undefined, key: string) => people?.find((p) => p.user_id === key || p.login === key);
+
+// Someone who left, or a member whose list isn't loaded yet.
+const unlistedWords = (people: Person[] | undefined) => (people ? "a former member" : "a member");
+
 export const findPerson = (people: Person[] | undefined, key: string): Person =>
-  people?.find((p) => p.user_id === key || p.login === key) ?? unknownPerson(key, people ? undefined : "a member");
+  listed(people, key) ?? unknownPerson(key, unlistedWords(people));
 
 // The one rule for naming a person: their display name, else their login.
 export const personLabel = (person: Person): string => person.display_name || person.login;
 
 // Names a member by user id from the workspace's people, and someone who has left it in words, never by their id.
 export const memberName = (people: Person[] | undefined, userId: string): string => {
-  if (!people) return "a member";
-  const person = people.find((p) => p.user_id === userId);
-  return person ? personLabel(person) : "a former member";
+  const person = listed(people, userId);
+  return person ? personLabel(person) : unlistedWords(people);
 };
 
 // Up to two initials, one per word: "Jane Doe" is JD, "Jean-Luc Picard" JP, and a bare login one letter.

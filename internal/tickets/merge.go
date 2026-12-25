@@ -135,18 +135,36 @@ func (s *Service) mergePair(ctx context.Context, id, intoID string) (*Ticket, *T
 	if src.ProjectID != into.ProjectID {
 		return nil, nil, fmt.Errorf("%w: %q is in another project; move one ticket to the other's project first", apperrs.ErrInvalid, into.Title)
 	}
-	if merged, err := s.mergedInto(ctx, src.ID); err != nil || merged != "" {
+	if merged, err := mergedInto(ctx, s.merges, src.ID); err != nil || merged != "" {
 		return nil, nil, errors.Join(err, s.mergedErr(ctx, src, ""))
 	}
-	if merged, err := s.mergedInto(ctx, into.ID); err != nil || merged != "" {
+	if merged, err := mergedInto(ctx, s.merges, into.ID); err != nil || merged != "" {
 		return nil, nil, errors.Join(err, s.mergedErr(ctx, into, "merge into the ticket it was merged into"))
 	}
 	return src, into, nil
 }
 
+// MergeReader reads a ticket's merge record, ErrNotFound for one never merged.
+type MergeReader interface {
+	GetMerge(ctx context.Context, ticketID string) (*Merge, error)
+}
+
+// Survivor is the ticket id was merged into, through every later merge, since a merge moved its thread and links there and one
+// left on the duplicate would sit where nobody looks; id itself when it is not merged.
+func Survivor(ctx context.Context, merges MergeReader, id string) (string, error) {
+	for range maxMergeHops {
+		into, err := mergedInto(ctx, merges, id)
+		if err != nil || into == "" {
+			return id, err
+		}
+		id = into
+	}
+	return id, nil
+}
+
 // mergedInto is the survivor a ticket was merged into, "" when it is not merged.
-func (s *Service) mergedInto(ctx context.Context, id string) (string, error) {
-	m, err := s.merges.GetMerge(ctx, id)
+func mergedInto(ctx context.Context, merges MergeReader, id string) (string, error) {
+	m, err := merges.GetMerge(ctx, id)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return "", nil
 	}
@@ -159,23 +177,21 @@ func (s *Service) mergedInto(ctx context.Context, id string) (string, error) {
 	return m.IntoID, nil
 }
 
-// maxMergeHops bounds following merges; a merged ticket can't merge again, so a chain grows only by its survivor being merged.
+// maxMergeHops bounds following merges; a merge refuses a merged ticket on either side, so a chain grows only by its survivor
+// being merged in turn.
 const maxMergeHops = 16
 
 // loadKept is load for what belongs to the ticket kept once id was merged into it, through every later merge (ADR 0265).
 func (s *Service) loadKept(ctx context.Context, id string, action permissions.Action) (*Ticket, error) {
 	t, err := s.load(ctx, id, action)
-	for range maxMergeHops {
-		if err != nil || s.merges == nil {
-			return t, err
-		}
-		into, merged := s.mergedInto(ctx, t.ID)
-		if merged != nil || into == "" {
-			return t, merged
-		}
-		t, err = s.load(ctx, into, action)
+	if err != nil || s.merges == nil {
+		return t, err
 	}
-	return t, err
+	kept, err := Survivor(ctx, s.merges, t.ID)
+	if err != nil || kept == t.ID {
+		return t, err
+	}
+	return s.load(ctx, kept, action)
 }
 
 // refuseMerged keeps a merged duplicate closed: a move, a test result or a claim on it would read as open work while its
@@ -184,7 +200,7 @@ func (s *Service) refuseMerged(ctx context.Context, t *Ticket) error {
 	if s.merges == nil {
 		return nil
 	}
-	into, err := s.mergedInto(ctx, t.ID)
+	into, err := mergedInto(ctx, s.merges, t.ID)
 	if err != nil || into == "" {
 		return err
 	}
@@ -290,7 +306,7 @@ func (s *Service) Unmerge(own identity.OwnDevice, id string) error {
 	if err != nil {
 		return fmt.Errorf("un-merge ticket %s: %w", id, err)
 	}
-	intoID, err := s.mergedInto(ctx, src.ID)
+	intoID, err := mergedInto(ctx, s.merges, src.ID)
 	if err != nil {
 		return fmt.Errorf("un-merge ticket %s: %w", id, err)
 	}
@@ -301,7 +317,7 @@ func (s *Service) Unmerge(own identity.OwnDevice, id string) error {
 	if err != nil {
 		return fmt.Errorf("un-merge ticket %s: %w", id, err)
 	}
-	if next, err := s.mergedInto(ctx, into.ID); err != nil || next != "" {
+	if next, err := mergedInto(ctx, s.merges, into.ID); err != nil || next != "" {
 		return errors.Join(err, fmt.Errorf("%w: %q was merged into another ticket since; un-merge it first", apperrs.ErrConflict, into.Title))
 	}
 	actor := ActorOf(ctx)

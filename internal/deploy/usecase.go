@@ -91,7 +91,7 @@ type SecretReaders interface {
 type Service struct {
 	repo        Repo
 	stacks      StackRepo
-	stackTurns  sync.Map // stack id to the *sync.Mutex its definition is changed under
+	stackTurns  turns.Turns // by stack id: its definition is changed one change after the other
 	services    ServiceRepo
 	projects    ProjectStore
 	gateways    GatewayLookup
@@ -1054,9 +1054,7 @@ func (s *Service) ChangeStack(ctx context.Context, id string, change func(cur St
 
 // stackTurn holds a stack's definition for one change at a time until the function it returns is called.
 func (s *Service) stackTurn(id string) (done func()) {
-	turn, _ := s.stackTurns.LoadOrStore(id, &sync.Mutex{})
-	turn.(*sync.Mutex).Lock()
-	return turn.(*sync.Mutex).Unlock
+	return s.stackTurns.Take(id)
 }
 
 // UpdateStack validates and persists a definition change and publishes stack.updated via the outbox.

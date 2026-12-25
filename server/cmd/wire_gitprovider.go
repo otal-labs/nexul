@@ -43,7 +43,7 @@ type prTicketResolver struct {
 		OfRepo(ctx context.Context, owner, name string) (string, error)
 	}
 	tickets *tickets.Service
-	merges  ticketMerges
+	merges  tickets.MergeReader
 }
 
 func (r prTicketResolver) TicketIDs(ctx context.Context, owner, repo string, keys []string) ([]string, error) {
@@ -60,7 +60,7 @@ func (r prTicketResolver) TicketIDs(ctx context.Context, owner, repo string, key
 		if err != nil {
 			return nil, err
 		}
-		id, err := survivor(ctx, r.merges, t.ID)
+		id, err := tickets.Survivor(ctx, r.merges, t.ID)
 		if err != nil {
 			return nil, err
 		}

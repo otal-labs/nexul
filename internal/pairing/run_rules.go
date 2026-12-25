@@ -12,6 +12,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/toolrules"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // holdLimit is the longest a run's rules stay on a computer when nothing said how the run ended.
@@ -59,7 +60,7 @@ type runHolds struct {
 	waiting   map[string]string
 	looking   map[string]bool // waiting sessions a releaseLater looks at
 	checking  map[string]bool // computers whose left holds are about to be looked at
-	computers sync.Map        // computer id to the *sync.Mutex its holds are written and dropped under
+	computers turns.Turns     // by computer id: its holds are written and dropped one after the other
 }
 
 // add counts n more turns on the session, which then waits for nothing, and returns how many hold it.
@@ -124,12 +125,6 @@ func (h *runHolds) stillWaits(session string, over bool) bool {
 // question its answer goes on from.
 func goesOn(u harness.SessionUpdate) bool { return u.Working || u.Background || u.Row.Asking }
 
-func (h *runHolds) lock(computerID string) (unlock func()) {
-	mu, _ := h.computers.LoadOrStore(computerID, &sync.Mutex{})
-	mu.(*sync.Mutex).Lock()
-	return mu.(*sync.Mutex).Unlock
-}
-
 // HeldRun is one turn held to rules on a computer; nil holds nothing.
 type HeldRun struct {
 	s        *Service
@@ -187,7 +182,7 @@ func (s *Service) HoldRun(ctx context.Context, workspaceID, projectID string, co
 }
 
 func (h *HeldRun) hold(ctx context.Context, session string, rules []toolrules.Rule) error {
-	defer h.s.holds.lock(h.computer.ID)()
+	defer h.s.holds.computers.Take(h.computer.ID)()
 	if err := h.s.repo.AddRunHold(ctx, h.computer.ID, session, h.s.now().UTC()); err != nil {
 		return fmt.Errorf("record the run held to rules: %w", err)
 	}
@@ -397,7 +392,7 @@ func (s *Service) sessionNow(ctx context.Context, computer Computer, session str
 
 // release drops the session's rules, unless another turn holds it by now. A computer that is away drops them as it connects.
 func (s *Service) release(ctx context.Context, computerID, session string) {
-	defer s.holds.lock(computerID)()
+	defer s.holds.computers.Take(computerID)()
 	if s.holds.add(session, 0) > 0 {
 		return
 	}
@@ -466,7 +461,7 @@ func (h *runHolds) check(computerID string, on bool) bool {
 
 // keepHeld has the computer drop the rules that should be gone, and returns the sessions still held that no turn here holds.
 func (s *Service) keepHeld(ctx context.Context, computerID string) (left []string) {
-	defer s.holds.lock(computerID)()
+	defer s.holds.computers.Take(computerID)()
 	log := logging.FromCtx(ctx)
 	holds, err := s.repo.ListRunHolds(ctx, computerID)
 	if err != nil {
