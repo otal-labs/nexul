@@ -40,7 +40,7 @@ func bootstrapStore(cfg *config.Config, lock *storage.DatabaseLock, logger *slog
 	}
 	applied, err := storage.MigrateWithBackup(db, backupDir, version.Version, gate.migrating)
 	if err != nil {
-		fail(fmt.Errorf("migrate db: %w", err))
+		fail(storage.NameFullDisk(cfg.DBPath, fmt.Errorf("migrate db: %w", err)))
 	}
 	storage.CompactAtStart(context.Background(), db, cfg.DBPath, applied > 0, func() { gate.say("Compacting the database") }, logger)
 	encKey = crypto.DeriveKey(cfg.AuthSecret)
