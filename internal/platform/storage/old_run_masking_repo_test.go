@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/redact"
@@ -346,8 +347,9 @@ func TestOldRunMasking_ASecretThatWontOpenIsCounted(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	require.NoError(t, s.AutomationSecrets.Set(t.Context(), "workspace-default", "KEY", "a-stored-automation-secret", time.Now()))
+	require.NoError(t, s.Connectors.SaveCredentials(t.Context(), connectors.Credentials{ConnectorID: "github", AccessToken: "a-stored-access-token"}))
 	_, unopened := New(s.db, []byte(strings.Repeat("k", 32))).OldRunMasking.secrets(t.Context())
-	assert.Equal(t, 1, unopened)
+	assert.Equal(t, 2, unopened, "a credential that reads as never connected is still one of them")
 }
 
 // TestMCPServers_AnAddressIsNoSecretAsAWhole: saving and listing a server teaches the live masker only a key inside its

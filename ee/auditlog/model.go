@@ -24,6 +24,9 @@ type Settings struct {
 	RetentionDays int
 	StreamURL     string
 	StreamSecret  string
+	// SecretLost is set when the stored secret was sealed under another auth secret, as after a restore without the old
+	// one; it and the switch it holds off stay stored until the stream gets a new secret.
+	SecretLost    bool
 	StreamEnabled bool
 	UpdatedBy     string
 	UpdatedAt     time.Time

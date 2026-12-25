@@ -232,7 +232,7 @@ func (s *Service) apply(ctx context.Context, cur Settings, p Patch) (Settings, s
 	if p.StreamURL != nil {
 		next.StreamURL = strings.TrimSpace(*p.StreamURL)
 		if next.StreamURL == "" {
-			next.StreamSecret, next.StreamEnabled = "", false
+			next.StreamSecret, next.SecretLost, next.StreamEnabled = "", false, false
 		}
 	}
 	if next.StreamURL != "" {
@@ -247,7 +247,7 @@ func (s *Service) apply(ctx context.Context, cur Settings, p Patch) (Settings, s
 		if err := s.checkSecret(ctx, secret); err != nil {
 			return Settings{}, "", err
 		}
-		next.StreamSecret = secret
+		next.StreamSecret, next.SecretLost = secret, false
 	}
 	if p.StreamEnabled != nil {
 		next.StreamEnabled = *p.StreamEnabled
@@ -255,16 +255,20 @@ func (s *Service) apply(ctx context.Context, cur Settings, p Patch) (Settings, s
 	if next.StreamEnabled && next.StreamURL == "" {
 		return Settings{}, "", fmt.Errorf("%w: the stream needs a stream_url before it can be switched on", apperrs.ErrInvalid)
 	}
-	return withSecret(next)
+	return withSecret(cur, next)
 }
 
-// withSecret gives a destination saved without a secret one the server makes, and returns it.
-func withSecret(st Settings) (Settings, string, error) {
+// withSecret gives a destination saved without a secret one the server makes, and returns it. A lost one stays for the old
+// auth secret to open until the stream is switched on or sent elsewhere.
+func withSecret(cur, st Settings) (Settings, string, error) {
+	if st.SecretLost && st.StreamURL == cur.StreamURL && !st.StreamEnabled {
+		return st, "", nil
+	}
 	if st.StreamURL == "" || st.StreamSecret != "" {
 		return st, "", nil
 	}
 	made := newSecret()
-	st.StreamSecret = made
+	st.StreamSecret, st.SecretLost = made, false
 	return st, made, nil
 }
 

@@ -45,13 +45,16 @@ func (s *Service) Test(ctx context.Context, p Patch) (TestResult, error) {
 		if err := s.checkSecret(ctx, secret); err != nil {
 			return TestResult{}, err
 		}
-		st.StreamSecret = secret
+		st.StreamSecret, st.SecretLost = secret, false
 	}
 	if st.StreamURL == "" {
 		return TestResult{}, errNoDestination
 	}
 	if err := checkStreamURL(st.StreamURL); err != nil {
 		return TestResult{}, err
+	}
+	if st.SecretLost {
+		return TestResult{}, fmt.Errorf("%w: this server can't read the stream's secret any more, so a test would carry a signature the destination refuses; enter the secret again or make a new one", apperrs.ErrInvalid)
 	}
 	sample := Pending{ID: "test-" + ids.New(), ActorType: "user", ActorID: actorID(ctx), Action: "test", CreatedAt: s.cfg.Now().UTC()}
 	status, err := s.send(ctx, st, sample)
@@ -95,7 +98,7 @@ func (s *Service) RotateSecret(ctx context.Context) (Saved, error) {
 	}
 	made := newSecret()
 	next := cur
-	next.StreamSecret, next.UpdatedBy, next.UpdatedAt = made, actorID(ctx), s.cfg.Now()
+	next.StreamSecret, next.SecretLost, next.UpdatedBy, next.UpdatedAt = made, false, actorID(ctx), s.cfg.Now()
 	evt := s.changed(SettingsChangedEvent{
 		RetentionDays: next.Days(), StreamURL: next.StreamURL, StreamEnabled: next.StreamEnabled, ChangedBy: next.UpdatedBy,
 	}, next.UpdatedAt)

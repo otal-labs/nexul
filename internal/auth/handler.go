@@ -513,6 +513,13 @@ func (h *Handler) completeFirstLogin(w http.ResponseWriter, r *http.Request) {
 	httpx.Reply(w, http.StatusOK, st, err)
 }
 
+func lostGitHubClientID(st Settings) string {
+	if st.Configured() {
+		return ""
+	}
+	return st.GitHubOAuthClientID
+}
+
 func (h *Handler) getSettings(w http.ResponseWriter, r *http.Request) {
 	st, err := h.svc.cfg.Settings.Get(r.Context())
 	if err != nil {
@@ -523,6 +530,8 @@ func (h *Handler) getSettings(w http.ResponseWriter, r *http.Request) {
 		"instance_url":     st.InstanceURL,
 		"settings_version": st.SettingsVersion,
 		"oauth_callback":   oauthCallbackFor(st.InstanceURL),
+		// Set only while the GitHub App's secret is lost: the App whose secret an Owner enters again.
+		"github_oauth_lost_client_id": lostGitHubClientID(st),
 		// Google/Discord sign-in are optional (ADR 0040): the client ID is public, only the secret's presence is reported.
 		"google_oauth_client_id":   st.GoogleOAuthClientID,
 		"google_oauth_callback":    callbackFor(st.InstanceURL, ProviderGoogle),

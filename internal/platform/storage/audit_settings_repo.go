@@ -23,7 +23,7 @@ type AuditSettingsRepo struct {
 	encKey []byte
 }
 
-// Get returns the zero Settings when the instance has none.
+// Get returns the zero Settings when the instance has none, and the stream off while its secret is lost.
 func (r *AuditSettingsRepo) Get(ctx context.Context) (auditlog.Settings, error) {
 	row, err := r.q.GetAuditSettings(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -36,18 +36,16 @@ func (r *AuditSettingsRepo) Get(ctx context.Context) (auditlog.Settings, error) 
 		RetentionDays: int(row.RetentionDays), StreamURL: row.StreamUrl, StreamEnabled: row.StreamEnabled != 0,
 		UpdatedBy: row.UpdatedBy, UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 	}
-	if row.StreamSecret == "" {
-		return st, nil
-	}
-	secret, err := crypto.Decrypt(r.encKey, row.StreamSecret)
+	secret, lost, err := openOrLost(ctx, r.encKey, row.StreamSecret, "the audit stream's secret")
 	if err != nil {
-		return auditlog.Settings{}, fmt.Errorf("decrypt audit stream secret: %w", err)
+		return auditlog.Settings{}, err
 	}
-	st.StreamSecret = string(secret)
+	// Without its secret the stream could send no row the receiver takes.
+	st.StreamSecret, st.SecretLost, st.StreamEnabled = secret, lost, st.StreamEnabled && !lost
 	return st, nil
 }
 
-// Set replaces the settings, with its events in the same transaction.
+// Set replaces the settings, with its events in the same transaction. A lost secret stays as it is stored, with its switch.
 func (r *AuditSettingsRepo) Set(ctx context.Context, s auditlog.Settings, evts ...eventbus.OutboxEvent) error {
 	sealed := ""
 	if s.StreamSecret != "" {
@@ -56,12 +54,20 @@ func (r *AuditSettingsRepo) Set(ctx context.Context, s auditlog.Settings, evts .
 			return fmt.Errorf("encrypt audit stream secret: %w", err)
 		}
 	}
+	next := sqlcgen.SetAuditSettingsParams{
+		RetentionDays: int64(s.RetentionDays), StreamUrl: s.StreamURL, StreamSecret: sealed, StreamEnabled: boolToInt(s.StreamEnabled),
+		UpdatedBy: s.UpdatedBy, UpdatedAt: s.UpdatedAt.Unix(),
+	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).SetAuditSettings(ctx, sqlcgen.SetAuditSettingsParams{
-			RetentionDays: int64(s.RetentionDays), StreamUrl: s.StreamURL, StreamSecret: sealed, StreamEnabled: boolToInt(s.StreamEnabled),
-			UpdatedBy: s.UpdatedBy, UpdatedAt: s.UpdatedAt.Unix(),
-		})
-		if err != nil {
+		q := r.q.WithTx(tx)
+		if s.SecretLost {
+			row, err := q.GetAuditSettings(ctx)
+			if err != nil {
+				return fmt.Errorf("get audit settings: %w", err)
+			}
+			next.StreamSecret, next.StreamEnabled = row.StreamSecret, row.StreamEnabled
+		}
+		if err := q.SetAuditSettings(ctx, next); err != nil {
 			return fmt.Errorf("set audit settings: %w", err)
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)

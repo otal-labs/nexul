@@ -99,7 +99,7 @@ If `data/backups/` is on another disk, that disk needs room for one more copy of
 ## After a lost machine
 
 1. [Install](/docs/guide/install/) Nexul on the new machine, the same release or a newer one.
-2. Put the old machine's `data/auth-secret` file in the new `data/` directory if you still have it, and restart the server. Connector and sign-in secrets, stack environment values and the bucket's own key are sealed with it. Without it the restore still works, and those values have to be entered again.
+2. Put the old machine's `data/auth-secret` file in the new `data/` directory if you still have it, and restart the server. Connector and sign-in secrets, stack environment values and the bucket's own key are sealed with it. Without it the restore still works, and those values have to be entered again. Until they are, each reads as not set or not connected, single sign-on is off, and people sign in with a [passkey](/docs/guide/people-and-access/), so an Owner needs one before the old machine is gone. Signed in, the Owner enters the GitHub App's client secret again under **GitHub sign-in**, which shows with the other sign-in providers in Settings while that secret is missing. Booking pages with a bot check take no bookings until Turnstile is connected again.
 3. Download the backup from the bucket and run `sudo nexul server restore` on it.
 
 The restored instance writes under a new id and lists every earlier backup as **Found**. So the same steps are safe as a drill on a second machine while the original still runs: neither overwrites nor deletes the other's backups, even in one folder.

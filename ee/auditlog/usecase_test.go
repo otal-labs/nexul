@@ -223,6 +223,30 @@ func TestUpdate_ADestinationWithoutASecret_GetsOneShownOnce(t *testing.T) {
 	assert.Equal(t, v.NewSecret, h.repo.st.StreamSecret)
 }
 
+// After a restore without the old auth-secret file the stream reads as off and its secret as lost.
+func TestUpdate_ALostSecret_IsReplacedOnlyWhenTheStreamIsSetUpAgain(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		patch    Patch
+		replaced bool
+	}{
+		"another retention, as the page sends it": {Patch{RetentionDays: ptr(500), StreamURL: ptr("https://logs.example.com"), StreamEnabled: ptr(false)}, false},
+		"switched on":         {Patch{StreamEnabled: ptr(true)}, true},
+		"another destination": {Patch{StreamURL: ptr("https://logs2.example.com")}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t, true)
+			h.repo.st = Settings{RetentionDays: 400, StreamURL: "https://logs.example.com", SecretLost: true}
+			v, err := h.svc.Update(identitytest.OwnDevice(asOwner(t)), tt.patch)
+			require.NoError(t, err)
+			assert.Equal(t, tt.replaced, v.NewSecret != "")
+			assert.Equal(t, v.NewSecret, h.repo.st.StreamSecret)
+			assert.Equal(t, !tt.replaced, h.repo.st.SecretLost)
+		})
+	}
+}
+
 func TestUpdate_TheOwnersSecretOrReference_IsKeptAsTyped(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, true)

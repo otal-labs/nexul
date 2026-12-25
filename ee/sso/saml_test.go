@@ -290,6 +290,21 @@ func TestUpdateSAML_APatchThatChangesNothing_WritesNothing(t *testing.T) {
 	assert.Len(t, h.saml.events, 1)
 }
 
+func TestUpdateSAML_SavingTheSameProviderAgain_MakesAKeyWhenItsOwnWasLost(t *testing.T) {
+	t.Parallel()
+	h := samlHarness(t, true, nil)
+	p := validPatch(idpMetadata(idpEntity, "https://idp.example.com/sso", testCertificate(t)))
+	_, err := h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), p)
+	require.NoError(t, err)
+	h.saml.st.SPKey = "" // as it reads after a restore without the old auth-secret file
+
+	v, err := h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), p)
+
+	require.NoError(t, err)
+	assert.True(t, v.Active)
+	assert.Contains(t, h.saml.st.SPKey, "PRIVATE KEY")
+}
+
 func TestUpdateSAML_TurningSSOOnlyOn_KeepsOnlyTheOwnersSignedIn(t *testing.T) {
 	t.Parallel()
 	h := samlHarness(t, true, nil)

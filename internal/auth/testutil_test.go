@@ -432,6 +432,8 @@ func (f *fakeSettings) SetProviderOAuth(_ context.Context, provider Provider, cl
 		f.st.GoogleOAuthClientID, f.st.GoogleOAuthClientSecret = clientID, clientSecret
 	case ProviderDiscord:
 		f.st.DiscordOAuthClientID, f.st.DiscordOAuthClientSecret = clientID, clientSecret
+	case ProviderGitHub:
+		f.st.GitHubOAuthClientID, f.st.GitHubOAuthClientSecret = clientID, clientSecret
 	default:
 		return Settings{}, apperrs.ErrInvalid
 	}

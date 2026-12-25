@@ -31,19 +31,11 @@ func (r *ConnectorAppConfigRepo) GetAppConfig(ctx context.Context, connectorID s
 		return connectors.AppConfig{}, fmt.Errorf("get connector app config %s: %w", connectorID, err)
 	}
 	c := connectors.AppConfig{ConnectorID: row.ConnectorID, ClientID: row.ClientID, BaseURL: row.BaseUrl, AppSlug: row.AppSlug}
-	if row.ClientSecret != "" {
-		secret, err := crypto.Decrypt(r.encKey, row.ClientSecret)
-		if err != nil {
-			return connectors.AppConfig{}, fmt.Errorf("decrypt client secret %s: %w", connectorID, err)
-		}
-		c.ClientSecret = string(secret)
+	if c.ClientSecret, _, err = openOrLost(ctx, r.encKey, row.ClientSecret, "the client secret of "+connectorID); err != nil {
+		return connectors.AppConfig{}, err
 	}
-	if row.PrivateKey != "" {
-		key, err := crypto.Decrypt(r.encKey, row.PrivateKey)
-		if err != nil {
-			return connectors.AppConfig{}, fmt.Errorf("decrypt private key %s: %w", connectorID, err)
-		}
-		c.PrivateKey = string(key)
+	if c.PrivateKey, _, err = openOrLost(ctx, r.encKey, row.PrivateKey, "the private key of "+connectorID); err != nil {
+		return connectors.AppConfig{}, err
 	}
 	return c, nil
 }

@@ -8,9 +8,9 @@ import { useBootstrapStatus, useFetchIdentities } from "@/hooks/AuthHooks";
 import { useLinkResultToast } from "@/hooks/useLinkResultToast";
 import type { BootstrapStatus, Provider } from "@/models/User";
 
-// Only providers the instance has turned on are offered; GitHub is on once bootstrap stored its App.
+// Only providers the instance has turned on are offered; GitHub is on while the server can read its App's secret.
 const enabledProviders = (status: BootstrapStatus): Provider[] => [
-  ...(status.configured ? (["github"] as const) : []),
+  ...(status.configured && status.github_configured !== false ? (["github"] as const) : []),
   ...(status.google_configured ? (["google"] as const) : []),
   ...(status.discord_configured ? (["discord"] as const) : []),
 ];

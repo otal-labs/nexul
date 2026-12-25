@@ -271,7 +271,7 @@ func (r *OldRunMaskingRepo) secrets(ctx context.Context) (held *redact.Held, uno
 	}
 	for _, c := range connectors.Registry() {
 		creds, err := r.connectors.GetCredentials(ctx, c.ID)
-		if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		if err != nil && (!errors.Is(err, apperrs.ErrNotFound) || errors.Is(err, crypto.ErrDecrypt)) {
 			unopened++
 		}
 		held.Add(creds.AccessToken, creds.RefreshToken)

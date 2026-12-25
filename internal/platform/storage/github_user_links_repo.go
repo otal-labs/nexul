@@ -22,22 +22,19 @@ type GitHubUserLinksRepo struct {
 	q      *sqlcgen.Queries
 }
 
-// GetGitHubLink returns userID's link with its tokens decrypted, ErrNotFound when they never connected GitHub.
+// GetGitHubLink returns userID's link with its tokens decrypted, ErrNotFound when they never connected GitHub or the
+// link is lost.
 func (r *GitHubUserLinksRepo) GetGitHubLink(ctx context.Context, userID string) (auth.GitHubLink, error) {
 	row, err := r.q.GetGitHubUserLink(ctx, userID)
 	if err != nil {
 		return auth.GitHubLink{}, fmt.Errorf("get github link of %s: %w", userID, notFoundIfNoRows(err))
 	}
-	access, err := r.decrypt(row.AccessToken)
+	opened, err := openAllOrNone(ctx, r.encKey, "the GitHub link of "+userID, row.AccessToken, row.RefreshToken)
 	if err != nil {
-		return auth.GitHubLink{}, fmt.Errorf("decrypt github token of %s: %w", userID, err)
-	}
-	refresh, err := r.decrypt(row.RefreshToken)
-	if err != nil {
-		return auth.GitHubLink{}, fmt.Errorf("decrypt github refresh token of %s: %w", userID, err)
+		return auth.GitHubLink{}, err
 	}
 	return auth.GitHubLink{
-		UserID: row.UserID, AccessToken: access, RefreshToken: refresh,
+		UserID: row.UserID, AccessToken: opened[0], RefreshToken: opened[1],
 		ExpiresAt: timeOrZero(row.ExpiresAt), RefreshExpiresAt: timeOrZero(row.RefreshExpiresAt),
 		NeedsReconnect: row.NeedsReconnect != 0, ConnectedAt: time.Unix(row.ConnectedAt, 0).UTC(),
 	}, nil
@@ -85,14 +82,6 @@ func (r *GitHubUserLinksRepo) encrypt(v string) (string, error) {
 		return "", nil
 	}
 	return crypto.Encrypt(r.encKey, []byte(v))
-}
-
-func (r *GitHubUserLinksRepo) decrypt(v string) (string, error) {
-	if v == "" {
-		return "", nil
-	}
-	b, err := crypto.Decrypt(r.encKey, v)
-	return string(b), err
 }
 
 func timeOrZero(sec int64) time.Time {

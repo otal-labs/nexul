@@ -49,6 +49,14 @@ describe("InvitePreviewPage", () => {
     expect(screen.queryByText("You may be added to more projects later.")).not.toBeInTheDocument();
   });
 
+  it("says that nobody can sign in to accept while the server can't read its GitHub secret", async () => {
+    mocks.get.mockResolvedValue({ data: { configured: true, github_configured: false } });
+    mocks.post.mockResolvedValue({ data: { instance_name: "Private Nexul", grants: [], expires_at: "2026-09-21T00:00:00Z", providers: [] } });
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/sign-in is off/i);
+    expect(screen.queryByRole("button", { name: /continue with github/i })).not.toBeInTheDocument();
+  });
+
   it("says only that the link is gone when the server can't find it", async () => {
     mocks.post.mockRejectedValue(Object.assign(new Error("secret backend reason"), { response: { status: 404, data: { code: "NOT_FOUND", message: "secret backend reason" } } }));
     renderPage();

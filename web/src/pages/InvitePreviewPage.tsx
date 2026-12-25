@@ -69,7 +69,7 @@ export const InvitePreviewPage = () => {
   const shownAcceptance = restarted ? null : acceptance;
   const details = shownAcceptance ?? publicPreview ?? (fromAcceptance ? acceptance : undefined);
   const providers: InvitationProvider[] = [];
-  if (bootstrapStatus?.configured) providers.push("github");
+  if (bootstrapStatus?.configured && bootstrapStatus.github_configured !== false) providers.push("github");
   if (bootstrapStatus?.google_configured) providers.push("google");
   if (bootstrapStatus?.discord_configured) providers.push("discord");
   // A preview with no token to read is disabled, and a disabled query stays pending, so only a running fetch counts.
@@ -153,7 +153,10 @@ export const InvitePreviewPage = () => {
               onRestart={() => setRestarted(true)}
             />
           )}
-          {!invalid && !shownAcceptance && (publicPreview || fromAcceptance) && <InvitationProviderList providers={providers} disabled={oauth.isPending} onSelect={startOAuth} />}
+          {!invalid && !shownAcceptance && (publicPreview || fromAcceptance) && providers.length > 0 && <InvitationProviderList providers={providers} disabled={oauth.isPending} onSelect={startOAuth} />}
+          {!invalid && !shownAcceptance && (publicPreview || fromAcceptance) && bootstrapStatus && providers.length === 0 && (
+            <InlineNotice title="Nobody can sign in to accept right now" className="mt-4">Sign-in is off on this server. Tell whoever invited you, and keep this link.</InlineNotice>
+          )}
         </InvitationConsentPanel>
       )}
     </SignedOutFrame>
