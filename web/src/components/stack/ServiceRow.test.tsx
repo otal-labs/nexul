@@ -34,7 +34,7 @@ const container = (status: ContainerStatus) =>
   ({ id: "c-1", stack_id: "st-1", name: "web", container_name: "shop-web-1", status, image: "shop:1", declared: {}, ports: [], networks: [] }) as unknown as Container;
 
 const renderRow = (on: Machine | undefined, status: ContainerStatus = ContainerStatus.Running, asleep = false) =>
-  renderWithClient(<ServiceRow container={container(status)} machine={on} hostnames={[]} asleep={asleep} deployNote="" />, testClient());
+  renderWithClient(<ServiceRow listed container={container(status)} machine={on} hostnames={[]} asleep={asleep} deployNote="" />, testClient());
 
 describe("ServiceRow", () => {
   beforeEach(() => {
@@ -70,7 +70,7 @@ describe("ServiceRow", () => {
     const { rerender } = renderRow(machine());
     await userEvent.click(screen.getByRole("button", { name: "Terminal in web" }));
     await screen.findByText("terminal shop-web-1 /runners/terminals/j-1");
-    rerender(<ServiceRow container={container(ContainerStatus.Stopped)} machine={machine()} hostnames={[]} asleep={false} deployNote="" />);
+    rerender(<ServiceRow listed container={container(ContainerStatus.Stopped)} machine={machine()} hostnames={[]} asleep={false} deployNote="" />);
     expect(screen.queryByRole("button", { name: "Terminal in web" })).not.toBeInTheDocument();
     expect(screen.getByText("terminal shop-web-1 /runners/terminals/j-1")).toBeInTheDocument();
   });

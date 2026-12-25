@@ -30,6 +30,7 @@ export interface Stack {
   project_id: string;
   derived_from?: string;
   name: string;
+  slug: string;
   machine: string;
   strategy: DeployStrategy;
   managed: boolean;

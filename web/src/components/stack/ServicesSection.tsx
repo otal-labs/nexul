@@ -1,4 +1,5 @@
 import { ContainerStatus } from "@nexul/client-core/deployStates";
+import { shownServices } from "@nexul/client-core/stackServices";
 
 import { EnterList } from "@/components/EnterList";
 import { EmptyRow } from "@/components/EmptyRow";
@@ -42,8 +43,9 @@ const rank = (c: Container, stack: StackWithBranches | undefined): number => {
 };
 
 export const ServicesSection = ({ stackId }: ServicesSectionProps) => {
-  const { data: services, isPending, error } = useFetchStackServices(stackId);
+  const { data: listed, isPending, error } = useFetchStackServices(stackId);
   const { data: stack } = useFetchStack(stackId);
+  const services: Container[] | undefined = listed && shownServices(listed, stack);
   const canSeeDns = useHasInstancePermission("dns:read");
   const { data: exposures } = useFetchExposures(canSeeDns);
   const hostnamesOf = (id: string) => (exposures ?? []).filter((e) => e.service_id === id).map((e) => e.hostname);
@@ -69,6 +71,7 @@ export const ServicesSection = ({ stackId }: ServicesSectionProps) => {
             <ServiceRow
               key={c.id}
               container={c}
+              listed={!!listed?.some((l) => l.id === c.id)}
               machine={machine}
               hostnames={hostnamesOf(c.id)}
               outage={outageOf(c)}
