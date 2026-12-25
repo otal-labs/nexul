@@ -36,7 +36,8 @@ type TunnelProvider interface {
 	RemoveTunnelHostname(ctx context.Context, tunnelID, hostname string) error
 	// ListTunnelHostnames returns the ingress rules routing hostnames into the tunnel, catch-all excluded.
 	ListTunnelHostnames(ctx context.Context, tunnelID string) ([]TunnelRoute, error)
-	// RotateTunnelCredentials issues a fresh tunnel token; the old one can no longer connect.
+	// RotateTunnelCredentials issues a fresh tunnel token; the old one can no longer connect. A token beside an error is the
+	// new one all the same, while connections made with the old one may still be up.
 	RotateTunnelCredentials(ctx context.Context, tunnelID string) (string, error)
 	// TunnelToken returns the current tunnel token.
 	TunnelToken(ctx context.Context, tunnelID string) (string, error)

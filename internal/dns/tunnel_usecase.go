@@ -353,9 +353,9 @@ func (s *Service) RotateTunnelCredentials(ctx context.Context, tunnelID string) 
 	}
 	ctx, cancel := seenThrough(ctx)
 	defer cancel()
-	token, err := p.RotateTunnelCredentials(ctx, tunnelID)
-	if err != nil {
-		return nil, s.classify(err)
+	token, notDropped := p.RotateTunnelCredentials(ctx, tunnelID)
+	if token == "" {
+		return nil, s.classify(notDropped)
 	}
 	enc, err := s.encryptTunnelToken(token)
 	if err != nil {
@@ -365,6 +365,9 @@ func (s *Service) RotateTunnelCredentials(ctx context.Context, tunnelID string) 
 	t, err = s.changeTunnel(ctx, tunnelID, func(t *Tunnel) { t.Token, t.UpdatedAt = enc, s.now().UTC() }, evt)
 	if err != nil {
 		return nil, fmt.Errorf("save rotated tunnel %s: %w", tunnelID, err)
+	}
+	if notDropped != nil {
+		return nil, s.classify(notDropped)
 	}
 	return t, nil
 }
