@@ -486,3 +486,18 @@ func TestSnippet_SharedCases_MatchTheClientsCopy(t *testing.T) {
 		require.Equal(t, c.Want, Snippet(c.Body, 1000), c.Name)
 	}
 }
+
+// A drawing names its scene file in its title, which a copy once left pointing at the original's, so the copy's drawing
+// could never be edited.
+func TestRewriteAttachmentRefs_PointsADrawingAtItsOwnCopies(t *testing.T) {
+	body, err := MarkdownToDoc("![Drawing](/api/attachments/png \"drawing:/api/attachments/scene\")\n\n[log](/api/attachments/log) [other](/api/attachments/elsewhere)")
+	require.NoError(t, err)
+	stored, err := MarshalJSON(body)
+	require.NoError(t, err)
+
+	copied, err := RewriteAttachmentRefs(stored, map[string]string{"png": "png-2", "scene": "scene-2", "log": "log-2"})
+	require.NoError(t, err)
+	md, err := ToMarkdown(copied)
+	require.NoError(t, err)
+	assert.Equal(t, "![Drawing](/api/attachments/png-2 \"drawing:/api/attachments/scene-2\")\n\n[log](/api/attachments/log-2) [other](/api/attachments/elsewhere)", md)
+}
