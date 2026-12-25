@@ -68,7 +68,8 @@ func Backfilling(ctx context.Context) bool {
 }
 
 // sweep lists one sync's issues page by page: the open ones it matches on the first run, then every issue changed
-// since the last. It records the sweep only once every page is read, so a pause or a failure retries from the same point.
+// since the last, one that fails keeping none of the others. It records the sweep only once every page is read, so a pause or
+// a failure retries from the same point.
 func (s *Service) sweep(ctx context.Context, sy Sync) error {
 	started := s.d.Now().UTC()
 	q := IssueQuery{State: "all"}
@@ -83,51 +84,75 @@ func (s *Service) sweep(ctx context.Context, sy Sync) error {
 	if backfill && sy.Mode == ModeLabel {
 		q.Labels = []string{sy.Label}
 	}
+	var refused, failed error
 	for q.Page = 1; q.Page != 0; {
 		resting, err := s.rest(ctx, sy.Owner, sy.Repo)
 		if err != nil || resting {
-			return err
+			return errors.Join(refused, failed, err)
 		}
 		issues, next, err := s.d.Issues.ListIssues(ctx, sy.Owner, sy.Repo, q)
 		if err != nil {
 			s.restOnLimit(sy.Owner, err)
-			return err
+			return errors.Join(refused, failed, err)
 		}
 		for _, i := range issues {
-			if err := s.sweepIssue(ctx, sy, i, q.Since); err != nil {
-				return err
+			err := s.sweepIssue(ctx, sy, i, q.Since)
+			if err == nil {
+				continue
 			}
+			err = fmt.Errorf("issue %d: %w", i.Number, err)
+			if ctx.Err() != nil || !s.pace.restingUntil(sy.Owner, s.d.Now()).IsZero() {
+				return errors.Join(refused, failed, err)
+			}
+			// What is refused for what it says is refused the next time too, so only a failure keeps the sweep where it is.
+			if errors.Is(err, apperrs.ErrInvalid) {
+				refused = errors.Join(refused, err)
+				continue
+			}
+			failed = errors.Join(failed, err)
 		}
 		q.Page = next
 	}
-	return s.d.Repo.SetSwept(ctx, sy.Owner, sy.Repo, started)
+	if failed != nil {
+		return errors.Join(refused, failed)
+	}
+	return errors.Join(refused, s.d.Repo.SetSwept(ctx, sy.Owner, sy.Repo, started))
 }
 
-// sweepIssue applies one listed issue and, on a sweep after the backfill, posts the comments its webhooks missed.
+// sweepIssue applies one listed issue and, on a sweep after the backfill, posts the comments its webhooks missed; what is
+// refused keeps back none of the comments after it, since the next sweep lists only newer ones.
 func (s *Service) sweepIssue(ctx context.Context, sy Sync, i Issue, since time.Time) error {
 	defer s.lockIssue(sy.Owner, sy.Repo, i)()
-	if err := s.apply(ctx, sy, i, ""); err != nil {
-		return err
+	refused := s.apply(ctx, sy, i, "")
+	if refused != nil && !errors.Is(refused, apperrs.ErrInvalid) {
+		return refused
 	}
 	if since.IsZero() {
-		return nil
+		return refused
 	}
 	link, err := s.d.Repo.GetLink(ctx, sy.Owner, sy.Repo, i.Number)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		return nil
+		return refused
 	}
-	if err != nil || link.Paused {
+	if err != nil {
 		return err
+	}
+	if link.Paused {
+		return refused
 	}
 	here, err := s.inProject(ctx, sy, link.TicketID)
-	if err != nil || !here {
+	if err != nil {
 		return err
+	}
+	if !here {
+		return refused
 	}
 	comments, err := s.d.Issues.ListComments(ctx, sy.Owner, sy.Repo, i.Number, since)
 	if err != nil {
 		s.restOnLimit(sy.Owner, err)
 		return err
 	}
+	var failed error
 	for _, c := range comments {
 		mine, err := s.fromBot(ctx, c.Author)
 		if err != nil {
@@ -137,11 +162,18 @@ func (s *Service) sweepIssue(ctx context.Context, sy Sync, i Issue, since time.T
 			continue
 		}
 		// shortcut: the sweep adds missed comments only; an edit missed with its webhook waits for the next edit.
-		if err := s.comment(ctx, link, "created", c); err != nil {
-			return err
+		err = s.comment(ctx, link, "created", c)
+		if errors.Is(err, apperrs.ErrInvalid) {
+			refused = errors.Join(refused, err)
+			continue
 		}
+		failed = errors.Join(failed, err)
 	}
-	return nil
+	// Told beside a refusal, a failure would read as one and not be tried again.
+	if failed != nil {
+		return failed
+	}
+	return refused
 }
 
 // rest reports whether the sweep waits for owner's rate limit to reset, starting the wait once fewer than rateFloor

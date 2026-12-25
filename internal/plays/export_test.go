@@ -315,6 +315,12 @@ func (q *QueueRig) TurnStarted() bool {
 	}
 }
 
+// SweepDue fires every schedule whose time has come, as the scheduler's loop does on each pass.
+func (q *QueueRig) SweepDue(ctx context.Context) error {
+	_, err := q.Runner.sweepDue(ctx)
+	return err
+}
+
 // GrantRead adds autoplays:read to userID's grants.
 func (q *QueueRig) GrantRead(userID string) {
 	q.perm.grants[userID] = append(q.perm.grants[userID], permissions.AutoplaysRead)
