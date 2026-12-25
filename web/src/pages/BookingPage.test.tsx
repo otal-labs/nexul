@@ -142,9 +142,9 @@ describe("BookingPage", () => {
 
 describe("BookingManagePage", () => {
   const view = {
-    id: "b-1", slug: "alice", name: "Alice Smith", visitor_name: "Bob Jones", starts_at: "2026-11-02T09:00:00Z",
-    ends_at: "2026-11-02T09:30:00Z", timezone: "Europe/London", duration_minutes: 30, link: "", cancelled: false,
-    slots: ["2026-11-02T10:00:00Z"],
+    id: "b-1", slug: "alice", name: "Alice Smith", visitor_name: "Bob Jones", starts_at: "2099-11-02T09:00:00Z",
+    ends_at: "2099-11-02T09:30:00Z", timezone: "Europe/London", duration_minutes: 30, link: "", cancelled: false,
+    slots: ["2099-11-02T10:00:00Z"],
   };
 
   beforeEach(() => {
@@ -165,9 +165,18 @@ describe("BookingManagePage", () => {
     expect(await screen.findByRole("heading", { name: "This link doesn't open a booking" })).toBeInTheDocument();
   });
 
+  it("offers no change to a call that is over, only a new one", async () => {
+    mocks.post.mockResolvedValue({ data: { ...view, starts_at: "2026-11-02T09:00:00Z", ends_at: "2026-11-02T09:30:00Z", link: "https://meet.example.com/alice" } });
+    renderAt("/book/alice/manage/b-1#tok");
+    expect(await screen.findByRole("heading", { name: "Your call with Alice Smith is over" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Book another time" })).toHaveAttribute("href", "/book/alice");
+    for (const name of ["Cancel call", "Pick another time"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Join link" })).not.toBeInTheDocument();
+  });
+
   it("moves the call to a picked time, and cancels it only once confirmed", async () => {
     mocks.post.mockImplementation(async (url: string, body: { starts_at?: string }) => {
-      if (url.endsWith("/reschedule")) return { data: { ...view, starts_at: body.starts_at, ends_at: "2026-11-02T10:30:00Z" } };
+      if (url.endsWith("/reschedule")) return { data: { ...view, starts_at: body.starts_at, ends_at: "2099-11-02T10:30:00Z" } };
       if (url.endsWith("/cancel")) return { data: { ...view, cancelled: true, slots: [] } };
       return { data: view };
     });
@@ -180,7 +189,7 @@ describe("BookingManagePage", () => {
     expect(screen.getByRole("button", { name: "Move call" })).toBeDisabled();
     await user.click(within(screen.getByRole("group", { name: "Times" })).getAllByRole("button")[0]!);
     await user.click(screen.getByRole("button", { name: "Move call" }));
-    expect(mocks.post).toHaveBeenCalledWith("/api/bookings/b-1/reschedule", { token: "tok", starts_at: "2026-11-02T10:00:00Z" });
+    expect(mocks.post).toHaveBeenCalledWith("/api/bookings/b-1/reschedule", { token: "tok", starts_at: "2099-11-02T10:00:00Z" });
 
     await user.click(await screen.findByRole("button", { name: "Cancel call" }));
     expect(mocks.post).not.toHaveBeenCalledWith("/api/bookings/b-1/cancel", expect.anything());
