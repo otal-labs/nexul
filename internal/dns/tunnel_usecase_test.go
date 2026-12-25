@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
@@ -532,13 +533,27 @@ func TestService_TunnelStatus_ReadsProviderLive(t *testing.T) {
 	assert.Empty(t, got.Token)
 }
 
-func TestService_ProvisionTunnelAgent_DecryptError(t *testing.T) {
-	repo := newFakeRepo()
-	require.NoError(t, repo.SaveTunnel(context.Background(), Tunnel{ID: "t1", Token: "not-ciphertext"}))
-	s := newTunnelService(repo, newFakeTunnelProvider(), &fakeProvisioner{})
-	_, err := s.ProvisionTunnelAgent(context.Background(), "t1", AgentSpec{})
-	require.Error(t, err)
-	assert.True(t, errors.Is(err, apperrs.ErrFatal), "undecryptable stored token is fatal")
+// A restore without the old auth secret leaves a token nobody can open, and the web app has no button that rotates it.
+func TestService_ProvisionTunnelAgent_ATokenItCannotOpen_IsFetchedAgain(t *testing.T) {
+	repo, tunnel, prov := newFakeRepo(), newFakeTunnelProvider(), &fakeProvisioner{result: &AgentProvisioned{ServiceID: "svc-1"}}
+	sealed, err := crypto.Encrypt([]byte("another key another key another "), []byte("old"))
+	require.NoError(t, err)
+	require.NoError(t, repo.SaveTunnel(t.Context(), Tunnel{ID: "t1", Name: "tunnel-1", Token: sealed}))
+	s := newTunnelService(repo, tunnel, prov)
+	tunnel.tokenErr = apperrs.ErrUnauthorized
+	_, err = s.ProvisionTunnelAgent(t.Context(), "t1", AgentSpec{Target: "m1"})
+	require.ErrorIs(t, err, apperrs.ErrUnauthorized)
+	assert.Empty(t, prov.calls)
+
+	tunnel.tokenErr = nil
+	_, err = s.ProvisionTunnelAgent(t.Context(), "t1", AgentSpec{Target: "m1"})
+	require.NoError(t, err)
+	assert.Equal(t, "current-token-t1", prov.calls[0].Env["TUNNEL_TOKEN"])
+	stored, err := repo.GetTunnel(t.Context(), "t1")
+	require.NoError(t, err)
+	kept, err := s.decryptTunnelToken(stored.Token)
+	require.NoError(t, err)
+	assert.Equal(t, "current-token-t1", kept)
 }
 
 func TestRouteTunnelInput_Validate(t *testing.T) {

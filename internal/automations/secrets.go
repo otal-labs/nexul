@@ -23,6 +23,9 @@ type SecretMeta struct {
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// Lost is one sealed under another auth secret, as after a restore without the old one: until it is set again or
+	// deleted, no automation of its workspace is handed any.
+	Lost bool `json:"lost,omitempty"`
 }
 
 // SecretsRepo is the consumer-side persistence contract for the secrets pool, encrypted at rest (platform/crypto).

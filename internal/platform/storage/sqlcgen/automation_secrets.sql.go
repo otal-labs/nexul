@@ -24,11 +24,12 @@ func (q *Queries) DeleteAutomationSecret(ctx context.Context, arg DeleteAutomati
 }
 
 const listAutomationSecretMeta = `-- name: ListAutomationSecretMeta :many
-SELECT name, created_at, updated_at FROM automation_secrets WHERE workspace_id = ? ORDER BY name
+SELECT name, value, created_at, updated_at FROM automation_secrets WHERE workspace_id = ? ORDER BY name
 `
 
 type ListAutomationSecretMetaRow struct {
 	Name      string
+	Value     string
 	CreatedAt int64
 	UpdatedAt int64
 }
@@ -42,7 +43,12 @@ func (q *Queries) ListAutomationSecretMeta(ctx context.Context, workspaceID stri
 	var items []ListAutomationSecretMetaRow
 	for rows.Next() {
 		var i ListAutomationSecretMetaRow
-		if err := rows.Scan(&i.Name, &i.CreatedAt, &i.UpdatedAt); err != nil {
+		if err := rows.Scan(
+			&i.Name,
+			&i.Value,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

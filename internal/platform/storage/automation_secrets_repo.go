@@ -48,7 +48,7 @@ func (r *AutomationSecretsRepo) Delete(ctx context.Context, workspaceID, name st
 	})
 }
 
-// List returns every secret's name and timestamps — never a value.
+// List returns every secret's name and timestamps, and whether it is lost — never a value.
 func (r *AutomationSecretsRepo) List(ctx context.Context, workspaceID string) ([]automations.SecretMeta, error) {
 	rows, err := r.q.ListAutomationSecretMeta(ctx, workspaceID)
 	if err != nil {
@@ -56,8 +56,13 @@ func (r *AutomationSecretsRepo) List(ctx context.Context, workspaceID string) ([
 	}
 	var out []automations.SecretMeta
 	for _, row := range rows {
+		_, lost, err := openOrLost(ctx, r.encKey, row.Value, "automation secret "+row.Name)
+		if err != nil {
+			return nil, err
+		}
 		out = append(out, automations.SecretMeta{
 			Name:      row.Name,
+			Lost:      lost,
 			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
 			UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 		})
@@ -65,7 +70,8 @@ func (r *AutomationSecretsRepo) List(ctx context.Context, workspaceID string) ([
 	return out, nil
 }
 
-// All decrypts every stored secret into a name->value map; never call this on a path that reaches an HTTP response.
+// All decrypts every stored secret into a name->value map; never call this on a path that reaches an HTTP response. A lost
+// one fails them all: an automation run without it fails its event, which settles that for good, where one held back has it later.
 func (r *AutomationSecretsRepo) All(ctx context.Context, workspaceID string) (map[string]string, error) {
 	rows, err := r.q.ListAutomationSecretValues(ctx, workspaceID)
 	if err != nil {

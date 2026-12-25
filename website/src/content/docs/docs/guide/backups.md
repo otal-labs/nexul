@@ -105,7 +105,7 @@ If `data/backups/` is on another disk, that disk needs room for one more copy of
 
 The restored instance writes under a new id and lists every earlier backup as **Found**. So the same steps are safe as a drill on a second machine while the original still runs: neither overwrites nor deletes the other's backups, even in one folder.
 
-Restored without the old `auth-secret`, a stack's environment variables and branch rules read as empty. What runs goes on running, but the stack can't be deployed, and its logs and shells stay closed because its values can't be masked, until its variables are entered again on its Environment page.
+Restored without the old `auth-secret`, a stack's environment variables and branch rules read as empty. What runs goes on running, but the stack can't be deployed, and its logs and shells stay closed because its values can't be masked, until its variables are entered again on its Environment page. Automations wait, and miss no event, until each secret marked on the **Secrets** tab of the Automations page is replaced or deleted. A Cloudflare tunnel's token is fetched again when its cloudflared is next set up.
 
 For a stack that needs no variables any more, add one on its Environment page, leave it blank and save. It then deploys with none.
 
