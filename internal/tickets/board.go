@@ -304,7 +304,7 @@ func (s *Service) PostFeedbackRequest(ctx context.Context, site, addr, title, bo
 	if title, err = boardText(title, "title", MaxRequestTitle); err != nil {
 		return "", err
 	}
-	body = strings.TrimSpace(body)
+	body = typedText(body)
 	if utf8.RuneCountInString(body) > MaxRequestBody {
 		return "", fmt.Errorf("%w: the details are longer than %d characters", apperrs.ErrInvalid, MaxRequestBody)
 	}
@@ -399,7 +399,7 @@ func (s *Service) withBoardURL(ctx context.Context, b *Board) {
 }
 
 func boardText(raw, what string, maxRunes int) (string, error) {
-	v := strings.TrimSpace(raw)
+	v := typedText(raw)
 	if v == "" {
 		return "", fmt.Errorf("%w: a %s is required", apperrs.ErrInvalid, what)
 	}
@@ -410,6 +410,11 @@ func boardText(raw, what string, maxRunes int) (string, error) {
 		return "", fmt.Errorf("%w: the %s is longer than %d characters", apperrs.ErrInvalid, what, maxRunes)
 	}
 	return v, checkVisible(what, v)
+}
+
+// typedText is a form field as it was typed: a browser counts a line break as one character and sends it as two.
+func typedText(raw string) string {
+	return strings.TrimSpace(strings.ReplaceAll(raw, "\r\n", "\n"))
 }
 
 // checkVisible refuses what a reader cannot see, as the intake form does: invalid UTF-8, control characters but line

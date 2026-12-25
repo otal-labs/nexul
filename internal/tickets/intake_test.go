@@ -127,6 +127,9 @@ func TestSubmitIntake_TakesExactlyItsCaps(t *testing.T) {
 	_, err := svc.SubmitIntake(t.Context(), site, sub)
 	require.NoError(t, err)
 	require.Len(t, fake.filed, 1)
+	sub.Description = strings.Repeat("d\r\n", MaxIntakeDescription/2-1) + "dd"
+	_, err = svc.SubmitIntake(t.Context(), site, sub)
+	require.NoError(t, err, "a browser counts a line break as one character and sends two")
 
 	sub.Description += "d"
 	_, err = svc.SubmitIntake(t.Context(), site, sub)

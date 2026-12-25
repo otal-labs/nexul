@@ -58,8 +58,9 @@ func (h *Handler) promoteBoardRequest(w http.ResponseWriter, r *http.Request) {
 	httpx.Reply(w, http.StatusCreated, t, err)
 }
 
-// maxBoardForm bounds a stranger's form before it is parsed: the longest request with room for its encoding.
-const maxBoardForm = 16 << 10
+// maxBoardForm bounds a stranger's form before it is parsed: the longest request, where a form spends nine bytes on a
+// Chinese character, and room for the rest.
+const maxBoardForm = 9*(MaxRequestTitle+MaxRequestBody) + 1<<10
 
 // BoardHandler serves feedback boards to anyone at BoardPath{site}, behind the gate every public route shares, with no
 // script and forms that post back to the same page (ADR 0287).

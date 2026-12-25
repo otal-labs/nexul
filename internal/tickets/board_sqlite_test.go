@@ -192,9 +192,14 @@ func TestBoardHandler_StrangerForms(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, w.Code)
 	reqPath := w.Header().Get("Location")
 	require.Equal(t, http.StatusSeeOther, send(http.MethodPost, board, url.Values{"title": {"spam"}, "website": {"x"}}).Code)
-	require.Equal(t, http.StatusRequestEntityTooLarge, send(http.MethodPost, board, url.Values{"title": {strings.Repeat("a", 20000)}}).Code)
+	require.Equal(t, http.StatusRequestEntityTooLarge, send(http.MethodPost, board, url.Values{"title": {strings.Repeat("a", 30000)}}).Code)
 	require.Equal(t, http.StatusBadRequest, send(http.MethodPost, board, url.Values{"title": {" "}}).Code)
 	require.Equal(t, http.StatusSeeOther, send(http.MethodPost, reqPath+"/vote", nil).Code)
+	// What a browser posts of a form filled to its counters: a break it counted as one is two, a letter up to nine bytes.
+	lines := strings.Repeat(strings.Repeat("日", 99)+"\r\n", tickets.MaxRequestBody/100-1) + strings.Repeat("日", 100)
+	require.Equal(t, http.StatusSeeOther, send(http.MethodPost, board, url.Values{"title": {strings.Repeat("日", tickets.MaxRequestTitle)}, "body": {lines}}).Code)
+	require.Equal(t, http.StatusBadRequest, send(http.MethodPost, board, url.Values{"title": {"Long"}, "body": {lines + "日"}}).Code)
+	require.Equal(t, http.StatusSeeOther, send(http.MethodPost, reqPath+"/comments", url.Values{"body": {strings.Repeat("a\r\n", tickets.MaxComment/2-1) + "ab"}}).Code)
 	require.Equal(t, http.StatusSeeOther, send(http.MethodPost, reqPath+"/comments", url.Values{"body": {"Yes please"}}).Code)
 
 	page := send(http.MethodGet, board, nil)
@@ -205,7 +210,7 @@ func TestBoardHandler_StrangerForms(t *testing.T) {
 	require.Equal(t, http.StatusOK, one.Code)
 	assert.Contains(t, one.Body.String(), "Yes please")
 
-	for range tickets.PostsPerClientDay - 1 {
+	for range tickets.PostsPerClientDay - 2 {
 		send(http.MethodPost, board, url.Values{"title": {"More"}})
 	}
 	assert.Equal(t, http.StatusTooManyRequests, send(http.MethodPost, board, url.Values{"title": {"Past the cap"}}).Code)
