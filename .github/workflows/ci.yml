@@ -29,6 +29,7 @@ jobs:
       native: ${{ steps.jobs.outputs.native }}
       repo: ${{ steps.jobs.outputs.repo }}
       crawl: ${{ steps.jobs.outputs.crawl }}
+      day: ${{ steps.jobs.outputs.day }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,7 +38,9 @@ jobs:
       - id: jobs
         env:
           CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || inputs.base || github.event.before }}
-        run: scripts/ci.sh jobs | sed 's/$/=true/' >> "$GITHUB_OUTPUT"
+        run: |
+          scripts/ci.sh jobs | sed 's/$/=true/' >> "$GITHUB_OUTPUT"
+          echo "day=$(date +%F)" >> "$GITHUB_OUTPUT"
 
   repo-check:
     needs: detect-changes
@@ -57,7 +60,50 @@ jobs:
       - if: failure()
         run: tail -n 200 .ci/*.log
 
-  go-test:
+  # The Go job in parts that run side by side (scripts/ci.sh job_go runs them all in one); go-test, last, gates on them.
+  # Go's build cache is saved once a day, from master: a pull request's own would only push the shared ones out of the 10 GB.
+  go-static:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache/restore@v6
+        id: cache
+        with:
+          path: &static-cache |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+            ~/.cache/golangci-lint
+          key: go-static-${{ hashFiles('go.mod', 'go.sum') }}-${{ needs.detect-changes.outputs.day }}
+          restore-keys: |
+            go-static-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-static-
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          install-only: true
+          skip-cache: true
+      - name: Release config is valid
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: check
+      - run: scripts/ci.sh go_static
+      - if: failure()
+        run: tail -n 200 .ci/*.log
+      - if: github.ref == 'refs/heads/master' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: *static-cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  go-repeat:
     needs: detect-changes
     if: needs.detect-changes.outputs.go == 'true'
     runs-on: ubuntu-latest
@@ -71,19 +117,86 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
+          cache: false
+      - uses: actions/cache/restore@v6
+        id: cache
         with:
-          version: v2.15.0
-          install-only: true
-      - name: Release config is valid
-        uses: goreleaser/goreleaser-action@v7
-        with:
-          version: "~> v2"
-          args: check
+          path: *static-cache
+          key: go-static-${{ hashFiles('go.mod', 'go.sum') }}-${{ needs.detect-changes.outputs.day }}
+          restore-keys: |
+            go-static-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-static-
       # Ubuntu refuses root inside a user namespace its rights, and the tests of commands run as root need them.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: scripts/ci.sh go
+      - run: scripts/ci.sh go_repeat
+      - if: failure()
+        run: tail -n 200 .ci/*.log
+
+  go-tests:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache/restore@v6
+        id: cache
+        with:
+          path: &race-cache |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-race-${{ hashFiles('go.mod', 'go.sum') }}-${{ needs.detect-changes.outputs.day }}
+          restore-keys: |
+            go-race-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-race-
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: scripts/ci.sh go_tests
+        env:
+          CI_GO_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+      - if: failure()
+        run: tail -n 200 .ci/*.log
+      - uses: actions/upload-artifact@v7
+        with:
+          name: go-cover-${{ matrix.shard }}
+          path: |
+            .ci/cover/*.out
+            .ci/cover/*.list
+            .ci/cover/seconds
+          include-hidden-files: true
+          retention-days: 1
+      - if: github.ref == 'refs/heads/master' && matrix.shard == 1 && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: *race-cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # Branch protection requires this name. always(): a skipped job counts as passed, so a failed or cancelled part must fail here.
+  go-test:
+    needs: [detect-changes, go-static, go-repeat, go-tests]
+    if: always() && needs.detect-changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: '[ "$RESULTS" = "success success success" ] || { echo "go-static, go-repeat, go-tests: $RESULTS"; exit 1; }'
+        env:
+          RESULTS: ${{ needs.go-static.result }} ${{ needs.go-repeat.result }} ${{ needs.go-tests.result }}
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: go-cover-*
+          path: .ci/cover
+          merge-multiple: true
+      - run: scripts/ci.sh go_gate
       - if: failure()
         run: tail -n 200 .ci/*.log
       - uses: actions/upload-artifact@v7
