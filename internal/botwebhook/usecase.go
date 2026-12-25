@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/redact"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // Gate is the workspace permission check every use-case passes for its own botwebhook action.
@@ -105,6 +106,8 @@ type Service struct {
 	mailbox       Mailbox
 	files         Files
 	now           func() time.Time
+	// changing has a bot's changes made one after the other, its delete and a new address among them.
+	changing turns.Turns
 }
 
 // NewService wires the bot use-cases over the given seams.
@@ -227,6 +230,7 @@ func (s *Service) Update(ctx context.Context, id string, ch Changes) (*Bot, erro
 	if ch.Deleted != nil && *ch.Deleted {
 		return s.deleteOnly(ctx, id, ch)
 	}
+	defer s.changing.Take(strings.TrimSpace(id))()
 	b, c, err := s.bot(ctx, id, permissions.BotwebhookWrite)
 	if err != nil {
 		return nil, err
@@ -314,6 +318,7 @@ func changed(b *Bot, ch Changes) (*Bot, []Change, error) {
 
 // Delete soft-deletes a bot under botwebhook:delete: its URL dies at once and its name is freed; deleting it again is a no-op.
 func (s *Service) Delete(ctx context.Context, id string) (*Bot, error) {
+	defer s.changing.Take(strings.TrimSpace(id))()
 	b, c, err := s.bot(ctx, id, permissions.BotwebhookDelete)
 	if err != nil {
 		return nil, err

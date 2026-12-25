@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -617,4 +618,49 @@ func TestExecute_AStoppedBotIsForbiddenNotUnknown(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	assert.NotErrorIs(t, err, ErrUnknownWebhook)
 	assert.Equal(t, "forbidden: Stopped: "+editor+" can't post in #eng", err.Error())
+}
+
+// yieldingRepo lets the other caller go on between a change's read of the bot and its write.
+type yieldingRepo struct{ *fakeRepo }
+
+func (y yieldingRepo) Get(ctx context.Context, id string) (*Bot, error) {
+	b, err := y.fakeRepo.Get(ctx, id)
+	runtime.Gosched()
+	return b, err
+}
+
+// TestUpdate_WhileItsAddressIsTakenAway_TheOldOneStaysDead: a rename at the moment the bot is deleted or given a new address
+// must not write the old address back, or whoever holds it posts again.
+func TestUpdate_WhileItsAddressIsTakenAway_TheOldOneStaysDead(t *testing.T) {
+	name := "Renamed"
+	for what, takeAway := range map[string]Changes{"a delete": {Deleted: new(true)}, "a new address": {Regenerate: true}} {
+		t.Run(what, func(t *testing.T) {
+			for range 50 {
+				repo := newFakeRepo()
+				s := newTestService(repo)
+				b := mustCreate(t, s, "CI")
+				old := tokenOf(t, repo, b.ID)
+				s.repo = yieldingRepo{repo}
+				var wg sync.WaitGroup
+				wg.Go(func() {
+					_, err := s.Update(as(everyone), b.ID, takeAway)
+					assert.NoError(t, err)
+				})
+				wg.Go(func() {
+					// Coming after the delete, it is refused.
+					if _, err := s.Update(as(editor), b.ID, Changes{Name: &name}); err != nil {
+						assert.ErrorIs(t, err, apperrs.ErrInvalid)
+					}
+				})
+				wg.Wait()
+				got, err := repo.Get(t.Context(), b.ID)
+				require.NoError(t, err)
+				require.NotEqual(t, old, got.Token, "the address that was taken away is live again")
+				require.Equal(t, takeAway.Deleted != nil, got.DeletedAt != nil)
+				if takeAway.Regenerate {
+					require.Equal(t, name, got.Name)
+				}
+			}
+		})
+	}
 }
