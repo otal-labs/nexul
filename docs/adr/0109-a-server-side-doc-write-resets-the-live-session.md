@@ -29,3 +29,13 @@ Rooms written over before this decision never got their reset, so migration 0065
 update is no newer than its doc's last unnamed version row; the next editor seeds it from the body.
 
 Decided 2026-10-02.
+
+Amended 2026-12-25: opening a doc writes one thing back, the words a crash of the server left in the room and not in the saved
+text. The browser finds them, since only it can merge Y.js: the stored updates after the last commit, or after the seed, add
+something. It sends them in a commit marked `leftover`, within the five seconds of the commit loop. The hub takes the first one
+of a room nobody has edited since it opened, and writes it as the person who typed last, with a version crediting everyone who
+typed; whoever opened the doc is not named. A reader's browser joins no room and saves nothing, so the words wait for the next
+person who may edit. Saving at server start instead would have needed a second Y.js implementation in Go, and one mistake in it
+would rewrite docs nobody was looking at. A body save now also drops the room's stored updates in its own transaction, so a
+crash between the save and the reset never leaves older words to be written over it. A leftover past the length limit (ADR
+0604) is refused like any save and stays in the room.

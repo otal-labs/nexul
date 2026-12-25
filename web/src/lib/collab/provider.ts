@@ -12,6 +12,23 @@ const REMOTE = Symbol("collab-remote");
 
 const COMMIT_INTERVAL_MS = 5000;
 
+// Applies a replay and says whether anything after its first row, the last commit or the seed, adds to it.
+const addsToFirst = (doc: Y.Doc, payloads: string[], apply: (payload: string) => void): boolean => {
+  let adds = false;
+  const note = () => {
+    adds = true;
+  };
+  const [first, ...rest] = payloads;
+  if (first !== undefined) apply(first);
+  doc.on("update", note);
+  try {
+    rest.forEach(apply);
+  } finally {
+    doc.off("update", note);
+  }
+  return adds;
+};
+
 export interface CollabProviderOptions {
   // Fixed, or resolved anew on every connect (a ticket each time; see socketAddress).
   url: string | SocketAddress;
@@ -52,6 +69,13 @@ export class RelayCollabProvider {
   private seeding = false;
   private _lastSeq = 0;
   private _dirty = false;
+  // The replay held typing its last commit lacks, left by a crash; saved for whoever typed it unless somebody edits first.
+  private leftover = false;
+  private shown = false;
+  // A commit went out and no save has been heard since, so a dying socket may have lost it.
+  private unheard = false;
+  // This doc came back to a room the server lost with words nobody saved: seeding it would put the saved text over them.
+  private keepsOwn = false;
 
   constructor(options: CollabProviderOptions) {
     this.options = options;
@@ -141,6 +165,11 @@ export class RelayCollabProvider {
     this._dirty = true;
   }
 
+  /** The editor has drawn the room's text, so getState answers it and no longer the saved one. */
+  markShown() {
+    this.shown = true;
+  }
+
   /** Loads the doc's body into an empty room: relayed like an edit but never committed, since it mirrors the stored body. */
   seed(apply: () => void) {
     this.seeding = true;
@@ -220,12 +249,14 @@ export class RelayCollabProvider {
         }
         break;
       case "commit":
-        // Informational: the server persisted a converged state.
+        // The server persisted a converged state, whatever a crash had left unsaved included.
+        this.leftover = false;
+        this.unheard = false;
         if (frame.seq > this._lastSeq) this._lastSeq = frame.seq;
         if (frame.title) this.options.onRemoteTitle?.(frame.title);
         break;
       case "seed":
-        this.options.onSeed?.();
+        if (!this.keepsOwn) this.options.onSeed?.();
         break;
       case "reset":
         this.options.onReset?.();
@@ -236,9 +267,11 @@ export class RelayCollabProvider {
   private applyReplay(init: InitFrame) {
     const rejoin = this.inited;
     this.inited = true;
+    this.keepsOwn = rejoin && (this._dirty || this.unheard);
     this._lastSeq = init.seq;
     const stored = [...(init.snapshot ? [init.snapshot] : []), ...init.updates].map((u) => u.payload);
-    for (const payload of stored) this.applyRemote(payload);
+    const unsaved = addsToFirst(this.doc, stored, (payload) => this.applyRemote(payload));
+    if (!rejoin) this.leftover = unsaved;
     for (const p of init.presence) applyAwarenessUpdate(this.awareness, fromBase64(p.payload), REMOTE);
     if (rejoin || this._dirty) this.resync(stored);
     this.options.onSynced?.();
@@ -248,7 +281,7 @@ export class RelayCollabProvider {
   private resync(stored: string[]) {
     const server = new Y.Doc();
     try {
-      for (const payload of stored) Y.applyUpdate(server, fromBase64(payload));
+      this.leftover = addsToFirst(server, stored, (payload) => Y.applyUpdate(server, fromBase64(payload)));
     } catch {
       server.destroy();
       return; // applyRemote already surfaced the unresolvable replay
@@ -295,7 +328,9 @@ export class RelayCollabProvider {
   }
 
   private commit() {
-    if (!this.connected || !this._dirty) return;
+    if (!this.connected || (!this._dirty && !this.leftover)) return;
+    // Until the editor draws, getState still answers the saved text, and the snapshot would count the leftover as saved.
+    if (this.leftover && !this.shown) return;
     const state = this.options.getState?.();
     if (!state) return;
     this.send({
@@ -304,8 +339,11 @@ export class RelayCollabProvider {
       base_seq: this._lastSeq,
       title: state.title,
       body: state.body,
+      ...(this._dirty ? {} : { leftover: true }),
     });
+    this.unheard ||= this._dirty;
     this._dirty = false;
+    this.leftover = false;
   }
 
   private send(msg: Record<string, unknown>) {

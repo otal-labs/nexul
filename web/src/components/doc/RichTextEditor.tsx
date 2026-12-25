@@ -130,6 +130,13 @@ export const RichTextEditor = ({
         appliedValue.current = json;
         setRefused(false);
         onChange(json);
+        collab?.provider.markShown();
+      },
+      // A room whose text was all deleted draws no update; one still waiting for its seed has nothing to report.
+      onCreate: ({ editor: e }) => {
+        if (!collab || collab.doc.getXmlFragment("prosemirror").length === 0) return;
+        onChange(readBody(e.state.doc).json);
+        collab.provider.markShown();
       },
     },
     // Editor is recreated when the collab binding changes (a fresh session after a conflict reset).

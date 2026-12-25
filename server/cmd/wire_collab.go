@@ -22,6 +22,10 @@ func (w collabDocWriter) CommitCollab(ctx context.Context, docID, title, body st
 	return w.docs.CommitCollab(ctx, docID, title, body)
 }
 
+func (w collabDocWriter) CommitLeftover(ctx context.Context, docID, body, typedBy string) error {
+	return w.docs.CommitLeftover(ctx, docID, body, typedBy)
+}
+
 func (w collabDocWriter) CommitSitting(ctx context.Context, docID string, editorIDs []string) error {
 	return w.docs.CommitSitting(ctx, docID, editorIDs)
 }
@@ -54,6 +58,11 @@ func (n collabNoteRooms) CommitCollab(ctx context.Context, messageID, _, body st
 		return fmt.Errorf("%w: note %s body is not valid document content", apperrs.ErrInvalid, messageID)
 	}
 	return n.chat.CommitNote(ctx, messageID, markdown)
+}
+
+// CommitLeftover names nobody: a note's file does not say who wrote it.
+func (n collabNoteRooms) CommitLeftover(ctx context.Context, messageID, body, _ string) error {
+	return n.CommitCollab(ctx, messageID, "", body)
 }
 
 // CommitSitting writes nothing: a note keeps no history.
