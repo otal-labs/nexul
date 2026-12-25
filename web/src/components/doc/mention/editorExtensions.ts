@@ -12,6 +12,7 @@ import { mergeAttributes, type JSONContent } from "@tiptap/core";
 import { holdsImage } from "@nexul/client-core/ticketText";
 import type { MentionRef } from "@nexul/client-core/mention";
 
+import { BlockDirection } from "@/components/doc/blockDirection";
 import { CaretOffNodes } from "@/components/doc/caretOffNodes";
 import { CodeBlockView, type CodeBlockPageOptions } from "@/components/doc/codeBlock/CodeBlockView";
 import { DiscordTimes } from "@/components/doc/discordTime/discordTimeExtension";
@@ -151,6 +152,7 @@ export function buildEditorExtensions({
       },
     }).configure({ holdOutside: holdOutsideImages }),
     CaretOffNodes,
+    BlockDirection,
     EditorLoopGuard,
     DiscordTimes,
     RecordLinkMentions,

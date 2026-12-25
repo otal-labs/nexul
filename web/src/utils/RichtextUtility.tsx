@@ -2,6 +2,7 @@ import { generateText } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
 import { generateHTML } from "@tiptap/html";
 
+import { BlockDirectionAttribute, withDirections } from "@/components/doc/blockDirection";
 import { fitToEditor } from "@/components/doc/blockImages";
 import { upgradeChecklists } from "@/components/doc/legacyChecklist";
 import { buildEditorExtensions } from "@/components/doc/mention/editorExtensions";
@@ -22,6 +23,7 @@ export function isStructuredBody(body: string): boolean {
 }
 
 const extensions = buildEditorExtensions();
+const markupExtensions = [...extensions, BlockDirectionAttribute];
 
 let markdownManager: MarkdownManager | null = null;
 
@@ -43,9 +45,9 @@ export function parseBodyToJSON(body: string) {
 
 // Legacy markdown docs are parsed through the same pipeline the editor uses so the round-trip stays consistent.
 export function bodyToHtml(body: string): string {
-  const json = parseBodyToJSON(body);
+  const json = withDirections(parseBodyToJSON(body));
   // The static markup has no node view to refuse a click, so its task checkboxes are disabled.
-  return generateHTML(json, extensions).replaceAll('<input type="checkbox"', '<input type="checkbox" disabled');
+  return generateHTML(json, markupExtensions).replaceAll('<input type="checkbox"', '<input type="checkbox" disabled');
 }
 
 export function bodyToMarkdown(body: string): string {

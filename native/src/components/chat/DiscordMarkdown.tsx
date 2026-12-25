@@ -9,6 +9,8 @@ import { Text } from "@/components/ui/text";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
 import { useClockStore } from "@/stores/clockStore";
 import { parseDiscordMarkdown, type InlinePart, type MarkdownLine } from "@nexul/client-core/discordMarkdown";
+import { rtlRow, rtlText } from "@/lib/rtl";
+import { textDirection, type TextDirection } from "@nexul/client-core/textDirection";
 import { cn } from "@/lib/utils";
 
 const OpenTimeContext = createContext<(open: OpenTime) => void>(() => undefined);
@@ -60,32 +62,40 @@ const Inline = ({ part }: { part: InlinePart }) => (
   </>
 );
 
+const directionOf = (parts: InlinePart[]): TextDirection | undefined => {
+  for (const part of parts) {
+    const found = part.kind === "text" ? textDirection(part.text) : "parts" in part ? directionOf(part.parts) : undefined;
+    if (found) return found;
+  }
+  return undefined;
+};
+
 // Set with maxLines: each line also stops after that many rendered lines, so one long line can't run the full height.
-const Line = ({ line, textClassName, clamp }: { line: MarkdownLine; textClassName: string; clamp: number | undefined }) => (
-  <>
-    {line.kind === "blank" && <View className="h-2" />}
-    {line.kind === "text" && (
-      <Text numberOfLines={clamp} className={textClassName}>
-        <InlineParts parts={line.parts} />
-      </Text>
-    )}
-    {line.kind === "item" && (
-      <View className="flex-row gap-1.5 pl-1">
-        <Text className={textClassName}>•</Text>
-        <Text numberOfLines={clamp} className={cn("min-w-0 flex-1", textClassName)}>
-          <InlineParts parts={line.parts} />
-        </Text>
-      </View>
-    )}
-    {line.kind === "quote" && (
-      <View className="border-l-2 border-border pl-2">
-        <Text numberOfLines={clamp} className={textClassName}>
-          <InlineParts parts={line.parts} />
-        </Text>
-      </View>
-    )}
-  </>
-);
+const Line = ({ line, textClassName, clamp }: { line: MarkdownLine; textClassName: string; clamp: number | undefined }) => {
+  const rtl = line.kind !== "blank" && directionOf(line.parts) === "rtl";
+  const text = line.kind !== "blank" && (
+    <Text numberOfLines={clamp} className={cn(line.kind === "item" && "min-w-0 flex-1", textClassName)} style={rtl && rtlText}>
+      <InlineParts parts={line.parts} />
+    </Text>
+  );
+  return (
+    <>
+      {line.kind === "blank" && <View className="h-2" />}
+      {line.kind === "text" && text}
+      {line.kind === "item" && (
+        <View className="flex-row gap-1.5 ps-1" style={rtl && rtlRow}>
+          <Text className={textClassName}>•</Text>
+          {text}
+        </View>
+      )}
+      {line.kind === "quote" && (
+        <View className="border-s-2 border-border ps-2" style={rtl && rtlRow}>
+          {text}
+        </View>
+      )}
+    </>
+  );
+};
 
 interface DiscordMarkdownProps {
   text: string;

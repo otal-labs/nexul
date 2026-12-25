@@ -70,7 +70,7 @@ const MessageSegment = ({ segment, mentionHandles, pageAuthor }: MessageSegmentP
       </pre>
     )}
     {segment.kind === "text" && (
-      <p dir="auto" className="whitespace-pre-wrap" onCopy={copyPillUrls}>
+      <p dir="auto" className="whitespace-pre-wrap [unicode-bidi:plaintext]" onCopy={copyPillUrls}>
         {splitDiscordTimes(segment.text).map((part, i) => (
           <TimedText key={i} part={part} mentionHandles={mentionHandles} />
         ))}

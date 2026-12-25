@@ -2,14 +2,16 @@ import { renderTableToMarkdown, Table } from "@tiptap/extension-table";
 import { Plugin } from "@tiptap/pm/state";
 import { columnResizingPluginKey } from "@tiptap/pm/tables";
 
-import { cellMinWidth, freezeColumns, keyboardSizing, tableGrips } from "@/components/doc/table/tableSizing";
+import { cellMinWidth, freezeColumns, keyboardSizing, rightToLeftColumns, tableGrips } from "@/components/doc/table/tableSizing";
 
-// Runs ahead of the table's own column resizing, which then starts its drag from the frozen width.
+// Runs ahead of the table's own column resizing, which then starts its drag from the frozen width, and only left to right.
 const columnFreezing = () =>
   new Plugin({
     props: {
       handleDOMEvents: {
+        mousemove: rightToLeftColumns.mousemove,
         mousedown: (view, event) => {
+          if (view.editable && rightToLeftColumns.mousedown(view, event)) return true;
           const handle = columnResizingPluginKey.getState(view.state)?.activeHandle ?? -1;
           if (view.editable && event.button === 0 && handle >= 0) freezeColumns(view, handle);
           return false;

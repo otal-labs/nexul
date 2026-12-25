@@ -22,10 +22,11 @@ export const HistoryBlockRow = ({ row }: HistoryBlockRowProps) => {
     </>
   );
   const Heading = HEADINGS[Math.min(Math.max(block.level, 1), 3) as 1 | 2 | 3];
+  const isCode = block.kind === "code" || block.kind === "line";
   const marker = block.kind === "ordered" ? `${block.ordinal}.` : MARKERS[block.kind];
 
   return (
-    <div className="[overflow-wrap:anywhere]">
+    <div {...(!isCode && { dir: "auto" })} className="[overflow-wrap:anywhere]">
       {block.kind === "heading" && <Heading>{text}</Heading>}
       {(block.kind === "paragraph" || block.kind === "other") && <p style={{ marginInlineStart: `${block.depth * 1.5}em` }}>{text}</p>}
       {block.kind === "quote" && <blockquote>{text}</blockquote>}
@@ -37,7 +38,7 @@ export const HistoryBlockRow = ({ row }: HistoryBlockRowProps) => {
       )}
       {LIST_KINDS.includes(block.kind) && (
         <div className="flex gap-2 py-0.5" style={{ paddingInlineStart: `${block.depth * 1.5}em` }}>
-          <span aria-hidden className="w-5 shrink-0 text-right text-muted-foreground">
+          <span aria-hidden className="w-5 shrink-0 text-end text-muted-foreground">
             {marker}
           </span>
           <span className="min-w-0">{text}</span>

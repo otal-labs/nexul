@@ -239,11 +239,13 @@ article h2{font-size:1.25rem;margin:32px 0 8px}
 article h3{font-size:1.05rem;margin:24px 0 8px}
 article img{max-width:100%;height:auto;border-radius:6px}
 code{font-family:var(--font-mono-stack);font-size:.9em;background:var(--muted);padding:1px 4px;border-radius:4px}
-pre{background:var(--muted);padding:12px;border-radius:6px;overflow-x:auto}
+pre{background:var(--muted);padding:12px;border-radius:6px;overflow-x:auto;direction:ltr}
+[dir=rtl] code{direction:ltr;unicode-bidi:isolate}
+li[dir]{margin-inline:40px -40px}
 pre code{background:none;padding:0}
-blockquote{margin:0;padding-left:12px;border-left:2px solid var(--border);color:var(--muted-foreground)}
+blockquote{margin:0;padding-inline-start:12px;border-inline-start:2px solid var(--border);color:var(--muted-foreground)}
 table{border-collapse:collapse;display:block;overflow-x:auto}
-th,td{border:1px solid var(--border);padding:6px 10px;text-align:left}
+th,td{border:1px solid var(--border);padding:6px 10px;text-align:start}
 .listing{list-style:none;padding:0;margin:0}
 .listing li{padding:10px 0;border-bottom:1px solid var(--border)}
 .listing a{font-weight:500}

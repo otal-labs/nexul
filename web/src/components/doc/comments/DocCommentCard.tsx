@@ -32,7 +32,7 @@ export const DocCommentCard = memo(({ docId, docText, comment, replies }: DocCom
 
   return (
     <li className={cn("space-y-2 rounded-md border bg-card p-2.5", resolved && "opacity-70")} data-comment-id={comment.id}>
-      <blockquote className="line-clamp-3 border-l-2 pl-2 text-xs text-muted-foreground" title={comment.anchor}>
+      <blockquote dir="auto" className="line-clamp-3 border-s-2 ps-2 text-xs text-muted-foreground" title={comment.anchor}>
         {comment.anchor}
       </blockquote>
       {lost && <p className="text-xs text-warning">Text changed since this comment</p>}

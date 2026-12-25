@@ -11,7 +11,7 @@ const Inline = ({ part }: { part: InlinePart }) => (
   <>
     {part.kind === "text" && part.text}
     {part.kind === "mention" && <strong className="font-semibold">{part.text}</strong>}
-    {part.kind === "code" && <code className="rounded-sm bg-surface-2 px-1 py-px font-mono text-[0.85em]">{part.text}</code>}
+    {part.kind === "code" && <code dir="ltr" className="rounded-sm bg-surface-2 px-1 py-px font-mono text-[0.85em]">{part.text}</code>}
     {part.kind === "bold" && (
       <strong className="font-semibold">
         <InlineParts parts={part.parts} />
@@ -42,7 +42,7 @@ const TextLine = ({ parts, clamped }: { parts: InlinePart[]; clamped: boolean })
   const [first, ...rest] = parts;
   const numbered = first?.kind === "text" ? NUMBERED.exec(first.text) : null;
   return (
-    <p className={cn(clamped && CLAMP)}>
+    <p dir="auto" className={cn(clamped && CLAMP)}>
       {!numbered && <InlineParts parts={parts} />}
       {numbered && (
         <>
@@ -60,7 +60,7 @@ const Line = ({ line, clamped }: { line: MarkdownLine; clamped: boolean }) => (
     {line.kind === "blank" && <p aria-hidden className="h-2" />}
     {line.kind === "text" && <TextLine parts={line.parts} clamped={clamped} />}
     {line.kind === "item" && (
-      <p className="flex gap-1.5 pl-1">
+      <p dir="auto" className="flex gap-1.5 ps-1">
         <span aria-hidden>•</span>
         <span className={cn("min-w-0", clamped && CLAMP)}>
           <InlineParts parts={line.parts} />
@@ -68,7 +68,7 @@ const Line = ({ line, clamped }: { line: MarkdownLine; clamped: boolean }) => (
       </p>
     )}
     {line.kind === "quote" && (
-      <p className={cn("border-l-2 border-border pl-2", clamped && CLAMP)}>
+      <p dir="auto" className={cn("border-s-2 border-border ps-2", clamped && CLAMP)}>
         <InlineParts parts={line.parts} />
       </p>
     )}

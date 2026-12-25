@@ -61,12 +61,16 @@ const setColumnWidth = (view: EditorView, handle: number, width: number) => {
   view.dispatch(tr);
 };
 
+// The direction the body's text gave the table (blockDirection.ts).
+const isRightToLeft = (dom: globalThis.Node | null) => dom instanceof Element && dom.closest("[dir]")?.getAttribute("dir") === "rtl";
+
 // Like the mouse drag: the column follows the finger and takes its width on release, with the ring line on its edge.
 const columnDrag = (view: EditorView, handle: number, startX: number) => {
   const startWidth = columnWidth(view, handle);
   if (startWidth === null) return null;
   view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setHandle: handle }));
-  const width = (x: number) => Math.max(cellMinWidth, Math.round(startWidth + x - startX));
+  const outward = isRightToLeft(view.nodeDOM(handle)) ? -1 : 1;
+  const width = (x: number) => Math.max(cellMinWidth, Math.round(startWidth + outward * (x - startX)));
   const current = () => columnResizingPluginKey.getState(view.state)?.activeHandle ?? -1;
   return {
     place: (x: number) => {
@@ -90,6 +94,23 @@ const rowDragAt = (view: EditorView, cellPos: number) => {
 };
 
 // Listens on the window: a size change rebuilds the cell and its grip mid-drag, and a finger stays captured by its first target.
+const follow = (view: EditorView, drag: { place: (at: number) => void; finish: (at: number) => void }, at: (e: MouseEvent) => number, ours: (e: PointerEvent) => boolean) => {
+  const win = view.dom.ownerDocument.defaultView ?? window;
+  const place = (e: PointerEvent) => {
+    if (ours(e)) drag.place(at(e));
+  };
+  const finish = (e: PointerEvent) => {
+    if (!ours(e)) return;
+    win.removeEventListener("pointermove", place);
+    win.removeEventListener("pointerup", finish);
+    win.removeEventListener("pointercancel", finish);
+    drag.finish(at(e));
+  };
+  win.addEventListener("pointermove", place);
+  win.addEventListener("pointerup", finish);
+  win.addEventListener("pointercancel", finish);
+};
+
 const grip = (axis: "column" | "row") => (view: EditorView, getPos: () => number | undefined) => {
   const el = view.dom.ownerDocument.createElement("span");
   el.className = `table-grip table-grip-${axis} hit-area`;
@@ -101,22 +122,9 @@ const grip = (axis: "column" | "row") => (view: EditorView, getPos: () => number
     const drag = axis === "column" ? columnDrag(view, cellPos, event.clientX) : rowDragAt(view, cellPos);
     if (!drag) return;
     event.preventDefault();
-    const at = (e: PointerEvent) => (axis === "column" ? e.clientX : e.clientY);
-    const win = view.dom.ownerDocument.defaultView ?? window;
-    const place = (e: PointerEvent) => {
-      if (e.pointerId === event.pointerId) drag.place(at(e));
-    };
-    const finish = (e: PointerEvent) => {
-      if (e.pointerId !== event.pointerId) return;
-      win.removeEventListener("pointermove", place);
-      win.removeEventListener("pointerup", finish);
-      win.removeEventListener("pointercancel", finish);
-      drag.finish(at(e));
-    };
+    const at = (e: MouseEvent) => (axis === "column" ? e.clientX : e.clientY);
     drag.place(at(event));
-    win.addEventListener("pointermove", place);
-    win.addEventListener("pointerup", finish);
-    win.addEventListener("pointercancel", finish);
+    follow(view, drag, at, (e) => e.pointerId === event.pointerId);
   });
   return el;
 };
@@ -139,6 +147,45 @@ export const tableGrips = () =>
       },
     },
   });
+
+const edgeWidth = 5;
+
+// The cell of a right-to-left table under the mouse, whose columns end at their left edge.
+const rightToLeftCell = (view: EditorView, event: MouseEvent) => {
+  const cell = event.target instanceof Element ? event.target.closest("td, th") : null;
+  return cell && view.dom.contains(cell) && isRightToLeft(cell) ? cell : null;
+};
+
+const handleAt = (view: EditorView, cell: Element, x: number) => {
+  const { left, right } = cell.getBoundingClientRect();
+  const pos = view.posAtDOM(cell, 0) - 1;
+  if (x - left <= edgeWidth) return pos;
+  if (right - x > edgeWidth) return -1;
+  const { map, start } = columnAt(view, pos);
+  const index = map.map.indexOf(pos - start);
+  return index % map.width === 0 ? -1 : start + map.map[index - 1]!;
+};
+
+// The table's own column drag takes a cell's right edge as its column's end, so in a right-to-left table this one stands in.
+export const rightToLeftColumns = {
+  mousemove: (view: EditorView, event: MouseEvent) => {
+    const cell = view.editable ? rightToLeftCell(view, event) : null;
+    if (!cell) return false;
+    const handle = handleAt(view, cell, event.clientX);
+    const shown = columnResizingPluginKey.getState(view.state)?.activeHandle ?? -1;
+    if (event.buttons === 0 && handle !== shown) view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setHandle: handle }));
+    return true;
+  },
+  mousedown: (view: EditorView, event: MouseEvent) => {
+    const handle = columnResizingPluginKey.getState(view.state)?.activeHandle ?? -1;
+    if (event.button !== 0 || handle < 0 || !rightToLeftCell(view, event)) return false;
+    const drag = columnDrag(view, handle, event.clientX);
+    if (!drag) return false;
+    event.preventDefault();
+    follow(view, drag, (e) => e.clientX, (e) => e.pointerType === "mouse");
+    return true;
+  },
+};
 
 const resizeCaretColumn = (view: EditorView, direction: 1 | -1) => {
   const $cell = view.editable ? cellAround(view.state.selection.$from) : null;
