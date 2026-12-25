@@ -250,6 +250,9 @@ as written. In particular:
   the older answer would cover it. So a `patch` must hold when it is applied
   twice: it does all its cache work through the client it is handed, and merges
   by id instead of appending.
+- Frames that arrive together are followed as one burst, and a refetch a frame
+  asks for joins a read that is already out, then reads once more after it. So
+  twenty frames cost one read of each query they touch, not twenty.
 - Chat message frames patch the cached thread in place (`upsertCachedMessage`,
   `markCachedMessageDeleted`, `applyCachedReaction`, declared as `patch`
   refreshes), the same as the web client; a frame that carries the message

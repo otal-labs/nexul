@@ -48,6 +48,21 @@ export const dispatch = (client: QueryClient, again = false) => (frame: ServerFr
   }
 };
 
+// A burst is followed as one, so each query it touches is read once; the viewer's own access goes last, since it reads
+// everything again. A frame that can't be followed never costs the others.
+const dispatchBurst = (client: QueryClient, again: boolean, frames: ServerFrame[]) => {
+  const own = frames.filter((frame) => isViewersAccessChange(client, frame));
+  for (const frame of frames) {
+    if (own.includes(frame)) continue;
+    try {
+      dispatch(client, again)(frame);
+    } catch {
+      console.warn(`live frame ${frame.topic} could not be followed`);
+    }
+  }
+  if (own[0]) dispatch(client, again)(own[0]);
+};
+
 // One socket for the signed-in instance: open while the app is in front, closed in the background.
 export const useLiveEvents = () => {
   const client = useQueryClient();
@@ -56,13 +71,25 @@ export const useLiveEvents = () => {
   useEffect(() => {
     if (!host) return;
     let events: LiveEventsClient | null = null;
-    const replay = createLiveReplay(client, { hashKey, matchQuery });
+    const replay = createLiveReplay(client, { hashKey, matchQuery, joinReads: true });
+    // Each frame is its own task, so a burst is gathered until the tasks already waiting have run.
+    let burst: ServerFrame[] = [];
+    let flushing: ReturnType<typeof setTimeout> | undefined;
+    const gather = (frame: ServerFrame) => {
+      burst.push(frame);
+      flushing ??= setTimeout(() => {
+        const frames = burst;
+        burst = [];
+        flushing = undefined;
+        replay.follow((live, again) => dispatchBurst(live, again, frames));
+      }, 0);
+    };
     const open = () => {
       const token = readSessionToken();
       if (events || !token) return;
       // Frames sent while it was down are lost, so every open read refetches; the focus manager covers a foreground whose first try works.
       events = new LiveEventsClient(liveAddress(host), { onReconnect: () => replay.follow((live) => live.invalidateQueries()) });
-      events.subscribe((frame) => replay.follow((live, again) => dispatch(live, again)(frame)));
+      events.subscribe(gather);
       events.connect();
     };
     const close = () => {
@@ -81,6 +108,7 @@ export const useLiveEvents = () => {
     return () => {
       subscription.remove();
       close();
+      clearTimeout(flushing);
       replay.stop();
       cancelBursts();
     };
