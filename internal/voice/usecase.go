@@ -77,7 +77,7 @@ func (s *Service) Join(ctx context.Context, conversationID, userID string) (Join
 		return JoinToken{}, fmt.Errorf("mint livekit token for conversation %s: %w", t.conversationID, err)
 	}
 	// Optimistic presence: register now, don't wait on the webhook/poll; a publish failure must not fail the join.
-	occupants, changed := s.occupancy.joinConnecting(t.conversationID, Occupant{Identity: t.userID, Name: name}, s.now())
+	occupants, changed := s.occupancy.join(t.conversationID, Occupant{Identity: t.userID, Name: name}, joining{at: s.now()})
 	_ = s.publishIfChanged(ctx, t.conversationID, occupants, changed) //nolint:errcheck // a publish failure must not fail the join; the webhook publishes the same occupancy
 	return JoinToken{WSURL: t.client.WSURL, Token: token}, nil
 }
@@ -239,10 +239,10 @@ func (s *Service) HandleWebhook(ctx context.Context, ev livekit.Event) error {
 		if removed, err := s.refuseLostRead(ctx, ev.Room, ev.ParticipantIdentity); err != nil || removed {
 			return err
 		}
-		occupants, changed := s.occupancy.join(ev.Room, Occupant{Identity: ev.ParticipantIdentity, Name: ev.ParticipantName})
+		occupants, changed := s.occupancy.join(ev.Room, Occupant{Identity: ev.ParticipantIdentity, Name: ev.ParticipantName}, joining{at: s.now(), seen: true})
 		return s.publishIfChanged(ctx, ev.Room, occupants, changed)
 	case "participant_left":
-		occupants, changed := s.occupancy.leave(ev.Room, ev.ParticipantIdentity)
+		occupants, changed := s.occupancy.hungUp(ev.Room, ev.ParticipantIdentity, s.now())
 		return s.publishIfChanged(ctx, ev.Room, occupants, changed)
 	case "room_finished":
 		if s.occupancy.clear(ev.Room) {

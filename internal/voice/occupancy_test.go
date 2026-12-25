@@ -9,7 +9,7 @@ import (
 func TestOccupancyStore_JoinAndLeave(t *testing.T) {
 	s := newOccupancyStore()
 
-	occupants, changed := s.join("room-1", Occupant{Identity: "u1", Name: "Ada"})
+	occupants, changed := s.join("room-1", Occupant{Identity: "u1", Name: "Ada"}, joining{})
 	if !changed {
 		t.Fatal("first join should report changed")
 	}
@@ -21,11 +21,11 @@ func TestOccupancyStore_JoinAndLeave(t *testing.T) {
 	}
 
 	// Re-joining the same identity+name is a no-op (e.g. a redelivered webhook).
-	if _, changed := s.join("room-1", Occupant{Identity: "u1", Name: "Ada"}); changed {
+	if _, changed := s.join("room-1", Occupant{Identity: "u1", Name: "Ada"}, joining{}); changed {
 		t.Error("re-joining an identical occupant should not report changed")
 	}
 
-	occupants, changed = s.join("room-1", Occupant{Identity: "u2", Name: "Grace"})
+	occupants, changed = s.join("room-1", Occupant{Identity: "u2", Name: "Grace"}, joining{})
 	if !changed {
 		t.Fatal("second distinct join should report changed")
 	}
@@ -61,7 +61,7 @@ func TestOccupancyStore_JoinAndLeave(t *testing.T) {
 
 func TestOccupancyStore_Clear(t *testing.T) {
 	s := newOccupancyStore()
-	s.join("room-1", Occupant{Identity: "u1", Name: "Ada"})
+	s.join("room-1", Occupant{Identity: "u1", Name: "Ada"}, joining{})
 
 	if !s.clear("room-1") {
 		t.Error("clearing a room with occupants should report it had something to clear")
@@ -76,8 +76,8 @@ func TestOccupancyStore_Clear(t *testing.T) {
 
 func TestOccupancyStore_Snapshot(t *testing.T) {
 	s := newOccupancyStore()
-	s.join("room-1", Occupant{Identity: "u1", Name: "Ada"})
-	s.join("room-2", Occupant{Identity: "u2", Name: "Grace"})
+	s.join("room-1", Occupant{Identity: "u1", Name: "Ada"}, joining{})
+	s.join("room-2", Occupant{Identity: "u2", Name: "Grace"}, joining{})
 
 	got := s.snapshot()
 	want := map[string][]Occupant{
@@ -91,8 +91,8 @@ func TestOccupancyStore_Snapshot(t *testing.T) {
 
 func TestOccupancyStore_Reconcile(t *testing.T) {
 	s := newOccupancyStore()
-	s.join("room-1", Occupant{Identity: "u1", Name: "Ada"})
-	s.join("room-2", Occupant{Identity: "u2", Name: "Grace"})
+	s.join("room-1", Occupant{Identity: "u1", Name: "Ada"}, joining{})
+	s.join("room-2", Occupant{Identity: "u2", Name: "Grace"}, joining{})
 
 	// room-1 gains a second occupant (drift the poll should pick up), room-2
 	// vanished entirely (its last participant left without a webhook
@@ -100,7 +100,7 @@ func TestOccupancyStore_Reconcile(t *testing.T) {
 	changed := s.reconcile(map[string][]Occupant{
 		"room-1": {{Identity: "u1", Name: "Ada"}, {Identity: "u3", Name: "Linus"}},
 		"room-3": {{Identity: "u4", Name: "Barbara"}},
-	}, time.Now())
+	}, time.Now(), time.Now())
 
 	gotChanged := map[string]bool{}
 	for _, room := range changed {
@@ -124,11 +124,11 @@ func TestOccupancyStore_Reconcile(t *testing.T) {
 
 func TestOccupancyStore_Reconcile_NoChangeReportsNothing(t *testing.T) {
 	s := newOccupancyStore()
-	s.join("room-1", Occupant{Identity: "u1", Name: "Ada"})
+	s.join("room-1", Occupant{Identity: "u1", Name: "Ada"}, joining{})
 
 	changed := s.reconcile(map[string][]Occupant{
 		"room-1": {{Identity: "u1", Name: "Ada"}},
-	}, time.Now())
+	}, time.Now(), time.Now())
 	if len(changed) != 0 {
 		t.Errorf("reconcile() with no drift changed = %v, want empty", changed)
 	}

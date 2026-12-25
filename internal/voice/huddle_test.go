@@ -88,6 +88,76 @@ func TestHuddle_APollDuringAConnectNeitherEndsNorForgetsIt(t *testing.T) {
 	assert.Contains(t, *calls, "RemoveParticipant thread-1 u-2", "u-2 lost read and must leave the call")
 }
 
+func TestHuddle_MovingToAnotherDeviceEndsNothing(t *testing.T) {
+	bus := &fakePublisher{}
+	conv := &fakeConversations{posters: map[string]bool{"u-1": true}, readers: map[string]bool{"u-1": true}}
+	s := newTestService(t, conv, nil, &fakeUserNames{names: map[string]string{"u-1": "Ada"}}, bus)
+	report := func(kind string) {
+		t.Helper()
+		require.NoError(t, s.HandleWebhook(t.Context(), livekit.Event{Type: kind, Room: "thread-1", ParticipantIdentity: "u-1", ParticipantName: "Ada"}))
+	}
+	join := func() {
+		t.Helper()
+		_, err := s.Join(onDevice(t.Context(), "u-1"), "thread-1", "u-1")
+		require.NoError(t, err)
+	}
+
+	join()
+	report("participant_joined")
+	// The laptop asks for its token, and LiveKit drops the phone before it lets the laptop in.
+	join()
+	report("participant_left")
+	assert.True(t, s.InCall("thread-1"))
+	report("participant_joined")
+	started, ended := huddleEvents(bus)
+	assert.Len(t, started, 1)
+	assert.Empty(t, ended, "no closing line while they are still in the call")
+
+	report("participant_left")
+	assert.False(t, s.InCall("thread-1"), "hanging up on the last device leaves")
+}
+
+func TestHuddle_APollCrossingAMoveToAnotherDeviceEndsNothing(t *testing.T) {
+	bus := &fakePublisher{}
+	conv := &fakeConversations{posters: map[string]bool{"u-1": true}, readers: map[string]bool{"u-1": true}}
+	var s *Service
+	report := func(kind string) {
+		assert.NoError(t, s.HandleWebhook(t.Context(), livekit.Event{Type: kind, Room: "thread-1", ParticipantIdentity: "u-1", ParticipantName: "Ada"}))
+	}
+	participants, during := []map[string]any{{"identity": "u-1", "name": "Ada"}}, func() {}
+	srv := twirpStub(t, map[string]func() any{
+		"ListRooms": func() any {
+			during()
+			return map[string]any{"rooms": []map[string]any{{"name": "thread-1", "numParticipants": len(participants)}}}
+		},
+		"ListParticipants": func() any { return map[string]any{"participants": participants} },
+	})
+	defer srv.Close()
+	cred := &fakeCredentials{client: livekit.Client{WSURL: srv.URL, APIKey: "key1", APISecret: "secret1"}}
+	s = newTestService(t, conv, cred, &fakeUserNames{names: map[string]string{"u-1": "Ada"}}, bus)
+	clock := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return clock }
+	report("participant_joined")
+
+	_, err := s.Join(onDevice(t.Context(), "u-1"), "thread-1", "u-1")
+	require.NoError(t, err)
+	s.reconcileOnce(t.Context(), nil) // it still lists them on the phone they are leaving
+	report("participant_left")
+	assert.True(t, s.InCall("thread-1"), "a listing of the first device is no word of the second")
+
+	participants = nil // read between the two devices, and told only after the second one is in
+	during = func() { clock = clock.Add(time.Second); report("participant_joined") }
+	s.reconcileOnce(t.Context(), nil)
+	assert.True(t, s.InCall("thread-1"), "a listing older than the join does not end it")
+	_, ended := huddleEvents(bus)
+	assert.Empty(t, ended)
+
+	during = func() {}
+	clock = clock.Add(pollInterval)
+	s.reconcileOnce(t.Context(), nil)
+	assert.False(t, s.InCall("thread-1"), "a listing read since the join is believed")
+}
+
 func TestHuddle_ARoomLiveKitReportsAfterARestartIsAHuddle(t *testing.T) {
 	cred, calls := fakeLiveKit(t, 200)
 	bus := &fakePublisher{}
@@ -108,8 +178,8 @@ func TestCloseGoneRooms_EndsTheCallOfAThreadDeletedWithItsTicket(t *testing.T) {
 	cred, calls := fakeLiveKit(t, 200)
 	conv := &fakeConversations{gone: map[string]bool{"thread-gone": true}}
 	s := newTestService(t, conv, cred, nil, nil)
-	s.occupancy.join("thread-gone", Occupant{Identity: "u-1", Name: "Ada"})
-	s.occupancy.join("thread-live", Occupant{Identity: "u-2", Name: "Bob"})
+	s.occupancy.join("thread-gone", Occupant{Identity: "u-1", Name: "Ada"}, joining{})
+	s.occupancy.join("thread-live", Occupant{Identity: "u-2", Name: "Bob"}, joining{})
 
 	require.NoError(t, s.CloseGoneRooms(t.Context()))
 	assert.Equal(t, []string{"DeleteRoom thread-gone "}, *calls)
