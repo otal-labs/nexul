@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -39,6 +40,7 @@ func TestService_ProvisionInstanceProxy_Errors(t *testing.T) {
 		{name: "a leading dash is invalid", in: InstanceProxyInput{Domain: "-nexul.example.com"}, want: apperrs.ErrInvalid},
 		{name: "an underscore is invalid", in: InstanceProxyInput{Domain: "nex_ul.example.com"}, want: apperrs.ErrInvalid},
 		{name: "a malformed email is invalid", in: InstanceProxyInput{Domain: testDomain, Email: "owner"}, want: apperrs.ErrInvalid},
+		{name: "an email longer than one can be is invalid", in: InstanceProxyInput{Domain: testDomain, Email: strings.Repeat("a", 243) + "@example.com"}, want: apperrs.ErrInvalid},
 		{name: "no machine and no placement is invalid", in: InstanceProxyInput{Domain: testDomain},
 			setup: func(r *fakeRepo, p *fakeProvisioner) *Service {
 				return NewService(Config{Repo: r, Provisioner: p, InstanceOrigin: testOrigin, Resolver: fakeResolver{}})
@@ -126,6 +128,15 @@ func TestService_ProvisionInstanceProxy_DeploysTraefikWithTheInstanceRoute(t *te
 	require.NoError(t, err)
 	assert.Equal(t, "svc-1", stored.ServiceID)
 	assert.Equal(t, []string{TopicGatewayChanged}, repo.topics())
+}
+
+// Let's Encrypt takes the bare address alone, so the name a mail client copies along would fail every certificate.
+func TestService_ProvisionInstanceProxy_AnEmailCopiedWithItsName_IsTheAddress(t *testing.T) {
+	prov := &fakeProvisioner{}
+	_, err := newInstanceProxyService(newFakeRepo(), prov).ProvisionInstanceProxy(t.Context(), InstanceProxyInput{Domain: testDomain, Email: " Alice <alice@example.com> "})
+	require.NoError(t, err)
+	require.Len(t, prov.calls, 1)
+	assert.Equal(t, "alice@example.com", prov.calls[0].Env["TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_EMAIL"])
 }
 
 func TestService_ProvisionInstanceProxy_RetryReusesTheGateway(t *testing.T) {
