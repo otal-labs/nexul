@@ -69,6 +69,17 @@ func TestInstanceAreas_BobManagesDNSButNotConnectors(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, status(t, dnsRoutes, uWriter, http.MethodGet, "/api/dns/gateways", ""), "a rule naming bob is not for anyone else")
 		assert.Equal(t, http.StatusForbidden, status(t, connectorRoutes, uPlain, http.MethodPost, "/api/connectors/github/disconnect", ""))
 
+		require.NoError(t, f.store.ConnectorAppConfig.SetAppConfig(context.Background(), connectors.AppConfig{ConnectorID: "github", ClientID: "acme-app", ClientSecret: "acme-secret", BaseURL: "https://git.example.com", AppSlug: "acme"}))
+		appOf := func(user string) string {
+			rec := httptest.NewRecorder()
+			connectorRoutes.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/connectors/github/app-config", nil).WithContext(as(user)))
+			require.Equal(t, http.StatusOK, rec.Code)
+			return rec.Body.String()
+		}
+		assert.Contains(t, appOf(uPlain), `"client_id":"acme-app"`, "their role reads GitHub")
+		assert.JSONEq(t, `{"configured":true,"base_url":"https://git.example.com","app_slug":"acme","private_key_set":false}`, appOf(uWriter), "what installing the App takes, and no more")
+		assert.Equal(t, http.StatusForbidden, status(t, connectorRoutes, uPlain, http.MethodGet, "/api/connectors/cloudflare/app-config", ""))
+
 		rec := httptest.NewRecorder()
 		connectorRoutes.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/connectors", nil).WithContext(as(uPlain)))
 		require.Equal(t, http.StatusOK, rec.Code)
