@@ -202,7 +202,7 @@ func (p *exposurePreviewer) checkRoute(ctx context.Context, tunnelID, hostname, 
 		if strings.EqualFold(r.Hostname, hostname) && r.Service != origin {
 			return errHostnameInUse
 		}
-		if wildcardCovers(r.Hostname, hostname) {
+		if WildcardCovers(r.Hostname, hostname) {
 			out.Replaces = r.Hostname
 		}
 	}
@@ -230,7 +230,7 @@ func (p *exposurePreviewer) checkRecord(ctx context.Context, in CreateExposureIn
 		if strings.EqualFold(r.Name, in.Hostname) && (r.Type != kind || !strings.EqualFold(r.Content, content)) {
 			return errHostnameInUse
 		}
-		if wildcardCovers(r.Name, in.Hostname) {
+		if WildcardCovers(r.Name, in.Hostname) {
 			out.Replaces = r.Name
 		}
 	}
@@ -245,7 +245,8 @@ func unread(ctx context.Context, what string, err error) error {
 	return unreadError{fmt.Errorf("%w: %s can't be read now, so nothing says this hostname is free; check the Cloudflare connector, then try again", apperrs.ErrConflict, what)}
 }
 
-func wildcardCovers(name, hostname string) bool {
+// WildcardCovers reports whether name is a wildcard that answers for hostname.
+func WildcardCovers(name, hostname string) bool {
 	suffix, ok := strings.CutPrefix(strings.ToLower(name), "*")
 	return ok && strings.HasPrefix(suffix, ".") && strings.HasSuffix(hostname, suffix)
 }
