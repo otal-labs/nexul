@@ -400,7 +400,8 @@ func (h *dockerHost) inspect(format, name string) (string, error) {
 	if c.sick {
 		health = "unhealthy"
 	}
-	if !h.calm && time.Since(c.started) < h.story.healthyAfter {
+	// One slower than a swap waits is the story's own, never the next deploy's.
+	if !h.calm && (!h.next || h.story.healthyAfter < 5*time.Minute) && time.Since(c.started) < h.story.healthyAfter {
 		health = "starting"
 	}
 	state := `{"Status":"running","Health":{"Status":"` + health + `"}}`
@@ -668,6 +669,9 @@ func (w *deployWorld) startRunner(r *deployRunner) {
 	go func() {
 		defer close(done)
 		executor.FinishSwaps(ctx)
+		var beside sync.WaitGroup
+		defer beside.Wait()
+		beside.Go(func() { executor.RemoveLeftovers(ctx) })
 		_ = client.Run(ctx) //nolint:errcheck // it returns only once this process is gone
 	}()
 }

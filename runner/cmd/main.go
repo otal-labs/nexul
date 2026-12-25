@@ -64,6 +64,7 @@ func main() {
 	}
 	executor := runner.NewShellExecutor(nil, execCfg, logger)
 	executor.FinishSwaps(ctx)
+	logging.Go(logger, "swap leftovers", func() { executor.RemoveLeftovers(ctx) })
 	executor.FinishBuilds(ctx)
 	if cfg.Mode != runner.ModePersonal {
 		executor.FinishScan(ctx)

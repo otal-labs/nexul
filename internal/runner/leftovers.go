@@ -130,3 +130,50 @@ func (e *ShellExecutor) FinishSwaps(ctx context.Context) {
 		}
 	}
 }
+
+// leftoverMargin is what a swap may take beside the wait for its new container: to start it, for the renames, and to stop the
+// old one.
+const leftoverMargin = 2 * time.Minute
+
+// besideOwn are the run stacks' containers under a name of a swap while the stack's own name is taken too, by one that says
+// it is the stack's.
+func (e *ShellExecutor) besideOwn(ctx context.Context) []ownedContainer {
+	ctx, cancel := context.WithTimeout(ctx, swapCleanupTimeout)
+	defer cancel()
+	all, err := e.ownedContainers(ctx, stackLabel)
+	if err != nil {
+		e.log.Debug("no look for what a killed swap left", "error", err)
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(all), func(c ownedContainer) bool {
+		swaps := c.owner != "" && (c.name == c.owner+"-next" || c.name == c.owner+"-old")
+		return !swaps || !slices.ContainsFunc(all, func(own ownedContainer) bool { return own.name == c.owner && own.owner == c.owner })
+	})
+}
+
+// RemoveLeftovers removes what a swap left beside a run stack's container when its runner was killed: the old container, or
+// the new one that had not taken over. Another runner on the machine may be in the middle of just that swap, so it goes only
+// after longer than one takes. Call it once, beside the runner's jobs.
+func (e *ShellExecutor) RemoveLeftovers(ctx context.Context) {
+	before := e.besideOwn(ctx)
+	if len(before) == 0 {
+		return
+	}
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(e.healthyTimeout + leftoverMargin):
+	}
+	for _, c := range e.besideOwn(ctx) {
+		if !slices.Contains(before, c) {
+			continue
+		}
+		if st, err := e.containerHealth(ctx, c.owner); err != nil || st.Status != "running" {
+			continue // what is beside it may be the only version that works
+		}
+		e.log.Info("removing what a swap left whose runner was killed", "stack", c.owner, "container", c.name)
+		e.stopOld(ctx, c.id, func(line string) {
+			e.log.Info("remove leftover", "stack", c.owner, "container", c.name, "output", strings.TrimSpace(line))
+		})
+	}
+}
