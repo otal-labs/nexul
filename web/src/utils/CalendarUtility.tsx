@@ -66,10 +66,11 @@ export const timeInput = (iso: string): string => {
 
 const parts = (value: string): number[] => value.split(/[-:]/).map(Number);
 
-export const instantOf = (date: string, time: string): string => {
+// days counts on from the date, for an end after midnight.
+export const instantOf = (date: string, time: string, days = 0): string => {
   const [y = 0, m = 1, d = 1] = parts(date);
   const [hh = 0, mm = 0] = parts(time);
-  return new Date(y, m - 1, d, hh, mm).toISOString();
+  return new Date(y, m - 1, d + days, hh, mm).toISOString();
 };
 
 // A series that ends on a day runs through that whole day.

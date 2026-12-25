@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Meeting } from "@nexul/client-core/calendar";
 
@@ -19,9 +19,16 @@ const issues = (data: MeetingFormData) => {
   return parsed.success ? [] : parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
 };
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe("a new meeting's defaults", () => {
   it("start at the next full hour and run half an hour", () => {
     expect(newMeetingDefaults(new Date(2026, 10, 2, 8, 20))).toMatchObject({ date: "2026-11-02", start: "09:00", end: "09:30", remind_minutes: "10", where: "nowhere" });
+  });
+
+  it("start on the hour where the clock is half an hour off UTC", () => {
+    vi.stubEnv("TZ", "Asia/Kolkata");
+    expect(newMeetingDefaults(new Date("2026-11-02T17:15:00Z"))).toMatchObject({ date: "2026-11-02", start: "23:00", end: "23:30" });
   });
 
   it("roll into the next day late in the evening", () => {
@@ -100,6 +107,29 @@ describe("meetingFormDefaults", () => {
     const endless: Meeting = { ...meeting, link: "" };
     delete endless.repeat_until;
     expect(meetingFormDefaults(endless)).toMatchObject({ where: "nowhere", repeat_until: "" });
+  });
+});
+
+// Times on the reader's clock, whatever zone the test runs in.
+const local = (day: number, hour: number, minute = 0) => new Date(2026, 10, day, hour, minute).toISOString();
+
+describe("a meeting that runs past midnight", () => {
+  const late = (starts_at: string, ends_at: string) => meetingFormDefaults({ ...meeting, starts_at, ends_at });
+
+  it.each([
+    ["to half past twelve", local(2, 23, 30), local(3, 0, 30)],
+    ["to midnight sharp", local(2, 23), local(3, 0)],
+    ["over two nights", local(2, 23), local(4, 1)],
+    ["for more than a day", local(2, 10), local(3, 11)],
+  ])("%s keeps its times when something else is changed", (_name, starts_at, ends_at) => {
+    const opened = late(starts_at, ends_at);
+    expect(issues({ ...opened, title: "Night shift" })).toEqual([]);
+    expect(meetingBody(opened, "change")).toMatchObject({ starts_at, ends_at });
+  });
+
+  it("ends the same day once its times fit in one", () => {
+    const opened = late(local(2, 23, 30), local(3, 0, 30));
+    expect(meetingBody({ ...opened, start: "22:00", end: "23:00" }, "change")).toMatchObject({ starts_at: local(2, 22), ends_at: local(2, 23) });
   });
 });
 
