@@ -430,6 +430,9 @@ func (s *Service) SetServiceHostname(ctx context.Context, in ServiceHostnameInpu
 			return nil, err
 		}
 	}
+	if err := s.removeLeftBehind(ctx, p, Record{ID: held.RecordID, ZoneID: held.ZoneID}, in.ZoneID, in.Service); err != nil {
+		return nil, err
+	}
 	sh := &ServiceHostname{
 		Service:   in.Service,
 		Hostname:  hostname,
@@ -454,7 +457,8 @@ func (s *Service) SetServiceHostname(ctx context.Context, in ServiceHostnameInpu
 	return sh, nil
 }
 
-// recordFree refuses a record something other than service holds: removing either would take the other's away.
+// recordFree refuses the instance's own address and a record something other than service holds: removing either would take
+// the other's away. A tunnel's own hostname is held by "tunnel:" and its id.
 func (s *Service) recordFree(ctx context.Context, recordID, service, hostname string) error {
 	services, err := s.repo.ListServiceHostnames(ctx)
 	if err != nil {
@@ -472,9 +476,9 @@ func (s *Service) recordFree(ctx context.Context, recordID, service, hostname st
 	if err != nil {
 		return err
 	}
-	if hostname == own || slices.ContainsFunc(services, func(o *ServiceHostname) bool { return o.RecordID == recordID && o.Service != service }) ||
+	if strings.EqualFold(hostname, own) || slices.ContainsFunc(services, func(o *ServiceHostname) bool { return o.RecordID == recordID && o.Service != service }) ||
 		slices.ContainsFunc(exposures, func(e *Exposure) bool { return e.RecordID == recordID }) ||
-		slices.ContainsFunc(tunnels, func(t *Tunnel) bool { return t.RecordID == recordID }) {
+		slices.ContainsFunc(tunnels, func(t *Tunnel) bool { return t.RecordID == recordID && "tunnel:"+t.ID != service }) {
 		return fmt.Errorf("%w: %s is in use already; remove it there first", apperrs.ErrConflict, hostname)
 	}
 	return nil
