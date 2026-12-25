@@ -31,7 +31,7 @@ func docToMarkdown(doc *Doc) (string, error) {
 func renderBlock(n Node) (string, error) {
 	switch n.Type {
 	case "paragraph":
-		return escapeBlockStart(renderInline(n.Content)), nil
+		return renderParagraph(n), nil
 	case "heading":
 		return renderHeading(n), nil
 	case "blockquote":
@@ -53,6 +53,24 @@ func renderBlock(n Node) (string, error) {
 	}
 }
 
+// renderParagraph escapes every line of a paragraph, not only its first: a line after a break would otherwise read back
+// as a list, a quote, a rule or the underline of a heading.
+func renderParagraph(n Node) string {
+	lines := strings.Split(renderInline(n.Content), "\n")
+	for i, line := range lines {
+		switch {
+		case line == "  " && i < len(lines)-1:
+			// A line holding only its own break is a backslash, since a blank one ends the paragraph.
+			lines[i] = "\\"
+		case i > 0 && (strings.HasPrefix(line, "=") || tableDelimiterRow.MatchString(line)):
+			lines[i] = "\\" + line
+		default:
+			lines[i] = escapeBlockStart(line)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 func renderHeading(n Node) string {
 	level := 1
 	if l, ok := n.Attrs["level"].(float64); ok {
@@ -61,21 +79,55 @@ func renderHeading(n Node) string {
 	if level < 1 || level > 6 {
 		level = 1
 	}
-	return strings.Repeat("#", level) + " " + renderInline(n.Content)
+	// A heading is one line, so its break is written as the tag the reader takes for one.
+	text := strings.ReplaceAll(strings.ReplaceAll(renderInline(n.Content), "  \n", "<br>"), "\n", " ")
+	return strings.Repeat("#", level) + " " + text
 }
 
 func renderBlockquote(n Node) (string, error) {
-	var lines []string
-	for _, c := range n.Content {
-		rendered, err := renderBlock(c)
+	rendered, err := renderBlocks(n.Content)
+	if err != nil {
+		return "", err
+	}
+	return "> " + strings.ReplaceAll(rendered, "\n", "\n> "), nil
+}
+
+// renderBlocks writes the blocks of a quote or a list item, a blank line between two that would otherwise read as one.
+func renderBlocks(nodes []Node) (string, error) {
+	var b strings.Builder
+	for i, n := range nodes {
+		rendered, err := renderBlock(n)
 		if err != nil {
 			return "", err
 		}
-		for _, line := range strings.Split(rendered, "\n") {
-			lines = append(lines, "> "+line)
+		if i > 0 {
+			b.WriteString("\n")
 		}
+		if i > 0 && !startsUnaided(n, nodes[i-1]) {
+			b.WriteString("\n")
+		}
+		b.WriteString(rendered)
 	}
-	return strings.Join(lines, "\n"), nil
+	return b.String(), nil
+}
+
+// startsUnaided reports a block that needs no blank line to begin: after text, a list opening with an empty item or a
+// number other than 1 does need one.
+func startsUnaided(n, prev Node) bool {
+	switch n.Type {
+	case "codeBlock", "heading":
+		return true
+	case "blockquote":
+		return prev.Type != "blockquote"
+	case "bulletList", "orderedList", "taskList":
+		start, numbered := n.Attrs["start"].(float64)
+		return strings.HasSuffix(prev.Type, "List") || (!numbered || start == 1) && (n.Type == "taskList" || len(n.Content) > 0 && !opensEmpty(n.Content[0]))
+	}
+	return false
+}
+
+func opensEmpty(item Node) bool {
+	return len(item.Content) == 0 || item.Content[0].Type != "paragraph" || len(item.Content[0].Content) == 0
 }
 
 func renderList(n Node) (string, error) {
@@ -118,11 +170,8 @@ func renderCodeBlock(n Node) string {
 			code.WriteString(c.Text)
 		}
 	}
-	text := strings.TrimSuffix(code.String(), "\n")
-	if lang != "" {
-		return "```" + lang + "\n" + text + "\n```"
-	}
-	return "```\n" + text + "\n```"
+	fence := strings.Repeat("`", max(3, longestBackticks(code.String())+1))
+	return fence + lang + "\n" + code.String() + "\n" + fence
 }
 
 func renderImage(n Node) string {
@@ -194,7 +243,13 @@ func renderTable(n Node) (string, error) {
 
 var tableDelimiters = map[string]string{"left": ":---", "center": ":---:", "right": "---:"}
 
-var cellLineBreak = regexp.MustCompile(`[ \t]*\r?\n[ \t]*`)
+var (
+	cellLineBreak = regexp.MustCompile(`[ \t]*\r?\n[ \t]*`)
+	// breakLine is the line renderParagraph writes for a break with nothing on it.
+	breakLine = regexp.MustCompile(`(?m)^\\$`)
+	// tableDelimiterRow turns the line above it into a table's header.
+	tableDelimiterRow = regexp.MustCompile(`^[|:-][|: \t-]*$`)
+)
 
 func renderTableCell(cell Node) (string, error) {
 	var parts []string
@@ -205,7 +260,7 @@ func renderTableCell(cell Node) (string, error) {
 		}
 		parts = append(parts, rendered)
 	}
-	text := cellLineBreak.ReplaceAllString(strings.Join(parts, "\n"), "<br>")
+	text := cellLineBreak.ReplaceAllString(breakLine.ReplaceAllString(strings.Join(parts, "\n"), ""), "<br>")
 	return strings.ReplaceAll(strings.Join(strings.Fields(text), " "), "|", `\|`), nil
 }
 
@@ -216,27 +271,40 @@ func tableLine(cells []string, width int) string {
 }
 
 func renderListItem(item Node, marker string) (string, error) {
-	if len(item.Content) == 0 {
+	content := item.Content
+	if opensEmpty(item) && len(content) > 0 && content[0].Type != "paragraph" {
+		content = append([]Node{{Type: "paragraph"}}, content...)
+	}
+	if len(content) == 0 {
 		return marker, nil
 	}
-	first, rest := item.Content[0], item.Content[1:]
-	firstMD := renderInline([]Node{first})
-	if first.Type == "paragraph" {
-		firstMD = escapeBlockStart(renderInline(first.Content))
+	// A blank line after a bare marker ends the item, so what follows an empty first line sits right under it.
+	first, rest := renderParagraph(content[0]), content[1:]
+	if first == "" && item.Type != "taskItem" {
+		nested, err := renderBlocks(rest)
+		if err != nil || len(rest) == 0 {
+			return marker, err
+		}
+		return marker + indentLines("\n"+nested, marker), nil
 	}
-	lines := []string{marker + firstMD}
-	// Nested blocks sit at the item's content column: "1. " is three wide, while "[ ]" of a task is content.
+	rendered, err := renderBlocks(content)
+	if err != nil {
+		return "", err
+	}
+	return marker + indentLines(rendered, marker), nil
+}
+
+// indentLines sets the lines after the first at the item's content column: "1. " is three wide, while "[ ]" of a task
+// is content.
+func indentLines(text, marker string) string {
 	indent := strings.Repeat(" ", strings.Index(marker, " ")+1)
-	for _, nested := range rest {
-		rendered, err := renderBlock(nested)
-		if err != nil {
-			return "", err
-		}
-		for _, line := range strings.Split(rendered, "\n") {
-			lines = append(lines, indent+line)
+	lines := strings.Split(text, "\n")
+	for i := 1; i < len(lines); i++ {
+		if lines[i] != "" {
+			lines[i] = indent + lines[i]
 		}
 	}
-	return strings.Join(lines, "\n"), nil
+	return strings.Join(lines, "\n")
 }
 
 // renderInline renders inline nodes, keeping shared mark delimiters open across runs so nested emphasis round-trips.
@@ -302,6 +370,15 @@ func runText(text string, code bool) string {
 
 // codeSpan fences text with a backtick run it does not contain, padded so a reader strips back to the exact text.
 func codeSpan(text string) string {
+	fence := strings.Repeat("`", longestBackticks(text)+1)
+	edgeSpaces := len(text) > 1 && text[0] == ' ' && text[len(text)-1] == ' ' && strings.Trim(text, " ") != ""
+	if strings.HasPrefix(text, "`") || strings.HasSuffix(text, "`") || edgeSpaces {
+		text = " " + text + " "
+	}
+	return fence + text + fence
+}
+
+func longestBackticks(text string) int {
 	longest, run := 0, 0
 	for _, r := range text {
 		run++
@@ -310,12 +387,7 @@ func codeSpan(text string) string {
 		}
 		longest = max(longest, run)
 	}
-	fence := strings.Repeat("`", longest+1)
-	edgeSpaces := len(text) > 1 && text[0] == ' ' && text[len(text)-1] == ' ' && strings.Trim(text, " ") != ""
-	if strings.HasPrefix(text, "`") || strings.HasSuffix(text, "`") || edgeSpaces {
-		text = " " + text + " "
-	}
-	return fence + text + fence
+	return longest
 }
 
 func sharedMarks(a, b []Mark) []Mark {

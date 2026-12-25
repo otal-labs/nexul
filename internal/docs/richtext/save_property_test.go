@@ -172,3 +172,98 @@ func editorRefuses(n Node) string {
 	}
 	return ""
 }
+
+// genParagraph is one to three lines of text built from what opens a block at the start of a line.
+func genParagraph(t *rapid.T) Node {
+	piece := rapid.SampledFrom([]string{"a", "b", " ", "- ", "-", "---", "=", "+ ", "> ", "# ", "1. ", "7) ", "|", ":-", "```", "~~~", "    ", "<b>", "é", "「"})
+	var content []Node
+	for i := range rapid.IntRange(1, 3).Draw(t, "lines") {
+		if i > 0 {
+			content = append(content, Node{Type: "hardBreak"})
+		}
+		if text := strings.TrimRight(strings.Join(rapid.SliceOfN(piece, 1, 4).Draw(t, "pieces"), ""), " "); text != "" {
+			content = append(content, Node{Type: "text", Text: text})
+		}
+	}
+	if len(content) == 0 || content[len(content)-1].Type != "text" {
+		content = append(content, Node{Type: "text", Text: "end"})
+	}
+	return Node{Type: "paragraph", Content: content}
+}
+
+func genBlocks(t *rapid.T, depth, atLeast int) []Node {
+	kinds := []string{"paragraph", "codeBlock", "heading", "image", "horizontalRule"}
+	if depth > 0 {
+		kinds = append(kinds, "blockquote", "bulletList", "orderedList", "taskList")
+	}
+	var out []Node
+	for range rapid.IntRange(atLeast, 3).Draw(t, "blocks") {
+		n := Node{Type: rapid.SampledFrom(kinds).Draw(t, "kind")}
+		switch n.Type {
+		case "paragraph":
+			n = genParagraph(t)
+		case "heading":
+			n.Attrs, n.Content = map[string]any{"level": 2}, genParagraph(t).Content
+			n.Content[0].Text = strings.TrimLeft(n.Content[0].Text, " ")
+			if n.Content[0].Text == "" {
+				n.Content = []Node{{Type: "text", Text: "h"}}
+			}
+		case "codeBlock":
+			n.Attrs = map[string]any{"language": "go"}
+			line := rapid.SampledFrom([]string{"", "x", "    x", "```", "````", "- a", "\t}"})
+			if code := strings.Join(rapid.SliceOfN(line, 1, 4).Draw(t, "code"), "\n"); code != "" {
+				n.Content = []Node{{Type: "text", Text: code}}
+			}
+		case "image":
+			n.Attrs = map[string]any{"src": "/api/attachments/a-1", "alt": "shot"}
+		case "blockquote":
+			n.Content = genBlocks(t, depth-1, 1)
+		case "bulletList", "orderedList", "taskList":
+			// Markdown reads two lists in a row as one.
+			if len(out) > 0 && strings.HasSuffix(out[len(out)-1].Type, "List") {
+				out = append(out, genParagraph(t))
+			}
+			n = genListOf(t, n, depth)
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+func genListOf(t *rapid.T, n Node, depth int) Node {
+	if start := rapid.SampledFrom([]int{1, 3, 9}).Draw(t, "start"); n.Type == "orderedList" && start != 1 {
+		n.Attrs = map[string]any{"start": start}
+	}
+	for range rapid.IntRange(1, 2).Draw(t, "items") {
+		item := Node{Type: "listItem", Content: append([]Node{genParagraph(t)}, genBlocks(t, depth-1, 0)...)}
+		if n.Type == "taskList" {
+			item.Type, item.Attrs = "taskItem", map[string]any{"checked": rapid.Bool().Draw(t, "checked")}
+			item.Content[0].Content = append([]Node{{Type: "text", Text: "do"}, {Type: "hardBreak"}}, item.Content[0].Content...)
+		}
+		n.Content = append(n.Content, item)
+	}
+	return n
+}
+
+// TestBlocks_ReadBackAsWritten saves random nested blocks as markdown, as every find and replace edit saves a whole doc,
+// and holds what reads back to the same blocks: two paragraphs in a quote once became one, code lost its indent, a fence
+// inside a code block ended it, and a line after a break turned into a list or made the line above it a heading.
+func TestBlocks_ReadBackAsWritten(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		want, err := MarshalJSON(&Doc{Type: "doc", Content: genBlocks(t, 2, 1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		md, err := ToMarkdown(want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := Normalize(md)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("%s\nwrote %q\nread  %s", want, md, got)
+		}
+	})
+}
