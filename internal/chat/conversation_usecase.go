@@ -17,7 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
-// CreateDM creates a direct-message conversation; each call is a new one. It takes chat:write, except a DM whose other
+// CreateDM answers with the direct message exactly these people have in the workspace, or starts it. It takes chat:write, except a DM whose other
 // participants are all Owners of the workspace, which takes membership alone, so someone with no role can reach one.
 func (s *Service) CreateDM(ctx context.Context, workspaceID, creatorUserID string, participantUserIDs []string) (*Conversation, error) {
 	workspaceID = strings.TrimSpace(workspaceID)
@@ -38,6 +38,18 @@ func (s *Service) CreateDM(ctx context.Context, workspaceID, creatorUserID strin
 	}
 	if err := s.requireMembers(ctx, workspaceID, participants); err != nil {
 		return nil, err
+	}
+	people := slices.Sorted(slices.Values(participants))
+	// Two of them starting it with each other at once would otherwise split what they write over two.
+	defer s.startingDMs.Take(strings.Join(people, " "))()
+	dms, err := s.repo.ListConversationsForUser(ctx, workspaceID, creatorUserID, KindDM)
+	if err != nil {
+		return nil, fmt.Errorf("direct messages of user %s: %w", creatorUserID, err)
+	}
+	for _, dm := range dms {
+		if slices.Equal(slices.Sorted(slices.Values(dm.ParticipantIDs)), people) {
+			return dm, nil
+		}
 	}
 	return s.createConversation(ctx, &Conversation{
 		WorkspaceID: workspaceID,

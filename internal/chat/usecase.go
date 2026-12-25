@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // Service is the chat use-case layer (ADR 0019); mutations enqueue events via the transactional outbox.
@@ -31,6 +32,8 @@ type Service struct {
 	prs       PullRequests
 	bus       Publisher
 	now       func() time.Time
+	// A turn per set of people while their direct message is looked up and started.
+	startingDMs turns.Turns
 }
 
 // Publisher sends an event that is not stored: one lost in a restart costs a badge, not a record.
