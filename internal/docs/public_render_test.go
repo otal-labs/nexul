@@ -68,7 +68,7 @@ func TestPublicPage_KeepsTheProseAndDropsWhatIsPrivate(t *testing.T) {
  {"type":"text","text":"` + instanceURL + `/acme/docs/WEB/` + privateDoc + `","marks":[{"type":"link","attrs":{"href":"` + instanceURL + `/acme/docs/WEB/` + privateDoc + `"}}]},
  {"type":"text","text":" or see https://other.example.net/acme/docs/WEB/` + privateDoc + ` now","marks":[{"type":"link","attrs":{"href":"/docs/` + privateDoc + `"}}]},
  {"type":"text","text":" or typed /acme/docs/WEB/` + privateDoc + `, then"},
- {"type":"text","text":" <script>alert(1)</script>"}]},
+ {"type":"text","text":" <script>alert(1)</script> <!-- internal: ask Bob -->"}]},
 {"type":"codeBlock","attrs":{"language":"html-page"},"content":[{"type":"text","text":"<script>alert(1)</script>"}]},
 {"type":"paragraph","content":[{"type":"image","attrs":{"src":"/api/attachments/` + pageFile + `","alt":"Drawing","title":"drawing:/api/attachments/` + sceneFile + `"}}]},
 {"type":"paragraph","content":[{"type":"image","attrs":{"src":"/api/attachments/` + pageFile + `","alt":"Chart","title":"from /acme/docs/WEB/` + privateDoc + `"}}]}]}`
@@ -90,7 +90,24 @@ func TestPublicPage_KeepsTheProseAndDropsWhatIsPrivate(t *testing.T) {
 	html, toc, err := testLinks().html(md)
 	require.NoError(t, err)
 	assert.NotContains(t, html, "<script>")
+	assert.NotContains(t, html, "ask Bob", "a comment is for whoever edits the page")
 	assert.NotContains(t, html, `href="`+instanceURL, "an address typed as text never becomes a link")
 	assert.Contains(t, html, `href="`+sitePrefix+listedDoc+`"`)
 	assert.Equal(t, []Heading{{ID: "setup", Text: "Setup", Level: 2}}, toc)
+}
+
+// The renderer drops raw HTML, and once dropped with it the break between two lines of a table cell, joining their words,
+// and any word written in angle brackets.
+func TestPublicPage_KeepsCellBreaksUnderlinesAndWordsInAngleBrackets(t *testing.T) {
+	body := `{"type":"doc","content":[
+{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableHeader","content":[
+ {"type":"paragraph","content":[{"type":"text","text":"first"}]},{"type":"paragraph","content":[{"type":"text","text":"second"}]}]}]}]},
+{"type":"paragraph","content":[{"type":"text","text":"A List<T> of <script>alert(1)</script> is "},{"type":"text","text":"typed","marks":[{"type":"underline"}]}]}]}`
+	md, err := testLinks().markdown(body)
+	require.NoError(t, err)
+	page, _, err := testLinks().html(md)
+	require.NoError(t, err)
+	assert.Contains(t, page, "first<br>second")
+	assert.Contains(t, page, "A List&lt;T&gt; of &lt;script&gt;alert(1)&lt;/script&gt; is <u>typed</u>")
+	assert.NotContains(t, page, "omitted")
 }
