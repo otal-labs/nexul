@@ -27,6 +27,7 @@ prints PASS or FAIL and logs to `.ci/<step>.log`.
 | `crawl` | `web/src/`, `client-core/`, `web/e2e/crawl*`, `web/package.json`, `web/bun.lock`, `web/index.html` |
 
 A change to `scripts/ci.sh`, the `Makefile` or `ci.yml` itself runs every job.
+A new push to a pull request cancels the run of the commit it replaces.
 
 - **`repo-check`** runs `scripts/public-text.sh` over the commit messages, the
   pull request's title and body, and the added lines. It fails on what a
