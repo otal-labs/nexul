@@ -1,7 +1,6 @@
 package richtext
 
 import (
-	"slices"
 	"strings"
 )
 
@@ -65,28 +64,32 @@ func PersonMentions(body string) []string {
 	if err != nil {
 		return nil
 	}
-	var ids []string
-	collectPersonMentions(doc.Content, &ids)
-	return ids
+	return personMentions(nil, doc.Content, map[string]bool{})
 }
 
-func collectPersonMentions(nodes []Node, ids *[]string) {
+// personMentions appends the people nodes mention to ids, each not seen before.
+func personMentions(ids []string, nodes []Node, seen map[string]bool) []string {
 	for _, n := range nodes {
 		if n.Type == "mention" && n.Attrs["type"] == MentionTypePerson {
-			if id, _ := n.Attrs["id"].(string); id != "" && !slices.Contains(*ids, id) {
-				*ids = append(*ids, id)
+			if id, _ := n.Attrs["id"].(string); id != "" && !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
 			}
 		}
-		collectPersonMentions(n.Content, ids)
+		ids = personMentions(ids, n.Content, seen)
 	}
+	return ids
 }
 
 // AddedPersonMentions returns the people after mentions that before did not, so a re-save never repeats a mention.
 func AddedPersonMentions(before, after string) []string {
-	previous := PersonMentions(before)
+	previous := map[string]bool{}
+	for _, id := range PersonMentions(before) {
+		previous[id] = true
+	}
 	var added []string
 	for _, id := range PersonMentions(after) {
-		if !slices.Contains(previous, id) {
+		if !previous[id] {
 			added = append(added, id)
 		}
 	}

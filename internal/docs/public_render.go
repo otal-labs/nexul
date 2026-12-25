@@ -264,7 +264,7 @@ type Heading struct {
 func (l publicLinks) html(md string) (string, []Heading, error) {
 	src := []byte(md)
 	gm := goldmark.New(
-		goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.TaskList),
+		goldmark.WithExtensions(richtext.Tables, extension.Strikethrough, extension.TaskList),
 		goldmark.WithParserOptions(parser.WithAutoHeadingID()),
 	)
 	root := gm.Parser().Parse(text.NewReader(src))
