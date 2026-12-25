@@ -1,6 +1,6 @@
 import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 
-import { unknownPerson, type PeopleList, type Person } from "@nexul/client-core/person";
+import { memberName, unknownPerson, type PeopleList, type Person } from "@nexul/client-core/person";
 import { findTicketPerson, type TicketPersonRef } from "@nexul/client-core/ticketPeople";
 
 import { api } from "@/api/client";
@@ -45,6 +45,12 @@ export const findPerson = (people: Person[] | undefined, key: string): Person =>
 export const usePersonLookup = (workspaceId: string | undefined) => {
   const { data: people } = useFetchWorkspacePeople(workspaceId);
   return (key: string): Person => findPerson(people, key);
+};
+
+// Names a member by user id; someone who has left the workspace is named in words.
+export const useMemberNamer = (workspaceId: string | undefined) => {
+  const { data: people } = useFetchWorkspacePeople(workspaceId);
+  return (userId: string): string => memberName(people, userId);
 };
 
 // For surfaces that carry no workspace id of their own (tickets, memories): they belong to the selected workspace.

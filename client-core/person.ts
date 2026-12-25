@@ -32,6 +32,13 @@ export const unknownPerson = (key: string): Person => {
 // The one rule for naming a person: their display name, else their login.
 export const personLabel = (person: Person): string => person.display_name || person.login;
 
+// Names a member by user id from the workspace's people, and someone who has left it in words, never by their id.
+export const memberName = (people: Person[] | undefined, userId: string): string => {
+  if (!people) return "a member";
+  const person = people.find((p) => p.user_id === userId);
+  return person ? personLabel(person) : "a former member";
+};
+
 // Up to two initials, one per word: "Jane Doe" is JD, "Jean-Luc Picard" JP, and a bare login one letter.
 export const initials = (name: string) =>
   name

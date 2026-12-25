@@ -15,7 +15,7 @@ import { useFetchMemoriesByProject } from "@/hooks/MemoryHooks";
 import { computersQuery, useFetchHarnessProviders } from "@/hooks/PairingHooks";
 import { useLiveTrailState } from "@/hooks/TrailHooks";
 import { useFetchMe } from "@/hooks/AuthHooks";
-import { usePersonLookup } from "@/hooks/PeopleHooks";
+import { useMemberNamer, usePersonLookup } from "@/hooks/PeopleHooks";
 import { useIsViewingAs } from "@/stores/viewAsStore";
 import { runnerPresence } from "@/models/ComputerChecks";
 import { findModel, slugName } from "@/models/ModelPick";
@@ -33,13 +33,14 @@ interface TrailSharedRunLineProps {
 export const TrailSharedRunLine = ({ trail, computer }: TrailSharedRunLineProps) => {
   const { data: me } = useFetchMe();
   const lookup = usePersonLookup(trail.workspace_id);
+  const memberName = useMemberNamer(trail.workspace_id);
   const myID = me?.user?.id;
   const ownComputerOthersRun = !computer.shared && !!myID && trail.starter_id !== myID;
   const owner = computer.shared?.owner_name ?? (ownComputerOthersRun && myID ? personLabel(lookup(myID)) : "");
   if (!owner) return null;
   return (
     <span className="text-xs text-muted-foreground">
-      Run by {personLabel(lookup(trail.starter_id))} using {owner}'s {computer.name}
+      Run by {memberName(trail.starter_id)} using {owner}'s {computer.name}
     </span>
   );
 };

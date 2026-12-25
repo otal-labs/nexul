@@ -145,6 +145,16 @@ describe("TrailSection", () => {
     expect(screen.getByRole("img", { name: "failed" })).toBeInTheDocument();
   });
 
+  it("names a starter who has left the workspace in words, on the row and in the dialog", async () => {
+    const user = userEvent.setup();
+    mockApi([trail({ starter_id: "u-gone" })]);
+    renderSection();
+
+    const row = await screen.findByRole("button", { name: /a former member · 3m ago/ });
+    await user.click(row);
+    await waitFor(() => expect(screen.getByRole("dialog")).toHaveTextContent("Started by a former member from the web"));
+  });
+
   it("opens the trail as a dialog: the run facts, the starter's message, the collapsed turn, and the reply as prose", async () => {
     const user = userEvent.setup();
     mockApi([trail({})]);

@@ -1,4 +1,3 @@
-import { personLabel } from "@nexul/client-core/person";
 import { claimTitle, type TicketClaim } from "@nexul/client-core/ticketClaim";
 import { runDoing } from "@nexul/client-core/trail";
 import { useState } from "react";
@@ -7,9 +6,10 @@ import { InlineNotice } from "@/components/InlineNotice";
 import { TrailDetail } from "@/components/play/TrailDetail";
 import { Button } from "@/components/ui/button";
 import { useActiveTrail } from "@/hooks/TrailHooks";
-import { usePerson } from "@/hooks/PeopleHooks";
+import { useMemberNamer } from "@/hooks/PeopleHooks";
 import type { PlayType } from "@/models/Play";
 import { usePlayRunStore } from "@/stores/playRunStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 interface ActiveRunLineProps {
@@ -26,7 +26,7 @@ export const ActiveRunLine = ({ targetType, targetId, claim }: ActiveRunLineProp
     const run = trail && (s.frames[trail.id] ?? trail);
     return run && runDoing(run.state, run.question, targetType);
   });
-  const starter = usePerson(trail?.starter_id ?? "");
+  const memberName = useMemberNamer(useWorkspaceStore((s) => s.selectedWorkspaceId));
   const [open, setOpen] = useState(false);
   if (!trail && claim?.until) return <InlineNotice tone="info" title={claimTitle(claim)} />;
   if (!trail) return null;
@@ -35,7 +35,7 @@ export const ActiveRunLine = ({ targetType, targetId, claim }: ActiveRunLineProp
       <InlineNotice tone="info" title={`${trail.play_label} ${doing}`}>
         <span className="flex flex-wrap items-center gap-x-2">
           <span>
-            Run started by {personLabel(starter)} {formatRelativeTime(trail.started_at)}
+            Run started by {memberName(trail.starter_id)} {formatRelativeTime(trail.started_at)}
           </span>
           <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setOpen(true)}>
             Open the run
