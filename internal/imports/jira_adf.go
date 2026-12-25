@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -52,10 +53,10 @@ func adfBlock(n adfNode, depth int) string {
 	}
 	switch n.Type {
 	case "paragraph":
-		return adfInline(n.Content)
+		return lineStart(adfInline(n.Content))
 	case "heading":
 		level := min(max(adfInt(n.Attrs["level"], 1), 1), 6)
-		return strings.Repeat("#", level) + " " + adfInline(n.Content)
+		return strings.Repeat("#", level) + " " + strings.ReplaceAll(adfInline(n.Content), "\n", " ")
 	case "bulletList", "orderedList":
 		return adfList(n, depth+1)
 	case "codeBlock":
@@ -103,7 +104,7 @@ func adfInline(nodes []adfNode) string {
 		case "hardBreak":
 			b.WriteString("\n")
 		case "mention":
-			b.WriteString(strings.TrimPrefix(adfAttr(n, "text"), "@"))
+			b.WriteString(adfEscape(strings.TrimPrefix(adfAttr(n, "text"), "@")))
 		default:
 			b.WriteString(adfPlain(n))
 		}
@@ -111,10 +112,34 @@ func adfInline(nodes []adfNode) string {
 	return b.String()
 }
 
-// adfMarked is a text node with its marks, each applied once, since a code fence around a fence doubles it; a link keeps
-// only a web or mail address, anything else is its text.
+// adfAddress is an address in plain text, which the reader links as it stands and a backslash would cut short.
+var adfAddress = regexp.MustCompile(`https?://[^\s<>]+`)
+
+// adfEscape keeps text the characters it is, since Jira's holds no markdown: a tag, an asterisk or an underscore in it
+// would else be read as markup and vanish.
+func adfEscape(text string) string {
+	var b strings.Builder
+	at := 0
+	for _, m := range adfAddress.FindAllStringIndex(text, -1) {
+		b.WriteString(escapeMarkdown(text[at:m[0]]) + text[m[0]:m[1]])
+		at = m[1]
+	}
+	return b.String() + escapeMarkdown(text[at:])
+}
+
+// adfMarked is a text node with its marks, each applied once, since a code fence around a fence doubles it, and the spaces
+// at its ends outside them, where they still parse; a link keeps only a web or mail address, anything else is its text.
 func adfMarked(n adfNode) string {
-	t := n.Text
+	core := strings.TrimSpace(n.Text)
+	if core == "" {
+		return n.Text
+	}
+	lead, trail, _ := strings.Cut(n.Text, core)
+	return lead + adfMarkedCore(n, core) + trail
+}
+
+func adfMarkedCore(n adfNode, text string) string {
+	t := adfEscape(text)
 	href := ""
 	marks := map[string]bool{}
 	for _, m := range n.Marks {
@@ -124,8 +149,8 @@ func adfMarked(n adfNode) string {
 		}
 	}
 	if marks["code"] {
-		fence := strings.Repeat("`", longestRun(t, '`')+1)
-		t = fence + t + fence
+		fence := strings.Repeat("`", longestRun(text, '`')+1)
+		t = fence + text + fence
 	}
 	for _, typ := range []string{"strong", "em", "strike"} {
 		if !marks[typ] {
@@ -150,11 +175,11 @@ func adfMarked(n adfNode) string {
 // adfPlain is a node's own text, from its attributes for a node such as an emoji, a status or a link card, else its
 // children's.
 func adfPlain(n adfNode) string {
-	if t := cmp.Or(adfAttr(n, "text"), adfAttr(n, "url")); t != "" {
-		return t
+	if t := cmp.Or(adfAttr(n, "text"), n.Text); t != "" {
+		return adfEscape(t)
 	}
-	if n.Text != "" {
-		return n.Text
+	if u := adfAttr(n, "url"); u != "" {
+		return u
 	}
 	return adfInline(n.Content)
 }
