@@ -195,6 +195,7 @@ func (s *Service) SaveFeedbackBoard(own identity.OwnDevice, projectID string, in
 	if err != nil {
 		return nil, err
 	}
+	defer s.savingBoards.Take(projectID)()
 	b, err := s.boards.Board(ctx, projectID)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		b, err = &Board{ProjectID: projectID}, nil

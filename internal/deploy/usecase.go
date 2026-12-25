@@ -23,6 +23,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // ProjectStore validates a stack's project and build-source repo against the workspace domain (ADR 0017).
@@ -154,6 +155,8 @@ type Service struct {
 	// statusPages are projects' public status pages, and statusCache what strangers last read of each.
 	statusPages StatusPageRepo
 	statusCache *statusCache
+	// savingStatus has a project's status page saved one save after the other, so it never has two addresses.
+	savingStatus turns.Turns
 	// retros writes an episode's retrospective into a doc.
 	retros RetrospectiveDocs
 	// ownership picks a new crash or error ticket's developer (ADR 0276); codeOwners caches what CODEOWNERS says.
