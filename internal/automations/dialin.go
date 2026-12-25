@@ -1,11 +1,13 @@
 package automations
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -127,6 +129,9 @@ type automationConn struct {
 	ws *websocket.Conn
 
 	writeMu sync.Mutex
+
+	// told is the hello it was sent last: written before delivery starts, and by the delivery loop alone after that.
+	told Frame
 
 	runMu  sync.Mutex
 	active *activeRun
@@ -293,15 +298,13 @@ func (h *DialinHandler) handleConn(ctx context.Context, automationID, token stri
 		h.log.Warn("initialize automation cursor failed", "automation_id", automationID, "error", err)
 	}
 
-	secrets, err := h.secretsFor(ctx, automation)
-	if err != nil {
+	err = h.sayHello(ctx, c, automation)
+	if errors.Is(err, errSecretsUnread) {
 		// Without them a handler fails on each event, which settles it for good; the automation dials in again by itself.
-		h.log.Warn("load workspace secrets failed", "automation_id", automationID, "error", err)
 		_ = ws.Close(websocket.StatusTryAgainLater, "secrets could not be read") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 		return
 	}
-	hello := Frame{Type: FrameHello, ConfigValues: automation.ConfigValues, Secrets: secrets, Features: []string{FeatureSteps, FeaturePings}}
-	if err := h.sendFrame(ctx, c, hello); err != nil {
+	if err != nil {
 		h.log.Warn("automation hello send failed", "automation_id", automationID, "error", err)
 		return
 	}
@@ -341,6 +344,32 @@ func (h *DialinHandler) deliverAfter(ctx context.Context, c *automationConn, rep
 	case <-replaced:
 	}
 	h.deliverLoop(ctx, c)
+}
+
+var errSecretsUnread = errors.New("the workspace's secrets could not be read")
+
+// sayHello hands the automation its config values and secrets, unless they are what it was handed last. Secrets that can't
+// be read leave it with the ones it has; one that has none yet gets errSecretsUnread.
+func (h *DialinHandler) sayHello(ctx context.Context, c *automationConn, a *Automation) error {
+	secrets, err := h.secretsFor(ctx, a)
+	if err != nil {
+		h.log.Warn("load workspace secrets failed", "automation_id", a.ID, "error", err)
+	}
+	if err != nil && c.told.Type != FrameHello {
+		return errSecretsUnread
+	}
+	if err != nil {
+		secrets = c.told.Secrets
+	}
+	hello := Frame{Type: FrameHello, ConfigValues: a.ConfigValues, Secrets: secrets, Features: []string{FeatureSteps, FeaturePings}}
+	if c.told.Type == FrameHello && maps.Equal(c.told.Secrets, secrets) && bytes.Equal(c.told.ConfigValues, a.ConfigValues) {
+		return nil
+	}
+	if err := h.sendFrame(ctx, c, hello); err != nil {
+		return err
+	}
+	c.told = hello
+	return nil
 }
 
 // secretsFor withholds the workspace's secrets from an automation that does not run, which may only announce its code.
@@ -614,7 +643,8 @@ func (h *DialinHandler) skip(ctx context.Context, a *Automation, ev LogEvent, ca
 func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, a *Automation, events []LogEvent) (done, open bool) {
 	for _, ev := range events {
 		// Re-read per event: a disable or archive mid-batch must hold even if the host never stops its worker.
-		if !h.enabled(ctx, c.id) {
+		now, runs := h.running(ctx, c.id)
+		if !runs {
 			return false, true
 		}
 		hears, err := h.hears(ctx, a, &ev)
@@ -641,6 +671,11 @@ func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, a *
 		if err != nil {
 			h.log.Warn("load automation steps failed", "automation_id", c.id, "event_id", ev.ID, "error", err)
 			return false, true
+		}
+		// A secret replaced after a leak, or a changed setting, holds from the next event and not from the next reconnect.
+		if err := h.sayHello(ctx, c, now); err != nil {
+			h.log.Warn("automation hello send failed", "automation_id", c.id, "error", err)
+			return false, false
 		}
 		if !h.deliverOne(ctx, c, ev, steps) {
 			return false, false
@@ -700,9 +735,10 @@ func strangerMessage(payload []byte) bool {
 	return json.Unmarshal(payload, &p) == nil && fence.StrangerMessage(p.Message.AuthorKind, p.Message.Via)
 }
 
-func (h *DialinHandler) enabled(ctx context.Context, automationID string) bool {
+// running is the automation as it is now, and whether it still runs.
+func (h *DialinHandler) running(ctx context.Context, automationID string) (*Automation, bool) {
 	a, err := h.cfg.Repo.Get(ctx, automationID)
-	return err == nil && a.Runs()
+	return a, err == nil && a.Runs()
 }
 
 // ensureCursor writes a row even if zero, so a later connect never mistakes itself for the first (ADR 0046).

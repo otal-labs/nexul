@@ -175,7 +175,7 @@ An agent can do the same over [MCP](/docs/guide/mcp-server/) with `automations:w
 
 ## Secrets
 
-Set secrets on the **Secrets** tab of the Automations page. Every automation in the workspace reads them as `ctx.secrets.NAME`. Nexul hands them to no other workspace's automations, but automations on one host are not walled off from each other: see [What automations on one host share](#what-automations-on-one-host-share). Once saved, a value can be replaced (**Replace** on its row) or deleted but never read back. An agent saves and deletes them with `automation_update` (`set_secrets`, `delete_secrets`) and sees only their names. A value can be a 1Password reference instead of a secret: see [External secrets](/docs/guide/external-secrets/).
+Set secrets on the **Secrets** tab of the Automations page. Every automation in the workspace reads them as `ctx.secrets.NAME`. Nexul hands them to no other workspace's automations, but automations on one host are not walled off from each other: see [What automations on one host share](#what-automations-on-one-host-share). Once saved, a value can be replaced (**Replace** on its row) or deleted but never read back. A running automation has the change from its next event on, without a restart. An agent saves and deletes them with `automation_update` (`set_secrets`, `delete_secrets`) and sees only their names. A value can be a 1Password reference instead of a secret: see [External secrets](/docs/guide/external-secrets/).
 
 ## Where automations run
 

@@ -905,3 +905,45 @@ func TestDialinHandler_AnIdleConnection_IsPinged(t *testing.T) {
 		assert.Equal(t, automations.Frame{Type: automations.FramePing}, frame)
 	}
 }
+
+// A rotated secret must not wait for the connection to drop, which can take weeks.
+func TestDialinHandler_SecretsAndConfigChangedWhileConnected_ArriveBeforeTheNextEvent(t *testing.T) {
+	db, store := newTestStore(t)
+	svc := automations.NewService(store.Automations, allowAllPerm{})
+	secrets := automations.NewSecretsService(store.AutomationSecrets, allowAllPerm{})
+	dh := automations.NewDialinHandler(svc, automations.DialinConfig{
+		Repo: store.Automations, Cursors: store.AutomationCursors, EventLog: store.AutomationEventLog, Runs: store.AutomationRuns,
+		Secrets: secrets, Logger: testutil.DiscardLogger(), PollInterval: 10 * time.Millisecond,
+	})
+	srv := httptest.NewServer(dh)
+	t.Cleanup(srv.Close)
+	setup := &dialinSetup{db: db, svc: svc, dh: dh, srv: srv}
+	created, token, err := svc.Create(t.Context(), "owner", "workspace-default", "x", []string{"tickets:read"})
+	require.NoError(t, err)
+	_, err = svc.SetEnabled(t.Context(), "owner", created.ID, true)
+	require.NoError(t, err)
+	require.NoError(t, secrets.Set(t.Context(), "owner", "workspace-default", "API_KEY", "old"))
+	conn := dialAnnounce(t, setup.wsURL(token), automations.Frame{Subscriptions: []string{"ticket.created"}})
+
+	require.NoError(t, secrets.Set(t.Context(), "owner", "workspace-default", "API_KEY", "new"))
+	_, err = svc.UpdateConfigValues(t.Context(), "owner", created.ID, json.RawMessage(`{"status":"done"}`))
+	require.NoError(t, err)
+	setup.seedEvent(t, "ev-1", "ticket.created", `{}`, time.Now().Add(time.Second))
+	setup.seedEvent(t, "ev-2", "ticket.created", `{}`, time.Now().Add(2*time.Second))
+
+	var got []automations.Frame
+	for range 3 {
+		var f automations.Frame
+		require.NoError(t, wsjson.Read(t.Context(), conn, &f))
+		got = append(got, f)
+		if f.Type == automations.FrameEvent {
+			require.NoError(t, wsjson.Write(t.Context(), conn, automations.Frame{Type: automations.FrameRunFinished, RunID: f.RunID, Outcome: automations.OutcomeSuccess}))
+		}
+		if len(got) == 1 {
+			require.Equal(t, automations.FrameHello, f.Type, "the event came with what the automation held before the change")
+		}
+	}
+	assert.Equal(t, map[string]string{"API_KEY": "new"}, got[0].Secrets)
+	assert.JSONEq(t, `{"status":"done"}`, string(got[0].ConfigValues))
+	assert.Equal(t, []string{"ev-1", "ev-2"}, []string{got[1].EventID, got[2].EventID}, "and is told once")
+}
