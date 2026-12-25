@@ -3,6 +3,7 @@ package plays_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -20,6 +21,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/labels"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	storagetest "github.com/otal-labs/nexul/internal/platform/storage/testutil"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
@@ -654,6 +656,61 @@ func TestQueuedTargets_NamesTicketsWithARunWaiting_ToThoseWhoSeeIt(t *testing.T)
 	got, err = r.Runner.QueuedTargets(as(t.Context(), tester), plays.TargetTicket, []string{"t-1"})
 	require.NoError(t, err)
 	assert.Empty(t, got, "the run's own person loses it with the project")
+}
+
+// A list left short looks whole, so a run going on a ticket reads as none and is started a second time.
+func TestRunLists_WhileThePlayRulesCannotBeRead_SaySoInsteadOfComingBackShort(t *testing.T) {
+	r := newRig(t, openStore(t))
+	fix := r.play(t, "Fix it")
+	review := r.play(t, "Review it")
+	r.autoPlay(t, fix.ID, plays.MomentTicketUnblocked)
+	r.autoPlay(t, review.ID, plays.MomentTicketUnblocked)
+	r.ticket("t-1")
+	r.unblock(t, "t-1")
+	r.dispatch(t)
+	r.GrantRead(dev)
+	lists := map[string]func(ctx context.Context) error{
+		"trails": func(ctx context.Context) error {
+			_, err := r.Runner.ListTrails(ctx, plays.TargetTicket, "t-1", "")
+			return err
+		},
+		"a page of trails": func(ctx context.Context) error {
+			_, _, err := r.Runner.PageTrails(ctx, plays.TargetTicket, "t-1", "", paging.Window{Limit: 10})
+			return err
+		},
+		"active trails": func(ctx context.Context) error {
+			_, err := r.Runner.ActiveTrails(ctx, plays.TargetTicket, []string{"t-1"})
+			return err
+		},
+		"running counts": func(ctx context.Context) error {
+			_, err := r.Runner.RunningByWorkspace(ctx)
+			return err
+		},
+		"queued targets": func(ctx context.Context) error {
+			_, err := r.Runner.QueuedTargets(ctx, plays.TargetTicket, []string{"t-1"})
+			return err
+		},
+		"a queue": func(ctx context.Context) error {
+			_, err := r.Runner.GetQueue(ctx, plays.TargetTicket, "t-1")
+			return err
+		},
+		"a page of a queue": func(ctx context.Context) error {
+			_, err := r.Runner.PageQueue(ctx, plays.TargetTicket, "t-1", paging.Window{Limit: 10})
+			return err
+		},
+		"a workspace's queue": func(ctx context.Context) error {
+			_, err := r.Runner.QueuedInWorkspace(ctx, ws)
+			return err
+		},
+	}
+	for name, list := range lists {
+		t.Run(name, func(t *testing.T) {
+			r.UnreadRules(nil)
+			require.NoError(t, list(as(t.Context(), dev)))
+			r.UnreadRules(errors.New("disk I/O error"))
+			require.ErrorContains(t, list(as(t.Context(), dev)), "disk I/O error")
+		})
+	}
 }
 
 func TestDispatch_RecheckAtTheFront(t *testing.T) {

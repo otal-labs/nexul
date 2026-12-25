@@ -191,7 +191,10 @@ func (r *Runner) GoalRuns(ctx context.Context, goalID string) (*GoalRuns, error)
 		playIDs = append(playIDs, p.TrailPlayID, p.QueuePlayID)
 	}
 	slices.Sort(playIDs)
-	sees := r.perm.PlaysWith(ctx, actorID(ctx), workspaceID, permissions.PlaysRead, slices.Compact(playIDs))
+	sees, err := playsWith(ctx, r.perm, actorID(ctx), workspaceID, permissions.PlaysRead, slices.Compact(playIDs))
+	if err != nil {
+		return nil, err
+	}
 	out.Pieces = goalPieces(rows, func(playID, starterID string) bool {
 		return sees[playID] || starterID != "" && starterID == actorID(ctx)
 	})

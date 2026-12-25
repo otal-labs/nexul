@@ -921,8 +921,12 @@ func TestListTrails(t *testing.T) {
 func TestReadableRuns_AnswerAsTheTargetsTrailListDoes(t *testing.T) {
 	f := newRunnerFixture()
 	runs := map[string]RunOwner{"tr-1": {WorkspaceID: workspaceID, ProjectID: projectID, PlayID: fixPlayID, StarterID: starter}}
-	assert.Equal(t, map[string]bool{"tr-1": true}, f.runner.ReadableRuns(ctxAs(starter), runs))
-	assert.Empty(t, f.runner.ReadableRuns(ctxAs("stranger"), runs))
+	own, err := f.runner.ReadableRuns(ctxAs(starter), runs)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"tr-1": true}, own)
+	hidden, err := f.runner.ReadableRuns(ctxAs("stranger"), runs)
+	require.NoError(t, err)
+	assert.Empty(t, hidden)
 }
 
 func TestLatestChoices(t *testing.T) {

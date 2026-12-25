@@ -493,7 +493,11 @@ func (r *Runner) GetSweepDigest(ctx context.Context, sweepID string) (*SweepDige
 		return nil, fmt.Errorf("list the items of sweep %s: %w", s.ID, err)
 	}
 	d := &SweepDigest{Sweep: *s, Lines: []SweepLine{}}
-	for _, it := range readableRuns(ctx, r, items, queueOwner) {
+	items, err = readableRuns(ctx, r, items, queueOwner)
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range items {
 		line, err := r.sweepLine(ctx, s, it)
 		if err != nil {
 			return nil, err

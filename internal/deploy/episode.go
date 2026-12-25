@@ -188,7 +188,7 @@ type EpisodeRepo interface {
 
 // RunAccess answers which play runs the caller may read (the plays domain, ADR 0017).
 type RunAccess interface {
-	Readable(ctx context.Context, runs map[string]RunOwner) map[string]bool
+	Readable(ctx context.Context, runs map[string]RunOwner) (map[string]bool, error)
 }
 
 // SetEpisodes wires episode reads; unset, no episode is found.
@@ -268,7 +268,10 @@ func (s *Service) fillTimeline(ctx context.Context, out *EpisodeTimeline, sight 
 	if more {
 		last = page[len(page)-1]
 	}
-	page, hidden := s.readableRuns(ctx, page)
+	page, hidden, err := s.readableRuns(ctx, page)
+	if err != nil {
+		return err
+	}
 	out.Lines, out.Partial = page, out.Partial || hidden > 0
 	if more {
 		out.Before = nextCursor(last, page)
@@ -547,7 +550,7 @@ func parseEpisodeCursor(before string) (time.Time, string, error) {
 
 // readableRuns drops the run lines the caller may not read and counts them; a page may come back short.
 // shortcut: runs are filtered after paging, so a page can hold fewer lines; filter in SQL if a stack's runs outgrow a page.
-func (s *Service) readableRuns(ctx context.Context, lines []EpisodeLine) ([]EpisodeLine, int) {
+func (s *Service) readableRuns(ctx context.Context, lines []EpisodeLine) ([]EpisodeLine, int, error) {
 	owners := map[string]RunOwner{}
 	for _, l := range lines {
 		if l.Run != nil {
@@ -555,11 +558,14 @@ func (s *Service) readableRuns(ctx context.Context, lines []EpisodeLine) ([]Epis
 		}
 	}
 	if len(owners) == 0 {
-		return lines, 0
+		return lines, 0, nil
 	}
 	can := map[string]bool{}
 	if s.runAccess != nil {
-		can = s.runAccess.Readable(ctx, owners)
+		var err error
+		if can, err = s.runAccess.Readable(ctx, owners); err != nil {
+			return nil, 0, fmt.Errorf("read which runs the caller may read: %w", err)
+		}
 	}
 	hidden := 0
 	for id := range owners {
@@ -567,5 +573,5 @@ func (s *Service) readableRuns(ctx context.Context, lines []EpisodeLine) ([]Epis
 			hidden++
 		}
 	}
-	return slices.DeleteFunc(lines, func(l EpisodeLine) bool { return l.Run != nil && !can[l.ID] }), hidden
+	return slices.DeleteFunc(lines, func(l EpisodeLine) bool { return l.Run != nil && !can[l.ID] }), hidden, nil
 }

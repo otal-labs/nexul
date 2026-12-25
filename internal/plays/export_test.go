@@ -335,6 +335,9 @@ func (q *QueueRig) Unread(err error) { q.perm.unread, q.perm.unreadOf = err, "" 
 // UnreadOf is Unread for the checks of one person alone.
 func (q *QueueRig) UnreadOf(userID string, err error) { q.perm.unread, q.perm.unreadOf = err, userID }
 
+// UnreadRules makes the rules on plays fail to read with err, while every other check answers.
+func (q *QueueRig) UnreadRules(err error) { q.perm.unreadRules = err }
+
 // Offline makes every computer refuse as offline, or answer again.
 func (q *QueueRig) Offline(offline bool) {
 	reason := ""

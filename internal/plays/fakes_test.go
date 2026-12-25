@@ -288,6 +288,8 @@ type fakePerm struct {
 	unread error
 	// unreadOf holds unread to the checks of one person.
 	unreadOf string
+	// unreadRules is why the plays' rules can't be read, while every other check answers.
+	unreadRules error
 }
 
 func newFakePerm(grants map[string][]permissions.Action) *fakePerm {
@@ -320,6 +322,10 @@ func (f *fakePerm) HasPermission(ctx context.Context, userID, _ string, action p
 }
 
 func (f *fakePerm) PlaysWith(ctx context.Context, userID, workspaceID string, action permissions.Action, playIDs []string) map[string]bool {
+	permissions.NoteUnread(ctx, f.unreadRules)
+	if f.unreadRules != nil {
+		return map[string]bool{}
+	}
 	out := map[string]bool{}
 	for _, id := range playIDs {
 		out[id] = f.HasPermission(ctx, userID, workspaceID, action, resourceTypePlay, id)

@@ -59,7 +59,11 @@ func ticketOf(targetType TargetType, targetID string) string {
 // readableRuns keeps the rows of list the caller reads: in a project they can open, and theirs or of a play they can
 // see on a ticket they read, from one read of the play rules per workspace (ADR 0148). A row on a project its reader can
 // no longer open stays, so access given back brings it back.
-func readableRuns[T any](ctx context.Context, r *Runner, list []T, owner func(T) runOwner) []T {
+func readableRuns[T any](ctx context.Context, r *Runner, list []T, owner func(T) runOwner) ([]T, error) {
+	return permissions.ToldOf(ctx, func(ctx context.Context) ([]T, error) { return keptRuns(ctx, r, list, owner), nil })
+}
+
+func keptRuns[T any](ctx context.Context, r *Runner, list []T, owner func(T) runOwner) []T {
 	actor := actorID(ctx)
 	byWorkspace := map[string][]string{}
 	for _, row := range list {
@@ -104,7 +108,6 @@ func (r *Runner) ticketReader(ctx context.Context, runs []runOwner) func(runOwne
 	places, err := r.trails.TicketPlaces(ctx, slices.Sorted(maps.Keys(ids)))
 	if err != nil {
 		permissions.NoteUnread(ctx, err)
-		r.log.Error("plays: read which projects the tickets of runs are in", "error", err)
 		return func(o runOwner) bool { return !asks(o) }
 	}
 	return func(o runOwner) bool {
@@ -125,7 +128,7 @@ type RunOwner struct {
 }
 
 // ReadableRuns is which of runs, all on stacks and by trail id, the caller may read, as a target's trail list decides it.
-func (r *Runner) ReadableRuns(ctx context.Context, runs map[string]RunOwner) map[string]bool {
+func (r *Runner) ReadableRuns(ctx context.Context, runs map[string]RunOwner) (map[string]bool, error) {
 	type run struct {
 		id string
 		o  RunOwner
@@ -135,12 +138,13 @@ func (r *Runner) ReadableRuns(ctx context.Context, runs map[string]RunOwner) map
 		list = append(list, run{id, o})
 	}
 	out := make(map[string]bool, len(runs))
-	for _, kept := range readableRuns(ctx, r, list, func(x run) runOwner {
+	readable, err := readableRuns(ctx, r, list, func(x run) runOwner {
 		return runOwner{x.o.WorkspaceID, x.o.ProjectID, x.o.PlayID, x.o.StarterID, ""}
-	}) {
+	})
+	for _, kept := range readable {
 		out[kept.id] = true
 	}
-	return out
+	return out, err
 }
 
 func trailOwner(t *Trail) runOwner {
@@ -152,24 +156,26 @@ func queueOwner(it *QueueItem) runOwner {
 }
 
 // readable is readableRuns for trails, with the computers a run passed over left to its starter alone, since they are theirs.
-func (r *Runner) readable(ctx context.Context, list []*Trail) []*Trail {
-	out := readableRuns(ctx, r, list, trailOwner)
+func (r *Runner) readable(ctx context.Context, list []*Trail) ([]*Trail, error) {
+	out, err := readableRuns(ctx, r, list, trailOwner)
 	for _, t := range out {
 		if !isPerson(ctx, t.StarterID) {
 			t.PassedOver = nil
 		}
 	}
-	return out
+	return out, err
 }
 
 // requireReadable answers t as not found to a caller who may not read it.
 func (r *Runner) requireReadable(ctx context.Context, t *Trail) error {
-	return permissions.Told(ctx, func(ctx context.Context) error {
-		if len(r.readable(ctx, []*Trail{t})) == 0 {
-			return fmt.Errorf("get trail %s: %w", t.ID, apperrs.ErrNotFound)
-		}
-		return nil
-	})
+	readable, err := r.readable(ctx, []*Trail{t})
+	if err == nil && len(readable) == 0 {
+		err = apperrs.ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("get trail %s: %w", t.ID, err)
+	}
+	return nil
 }
 
 // ListTrails returns a target's trails newest first, under the same gate as GetTrail; a playID keeps that play's alone.
@@ -182,14 +188,21 @@ func (r *Runner) ListTrails(ctx context.Context, targetType TargetType, targetID
 	if err != nil {
 		return nil, fmt.Errorf("list trails for %s %s: %w", targetType, targetID, err)
 	}
-	list = r.readable(ctx, list)
-	if len(list) == 0 {
-		return nil, nil
+	list, err = r.readable(ctx, list)
+	if err != nil || len(list) == 0 {
+		return nil, err
 	}
 	if err := r.requireThread(ctx, list[0].WorkspaceID, targetType, targetID); err != nil {
 		return nil, err
 	}
 	return slices.DeleteFunc(list, func(t *Trail) bool { return t.Archived || playID != "" && t.PlayID != playID }), nil
+}
+
+// seenPlays is those of playIDs the caller can see.
+func (r *Runner) seenPlays(ctx context.Context, workspaceID string, playIDs []string) ([]string, error) {
+	sees, err := playsWith(ctx, r.perm, actorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
+	maps.DeleteFunc(sees, func(_ string, seen bool) bool { return !seen })
+	return slices.AppendSeq(make([]string, 0, len(sees)), maps.Keys(sees)), err
 }
 
 // PageTrails is one window of ListTrails, with the plays and projects that decide what the caller reads applied in SQL
@@ -206,11 +219,11 @@ func (r *Runner) PageTrails(ctx context.Context, targetType TargetType, targetID
 	actor := actorID(ctx)
 	f := TargetRuns{TargetType: targetType, TargetID: targetID, PlayID: strings.TrimSpace(playID), Mine: actor, Plays: []string{}}
 	for workspaceID, playIDs := range ran {
-		for id, sees := range r.perm.PlaysWith(ctx, actor, workspaceID, permissions.PlaysRead, playIDs) {
-			if sees {
-				f.Plays = append(f.Plays, id)
-			}
+		seen, err := r.seenPlays(ctx, workspaceID, playIDs)
+		if err != nil {
+			return nil, 0, err
 		}
+		f.Plays = append(f.Plays, seen...)
 	}
 	if f.Projects.ProjectIDs, f.Projects.All, err = r.perm.CallerProjects(ctx, permissions.Member); err != nil {
 		return nil, 0, fmt.Errorf("list the projects the caller may open: %w", err)
@@ -275,7 +288,11 @@ func (r *Runner) ActiveTrails(ctx context.Context, targetType TargetType, target
 	if err != nil {
 		return nil, fmt.Errorf("list active trails: %w", err)
 	}
-	for _, t := range r.readable(ctx, list) {
+	list, err = r.readable(ctx, list)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range list {
 		out[t.TargetID] = t
 	}
 	return out, nil
@@ -287,8 +304,12 @@ func (r *Runner) RunningByWorkspace(ctx context.Context) (map[string]int, error)
 	if err != nil {
 		return nil, fmt.Errorf("list running trails: %w", err)
 	}
+	list, err = r.readable(ctx, list)
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]int{}
-	for _, t := range r.readable(ctx, list) {
+	for _, t := range list {
 		out[t.WorkspaceID]++
 	}
 	return out, nil
@@ -305,7 +326,11 @@ func (r *Runner) QueuedTargets(ctx context.Context, targetType TargetType, targe
 	if err != nil {
 		return nil, fmt.Errorf("list queued runs: %w", err)
 	}
-	for _, it := range readableRuns(ctx, r, list, queueOwner) {
+	list, err = readableRuns(ctx, r, list, queueOwner)
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range list {
 		if _, ok := out[it.TargetID]; !ok {
 			out[it.TargetID] = it
 		}

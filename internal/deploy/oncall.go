@@ -262,7 +262,16 @@ func (s *Service) onCallFor(ctx context.Context, projectID, stackID string, peop
 		if err != nil {
 			return "", "", fmt.Errorf("check %s on the rota: %w", login, err)
 		}
-		if ok && s.people.ReadsStack(ctx, id, projectID, stackID) {
+		if !ok {
+			continue
+		}
+		reads, err := permissions.ToldOf(ctx, func(ctx context.Context) (bool, error) {
+			return s.people.ReadsStack(ctx, id, projectID, stackID), nil
+		})
+		if err != nil {
+			return "", "", fmt.Errorf("check %s can open the stack: %w", login, err)
+		}
+		if reads {
 			return id, own, nil
 		}
 	}

@@ -31,6 +31,8 @@ type rotaPeople struct {
 	closed []string
 	// unread is the project whose rota can't be read.
 	unread string
+	// unreadAccess is why nobody's access to the stack can be read, noted as access notes it.
+	unreadAccess error
 }
 
 func (p *rotaPeople) Rota(_ context.Context, projectID, roleID string) (string, []string, error) {
@@ -69,8 +71,9 @@ func (p *rotaPeople) Logins(_ context.Context, userIDs []string) (map[string]str
 	return out, nil
 }
 
-func (p *rotaPeople) ReadsStack(_ context.Context, userID, _, _ string) bool {
-	return !slices.Contains(p.closed, userID)
+func (p *rotaPeople) ReadsStack(ctx context.Context, userID, _, _ string) bool {
+	permissions.NoteUnread(ctx, p.unreadAccess)
+	return p.unreadAccess == nil && !slices.Contains(p.closed, userID)
 }
 
 type onCallFixture struct {
@@ -237,6 +240,20 @@ func TestSendPages_PagesOnlyWhoIsOnCallAndCanOpenTheStack(t *testing.T) {
 			assert.Equal(t, tc.want, pages[0].UserID)
 		})
 	}
+}
+
+// Told as a refusal, a fault pages the wrong person, or nobody for five minutes.
+func TestSendPages_WhileAccessCannotBeRead_FailsThePassAndPagesTheTurnsPersonAfter(t *testing.T) {
+	f := newOnCallFixture(t)
+	f.down(t, "o-1", "api")
+	f.people.unreadAccess = errors.New("disk I/O error")
+	_, err := f.svc.SendPages(t.Context())
+	require.ErrorContains(t, err, "disk I/O error", "the loop tries a failed pass again in seconds")
+
+	f.people.unreadAccess = nil
+	pages, _ := f.pass(t)
+	require.Len(t, pages, 1)
+	assert.Equal(t, "alice", pages[0].UserID)
 }
 
 func TestAcknowledgePage_TakesTheOnePagedOrStacksWrite(t *testing.T) {

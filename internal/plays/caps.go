@@ -329,7 +329,10 @@ func (r *Runner) trippedBreakers(ctx context.Context, workspaceID string, target
 	for _, b := range list {
 		playIDs = append(playIDs, b.PlayID)
 	}
-	sees := r.perm.PlaysWith(ctx, actorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
+	sees, err := playsWith(ctx, r.perm, actorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
+	if err != nil {
+		return nil, err
+	}
 	return slices.DeleteFunc(list, func(b *Breaker) bool { return !sees[b.PlayID] }), nil
 }
 
@@ -353,7 +356,11 @@ func (r *Runner) ResetBreaker(ctx context.Context, id string) (*Breaker, error) 
 	}
 	actor := actorID(ctx)
 	err = permissions.Told(ctx, func(ctx context.Context) error {
-		if !r.readsTarget(ctx, workspaceID, b.TargetType, f) || !r.perm.HasPermission(ctx, actor, workspaceID, permissions.PlaysRead, resourceTypePlay, b.PlayID) {
+		reads, err := r.readsTarget(ctx, workspaceID, b.TargetType, f)
+		if err != nil {
+			return err
+		}
+		if !reads || !r.perm.HasPermission(ctx, actor, workspaceID, permissions.PlaysRead, resourceTypePlay, b.PlayID) {
 			return fmt.Errorf("get loop breaker %s: %w", id, apperrs.ErrNotFound)
 		}
 		if (actor == "" || actor != f.Developer) && !r.perm.HasPermission(ctx, actor, workspaceID, permissions.AutoplaysWrite, "", "") {

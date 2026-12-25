@@ -372,7 +372,10 @@ func (r *Runner) attemptsOn(ctx context.Context, ticketID string) ([]*Attempts, 
 		playIDs = append(playIDs, a.PlayID)
 	}
 	actor := actorID(ctx)
-	sees := r.perm.PlaysWith(ctx, actor, workspaceID, permissions.PlaysRead, playIDs)
+	sees, err := playsWith(ctx, r.perm, actor, workspaceID, permissions.PlaysRead, playIDs)
+	if err != nil {
+		return nil, err
+	}
 	return slices.DeleteFunc(all, func(a *Attempts) bool { return a.PersonID != actor && !sees[a.PlayID] }), nil
 }
 
