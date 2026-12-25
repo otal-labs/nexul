@@ -12,8 +12,9 @@ read, never stored one per date.
 - **One occurrence changed on its own is a row of its own.** "This one" writes a single meeting with `series_id` and
   `replaces_at` naming the slot it stands in for, and the series leaves that slot out. "This one and the ones after"
   ends the series the second before the slot and starts a new series there, moving the changed occurrences after it
-  along. An end cut that way moves with its series, so a part never runs into the one after it. A reply covers the whole
-  row, so declining a repeating meeting declines every occurrence.
+  along. An end cut that way moves with its series, so a part never runs into the one after it. Cancelling or restoring
+  a series takes along its changed occurrences that have not started. A reply covers the whole row, so declining a
+  repeating meeting declines every occurrence.
 - **Only the people in it see it.** A meeting shows to its organiser and its invitees alone, like a private channel,
   so the calendar has no read permission: `calendar:write` creates meetings and `calendar:delete` changes or cancels
   anyone's. Both start off for every role but the Owner. No automation and no integration receives a
