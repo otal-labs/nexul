@@ -10,10 +10,11 @@ import type { GitHubLinkStatus } from "@/models/GitHubLink";
 
 interface GitHubAccessRowProps {
   link: GitHubLinkStatus;
+  canConnect: boolean;
 }
 
 // Connect runs GitHub's sign-in in link mode, so it joins this profile and never makes a second account.
-export const GitHubAccessRow = ({ link }: GitHubAccessRowProps) => {
+export const GitHubAccessRow = ({ link, canConnect }: GitHubAccessRowProps) => {
   const connect = useStartIdentityLink();
   const disconnect = useDisconnectGitHub();
   const account = link.login ? `@${link.login}` : undefined;
@@ -39,7 +40,7 @@ export const GitHubAccessRow = ({ link }: GitHubAccessRowProps) => {
           {link.state === "none" && <SettingsStatus tone="muted">Not connected</SettingsStatus>}
         </p>
       </div>
-      {link.state !== "connected" && (
+      {canConnect && link.state !== "connected" && (
         <Button variant="outline" size="sm" loading={connect.isPending} onClick={() => connect.mutate("github")}>
           {link.state === "reconnect" ? "Reconnect" : "Connect GitHub"}
         </Button>

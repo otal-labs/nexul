@@ -10,7 +10,9 @@ import { useFetchGitHubLink } from "@/hooks/GitHubLinkHooks";
 export const GitHubAccessSection = () => {
   const { data: status } = useBootstrapStatus();
   const { data: link, error, isPending } = useFetchGitHubLink();
-  if (!status?.configured) return null;
+  // Without a readable GitHub App a connection can still be ended, but none made.
+  const canConnect = status?.github_configured !== false;
+  if (!status?.configured || (!canConnect && (!link || link.state === "none"))) return null;
 
   return (
     <SettingsCard
@@ -22,7 +24,7 @@ export const GitHubAccessSection = () => {
       {error && <ErrorDisplay error={error} />}
       {link && (
         <ul className={settingsListClass}>
-          <GitHubAccessRow link={link} />
+          <GitHubAccessRow link={link} canConnect={canConnect} />
         </ul>
       )}
     </SettingsCard>
