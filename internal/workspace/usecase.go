@@ -653,7 +653,7 @@ func (s *Service) ListRepos(ctx context.Context, projectID string) ([]RepoRef, e
 	return repos, nil
 }
 
-// MoveTicket moves a ticket into a project without changing its identity.
+// MoveTicket moves a ticket into a project under the same id; its number changes only when a ticket there has it.
 func (s *Service) MoveTicket(ctx context.Context, ticketID, projectID string) error {
 	if strings.TrimSpace(ticketID) == "" {
 		return fmt.Errorf("%w: ticket id is required", apperrs.ErrInvalid)
