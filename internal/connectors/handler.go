@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 )
 
@@ -98,7 +98,7 @@ func (h *Handler) setStateCookie(w http.ResponseWriter, r *http.Request, state s
 
 // secure is whether the browser reaches this server over https, also through a proxy that ends TLS.
 func (h *Handler) secure(r *http.Request) bool {
-	return r.TLS != nil || strings.HasPrefix(strings.ToLower(h.svc.InstanceURL(r.Context())), "https://")
+	return r.TLS != nil || h.svc.secureInstance(r.Context())
 }
 
 // oauthCallback verifies the state cookie, completes the sign-in, and redirects to the SPA; failures redirect too.
@@ -106,13 +106,14 @@ func (h *Handler) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	connectorID, state := r.PathValue("id"), r.URL.Query().Get("state")
 	cookie, err := r.Cookie(oauthStateCookie)
 	if err != nil || cookie.Value == "" || cookie.Value != state {
-		h.redirectSPAError(w, r, connectorID, errSignInState.Error())
+		h.redirectSPAError(w, r, connectorID, errSignInState)
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: oauthStateCookie, Value: "", MaxAge: -1, Path: "/", HttpOnly: true, Secure: h.secure(r)})
 	next, err := h.svc.CompleteOAuth(r.Context(), connectorID, state, r.URL.Query().Get("code"))
 	if err != nil {
-		h.redirectSPAError(w, r, connectorID, err.Error())
+		logging.FromCtx(r.Context()).Warn("connect sign-in", "connector", connectorID, "error", err)
+		h.redirectSPAError(w, r, connectorID, err)
 		return
 	}
 	if next != nil {
@@ -136,9 +137,9 @@ func (h *Handler) spaBase(r *http.Request) string {
 }
 
 // redirectSPAError lands an OAuth-callback failure back in the SPA Settings page, where ConnectorsSection toasts it.
-func (h *Handler) redirectSPAError(w http.ResponseWriter, r *http.Request, connectorID, msg string) {
+func (h *Handler) redirectSPAError(w http.ResponseWriter, r *http.Request, connectorID string, err error) {
 	http.Redirect(w, r,
-		h.spaBase(r)+"/settings/connectors?connector="+url.QueryEscape(connectorID)+"&error="+url.QueryEscape(msg),
+		h.spaBase(r)+"/settings/connectors?connector="+url.QueryEscape(connectorID)+"&error="+url.QueryEscape(httpx.Message(err)),
 		http.StatusFound)
 }
 

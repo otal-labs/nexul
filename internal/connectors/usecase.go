@@ -145,6 +145,16 @@ func (s *Service) InstanceURL(ctx context.Context) string {
 	return strings.TrimRight(u, "/")
 }
 
+// secureInstance is whether the instance's address is https, and so when it cannot be read: a cookie the browser drops on plain
+// http costs one more try, one sent in the clear cannot be taken back.
+func (s *Service) secureInstance(ctx context.Context) bool {
+	if s.settings == nil {
+		return false
+	}
+	u, err := s.settings.GetInstanceURL(ctx)
+	return err != nil || strings.HasPrefix(strings.ToLower(u), "https://")
+}
+
 // ConnectorStatus is one registry entry plus its connection state, what the frontend renders as a connector card.
 type ConnectorStatus struct {
 	Connector Connector        `json:"connector"`

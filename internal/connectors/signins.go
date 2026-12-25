@@ -1,10 +1,12 @@
 package connectors
 
 import (
-	"errors"
+	"fmt"
 	"maps"
 	"sync"
 	"time"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
 const (
@@ -18,9 +20,9 @@ const (
 
 var (
 	// errSignInState is a callback for no sign-in waiting here.
-	errSignInState = errors.New("sign-in state expired or mismatched — try connecting again")
+	errSignInState = fmt.Errorf("%w: sign-in state expired or mismatched — try connecting again", apperrs.ErrInvalid)
 	// errNoCode is a sign-in cancelled at the provider.
-	errNoCode = errors.New("the provider sent no authorization code — try connecting again")
+	errNoCode = fmt.Errorf("%w: the provider sent no authorization code — try connecting again", apperrs.ErrInvalid)
 )
 
 // OAuthStart is where a sign-in sends the browser, and the state the provider must give back.
