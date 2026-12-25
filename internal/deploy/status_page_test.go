@@ -1,10 +1,14 @@
 package deploy
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/publicweb/testutil"
 )
 
 // A stack's overlapping stretches are one incident as bad as its worst, still open while any is; stretches apart are
@@ -40,4 +44,12 @@ func TestLasted(t *testing.T) {
 	assert.Equal(t, "40 min", lasted(40*time.Minute))
 	assert.Equal(t, "2 h", lasted(2*time.Hour+10*time.Second))
 	assert.Equal(t, "1 h 5 min", lasted(65*time.Minute))
+}
+
+func TestStatusPage_ShowsTypedTextInItsOwnDirection(t *testing.T) {
+	const typed = "المتجر (EU)."
+	incident := StatusIncident{Name: typed, Summary: typed}
+	var page strings.Builder
+	require.NoError(t, statusPageTemplate.Execute(&page, PublicStatus{Title: typed, Stacks: []PublicStatusStack{{Name: typed}}, Open: []StatusIncident{incident}, Past: []StatusIncident{incident}}))
+	testutil.AssertOwnDirection(t, page.String(), typed, 6)
 }

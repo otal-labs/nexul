@@ -152,14 +152,14 @@ footer{margin-top:32px;font-size:12px;color:var(--muted-foreground)}
 </head>
 <body>
 <main>
-<h1>{{.Title}}</h1>
+<h1 dir="auto">{{.Title}}</h1>
 <div class="banner {{.State}}" role="status">{{if .Stacks}}<span class="dot" aria-hidden="true"></span>{{end}}{{headline .State}}</div>
 {{if .Stacks}}<h2>Services</h2>
-<ul>{{range .Stacks}}<li><span class="dot {{.State}}" aria-hidden="true"></span><span class="name">{{.Name}}</span><span class="state">{{label .State}}</span></li>{{end}}</ul>
+<ul>{{range .Stacks}}<li><span class="dot {{.State}}" aria-hidden="true"></span><span class="name" dir="auto">{{.Name}}</span><span class="state">{{label .State}}</span></li>{{end}}</ul>
 {{end}}{{if .Open}}<h2>Ongoing incidents</h2>
-<ul>{{range .Open}}<li class="incident"><div><strong>{{.Name}}</strong> · {{.Summary}}</div><p>Since <time datetime="{{iso .StartedAt}}">{{when .StartedAt}}</time></p></li>{{end}}</ul>
+<ul>{{range .Open}}<li class="incident"><div><bdi><strong>{{.Name}}</strong></bdi> · <bdi>{{.Summary}}</bdi></div><p>Since <time datetime="{{iso .StartedAt}}">{{when .StartedAt}}</time></p></li>{{end}}</ul>
 {{end}}<h2>Past incidents</h2>
-{{if .Past}}<ul>{{range .Past}}<li class="incident"><div><strong>{{.Name}}</strong> · {{.Summary}}</div><p><time datetime="{{iso .StartedAt}}">{{when .StartedAt}}</time> · lasted {{lasted .}}</p></li>{{end}}</ul>
+{{if .Past}}<ul>{{range .Past}}<li class="incident"><div><bdi><strong>{{.Name}}</strong></bdi> · <bdi>{{.Summary}}</bdi></div><p><time datetime="{{iso .StartedAt}}">{{when .StartedAt}}</time> · lasted {{lasted .}}</p></li>{{end}}</ul>
 {{else}}<p class="empty">No incidents in the last 30 days.</p>
 {{end}}<footer>Updated <time datetime="{{iso .ReadAt}}">{{when .ReadAt}}</time></footer>
 </main>

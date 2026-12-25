@@ -264,12 +264,12 @@ button{font:inherit;font-weight:500;border:0;border-radius:6px;padding:10px 16px
 </head>
 <body>
 <main>
-<h1>{{.Title}}</h1>
+<h1 dir="auto">{{.Title}}</h1>
 {{if .Sent}}<p class="note sent" role="status">Thanks, your report was sent.</p>{{end}}
 {{if .Error}}<p class="note error" role="alert">{{.Error}}</p>{{end}}
 <form method="post" enctype="multipart/form-data">
-<label>Title<input name="title" required maxlength="200" value="{{.In.Title}}"></label>
-<label>Description<textarea name="description" maxlength="10000">{{.In.Description}}</textarea></label>
+<label>Title<input name="title" dir="auto" required maxlength="200" value="{{.In.Title}}"></label>
+<label>Description<textarea name="description" dir="auto" maxlength="10000">{{.In.Description}}</textarea></label>
 <label>Email <span class="hint">optional, if you want a reply</span><input name="email" type="email" maxlength="254" autocomplete="email" value="{{.In.Email}}"></label>
 <label>Images <span class="hint">up to {{.MaxFiles}}, {{.MaxM}} MB each</span><input name="files" type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp"></label>
 <div class="trap" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
