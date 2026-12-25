@@ -29,12 +29,12 @@ func (s *stubAccess) Can(_ context.Context, _, docID string, action permissions.
 	return s.canOpen[docID], nil
 }
 
-func (s *stubAccess) CanDocs(_ context.Context, _, _ string, docIDs []string, action permissions.Action) map[string]bool {
+func (s *stubAccess) CanDocs(_ context.Context, _, _ string, docIDs []string, action permissions.Action) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, id := range docIDs {
 		out[id] = action == permissions.DocsRead && s.canOpen[id]
 	}
-	return out
+	return out, nil
 }
 
 func newHandler(t *testing.T) *Handler {

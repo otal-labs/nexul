@@ -11,19 +11,21 @@ import (
 // Can reports whether userID may perform action on docID; in a project they are not in, the doc's own rules allow
 // nothing.
 func (s *Service) Can(ctx context.Context, userID, docID string, action permissions.Action) (bool, error) {
-	checked, unread := permissions.WithUnread(ctx)
-	held := s.CanDocs(checked, userID, "", []string{docID}, action)[docID]
-	if err := unread(); err != nil {
+	held, err := s.CanDocs(ctx, userID, "", []string{docID}, action)
+	if err != nil {
 		return false, fmt.Errorf("read the access of %s to doc %s: %w", userID, docID, err)
 	}
-	return held, nil
+	return held[docID], nil
 }
 
 // CanDocs answers Can for each of docIDs from one read of the rules reaching userID on them, with each project's layers
 // read once; a list of docs would otherwise pay for them per row. projectID, when every doc is in it, saves reading
-// where each doc lives; empty, that is read for all of them at once.
-func (s *Service) CanDocs(ctx context.Context, userID, projectID string, docIDs []string, action permissions.Action) map[string]bool {
-	return s.canDocs(ctx, userID, projectID, docIDs, action, false)
+// where each doc lives; empty, that is read for all of them at once. A read that failed is an error, since a list or a
+// file made from its no would drop what it stands for.
+func (s *Service) CanDocs(ctx context.Context, userID, projectID string, docIDs []string, action permissions.Action) (map[string]bool, error) {
+	return permissions.ToldOf(ctx, func(ctx context.Context) (map[string]bool, error) {
+		return s.canDocs(ctx, userID, projectID, docIDs, action, false), nil
+	})
 }
 
 // ReadBeforeTrash answers whether userID could read docID were it not in the trash: who a trashed doc's frame reaches.

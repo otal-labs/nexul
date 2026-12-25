@@ -152,13 +152,13 @@ func (f *fakeAccessChecker) Can(_ context.Context, _, docID string, action permi
 	return ok, nil
 }
 
-func (f *fakeAccessChecker) CanDocs(ctx context.Context, userID, _ string, docIDs []string, action permissions.Action) map[string]bool {
+func (f *fakeAccessChecker) CanDocs(ctx context.Context, userID, _ string, docIDs []string, action permissions.Action) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, id := range docIDs {
 		ok, _ := f.Can(ctx, userID, id, action) //nolint:errcheck // the in-memory fake never fails
 		out[id] = ok
 	}
-	return out
+	return out, nil
 }
 
 func (f *fakeAccessChecker) RequireProject(context.Context, string, permissions.Action) error {

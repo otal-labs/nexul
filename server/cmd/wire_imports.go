@@ -17,7 +17,6 @@ import (
 	"github.com/otal-labs/nexul/internal/issuesync"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
-	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/repohost"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -317,7 +316,11 @@ func (p importPeople) Members(ctx context.Context, projectID string) ([]imports.
 	}
 	var out []imports.Member
 	for _, m := range members {
-		if p.access.CanInProject(ctx, m.UserID, projectID, permissions.Member) {
+		opens, err := mayOpen(ctx, p.access, m.UserID, projectID)
+		if err != nil {
+			return nil, err
+		}
+		if opens {
 			out = append(out, m)
 		}
 	}

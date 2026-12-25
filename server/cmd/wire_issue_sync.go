@@ -20,7 +20,6 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/githubapp"
 	"github.com/otal-labs/nexul/internal/platform/ids"
-	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -284,7 +283,11 @@ type issuePeople struct {
 
 func (p issuePeople) Member(ctx context.Context, projectID, githubLogin string) (string, error) {
 	userID, found, err := p.users.UserIDByIdentityLogin(ctx, auth.ProviderGitHub, githubLogin)
-	if err != nil || !found || !p.access.CanInProject(ctx, userID, projectID, permissions.Member) {
+	if err != nil || !found {
+		return "", err
+	}
+	opens, err := mayOpen(ctx, p.access, userID, projectID)
+	if err != nil || !opens {
 		return "", err
 	}
 	u, err := p.users.GetUserByID(ctx, userID)

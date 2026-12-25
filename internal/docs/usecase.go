@@ -27,7 +27,7 @@ import (
 type AccessChecker interface {
 	Can(ctx context.Context, userID, docID string, action permissions.Action) (bool, error)
 	// CanDocs answers Can for each of docIDs, all in projectID, at the cost of one check.
-	CanDocs(ctx context.Context, userID, projectID string, docIDs []string, action permissions.Action) map[string]bool
+	CanDocs(ctx context.Context, userID, projectID string, docIDs []string, action permissions.Action) (map[string]bool, error)
 	// RequireProject checks the caller holds action in projectID's workspace; permissions.Member asks for membership.
 	RequireProject(ctx context.Context, projectID string, action permissions.Action) error
 	// CallerProjects lists the projects RequireProject lets the caller act in with action; all is true for any project.
@@ -509,7 +509,10 @@ func (s *Service) readable(ctx context.Context, ds []*Doc) ([]*Doc, error) {
 	if err != nil {
 		return nil, err
 	}
-	reads := s.canEach(ctx, ds, permissions.DocsRead)
+	reads, err := s.canEach(ctx, ds, permissions.DocsRead)
+	if err != nil {
+		return nil, err
+	}
 	return slices.DeleteFunc(ds, func(d *Doc) bool { return !reads[d.ID] }), nil
 }
 
@@ -1122,10 +1125,10 @@ func (s *Service) require(ctx context.Context, docID string, action permissions.
 }
 
 // canEach is can for every doc in ds, one check per project rather than one per doc.
-func (s *Service) canEach(ctx context.Context, ds []*Doc, action permissions.Action) map[string]bool {
+func (s *Service) canEach(ctx context.Context, ds []*Doc, action permissions.Action) (map[string]bool, error) {
 	actor, ok := identity.ActorFromCtx(ctx)
 	if s.access == nil || !ok || actor.ID == "" {
-		return map[string]bool{}
+		return map[string]bool{}, nil
 	}
 	byProject := map[string][]string{}
 	for _, d := range ds {
@@ -1133,9 +1136,13 @@ func (s *Service) canEach(ctx context.Context, ds []*Doc, action permissions.Act
 	}
 	out := make(map[string]bool, len(ds))
 	for projectID, docIDs := range byProject {
-		maps.Copy(out, s.access.CanDocs(ctx, actor.ID, projectID, docIDs, action))
+		can, err := s.access.CanDocs(ctx, actor.ID, projectID, docIDs, action)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, can)
 	}
-	return out
+	return out, nil
 }
 
 func (s *Service) can(ctx context.Context, docID string, action permissions.Action) bool {

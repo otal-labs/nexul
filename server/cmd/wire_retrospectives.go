@@ -54,7 +54,8 @@ func (d retroDocs) State(ctx context.Context, docID string) (bool, bool, error) 
 	if !ok || actor.ID == "" {
 		return true, false, nil
 	}
-	return true, d.access.CanDocs(ctx, actor.ID, doc.ProjectID, []string{docID}, permissions.DocsRead)[docID], nil
+	can, err := d.access.CanDocs(ctx, actor.ID, doc.ProjectID, []string{docID}, permissions.DocsRead)
+	return true, can[docID], err
 }
 
 func (d retroDocs) OpenToReaders(ctx context.Context, docID, projectID string, needs []deploy.ReaderNeed) (map[deploy.ReaderNeed]bool, error) {
@@ -105,7 +106,11 @@ func (p playsRetrospectives) Retrospective(ctx context.Context, docID string) (p
 		return plays.RetrospectiveDoc{}, fmt.Errorf("%w: the retrospective is locked; unlock it to draft in it", apperrs.ErrConflict)
 	}
 	actor, _ := identity.ActorFromCtx(ctx)
-	if !p.access.CanDocs(ctx, actor.ID, doc.ProjectID, []string{docID}, permissions.DocsWrite)[docID] {
+	can, err := p.access.CanDocs(ctx, actor.ID, doc.ProjectID, []string{docID}, permissions.DocsWrite)
+	if err != nil {
+		return plays.RetrospectiveDoc{}, err
+	}
+	if !can[docID] {
 		return plays.RetrospectiveDoc{}, fmt.Errorf("%w: drafting a retrospective needs docs:write on it", apperrs.ErrForbidden)
 	}
 	public, err := p.docs.IsPublic(ctx, docID)

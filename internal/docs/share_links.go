@@ -165,8 +165,14 @@ func (s *Service) requireLinksRevived(ctx context.Context, d *Doc) error {
 	if err != nil {
 		return fmt.Errorf("share links of doc %s: %w", d.ID, err)
 	}
-	if len(live) == 0 || (s.publisher(ctx) && s.canPublishDoc(ctx, d)) {
+	if len(live) == 0 {
 		return nil
+	}
+	publishes, err := permissions.ToldOf(ctx, func(ctx context.Context) (bool, error) {
+		return s.publisher(ctx) && s.canPublishDoc(ctx, d), nil
+	})
+	if err != nil || publishes {
+		return err
 	}
 	return fmt.Errorf("%w: this doc has a live share link, so restoring it makes it public again; that takes docs:publish, or revoke the link first", apperrs.ErrForbidden)
 }

@@ -288,7 +288,10 @@ func (s *Service) listed(ctx context.Context, userID string, cs []*Conversation)
 // readableThreads answers every doc, ticket, and interview thread in cs, by conversation id: docs:thread on the doc
 // for all doc threads at once, tickets:read through each ticket's project for all ticket threads at once.
 func (s *Service) readableThreads(ctx context.Context, userID string, cs []*Conversation) (map[string]bool, error) {
-	docs := s.threadDocs(ctx, userID, cs)
+	docs, err := s.threadDocs(ctx, userID, cs)
+	if err != nil {
+		return nil, err
+	}
 	projects, err := s.threadProjects(ctx, cs)
 	if err != nil {
 		return nil, err
@@ -312,7 +315,7 @@ func (s *Service) readableThreads(ctx context.Context, userID string, cs []*Conv
 }
 
 // threadDocs is which of cs's thread docs userID holds docs:thread on.
-func (s *Service) threadDocs(ctx context.Context, userID string, cs []*Conversation) map[string]bool {
+func (s *Service) threadDocs(ctx context.Context, userID string, cs []*Conversation) (map[string]bool, error) {
 	var docIDs []string
 	for _, c := range cs {
 		if c.Kind == KindDocThread {
@@ -320,7 +323,7 @@ func (s *Service) threadDocs(ctx context.Context, userID string, cs []*Conversat
 		}
 	}
 	if s.docAccess == nil || userID == "" || len(docIDs) == 0 {
-		return nil
+		return nil, nil
 	}
 	return s.docAccess.CanDocs(ctx, userID, "", docIDs, permissions.DocsThread)
 }

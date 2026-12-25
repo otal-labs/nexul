@@ -100,9 +100,8 @@ func TestRunbooks_ALinkTakesADocOfTheStacksProjectAndEachReaderSeesOnlyTheOnesTh
 // unreadRules stands for a busy database under the doc rules.
 type unreadRules struct{ *access.Service }
 
-func (unreadRules) CanDocs(ctx context.Context, _, _ string, _ []string, _ permissions.Action) map[string]bool {
-	permissions.NoteUnread(ctx, errors.New("database is locked"))
-	return map[string]bool{}
+func (unreadRules) CanDocs(context.Context, string, string, []string, permissions.Action) (map[string]bool, error) {
+	return nil, errors.New("database is locked")
 }
 
 func TestRunbooks_RulesThatCannotBeReadAreAnErrorNotAStackWithoutRunbooks(t *testing.T) {
@@ -119,6 +118,10 @@ func TestRunbooks_RulesThatCannotBeReadAreAnErrorNotAStackWithoutRunbooks(t *tes
 	require.ErrorContains(t, err, "database is locked", "nor a doc that is not there")
 	_, err = tool(t, deploy.MCPTools(d), "stack_list").Call(as(uOwner), json.RawMessage(`{"project_id":"project-general","scorecard":true}`))
 	require.ErrorContains(t, err, "database is locked", "nor a rule the stack fails")
+
+	notes := releaseDocs{docs: f.svc.docsSvc, stored: f.store.Docs, access: unreadRules{f.svc.accessSvc}, projects: f.store.Projects, members: workspaceMembersStore{members: f.store.WorkspaceMembers}}
+	_, err = notes.OpenToReaders(as(uOwner), f.doc, "project-general", []string{"project-general"})
+	require.ErrorContains(t, err, "database is locked", "nor release notes nobody else reads, which may then name what they can't open")
 }
 
 // A crash ticket is one body for everyone who reads the project's tickets, so it names only the runbooks all of them

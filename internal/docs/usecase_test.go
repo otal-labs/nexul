@@ -459,13 +459,16 @@ func (f fakeAccess) Can(_ context.Context, _, docID string, action permissions.A
 	return f.can, f.canErr
 }
 
-func (f fakeAccess) CanDocs(ctx context.Context, userID, _ string, docIDs []string, action permissions.Action) map[string]bool {
+func (f fakeAccess) CanDocs(ctx context.Context, userID, _ string, docIDs []string, action permissions.Action) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, id := range docIDs {
 		ok, err := f.Can(ctx, userID, id, action)
-		out[id] = ok && err == nil
+		if err != nil {
+			return nil, err
+		}
+		out[id] = ok
 	}
-	return out
+	return out, nil
 }
 
 func (f fakeAccess) CanBeforeTrash(ctx context.Context, userID, docID string, action permissions.Action) bool {
@@ -1197,8 +1200,15 @@ func TestUpdate_MarkdownEditOfASizedTable_KeepsItsSizes(t *testing.T) {
 func TestGet_ACheckThatCannotBeRead_IsAFaultNotAMissingDoc(t *testing.T) {
 	repo := newFakeRepo()
 	require.NoError(t, repo.Create(testCtx(), &Doc{ID: "d-1", ProjectID: "p-1", Title: "Plan"}))
-	s := NewService(repo, fakeAccess{canErr: errors.New("read access: disk I/O error")}, nil)
-	_, err := s.Get(testCtx(), "d-1")
-	require.ErrorContains(t, err, "disk I/O error")
-	assert.False(t, permissions.Refused(err), "%v", err)
+	require.NoError(t, repo.CreateFolder(testCtx(), &Folder{ID: "f-1", ProjectID: "p-1", Name: "Plans"}))
+	s := NewService(repo, fakeAccess{canErr: errors.New("read access: disk I/O error"), projectAllow: []permissions.Action{permissions.DocsRead}}, nil)
+	for name, read := range map[string]func() error{
+		"a doc":                  func() error { _, err := s.Get(testCtx(), "d-1"); return err },
+		"the list":               func() error { _, err := s.ListByProject(testCtx(), "p-1"); return err },
+		"the folders of a guest": func() error { _, err := s.ListFolders(testCtx(), "p-1"); return err },
+	} {
+		err := read()
+		require.ErrorContains(t, err, "disk I/O error", name)
+		assert.False(t, permissions.Refused(err), "%s: %v", name, err)
+	}
 }

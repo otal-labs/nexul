@@ -96,14 +96,20 @@ func (t *mirrorTargets) DocReaders(context.Context, string) ([]string, error) { 
 type readerAccess struct {
 	fakeAccess
 	denied map[string][]string
+	// fault is what checking unreadFor fails with.
+	fault     error
+	unreadFor string
 }
 
-func (a readerAccess) CanDocs(_ context.Context, userID, _ string, docIDs []string, _ permissions.Action) map[string]bool {
+func (a readerAccess) CanDocs(_ context.Context, userID, _ string, docIDs []string, _ permissions.Action) (map[string]bool, error) {
+	if a.fault != nil && userID == a.unreadFor {
+		return nil, a.fault
+	}
 	out := map[string]bool{}
 	for _, id := range docIDs {
 		out[id] = !strings.Contains(strings.Join(a.denied[userID], ","), id)
 	}
-	return out
+	return out, nil
 }
 
 func gitIn(t *testing.T, dir string, args ...string) string {
@@ -183,6 +189,17 @@ func TestMirror_PushesOnceForEachChangeAndOnlyDocsEveryReaderMayOpen(t *testing.
 	require.NoError(t, s.MirrorPass(t.Context()))
 	assert.Equal(t, 2, pushes(), "one change, one push")
 	assert.Equal(t, "", store.m.Error)
+	assert.Equal(t, 1, store.m.PushedDocs)
+
+	access.fault, access.unreadFor = errors.New("database is locked"), "bob"
+	s.access = access
+	require.NoError(t, s.MirrorPass(t.Context()))
+	assert.Equal(t, 2, pushes(), "what bob reads is not known, so nothing is taken off the branch")
+	assert.Contains(t, store.m.Error, "database is locked")
+	access.fault = nil
+	s.access = access
+	require.NoError(t, s.MirrorPass(t.Context()))
+	assert.Equal(t, "", store.m.Error, "the next pass that reads it ends the failure, with no doc changed")
 	assert.Equal(t, 1, store.m.PushedDocs)
 }
 

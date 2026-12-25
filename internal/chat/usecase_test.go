@@ -737,13 +737,16 @@ func (f *fakeDocAccess) Can(_ context.Context, userID, docID string, action perm
 	return f.allowed[userID+":"+docID] && !f.denied[userID+":"+docID+":"+string(action)], nil
 }
 
-func (f *fakeDocAccess) CanDocs(ctx context.Context, userID, _ string, docIDs []string, action permissions.Action) map[string]bool {
+func (f *fakeDocAccess) CanDocs(ctx context.Context, userID, _ string, docIDs []string, action permissions.Action) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, id := range docIDs {
 		ok, err := f.Can(ctx, userID, id, action)
-		out[id] = ok && err == nil
+		if err != nil {
+			return nil, err
+		}
+		out[id] = ok
 	}
-	return out
+	return out, nil
 }
 
 // DocsWith reaches exactly the docs allowed names for userID, with no project.

@@ -185,7 +185,8 @@ func TestDocsWith_AnswersAsCanDocs(t *testing.T) {
 		for _, action := range []permissions.Action{permissions.DocsRead, permissions.DocsWrite} {
 			reach, err := s.DocsWith(t.Context(), user, "", action)
 			require.NoError(t, err)
-			want := s.CanDocs(t.Context(), user, "", docs, action)
+			want, err := s.CanDocs(t.Context(), user, "", docs, action)
+			require.NoError(t, err)
 			for _, doc := range docs {
 				got := (slices.Contains(reach.ProjectIDs, projectOf[doc]) && !slices.Contains(reach.Denied, doc)) || slices.Contains(reach.Allowed, doc)
 				assert.Equal(t, want[doc], got, "%s %s %s", user, action, doc)

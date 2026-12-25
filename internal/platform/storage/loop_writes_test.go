@@ -112,7 +112,7 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _ = s.WorkspaceMembers.ListByWorkspace(ctx, "workspace-default")
 			readers := access.NewService(s.Access, noUsers{})
 			_, _ = readers.InProject(ctx, "alice", "project-general", permissions.DocsRead)
-			_ = readers.CanDocs(ctx, "alice", "project-general", []string{"doc-1"}, permissions.DocsRead)
+			_, _ = readers.CanDocs(ctx, "alice", "project-general", []string{"doc-1"}, permissions.DocsRead)
 		}},
 		{"stack sync", StackSyncWrites, []string{"projects"}, func(ctx context.Context, s *Store) {
 			_, _ = s.StackSyncs.Waiting(ctx)

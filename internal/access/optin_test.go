@@ -189,11 +189,13 @@ func TestCanDocs_AnswersAsASingleCheckDoes(t *testing.T) {
 
 	for _, user := range []string{"client", "team", "nobody", "owner", "stranger", ""} {
 		for _, action := range []permissions.Action{permissions.DocsRead, permissions.DocsWrite} {
-			anywhere := s.CanDocs(t.Context(), user, "", docIDs, action)
+			anywhere, err := s.CanDocs(t.Context(), user, "", docIDs, action)
+			require.NoError(t, err)
 			for _, id := range docIDs {
 				want := s.HasPermission(t.Context(), user, docWorkspaces.byDoc[id], action, "doc", id)
 				assert.Equal(t, want, anywhere[id], "%s %s on %s", user, action, id)
-				named := s.CanDocs(t.Context(), user, docWorkspaces.projectOf[id], []string{id}, action)
+				named, err := s.CanDocs(t.Context(), user, docWorkspaces.projectOf[id], []string{id}, action)
+				require.NoError(t, err)
 				assert.Equal(t, want, named[id], "%s %s on %s in its project", user, action, id)
 			}
 		}
@@ -216,7 +218,8 @@ func TestCanDocs_ReadsEachLayerOnceForTheLot(t *testing.T) {
 	setOverwrite(repo, "doc", "d-49", "team", permissions.SetOf(permissions.DocsRead))
 	repo.resetReads()
 
-	got := s.CanDocs(t.Context(), "team", "", docIDs, permissions.DocsRead)
+	got, err := s.CanDocs(t.Context(), "team", "", docIDs, permissions.DocsRead)
+	require.NoError(t, err)
 
 	assert.Len(t, got, 50)
 	assert.True(t, got["d-48"])

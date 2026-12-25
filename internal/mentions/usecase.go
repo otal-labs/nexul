@@ -251,7 +251,10 @@ func (s *Service) readableDocs(ctx context.Context, actorID string, hits []Searc
 		ids = append(ids, h.ID)
 	}
 	ids = uniqueInOrder(ids)
-	can := s.cfg.Access.CanDocs(ctx, actorID, "", ids, permissions.DocsRead)
+	can, err := s.cfg.Access.CanDocs(ctx, actorID, "", ids, permissions.DocsRead)
+	if err != nil { // Resolve, Search and Find answer with it, through permissions.ToldOf
+		return nil
+	}
 	return slices.DeleteFunc(ids, func(id string) bool { return !can[id] })
 }
 
