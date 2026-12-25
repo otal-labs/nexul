@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -18,12 +19,15 @@ import (
 
 // fakeDegradedRepo is an in-memory DegradedRepo of one machine's stacks that keeps the outbox rows it was handed.
 type fakeDegradedRepo struct {
+	mu      sync.Mutex
 	rows    []*Degraded
 	outbox  []eventbus.OutboxEvent
 	openErr error
 }
 
 func (f *fakeDegradedRepo) Open(_ context.Context, d *Degraded, evts ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.openErr != nil {
 		return f.openErr
 	}
@@ -38,6 +42,8 @@ func (f *fakeDegradedRepo) Open(_ context.Context, d *Degraded, evts ...eventbus
 }
 
 func (f *fakeDegradedRepo) SetOutput(_ context.Context, id, output string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	for _, r := range f.rows {
 		if r.ID == id {
 			r.Output = output
@@ -47,6 +53,8 @@ func (f *fakeDegradedRepo) SetOutput(_ context.Context, id, output string) error
 }
 
 func (f *fakeDegradedRepo) Close(_ context.Context, id string, endedAt time.Time, by string, evts ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	for _, r := range f.rows {
 		if r.ID == id && r.EndedAt == nil {
 			r.EndedAt, r.EndedBy = &endedAt, by
@@ -58,6 +66,8 @@ func (f *fakeDegradedRepo) Close(_ context.Context, id string, endedAt time.Time
 }
 
 func (f *fakeDegradedRepo) ListOpenByStack(context.Context, string) ([]*Degraded, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	var out []*Degraded
 	for _, r := range f.rows {
 		if r.EndedAt == nil {
@@ -82,6 +92,8 @@ func (f *fakeDegradedRepo) open() *Degraded {
 
 func (f *fakeDegradedRepo) events(t *testing.T, topic string) []DegradedEvent {
 	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	var out []DegradedEvent
 	for _, e := range f.outbox {
 		if e.Topic == topic {
@@ -163,7 +175,8 @@ func (d *degradedStory) happens(t *testing.T, what string) {
 
 // wrong lets wait pass and says how what the server holds differs from what the container has been, "" when it does not.
 func (d *degradedStory) wrong(wait time.Duration) string {
-	synctest.Sleep(wait)
+	time.Sleep(wait)
+	synctest.Wait()
 	if lasted := time.Since(d.since); d.health == healthUnhealthy && !d.degraded && lasted >= degradedAfter {
 		d.degraded, d.episodes = true, d.episodes+1
 	}
@@ -223,7 +236,8 @@ func TestDegraded_TheEpisodeSaysSinceWhenWhyAndHowItEnded(t *testing.T) {
 	ends := map[string]func(t *testing.T, env *degradedEnv){
 		DegradedHealthy: func(t *testing.T, env *degradedEnv) {
 			env.says(t, env.report(healthHealthy, 0))
-			synctest.Sleep(outageSteady)
+			time.Sleep(outageSteady)
+			synctest.Wait()
 		},
 		DegradedCrashed: func(t *testing.T, env *degradedEnv) { env.handle(t, dockerEvent(containerDie, 1)) },
 		DegradedStopped: func(t *testing.T, env *degradedEnv) {
@@ -243,7 +257,8 @@ func TestDegraded_TheEpisodeSaysSinceWhenWhyAndHowItEnded(t *testing.T) {
 				st := env.report(healthUnhealthy, 0)
 				st.HealthOutput = "curl: (7) Failed to connect to localhost"
 				env.says(t, st)
-				synctest.Sleep(degradedAfter)
+				time.Sleep(degradedAfter)
+				synctest.Wait()
 				open := env.degradedRepo.open()
 				require.NotNil(t, open)
 				assert.Equal(t, "curl: (7) Failed to connect to localhost", open.Output)
@@ -280,10 +295,12 @@ func TestDegraded_WhatADeployLeavesRunningIsReadFromTheReportAfterIt(t *testing.
 			env := newDegradedEnv(t)
 			end := deploys(t, env, "d1")
 			env.says(t, env.report(healthUnhealthy, 0))
-			synctest.Sleep(30 * time.Second)
+			time.Sleep(30 * time.Second)
+			synctest.Wait()
 			end("healthy")
 			env.whole(t, []containerState{env.report(healthUnhealthy, 30*time.Second)})
-			synctest.Sleep(degradedAfter)
+			time.Sleep(degradedAfter)
+			synctest.Wait()
 			assert.NotNil(t, env.degradedRepo.open())
 		})
 	})
@@ -292,17 +309,20 @@ func TestDegraded_WhatADeployLeavesRunningIsReadFromTheReportAfterIt(t *testing.
 			env := newDegradedEnv(t)
 			end := deploys(t, env, "d1")
 			env.says(t, env.report(healthUnhealthy, 0))
-			synctest.Sleep(2 * degradedAfter)
+			time.Sleep(2 * degradedAfter)
+			synctest.Wait()
 			assert.Nil(t, env.degradedRepo.open())
 			end("failed")
-			synctest.Sleep(degradedAfter)
+			time.Sleep(degradedAfter)
+			synctest.Wait()
 			assert.NotNil(t, env.degradedRepo.open())
 		})
 	})
 	unhealthy := func(t *testing.T) *degradedEnv {
 		env := newDegradedEnv(t)
 		env.says(t, env.report(healthUnhealthy, 0))
-		synctest.Sleep(degradedAfter + time.Hour)
+		time.Sleep(degradedAfter + time.Hour)
+		synctest.Wait()
 		require.NotNil(t, env.degradedRepo.open())
 		return env
 	}
@@ -325,7 +345,8 @@ func TestDegraded_WhatADeployLeavesRunningIsReadFromTheReportAfterIt(t *testing.
 				ended := env.degradedRepo.events(t, TopicDegradedEnded)
 				require.Len(t, ended, 1, health)
 				assert.Equal(t, DegradedReplaced, ended[0].EndedBy)
-				synctest.Sleep(degradedAfter)
+				time.Sleep(degradedAfter)
+				synctest.Wait()
 				assert.Equal(t, health == healthUnhealthy, env.degradedRepo.open() != nil, health)
 			})
 		}
@@ -338,7 +359,8 @@ func TestDegraded_WhatADeployLeavesRunningIsReadFromTheReportAfterIt(t *testing.
 			end("healthy")
 			env.started = time.Now()
 			env.whole(t, []containerState{env.report(healthHealthy, 0)})
-			synctest.Sleep(2 * degradedAfter)
+			time.Sleep(2 * degradedAfter)
+			synctest.Wait()
 			assert.Empty(t, env.degradedRepo.rows)
 		})
 	})
@@ -350,7 +372,8 @@ func TestDegraded_AfterAGapTheMachinesReportSettlesIt(t *testing.T) {
 	unhealthy := func(t *testing.T) *degradedEnv {
 		env := newDegradedEnv(t)
 		env.says(t, env.report(healthUnhealthy, 0))
-		synctest.Sleep(degradedAfter)
+		time.Sleep(degradedAfter)
+		synctest.Wait()
 		require.NotNil(t, env.degradedRepo.open())
 		return env
 	}
@@ -369,7 +392,8 @@ func TestDegraded_AfterAGapTheMachinesReportSettlesIt(t *testing.T) {
 			env, online := newDegradedEnv(t), false
 			env.svc.SetMachineOnline(func(string) bool { return online })
 			env.says(t, env.report(healthUnhealthy, 0))
-			synctest.Sleep(degradedAfter)
+			time.Sleep(degradedAfter)
+			synctest.Wait()
 			assert.Nil(t, env.degradedRepo.open(), "it may be healthy by now")
 			online = true
 			env.whole(t, []containerState{env.report(healthUnhealthy, 3*time.Minute)})
@@ -393,7 +417,8 @@ func TestDegraded_AfterAGapTheMachinesReportSettlesIt(t *testing.T) {
 			env := newDegradedEnv(t)
 			env.says(t, env.report(healthUnhealthy, 0))
 			env.whole(t, []containerState{other})
-			synctest.Sleep(2 * degradedAfter)
+			time.Sleep(2 * degradedAfter)
+			synctest.Wait()
 			assert.Empty(t, env.degradedRepo.rows)
 		})
 	})
@@ -403,9 +428,11 @@ func TestDegraded_AfterAGapTheMachinesReportSettlesIt(t *testing.T) {
 			late := env.report(healthUnhealthy, 0)
 			env.handle(t, dockerEvent(containerStop, 0))
 			env.handle(t, dockerEvent(containerDie, 143))
-			synctest.Sleep(time.Second)
+			time.Sleep(time.Second)
+			synctest.Wait()
 			env.says(t, late)
-			synctest.Sleep(2 * degradedAfter)
+			time.Sleep(2 * degradedAfter)
+			synctest.Wait()
 			assert.Empty(t, env.degradedRepo.rows)
 		})
 	})
@@ -414,9 +441,13 @@ func TestDegraded_AfterAGapTheMachinesReportSettlesIt(t *testing.T) {
 			env := newDegradedEnv(t)
 			env.degradedRepo.openErr = fmt.Errorf("disk full")
 			env.says(t, env.report(healthUnhealthy, 0))
-			synctest.Sleep(degradedAfter)
+			time.Sleep(degradedAfter)
+			synctest.Wait()
+			env.degradedRepo.mu.Lock()
 			env.degradedRepo.openErr = nil
-			synctest.Sleep(degradedAfter)
+			env.degradedRepo.mu.Unlock()
+			time.Sleep(degradedAfter)
+			synctest.Wait()
 			assert.NotNil(t, env.degradedRepo.open())
 		})
 	})
