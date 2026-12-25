@@ -612,6 +612,38 @@ func TestDelete_MovesTheDocToTheTrash_UntilPurgedOrRestored(t *testing.T) {
 	assert.Equal(t, DeletedEvent{ID: created.ID, Title: "title", ProjectID: "project-1"}, deleted[0].Payload)
 }
 
+// deletesFolderFirst has the doc's folder deleted between the read of it and the restore's own write, which the store refuses.
+type deletesFolderFirst struct {
+	*fakeRepo
+	folderID string
+}
+
+func (r *deletesFolderFirst) RestoreFromTrash(ctx context.Context, id, folderID string, evts ...eventbus.OutboxEvent) error {
+	if folderID != r.folderID {
+		return r.fakeRepo.RestoreFromTrash(ctx, id, folderID, evts...)
+	}
+	r.folders = slices.DeleteFunc(r.folders, func(f *Folder) bool { return f.ID == folderID })
+	return apperrs.ErrInvalid
+}
+
+func TestRestoreFromTrash_FolderDeletedMeanwhile_LandsInTheDefaultFolder(t *testing.T) {
+	repo := newFakeRepo()
+	s := newTestService(repo)
+	folder, err := s.CreateFolder(testCtx(), "project-1", "", "Runbooks")
+	require.NoError(t, err)
+	d, err := s.CreateInFolder(testCtx(), "project-1", folder.ID, "title", "body")
+	require.NoError(t, err)
+	require.NoError(t, s.Delete(testCtx(), d.ID))
+	s.repo = &deletesFolderFirst{repo, folder.ID}
+
+	restored, err := s.RestoreFromTrash(testCtx(), d.ID)
+	require.NoError(t, err)
+	main, err := repo.DefaultFolder(testCtx(), "project-1")
+	require.NoError(t, err)
+	assert.Equal(t, main.ID, restored.FolderID)
+	assert.True(t, restored.FolderGone)
+}
+
 func TestTrash_WithoutTheDeleteBit_IsNotFound(t *testing.T) {
 	repo := newFakeRepo()
 	d, err := newTestService(repo).Create(testCtx(), "project-1", "t", "b")

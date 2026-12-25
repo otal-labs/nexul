@@ -31,6 +31,11 @@ type DocsRepo struct {
 func (r *DocsRepo) Create(ctx context.Context, d *docs.Doc, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
+		if d.FolderID != "" {
+			if err := folderStands(ctx, q, d.FolderID); err != nil {
+				return err
+			}
+		}
 		err := q.CreateDoc(ctx, sqlcgen.CreateDocParams{
 			ID:        d.ID,
 			ProjectID: sql.NullString{String: d.ProjectID, Valid: d.ProjectID != ""},
@@ -380,7 +385,11 @@ func (r *DocsRepo) Trash(ctx context.Context, id, by string, at time.Time, evts 
 
 func (r *DocsRepo) RestoreFromTrash(ctx context.Context, id, folderID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).RestoreTrashedDoc(ctx, sqlcgen.RestoreTrashedDocParams{ID: id, FolderID: folderID})
+		q := r.q.WithTx(tx)
+		if err := folderStands(ctx, q, folderID); err != nil {
+			return err
+		}
+		n, err := q.RestoreTrashedDoc(ctx, sqlcgen.RestoreTrashedDocParams{ID: id, FolderID: folderID})
 		if err := affectedOne(n, err, "restore doc %s", id); err != nil {
 			return err
 		}

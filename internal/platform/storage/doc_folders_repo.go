@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -86,6 +87,9 @@ func (r *DocsRepo) UpdateFolder(ctx context.Context, f *docs.Folder, evts ...eve
 func (r *DocsRepo) DeleteFolder(ctx context.Context, id, toFolderID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
+		if err := folderStands(ctx, q, toFolderID); err != nil {
+			return err
+		}
 		subtree, err := q.ListDocFolderSubtree(ctx, id)
 		if err != nil {
 			return fmt.Errorf("folders inside %s: %w", id, err)
@@ -108,12 +112,29 @@ func (r *DocsRepo) DeleteFolder(ctx context.Context, id, toFolderID string, evts
 // SetDocFolder moves a doc without bumping its version or its updated time: a move is not an edit.
 func (r *DocsRepo) SetDocFolder(ctx context.Context, docID, folderID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).SetDocFolder(ctx, sqlcgen.SetDocFolderParams{FolderID: folderID, ID: docID})
+		q := r.q.WithTx(tx)
+		if err := folderStands(ctx, q, folderID); err != nil {
+			return err
+		}
+		n, err := q.SetDocFolder(ctx, sqlcgen.SetDocFolderParams{FolderID: folderID, ID: docID})
 		if err := affectedOne(n, err, "move doc %s", docID); err != nil {
 			return err
 		}
 		return enqueueDocsOutbox(ctx, tx, evts)
 	})
+}
+
+// folderStands refuses a folder deleted since the caller read it: read inside the write that puts a doc in it, since its delete
+// has already moved the docs it found and would leave this one in no folder.
+func folderStands(ctx context.Context, q *sqlcgen.Queries, id string) error {
+	_, err := q.GetDocFolder(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%w: folder %s is not a folder of this project", apperrs.ErrInvalid, id)
+	}
+	if err != nil {
+		return fmt.Errorf("get folder %s: %w", id, err)
+	}
+	return nil
 }
 
 // placeFolder refuses a parent that is gone, in another project, or inside f, and a place that nests f's subtree deeper
