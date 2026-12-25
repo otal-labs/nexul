@@ -5,6 +5,12 @@ import type { Ticket } from "@/models/Ticket";
 
 const AGENDA_DAYS = 30;
 
+// The local midnight a YYYY-MM-DD day starts at.
+export const dateOf = (key: string): Date => {
+  const [year = 0, month = 1, day = 1] = key.split("-").map(Number);
+  return new Date(year, month - 1, day);
+};
+
 export interface AgendaWindow {
   // The meeting range: this morning's midnight to the midnight after the last day, in the phone's own zone.
   from: string;
@@ -31,11 +37,6 @@ export interface AgendaDay {
   label: string;
   items: AgendaItem[];
 }
-
-const dateOf = (key: string): Date => {
-  const [year = 0, month = 1, day = 1] = key.split("-").map(Number);
-  return new Date(year, month - 1, day);
-};
 
 const dayLabel = (key: string, now: Date): string => {
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);

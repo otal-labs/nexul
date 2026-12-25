@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
-import { render, screen, userEvent } from "@testing-library/react-native";
+import { act, render, screen, userEvent } from "@testing-library/react-native";
 
 import { api } from "@/api/client";
 import { AgendaScreen } from "@/components/calendar/AgendaScreen";
 import { agendaWindow } from "@/lib/agenda";
 import { formatMessageTime } from "@/lib/time";
+import { useClockStore } from "@/stores/clockStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
@@ -60,6 +61,7 @@ beforeEach(() => {
   dueFailure = undefined;
   mockPush.mockReset();
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
+  useClockStore.setState({ now: Date.now() });
   jest.mocked(api.get).mockReset().mockImplementation(serve);
 });
 
@@ -92,6 +94,18 @@ describe("AgendaScreen", () => {
     expect(screen.getByText("meet.example.com")).toBeTruthy();
     expect(screen.getByText("Ship the report")).toBeTruthy();
     expect(await screen.findByText("NEX-9")).toBeTruthy();
+  });
+
+  test("left open overnight, it moves on to the new day", async () => {
+    range = { meetings: [meeting("m-1", "Standup")], occurrences: [occurrence("m-1", 0, 9)] };
+    await renderScreen();
+    await screen.findByText("Today");
+
+    const next = agendaWindow(new Date(2026, 10, 5, 7));
+    await act(() => useClockStore.setState({ now: new Date(2026, 10, 5, 7).getTime() }));
+
+    expect(api.get).toHaveBeenCalledWith(`/api/workspaces/ws-1/meetings?from=${encodeURIComponent(next.from)}&to=${encodeURIComponent(next.to)}`);
+    expect(screen.queryByText("Today")).toBeNull();
   });
 
   test("a cancelled meeting stays on the agenda marked cancelled", async () => {
