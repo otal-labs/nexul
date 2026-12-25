@@ -20,7 +20,7 @@ const deployQuery = defineQuery({
 export const useFetchDeploy = (id: string | undefined) => useQuery({ ...deployQuery.options(id), enabled: !!id });
 
 // An open log fetches only the lines after its newest one, up to four batches a second; a closed one loads whole on open.
-const appendDeployLog = async (client: QueryClient, id: string | undefined, again: boolean) => {
+const appendDeployLog = async (client: QueryClient, id: string | undefined) => {
   if (!id) return client.invalidateQueries({ queryKey: [getDeployLogKey] });
   const queryKey = [getDeployLogKey, id];
   const cached = client.getQueryData<DeployLogLine[]>(queryKey);
@@ -28,8 +28,8 @@ const appendDeployLog = async (client: QueryClient, id: string | undefined, agai
   const after = lastLogSeq(cached);
   const readTail = () => api.get<DeployLogLine[]>(`/api/deploys/${id}/log?after=${after}`);
   try {
-    // Frames followed again arrive together, so they share one request.
-    const added = await (again ? client.fetchQuery({ queryKey: [getDeployLogTailKey, id, after], queryFn: readTail, staleTime: 0, gcTime: 0 }) : readTail());
+    // Frames that land while this read is out share it, and are followed once more after it for the lines it missed.
+    const added = await client.fetchQuery({ queryKey: [getDeployLogTailKey, id, after], queryFn: readTail, staleTime: 0, gcTime: 0 });
     client.setQueryData<DeployLogLine[]>(queryKey, (lines) => appendLogLines(lines ?? [], added));
   } catch {
     await client.invalidateQueries({ queryKey, exact: true });
@@ -40,7 +40,7 @@ const appendDeployLog = async (client: QueryClient, id: string | undefined, agai
 const deployLogQuery = defineQuery({
   key: getDeployLogKey,
   fetch: (id: string | undefined) => api.get<DeployLogLine[]>(`/api/deploys/${id}/log`),
-  refreshes: { "deploy.updated": { patch: (client, p, again) => void appendDeployLog(client, p.id, again) } },
+  refreshes: { "deploy.updated": { patch: (client, p) => void appendDeployLog(client, p.id) } },
 });
 
 export const useFetchDeployLog = (id: string | undefined) => useQuery({ ...deployLogQuery.options(id), enabled: !!id });

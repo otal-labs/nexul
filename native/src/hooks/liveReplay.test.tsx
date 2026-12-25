@@ -41,7 +41,7 @@ beforeEach(() => {
   jest.mocked(api.get).mockImplementation((url: string) => {
     gets.push(url);
     const path = url.split("?")[0] ?? "";
-    const answer: unknown = structuredClone(url.includes("after=") ? [] : world[path]);
+    const answer: unknown = structuredClone(world[url] ?? (url.includes("after=") ? [] : world[path]));
     if (!holding) return Promise.resolve(answer);
     return new Promise((resolve) => onTheWay.push(() => resolve(answer)));
   });
@@ -134,20 +134,23 @@ describe("a frame that lands while its query is being read", () => {
     await waitFor(() => expect(shown()?.activity.map((s) => s.summary)).toEqual(["step 1", "step 2"]));
   });
 
-  test("log frames followed again share one request", async () => {
-    const line = { seq: 1, ts: 1, line: "building" };
-    world["/api/deploys/d1/log"] = [line];
+  test("log batches that land during a slow read of the log's end share it, and one more read brings what it missed", async () => {
+    const lines = [1, 2, 3].map((seq) => ({ seq, ts: seq, line: `step ${seq}` }));
+    world["/api/deploys/d1/log"] = [lines[0]];
     const { client, shown } = await mount(() => useFetchDeployLog("d1"));
     await waitFor(() => expect(shown()).toHaveLength(1));
     holding = true;
-    await act(async () => void client.invalidateQueries());
-
-    for (let i = 0; i < 5; i++) await frame("deploy.updated", { id: "d1", stack_id: "s1", status: "running" });
     gets = [];
+
+    world["/api/deploys/d1/log?after=1"] = [lines[1]];
+    await frame("deploy.updated", { id: "d1", stack_id: "s1", status: "running" });
+    world["/api/deploys/d1/log?after=1"] = [lines[1], lines[2]];
+    for (let i = 0; i < 4; i++) await frame("deploy.updated", { id: "d1", stack_id: "s1", status: "running" });
     await deliver();
 
+    await waitFor(() => expect(shown()).toEqual(lines));
     await waitFor(() => expect(client.isFetching()).toBe(0));
-    expect(gets).toEqual(["/api/deploys/d1/log?after=1"]);
+    expect(gets).toHaveLength(2);
   });
 });
 
