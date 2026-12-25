@@ -1,5 +1,5 @@
 import { abortableSleep, ApiClient } from "./api-client.ts";
-import { buildCtx, eventRepository } from "./context.ts";
+import { buildCtx, eventRepository, logText } from "./context.ts";
 import { defaultConfigValues, toJsonSchema, type ConfigSchema, type ConfigValues } from "./config-schema.ts";
 import type { Automation } from "./define-automation.ts";
 import type { EventPayloads, Topic } from "./events.generated.ts";
@@ -87,7 +87,7 @@ function withDeadline<T>(fn: (pause: (wait: number) => Promise<void>) => Promise
 // runs at a time, so there's never a second call racing this global swap.
 function captureConsole(log: (message: string) => void): () => void {
   const original = { log: console.log, error: console.error, warn: console.warn, info: console.info };
-  const capture = (...args: unknown[]) => log(args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" "));
+  const capture = (...args: unknown[]) => log(args.map(logText).join(" "));
   console.log = capture;
   console.error = capture;
   console.warn = capture;
@@ -276,7 +276,7 @@ export class DialinClient<S extends ConfigSchema> {
     }
 
     const emitLog = (message: string, meta?: Record<string, unknown>) => {
-      const line = JSON.stringify({ ts: new Date().toISOString(), run_id: runId, message, ...meta });
+      const line = logText({ ts: new Date().toISOString(), run_id: runId, message, ...meta });
       send(runLogFrame(runId, `${line}\n`));
     };
     const timeoutMs = this.opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;

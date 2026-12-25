@@ -591,6 +591,49 @@ func TestDialinHandler_AHandlerThatThrows_IsNotHandedTheSameEventAgain(t *testin
 	assert.Equal(t, "ev-2", next().EventID, "the event whose handler threw does not come again")
 }
 
+// Handed out again, the event would bring the same frame and the same closed connection, once a second without end.
+func TestDialinHandler_AFrameTheServerCannotTake_FailsTheRunAndIsNotHandedOutAgain(t *testing.T) {
+	tests := []struct {
+		name  string
+		frame func(runID string) string
+		why   string
+	}{
+		{"over the size limit", func(runID string) string {
+			return `{"type":"run_log","run_id":"` + runID + `","log":"` + strings.Repeat("x", 3<<20) + `"}`
+		}, "over 2 MB"},
+		{"not a report", func(runID string) string {
+			return `{"type":"run_finished","run_id":"` + runID + `","outcome":"maybe"}`
+		}, "cannot read"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setup := newDialinSetup(t)
+			created, token, err := setup.svc.Create(t.Context(), "owner", "ws-1", "x", []string{"tickets:read"})
+			require.NoError(t, err)
+			_, err = setup.svc.SetEnabled(t.Context(), "owner", created.ID, true)
+			require.NoError(t, err)
+			announce := automations.Frame{Subscriptions: []string{"ticket.created"}}
+			conn := dialAnnounce(t, setup.wsURL(token), announce)
+			setup.seedEvent(t, "ev-1", "ticket.created", `{}`, time.Now().Add(time.Second))
+			setup.seedEvent(t, "ev-2", "ticket.created", `{}`, time.Now().Add(2*time.Second))
+			var first automations.Frame
+			require.NoError(t, wsjson.Read(t.Context(), conn, &first))
+
+			require.NoError(t, conn.Write(t.Context(), websocket.MessageText, []byte(tt.frame(first.RunID))))
+			_ = readClosedByServer(t, conn) //nolint:errcheck // the helper already asserts the read failed
+
+			var next automations.Frame
+			require.NoError(t, wsjson.Read(t.Context(), dialAnnounce(t, setup.wsURL(token), announce), &next))
+			assert.Equal(t, "ev-2", next.EventID)
+			runs, err := storage.New(setup.db, []byte("0123456789abcdef0123456789abcdef")).AutomationRuns.ListByAutomation(t.Context(), created.ID, 10)
+			require.NoError(t, err)
+			require.NotEmpty(t, runs)
+			assert.Equal(t, automations.RunOutcomeFailure, runs[len(runs)-1].Outcome)
+			assert.Contains(t, runs[len(runs)-1].Error, tt.why)
+		})
+	}
+}
+
 func TestDialinHandler_RunFinishedFailure_StillAdvancesCursor(t *testing.T) {
 	// A caught exception/falsy return is a clean, reported failure —
 	// the event was fully processed, so it must not be redelivered forever.
