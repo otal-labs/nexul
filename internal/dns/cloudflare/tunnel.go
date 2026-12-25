@@ -214,6 +214,7 @@ func (c *Client) putTunnelConfig(ctx context.Context, tunnelID string, rules []i
 // RouteTunnelHostname upserts the hostname's rule and leaves the rest of the tunnel as it is. The first rule that matches
 // a request gets it, so the hostname goes before any that would take its requests.
 func (c *Client) RouteTunnelHostname(ctx context.Context, tunnelID string, route dns.TunnelRoute) error {
+	defer c.routing.Take(tunnelID)()
 	rules, settings, err := c.tunnelConfig(ctx, tunnelID)
 	if err != nil {
 		return err
@@ -244,6 +245,7 @@ func (c *Client) ListTunnelHostnames(ctx context.Context, tunnelID string) ([]dn
 
 // RemoveTunnelHostname drops the hostname's rule and leaves the rest of the tunnel as it is.
 func (c *Client) RemoveTunnelHostname(ctx context.Context, tunnelID, hostname string) error {
+	defer c.routing.Take(tunnelID)()
 	rules, settings, err := c.tunnelConfig(ctx, tunnelID)
 	if err != nil {
 		return err

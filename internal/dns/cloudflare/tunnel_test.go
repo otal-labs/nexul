@@ -11,12 +11,14 @@ import (
 	"net/url"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/dns"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // tunnelAPI stubs the account-scoped tunnel endpoints; WithAccountID pins the account so these tests never call GET /accounts.
@@ -37,6 +39,8 @@ type tunnelAPI struct {
 	ingress []map[string]any
 	// settings is the rest of that configuration, replaced whole by a PUT as Cloudflare does.
 	settings map[string]any
+	// meanwhile runs once, before the first PUT of a configuration is taken.
+	meanwhile func()
 }
 
 func (f *tunnelAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -67,6 +71,15 @@ func (f *tunnelAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // serveConfigurations backs the read-modify-write round trip: PUT replaces the stored ingress, GET (and the
 // PUT response) echo it back.
 func (f *tunnelAPI) serveConfigurations(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	run := f.meanwhile
+	if r.Method == http.MethodPut {
+		f.meanwhile = nil
+	}
+	f.mu.Unlock()
+	if run != nil && r.Method == http.MethodPut {
+		run()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if r.Method == http.MethodPut {
@@ -307,6 +320,36 @@ func countHost(routes []dns.TunnelRoute, hostname string) int {
 		}
 	}
 	return n
+}
+
+// Two requests each have a client of their own, and a change is a read and a write of all the routes: without turns the one
+// that writes last drops the other's hostname, whose record and row say it is up.
+func TestClient_TwoHostnamesOfATunnelChangedAtOnce_BothAreKept(t *testing.T) {
+	api := &tunnelAPI{}
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+	base, err := url.Parse(srv.URL + "/client/v4")
+	require.NoError(t, err)
+	routing := &turns.Turns{}
+	route := func(hostname string) error {
+		return New("test-token", WithBaseURL(base), WithAccountID("acct-1"), WithRouting(routing)).
+			RouteTunnelHostname(t.Context(), "t1", dns.TunnelRoute{Hostname: hostname, Service: "http://app:80"})
+	}
+	second := make(chan error, 1)
+	api.meanwhile = func() {
+		done := make(chan struct{})
+		go func() { defer close(done); second <- route("two.example.com") }()
+		select {
+		case <-done:
+		case <-time.After(200 * time.Millisecond): // it waits its turn
+		}
+	}
+	require.NoError(t, route("one.example.com"))
+	require.NoError(t, <-second)
+	routes, err := New("test-token", WithBaseURL(base), WithAccountID("acct-1")).ListTunnelHostnames(t.Context(), "t1")
+	require.NoError(t, err)
+	assert.Equal(t, 1, countHost(routes, "one.example.com"))
+	assert.Equal(t, 1, countHost(routes, "two.example.com"))
 }
 
 // TestClient_RouteTunnelHostname_UpsertsExistingHostname confirms re-routing

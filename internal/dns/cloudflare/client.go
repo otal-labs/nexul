@@ -16,6 +16,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/dns"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 const defaultBaseURL = "https://api.cloudflare.com/client/v4"
@@ -29,6 +30,8 @@ type Client struct {
 	httpc     *http.Client
 	resolve   dnsResolver
 	tunnel    tunnelState
+	// routing has one tunnel's routes changed one change after the other: they are one document, read and written back whole.
+	routing *turns.Turns
 }
 
 // Option configures a Client.
@@ -62,6 +65,11 @@ func WithAccountID(accountID string) Option {
 	}
 }
 
+// WithRouting shares the turns a tunnel's routes are changed in between clients, since each request makes its own.
+func WithRouting(t *turns.Turns) Option {
+	return func(c *Client) { c.routing = t }
+}
+
 // New builds a Cloudflare provider authenticated with an API token (OAuth
 // access tokens and API tokens both work as Bearer credentials).
 func New(token string, opts ...Option) *Client {
@@ -70,6 +78,7 @@ func New(token string, opts ...Option) *Client {
 		token:   token,
 		httpc:   &http.Client{Timeout: 20 * time.Second},
 		resolve: net.DefaultResolver,
+		routing: &turns.Turns{},
 	}
 	for _, o := range opts {
 		o(c)
