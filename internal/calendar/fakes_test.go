@@ -251,6 +251,11 @@ func (f *fakeRepo) Change(_ context.Context, id string, change MeetingChange) er
 		stored := f.meetings[w.Meeting.ID]
 		stored.CallNotes, stored.CallNoteLinks, stored.CallNotesBy, stored.CallNotesAt = w.Meeting.CallNotes, w.Meeting.CallNoteLinks, w.Meeting.CallNotesBy, w.Meeting.CallNotesAt
 	}
+	if w := out.Reply; w != nil {
+		for _, id := range w.MeetingIDs {
+			f.meetings[id].answer(w.UserID, w.Reply, w.At)
+		}
+	}
 	f.events = append(f.events, out.Events...)
 	return nil
 }
@@ -273,20 +278,6 @@ func (f *fakeRepo) FindVisible(_ context.Context, workspaceID, userID string, wo
 		}
 		return true
 	}), nil
-}
-
-func (f *fakeRepo) SaveReply(_ context.Context, meetingID, userID string, reply Reply, at time.Time, evts ...eventbus.OutboxEvent) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	m := f.meetings[meetingID]
-	for i := range m.Invitees {
-		if m.Invitees[i].UserID == userID {
-			m.Invitees[i].Reply, m.Invitees[i].RepliedAt = reply, &at
-			f.events = append(f.events, evts...)
-			return nil
-		}
-	}
-	return apperrs.ErrNotFound
 }
 
 func (f *fakeRepo) NextReminder(context.Context) (time.Time, bool, error) {

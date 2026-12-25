@@ -83,9 +83,9 @@ type meetingUpdateIn struct {
 	AddInviteeIDs    []string    `json:"add_invitee_ids,omitempty" jsonschema:"Account ids of workspace members to invite."`
 	RemoveInviteeIDs []string    `json:"remove_invitee_ids,omitempty" jsonschema:"Account ids of invitees to uninvite."`
 	Cancelled        *bool       `json:"cancelled,omitempty" jsonschema:"true cancels the meeting, false restores it; its invitees hear, as of a new time."`
-	Slot             string      `json:"slot,omitempty" jsonschema:"For a repeating meeting, the slot of the occurrence to change, as meeting_list's occurrences give it. Omit to change every occurrence."`
+	Slot             string      `json:"slot,omitempty" jsonschema:"For a repeating meeting, the slot of the occurrence to change, from meeting_list. Omit to change every occurrence."`
 	Scope            string      `json:"scope,omitempty" jsonschema:"With slot: this changes that occurrence alone, following changes it and every later one."`
-	Reply            string      `json:"reply,omitempty" jsonschema:"Your own answer as an invitee, accepted or declined; it takes no other field in the same call."`
+	Reply            string      `json:"reply,omitempty" jsonschema:"Your answer as an invitee, accepted or declined, on a series for every date to come; takes no other field."`
 	CallNotes        *string     `json:"call_notes,omitempty" jsonschema:"Replaces the call notes, markdown up to 10000 characters, which any invitee may write; takes only call_note_links and slot, which on a repeating meeting names a started occurrence."`
 	CallNoteLinks    *[]NoteLink `json:"call_note_links,omitempty" jsonschema:"Replaces the tickets and docs the call notes link, at most 50; [] clears them."`
 	CallNotesAt      string      `json:"call_notes_at,omitempty" jsonschema:"The call_notes_at of the notes you read; a save over notes saved since is refused with their text. Omit when there were none."`

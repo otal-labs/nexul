@@ -471,7 +471,8 @@ func (s *Service) changeFollowing(ctx context.Context, m *Meeting, slot time.Tim
 	return rest, nil
 }
 
-// Reply records the caller's answer to a meeting they are invited to.
+// Reply records the caller's answer to a meeting they are invited to. An answer to a series is also their answer to each date
+// of it changed on its own that has not started; one they give such a date later counts for that date.
 func (s *Service) Reply(ctx context.Context, id string, reply Reply) (*Meeting, error) {
 	if err := ValidReply(reply); err != nil {
 		return nil, err
@@ -480,21 +481,38 @@ func (s *Service) Reply(ctx context.Context, id string, reply Reply) (*Meeting, 
 	if err != nil {
 		return nil, err
 	}
-	actor := actorID(ctx)
-	if !m.Invited(actor) {
-		return nil, fmt.Errorf("%w: only someone invited to meeting %s replies to it", apperrs.ErrForbidden, m.ID)
-	}
-	now := s.now().UTC()
-	ev := ReplyEvent{MeetingID: m.ID, WorkspaceID: m.WorkspaceID, ActorID: actor, Reply: string(reply), UserIDs: m.Audience()}
-	if err := s.repo.SaveReply(ctx, m.ID, actor, reply, now, outboxEvent(TopicMeetingReplied, ev)); err != nil {
+	actor, now := actorID(ctx), s.now().UTC()
+	err = s.changeSeen(ctx, m.ID, func(stored *Meeting, replacements []*Meeting) (Changed, error) {
+		m = stored
+		if !m.Invited(actor) {
+			return Changed{}, fmt.Errorf("%w: only someone invited to meeting %s replies to it", apperrs.ErrForbidden, m.ID)
+		}
+		out := Changed{Reply: &ReplyWrite{UserID: actor, Reply: reply, At: now}}
+		for _, covered := range append([]*Meeting{m}, replacements...) {
+			if covered != m && (!covered.Invited(actor) || !covered.StartsAt.After(now)) {
+				continue
+			}
+			covered.answer(actor, reply, now)
+			out.Reply.MeetingIDs = append(out.Reply.MeetingIDs, covered.ID)
+			out.Events = append(out.Events, outboxEvent(TopicMeetingReplied, ReplyEvent{
+				MeetingID: covered.ID, WorkspaceID: covered.WorkspaceID, ActorID: actor, Reply: string(reply), UserIDs: covered.Audience(),
+			}))
+		}
+		return out, nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("reply to meeting %s: %w", m.ID, err)
 	}
+	return m, nil
+}
+
+// answer sets userID's reply on m.
+func (m *Meeting) answer(userID string, reply Reply, at time.Time) {
 	for i := range m.Invitees {
-		if m.Invitees[i].UserID == actor {
-			m.Invitees[i].Reply, m.Invitees[i].RepliedAt = reply, &now
+		if m.Invitees[i].UserID == userID {
+			m.Invitees[i].Reply, m.Invitees[i].RepliedAt = reply, &at
 		}
 	}
-	return m, nil
 }
 
 // check normalizes m and validates its fields, that everyone it newly invites belongs to its workspace, and that its voice

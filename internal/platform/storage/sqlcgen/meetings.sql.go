@@ -455,28 +455,26 @@ func (q *Queries) MeetingReplacements(ctx context.Context, seriesIds interface{}
 	return items, nil
 }
 
-const meetingReplySave = `-- name: MeetingReplySave :execrows
-UPDATE meeting_invitees SET reply = ?, replied_at = ? WHERE meeting_id = ? AND user_id = ?
+const meetingReplySave = `-- name: MeetingReplySave :exec
+UPDATE meeting_invitees SET reply = ?1, replied_at = ?2
+WHERE user_id = ?3 AND meeting_id IN (SELECT value FROM json_each(?4))
 `
 
 type MeetingReplySaveParams struct {
-	Reply     string
-	RepliedAt sql.NullInt64
-	MeetingID string
-	UserID    string
+	Reply      string
+	RepliedAt  sql.NullInt64
+	UserID     string
+	MeetingIds interface{}
 }
 
-func (q *Queries) MeetingReplySave(ctx context.Context, arg MeetingReplySaveParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, meetingReplySave,
+func (q *Queries) MeetingReplySave(ctx context.Context, arg MeetingReplySaveParams) error {
+	_, err := q.db.ExecContext(ctx, meetingReplySave,
 		arg.Reply,
 		arg.RepliedAt,
-		arg.MeetingID,
 		arg.UserID,
+		arg.MeetingIds,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+	return err
 }
 
 const meetingSlotTaken = `-- name: MeetingSlotTaken :one
