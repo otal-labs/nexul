@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { importConfirmLabel, importFound, importOutcome, PHONE_IMPORT_SOURCES, type Import, type ImportReport } from "@nexul/client-core/imports";
+import { importConfirmLabel, importFound, importOutcome, upsertImport, PHONE_IMPORT_SOURCES, type Import, type ImportReport } from "@nexul/client-core/imports";
 
 const report = (over: Partial<ImportReport>): ImportReport => ({
   tickets: 0, comments: 0, docs: 0, people: [], statuses: [], skipped: 0, files_copied: 0, files_linked: 0, unsupported: 0, relations_skipped: 0, failures: [], ...over,
@@ -8,6 +8,20 @@ const report = (over: Partial<ImportReport>): ImportReport => ({
 const anImport = (total: number, over: Partial<ImportReport>): Import => ({
   id: "i-1", workspace_id: "ws-1", project_id: "p-1", source: "jira", from: "", state: "ready", created_by: "u-1", total, done: 0, failed: 0,
   report: report(over), created_at: "", updated_at: "",
+});
+
+describe("upsertImport", () => {
+  const at = (state: Import["state"], done: number, updated_at = "2026-12-21T10:00:05Z"): Import => ({ ...anImport(40, {}), state, done, updated_at });
+
+  test.each<[string, Import, Import, "cached" | "arriving"]>([
+    ["the confirm's response after the first progress frame is dropped", at("importing", 20), at("importing", 0), "cached"],
+    ["an ended import is never put back to importing", at("cancelled", 20), at("importing", 40), "cached"],
+    // The response's time is cut to the second, so it reads as older than the frame it followed.
+    ["a cancel after a progress frame of the same second is kept", at("importing", 20, "2026-12-21T10:00:05.7Z"), at("cancelled", 20), "arriving"],
+    ["further progress is kept", at("importing", 20), at("importing", 30), "arriving"],
+  ])("%s", (_case, cached, arriving, kept) => {
+    expect(upsertImport([cached], arriving)).toEqual([kept === "cached" ? cached : arriving]);
+  });
 });
 
 describe("imports", () => {

@@ -1,6 +1,6 @@
 import type { Import } from "@nexul/client-core/imports";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import { api } from "@/api/client";
 import { ImportScreen } from "@/components/import/ImportScreen";
@@ -110,6 +110,21 @@ describe("ImportScreen", () => {
     await act(async () => dispatch(client)({ topic: "import.progress", type: "event", payload: { user_id: "u-1", import: anImport({ state: "importing", done: 20 }) } }));
     expect(await screen.findByText("20/40")).toBeTruthy();
     expect(importReads()).toBe(reads);
+  });
+
+  test("a progress frame that lands before the confirm's response keeps its counts on screen", async () => {
+    imports = [anImport({})];
+    let answer: (imp: Import) => void = () => {};
+    jest.mocked(api.post).mockReturnValue(new Promise<Import>((resolve) => (answer = resolve)));
+    await renderScreen();
+    await act(async () => fireEvent.press(await screen.findByRole("button", { name: "Import 40 tickets" })));
+
+    await act(async () => dispatch(client)({ topic: "import.progress", type: "event", payload: { user_id: "u-1", import: anImport({ state: "importing", done: 20 }) } }));
+    expect(await screen.findByText("20/40")).toBeTruthy();
+    await act(async () => answer(anImport({ state: "importing" })));
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+
+    expect(await screen.findByText("20/40")).toBeTruthy();
   });
 
   test("cancelling the open import brings the form back and lists it as cancelled", async () => {

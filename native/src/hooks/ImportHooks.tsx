@@ -1,4 +1,4 @@
-import type { Import } from "@nexul/client-core/imports";
+import { upsertImport, type Import } from "@nexul/client-core/imports";
 import { requires } from "@nexul/client-core/requires";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
@@ -8,13 +8,8 @@ import { defineQuery } from "@/lib/liveQuery";
 
 export const getImportsKey = "getImports";
 
-// Puts an import into its workspace's list in place, or first when the list lacks it.
 const putImport = (client: QueryClient, imp: Import) =>
-  client.setQueriesData<Import[]>({ queryKey: [getImportsKey, imp.workspace_id] }, (list) => {
-    if (!list) return list;
-    if (!list.some((i) => i.id === imp.id)) return [imp, ...list];
-    return list.map((i) => (i.id === imp.id ? imp : i));
-  });
+  client.setQueriesData<Import[]>({ queryKey: [getImportsKey, imp.workspace_id] }, (list) => list && upsertImport(list, imp));
 
 // The frame carries the whole import, so it patches the list and refetches nothing.
 const importsQuery = defineQuery({
