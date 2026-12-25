@@ -38,7 +38,7 @@ func (s *Service) SetLabels(ctx context.Context, userID, computerID string, in [
 	if err := s.repo.SetComputerLabels(ctx, userID, c.ID, clean, s.now().UTC()); err != nil {
 		return nil, err
 	}
-	s.placementChanged(ctx, userID)
+	s.sharedPlacementChanged(ctx, userID, c.ID)
 	c.Labels = clean
 	c.BearerToken = ""
 	return c, nil

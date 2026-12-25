@@ -795,6 +795,18 @@ func (f *fakeRepo) SharedWithAnyone(_ context.Context, computerIDs []string) ([]
 	return computerIDs, nil
 }
 
+func (f *fakeRepo) SharedWith(_ context.Context, computerID string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var people []string
+	for userID, computers := range f.sharedWith {
+		if slices.ContainsFunc(computers, func(c Computer) bool { return c.ID == computerID }) {
+			people = append(people, userID)
+		}
+	}
+	return people, nil
+}
+
 func (f *fakeRepo) ListOrderShares(_ context.Context, userID string) ([]OrderShare, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

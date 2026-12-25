@@ -744,7 +744,7 @@ func (s *Service) SetComputerPlacement(ctx context.Context, userID, computerID s
 	if err := s.repo.SetComputerPlacement(ctx, userID, c.ID, runsAtOnce, chatProjectID, s.now().UTC()); err != nil {
 		return nil, err
 	}
-	s.placementChanged(ctx, userID)
+	s.sharedPlacementChanged(ctx, userID, c.ID)
 	c.RunsAtOnce, c.ChatProjectID = runsAtOnce, chatProjectID
 	c.BearerToken = ""
 	return c, nil
@@ -780,6 +780,18 @@ func (s *Service) setSwitch(
 	apply(c)
 	c.BearerToken = ""
 	return c, nil
+}
+
+// sharedPlacementChanged is placementChanged for a change to what those a computer is shared with read of it too (sharedView).
+func (s *Service) sharedPlacementChanged(ctx context.Context, ownerID, computerID string) {
+	s.placementChanged(ctx, ownerID)
+	people, err := s.repo.SharedWith(ctx, computerID)
+	if err != nil {
+		logging.FromCtx(ctx).Warn("tell the people a computer is shared with", "computer_id", computerID, "error", err)
+	}
+	for _, userID := range people {
+		s.placementChanged(ctx, userID)
+	}
 }
 
 // placementChanged tells a person's other tabs, and the queue that their runs may land somewhere new; a failed publish waits out

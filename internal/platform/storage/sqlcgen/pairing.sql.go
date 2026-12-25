@@ -1315,6 +1315,34 @@ func (q *Queries) ListPairingTunnelComputers(ctx context.Context) ([]PairingComp
 	return items, nil
 }
 
+const listPeopleWithPairingComputer = `-- name: ListPeopleWithPairingComputer :many
+SELECT CAST(user_id AS TEXT) AS user_id FROM permission_overwrites
+WHERE resource_type = 'computer' AND resource_id = ?1 AND target = 'person'
+`
+
+func (q *Queries) ListPeopleWithPairingComputer(ctx context.Context, computerID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listPeopleWithPairingComputer, computerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRunningPairingSetupTurns = `-- name: ListRunningPairingSetupTurns :many
 SELECT t.id, t.run_id, t.computer_id, t.provider, t.provider_name, t.state, t.status, t.transcript, t.started_at, t.updated_at, t.ended_at, t.model, t.kind, c.user_id FROM pairing_setup_turns t JOIN pairing_computers c ON c.id = t.computer_id
 WHERE t.state = 'running' ORDER BY t.started_at, t.id

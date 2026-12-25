@@ -171,7 +171,7 @@ func (s *Service) RenameComputer(ctx context.Context, userID, computerID, name s
 		return nil, fmt.Errorf("rename computer %s: %w", computer.ID, err)
 	}
 	s.notifyComputersChanged(userID)
-	s.placementChanged(ctx, userID)
+	s.sharedPlacementChanged(ctx, userID, computer.ID)
 	computer.BearerToken = ""
 	return computer, nil
 }

@@ -83,6 +83,8 @@ type Repo interface {
 	ListSharedRuns(ctx context.Context, computerID, ownerID string, limit int) ([]SharedRun, error)
 	// SharedWithAnyone returns which of computerIDs their owners let anyone else use.
 	SharedWithAnyone(ctx context.Context, computerIDs []string) ([]string, error)
+	// SharedWith returns the people a rule on computerID names.
+	SharedWith(ctx context.Context, computerID string) ([]string, error)
 	// OwnSessions returns which of sessionIDs on computerID play runs of userID's went on.
 	OwnSessions(ctx context.Context, computerID, userID string, sessionIDs []string) ([]string, error)
 	// CountRunning returns how many play runs are going on each of computerIDs, leaving out the idle ones.

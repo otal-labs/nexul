@@ -156,6 +156,9 @@ func TestComputerRules_OnlyTheOwnerWrites(t *testing.T) {
 	c := newSharingCast(t)
 	code, body := c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:see"],"state":"allow"`)
 	require.Equal(t, http.StatusOK, code, body)
+	people, err := c.store.Pairing.SharedWith(t.Context(), c.laptop)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"u-dave"}, people, "who is told of a change to it")
 
 	for who, token := range map[string]string{"grantee": c.dave, "workspace Owner": c.owner, "every bit": c.everyBits} {
 		for _, write := range []string{
