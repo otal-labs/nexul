@@ -348,6 +348,41 @@ func TestInvitationsRepo_EndingALinkWhoseRoleIsGone_WritesDeletionEvent(t *testi
 	assert.Equal(t, tenancy.TopicInvitationDeleted, topic)
 }
 
+// Ending a link is for good: whoever holds it must be invited again. So a creator's standing that could not be read ends
+// none, and the link works once it can be.
+func TestInvitationsRepo_WhenTheCreatorsStandingCannotBeRead_TheLinkOutlivesIt(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx, now := t.Context(), time.Now().UTC()
+	seedInvitationWorkspace(t, s, "ws-1", "Acme", "role-lead", false, "actor")
+	require.NoError(t, s.Roles.Create(ctx, &roles.Role{ID: "role-reviewer", WorkspaceID: "ws-1", Name: "Reviewer", CreatedAt: now, UpdatedAt: now}))
+	_, tokenHash := invitationToken(t, "35")
+	require.NoError(t, s.Invitations.Create(ctx, newInvitation("inv-1", "actor", "ws-1", "role-reviewer", now, 24*time.Hour), tokenHash))
+	alice := tenancy.InvitationIdentity{ID: "user-alice", Provider: "github", ProviderUserID: "71", Login: "alice"}
+	acceptance := createAcceptanceHandoff(t, s, "inv-1", now, alice, "36")
+
+	setPermissions := func(raw string) string {
+		var was string
+		require.NoError(t, s.db.QueryRowContext(ctx, `SELECT permissions FROM roles WHERE id = 'role-lead'`).Scan(&was))
+		_, err := s.db.ExecContext(ctx, `UPDATE roles SET permissions = ? WHERE id = 'role-lead'`, raw)
+		require.NoError(t, err)
+		return was
+	}
+	readable := setPermissions("{")
+	for name, use := range map[string]func() error{
+		"opened":   func() error { _, err := s.Invitations.GetByTokenHash(ctx, tokenHash, now); return err },
+		"accepted": func() error { _, err := s.Invitations.Redeem(ctx, acceptance, alice, now); return err },
+	} {
+		err := use()
+		require.ErrorContains(t, err, "decode role permissions", name)
+		require.NotErrorIs(t, err, apperrs.ErrNotFound, name)
+	}
+	setPermissions(readable)
+	admitted, err := s.Invitations.Redeem(ctx, acceptance, alice, now)
+	require.NoError(t, err)
+	assert.True(t, admitted.Created)
+}
+
 func TestInvitationsRepo_GetByAcceptanceHash_StorageErrorIsNotInvalidInvitation(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

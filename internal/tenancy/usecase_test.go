@@ -743,7 +743,23 @@ func newRenamingService(repo *fakeRepo) *Service {
 	return s
 }
 
+// downMembers cannot say what role someone holds.
+type downMembers struct{ *fakeRepo }
+
+func (downMembers) RoleIDFor(context.Context, string, string) (string, error) {
+	return "", errors.New("disk I/O error")
+}
+
 func TestBindDefaultWorkspaceOwner(t *testing.T) {
+	t.Run("a role that cannot be read is no reason to make a second Owner role", func(t *testing.T) {
+		repo, defaults := newFakeRepo(), &fakeDefaultsGate{}
+		repo.workspaces[DefaultWorkspaceID] = &Workspace{ID: DefaultWorkspaceID, Name: "Default"}
+		s := newTestService(repo)
+		s.members, s.defaults = downMembers{repo}, defaults
+		require.ErrorContains(t, s.BindDefaultWorkspaceOwner(context.Background(), "u-1"), "disk I/O error")
+		assert.Zero(t, defaults.seeded)
+		assert.Empty(t, repo.roleIDs[DefaultWorkspaceID]["u-1"])
+	})
 	t.Run("empty user id is invalid", func(t *testing.T) {
 		s := newTestService(newFakeRepo())
 		err := s.BindDefaultWorkspaceOwner(context.Background(), "  ")

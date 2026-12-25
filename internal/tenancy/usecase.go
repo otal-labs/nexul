@@ -272,8 +272,12 @@ func (s *Service) BindDefaultWorkspaceOwner(ctx context.Context, userID string) 
 		return fmt.Errorf("get default workspace: %w", err)
 	}
 	// Idempotent: a retried wizard finish must not mint a second Owner role for an already-bound member.
-	if _, err := s.members.RoleIDFor(ctx, DefaultWorkspaceID, userID); err == nil {
+	_, err := s.members.RoleIDFor(ctx, DefaultWorkspaceID, userID)
+	if err == nil {
 		return nil
+	}
+	if !errors.Is(err, apperrs.ErrNotFound) {
+		return fmt.Errorf("read the default workspace's role of %s: %w", userID, err)
 	}
 	return s.furnish(ctx, DefaultWorkspaceID, userID)
 }
