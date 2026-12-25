@@ -78,7 +78,7 @@ func listenersOf(t *testing.T, f permFixture, users ...string) map[string]listen
 	for _, user := range users {
 		require.NoError(t, f.store.IntegrationInstalls.Create(t.Context(), &integrations.Install{
 			ID: "install-of-" + user, Name: "Relay", TrustTier: integrations.TrustCommunity, WebhookURL: "https://hooks.example.com", WebhookSecret: "s", Scopes: every, CreatedBy: user, CreatedAt: time.Now(),
-		}))
+		}, nil))
 	}
 	return map[string]listener{
 		"an automation": func(ctx context.Context, userID string, ev automations.LogEvent) (bool, error) {

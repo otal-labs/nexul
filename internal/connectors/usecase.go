@@ -276,7 +276,7 @@ func (s *Service) CompleteOAuth(ctx context.Context, connectorID, state, code st
 		ExpiresAt:    now.Add(ts.ExpiresIn),
 		ConnectedBy:  in.userID,
 		ConnectedAt:  now,
-	})
+	}, changed(connectorID))
 }
 
 // requireStarter checks whoever started a sign-in as they are now, since time passes at the provider.
@@ -339,7 +339,7 @@ func (s *Service) Disconnect(ctx context.Context, connectorID string) error {
 				"connector", connectorID, "error", err)
 		}
 	}
-	if err := s.store.DeleteCredentials(ctx, connectorID); err != nil {
+	if err := s.store.DeleteCredentials(ctx, connectorID, changed(connectorID)); err != nil {
 		return fmt.Errorf("delete credentials %s: %w", connectorID, err)
 	}
 	return nil
@@ -448,7 +448,7 @@ func (s *Service) saveManual(ctx context.Context, connectorID, userID string, fi
 	}
 	now := s.now().UTC()
 	cred := Credentials{ConnectorID: connectorID, ManualFields: clean, ConnectedBy: userID, ConnectedAt: now}
-	if err := s.store.SaveCredentials(ctx, cred); err != nil {
+	if err := s.store.SaveCredentials(ctx, cred, changed(connectorID)); err != nil {
 		return CredentialStatus{}, fmt.Errorf("save manual credentials %s: %w", connectorID, err)
 	}
 	return cred.Status(), nil
@@ -525,7 +525,7 @@ func (s *Service) SetAppConfig(ctx context.Context, userID, connectorID, clientI
 			return AppConfigStatus{}, err
 		}
 	}
-	if err := s.appConfigStore.SetAppConfig(ctx, cfg); err != nil {
+	if err := s.appConfigStore.SetAppConfig(ctx, cfg, changed(connectorID)); err != nil {
 		return AppConfigStatus{}, fmt.Errorf("save app config %s: %w", connectorID, err)
 	}
 	return cfg.Status(), nil
@@ -619,7 +619,7 @@ func (s *Service) RemovePrivateKey(ctx context.Context, userID, connectorID stri
 }
 
 func (s *Service) storePrivateKey(ctx context.Context, connectorID, privateKey string) (AppConfigStatus, error) {
-	if err := s.appConfigStore.SetPrivateKey(ctx, connectorID, privateKey); err != nil {
+	if err := s.appConfigStore.SetPrivateKey(ctx, connectorID, privateKey, changed(connectorID)); err != nil {
 		return AppConfigStatus{}, fmt.Errorf("save private key %s: %w", connectorID, err)
 	}
 	return s.AppConfigStatus(ctx, connectorID)

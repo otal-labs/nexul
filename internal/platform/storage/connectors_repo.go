@@ -10,6 +10,7 @@ import (
 	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
@@ -57,7 +58,7 @@ func (r *ConnectorsRepo) GetCredentials(ctx context.Context, connectorID string)
 }
 
 // SaveCredentials upserts connectorID's credential row, encrypting tokens before they reach SQL.
-func (r *ConnectorsRepo) SaveCredentials(ctx context.Context, c connectors.Credentials) error {
+func (r *ConnectorsRepo) SaveCredentials(ctx context.Context, c connectors.Credentials, evts ...eventbus.OutboxEvent) error {
 	encAccess, err := crypto.Encrypt(r.encKey, []byte(c.AccessToken))
 	if err != nil {
 		return fmt.Errorf("encrypt access token %s: %w", c.ConnectorID, err)
@@ -93,18 +94,18 @@ func (r *ConnectorsRepo) SaveCredentials(ctx context.Context, c connectors.Crede
 		if err != nil {
 			return fmt.Errorf("save connector credentials %s: %w", c.ConnectorID, err)
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
 // DeleteCredentials removes connectorID's credential; a never-connected or already-disconnected connector is a no-op.
-func (r *ConnectorsRepo) DeleteCredentials(ctx context.Context, connectorID string) error {
+func (r *ConnectorsRepo) DeleteCredentials(ctx context.Context, connectorID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).DeleteConnectorCredentials(ctx, connectorID)
 		if err != nil {
 			return fmt.Errorf("delete connector credentials %s: %w", connectorID, err)
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

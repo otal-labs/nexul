@@ -15,6 +15,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/connectors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
@@ -37,7 +38,7 @@ func (m *memAppConfigStore) GetAppConfig(_ context.Context, connectorID string) 
 	return c, nil
 }
 
-func (m *memAppConfigStore) SetAppConfig(_ context.Context, c connectors.AppConfig) error {
+func (m *memAppConfigStore) SetAppConfig(_ context.Context, c connectors.AppConfig, _ ...eventbus.OutboxEvent) error {
 	m.rows[c.ConnectorID] = c
 	return nil
 }
@@ -308,7 +309,9 @@ func TestOAuthClient_Revoke(t *testing.T) {
 	assert.Equal(t, "at-to-revoke", gotBody["access_token"])
 }
 
-func (m *memAppConfigStore) SetPrivateKey(context.Context, string, string) error { return nil }
+func (m *memAppConfigStore) SetPrivateKey(context.Context, string, string, ...eventbus.OutboxEvent) error {
+	return nil
+}
 
 // TestOAuthClient_VerifyRefusesALinkLocalEnterpriseBase: the App's credentials go to the admin-set GitHub Enterprise
 // base, so that base dials through netguard (ADR 0329) and the metadata service's address is refused.

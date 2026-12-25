@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -59,6 +60,7 @@ func (allowAll) HoldsArea(context.Context, string, string, permissions.Action) (
 type memStore struct {
 	mu   sync.Mutex
 	rows map[string]Credentials
+	told []eventbus.OutboxEvent
 }
 
 func newMemStore() *memStore { return &memStore{rows: map[string]Credentials{}} }
@@ -73,16 +75,18 @@ func (m *memStore) GetCredentials(_ context.Context, connectorID string) (Creden
 	return c, nil
 }
 
-func (m *memStore) SaveCredentials(_ context.Context, c Credentials) error {
+func (m *memStore) SaveCredentials(_ context.Context, c Credentials, evts ...eventbus.OutboxEvent) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.told = append(m.told, evts...)
 	m.rows[c.ConnectorID] = c
 	return nil
 }
 
-func (m *memStore) DeleteCredentials(_ context.Context, connectorID string) error {
+func (m *memStore) DeleteCredentials(_ context.Context, connectorID string, evts ...eventbus.OutboxEvent) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.told = append(m.told, evts...)
 	delete(m.rows, connectorID)
 	return nil
 }
@@ -455,6 +459,36 @@ func TestDisconnect_RevokesAndDeletes(t *testing.T) {
 	if _, err := store.GetCredentials(context.Background(), "github"); !errors.Is(err, apperrs.ErrNotFound) {
 		t.Fatalf("GetCredentials after disconnect = %v, want ErrNotFound", err)
 	}
+}
+
+// A connector connected or disconnected tells open pages once and holds no token; a token refreshed in passing tells nobody.
+func TestConnector_TellsOpenPagesAsItIsConnectedAndDisconnected(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	oauth := &fakeOAuthClient{configured: true, exchangeTS: &TokenSet{AccessToken: "at1", RefreshToken: "rt1", ExpiresIn: time.Hour}, refreshTS: &TokenSet{AccessToken: "at2", ExpiresIn: time.Hour}}
+	svc, store := testService(t, oauth, func() time.Time { return now })
+	told := func() []any {
+		out := []any{}
+		for _, e := range store.told {
+			require.Equal(t, TopicChanged, e.Topic)
+			out = append(out, e.Payload)
+		}
+		store.told = nil
+		return out
+	}
+	start, err := svc.StartOAuth(t.Context(), "github", "u-1")
+	require.NoError(t, err)
+	_, err = svc.CompleteOAuth(t.Context(), "github", start.State, "code")
+	require.NoError(t, err)
+	assert.Equal(t, []any{ChangedEvent{ConnectorID: "github"}}, told(), "connected")
+
+	now = now.Add(2 * time.Hour)
+	token, err := svc.AccessToken(t.Context(), "github")
+	require.NoError(t, err)
+	require.Equal(t, "at2", token)
+	assert.Empty(t, told(), "refreshed")
+
+	require.NoError(t, svc.Disconnect(t.Context(), "github"))
+	assert.Equal(t, []any{ChangedEvent{ConnectorID: "github"}}, told(), "disconnected")
 }
 
 func TestDisconnect_NeverConnected_NoOp(t *testing.T) {

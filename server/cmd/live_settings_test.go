@@ -16,7 +16,6 @@ const liveSettingsFile = "testdata/live_settings.txt"
 // openSettings predate the ledger with no frame; a route leaves this list when it gets one, and none ever joins it.
 var openSettings = []string{
 	"PUT /api/auth/settings",
-	"PUT /api/connectors/{id}/app-config",
 	"PUT /api/dns/trial-settings",
 	"PUT /api/instance/private-network-targets",
 	"PUT /api/memories/interview-template",

@@ -9,15 +9,15 @@ import (
 
 // InstallStore persists installs; Revoke sets revoked_at, so every token of the install stops authenticating.
 type InstallStore interface {
-	// Create writes the install with its first tokens, which are shown to nobody again.
-	Create(ctx context.Context, install *Install, tokens ...*IntegrationToken) error
+	// Create writes the install with its first tokens, which are shown to nobody again, and evts.
+	Create(ctx context.Context, install *Install, tokens []*IntegrationToken, evts ...eventbus.OutboxEvent) error
 	GetByID(ctx context.Context, id string) (*Install, error)
 	List(ctx context.Context) ([]*Install, error)
 	// ListFailed returns at most limit working installs with failed deliveries.
 	ListFailed(ctx context.Context, limit int) ([]FailedInstall, error)
 	// SetScopes replaces what a working install holds, writing evt with it; a revoked one is ErrNotFound.
 	SetScopes(ctx context.Context, id string, scopes []Scope, evt eventbus.OutboxEvent) error
-	Revoke(ctx context.Context, id string) error
+	Revoke(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
 }
 
 // TokenStore persists scoped tokens; only the SHA-256 hash is stored, the raw value is returned once at mint time.
@@ -30,8 +30,8 @@ type TokenStore interface {
 
 // SubscriptionStore persists per-topic webhook subscriptions (ADR 0043).
 type SubscriptionStore interface {
-	Add(ctx context.Context, sub Subscription) error
-	Remove(ctx context.Context, installID, topic string) error
+	Add(ctx context.Context, sub Subscription, evts ...eventbus.OutboxEvent) error
+	Remove(ctx context.Context, installID, topic string, evts ...eventbus.OutboxEvent) error
 	ListByInstall(ctx context.Context, installID string) ([]Subscription, error)
 	ListByTopic(ctx context.Context, topic string) ([]Subscription, error)
 }

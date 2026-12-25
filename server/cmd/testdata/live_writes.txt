@@ -119,12 +119,12 @@ POST /api/chat/scheduled-messages/{id}/send live chat.message.created chat.sched
 POST /api/chat/tickets/{ticketID}/thread live chat.conversation.created
 POST /api/chat/voice-channels live chat.conversation.created
 POST /api/ci-reports live ticket.evidence_changed
-PUT /api/connectors/{id}/app-config gap the integrations and connectors pages keep the old connection
-POST /api/connectors/{id}/disconnect gap the integrations and connectors pages keep the old connection
-POST /api/connectors/{id}/manual gap the integrations and connectors pages keep the old connection
+PUT /api/connectors/{id}/app-config live connector.changed
+POST /api/connectors/{id}/disconnect live connector.changed
+POST /api/connectors/{id}/manual live connector.changed
 POST /api/connectors/{id}/manual/verify silent a check: it answers whether the values work and saves nothing
-DELETE /api/connectors/{id}/private-key gap the integrations and connectors pages keep the old connection
-PUT /api/connectors/{id}/private-key gap the integrations and connectors pages keep the old connection
+DELETE /api/connectors/{id}/private-key live connector.changed
+PUT /api/connectors/{id}/private-key live connector.changed
 POST /api/connectors/{id}/private-key/verify silent a check: it answers whether the values work and saves nothing
 POST /api/conversations/{id}/botwebhooks live botwebhook.created
 POST /api/crash-reports live ticket.created
@@ -244,12 +244,12 @@ POST /api/instance/sso/move live identity.linked
 POST /api/instance/sso/moves live identity.linked
 POST /api/instance/sso/verify silent a check: it answers whether the values work and saves nothing
 POST /api/instance/upgrade live instance.upgrade_changed
-POST /api/integrations gap the integrations and connectors pages keep the old connection
+POST /api/integrations live integration.changed
 PATCH /api/integrations/{id} live integration.permissions_changed
-DELETE /api/integrations/{id} gap the integrations and connectors pages keep the old connection
+DELETE /api/integrations/{id} live integration.changed
 POST /api/integrations/{id}/deliveries/retry live integration.deliveries_retried
-POST /api/integrations/{id}/subscriptions gap the integrations and connectors pages keep the old connection
-DELETE /api/integrations/{id}/subscriptions/{topic} gap the integrations and connectors pages keep the old connection
+POST /api/integrations/{id}/subscriptions live integration.changed
+DELETE /api/integrations/{id}/subscriptions/{topic} live integration.changed
 POST /api/invitations live invitation.created
 POST /api/invitations/acceptance live session.created
 POST /api/invitations/oauth live session.created

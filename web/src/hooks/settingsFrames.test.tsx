@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import { automationHostFollower } from "@/hooks/AutomationHostHooks";
 import { ciReportFollower } from "@/hooks/CIReportHooks";
+import { connectorFollower } from "@/hooks/ConnectorsHooks";
 import { docsMirrorFollower } from "@/hooks/DocsMirrorHooks";
+import { integrationFollower } from "@/hooks/IntegrationHooks";
 import { issueSyncFollower } from "@/hooks/IssueSyncHooks";
 import { labelFollower } from "@/hooks/LabelHooks";
 import { machineFollower } from "@/hooks/MachineHooks";
@@ -25,6 +27,10 @@ interface Case {
 }
 
 const labels: Case["held"] = [[names, ["bug"]], [colors, { bug: "cyan" }], [otherColors, { bug: "cyan" }], [["getLabelColors", "p-1", undefined], {}]];
+
+const connections: Case["held"] = [
+  [["connectors"], []], [["connector-app-config", "github"], {}], [["connector-app-config", "cloudflare"], {}], [["repository-installations"], []], [["repositories", ""], []],
+];
 
 describe("settings somebody else changed", () => {
   it.each<[string, Case]>([
@@ -68,6 +74,15 @@ describe("settings somebody else changed", () => {
         held: [[["automationHosts"], []], [["getAutomations", "ws-1"], [{ host_id: "h-1" }]], [["getAutomations", "ws-2"], [{ host_id: null }]], [["getAutomation", "a-1"], { host_id: "h-1" }], [["getAutomation", "a-2"], { host_id: null }]],
         stale: [["automationHosts"], ["getAutomations", "ws-1"], ["getAutomation", "a-1"]],
       },
+    ],
+    ["an integration added", { topic: "integration.changed", follower: integrationFollower, payload: { install_id: "i-1" }, held: [[["getIntegrations"], []]], stale: [["getIntegrations"]] }],
+    [
+      "the GitHub connector disconnected",
+      { topic: "connector.changed", follower: connectorFollower, payload: { connector_id: "github" }, held: connections, stale: [["connectors"], ["connector-app-config", "github"], ["repository-installations"], ["repositories", ""]] },
+    ],
+    [
+      "another connector connected",
+      { topic: "connector.changed", follower: connectorFollower, payload: { connector_id: "cloudflare" }, held: connections, stale: [["connectors"], ["connector-app-config", "cloudflare"]] },
     ],
     ["a note, which is no review", { topic: "ticket.evidence_changed", follower: reviewFollower, payload: { ticket_id: "t-1", cause: "note" }, held: [[["getReviewsByTicket", "t-1"], []]], stale: [] }],
   ])("rereads only what shows %s", async (_name, { topic, follower, payload, held, stale }) => {

@@ -7,6 +7,7 @@ import { isReferenceRefusal } from "@nexul/client-core/secretReference";
 import { getInstallationsKey, getRepositoriesKey } from "@/hooks/RepositoryHooks";
 import { api, errorMessage } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
+import type { LiveFollower } from "@/lib/live";
 import type { AppConfigStatus, ConnectorStatus, CredentialStatus, SecretManagers } from "@/models/Connectors";
 
 const getConnectorsKey = "connectors";
@@ -36,6 +37,16 @@ export const useFetchSecretManagers = () =>
 export const useFetchConnectorStatus = (id: string) => {
   const query = useFetchConnectors();
   return { ...query, data: query.data?.find((entry) => entry.connector.id === id) };
+};
+
+// GitHub's connection decides which installations and repositories can be read.
+export const connectorFollower: LiveFollower = {
+  "connector.changed": ({ connector_id: id }: { connector_id: string }, { client }) =>
+    Promise.all(
+      [[getConnectorsKey], [getConnectorAppConfigKey, id], ...(id === "github" ? [[getInstallationsKey], [getRepositoriesKey]] : [])].map((queryKey) =>
+        client.invalidateQueries({ queryKey }),
+      ),
+    ),
 };
 
 export const useStartConnectorOAuth = () =>

@@ -21,7 +21,7 @@ type IntegrationSubscriptionsRepo struct {
 	q  *sqlcgen.Queries
 }
 
-func (r *IntegrationSubscriptionsRepo) Add(ctx context.Context, sub integrations.Subscription) error {
+func (r *IntegrationSubscriptionsRepo) Add(ctx context.Context, sub integrations.Subscription, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).AddIntegrationSubscription(ctx, sqlcgen.AddIntegrationSubscriptionParams{
 			InstallID: sub.InstallID, Topic: sub.Topic, CreatedAt: sub.CreatedAt.Unix(),
@@ -29,16 +29,19 @@ func (r *IntegrationSubscriptionsRepo) Add(ctx context.Context, sub integrations
 		if err != nil {
 			return fmt.Errorf("add subscription %s/%s: %w", sub.InstallID, sub.Topic, classifyWriteErr(err))
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
-func (r *IntegrationSubscriptionsRepo) Remove(ctx context.Context, installID, topic string) error {
+func (r *IntegrationSubscriptionsRepo) Remove(ctx context.Context, installID, topic string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).RemoveIntegrationSubscription(ctx, sqlcgen.RemoveIntegrationSubscriptionParams{
 			InstallID: installID, Topic: topic,
 		})
-		return affectedOne(n, err, "remove subscription %s/%s", installID, topic)
+		if err := affectedOne(n, err, "remove subscription %s/%s", installID, topic); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

@@ -1,6 +1,10 @@
 package connectors
 
-import "context"
+import (
+	"context"
+
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+)
 
 // AppConfig is the instance-wide, per-connector OAuth registration (CN3a), distinct from Credentials' user token.
 type AppConfig struct {
@@ -40,7 +44,7 @@ type AppConfigStore interface {
 	// GetAppConfig returns the stored app config, or a zero value if never set; "never configured" is not an error here.
 	GetAppConfig(ctx context.Context, connectorID string) (AppConfig, error)
 	// SetAppConfig upserts the app config for setup or a rotated secret, leaving the private key as it is.
-	SetAppConfig(ctx context.Context, c AppConfig) error
+	SetAppConfig(ctx context.Context, c AppConfig, evts ...eventbus.OutboxEvent) error
 	// SetPrivateKey stores or, with "", removes a registered app's private key; ErrNotFound when none is registered.
-	SetPrivateKey(ctx context.Context, connectorID, privateKey string) error
+	SetPrivateKey(ctx context.Context, connectorID, privateKey string, evts ...eventbus.OutboxEvent) error
 }
