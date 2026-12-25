@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -602,6 +603,16 @@ func TestSetProviderOAuth_GitHubTakesOnlyItsLostSecretAgain(t *testing.T) {
 	verifier.err = nil
 	require.NoError(t, enter("acme-app", "acme-secret"))
 	assert.True(t, settings.st.Configured())
+}
+
+// A consumer that checks the event against its schema drops one whose setting the schema does not list.
+func TestSettingsChangedEvent_ListsEverySettingThatIsPublished(t *testing.T) {
+	field, _ := reflect.TypeFor[SettingsChangedEvent]().FieldByName("Setting")
+	published := []string{"address"}
+	for provider := range signInProviders {
+		published = append(published, string(provider))
+	}
+	assert.ElementsMatch(t, published, strings.Split(field.Tag.Get("enum"), ","))
 }
 
 func TestSetProviderOAuth_RefusesAnUnknownProvider(t *testing.T) {
