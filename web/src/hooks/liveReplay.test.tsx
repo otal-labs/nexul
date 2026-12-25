@@ -390,3 +390,34 @@ describe("with the app's socket", () => {
     expect(Object.fromEntries(sent)).toEqual(Object.fromEntries(moved.map(([key]) => [JSON.stringify(key), 1])));
   });
 });
+
+describe("a list that has to be read again while nobody has it open", () => {
+  const thread = ["getChatMessages", "c-1", undefined];
+  const message = (id: string) => ({ id, conversation_id: "c-1", author_id: "u-2", author_kind: "user", body: id, mentions: null, created_at: "", updated_at: "" });
+
+  // The query client the app runs with trusts what it holds for a while (lib/queryClient.ts).
+  const reopened = async (client: QueryClient, server: unknown) => {
+    const observer = new QueryObserver(client, { queryKey: thread, queryFn: () => Promise.resolve(server), staleTime: 30_000 });
+    cleanups.push(observer.subscribe(() => undefined));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    return client.getQueryData(thread);
+  };
+
+  it("is read when it opens, though a later message was put in it: the ones sent while the socket was down are missing", async () => {
+    const { client, replay, push } = openTab();
+    client.setQueryData(thread, [message("m-1")]);
+    replay.follow((live) => live.invalidateQueries());
+    push(chatFollower, "chat.message.created", { message: message("m-3"), workspace_id: "ws-1" });
+    const all = ["m-1", "m-2", "m-3"].map(message);
+    expect(await reopened(client, all)).toEqual(all);
+  });
+
+  it("is trusted again once it has been read", async () => {
+    const { client, replay, push } = openTab();
+    client.setQueryData(thread, []);
+    replay.follow((live) => live.invalidateQueries());
+    await client.fetchQuery({ queryKey: thread, queryFn: () => Promise.resolve([message("m-1")]) });
+    push(chatFollower, "chat.message.created", { message: message("m-2"), workspace_id: "ws-1" });
+    expect(client.getQueryState(thread)?.isInvalidated).toBe(false);
+  });
+});
