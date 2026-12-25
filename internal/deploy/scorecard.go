@@ -183,7 +183,10 @@ func (s *Service) readCatalog(ctx context.Context, f StackFilter, w paging.Windo
 	if err != nil {
 		return out, err
 	}
-	open := s.openRunbooks(ctx, docs)
+	open, err := s.openRunbooks(ctx, docs)
+	if err != nil {
+		return out, fmt.Errorf("read the catalog: %w", err)
+	}
 	out.filter.OpenDocs = slices.Collect(maps.Keys(open))
 	if out.stacks, out.total, err = s.stacks.Page(ctx, out.filter, out.scope, w); err != nil || len(out.stacks) == 0 {
 		return out, err
@@ -236,19 +239,23 @@ func (s *Service) callerRules(ctx context.Context) ([]ScorecardRule, error) {
 
 // openRunbooks is which linked runbook docs the caller may open, asked once per project, as a stack's own runbooks
 // are: a doc they can't open leaves no trace.
-func (s *Service) openRunbooks(ctx context.Context, byProject map[string][]string) map[string]bool {
+func (s *Service) openRunbooks(ctx context.Context, byProject map[string][]string) (map[string]bool, error) {
 	out := map[string]bool{}
 	if s.runbookAccess == nil {
-		return out
+		return out, nil
 	}
 	for p, docIDs := range byProject {
 		if p == "" || len(docIDs) == 0 {
 			continue
 		}
-		maps.Copy(out, s.runbookAccess.Readable(ctx, p, docIDs))
+		can, err := s.runbookAccess.Readable(ctx, p, docIDs)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, can)
 	}
 	maps.DeleteFunc(out, func(_ string, open bool) bool { return !open })
-	return out
+	return out, nil
 }
 
 func catalogEntry(st *Stack, f CatalogFacts, rules []ScorecardRule, readable map[string]bool) CatalogEntry {

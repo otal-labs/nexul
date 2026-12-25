@@ -97,6 +97,30 @@ func TestRunbooks_ALinkTakesADocOfTheStacksProjectAndEachReaderSeesOnlyTheOnesTh
 	assert.NoError(t, err, "unlinking a doc that is not linked changes nothing")
 }
 
+// unreadRules stands for a busy database under the doc rules.
+type unreadRules struct{ *access.Service }
+
+func (unreadRules) CanDocs(ctx context.Context, _, _ string, _ []string, _ permissions.Action) map[string]bool {
+	permissions.NoteUnread(ctx, errors.New("database is locked"))
+	return map[string]bool{}
+}
+
+func TestRunbooks_RulesThatCannotBeReadAreAnErrorNotAStackWithoutRunbooks(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	d := f.svc.deploySvc
+	_, err := d.AddRunbook(as(uOwner), f.stack, f.doc)
+	require.NoError(t, err)
+	d.SetRunbooks(f.store.StackRunbooks, runbookAccess{access: unreadRules{f.svc.accessSvc}, projects: f.store.Projects})
+
+	_, err = d.Runbooks(as(uOwner), f.stack, false)
+	require.ErrorContains(t, err, "database is locked")
+	_, err = d.AddRunbook(as(uOwner), f.stack, f.doc)
+	require.ErrorContains(t, err, "database is locked", "nor a doc that is not there")
+	_, err = tool(t, deploy.MCPTools(d), "stack_list").Call(as(uOwner), json.RawMessage(`{"project_id":"project-general","scorecard":true}`))
+	require.ErrorContains(t, err, "database is locked", "nor a rule the stack fails")
+}
+
 // A crash ticket is one body for everyone who reads the project's tickets, so it names only the runbooks all of them
 // may open: the writer reads tickets but no docs, until a rule opens one doc to them.
 func TestCrashTickets_NameOnlyTheRunbooksEveryTicketReaderCanOpen(t *testing.T) {

@@ -263,12 +263,12 @@ func (r runbookOnly) ReachedRunbooks(context.Context, StackFilter, DeployScope) 
 // everyDoc is doc access that lets the caller open every doc.
 type everyDoc struct{}
 
-func (everyDoc) Readable(_ context.Context, _ string, docIDs []string) map[string]bool {
+func (everyDoc) Readable(_ context.Context, _ string, docIDs []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, id := range docIDs {
 		out[id] = true
 	}
-	return out
+	return out, nil
 }
 
 func (everyDoc) OpenToTicketReaders(context.Context, string, []string) (map[string]bool, error) {
