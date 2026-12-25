@@ -57,8 +57,10 @@ SELECT owner, name, full_name, connector_id, role FROM project_repos WHERE proje
 SELECT owner, name, full_name, connector_id, role FROM project_repos ORDER BY full_name;
 
 -- name: GetProjectRepoByOwnerAndName :one
--- The git host's names are case-insensitive, so Acme/App is the attachment of acme/app.
-SELECT project_id, owner, name, full_name, connector_id, role, github_id, host_repo_id, hook_version FROM project_repos WHERE lower(owner) = lower(sqlc.arg(owner)) AND lower(name) = lower(sqlc.arg(name));
+-- The git host's names are case-insensitive, so Acme/App is the attachment of acme/app; one attached in both spellings
+-- answers with the letters asked for. sqlc names no argument in an ORDER BY, so ?1 and ?2 are the owner and the name.
+SELECT project_id, owner, name, full_name, connector_id, role, github_id, host_repo_id, hook_version FROM project_repos WHERE lower(owner) = lower(sqlc.arg(owner)) AND lower(name) = lower(sqlc.arg(name))
+ORDER BY owner = ?1 AND name = ?2 DESC LIMIT 1;
 
 -- name: GetProjectRepoByGitHubID :one
 SELECT project_id, owner, name, full_name, connector_id, role FROM project_repos WHERE github_id = ?;

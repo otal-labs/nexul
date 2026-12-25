@@ -213,6 +213,54 @@ func TestIntegration_TicketLinksPRAndFinishes(t *testing.T) {
 	assert.Equal(t, 1, pub.count(tickets.TopicFinished))
 }
 
+// A git host reads Acme/App and acme/app as one repository, and its events carry the name as the project has it.
+func TestIntegration_ALinkTypedInOtherLetters_FollowsItsPullRequest(t *testing.T) {
+	ctx := t.Context()
+	db := newDB(t)
+	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
+	svc := tickets.NewService(s.Tickets, s.Statuses, nil)
+	_, err := db.Exec(`INSERT INTO project_repos (project_id, owner, name, added_at) VALUES ('project-general', 'Acme', 'app', 1)`)
+	require.NoError(t, err)
+	tk, err := svc.Create(ctx, "project-general", "A", "", "", "")
+	require.NoError(t, err)
+	require.NoError(t, svc.LinkPR(ctx, tk.ID, tickets.PRRef{Owner: "acme", Repo: "App", Number: 42}))
+	require.NoError(t, svc.LinkBranch(ctx, tk.ID, "acme", "App", "feat/login"))
+
+	require.NoError(t, svc.HandlePRMerged(ctx, eventbus.Event{Payload: json.RawMessage(`{"owner":"Acme","repo":"app","pr":{"number":42,"linked_ticket_ids":["` + tk.ID + `"]}}`)}))
+	got, err := svc.Get(ctx, tk.ID)
+	require.NoError(t, err)
+	assert.NotNil(t, got.FinishedAt)
+	prs, branches, err := svc.ListLinks(ctx, tk.ID)
+	require.NoError(t, err)
+	require.Len(t, prs, 1, "the event's own link is this one")
+	assert.Equal(t, []tickets.BranchLink{{Owner: "Acme", Repo: "app", Branch: "feat/login"}}, branches)
+
+	require.NoError(t, svc.UnlinkPR(ctx, tk.ID, tickets.PRRef{Owner: "ACME", Repo: "APP", Number: 42}))
+	require.NoError(t, svc.UnlinkBranch(ctx, tk.ID, "ACME", "APP", "feat/login"))
+	prs, branches, err = svc.ListLinks(ctx, tk.ID)
+	require.NoError(t, err)
+	assert.Empty(t, prs)
+	assert.Empty(t, branches)
+}
+
+// A project may hold one repository twice, in letters that differ, from before the two were taken for one.
+func TestIntegration_ALinkToARepositoryAttachedInTwoSpellings_KeepsTheLettersItCameWith(t *testing.T) {
+	ctx := t.Context()
+	db := newDB(t)
+	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
+	svc := tickets.NewService(s.Tickets, s.Statuses, nil)
+	_, err := db.Exec(`INSERT INTO project_repos (project_id, owner, name, added_at) VALUES ('project-general', 'acme', 'app', 1), ('project-general', 'Acme', 'App', 2)`)
+	require.NoError(t, err)
+	for _, repo := range [][2]string{{"acme", "app"}, {"Acme", "App"}} {
+		tk, err := svc.Create(ctx, "project-general", "A", "", "", "")
+		require.NoError(t, err)
+		require.NoError(t, svc.HandlePRMerged(ctx, eventbus.Event{Payload: json.RawMessage(`{"owner":"` + repo[0] + `","repo":"` + repo[1] + `","pr":{"number":42,"linked_ticket_ids":["` + tk.ID + `"]}}`)}))
+		got, err := svc.Get(ctx, tk.ID)
+		require.NoError(t, err)
+		assert.NotNil(t, got.FinishedAt, "a merge in %v finishes its ticket", repo)
+	}
+}
+
 func TestIntegration_TicketUnlinkRemovesOnlyThatTicketsLink(t *testing.T) {
 	ctx := context.Background()
 	db := newDB(t)

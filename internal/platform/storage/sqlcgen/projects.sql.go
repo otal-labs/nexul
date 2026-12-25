@@ -177,6 +177,7 @@ func (q *Queries) GetProjectRepoByGitHubID(ctx context.Context, githubID int64) 
 
 const getProjectRepoByOwnerAndName = `-- name: GetProjectRepoByOwnerAndName :one
 SELECT project_id, owner, name, full_name, connector_id, role, github_id, host_repo_id, hook_version FROM project_repos WHERE lower(owner) = lower(?1) AND lower(name) = lower(?2)
+ORDER BY owner = ?1 AND name = ?2 DESC LIMIT 1
 `
 
 type GetProjectRepoByOwnerAndNameParams struct {
@@ -196,7 +197,8 @@ type GetProjectRepoByOwnerAndNameRow struct {
 	HookVersion string
 }
 
-// The git host's names are case-insensitive, so Acme/App is the attachment of acme/app.
+// The git host's names are case-insensitive, so Acme/App is the attachment of acme/app; one attached in both spellings
+// answers with the letters asked for. sqlc names no argument in an ORDER BY, so ?1 and ?2 are the owner and the name.
 func (q *Queries) GetProjectRepoByOwnerAndName(ctx context.Context, arg GetProjectRepoByOwnerAndNameParams) (GetProjectRepoByOwnerAndNameRow, error) {
 	row := q.db.QueryRowContext(ctx, getProjectRepoByOwnerAndName, arg.Owner, arg.Name)
 	var i GetProjectRepoByOwnerAndNameRow
