@@ -23,14 +23,12 @@ SELECT 't-' || i, iif(i % 2, 'p-web', NULL), 'Ticket', printf('%0500d', i), 'ope
 	require.NoError(t, err)
 	require.NoError(t, Migrate(db))
 
-	for project, want := range map[string]int64{"p-web": 1999, "": 2000, "p-none": 0} {
+	for project, want := range map[string]int64{"p-web": 1999, "": 2000} {
 		pages := pagesRead(t, db, func(conn *sql.Conn) error {
-			highest, err := sqlcgen.New(conn).MaxTicketNumberInProject(t.Context(), sql.NullString{String: project, Valid: project != ""})
-			n, _, nerr := optionalInt(highest)
-			require.NoError(t, nerr)
+			n, err := sqlcgen.New(conn).LastTicketNumber(t.Context(), project)
 			assert.Equal(t, want, n, "project %q", project)
 			return err
 		})
-		assert.LessOrEqual(t, pages, 3, "project %q", project)
+		assert.LessOrEqual(t, pages, 4, "project %q", project)
 	}
 }

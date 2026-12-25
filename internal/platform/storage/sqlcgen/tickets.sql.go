@@ -449,6 +449,19 @@ func (q *Queries) LapseTicketClaims(ctx context.Context, claimedUntil sql.NullIn
 	return err
 }
 
+const lastTicketNumber = `-- name: LastTicketNumber :one
+SELECT CAST(COALESCE((SELECT last_ticket_number FROM projects WHERE projects.id = ?1),
+    (SELECT MAX(number) FROM tickets WHERE project_id IS NULL), 0) AS INTEGER) AS number
+`
+
+// The counter of the project, which outlives its tickets; a ticket of no project follows the highest of those.
+func (q *Queries) LastTicketNumber(ctx context.Context, projectID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, lastTicketNumber, projectID)
+	var number int64
+	err := row.Scan(&number)
+	return number, err
+}
+
 const linkTicketBranch = `-- name: LinkTicketBranch :exec
 INSERT INTO ticket_branch_links (ticket_id, branch_owner, branch_repo, branch_name, linked_at) VALUES (?, ?, ?, ?, ?)
 ON CONFLICT(ticket_id, branch_owner, branch_repo, branch_name) DO NOTHING
@@ -1746,17 +1759,6 @@ func (q *Queries) MakeRoomAtTicketPosition(ctx context.Context, arg MakeRoomAtTi
 		arg.ID,
 	)
 	return err
-}
-
-const maxTicketNumberInProject = `-- name: MaxTicketNumberInProject :one
-SELECT MAX(number) FROM tickets WHERE project_id IS ?
-`
-
-func (q *Queries) MaxTicketNumberInProject(ctx context.Context, projectID sql.NullString) (interface{}, error) {
-	row := q.db.QueryRowContext(ctx, maxTicketNumberInProject, projectID)
-	var max interface{}
-	err := row.Scan(&max)
-	return max, err
 }
 
 const maxTicketPositionInPair = `-- name: MaxTicketPositionInPair :one

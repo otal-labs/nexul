@@ -124,7 +124,7 @@ func (q *Queries) FillProjectRepoGitHubID(ctx context.Context, arg FillProjectRe
 }
 
 const getProject = `-- name: GetProject :one
-SELECT id, name, prefix, position, workspace_id, created_at, updated_at, icon, tests_location, setup_finished, setup_steps, setup_stack_id, setup_env_keys FROM projects WHERE id = ?
+SELECT id, name, prefix, position, workspace_id, created_at, updated_at, icon, tests_location, setup_finished, setup_steps, setup_stack_id, setup_env_keys, last_ticket_number FROM projects WHERE id = ?
 `
 
 func (q *Queries) GetProject(ctx context.Context, id string) (Project, error) {
@@ -144,6 +144,7 @@ func (q *Queries) GetProject(ctx context.Context, id string) (Project, error) {
 		&i.SetupSteps,
 		&i.SetupStackID,
 		&i.SetupEnvKeys,
+		&i.LastTicketNumber,
 	)
 	return i, err
 }
@@ -389,7 +390,7 @@ func (q *Queries) ListProjectRepos(ctx context.Context, projectID string) ([]Lis
 }
 
 const listProjectsByPrefix = `-- name: ListProjectsByPrefix :many
-SELECT id, name, prefix, position, workspace_id, created_at, updated_at, icon, tests_location, setup_finished, setup_steps, setup_stack_id, setup_env_keys FROM projects WHERE prefix = ? ORDER BY workspace_id, id
+SELECT id, name, prefix, position, workspace_id, created_at, updated_at, icon, tests_location, setup_finished, setup_steps, setup_stack_id, setup_env_keys, last_ticket_number FROM projects WHERE prefix = ? ORDER BY workspace_id, id
 `
 
 func (q *Queries) ListProjectsByPrefix(ctx context.Context, prefix string) ([]Project, error) {
@@ -415,6 +416,7 @@ func (q *Queries) ListProjectsByPrefix(ctx context.Context, prefix string) ([]Pr
 			&i.SetupSteps,
 			&i.SetupStackID,
 			&i.SetupEnvKeys,
+			&i.LastTicketNumber,
 		); err != nil {
 			return nil, err
 		}
@@ -430,7 +432,7 @@ func (q *Queries) ListProjectsByPrefix(ctx context.Context, prefix string) ([]Pr
 }
 
 const listProjectsByWorkspace = `-- name: ListProjectsByWorkspace :many
-SELECT id, name, prefix, position, workspace_id, created_at, updated_at, icon, tests_location, setup_finished, setup_steps, setup_stack_id, setup_env_keys FROM projects WHERE workspace_id = ? ORDER BY position, id
+SELECT id, name, prefix, position, workspace_id, created_at, updated_at, icon, tests_location, setup_finished, setup_steps, setup_stack_id, setup_env_keys, last_ticket_number FROM projects WHERE workspace_id = ? ORDER BY position, id
 `
 
 func (q *Queries) ListProjectsByWorkspace(ctx context.Context, workspaceID string) ([]Project, error) {
@@ -456,6 +458,7 @@ func (q *Queries) ListProjectsByWorkspace(ctx context.Context, workspaceID strin
 			&i.SetupSteps,
 			&i.SetupStackID,
 			&i.SetupEnvKeys,
+			&i.LastTicketNumber,
 		); err != nil {
 			return nil, err
 		}
@@ -472,8 +475,8 @@ func (q *Queries) ListProjectsByWorkspace(ctx context.Context, workspaceID strin
 
 const moveTicketProject = `-- name: MoveTicketProject :execrows
 UPDATE tickets SET revision = revision + 1, project_id = ?1,
-  number = CASE WHEN EXISTS (SELECT 1 FROM tickets o WHERE o.project_id = ?1 AND o.number = tickets.number AND o.id != tickets.id)
-    THEN (SELECT MAX(o.number) + 1 FROM tickets o WHERE o.project_id = ?1) ELSE tickets.number END
+  number = CASE WHEN tickets.project_id IS NOT ?1
+    THEN max(tickets.number, (SELECT p.last_ticket_number + 1 FROM projects p WHERE p.id = ?1)) ELSE tickets.number END
 WHERE tickets.id = ?2
 `
 
@@ -482,7 +485,7 @@ type MoveTicketProjectParams struct {
 	ID        string
 }
 
-// A number another ticket of the project holds would leave both without a key that opens them, so the next one is taken.
+// A number the project has reached may have named another ticket there, a deleted one included, so the next one is taken.
 func (q *Queries) MoveTicketProject(ctx context.Context, arg MoveTicketProjectParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, moveTicketProject, arg.ProjectID, arg.ID)
 	if err != nil {

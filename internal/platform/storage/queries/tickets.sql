@@ -95,8 +95,10 @@ UPDATE tickets SET position = position + sqlc.arg(by) WHERE id IN (SELECT value 
 -- name: MaxTicketPositionInPair :one
 SELECT MAX(position) FROM tickets WHERE status = ? AND category_id IS ?;
 
--- name: MaxTicketNumberInProject :one
-SELECT MAX(number) FROM tickets WHERE project_id IS ?;
+-- name: LastTicketNumber :one
+-- The counter of the project, which outlives its tickets; a ticket of no project follows the highest of those.
+SELECT CAST(COALESCE((SELECT last_ticket_number FROM projects WHERE projects.id = sqlc.arg(project_id)),
+    (SELECT MAX(number) FROM tickets WHERE project_id IS NULL), 0) AS INTEGER) AS number;
 
 -- name: DeleteTicket :execrows
 DELETE FROM tickets WHERE id = ?;
