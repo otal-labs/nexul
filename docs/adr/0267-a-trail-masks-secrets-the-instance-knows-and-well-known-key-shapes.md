@@ -55,8 +55,15 @@ masks two more kinds of secret, with `[masked secret]`. A token Nexul minted kee
   `sk-fix-login-redirect` stays. `undefined`, `null`, `none` and `changeme` are no values. Where a line could be
   either, the pattern masks: a false positive hides a line in a trail someone can rerun, a false negative leaks to
   everyone who can read the play.
+- **A config file's line, only when its value looks generated.** `password: value` in YAML, `password = value` in INI and
+  `DB_PASSWORD = "value"` in TOML or Python are how prose and code read too, so there the name alone marks nothing.
+  Such a line is masked when it is one setting and no more (a secret's name first, a comment at most after the value)
+  and the value is 12 characters or longer, has digits in two places or more, and mixes small letters, capitals or
+  symbols, or is 24 or longer as hex is. Masking any value of 8 characters there would have changed 1,060 more lines of
+  this repository; this changes none, in its files or in the text and diffs of its history, and in 2.9 GB of other
+  projects' code and docs it found about a hundred different lines, all but a handful of them keys or passwords.
 - **What is not caught.** A secret with no known shape that the server has not opened since it started, a short or
-  plain-word secret off an env line, an encoded form of one (base64, URL-encoded), and YAML `key: value`.
+  plain-word secret off an env line, and an encoded form of one (base64, URL-encoded).
 - **An oracle, bounded.** Anyone who can start a run or answer an agent can learn, for any string of 8 or more
   printable bytes, whether it equals in full a secret the server has opened since it started: type it, and see whether
   it comes back masked. A partial guess confirms nothing, so it works against a guessable password, not a random token,
