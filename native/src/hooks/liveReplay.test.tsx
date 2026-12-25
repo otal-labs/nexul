@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 
 import { api } from "@/api/client";
+import { useFetchAccessReview } from "@/hooks/AccessReviewHooks";
 import { useFetchMessages } from "@/hooks/ChatHooks";
 import { useFetchDeployLog } from "@/hooks/DeployHooks";
 import { useFetchTrail } from "@/hooks/TrailHooks";
@@ -59,8 +60,14 @@ afterEach(() => {
 
 const socketCount = (count: number) => waitFor(() => expect(FakeSocket.all).toHaveLength(count), { timeout: 3000 });
 const openSocket = () => act(async () => FakeSocket.all.at(-1)?.onopen?.({}));
-const frame = (topic: string, payload: unknown) =>
-  act(async () => FakeSocket.all.at(-1)?.onmessage?.({ data: JSON.stringify({ topic, type: "event", payload }) }));
+const arrive = (topic: string, payload: unknown) => FakeSocket.all.at(-1)?.onmessage?.({ data: JSON.stringify({ topic, type: "event", payload }) });
+// The frames that arrive together are followed once the tasks waiting behind them have run.
+const followed = (deliverFrames: () => void) =>
+  act(async () => {
+    deliverFrames();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+const frame = (topic: string, payload: unknown) => followed(() => arrive(topic, payload));
 const deliver = async () => {
   holding = false;
   await act(async () => onTheWay.splice(0).forEach((arrive) => arrive()));
@@ -141,6 +148,46 @@ describe("a frame that lands while its query is being read", () => {
 
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(gets).toEqual(["/api/deploys/d1/log?after=1"]);
+  });
+});
+
+describe("a burst of frames", () => {
+  const reviewReads = () => gets.filter((url) => url.startsWith("/api/auth/access-review")).length;
+  const admitted = (count: number) => () => {
+    for (let i = 0; i < count; i++) arrive("account.admitted", { account_id: `u${i}` });
+  };
+
+  test("reads each query it touches once, and once more for the frames that land during that read", async () => {
+    world["/api/auth/access-review"] = { items: [], total: 0, stale_days: 90, has_more: false, next_offset: 0 };
+    const { client, shown } = await mount(() => useFetchAccessReview(90));
+    await waitFor(() => expect(shown()).toBeTruthy());
+    gets = [];
+
+    await followed(admitted(20));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(reviewReads()).toBe(1);
+
+    holding = true;
+    for (let i = 0; i < 5; i++) await followed(admitted(4));
+    expect(reviewReads()).toBe(2);
+    await deliver();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(reviewReads()).toBe(3);
+  });
+
+  test("still follows the other frames when one can't be followed", async () => {
+    jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    world["/api/auth/access-review"] = { items: [], total: 0, stale_days: 90, has_more: false, next_offset: 0 };
+    const { shown } = await mount(() => useFetchAccessReview(90));
+    await waitFor(() => expect(shown()).toBeTruthy());
+    gets = [];
+
+    await followed(() => {
+      arrive("chat.message.created", { message: null });
+      arrive("account.admitted", { account_id: "u1" });
+    });
+
+    await waitFor(() => expect(reviewReads()).toBe(1));
   });
 });
 
