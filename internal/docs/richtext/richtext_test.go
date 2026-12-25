@@ -121,6 +121,34 @@ func TestMarkdownRoundTrip_KeepsSourceText(t *testing.T) {
 	}
 }
 
+// TestMarkdownRead_KeepsWhatItCannotShow reads what the editor has no block for: an HTML block and an image inside a line
+// were dropped, an address became a link to nowhere, and an escape in a label gained a backslash on every save.
+func TestMarkdownRead_KeepsWhatItCannotShow(t *testing.T) {
+	tests := []struct{ name, md, want string }{
+		{"html block", "<details>\n<summary>Log</summary>\n\nline\n\n</details>", "\\<details>  \n\\<summary>Log</summary>\n\nline\n\n\\</details>"},
+		{"html comment", "<!-- note -->\n\ntext", "text"},
+		{"image under a line", "The error:\n![shot](/api/attachments/a-1)\nand after", "The error:\n\n![shot](/api/attachments/a-1)\n\nand after"},
+		{"two images in a line", "![a](/api/attachments/a-1) ![b](/api/attachments/a-2)", "![a](/api/attachments/a-1)\n\n![b](/api/attachments/a-2)"},
+		{"image in a heading", "# ![logo](/api/attachments/a-1) Acme", "# Acme\n\n![logo](/api/attachments/a-1)"},
+		{"image in a list item", "- step\n  ![a](/api/attachments/a-1)", "- step\n\n  ![a](/api/attachments/a-1)"},
+		{"image in a table", "| a |\n| --- |\n| see ![b](/api/attachments/a-1) |", "| a |\n| --- |\n| see<br>![b](/api/attachments/a-1) |"},
+		{"badge", "[![build](https://example.com/b.svg)](https://example.com)", "[build](https://example.com)"},
+		{"email", "ask alice@example.com", "ask [alice@example.com](mailto:alice@example.com)"},
+		{"www", "see www.example.com/x", "see [www.example.com/x](http://www.example.com/x)"},
+		{"windows line ends", "```\r\na\r\nb\r\n```\r\n", "```\na\nb\n```"},
+		{"mention label", "[Fix my\\_file \\[1\\] **now**](/tickets/t-1)", "[Fix my\\_file \\[1\\] now](/tickets/t-1)"},
+		{"image name and title", "![my\\_file \\[1\\]](/api/attachments/a-1 \"say \\\"hi\\\"\")", "![my\\_file \\[1\\]](/api/attachments/a-1 \"say \\\"hi\\\"\")"},
+		{"address with spaces and brackets", "[a](<https://example.com/a b>) [c](<https://example.com/(d>)", "[a](<https://example.com/a b>) [c](<https://example.com/(d>)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := mustSave(t, tt.md)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.want, mustSave(t, got))
+		})
+	}
+}
+
 func TestIsStructured(t *testing.T) {
 	assert.True(t, IsStructured(`{"type":"doc","content":[{"type":"paragraph"}]}`))
 	assert.True(t, IsStructured(`[{"type":"paragraph"}]`))
