@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -28,7 +29,7 @@ func (m *memAppConfigStore) GetAppConfig(_ context.Context, connectorID string) 
 	return c, nil
 }
 
-func (m *memAppConfigStore) SetAppConfig(_ context.Context, c AppConfig) error {
+func (m *memAppConfigStore) SetAppConfig(_ context.Context, c AppConfig, _ ...eventbus.OutboxEvent) error {
 	m.rows[c.ConnectorID] = c
 	return nil
 }
@@ -200,7 +201,7 @@ func TestSetAppConfig_UnknownConnector_Rejected(t *testing.T) {
 	}
 }
 
-func (m *memAppConfigStore) SetPrivateKey(_ context.Context, connectorID, key string) error {
+func (m *memAppConfigStore) SetPrivateKey(_ context.Context, connectorID, key string, _ ...eventbus.OutboxEvent) error {
 	c, ok := m.rows[connectorID]
 	if !ok {
 		return apperrs.ErrNotFound

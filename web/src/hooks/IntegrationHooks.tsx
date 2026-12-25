@@ -62,7 +62,7 @@ export const useRetryIntegrationDeliveries = (id: string) =>
     done: "Failed deliveries queued again",
   });
 
-export const integrationFollower: LiveFollower = followEach(["integration.permissions_changed", "integration.deliveries_retried"], (_: unknown, { client }) =>
+export const integrationFollower: LiveFollower = followEach(["integration.changed", "integration.permissions_changed", "integration.deliveries_retried"], (_: unknown, { client }) =>
   client.invalidateQueries({ queryKey: [getIntegrationsKey] }),
 );
 

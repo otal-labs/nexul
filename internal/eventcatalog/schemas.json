@@ -3757,6 +3757,20 @@
       "members_only"
     ]
   },
+  "connector.changed": {
+    "type": "object",
+    "properties": {
+      "connector_id": {
+        "type": "string",
+        "description": "The connector, such as github or cloudflare."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A connector was connected or disconnected, or its app registration or private key was saved or removed. It never holds a credential.",
+    "required": [
+      "connector_id"
+    ]
+  },
   "deploy.build_completed": {
     "type": "object",
     "properties": {
@@ -7871,6 +7885,23 @@
       "author_id",
       "updated_at",
       "reset"
+    ]
+  },
+  "integration.changed": {
+    "type": "object",
+    "properties": {
+      "install_id": {
+        "type": "string"
+      },
+      "actor_id": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "An integration was added or removed, or an event was added to or taken from the ones it is sent.",
+    "required": [
+      "install_id",
+      "actor_id"
     ]
   },
   "integration.deliveries_retried": {

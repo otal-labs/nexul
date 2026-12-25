@@ -8,7 +8,7 @@
 PUT /api/auth/access-review/reminder access_review.reminder_changed
 PUT /api/auth/settings open
 PUT /api/calendar-feed calendar.feed_changed
-PUT /api/connectors/{id}/app-config open
+PUT /api/connectors/{id}/app-config connector.changed
 PUT /api/dns/trial-settings open
 PUT /api/docs/mirror doc.mirror.changed
 PUT /api/docs/{id} doc.updated

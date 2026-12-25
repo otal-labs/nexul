@@ -8,6 +8,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -41,7 +42,7 @@ func (r *ConnectorAppConfigRepo) GetAppConfig(ctx context.Context, connectorID s
 }
 
 // SetPrivateKey encrypts and stores connectorID's private key, or clears it when privateKey is empty.
-func (r *ConnectorAppConfigRepo) SetPrivateKey(ctx context.Context, connectorID, privateKey string) error {
+func (r *ConnectorAppConfigRepo) SetPrivateKey(ctx context.Context, connectorID, privateKey string, evts ...eventbus.OutboxEvent) error {
 	enc := ""
 	if privateKey != "" {
 		var err error
@@ -52,12 +53,15 @@ func (r *ConnectorAppConfigRepo) SetPrivateKey(ctx context.Context, connectorID,
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetConnectorAppPrivateKey(ctx, sqlcgen.SetConnectorAppPrivateKeyParams{PrivateKey: enc, ConnectorID: connectorID})
-		return affectedOne(n, err, "save private key %s", connectorID)
+		if err := affectedOne(n, err, "save private key %s", connectorID); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
 // SetAppConfig upserts connectorID's config, encrypting the secret before it reaches SQL, for setup or rotation.
-func (r *ConnectorAppConfigRepo) SetAppConfig(ctx context.Context, c connectors.AppConfig) error {
+func (r *ConnectorAppConfigRepo) SetAppConfig(ctx context.Context, c connectors.AppConfig, evts ...eventbus.OutboxEvent) error {
 	encSecret := ""
 	if c.ClientSecret != "" {
 		var err error
@@ -73,6 +77,6 @@ func (r *ConnectorAppConfigRepo) SetAppConfig(ctx context.Context, c connectors.
 		if err != nil {
 			return fmt.Errorf("save connector app config %s: %w", c.ConnectorID, err)
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }

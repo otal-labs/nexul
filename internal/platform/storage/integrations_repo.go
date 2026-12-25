@@ -22,7 +22,7 @@ type IntegrationInstallsRepo struct {
 	q  *sqlcgen.Queries
 }
 
-func (r *IntegrationInstallsRepo) Create(ctx context.Context, install *integrations.Install, tokens ...*integrations.IntegrationToken) error {
+func (r *IntegrationInstallsRepo) Create(ctx context.Context, install *integrations.Install, tokens []*integrations.IntegrationToken, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		scopes, err := json.Marshal(install.Scopes)
 		if err != nil {
@@ -50,7 +50,7 @@ func (r *IntegrationInstallsRepo) Create(ctx context.Context, install *integrati
 				return fmt.Errorf("insert token %s: %w", token.ID, classifyWriteErr(err))
 			}
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -118,12 +118,15 @@ func (r *IntegrationInstallsRepo) SetScopes(ctx context.Context, id string, scop
 	})
 }
 
-func (r *IntegrationInstallsRepo) Revoke(ctx context.Context, id string) error {
+func (r *IntegrationInstallsRepo) Revoke(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).RevokeIntegrationInstall(ctx, sqlcgen.RevokeIntegrationInstallParams{
 			RevokedAt: nullUnixNow(), ID: id,
 		})
-		return affectedOne(n, err, "revoke install %s", id)
+		if err := affectedOne(n, err, "revoke install %s", id); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

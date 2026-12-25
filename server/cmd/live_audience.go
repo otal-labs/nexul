@@ -21,6 +21,7 @@ import (
 	"github.com/otal-labs/nexul/internal/botwebhook"
 	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
+	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/crashintake"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/dns"
@@ -299,6 +300,8 @@ var liveRules = map[string]liveRule{
 	plays.TopicPipelineChanged:           pipelineFrame,
 	automations.TopicChanged:             automationFrame,
 	integrations.TopicPermissionsChanged: anywhere(permissions.IntegrationsRead),
+	integrations.TopicChanged:            anywhere(permissions.IntegrationsRead),
+	connectors.TopicChanged:              connectorFrame,
 	integrations.TopicDeliveriesRetried:  anywhere(permissions.IntegrationsRead),
 	automations.TopicEventSkipped:        skippedEventFrame,
 	deadletter.TopicChanged:              anywhere(permissions.InstanceRead),
@@ -701,6 +704,11 @@ func anywhere(action permissions.Action) liveRule {
 		return func(ctx context.Context) bool { return a.access.RequireAnywhere(ctx, action) == nil }
 	}
 }
+
+// connectorFrame reaches whoever the list of connectors shows this one to; each is an area of its own.
+var connectorFrame = perPerson(func(ctx context.Context, a liveAudience, p connectors.ChangedEvent) bool {
+	return p.ConnectorID != "" && a.access.RequireArea(ctx, permissions.ConnectorAreaKey(p.ConnectorID), permissions.ConnectorsRead) == nil
+})
 
 var ticketFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	Ticket projectPayload `json:"ticket"`

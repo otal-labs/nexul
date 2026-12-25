@@ -26,6 +26,7 @@ import { reviewFollower } from "@/hooks/ReviewHooks";
 import { chatFollower } from "@/hooks/ChatFollower";
 import { computerCommandFollower } from "@/hooks/ComputerCommandHooks";
 import { computerSetupFollower } from "@/hooks/ComputerSetupHooks";
+import { connectorFollower } from "@/hooks/ConnectorsHooks";
 import { deployFollower } from "@/hooks/DeployHooks";
 import { dnsFollower } from "@/hooks/DnsHooks";
 import { docFolderFollower } from "@/hooks/DocFolderHooks";
@@ -175,6 +176,7 @@ const followers: LiveFollower[] = [
   ciReportFollower,
   computerCommandFollower,
   computerSetupFollower,
+  connectorFollower,
   deployFollower,
   dnsFollower,
   docFolderFollower,

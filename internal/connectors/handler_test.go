@@ -16,6 +16,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/connectors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -33,7 +34,7 @@ func (m *memAppConfigStore) GetAppConfig(_ context.Context, connectorID string) 
 	return c, nil
 }
 
-func (m *memAppConfigStore) SetAppConfig(_ context.Context, c connectors.AppConfig) error {
+func (m *memAppConfigStore) SetAppConfig(_ context.Context, c connectors.AppConfig, _ ...eventbus.OutboxEvent) error {
 	m.rows[c.ConnectorID] = c
 	return nil
 }
@@ -84,12 +85,12 @@ func (m *memStore) GetCredentials(_ context.Context, connectorID string) (connec
 	return c, nil
 }
 
-func (m *memStore) SaveCredentials(_ context.Context, c connectors.Credentials) error {
+func (m *memStore) SaveCredentials(_ context.Context, c connectors.Credentials, _ ...eventbus.OutboxEvent) error {
 	m.rows[c.ConnectorID] = c
 	return nil
 }
 
-func (m *memStore) DeleteCredentials(_ context.Context, connectorID string) error {
+func (m *memStore) DeleteCredentials(_ context.Context, connectorID string, _ ...eventbus.OutboxEvent) error {
 	delete(m.rows, connectorID)
 	return nil
 }
@@ -721,7 +722,7 @@ func TestSaveManual_Unauthenticated_Rejected(t *testing.T) {
 	}
 }
 
-func (m *memAppConfigStore) SetPrivateKey(_ context.Context, connectorID, key string) error {
+func (m *memAppConfigStore) SetPrivateKey(_ context.Context, connectorID, key string, _ ...eventbus.OutboxEvent) error {
 	c, ok := m.rows[connectorID]
 	if !ok {
 		return apperrs.ErrNotFound

@@ -125,7 +125,7 @@ func (s *Service) Install(own identity.OwnDevice, createdBy, name string, tier T
 		Prefix:    raw[len(raw)-6:],
 		CreatedAt: now,
 	}
-	if err := s.cfg.Installs.Create(ctx, install, token); err != nil {
+	if err := s.cfg.Installs.Create(ctx, install, []*IntegrationToken{token}, changed(install.ID, createdBy)); err != nil {
 		return "", "", nil, fmt.Errorf("create install: %w", err)
 	}
 	return raw, secret, install, nil
@@ -247,7 +247,7 @@ func (s *Service) RevokeInstall(ctx context.Context, actorID, id string) error {
 	if err := s.require(ctx, actorID, permissions.IntegrationsDelete); err != nil {
 		return err
 	}
-	if err := s.cfg.Installs.Revoke(ctx, id); err != nil {
+	if err := s.cfg.Installs.Revoke(ctx, id, changed(id, actorID)); err != nil {
 		return fmt.Errorf("revoke install %s: %w", id, err)
 	}
 	if err := s.cfg.Tokens.RevokeByInstall(ctx, id); err != nil {
@@ -308,7 +308,7 @@ func (s *Service) Subscribe(own identity.OwnDevice, actorID, installID, topic st
 	if needs, ok := s.hears(install, topic); !ok {
 		return fmt.Errorf("%w: %s needs %s to hear %s; give it that permission first", apperrs.ErrInvalid, install.Name, needs, topic)
 	}
-	if err := s.cfg.Subs.Add(ctx, Subscription{InstallID: installID, Topic: topic, CreatedAt: s.cfg.Now().UTC()}); err != nil {
+	if err := s.cfg.Subs.Add(ctx, Subscription{InstallID: installID, Topic: topic, CreatedAt: s.cfg.Now().UTC()}, changed(installID, actorID)); err != nil {
 		return fmt.Errorf("subscribe %s: %w", topic, err)
 	}
 	return nil
@@ -336,7 +336,7 @@ func (s *Service) Unsubscribe(ctx context.Context, actorID, installID, topic str
 	if err := s.require(ctx, actorID, permissions.IntegrationsWrite); err != nil {
 		return err
 	}
-	if err := s.cfg.Subs.Remove(ctx, installID, topic); err != nil {
+	if err := s.cfg.Subs.Remove(ctx, installID, topic, changed(installID, actorID)); err != nil {
 		return fmt.Errorf("unsubscribe %s: %w", topic, err)
 	}
 	return nil

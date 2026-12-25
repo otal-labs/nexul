@@ -61,7 +61,8 @@ var permissionTopics = map[permissions.Action][]string{
 		"auto_play.deleted", "auto_play.limits_updated", "auto_play.updated",
 	},
 	permissions.AutomationsRead:  {"automation.changed", "automation.event_skipped", "automation.host_changed"},
-	permissions.IntegrationsRead: {"integration.deliveries_retried", "integration.permissions_changed"},
+	permissions.IntegrationsRead: {"integration.deliveries_retried", "integration.changed", "integration.permissions_changed"},
+	permissions.ConnectorsRead:   {"connector.changed"},
 	permissions.BotwebhookRead:   {"botwebhook.created", "botwebhook.deleted", "botwebhook.restored", "botwebhook.updated"},
 	"chat:read": {
 		"chat.bot_message.posted", "chat.conversation.created", "chat.conversation.deleted", "chat.conversation.members_changed",

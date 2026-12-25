@@ -72,6 +72,7 @@ export interface EventPayloads {
   "computer.tunnel_created": { "computer_id": string; "user_id": string; "tunnel_id": string; "hostname": string; "members_only": boolean; };
   "computer.tunnel_removed": { "computer_id": string; "user_id": string; "tunnel_id": string; "hostname": string; "members_only": boolean; };
   "computer.tunnel_status_changed": { "computer_id": string; "user_id": string; "tunnel": string; "harness_reachable": boolean; "harness_version"?: string; "members_only": boolean; };
+  "connector.changed": { "connector_id": string; };
   "deploy.build_completed": { "id": string; "status": string; "artifacts"?: string[]; "error"?: string; };
   "deploy.build_progress": { "id": string; "step": number; "total": number; "log"?: string; };
   "deploy.build_started": { "id": string; "total": number; "log"?: string; };
@@ -157,6 +158,7 @@ export interface EventPayloads {
   "instance.upgrade_changed": { "id": string; "from_version": string; "to_version": string; "status": "pending" | "started" | "completed" | "failed"; "error": string; "requested_by": string; "created_at": string; "updated_at": string; };
   "instance.upgrade_requested": { "id": string; "version": string; };
   "instance_template.updated": { "kind": "interview" | "mention_chip" | "play_instructions" | "ticket_body" | "agent_prompt" | "role"; "key": string; "author_id": string; "updated_at": string; "reset": boolean; "deleted"?: boolean; };
+  "integration.changed": { "install_id": string; "actor_id": string; };
   "integration.deliveries_retried": { "install_id": string; "actor_id": string; };
   "integration.permissions_changed": { "install_id": string; "scopes": string[]; "actor_id": string; };
   "interview_answer.cleared": { "workspace_id": string; "project_id": string; "round": number; "question": string; "author_id": string; "at": string; };
@@ -426,6 +428,7 @@ export const TOPICS: Topic[] = [
   "computer.tunnel_created",
   "computer.tunnel_removed",
   "computer.tunnel_status_changed",
+  "connector.changed",
   "deploy.build_completed",
   "deploy.build_progress",
   "deploy.build_started",
@@ -511,6 +514,7 @@ export const TOPICS: Topic[] = [
   "instance.upgrade_changed",
   "instance.upgrade_requested",
   "instance_template.updated",
+  "integration.changed",
   "integration.deliveries_retried",
   "integration.permissions_changed",
   "interview_answer.cleared",
@@ -778,6 +782,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "computer.tunnel_created": {"computer_id":"fixture-computer_id","user_id":"fixture-user_id","tunnel_id":"fixture-tunnel_id","hostname":"fixture-hostname","members_only":false},
   "computer.tunnel_removed": {"computer_id":"fixture-computer_id","user_id":"fixture-user_id","tunnel_id":"fixture-tunnel_id","hostname":"fixture-hostname","members_only":false},
   "computer.tunnel_status_changed": {"computer_id":"fixture-computer_id","user_id":"fixture-user_id","tunnel":"fixture-tunnel","harness_reachable":false,"harness_version":"fixture-harness_version","members_only":false},
+  "connector.changed": {"connector_id":"fixture-connector_id"},
   "deploy.build_completed": {"id":"fixture-id","status":"fixture-status","artifacts":["fixture-artifacts"],"error":"fixture-error"},
   "deploy.build_progress": {"id":"fixture-id","step":1,"total":1,"log":"fixture-log"},
   "deploy.build_started": {"id":"fixture-id","total":1,"log":"fixture-log"},
@@ -863,6 +868,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "instance.upgrade_changed": {"id":"fixture-id","from_version":"fixture-from_version","to_version":"fixture-to_version","status":"pending","error":"fixture-error","requested_by":"fixture-requested_by","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},
   "instance.upgrade_requested": {"id":"fixture-id","version":"fixture-version"},
   "instance_template.updated": {"kind":"interview","key":"fixture-key","author_id":"fixture-author_id","updated_at":"2026-01-01T00:00:00Z","reset":false,"deleted":false},
+  "integration.changed": {"install_id":"fixture-install_id","actor_id":"fixture-actor_id"},
   "integration.deliveries_retried": {"install_id":"fixture-install_id","actor_id":"fixture-actor_id"},
   "integration.permissions_changed": {"install_id":"fixture-install_id","scopes":["fixture-scopes"],"actor_id":"fixture-actor_id"},
   "interview_answer.cleared": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","round":1,"question":"fixture-question","author_id":"fixture-author_id","at":"2026-01-01T00:00:00Z"},

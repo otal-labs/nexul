@@ -7,9 +7,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/email"
+	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/issuesync"
 	"github.com/otal-labs/nexul/internal/platform/colors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -20,6 +23,9 @@ func TestSettingsEvents_EachWriteLeavesOneFrame(t *testing.T) {
 	parallel(t)
 	f := newPermFixture(t)
 	address, mentions, off := "alice@example.com", email.Level("mentions"), email.Level("off")
+
+	own := func(user string) identity.OwnDevice { return identitytest.OwnDevice(signedIn(user)) }
+	var install string
 
 	tests := []struct {
 		name, topic string
@@ -61,6 +67,31 @@ func TestSettingsEvents_EachWriteLeavesOneFrame(t *testing.T) {
 			_, err := f.svc.issueSyncSvc.Set(as(uOwner), pGeneral, issuesync.Change{Owner: "acme", Repo: "shop", Enabled: new(true)})
 			return err
 		}, map[string]any{"project_id": pGeneral}},
+		{"an integration is added", "integration.changed", func() error {
+			_, secret, made, err := f.svc.integrationsSvc.Install(own(uOwner), uOwner, "Status board", integrations.TrustCommunity, "https://hooks.example.com/in", []integrations.Scope{"tickets:read"})
+			require.NoError(t, err)
+			require.NotEmpty(t, secret)
+			install = made.ID
+			return nil
+		}, map[string]any{"actor_id": uOwner, "webhook_secret": nil}},
+		{"an integration is sent one more event", "integration.changed", func() error {
+			return f.svc.integrationsSvc.Subscribe(own(uOwner), uOwner, install, "ticket.created")
+		}, map[string]any{"actor_id": uOwner}},
+		{"an integration is sent one event less", "integration.changed", func() error {
+			return f.svc.integrationsSvc.Unsubscribe(as(uOwner), uOwner, install, "ticket.created")
+		}, map[string]any{"actor_id": uOwner}},
+		{"an integration is removed", "integration.changed", func() error {
+			return f.svc.integrationsSvc.RevokeInstall(as(uOwner), uOwner, install)
+		}, map[string]any{"actor_id": uOwner}},
+		{"a connector is disconnected", "connector.changed", func() error {
+			require.NoError(t, f.store.Connectors.SaveCredentials(t.Context(), connectors.Credentials{ConnectorID: "livekit", ManualFields: map[string]string{"url": "wss://livekit.example.com"}}))
+			return f.svc.connectorsSvc.Disconnect(signedIn(uOwner), "livekit")
+		}, map[string]any{"connector_id": "livekit"}},
+		{"a connector's private key is removed", "connector.changed", func() error {
+			require.NoError(t, f.store.ConnectorAppConfig.SetAppConfig(t.Context(), connectors.AppConfig{ConnectorID: "github", ClientID: "Iv1.test", ClientSecret: "client-secret", AppSlug: "acme-app"}))
+			_, err := f.svc.connectorsSvc.RemovePrivateKey(signedIn(uOwner), uOwner, "github")
+			return err
+		}, map[string]any{"connector_id": "github"}},
 		{"play traces are switched", "instance.play_traces_changed", func() error {
 			_, err := f.svc.traceSvc.SetEnabled(as(uSteward), false)
 			return err

@@ -78,12 +78,12 @@ func (f *fakeAppConfigStore) GetAppConfig(_ context.Context, connectorID string)
 	return cfg, nil
 }
 
-func (f *fakeAppConfigStore) SetAppConfig(_ context.Context, c connectors.AppConfig) error {
+func (f *fakeAppConfigStore) SetAppConfig(_ context.Context, c connectors.AppConfig, _ ...eventbus.OutboxEvent) error {
 	f.cfgs[c.ConnectorID] = c
 	return nil
 }
 
-func (f *fakeAppConfigStore) SetPrivateKey(_ context.Context, connectorID, key string) error {
+func (f *fakeAppConfigStore) SetPrivateKey(_ context.Context, connectorID, key string, _ ...eventbus.OutboxEvent) error {
 	c := f.cfgs[connectorID]
 	c.PrivateKey = key
 	f.cfgs[connectorID] = c

@@ -21,10 +21,12 @@ import (
 	"github.com/otal-labs/nexul/internal/attachments"
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/chat"
+	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/eventcatalog"
+	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/issuesync"
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -112,6 +114,9 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 		{tickets.TopicCreated, tickets.CreatedEvent{Ticket: *f.ticket}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{chat.TopicMessageCreated, chat.MessageCreatedEvent{Message: chat.Message{ConversationID: f.dm.ID, Body: "hi"}}, map[string]bool{uWriter: true, uPlain: false, uOutsider: false}},
 		{chat.TopicMessageCreated, chat.MessageCreatedEvent{Message: chat.Message{ConversationID: quoted.ID, Body: "hi"}}, map[string]bool{uWriter: true, uOwner: true, uReader: false}},
+		{integrations.TopicChanged, integrations.ChangedEvent{InstallID: "i-1"}, map[string]bool{uOwner: true, uPlain: false, uOutsider: false}},
+		{connectors.TopicChanged, connectors.ChangedEvent{ConnectorID: "github"}, map[string]bool{uOwner: true, uPlain: false, uOutsider: false}},
+		{connectors.TopicChanged, connectors.ChangedEvent{}, map[string]bool{uOwner: false}},
 		{docs.TopicMirrorChanged, docs.MirrorChangedEvent{ProjectID: pGeneral}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{tickets.TopicLabelColorsChanged, tickets.LabelColorsChangedEvent{ProjectID: pGeneral, Label: "infra"}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{tickets.TopicCIReportsChanged, tickets.CIReportsChangedEvent{ProjectID: pGeneral, Enabled: true}, map[string]bool{uOwner: true, uReader: false, uPlain: false, uOutsider: false}},

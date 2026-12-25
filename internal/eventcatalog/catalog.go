@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/codereview"
+	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/crashintake"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/dns"
@@ -117,6 +118,7 @@ func declared() []eventbus.Topic {
 		automations.Topics(),
 		newservice.Topics(),
 		integrations.Topics(),
+		connectors.Topics(),
 		deadletter.Topics(),
 		traces.Topics(),
 	} {

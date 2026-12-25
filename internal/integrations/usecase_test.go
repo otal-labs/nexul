@@ -48,7 +48,7 @@ func newFakeData() *fakeData {
 
 type fakeInstallStore struct{ d *fakeData }
 
-func (f *fakeInstallStore) Create(ctx context.Context, install *Install, tokens ...*IntegrationToken) error {
+func (f *fakeInstallStore) Create(ctx context.Context, install *Install, tokens []*IntegrationToken, _ ...eventbus.OutboxEvent) error {
 	f.d.mu.Lock()
 	defer f.d.mu.Unlock()
 	f.d.installs[install.ID] = install
@@ -96,7 +96,7 @@ func (f *fakeInstallStore) SetScopes(_ context.Context, id string, scopes []Scop
 	return nil
 }
 
-func (f *fakeInstallStore) Revoke(ctx context.Context, id string) error {
+func (f *fakeInstallStore) Revoke(ctx context.Context, id string, _ ...eventbus.OutboxEvent) error {
 	f.d.mu.Lock()
 	defer f.d.mu.Unlock()
 	install, ok := f.d.installs[id]
@@ -153,7 +153,7 @@ func (f *fakeTokenStore) TouchLastUsed(ctx context.Context, id string) error {
 
 type fakeSubStore struct{ d *fakeData }
 
-func (f *fakeSubStore) Add(ctx context.Context, sub Subscription) error {
+func (f *fakeSubStore) Add(ctx context.Context, sub Subscription, _ ...eventbus.OutboxEvent) error {
 	f.d.mu.Lock()
 	defer f.d.mu.Unlock()
 	key := sub.InstallID + "|" + sub.Topic
@@ -164,7 +164,7 @@ func (f *fakeSubStore) Add(ctx context.Context, sub Subscription) error {
 	return nil
 }
 
-func (f *fakeSubStore) Remove(ctx context.Context, installID, topic string) error {
+func (f *fakeSubStore) Remove(ctx context.Context, installID, topic string, _ ...eventbus.OutboxEvent) error {
 	f.d.mu.Lock()
 	defer f.d.mu.Unlock()
 	key := installID + "|" + topic

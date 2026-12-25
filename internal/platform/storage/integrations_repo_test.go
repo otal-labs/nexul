@@ -31,7 +31,7 @@ func TestIntegrationInstallsRepo(t *testing.T) {
 		CreatedBy:     "owner-1",
 		CreatedAt:     now,
 	}
-	require.NoError(t, repo.Create(ctx, install))
+	require.NoError(t, repo.Create(ctx, install, nil))
 
 	t.Run("get by id", func(t *testing.T) {
 		got, err := repo.GetByID(ctx, "i1")
@@ -81,9 +81,7 @@ func TestIntegrationTokensRepo(t *testing.T) {
 	require.NoError(t, installRepo.Create(ctx, &integrations.Install{
 		ID: "i1", Name: "x", TrustTier: integrations.TrustVerified, WebhookSecret: "s",
 		Scopes: []integrations.Scope{integrations.ScopeDocsRead}, CreatedBy: "u", CreatedAt: now,
-	}, &integrations.IntegrationToken{
-		ID: "t1", InstallID: "i1", TokenHash: "hash1", Prefix: "abc123", CreatedAt: now,
-	}))
+	}, []*integrations.IntegrationToken{{ID: "t1", InstallID: "i1", TokenHash: "hash1", Prefix: "abc123", CreatedAt: now}}))
 
 	t.Run("get by hash", func(t *testing.T) {
 		got, err := tokenRepo.GetByHash(ctx, "hash1")
@@ -120,7 +118,7 @@ func TestIntegrationSubscriptionsRepo(t *testing.T) {
 	require.NoError(t, installRepo.Create(ctx, &integrations.Install{
 		ID: "i1", Name: "x", TrustTier: integrations.TrustVerified, WebhookSecret: "s",
 		Scopes: []integrations.Scope{integrations.ScopeEventsRead}, CreatedBy: "u", CreatedAt: now,
-	}))
+	}, nil))
 
 	require.NoError(t, subRepo.Add(ctx, integrations.Subscription{InstallID: "i1", Topic: "ticket.created", CreatedAt: now}))
 
@@ -164,7 +162,7 @@ func TestIntegrationInstallsRepo_List_SaysWhatEachHearsAndItsNewestDelivery(t *t
 	require.NoError(t, err)
 	for i, by := range map[string]string{"i1": "u", "i2": "u-gone"} {
 		require.NoError(t, store.IntegrationInstalls.Create(ctx, &integrations.Install{ID: i, Name: i, TrustTier: integrations.TrustCommunity, CreatedBy: by, CreatedAt: now,
-			Scopes: []integrations.Scope{integrations.ScopeEventsRead}}))
+			Scopes: []integrations.Scope{integrations.ScopeEventsRead}}, nil))
 	}
 	for _, topic := range []string{"ticket.created", "doc.created"} {
 		require.NoError(t, store.IntegrationSubs.Add(ctx, integrations.Subscription{InstallID: "i1", Topic: topic, CreatedAt: now}))
@@ -197,7 +195,7 @@ func TestIntegrationDeliveriesRepo_RetryDead(t *testing.T) {
 	now := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
 	for _, i := range []string{"i1", "i2"} {
 		require.NoError(t, store.IntegrationInstalls.Create(ctx, &integrations.Install{ID: i, Name: i, TrustTier: integrations.TrustCommunity, CreatedBy: "u", CreatedAt: now,
-			Scopes: []integrations.Scope{integrations.ScopeEventsRead}}))
+			Scopes: []integrations.Scope{integrations.ScopeEventsRead}}, nil))
 	}
 	for id, d := range map[string][2]string{
 		"failed": {"i1", "webhook returned 500"}, "address": {"i1", "refused: the address is on a private network"}, "unread": {"i1", "not sent: the person may not read it"},
@@ -258,7 +256,7 @@ func TestIntegrationDeliveriesRepo(t *testing.T) {
 	require.NoError(t, installRepo.Create(ctx, &integrations.Install{
 		ID: "i1", Name: "x", TrustTier: integrations.TrustVerified, WebhookSecret: "s",
 		Scopes: []integrations.Scope{integrations.ScopeEventsRead}, CreatedBy: "u", CreatedAt: now,
-	}))
+	}, nil))
 
 	delivery := &integrations.Delivery{
 		ID: "d1", InstallID: "i1", Topic: "ticket.created", EventID: "evt-1",

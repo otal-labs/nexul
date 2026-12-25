@@ -14,6 +14,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/connectors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
 // memAppConfigStore is a minimal in-memory connectors.AppConfigStore, same
@@ -35,7 +36,7 @@ func (m *memAppConfigStore) GetAppConfig(_ context.Context, connectorID string) 
 	return c, nil
 }
 
-func (m *memAppConfigStore) SetAppConfig(_ context.Context, c connectors.AppConfig) error {
+func (m *memAppConfigStore) SetAppConfig(_ context.Context, c connectors.AppConfig, _ ...eventbus.OutboxEvent) error {
 	m.rows[c.ConnectorID] = c
 	return nil
 }
@@ -200,4 +201,6 @@ func TestOAuthClient_Refresh_UsesCurrentAppConfig(t *testing.T) {
 	assert.Equal(t, "rotated-secret", gotSecret, "second call must use the rotated secret, not a cached one")
 }
 
-func (m *memAppConfigStore) SetPrivateKey(context.Context, string, string) error { return nil }
+func (m *memAppConfigStore) SetPrivateKey(context.Context, string, string, ...eventbus.OutboxEvent) error {
+	return nil
+}
