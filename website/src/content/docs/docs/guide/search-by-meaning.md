@@ -5,7 +5,7 @@ sidebar:
   order: 11
 ---
 
-Search finds the words you type. With **search by meaning** on, it also finds tickets and docs that say the same in other words: "sign in without a password" finds a ticket about passkeys. It is off until the instance Owner sets an address.
+Search finds the words you type, up to the first 32 different ones. With **search by meaning** on, it also finds tickets and docs that say the same in other words: "sign in without a password" finds a ticket about passkeys. It is off until the instance Owner sets an address.
 
 ## What is sent, when and where
 

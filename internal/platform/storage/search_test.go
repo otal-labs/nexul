@@ -29,12 +29,25 @@ func TestFtsQuery(t *testing.T) {
 		{"quotes treated as separators", `say "hi"`, `"say"* AND "hi"*`},
 		{"empty string", "", `""`},
 		{"only punctuation", "?!?!", `""`},
+		{"a repeated word is asked for once", "Retry the retry", `"Retry"* AND "the"*`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.want, ftsQuery(tt.in))
 		})
 	}
+}
+
+// The index walks every item once per word, so 400 pasted words took a quarter of a minute of a database connection.
+func TestFtsQuery_APastedPage_AsksForItsFirstDistinctWords(t *testing.T) {
+	t.Parallel()
+	page := make([]string, 5000)
+	for i := range page {
+		page[i] = fmt.Sprintf("frame%d", i%2500)
+	}
+	words := strings.Split(ftsQuery(strings.Join(page, " ")), " AND ")
+	assert.Len(t, words, maxSearchWords)
+	assert.Equal(t, `"frame0"*`, words[0])
 }
 
 func TestSearchDocs_MatchesWhatTheDocHolds(t *testing.T) {
