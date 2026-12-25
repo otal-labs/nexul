@@ -294,6 +294,51 @@ func TestInstall_Rerun_OnAnotherPort_TakesTheBundledHostsAlong(t *testing.T) {
 	assert.Len(t, th.instance.calls("/api/runners/enroll"), 1)
 }
 
+// A backup restored onto a new machine does not hold the hosts this machine's install enrolled. Once the old ones are
+// removed in Nexul, the server writes new codes at its start, and the install run again uses them.
+func TestInstall_Rerun_EnrollsABundledHostTheInstanceDoesNotHave(t *testing.T) {
+	th := newTestHost(t)
+	dir := th.serverInstall(t)
+	require.NoError(t, th.Install(t.Context(), Options{Yes: true, RunnerOnePasswordToken: "ops_runner"}))
+	th.bootedServer(t, dir)
+	before := len(th.exec.callsTo("systemctl restart nexul-runner-instance.service"))
+
+	require.NoError(t, th.Install(t.Context(), Options{Yes: true}))
+
+	enrolled := th.instance.calls("/api/runners/enroll")
+	require.Len(t, enrolled, 2)
+	assert.Equal(t, dir, enrolled[1].body["stack_root"])
+	assert.Len(t, th.instance.calls("/api/automation-hosts/enroll"), 2)
+	assert.Len(t, th.exec.callsTo("systemctl restart nexul-runner-instance.service"), before+1)
+	env, err := readEnvFile(filepath.Join(th.Paths.UnitRoot, "runner-instance", "env"))
+	require.NoError(t, err)
+	assert.Equal(t, "ops_runner", env[opTokenEnv], "its settings stay")
+	assert.Contains(t, th.out.String(), "nexul-runner-instance, enrolled again")
+}
+
+func TestInstall_RefusesARunnerNamedInstanceThatServesAnotherMachine(t *testing.T) {
+	th := newTestHost(t)
+	withVersion(t, "v0.2.1")
+	dir := filepath.Join(th.root, "data", "nexul")
+	u := th.newUnit(kindRunner, "instance", "v1.0.0")
+	u.Env = hostEnv(HostOptions{Kind: kindRunner, Name: "instance", StackRoot: "/srv/acme"}, "https://nexul.example.com", credentialPath(u.Dir), "ctl")
+	require.NoError(t, th.saveUnit(u))
+	_, err := writeCredential(u.Dir, "cred-of-the-other-instance")
+	require.NoError(t, err)
+	th.bootedServer(t, dir)
+
+	err = th.Install(t.Context(), Options{Dir: dir, Port: th.webPort(t), Yes: true})
+
+	require.ErrorContains(t, err, "nexul uninstall runner instance")
+	require.ErrorContains(t, err, "https://nexul.example.com")
+	assert.NoFileExists(t, filepath.Join(dir, "data", "nexul.db"))
+	env, err := readEnvFile(filepath.Join(u.Dir, "env"))
+	require.NoError(t, err)
+	assert.Equal(t, "https://nexul.example.com", env["NEXUL_SERVER_URL"])
+	assert.Equal(t, "cred-of-the-other-instance", readCode(credentialPath(u.Dir)))
+	assert.Empty(t, th.exec.callsTo("systemctl"), "nothing on the machine was touched")
+}
+
 func TestInstall_KeptDirectory_ReusesItsSecretsAndPorts(t *testing.T) {
 	th := newTestHost(t)
 	dir := th.serverInstall(t)
@@ -301,6 +346,7 @@ func TestInstall_KeptDirectory_ReusesItsSecretsAndPorts(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, th.Uninstall(t.Context(), false, true))
 	assert.NoFileExists(t, th.Paths.Config)
+	th.bootedServer(t, dir)
 
 	th.PortFree = func(int) bool { return false }
 	require.NoError(t, th.Install(t.Context(), Options{Dir: dir, Yes: true}))
