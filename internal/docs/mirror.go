@@ -147,7 +147,12 @@ func (s *Service) SaveMirror(own identity.OwnDevice, projectID, repository, dir 
 		return nil, fmt.Errorf("%w: repository must be one attached to this project", apperrs.ErrInvalid)
 	}
 	if enabled {
-		if err := s.pusher.Check(ctx, repository); err != nil {
+		err := s.pusher.Check(ctx, repository)
+		// A host that is down, or an App not connected, is no missing permission.
+		if permissions.Unread(err) || errors.Is(err, apperrs.ErrInvalid) {
+			return nil, fmt.Errorf("check that Nexul can push to %s: %w", repository, err)
+		}
+		if err != nil {
 			return nil, fmt.Errorf("%w: Nexul can't push to %s: give the App Contents: Read and write, then approve it on the installation", apperrs.ErrInvalid, repository)
 		}
 	}

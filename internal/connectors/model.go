@@ -10,8 +10,9 @@ import (
 
 // OAuthClient is the provider OAuth consent flow for one connector, redefined so this never imports internal/dns.
 type OAuthClient interface {
-	// Configured reports whether the OAuth app is registered.
-	Configured() bool
+	// Configured reports whether the OAuth app is registered; a registration that can't be read is an error, or it would be
+	// set up again over the one there.
+	Configured(ctx context.Context) (bool, error)
 	// AuthorizeURL builds the provider consent URL for a CSRF state token.
 	AuthorizeURL(state string) string
 	// Exchange trades an authorization code for tokens.

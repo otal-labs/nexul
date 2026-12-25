@@ -1,13 +1,16 @@
 package voice
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -15,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/otal-labs/nexul/internal/livekit"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
 // twirpStub is a minimal stub RoomService server for ListRooms/
@@ -153,4 +157,18 @@ func TestRunReconciliation_ReadsTheConnectorAtStartAndOnlyWhileAnyoneIsInACall(t
 		assert.Equal(t, int32(4), after(pollInterval), "the interval already started ends in one more pass")
 		assert.Equal(t, int32(4), after(time.Hour), "an empty call reads nothing again")
 	})
+}
+
+func TestReconcileOnce_CredentialsThatCannotBeRead_AreLoggedAndNoneIsQuiet(t *testing.T) {
+	for _, tc := range []struct {
+		err   error
+		lines int
+	}{{errors.New("database is locked"), 1}, {fmt.Errorf("%w: livekit manual credentials not configured", apperrs.ErrNotFound), 0}} {
+		var logs bytes.Buffer
+		s := NewService(Config{Conversations: &fakeConversations{}, Credentials: &fakeCredentials{err: tc.err}, Users: &fakeUserNames{}, Bus: &fakePublisher{}})
+		s.reconcileOnce(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)))
+		if got := strings.Count(logs.String(), "level=WARN"); got != tc.lines {
+			t.Errorf("%v: %d warnings, want %d: %s", tc.err, got, tc.lines, logs.String())
+		}
+	}
 }
