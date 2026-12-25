@@ -89,8 +89,11 @@ func SearchText(body string) string {
 
 const attachmentPathPrefix = "/api/attachments/"
 
-// RewriteAttachmentRefs points every /api/attachments/<id> src/href in a structured body at its mapped id,
-// so a cloned body keeps referring to its own copied attachments rather than the source's; a legacy or
+// drawingTitle begins a drawing's title, which goes on with its scene file's address (web/src/components/doc/drawing/drawing.ts).
+const drawingTitle = "drawing:"
+
+// RewriteAttachmentRefs points every /api/attachments/<id> src/href in a structured body, and a drawing's scene file, at
+// its mapped id, so a cloned body keeps referring to its own copied attachments rather than the source's; a legacy or
 // unstructured body passes through unchanged.
 func RewriteAttachmentRefs(body string, idMap map[string]string) (string, error) {
 	if len(idMap) == 0 {
@@ -115,13 +118,11 @@ func rewriteAttachmentNodes(nodes []Node, idMap map[string]string) {
 }
 
 func rewriteAttachmentAttrs(attrs map[string]any, idMap map[string]string) {
-	for _, key := range [...]string{"src", "href"} {
-		v, ok := attrs[key].(string)
-		if !ok || !strings.HasPrefix(v, attachmentPathPrefix) {
-			continue
-		}
-		if newID, ok := idMap[strings.TrimPrefix(v, attachmentPathPrefix)]; ok {
-			attrs[key] = attachmentPathPrefix + newID
+	for key, prefix := range map[string]string{"src": attachmentPathPrefix, "href": attachmentPathPrefix, "title": drawingTitle + attachmentPathPrefix} {
+		v, _ := attrs[key].(string)
+		id, ok := strings.CutPrefix(v, prefix)
+		if newID, mapped := idMap[id]; ok && mapped {
+			attrs[key] = prefix + newID
 		}
 	}
 }
