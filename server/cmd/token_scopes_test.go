@@ -249,7 +249,7 @@ func TestScopedTokens_HandOutNothingTheyLack(t *testing.T) {
 	}
 	member := "/api/workspaces/" + wsDefault + "/members/" + uLite
 	area := `{"resource_type":"instance_area","resource_ids":["instance"],"user_ids":["` + uReader + `"],"actions":["instance:read"],"state":"deny"}`
-	version, host := `{"code":"export {}"}`, `{"host_id":"host-1"}`
+	version, host, settings := `{"code":"export {}"}`, `{"host_id":"host-1"}`, `{"config_values":{"channel":"ops"}}`
 	page, hide := "/api/workspaces/"+wsDefault+"/access", `{"channels":[{"channel_id":"`+c.f.channel.ID+`","hidden_role_ids":["role-reader"]}]}`
 	rules := "/api/permissions?resource_type=channel&resource_id=" + secret.ID
 	deny := `{"resource_type":"channel","resource_ids":["` + secret.ID + `"],"user_ids":["` + uReader + `"],"actions":["channels:read"],"state":"deny"}`
@@ -275,6 +275,10 @@ func TestScopedTokens_HandOutNothingTheyLack(t *testing.T) {
 		{"an older token, code for a shipped default", []string{"automations:write", identity.ScopesAsBefore}, "POST", "/api/automations/shipped-1/versions", version, http.StatusCreated},
 		{"an older token, a shipped default's token", []string{"automations:write", "tickets:read", "tickets:write", identity.ScopesAsBefore}, "POST", "/api/automations/shipped-1/token", "", http.StatusCreated},
 		{"an older token, the token of one holding more", []string{"automations:write", identity.ScopesAsBefore}, "POST", "/api/automations/shipped-1/token", "", http.StatusForbidden},
+		{"the settings of an automation holding more", []string{"automations:write"}, "PATCH", "/api/automations/" + sibling.ID + "/config", settings, http.StatusForbidden},
+		{"of one holding no more", []string{"automations:write", "tickets:read"}, "PATCH", "/api/automations/" + peer.ID + "/config", settings, http.StatusOK},
+		{"an older token, of one made since", []string{"automations:write", identity.ScopesAsBefore}, "PATCH", "/api/automations/" + sibling.ID + "/config", settings, http.StatusForbidden},
+		{"an older token, of a shipped default holding more", []string{"automations:write", identity.ScopesAsBefore}, "PATCH", "/api/automations/shipped-1/config", settings, http.StatusOK},
 		{"hiding a channel on the access page", []string{"projects:access"}, "PUT", page, hide, http.StatusForbidden},
 		{"an older token hides one as it could", []string{"workspaces:write", identity.ScopesAsBefore}, "PUT", page, hide, http.StatusNoContent},
 		{"the rules of a private channel its person is not in", []string{"channels:write", "permissions:read"}, "GET", rules, "", http.StatusNotFound},
