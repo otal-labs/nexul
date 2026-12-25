@@ -258,17 +258,33 @@ func cleanSubmission(sub IntakeSubmission) (IntakeSubmission, error) {
 			return sub, fmt.Errorf("%w: the email is not an address", apperrs.ErrInvalid)
 		}
 	}
-	if sub.PageURL, err = intakeLine(sub.PageURL, "page address", MaxIntakePageURL, false); err != nil {
+	if sub.PageURL, err = intakePage(sub.PageURL); err != nil {
 		return sub, err
 	}
 	if sub.PageURL != "" {
-		u, err := url.Parse(sub.PageURL)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return sub, fmt.Errorf("%w: the page address is not a web address", apperrs.ErrInvalid)
-		}
-		sub.Description = strings.TrimSpace(sub.Description + "\n\nSent from <" + u.String() + ">")
+		sub.Description = strings.TrimSpace(sub.Description + "\n\nSent from <" + sub.PageURL + ">")
 	}
 	return sub, checkIntakeFiles(sub.Files)
+}
+
+// intakePage is the web address of the page a report was sent from, "" for none.
+func intakePage(raw string) (string, error) {
+	if utf8.RuneCountInString(raw) > MaxIntakePageURL {
+		// The reader never typed it and cannot shorten it, and what follows the path is what makes one this long.
+		raw = raw[:strings.IndexAny(raw+"?", "?#")]
+	}
+	if u, err := url.Parse(raw); err == nil && utf8.RuneCountInString(raw) > MaxIntakePageURL {
+		raw = (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
+	}
+	line, err := intakeLine(raw, "page address", MaxIntakePageURL, false)
+	if err != nil || line == "" {
+		return "", err
+	}
+	u, err := url.Parse(line)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", fmt.Errorf("%w: the page address is not a web address", apperrs.ErrInvalid)
+	}
+	return u.String(), nil
 }
 
 // checkIntakeFiles admits images a browser shows and never runs, by their bytes rather than the name or type sent.

@@ -41,8 +41,14 @@ textarea{min-height:100px;resize:vertical}
   const form = root.querySelector("form");
   const msg = root.querySelector(".msg");
   root.querySelector("h2").textContent = __TITLE__;
-  root.querySelector(".open").addEventListener("click", () => dialog.showModal());
+  let sending = false;
+  root.querySelector(".open").addEventListener("click", () => {
+    if (!sending) msg.textContent = "";
+    dialog.showModal();
+  });
   root.querySelector(".cancel").addEventListener("click", () => dialog.close());
+  // The site sees these keys as pressed on this element, not in a field, so its one-key shortcuts would run while the reader types.
+  for (const type of ["keydown", "keypress", "keyup"]) host.addEventListener(type, (event) => event.stopPropagation());
 
   // One frame of the tab the reader picks in the browser's prompt, as a JPEG small enough for the form's 2 MB cap.
   const screenshot = async () => {
@@ -65,6 +71,8 @@ textarea{min-height:100px;resize:vertical}
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (sending) return;
+    sending = true;
     const fields = new FormData(form);
     const data = new FormData();
     for (const name of ["title", "description", "email"]) data.set(name, fields.get(name));
@@ -87,6 +95,8 @@ textarea{min-height:100px;resize:vertical}
       if (res.ok) form.reset();
     } catch {
       msg.textContent = "The report could not be sent; try again.";
+    } finally {
+      sending = false;
     }
   });
   document.body.appendChild(host);
