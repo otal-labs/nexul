@@ -39,7 +39,7 @@ The phone stays signed in for 90 days after you last used it. It shows under **D
 
 Your [lanes](/docs/guide/docs-tickets-and-board/#needs-you) are on top: **Needs you**, **Working**, **In review** and **To merge**, each with its count. Each row says why the ticket is there and opens it. A play waiting on your answer opens its run, and the pull request icon opens the pull request.
 
-Your notifications are below them. **Mark all read** clears them. Swipe one to the left to mark just that one read without opening it, or swipe a read one to put it back as unread. A screen reader gets the same as **Mark read** and **Mark unread** actions on the row.
+Your notifications are below them. **Mark all read** clears them. Swipe one to the left to mark just that one read without opening it, or swipe a read one to put it back as unread. A screen reader gets the same as **Mark read** and **Mark unread** actions on the row. Tapping a push notification from another workspace switches the app to that workspace and opens it there.
 
 Some notices open the thing to decide:
 

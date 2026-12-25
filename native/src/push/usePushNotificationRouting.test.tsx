@@ -12,7 +12,7 @@ import { answerFromAction } from "@/push/questionPush";
 import { usePushNotificationRouting } from "@/push/usePushNotificationRouting";
 
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }), useNavigationContainerRef: () => ({ getRootState: () => undefined }) }));
 
 let responseListener: ((response: unknown) => void) | undefined;
 jest.mock("expo-notifications", () => ({

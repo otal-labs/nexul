@@ -10,7 +10,8 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 export const getWorkspacesKey = "getWorkspaces";
 
-const workspacesQuery = defineQuery({
+// Shared with push routing, which asks whether the viewer is still in a tapped notice's workspace outside any screen.
+export const workspacesQuery = defineQuery({
   key: getWorkspacesKey,
   fetch: () => api.get<Workspace[]>("/api/workspaces"),
   refreshes: { "workspace.updated": "all", "workspace.archived": "all", "workspace.restored": "all" },
