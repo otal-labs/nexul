@@ -1,8 +1,8 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { onlineManager, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, type Location, type NavigateFunction } from "react-router";
 import { toast } from "sonner";
 
-import { type Conversation, dropUnsent, type PostMessageInput, type UnreadCounts, upsertMessage } from "@nexul/client-core/chat";
+import { type Conversation, dropUnsent, handBack, type PostMessageInput, type UnreadCounts, upsertMessage } from "@nexul/client-core/chat";
 import { linksNewTicket, renameMessageTicket } from "@nexul/client-core/messageTicket";
 import { requires } from "@nexul/client-core/requires";
 import { pauseReads } from "@nexul/client-core/pausedReads";
@@ -11,6 +11,7 @@ import { api, errorMessage } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
 import { getMeKey } from "@/hooks/AuthHooks";
 import { useAgentStreamStore } from "@/stores/agentStreamStore";
+import { useChatDraftStore } from "@/stores/chatDraftStore";
 import { useVoiceCallStore } from "@/stores/voiceCallStore";
 import { channelMention, LISTED_KINDS, type ConversationDeleted, type CreateChannelFormData, type Message } from "@/models/Chat";
 import type { QuestionAnswers } from "@/models/Question";
@@ -205,12 +206,27 @@ export const markCachedMessageDeleted = (client: QueryClient, conversationId: st
     old?.map((m) => (m.id === messageId ? { ...m, deleted_at: deletedAt } : m)),
   );
 
+// A message sent offline waits in this page's memory alone, so a page that closes first hands it back to the draft.
+const sending = new Set<{ conversationId: string; body: string }>();
+
+const handBackUnsent = (event: PageTransitionEvent) => {
+  // A page the browser keeps for Back still sends it.
+  if (event.persisted || onlineManager.isOnline()) return;
+  for (const { conversationId, body } of [...sending].reverse()) {
+    const { drafts, setDraft } = useChatDraftStore.getState();
+    setDraft(conversationId, handBack(body, drafts[conversationId] ?? ""));
+  }
+};
+
 export const usePostMessage = (conversationId: string) => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: requires("channels:post", async ({ body, queue, computerId }: PostMessageInput) =>
       (await api.post<Message>(`/api/chat/conversations/${conversationId}/messages`, { body, ...(queue && { queue }), ...(computerId && { computer_id: computerId }) })).data),
     onMutate: async ({ body }) => {
+      const message = { conversationId, body };
+      sending.add(message);
+      window.addEventListener("pagehide", handBackUnsent);
       const askAgain = await pauseReads(client, { queryKey: [getChatMessagesKey, conversationId] });
       const now = new Date().toISOString();
       const pending: Message = {
@@ -225,14 +241,17 @@ export const usePostMessage = (conversationId: string) => {
         pending: true,
       };
       upsertCachedMessage(client, pending);
-      return { pendingId: pending.id, askAgain };
+      return { pendingId: pending.id, askAgain, settled: () => sending.delete(message) };
     },
     onSuccess: (message) => upsertCachedMessage(client, message),
     onError: (error, { body }, context) => {
       if (context) dropCachedUnsent(client, conversationId, context.pendingId, body);
       toast.error(errorMessage(error));
     },
-    onSettled: (_message, _error, _input, context) => context?.askAgain(),
+    onSettled: (_message, _error, _input, context) => {
+      context?.settled();
+      context?.askAgain();
+    },
   });
 };
 
