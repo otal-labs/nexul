@@ -101,6 +101,16 @@ describe("the chat follower", () => {
     expect(isStale(client, ["getChatConversations", "ws-2"])).toBe(true);
   });
 
+  it("rereads who is in the private channels of a workspace a person left, and of all of them once their account is gone", async () => {
+    const lists = (client: QueryClient) => ["ws-1", "ws-2"].map((id) => isStale(client, ["getChatConversations", id]));
+    const left = chat();
+    await followFrame(chatFollower, "workspace.member.removed", { user_id: "u-2", workspace_id: "ws-1" }, left);
+    expect(lists(left)).toEqual([true, false]);
+    const gone = chat();
+    await followFrame(chatFollower, "account.removed", { account_id: "u-2" }, gone);
+    expect(lists(gone)).toEqual([true, true]);
+  });
+
   it("shows a DM written to while the list was first loading, once its next message lands", async () => {
     const dm = { ...channel, id: "dm-new", kind: "dm" as const, name: "" };
     const client = new QueryClient();

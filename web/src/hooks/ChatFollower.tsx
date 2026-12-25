@@ -153,6 +153,9 @@ export const chatFollower: LiveFollower = {
   // The viewer read it in another tab or on their phone.
   "chat.conversation.read": ({ conversation_id }: { conversation_id: string }, { client }) => zeroChatUnread(client, conversation_id),
   "chat.conversation.updated": ({ workspace_id }: ConversationPlace, { client }) => refetch(client, [getChatConversationsKey, workspace_id]),
+  // Leaving a workspace, or an account's removal, also takes the person out of its private channels, with no frame per channel.
+  "workspace.member.removed": ({ workspace_id }: { workspace_id: string }, { client }) => refetch(client, [getChatConversationsKey, workspace_id]),
+  "account.removed": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getChatConversationsKey] }),
   "chat.conversation.members_changed": ({ workspace_id }: ConversationPlace, { client }) => refetchWorkspace(client, workspace_id),
   "chat.conversation.deleted": (deleted: ConversationDeleted, { client, navigate, location }) => {
     followConversationDeleted(navigate, location, deleted);
