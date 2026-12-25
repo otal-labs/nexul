@@ -2,12 +2,13 @@
 interface Read {
   readonly promise: Promise<unknown> | undefined;
   readonly state: { readonly data: unknown; readonly fetchStatus: string };
+  invalidate(): void;
 }
 
 interface ReadCache {
   get(queryHash: string): Read | undefined;
   findAll(filters?: object): Read[];
-  subscribe(listener: (event: { type: string; query: Read; action?: { type: string } }) => void): () => void;
+  subscribe(listener: (event: { type: string; query: Read; action?: { type: string; manual?: boolean } }) => void): () => void;
 }
 
 interface CacheClient {
@@ -128,7 +129,18 @@ export const createLiveReplay = <C extends CacheClient & object>(client: C, { ma
     },
   });
 
+  // A frame or a save that patches a list nobody has open would count as its refetch, and hide for good what the list
+  // was asked again for: it stays behind until it is read.
+  const behind = new WeakSet<Read>();
+  const keepBehind = (query: Read, action: { type: string; manual?: boolean } | undefined) => {
+    if (action?.type === "invalidate") behind.add(query);
+    if (action?.type !== "success" || !behind.has(query)) return;
+    if (action.manual) return query.invalidate();
+    behind.delete(query);
+  };
+
   const unsubscribe = cache.subscribe(({ type, query, action }) => {
+    keepBehind(query, action);
     if (type !== "removed" && (type !== "updated" || query.state.fetchStatus !== "idle")) return;
     // A failed or cancelled read leaves the older data, and a patch of an idle query is no read.
     const isAnswer = action?.type === "success" && query.promise !== undefined;
