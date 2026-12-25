@@ -107,12 +107,12 @@ const respond = async (path: string): Promise<unknown> => {
 
 const renderThread = async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
-  await render(
+  const view = await render(
     <QueryClientProvider client={client}>
       <ChatThreadScreen />
     </QueryClientProvider>,
   );
-  return client;
+  return Object.assign(client, { leave: view.unmount });
 };
 
 describe("ChatThreadScreen", () => {
@@ -325,6 +325,24 @@ describe("ChatThreadScreen", () => {
     expect(screen.getByLabelText("Message").props.value).toBe("first\nsecond thought");
   });
 
+  test("what was typed is still there after leaving the thread, and so is a message whose send failed meanwhile", async () => {
+    const first = await renderThread();
+    await screen.findByText("newest");
+    let refuse = () => {};
+    post.mockImplementation((path: string) =>
+      path.endsWith("/read") ? Promise.resolve(null) : new Promise((_, reject) => (refuse = () => reject(new Error("send failed")))),
+    );
+    await userEvent.type(screen.getByLabelText("Message"), "sent on the train");
+    await userEvent.press(screen.getByRole("button", { name: "Send" }));
+    await userEvent.type(screen.getByLabelText("Message"), "half a thought");
+    await first.leave();
+    await act(async () => refuse());
+
+    await renderThread();
+    await screen.findByText("newest");
+    expect(screen.getByLabelText("Message").props.value).toBe("sent on the train\nhalf a thought");
+  });
+
   test("messages render oldest to newest with the newest one shown", async () => {
     // IDs deliberately don't sort the same way as arrival order, so a future implementation that orders by
     // id instead of trusting the fetch order would fail this, instead of coincidentally passing anyway.
@@ -481,6 +499,7 @@ describe("ChatThreadScreen", () => {
     patch.mockRejectedValue(new Error("only the author may edit this message"));
     await renderThread();
     const bubble = actionsOf(await screen.findByText("mine"));
+    await userEvent.type(screen.getByLabelText("Message"), "half a thought");
     await act(async () => fireEvent(bubble, "accessibilityAction", { nativeEvent: { actionName: "edit" } }));
 
     await userEvent.type(screen.getByLabelText("Message"), "!");
@@ -490,6 +509,6 @@ describe("ChatThreadScreen", () => {
 
     await userEvent.press(screen.getByRole("button", { name: "Cancel editing" }));
     expect(screen.queryByText("Editing your message")).toBeNull();
-    expect(screen.getByLabelText("Message").props.value).toBe("");
+    expect(screen.getByLabelText("Message").props.value).toBe("half a thought");
   });
 });

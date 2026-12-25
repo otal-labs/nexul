@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { applyReaction, conversationLabel, dropUnsent, upsertMessage, type Conversation, type DMLabelContext, type UnreadCounts, type PostMessageInput } from "@nexul/client-core/chat";
+import { applyReaction, conversationLabel, dropUnsent, handBack, upsertMessage, type Conversation, type DMLabelContext, type UnreadCounts, type PostMessageInput } from "@nexul/client-core/chat";
 import { linksNewTicket, renameMessageTicket } from "@nexul/client-core/messageTicket";
 import { requires } from "@nexul/client-core/requires";
 import { pauseReads } from "@nexul/client-core/pausedReads";
@@ -17,6 +17,7 @@ import type { Message } from "@/models/Chat";
 import type { Project } from "@/models/Project";
 import { ticketKey, type Ticket } from "@/models/Ticket";
 import type { MeResponse } from "@/models/User";
+import { useChatDraftStore } from "@/stores/chatDraftStore";
 
 export const getChatConversationsKey = "getChatConversations";
 export const getChatMessagesKey = "getChatMessages";
@@ -191,7 +192,10 @@ export const usePostMessage = (conversationId: string) => {
       return { pendingId: pending.id, askAgain };
     },
     onSuccess: (message) => upsertCachedMessage(client, message),
+    // Here and not in the composer: the thread may be closed by the time a send fails.
     onError: (_error, { body }, context) => {
+      const { drafts, setDraft } = useChatDraftStore.getState();
+      setDraft(conversationId, handBack(body, drafts[conversationId] ?? ""));
       if (!context) return;
       client.setQueriesData<Message[]>({ queryKey: [getChatMessagesKey, conversationId] }, (old) => old && dropUnsent(old, context.pendingId, body));
     },

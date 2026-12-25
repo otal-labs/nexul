@@ -6,7 +6,7 @@ import type { ScheduledMessage } from "@nexul/client-core/chat";
 import { api } from "@/api/client";
 import { ScheduleMessageSheet } from "@/components/chat/ScheduleMessageSheet";
 import { getScheduledMessagesKey } from "@/hooks/ScheduledMessageHooks";
-import { useScheduleStore } from "@/stores/scheduleStore";
+import { useChatDraftStore } from "@/stores/chatDraftStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
 jest.mock("@react-native-community/datetimepicker", () => ({ __esModule: true, default: () => null, DateTimePickerAndroid: { open: jest.fn() } }));
@@ -46,7 +46,7 @@ beforeEach(() => {
   jest.mocked(api.get).mockReset().mockResolvedValue([weekly]);
   jest.mocked(api.post).mockReset();
   jest.mocked(api.patch).mockReset();
-  useScheduleStore.setState({ handedOff: {} });
+  useChatDraftStore.setState({ drafts: { c1: "Heads up for tomorrow" } });
 });
 
 describe("ScheduleMessageSheet", () => {
@@ -60,7 +60,7 @@ describe("ScheduleMessageSheet", () => {
 
     expect(await screen.findByText("channels:post required")).toBeTruthy();
     expect(mockBack).not.toHaveBeenCalled();
-    expect(useScheduleStore.getState().handedOff.c1).toBeUndefined();
+    expect(useChatDraftStore.getState().drafts.c1).toBe("Heads up for tomorrow");
   });
 
   test("scheduling sends the text once, at the next full hour, and hands the composer's text off", async () => {
@@ -75,7 +75,7 @@ describe("ScheduleMessageSheet", () => {
     expect(input).toMatchObject({ body: "Heads up for tomorrow", repeats: "none" });
     expect(new Date(input.send_at ?? "").getUTCMinutes()).toBe(0);
     expect(mockBack).toHaveBeenCalled();
-    expect(useScheduleStore.getState().handedOff.c1).toBe(1);
+    expect(useChatDraftStore.getState().drafts.c1).toBe("");
   });
 
   test("editing only the text leaves the send time and zone out, so the repeat keeps its day and its clock changes", async () => {
