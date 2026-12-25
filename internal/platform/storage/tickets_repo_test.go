@@ -320,7 +320,7 @@ func TestTicketsRepo_Delete_RemovesTicket(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
 
-func TestTicketsRepo_MoveTicket_KeepsItsNumberUnlessTaken(t *testing.T) {
+func TestTicketsRepo_MoveTicket_KeepsANumberTheProjectNeverReached(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
@@ -344,7 +344,7 @@ func TestTicketsRepo_MoveTicket_KeepsItsNumberUnlessTaken(t *testing.T) {
 	}
 
 	require.NoError(t, s.Projects.MoveTicket(ctx, "t-4", "p-erf"))
-	assert.Equal(t, 3, number("t-4"), "a free number stays")
+	assert.Equal(t, 3, number("t-4"), "a number above every one there stays")
 	require.NoError(t, s.Projects.MoveTicket(ctx, "t-2", "p-erf"))
 	assert.Equal(t, 4, number("t-2"), "ERF-1 is another ticket's, so it takes the next one")
 	require.NoError(t, s.Projects.MoveTicket(ctx, "t-2", "p-erf"))
@@ -352,6 +352,53 @@ func TestTicketsRepo_MoveTicket_KeepsItsNumberUnlessTaken(t *testing.T) {
 	got, err := s.Tickets.ListByKey(ctx, "ERF", 1)
 	require.NoError(t, err)
 	assert.Len(t, got, 1, "a key opens one ticket")
+}
+
+// TestTicketsRepo_Create_NeverGivesANumberTwice: a key is written into branches, pull requests and links that outlive its
+// ticket, so the number of a deleted or moved-away ticket names no other one, whichever way the next one arrives.
+func TestTicketsRepo_Create_NeverGivesANumberTwice(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	seedProject(t, s, "p-web", "workspace-default", "WEB")
+	seedProject(t, s, "p-api", "workspace-default", "API")
+	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-1")))
+	number := func(id string) int {
+		tk, err := s.Tickets.GetByID(ctx, id)
+		require.NoError(t, err)
+		return tk.Number
+	}
+	file := func(id, project string) int {
+		tk := newTestTicket(id, "doc-1")
+		tk.ProjectID = project
+		require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, tk)))
+		return number(id)
+	}
+	move := func(id, project string) int {
+		require.NoError(t, s.Projects.MoveTicket(ctx, id, project))
+		return number(id)
+	}
+
+	require.Equal(t, 1, file("web-1", "p-web"))
+	require.Equal(t, 2, file("web-2", "p-web"))
+	require.NoError(t, s.Tickets.Delete(ctx, "web-2", nil))
+	assert.Equal(t, 3, file("web-3", "p-web"), "WEB-2 was deleted")
+
+	require.Equal(t, 3, move("web-3", "p-api"))
+	assert.Equal(t, 4, file("web-4", "p-web"), "WEB-3 moved away")
+	assert.Equal(t, 4, file("api-4", "p-api"), "API-3 moved in")
+
+	require.NoError(t, s.Tickets.Delete(ctx, "web-3", nil))
+	require.NoError(t, s.Tickets.Delete(ctx, "web-1", nil))
+	assert.Equal(t, 5, move("api-4", "p-web"), "WEB-4 is taken")
+	require.Equal(t, 5, file("api-5", "p-api"))
+	require.Equal(t, 6, file("api-6", "p-api"))
+	require.NoError(t, s.Tickets.Delete(ctx, "web-4", nil))
+	require.NoError(t, s.Tickets.Delete(ctx, "api-4", nil))
+	assert.Equal(t, 6, move("api-5", "p-web"), "WEB-5 is free and was a deleted ticket's")
+
+	require.NoError(t, s.Tickets.Delete(ctx, "api-6", nil))
+	assert.Equal(t, 7, file("api-7", "p-api"), "a project left without tickets counts on")
 }
 
 func TestTicketsRepo_Lists_LoadLabelsWithoutBindingEveryTicketID(t *testing.T) {

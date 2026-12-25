@@ -107,7 +107,7 @@ func (q *Queries) ReadinessMessages(ctx context.Context) ([]Message, error) {
 }
 
 const readinessProjects = `-- name: ReadinessProjects :many
-SELECT id, name, prefix, position, workspace_id, created_at, updated_at, icon, tests_location, setup_finished, setup_steps, setup_stack_id, setup_env_keys FROM projects LIMIT 1
+SELECT id, name, prefix, position, workspace_id, created_at, updated_at, icon, tests_location, setup_finished, setup_steps, setup_stack_id, setup_env_keys, last_ticket_number FROM projects LIMIT 1
 `
 
 func (q *Queries) ReadinessProjects(ctx context.Context) ([]Project, error) {
@@ -133,6 +133,7 @@ func (q *Queries) ReadinessProjects(ctx context.Context) ([]Project, error) {
 			&i.SetupSteps,
 			&i.SetupStackID,
 			&i.SetupEnvKeys,
+			&i.LastTicketNumber,
 		); err != nil {
 			return nil, err
 		}

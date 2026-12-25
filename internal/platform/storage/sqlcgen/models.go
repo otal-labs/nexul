@@ -2096,19 +2096,20 @@ type ProcessedEvent struct {
 }
 
 type Project struct {
-	ID            string
-	Name          string
-	Prefix        string
-	Position      int64
-	WorkspaceID   string
-	CreatedAt     int64
-	UpdatedAt     int64
-	Icon          string
-	TestsLocation string
-	SetupFinished int64
-	SetupSteps    string
-	SetupStackID  string
-	SetupEnvKeys  string
+	ID               string
+	Name             string
+	Prefix           string
+	Position         int64
+	WorkspaceID      string
+	CreatedAt        int64
+	UpdatedAt        int64
+	Icon             string
+	TestsLocation    string
+	SetupFinished    int64
+	SetupSteps       string
+	SetupStackID     string
+	SetupEnvKeys     string
+	LastTicketNumber int64
 }
 
 type ProjectExport struct {

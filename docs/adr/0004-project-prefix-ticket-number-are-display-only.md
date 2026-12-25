@@ -20,3 +20,6 @@ Amended by ADR 0089: a prefix is unique within its workspace, in the database as
 
 Amended: a ticket moved to another project keeps its number unless a ticket there holds it, and then takes the next one. Both
 kept it before, and a key naming two tickets opened neither and linked no pull request.
+
+Amended by ADR 0598: a number is used once in a project, so a moved ticket keeps its number only when it is above every one
+the project has used. A free number may be a deleted ticket's.

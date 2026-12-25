@@ -88,9 +88,9 @@ UPDATE tickets SET
 WHERE tickets.id = sqlc.arg(id) AND tickets.project_id IS NOT sqlc.arg(project_id);
 
 -- name: MoveTicketProject :execrows
--- A number another ticket of the project holds would leave both without a key that opens them, so the next one is taken.
+-- A number the project has reached may have named another ticket there, a deleted one included, so the next one is taken.
 UPDATE tickets SET revision = revision + 1, project_id = sqlc.arg(project_id),
-  number = CASE WHEN EXISTS (SELECT 1 FROM tickets o WHERE o.project_id = sqlc.arg(project_id) AND o.number = tickets.number AND o.id != tickets.id)
-    THEN (SELECT MAX(o.number) + 1 FROM tickets o WHERE o.project_id = sqlc.arg(project_id)) ELSE tickets.number END
+  number = CASE WHEN tickets.project_id IS NOT sqlc.arg(project_id)
+    THEN max(tickets.number, (SELECT p.last_ticket_number + 1 FROM projects p WHERE p.id = sqlc.arg(project_id))) ELSE tickets.number END
 WHERE tickets.id = sqlc.arg(id);
 

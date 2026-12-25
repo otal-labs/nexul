@@ -739,20 +739,13 @@ func nextTicketPosition(ctx context.Context, tx *sql.Tx, status, categoryID stri
 	return int(n) + 1, nil
 }
 
-// nextTicketNumber must run in the same transaction as the row it numbers, so writers can't race on the max.
+// nextTicketNumber must run in the same transaction as the row it numbers, whose insert moves the counter on.
 func nextTicketNumber(ctx context.Context, tx *sql.Tx, projectID string) (int, error) {
-	max, err := sqlcgen.New(tx).MaxTicketNumberInProject(ctx, sql.NullString{String: projectID, Valid: projectID != ""})
+	last, err := sqlcgen.New(tx).LastTicketNumber(ctx, projectID)
 	if err != nil {
 		return 0, fmt.Errorf("compute next ticket number: %w", err)
 	}
-	n, ok, err := optionalInt(max)
-	if err != nil {
-		return 0, fmt.Errorf("compute next ticket number: %w", err)
-	}
-	if !ok {
-		return 1, nil
-	}
-	return int(n) + 1, nil
+	return int(last) + 1, nil
 }
 
 func (r *TicketsRepo) Delete(ctx context.Context, id string, unblocked tickets.UnblockedEvents, evts ...eventbus.OutboxEvent) error {
