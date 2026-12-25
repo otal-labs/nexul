@@ -13,16 +13,17 @@ A run that hid something shows **Masked** with a count beside its other facts, a
 
 - **Values your instance holds**: a connector's or sign-in provider's credentials, a bot's webhook token, a computer's pairing token, an automation secret, the secret of a notification destination or an invitation, and a value read from a [secret reference](/docs/guide/external-secrets/). Also each stack environment value whose name ends in `SECRET`, `SECRET_KEY`, `TOKEN`, `PASSWORD`, `PASSWD`, `PASS`, `API_KEY`, `APIKEY`, `PRIVATE_KEY` or `ACCESS_KEY`. For a webhook or other URL, the part after the host is masked. A value shorter than 20 characters is masked only where it stands as a word of its own.
 - **Well-known key shapes**: private key blocks, the credential after `Bearer`, the password in a URL such as `postgres://app:password@db`, a `NAME=value` line whose name ends in one of the words above, `password=` flags, `"password": "…"` fields in printed JSON, JWTs, and GitHub, GitLab, AWS, Slack, Stripe, `sk-` and Google API keys.
+- **A config file's setting**, such as `password: …` in YAML or `DB_PASSWORD = "…"` in TOML, INI or Python, on a line of its own, when the value looks generated: 12 characters or longer, with digits in more than one place among small and capital letters or symbols, or 24 or longer as hex is.
 
 ## What it doesn't catch
 
 Keep real keys out of what agents print. These get through:
 
 - **A secret with no known shape that Nexul hasn't opened since it last started.** It learns a value when it opens, reads or makes it, so after a restart a stack's values are masked once the stack has been read again.
-- **A short or plain-word secret**, such as `postgres`. A value is learned only when it is 16 characters or longer, or 8 or longer with three of lower case, upper case, digits and symbols, so an ordinary word is never blanked from everyone's trails. A value with a space or a non-ASCII character in it is never learned. On a `NAME=value` line the shape still masks it.
+- **A short or plain-word secret**, such as `postgres`. A value is learned only when it is 16 characters or longer, or 8 or longer with three of lower case, upper case, digits and symbols, so an ordinary word is never blanked from everyone's trails. A value with a space or a non-ASCII character in it is never learned. On a `NAME=value` line the shape still masks it; on a `password: value` line it doesn't, since prose and code are written that way too.
 - **A secret Nexul keeps only as a hash**, such as a check's ping token or an invitation link. It is masked from when it is made until a restart, or until 20,000 newer values push it out.
 - **A secret cut in two**, over two steps of a run or at a step's size limit: neither half has its shape.
-- **An encoded form of a secret**, such as base64 or a URL-encoded string, and YAML `key: value` lines.
+- **An encoded form of a secret**, such as base64 or a URL-encoded string.
 
 ## Runs saved before masking
 

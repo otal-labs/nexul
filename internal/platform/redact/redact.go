@@ -346,6 +346,7 @@ func (k *knownSet) spansOf(s string) []span {
 	for _, sh := range shapes {
 		spans = sh.find(s, spans)
 	}
+	spans = settings(s, spans)
 	spans = k.find(s, spans)
 	slices.SortStableFunc(spans, func(a, b span) int { return cmp.Or(a.start-b.start, b.end-a.end) })
 	return spans

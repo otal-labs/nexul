@@ -196,6 +196,20 @@ func TestSecrets_NamesAndValues(t *testing.T) {
 		{"a dollar mid value", "PASSWORD=hunter2hunter$tail99 next", "PASSWORD=" + Masked + " next"},
 		{"a quoted value with a space", "DB_PASSWORD='p@ss word 12345'", "DB_PASSWORD='" + Masked + "'"},
 		{"a reference to another variable", "PASSWORD=$DB_PASSWORD", "PASSWORD=$DB_PASSWORD"},
+
+		{"a yaml setting", "db:\n  password: Qm7xKp2RvT9wLz4N # rotated in May\n  port: 5432", "db:\n  password: " + Masked + " # rotated in May\n  port: 5432"},
+		{"an ini setting", "[db]\r\npassword = Qm7xKp2RvT9wLz4N\r\n", "[db]\r\npassword = " + Masked + "\r\n"},
+		{"a python setting", `DB_PASSWORD = "Qm7xKp2RvT9wLz4N"`, `DB_PASSWORD = "` + Masked + `"`},
+		{"a setting in a diff", `+  "apiKey": 'Qm7xKp2RvT9wLz4N',`, `+  "apiKey": '` + Masked + `',`},
+		{"a setting of hex", "client_secret: 5419526f1c624b38b10787e5c10b2a7a", "client_secret: " + Masked},
+		{"a setting that holds a known key", "token: " + fakeGitHub, "token: " + Masked},
+	}
+	for _, line := range []string{
+		"password: see the vault, entry 12, before 9am", "Password: hunter2-of-acme", "token: string", "The token: Qm7xKp2RvT9wLz4N was revoked",
+		"PrivateKey: testECDSAP256Key,", "password := os.Getenv(\"DB2_PASS_V2\")", "token: s2.tokens[id4]", "secret: ${DB2_SECRET_V2}",
+		`lastWithoutSudoPassword = "v0.3.78-beta"`, "private_key: /etc/acme/v2/tls-Key1.pem", "secret: op://acme/db2/Password1.x", "password: op://prod/db2/Password1", "secret: arn:aws:secretsmanager:eu-west-1:123456789012:secret:prod/db", "password: /run/secrets/Db2-pass3", "next_page_token: Qm7xKp2RvT9wLz4N",
+	} {
+		tests = append(tests, struct{ name, in, want string }{"prose or code: " + line, line, line})
 	}
 	for _, tt := range tests {
 		got, _ := Secrets(tt.in)
