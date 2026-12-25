@@ -58,7 +58,7 @@ jest.mock("livekit-client", () => {
     rooms,
     Room,
     RoomEvent: { ParticipantConnected: "connected", ParticipantDisconnected: "disconnected", Disconnected: "roomDisconnected" },
-    DisconnectReason: { CLIENT_INITIATED: 1, PARTICIPANT_REMOVED: 4 },
+    DisconnectReason: { CLIENT_INITIATED: 1, DUPLICATE_IDENTITY: 2, PARTICIPANT_REMOVED: 4 },
   };
 });
 
@@ -140,6 +140,17 @@ describe("huddleCallStore", () => {
       failure: { conversationId: "c1", message: "You were taken out of the huddle: you can no longer open this conversation" },
     });
     expect(post).toHaveBeenCalledWith("/api/voice/c1/leave");
+  });
+
+  test("joining the same huddle on another device ends the call here and never says you left it", async () => {
+    await useHuddleCallStore.getState().join("c-1");
+
+    rooms[0]?.handlers.get("roomDisconnected")?.(2);
+
+    expect(useHuddleCallStore.getState().status).toBe("idle");
+    expect(useHuddleCallStore.getState().failure).toEqual({ conversationId: "c-1", message: "You joined this huddle on another device" });
+    expect(mockNative.stopAudioSession).toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalledWith("/api/voice/c-1/leave");
   });
 
   test("sending the app to the background leaves the huddle as Leave does", async () => {

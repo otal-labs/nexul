@@ -81,7 +81,7 @@ func TestReconcileOnce_KeepsATrackedRoomTheListingLeftOut(t *testing.T) {
 	cred := &fakeCredentials{client: livekit.Client{WSURL: srv.URL, APIKey: "key1", APISecret: "secret1"}}
 	bus := &fakePublisher{}
 	s := NewService(Config{Conversations: &fakeConversations{allRead: true}, Credentials: cred, Users: &fakeUserNames{}, Bus: bus})
-	s.occupancy.join("conv-1", Occupant{Identity: "u-1", Name: "Ada"})
+	s.occupancy.join("conv-1", Occupant{Identity: "u-1", Name: "Ada"}, joining{})
 
 	s.reconcileOnce(context.Background(), nil)
 	if got := s.occupancy.room("conv-1"); len(got) != 1 {
@@ -148,7 +148,7 @@ func TestRunReconciliation_ReadsTheConnectorAtStartAndOnlyWhileAnyoneIsInACall(t
 		assert.Equal(t, int32(1), after(0), "one pass at start finds the calls a restart forgot")
 		assert.Equal(t, int32(1), after(time.Hour), "nobody in a call reads nothing")
 
-		s.occupancy.join("conv-1", Occupant{Identity: "u-1", Name: "Ada"})
+		s.occupancy.join("conv-1", Occupant{Identity: "u-1", Name: "Ada"}, joining{})
 		assert.Equal(t, int32(1), after(pollInterval-time.Nanosecond), "a join waits a full interval")
 		assert.Equal(t, int32(2), after(time.Nanosecond), "a call is reconciled every interval")
 		assert.Equal(t, int32(3), after(pollInterval))

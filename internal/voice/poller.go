@@ -50,6 +50,7 @@ func (s *Service) reconcileOnce(ctx context.Context, logger *slog.Logger) {
 		logger.Warn("voice occupancy reconciliation could not read the LiveKit credentials", "error", err)
 		return
 	}
+	asked := s.now()
 	rooms, err := client.ListRooms(ctx)
 	if err != nil {
 		logger.Warn("voice occupancy reconciliation poll failed", "error", err)
@@ -71,7 +72,7 @@ func (s *Service) reconcileOnce(ctx context.Context, logger *slog.Logger) {
 		}
 		rooms = append(rooms, livekit.Room{Name: room, Participants: participants})
 	}
-	changed := s.occupancy.reconcile(fromLiveKitRooms(rooms), s.now())
+	changed := s.occupancy.reconcile(fromLiveKitRooms(rooms), asked, s.now())
 	for _, room := range changed {
 		s.dropLostReads(ctx, room, logger)
 		if err := s.publish(ctx, room, s.occupancy.room(room)); err != nil {

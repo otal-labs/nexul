@@ -68,8 +68,18 @@ const hangUp = (room: Room | null, conversationId: string | null) => {
 
 // One huddle at a time, audio only: the voice channel's limits on the phone (ADR 0289).
 export const useHuddleCallStore = create<HuddleCallStore>((set, get) => {
-  const end = (conversationId: string, message: string) => {
-    get().leave();
+  // told is false when the server already knows better: a leave from here would take out the device that joined since.
+  const drop = (told: boolean) => {
+    joinSeq++;
+    stopAloneTimer();
+    appState?.remove();
+    appState = undefined;
+    const { room, conversationId, status } = get();
+    if (status !== "idle") hangUp(room, told ? conversationId : null);
+    set({ conversationId: null, status: "idle", micOn: false, room: null });
+  };
+  const end = (conversationId: string, message: string, told = true) => {
+    drop(told);
     set({ failure: { conversationId, message } });
   };
 
@@ -109,6 +119,7 @@ export const useHuddleCallStore = create<HuddleCallStore>((set, get) => {
         room.on(RoomEvent.ParticipantDisconnected, watchAlone);
         room.on(RoomEvent.Disconnected, (reason) => {
           if (seq !== joinSeq || get().status !== "connected") return;
+          if (reason === DisconnectReason.DUPLICATE_IDENTITY) return end(conversationId, "You joined this huddle on another device", false);
           const removed = reason === DisconnectReason.PARTICIPANT_REMOVED;
           end(conversationId, removed ? "You were taken out of the huddle: you can no longer open this conversation" : "The huddle disconnected");
         });
@@ -133,15 +144,7 @@ export const useHuddleCallStore = create<HuddleCallStore>((set, get) => {
       }
     },
 
-    leave: () => {
-      joinSeq++;
-      stopAloneTimer();
-      appState?.remove();
-      appState = undefined;
-      const { room, conversationId, status } = get();
-      if (status !== "idle") hangUp(room, conversationId);
-      set({ conversationId: null, status: "idle", micOn: false, room: null });
-    },
+    leave: () => drop(true),
 
     toggleMic: async () => {
       const { room, micOn } = get();

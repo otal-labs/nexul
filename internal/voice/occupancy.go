@@ -15,38 +15,34 @@ const connectGrace = 45 * time.Second
 // occupancyStore is voice's in-memory conversationID -> occupant-set map (ephemeral, no DB writes).
 type occupancyStore struct {
 	mu         sync.Mutex
-	rooms      map[string]map[string]Occupant  // conversationID -> identity -> Occupant
-	connecting map[string]map[string]time.Time // conversationID -> identity -> when its token was minted
+	rooms      map[string]map[string]Occupant // conversationID -> identity -> Occupant
+	connecting map[string]map[string]joining  // conversationID -> identity -> their last join
 	// joined wakes the reconciliation poll, which sleeps while nobody is in a call.
 	joined wake.Broadcast
 }
 
-func newOccupancyStore() *occupancyStore {
-	return &occupancyStore{rooms: map[string]map[string]Occupant{}, connecting: map[string]map[string]time.Time{}}
+// joining is a join a poll may not list yet: a token minted at at or, once seen, LiveKit's word at at that they are in.
+type joining struct {
+	at   time.Time
+	seen bool
 }
 
-// joinConnecting is join for a token just minted, kept through polls until LiveKit lists it or connectGrace passes.
-func (s *occupancyStore) joinConnecting(room string, o Occupant, at time.Time) ([]Occupant, bool) {
-	occupants, changed := s.join(room, o)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.rooms[room][o.Identity]; ok {
-		if s.connecting[room] == nil {
-			s.connecting[room] = map[string]time.Time{}
-		}
-		s.connecting[room][o.Identity] = at
-	}
-	return occupants, changed
+func newOccupancyStore() *occupancyStore {
+	return &occupancyStore{rooms: map[string]map[string]Occupant{}, connecting: map[string]map[string]joining{}}
 }
 
 // join adds/updates one occupant, returning the room's new full list and whether membership actually changed;
 // a lobby listener is not an occupant (ADR 0175), so every feed that reaches the store skips it here.
-func (s *occupancyStore) join(room string, o Occupant) ([]Occupant, bool) {
+func (s *occupancyStore) join(room string, o Occupant, j joining) ([]Occupant, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if livekit.IsListener(o.Identity) {
 		return snapshotRoom(s.rooms[room]), false
 	}
+	if s.connecting[room] == nil {
+		s.connecting[room] = map[string]joining{}
+	}
+	s.connecting[room][o.Identity] = j
 	occupants, ok := s.rooms[room]
 	if !ok {
 		occupants = map[string]Occupant{}
@@ -58,6 +54,18 @@ func (s *occupancyStore) join(room string, o Occupant) ([]Occupant, bool) {
 	occupants[o.Identity] = o
 	s.joined.Notify()
 	return snapshotRoom(occupants), true
+}
+
+// hungUp is leave for a connection LiveKit saw end. Someone joining from another device is sent out of the call on the
+// first one before they are in it on the second, so a join still connecting keeps them.
+func (s *occupancyStore) hungUp(room, identity string, now time.Time) ([]Occupant, bool) {
+	s.mu.Lock()
+	j, connecting := s.connecting[room][identity]
+	s.mu.Unlock()
+	if connecting && !j.seen && now.Sub(j.at) <= connectGrace {
+		return nil, false
+	}
+	return s.leave(room, identity)
 }
 
 // leave removes one occupant, dropping the room entirely once it's empty.
@@ -117,9 +125,9 @@ func (s *occupancyStore) isEmpty() bool {
 	return len(s.rooms) == 0
 }
 
-// reconcile replaces state from a fresh LiveKit snapshot taken at now, returning the conversation IDs that actually
-// changed; a join still connecting is kept for connectGrace, so a poll during a connect empties no room.
-func (s *occupancyStore) reconcile(rooms map[string][]Occupant, now time.Time) []string {
+// reconcile replaces state from a LiveKit listing whose reading began at asked, returning the conversation IDs that
+// actually changed; a join the listing may be too old for is kept, so a poll during a connect empties no room.
+func (s *occupancyStore) reconcile(rooms map[string][]Occupant, asked, now time.Time) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := make(map[string]map[string]Occupant, len(rooms))
@@ -131,7 +139,7 @@ func (s *occupancyStore) reconcile(rooms map[string][]Occupant, now time.Time) [
 			}
 		}
 	}
-	s.keepConnecting(next, now)
+	s.keepConnecting(next, asked, now)
 	var changed []string
 	for room, occupants := range next {
 		if !equalRooms(s.rooms[room], occupants) {
@@ -152,14 +160,22 @@ func (s *occupancyStore) reconcile(rooms map[string][]Occupant, now time.Time) [
 	return changed
 }
 
-// keepConnecting adds to next each optimistic join LiveKit does not list yet, until connectGrace runs out.
-func (s *occupancyStore) keepConnecting(next map[string]map[string]Occupant, now time.Time) {
+// keepConnecting adds to next each join it does not list yet: one still connecting until connectGrace runs out, and one
+// LiveKit told of since the listing was asked for.
+func (s *occupancyStore) keepConnecting(next map[string]map[string]Occupant, asked, now time.Time) {
 	for room, ids := range s.connecting {
-		for id, at := range ids {
-			_, listed := next[room][id]
+		for id, j := range ids {
 			o, tracked := s.rooms[room][id]
-			if listed || !tracked || now.Sub(at) > connectGrace {
+			over := now.Sub(j.at) > connectGrace
+			if j.seen {
+				over = j.at.Before(asked)
+			}
+			if !tracked || over {
 				delete(ids, id)
+				continue
+			}
+			// One listed while they connect may be there from the device they are leaving, so their join stays noted.
+			if _, listed := next[room][id]; listed {
 				continue
 			}
 			if next[room] == nil {

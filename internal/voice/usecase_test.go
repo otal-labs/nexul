@@ -334,7 +334,7 @@ func TestCloseRoom(t *testing.T) {
 		defer srv.Close()
 		bus := &fakePublisher{}
 		s := newTestService(t, nil, &fakeCredentials{client: livekit.Client{WSURL: srv.URL, APIKey: "key1", APISecret: "secret1"}}, nil, bus)
-		s.occupancy.join("conv-1", Occupant{Identity: "u-1", Name: "Ada"})
+		s.occupancy.join("conv-1", Occupant{Identity: "u-1", Name: "Ada"}, joining{})
 
 		if err := s.CloseRoom(context.Background(), "conv-1"); err != nil {
 			t.Fatalf("CloseRoom: %v", err)
@@ -388,8 +388,8 @@ func TestRemoveFromCall(t *testing.T) {
 		cred, calls := fakeLiveKit(t, http.StatusOK)
 		bus := &fakePublisher{}
 		s := newTestService(t, &fakeConversations{voiceChannels: voiceChannel, readers: map[string]bool{"u-owner": true}}, cred, nil, bus)
-		s.occupancy.join("conv-1", Occupant{Identity: "u-owner", Name: "Owner"})
-		s.occupancy.join("conv-1", Occupant{Identity: "u-1", Name: "Ada"})
+		s.occupancy.join("conv-1", Occupant{Identity: "u-owner", Name: "Owner"}, joining{})
+		s.occupancy.join("conv-1", Occupant{Identity: "u-1", Name: "Ada"}, joining{})
 
 		require.NoError(t, s.RemoveFromCall(t.Context(), "conv-1", []string{"u-owner", "u-1"}))
 		assert.Equal(t, []string{"RemoveParticipant conv-1 u-1", "RemoveParticipant conv-1 listen:u-1"}, *calls, "their lobby listener goes with them")
