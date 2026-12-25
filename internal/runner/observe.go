@@ -36,9 +36,15 @@ type inspectResult struct {
 		Image       string             `json:"Image"`
 		Healthcheck *healthcheckConfig `json:"Healthcheck"`
 	} `json:"Config"`
+	HostConfig struct {
+		RestartPolicy struct {
+			Name string `json:"Name"`
+		} `json:"RestartPolicy"`
+	} `json:"HostConfig"`
 	State struct {
-		Status string `json:"Status"`
-		Health *struct {
+		Status   string `json:"Status"`
+		ExitCode int    `json:"ExitCode"`
+		Health   *struct {
 			Status string `json:"Status"`
 		} `json:"Health"`
 	} `json:"State"`
@@ -146,6 +152,7 @@ func (e *ShellExecutor) inspectService(ctx context.Context, ref containerRef) (O
 		Networks:      containerNetworks(res),
 		Ports:         containerPorts(res),
 		Healthcheck:   &healthcheck,
+		Done:          res.State.Status == "exited" && res.State.ExitCode == 0 && res.HostConfig.RestartPolicy.Name == jobPolicy,
 	}, nil
 }
 

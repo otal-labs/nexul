@@ -200,6 +200,13 @@ func (e *outageEnv) settle(t *testing.T, states ...containerState) error {
 	return e.svc.HandleContainerStates(t.Context(), busEvent(t, TopicRunnerContainerStates, containerStates{Machine: outageMachine, States: states}))
 }
 
+// jobDone is the die of a job that ran to its end.
+func jobDone() containerEvent {
+	ev := dockerEvent(containerDie, 0)
+	ev.Done = true
+	return ev
+}
+
 func webState(state string, exit int, finished int64) containerState {
 	return containerState{Container: "api-web-1", Project: "api", Service: "web", State: state, ExitCode: exit, FinishedAt: finished}
 }
@@ -636,7 +643,7 @@ func TestHandleContainerEvent_ADeathInsideTheWindowKeepsTheOutageOpen(t *testing
 		evs  []containerEvent
 	}{
 		{"another crash", []containerEvent{dockerEvent(containerDie, 1)}},
-		{"a clean exit still means it is not running", []containerEvent{dockerEvent(containerDie, 0)}},
+		{"a clean exit of a service that is no job still means it is not running", []containerEvent{dockerEvent(containerDie, 0)}},
 		{"a requested stop still means it is not running", []containerEvent{dockerEvent(containerKill, 0), dockerEvent(containerDie, 143)}},
 	}
 	for _, tt := range tests {
@@ -658,6 +665,100 @@ func TestHandleContainerEvent_ADeathInsideTheWindowKeepsTheOutageOpen(t *testing
 			})
 		})
 	}
+}
+
+// TestOutage_AJobThatRunsToItsEndEndsItAtOnce: no start follows it, so its outage would stay open and page for an hour. The event
+// stream, a report after a gap and the deploy that fixed the job can each be what tells of it.
+func TestOutage_AJobThatRunsToItsEndEndsItAtOnce(t *testing.T) {
+	done := webState(snapshotExited, 0, time.Date(2026, 9, 1, 12, 30, 0, 0, time.UTC).Unix())
+	done.Done = true
+	for name, finishes := range map[string]func(t *testing.T, env *outageEnv){
+		"the event stream": func(t *testing.T, env *outageEnv) {
+			env.handle(t, dockerEvent(containerStart, 0))
+			env.handle(t, jobDone())
+		},
+		"a report": func(t *testing.T, env *outageEnv) { require.NoError(t, env.settle(t, done)) },
+		"a deploy": func(t *testing.T, env *outageEnv) {
+			seedDeploy(t, env.deploys, &Deploy{ID: "d1", StackID: outageStack, Status: StatusRunning, CreatedAt: at(0), UpdatedAt: at(0)})
+			require.NoError(t, env.svc.HandleStatusChanged(t.Context(), busEvent(t, TopicDeployStatusChanged, DeployStatusChangedEvent{
+				ID: "d1", Status: "healthy", Services: []ObservedService{{Name: "web", ContainerName: "api-web-1", Status: "exited", Done: true}},
+			})))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newOutageEnv(t)
+			env.handle(t, dockerEvent(containerDie, 1))
+			env.repo.rows[0].PageCount, env.repo.rows[0].PagedUserID = 1, "alice"
+
+			finishes(t, env)
+
+			assert.Zero(t, env.repo.openCount(outageStack))
+			over := env.repo.events(t, TopicContainerRecovered)
+			require.Len(t, over, 1)
+			assert.True(t, over[0].Finished, "it did not come back, it is done")
+			assert.Len(t, env.repo.events(t, TopicOnCallOver), 1, "whoever was paged hears it is over")
+			assert.Empty(t, env.svc.recoveries)
+		})
+	}
+}
+
+// TestOutage_AScaledJobIsDownUntilTheLastCopyThatCrashedIsOverIt: the outage names one container, and the copy that finishes may
+// be another than the one still dead.
+func TestOutage_AScaledJobIsDownUntilTheLastCopyThatCrashedIsOverIt(t *testing.T) {
+	copyB := func(ev containerEvent) containerEvent { ev.Container = "api-web-2"; return ev }
+	// A gives up, B crashes: the outage names B.
+	bothCrashed := func(t *testing.T) *outageEnv {
+		env := newOutageEnv(t)
+		env.handle(t, dockerEvent(containerDie, 1))
+		env.handle(t, copyB(dockerEvent(containerDie, 1)))
+		return env
+	}
+	bFinishes := func(t *testing.T, env *outageEnv) {
+		env.handle(t, copyB(dockerEvent(containerStart, 0)))
+		env.handle(t, copyB(jobDone()))
+	}
+	t.Run("one copy finishes while the other is dead", func(t *testing.T) {
+		env := bothCrashed(t)
+		bFinishes(t, env)
+		require.Equal(t, 1, env.repo.openCount(outageStack))
+		assert.Equal(t, "api-web-1", env.repo.rows[0].Container, "it names the one that is still down")
+		env.handle(t, dockerEvent(containerStart, 0))
+		env.handle(t, jobDone())
+		assert.Zero(t, env.repo.openCount(outageStack))
+	})
+	t.Run("one copy finishes while the other runs again", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			env := bothCrashed(t)
+			env.svc.now = time.Now
+			env.handle(t, dockerEvent(containerStart, 0))
+			bFinishes(t, env)
+			assert.Equal(t, 1, env.repo.openCount(outageStack))
+			synctest.Sleep(outageSteady)
+			assert.Zero(t, env.repo.openCount(outageStack), "it stayed up")
+		})
+	})
+	t.Run("a copy that never crashed finishes", func(t *testing.T) {
+		env := newOutageEnv(t)
+		env.handle(t, dockerEvent(containerDie, 1))
+		env.handle(t, copyB(jobDone()))
+		assert.Equal(t, 1, env.repo.openCount(outageStack))
+	})
+	t.Run("after a server restart the machine's report tells who is down", func(t *testing.T) {
+		env := bothCrashed(t)
+		clear(env.svc.crashed)
+		dead, done := webState(snapshotExited, 1, 1), webState(snapshotExited, 0, 1)
+		done.Container, done.Done = "api-web-2", true
+		require.NoError(t, env.settle(t, dead, done))
+		assert.Equal(t, 1, env.repo.openCount(outageStack))
+	})
+	t.Run("a deploy that left one copy dead", func(t *testing.T) {
+		env := bothCrashed(t)
+		seedDeploy(t, env.deploys, &Deploy{ID: "d1", StackID: outageStack, Status: StatusRunning, CreatedAt: at(0), UpdatedAt: at(0)})
+		require.NoError(t, env.svc.HandleStatusChanged(t.Context(), busEvent(t, TopicDeployStatusChanged, DeployStatusChangedEvent{ID: "d1", Status: "healthy", Services: []ObservedService{
+			{Name: "web", ContainerName: "api-web-1", Status: "exited"}, {Name: "web", ContainerName: "api-web-2", Status: "exited", Done: true},
+		}})))
+		assert.Equal(t, 1, env.repo.openCount(outageStack))
+	})
 }
 
 func TestHandleContainerEvent_AnOOMKillOfAChildDoesNotInterruptTheWait(t *testing.T) {

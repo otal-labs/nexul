@@ -324,6 +324,7 @@ type serviceOutageEvent struct {
 	ExitCode    int    `json:"exit_code"`
 	OOM         bool   `json:"oom"`
 	Removed     bool   `json:"removed"`
+	Finished    bool   `json:"finished"`
 }
 
 func (e serviceOutageEvent) stack() stackNotice {
@@ -366,6 +367,7 @@ type onCallOverEvent struct {
 	UserID      string `json:"user_id"`
 	Service     string `json:"service"`
 	Removed     bool   `json:"removed"`
+	Finished    bool   `json:"finished"`
 	// Since is when what was down without a break went down; zero in an event written before it was carried.
 	Since time.Time `json:"since"`
 }

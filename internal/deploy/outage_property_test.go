@@ -19,13 +19,14 @@ var outageStory = map[string]struct {
 	"crashes":                      {true, []containerEvent{dockerEvent(containerDie, 1)}},
 	"runs out of memory":           {true, []containerEvent{dockerEvent(containerOOM, 0), dockerEvent(containerDie, 137)}},
 	"loses a child to memory":      {true, []containerEvent{dockerEvent(containerOOM, 0)}},
+	"runs to its end as a job":     {true, []containerEvent{jobDone()}},
 	"finishes":                     {true, []containerEvent{dockerEvent(containerDie, 0)}},
 	"is stopped by someone":        {true, []containerEvent{dockerEvent(containerKill, 0), dockerEvent(containerDie, 143), dockerEvent(containerStop, 0)}},
 	"is stopped and has to be cut": {true, []containerEvent{dockerEvent(containerKill, 0), dockerEvent(containerKill, 0), dockerEvent(containerDie, 137), dockerEvent(containerStop, 0)}},
 	"starts":                       {false, []containerEvent{dockerEvent(containerStart, 0)}},
 }
 
-// A service reads as down from a crash until it has stayed up for the steady time, and never because someone stopped
+// A service reads as down from a crash until it has stayed up for the steady time, or as a job has run to its end, and never because someone stopped
 // it, it finished, or it lived through a memory kill.
 func TestOutage_IsOpenExactlyWhileTheServiceIsDownByItself(t *testing.T) {
 	rapid.Check(t, func(rt *rapid.T) {
@@ -37,7 +38,7 @@ func TestOutage_IsOpenExactlyWhileTheServiceIsDownByItself(t *testing.T) {
 		up := true
 		for range rapid.IntRange(1, 12).Draw(rt, "steps") {
 			var can []string
-			for _, what := range []string{"crashes", "runs out of memory", "loses a child to memory", "finishes", "is stopped by someone", "is stopped and has to be cut", "starts"} {
+			for _, what := range []string{"crashes", "runs out of memory", "loses a child to memory", "finishes", "runs to its end as a job", "is stopped by someone", "is stopped and has to be cut", "starts"} {
 				if outageStory[what].needsUp == up {
 					can = append(can, what)
 				}
@@ -63,6 +64,8 @@ func TestOutage_IsOpenExactlyWhileTheServiceIsDownByItself(t *testing.T) {
 					down, sinceStart = true, -1
 				case "starts":
 					sinceStart = 0
+				case "runs to its end as a job":
+					down, sinceStart = false, -1
 				case "loses a child to memory":
 				default:
 					sinceStart = -1

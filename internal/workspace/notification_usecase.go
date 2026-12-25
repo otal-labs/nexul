@@ -705,6 +705,9 @@ func (s *NotificationService) onServiceRecovered(ctx context.Context, e serviceO
 	if e.Removed {
 		message = fmt.Sprintf("%s was taken out of %s by a deploy", e.Service, e.StackName)
 	}
+	if e.Finished {
+		message = fmt.Sprintf("%s ran to its end on %s", e.Service, e.StackName)
+	}
 	return s.notifyStackWatchers(ctx, e.stack(), KindServiceRecovered, message)
 }
 
@@ -736,6 +739,9 @@ func (s *NotificationService) onOnCallOver(ctx context.Context, e onCallOverEven
 	how := " is back on "
 	if e.Removed {
 		how = " was taken out of "
+	}
+	if e.Finished {
+		how = " ran to its end on "
 	}
 	n := notice{subjectType: SubjectStack, subjectID: e.StackID, subjectTitle: "It's over: " + e.Service + how + e.StackName, workspaceID: e.WorkspaceID, projectID: e.ProjectID}
 	people := []string{e.UserID}

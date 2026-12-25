@@ -32,6 +32,8 @@ const (
 	healthEvent = "health_status: "
 	// defaultHealthRetries is how many failures in a row make a container unhealthy when its healthcheck does not say.
 	defaultHealthRetries = 3
+	// jobPolicy is the restart policy of a job: Docker starts it again when it fails, and leaves it once it exits 0.
+	jobPolicy = "on-failure"
 )
 
 // containerEventsArgs is the one Docker event stream a machine runner keeps open; kill and stop mark a requested stop.
@@ -147,8 +149,14 @@ func (c *Client) forwardContainerEvent(ctx context.Context, conn *websocket.Conn
 	}
 	c.sendFrame(ctx, conn, Frame{
 		Type: FrameContainerEvent, Container: attrs["name"], Project: attrs[composeProjectLabel], Service: attrs[composeServiceLabel],
-		Action: ev.Action, ExitCode: exit, TS: ev.Time,
+		Action: ev.Action, ExitCode: exit, TS: ev.Time, Done: ev.Action == ContainerActionDie && attrs["exitCode"] == "0" && c.isJob(ctx, ev.Actor.ID),
 	})
+}
+
+// isJob reads a container's restart policy, which its events don't have. One removed as it exits can't be read, and is no job.
+func (c *Client) isJob(ctx context.Context, id string) bool {
+	policy, err := c.cfg.Containers.Output(ctx, "inspect", "--format", "{{.HostConfig.RestartPolicy.Name}}", id)
+	return err == nil && strings.TrimSpace(policy) == jobPolicy
 }
 
 // sendHealth reports a container whose health changed the way a snapshot does: the event has no output of the healthcheck, and an
@@ -211,8 +219,9 @@ func (c *Client) sendContainerStates(ctx context.Context, conn *websocket.Conn, 
 	}
 }
 
-// containerStates inspects every container on the host and keeps those that are running, those somebody stopped and those that are
-// down for a reason a crash explains.
+// containerStates inspects every container on the host and keeps those that are running, those somebody stopped, jobs
+// that finished and those that are down for a reason a crash explains. Finished jobs come last, so a server has heard of
+// another container of the service that is still down before it takes the job for done.
 func (c *Client) containerStates(ctx context.Context) ([]ContainerState, error) {
 	listed, err := c.cfg.Containers.Output(ctx, "ps", "-a", "-q", "--no-trunc")
 	if err != nil {
@@ -231,6 +240,15 @@ func (c *Client) containerStates(ctx context.Context) ([]ContainerState, error) 
 			}
 		}
 	}
+	slices.SortStableFunc(states, func(a, b ContainerState) int {
+		if a.Done == b.Done {
+			return 0
+		}
+		if a.Done {
+			return 1
+		}
+		return -1
+	})
 	return states, firstErr
 }
 
@@ -258,6 +276,11 @@ type inspectedContainer struct {
 	Healthcheck *struct {
 		Retries int `json:"Retries"`
 	} `json:"healthcheck"`
+}
+
+// finishedJob reports whether the container is a job that ran to its end.
+func (in inspectedContainer) finishedJob() bool {
+	return in.State == "exited" && in.ExitCode == 0 && !in.OOM && in.Error == "" && in.Policy == jobPolicy
 }
 
 // healthNow is the container's health and, for an unhealthy one, for how long and what its last probe printed. It counts from the
@@ -311,7 +334,8 @@ func (c *Client) containerState(line string) (ContainerState, bool) {
 		return st, true
 	}
 	st.State, st.Stopped = ContainerStateExited, in.stoppedByHand()
-	if !st.Stopped {
+	st.Done = in.finishedJob()
+	if !st.Stopped && !st.Done {
 		if !oneOf(in.State, "exited", "dead", "restarting") || (in.ExitCode == 0 && !in.OOM) {
 			return ContainerState{}, false
 		}

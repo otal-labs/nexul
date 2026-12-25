@@ -327,6 +327,8 @@ type Frame struct {
 	Project  string `json:"project,omitempty"`
 	Action   string `json:"action,omitempty"`
 	ExitCode int    `json:"exit_code,omitempty"`
+	// Done is, on a die, that the container is a job that finished: it exited 0 and Docker restarts it only when it fails.
+	Done bool `json:"done,omitempty"`
 	// States carries a container_states snapshot.
 	States []ContainerState `json:"states,omitempty"`
 	// Records carries a log frame's batch.
@@ -398,7 +400,7 @@ type SecretChange struct {
 }
 
 // ContainerState is one container in a container_states snapshot. State is running, or exited for a container that
-// is down; only a running container and one that exited non-zero or was OOM-killed are reported.
+// is down; only a running container, one that exited non-zero or was OOM-killed, one somebody stopped and a finished job are reported.
 type ContainerState struct {
 	Container  string `json:"container"`
 	Project    string `json:"project,omitempty"`
@@ -412,6 +414,8 @@ type ContainerState struct {
 	// Stopped is an exited one that somebody stopped. It goes out with exit code 0 whatever its process left with: a server
 	// from before this takes that for a job that finished, and one that hears of a state it does not know hangs up.
 	Stopped bool `json:"stopped,omitempty"`
+	// Done is an exited one that is a job that finished, as on a container_event. Also with exit code 0, for the same reason.
+	Done bool `json:"done,omitempty"`
 	// Health is a running one's, empty without a healthcheck; HealthMS is how long it had been unhealthy when it was read, and
 	// HealthOutput the start of what its last healthcheck printed. A runner older than them never says so.
 	Health       string `json:"health,omitempty"`
@@ -440,6 +444,8 @@ type ObservedService struct {
 	Ports []string `json:"ports,omitempty"`
 	// Healthcheck says whether the container has a healthcheck, which is what lets a deploy swap it.
 	Healthcheck *bool `json:"healthcheck,omitempty"`
+	// Done says that it is a job that finished: see Frame.Done.
+	Done bool `json:"done,omitempty"`
 }
 
 // ObservedNetwork is one docker network a reported container joined, with its address on it.

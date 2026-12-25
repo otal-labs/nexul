@@ -416,3 +416,22 @@ func TestTopologyServiceStatusHandler_ACrashShowsUntilItsOutageEnds(t *testing.T
 	require.NoError(t, handle(t.Context(), event(t, deploy.TopicContainerStopped, changed)), "the crash told of late")
 	assert.Equal(t, topology.ServiceHealthy, canvasBadges(t, f)["shop/web"].status)
 }
+
+// TestStatusNow_WhatAServiceIsNowOutranksWhatItsDeploySaw covers what no outage event alone shows: a container that runs unhealthy
+// is not healthy, and a job that has finished does not run.
+func TestStatusNow_WhatAServiceIsNowOutranksWhatItsDeploySaw(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name                         string
+		status, want                 topology.ServiceStatus
+		crashed, unhealthy, finished bool
+	}{
+		{name: "unhealthy", status: topology.ServiceHealthy, unhealthy: true, want: topology.ServiceRunning},
+		{name: "unhealthy and stopped", status: topology.ServiceStopped, unhealthy: true, want: topology.ServiceStopped},
+		{name: "crashed while unhealthy", status: topology.ServiceHealthy, crashed: true, unhealthy: true, want: topology.ServiceFailed},
+		{name: "a job that finished", status: topology.ServiceFailed, finished: true, want: topology.ServiceStopped},
+		{name: "a job that finished and has crashed since", status: topology.ServiceHealthy, crashed: true, finished: true, want: topology.ServiceFailed},
+	} {
+		assert.Equal(t, tt.want, statusNow(tt.status, tt.crashed, tt.unhealthy, tt.finished), tt.name)
+	}
+}

@@ -143,6 +143,8 @@ type Service struct {
 	// outageMu serializes changes of outages and degraded episodes with their timers; recoveries are the waits in flight.
 	outageMu   sync.Mutex
 	recoveries map[string]*recovery
+	// crashed are the containers that crashed during each open outage, by recoveryKey, true once one was started again or stopped by hand.
+	crashed map[string]map[string]bool
 	// degraded are containers that run while their healthcheck fails (ADR 0601), and reports the whole reports still coming in, by machine.
 	degraded DegradedRepo
 	reports  map[string]*machineReport

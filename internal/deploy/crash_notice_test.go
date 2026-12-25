@@ -64,6 +64,9 @@ func TestCrashNotices_PostEachMomentWithItsTicket(t *testing.T) {
 		{"a recovery", func(f crashFixture) error {
 			return f.s.HandleContainerRecovered(t.Context(), outageEvent(t, TopicContainerRecovered))
 		}, "`web` came back on `api` after 3m0s down. It crashed 2 more times meanwhile. https://nexul.example.com/acme/tickets/t1"},
+		{"a job that ran to its end", func(f crashFixture) error {
+			return f.s.HandleContainerRecovered(t.Context(), outageEvent(t, TopicContainerRecovered, func(p *OutageEvent) { p.Finished = true }))
+		}, "`web` ran to its end on `api` after 3m0s down. It crashed 2 more times meanwhile. https://nexul.example.com/acme/tickets/t1"},
 		{"an error-rate crossing", func(f crashFixture) error {
 			return f.s.HandleErrorRateCrossed(t.Context(), errorRateEventFor(t, TopicErrorRateCrossed))
 		}, "`api` answered 12.3% of its requests with 5xx over the last 5 minutes (62 of 500), above its 5% limit. https://nexul.example.com/acme/tickets/t1"},

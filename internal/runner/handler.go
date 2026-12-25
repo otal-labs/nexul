@@ -1375,7 +1375,7 @@ func (h *Handler) publishContainers(ctx context.Context, c *runnerConn, f Frame)
 		return h.bus.Publish(ctx, TopicContainerStates, ContainerStatesEvent{Machine: c.on(), States: f.States, Step: f.Step, Total: f.Total})
 	}
 	return h.bus.Publish(ctx, TopicContainerEvent, ContainerEvent{
-		Machine: c.on(), Container: f.Container, Project: f.Project, Service: f.Service, Action: f.Action, ExitCode: f.ExitCode, At: f.TS,
+		Machine: c.on(), Container: f.Container, Project: f.Project, Service: f.Service, Action: f.Action, ExitCode: f.ExitCode, Done: f.Done, At: f.TS,
 	})
 }
 

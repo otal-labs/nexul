@@ -297,6 +297,7 @@ func TestContainerStates_KeepsRunningAndCrashedContainers(t *testing.T) {
 		{"crashed and Docker could not start it again", restarted(inspectLine("api", "exited", 127, false, "2026-10-01T10:42:00Z", nil), "always", "no such file"), &ContainerState{Container: "api", State: ContainerStateExited, ExitCode: 127, FinishedAt: 1790851320}},
 		{"crashed more often than Docker retries", restarted(inspectLine("api", "exited", 1, false, "2026-10-01T10:42:00Z", nil), "on-failure", ""), &ContainerState{Container: "api", State: ContainerStateExited, ExitCode: 1, FinishedAt: 1790851320}},
 		{"crash looping", restarted(inspectLine("api", "restarting", 1, false, "2026-10-01T10:42:00Z", nil), "always", ""), &ContainerState{Container: "api", State: ContainerStateExited, ExitCode: 1, FinishedAt: 1790851320}},
+		{"a job that finished", restarted(inspectLine("api", "exited", 0, false, "2026-10-01T10:42:00Z", nil), "on-failure", ""), &ContainerState{Container: "api", State: ContainerStateExited, Done: true, FinishedAt: 1790851320}},
 		{"exited cleanly", inspectLine("shop-web-1", "exited", 0, false, "2026-10-01T10:42:00Z", compose), nil},
 		{"created, never started", inspectLine("shop-web-1", "created", 0, false, "", compose), nil},
 		{"paused", inspectLine("shop-web-1", "paused", 0, false, "", compose), nil},
@@ -394,6 +395,36 @@ func TestSendContainerStates_SplitsIntoFramesThatFitTheServersLimit(t *testing.T
 		assert.Equal(t, []int{len(sizes), 3}, []int{f.Step, f.Total}, "so the server knows when it has heard of every container")
 	}
 	assert.Equal(t, []int{50, 50, 20}, sizes)
+}
+
+// TestContainerWatch_AJobThatFinishesSaysSo: its restart policy is what tells it from a service that should have gone on running.
+func TestContainerWatch_AJobThatFinishesSaysSo(t *testing.T) {
+	die := func(exit string) string { return eventLine("die", map[string]string{"name": "api", "exitCode": exit}) }
+	for _, tt := range []struct {
+		name, event, policy string
+		want                bool
+	}{
+		{"a job that exits 0", die("0"), "on-failure\n", true},
+		{"a job that fails", die("1"), "on-failure\n", false},
+		{"a service that exits 0", die("0"), "unless-stopped\n", false},
+	} {
+		docker := &fakeHostDocker{streamOut: tt.event, inspect: func([]string) string { return tt.policy }}
+		f := frameWith(t, framesFrom(t, docker.watch(), false), "api")
+		require.Equal(t, FrameContainerEvent, f.Type, tt.name)
+		assert.Equal(t, tt.want, f.Done, tt.name)
+	}
+}
+
+// TestContainerStates_NamesFinishedJobsLast: a server ends a job's outage only once it knows of no other copy that is down.
+func TestContainerStates_NamesFinishedJobsLast(t *testing.T) {
+	c := newTestClient("ws://unused", &fakeExecutor{})
+	c.cfg.Containers = (&fakeHostDocker{ps: "id1\nid2\n", inspect: func([]string) string {
+		return restarted(inspectLine("seed-2", "exited", 0, false, "", nil), "on-failure", "") + inspectLine("seed-1", "exited", 1, false, "", nil)
+	}}).watch()
+	got, err := c.containerStates(t.Context())
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, []string{"seed-1", "seed-2"}, []string{got[0].Container, got[1].Container})
 }
 
 // withHealth is an inspect line of a container whose healthcheck, unhealthy after retries failures, has failed streak times in a
