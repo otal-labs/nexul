@@ -394,6 +394,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("GET /api/auth/bootstrap-status", authPublic)
 	httpMux.Handle("POST /api/setup/unlock", authPublic)
 	httpMux.Handle("POST /api/auth/connect-codes/exchange", authPublic)
+	httpMux.Handle("POST /api/auth/owner-links/redeem", authPublic)
 	httpMux.Handle("POST /api/auth/passkeys/login/start", authPublic)
 	httpMux.Handle("POST /api/auth/passkeys/login/finish", authPublic)
 	// Bootstrap lives on the public mux but needs the setup pass, so only session/PAT/pass auth wraps it.
@@ -590,6 +591,7 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("PATCH", "/api/auth/passkeys/{id}", "Rename one of the caller's passkeys; session only", "auth")
 	spec.Register("DELETE", "/api/auth/passkeys/{id}", "Remove one of the caller's passkeys; session only", "auth")
 	spec.Register("POST", "/api/auth/passkeys/login/start", "Public: begin a passkey sign-in; the options let the browser offer any passkey it holds for this domain", "auth")
+	spec.Register("POST", "/api/auth/owner-links/redeem", "Public: trade the token of a sign-in link nexul server owner-link made for a session of its Owner; once, within 15 minutes; 429 after five wrong ones from one address in ten minutes", "auth")
 	spec.Register("POST", "/api/auth/passkeys/login/finish", "Public: finish a passkey sign-in with the browser's assertion and get a session token; an expired or reused ceremony is refused", "auth")
 	spec.Register("GET", "/api/docs", "List docs", "docs")
 	spec.Register("POST", "/api/docs", "Create a doc", "docs")

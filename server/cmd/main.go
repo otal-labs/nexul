@@ -49,6 +49,8 @@ func subcommand(name string, args []string) error {
 		return rehearseCommand(args, os.Stdout)
 	case "rollback":
 		return rollbackCommand(args, os.Stdout)
+	case "owner-link":
+		return ownerLinkCommand(args, os.Stdout)
 	case "restore":
 		return restoreCommand(args, os.Stdin, os.Stdout)
 	default:
@@ -60,10 +62,11 @@ func subcommand(name string, args []string) error {
 
 func usage(w io.Writer) {
 	//nolint:errcheck // terminal writes have nowhere to report failure
-	_, _ = fmt.Fprint(w, `Usage: nexul-server [version | restore <backup file> | rehearse | rollback]
+	_, _ = fmt.Fprint(w, `Usage: nexul-server [version | restore <backup file> | owner-link | rehearse | rollback]
 
 Runs the Nexul server: the web UI, the API, both WebSockets and MCP on NEXUL_HTTP_ADDR.
 restore checks a backup file and stages it to replace the database at the next start.
+owner-link prints a link that signs an Owner in, once and within 15 minutes, for one who can't sign in; the server may run.
 rehearse migrates a copy of the database as this release would at its start, and leaves the database as it was.
 rollback puts back the database from before an upgrade this release failed to finish; the server must be stopped.
 Installing, upgrading and removing it is the nexul command's job.

@@ -51,6 +51,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/auth/bootstrap/verify", h.bootstrapVerify)
 	mux.HandleFunc("POST /api/setup/unlock", h.unlockSetup)
 	mux.HandleFunc("POST /api/auth/connect-codes/exchange", h.exchangeConnectCode)
+	mux.HandleFunc("POST /api/auth/owner-links/redeem", h.redeemOwnerLink)
 	mux.HandleFunc("POST /api/auth/passkeys/login/start", h.startPasskeyLogin)
 	mux.HandleFunc("POST /api/auth/passkeys/login/finish", h.finishPasskeyLogin)
 	if h.svc.DevLoginEnabled() {
@@ -951,6 +952,25 @@ func (h *Handler) exchangeConnectCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"token": token, "server_version": version.Version})
+}
+
+// redeemOwnerLink is public: whoever is locked out has no session. It is a POST the page's button sends, so a mail or chat
+// preview that fetches the link uses nothing up.
+func (h *Handler) redeemOwnerLink(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token string `json:"token"`
+	}
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	token, err := h.svc.RedeemOwnerLink(WithDevice(r.Context(), DeviceFromRequest(r)), httpx.ClientAddr(r), req.Token)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"token": token})
 }
 
 func currentUserID(r *http.Request) string {

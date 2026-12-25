@@ -215,6 +215,8 @@ type Config struct {
 	EnrollDir  string
 	// ConnectCodes stores connect code hashes; nil means phones cannot connect (tests without the store).
 	ConnectCodes ConnectCodeStore
+	// OwnerLinks says who a sign-in link made on the server can be for, and records each; nil makes and takes none.
+	OwnerLinks OwnerLinkStore
 	// Local marks a desktop install, whose instance URL may stay http://localhost.
 	Local bool
 	// PublicAddress is overridable in tests; nil asks Cloudflare's trace endpoint.

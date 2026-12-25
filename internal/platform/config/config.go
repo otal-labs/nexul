@@ -50,9 +50,12 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 }
 
+// DBPath is where the database is, for a command that reads nothing else: Load makes the folder and an auth secret in it.
+func DBPath() string { return envOrDefault("NEXUL_DB_PATH", "./data/nexul.db") }
+
 func Load() (*Config, error) {
 	cfg := &Config{
-		DBPath:     envOrDefault("NEXUL_DB_PATH", "./data/nexul.db"),
+		DBPath:     DBPath(),
 		HTTPAddr:   envOrDefault("NEXUL_HTTP_ADDR", ":8080"),
 		LogLevel:   envOrDefault("NEXUL_LOG_LEVEL", "info"),
 		AuthSecret: os.Getenv("NEXUL_AUTH_SECRET"),

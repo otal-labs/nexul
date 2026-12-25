@@ -238,6 +238,15 @@ func (r *UsersRepo) ListActiveOwnerIDs(ctx context.Context) ([]string, error) {
 	return ids, nil
 }
 
+// ActiveOwnersOf is every active account holding workspaceID's Owner role.
+func (r *UsersRepo) ActiveOwnersOf(ctx context.Context, workspaceID string) ([]*auth.User, error) {
+	ids, err := r.q.ListActiveWorkspaceOwnerIDs(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list the active owners of workspace %s: %w", workspaceID, err)
+	}
+	return r.UsersByID(ctx, ids)
+}
+
 // FirstWorkspaceOwner is the active Owner of a workspace who has held the role longest; ErrNotFound when it has none.
 func (r *UsersRepo) FirstWorkspaceOwner(ctx context.Context, workspaceID string) (string, error) {
 	id, err := r.q.FirstActiveWorkspaceOwner(ctx, workspaceID)

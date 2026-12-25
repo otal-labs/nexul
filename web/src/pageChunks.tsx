@@ -47,6 +47,7 @@ export const UnsubscribePage = page(() => import("@/pages/UnsubscribePage"), (m)
 export const LoginPage = page(() => import("@/pages/LoginPage"), (m) => m.LoginPage);
 export const McpSignInPage = page(() => import("@/pages/McpSignInPage"), (m) => m.McpSignInPage);
 export const MemoriesPage = page(() => import("@/pages/MemoriesPage"), (m) => m.MemoriesPage);
+export const OwnerLinkPage = page(() => import("@/pages/OwnerLinkPage"), (m) => m.OwnerLinkPage);
 export const PreviewSignInPage = page(() => import("@/pages/PreviewSignInPage"), (m) => m.PreviewSignInPage);
 export const OAuthAuthorizePage = page(() => import("@/pages/OAuthAuthorizePage"), (m) => m.OAuthAuthorizePage);
 export const OwnerWizardPage = page(() => import("@/pages/OwnerWizardPage"), (m) => m.OwnerWizardPage);

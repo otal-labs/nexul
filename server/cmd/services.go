@@ -305,6 +305,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		DevLogin:            cfg.DevLogin,
 		SetupCodes:          store.SetupCodes,
 		ConnectCodes:        store.ConnectCodes,
+		OwnerLinks:          ownerLinks{store: store},
 		EnrollDir:           filepath.Join(filepath.Dir(cfg.DBPath), "enroll"),
 		Local:               cfg.Local,
 		Permissions:         accessSvc,

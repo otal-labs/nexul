@@ -32,6 +32,7 @@ var Routes = map[string][]string{
 	"DELETE /api/auth/github-link":              none,
 	"POST /api/auth/identities/link":            none,
 	"DELETE /api/auth/identities/{provider}":    none,
+	"POST /api/auth/owner-links/redeem":         none,
 	"POST /api/auth/passkeys":                   none,
 	"POST /api/auth/passkeys/start":             none,
 	"PATCH /api/auth/passkeys/{id}":             none,

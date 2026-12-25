@@ -111,6 +111,7 @@ Back up the install directory and you have backed up the instance.
 ```sh
 sudo nexul status              # every Nexul service here, its state and version, plus the setup code while there is one
 sudo nexul upgrade             # see Upgrade
+sudo nexul server owner-link   # a link that signs an Owner in once, for one who can't sign in
 sudo nexul uninstall           # remove every Nexul service, keep the install directory
 sudo nexul uninstall --purge   # also delete the install directory and the nexul user
 ```
@@ -173,3 +174,5 @@ To run only the server, download `nexul-server-<os>-<arch>` from the [releases](
 ```
 
 It serves the web app and the API on port 8080 (`NEXUL_HTTP_ADDR` changes it). There is no runner and no OpenObserve: add runners from the **Runners** page, and send logs elsewhere with `NEXUL_OTLP_ENDPOINT` (see [Logs](/docs/guide/logs/#a-server-run-by-hand)). Its database goes in `./data` (`NEXUL_DB_PATH` changes it). Setup asks for a domain, as on a server; to try it on your own computer, start it with `NEXUL_LOCAL=1` and it stays on `http://localhost:8080`. The [setup code](/docs/guide/setup-wizard/#1-enter-the-setup-code) is in `data/enroll/setup` until the first person signs in.
+
+For an Owner who can't sign in, `./nexul-server owner-link`, run with the same `NEXUL_DB_PATH`, prints [a sign-in link](/docs/guide/people-and-access/#when-an-owner-cant-sign-in) while the server runs. In a container of your own that is `docker exec <container> nexul-server owner-link`.

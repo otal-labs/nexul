@@ -41,7 +41,7 @@ export const Layout = () => {
   // Wizards own the whole app frame; the sidebar's nav has nothing to point at there.
   const onboarding = /^\/(?:[^/]+\/)?wizard\//.test(pathname);
   // Sign-in, the invitation, setup and an app's sign-in consent draw their own full-screen frame, signed in or not.
-  const shell = isLoggedIn && !/^\/(?:login|invite|setup|oauth\/authorize|login\/preview\/[^/]+)$/.test(pathname);
+  const shell = isLoggedIn && !/^\/(?:login|invite|setup|oauth\/authorize|login\/owner|login\/preview\/[^/]+)$/.test(pathname);
   const frame = useRef<HTMLDivElement>(null);
   usePageEntrance(frame);
 

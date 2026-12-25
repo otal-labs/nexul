@@ -59,6 +59,7 @@ POST /api/auth/onboarding/owner legacy
 POST /api/auth/onboarding/profile legacy
 GET /api/auth/passkeys legacy
 POST /api/auth/passkeys legacy
+POST /api/auth/owner-links/redeem browser signs a person in on their own device with a link made on the server
 POST /api/auth/passkeys/login/finish legacy
 POST /api/auth/passkeys/login/start legacy
 POST /api/auth/passkeys/start legacy

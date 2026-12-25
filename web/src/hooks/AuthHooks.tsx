@@ -180,6 +180,12 @@ export const useConnectCode = () =>
     mutationFn: requires("none", async () => (await api.post<ConnectCode>("/api/auth/connect-codes")).data),
   });
 
+// Trades the token of a link made on the server for a session; the link is used up by it.
+export const useRedeemOwnerLink = () =>
+  useMutation({
+    mutationFn: requires("none", async (token: string) => (await api.post<{ token: string }>("/api/auth/owner-links/redeem", { token })).data),
+  });
+
 export const useSignOutSession = () =>
   useChange({
     mutationFn: requires("none", async (id: string) => api.delete(`/api/auth/sessions/${id}`)),

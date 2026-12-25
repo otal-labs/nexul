@@ -72,7 +72,7 @@ Restoring needs **Restore the instance from a backup** (`instance:restore`), a p
 The card is not the only way in:
 
 - A [personal access token](/docs/guide/api-and-tokens/) of someone who holds the permission can call the same route, `POST /api/instance/backups/<id>/restore`, with the backup's name as `confirm`. Keep an Owner's tokens as closely as the Owner's sign-in.
-- Anyone who can run commands on the server's machine can run `nexul server restore`, or replace the database file outright. That includes whoever may [run commands on that machine](/docs/guide/runners/) through Nexul.
+- Anyone who can run commands on the server's machine can run `nexul server restore`, make an Owner's sign-in link with `nexul server owner-link`, or replace the database file outright. That includes whoever may [run commands on that machine](/docs/guide/runners/) through Nexul.
 
 ## On the phone
 
@@ -99,7 +99,7 @@ If `data/backups/` is on another disk, that disk needs room for one more copy of
 ## After a lost machine
 
 1. [Install](/docs/guide/install/) Nexul on the new machine, the same release or a newer one.
-2. Put the old machine's `data/auth-secret` file in the new `data/` directory if you still have it, and restart the server. Connector and sign-in secrets, stack environment values and the bucket's own key are sealed with it. Without it the restore still works, and those values have to be entered again. The server's log names each of them once a start. Until they are, each reads as not set or not connected, single sign-on is off, and people sign in with a [passkey](/docs/guide/people-and-access/), so an Owner needs one before the old machine is gone. Signed in, the Owner enters the GitHub App's client secret again under **GitHub sign-in**, which shows with the other sign-in providers in Settings while that secret is missing. Booking pages with a bot check take no bookings until Turnstile is connected again.
+2. Put the old machine's `data/auth-secret` file in the new `data/` directory if you still have it, and restart the server. Connector and sign-in secrets, stack environment values and the bucket's own key are sealed with it. Without it the restore still works, and those values have to be entered again. The server's log names each of them once a start. Until they are, each reads as not set or not connected, single sign-on is off, and people sign in with a [passkey](/docs/guide/people-and-access/). An Owner without one gets in with `sudo nexul server owner-link`, run on the new machine once the backup is restored: it prints [a sign-in link](/docs/guide/people-and-access/#when-an-owner-cant-sign-in) that works once. Signed in, the Owner enters the GitHub App's client secret again under **GitHub sign-in**, which shows with the other sign-in providers in Settings while that secret is missing. Booking pages with a bot check take no bookings until Turnstile is connected again.
 3. Download the backup from the bucket and run `sudo nexul server restore` on it.
 4. The restored database knows the old machine's bundled runner and automations host, not the ones this install enrolled, so both show as offline. Remove the two named `instance` in Nexul, then run the install command again: it enrolls this machine's own in their place.
 

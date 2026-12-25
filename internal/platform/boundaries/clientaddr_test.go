@@ -19,6 +19,7 @@ var addressReaders = map[string]string{
 	"internal/auth/connect.go:Service.ExchangeConnectCode":       limits + "internal/auth/setup.go:failureLimiter.fail",
 	"internal/auth/handler.go:Handler.exchangeConnectCode":       limits + "internal/auth/setup.go:failureLimiter.fail",
 	"internal/auth/oauth_handler.go:Handler.registerOAuthClient": limits + "internal/auth/setup.go:failureLimiter.fail",
+	"internal/auth/handler.go:Handler.redeemOwnerLink":           limits + "internal/auth/setup.go:failureLimiter.fail",
 	"internal/auth/passkeys.go:Service.StartPasskeyLogin":        limits + "internal/auth/passkeys.go:passkeyCeremonies.put",
 	"internal/auth/passkeys.go:Service.StartPasskeyRegistration": limits + "internal/auth/passkeys.go:passkeyCeremonies.put",
 	"internal/auth/setup_handler.go:Handler.unlockSetup":         limits + "internal/auth/setup.go:failureLimiter.blocked",

@@ -258,6 +258,24 @@ Under **Passkeys**, **Add a passkey** saves one on this device, named after the 
 
 Under **GitHub**, the same page shows whether your own GitHub account lists your repositories: **Connected** with your GitHub login, **Reconnect needed** after GitHub refused to refresh it, or **Not connected**. Signing in with GitHub connects it. If you sign in with Google or Discord, **Connect GitHub** runs GitHub's sign-in and links it to this profile; a GitHub account already linked to someone else is refused. **Disconnect** forgets the token, and unlinking your GitHub sign-in does too. Nexul lists repositories only with your own GitHub, never with someone else's or the instance's; see [GitHub App](/docs/guide/github-app/).
 
+### When an Owner can't sign in
+
+With no sign-in that works, such as after a restore on a new machine without the old `auth-secret` file and no passkey, run this on the machine Nexul runs on:
+
+```sh
+sudo nexul server owner-link
+```
+
+It prints a link that signs you in as the Owner. On a Mac, leave `sudo` out; on Windows, use an administrator PowerShell. With several Owners it asks whose, or say so with `--owner <login>`.
+
+- It works once, within 15 minutes, and making another one for the same person ends it. So does a [phone's code](/docs/guide/phone-app/) they make meanwhile.
+- Open it and press **Sign in**. Opening it alone uses nothing up, so a chat or mail app that fetches it for a preview does no harm.
+- If the address in it doesn't reach the server any more, put `/login/owner` and all that follows after one that does.
+- It is only for an active Owner of the instance, never for anyone else, and what it opens is an ordinary session, listed with your other devices. Add a passkey, or put the sign-in provider's secret back, before you sign out.
+- The [audit log](/docs/guide/audit-log/) has a row for each link made and each one used.
+
+Whoever can run commands as root on that machine can make one. They could already read and replace the whole database.
+
 ## Over MCP
 
 Agents manage people with `account_list` (each person's `roles` per workspace), `account_update`, `invitation_create`, `invitation_list`, `invitation_delete`, `role_update`, `role_delete`, and the `permission_overwrite_*` tools. `role_update` takes `description` and `show_locked_actions` beside the name, permissions and `welcome_steps`, and `workspace_list` returns both on each role. `account_update` gives and takes away roles per workspace with `add_roles` and `remove_roles`, and `invitation_create` takes `roles` per workspace, at least one; neither sets anything per person. `account_list` also returns each person's `welcome` progress and `joined`, the invitation that let them in, and `invitation_list` with `state` `accepted` or `ended` lists the links accepted, or expired or revoked, in the last 30 days. `permission_overwrite_update` sets a `state` of `allow`, `fallback`, or `deny` for people (`user_ids`) or roles (`role_ids`) on a doc, folder, stack, play, project, channel, or instance area (a folder's ids are `project_get`'s `doc_folders`, a stack's `stack_list`'s): allowing `projects:open` on a project lists a role or a person in it, denying it keeps a person out, denying `channels:read` on a channel hides it and denying `channels:post` keeps someone from posting there, with `channels:write` on the channel, and allowing `dns:write` on the `dns` instance area hands out DNS alone, which only the instance Owner may do. Template roles are `template_get` and `template_update` with `kind` `role` at `scope` `instance`: the shipped keys are `client`, `junior_developer`, `senior_developer`, `devops`, and `administrator`, a body is JSON with `name`, `description`, `permissions`, `welcome_steps`, and `show_locked_actions`, a body with no `key` adds one, `reset` returns a shipped one to its default, and `delete` removes one you added. `workspace_update` with `finish_access_setup` ends the one-time setup after an upgrade, and `workspace_list` says whether it's done. On a `computer`, its owner [shares it](/docs/guide/paired-computers/#share-a-computer) with people, and nobody else, an Owner included, can see or change its rules. See [MCP server](/docs/guide/mcp-server/).
