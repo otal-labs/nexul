@@ -10,7 +10,8 @@ Decision: a member may write a message now and have Nexul post it in a conversat
   that exists is one every reader of the conversation sees, while a scheduled one is its author's alone until it posts.
   It goes with its conversation and with its author's account.
 - It repeats daily, weekly or monthly, stepped in the timezone it was saved with, so a weekly 09:00 stays 09:00 across a
-  clock change, and stepped from its first send, so a monthly one on the 31st skips the months without one. These are a
+  clock change, and stepped from its first send, so a monthly one on the 31st skips the months without one. A new
+  repeat steps from the next send instead. These are a
   meeting's repeat rules (ADR 0168), copied rather than shared: chat cannot import calendar, and a platform
   package for four cases was more than the copy. It has no end date; cancelling it stops it.
 - Scheduling checks that the author may post there now. Sending checks it again, as the author, at the send time: a

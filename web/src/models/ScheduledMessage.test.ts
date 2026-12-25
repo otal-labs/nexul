@@ -18,14 +18,18 @@ const weekly: ScheduledMessage = {
 };
 
 describe("scheduleChange", () => {
-  it("leaves the send time out when only the text changed, so a repeat keeps the day it steps from", () => {
+  it("leaves the send time and zone out when only the text changed, so a repeat keeps its day and its clock changes", () => {
     const change = scheduleChange(weekly, { ...scheduleFormDefaults(weekly), body: "Standup notes, moved" });
-    expect(change).not.toHaveProperty("send_at");
-    expect(change.body).toBe("Standup notes, moved");
+    expect(change).toEqual({ body: "Standup notes, moved", repeats: "weekly" });
   });
 
-  it("sends the new time when it moved", () => {
+  it("sends the new time, in the zone it was picked in, when it moved", () => {
     const form = { ...scheduleFormDefaults(weekly), date: "2026-11-24" };
-    expect(scheduleChange(weekly, form).send_at).toBeDefined();
+    expect(scheduleChange(weekly, form)).toMatchObject({ send_at: expect.any(String), timezone: expect.any(String) });
+  });
+
+  it("repeats in the zone of whoever makes a one-off repeat", () => {
+    const once: ScheduledMessage = { ...weekly, repeats: "none" };
+    expect(scheduleChange(once, { ...scheduleFormDefaults(once), repeats: "daily" })).toMatchObject({ repeats: "daily", timezone: expect.any(String) });
   });
 });

@@ -78,7 +78,7 @@ describe("ScheduleMessageSheet", () => {
     expect(useScheduleStore.getState().handedOff.c1).toBe(1);
   });
 
-  test("editing only the text leaves the send time out, so the repeat keeps its day", async () => {
+  test("editing only the text leaves the send time and zone out, so the repeat keeps its day and its clock changes", async () => {
     jest.mocked(api.patch).mockResolvedValue(weekly);
     mockParams.current = { conversationId: "c1", id: "sm-1" };
     await renderSheet();
@@ -88,6 +88,6 @@ describe("ScheduleMessageSheet", () => {
     await userEvent.setup().type(field, "Standup notes, moved");
     await userEvent.setup().press(screen.getByRole("button", { name: "Save" }));
 
-    expect(api.patch).toHaveBeenCalledWith("/api/chat/scheduled-messages/sm-1", { body: "Standup notes, moved", repeats: "weekly", timezone: expect.any(String) });
+    expect(api.patch).toHaveBeenCalledWith("/api/chat/scheduled-messages/sm-1", { body: "Standup notes, moved", repeats: "weekly" });
   });
 });
