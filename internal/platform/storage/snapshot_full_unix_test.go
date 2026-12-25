@@ -79,3 +79,28 @@ func TestApplyPendingRestore_DiskFull_DropsTheCopyAndStartsOnTheLiveDatabase(t *
 	assert.Equal(t, "live", markOf(t, live))
 	assert.Empty(t, leftIn(t, restoreDir(live)))
 }
+
+const fullDiskStartEnv = "NEXUL_TEST_FULL_DISK_START_DB"
+
+// SQLite's own words for it, "disk I/O error (4874)", send an owner looking for a broken disk.
+func TestNameFullDisk_AStartThatCannotGrowItsFiles_SaysSoOnlyOnAFullDisk(t *testing.T) {
+	if dbPath := os.Getenv(fullDiskStartEnv); dbPath != "" {
+		signal.Ignore(syscall.SIGXFSZ)
+		var room syscall.Rlimit
+		require.NoError(t, syscall.Getrlimit(syscall.RLIMIT_FSIZE, &room))
+		db, err := OpenDB(dbPath)
+		require.NoError(t, err)
+		require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: 0, Max: room.Max}))
+		failed := Migrate(db)
+		require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_FSIZE, &room)) // a coverage build writes its counts as it exits
+		require.ErrorContains(t, failed, "disk I/O error")
+		left := func(n int64) func(string) (int64, error) { return func(string) (int64, error) { return n, nil } }
+		require.ErrorContains(t, nameFullDisk(dbPath, failed, left(4096)), "the disk that holds "+filepath.Dir(dbPath)+" is full")
+		require.Equal(t, failed, nameFullDisk(dbPath, failed, left(1<<30)), "a disk with room has another fault")
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestNameFullDisk_AStartThatCannotGrowItsFiles_SaysSoOnlyOnAFullDisk$", "-test.count=1")
+	cmd.Env = append(os.Environ(), fullDiskStartEnv+"="+placeDB(t, "live"))
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+}
