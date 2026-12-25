@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 // PortalURL is the license portal an opted-in instance asks for its next key (ADR 0216).
@@ -40,19 +42,15 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 	return s
 }
 
-// RunRefreshLoop tries to refresh the key on every tick until ctx is cancelled; the key runs out by the clock, so
-// this is a ticker, not the commit broadcast.
+// RunRefreshLoop tries to refresh the key at start, since a server its owner restarts often may never run for interval, then
+// every interval until ctx is cancelled.
 func (s *Service) RunRefreshLoop(ctx context.Context, interval time.Duration, log *slog.Logger) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
 	for {
-		select {
-		case <-ctx.Done():
+		if err := s.refresh(ctx, log); err != nil && ctx.Err() == nil {
+			log.Warn("license key refresh failed", "error", err)
+		}
+		if !wake.Sleep(ctx, interval, nil) {
 			return
-		case <-ticker.C:
-			if err := s.refresh(ctx, log); err != nil {
-				log.Warn("license key refresh failed", "error", err)
-			}
 		}
 	}
 }

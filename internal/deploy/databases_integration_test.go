@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -891,4 +892,23 @@ func TestDatabase_NamesItselfOnlyToWhoReadsItsVariables(t *testing.T) {
 	read := r.view()
 	assert.Empty(t, read.Name)
 	assert.Equal(t, "postgres", read.Engine, "the rest of its backups stay theirs to read")
+}
+
+func TestRunDatabaseBackups_ANightPlannedWhileTheClockRanAhead_IsPlannedAgain(t *testing.T) {
+	r := newDatabaseRig(t, "postgres")
+	rightNow, tonight := r.now, *r.view().NextRunAt
+	r.now = rightNow.AddDate(3, 0, 0)
+	r.pass()
+	r.now = rightNow
+	require.True(t, r.view().NextRunAt.After(tonight.AddDate(2, 0, 0)))
+
+	ctx, stop := context.WithCancel(t.Context())
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		r.svc.RunDatabaseBackups(ctx, slog.New(slog.DiscardHandler))
+	}()
+	assert.Eventually(t, func() bool { return r.view().NextRunAt.Equal(tonight) }, 30*time.Second, 5*time.Millisecond)
+	stop()
+	<-ended
 }

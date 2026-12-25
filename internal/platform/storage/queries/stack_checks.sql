@@ -45,6 +45,11 @@ UPDATE stack_checks SET next_run_at = CASE
 END
 WHERE enabled = 1 AND (kind = 'heartbeat' OR next_run_at < sqlc.arg(now));
 
+-- name: ReplanStackChecks :exec
+-- A minute over, for the spread a probe is switched on with.
+UPDATE stack_checks SET next_run_at = sqlc.arg(now) + interval_seconds + grace_seconds
+WHERE enabled = 1 AND next_run_at > sqlc.arg(now) + interval_seconds + grace_seconds + 60;
+
 -- name: RestartHeartbeatsInWorkspace :exec
 UPDATE stack_checks SET next_run_at = sqlc.arg(now) + interval_seconds + grace_seconds
 WHERE enabled = 1 AND kind = 'heartbeat' AND stack_id IN (

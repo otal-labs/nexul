@@ -162,6 +162,20 @@ func TestRefresh_StoresANewerKeyAfterTheSameChecksAPastedOneGets(t *testing.T) {
 	assert.Empty(t, hdr.Get("Cookie"))
 }
 
+func TestRefreshLoop_TriesAsTheServerStarts(t *testing.T) {
+	p := newPortal(t, http.StatusNoContent, "")
+	s, _ := refreshing(t, newIssuer(t), 3*24*time.Hour, p)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		s.RunRefreshLoop(ctx, time.Hour, slog.New(slog.DiscardHandler))
+		close(done)
+	}()
+	assert.Eventually(t, func() bool { return p.asked.Load() == 1 }, 30*time.Second, 5*time.Millisecond)
+	cancel()
+	<-done
+}
+
 func TestRefreshLoop_TriesOnEachTickUntilStopped(t *testing.T) {
 	is := newIssuer(t)
 	p := newPortal(t, http.StatusNoContent, "")

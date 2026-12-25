@@ -207,6 +207,9 @@ type CheckRepo interface {
 	// ResumeChecks runs once at start: a heartbeat waits a full period and grace from now, since no ping could land
 	// while the server was down, and an overdue uptime check is spread over the next minute instead of all at once.
 	ResumeChecks(ctx context.Context, now time.Time) error
+	// ReplanChecks brings back a check whose next time is further off than its own timing puts it, as one planned while the
+	// machine's clock ran ahead: nothing would watch its stack until that date.
+	ReplanChecks(ctx context.Context, now time.Time) error
 	// UptimeReach is the newest result of every enabled uptime check, on every stack.
 	UptimeReach(ctx context.Context) ([]CheckReach, error)
 	// CheckPause is the stretch kept, nil outside one; SetCheckPause replaces it, or forgets it when p is nil.
@@ -631,7 +634,7 @@ func (s *Service) RecordHeartbeat(ctx context.Context, token string) error {
 		return err
 	}
 	now := s.now().UTC()
-	if !c.Enabled || (c.CheckedAt != nil && now.Sub(*c.CheckedAt) < pingEvery && c.Status == CheckUp) {
+	if !c.Enabled || (c.CheckedAt != nil && now.Sub(*c.CheckedAt).Abs() < pingEvery && c.Status == CheckUp) {
 		return nil
 	}
 	err = s.updateCheck(ctx, c, func(c *Check, info *checkInfo) ([]eventbus.OutboxEvent, error) {

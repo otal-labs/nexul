@@ -351,6 +351,17 @@ func (q *Queries) NextStackCheckDue(ctx context.Context) (interface{}, error) {
 	return min, err
 }
 
+const replanStackChecks = `-- name: ReplanStackChecks :exec
+UPDATE stack_checks SET next_run_at = ?1 + interval_seconds + grace_seconds
+WHERE enabled = 1 AND next_run_at > ?1 + interval_seconds + grace_seconds + 60
+`
+
+// A minute over, for the spread a probe is switched on with.
+func (q *Queries) ReplanStackChecks(ctx context.Context, now int64) error {
+	_, err := q.db.ExecContext(ctx, replanStackChecks, now)
+	return err
+}
+
 const restartHeartbeatsInWorkspace = `-- name: RestartHeartbeatsInWorkspace :exec
 UPDATE stack_checks SET next_run_at = ?1 + interval_seconds + grace_seconds
 WHERE enabled = 1 AND kind = 'heartbeat' AND stack_id IN (
