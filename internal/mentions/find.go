@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
+	"github.com/otal-labs/nexul/internal/platform/cjk"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/meaning"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -330,16 +330,15 @@ func cutRanked(ranked []rankedHit, limit int) ([]Hit, bool) {
 	return slices.Concat(title[:min(len(title), limit)], body[:min(len(body), limit)], near[:min(len(near), limit)]), more
 }
 
-// searchWords splits text the way the full-text index does: lowercase runs of letters and digits.
-func searchWords(text string) []string {
-	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
-	})
-}
+// searchWords splits text the way the full-text index does: lowercase runs of letters and digits, a run of Chinese,
+// Japanese or Korean apart from the word it touches.
+func searchWords(text string) []string { return cjk.Words(strings.ToLower(text)) }
 
-// titleTier scores how a title holds the query's words: 3 equal, 2 each word whole, 1 each word as a prefix, -1 not.
+// titleTier scores how a title holds the query's words: 3 equal, 2 each word whole, 1 each word as a prefix, or for Chinese,
+// Japanese and Korean, which put no space between words, anywhere in a run; -1 not.
 func titleTier(title string, query []string) int {
-	words := searchWords(title)
+	words := searchWords(cjk.Fold(title))
+	query = searchWords(cjk.Fold(strings.Join(query, " ")))
 	if slices.Equal(words, query) {
 		return 3
 	}
@@ -348,7 +347,11 @@ func titleTier(title string, query []string) int {
 		if slices.Contains(words, q) {
 			continue
 		}
-		if !slices.ContainsFunc(words, func(w string) bool { return strings.HasPrefix(w, q) }) {
+		begins := strings.HasPrefix
+		if cjk.Has(q) {
+			begins = strings.Contains
+		}
+		if !slices.ContainsFunc(words, func(w string) bool { return begins(w, q) }) {
 			return -1
 		}
 		tier = 1

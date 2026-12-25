@@ -33,6 +33,10 @@ func TestTitleTier(t *testing.T) {
 		{"a word inside another is no match", "Redeploy", "deploy", -1},
 		{"a word missing", "Deploy logs", "deploy errors", -1},
 		{"punctuation splits words", "web/app#12", "app 12", 2},
+		{"part of a Chinese run", "登录超时问题", "超时", 1},
+		{"a word that touches Chinese", "调用API失败", "api 失败", 2},
+		{"characters that do not stand together", "登录超时问题", "登超", -1},
+		{"half-width Japanese", "ｻｰﾊﾞｰ", "サーバー", 3},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

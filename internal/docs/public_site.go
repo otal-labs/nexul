@@ -11,9 +11,9 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
+	"github.com/otal-labs/nexul/internal/platform/cjk"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
@@ -260,7 +260,7 @@ func cutPage(md string) string {
 // wordSet is text's distinct lowercased words, sorted for a prefix search, each its own copy so the cache keeps no page
 // text alive.
 func wordSet(text string) []string {
-	words := strings.FieldsFunc(strings.ToLower(text), notWordRune)
+	words := cjk.Words(strings.ToLower(cjk.Fold(text)))
 	slices.Sort(words)
 	words = slices.Compact(words)
 	for i, w := range words {
@@ -276,7 +276,7 @@ func searchWords(query string) []string {
 		query = string(r[:maxQueryRunes])
 	}
 	var out []string
-	for _, w := range strings.FieldsFunc(strings.ToLower(query), notWordRune) {
+	for _, w := range cjk.Words(strings.ToLower(cjk.Fold(query))) {
 		if utf8.RuneCountInString(w) < minWordRunes {
 			continue
 		}
@@ -288,15 +288,17 @@ func searchWords(query string) []string {
 	return out
 }
 
-// startsWords reports whether each of words begins some word of have, which is sorted.
+// startsWords reports whether each of words begins some word of have, which is sorted; one in Chinese, Japanese or Korean,
+// which put no space between words, may stand anywhere in a run.
 func startsWords(have, words []string) bool {
 	return !slices.ContainsFunc(words, func(w string) bool {
+		if cjk.Has(w) {
+			return !slices.ContainsFunc(have, func(run string) bool { return strings.Contains(run, w) })
+		}
 		i, _ := slices.BinarySearch(have, w)
 		return i == len(have) || !strings.HasPrefix(have[i], w)
 	})
 }
-
-func notWordRune(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }
 
 // PublicFile serves an attachment of a site's doc only when that doc's own body shows or links it; a share link serves none.
 func (s *Service) PublicFile(ctx context.Context, st *Site, docID, id string) (*PublicFile, error) {

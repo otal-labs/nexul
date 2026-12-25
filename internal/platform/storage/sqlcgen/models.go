@@ -772,6 +772,11 @@ type DocsFt struct {
 	BodyMd string
 }
 
+type DocsFtsCjk struct {
+	Title  string
+	BodyMd string
+}
+
 type DocsGitMirror struct {
 	ProjectID  string
 	Repository string
@@ -2912,6 +2917,10 @@ type TicketNotesFt struct {
 	Body         string
 }
 
+type TicketNotesFtsCjk struct {
+	Body string
+}
+
 type TicketPrLink struct {
 	TicketID string
 	PrOwner  string
@@ -2958,6 +2967,11 @@ type TicketView struct {
 }
 
 type TicketsFt struct {
+	Title string
+	Body  string
+}
+
+type TicketsFtsCjk struct {
 	Title string
 	Body  string
 }

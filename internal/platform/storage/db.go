@@ -18,6 +18,9 @@ import (
 const pragmas = "_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(ON)&_pragma=journal_size_limit(33554432)&_txlock=immediate"
 
 func OpenDB(path string) (*sql.DB, error) {
+	if err := registerSearchFunctions(); err != nil {
+		return nil, fmt.Errorf("open sqlite: %w", err)
+	}
 	db, err := sql.Open("sqlite", path+"?"+pragmas)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)

@@ -44,8 +44,9 @@ func TestMigration0537_PriorityLabelsSetTheFieldOnce(t *testing.T) {
 		return sql
 	}
 	before := searchTrigger()
-	require.NoError(t, Migrate(db), "0537 and every later migration apply on top, as an upgrade would")
+	migrateUpTo(t, db, "0538")
 	assert.Equal(t, before, searchTrigger(), "search still follows an edit, by the trigger as it was")
+	require.NoError(t, Migrate(db), "every later migration applies on top, as an upgrade would")
 
 	repo := &TicketsRepo{db: db, q: sqlcgen.New(db)}
 	for id, c := range cases {
