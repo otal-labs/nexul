@@ -53,3 +53,20 @@ jobs:
             .ci/*.json
           if-no-files-found: ignore
           include-hidden-files: true
+
+  # A scheduled run has no pull request to turn red, so a failed one opens an issue, or adds to the one still open.
+  report:
+    needs: nightly
+    if: always() && github.event_name == 'schedule' && needs.nightly.result != 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: The nightly run fails
+      BODY: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} ended with: ${{ needs.nightly.result }}. Close this issue once a nightly run passes."
+    steps:
+      - run: |
+          issue=$(gh issue list --state open --limit 1000 --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')
+          if [ -n "$issue" ]; then gh issue comment "$issue" --body "$BODY"; else gh issue create --title "$TITLE" --body "$BODY"; fi

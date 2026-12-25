@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { compare, keyOf, pagesReaching, routeFilter, type Finding } from "./crawl-gate.ts";
+import { compare, inPart, keyOf, pagesReaching, routeFilter, type Finding } from "./crawl-gate.ts";
 
 const BASE = "http://localhost";
 const repo = new URL("../../", import.meta.url).pathname;
@@ -69,6 +69,15 @@ const crawl = async (t: TestContext, body: string) => {
   const findings = (): Finding[] => JSON.parse(readFileSync(join(out, "crawl-report.json"), "utf8")).findings;
   return { code, stderr, findings };
 };
+
+test("the parts of a split crawl visit every role and configuration once between them, and each discovers the pages", () => {
+  for (const parts of [1, 2, 3, 5]) {
+    const visits = (role: number, config: number) => Array.from({ length: parts }, (_, p) => inPart(role, config, 7, p + 1, parts)).filter(Boolean).length;
+    for (const role of [0, 1]) {
+      assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map((c) => visits(role, c)), [parts, 1, 1, 1, 1, 1, 1]);
+    }
+  }
+});
 
 test("text fading in is measured at the opacity it settles at, and text that stays faint is still found", { timeout: 60_000 }, async (t) => {
   // steps() holds the low opacity until the fade ends, so a measurement during it always reads low.
