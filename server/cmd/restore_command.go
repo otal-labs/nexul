@@ -34,11 +34,7 @@ func restoreCommand(args []string, in io.Reader, out io.Writer) error {
 		return errors.New(restoreUsage)
 	}
 	if *dbPath == "" {
-		cfg, err := config.Load()
-		if err != nil {
-			return err
-		}
-		*dbPath = cfg.DBPath
+		*dbPath = config.DBPath()
 	}
 	src, err := openAsWhoever(fs.Arg(0), filepath.Dir(*dbPath))
 	if err != nil {

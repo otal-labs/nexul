@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -84,12 +85,5 @@ func dbFlag(name, usage string, args []string, out io.Writer) (string, time.Time
 	if *since > 0 {
 		at = time.Unix(*since, 0)
 	}
-	if *dbPath != "" {
-		return *dbPath, at, nil
-	}
-	cfg, err := config.Load()
-	if err != nil {
-		return "", time.Time{}, err
-	}
-	return cfg.DBPath, at, nil
+	return cmp.Or(*dbPath, config.DBPath()), at, nil
 }
