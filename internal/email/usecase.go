@@ -152,7 +152,7 @@ func (s *Service) SendTest(ctx context.Context, to string) error {
 	if err := s.require(ctx, permissions.ConnectorsWrite); err != nil {
 		return err
 	}
-	addr, err := parseAddress(to)
+	addr, err := mail.ParseAddress(to)
 	if err != nil {
 		return err
 	}
@@ -263,15 +263,6 @@ func (s *Service) instanceURL(ctx context.Context) string {
 	return strings.TrimRight(s.cfg.InstanceURL(ctx), "/")
 }
 
-// parseAddress takes one bare address, such as alice@example.com.
-func parseAddress(raw string) (string, error) {
-	a, err := netmail.ParseAddress(strings.TrimSpace(raw))
-	if err != nil {
-		return "", fmt.Errorf("%w: %q is not an email address such as alice@example.com", apperrs.ErrInvalid, raw)
-	}
-	return a.Address, nil
-}
-
 // Preference is the caller's own missed-item mail, off for someone who never set it and to someone viewing as them.
 func (s *Service) Preference(ctx context.Context, userID string) (Preference, error) {
 	if identity.InView(ctx) {
@@ -347,7 +338,7 @@ func patched(cur StoredPreference, patch PreferencePatch) (StoredPreference, err
 	if patch.Address != nil {
 		next.Address = ""
 		if strings.TrimSpace(*patch.Address) != "" {
-			addr, err := parseAddress(*patch.Address)
+			addr, err := mail.ParseAddress(*patch.Address)
 			if err != nil {
 				return next, err
 			}

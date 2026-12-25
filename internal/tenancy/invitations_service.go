@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	netmail "net/mail"
 	"net/url"
 	"slices"
 	"strings"
@@ -199,7 +198,7 @@ func (s *InvitationService) Create(ctx context.Context, actorID string, input Cr
 	}
 	emailTo := ""
 	if input.Email != "" {
-		if emailTo, err = mailAddress(input.Email); err != nil {
+		if emailTo, err = mail.ParseAddress(input.Email); err != nil {
 			return nil, err
 		}
 	}
@@ -244,7 +243,7 @@ func (s *InvitationService) Send(ctx context.Context, actorID, invitationID, raw
 	if s.mailer == nil {
 		return fmt.Errorf("%w: this server cannot send mail", apperrs.ErrInvalid)
 	}
-	addr, err := mailAddress(to)
+	addr, err := mail.ParseAddress(to)
 	if err != nil {
 		return err
 	}
@@ -311,15 +310,6 @@ func (s *InvitationService) whyStopped(ctx context.Context, invitation *Invitati
 
 // InvitationMailLimit is how many times one link may be mailed, so a link cannot be sent to any number of addresses.
 const InvitationMailLimit = 3
-
-// mailAddress takes one bare address, such as alice@example.com.
-func mailAddress(raw string) (string, error) {
-	a, err := netmail.ParseAddress(strings.TrimSpace(raw))
-	if err != nil {
-		return "", fmt.Errorf("%w: %q is not an email address such as alice@example.com", apperrs.ErrInvalid, raw)
-	}
-	return a.Address, nil
-}
 
 // InvitationList is the links someone may manage: those still open, and those accepted or ended in the last 30 days.
 type InvitationList struct {
