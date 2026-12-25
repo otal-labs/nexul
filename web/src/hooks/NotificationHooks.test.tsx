@@ -14,6 +14,7 @@ import {
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { Notification } from "@/models/Notification";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
+import { burstQuietMs } from "@nexul/client-core/afterBurst";
 
 vi.mock("@/api/client", () => ({
   api: {
@@ -140,6 +141,29 @@ describe("the notification follower", () => {
   });
 
   const views = [["getNotifications", "ws-1"], ["getNotifications", "ws-2"], ["getUnreadCount", "ws-1"], ["getUnreadCount", "ws-2"], ["getUnreadCount"]];
+
+  it.each([["doc", true], ["folder", true], ["stack", true], ["project", true], ["play", false]])("after a role's rule on a %s, reads every inbox and badge again: %s", async (type, again) => {
+    const client = inboxes();
+    for (const key of views.slice(2)) client.setQueryData(key, { count: 0, workspaces: {} });
+    await followFrame(notificationFollower, "access.grant.changed", { resource_type: type, resource_id: "x-1", role_id: "r-1" }, client);
+    expect(views.map((key) => isStale(client, key))).toEqual(views.map(() => again));
+  });
+
+  it.each(["doc.trashed", "doc.restored", "service.deleted", "ticket.deleted", "memory.deleted"])("reads every inbox and badge again once for a burst of %s", async (topic) => {
+    vi.useFakeTimers();
+    try {
+      const client = inboxes();
+      for (const key of views.slice(2)) client.setQueryData(key, { count: 0, workspaces: {} });
+      const read = vi.spyOn(client, "invalidateQueries");
+      for (const id of ["x-1", "x-2"]) await followFrame(notificationFollower, topic, { id, project_id: "p-1", doc: { id } }, client);
+      expect(read).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(burstQuietMs);
+      expect(views.map((key) => isStale(client, key))).toEqual(views.map(() => true));
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("leaves every workspace's inbox alone for a notice that belongs to none", async () => {
     const client = inboxes();

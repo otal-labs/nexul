@@ -9,6 +9,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
@@ -30,7 +31,7 @@ func TestSecretFindingsNotice_FollowsItsProjectAndIsNeverMailed(t *testing.T) {
 	other.WorkspaceID, other.Kind, other.SubjectType, other.SubjectID = "workspace-default", workspace.KindPlayRunWaiting, workspace.SubjectInterview, "project-general"
 	require.NoError(t, s.Notifications.CreateMany(ctx, append(rows, other)))
 
-	scope := &workspace.InboxScope{WorkspaceIDs: []string{"workspace-default"}, ProjectIDs: []string{"project-general"}}
+	scope := &permissions.InboxReach{WorkspaceIDs: []string{"workspace-default"}, ProjectIDs: []string{"project-general"}}
 	ns, _, err := s.Notifications.Page(ctx, "u1", workspace.InboxFilter{}, scope, paging.Window{Limit: 10})
 	require.NoError(t, err)
 	var shown []string
@@ -40,16 +41,12 @@ func TestSecretFindingsNotice_FollowsItsProjectAndIsNeverMailed(t *testing.T) {
 		}
 	}
 	assert.Equal(t, []string{"project-general"}, shown, "the notice of a project the reader cannot open is left out")
-	unread, err := s.Notifications.UnreadByProject(ctx, "u1", "")
+	unread, err := s.Notifications.UnreadByWorkspace(ctx, "u1", "", scope)
 	require.NoError(t, err)
-	byProject := map[string]int{}
-	for _, g := range unread {
-		byProject[g.ProjectID] += g.Unread
-	}
-	assert.Equal(t, map[string]int{"project-general": 2, "p-hidden": 1}, byProject, "each notice counts under its own project")
+	assert.Equal(t, map[string]int{"workspace-default": 2}, unread, "the badge counts what the inbox shows")
 
 	items, err := s.Email.MissedItems(ctx, email.StoredPreference{UserID: "u1", Level: email.LevelAll, MailedThrough: time.Unix(0, 0)},
-		email.Scope{WorkspaceIDs: []string{"workspace-default"}, ProjectIDs: []string{"project-general", "p-hidden"}}, 50)
+		permissions.InboxReach{WorkspaceIDs: []string{"workspace-default"}, ProjectIDs: []string{"project-general", "p-hidden"}}, 50)
 	require.NoError(t, err)
 	require.Len(t, items, 1, "only the other kind is mailed")
 	assert.NotEqual(t, string(workspace.KindSecretsFound), items[0].Kind)

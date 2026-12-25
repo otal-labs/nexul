@@ -83,6 +83,10 @@ func (p *people) ProjectsAnywhere(context.Context, string, permissions.Action) (
 	return []string{home}, []string{"project-general"}, nil
 }
 
+func (p *people) InboxReach(context.Context, string) (permissions.InboxReach, error) {
+	return permissions.InboxReach{WorkspaceIDs: []string{home}, ProjectIDs: []string{"project-general"}}, nil
+}
+
 func (p *people) Require(_ context.Context, workspaceID string, action permissions.Action) error {
 	return p.refused[workspaceID+":"+string(action)]
 }

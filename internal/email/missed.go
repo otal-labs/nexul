@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/mail"
-	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
 const (
@@ -177,17 +176,17 @@ func unheld(items []Item, now time.Time) ([]Item, time.Time) {
 	return slices.DeleteFunc(items[:i:i], func(it Item) bool { return !it.CreatedAt.Before(held.CreatedAt) }), held.HeldUntil
 }
 
-// visibleMissed is p's unmailed unread items their inbox shows now, so an item from a workspace they left or a project
-// they lost is never mailed.
+// visibleMissed is p's unmailed unread items their inbox shows now, so an item from a workspace they left, or about a
+// project, doc or stack they lost, is never mailed.
 func (s *Service) visibleMissed(ctx context.Context, p StoredPreference) ([]Item, error) {
 	if s.cfg.Access == nil {
 		return nil, nil
 	}
-	workspaceIDs, projectIDs, err := s.cfg.Access.ProjectsAnywhere(ctx, p.UserID, permissions.Member)
+	reach, err := s.cfg.Access.InboxReach(ctx, p.UserID)
 	if err != nil {
 		return nil, fmt.Errorf("inbox access of %s: %w", p.UserID, err)
 	}
-	items, err := s.cfg.Repo.MissedItems(ctx, p, Scope{WorkspaceIDs: workspaceIDs, ProjectIDs: projectIDs}, missedLimit+1)
+	items, err := s.cfg.Repo.MissedItems(ctx, p, reach, missedLimit+1)
 	if err != nil {
 		return nil, fmt.Errorf("missed items for %s: %w", p.UserID, err)
 	}

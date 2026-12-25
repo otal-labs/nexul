@@ -17,19 +17,28 @@ const inWorkspace = (path: string, workspaceId: string | undefined) =>
 
 const afterReads = createAfterBurst(burstQuietMs);
 
-// Marking several at once sends a frame each, so each list is read once when they stop.
+// Marking or deleting several at once sends a frame each, so each list is read once when they stop.
 const readElsewhere = (key: string) => ({ patch: (client: QueryClient) => afterReads(key, () => void client.invalidateQueries({ queryKey: [key] })) });
+
+// What is gone leaves the inbox and its count, and a doc taken out of the trash comes back to them.
+const subjectGone = (key: string) => ({
+  "doc.trashed": readElsewhere(key),
+  "doc.restored": readElsewhere(key),
+  "service.deleted": readElsewhere(key),
+  "ticket.deleted": readElsewhere(key),
+  "memory.deleted": readElsewhere(key),
+});
 
 const notificationsQuery = defineQuery({
   key: getNotificationsKey,
   fetch: (workspaceId: string | undefined) => api.get<Notification[]>(inWorkspace("/api/notifications", workspaceId)),
-  refreshes: { "notification.created": "all", "notification.read_changed": readElsewhere(getNotificationsKey) },
+  refreshes: { "notification.created": "all", "notification.read_changed": readElsewhere(getNotificationsKey), ...subjectGone(getNotificationsKey) },
 });
 
 const unreadCountQuery = defineQuery({
   key: getUnreadCountKey,
   fetch: (workspaceId: string | undefined) => api.get<UnreadCount>(inWorkspace("/api/notifications/unread-count", workspaceId)),
-  refreshes: { "notification.created": "all", "notification.read_changed": readElsewhere(getUnreadCountKey) },
+  refreshes: { "notification.created": "all", "notification.read_changed": readElsewhere(getUnreadCountKey), ...subjectGone(getUnreadCountKey) },
 });
 
 // The Inbox and its tab badge follow the selected workspace, like every other tab.

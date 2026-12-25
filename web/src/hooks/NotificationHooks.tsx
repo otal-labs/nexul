@@ -13,7 +13,7 @@ import { notViewing } from "@/stores/viewAsStore";
 import type { DocFolder } from "@/models/DocFolder";
 import type { Notification, UnreadCount } from "@/models/Notification";
 import { groupInbox, inboxRows, type InboxRow } from "@/utils/InboxUtility";
-import { refetchHolding, type LiveFollower } from "@/lib/live";
+import { followEach, refetchHolding, type LiveFollower } from "@/lib/live";
 
 export const getNotificationsKey = "getNotifications";
 export const getUnreadCountKey = "getUnreadCount";
@@ -166,6 +166,12 @@ export const notificationFollower: LiveFollower = {
     Promise.all([getNotificationsKey, getUnreadCountKey].map((key) => client.invalidateQueries({ queryKey: [key], predicate: showsWorkspace(workspace_id) }))),
   // Marking several at once sends a frame each, so the inbox and its count are read once when they stop.
   "notification.read_changed": (_payload: unknown, { client }) => afterReads("inbox", () => void refreshInbox(client)),
+  // The inbox leaves out what is gone, and shows a doc taken out of the trash again.
+  ...followEach(["doc.trashed", "doc.restored", "service.deleted", "ticket.deleted", "memory.deleted"], (_payload: unknown, { client }) =>
+    afterReads("inbox", () => void refreshInbox(client))),
+  // It also leaves out what its reader may not read; a rule for a role names nobody, so each holder reads again.
+  "access.grant.changed": ({ resource_type }: { resource_type: string }, { client }) =>
+    ["doc", "folder", "stack", "project"].includes(resource_type) && refreshInbox(client),
   "doc.moved": ({ doc }: { doc: { id: string } }, { client }) => refetchInboxes(client, (n) => n.subject_type === SubjectType.Doc && n.subject_id === doc.id),
   // Without a name the folder moved out of this person's sight.
   "doc.folder.updated": ({ folder }: FolderPayload, { client }) =>

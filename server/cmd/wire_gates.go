@@ -424,6 +424,10 @@ func (g notificationPermissionGate) ProjectsAnywhere(ctx context.Context, userID
 	return g.svc.ProjectsAnywhere(ctx, userID, action)
 }
 
+func (g notificationPermissionGate) InboxReach(ctx context.Context, userID string) (permissions.InboxReach, error) {
+	return g.svc.InboxReach(ctx, userID)
+}
+
 func (g notificationPermissionGate) CanReadDoc(ctx context.Context, userID, docID string) bool {
 	ok, err := g.svc.Can(ctx, userID, docID, permissions.DocsRead)
 	return err == nil && ok

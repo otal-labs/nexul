@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
@@ -53,7 +54,7 @@ func TestStackWatchersRepo_ADeletedStackTakesItsOptOutsWithIt(t *testing.T) {
 	assert.Empty(t, ids)
 }
 
-func TestNotificationsRepo_AStackNoticeFollowsItsProjectsAccess(t *testing.T) {
+func TestNotificationsRepo_AStackNoticeFollowsTheReadOfItsStack(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	s := newTestStore(t)
@@ -70,21 +71,17 @@ func TestNotificationsRepo_AStackNoticeFollowsItsProjectsAccess(t *testing.T) {
 		rows = append(rows, n)
 	}
 	require.NoError(t, s.Notifications.CreateMany(ctx, rows))
-	scope := &workspace.InboxScope{WorkspaceIDs: []string{"workspace-default"}, ProjectIDs: []string{"project-general"}}
+	scope := &permissions.InboxReach{WorkspaceIDs: []string{"workspace-default"}, ProjectIDs: []string{"project-general", "p-hidden"}, Stacks: permissions.StackReach{ProjectIDs: []string{"project-general"}}}
 
 	ns, total, err := s.Notifications.Page(ctx, "u1", workspace.InboxFilter{}, scope, paging.Window{Limit: 10})
 
 	require.NoError(t, err)
 	require.Len(t, ns, 1)
-	assert.Equal(t, "stack-open", ns[0].SubjectID, "a notice about a stack of a project the reader cannot open is left out")
+	assert.Equal(t, "stack-open", ns[0].SubjectID, "a notice about a stack the reader cannot read is left out, in a project they may open too")
 	assert.Equal(t, 1, total)
 	assert.Equal(t, "project-general", ns[0].ProjectID)
 
-	unread, err := s.Notifications.UnreadByProject(ctx, "u1", "")
+	unread, err := s.Notifications.UnreadByWorkspace(ctx, "u1", "", scope)
 	require.NoError(t, err)
-	byProject := map[string]int{}
-	for _, g := range unread {
-		byProject[g.ProjectID] += g.Unread
-	}
-	assert.Equal(t, map[string]int{"project-general": 1, "p-hidden": 1}, byProject)
+	assert.Equal(t, map[string]int{"workspace-default": 1}, unread, "the badge counts what the inbox shows")
 }

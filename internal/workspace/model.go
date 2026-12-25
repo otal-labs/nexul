@@ -1,7 +1,6 @@
 package workspace
 
 import (
-	"slices"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/colors"
@@ -454,28 +453,6 @@ type Notification struct {
 type InboxFilter struct {
 	WorkspaceID string
 	UnreadOnly  bool
-}
-
-// InboxScope is what access lets an inbox show: notices from the workspaces its owner still belongs to, and of those
-// about a project, only the projects they may open. A notice with no workspace or no project passes that part.
-type InboxScope struct {
-	WorkspaceIDs []string
-	ProjectIDs   []string
-}
-
-// shows is the scope's rule for one notice, as the inbox page applies it in SQL; a nil scope shows everything.
-func (scope *InboxScope) shows(workspaceID, projectID string) bool {
-	if scope == nil {
-		return true
-	}
-	return (workspaceID == "" || slices.Contains(scope.WorkspaceIDs, workspaceID)) && (projectID == "" || slices.Contains(scope.ProjectIDs, projectID))
-}
-
-// UnreadGroup is how many unread notices one inbox holds about one project ("" for a subject with none).
-type UnreadGroup struct {
-	WorkspaceID string
-	ProjectID   string
-	Unread      int
 }
 
 // SeedMemory is one memory a new project starts with, copied once from the instance's default memories (ADR 0194).

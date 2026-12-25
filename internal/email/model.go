@@ -245,12 +245,6 @@ type StoredPreference struct {
 	UnsubscribeToken string
 }
 
-// Scope is what a person's inbox may show: the workspaces they belong to and the projects they may open there.
-type Scope struct {
-	WorkspaceIDs []string
-	ProjectIDs   []string
-}
-
 // Item is one unread inbox item as a missed-item mail lists it.
 type Item struct {
 	ID            string

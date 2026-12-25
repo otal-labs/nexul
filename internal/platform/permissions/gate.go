@@ -120,3 +120,15 @@ type StackReach struct {
 	Allowed    []string
 	Denied     []string
 }
+
+// InboxReach is what a person's inbox may show, filtered by in SQL: notices from the workspaces they still belong to, those
+// about a project only for the projects they may open, and those naming a ticket, doc, memory or stack only for the ones they
+// may read. Tickets and Memories are the projects they read them in.
+type InboxReach struct {
+	WorkspaceIDs []string
+	ProjectIDs   []string
+	Tickets      []string
+	Memories     []string
+	Docs         DocReach
+	Stacks       StackReach
+}

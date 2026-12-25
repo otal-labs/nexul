@@ -15,6 +15,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
@@ -298,9 +299,9 @@ func TestNotificationsRepo_UnreadCount(t *testing.T) {
 	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n1", "u1", false)}))
 	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n2", "u1", true)}))
 
-	n, err := s.Notifications.UnreadByProject(context.Background(), "u1", "")
+	n, err := s.Notifications.UnreadByWorkspace(context.Background(), "u1", "", nil)
 	require.NoError(t, err)
-	assert.Equal(t, []workspace.UnreadGroup{{Unread: 1}}, n)
+	assert.Equal(t, map[string]int{"": 1}, n)
 }
 
 func TestNotificationsRepo_MarkRead_NotFoundForOtherUser(t *testing.T) {
@@ -340,9 +341,9 @@ func TestNotificationsRepo_MarkUnread_ClearsTheReadTimeSoRetentionSparesIt(t *te
 	require.NoError(t, err)
 	assert.False(t, ns[0].Read)
 	assert.Nil(t, ns[0].ReadAt)
-	count, err := s.Notifications.UnreadByProject(ctx, "u1", "")
+	count, err := s.Notifications.UnreadByWorkspace(ctx, "u1", "", nil)
 	require.NoError(t, err)
-	assert.Equal(t, []workspace.UnreadGroup{{Unread: 1}}, count)
+	assert.Equal(t, map[string]int{"": 1}, count)
 	read, _, err := s.Notifications.DeleteExpired(ctx, readAt.Add(time.Hour), time.Time{})
 	require.NoError(t, err)
 	assert.Zero(t, read, "the read-retention sweep must not delete a notification that is unread again")
@@ -358,7 +359,7 @@ func TestNotificationsRepo_MarkAllRead_ScopedToUser(t *testing.T) {
 	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n3", "u2", false)}))
 
 	readAt := time.Date(2026, 8, 3, 9, 0, 0, 0, time.UTC)
-	require.NoError(t, s.Notifications.MarkAllRead(context.Background(), "u1", "", readAt))
+	require.NoError(t, s.Notifications.MarkAllRead(context.Background(), "u1", "", nil, readAt))
 
 	u1, err := inbox(context.Background(), s, "u1", "", 50)
 	require.NoError(t, err)
@@ -394,14 +395,14 @@ func TestNotificationsRepo_WorkspaceFilter_ScopesListCountAndReadAll(t *testing.
 	require.NoError(t, err)
 	assert.Len(t, all, 3, "no workspace lists every workspace")
 
-	count, err := s.Notifications.UnreadByProject(ctx, "u1", "ws-2")
+	count, err := s.Notifications.UnreadByWorkspace(ctx, "u1", "ws-2", nil)
 	require.NoError(t, err)
-	assert.Equal(t, []workspace.UnreadGroup{{WorkspaceID: "ws-2", Unread: 2}}, count)
+	assert.Equal(t, map[string]int{"ws-2": 2}, count)
 
-	require.NoError(t, s.Notifications.MarkAllRead(ctx, "u1", "ws-2", time.Now()))
-	count, err = s.Notifications.UnreadByProject(ctx, "u1", "")
+	require.NoError(t, s.Notifications.MarkAllRead(ctx, "u1", "ws-2", nil, time.Now()))
+	count, err = s.Notifications.UnreadByWorkspace(ctx, "u1", "", nil)
 	require.NoError(t, err)
-	assert.Equal(t, []workspace.UnreadGroup{{WorkspaceID: "ws-1", Unread: 1}}, count, "read-all in ws-2 leaves ws-1 unread")
+	assert.Equal(t, map[string]int{"ws-1": 1}, count, "read-all in ws-2 leaves ws-1 unread")
 }
 
 func TestNotificationsRepo_List_CarriesTheDocsCurrentFolder(t *testing.T) {
@@ -497,7 +498,7 @@ func TestNotificationsRepo_UnreadCount_ReadsOnlyUnreadRows(t *testing.T) {
 	mustCreateUser(t, s, "u1", "oscar97")
 	require.NoError(t, s.Notifications.CreateMany(ctx, []*workspace.Notification{newTestNotification("n1", "u1", false), newTestNotification("n2", "u1", true)}))
 
-	_, err := s.Notifications.UnreadByProject(ctx, "u1", "workspace-default")
+	_, err := s.Notifications.UnreadByWorkspace(ctx, "u1", "workspace-default", nil)
 	require.NoError(t, err)
 
 	query, args := st.Last()
@@ -505,7 +506,8 @@ func TestNotificationsRepo_UnreadCount_ReadsOnlyUnreadRows(t *testing.T) {
 }
 
 // TestNotificationsRepo_Page_FiltersInSQLAndCoversTheInboxOnce: past a thousand notices, with ties on the second, a
-// workspace the reader left and a project they cannot open, the pages hold exactly what the per-row rules keep.
+// workspace the reader left, a project they cannot open and a doc that is gone, the pages hold exactly what the per-row
+// rules keep.
 func TestNotificationsRepo_Page_FiltersInSQLAndCoversTheInboxOnce(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -531,14 +533,14 @@ func TestNotificationsRepo_Page_FiltersInSQLAndCoversTheInboxOnce(t *testing.T) 
 	}
 	rows = append(rows, newTestNotification("someone-else", "u2", false))
 	require.NoError(t, s.Notifications.CreateMany(ctx, rows))
-	scope := &workspace.InboxScope{WorkspaceIDs: []string{"ws-1", "ws-2"}, ProjectIDs: []string{"project-general"}}
+	scope := &permissions.InboxReach{WorkspaceIDs: []string{"ws-1", "ws-2"}, ProjectIDs: []string{"project-general"}, Docs: permissions.DocReach{ProjectIDs: []string{"project-general"}}}
 
 	for _, f := range []workspace.InboxFilter{{}, {UnreadOnly: true}, {WorkspaceID: "ws-2"}} {
 		var want []string
 		for i := len(rows) - 2; i >= 0; i-- {
 			n := rows[i]
 			shown := (f.WorkspaceID == "" || n.WorkspaceID == f.WorkspaceID) && (!f.UnreadOnly || !n.Read) &&
-				n.WorkspaceID != "ws-left" && n.SubjectID != "d-hidden"
+				n.WorkspaceID != "ws-left" && n.SubjectID == "d-open"
 			if shown {
 				want = append(want, n.ID)
 			}
@@ -571,7 +573,7 @@ func TestNotificationsRepo_AnInterviewNoticeFollowsItsProjectsAccess(t *testing.
 		rows = append(rows, n)
 	}
 	require.NoError(t, s.Notifications.CreateMany(ctx, rows))
-	scope := &workspace.InboxScope{WorkspaceIDs: []string{"workspace-default"}, ProjectIDs: []string{"project-general"}}
+	scope := &permissions.InboxReach{WorkspaceIDs: []string{"workspace-default"}, ProjectIDs: []string{"project-general"}}
 
 	ns, total, err := s.Notifications.Page(ctx, "u1", workspace.InboxFilter{}, scope, paging.Window{Limit: 10})
 
@@ -581,13 +583,9 @@ func TestNotificationsRepo_AnInterviewNoticeFollowsItsProjectsAccess(t *testing.
 	assert.Equal(t, 1, total)
 	assert.Equal(t, "project-general", ns[0].ProjectID)
 
-	unread, err := s.Notifications.UnreadByProject(ctx, "u1", "")
+	unread, err := s.Notifications.UnreadByWorkspace(ctx, "u1", "", scope)
 	require.NoError(t, err)
-	byProject := map[string]int{}
-	for _, g := range unread {
-		byProject[g.ProjectID] += g.Unread
-	}
-	assert.Equal(t, map[string]int{"project-general": 1, "p-hidden": 1}, byProject)
+	assert.Equal(t, map[string]int{"workspace-default": 1}, unread, "the badge counts what the inbox shows")
 }
 
 // TestNotificationsRepo_PeopleNotifiedSince_ReadsOnlyRecentNotices: it runs as an outage ends, over everyone's inboxes.

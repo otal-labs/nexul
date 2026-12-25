@@ -41,7 +41,7 @@ An inbox item still unread 15 minutes after it arrived is mailed once, with any 
 
 Every one of these mails has a link to stop them. It opens a page with a **Stop these emails** button, which works without signing in, so whoever the mail reached can turn it off. Changing your address makes the old link stop working. An address that unsubscribed is never mailed again: nobody can set it for these mails afterwards.
 
-A mail lists only what your inbox shows when it is sent, so an item from a workspace you left or a project you can no longer open never reaches it.
+A mail lists only what your inbox shows when it is sent, so an item from a workspace you left, or about a project, ticket, doc, memory or stack you can no longer open, never reaches it.
 
 ## Reply by email
 

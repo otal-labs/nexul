@@ -80,14 +80,15 @@ type Repo interface {
 // NotificationRepo is the consumer-side persistence contract for the workspace notifications capability.
 type NotificationRepo interface {
 	CreateMany(ctx context.Context, ns []*Notification, tell ...Tell) error
-	// Page reads one window of userID's inbox newest first and how many it holds; a nil scope leaves nothing out for
-	// access. Page, UnreadByProject, and MarkAllRead span every workspace when the workspace id is empty.
-	Page(ctx context.Context, userID string, f InboxFilter, scope *InboxScope, w paging.Window) ([]*Notification, int, error)
-	UnreadByProject(ctx context.Context, userID, workspaceID string) ([]UnreadGroup, error)
+	// Page reads one window of userID's inbox newest first and how many it holds; a nil reach leaves nothing out for
+	// access. Page, UnreadByWorkspace, and MarkAllRead span every workspace when the workspace id is empty.
+	Page(ctx context.Context, userID string, f InboxFilter, reach *permissions.InboxReach, w paging.Window) ([]*Notification, int, error)
+	// UnreadByWorkspace is how many unread notices the inbox shows from each workspace that has any.
+	UnreadByWorkspace(ctx context.Context, userID, workspaceID string, reach *permissions.InboxReach) (map[string]int, error)
 	MarkRead(ctx context.Context, userID, id string, at time.Time) error
 	// MarkUnread puts one of the user's notifications back to unread; an unknown id is apperrs.ErrNotFound.
 	MarkUnread(ctx context.Context, userID, id string) error
-	MarkAllRead(ctx context.Context, userID, workspaceID string, at time.Time) error
+	MarkAllRead(ctx context.Context, userID, workspaceID string, reach *permissions.InboxReach, at time.Time) error
 	// Reword retitles userID's newest notice of kind on the subject, and writes evts, only while its title is still from.
 	Reword(ctx context.Context, userID string, kind Kind, subjectType SubjectType, subjectID, from, to string, evts ...eventbus.OutboxEvent) error
 	// PeopleNotifiedSince is whose notices of kind on the subject came since, a person once for each.
@@ -191,6 +192,8 @@ type PermissionChecker interface {
 	CanReadStack(ctx context.Context, userID, stackID string) bool
 	// ProjectsAnywhere lists the workspaces userID belongs to and, across them, the projects they hold action in.
 	ProjectsAnywhere(ctx context.Context, userID string, action permissions.Action) (workspaceIDs, projectIDs []string, err error)
+	// InboxReach is what userID's inbox may show.
+	InboxReach(ctx context.Context, userID string) (permissions.InboxReach, error)
 }
 
 // User is the minimal user projection the generation rules resolve against.

@@ -122,7 +122,7 @@ func (s *NotificationService) WithStackUnwatchers(u StackUnwatchers) *Notificati
 }
 
 // Page returns one window of a user's inbox, newest first, and how many notifications it shows in all. It shows only
-// the workspaces they still belong to and, for a notice about a project, the projects they may open; SQL leaves the
+// the workspaces they still belong to, the projects they may open and the docs and stacks they may read; SQL leaves the
 // rest out, so the total counts only what the pages hold (ADR 0140).
 func (s *NotificationService) Page(ctx context.Context, userID string, f InboxFilter, w paging.Window) ([]*Notification, int, error) {
 	if strings.TrimSpace(userID) == "" {
@@ -134,27 +134,27 @@ func (s *NotificationService) Page(ctx context.Context, userID string, f InboxFi
 			return nil, 0, err
 		}
 	}
-	scope, err := s.inboxScope(ctx, userID)
+	reach, err := s.inboxReach(ctx, userID)
 	if err != nil {
 		return nil, 0, err
 	}
-	ns, total, err := s.repo.Page(ctx, userID, f, scope, w.Clamped())
+	ns, total, err := s.repo.Page(ctx, userID, f, reach, w.Clamped())
 	if err != nil {
 		return nil, 0, fmt.Errorf("list notifications: %w", err)
 	}
 	return ns, total, nil
 }
 
-// inboxScope is what userID's inbox may show; nil, showing everything, only when no access checker is wired.
-func (s *NotificationService) inboxScope(ctx context.Context, userID string) (*InboxScope, error) {
+// inboxReach is what userID's inbox may show; nil, showing everything, only when no access checker is wired.
+func (s *NotificationService) inboxReach(ctx context.Context, userID string) (*permissions.InboxReach, error) {
 	if s.access == nil {
 		return nil, nil
 	}
-	workspaceIDs, projectIDs, err := s.access.ProjectsAnywhere(ctx, userID, permissions.Member)
+	reach, err := s.access.InboxReach(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("inbox access of %s: %w", userID, err)
 	}
-	return &InboxScope{WorkspaceIDs: workspaceIDs, ProjectIDs: projectIDs}, nil
+	return &reach, nil
 }
 
 // UnreadByWorkspace returns the user's unread notification count per workspace that has any, the switcher's badges,
@@ -163,19 +163,13 @@ func (s *NotificationService) UnreadByWorkspace(ctx context.Context, userID, wor
 	if strings.TrimSpace(userID) == "" {
 		return nil, fmt.Errorf("%w: user id is required", apperrs.ErrInvalid)
 	}
-	groups, err := s.repo.UnreadByProject(ctx, userID, strings.TrimSpace(workspaceID))
-	if err != nil {
-		return nil, fmt.Errorf("unread count: %w", err)
-	}
-	scope, err := s.inboxScope(ctx, userID)
+	reach, err := s.inboxReach(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]int{}
-	for _, g := range groups {
-		if scope.shows(g.WorkspaceID, g.ProjectID) {
-			out[g.WorkspaceID] += g.Unread
-		}
+	out, err := s.repo.UnreadByWorkspace(ctx, userID, strings.TrimSpace(workspaceID), reach)
+	if err != nil {
+		return nil, fmt.Errorf("unread count: %w", err)
 	}
 	return out, nil
 }
@@ -210,12 +204,16 @@ func (s *NotificationService) MarkUnread(ctx context.Context, userID, id string)
 	return nil
 }
 
-// MarkAllRead marks every notification of the user in one workspace (or every workspace) as read.
+// MarkAllRead marks every notification the user's inbox shows, in one workspace (or every workspace), as read.
 func (s *NotificationService) MarkAllRead(ctx context.Context, userID, workspaceID string) error {
 	if strings.TrimSpace(userID) == "" {
 		return fmt.Errorf("%w: user id is required", apperrs.ErrInvalid)
 	}
-	if err := s.repo.MarkAllRead(ctx, userID, strings.TrimSpace(workspaceID), s.now().UTC()); err != nil {
+	reach, err := s.inboxReach(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if err := s.repo.MarkAllRead(ctx, userID, strings.TrimSpace(workspaceID), reach, s.now().UTC()); err != nil {
 		return fmt.Errorf("mark all read: %w", err)
 	}
 	s.readChanged(ctx, userID)

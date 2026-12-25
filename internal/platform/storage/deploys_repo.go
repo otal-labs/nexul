@@ -11,6 +11,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -120,15 +121,21 @@ func (r *DeploysRepo) Page(ctx context.Context, f deploy.DeployFilter, scope dep
 // stackReachClause keeps the deploys of the stacks scope reaches, with the stack rules' clauses only when rules turn
 // something, so an unturned scope uses the project index; a branch deployment answers to its base stack.
 func stackReachClause(scope deploy.DeployScope) (string, []any) {
-	cond, args := "s.project_id IN (SELECT value FROM json_each(?))", []any{idsJSON(scope.ProjectIDs)}
-	if len(scope.Allowed)+len(scope.Denied) > 0 {
-		ruled := "COALESCE(NULLIF(s.derived_from, ''), s.id)"
-		cond = `((` + cond + ` AND ` + ruled + ` NOT IN (SELECT value FROM json_each(?))) OR ` + ruled + ` IN (SELECT value FROM json_each(?)))`
-		args = append(args, idsJSON(scope.Denied), idsJSON(scope.Allowed))
-	}
+	cond, args := projectStackClause(permissions.StackReach{ProjectIDs: scope.ProjectIDs, Allowed: scope.Allowed, Denied: scope.Denied})
 	// A deleted stack's deploys have no machine left to filter by, so they follow Anywhere alone.
 	instance := "(COALESCE(s.project_id, '') = '' AND ? AND (s.id IS NULL OR ? OR s.machine IN (SELECT name FROM machines WHERE id IN (SELECT value FROM json_each(?)))))"
 	return "(" + cond + " OR " + instance + ")", append(args, scope.Anywhere, scope.AllMachines, idsJSON(scope.Machines))
+}
+
+// projectStackClause keeps the stacks reach reaches, every one of them in a project.
+func projectStackClause(reach permissions.StackReach) (string, []any) {
+	cond, args := "s.project_id IN (SELECT value FROM json_each(?))", []any{idsJSON(reach.ProjectIDs)}
+	if len(reach.Allowed)+len(reach.Denied) == 0 {
+		return cond, args
+	}
+	ruled := "COALESCE(NULLIF(s.derived_from, ''), s.id)"
+	return `((` + cond + ` AND ` + ruled + ` NOT IN (SELECT value FROM json_each(?))) OR ` + ruled + ` IN (SELECT value FROM json_each(?)))`,
+		append(args, idsJSON(reach.Denied), idsJSON(reach.Allowed))
 }
 
 func (r *DeploysRepo) ListByService(ctx context.Context, service string) ([]*deploy.Deploy, error) {

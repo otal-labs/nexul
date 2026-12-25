@@ -1,4 +1,5 @@
 import { eventFixtures, TOPICS } from "@otal-labs/nexul-sdk/events";
+import { burstQuietMs } from "@nexul/client-core/afterBurst";
 import { focusManager, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { readdirSync } from "node:fs";
@@ -44,6 +45,22 @@ describe("dispatch", () => {
 
     expect(invalidate).toHaveBeenCalledWith({ queryKey: [getNotificationsKey] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: [getUnreadCountKey] });
+  });
+
+  test.each(["doc.trashed", "doc.restored", "service.deleted", "ticket.deleted", "memory.deleted"])("a burst of %s reads the inbox and its badge once", (topic) => {
+    jest.useFakeTimers();
+    try {
+      const client = new QueryClient();
+      const invalidate = jest.spyOn(client, "invalidateQueries").mockResolvedValue();
+      const reads = () => invalidate.mock.calls.map(([filter]) => filter?.queryKey?.[0]).filter((key) => key === getNotificationsKey || key === getUnreadCountKey);
+      for (const id of ["x-1", "x-2"]) dispatch(client)({ topic, type: "event", payload: { id, project_id: "p-1", workspace_id: "ws-1", doc: { id, project_id: "p-1" } } });
+
+      jest.advanceTimersByTime(burstQuietMs);
+
+      expect(reads().sort()).toEqual([getNotificationsKey, getUnreadCountKey]);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("a channel's members changing refetches the conversation list and the unread counts", () => {

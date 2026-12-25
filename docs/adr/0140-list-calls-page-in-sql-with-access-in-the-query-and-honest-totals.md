@@ -32,8 +32,9 @@ exactly what the pages hold.
   before paging, never on a page after `LIMIT`, and no list stops at a scan cap.
 
 The trade-offs: a count walks the filtered set's index on every call, so a page's cost grows with the matching rows
-rather than the page, though it reads no row it does not return. The inbox count looks up each notice's subject to learn
-its project, unless the reader opens every project there is. A search ranks every match, as relevance requires. The page
+rather than the page, though it reads no row it does not return. The inbox count looks up each notice's subject, since the
+inbox names a ticket, doc, memory or stack only to someone who reads it now, and anything else in a project only to someone who
+may open it. A search ranks every match, as relevance requires. The page
 and its count are two statements, so a commit between them can make them differ by the rows it wrote.
 
 Rejected: a keyset cursor, which would change every list tool's schema and the offsets agents already pass back;
