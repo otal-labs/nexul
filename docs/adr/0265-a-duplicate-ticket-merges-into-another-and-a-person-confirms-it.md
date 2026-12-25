@@ -38,7 +38,7 @@ it.
   link that would block a ticket on itself or close a blocker cycle stays on the duplicate; reviews of pull requests,
   a memory proposal, due reminders and deploys stay where they were filed. So does a GitHub issue sync's link:
   the issue is closed on GitHub (ADR 0578), and a new comment on it lands in the duplicate's emptied thread.
-- **What comes later goes to the survivor.** A pull request that names the duplicate's key links the survivor, and a mail
+- **What comes later goes to the survivor.** A pull request that names the duplicate's key, or is linked to it by hand, links the survivor, and a mail
   reply to the duplicate posts on the survivor's thread, for as long as the merge holds.
 - **Same project, write on both.** A merge needs `tickets:write` on both tickets, which must share a project: moving a
   thread across projects would show it to people the first project hid it from. Move one ticket first. A ticket

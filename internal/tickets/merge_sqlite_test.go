@@ -222,6 +222,26 @@ func TestUnmerge_APullRequestMergedMeanwhile_FinishesTheDuplicate(t *testing.T) 
 	}
 }
 
+// The duplicate is closed and shows no links, so one left on it is seen by nobody and finishes nothing.
+func TestLink_ByHandToAMergedTicket_LinksTheTicketKept(t *testing.T) {
+	m := newMerges(t)
+	last := m.ticket(t, "Slow sign-in")
+	for _, step := range [][2]string{{m.dup.ID, m.keep.ID}, {m.keep.ID, last.ID}} {
+		_, err := m.svc.Merge(person(), step[0], step[1])
+		require.NoError(t, err)
+	}
+
+	require.NoError(t, m.svc.LinkPR(agent(), m.dup.ID, tickets.PRRef{Owner: "acme", Repo: "web", Number: 7}))
+	require.NoError(t, m.svc.LinkBranch(agent(), m.dup.ID, "acme", "web", "fix-login"))
+
+	for id, want := range map[string]int{m.dup.ID: 0, m.keep.ID: 0, last.ID: 1} {
+		prs, branches, err := m.svc.ListLinks(person(), id)
+		require.NoError(t, err)
+		assert.Len(t, prs, want)
+		assert.Len(t, branches, want)
+	}
+}
+
 // TestDelete_ATicketOthersWereMergedInto_IsRefusedUntilTheyAreUnmerged: deleting the survivor would take every merged
 // duplicate's thread, files and links with it and leave the duplicate a done ticket with nothing to un-merge.
 func TestDelete_ATicketOthersWereMergedInto_IsRefusedUntilTheyAreUnmerged(t *testing.T) {
