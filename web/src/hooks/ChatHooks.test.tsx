@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { getChatUnreadKey, useFetchChatThreadIndicators, useFetchChatUnread, useFetchConversations, useMarkChatRead, usePostMessage } from "@/hooks/ChatHooks";
+import { useChatDraftStore } from "@/stores/chatDraftStore";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -103,6 +104,27 @@ describe("usePostMessage", () => {
     await act(() => result.current.mutateAsync({ body: "@Agent here", computerId: "" }));
     await act(() => result.current.mutateAsync({ body: "@Agent there", computerId: "c-desk" }));
     expect(vi.mocked(api.post).mock.calls.map((call) => call[1])).toEqual([{ body: "@Agent here" }, { body: "@Agent there", computer_id: "c-desk" }]);
+  });
+
+  it("hands messages still waiting for a connection back to the draft when the page closes, in the order they were sent", async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: { id: "m1", conversation_id: "c1" } });
+    const { result, unmount } = renderHook(() => usePostMessage("c1"), { wrapper });
+    const draft = () => useChatDraftStore.getState().drafts["c1"];
+    await act(() => result.current.mutateAsync({ body: "arrived" }));
+    act(() => onlineManager.setOnline(false));
+    await act(async () => ["first", "second"].forEach((body) => result.current.mutate({ body })));
+    act(() => useChatDraftStore.getState().setDraft("c1", "typed since"));
+    // The person may be reading another conversation by now.
+    unmount();
+    act(() => void window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+    expect(draft()).toBe("typed since");
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    expect(draft()).toBe("first\nsecond\ntyped since");
+
+    act(() => useChatDraftStore.getState().setDraft("c1", ""));
+    await act(async () => onlineManager.setOnline(true));
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    expect(draft()).toBeUndefined();
   });
 
   it("drops the pending row when the post fails", async () => {
