@@ -129,7 +129,8 @@ type Handler struct {
 	deleting map[teardownKey]bool
 	// renames are the names machines had until a moment ago: an event written just before a rename is handled just after it.
 	renames map[string]rename
-	// ended holds when each deploy that ended in the last endedFor was reported, so none is reported twice.
+	// ended holds when each deploy that ended in the last endKept was reported: none is reported twice within endedFor, and a
+	// late teardown spares the containers of one whose end is not recorded yet.
 	ended map[string]time.Time
 	// cancelled holds the deploys a cancel reached before the handler had them, so their request never runs.
 	// shortcut: an entry stays until its request arrives or the server restarts; a cancel for a deploy that already
@@ -622,9 +623,12 @@ func (h *Handler) queuedAt(id string) int {
 	return slices.IndexFunc(h.pending, func(r DeployRequestedEvent) bool { return r.ID == id })
 }
 
-// endedFor is how long a deploy's end is remembered: far longer than the end takes to reach the deploy domain, and short
-// enough that a cancel can still end a deploy whose end never got there.
+// endedFor is how long a deploy that ended is not ended again: longer than the end mostly takes to reach the deploy domain,
+// and short enough that a cancel can still end a deploy whose end never got there.
 const endedFor = time.Minute
+
+// endKept is how long an end is remembered: far longer than a busy server takes to record it.
+const endKept = 24 * time.Hour
 
 // endDeploy publishes a deploy's end, once: a cancel and the runner's own result can come together, and only the first
 // counts. It outlives ctx, since a deploy whose end is lost blocks its stack for good, and the connection that brought
@@ -636,7 +640,7 @@ func (h *Handler) endDeploy(ctx context.Context, ev DeployStatusChangedEvent) er
 		return nil
 	}
 	now := h.cfg.Now()
-	maps.DeleteFunc(h.ended, func(_ string, at time.Time) bool { return now.Sub(at) > endedFor })
+	maps.DeleteFunc(h.ended, func(_ string, at time.Time) bool { return now.Sub(at) > endKept })
 	h.ended[ev.ID] = now
 	h.mu.Unlock()
 	return h.bus.Publish(context.WithoutCancel(ctx), TopicDeployStatusChanged, ev)

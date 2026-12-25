@@ -488,6 +488,9 @@ func TestDeploy_StoriesThatOnceEndedWrong(t *testing.T) {
 		"a deletion handled late takes the new stack's container": {
 			runners: 1, commands: quick, hurried: true, deletionLag: 2 * time.Minute, happens: deleted(time.Minute),
 		},
+		"a deletion handled between the end of the new stack's deploy and its record takes the new stack's container": {
+			runners: 1, commands: quick, hurried: true, lag: 90 * time.Second, deletionLag: 170 * time.Second, happens: deleted(5 * time.Minute),
+		},
 		"a deleted stack's container stays when a compose stack has the name": {
 			runners: 1, commands: quick, hurried: true, then: deploy.StrategyCompose, deletionLag: 2 * time.Minute, happens: deleted(time.Minute),
 		},

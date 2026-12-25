@@ -145,7 +145,8 @@ func (h *Handler) deployedUnder(ctx context.Context, e StackDeletedEvent) (*Name
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if !holder.Deployed && !h.justEnded(holder.LastDeploy) {
+	// The end may still be on its way to the store, minutes after the containers were replaced.
+	if _, ended := h.ended[holder.LastDeploy]; !holder.Deployed && !ended {
 		return nil, nil
 	}
 	return holder, nil
