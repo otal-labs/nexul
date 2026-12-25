@@ -553,6 +553,8 @@ func sentence(r NamedSource) string {
 		return "Not found: no rule lets " + targetName(r) + " see machine " + r.EntityName
 	case SourceUnread:
 		return "The rules on " + r.EntityName + " could not be read just now; try again"
+	case SourceToken:
+		return "This token was not given that permission"
 	case SourceNotInProject:
 		if r.TargetType == TargetRole {
 			return "Not listed on project " + r.EntityName

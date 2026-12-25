@@ -28,4 +28,5 @@ heard: granting `deploys:read` for its events would also let its token read depl
 Rejected: a second list of permissions for the webhook alone, which would let it hear what its token may not read; and
 `events:read` as a pass for every event, which is what reading the catalog takes.
 
-Automations and notification destinations are not held to this.
+Notification destinations are not held to this. Automations were not either, until ADR 0599 held each made since then to its
+scopes the same way.

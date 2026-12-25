@@ -1,0 +1,123 @@
+# The routes TestRoutePermissions_AreWhatEachUseCaseAsks cannot bring to their check, each with why. A new route is proven by
+# the walk, or listed here once its row of permissions/routes.go has been read against its use-case.
+DELETE /api/automation-hosts/{id}	looks up a thing the walk has none of first
+DELETE /api/categories/tickets/{ticketID}	looks up a thing the walk has none of first
+DELETE /api/chat/conversations/{id}/members/{userID}	refuses the walk's body first
+DELETE /api/docs/folders/{id}	looks up a thing the walk has none of first
+DELETE /api/docs/folders/{id}/publication	looks up a thing the walk has none of first
+DELETE /api/docs/trash/{id}	looks up a thing the walk has none of first
+DELETE /api/docs/{id}/watchers/me	answers not found, as it would for one that is gone
+DELETE /api/git-hosts/{id}	looks up a thing the walk has none of first
+DELETE /api/instance/failed-events	the Owner's alone, whatever a role holds
+DELETE /api/instance/search-index	the Owner's alone, whatever a role holds
+DELETE /api/instance/speech-service	the Owner's alone, whatever a role holds
+DELETE /api/invitations/{invitationID}	looks up a thing the walk has none of first
+DELETE /api/mcp-servers/{id}	looks up a thing the walk has none of first
+DELETE /api/memories/interview-drafts/{id}	looks up a thing the walk has none of first
+DELETE /api/memories/interview-sources/{id}	looks up a thing the walk has none of first
+DELETE /api/memories/proposals/{id}	looks up a thing the walk has none of first
+DELETE /api/notification-destinations/{id}	looks up a thing the walk has none of first
+DELETE /api/plays/pipelines/{pipelineID}	looks up a thing the walk has none of first
+DELETE /api/plays/rules/{ruleID}	looks up a thing the walk has none of first
+DELETE /api/projects/repos/{owner}/{name}	looks up a thing the walk has none of first
+DELETE /api/projects/{id}/new-services/{new_service_id}	looks up a thing the walk has none of first
+DELETE /api/projects/{id}/on-call/weeks/{week}/offer	refuses the walk's body first
+DELETE /api/runners/enrollments/{id}	looks up a thing the walk has none of first
+DELETE /api/runners/{id}	looks up a thing the walk has none of first
+DELETE /api/stacks/{id}/watchers/me	answers not found, as it would for one that is gone
+DELETE /api/ticket-views/{id}	looks up a thing the walk has none of first
+DELETE /api/tickets/{id}/branches	refuses the walk's body first
+DELETE /api/tickets/{id}/prs	refuses the walk's body first
+DELETE /api/visual/baselines/{id}	looks up a thing the walk has none of first
+GET /api/instance/logs	the walk's instance keeps no logs, which it says first
+GET /api/machines	leaves out what it may not show, so it refuses nothing
+GET /api/machines/deployable	leaves out what it may not show, so it refuses nothing
+GET /api/machines/{id}/metrics	leaves out what it may not show, so it refuses nothing
+GET /api/projects/{id}/new-services/{new_service_id}	looks up a thing the walk has none of first
+GET /api/runners	leaves out what it may not show, so it refuses nothing
+GET /api/runners/queue	leaves out what it may not show, so it refuses nothing
+GET /api/workspaces/{workspaceID}/on-call	leaves out what it may not show, so it refuses nothing
+GET /api/workspaces/{workspaceID}/plays	leaves out what it may not show, so it refuses nothing
+GET /api/workspaces/{workspaceID}/plays/applicable	leaves out what it may not show, so it refuses nothing
+GET /api/workspaces/{workspaceID}/roles	every member reads the names; what a role grants is left out without it
+GET /api/workspaces/{workspaceID}/roles/{roleID}	every member reads the name; what the role grants is left out without it
+PATCH /api/error-groups/{id}	refuses the walk's body first
+PATCH /api/git-hosts/{id}	looks up a thing the walk has none of first
+PATCH /api/mcp-servers/{id}	looks up a thing the walk has none of first
+PATCH /api/memories/interview-sources/{id}	looks up a thing the walk has none of first
+PATCH /api/notification-destinations/{id}	looks up a thing the walk has none of first
+PATCH /api/plays/runs/{trailID}	refuses the walk's body first
+PATCH /api/stacks/{id}	refuses the walk's body first
+PATCH /api/statuses/{id}	refuses the walk's body first
+PATCH /api/ticket-fields/{id}	looks up a thing the walk has none of first
+PATCH /api/ticket-views/{id}	looks up a thing the walk has none of first
+PATCH /api/tickets/{id}/status	refuses the walk's body first
+POST /api/attachments	refuses the walk's body first
+POST /api/automation-hosts/enrollments	the Owner's alone, whatever a role holds
+POST /api/categories/{id}/tickets/{ticketID}	looks up a thing the walk has none of first
+POST /api/chat/scheduled-messages/{id}/send	looks up a thing the walk has none of first
+POST /api/conversations/{id}/botwebhooks	refuses the walk's body first
+POST /api/crash-reports	ignores what is no crash report before it asks
+POST /api/docs/folders/{id}/move	looks up a thing the walk has none of first
+POST /api/docs/trash/{id}/restore	looks up a thing the walk has none of first
+POST /api/docs/{id}/move	refuses the walk's body first
+POST /api/git-hosts/{id}/check	looks up a thing the walk has none of first
+POST /api/instance/search-index/test	the Owner's alone, whatever a role holds
+POST /api/instance/speech-service/test	the Owner's alone, whatever a role holds
+POST /api/invitations	refuses the walk's body first
+POST /api/invitations/{invitationID}/send	refuses the walk's body first
+POST /api/mcp-servers/sign-in	answers what state the thing is in first
+POST /api/mcp-servers/{id}/check	looks up a thing the walk has none of first
+POST /api/mcp-servers/{id}/sign-in	looks up a thing the walk has none of first
+POST /api/memories	refuses the walk's body first
+POST /api/memories/interview-sources	refuses the walk's body first
+POST /api/memories/proposals/{id}/accept	looks up a thing the walk has none of first
+POST /api/notification-destinations/{id}/test	looks up a thing the walk has none of first
+POST /api/plays/breakers/{breakerID}/reset	looks up a thing the walk has none of first
+POST /api/plays/case-runs/{runID}/stop	looks up a thing the walk has none of first
+POST /api/plays/pipeline-runs	looks up a thing the walk has none of first
+POST /api/plays/pipeline-runs/{runID}/cancel	looks up a thing the walk has none of first
+POST /api/plays/pipeline-runs/{runID}/decision	looks up a thing the walk has none of first
+POST /api/plays/queue	an automation alone queues a play by name
+POST /api/plays/queue/{itemID}/cancel	looks up a thing the walk has none of first
+POST /api/plays/runs/{trailID}/answer	refuses the walk's body first
+POST /api/plays/runs/{trailID}/case	refuses the walk's body first
+POST /api/plays/runs/{trailID}/continue	refuses the walk's body first
+POST /api/plays/runs/{trailID}/stop	answers what state the thing is in first
+POST /api/plays/{id}/attempts	refuses the walk's body first
+POST /api/previews/{container}/pass	looks up a thing the walk has none of first
+POST /api/projects/{id}/new-services	refuses the walk's body first
+POST /api/projects/{id}/new-services/plan	refuses the walk's body first
+POST /api/projects/{id}/new-services/{new_service_id}/run	looks up a thing the walk has none of first
+POST /api/projects/{id}/on-call/weeks/{week}/offer	refuses the walk's body first
+POST /api/runners/{id}/commands	looks up a thing the walk has none of first
+POST /api/runners/{id}/terminals	looks up a thing the walk has none of first
+POST /api/stacks	refuses the walk's body first
+POST /api/stacks/{id}/episodes/{episode_id}/retrospective	answers not found, as it would for one that is gone
+POST /api/stacks/{id}/rollback	looks up a thing the walk has none of first
+POST /api/stacks/{id}/services/{name}/terminals	answers not found, as it would for one that is gone
+POST /api/templates/clone	refuses the walk's body first
+POST /api/templates/delete	refuses the walk's body first
+POST /api/templates/reset	refuses the walk's body first
+POST /api/tickets/dev-status	leaves out the tickets it may not show, so it refuses nothing
+POST /api/tickets/{id}/visual	refuses the walk's body first
+POST /api/workspaces/{workspaceID}/archive	refuses the walk's body first
+PUT /api/chat/messages/{id}/note	refuses the walk's body first
+PUT /api/docs/folders/{id}	looks up a thing the walk has none of first
+PUT /api/docs/folders/{id}/publication	looks up a thing the walk has none of first
+PUT /api/docs/folders/{id}/review	looks up a thing the walk has none of first
+PUT /api/docs/{id}/clarification/rounds/{round}/anything-else	refuses the walk's body first
+PUT /api/docs/{id}/watchers/me	answers not found, as it would for one that is gone
+PUT /api/instance/private-network-targets	the Owner's alone, whatever a role holds
+PUT /api/instance/search-index	the Owner's alone, whatever a role holds
+PUT /api/instance/speech-service	the Owner's alone, whatever a role holds
+PUT /api/mcp-servers/{id}/tools	looks up a thing the walk has none of first
+PUT /api/permissions	refuses the walk's body first
+PUT /api/plays/goal-opt-in	asks only when it turns the play on
+PUT /api/plays/goals/{goalID}/pieces/{ticketID}	looks up a thing the walk has none of first
+PUT /api/plays/pipelines/{pipelineID}	looks up a thing the walk has none of first
+PUT /api/projects/{id}/on-call/weeks/{week}/offer	refuses the walk's body first
+PUT /api/repositories/installations/{account}/workspaces/{workspaceID}	retired: it answers everyone alike
+PUT /api/stacks/{id}/page-acknowledgement	looks up a thing the walk has none of first
+PUT /api/stacks/{id}/watchers/me	answers not found, as it would for one that is gone
+PUT /api/workspaces/{workspaceID}/access	refuses in words that do not name the permission

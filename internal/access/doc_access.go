@@ -88,6 +88,9 @@ func projectsByWorkspace(scopes map[string]DocScope) map[string][]string {
 
 // DocsWith is what a doc list filters by in SQL for action; a doc passes exactly when CanDocs would (ADR 0140, ADR 0148).
 func (s *Service) DocsWith(ctx context.Context, userID, projectID string, action permissions.Action) (permissions.DocReach, error) {
+	if withheld(ctx, userID, action) {
+		return permissions.DocReach{ProjectIDs: []string{}, AllowedFolders: []string{}, DeniedFolders: []string{}, Allowed: []string{}, Denied: []string{}}, nil
+	}
 	ctx = s.memoized(ctx)
 	workspaceIDs, projectIDs, err := s.ProjectsAnywhere(ctx, userID, action)
 	if err != nil {

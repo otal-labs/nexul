@@ -17,7 +17,7 @@ func waitingDryRun(id, hostID string) *dryRunJob {
 
 type shownAs string
 
-func (s shownAs) Shown(context.Context, string, LogEvent) ([]byte, bool, error) {
+func (s shownAs) Shown(context.Context, string, []string, LogEvent) ([]byte, bool, error) {
 	return []byte(s), true, nil
 }
 

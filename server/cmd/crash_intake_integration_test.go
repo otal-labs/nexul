@@ -294,6 +294,6 @@ func moveToDone(t *testing.T, f permFixture, ticketID string) {
 
 func TestCrashIntake_AnAutomationTokenWithTicketsWriteReachesTheRoute(t *testing.T) {
 	t.Parallel()
-	assert.True(t, integrations.ScopeAllows("POST", "/api/crash-reports", []string{"tickets:write"}))
-	assert.False(t, integrations.ScopeAllows("POST", "/api/crash-reports", []string{"tickets:read"}))
+	assert.NoError(t, integrations.RequireScope("POST", "/api/crash-reports", []string{"tickets:write"}))
+	assert.Error(t, integrations.RequireScope("POST", "/api/crash-reports", []string{"tickets:read"}))
 }

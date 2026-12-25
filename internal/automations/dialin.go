@@ -293,6 +293,10 @@ func (h *DialinHandler) handleConn(ctx context.Context, automationID, token stri
 		return
 	}
 
+	if unheard := h.svc.unheard(automation); len(unheard) > 0 {
+		h.log.Warn("automation subscribes to events its scopes don't cover, so it isn't sent them", "automation_id", automationID, "events", unheard)
+	}
+
 	// Establish the cursor before delivery so a new automation starts at "now" instead of replaying all history.
 	if err := h.ensureCursor(ctx, automationID); err != nil {
 		h.log.Warn("initialize automation cursor failed", "automation_id", automationID, "error", err)
@@ -696,13 +700,13 @@ func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, a *
 }
 
 // hears reports whether a hears ev, and leaves in ev the payload it hears: one that happened in its workspace or is
-// instance-level, and whose subject its creator may read. A shipped default has no creator and hears its workspace.
+// instance-level, and whose subject its creator may read and its scopes cover. A shipped default has no creator and hears its workspace.
 func hears(ctx context.Context, scope EventScope, audience EventAudience, a *Automation, ev *LogEvent) (bool, error) {
 	in, err := inScope(ctx, scope, a.WorkspaceID, *ev)
 	if err != nil || !in || audience == nil || a.CreatedBy == "" {
 		return in, err
 	}
-	shown, ok, err := audience.Shown(ctx, a.CreatedBy, *ev)
+	shown, ok, err := audience.Shown(ctx, a.CreatedBy, a.Scopes, *ev)
 	if err != nil {
 		return false, fmt.Errorf("read what the automation's creator may see: %w", err)
 	}

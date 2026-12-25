@@ -181,10 +181,12 @@ func (s *Service) gridReach(ctx context.Context, actorID, workspaceID string) ([
 	if err != nil {
 		return nil, false, err
 	}
-	if !ws.owner && len(managed) == 0 {
+	// Channels and Finish are the Owner's own, which no scope names (ADR 0599).
+	owner := ws.owner && !narrowed(ctx, actorID)
+	if !owner && len(managed) == 0 {
 		return nil, false, fmt.Errorf("%w: manage access on a project required", apperrs.ErrForbidden)
 	}
-	return managed, ws.owner, nil
+	return managed, owner, nil
 }
 
 // listed is the roles and people a project's rules let in, roles in column order.

@@ -5,10 +5,13 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
 // fakeUserAuth mimics the auth middleware chain, marking the request
@@ -27,22 +30,17 @@ func okHandler() http.Handler {
 	})
 }
 
-// allowScope is a ScopeGate fake standing in for integrations.ScopeAllows in
+// allowScope is a ScopeGate fake standing in for integrations.RequireScope in
 // unit tests (the real function, including its write-vs-read distinction, is
 // exercised by gateway_integration_test.go): it grants GET/HEAD whenever the
 // given scope is present and denies every other method, so a scope-mismatch
 // test case doesn't need to know the real method/path table.
 func allowScope(scope string) ScopeGate {
-	return func(method, _ string, scopes []string) bool {
-		if method != http.MethodGet && method != http.MethodHead {
-			return false
+	return func(method, _ string, scopes []string) error {
+		if (method == http.MethodGet || method == http.MethodHead) && slices.Contains(scopes, scope) {
+			return nil
 		}
-		for _, s := range scopes {
-			if s == scope {
-				return true
-			}
-		}
-		return false
+		return apperrs.ErrForbidden
 	}
 }
 

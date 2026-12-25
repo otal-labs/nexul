@@ -50,7 +50,8 @@ type CursorRepo interface {
 // EventAudience holds an event to what the automation's creator may read of its subject: it returns the payload as they
 // would be shown it, false when they may not read it at all (ADR 0095), and an error when that could not be found out.
 type EventAudience interface {
-	Shown(ctx context.Context, creatorID string, ev LogEvent) (shown []byte, ok bool, err error)
+	// Shown is asked with the automation's scopes, which hold what it hears as they hold what its token does (ADR 0599).
+	Shown(ctx context.Context, creatorID string, scopes []string, ev LogEvent) (shown []byte, ok bool, err error)
 }
 
 // ErrUnreadable is an event whose own content can't be read, as no later try will change: never a read of anything else

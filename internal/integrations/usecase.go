@@ -52,6 +52,9 @@ type Config struct {
 	// Topics is every published topic with the permission an install must hold to hear it (ADR 0585), the only ones it
 	// may subscribe to.
 	Topics map[string]permissions.Action
+	// EventScopes is the scope an install made since ADR 0599 is missing to hear a topic, which may take a second one; nil
+	// asks for the one Topics names alone.
+	EventScopes func(topic string, scopes []string) permissions.Action
 	// Events reads an event again as its delivery is sent.
 	Events EventSource
 }
@@ -186,7 +189,13 @@ func (s *Service) withTopics(ctx context.Context, id string) (*Install, error) {
 // install hears.
 func (s *Service) hears(install *Install, topic string) (needs Scope, ok bool) {
 	needs = Scope(s.cfg.Topics[topic])
-	return needs, needs != "" && HasScopes(install.Scopes, needs)
+	if needs == "" || !HasScopes(install.Scopes, needs) || s.cfg.EventScopes == nil || HasScopes(install.Scopes, identity.ScopesAsBefore) {
+		return needs, needs != "" && HasScopes(install.Scopes, needs)
+	}
+	if lacks := Scope(s.cfg.EventScopes(topic, scopeNames(install.Scopes))); lacks != "" {
+		return lacks, false
+	}
+	return needs, true
 }
 
 // unheard is the events install is subscribed to that its scopes keep from it, so that it never falls silent unsaid. One
@@ -208,6 +217,8 @@ func (s *Service) SetScopes(own identity.OwnDevice, actorID, id string, requeste
 	if err := s.require(ctx, actorID, permissions.IntegrationsWrite); err != nil {
 		return nil, err
 	}
+	// A client that sends back what it read sends the mark too, and saving is what takes it away (ADR 0599).
+	requested = slices.DeleteFunc(slices.Clone(requested), func(sc Scope) bool { return sc == identity.ScopesAsBefore })
 	scopes, err := ParseScopes(scopeStrings(requested))
 	if err != nil {
 		return nil, err

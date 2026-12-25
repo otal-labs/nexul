@@ -34,13 +34,14 @@ func (s *Service) SetComputers(c Computers) {
 	s.computers = c
 }
 
-// ComputerPermissions reads fresh, never the memo, so a revoke holds on the next check; no role or Owner reaches it.
+// ComputerPermissions reads fresh, never the memo, so a revoke holds on the next check; no role or Owner reaches it, and
+// no token held to its scopes, its own person's included.
 func (s *Service) ComputerPermissions(ctx context.Context, userID, computerID string) (ownerID string, held permissions.Set, err error) {
 	if strings.TrimSpace(userID) == "" {
 		return "", nil, fmt.Errorf("%w: user is required", apperrs.ErrUnauthorized)
 	}
 	notFound := fmt.Errorf("%w: computer %s", apperrs.ErrNotFound, computerID)
-	if _, viewing := viewedWorkspace(ctx); viewing || scoped(ctx, userID) || s.computers == nil || strings.TrimSpace(computerID) == "" {
+	if _, viewing := viewedWorkspace(ctx); viewing || scoped(ctx, userID) || narrowed(ctx, userID) || s.computers == nil || strings.TrimSpace(computerID) == "" {
 		return "", nil, notFound
 	}
 	ownerID, allow, err := s.computers.ComputerAccess(ctx, computerID, userID)

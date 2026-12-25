@@ -38,16 +38,25 @@ const (
 // ScopeInfo is one catalog entry, the same shape as permissions.Info so tokens and roles render one grid.
 type ScopeInfo = permissions.Info
 
-// Catalog is the shared permissions catalog: a token can be granted exactly what a role can.
+// opensNothing are the permissions no route a token may call takes and no event needs, so granting one would say more than
+// it does; TestScopeCatalog_OffersWhatATokenCanUse finds them.
+var opensNothing = map[permissions.Action]bool{
+	"accounts:write": true, "accounts:delete": true, "repositories:write": true, "machines:create": true,
+	"connectors:write": true, "destinations:write": true, "git_hosts:write": true, "plays:servers": true,
+	"memories:publish": true, "stacks:publish": true, "tickets:publish": true,
+}
+
+// Catalog is what a token can be offered: the shared permissions catalog less what opens nothing. ParseScope still takes
+// those, since an older token may hold one.
 func Catalog() []ScopeInfo {
-	return permissions.Catalog()
+	return slices.DeleteFunc(permissions.Catalog(), func(info ScopeInfo) bool { return opensNothing[info.Value] })
 }
 
 // allScopes is the set of every grantable scope; auth and pairing have no row, so tokens never reach them.
 var allScopes = buildAllScopes()
 
 func buildAllScopes() map[Scope]bool {
-	catalog := Catalog()
+	catalog := permissions.Catalog()
 	out := make(map[Scope]bool, len(catalog))
 	for _, info := range catalog {
 		out[Scope(info.Value)] = true
@@ -61,7 +70,7 @@ var impliedScopes = buildImpliedScopes()
 
 func buildImpliedScopes() map[Scope][]Scope {
 	out := map[Scope][]Scope{}
-	for _, info := range Catalog() {
+	for _, info := range permissions.Catalog() {
 		if info.Action == string(actionRead) {
 			continue
 		}

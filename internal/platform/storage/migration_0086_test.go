@@ -5,6 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
 func TestMigration0086_DuplicateLabelsAreRenamedInCreationOrder(t *testing.T) {
@@ -60,13 +62,13 @@ INSERT INTO automations (id, name, kind, subscriptions, config_schema, config_va
 	s := New(db, []byte("0123456789abcdef0123456789abcdef"))
 	install, err := s.IntegrationInstalls.GetByID(t.Context(), "install-writes")
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{"plays:read", "plays:run", "plays:write"}, scopeStrings(install.Scopes))
+	assert.ElementsMatch(t, []string{"plays:read", "plays:run", "plays:write", identity.ScopesAsBefore}, scopeStrings(install.Scopes))
 	install, err = s.IntegrationInstalls.GetByID(t.Context(), "install-reads")
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{"plays:read"}, scopeStrings(install.Scopes))
+	assert.ElementsMatch(t, []string{"plays:read", identity.ScopesAsBefore}, scopeStrings(install.Scopes))
 	automation, err := s.Automations.Get(t.Context(), "auto-writes")
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{"plays:run", "plays:write"}, scopeStrings(automation.Scopes))
+	assert.ElementsMatch(t, []string{"plays:run", "plays:write", identity.ScopesAsBefore}, scopeStrings(automation.Scopes))
 	automation, err = s.Automations.Get(t.Context(), "auto-empty")
 	require.NoError(t, err)
 	assert.Empty(t, automation.Scopes)

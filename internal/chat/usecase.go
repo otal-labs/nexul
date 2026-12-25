@@ -203,6 +203,9 @@ func (s *Service) reads(ctx context.Context, userID string, c *Conversation) err
 	if c.Kind == KindDM && !slices.Contains(c.ParticipantIDs, userID) {
 		return fmt.Errorf("%w: conversation %s", apperrs.ErrNotFound, c.ID)
 	}
+	if c.Kind == KindDM {
+		return permissions.RequireGiven(ctx, userID, permissions.ChatRead)
+	}
 	if c.Kind != KindChannel && c.Kind != KindVoiceChannel {
 		return nil
 	}
@@ -217,10 +220,13 @@ func (s *Service) reads(ctx context.Context, userID string, c *Conversation) err
 }
 
 // requirePost is the posting check: reading c, and in a channel channels:post (ADR 0150); every other conversation
-// takes only its read.
+// takes only its read, and a direct message a scoped token's chat:write, since the person needs no permission for theirs.
 func (s *Service) requirePost(ctx context.Context, c *Conversation, userID string) error {
 	if err := s.requireRead(ctx, c, userID); err != nil {
 		return err
+	}
+	if c.Kind == KindDM {
+		return permissions.RequireGiven(ctx, userID, permissions.ChatWrite)
 	}
 	if (c.Kind != KindChannel && c.Kind != KindVoiceChannel) || s.standing == nil || userID == "" {
 		return nil

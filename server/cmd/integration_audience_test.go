@@ -317,9 +317,9 @@ func TestIntegrationAudience_HearsWhatAnAutomationDoes(t *testing.T) {
 	f := newPermFixture(t)
 	a := audienceOf(f)
 	for topic, ev := range eventsAbout(t, f, eventcatalog.AllTopics(), subjects(t, f)) {
-		_, automation, err := a.Shown(t.Context(), uOwner, ev)
+		_, automation, err := a.Shown(t.Context(), uOwner, heardBefore, ev)
 		require.NoError(t, err, topic)
-		_, integration, err := integrationAudience{a}.Shown(t.Context(), uOwner, eventbus.Event{Topic: topic, Payload: ev.Payload})
+		_, integration, err := integrationAudience{a}.Shown(t.Context(), uOwner, heardBefore, eventbus.Event{Topic: topic, Payload: ev.Payload})
 		require.NoError(t, err, topic)
 		want := automation && !same(scopeRules[topic], inviteesOnly) && !eventbus.MembersOnly(ev.Payload)
 		assert.Equal(t, want, integration, topic)

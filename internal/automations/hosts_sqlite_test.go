@@ -129,7 +129,7 @@ func newHostsFixture(t *testing.T) *hostsFixture {
 	t.Helper()
 	db, store := newTestStore(t)
 	svc := automations.NewService(store.Automations, allowAllPerm{})
-	svc.SetGateway(func(string, string, []string) bool { return false }, nil)
+	svc.SetGateway(func(string, string, []string) error { return apperrs.ErrForbidden }, nil)
 	enrollDir := filepath.Join(t.TempDir(), "enroll")
 	logs := &loggedRecords{}
 	hosts := automations.NewHostsService(store.AutomationHosts, store.Automations, []byte("host-token-key")).
@@ -939,7 +939,7 @@ func (f *hostsFixture) hostMachine(t *testing.T, name string) string {
 // play run's own and is never passed on.
 func TestRequireAutomation_CallsAreHeldToTheEventsTheyReactTo(t *testing.T) {
 	f := newHostsFixture(t)
-	f.svc.SetGateway(func(string, string, []string) bool { return true }, nil)
+	f.svc.SetGateway(func(string, string, []string) error { return nil }, nil)
 	created, own, err := f.svc.Create(adminCtx(), "admin", "ws-1", "Notes", []string{"tickets:read"})
 	require.NoError(t, err)
 	_, err = f.svc.SetEnabled(adminCtx(), "admin", created.ID, true)

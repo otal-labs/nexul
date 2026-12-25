@@ -19,6 +19,16 @@ func Ungated(ctx context.Context) error {
 	return fmt.Errorf("%w: no permission gate wired", apperrs.ErrForbidden)
 }
 
+// RequireGiven refuses userID's own scoped token that was not given action, where the use-case asks the person for none: a
+// direct message, a file in a conversation (ADR 0599). Any other caller passes.
+func RequireGiven(ctx context.Context, userID string, action Action) error {
+	actor, ok := identity.ActorFromCtx(ctx)
+	if !ok || actor.ID != userID || !actor.Withholds(string(action)) {
+		return nil
+	}
+	return fmt.Errorf("%w: %s required, and this token was not given it", apperrs.ErrForbidden, action)
+}
+
 // Refused reports a gate's answer that drops an item from a list rather than failing it.
 func Refused(err error) bool {
 	return errors.Is(err, apperrs.ErrForbidden) || errors.Is(err, apperrs.ErrNotFound)
@@ -49,10 +59,11 @@ func Filter[T any](items []T, scope func(T) string, check func(scope string) err
 
 // RequireHeld refuses a grant carrying an action its giver does not hold, so nobody hands out more than they have
 // (ADR 0088). held is the giver's own grid in the workspace the grant lands in; an Owner's is every action.
+// An action the catalog no longer has, which an old role may still store, gives nothing and is asked of nobody.
 func RequireHeld(grant, held Set) error {
 	var missing Set
 	for _, action := range grant {
-		if !held.Has(action) {
+		if known[action] && !held.Has(action) {
 			missing = append(missing, action)
 		}
 	}

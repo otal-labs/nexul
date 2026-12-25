@@ -1,4 +1,4 @@
-import { AlertTriangle, Clock, KeyRound, Unplug, UserX, type LucideIcon } from "lucide-react";
+import { AlertTriangle, BellOff, Clock, KeyRound, Unplug, UserX, type LucideIcon } from "lucide-react";
 
 import { NoFillBadge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,7 @@ const chips: Record<AutomationAttention, { icon: LucideIcon; label: (automation:
   [AutomationAttention.HostOffline]: { icon: Unplug, label: () => "Host offline" },
   [AutomationAttention.NeedsConfiguration]: { icon: AlertTriangle, label: () => "Needs configuration" },
   [AutomationAttention.TokenRevoked]: { icon: KeyRound, label: () => "Token revoked" },
+  [AutomationAttention.Unheard]: { icon: BellOff, label: (automation) => `${automation.unheard?.length ?? 0} of its events not sent` },
   [AutomationAttention.PendingVersion]: { icon: Clock, label: (automation) => `#${automation.pending_version} pending`, mono: true },
 };
 

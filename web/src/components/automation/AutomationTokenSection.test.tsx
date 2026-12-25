@@ -66,6 +66,12 @@ describe("AutomationTokenSection", () => {
     expect(mocks.post).toHaveBeenCalledWith("/api/automations/a1/token");
   });
 
+  it("says an older token's scopes still do what they did, and lists only the scopes", async () => {
+    renderSection(automation({ scopes: ["workspaces:write", "as_before:0599"] }));
+    expect(await screen.findByText(/^Made before an update/)).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+
   it("revokes the token once confirmed", async () => {
     mocks.del.mockResolvedValue({ data: automation({ token_revoked_at: "2026-08-03T00:00:00Z" }) });
     const user = userEvent.setup();

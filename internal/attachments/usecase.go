@@ -20,6 +20,13 @@ const MaxSize = 10 << 20
 
 const maxNameLen = 255
 
+// What a scoped token must hold for a file in a conversation, which no other permission names.
+const (
+	filesRead   permissions.Action = "attachments:read"
+	filesWrite  permissions.Action = "attachments:write"
+	filesDelete permissions.Action = "attachments:delete"
+)
+
 // AccessChecker lets attachments check inherited doc read/edit bits.
 type AccessChecker interface {
 	Can(ctx context.Context, userID, docID string, action permissions.Action) (bool, error)
@@ -68,7 +75,7 @@ func NewService(repo Repo, access AccessChecker, memoryAccess MemoryAccessChecke
 
 // Upload sniffs content type from the bytes, never trusting the client-provided type.
 func (s *Service) Upload(ctx context.Context, owner Owner, name string, data []byte) (*Attachment, error) {
-	actor, err := s.requireOwner(ctx, owner, permissions.DocsWrite, permissions.MemoriesWrite)
+	actor, err := s.requireOwner(ctx, owner, permissions.DocsWrite, permissions.MemoriesWrite, filesWrite)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +157,7 @@ func (s *Service) Get(ctx context.Context, id string) (*Attachment, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get attachment %s: %w", id, err)
 	}
-	if _, err := s.requireOwner(ctx, a.Owner(), permissions.DocsRead, permissions.MemoriesRead); err != nil {
+	if _, err := s.requireOwner(ctx, a.Owner(), permissions.DocsRead, permissions.MemoriesRead, filesRead); err != nil {
 		return nil, err
 	}
 	return a, nil
@@ -158,7 +165,7 @@ func (s *Service) Get(ctx context.Context, id string) (*Attachment, error) {
 
 // List returns an owner's attachments without bytes; requires read on the owning doc or memory.
 func (s *Service) List(ctx context.Context, owner Owner) ([]*Attachment, error) {
-	if _, err := s.requireOwner(ctx, owner, permissions.DocsRead, permissions.MemoriesRead); err != nil {
+	if _, err := s.requireOwner(ctx, owner, permissions.DocsRead, permissions.MemoriesRead, filesRead); err != nil {
 		return nil, err
 	}
 	as, err := s.repo.ListByOwner(ctx, owner)
@@ -178,7 +185,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return fmt.Errorf("delete attachment %s: %w", id, err)
 	}
-	actor, err := s.requireOwner(ctx, a.Owner(), permissions.DocsWrite, permissions.MemoriesWrite)
+	actor, err := s.requireOwner(ctx, a.Owner(), permissions.DocsWrite, permissions.MemoriesWrite, filesDelete)
 	if err != nil {
 		return err
 	}
@@ -196,8 +203,9 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 
 // requireOwner checks a conversation owner through reading the conversation and a ticket owner in its project.
 // docAction gates a doc owner via the per-doc AccessChecker; memoryAction gates a memory owner via the
-// MemoryAccessChecker on the memory's project (memories has no per-resource overwrite grid, unlike docs).
-func (s *Service) requireOwner(ctx context.Context, owner Owner, docAction, memoryAction permissions.Action) (identity.Actor, error) {
+// MemoryAccessChecker on the memory's project (memories has no per-resource overwrite grid, unlike docs), and fileAction a
+// scoped token on a conversation's file.
+func (s *Service) requireOwner(ctx context.Context, owner Owner, docAction, memoryAction, fileAction permissions.Action) (identity.Actor, error) {
 	actor, ok := identity.ActorFromCtx(ctx)
 	if !ok || actor.ID == "" {
 		return identity.Actor{}, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
@@ -209,7 +217,7 @@ func (s *Service) requireOwner(ctx context.Context, owner Owner, docAction, memo
 		return actor, s.requireMemory(ctx, actor.ID, owner.MemoryID, memoryAction)
 	}
 	if owner.ConversationID != "" {
-		return actor, s.requireConversation(ctx, owner.ConversationID)
+		return actor, s.requireConversation(ctx, actor.ID, owner.ConversationID, fileAction)
 	}
 	if owner.TicketID != "" {
 		return actor, s.requireTicket(ctx, owner.TicketID, docAction)
@@ -278,8 +286,12 @@ func (s *Service) refuseNoteFile(ctx context.Context, a *Attachment) error {
 	return nil
 }
 
-// requireConversation fails closed when no conversation read check is wired.
-func (s *Service) requireConversation(ctx context.Context, conversationID string) error {
+// requireConversation fails closed when no conversation read check is wired. Reading the conversation is all a person
+// needs, so a scoped token is asked for the file permission itself: tickets:read is no word on what was said in private.
+func (s *Service) requireConversation(ctx context.Context, userID, conversationID string, fileAction permissions.Action) error {
+	if err := permissions.RequireGiven(ctx, userID, fileAction); err != nil {
+		return err
+	}
 	if s.conversations == nil {
 		return fmt.Errorf("%w: no read check for conversation %s", apperrs.ErrForbidden, conversationID)
 	}

@@ -55,7 +55,13 @@ type Automation struct {
 	Health
 }
 
-// Health is what an automation's runs and versions say about it, read for the list and the record, never stored.
+// UnheardEvent is an event an automation subscribes to and isn't sent, and the scope it lacks for it.
+type UnheardEvent struct {
+	Topic string `json:"topic"`
+	Needs string `json:"needs"`
+}
+
+// Health is what an automation's runs, versions and scopes say about it, read for the list and the record, never stored.
 type Health struct {
 	// LastRun is nil until it has run once.
 	LastRun *LastRun `json:"last_run"`
@@ -63,6 +69,8 @@ type Health struct {
 	Runs7d RunCounts `json:"runs_7d"`
 	// PendingVersion is the sequence of the pushed version waiting to be merged, nil when none waits.
 	PendingVersion *int `json:"pending_version"`
+	// Unheard is the events its code subscribes to that its scopes keep from it, so it never falls silent unsaid.
+	Unheard []UnheardEvent `json:"unheard,omitempty"`
 }
 
 // LastRun is the newest run's outcome, start and error.

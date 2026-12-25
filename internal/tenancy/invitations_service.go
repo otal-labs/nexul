@@ -94,8 +94,8 @@ func (s *InvitationService) SetRoleGrants(roleNames RoleNameGate, perms Workspac
 	s.roleNames, s.perms = roleNames, perms
 }
 
-// requireRolesHeld refuses an invitation giving a role that carries an instance-area action actorID does not hold at
-// instance level, whatever they own (ADR 0088, ADR 0151), or whose rules reach beyond the workspace where they don't (ADR 0148).
+// requireRolesHeld refuses an invitation giving a role that carries an action actorID, or the scoped token they call with,
+// does not hold, an instance area's at instance level whatever they own (ADR 0088, ADR 0151, ADR 0599), or whose rules reach beyond the workspace where they don't (ADR 0148).
 func (s *InvitationService) requireRolesHeld(ctx context.Context, actorID string, grants []*InvitationGrant) error {
 	if s.perms == nil || s.roleNames == nil {
 		return nil
@@ -113,7 +113,7 @@ func (s *InvitationService) requireRolesHeld(ctx context.Context, actorID string
 			if err != nil {
 				return fmt.Errorf("read role %s: %w", roleID, err)
 			}
-			if err := permissions.RequireHeld(instanceAreaActions(given), held); err != nil {
+			if err := permissions.RequireHeld(given, held); err != nil {
 				return err
 			}
 		}
@@ -122,17 +122,6 @@ func (s *InvitationService) requireRolesHeld(ctx context.Context, actorID string
 		}
 	}
 	return nil
-}
-
-// instanceAreaActions is the part of set that belongs to an instance area.
-func instanceAreaActions(set permissions.Set) permissions.Set {
-	var out permissions.Set
-	for _, a := range set {
-		if permissions.AreaOf(a) == permissions.AreaInstance {
-			out = append(out, a)
-		}
-	}
-	return out
 }
 
 func NewInvitationService(repo InvitationRepo, instanceURL InstanceURLGate) *InvitationService {

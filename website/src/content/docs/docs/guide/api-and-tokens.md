@@ -90,6 +90,17 @@ A permission is `<domain>:<action>`, where the action is `read`, `write` or `del
 GET /api/permissions/catalog
 ```
 
+An integration's or an automation's token does what its permissions name and nothing else: each route opens on the permission the app itself checks for that action, whatever its address is. Making a role takes `roles:write`, not `workspaces:write`; restoring a backup takes `instance:restore`, not `instance:write`. Where what you act on decides, so does the permission: attaching a file to a ticket takes `tickets:write`, to a doc `docs:write`. An action of your own that no permission covers, such as marking a conversation read, takes the area's plain one, here `chat:write`. A direct message takes `chat:read` or `chat:write`, and a file in a conversation `attachments:read`, `attachments:write` or `attachments:delete`, with `chat:read` beside it when the conversation is a direct message.
+
+What such a token can't do, whatever it was given:
+
+- hand out more than it holds: a role, an invitation or a rule it makes gives only permissions it has, and it pushes code only to automations holding no more scopes than it does, and moves only those to another host;
+- act as you where you need no permission: reach or share your computers, change your booking page or your saved views, or do what only an Owner does;
+- manage accounts, enroll a machine, upgrade the instance, delete one of its settings, or touch mail settings, exports, git hosts, notification destinations or the outside MCP servers of plays;
+- reach the MCP server.
+
+An answer `403` names the permission that is missing and says the token was not given it. Integrations and automations made before the release that brought this keep what they could do: `as_before:0599` among their `scopes` marks them, and saving an integration's permissions again takes the mark off.
+
 Each permission in the catalog has an area: `project`, `workspace` or `instance`. Most take their domain's, but `projects:create` and `memories:template` are workspace permissions, since creating a project and editing the workspace's Interview template happen outside any project. The catalog's `instance_areas` lists the [instance areas](/docs/guide/people-and-access/#instance-permissions) a rule may sit on, each with its `key`, `label` and the `actions` its rules may set.
 
 - Edit roles, and give them to people, in **Access → Roles and people**. Every workspace has an **Owner** role that holds everything and can't be removed; every other role is yours to define.

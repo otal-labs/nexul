@@ -27,15 +27,15 @@ func AutomationFromCtx(ctx context.Context) *Automation {
 	return a
 }
 
-// ScopeGate enforces the shared /api scope vocabulary; injected to avoid a cross-import (ADR 0017).
-type ScopeGate func(method, path string, scopes []string) bool
+// ScopeGate refuses a request, its path as it escaped it, that scopes open no route for; injected to avoid a cross-import (ADR 0017).
+type ScopeGate func(method, path string, scopes []string) error
 
 // ScopeResolver expands writes to their implied reads, catching a typo'd scope at mint time, not the gate.
 type ScopeResolver func(scopes []string) ([]string, error)
 
 // SetGateway wires the gateway's scope enforcement once integrations exists.
-func (s *Service) SetGateway(scopeAllows ScopeGate, resolveScopes ScopeResolver) {
-	s.scopeAllows = scopeAllows
+func (s *Service) SetGateway(requireScope ScopeGate, resolveScopes ScopeResolver) {
+	s.requireScope = requireScope
 	s.resolveScopes = resolveScopes
 }
 
@@ -57,8 +57,8 @@ func (s *Service) RequireAutomation(userAuth func(http.Handler) http.Handler, ne
 			httpx.WriteError(w, errDryRunWrites)
 			return
 		}
-		if !isSelfRead(r, a.ID) && (s.scopeAllows == nil || !s.scopeAllows(r.Method, r.URL.Path, a.Scopes)) {
-			httpx.WriteError(w, apperrs.ErrForbidden)
+		if err := s.gate(r, a); err != nil {
+			httpx.WriteError(w, err)
 			return
 		}
 		ctx := context.WithValue(r.Context(), automationCtxKey, a)
@@ -76,6 +76,16 @@ func (s *Service) RequireAutomation(userAuth func(http.Handler) http.Handler, ne
 		r = r.WithContext(ctx)
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (s *Service) gate(r *http.Request, a *Automation) error {
+	if isSelfRead(r, a.ID) {
+		return nil
+	}
+	if s.requireScope == nil {
+		return apperrs.ErrForbidden
+	}
+	return s.requireScope(r.Method, r.URL.EscapedPath(), a.Scopes)
 }
 
 // isSelfRead reports a GET/HEAD of the automation's own subtree; reading yourself is identity, not a grant.

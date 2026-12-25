@@ -138,6 +138,7 @@ What changes for people and integrations when you upgrade, newest first. Each ch
 
 ### From v0.3.125-beta or earlier
 
+- **A new integration or automation does exactly what its permissions name.** Until now a route's address decided: `workspaces:write` made roles and `instance:write` restored a backup, while `roles:write` opened nothing. Now each action takes the [permission](/docs/guide/api-and-tokens/#permissions) the app itself checks for it. Integrations and automations you already have keep doing what they did, no more and no less, until you save an integration's permissions again. A new automation is also sent only the events its scopes cover, as an integration is. A script that creates automations over the API may need to ask for other scopes; the `403` it gets names the missing one.
 - **Secrets in Nexul's own lines are blacked out too, and it can't be undone.** A line that says why a run or an agent turn failed, such as "Run failed: …", can repeat a key. Those saved before are masked once, in the background, starting a minute after the new server does, by the same rules as [old runs](/docs/guide/secrets-in-trails/#runs-saved-before-masking). **Settings → Instance → Instance version** shows it working again for a moment, even if it had finished. What people wrote isn't touched, and older backups still hold the old text.
 
 ### From v0.3.124-beta or earlier

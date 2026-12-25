@@ -82,7 +82,7 @@ func listenersOf(t *testing.T, f permFixture, users ...string) map[string]listen
 	}
 	return map[string]listener{
 		"an automation": func(ctx context.Context, userID string, ev automations.LogEvent) (bool, error) {
-			_, ok, err := a.Shown(ctx, userID, ev)
+			_, ok, err := a.Shown(ctx, userID, heardBefore, ev)
 			return ok, err
 		},
 		"an integration": func(ctx context.Context, userID string, ev automations.LogEvent) (bool, error) {

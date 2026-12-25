@@ -17,7 +17,7 @@ type simStart struct {
 
 // holds is the model's answer for a workspace-wide action: by the roles alone, and never for a token held to projects.
 func (m *simModel) holds(a simActor, action permissions.Action) bool {
-	if len(a.actor.Projects) > 0 {
+	if len(a.actor.Projects) > 0 || !a.given(action) {
 		return false
 	}
 	if m.owner(a.actor.ID) {

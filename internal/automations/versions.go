@@ -79,6 +79,9 @@ func (s *VersionsService) Push(ctx context.Context, actorID, automationID, code,
 	if err != nil {
 		return nil, err
 	}
+	if err := refuseRunAs(ctx, a); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(code) == "" {
 		return nil, fmt.Errorf("%w: version code is required", apperrs.ErrInvalid)
 	}
@@ -102,6 +105,9 @@ func (s *VersionsService) Push(ctx context.Context, actorID, automationID, code,
 func (s *VersionsService) Activate(ctx context.Context, actorID, automationID, versionID string) (*Version, error) {
 	a, err := requireOn(ctx, s.perm, s.automations, actorID, automationID, permissions.AutomationsWrite)
 	if err != nil {
+		return nil, err
+	}
+	if err := refuseRunAs(ctx, a); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(versionID) == "" {

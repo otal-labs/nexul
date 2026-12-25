@@ -251,6 +251,9 @@ func (s *DryRunService) Run(ctx context.Context, actorID, automationID string, r
 	if err != nil {
 		return nil, err
 	}
+	if err := refuseRunAs(ctx, a); err != nil {
+		return nil, err
+	}
 	host, err := s.hostFor(ctx, a)
 	if err != nil {
 		return nil, err
@@ -547,7 +550,7 @@ func (s *DryRunService) shown(r DryRunReport, scopes []string) DryRunReport {
 	calls := make([]DryRunCall, 0, len(r.Calls))
 	for _, c := range r.Calls {
 		path, _, _ := strings.Cut(c.Target, "?")
-		c.OutOfScope = c.Kind == "api" && c.MadeUp && s.Automations.scopeAllows != nil && !s.Automations.scopeAllows(c.Method, path, scopes)
+		c.OutOfScope = c.Kind == "api" && c.MadeUp && s.Automations.requireScope != nil && s.Automations.requireScope(c.Method, path, scopes) != nil
 		c.Method, c.Target, c.Body = text(c.Method, 100), text(c.Target, maxDryRunText), text(c.Body, maxDryRunText)
 		calls = append(calls, c)
 	}

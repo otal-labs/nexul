@@ -9,6 +9,7 @@ import { useMintAutomationToken, useRevokeAutomationToken } from "@/hooks/Automa
 import { useFetchPermissionCatalog } from "@/hooks/PermissionHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import type { Automation } from "@/models/Automation";
+import { SCOPES_AS_BEFORE } from "@/models/Permission";
 import { formatShortDate } from "@/utils/TimeUtility";
 
 interface AutomationTokenSectionProps {
@@ -88,8 +89,11 @@ export const AutomationTokenSection = ({ automation }: AutomationTokenSectionPro
           </div>
         )}
         {rotated && <AutomationTokenReveal token={rotated} />}
+        {automation.scopes.includes(SCOPES_AS_BEFORE) && (
+          <p className="text-sm">Made before an update, so these still allow what they did then. A new automation is held to exactly what you pick.</p>
+        )}
         <ul className="divide-y divide-border rounded-md border border-border">
-          {[...automation.scopes].sort((a, b) => catalogIndex(a) - catalogIndex(b)).map((scope) => (
+          {automation.scopes.filter((scope) => scope !== SCOPES_AS_BEFORE).sort((a, b) => catalogIndex(a) - catalogIndex(b)).map((scope) => (
             <li key={scope} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
               {labelOf(scope) && <span className="min-w-0 truncate">{labelOf(scope)}</span>}
               <span className="shrink-0 font-mono text-xs text-muted-foreground">{scope}</span>

@@ -10,6 +10,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
 type theOwner string
@@ -101,6 +102,8 @@ func TestSetScopes_OnlyWhoAddedItOrTheOwner(t *testing.T) {
 	require.ErrorIs(t, set("alice", "bogus:read"), apperrs.ErrInvalid)
 	assert.Equal(t, []Scope{ScopeTicketsRead}, f.installs[install.ID].Scopes)
 	assert.Empty(t, f.announced)
+	require.NoError(t, set("alice", ScopeDocsRead, identity.ScopesAsBefore), "what an old token's list reads as")
+	assert.Equal(t, []Scope{ScopeDocsRead}, f.installs[install.ID].Scopes, "saving takes the mark away")
 	require.NoError(t, set("olivia", ScopeDocsRead))
 	require.NoError(t, svc.RevokeInstall(t.Context(), "alice", install.ID))
 	require.ErrorIs(t, set("alice", ScopeTicketsRead), apperrs.ErrNotFound, "a removed one stays as it was")

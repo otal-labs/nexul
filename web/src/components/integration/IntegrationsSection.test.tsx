@@ -116,6 +116,17 @@ describe("IntegrationsSection", () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/api/integrations/i-1", { scopes: ["tickets:read", "events:read"] }));
   });
 
+  it("says an older integration's permissions still do what they did, and saves without the mark", async () => {
+    answers([{ ...relay, scopes: ["tickets:read", "as_before:0599"] }]);
+    const user = userEvent.setup();
+    renderSection();
+    await user.click(await screen.findByRole("button", { name: "Actions for Status relay" }));
+    await user.click(screen.getByRole("button", { name: "Permissions" }));
+    expect(screen.getByText(/^Added before an update/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/api/integrations/i-1", { scopes: ["tickets:read"] }));
+  });
+
   it("sends the failed deliveries again, and offers it only while there are some and the integration is on", async () => {
     answers([{ ...relay, failed_deliveries: 3 }, { ...relay, id: "i-2", name: "Stopped relay", failed_deliveries: 1, installer_inactive: true }]);
     const user = userEvent.setup();

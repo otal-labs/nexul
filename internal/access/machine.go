@@ -130,7 +130,11 @@ func (s *Service) machineView(ctx context.Context, userID, machineID string) (ma
 		return nil, err
 	}
 	return func(action permissions.Action, fallback bool) machineAnswer {
-		return h.answer(machineID, action, fallback)
+		answer := h.answer(machineID, action, fallback)
+		if answer.held && withheld(ctx, userID, action) {
+			return machineAnswer{seen: answer.seen, src: tokenSource(userID)}
+		}
+		return answer
 	}, nil
 }
 
@@ -378,7 +382,7 @@ func (s *Service) peopleWho(ctx context.Context, keep func(ctx context.Context, 
 	if err != nil {
 		return nil, fmt.Errorf("list users: %w", err)
 	}
-	ctx, unread := permissions.WithUnread(s.memoized(ctx))
+	ctx, unread := permissions.WithUnread(s.memoized(asPeople(ctx)))
 	kept := []string{}
 	for _, u := range users {
 		ok, err := keep(ctx, u.ID)

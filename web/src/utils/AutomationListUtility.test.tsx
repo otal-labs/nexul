@@ -28,6 +28,7 @@ describe("automationListItems", () => {
     { name: "off wins over a failed last run", a: automation("x", { enabled: false, last_run: failedRun }), state: AutomationState.Off },
     { name: "a failed last run is failing", a: automation("x", { last_run: failedRun, pending_version: 3 }), state: AutomationState.Failing },
     { name: "a pending version needs attention", a: automation("x", { pending_version: 3 }), state: AutomationState.Attention },
+    { name: "an event its scopes keep from it needs attention", a: automation("x", { unheard: [{ topic: "doc.created", needs: "docs:read" }] }), state: AutomationState.Attention },
     { name: "an offline host needs attention", a: automation("x", { host_id: "h-off" }), state: AutomationState.Attention },
     { name: "an online host is on", a: automation("x", { host_id: "h-on" }), state: AutomationState.On },
   ])("$name", ({ a, state }) => {

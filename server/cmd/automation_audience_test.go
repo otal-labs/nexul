@@ -23,6 +23,7 @@ import (
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/eventcatalog"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/runner"
@@ -55,7 +56,7 @@ func TestAutomationAudience_EveryTopicNamesItsReaders(t *testing.T) {
 // person made, as a shipped default is.
 func dialAutomation(t *testing.T, c privacyCast, srv *httptest.Server, token string, shipped bool, topic string) *websocket.Conn {
 	t.Helper()
-	rec := callAPI(t, c.h, http.MethodPost, "/api/automations", token, `{"workspace_id":"workspace-default","name":"Nightly","scopes":["plays:read"]}`)
+	rec := callAPI(t, c.h, http.MethodPost, "/api/automations", token, `{"workspace_id":"workspace-default","name":"Nightly","scopes":["`+string(eventcatalog.Permissions()[topic])+`"]}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var made struct {
 		Automation struct {
@@ -228,7 +229,7 @@ func TestAutomationAudience_AnEventWithNoFrameFollowsItsSubjectsRead(t *testing.
 		{"made.up", `{}`, map[string]bool{uOwner: false}},
 	} {
 		for user, want := range tc.want {
-			_, got, err := a.Shown(t.Context(), user, automations.LogEvent{Topic: tc.topic, Payload: []byte(tc.payload)})
+			_, got, err := a.Shown(t.Context(), user, heardBefore, automations.LogEvent{Topic: tc.topic, Payload: []byte(tc.payload)})
 			require.NoError(t, err)
 			assert.Equal(t, want, got, "%s as %s", tc.topic, user)
 		}
@@ -237,7 +238,7 @@ func TestAutomationAudience_AnEventWithNoFrameFollowsItsSubjectsRead(t *testing.
 	comment, err := json.Marshal(chat.MessageCreatedEvent{Message: chat.Message{ID: "m-1", ConversationID: quoted.ID, Body: "fix", Anchor: "Quoted."}})
 	require.NoError(t, err)
 	for user, anchor := range map[string]string{uWriter: "", uOwner: "Quoted."} {
-		shown, ok, err := a.Shown(t.Context(), user, automations.LogEvent{Topic: chat.TopicMessageCreated, Payload: comment})
+		shown, ok, err := a.Shown(t.Context(), user, heardBefore, automations.LogEvent{Topic: chat.TopicMessageCreated, Payload: comment})
 		require.NoError(t, err)
 		require.True(t, ok, user)
 		var e chat.MessageCreatedEvent
@@ -267,4 +268,81 @@ func about(payload any, parent string, ids map[string]string) any {
 		}
 	}
 	return payload
+}
+
+// heardBefore are the scopes of an automation from before ADR 0599, which hears whatever its creator may read.
+var heardBefore = []string{identity.ScopesAsBefore}
+
+// TestAutomationAudience_FollowsTheScopesOfWhatHears: of every event the Owner may read, a token of theirs is sent those
+// it lacks no scope for, by those scopes alone, and none without the event's own permission.
+func TestAutomationAudience_FollowsTheScopesOfWhatHears(t *testing.T) {
+	parallel(t)
+	f := newPermFixture(t)
+	a, heard := audienceOf(f), 0
+	for topic, ev := range eventsAbout(t, f, eventcatalog.AllTopics(), subjects(t, f)) {
+		needs := string(eventcatalog.Permissions()[topic])
+		hears := func(scopes ...string) bool {
+			_, ok, err := a.Shown(t.Context(), uOwner, scopes, ev)
+			require.NoError(t, err, topic)
+			return ok
+		}
+		var others []string
+		for _, action := range permissions.AllActions() {
+			if string(action) != needs {
+				others = append(others, string(action))
+			}
+		}
+		assert.False(t, hears(others...), "%s takes %s, and is sent to a token without it", topic, needs)
+		held := []string{needs}
+		// The fixture's files are on a doc, and its runs on a ticket.
+		if also := eventcatalog.Lacks(topic, held); also != "" {
+			assert.False(t, hears(held...), "%s takes %s beside %s", topic, also, needs)
+			held = append(held, string(also), "docs:read")
+		}
+		// The fixture's is a private channel nobody is in, which only being Owner reads.
+		if topic == chat.TopicConversationDeleted {
+			continue
+		}
+		assert.Equal(t, hears(heardBefore...), hears(held...), "%s, by %v alone: what the creator may read of it, no more and no less", topic, held)
+		if hears(held...) {
+			heard++
+		}
+	}
+	assert.Greater(t, heard, 150, "the events no longer name what the fixture holds")
+}
+
+// TestAutomationAudience_AMessageInADocsThreadTakesDocsThread: its own permission is chat:read, and the thread is the doc's.
+func TestAutomationAudience_AMessageInADocsThreadTakesDocsThread(t *testing.T) {
+	parallel(t)
+	f := newPermFixture(t)
+	thread, err := f.svc.chatSvc.GetOrCreateDocThread(as(uOwner), wsDefault, f.doc, uOwner)
+	require.NoError(t, err)
+	ids := subjects(t, f)
+	ids["conversation_id"], ids["conversation.id"] = thread.ID, thread.ID
+	ev := eventsAbout(t, f, []string{chat.TopicMessageCreated}, ids)[chat.TopicMessageCreated]
+	for _, tc := range []struct {
+		scopes []string
+		want   bool
+	}{{[]string{"chat:read"}, false}, {[]string{"chat:read", "docs:read", "docs:thread"}, true}, {heardBefore, true}} {
+		_, ok, err := audienceOf(f).Shown(t.Context(), uOwner, tc.scopes, ev)
+		require.NoError(t, err)
+		assert.Equal(t, tc.want, ok, "%v", tc.scopes)
+	}
+}
+
+// TestAutomationAudience_AMachineNobodyKnowsIsTheOwnersToHearOf: no rule reaches such a name, so only who the creator is can
+// tell, and an automation made since ADR 0599 is told as one from before.
+func TestAutomationAudience_AMachineNobodyKnowsIsTheOwnersToHearOf(t *testing.T) {
+	parallel(t)
+	f := newPermFixture(t)
+	for _, topic := range []string{"runner.enrollments_changed", "automation.host_changed"} {
+		ev := automations.LogEvent{Topic: topic, Payload: []byte(`{"machine":"gone"}`)}
+		for user, want := range map[string]bool{uOwner: true, uReader: false} {
+			for _, scopes := range [][]string{{string(eventcatalog.Permissions()[topic])}, heardBefore} {
+				_, ok, err := audienceOf(f).Shown(t.Context(), user, scopes, ev)
+				require.NoError(t, err)
+				assert.Equal(t, want, ok, "%s to %s with %v", topic, user, scopes)
+			}
+		}
+	}
 }

@@ -103,6 +103,9 @@ func (s *Service) CallerStacks(ctx context.Context, workspaceID string, action p
 		projectIDs, all, err := s.callerProjectsIn(ctx, workspaceID, action)
 		return permissions.StackReach{ProjectIDs: projectIDs, Allowed: []string{}, Denied: []string{}}, all, err
 	}
+	if withheld(ctx, userID, action) {
+		return permissions.StackReach{ProjectIDs: []string{}, Allowed: []string{}, Denied: []string{}}, false, nil
+	}
 	ctx = s.memoized(ctx)
 	workspaceIDs := []string{workspaceID}
 	if workspaceID == "" {
@@ -357,7 +360,11 @@ func (s *Service) projectWorkspace(ctx context.Context, projectID string) (strin
 }
 
 // IsOwner reports whether userID holds workspaceID's Owner role among their roles; someone outside it does not.
+// A scoped token is not its person's ownership: what an Owner may do without a permission, no scope names.
 func (s *Service) IsOwner(ctx context.Context, userID, workspaceID string) (bool, error) {
+	if narrowed(ctx, userID) {
+		return false, nil
+	}
 	info, err := s.standing(ctx, userID, workspaceID)
 	return info.IsOwnerRole, err
 }

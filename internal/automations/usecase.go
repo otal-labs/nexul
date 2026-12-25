@@ -28,8 +28,10 @@ type Service struct {
 	perm  PermissionGate
 	now   func() time.Time
 	conns DeliveryRegistry
-	// scopeAllows backs the HTTP gateway; nil until SetGateway wires it.
-	scopeAllows   ScopeGate
+	// lacks is the scope that is missing to hear an event; unset, no automation is said to miss one.
+	lacks EventScopes
+	// requireScope backs the HTTP gateway; nil until SetGateway wires it.
+	requireScope  ScopeGate
 	resolveScopes ScopeResolver
 	// hosts checks host-scoped tokens and backs placement; nil until SetHosts wires it.
 	hosts *HostsService
@@ -54,6 +56,27 @@ func (s *Service) SetConnectionRegistry(r DeliveryRegistry) {
 // SetHosts wires the automations hosts, whose workers authenticate with host-scoped tokens.
 func (s *Service) SetHosts(h *HostsService) {
 	s.hosts = h
+}
+
+// EventScopes is the scope missing from scopes to be sent topic, "" when none is.
+type EventScopes func(topic string, scopes []string) permissions.Action
+
+// SetEventScopes wires which scopes an automation must hold to be sent each event.
+func (s *Service) SetEventScopes(lacks EventScopes) { s.lacks = lacks }
+
+// unheard is what a subscribes to that its scopes don't cover: nothing for a shipped default, which hears its workspace, or
+// one from before ADR 0599, which hears what its creator may read.
+func (s *Service) unheard(a *Automation) []UnheardEvent {
+	if s.lacks == nil || a.CreatedBy == "" || slices.Contains(a.Scopes, identity.ScopesAsBefore) {
+		return nil
+	}
+	var out []UnheardEvent
+	for _, topic := range a.Subscriptions {
+		if needs := s.lacks(topic, a.Scopes); needs != "" {
+			out = append(out, UnheardEvent{Topic: topic, Needs: string(needs)})
+		}
+	}
+	return out
 }
 
 // SetSecrets wires the workspace secrets pool, so a read can say whether it holds references.
@@ -156,6 +179,9 @@ func (s *Service) Create(ctx context.Context, actorID, workspaceID, name string,
 		if normalized, err = s.resolveScopes(normalized); err != nil {
 			return nil, "", err
 		}
+	}
+	if actor, _ := identity.ActorFromCtx(ctx); slices.Contains(actor.Scopes, identity.ScopesAsBefore) {
+		normalized = append(normalized, identity.ScopesAsBefore)
 	}
 	if err := refuseWider(ctx, normalized); err != nil {
 		return nil, "", err
@@ -262,6 +288,7 @@ func (s *Service) withHealth(ctx context.Context, list []Automation) error {
 			last.Error = redact.Tokens(last.Error)
 			list[i].LastRun = &last
 		}
+		list[i].Unheard = s.unheard(&list[i])
 	}
 	return nil
 }
@@ -304,6 +331,9 @@ func (s *Service) SetHost(ctx context.Context, actorID, id, hostID string) (*Aut
 	defer s.changing.Take(id)()
 	a, err := s.getChecked(ctx, actorID, id, permissions.AutomationsWrite)
 	if err != nil {
+		return nil, err
+	}
+	if err := refuseRunAs(ctx, a); err != nil {
 		return nil, err
 	}
 	next, err := s.resolveHost(actorCtx(ctx, actorID), strings.TrimSpace(hostID))
@@ -400,6 +430,9 @@ func (s *Service) MintToken(ctx context.Context, actorID, id string) (*Automatio
 		return nil, "", err
 	}
 	if err := refuseWider(ctx, a.Scopes); err != nil {
+		return nil, "", err
+	}
+	if err := refuseNewer(ctx, a); err != nil {
 		return nil, "", err
 	}
 	raw, hash, prefix := mintToken()
@@ -539,6 +572,28 @@ func refuseWider(ctx context.Context, scopes []string) error {
 	actor, _ := identity.ActorFromCtx(ctx)
 	if lacked := actor.Lacks(scopes); lacked != "" {
 		return fmt.Errorf("%w: this token does not hold %s, so it cannot hand out a token that does", apperrs.ErrForbidden, lacked)
+	}
+	return nil
+}
+
+// refuseNewer keeps a token from before ADR 0599 from an automation made since, whose scopes open what its own do not. A
+// shipped default is of every time: it carries no mark, and an older token reaches it as it did.
+func refuseNewer(ctx context.Context, a *Automation) error {
+	actor, _ := identity.ActorFromCtx(ctx)
+	if !slices.Contains(actor.Scopes, identity.ScopesAsBefore) || slices.Contains(a.Scopes, identity.ScopesAsBefore) || a.Kind == KindDefault {
+		return nil
+	}
+	return fmt.Errorf("%w: this token is older than what permissions open now, so it cannot act for %s, which is newer; do it in the web app", apperrs.ErrForbidden, a.Name)
+}
+
+// refuseRunAs keeps a scoped token from having code run, an automation's code changed or its code run elsewhere, on a
+// token that opens more than its own. One from before ADR 0599 does so as it did, for what is no newer than it.
+func refuseRunAs(ctx context.Context, a *Automation) error {
+	if actor, _ := identity.ActorFromCtx(ctx); !actor.Narrowed() {
+		return refuseNewer(ctx, a)
+	}
+	if err := refuseWider(ctx, a.Scopes); err != nil {
+		return fmt.Errorf("change what %s runs: %w", a.Name, err)
 	}
 	return nil
 }
