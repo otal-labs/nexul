@@ -156,6 +156,9 @@ func TestContainsWord(t *testing.T) {
 		{"[NEX-1](/tickets/abc)", "/tickets/abc", true},
 		{"/tickets/abcd", "/tickets/abc", false},
 		{"", "NEX-1", false},
+		{"“NEX-1” replaced it", "NEX-1", true},
+		{"Kept SQLite (see NEX-1—a server is too much)", "NEX-1", true},
+		{"NEX-1で決めた", "NEX-1", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.s, func(t *testing.T) {
