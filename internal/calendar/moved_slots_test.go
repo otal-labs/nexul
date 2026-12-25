@@ -84,3 +84,35 @@ func TestUpdate_AMovedSeriesKeepsItsCancelledOccurrence(t *testing.T) {
 		})
 	}
 }
+
+// TestUpdate_AMovedPartOfASplitSeriesStaysOffTheNext splits a weekly 10:00 at its fourth date and moves the second and third.
+func TestUpdate_AMovedPartOfASplitSeriesStaysOffTheNext(t *testing.T) {
+	for name, tt := range map[string]struct {
+		to   string
+		want []string
+	}{
+		"an hour earlier": {"2026-11-09T09:00:00Z", []string{"2026-11-09T09:00:00Z", "2026-11-16T09:00:00Z"}},
+		"an hour later":   {"2026-11-09T11:00:00Z", []string{"2026-11-09T11:00:00Z", "2026-11-16T11:00:00Z"}},
+		"a day earlier":   {"2026-11-08T10:00:00Z", []string{"2026-11-08T10:00:00Z", "2026-11-15T10:00:00Z"}},
+		"ten days later":  {"2026-11-19T10:00:00Z", []string{"2026-11-19T10:00:00Z", "2026-11-26T10:00:00Z"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness()
+			m := mustCreate(t, h, weeklyStandup())
+			_, err := h.svc.Update(as(t, "alice"), m.ID, Change{Details: Details{Title: ptr("Sync")}, Slot: ptr(at("2026-11-23T10:00:00Z")), Scope: ScopeFollowing})
+			require.NoError(t, err)
+
+			start := at(tt.to)
+			moved, err := h.svc.Update(as(t, "alice"), m.ID, Change{
+				Details: Details{StartsAt: &start, EndsAt: ptr(start.Add(30 * time.Minute))}, Slot: ptr(at("2026-11-09T10:00:00Z")), Scope: ScopeFollowing,
+			})
+			require.NoError(t, err)
+
+			var got []string
+			for _, o := range moved.Occurrences(fixedNow, at("2027-02-01T00:00:00Z"), nil) {
+				got = append(got, o.StartsAt.Format(time.RFC3339))
+			}
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}

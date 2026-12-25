@@ -353,9 +353,13 @@ func (s *Service) changeSeen(ctx context.Context, id string, change MeetingChang
 
 // applyTo makes the change to m and refuses a meeting it leaves invalid.
 func (c Change) applyTo(m *Meeting, now time.Time) error {
+	before := m.clone()
 	c.apply(m)
 	applyCancel(m, c.Cancelled, now)
 	m.normalize()
+	if c.RepeatUntil == nil {
+		m.RepeatUntil = movedEnd(before, m)
+	}
 	return m.validate()
 }
 
