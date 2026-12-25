@@ -125,6 +125,20 @@ describe("DialinClient and a server that vanishes", () => {
     expect(FakeWebSocket.instances).toHaveLength(2);
   });
 
+  it("waits longer each time a server sends it away before its hello", async () => {
+    void client.run();
+    for (const [at, wait] of [1000, 2000, 4000].entries()) {
+      const ws = FakeWebSocket.instances[at]!;
+      await ws.sentFrame("announce");
+      ws.close();
+      await pass(0);
+      await pass(wait - 1);
+      expect(FakeWebSocket.instances).toHaveLength(at + 1);
+      await pass(1);
+      expect(FakeWebSocket.instances).toHaveLength(at + 2);
+    }
+  });
+
   it("stays on an idle connection while pings arrive", async () => {
     const { ws } = await connect(client, { features: ["steps", "pings"] });
 

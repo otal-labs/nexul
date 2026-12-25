@@ -123,6 +123,8 @@ export class DialinClient<S extends ConfigSchema> {
   private ws: WebSocket | undefined;
   private stopped = false;
   private lastRun: Promise<void> = Promise.resolve();
+  // Set by a hello, the server's answer to an announce it takes.
+  private greeted = false;
   // Set by a hello that lists "steps": only such a server stores step results, so only then may a step run.
   private stepsStored = false;
   // Set by a hello that lists "step_go": the server answers each step_started, and an older one would close over it.
@@ -145,8 +147,10 @@ export class DialinClient<S extends ConfigSchema> {
     let backoffMs = 1000;
     while (!this.stopped) {
       try {
+        this.greeted = false;
         await this.connectOnce();
-        backoffMs = 1000;
+        // A server that sends it away before the hello, such as one that can't read its secrets, is not dialled every second.
+        if (this.greeted) backoffMs = 1000;
       } catch (err) {
         this.log("error", "automation dial-in connection failed", { error: String(err) });
       }
@@ -209,6 +213,7 @@ export class DialinClient<S extends ConfigSchema> {
 
   private async handleFrame(frame: Frame, ws: WebSocket, signal: AbortSignal): Promise<void> {
     if (frame.type === "hello") {
+      this.greeted = true;
       this.stepsStored = frame.features?.includes("steps") === true;
       this.stepsAsk = frame.features?.includes("step_go") === true;
       this.config = (frame.config_values as ConfigValues<S>) ?? defaultConfigValues(this.automation.configSchema);
