@@ -178,10 +178,30 @@ func scanFTS(ctx context.Context, db *sql.DB, stmt string, args ...any) (out []f
 	return out, nil
 }
 
+// maxSearchWords caps the words a search asks every item for: the index walks every item once per word, so a pasted page
+// of text kept a connection busy for minutes. An item holding this many of them in full is found without the rest.
+const maxSearchWords = 32
+
+// firstWords is the first maxSearchWords different words, whatever their case.
+func firstWords(words []string) []string {
+	out := make([]string, 0, min(len(words), maxSearchWords))
+	seen := map[string]bool{}
+	for _, w := range words {
+		if len(out) == maxSearchWords {
+			break
+		}
+		if word := strings.ToLower(w); !seen[word] {
+			seen[word] = true
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
 func ftsQuery(q string) string {
-	fields := strings.FieldsFunc(q, func(r rune) bool {
+	fields := firstWords(strings.FieldsFunc(q, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
-	})
+	}))
 	if len(fields) == 0 {
 		return `""`
 	}

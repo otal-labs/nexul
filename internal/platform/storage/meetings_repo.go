@@ -221,7 +221,7 @@ func meetingFindQuery(workspaceID, userID string, words []string, limit int) (st
 		WHERE m.id IN (SELECT id FROM meetings WHERE organiser_id = ? UNION SELECT meeting_id FROM meeting_invitees WHERE user_id = ?)
 		AND m.workspace_id = ?`)
 	args := []any{userID, userID, workspaceID}
-	for _, w := range words {
+	for _, w := range firstWords(words) {
 		b.WriteString(` AND (instr(lower(m.title), ?) > 0 OR instr(lower(m.call_notes), ?) > 0)`)
 		args = append(args, w, w)
 	}

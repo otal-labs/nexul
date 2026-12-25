@@ -327,6 +327,13 @@ func TestMeetingsRepo_FindVisible_ReadsOnlyThePersonsOwnMeetings(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, found, 1, "every word is matched in SQL, a later one in the title")
 	assert.Equal(t, "m-009", found[0].ID)
+	page := []string{"friday", "acme"}
+	for i := range 1000 {
+		page = append(page, fmt.Sprintf("word%d", i))
+	}
+	found, err = s.Meetings.FindVisible(ctx, "workspace-default", "u-alice", page, 200)
+	require.NoError(t, err, "a pasted page of text was more conditions than SQLite takes, and failed the whole search")
+	assert.Empty(t, found)
 
 	stmt, args := meetingFindQuery("workspace-default", "u-alice", []string{"friday"}, 200)
 	rows, err := s.db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+stmt, args...)
