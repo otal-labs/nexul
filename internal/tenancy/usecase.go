@@ -21,7 +21,7 @@ const DefaultWorkspaceID = "workspace-default"
 
 // Service is the tenancy use-case layer: creating and listing workspaces.
 type Service struct {
-	// renaming has a workspace's name and address changed one change after the other.
+	// renaming has a workspace's name, address and mention chip changed one change after the other.
 	renaming  turns.Turns
 	repo      Repo
 	members   MemberRepo
@@ -204,6 +204,7 @@ func (s *Service) SetMentionChipTemplate(ctx context.Context, actorID, id, templ
 	if err := s.requireWorkspacePermission(ctx, actorID, id, permissions.WorkspacesWrite); err != nil {
 		return nil, err
 	}
+	defer s.renaming.Take(id)()
 	current, err := s.Get(ctx, id)
 	if err != nil {
 		return nil, err

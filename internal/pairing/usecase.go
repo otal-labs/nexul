@@ -20,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
 	shipped "github.com/otal-labs/nexul/internal/platform/skills"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // ProjectGate answers whether the caller may open a project; an unknown or hidden one is ErrNotFound (ADR 0097).
@@ -110,6 +111,8 @@ type Service struct {
 	shellQueue     *shelljob.Queue
 	terminals      *shelljob.Terminals
 	setupMu        sync.Mutex
+	// changingComputers has a computer's placement, and its providers' setups, changed one after the other.
+	changingComputers turns.Turns
 	// settingUp holds a computer's drivers with a setup turn claimed, keyed by setupKey, each with the stop for its running
 	// turn, nil until that turn starts.
 	settingUp map[string]context.CancelCauseFunc
@@ -1152,6 +1155,7 @@ func (s *Service) RecordSkillsVersion(ctx context.Context, userID, computerID, v
 	if err != nil {
 		return Setup{}, err
 	}
+	defer s.changingComputers.Take(computer.ID)()
 	setups, err := s.repo.ListProviderSetups(ctx, computer.ID)
 	if err != nil {
 		return Setup{}, fmt.Errorf("list provider setups for %s: %w", computer.ID, err)
@@ -1186,6 +1190,7 @@ func (s *Service) saveProviderSetup(ctx context.Context, userID, computerID stri
 	if err != nil {
 		return Setup{}, err
 	}
+	defer s.changingComputers.Take(computer.ID)()
 	evt := setupEvent(SetupChangedEvent{ComputerID: computer.ID, UserID: userID, Provider: p.Provider, ConfirmedAt: p.ConfirmedAt, Skills: p.Skills})
 	if err := s.repo.SaveProviderSetup(ctx, computer.ID, p, s.now().UTC(), evt); err != nil {
 		return Setup{}, fmt.Errorf("save %s setup for %s: %w", p.Provider, computer.ID, err)

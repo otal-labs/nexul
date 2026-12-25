@@ -96,6 +96,7 @@ func (s *Service) UpdateSource(ctx context.Context, id string, change SourceChan
 	if err != nil {
 		return nil, err
 	}
+	defer s.changingSources.Take(id)()
 	src, err := s.writableSource(ctx, id)
 	if err != nil {
 		return nil, err

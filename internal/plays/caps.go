@@ -146,6 +146,7 @@ func (r *Runner) SetRunCaps(ctx context.Context, workspaceID string, patch RunCa
 	if b := patch.BreakerRuns; b != nil && *b != 0 && (*b < MinBreakerRuns || *b > MaxBreakerRuns) {
 		return RunCaps{}, fmt.Errorf("%w: breaker_runs is 0 for no breaker, or %d to %d", apperrs.ErrInvalid, MinBreakerRuns, MaxBreakerRuns)
 	}
+	defer r.changingCaps.Take(workspaceID)()
 	caps, err := r.queue.RunCaps(ctx, workspaceID)
 	if err != nil {
 		return RunCaps{}, fmt.Errorf("get the run caps of workspace %s: %w", workspaceID, err)
