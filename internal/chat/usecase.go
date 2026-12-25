@@ -173,8 +173,10 @@ func (s *Service) requireRead(ctx context.Context, c *Conversation, callerID str
 	if !viewerReads {
 		return fmt.Errorf("%w: conversation %s", apperrs.ErrNotFound, c.ID)
 	}
-	if c.Kind == KindDocThread && !s.canThread(ctx, callerID, c.DocID) {
-		return s.threadRefusal(ctx, callerID, c.DocID)
+	if c.Kind == KindDocThread {
+		if err := s.requireThread(ctx, callerID, c.DocID); err != nil {
+			return err
+		}
 	}
 	return s.reads(ctx, callerID, c)
 }

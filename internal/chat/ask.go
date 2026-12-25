@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	mcptool "github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
 // AskStatus is where a question one member's agent asked another member's agent stands (ADR 0302).
@@ -97,7 +98,11 @@ func (s *Service) AskAgent(ctx context.Context, conversationID, askerID, targetI
 		return nil, err
 	}
 	// Agreeing posts the member's own @Agent request here, so one who may not post could never agree.
-	if err := s.requirePost(ctx, c, targetID); err != nil {
+	err = s.requirePost(ctx, c, targetID)
+	if err != nil && !permissions.Refused(err) {
+		return nil, fmt.Errorf("ask in conversation %s: %w", m.ConversationID, err)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("%w: the member asked cannot post in this conversation", apperrs.ErrInvalid)
 	}
 	if err := s.askBounds(ctx, c, askerID, targetID, m.CreatedAt); err != nil {
