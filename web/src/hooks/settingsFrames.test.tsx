@@ -2,6 +2,7 @@ import type { QueryKey } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
 import { ciReportFollower } from "@/hooks/CIReportHooks";
+import { docsMirrorFollower } from "@/hooks/DocsMirrorHooks";
 import { issueSyncFollower } from "@/hooks/IssueSyncHooks";
 import { labelFollower } from "@/hooks/LabelHooks";
 import { reviewFollower } from "@/hooks/ReviewHooks";
@@ -39,6 +40,10 @@ describe("settings somebody else changed", () => {
     [
       "a linked pull request reviewed",
       { topic: "ticket.evidence_changed", follower: reviewFollower, payload: { ticket_id: "t-1", cause: "review" }, held: [[["getReviewsByTicket", "t-1"], []], [["getReviewsByTicket", "t-2"], []]], stale: [["getReviewsByTicket", "t-1"]] },
+    ],
+    [
+      "a docs mirror changed",
+      { topic: "doc.mirror.changed", follower: docsMirrorFollower, payload: { project_id: "p-1" }, held: [[["getDocsMirror", "p-1"], null], [["getDocsMirror", "p-2"], null]], stale: [["getDocsMirror", "p-1"]] },
     ],
     ["a note, which is no review", { topic: "ticket.evidence_changed", follower: reviewFollower, payload: { ticket_id: "t-1", cause: "note" }, held: [[["getReviewsByTicket", "t-1"], []]], stale: [] }],
   ])("rereads only what shows %s", async (_name, { topic, follower, payload, held, stale }) => {

@@ -251,6 +251,7 @@ var liveRules = map[string]liveRule{
 	docs.TopicChangeAccepted:                 docFrame,
 	docs.TopicChangeDeclined:                 docFrame,
 	docs.TopicMirrorPushFailed:               docsMirrorFrame,
+	docs.TopicMirrorChanged:                  docsMirrorFrame,
 
 	memories.TopicCreated:                  memoryFrame,
 	memories.TopicUpdated:                  memoryFrame,
@@ -807,7 +808,7 @@ var docDeletedFrame = perPerson(func(ctx context.Context, a liveAudience, p proj
 	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.DocsRead) == nil
 })
 
-// docsMirrorFrame names the repository and the error, which a reader of the project's docs sees on the mirror's card.
+// docsMirrorFrame names at most the repository and the error, which a reader of the project's docs sees on the mirror's card.
 var docsMirrorFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
 	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.DocsRead) == nil
 })

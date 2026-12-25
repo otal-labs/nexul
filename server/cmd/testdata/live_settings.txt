@@ -10,7 +10,7 @@ PUT /api/auth/settings open
 PUT /api/calendar-feed calendar.feed_changed
 PUT /api/connectors/{id}/app-config open
 PUT /api/dns/trial-settings open
-PUT /api/docs/mirror open
+PUT /api/docs/mirror doc.mirror.changed
 PUT /api/docs/{id} doc.updated
 PUT /api/email/preference mail.preference_changed
 PUT /api/instance/audit instance.audit_settings_changed

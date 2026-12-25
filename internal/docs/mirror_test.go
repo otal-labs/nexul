@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -50,13 +51,15 @@ func (s *memMirrors) EnabledMirrors(context.Context) ([]*Mirror, error) {
 	return []*Mirror{&c}, nil
 }
 
-func (s *memMirrors) SaveMirror(_ context.Context, m *Mirror) error {
+func (s *memMirrors) SaveMirror(_ context.Context, m *Mirror, evts ...eventbus.OutboxEvent) error {
+	s.events = append(s.events, evts...)
 	c := *m
 	s.m = &c
 	return nil
 }
 
-func (s *memMirrors) RequestMirrorPush(context.Context, string) error {
+func (s *memMirrors) RequestMirrorPush(_ context.Context, _ string, evts ...eventbus.OutboxEvent) error {
+	s.events = append(s.events, evts...)
 	s.m.TriedHash = ""
 	return nil
 }
@@ -69,9 +72,15 @@ func (s *memMirrors) RecordMirrorTry(_ context.Context, m *Mirror, evts ...event
 	return nil
 }
 
-func (s *memMirrors) DeleteMirror(context.Context, string) error {
+func (s *memMirrors) DeleteMirror(_ context.Context, _ string, evts ...eventbus.OutboxEvent) error {
+	s.events = append(s.events, evts...)
 	s.m = nil
 	return nil
+}
+
+// failures are the notices whoever set the mirror up gets.
+func (s *memMirrors) failures() (evts []eventbus.OutboxEvent) {
+	return slices.DeleteFunc(slices.Clone(s.events), func(e eventbus.OutboxEvent) bool { return e.Topic != TopicMirrorPushFailed })
 }
 
 func (s *memMirrors) MirrorDocs(context.Context, string) ([]*Doc, error) { return s.docs, nil }
@@ -200,6 +209,37 @@ func TestMirror_AFailedPushKeepsItsReasonWithoutTheTokenAndWaitsForAChange(t *te
 	assert.Equal(t, 2, store.records, "Sync now tries again")
 }
 
+// Each change to a mirror, a landed push included, tells the pages showing its card once; a pass with nothing to push none.
+func TestMirror_TellsOpenPagesOfEachChangeOnce(t *testing.T) {
+	store := &memMirrors{docs: []*Doc{{ID: "doc-plan-0001", Title: "Launch plan", Body: "Ship it.", Version: 1}}}
+	s := mirrorService(store, fakeAccess{can: true}, &scriptedPusher{errs: []error{nil, nil, errors.New("remote hung up")}})
+	own := identitytest.OwnDevice(sessionCtx())
+	pass := func() error { return s.MirrorPass(t.Context()) }
+	sync := func() error { _, err := s.SyncMirror(own, "project-1"); return err }
+	for _, step := range []struct {
+		name string
+		do   func() error
+		want []string
+	}{
+		{"set up", func() error { _, err := s.SaveMirror(own, "project-1", "acme/app", "docs", true); return err }, []string{TopicMirrorChanged}},
+		{"the push lands", pass, []string{TopicMirrorChanged}},
+		{"nothing to push", pass, nil},
+		{"asked to push", sync, []string{TopicMirrorChanged}},
+		{"that push lands", pass, []string{TopicMirrorChanged}},
+		{"asked once more", sync, []string{TopicMirrorChanged}},
+		{"that push fails", pass, []string{TopicMirrorPushFailed}},
+		{"removed", func() error { return s.DeleteMirror(own, "project-1") }, []string{TopicMirrorChanged}},
+	} {
+		store.events = nil
+		require.NoError(t, step.do(), step.name)
+		var got []string
+		for _, e := range store.events {
+			got = append(got, e.Topic)
+		}
+		assert.Equal(t, step.want, got, step.name)
+	}
+}
+
 // scriptedPusher answers each push with the next error in turn, nil for one that lands.
 type scriptedPusher struct {
 	errs   []error
@@ -231,17 +271,16 @@ func TestMirror_AFailureStreakTellsWhoSetItUpOnce(t *testing.T) {
 	}
 
 	pass()
-	require.Len(t, store.events, 1)
-	assert.Equal(t, TopicMirrorPushFailed, store.events[0].Topic)
+	require.Len(t, store.failures(), 1)
 	assert.Equal(t, MirrorPushFailedEvent{ProjectID: "project-1", Repository: "acme/app", Path: "docs", Error: "remote hung up", UpdatedBy: store.m.UpdatedBy},
-		store.events[0].Payload)
+		store.failures()[0].Payload)
 	assert.NotEmpty(t, store.m.UpdatedBy)
 	pass()
-	assert.Len(t, store.events, 1, "a different reason in the same streak tells nobody again")
+	assert.Len(t, store.failures(), 1, "a different reason in the same streak tells nobody again")
 	pass()
 	assert.Empty(t, store.m.Error)
 	pass()
-	assert.Len(t, store.events, 2, "a failure after a push landed starts a new streak")
+	assert.Len(t, store.failures(), 2, "a failure after a push landed starts a new streak")
 }
 
 // A repository detached from the project may be another project's now, so the mirror stops writing there and says why.
@@ -262,8 +301,7 @@ func TestMirror_StopsPushingToARepositoryTheProjectDetached(t *testing.T) {
 
 	assert.Equal(t, 1, pusher.pushed, "the project no longer has acme/app, yet its docs were still written there")
 	assert.Contains(t, store.m.Error, "acme/app is no longer attached to this project")
-	require.Len(t, store.events, 1, "whoever set the mirror up is told")
-	assert.Equal(t, TopicMirrorPushFailed, store.events[0].Topic)
+	require.Len(t, store.failures(), 1, "whoever set the mirror up is told")
 
 	targets.repos = []string{"acme/web", "acme/app"}
 	_, err = s.SyncMirror(identitytest.OwnDevice(sessionCtx()), "project-1")

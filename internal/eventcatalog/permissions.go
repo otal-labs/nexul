@@ -18,7 +18,7 @@ var permissionTopics = map[permissions.Action][]string{
 		"doc.change_accepted", "doc.change_declined", "doc.change_proposed", "doc.clarification.answer_cleared", "doc.clarification.answer_saved",
 		"doc.clarification.anything_else_saved", "doc.clarification.closed", "doc.clarification.round_answered", "doc.clarification.round_ended",
 		"doc.clarification.round_posted", "doc.clarification.round_started", "doc.created", "doc.deleted", "doc.folder.created", "doc.folder.deleted",
-		"doc.folder.updated", "doc.mirror.push_failed", "doc.moved", "doc.restored", "doc.settled", "doc.share_link.created", "doc.share_link.revoked",
+		"doc.folder.updated", "doc.mirror.push_failed", "doc.mirror.changed", "doc.moved", "doc.restored", "doc.settled", "doc.share_link.created", "doc.share_link.revoked",
 		"doc.trashed", "doc.updated", "doc.watchers.changed",
 	},
 	permissions.ProjectsRead: {

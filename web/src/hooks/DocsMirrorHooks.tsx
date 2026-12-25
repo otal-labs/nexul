@@ -6,7 +6,7 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
-import type { LiveFollower } from "@/lib/live";
+import { followEach, type LiveFollower } from "@/lib/live";
 
 const getDocsMirrorKey = "getDocsMirror";
 
@@ -52,7 +52,6 @@ export const useDeleteDocsMirror = (projectId: string) => {
   });
 };
 
-// A push that started failing refetches that project's card, which shows why.
-export const docsMirrorFollower: LiveFollower = {
-  "doc.mirror.push_failed": ({ project_id }: { project_id: string }, { client }) => client.invalidateQueries({ queryKey: [getDocsMirrorKey, project_id] }),
-};
+export const docsMirrorFollower: LiveFollower = followEach(["doc.mirror.changed", "doc.mirror.push_failed"], ({ project_id }: { project_id: string }, { client }) =>
+  client.invalidateQueries({ queryKey: [getDocsMirrorKey, project_id] }),
+);
