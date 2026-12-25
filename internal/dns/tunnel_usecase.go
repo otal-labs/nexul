@@ -300,16 +300,9 @@ func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 	}
 	// A CNAME to *.cfargotunnel.com only resolves through Cloudflare's proxy; DNS-only leaves the hostname dead.
 	input := RecordInput{Type: RecordCNAME, Name: name, Content: in.TunnelID + ".cfargotunnel.com", TTL: 1, Proxied: true}
-	var rec *Record
-	if t.RecordID != "" && t.ZoneID == in.ZoneID {
-		// Re-pointing the same tunnel updates its record in place rather than colliding on the name.
-		rec, err = dnsp.UpdateRecord(ctx, in.ZoneID, t.RecordID, input)
-	}
-	if t.RecordID == "" || t.ZoneID != in.ZoneID {
-		rec, err = dnsp.CreateRecord(ctx, in.ZoneID, input)
-	}
+	rec, err := s.pointAtTunnel(ctx, dnsp, t, in.ZoneID, input)
 	if err != nil {
-		return nil, s.classify(err)
+		return nil, err
 	}
 	evt := s.tunnelEvent(TunnelChangedEvent{
 		TunnelID: t.ID, Name: t.Name, Action: "routed", Hostname: t.Hostname, Service: t.Service,
@@ -326,6 +319,18 @@ func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 		Type: rec.Type, Name: rec.Name, Service: "tunnel:" + in.TunnelID,
 	})
 	return t, nil
+}
+
+// pointAtTunnel writes the record of the tunnel's own hostname. Re-pointing the same tunnel updates its record in place rather
+// than colliding on the name; one deleted at the provider since is made again, and one a stopped attempt made is reused.
+func (s *Service) pointAtTunnel(ctx context.Context, dnsp DNSProvider, t *Tunnel, zoneID string, in RecordInput) (*Record, error) {
+	if t.RecordID != "" && t.ZoneID == zoneID {
+		rec, err := dnsp.UpdateRecord(ctx, zoneID, t.RecordID, in)
+		if err = s.classify(err); !errors.Is(err, apperrs.ErrNotFound) {
+			return rec, err
+		}
+	}
+	return s.createOrReuseRecord(ctx, dnsp, zoneID, t.Hostname, in)
 }
 
 // RotateTunnelCredentials issues a fresh encrypted token; cloudflared stays up until the agent redeploys.
