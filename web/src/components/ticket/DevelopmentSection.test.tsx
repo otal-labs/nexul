@@ -117,6 +117,16 @@ describe("DevelopmentSection", () => {
     expect(screen.getByRole("link", { name: "#43 Fix auth, merged" })).toBeInTheDocument();
   });
 
+  it("offers no new link on a ticket merged into another, and still unlinks what it has", async () => {
+    const viewer = asViewer(memberWho(["tickets:write"], false), (url: string) =>
+      url.endsWith("/links") ? links : { blocked_by: [], blocks: [], children: [], merged_into: { id: "t-2", key: "ACME", number: 2, title: "Login fails" } });
+    vi.mocked(api.get).mockImplementation(viewer);
+    renderSection();
+
+    expect(await screen.findByRole("button", { name: "Unlink pull request #42" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Link development item" })).not.toBeInTheDocument());
+  });
+
   it("offers no unlink to someone who cannot write tickets", async () => {
     perms.canWrite = false;
     serve(links);
