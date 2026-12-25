@@ -51,6 +51,7 @@ It also stops by itself when the person who switched it on may no longer change 
 - **A key you leave out keeps what Nexul has.** `dockerfile` and, for a run stack, `ports` can be set too.
 - **`env` holds names only.** Set the values in the app. A file with a value or a secret in it is refused, with the line.
 - **A file with a mistake changes nothing.** The card names the line.
+- **Copy as a file leaves out what a file can't hold**, such as a wildcard hostname or a compose file outside the repository, and names it in a comment at the top. It stays as it is in Nexul.
 - **Some things stay in the app:** mounts, commands, Docker networks, branch deploy rules, how a repository [without a Dockerfile](/docs/guide/creating-stacks/#without-a-dockerfile) is built, moving a hostname to another service, creating a run stack, and stacks made from a template.
 
 Agents use the `stack_sync` MCP tool: it returns the plan, `apply` with the plan's digest applies it, and `export` returns the file.

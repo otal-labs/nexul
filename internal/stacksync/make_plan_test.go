@@ -2,6 +2,7 @@ package stacksync
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -111,4 +112,31 @@ func TestExport_IsTheFileThatChangesNothing(t *testing.T) {
 	w.fail["List"] = errStore
 	_, err = s.Export(alice(t), "pr-1")
 	require.ErrorIs(t, err, errStore)
+}
+
+// TestExport_LeavesOutWhatAFileCannotSay: one value the reader refuses would refuse the whole file Nexul just wrote.
+func TestExport_LeavesOutWhatAFileCannotSay(t *testing.T) {
+	t.Parallel()
+	for name, set := range map[string]func(*Stack){
+		"variables with dots and hyphens": func(st *Stack) { st.Env = []string{"discovery.type", "my-flag"} },
+		"a variable with a space":         func(st *Stack) { st.Env = []string{"DB_NAME", "TWO WORDS"} },
+		"a wildcard hostname": func(st *Stack) {
+			st.Routes = []Route{{Hostname: "*.example.com", Service: "app", Port: 80}, {Hostname: "web.example.com", Service: "app", Port: 80}}
+		},
+		"a branch with other signs": func(st *Stack) { st.Repository, st.Branch = "acme/shop", "release@2 é" },
+		"paths outside a checkout":  func(st *Stack) { st.Compose, st.Dockerfile = "/srv/web/compose.yml", "../Dockerfile" },
+		"a port range by name":      func(st *Stack) { st.Ports = []string{"${PORT}:80"} },
+		"a long name in Japanese":   func(st *Stack) { st.Name = strings.Repeat("店", 100) },
+		"a name of two lines":       func(st *Stack) { st.Name = "web\nshop" },
+	} {
+		s, w := newWorld("")
+		w.stacks[0].Services = []string{"app"}
+		set(&w.stacks[0])
+		text, err := s.Export(alice(t), "pr-1")
+		require.NoError(t, err, name)
+		w.file = text
+		p, err := s.Plan(alice(t), "pr-1")
+		require.NoError(t, err, name+"\n"+text)
+		assert.Empty(t, p.Changes, name)
+	}
 }
