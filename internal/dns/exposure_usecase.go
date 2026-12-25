@@ -51,6 +51,13 @@ func (s *Service) CreateExposure(ctx context.Context, in CreateExposureInput) (*
 	if err != nil || saved != nil {
 		return saved, err
 	}
+	own, err := s.instanceHost(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if hostname == own {
+		return nil, fmt.Errorf("%w: %s is this instance's own address, and nobody could open Nexul any more if it led to %s; pick another hostname", apperrs.ErrConflict, hostname, target.Name)
+	}
 	// From here on a caller who leaves would leave a public route at the provider that no exposure lists.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), exposeWait)
 	defer cancel()
