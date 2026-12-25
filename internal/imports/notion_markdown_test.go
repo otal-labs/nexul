@@ -2,6 +2,7 @@ package imports
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -99,6 +100,50 @@ func TestNotionWriter_NestsListChildrenAndFlattensOthers(t *testing.T) {
 	toggle := blocksOf(t, `[{"type":"toggle","has_children":true,"toggle":{`+rt+`}}]`)
 	toggle[0].Children = blocksOf(t, `[{"type":"paragraph","paragraph":{"rich_text":[{"type":"text","plain_text":"Inside","annotations":{}}]}}]`)
 	assert.Equal(t, "Hello\n\nInside", testWriter().blocks(toggle))
+}
+
+// Blocks under a to-do were indented past its text, which made a nested checklist more words of its line.
+func TestNotionWriter_ABlockUnderAListItemReadsBackAsItsOwn(t *testing.T) {
+	block := func(kind, text string, children ...notionBlock) notionBlock {
+		b := notionBlock{Type: kind, Children: children}
+		if text != "" {
+			b.Content.RichText = []notionRichText{{Type: "text", PlainText: text}}
+		}
+		return b
+	}
+	tests := []struct {
+		name  string
+		block notionBlock
+		want  string
+	}{
+		{"a to-do under a to-do", block("to_do", "Ship", block("to_do", "Test"), block("to_do", "Tag")), "taskList(taskItem(paragraph(Ship) taskList(taskItem(paragraph(Test)) taskItem(paragraph(Tag)))))"},
+		{"a paragraph under a to-do", block("to_do", "Ship", block("paragraph", "On Friday")), "taskList(taskItem(paragraph(Ship) paragraph(On Friday)))"},
+		{"a paragraph under a number", block("numbered_list_item", "One", block("paragraph", "More")), "orderedList(listItem(paragraph(One) paragraph(More)))"},
+		{"an empty bullet under a bullet", block("bulleted_list_item", "One", block("bulleted_list_item", "")), "bulletList(listItem(paragraph(One) bulletList(listItem(paragraph()))))"},
+		{"a paragraph under an empty bullet", block("bulleted_list_item", "", block("paragraph", "More")), "bulletList(listItem(paragraph(More)))"},
+		{"text that reads like a block", block("bulleted_list_item", "# one\n- two"), "bulletList(listItem(paragraph(# one hardBreak() - two)))"},
+		{"a paragraph whose second line reads like a list", block("paragraph", "one\n- two\n3. three"), "paragraph(one hardBreak() - two hardBreak() 3. three)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc, err := richtext.MarkdownToDoc(testWriter().blocks([]notionBlock{tt.block}))
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, outline(doc.Content))
+		})
+	}
+}
+
+// outline is nodes as type(children) with their text, for reading a nesting at a glance.
+func outline(nodes []richtext.Node) string {
+	parts := make([]string, 0, len(nodes))
+	for _, n := range nodes {
+		if n.Type == "text" {
+			parts = append(parts, n.Text)
+			continue
+		}
+		parts = append(parts, n.Type+"("+outline(n.Content)+")")
+	}
+	return strings.Join(parts, " ")
 }
 
 func TestNotionWriter_KeepsLineBreaksInsideTheirBlock(t *testing.T) {

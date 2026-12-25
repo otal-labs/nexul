@@ -257,7 +257,7 @@ func (w *notionWriter) textBlock(blk notionBlock) (string, listKind, bool) {
 		if c.Icon != nil && c.Icon.Emoji != "" {
 			text = c.Icon.Emoji + " " + text
 		}
-		return quoted(joinBlocks(text, w.blocks(blk.Children))), listNone, true
+		return quoted(joinBlocks(lineStart(text), w.blocks(blk.Children))), listNone, true
 	}
 	return "", listNone, false
 }
@@ -689,12 +689,17 @@ func escapeMarkdown(s string) string { return markdownEscaper.Replace(s) }
 // orderedStart is text that would read as an ordered list item, such as "1. ".
 var orderedStart = regexp.MustCompile(`^(\d+)([.)])(\s|$)`)
 
-// lineStart escapes a leading character that would make plain text a heading or a list.
+// lineStart escapes a character that would make plain text a heading or a list at the start of any of its lines.
 func lineStart(s string) string {
-	if s != "" && strings.ContainsRune("#-+=", rune(s[0])) {
-		return `\` + s
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		if l != "" && strings.ContainsRune("#-+=", rune(l[0])) {
+			lines[i] = `\` + l
+			continue
+		}
+		lines[i] = orderedStart.ReplaceAllString(l, `$1\$2$3`)
 	}
-	return orderedStart.ReplaceAllString(s, `$1\$2$3`)
+	return strings.Join(lines, "\n")
 }
 
 // cellText keeps a table cell on one line.
@@ -702,10 +707,11 @@ func cellText(s string) string {
 	return strings.TrimSpace(strings.NewReplacer("\\\n", " ", "\n", " ").Replace(s))
 }
 
-// listItem writes one item, its own later lines and its nested blocks indented under its marker.
+// listItem writes one item, its own later lines and its nested blocks at the column its text starts in; the box of a
+// to-do is part of that text, so blocks indented past it would be more of its line.
 func listItem(marker, text, children string) string {
-	pad := strings.Repeat(" ", len(marker))
-	first, rest, _ := strings.Cut(text, "\n")
+	pad := strings.Repeat(" ", strings.Index(marker, " ")+1)
+	first, rest, _ := strings.Cut(lineStart(text), "\n")
 	item := marker + first
 	if rest != "" {
 		item += "\n" + indent(rest, pad)
@@ -713,8 +719,15 @@ func listItem(marker, text, children string) string {
 	if children == "" {
 		return item
 	}
+	// Any block but a list would join the text right above it; under a bare marker a blank line would end the item.
+	if text != "" && !opensList.MatchString(children) {
+		item += "\n"
+	}
 	return item + "\n" + indent(children, pad)
 }
+
+// opensList is a first line that is a list item with text.
+var opensList = regexp.MustCompile(`^(?:-|1\.) \S`)
 
 func indent(s, pad string) string {
 	lines := strings.Split(s, "\n")
