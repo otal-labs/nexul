@@ -112,6 +112,20 @@ describe("BookingPage", () => {
     expect(screen.getByRole("link", { name: "Join link" })).toHaveAttribute("href", "https://meet.example.com/alice");
   });
 
+  it("gives a visitor no mail goes to the link to copy, which a reload loses", async () => {
+    mocks.get.mockResolvedValue({ data: { ...page, email_invites: false } });
+    mocks.post.mockResolvedValue({ data: { id: "b-1", token: "tok", starts_at: page.slots[0], ends_at: "2026-11-02T09:30:00Z" } });
+    renderAt("/book/alice");
+    const user = userEvent.setup();
+    await user.click(within(await screen.findByRole("group", { name: "Times" })).getAllByRole("button")[0]!);
+    await user.type(screen.getByLabelText("Name"), "Bob Jones");
+    await user.type(screen.getByLabelText("Email"), "bob@example.com");
+    await user.click(await screen.findByRole("button", { name: "Book call" }));
+
+    await user.click(await screen.findByRole("button", { name: "Copy link" }));
+    expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/book/alice/manage/b-1#tok`);
+  });
+
   it("waits for the bot check when the page has one and sends its token", async () => {
     let pass: (token: string) => void = () => undefined;
     const turnstile = {
