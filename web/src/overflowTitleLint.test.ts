@@ -1,12 +1,17 @@
 // @vitest-environment node
 import { ESLint } from "eslint";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 // Vitest runs from web/, so ESLint finds eslint.config.js there and lints the probe as a file under src/.
 const lint = async (code: string) => {
   const [result] = await new ESLint().lintText(code, { filePath: "src/components/Probe.tsx" });
   return result!.messages.filter((m) => m.message.includes("OverflowCount")).map((m) => m.line);
 };
+
+// ESLint's first run loads its config and plugins, which under a loaded run pushed the first case past 5s; paying it here keeps each case's budget for its own lint.
+beforeAll(async () => {
+  await lint("");
+}, 60_000);
 
 describe("the title-list lint rule", () => {
   it("fails a DOM element whose title joins a list, and passes a component's title prop", async () => {

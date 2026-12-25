@@ -1,11 +1,16 @@
 // @vitest-environment node
 import { ESLint } from "eslint";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 const lint = async (code: string) => {
   const [result] = await new ESLint().lintText(code, { filePath: "src/components/Probe.tsx" });
   return result!.messages.filter((m) => m.ruleId === "touch/small-button-hit-area").map((m) => m.line);
 };
+
+// ESLint's first run loads its config and plugins, which under a loaded run pushed the first case past 5s; paying it here keeps each case's budget for its own lint.
+beforeAll(async () => {
+  await lint("");
+}, 60_000);
 
 describe("the small-button hit-area lint rule", () => {
   it("fails a hand-built button or role=button drawn under 44px without a touch area", async () => {

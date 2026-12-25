@@ -68,44 +68,47 @@ func TestHandleMachineStats_StoresEachServiceOfTheMachinesStacksAndTheReadMarksI
 	seedStatsStack(t, store, "stack-shop", "shop", "box", "web", "db")
 	seedStatsStack(t, store, "stack-blog", "blog", "box", "web")
 	seedStatsStack(t, store, "stack-edge", "edge", "edge", "web")
-	now := time.Now().UTC()
-	for _, d := range []struct {
-		id  string
-		age time.Duration
-	}{{"dep-old", 3 * time.Hour}, {"dep-new", 10 * time.Minute}} {
-		require.NoError(t, store.Deploys.Create(t.Context(), &deploy.Deploy{
-			ID: d.id, StackID: "stack-shop", Service: "shop", Status: deploy.StatusHealthy, Strategy: deploy.StrategyCompose,
-			Ref: "main", CreatedAt: now.Add(-d.age), UpdatedAt: now.Add(-d.age),
-		}))
-	}
+	// The bubble's clock stands still, so the sample is read back in the minute it was stored in.
+	synctest.Test(t, func(t *testing.T) {
+		now := time.Now().UTC()
+		for _, d := range []struct {
+			id  string
+			age time.Duration
+		}{{"dep-old", 3 * time.Hour}, {"dep-new", 10 * time.Minute}} {
+			require.NoError(t, store.Deploys.Create(context.Background(), &deploy.Deploy{
+				ID: d.id, StackID: "stack-shop", Service: "shop", Status: deploy.StatusHealthy, Strategy: deploy.StrategyCompose,
+				Ref: "main", CreatedAt: now.Add(-d.age), UpdatedAt: now.Add(-d.age),
+			}))
+		}
 
-	require.NoError(t, svc.HandleMachineStats(t.Context(), machineSample(t, "box",
-		stat("shop-web-1", 500, 100), stat("shop-web-2", 250, 50), stat("shop-db-1", 10, 400),
-		stat("blog-web-1", 1, 1), stat("edge-web-1", 7, 7), stat("acme-postgres", 999, 999))))
+		require.NoError(t, svc.HandleMachineStats(context.Background(), machineSample(t, "box",
+			stat("shop-web-1", 500, 100), stat("shop-web-2", 250, 50), stat("shop-db-1", 10, 400),
+			stat("blog-web-1", 1, 1), stat("edge-web-1", 7, 7), stat("acme-postgres", 999, 999))))
 
-	require.Len(t, bus.topics, 1, "one frame for the machine's minute, none per stack or container")
-	assert.Contains(t, bus.topics[0], `"stack_ids":["stack-blog","stack-shop"]`)
-	got, err := svc.StackStatsOf(t.Context(), &deploy.Stack{ID: "stack-shop"}, 1)
-	require.NoError(t, err)
-	assert.Equal(t, 60, got.StepSeconds)
-	require.Len(t, got.Services, 2)
-	db, web := got.Services[0], got.Services[1]
-	assert.Equal(t, "web", web.Service)
-	assert.EqualValues(t, 750, *web.CPUMillicores[len(web.CPUMillicores)-1], "replicas add up")
-	assert.EqualValues(t, 150, *web.MemoryUsed[len(web.MemoryUsed)-1])
-	assert.EqualValues(t, 2000, web.MemoryLimit)
-	assert.EqualValues(t, 400, *db.MemoryUsed[len(db.MemoryUsed)-1])
-	assert.Nil(t, db.MemoryUsed[0], "a minute nobody sampled is a gap, not zero")
-	require.Len(t, got.Deploys, 1, "only the deploys inside the range are marked")
-	assert.Equal(t, "dep-new", got.Deploys[0].ID)
-	edge, err := svc.StackStatsOf(t.Context(), &deploy.Stack{ID: "stack-edge"}, 1)
-	require.NoError(t, err)
-	assert.Empty(t, edge.Services, "a stack on another machine takes nothing from this one's containers")
+		require.Len(t, bus.topics, 1, "one frame for the machine's minute, none per stack or container")
+		assert.Contains(t, bus.topics[0], `"stack_ids":["stack-blog","stack-shop"]`)
+		got, err := svc.StackStatsOf(context.Background(), &deploy.Stack{ID: "stack-shop"}, 1)
+		require.NoError(t, err)
+		assert.Equal(t, 60, got.StepSeconds)
+		require.Len(t, got.Services, 2)
+		db, web := got.Services[0], got.Services[1]
+		assert.Equal(t, "web", web.Service)
+		assert.EqualValues(t, 750, *web.CPUMillicores[len(web.CPUMillicores)-1], "replicas add up")
+		assert.EqualValues(t, 150, *web.MemoryUsed[len(web.MemoryUsed)-1])
+		assert.EqualValues(t, 2000, web.MemoryLimit)
+		assert.EqualValues(t, 400, *db.MemoryUsed[len(db.MemoryUsed)-1])
+		assert.Nil(t, db.MemoryUsed[0], "a minute nobody sampled is a gap, not zero")
+		require.Len(t, got.Deploys, 1, "only the deploys inside the range are marked")
+		assert.Equal(t, "dep-new", got.Deploys[0].ID)
+		edge, err := svc.StackStatsOf(context.Background(), &deploy.Stack{ID: "stack-edge"}, 1)
+		require.NoError(t, err)
+		assert.Empty(t, edge.Services, "a stack on another machine takes nothing from this one's containers")
 
-	week, err := svc.StackStatsOf(t.Context(), &deploy.Stack{ID: "stack-shop"}, 168)
-	require.NoError(t, err)
-	assert.Equal(t, 30*60, week.StepSeconds, "a week reads 15-minute slots, folded to at most 360 points")
-	assert.Len(t, week.Services[0].CPUMillicores, 336)
+		week, err := svc.StackStatsOf(context.Background(), &deploy.Stack{ID: "stack-shop"}, 168)
+		require.NoError(t, err)
+		assert.Equal(t, 30*60, week.StepSeconds, "a week reads 15-minute slots, folded to at most 360 points")
+		assert.Len(t, week.Services[0].CPUMillicores, 336)
+	})
 }
 
 func TestHandleMachineStats_ABadPayloadIsFatalAndAnOldRunnersSampleStoresNothing(t *testing.T) {
@@ -138,19 +141,22 @@ func TestHandleMachineStats_ServicesWithNoLimitShareTheHostsMemoryAsTheirCeiling
 	_, err = db.Exec(`INSERT INTO machine_metrics (machine_id, minute, disk_used, disk_total, memory_used, memory_total) VALUES ('m-box', 60, 1, 2, 1, ?)`, host)
 	require.NoError(t, err)
 
-	require.NoError(t, svc.HandleMachineStats(t.Context(), hostSample(t, "box", host,
-		limited("shop-web-1", 100, 20<<30, host), limited("shop-web-2", 100, 20<<30, host), limited("shop-db-1", 10, 4<<30, host),
-		limited("shop-db-2", 10, 1<<60, 1<<62))))
+	// The bubble's clock stands still, so the sample is read back in the minute it was stored in.
+	synctest.Test(t, func(t *testing.T) {
+		require.NoError(t, svc.HandleMachineStats(context.Background(), hostSample(t, "box", host,
+			limited("shop-web-1", 100, 20<<30, host), limited("shop-web-2", 100, 20<<30, host), limited("shop-db-1", 10, 4<<30, host),
+			limited("shop-db-2", 10, 1<<60, 1<<62))))
 
-	got, err := svc.StackStatsOf(t.Context(), &deploy.Stack{ID: "stack-shop", Machine: "box"}, 1)
-	require.NoError(t, err)
-	require.Len(t, got.Services, 2)
-	db1, web := got.Services[0], got.Services[1]
-	assert.EqualValues(t, host, web.MemoryLimit, "two replicas with no limit share one host, not two")
-	assert.EqualValues(t, host, *web.MemoryUsed[len(web.MemoryUsed)-1], "and what they use stops at it")
-	assert.EqualValues(t, host, db1.MemoryLimit)
-	assert.EqualValues(t, 4<<30, *db1.MemoryUsed[len(db1.MemoryUsed)-1], "a replica past the protocol's bounds adds nothing")
-	assert.EqualValues(t, host, got.HostMemory, "the read names the host, the ceiling every service shares")
+		got, err := svc.StackStatsOf(context.Background(), &deploy.Stack{ID: "stack-shop", Machine: "box"}, 1)
+		require.NoError(t, err)
+		require.Len(t, got.Services, 2)
+		db1, web := got.Services[0], got.Services[1]
+		assert.EqualValues(t, host, web.MemoryLimit, "two replicas with no limit share one host, not two")
+		assert.EqualValues(t, host, *web.MemoryUsed[len(web.MemoryUsed)-1], "and what they use stops at it")
+		assert.EqualValues(t, host, db1.MemoryLimit)
+		assert.EqualValues(t, 4<<30, *db1.MemoryUsed[len(db1.MemoryUsed)-1], "a replica past the protocol's bounds adds nothing")
+		assert.EqualValues(t, host, got.HostMemory, "the read names the host, the ceiling every service shares")
+	})
 }
 
 // TestServiceStats_AServiceKeepsTwoHoursOfMinutesAndAWeekOfSlots samples one service every 10 minutes for 8 days:

@@ -75,3 +75,13 @@ test('follows the Link header past the first page of releases', async () => {
 		globalThis.fetch = original;
 	}
 });
+
+test('names the request limit when GitHub refuses because it is used up', async () => {
+	const original = globalThis.fetch;
+	globalThis.fetch = (async () => new Response('', { status: 403, headers: { 'x-ratelimit-remaining': '0' } })) as unknown as typeof fetch;
+	try {
+		await expect(fetchReleases('otal-labs/nexul')).rejects.toThrow('request limit is used up');
+	} finally {
+		globalThis.fetch = original;
+	}
+});
