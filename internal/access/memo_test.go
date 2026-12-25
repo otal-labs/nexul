@@ -274,9 +274,12 @@ func TestPlaysWith_DecidesEachPlayFromOneRead(t *testing.T) {
 	assert.Equal(t, map[string]bool{"pl-a": false, "pl-b": false, "pl-c": false}, s.PlaysWith(t.Context(), "stranger", "ws", permissions.PlaysRead, plays))
 	assert.Empty(t, s.PlaysWith(t.Context(), "", "ws", permissions.PlaysRead, plays))
 
+	roles := newFakeRoles()
+	roles.set("ws", "team", RolesHeld(HeldRole{ID: "role-team", Permissions: see}))
+	s.SetRoles(roles)
 	repo.getErr = errors.New("database is locked")
 	assert.Equal(t, map[string]bool{"pl-a": false, "pl-b": false, "pl-c": false}, s.PlaysWith(t.Context(), "team", "ws", permissions.PlaysRead, plays),
-		"a failed rule read counts as no rule")
+		"rules that could not be read may hold a Deny, such as pl-b's, so a role alone shows nothing")
 }
 
 // countedRoles counts the membership reads that reach the store.

@@ -572,7 +572,11 @@ func (g memoryAttachmentsAccessGate) Can(ctx context.Context, _, memoryID string
 	if err != nil {
 		return false, err
 	}
-	return g.access.RequireProject(ctx, m.ProjectID, action) == nil, nil
+	err = g.access.RequireProject(ctx, m.ProjectID, action)
+	if permissions.Refused(err) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // githubManifestConverter adapts the generated credentials without returning them through an HTTP response.

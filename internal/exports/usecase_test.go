@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"strconv"
@@ -34,9 +35,16 @@ const project = storagetest.GeneralProjectID
 type gate struct {
 	deny  map[permissions.Action]bool
 	reach permissions.DocReach
+	// unread is the action whose check fails to read, as a busy database would.
+	unread permissions.Action
 }
 
+var errDisk = errors.New("read access: disk I/O error")
+
 func (g gate) Require(_ context.Context, _ string, action permissions.Action) error {
+	if g.unread == action {
+		return errDisk
+	}
 	if g.deny[action] {
 		return apperrs.ErrForbidden
 	}
@@ -227,6 +235,20 @@ func TestExport_HoldsWhatItsCreatorMayReadAndNothingElse(t *testing.T) {
 	var m map[string]any
 	require.NoError(t, json.Unmarshal(entries["manifest.json"], &m))
 	assert.Equal(t, exports.Format, m["format"])
+}
+
+func TestExport_WhenTheFilesCheckCannotBeRead_NeverCompletesWithoutThem(t *testing.T) {
+	store, db := open(t)
+	seed(t, db)
+	unread := reader
+	unread.unread = "attachments:read"
+	svc := newService(t, store, unread)
+	started, err := svc.Start(as(t.Context(), "u-alice"), project)
+	require.NoError(t, err)
+	svc.Pass(t.Context())
+	e, err := svc.Get(as(t.Context(), "u-alice"), started.ID)
+	require.NoError(t, err)
+	assert.NotEqual(t, exports.StateCompleted, e.State)
 }
 
 func TestDownload_IsItsCreatorsAloneUntilItExpires(t *testing.T) {

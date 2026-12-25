@@ -213,8 +213,8 @@ func (r *Runner) casePlay(ctx context.Context, playID string, action permissions
 	if err != nil {
 		return nil, err
 	}
-	if !r.perm.HasPermission(ctx, actorID(ctx), play.WorkspaceID, action, resourceTypePlay, play.ID) {
-		return nil, fmt.Errorf("%w: %s required on play %q", apperrs.ErrForbidden, action, play.Label)
+	if err := allowed(ctx, r.perm, actorID(ctx), play.WorkspaceID, action, resourceTypePlay, play.ID, fmt.Errorf("%w: %s required on play %q", apperrs.ErrForbidden, action, play.Label)); err != nil {
+		return nil, err
 	}
 	return play, nil
 }

@@ -74,12 +74,16 @@ func (s *Service) writeZip(ctx context.Context, e *Export, part string) (Counts,
 	if err := s.roomToWrite(); err != nil {
 		return Counts{}, 0, err
 	}
+	files := s.gate.RequireProject(ctx, p.ID, attachmentsRead)
+	if files != nil && !permissions.Refused(files) {
+		return Counts{}, 0, files
+	}
 	f, err := os.OpenFile(part, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		return Counts{}, 0, fmt.Errorf("create export file: %w", err)
 	}
 	defer func() { _ = f.Close() }() //nolint:errcheck // the Sync below already reports whether the bytes reached the disk
-	a := &archive{s: s, zip: zip.NewWriter(f), lines: map[string]*os.File{}, files: s.gate.RequireProject(ctx, p.ID, attachmentsRead) == nil}
+	a := &archive{s: s, zip: zip.NewWriter(f), lines: map[string]*os.File{}, files: files == nil}
 	defer a.dropLines()
 	for _, name := range streams {
 		tmp, err := os.CreateTemp(s.dir, e.ID+".*.part")

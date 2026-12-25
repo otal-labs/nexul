@@ -329,6 +329,9 @@ func (q *QueueRig) Exclude(userID, playID string) { q.perm.deny(userID, playID) 
 // Hide is a play rule denying userID See on playID.
 func (q *QueueRig) Hide(userID, playID string) { q.perm.hide(userID, playID) }
 
+// Unread makes every permission check fail to read with err, or answer again.
+func (q *QueueRig) Unread(err error) { q.perm.unread = err }
+
 // Offline makes every computer refuse as offline, or answer again.
 func (q *QueueRig) Offline(offline bool) {
 	reason := ""

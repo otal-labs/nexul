@@ -660,10 +660,26 @@ func (s *Service) seen(ctx context.Context, workspaceID, id string) (*Play, erro
 	if err != nil {
 		return nil, err
 	}
-	if !s.sees(ctx, p) {
-		return nil, fmt.Errorf("get play %s: %w", p.ID, apperrs.ErrNotFound)
+	err = permissions.Told(ctx, func(ctx context.Context) error {
+		if !s.sees(ctx, p) {
+			return fmt.Errorf("get play %s: %w", p.ID, apperrs.ErrNotFound)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return p, nil
+}
+
+// allowed is refused when userID doesn't hold action there, and the read behind the check when it failed.
+func allowed(ctx context.Context, perm PermissionGate, userID, workspaceID string, action permissions.Action, resourceType, resourceID string, refused error) error {
+	return permissions.Told(ctx, func(ctx context.Context) error {
+		if !perm.HasPermission(ctx, userID, workspaceID, action, resourceType, resourceID) {
+			return refused
+		}
+		return nil
+	})
 }
 
 // sees is whether the caller holds plays:read on p, its rules included.
@@ -673,8 +689,8 @@ func (s *Service) sees(ctx context.Context, p *Play) bool {
 
 // requireOn refuses a caller who can see p but doesn't hold action on it.
 func (s *Service) requireOn(ctx context.Context, p *Play, action permissions.Action) error {
-	if !s.perm.HasPermission(ctx, actorID(ctx), p.WorkspaceID, action, resourceTypePlay, p.ID) {
-		return fmt.Errorf("%w: %s required on play %q", apperrs.ErrForbidden, action, p.Label)
+	if err := allowed(ctx, s.perm, actorID(ctx), p.WorkspaceID, action, resourceTypePlay, p.ID, fmt.Errorf("%w: %s required on play %q", apperrs.ErrForbidden, action, p.Label)); err != nil {
+		return err
 	}
 	return nil
 }
@@ -691,8 +707,8 @@ func (s *Service) unseenExclusions(ctx context.Context, p *Play) []string {
 }
 
 func (s *Service) require(ctx context.Context, workspaceID string, action permissions.Action) error {
-	if !s.perm.HasPermission(ctx, actorID(ctx), workspaceID, action, "", "") {
-		return fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action)
+	if err := allowed(ctx, s.perm, actorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action)); err != nil {
+		return err
 	}
 	return nil
 }

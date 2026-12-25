@@ -136,8 +136,8 @@ func (s *Service) UpdateField(ctx context.Context, id string, p FieldPatch) (*Fi
 	if err != nil {
 		return nil, err
 	}
-	if err := s.require(ctx, f.ProjectID, permissions.TicketsRead); err != nil {
-		return nil, fmt.Errorf("field %s: %w", id, apperrs.ErrNotFound)
+	if err := s.requireSeen(ctx, f.ProjectID); err != nil {
+		return nil, fmt.Errorf("field %s: %w", id, err)
 	}
 	if err := s.require(ctx, f.ProjectID, permissions.ProjectsWrite); err != nil {
 		return nil, err

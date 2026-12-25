@@ -205,6 +205,15 @@ func (s *Service) require(ctx context.Context, projectID string, action permissi
 	return s.gate.RequireProject(ctx, projectID, action)
 }
 
+// requireSeen answers someone who does not read projectID's tickets as if what they named in it did not exist.
+func (s *Service) requireSeen(ctx context.Context, projectID string) error {
+	err := s.require(ctx, projectID, permissions.TicketsRead)
+	if permissions.Refused(err) {
+		return apperrs.ErrNotFound
+	}
+	return err
+}
+
 // load fetches a ticket the caller may act on with action.
 func (s *Service) load(ctx context.Context, id string, action permissions.Action) (*Ticket, error) {
 	if strings.TrimSpace(id) == "" {

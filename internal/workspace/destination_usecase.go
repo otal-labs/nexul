@@ -109,9 +109,12 @@ func (s *NotificationService) onDestinationChanged(ctx context.Context, e Destin
 	if err != nil {
 		return fmt.Errorf("list members for workspace %s: %w", d.WorkspaceID, err)
 	}
-	userIDs = slices.DeleteFunc(userIDs, func(id string) bool {
-		return !s.access.HasPermission(ctx, id, d.WorkspaceID, permissions.DestinationsRead)
+	userIDs, err = reached(ctx, userIDs, func(ctx context.Context, id string) bool {
+		return s.access.HasPermission(ctx, id, d.WorkspaceID, permissions.DestinationsRead)
 	})
+	if err != nil {
+		return err
+	}
 	n := notice{subjectType: SubjectDestination, subjectID: d.ID, workspaceID: d.WorkspaceID,
 		subjectTitle: d.Name + " was switched off, since the account that set it up was disabled or removed"}
 	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindDestinationOff, userIDs)
@@ -397,10 +400,11 @@ func (s *NotificationService) checkDestinationProject(ctx context.Context, works
 	if err != nil {
 		return "", err
 	}
-	if err := s.dest.gate.RequireProject(ctx, projectID, permissions.Member); err != nil {
+	err = s.dest.gate.RequireProject(ctx, projectID, permissions.Member)
+	if permissions.Refused(err) {
 		return "", refused
 	}
-	return projectID, nil
+	return projectID, err
 }
 
 func destinationChanged(d *Destination, removed bool) eventbus.OutboxEvent {

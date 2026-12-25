@@ -348,10 +348,15 @@ type fakeAccessChecker struct {
 	denyStack      map[string]bool // "user:stack"
 	denyAction     map[string]bool // "user:action"
 	inProjectCalls int
+	unread         error // why no check can be read, noted as access notes it
 }
 
-func (f *fakeAccessChecker) CanInProject(_ context.Context, userID, projectID string, action permissions.Action) bool {
+func (f *fakeAccessChecker) CanInProject(ctx context.Context, userID, projectID string, action permissions.Action) bool {
 	f.inProjectCalls++
+	if f.unread != nil {
+		permissions.NoteUnread(ctx, f.unread)
+		return false
+	}
 	return !f.denyUserIDs[userID] && !f.denyInProject[userID+":"+projectID] && !f.denyAction[userID+":"+string(action)]
 }
 
@@ -572,6 +577,21 @@ func TestHandleMemoryProposed(t *testing.T) {
 	assert.Equal(t, []any{KindMemoryProposed, SubjectMemoryProposals, "p-1"}, []any{n.Kind, n.SubjectType, n.SubjectID})
 	assert.Equal(t, "Memory proposed by an agent run: Migrate first", n.SubjectTitle)
 	assert.Empty(t, repo.notifsFor("u2"), "a reader cannot decide it")
+}
+
+// The event is done with once its handler answers without an error, so a fault answered as nobody loses the notice for good.
+func TestHandleMemoryUpdated_WhenAccessCannotBeRead_FailsUntilItCan(t *testing.T) {
+	repo, access := newFakeNotifRepo(), &fakeAccessChecker{unread: errors.New("disk I/O error")}
+	members := &fakeMemberStore{byWorkspace: map[string][]string{"ws-1": {"u1", "u2"}}}
+	s := newTestNotifServiceWith(repo, newFakeNotifUsers(notifUser("u1", "bob"), notifUser("u2", "alice")), members, access)
+	ev := notifEvFor(t, "memory.updated", map[string]any{
+		"memory": map[string]any{"id": "m-1", "workspace_id": "ws-1", "project_id": "p-1", "title": "Deploy quirks", "version": 3}, "author_id": "u1",
+	})
+	require.ErrorContains(t, HandleMemoryUpdated(t.Context(), s, ev), "disk I/O error")
+	assert.Empty(t, repo.notifsFor("u2"))
+	access.unread = nil
+	require.NoError(t, HandleMemoryUpdated(t.Context(), s, ev))
+	assert.Len(t, repo.notifsFor("u2"), 1)
 }
 
 func TestHandleMemoryUpdated(t *testing.T) {

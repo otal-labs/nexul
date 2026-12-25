@@ -63,8 +63,8 @@ func (r *Runner) requireRules(ctx context.Context, workspaceID string, action pe
 	if r.rules == nil {
 		return fmt.Errorf("%w: rules for agents are not available on this server", apperrs.ErrNotFound)
 	}
-	if !r.perm.HasPermission(ctx, actorID(ctx), workspaceID, action, "", "") {
-		return fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action)
+	if err := allowed(ctx, r.perm, actorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action)); err != nil {
+		return err
 	}
 	return nil
 }

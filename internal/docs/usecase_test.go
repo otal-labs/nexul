@@ -1193,3 +1193,12 @@ func TestUpdate_MarkdownEditOfASizedTable_KeepsItsSizes(t *testing.T) {
 	assert.Contains(t, updated.Body, `"attrs":{"colwidth":[180]},"content":[{"type":"paragraph","content":[{"type":"text","text":"Nuts"}]}]`)
 	assert.Contains(t, updated.Body, `"attrs":{"rowheight":64}`)
 }
+
+func TestGet_ACheckThatCannotBeRead_IsAFaultNotAMissingDoc(t *testing.T) {
+	repo := newFakeRepo()
+	require.NoError(t, repo.Create(testCtx(), &Doc{ID: "d-1", ProjectID: "p-1", Title: "Plan"}))
+	s := NewService(repo, fakeAccess{canErr: errors.New("read access: disk I/O error")}, nil)
+	_, err := s.Get(testCtx(), "d-1")
+	require.ErrorContains(t, err, "disk I/O error")
+	assert.False(t, permissions.Refused(err), "%v", err)
+}

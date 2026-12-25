@@ -99,23 +99,25 @@ func (s *Service) HasPermission(ctx context.Context, userID, workspaceID string,
 	if userID == "" {
 		return false
 	}
-	projectID := ""
-	switch resourceType {
-	case resourceTypeProject:
-		projectID = resourceID
-	case resourceTypeDoc:
-		scope := s.docScopes(ctx, []string{resourceID})[resourceID]
-		if scope.Trashed && action != permissions.DocsDelete {
-			return false
+	return permissions.Sure(ctx, func(ctx context.Context) bool {
+		projectID := ""
+		switch resourceType {
+		case resourceTypeProject:
+			projectID = resourceID
+		case resourceTypeDoc:
+			scope := s.docScopes(ctx, []string{resourceID})[resourceID]
+			if scope.Trashed && action != permissions.DocsDelete {
+				return false
+			}
+			projectID = scope.ProjectID
+		case resourceTypeFolder:
+			projectID = s.folderScope(ctx, resourceID).ProjectID
+		case resourceTypeStack:
+			projectID = s.stackScope(ctx, resourceID).ProjectID
 		}
-		projectID = scope.ProjectID
-	case resourceTypeFolder:
-		projectID = s.folderScope(ctx, resourceID).ProjectID
-	case resourceTypeStack:
-		projectID = s.stackScope(ctx, resourceID).ProjectID
-	}
-	held, _ := s.check(ctx, userID, workspaceID, projectID, action, resourceType, resourceID)
-	return held
+		held, _ := s.check(ctx, userID, workspaceID, projectID, action, resourceType, resourceID)
+		return held
+	})
 }
 
 func (s *Service) check(ctx context.Context, userID, workspaceID, projectID string, action permissions.Action, resourceType, resourceID string) (bool, Source) {
@@ -377,15 +379,20 @@ func (s *Service) ProjectPermissions(ctx context.Context, userID, projectID stri
 	if userID == "" {
 		return []string{}, false
 	}
-	workspaceID, err := s.projectWorkspace(ctx, projectID)
-	if err != nil {
-		return []string{}, false
-	}
-	ws := s.layers(ctx, userID, workspaceID, projectID)
-	if !ws.member || ws.hidden() {
-		return []string{}, false
-	}
-	return ws.actions(false), true
+	actions = []string{}
+	opens = permissions.Sure(ctx, func(ctx context.Context) bool {
+		workspaceID, err := s.projectWorkspace(ctx, projectID)
+		if err != nil {
+			return false
+		}
+		ws := s.layers(ctx, userID, workspaceID, projectID)
+		if !ws.member || ws.hidden() {
+			return false
+		}
+		actions = ws.actions(false)
+		return true
+	})
+	return actions, opens
 }
 
 // CanInProject reports whether userID holds action inside projectID; the empty action asks whether they may open it.
@@ -393,12 +400,14 @@ func (s *Service) CanInProject(ctx context.Context, userID, projectID string, ac
 	if userID == "" {
 		return false
 	}
-	workspaceID, err := s.projectWorkspace(ctx, projectID)
-	if err != nil {
-		return false
-	}
-	held, _ := s.check(ctx, userID, workspaceID, projectID, action, "", "")
-	return held
+	return permissions.Sure(ctx, func(ctx context.Context) bool {
+		workspaceID, err := s.projectWorkspace(ctx, projectID)
+		if err != nil {
+			return false
+		}
+		held, _ := s.check(ctx, userID, workspaceID, projectID, action, "", "")
+		return held
+	})
 }
 
 // InProject answers what CanInProject does, but a read it needed that failed is an error rather than a no, for a caller
@@ -422,15 +431,17 @@ func (s *Service) InProject(ctx context.Context, userID, projectID string, actio
 // CanStack reports whether userID holds action on stackID: a branch deployment answers through its base stack's rules,
 // and a stack outside every project, which no workspace's members read, answers no (ADR 0148).
 func (s *Service) CanStack(ctx context.Context, userID, stackID string, action permissions.Action) bool {
-	scope, err := s.stackScopeOf(ctx, stackID)
-	if err != nil || scope.WorkspaceID == "" {
-		return false
-	}
-	ruleID := stackID
-	if scope.BaseID != "" {
-		ruleID = scope.BaseID
-	}
-	return s.HasPermission(ctx, userID, scope.WorkspaceID, action, resourceTypeStack, ruleID)
+	return permissions.Sure(ctx, func(ctx context.Context) bool {
+		scope, err := s.stackScopeOf(ctx, stackID)
+		if err != nil || scope.WorkspaceID == "" {
+			return false
+		}
+		ruleID := stackID
+		if scope.BaseID != "" {
+			ruleID = scope.BaseID
+		}
+		return s.HasPermission(ctx, userID, scope.WorkspaceID, action, resourceTypeStack, ruleID)
+	})
 }
 
 // applyRules lays an entity's rules over the answer from further out: the rules for the roles held, of which Allow
@@ -605,14 +616,16 @@ func (s *Service) requireOpens(ctx context.Context, actorID, resourceType, resou
 	if !slices.Contains([]string{resourceTypeProject, resourceTypeFolder, resourceTypePlay, resourceTypeStack, resourceTypeChannel}, resourceType) {
 		return nil
 	}
-	e, err := s.entityOf(ctx, resourceType, resourceID)
-	if err != nil {
-		return err
-	}
-	if opens, _ := s.answer(ctx, actorID, e, e.open, true); !opens {
-		return fmt.Errorf("%w: %s %s", apperrs.ErrNotFound, resourceType, resourceID)
-	}
-	return nil
+	return permissions.Told(ctx, func(ctx context.Context) error {
+		e, err := s.entityOf(ctx, resourceType, resourceID)
+		if err != nil {
+			return err
+		}
+		if opens, _ := s.answer(ctx, actorID, e, e.open, true); !opens {
+			return fmt.Errorf("%w: %s %s", apperrs.ErrNotFound, resourceType, resourceID)
+		}
+		return nil
+	})
 }
 
 // workspaceOf is the workspace a doc, folder, play, project, channel, or stack lives in; "" when it can't be resolved.
@@ -778,7 +791,15 @@ func (s *Service) ManagesRules(ctx context.Context, userID, resourceType, resour
 // that gates editing the play's own definition; a stack's is stacks:write, as editing it is; a project's is Manage this
 // project's access; a channel's is channels:write (ADR 0150); an instance area's the instance Owner's alone; a
 // computer's its owner's, and to anyone else it is not found; a machine's is Manage on it (ADR 0151).
-func (s *Service) canManage(ctx context.Context, actorID, resourceType, resourceID string) (bool, error) {
+func (s *Service) canManage(ctx context.Context, actorID, resourceType, resourceID string) (manages bool, err error) {
+	err = permissions.Told(ctx, func(ctx context.Context) error {
+		manages, err = s.managesOn(ctx, actorID, resourceType, resourceID)
+		return err
+	})
+	return manages && err == nil, err
+}
+
+func (s *Service) managesOn(ctx context.Context, actorID, resourceType, resourceID string) (bool, error) {
 	if resourceType == resourceTypeInstanceArea {
 		return s.IsInstanceOwner(ctx, actorID)
 	}

@@ -97,7 +97,11 @@ func (r *Runner) enqueueAutomationRun(ctx context.Context, automationID string, 
 	if outsideHeld(it.HeldTo, f.ProjectID) {
 		return it, r.recordSkip(ctx, it, outsideHeldSkip)
 	}
-	if reason := r.whyNobody(ctx, it); reason != "" {
+	reason, err := r.whyNobody(ctx, it)
+	if err != nil {
+		return nil, err
+	}
+	if reason != "" {
 		r.failedTrail(ctx, it, reason)
 		it.Status, it.Reason, it.DecidedAt = QueueDidntRun, reason, &now
 		_, err := r.queue.EnqueueRun(ctx, it, r.queueEvent(TopicQueued, it))

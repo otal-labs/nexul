@@ -405,6 +405,9 @@ func (r *Runner) ownAttempts(ctx context.Context, id string) (*Attempts, error) 
 		return nil, err
 	}
 	f, _, err := r.ticketTarget(ctx, a.TicketID)
+	if permissions.Unread(err) {
+		return nil, fmt.Errorf("get attempts %s: %w", id, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("get attempts %s: %w", id, apperrs.ErrNotFound)
 	}

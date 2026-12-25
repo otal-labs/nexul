@@ -167,10 +167,14 @@ func (s *Service) rolesAcross(ctx context.Context, userID string) ([]string, fun
 	}
 	var roleIDs []string
 	layers := make([]workspaceLayers, 0, len(workspaceIDs))
+	checked, unread := permissions.WithUnread(ctx)
 	for _, workspaceID := range workspaceIDs {
-		ws := s.layers(ctx, userID, workspaceID, "")
+		ws := s.layers(checked, userID, workspaceID, "")
 		roleIDs = append(roleIDs, ws.roles.roleIDs()...)
 		layers = append(layers, ws)
+	}
+	if err := unread(); err != nil {
+		return nil, nil, fmt.Errorf("read the roles of %s: %w", userID, err)
 	}
 	return roleIDs, func(action permissions.Action) (bool, Source) {
 		allowed, src := false, sourceOf(SourceRole, resourceTypeWorkspace, "", TargetPerson, userID, false)
@@ -374,7 +378,7 @@ func (s *Service) peopleWho(ctx context.Context, keep func(ctx context.Context, 
 	if err != nil {
 		return nil, fmt.Errorf("list users: %w", err)
 	}
-	ctx, unread := WithUnread(s.memoized(ctx))
+	ctx, unread := permissions.WithUnread(s.memoized(ctx))
 	kept := []string{}
 	for _, u := range users {
 		ok, err := keep(ctx, u.ID)

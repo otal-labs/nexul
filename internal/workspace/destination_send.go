@@ -14,6 +14,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/webhooksig"
 )
 
@@ -60,6 +61,7 @@ func (s *NotificationService) sendAlert(ctx context.Context, a alert) error {
 	if s.dest == nil || a.n.workspaceID == "" {
 		return nil
 	}
+	ctx, unread := permissions.WithUnread(ctx)
 	projectID := a.n.projectID
 	if a.n.subjectType == SubjectTicket {
 		projectID = s.ticketProject(ctx, a.n)
@@ -83,6 +85,9 @@ func (s *NotificationService) sendAlert(ctx context.Context, a alert) error {
 			row.Status, row.Error = DeliverySkipped, "its owner can no longer read this"
 		}
 		rows = append(rows, row)
+	}
+	if err := unread(); err != nil {
+		return fmt.Errorf("read which destinations hear of it: %w", err)
 	}
 	return s.dest.repo.Enqueue(ctx, rows)
 }

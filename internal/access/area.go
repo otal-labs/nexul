@@ -1,6 +1,7 @@
 package access
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -82,8 +83,9 @@ func (s *Service) decideArea(ctx context.Context, userID, area string, action pe
 	allowed, src := false, sourceOf(SourceRole, resourceTypeWorkspace, "", TargetPerson, userID, false)
 	var roleIDs []string
 	ownsAnother := false
+	checked, unread := permissions.WithUnread(ctx)
 	for _, workspaceID := range workspaceIDs {
-		ws := s.layers(ctx, userID, workspaceID, "")
+		ws := s.layers(checked, userID, workspaceID, "")
 		if ws.owner && s.ownerHolds(workspaceID, area, action) {
 			held, src := decide(ws, action, noRules)
 			return held, src, nil
@@ -102,13 +104,13 @@ func (s *Service) decideArea(ctx context.Context, userID, area string, action pe
 		src = sourceOf(SourceInstanceOwner, resourceTypeInstanceArea, area, TargetPerson, userID, false)
 	}
 	if area == "" {
-		return allowed, src, nil
+		return allowed, src, unread()
 	}
 	rules, err := remember(ctx, typeRulesKey{resourceTypeInstanceArea, userID}, func() (map[string]*Rules, error) {
 		return s.repo.RulesOfType(ctx, resourceTypeInstanceArea, userID)
 	})
-	if err != nil {
-		return false, Source{}, fmt.Errorf("instance area rules of %s: %w", userID, err)
+	if err = cmp.Or(unread(), err); err != nil {
+		return false, Source{}, fmt.Errorf("roles and instance area rules of %s: %w", userID, err)
 	}
 	r := rules[area]
 	if !own {

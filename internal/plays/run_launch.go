@@ -940,20 +940,24 @@ func (r *Runner) checkPlay(ctx context.Context, starter string, play *Play, proj
 	if err != nil {
 		return fmt.Errorf("resolve workspace for project %s: %w", projectID, err)
 	}
-	if play.WorkspaceID != workspaceID || !r.perm.HasPermission(ctx, starter, workspaceID, permissions.PlaysRead, resourceTypePlay, play.ID) {
-		return fmt.Errorf("get play %s: %w", play.ID, apperrs.ErrNotFound)
+	unseen := fmt.Errorf("get play %s: %w", play.ID, apperrs.ErrNotFound)
+	if play.WorkspaceID != workspaceID {
+		return unseen
+	}
+	if err := allowed(ctx, r.perm, starter, workspaceID, permissions.PlaysRead, resourceTypePlay, play.ID, unseen); err != nil {
+		return err
 	}
 	if !play.Enabled {
 		return fmt.Errorf("%w: play %q is disabled", apperrs.ErrInvalid, play.Label)
 	}
-	if !r.perm.HasPermission(ctx, starter, workspaceID, permissions.Member, resourceTypeProject, projectID) {
-		return fmt.Errorf("get project %s: %w", projectID, apperrs.ErrNotFound)
+	if err := allowed(ctx, r.perm, starter, workspaceID, permissions.Member, resourceTypeProject, projectID, fmt.Errorf("get project %s: %w", projectID, apperrs.ErrNotFound)); err != nil {
+		return err
 	}
 	if slices.Contains(play.ExcludedProjectIDs, projectID) {
 		return fmt.Errorf("%w: play %q is excluded from this project", apperrs.ErrInvalid, play.Label)
 	}
-	if !r.perm.HasPermission(ctx, starter, workspaceID, permissions.PlaysRun, resourceTypePlay, play.ID) {
-		return fmt.Errorf("%w: %s required on play %q", apperrs.ErrForbidden, permissions.PlaysRun, play.Label)
+	if err := allowed(ctx, r.perm, starter, workspaceID, permissions.PlaysRun, resourceTypePlay, play.ID, fmt.Errorf("%w: %s required on play %q", apperrs.ErrForbidden, permissions.PlaysRun, play.Label)); err != nil {
+		return err
 	}
 	return nil
 }

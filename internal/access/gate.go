@@ -30,18 +30,20 @@ func (s *Service) require(ctx context.Context, workspaceID, projectID string, ac
 	if !checked {
 		return defaultAutomationInside(ctx, workspaceID)
 	}
-	ws := s.layers(ctx, userID, workspaceID, projectID)
-	if ws.hidden() {
-		return apperrs.ErrNotFound
-	}
-	allowed, src := decide(ws, action, noRules)
-	if userID != "" && allowed {
-		return nil
-	}
-	if !ws.member {
-		return fmt.Errorf("%w: workspace %s", apperrs.ErrNotFound, workspaceID)
-	}
-	return s.refusal(ctx, action, src)
+	return permissions.Told(ctx, func(checked context.Context) error {
+		ws := s.layers(checked, userID, workspaceID, projectID)
+		if ws.hidden() {
+			return apperrs.ErrNotFound
+		}
+		allowed, src := decide(ws, action, noRules)
+		if userID != "" && allowed {
+			return nil
+		}
+		if !ws.member {
+			return fmt.Errorf("%w: workspace %s", apperrs.ErrNotFound, workspaceID)
+		}
+		return s.refusal(ctx, action, src)
+	})
 }
 
 // RequireProject is Require inside projectID, in the workspace it belongs to. An unknown project, or one the caller is
@@ -69,23 +71,25 @@ func (s *Service) RequireStack(ctx context.Context, projectID, stackID string, a
 	if err != nil {
 		return err
 	}
-	ws := s.layers(ctx, userID, workspaceID, projectID)
-	if !ws.member || ws.hidden() {
-		return fmt.Errorf("%w: stack %s", apperrs.ErrNotFound, stackID)
-	}
-	rules := func() []*Rules { return []*Rules{s.rules(ctx, resourceTypeStack, stackID, userID)} }
-	reads, readSource := decide(ws, permissions.StacksRead, rules)
-	if !reads && readSource.Kind == SourceRule {
-		return fmt.Errorf("%w: stack %s", apperrs.ErrNotFound, stackID)
-	}
-	held, src := decide(ws, action, rules)
-	if held {
-		return nil
-	}
-	if !reads {
-		return fmt.Errorf("%w: stack %s", apperrs.ErrNotFound, stackID)
-	}
-	return s.refusal(ctx, action, src)
+	return permissions.Told(ctx, func(checked context.Context) error {
+		ws := s.layers(checked, userID, workspaceID, projectID)
+		if !ws.member || ws.hidden() {
+			return fmt.Errorf("%w: stack %s", apperrs.ErrNotFound, stackID)
+		}
+		rules := func() []*Rules { return []*Rules{s.rules(checked, resourceTypeStack, stackID, userID)} }
+		reads, readSource := decide(ws, permissions.StacksRead, rules)
+		if !reads && readSource.Kind == SourceRule {
+			return fmt.Errorf("%w: stack %s", apperrs.ErrNotFound, stackID)
+		}
+		held, src := decide(ws, action, rules)
+		if held {
+			return nil
+		}
+		if !reads {
+			return fmt.Errorf("%w: stack %s", apperrs.ErrNotFound, stackID)
+		}
+		return s.refusal(ctx, action, src)
+	})
 }
 
 // CallerStacks is what a stack or deploy list in workspaceID, or every workspace when empty, filters the caller on ctx
@@ -215,10 +219,14 @@ func (s *Service) WorkspacesWith(ctx context.Context, action permissions.Action)
 		return nil, err
 	}
 	out := []string{}
+	noted, unread := permissions.WithUnread(ctx)
 	for _, workspaceID := range workspaceIDs {
-		if s.HasPermission(ctx, userID, workspaceID, action, "", "") {
+		if s.HasPermission(noted, userID, workspaceID, action, "", "") {
 			out = append(out, workspaceID)
 		}
+	}
+	if err := unread(); err != nil {
+		return nil, fmt.Errorf("read the access of %s: %w", userID, err)
 	}
 	return out, nil
 }
@@ -401,21 +409,26 @@ func (s *Service) PlaysWith(ctx context.Context, userID, workspaceID string, act
 	if userID == "" || len(playIDs) == 0 {
 		return out
 	}
-	ctx = s.memoized(ctx)
-	ws := s.layers(ctx, userID, workspaceID, "")
-	var rules map[string]*Rules
-	for _, id := range playIDs {
-		out[id], _ = decide(ws, action, func() []*Rules {
-			if rules == nil {
-				rules = s.playRules(ctx, userID, playIDs)
-			}
-			return []*Rules{rules[id]}
-		})
+	read := permissions.Sure(s.memoized(ctx), func(ctx context.Context) bool {
+		ws := s.layers(ctx, userID, workspaceID, "")
+		var rules map[string]*Rules
+		for _, id := range playIDs {
+			out[id], _ = decide(ws, action, func() []*Rules {
+				if rules == nil {
+					rules = s.playRules(ctx, userID, playIDs)
+				}
+				return []*Rules{rules[id]}
+			})
+		}
+		return true
+	})
+	for id := range out {
+		out[id] = out[id] && read
 	}
 	return out
 }
 
-// playRules is channelRules for plays; a failed read counts as no rule, as a single check's does.
+// playRules is channelRules for plays; a failed read is none, and noted, so PlaysWith holds no play for anyone.
 func (s *Service) playRules(ctx context.Context, userID string, playIDs []string) map[string]*Rules {
 	read := func() (map[string]*Rules, error) { return s.rulesOn(ctx, resourceTypePlay, playIDs, userID) }
 	if len(playIDs) > 1 {
@@ -521,11 +534,15 @@ func (s *Service) eachProject(ctx context.Context, userID, workspaceID string, v
 	if err != nil {
 		return fmt.Errorf("list projects of workspace %s: %w", workspaceID, err)
 	}
-	projects, err := s.layerRules(ctx, userID, workspaceID, s.roleIDsIn(ctx, userID, workspaceID), projectIDs)
+	checked, unread := permissions.WithUnread(ctx)
+	projects, err := s.layerRules(checked, userID, workspaceID, s.roleIDsIn(checked, userID, workspaceID), projectIDs)
 	if err != nil {
 		return err
 	}
-	ws := s.layers(ctx, userID, workspaceID, "")
+	ws := s.layers(checked, userID, workspaceID, "")
+	if err := unread(); err != nil {
+		return fmt.Errorf("read the access of %s in workspace %s: %w", userID, workspaceID, err)
+	}
 	for _, projectID := range projectIDs {
 		visit(ws.in(projectID, projects[projectID]))
 	}

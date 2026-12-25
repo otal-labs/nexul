@@ -59,7 +59,11 @@ func (s *Service) openedProjects(ctx context.Context, projectIDs []string) ([]st
 		return nil, fmt.Errorf("%w: no project check wired", apperrs.ErrForbidden)
 	}
 	for _, id := range out {
-		if err := s.cfg.Projects.RequireProject(ctx, id, permissions.Member); err != nil {
+		err := s.cfg.Projects.RequireProject(ctx, id, permissions.Member)
+		if err != nil && !permissions.Refused(err) {
+			return nil, fmt.Errorf("check project %s: %w", id, err)
+		}
+		if err != nil {
 			return nil, fmt.Errorf("%w: a token can be held only to projects you are in; %q is not one", apperrs.ErrInvalid, id)
 		}
 	}

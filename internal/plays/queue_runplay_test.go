@@ -3,6 +3,7 @@ package plays_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -240,6 +241,26 @@ func TestQueuePlay_RecheckAtTheFront(t *testing.T) {
 			assert.Contains(t, it.Reason, tt.reason)
 		})
 	}
+}
+
+// A run ended as "may not run it here" is over for good, so a check that could not be read leaves it waiting.
+func TestQueuePlay_WhileAccessCannotBeRead_EndsNoRun(t *testing.T) {
+	r := newRig(t, openStore(t))
+	r.play(t, "Fix it")
+	r.ticket("t-1")
+	r.ticket("t-2")
+	_, err := r.Runner.QueuePlay(asAutomation(t.Context(), dev), plays.QueuePlayInput{Play: "Fix it", TicketID: "t-1"})
+	require.NoError(t, err)
+
+	r.Unread(errors.New("disk I/O error"))
+	assert.Positive(t, r.dispatch(t), "it is looked at again by itself")
+	assert.Equal(t, plays.QueueQueued, r.only(t, "t-1").Status)
+	_, err = r.Runner.QueuePlay(asAutomation(t.Context(), dev), plays.QueuePlayInput{Play: "Fix it", TicketID: "t-2"})
+	require.ErrorContains(t, err, "disk I/O error")
+
+	r.Unread(nil)
+	r.dispatch(t)
+	assert.Equal(t, plays.QueueStarted, r.only(t, "t-1").Status)
 }
 
 func TestQueuePlay_HTTP(t *testing.T) {

@@ -33,7 +33,7 @@ func (a automationAudience) Shown(ctx context.Context, creatorID string, ev auto
 
 // shownTo is Shown for the person on ctx, held to whatever their token is held to.
 func (a automationAudience) shownTo(ctx context.Context, ev automations.LogEvent) ([]byte, bool, error) {
-	ctx, unread := access.WithUnread(ctx)
+	ctx, unread := permissions.WithUnread(ctx)
 	shown, ok := a.shown(ctx, ev)
 	if err := unread(); err != nil || !ok {
 		return nil, false, err

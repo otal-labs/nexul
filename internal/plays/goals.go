@@ -436,8 +436,8 @@ func (r *Runner) SetGoalOptIn(own identity.OwnDevice, playID string, on bool) er
 }
 
 func (r *Runner) requireGoalWrite(ctx context.Context, workspaceID, projectID string) error {
-	if !r.perm.HasPermission(ctx, actorID(ctx), workspaceID, permissions.TicketsWrite, resourceTypeProject, projectID) {
-		return fmt.Errorf("%w: %s required", apperrs.ErrForbidden, permissions.TicketsWrite)
+	if err := allowed(ctx, r.perm, actorID(ctx), workspaceID, permissions.TicketsWrite, resourceTypeProject, projectID, fmt.Errorf("%w: %s required", apperrs.ErrForbidden, permissions.TicketsWrite)); err != nil {
+		return err
 	}
 	return nil
 }

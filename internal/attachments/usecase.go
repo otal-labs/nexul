@@ -222,11 +222,18 @@ func (s *Service) requireOwner(ctx context.Context, owner Owner, docAction, memo
 		return identity.Actor{}, fmt.Errorf("%w: no %s permission on doc %s", apperrs.ErrForbidden, docAction, owner.DocID)
 	}
 	allowed, err := s.access.Can(ctx, actor.ID, owner.DocID, docAction)
-	if err == nil && allowed {
+	if err != nil {
+		return identity.Actor{}, fmt.Errorf("check doc %s: %w", owner.DocID, err)
+	}
+	if allowed {
 		return actor, nil
 	}
 	// A doc they cannot read answers as one that does not exist, so a refusal never tells them a file is there.
-	if reads, readErr := s.access.Can(ctx, actor.ID, owner.DocID, permissions.DocsRead); readErr != nil || !reads {
+	reads, err := s.access.Can(ctx, actor.ID, owner.DocID, permissions.DocsRead)
+	if err != nil {
+		return identity.Actor{}, fmt.Errorf("check doc %s: %w", owner.DocID, err)
+	}
+	if !reads {
 		return identity.Actor{}, fmt.Errorf("%w: doc %s", apperrs.ErrNotFound, owner.DocID)
 	}
 	return identity.Actor{}, fmt.Errorf("%w: no %s permission on doc %s", apperrs.ErrForbidden, docAction, owner.DocID)
@@ -248,7 +255,10 @@ func (s *Service) requireMemory(ctx context.Context, userID, memoryID string, ac
 		return fmt.Errorf("%w: no %s permission on memory %s", apperrs.ErrForbidden, action, memoryID)
 	}
 	allowed, err := s.memoryAccess.Can(ctx, userID, memoryID, action)
-	if err != nil || !allowed {
+	if err != nil {
+		return fmt.Errorf("check memory %s: %w", memoryID, err)
+	}
+	if !allowed {
 		return fmt.Errorf("%w: no %s permission on memory %s", apperrs.ErrForbidden, action, memoryID)
 	}
 	return nil

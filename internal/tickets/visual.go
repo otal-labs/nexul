@@ -384,8 +384,8 @@ func (s *Service) UndoVisualBaseline(own identity.OwnDevice, id string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.require(ctx, b.ProjectID, permissions.TicketsRead); err != nil {
-		return fmt.Errorf("baseline %s: %w", id, apperrs.ErrNotFound)
+	if err := s.requireSeen(ctx, b.ProjectID); err != nil {
+		return fmt.Errorf("baseline %s: %w", id, err)
 	}
 	if err := s.require(ctx, b.ProjectID, permissions.TicketsWrite); err != nil {
 		return err
@@ -411,8 +411,8 @@ func (s *Service) VisualPicture(ctx context.Context, id string) (*VisualFile, er
 	if err != nil {
 		return nil, err
 	}
-	if err := s.require(ctx, file.ProjectID, permissions.TicketsRead); err != nil {
-		return nil, fmt.Errorf("picture %s: %w", id, apperrs.ErrNotFound)
+	if err := s.requireSeen(ctx, file.ProjectID); err != nil {
+		return nil, fmt.Errorf("picture %s: %w", id, err)
 	}
 	return file, nil
 }

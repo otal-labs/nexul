@@ -284,13 +284,19 @@ type fakePerm struct {
 	denied map[string]map[string]bool
 	// projects are the ones CallerProjects knows of; the caller sees each it is not kept out of.
 	projects []string
+	// unread is why no check can be read, noted as access notes it.
+	unread error
 }
 
 func newFakePerm(grants map[string][]permissions.Action) *fakePerm {
 	return &fakePerm{grants: grants, denied: map[string]map[string]bool{}, projects: []string{projectID, otherProj}}
 }
 
-func (f *fakePerm) HasPermission(_ context.Context, userID, _ string, action permissions.Action, resourceType, resourceID string) bool {
+func (f *fakePerm) HasPermission(ctx context.Context, userID, _ string, action permissions.Action, resourceType, resourceID string) bool {
+	if f.unread != nil {
+		permissions.NoteUnread(ctx, f.unread)
+		return false
+	}
 	if action == permissions.Member && resourceType == resourceTypeProject {
 		return !f.denied[userID][resourceType+":"+resourceID]
 	}
