@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path"
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/imports"
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 )
 
 // stubJSON serves each path's JSON body; a key written path?key=value answers only a query holding that pair, ahead
@@ -223,4 +225,38 @@ func TestImport_AnAsanaProjectComesInWithSectionsTagsCommentsFilesAndSubtasks_An
 	_, imported = importedTickets(t, f)
 	assert.Len(t, imported, 3, "a re-run creates none")
 	assert.Equal(t, 1, ticketFiles(t, f, design.ID))
+}
+
+// After a restore without the old auth secret an open import's credential can't be opened. It ends saying so, can be
+// cancelled before that, and stands in the way of no other import.
+func TestImport_WhoseCredentialIsLost_EndsWithAReasonAndHoldsUpNoOther(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	srv := stubJSON(t, map[string]string{"/boards/abc": `{"id":"b1","name":"Roadmap","shortLink":"abc"}`, "/boards/b1/lists": `[]`, "/boards/b1/members": `[]`, "/boards/b1/cards/all": `[]`})
+	svc := newSourceImports(f, imports.SourceTrello, imports.NewTrelloSource(srv.URL, srv.Client()))
+	ctx := as(uOwner)
+	startLost := func() string {
+		imp, err := svc.Start(ctx, imports.Start{Source: imports.SourceTrello, ProjectID: pGeneral, From: "abc", Credential: "key:token"})
+		require.NoError(t, err)
+		sealed, err := crypto.Encrypt(crypto.DeriveKey("the old auth secret"), []byte("key:token"))
+		require.NoError(t, err)
+		_, err = f.db.ExecContext(t.Context(), `UPDATE imports SET credential_encrypted = ? WHERE id = ?`, sealed, imp.ID)
+		require.NoError(t, err)
+		return imp.ID
+	}
+
+	cancelled, err := svc.Cancel(ctx, startLost())
+	require.NoError(t, err)
+	assert.Equal(t, imports.StateCancelled, cancelled.State)
+
+	lost := startLost()
+	svc.Pass(t.Context())
+	list, err := svc.List(ctx, "workspace-default")
+	require.NoError(t, err)
+	at := slices.IndexFunc(list, func(i *imports.Import) bool { return i.ID == lost })
+	require.GreaterOrEqual(t, at, 0)
+	assert.Equal(t, imports.StateFailed, list[at].State)
+	assert.Contains(t, list[at].Report.Error, "start the import again")
+
+	assert.Equal(t, imports.StateCompleted, runSourceImport(t, svc, imports.SourceTrello, "abc", "key:token").State)
 }

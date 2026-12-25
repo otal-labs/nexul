@@ -60,13 +60,15 @@ type Import struct {
 	// FromSession is an import its person started in their own web session, so its writes are that person's own act.
 	FromSession bool `json:"-"`
 	// Credential is the source's secret while the import runs; never sent anywhere.
-	Credential string    `json:"-"`
-	Total      int       `json:"total"`
-	Done       int       `json:"done"`
-	Failed     int       `json:"failed"`
-	Report     Report    `json:"report"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	Credential string `json:"-"`
+	// CredentialLost is a Credential sealed under another auth secret, as after a restore without the old one; it reads empty.
+	CredentialLost bool      `json:"-"`
+	Total          int       `json:"total"`
+	Done           int       `json:"done"`
+	Failed         int       `json:"failed"`
+	Report         Report    `json:"report"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
 // Report is what a scan found and what the import did, kept on the import.

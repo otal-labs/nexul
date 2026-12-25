@@ -70,6 +70,10 @@ func (s *Service) step(ctx context.Context, imp *Import) (time.Duration, bool) {
 		s.fail(ctx, imp, fmt.Sprintf("source %s is no longer available", imp.Source))
 		return 0, false
 	}
+	if imp.CredentialLost {
+		s.fail(ctx, imp, "its credential can't be read since the server's auth secret changed; start the import again with the credential")
+		return 0, false
+	}
 	if until, ok := s.paused[imp.ID]; ok {
 		if left := until.Sub(s.now()); left > 0 {
 			return left, true
