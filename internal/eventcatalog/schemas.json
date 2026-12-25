@@ -6523,6 +6523,11 @@
           "head_branch": {
             "type": "string",
             "description": "The branch the pull request merges from; absent when it lives in a fork."
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "When the pull request last changed on its host.",
+            "format": "date-time"
           }
         },
         "required": [
@@ -6634,6 +6639,11 @@
           "head_branch": {
             "type": "string",
             "description": "The branch the pull request merges from; absent when it lives in a fork."
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "When the pull request last changed on its host.",
+            "format": "date-time"
           }
         },
         "required": [
@@ -6701,6 +6711,11 @@
           "head_branch": {
             "type": "string",
             "description": "The branch the pull request merges from; absent when it lives in a fork."
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "When the pull request last changed on its host.",
+            "format": "date-time"
           }
         },
         "required": [
@@ -6768,6 +6783,82 @@
           "state",
           "reviewer"
         ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "owner",
+      "repo",
+      "pr"
+    ]
+  },
+  "git.pr_synchronized": {
+    "type": "object",
+    "properties": {
+      "owner": {
+        "type": "string"
+      },
+      "repo": {
+        "type": "string"
+      },
+      "pr": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "merged": {
+            "type": "boolean"
+          },
+          "head_sha": {
+            "type": "string"
+          },
+          "base_branch": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "linked_ticket_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "head_branch": {
+            "type": "string",
+            "description": "The branch the pull request merges from; absent when it lives in a fork."
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "When the pull request last changed on its host.",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "number",
+          "title",
+          "body",
+          "state",
+          "merged",
+          "head_sha",
+          "base_branch",
+          "author",
+          "linked_ticket_ids"
+        ]
+      },
+      "before": {
+        "type": "string",
+        "description": "The head before the push; absent when the host does not say."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

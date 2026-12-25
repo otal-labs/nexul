@@ -31,10 +31,12 @@ type fakeRepo struct {
 	listPRErr   error
 	checksErr   error
 	checkWrites int
+	heads       map[string]string // review id -> the head a write left it at
+	asked       map[string]time.Time
 }
 
 func newFakeRepo() *fakeRepo {
-	return &fakeRepo{reviews: map[string]*CodeReview{}, ticketLinks: map[string][]string{}}
+	return &fakeRepo{reviews: map[string]*CodeReview{}, ticketLinks: map[string][]string{}, heads: map[string]string{}, asked: map[string]time.Time{}}
 }
 
 // link models the tickets-domain ticket_pr_links join for ListByTicket.
@@ -91,11 +93,25 @@ func (f *fakeRepo) UpdateStatus(_ context.Context, id string, status Status, rev
 	return true, nil
 }
 
-func (f *fakeRepo) SetHeadChecks(ctx context.Context, id string, _ time.Time, runs []CheckRun, evts ...eventbus.OutboxEvent) (bool, error) {
-	return true, f.SetChecks(ctx, id, runs, evts...)
+func (f *fakeRepo) Head(_ context.Context, id string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.heads[id], nil
 }
 
-func (f *fakeRepo) SetChecks(_ context.Context, id string, runs []CheckRun, evts ...eventbus.OutboxEvent) error {
+func (f *fakeRepo) MoveHead(ctx context.Context, id string, m HeadMove, evts ...eventbus.OutboxEvent) error {
+	if !m.After(f.asked[id], f.heads[id]) || f.heads[id] == m.SHA {
+		return nil
+	}
+	f.asked[id] = m.At
+	return f.SetChecks(ctx, id, f.heads[id], m.SHA, nil, evts...)
+}
+
+func (f *fakeRepo) SetHeadChecks(ctx context.Context, id, sha string, _ time.Time, runs []CheckRun, evts ...eventbus.OutboxEvent) (bool, error) {
+	return true, f.SetChecks(ctx, id, f.heads[id], sha, runs, evts...)
+}
+
+func (f *fakeRepo) SetChecks(_ context.Context, id, _, sha string, runs []CheckRun, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.checksErr != nil {
@@ -105,7 +121,7 @@ func (f *fakeRepo) SetChecks(_ context.Context, id string, runs []CheckRun, evts
 	if !ok {
 		return apperrs.ErrNotFound
 	}
-	r.CheckRuns = runs
+	r.CheckRuns, f.heads[id] = runs, sha
 	f.checkWrites++
 	f.outbox = append(f.outbox, evts...)
 	return nil
@@ -358,12 +374,12 @@ func TestApplyPRMerged(t *testing.T) {
 func TestApplyPROpened_AfterAClose_AwaitsReviewAgain(t *testing.T) {
 	s := NewService(newFakeRepo())
 	for range 2 {
-		got, err := s.ApplyPROpened(t.Context(), "acme/app", 7)
+		got, err := s.ApplyPROpened(t.Context(), "acme/app", 7, HeadMove{})
 		require.NoError(t, err)
 		assert.Equal(t, StatusPending, got.Status)
 		_, err = s.ApplyReviewSubmitted(t.Context(), "acme/app", 7, "approved", "bob")
 		require.NoError(t, err)
-		got, err = s.ApplyPROpened(t.Context(), "acme/app", 7)
+		got, err = s.ApplyPROpened(t.Context(), "acme/app", 7, HeadMove{})
 		require.NoError(t, err)
 		assert.Equal(t, StatusApproved, got.Status, "a redelivery keeps the review")
 		_, err = s.ApplyPRClosed(t.Context(), "acme/app", 7)

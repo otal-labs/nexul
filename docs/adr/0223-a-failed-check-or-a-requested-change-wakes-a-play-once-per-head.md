@@ -28,8 +28,8 @@ one at a time.
 - **Checked again before it starts.** At the front of the queue the run is skipped when the pull request was merged or
   closed, its checks moved to another commit (someone pushed, which cancels a waiting run), or, for a check, nothing
   on the head fails any more. A check's head is the commit the newest check runs are on; a review's is the commit it was
-  submitted on, named in the run's text so the agent stops when the branch moved, which a repository without CI cannot
-  tell Nexul.
+  submitted on, named in the run's text so the agent stops when the branch moved. A push tells Nexul the head by itself
+  (ADR 0225), so this holds in a repository without CI as well.
 - **Which checks.** Any check, required or not, that concluded `failure` or `timed_out`. GitHub's check run says nothing
   about branch protection, and a cancelled run or one waiting on a person is not the code's fault.
 - **Which reviews.** Only a review whose author's association with the repository is `OWNER`, `MEMBER` or

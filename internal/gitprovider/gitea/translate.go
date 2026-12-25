@@ -211,7 +211,7 @@ func (t *Translator) pullRequest(ctx context.Context, host *Client, owner, repo 
 	}
 	pr := *toPR(*d.PullRequest)
 	if d.Action == "synchronized" {
-		return t.headChecks(ctx, host, owner, repo, pr.Number)
+		return t.pushed(ctx, host, owner, repo, pr.Number, d.PullRequest.Head.Ref)
 	}
 	opened := d.Action == "opened" || d.Action == "reopened"
 	if !opened && d.Action != "closed" {
@@ -231,6 +231,21 @@ func (t *Translator) pullRequest(ctx context.Context, host *Client, owner, repo 
 		return []outEvent{{topic: gitprovider.TopicPRMerged, payload: ev}}, nil
 	}
 	return []outEvent{{topic: gitprovider.TopicPRClosed, payload: ev}}, nil
+}
+
+// pushed names the head a push left an open pull request at, as the host names it now: the delivery may be an old one.
+func (t *Translator) pushed(ctx context.Context, host *Client, owner, repo string, number int, headRef string) ([]outEvent, error) {
+	seen := t.now()
+	pr, err := host.GetPR(ctx, owner, repo, number)
+	if err != nil || pr.State != gitprovider.PRStateOpen {
+		return nil, err
+	}
+	if pr.LinkedTicketIDs, err = t.linkedTickets(ctx, host, owner, repo, *pr, headRef); err != nil {
+		return nil, err
+	}
+	found, err := t.checksOf(ctx, host, owner, repo, pr, seen)
+	ev := gitprovider.PRSynchronizedEvent{Owner: owner, Repo: repo, PR: *pr}
+	return append([]outEvent{{topic: gitprovider.TopicPRSynchronized, payload: ev}}, found...), err
 }
 
 // linkedTickets resolves the keys a pull request names, always a list. Anyone may open one from a fork, so its keys count
@@ -270,10 +285,19 @@ func (t *Translator) commitChecks(ctx context.Context, host *Client, owner, repo
 func (t *Translator) headChecks(ctx context.Context, host *Client, owner, repo string, number int) ([]outEvent, error) {
 	seen := t.now()
 	pr, err := host.GetPR(ctx, owner, repo, number)
-	if err != nil || pr.Fork || pr.State != gitprovider.PRStateOpen {
+	if err != nil || pr.State != gitprovider.PRStateOpen {
 		return nil, err
 	}
-	return t.setChecks(ctx, host, owner, repo, pr.HeadSHA, seen, []int{number})
+	return t.checksOf(ctx, host, owner, repo, pr, seen)
+}
+
+// checksOf reads the checks of an open pull request's head as the host named it at seen. A fork's count for nothing, but
+// its head still moves.
+func (t *Translator) checksOf(ctx context.Context, host *Client, owner, repo string, pr *gitprovider.PR, seen time.Time) ([]outEvent, error) {
+	if pr.Fork {
+		return nil, t.checks.SetHeadChecks(ctx, owner+"/"+repo, pr.Number, pr.HeadSHA, seen, nil)
+	}
+	return t.setChecks(ctx, host, owner, repo, pr.HeadSHA, seen, []int{pr.Number})
 }
 
 // setChecks keeps every check on sha, none included, as those of the pull requests it heads, and names each to whoever

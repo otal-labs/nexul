@@ -40,6 +40,7 @@ var unpushedTopics = map[string]string{
 	"git.pr_merged":                  byGitProvider,
 	"git.pr_opened":                  byGitProvider,
 	"git.pr_review_submitted":        byGitProvider,
+	"git.pr_synchronized":            byGitProvider,
 	"git.provider_event":             byGitProvider,
 	"git.push":                       byGitProvider,
 	"instance.upgrade_requested":     "an order to the runner, whose progress is pushed as instance.upgrade_changed",

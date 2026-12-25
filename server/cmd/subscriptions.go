@@ -194,6 +194,7 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	// queued and recorded once however often it comes, so there is no receipt.
 	mustSubscribe(ctx, bus, "githosts.deliveries", gitprovider.TopicProviderEvent, "", svc.gitHostEvents.Handle, inprocess.WithoutDedupe())
 	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPROpened, "", handledBy(svc.reviewSvc, codereview.HandlePROpened))
+	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPRSynchronized, "", handledBy(svc.reviewSvc, codereview.HandlePRSynchronized))
 	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPRReviewSubmitted, "", handledBy(svc.reviewSvc, codereview.HandlePRReviewSubmitted))
 	mustSubscribe(ctx, bus, "tickets.complete", gitprovider.TopicPRMerged, "", svc.ticketsSvc.HandlePRMerged)
 	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPRMerged, "", handledBy(svc.reviewSvc, codereview.HandlePRMerged))

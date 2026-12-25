@@ -89,7 +89,11 @@ func (f *fakePublisher) Publish(_ context.Context, topic string, payload any) er
 		return f.err
 	}
 	f.topics = append(f.topics, topic)
-	f.events = append(f.events, payload.(gitprovider.PREvent))
+	ev, ok := payload.(gitprovider.PREvent)
+	if pushed, is := payload.(gitprovider.PRSynchronizedEvent); !ok && is {
+		ev = gitprovider.PREvent{Owner: pushed.Owner, Repo: pushed.Repo, PR: pushed.PR}
+	}
+	f.events = append(f.events, ev)
 	return nil
 }
 
@@ -118,9 +122,9 @@ func TestRepoWebhooksCatchUp(t *testing.T) {
 		wantErr    bool
 		wantTopics []string
 	}{
-		{"merged and closed PRs publish their outcome, open ones nothing", []int{1, 2, 3},
+		{"merged and closed PRs publish their outcome, open ones their head", []int{1, 2, 3},
 			nil, map[int]*gitprovider.PR{1: merged, 2: closed, 3: open}, nil, false,
-			[]string{gitprovider.TopicPRMerged, gitprovider.TopicPRClosed}},
+			[]string{gitprovider.TopicPRMerged, gitprovider.TopicPRClosed, gitprovider.TopicPRSynchronized}},
 		{"one unreadable PR still lets the rest catch up", []int{9, 1},
 			nil, map[int]*gitprovider.PR{1: merged}, nil, true, []string{gitprovider.TopicPRMerged}},
 		{"nothing linked open asks the provider nothing", nil, nil, nil, nil, false, nil},
@@ -356,17 +360,18 @@ func TestHookedProjects_DetachedWhileItsWebhookIsMade_LeavesNoWebhook(t *testing
 func TestTicketPRStates_MapsTheHostsAnswer(t *testing.T) {
 	t.Parallel()
 	host := &fakeHookHost{prs: map[int]*gitprovider.PR{
-		1: {State: gitprovider.PRStateClosed, Merged: true},
-		2: {State: gitprovider.PRStateClosed},
-		3: {State: gitprovider.PRStateOpen},
+		1: {State: gitprovider.PRStateClosed, Merged: true, HeadSHA: "abc"},
+		2: {State: gitprovider.PRStateClosed, HeadSHA: "abc"},
+		3: {State: gitprovider.PRStateOpen, HeadSHA: "abc"},
 	}}
 	states := ticketPRStates{git: host}
 	for number, want := range map[int]tickets.PRState{1: tickets.PRStateMerged, 2: tickets.PRStateClosed, 3: tickets.PRStateOpen} {
-		got, err := states.PRState(t.Context(), "acme", "app", number)
+		got, head, err := states.PRState(t.Context(), "acme", "app", number)
 		require.NoError(t, err)
 		assert.Equal(t, want, got, "pr %d", number)
+		assert.Equal(t, "abc", head, "pr %d", number)
 	}
-	_, err := states.PRState(t.Context(), "acme", "app", 9)
+	_, _, err := states.PRState(t.Context(), "acme", "app", 9)
 	require.Error(t, err)
 }
 

@@ -82,6 +82,8 @@ type PR struct {
 	Author          string   `json:"author"`
 	LinkedTicketIDs []string `json:"linked_ticket_ids"`
 	HeadBranch      string   `json:"head_branch,omitempty" jsonschema:"The branch the pull request merges from; absent when it lives in a fork."`
+	// UpdatedAt is the host's own time of the pull request as it reads here, so of two readings the later one is known.
+	UpdatedAt time.Time `json:"updated_at,omitzero" jsonschema:"When the pull request last changed on its host."`
 	// Fork is a head in another repository than its base, which a play that runs and pushes from the head refuses.
 	Fork bool `json:"-"`
 }

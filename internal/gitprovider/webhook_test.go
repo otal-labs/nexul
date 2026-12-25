@@ -511,7 +511,7 @@ func TestWebhookHandler_EventsWithoutADomainEvent_PublishOnlyTheEnvelope(t *test
 		event   string
 		payload []byte
 	}{
-		{"a pull request action nothing listens for", "pull_request", prEventPayload("synchronize", false)},
+		{"a pull request action nothing listens for", "pull_request", prEventPayload("edited", false)},
 		{"a pull request event without its pull request", "pull_request", repoOnly("opened")},
 		{"a pushed tag", "push", pushEventPayload("refs/tags/v1.0.0", "before123", "after456", false)},
 		{"a push without its repository", "push", noRepo},

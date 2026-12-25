@@ -150,7 +150,7 @@ func TestCodeReviewsRepo_SetChecks(t *testing.T) {
 	lint := codereview.CheckRun{ID: 2, Name: "lint", HeadSHA: "a", Status: "queued"}
 
 	t.Run("an unknown review fails and writes no event", func(t *testing.T) {
-		err := s.CodeReviews.SetChecks(ctx, "missing", []codereview.CheckRun{build}, eventbus.OutboxEvent{ID: "evt-missing", Topic: codereview.TopicChecksChanged, Payload: map[string]string{}})
+		err := s.CodeReviews.SetChecks(ctx, "missing", "", "a", []codereview.CheckRun{build}, eventbus.OutboxEvent{ID: "evt-missing", Topic: codereview.TopicChecksChanged, Payload: map[string]string{}})
 		require.Error(t, err)
 		var n int
 		require.NoError(t, s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM outbox WHERE id = 'evt-missing'`).Scan(&n))
@@ -158,8 +158,8 @@ func TestCodeReviewsRepo_SetChecks(t *testing.T) {
 	})
 
 	t.Run("replaces the runs and records the event with them", func(t *testing.T) {
-		require.NoError(t, s.CodeReviews.SetChecks(ctx, "r-1", []codereview.CheckRun{build, lint}))
-		require.NoError(t, s.CodeReviews.SetChecks(ctx, "r-1", []codereview.CheckRun{lint}, eventbus.OutboxEvent{ID: "evt-checks", Topic: codereview.TopicChecksChanged, Payload: map[string]string{}}))
+		require.NoError(t, s.CodeReviews.SetChecks(ctx, "r-1", "", "a", []codereview.CheckRun{build, lint}))
+		require.NoError(t, s.CodeReviews.SetChecks(ctx, "r-1", "a", "a", []codereview.CheckRun{lint}, eventbus.OutboxEvent{ID: "evt-checks", Topic: codereview.TopicChecksChanged, Payload: map[string]string{}}))
 		got, err := s.CodeReviews.Get(ctx, "r-1")
 		require.NoError(t, err)
 		assert.Equal(t, []codereview.CheckRun{lint}, got.CheckRuns)
@@ -168,8 +168,12 @@ func TestCodeReviewsRepo_SetChecks(t *testing.T) {
 		assert.Equal(t, 1, n)
 	})
 
+	t.Run("refuses runs worked out from a head that moved meanwhile", func(t *testing.T) {
+		require.ErrorIs(t, s.CodeReviews.SetChecks(ctx, "r-1", "", "b", []codereview.CheckRun{build}), apperrs.ErrConflict)
+	})
+
 	t.Run("a ticket's reviews come with their own runs", func(t *testing.T) {
-		require.NoError(t, s.CodeReviews.SetChecks(ctx, "r-2", []codereview.CheckRun{build}))
+		require.NoError(t, s.CodeReviews.SetChecks(ctx, "r-2", "", "a", []codereview.CheckRun{build}))
 		rs, err := s.CodeReviews.ListByTicket(ctx, tk)
 		require.NoError(t, err)
 		require.Len(t, rs, 2)
@@ -191,10 +195,10 @@ func TestCodeReviewsRepo_SetHeadChecks_KeepsTheNewestAnswer(t *testing.T) {
 		return eventbus.OutboxEvent{ID: id, Topic: codereview.TopicChecksChanged, Payload: map[string]string{}}
 	}
 	onB := codereview.CheckRun{ID: 1, Name: "ci", HeadSHA: "bbb", Status: "completed", Conclusion: "failure"}
-	kept, err := s.CodeReviews.SetHeadChecks(ctx, "r-1", at.Add(time.Second), []codereview.CheckRun{onB}, changed("e-new"))
+	kept, err := s.CodeReviews.SetHeadChecks(ctx, "r-1", "bbb", at.Add(time.Second), []codereview.CheckRun{onB}, changed("e-new"))
 	require.NoError(t, err)
 	assert.True(t, kept)
-	kept, err = s.CodeReviews.SetHeadChecks(ctx, "r-1", at, []codereview.CheckRun{{ID: 9, Name: "ci", HeadSHA: "aaa", Status: "completed", Conclusion: "success"}}, changed("e-old"))
+	kept, err = s.CodeReviews.SetHeadChecks(ctx, "r-1", "aaa", at, []codereview.CheckRun{{ID: 9, Name: "ci", HeadSHA: "aaa", Status: "completed", Conclusion: "success"}}, changed("e-old"))
 	require.NoError(t, err)
 	assert.False(t, kept)
 	got, err := s.CodeReviews.Get(ctx, "r-1")

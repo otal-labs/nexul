@@ -478,8 +478,8 @@ type fakePRStates struct {
 	err   error
 }
 
-func (f fakePRStates) PRState(context.Context, string, string, int) (PRState, error) {
-	return f.state, f.err
+func (f fakePRStates) PRState(context.Context, string, string, int) (PRState, string, error) {
+	return f.state, "", f.err
 }
 
 // fakeStatusStore gives every project the known columns, or the four built-in statuses when none are known; byProject
@@ -1035,9 +1035,9 @@ func TestLinkPR(t *testing.T) {
 // countedPRStates counts the instance's reads of a pull request's state.
 type countedPRStates struct{ reads *int }
 
-func (c countedPRStates) PRState(context.Context, string, string, int) (PRState, error) {
+func (c countedPRStates) PRState(context.Context, string, string, int) (PRState, string, error) {
 	*c.reads++
-	return PRStateMerged, nil
+	return PRStateMerged, "", nil
 }
 
 // readableHost lets the caller read a repository's code only when readable says so, failing the check with err.

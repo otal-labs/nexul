@@ -275,6 +275,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	deploySvc.SetCredentials(store.StackCredentials)
 	reviewSvc := codereview.NewService(store.CodeReviews)
 	reviewSvc.SetGate(projectEntityGate{access: accessSvc, projects: store.Projects, tickets: store.Tickets})
+	reviewSvc.SetHeads(reviewHeads{git: repoHooks.git})
 	automationsSvc := automations.NewService(store.Automations, accessSvc)
 	// DefaultDefinitions supplies the board pair's bundled default automation code.
 	automationVersionsSvc := automations.NewVersionsService(store.AutomationVersions, store.Automations, accessSvc)

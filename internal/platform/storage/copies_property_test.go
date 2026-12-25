@@ -265,8 +265,8 @@ func (c *copiesCase) project(t *rapid.T, card int) (id string) {
 
 type hostSays tickets.PRState
 
-func (h hostSays) PRState(context.Context, string, string, int) (tickets.PRState, error) {
-	return tickets.PRState(h), nil
+func (h hostSays) PRState(context.Context, string, string, int) (tickets.PRState, string, error) {
+	return tickets.PRState(h), "", nil
 }
 
 // What is stored in two places says the same in both, whatever was renamed, moved, merged or unlinked: every column and

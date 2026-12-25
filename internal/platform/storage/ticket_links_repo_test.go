@@ -221,8 +221,8 @@ func TestTicketLinks_Integration_AMergedBlockerIsClearedBeforeDone(t *testing.T)
 
 type mergedOnHost struct{}
 
-func (mergedOnHost) PRState(context.Context, string, string, int) (tickets.PRState, error) {
-	return tickets.PRStateMerged, nil
+func (mergedOnHost) PRState(context.Context, string, string, int) (tickets.PRState, string, error) {
+	return tickets.PRStateMerged, "", nil
 }
 
 func TestTicketLinks_Integration_ABlockerLinkedAfterItsMergeIsCleared(t *testing.T) {
@@ -355,8 +355,8 @@ func TestTicketLinks_Integration_UnlinkingTheMergedPRBlocksAgain(t *testing.T) {
 
 type mergedPRStates struct{}
 
-func (mergedPRStates) PRState(context.Context, string, string, int) (tickets.PRState, error) {
-	return tickets.PRStateMerged, nil
+func (mergedPRStates) PRState(context.Context, string, string, int) (tickets.PRState, string, error) {
+	return tickets.PRStateMerged, "", nil
 }
 
 // TestTicketLinks_AParentLinkIsRefusedInsideTheWriteWhenEitherEndIsNested: the use-case checks first, but the insert
