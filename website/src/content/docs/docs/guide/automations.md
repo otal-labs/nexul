@@ -20,7 +20,7 @@ An automation's own page names the same problems under its title, each one a lin
 Every workspace comes with its own copy of three. The first two are switched on:
 
 - **Ticket finished** moves a ticket to its project's Done status once all its pull requests have merged.
-- **PR opened** moves each linked ticket to its project's In review status when a pull request opens.
+- **PR opened** moves each linked ticket to its project's In review status when a pull request opens, or opens again after it was closed.
 
 They need no setup. Each one picks the first status of that kind in the ticket's own project, so projects with different boards all work. A project with no status of that kind is left alone, and the run's log says so on its **Runs** tab.
 

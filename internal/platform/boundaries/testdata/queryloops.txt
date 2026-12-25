@@ -26,7 +26,7 @@ internal/platform/storage/tickets_repo.go:TicketsRepo.ListByKey 1 # the tickets 
 internal/plays/case_runs.go:Runner.versionTexts 1 # one or two versions, which the call refuses more of
 internal/repository/parse_env.go:scanEnvKeys 1 # the git host's API, not the database: one file per .env example found
 internal/tenancy/usecase.go:Service.freeSlug 1 # one read per taken slug candidate until a free one
-internal/tickets/consumers.go:Service.handlePRState 1 # the tickets one pull request links
+internal/tickets/consumers.go:Service.setPRState 1 # the tickets one pull request links
 internal/tickets/evidence.go:Service.HandleChecksChanged 1 # the tickets one pull request links
 internal/tickets/usecase.go:Service.ListByPR 1 # the tickets one pull request links
 server/cmd/wire_ownership.go:codeOwnersReader.ReadCodeOwners 1 # the git host's API, not the database: the three places a CODEOWNERS file can be

@@ -1257,6 +1257,23 @@ func TestCompletion(t *testing.T) {
 		require.Nil(t, got.FinishedAt)
 	})
 
+	t.Run("a closed pr opened again is open, whatever order its events come in", func(t *testing.T) {
+		for _, now := range []PRState{PRStateOpen, PRStateClosed} {
+			repo := newFakeRepo()
+			s := newTestService(repo)
+			created, err := s.Create(context.Background(), "p-1", "ticket", "", "", "")
+			require.NoError(t, err)
+			require.NoError(t, s.LinkPR(context.Background(), created.ID, validPRRef()))
+			require.NoError(t, s.HandlePRClosed(context.Background(), closed()))
+			s.SetPRStates(fakePRStates{state: now})
+
+			require.NoError(t, s.HandlePROpened(context.Background(), closed()))
+			links, err := repo.ListPRLinks(context.Background(), created.ID)
+			require.NoError(t, err)
+			assert.Equal(t, now, links[0].State, "as the host has it now")
+		}
+	})
+
 	t.Run("second pr merging finishes an open-linked ticket", func(t *testing.T) {
 		repo := newFakeRepo()
 		s := newTestService(repo)

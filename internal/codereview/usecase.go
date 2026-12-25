@@ -179,6 +179,18 @@ func withChecks(r *CodeReview) *CodeReview {
 	return r
 }
 
+// ApplyPROpened mirrors a pull request that opened; one that was closed awaits review again.
+func (s *Service) ApplyPROpened(ctx context.Context, repo string, number int) (*CodeReview, error) {
+	if _, err := s.Create(ctx, repo, number); err != nil {
+		return nil, err
+	}
+	review, err := s.byPR(ctx, strings.TrimSpace(repo), number)
+	if err != nil || review.Status != StatusClosed {
+		return review, err
+	}
+	return s.setStatus(ctx, review, StatusPending, "")
+}
+
 // ApplyPRMerged is a no-op for unknown PRs, since nothing was mirrored.
 func (s *Service) ApplyPRMerged(ctx context.Context, repo string, number int) (*CodeReview, error) {
 	return s.end(ctx, repo, number, StatusMerged)
