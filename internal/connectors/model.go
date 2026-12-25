@@ -116,8 +116,8 @@ type Credentials struct {
 type CredentialStatus struct {
 	Configured  bool      `json:"configured"`
 	ConnectedBy string    `json:"connected_by,omitempty"`
-	ConnectedAt time.Time `json:"connected_at,omitempty"`
-	ExpiresAt   time.Time `json:"expires_at,omitempty"`
+	ConnectedAt time.Time `json:"connected_at,omitzero"`
+	ExpiresAt   time.Time `json:"expires_at,omitzero"`
 	// Secret is set when a stored reference cannot be resolved now, so the connector cannot be used until it can.
 	Secret *SecretProblem `json:"secret,omitempty"`
 }

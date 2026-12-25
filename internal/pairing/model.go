@@ -451,7 +451,7 @@ type ProjectLink struct {
 	Computers []string `json:"computers"`
 	// Checkouts are the T3 projects the person picked for this project, one per computer and repository (ADR 0204).
 	Checkouts []Checkout `json:"checkouts"`
-	UpdatedAt time.Time  `json:"updated_at,omitempty"`
+	UpdatedAt time.Time  `json:"updated_at,omitzero"`
 }
 
 // Checkout is the T3 project a person picked for one repository of a project on one computer.

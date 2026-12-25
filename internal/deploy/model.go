@@ -604,7 +604,7 @@ type Container struct {
 	Status        ServiceStatus `json:"status"`
 	Networks      []Network     `json:"networks,omitempty"`
 	Ports         []string      `json:"ports,omitempty"`
-	ObservedAt    time.Time     `json:"observed_at,omitempty"`
+	ObservedAt    time.Time     `json:"observed_at,omitzero"`
 	// Healthcheck is whether the container has a healthcheck, which a deploy needs to swap it; nil until a runner says.
 	Healthcheck *bool `json:"healthcheck,omitempty"`
 	// StoppedAt is when someone stopped it by hand, by its machine's clock, zero otherwise. Status reads stopped meanwhile, and
