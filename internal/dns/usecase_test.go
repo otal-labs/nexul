@@ -346,6 +346,26 @@ func TestService_SetServiceHostname(t *testing.T) {
 		assert.Equal(t, "created", evt.Action)
 		assert.Equal(t, "api", evt.Service)
 	})
+	t.Run("a try whose answer was lost is finished by the next, and a new target moves the record", func(t *testing.T) {
+		repo, p := newFakeRepo(), newFakeProvider()
+		p.records["z1"] = []Record{{ID: "left", ZoneID: "z1", Type: RecordA, Name: "api.example.com", Content: "1.2.3.4"}}
+		s := newTestService(repo, p, nil)
+		sh, err := s.SetServiceHostname(t.Context(), validHostnameInput())
+		require.NoError(t, err)
+		assert.Equal(t, "left", sh.RecordID)
+
+		other := validHostnameInput()
+		other.Service = "web"
+		_, err = s.SetServiceHostname(t.Context(), other)
+		require.ErrorIs(t, err, apperrs.ErrConflict, "the record is api's, and removing web would take it away")
+
+		moved := validHostnameInput()
+		moved.Target = "5.6.7.8"
+		_, err = s.SetServiceHostname(t.Context(), moved)
+		require.NoError(t, err)
+		require.Len(t, p.records["z1"], 1, "beside the old one, half the visitors would still go there")
+		assert.Equal(t, "5.6.7.8", p.records["z1"][0].Content)
+	})
 }
 
 func TestService_GetServiceHostname(t *testing.T) {

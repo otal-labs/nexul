@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -394,7 +395,8 @@ func (s *Service) CreateInstanceRecord(ctx context.Context, zoneID, zone string,
 	return s.CreateRecord(ctx, zoneID, RecordInput{Type: recType, Name: name, Content: target, TTL: 1})
 }
 
-// SetServiceHostname associates a hostname with a service, creating the provider record in one transaction.
+// SetServiceHostname associates a hostname with a service, whose record it writes at the provider first: a try whose answer
+// was lost, or a new target, takes the record that is there.
 func (s *Service) SetServiceHostname(ctx context.Context, in ServiceHostnameInput) (*ServiceHostname, error) {
 	if err := s.require(ctx, permissions.DNSWrite); err != nil {
 		return nil, err
@@ -411,13 +413,26 @@ func (s *Service) SetServiceHostname(ctx context.Context, in ServiceHostnameInpu
 	if err != nil {
 		return nil, err
 	}
-	rec, err := p.CreateRecord(ctx, in.ZoneID, RecordInput{Type: in.Type, Name: name, Content: in.Target, TTL: 1})
+	held, err := s.repo.GetServiceHostname(ctx, in.Service)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		held, err = &ServiceHostname{}, nil
+	}
 	if err != nil {
-		return nil, s.classify(err)
+		return nil, fmt.Errorf("get service hostname %s: %w", in.Service, err)
+	}
+	hostname := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Hostname), "."))
+	rec, err := s.pointRecord(ctx, p, Record{ID: held.RecordID, ZoneID: held.ZoneID}, in.ZoneID, hostname, RecordInput{Type: in.Type, Name: name, Content: in.Target, TTL: 1})
+	if err != nil {
+		return nil, err
+	}
+	if rec.reused {
+		if err := s.recordFree(ctx, rec.ID, in.Service, hostname); err != nil {
+			return nil, err
+		}
 	}
 	sh := &ServiceHostname{
 		Service:   in.Service,
-		Hostname:  strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Hostname), ".")),
+		Hostname:  hostname,
 		ZoneID:    in.ZoneID,
 		Zone:      strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Zone), ".")),
 		RecordID:  rec.ID,
@@ -425,14 +440,44 @@ func (s *Service) SetServiceHostname(ctx context.Context, in ServiceHostnameInpu
 		Content:   rec.Content,
 		CreatedAt: s.now().UTC(),
 	}
+	action := "created"
+	if rec.ID == held.RecordID {
+		action = "updated"
+	}
 	evt := s.recordEvent(RecordChangedEvent{
-		ZoneID: in.ZoneID, Zone: in.Zone, RecordID: rec.ID, Action: "created",
+		ZoneID: in.ZoneID, Zone: in.Zone, RecordID: rec.ID, Action: action,
 		Type: rec.Type, Name: rec.Name, Service: in.Service,
 	})
 	if err := s.repo.UpsertServiceHostname(ctx, *sh, evt); err != nil {
 		return nil, fmt.Errorf("save service hostname: %w", err)
 	}
 	return sh, nil
+}
+
+// recordFree refuses a record something other than service holds: removing either would take the other's away.
+func (s *Service) recordFree(ctx context.Context, recordID, service, hostname string) error {
+	services, err := s.repo.ListServiceHostnames(ctx)
+	if err != nil {
+		return fmt.Errorf("list service hostnames: %w", err)
+	}
+	exposures, err := s.repo.ListExposures(ctx)
+	if err != nil {
+		return fmt.Errorf("list exposures: %w", err)
+	}
+	tunnels, err := s.repo.ListTunnels(ctx)
+	if err != nil {
+		return fmt.Errorf("list tunnels: %w", err)
+	}
+	own, err := s.instanceHost(ctx)
+	if err != nil {
+		return err
+	}
+	if hostname == own || slices.ContainsFunc(services, func(o *ServiceHostname) bool { return o.RecordID == recordID && o.Service != service }) ||
+		slices.ContainsFunc(exposures, func(e *Exposure) bool { return e.RecordID == recordID }) ||
+		slices.ContainsFunc(tunnels, func(t *Tunnel) bool { return t.RecordID == recordID }) {
+		return fmt.Errorf("%w: %s is in use already; remove it there first", apperrs.ErrConflict, hostname)
+	}
+	return nil
 }
 
 // GetServiceHostname returns one service's hostname association.

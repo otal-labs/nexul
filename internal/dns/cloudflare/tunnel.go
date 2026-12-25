@@ -118,15 +118,21 @@ func (c *Client) ListTunnels(ctx context.Context) ([]dns.Tunnel, error) {
 	if err != nil {
 		return nil, err
 	}
-	var list []tunnelEnvelope
-	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("accounts/%s/cfd_tunnel?per_page=50", acct), nil, &list); err != nil {
-		return nil, err
+	const perPage = 50
+	tunnels := []dns.Tunnel{}
+	for page := 1; ; page++ {
+		var list []tunnelEnvelope
+		// Unasked, Cloudflare lists the deleted ones too.
+		if err := c.do(ctx, http.MethodGet, fmt.Sprintf("accounts/%s/cfd_tunnel?is_deleted=false&per_page=%d&page=%d", acct, perPage, page), nil, &list); err != nil {
+			return nil, err
+		}
+		for _, e := range list {
+			tunnels = append(tunnels, *toTunnel(e))
+		}
+		if len(list) != perPage {
+			return tunnels, nil
+		}
 	}
-	tunnels := make([]dns.Tunnel, 0, len(list))
-	for _, e := range list {
-		tunnels = append(tunnels, *toTunnel(e))
-	}
-	return tunnels, nil
 }
 
 // GetTunnel implements dns.TunnelProvider.
