@@ -151,6 +151,9 @@ func (r *MCPServersRepo) Update(ctx context.Context, id string, change func(*too
 		if s, err = r.toServer(row); err != nil {
 			return err
 		}
+		if s.Lost {
+			return fmt.Errorf("%w: %s can't be changed, since its address or key can no longer be read; remove it and add it again", apperrs.ErrConflict, s.Name)
+		}
 		if err := change(s); err != nil {
 			return err
 		}
@@ -338,16 +341,12 @@ func (r *MCPServersRepo) withPeople(ctx context.Context, servers ...*toolservers
 }
 
 func (r *MCPServersRepo) toServer(row sqlcgen.McpServer) (*toolservers.Server, error) {
-	address, err := r.openAddress(row.Url)
-	if err != nil {
-		return nil, err
-	}
-	key, err := r.open(row.Secret)
-	if err != nil {
-		return nil, err
-	}
-	signIn, err := r.openSignIn(row)
-	if err != nil {
+	address, addressErr := r.openAddress(row.Url)
+	key, keyErr := r.open(row.Secret)
+	signIn, signInErr := r.openSignIn(row)
+	err := errors.Join(addressErr, keyErr, signInErr)
+	lost := errors.Is(err, crypto.ErrDecrypt)
+	if err != nil && !lost {
 		return nil, err
 	}
 	var tools []toolservers.Tool
@@ -355,7 +354,7 @@ func (r *MCPServersRepo) toServer(row sqlcgen.McpServer) (*toolservers.Server, e
 		return nil, fmt.Errorf("decode the tools of MCP server %s: %w", row.ID, err)
 	}
 	return &toolservers.Server{
-		ID: row.ID, WorkspaceID: row.WorkspaceID, Name: row.Name, URL: address, Header: row.Header, Key: key, Enabled: row.Enabled != 0, Tools: tools,
+		ID: row.ID, WorkspaceID: row.WorkspaceID, Name: row.Name, URL: address, Header: row.Header, Key: key, Enabled: row.Enabled != 0, Tools: tools, Lost: lost,
 		LeftOut: int(row.LeftOut), LastError: row.LastError, CheckedAt: time.Unix(row.CheckedAt, 0).UTC(), AddedBy: row.AddedBy,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 		SignIn: signIn, SignedInBy: row.SignedInBy, SignedInAt: time.Unix(row.SignedInAt, 0).UTC(),

@@ -450,7 +450,7 @@ func (s *Service) reachable(ctx context.Context, c Computer) *miss {
 		nc := &NotConfiguredError{Reason: ReasonUnpaired, Computer: c.Name, ComputerID: c.ID}
 		return &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverOffline, Text: c.Name + " isn't paired yet"}, nc: nc}
 	}
-	if c.TokenExpiresAt.Before(s.now()) {
+	if s.expired(c) {
 		nc := &NotConfiguredError{Reason: ReasonExpiredToken, Computer: c.Name, ComputerID: c.ID}
 		return &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverExpiredToken, Text: c.Name + " needs pairing again"}, nc: nc}
 	}

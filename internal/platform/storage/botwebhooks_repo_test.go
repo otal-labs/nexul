@@ -46,6 +46,31 @@ func TestBotwebhooksRepo_Token_IsSealedAtRest(t *testing.T) {
 	assert.Nil(t, got.DeletedAt)
 }
 
+// After a restore without the old auth-secret file a bot's URL is gone, but the bot is in its list to be given a new one.
+func TestBotwebhooksRepo_ABotWhoseTokenIsLostIsListedAndRenamed_KeepingWhatIsStored(t *testing.T) {
+	t.Parallel()
+	s := newBotStore(t)
+	require.NoError(t, s.Botwebhooks.Create(t.Context(), newTestBot("b-ci", "CI")))
+	other := otherKeyStore(s)
+	bots, err := other.Botwebhooks.List(t.Context(), "c-eng", false)
+	require.NoError(t, err)
+	require.Len(t, bots, 1)
+	assert.Empty(t, bots[0].Token)
+
+	bots[0].Name = "Builds"
+	require.NoError(t, other.Botwebhooks.Update(t.Context(), bots[0]))
+	kept, err := s.Botwebhooks.Get(t.Context(), "b-ci")
+	require.NoError(t, err)
+	assert.Equal(t, "Builds", kept.Name)
+	assert.Equal(t, "token-b-ci", kept.Token, "the old auth-secret file, once back, still opens it")
+
+	bots[0].Token = "token-new"
+	require.NoError(t, other.Botwebhooks.Update(t.Context(), bots[0]))
+	renewed, err := other.Botwebhooks.Get(t.Context(), "b-ci")
+	require.NoError(t, err)
+	assert.Equal(t, "token-new", renewed.Token)
+}
+
 // TestBotwebhooksRepo_LiveName_UniqueIgnoringCaseUntilDeleted: the index refuses a second live "ci", and deleting the
 // first frees its name and moves it to the deleted list.
 func TestBotwebhooksRepo_LiveName_UniqueIgnoringCaseUntilDeleted(t *testing.T) {

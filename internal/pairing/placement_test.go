@@ -71,6 +71,28 @@ func (f *placementFixture) add(t *testing.T, id string, edit func(*Computer)) {
 
 func onlyChatFolder(c *Computer) { c.Facts.Projects = []harness.Project{{ID: c.ChatProjectID}} }
 
+// After a restore without the old auth-secret file every session has to be paired again, one computer at a time.
+func TestResolveRun_PassesOverAComputerWhoseSessionWasSealedUnderAnotherAuthSecret(t *testing.T) {
+	t.Parallel()
+	f := newPlacementFixture(t)
+	sealed, err := crypto.Encrypt([]byte("fedcba9876543210fedcba9876543210"), []byte("bearer-before"))
+	require.NoError(t, err)
+	f.add(t, "lost", func(c *Computer) { c.BearerToken = sealed })
+	req := RunRequest{UserID: "u1", ProjectID: "proj-1", Provider: "claude"}
+
+	_, err = f.svc.ResolveRun(t.Context(), req)
+	var nc *NotConfiguredError
+	require.ErrorAs(t, err, &nc)
+	assert.Equal(t, ReasonExpiredToken, nc.Reason)
+	_, err = f.svc.ListProjects(t.Context(), "u1", "lost")
+	require.ErrorContains(t, err, "re-pair it")
+
+	f.add(t, "paired-again", nil)
+	target, err := f.svc.ResolveRun(t.Context(), req)
+	require.NoError(t, err)
+	assert.Equal(t, "paired-again", target.Computer.ID)
+}
+
 func TestResolveRun_LandsOnTheFirstReadyComputer(t *testing.T) {
 	t.Parallel()
 	offline := func(c *Computer) { c.Facts.T3.State = "not_running" }

@@ -205,12 +205,14 @@ func TestMCPServersRepo_WhatCannotBeOpenedIsAnErrorNotAnEmptySecret(t *testing.T
 	require.NoError(t, err)
 	mine, err := s.MCPServers.seal("{")
 	require.NoError(t, err)
+	// lost says that it still shows, so it can be removed.
+	const lost = "remove it and add it again"
 	tests := []struct{ name, stmt, value, says string }{
-		{"the sign-in is under another key", `UPDATE mcp_servers SET sign_in_secret = ?`, sealed, "open an MCP server's secret"},
+		{"the sign-in is under another key", `UPDATE mcp_servers SET sign_in_secret = ?`, sealed, lost},
 		{"the sign-in is not one", `UPDATE mcp_servers SET sign_in_secret = ?`, mine, "decode the sign-in"},
-		{"the key is under another key", `UPDATE mcp_servers SET sign_in_secret = '', secret = ?`, sealed, "open an MCP server's secret"},
+		{"the key is under another key", `UPDATE mcp_servers SET sign_in_secret = '', secret = ?`, sealed, lost},
 		{"the tools are no list", `UPDATE mcp_servers SET secret = '', tools = ?`, "{", "decode the tools"},
-		{"the address is under another key", `UPDATE mcp_servers SET tools = '[]', url = ?`, sealed, "open an MCP server's address"},
+		{"the address is under another key", `UPDATE mcp_servers SET tools = '[]', url = ?`, sealed, lost},
 	}
 	for _, tt := range tests {
 		_, err := s.db.ExecContext(t.Context(), tt.stmt, tt.value)
@@ -219,7 +221,16 @@ func TestMCPServersRepo_WhatCannotBeOpenedIsAnErrorNotAnEmptySecret(t *testing.T
 			t.Error("a server that cannot be read is not written over")
 			return nil
 		})
-		for _, err := range []error{ign(s.MCPServers.Get(t.Context(), "srv-1")), ign(s.MCPServers.List(t.Context(), "ws-1")), ign(s.MCPServers.ListOfPlay(t.Context(), "play-1")), updateErr} {
+		require.ErrorContains(t, updateErr, tt.says, tt.name)
+		if tt.says == lost {
+			servers, err := s.MCPServers.List(t.Context(), "ws-1")
+			require.NoError(t, err, tt.name)
+			require.Len(t, servers, 1)
+			assert.True(t, servers[0].Lost, tt.name)
+			assert.Contains(t, servers[0].Problem(), lost, "no run is given it")
+			continue
+		}
+		for _, err := range []error{ign(s.MCPServers.Get(t.Context(), "srv-1")), ign(s.MCPServers.List(t.Context(), "ws-1")), ign(s.MCPServers.ListOfPlay(t.Context(), "play-1"))} {
 			require.ErrorContains(t, err, tt.says, tt.name)
 		}
 	}

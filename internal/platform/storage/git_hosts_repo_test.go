@@ -130,17 +130,25 @@ func TestGitHostsRepo_WritesThatAreRefusedLeaveTheHostAsItWas(t *testing.T) {
 	}
 }
 
-func TestGitHostsRepo_ATokenUnderAnotherKeyIsAnErrorNotAnEmptyToken(t *testing.T) {
+func TestGitHostsRepo_AHostWhoseTokensAreUnderAnotherKeyIsListedAndDisconnected_ButNeverCalled(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	h := newTestGitHost("gh-1", "workspace-default", "git.example.com")
 	h.CloneToken = "acme-clone-token-0003"
 	require.NoError(t, s.GitHosts.Create(t.Context(), h))
 	other := otherKeyStore(s)
-	require.ErrorContains(t, ign(other.GitHosts.Get(t.Context(), "gh-1")), "open git host token")
-	require.ErrorContains(t, ign(other.GitHosts.List(t.Context(), "workspace-default")), "open git host token")
+	require.ErrorContains(t, ign(other.GitHosts.GetByKey(t.Context(), "workspace-default", h.Key)), "enter it again")
+	hosts, err := other.GitHosts.List(t.Context(), "workspace-default")
+	require.NoError(t, err)
+	require.Len(t, hosts, 1)
+	assert.Empty(t, hosts[0].Token)
+	replaced, err := other.GitHosts.Update(t.Context(), "gh-1", func(h *githosts.Host) { h.Token = "acme-new-token-0004" })
+	require.NoError(t, err)
+	assert.Equal(t, "acme-new-token-0004", replaced.Token)
+	require.NoError(t, other.GitHosts.Delete(t.Context(), "gh-1"))
 
-	_, err := s.db.ExecContext(t.Context(), `UPDATE git_hosts SET clone_token = 'not sealed'`)
+	require.NoError(t, s.GitHosts.Create(t.Context(), h))
+	_, err = s.db.ExecContext(t.Context(), `UPDATE git_hosts SET clone_token = 'not sealed'`)
 	require.NoError(t, err)
 	require.ErrorContains(t, ign(s.GitHosts.Get(t.Context(), "gh-1")), "open git host token", "a clone token that cannot be read is not taken for none")
 }

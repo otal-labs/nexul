@@ -248,10 +248,11 @@ func (s *NotificationService) UpdateDestination(own identity.OwnDevice, id strin
 		return SavedDestination{}, err
 	}
 	var saved SavedDestination
-	if p.RotateSecret {
-		if dest.Kind != DestinationWebhook {
-			return SavedDestination{}, fmt.Errorf("%w: only a webhook destination has a signing secret to rotate", apperrs.ErrInvalid)
-		}
+	if p.RotateSecret && dest.Kind != DestinationWebhook {
+		return SavedDestination{}, fmt.Errorf("%w: only a webhook destination has a signing secret to rotate", apperrs.ErrInvalid)
+	}
+	// One lost with its address gets a new one with the new address, or it would be signed with nothing.
+	if p.RotateSecret || (p.URL != nil && dest.Kind == DestinationWebhook && dest.Secret == "") {
 		saved.NewSecret = newSigningSecret()
 	}
 	saved.Destination, err = d.repo.UpdateDestination(ctx, dest.ID, func(now *Destination) {

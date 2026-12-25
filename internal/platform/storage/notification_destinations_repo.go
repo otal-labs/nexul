@@ -1,9 +1,11 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"time"
@@ -40,8 +42,9 @@ func (r *NotificationDestinationsRepo) open(sealed string) (string, error) {
 	if sealed == "" {
 		return "", nil
 	}
+	// Sealed under another auth secret, as after a restore without the old one, it reads as none until it is entered again.
 	plain, err := crypto.Decrypt(r.encKey, sealed)
-	if err != nil {
+	if err != nil && !errors.Is(err, crypto.ErrDecrypt) {
 		return "", fmt.Errorf("open destination secret: %w", err)
 	}
 	return string(plain), nil
@@ -88,7 +91,7 @@ func (r *NotificationDestinationsRepo) UpdateDestination(ctx context.Context, id
 			return err
 		}
 		change(d)
-		if err := r.saveDestination(ctx, q, d); err != nil {
+		if err := r.saveDestination(ctx, q, d, row.NotificationDestination); err != nil {
 			return err
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
@@ -99,7 +102,8 @@ func (r *NotificationDestinationsRepo) UpdateDestination(ctx context.Context, id
 	return d, nil
 }
 
-func (r *NotificationDestinationsRepo) saveDestination(ctx context.Context, q *sqlcgen.Queries, d *workspace.Destination) error {
+// saveDestination saves d over stored; what d has none of could not be read, or was never set, and stays as it is stored.
+func (r *NotificationDestinationsRepo) saveDestination(ctx context.Context, q *sqlcgen.Queries, d *workspace.Destination, stored sqlcgen.NotificationDestination) error {
 	sealedURL, err := r.seal(d.URL)
 	if err != nil {
 		return err
@@ -113,7 +117,7 @@ func (r *NotificationDestinationsRepo) saveDestination(ctx context.Context, q *s
 		return fmt.Errorf("encode destination events: %w", err)
 	}
 	if _, err := q.UpdateNotificationDestination(ctx, sqlcgen.UpdateNotificationDestinationParams{
-		Name: d.Name, Url: sealedURL, Secret: sealedSecret, Events: string(events), ProjectID: d.ProjectID, Enabled: boolToInt(d.Enabled),
+		Name: d.Name, Url: cmp.Or(sealedURL, stored.Url), Secret: cmp.Or(sealedSecret, stored.Secret), Events: string(events), ProjectID: d.ProjectID, Enabled: boolToInt(d.Enabled),
 		OwnerID: d.OwnerID, Failures: int64(d.Failures), UpdatedAt: d.UpdatedAt.Unix(), ID: d.ID,
 	}); err != nil {
 		return fmt.Errorf("update destination %s: %w", d.ID, err)

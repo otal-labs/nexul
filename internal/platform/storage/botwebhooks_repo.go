@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -78,6 +79,13 @@ func (r *BotwebhooksRepo) Update(ctx context.Context, b *botwebhook.Bot, evts ..
 		deletedAt = sql.NullInt64{Int64: b.DeletedAt.Unix(), Valid: true}
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if b.Token == "" { // it could not be read, so what is stored stays for the old auth secret to open
+			row, err := r.q.WithTx(tx).GetBotwebhook(ctx, b.ID)
+			if err != nil {
+				return fmt.Errorf("get bot %s: %w", b.ID, notFoundIfNoRows(err))
+			}
+			token = row.Token
+		}
 		n, err := r.q.WithTx(tx).UpdateBotwebhook(ctx, sqlcgen.UpdateBotwebhookParams{
 			Name: b.Name, Avatar: b.Avatar, Token: token, UpdatedAt: b.UpdatedAt.Unix(), DeletedAt: deletedAt, DeletedBy: b.DeletedBy,
 			MailToken: b.MailToken, MailSenders: strings.Join(b.Senders, "\n"), ID: b.ID,
@@ -93,8 +101,10 @@ func (r *BotwebhooksRepo) Update(ctx context.Context, b *botwebhook.Bot, evts ..
 }
 
 func (r *BotwebhooksRepo) toBot(row sqlcgen.Botwebhook) (*botwebhook.Bot, error) {
+	// One sealed under another auth secret, as after a restore without the old one, reads as none: the bot has no URL
+	// until it gets a new one, and stays in its list.
 	token, err := crypto.Decrypt(r.encKey, row.Token)
-	if err != nil {
+	if err != nil && !errors.Is(err, crypto.ErrDecrypt) {
 		return nil, fmt.Errorf("open token of bot %s: %w", row.ID, err)
 	}
 	// Learned on every read, so an address an agent lists after a restart is masked in its trail as it was when minted.

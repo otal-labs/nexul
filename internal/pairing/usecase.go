@@ -215,7 +215,7 @@ func (s *Service) sessionComputer(ctx context.Context, userID, computerID string
 	if !computer.Paired() {
 		return Computer{}, fmt.Errorf("%w: this computer is still pairing — pair T3 Code on it first", apperrs.ErrInvalid)
 	}
-	if computer.TokenExpiresAt.Before(s.now()) {
+	if s.expired(*computer) {
 		return Computer{}, fmt.Errorf("%w: this computer's session has expired — re-pair it first", apperrs.ErrInvalid)
 	}
 	decrypted, err := crypto.Decrypt(s.key, computer.BearerToken)
@@ -418,11 +418,10 @@ func (s *Service) ActiveSessions(ctx context.Context, userID string) ([]Computer
 	if err != nil {
 		return nil, fmt.Errorf("list computers: %w", err)
 	}
-	now := s.now()
 	out := make([]Computer, 0, len(cs))
 	for _, c := range cs {
 		// A computer paired the old way is reached only once it moves to its runner, so nothing holds it open.
-		if !c.TokenExpiresAt.After(now) || !onRunner(c) {
+		if s.expired(c) || !onRunner(c) {
 			continue
 		}
 		decrypted, err := crypto.Decrypt(s.key, c.BearerToken)
@@ -1017,6 +1016,16 @@ func (s *Service) requireActive(ctx context.Context, userID string) error {
 	return nil
 }
 
+// expired is whether c has to be paired again. One whose session was sealed under another auth secret, as after a restore
+// without the old one, is as good as expired: it takes no run, and stands in the way of none on another computer.
+func (s *Service) expired(c Computer) bool {
+	if c.TokenExpiresAt.Before(s.now()) {
+		return true
+	}
+	_, err := crypto.Decrypt(s.key, c.BearerToken)
+	return errors.Is(err, crypto.ErrDecrypt)
+}
+
 func (s *Service) fetchTargetComputer(ctx context.Context, userID, computerID string) (*Computer, error) {
 	if err := s.requireActive(ctx, userID); err != nil {
 		return nil, err
@@ -1031,7 +1040,7 @@ func (s *Service) fetchTargetComputer(ctx context.Context, userID, computerID st
 	if !computer.Paired() {
 		return nil, &NotConfiguredError{Reason: ReasonUnpaired, Computer: computer.Name}
 	}
-	if computer.TokenExpiresAt.Before(s.now()) {
+	if s.expired(*computer) {
 		return nil, &NotConfiguredError{Reason: ReasonExpiredToken}
 	}
 	return computer, nil

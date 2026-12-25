@@ -3,11 +3,13 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/githosts"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
@@ -84,6 +86,9 @@ func (r *GitHostsRepo) Update(ctx context.Context, id string, change func(*githo
 			return err
 		}
 		change(h)
+		if h.Token == "" {
+			return fmt.Errorf("%w: %s needs its access token entered again", apperrs.ErrInvalid, h.Key)
+		}
 		token, clone, err := r.sealBoth(h)
 		if err != nil {
 			return err
@@ -113,7 +118,8 @@ func (r *GitHostsRepo) Delete(ctx context.Context, id string, evts ...eventbus.O
 	})
 }
 
-// Get reads one host with its tokens opened.
+// Get reads one host with its tokens opened; both are empty when they were sealed under another auth secret, as after a
+// restore without the old one, so it can be given new ones or disconnected.
 func (r *GitHostsRepo) Get(ctx context.Context, id string) (*githosts.Host, error) {
 	row, err := r.q.GetGitHost(ctx, id)
 	if err != nil {
@@ -122,13 +128,18 @@ func (r *GitHostsRepo) Get(ctx context.Context, id string) (*githosts.Host, erro
 	return r.toHost(row)
 }
 
-// GetByKey reads a workspace's host by the name its repositories' owners carry.
+// GetByKey reads a workspace's host by the name its repositories' owners carry, to call it: one whose tokens cannot be
+// opened is an error, never called without one.
 func (r *GitHostsRepo) GetByKey(ctx context.Context, workspaceID, key string) (*githosts.Host, error) {
 	row, err := r.q.GetGitHostByKey(ctx, sqlcgen.GetGitHostByKeyParams{WorkspaceID: workspaceID, Key: key})
 	if err != nil {
 		return nil, fmt.Errorf("get git host %s: %w", key, notFoundIfNoRows(err))
 	}
-	return r.toHost(row)
+	h, err := r.toHost(row)
+	if err == nil && h.Token == "" {
+		return nil, fmt.Errorf("%w: the token of %s was sealed with another auth secret and can't be read; enter it again in Configuration → Git hosts", apperrs.ErrInvalid, key)
+	}
+	return h, err
 }
 
 // List reads a workspace's hosts in the order they were connected.
@@ -163,11 +174,12 @@ func (r *GitHostsRepo) RepoCounts(ctx context.Context, workspaceID string) (map[
 
 func (r *GitHostsRepo) toHost(row sqlcgen.GitHost) (*githosts.Host, error) {
 	token, err := r.open(row.Token)
-	if err != nil {
+	lost := errors.Is(err, crypto.ErrDecrypt)
+	if err != nil && !lost {
 		return nil, err
 	}
 	clone, err := r.open(row.CloneToken)
-	if err != nil {
+	if err != nil && !lost {
 		return nil, err
 	}
 	return &githosts.Host{
