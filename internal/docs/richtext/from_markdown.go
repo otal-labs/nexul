@@ -339,7 +339,19 @@ func imageNode(img *ast.Image, source []byte) Node {
 // inlines converts the inline children of a node into Tiptap text nodes, carrying the active mark stack down the tree.
 func inlines(parent ast.Node, source []byte, marks []Mark) ([]Node, error) {
 	var out []Node
+	underlined, neverCloses := false, false
 	for child := parent.FirstChild(); child != nil; child = child.NextSibling() {
+		if tag := rawTag(child, source); !underlined && !neverCloses && tag == "<u>" {
+			if closesUnderline(child, source) {
+				underlined, marks = true, append(cloneMarks(marks), Mark{Type: "underline"})
+				continue
+			}
+			neverCloses = true
+		}
+		if underlined && rawTag(child, source) == "</u>" {
+			underlined, marks = false, marks[:len(marks)-1]
+			continue
+		}
 		nodes, err := inlineNodes(child, source, marks)
 		if err != nil {
 			return nil, err
@@ -347,6 +359,24 @@ func inlines(parent ast.Node, source []byte, marks []Mark) ([]Node, error) {
 		out = append(out, nodes...)
 	}
 	return mergeAdjacentText(out), nil
+}
+
+// rawTag is the tag an inline node is, empty for any other node.
+func rawTag(n ast.Node, source []byte) string {
+	html, ok := n.(*ast.RawHTML)
+	if !ok {
+		return ""
+	}
+	return strings.ToLower(string(html.Segments.Value(source)))
+}
+
+func closesUnderline(open ast.Node, source []byte) bool {
+	for n := open.NextSibling(); n != nil; n = n.NextSibling() {
+		if rawTag(n, source) == "</u>" {
+			return true
+		}
+	}
+	return false
 }
 
 // inlineNodes converts one inline child into zero or more Tiptap nodes, carrying the active mark stack down

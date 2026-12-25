@@ -191,6 +191,16 @@ func TestToMarkdown(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "hi", got)
 	})
+	t.Run("code over two lines gains nothing", func(t *testing.T) {
+		got, err := ToMarkdown(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"bun install\n--frozen-lockfile","marks":[{"type":"code"}]}]}]}`)
+		require.NoError(t, err)
+		assert.Equal(t, "`bun install --frozen-lockfile`", got)
+	})
+	t.Run("breaks at a paragraph's end leave no mark", func(t *testing.T) {
+		got, err := ToMarkdown(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Best,"},{"type":"hardBreak"},{"type":"hardBreak"}]}]}`)
+		require.NoError(t, err)
+		assert.Equal(t, "Best,", got)
+	})
 }
 
 func TestPlainText_JoinsBlocksAndKeepsMentionLabels(t *testing.T) {
