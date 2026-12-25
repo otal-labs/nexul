@@ -846,7 +846,8 @@ type identityLinkRequest struct {
 
 // startIdentityLink answers the authorize URL for the browser to visit; a top-level redirect could not carry the bearer.
 func (h *Handler) startIdentityLink(w http.ResponseWriter, r *http.Request) {
-	if _, err := requireSession(r); err != nil {
+	ses, err := requireSession(r)
+	if err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
@@ -855,7 +856,7 @@ func (h *Handler) startIdentityLink(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	authorizeURL, state, err := h.svc.StartIdentityLink(r.Context(), currentUserID(r), req.Provider, req.ReturnTo)
+	authorizeURL, state, err := h.svc.StartIdentityLink(r.Context(), ses, req.Provider, req.ReturnTo)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

@@ -29,13 +29,21 @@ func newLinkHarness(t *testing.T) (*Service, *fakeUserStore, string) {
 	return s, users, userID
 }
 
+// signedInSession signs userID in on one more device.
+func signedInSession(t *testing.T, s *Service, userID string) *Session {
+	t.Helper()
+	raw, err := s.CreateSession(context.Background(), userID)
+	require.NoError(t, err)
+	_, ses, err := s.AuthenticateSession(context.Background(), raw, "")
+	require.NoError(t, err)
+	return ses
+}
+
 func TestStartIdentityLink_Refusals(t *testing.T) {
 	s, _, userID := newLinkHarness(t)
-	_, _, err := s.StartIdentityLink(context.Background(), "", ProviderGoogle, "")
-	assert.ErrorIs(t, err, apperrs.ErrUnauthorized)
-	_, _, err = s.StartIdentityLink(context.Background(), userID, Provider("facebook"), "")
+	_, _, err := s.StartIdentityLink(context.Background(), signedInSession(t, s, userID), Provider("facebook"), "")
 	assert.ErrorIs(t, err, apperrs.ErrInvalid)
-	_, _, err = s.StartIdentityLink(context.Background(), userID, ProviderDiscord, "")
+	_, _, err = s.StartIdentityLink(context.Background(), signedInSession(t, s, userID), ProviderDiscord, "")
 	assert.ErrorIs(t, err, apperrs.ErrInvalid, "a provider the instance has not turned on cannot be linked")
 }
 
@@ -59,7 +67,7 @@ func TestStartIdentityLink_ReturnTo_OnlyThisAppsPages(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, _, err := s.StartIdentityLink(context.Background(), userID, ProviderGoogle, tt.returnTo)
+			_, _, err := s.StartIdentityLink(context.Background(), signedInSession(t, s, userID), ProviderGoogle, tt.returnTo)
 			if tt.ok {
 				assert.NoError(t, err)
 				return
@@ -71,7 +79,7 @@ func TestStartIdentityLink_ReturnTo_OnlyThisAppsPages(t *testing.T) {
 
 func TestCompleteIdentityLink_AttachesToTheUserWhoStartedIt(t *testing.T) {
 	s, users, userID := newLinkHarness(t)
-	authorizeURL, state, err := s.StartIdentityLink(context.Background(), userID, ProviderGoogle, "")
+	authorizeURL, state, err := s.StartIdentityLink(context.Background(), signedInSession(t, s, userID), ProviderGoogle, "")
 	require.NoError(t, err)
 	assert.Contains(t, authorizeURL, "state="+state)
 	assert.True(t, IsLinkState(state))
@@ -95,7 +103,7 @@ func TestCompleteIdentityLink_AttachesToTheUserWhoStartedIt(t *testing.T) {
 
 func TestCompleteIdentityLink_RejectsBadStates(t *testing.T) {
 	s, _, userID := newLinkHarness(t)
-	_, state, err := s.StartIdentityLink(context.Background(), userID, ProviderGoogle, "")
+	_, state, err := s.StartIdentityLink(context.Background(), signedInSession(t, s, userID), ProviderGoogle, "")
 	require.NoError(t, err)
 	tests := []struct {
 		name     string
@@ -120,11 +128,49 @@ func TestCompleteIdentityLink_RejectsBadStates(t *testing.T) {
 	})
 }
 
+// Whoever held a session that was signed out could otherwise finish the link and sign in as its person from then on.
+func TestCompleteIdentityLink_AfterItsSessionWasSignedOut_LinksNothing(t *testing.T) {
+	s, _, userID := newLinkHarness(t)
+	laptop, phone := signedInSession(t, s, userID), signedInSession(t, s, userID)
+	_, state, err := s.StartIdentityLink(context.Background(), laptop, ProviderGoogle, "")
+	require.NoError(t, err)
+	require.NoError(t, s.SignOutOtherSessions(context.Background(), userID, phone.ID))
+
+	err = s.CompleteIdentityLink(context.Background(), ProviderGoogle, state, "good-code")
+	require.ErrorIs(t, err, apperrs.ErrUnauthorized)
+	identities, err := s.ListIdentities(context.Background(), userID)
+	require.NoError(t, err)
+	assert.Len(t, identities, 1)
+}
+
+// slowProvider takes long enough to answer for during.
+type slowProvider struct {
+	*fakeGitHub
+	during func()
+}
+
+func (p slowProvider) FetchUser(ctx context.Context, token string) (*ProviderUser, error) {
+	p.during()
+	return p.fakeGitHub.FetchUser(ctx, token)
+}
+
+func TestCompleteIdentityLink_SignedOutWhileTheProviderAnswers_LinksNothing(t *testing.T) {
+	s, _, userID := newLinkHarness(t)
+	laptop, phone := signedInSession(t, s, userID), signedInSession(t, s, userID)
+	s.cfg.Google = slowProvider{s.cfg.Google.(*fakeGitHub), func() {
+		require.NoError(t, s.SignOutOtherSessions(context.Background(), userID, phone.ID))
+	}}
+	_, state, err := s.StartIdentityLink(context.Background(), laptop, ProviderGoogle, "")
+	require.NoError(t, err)
+
+	require.ErrorIs(t, s.CompleteIdentityLink(context.Background(), ProviderGoogle, state, "good-code"), apperrs.ErrUnauthorized)
+}
+
 func TestCompleteIdentityLink_SomeoneElsesAccount_ChangesNothing(t *testing.T) {
 	s, users, userID := newLinkHarness(t)
 	_, _, err := users.UpsertUser(context.Background(), &Identity{UserID: "other", Provider: ProviderGoogle, ProviderUserID: "sub-9", Login: "owner@example.com"})
 	require.NoError(t, err)
-	_, state, err := s.StartIdentityLink(context.Background(), userID, ProviderGoogle, "")
+	_, state, err := s.StartIdentityLink(context.Background(), signedInSession(t, s, userID), ProviderGoogle, "")
 	require.NoError(t, err)
 
 	err = s.CompleteIdentityLink(context.Background(), ProviderGoogle, state, "good-code")
@@ -146,7 +192,7 @@ func TestUnlinkIdentity(t *testing.T) {
 	err = s.UnlinkIdentity(context.Background(), userID, ProviderGoogle)
 	assert.ErrorIs(t, err, apperrs.ErrNotFound)
 
-	_, state, err := s.StartIdentityLink(context.Background(), userID, ProviderGoogle, "")
+	_, state, err := s.StartIdentityLink(context.Background(), signedInSession(t, s, userID), ProviderGoogle, "")
 	require.NoError(t, err)
 	require.NoError(t, s.CompleteIdentityLink(context.Background(), ProviderGoogle, state, "good-code"))
 	require.NoError(t, s.UnlinkIdentity(context.Background(), userID, ProviderGitHub))

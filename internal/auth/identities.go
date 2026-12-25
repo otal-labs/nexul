@@ -24,10 +24,12 @@ const (
 
 // linkStateClaims names the user who started a link, signed, so the public callback never takes that from a cookie.
 type linkStateClaims struct {
-	UserID   string   `json:"uid"`
-	Provider Provider `json:"p"`
-	Nonce    string   `json:"n"`
-	Exp      int64    `json:"exp"`
+	UserID string `json:"uid"`
+	// SessionID is the session the link started from: signed out since, whoever held it links nothing more.
+	SessionID string   `json:"s"`
+	Provider  Provider `json:"p"`
+	Nonce     string   `json:"n"`
+	Exp       int64    `json:"exp"`
 	// Return is the page the callback lands on, checked by validLinkReturn when the link starts.
 	Return string `json:"r,omitempty"`
 }
@@ -55,12 +57,12 @@ func IsLinkState(state string) bool {
 	return strings.HasPrefix(state, linkStatePrefix)
 }
 
-func (s *Service) signLinkState(userID string, provider Provider, returnTo string) (string, error) {
+func (s *Service) signLinkState(ses *Session, provider Provider, returnTo string) (string, error) {
 	nonce, err := s.NewState()
 	if err != nil {
 		return "", err
 	}
-	claims := linkStateClaims{UserID: userID, Provider: provider, Nonce: nonce, Exp: s.cfg.Now().Add(stateMaxAge).Unix(), Return: returnTo}
+	claims := linkStateClaims{UserID: ses.UserID, SessionID: ses.ID, Provider: provider, Nonce: nonce, Exp: s.cfg.Now().Add(stateMaxAge).Unix(), Return: returnTo}
 	payload, err := json.Marshal(claims)
 	if err != nil {
 		return "", fmt.Errorf("sign link state: %w", err)
@@ -128,19 +130,16 @@ func (s *Service) firstIdentity(ctx context.Context, userID string) (Identity, e
 	return identities[0], nil
 }
 
-// StartIdentityLink runs provider's OAuth in link mode: the authorize URL plus the signed state naming the user and,
-// when returnTo is set, the page to land back on.
-func (s *Service) StartIdentityLink(ctx context.Context, userID string, provider Provider, returnTo string) (authorizeURL, state string, err error) {
-	if userID == "" {
-		return "", "", apperrs.ErrUnauthorized
-	}
+// StartIdentityLink runs provider's OAuth in link mode for the person signed in on ses: the authorize URL plus the signed
+// state naming them and, when returnTo is set, the page to land back on.
+func (s *Service) StartIdentityLink(ctx context.Context, ses *Session, provider Provider, returnTo string) (authorizeURL, state string, err error) {
 	if _, ok := signInProviders[provider]; !ok {
 		return "", "", fmt.Errorf("%w: unknown sign-in provider %q", apperrs.ErrInvalid, provider)
 	}
 	if returnTo != "" && !validLinkReturn(returnTo) {
 		return "", "", fmt.Errorf("%w: return_to must be Profile or the Welcome wizard on this app", apperrs.ErrInvalid)
 	}
-	state, err = s.signLinkState(userID, provider, returnTo)
+	state, err = s.signLinkState(ses, provider, returnTo)
 	if err != nil {
 		return "", "", err
 	}
@@ -151,7 +150,20 @@ func (s *Service) StartIdentityLink(ctx context.Context, userID string, provider
 	return authorizeURL, state, nil
 }
 
-// CompleteIdentityLink attaches the provider account behind code to the user the link state names.
+// stillSignedIn refuses a link whose session was signed out since it started.
+func (s *Service) stillSignedIn(ctx context.Context, userID, sessionID string) error {
+	sessions, err := s.cfg.Sessions.ListSessionsByUser(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("list sessions: %w", err)
+	}
+	if !slices.ContainsFunc(sessions, func(ses Session) bool { return ses.ID == sessionID }) {
+		return fmt.Errorf("%w: the session this link started from was signed out", apperrs.ErrUnauthorized)
+	}
+	return nil
+}
+
+// CompleteIdentityLink attaches the provider account behind code to the user the link state names, while the session it
+// started from is still signed in.
 func (s *Service) CompleteIdentityLink(ctx context.Context, provider Provider, state, code string) error {
 	claims, err := s.verifyLinkState(state, provider)
 	if err != nil {
@@ -165,6 +177,9 @@ func (s *Service) CompleteIdentityLink(ctx context.Context, provider Provider, s
 	if !accountIsActive(user.AccountStatus) {
 		return fmt.Errorf("%w: account is not active", apperrs.ErrUnauthorized)
 	}
+	if err := s.stillSignedIn(ctx, userID, claims.SessionID); err != nil {
+		return err
+	}
 	client, err := s.providerClient(ctx, provider)
 	if err != nil {
 		return err
@@ -175,6 +190,10 @@ func (s *Service) CompleteIdentityLink(ctx context.Context, provider Provider, s
 	}
 	pu, err := client.FetchUser(ctx, grant.AccessToken)
 	if err != nil {
+		return err
+	}
+	// Again, since the provider takes its time to answer.
+	if err := s.stillSignedIn(ctx, userID, claims.SessionID); err != nil {
 		return err
 	}
 	if provider == ProviderGitHub && s.ownsIdentity(ctx, user.ID, pu.ID) {

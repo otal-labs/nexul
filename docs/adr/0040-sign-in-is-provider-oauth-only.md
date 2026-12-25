@@ -43,7 +43,8 @@ user, and sign-in resolves the user through them. A signed-in person links
 another provider from their Profile by running that provider's OAuth in
 link mode: the state carries the signed-in user, signed with the instance
 secret, so the public callback attaches the account to them and never to
-whoever a cookie names. No admission step: they are already in. Unlinking is
+whoever a cookie names. It carries the session it started from too, and links
+nothing once that one is signed out. No admission step: they are already in. Unlinking is
 the way back out and is refused for the last identity, so nobody can lock
 themselves out; an identity attached to another user is refused without
 changing either user. The user's login, name and avatar follow the identity
