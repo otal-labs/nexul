@@ -363,6 +363,41 @@ func TestDestinationSend_SignsWithTheSecretOfNow(t *testing.T) {
 	assert.Equal(t, home, body["workspace_id"])
 }
 
+// After a restore without the old auth-secret file nobody can read where a destination sends.
+func TestADestinationWhoseAddressIsLost_IsListedAndSaysWhy_AndSendsAgainOnceItIsEntered(t *testing.T) {
+	r := newDestRig(t)
+	hook := r.add(t, workspace.DestinationInput{Name: "Ops hook", Kind: workspace.DestinationWebhook, Events: workspace.AlertEvents})
+	kept := r.svc
+	r.svc = workspace.NewNotificationService(r.store.Notifications, r.people, r.people, r.people, r.store.Projects).
+		WithDestinations(storage.New(r.db, []byte("fedcba9876543210fedcba9876543210")).Destinations, r.people, r.people, r.people, r.out.Client(), nil)
+	workspace.SetNotificationClock(r.svc, func() time.Time { return r.now })
+
+	r.crash(t, "evt-1")
+	r.send(t)
+	listed, err := r.svc.ListDestinations(as("alice"), home)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.Contains(t, listed[0].LastDelivery.Error, "enter the address again")
+
+	renamed, err := r.svc.UpdateDestination(identitytest.OwnDevice(as("alice")), hook.ID, workspace.DestinationPatch{Name: new("Night hook")})
+	require.NoError(t, err)
+	assert.Empty(t, renamed.NewSecret)
+	before, err := kept.ListDestinations(as("alice"), home)
+	require.NoError(t, err)
+	assert.Equal(t, hook.URL, before[0].URL, "the old auth-secret file, once back, still opens it")
+	assert.Equal(t, hook.Secret, before[0].Secret)
+
+	saved, err := r.svc.UpdateDestination(identitytest.OwnDevice(as("alice")), hook.ID, workspace.DestinationPatch{URL: new(r.out.URL + "/hook/new-path")})
+	require.NoError(t, err)
+	assert.NotEmpty(t, saved.NewSecret, "nothing is signed with a secret nobody can read")
+	r.crash(t, "evt-2")
+	r.now = r.now.Add(time.Hour)
+	r.send(t)
+	r.send(t)
+	assert.Equal(t, workspace.DeliverySent, r.log(t, hook.ID)[0].Status)
+	require.NoError(t, r.svc.DeleteDestination(as("alice"), hook.ID))
+}
+
 func TestTestDestination_AReceiverThatRefusesIsTheAnswerAndCountsForNothing(t *testing.T) {
 	t.Parallel()
 	r := newDestRig(t)

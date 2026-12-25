@@ -30,6 +30,14 @@ func (r *refusedTarget) Error() string { return "refused: the address is " + r.r
 // errUnreachable is all a person learns of a send that got no answer, so nothing about the server's own network shows.
 var errUnreachable = errors.New("the destination could not be reached")
 
+// errLostAddress is a send to a destination whose address or signing secret was sealed under another auth secret, as
+// after a restore without the old one.
+var errLostAddress = errors.New("this server can no longer read the destination's address or signing secret, since its auth secret changed; enter the address again")
+
+func (d *Destination) lost() bool {
+	return d.URL == "" || d.Kind == DestinationWebhook && d.Secret == ""
+}
+
 // NewDestinationClient dials only the addresses refuse names no rule for, checked at the address each dial connects
 // to, through no proxy, and keeps a redirect as the answer (ADR 0306).
 func NewDestinationClient(refuse func(netip.AddrPort) string) *http.Client {
@@ -94,6 +102,9 @@ func (s *NotificationService) sendAlert(ctx context.Context, a alert) error {
 
 // post sends one message and returns the receiver's status; any answer but a 2xx is an error naming it.
 func (s *NotificationService) post(ctx context.Context, d *Destination, row *Delivery) (int, error) {
+	if d.lost() {
+		return 0, errLostAddress
+	}
 	body, err := messageBody(d, row, s.now().UTC())
 	if err != nil {
 		return 0, err

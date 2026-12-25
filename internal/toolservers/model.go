@@ -106,7 +106,10 @@ type Server struct {
 	SignedInName string
 	SignedInGone bool
 	Enabled      bool
-	Tools        []Tool
+	// Lost is set when its address or credential was sealed under another auth secret, as after a restore without the old
+	// one. Neither can be typed over the old, so it is only removed and added again.
+	Lost  bool
+	Tools []Tool
 	// LeftOut counts the tools of its last answer that were too large or malformed to keep.
 	LeftOut int
 	// LastError is why the last check failed, "" after one that worked.
@@ -131,8 +134,11 @@ func (s *Server) Problem() string {
 	return ""
 }
 
-// signInProblem is why the server's sign-in cannot be used, "" when it can or the server has none.
+// signInProblem is why the server cannot be signed in to, "" when it can or needs no sign-in.
 func (s *Server) signInProblem() string {
+	if s.Lost {
+		return "has an address and a key this server can no longer read, since its auth secret changed; remove it and add it again"
+	}
 	if s.SignIn == nil {
 		return ""
 	}

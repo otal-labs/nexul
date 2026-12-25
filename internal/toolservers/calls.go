@@ -225,6 +225,9 @@ func (s *Service) rest(serverID string) {
 
 // open dials srv with its credential and returns that too, for hiding it in what comes back.
 func (s *Service) open(ctx context.Context, srv *Server) (Session, credential, error) {
+	if srv.Lost {
+		return nil, credential{}, &Failure{Why: srv.signInProblem()}
+	}
 	if srv.SignIn != nil {
 		return s.openSignedIn(ctx, srv)
 	}

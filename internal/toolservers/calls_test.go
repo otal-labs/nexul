@@ -111,6 +111,21 @@ func TestCallTool_AListThatCannotBeReadGivesNoMoreTimeAndIsLeftAlone(t *testing.
 	assert.Equal(t, 2, there.calls)
 }
 
+// Its key lost with the auth secret it was sealed with, a server that needs none for some tools would answer all the same.
+func TestCallTool_AServerWhoseKeyIsLostIsNotCalled(t *testing.T) {
+	now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	srv := &Server{ID: "s-1", Name: "sentry", Enabled: true, CheckedAt: now, Lost: true}
+	srv.merge([]Offer{offer("find", "Finds.")})
+	require.NoError(t, srv.choose(choices(srv, true)))
+	there := &unlisted{}
+	s := NewService(&oneServer{srv: srv}, openGate{}, nil, nil, there, nil)
+	s.now = func() time.Time { return now }
+
+	_, _, err := s.CallTool(t.Context(), "tr-1", "outside_sentry_find", nil)
+	require.ErrorContains(t, err, "remove it and add it again")
+	assert.Zero(t, there.calls)
+}
+
 func TestListed_OnlyToolsNamedWithTheKeyIsNoList(t *testing.T) {
 	srv := &Server{ID: "s-1", Name: "sentry", Key: "find"}
 	_, err := NewService(&oneServer{srv: srv}, openGate{}, nil, nil, &unlisted{}, nil).offers(t.Context(), srv)

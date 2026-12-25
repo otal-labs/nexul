@@ -409,6 +409,9 @@ func (s *Service) withURL(ctx context.Context, b *Bot) error {
 	if b.Kind == KindEmail {
 		return s.withAddress(ctx, b)
 	}
+	if b.Token == "" { // lost with the auth secret it was sealed with; a new URL brings it back
+		return nil
+	}
 	base, err := s.instance.GetInstanceURL(ctx)
 	if err != nil {
 		return fmt.Errorf("read the instance URL: %w", err)
