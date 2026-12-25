@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +38,15 @@ func TestFoldIncidents(t *testing.T) {
 		{Kind: "check", ID: "c-1", StackID: "s-api", StartedAt: at(5), EndedAt: end(20)},
 	})
 	assert.Equal(t, []StatusIncident{{ID: "o-1", StackID: "s-api", Name: "API", State: StatusDegraded, StartedAt: at(0)}}, got)
+
+	// Two that start in one second are one incident of one name, whichever is read first: its note is kept under it.
+	pair := []StatusStretch{{Kind: "outage", ID: "o-1", StackID: "s-api", StartedAt: at(0)}, {Kind: "check", ID: "c-1", StackID: "s-api", StartedAt: at(0)}}
+	for range 2 {
+		got = foldIncidents(listed[:1], pair)
+		require.Len(t, got, 1)
+		assert.Equal(t, "c-1", got[0].ID)
+		slices.Reverse(pair)
+	}
 }
 
 func TestLasted(t *testing.T) {
