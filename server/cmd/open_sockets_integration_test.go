@@ -203,7 +203,7 @@ func connectShellRunner(t *testing.T, c socketCast) (runnerID, machineID string)
 	go func() { stopped <- edge.Run(ctx) }()
 	t.Cleanup(func() {
 		stop()
-		<-stopped
+		assert.NoError(t, <-stopped)
 	})
 	require.Eventually(t, func() bool {
 		rn, err := c.store.Runners.GetByID(t.Context(), enrolled.ID)
