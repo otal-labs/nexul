@@ -459,6 +459,7 @@ func TestManageBooking(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, at("2026-11-02T10:30:00Z"), v.EndsAt)
 	assert.Equal(t, TopicMeetingUpdated, h.repo.lastEvent(t).Topic)
+	assert.Equal(t, at("2026-11-02T10:00:00Z"), h.repo.lastEvent(t).Payload.(MeetingEvent).Moved.StartsAt, "others in the call are told too")
 
 	v, err = h.svc.CancelBooking(t.Context(), receipt.ID, receipt.Token)
 	require.NoError(t, err)

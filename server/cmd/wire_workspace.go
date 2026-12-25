@@ -30,6 +30,20 @@ func (a workspaceUserStore) NameForUserID(ctx context.Context, userID string) (s
 	return fieldOf(ctx, userID, a.users.GetUserByID, personName)
 }
 
+func (a workspaceUserStore) Timezones(ctx context.Context, userIDs []string) (map[string]string, error) {
+	users, err := a.users.UsersByID(ctx, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(users))
+	for _, u := range users {
+		if u.Timezone != "" {
+			out[u.ID] = u.Timezone
+		}
+	}
+	return out, nil
+}
+
 // workspaceMembersStore adapts tenancy's raw membership store to workspace's WorkspaceMemberStore seam
 // (ADR 0017); it bypasses tenancy.Service on purpose, since the memory.updated fan-out has no acting user to
 // check MembersWrite with (a bus handler reacting to an event, not a request).

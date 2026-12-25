@@ -76,6 +76,8 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.MeetingCancelled]: CalendarX,
   [NotificationKind.MeetingReminder]: BellRing,
   [NotificationKind.MeetingBooked]: CalendarPlus,
+  [NotificationKind.MeetingMoved]: CalendarClock,
+  [NotificationKind.MeetingRestored]: CalendarPlus,
   [NotificationKind.TicketDueSoon]: CalendarClock,
   [NotificationKind.SweepFinished]: MoonStar,
   [NotificationKind.TokenRejected]: KeyRound,

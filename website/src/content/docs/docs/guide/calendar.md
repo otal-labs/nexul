@@ -33,8 +33,9 @@ Select a meeting to open it beside the calendar. It shows where it takes place, 
 - **Accept** or **Decline** if you're invited. Your reply covers every occurrence of a repeating meeting.
 - **Edit** changes a meeting. Its organiser can change it, and so can anyone holding **Change or cancel anyone's meetings** (`calendar:delete`).
 - **Cancel** tells everyone invited. A cancelled meeting stays on the calendar, crossed out, until someone restores it with **Restore**.
+- **Moving** a meeting, or restoring it, tells everyone invited too, in the inbox and with a phone push. The notice says the new time and the old one, in the reader's own timezone. People who declined hear of it as well, since the new time may suit them. A second move before the first one's notice is read replaces that notice. A new title, place or link tells nobody, and neither does correcting a meeting that is over. A new time zone on a repeating meeting tells people when it moves a date in the next year.
 
-For a repeating meeting, an edit or a cancel asks whether it's for **This meeting** or **This and following meetings**. Changing only this one leaves the rest as they were. Changing the following ones ends the series there and carries on with your change from that date. Cancelling a series, or the rest of it, also cancels its dates you had changed on their own that haven't started, and restoring it restores them.
+For a repeating meeting, an edit or a cancel asks whether it's for **This meeting** or **This and following meetings**. Changing only this one leaves the rest as they were. Changing the following ones ends the series there and carries on with your change from that date. Either way everyone invited gets one notice, which names the next date it moved. Cancelling a series, or the rest of it, also cancels its dates you had changed on their own that haven't started, and restoring it restores them.
 
 ## Call notes
 

@@ -287,7 +287,7 @@ func kindLabel(kind string) string {
 		return "Run finished"
 	case "play.run_waiting":
 		return "Run waiting"
-	case "meeting.invited", "meeting.reminder", "meeting.booked", "meeting.cancelled":
+	case "meeting.invited", "meeting.reminder", "meeting.booked", "meeting.cancelled", "meeting.moved", "meeting.restored":
 		return "Meeting"
 	}
 	return "Update"

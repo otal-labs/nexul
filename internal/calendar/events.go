@@ -87,9 +87,21 @@ type MeetingEvent struct {
 	UserIDs []string `json:"user_ids"`
 	// InvitedIDs is who the change invited for the first time.
 	InvitedIDs []string `json:"invited_ids"`
-	BookedBy   string   `json:"booked_by,omitempty" jsonschema:"The visitor's name when they booked, moved or cancelled this call on a booking page."`
+	// UninvitedIDs is who the change took off the meeting; UserIDs holds them too.
+	UninvitedIDs []string `json:"uninvited_ids,omitempty"`
+	Moved        *Move    `json:"moved,omitempty" jsonschema:"Set when the change moved a meeting that is on."`
+	BookedBy     string   `json:"booked_by,omitempty" jsonschema:"The visitor's name when they booked, moved or cancelled this call on a booking page."`
 	// SameCall is unset by an older server, whose events then mail the visitor as they did.
 	SameCall bool `json:"same_call,omitempty" jsonschema:"Set when the change left the meeting's times, link and whether it is on as they were."`
+}
+
+// Move is the first date ahead a change moved, as it is now and as it was; a series' later dates moved with it.
+type Move struct {
+	StartsAt    time.Time `json:"starts_at"`
+	EndsAt      time.Time `json:"ends_at"`
+	WasStartsAt time.Time `json:"was_starts_at"`
+	WasEndsAt   time.Time `json:"was_ends_at"`
+	NewTimezone bool      `json:"new_timezone,omitempty" jsonschema:"Set when the series repeats in another time zone now, so later dates may have moved by another amount or not at all."`
 }
 
 // ReplyEvent is the payload for meeting.replied.
