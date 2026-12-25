@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -75,13 +76,14 @@ func exposeThrough(t *testing.T, attempts []string) (left string, last error) {
 	require.NoError(t, err)
 	var out strings.Builder
 	for _, e := range exposures {
-		fmt.Fprintf(&out, "exposure %s to %s:%d by record %s\n", e.Hostname, e.Service, e.Port, e.RecordID)
+		own := slices.ContainsFunc(zone.records["z1"], func(r Record) bool { return r.ID == e.RecordID })
+		fmt.Fprintf(&out, "exposure %s to %s:%d by a record of the zone: %t\n", e.Hostname, e.Service, e.Port, own)
 	}
 	for _, g := range gateways {
 		fmt.Fprintf(&out, "gateway %s on %s %v\n", g.ServiceID, g.Machine, g.Networks)
 	}
 	for _, r := range zone.records["z1"] {
-		fmt.Fprintf(&out, "record %s %s %s\n", r.ID, r.Name, r.Content)
+		fmt.Fprintf(&out, "record %s %s\n", r.Name, r.Content)
 	}
 	return out.String(), last
 }

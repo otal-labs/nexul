@@ -564,13 +564,22 @@ func (s *Service) createExposureRecord(ctx context.Context, g *Gateway, in Creat
 		if err := s.rememberRoute(ctx, tp, g.TunnelID, hostname, trial); err != nil {
 			return nil, err
 		}
-		origin := tunnelOrigin(target.Name, in.Port)
-		if err := tp.RouteTunnelHostname(ctx, g.TunnelID, TunnelRoute{Hostname: hostname, Service: origin}); err != nil {
-			return nil, s.classify(err)
-		}
-		return s.createOrReuseRecord(ctx, dnsp, in.ZoneID, hostname, RecordInput{
+		// The record first: a hostname that is somebody's live site has one, and is refused before the tunnel is touched.
+		rec, err := s.createOrReuseRecord(ctx, dnsp, in.ZoneID, hostname, RecordInput{
 			Type: RecordCNAME, Name: name, Content: g.TunnelID + ".cfargotunnel.com", TTL: 1, Proxied: true,
 		})
+		if err != nil {
+			return nil, err
+		}
+		origin := tunnelOrigin(target.Name, in.Port)
+		if err := tp.RouteTunnelHostname(ctx, g.TunnelID, TunnelRoute{Hostname: hostname, Service: origin}); err != nil {
+			err = s.classify(err)
+			if !rec.reused {
+				err = errors.Join(err, s.classify(dnsp.DeleteRecord(context.WithoutCancel(ctx), in.ZoneID, rec.ID)))
+			}
+			return nil, err
+		}
+		return rec, nil
 	case GatewayProxy:
 		return s.createOrReuseRecord(ctx, dnsp, in.ZoneID, hostname, RecordInput{
 			Type: aOrAAAA(g.ServerAddress), Name: name, Content: g.ServerAddress, TTL: 1,
