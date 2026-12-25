@@ -15,7 +15,9 @@ import (
 func installAsking(t *testing.T, th *testHost, args []string, answers string) string {
 	t.Helper()
 	dir := filepath.Join(th.root, "data", "nexul")
-	th.bootedServer(t, dir)
+	if u, err := th.loadUnit("nexul-runner-instance"); err == nil && u == nil { // a server that has its hosts writes no code
+		th.bootedServer(t, dir)
+	}
 	th.Interactive = true
 	th.feedStdin(dir + "\n" + strconv.Itoa(th.webPort(t)) + "\n" + answers)
 	require.NoError(t, th.runInstall(t.Context(), args))

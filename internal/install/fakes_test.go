@@ -160,6 +160,8 @@ type fakeInstance struct {
 	body   map[string]string
 	// get answers a GET of a path with its body, recording the request, under status if set; other GETs answer 200 empty.
 	get map[string]string
+	// codes is the file a kind's enrollment code is in, by the path it is enrolled at; the instance removes it once used.
+	codes map[string]string
 }
 
 type instanceRequest struct {
@@ -202,6 +204,7 @@ func (f *fakeInstance) handler() http.Handler {
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/enroll") {
+			_ = os.Remove(f.codes[r.URL.Path])                                                                                 //nolint:errcheck // only a bundled host's code is in a file
 			_, _ = fmt.Fprintf(w, `{"id":"id-%s","name":%q,"credential":"cred-%s"}`, body["name"], body["name"], body["name"]) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}
 	})
@@ -478,6 +481,9 @@ func (th *testHost) bootedServer(t *testing.T, dir string) {
 	require.NoError(t, os.WriteFile(filepath.Join(enroll, "runner-instance"), []byte("nxe_runner\n"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(enroll, "automations-instance"), []byte("nxe_automations\n"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(enroll, "setup"), []byte("nxs_setup\n"), 0o600))
+	th.instance.codes = map[string]string{
+		"/api/runners/enroll": filepath.Join(enroll, "runner-instance"), "/api/automation-hosts/enroll": filepath.Join(enroll, "automations-instance"),
+	}
 }
 
 // readFile is os.ReadFile for tests, as a string.

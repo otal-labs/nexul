@@ -7,6 +7,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -272,6 +274,9 @@ func installDir(dir string) (string, error) {
 
 // install runs the steps in order and returns the settings it wrote; the first failing step stops the rest.
 func (h *Host) install(ctx context.Context, o Options, prev *installed, tag string) (map[string]string, error) {
+	if err := h.refuseForeignBundled(); err != nil {
+		return nil, err
+	}
 	for _, s := range h.prerequisites(ctx) {
 		if err := h.step(s.label, s.run); err != nil {
 			return nil, err
@@ -417,7 +422,7 @@ func (h *Host) installBundled(ctx context.Context, o Options, kind, tag string) 
 	if existing != nil {
 		return h.keepBundled(ctx, existing, o)
 	}
-	code, err := h.waitCode(ctx, filepath.Join(o.Dir, "data", "enroll", kind+"-instance"))
+	code, err := h.waitCode(ctx, bundledCodePath(o.Dir, kind))
 	if err != nil {
 		return "", err
 	}
@@ -429,17 +434,54 @@ func (h *Host) installBundled(ctx context.Context, o Options, kind, tag string) 
 	return h.installHost(ctx, host, tag)
 }
 
+// refuseForeignBundled refuses, before anything changes, a runner or automations host named instance that serves an
+// instance on another machine: the install would take it over, with its folder and its tokens, for this one.
+func (h *Host) refuseForeignBundled() error {
+	for _, kind := range []string{kindRunner, kindAutomations} {
+		u, err := h.loadUnit(unitName(kind, "instance"))
+		if err != nil {
+			return err
+		}
+		if u == nil {
+			continue
+		}
+		server, err := url.Parse(u.Env["NEXUL_SERVER_URL"])
+		if err != nil {
+			return fmt.Errorf("read the server of %s: %w", u.Name, err)
+		}
+		host := server.Hostname()
+		if addr, err := netip.ParseAddr(host); host == "" || host == "localhost" || err == nil && addr.IsLoopback() {
+			continue
+		}
+		return fmt.Errorf("the %s named instance on this machine serves %s, and this install needs that name for its own; "+
+			"remove it with: nexul uninstall %s instance, add it to %s again under another name, then run this again", kind, server.Redacted(), kind, server.Redacted())
+	}
+	return nil
+}
+
 // localServer is where a host on the server's own machine reaches it.
 func localServer(port int) string { return fmt.Sprintf("http://127.0.0.1:%d", port) }
 
-// keepBundled leaves an installed bundled host as it is, except that it follows the server to another port, that one
-// that is not running is started, since an install may have been cut short before it was, and that a runner token pasted at this install is stored on it, which
-// restarts the runner; with none given the runner's token stays.
+// bundledCodePath is where the server writes a bundled host's enrollment code at its start while it has no such host.
+func bundledCodePath(dir, kind string) string {
+	return filepath.Join(dir, "data", "enroll", kind+"-instance")
+}
+
+// keepBundled leaves an installed bundled host as it is, except that it follows the server to another port, that one the
+// instance does not have is enrolled again, that one that is not running is started, since an install may have been cut
+// short before it was, and that a runner token pasted at this install is stored on it, which restarts the runner; with
+// none given the runner's token stays.
 func (h *Host) keepBundled(ctx context.Context, existing *Unit, o Options) (string, error) {
-	server := localServer(o.Port)
-	moved := existing.Env["NEXUL_SERVER_URL"] != server
+	server, kept := localServer(o.Port), ", already installed"
+	changed := existing.Env["NEXUL_SERVER_URL"] != server
 	existing.Env["NEXUL_SERVER_URL"] = server
-	if moved || existing.Pending || !h.unitRuns(ctx, *existing) {
+	if code := readCode(bundledCodePath(o.Dir, existing.Kind)); code != "" {
+		if err := h.enrollAgain(ctx, *existing, code); err != nil {
+			return "", err
+		}
+		changed, kept = true, ", enrolled again"
+	}
+	if changed || existing.Pending || !h.unitRuns(ctx, *existing) {
 		if err := h.handOver(ctx, *existing); err != nil { // an earlier release left no mark on a host it did not finish
 			return "", err
 		}
@@ -448,15 +490,30 @@ func (h *Host) keepBundled(ctx context.Context, existing *Unit, o Options) (stri
 		}
 	}
 	if existing.Kind != kindRunner {
-		return existing.Name + ", already installed", nil
+		return existing.Name + kept, nil
 	}
 	if o.RunnerOnePasswordToken == "" {
-		return existing.Name + ", already installed, 1Password token left as it was", nil
+		return existing.Name + kept + ", 1Password token left as it was", nil
 	}
 	if err := h.SetRunnerToken(ctx, "instance", o.RunnerOnePasswordToken); err != nil {
 		return "", err
 	}
-	return existing.Name + ", already installed, 1Password token stored and runner restarted", nil
+	return existing.Name + kept + ", 1Password token stored and runner restarted", nil
+}
+
+// enrollAgain trades code for a new credential in the place of the bundled host u's own, which the instance does not
+// know, as after a backup made elsewhere was restored; everything else of the host stays.
+func (h *Host) enrollAgain(ctx context.Context, u Unit, code string) error {
+	server := u.Env["NEXUL_SERVER_URL"]
+	enrolled, err := h.enroll(ctx, server, HostOptions{Kind: u.Kind, Name: u.Host, Code: code, StackRoot: u.Env["NEXUL_STACK_ROOT"]}, u.Version)
+	if err != nil {
+		return err
+	}
+	if _, err := writeCredential(u.Dir, enrolled.Credential); err != nil { // the only copy is the one in hand
+		_, derr := h.dropHost(ctx, u.Kind, server, enrolled.Credential)
+		return errors.Join(err, derr)
+	}
+	return nil
 }
 
 // waitCode reads an enrollment code file the server writes at boot, giving it the health timeout to appear.
