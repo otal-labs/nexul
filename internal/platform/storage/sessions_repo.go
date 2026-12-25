@@ -62,8 +62,12 @@ func (r *SessionsRepo) ListSessionsByUser(ctx context.Context, userID string) ([
 
 func (r *SessionsRepo) DeleteSession(ctx context.Context, id, userID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).DeleteSession(ctx, sqlcgen.DeleteSessionParams{ID: id, UserID: userID})
+		q := r.q.WithTx(tx)
+		n, err := q.DeleteSession(ctx, sqlcgen.DeleteSessionParams{ID: id, UserID: userID})
 		if err := affectedOne(n, err, "delete session %s", id); err != nil {
+			return err
+		}
+		if err := endConnectCode(ctx, q, userID); err != nil {
 			return err
 		}
 		return insertOutboxRows(ctx, tx, evts)
@@ -72,11 +76,24 @@ func (r *SessionsRepo) DeleteSession(ctx context.Context, id, userID string, evt
 
 func (r *SessionsRepo) DeleteOtherSessions(ctx context.Context, userID, keepID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		if err := r.q.WithTx(tx).DeleteOtherSessions(ctx, sqlcgen.DeleteOtherSessionsParams{UserID: userID, ID: keepID}); err != nil {
+		q := r.q.WithTx(tx)
+		if err := q.DeleteOtherSessions(ctx, sqlcgen.DeleteOtherSessionsParams{UserID: userID, ID: keepID}); err != nil {
 			return fmt.Errorf("delete other sessions of %s: %w", userID, err)
+		}
+		if err := endConnectCode(ctx, q, userID); err != nil {
+			return err
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})
+}
+
+// endConnectCode drops the person's live connect code with a session of theirs: whoever held that session may have made
+// it, and it would sign a phone in after the sign-out.
+func endConnectCode(ctx context.Context, q *sqlcgen.Queries, userID string) error {
+	if err := q.DeleteConnectCodesByUser(ctx, userID); err != nil {
+		return fmt.Errorf("end the connect code of %s: %w", userID, err)
+	}
+	return nil
 }
 
 func (r *SessionsRepo) TouchSession(ctx context.Context, id string, lastActive time.Time, ip string, expiresAt time.Time) error {
