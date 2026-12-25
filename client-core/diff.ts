@@ -11,7 +11,10 @@ export interface DiffStats {
   cells: number;
 }
 
-// ponytail: the LCS table is O(n*m) over what is left after trimming, so two long texts that differ throughout stay slow; swap in a diff dependency if that input appears.
+// The largest table built, 4,000 changed words against as many, each with the space after it: 2 bytes a cell, and three times as many each way ended the tab.
+const maxCells = 64_000_000;
+
+// shortcut: past maxCells what differs is all removed and then all added, until a compare needs more; swap in a diff dependency then.
 const diffTokens = (a: string[], b: string[], stats?: DiffStats): DiffLine[] => {
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start++;
@@ -24,10 +27,11 @@ const diffTokens = (a: string[], b: string[], stats?: DiffStats): DiffLine[] => 
 
   const n = endA - start;
   const m = endB - start;
-  if (stats) stats.cells += (n + 1) * (m + 1);
+  const compared = n * m <= maxCells;
+  if (stats && compared) stats.cells += (n + 1) * (m + 1);
 
-  const lcs: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
-  for (let i = n - 1; i >= 0; i--) {
+  const lcs = Array.from({ length: compared ? n + 1 : 0 }, () => new Uint16Array(m + 1));
+  for (let i = lcs.length - 2; i >= 0; i--) {
     for (let j = m - 1; j >= 0; j--) {
       lcs[i]![j] = a[start + i] === b[start + j] ? lcs[i + 1]![j + 1]! + 1 : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!);
     }
@@ -36,7 +40,7 @@ const diffTokens = (a: string[], b: string[], stats?: DiffStats): DiffLine[] => 
   const out: DiffLine[] = a.slice(0, start).map((text) => ({ type: "context", text }));
   let i = 0;
   let j = 0;
-  while (i < n && j < m) {
+  while (compared && i < n && j < m) {
     if (a[start + i] === b[start + j]) {
       out.push({ type: "context", text: a[start + i]! });
       i++;
