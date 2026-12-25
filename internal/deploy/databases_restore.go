@@ -169,8 +169,8 @@ func (j *databaseJob) restoreSteps(ctx context.Context, dump *Dump, r *DatabaseR
 	return errors.New(j.s.lostRestore(ctx, r, "it broke off"))
 }
 
-// tidy removes what a load that was cut off left of its copy and the files of failed dumps, and lists the databases a broken
-// swap set aside, for a person to remove.
+// tidy removes what a load that was cut off left of its copy, the file brought over for it and those of failed dumps, and lists
+// the databases a broken swap set aside, for a person to remove.
 func (j *databaseJob) tidy(ctx context.Context) error {
 	answer, err := j.work(ctx, DatabaseWork{Do: workRun, Timeout: tidyLimit}, "tidy")
 	if err == nil && answer.Error != "" {
@@ -188,17 +188,8 @@ func (j *databaseJob) tidy(ctx context.Context) error {
 		}
 		left = append(left, DatabaseLeftover{Name: name, Bytes: bytes})
 	}
-	dumps, err := j.s.databases.repo.ListDumps(ctx, j.stack.ID, dumpsListed)
-	if err != nil {
+	if err := j.dropLeftFiles(ctx); err != nil {
 		return err
-	}
-	for _, d := range dumps {
-		if d.Status != DumpFailed || !j.s.databases.runner.Online(d.Machine) {
-			continue
-		}
-		if err := j.s.dropFile(ctx, d.Machine, d.Slug, d.File); err != nil {
-			return err
-		}
 	}
 	evt, err := j.s.databaseChanged(ctx, j.stack)
 	if err != nil {
@@ -326,8 +317,13 @@ func (j *databaseJob) load(ctx context.Context, dump *Dump, r *DatabaseRestore) 
 	if err := j.step(ctx, r, restoreFetching); err != nil {
 		return err
 	}
-	file = "restore-" + dump.File[max(0, len(dump.File)-80):]
-	if err := j.fetch(ctx, dump, file); err != nil {
+	file = broughtOver(dump)
+	// One left by a restore that broke off would be in the way: a runner writes over no dump.
+	err := j.s.dropFile(ctx, j.machine, j.stack.Slug, file)
+	if err == nil {
+		err = j.fetch(ctx, dump, file)
+	}
+	if err != nil {
 		return fmt.Errorf("the backup could not be brought to %s: %w; nothing in the database was changed", j.machine, err)
 	}
 	defer func() {
@@ -336,6 +332,40 @@ func (j *databaseJob) load(ctx context.Context, dump *Dump, r *DatabaseRestore) 
 		}
 	}()
 	return j.loadFile(ctx, dump, file, r)
+}
+
+// broughtOver is the file a dump from elsewhere has on the machine it is restored on, while that goes on.
+func broughtOver(dump *Dump) string {
+	return "restore-" + dump.File[max(0, len(dump.File)-80):]
+}
+
+// dropLeftFiles removes the files of failed dumps, and the one the last restore brought over, which stays when its runner went
+// away before the end.
+func (j *databaseJob) dropLeftFiles(ctx context.Context) error {
+	dumps, err := j.s.databases.repo.ListDumps(ctx, j.stack.ID, dumpsListed)
+	if err != nil {
+		return err
+	}
+	for _, d := range dumps {
+		if d.Status != DumpFailed || !j.s.databases.runner.Online(d.Machine) {
+			continue
+		}
+		if err := j.s.dropFile(ctx, d.Machine, d.Slug, d.File); err != nil {
+			return err
+		}
+	}
+	last, err := j.s.databases.repo.LastRestore(ctx, j.stack.ID)
+	if err != nil || last == nil {
+		return err
+	}
+	dump, err := j.s.databases.repo.GetDump(ctx, last.DumpID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return j.s.dropFile(ctx, j.machine, j.stack.Slug, broughtOver(dump))
 }
 
 // dumpSource is a dump on its way, and how long it is.

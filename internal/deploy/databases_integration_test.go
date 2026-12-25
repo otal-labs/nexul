@@ -42,6 +42,8 @@ type fakeDatabase struct {
 	refuse     error
 	objects    map[string]string
 	tablesSeen int
+	// leaves is that the runner goes away as it loads a file brought over, and stays away.
+	leaves bool
 	// keeps is that a runner gone as it saved had finished the file.
 	keeps bool
 }
@@ -79,6 +81,15 @@ func (f *fakeDatabase) saw(name string) {
 	}
 }
 
+// goes reports whether the runner is gone before it answers; the caller holds mu.
+func (f *fakeDatabase) goes(name string, w deploy.DatabaseWork) bool {
+	if f.leaves && name == "load" && strings.HasPrefix(w.File, "restore-") {
+		f.away[w.Machine] = true
+		return true
+	}
+	return f.gone[name]
+}
+
 func (f *fakeDatabase) Work(_ context.Context, w deploy.DatabaseWork) (deploy.DatabaseAnswer, error) {
 	f.mu.Lock()
 	hold := f.hold
@@ -88,12 +99,15 @@ func (f *fakeDatabase) Work(_ context.Context, w deploy.DatabaseWork) (deploy.Da
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.away[w.Machine] {
+		return deploy.DatabaseAnswer{}, apperrs.ErrRetryable
+	}
 	name := step(w)
 	f.saw(name)
 	if f.files[w.Machine] == nil {
 		f.files[w.Machine] = map[string]string{}
 	}
-	if f.gone[name] {
+	if f.goes(name, w) {
 		if name == "save" && f.keeps {
 			f.files[w.Machine][w.File] = "dump"
 		}
@@ -133,6 +147,10 @@ func (f *fakeDatabase) Put(_ context.Context, machine, _, file, _ string, _ int6
 	defer f.mu.Unlock()
 	if f.files[machine] == nil {
 		f.files[machine] = map[string]string{}
+	}
+	// The runner writes over no dump.
+	if _, there := f.files[machine][file]; there {
+		return fmt.Errorf("%s is there already", file)
 	}
 	f.files[machine][file] = string(b)
 	return err
@@ -593,6 +611,36 @@ func TestDatabases_ASwapThatBrokeOffLeavesTheOldDataForAPerson(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, v.Leftovers)
 	assert.Empty(t, v.Busy)
+}
+
+// TestDatabases_AFileBroughtOverForARestoreThatBrokeOffIsNotInTheWay: left on the machine, it had every later restore of that
+// backup refused, and took its room for good.
+func TestDatabases_AFileBroughtOverForARestoreThatBrokeOffIsNotInTheWay(t *testing.T) {
+	r := newDatabaseRig(t, "postgres")
+	r.db.bucket = true
+	dump := r.night().Dumps[0]
+	delete(r.db.files[dbMachine], dump.File)
+	restore := func() *deploy.DatabaseRestore {
+		_, err := r.svc.RestoreDatabase(r.person(), r.id, dump.ID, "Shop DB")
+		require.NoError(t, err)
+		deploy.WaitForDatabases(r.svc)
+		return r.view().Last
+	}
+	breakOff := func() {
+		r.db.leaves = true
+		require.Equal(t, deploy.DumpFailed, restore().Status)
+		require.Len(t, r.db.files[dbMachine], 1, "the runner went away before it could be removed")
+		r.db.leaves, r.db.away = false, map[string]bool{}
+	}
+	breakOff()
+	last := restore()
+	require.Equal(t, deploy.DumpSucceeded, last.Status, last.Error)
+
+	r.db.files[dbMachine] = map[string]string{}
+	breakOff()
+	r.now = r.now.Add(time.Hour)
+	r.pass()
+	assert.Empty(t, r.db.files[dbMachine], "nor does it stay when nobody tries again")
 }
 
 // TestDatabases_AFailedDumpsFileGoes, which a runner that lost its connection as it finished may have kept.
