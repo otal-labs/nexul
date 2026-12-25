@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // maxWhenToUseChars caps the one-line when-to-use field, mirroring docs' former memory field.
@@ -68,6 +69,8 @@ type Service struct {
 	docs        DocLookup
 	tickets     TicketLookup
 	now         func() time.Time
+	// changingSources has an interview source changed one change after the other.
+	changingSources turns.Turns
 }
 
 // InstanceTemplates reads the instance's text for a template kind and key, the code default until edited (ADR 0103).

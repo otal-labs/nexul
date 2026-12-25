@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"runtime"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -401,4 +403,49 @@ func TestImport_RefusesContainersGroupedByHand(t *testing.T) {
 	}
 	_, err := stacks.GetBySlugAndMachine(t.Context(), "mine", "prod")
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "nothing is written")
+}
+
+// yieldingContainers lets another caller go on while an import saves what it found.
+type yieldingContainers struct{ *fakeContainerRepo }
+
+func (y yieldingContainers) Upsert(ctx context.Context, c *Container) error {
+	runtime.Gosched()
+	return y.fakeContainerRepo.Upsert(ctx, c)
+}
+
+// TestImport_WhileTheStackIsChanged_KeepsTheChange: an import of one more container saves the whole stack, so a variable set at
+// that moment must be in what it saves.
+func TestImport_WhileTheStackIsChanged_KeepsTheChange(t *testing.T) {
+	for range 50 {
+		s, stacks, containers := newImportTestService([]DiscoveredContainer{
+			{Name: "shop-web-1", Project: "shop", Image: "nginx:latest", Status: "running"},
+			{Name: "shop-db-1", Project: "shop", Image: "postgres:16", Status: "running"},
+		})
+		projects := newFakeProjects()
+		projects.exists["proj-1"] = true
+		s.projects = projects
+		adopt := func(name string) (*ImportResult, error) {
+			return s.Import(t.Context(), "m-1", ImportRequest{ProjectID: "proj-1", Stacks: []ImportStackGroup{{Project: "shop", Containers: []string{name}}}})
+		}
+		first, err := adopt("shop-web-1")
+		require.NoError(t, err)
+		id := first.Stacks[0].ID
+		s.services = yieldingContainers{containers}
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			_, err := adopt("shop-db-1")
+			assert.NoError(t, err)
+		})
+		wg.Go(func() {
+			_, err := s.ChangeStack(t.Context(), id, func(cur Stack) (Stack, error) {
+				cur.Env = map[string]string{"KEY": "value"}
+				return cur, nil
+			})
+			assert.NoError(t, err)
+		})
+		wg.Wait()
+		got, err := stacks.GetByID(t.Context(), id)
+		require.NoError(t, err)
+		require.Equal(t, map[string]string{"KEY": "value"}, got.Env, "the variable answered as saved")
+	}
 }

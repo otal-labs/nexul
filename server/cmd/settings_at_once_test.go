@@ -1,24 +1,35 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/email"
+	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/issuesync"
+	"github.com/otal-labs/nexul/internal/memories"
+	"github.com/otal-labs/nexul/internal/pairing"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
+	"github.com/otal-labs/nexul/internal/platform/skills"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
 // TestChangesAtOnce_ToOneSetting_BothStay is TestChangesAtOnce_ToOneRecord_BothStay for what else is saved whole: an auto
-// play, a board column, a doc folder, an issue sync, inbound mail and a person's missed-item mail.
+// play, a board column, a doc folder, an issue sync, inbound mail, a person's missed-item mail, a workspace's mention chip, a
+// built-in play's text, a workspace's run caps, an interview source, a stack's ownership, and a computer's placement and setup.
 func TestChangesAtOnce_ToOneSetting_BothStay(t *testing.T) {
 	t.Parallel()
 	h, store, svc := newRouter(t)
@@ -39,6 +50,18 @@ func TestChangesAtOnce_ToOneSetting_BothStay(t *testing.T) {
 	require.NoError(t, err)
 	address, level := "alice@example.com", email.LevelMentions
 	_, err = svc.emailSvc.SetPreference(ctx, ownerID, email.PreferencePatch{Address: &address, Level: &level})
+	require.NoError(t, err)
+
+	runner := plays.NewRunner(plays.RunnerConfig{Plays: store.Plays, Trails: store.PlayTrails, Queue: store.PlayQueue, Perm: svc.accessSvc})
+	builtin, err := svc.playsSvc.BuiltinPlay(ctx, "workspace-default", plays.UpdateDocKey)
+	require.NoError(t, err)
+	source, err := svc.memoriesSvc.AddSource(ctx, memories.InterviewSource{ProjectID: project, Kind: memories.SourceText, Label: "Notes", Body: "Ship on Fridays.", Stance: memories.StanceFollow})
+	require.NoError(t, err)
+	created := time.Now()
+	require.NoError(t, store.Pairing.CreateComputer(ctx, pairing.Computer{ID: "c-laptop", UserID: ownerID, Name: "Laptop", Kind: harness.KindT3Code, ServerURL: "https://example.com", CreatedAt: created, UpdatedAt: created}))
+	statusStacks(t, store)
+	stackUpdate := tool(t, deploy.MCPTools(svc.deploySvc), "stack_update")
+	me, err := store.Users.GetUserByID(ctx, ownerID)
 	require.NoError(t, err)
 
 	for i := range 6 {
@@ -66,6 +89,14 @@ func TestChangesAtOnce_ToOneSetting_BothStay(t *testing.T) {
 			return tool("project_update", fmt.Sprintf(`{"id":%q,"statuses":{"update":[{"id":%q,%s}]}}`, project, column, field))
 		}
 		icon := []string{"Circle", "CircleDot"}[i%2]
+		caps, stance, noFolder, runs := 10+i, []string{memories.StanceFollow, memories.StanceQuestion}[i%2], "", i%4+1
+		require.NoError(t, store.Pairing.SetComputerPlacement(ctx, ownerID, "c-laptop", pairing.MaxRunsAtOnce, "t3-project", created))
+		require.NoError(t, store.Pairing.SaveProviderSetup(ctx, "c-laptop", pairing.ProviderSetup{Provider: "codex", ConfirmedAt: &created, SkillsVersion: "old"}, created,
+			eventbus.OutboxEvent{ID: fmt.Sprintf("setup-%d", i), Topic: "test.setup", Payload: map[string]string{}}))
+		stackOwner := ""
+		if on {
+			stackOwner = me.Login
+		}
 		var wg sync.WaitGroup
 		for _, change := range []func() error{
 			autoPlay(fmt.Sprintf(`"enabled":%t`, on)),
@@ -93,6 +124,62 @@ func TestChangesAtOnce_ToOneSetting_BothStay(t *testing.T) {
 				_, err := svc.emailSvc.SetPreference(ctx, ownerID, email.PreferencePatch{Level: &level})
 				return err
 			},
+			func() error {
+				_, err := svc.tenancySvc.Rename(ctx, ownerID, "workspace-default", &name, nil)
+				return err
+			},
+			func() error {
+				_, err := svc.tenancySvc.SetMentionChipTemplate(ctx, ownerID, "workspace-default", "chip "+name)
+				return err
+			},
+			tool("play_update", fmt.Sprintf(`{"workspace_id":"workspace-default","id":%q,"enabled":%t}`, builtin.ID, on)),
+			func() error {
+				_, err := stackUpdate.Call(ctx, json.RawMessage(fmt.Sprintf(`{"id":"stack-site","ownership":{"owner":%q}}`, stackOwner)))
+				return err
+			},
+			func() error {
+				_, err := stackUpdate.Call(ctx, json.RawMessage(fmt.Sprintf(`{"id":"stack-site","ownership":{"rules":[{"path":%q,"owner":%q}]}}`, name, me.Login)))
+				return err
+			},
+			func() error {
+				_, err := svc.playsSvc.SetBuiltinInstructions(ctx, "workspace-default", plays.UpdateDocKey, name)
+				return err
+			},
+			func() error {
+				_, err := runner.SetRunCaps(ctx, "workspace-default", plays.RunCapsPatch{MonthlyRuns: &caps})
+				return err
+			},
+			func() error {
+				_, err := runner.SetRunCaps(ctx, "workspace-default", plays.RunCapsPatch{BreakerRuns: &caps})
+				return err
+			},
+			func() error {
+				_, err := svc.memoriesSvc.UpdateSource(ctx, source.ID, memories.SourceChange{Label: &name})
+				return err
+			},
+			func() error {
+				_, err := svc.memoriesSvc.UpdateSource(ctx, source.ID, memories.SourceChange{Stance: &stance})
+				return err
+			},
+			func() error {
+				_, err := svc.pairingSvc.UpdateComputer(ctx, ownerID, "c-laptop", pairing.ComputerPatch{RunsAtOnce: &runs})
+				return err
+			},
+			func() error {
+				_, err := svc.pairingSvc.UpdateComputer(ctx, ownerID, "c-laptop", pairing.ComputerPatch{ChatProjectID: &noFolder})
+				return err
+			},
+			func() error {
+				_, err := svc.pairingSvc.UnconfirmProviderSetup(ctx, ownerID, "c-laptop", "codex")
+				return err
+			},
+			func() error {
+				// Coming after the confirmation is withdrawn, it has nothing to record.
+				if _, err := svc.pairingSvc.RecordSkillsVersion(ctx, ownerID, "c-laptop", skills.SetVersion); err != nil && !errors.Is(err, apperrs.ErrInvalid) {
+					return err
+				}
+				return nil
+			},
 		} {
 			wg.Go(func() { assert.NoError(t, change()) })
 		}
@@ -116,5 +203,27 @@ func TestChangesAtOnce_ToOneSetting_BothStay(t *testing.T) {
 		p, err := store.Email.Preference(ctx, ownerID)
 		require.NoError(t, err)
 		assert.Equal(t, []string{address, string(level)}, []string{p.Address, string(p.Level)}, "round %d: missed-item mail", i)
+		ws, err := store.Workspaces.Get(ctx, "workspace-default")
+		require.NoError(t, err)
+		assert.Equal(t, []string{name, "chip " + name}, []string{ws.Name, ws.MentionChipTemplate}, "round %d: the workspace", i)
+		b, err := store.Plays.Get(ctx, builtin.ID)
+		require.NoError(t, err)
+		assert.Equal(t, []any{on, name}, []any{b.Enabled, b.Instructions}, "round %d: the built-in play", i)
+		rc, err := store.PlayQueue.RunCaps(ctx, "workspace-default")
+		require.NoError(t, err)
+		assert.Equal(t, []int{caps, caps}, []int{rc.MonthlyRuns, rc.BreakerRuns}, "round %d: the run caps", i)
+		src, err := store.Memories.GetSource(ctx, source.ID)
+		require.NoError(t, err)
+		assert.Equal(t, []string{name, stance}, []string{src.Label, src.Stance}, "round %d: the interview source", i)
+		own, err := store.StackOwnership.Ownership(ctx, "stack-site")
+		require.NoError(t, err)
+		require.Len(t, own.Rules, 1, "round %d: the stack's ownership", i)
+		assert.Equal(t, []any{on, name}, []any{own.OwnerID == ownerID, own.Rules[0].Path}, "round %d: the stack's ownership", i)
+		computer, err := store.Pairing.GetComputer(ctx, ownerID, "c-laptop")
+		require.NoError(t, err)
+		assert.Equal(t, []any{runs, ""}, []any{computer.RunsAtOnce, computer.ChatProjectID}, "round %d: the computer's placement", i)
+		setups, err := store.Pairing.ListProviderSetups(ctx, "c-laptop")
+		require.NoError(t, err)
+		assert.Nil(t, setups[0].ConfirmedAt, "round %d: the withdrawn setup", i)
 	}
 }

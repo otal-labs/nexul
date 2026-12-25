@@ -386,25 +386,19 @@ func (s *Service) containerTargets(ctx context.Context, projectID, machineName s
 // name with its freshly observed facts, then publishes TopicStackCreated carrying the newly adopted rows: the
 // topology subscriber anchors one node per container from that payload, so an event without them draws nothing.
 func (s *Service) importStack(ctx context.Context, projectID, machineName, slugSource string, names []string, byName map[string]DiscoveredContainer) (*Stack, error) {
-	slug := Slug(slugSource, dnsLabelMaxLen)
-	stack, err := s.stacks.GetBySlugAndMachine(ctx, slug, machineName)
+	slug, now := Slug(slugSource, dnsLabelMaxLen), s.now().UTC()
+	stack, err := s.stackToImport(ctx, Stack{
+		ID: ids.New(), ProjectID: projectID, Name: slugSource, Slug: slug, Machine: machineName,
+		Strategy: StrategyCompose, Managed: false,
+		CreatedAt: now, UpdatedAt: now,
+	})
 	if err != nil {
-		if !errors.Is(err, apperrs.ErrNotFound) {
-			return nil, fmt.Errorf("get stack %s on %s: %w", slug, machineName, err)
-		}
-		stack = nil
+		return nil, err
 	}
-	now := s.now().UTC()
-	if stack == nil {
-		created := applyStackDefaults(Stack{
-			ID: ids.New(), ProjectID: projectID, Name: slugSource, Slug: slug, Machine: machineName,
-			Strategy: StrategyCompose, Managed: false,
-			CreatedAt: now, UpdatedAt: now,
-		})
-		stack = &created
-		if err := s.stacks.Create(ctx, stack); err != nil {
-			return nil, fmt.Errorf("create unmanaged stack %s: %w", slug, err)
-		}
+	defer s.stackTurn(stack.ID)()
+	// Read again in its turn: the save below writes the whole stack, so a variable set meanwhile must be in it.
+	if stack, err = s.stacks.GetByID(ctx, stack.ID); err != nil {
+		return nil, fmt.Errorf("get stack %s on %s: %w", slug, machineName, err)
 	}
 	// What is imported was found on this machine, whatever was left on another before.
 	foundHere := stack.ContainersMachine != ""
@@ -442,6 +436,22 @@ func (s *Service) importStack(ctx context.Context, projectID, machineName, slugS
 		return nil, fmt.Errorf("publish adopted containers for stack %s: %w", slug, err)
 	}
 	return stack, nil
+}
+
+// stackToImport is the stack that has fresh's slug on its machine already, or fresh, created.
+func (s *Service) stackToImport(ctx context.Context, fresh Stack) (*Stack, error) {
+	stack, err := s.stacks.GetBySlugAndMachine(ctx, fresh.Slug, fresh.Machine)
+	if err == nil {
+		return stack, nil
+	}
+	if !errors.Is(err, apperrs.ErrNotFound) {
+		return nil, fmt.Errorf("get stack %s on %s: %w", fresh.Slug, fresh.Machine, err)
+	}
+	fresh = applyStackDefaults(fresh)
+	if err := s.stacks.Create(ctx, &fresh); err != nil {
+		return nil, fmt.Errorf("create unmanaged stack %s: %w", fresh.Slug, err)
+	}
+	return &fresh, nil
 }
 
 // importContainer upserts one observed container by (stack, name); an unmatched name (discovery ran again and

@@ -592,6 +592,11 @@ func (s *Service) SetBuiltinInstructions(ctx context.Context, workspaceID, key, 
 	if err != nil {
 		return nil, err
 	}
+	defer s.changing.Take(p.ID)()
+	// Read again in its turn: a play switched off meanwhile stays off.
+	if p, err = s.BuiltinPlay(ctx, workspaceID, key); err != nil {
+		return nil, err
+	}
 	if err := s.requireOn(ctx, p, permissions.PlaysWrite); err != nil {
 		return nil, err
 	}

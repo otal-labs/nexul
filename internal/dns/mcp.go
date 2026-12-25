@@ -186,6 +186,7 @@ func recordTools(s *Service) []mcptool.Tool {
 				"instead.",
 			mcptool.Hints{Idempotent: true},
 			func(ctx context.Context, in recordUpdateIn) (any, error) {
+				defer s.publishing.Take("record " + in.ID)()
 				cur, err := s.GetRecord(ctx, in.ZoneID, in.ID)
 				if err != nil {
 					return nil, listedBy(err, "dns_record_list lists the zone's records")

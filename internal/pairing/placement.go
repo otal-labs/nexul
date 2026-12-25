@@ -853,6 +853,10 @@ func (s *Service) UpdateComputer(ctx context.Context, userID, computerID string,
 		c.BearerToken = ""
 		return c, nil
 	}
+	defer s.changingComputers.Take(c.ID)()
+	if c, err = s.ownComputer(ctx, userID, computerID); err != nil {
+		return nil, err
+	}
 	return s.SetComputerPlacement(ctx, userID, computerID, deref(patch.RunsAtOnce, runsAtOnce(*c)), deref(patch.ChatProjectID, c.ChatProjectID))
 }
 

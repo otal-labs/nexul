@@ -653,6 +653,7 @@ func ownershipAfter(ctx context.Context, s *Service, stackID string, in *ownersh
 	if in == nil {
 		return nil, nil
 	}
+	defer s.ownershipTurn(stackID)()
 	cur, err := s.Ownership(ctx, stackID)
 	if err != nil {
 		return nil, err
@@ -670,7 +671,7 @@ func ownershipAfter(ctx context.Context, s *Service, stackID string, in *ownersh
 	if in.Rules != nil {
 		o.Rules = in.Rules
 	}
-	v, err := s.UpdateOwnership(ctx, stackID, o)
+	v, err := s.updateOwnership(ctx, stackID, o)
 	return &v, err
 }
 

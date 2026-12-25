@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -200,6 +202,23 @@ func TestRecordUpdate_OmittedFieldsKeepTheirValue(t *testing.T) {
 	assert.False(t, got.(recordResult).Proxied, "an explicit false turns the proxy off")
 	assert.Equal(t, "t2.cfargotunnel.com", got.(recordResult).Content)
 	assert.Equal(t, []string{TopicRecordChanged, TopicRecordChanged}, f.repo.topics())
+}
+
+func TestRecordUpdate_TwoAtOnce_BothStay(t *testing.T) {
+	for range 100 {
+		f := newToolFakes(t)
+		tools := f.tools()
+		update := tools[slices.IndexFunc(tools, func(tool mcptool.Tool) bool { return tool.Name == "dns_record_update" })]
+		var wg sync.WaitGroup
+		for _, field := range []string{`"content":"t2.cfargotunnel.com"`, `"proxied":false`, `"name":"www.example.com"`} {
+			wg.Go(func() {
+				_, err := update.Call(t.Context(), json.RawMessage(`{"zone_id":"z1","id":"r1",`+field+`}`))
+				assert.NoError(t, err)
+			})
+		}
+		wg.Wait()
+		require.Equal(t, Record{ID: "r1", ZoneID: "z1", Type: RecordCNAME, Name: "www.example.com", Content: "t2.cfargotunnel.com", TTL: 1}, f.records.records["z1"][0])
+	}
 }
 
 func TestRecordList(t *testing.T) {

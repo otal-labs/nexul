@@ -154,6 +154,16 @@ func (s *Service) Ownership(ctx context.Context, stackID string) (OwnershipView,
 // open its project, and every role be one of its workspace. One it already names may stay after leaving or being
 // deleted, so changing one part never waits on another.
 func (s *Service) UpdateOwnership(ctx context.Context, stackID string, o Ownership) (OwnershipView, error) {
+	defer s.ownershipTurn(stackID)()
+	return s.updateOwnership(ctx, stackID, o)
+}
+
+// ownershipTurn is a turn of its own: its holder reads CODEOWNERS from the git host, which no other change of the stack waits for.
+func (s *Service) ownershipTurn(stackID string) (done func()) {
+	return s.stackTurn("ownership " + stackID)
+}
+
+func (s *Service) updateOwnership(ctx context.Context, stackID string, o Ownership) (OwnershipView, error) {
 	stack, err := s.loadStack(ctx, stackID, permissions.StacksWrite)
 	if err != nil {
 		return OwnershipView{}, fmt.Errorf("get stack %s: %w", stackID, err)

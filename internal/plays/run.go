@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/labels"
 	"github.com/otal-labs/nexul/internal/platform/redact"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // Resource types the access overwrite table keys per-resource permissions on; they mirror access's own.
@@ -399,6 +400,8 @@ type Runner struct {
 	shutdown <-chan struct{}
 	// lockStarts holds a one-at-a-time lock from the check that nothing holds it to the run being marked as holding it.
 	lockStarts startLocks
+	// changingCaps has a workspace's run caps changed one change after the other.
+	changingCaps turns.Turns
 
 	mu sync.Mutex
 	// away are the runs a restart could not follow, by the computer that was away.
