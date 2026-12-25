@@ -45,7 +45,8 @@ which consumes `git.issue` and `git.issue_comment` and reaches tickets and chat 
   takes it whenever the two were last in step, after applying an issue as after writing one. A push writes nothing
   when the ticket hashes to that alone: comparing it with the inbound or outbound hash too would drop a ticket put
   back as it was before the last sync, which still differs from its issue now. Links stored before the ticket hash
-  existed fall back to the other two until their first sync.
+  existed fall back to the other two until their first sync. For the same reason applying an issue empties the outbound
+  hash and writing one the inbound: an issue put back on GitHub as it was before the last sync is a change.
 - **Creating issues.** Adding the trigger label to an unlinked ticket of a synced project creates its issue. The body
   carries a hidden `<!-- nexul:ticket:<id> -->`, and a comment `<!-- nexul:message:<id> -->`: a retry after a lost
   answer first looks for the marker among what changed since its first try, so a timed-out request GitHub accepted

@@ -416,7 +416,7 @@ func (s *Service) closedByNexul(ctx context.Context, m MergeWrite, issue Issue) 
 func (s *Service) stateInStep(ctx context.Context, sy Sync, link Link, issue Issue) error {
 	in := FieldsFromIssue(issue, sy.trigger())
 	if was := Hash(otherState(in)); was == link.InboundHash || was == link.OutboundHash {
-		link.OutboundHash = Hash(in)
+		link.InboundHash, link.OutboundHash = "", Hash(in)
 		if issue.UpdatedAt.After(link.IssueUpdatedAt) {
 			link.IssueUpdatedAt = issue.UpdatedAt
 		}

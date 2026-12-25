@@ -57,7 +57,8 @@ type Link struct {
 	TicketID    string
 	// Paused is a label-mode issue whose label was removed; the link stays so adding it back resumes.
 	Paused bool
-	// InboundHash is Hash of the issue last applied to the ticket; OutboundHash of what Nexul last wrote to GitHub.
+	// InboundHash is Hash of the issue last applied to the ticket; OutboundHash of what Nexul last wrote to GitHub. The
+	// later of the two empties the other, or an issue put back as it was before would pass for an echo.
 	InboundHash  string
 	OutboundHash string
 	// TicketHash is Hash of the ticket as its issue takes it when the two were last in step, so what GitHub changed is
