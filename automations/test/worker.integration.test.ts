@@ -1,4 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import { readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { FakeResolver } from "./fake-resolver.ts";
 import { WorkspaceManagers } from "../src/managers.ts";
 import { PoolResolution } from "../src/pool-resolution.ts";
@@ -61,7 +63,8 @@ describe("threadWorkerFactory (real worker_thread)", () => {
     expect(lines.filter((l) => l.includes("worker crashed") || l.includes("automation worker error") || l.includes("exited"))).toEqual([]);
   });
 
-  test("a worker that exits on its own is reported stale, so the next poll respawns it", async () => {
+  test("a worker that exits on its own is reported stale, so the next poll respawns it, and leaves no code behind", async () => {
+    const automationId = `crash-${crypto.randomUUID()}`;
     const lines: string[] = [];
     const logSpy = spyOn(console, "log").mockImplementation((line: unknown) => lines.push(String(line)));
     const errorSpy = spyOn(console, "error").mockImplementation((line: unknown) => lines.push(String(line)));
@@ -70,7 +73,7 @@ describe("threadWorkerFactory (real worker_thread)", () => {
       await new Promise<void>((resolve) => {
         threadWorkerFactory.spawn(
           {
-            automationId: "crash-1",
+            automationId,
             automationName: "crash-test",
             code: "export const notDefault = 1;",
             url: "http://127.0.0.1:1",
@@ -90,6 +93,7 @@ describe("threadWorkerFactory (real worker_thread)", () => {
     }
 
     expect(lines.some((l) => l.includes("automation worker exited on its own"))).toBe(true);
+    expect(readdirSync(tmpdir()).filter((name) => name.includes(automationId))).toEqual([]);
   });
 
   test("a thread's hello pool reaches its handler with references resolved by the supervisor and a failed one left out", async () => {
