@@ -30,6 +30,14 @@ func TestADFMarkdown(t *testing.T) {
 				{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"inner"}]}]}]}]},
 			{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"two"}]}]}]}]}`,
 			"3. one\n   - inner\n4. two"},
+		{"a checklist keeps its ticks and what is nested in it", `{"type":"doc","content":[{"type":"taskList","attrs":{"localId":"l"},"content":[
+			{"type":"taskItem","attrs":{"localId":"1","state":"DONE"},"content":[{"type":"text","text":"back up"},{"type":"hardBreak"},{"type":"text","text":"- twice"}]},
+			{"type":"taskItem","attrs":{"localId":"2","state":"TODO"},"content":[{"type":"text","text":"migrate","marks":[{"type":"strong"}]}]},
+			{"type":"taskList","attrs":{"localId":"n"},"content":[
+				{"type":"taskItem","attrs":{"localId":"3","state":"DONE"},"content":[{"type":"text","text":"EU"}]},
+				{"type":"blockTaskItem","attrs":{"localId":"4","state":"TODO"},"content":[{"type":"paragraph","content":[{"type":"text","text":"US"}]}]}]},
+			{"type":"taskItem","attrs":{"localId":"5","state":"TODO"}}]}]}`,
+			"- [x] back up\n  \\- twice\n- [ ] **migrate**\n  - [x] EU\n  - [ ] US\n- [ ]"},
 		{"code, quote and rule", `{"type":"doc","content":[
 			{"type":"codeBlock","attrs":{"language":"go"},"content":[{"type":"text","text":"x := 1\n` + "```" + `"}]},
 			{"type":"blockquote","content":[{"type":"paragraph","content":[{"type":"text","text":"a"}]},{"type":"paragraph","content":[{"type":"text","text":"b"}]}]},

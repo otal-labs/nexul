@@ -87,7 +87,7 @@ If Linear asks Nexul to slow down, the import waits and carries on by itself, fr
 ### From Jira
 
 - **Tickets.** Each issue becomes a ticket with its summary and description, a list of its attachments, and a line linking back to the issue and naming who reported it. An issue under an epic, and a sub-task, becomes a [sub-ticket](/docs/guide/docs-tickets-and-board/#tickets) of its parent's ticket. Nesting goes one level deep, so a sub-task under a story that is itself under an epic comes in as a top-level ticket: the story keeps its epic, and the sub-task loses its link to the story.
-- **Text.** Jira's rich text becomes markdown: paragraphs, headings, lists, quotes, code blocks and links. A mention becomes the person's name as plain text, and anything else, such as a panel or a table, keeps its text.
+- **Text.** Jira's rich text becomes markdown: paragraphs, headings, lists, checklists with their ticks, quotes, code blocks and links. A mention becomes the person's name as plain text, and anything else, such as a panel or a table, keeps its text.
 - **Statuses.** Each status lands by its category: to do in the project's first backlog column, in progress in its first in-progress column, and done in its first done column. A status with no category goes to the first backlog column.
 - **Types and priority.** An issue's type becomes the project's [ticket type](/docs/guide/docs-tickets-and-board/#tickets) of the same name, such as Bug, and otherwise its default type. Highest becomes urgent, High high, Medium normal, and Low and Lowest low.
 - **People.** The assignee becomes the developer when their email matches someone who can open the project. Jira hides some people's emails; they stay unassigned, and the body says who held it.
