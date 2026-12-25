@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { DEFAULT_REMIND_MINUTES, dayKey, occurrenceTimes, type Meeting, type Repeat } from "@nexul/client-core/calendar";
+import { DEFAULT_REMIND_MINUTES, dayKey, lastRepeatDay, occurrenceTimes, type Meeting, type Repeat } from "@nexul/client-core/calendar";
 
 import { dateInput, endOfDayInstant, instantOf, timeInput } from "@/utils/CalendarUtility";
 
@@ -95,6 +95,7 @@ export const endsDaysLater = (form: Pick<MeetingFormData, "start" | "end" | "ove
 export const meetingFormDefaults = (meeting: Meeting, slot?: string): MeetingFormData => {
   const times = occurrenceTimes(meeting, slot);
   const midnights = midnightsBetween(times.starts_at, times.ends_at);
+  const lastDay = lastRepeatDay(meeting);
   const where = (): MeetingFormData["where"] => {
     if (meeting.voice_channel_id) return "channel";
     return meeting.link ? "link" : "nowhere";
@@ -107,7 +108,7 @@ export const meetingFormDefaults = (meeting: Meeting, slot?: string): MeetingFor
     overnight: midnights > 0,
     full_days: midnights - (timeInput(times.ends_at) <= timeInput(times.starts_at) ? 1 : 0),
     repeats: meeting.repeats,
-    repeat_until: meeting.repeat_until ? dateInput(meeting.repeat_until) : "",
+    repeat_until: lastDay ? dayKey(lastDay) : "",
     where: where(),
     voice_channel_id: meeting.voice_channel_id,
     link: meeting.link,

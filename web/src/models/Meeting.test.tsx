@@ -87,6 +87,9 @@ describe("meetingBody", () => {
   });
 });
 
+// Times on the reader's clock, whatever zone the test runs in.
+const local = (day: number, hour: number, minute = 0) => new Date(2026, 10, day, hour, minute).toISOString();
+
 const meeting: Meeting = {
   id: "m-1", workspace_id: "ws-1", organiser_id: "u-1", title: "Standup", notes: "Agenda", starts_at: "2026-11-02T10:00:00Z", ends_at: "2026-11-02T10:30:00Z",
   timezone: "UTC", voice_channel_id: "", link: "https://meet.example.com/x", repeats: "weekly", repeat_until: "2026-12-31T23:59:59Z", remind_minutes: 30,
@@ -102,6 +105,11 @@ describe("meetingFormDefaults", () => {
     expect(defaults.repeat_until).not.toBe("");
   });
 
+  it("end a series the next part goes on from on its own last day", () => {
+    const part: Meeting = { ...meeting, starts_at: local(2, 10), ends_at: local(2, 10, 30), repeat_until: new Date(2026, 10, 23, 9, 59, 59).toISOString() };
+    expect(meetingFormDefaults(part).repeat_until).toBe("2026-11-22");
+  });
+
   it("read a voice channel and nowhere", () => {
     expect(meetingFormDefaults({ ...meeting, link: "", voice_channel_id: "vc-1" }).where).toBe("channel");
     const endless: Meeting = { ...meeting, link: "" };
@@ -109,9 +117,6 @@ describe("meetingFormDefaults", () => {
     expect(meetingFormDefaults(endless)).toMatchObject({ where: "nowhere", repeat_until: "" });
   });
 });
-
-// Times on the reader's clock, whatever zone the test runs in.
-const local = (day: number, hour: number, minute = 0) => new Date(2026, 10, day, hour, minute).toISOString();
 
 describe("a meeting that runs past midnight", () => {
   const late = (starts_at: string, ends_at: string) => meetingFormDefaults({ ...meeting, starts_at, ends_at });

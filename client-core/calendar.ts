@@ -166,6 +166,15 @@ export const occurrenceTimes = (meeting: Meeting, slot?: string): { starts_at: s
   return { starts_at: new Date(start).toISOString(), ends_at: new Date(start + length).toISOString() };
 };
 
+// The last day a series can take place on, on the reader's clock. Its end is an instant: a split leaves it a second before a
+// date it no longer has, and the end of a day somewhere else may fall in the reader's next one.
+export const lastRepeatDay = (meeting: Pick<Meeting, "starts_at" | "repeat_until">): Date | undefined => {
+  if (!meeting.repeat_until) return undefined;
+  const [start, end] = [new Date(meeting.starts_at), new Date(meeting.repeat_until)];
+  const startOnEndDay = new Date(end.getFullYear(), end.getMonth(), end.getDate(), start.getHours(), start.getMinutes());
+  return addDays(end, startOnEndDay > end ? -1 : 0);
+};
+
 // A person's calendar feed; url comes only in the answer that made it, the one time it is shown.
 export interface CalendarFeed {
   on: boolean;
