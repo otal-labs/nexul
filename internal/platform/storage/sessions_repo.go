@@ -67,8 +67,9 @@ func (r *SessionsRepo) DeleteSession(ctx context.Context, id, userID string, evt
 		if err := affectedOne(n, err, "delete session %s", id); err != nil {
 			return err
 		}
-		if err := endConnectCode(ctx, q, userID); err != nil {
-			return err
+		err = q.DeleteConnectCodesOfSession(ctx, sqlcgen.DeleteConnectCodesOfSessionParams{UserID: userID, SessionID: sql.NullString{String: id, Valid: true}})
+		if err != nil {
+			return fmt.Errorf("end the connect code made on session %s: %w", id, err)
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})
@@ -87,8 +88,8 @@ func (r *SessionsRepo) DeleteOtherSessions(ctx context.Context, userID, keepID s
 	})
 }
 
-// endConnectCode drops the person's live connect code with a session of theirs: whoever held that session may have made
-// it, and it would sign a phone in after the sign-out.
+// endConnectCode drops the person's live connect code, whichever session made it, when all or several of theirs end: it would
+// sign a phone in after the sign-out.
 func endConnectCode(ctx context.Context, q *sqlcgen.Queries, userID string) error {
 	if err := q.DeleteConnectCodesByUser(ctx, userID); err != nil {
 		return fmt.Errorf("end the connect code of %s: %w", userID, err)

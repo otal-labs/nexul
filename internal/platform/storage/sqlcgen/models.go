@@ -454,6 +454,7 @@ type ConnectCode struct {
 	CreatedAt int64
 	ExpiresAt int64
 	Sso       int64
+	SessionID sql.NullString
 }
 
 type ConnectorAppConfig struct {

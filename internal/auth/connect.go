@@ -37,8 +37,10 @@ func (s *Service) IssueConnectCode(ctx context.Context, userID, host string) (Co
 	now := s.cfg.Now().UTC()
 	expires := now.Add(connectCodeTTL)
 	ses := SessionFromCtx(ctx)
-	sso := ses != nil && ses.SSO
-	if err := s.cfg.ConnectCodes.ReplaceConnectCode(ctx, userID, crypto.Digest(raw), sso, now, expires); err != nil {
+	if ses == nil {
+		ses = &Session{}
+	}
+	if err := s.cfg.ConnectCodes.ReplaceConnectCode(ctx, userID, crypto.Digest(raw), ses.ID, ses.SSO, now, expires); err != nil {
 		return ConnectCode{}, fmt.Errorf("store connect code: %w", err)
 	}
 	return ConnectCode{Code: formatConnectCode(raw), Host: host, ExpiresAt: expires}, nil

@@ -268,7 +268,7 @@ sudo nexul server owner-link
 
 It prints a link that signs you in as the Owner. On a Mac, leave `sudo` out; on Windows, use an administrator PowerShell. With several Owners it asks whose, or say so with `--owner <login>`.
 
-- It works once, within 15 minutes, and making another one for the same person ends it. So does a [phone's code](/docs/guide/phone-app/) they make meanwhile.
+- It works once, within 15 minutes, and making another one for the same person ends it. So does a [phone's code](/docs/guide/phone-app/) they make meanwhile, or **Sign out everywhere else**.
 - Open it and press **Sign in**. Opening it alone uses nothing up, so a chat or mail app that fetches it for a preview does no harm.
 - If the address in it doesn't reach the server any more, put `/login/owner` and all that follows after one that does.
 - It is only for an active Owner of the instance, never for anyone else, and what it opens is an ordinary session, listed with your other devices. Add a passkey, or put the sign-in provider's secret back, before you sign out.
