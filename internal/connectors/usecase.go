@@ -622,14 +622,30 @@ func (s *Service) storePrivateKey(ctx context.Context, connectorID, privateKey s
 	if err := s.appConfigStore.SetPrivateKey(ctx, connectorID, privateKey, changed(connectorID)); err != nil {
 		return AppConfigStatus{}, fmt.Errorf("save private key %s: %w", connectorID, err)
 	}
-	return s.AppConfigStatus(ctx, connectorID)
+	return s.appConfigStatus(ctx, connectorID)
 }
 
-// AppConfigStatus returns connectorID's app registration without its secret.
+// AppConfigStatus returns connectorID's app registration without its secret, to whoever may read or change the connector.
+// Anyone else is told only whether GitHub has an App and where its public page is, which people install it on their own account from.
 func (s *Service) AppConfigStatus(ctx context.Context, connectorID string) (AppConfigStatus, error) {
 	if _, ok := s.registry[connectorID]; !ok {
 		return AppConfigStatus{}, fmt.Errorf("%w: unknown connector %q", apperrs.ErrNotFound, connectorID)
 	}
+	refused := s.require(ctx, connectorID, permissions.ConnectorsRead)
+	if permissions.Refused(refused) {
+		refused = s.require(ctx, connectorID, permissions.ConnectorsWrite)
+	}
+	if refused != nil && (connectorID != "github" || !permissions.Refused(refused)) {
+		return AppConfigStatus{}, refused
+	}
+	st, err := s.appConfigStatus(ctx, connectorID)
+	if err != nil || refused == nil {
+		return st, err
+	}
+	return AppConfigStatus{Configured: st.Configured, BaseURL: st.BaseURL, AppSlug: st.AppSlug}, nil
+}
+
+func (s *Service) appConfigStatus(ctx context.Context, connectorID string) (AppConfigStatus, error) {
 	if s.appConfigStore == nil {
 		return AppConfigStatus{}, nil
 	}
