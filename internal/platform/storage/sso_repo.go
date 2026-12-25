@@ -241,6 +241,7 @@ func (r *SSORepo) StaleGrants(ctx context.Context, before time.Time, limit int) 
 	for _, row := range rows {
 		token, err := crypto.Decrypt(r.encKey, string(row.RefreshToken))
 		if err != nil {
+			warnLost(ctx, string(row.RefreshToken), "the single sign-on grant of "+row.UserID)
 			token = nil
 		}
 		out = append(out, sso.StoredGrant{UserID: row.UserID, RefreshToken: string(token)})

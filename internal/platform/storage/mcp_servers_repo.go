@@ -349,6 +349,9 @@ func (r *MCPServersRepo) toServer(row sqlcgen.McpServer) (*toolservers.Server, e
 	if err != nil && !lost {
 		return nil, err
 	}
+	if lost {
+		warnLost(context.Background(), row.Url+row.Secret+row.SignInSecret, "what is stored for MCP server "+row.ID)
+	}
 	var tools []toolservers.Tool
 	if err := json.Unmarshal([]byte(row.Tools), &tools); err != nil {
 		return nil, fmt.Errorf("decode the tools of MCP server %s: %w", row.ID, err)

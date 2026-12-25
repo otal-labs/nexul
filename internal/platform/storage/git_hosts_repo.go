@@ -178,6 +178,9 @@ func (r *GitHostsRepo) toHost(row sqlcgen.GitHost) (*githosts.Host, error) {
 	if err != nil && !lost {
 		return nil, err
 	}
+	if lost {
+		warnLost(context.Background(), row.Token, "the token of git host "+row.ID)
+	}
 	clone, err := r.open(row.CloneToken)
 	if err != nil && !lost {
 		return nil, err

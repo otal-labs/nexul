@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/crypto"
@@ -357,7 +356,7 @@ func (r *CallTranscriptsRepo) SpeechService(ctx context.Context) (transcripts.Sp
 	}
 	key, err := crypto.Decrypt(r.encKey, row.ApiKey)
 	if err != nil {
-		slog.WarnContext(ctx, "the speech service's key cannot be unsealed with this auth secret; enter it again", "error", err)
+		warnLost(ctx, row.ApiKey, "the speech service's key")
 		return transcripts.SpeechService{}, nil
 	}
 	st.Key = string(key)

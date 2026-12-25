@@ -107,6 +107,9 @@ func (r *BotwebhooksRepo) toBot(row sqlcgen.Botwebhook) (*botwebhook.Bot, error)
 	if err != nil && !errors.Is(err, crypto.ErrDecrypt) {
 		return nil, fmt.Errorf("open token of bot %s: %w", row.ID, err)
 	}
+	if err != nil {
+		warnLost(context.Background(), row.Token, "the token of bot "+row.ID)
+	}
 	// Learned on every read, so an address an agent lists after a restart is masked in its trail as it was when minted.
 	redact.Learn(row.MailToken)
 	return &botwebhook.Bot{

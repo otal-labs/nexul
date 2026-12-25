@@ -286,7 +286,7 @@ func toStack(encKey []byte, row sqlcgen.Stack) (*deploy.Stack, error) {
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
 		UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 	}
-	env, envLost, err := openSealed(encKey, row.Env, "null")
+	env, envLost, err := openSealed(encKey, row.Env, "null", "the environment of stack "+stack.ID)
 	if err != nil {
 		return nil, fmt.Errorf("open env for stack %s: %w", stack.ID, err)
 	}
@@ -308,7 +308,7 @@ func toStack(encKey []byte, row sqlcgen.Stack) (*deploy.Stack, error) {
 	if err := json.Unmarshal([]byte(row.Command), &stack.Command); err != nil {
 		return nil, fmt.Errorf("unmarshal command for stack %s: %w", stack.ID, err)
 	}
-	rules, rulesLost, err := openSealed(encKey, row.BranchDeployRules, "[]")
+	rules, rulesLost, err := openSealed(encKey, row.BranchDeployRules, "[]", "the branch deploy rules of stack "+stack.ID)
 	if err != nil {
 		return nil, fmt.Errorf("open branch deploy rules for stack %s: %w", stack.ID, err)
 	}
@@ -375,13 +375,14 @@ func sealJSON(encKey []byte, plain string) (string, error) {
 // openSealed reads a column sealed or not: a row written before sealing existed is plain until SealStackSecrets runs. One
 // sealed under another auth secret, as after a restore without the old one, is lost and reads as empty, so that one stack
 // never takes the whole list down with it.
-func openSealed(encKey []byte, stored, empty string) (plain string, lost bool, err error) {
+func openSealed(encKey []byte, stored, empty, what string) (plain string, lost bool, err error) {
 	body, ok := strings.CutPrefix(stored, sealedPrefix)
 	if !ok {
 		return stored, false, nil
 	}
 	b, err := crypto.Decrypt(encKey, body)
 	if errors.Is(err, crypto.ErrDecrypt) {
+		warnLost(context.Background(), body, what)
 		return empty, true, nil
 	}
 	return string(b), false, err

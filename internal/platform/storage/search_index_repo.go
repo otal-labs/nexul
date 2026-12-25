@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/crypto"
@@ -46,7 +45,7 @@ func (r *SearchIndexRepo) Settings(ctx context.Context) (searchindex.Settings, e
 	}
 	key, err := crypto.Decrypt(r.encKey, row.ApiKey)
 	if err != nil {
-		slog.WarnContext(ctx, "the search address's key cannot be unsealed with this auth secret; enter it again", "error", err)
+		warnLost(ctx, row.ApiKey, "the search address's key")
 		st.KeyLost = true
 		return st, nil
 	}
