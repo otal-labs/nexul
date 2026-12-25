@@ -1,6 +1,6 @@
 import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 
-import { memberName, unknownPerson, type PeopleList, type Person } from "@nexul/client-core/person";
+import { findPerson, memberName, type PeopleList, type Person } from "@nexul/client-core/person";
 import { findTicketPerson, type TicketPersonRef } from "@nexul/client-core/ticketPeople";
 
 import { api } from "@/api/client";
@@ -36,10 +36,6 @@ export const useFetchProjectRoleIds = (projectId: string | undefined) =>
     queryFn: async () => (await api.get<{ role_ids: string[] }>(`/api/projects/${projectId}/people`)).data.role_ids,
     enabled: !!projectId,
   });
-
-// Some records hold user ids and some logins, so either resolves.
-export const findPerson = (people: Person[] | undefined, key: string): Person =>
-  people?.find((p) => p.user_id === key || p.login === key) ?? unknownPerson(key);
 
 // One shared directory fetch.
 export const usePersonLookup = (workspaceId: string | undefined) => {

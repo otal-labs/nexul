@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { memberName, personLabel, unknownPerson, type PeopleList, type Person } from "@nexul/client-core/person";
+import { findPerson, memberName, personLabel, type PeopleList, type Person } from "@nexul/client-core/person";
 import { findTicketPerson, type TicketPersonRef } from "@nexul/client-core/ticketPeople";
 
 import { api } from "@/api/client";
@@ -37,8 +37,7 @@ export const useMentionName = (workspaceId: string | undefined): MentionName => 
 
 export const usePersonLookup = (workspaceId: string | undefined) => {
   const { data } = useWorkspacePeople(workspaceId);
-  // Some records hold user ids and some logins, so either resolves.
-  return (key: string): Person => data?.people.find((p) => p.user_id === key || p.login === key) ?? unknownPerson(key);
+  return (key: string): Person => findPerson(data?.people, key);
 };
 
 // A person's name by id or login; someone outside the viewer's People stays unnamed.
