@@ -26,7 +26,8 @@ func TestMarkdown_ManyTagsOrMentions_TakeTimeInStepWithTheirNumber(t *testing.T)
 		fmt.Fprintf(&people, "[@a](/people/%d) ", i)
 	}
 	assert.Len(t, AddedPersonMentions("", people.String()), 250_000)
-	assert.Less(t, time.Since(start), 20*time.Second, "it takes a fraction of a second, and took minutes")
+	// With -race it takes 6 seconds, 26 on a busy GitHub runner; in the square of the length it took over 150.
+	assert.Less(t, time.Since(start), time.Minute, "it takes a fraction of a second, and took minutes")
 }
 
 // Each of these is a few KB that became megabytes, gigabytes from a body twenty times as long, made inside the write
