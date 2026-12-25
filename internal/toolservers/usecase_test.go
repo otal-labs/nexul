@@ -413,5 +413,5 @@ func TestCut_EndsALongAnswerAtAWholeCharacter(t *testing.T) {
 		long[i] = '€'
 	}
 	got := cut(string(long))
-	assert.Contains(t, got, "€\n[cut: the answer was 300000 characters long]")
+	assert.Contains(t, got, "€\n[cut: the answer was 100000 characters long]")
 }

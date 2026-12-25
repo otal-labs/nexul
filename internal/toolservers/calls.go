@@ -328,7 +328,7 @@ func cut(text string) string {
 	for end > 0 && !utf8.RuneStart(text[end]) {
 		end--
 	}
-	return text[:end] + fmt.Sprintf("\n[cut: the answer was %d characters long]", len(text))
+	return text[:end] + fmt.Sprintf("\n[cut: the answer was %d characters long]", utf8.RuneCountInString(text))
 }
 
 // newsOf is the event of a re-read that brought something for a person to look at; an unchanged list says nothing.

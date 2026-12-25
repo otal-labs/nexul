@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -98,8 +99,8 @@ type RunsRepo interface {
 
 // validateStep refuses a step the caps don't allow before it reaches the store.
 func validateStep(s Step) error {
-	if s.Name == "" || len(s.Name) > maxStepNameLength {
-		return fmt.Errorf("%w: a step name is 1 to %d bytes", apperrs.ErrInvalid, maxStepNameLength)
+	if s.Name == "" || utf8.RuneCountInString(s.Name) > maxStepNameLength {
+		return fmt.Errorf("%w: a step name is 1 to %d characters", apperrs.ErrInvalid, maxStepNameLength)
 	}
 	if len(s.Result) > maxStepResult {
 		return fmt.Errorf("%w: step %q result is over %d bytes", apperrs.ErrInvalid, s.Name, maxStepResult)
