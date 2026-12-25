@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/otal-labs/nexul/internal/docs"
+	"github.com/otal-labs/nexul/internal/platform/cjk"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
@@ -25,7 +26,10 @@ func (r *DocsRepo) Search(ctx context.Context, query string, limit int) ([]docs.
 
 // SearchIn is Search held to workspaceID's projects; an empty workspaceID searches every workspace.
 func (r *DocsRepo) SearchIn(ctx context.Context, workspaceID, query string, limit int) ([]docs.SearchResult, error) {
-	hits, err := queryFTS(ctx, r.db, "docs_fts", "docs", "id", workspaceID, query, limit, " AND j.archived = 0 AND j.deleted_at IS NULL")
+	m := searchMatch(query)
+	first, second := m.tables("docs_fts")
+	box := boxSearch{db: r.db, table: "docs", workspaceID: workspaceID, shown: " AND j.archived = 0 AND j.deleted_at IS NULL", limit: limit}
+	hits, err := box.find(ctx, box.items(first, m.first), box.items(second, m.second))
 	if err != nil {
 		return nil, fmt.Errorf("search docs: %w", err)
 	}
@@ -43,31 +47,13 @@ func (r *TicketsRepo) Search(ctx context.Context, query string, limit int) ([]ti
 
 // SearchIn is Search held to workspaceID's projects; an empty workspaceID searches every workspace.
 func (r *TicketsRepo) SearchIn(ctx context.Context, workspaceID, query string, limit int) ([]tickets.SearchResult, error) {
-	hits, err := queryFTS(ctx, r.db, "tickets_fts", "tickets", "id", workspaceID, query, limit, " AND "+notMergedAway("j"))
+	m := searchMatch(query)
+	first, second := m.tables("tickets_fts")
+	firstNotes, secondNotes := m.tables("ticket_notes_fts")
+	box := boxSearch{db: r.db, table: "tickets", workspaceID: workspaceID, shown: " AND " + notMergedAway("j"), limit: limit}
+	hits, err := box.find(ctx, box.items(first, m.first), box.items(second, m.second), box.notes(firstNotes, m.first), box.notes(secondNotes, m.second))
 	if err != nil {
 		return nil, fmt.Errorf("search tickets: %w", err)
-	}
-	// hand-written: sqlc cannot express an FTS5 table as the operand of MATCH or bm25
-	// MATERIALIZED stops SQLite flattening bm25 into the GROUP BY, where FTS5 refuses to run it.
-	scope, scopeArgs := inWorkspace("t", workspaceID)
-	noteHits, err := scanFTS(ctx, r.db, `WITH n AS MATERIALIZED (SELECT ticket_id, bm25(ticket_notes_fts) AS rank FROM ticket_notes_fts WHERE ticket_notes_fts MATCH ?)
-		SELECT t.id, t.title, MIN(n.rank) AS best FROM n JOIN tickets t ON t.id = n.ticket_id WHERE `+inLiveWorkspace("t")+" AND "+notMergedAway("t")+scope+` GROUP BY t.id ORDER BY best LIMIT ?`,
-		append(append([]any{ftsQuery(query)}, scopeArgs...), limit)...)
-	if err != nil {
-		return nil, fmt.Errorf("search ticket notes: %w", err)
-	}
-	seen := make(map[string]bool, len(hits))
-	for _, h := range hits {
-		seen[h.id] = true
-	}
-	for _, h := range noteHits {
-		if len(hits) >= limit {
-			break
-		}
-		if seen[h.id] {
-			continue
-		}
-		hits = append(hits, h)
 	}
 	out := make([]tickets.SearchResult, 0, len(hits))
 	for _, h := range hits {
@@ -75,23 +61,6 @@ func (r *TicketsRepo) SearchIn(ctx context.Context, workspaceID, query string, l
 	}
 	return out, nil
 }
-
-// ticketHits ranks the tickets a query matches, title and body matches first by relevance and then those found only
-// through a note's text, as a table of (id, tier, rank) a page query reads from; its one placeholder pair is the query.
-// hand-written: sqlc cannot express an FTS5 table as the operand of MATCH or bm25
-const ticketHits = `(WITH body AS MATERIALIZED (SELECT j.id, bm25(tickets_fts) AS rank FROM tickets_fts JOIN tickets j ON j.rowid = tickets_fts.rowid WHERE tickets_fts MATCH ?),
-	note AS MATERIALIZED (SELECT ticket_id, bm25(ticket_notes_fts) AS rank FROM ticket_notes_fts WHERE ticket_notes_fts MATCH ?)
-	SELECT id, 0 AS tier, rank FROM body
-	UNION ALL SELECT ticket_id, 1, MIN(rank) FROM note WHERE ticket_id NOT IN (SELECT id FROM body) GROUP BY ticket_id) h
-	JOIN tickets t ON t.id = h.id`
-
-// ticketMatches is every ticket ticketHits ranks, unranked, for counting them; its one placeholder pair is the query.
-const ticketMatches = `(SELECT * FROM tickets WHERE rowid IN (SELECT rowid FROM tickets_fts WHERE tickets_fts MATCH ?)
-	OR id IN (SELECT ticket_id FROM ticket_notes_fts WHERE ticket_notes_fts MATCH ?)) t`
-
-// docMatches is the id of every doc a query matches; its one placeholder is the query.
-// hand-written: sqlc cannot express an FTS5 table as the operand of MATCH or bm25
-const docMatches = `(SELECT id FROM docs WHERE rowid IN (SELECT rowid FROM docs_fts WHERE docs_fts MATCH ?))`
 
 // notMergedAway keeps out the ticket aliased alias once it is merged into another, which search no longer finds (ADR 0265).
 func notMergedAway(alias string) string {
@@ -101,26 +70,31 @@ func notMergedAway(alias string) string {
 // maxSimilarTerms caps the words a similar search ORs together: each is a branch FTS5 ranks over every ticket.
 const maxSimilarTerms = 12
 
-// similarQuery matches a ticket sharing any of the first twelve distinct words of three letters or more of text, for
-// duplicates of a title being typed: bm25 ranks the tickets sharing the most and rarest words first, and the last word
-// may be half typed.
+// similarQuery matches an item sharing any of the first twelve distinct terms of text, for duplicates of a title being typed:
+// its words of three letters or more, whose last may be half typed, and the pairs of characters a Chinese, Japanese or
+// Korean run holds. bm25 ranks the items sharing the most and rarest terms first.
 func similarQuery(text string) string {
-	fields := strings.FieldsFunc(text, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 	parts := make([]string, 0, maxSimilarTerms)
 	seen := map[string]bool{}
-	for _, f := range fields {
-		word := strings.ToLower(f)
-		if utf8.RuneCountInString(f) < 3 || stopWords[word] || seen[word] {
+	add := func(term string) {
+		if len(parts) < maxSimilarTerms && !seen[term] {
+			seen[term] = true
+			parts = append(parts, term)
+		}
+	}
+	for _, w := range cjk.Words(text) {
+		if cjk.Has(w) {
+			for run := []rune(w); len(run) > 1 && len(parts) < maxSimilarTerms; run = run[1:] {
+				add(ftsRun(run[:2]))
+			}
 			continue
 		}
-		seen[word] = true
-		parts = append(parts, `"`+word+`"*`)
-		if len(parts) == maxSimilarTerms {
-			break
+		if word := strings.ToLower(w); utf8.RuneCountInString(w) >= 3 && !stopWords[word] {
+			add(ftsWord(word))
 		}
 	}
 	if len(parts) == 0 {
-		return `""`
+		return noWords
 	}
 	return strings.Join(parts, " OR ")
 }
@@ -145,15 +119,56 @@ func inWorkspace(alias, workspaceID string) (string, []any) {
 	return ` AND ` + alias + `.project_id IN (SELECT id FROM projects WHERE workspace_id = ?)`, []any{workspaceID}
 }
 
-// hidden keeps rows out of search: archived and trashed docs, merged-away tickets.
-func queryFTS(ctx context.Context, db *sql.DB, ftsTable, joinTable, idCol, workspaceID, query string, limit int, hidden string) ([]ftsHit, error) {
-	archived := " AND " + inLiveWorkspace("j") + hidden
-	scope, scopeArgs := inWorkspace("j", workspaceID)
+// boxSearch finds the best items for the search box, which asks on each letter: an index is asked only for the places those
+// before it left, and none ranks more than it reads.
+type boxSearch struct {
+	db                 *sql.DB
+	table, workspaceID string
+	// shown keeps rows out of search: archived and trashed docs, merged-away tickets.
+	shown string
+	limit int
+}
+
+// boxQuery is one index's statement, whose last placeholder is its limit.
+type boxQuery struct {
+	stmt string
+	args []any
+}
+
+func (b boxSearch) items(index, match string) boxQuery {
+	scope, args := inWorkspace("j", b.workspaceID)
 	// hand-written: sqlc cannot express table and column names chosen at runtime
-	stmt := fmt.Sprintf(
-		`SELECT j.%s, j.title, bm25(%s) AS rank FROM %s JOIN %s j ON j.rowid = %s.rowid WHERE %s MATCH ?%s ORDER BY rank LIMIT ?`,
-		idCol, ftsTable, ftsTable, joinTable, ftsTable, ftsTable, archived+scope)
-	return scanFTS(ctx, db, stmt, append(append([]any{ftsQuery(query)}, scopeArgs...), limit)...)
+	return boxQuery{stmt: `SELECT j.id, j.title, bm25(` + index + `) AS rank FROM ` + index + ` JOIN ` + b.table + ` j ON j.rowid = ` + index + `.rowid WHERE ` + index + ` MATCH ?
+		AND ` + inLiveWorkspace("j") + b.shown + scope + ` ORDER BY rank LIMIT ?`, args: append([]any{match}, args...)}
+}
+
+func (b boxSearch) notes(index, match string) boxQuery {
+	scope, args := inWorkspace("j", b.workspaceID)
+	return boxQuery{stmt: `WITH n AS MATERIALIZED (` + notesOf[index] + `)
+		SELECT j.id, j.title, MIN(n.rank) AS best FROM n JOIN tickets j ON j.id = n.ticket_id WHERE ` + inLiveWorkspace("j") + b.shown + scope + ` GROUP BY j.id ORDER BY best LIMIT ?`,
+		args: append([]any{match}, args...)}
+}
+
+func (b boxSearch) find(ctx context.Context, queries ...boxQuery) ([]ftsHit, error) {
+	hits, seen := make([]ftsHit, 0, b.limit), map[string]bool{}
+	for _, q := range queries {
+		if len(hits) >= b.limit {
+			return hits, nil
+		}
+		// The ones found already may be the best of this index too.
+		found, err := scanFTS(ctx, b.db, q.stmt, append(q.args, b.limit+len(hits))...)
+		if err != nil {
+			return nil, err
+		}
+		for _, h := range found {
+			if seen[h.id] || len(hits) >= b.limit {
+				continue
+			}
+			seen[h.id] = true
+			hits = append(hits, h)
+		}
+	}
+	return hits, nil
 }
 
 func scanFTS(ctx context.Context, db *sql.DB, stmt string, args ...any) (out []ftsHit, err error) {
@@ -203,12 +218,11 @@ func ftsQuery(q string) string {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	}))
 	if len(fields) == 0 {
-		return `""`
+		return noWords
 	}
 	parts := make([]string, 0, len(fields))
 	for _, f := range fields {
-		// Prefix match ("t"* finds "Ticket") — the @ picker and search box both feed partial words while typing.
-		parts = append(parts, `"`+strings.ReplaceAll(f, `"`, `""`)+`"*`)
+		parts = append(parts, ftsWord(f))
 	}
 	return strings.Join(parts, " AND ")
 }

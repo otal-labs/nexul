@@ -449,9 +449,10 @@ func (r *DocsRepo) Page(ctx context.Context, f docs.DocFilter, scope docs.DocSco
 		q.order = "d.deleted_at DESC, d.id DESC"
 	}
 	if f.Query != "" {
-		// hand-written: sqlc cannot express an FTS5 table as the operand of MATCH or bm25
-		q = pageQuery{from: "docs_fts JOIN docs d ON d.rowid = docs_fts.rowid", id: "d.id", order: "bm25(docs_fts), d.id"}
-		q.where("docs_fts MATCH ?", ftsQuery(f.Query))
+		match := searchMatch(f.Query)
+		q = pageQuery{id: "d.id", order: "h.tier, h.rank, d.id"}
+		q.from, q.fromArgs = match.docHits()
+		q.countFrom, q.countFromArgs = match.docMatches()
 	}
 	q.docsOf(f)
 	q.docsIn(scope)
@@ -479,7 +480,8 @@ func (r *DocsRepo) CloseTo(ctx context.Context, f docs.DocFilter, scope docs.Doc
 	if err != nil {
 		return nil, fmt.Errorf("docs close in meaning: %w", err)
 	}
-	return withoutWords(ctx, r.db, ids, docMatches, ftsQuery(f.Query))
+	from, args := searchMatch(f.Query).docMatches()
+	return withoutWords(ctx, r.db, ids, "(SELECT d.id FROM "+from+")", args...)
 }
 
 // docsOf keeps the docs f names.

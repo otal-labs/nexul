@@ -8,4 +8,6 @@ schema now.
 
 Decided: 2026-07-25
 
+ADR 0600 adds a second FTS5 index for Chinese, Japanese and Korean text.
+
 Superseded in part by ADR 0550: an Owner may turn search by meaning on. Without it, search is FTS5 only as above.

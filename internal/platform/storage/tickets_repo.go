@@ -299,8 +299,8 @@ func (r *TicketsRepo) CloseTo(ctx context.Context, f tickets.TicketFilter, scope
 	if err != nil {
 		return nil, fmt.Errorf("tickets close in meaning: %w", err)
 	}
-	match := ftsQuery(f.Query)
-	return withoutWords(ctx, r.db, ids, "(SELECT id FROM "+ticketMatches+")", match, match)
+	from, args := searchMatch(f.Query).ticketMatches()
+	return withoutWords(ctx, r.db, ids, "(SELECT t.id FROM "+from+")", args...)
 }
 
 // readTicketPage reads the window's ids and the total; suggestions skip the count, which the dialog never shows, and read
@@ -356,12 +356,13 @@ func (q *pageQuery) searched(query, similarTo string) {
 	if query == "" && similarTo == "" {
 		return
 	}
-	match := ftsQuery(query)
+	match := searchMatch(query)
 	if similarTo != "" {
-		match = similarQuery(similarTo)
+		match = similarMatch(similarTo)
 	}
-	q.from, q.fromArgs, q.order = ticketHits, []any{match, match}, "h.tier, h.rank, t.id"
-	q.countFrom, q.countFromArgs = ticketMatches, []any{match, match}
+	q.order = "h.tier, h.rank, t.id"
+	q.from, q.fromArgs = match.ticketHits()
+	q.countFrom, q.countFromArgs = match.ticketMatches()
 	q.where(notMergedAway("t"))
 }
 

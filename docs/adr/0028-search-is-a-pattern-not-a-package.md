@@ -35,7 +35,8 @@ from its ticket link with a substring scan of the newest links, until a workspac
 Ranking is the same for every kind and stable while typing: a title equal to the query, then one holding each word
 whole, then one holding each word as a prefix, ties to the most recently updated; a ticket or doc matched only in its
 body or notes is a separate body hit, ordered by recency. A word inside another word ("deploy" in "redeploy") is no
-match, as in the FTS index.
+match, as in the FTS index. In Chinese, Japanese and Korean, which put no space between words, a word anywhere in a run counts
+as a prefix does (ADR 0600).
 
 Search by meaning (ADR 0550) keeps the shape: triggers keep its index in step, and each domain compares vectors under its
 own access scope. It is not the second event consumer foreseen above, which would drop a changed text's vector only after

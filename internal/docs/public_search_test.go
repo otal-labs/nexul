@@ -105,6 +105,15 @@ func TestSearchPublic_ForgetsAnOldSiteAddress(t *testing.T) {
 	assert.Empty(t, hits, "the old address is gone from the new site's pages")
 }
 
+func TestSearchPublic_FindsAnyPartOfAChineseRun(t *testing.T) {
+	r := guidesFrom("0199c0de", 2)
+	r.pages[1].Title = "登录超时问题"
+	for query, found := range map[string]int{"超时": 1, "超时 步骤": 0, "登超": 0} {
+		hits, _ := searchOnce(t, r, query)
+		assert.Len(t, hits, found, query)
+	}
+}
+
 // Search reads what a page shows and nothing past it: the text past MaxPublicPage is no hit, as the page is cut there.
 func TestSearchPublic_StopsWhereThePageIsCut(t *testing.T) {
 	r := guidesFrom("0199c0de", 1)

@@ -48,6 +48,12 @@ func TestFtsQuery_APastedPage_AsksForItsFirstDistinctWords(t *testing.T) {
 	words := strings.Split(ftsQuery(strings.Join(page, " ")), " AND ")
 	assert.Len(t, words, maxSearchWords)
 	assert.Equal(t, `"frame0"*`, words[0])
+
+	var run strings.Builder
+	for i := range 5000 {
+		run.WriteRune(rune(0x4e00 + i))
+	}
+	assert.Len(t, strings.Fields(searchMatch(run.String()+" "+run.String()[6:]).first), maxSearchWords, "each character is a word to the index")
 }
 
 func TestSearchDocs_MatchesWhatTheDocHolds(t *testing.T) {
@@ -215,6 +221,123 @@ func TestSearchTickets_ReplacedNoteFile_MatchesItsNewTextOnly(t *testing.T) {
 	assert.Equal(t, []string{"t-1"}, searchIDs(t, s, "virtualized"))
 }
 
+// TestSearch_FindsAnyPartOfTextWrittenWithoutSpaces: Chinese, Japanese and Korean put no space between words, and a plain
+// index takes a whole run of them for one word, so only its start was ever found.
+func TestSearch_FindsAnyPartOfTextWrittenWithoutSpaces(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedChatUser(t, s, "u-1")
+	texts := []struct{ id, title, body string }{
+		{"zh", "登录超时问题", "调用API失败，率先重试。"},
+		{"zh-body", "看板", "偶尔出现登录超时"},
+		{"ja", "ｻｰﾊﾞｰの再起動", "ログインできない"},
+		{"ko", "로그인이 느려요", "\u1109\u1175\u1100\u1161\u11ab초과"},
+		{"en", "API login times out", "nothing else"},
+	}
+	for _, x := range texts {
+		seedNoteThread(t, s, x.id, x.title, x.body)
+		d := newTestDoc(x.id)
+		d.Title, d.Body = x.title, x.body
+		require.NoError(t, s.Docs.Create(t.Context(), d))
+	}
+	for query, want := range map[string][]string{
+		"超时":          {"zh", "zh-body"},
+		"问题":          {"zh"},
+		"录":           {"zh", "zh-body"},
+		"登录超时问题":      {"zh"},
+		"超时 登录":       {"zh", "zh-body"},
+		"api 超时":      {"zh"},
+		"API失败":       {"zh"},
+		"超登":          {},
+		"败率":          {}, // the two stand on either side of a comma
+		"サーバー":        {"ja"},
+		"グイン":         {"ja"},
+		"인이":          {"ko"},
+		"시간초과":        {"ko"},
+		"超时 login":    {},
+		"api":         {"en", "zh"}, // a word of its own ranks before one that touches Chinese
+		"times login": {"en"},
+	} {
+		assert.ElementsMatch(t, want, searchIDs(t, s, query), "tickets: %s", query)
+		found, err := s.Docs.Search(t.Context(), query, 10)
+		require.NoError(t, err)
+		var ids []string
+		for _, h := range found {
+			ids = append(ids, h.ID)
+		}
+		assert.ElementsMatch(t, want, ids, "docs: %s", query)
+		assert.Equal(t, ids, pageTicketIDs(t, s, tickets.TicketFilter{Query: query}, tickets.TicketScope{All: true}), "the list ranks alike: %s", query)
+		page, total, err := s.Docs.Page(t.Context(), docs.DocFilter{Query: query}, docs.DocScope{All: true}, paging.Window{Limit: 10})
+		require.NoError(t, err)
+		assert.Equal(t, len(want), total, query)
+		for i, d := range page {
+			assert.Equal(t, ids[i], d.ID, "the list of docs: %s", query)
+		}
+	}
+	assert.Equal(t, "en", searchIDs(t, s, "api")[0])
+	similar := func(title string) []string {
+		return pageTicketIDs(t, s, tickets.TicketFilter{SimilarTo: title}, tickets.TicketScope{All: true})
+	}
+	assert.ElementsMatch(t, []string{"zh", "zh-body"}, similar("登录时超时"))
+	assert.Equal(t, []string{"zh-body", "en"}, similar("看板 login"), "a title in both scripts finds plain ones too, last")
+}
+
+// TestSearchTickets_ChineseNote_IsFoundAsItIsNow follows a note through an edit, a merge of its ticket and its deletion.
+func TestSearchTickets_ChineseNote_IsFoundAsItIsNow(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedChatUser(t, s, "u-1")
+	note := seedNoteThread(t, s, "t-1", "Slow board", "columns lag")("n-1", "重新连接风暴")
+	seedNoteThread(t, s, "t-2", "看板的连接", "")
+	require.Equal(t, []string{"t-2", "t-1"}, searchIDs(t, s, "连接"), "a title before a note")
+
+	execSQL(t, s, `UPDATE attachments SET data = ? WHERE id = ?`, []byte("虚拟化的行"), note.AttachmentID)
+	assert.Equal(t, []string{"t-2"}, searchIDs(t, s, "连接"))
+	assert.Equal(t, []string{"t-1"}, searchIDs(t, s, "拟化"))
+
+	execSQL(t, s, `UPDATE attachments SET conversation_id = 'conv-t-2' WHERE id = ?`, note.AttachmentID)
+	assert.Equal(t, []string{"t-2"}, searchIDs(t, s, "拟化"), "the ticket whose thread it joined")
+
+	require.NoError(t, s.Chat.DeleteNote(t.Context(), note, nil, "", chatFixedNow))
+	assert.Empty(t, searchIDs(t, s, "拟化"))
+}
+
+// TestSearchIndex_AMovedCard_WritesNothingToIt: the index takes a ticket's or doc's whole text on each write, so only a
+// changed title or text may reach it.
+func TestSearchIndex_AMovedCard_WritesNothingToIt(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	tk, d := newTestTicket("t-1", ""), newTestDoc("d-1")
+	tk.Title, d.Title = "登录 login", "登录 login"
+	require.NoError(t, s.Tickets.Create(t.Context(), tk))
+	require.NoError(t, s.Docs.Create(t.Context(), d))
+	index := func() map[string]string {
+		all := map[string]string{}
+		for _, table := range []string{"tickets_fts", "docs_fts", "tickets_fts_cjk", "docs_fts_cjk"} {
+			for id, sum := range sumsOf(t, s.db, `SELECT id, block FROM `+table+`_data`) {
+				all[table+" "+id] = sum
+			}
+		}
+		return all
+	}
+	before := index()
+
+	execSQL(t, s, `UPDATE tickets SET position = position + 1, updated_at = 9`)
+	execSQL(t, s, `UPDATE tickets SET title = title, body = body, developer = 'alice'`)
+	execSQL(t, s, `UPDATE docs SET archived = 1, updated_at = 9`)
+	execSQL(t, s, `UPDATE docs SET title = title, body_md = body_md, archived = 0`)
+	assert.Equal(t, before, index())
+
+	execSQL(t, s, `UPDATE tickets SET title = '注销 logout'`)
+	execSQL(t, s, `UPDATE docs SET title = '注销 logout'`)
+	for query, found := range map[string]int{"login": 0, "logout": 1, "登录": 0, "注销": 1} {
+		assert.Len(t, searchIDs(t, s, query), found, query)
+		hits, err := s.Docs.Search(t.Context(), query, 10)
+		require.NoError(t, err)
+		assert.Len(t, hits, found, query)
+	}
+}
+
 func pageTicketIDs(t *testing.T, s *Store, f tickets.TicketFilter, scope tickets.TicketScope) []string {
 	t.Helper()
 	return pageAll(t, 30, func(offset, limit int) ([]string, int) {
@@ -330,4 +453,5 @@ func TestSimilarQuery_ALongText_IsHeldToTwelveDistinctTerms(t *testing.T) {
 	assert.Equal(t, `"login"*`, terms[0])
 	assert.Len(t, slices.Compact(slices.Sorted(slices.Values(terms))), len(terms), "no term twice")
 	assert.Equal(t, `"login"*`, similarQuery("login LOGIN Login"), "case does not make a new term")
+	assert.Len(t, strings.Split(similarQuery(strings.Repeat("登录超时问题偶尔出现在看板上，", 60)), " OR "), maxSimilarTerms)
 }

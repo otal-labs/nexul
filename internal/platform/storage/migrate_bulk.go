@@ -26,6 +26,10 @@ func pagesHolding(length string) string {
 var bulkMoves = map[string]bulkMove{
 	"0553_user_pictures":         {what: "profile pictures", bytes: `SELECT ` + pagesHolding(`octet_length(avatar_override_url)`) + ` FROM users`},
 	"0554_attachments_data_last": {what: "uploaded files", bytes: `SELECT ` + pagesHolding(`length(data)`) + ` FROM attachments`},
+	// The index of a text takes about as much as the text.
+	"0602_search_cjk": {what: "Chinese, Japanese and Korean text", bytes: `SELECT
+		(SELECT COALESCE(SUM(octet_length(title) + octet_length(body)), 0) FROM tickets WHERE has_cjk(title) OR has_cjk(body)) +
+		(SELECT COALESCE(SUM(octet_length(title) + octet_length(body_md)), 0) FROM docs WHERE has_cjk(title) OR has_cjk(body_md))`},
 }
 
 const (
