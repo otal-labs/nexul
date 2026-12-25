@@ -420,7 +420,7 @@ func (h *DialinHandler) saveStep(ctx context.Context, c *automationConn, f Frame
 	}
 	if f.Outcome != OutcomeSuccess {
 		step.Status = StepFailed
-		step.Error = redact.Tokens(f.Error[:min(len(f.Error), maxStepError)])
+		step.Error = redact.Tokens(strings.ToValidUTF8(f.Error[:min(len(f.Error), maxStepError)], ""))
 	}
 	if err := validateStep(step); err != nil {
 		return err

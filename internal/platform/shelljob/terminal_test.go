@@ -326,6 +326,8 @@ func TestTail_KeepsTheLastMaxOutputBytes(t *testing.T) {
 	assert.True(t, out.truncated)
 	assert.Len(t, out.b, MaxOutput)
 	assert.Equal(t, "abc", string(out.b[len(out.b)-3:]))
+	out.write([]byte(strings.Repeat("é", MaxOutput/2) + "e"))
+	assert.Equal(t, strings.Repeat("é", MaxOutput/2-1)+"e", string(out.b), "cut between letters, never inside one")
 }
 
 // TestTerminalRelay_InAContainer_ClosesOnceNobodyTypes: what the shell prints does not count, and a terminal on a machine

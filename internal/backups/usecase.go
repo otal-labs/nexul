@@ -348,7 +348,7 @@ var errBusy = fmt.Errorf("%w: a backup or a restore is already running; wait for
 func reason(err error) string {
 	msg := strings.Join(strings.Fields(err.Error()), " ")
 	if len(msg) > 300 {
-		return msg[:300]
+		return strings.ToValidUTF8(msg[:300], "")
 	}
 	return msg
 }

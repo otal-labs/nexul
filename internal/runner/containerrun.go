@@ -187,9 +187,7 @@ func (t *runTail) stdout(line string) {
 }
 
 func (t *runTail) add(stream, line string) {
-	if len(line) > logLineMaxBytes {
-		line = line[:logLineMaxBytes] + "…"
-	}
+	line = headString(line, logLineMaxBytes)
 	l := ContainerLogLine{TS: time.Now().UTC().Format(time.RFC3339Nano), Stream: stream, Line: t.mask.Replace(line)}
 	t.mu.Lock()
 	defer t.mu.Unlock()

@@ -1200,7 +1200,7 @@ func tailString(s string, max int) string {
 	if len(s) <= max {
 		return s
 	}
-	return "…" + s[len(s)-max:]
+	return "…" + strings.ToValidUTF8(s[len(s)-max:], "")
 }
 
 // headString is tailString for a text whose start says what it is about.

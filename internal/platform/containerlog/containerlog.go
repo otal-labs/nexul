@@ -174,7 +174,7 @@ func ServeSocket(w http.ResponseWriter, r *http.Request, may opensocket.Check, o
 	}
 }
 
-// closeSocket tells the viewer why its stream ended; a close frame's reason is capped at 123 bytes.
+// closeSocket tells the viewer why its stream ended; Close cuts the reason to what a close frame holds, between letters.
 func closeSocket(conn *opensocket.Conn, err error) {
 	if errors.Is(err, io.EOF) {
 		_ = conn.Close(websocket.StatusNormalClosure, "the stream ended") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
@@ -184,9 +184,5 @@ func closeSocket(conn *opensocket.Conn, err error) {
 		_ = conn.CloseNow() //nolint:errcheck // the viewer closed first
 		return
 	}
-	reason := err.Error()
-	if len(reason) > 120 {
-		reason = reason[:120]
-	}
-	_ = conn.Close(websocket.StatusTryAgainLater, reason) //nolint:errcheck // the close frame is a courtesy; the connection ends either way
+	_ = conn.Close(websocket.StatusTryAgainLater, err.Error()) //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 }

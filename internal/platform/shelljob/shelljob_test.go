@@ -381,6 +381,9 @@ func TestJob_TailForAgent(t *testing.T) {
 	assert.Len(t, long.Output, AgentTail)
 	assert.True(t, long.OutputTruncated)
 	assert.True(t, strings.HasSuffix(long.Output, "end"))
+	accents := Job{Output: strings.Repeat("é", AgentTail) + "e"}
+	accents.TailForAgent()
+	assert.Equal(t, strings.Repeat("é", AgentTail/2-1)+"e", accents.Output, "cut between letters, never inside one")
 }
 
 // TestQueue_SaysWhenItsRunnerSentOnlyTheEnd: an agent must not take the end of an output for all of it.

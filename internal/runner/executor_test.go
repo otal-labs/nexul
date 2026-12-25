@@ -1003,6 +1003,7 @@ func TestTailString(t *testing.T) {
 	assert.Equal(t, 11, len(got), "3-byte ellipsis plus the 8-byte tail")
 	assert.Contains(t, got, "89abcdef")
 	assert.Equal(t, "", tailString("   \n", 4))
+	assert.Equal(t, "…éée", tailString("ééée", 6), "cut between letters, never inside one")
 }
 
 func TestShellExecutor_Deploy_SaysWhenItsReportLeavesAContainerOut(t *testing.T) {

@@ -569,6 +569,7 @@ func TestCleanName(t *testing.T) {
 	long := strings.Repeat("a", 300) + ".png"
 	assert.Len(t, cleanName(long), maxNameLen)
 	assert.True(t, strings.HasSuffix(cleanName(long), ".png"))
+	assert.Equal(t, strings.Repeat("é", 125)+".png", cleanName(strings.Repeat("é", 200)+".png"), "cut between letters, never inside one")
 }
 
 // TestAttachToConversation_IsTheServersAlone: a mailed file lands in its conversation with no uploader, and a person

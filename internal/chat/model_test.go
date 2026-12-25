@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -38,4 +39,8 @@ func TestParseMentions(t *testing.T) {
 		got := ParseMentions("@oscar-97 take a look")
 		assert.Equal(t, []Mention{{Kind: MentionUser, Handle: "oscar-97"}}, got)
 	})
+}
+
+func TestNoteFileName_ALongNameIsCutBetweenLetters(t *testing.T) {
+	assert.Equal(t, "x"+strings.Repeat("é", maxNoteNameLen/2-1)+".md", noteFileName("x"+strings.Repeat("é", 200)))
 }

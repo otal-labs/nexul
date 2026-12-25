@@ -18,6 +18,7 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -474,6 +475,9 @@ func TestRunNow_Failing_UploadsNothingAndSaysWhyOnTheRowAndTheEvent(t *testing.T
 		{name: "a snapshot that fails", opts: []option{withFiles(func(f backups.Files) backups.Files {
 			return failingFiles{Files: f, err: errors.New("the copy failed SQLite's integrity check: row 7 missing from index")}
 		})}, wantMsg: "failed SQLite's integrity check"},
+		{name: "a reason longer than the row keeps, in accents", opts: []option{withFiles(func(f backups.Files) backups.Files {
+			return failingFiles{Files: f, err: errors.New(strings.Repeat("é", 151) + strings.Repeat("xé", 100))}
+		})}, wantMsg: "éé"},
 		{name: "a bucket that refuses the upload", refuse: true, wantMsg: "Access Denied"},
 	}
 	for _, tt := range tests {
@@ -488,6 +492,7 @@ func TestRunNow_Failing_UploadsNothingAndSaysWhyOnTheRowAndTheEvent(t *testing.T
 
 			assert.Equal(t, backups.StatusFailed, b.Status)
 			assert.Contains(t, b.Error, tt.wantMsg)
+			assert.True(t, utf8.ValidString(b.Error), "cut between letters, never inside one")
 			assert.Nil(t, b.VerifiedAt)
 			assert.Empty(t, fake.Keys())
 			assert.Equal(t, []string{backups.TopicSettingsChanged, backups.TopicStarted, backups.TopicFailed}, in.topics(t))

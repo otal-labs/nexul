@@ -273,6 +273,7 @@ func TestParseLogLine(t *testing.T) {
 		{"docker timestamp", "2026-09-30T10:00:00.123Z GET / 200", ContainerLogLine{TS: "2026-09-30T10:00:00.123Z", Stream: LogStreamStdout, Line: "GET / 200"}},
 		{"no timestamp keeps the whole line", "plain words here", ContainerLogLine{Stream: LogStreamStdout, Line: "plain words here"}},
 		{"an overlong line is cut", strings.Repeat("y", logLineMaxBytes+5), ContainerLogLine{Stream: LogStreamStdout, Line: strings.Repeat("y", logLineMaxBytes) + "…"}},
+		{"an overlong line is cut between letters", "y" + strings.Repeat("é", logLineMaxBytes), ContainerLogLine{Stream: LogStreamStdout, Line: "y" + strings.Repeat("é", logLineMaxBytes/2-1) + "…"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

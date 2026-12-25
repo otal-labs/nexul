@@ -630,7 +630,7 @@ func decodeExit(method string, raw, chunkResult json.RawMessage) (json.RawMessag
 func Snippet(b []byte) string {
 	const max = 512
 	if len(b) > max {
-		return string(b[:max]) + "…"
+		return strings.ToValidUTF8(string(b[:max]), "") + "…"
 	}
 	return string(b)
 }
