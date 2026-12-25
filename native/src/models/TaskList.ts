@@ -73,7 +73,7 @@ const nodeText = (node: RichNode): string => {
 const sameText = (node: RichNode, text: string) =>
   new RegExp(`^${nodeText(node).split(ANY).map(plain).join(".*")}$`, "u").test(plain(text));
 
-// The nodes richBodyToMarkdown writes as list markdown; a table or other node is flattened to text there, so its boxes aren't drawn.
+// The nodes richBodyToMarkdown writes as list markdown; a table's cell is one line of text there, so its boxes aren't drawn.
 const DRAWN = new Set(["blockquote", "bulletList", "orderedList", "taskList", "listItem", "taskItem"]);
 
 interface Walk {

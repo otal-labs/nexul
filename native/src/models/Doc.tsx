@@ -150,6 +150,26 @@ const renderListMarkdown = (list: RichNode, depth: number): string => {
     .join("\n");
 };
 
+const cellMarkdown = (cell: RichNode): string =>
+  (cell.content ?? [])
+    .map((block) => renderBlockMarkdown(block))
+    .join(" ")
+    .replace(/\s*\n\s*/g, " ")
+    .replaceAll("|", "\\|");
+
+const tableRowMarkdown = (cells: string[]): string => `| ${cells.join(" | ")} |`;
+
+// A markdown table opens with a header and holds a line per row, so a table with no header row gets a blank one.
+const renderTableMarkdown = (table: RichNode): string => {
+  const rows = (table.content ?? []).map((row) => (row.content ?? []).map(cellMarkdown));
+  const width = Math.max(0, ...rows.map((cells) => cells.length));
+  if (width === 0) return "";
+  const full = rows.map((cells) => [...cells, ...Array<string>(width - cells.length).fill("")]);
+  const headed = table.content?.[0]?.content?.some((cell) => cell.type === "tableHeader") ?? false;
+  const [header, ...body] = headed ? full : [Array<string>(width).fill(""), ...full];
+  return [header ?? [], Array<string>(width).fill("---"), ...body].map(tableRowMarkdown).join("\n");
+};
+
 // One node of the Tiptap tree (ADR 0026), mirroring internal/docs/richtext's renderBlock so the phone reads
 // the same content the web editor produces, through the shared markdown renderer rather than a second one.
 const renderBlockMarkdown = (node: RichNode, depth = 0): string => {
@@ -168,6 +188,7 @@ const renderBlockMarkdown = (node: RichNode, depth = 0): string => {
     return `![${String(node.attrs?.alt ?? "")}](${String(node.attrs?.src ?? "")})`;
   }
   if (node.type === "horizontalRule") return "---";
+  if (node.type === "table") return renderTableMarkdown(node);
   if (node.type === "blockquote") {
     return (node.content ?? [])
       .map((child) => renderBlockMarkdown(child, depth))

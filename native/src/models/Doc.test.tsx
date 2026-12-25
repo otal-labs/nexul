@@ -49,6 +49,17 @@ describe("richBodyToMarkdown", () => {
     expect(richBodyToMarkdown(body)).toBe("- [ ] a\n- [x] b");
   });
 
+  test("writes a table with its cells, a blank header where it has none, and a pipe in a cell as text", () => {
+    const p = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+    const row = (type: string, ...cells: object[][]) => ({ type: "tableRow", content: cells.map((content) => ({ type, content })) });
+    const table = (...content: object[]) => JSON.stringify({ type: "doc", content: [{ type: "table", content }] });
+
+    expect(richBodyToMarkdown(table(row("tableHeader", [p("Step")], [p("Owner")]), row("tableCell", [p("a | b"), p("then c")], [p("alice")])))).toBe(
+      "| Step | Owner |\n| --- | --- |\n| a \\| b then c | alice |",
+    );
+    expect(richBodyToMarkdown(table(row("tableCell", [p("x")], [p("y")])))).toBe("|  |  |\n| --- | --- |\n| x | y |");
+  });
+
   test("passes a non-JSON legacy body through unchanged", () => {
     expect(richBodyToMarkdown("Just plain text")).toBe("Just plain text");
   });
