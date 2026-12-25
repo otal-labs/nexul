@@ -2,12 +2,12 @@ import { useState } from "react";
 
 import { useAttachmentBlob } from "@/hooks/AttachmentHooks";
 import { avatarFill } from "@nexul/client-core/avatarFill";
-import { initials } from "@nexul/client-core/person";
+import { initials, mayBeGitHubLogin } from "@nexul/client-core/person";
 import { cn, stillPath } from "@/lib/utils";
 
 interface PersonAvatarProps {
   login: string;
-  // The directory's avatar_url; without one, github.com/<login>.png stands in.
+  // The directory's avatar_url; without one, github.com/<login>.png stands in where the login may be a GitHub account.
   src?: string | undefined;
   className?: string | undefined;
   /** The hover text; the login when omitted. */
@@ -69,7 +69,7 @@ export const PersonAvatar = ({ login, src, className, label, name, original }: P
     <>
       {served && <ServedAvatar login={login} src={src} className={className} label={label} name={name} original={original} />}
       {!served && (
-        <AvatarImage login={login} src={src || `https://github.com/${login}.png`} className={className} label={label} name={name} />
+        <AvatarImage login={login} src={src || (mayBeGitHubLogin(login) ? `https://github.com/${login}.png` : undefined)} className={className} label={label} name={name} />
       )}
     </>
   );

@@ -32,6 +32,20 @@ describe("PersonAvatar", () => {
     expect(screen.getByTitle("alice_nw")).toHaveTextContent(/^A$/);
   });
 
+  it.each([
+    ["a former member's account id", "01a2ab6c-af46-78a2-91e8-6468e7201352"],
+    ["an email address someone signs in with", "alice@example.com"],
+  ])("asks GitHub for no picture of %s", (_, login) => {
+    const { container } = render(<PersonAvatar login={login} name="Alice Moreau" label="Alice Moreau" />);
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByTitle("Alice Moreau")).toHaveTextContent("AM");
+  });
+
+  it.each(["alice-nw", "alice_acme"])("asks GitHub for the picture of %s, a login that may be an account there", (login) => {
+    const { container } = render(<PersonAvatar login={login} name="Alice Moreau" />);
+    expect(container.querySelector("img")).toHaveAttribute("src", `https://github.com/${login}.png`);
+  });
+
   it("paints the person's fill while the picture loads and drops it once the picture lands", () => {
     render(<PersonAvatar login="alice_nw" name="Alice Moreau" label="Alice Moreau" src="/a.png" />);
     const frame = screen.getByTitle("Alice Moreau").parentElement!;

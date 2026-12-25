@@ -121,7 +121,7 @@ describe("MachinePeopleButton", () => {
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByRole("button", { name: /^DevOps/ })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: /^bob/ })).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: /^Someone/ })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: /^S?Someone/ })).toBeInTheDocument();
     expect(within(dialog).queryByText(/01a13b1e/)).not.toBeInTheDocument();
   });
 
