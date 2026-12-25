@@ -9,10 +9,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/mcp/composite"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
@@ -121,4 +123,29 @@ func TestMergedDuplicate_ItsParentMovesToAnotherProject_ItIsDetached(t *testing.
 	require.True(t, ok)
 	require.NoError(t, s.Unmerge(device, dup.ID))
 	assert.Empty(t, brokenRules(t, f))
+}
+
+// A kept ticket can move on while what was merged into it stays, so the refusal to delete it is read by people who may
+// not open what stayed.
+func TestDeleteKeptTicket_NamesOnlyTheMergedTicketsItsReaderOpens(t *testing.T) {
+	parallel(t)
+	f, vault := subFixture(t)
+	s, ctx := f.svc.ticketsSvc, signedIn(uOwner)
+	keep := newTicket(t, f, vault, "Login times out")
+	for _, title := range []string{"Vault breach", "Vault keys leaked"} {
+		_, err := s.Merge(ctx, newTicket(t, f, vault, title).ID, keep.ID)
+		require.NoError(t, err)
+	}
+	require.NoError(t, f.svc.workspaceSvc.MoveTicket(ctx, keep.ID, pGeneral))
+	_, err := s.Merge(ctx, newTicket(t, f, pGeneral, "Login timeout").ID, keep.ID)
+	require.NoError(t, err)
+
+	require.NoError(t, f.svc.accessSvc.SetRules(as(uOwner), uOwner, "project", []string{pGeneral}, access.Targets{UserIDs: []string{uWriter}}, []permissions.Action{permissions.TicketsDelete}, access.StateAllow))
+
+	err = s.Delete(as(uWriter), keep.ID)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.NotContains(t, err.Error(), "Vault")
+	assert.NotContains(t, err.Error(), "VLT")
+	assert.Contains(t, err.Error(), `"Login timeout", 2 tickets you can't open were merged into "Login times out"`)
+	require.ErrorContains(t, s.Delete(ctx, keep.ID), `"Vault breach"`, "the Owner opens them all")
 }
