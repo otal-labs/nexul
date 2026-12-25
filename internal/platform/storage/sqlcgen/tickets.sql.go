@@ -531,12 +531,12 @@ func (q *Queries) ListAllTicketLabels(ctx context.Context) ([]TicketLabel, error
 }
 
 const listLabelColors = `-- name: ListLabelColors :many
-SELECT label, color FROM label_colors WHERE project_id = ? AND label IN (/*SLICE:labels*/?)
+SELECT label, color FROM label_colors WHERE project_id = ? AND label IN (SELECT value FROM json_each(?2))
 `
 
 type ListLabelColorsParams struct {
 	ProjectID string
-	Labels    []string
+	Labels    interface{}
 }
 
 type ListLabelColorsRow struct {
@@ -545,18 +545,7 @@ type ListLabelColorsRow struct {
 }
 
 func (q *Queries) ListLabelColors(ctx context.Context, arg ListLabelColorsParams) ([]ListLabelColorsRow, error) {
-	query := listLabelColors
-	var queryParams []interface{}
-	queryParams = append(queryParams, arg.ProjectID)
-	if len(arg.Labels) > 0 {
-		for _, v := range arg.Labels {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:labels*/?", strings.Repeat(",?", len(arg.Labels))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:labels*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	rows, err := q.db.QueryContext(ctx, listLabelColors, arg.ProjectID, arg.Labels)
 	if err != nil {
 		return nil, err
 	}

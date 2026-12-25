@@ -1286,7 +1286,7 @@ func (r *TicketsRepo) LabelColors(ctx context.Context, projectID string, labels 
 	if len(labels) == 0 {
 		return out, nil
 	}
-	rows, err := r.q.ListLabelColors(ctx, sqlcgen.ListLabelColorsParams{ProjectID: projectID, Labels: labels})
+	rows, err := r.q.ListLabelColors(ctx, sqlcgen.ListLabelColorsParams{ProjectID: projectID, Labels: idsJSON(labels)})
 	if err != nil {
 		return nil, fmt.Errorf("list label colors: %w", err)
 	}

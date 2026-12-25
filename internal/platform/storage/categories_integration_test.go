@@ -344,7 +344,8 @@ func TestTicketsRepo_LabelColors(t *testing.T) {
 	require.NoError(t, s.Tickets.SetLabelColor(ctx, "p-1", "bug", colors.Cyan))
 	require.NoError(t, s.Tickets.SetLabelColor(ctx, "p-1", "urgent", colors.Orange))
 
-	got, err := s.Tickets.LabelColors(ctx, "p-1", []string{"bug", "urgent", "unconfigured"})
+	asked := append(make([]string, 100_000), "bug", "urgent", "unconfigured") // more than SQLite binds in one statement
+	got, err := s.Tickets.LabelColors(ctx, "p-1", asked)
 	require.NoError(t, err)
 	assert.Equal(t, colors.Cyan, got["bug"])
 	assert.Equal(t, colors.Orange, got["urgent"])
