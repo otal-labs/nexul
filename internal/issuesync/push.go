@@ -337,7 +337,7 @@ func (s *Service) stateHeld(ctx context.Context, ticketID string, done bool) (Me
 
 // wrote records what Nexul wrote, so neither its own webhook nor the ticket's unchanged fields write again.
 func (s *Service) wrote(ctx context.Context, sy Sync, p TicketPush, link Link, issue Issue, ticketHash string) error {
-	link.OutboundHash, link.TicketHash = Hash(FieldsFromIssue(issue, sy.trigger())), ticketHash
+	link.InboundHash, link.OutboundHash, link.TicketHash = "", Hash(FieldsFromIssue(issue, sy.trigger())), ticketHash
 	if issue.UpdatedAt.After(link.IssueUpdatedAt) {
 		link.IssueUpdatedAt = issue.UpdatedAt
 	}

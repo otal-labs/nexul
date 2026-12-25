@@ -179,6 +179,36 @@ func TestPush_ATicketPutBackAsItWas_IsWrittenToo(t *testing.T) {
 	})
 }
 
+// An issue put back on GitHub as it was before the last sync still differs from its ticket now.
+func TestHandleIssue_AnIssuePutBackAsItWas_IsAppliedToo(t *testing.T) {
+	pushed := func(t *testing.T, f *fixture, edit func(*fakeTicket)) {
+		f.desk.edit("t-1", edit)
+		f.changed(t)
+		f.now = f.now.Add(Quiet)
+		f.push(t)
+	}
+	t.Run("renamed in Nexul, then back on GitHub", func(t *testing.T) {
+		f := linkedFixture(t)
+		pushed(t, f, func(tk *fakeTicket) { tk.Fields.Title = "Renamed in Nexul" })
+		handle(t, f, "edited", newIssue(later(3*time.Hour)))
+		assert.Equal(t, "Crash on save", f.desk.only().Fields.Title)
+	})
+	t.Run("renamed on GitHub, then back to what Nexul wrote", func(t *testing.T) {
+		f := linkedFixture(t)
+		pushed(t, f, func(tk *fakeTicket) { tk.Fields.Title = "Renamed in Nexul" })
+		handle(t, f, "edited", newIssue(withTitle("Renamed on GitHub"), later(3*time.Hour)))
+		handle(t, f, "edited", newIssue(withTitle("Renamed in Nexul"), later(4*time.Hour)))
+		assert.Equal(t, "Renamed in Nexul", f.desk.only().Fields.Title)
+	})
+	t.Run("closed by a done ticket, then reopened on GitHub", func(t *testing.T) {
+		f := linkedFixture(t)
+		pushed(t, f, func(tk *fakeTicket) { tk.Stage = StageDone })
+		handle(t, f, "reopened", newIssue(later(3*time.Hour)))
+		assert.Equal(t, StageDone, f.desk.only().Stage)
+		assert.Len(t, f.desk.notes, 1, "the thread says it was reopened and the ticket stays done")
+	})
+}
+
 func TestHandleIssue_KeepsTheTriggerLabelOnATicketThatCarriesIt(t *testing.T) {
 	f := linkedFixture(t)
 	f.desk.edit("t-1", func(tk *fakeTicket) { tk.Fields.Labels = []string{"bug", "nexul"} })

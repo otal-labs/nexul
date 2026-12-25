@@ -391,7 +391,7 @@ func (s *Service) follow(ctx context.Context, sy Sync, link Link, i Issue, actio
 	if err := s.state(ctx, link, f, action, i.UpdatedAt); err != nil {
 		return err
 	}
-	link.InboundHash, link.IssueUpdatedAt = h, i.UpdatedAt
+	link.InboundHash, link.OutboundHash, link.IssueUpdatedAt = h, "", i.UpdatedAt
 	return s.inStep(ctx, sy, link)
 }
 
