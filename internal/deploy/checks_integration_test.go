@@ -3,6 +3,7 @@ package deploy_test
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -518,4 +519,37 @@ func TestChecks_InAnArchivedWorkspaceWait(t *testing.T) {
 		rig.tick(t, down)
 	}
 	assert.Equal(t, 1, countTopic(t, store, deploy.TopicCheckFailed), "an outage still going after the restore is told")
+}
+
+func TestRunChecks_ACheckPlannedWhileTheClockRanAhead_IsWatchedAgain(t *testing.T) {
+	store := openStore(t)
+	seedExposedStack(t, store)
+	rig := newCheckRig(t, store)
+	rightNow := rig.now
+	beat, err := rig.svc.CreateCheck(t.Context(), "svc-1", deploy.CheckInput{Kind: deploy.CheckHeartbeat, Enabled: on()})
+	require.NoError(t, err)
+	rig.now = rightNow.AddDate(3, 0, 0)
+	require.Equal(t, http.StatusNoContent, pinger(rig.svc)(beat.PingURL, "198.51.100.7:1"))
+	rig.now = rightNow
+	next := func() time.Time {
+		at, _, err := store.StackChecks.NextCheckDue(t.Context())
+		if err != nil {
+			return time.Time{}
+		}
+		return at
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		rig.svc.RunChecks(ctx, slog.New(slog.DiscardHandler))
+	}()
+	aPeriod := rightNow.Add(65 * time.Minute)
+	assert.Eventually(t, func() bool { return next().Equal(aPeriod) }, 30*time.Second, 5*time.Millisecond)
+	stop()
+	<-ended
+
+	rig.now = rightNow.Add(time.Minute)
+	require.Equal(t, http.StatusNoContent, pinger(rig.svc)(beat.PingURL, "198.51.100.7:1"))
+	assert.Equal(t, aPeriod.Add(time.Minute), next(), "a ping counts though the last one was stamped later")
 }

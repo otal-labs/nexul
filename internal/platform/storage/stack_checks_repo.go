@@ -171,6 +171,15 @@ func (r *StackChecksRepo) ResumeChecks(ctx context.Context, now time.Time) error
 	})
 }
 
+func (r *StackChecksRepo) ReplanChecks(ctx context.Context, now time.Time) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := r.q.WithTx(tx).ReplanStackChecks(ctx, now.Unix()); err != nil {
+			return fmt.Errorf("replan checks: %w", err)
+		}
+		return nil
+	})
+}
+
 func (r *StackChecksRepo) UptimeReach(ctx context.Context) ([]deploy.CheckReach, error) {
 	rows, err := r.q.ListUptimeReach(ctx)
 	if err != nil {

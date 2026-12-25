@@ -14,7 +14,6 @@ import (
 // tickers are the loops that wake on a clock, by "path:Func", each with why that is not a poll for work a commit could
 // announce (practices/go.md, Concurrency). A reason that starts with a ticket key reads while idle and goes with the fix.
 var tickers = map[string]string{
-	"ee/license/refresh.go:Service.RunRefreshLoop":                 "the key runs out by the clock; one settings read every 6 hours",
 	"ee/sso/recheck.go:Service.RunRecheckLoop":                     "external API with no push: the identity provider is asked hourly whether each grant still holds",
 	"ee/sso/saml_certificates.go:Service.RunSAMLRefreshLoop":       "external API with no push: the identity provider publishes metadata by the clock, read hourly",
 	"internal/automations/dialin.go:DialinHandler.deliverLoop":     "fallback beside the commit wake for a failed attempt, every 5 minutes per open dial-in (NEXUL-166)",

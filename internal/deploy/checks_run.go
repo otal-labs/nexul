@@ -103,7 +103,14 @@ func (s *Service) RunChecks(ctx context.Context, logger *slog.Logger) {
 	if err := s.ResumeChecks(ctx); err != nil {
 		logger.Warn("resume checks", "error", err)
 	}
+	var replanned time.Time
 	for {
+		if s.now().Sub(replanned) >= checkIdle {
+			if err := s.checks.ReplanChecks(ctx, s.now().UTC()); err != nil {
+				logger.Warn("plan the checks again by the clock as it is", "error", err)
+			}
+			replanned = s.now()
+		}
 		wait, err := s.RunDueChecks(ctx)
 		if err != nil && ctx.Err() == nil {
 			logger.Warn("run checks", "error", err)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -556,4 +557,32 @@ func TestJobs_AnImportedStackMovedBeforeItsFirstDeployRunsNothing(t *testing.T) 
 	move(home)
 	rig.pass(t, rig.now.Add(2*time.Minute))
 	assert.Len(t, rig.runner.sent, 1, "back where its containers are")
+}
+
+func TestRunJobs_AJobPlannedWhileTheClockRanAhead_RunsAtItsNextTimeAgain(t *testing.T) {
+	rig := newJobRig(t)
+	rightNow := rig.now
+	ahead := rig.add(t, "0 2 * * *", "UTC", "true")
+	yearly := rig.add(t, "0 2 1 6 *", "UTC", "true")
+	rig.pass(t, rightNow.AddDate(3, 0, 0))
+	rig.now = rightNow
+
+	ctx, stop := context.WithCancel(t.Context())
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		rig.svc.RunJobs(ctx, slog.New(slog.DiscardHandler))
+	}()
+	next := func(id string) string {
+		j, err := rig.store.StackJobs.GetJob(t.Context(), id)
+		if err != nil || j.NextRunAt == nil {
+			return ""
+		}
+		return j.NextRunAt.Format(time.RFC3339)
+	}
+	assert.Eventually(t, func() bool {
+		return next(ahead.ID) == "2026-12-11T02:00:00Z" && next(yearly.ID) == "2027-06-01T02:00:00Z"
+	}, 30*time.Second, 5*time.Millisecond)
+	stop()
+	<-ended
 }

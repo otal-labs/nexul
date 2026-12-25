@@ -41,8 +41,14 @@ func (s *Service) RunJobs(ctx context.Context, logger *slog.Logger) {
 	}
 	var pruned time.Time
 	for {
+		hourly := s.now().Sub(pruned) >= jobIdle
+		if hourly {
+			if err := s.replanJobs(ctx); err != nil {
+				logger.Warn("plan the jobs again by the clock as it is", "error", err)
+			}
+		}
 		wait, err := s.RunDueJobs(ctx)
-		if err == nil && s.now().Sub(pruned) >= jobIdle {
+		if err == nil && hourly {
 			err = s.sweepJobRuns(ctx)
 			pruned = s.now()
 		}
@@ -54,6 +60,44 @@ func (s *Service) RunJobs(ctx context.Context, logger *slog.Logger) {
 			return
 		}
 	}
+}
+
+// replanJobs gives a job planned while the machine's clock ran ahead its next time by the clock as it is, or it would not run
+// until that date came.
+func (s *Service) replanJobs(ctx context.Context) error {
+	now := s.now().UTC()
+	all, err := s.jobs.DueJobs(ctx, now.AddDate(1000, 0, 0))
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, j := range all {
+		if !j.plannedAhead(now) {
+			continue
+		}
+		_, err := s.jobs.UpdateJob(ctx, j.ID, func(j *StackJob, _ bool) (*JobRun, []eventbus.OutboxEvent, error) {
+			if !j.plannedAhead(now) {
+				return nil, nil, ErrJobUnchanged
+			}
+			next, err := j.nextRun(now)
+			j.NextRunAt = &next
+			return nil, nil, err
+		})
+		if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+			errs = append(errs, fmt.Errorf("job %s: %w", j.ID, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// plannedAhead is whether j's next time is one its schedule would not give now. A clock set back a little is no reason to
+// plan again, or a job that just ran would run twice.
+func (j *StackJob) plannedAhead(now time.Time) bool {
+	if !j.Enabled || j.NextRunAt == nil {
+		return false
+	}
+	next, err := j.nextRun(now.Add(jobLate))
+	return err == nil && j.NextRunAt.After(next)
 }
 
 // sweepJobRuns ends the runs whose runner never said how they ended, past the longest a run may take, and drops the ones

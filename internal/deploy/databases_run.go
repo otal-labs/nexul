@@ -38,8 +38,14 @@ func (s *Service) RunDatabaseBackups(ctx context.Context, logger *slog.Logger) {
 	}
 	var swept time.Time
 	for {
+		hourly := s.now().Sub(swept) >= jobIdle
+		if hourly {
+			if err := s.replanNights(ctx); err != nil {
+				logger.Warn("plan the database backups again by the clock as it is", "error", err)
+			}
+		}
 		wait, err := s.RunDueDatabases(ctx)
-		if err == nil && s.now().Sub(swept) >= jobIdle {
+		if err == nil && hourly {
 			err = s.SweepDatabaseDumps(ctx)
 			swept = s.now()
 		}
@@ -51,6 +57,29 @@ func (s *Service) RunDatabaseBackups(ctx context.Context, logger *slog.Logger) {
 			return
 		}
 	}
+}
+
+// replanNights is replanJobs for the nightly dumps.
+func (s *Service) replanNights(ctx context.Context) error {
+	now := s.now().UTC()
+	all, err := s.databases.repo.Due(ctx, now.AddDate(1000, 0, 0))
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, d := range all {
+		latest := nextNight(d.StackID, now.Add(jobLate))
+		if !d.NextRunAt.After(latest) {
+			continue
+		}
+		errs = append(errs, s.databases.repo.ChangeSettings(ctx, *d, func(d *DatabaseSettings) (*Dump, []eventbus.OutboxEvent, error) {
+			if d.NextRunAt != nil && d.NextRunAt.After(latest) {
+				d.tonightDone(now)
+			}
+			return nil, nil, nil
+		}))
+	}
+	return errors.Join(errs...)
 }
 
 // EndLostDatabaseWork fails the dumps and restores a stopped server left running. A runner drops what it was at when its
