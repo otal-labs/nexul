@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -28,9 +29,14 @@ type rotaPeople struct {
 	deploy.People
 	rota   []string
 	closed []string
+	// unread is the project whose rota can't be read.
+	unread string
 }
 
-func (p *rotaPeople) Rota(_ context.Context, _, roleID string) (string, []string, error) {
+func (p *rotaPeople) Rota(_ context.Context, projectID, roleID string) (string, []string, error) {
+	if projectID == p.unread {
+		return "", nil, errors.New("database is locked")
+	}
 	if roleID != "r-ops" {
 		return "", nil, nil
 	}
@@ -164,6 +170,25 @@ func TestSendPages_RepeatsEveryFiveMinutesUntilAcknowledgedOrOver(t *testing.T) 
 	f.now = f.now.Add(5 * time.Minute)
 	pages, _ = f.pass(t)
 	assert.Empty(t, pages, "a service that is back pages nobody")
+}
+
+func TestSendPages_AStackThatCannotBePagedForKeepsNoOtherWaiting(t *testing.T) {
+	f := newOnCallFixture(t)
+	f.exec(t, `INSERT INTO projects (id, workspace_id, name, prefix, position, created_at, updated_at) VALUES ('project-ops', 'workspace-default', 'Ops', 'OPS', 9, 1, 1)`)
+	f.exec(t, `INSERT INTO stacks (id, project_id, name, slug, machine, strategy, created_at, updated_at) VALUES ('stack-first', 'project-ops', 'first', 'first', 'm1', 'compose', 1, 1)`)
+	_, err := f.svc.SetOnCallRole(identitytest.OwnDevice(signedIn()), "project-ops", "r-ops")
+	require.NoError(t, err)
+	f.people.unread = "project-ops"
+	require.NoError(t, f.store.Outages.Open(t.Context(), &deploy.Outage{ID: "o-0", StackID: "stack-first", Service: "api", Container: "api", StartedAt: f.now}))
+	f.down(t, "o-1", "api")
+	f.exec(t, `DELETE FROM outbox`)
+
+	_, err = f.svc.SendPages(t.Context())
+	require.ErrorContains(t, err, "database is locked", "the pass is tried again soon")
+	rows, err := f.store.Outbox.Unpublished(t.Context(), 100)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, deploy.TopicOnCallPaged, rows[0].Topic)
 }
 
 func TestSendPages_StopsAfterTwelve(t *testing.T) {
