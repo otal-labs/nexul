@@ -771,8 +771,13 @@ func (r *TicketsRepo) Delete(ctx context.Context, id string, unblocked tickets.U
 
 func (r *TicketsRepo) LinkPR(ctx context.Context, id string, ref tickets.PRRef, state tickets.PRState) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).LinkTicketPR(ctx, sqlcgen.LinkTicketPRParams{
-			TicketID: id, PrOwner: ref.Owner, PrRepo: ref.Repo, PrNumber: int64(ref.Number),
+		q := r.q.WithTx(tx)
+		owner, repo, err := attachedAs(ctx, q, ref.Owner, ref.Repo)
+		if err != nil {
+			return fmt.Errorf("link pr to ticket %s: %w", id, err)
+		}
+		err = q.LinkTicketPR(ctx, sqlcgen.LinkTicketPRParams{
+			TicketID: id, PrOwner: owner, PrRepo: repo, PrNumber: int64(ref.Number),
 			PrTitle: ref.Title, PrSha: ref.SHA, PrState: string(state), LinkedAt: time.Now().Unix(),
 		})
 		if err != nil {
@@ -782,16 +787,39 @@ func (r *TicketsRepo) LinkPR(ctx context.Context, id string, ref tickets.PRRef, 
 	})
 }
 
+// attachedAs is a repository's name in the letters its project has it in, which are the host's own: a host reads Acme/Web and
+// acme/web as one, and its events find a link by the name they carry. One no project has stays as given.
+func attachedAs(ctx context.Context, q *sqlcgen.Queries, owner, repo string) (string, string, error) {
+	row, err := q.GetProjectRepoByOwnerAndName(ctx, sqlcgen.GetProjectRepoByOwnerAndNameParams{Owner: owner, Name: repo})
+	if errors.Is(err, sql.ErrNoRows) {
+		return owner, repo, nil
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("read repository %s/%s: %w", owner, repo, err)
+	}
+	return row.Owner, row.Name, nil
+}
+
 func (r *TicketsRepo) UnlinkPR(ctx context.Context, id string, ref tickets.PRRef) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		err := q.DeleteTicketPRLink(ctx, sqlcgen.DeleteTicketPRLinkParams{
-			TicketID: id, PrOwner: ref.Owner, PrRepo: ref.Repo, PrNumber: int64(ref.Number),
-		})
+		links, err := q.ListTicketPRLinkRows(ctx, id)
 		if err != nil {
 			return fmt.Errorf("unlink pr from ticket %s: %w", id, err)
 		}
-		return settle(ctx, q, id, prKey(ref.Owner, ref.Repo, int64(ref.Number)))
+		for _, l := range links {
+			if l.PrNumber != int64(ref.Number) || !strings.EqualFold(l.PrOwner, ref.Owner) || !strings.EqualFold(l.PrRepo, ref.Repo) {
+				continue
+			}
+			err := q.DeleteTicketPRLink(ctx, sqlcgen.DeleteTicketPRLinkParams{TicketID: id, PrOwner: l.PrOwner, PrRepo: l.PrRepo, PrNumber: l.PrNumber})
+			if err != nil {
+				return fmt.Errorf("unlink pr from ticket %s: %w", id, err)
+			}
+			if err := settle(ctx, q, id, prKey(l.PrOwner, l.PrRepo, l.PrNumber)); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
@@ -934,8 +962,13 @@ func (r *TicketsRepo) ClearFinishedAt(ctx context.Context, id string, changes []
 
 func (r *TicketsRepo) LinkBranch(ctx context.Context, id string, link tickets.BranchLink) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).LinkTicketBranch(ctx, sqlcgen.LinkTicketBranchParams{
-			TicketID: id, BranchOwner: link.Owner, BranchRepo: link.Repo, BranchName: link.Branch, LinkedAt: time.Now().Unix(),
+		q := r.q.WithTx(tx)
+		owner, repo, err := attachedAs(ctx, q, link.Owner, link.Repo)
+		if err != nil {
+			return fmt.Errorf("link branch to ticket %s: %w", id, err)
+		}
+		err = q.LinkTicketBranch(ctx, sqlcgen.LinkTicketBranchParams{
+			TicketID: id, BranchOwner: owner, BranchRepo: repo, BranchName: link.Branch, LinkedAt: time.Now().Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("link branch to ticket %s: %w", id, err)
@@ -947,13 +980,23 @@ func (r *TicketsRepo) LinkBranch(ctx context.Context, id string, link tickets.Br
 func (r *TicketsRepo) UnlinkBranch(ctx context.Context, id string, link tickets.BranchLink) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		err := q.DeleteTicketBranchLink(ctx, sqlcgen.DeleteTicketBranchLinkParams{
-			TicketID: id, BranchOwner: link.Owner, BranchRepo: link.Repo, BranchName: link.Branch,
-		})
+		links, err := q.ListTicketBranchLinkRows(ctx, id)
 		if err != nil {
 			return fmt.Errorf("unlink branch from ticket %s: %w", id, err)
 		}
-		return settle(ctx, q, id, branchKey(link.Owner, link.Repo, link.Branch))
+		for _, l := range links {
+			if l.BranchName != link.Branch || !strings.EqualFold(l.BranchOwner, link.Owner) || !strings.EqualFold(l.BranchRepo, link.Repo) {
+				continue
+			}
+			err := q.DeleteTicketBranchLink(ctx, sqlcgen.DeleteTicketBranchLinkParams{TicketID: id, BranchOwner: l.BranchOwner, BranchRepo: l.BranchRepo, BranchName: l.BranchName})
+			if err != nil {
+				return fmt.Errorf("unlink branch from ticket %s: %w", id, err)
+			}
+			if err := settle(ctx, q, id, branchKey(l.BranchOwner, l.BranchRepo, l.BranchName)); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
