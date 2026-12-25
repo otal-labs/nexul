@@ -10,8 +10,14 @@ import { InlineNotice } from "@/components/InlineNotice";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ConfirmDestroyButton } from "@/components/settings/ConfirmDestroyButton";
 import { Button } from "@/components/ui/button";
+import { useNow } from "@/hooks/useNow";
 import { useCancelBooking, useFetchBookingView, useRescheduleBooking } from "@/hooks/BookingHooks";
 import { formatCall, isNotFound, visitorTimezone } from "@/models/Booking";
+
+const callTitle = (name: string, cancelled: boolean, done: boolean): string => {
+  if (cancelled) return "This call is cancelled";
+  return done ? `Your call with ${name} is over` : `Your call with ${name}`;
+};
 
 // A booking's own link, from its email or confirmation: the call, a new time for it, or cancelling it.
 export const BookingManagePage = () => {
@@ -21,9 +27,13 @@ export const BookingManagePage = () => {
   const cancel = useCancelBooking(id, token);
   const reschedule = useRescheduleBooking(id, token);
   const [moving, setMoving] = useState(false);
+  const now = useNow(true);
   const [picked, setPicked] = useState<string>();
   const timeZone = visitorTimezone();
   const broken = !token || isNotFound(view.error);
+  const cancelled = view.data?.cancelled === true;
+  // The server takes no change to a call that has ended.
+  const done = cancelled || (!!view.data && Date.parse(view.data.ends_at) <= now);
   const failure = cancel.error ?? reschedule.error;
 
   const move = () => {
@@ -46,10 +56,10 @@ export const BookingManagePage = () => {
       {view.data && (
         <div className="space-y-6">
           <SignedOutHeader
-            title={view.data.cancelled ? "This call is cancelled" : `Your call with ${view.data.name}`}
+            title={callTitle(view.data.name, cancelled, done)}
             subtitle={
               <>
-                <span className={view.data.cancelled ? "line-through" : "font-medium text-foreground"}>
+                <span className={cancelled ? "line-through" : "font-medium text-foreground"}>
                   {formatCall(view.data.starts_at, view.data.ends_at, timeZone)}
                 </span>{" "}
                 ({timeZone.replaceAll("_", " ")})
@@ -57,12 +67,12 @@ export const BookingManagePage = () => {
             }
           />
           {failure != null && <InlineNotice title="Couldn't change the call">{errorMessage(failure)}</InlineNotice>}
-          {view.data.cancelled && (
+          {done && (
             <Button asChild size="lg" variant="outline" className="w-full">
               <Link to={`/book/${slug}`}>Book another time</Link>
             </Button>
           )}
-          {!view.data.cancelled && !moving && (
+          {!done && !moving && (
             <div className="grid gap-2">
               {view.data.link && (
                 <Button asChild size="lg">
@@ -82,7 +92,7 @@ export const BookingManagePage = () => {
               </div>
             </div>
           )}
-          {!view.data.cancelled && moving && (
+          {!done && moving && (
             <div className="space-y-5">
               <SlotPicker slots={view.data.slots} timeZone={timeZone} selected={picked ?? view.data.starts_at} onSelect={setPicked} />
               <div className="grid grid-cols-2 gap-2">
