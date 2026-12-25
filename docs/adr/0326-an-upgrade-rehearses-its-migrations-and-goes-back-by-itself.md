@@ -11,7 +11,7 @@ the database: the snapshot, the rehearsal's and the compaction's. It downloads t
 and runs `nexul-server rehearse`, which copies the live database with `VACUUM INTO`, applies the pending migrations to the copy
 with the same code the start runs, checks the copy against `invariants.sql` (ADR 0325), and deletes it. A failure
 there stops the upgrade before anything is stopped. And when the new server still does not answer within the health
-wait, it removes the service, runs the new release's `nexul-server rollback`, which puts the snapshot back only when
+wait, or never answers for five seconds on end as one process (a crash loop answers now and then), it removes the service, runs the new release's `nexul-server rollback`, which puts the snapshot back only when
 the database has moved past it and keeps the replaced file as `failed-upgrade-<time>.db`, puts the previous binary
 back and starts it.
 

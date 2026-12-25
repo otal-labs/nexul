@@ -1,6 +1,7 @@
 package install
 
 import (
+	"cmp"
 	"context"
 	"encoding/binary"
 	"encoding/xml"
@@ -22,6 +23,8 @@ type serviceManager interface {
 	remove(ctx context.Context, u Unit) error
 	// state is the service manager's word for the unit's state, e.g. active or running.
 	state(ctx context.Context, u Unit) string
+	// pid names the process the unit runs as now, "" when the service manager does not say.
+	pid(ctx context.Context, u Unit) string
 }
 
 func (h *Host) services() serviceManager {
@@ -66,6 +69,11 @@ func (s systemd) remove(ctx context.Context, u Unit) error {
 func (s systemd) state(ctx context.Context, u Unit) string {
 	out, _ := s.h.Exec.Run(ctx, "systemctl", "is-active", u.Name+".service") //nolint:errcheck // exits non-zero for every state but active; the output is the answer
 	return firstLine(out, "unknown")
+}
+
+func (s systemd) pid(ctx context.Context, u Unit) string {
+	out, _ := s.h.Exec.Run(ctx, "systemctl", "show", "--property=MainPID", u.Name+".service") //nolint:errcheck // no answer reads as not known
+	return field(out, "MainPID", "=")
 }
 
 // systemdUnit is the unit file: the env file carries the settings and secrets, so the world-readable unit holds none.
@@ -167,12 +175,12 @@ func (l launchd) state(ctx context.Context, u Unit) string {
 	if err != nil {
 		return "not loaded"
 	}
-	for _, line := range strings.Split(out, "\n") {
-		if k, v, ok := strings.Cut(strings.TrimSpace(line), " = "); ok && k == "state" {
-			return v
-		}
-	}
-	return "unknown"
+	return cmp.Or(field(out, "state", " = "), "unknown")
+}
+
+func (l launchd) pid(ctx context.Context, u Unit) string {
+	out, _ := l.h.Exec.Run(ctx, "launchctl", "print", l.target(u)) //nolint:errcheck // no answer reads as not known
+	return field(out, "pid", " = ")
 }
 
 // launchdPath is the PATH a LaunchAgent gets, which otherwise lacks Homebrew's and Docker Desktop's docker.
@@ -289,6 +297,12 @@ func (s scm) state(ctx context.Context, u Unit) string {
 	return "unknown"
 }
 
+// pid is the service host's, which ends with the server it runs.
+func (s scm) pid(ctx context.Context, u Unit) string {
+	out, _ := s.h.Exec.Run(ctx, "sc.exe", "queryex", u.Name) //nolint:errcheck // no answer reads as not known
+	return field(out, "PID", ":")
+}
+
 // logonTask runs a computer's runner on Windows as a Task Scheduler task of the person's own, started when they log on.
 // A service under their account would need their password, which the install never asks for (ADR 0146).
 type logonTask struct{ h *Host }
@@ -397,6 +411,16 @@ func utf16File(text string) []byte {
 		out = binary.LittleEndian.AppendUint16(out, u)
 	}
 	return out
+}
+
+// field is the value of the first line of s that reads key, sep and a value.
+func field(s, key, sep string) string {
+	for line := range strings.Lines(s) {
+		if k, v, ok := strings.Cut(line, sep); ok && strings.TrimSpace(k) == key {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
 }
 
 func firstLine(s, fallback string) string {

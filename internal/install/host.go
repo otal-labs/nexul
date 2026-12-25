@@ -113,7 +113,9 @@ type Host struct {
 	OpenObserve OpenObserve
 	// HealthTimeout bounds how long the installer waits for a service it started (the server, T3 Code) to answer.
 	HealthTimeout time.Duration
-	PollInterval  time.Duration
+	// SteadyFor is how long an upgraded server must go on answering as one process before it counts as running.
+	SteadyFor    time.Duration
+	PollInterval time.Duration
 
 	aptUpdated bool
 	// outMu serializes writes to Out; running is the step whose elapsed time is on screen, nil once anything else prints.
@@ -170,6 +172,7 @@ func NewHost() *Host {
 		StartDetached: startDetached,
 		OpenObserve:   pinnedOpenObserve,
 		HealthTimeout: 3 * time.Minute,
+		SteadyFor:     5 * time.Second,
 		PollInterval:  2 * time.Second,
 	}
 }

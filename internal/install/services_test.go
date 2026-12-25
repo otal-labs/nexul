@@ -201,3 +201,19 @@ func TestSCM_AServiceThatIsSlowToStop_IsWaitedFor(t *testing.T) {
 
 	assert.True(t, th.exec.ran("sc.exe start nexul-server"))
 }
+
+// A restart in between answers as another process, which is how an upgrade tells a server that stays up from one that crashes.
+func TestServices_PID_IsReadFromWhatEachManagerPrints(t *testing.T) {
+	for goos, says := range map[string]struct{ command, out string }{
+		"linux":   {"systemctl show", "MainPID=4711\n"},
+		"darwin":  {"launchctl print", "gui/501/io.nexul.nexul-server = {\n\tstate = running\n\n\tpid = 4711\n}\n"},
+		"windows": {"sc.exe queryex", "SERVICE_NAME: nexul-server\n        STATE              : 4  RUNNING\n        PID                : 4711\n"},
+	} {
+		th := newTestHost(t)
+		th.GOOS = goos
+		u := th.newUnit(kindServer, "", "v1")
+		assert.Empty(t, th.services().pid(t.Context(), u), goos)
+		th.set(says.command, says.out, nil)
+		assert.Equal(t, "4711", th.services().pid(t.Context(), u), goos)
+	}
+}
