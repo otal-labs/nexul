@@ -103,6 +103,38 @@ func TestBranchCopy_EveryExposedServiceIsReachedAndReleased(t *testing.T) {
 	assert.Len(t, routes(base), 2, "the stack keeps its own")
 }
 
+// A rule with no copy of its own puts its hostname on the stack itself, beside the ones people gave it: those are live sites.
+func TestBranchRule_InPlaceItsHostnameTakesNobodyElses(t *testing.T) {
+	t.Parallel()
+	f := twoStacksNamedAPI(t)
+	ctx := t.Context()
+	dnsSvc := dns.NewService(dns.Config{Repo: f.store.DNS, Provider: plainRecords{}, Containers: dnsContainerLookupAdapter{deploy: f.svc.deploySvc}})
+	deploySvc := deploy.NewService(f.store.Deploys, f.store.Stacks, f.store.Services, nil)
+	deploySvc.SetExposureManager(deployExposureAdapter{dns: dnsSvc})
+	stack, err := deploySvc.CreateStack(ctx, deploy.Stack{
+		ProjectID: pGeneral, Name: "shop", Machine: "m1", Strategy: deploy.StrategyRun, DockerNetwork: "edge-m1",
+		BuildSource:       &deploy.BuildSource{RepoOwner: "acme", RepoName: "shop"},
+		BranchDeployRules: []deploy.BranchDeployRule{{Pattern: "main", DockerNetwork: "edge-m1", HostnameTemplate: "{branch}.example.com", Port: 3000}},
+	}, nil)
+	require.NoError(t, err)
+	services, err := deploySvc.ListServices(ctx, stack.ID)
+	require.NoError(t, err)
+	_, err = dnsSvc.CreateExposure(ctx, dns.CreateExposureInput{GatewayID: "gw-m1", Hostname: "shop.example.com", ServiceID: services[0].ID, Port: 3000, ZoneID: "z1", Zone: "example.com"})
+	require.NoError(t, err)
+
+	payload, err := json.Marshal(deploy.PushTrigger{Owner: "acme", Repo: "shop", Branch: "main", SHA: "sha1"})
+	require.NoError(t, err)
+	require.NoError(t, deploySvc.HandlePush(ctx, eventbus.Event{ID: "ev-1", Payload: payload}))
+
+	exposures, err := dnsSvc.StackExposures(ctx, stack.ID)
+	require.NoError(t, err)
+	var got []string
+	for _, e := range exposures {
+		got = append(got, e.Hostname)
+	}
+	assert.ElementsMatch(t, []string{"shop.example.com", "main.example.com"}, got)
+}
+
 // A copy made before a copy knew its services has its hostname on a container that never ran; the next push mends it.
 func TestBranchCopy_AnOlderCopysDeadHostnameIsMendedByTheNextPush(t *testing.T) {
 	t.Parallel()

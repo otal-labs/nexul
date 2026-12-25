@@ -71,9 +71,10 @@ func (a deployExposureAdapter) EnsureExposures(ctx context.Context, stack *deplo
 			}
 			continue
 		}
-		// The hostname on its old port, or the rule's own earlier one; any other was added by a person.
+		// The hostname on its old port, or on a copy the rule's own earlier one. A stack the rule deploys in place has the
+		// hostnames people gave it, which nothing tells from the rule's, so none of them goes.
 		if at := slices.IndexFunc(existing, func(e *dns.Exposure) bool {
-			return e.Hostname == w.Hostname || (i == 0 && e.Service == stack.Name && !wants(want, e.Hostname))
+			return e.Hostname == w.Hostname || (i == 0 && stack.DerivedFrom != "" && e.Service == stack.Name && !wants(want, e.Hostname))
 		}); at >= 0 {
 			if err := a.dns.DeleteExposure(ctx, existing[at].ID); err != nil {
 				errs = append(errs, fmt.Errorf("replace exposure of stack %s: %w", stack.Name, err))
