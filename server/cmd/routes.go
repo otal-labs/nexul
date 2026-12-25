@@ -862,6 +862,6 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 // githubWebhooks is the /hooks/github receiver, built here alone so its tests run what the route serves.
 func githubWebhooks(authSecret string, store *storage.Store, ticketsSvc *tickets.Service, repos gitprovider.RepoMatcher) *gitprovider.WebhookHandler {
 	return gitprovider.NewWebhookHandler(githubWebhookSecret(authSecret), store.Outbox).
-		WithTicketResolver(prTicketResolver{repoWorkspace: store.EventWorkspaces, tickets: ticketsSvc}).
+		WithTicketResolver(prTicketResolver{repoWorkspace: store.EventWorkspaces, tickets: ticketsSvc, merges: store.Tickets}).
 		WithRepoMatcher(repos)
 }

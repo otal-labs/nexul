@@ -37,12 +37,13 @@ func (l ticketLinker) LinkBranch(ctx context.Context, ticketID, owner, repo, bra
 }
 
 // prTicketResolver resolves the keys a PR names within its repository's workspace (ADR 0089); a key naming no
-// ticket there, or more than one, links nothing rather than a guess.
+// ticket there, or more than one, links nothing rather than a guess, and one merged into another names the ticket kept.
 type prTicketResolver struct {
 	repoWorkspace interface {
 		OfRepo(ctx context.Context, owner, name string) (string, error)
 	}
 	tickets *tickets.Service
+	merges  ticketMerges
 }
 
 func (r prTicketResolver) TicketIDs(ctx context.Context, owner, repo string, keys []string) ([]string, error) {
@@ -59,7 +60,13 @@ func (r prTicketResolver) TicketIDs(ctx context.Context, owner, repo string, key
 		if err != nil {
 			return nil, err
 		}
-		ids = append(ids, t.ID)
+		id, err := survivor(ctx, r.merges, t.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
 	}
 	return ids, nil
 }
