@@ -38,6 +38,16 @@ describe("diffLines", () => {
   });
 });
 
+describe("two long texts that differ throughout", () => {
+  it("are told as one removed and one added, with no table of every pair", () => {
+    const lines = (word: string) => Array.from({ length: 20_000 }, (_, i) => `${word}${i}`);
+    const stats: DiffStats = { cells: 0 };
+    const ops = diffLines(["same", ...lines("a"), "end"].join("\n"), ["same", ...lines("b"), "end"].join("\n"), stats);
+    expect(stats.cells).toBe(0);
+    expect(ops.map((op) => op.type)).toEqual(["context", ...lines("a").map(() => "remove"), ...lines("b").map(() => "add"), "context"]);
+  });
+});
+
 describe("diffWords", () => {
   it("returns one context segment when both sides are identical", () => {
     expect(diffWords("the quick fox", "the quick fox")).toEqual([{ type: "context", text: "the quick fox" }]);
@@ -85,6 +95,15 @@ describe("diffWords", () => {
 
     expect(segments.filter((segment) => segment.type === "remove")).toHaveLength(1);
     expect(segments.filter((segment) => segment.type === "add")).toHaveLength(1);
+  });
+
+  it("shows two changed words of a 2,500 word paragraph, not the whole of it", () => {
+    const words = Array.from({ length: 2500 }, (_, i) => `word${i}`);
+    const edited = words.map((word, i) => (i === 10 || i === 2490 ? "changed" : word));
+
+    const out = diffWords(words.join(" "), edited.join(" "));
+
+    expect(out.filter((segment) => segment.type === "add")).toHaveLength(2);
   });
 
   it("builds a table sized by the edit, not by the text, for a one-word edit in 5,000 paragraphs", () => {
