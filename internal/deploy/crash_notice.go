@@ -93,6 +93,9 @@ func recoveredNotice(p OutageEvent) string {
 	if p.Removed {
 		return fmt.Sprintf("`%s` was taken out of `%s` by a deploy%s.%s", p.Service, p.StackName, down, more)
 	}
+	if p.Finished {
+		return fmt.Sprintf("`%s` ran to its end on `%s`%s.%s", p.Service, p.StackName, down, more)
+	}
 	return fmt.Sprintf("`%s` came back on `%s`%s.%s", p.Service, p.StackName, down, more)
 }
 

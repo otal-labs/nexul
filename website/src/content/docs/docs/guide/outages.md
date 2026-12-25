@@ -9,7 +9,7 @@ When a service of a [stack](/docs/guide/stacks-and-deploys/) crashes, Nexul mark
 
 ## When a service goes down
 
-Each machine's runner watches Docker for the stacks on it. When a container dies with a non-zero exit code, or the kernel kills it for running out of memory, the **Overview** marks its service, as in `Down since 10:42 · exit 137 · out of memory`. A container that crashes, restarts and crashes again is one outage, and the line counts the crashes. It clears once the container has stayed running for a minute, or when a deploy takes the service out of the stack.
+Each machine's runner watches Docker for the stacks on it. When a container dies with a non-zero exit code, or the kernel kills it for running out of memory, the **Overview** marks its service, as in `Down since 10:42 · exit 137 · out of memory`. A container that crashes, restarts and crashes again is one outage, and the line counts the crashes. It clears once the container has stayed running for a minute, or when a deploy takes the service out of the stack. A job, which is a container with `restart: on-failure`, clears as soon as a later run exits with code 0; one that runs in several containers clears once every one that crashed has. Any other container that exits with code 0 after a crash still counts as down, since nothing says it was meant to stop.
 
 These raise nothing:
 
@@ -66,7 +66,7 @@ A project can name who is woken when one of its services crashes. Open **Project
 
 For people who only take turns, make a role that reads the project's stacks and nothing else.
 
-When a service goes down, the person whose week it is gets a **page**: a notice in their inbox and a push to each phone they are signed in on. It comes again every 5 minutes until someone acknowledges it, the service is back, or an hour has passed. Services of one stack that are down together are one page. An outage that began before the rotation was turned on pages nobody, and neither does a branch copy.
+When a service goes down, the person whose week it is gets a **page**: a notice in their inbox and a push to each phone they are signed in on. It comes again every 5 minutes until someone acknowledges it, the service is back or its job has finished, or an hour has passed. Services of one stack that are down together are one page. An outage that began before the rotation was turned on pages nobody, and neither does a branch copy.
 
 - **Acknowledge** is on the notice in the web app's inbox and on the outage's page. The person who was paged can press it without permission to change the stack. It keeps the outage quiet for 30 minutes; one still open after that pages again. Agents and tokens can't acknowledge, and the phone app shows the page and opens the stack but has no Acknowledge button yet.
 - **Only someone who can open the stack is paged.** When this week's person can't, the next one who can is. The card says who is on call now, or that nobody can be paged and why.

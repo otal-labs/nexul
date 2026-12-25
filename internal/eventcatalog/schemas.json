@@ -4200,6 +4200,9 @@
             },
             "healthcheck": {
               "type": "boolean"
+            },
+            "done": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -12896,6 +12899,10 @@
       "removed": {
         "type": "boolean",
         "description": "True when it didn't come back: a deploy took the service out of the stack."
+      },
+      "finished": {
+        "type": "boolean",
+        "description": "True when it is a job that ran to its end: it exited 0 and Docker restarts it only when it fails."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -12972,6 +12979,10 @@
       "removed": {
         "type": "boolean",
         "description": "True when it didn't come back: a deploy took the service out of the stack."
+      },
+      "finished": {
+        "type": "boolean",
+        "description": "True when it is a job that ran to its end: it exited 0 and Docker restarts it only when it fails."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -15010,6 +15021,10 @@
       "removed": {
         "type": "boolean",
         "description": "True when a deploy took that service out of the stack instead."
+      },
+      "finished": {
+        "type": "boolean",
+        "description": "True when it was a job that then ran to its end instead."
       },
       "since": {
         "type": "string",

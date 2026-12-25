@@ -99,6 +99,8 @@ type ContainerEvent struct {
 	Service   string `json:"service,omitempty"`
 	Action    string `json:"action"`
 	ExitCode  int    `json:"exit_code,omitempty"`
+	// Done is a die that ended a job: see Frame.Done.
+	Done bool `json:"done,omitempty"`
 	// At is when it happened, in seconds by the machine's clock.
 	At int64 `json:"at,omitempty"`
 }

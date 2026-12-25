@@ -144,8 +144,9 @@ func topologyDeployStatusHandler(deploySvc *deploy.Service, topoSvc *topology.Se
 func topologyServiceStatusHandler(deploySvc *deploy.Service, topoSvc *topology.Service) eventbus.Handler {
 	return func(ctx context.Context, ev eventbus.Event) error {
 		var e struct {
-			StackID string `json:"stack_id"`
-			Service string `json:"service"`
+			StackID  string `json:"stack_id"`
+			Service  string `json:"service"`
+			Finished bool   `json:"finished"`
 		}
 		if err := json.Unmarshal(ev.Payload, &e); err != nil {
 			return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
@@ -176,21 +177,30 @@ func topologyServiceStatusHandler(deploySvc *deploy.Service, topoSvc *topology.S
 		svc := services[i]
 		status, address := containerNodeStatus(svc, deploy.StatusHealthy)
 		crashed := slices.ContainsFunc(down, func(o *deploy.Outage) bool { return o.Service == svc.Name })
-		if crashed && status != topology.ServiceStopped {
-			status = topology.ServiceFailed
-		}
-		if status == topology.ServiceHealthy && slices.ContainsFunc(degraded, func(d *deploy.Degraded) bool { return d.Service == svc.Name }) {
-			status = topology.ServiceRunning
-		}
-		// The row keeps what the last deploy saw, which may be the crash this ends.
-		if !crashed && status == topology.ServiceFailed {
-			status = topology.ServiceRunning
-		}
+		unhealthy := slices.ContainsFunc(degraded, func(d *deploy.Degraded) bool { return d.Service == svc.Name })
+		status = statusNow(status, crashed, unhealthy, e.Finished)
 		_, err = topoSvc.SyncServiceNodes(ctx, []topology.Node{{ID: svc.ID, Data: topology.NodeData{
 			Name: containerNodeName(stack.Name, svc.Name, len(services)), Runtime: "docker", Status: status, Address: address,
 		}}}, nil)
 		return err
 	}
+}
+
+// statusNow is a service's badge after its last deploy left it at status: crashed and unhealthy are what it is now, and finished
+// that it is a job that has just run to its end.
+func statusNow(status topology.ServiceStatus, crashed, unhealthy, finished bool) topology.ServiceStatus {
+	switch {
+	case crashed && status != topology.ServiceStopped:
+		return topology.ServiceFailed
+	case !crashed && finished:
+		return topology.ServiceStopped
+	case unhealthy && status == topology.ServiceHealthy:
+		return topology.ServiceRunning
+	// The row keeps what the last deploy saw, which may be the crash this ends.
+	case !crashed && status == topology.ServiceFailed:
+		return topology.ServiceRunning
+	}
+	return status
 }
 
 // containerNodeName is a container's canvas label: the stack's name alone, or stack/service once it runs several.

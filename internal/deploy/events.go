@@ -377,6 +377,7 @@ type ObservedService struct {
 	Networks      []Network `json:"networks,omitempty"`
 	Ports         []string  `json:"ports,omitempty"`
 	Healthcheck   *bool     `json:"healthcheck,omitempty" jsonschema:"Whether the container has a healthcheck; absent from a runner too old to say."`
+	Done          bool      `json:"done,omitempty" jsonschema:"True for a job that finished: it exited 0 and Docker restarts it only when it fails."`
 }
 
 // StackEvent is the shared stack.created/stack.updated payload (still published on the "service.*" topics).
@@ -478,6 +479,7 @@ type OnCallOverEvent struct {
 	UserID      string    `json:"user_id" jsonschema:"Who was paged last."`
 	Service     string    `json:"service" jsonschema:"The service that came back last."`
 	Removed     bool      `json:"removed,omitempty" jsonschema:"True when a deploy took that service out of the stack instead."`
+	Finished    bool      `json:"finished,omitempty" jsonschema:"True when it was a job that then ran to its end instead."`
 	Since       time.Time `json:"since" jsonschema:"Since when something on the stack that paged was down without a break; everyone paged since hears it is over."`
 }
 

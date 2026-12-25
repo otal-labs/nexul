@@ -265,8 +265,12 @@ func crashRecovered(p OutageEvent) string {
 	if p.RestartCount > 0 {
 		more = fmt.Sprintf(" It crashed %d more times meanwhile.", p.RestartCount)
 	}
-	return fmt.Sprintf("`%s` came back at %s after being down since %s.%s This ticket stays open until someone closes it.",
-		p.Service, back.UTC().Format(time.RFC3339), p.StartedAt.UTC().Format(time.RFC3339), more)
+	did := "came back"
+	if p.Finished {
+		did = "ran to its end"
+	}
+	return fmt.Sprintf("`%s` %s at %s after being down since %s.%s This ticket stays open until someone closes it.",
+		p.Service, did, back.UTC().Format(time.RFC3339), p.StartedAt.UTC().Format(time.RFC3339), more)
 }
 
 func errorRateTitle(p ErrorRateEvent) string {

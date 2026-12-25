@@ -141,6 +141,11 @@ func TestHandleServiceRecovered(t *testing.T) {
 		n := repo.notifsFor("alice")[0]
 		assert.Equal(t, KindServiceRecovered, n.Kind)
 		assert.Equal(t, "api came back on acme-web", n.SubjectTitle)
+
+		repo = newFakeNotifRepo()
+		s = newStackNotifService(repo, &fakeAccessChecker{}, &fakeStackUnwatchers{})
+		require.NoError(t, HandleServiceRecovered(t.Context(), s, notifEvFor(t, "service.container_recovered", stackOutagePayload(map[string]any{"finished": true}))))
+		assert.Equal(t, "api ran to its end on acme-web", repo.notifsFor("alice")[0].SubjectTitle, "a job that is done")
 	})
 
 	t.Run("a stackless payload is fatal", func(t *testing.T) {
