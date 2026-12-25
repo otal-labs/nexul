@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -578,12 +579,35 @@ func TestLoginWith_Discord(t *testing.T) {
 	assert.Equal(t, id, got.ID)
 }
 
-func TestSetProviderOAuth_RefusesGitHub(t *testing.T) {
+func TestSetProviderOAuth_GitHubTakesOnlyItsLostSecretAgain(t *testing.T) {
+	s, users, _, settings := newTestHarness(&fakeGitHub{user: ghUser("1", "owner")})
+	seedOwner(t, users, "u1", "1", "owner")
+	verifier := &fakeGitHubAppVerifier{}
+	s.cfg.GitHubApp = verifier
+	enter := func(clientID, secret string) error {
+		_, err := s.SetProviderOAuth(identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: "u1", Session: true})), "u1", ProviderGitHub, clientID, secret)
+		return err
+	}
+	settings.st.GitHubOAuthClientID, settings.st.GitHubOAuthClientSecret = "acme-app", "acme-secret"
+	require.ErrorIs(t, enter("acme-app", "another-secret"), apperrs.ErrInvalid, "one that works is not replaced")
+
+	settings.st.GitHubOAuthClientSecret = "" // as it reads after a restore without the old auth-secret file
+	require.ErrorIs(t, enter("other-app", "acme-secret"), apperrs.ErrInvalid, "the App is never swapped")
+	require.ErrorIs(t, enter("", ""), apperrs.ErrInvalid, "nor switched off")
+	require.Empty(t, verifier.checks)
+	verifier.err = fmt.Errorf("%w: GitHub rejected the client secret", apperrs.ErrInvalid)
+	require.ErrorContains(t, enter("acme-app", "wrong"), "rejected the client secret")
+	require.False(t, settings.st.Configured())
+
+	verifier.err = nil
+	require.NoError(t, enter("acme-app", "acme-secret"))
+	assert.True(t, settings.st.Configured())
+}
+
+func TestSetProviderOAuth_RefusesAnUnknownProvider(t *testing.T) {
 	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "owner")})
 	seedOwner(t, users, "u1", "1", "owner")
-	_, err := s.SetProviderOAuth(identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: "u1", Session: true})), "u1", ProviderGitHub, "id", "secret")
-	assert.ErrorIs(t, err, apperrs.ErrInvalid)
-	_, err = s.SetProviderOAuth(identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: "u1", Session: true})), "u1", Provider("gitlab"), "id", "secret")
+	_, err := s.SetProviderOAuth(identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: "u1", Session: true})), "u1", Provider("gitlab"), "id", "secret")
 	assert.ErrorIs(t, err, apperrs.ErrInvalid)
 }
 

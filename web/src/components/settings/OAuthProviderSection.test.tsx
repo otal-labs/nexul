@@ -5,6 +5,7 @@ import { ContextAwareConfirmation } from "react-confirm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OAuthProviderSection } from "@/components/settings/OAuthProviderSection";
+import { SignInProvidersPanel } from "@/components/settings/SignInProvidersPanel";
 import type { OptionalProvider } from "@/models/User";
 
 vi.mock("@/hooks/useActionState", async () => (await import("@/test/liveActions")).liveActions);
@@ -74,6 +75,25 @@ describe("OAuthProviderSection", () => {
     await user.click(screen.getByRole("button", { name: "Enable Discord sign-in" }));
     expect(mocks.put).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent(/client secret is required/i);
+  });
+
+  it("asks for the GitHub App's secret only while it is lost, and never saves without one", async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient();
+    const panel = (lost: string) => (
+      <QueryClientProvider client={client}>
+        <SignInProvidersPanel settings={{ ...settings, github_oauth_lost_client_id: lost }} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(panel(""));
+    expect(screen.queryByRole("heading", { name: "GitHub sign-in" })).not.toBeInTheDocument();
+    rerender(panel("acme-app"));
+    await user.click(screen.getByRole("button", { name: "Enable GitHub sign-in" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/client secret is required/i);
+    expect(mocks.put).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText(/client secret/i), "acme-secret");
+    await user.click(screen.getByRole("button", { name: "Enable GitHub sign-in" }));
+    expect(mocks.put).toHaveBeenCalledWith("/api/auth/settings/oauth/github", { client_id: "acme-app", client_secret: "acme-secret" });
   });
 
   describe("once enabled", () => {

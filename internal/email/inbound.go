@@ -58,7 +58,7 @@ func (s *Service) updateInbound(ctx context.Context, p Patch, actor string) erro
 		}
 	}
 	if p.InboundSecret != nil {
-		next.Secret = strings.TrimSpace(*p.InboundSecret)
+		next.Secret, next.SecretLost = strings.TrimSpace(*p.InboundSecret), false
 		if next.Secret != "" && len(next.Secret) < minSecret {
 			return fmt.Errorf("%w: the signing secret is at least %d characters, such as the output of openssl rand -hex 32", apperrs.ErrInvalid, minSecret)
 		}

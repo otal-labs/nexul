@@ -111,7 +111,8 @@ func (s *Service) UpdateSAML(own identity.OwnDevice, p SAMLPatch) (SAMLView, err
 	if err != nil {
 		return SAMLView{}, err
 	}
-	if reflect.DeepEqual(cur, next) {
+	lostKey := cur.Saved() && cur.SPKey == "" // saving the provider again is how it gets a new one
+	if !lostKey && reflect.DeepEqual(cur, next) {
 		return s.samlView(ctx, cur)
 	}
 	if err := s.validateSAML(ctx, cur, next); err != nil {

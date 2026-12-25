@@ -21,7 +21,10 @@ bootstrapped from a browser at `/setup` and can be re-pointed at a different
 App without a redeploy. The cost is a chicken-and-egg first run — the very
 first screen of a new instance is an unauthenticated form that can configure
 login — so `Bootstrap` verifies the credentials live against GitHub before
-storing them and stops being served once a user row exists.
+storing them and stops being served once a user row exists. After that only
+the same App's client secret can be entered again, checked against GitHub, by
+whoever may change the sign-in providers, and only while the stored one can't
+be read because the auth secret it was sealed with is gone (2026-12-25).
 
 Who may sign in is one instance-wide allowlist keyed by whatever login the
 provider yields: a GitHub username or a verified email. One list rather than

@@ -25,9 +25,9 @@ func (r *SSORepo) GetSAML(ctx context.Context) (sso.SAMLSettings, error) {
 	if err != nil {
 		return sso.SAMLSettings{}, fmt.Errorf("get saml settings: %w", err)
 	}
-	key, err := crypto.Decrypt(r.encKey, row.SpKey)
+	key, _, err := openOrLost(ctx, r.encKey, row.SpKey, "the SAML service provider key")
 	if err != nil {
-		return sso.SAMLSettings{}, fmt.Errorf("decrypt saml service provider key: %w", err)
+		return sso.SAMLSettings{}, err
 	}
 	var certs []string
 	if err := json.Unmarshal([]byte(row.IdpCertificates), &certs); err != nil {
@@ -37,7 +37,7 @@ func (r *SSORepo) GetSAML(ctx context.Context) (sso.SAMLSettings, error) {
 		MetadataURL: row.MetadataUrl, MetadataXML: row.MetadataXml,
 		IdP:            sso.IdPMetadata{EntityID: row.IdpEntityID, SSOURL: row.IdpSsoUrl, Certificates: certs},
 		EmailAttribute: row.EmailAttribute, NameAttribute: row.NameAttribute, DisplayName: row.DisplayName, JoinRoleID: row.JoinRoleID,
-		Only: row.SamlOnly != 0, SPKey: string(key), SPCertificate: row.SpCertificate, SPPreviousCertificate: row.SpPreviousCertificate,
+		Only: row.SamlOnly != 0, SPKey: key, SPCertificate: row.SpCertificate, SPPreviousCertificate: row.SpPreviousCertificate,
 		RefreshedAt: timeOrZero(row.RefreshedAt), RefreshError: row.RefreshError,
 		UpdatedBy: row.UpdatedBy, UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 	}, nil

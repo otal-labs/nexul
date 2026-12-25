@@ -94,6 +94,21 @@ describe("LoginPage", () => {
     expect(screen.queryByRole("button", { name: new RegExp(`continue with ${other}`, "i") })).not.toBeInTheDocument();
   });
 
+  it("offers no GitHub while the server can't read its secret, and leads with what works", async () => {
+    mocks.get.mockResolvedValue({ data: { configured: true, github_configured: false, google_configured: true } });
+    renderPage();
+    expect(await screen.findByRole("button", { name: /continue with google/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /continue with github/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("says how to bring sign-in back when nothing on the page would work", async () => {
+    mocks.get.mockResolvedValue({ data: { configured: true, github_configured: false } });
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/auth-secret/);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("exchanges the OAuth code and stores the session", async () => {
     let resolvePost: (value: { data: { token: string } }) => void;
     mocks.post.mockReturnValue(

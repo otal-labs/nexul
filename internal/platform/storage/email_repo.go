@@ -192,7 +192,8 @@ func toStoredPreference(row sqlcgen.EmailPreference) email.StoredPreference {
 	}
 }
 
-// Inbound is the inbound switch, address and signing secret, the secret unsealed; all empty until someone sets them.
+// Inbound is the inbound switch, address and signing secret, the secret unsealed; all empty until someone sets them, and off while the secret
+// is lost.
 func (r *EmailRepo) Inbound(ctx context.Context) (email.Inbound, error) {
 	row, err := r.q.GetEmailInbound(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -202,14 +203,14 @@ func (r *EmailRepo) Inbound(ctx context.Context) (email.Inbound, error) {
 		return email.Inbound{}, fmt.Errorf("get inbound mail: %w", err)
 	}
 	in := email.Inbound{Enabled: row.InboundEnabled != 0, Address: row.InboundAddress, Replies: row.RepliesEnabled != 0}
-	if row.InboundSecret == "" {
-		return in, nil
-	}
-	secret, err := crypto.Decrypt(r.encKey, row.InboundSecret)
+	secret, lost, err := openOrLost(ctx, r.encKey, row.InboundSecret, "the inbound mail signing secret")
 	if err != nil {
-		return email.Inbound{}, fmt.Errorf("unseal inbound mail secret: %w", err)
+		return email.Inbound{}, err
 	}
-	in.Secret = string(secret)
+	if lost { // on without a secret, it would take mail anyone signs with an empty one
+		in.Enabled, in.Replies = false, false
+	}
+	in.Secret, in.SecretLost = secret, lost
 	return in, nil
 }
 
@@ -222,12 +223,20 @@ func (r *EmailRepo) SetInbound(ctx context.Context, in email.Inbound, by string,
 			return fmt.Errorf("seal inbound mail secret: %w", err)
 		}
 	}
+	next := sqlcgen.SetEmailInboundParams{
+		InboundEnabled: boolToInt(in.Enabled), InboundAddress: in.Address, InboundSecret: sealed, RepliesEnabled: boolToInt(in.Replies),
+		UpdatedBy: by, UpdatedAt: at.Unix(),
+	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).SetEmailInbound(ctx, sqlcgen.SetEmailInboundParams{
-			InboundEnabled: boolToInt(in.Enabled), InboundAddress: in.Address, InboundSecret: sealed, RepliesEnabled: boolToInt(in.Replies),
-			UpdatedBy: by, UpdatedAt: at.Unix(),
-		})
-		if err != nil {
+		q := r.q.WithTx(tx)
+		if in.SecretLost { // it stays as it is stored, with the switches it holds off
+			row, err := q.GetEmailInbound(ctx)
+			if err != nil {
+				return fmt.Errorf("get inbound mail: %w", err)
+			}
+			next.InboundSecret, next.InboundEnabled, next.RepliesEnabled = row.InboundSecret, row.InboundEnabled, row.RepliesEnabled
+		}
+		if err := q.SetEmailInbound(ctx, next); err != nil {
 			return fmt.Errorf("set inbound mail: %w", err)
 		}
 		return nil

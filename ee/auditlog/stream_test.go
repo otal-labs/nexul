@@ -30,6 +30,7 @@ func TestTest_RefusesWhatCannotBeSentTo(t *testing.T) {
 		{"no destination saved or given", true, Settings{}, Patch{}, apperrs.ErrInvalid},
 		{"an http destination", true, Settings{}, Patch{StreamURL: ptr("http://logs.example.com")}, apperrs.ErrInvalid},
 		{"a secret reference that does not resolve", true, Settings{StreamURL: "https://logs.example.com"}, Patch{StreamSecret: ptr("op://vault/missing/secret")}, apperrs.ErrInvalid},
+		{"the saved secret is lost", true, Settings{StreamURL: "https://logs.example.com", SecretLost: true}, Patch{}, apperrs.ErrInvalid},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -47,7 +48,7 @@ func TestTest_SendsOneSignedSampleToTheFormsDestination_AndQueuesNothing(t *test
 	t.Parallel()
 	rc, url := serveReceiver(t, http.StatusAccepted)
 	h := newHarness(t, true)
-	h.repo.st = Settings{StreamURL: "https://saved.example.com", StreamSecret: "saved"}
+	h.repo.st = Settings{StreamURL: "https://saved.example.com", SecretLost: true}
 
 	res, err := h.svc.Test(asOwner(t), Patch{StreamURL: ptr(url), StreamSecret: ptr("typed")})
 	require.NoError(t, err)

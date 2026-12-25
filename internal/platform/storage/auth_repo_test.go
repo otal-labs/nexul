@@ -475,8 +475,8 @@ func TestSettingsRepo_SetProviderOAuth_Discord(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 
-	_, err := s.Settings.SetProviderOAuth(ctx, auth.ProviderGitHub, "x", "y")
-	assert.ErrorIs(t, err, apperrs.ErrInvalid, "github has no optional-provider columns")
+	_, err := s.Settings.SetProviderOAuth(ctx, auth.ProviderDev, "x", "y")
+	assert.ErrorIs(t, err, apperrs.ErrInvalid, "a dev login has no credentials to store")
 
 	st, err := s.Settings.SetProviderOAuth(ctx, auth.ProviderDiscord, "d-id", "d-secret")
 	require.NoError(t, err)

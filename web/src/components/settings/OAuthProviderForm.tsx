@@ -5,18 +5,20 @@ import { FormInput } from "@/components/FormInput";
 import { ActionButton } from "@/components/action/ActionButton";
 import { useUpdateProviderOAuth } from "@/hooks/AuthHooks";
 import { useActionState } from "@/hooks/useActionState";
-import { oauthProviderCopy, oauthProviderFormSchema, type OAuthProviderFormData, type OptionalProvider } from "@/models/User";
+import { oauthProviderCopy, oauthProviderFormSchema, type OAuthProviderFormData, type Provider } from "@/models/User";
 
 interface OAuthProviderFormProps {
-  provider: OptionalProvider;
+  provider: Provider;
   // The enabled provider's client ID when editing; its secret is never sent back, so blank keeps it.
   clientId?: string;
+  // The server can't read that secret any more, so it has to be typed.
+  secretLost?: boolean;
   onSaved?: () => void;
 }
 
-export const OAuthProviderForm = ({ provider, clientId, onSaved }: OAuthProviderFormProps) => {
+export const OAuthProviderForm = ({ provider, clientId, secretLost = false, onSaved }: OAuthProviderFormProps) => {
   const copy = oauthProviderCopy[provider];
-  const editing = clientId !== undefined;
+  const editing = clientId !== undefined && !secretLost;
   const update = useUpdateProviderOAuth(provider, copy.label);
   const writable = useActionState({ permission: "instance:write" }).state === "live";
   const form = useForm<OAuthProviderFormData>({

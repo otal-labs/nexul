@@ -486,10 +486,11 @@ func (s *Service) ProviderConfigured(ctx context.Context, provider Provider) (bo
 // errProviderOnOwnDevice refuses changing what people sign in through to anything but a person signed in as themselves.
 var errProviderOnOwnDevice = fmt.Errorf("%w: change the sign-in providers in the web app under Settings, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 
-// SetProviderOAuth stores or clears sign-in credentials (instance:write, ADR 0040); GitHub is refused, half-filled input rejected.
+// SetProviderOAuth stores or clears sign-in credentials (instance:write, ADR 0040), rejecting half-filled input; GitHub's
+// takes only its lost secret again.
 func (s *Service) SetProviderOAuth(own identity.OwnDevice, userID string, provider Provider, clientID, clientSecret string) (Settings, error) {
 	ctx := own.Context()
-	if _, ok := signInProviders[provider]; !ok || provider == ProviderGitHub {
+	if _, ok := signInProviders[provider]; !ok {
 		return Settings{}, fmt.Errorf("%w: %q is not a configurable sign-in provider", apperrs.ErrInvalid, provider)
 	}
 	if err := s.requireArea(ctx, userID, permissions.SignInProviders, permissions.InstanceWrite); err != nil {
@@ -510,6 +511,11 @@ func (s *Service) SetProviderOAuth(own identity.OwnDevice, userID string, provid
 	if err := secretref.Check("client secret", clientSecret); err != nil {
 		return Settings{}, err
 	}
+	if provider == ProviderGitHub {
+		if err := s.checkLostGitHubSecret(ctx, clientID, clientSecret); err != nil {
+			return Settings{}, err
+		}
+	}
 	if (clientID == "") != (clientSecret == "") {
 		return Settings{}, fmt.Errorf("%w: client ID and client secret must be set together (or both empty to disable %s sign-in)", apperrs.ErrInvalid, provider)
 	}
@@ -517,6 +523,23 @@ func (s *Service) SetProviderOAuth(own identity.OwnDevice, userID string, provid
 		return Settings{}, err
 	}
 	return s.cfg.Settings.SetProviderOAuth(ctx, provider, clientID, clientSecret)
+}
+
+// checkLostGitHubSecret refuses all but the secret of the App that is stored, while it cannot be read, as after a restore
+// without the old auth secret: a running instance never has its App swapped or switched off.
+func (s *Service) checkLostGitHubSecret(ctx context.Context, clientID, clientSecret string) error {
+	st, err := s.cfg.Settings.Get(ctx)
+	if err != nil {
+		return fmt.Errorf("get settings: %w", err)
+	}
+	if st.GitHubOAuthClientID == "" || st.Configured() || clientID != st.GitHubOAuthClientID || clientSecret == "" {
+		return fmt.Errorf("%w: the GitHub App people sign in through can't be changed here; only its own client secret can be entered again, once it is lost", apperrs.ErrInvalid)
+	}
+	secret, err := s.readSecret(ctx, clientSecret)
+	if err != nil || s.cfg.GitHubApp == nil {
+		return err
+	}
+	return s.cfg.GitHubApp.VerifyGitHubAppCheck(ctx, "secret", clientID, secret, "")
 }
 
 // readSecret asks the manager for a reference being saved and refuses one that does not resolve, naming only why.

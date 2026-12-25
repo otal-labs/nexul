@@ -22,9 +22,9 @@ import { takeSignInReturn } from "@/stores/signInReturnStore";
 import { signInErrorMessage } from "@/models/SignInError";
 import type { Provider } from "@/models/User";
 
-const subtitle = (ssoOnly: boolean, clientsEnabled: boolean): string => {
+const subtitle = (ssoOnly: boolean, githubAlone: boolean): string => {
   if (ssoOnly) return "Sign in with your company account.";
-  return clientsEnabled ? "Use the account you were invited with." : "Sign in with your GitHub account.";
+  return githubAlone ? "Sign in with your GitHub account." : "Use the account you were invited with.";
 };
 
 export const LoginPage = () => {
@@ -37,10 +37,11 @@ export const LoginPage = () => {
   const ssoActive = sso?.active ?? false;
   const ssoOnly = ssoActive && (sso?.only ?? false);
   const name = useProductName();
+  const githubEnabled = bootstrapStatus?.github_configured !== false;
   const googleEnabled = bootstrapStatus?.google_configured ?? false;
   const discordEnabled = bootstrapStatus?.discord_configured ?? false;
-  const clientsEnabled = googleEnabled || discordEnabled;
   const passkeysEnabled = (bootstrapStatus?.passkeys ?? false) && passkeysSupported();
+  const nothingEnabled = !githubEnabled && !googleEnabled && !discordEnabled && !ssoActive && !passkeysEnabled;
 
   const exchange = useMutation({
     mutationFn: requires("none", async (code: string) =>
@@ -80,16 +81,21 @@ export const LoginPage = () => {
         <>
           <SignedOutHeader
             title={`Sign in to ${name}`}
-            subtitle={subtitle(ssoOnly, clientsEnabled)}
+            subtitle={subtitle(ssoOnly, githubEnabled && !googleEnabled && !discordEnabled)}
           />
           {declined && <InlineNotice tone="info" title="Invitation declined" className="mt-6">The link stays unused.</InlineNotice>}
           {failure != null && <InlineNotice title="Couldn't sign you in" className="mt-6">{signInErrorMessage(failure)}</InlineNotice>}
           {exchange.error != null && <InlineNotice title="Couldn't sign you in" className="mt-6">{errorMessage(exchange.error)}</InlineNotice>}
+          {nothingEnabled && (
+            <InlineNotice title="No sign-in works here" className="mt-6">
+              GitHub sign-in is off on this server. If it was restored from a backup, put its old auth-secret file back and restart it.
+            </InlineNotice>
+          )}
           <div className="mt-6 grid gap-2">
             {ssoActive && <SsoSignInButton name={sso?.name ?? ""} protocol={sso?.protocol ?? "oidc"} primary />}
-            {!ssoOnly && <ProviderButton provider="github" primary={!ssoActive} onSelect={startOAuth} />}
-            {!ssoOnly && googleEnabled && <ProviderButton provider="google" primary={false} onSelect={startOAuth} />}
-            {!ssoOnly && discordEnabled && <ProviderButton provider="discord" primary={false} onSelect={startOAuth} />}
+            {!ssoOnly && githubEnabled && <ProviderButton provider="github" primary={!ssoActive} onSelect={startOAuth} />}
+            {!ssoOnly && googleEnabled && <ProviderButton provider="google" primary={!ssoActive && !githubEnabled} onSelect={startOAuth} />}
+            {!ssoOnly && discordEnabled && <ProviderButton provider="discord" primary={!ssoActive && !githubEnabled && !googleEnabled} onSelect={startOAuth} />}
             {!ssoOnly && passkeysEnabled && <PasskeySignInButton />}
             {ssoOnly && passkeysEnabled && <OwnerPasskeyEntry />}
           </div>

@@ -8,6 +8,7 @@ import (
 	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/email"
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mail"
 	"github.com/otal-labs/nexul/internal/platform/storage"
@@ -61,6 +62,9 @@ func (b bookingBotCheck) SiteKey(ctx context.Context) string {
 
 func (b bookingBotCheck) Verify(ctx context.Context, token string) error {
 	fields, err := b.svc.ManualCredentials(ctx, turnstileConnector)
+	if errors.Is(err, crypto.ErrDecrypt) { // set up, but lost with the auth secret it was sealed with: not switched off
+		return fmt.Errorf("%w: this page takes no bookings until its bot check is set up again; tell the person you want to meet", apperrs.ErrConflict)
+	}
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return nil
 	}

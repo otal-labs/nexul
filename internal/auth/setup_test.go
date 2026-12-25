@@ -417,7 +417,8 @@ func TestHandler_BootstrapStatus_ConfiguredWithoutAGitHubApp(t *testing.T) {
 	}{
 		{"dev login on, someone signed in: the app opens", true, true, true},
 		{"dev login on, nobody signed in: first run stays reachable", true, false, false},
-		{"dev login off, a user exists: setup still lacks its GitHub App", false, true, false},
+		{"dev login off, a user exists: setup is closed, so the sign-in page opens", false, true, true},
+		{"dev login off, nobody signed in: first run", false, false, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -432,6 +433,7 @@ func TestHandler_BootstrapStatus_ConfiguredWithoutAGitHubApp(t *testing.T) {
 			var body map[string]any
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 			assert.Equal(t, tt.want, body["configured"])
+			assert.Equal(t, false, body["github_configured"], "the sign-in page offers no GitHub it can't sign in with")
 		})
 	}
 }

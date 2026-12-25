@@ -615,14 +615,15 @@ func (r *SettingsRepo) SetGitHubOAuth(ctx context.Context, clientID, clientSecre
 	})
 }
 
-// providerOAuthColumns maps each optional sign-in provider to its credential
+// providerOAuthColumns maps each sign-in provider to its credential
 // columns; the SQL below is built from this table, never from request input.
 var providerOAuthColumns = map[auth.Provider][2]string{
+	auth.ProviderGitHub:  {"github_oauth_client_id", "github_oauth_client_secret"},
 	auth.ProviderGoogle:  {"google_oauth_client_id", "google_oauth_client_secret"},
 	auth.ProviderDiscord: {"discord_oauth_client_id", "discord_oauth_client_secret"},
 }
 
-// SetProviderOAuth persists an optional sign-in provider's client ID/secret
+// SetProviderOAuth persists a sign-in provider's client ID/secret
 // (ADR 0040), encrypted at rest exactly like SetGitHubOAuth; both empty disables it.
 func (r *SettingsRepo) SetProviderOAuth(ctx context.Context, provider auth.Provider, clientID, clientSecret string) (auth.Settings, error) {
 	cols, ok := providerOAuthColumns[provider]
@@ -702,25 +703,17 @@ func (r *SettingsRepo) readSettings(ctx context.Context, q *sqlcgen.Queries) (au
 		GoogleOAuthClientID:  row.GoogleOauthClientID,
 		DiscordOAuthClientID: row.DiscordOauthClientID,
 	}
-	if st.GitHubOAuthClientSecret, err = r.decryptSecret("github", row.GithubOauthClientSecret); err != nil {
-		return auth.Settings{}, err
-	}
-	if st.GoogleOAuthClientSecret, err = r.decryptSecret("google", row.GoogleOauthClientSecret); err != nil {
-		return auth.Settings{}, err
-	}
-	if st.DiscordOAuthClientSecret, err = r.decryptSecret("discord", row.DiscordOauthClientSecret); err != nil {
-		return auth.Settings{}, err
+	for _, p := range []struct {
+		provider, sealed string
+		secret           *string
+	}{
+		{"GitHub", row.GithubOauthClientSecret, &st.GitHubOAuthClientSecret},
+		{"Google", row.GoogleOauthClientSecret, &st.GoogleOAuthClientSecret},
+		{"Discord", row.DiscordOauthClientSecret, &st.DiscordOAuthClientSecret},
+	} {
+		if *p.secret, _, err = openOrLost(ctx, r.encKey, p.sealed, "the "+p.provider+" sign-in secret"); err != nil {
+			return auth.Settings{}, err
+		}
 	}
 	return st, nil
-}
-
-func (r *SettingsRepo) decryptSecret(provider, enc string) (string, error) {
-	if enc == "" {
-		return "", nil
-	}
-	plain, err := crypto.Decrypt(r.encKey, enc)
-	if err != nil {
-		return "", fmt.Errorf("decrypt %s oauth secret: %w", provider, err)
-	}
-	return string(plain), nil
 }

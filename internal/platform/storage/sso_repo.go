@@ -46,12 +46,12 @@ func (r *SSORepo) Get(ctx context.Context) (sso.Settings, error) {
 	if err != nil {
 		return sso.Settings{}, fmt.Errorf("get sso settings: %w", err)
 	}
-	secret, err := crypto.Decrypt(r.encKey, row.ClientSecret)
+	secret, _, err := openOrLost(ctx, r.encKey, row.ClientSecret, "the single sign-on client secret")
 	if err != nil {
-		return sso.Settings{}, fmt.Errorf("decrypt sso client secret: %w", err)
+		return sso.Settings{}, err
 	}
 	return sso.Settings{
-		IssuerURL: row.IssuerUrl, ClientID: row.ClientID, ClientSecret: string(secret), DisplayName: row.DisplayName,
+		IssuerURL: row.IssuerUrl, ClientID: row.ClientID, ClientSecret: secret, DisplayName: row.DisplayName,
 		JoinRoleID: row.JoinRoleID, Only: row.SsoOnly != 0, UpdatedBy: row.UpdatedBy, UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 	}, nil
 }

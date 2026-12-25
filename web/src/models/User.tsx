@@ -71,6 +71,8 @@ export interface InstanceSettings {
   instance_url: string;
   settings_version: number;
   oauth_callback: string;
+  // Set only while the server can't read the GitHub App's secret, after a restore without its old auth secret.
+  github_oauth_lost_client_id?: string;
   // The client ID is public, the secret is never sent — only whether one is stored.
   google_oauth_client_id?: string;
   google_oauth_callback?: string;
@@ -147,6 +149,8 @@ export interface BootstrapStatus {
   configured: boolean;
   // True while no user has logged in yet: the stored GitHub App may be replaced from /setup.
   reconfigurable?: boolean;
+  // False while the server has no GitHub App or can't read its secret, though configured may be true: GitHub signs nobody in.
+  github_configured?: boolean;
   google_configured?: boolean;
   discord_configured?: boolean;
   // No user exists yet, so a setup pass can still unlock the first-run screens.
@@ -197,9 +201,15 @@ export const OAuthProviderFormSchema = oauthProviderFormSchema(false);
 
 // Per-provider copy only; the flow (enable with both values, edit, disable) is identical.
 export const oauthProviderCopy: Record<
-  OptionalProvider,
+  Provider,
   { label: string; console: string; idPlaceholder: string; secretPlaceholder: string }
 > = {
+  github: {
+    label: "GitHub",
+    console: "Make a new client secret on the App's page on GitHub, or find the old one",
+    idPlaceholder: "Iv23liAbCdEfGhIjKlMn",
+    secretPlaceholder: "The App's client secret",
+  },
   google: {
     label: "Google",
     console: "Create an OAuth client (Web application) in Google Cloud Console",

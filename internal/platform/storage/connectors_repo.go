@@ -25,7 +25,7 @@ type ConnectorsRepo struct {
 }
 
 // GetCredentials returns connectorID's stored credential, decrypting the
-// tokens, or apperrs.ErrNotFound if that connector has never been connected.
+// tokens, or apperrs.ErrNotFound if that connector has never been connected or its credential is lost.
 func (r *ConnectorsRepo) GetCredentials(ctx context.Context, connectorID string) (connectors.Credentials, error) {
 	row, err := r.q.GetConnectorCredentials(ctx, connectorID)
 	if err != nil {
@@ -39,26 +39,13 @@ func (r *ConnectorsRepo) GetCredentials(ctx context.Context, connectorID string)
 		ConnectorID: row.ConnectorID,
 		ConnectedBy: row.ConnectedBy,
 	}
-	access, err := crypto.Decrypt(r.encKey, row.AccessToken)
+	opened, err := openAllOrNone(ctx, r.encKey, "the credential of "+connectorID, row.AccessToken, row.RefreshToken, row.ManualFields)
 	if err != nil {
-		return connectors.Credentials{}, fmt.Errorf("decrypt access token %s: %w", connectorID, err)
+		return connectors.Credentials{}, err
 	}
-	c.AccessToken = string(access)
-
-	if row.RefreshToken != "" {
-		refresh, err := crypto.Decrypt(r.encKey, row.RefreshToken)
-		if err != nil {
-			return connectors.Credentials{}, fmt.Errorf("decrypt refresh token %s: %w", connectorID, err)
-		}
-		c.RefreshToken = string(refresh)
-	}
-
-	if row.ManualFields != "" {
-		manual, err := crypto.Decrypt(r.encKey, row.ManualFields)
-		if err != nil {
-			return connectors.Credentials{}, fmt.Errorf("decrypt manual fields %s: %w", connectorID, err)
-		}
-		if err := json.Unmarshal(manual, &c.ManualFields); err != nil {
+	c.AccessToken, c.RefreshToken = opened[0], opened[1]
+	if manual := opened[2]; manual != "" {
+		if err := json.Unmarshal([]byte(manual), &c.ManualFields); err != nil {
 			return connectors.Credentials{}, fmt.Errorf("decode manual fields %s: %w", connectorID, err)
 		}
 		learnSecretFields(connectorID, c.ManualFields)

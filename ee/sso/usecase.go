@@ -13,7 +13,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/otal-labs/nexul/ee/license"
-	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -133,23 +132,21 @@ func (s *Service) OnlySSO(ctx context.Context) (bool, error) {
 	return p.Only, err
 }
 
-// current is Public with the read that failed. A provider sealed with another key than this server's is off rather than a
-// fault: it signs nobody in until it is typed again, so the switch holding everyone to it would lock the instance.
+// current is Public with the read that failed. A provider whose secret was sealed with another key than this server's reads
+// as half set, so it is off: it signs nobody in until it is typed again, and the switch holding everyone to it would lock
+// the instance.
 func (s *Service) current(ctx context.Context) (Public, error) {
 	st, err := s.cfg.Repo.Get(ctx)
-	if err != nil && !errors.Is(err, crypto.ErrDecrypt) {
+	if err != nil {
 		return Public{}, err
 	}
-	if err == nil && st.Configured() {
+	if st.Configured() {
 		only, err := s.only(ctx, st.Only)
 		return Public{Active: true, Name: st.DisplayName, Only: only, Protocol: ProtocolOIDC}, err
 	}
 	sm, err := s.cfg.SAML.GetSAML(ctx)
-	if err != nil && !errors.Is(err, crypto.ErrDecrypt) {
-		return Public{}, err
-	}
 	if err != nil || !sm.Configured() {
-		return Public{}, nil
+		return Public{}, err
 	}
 	only, err := s.only(ctx, sm.Only)
 	return Public{Active: true, Name: sm.DisplayName, Only: only, Protocol: ProtocolSAML}, err

@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/ee/license"
-	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -627,7 +626,7 @@ func TestPublic_ShowsTheButtonWhileConfigured_AndTheSwitchOnlyWhileLicensed(t *t
 		{"licensed and configured", true, func(*Settings) {}, Public{Active: true, Name: "Acme SSO", Protocol: ProtocolOIDC}},
 		{"the only sign-in", true, func(s *Settings) { s.Only = true }, Public{Active: true, Name: "Acme SSO", Only: true, Protocol: ProtocolOIDC}},
 		{"a lapsed license keeps the button for the people it signs in, and drops the switch", false, func(s *Settings) { s.Only = true }, Public{Active: true, Name: "Acme SSO", Protocol: ProtocolOIDC}},
-		{"a half-set provider", true, func(s *Settings) { s.ClientID = "" }, Public{}},
+		{"a provider whose secret was lost holds nobody to it", true, func(s *Settings) { s.ClientSecret, s.Only = "", true }, Public{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -643,15 +642,14 @@ func TestPublic_ShowsTheButtonWhileConfigured_AndTheSwitchOnlyWhileLicensed(t *t
 }
 
 // Read as off, a fault would bring back every sign-in the switch turned off.
-func TestOnlySSO_WhatCannotBeReadIsAFault_AndASecretOfAnotherKeyIsOff(t *testing.T) {
+func TestOnlySSO_WhatCannotBeReadIsAFault(t *testing.T) {
 	t.Parallel()
 	errDisk := errors.New("disk I/O error")
 	for name, tt := range map[string]struct {
 		settings, license, want error
 	}{
-		"the settings":                   {settings: errDisk, want: errDisk},
-		"the license":                    {license: errDisk, want: errDisk},
-		"a secret sealed by another key": {settings: fmt.Errorf("decrypt sso client secret: %w", crypto.ErrDecrypt)},
+		"the settings": {settings: errDisk, want: errDisk},
+		"the license":  {license: errDisk, want: errDisk},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

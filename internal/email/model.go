@@ -54,6 +54,9 @@ type Inbound struct {
 	Enabled bool
 	Address string
 	Secret  string
+	// SecretLost is set when the stored secret was sealed under another auth secret, as after a restore without the old
+	// one; it and the switches it holds off stay stored until a new secret is saved.
+	SecretLost bool
 	// Replies says a reply to a notification mail posts as a comment; nothing takes replies while Enabled is off.
 	Replies bool
 }

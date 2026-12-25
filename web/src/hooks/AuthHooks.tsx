@@ -23,7 +23,6 @@ import type {
   InstanceSettings,
   MeResponse,
   MintPATResponse,
-  OptionalProvider,
   PersonalAccessToken,
   Provider,
   Session,
@@ -97,11 +96,11 @@ export const useUpdateSettings = () =>
   });
 
 // The secret is write-only; the response never echoes it back.
-export const useUpdateProviderOAuth = (provider: OptionalProvider, label: string) =>
+export const useUpdateProviderOAuth = (provider: Provider, label: string) =>
   useChange({
     mutationFn: requires("instance:write", async (data: { client_id: string; client_secret: string }) =>
       (
-        await api.put<{ provider: OptionalProvider; client_id: string; callback: string; configured: boolean }>(
+        await api.put<{ provider: Provider; client_id: string; callback: string; configured: boolean }>(
           `/api/auth/settings/oauth/${provider}`,
           data,
         )
