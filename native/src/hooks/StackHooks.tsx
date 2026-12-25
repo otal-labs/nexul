@@ -30,7 +30,8 @@ const stacksQuery = defineQuery({
   key: getStacksKey,
   fetch: (workspaceId: string | undefined) =>
     api.get<Stack[]>(`/api/stacks?workspace_id=${encodeURIComponent(workspaceId ?? "")}`),
-  refreshes: {},
+  // A stack carries its machine by name.
+  refreshes: { "machine.updated": "all" },
 });
 
 export const useFetchStacks = () => {
@@ -72,6 +73,7 @@ const stackQuery = defineQuery({
   key: getStackKey,
   fetch: (id: string | undefined) => api.get<Stack>(`/api/stacks/${id}`),
   refreshes: {
+    "machine.updated": "all",
     "service.container_stopped": { key: (p) => p.stack_id },
     "service.container_recovered": { key: (p) => p.stack_id },
     "stack.error_rate_crossed": { key: (p) => p.stack_id },

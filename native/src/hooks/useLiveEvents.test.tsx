@@ -17,7 +17,7 @@ import { getDocTrashKey } from "@/hooks/DocTrashHooks";
 import { getMemoryProposalsKey } from "@/hooks/MemoryProposalHooks";
 import { getNotificationsKey, getUnreadCountKey } from "@/hooks/NotificationHooks";
 import { getWorkspacePeopleKey } from "@/hooks/PeopleHooks";
-import { getStackKey, getStackServicesKey } from "@/hooks/StackHooks";
+import { getStackKey, getStacksKey, getStackServicesKey } from "@/hooks/StackHooks";
 import { getProjectStatusesKey } from "@/hooks/StatusHooks";
 import { getTicketKey, getTicketsByProjectKey } from "@/hooks/TicketHooks";
 import { dispatch, useLiveEvents } from "@/hooks/useLiveEvents";
@@ -269,6 +269,17 @@ describe("dispatch", () => {
 
     expect(client.getQueryState([key, named])?.isInvalidated).toBe(true);
     expect(client.getQueryState([key, other])?.isInvalidated).toBe(false);
+  });
+
+  test("machine.updated refetches the stack list and the open stack, which carry its name", () => {
+    const client = new QueryClient();
+    client.setQueryData([getStacksKey, "ws-1"], []);
+    client.setQueryData([getStackKey, "s-1"], {});
+
+    dispatch(client)({ topic: "machine.updated", type: "event", payload: { machine_id: "m-1" } });
+
+    expect(client.getQueryState([getStacksKey, "ws-1"])?.isInvalidated).toBe(true);
+    expect(client.getQueryState([getStackKey, "s-1"])?.isInvalidated).toBe(true);
   });
 
   test("ticket.project_changed refetches the board the ticket left and the one it joined, and no other project's", () => {

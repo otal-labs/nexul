@@ -76,6 +76,10 @@ describe("settings somebody else changed", () => {
         stale: [["machines"], ["machines", "deployable"], ["machineMetrics", "m-1"], ["runners"], ["runnerQueue"]],
       },
     ],
+    [
+      "a machine whose stacks are open renamed",
+      { topic: "machine.updated", follower: stackFollower, payload: { machine_id: "m-1" }, held: [[["getStacks", "ws-1"], []], [["getStack", "s-1"], {}], [["getStack", "s-1", "nexul-access"], {}]], stale: [["getStacks", "ws-1"], ["getStack", "s-1"]] },
+    ],
     ["a code made or revoked", { topic: "runner.enrollments_changed", follower: runnerFollower, payload: { user_id: "u-1" }, held: [[["runnerEnrollments"], []], [["runners"], []]], stale: [["runnerEnrollments"]] }],
     [
       "an automations host removed",

@@ -383,6 +383,9 @@ export const stackFollower: LiveFollower = {
   ),
   // The deploys' read says which push waits and for what; a deploy's own frames refetch it when what it waits for ends.
   "stack.waiting_push_changed": ({ stack_id }: { stack_id: string }, { client }) => client.invalidateQueries({ queryKey: [getStackDeploysKey, stack_id], exact: true }),
+  // A stack's reads carry its machines by name.
+  "machine.updated": (_payload: unknown, { client }) =>
+    Promise.all([client.invalidateQueries({ queryKey: [getStacksKey] }), client.invalidateQueries({ queryKey: [getStackKey], predicate: (query) => query.queryKey.length === 2 })]),
   // The stack's own read says whether its machine's runner is connected.
   ...followEach(["runner.connected", "runner.disconnected"], (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getStackKey] })),
   // These a catalog row shows or is scored on too.
