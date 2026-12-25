@@ -94,6 +94,37 @@ func TestDocFolders_DeleteTakesTheSubtreeAndItsRules(t *testing.T) {
 	assert.Empty(t, rules, "an inner folder's rules go with it")
 }
 
+// TestDocFolders_AFolderDeletedMeanwhileTakesNoDoc: whoever puts a doc in a folder read it before the write, and a delete that
+// came between has moved the docs it found, so a later one would be in no folder.
+func TestDocFolders_AFolderDeletedMeanwhileTakesNoDoc(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	main, err := s.Docs.DefaultFolder(ctx, "project-general")
+	require.NoError(t, err)
+	require.NoError(t, s.Docs.CreateFolder(ctx, &docs.Folder{ID: "f-gone", ProjectID: "project-general", Name: "Gone"}))
+	require.NoError(t, s.Docs.CreateFolder(ctx, &docs.Folder{ID: "f-drafts", ProjectID: "project-general", Name: "Drafts"}))
+	for id, folder := range map[string]string{"doc-live": main.ID, "doc-trashed": main.ID, "doc-draft": "f-drafts"} {
+		d := newTestDoc(id)
+		d.FolderID = folder
+		require.NoError(t, s.Docs.Create(ctx, d))
+	}
+	require.NoError(t, s.Docs.Trash(ctx, "doc-trashed", "user-1", time.Now()))
+	require.NoError(t, s.Docs.DeleteFolder(ctx, "f-gone", main.ID))
+
+	created := newTestDoc("doc-new")
+	created.FolderID = "f-gone"
+	require.ErrorIs(t, s.Docs.Create(ctx, created), apperrs.ErrInvalid, "a new doc")
+	require.ErrorIs(t, s.Docs.SetDocFolder(ctx, "doc-live", "f-gone"), apperrs.ErrInvalid, "a moved doc")
+	require.ErrorIs(t, s.Docs.RestoreFromTrash(ctx, "doc-trashed", "f-gone"), apperrs.ErrInvalid, "a restored doc")
+	require.ErrorIs(t, s.Docs.DeleteFolder(ctx, "f-drafts", "f-gone"), apperrs.ErrInvalid, "the docs of another folder being deleted")
+	for id, folder := range map[string]string{"doc-live": main.ID, "doc-draft": "f-drafts"} {
+		got, err := s.Docs.GetByID(ctx, id)
+		require.NoError(t, err)
+		assert.Equal(t, folder, got.FolderID, "%s stays where it was", id)
+	}
+}
+
 func TestDocsRepo_FolderScope_NamesTheFoldersAroundIt(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

@@ -886,7 +886,12 @@ func (s *Service) RestoreFromTrash(ctx context.Context, id string) (*RestoredDoc
 	}
 	d.FolderID, d.DeletedAt, d.DeletedBy = folderID, nil, ""
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicRestored, Payload: RestoredEvent{Doc: *d, FolderGone: gone, ActorID: actorID(ctx)}}
-	if err := s.repo.RestoreFromTrash(ctx, d.ID, folderID, evt); err != nil {
+	err = s.repo.RestoreFromTrash(ctx, d.ID, folderID, evt)
+	if errors.Is(err, apperrs.ErrInvalid) && !gone {
+		// Its folder was deleted since it was read, so this time round it is gone.
+		return s.RestoreFromTrash(ctx, id)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("restore doc %s from the trash: %w", id, err)
 	}
 	return &RestoredDoc{Doc: d, FolderGone: gone}, nil
