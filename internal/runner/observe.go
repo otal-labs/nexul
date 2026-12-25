@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -20,6 +21,13 @@ type containerRef struct {
 type composePSEntry struct {
 	Name    string `json:"Name"`
 	Service string `json:"Service"`
+	// Labels is one string, "a=b,c=d", from compose 2.21 on; an older one prints none.
+	Labels json.RawMessage `json:"Labels"`
+}
+
+// oneOff says that `docker compose run` started it: a person's command, which carries its service's name but serves nothing.
+func (e composePSEntry) oneOff() bool {
+	return bytes.Contains(e.Labels, []byte(composeOneOffLabel+"=True"))
 }
 
 // inspectResult is the subset of `docker inspect --format '{{json .}}'` the observation report reads.
@@ -96,6 +104,9 @@ func (e *ShellExecutor) containerRefs(ctx context.Context, req DeployRequestedEv
 			continue
 		}
 		for _, entry := range entries {
+			if entry.oneOff() {
+				continue
+			}
 			refs = append(refs, containerRef{name: entry.Service, containerName: entry.Name})
 		}
 	}

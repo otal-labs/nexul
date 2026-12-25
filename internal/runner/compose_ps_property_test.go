@@ -10,17 +10,22 @@ import (
 )
 
 // TestContainerRefs_ReadEveryComposePSShape renders the same containers the ways compose versions print them: an
-// object per line, one array, one array per line, indented objects, blank lines and CRLF. Each must list them all.
+// object per line, one array, one array per line, indented objects, blank lines and CRLF. Each must list them all, but for the
+// commands `docker compose run` started, which carry their service's name and serve nothing.
 func TestContainerRefs_ReadEveryComposePSShape(t *testing.T) {
 	rapid.Check(t, func(rt *rapid.T) {
 		replicas := rapid.SliceOfN(rapid.IntRange(1, 3), 1, 5).Draw(rt, "replicas")
-		want := make([]containerRef, len(replicas))
-		entries := make([]composePSEntry, len(want))
-		for i := range want {
+		var want []containerRef
+		entries := make([]composePSEntry, len(replicas))
+		for i := range entries {
 			svc := fmt.Sprintf("svc%d", i)
 			name := fmt.Sprintf("x-%s-%d", svc, replicas[i])
-			want[i] = containerRef{name: svc, containerName: name}
-			entries[i] = composePSEntry{Name: name, Service: svc}
+			entries[i] = composePSEntry{Name: name, Service: svc, Labels: json.RawMessage(`"com.docker.compose.oneoff=False,com.docker.compose.project=x"`)}
+			if i > 0 && rapid.Bool().Draw(rt, "a one-off") {
+				entries[i].Labels = json.RawMessage(`"com.docker.compose.project=x,com.docker.compose.oneoff=True"`)
+				continue
+			}
+			want = append(want, containerRef{name: svc, containerName: name})
 		}
 		line := func(v any) string {
 			b, _ := json.Marshal(v) //nolint:errcheck // marshalling plain test values cannot fail
