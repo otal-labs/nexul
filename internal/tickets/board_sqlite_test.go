@@ -198,7 +198,12 @@ func TestBoardHandler_StrangerForms(t *testing.T) {
 	// What a browser posts of a form filled to its counters: a break it counted as one is two, a letter up to nine bytes.
 	lines := strings.Repeat(strings.Repeat("日", 99)+"\r\n", tickets.MaxRequestBody/100-1) + strings.Repeat("日", 100)
 	require.Equal(t, http.StatusSeeOther, send(http.MethodPost, board, url.Values{"title": {strings.Repeat("日", tickets.MaxRequestTitle)}, "body": {lines}}).Code)
-	require.Equal(t, http.StatusBadRequest, send(http.MethodPost, board, url.Values{"title": {"Long"}, "body": {lines + "日"}}).Code)
+	refused := send(http.MethodPost, board, url.Values{"title": {"Long"}, "body": {lines + "日"}})
+	require.Equal(t, http.StatusBadRequest, refused.Code)
+	assert.Contains(t, refused.Header().Get("Content-Type"), "text/html", "a refusal is a page a phone can read")
+	assert.Contains(t, refused.Body.String(), "The details are longer than")
+	assert.Contains(t, refused.Body.String(), `href="`+board+`"`)
+	assert.Contains(t, refused.Body.String(), "find what you typed")
 	require.Equal(t, http.StatusSeeOther, send(http.MethodPost, reqPath+"/comments", url.Values{"body": {strings.Repeat("a\r\n", tickets.MaxComment/2-1) + "ab"}}).Code)
 	require.Equal(t, http.StatusSeeOther, send(http.MethodPost, reqPath+"/comments", url.Values{"body": {"Yes please"}}).Code)
 
@@ -294,6 +299,20 @@ func TestBoardHandler_RefusesAnotherSitesPostAndAnswersUnknownPathsInsideTheGate
 	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tickets.BoardPath+site+"/nothing/here", nil))
 	assert.Equal(t, http.StatusNotFound, w.Code)
 	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"), "answered inside the gate")
+}
+
+// A form's files are put on the disk as it is parsed, and nobody signs in here.
+func TestBoardHandler_ARefusalReadsNoForm(t *testing.T) {
+	svc, site := boardService(t)
+	h := tickets.NewBoardHandler(svc, publicweb.NewGate(), slog.New(slog.DiscardHandler)).Routes()
+	for _, to := range []string{"POST /pub/feedback/a/b/c/d", "GET /pub/feedback/nope", "GET " + tickets.BoardPath + site + "/r/nope"} {
+		method, path, _ := strings.Cut(to, " ")
+		body := strings.NewReader("--b\r\nContent-Disposition: form-data; name=\"title\"; filename=\"x\"\r\n\r\n" + strings.Repeat("x", 1<<20) + "\r\n--b--\r\n")
+		r := httptest.NewRequest(method, path, body)
+		r.Header.Set("Content-Type", "multipart/form-data; boundary=b")
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		assert.Greater(t, body.Len(), 1<<20, to)
+	}
 }
 
 // brokenBoards is a store whose fault quotes the address it was asked for.

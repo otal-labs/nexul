@@ -90,7 +90,7 @@ func (h *BoardHandler) Routes() http.Handler {
 	mux.HandleFunc("GET /pub/feedback/unsubscribe", h.gate.Wrap(h.unsubscribePage))
 	mux.HandleFunc("POST /pub/feedback/unsubscribe", h.gate.WrapUpload(maxBoardForm, h.unsubscribe))
 	// Any other path under the board answers inside the gate too, with its headers and its budget.
-	mux.HandleFunc("/pub/feedback/", h.gate.Wrap(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "Not found.", http.StatusNotFound) }))
+	mux.HandleFunc("/pub/feedback/", h.gate.Wrap(func(w http.ResponseWriter, r *http.Request) { h.refuse(w, r, "Not found.", http.StatusNotFound) }))
 	return mux
 }
 
@@ -240,7 +240,7 @@ func (h *BoardHandler) write(w http.ResponseWriter, r *http.Request, back string
 		return
 	}
 	if !sameSite(r) {
-		http.Error(w, "Post from the board's own page.", http.StatusForbidden)
+		h.refuse(w, r, "Post from the board's own page.", http.StatusForbidden)
 		return
 	}
 	if r.PostFormValue("website") != "" {
@@ -284,15 +284,32 @@ func (h *BoardHandler) render(w http.ResponseWriter, r *http.Request, name strin
 func (h *BoardHandler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, apperrs.ErrNotFound):
-		http.Error(w, "Not found.", http.StatusNotFound)
+		h.refuse(w, r, "Not found.", http.StatusNotFound)
 	case errors.Is(err, apperrs.ErrInvalid):
-		http.Error(w, strings.TrimPrefix(err.Error(), apperrs.ErrInvalid.Error()+": "), http.StatusBadRequest)
+		h.refuse(w, r, strings.TrimPrefix(err.Error(), apperrs.ErrInvalid.Error()+": "), http.StatusBadRequest)
 	case errors.Is(err, apperrs.ErrConflict):
-		http.Error(w, "That is today's limit for this board; try again tomorrow.", http.StatusTooManyRequests)
+		h.refuse(w, r, "That is today's limit for this board; try again tomorrow.", http.StatusTooManyRequests)
 	default:
 		// The error may quote the request the address asked for.
 		h.log.ErrorContext(r.Context(), "public feedback board", "error", redact.Tokens(err.Error()))
-		http.Error(w, "Something went wrong.", http.StatusInternalServerError)
+		h.refuse(w, r, "Something went wrong.", http.StatusInternalServerError)
+	}
+}
+
+// refuse says why on a page a phone can read, with the way back to the board where there is one. It reads only a form the
+// handler has parsed: a refusal parses no body, whose files would stay on the disk.
+func (h *BoardHandler) refuse(w http.ResponseWriter, r *http.Request, why string, status int) {
+	page := struct {
+		Site, Why string
+		Typed     bool
+	}{Why: strings.ToUpper(why[:1]) + why[1:], Typed: r.PostForm.Get("title")+r.PostForm.Get("body")+r.PostForm.Get("email") != ""}
+	if status != http.StatusNotFound {
+		page.Site = r.PathValue("site")
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	if err := boardTemplates.ExecuteTemplate(w, "refused", page); err != nil {
+		h.log.ErrorContext(r.Context(), "render feedback board refusal", "error", err)
 	}
 }
 
@@ -385,6 +402,11 @@ button{font:inherit;font-weight:500;justify-self:start;min-height:44px;padding:1
 <form method="post" action="/pub/feedback/unsubscribe"><input type="hidden" name="t" value="{{.}}"><button type="submit">Stop and delete my address</button></form>
 {{else}}<h1>Done</h1>
 <p>Your address is gone from the board, and it mails you nothing more.</p>
+{{end}}{{template "foot"}}{{end}}
+{{define "refused"}}{{template "head" "Feedback"}}
+<h1 dir="auto">{{.Why}}</h1>
+{{if .Typed}}<p>Go back in your browser to find what you typed.</p>
+{{end}}{{if .Site}}<p class="meta"><a class="back" href="/pub/feedback/{{.Site}}">← Back to the board</a></p>
 {{end}}{{template "foot"}}{{end}}
 {{define "request"}}{{template "head" .Request.Title}}
 <p class="meta"><a class="back" href="/pub/feedback/{{.Site}}">← <bdi>{{.Title}}</bdi></a></p>
