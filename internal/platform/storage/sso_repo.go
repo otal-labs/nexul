@@ -289,6 +289,9 @@ func (r *SSORepo) RefuseGrant(ctx context.Context, userID string) (int, error) {
 		if err := q.DeleteSSOGrant(ctx, userID); err != nil {
 			return fmt.Errorf("delete sso grant: %w", err)
 		}
+		if err := endConnectCode(ctx, q, userID); err != nil {
+			return err
+		}
 		if len(rows) == 0 {
 			return nil
 		}
@@ -385,6 +388,9 @@ func endSessionsOf(ctx context.Context, q *sqlcgen.Queries, userID string) ([]ev
 	sessions, err := q.ListSessionsByUser(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list sessions of %s: %w", userID, err)
+	}
+	if err := endConnectCode(ctx, q, userID); err != nil {
+		return nil, err
 	}
 	if len(sessions) == 0 {
 		return nil, nil

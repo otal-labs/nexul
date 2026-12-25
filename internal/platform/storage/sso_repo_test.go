@@ -331,11 +331,14 @@ func TestSSORepo_RefuseGrant_ForAUserWithNoSSOSessions_StillDeletesTheGrant(t *t
 	seedSSOSessions(t, s)
 	require.NoError(t, s.Sessions.DeleteOtherSessions(ctx, "bob", "none"))
 	require.NoError(t, s.SSO.SaveGrant(ctx, "bob", "rt-bob", time.Unix(100, 0)))
+	require.NoError(t, s.ConnectCodes.ReplaceConnectCode(ctx, "bob", "code-bob", true, time.Unix(100, 0), time.Unix(220, 0)))
 
 	ended, err := s.SSO.RefuseGrant(ctx, "bob")
 
 	require.NoError(t, err)
 	assert.Equal(t, 0, ended)
+	_, _, err = s.ConnectCodes.ConsumeConnectCode(ctx, "code-bob", time.Unix(101, 0))
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "a phone it signed in would have no grant left to be checked by")
 	grants, err := s.SSO.StaleGrants(ctx, time.Unix(1000, 0), 50)
 	require.NoError(t, err)
 	assert.Empty(t, grants)
