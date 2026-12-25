@@ -60,7 +60,7 @@ func (s *Service) AddSource(ctx context.Context, src InterviewSource) (*Intervie
 	if err := s.checkRef(ctx, workspaceID, &src); err != nil {
 		return nil, err
 	}
-	// ponytail: count then insert, so two adds at once can pass the cap by one; count inside the insert if it matters.
+	defer s.changingSources.Take(src.ProjectID)()
 	n, err := s.repo.CountSources(ctx, src.ProjectID)
 	if err != nil {
 		return nil, fmt.Errorf("count interview sources for project %s: %w", src.ProjectID, err)

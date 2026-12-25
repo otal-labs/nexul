@@ -78,6 +78,8 @@ type Service struct {
 	now      func() time.Time
 	// changingFolders has a folder's name, place and review changed one after the other.
 	changingFolders turns.Turns
+	// sharing has a doc's share links counted and added one after the other, since one past the limit would not be listed.
+	sharing turns.Turns
 }
 
 // NewService wires the docs use-cases over the given repo, access checker, and attachment copier (for Clone).

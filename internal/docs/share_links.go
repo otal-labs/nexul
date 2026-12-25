@@ -92,6 +92,7 @@ func (s *Service) CreateShareLink(own identity.OwnDevice, docID string, days int
 	if d.Archived {
 		return nil, fmt.Errorf("%w: doc %s is archived; restore it first", apperrs.ErrInvalid, d.ID)
 	}
+	defer s.sharing.Take(d.ID)()
 	now := s.now().UTC()
 	live, err := s.publishing.Links.ShareLinks(ctx, d.ID, now, maxLiveLinks)
 	if err != nil {
