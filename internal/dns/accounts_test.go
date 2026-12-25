@@ -123,3 +123,32 @@ func TestRouteTunnelHostname_RefusesAnotherAccountsZone(t *testing.T) {
 	})
 	require.NoError(t, err)
 }
+
+func TestRouteTunnelHostname_WhenTheTunnelCannotBeRead_RoutesNothing(t *testing.T) {
+	ta := newTwoAccounts(t)
+	created, err := ta.svc.CreateTunnel(t.Context(), CreateTunnelInput{Name: "prod", AccountID: "acct-law"})
+	require.NoError(t, err)
+	ta.svc.repo = &blinkingTunnels{Repo: ta.repo}
+
+	_, err = ta.svc.RouteTunnelHostname(t.Context(), RouteTunnelInput{
+		TunnelID: created.ID, Hostname: "nexul.example.com", ZoneID: "z-otal", Zone: "example.com", Service: "http://x:1",
+	})
+	require.ErrorIs(t, err, errBoom)
+	records, err := ta.dns.ListRecords(t.Context(), "z-otal")
+	require.NoError(t, err)
+	assert.Empty(t, records, "the account check was not skipped")
+}
+
+// blinkingTunnels fails the first read of a tunnel, as a busy database does.
+type blinkingTunnels struct {
+	Repo
+	failed bool
+}
+
+func (r *blinkingTunnels) GetTunnel(ctx context.Context, id string) (*Tunnel, error) {
+	if !r.failed {
+		r.failed = true
+		return nil, errBoom
+	}
+	return r.Repo.GetTunnel(ctx, id)
+}

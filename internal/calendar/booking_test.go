@@ -3,6 +3,7 @@ package calendar
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"runtime"
 	"strconv"
 	"strings"
@@ -552,4 +553,22 @@ func TestSlugOf(t *testing.T) {
 	assert.Equal(t, "al-calls", slugOf("al"))
 	assert.Equal(t, "calls", slugOf("--"))
 	assert.Len(t, slugOf(strings.Repeat("a", 60)), 32)
+}
+
+// downPages cannot find a booking page by its address.
+type downPages struct{ Repo }
+
+func (downPages) BookingPageBySlug(context.Context, string) (*BookingPage, error) {
+	return nil, errors.New("disk I/O error")
+}
+
+func TestRescheduleBooking_WhenThePageCannotBeRead_DoesNotCallItOff(t *testing.T) {
+	h := newHarness()
+	openAlicePage(t, h)
+	receipt, err := h.svc.Book(t.Context(), "alice", "203.0.113.7", visitor(t, h, "2026-11-02T09:00:00Z"))
+	require.NoError(t, err)
+	h.svc.repo = downPages{h.repo}
+	_, err = h.svc.RescheduleBooking(t.Context(), receipt.ID, receipt.Token, at("2026-11-02T10:00:00Z"))
+	require.ErrorContains(t, err, "disk I/O error", "told the page is off, the visitor would cancel")
+	assert.NotErrorIs(t, err, apperrs.ErrConflict)
 }

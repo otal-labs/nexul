@@ -2,6 +2,7 @@ package dns
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -120,6 +121,9 @@ func firstAccountID(accounts []account) string {
 // ingress rule and the CNAME, but the hostname never resolves.
 func (s *Service) checkSameAccount(ctx context.Context, tunnelID, zoneID string) error {
 	t, err := s.repo.GetTunnel(ctx, tunnelID)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return fmt.Errorf("get tunnel %s: %w", tunnelID, err)
+	}
 	if err != nil || t.AccountID == "" {
 		return nil
 	}

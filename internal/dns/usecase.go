@@ -528,12 +528,15 @@ func (s *Service) resolveToken(ctx context.Context) (string, error) {
 
 // cloudflareConnected reports whether a Cloudflare token is resolvable, the signal CreateExposure uses to
 // default an auto-provisioned gateway to tunnel (connected) or proxy (not connected).
-func (s *Service) cloudflareConnected(ctx context.Context) bool {
+func (s *Service) cloudflareConnected(ctx context.Context) (bool, error) {
 	if s.tokens == nil {
-		return false
+		return false, nil
 	}
-	_, err := s.tokens.Token(ctx)
-	return err == nil
+	_, err := s.resolveToken(ctx)
+	if errors.Is(err, ErrCloudflareNotConnected) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // classify maps a bad token or missing zone to fatal (never retried);

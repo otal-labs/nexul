@@ -373,3 +373,18 @@ func TestCreatingADocInAReviewFolder_ByAnythingButAPersonInTheirBrowser_IsRefuse
 	require.NoError(t, err)
 	require.NoError(t, s.Delete(agentCtx(), d.ID), "deleting stays open: the trash keeps the doc for thirty days")
 }
+
+// downChanges cannot read a change request.
+type downChanges struct{ *fakeRepo }
+
+func (downChanges) GetChangeRequest(context.Context, string) (*ChangeRequest, error) {
+	return nil, errors.New("disk I/O error")
+}
+
+func TestAcceptChange_WhenTheRequestCannotBeRead_IsAFaultNotAMissingRequest(t *testing.T) {
+	repo, s, d, c := reviewFixture(t, fakeAccess{can: true})
+	s.repo = downChanges{repo}
+	_, err := s.AcceptChange(identitytest.OwnDevice(sessionCtx()), d.ID, c.ID)
+	require.ErrorContains(t, err, "disk I/O error")
+	assert.NotErrorIs(t, err, apperrs.ErrNotFound)
+}
