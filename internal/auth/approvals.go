@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -263,7 +264,7 @@ func (s *Service) DenyWaitingApprovals(own identity.OwnDevice, tokenID, reason s
 		return 0, err
 	}
 	reason = strings.TrimSpace(reason)
-	if len(reason) > maxDenyReason {
+	if utf8.RuneCountInString(reason) > maxDenyReason {
 		return 0, fmt.Errorf("%w: a reason is at most %d characters", apperrs.ErrInvalid, maxDenyReason)
 	}
 	if s.cfg.Approvals == nil {
@@ -299,7 +300,7 @@ func (s *Service) DecideApproval(own identity.OwnDevice, id string, approve bool
 		return nil, err
 	}
 	reason = strings.TrimSpace(reason)
-	if len(reason) > maxDenyReason {
+	if utf8.RuneCountInString(reason) > maxDenyReason {
 		return nil, fmt.Errorf("%w: a reason is at most %d characters", apperrs.ErrInvalid, maxDenyReason)
 	}
 	a, err := s.GetApproval(ctx, user.ID, id)

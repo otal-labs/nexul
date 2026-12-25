@@ -226,7 +226,7 @@ func (s *Service) validateSAML(ctx context.Context, cur, next SAMLSettings) erro
 	if utf8.RuneCountInString(next.DisplayName) > maxDisplayName {
 		return fmt.Errorf("%w: display_name is at most %d characters", apperrs.ErrInvalid, maxDisplayName)
 	}
-	if len(next.EmailAttribute) > maxAttribute || len(next.NameAttribute) > maxAttribute {
+	if utf8.RuneCountInString(next.EmailAttribute) > maxAttribute || utf8.RuneCountInString(next.NameAttribute) > maxAttribute {
 		return fmt.Errorf("%w: an attribute name is at most %d characters", apperrs.ErrInvalid, maxAttribute)
 	}
 	if next.JoinRoleID != cur.JoinRoleID {

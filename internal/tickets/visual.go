@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -193,7 +194,7 @@ func cleanVisualPages(paths []string) ([]string, error) {
 	out := make([]string, 0, len(paths))
 	for _, p := range paths {
 		p = strings.TrimSpace(p)
-		if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || len(p) > maxVisualPath || strings.ContainsFunc(p, func(r rune) bool { return unicode.IsSpace(r) || !unicode.IsPrint(r) }) {
+		if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || utf8.RuneCountInString(p) > maxVisualPath || strings.ContainsFunc(p, func(r rune) bool { return unicode.IsSpace(r) || !unicode.IsPrint(r) }) {
 			return nil, fmt.Errorf("%w: page %q is not a path such as /settings, of at most %d characters without spaces", apperrs.ErrInvalid, p, maxVisualPath)
 		}
 		if !slices.Contains(out, p) {

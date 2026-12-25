@@ -174,9 +174,9 @@ func checkProposal(in ProposalInput) error {
 		return fmt.Errorf("%w: a proposal's title is at most %d characters", apperrs.ErrInvalid, MaxProposalTitleChars)
 	case in.Body == "":
 		return fmt.Errorf("%w: body is required: the lesson in a few lines", apperrs.ErrInvalid)
-	case len(in.Body) > MaxProposalBodyChars:
+	case utf8.RuneCountInString(in.Body) > MaxProposalBodyChars:
 		return fmt.Errorf("%w: a proposal's body is at most %d characters; keep the lesson to a few lines", apperrs.ErrInvalid, MaxProposalBodyChars)
-	case len(in.Evidence) > MaxEvidenceChars:
+	case utf8.RuneCountInString(in.Evidence) > MaxEvidenceChars:
 		return fmt.Errorf("%w: evidence is at most %d characters; quote only the lines the lesson rests on", apperrs.ErrInvalid, MaxEvidenceChars)
 	}
 	return checkVisible(in.Title, in.WhenToUse, in.Body)

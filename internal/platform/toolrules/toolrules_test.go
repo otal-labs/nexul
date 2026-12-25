@@ -46,6 +46,8 @@ func TestClean_RefusesARuleThatHoldsNothingOrEverything(t *testing.T) {
 	r, err = Rule{Kind: KindPath, Pattern: "${HOME}/.ssh"}.Clean()
 	require.NoError(t, err)
 	assert.Equal(t, "~/.ssh", r.Pattern, "the home folder is written one way")
+	_, err = Rule{Kind: KindPath, Pattern: strings.Repeat("é", MaxPattern)}.Clean()
+	require.NoError(t, err, "an accented letter is one character of the cap")
 }
 
 func TestCheck_ACommandRuleNamesAScriptHoweverItIsReached(t *testing.T) {

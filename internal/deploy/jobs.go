@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/otal-labs/nexul/internal/platform/cron"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -420,7 +421,7 @@ func applyJobInput(j *StackJob, in JobInput, services []string, now time.Time) e
 	set(&j.Command, in.Command)
 	set(&j.Enabled, in.Enabled)
 	j.Name, j.Cron, j.Timezone = strings.TrimSpace(j.Name), strings.Join(strings.Fields(j.Cron), " "), strings.TrimSpace(j.Timezone)
-	if strings.TrimSpace(j.Command) == "" || len(j.Command) > maxJobCommand || strings.ContainsRune(j.Command, 0) {
+	if strings.TrimSpace(j.Command) == "" || utf8.RuneCountInString(j.Command) > maxJobCommand || strings.ContainsRune(j.Command, 0) {
 		return fmt.Errorf("%w: a job needs a command, at most %d characters", apperrs.ErrInvalid, maxJobCommand)
 	}
 	if j.Name == "" || unnamed {

@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"strings"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 
@@ -74,7 +75,7 @@ func ParseSkillFile(text string) (SkillFile, error) {
 	if f.Description == "" {
 		return SkillFile{}, fmt.Errorf("%w: the frontmatter needs a description, the line saying when to read the memory", apperrs.ErrInvalid)
 	}
-	if len(f.Description) > maxWhenToUseChars {
+	if utf8.RuneCountInString(f.Description) > maxWhenToUseChars {
 		return SkillFile{}, fmt.Errorf("%w: the description is a when-to-use line of at most %d characters", apperrs.ErrInvalid, maxWhenToUseChars)
 	}
 	if f.Body == "" {

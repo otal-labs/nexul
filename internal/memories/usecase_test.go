@@ -378,13 +378,13 @@ func TestService_Refusals_ChangeNothing(t *testing.T) {
 func TestCreate_CapsWhenToUse_AndPublishesCreated(t *testing.T) {
 	repo := newFakeRepo()
 	s := newTestService(repo)
-	long := strings.Repeat("x", maxWhenToUseChars+50)
+	long := strings.Repeat("é", maxWhenToUseChars+50)
 
 	m, err := s.Create(testCtx(), "project-1", "Deploy quirks", "  "+long+"  ", "body", true, "")
 	require.NoError(t, err)
 	assert.Equal(t, "workspace-1", m.WorkspaceID)
 	assert.Equal(t, "project-1", m.ProjectID)
-	assert.Len(t, m.WhenToUse, maxWhenToUseChars)
+	assert.Equal(t, strings.Repeat("é", maxWhenToUseChars), m.WhenToUse, "cut between letters, never inside one")
 	assert.True(t, m.AlwaysIncluded)
 	assert.Equal(t, "user-1", m.CreatedBy)
 	require.Len(t, repo.eventsFor(TopicCreated), 1)

@@ -355,13 +355,14 @@ func TestApprovalGate_DenyAllWaitingClearsAFloodForItsOwnerOnly(t *testing.T) {
 	deny := "/api/auth/tokens/" + tokenID + "/deny-waiting"
 
 	assert.Equal(t, http.StatusForbidden, callAPI(t, c.h, http.MethodPost, deny, c.plain, `{"reason":"x"}`).Code, "no token denies")
-	rec := callAPI(t, c.h, http.MethodPost, deny, c.session, `{"reason":"taken over"}`)
+	reason := strings.Repeat("é", 500) // 500 characters, 1,000 bytes: the most the web and the phone let a person type
+	rec := callAPI(t, c.h, http.MethodPost, deny, c.session, `{"reason":"`+reason+`"}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, 3, decodeBody[map[string]int](t, rec)["denied"])
 
 	text, failed := c.call(t, c.h, c.gated, "project_create", `{"workspace_id":"workspace-default","name":"Flood 0","prefix":"F0"}`)
 	assert.True(t, failed)
-	assert.Contains(t, text, "taken over")
+	assert.Contains(t, text, reason)
 	assert.Zero(t, c.projects(t, "Flood 0"))
 }
 

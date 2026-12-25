@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
@@ -37,7 +38,7 @@ func (b *RailpackBuild) Validate() error {
 		return fmt.Errorf("%w: the language must be one of %s", apperrs.ErrInvalid, strings.Join(railpackLanguages, ", "))
 	}
 	for what, command := range map[string]string{"build": b.BuildCommand, "start": b.StartCommand} {
-		if len(command) > maxRailpackCommand || strings.ContainsAny(command, "\n\r\x00") {
+		if utf8.RuneCountInString(command) > maxRailpackCommand || strings.ContainsAny(command, "\n\r\x00") {
 			return fmt.Errorf("%w: the %s command must be one line of at most %d characters", apperrs.ErrInvalid, what, maxRailpackCommand)
 		}
 	}

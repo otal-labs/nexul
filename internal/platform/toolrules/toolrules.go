@@ -10,6 +10,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
@@ -41,7 +42,7 @@ func (r Rule) Clean() (Rule, error) {
 	if r.Kind != KindCommand && r.Kind != KindPath {
 		return Rule{}, fmt.Errorf("%w: a rule's kind is command or path", apperrs.ErrInvalid)
 	}
-	if r.Pattern == "" || len(r.Pattern) > MaxPattern || strings.ContainsAny(r.Pattern, "\n\r\x00") {
+	if r.Pattern == "" || utf8.RuneCountInString(r.Pattern) > MaxPattern || strings.ContainsAny(r.Pattern, "\n\r\x00") {
 		return Rule{}, fmt.Errorf("%w: a rule takes one line of 1 to %d characters", apperrs.ErrInvalid, MaxPattern)
 	}
 	if strings.Trim(r.Pattern, "*/~. \\") == "" {

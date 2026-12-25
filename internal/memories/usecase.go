@@ -772,8 +772,8 @@ func (s *Service) attachmentIDMap(ctx context.Context, memoryID string) (map[str
 
 func capWhenToUse(whenToUse string) string {
 	whenToUse = strings.TrimSpace(whenToUse)
-	if len(whenToUse) > maxWhenToUseChars {
-		return whenToUse[:maxWhenToUseChars]
+	if r := []rune(whenToUse); len(r) > maxWhenToUseChars {
+		return string(r[:maxWhenToUseChars])
 	}
 	return whenToUse
 }

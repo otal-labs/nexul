@@ -28,7 +28,7 @@ func TestValidateCSS_RefusesEveryWayToLoadAFile(t *testing.T) {
 		"src()":                         `a{background:src("x.png")}`,
 		"an escape":                     `a{background:u\72l(https://evil.example)}`,
 		"a closing tag":                 `a{}</style><script>alert(1)</script>`,
-		"too long":                      strings.Repeat("a{}", MaxCSSBytes),
+		"too long":                      strings.Repeat("a{}", MaxCSSChars),
 	}
 	for name, css := range refused {
 		t.Run(name, func(t *testing.T) {
@@ -47,6 +47,7 @@ func TestValidateCSS_KeepsInlineImagesAndPlainRules(t *testing.T) {
 		`a{mask:url(#m)}`,
 		`.app-frame{background-image:linear-gradient(#000,#111)}`,
 		`[data-slot="button"]{border-radius:0}`,
+		`a::after{content:"` + strings.Repeat("é", MaxCSSChars/2) + `"}`,
 	} {
 		got, err := validateCSS("  " + css + "\n")
 		require.NoError(t, err, css)
