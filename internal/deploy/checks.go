@@ -410,6 +410,7 @@ func hostList(hosts []string) string {
 
 // applyCheckInput overlays the fields in sets and validates the result; switching a check on or off resets its state.
 func applyCheckInput(c *Check, in CheckInput, now time.Time) error {
+	waited := c.interval() + c.grace()
 	set(&c.Name, in.Name)
 	set(&c.Path, in.Path)
 	set(&c.IntervalSeconds, in.IntervalSeconds)
@@ -423,8 +424,23 @@ func applyCheckInput(c *Check, in CheckInput, now time.Time) error {
 	}
 	if in.Enabled != nil && *in.Enabled != c.Enabled {
 		switchCheck(c, *in.Enabled, now)
+		return nil
 	}
+	c.retime(waited, now)
 	return nil
+}
+
+// retime gives a check whose timing changed from waited its next time by the new one: a heartbeat a whole period from now, as
+// one just switched on, and a probe no later than one interval from now.
+func (c *Check) retime(waited time.Duration, now time.Time) {
+	wait := c.interval() + c.grace()
+	if c.NextRunAt == nil || wait == waited {
+		return
+	}
+	next := now.Add(wait)
+	if c.Kind == CheckHeartbeat || next.Before(*c.NextRunAt) {
+		c.NextRunAt = &next
+	}
 }
 
 func defaultCheckName(c *Check) string {

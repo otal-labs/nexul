@@ -66,7 +66,7 @@ If the hostname stops routing to the stack, the check switches itself off and th
 
 - The URL is shown once, when the check is added. **New ping URL** in the row's menu makes another and stops the old one counting. Only a person signed in to the web app gets one: an agent or a token can add an uptime check but not a heartbeat.
 - Each address may ping once a second with a burst of 20. Behind a proxy or a tunnel, set `NEXUL_TRUSTED_PROXIES` to the proxy's addresses, or every job shares that burst.
-- After the server restarts, or an archived workspace is restored, each heartbeat gets a full period and grace before a ping counts as missed.
+- After the server restarts, an archived workspace is restored, or a heartbeat's timing is changed, the heartbeat gets a full period and grace before a ping counts as missed.
 
 ### When a check fails
 
