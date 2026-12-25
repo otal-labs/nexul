@@ -12,7 +12,6 @@ import (
 
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
@@ -57,7 +56,7 @@ func (r *ImportsRepo) Get(ctx context.Context, id string) (*imports.Import, erro
 	if err != nil {
 		return nil, fmt.Errorf("get import %s: %w", id, notFoundIfNoRows(err))
 	}
-	return r.toImport(row)
+	return r.toImport(ctx, row)
 }
 
 func (r *ImportsRepo) ListByWorkspace(ctx context.Context, workspaceID string, limit int) ([]*imports.Import, error) {
@@ -65,7 +64,7 @@ func (r *ImportsRepo) ListByWorkspace(ctx context.Context, workspaceID string, l
 	if err != nil {
 		return nil, fmt.Errorf("list imports of workspace %s: %w", workspaceID, err)
 	}
-	return r.toImports(rows)
+	return r.toImports(ctx, rows)
 }
 
 func (r *ImportsRepo) Open(ctx context.Context) ([]*imports.Import, error) {
@@ -73,7 +72,7 @@ func (r *ImportsRepo) Open(ctx context.Context) ([]*imports.Import, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list open imports: %w", err)
 	}
-	return r.toImports(rows)
+	return r.toImports(ctx, rows)
 }
 
 func (r *ImportsRepo) Update(ctx context.Context, imp *imports.Import, from imports.State, evts ...eventbus.OutboxEvent) (bool, error) {
@@ -129,7 +128,7 @@ func (r *ImportsRepo) Move(ctx context.Context, id string, from, to imports.Stat
 		if err != nil {
 			return fmt.Errorf("read moved import %s: %w", id, err)
 		}
-		if moved, err = r.toImport(row); err != nil {
+		if moved, err = r.toImport(ctx, row); err != nil {
 			return err
 		}
 		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{event(moved)})
@@ -267,10 +266,10 @@ func (r *ImportsRepo) seal(credential string) (sql.NullString, error) {
 	return sql.NullString{String: sealed, Valid: true}, nil
 }
 
-func (r *ImportsRepo) toImports(rows []sqlcgen.Import) ([]*imports.Import, error) {
+func (r *ImportsRepo) toImports(ctx context.Context, rows []sqlcgen.Import) ([]*imports.Import, error) {
 	out := make([]*imports.Import, 0, len(rows))
 	for _, row := range rows {
-		imp, err := r.toImport(row)
+		imp, err := r.toImport(ctx, row)
 		if err != nil {
 			return nil, err
 		}
@@ -279,7 +278,7 @@ func (r *ImportsRepo) toImports(rows []sqlcgen.Import) ([]*imports.Import, error
 	return out, nil
 }
 
-func (r *ImportsRepo) toImport(row sqlcgen.Import) (*imports.Import, error) {
+func (r *ImportsRepo) toImport(ctx context.Context, row sqlcgen.Import) (*imports.Import, error) {
 	imp := &imports.Import{
 		ID: row.ID, WorkspaceID: row.WorkspaceID, ProjectID: row.ProjectID, Source: row.Source, From: row.SourceFrom,
 		State: imports.State(row.State), CreatedBy: row.CreatedBy, FromSession: row.FromSession != 0, Total: int(row.Total), Done: int(row.Done), Failed: int(row.Failed),
@@ -291,11 +290,10 @@ func (r *ImportsRepo) toImport(row sqlcgen.Import) (*imports.Import, error) {
 	if !row.CredentialEncrypted.Valid {
 		return imp, nil
 	}
-	plain, err := crypto.Decrypt(r.encKey, row.CredentialEncrypted.String)
-	if err != nil {
-		return nil, fmt.Errorf("unseal import %s credential: %w", row.ID, apperrs.Fatal(err))
+	var err error
+	if imp.Credential, imp.CredentialLost, err = openOrLost(ctx, r.encKey, row.CredentialEncrypted.String, "the credential of import "+row.ID); err != nil {
+		return nil, err
 	}
-	imp.Credential = string(plain)
 	redact.Learn(imp.Credential)
 	return imp, nil
 }
