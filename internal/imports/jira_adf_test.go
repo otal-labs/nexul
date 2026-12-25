@@ -35,6 +35,11 @@ func TestADFMarkdown(t *testing.T) {
 			{"type":"blockquote","content":[{"type":"paragraph","content":[{"type":"text","text":"a"}]},{"type":"paragraph","content":[{"type":"text","text":"b"}]}]},
 			{"type":"rule"}]}`,
 			"````go\nx := 1\n```\n````\n\n> a\n> \n> b\n\n---"},
+		{"text that reads like markup stays text", `{"type":"doc","content":[
+			{"type":"paragraph","content":[{"type":"text","text":"use <div> in __init__ of *args, see https://example.com/a_b"}]},
+			{"type":"paragraph","content":[{"type":"text","text":"steps"},{"type":"hardBreak"},{"type":"text","text":"- one"},{"type":"hardBreak"},{"type":"text","text":"# two"}]},
+			{"type":"paragraph","content":[{"type":"text","text":"Note: ","marks":[{"type":"strong"}]},{"type":"text","text":"a_b","marks":[{"type":"code"}]}]}]}`,
+			"use \\<div\\> in \\_\\_init\\_\\_ of \\*args, see https://example.com/a_b\n\nsteps\n\\- one\n\\# two\n\n**Note:** `a_b`"},
 		{"unknown nodes keep their text and drop media", `{"type":"doc","content":[
 			{"type":"panel","attrs":{"panelType":"info"},"content":[{"type":"paragraph","content":[{"type":"text","text":"note"},{"type":"status","attrs":{"text":"DONE"}}]}]},
 			{"type":"mediaSingle","content":[{"type":"media","attrs":{"id":"m1","type":"file"}}]},
