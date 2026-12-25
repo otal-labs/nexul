@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/mail"
 	"strings"
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/mail"
 )
 
 // GatewayKind is how a gateway makes its docker network's services reachable from the internet.
@@ -252,8 +252,8 @@ func (in InstanceProxyInput) normalize() (InstanceProxyInput, error) {
 	in.Domain = domain
 	in.Email = strings.TrimSpace(in.Email)
 	if in.Email != "" {
-		if _, err := mail.ParseAddress(in.Email); err != nil {
-			return in, fmt.Errorf("%w: email %q is not an email address", apperrs.ErrInvalid, in.Email)
+		if in.Email, err = mail.ParseAddress(in.Email); err != nil {
+			return in, err
 		}
 	}
 	return in, nil
