@@ -98,7 +98,7 @@ func (s *Service) createExposure(ctx context.Context, in CreateExposureInput, ta
 	if e.Trial, err = s.exposureTrial(ctx, in.Trial, g, e.ID, hostname); err != nil {
 		return nil, err
 	}
-	rec, err := s.createExposureRecord(ctx, g, in, target, hostname, name, dnsp, e.Trial)
+	rec, prevRoute, err := s.createExposureRecord(ctx, g, in, target, hostname, name, dnsp)
 	if err != nil {
 		return nil, err
 	}
@@ -112,16 +112,16 @@ func (s *Service) createExposure(ctx context.Context, in CreateExposureInput, ta
 		ExposureID: e.ID, GatewayID: g.ID, Hostname: hostname, Service: target.Name, Port: in.Port, Action: "created",
 	})
 	if e.Trial != nil {
-		e.Trial.KeepRecord = rec.reused
+		e.Trial.KeepRecord, e.Trial.PrevRoute = rec.reused, prevRoute
 	}
 	if err := s.saveNewExposure(ctx, e, evt); err != nil {
-		return nil, errors.Join(err, s.putBack(ctx, dnsp, in.ZoneID, rec))
+		return nil, errors.Join(err, s.undoRoute(ctx, g, hostname, prevRoute), s.undoRecord(ctx, dnsp, in.ZoneID, rec))
 	}
 	// The provider was asked since the check, and the copy may have been closed, or its stack deleted, meanwhile.
 	if err := cmp.Or(s.refuseOpenTunnel(ctx, g, target), s.refuseDeleted(ctx, target)); err != nil {
-		how := exposureRemoval{}
+		how := exposureRemoval{prevRoute: prevRoute}
 		if e.Trial != nil {
-			how.trialID, how.prevRoute = e.Trial.ID, e.Trial.PrevRoute
+			how.trialID = e.Trial.ID
 		}
 		_, removed := s.removeExposure(context.WithoutCancel(ctx), e, how)
 		return nil, errors.Join(err, removed)
@@ -557,62 +557,77 @@ func (s *Service) gatewayContainerName(ctx context.Context, g *Gateway) string {
 	return container.Name
 }
 
-// createExposureRecord creates the exposure's DNS record: a tunnel ingress rule + CNAME, or a proxy A/AAAA record.
-func (s *Service) createExposureRecord(ctx context.Context, g *Gateway, in CreateExposureInput, target *ExposureTarget, hostname, name string, dnsp DNSProvider, trial *Trial) (*Record, error) {
+// undoRoute puts the hostname's tunnel route back as it was before an exposure that failed; one left there would be listed nowhere.
+func (s *Service) undoRoute(ctx context.Context, g *Gateway, hostname, prevRoute string) error {
+	if g.Kind != GatewayTunnel {
+		return nil
+	}
+	ctx, cancel := seenThrough(ctx)
+	defer cancel()
+	if err := s.removeTunnelRoute(ctx, g, hostname, prevRoute); err != nil {
+		return fmt.Errorf("the tunnel may still route %s, and that could not be put back: %w", hostname, err)
+	}
+	return nil
+}
+
+// undoRecord takes back what createOrReuseRecord did: the record it made goes, and one it changed is put back.
+func (s *Service) undoRecord(ctx context.Context, dnsp DNSProvider, zoneID string, rec *Record) error {
+	if rec.found {
+		return s.putBack(ctx, dnsp, zoneID, rec)
+	}
+	ctx, cancel := seenThrough(ctx)
+	defer cancel()
+	return s.classify(dnsp.DeleteRecord(ctx, zoneID, rec.ID))
+}
+
+// createExposureRecord creates the exposure's DNS record: a tunnel ingress rule + CNAME, or a proxy A/AAAA record. prevRoute is
+// the route the hostname had in the tunnel before, "" for none.
+func (s *Service) createExposureRecord(ctx context.Context, g *Gateway, in CreateExposureInput, target *ExposureTarget, hostname, name string, dnsp DNSProvider) (rec *Record, prevRoute string, err error) {
 	switch g.Kind {
 	case GatewayTunnel:
 		if strings.TrimSpace(g.TunnelID) == "" {
-			return nil, apperrs.Fatal(fmt.Errorf("%w: gateway %s has no tunnel reference", apperrs.ErrInvalid, g.ID))
+			return nil, "", apperrs.Fatal(fmt.Errorf("%w: gateway %s has no tunnel reference", apperrs.ErrInvalid, g.ID))
 		}
 		tp, err := s.tunnelProviderFor(ctx, g.TunnelID)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		if err := s.rememberRoute(ctx, tp, g.TunnelID, hostname, trial); err != nil {
-			return nil, err
+		if prevRoute, err = s.routeNow(ctx, tp, g.TunnelID, hostname); err != nil {
+			return nil, "", err
 		}
 		// The record first: a hostname that is somebody's live site has one, and is refused before the tunnel is touched.
-		rec, err := s.createOrReuseRecord(ctx, dnsp, in.ZoneID, hostname, g.record(name))
-		if err != nil {
-			return nil, err
+		if rec, err = s.createOrReuseRecord(ctx, dnsp, in.ZoneID, hostname, g.record(name)); err != nil {
+			return nil, "", err
 		}
 		origin := tunnelOrigin(target.Name, in.Port)
 		if err := tp.RouteTunnelHostname(ctx, g.TunnelID, TunnelRoute{Hostname: hostname, Service: origin}); err != nil {
-			err = s.classify(err)
-			if !rec.found {
-				err = errors.Join(err, s.classify(dnsp.DeleteRecord(context.WithoutCancel(ctx), in.ZoneID, rec.ID)))
+			// It may be set all the same, with its answer lost.
+			if undo := s.undoRoute(ctx, g, hostname, prevRoute); undo != nil {
+				logging.FromCtx(ctx).Warn("route not taken back", "hostname", hostname, "error", undo)
 			}
-			return nil, errors.Join(err, s.putBack(ctx, dnsp, in.ZoneID, rec))
+			return nil, "", errors.Join(s.classify(err), s.undoRecord(ctx, dnsp, in.ZoneID, rec))
 		}
-		return rec, nil
+		return rec, prevRoute, nil
 	case GatewayProxy:
-		return s.createOrReuseRecord(ctx, dnsp, in.ZoneID, hostname, g.record(name))
+		rec, err = s.createOrReuseRecord(ctx, dnsp, in.ZoneID, hostname, g.record(name))
+		return rec, "", err
 	default:
-		return nil, apperrs.Fatal(fmt.Errorf("%w: unsupported gateway kind %q", apperrs.ErrInvalid, g.Kind))
+		return nil, "", apperrs.Fatal(fmt.Errorf("%w: unsupported gateway kind %q", apperrs.ErrInvalid, g.Kind))
 	}
 }
 
-// rememberRoute notes on the trial the route the hostname already has in the tunnel, which the upsert is about to
-// replace, so a revert puts it back where a plain remove would take away a route the exposure never made.
-func (s *Service) rememberRoute(ctx context.Context, tp TunnelProvider, tunnelID, hostname string, trial *Trial) error {
-	if trial == nil {
-		return nil
-	}
+// routeNow is the route the hostname already has in the tunnel, as encodeRoute stores it, which the upsert is about to replace:
+// a create that fails, or a trial's revert, puts it back where a plain remove would take away a route the exposure never made.
+func (s *Service) routeNow(ctx context.Context, tp TunnelProvider, tunnelID, hostname string) (string, error) {
 	routes, err := tp.ListTunnelHostnames(ctx, tunnelID)
 	if err != nil {
-		return s.classify(err)
+		return "", s.classify(err)
 	}
-	for _, r := range routes {
-		if !r.of(hostname) {
-			continue
-		}
-		prev, err := encodeRoute(r)
-		if err != nil {
-			return err
-		}
-		trial.PrevRoute = prev
+	i := slices.IndexFunc(routes, func(r TunnelRoute) bool { return r.of(hostname) })
+	if i < 0 {
+		return "", nil
 	}
-	return nil
+	return encodeRoute(routes[i])
 }
 
 // storedRoute is a remembered rule with origin settings; one without them is stored as its bare service URL, the
@@ -977,7 +992,7 @@ func (s *Service) removeExposure(ctx context.Context, e *Exposure, how exposureR
 		return "", err
 	}
 	if g.Kind == GatewayTunnel && left == "" {
-		if err := s.removeTunnelRoute(ctx, g, e, how.prevRoute); err != nil {
+		if err := s.removeTunnelRoute(ctx, g, e.Hostname, how.prevRoute); err != nil {
 			return "", err
 		}
 	}
@@ -1047,19 +1062,19 @@ func (s *Service) routedElsewhere(ctx context.Context, g *Gateway, e *Exposure, 
 	return fmt.Sprintf("%s and its DNS record, since the tunnel sends it to %s now, which Nexul didn't set", e.Hostname, routes[i].Service), nil
 }
 
-func (s *Service) removeTunnelRoute(ctx context.Context, g *Gateway, e *Exposure, prevRoute string) error {
+func (s *Service) removeTunnelRoute(ctx context.Context, g *Gateway, hostname, prevRoute string) error {
 	tp, err := s.tunnelProviderFor(ctx, g.TunnelID)
 	if err != nil {
 		return err
 	}
 	if prevRoute != "" {
-		if err := tp.RouteTunnelHostname(ctx, g.TunnelID, decodeRoute(e.Hostname, prevRoute)); err != nil {
+		if err := tp.RouteTunnelHostname(ctx, g.TunnelID, decodeRoute(hostname, prevRoute)); err != nil {
 			return s.classify(err)
 		}
 		return nil
 	}
 	// Not found at the provider means this step is already done, as after an interrupted delete.
-	if err := tp.RemoveTunnelHostname(ctx, g.TunnelID, e.Hostname); err != nil && !errors.Is(s.classify(err), apperrs.ErrNotFound) {
+	if err := tp.RemoveTunnelHostname(ctx, g.TunnelID, hostname); err != nil && !errors.Is(s.classify(err), apperrs.ErrNotFound) {
 		return s.classify(err)
 	}
 	return nil

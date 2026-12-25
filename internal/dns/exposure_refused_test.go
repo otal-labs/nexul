@@ -1,12 +1,14 @@
 package dns
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
 // A hostname that has a record of its own is somebody's live site, and Cloudflare refuses a second one. A route left in the
@@ -41,6 +43,34 @@ func TestCreateExposure_ItsRouteRefused_LeavesTheRecordsAsTheyWere(t *testing.T)
 			_, err := s.CreateExposure(t.Context(), whoamiExposure)
 			require.ErrorIs(t, err, errBoom)
 			assert.ElementsMatch(t, before, dnsp.records["z1"])
+			routes, err := tunnels.ListTunnelHostnames(t.Context(), "t1")
+			require.NoError(t, err)
+			assert.Empty(t, routes, "set all the same, with its answer lost")
+		})
+	}
+}
+
+// fullRepo can't save an exposure.
+type fullRepo struct{ *fakeRepo }
+
+func (fullRepo) SaveExposure(context.Context, Exposure, ...eventbus.OutboxEvent) error { return errBoom }
+
+func TestCreateExposure_NotSaved_LeavesTheTunnelAndTheRecordsAsTheyWere(t *testing.T) {
+	t.Parallel()
+	theirs := routeCall{TunnelID: "t1", Hostname: "whoami.example.com", Service: "http://theirs:3000"}
+	for name, before := range map[string][]routeCall{"no route before": nil, "somebody's route before": {theirs}} {
+		t.Run(name, func(t *testing.T) {
+			s, repo, tunnels, _, _ := newAgentOnlyFixture(t)
+			tunnels.routeCalls = before
+			had, err := tunnels.ListTunnelHostnames(t.Context(), "t1")
+			require.NoError(t, err)
+			s.repo = fullRepo{repo}
+			_, err = s.CreateExposure(t.Context(), whoamiExposure)
+			require.ErrorIs(t, err, errBoom)
+			has, err := tunnels.ListTunnelHostnames(t.Context(), "t1")
+			require.NoError(t, err)
+			assert.Equal(t, had, has)
+			assert.Empty(t, s.provider.(*fakeProvider).records["z1"])
 		})
 	}
 }
