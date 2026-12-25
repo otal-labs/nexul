@@ -117,9 +117,14 @@ func (s *Service) boardBase(ctx context.Context) string {
 	return strings.TrimRight(base, "/")
 }
 
-// SecureBoardCookies says whether visitors reach the instance over https.
+// SecureBoardCookies says whether visitors reach the instance over https, and yes when its address cannot be read: a cookie the
+// browser drops on plain http costs one more sign-in, one sent in the clear cannot be taken back.
 func (s *Service) SecureBoardCookies(ctx context.Context) bool {
-	return strings.HasPrefix(s.boardBase(ctx), "https://")
+	if s.instanceURL == nil {
+		return false
+	}
+	base, err := s.instanceURL(ctx)
+	return err != nil || strings.HasPrefix(strings.ToLower(base), "https://")
 }
 
 // setBoardMail applies the two switches an Owner sends, a client from before them keeping what the board has. Only

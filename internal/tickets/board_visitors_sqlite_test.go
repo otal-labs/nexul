@@ -165,6 +165,21 @@ func (b mailedBoard) signIn(t *testing.T, address, ip string) *http.Cookie {
 	return rec.Result().Cookies()[0]
 }
 
+func TestSecureBoardCookies_UnlessTheInstanceIsKnownToBeOnPlainHTTP(t *testing.T) {
+	for name, tt := range map[string]struct {
+		url  string
+		err  error
+		want bool
+	}{
+		"https": {url: "https://nexul.example.com", want: true}, "plain http": {url: "http://nexul.example.com"},
+		"an unreadable database": {err: errors.New("disk I/O error"), want: true},
+	} {
+		svc := tickets.NewService(nil, nil, nil)
+		svc.SetBoards(nil, nil, func(context.Context) (string, error) { return tt.url, tt.err })
+		assert.Equal(t, tt.want, svc.SecureBoardCookies(t.Context()), name)
+	}
+}
+
 func TestBoardSignIn_IsOffUntilAnOwnerSwitchesItOnWhereMailIsOn(t *testing.T) {
 	b := newMailedBoard(t)
 	on, off := true, false

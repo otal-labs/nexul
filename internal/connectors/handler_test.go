@@ -3,6 +3,7 @@ package connectors_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -103,9 +104,12 @@ func withUserID(userID string, h http.Handler) http.Handler {
 }
 
 // fakeSettings satisfies connectors.SettingsReader with a canned instance URL.
-type fakeSettings struct{ url string }
+type fakeSettings struct {
+	url string
+	err error
+}
 
-func (f fakeSettings) GetInstanceURL(context.Context) (string, error) { return f.url, nil }
+func (f fakeSettings) GetInstanceURL(context.Context) (string, error) { return f.url, f.err }
 
 func newTestHandler(t *testing.T, oauth *fakeOAuthClient) (*connectors.Handler, *memStore) {
 	t.Helper()
@@ -389,18 +393,44 @@ func TestOAuthCallback_AfterTheInstall_ConnectsForWhoeverStartedIt(t *testing.T)
 	assert.Equal(t, "user-1", store.rows["github"].ConnectedBy)
 }
 
-func TestOAuthCallback_ExchangeFailure_RedirectsToSPAWithError(t *testing.T) {
-	oauth := &fakeOAuthClient{configured: true, exchangeErr: errors.New("provider exploded")}
-	h, _ := newTestHandler(t, oauth)
-	started := startSignIn(t, h)
-
-	rec := comeBack(h, "github", started)
-	if rec.Code != http.StatusFound {
-		t.Fatalf("status = %d, want 302 into the SPA, body %s", rec.Code, rec.Body.String())
+// The address bar, the browser's history and a proxy's log keep the message, so it is what any route would answer: the
+// provider's own refusal, which the admin can act on, and no fault's text.
+func TestOAuthCallback_ExchangeFailure_RedirectsToSPAWithWhatAnyRouteAnswers(t *testing.T) {
+	for name, tt := range map[string]struct {
+		err  error
+		want string
+	}{
+		"the provider refuses":      {&apperrs.RefusedElsewhereError{Service: "GitHub", Reason: "bad_verification_code"}, "bad_verification_code"},
+		"the store cannot be read":  {errors.New("get github app config: disk I/O error"), "internal error"},
+		"the app is not configured": {fmt.Errorf("%w: github app is not configured", apperrs.ErrInvalid), "github app is not configured"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, _ := newTestHandler(t, &fakeOAuthClient{configured: true, exchangeErr: tt.err})
+			rec := comeBack(h, "github", startSignIn(t, h))
+			require.Equal(t, http.StatusFound, rec.Code)
+			loc, err := url.Parse(rec.Header().Get("Location"))
+			require.NoError(t, err)
+			assert.Equal(t, "spa.example/settings/connectors", loc.Host+loc.Path)
+			assert.Contains(t, loc.Query().Get("error"), tt.want)
+			assert.NotContains(t, loc.Query().Get("error"), "disk")
+		})
 	}
-	loc := rec.Header().Get("Location")
-	if !strings.HasPrefix(loc, "https://spa.example/settings/connectors?connector=github&error=") || !strings.Contains(loc, "provider+exploded") {
-		t.Fatalf("redirect = %q, want the SPA Settings page carrying the failure message", loc)
+}
+
+func TestOAuthStart_TheStateCookieIsSecureUnlessTheInstanceIsKnownToBeOnPlainHTTP(t *testing.T) {
+	for name, tt := range map[string]struct {
+		settings fakeSettings
+		want     bool
+	}{
+		"https":                  {fakeSettings{url: "https://spa.example"}, true},
+		"plain http":             {fakeSettings{url: "http://spa.example"}, false},
+		"an unreadable database": {fakeSettings{err: errors.New("disk I/O error")}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := connectors.NewHandler(connectors.NewService(connectors.Config{Gate: &starters{}, Settings: tt.settings,
+				Registry: []connectors.Connector{{ID: "github", Name: "GitHub", OAuth: &fakeOAuthClient{configured: true}}}}))
+			assert.Equal(t, tt.want, startSignIn(t, h).Secure)
+		})
 	}
 }
 
