@@ -266,10 +266,11 @@ func (h *WebhookHandler) mapEvent(ctx context.Context, parsed any) (topic string
 	return "", nil, false, fmt.Errorf("no event is mapped from a %T", parsed)
 }
 
-// mapPullRequest maps opened, merged close, and unmerged close to a git.pr_* event with the tickets it links.
+// mapPullRequest maps opened, reopened, merged close, and unmerged close to a git.pr_* event with the tickets it links.
 func (h *WebhookHandler) mapPullRequest(ctx context.Context, e *githubapi.PullRequestEvent) (string, any, bool, error) {
 	ev, ok := mapPREvent(e)
-	if !ok || (e.GetAction() != "opened" && e.GetAction() != "closed") {
+	opened := e.GetAction() == "opened" || e.GetAction() == "reopened"
+	if !ok || (!opened && e.GetAction() != "closed") {
 		return "", nil, false, nil
 	}
 	pr := e.GetPullRequest()
@@ -283,7 +284,7 @@ func (h *WebhookHandler) mapPullRequest(ctx context.Context, e *githubapi.PullRe
 	}
 	ev.PR.LinkedTicketIDs = ids
 	switch {
-	case e.GetAction() == "opened":
+	case opened:
 		return TopicPROpened, ev, true, nil
 	case pr.GetMerged():
 		return TopicPRMerged, ev, true, nil

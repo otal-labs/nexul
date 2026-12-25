@@ -100,6 +100,10 @@ func TestWebhookHandler_Opened(t *testing.T) {
 	assert.Equal(t, "abc123", got.PR.HeadSHA)
 	assert.Equal(t, "main", got.PR.BaseBranch)
 	assert.Equal(t, "oscar", got.PR.Author)
+
+	serveWebhook(t, h, signedWebhookRequest(t, "shhh", "pull_request", prEventPayload("reopened", false)))
+	assert.JSONEq(t, string(ev.Payload), string(bus.lastPublished().Payload))
+	assert.Equal(t, TopicPROpened, bus.lastPublished().Topic, "one opened again is open like any other")
 }
 
 // TestWebhookHandler_ForkLinksOnlyWithStanding: anyone may open a fork's pull request titled with a ticket's key on a

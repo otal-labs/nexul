@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	// TopicPROpened is published when a pull request is opened.
+	// TopicPROpened is published when a pull request is opened, or opened again after it was closed.
 	TopicPROpened = "git.pr_opened"
 	// TopicPRReviewSubmitted is published when a review is submitted (approved/changes_requested/commented/dismissed).
 	TopicPRReviewSubmitted = "git.pr_review_submitted"

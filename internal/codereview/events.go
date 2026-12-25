@@ -69,7 +69,7 @@ type reviewSubmittedRef struct {
 
 // HandlePROpened is registered on git.pr_opened.
 func HandlePROpened(ctx context.Context, svc *Service, ev eventbus.Event) error {
-	return onPR(ctx, ev, svc.Create)
+	return onPR(ctx, ev, svc.ApplyPROpened)
 }
 
 // HandlePRReviewSubmitted is registered on git.pr_review_submitted.

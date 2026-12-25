@@ -197,6 +197,7 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPRReviewSubmitted, "", handledBy(svc.reviewSvc, codereview.HandlePRReviewSubmitted))
 	mustSubscribe(ctx, bus, "tickets.complete", gitprovider.TopicPRMerged, "", svc.ticketsSvc.HandlePRMerged)
 	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPRMerged, "", handledBy(svc.reviewSvc, codereview.HandlePRMerged))
+	mustSubscribe(ctx, bus, "tickets.open", gitprovider.TopicPROpened, "", svc.ticketsSvc.HandlePROpened)
 	mustSubscribe(ctx, bus, "tickets.close", gitprovider.TopicPRClosed, "", svc.ticketsSvc.HandlePRClosed)
 	mustSubscribe(ctx, bus, "tickets.detach_moved", workspace.TopicTicketProjectChanged, "", svc.ticketsSvc.HandleProjectChanged)
 	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPRClosed, "", handledBy(svc.reviewSvc, codereview.HandlePRClosed))

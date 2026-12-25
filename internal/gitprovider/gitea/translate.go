@@ -203,7 +203,7 @@ func (t *Translator) attached(ctx context.Context, d recorded) (Attachment, *Cli
 	return at, host, err
 }
 
-// pullRequest maps opened, merged and closed, as GitHub's, and brings the checks a head already has: one that ended
+// pullRequest maps opened, reopened, merged and closed, as GitHub's, and brings the checks a head already has: one that ended
 // before its pull request was opened belonged to none.
 func (t *Translator) pullRequest(ctx context.Context, host *Client, owner, repo string, d delivery) ([]outEvent, error) {
 	if d.PullRequest == nil {
@@ -213,7 +213,8 @@ func (t *Translator) pullRequest(ctx context.Context, host *Client, owner, repo 
 	if d.Action == "synchronized" {
 		return t.headChecks(ctx, host, owner, repo, pr.Number)
 	}
-	if d.Action != "opened" && d.Action != "closed" {
+	opened := d.Action == "opened" || d.Action == "reopened"
+	if !opened && d.Action != "closed" {
 		return nil, nil
 	}
 	linked, err := t.linkedTickets(ctx, host, owner, repo, pr, d.PullRequest.Head.Ref)
@@ -223,7 +224,7 @@ func (t *Translator) pullRequest(ctx context.Context, host *Client, owner, repo 
 	pr.LinkedTicketIDs = linked
 	ev := gitprovider.PREvent{Owner: owner, Repo: repo, PR: pr}
 	switch {
-	case d.Action == "opened":
+	case opened:
 		found, err := t.headChecks(ctx, host, owner, repo, pr.Number)
 		return append([]outEvent{{topic: gitprovider.TopicPROpened, payload: ev}}, found...), err
 	case pr.Merged:

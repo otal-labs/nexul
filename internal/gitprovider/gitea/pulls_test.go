@@ -90,6 +90,10 @@ func TestTranslator_APullRequestLinksItsTicketAndBringsTheChecksItsHeadHas(t *te
 	assert.Equal(t, []any{"ci/early", "failure", "", []int{1}}, []any{run.Run.Name, run.Run.Conclusion, run.Run.URL, run.PRNumbers}, "a link that opens no page is left out")
 	assert.Equal(t, map[string]string{"ci/early@" + headSHA: "completed failure"}, h.kept())
 
+	h.rec.topics = nil
+	h.take(widgets, "pull_request", []byte(strings.Replace(string(payload(t, "pull_opened")), `"action": "opened"`, `"action": "reopened"`, 1)))
+	assert.Equal(t, []string{"t-1"}, sent[gitprovider.PREvent](t, h.rec, gitprovider.TopicPROpened).PR.LinkedTicketIDs)
+
 	h.take(widgets, "pull_request", payload(t, "pull_merged"))
 	assert.True(t, sent[gitprovider.PREvent](t, h.rec, gitprovider.TopicPRMerged).PR.Merged)
 }

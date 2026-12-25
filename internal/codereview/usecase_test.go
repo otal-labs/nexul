@@ -355,6 +355,22 @@ func TestApplyPRMerged(t *testing.T) {
 	})
 }
 
+func TestApplyPROpened_AfterAClose_AwaitsReviewAgain(t *testing.T) {
+	s := NewService(newFakeRepo())
+	for range 2 {
+		got, err := s.ApplyPROpened(t.Context(), "acme/app", 7)
+		require.NoError(t, err)
+		assert.Equal(t, StatusPending, got.Status)
+		_, err = s.ApplyReviewSubmitted(t.Context(), "acme/app", 7, "approved", "bob")
+		require.NoError(t, err)
+		got, err = s.ApplyPROpened(t.Context(), "acme/app", 7)
+		require.NoError(t, err)
+		assert.Equal(t, StatusApproved, got.Status, "a redelivery keeps the review")
+		_, err = s.ApplyPRClosed(t.Context(), "acme/app", 7)
+		require.NoError(t, err)
+	}
+}
+
 func TestApplyPRClosed(t *testing.T) {
 	t.Run("unmerged close moves the review to closed", func(t *testing.T) {
 		s := newTestService(newFakeRepo())

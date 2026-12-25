@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -33,6 +34,33 @@ func (s *Service) HandlePRClosed(ctx context.Context, ev eventbus.Event) error {
 	return s.handlePRState(ctx, ev, PRStateClosed)
 }
 
+// HandlePROpened is registered on git.pr_opened: a closed pull request opened again is open on its tickets too.
+func (s *Service) HandlePROpened(ctx context.Context, ev eventbus.Event) error {
+	e, err := unmarshalPREvent(ev)
+	if err != nil {
+		return err
+	}
+	ids, err := s.repo.ListIDsByPR(ctx, e.Owner, e.Repo, e.PR.Number)
+	if err != nil {
+		return apperrs.Retryable(err)
+	}
+	links, err := s.repo.ListPRLinksBatch(ctx, ids)
+	if err != nil {
+		return apperrs.Retryable(err)
+	}
+	ref := PRRef{Owner: e.Owner, Repo: e.Repo, Number: e.PR.Number}
+	closed := func(l PRLink) bool {
+		return l.Owner == ref.Owner && l.Repo == ref.Repo && l.Number == ref.Number && l.State == PRStateClosed
+	}
+	for _, id := range ids {
+		if slices.ContainsFunc(links[id], closed) {
+			// Asked of the host, since this event may arrive after the close it came before.
+			return s.setPRState(ctx, ref, s.currentPRState(ctx, ref))
+		}
+	}
+	return nil
+}
+
 func (s *Service) handlePRState(ctx context.Context, ev eventbus.Event, state PRState) error {
 	e, err := unmarshalPREvent(ev)
 	if err != nil {
@@ -44,7 +72,12 @@ func (s *Service) handlePRState(ctx context.Context, ev eventbus.Event, state PR
 			return apperrs.Retryable(err)
 		}
 	}
-	affected, err := s.repo.MarkPRState(ctx, e.Owner, e.Repo, e.PR.Number, state)
+	return s.setPRState(ctx, ref, state)
+}
+
+// setPRState marks a pull request on every ticket it is linked to and holds each to the rule that finishes it.
+func (s *Service) setPRState(ctx context.Context, ref PRRef, state PRState) error {
+	affected, err := s.repo.MarkPRState(ctx, ref.Owner, ref.Repo, ref.Number, state)
 	if err != nil {
 		return apperrs.Retryable(err)
 	}
@@ -52,7 +85,7 @@ func (s *Service) handlePRState(ctx context.Context, ev eventbus.Event, state PR
 		if err := s.evaluateCompletion(ctx, id); err != nil {
 			return apperrs.Retryable(err)
 		}
-		// A closed pull request leaves the ticket's evidence, so its open pages read it again.
+		// A closed pull request leaves the ticket's evidence and one opened again is back in it, so its open pages read it again.
 		t, err := s.repo.GetByID(ctx, id)
 		if err != nil {
 			return apperrs.Retryable(err)
