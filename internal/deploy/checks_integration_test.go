@@ -214,6 +214,47 @@ func TestChecks_WarnOncePerCertificateThreshold(t *testing.T) {
 
 // TestHeartbeat_AnswersAlikeAndOnlyALiveTokenCounts pings through the public route: an unknown token, a switched-off
 // check's and a live one get the same answer, and only the live one is recorded and closes a missed episode.
+// TestChecks_ANewTimingCountsFromTheChange: kept, the deadline of the old one called a job that had just become a daily one
+// down within the hour, and let one that became hourly be silent for a week.
+func TestChecks_ANewTimingCountsFromTheChange(t *testing.T) {
+	const hour, week = 3600, 7 * 24 * 3600
+	for name, tt := range map[string]struct {
+		in         deploy.CheckInput
+		from, to   int
+		quiet, due time.Duration
+	}{
+		"a heartbeat waits longer":       {deploy.CheckInput{Kind: deploy.CheckHeartbeat}, hour, week, 6 * 24 * time.Hour, 8 * 24 * time.Hour},
+		"a heartbeat waits shorter":      {deploy.CheckInput{Kind: deploy.CheckHeartbeat}, week, hour, time.Hour, 2 * time.Hour},
+		"a hostname is asked more often": {deploy.CheckInput{Kind: deploy.CheckHTTP, Hostname: ptr("app.example.com")}, hour, 60, 30 * time.Second, time.Minute},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := openStore(t)
+			seedExposedStack(t, store)
+			rig := newCheckRig(t, store)
+			tt.in.Enabled, tt.in.IntervalSeconds = on(), &tt.from
+			saved, err := rig.svc.CreateCheck(t.Context(), "svc-1", tt.in)
+			require.NoError(t, err)
+			if tt.in.Kind == deploy.CheckHTTP {
+				rig.tick(t, deploy.ProbeResult{Status: deploy.CheckUp, Code: 200})
+			}
+			_, err = rig.svc.UpdateCheck(t.Context(), "svc-1", saved.ID, deploy.CheckInput{IntervalSeconds: &tt.to})
+			require.NoError(t, err)
+			changed, results := rig.now, func() int {
+				_, err := rig.svc.RunDueChecks(t.Context())
+				require.NoError(t, err)
+				got, err := store.StackChecks.GetCheck(t.Context(), saved.ID)
+				require.NoError(t, err)
+				return len(got.History)
+			}
+			before := results()
+			rig.now = changed.Add(tt.quiet)
+			assert.Equal(t, before, results())
+			rig.now, rig.answers = changed.Add(tt.due), []deploy.ProbeResult{{Status: deploy.CheckUp, Code: 200}}
+			assert.Equal(t, before+1, results())
+		})
+	}
+}
+
 func TestHeartbeat_AnswersAlikeAndOnlyALiveTokenCounts(t *testing.T) {
 	store := openStore(t)
 	seedExposedStack(t, store)
