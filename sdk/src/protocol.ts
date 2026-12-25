@@ -52,8 +52,13 @@ export function runStartedFrame(runId: string): Frame {
   return { type: "run_started", run_id: runId };
 }
 
+// The server ends a connection over a frame past 2 MB, and a character can take 6 bytes in one.
+const MAX_TEXT = 256 * 1024;
+
+const cut = (text: string): string => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}… (cut)\n` : text);
+
 export function runLogFrame(runId: string, log: string): Frame {
-  return { type: "run_log", run_id: runId, log };
+  return { type: "run_log", run_id: runId, log: cut(log) };
 }
 
 export function runFinishedFrame(runId: string, outcome: RunOutcome): Frame {
@@ -61,7 +66,7 @@ export function runFinishedFrame(runId: string, outcome: RunOutcome): Frame {
 }
 
 export function runCrashedFrame(runId: string, error: string): Frame {
-  return { type: "run_crashed", run_id: runId, error };
+  return { type: "run_crashed", run_id: runId, error: cut(error) };
 }
 
 export function stepStartedFrame(runId: string, name: string): Frame {
@@ -71,6 +76,6 @@ export function stepStartedFrame(runId: string, name: string): Frame {
 export function stepFinishedFrame(runId: string, r: StepReport): Frame {
   const frame: Frame = { type: "step_finished", run_id: runId, name: r.name, outcome: r.ok ? "success" : "failure", attempts: r.attempts, started_at: r.startedAt };
   if (r.ok) frame.payload = r.result;
-  if (r.error !== undefined) frame.error = r.error;
+  if (r.error !== undefined) frame.error = cut(r.error);
   return frame;
 }

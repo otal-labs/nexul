@@ -51,7 +51,8 @@ without calling `fn`.
 - **A thrown error settles its event.** A handler that throws, a step out of retries included, is a failed run with the
   error, and the event is not delivered again; only a run whose connection died without a report is. Delivering it
   again let a handler that writes something and then throws wake itself with its own write, over and over, and whether
-  an event was tried again or passed over hung on what arrived behind it.
+  an event was tried again or passed over hung on what arrived behind it. A run that sends a frame the server can't take,
+  over 2 MB or not a report, is a failure and settles its event too: every delivery would send the same one.
 - **A call that fails in passing is sent again by the client, not the event.** `ctx.api` repeats a call answered 429, 500,
   502, 503 or 504, or never answered, up to three times over 3 seconds, and stops with the run. It sits in the host's
   client so that automations already running have it without a new version. A POST is repeated only after 429, or a 503

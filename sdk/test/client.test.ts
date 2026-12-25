@@ -448,6 +448,31 @@ describe("DialinClient protocol", () => {
     client.stop();
   });
 
+  it("logs an error with its message and what JSON cannot hold, and cuts what one frame cannot, without failing the run", async () => {
+    const automation = defineAutomation({ name: "x", description: "y" });
+    automation.on("ticket.created", async (_p, ctx) => {
+      const loop: Record<string, unknown> = { name: "loop" };
+      loop.self = loop;
+      console.error("charge failed:", new Error("card declined"));
+      console.log(loop, 10n);
+      ctx.log("retrying", { cause: new Error("timed out") });
+      // The worst case: each of these characters takes six bytes in a frame.
+      ctx.log("\u0001".repeat(3_000_000));
+      throw new Error("\u0001".repeat(3_000_000));
+    });
+    const client = new DialinClient(automation, { url: "http://instance", token: "dat_x" });
+    const { ws } = await connect(client);
+
+    ws.emit({ type: "event", run_id: "r1", event_id: "e1", topic: "ticket.created", payload: {} });
+    const crashed = (await ws.sentFrame("run_finished", "run_crashed")) as { type: string; error?: string };
+
+    expect(crashed.error?.slice(0, 1)).toBe("\u0001");
+    const lines = ws.sent.filter((f) => f.type === "run_log").map((f) => String(f.log));
+    expect(lines).toEqual([expect.stringContaining("card declined"), expect.stringContaining("loop"), expect.stringContaining("timed out"), expect.stringContaining("(cut)")]);
+    for (const frame of ws.sent) expect(new TextEncoder().encode(JSON.stringify(frame)).length).toBeLessThan(2 << 20);
+    client.stop();
+  });
+
   it("queues a play from a git event in that event's repository, and from any other event in the play's own", async () => {
     const realFetch = globalThis.fetch;
     const bodies: unknown[] = [];

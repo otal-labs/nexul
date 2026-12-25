@@ -39,6 +39,26 @@ export interface Ctx<S extends ConfigSchema = ConfigSchema> {
   step: Step;
 }
 
+// logText is a logged value as text. A log line must not end the run, so what JSON refuses (a bigint, an object that holds
+// itself) is written another way, and an error, which JSON makes {}, is told as itself.
+export const logText = (value: unknown): string => {
+  if (typeof value === "string") return value;
+  if (value instanceof Error) return value.stack ?? String(value);
+  const json = (seen?: WeakSet<object>) =>
+    JSON.stringify(value, (_key, held: unknown) => {
+      if (held instanceof Error || typeof held === "bigint") return String(held);
+      if (!seen || typeof held !== "object" || held === null) return held;
+      if (seen.has(held)) return "(shown above)";
+      seen.add(held);
+      return held;
+    }) ?? String(value);
+  try {
+    return json();
+  } catch {
+    return json(new WeakSet());
+  }
+};
+
 // repository is the owner/name of the repository whose git event the handler runs for, so a play it queues runs in
 // that repository's checkout.
 export function buildCtx<S extends ConfigSchema>(

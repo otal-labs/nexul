@@ -381,11 +381,13 @@ func (h *DialinHandler) secretsFor(ctx context.Context, a *Automation) (map[stri
 }
 
 // readLoop drains run frames until the peer closes; a run left in flight is a crash with the cursor unadvanced (ADR 0046).
+// One that sent what the server can't take would send it again on every delivery, so it is a failure and its event settled.
 func (h *DialinHandler) readLoop(ctx context.Context, c *automationConn) {
+	outcome, why := RunOutcomeCrash, "connection closed"
 	defer func() {
 		if a := c.detachActiveAny(); a != nil {
 			cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			h.recordRun(cleanupCtx, c.id, a, RunOutcomeCrash, "connection closed", "")
+			h.recordRun(cleanupCtx, c.id, a, outcome, why, "")
 			cancel()
 		}
 		_ = c.ws.Close(websocket.StatusNormalClosure, "") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
@@ -393,10 +395,14 @@ func (h *DialinHandler) readLoop(ctx context.Context, c *automationConn) {
 	for {
 		var raw json.RawMessage
 		if err := wsjson.Read(ctx, c.ws, &raw); err != nil {
+			if errors.Is(err, websocket.ErrMessageTooBig) {
+				outcome, why = RunOutcomeFailure, fmt.Sprintf("the run sent over %d MB in one log line or error, so it was ended", h.cfg.ReadLimit>>20)
+			}
 			return
 		}
 		frame, err := ParseFrame(raw)
 		if err != nil {
+			outcome, why = RunOutcomeFailure, "the run sent a report the server cannot read, so it was ended: "+err.Error()
 			h.log.Warn("invalid frame from automation", "automation_id", c.id, "error", err)
 			_ = c.ws.Close(websocket.StatusPolicyViolation, "invalid frame") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 			return

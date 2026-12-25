@@ -6,22 +6,17 @@ import { pathToFileURL } from "node:url";
 import type { MessagePort } from "node:worker_threads";
 import { ApiClient } from "@otal-labs/nexul-sdk/api-client";
 import type { Automation } from "@otal-labs/nexul-sdk/automation";
-import { buildCtx, eventRepository } from "@otal-labs/nexul-sdk/context";
+import { buildCtx, eventRepository, logText } from "@otal-labs/nexul-sdk/context";
 import { eventFixtures } from "@otal-labs/nexul-sdk/testing";
 import { cut, recordingFetch, stopWaysOut, type DryCall } from "./dry-run-recorder.ts";
 import type { DryRunJob, DryRunMessage } from "./dry-run.ts";
 
 type End = Extract<DryRunMessage, { type: "end" }>;
 
-const textOf = (value: unknown): string => {
-  if (typeof value === "string") return value;
-  return JSON.stringify(value) ?? String(value);
-};
-
 const messageOf = (err: unknown): string => cut(err instanceof Error ? err.message : String(err));
 
 function captureConsole(log: (message: string) => void): void {
-  const capture = (...args: unknown[]) => log(args.map(textOf).join(" "));
+  const capture = (...args: unknown[]) => log(args.map(logText).join(" "));
   Object.assign(console, { log: capture, info: capture, warn: capture, error: capture, debug: capture });
 }
 
@@ -38,7 +33,7 @@ async function runHandler(job: DryRunJob, emitLog: (message: string, meta?: Reco
   const secrets = Object.fromEntries(job.secret_names.map((name) => [name, `[secret ${name}]`]));
   const ctx = buildCtx(api, (job.config_values ?? {}) as never, secrets, emitLog, eventRepository(job.topic, payload));
   const returned = await handler(payload, ctx);
-  return { type: "end", outcome: returned === true ? "success" : "failure", returned: cut(textOf(returned)) };
+  return { type: "end", outcome: returned === true ? "success" : "failure", returned: cut(logText(returned)) };
 }
 
 async function main(job: DryRunJob, tell: (message: DryRunMessage) => void): Promise<void> {
@@ -48,7 +43,7 @@ async function main(job: DryRunJob, tell: (message: DryRunMessage) => void): Pro
   stopWaysOut(fetchImpl, onCall);
 
   const emitLog = (message: string, meta?: Record<string, unknown>) =>
-    tell({ type: "log", line: cut(JSON.stringify({ ts: new Date().toISOString(), message, ...meta })) });
+    tell({ type: "log", line: cut(logText({ ts: new Date().toISOString(), message, ...meta })) });
   captureConsole(emitLog);
 
   const api = new ApiClient({ baseUrl: job.server_url, token: job.token, fetchImpl });
