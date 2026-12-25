@@ -13,7 +13,8 @@ an older one.
   `/history`, `/versions/{n}` and `/versions/{n}/restore` shape.
 - **The last ten.** Ten unnamed versions are kept per body, and a hundred field changes per ticket or play. Named
   doc versions and every automation version are never pruned. A version stores its words added and removed when it
-  is written, recomputed when a prune removes the version before it, so the list never diffs on open.
+  is written, recomputed when a prune removes the version before it, so the list never diffs on open. Two long texts
+  that differ throughout are compared by how often each word stands in both, because an exact diff there takes seconds.
 - **A version per sitting.** The live editor writes one version once the text has had no edits for five minutes,
   or when its last editor leaves, credited to everyone who edited. A save that changes nothing writes no version.
 - **Restore adds a version.** Restoring writes the old text as a new version on top, after saving the open
