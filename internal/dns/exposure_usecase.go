@@ -591,7 +591,7 @@ func (s *Service) rememberRoute(ctx context.Context, tp TunnelProvider, tunnelID
 		return s.classify(err)
 	}
 	for _, r := range routes {
-		if !strings.EqualFold(r.Hostname, hostname) {
+		if !r.of(hostname) {
 			continue
 		}
 		prev, err := encodeRoute(r)
@@ -942,7 +942,7 @@ func (s *Service) routedElsewhere(ctx context.Context, g *Gateway, e *Exposure, 
 		}
 		return false, err
 	}
-	i := slices.IndexFunc(routes, func(r TunnelRoute) bool { return strings.EqualFold(r.Hostname, e.Hostname) })
+	i := slices.IndexFunc(routes, func(r TunnelRoute) bool { return r.of(e.Hostname) })
 	if i < 0 {
 		return false, nil
 	}

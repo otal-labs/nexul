@@ -3,9 +3,11 @@ package cloudflare
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/otal-labs/nexul/internal/dns"
@@ -153,85 +155,101 @@ func (c *Client) DeleteTunnel(ctx context.Context, tunnelID string) error {
 	return ignoreNotFound(c.do(ctx, http.MethodDelete, path, nil, nil))
 }
 
-// ingressRule is one ingress-config entry; a rule with no Hostname is the trailing catch-all Cloudflare requires.
+// ingressRule is one ingress-config entry; Path is a regular expression that narrows it to some of the hostname's requests.
 type ingressRule struct {
 	Hostname      string         `json:"hostname,omitempty"`
+	Path          string         `json:"path,omitempty"`
 	Service       string         `json:"service"`
 	OriginRequest map[string]any `json:"originRequest,omitempty"`
 }
 
-// tunnelIngress fetches the rules minus the trailing catch-all, so routing never clobbers hostnames routed earlier.
-func (c *Client) tunnelIngress(ctx context.Context, tunnelID string) ([]ingressRule, error) {
-	path, err := c.tunnelPath(ctx, tunnelID)
-	if err != nil {
-		return nil, err
-	}
-	var cfg struct {
-		Config struct {
-			Ingress []ingressRule `json:"ingress"`
-		} `json:"config"`
-	}
-	if err := c.do(ctx, http.MethodGet, path+"/configurations", nil, &cfg); err != nil {
-		return nil, err
-	}
-	// Drop the catch-all; putTunnelIngress appends it again.
-	return slices.DeleteFunc(cfg.Config.Ingress, func(r ingressRule) bool { return r.Hostname == "" }), nil
+// is reports whether the rule is the hostname's own; one for a path of it is somebody else's.
+func (r ingressRule) is(hostname string) bool {
+	return r.Path == "" && strings.EqualFold(r.Hostname, hostname)
 }
 
-// putTunnelIngress writes the ingress rules plus the trailing catch-all.
-func (c *Client) putTunnelIngress(ctx context.Context, tunnelID string, rules []ingressRule) error {
+// covers reports whether the rule takes requests for the hostname without naming it.
+func (r ingressRule) covers(hostname string) bool {
+	return r.Hostname == "" || r.Hostname == "*" || !strings.EqualFold(r.Hostname, hostname) && dns.WildcardCovers(r.Hostname, hostname)
+}
+
+// tunnelConfig fetches the tunnel's rules in their order, and the settings beside them, which a write has to send back.
+func (c *Client) tunnelConfig(ctx context.Context, tunnelID string) ([]ingressRule, map[string]json.RawMessage, error) {
+	path, err := c.tunnelPath(ctx, tunnelID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var cfg struct {
+		Config map[string]json.RawMessage `json:"config"`
+	}
+	if err := c.do(ctx, http.MethodGet, path+"/configurations", nil, &cfg); err != nil {
+		return nil, nil, err
+	}
+	var rules []ingressRule
+	if raw, ok := cfg.Config["ingress"]; ok {
+		if err := json.Unmarshal(raw, &rules); err != nil {
+			return nil, nil, fmt.Errorf("decode the routes of tunnel %s: %w", tunnelID, err)
+		}
+	}
+	return rules, cfg.Config, nil
+}
+
+// putTunnelConfig writes the rules beside the tunnel's other settings, with the trailing catch-all Cloudflare requires.
+func (c *Client) putTunnelConfig(ctx context.Context, tunnelID string, rules []ingressRule, settings map[string]json.RawMessage) error {
 	path, err := c.tunnelPath(ctx, tunnelID)
 	if err != nil {
 		return err
 	}
-	body := map[string]any{"config": map[string]any{"ingress": append(rules, ingressRule{Service: "http_status:404"})}}
-	return c.do(ctx, http.MethodPut, path+"/configurations", body, nil)
+	if len(rules) == 0 || rules[len(rules)-1].Hostname != "" || rules[len(rules)-1].Path != "" {
+		rules = append(rules, ingressRule{Service: "http_status:404"})
+	}
+	config := make(map[string]any, len(settings)+1)
+	for name, value := range settings {
+		config[name] = value
+	}
+	config["ingress"] = rules
+	return c.do(ctx, http.MethodPut, path+"/configurations", map[string]any{"config": config}, nil)
 }
 
-// RouteTunnelHostname upserts the rule for this hostname, writing the list back so a second doesn't clobber the first.
+// RouteTunnelHostname upserts the hostname's rule and leaves the rest of the tunnel as it is. The first rule that matches
+// a request gets it, so the hostname goes before any that would take its requests.
 func (c *Client) RouteTunnelHostname(ctx context.Context, tunnelID string, route dns.TunnelRoute) error {
-	rules, err := c.tunnelIngress(ctx, tunnelID)
+	rules, settings, err := c.tunnelConfig(ctx, tunnelID)
 	if err != nil {
 		return err
 	}
 	rule := ingressRule{Hostname: route.Hostname, Service: route.Service, OriginRequest: route.OriginRequest}
-	if rule.OriginRequest == nil {
-		rule.OriginRequest = map[string]any{}
+	rules = slices.DeleteFunc(rules, func(r ingressRule) bool { return r.is(rule.Hostname) })
+	at := slices.IndexFunc(rules, func(r ingressRule) bool { return r.covers(rule.Hostname) })
+	if at < 0 {
+		at = len(rules)
 	}
-	replaced := false
-	for i := range rules {
-		if rules[i].Hostname == rule.Hostname {
-			rules[i] = rule
-			replaced = true
-		}
-	}
-	if !replaced {
-		rules = append(rules, rule)
-	}
-	return c.putTunnelIngress(ctx, tunnelID, rules)
+	return c.putTunnelConfig(ctx, tunnelID, slices.Insert(rules, at, rule), settings)
 }
 
-// ListTunnelHostnames implements dns.TunnelProvider: the routed hostnames, catch-all already dropped by tunnelIngress.
+// ListTunnelHostnames implements dns.TunnelProvider: the routed hostnames, without what answers for no hostname.
 func (c *Client) ListTunnelHostnames(ctx context.Context, tunnelID string) ([]dns.TunnelRoute, error) {
-	rules, err := c.tunnelIngress(ctx, tunnelID)
+	rules, _, err := c.tunnelConfig(ctx, tunnelID)
 	if err != nil {
 		return nil, err
 	}
 	routes := make([]dns.TunnelRoute, 0, len(rules))
 	for _, r := range rules {
-		routes = append(routes, dns.TunnelRoute{Hostname: r.Hostname, Service: r.Service, OriginRequest: r.OriginRequest})
+		if r.Hostname != "" {
+			routes = append(routes, dns.TunnelRoute{Hostname: r.Hostname, Path: r.Path, Service: r.Service, OriginRequest: r.OriginRequest})
+		}
 	}
 	return routes, nil
 }
 
-// RemoveTunnelHostname drops the rule for this hostname and writes the rest back; other routed hostnames survive.
+// RemoveTunnelHostname drops the hostname's rule and leaves the rest of the tunnel as it is.
 func (c *Client) RemoveTunnelHostname(ctx context.Context, tunnelID, hostname string) error {
-	rules, err := c.tunnelIngress(ctx, tunnelID)
+	rules, settings, err := c.tunnelConfig(ctx, tunnelID)
 	if err != nil {
 		return err
 	}
-	rules = slices.DeleteFunc(rules, func(r ingressRule) bool { return r.Hostname == hostname })
-	return c.putTunnelIngress(ctx, tunnelID, rules)
+	rules = slices.DeleteFunc(rules, func(r ingressRule) bool { return r.is(hostname) })
+	return c.putTunnelConfig(ctx, tunnelID, rules, settings)
 }
 
 // RotateTunnelCredentials issues a fresh secret and token, force-disconnecting connectors still on the old one.

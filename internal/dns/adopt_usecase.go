@@ -123,7 +123,8 @@ func (s *Service) reconcileAdoptedRoutes(ctx context.Context, g *Gateway, in Ado
 		hostname := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(r.Hostname), "."))
 		host, port := routeTarget(r.Service)
 		serviceID, ok := in.Targets[host]
-		if !ok {
+		// An exposure leads its whole hostname to one container, so a rule for a path stays the tunnel's own.
+		if !ok || r.Path != "" {
 			out.Unmatched = append(out.Unmatched, hostname)
 			continue
 		}

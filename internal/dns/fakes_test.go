@@ -549,7 +549,7 @@ func (f *fakeSettings) GetInstanceURL(_ context.Context) (string, error) {
 // so tests can assert which hostnames were routed onto which tunnel without
 // re-implementing ingress-list bookkeeping in the fake.
 type routeCall struct {
-	TunnelID, Hostname, Service string
+	TunnelID, Hostname, Service, Path string
 }
 
 // fakeTunnelProvider is an in-memory dns.TunnelProvider for tunnel use-case tests.
@@ -634,7 +634,7 @@ func (f *fakeTunnelProvider) DeleteTunnel(_ context.Context, tunnelID string) er
 func (f *fakeTunnelProvider) RouteTunnelHostname(_ context.Context, tunnelID string, route TunnelRoute) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.routeCalls = append(f.routeCalls, routeCall{TunnelID: tunnelID, Hostname: route.Hostname, Service: route.Service})
+	f.routeCalls = append(f.routeCalls, routeCall{TunnelID: tunnelID, Hostname: route.Hostname, Service: route.Service, Path: route.Path})
 	return f.routeErr
 }
 
@@ -654,7 +654,7 @@ func (f *fakeTunnelProvider) ListTunnelHostnames(_ context.Context, tunnelID str
 	var out []TunnelRoute
 	for _, c := range f.routeCalls {
 		if c.TunnelID == tunnelID && !removed[c.Hostname] {
-			out = append(out, TunnelRoute{Hostname: c.Hostname, Service: c.Service})
+			out = append(out, TunnelRoute{Hostname: c.Hostname, Service: c.Service, Path: c.Path})
 		}
 	}
 	return out, nil

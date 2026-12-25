@@ -14,8 +14,15 @@ import (
 type TunnelRoute struct {
 	Hostname string `json:"hostname"`
 	Service  string `json:"service"`
+	// Path is the regular expression a rule for only some of the hostname's requests has.
+	Path string `json:"-"`
 	// OriginRequest is the rule's origin settings (noTLSVerify, a host header), kept so a rule written back is whole.
 	OriginRequest map[string]any `json:"-"`
+}
+
+// of reports whether the rule is the whole hostname's, the only kind an exposure makes.
+func (r TunnelRoute) of(hostname string) bool {
+	return r.Path == "" && strings.EqualFold(r.Hostname, hostname)
 }
 
 // TunnelInfo is what the provider knows about a tunnel found running on a machine: its identity and

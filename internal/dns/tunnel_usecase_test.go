@@ -822,6 +822,16 @@ func TestService_AdoptTunnelGateway(t *testing.T) {
 		}
 	}
 
+	// Recorded as an exposure, a path's rule would have the next change to the exposure lead the whole hostname there.
+	t.Run("leaves a rule for a path of a hostname to the tunnel", func(t *testing.T) {
+		s, _, tunnelID := newAdoptService(t)
+		require.NoError(t, s.tunnel.RouteTunnelHostname(t.Context(), tunnelID, TunnelRoute{Hostname: "shop.example.com", Path: "^/api", Service: "http://hello-api:3000"}))
+		got, err := s.AdoptTunnelGateway(t.Context(), input(tunnelID))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"api.example.com"}, got.Exposed)
+		assert.Contains(t, got.Unmatched, "shop.example.com")
+	})
+
 	t.Run("tracks the tunnel, creates the gateway, exposes matched routes, reports the rest", func(t *testing.T) {
 		s, repo, tunnelID := newAdoptService(t)
 		got, err := s.AdoptTunnelGateway(context.Background(), input(tunnelID))
