@@ -184,6 +184,9 @@ func (s *Service) recordJobRun(ctx context.Context, stack *Stack, jobID string, 
 func (s *Service) sendJob(ctx context.Context, stack *Stack, run *JobRun, command string) error {
 	container, err := s.containerOf(ctx, stack, run.Service)
 	if err == nil {
+		err = stack.requireEnv() // its values could not be masked
+	}
+	if err == nil {
 		sink := &jobSink{svc: s, run: run, ctx: context.WithoutCancel(ctx), mask: containerlog.EnvMask(stack.Env)}
 		err = s.jobRunner.RunInContainer(ctx, containerIn(stack, container), shelljob.Run{ID: run.ID, Command: command, Timeout: jobTimeout}, sink)
 	}
@@ -196,7 +199,7 @@ func (s *Service) sendJob(ctx context.Context, stack *Stack, run *JobRun, comman
 // jobStartError is what a run that never reached its container says; anything a person cannot act on reads as the runner
 // being away.
 func jobStartError(err error, machine string) string {
-	for _, said := range []error{apperrs.ErrConflict, apperrs.ErrNotFound} {
+	for _, said := range []error{apperrs.ErrConflict, apperrs.ErrNotFound, apperrs.ErrInvalid} {
 		if errors.Is(err, said) {
 			return strings.TrimPrefix(err.Error(), said.Error()+": ")
 		}

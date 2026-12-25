@@ -73,7 +73,7 @@ func (s *Service) DatabaseConnection(own identity.OwnDevice, stackID string) (*D
 	if err != nil {
 		return nil, fmt.Errorf("the connection string of %s: %w", stackID, err)
 	}
-	if err := s.requireWhereItRuns(ctx, stack); err != nil {
+	if err := cmp.Or(s.requireWhereItRuns(ctx, stack), stack.requireEnv()); err != nil {
 		return nil, fmt.Errorf("the connection string of %s: %w", stackID, err)
 	}
 	engine, settings, err := s.databaseOf(ctx, stack)
@@ -236,6 +236,9 @@ func connectable(stack, app *Stack, in ConnectInput) (string, error) {
 	}
 	if app.Env[in.Variable] != "" && !in.Replace {
 		return "", fmt.Errorf("%w: %s already has a %s; replace it, or name another variable", apperrs.ErrConflict, app.Name, in.Variable)
+	}
+	if err := cmp.Or(stack.requireEnv(), app.requireEnv()); err != nil {
+		return "", err
 	}
 	network := app.DefaultNetwork()
 	if network == "" {

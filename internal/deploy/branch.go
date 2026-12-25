@@ -125,6 +125,9 @@ func (s *Service) applyBranchDeployRule(ctx context.Context, base *Stack, rule B
 // upsertBranchDeployment creates or refreshes the derived clone, nil when its base has been deleted since the push read it;
 // a collision with another stack is a clear error.
 func (s *Service) upsertBranchDeployment(ctx context.Context, base *Stack, rule BranchDeployRule, branch string) (*Stack, error) {
+	if err := base.requireEnv(); err != nil {
+		return nil, err
+	}
 	defer s.stackTurn(base.ID)()
 	if _, err := s.stacks.GetByID(ctx, base.ID); err != nil {
 		if errors.Is(err, apperrs.ErrNotFound) {

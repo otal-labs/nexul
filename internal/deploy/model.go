@@ -394,6 +394,10 @@ type Stack struct {
 	BuildSource *BuildSource `json:"build_source,omitempty"`
 	// BranchDeployRules only apply on a base stack; a clone never carries its own rules.
 	BranchDeployRules []BranchDeployRule `json:"branch_deploy_rules,omitempty"`
+	// EnvLost and RulesLost are set when Env or BranchDeployRules reads empty because it was sealed under another auth
+	// secret, as after a restore without the old one; the stored value stays until a new one is saved over it.
+	EnvLost   bool `json:"-"`
+	RulesLost bool `json:"-"`
 	// DerivedFrom is the base stack's id for a branch deployment's clone; empty for a base stack.
 	DerivedFrom string `json:"derived_from,omitempty"`
 	// Branch is the source branch this clone tracks; empty unless DerivedFrom is set.

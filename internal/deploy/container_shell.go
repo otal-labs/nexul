@@ -52,6 +52,9 @@ func (s *Service) runningIn(ctx context.Context, stackID, service string) (shell
 	if s.shells == nil {
 		return shelljob.Container{}, fmt.Errorf("%w: no runner can run commands in containers", apperrs.ErrRetryable)
 	}
+	if err := stack.requireEnv(); err != nil { // its values could not be masked
+		return shelljob.Container{}, err
+	}
 	moved, err := s.movedFrom(ctx, stack)
 	if err != nil {
 		return shelljob.Container{}, err

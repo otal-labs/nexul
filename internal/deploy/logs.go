@@ -37,6 +37,9 @@ func (s *Service) ServiceLogs(ctx context.Context, stackID, service string, tail
 	if err != nil {
 		return nil, fmt.Errorf("logs of %s: %w", service, err)
 	}
+	if err := stack.requireEnv(); err != nil { // its values could not be masked
+		return nil, fmt.Errorf("logs of %s: %w", service, err)
+	}
 	container, err := s.containerOf(ctx, stack, service)
 	if err != nil {
 		return nil, err
