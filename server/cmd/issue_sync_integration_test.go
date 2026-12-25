@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -28,6 +29,38 @@ import (
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
+
+// A second ticket for one issue is synced by nothing: the issue's edits, comments and close go to the one that got the link.
+func TestIssueSync_ATryThatStoppedBeforeItsLink_IsFinishedOnTheSameTicket(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	ctx := t.Context()
+	require.NoError(t, f.store.Projects.AddRepo(ctx, pGeneral, workspace.RepoRef{Owner: "acme", Name: "tracker", FullName: "acme/tracker", ConnectorID: "github", Role: workspace.RepoRoleApp}))
+	on := true
+	_, err := f.svc.issueSyncSvc.Set(as(uOwner), pGeneral, issuesync.Change{Owner: "acme", Repo: "tracker", Enabled: &on})
+	require.NoError(t, err)
+	issue := issuesync.Issue{ID: 5001, Number: 12, Title: "Login fails", Body: "Steps", State: "open", Labels: []string{"nexul", "bug"}, Author: "alice", UpdatedAt: time.Now()}
+	_, err = f.db.ExecContext(ctx, `CREATE TRIGGER stopped BEFORE INSERT ON github_issue_links BEGIN SELECT RAISE(ABORT, 'stopped here'); END`)
+	require.NoError(t, err)
+	require.Error(t, f.svc.issueSyncSvc.HandleIssue(ctx, "acme", "tracker", "opened", issue, "alice"))
+	_, err = f.db.ExecContext(ctx, `DROP TRIGGER stopped`)
+	require.NoError(t, err)
+
+	issue.State = "closed"
+	require.NoError(t, f.svc.issueSyncSvc.HandleIssue(ctx, "acme", "tracker", "opened", issue, "alice"))
+
+	all, err := f.svc.ticketsSvc.ListByProject(ctx, pGeneral)
+	require.NoError(t, err)
+	synced := slices.DeleteFunc(all, func(tk *tickets.Ticket) bool { return tk.Reporter.Kind != tickets.ReporterKindGitHub })
+	require.Len(t, synced, 1)
+	link, err := f.store.IssueSync.GetLink(ctx, "acme", "tracker", 12)
+	require.NoError(t, err)
+	assert.Equal(t, synced[0].ID, link.TicketID)
+	assert.Equal(t, []string{"bug"}, synced[0].Labels)
+	column, err := f.store.Statuses.Get(ctx, string(synced[0].Status))
+	require.NoError(t, err)
+	assert.Equal(t, workspace.StatusKindDone, column.Kind, "it was closed on GitHub meanwhile")
+}
 
 // TestIssueSync_FromWebhookToTicket: a labelled GitHub issue reaches its ticket through the webhook, the outbox and the
 // consumer, once however often it is delivered; an edit, a close and a comment follow it, the App's own bot changes

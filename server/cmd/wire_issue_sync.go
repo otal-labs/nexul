@@ -78,8 +78,8 @@ type issueDesk struct {
 	types    *storage.TicketTypesRepo
 }
 
-func (d issueDesk) File(ctx context.Context, projectID string, f issuesync.TicketFields, developer, reporter string) (string, error) {
-	t, err := d.fileInBacklog(ctx, "", projectID, f.Title, f.Body, developer, tickets.Reporter{Kind: tickets.ReporterKindGitHub, Login: reporter}, true)
+func (d issueDesk) File(ctx context.Context, ticketID, projectID string, f issuesync.TicketFields, developer, reporter string) (string, error) {
+	t, err := d.fileInBacklog(ctx, ticketID, projectID, f.Title, f.Body, developer, tickets.Reporter{Kind: tickets.ReporterKindGitHub, Login: reporter}, true)
 	if err != nil {
 		return "", err
 	}

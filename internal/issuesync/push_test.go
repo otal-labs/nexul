@@ -654,7 +654,7 @@ var detachUnchecked = map[string]string{
 	"enabled":        "is the check",
 	"TicketChanged":  "only queues a push, which pushTicket checks; a linked ticket's project is compared to the sync's",
 	"MessageChanged": "only queues a push, which pushComment checks",
-	"fileOrClaim":    "only asks whether the ticket has a link already",
+	"unlinked":       "only asks whether the ticket has a link already",
 	"Syncs":          "lists the project's own sync rows to its readers",
 }
 
