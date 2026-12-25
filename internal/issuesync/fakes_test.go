@@ -413,7 +413,7 @@ func (d *fakeDesk) edit(id string, change func(*fakeTicket)) {
 	change(d.tickets[id])
 }
 
-func (d *fakeDesk) File(ctx context.Context, projectID string, f TicketFields, developer, reporter string) (string, error) {
+func (d *fakeDesk) File(ctx context.Context, _, projectID string, f TicketFields, developer, reporter string) (string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.fail != nil {

@@ -25,8 +25,8 @@ const (
 
 // Desk is the tickets side of the sync (ADR 0017).
 type Desk interface {
-	// File creates the ticket in the project's first backlog column, else its first, reported by the GitHub login.
-	File(ctx context.Context, projectID string, f TicketFields, developer, reporter string) (string, error)
+	// File creates the ticket under ticketID in the project's first backlog column, else its first, reported by the GitHub login.
+	File(ctx context.Context, ticketID, projectID string, f TicketFields, developer, reporter string) (string, error)
 	// Apply sets the ticket's title, body and labels to f's, and its developer when developer is set.
 	Apply(ctx context.Context, ticketID string, f TicketFields, developer string) error
 }
@@ -303,30 +303,49 @@ func (s *Service) apply(ctx context.Context, sy Sync, i Issue, action string) er
 	return s.follow(ctx, sy, link, i, action, covered)
 }
 
-// fileOrClaim links an issue Nexul made to the ticket its marker names, when its own link was lost before it was
-// stored; any other issue files a new ticket.
+// fileOrClaim links an issue Nexul made to the ticket its marker names, when its own link was lost before it was stored,
+// and an issue already filed to the ticket a try that stopped before the link left; any other issue files a new ticket.
 func (s *Service) fileOrClaim(ctx context.Context, sy Sync, i Issue) error {
-	ticketID := markedTicket(i.Body)
-	if ticketID == "" {
-		return s.file(ctx, sy, i)
-	}
-	out, err := s.d.Source.Ticket(ctx, ticketID)
-	if errors.Is(err, apperrs.ErrNotFound) || (err == nil && out.ProjectID != sy.ProjectID) {
-		return s.file(ctx, sy, i)
-	}
+	link := Link{Owner: sy.Owner, Repo: sy.Repo, IssueNumber: i.Number, IssueID: i.ID, TicketID: markedTicket(i.Body), LinkedAt: s.d.Now().UTC()}
+	_, free, err := s.unlinked(ctx, sy, link.TicketID)
 	if err != nil {
 		return err
 	}
-	_, err = s.d.Repo.GetLinkByTicket(ctx, ticketID)
-	if err == nil {
-		return s.file(ctx, sy, i)
+	if free {
+		link.InboundHash, link.IssueUpdatedAt = Hash(FieldsFromIssue(i, sy.trigger())), i.UpdatedAt
+		return s.inStep(ctx, sy, link)
 	}
-	if !errors.Is(err, apperrs.ErrNotFound) {
+	link.TicketID = ids.From(fmt.Sprintf("github-issue-ticket\x00%s\x00%d", sy.ProjectID, i.ID))
+	taken, free, err := s.unlinked(ctx, sy, link.TicketID)
+	if err != nil {
 		return err
 	}
-	link := Link{Owner: sy.Owner, Repo: sy.Repo, IssueNumber: i.Number, IssueID: i.ID, TicketID: ticketID, IssueUpdatedAt: i.UpdatedAt, LinkedAt: s.d.Now().UTC()}
-	link.InboundHash = Hash(FieldsFromIssue(i, sy.trigger()))
-	return s.inStep(ctx, sy, link)
+	if free {
+		return s.follow(ctx, sy, link, i, "", true)
+	}
+	if taken {
+		link.TicketID = ids.New()
+	}
+	return s.file(ctx, sy, i, link)
+}
+
+// unlinked is whether a ticket has the id, and whether it is free for an issue of sy: in its project, with no issue yet.
+func (s *Service) unlinked(ctx context.Context, sy Sync, ticketID string) (exists, free bool, err error) {
+	if ticketID == "" {
+		return false, false, nil
+	}
+	out, err := s.d.Source.Ticket(ctx, ticketID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return false, false, nil
+	}
+	if err != nil || out.ProjectID != sy.ProjectID {
+		return true, false, err
+	}
+	_, err = s.d.Repo.GetLinkByTicket(ctx, ticketID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return true, true, nil
+	}
+	return true, false, err
 }
 
 // keepTrigger is f with the trigger label added back when the ticket carries it, as a ticket that made its issue does,
@@ -398,20 +417,17 @@ func (s *Service) follow(ctx context.Context, sy Sync, link Link, i Issue, actio
 	return s.inStep(ctx, sy, link)
 }
 
-func (s *Service) file(ctx context.Context, sy Sync, i Issue) error {
+// file makes i's ticket under link's id, so a try after one that stopped halfway finds it instead of filing a second.
+func (s *Service) file(ctx context.Context, sy Sync, i Issue, link Link) error {
 	f := FieldsFromIssue(i, sy.trigger())
 	dev, err := s.developer(ctx, sy.ProjectID, f.Assignees)
 	if err != nil {
 		return err
 	}
-	ticketID, err := s.d.Desk.File(ctx, sy.ProjectID, f, dev, i.Author)
-	if err != nil {
+	if link.TicketID, err = s.d.Desk.File(ctx, link.TicketID, sy.ProjectID, f, dev, i.Author); err != nil {
 		return err
 	}
-	link := Link{
-		Owner: sy.Owner, Repo: sy.Repo, IssueNumber: i.Number, IssueID: i.ID, TicketID: ticketID,
-		InboundHash: Hash(f), IssueUpdatedAt: i.UpdatedAt, LinkedAt: s.d.Now().UTC(),
-	}
+	link.InboundHash, link.IssueUpdatedAt = Hash(f), i.UpdatedAt
 	if err := s.d.Repo.PutLink(ctx, link); err != nil {
 		return err
 	}
