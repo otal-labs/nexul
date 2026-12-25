@@ -54,6 +54,12 @@ func (r *AutomationVersionsRepo) ReplacePending(ctx context.Context, v *automati
 	})
 }
 
+func (r *AutomationVersionsRepo) WithdrawPending(ctx context.Context, versionID string) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		return r.q.WithTx(tx).DeletePendingAutomationVersionByID(ctx, sqlcgen.DeletePendingAutomationVersionByIDParams{ID: versionID, Status: string(automations.VersionPending)})
+	})
+}
+
 func (r *AutomationVersionsRepo) FillSource(ctx context.Context, versionID, source string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		return r.q.WithTx(tx).FillAutomationVersionSource(ctx, sqlcgen.FillAutomationVersionSourceParams{Source: source, ID: versionID})

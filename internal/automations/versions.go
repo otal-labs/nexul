@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,6 +48,8 @@ type VersionsRepo interface {
 	InsertActive(ctx context.Context, v *Version) error
 	// ReplacePending stores v as the one pending version, discarding whatever pending version preceded it.
 	ReplacePending(ctx context.Context, v *Version, events ...eventbus.OutboxEvent) error
+	// WithdrawPending deletes a version that is still pending, and nothing once it was activated or replaced.
+	WithdrawPending(ctx context.Context, versionID string) error
 	// FillSource sets a version's source when it kept none, so shipped code that is unchanged still reads as its file.
 	FillSource(ctx context.Context, versionID, source string) error
 	// Activate repoints automationID's active version to versionID, moving the prior active version to inactive.
@@ -166,6 +169,7 @@ func (s *VersionsService) Diff(ctx context.Context, actorID, automationID string
 }
 
 // SeedVersion lands shipped code at startup: the first version activates, later ones land pending so an upgrade never silently changes a default's behaviour; ungated.
+// Code an owner already replaced with their own is not offered again until it changes.
 func (s *VersionsService) SeedVersion(ctx context.Context, automationID, code, source, message string) (*Version, error) {
 	v := &Version{
 		ID:           ids.New(),
@@ -197,16 +201,56 @@ func (s *VersionsService) SeedVersion(ctx context.Context, automationID, code, s
 		}
 		return nil, nil
 	}
-	// A restart would otherwise replace the same upgrade and hand it a new number each time.
-	pending, err := s.repo.Pending(ctx, automationID)
-	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
-		return nil, fmt.Errorf("get pending version for automation %s: %w", automationID, err)
+	return s.offerSeed(ctx, v)
+}
+
+// offerSeed lands shipped code v as pending beside the version that runs, nil when it offers nothing new.
+func (s *VersionsService) offerSeed(ctx context.Context, v *Version) (*Version, error) {
+	replaced, err := s.replacedSeed(ctx, v.AutomationID)
+	if err != nil {
+		return nil, err
 	}
-	if err == nil && pending.Code == code && pending.Source == source && pending.Message == message {
+	// A restart would otherwise replace the same upgrade and hand it a new number each time.
+	pending, err := s.repo.Pending(ctx, v.AutomationID)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return nil, fmt.Errorf("get pending version for automation %s: %w", v.AutomationID, err)
+	}
+	if replaced != nil && replaced.Code == v.Code {
+		return nil, s.withdrawSeed(ctx, pending)
+	}
+	if err == nil && pending.Code == v.Code && pending.Source == v.Source && pending.Message == v.Message {
 		return nil, nil
 	}
 	if err := s.repo.ReplacePending(ctx, v); err != nil {
-		return nil, fmt.Errorf("land upgrade version for automation %s: %w", automationID, err)
+		return nil, fmt.Errorf("land upgrade version for automation %s: %w", v.AutomationID, err)
 	}
 	return v, nil
+}
+
+// replacedSeed is the newest shipped version that once ran and no longer does, nil for none.
+func (s *VersionsService) replacedSeed(ctx context.Context, automationID string) (*Version, error) {
+	versions, err := s.repo.ListSummaries(ctx, automationID)
+	if err != nil {
+		return nil, fmt.Errorf("list versions for automation %s: %w", automationID, err)
+	}
+	i := slices.IndexFunc(versions, func(v Version) bool { return v.PusherID == seedPusherID && v.Status == VersionInactive })
+	if i < 0 {
+		return nil, nil
+	}
+	v, err := s.repo.Get(ctx, automationID, versions[i].ID)
+	if err != nil {
+		return nil, fmt.Errorf("get version %s for automation %s: %w", versions[i].ID, automationID, err)
+	}
+	return v, nil
+}
+
+// withdrawSeed takes back a pending version that offers what was replaced already; a person's own push stays.
+func (s *VersionsService) withdrawSeed(ctx context.Context, pending *Version) error {
+	if pending == nil || pending.PusherID != seedPusherID {
+		return nil
+	}
+	if err := s.repo.WithdrawPending(ctx, pending.ID); err != nil {
+		return fmt.Errorf("withdraw version %s: %w", pending.ID, err)
+	}
+	return nil
 }
