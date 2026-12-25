@@ -65,6 +65,13 @@ test("names the running play and its starter, and clears when a frame ends the r
   expect(screen.queryByRole("button")).toBeNull();
 });
 
+test("names a starter who has left the workspace in words", async () => {
+  runs = [run({ starter_id: "u-gone" })];
+  await renderLine();
+
+  expect(await screen.findByText(/Run started by a former member/)).toBeTruthy();
+});
+
 test("says a run stopped on a question is waiting for an answer", async () => {
   runs = [run({ state: "waiting" })];
   await renderLine();

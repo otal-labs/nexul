@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({ me: "u-lena" }));
 vi.mock("@/hooks/AuthHooks", () => ({ useFetchMe: () => ({ data: { user: { id: mocks.me } } }) }));
 vi.mock("@/hooks/PeopleHooks", () => ({
   usePersonLookup: () => (id: string) => ({ login: { "u-lena": "lena", "u-sam": "sam" }[id] ?? id, display_name: "" }),
+  useMemberNamer: () => (id: string) => ({ "u-lena": "lena", "u-sam": "sam" })[id] ?? id,
 }));
 
 const trail = (starter: string) => ({ starter_id: starter, workspace_id: "ws-1" }) as Trail;

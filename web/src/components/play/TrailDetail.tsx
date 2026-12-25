@@ -1,5 +1,4 @@
 import { formatElapsed } from "@nexul/client-core/agentSteps";
-import { personLabel } from "@nexul/client-core/person";
 import { answeredWait, isTrailActive, type TrailState } from "@nexul/client-core/trail";
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -10,7 +9,7 @@ import { TrailStateIcon } from "@/components/play/TrailStateIcon";
 import { useFetchTrail, useLiveTrailQuestion, useLiveTrailState } from "@/hooks/TrailHooks";
 import { QuestionDockContext } from "@/hooks/useQuestionDock";
 import { useElapsedSeconds } from "@/hooks/useElapsedSeconds";
-import { usePersonLookup } from "@/hooks/PeopleHooks";
+import { useMemberNamer } from "@/hooks/PeopleHooks";
 import type { Trail, TrailQuestion } from "@/models/Trail";
 import { formatClockTime, formatShortDate } from "@/utils/TimeUtility";
 
@@ -36,7 +35,7 @@ const stateWords = (state: TrailState, seconds: number, question: TrailQuestion 
 export const TrailHeadline = ({ trail }: TrailHeadlineProps) => {
   const state = useLiveTrailState(trail);
   const question = useLiveTrailQuestion(trail);
-  const lookup = usePersonLookup(trail.workspace_id);
+  const memberName = useMemberNamer(trail.workspace_id);
   const started = Date.parse(trail.started_at);
   const elapsed = useElapsedSeconds(started, isTrailActive(state));
   const seconds = trail.ended_at ? Math.max(0, Math.round((Date.parse(trail.ended_at) - started) / 1_000)) : elapsed;
@@ -51,7 +50,7 @@ export const TrailHeadline = ({ trail }: TrailHeadlineProps) => {
       {trail.via === "automation" && <span>Started by an automation</span>}
       {trail.via !== "automation" && (
         <span>
-          Started by {personLabel(lookup(trail.starter_id))} {VIA_WORDS[trail.via]}
+          Started by {memberName(trail.starter_id)} {VIA_WORDS[trail.via]}
         </span>
       )}
       <time dateTime={trail.started_at} className="font-mono tabular-nums">

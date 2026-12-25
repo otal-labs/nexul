@@ -3,13 +3,12 @@ import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
-import { personLabel } from "@nexul/client-core/person";
 import { isTrailActive, runDoing } from "@nexul/client-core/trail";
 
 import { RunStateDot } from "@/components/plays/RunStateDot";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Text } from "@/components/ui/text";
-import { usePersonLookup } from "@/hooks/PeopleHooks";
+import { useMemberNamer } from "@/hooks/PeopleHooks";
 import { useFetchTargetRuns } from "@/hooks/TrailHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { cn } from "@/lib/utils";
@@ -27,12 +26,12 @@ interface ActiveRunLineProps {
 export const ActiveRunLine = ({ targetType, targetId, tab, className }: ActiveRunLineProps) => {
   const router = useRouter();
   const [muted] = useCSSVariable(["--color-muted-foreground"]);
-  const person = usePersonLookup(useCurrentWorkspaceId());
+  const memberName = useMemberNamer(useCurrentWorkspaceId());
   const { data: runs } = useFetchTargetRuns(targetType, targetId);
   const run = runs?.find((r) => isTrailActive(r.state));
   if (!run) return null;
   const doing = runDoing(run.state, run.question, targetType);
-  const starter = personLabel(person(run.starter_id));
+  const starter = memberName(run.starter_id);
   return (
     <Pressable
       role="button"

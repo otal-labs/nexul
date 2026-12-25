@@ -1,6 +1,5 @@
 import { useState } from "react";
 
-import { personLabel } from "@nexul/client-core/person";
 import { trailSummary } from "@nexul/client-core/trail";
 
 import { microheaderClass } from "@/components/Microheader";
@@ -10,7 +9,7 @@ import { formatUpdatedAgo } from "@/components/doc/docTime";
 import { SetupRefusalLink } from "@/components/pairing/SetupRefusalLink";
 import { TrailStateIcon } from "@/components/play/TrailStateIcon";
 import { useFetchTrails, useLiveTrailActivity, useLiveTrailQuestion, useLiveTrailState } from "@/hooks/TrailHooks";
-import { usePersonLookup } from "@/hooks/PeopleHooks";
+import { useMemberNamer } from "@/hooks/PeopleHooks";
 import type { PlayType } from "@/models/Play";
 import { SETUP_REQUIRED_REASON } from "@/models/Pairing";
 import type { Trail } from "@/models/Trail";
@@ -29,7 +28,7 @@ const TrailRow = ({ workspaceId, trail, onOpen, layout = "inline" }: TrailRowPro
   const state = useLiveTrailState(trail);
   const activity = useLiveTrailActivity(trail);
   const question = useLiveTrailQuestion(trail);
-  const lookup = usePersonLookup(workspaceId);
+  const memberName = useMemberNamer(workspaceId);
   const lastStep = trail.activity[trail.activity.length - 1];
   const stacked = layout === "stacked";
   const summary = trailSummary(state, trail.last_error, activity ?? lastStep, question);
@@ -51,7 +50,7 @@ const TrailRow = ({ workspaceId, trail, onOpen, layout = "inline" }: TrailRowPro
             <span className="text-muted-foreground"> · {summary}</span>
           </span>
           <span className={cn("font-mono text-xs text-muted-foreground", stacked ? "truncate" : "shrink-0")}>
-            {personLabel(lookup(trail.starter_id))} · {formatUpdatedAgo(trail.started_at)}
+            {memberName(trail.starter_id)} · {formatUpdatedAgo(trail.started_at)}
           </span>
         </span>
       </button>
