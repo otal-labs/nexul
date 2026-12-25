@@ -75,6 +75,20 @@ export interface Import {
 export const importOpen = (imp: Import): boolean =>
   imp.state === ImportState.Scanning || imp.state === ImportState.Ready || imp.state === ImportState.Importing;
 
+const stateOrder: Record<ImportState, number> = { scanning: 0, ready: 1, importing: 2, completed: 3, failed: 3, cancelled: 3 };
+
+// An import only moves forward, through its states and then its counts; updated_at can't order two copies, since a frame
+// carries it to the nanosecond and a response to the second.
+const isBehind = (imp: Import, cached: Import): boolean =>
+  stateOrder[imp.state] < stateOrder[cached.state] || (imp.state === cached.state && imp.done + imp.failed < cached.done + cached.failed);
+
+// Puts an import into its workspace's list in place, or first when the list lacks it. A progress frame can land before
+// the response to the confirm it followed, so a copy behind the cached one is dropped.
+export const upsertImport = (list: Import[], imp: Import): Import[] => {
+  if (!list.some((i) => i.id === imp.id)) return [imp, ...list];
+  return list.map((i) => (i.id === imp.id && !isBehind(imp, i) ? imp : i));
+};
+
 // A text field a source asks for: what in it to read, or its credential.
 export interface ImportField {
   label: string;

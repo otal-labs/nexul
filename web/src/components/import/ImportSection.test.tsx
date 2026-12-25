@@ -249,6 +249,20 @@ describe("ImportSection", () => {
     expect(await screen.findByRole("progressbar", { name: "Import progress" })).toBeInTheDocument();
   });
 
+  it("keeps the counts of a progress frame that lands before the confirm's response", async () => {
+    const user = userEvent.setup();
+    let answer: (response: { data: Import }) => void = () => {};
+    mocks.post.mockReturnValue(new Promise<{ data: Import }>((resolve) => (answer = resolve)));
+    const client = renderSection([anImport()]);
+    await user.click(await screen.findByRole("button", { name: "Import 250 tickets" }));
+
+    await followFrame(importFollower, "import.progress", { user_id: "u-1", import: anImport({ state: "importing", done: 120 }) }, client);
+    answer({ data: anImport({ state: "importing" }) });
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+
+    expect(await screen.findByRole("progressbar", { name: "Import progress" })).toHaveAttribute("aria-valuenow", "120");
+  });
+
   it("counts what the source keeps archived and leaves out comments it could not count", async () => {
     renderSection([anImport({ source: "trello", report: { ...report, comments: 0, archived: 4 } })]);
     expect(await screen.findByText("250 tickets · 4 archived, not imported")).toBeInTheDocument();

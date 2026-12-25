@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { toast } from "sonner";
 
 import { requires } from "@nexul/client-core/requires";
-import type { Import } from "@nexul/client-core/imports";
+import { upsertImport, type Import } from "@nexul/client-core/imports";
 
 import { api, errorMessage } from "@/api/client";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -29,13 +29,8 @@ export const useImport = (id: string): Import | undefined => {
   return useFetchImports(workspaceId).data?.find((imp) => imp.id === id);
 };
 
-// Puts an import into its workspace's list in place, or first when the list lacks it.
 const putImport = (client: QueryClient, imp: Import) =>
-  client.setQueryData<Import[]>([getImportsKey, imp.workspace_id], (list) => {
-    if (!list) return list;
-    if (!list.some((i) => i.id === imp.id)) return [imp, ...list];
-    return list.map((i) => (i.id === imp.id ? imp : i));
-  });
+  client.setQueryData<Import[]>([getImportsKey, imp.workspace_id], (list) => list && upsertImport(list, imp));
 
 export interface StartImportInput {
   source: string;
