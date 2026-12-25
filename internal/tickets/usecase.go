@@ -1482,7 +1482,7 @@ func (s *Service) Search(ctx context.Context, query string, limit int) ([]Search
 	return out, nil
 }
 
-// LinkPR is a no-op on a duplicate link; the ticket must already exist.
+// LinkPR is a no-op on a link that is there already; the ticket must exist, and one merged into another links the ticket kept.
 func (s *Service) LinkPR(ctx context.Context, id string, ref PRRef) error {
 	if strings.TrimSpace(id) == "" {
 		return fmt.Errorf("%w: ticket id is required", apperrs.ErrInvalid)
@@ -1490,7 +1490,7 @@ func (s *Service) LinkPR(ctx context.Context, id string, ref PRRef) error {
 	if ref.Owner == "" || ref.Repo == "" || ref.Number < 1 {
 		return fmt.Errorf("%w: pr ref is incomplete", apperrs.ErrInvalid)
 	}
-	t, err := s.load(ctx, id, permissions.TicketsWrite)
+	t, err := s.loadKept(ctx, id, permissions.TicketsWrite)
 	if err != nil {
 		return fmt.Errorf("link pr to ticket %s: %w", id, err)
 	}
@@ -1501,7 +1501,7 @@ func (s *Service) LinkPR(ctx context.Context, id string, ref PRRef) error {
 		return fmt.Errorf("link pr to ticket %s: %w", id, err)
 	}
 	state := s.currentPRState(ctx, ref)
-	if err := s.repo.LinkPR(ctx, id, ref, state); err != nil {
+	if err := s.repo.LinkPR(ctx, t.ID, ref, state); err != nil {
 		return fmt.Errorf("link pr to ticket %s: %w", id, err)
 	}
 	if err := s.announceEvidence(ctx, t); err != nil {
@@ -1510,7 +1510,7 @@ func (s *Service) LinkPR(ctx context.Context, id string, ref PRRef) error {
 	if state == PRStateOpen {
 		return nil
 	}
-	return s.evaluateCompletion(ctx, id)
+	return s.evaluateCompletion(ctx, t.ID)
 }
 
 // currentPRState falls back to open, since the merge webhook still finishes a ticket whose link exists by then.
@@ -1528,7 +1528,7 @@ func (s *Service) currentPRState(ctx context.Context, ref PRRef) PRState {
 
 // LinkBranch allows a branch to link to multiple tickets; a duplicate link is a no-op.
 func (s *Service) LinkBranch(ctx context.Context, id, owner, repo, branch string) error {
-	return s.changeBranch(ctx, id, "link branch to", BranchLink{Owner: owner, Repo: repo, Branch: branch}, s.repo.LinkBranch)
+	return s.changeBranch(ctx, id, "link branch to", BranchLink{Owner: owner, Repo: repo, Branch: branch}, s.loadKept, s.repo.LinkBranch)
 }
 
 // UnlinkPR removes a PR's link to the ticket; a link that is not there is a no-op. A later PR event that still
@@ -1584,21 +1584,22 @@ func (s *Service) unfinishWithoutMergedPR(ctx context.Context, t *Ticket) error 
 
 // UnlinkBranch removes a branch's link to the ticket; a link that is not there is a no-op.
 func (s *Service) UnlinkBranch(ctx context.Context, id, owner, repo, branch string) error {
-	return s.changeBranch(ctx, id, "unlink branch from", BranchLink{Owner: owner, Repo: repo, Branch: branch}, s.repo.UnlinkBranch)
+	return s.changeBranch(ctx, id, "unlink branch from", BranchLink{Owner: owner, Repo: repo, Branch: branch}, s.load, s.repo.UnlinkBranch)
 }
 
-func (s *Service) changeBranch(ctx context.Context, id, doing string, l BranchLink, write func(context.Context, string, BranchLink) error) error {
+func (s *Service) changeBranch(ctx context.Context, id, doing string, l BranchLink,
+	load func(context.Context, string, permissions.Action) (*Ticket, error), write func(context.Context, string, BranchLink) error) error {
 	if strings.TrimSpace(id) == "" {
 		return fmt.Errorf("%w: ticket id is required", apperrs.ErrInvalid)
 	}
 	if strings.TrimSpace(l.Owner) == "" || strings.TrimSpace(l.Repo) == "" || strings.TrimSpace(l.Branch) == "" {
 		return fmt.Errorf("%w: branch link is incomplete", apperrs.ErrInvalid)
 	}
-	t, err := s.load(ctx, id, permissions.TicketsWrite)
+	t, err := load(ctx, id, permissions.TicketsWrite)
 	if err != nil {
 		return fmt.Errorf("%s ticket %s: %w", doing, id, err)
 	}
-	if err := write(ctx, id, l); err != nil {
+	if err := write(ctx, t.ID, l); err != nil {
 		return fmt.Errorf("%s ticket %s: %w", doing, id, err)
 	}
 	if err := s.announceEvidence(ctx, t); err != nil {

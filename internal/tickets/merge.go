@@ -158,6 +158,25 @@ func (s *Service) mergedInto(ctx context.Context, id string) (string, error) {
 	return m.IntoID, nil
 }
 
+// maxMergeHops bounds following merges; a merged ticket can't merge again, so a chain grows only by its survivor being merged.
+const maxMergeHops = 16
+
+// loadKept is load for what belongs to the ticket kept once id was merged into it, through every later merge (ADR 0265).
+func (s *Service) loadKept(ctx context.Context, id string, action permissions.Action) (*Ticket, error) {
+	t, err := s.load(ctx, id, action)
+	for range maxMergeHops {
+		if err != nil || s.merges == nil {
+			return t, err
+		}
+		into, merged := s.mergedInto(ctx, t.ID)
+		if merged != nil || into == "" {
+			return t, merged
+		}
+		t, err = s.load(ctx, into, action)
+	}
+	return t, err
+}
+
 // refuseMerged keeps a merged duplicate closed: a move, a test result or a claim on it would read as open work while its
 // thread and links sit on the survivor (ADR 0265). Its links and project are refused inside their own writes.
 func (s *Service) refuseMerged(ctx context.Context, t *Ticket) error {
