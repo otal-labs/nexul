@@ -178,7 +178,18 @@ func (s *Service) RevokePAT(ctx context.Context, userID, id string) error {
 	if err != nil {
 		return err
 	}
-	return s.cfg.PATs.Revoke(ctx, id, userID, tokenEvent(TopicTokenRevoked, *pat))
+	return s.revoke(ctx, *pat)
+}
+
+// revoke ends a token and the calls it has waiting on an approval, which would otherwise still run once approved. They
+// are denied first, so a revoke that fails half way can be tried again.
+func (s *Service) revoke(ctx context.Context, pat PersonalAccessToken) error {
+	if s.cfg.Approvals != nil {
+		if _, err := s.denyWaiting(ctx, pat.ID, pat.UserID, "its token was revoked"); err != nil {
+			return err
+		}
+	}
+	return s.cfg.PATs.Revoke(ctx, pat.ID, pat.UserID, tokenEvent(TopicTokenRevoked, pat))
 }
 
 // ownPAT is one of userID's own tokens, for the event that names it.
@@ -202,7 +213,7 @@ func (s *Service) RevokeRunPATs(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	for i, p := range tokens {
-		if err := s.cfg.PATs.Revoke(ctx, p.ID, p.UserID, tokenEvent(TopicTokenRevoked, p)); err != nil {
+		if err := s.revoke(ctx, p); err != nil {
 			return i, fmt.Errorf("revoke run token %s: %w", p.ID, err)
 		}
 	}
@@ -223,7 +234,7 @@ func (s *Service) RevokeComputerPAT(ctx context.Context, userID, computerID stri
 	if err != nil {
 		return fmt.Errorf("get token for computer %s: %w", computerID, err)
 	}
-	if err := s.cfg.PATs.Revoke(ctx, pat.ID, userID, tokenEvent(TopicTokenRevoked, *pat)); err != nil {
+	if err := s.revoke(ctx, *pat); err != nil {
 		return fmt.Errorf("revoke token for computer %s: %w", computerID, err)
 	}
 	return nil

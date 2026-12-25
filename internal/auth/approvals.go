@@ -274,7 +274,12 @@ func (s *Service) DenyWaitingApprovals(own identity.OwnDevice, tokenID, reason s
 	if s.cfg.Approvals == nil {
 		return 0, nil
 	}
-	n, err := s.cfg.Approvals.DenyWaiting(ctx, tokenID, user.ID, reason, s.cfg.Now(), func(a Approval) eventbus.OutboxEvent {
+	return s.denyWaiting(ctx, tokenID, user.ID, reason)
+}
+
+// denyWaiting denies tokenID's calls still waiting and wakes the ones held, so each answers its caller now.
+func (s *Service) denyWaiting(ctx context.Context, tokenID, userID, reason string) (int, error) {
+	n, err := s.cfg.Approvals.DenyWaiting(ctx, tokenID, userID, reason, s.cfg.Now(), func(a Approval) eventbus.OutboxEvent {
 		return approvalEvent(TopicApprovalDecided, a)
 	})
 	if err != nil {

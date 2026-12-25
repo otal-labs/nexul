@@ -19,6 +19,7 @@ WHERE id = (
     SELECT u.id FROM tool_approvals u
     WHERE u.token_id = sqlc.arg(token_id) AND u.tool = sqlc.arg(tool) AND u.arguments_hash = sqlc.arg(arguments_hash)
         AND u.status = 'approved' AND u.expires_at > sqlc.arg(now)
+        AND EXISTS (SELECT 1 FROM personal_access_tokens p WHERE p.id = u.token_id AND p.revoked_at IS NULL)
     ORDER BY u.decided_at LIMIT 1
 ) AND status = 'approved';
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -228,6 +229,47 @@ func TestApprovalGate_AHeldCallRunsTheMomentItIsApproved(t *testing.T) {
 	got := <-done
 	assert.False(t, got.failed, got.text)
 	assert.Equal(t, 1, c.projects(t, "Acme"))
+}
+
+// TestApprovalGate_RevokingTheTokenEndsItsWaitingCalls: revoking cuts access at once, for the call already held on an
+// approval too: it is told so, its card is gone, and a yes given to it before is worth nothing.
+func TestApprovalGate_RevokingTheTokenEndsItsWaitingCalls(t *testing.T) {
+	t.Parallel()
+	c := newGatedCast(t)
+	c.svc.authSvc.SetApprovalHold(30 * time.Second)
+	tokens, err := c.svc.authSvc.ListPATs(t.Context(), "u-alice")
+	require.NoError(t, err)
+	gated := tokens[slices.IndexFunc(tokens, func(p auth.PersonalAccessToken) bool { return p.Name == "Laptop agent" })].ID
+
+	type answer struct {
+		text   string
+		failed bool
+	}
+	held := make(chan answer, 1)
+	go func() {
+		text, failed := c.call(t, c.h, c.gated, "project_create", acme)
+		held <- answer{text, failed}
+	}()
+	var id string
+	require.Eventually(t, func() bool {
+		return c.db.QueryRowContext(t.Context(), `SELECT id FROM tool_approvals WHERE status = 'pending'`).Scan(&id) == nil
+	}, 30*time.Second, 5*time.Millisecond)
+
+	rec := callAPI(t, c.h, http.MethodDelete, "/api/auth/tokens/"+gated, c.session, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusConflict, callAPI(t, c.h, http.MethodPost, "/api/auth/approvals/"+id+"/approve", c.session, "").Code)
+	got := <-held
+	assert.True(t, got.failed, got.text)
+	assert.Contains(t, got.text, "its token was revoked")
+	assert.Zero(t, c.projects(t, "Acme"))
+
+	_, err = c.db.ExecContext(t.Context(), `UPDATE tool_approvals SET status = 'approved', expires_at = ?, used_at = NULL WHERE id = ?`, time.Now().Add(time.Hour).Unix(), id)
+	require.NoError(t, err)
+	var tool, hash string
+	require.NoError(t, c.db.QueryRowContext(t.Context(), `SELECT tool, arguments_hash FROM tool_approvals WHERE id = ?`, id).Scan(&tool, &hash))
+	used, err := c.store.ToolApprovals.Use(t.Context(), gated, tool, hash, time.Now())
+	require.NoError(t, err)
+	assert.False(t, used, "an approval given in the moment before the revoke")
 }
 
 // TestApprovalGate_OnlyItsOwnerSignedInToADeviceDecides tries every other credential on a waiting approval, and checks
