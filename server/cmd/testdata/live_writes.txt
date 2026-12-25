@@ -298,7 +298,7 @@ POST /api/memories/{id}/versions/{version}/restore live memory.updated
 POST /api/mentions/resolve silent a read sent as POST: its input is too long for a query
 DELETE /api/notification-destinations/{id} live notification.destination_changed
 PATCH /api/notification-destinations/{id} live notification.destination_changed
-POST /api/notification-destinations/{id}/test gap a destination's last delivery stays old
+POST /api/notification-destinations/{id}/test live notification.destination_changed
 POST /api/notifications/read-all live notification.read_changed
 PUT /api/notifications/shipped-digest live notification.shipped_digest_changed
 POST /api/notifications/{id}/read live notification.read_changed

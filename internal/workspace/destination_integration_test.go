@@ -386,6 +386,9 @@ func TestTestDestination_AReceiverThatRefusesIsTheAnswerAndCountsForNothing(t *t
 	assert.True(t, got.Enabled)
 	assert.Zero(t, got.Failures)
 	assert.Len(t, r.log(t, id), workspace.DisableAfter+1)
+	var told int
+	require.NoError(t, r.db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM outbox WHERE topic = ?`, workspace.TopicDestinationChanged).Scan(&told))
+	assert.Equal(t, 1+workspace.DisableAfter+1, told, "adding it, then each test, tells every open page")
 	r.people.refused[home+":destinations:write"] = apperrs.ErrForbidden
 	_, err = r.svc.TestDestination(as("bob"), id)
 	require.ErrorIs(t, err, apperrs.ErrForbidden)

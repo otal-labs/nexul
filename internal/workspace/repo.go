@@ -223,8 +223,8 @@ type DestinationStore interface {
 
 // DeliveryQueue holds one row per destination and event: what the relay sends, and the receipt of what went.
 type DeliveryQueue interface {
-	// Enqueue inserts the rows; a (destination, event key) already queued or sent keeps its row.
-	Enqueue(ctx context.Context, ds []*Delivery) error
+	// Enqueue inserts the rows, with evts in one transaction; a (destination, event key) already queued or sent keeps its row.
+	Enqueue(ctx context.Context, ds []*Delivery, evts ...eventbus.OutboxEvent) error
 	// DueDeliveries is each enabled destination's oldest pending send that is due by now, at most limit of them.
 	DueDeliveries(ctx context.Context, now time.Time, limit int) ([]*Delivery, error)
 	// NextAttempt is when the earliest send DueDeliveries would read comes due, false when none waits.
