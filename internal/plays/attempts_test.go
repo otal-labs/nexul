@@ -187,6 +187,10 @@ func TestKeepAttempt_ArchivesTheRestAndClosesTheirPullRequests(t *testing.T) {
 	_, err = a.Runner.KeepAttempt(person(t.Context(), tester), asked.ID, first.TrailID)
 	require.ErrorIs(t, err, apperrs.ErrForbidden, "only whoever pressed")
 	assert.Empty(t, a.host.Shut())
+	a.Unread(errors.New("disk I/O error"))
+	_, err = a.Runner.KeepAttempt(person(t.Context(), dev), asked.ID, second.TrailID)
+	require.ErrorContains(t, err, "disk I/O error", "not that the attempts are gone")
+	a.Unread(nil)
 
 	a.endRuns(t, "t-1")
 	kept, err := a.Runner.KeepAttempt(person(t.Context(), dev), asked.ID, second.TrailID)

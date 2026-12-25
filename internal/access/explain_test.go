@@ -481,3 +481,16 @@ func TestGrantList_UserIDExplains(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	assert.Contains(t, err.Error(), "Not allowed: role Developer doesn't grant it")
 }
+
+// A doc in the trash is there only for who may delete it: explained to a reader, it is as gone as its page says.
+func TestExplain_ADocInTheTrash_IsNotFoundToItsReaders(t *testing.T) {
+	s, repo := projectsFixture(t)
+	s.SetDocWorkspaces(&fakeDocWorkspace{byDoc: map[string]string{"d-open": "ws"}, projectOf: map[string]string{"d-open": "p-open"}, trashed: map[string]bool{"d-open": true}})
+	setOverwrite(repo, "doc", "d-open", "team", permissions.SetOf(permissions.PermissionsWrite))
+	_, err := s.Explain(t.Context(), "team", "doc", "d-open", "")
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	_, err = s.ExplainRole(t.Context(), "team", "doc", "d-open", "role-team")
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	_, err = s.Explain(t.Context(), "owner", "doc", "d-open", "")
+	require.NoError(t, err, "who may delete it finds it there")
+}

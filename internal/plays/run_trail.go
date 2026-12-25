@@ -25,8 +25,8 @@ func (r *Runner) GetTrail(ctx context.Context, id string) (*Trail, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get trail %s: %w", id, err)
 	}
-	if len(r.readable(ctx, []*Trail{t})) == 0 {
-		return nil, fmt.Errorf("get trail %s: %w", id, apperrs.ErrNotFound)
+	if err := r.requireReadable(ctx, t); err != nil {
+		return nil, err
 	}
 	if err := r.requireThread(ctx, t.WorkspaceID, t.TargetType, t.TargetID); err != nil {
 		return nil, err
@@ -103,6 +103,7 @@ func (r *Runner) ticketReader(ctx context.Context, runs []runOwner) func(runOwne
 	}
 	places, err := r.trails.TicketPlaces(ctx, slices.Sorted(maps.Keys(ids)))
 	if err != nil {
+		permissions.NoteUnread(ctx, err)
 		r.log.Error("plays: read which projects the tickets of runs are in", "error", err)
 		return func(o runOwner) bool { return !asks(o) }
 	}
@@ -159,6 +160,16 @@ func (r *Runner) readable(ctx context.Context, list []*Trail) []*Trail {
 		}
 	}
 	return out
+}
+
+// requireReadable answers t as not found to a caller who may not read it.
+func (r *Runner) requireReadable(ctx context.Context, t *Trail) error {
+	return permissions.Told(ctx, func(ctx context.Context) error {
+		if len(r.readable(ctx, []*Trail{t})) == 0 {
+			return fmt.Errorf("get trail %s: %w", t.ID, apperrs.ErrNotFound)
+		}
+		return nil
+	})
 }
 
 // ListTrails returns a target's trails newest first, under the same gate as GetTrail; a playID keeps that play's alone.
@@ -327,10 +338,10 @@ func (r *Runner) LatestChoices(ctx context.Context, starterID, playID, projectID
 
 // requireThread refuses a doc's runs to someone who may not see the doc's working thread.
 func (r *Runner) requireThread(ctx context.Context, workspaceID string, targetType TargetType, targetID string) error {
-	if targetType == TargetDoc && !r.perm.HasPermission(ctx, actorID(ctx), workspaceID, permissions.DocsThread, resourceTypeDoc, targetID) {
-		return fmt.Errorf("%w: %s required on doc %s", apperrs.ErrForbidden, permissions.DocsThread, targetID)
+	if targetType != TargetDoc {
+		return nil
 	}
-	return nil
+	return allowed(ctx, r.perm, actorID(ctx), workspaceID, permissions.DocsThread, resourceTypeDoc, targetID, fmt.Errorf("%w: %s required on doc %s", apperrs.ErrForbidden, permissions.DocsThread, targetID))
 }
 
 // requireSteer lets a run's starter, or someone who can see its play and holds plays:write on it, act on the run; a run
@@ -340,8 +351,8 @@ func (r *Runner) requireSteer(ctx context.Context, t *Trail, act string) error {
 	if actor != "" && actor == t.StarterID {
 		return nil
 	}
-	if len(r.readable(ctx, []*Trail{t})) == 0 {
-		return fmt.Errorf("get trail %s: %w", t.ID, apperrs.ErrNotFound)
+	if err := r.requireReadable(ctx, t); err != nil {
+		return err
 	}
 	if err := allowed(ctx, r.perm, actor, t.WorkspaceID, permissions.PlaysWrite, resourceTypePlay, t.PlayID, fmt.Errorf("%w: only the starter or a %s holder can %s", apperrs.ErrForbidden, permissions.PlaysWrite, act)); err != nil {
 		return err

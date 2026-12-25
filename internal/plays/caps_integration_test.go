@@ -145,7 +145,10 @@ func TestCaps_Notice_GoesOnceWhenTheCountReachesOrPassesTheCap_ToWhoeverMayStill
 	require.Empty(t, r.crossed(t))
 
 	r.setCaps(t, 2, 0)
+	r.UnreadOf(admin, errors.New("disk I/O error"))
 	r.runOnce(t, "t-1", plays.TrailDone, "")
+	assert.Empty(t, r.crossed(t), "sent once a month, it waits until it can be read who it is for")
+	r.Unread(nil)
 	r.runOnce(t, "t-1", plays.TrailDone, "")
 	assert.Equal(t, []int{100}, r.crossed(t), "a cap lowered below the month's count still says so, once")
 	assert.Equal(t, [][]string{{admin}}, r.noticed(t))

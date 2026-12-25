@@ -502,6 +502,7 @@ type fakeDocWorkspace struct {
 	projectOf map[string]string
 	folderOf  map[string]string
 	folders   map[string]DocScope
+	trashed   map[string]bool
 	err       error
 }
 
@@ -519,7 +520,7 @@ func (f *fakeDocWorkspace) DocScopes(_ context.Context, docIDs []string) (map[st
 	}
 	out := map[string]DocScope{}
 	for _, id := range docIDs {
-		out[id] = DocScope{WorkspaceID: f.byDoc[id], ProjectID: f.projectOf[id], FolderID: f.folderOf[id]}
+		out[id] = DocScope{WorkspaceID: f.byDoc[id], ProjectID: f.projectOf[id], FolderID: f.folderOf[id], Trashed: f.trashed[id]}
 	}
 	return out, nil
 }

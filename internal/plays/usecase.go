@@ -580,8 +580,8 @@ func (s *Service) BuiltinPlay(ctx context.Context, workspaceID, key string) (*Pl
 	if err != nil {
 		return nil, err
 	}
-	if !s.sees(ctx, p) {
-		return nil, fmt.Errorf("%w: workspace %s has no built-in play %q", apperrs.ErrNotFound, workspaceID, key)
+	if err := allowed(ctx, s.perm, actorID(ctx), p.WorkspaceID, permissions.PlaysRead, resourceTypePlay, p.ID, fmt.Errorf("%w: workspace %s has no built-in play %q", apperrs.ErrNotFound, workspaceID, key)); err != nil {
+		return nil, err
 	}
 	return p, nil
 }
@@ -660,13 +660,7 @@ func (s *Service) seen(ctx context.Context, workspaceID, id string) (*Play, erro
 	if err != nil {
 		return nil, err
 	}
-	err = permissions.Told(ctx, func(ctx context.Context) error {
-		if !s.sees(ctx, p) {
-			return fmt.Errorf("get play %s: %w", p.ID, apperrs.ErrNotFound)
-		}
-		return nil
-	})
-	if err != nil {
+	if err := s.requireSees(ctx, p); err != nil {
 		return nil, err
 	}
 	return p, nil
@@ -682,9 +676,9 @@ func allowed(ctx context.Context, perm PermissionGate, userID, workspaceID strin
 	})
 }
 
-// sees is whether the caller holds plays:read on p, its rules included.
-func (s *Service) sees(ctx context.Context, p *Play) bool {
-	return s.perm.HasPermission(ctx, actorID(ctx), p.WorkspaceID, permissions.PlaysRead, resourceTypePlay, p.ID)
+// requireSees answers p as not found to a caller without plays:read on it, its rules included.
+func (s *Service) requireSees(ctx context.Context, p *Play) error {
+	return allowed(ctx, s.perm, actorID(ctx), p.WorkspaceID, permissions.PlaysRead, resourceTypePlay, p.ID, fmt.Errorf("get play %s: %w", p.ID, apperrs.ErrNotFound))
 }
 
 // requireOn refuses a caller who can see p but doesn't hold action on it.

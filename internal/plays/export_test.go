@@ -330,7 +330,10 @@ func (q *QueueRig) Exclude(userID, playID string) { q.perm.deny(userID, playID) 
 func (q *QueueRig) Hide(userID, playID string) { q.perm.hide(userID, playID) }
 
 // Unread makes every permission check fail to read with err, or answer again.
-func (q *QueueRig) Unread(err error) { q.perm.unread = err }
+func (q *QueueRig) Unread(err error) { q.perm.unread, q.perm.unreadOf = err, "" }
+
+// UnreadOf is Unread for the checks of one person alone.
+func (q *QueueRig) UnreadOf(userID string, err error) { q.perm.unread, q.perm.unreadOf = err, userID }
 
 // Offline makes every computer refuse as offline, or answer again.
 func (q *QueueRig) Offline(offline bool) {

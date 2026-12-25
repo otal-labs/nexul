@@ -269,10 +269,12 @@ func (r *Runner) queuedItem(ctx context.Context, id string) (*QueueItem, error) 
 	if err != nil {
 		return nil, err
 	}
-	if len(r.seenItems(ctx, workspaceID, []*QueueItem{it})) == 0 {
-		return nil, fmt.Errorf("get queue item %s: %w", id, apperrs.ErrNotFound)
-	}
-	return it, nil
+	return it, permissions.Told(ctx, func(ctx context.Context) error {
+		if len(r.seenItems(ctx, workspaceID, []*QueueItem{it})) == 0 {
+			return fmt.Errorf("get queue item %s: %w", id, apperrs.ErrNotFound)
+		}
+		return nil
+	})
 }
 
 // readsTarget is whether the caller reads what f is of, for a ticket; a doc or a stack asks no more than queueTarget did.
@@ -324,8 +326,8 @@ func (r *Runner) queueTarget(ctx context.Context, targetType TargetType, targetI
 	if err != nil {
 		return Facts{}, "", fmt.Errorf("resolve workspace for project %s: %w", f.ProjectID, err)
 	}
-	if !r.perm.HasPermission(ctx, actorID(ctx), workspaceID, permissions.Member, resourceTypeProject, f.ProjectID) {
-		return Facts{}, "", fmt.Errorf("get %s %s: %w", targetType, targetID, apperrs.ErrNotFound)
+	if err := allowed(ctx, r.perm, actorID(ctx), workspaceID, permissions.Member, resourceTypeProject, f.ProjectID, fmt.Errorf("get %s %s: %w", targetType, targetID, apperrs.ErrNotFound)); err != nil {
+		return Facts{}, "", err
 	}
 	if err := r.requireThread(ctx, workspaceID, targetType, targetID); err != nil {
 		return Facts{}, "", err
@@ -340,8 +342,8 @@ func (r *Runner) ticketTarget(ctx context.Context, ticketID string) (Facts, stri
 	if err != nil {
 		return Facts{}, "", err
 	}
-	if !r.readsTarget(ctx, workspaceID, TargetTicket, f) {
-		return Facts{}, "", fmt.Errorf("get %s %s: %w", TargetTicket, strings.TrimSpace(ticketID), apperrs.ErrNotFound)
+	if err := allowed(ctx, r.perm, actorID(ctx), workspaceID, permissions.TicketsRead, resourceTypeProject, f.ProjectID, fmt.Errorf("get %s %s: %w", TargetTicket, strings.TrimSpace(ticketID), apperrs.ErrNotFound)); err != nil {
+		return Facts{}, "", err
 	}
 	return f, workspaceID, nil
 }

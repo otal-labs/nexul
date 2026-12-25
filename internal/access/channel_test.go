@@ -83,8 +83,7 @@ func TestChannelPost_ARulesReadThatFailsNeverDropsADeny(t *testing.T) {
 	repo.getErr = errors.New("database is locked")
 
 	err := s.ChannelPost(t.Context(), "bob", "ws", "c-announce")
-	require.ErrorIs(t, err, apperrs.ErrForbidden, "bob's role is denied posting on #announce")
-	assert.Contains(t, err.Error(), "could not be read just now")
+	require.ErrorContains(t, err, "database is locked", "bob's role is denied posting on #announce")
 }
 
 func TestHasPermission_ADocsRulesReadThatFailsNeverDropsADeny(t *testing.T) {

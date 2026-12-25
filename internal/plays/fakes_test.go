@@ -286,6 +286,8 @@ type fakePerm struct {
 	projects []string
 	// unread is why no check can be read, noted as access notes it.
 	unread error
+	// unreadOf holds unread to the checks of one person.
+	unreadOf string
 }
 
 func newFakePerm(grants map[string][]permissions.Action) *fakePerm {
@@ -293,7 +295,7 @@ func newFakePerm(grants map[string][]permissions.Action) *fakePerm {
 }
 
 func (f *fakePerm) HasPermission(ctx context.Context, userID, _ string, action permissions.Action, resourceType, resourceID string) bool {
-	if f.unread != nil {
+	if f.unread != nil && (f.unreadOf == "" || f.unreadOf == userID) {
 		permissions.NoteUnread(ctx, f.unread)
 		return false
 	}

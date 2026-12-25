@@ -590,11 +590,13 @@ func (s *Service) channelRead(ctx context.Context, userID, workspaceID, channelI
 // ChannelPost is nil when userID may post in channelID of workspaceID, else forbidden naming the source: channels:post
 // from their roles, then the channel's rules (ADR 0150). It asks nothing about reading the channel, which comes first.
 func (s *Service) ChannelPost(ctx context.Context, userID, workspaceID, channelID string) error {
-	held, src := s.check(ctx, userID, workspaceID, "", permissions.ChannelsPost, resourceTypeChannel, channelID)
-	if held {
-		return nil
-	}
-	return s.refusal(ctx, permissions.ChannelsPost, src)
+	return permissions.Told(ctx, func(ctx context.Context) error {
+		held, src := s.check(ctx, userID, workspaceID, "", permissions.ChannelsPost, resourceTypeChannel, channelID)
+		if held {
+			return nil
+		}
+		return s.refusal(ctx, permissions.ChannelsPost, src)
+	})
 }
 
 // channelScope is where channelID lives and who reads it, read once per request.
@@ -782,8 +784,11 @@ func (s *Service) ManagesRules(ctx context.Context, userID, resourceType, resour
 	if userID == "" {
 		return false
 	}
-	ok, err := s.canManage(ctx, userID, resourceType, resourceID)
-	return err == nil && ok
+	return permissions.Sure(ctx, func(ctx context.Context) bool {
+		ok, err := s.canManage(ctx, userID, resourceType, resourceID)
+		permissions.NoteUnread(ctx, err)
+		return ok
+	})
 }
 
 // canManage grants no instance-wide bypass, since that would cross workspace isolation boundaries. A doc's or a

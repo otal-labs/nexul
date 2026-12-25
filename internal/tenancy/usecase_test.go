@@ -427,6 +427,8 @@ func (g *fakeRoleNameGate) IsOwnerRole(_ context.Context, _, roleID string) (boo
 // fakeWorkspacePermissionGate is a minimal stand-in for the access domain's HasPermission-backed gate (ticket 15): empty by default, mirroring a fresh member with no permissions, unless a list is registered for that user id.
 type fakeWorkspacePermissionGate struct {
 	perms map[string][]string
+	// unread is why nothing can be read, noted as access notes it.
+	unread error
 }
 
 func newFakeWorkspacePermissionGate() *fakeWorkspacePermissionGate {
@@ -441,7 +443,11 @@ func (g *fakeWorkspacePermissionGate) GrantablePermissions(ctx context.Context, 
 	return g.WorkspacePermissions(ctx, userID, workspaceID)
 }
 
-func (g *fakeWorkspacePermissionGate) WorkspacePermissions(_ context.Context, userID, _ string) []string {
+func (g *fakeWorkspacePermissionGate) WorkspacePermissions(ctx context.Context, userID, _ string) []string {
+	if g.unread != nil {
+		permissions.NoteUnread(ctx, g.unread)
+		return []string{}
+	}
 	// Mirrors access.Service.WorkspacePermissions' guarantee of a non-nil (if possibly empty) slice, so callers never see `null` on the wire for a member with no permissions.
 	if perms, ok := g.perms[userID]; ok {
 		return perms

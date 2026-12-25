@@ -52,6 +52,10 @@ func (s *Service) SetPeople(p PeopleSource) {
 // Resolve renders a batch of refs as chips; missing targets are omitted, unopenable ones get can_open=false.
 // A ticket ref may name a PREFIX-NUMBER key, as an in-app ticket URL does, which resolves inside workspaceID.
 func (s *Service) Resolve(ctx context.Context, workspaceID string, refs []Ref) ([]Chip, error) {
+	return permissions.ToldOf(ctx, func(ctx context.Context) ([]Chip, error) { return s.resolve(ctx, workspaceID, refs) })
+}
+
+func (s *Service) resolve(ctx context.Context, workspaceID string, refs []Ref) ([]Chip, error) {
 	if s.cfg.Tickets == nil || s.cfg.Docs == nil || s.cfg.Statuses == nil || s.cfg.Projects == nil || s.cfg.TicketTypes == nil {
 		return nil, errors.New("mentions: resolution sources are not wired")
 	}
@@ -114,6 +118,10 @@ func (s *Service) resolveRef(ctx context.Context, actorID, workspaceID string, p
 // from workspaceID's People, or from every workspace the actor shares when it is empty. A ticket key sorts first,
 // then people whose login or display name starts with the query, then tickets, docs, and the remaining people.
 func (s *Service) Search(ctx context.Context, query, workspaceID string, limit int) ([]SearchResult, error) {
+	return permissions.ToldOf(ctx, func(ctx context.Context) ([]SearchResult, error) { return s.search(ctx, query, workspaceID, limit) })
+}
+
+func (s *Service) search(ctx context.Context, query, workspaceID string, limit int) ([]SearchResult, error) {
 	if s.cfg.Tickets == nil || s.cfg.Docs == nil || s.cfg.Statuses == nil {
 		return nil, errors.New("mentions: resolution sources are not wired")
 	}
@@ -155,7 +163,11 @@ func (s *Service) Search(ctx context.Context, query, workspaceID string, limit i
 	}
 
 	results = append(results, startsWith...)
-	results = append(results, s.ticketSearchResults(ctx, ticketHits, seenTickets)...)
+	tickets, err := s.ticketSearchResults(ctx, ticketHits, seenTickets)
+	if err != nil {
+		return nil, err
+	}
+	results = append(results, tickets...)
 	results = append(results, s.docSearchResults(ctx, actor.ID, docHits)...)
 	results = append(results, contains...)
 	if len(results) > limit {
@@ -187,7 +199,7 @@ func (s *Service) resolveMentionKey(ctx context.Context, query, workspaceID stri
 	return out, nil
 }
 
-func (s *Service) ticketSearchResults(ctx context.Context, hits []SearchHit, seen map[string]bool) []SearchResult {
+func (s *Service) ticketSearchResults(ctx context.Context, hits []SearchHit, seen map[string]bool) ([]SearchResult, error) {
 	ids := make([]string, 0, len(hits))
 	titles := make(map[string]string, len(hits))
 	for _, h := range hits {
@@ -199,7 +211,7 @@ func (s *Service) ticketSearchResults(ctx context.Context, hits []SearchHit, see
 	}
 	ts, err := s.cfg.Tickets.ListByIDs(ctx, ids)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("search mention tickets: %w", err)
 	}
 	byID := make(map[string]*Ticket, len(ts))
 	for _, t := range ts {
@@ -215,7 +227,7 @@ func (s *Service) ticketSearchResults(ctx context.Context, hits []SearchHit, see
 		label, _ := shared.status(ctx, t.Status)
 		results = append(results, SearchResult{Type: string(KindTicket), ID: id, Title: titles[id], StatusLabel: label, CanOpen: true})
 	}
-	return results
+	return results, nil
 }
 
 func (s *Service) docSearchResults(ctx context.Context, actorID string, hits []SearchHit) []SearchResult {
@@ -462,7 +474,9 @@ func (s *Service) canOpenTicket(ctx context.Context, projectID string) bool {
 	if s.cfg.Access == nil {
 		return false
 	}
-	return s.cfg.Access.RequireProject(ctx, projectID, permissions.TicketsRead) == nil
+	err := s.cfg.Access.RequireProject(ctx, projectID, permissions.TicketsRead)
+	permissions.NoteUnread(ctx, err)
+	return err == nil
 }
 
 func (s *Service) canOpenDoc(ctx context.Context, actorID, docID string) bool {
@@ -470,10 +484,8 @@ func (s *Service) canOpenDoc(ctx context.Context, actorID, docID string) bool {
 		return false
 	}
 	ok, err := s.cfg.Access.Can(ctx, actorID, docID, permissions.DocsRead)
-	if err != nil {
-		return false
-	}
-	return ok
+	permissions.NoteUnread(ctx, err)
+	return err == nil && ok
 }
 
 func (s *Service) actor(ctx context.Context) (identity.Actor, error) {

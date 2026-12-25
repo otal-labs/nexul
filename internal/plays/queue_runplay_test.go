@@ -257,6 +257,10 @@ func TestQueuePlay_WhileAccessCannotBeRead_EndsNoRun(t *testing.T) {
 	assert.Equal(t, plays.QueueQueued, r.only(t, "t-1").Status)
 	_, err = r.Runner.QueuePlay(asAutomation(t.Context(), dev), plays.QueuePlayInput{Play: "Fix it", TicketID: "t-2"})
 	require.ErrorContains(t, err, "disk I/O error")
+	_, err = r.Runner.CancelQueued(as(t.Context(), dev), r.only(t, "t-1").ID)
+	require.ErrorContains(t, err, "disk I/O error", "not that it is gone")
+	_, err = r.Runner.GetQueue(as(t.Context(), dev), plays.TargetTicket, "t-1")
+	require.ErrorContains(t, err, "disk I/O error")
 
 	r.Unread(nil)
 	r.dispatch(t)

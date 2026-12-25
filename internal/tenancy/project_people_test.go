@@ -20,6 +20,8 @@ import (
 type fakeProjects struct {
 	held    map[string]map[string][]string // userID -> projectID -> actions
 	listErr error
+	// unread is why no project can be read, noted as access notes it.
+	unread error
 }
 
 func (f fakeProjects) ProjectWorkspace(_ context.Context, projectID string) (string, error) {
@@ -58,7 +60,11 @@ func (f fakeProjects) ProjectActions(ctx context.Context, userID, workspaceID st
 	return out, nil
 }
 
-func (f fakeProjects) ProjectPermissions(_ context.Context, userID, projectID string) ([]string, bool) {
+func (f fakeProjects) ProjectPermissions(ctx context.Context, userID, projectID string) ([]string, bool) {
+	if f.unread != nil {
+		permissions.NoteUnread(ctx, f.unread)
+		return []string{}, false
+	}
 	actions, ok := f.held[userID][projectID]
 	return actions, ok
 }
@@ -83,6 +89,22 @@ func newAccessFixture(t *testing.T) *inviteTestFixture {
 		"bob":   {"p-web": {"tickets:read"}},
 	}})
 	return f
+}
+
+// Told as a refusal, a database fault reads as a project that is gone or a right that was taken away.
+func TestAccess_ThatCannotBeRead_IsAFaultNotARefusal(t *testing.T) {
+	f := newAccessFixture(t)
+	fault := errors.New("database is locked")
+	f.svc.SetProjects(fakeProjects{unread: fault})
+	_, err := f.svc.ListProjectPeople(t.Context(), "bob", "p-web")
+	require.ErrorIs(t, err, fault)
+	assert.False(t, permissions.Refused(err), err)
+
+	f.wsPerms.unread = fault
+	name := "Globex"
+	_, err = f.svc.Rename(t.Context(), "actor", "ws-1", &name, nil)
+	require.ErrorIs(t, err, fault)
+	assert.False(t, permissions.Refused(err), err)
 }
 
 func TestListProjectPeople(t *testing.T) {

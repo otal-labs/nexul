@@ -686,8 +686,8 @@ func (r *Runner) ContinueThread(ctx context.Context, m agent.Mention) bool {
 // is continued only from a person's own device, as it is pressed (ADR 0281).
 func (r *Runner) mayContinue(ctx context.Context, trail *Trail) error {
 	if actor := actorID(ctx); actor == "" || actor != trail.StarterID {
-		if len(r.readable(ctx, []*Trail{trail})) == 0 {
-			return fmt.Errorf("get trail %s: %w", trail.ID, apperrs.ErrNotFound)
+		if err := r.requireReadable(ctx, trail); err != nil {
+			return err
 		}
 		return fmt.Errorf("%w: only its starter continues a run; mention @Agent in its thread for a turn of your own", apperrs.ErrForbidden)
 	}
