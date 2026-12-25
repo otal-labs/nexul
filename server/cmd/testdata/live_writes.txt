@@ -128,9 +128,9 @@ PUT /api/connectors/{id}/private-key gap the integrations and connectors pages k
 POST /api/connectors/{id}/private-key/verify silent a check: it answers whether the values work and saves nothing
 POST /api/conversations/{id}/botwebhooks live botwebhook.created
 POST /api/crash-reports live ticket.created
-POST /api/deploys gap a new deploy is not in an open history until its first status or log
+POST /api/deploys live deploy.updated
 POST /api/deploys/{id}/cancel silent asks the runner or worker; what it then does arrives as deploy.updated
-POST /api/deploys/{id}/retry gap a new deploy is not in an open history until its first status or log
+POST /api/deploys/{id}/retry live deploy.updated
 POST /api/dns/exposures live dns.exposure_changed
 DELETE /api/dns/exposures/{exposureID} live dns.exposure_changed
 POST /api/dns/gateways live dns.gateway_changed
@@ -448,7 +448,7 @@ DELETE /api/stacks/{id}/nexul-access live service.updated
 PUT /api/stacks/{id}/nexul-access live service.updated
 PUT /api/stacks/{id}/ownership live stack.ownership_changed
 PUT /api/stacks/{id}/page-acknowledgement live stack.episode_acknowledged
-POST /api/stacks/{id}/rollback gap a new deploy is not in an open history until its first status or log
+POST /api/stacks/{id}/rollback live deploy.updated
 DELETE /api/stacks/{id}/runbooks/{doc_id} live stack.runbooks_changed
 PUT /api/stacks/{id}/runbooks/{doc_id} live stack.runbooks_changed
 POST /api/stacks/{id}/services/{name}/terminals silent the terminal's own stream shows it

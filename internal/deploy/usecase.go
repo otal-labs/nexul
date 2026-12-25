@@ -440,7 +440,7 @@ func (s *Service) start(ctx context.Context, req DeployRequest, retryOf string) 
 	if err := s.addServices(ctx, stack, &requested); err != nil {
 		return nil, fmt.Errorf("deploy %s: %w", stack.Name, err)
 	}
-	evts := []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicDeployRequested, Payload: requested}}
+	evts := []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicDeployRequested, Payload: requested}, s.updatedEvent(d, d.Status)}
 	if retryOf != "" {
 		evts = append(evts, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicDeployRetried, Payload: DeployRetriedEvent{
 			ID: d.ID, RetryOf: retryOf, StackID: stack.ID, Ref: req.Ref, Image: req.Image,

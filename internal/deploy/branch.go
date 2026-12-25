@@ -363,7 +363,7 @@ func (s *Service) recordMissedPush(ctx context.Context, push *WaitingPush) error
 		ID: ids.New(), StackID: stack.ID, ServiceID: stack.ID, Service: stack.Name, Target: stack.Machine, Ref: push.Ref, Kind: KindBuild,
 		Status: StatusPending, Strategy: stack.Strategy, RuleName: push.RuleName, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := s.repo.Create(ctx, d, waitingPushChanged(stack)); err != nil {
+	if err := s.repo.Create(ctx, d, waitingPushChanged(stack), s.updatedEvent(d, d.Status)); err != nil {
 		return fmt.Errorf("record the missed push of stack %s: %w", push.StackID, err)
 	}
 	line := LogLine{TS: now.UnixMilli(), Text: "deploy failed: this push was waiting when the workspace was archived, and was not deployed. " +

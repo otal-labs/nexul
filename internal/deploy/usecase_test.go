@@ -158,6 +158,8 @@ func TestDeploy_PublishOnly(t *testing.T) {
 	require.NotNil(t, reqEv.Payload, "deploy.requested was enqueued via the outbox")
 	payload := deployRequestedPayload(t, reqEv)
 	assert.Equal(t, "deploy", payload.Kind)
+	assert.Equal(t, DeployUpdatedEvent{ID: got.ID, StackID: "svc-1", Status: "pending", CreatedAt: got.CreatedAt}, repo.of(TopicDeployUpdated).Payload,
+		"an open history hears of the deploy before a runner takes it")
 	assert.Equal(t, "api", payload.Service)
 	assert.Equal(t, "10.0.0.1:22", payload.Target)
 	assert.Equal(t, "ghcr.io/oscar/api:v1", payload.Image)
