@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -653,9 +654,11 @@ func (f *fakeTunnelProvider) ListTunnelHostnames(_ context.Context, tunnelID str
 	}
 	var out []TunnelRoute
 	for _, c := range f.routeCalls {
-		if c.TunnelID == tunnelID && !removed[c.Hostname] {
-			out = append(out, TunnelRoute{Hostname: c.Hostname, Service: c.Service, Path: c.Path})
+		if c.TunnelID != tunnelID || removed[c.Hostname] {
+			continue
 		}
+		out = slices.DeleteFunc(out, func(r TunnelRoute) bool { return r.Hostname == c.Hostname })
+		out = append(out, TunnelRoute{Hostname: c.Hostname, Service: c.Service, Path: c.Path})
 	}
 	return out, nil
 }

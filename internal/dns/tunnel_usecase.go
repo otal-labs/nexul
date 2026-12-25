@@ -218,28 +218,50 @@ func (s *Service) RouteTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 }
 
 // reserveTunnelHostname saves the tunnel's hostname before it routes it: a sign-in being switched on for the copy it names either sees
-// the row, or is seen here, and then nothing has to be taken back at the provider.
-func (s *Service) reserveTunnelHostname(ctx context.Context, p TunnelProvider, in RouteTunnelInput) (*Tunnel, error) {
-	t, err := s.repo.GetTunnel(ctx, in.TunnelID)
+// the row, or is seen here, and then nothing has to be taken back at the provider. undo puts back the row and the route the
+// hostname had, for a hostname that gets no record.
+func (s *Service) reserveTunnelHostname(ctx context.Context, p TunnelProvider, in RouteTunnelInput) (t *Tunnel, undo func() error, err error) {
+	t, err = s.repo.GetTunnel(ctx, in.TunnelID)
 	if err != nil {
-		return nil, fmt.Errorf("get tunnel %s: %w", in.TunnelID, err)
+		return nil, nil, fmt.Errorf("get tunnel %s: %w", in.TunnelID, err)
+	}
+	routes, err := p.ListTunnelHostnames(ctx, in.TunnelID)
+	if err != nil {
+		return nil, nil, s.classify(err)
 	}
 	was := *t
+	undoRow := func() error {
+		_, err := s.changeTunnel(context.WithoutCancel(ctx), in.TunnelID, func(t *Tunnel) { t.Hostname, t.Service = was.Hostname, was.Service })
+		return err
+	}
 	t, err = s.changeTunnel(ctx, in.TunnelID, func(t *Tunnel) {
 		t.Hostname, t.Service = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Hostname), ".")), in.Service
 	})
 	if err != nil {
-		return nil, fmt.Errorf("save tunnel route %s: %w", in.TunnelID, err)
+		return nil, nil, fmt.Errorf("save tunnel route %s: %w", in.TunnelID, err)
 	}
 	err = s.checkTunnelRoute(ctx, in)
 	if err == nil {
 		err = s.classify(p.RouteTunnelHostname(ctx, in.TunnelID, TunnelRoute{Hostname: in.Hostname, Service: in.Service}))
 	}
 	if err != nil {
-		_, undone := s.changeTunnel(context.WithoutCancel(ctx), in.TunnelID, func(t *Tunnel) { t.Hostname, t.Service = was.Hostname, was.Service })
-		return nil, errors.Join(err, undone)
+		return nil, nil, errors.Join(err, undoRow())
 	}
-	return t, nil
+	return t, func() error {
+		// The caller's time may be what ran out.
+		ctx, cancel := seenThrough(ctx)
+		defer cancel()
+		return errors.Join(s.classify(putRouteBack(ctx, p, in.TunnelID, t.Hostname, routes)), undoRow())
+	}, nil
+}
+
+// putRouteBack leaves the hostname routed as it was in before, or not at all.
+func putRouteBack(ctx context.Context, p TunnelProvider, tunnelID, hostname string, before []TunnelRoute) error {
+	i := slices.IndexFunc(before, func(r TunnelRoute) bool { return r.of(hostname) })
+	if i < 0 {
+		return p.RemoveTunnelHostname(ctx, tunnelID, hostname)
+	}
+	return p.RouteTunnelHostname(ctx, tunnelID, before[i])
 }
 
 // changeTunnel applies change to the tunnel as it is now and saves it: what was read before asking Cloudflare, or before a
@@ -302,12 +324,6 @@ func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := seenThrough(ctx)
-	defer cancel()
-	t, err := s.reserveTunnelHostname(ctx, p, in)
-	if err != nil {
-		return nil, err
-	}
 	dnsp, err := s.providerFor(ctx)
 	if err != nil {
 		return nil, err
@@ -316,11 +332,17 @@ func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := seenThrough(ctx)
+	defer cancel()
+	t, undo, err := s.reserveTunnelHostname(ctx, p, in)
+	if err != nil {
+		return nil, err
+	}
 	// A CNAME to *.cfargotunnel.com only resolves through Cloudflare's proxy; DNS-only leaves the hostname dead.
 	input := RecordInput{Type: RecordCNAME, Name: name, Content: in.TunnelID + ".cfargotunnel.com", TTL: 1, Proxied: true}
 	rec, err := s.pointRecord(ctx, dnsp, Record{ID: t.RecordID, ZoneID: t.ZoneID}, in.ZoneID, t.Hostname, "tunnel:"+t.ID, input)
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, undo())
 	}
 	if err := s.removeLeftBehind(ctx, dnsp, Record{ID: t.RecordID, ZoneID: t.ZoneID}, rec.ID, "tunnel:"+t.ID); err != nil {
 		return nil, err
