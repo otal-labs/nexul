@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ScrollView, View } from "react-native";
 
 import { messageTicketAudience, messageTicketTitle } from "@nexul/client-core/messageTicket";
+import { nameMax } from "@nexul/client-core/textLimits";
 
 import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { Microheader } from "@/components/Microheader";
@@ -68,7 +69,7 @@ export const MessageTicketSheet = () => {
     >
       <View className="gap-2">
         <Microheader>Title</Microheader>
-        <Input accessibilityLabel="Title" value={title} onChangeText={setTyped} />
+        <Input accessibilityLabel="Title" maxLength={nameMax} value={title} onChangeText={setTyped} />
       </View>
       <View className="gap-2">
         <Microheader>Project</Microheader>

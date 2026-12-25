@@ -2,6 +2,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { useState, type FocusEvent, type KeyboardEvent } from "react";
 
 import { StatusKind } from "@nexul/client-core/boardStage";
+import { nameMax } from "@nexul/client-core/textLimits";
 
 import { isStatusIconName, StatusIcon } from "@/components/board/StatusIcon";
 import { RowActionsMenu } from "@/components/settings/RowActionsMenu";
@@ -98,6 +99,7 @@ export const StatusRow = ({ projectId, status, first, last, onMoveUp, onMoveDown
             <input
               className="min-w-0 flex-1 rounded-md border border-input px-2 py-1 text-sm"
               aria-label="Status name"
+              maxLength={nameMax}
               value={name.text}
               autoFocus
               onChange={(event) => name.setText(event.target.value)}

@@ -7,8 +7,10 @@ import (
 
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/docs/richtext"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -37,6 +39,9 @@ func (d crashTicketDesk) File(ctx context.Context, key, projectID, title, body, 
 	if err != nil {
 		return "", err
 	}
+	// Its title and body are made of names that may be long already, and a crash has nobody to refuse.
+	title = limits.CutName(title)
+	body, _ = richtext.Fit(body)
 	opt := tickets.CreateOptions{TypeID: typeID, Quiet: d.quiet}
 	if key != "" {
 		opt.ID = ids.From("filed-ticket\x00" + key)

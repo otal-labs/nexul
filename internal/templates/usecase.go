@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -204,14 +205,22 @@ func (s *Service) write(ctx context.Context, k *Kind, key string, at Location, b
 	if at.Scope != ScopeInstance {
 		return key, k.Layer.Write(ctx, at, key, body)
 	}
+	was := ""
 	d := Default{Key: ids.New()}
 	if !k.Addable || strings.TrimSpace(key) != "" {
 		var err error
-		if d, _, err = s.instanceTemplate(ctx, k, key); err != nil {
+		var rec *Record
+		if d, rec, err = s.instanceTemplate(ctx, k, key); err != nil {
 			return "", err
+		}
+		if rec != nil {
+			was = rec.Body
 		}
 	}
 	if err := s.requireWrite(ctx); err != nil {
+		return "", err
+	}
+	if err := limits.Text("a template", body, was); err != nil {
 		return "", err
 	}
 	if k.Check != nil {

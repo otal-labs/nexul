@@ -2,6 +2,7 @@ package automations
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/turns"
@@ -203,7 +205,7 @@ func (s *Service) Create(ctx context.Context, actorID, workspaceID, name string,
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
-	if err := a.Validate(); err != nil {
+	if err := cmp.Or(a.Validate(), limits.Name("an automation's name", a.Name, "")); err != nil {
 		return nil, "", err
 	}
 	if err := s.requirePlaceable(ctx, nil, workspaceID); err != nil {
@@ -475,8 +477,9 @@ func (s *Service) SyncFromCode(ctx context.Context, id, name, description string
 	if err != nil {
 		return nil, err
 	}
-	name = strings.TrimSpace(name)
-	description = strings.TrimSpace(description)
+	// Its code runs on a host, with nobody there to read a refusal.
+	name = limits.CutName(strings.TrimSpace(name))
+	description = limits.CutText(strings.TrimSpace(description))
 	if len(configSchema) == 0 {
 		configSchema = a.ConfigSchema
 	}

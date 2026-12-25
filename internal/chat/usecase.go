@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/turns"
 )
@@ -358,7 +359,7 @@ func channelName(name string) (string, error) {
 	if name == "" {
 		return "", fmt.Errorf("%w: channel name is required", apperrs.ErrInvalid)
 	}
-	return name, nil
+	return name, limits.Name("a channel's name", name, "")
 }
 
 // EnsureGeneralChannel idempotently creates a workspace's #general channel (tenancy's ChannelGate seam).

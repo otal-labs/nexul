@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/redact"
@@ -146,7 +147,7 @@ func (s *Service) MintComputerPAT(ctx context.Context, userID, computerID, compu
 	if err := s.RevokeComputerPAT(ctx, userID, computerID); err != nil {
 		return "", nil, err
 	}
-	return s.mintPAT(ctx, PersonalAccessToken{UserID: userID, Name: "Nexul MCP on " + strings.TrimSpace(computerName), ComputerID: computerID, AskTools: ask,
+	return s.mintPAT(ctx, PersonalAccessToken{UserID: userID, Name: limits.CutName("Nexul MCP on " + strings.TrimSpace(computerName)), ComputerID: computerID, AskTools: ask,
 		ProjectIDs: projects})
 }
 
@@ -154,6 +155,9 @@ func (s *Service) mintPAT(ctx context.Context, seed PersonalAccessToken) (string
 	seed.Name = strings.TrimSpace(seed.Name)
 	if seed.Name == "" {
 		return "", nil, fmt.Errorf("%w: token name is required", apperrs.ErrInvalid)
+	}
+	if err := limits.Name("a token's name", seed.Name, ""); err != nil {
+		return "", nil, err
 	}
 	if _, err := s.cfg.Users.GetUserByID(ctx, seed.UserID); err != nil {
 		return "", nil, fmt.Errorf("get user %s: %w", seed.UserID, err)

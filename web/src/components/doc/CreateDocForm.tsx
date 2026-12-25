@@ -1,6 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
+import { nameMax } from "@nexul/client-core/textLimits";
+
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
 import { InlineNotice } from "@/components/InlineNotice";
 import { NoDataDisplay } from "@/components/NoDataDisplay";
@@ -78,6 +80,7 @@ export const CreateDocForm = ({ defaultProjectId = "" }: CreateDocFormProps) => 
               {...register("title")}
               autoFocus
               aria-label="Title"
+              maxLength={nameMax}
               aria-invalid={titleError != null}
               placeholder="Doc title"
               className={dialogTitleInputClass}

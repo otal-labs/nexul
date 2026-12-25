@@ -11,6 +11,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/turns"
 	"github.com/otal-labs/nexul/internal/platform/welcomestep"
@@ -81,6 +82,9 @@ func (s *Service) Create(ctx context.Context, workspaceID, actorUserID, name, de
 	}
 	if name == "" {
 		return nil, fmt.Errorf("%w: role name is required", apperrs.ErrInvalid)
+	}
+	if err := limits.Name("a role's name", name, ""); err != nil {
+		return nil, err
 	}
 	description, err := checkDescription(description)
 	if err != nil {
@@ -245,6 +249,9 @@ func (s *Service) update(ctx context.Context, workspaceID, roleID, actorUserID, 
 	if showLockedActions != nil {
 		r.ShowLockedActions = *showLockedActions
 	}
+	if err := limits.Name("a role's name", name, r.Name); err != nil {
+		return nil, err
+	}
 	r.Name = name
 	r.Permissions = perms
 	r.UpdatedAt = s.now().UTC()
@@ -380,11 +387,11 @@ func freeName(name string, taken []*Role) string {
 	for _, r := range taken {
 		used[strings.ToLower(r.Name)] = true
 	}
-	candidate := name
+	candidate := limits.CutName(name)
 	for n := 1; used[strings.ToLower(candidate)]; n++ {
-		candidate = name + " (copy)"
+		candidate = limits.NameWith(name, " (copy)")
 		if n > 1 {
-			candidate = fmt.Sprintf("%s (copy %d)", name, n)
+			candidate = limits.NameWith(name, fmt.Sprintf(" (copy %d)", n))
 		}
 	}
 	return candidate

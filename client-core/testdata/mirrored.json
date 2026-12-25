@@ -177,5 +177,18 @@
     { "author_kind": "external", "via": "CI", "stranger": true },
     { "author_kind": "external", "via": "slack", "stranger": true },
     { "author_kind": "external", "via": "github", "stranger": true }
+  ],
+  "editorSizes": [
+    {"name": "plain text", "body": "Hello there", "size": 96},
+    {"name": "a heading", "body": "## Title", "size": 129},
+    {"name": "a checklist", "body": "- [x] ok\n- [ ] no\n  - [ ] in", "size": 467},
+    {"name": "a link", "body": "[a](https://example.com/x)", "size": 234},
+    {"name": "an image", "body": "![x](/api/attachments/abc)", "size": 153},
+    {"name": "a numbered list", "body": "3. a\n4. b", "size": 298},
+    {"name": "a table with a short row", "body": "| a | b |\n|---|---|\n| 1 |", "size": 783},
+    {"name": "code with angle brackets", "body": "```go\nx := 1 < 2 && 3 > 1\n```", "size": 151},
+    {"name": "a quote with bold", "body": "> a **b**", "size": 195},
+    {"name": "right-to-left text", "body": "مرحبا", "size": 95},
+    {"name": "a rule", "body": "---", "size": 73}
   ]
 }

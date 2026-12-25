@@ -1,4 +1,5 @@
 import { Editor } from "@tiptap/core";
+import { Node } from "@tiptap/pm/model";
 import Collaboration from "@tiptap/extension-collaboration";
 import StarterKit from "@tiptap/starter-kit";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
@@ -6,6 +7,8 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
+
+import { textMax } from "@nexul/client-core/textLimits";
 
 import { api } from "@/api/client";
 import { RichTextEditor } from "@/components/doc/RichTextEditor";
@@ -75,6 +78,44 @@ beforeEach(() => {
 });
 
 describe("RichTextEditor", () => {
+  describe("near the 2 MB a body holds", () => {
+    const long = (bytes: number) => `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"${"a".repeat(bytes)}"}]}]}`;
+    const frame = long(0).length;
+
+    it("says so before the limit, and turns away the key that would pass it without losing what is there", async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      renderEditor(long(textMax - frame - 2), onChange);
+      expect(await screen.findByText("Close to the 2 MB limit.")).toBeInTheDocument();
+      await user.click(screen.getByLabelText(/doc body/i));
+      await user.keyboard("xyz");
+      expect(await screen.findByText("That goes past the 2 MB limit.")).toBeInTheDocument();
+      expect(onChange.mock.lastCall?.[0]).toHaveLength(textMax);
+    });
+
+    it("turns away bold on everything, which adds to what is saved and nothing to the text's length", async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      renderEditor(long(textMax - frame - 2), onChange);
+      await user.click(screen.getByLabelText(/doc body/i));
+      await user.keyboard("{Control>}a{/Control}{Control>}b{/Control}");
+      expect(await screen.findByText("That goes past the 2 MB limit.")).toBeInTheDocument();
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("loads a body saved before the limit whole, and takes only cuts", async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      renderEditor(long(textMax + 50), onChange);
+      expect(await screen.findByText("Past the 2 MB limit. It saves again once it is under.")).toBeInTheDocument();
+      await user.click(screen.getByLabelText(/doc body/i));
+      await user.keyboard("x");
+      expect(onChange).not.toHaveBeenCalled();
+      await user.keyboard("{Control>}a{/Control}{Backspace}");
+      expect(onChange).toHaveBeenLastCalledWith(emptyDocJson);
+    });
+  });
+
   it("drops the empty-state hint once the empty line becomes a list, so the hint never covers it", async () => {
     const user = userEvent.setup();
     renderEditor(emptyDocJson);
@@ -256,15 +297,16 @@ describe("RichTextEditor", () => {
     renderEditor(structured);
     const body = screen.getByLabelText(/doc body/i);
     await user.click(body);
-    const getJSON = vi.spyOn(Editor.prototype, "getJSON");
+    const toJSON = vi.spyOn(Node.prototype, "toJSON");
+    const serialized = () => toJSON.mock.contexts.filter((node) => (node as Node).type.name === "doc").length;
 
     await user.keyboard("!");
-    expect(getJSON).toHaveBeenCalledTimes(1);
+    expect(serialized()).toBe(1);
 
-    getJSON.mockClear();
+    toJSON.mockClear();
     await user.keyboard("{Control>}a{/Control}");
-    expect(getJSON).not.toHaveBeenCalled();
-    getJSON.mockRestore();
+    expect(serialized()).toBe(0);
+    toJSON.mockRestore();
   });
 
   it("never reports an empty outline while a collab body with headings loads", async () => {

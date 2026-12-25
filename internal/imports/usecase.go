@@ -136,6 +136,7 @@ type Service struct {
 	shelf   Shelf
 	chat    Chat
 	files   Files
+	fit     func(body string) (string, bool)
 	// uploads is the folder exports uploaded for an import wait in, one folder per workspace.
 	uploads string
 	sources map[string]Source
@@ -159,6 +160,8 @@ type Deps struct {
 	Chat     Chat
 	// Uploads is the folder uploaded exports are kept in until their import ends; empty refuses uploads.
 	Uploads string
+	// Fit is a body shortened until a ticket or a doc can store it, and whether it had to be; nil leaves it as it came.
+	Fit func(body string) (string, bool)
 	// Files downloads source files; nil uses a client that carries no credential and keeps to each source's hosts.
 	Files Files
 	// Sources is every tool an import can read, by the name import_run takes.
@@ -170,10 +173,13 @@ type Deps struct {
 func NewService(d Deps) *Service {
 	s := &Service{
 		repo: d.Repo, owners: d.Owners, project: d.Projects, board: d.Board, people: d.People, desk: d.Desk,
-		shelf: d.Shelf, chat: d.Chat, uploads: d.Uploads, files: d.Files, sources: d.Sources, log: d.Log, now: time.Now, paused: map[string]time.Time{},
+		shelf: d.Shelf, chat: d.Chat, fit: d.Fit, uploads: d.Uploads, files: d.Files, sources: d.Sources, log: d.Log, now: time.Now, paused: map[string]time.Time{},
 	}
 	if s.files == nil {
 		s.files = NewFetcher()
+	}
+	if s.fit == nil {
+		s.fit = func(body string) (string, bool) { return body, false }
 	}
 	if s.log == nil {
 		s.log = slog.Default()

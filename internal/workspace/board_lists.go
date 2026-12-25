@@ -7,6 +7,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/platform/colors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -83,7 +84,7 @@ func newOrder[T boardRow](order []string, rows []T, noun string) ([]string, erro
 }
 
 // nameAndColor checks a new name and color, nil for one not given, and returns what sets the given ones on a stored row.
-func nameAndColor(noun string, name *string, color *colors.Color) (func(*string, *colors.Color), error) {
+func nameAndColor(noun string, name *string, color *colors.Color) (func(*string, *colors.Color) error, error) {
 	var newName string
 	var newColor colors.Color
 	if name != nil {
@@ -97,12 +98,16 @@ func nameAndColor(noun string, name *string, color *colors.Color) (func(*string,
 	if newColor != "" && !colors.Valid(newColor) {
 		return nil, fmt.Errorf("%w: %s color must be a suggested hue or a #rrggbb hex", apperrs.ErrInvalid, noun)
 	}
-	return func(storedName *string, storedColor *colors.Color) {
+	return func(storedName *string, storedColor *colors.Color) error {
 		if name != nil {
+			if err := limits.Name("a "+noun+"'s name", newName, *storedName); err != nil {
+				return err
+			}
 			*storedName = newName
 		}
 		if color != nil {
 			*storedColor = newColor
 		}
+		return nil
 	}, nil
 }

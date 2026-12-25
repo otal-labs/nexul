@@ -9,6 +9,8 @@ import {
   type Path,
 } from "react-hook-form";
 
+import { nameMax } from "@nexul/client-core/textLimits";
+
 import { TaggedInput } from "@/components/TaggedInput";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -32,6 +34,9 @@ interface FormInputProps<T extends FieldValues>
   // Marks the field wrong for a reason outside the form's own rules, such as a check the server failed.
   invalid?: boolean;
 }
+
+// Fields that take a name, which the server holds to its length; a caller with a shorter limit passes its own.
+const nameFields = new Set(["name", "title", "label"]);
 
 export const FormInput = <T extends FieldValues>({
   control,
@@ -59,6 +64,7 @@ export const FormInput = <T extends FieldValues>({
         <Input
           id={fieldId}
           aria-invalid={message != null || invalid}
+          maxLength={nameFields.has(name) ? nameMax : undefined}
           {...props}
           {...field}
           // Joined to a prefix, the group draws the border and the focus ring for both.

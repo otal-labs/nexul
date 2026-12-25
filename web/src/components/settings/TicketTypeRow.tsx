@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import { nameMax } from "@nexul/client-core/textLimits";
+
 import { hasColor } from "@/components/board/ticketTypeColor";
 import { ColorSwatchButton } from "@/components/settings/ColorSwatchButton";
 import { RowActionsMenu } from "@/components/settings/RowActionsMenu";
@@ -121,6 +123,7 @@ export const TicketTypeRow = ({ type, projectId }: TicketTypeRowProps) => {
           <input
             className="flex-1 rounded-md border border-input px-2 py-1 text-sm"
             aria-label="Ticket type name"
+            maxLength={nameMax}
             value={rename.text}
             onChange={(event) => rename.setText(event.target.value)}
             autoFocus

@@ -1,5 +1,7 @@
 import { useNavigate } from "react-router";
 
+import { nameWith } from "@nexul/client-core/textLimits";
+
 import { PlayForm } from "@/components/play/PlayForm";
 import { useFormDialog } from "@/hooks/useFormDialog";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
@@ -29,7 +31,7 @@ export const usePlayDialogs = () => {
   const create = (type: PlayType = "ticket") =>
     createFrom("New play", { ...emptyPlayForm(), type, show_when_stage: type === "ticket" ? "progress" : "" });
 
-  const duplicate = (play: Play) => createFrom(`Clone ${play.label}`, { ...playToFormData(play), label: `${play.label} copy` });
+  const duplicate = (play: Play) => createFrom(`Clone ${play.label}`, { ...playToFormData(play), label: nameWith(play.label, " copy") });
 
   return { create, duplicate };
 };

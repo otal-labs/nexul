@@ -8,6 +8,7 @@ import { Pressable, TextInput, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { findPlayTrigger } from "@nexul/client-core/mention";
+import { textMax } from "@nexul/client-core/textLimits";
 
 import { PlayMentionList } from "@/components/chat/PlayMentionList";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -91,6 +92,7 @@ export const ChatComposer = ({ conversationId, editing = null }: ChatComposerPro
       <View className={cn("flex-row items-end rounded-lg border bg-card py-1 pl-3.5 pr-1", focused ? "border-focus" : "border-input")}>
         <TextInput
           multiline
+          maxLength={textMax}
           autoFocus={!!editing}
           value={draft}
           onChangeText={changeDraft}

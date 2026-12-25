@@ -163,7 +163,7 @@ func (s *Service) RenameComputer(ctx context.Context, userID, computerID, name s
 	if err != nil {
 		return nil, err
 	}
-	if computer.Name, err = validateName(name); err != nil {
+	if computer.Name, err = validateName(name, computer.Name); err != nil {
 		return nil, &FieldError{Field: "name", Err: err}
 	}
 	computer.UpdatedAt = s.now().UTC()

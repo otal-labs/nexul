@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/redact"
@@ -87,6 +88,9 @@ func (s *Service) Install(own identity.OwnDevice, createdBy, name string, tier T
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", "", nil, fmt.Errorf("%w: install name is required", apperrs.ErrInvalid)
+	}
+	if err := limits.Name("an integration's name", name, ""); err != nil {
+		return "", "", nil, err
 	}
 	switch tier {
 	case TrustVerified, TrustCommunity:

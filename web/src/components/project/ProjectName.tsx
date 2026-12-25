@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 
+import { nameMax } from "@nexul/client-core/textLimits";
+
 import { ActionInlineEdit } from "@/components/action/ActionInlineEdit";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -41,6 +43,7 @@ export const ProjectName = ({ project, onRename, className }: ProjectNameProps) 
               id="project-name"
               className="flex-1"
               aria-label="Project name"
+              maxLength={nameMax}
               autoFocus
               {...field}
               onBlur={() => void saveRename()}

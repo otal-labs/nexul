@@ -20,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/githubapp"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -106,7 +107,8 @@ func (d issueDesk) fileInBacklog(ctx context.Context, id, projectID, title, body
 		}
 		opt.OriginUnknown = tickets.IsBugType(name)
 	}
-	return d.tickets.Create(ctx, projectID, title, body, "", developer, opt)
+	body, _ = richtext.Fit(body)
+	return d.tickets.Create(ctx, projectID, limits.CutName(title), body, "", developer, opt)
 }
 
 func (d issueDesk) Apply(ctx context.Context, ticketID string, f issuesync.TicketFields, developer string) error {
@@ -114,6 +116,8 @@ func (d issueDesk) Apply(ctx context.Context, ticketID string, f issuesync.Ticke
 	if err != nil {
 		return err
 	}
+	f.Title = limits.CutName(f.Title)
+	f.Body, _ = richtext.Fit(f.Body)
 	if t.Title != f.Title || t.Body != f.Body {
 		if _, err := d.tickets.UpdateTicket(ctx, ticketID, f.Title, f.Body); err != nil {
 			return err
@@ -247,7 +251,7 @@ func (n issueThread) Edit(ctx context.Context, messageID string, c issuesync.Com
 	if err != nil {
 		return err
 	}
-	_, err = n.chat.EditMessage(ctx, messageID, author, c.Body)
+	_, err = n.chat.EditMessage(ctx, messageID, author, limits.CutText(c.Body))
 	return err
 }
 

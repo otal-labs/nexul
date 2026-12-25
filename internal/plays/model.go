@@ -2,6 +2,7 @@
 package plays
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/labels"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
 
@@ -395,6 +397,15 @@ func (t *Trail) stoppedBefore(since time.Time) (stopped []string) {
 		stopped = append(stopped, id)
 	}
 	return stopped
+}
+
+// fits holds a save's texts to the length limits, against before, the play as it was read (ADR 0604).
+func (p *Play) fits(before *Play) error {
+	return cmp.Or(
+		limits.Name("a play's label", p.Label, before.Label),
+		limits.Text("a play's description", p.Description, before.Description),
+		limits.Text("a play's instructions", p.Instructions, before.Instructions),
+	)
 }
 
 // Validate enforces ticket 02's column rule: a ticket play carries exactly one show-when stage, any other play none.

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/otal-labs/nexul/internal/docs/richtext"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
@@ -253,5 +254,7 @@ func firstLine(body string) string {
 // messageMarkdown quotes the message and says who wrote it and where, so the ticket keeps its author and way back.
 func messageMarkdown(m SourceMessage) string {
 	quote := "> " + strings.ReplaceAll(strings.TrimSpace(m.Body), "\n", "\n> ")
+	// Quoting makes a long message longer.
+	quote, _ = richtext.Fit(quote)
 	return quote + "\n\nFrom " + m.Author + " in [chat](" + m.Link + ")."
 }

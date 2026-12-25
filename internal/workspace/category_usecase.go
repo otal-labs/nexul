@@ -10,6 +10,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -23,6 +24,9 @@ func (s *Service) CreateCategory(ctx context.Context, projectID, name string, co
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, fmt.Errorf("%w: category name is required", apperrs.ErrInvalid)
+	}
+	if err := limits.Name("a category's name", name, ""); err != nil {
+		return nil, err
 	}
 	color = colors.Color(strings.TrimSpace(string(color)))
 	if color != "" && !colors.Valid(color) {
@@ -91,7 +95,9 @@ func (s *Service) UpdateCategory(ctx context.Context, id string, name *string, c
 		return nil, err
 	}
 	updated, err := s.cats.Update(ctx, id, func(c *Category) ([]eventbus.OutboxEvent, error) {
-		rename(&c.Name, &c.Color)
+		if err := rename(&c.Name, &c.Color); err != nil {
+			return nil, err
+		}
 		if days != nil {
 			c.StartsOn, c.EndsOn = days.StartsOn, days.EndsOn
 		}

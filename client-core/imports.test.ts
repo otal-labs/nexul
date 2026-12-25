@@ -40,6 +40,7 @@ describe("imports", () => {
   test("an ended import's error outranks its counts", () => {
     expect(importOutcome({ ...anImport(4, { error: "Jira refused the token." }), done: 1 })).toBe("Jira refused the token.");
     expect(importOutcome({ ...anImport(4, { skipped: 2 }), done: 2 })).toBe("2 of 4 in, 2 already here");
+    expect(importOutcome({ ...anImport(4, { shortened: 1 }), done: 4 })).toBe("4 of 4 in, 1 shortened to fit");
   });
 
   test("the phone offers every source but an export upload", () => {

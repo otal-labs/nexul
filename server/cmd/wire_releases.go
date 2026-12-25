@@ -9,6 +9,7 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/docs"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
@@ -30,7 +31,7 @@ type releaseDocs struct {
 
 // CreateNotes writes a release's listed draft as a doc in the project's default folder, as the caller.
 func (d releaseDocs) CreateNotes(ctx context.Context, projectID, title, markdown string) (string, error) {
-	doc, err := d.docs.Create(ctx, projectID, title, markdown)
+	doc, err := d.docs.Create(ctx, projectID, limits.CutName(title), markdown)
 	if err != nil {
 		return "", err
 	}
@@ -39,7 +40,7 @@ func (d releaseDocs) CreateNotes(ctx context.Context, projectID, title, markdown
 
 // WriteNotes replaces the listed draft's body as a new version, as the caller who created it.
 func (d releaseDocs) WriteNotes(ctx context.Context, docID, title, markdown string) error {
-	_, err := d.docs.Update(ctx, docID, title, markdown)
+	_, err := d.docs.Update(ctx, docID, limits.CutName(title), markdown)
 	return err
 }
 
