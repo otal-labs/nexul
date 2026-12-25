@@ -20,7 +20,8 @@ export const PersonAvatar = ({ person, size, className }: PersonAvatarProps) => 
   const served = useApiImageSource(person.avatar_url.startsWith("/api/") ? avatarPath(person.avatar_url, size) : undefined);
   const remote = person.avatar_url.startsWith("https://") ? { uri: person.avatar_url } : undefined;
   const source = served ?? remote;
-  const [failed, setFailed] = useState(false);
+  const [failedURL, setFailedURL] = useState("");
+  const failed = failedURL === person.avatar_url;
   const label = initials(personLabel(person)).slice(0, size < 24 ? 1 : 2);
   const frame = { width: size, height: size, borderRadius: size / 2 };
 
@@ -38,7 +39,7 @@ export const PersonAvatar = ({ person, size, className }: PersonAvatarProps) => 
         </SeededTile>
       )}
       {source && !failed && (
-        <Image accessibilityIgnoresInvertColors source={source} onError={() => setFailed(true)} style={frame} className={cn("shrink-0 bg-accent", className)} />
+        <Image accessibilityIgnoresInvertColors source={source} onError={() => setFailedURL(person.avatar_url)} style={frame} className={cn("shrink-0 bg-accent", className)} />
       )}
     </>
   );
