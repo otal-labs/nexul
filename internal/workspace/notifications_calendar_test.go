@@ -44,6 +44,18 @@ func TestHandleMeetingEvents(t *testing.T) {
 		{"a cancellation tells everyone but who cancelled", "meeting.cancelled", func(t *testing.T, s *NotificationService, p map[string]any) error {
 			return HandleMeetingCancelled(t.Context(), s, notifEvFor(t, "meeting.cancelled", p))
 		}, meetingPayload(nil), KindMeetingCancelled, "Standup was cancelled", []string{"u2", "u3"}},
+		{"one date of a series called off is named, as the day it is where the series repeats", "meeting.cancelled", func(t *testing.T, s *NotificationService, p map[string]any) error {
+			return HandleMeetingCancelled(t.Context(), s, notifEvFor(t, "meeting.cancelled", p))
+		}, meetingPayload(map[string]any{"meeting": map[string]any{
+			"id": "m-1", "workspace_id": "ws-1", "organiser_id": "u1", "title": "Standup", "series_id": "m-0", "repeats": "none",
+			"timezone": "Australia/Sydney", "starts_at": time.Date(2027, 3, 7, 22, 0, 0, 0, time.UTC),
+		}}), KindMeetingCancelled, "Standup on Mon 8 Mar was cancelled", []string{"u2", "u3"}},
+		{"a series called off from a date still ahead names it", "meeting.cancelled", func(t *testing.T, s *NotificationService, p map[string]any) error {
+			return HandleMeetingCancelled(t.Context(), s, notifEvFor(t, "meeting.cancelled", p))
+		}, meetingPayload(map[string]any{"meeting": map[string]any{
+			"id": "m-1", "workspace_id": "ws-1", "organiser_id": "u1", "title": "Standup", "repeats": "weekly",
+			"timezone": "UTC", "starts_at": time.Date(2027, 3, 8, 10, 0, 0, 0, time.UTC),
+		}}), KindMeetingCancelled, "Standup was cancelled from Mon 8 Mar on", []string{"u2", "u3"}},
 		{"a reminder tells every attendee how soon", "meeting.reminder_due", func(t *testing.T, s *NotificationService, p map[string]any) error {
 			return HandleMeetingReminder(t.Context(), s, notifEvFor(t, "meeting.reminder_due", p))
 		}, meetingPayload(map[string]any{"actor_id": "", "occurrence_starts_at": notifFixedNow.Add(10 * time.Minute)}),
