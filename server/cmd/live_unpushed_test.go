@@ -28,7 +28,7 @@ var unpushedTopics = map[string]string{
 	"computer.tunnel_status_changed": retired,
 	"deploy.cancel_requested":        "an order to the runner, whose answer is pushed as the deploy's status",
 	"deploy.log":                     "stored in batches and pushed as deploy.updated",
-	"deploy.requested":               "an order to the runner; POST /api/deploys keeps the gap",
+	"deploy.requested":               "an order to the runner; the deploy it makes is pushed as deploy.updated",
 	"deploy.retried":                 forAutomations,
 	"doc.settled":                    "starts plays once edits stop; the edits were pushed as doc.updated",
 	"due_date.reminder_due":          "becomes a notification, whose notification.created is pushed",

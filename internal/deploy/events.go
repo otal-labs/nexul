@@ -16,7 +16,7 @@ const (
 	TopicDeployStatusChanged   = "deploy.status_changed"
 	TopicDeployRetried         = "deploy.retried"
 	// TopicDeployUpdated fires from the same transaction as the write it announces, so a reader who refetches
-	// on it never sees the record from before the change.
+	// on it never sees the record from before the change; the first one is the deploy being made.
 	TopicDeployUpdated = "deploy.updated"
 	TopicStackCreated  = "service.created"
 	TopicStackUpdated  = "service.updated"
