@@ -338,6 +338,12 @@ func TestSessionCommitWriterFailureKeepsSessionAlive(t *testing.T) {
 	})
 	got := drain(t, b)
 	assert.Equal(t, msgCommit, got.Type)
+
+	writer.fail = false
+	s.handleCommit(context.Background(), c, ClientMsg{
+		Type: msgCommit, Update: "YWxpY2Utc25hcHNob3Q=", BaseSeq: 0, Title: "T", Body: `{"type":"doc"}`,
+	})
+	assert.Equal(t, 1, writer.count(), "sent again, a body that was not saved is saved")
 }
 
 func TestSessionPresenceRelaysAndJoinerGetsRoster(t *testing.T) {

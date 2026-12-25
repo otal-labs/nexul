@@ -12,6 +12,7 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+	"unicode/utf8"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
@@ -280,6 +281,21 @@ func TestParseLogLine(t *testing.T) {
 			assert.Equal(t, tt.want, parseLogLine(LogStreamStdout, tt.raw))
 		})
 	}
+}
+
+func TestLineSplitter_ALongLineSentInPieces_NeverSplitsALetter(t *testing.T) {
+	var got []string
+	w := &lineSplitter{emit: func(s string) { got = append(got, s) }}
+	line := "y" + strings.Repeat("é", logLineMaxBytes)
+	for piece := range slices.Chunk([]byte(line+"\n"), logLineMaxBytes+2) {
+		_, err := w.Write(piece)
+		require.NoError(t, err)
+	}
+	require.Greater(t, len(got), 1)
+	for _, s := range got {
+		assert.True(t, utf8.ValidString(s))
+	}
+	assert.Equal(t, line, strings.Join(got, ""))
 }
 
 func TestShellExecutor_Logs_DockerFailure_EndsWithItsOwnWords(t *testing.T) {

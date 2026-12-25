@@ -233,15 +233,15 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 	titleChanged := m.Title != "" && m.Title != s.lastTitle
 	skip := m.Body == "" || (m.Body == s.lastBody && !titleChanged)
 	overPeer := titleChanged && s.titledBy != nil && s.titledBy != c
-	if !skip {
+	s.mu.Unlock()
+	// Only what was written may be skipped when it is sent again.
+	if !skip && s.writeBody(ctx, m.Title, m.Body) {
+		s.mu.Lock()
 		s.lastBody = m.Body
 		if titleChanged {
 			s.lastTitle, s.titledBy = m.Title, c
 		}
-	}
-	s.mu.Unlock()
-	if !skip {
-		s.writeBody(ctx, m.Title, m.Body)
+		s.mu.Unlock()
 	}
 	s.answerCommit(c, m.Title, seq, titleChanged, overPeer)
 }
@@ -276,11 +276,14 @@ func (s *session) storeSnapshot(ctx context.Context, c *client, m ClientMsg) (in
 	return seq, err
 }
 
-// writeBody pushes a converged state into the canonical doc, firing doc.updated per commit, not per keystroke.
-func (s *session) writeBody(ctx context.Context, title, body string) {
-	if err := s.writer.CommitCollab(ctx, s.docID, title, body); err != nil {
+// writeBody pushes a converged state into the canonical doc, firing doc.updated per commit, not per keystroke, and reports
+// whether it was written.
+func (s *session) writeBody(ctx context.Context, title, body string) bool {
+	err := s.writer.CommitCollab(ctx, s.docID, title, body)
+	if err != nil {
 		s.log.Warn("collab: commit body failed", "doc", s.docID, "error", err)
 	}
+	return err == nil
 }
 
 // handlePresence relays a participant's awareness state and remembers it for late joiners.

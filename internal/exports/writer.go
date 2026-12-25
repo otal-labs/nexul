@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/version"
@@ -228,6 +230,10 @@ func (a *archive) attachments(ctx context.Context, ticketIDs, docIDs, threads []
 	}
 	for _, f := range list {
 		data, err := a.s.read.FileData(ctx, f.ID)
+		// Deleted since the list was read, it is no more part of the project than one deleted a moment earlier.
+		if errors.Is(err, apperrs.ErrNotFound) {
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("read file %s: %w", f.ID, err)
 		}

@@ -237,6 +237,34 @@ func TestExport_HoldsWhatItsCreatorMayReadAndNothingElse(t *testing.T) {
 	assert.Equal(t, exports.Format, m["format"])
 }
 
+// deletesMeanwhile is a store whose file id is deleted between the list of files and its bytes.
+type deletesMeanwhile struct {
+	exports.Reader
+	db *sql.DB
+	id string
+}
+
+func (d deletesMeanwhile) FileData(ctx context.Context, id string) ([]byte, error) {
+	if id == d.id {
+		if _, err := d.db.ExecContext(ctx, `DELETE FROM attachments WHERE id = ?`, id); err != nil {
+			return nil, err
+		}
+	}
+	return d.Reader.FileData(ctx, id)
+}
+
+func TestExport_AFileDeletedWhileItIsWritten_IsLeftOut(t *testing.T) {
+	store, db := open(t)
+	seed(t, db)
+	e, entries := written(t, exports.NewService(exports.Deps{
+		Repo: store.ProjectExports, Reader: deletesMeanwhile{store.ProjectExports, db, "a-1"}, Gate: reader, Dir: t.TempDir(),
+	}))
+	assert.Equal(t, 2, e.Counts.Files)
+	files := lines[exports.Ticket](t, entries["tickets.ndjson"])[0].Files
+	require.Len(t, files, 1)
+	assert.Equal(t, "run.log", files[0].Name)
+}
+
 func TestExport_WhenTheFilesCheckCannotBeRead_NeverCompletesWithoutThem(t *testing.T) {
 	store, db := open(t)
 	seed(t, db)
