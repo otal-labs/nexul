@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -32,6 +33,11 @@ func (e *ShellExecutor) ownedContainers(ctx context.Context, label string) ([]ow
 // runner left, and others the names some other container has. They are removed by id, since a name can change hands.
 func (e *ShellExecutor) leftovers(ctx context.Context, label, owner string, names ...string) (own, others []string, err error) {
 	all, err := e.ownedContainers(ctx, label)
+	own, others = split(all, owner, names...)
+	return own, others, err
+}
+
+func split(all []ownedContainer, owner string, names ...string) (own, others []string) {
 	for _, c := range all {
 		if !slices.Contains(names, c.name) {
 			continue
@@ -42,7 +48,18 @@ func (e *ShellExecutor) leftovers(ctx context.Context, label, owner string, name
 		}
 		others = append(others, c.name)
 	}
-	return own, others, err
+	return own, others
+}
+
+// anothers is an error when the container that has the stack's own name says that it is another stack's: a swap of api has
+// one called api-next, which a stack may be called too. One that says nothing may be the stack's own, from a runner older
+// than the label or imported, so it is replaced.
+func anothers(all []ownedContainer, slug string) error {
+	i := slices.IndexFunc(all, func(c ownedContainer) bool { return c.name == slug && c.owner != "" && c.owner != slug })
+	if i < 0 {
+		return nil
+	}
+	return fmt.Errorf("the container %s on this machine is the stack %s's by its label, so it was left alone; try again once that stack's deploy is over; if the container stays, deploy that stack again, which removes it", slug, all[i].owner)
 }
 
 func sayLeftAlone(logs *logStream, others []string) {
@@ -51,12 +68,8 @@ func sayLeftAlone(logs *logStream, others []string) {
 	}
 }
 
-func (e *ShellExecutor) runLeftovers(ctx context.Context, slug string) (own, others []string, err error) {
-	return e.leftovers(ctx, stackLabel, slug, slug+"-next", slug+"-old")
-}
-
 func (e *ShellExecutor) removeRunLeftovers(ctx context.Context, slug string) error {
-	own, others, err := e.runLeftovers(ctx, slug)
+	own, others, err := e.leftovers(ctx, stackLabel, slug, slug+"-next", slug+"-old")
 	if len(others) > 0 {
 		e.log.Warn("teardown left containers alone, not labelled as this stack's", "stack", slug, "containers", others)
 	}

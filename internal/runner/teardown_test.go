@@ -392,6 +392,12 @@ func TestShellExecutor_Teardown_RemovesWhatASwapLeftByItsLabelAndNothingElse(t *
 		"the old container of a swap goes, and a stack named edge-next stays": {
 			found: scripted{out: "c1 edge edge\nc2 edge-old edge\nc3 edge-next edge-next\n"}, want: []string{"docker rm -f c2", "docker rm -f edge"}, status: BuildStatusSuccess,
 		},
+		"a container of its name that a swap of the stack ed made stays": {
+			found: scripted{out: "c1 ed ed\nc2 edge ed\n"}, status: BuildStatusSuccess,
+		},
+		"a container of its name from a runner older than the label goes": {
+			found: scripted{out: "c1 edge\n"}, want: []string{"docker rm -f edge"}, status: BuildStatusSuccess,
+		},
 		"without a look the stack's own container still goes, and the failure is reported": {
 			found: scripted{err: errors.New("i/o timeout")}, want: []string{"docker rm -f edge"}, status: BuildStatusFailed,
 		},
