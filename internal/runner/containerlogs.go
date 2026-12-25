@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/coder/websocket"
 
@@ -271,9 +272,24 @@ func (w *lineSplitter) Write(p []byte) (int, error) {
 		w.buf = w.buf[i+1:]
 	}
 	if len(w.buf) > logLineMaxBytes {
-		w.flush()
+		whole := len(w.buf) - splitLetter(w.buf)
+		w.emit(string(w.buf[:whole]))
+		w.buf = w.buf[whole:]
 	}
 	return len(p), nil
+}
+
+// splitLetter is how many bytes at the end of b are the start of a letter whose rest is still to come.
+func splitLetter(b []byte) int {
+	for n := 1; n < utf8.UTFMax && n <= len(b); n++ {
+		if last := b[len(b)-n:]; utf8.RuneStart(last[0]) {
+			if utf8.FullRune(last) {
+				return 0
+			}
+			return n
+		}
+	}
+	return 0
 }
 
 func (w *lineSplitter) flush() {
