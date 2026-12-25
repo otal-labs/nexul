@@ -70,7 +70,7 @@ approval lets one identical call run, once; a denied one fails the call with the
 - **A token has at most 5 calls waiting.** Past that a call is refused, saying why, until one is answered or expires,
   so a flood of asks cannot bury a bad one. Its owner gets one Inbox notice, and so one phone push, while any call of
   the token waits; the notice opens all of them, with Deny all waiting for a run that keeps the slots full. Revoking the
-  token is the way out of a run that keeps asking.
+  token is the way out of a run that keeps asking: it denies the calls still waiting, so none of them runs later.
 - **Only the token's owner decides, signed in to a device as themselves.** A token (which is what a run holds), a
   sign-in grant, an automation, or someone viewing Nexul as them cannot. The call then runs as the owner, so it never
   does more than they could do themselves. Deciding is therefore not an MCP tool, and needs no new permission. Changing

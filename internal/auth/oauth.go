@@ -404,7 +404,7 @@ func (s *Service) revokeReplayed(ctx context.Context, grant *PersonalAccessToken
 	if grant == nil {
 		return errOAuthBadGrant
 	}
-	err := s.cfg.PATs.Revoke(ctx, grant.ID, grant.UserID, tokenEvent(TopicTokenRevoked, *grant))
+	err := s.revoke(ctx, *grant)
 	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
 		return fmt.Errorf("revoke replayed grant %s: %w", grant.ID, err)
 	}
