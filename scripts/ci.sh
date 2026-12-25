@@ -24,11 +24,12 @@ jobs_for_changes() {
   local all='^(scripts/ci\.sh|Makefile|\.github/workflows/ci\.yml)$'
   # internal/mcp's guide table test reads the MCP guide page.
   has "$all|"'^(server|runner|internal|cmd|ee)/|^[^/]*\.go$|^go\.(mod|sum)$|^sqlc\.yaml$|^\.goreleaser\.yaml$|^website/src/content/docs/docs/guide/mcp-server\.md$|^scripts/deadcode-allow\.txt$' && echo go
-  has "$all|"'^(web|client-core)/|^(knip\.jsonc|package\.json)$' && echo web
+  # A job whose tests read a file of the server's runs for that file too.
+  has "$all|"'^(web|client-core)/|^(knip\.jsonc|package\.json)$|^internal/(tickets/intake_widget\.js|workspace/model\.go)$' && echo web
   has "$all|"'^desktop/' && echo desktop
   has "$all|"'^website/' && echo website
   has "$all|"'^sdk/|^internal/eventcatalog/schemas\.json$' && echo sdk
-  has "$all|"'^automations/' && echo automations
+  has "$all|"'^automations/|^internal/platform/secretref/secretref_test\.go$' && echo automations
   has "$all|"'^(native|client-core)/|^(knip\.jsonc|package\.json)$|^sdk/src/events\.generated\.ts$' && echo native
   echo repo
   has "$all|"'^(web/src|client-core)/|^web/(e2e/crawl|package\.json$|bun\.lock$|index\.html$)' && echo crawl
