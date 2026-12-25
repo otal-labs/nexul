@@ -67,7 +67,7 @@ func drawDeployStory(t *rapid.T) deployStory {
 		"GitHub", "GitHub", "GitHub", "cancels", "cancels", "cancels", "anything")
 	s := deployStory{
 		build: rapid.Bool().Draw(t, "a build"), swap: rapid.Bool().Draw(t, "routed"), runners: oneOf(t, "runners", 1, 2),
-		doneAnyway: rapid.Bool().Draw(t, "docker finishes what is killed"), healthyAfter: seconds("healthy after", 0, 20, 90, 90),
+		doneAnyway: rapid.Bool().Draw(t, "docker finishes what is killed"), healthyAfter: seconds("healthy after", 0, 20, 90, 90, 270, 400),
 		sick: oneOf(t, "sick", false, false, false, true), token: "ok", lag: seconds("handlers lag", 0, 0, 10, 40),
 		hurried:   oneOf(t, "the name is used again at once", true, true, false),
 		neighbour: oneOf(t, "a neighbour has the name", "", "", "", "api-next", "api-old"),
@@ -93,9 +93,9 @@ func drawDeployStory(t *rapid.T) deployStory {
 		s.sick, s.swap = false, oneOf(t, "routed", true, true, false)
 		s.hangs, s.impatient = oneOf(t, "hangs", "", "run"), oneOf(t, "impatient", true, true, false)
 		if s.swap {
-			s.hangs, s.diesAt = oneOf(t, "hangs", "", "", "run", "rename"), drawDeath(t)
+			s.hangs, s.diesAt = oneOf(t, "hangs", "", "", "run", "rename", "stop", "inspect", "ps", "image", "network"), drawDeath(t)
 		}
-		happenings, kinds = []int{0, 0, 0, 2}, []string{"cancel", "line cut"}
+		happenings, kinds = []int{0, 1, 2, 3}, []string{"cancel", "line cut", "runner away", "runner away", "server restarts"}
 	case "cancels":
 		s.handover, s.lag = oneOf(t, "as it is handed over", "", "cut", "cancel"), seconds("handlers lag", 0, 10, 40, 40)
 		happenings, kinds = []int{1, 2, 3}, []string{"cancel", "cancel", "cancel", "line dead"}
@@ -135,7 +135,7 @@ func drawDeployStory(t *rapid.T) deployStory {
 
 // drawDeath is the step of a swap its runner is killed at.
 func drawDeath(t *rapid.T) string {
-	return oneOf(t, "the runner dies at", "", "", "", "inspect --format {{json .State}} api-next", "rename api api-old", "rename api-next api", "stop api-old")
+	return oneOf(t, "the runner dies at", "", "", "", "inspect --format {{json .State}} api-next", "rename api api-old", "rename api-next api", "stop api-old", "rm -f api-old")
 }
 
 // limit is how long after the last happening the deploy may take to end: what its commands need, and whatever this story has
@@ -157,7 +157,7 @@ func (s deployStory) undisturbed() bool {
 	if strings.HasPrefix(s.token, "limited") {
 		patience = 5 * time.Hour
 	}
-	return len(s.happens) == 0 && s.handover == "" && s.hangs == "" && s.diesAt == "" && !s.sick && s.token != "refused" && (s.token == "ok" || s.tokenFor <= patience)
+	return len(s.happens) == 0 && s.handover == "" && s.hangs == "" && s.diesAt == "" && !s.sick && s.healthyAfter < 5*time.Minute && s.token != "refused" && (s.token == "ok" || s.tokenFor <= patience)
 }
 
 // wrong says why a deploy the story left alone should not have failed.
@@ -280,8 +280,9 @@ func (w *deployWorld) judge(f *fate, stack *deploy.Stack, image string) string {
 	if atOnce {
 		return w.endedOnce(f)
 	}
-	// By then what is still under way on the machine is done, and a dead line has been noticed: three beats, and the way back.
-	time.Sleep(5 * time.Minute)
+	// By then what is still under way on the machine is done, a runner that came back has removed what a swap left, and a dead
+	// line has been noticed: three beats, and the way back.
+	time.Sleep(10 * time.Minute)
 	if w.wire.died() {
 		time.Sleep(6 * deployBeat)
 	}
@@ -405,13 +406,15 @@ func (h *dockerHost) wrongVersion(status deploy.Status, why, image string) strin
 		return fmt.Sprintf("nothing has the name its hostname leads to, and %v runs", h.up)
 	}
 	// A second container stays only when its removal is what hangs; the next deploy removes it.
-	alone := len(h.ofStack()) == 1 || strings.HasPrefix(h.hung, "rm ")
-	if status == deploy.StatusHealthy && (serving != image || !alone) {
-		return fmt.Sprintf("the new version should serve alone, and %v runs", h.up)
+	if len(h.ofStack()) > 1 && !strings.HasPrefix(h.hung, "rm ") {
+		return fmt.Sprintf("one version should run, and %v do", h.up)
+	}
+	if status == deploy.StatusHealthy && serving != image {
+		return fmt.Sprintf("the new version should serve, and %v runs", h.up)
 	}
 	kept := why == runner.DeployErrorCancelled || strings.Contains(why, "the old one goes on serving")
-	if status == deploy.StatusFailed && kept && (serving != oldImage || !alone) {
-		return fmt.Sprintf("the old version should serve alone, and %v runs", h.up)
+	if status == deploy.StatusFailed && kept && serving != oldImage {
+		return fmt.Sprintf("the old version should serve, and %v runs", h.up)
 	}
 	return ""
 }
@@ -499,6 +502,10 @@ func TestDeploy_StoriesThatOnceEndedWrong(t *testing.T) {
 		},
 		"a runner stopped during a teardown answers that it failed, and nobody tries again": {
 			runners: 1, commands: slow, happens: []deployHap{{at: 3 * time.Second, what: "stack deleted"}, {at: 15 * time.Second, what: "runner away", lasts: 20 * time.Second}},
+		},
+		"a runner killed before it removes the old container leaves it running": {runners: 1, commands: quick, swap: true, diesAt: "stop api-old"},
+		"a runner killed while the new container boots leaves it running": {
+			runners: 1, commands: quick, swap: true, healthyAfter: 20 * time.Second, diesAt: "inspect --format {{json .State}} api-next",
 		},
 		"a deploy removes the neighbour that has the name of its new container": {runners: 1, commands: quick, swap: true, neighbour: "api-next"},
 		"a deploy removes the neighbour that has the name of its old container": {runners: 1, commands: quick, swap: true, neighbour: "api-old"},

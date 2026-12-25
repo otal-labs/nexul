@@ -4,10 +4,12 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -621,6 +623,40 @@ func TestShellExecutor_FinishSwaps_FinishesOnlyASwapThatStaysHalfDone(t *testing
 				docker := &scriptCmd{answers: map[string][]scripted{"docker ps -a": tc.looks}}
 				newTestExecutor(docker.run).FinishSwaps(t.Context())
 				assert.Equal(t, tc.want, docker.order("docker rename", "docker stop", "docker rm"))
+			})
+		})
+	}
+}
+
+// What a killed swap left goes once no other runner can still be at it, and nothing goes that such a runner needs.
+func TestShellExecutor_RemoveLeftovers_RemovesOnlyWhatOutlastsASwap(t *testing.T) {
+	const oldLeft, newLeft = "c1 api-old api\nc2 api api\nc3 web web\n", "c1 api api\nc2 api-next api\n"
+	for name, tc := range map[string]struct {
+		looks []scripted
+		state string // of the container with the stack's name, running when empty
+		want  []string
+	}{
+		"killed before it stopped the old container": {looks: []scripted{{out: oldLeft}}, want: []string{"docker stop c1", "docker rm -f c1"}},
+		"killed while the new container booted":      {looks: []scripted{{out: newLeft}}, want: []string{"docker stop c2", "docker rm -f c2"}},
+		"the stack's own container has stopped":      {looks: []scripted{{out: oldLeft}}, state: "exited"},
+		"the stack's own container keeps crashing":   {looks: []scripted{{out: oldLeft}}, state: "restarting"},
+		"another runner's new container takes over":  {looks: []scripted{{out: newLeft}, {out: oldLeft}}},
+		"another runner has begun the next deploy":   {looks: []scripted{{out: newLeft}, {out: "c1 api api\nc5 api-next api\n"}}},
+		"another runner goes back to the old one":    {looks: []scripted{{out: oldLeft}, {out: "c1 api api\n"}}},
+		"nothing has the stack's name":               {looks: []scripted{{out: "c1 api-old api\nc2 api-next api\n"}}},
+		"the container beside it is another stack's": {looks: []scripted{{out: "c1 api api\nc2 api-next api-next\nc3 api-old\n"}}},
+		"what has the name does not say whose it is": {looks: []scripted{{out: "c1 api-old api\nc2 api\n"}}},
+		"Docker does not answer when it looks again": {looks: []scripted{{out: oldLeft}, {err: errors.New("cannot connect to the daemon")}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				state := scripted{out: fmt.Sprintf(`{"Status":%q}`, cmp.Or(tc.state, "running"))}
+				docker, start := &scriptCmd{answers: map[string][]scripted{"docker ps -a": tc.looks, "docker inspect --format {{json .State}} api": {state}}}, time.Now()
+				newTestExecutor(docker.run).RemoveLeftovers(t.Context())
+				assert.Equal(t, tc.want, docker.order("docker rename", "docker stop", "docker rm"))
+				if len(tc.want) > 0 {
+					assert.Greater(t, time.Since(start), healthyTimeout+2*swapCleanupTimeout, "a swap may take that long")
+				}
 			})
 		})
 	}

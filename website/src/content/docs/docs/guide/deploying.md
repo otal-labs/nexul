@@ -73,6 +73,8 @@ If the new container turns unhealthy, stops, or is not healthy within five minut
 - is not running yet, sets `container_name`, or runs more than one container;
 - would need a name another container on the machine has, `api-next` or `api-old` for a stack `api`. The deploy's log names that container. It may be left from a swap whose runner was stopped: check that it is not yours, then remove it with `docker rm -f`.
 
+When the runner itself is stopped during a swap, two versions of a single container can be left running. The runner removes the extra one some seven minutes after it is back. For a compose stack the next deploy does.
+
 Under the services on **Overview**, one line names the ones a deploy swaps and the ones it restarts and why; the deploy's log has the final word. A service whose container already runs its current config and image is left alone.
 
 A service restarted in place is checked once it starts: its deploy fails if the container keeps restarting, stops with an error, or its healthcheck does not pass within five minutes. A container without a healthcheck that exits with code 0 is a job that finished, and passes.

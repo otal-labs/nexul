@@ -44,6 +44,12 @@ all is the same five seconds later (another runner on the machine may be between
 the name and a labelled old one is stopped and removed. Putting the old one back was rejected: it may be from a runner
 that set no label, while the new one always has it and was healthy.
 
+A runner killed at any other step leaves two versions running: the old container beside the new one, or a new one that never
+took over beside the old. A run stack's second container is removed by the next runner that starts: a labelled `<slug>-next`
+or `<slug>-old` beside a labelled `<slug>`, still the same container seven minutes later, is stopped and removed. That is longer
+than a swap takes, whose new container has five minutes to turn healthy, so another runner on the machine that is in the middle
+of one keeps both.
+
 Known limits: a leftover without the label, from a runner older than it, stays until a person removes it, since nothing
 certain tells whose it is. A compose swap killed between its renames is not finished until the next deploy: a person may
 have renamed a compose container to `-old` by hand, and nothing on it tells the two apart. The runner looks once, as it
