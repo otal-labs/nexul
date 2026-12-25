@@ -55,7 +55,7 @@ export const DocBody = ({ body, pageAuthor, holdOutsideImages = false, onTaskPre
       {part.kind === "page" && pageAuthor === undefined && <HtmlPageView code={part.code} />}
       {part.kind === "page" && pageAuthor !== undefined && <HeldHtmlPage code={part.code} author={pageAuthor} />}
       {part.kind === "body" && (
-        <MessageBody body={markdowns[i] ?? ""} onTaskPress={onTaskPress && ((index, text) => onTaskPress((starts[i] ?? 0) + index, text))} />
+        <MessageBody loadOutsideImages body={markdowns[i] ?? ""} onTaskPress={onTaskPress && ((index, text) => onTaskPress((starts[i] ?? 0) + index, text))} />
       )}
     </Fragment>
   ));

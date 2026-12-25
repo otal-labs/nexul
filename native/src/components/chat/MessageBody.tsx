@@ -2,6 +2,7 @@ import { ScrollView, View } from "react-native";
 
 import { isTraceName } from "@nexul/client-core/attachmentTrace";
 import { splitMessageBody, type MessageBodySegment } from "@nexul/client-core/chat";
+import { holdOutsideImages } from "@nexul/client-core/ticketText";
 
 import { MessageImage } from "@/components/chat/MessageImage";
 import { MessageMarkdown, type TaskPress } from "@/components/chat/MessageMarkdown";
@@ -50,12 +51,15 @@ interface MessageBodyProps {
   body: string;
   // pageAuthor, who posted it, offers html-page fences as pages run on a tap; left out where mayOfferPages says no.
   pageAuthor?: string | undefined;
+  // Set by a doc or ticket reader, which decides for itself; anywhere else an image on another site waits for a tap,
+  // since loading it tells that site who read the message and when.
+  loadOutsideImages?: boolean | undefined;
   // Gets each box's index across the whole body, counted over the text segments before its own.
   onTaskPress?: TaskPress | undefined;
 }
 
-export const MessageBody = ({ body, pageAuthor, onTaskPress }: MessageBodyProps) => {
-  const segments = splitMessageBody(body);
+export const MessageBody = ({ body, pageAuthor, loadOutsideImages = false, onTaskPress }: MessageBodyProps) => {
+  const segments = splitMessageBody(loadOutsideImages ? body : holdOutsideImages(body));
   const starts = taskStarts(segments.map((segment) => (segment.kind === "text" ? segment.text : "")));
   return segments.map((segment, i) => (
     <MessageSegment

@@ -126,7 +126,7 @@ A ticket or doc mentioned in a doc or ticket opens when you tap it; one you can'
 
 The Board, Deploys and docs show the projects you're in. Until a project lists you or one of your roles, the app has no Board or Deploys tab, and chat and the inbox work as usual.
 
-Tap an image or [drawing](/docs/guide/docs-tickets-and-board/#docs) in a doc, ticket or chat to open it full screen, then pinch or double-tap to zoom. Drawings are drawn and edited on the web.
+Tap an image or [drawing](/docs/guide/docs-tickets-and-board/#docs) in a doc, ticket or chat to open it full screen, then pinch or double-tap to zoom. Drawings are drawn and edited on the web. In chat, an image on another site shows as a link that opens it, so reading a message tells no other site.
 
 While the app is open, everything on it updates as it changes. If the connection drops, the app catches up on what it missed when it reconnects, and again each time you bring it back to the front.
 
