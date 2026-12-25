@@ -8,7 +8,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/email"
+	"github.com/otal-labs/nexul/internal/issuesync"
+	"github.com/otal-labs/nexul/internal/platform/colors"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
+	"github.com/otal-labs/nexul/internal/workspace"
 )
 
 // TestSettingsEvents_EachWriteLeavesOneFrame: a setting another device can change publishes one event per write naming
@@ -38,6 +41,26 @@ func TestSettingsEvents_EachWriteLeavesOneFrame(t *testing.T) {
 		{"a calendar feed is turned off", "calendar.feed_changed", func() error {
 			return f.svc.calendarSvc.DeleteFeed(identitytest.OwnDevice(signedIn(uWriter)))
 		}, map[string]any{"user_id": uWriter, "on": false}},
+		{"a label gets a color", "ticket.label_colors_changed", func() error {
+			_, err := f.svc.ticketsSvc.SetLabelColor(as(uWriter), pGeneral, "infra", colors.Cyan)
+			return err
+		}, map[string]any{"project_id": pGeneral, "label": "infra", "color": "cyan"}},
+		{"a label is deleted", "ticket.label_colors_changed", func() error {
+			return f.svc.ticketsSvc.DeleteLabel(as(uWriter), pGeneral, "infra")
+		}, map[string]any{"project_id": pGeneral, "label": "infra", "color": nil}},
+		{"CI reports are turned on", "project.ci_reports_changed", func() error {
+			_, err := f.svc.ticketsSvc.SetCIReportsOn(signedIn(uOwner), pGeneral, true)
+			return err
+		}, map[string]any{"project_id": pGeneral, "enabled": true, "token": nil}},
+		{"CI reports are turned off", "project.ci_reports_changed", func() error {
+			_, err := f.svc.ticketsSvc.SetCIReportsOn(as(uOwner), pGeneral, false)
+			return err
+		}, map[string]any{"project_id": pGeneral, "enabled": false}},
+		{"a repository's issues sync", "project.issue_sync_changed", func() error {
+			require.NoError(t, f.svc.workspaceSvc.AddRepo(as(uOwner), pGeneral, "acme", "shop", "other", workspace.RepoRoleApp))
+			_, err := f.svc.issueSyncSvc.Set(as(uOwner), pGeneral, issuesync.Change{Owner: "acme", Repo: "shop", Enabled: new(true)})
+			return err
+		}, map[string]any{"project_id": pGeneral}},
 		{"play traces are switched", "instance.play_traces_changed", func() error {
 			_, err := f.svc.traceSvc.SetEnabled(as(uSteward), false)
 			return err

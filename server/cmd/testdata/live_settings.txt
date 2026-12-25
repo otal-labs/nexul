@@ -32,10 +32,10 @@ PUT /api/pairing/defaults open
 PUT /api/pairing/projects/{id} open
 PUT /api/permissions access.grant.changed
 PUT /api/plays/goals/{goalID} play.goal_updated
-PUT /api/projects/{id}/ci-reports open
+PUT /api/projects/{id}/ci-reports project.ci_reports_changed
 PUT /api/projects/{id}/feedback-board ticket.feedback_changed
 PUT /api/projects/{id}/intake-form ticket.intake_form_changed
-PUT /api/projects/{id}/issue-sync open
+PUT /api/projects/{id}/issue-sync project.issue_sync_changed
 PUT /api/projects/{id}/mail-address project.mail_address_changed
 PUT /api/projects/{id}/secret-scans secret_scan.changed
 PUT /api/projects/{id}/on-call stack.on_call_changed

@@ -1,0 +1,49 @@
+import type { QueryKey } from "@tanstack/react-query";
+import { describe, expect, it } from "vitest";
+
+import { ciReportFollower } from "@/hooks/CIReportHooks";
+import { issueSyncFollower } from "@/hooks/IssueSyncHooks";
+import { labelFollower } from "@/hooks/LabelHooks";
+import { reviewFollower } from "@/hooks/ReviewHooks";
+import type { LiveFollower } from "@/lib/live";
+import { followFrame, isStale, seeded } from "@/test/followFrame";
+
+const names = ["getAllLabels", "p-1"];
+const colors = ["getLabelColors", "p-1", ["bug"]];
+const otherColors = ["getLabelColors", "p-2", ["bug"]];
+
+interface Case {
+  topic: string;
+  follower: LiveFollower;
+  payload: object;
+  held: [QueryKey, unknown][];
+  stale: QueryKey[];
+}
+
+const labels: Case["held"] = [[names, ["bug"]], [colors, { bug: "cyan" }], [otherColors, { bug: "cyan" }], [["getLabelColors", "p-1", undefined], {}]];
+
+describe("settings somebody else changed", () => {
+  it.each<[string, Case]>([
+    ["a label's new color", { topic: "ticket.label_colors_changed", follower: labelFollower, payload: { project_id: "p-1", label: "bug", color: "lime" }, held: labels, stale: [colors] }],
+    ["a color the page has already", { topic: "ticket.label_colors_changed", follower: labelFollower, payload: { project_id: "p-1", label: "bug", color: "cyan" }, held: labels, stale: [] }],
+    ["a deleted label", { topic: "ticket.label_colors_changed", follower: labelFollower, payload: { project_id: "p-1", label: "bug" }, held: labels, stale: [names] }],
+    ["a label made", { topic: "ticket.label_colors_changed", follower: labelFollower, payload: { project_id: "p-1", label: "infra", color: "lime" }, held: labels, stale: [names] }],
+    [
+      "CI reports switched",
+      { topic: "project.ci_reports_changed", follower: ciReportFollower, payload: { project_id: "p-1" }, held: [[["getProjectCIReports", "p-1"], {}], [["getProjectCIReports", "p-2"], {}]], stale: [["getProjectCIReports", "p-1"]] },
+    ],
+    [
+      "an issue sync saved",
+      { topic: "project.issue_sync_changed", follower: issueSyncFollower, payload: { project_id: "p-1" }, held: [[["getIssueSyncs", "p-1"], []], [["getIssueSyncs", "p-2"], []]], stale: [["getIssueSyncs", "p-1"]] },
+    ],
+    [
+      "a linked pull request reviewed",
+      { topic: "ticket.evidence_changed", follower: reviewFollower, payload: { ticket_id: "t-1", cause: "review" }, held: [[["getReviewsByTicket", "t-1"], []], [["getReviewsByTicket", "t-2"], []]], stale: [["getReviewsByTicket", "t-1"]] },
+    ],
+    ["a note, which is no review", { topic: "ticket.evidence_changed", follower: reviewFollower, payload: { ticket_id: "t-1", cause: "note" }, held: [[["getReviewsByTicket", "t-1"], []]], stale: [] }],
+  ])("rereads only what shows %s", async (_name, { topic, follower, payload, held, stale }) => {
+    const client = seeded(held as [unknown[], unknown][]);
+    await followFrame(follower, topic, payload, client);
+    expect(held.map(([key]) => key).filter((key) => isStale(client, key as unknown[]))).toEqual(stale);
+  });
+});

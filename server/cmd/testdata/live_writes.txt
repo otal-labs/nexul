@@ -377,12 +377,12 @@ DELETE /api/projects/repos/{owner}/{name} live project.updated
 DELETE /api/projects/{id} live project.deleted
 PATCH /api/projects/{id} live project.updated
 PUT /api/projects/{id}/campaigns/{rule} live stack.campaign_changed
-PUT /api/projects/{id}/ci-reports gap the project's settings keep its old repositories, tests answer or switch
+PUT /api/projects/{id}/ci-reports live project.ci_reports_changed
 PUT /api/projects/{id}/feedback-board live ticket.feedback_changed
 PUT /api/projects/{id}/feedback-board/requests/{request_id} live ticket.feedback_changed
 POST /api/projects/{id}/feedback-board/requests/{request_id}/ticket live ticket.feedback_changed ticket.created
 PUT /api/projects/{id}/intake-form live ticket.intake_form_changed
-PUT /api/projects/{id}/issue-sync gap the project's settings keep its old repositories, tests answer or switch
+PUT /api/projects/{id}/issue-sync live project.issue_sync_changed
 PUT /api/projects/{id}/mail-address live project.mail_address_changed
 POST /api/projects/{id}/new-services live new_service.changed
 POST /api/projects/{id}/new-services/plan silent a check: it answers what would be made and makes nothing
@@ -480,9 +480,9 @@ POST /api/tickets live ticket.created
 POST /api/tickets/dev-status silent a read sent as POST: its input is too long for a query
 POST /api/tickets/doc-feedback live ticket.created chat.message.created
 POST /api/tickets/from-message live ticket.created chat.message.updated
-POST /api/tickets/labels/colors gap labels keep their old color
-DELETE /api/tickets/labels/colors/{label} gap labels keep their old color
-PUT /api/tickets/labels/{label}/color gap labels keep their old color
+POST /api/tickets/labels/colors silent a read sent as POST: its input is too long for a query
+DELETE /api/tickets/labels/colors/{label} live ticket.label_colors_changed
+PUT /api/tickets/labels/{label}/color live ticket.label_colors_changed
 DELETE /api/tickets/{id} live ticket.deleted
 PATCH /api/tickets/{id} live ticket.updated
 POST /api/tickets/{id}/blocked-by live ticket.link_created
@@ -508,7 +508,7 @@ PATCH /api/tickets/{id}/priority live ticket.updated
 DELETE /api/tickets/{id}/prs live ticket.evidence_changed
 POST /api/tickets/{id}/prs live ticket.evidence_changed ticket.finished
 PUT /api/tickets/{id}/release live release.updated
-POST /api/tickets/{id}/reviews gap the ticket's page does not show the new review until it is read again
+POST /api/tickets/{id}/reviews silent the comment lands on the pull request; the page lists what the git host answers of it
 PATCH /api/tickets/{id}/source live ticket.updated
 PATCH /api/tickets/{id}/status live ticket.status_changed
 POST /api/tickets/{id}/test/fail live ticket.status_changed

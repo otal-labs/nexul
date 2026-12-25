@@ -28,6 +28,7 @@ import (
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/integrations"
+	"github.com/otal-labs/nexul/internal/issuesync"
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/newservice"
 	"github.com/otal-labs/nexul/internal/pairing"
@@ -78,6 +79,7 @@ func declared() []eventbus.Topic {
 		memories.Topics(),
 		toolservers.Topics(),
 		tickets.Topics(),
+		issuesync.Topics(),
 		deploy.Topics(),
 		crashintake.Topics(),
 		runner.Topics(),

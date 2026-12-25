@@ -30,6 +30,7 @@ import (
 	"github.com/otal-labs/nexul/internal/githosts"
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/integrations"
+	"github.com/otal-labs/nexul/internal/issuesync"
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/newservice"
 	"github.com/otal-labs/nexul/internal/pairing"
@@ -178,6 +179,9 @@ var liveRules = map[string]liveRule{
 	tickets.TopicViewChanged:             ticketViewFrame,
 	tickets.TopicFieldChanged:            ticketFrame,
 	tickets.TopicFieldsChanged:           projectTicketsFrame,
+	tickets.TopicLabelColorsChanged:      projectTicketsFrame,
+	tickets.TopicCIReportsChanged:        projectSettingsFrame,
+	issuesync.TopicChanged:               projectSettingsFrame,
 	tickets.TopicVisualChanged:           projectTicketsFrame,
 	tickets.TopicClaimed:                 ticketFrame,
 	tickets.TopicClaimReleased:           ticketFrame,
@@ -752,6 +756,11 @@ var releaseFrame = prepared(func(a liveAudience, p struct {
 	return func(ctx context.Context) bool {
 		return p.Release.ProjectID != "" && a.access.RequireProject(ctx, p.Release.ProjectID, permissions.TicketsRead) == nil && readsNamed(ctx)
 	}
+})
+
+// projectSettingsFrame reaches whoever may read the project's settings, as its CI reports and issue syncs are read.
+var projectSettingsFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
+	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.ProjectsRead) == nil
 })
 
 // findingsFrame counts what a push added, which only who may see the project's findings learns.

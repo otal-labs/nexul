@@ -24,17 +24,20 @@ func (r *TicketsRepo) CIReportsSince(ctx context.Context, projectID string) (tim
 }
 
 // SetCIReportToken replaces the project's token hash, or removes it when hash is empty.
-func (r *TicketsRepo) SetCIReportToken(ctx context.Context, projectID, hash, by string, at time.Time) error {
+func (r *TicketsRepo) SetCIReportToken(ctx context.Context, projectID, hash, by string, at time.Time, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		if hash == "" {
-			return q.DeleteCIReportToken(ctx, projectID)
+			if err := q.DeleteCIReportToken(ctx, projectID); err != nil {
+				return err
+			}
+			return insertOutboxRows(ctx, tx, evts)
 		}
 		err := q.UpsertCIReportToken(ctx, sqlcgen.UpsertCIReportTokenParams{ProjectID: projectID, TokenHash: hash, CreatedBy: by, CreatedAt: at.Unix()})
 		if err != nil {
 			return fmt.Errorf("set ci report token of project %s: %w", projectID, classifyWriteErr(err))
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

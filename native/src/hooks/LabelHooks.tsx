@@ -9,13 +9,12 @@ import { defineQuery } from "@/lib/liveQuery";
 
 export const getLabelColorsKey = "getLabelColors";
 
-// A color change publishes no topic, so the board reads them again when it mounts or the app returns to the front.
 const labelColorsQuery = defineQuery({
   key: getLabelColorsKey,
   fetch: requires("tickets:read", (projectId: string | undefined, labels: string[]) =>
     api.post<Record<string, string>>("/api/tickets/labels/colors", { project_id: projectId, labels }),
   ),
-  refreshes: {},
+  refreshes: { "ticket.label_colors_changed": { key: (p) => p.project_id } },
 });
 
 // The board asks once with its own label set, and its cards read the answer from context.

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/repohost"
 )
@@ -195,7 +197,8 @@ func (s *Service) Set(ctx context.Context, projectID string, c Change) (Sync, er
 	if next.Enabled && (!wasOn || next.Label != current.Label || next.Mode != current.Mode) {
 		next.LastSweptAt = nil
 	}
-	if err := s.d.Repo.PutSync(ctx, next); err != nil {
+	changed := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicChanged, Payload: ChangedEvent{ProjectID: projectID}}
+	if err := s.d.Repo.PutSync(ctx, next, changed); err != nil {
 		return Sync{}, err
 	}
 	return next, nil

@@ -3,6 +3,8 @@ package issuesync
 import (
 	"context"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
 // SyncRepo stores each repository's sync settings.
@@ -11,7 +13,7 @@ type SyncRepo interface {
 	GetSync(ctx context.Context, owner, repo string) (Sync, error)
 	ListSyncsByProject(ctx context.Context, projectID string) ([]Sync, error)
 	ListEnabledSyncs(ctx context.Context) ([]Sync, error)
-	PutSync(ctx context.Context, s Sync) error
+	PutSync(ctx context.Context, s Sync, evts ...eventbus.OutboxEvent) error
 	SetSwept(ctx context.Context, owner, repo string, at time.Time) error
 }
 

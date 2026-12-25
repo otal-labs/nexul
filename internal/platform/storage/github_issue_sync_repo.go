@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/issuesync"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -43,7 +44,7 @@ func (r *IssueSyncRepo) ListEnabledSyncs(ctx context.Context) ([]issuesync.Sync,
 	return toIssueSyncs(rows), nil
 }
 
-func (r *IssueSyncRepo) PutSync(ctx context.Context, s issuesync.Sync) error {
+func (r *IssueSyncRepo) PutSync(ctx context.Context, s issuesync.Sync, evts ...eventbus.OutboxEvent) error {
 	var swept sql.NullInt64
 	if s.LastSweptAt != nil {
 		swept = sql.NullInt64{Int64: s.LastSweptAt.Unix(), Valid: true}
@@ -56,7 +57,7 @@ func (r *IssueSyncRepo) PutSync(ctx context.Context, s issuesync.Sync) error {
 		if err != nil {
 			return fmt.Errorf("put issue sync %s/%s: %w", s.Owner, s.Repo, classifyWriteErr(err))
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

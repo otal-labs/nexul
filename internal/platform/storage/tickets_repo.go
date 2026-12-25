@@ -1266,7 +1266,7 @@ func (r *TicketsRepo) ListLabelNames(ctx context.Context, scope tickets.TicketSc
 }
 
 // SetLabelColor upserts a label's palette color within a project, so an unused label still works.
-func (r *TicketsRepo) SetLabelColor(ctx context.Context, projectID, label string, color colors.Color) error {
+func (r *TicketsRepo) SetLabelColor(ctx context.Context, projectID, label string, color colors.Color, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		now := time.Now().Unix()
 		if err := r.q.WithTx(tx).SetLabelColor(ctx, sqlcgen.SetLabelColorParams{
@@ -1274,7 +1274,7 @@ func (r *TicketsRepo) SetLabelColor(ctx context.Context, projectID, label string
 		}); err != nil {
 			return fmt.Errorf("set color for label %q: %w", label, classifyWriteErr(err))
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -1302,12 +1302,15 @@ func (r *TicketsRepo) ColoredLabels(ctx context.Context, projectID string) ([]st
 	return out, nil
 }
 
-func (r *TicketsRepo) DeleteUnusedLabel(ctx context.Context, projectID, label string) (bool, error) {
+func (r *TicketsRepo) DeleteUnusedLabel(ctx context.Context, projectID, label string, evts ...eventbus.OutboxEvent) (bool, error) {
 	var n int64
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		var err error
 		n, err = r.q.WithTx(tx).DeleteUnusedLabelColor(ctx, sqlcgen.DeleteUnusedLabelColorParams{ProjectID: projectID, Label: label})
-		return err
+		if err != nil || n == 0 {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	if err != nil {
 		return false, fmt.Errorf("delete label %q: %w", label, err)

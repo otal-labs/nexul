@@ -480,7 +480,7 @@ func (r ticketRepo) RemoveLabel(_ context.Context, id, label string, _ []tickets
 	})
 }
 
-func (r ticketRepo) SetLabelColor(_ context.Context, projectID, label string, color colors.Color) error {
+func (r ticketRepo) SetLabelColor(_ context.Context, projectID, label string, color colors.Color, _ ...eventbus.OutboxEvent) error {
 	r.w.labelColor[projectID+"/"+label] = color
 	return nil
 }
@@ -520,7 +520,7 @@ func (r ticketRepo) ColoredLabels(_ context.Context, projectID string) ([]string
 	return out, nil
 }
 
-func (r ticketRepo) DeleteUnusedLabel(_ context.Context, projectID, label string) (bool, error) {
+func (r ticketRepo) DeleteUnusedLabel(_ context.Context, projectID, label string, _ ...eventbus.OutboxEvent) (bool, error) {
 	if len(r.filter(func(t *tickets.Ticket) bool { return t.ProjectID == projectID && slices.Contains(t.Labels, label) })) > 0 {
 		return false, nil
 	}
@@ -1147,7 +1147,7 @@ func (r *issueSyncRepo) ListSyncsByProject(_ context.Context, projectID string) 
 
 func (r *issueSyncRepo) ListEnabledSyncs(context.Context) ([]issuesync.Sync, error) { return nil, nil }
 
-func (r *issueSyncRepo) PutSync(_ context.Context, s issuesync.Sync) error {
+func (r *issueSyncRepo) PutSync(_ context.Context, s issuesync.Sync, _ ...eventbus.OutboxEvent) error {
 	r.syncs = slices.DeleteFunc(r.syncs, func(have issuesync.Sync) bool { return have.Owner == s.Owner && have.Repo == s.Repo })
 	r.syncs = append(r.syncs, s)
 	return nil

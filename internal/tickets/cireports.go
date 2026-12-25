@@ -112,7 +112,7 @@ type CIReportStore interface {
 	// CIReportsSince is when the project's token was made, or ErrNotFound when reports are off.
 	CIReportsSince(ctx context.Context, projectID string) (time.Time, error)
 	// SetCIReportToken replaces the project's token hash; an empty hash removes it.
-	SetCIReportToken(ctx context.Context, projectID, hash, by string, at time.Time) error
+	SetCIReportToken(ctx context.Context, projectID, hash, by string, at time.Time, evts ...eventbus.OutboxEvent) error
 	// ProjectOfCIReportToken is the project whose token hashes to hash, or ErrNotFound.
 	ProjectOfCIReportToken(ctx context.Context, hash string) (string, error)
 	// SaveCIReport replaces the report on the same commit and suite, keeps the project's newest keep, writes the suite's
@@ -164,7 +164,7 @@ func (s *Service) SetCIReportsOn(ctx context.Context, projectID string, on bool)
 		return nil, fmt.Errorf("%w: CI reports are not available on this server", apperrs.ErrInvalid)
 	}
 	if !on {
-		if err := s.ci.SetCIReportToken(ctx, projectID, "", "", time.Time{}); err != nil {
+		if err := s.ci.SetCIReportToken(ctx, projectID, "", "", time.Time{}, ciReportsChanged(projectID, false)); err != nil {
 			return nil, fmt.Errorf("turn off ci reports of project %s: %w", projectID, err)
 		}
 		return &CIReportsSetting{}, nil
@@ -178,10 +178,14 @@ func (s *Service) SetCIReportsOn(ctx context.Context, projectID string, on bool)
 	}
 	token := ciTokenPrefix + crypto.RandomToken(32)
 	at := s.now().UTC().Truncate(time.Second)
-	if err := s.ci.SetCIReportToken(ctx, projectID, crypto.Digest(token), a.ID, at); err != nil {
+	if err := s.ci.SetCIReportToken(ctx, projectID, crypto.Digest(token), a.ID, at, ciReportsChanged(projectID, true)); err != nil {
 		return nil, fmt.Errorf("turn on ci reports of project %s: %w", projectID, err)
 	}
 	return &CIReportsSetting{Enabled: true, CreatedAt: &at, Token: token}, nil
+}
+
+func ciReportsChanged(projectID string, on bool) eventbus.OutboxEvent {
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCIReportsChanged, Payload: CIReportsChangedEvent{ProjectID: projectID, Enabled: on}}
 }
 
 // ReportCI stores a CTRF report sent with a project's token. The token is checked before body is read, so an unknown
