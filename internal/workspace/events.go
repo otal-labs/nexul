@@ -886,10 +886,14 @@ func extractMentions(text string) []string {
 // meetingEvent mirrors the calendar domain's meeting payloads.
 type meetingEvent struct {
 	Meeting struct {
-		ID          string `json:"id"`
-		WorkspaceID string `json:"workspace_id"`
-		OrganiserID string `json:"organiser_id"`
-		Title       string `json:"title"`
+		ID          string    `json:"id"`
+		WorkspaceID string    `json:"workspace_id"`
+		OrganiserID string    `json:"organiser_id"`
+		Title       string    `json:"title"`
+		StartsAt    time.Time `json:"starts_at"`
+		Timezone    string    `json:"timezone"`
+		Repeats     string    `json:"repeats"`
+		SeriesID    string    `json:"series_id"`
 	} `json:"meeting"`
 	ActorID    string    `json:"actor_id"`
 	UserIDs    []string  `json:"user_ids"`
@@ -928,7 +932,23 @@ func HandleMeetingCancelled(ctx context.Context, svc *NotificationService, ev ev
 	if err != nil {
 		return err
 	}
-	return svc.onMeeting(CtxWithEventKey(ctx, ev.ID), e, KindMeetingCancelled, e.Meeting.Title+" was cancelled", e.UserIDs)
+	return svc.onMeeting(CtxWithEventKey(ctx, ev.ID), e, KindMeetingCancelled, cancelledTitle(e, svc.now()), e.UserIDs)
+}
+
+// cancelledTitle says which dates are off when others of the series still stand: one date alone, or a date and all after it.
+func cancelledTitle(e meetingEvent, now time.Time) string {
+	loc, err := time.LoadLocation(e.Meeting.Timezone)
+	if err != nil {
+		loc = time.UTC
+	}
+	date := e.Meeting.StartsAt.In(loc).Format("Mon 2 Jan")
+	if e.Meeting.SeriesID != "" {
+		return e.Meeting.Title + " on " + date + " was cancelled"
+	}
+	if e.Meeting.Repeats != "" && e.Meeting.Repeats != "none" && e.Meeting.StartsAt.After(now) {
+		return e.Meeting.Title + " was cancelled from " + date + " on"
+	}
+	return e.Meeting.Title + " was cancelled"
 }
 
 // HandleMeetingReminder tells each attendee an occurrence is about to start.
