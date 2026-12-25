@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 
@@ -246,8 +248,13 @@ func parseRoutes(n *yaml.Node) ([]Route, error) {
 	return out, nil
 }
 
+// holds is whether the file can hold value under a key with this pattern; the export asks it too, so it reads back.
+func holds(value string, pattern *regexp.Regexp) bool {
+	return value != "" && utf8.RuneCountInString(value) <= maxValue && (pattern == nil || pattern.MatchString(value))
+}
+
 func scalar(n *yaml.Node, key string, pattern *regexp.Regexp) (string, error) {
-	if n.Kind != yaml.ScalarNode || n.Value == "" || len(n.Value) > maxValue || (pattern != nil && !pattern.MatchString(n.Value)) {
+	if n.Kind != yaml.ScalarNode || !holds(n.Value, pattern) {
 		return "", lineError(n.Line, "%s is empty, too long or has characters it can't hold; leave the key out to keep what Nexul has", key)
 	}
 	return n.Value, nil
@@ -301,18 +308,17 @@ func exportFile(stacks []Stack) (string, error) {
 	out := outFile{Version: 1, Stacks: []outStack{}}
 	var skipped strings.Builder
 	for _, s := range stacks {
+		if !holds(s.Name, namePattern) || !holds(s.Machine, namePattern) {
+			fmt.Fprintf(&skipped, "# Left out: %q on %q, a name this file can't hold.\n", s.Name, s.Machine)
+			continue
+		}
 		if s.Template != "" {
 			fmt.Fprintf(&skipped, "# Left out: %s on %s, made from a service template.\n", s.Name, s.Machine)
 			continue
 		}
-		o := outStack{
-			Name: s.Name, Machine: s.Machine, Strategy: s.Strategy, Repository: s.Repository, Branch: s.Branch,
-			Compose: s.Compose, Dockerfile: s.Dockerfile, Ports: s.Ports, Env: s.Env,
-		}
-		for _, r := range s.Routes {
-			if r.Service != "" {
-				o.Hostnames = append(o.Hostnames, outRoute(r))
-			}
+		o, left := exportStack(s)
+		if len(left) > 0 {
+			fmt.Fprintf(&skipped, "# Left out: what this file can't hold of %s on %s: %s.\n", s.Name, s.Machine, strings.Join(left, ", "))
 		}
 		out.Stacks = append(out.Stacks, o)
 	}
@@ -323,4 +329,42 @@ func exportFile(stacks []Stack) (string, error) {
 		return "", fmt.Errorf("write the stacks file: %w", err)
 	}
 	return fileHeader + skipped.String() + b.String(), nil
+}
+
+// exportStack is s as the file spells it, and the keys that hold something parseStack would refuse: a key left out keeps
+// what Nexul has, where a refused one refuses every stack in the file.
+func exportStack(s Stack) (o outStack, left []string) {
+	keep := func(key, value string, ok bool) string {
+		if value == "" || ok {
+			return value
+		}
+		left = append(left, key)
+		return ""
+	}
+	o = outStack{
+		Name: s.Name, Machine: s.Machine, Strategy: s.Strategy,
+		Repository: keep("repository", s.Repository, holds(s.Repository, repoPattern)),
+		Branch:     keep("branch", s.Branch, holds(s.Branch, branchPattern)),
+		Compose:    keep("compose_path", s.Compose, holds(s.Compose, nil) && insideRepo(s.Compose)),
+		Dockerfile: keep("dockerfile", s.Dockerfile, holds(s.Dockerfile, nil) && insideRepo(s.Dockerfile)),
+		Ports:      s.Ports,
+	}
+	// Part of the ports would read as a change to them.
+	if len(s.Ports) > maxList || slices.ContainsFunc(s.Ports, func(p string) bool { return !holds(p, portPattern) }) {
+		o.Ports, left = nil, append(left, "ports")
+	}
+	o.Env = slices.DeleteFunc(slices.Clone(s.Env), func(name string) bool { return !holds(name, envPattern) })
+	o.Env = o.Env[:min(len(o.Env), maxList)]
+	if len(o.Env) < len(s.Env) {
+		left = append(left, "some of env")
+	}
+	for _, r := range s.Routes {
+		if len(o.Hostnames) < maxList && holds(r.Service, namePattern) && holds(r.Hostname, hostnamePattern) {
+			o.Hostnames = append(o.Hostnames, outRoute(r))
+		}
+	}
+	if len(o.Hostnames) < len(s.Routes) {
+		left = append(left, "some of hostnames")
+	}
+	return o, left
 }
