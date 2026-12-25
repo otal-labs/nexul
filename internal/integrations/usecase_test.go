@@ -445,6 +445,14 @@ func TestInstall(t *testing.T) {
 		assert.NotEqual(t, secret, "")
 	})
 
+	t.Run("keeps the webhook address as typed", func(t *testing.T) {
+		svc := newTestServiceWithOwner(newFakeData(), true)
+		// Many frameworks answer the address without its slash with a redirect, which a delivery does not follow.
+		_, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustCommunity, "https://example.com/hook/", []Scope{ScopeDocsWrite})
+		require.NoError(t, err)
+		assert.Equal(t, "https://example.com/hook/", install.WebhookURL)
+	})
+
 	t.Run("raw token authenticates and install scopes are enforced", func(t *testing.T) {
 		f := newFakeData()
 		svc := newTestServiceWithOwner(f, true)
