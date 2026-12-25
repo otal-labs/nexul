@@ -340,10 +340,16 @@ func (s *Service) CancelBooking(ctx context.Context, id, token string) (*Booking
 		return s.bookingView(ctx, b, m, p)
 	}
 	now := s.now().UTC()
+	if err := notOver(m, now); err != nil {
+		return nil, err
+	}
 	err = s.repo.Change(ctx, m.ID, func(stored *Meeting, _ []*Meeting) (Changed, error) {
 		m = stored
 		if m.Cancelled() {
 			return Changed{}, nil
+		}
+		if err := notOver(m, now); err != nil {
+			return Changed{}, err
 		}
 		applyCancel(m, new(true), now)
 		return bookingChanged(b, m, TopicMeetingCancelled, now), nil
@@ -388,6 +394,14 @@ func (s *Service) RescheduleBooking(ctx context.Context, id, token string, start
 		return nil, fmt.Errorf("move booking %s: %w", b.ID, err)
 	}
 	return s.bookingView(ctx, b, m, p)
+}
+
+// notOver refuses to cancel a call that has happened: both sides would be mailed that it is off.
+func notOver(m *Meeting, now time.Time) error {
+	if !m.EndsAt.After(now) {
+		return fmt.Errorf("%w: this call is over", apperrs.ErrConflict)
+	}
+	return nil
 }
 
 // movable refuses to move a call that is cancelled or has started.

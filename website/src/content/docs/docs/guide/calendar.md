@@ -52,7 +52,7 @@ Open a meeting and press **Write notes** (or **Edit notes** once there are some)
 
 ## Reminders
 
-Everyone who hasn't declined gets a reminder before each meeting, in the [inbox](/docs/guide/docs-tickets-and-board/#inbox) and as a phone push. Selecting it opens the meeting. There are no email reminders, but an unread reminder can reach you as a [missed-item email](/docs/guide/email/#missed-item-emails).
+Everyone who hasn't declined gets a reminder before each meeting, in the [inbox](/docs/guide/docs-tickets-and-board/#inbox) and as a phone push. Selecting it opens the meeting. There are no email reminders, but an unread reminder can reach you as a [missed-item email](/docs/guide/email/#missed-item-emails), 15 minutes or more later, which says when it was filed.
 
 A ticket with a due date shows on the calendar on that day. Its developer gets a reminder at 9:00 the day before, in their own timezone. Nexul learns your timezone from the web or phone app the next time you open it, and uses UTC until then. Set a due date on the ticket page; see [Docs, tickets and the board](/docs/guide/docs-tickets-and-board/#tickets).
 
@@ -87,7 +87,7 @@ A visitor picks a day and a time, then gives their name, company, email and a sh
 
 **Emails.** Both sides get an email with a calendar invite once someone who manages connectors [sets up Email](/docs/guide/email/) under **Settings → Connectors** and turns mail on. Without it, calls are still booked but nobody gets an email, and the booking page says so.
 
-**The visitor's link.** Their confirmation and email carry a link to cancel the call or pick another free time. It needs no account; anyone holding the link can use it.
+**The visitor's link.** Their confirmation and email carry a link to cancel the call or pick another free time. It needs no account; anyone holding the link can use it. Once the call has started it can't be moved, and once it is over it can't be cancelled.
 
 **Spam.** The form solves a small puzzle in the visitor's browser before it sends, one address (for IPv6, one /64 network) books at most 5 calls an hour, and one page takes at most 20 bookings a day.
 

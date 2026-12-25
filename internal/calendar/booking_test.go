@@ -479,6 +479,22 @@ func TestManageBooking(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestCancelBooking_OnceTheCallIsOver_IsRefusedAndMailsNobody(t *testing.T) {
+	h := newHarness()
+	openAlicePage(t, h)
+	receipt, _ := bookAndEvent(t, h)
+	events := len(h.repo.events)
+	h.now = at("2026-11-02T09:30:00Z")
+	_, err := h.svc.CancelBooking(t.Context(), receipt.ID, receipt.Token)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Len(t, h.repo.events, events)
+
+	h.now = at("2026-11-02T09:10:00Z")
+	v, err := h.svc.CancelBooking(t.Context(), receipt.ID, receipt.Token)
+	require.NoError(t, err, "one still going can be called off")
+	assert.True(t, v.Cancelled)
+}
+
 func bookAndEvent(t *testing.T, h *harness) (*BookingReceipt, eventbus.Event) {
 	t.Helper()
 	receipt, err := h.svc.Book(t.Context(), "alice", "203.0.113.7", visitor(t, h, "2026-11-02T09:00:00Z"))
