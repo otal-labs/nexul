@@ -20,6 +20,11 @@ export interface PeopleList {
 const unknownPeople = new Map<string, Person>();
 
 const accountId = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+// A company's managed account ends in an underscore and the company's short code.
+const githubLogin = /^[a-z\d]+(-[a-z\d]+)*(_[a-z\d]+)?$/i;
+
+// Whether a login may be a GitHub account's: not an email address, nor the account id that stands in for someone who left.
+export const mayBeGitHubLogin = (login: string): boolean => githubLogin.test(login) && !accountId.test(login);
 
 // Someone the directory doesn't know: shown by the login the caller holds, or in words when it holds an account's id.
 // One object per key, so a memoized row authored by them doesn't re-render on every lookup.
