@@ -139,7 +139,7 @@ func TestHandleDueDateReminder_TellsTheDeveloper(t *testing.T) {
 	n := repo.notifsFor("u2")[0]
 	assert.Equal(t, KindTicketDueSoon, n.Kind)
 	assert.Equal(t, SubjectTicket, n.SubjectType)
-	assert.Equal(t, "REF-7 Ship it is due tomorrow", n.SubjectTitle)
+	assert.Equal(t, "REF-7 Ship it is due on Tue 3 Nov", n.SubjectTitle)
 }
 
 func TestStartsIn(t *testing.T) {

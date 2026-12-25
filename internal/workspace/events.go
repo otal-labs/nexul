@@ -968,16 +968,23 @@ type dueDateReminderEvent struct {
 	WorkspaceID string   `json:"workspace_id"`
 	Key         string   `json:"key"`
 	Title       string   `json:"title"`
+	DueOn       string   `json:"due_on"`
 	UserIDs     []string `json:"user_ids"`
 }
 
-// HandleDueDateReminder tells a ticket's developer it is due tomorrow.
+// HandleDueDateReminder tells a ticket's developer the day it is due, by its date: a due date set to today, or a notice read
+// the next morning, is no longer due tomorrow.
 func HandleDueDateReminder(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
 	e, err := readEvent(ev, "ticket id", func(e dueDateReminderEvent) bool { return e.TicketID != "" })
 	if err != nil {
 		return err
 	}
-	n := notice{subjectType: SubjectTicket, subjectID: e.TicketID, subjectTitle: e.Key + " " + e.Title + " is due tomorrow", workspaceID: e.WorkspaceID, projectID: e.ProjectID}
+	due, err := time.Parse(time.DateOnly, e.DueOn)
+	if err != nil {
+		return apperrs.Fatal(fmt.Errorf("due date %q of ticket %s: %w", e.DueOn, e.TicketID, err))
+	}
+	title := e.Key + " " + e.Title + " is due on " + due.Format("Mon 2 Jan")
+	n := notice{subjectType: SubjectTicket, subjectID: e.TicketID, subjectTitle: title, workspaceID: e.WorkspaceID, projectID: e.ProjectID}
 	ctx = CtxWithEventKey(ctx, ev.ID)
 	return svc.fanOutByUserID(ctx, evtKey(ctx), n, KindTicketDueSoon, e.UserIDs)
 }
