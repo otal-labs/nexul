@@ -107,5 +107,6 @@ export const emailFollower: LiveFollower = {
   // The mail server's sign-in is a connector, and the settings say whether it is there.
   "connector.changed": ({ connector_id: id }: { connector_id: string }, { client }) =>
     id === "email" && client.invalidateQueries({ queryKey: [getEmailSettingsKey] }),
+  "mail.settings_changed": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getEmailSettingsKey] }),
   "mail.preference_changed": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getMailPreferenceKey] }),
 };

@@ -85,10 +85,10 @@ type AllowlistStore interface {
 // SettingsStore persists instance settings; Set bumps the version so tokens regenerate; SetGitHubOAuth doesn't.
 type SettingsStore interface {
 	Get(ctx context.Context) (Settings, error)
-	Set(ctx context.Context, instanceURL string) (Settings, error)
+	Set(ctx context.Context, instanceURL string, evts ...eventbus.OutboxEvent) (Settings, error)
 	SetGitHubOAuth(ctx context.Context, clientID, clientSecret string) (Settings, error)
 	// SetProviderOAuth persists sign-in credentials; both empty disables it; same no-version-bump rule as SetGitHubOAuth.
-	SetProviderOAuth(ctx context.Context, provider Provider, clientID, clientSecret string) (Settings, error)
+	SetProviderOAuth(ctx context.Context, provider Provider, clientID, clientSecret string, evts ...eventbus.OutboxEvent) (Settings, error)
 }
 
 // SetupCodeStore keeps the setup code's hash; Replace leaves exactly the one code, Clear leaves none.

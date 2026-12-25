@@ -45,8 +45,8 @@ DELETE /api/auth/sessions/current live session.revoked
 PUT /api/auth/sessions/current/push-token silent the device's own push token; no page shows it
 DELETE /api/auth/sessions/others live session.revoked
 DELETE /api/auth/sessions/{id} live session.revoked
-PUT /api/auth/settings gap an open settings page keeps the old values
-PUT /api/auth/settings/oauth/{provider} gap an open settings page keeps the old values
+PUT /api/auth/settings live instance.settings_changed
+PUT /api/auth/settings/oauth/{provider} live instance.settings_changed
 POST /api/auth/socket-tickets silent answers with a one-time code, ticket or link and stores nothing a page lists
 PUT /api/auth/timezone silent each app reports its own zone as it opens and no page shows it; a frame would set two devices in two zones against each other
 POST /api/auth/tokens live personal_access_token.minted
@@ -140,9 +140,9 @@ POST /api/dns/instance-record live dns.record_changed
 POST /api/dns/reverse-proxy live dns.gateway_changed
 POST /api/dns/service-hostnames live dns.record_changed
 DELETE /api/dns/service-hostnames/{service} live dns.record_changed
-PUT /api/dns/trial-settings live dns.trial_changed
+PUT /api/dns/trial-settings live dns.trial_settings_changed dns.trial_changed
 POST /api/dns/trials/{trialID}/confirm live dns.trial_changed
-POST /api/dns/trials/{trialID}/revert gap a reverted trial shows until it is read again
+POST /api/dns/trials/{trialID}/revert live dns.trial_changed
 POST /api/dns/tunnels live dns.tunnel_changed
 DELETE /api/dns/tunnels/{tunnelID} live dns.tunnel_changed
 POST /api/dns/tunnels/{tunnelID}/agent live service.created service.updated
@@ -188,7 +188,7 @@ POST /api/docs/{id}/versions silent a history is read when its dialog opens and 
 POST /api/docs/{id}/versions/{version}/restore live doc.updated
 DELETE /api/docs/{id}/watchers/me live doc.watchers.changed
 PUT /api/docs/{id}/watchers/me live doc.watchers.changed
-PATCH /api/email gap an open settings page keeps the old values
+PATCH /api/email live mail.settings_changed connector.changed
 PUT /api/email/preference live mail.preference_changed
 POST /api/email/test silent sends one mail or message; nothing stored that a page shows
 POST /api/email/unsubscribe live mail.preference_changed
@@ -224,7 +224,7 @@ PUT /api/instance/license/auto-refresh live instance.license_auto_refresh_change
 PUT /api/instance/play-traces live instance.play_traces_changed
 DELETE /api/instance/failed-events live instance.failed_events_changed
 POST /api/instance/failed-events/{id}/replay live instance.failed_events_changed
-PUT /api/instance/private-network-targets gap an open settings page keeps the old values
+PUT /api/instance/private-network-targets live instance.private_targets_changed
 DELETE /api/instance/saml live instance.saml_changed
 PUT /api/instance/saml live instance.saml_changed
 POST /api/instance/saml/retire live instance.saml_changed
@@ -438,7 +438,7 @@ DELETE /api/stacks/{id}/database/leftovers/{name} live stack.database_changed
 DELETE /api/stacks/{id}/episodes/{episode_id}/acknowledgement live stack.episode_unacknowledged
 PUT /api/stacks/{id}/episodes/{episode_id}/acknowledgement live stack.episode_acknowledged
 POST /api/stacks/{id}/episodes/{episode_id}/retrospective live stack.episode_retrospective_written
-PUT /api/stacks/{id}/errors live error.group_updated
+PUT /api/stacks/{id}/errors live error.tracking_changed
 DELETE /api/stacks/{id}/findings/{finding_id}/acceptance live stack.findings_changed
 PUT /api/stacks/{id}/findings/{finding_id}/acceptance live stack.findings_changed
 POST /api/stacks/{id}/jobs live stack.jobs_changed

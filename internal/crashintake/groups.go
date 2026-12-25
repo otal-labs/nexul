@@ -118,8 +118,8 @@ type GroupRepo interface {
 	DSN(ctx context.Context, number int64) (DSN, error)
 	StackDSN(ctx context.Context, stackID string) (DSN, error)
 	// CreateDSN stores d and sets its Number.
-	CreateDSN(ctx context.Context, d *DSN) error
-	DeleteDSN(ctx context.Context, stackID string) error
+	CreateDSN(ctx context.Context, d *DSN, evts ...eventbus.OutboxEvent) error
+	DeleteDSN(ctx context.Context, stackID string, evts ...eventbus.OutboxEvent) error
 	// Record folds g's event into its group, filling g from the stored row, and reports whether the event opened it.
 	// With allowNew false an event of no existing group is ErrNotFound; a stack keeping maxGroups seen since since
 	// refuses a new one with ErrStackFull.
@@ -383,18 +383,20 @@ func (g Group) withoutDeploys() Group {
 // SetTracking turns a stack's DSN on, keeping one that exists, or off, which stops its key at once; on again issues
 // a new number and key.
 func (s *Service) SetTracking(ctx context.Context, stackID string, on bool) (Tracking, error) {
-	if _, err := s.stacks.Stack(ctx, stackID, permissions.StacksWrite); err != nil {
+	stack, err := s.stacks.Stack(ctx, stackID, permissions.StacksWrite)
+	if err != nil {
 		return Tracking{}, err
 	}
+	changed := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTrackingChanged, Payload: TrackingChangedEvent{StackID: stackID, ProjectID: stack.ProjectID, Enabled: on}}
 	if !on {
-		if err := s.groups.DeleteDSN(ctx, stackID); err != nil {
+		if err := s.groups.DeleteDSN(ctx, stackID, changed); err != nil {
 			return Tracking{}, err
 		}
 		return s.tracking(ctx, stackID, false, paging.Window{})
 	}
-	_, err := s.groups.StackDSN(ctx, stackID)
+	_, err = s.groups.StackDSN(ctx, stackID)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		err = s.groups.CreateDSN(ctx, &DSN{StackID: stackID, PublicKey: crypto.RandomHex(16), CreatedAt: s.now().UTC()})
+		err = s.groups.CreateDSN(ctx, &DSN{StackID: stackID, PublicKey: crypto.RandomHex(16), CreatedAt: s.now().UTC()}, changed)
 	}
 	if err != nil {
 		return Tracking{}, err

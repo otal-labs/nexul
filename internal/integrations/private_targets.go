@@ -7,6 +7,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
@@ -14,7 +15,7 @@ import (
 type PrivateTargetsStore interface {
 	// PrivateTargets is the switch, and whether migration 0269 turned it on rather than the Owner.
 	PrivateTargets(ctx context.Context) (on, byUpgrade bool, err error)
-	SetPrivateTargets(ctx context.Context, on bool, by string, at time.Time) error
+	SetPrivateTargets(ctx context.Context, on bool, by string, at time.Time, evts ...eventbus.OutboxEvent) error
 }
 
 // InstanceOwners says whether a person holds the instance's Owner role.
@@ -65,7 +66,7 @@ func (p *PrivateTargets) Set(own identity.OwnDevice, on bool) (PrivateTargetsSet
 		return PrivateTargetsSetting{}, err
 	}
 	actor, _ := identity.ActorFromCtx(ctx)
-	if err := p.store.SetPrivateTargets(ctx, on, actor.ID, p.now()); err != nil {
+	if err := p.store.SetPrivateTargets(ctx, on, actor.ID, p.now(), privateTargetsChanged(on)); err != nil {
 		return PrivateTargetsSetting{}, err
 	}
 	return PrivateTargetsSetting{Enabled: on}, nil

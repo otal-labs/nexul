@@ -50,6 +50,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicGatewayChanged, Payload: GatewayChangedEvent{}},
 		{Name: TopicExposureChanged, Payload: ExposureChangedEvent{}},
 		{Name: TopicTrialChanged, Payload: TrialChangedEvent{}},
+		{Name: TopicTrialSettingsChanged, Payload: TrialSettingsChangedEvent{}, Description: "Trials of a DNS change were switched on or off for the instance, or given another window."},
 	}
 }
 

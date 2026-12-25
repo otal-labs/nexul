@@ -28,10 +28,22 @@ const (
 	TopicApprovalRequested = "approval.requested"
 	TopicApprovalDecided   = "approval.decided"
 
+	// TopicSettingsChanged is the instance's address, or a sign-in provider's app, saved.
+	TopicSettingsChanged = "instance.settings_changed"
+
 	TopicAccessReviewSignedOff       = "access_review.signed_off"
 	TopicAccessReviewReminderChanged = "access_review.reminder_changed"
 	TopicAccessReviewDue             = "access_review.due"
 )
+
+// SettingsChangedEvent says which setting was saved and holds none of it.
+type SettingsChangedEvent struct {
+	Setting string `json:"setting" enum:"address,google,discord" jsonschema:"The instance's own address, or the sign-in provider whose app was set or removed."`
+}
+
+func settingsChanged(setting string) eventbus.OutboxEvent {
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicSettingsChanged, Payload: SettingsChangedEvent{Setting: setting}}
+}
 
 // AccessReviewSignedOffEvent names an access review's sign-off and the Owner who made it.
 type AccessReviewSignedOffEvent struct {
@@ -138,6 +150,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicTokenMinted, Payload: TokenChangedEvent{}},
 		{Name: TopicTokenRevoked, Payload: TokenChangedEvent{}},
 		{Name: TopicTokenUpdated, Payload: TokenChangedEvent{}, Description: "The tools a token asks its owner before, or the projects it is held to, were changed; the event names neither."},
+		{Name: TopicSettingsChanged, Payload: SettingsChangedEvent{}, Description: "The instance was given another address, or the app of a sign-in provider was set or removed."},
 		{Name: TopicSessionCreated, Payload: SessionChangedEvent{}},
 		{Name: TopicSessionRevoked, Payload: SessionChangedEvent{}},
 		{Name: TopicIdentityLinked, Payload: IdentityChangedEvent{}},

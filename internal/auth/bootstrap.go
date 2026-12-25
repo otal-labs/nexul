@@ -246,7 +246,7 @@ func (s *Service) UpdateInstanceURL(own identity.OwnDevice, userID, instanceURL 
 	if err := s.requireAnywhere(ctx, userID, permissions.InstanceWrite); err != nil {
 		return Settings{}, err
 	}
-	return s.cfg.Settings.Set(ctx, instanceURL)
+	return s.cfg.Settings.Set(ctx, instanceURL, settingsChanged("address"))
 }
 
 // GenerateConnectionToken mints a connection token from the instance settings (instance:read); carries server info only.

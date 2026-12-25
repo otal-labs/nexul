@@ -705,7 +705,7 @@ func (r *DNSRepo) GetTrialSettings(ctx context.Context) (dns.TrialSettings, erro
 	}, nil
 }
 
-func (r *DNSRepo) SaveTrialSettings(ctx context.Context, st dns.TrialSettings) error {
+func (r *DNSRepo) SaveTrialSettings(ctx context.Context, st dns.TrialSettings, evts ...eventbus.OutboxEvent) error {
 	stream := r.stream.queues(ctx)
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
@@ -714,6 +714,9 @@ func (r *DNSRepo) SaveTrialSettings(ctx context.Context, st dns.TrialSettings) e
 		})
 		if err != nil {
 			return fmt.Errorf("save trial settings: %w", err)
+		}
+		if err := insertOutboxRows(ctx, tx, evts); err != nil {
+			return err
 		}
 		if st.Enabled {
 			return nil

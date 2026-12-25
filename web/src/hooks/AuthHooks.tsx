@@ -273,6 +273,9 @@ export const authFollower: LiveFollower = {
     }
     return refetch(client, getSessionsKey);
   },
+  // The address is in every callback and in the license, and a sign-in provider's app on the sign-in page.
+  "instance.settings_changed": ({ setting }: { setting: string }, { client }) =>
+    Promise.all([refetch(client, getSettingsKey), refetch(client, setting === "address" ? getLicenseKey : getBootstrapStatusKey)]),
   "session.revoked": (_payload: unknown, { client }) => refetch(client, getSessionsKey),
   ...followEach(["personal_access_token.minted", "personal_access_token.revoked", "personal_access_token.updated"], (_payload: unknown, { client }) => refetch(client, getPATsKey)),
   "identity.unlinked": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getIdentitiesKey] }),

@@ -62,7 +62,8 @@ func (s *Service) SetTrialSettings(own identity.OwnDevice, in TrialSettings) (Tr
 		return TrialSettings{}, fmt.Errorf("%w: the window is 30 to 900 seconds", apperrs.ErrInvalid)
 	}
 	out := TrialSettings{Enabled: in.Enabled, WindowSeconds: in.WindowSeconds, UpdatedBy: a.ID, UpdatedAt: s.now().UTC()}
-	if err := s.repo.SaveTrialSettings(ctx, out); err != nil {
+	changed := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTrialSettingsChanged, Payload: TrialSettingsChangedEvent{Enabled: out.Enabled, WindowSeconds: out.WindowSeconds, ActorID: a.ID}}
+	if err := s.repo.SaveTrialSettings(ctx, out, changed); err != nil {
 		return TrialSettings{}, fmt.Errorf("save trial settings: %w", err)
 	}
 	return out, nil
@@ -138,11 +139,21 @@ type TrialChangedEvent struct {
 	ExposureID string    `json:"exposure_id,omitempty"`
 	Label      string    `json:"label,omitempty"`
 	Deadline   time.Time `json:"deadline"`
-	Action     string    `json:"action" enum:"pending,confirmed,reverted,failed"`
+	Action     string    `json:"action" enum:"pending,reverting,confirmed,reverted,failed" jsonschema:"What became of the change; reverting is a failed revert someone had tried again."`
 }
 
-// TopicTrialChanged is published when a change goes on trial, is confirmed, is reverted, or its revert failed.
+// TopicTrialChanged is published when a change goes on trial, is confirmed, is reverted, or its revert failed or is tried again.
 const TopicTrialChanged = "dns.trial_changed"
+
+// TopicTrialSettingsChanged is trials switched on or off for the instance, or given another window.
+const TopicTrialSettingsChanged = "dns.trial_settings_changed"
+
+// TrialSettingsChangedEvent is the dns.trial_settings_changed payload.
+type TrialSettingsChangedEvent struct {
+	Enabled       bool   `json:"enabled"`
+	WindowSeconds int    `json:"window_seconds" jsonschema:"How long a change stays on trial."`
+	ActorID       string `json:"actor_id,omitempty"`
+}
 
 func (s *Service) trialEvent(t Trial, action string) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTrialChanged, Payload: TrialChangedEvent{
@@ -207,7 +218,7 @@ func (s *Service) RetryTrial(ctx context.Context, trialID string) (*Trial, error
 		return nil, fmt.Errorf("%w: only a change whose revert failed can be retried", apperrs.ErrConflict)
 	}
 	a, _ := identity.ActorFromCtx(ctx)
-	if err := s.repo.SettleTrial(ctx, t.ID, TrialFailed, TrialReverting, a.ID, s.now().UTC(), "dns trial revert retried "+t.ID); err != nil {
+	if err := s.repo.SettleTrial(ctx, t.ID, TrialFailed, TrialReverting, a.ID, s.now().UTC(), "dns trial revert retried "+t.ID, s.trialEvent(*t, TrialReverting)); err != nil {
 		return nil, fmt.Errorf("retry trial %s: %w", t.ID, err)
 	}
 	t.State, t.SettledBy = TrialReverting, a.ID

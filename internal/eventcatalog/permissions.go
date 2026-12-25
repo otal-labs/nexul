@@ -43,7 +43,7 @@ var permissionTopics = map[permissions.Action][]string{
 		"stack.woke", "stack.watching_changed", "stack_sync.changed",
 	},
 	"attachments:read":     {"attachment.added", "attachment.deleted"},
-	permissions.StacksLogs: {"error.group_created", "error.group_updated", "error.regressed"},
+	permissions.StacksLogs: {"error.group_created", "error.group_updated", "error.regressed", "error.tracking_changed"},
 	permissions.MemoriesRead: {
 		"interview_answer.cleared", "interview_answer.saved", "interview_draft.dismissed", "interview_draft.saved", "interview_source.added",
 		"interview_source.changed", "interview_source.removed", "interview_template.updated", "memory.created", "memory.deleted", "memory.published",
@@ -62,7 +62,7 @@ var permissionTopics = map[permissions.Action][]string{
 	},
 	permissions.AutomationsRead:  {"automation.changed", "automation.event_skipped", "automation.host_changed"},
 	permissions.IntegrationsRead: {"integration.deliveries_retried", "integration.changed", "integration.permissions_changed"},
-	permissions.ConnectorsRead:   {"connector.changed"},
+	permissions.ConnectorsRead:   {"connector.changed", "mail.settings_changed"},
 	permissions.BotwebhookRead:   {"botwebhook.created", "botwebhook.deleted", "botwebhook.restored", "botwebhook.updated"},
 	"chat:read": {
 		"chat.bot_message.posted", "chat.conversation.created", "chat.conversation.deleted", "chat.conversation.members_changed",
@@ -84,7 +84,7 @@ var permissionTopics = map[permissions.Action][]string{
 	permissions.RepositoriesRead:     {"git_host.changed", "repository.installation.assigned", "repository.installation.unassigned", "secret_scan.changed"},
 	permissions.RepositoriesFindings: {"secret_scan.found"},
 	permissions.TopologyRead:         {"topology.updated"},
-	permissions.DNSRead:              {"dns.exposure_changed", "dns.gateway_changed", "dns.record_changed", "dns.trial_changed", "dns.tunnel_changed"},
+	permissions.DNSRead:              {"dns.exposure_changed", "dns.gateway_changed", "dns.record_changed", "dns.trial_changed", "dns.trial_settings_changed", "dns.tunnel_changed"},
 	"workspaces:read":                {"workspace.archived", "workspace.restored", "workspace.updated"},
 	permissions.WorkspacesExport:     {"export.completed", "export.failed"},
 	permissions.MembersRead: {
@@ -127,7 +127,7 @@ var permissionTopics = map[permissions.Action][]string{
 		"instance.backup_started", "instance.branding_changed", "instance.failed_events_changed", "instance.image_scans_changed",
 		"instance.license_auto_refresh_changed", "instance.license_changed", "instance.play_traces_changed", "instance.restore_changed",
 		"instance.saml_changed", "instance.search_index_changed", "instance.speech_service_changed",
-		"instance.sso_changed", "instance.upgrade_changed", "instance.upgrade_requested",
+		"instance.sso_changed", "instance.private_targets_changed", "instance.settings_changed", "instance.upgrade_changed", "instance.upgrade_requested",
 		"secret_manager.token_rejected",
 	},
 }

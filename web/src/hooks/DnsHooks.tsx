@@ -270,4 +270,5 @@ export const dnsFollower: LiveFollower = {
   "dns.gateway_changed": refetchList(getDnsGatewaysKey),
   "dns.exposure_changed": refetchList(getDnsExposuresKey),
   "dns.trial_changed": refetchList(getDnsTrialsKey),
+  "dns.trial_settings_changed": refetchList(getDnsTrialSettingsKey),
 };

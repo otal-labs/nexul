@@ -1,12 +1,17 @@
 package email
 
-import "github.com/otal-labs/nexul/internal/platform/eventbus"
+import (
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/ids"
+)
 
 const (
 	TopicMailSent   = "mail.sent"
 	TopicMailFailed = "mail.failed"
 	// TopicMailDropped is the first mail a project's address dropped in an hour; it tells the project's managers.
 	TopicMailDropped = "mail.dropped"
+	// TopicSettingsChanged is mail switched on or off, or how mail is received changed; the server's sign-in is a connector.
+	TopicSettingsChanged = "mail.settings_changed"
 	// TopicPreferenceChanged is a person's missed-item mail set, or turned off from its link, so their other devices refetch it.
 	TopicPreferenceChanged = "mail.preference_changed"
 	// TopicProjectAddressChanged is a project's mail address turned on, rotated or off, so an open card stops offering the old one.
@@ -19,6 +24,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicMailSent, Payload: MailEvent{}},
 		{Name: TopicMailFailed, Payload: MailEvent{}},
 		{Name: TopicMailDropped, Payload: MailDroppedEvent{}},
+		{Name: TopicSettingsChanged, Payload: SettingsChangedEvent{}, Description: "Mail was switched on or off, or how this instance receives mail was changed; the event holds no address and no secret."},
 		{Name: TopicPreferenceChanged, Payload: PreferenceChangedEvent{}, Description: "A person's missed-item mail was set, or turned off from the link in one."},
 		{Name: TopicProjectAddressChanged, Payload: ProjectAddressChangedEvent{}, Description: "A project's mail address was turned on, made new or turned off; the address itself stays out."},
 	}
@@ -49,4 +55,13 @@ type ProjectAddressChangedEvent struct {
 	ProjectID string `json:"project_id" jsonschema:"The project whose mail address changed."`
 	On        bool   `json:"on" jsonschema:"Whether the project has an address now; turning it on again makes a new one."`
 	ActorID   string `json:"actor_id" jsonschema:"Who changed it."`
+}
+
+// SettingsChangedEvent says who changed the mail settings, and nothing of them.
+type SettingsChangedEvent struct {
+	ActorID string `json:"actor_id"`
+}
+
+func settingsChanged(actorID string) eventbus.OutboxEvent {
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicSettingsChanged, Payload: SettingsChangedEvent{ActorID: actorID}}
 }
