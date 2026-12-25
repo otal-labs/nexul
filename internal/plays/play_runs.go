@@ -53,8 +53,8 @@ func (r *Runner) ListPlayRuns(ctx context.Context, playID string, waiting bool, 
 	if err != nil {
 		return nil, 0, fmt.Errorf("get play %s: %w", playID, err)
 	}
-	if !r.perm.HasPermission(ctx, actorID(ctx), play.WorkspaceID, permissions.PlaysRead, resourceTypePlay, play.ID) {
-		return nil, 0, fmt.Errorf("get play %s: %w", playID, apperrs.ErrNotFound)
+	if err := allowed(ctx, r.perm, actorID(ctx), play.WorkspaceID, permissions.PlaysRead, resourceTypePlay, play.ID, fmt.Errorf("get play %s: %w", playID, apperrs.ErrNotFound)); err != nil {
+		return nil, 0, err
 	}
 	scope, err := runScope(ctx, r.perm)
 	if err != nil {

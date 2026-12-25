@@ -169,7 +169,11 @@ func (s *Service) gridReach(ctx context.Context, actorID, workspaceID string) ([
 		return nil, false, fmt.Errorf("%w: actor is required", apperrs.ErrUnauthorized)
 	}
 	ctx = s.memoized(ctx)
-	ws := s.layers(ctx, actorID, workspaceID, "")
+	checked, unread := permissions.WithUnread(ctx)
+	ws := s.layers(checked, actorID, workspaceID, "")
+	if err := unread(); err != nil {
+		return nil, false, fmt.Errorf("read the access of %s in workspace %s: %w", actorID, workspaceID, err)
+	}
 	if !ws.member {
 		return nil, false, fmt.Errorf("%w: workspace %s", apperrs.ErrNotFound, workspaceID)
 	}

@@ -5,14 +5,18 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
 // Can reports whether userID may perform action on docID; in a project they are not in, the doc's own rules allow
 // nothing.
 func (s *Service) Can(ctx context.Context, userID, docID string, action permissions.Action) (bool, error) {
-	return s.CanDocs(ctx, userID, "", []string{docID}, action)[docID], nil
+	checked, unread := permissions.WithUnread(ctx)
+	held := s.CanDocs(checked, userID, "", []string{docID}, action)[docID]
+	if err := unread(); err != nil {
+		return false, fmt.Errorf("read the access of %s to doc %s: %w", userID, docID, err)
+	}
+	return held, nil
 }
 
 // CanDocs answers Can for each of docIDs from one read of the rules reaching userID on them, with each project's layers
@@ -37,7 +41,17 @@ func (s *Service) canDocs(ctx context.Context, userID, projectID string, docIDs 
 	if userID == "" || len(docIDs) == 0 {
 		return out
 	}
-	ctx = s.memoized(ctx)
+	read := permissions.Sure(s.memoized(ctx), func(ctx context.Context) bool {
+		s.decideDocs(ctx, out, userID, projectID, docIDs, action, beforeTrash)
+		return true
+	})
+	for id := range out {
+		out[id] = out[id] && read
+	}
+	return out
+}
+
+func (s *Service) decideDocs(ctx context.Context, out map[string]bool, userID, projectID string, docIDs []string, action permissions.Action, beforeTrash bool) {
 	scopes := s.docScopesIn(ctx, projectID, docIDs)
 	for workspaceID, projectIDs := range projectsByWorkspace(scopes) {
 		//nolint:errcheck // Read up front so the docs' projects cost one read per workspace, not one each; a failure reads again per check.
@@ -56,7 +70,6 @@ func (s *Service) canDocs(ctx context.Context, userID, projectID string, docIDs 
 			return own[id].chain()
 		})
 	}
-	return out
 }
 
 // projectsByWorkspace is the projects scopes name, by workspace.
@@ -145,7 +158,6 @@ func (s *Service) docRules(ctx context.Context, docIDs []string, userID string) 
 		return s.repo.DocRules(ctx, missing, userID)
 	})
 	if err != nil {
-		logging.FromCtx(ctx).Error("read doc access rules", "docs", len(docIDs), "err", err)
 		own = make(map[string]*DocRules, len(docIDs))
 		for _, id := range docIDs {
 			own[id] = &DocRules{Doc: unreadRules(resourceTypeDoc, id)}

@@ -188,11 +188,11 @@ func (r *Runner) QueuedForPlay(ctx context.Context, playID string) ([]*QueueItem
 		return nil, fmt.Errorf("get play %s: %w", playID, err)
 	}
 	actor := actorID(ctx)
-	if !r.perm.HasPermission(ctx, actor, play.WorkspaceID, permissions.PlaysRead, resourceTypePlay, play.ID) {
-		return nil, fmt.Errorf("get play %s: %w", playID, apperrs.ErrNotFound)
+	if err := allowed(ctx, r.perm, actor, play.WorkspaceID, permissions.PlaysRead, resourceTypePlay, play.ID, fmt.Errorf("get play %s: %w", playID, apperrs.ErrNotFound)); err != nil {
+		return nil, err
 	}
-	if !r.perm.HasPermission(ctx, actor, play.WorkspaceID, permissions.AutoplaysRead, "", "") {
-		return nil, fmt.Errorf("%w: %s required", apperrs.ErrForbidden, permissions.AutoplaysRead)
+	if err := allowed(ctx, r.perm, actor, play.WorkspaceID, permissions.AutoplaysRead, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, permissions.AutoplaysRead)); err != nil {
+		return nil, err
 	}
 	projectIDs, all, err := r.perm.CallerProjects(ctx, permissions.Member)
 	if err != nil {
@@ -215,8 +215,8 @@ func (r *Runner) QueuedInWorkspace(ctx context.Context, workspaceID string) ([]*
 	if r.queue == nil {
 		return nil, fmt.Errorf("%w: auto plays are not running on this server", apperrs.ErrNotFound)
 	}
-	if !r.perm.HasPermission(ctx, actorID(ctx), workspaceID, permissions.AutoplaysRead, "", "") {
-		return nil, fmt.Errorf("%w: %s required", apperrs.ErrForbidden, permissions.AutoplaysRead)
+	if err := allowed(ctx, r.perm, actorID(ctx), workspaceID, permissions.AutoplaysRead, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, permissions.AutoplaysRead)); err != nil {
+		return nil, err
 	}
 	projectIDs, all, err := r.perm.CallerProjects(ctx, permissions.Member)
 	if err != nil {

@@ -97,8 +97,12 @@ func (s *Service) Get(ctx context.Context, id string) (*Export, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get export %s: %w", id, err)
 	}
-	if err := s.gate.Require(ctx, e.WorkspaceID, permissions.WorkspacesExport); err != nil {
+	err = s.gate.Require(ctx, e.WorkspaceID, permissions.WorkspacesExport)
+	if permissions.Refused(err) {
 		return nil, fmt.Errorf("%w: export %s", apperrs.ErrNotFound, id)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get export %s: %w", id, err)
 	}
 	return s.shaped(e, identity.IsSelf(ctx, e.CreatedBy)), nil
 }

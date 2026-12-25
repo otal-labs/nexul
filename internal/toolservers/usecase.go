@@ -218,7 +218,11 @@ func (s *Service) checkReference(ctx context.Context, key string) error {
 	if kind, _ := secretref.Parse(key); kind != secretref.Reference {
 		return nil
 	}
-	if err := s.gate.RequireAnywhere(ctx, permissions.InstanceWrite); err != nil {
+	err := s.gate.RequireAnywhere(ctx, permissions.InstanceWrite)
+	if err != nil && !permissions.Refused(err) {
+		return fmt.Errorf("check %s: %w", permissions.InstanceWrite, err)
+	}
+	if err != nil {
 		return fmt.Errorf("%w: a secret reference reads the instance's secrets manager, so using one here takes %s; paste the key itself instead", apperrs.ErrForbidden, permissions.InstanceWrite)
 	}
 	if s.secrets == nil {

@@ -312,8 +312,8 @@ func (r *Runner) LatestChoices(ctx context.Context, starterID, playID, projectID
 	if err != nil {
 		return nil, fmt.Errorf("get play %s: %w", playID, err)
 	}
-	if !r.perm.HasPermission(ctx, actorID(ctx), play.WorkspaceID, permissions.PlaysRead, resourceTypePlay, play.ID) {
-		return nil, fmt.Errorf("get play %s: %w", playID, apperrs.ErrNotFound)
+	if err := allowed(ctx, r.perm, actorID(ctx), play.WorkspaceID, permissions.PlaysRead, resourceTypePlay, play.ID, fmt.Errorf("get play %s: %w", playID, apperrs.ErrNotFound)); err != nil {
+		return nil, err
 	}
 	t, err := r.trails.LatestTrailForChoices(ctx, starterID, playID, projectID)
 	if errors.Is(err, apperrs.ErrNotFound) {
@@ -343,8 +343,8 @@ func (r *Runner) requireSteer(ctx context.Context, t *Trail, act string) error {
 	if len(r.readable(ctx, []*Trail{t})) == 0 {
 		return fmt.Errorf("get trail %s: %w", t.ID, apperrs.ErrNotFound)
 	}
-	if !r.perm.HasPermission(ctx, actor, t.WorkspaceID, permissions.PlaysWrite, resourceTypePlay, t.PlayID) {
-		return fmt.Errorf("%w: only the starter or a %s holder can %s", apperrs.ErrForbidden, permissions.PlaysWrite, act)
+	if err := allowed(ctx, r.perm, actor, t.WorkspaceID, permissions.PlaysWrite, resourceTypePlay, t.PlayID, fmt.Errorf("%w: only the starter or a %s holder can %s", apperrs.ErrForbidden, permissions.PlaysWrite, act)); err != nil {
+		return err
 	}
 	return nil
 }

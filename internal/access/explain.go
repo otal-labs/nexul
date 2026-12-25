@@ -1,7 +1,9 @@
 package access
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -82,8 +84,11 @@ func (s *Service) entityOf(ctx context.Context, resourceType, resourceID string)
 		return e, nil
 	case resourceTypeChannel:
 		scope, err := s.channelScope(ctx, resourceID)
-		if err != nil {
+		if errors.Is(err, apperrs.ErrNotFound) {
 			return e, fmt.Errorf("%w: channel %s", apperrs.ErrNotFound, resourceID)
+		}
+		if err != nil {
+			return e, fmt.Errorf("resolve channel %s: %w", resourceID, err)
 		}
 		e.workspaceID = scope.WorkspaceID
 		e.open, e.manage, e.actions = permissions.ChannelsRead, permissions.ChannelsWrite, channelActions
@@ -155,11 +160,18 @@ func (s *Service) Decide(ctx context.Context, userID, resourceType, resourceID s
 	if resourceType == resourceTypeMachine {
 		return s.decideMachine(ctx, userID, resourceID, action)
 	}
-	e, err := s.entityOf(ctx, resourceType, resourceID)
+	held, src := false, Source{}
+	err := permissions.Told(ctx, func(ctx context.Context) error {
+		e, err := s.entityOf(ctx, resourceType, resourceID)
+		if err != nil {
+			return err
+		}
+		held, src = s.answer(ctx, userID, e, action, true)
+		return nil
+	})
 	if err != nil {
 		return false, Source{}, err
 	}
-	held, src := s.answer(ctx, userID, e, action, true)
 	return held, src, nil
 }
 
@@ -187,8 +199,9 @@ func (s *Service) Explain(ctx context.Context, actorID, resourceType, resourceID
 	if err != nil {
 		return nil, err
 	}
-	if opens, _ := s.answer(ctx, actorID, e, e.open, true); !opens {
-		return nil, fmt.Errorf("%w: %s %s", apperrs.ErrNotFound, resourceType, resourceID)
+	checked, unread := permissions.WithUnread(ctx)
+	if opens, _ := s.answer(checked, actorID, e, e.open, true); !opens {
+		return nil, cmp.Or(unread(), fmt.Errorf("%w: %s %s", apperrs.ErrNotFound, resourceType, resourceID))
 	}
 	if userID != actorID {
 		if manages, src := s.answer(ctx, actorID, e, e.manage, true); !manages {
@@ -253,8 +266,9 @@ func (s *Service) ExplainRole(ctx context.Context, actorID, resourceType, resour
 	if err != nil {
 		return nil, err
 	}
-	if opens, _ := s.answer(ctx, actorID, e, e.open, true); !opens {
-		return nil, fmt.Errorf("%w: %s %s", apperrs.ErrNotFound, resourceType, resourceID)
+	checked, unread := permissions.WithUnread(ctx)
+	if opens, _ := s.answer(checked, actorID, e, e.open, true); !opens {
+		return nil, cmp.Or(unread(), fmt.Errorf("%w: %s %s", apperrs.ErrNotFound, resourceType, resourceID))
 	}
 	if manages, src := s.answer(ctx, actorID, e, e.manage, true); !manages {
 		return nil, s.refusal(ctx, e.manage, src)

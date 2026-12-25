@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
@@ -115,7 +116,12 @@ func (s *NotificationService) attempt(ctx context.Context, row *Delivery, now ti
 	if err != nil {
 		return fmt.Errorf("read destination %s: %w", row.DestinationID, err)
 	}
-	if row.SubjectType != "" && !s.canOpen(ctx, notice{subjectType: row.SubjectType, subjectID: row.SubjectID, workspaceID: d.WorkspaceID, projectID: row.ProjectID}, d.OwnerID) {
+	checked, unread := permissions.WithUnread(ctx)
+	opens := row.SubjectType == "" || s.canOpen(checked, notice{subjectType: row.SubjectType, subjectID: row.SubjectID, workspaceID: d.WorkspaceID, projectID: row.ProjectID}, d.OwnerID)
+	if err := unread(); err != nil {
+		return fmt.Errorf("read what the owner of destination %s may open: %w", d.ID, err)
+	}
+	if !opens {
 		row.Status, row.Error = DeliverySkipped, "its owner can no longer read this"
 		return s.dest.repo.RecordAttempt(ctx, row, d.Failures, false, destinationChanged(d, false))
 	}

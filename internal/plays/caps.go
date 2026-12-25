@@ -173,8 +173,8 @@ func (r *Runner) requireWorkspace(ctx context.Context, workspaceID string, actio
 	if r.queue == nil {
 		return fmt.Errorf("%w: auto plays are not running on this server", apperrs.ErrNotFound)
 	}
-	if !r.perm.HasPermission(ctx, actorID(ctx), workspaceID, action, "", "") {
-		return fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action)
+	if err := allowed(ctx, r.perm, actorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action)); err != nil {
+		return err
 	}
 	return nil
 }

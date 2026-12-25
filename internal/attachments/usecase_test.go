@@ -228,10 +228,12 @@ func TestUpload_DocAttachment_RequiresEditBit(t *testing.T) {
 		_, err := newTestService(newFakeRepo(), &fakeAccess{}).Upload(testCtx(), Owner{DocID: "d-1"}, "a.png", pngBytes)
 		require.ErrorIs(t, err, apperrs.ErrNotFound)
 	})
-	t.Run("checker error denies", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), &fakeAccess{can: true, canErr: errors.New("boom")})
-		_, err := s.Upload(testCtx(), Owner{DocID: "d-1"}, "a.png", pngBytes)
-		require.ErrorIs(t, err, apperrs.ErrNotFound)
+	t.Run("a check that failed stores nothing and is a fault", func(t *testing.T) {
+		repo := newFakeRepo()
+		_, err := newTestService(repo, &fakeAccess{can: true, canErr: errors.New("boom")}).Upload(testCtx(), Owner{DocID: "d-1"}, "a.png", pngBytes)
+		require.ErrorContains(t, err, "boom")
+		assert.False(t, permissions.Refused(err))
+		assert.Empty(t, repo.items)
 	})
 	t.Run("nil checker fails closed", func(t *testing.T) {
 		s := newTestService(newFakeRepo(), nil)
@@ -254,10 +256,13 @@ func TestUpload_MemoryAttachment_RequiresWriteBit(t *testing.T) {
 		require.ErrorIs(t, err, apperrs.ErrForbidden)
 		assert.Equal(t, []permissions.Action{permissions.MemoriesWrite}, memoryAccess.calls)
 	})
-	t.Run("checker error denies", func(t *testing.T) {
-		s := newTestServiceWithMemoryAccess(newFakeRepo(), &fakeAccess{can: true}, &fakeMemoryAccess{can: true, canErr: errors.New("boom")})
+	t.Run("a check that failed stores nothing and is a fault", func(t *testing.T) {
+		repo := newFakeRepo()
+		s := newTestServiceWithMemoryAccess(repo, &fakeAccess{can: true}, &fakeMemoryAccess{can: true, canErr: errors.New("boom")})
 		_, err := s.Upload(testCtx(), Owner{MemoryID: "m-1"}, "a.png", pngBytes)
-		require.ErrorIs(t, err, apperrs.ErrForbidden)
+		require.ErrorContains(t, err, "boom")
+		assert.False(t, permissions.Refused(err))
+		assert.Empty(t, repo.items)
 	})
 	t.Run("nil checker fails closed", func(t *testing.T) {
 		s := newTestServiceWithMemoryAccess(newFakeRepo(), &fakeAccess{can: true}, nil)

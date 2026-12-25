@@ -300,8 +300,8 @@ func (r *Runner) pipeline(ctx context.Context, id string, action permissions.Act
 	if err != nil {
 		return nil, err
 	}
-	if !r.perm.HasPermission(ctx, actorID(ctx), p.WorkspaceID, permissions.PlaysRead, "", "") {
-		return nil, fmt.Errorf("get pipeline %s: %w", id, apperrs.ErrNotFound)
+	if err := allowed(ctx, r.perm, actorID(ctx), p.WorkspaceID, permissions.PlaysRead, "", "", fmt.Errorf("get pipeline %s: %w", id, apperrs.ErrNotFound)); err != nil {
+		return nil, err
 	}
 	return p, r.requirePipelines(ctx, p.WorkspaceID, action)
 }
@@ -313,8 +313,8 @@ func (r *Runner) requirePipelines(ctx context.Context, workspaceID string, actio
 	if workspaceID == "" {
 		return fmt.Errorf("%w: workspace id is required", apperrs.ErrInvalid)
 	}
-	if !r.perm.HasPermission(ctx, actorID(ctx), workspaceID, action, "", "") {
-		return fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action)
+	if err := allowed(ctx, r.perm, actorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action)); err != nil {
+		return err
 	}
 	return nil
 }

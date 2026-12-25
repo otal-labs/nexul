@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
@@ -272,6 +273,7 @@ func (r *Runner) dispatchItem(ctx context.Context, pass *queuePass, it *QueueIte
 	trails, err := r.trails.ListTrailsByTarget(ctx, it.TargetType, it.TargetID)
 	if err != nil {
 		r.log.Error("plays: read the trails of a queued run's target", "item", it.ID, "error", err)
+		pass.wakeAt(pass.now.Add(queueRetry))
 		return
 	}
 	if slices.ContainsFunc(trails, func(t *Trail) bool { return t.State.Active() }) {
@@ -293,6 +295,7 @@ func (r *Runner) dispatchItem(ctx context.Context, pass *queuePass, it *QueueIte
 	play, tgt, v, err := r.recheck(ctx, it, trails)
 	if err != nil {
 		r.log.Error("plays: check a queued run again", "item", it.ID, "error", err)
+		pass.wakeAt(pass.now.Add(queueRetry))
 		return
 	}
 	if v.moveTo != "" {
@@ -455,6 +458,9 @@ func (r *Runner) recheck(ctx context.Context, it *QueueItem, trails []*Trail) (*
 		return nil, target{}, v, err
 	}
 	if err := r.checkPlay(ctx, it.PersonID, play, f.ProjectID); err != nil {
+		if permissions.Unread(err) {
+			return nil, target{}, goAhead, fmt.Errorf("check play %s: %w", play.ID, err)
+		}
 		why := r.whyNot(ctx, it.PersonID, it.PlayLabel, it.TargetType, err)
 		if errors.Is(err, apperrs.ErrInvalid) {
 			return nil, target{}, skip(why), nil
@@ -515,6 +521,9 @@ func (r *Runner) recheckFacts(ctx context.Context, it *QueueItem) (Facts, verdic
 // tried again.
 func (r *Runner) queuedTarget(ctx context.Context, it *QueueItem) (target, verdict, error) {
 	tgt, err := r.readTarget(identity.WithActor(ctx, identity.Actor{ID: it.PersonID}), it.TargetType, it.TargetID)
+	if permissions.Unread(err) {
+		return target{}, goAhead, err
+	}
 	if err != nil {
 		return target{}, verdict{status: QueueDidntRun, reason: r.whyNot(ctx, it.PersonID, it.PlayLabel, it.TargetType, err)}, nil
 	}

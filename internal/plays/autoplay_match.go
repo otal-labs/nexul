@@ -706,7 +706,11 @@ func (r *Runner) offer(ctx context.Context, a *AutoPlay, it *QueueItem) (bool, e
 			return false, err
 		}
 	}
-	if reason := r.whyNobody(ctx, it); reason != "" {
+	reason, err := r.whyNobody(ctx, it)
+	if err != nil {
+		return false, err
+	}
+	if reason != "" {
 		return false, r.didntRun(ctx, it, reason)
 	}
 	return r.queue.EnqueueRun(ctx, it, r.queueEvent(TopicQueued, it))
@@ -722,22 +726,28 @@ func (r *Runner) didntRun(ctx context.Context, it *QueueItem, reason string) err
 }
 
 // whyNobody says why a run has nobody to land on: no such person, or one who can't see or run the play there.
-func (r *Runner) whyNobody(ctx context.Context, it *QueueItem) string {
+func (r *Runner) whyNobody(ctx context.Context, it *QueueItem) (string, error) {
 	if it.PersonID == "" && (it.RunOn == RunOnPerson || it.RunOn == RunOnComputer) {
-		return "nobody to run it on: no one has picked who it runs as"
+		return "nobody to run it on: no one has picked who it runs as", nil
 	}
 	if it.PersonID == "" && it.RunOn == RunOnCauser {
-		return fmt.Sprintf("nobody to run it on: no person caused it and the %s has no developer", it.TargetType)
+		return fmt.Sprintf("nobody to run it on: no person caused it and the %s has no developer", it.TargetType), nil
 	}
 	if it.PersonID == "" {
-		return fmt.Sprintf("nobody to run it on: the %s has no %s", it.TargetType, it.RunOn)
+		return fmt.Sprintf("nobody to run it on: the %s has no %s", it.TargetType, it.RunOn), nil
 	}
-	if !r.perm.HasPermission(ctx, it.PersonID, it.WorkspaceID, permissions.Member, resourceTypeProject, it.ProjectID) ||
-		!r.sees(ctx, it.PersonID, it) ||
-		!r.perm.HasPermission(ctx, it.PersonID, it.WorkspaceID, permissions.PlaysRun, resourceTypePlay, it.PlayID) {
-		return fmt.Sprintf("%s may not run %s here", r.login(ctx, it.PersonID), it.PlayLabel)
+	err := permissions.Told(ctx, func(ctx context.Context) error {
+		if !r.perm.HasPermission(ctx, it.PersonID, it.WorkspaceID, permissions.Member, resourceTypeProject, it.ProjectID) ||
+			!r.sees(ctx, it.PersonID, it) ||
+			!r.perm.HasPermission(ctx, it.PersonID, it.WorkspaceID, permissions.PlaysRun, resourceTypePlay, it.PlayID) {
+			return apperrs.ErrForbidden
+		}
+		return nil
+	})
+	if permissions.Refused(err) {
+		return fmt.Sprintf("%s may not run %s here", r.login(ctx, it.PersonID), it.PlayLabel), nil
 	}
-	return ""
+	return "", err
 }
 
 // sees is whether userID can see it's play.

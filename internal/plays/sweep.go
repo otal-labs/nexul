@@ -481,7 +481,11 @@ func (r *Runner) GetSweepDigest(ctx context.Context, sweepID string) (*SweepDige
 	if err != nil {
 		return nil, fmt.Errorf("get sweep %s: %w", sweepID, err)
 	}
-	if _, err := r.seenPlay(ctx, s.PlayID); err != nil {
+	_, err = r.seenPlay(ctx, s.PlayID)
+	if permissions.Unread(err) {
+		return nil, fmt.Errorf("get sweep %s: %w", sweepID, err)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("get sweep %s: %w", sweepID, apperrs.ErrNotFound)
 	}
 	items, err := r.queue.ListQueueBySweep(ctx, s.ID)
@@ -536,8 +540,8 @@ func (r *Runner) seenPlay(ctx context.Context, playID string) (*Play, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get play %s: %w", playID, err)
 	}
-	if !r.perm.HasPermission(ctx, actorID(ctx), play.WorkspaceID, permissions.PlaysRead, resourceTypePlay, play.ID) {
-		return nil, fmt.Errorf("get play %s: %w", playID, apperrs.ErrNotFound)
+	if err := allowed(ctx, r.perm, actorID(ctx), play.WorkspaceID, permissions.PlaysRead, resourceTypePlay, play.ID, fmt.Errorf("get play %s: %w", playID, apperrs.ErrNotFound)); err != nil {
+		return nil, err
 	}
 	return play, nil
 }

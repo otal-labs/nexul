@@ -322,9 +322,21 @@ func (s *NotificationService) ticketProject(ctx context.Context, n notice) strin
 	}
 	projectID, err := s.tickets.ProjectOfTicket(ctx, n.subjectID)
 	if err != nil {
+		permissions.NoteUnread(ctx, err)
 		return ""
 	}
 	return projectID
+}
+
+// reached is those of userIDs may lets through. A read that failed fails them all, so the event is tried again: whoever a
+// no left out would never hear of it.
+func reached(ctx context.Context, userIDs []string, may func(ctx context.Context, userID string) bool) ([]string, error) {
+	checked, unread := permissions.WithUnread(ctx)
+	people := slices.DeleteFunc(slices.Clone(userIDs), func(id string) bool { return !may(checked, id) })
+	if err := unread(); err != nil {
+		return nil, fmt.Errorf("read who a notice reaches: %w", err)
+	}
+	return people, nil
 }
 
 // onTicketCreated fans out ticket.assigned to the developer and tester and ticket.mentioned to every @-mentioned user.
@@ -556,12 +568,11 @@ func (s *NotificationService) onMemoryUpdated(ctx context.Context, m memoryRef, 
 		authorLabel = "Agent via " + authorLabel
 	}
 	subjectTitle := fmt.Sprintf("%s — v%d by %s", m.Title, m.Version, authorLabel)
-	var recipients []string
-	for _, uid := range userIDs {
-		if !s.access.CanInProject(ctx, uid, m.ProjectID, permissions.MemoriesRead) {
-			continue
-		}
-		recipients = append(recipients, uid)
+	recipients, err := reached(ctx, userIDs, func(ctx context.Context, uid string) bool {
+		return s.access.CanInProject(ctx, uid, m.ProjectID, permissions.MemoriesRead)
+	})
+	if err != nil {
+		return err
 	}
 	n := notice{subjectType: SubjectMemory, subjectID: m.ID, subjectTitle: subjectTitle, workspaceID: m.WorkspaceID, actorID: authorID}
 	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindMemoryUpdated, recipients)
@@ -577,11 +588,11 @@ func (s *NotificationService) onMemoryProposed(ctx context.Context, e memoryProp
 	if err != nil {
 		return fmt.Errorf("list members for workspace %s: %w", e.WorkspaceID, err)
 	}
-	var recipients []string
-	for _, uid := range userIDs {
-		if s.access.CanInProject(ctx, uid, e.ProjectID, permissions.MemoriesWrite) {
-			recipients = append(recipients, uid)
-		}
+	recipients, err := reached(ctx, userIDs, func(ctx context.Context, uid string) bool {
+		return s.access.CanInProject(ctx, uid, e.ProjectID, permissions.MemoriesWrite)
+	})
+	if err != nil {
+		return err
 	}
 	by := "a person"
 	if e.AuthorVia == "mcp" {
@@ -723,10 +734,11 @@ func (s *NotificationService) onOnCallOver(ctx context.Context, e onCallOverEven
 		people = append(people, paged...)
 	}
 	slices.Sort(people)
-	for _, userID := range slices.Compact(people) {
-		if !s.canOpen(ctx, n, userID) {
-			continue
-		}
+	people, err := reached(ctx, slices.Compact(people), func(ctx context.Context, userID string) bool { return s.canOpen(ctx, n, userID) })
+	if err != nil {
+		return err
+	}
+	for _, userID := range people {
 		row := n.row(evtKey(ctx), userID, KindOnCallOver, s.now().UTC())
 		created, push := noticeEvents(n, []*Notification{row})
 		if err := s.repo.CloseNotice(ctx, row, KindOnCallPaged, created, push); err != nil {
@@ -828,8 +840,12 @@ func (s *NotificationService) onOnCallEmpty(ctx context.Context, e onCallEmptyEv
 	}
 	n := notice{subjectType: SubjectOnCall, subjectID: e.ProjectID, workspaceID: project.WorkspaceID, projectID: e.ProjectID,
 		subjectTitle: fmt.Sprintf("Nobody is on call for %s any more: %s", project.Name, why)}
-	if e.SetBy != "" && s.canOpen(ctx, n, e.SetBy) {
-		return s.fanOutByUserID(ctx, evtKey(ctx), n, KindOnCallAssigned, []string{e.SetBy})
+	setBy, err := reached(ctx, []string{e.SetBy}, func(ctx context.Context, id string) bool { return id != "" && s.canOpen(ctx, n, id) })
+	if err != nil {
+		return err
+	}
+	if len(setBy) > 0 {
+		return s.fanOutByUserID(ctx, evtKey(ctx), n, KindOnCallAssigned, setBy)
 	}
 	return s.tellOwners(ctx, KindOnCallAssigned, n)
 }
@@ -1273,9 +1289,13 @@ func (n notice) row(key, userID string, kind Kind, now time.Time) *Notification 
 
 // create writes the rows with both outbox events; every fan-out passes through here, so the actor is dropped once for all kinds.
 func (s *NotificationService) create(ctx context.Context, n notice, toCreate []*Notification) error {
+	checked, unread := permissions.WithUnread(ctx)
 	toCreate = slices.DeleteFunc(toCreate, func(row *Notification) bool {
-		return row.UserID == n.actorID || !s.canOpen(ctx, n, row.UserID)
+		return row.UserID == n.actorID || !s.canOpen(checked, n, row.UserID)
 	})
+	if err := unread(); err != nil {
+		return fmt.Errorf("read who a notice reaches: %w", err)
+	}
 	if len(toCreate) == 0 {
 		return nil
 	}

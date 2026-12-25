@@ -52,8 +52,8 @@ func (s *Service) CallSummaryPlay(ctx context.Context, workspaceID string) (*Pla
 	if !play.Enabled {
 		return nil, fmt.Errorf("%w: play %q is switched off", apperrs.ErrInvalid, play.Label)
 	}
-	if !s.perm.HasPermission(ctx, actorID(ctx), workspaceID, permissions.PlaysRun, resourceTypePlay, play.ID) {
-		return nil, fmt.Errorf("%w: %s required on play %q", apperrs.ErrForbidden, permissions.PlaysRun, play.Label)
+	if err := allowed(ctx, s.perm, actorID(ctx), workspaceID, permissions.PlaysRun, resourceTypePlay, play.ID, fmt.Errorf("%w: %s required on play %q", apperrs.ErrForbidden, permissions.PlaysRun, play.Label)); err != nil {
+		return nil, err
 	}
 	return play, nil
 }

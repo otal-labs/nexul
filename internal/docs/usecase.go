@@ -833,8 +833,14 @@ func (s *Service) trashed(ctx context.Context, id string) (*Doc, error) {
 	if err != nil {
 		return nil, fmt.Errorf("doc %s in the trash: %w", id, err)
 	}
-	if !s.can(ctx, d.ID, permissions.DocsDelete) {
-		return nil, fmt.Errorf("%w: doc %s in the trash", apperrs.ErrNotFound, id)
+	err = permissions.Told(ctx, func(ctx context.Context) error {
+		if !s.can(ctx, d.ID, permissions.DocsDelete) {
+			return fmt.Errorf("%w: doc %s in the trash", apperrs.ErrNotFound, id)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return d, nil
 }
@@ -1091,22 +1097,28 @@ func (s *Service) CreateNamedVersion(ctx context.Context, docID, name string) (*
 // require answers a doc its caller may not read, whose project they are not in, or outside their workspaces, as not
 // found; an action refused on a doc they read is forbidden, naming its source (ADR 0148).
 func (s *Service) require(ctx context.Context, docID string, action permissions.Action) error {
-	if s.can(ctx, docID, action) {
-		return nil
-	}
-	if d, err := s.repo.GetByID(ctx, docID); err == nil {
-		if memberErr := s.requireProject(ctx, d.ProjectID, permissions.Member); memberErr != nil {
-			return memberErr
+	return permissions.Told(ctx, func(ctx context.Context) error {
+		if s.can(ctx, docID, action) {
+			return nil
 		}
-	}
-	actor, _ := identity.ActorFromCtx(ctx)
-	if s.access == nil || actor.ID == "" {
-		return fmt.Errorf("%w: no %s permission on doc %s", apperrs.ErrForbidden, action, docID)
-	}
-	if action == permissions.DocsRead || !s.can(ctx, docID, permissions.DocsRead) {
-		return fmt.Errorf("%w: doc %s", apperrs.ErrNotFound, docID)
-	}
-	return s.access.RefuseDoc(ctx, actor.ID, docID, action)
+		d, err := s.repo.GetByID(ctx, docID)
+		if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+			return fmt.Errorf("get doc %s: %w", docID, err)
+		}
+		if err == nil {
+			if memberErr := s.requireProject(ctx, d.ProjectID, permissions.Member); memberErr != nil {
+				return memberErr
+			}
+		}
+		actor, _ := identity.ActorFromCtx(ctx)
+		if s.access == nil || actor.ID == "" {
+			return fmt.Errorf("%w: no %s permission on doc %s", apperrs.ErrForbidden, action, docID)
+		}
+		if action == permissions.DocsRead || !s.can(ctx, docID, permissions.DocsRead) {
+			return fmt.Errorf("%w: doc %s", apperrs.ErrNotFound, docID)
+		}
+		return s.access.RefuseDoc(ctx, actor.ID, docID, action)
+	})
 }
 
 // canEach is can for every doc in ds, one check per project rather than one per doc.
@@ -1135,9 +1147,9 @@ func (s *Service) can(ctx context.Context, docID string, action permissions.Acti
 	if !ok || actor.ID == "" {
 		return false
 	}
-	allowed, err := s.access.Can(ctx, actor.ID, docID, action)
-	if err != nil {
-		return false
-	}
-	return allowed
+	return permissions.Sure(ctx, func(ctx context.Context) bool {
+		allowed, err := s.access.Can(ctx, actor.ID, docID, action)
+		permissions.NoteUnread(ctx, err)
+		return err == nil && allowed
+	})
 }

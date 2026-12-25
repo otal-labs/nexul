@@ -464,7 +464,7 @@ func perPerson[P any](check func(ctx context.Context, a liveAudience, p P) bool)
 
 // passes is a check's yes. A read that failed is no, and noted for a caller who asks what the no rests on.
 func passes(ctx context.Context, err error) bool {
-	access.NoteUnread(ctx, err)
+	permissions.NoteUnread(ctx, err)
 	return err == nil
 }
 
@@ -479,7 +479,7 @@ func readsRow(load func(context.Context, string) (func(context.Context) error, e
 		if !loaded {
 			var err error
 			check, err = load(ctx, id)
-			access.NoteUnread(ctx, err)
+			permissions.NoteUnread(ctx, err)
 			loaded = true
 		}
 		return check != nil && passes(ctx, check(ctx))
@@ -1221,7 +1221,7 @@ func projectReaders(gate *access.Service, store *storage.Store) func(context.Con
 // whoPasses is the candidates check lets through, each asked as themselves, before the thing called id is deleted. A read
 // that fails fails the delete, which can be tried again: whoever it left out would never hear of it.
 func whoPasses(ctx context.Context, gate *access.Service, candidates []string, id string, check func(context.Context) error) ([]string, error) {
-	ctx, unread := access.WithUnread(access.WithMemo(ctx, gate.NewMemo()))
+	ctx, unread := permissions.WithUnread(access.WithMemo(ctx, gate.NewMemo()))
 	readers := []string{}
 	for _, userID := range candidates {
 		if passes(ctx, check(identity.WithActor(ctx, identity.Actor{ID: userID}))) {
