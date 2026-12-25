@@ -65,6 +65,7 @@ import { projectLinkFollower } from "@/hooks/PairingProjectHooks";
 import { peopleFollower } from "@/hooks/PeopleHooks";
 import { permissionRulesFollower } from "@/hooks/PermissionHooks";
 import { playFollower } from "@/hooks/PlayHooks";
+import { privateNetworkTargetsFollower } from "@/hooks/PrivateNetworkTargetsHooks";
 import { projectFollower } from "@/hooks/ProjectHooks";
 import { reactionFollower } from "@/hooks/ReactionHooks";
 import { repositoryFollower } from "@/hooks/RepositoryHooks";
@@ -216,6 +217,7 @@ const followers: LiveFollower[] = [
   permissionRulesFollower,
   permissionFollower,
   playFollower,
+  privateNetworkTargetsFollower,
   projectFollower,
   reactionFollower,
   releaseFollower,

@@ -137,7 +137,7 @@ func (s *Service) Update(own identity.OwnDevice, p Patch) (Settings, error) {
 		}
 	}
 	if p.Enabled != nil {
-		if err := s.cfg.Repo.SetEnabled(ctx, *p.Enabled, actor.ID, s.cfg.Now().UTC()); err != nil {
+		if err := s.cfg.Repo.SetEnabled(ctx, *p.Enabled, actor.ID, s.cfg.Now().UTC(), settingsChanged(actor.ID)); err != nil {
 			return Settings{}, err
 		}
 	}

@@ -1,12 +1,16 @@
 import type { QueryKey } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
+import { getLicenseKey } from "@/ee/hooks/LicenseHooks";
+import { authFollower } from "@/hooks/AuthHooks";
 import { automationHostFollower } from "@/hooks/AutomationHostHooks";
 import { bookingFollower } from "@/hooks/BookingHooks";
 import { ciReportFollower } from "@/hooks/CIReportHooks";
 import { computerSetupFollower } from "@/hooks/ComputerSetupHooks";
 import { connectorFollower } from "@/hooks/ConnectorsHooks";
+import { dnsFollower, getDnsTrialSettingsKey } from "@/hooks/DnsHooks";
 import { docsMirrorFollower } from "@/hooks/DocsMirrorHooks";
+import { errorFollower } from "@/hooks/ErrorHooks";
 import { integrationFollower } from "@/hooks/IntegrationHooks";
 import { issueSyncFollower } from "@/hooks/IssueSyncHooks";
 import { labelFollower } from "@/hooks/LabelHooks";
@@ -37,6 +41,8 @@ const labels: Case["held"] = [[names, ["bug"]], [colors, { bug: "cyan" }], [othe
 const connections: Case["held"] = [
   [["connectors"], []], [["connector-app-config", "github"], {}], [["connector-app-config", "cloudflare"], {}], [["repository-installations"], []], [["repositories", ""], []],
 ];
+
+const instance: Case["held"] = [[["getSettings"], {}], [[getLicenseKey], {}], [["getBootstrapStatus"], {}]];
 
 describe("settings somebody else changed", () => {
   it.each<[string, Case]>([
@@ -102,6 +108,22 @@ describe("settings somebody else changed", () => {
     ],
     ["the person's booking page", { topic: "calendar.booking_page_changed", follower: bookingFollower, payload: { user_id: "u-1" }, held: [[["getMyBookingPage"], {}]], stale: [["getMyBookingPage"]] }],
     ["a passkey's new name", { topic: "passkey.renamed", follower: passkeyFollower, payload: { user_id: "u-1" }, held: [[["getPasskeys"], {}]], stale: [["getPasskeys"]] }],
+    [
+      "the instance's address",
+      { topic: "instance.settings_changed", follower: authFollower, payload: { setting: "address" }, held: instance, stale: [["getSettings"], [getLicenseKey]] },
+    ],
+    [
+      "a sign-in provider's app",
+      { topic: "instance.settings_changed", follower: authFollower, payload: { setting: "google" }, held: instance, stale: [["getSettings"], ["getBootstrapStatus"]] },
+    ],
+    [
+      "the DNS trials' window",
+      { topic: "dns.trial_settings_changed", follower: dnsFollower, payload: { enabled: true }, held: [[[getDnsTrialSettingsKey], {}], [["dnsTrials"], []]], stale: [[getDnsTrialSettingsKey]] },
+    ],
+    [
+      "a stack's error tracking",
+      { topic: "error.tracking_changed", follower: errorFollower, payload: { stack_id: "s-1" }, held: [[["getStackErrors", "s-1", false], {}], [["getStackErrors", "s-2", false], {}]], stale: [["getStackErrors", "s-1", false]] },
+    ],
     ["a note, which is no review", { topic: "ticket.evidence_changed", follower: reviewFollower, payload: { ticket_id: "t-1", cause: "note" }, held: [[["getReviewsByTicket", "t-1"], []]], stale: [] }],
   ])("rereads only what shows %s", async (_name, { topic, follower, payload, held, stale }) => {
     const client = seeded(held as [unknown[], unknown][]);

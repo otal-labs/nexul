@@ -39,23 +39,23 @@ func (r *ErrorGroupsRepo) StackDSN(ctx context.Context, stackID string) (crashin
 	return toDSN(row), nil
 }
 
-func (r *ErrorGroupsRepo) CreateDSN(ctx context.Context, d *crashintake.DSN) error {
+func (r *ErrorGroupsRepo) CreateDSN(ctx context.Context, d *crashintake.DSN, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		row, err := r.q.WithTx(tx).CreateErrorDSN(ctx, sqlcgen.CreateErrorDSNParams{StackID: d.StackID, PublicKey: d.PublicKey, CreatedAt: d.CreatedAt.Unix()})
 		if err != nil {
 			return fmt.Errorf("create DSN of stack %s: %w", d.StackID, classifyWriteErr(err))
 		}
 		d.Number = row.ID
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
-func (r *ErrorGroupsRepo) DeleteDSN(ctx context.Context, stackID string) error {
+func (r *ErrorGroupsRepo) DeleteDSN(ctx context.Context, stackID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		if _, err := r.q.WithTx(tx).DeleteErrorDSN(ctx, stackID); err != nil {
 			return fmt.Errorf("delete DSN of stack %s: %w", stackID, err)
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

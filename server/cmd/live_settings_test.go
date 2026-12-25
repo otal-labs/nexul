@@ -14,13 +14,7 @@ import (
 const liveSettingsFile = "testdata/live_settings.txt"
 
 // openSettings predate the ledger with no frame; a route leaves this list when it gets one, and none ever joins it.
-var openSettings = []string{
-	"PUT /api/auth/settings",
-	"PUT /api/dns/trial-settings",
-	"PUT /api/instance/private-network-targets",
-	"PUT /api/memories/interview-template",
-	"PUT /api/stacks/{id}/errors",
-}
+var openSettings = []string{}
 
 // TestLiveSettings_EverySettingNamesItsFrame fails when a route a client reads with GET and replaces with PUT has no row
 // in the ledger, or names a topic no open client hears, so a new setting cannot leave other tabs and phones stale.

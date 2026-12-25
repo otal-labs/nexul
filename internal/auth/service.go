@@ -522,7 +522,7 @@ func (s *Service) SetProviderOAuth(own identity.OwnDevice, userID string, provid
 	if _, err := s.readSecret(ctx, clientSecret); err != nil {
 		return Settings{}, err
 	}
-	return s.cfg.Settings.SetProviderOAuth(ctx, provider, clientID, clientSecret)
+	return s.cfg.Settings.SetProviderOAuth(ctx, provider, clientID, clientSecret, settingsChanged(string(provider)))
 }
 
 // checkLostGitHubSecret refuses all but the secret of the App that is stored, while it cannot be read, as after a restore

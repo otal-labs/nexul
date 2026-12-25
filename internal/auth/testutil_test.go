@@ -408,7 +408,7 @@ func (f *fakeSettings) Get(_ context.Context) (Settings, error) {
 	return f.st, nil
 }
 
-func (f *fakeSettings) Set(_ context.Context, instanceURL string) (Settings, error) {
+func (f *fakeSettings) Set(_ context.Context, instanceURL string, _ ...eventbus.OutboxEvent) (Settings, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.st.InstanceURL = instanceURL
@@ -424,7 +424,7 @@ func (f *fakeSettings) SetGitHubOAuth(_ context.Context, clientID, clientSecret 
 	return f.st, nil
 }
 
-func (f *fakeSettings) SetProviderOAuth(_ context.Context, provider Provider, clientID, clientSecret string) (Settings, error) {
+func (f *fakeSettings) SetProviderOAuth(_ context.Context, provider Provider, clientID, clientSecret string, _ ...eventbus.OutboxEvent) (Settings, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	switch provider {

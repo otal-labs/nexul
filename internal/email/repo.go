@@ -11,7 +11,7 @@ import (
 // Repo stores the switch, each person's preference, and the outbox rows a send writes.
 type Repo interface {
 	Enabled(ctx context.Context) (bool, error)
-	SetEnabled(ctx context.Context, on bool, by string, at time.Time) error
+	SetEnabled(ctx context.Context, on bool, by string, at time.Time, evts ...eventbus.OutboxEvent) error
 	// Preference is apperrs.ErrNotFound for someone who never set one.
 	Preference(ctx context.Context, userID string) (StoredPreference, error)
 	PreferenceByToken(ctx context.Context, token string) (StoredPreference, error)
@@ -31,7 +31,7 @@ type Repo interface {
 	Failure(ctx context.Context) (string, time.Time, error)
 	// Inbound is empty until someone sets it; the secret comes back unsealed.
 	Inbound(ctx context.Context) (Inbound, error)
-	SetInbound(ctx context.Context, in Inbound, by string, at time.Time) error
+	SetInbound(ctx context.Context, in Inbound, by string, at time.Time, evts ...eventbus.OutboxEvent) error
 	// ProjectToken is apperrs.ErrNotFound while the project's address is off.
 	ProjectToken(ctx context.Context, projectID string) (string, error)
 	ProjectByToken(ctx context.Context, token string) (string, error)

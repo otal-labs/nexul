@@ -106,7 +106,7 @@ func (everyArea) RequireProject(context.Context, string, permissions.Action) err
 
 func (f *fixture) outbox(t *testing.T) []string {
 	t.Helper()
-	rows, err := f.db.Query(`SELECT topic || ' ' || CAST(payload AS TEXT) FROM outbox WHERE topic LIKE 'mail.%' ORDER BY created_at, rowid`)
+	rows, err := f.db.Query(`SELECT topic || ' ' || CAST(payload AS TEXT) FROM outbox WHERE topic LIKE 'mail.%' AND topic <> 'mail.settings_changed' ORDER BY created_at, rowid`)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, rows.Close()) }()
 	var out []string

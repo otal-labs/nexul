@@ -4363,8 +4363,10 @@
       },
       "action": {
         "type": "string",
+        "description": "What became of the change; reverting is a failed revert someone had tried again.",
         "enum": [
           "pending",
+          "reverting",
           "confirmed",
           "reverted",
           "failed"
@@ -4376,6 +4378,27 @@
       "trial_id",
       "deadline",
       "action"
+    ]
+  },
+  "dns.trial_settings_changed": {
+    "type": "object",
+    "properties": {
+      "enabled": {
+        "type": "boolean"
+      },
+      "window_seconds": {
+        "type": "integer",
+        "description": "How long a change stays on trial."
+      },
+      "actor_id": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Trials of a DNS change were switched on or off for the instance, or given another window.",
+    "required": [
+      "enabled",
+      "window_seconds"
     ]
   },
   "dns.tunnel_changed": {
@@ -5949,6 +5972,27 @@
       "title",
       "status",
       "count"
+    ]
+  },
+  "error.tracking_changed": {
+    "type": "object",
+    "properties": {
+      "stack_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project; empty for an instance stack."
+      },
+      "enabled": {
+        "type": "boolean"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A stack's error tracking was turned on or off; the event holds no address to send errors to.",
+    "required": [
+      "stack_id",
+      "enabled"
     ]
   },
   "export.completed": {
@@ -7591,6 +7635,19 @@
       "changed_by"
     ]
   },
+  "instance.private_targets_changed": {
+    "type": "object",
+    "properties": {
+      "enabled": {
+        "type": "boolean"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "The Owner let webhooks and notification destinations reach a private network, or stopped them.",
+    "required": [
+      "enabled"
+    ]
+  },
   "instance.restore_changed": {
     "type": "object",
     "properties": {
@@ -7697,6 +7754,25 @@
     "required": [
       "state",
       "changed_by"
+    ]
+  },
+  "instance.settings_changed": {
+    "type": "object",
+    "properties": {
+      "setting": {
+        "type": "string",
+        "description": "The instance's own address, or the sign-in provider whose app was set or removed.",
+        "enum": [
+          "address",
+          "google",
+          "discord"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "The instance was given another address, or the app of a sign-in provider was set or removed.",
+    "required": [
+      "setting"
     ]
   },
   "instance.speech_service_changed": {
@@ -8643,6 +8719,19 @@
     "required": [
       "message_id",
       "kind"
+    ]
+  },
+  "mail.settings_changed": {
+    "type": "object",
+    "properties": {
+      "actor_id": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Mail was switched on or off, or how this instance receives mail was changed; the event holds no address and no secret.",
+    "required": [
+      "actor_id"
     ]
   },
   "meeting.call_notes_saved": {

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
@@ -26,7 +27,7 @@ type privateStore struct {
 func (s *privateStore) PrivateTargets(context.Context) (bool, bool, error) {
 	return s.on, s.byUpgrade, s.err
 }
-func (s *privateStore) SetPrivateTargets(_ context.Context, on bool, by string, _ time.Time) error {
+func (s *privateStore) SetPrivateTargets(_ context.Context, on bool, by string, _ time.Time, _ ...eventbus.OutboxEvent) error {
 	s.on, s.byUpgrade, s.by = on, false, by
 	return s.err
 }

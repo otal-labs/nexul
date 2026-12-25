@@ -41,13 +41,13 @@ func (r *EmailRepo) Enabled(ctx context.Context) (bool, error) {
 	return on != 0, nil
 }
 
-func (r *EmailRepo) SetEnabled(ctx context.Context, on bool, by string, at time.Time) error {
+func (r *EmailRepo) SetEnabled(ctx context.Context, on bool, by string, at time.Time, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).SetEmailEnabled(ctx, sqlcgen.SetEmailEnabledParams{Enabled: boolToInt(on), UpdatedBy: by, UpdatedAt: at.Unix()})
 		if err != nil {
 			return fmt.Errorf("set email switch: %w", err)
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -215,7 +215,7 @@ func (r *EmailRepo) Inbound(ctx context.Context) (email.Inbound, error) {
 }
 
 // SetInbound stores the inbound settings with the secret sealed.
-func (r *EmailRepo) SetInbound(ctx context.Context, in email.Inbound, by string, at time.Time) error {
+func (r *EmailRepo) SetInbound(ctx context.Context, in email.Inbound, by string, at time.Time, evts ...eventbus.OutboxEvent) error {
 	sealed := ""
 	if in.Secret != "" {
 		var err error
@@ -239,7 +239,7 @@ func (r *EmailRepo) SetInbound(ctx context.Context, in email.Inbound, by string,
 		if err := q.SetEmailInbound(ctx, next); err != nil {
 			return fmt.Errorf("set inbound mail: %w", err)
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

@@ -6,10 +6,10 @@
 #   PUT /path open      predates this ledger with no frame, named in openSettings; never added, only fixed
 #
 PUT /api/auth/access-review/reminder access_review.reminder_changed
-PUT /api/auth/settings open
+PUT /api/auth/settings instance.settings_changed
 PUT /api/calendar-feed calendar.feed_changed
 PUT /api/connectors/{id}/app-config connector.changed
-PUT /api/dns/trial-settings open
+PUT /api/dns/trial-settings dns.trial_settings_changed
 PUT /api/docs/mirror doc.mirror.changed
 PUT /api/docs/{id} doc.updated
 PUT /api/email/preference mail.preference_changed
@@ -18,13 +18,13 @@ PUT /api/instance/backups/settings instance.backup_settings_changed
 PUT /api/instance/license instance.license_changed
 PUT /api/instance/image-scans instance.image_scans_changed
 PUT /api/instance/play-traces instance.play_traces_changed
-PUT /api/instance/private-network-targets open
+PUT /api/instance/private-network-targets instance.private_targets_changed
 PUT /api/instance/saml instance.saml_changed
 PUT /api/instance/search-index instance.search_index_changed
 PUT /api/instance/speech-service instance.speech_service_changed
 PUT /api/instance/sso instance.sso_changed
 PUT /api/memories/interview-answers interview_answer.saved
-PUT /api/memories/interview-template open
+PUT /api/memories/interview-template interview_template.updated
 PUT /api/memories/review memory.review_changed
 PUT /api/memories/{id} memory.updated
 PUT /api/notifications/shipped-digest notification.shipped_digest_changed
@@ -41,7 +41,7 @@ PUT /api/projects/{id}/secret-scans secret_scan.changed
 PUT /api/projects/{id}/on-call stack.on_call_changed
 PUT /api/projects/{id}/stack-sync stack_sync.changed
 PUT /api/projects/{id}/status-page stack.status_page_changed
-PUT /api/stacks/{id}/errors open
+PUT /api/stacks/{id}/errors error.tracking_changed
 PUT /api/stacks/{id}/nexul-access service.updated
 PUT /api/stacks/{id}/ownership stack.ownership_changed
 PUT /api/templates/{kind} instance_template.updated

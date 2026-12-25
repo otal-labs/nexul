@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/connectors"
+	"github.com/otal-labs/nexul/internal/dns"
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/issuesync"
@@ -117,6 +118,45 @@ func TestSettingsEvents_EachWriteLeavesOneFrame(t *testing.T) {
 			_, err := f.svc.deploySvc.SetWatching(as(uReader), f.stack, false)
 			return err
 		}, map[string]any{"user_id": uReader, "stack_id": f.stack, "watching": false}},
+		{"the instance gets another address", "instance.settings_changed", func() error {
+			_, err := f.svc.authSvc.UpdateInstanceURL(own(uOwner), uOwner, "https://nexul.example.com")
+			return err
+		}, map[string]any{"setting": "address"}},
+		{"a sign-in provider is set up", "instance.settings_changed", func() error {
+			_, err := f.svc.authSvc.SetProviderOAuth(own(uOwner), uOwner, auth.ProviderGoogle, "client-id", "client-secret")
+			return err
+		}, map[string]any{"setting": "google", "client_id": nil}},
+		{"outbound posts may reach a private network", "instance.private_targets_changed", func() error {
+			_, err := f.svc.privateTargets.Set(own(uOwner), true)
+			return err
+		}, map[string]any{"enabled": true}},
+		{"mail is switched off", "mail.settings_changed", func() error {
+			_, err := f.svc.emailSvc.Update(own(uOwner), email.Patch{Enabled: new(false)})
+			return err
+		}, map[string]any{"actor_id": uOwner}},
+		{"how mail is received changes", "mail.settings_changed", func() error {
+			address := "desk@example.com"
+			_, err := f.svc.emailSvc.Update(own(uOwner), email.Patch{InboundAddress: &address})
+			return err
+		}, map[string]any{"actor_id": uOwner, "inbound_address": nil}},
+		{"a DNS trial gets a longer window", "dns.trial_settings_changed", func() error {
+			_, err := f.svc.dnsSvc.SetTrialSettings(own(uOwner), dns.TrialSettings{Enabled: true, WindowSeconds: 300})
+			return err
+		}, map[string]any{"enabled": true, "window_seconds": 300.0}},
+		{"a failed revert is tried again", "dns.trial_changed", func() error {
+			_, err := f.db.Exec(`INSERT INTO dns_trials (id, exposure_id, label, state, deadline, created_at) VALUES ('tr-1', 'e-1', 'shop.example.com', 'failed', 1, 1)`)
+			require.NoError(t, err)
+			_, err = f.svc.dnsSvc.RetryTrial(as(uOwner), "tr-1")
+			return err
+		}, map[string]any{"trial_id": "tr-1", "action": "reverting"}},
+		{"a stack's error tracking is turned on", "error.tracking_changed", func() error {
+			_, err := f.svc.crashIntakeSvc.SetTracking(as(uOwner), f.stack, true)
+			return err
+		}, map[string]any{"stack_id": f.stack, "enabled": true}},
+		{"a stack's error tracking is turned off", "error.tracking_changed", func() error {
+			_, err := f.svc.crashIntakeSvc.SetTracking(as(uOwner), f.stack, false)
+			return err
+		}, map[string]any{"stack_id": f.stack, "enabled": false}},
 		{"play traces are switched", "instance.play_traces_changed", func() error {
 			_, err := f.svc.traceSvc.SetEnabled(as(uSteward), false)
 			return err

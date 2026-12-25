@@ -110,5 +110,5 @@ type Repo interface {
 	GetTrialSettings(ctx context.Context) (TrialSettings, error)
 	// SaveTrialSettings stores the switch; turning it off keeps every pending trial still in its window, confirmed by the
 	// one who switched it, with an audit row naming them, in the same transaction.
-	SaveTrialSettings(ctx context.Context, st TrialSettings) error
+	SaveTrialSettings(ctx context.Context, st TrialSettings, evts ...eventbus.OutboxEvent) error
 }

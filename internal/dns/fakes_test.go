@@ -997,7 +997,9 @@ func (f *fakeRepo) GetTrialSettings(context.Context) (TrialSettings, error) {
 	return TrialSettings{Enabled: f.trialsOn, WindowSeconds: 60}, nil
 }
 
-func (f *fakeRepo) SaveTrialSettings(context.Context, TrialSettings) error { return nil }
+func (f *fakeRepo) SaveTrialSettings(context.Context, TrialSettings, ...eventbus.OutboxEvent) error {
+	return nil
+}
 
 func (f *fakeRepo) ListOpenTrials(context.Context) ([]*Trial, error) {
 	f.trialReads.Add(1)

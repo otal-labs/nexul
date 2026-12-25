@@ -590,7 +590,7 @@ func (r *SettingsRepo) Get(ctx context.Context) (auth.Settings, error) {
 }
 
 // Set bumps the settings version so connection tokens regenerate; OAuth columns untouched.
-func (r *SettingsRepo) Set(ctx context.Context, instanceURL string) (auth.Settings, error) {
+func (r *SettingsRepo) Set(ctx context.Context, instanceURL string, evts ...eventbus.OutboxEvent) (auth.Settings, error) {
 	return r.update(ctx, "set settings", func(q *sqlcgen.Queries) (int64, error) {
 		var n int64
 		// A passkey works on the domain it was made on, so moving the instance to another one leaves it without any.
@@ -599,7 +599,7 @@ func (r *SettingsRepo) Set(ctx context.Context, instanceURL string) (auth.Settin
 			return err
 		})
 		return n, err
-	})
+	}, evts...)
 }
 
 // SetGitHubOAuth persists the GitHub OAuth App client ID/secret, encrypted at rest with the repo's injected key.
@@ -625,7 +625,7 @@ var providerOAuthColumns = map[auth.Provider][2]string{
 
 // SetProviderOAuth persists a sign-in provider's client ID/secret
 // (ADR 0040), encrypted at rest exactly like SetGitHubOAuth; both empty disables it.
-func (r *SettingsRepo) SetProviderOAuth(ctx context.Context, provider auth.Provider, clientID, clientSecret string) (auth.Settings, error) {
+func (r *SettingsRepo) SetProviderOAuth(ctx context.Context, provider auth.Provider, clientID, clientSecret string, evts ...eventbus.OutboxEvent) (auth.Settings, error) {
 	cols, ok := providerOAuthColumns[provider]
 	if !ok {
 		return auth.Settings{}, fmt.Errorf("%w: no oauth columns for provider %q", apperrs.ErrInvalid, provider)
@@ -648,8 +648,10 @@ func (r *SettingsRepo) SetProviderOAuth(ctx context.Context, provider auth.Provi
 		if n, _ := res.RowsAffected(); n == 0 { //nolint:errcheck // the SQLite driver always counts rows affected
 			return fmt.Errorf("%s: %w", op, apperrs.ErrNotFound)
 		}
-		st, err = r.readSettings(ctx, q)
-		return err
+		if st, err = r.readSettings(ctx, q); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	if err != nil {
 		return auth.Settings{}, err
@@ -670,7 +672,7 @@ func (r *SettingsRepo) encryptSecret(provider, secret string) (string, error) {
 
 // update runs one UPDATE against the singleton row and returns the resulting
 // Settings read inside the same transaction.
-func (r *SettingsRepo) update(ctx context.Context, op string, exec func(q *sqlcgen.Queries) (int64, error)) (auth.Settings, error) {
+func (r *SettingsRepo) update(ctx context.Context, op string, exec func(q *sqlcgen.Queries) (int64, error), evts ...eventbus.OutboxEvent) (auth.Settings, error) {
 	var st auth.Settings
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
@@ -681,8 +683,10 @@ func (r *SettingsRepo) update(ctx context.Context, op string, exec func(q *sqlcg
 		if err := affectedOne(n, err, "%s", op); err != nil {
 			return err
 		}
-		st, err = r.readSettings(ctx, q)
-		return err
+		if st, err = r.readSettings(ctx, q); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	if err != nil {
 		return auth.Settings{}, err

@@ -66,7 +66,7 @@ func (s *Service) updateInbound(ctx context.Context, p Patch, actor string) erro
 	if err := switches(&next, p); err != nil {
 		return err
 	}
-	return s.cfg.Repo.SetInbound(ctx, next, actor, s.cfg.Now().UTC())
+	return s.cfg.Repo.SetInbound(ctx, next, actor, s.cfg.Now().UTC(), settingsChanged(actor))
 }
 
 // switches applies p's inbound and replies switches: inbound needs an address and a secret, and replies need inbound.

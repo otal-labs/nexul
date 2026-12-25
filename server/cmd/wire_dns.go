@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/dns"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/runner"
 )
@@ -34,8 +35,8 @@ type addressedSettings struct {
 	changed func(ctx context.Context)
 }
 
-func (a *addressedSettings) Set(ctx context.Context, instanceURL string) (auth.Settings, error) {
-	st, err := a.SettingsRepo.Set(ctx, instanceURL)
+func (a *addressedSettings) Set(ctx context.Context, instanceURL string, evts ...eventbus.OutboxEvent) (auth.Settings, error) {
+	st, err := a.SettingsRepo.Set(ctx, instanceURL, evts...)
 	if err == nil && a.changed != nil {
 		a.changed(ctx)
 	}

@@ -11,6 +11,8 @@ const (
 	TopicGroupUpdated = "error.group_updated"
 	// TopicGroupRegressed is a resolved group seen again under a deploy that went live after it was resolved (ADR 0237).
 	TopicGroupRegressed = "error.regressed"
+	// TopicTrackingChanged is a stack's error tracking turned on or off.
+	TopicTrackingChanged = "error.tracking_changed"
 )
 
 // Topics returns every topic the crash intake publishes.
@@ -19,10 +21,18 @@ func Topics() []eventbus.Topic {
 		{Name: TopicGroupCreated, Payload: GroupEvent{}},
 		{Name: TopicGroupUpdated, Payload: GroupEvent{}},
 		{Name: TopicGroupRegressed, Payload: GroupEvent{}},
+		{Name: TopicTrackingChanged, Payload: TrackingChangedEvent{}, Description: "A stack's error tracking was turned on or off; the event holds no address to send errors to."},
 	}
 }
 
-// GroupEvent is every error.* payload; it carries the group's title, never the event's frames or tags (ADR 0044:
+// TrackingChangedEvent is the error.tracking_changed payload.
+type TrackingChangedEvent struct {
+	StackID   string `json:"stack_id"`
+	ProjectID string `json:"project_id,omitempty" jsonschema:"The stack's project; empty for an instance stack."`
+	Enabled   bool   `json:"enabled"`
+}
+
+// GroupEvent is every payload about an error group; it carries the group's title, never the event's frames or tags (ADR 0044:
 // fields are additive-only).
 type GroupEvent struct {
 	GroupID   string `json:"group_id"`
