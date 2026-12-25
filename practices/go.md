@@ -116,6 +116,9 @@ desktop/                 # Electron desktop shell (see practices/typescript.md)
 - **Never** call `log.Fatal` or `os.Exit` outside `cmd/main.go`.
 - A dropped error carries `//nolint:errcheck // <why losing it is fine>`;
   `make lint` (errcheck `check-blank`, nolintlint) refuses one without it.
+- A read that failed is never told as a refusal: answer not found, unauthorized or forbidden only for the error that means
+  it (`errors.Is`, `permissions.Refused`) and return any other. An unreadable database once signed everybody out.
+  `boundaries/told_faults_test.go` lists the few functions that may answer any error with one class, each with why.
 
 ### Retryable vs Fatal (event handlers)
 
