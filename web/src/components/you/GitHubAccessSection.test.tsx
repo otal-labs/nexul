@@ -13,10 +13,10 @@ vi.mock("@/api/client", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-const stub = (link: object) =>
+const stub = (link: object, status: object = { configured: true }) =>
   mocks.get.mockImplementation((url: string) => {
     if (url === "/api/auth/github-link") return Promise.resolve({ data: link });
-    if (url === "/api/auth/bootstrap-status") return Promise.resolve({ data: { configured: true } });
+    if (url === "/api/auth/bootstrap-status") return Promise.resolve({ data: status });
     return Promise.reject(new Error(`unexpected GET ${url}`));
   });
 
@@ -47,6 +47,14 @@ describe("GitHubAccessSection", () => {
     expect(screen.queryByRole("button", { name: "Disconnect GitHub" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Connect GitHub" }));
     expect(mocks.post).toHaveBeenCalledWith("/api/auth/identities/link", { provider: "github" });
+  });
+
+  it("offers no connection while the server can't read its GitHub App, only an end to the one there is", async () => {
+    stub({ state: "reconnect", login: "alice" }, { configured: true, github_configured: false });
+    renderSection();
+
+    expect(await screen.findByRole("button", { name: "Disconnect GitHub" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reconnect" })).not.toBeInTheDocument();
   });
 
   it("asks to reconnect after GitHub refused a refresh, and can still disconnect", async () => {
