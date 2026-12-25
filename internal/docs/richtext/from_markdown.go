@@ -470,7 +470,7 @@ func cloneMarks(marks []Mark) []Mark {
 }
 
 func nodeText(segments *text.Segments, source []byte) string {
-	return strings.TrimSpace(string(segments.Value(source)))
+	return strings.TrimSuffix(string(segments.Value(source)), "\n")
 }
 
 // inlineText extracts the plain text of an inline node's children (e.g. a link label), flattening any marks inside.
