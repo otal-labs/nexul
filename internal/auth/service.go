@@ -280,7 +280,7 @@ type Service struct {
 	// ceremonies holds each passkey ceremony between its start and finish.
 	ceremonies *passkeyCeremonies
 	// ssoOnly is the enterprise single sign-on switch; see SetSSOOnly.
-	ssoOnly func(context.Context) bool
+	ssoOnly func(context.Context) (bool, error)
 	// askable are the tools a token may ask before; see SetAskableTools.
 	askable []string
 	// decided wakes the calls held on an approval when any is decided.
@@ -586,7 +586,11 @@ func (s *Service) Login(ctx context.Context, code string) (string, error) {
 
 // LoginWith exchanges a code for identity, admits only known active users or the first instance user, and mints a session.
 func (s *Service) LoginWith(ctx context.Context, provider Provider, code string) (string, error) {
-	if s.onlySSO(ctx) {
+	only, err := s.onlySSO(ctx)
+	if err != nil {
+		return "", err
+	}
+	if only {
 		return "", errSSOOnly
 	}
 	client, err := s.providerClient(ctx, provider)
