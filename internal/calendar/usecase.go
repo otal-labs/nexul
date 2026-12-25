@@ -611,6 +611,8 @@ func changeEvent(ctx context.Context, before, after *Meeting) eventbus.OutboxEve
 	return outboxEvent(topic, MeetingEvent{
 		Meeting: refOf(after), ActorID: actorID(ctx), UserIDs: union(before.Audience(), after.Audience()),
 		InvitedIDs: newlyInvited(before, after),
+		SameCall: topic == TopicMeetingUpdated && before.Repeats == after.Repeats && before.Link == after.Link &&
+			before.StartsAt.Equal(after.StartsAt) && before.EndsAt.Equal(after.EndsAt),
 	})
 }
 

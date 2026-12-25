@@ -40,8 +40,8 @@ type Mailer interface {
 // MailReady says booked calls' invites can go out, so a booking page can warn when they can't.
 func (s *Service) MailReady(ctx context.Context) bool { return s.mailer.Ready(ctx) }
 
-// HandleBookingMail emails a booked call's visitor whenever the call's meeting is created, changed, cancelled or restored;
-// a meeting no booking made sends nothing.
+// HandleBookingMail emails a booked call's visitor whenever the call's meeting is created, moved, given another link, cancelled
+// or restored; a meeting no booking made sends nothing.
 func (s *Service) HandleBookingMail(ctx context.Context, ev eventbus.Event) error {
 	in, err := s.bookingMail(ctx, ev)
 	if err != nil || in == nil {
@@ -76,11 +76,15 @@ func (s *Service) sendBookingMail(ctx context.Context, bookingID, whom string, m
 	return nil
 }
 
-// bookingMail reads what a mail about the event's meeting says, nil when no booking made it.
+// bookingMail reads what a mail about the event's meeting says, nil when no booking made it or the change is nothing the
+// visitor has to know, such as the member's own notes.
 func (s *Service) bookingMail(ctx context.Context, ev eventbus.Event) (*mailInput, error) {
 	var e MeetingEvent
 	if err := json.Unmarshal(ev.Payload, &e); err != nil {
 		return nil, apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
+	}
+	if e.SameCall {
+		return nil, nil
 	}
 	b, err := s.repo.BookingOfMeeting(ctx, e.Meeting.ID)
 	if errors.Is(err, apperrs.ErrNotFound) {
@@ -105,18 +109,19 @@ func (s *Service) bookingMail(ctx context.Context, ev eventbus.Event) (*mailInpu
 	if err != nil {
 		return nil, err
 	}
-	return &mailInput{topic: ev.Topic, actorID: e.ActorID, b: b, m: m, p: p, member: person, manage: page + "/manage/" + b.ID + "#" + s.guard.manageToken(b.ID), now: s.now().UTC()}, nil
+	return &mailInput{topic: ev.Topic, actorID: e.ActorID, bookedBy: e.BookedBy, b: b, m: m, p: p, member: person, manage: page + "/manage/" + b.ID + "#" + s.guard.manageToken(b.ID), now: s.now().UTC()}, nil
 }
 
 type mailInput struct {
-	topic   string
-	actorID string
-	b       *Booking
-	m       *Meeting
-	p       *BookingPage
-	member  Person
-	manage  string
-	now     time.Time
+	topic    string
+	actorID  string
+	bookedBy string
+	b        *Booking
+	m        *Meeting
+	p        *BookingPage
+	member   Person
+	manage   string
+	now      time.Time
 }
 
 func (in mailInput) method() string {
@@ -167,12 +172,17 @@ func memberMail(in mailInput) Mail {
 	if verb == "" {
 		verb = "moved their call"
 	}
+	subject, where := who+" "+verb, " on your booking page"
+	// Someone else holding calendar:delete changed it in Nexul, not the visitor.
+	if in.bookedBy == "" {
+		subject, where = "Your call with "+who+" "+in.change(), " in Nexul"
+	}
 	var t strings.Builder
-	fmt.Fprintf(&t, "%s %s on your booking page.\n\nWhen: %s\nEmail: %s\n", who, verb, when(in.m, in.p.Timezone), in.b.Email)
+	fmt.Fprintf(&t, "%s%s.\n\nWhen: %s\nEmail: %s\n", subject, where, when(in.m, in.p.Timezone), in.b.Email)
 	if in.b.Note != "" {
 		fmt.Fprintf(&t, "\n%s\n", in.b.Note)
 	}
-	return Mail{To: in.p.Email, Subject: who + " " + verb, Text: t.String(), Method: in.method(), Invite: invite(in, in.m.Title, in.p.Email, in.member.Name, "")}
+	return Mail{To: in.p.Email, Subject: subject, Text: t.String(), Method: in.method(), Invite: invite(in, in.m.Title, in.p.Email, in.member.Name, "")}
 }
 
 // when words a call's time in a timezone, such as Tuesday 8 December 2026, 10:00 to 10:30 (Europe/London).

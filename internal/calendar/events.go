@@ -79,6 +79,8 @@ type MeetingEvent struct {
 	// InvitedIDs is who the change invited for the first time.
 	InvitedIDs []string `json:"invited_ids"`
 	BookedBy   string   `json:"booked_by,omitempty" jsonschema:"The visitor's name when they booked, moved or cancelled this call on a booking page."`
+	// SameCall is unset by an older server, whose events then mail the visitor as they did.
+	SameCall bool `json:"same_call,omitempty" jsonschema:"Set when the change left the meeting's times, link and whether it is on as they were."`
 }
 
 // ReplyEvent is the payload for meeting.replied.

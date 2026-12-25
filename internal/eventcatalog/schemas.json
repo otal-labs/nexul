@@ -8723,6 +8723,10 @@
       "booked_by": {
         "type": "string",
         "description": "The visitor's name when they booked, moved or cancelled this call on a booking page."
+      },
+      "same_call": {
+        "type": "boolean",
+        "description": "Set when the change left the meeting's times, link and whether it is on as they were."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -8815,6 +8819,10 @@
       "booked_by": {
         "type": "string",
         "description": "The visitor's name when they booked, moved or cancelled this call on a booking page."
+      },
+      "same_call": {
+        "type": "boolean",
+        "description": "Set when the change left the meeting's times, link and whether it is on as they were."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -9025,6 +9033,10 @@
       "booked_by": {
         "type": "string",
         "description": "The visitor's name when they booked, moved or cancelled this call on a booking page."
+      },
+      "same_call": {
+        "type": "boolean",
+        "description": "Set when the change left the meeting's times, link and whether it is on as they were."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -9117,6 +9129,10 @@
       "booked_by": {
         "type": "string",
         "description": "The visitor's name when they booked, moved or cancelled this call on a booking page."
+      },
+      "same_call": {
+        "type": "boolean",
+        "description": "Set when the change left the meeting's times, link and whether it is on as they were."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
