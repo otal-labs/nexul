@@ -136,6 +136,30 @@ Snapshot files are named `nexul-<version>-<time>.db`. The version is the release
 
 What changes for people and integrations when you upgrade, newest first. Each change applies as soon as the new server starts.
 
+### From v0.3.127-beta or earlier
+
+- **The database changes.** Six migrations run at the first start. On 50,000 tickets and 50,000 docs they took about 1.5 seconds with English text and 6 with half of it in Chinese. The release before can't open the changed database: going back means [restoring the snapshot](#restoring-a-database-snapshot).
+- **A new token does what its permissions name, and no more.** An integration or automation token with only `workspaces:write` could create roles, for one. Tokens made before this release keep what they could do until you save an integration's permissions again, or make an automation again. A token you make now may need more than one permission for the same call; the refusal names the one missing. A new token of an Owner is not the Owner: it reaches no private channel you aren't in, and none of your paired computers.
+- **A deploy stops at a container Nexul didn't make.** If something else on the machine has the stack's name, the deploy says which container is in the way instead of removing it. Deleting the stack leaves it alone too. This starts once the machine's runner has updated itself; an older one still replaces it.
+- **A stack that has deployed can't switch between Compose and a single container**, since the old containers kept running. Make a new stack, move the hostname, and delete the old one.
+- **DNS records that were there before Nexul stay.** Unexposing a hostname or deleting its tunnel puts such a record back or leaves it, and the page says so. Records Nexul already manages count as made by it.
+- **Unhealthy containers show.** A container whose Docker healthcheck fails for two minutes reads **Unhealthy since** on its stack, its watchers get one notice, and a status page says **Degraded performance**. Nobody is paged. This starts once the machine's runner has updated itself. A healthcheck that was always wrong shows up now: fix it or remove it. See [Stack health](/docs/guide/stack-health/).
+- **Names stop at 500 characters and texts at 2 MB.** What is longer already stays readable and can be shortened. What arrives by import, sync or mail is shortened and marked.
+- **A ticket number is never used twice**, so numbers can have gaps. A ticket moved to another project usually gets a new number there.
+- **The inbox leaves out notices of docs and stacks you can no longer open**, deleted ones too. They come back with your access.
+- **People in a meeting hear when it moves or is put back on**, in their inbox. An answer to a series now counts for its dates changed on their own too, but answers given before the upgrade don't.
+- **Automations get more events.** Among the new ones are `git.pr_synchronized` for a push to an open pull request, and `service.degraded_started` and `service.degraded_ended`. One that listens to `review.checks_changed` also runs once per push, with checks `none`.
+
+### From v0.3.126-beta or earlier
+
+- **Some known errors open once more.** After the upgrade, an error from a hashed bundle file, or with a quoted value, an address or a URL in its message, opens as a new group with a new ticket. The old group stops counting and leaves after 30 days; resolved or archived doesn't carry over.
+- **The server's log grows.** Each finished request that failed or was slow writes a line, and one in ten of the others, at most five of either a second.
+- **Agents read docs a little differently.** Literal tags in a doc's text come back as `\<u>`, and nested paragraphs keep their blank lines, so an agent's edit has to match freshly read text. A project's docs mirror may push once with files nobody edited, for the same reason.
+- **`workspace.member.added` fires for every way into a workspace**, so an automation that listens to it runs more often.
+- **You can't disable or remove your own account.** Somebody else who manages accounts does it.
+- **Restarted runners tidy up after a killed deploy.** About seven minutes after it starts, a runner removes the second container that an interrupted deploy left beside the one serving.
+- **Update `@otal-labs/nexul-sdk`** to 0.1.3 or later in a program of your own that runs automations. Older ones keep working, without the fixes to steps and long log lines.
+
 ### From v0.3.125-beta or earlier
 
 - **A new integration or automation does exactly what its permissions name.** Until now a route's address decided: `workspaces:write` made roles and `instance:write` restored a backup, while `roles:write` opened nothing. Now each action takes the [permission](/docs/guide/api-and-tokens/#permissions) the app itself checks for it. Integrations and automations you already have keep doing what they did, no more and no less, until you save an integration's permissions again. A new automation is also sent only the events its scopes cover, as an integration is. A script that creates automations over the API may need to ask for other scopes; the `403` it gets names the missing one.
