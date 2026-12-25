@@ -99,7 +99,7 @@ func inboundAddress(raw string) (string, error) {
 	if strings.TrimSpace(raw) == "" {
 		return "", nil
 	}
-	addr, err := parseAddress(raw)
+	addr, err := mail.ParseAddress(raw)
 	if err != nil {
 		return "", err
 	}

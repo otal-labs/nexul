@@ -98,6 +98,21 @@ func undelivered(step string, err error) error {
 	return &Undelivered{Final: errors.As(err, &code) && code.Code >= 500, err: fmt.Errorf("smtp %s: %w", step, err)}
 }
 
+// maxAddress is the longest address SMTP carries (RFC 5321).
+const maxAddress = 254
+
+// ParseAddress takes one bare address someone typed, such as alice@example.com.
+func ParseAddress(raw string) (string, error) {
+	a, err := netmail.ParseAddress(strings.TrimSpace(raw))
+	if err != nil {
+		return "", fmt.Errorf("%w: %q is not an email address such as alice@example.com", apperrs.ErrInvalid, raw)
+	}
+	if len(a.Address) > maxAddress {
+		return "", fmt.Errorf("%w: that is not an email address such as alice@example.com: one has at most %d characters", apperrs.ErrInvalid, maxAddress)
+	}
+	return a.Address, nil
+}
+
 // QuoteAddress writes a parsed address so that it parses again, which one with a space in its local part needs quotes for.
 func QuoteAddress(address string) string {
 	return strings.TrimSuffix(strings.TrimPrefix((&netmail.Address{Address: address}).String(), "<"), ">")

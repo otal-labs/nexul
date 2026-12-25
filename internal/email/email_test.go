@@ -196,6 +196,7 @@ func TestSetPreference_RefusesWhatCannotBeMailed(t *testing.T) {
 	}{
 		{"a level with no address", email.PreferencePatch{Level: new(email.LevelAll)}},
 		{"an address that is not one", email.PreferencePatch{Address: new("alice"), Level: new(email.LevelAll)}},
+		{"an address over 254 characters", email.PreferencePatch{Address: new(strings.Repeat("a", 243) + "@example.com"), Level: new(email.LevelAll)}},
 		{"a level that is not one", email.PreferencePatch{Address: new("alice@example.com"), Level: new(email.Level("daily"))}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -206,6 +207,7 @@ func TestSetPreference_RefusesWhatCannotBeMailed(t *testing.T) {
 	p, err := f.svc.Preference(ctx, "alice")
 	require.NoError(t, err)
 	assert.Equal(t, email.LevelOff, p.Level, "off until someone turns it on")
+	assert.Empty(t, p.Address, "a refused address is not kept")
 }
 
 func TestSendMissed_MailsUnreadItemsOncePerBatchAfterTheDelay(t *testing.T) {
