@@ -60,6 +60,8 @@ export async function fetchReleases(repo: string): Promise<Release[]> {
 	let url: string | undefined = `https://api.github.com/repos/${repo}/releases?per_page=100`;
 	while (url) {
 		const response = await fetch(url, { headers });
+		if (!response.ok && response.headers.get('x-ratelimit-remaining') === '0')
+			throw new Error(`GET ${repo} releases failed: GitHub's hourly request limit is used up. Set GITHUB_TOKEN for a higher one: GITHUB_TOKEN=$(gh auth token)`);
 		if (!response.ok) throw new Error(`GET ${repo} releases failed: ${response.status}`);
 		releases.push(...((await response.json()) as ApiRelease[]));
 		url = nextPage(response.headers.get('link'));
