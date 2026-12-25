@@ -3,7 +3,7 @@
 // produces, see sdk/bin/cli.ts's cmdPush) from a temp file so plain ESM
 // import() resolves it — a fresh worker means a fresh module graph every
 // time, so there is no stale-cache problem to solve (research doc §3).
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -23,11 +23,16 @@ export interface WorkerData {
 
 async function loadAutomation(automationId: string, code: string): Promise<Automation> {
   const dir = mkdtempSync(join(tmpdir(), `automations-${automationId}-`));
-  const file = join(dir, "bundle.mjs");
-  writeFileSync(file, code);
-  const mod = (await import(pathToFileURL(file).href)) as { default?: Automation };
-  if (!mod.default) throw new Error("automation bundle has no default export");
-  return mod.default;
+  try {
+    const file = join(dir, "bundle.mjs");
+    writeFileSync(file, code);
+    const mod = (await import(pathToFileURL(file).href)) as { default?: Automation };
+    if (!mod.default) throw new Error("automation bundle has no default export");
+    return mod.default;
+  } finally {
+    // One that fails as it starts is started again every few seconds, so its copies would fill the disk.
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 let nextRequest = 0;
