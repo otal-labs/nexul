@@ -2,8 +2,10 @@ package storage
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
@@ -58,11 +60,20 @@ var noticeProject = func() string {
 	return b.String()
 }()
 
-// aboutReadable leaves out a notice from a workspace its reader left or about a project they cannot open (ADR 0140); for
-// a reader who opens every project no subject is looked up.
-func (q *pageQuery) aboutReadable(workspaceIDs, projectIDs []string) {
-	workspaces, projects := idsJSON(workspaceIDs), idsJSON(projectIDs)
-	q.where("(n.workspace_id = '' OR n.workspace_id IN (SELECT value FROM json_each(?)))", workspaces)
-	q.where("(NOT EXISTS (SELECT 1 FROM projects p WHERE p.id NOT IN (SELECT value FROM json_each(?))) OR "+
-		noticeProject+" IN (SELECT '' UNION ALL SELECT value FROM json_each(?)))", projects, projects)
+// aboutReadable leaves out a notice from a workspace its reader left (ADR 0140), one naming a ticket, doc, memory or stack they
+// cannot read now, being gone, in the trash or taken from them, and one about a project they cannot open. Each row looks up its
+// own subject alone, once.
+func (q *pageQuery) aboutReadable(reach permissions.InboxReach) {
+	const in = " IN (SELECT value FROM json_each(?))"
+	memories := idsJSON(reach.Memories)
+	docs, docArgs := readClause(&reach.Docs)
+	stacks, stackArgs := projectStackClause(reach.Stacks)
+	args := slices.Concat([]any{idsJSON(reach.WorkspaceIDs), idsJSON(reach.Tickets)}, docArgs, stackArgs, []any{memories, memories, idsJSON(reach.ProjectIDs)})
+	q.where("(n.workspace_id = '' OR n.workspace_id"+in+") AND CASE n.subject_type"+
+		" WHEN 'ticket' THEN EXISTS (SELECT 1 FROM tickets t WHERE t.id = n.subject_id AND t.project_id"+in+")"+
+		" WHEN 'doc' THEN EXISTS (SELECT 1 FROM docs d WHERE d.id = n.subject_id AND "+trashClause(false)+" AND "+docs+")"+
+		" WHEN 'stack' THEN EXISTS (SELECT 1 FROM stacks s WHERE s.id = n.subject_id AND "+stacks+")"+
+		" WHEN 'memory' THEN EXISTS (SELECT 1 FROM memories m WHERE m.id = n.subject_id AND m.project_id"+in+")"+
+		" WHEN 'memory_proposals' THEN n.subject_id"+in+
+		" ELSE "+noticeProject+" IN (SELECT '' UNION ALL SELECT value FROM json_each(?)) END", args...)
 }

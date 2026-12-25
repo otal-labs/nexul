@@ -9,6 +9,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/email"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
@@ -27,7 +28,7 @@ func TestMissedItems_LeavesOutAnAgentsAsk(t *testing.T) {
 	require.NoError(t, s.Notifications.CreateMany(ctx, []*workspace.Notification{ask, other}))
 
 	items, err := s.Email.MissedItems(ctx, email.StoredPreference{UserID: "u1", Level: email.LevelAll, MailedThrough: time.Unix(0, 0)},
-		email.Scope{WorkspaceIDs: []string{"workspace-default"}, ProjectIDs: []string{"project-general"}}, 50)
+		permissions.InboxReach{WorkspaceIDs: []string{"workspace-default"}, ProjectIDs: []string{"project-general"}}, 50)
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	assert.Equal(t, string(workspace.KindPlayRunWaiting), items[0].Kind)

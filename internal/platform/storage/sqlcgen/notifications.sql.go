@@ -250,22 +250,6 @@ func (q *Queries) ListPeopleNotifiedSince(ctx context.Context, arg ListPeopleNot
 	return items, nil
 }
 
-const markAllNotificationsRead = `-- name: MarkAllNotificationsRead :exec
-UPDATE notifications SET read = 1, read_at = ?1
-WHERE user_id = ?2 AND read = 0 AND (?3 = '' OR workspace_id = ?3)
-`
-
-type MarkAllNotificationsReadParams struct {
-	ReadAt      sql.NullInt64
-	UserID      string
-	WorkspaceID interface{}
-}
-
-func (q *Queries) MarkAllNotificationsRead(ctx context.Context, arg MarkAllNotificationsReadParams) error {
-	_, err := q.db.ExecContext(ctx, markAllNotificationsRead, arg.ReadAt, arg.UserID, arg.WorkspaceID)
-	return err
-}
-
 const markNotificationRead = `-- name: MarkNotificationRead :execrows
 UPDATE notifications SET read = 1, read_at = COALESCE(read_at, ?1) WHERE id = ?2 AND user_id = ?3
 `

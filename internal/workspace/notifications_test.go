@@ -163,7 +163,7 @@ func inWorkspace(n *Notification, workspaceID string) bool {
 	return workspaceID == "" || n.WorkspaceID == workspaceID
 }
 
-func (f *fakeNotifRepo) Page(_ context.Context, userID string, filter InboxFilter, scope *InboxScope, w paging.Window) ([]*Notification, int, error) {
+func (f *fakeNotifRepo) Page(_ context.Context, userID string, filter InboxFilter, reach *permissions.InboxReach, w paging.Window) ([]*Notification, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.listErr != nil {
@@ -171,23 +171,28 @@ func (f *fakeNotifRepo) Page(_ context.Context, userID string, filter InboxFilte
 	}
 	var all []*Notification
 	for _, n := range f.byUser[userID] {
-		if inWorkspace(n, filter.WorkspaceID) && (!filter.UnreadOnly || !n.Read) && scope.shows(n.WorkspaceID, n.ProjectID) {
+		if inWorkspace(n, filter.WorkspaceID) && (!filter.UnreadOnly || !n.Read) && inReach(reach, n) {
 			all = append(all, n)
 		}
 	}
 	return all[min(w.Offset, len(all)):min(w.Offset+w.Limit, len(all))], len(all), nil
 }
 
-func (f *fakeNotifRepo) UnreadByProject(_ context.Context, userID, workspaceID string) ([]UnreadGroup, error) {
+// inReach mirrors the part of the storage filter the fake's rows know: their workspace and project.
+func inReach(reach *permissions.InboxReach, n *Notification) bool {
+	return reach == nil || (n.WorkspaceID == "" || slices.Contains(reach.WorkspaceIDs, n.WorkspaceID)) && (n.ProjectID == "" || slices.Contains(reach.ProjectIDs, n.ProjectID))
+}
+
+func (f *fakeNotifRepo) UnreadByWorkspace(_ context.Context, userID, workspaceID string, reach *permissions.InboxReach) (map[string]int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.countErr != nil {
 		return nil, f.countErr
 	}
-	var out []UnreadGroup
+	out := map[string]int{}
 	for _, notif := range f.byUser[userID] {
-		if !notif.Read && inWorkspace(notif, workspaceID) {
-			out = append(out, UnreadGroup{WorkspaceID: notif.WorkspaceID, ProjectID: notif.ProjectID, Unread: 1})
+		if !notif.Read && inWorkspace(notif, workspaceID) && inReach(reach, notif) {
+			out[notif.WorkspaceID]++
 		}
 	}
 	return out, nil
@@ -221,14 +226,14 @@ func (f *fakeNotifRepo) MarkUnread(_ context.Context, userID, id string) error {
 	return nil
 }
 
-func (f *fakeNotifRepo) MarkAllRead(_ context.Context, userID, workspaceID string, _ time.Time) error {
+func (f *fakeNotifRepo) MarkAllRead(_ context.Context, userID, workspaceID string, reach *permissions.InboxReach, _ time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.markErr != nil {
 		return f.markErr
 	}
 	for _, n := range f.byUser[userID] {
-		if inWorkspace(n, workspaceID) {
+		if inWorkspace(n, workspaceID) && inReach(reach, n) {
 			n.Read = true
 		}
 	}
@@ -396,6 +401,11 @@ func (f *fakeAccessChecker) ProjectsAnywhere(_ context.Context, userID string, _
 	return notifWorkspaces, projects, nil
 }
 
+func (f *fakeAccessChecker) InboxReach(ctx context.Context, userID string) (permissions.InboxReach, error) {
+	workspaceIDs, projectIDs, err := f.ProjectsAnywhere(ctx, userID, permissions.Member)
+	return permissions.InboxReach{WorkspaceIDs: workspaceIDs, ProjectIDs: projectIDs}, err
+}
+
 func newTestNotifService(repo *fakeNotifRepo, users *fakeNotifUsers) *NotificationService {
 	return newTestNotifServiceWith(repo, users, nil, &fakeAccessChecker{})
 }
@@ -464,6 +474,10 @@ type failingAccess struct{ fakeAccessChecker }
 
 func (failingAccess) ProjectsAnywhere(context.Context, string, permissions.Action) ([]string, []string, error) {
 	return nil, nil, errors.New("database is locked")
+}
+
+func (failingAccess) InboxReach(context.Context, string) (permissions.InboxReach, error) {
+	return permissions.InboxReach{}, errors.New("database is locked")
 }
 
 func TestNotifPage_FailsWhenAccessCannotBeRead(t *testing.T) {

@@ -717,6 +717,7 @@ func withListParityRows(t *testing.T, f permFixture) permFixture {
 			{string(workspace.SubjectTicket), f.ticket.ID, wsDefault}, {string(workspace.SubjectTicket), clientTicket.ID, wsDefault},
 			{string(workspace.SubjectDoc), "doc-client", wsDefault}, {string(workspace.SubjectDoc), "doc-deleted", wsDefault},
 			{string(workspace.SubjectTicket), f.ticket.ID, "workspace-left"}, {string(workspace.SubjectDoc), "doc-shared", ""},
+			{string(workspace.SubjectDoc), "doc-private", wsDefault}, {string(workspace.SubjectStack), f.stack, wsDefault}, {string(workspace.SubjectStack), "stack-gone", wsDefault},
 		} {
 			at := now.Add(time.Duration(i*10+j) * time.Second)
 			notices = append(notices, &workspace.Notification{ID: fmt.Sprintf("n-%s-%d", user, j), UserID: user, WorkspaceID: n.workspace,
@@ -996,8 +997,8 @@ func rowByRowDocs(t *testing.T, f permFixture, user string) (listed, openable, s
 	return listed, openable, searched
 }
 
-// rowByRowInbox is user's inbox as the adapter filtered it: a notice from a workspace they belong to, about a project
-// they may open.
+// rowByRowInbox is user's inbox checked notice by notice: from a workspace they belong to, about a project they may open,
+// and naming a ticket, a doc or a stack only while they may read it.
 func rowByRowInbox(t *testing.T, f permFixture, user string) []string {
 	t.Helper()
 	ctx := context.Background()
@@ -1007,8 +1008,19 @@ func rowByRowInbox(t *testing.T, f permFixture, user string) []string {
 	require.NoError(t, err)
 	var inbox []string
 	for _, n := range all {
-		member := n.WorkspaceID == "" || slices.Contains(memberOf, n.WorkspaceID)
-		if member && (n.ProjectID == "" || f.svc.accessSvc.CanInProject(ctx, user, n.ProjectID, permissions.Member)) {
+		shown := n.WorkspaceID == "" || slices.Contains(memberOf, n.WorkspaceID)
+		if n.SubjectType == workspace.SubjectTicket {
+			shown = shown && f.svc.accessSvc.CanInProject(ctx, user, n.ProjectID, permissions.TicketsRead)
+		}
+		if n.SubjectType == workspace.SubjectDoc {
+			reads, err := f.svc.accessSvc.Can(ctx, user, n.SubjectID, permissions.DocsRead)
+			require.NoError(t, err)
+			shown = shown && reads
+		}
+		if n.SubjectType == workspace.SubjectStack {
+			shown = shown && f.svc.accessSvc.CanStack(ctx, user, n.SubjectID, permissions.StacksRead)
+		}
+		if shown && (n.ProjectID == "" || f.svc.accessSvc.CanInProject(ctx, user, n.ProjectID, permissions.Member)) {
 			inbox = append(inbox, n.ID)
 		}
 	}

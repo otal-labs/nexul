@@ -177,7 +177,7 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _ = s.Email.Enabled(ctx)
 			_, _ = s.Connectors.GetCredentials(ctx, email.ConnectorID)
 			_, _ = s.Email.MissedOptedIn(ctx)
-			_, _ = s.Email.MissedItems(ctx, email.StoredPreference{UserID: "alice", Level: email.LevelAll}, email.Scope{}, 50)
+			_, _ = s.Email.MissedItems(ctx, email.StoredPreference{UserID: "alice", Level: email.LevelAll}, permissions.InboxReach{}, 50)
 		}},
 		{"request counts while no stack is counted", RequestCountWrites, nil, func(ctx context.Context, s *Store) {
 			_, _ = s.Stacks.ListWithErrorRate(ctx)

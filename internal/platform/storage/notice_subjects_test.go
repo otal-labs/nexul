@@ -13,6 +13,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
@@ -66,10 +67,10 @@ func TestNotice_AboutAProjectTheReaderLost_IsHidden(t *testing.T) {
 	}
 	require.NoError(t, s.Notifications.CreateMany(ctx, rows))
 	shown := func(projectIDs ...string) (inbox, mailed int) {
-		_, inbox, err := s.Notifications.Page(ctx, "u1", workspace.InboxFilter{}, &workspace.InboxScope{WorkspaceIDs: []string{"workspace-default"}, ProjectIDs: projectIDs}, paging.Window{Limit: 50})
+		_, inbox, err := s.Notifications.Page(ctx, "u1", workspace.InboxFilter{}, &permissions.InboxReach{WorkspaceIDs: []string{"workspace-default"}, ProjectIDs: projectIDs, Memories: projectIDs}, paging.Window{Limit: 50})
 		require.NoError(t, err)
 		items, err := s.Email.MissedItems(ctx, email.StoredPreference{UserID: "u1", Level: email.LevelAll, MailedThrough: time.Unix(0, 0)},
-			email.Scope{WorkspaceIDs: []string{"workspace-default"}, ProjectIDs: projectIDs}, 50)
+			permissions.InboxReach{WorkspaceIDs: []string{"workspace-default"}, ProjectIDs: projectIDs, Memories: projectIDs}, 50)
 		require.NoError(t, err)
 		return inbox, len(items)
 	}
@@ -80,7 +81,9 @@ func TestNotice_AboutAProjectTheReaderLost_IsHidden(t *testing.T) {
 	inbox, mailed = shown("project-general", "p-hidden")
 	assert.Equal(t, len(rows), inbox, "access given back brings them back")
 	assert.Equal(t, len(rows), mailed)
-	unread, err := s.Notifications.UnreadByProject(ctx, "u1", "")
-	require.NoError(t, err)
-	assert.Equal(t, []workspace.UnreadGroup{{WorkspaceID: "workspace-default", ProjectID: "p-hidden", Unread: len(rows)}}, unread)
+	for projectID, want := range map[string]map[string]int{"project-general": {}, "p-hidden": {"workspace-default": len(rows)}} {
+		unread, err := s.Notifications.UnreadByWorkspace(ctx, "u1", "", &permissions.InboxReach{WorkspaceIDs: []string{"workspace-default"}, ProjectIDs: []string{projectID}, Memories: []string{projectID}})
+		require.NoError(t, err)
+		assert.Equal(t, want, unread)
+	}
 }

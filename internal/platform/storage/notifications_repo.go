@@ -10,6 +10,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -81,7 +82,7 @@ func (r *NotificationsRepo) CreateMany(ctx context.Context, ns []*workspace.Noti
 }
 
 // Page reads one window of userID's inbox, newest first, and how many notifications it holds under the same filters.
-func (r *NotificationsRepo) Page(ctx context.Context, userID string, f workspace.InboxFilter, scope *workspace.InboxScope, w paging.Window) ([]*workspace.Notification, int, error) {
+func (r *NotificationsRepo) Page(ctx context.Context, userID string, f workspace.InboxFilter, reach *permissions.InboxReach, w paging.Window) ([]*workspace.Notification, int, error) {
 	q := pageQuery{from: "notifications n", id: "n.id, " + noticeProject, order: "n.created_at DESC, n.id DESC"}
 	q.where("n.user_id = ?", userID)
 	if f.WorkspaceID != "" {
@@ -90,8 +91,8 @@ func (r *NotificationsRepo) Page(ctx context.Context, userID string, f workspace
 	if f.UnreadOnly {
 		q.where("n.read = 0")
 	}
-	if scope != nil {
-		q.aboutReadable(scope.WorkspaceIDs, scope.ProjectIDs)
+	if reach != nil {
+		q.aboutReadable(*reach)
 	}
 	total, err := q.count(ctx, r.db)
 	if err != nil {
@@ -130,26 +131,29 @@ func readPairs(ctx context.Context, db *sql.DB, stmt string, args ...any) (keys 
 	return keys, values, rows.Err()
 }
 
-// UnreadByProject counts through the unread index: without table statistics SQLite reads every notification the user has.
-func (r *NotificationsRepo) UnreadByProject(ctx context.Context, userID, workspaceID string) (out []workspace.UnreadGroup, err error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT n.workspace_id, `+noticeProject+`, COUNT(*)
-FROM notifications n INDEXED BY idx_notifications_user_unread
-WHERE n.user_id = ? AND n.read = 0 AND (? = '' OR n.workspace_id = ?)
-  AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = n.workspace_id AND w.archived_at IS NOT NULL)
-GROUP BY 1, 2`, userID, workspaceID, workspaceID)
+// UnreadByWorkspace counts through the unread index: without table statistics SQLite reads every notification the user has.
+func (r *NotificationsRepo) UnreadByWorkspace(ctx context.Context, userID, workspaceID string, reach *permissions.InboxReach) (out map[string]int, err error) {
+	q := pageQuery{from: "notifications n INDEXED BY idx_notifications_user_unread"}
+	q.where("n.user_id = ? AND n.read = 0 AND (? = '' OR n.workspace_id = ?)", userID, workspaceID, workspaceID)
+	q.where("NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = n.workspace_id AND w.archived_at IS NOT NULL)")
+	if reach != nil {
+		q.aboutReadable(*reach)
+	}
+	rows, err := r.db.QueryContext(ctx, "SELECT n.workspace_id, COUNT(*) FROM "+q.from+q.clause()+" GROUP BY 1", q.args...)
 	if err != nil {
 		return nil, fmt.Errorf("unread count for %s: %w", userID, err)
 	}
 	defer func() {
 		err = errors.Join(err, rows.Close())
 	}()
-	out = []workspace.UnreadGroup{}
+	out = map[string]int{}
 	for rows.Next() {
-		var g workspace.UnreadGroup
-		if err := rows.Scan(&g.WorkspaceID, &g.ProjectID, &g.Unread); err != nil {
+		var id string
+		var unread int
+		if err := rows.Scan(&id, &unread); err != nil {
 			return nil, fmt.Errorf("unread count for %s: %w", userID, err)
 		}
-		out = append(out, g)
+		out[id] = unread
 	}
 	return out, rows.Err()
 }
@@ -168,9 +172,17 @@ func (r *NotificationsRepo) MarkUnread(ctx context.Context, userID, id string) e
 	})
 }
 
-func (r *NotificationsRepo) MarkAllRead(ctx context.Context, userID, workspaceID string, at time.Time) error {
+// MarkAllRead leaves what the inbox hides unread, so access given back shows it as news.
+// hand-written: the reach's clause is shared with the inbox's own reads.
+func (r *NotificationsRepo) MarkAllRead(ctx context.Context, userID, workspaceID string, reach *permissions.InboxReach, at time.Time) error {
+	var q pageQuery
+	q.where("n.user_id = ? AND n.read = 0 AND (? = '' OR n.workspace_id = ?)", userID, workspaceID, workspaceID)
+	if reach != nil {
+		q.aboutReadable(*reach)
+	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		if err := r.q.WithTx(tx).MarkAllNotificationsRead(ctx, sqlcgen.MarkAllNotificationsReadParams{UserID: userID, WorkspaceID: workspaceID, ReadAt: nullUnixPtr(&at)}); err != nil {
+		_, err := tx.ExecContext(ctx, "UPDATE notifications AS n INDEXED BY idx_notifications_user_unread SET read = 1, read_at = ?"+q.clause(), append([]any{at.Unix()}, q.args...)...)
+		if err != nil {
 			return fmt.Errorf("mark all notifications read for %s: %w", userID, err)
 		}
 		return nil

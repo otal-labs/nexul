@@ -10,6 +10,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/auth"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -110,14 +111,20 @@ func TestDocWatchers_ChangesNotifyOnlyWatchers(t *testing.T) {
 	t.Run("a watcher who can no longer read the doc is told nothing", func(t *testing.T) {
 		readAll(t, svc, "u-oscar", "u-kai", "u-nor")
 		require.Contains(t, watcherIDs(t, svc, "u-oscar", plan.ID), "u-nor")
-		before := len(inbox(t, svc, "u-nor", workspace.KindDocUpdated))
+		filed := func() int {
+			_, total, err := store.Notifications.Page(t.Context(), "u-nor", workspace.InboxFilter{}, nil, paging.Window{Limit: 1})
+			require.NoError(t, err)
+			return total
+		}
+		before := filed()
 		nor, err := store.WorkspaceMembers.Member(context.Background(), "workspace-default", "u-nor")
 		require.NoError(t, err)
 		require.NoError(t, store.WorkspaceMembers.ChangeRoles(context.Background(), "workspace-default", "u-nor", []string{"role-member"}, nor.RoleIDs))
 		_, err = svc.docsSvc.Update(as("u-oscar"), plan.ID, "Launch plan v4", "")
 		require.NoError(t, err)
 		deliverNotifications(t, svc, store)
-		assert.Len(t, inbox(t, svc, "u-nor", workspace.KindDocUpdated), before, "nothing new after losing docs:read")
+		assert.Equal(t, before, filed(), "nothing new after losing docs:read")
+		assert.Empty(t, inbox(t, svc, "u-nor", workspace.KindDocUpdated), "and what came before names the doc no more")
 	})
 
 	t.Run("a collaborative save from the editor makes its editor a watcher too", func(t *testing.T) {

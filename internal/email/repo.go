@@ -23,7 +23,7 @@ type Repo interface {
 	// MissedOptedIn is every active person mailing missed items to an address nobody unsubscribed.
 	MissedOptedIn(ctx context.Context) ([]StoredPreference, error)
 	// MissedItems is p's unread items newer than their last mail that scope lets their inbox show, oldest first.
-	MissedItems(ctx context.Context, p StoredPreference, scope Scope, limit int) ([]Item, error)
+	MissedItems(ctx context.Context, p StoredPreference, reach permissions.InboxReach, limit int) ([]Item, error)
 	// MarkMailed moves mailed_through forward to through, never back.
 	MarkMailed(ctx context.Context, userID string, through time.Time) error
 	// Delivered writes a send's event and keeps its failure, or clears the last one for an empty failure.
@@ -82,7 +82,7 @@ type Channels interface {
 
 // Access is what a person's inbox may show, without email importing access (ADR 0017).
 type Access interface {
-	ProjectsAnywhere(ctx context.Context, userID string, action permissions.Action) (workspaceIDs, projectIDs []string, err error)
+	InboxReach(ctx context.Context, userID string) (permissions.InboxReach, error)
 }
 
 // Connector reads and writes the email connector's fields without email importing connectors (ADR 0017).

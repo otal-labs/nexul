@@ -68,8 +68,8 @@ func (readOnly) RequireProject(context.Context, string, permissions.Action) erro
 // reach is what alice's inbox may show, set per test as the access service would answer it.
 type reach struct{ workspaces, projects []string }
 
-func (r *reach) ProjectsAnywhere(context.Context, string, permissions.Action) ([]string, []string, error) {
-	return r.workspaces, r.projects, nil
+func (r *reach) InboxReach(context.Context, string) (permissions.InboxReach, error) {
+	return permissions.InboxReach{WorkspaceIDs: r.workspaces, ProjectIDs: r.projects, Tickets: r.projects, Memories: r.projects, Docs: permissions.DocReach{ProjectIDs: r.projects}, Stacks: permissions.StackReach{ProjectIDs: r.projects}}, nil
 }
 
 type fixture struct {
@@ -121,7 +121,9 @@ func (f *fixture) outbox(t *testing.T) []string {
 
 func (f *fixture) notify(t *testing.T, id, kind string, at time.Time, read bool) {
 	t.Helper()
-	_, err := f.db.Exec(`INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, created_at)
+	_, err := f.db.Exec(`INSERT INTO tickets (id, project_id, title, status, position, created_at, updated_at) VALUES (?, 'project-general', 'Title', 'open', (SELECT COUNT(*) FROM tickets), 1, 1) ON CONFLICT DO NOTHING`, id)
+	require.NoError(t, err)
+	_, err = f.db.Exec(`INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, created_at)
 		VALUES (?, 'alice', 'workspace-default', ?, 'ticket', ?, ?, ?, ?)`, id, kind, id, "Title of "+id, read, at.Unix())
 	require.NoError(t, err)
 }
@@ -298,12 +300,14 @@ func TestSendMissed_NeverMailsWhatTheInboxNoLongerShows(t *testing.T) {
 	t.Run("a project taken away inside the 15 minutes", func(t *testing.T) {
 		f := newFixture(t)
 		f.mailing(t, email.LevelAll)
-		_, err := f.db.Exec(`INSERT INTO tickets (id, project_id, title, body, status, created_at, updated_at) VALUES ('private', 'project-general', 'Secret', '', 'open', 1, 1)`)
+		_, err := f.db.Exec(`INSERT INTO projects (id, workspace_id, name, prefix, position, created_at, updated_at) VALUES ('p-open', 'workspace-default', 'Open', 'OPN', 1, 1, 1);
+			INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, updated_at) VALUES ('opn-open', 'p-open', 'Open', 0, 'backlog', '', 1, 1);
+			INSERT INTO tickets (id, project_id, title, status, created_at, updated_at) VALUES ('open', 'p-open', 'Title', 'opn-open', 1, 1)`)
 		require.NoError(t, err)
 		f.notify(t, "private", "ticket.mentioned", f.now.Add(time.Minute), false)
-		f.notify(t, "open", "doc.mentioned", f.now.Add(2*time.Minute), false)
+		f.notify(t, "open", "ticket.mentioned", f.now.Add(2*time.Minute), false)
 
-		f.reach.projects = []string{}
+		f.reach.projects = []string{"p-open"}
 		f.now = f.now.Add(20 * time.Minute)
 		_, err = f.svc.SendMissed(t.Context())
 		require.NoError(t, err)
@@ -654,7 +658,7 @@ func TestSendMissed_HoldsAnAcknowledgedEpisodesNoticeForThirtyMinutes(t *testing
 	_, err = f.svc.SetPreference(ctx, "alice", email.PreferencePatch{Address: new("alice@example.com"), Level: new(email.LevelAll)})
 	require.NoError(t, err)
 	down := f.now.Add(time.Minute)
-	_, err = f.db.Exec(`INSERT INTO stacks (id, name, slug, machine, strategy, created_at, updated_at) VALUES ('s-shop', 'shop', 'shop', 'm1', 'compose', 1, 1);
+	_, err = f.db.Exec(`INSERT INTO stacks (id, project_id, name, slug, machine, strategy, created_at, updated_at) VALUES ('s-shop', 'project-general', 'shop', 'shop', 'm1', 'compose', 1, 1);
 		INSERT INTO service_outages (id, stack_id, service, container, started_at) VALUES ('o-1', 's-shop', 'api', 'shop-api-1', ?);
 		INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, created_at)
 		VALUES ('n-down', 'alice', 'workspace-default', 'service.container_stopped', 'stack', 's-shop', 'api crashed on shop: exit 137', 0, ?)`, down.Unix(), down.Unix())

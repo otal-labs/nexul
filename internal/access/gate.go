@@ -114,28 +114,55 @@ func (s *Service) CallerStacks(ctx context.Context, workspaceID string, action p
 			return permissions.StackReach{}, false, err
 		}
 	}
+	reach, err := s.stacksWith(ctx, userID, workspaceIDs, action)
+	return reach, false, err
+}
+
+// InboxReach is what userID's inbox may show, from one read of their access however long the inbox is.
+func (s *Service) InboxReach(ctx context.Context, userID string) (permissions.InboxReach, error) {
+	ctx = s.memoized(ctx)
+	var reach permissions.InboxReach
+	var err error
+	if reach.WorkspaceIDs, reach.ProjectIDs, err = s.ProjectsAnywhere(ctx, userID, permissions.Member); err != nil {
+		return permissions.InboxReach{}, err
+	}
+	if _, reach.Tickets, err = s.ProjectsAnywhere(ctx, userID, permissions.TicketsRead); err != nil {
+		return permissions.InboxReach{}, err
+	}
+	if _, reach.Memories, err = s.ProjectsAnywhere(ctx, userID, permissions.MemoriesRead); err != nil {
+		return permissions.InboxReach{}, err
+	}
+	if reach.Docs, err = s.DocsWith(ctx, userID, "", permissions.DocsRead); err != nil {
+		return permissions.InboxReach{}, err
+	}
+	reach.Stacks, err = s.stacksWith(ctx, userID, reach.WorkspaceIDs, permissions.StacksRead)
+	return reach, err
+}
+
+// stacksWith is CallerStacks for userID in workspaceIDs.
+func (s *Service) stacksWith(ctx context.Context, userID string, workspaceIDs []string, action permissions.Action) (permissions.StackReach, error) {
 	s.readProjectsAhead(ctx, userID, workspaceIDs)
 	reach := permissions.StackReach{ProjectIDs: []string{}, Allowed: []string{}, Denied: []string{}}
 	for _, id := range workspaceIDs {
 		in, err := s.ProjectsWith(ctx, userID, id, action)
 		if err != nil {
-			return permissions.StackReach{}, false, err
+			return permissions.StackReach{}, err
 		}
 		reach.ProjectIDs = append(reach.ProjectIDs, in...)
 	}
 	ruled, err := s.ruledProjects(ctx, userID, workspaceIDs)
 	if err != nil || len(ruled) == 0 {
-		return reach, false, err
+		return reach, err
 	}
 	given, err := s.projectAnswers(ctx, userID, workspaceIDs, reach.ProjectIDs, action, permissions.StacksRead)
 	if err != nil {
-		return permissions.StackReach{}, false, err
+		return permissions.StackReach{}, err
 	}
 	reach.ProjectIDs = given.both
 	if reach.Allowed, reach.Denied, err = s.repo.StackRuleTurns(ctx, userID, action, ruled, given.acting, given.readDenied); err != nil {
-		return permissions.StackReach{}, false, fmt.Errorf("stack rules of %s: %w", userID, err)
+		return permissions.StackReach{}, fmt.Errorf("stack rules of %s: %w", userID, err)
 	}
-	return reach, false, nil
+	return reach, nil
 }
 
 // callerProjectsIn is CallerProjectsIn, or CallerProjects with no workspace named.
