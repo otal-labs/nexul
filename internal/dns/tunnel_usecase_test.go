@@ -416,18 +416,23 @@ func TestService_DeleteTunnel_RefusedWhileInUse(t *testing.T) {
 }
 
 func TestService_DeleteTunnel_RefusedWhileItServesTheInstanceAddress(t *testing.T) {
-	ctx := context.Background()
-	repo := newFakeRepo()
-	require.NoError(t, repo.SaveTunnel(ctx, Tunnel{ID: "t1", Name: "edge", Hostname: "nexul.example.com", ZoneID: "z1", RecordID: "r1"}))
-	s := newTunnelServiceWith(repo, newFakeProvider(), newFakeTunnelProvider(), nil, "https://Nexul.example.com:8443")
+	for name, hostname := range map[string]string{"its hostname": "nexul.example.com", "one it had before its hostname was moved": "new.example.com"} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			repo, dnsp := newFakeRepo(), newFakeProvider()
+			dnsp.records["z1"] = []Record{{ID: "r1", ZoneID: "z1", Type: RecordCNAME, Name: "nexul.example.com", Content: "t1.cfargotunnel.com"}}
+			require.NoError(t, repo.SaveTunnel(ctx, Tunnel{ID: "t1", Name: "edge", Hostname: hostname, ZoneID: "z1", RecordID: "r1"}))
+			s := newTunnelServiceWith(repo, dnsp, newFakeTunnelProvider(), nil, "https://Nexul.example.com:8443")
 
-	err := s.DeleteTunnel(ctx, "t1")
+			err := s.DeleteTunnel(ctx, "t1")
 
-	var inUse *apperrs.InUseError
-	require.ErrorAs(t, err, &inUse)
-	assert.Equal(t, []string{"this instance's address nexul.example.com"}, inUse.Users)
-	_, getErr := repo.GetTunnel(ctx, "t1")
-	require.NoError(t, getErr, "the refused tunnel stays")
+			var inUse *apperrs.InUseError
+			require.ErrorAs(t, err, &inUse)
+			assert.Equal(t, []string{"this instance's address nexul.example.com"}, inUse.Users)
+			_, getErr := repo.GetTunnel(ctx, "t1")
+			require.NoError(t, getErr, "the refused tunnel stays")
+		})
+	}
 }
 
 func TestService_DeleteTunnel_RemovedCloudflaredStackNoLongerBlocks(t *testing.T) {
