@@ -87,7 +87,8 @@ UTC or by hand. `scripts/ci.sh nightly <part>` runs one part locally.
 - `web`: `client-core`'s property tests at 1,000 runs, then mutation testing
   of `client-core`.
 
-Mutation scores are reported, not gated.
+Mutation scores are reported, not gated. When a scheduled run fails, it opens
+a GitHub issue, or comments on the one still open.
 
 ## Releases — `.github/workflows/release.yml`
 
