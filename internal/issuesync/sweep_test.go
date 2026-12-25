@@ -121,6 +121,67 @@ func TestSweep_OneRepositoryFailing_LeavesTheOthersToRun(t *testing.T) {
 	assert.Len(t, f.issues.queries, 2)
 }
 
+func TestSweep_OneIssueFailing_LeavesTheOthersToSync(t *testing.T) {
+	for name, tc := range map[string]struct {
+		why      error
+		recorded bool
+	}{
+		"a failure is tried again from the same point": {errors.New("disk I/O error"), false},
+		"a refusal would be one again":                 {apperrs.ErrInvalid, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(onSync())
+			last := issueTime.Add(-time.Hour)
+			swept(f, last)
+			f.issues.pages[1] = []Issue{newIssue(), newIssue(func(i *Issue) { i.Number, i.ID, i.Title = 9, 9009, "New" })}
+			f.issues.comments[7] = []Comment{{ID: 41, Body: "Kept out", Author: "carol-gh"}}
+			f.desk.unpostable = map[int64]error{41: tc.why}
+
+			require.ErrorIs(t, f.svc.Sweep(t.Context(), true), tc.why)
+
+			assert.Contains(t, f.repo.links, linkKey{"acme", "app", 9})
+			assert.Equal(t, tc.recorded, f.repo.syncs["acme/app"].LastSweptAt.After(last))
+		})
+	}
+}
+
+func TestSweep_OneCommentRefused_LeavesTheOnesAfterItToPost(t *testing.T) {
+	for name, tc := range map[string]struct {
+		second   error
+		recorded bool
+	}{
+		"and the sweep moves on":                             {nil, true},
+		"and one that failed beside it is still tried again": {errors.New("disk I/O error"), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(onSync())
+			last := issueTime.Add(-time.Hour)
+			swept(f, last)
+			f.issues.pages[1] = []Issue{newIssue()}
+			f.issues.comments[7] = []Comment{{ID: 41, Body: "Kept out", Author: "carol-gh"}, {ID: 42, Body: "Second", Author: "carol-gh"}, {ID: 43, Body: "Third", Author: "carol-gh"}}
+			f.desk.unpostable = map[int64]error{41: apperrs.ErrInvalid, 42: tc.second}
+
+			require.Error(t, f.svc.Sweep(t.Context(), true))
+
+			assert.Equal(t, "Third", f.desk.messages["m-43"])
+			assert.Equal(t, tc.recorded, f.repo.syncs["acme/app"].LastSweptAt.After(last), "a sweep on record never lists the comment again")
+		})
+	}
+}
+
+func TestSweep_AnIssueRefused_StillPostsItsComments(t *testing.T) {
+	f := newFixture(onSync())
+	f.issues.pages[1] = []Issue{newIssue()}
+	require.NoError(t, f.svc.Sweep(t.Context(), true))
+	f.issues.pages[1] = []Issue{newIssue(func(i *Issue) { i.Title, i.UpdatedAt = "Refused", i.UpdatedAt.Add(time.Hour) })}
+	f.issues.comments[7] = []Comment{{ID: 41, Body: "Missed comment", Author: "carol-gh"}}
+	f.desk.fail = apperrs.ErrInvalid
+
+	require.ErrorIs(t, f.svc.Sweep(t.Context(), true), apperrs.ErrInvalid)
+
+	assert.Equal(t, "Missed comment", f.desk.messages["m-41"])
+}
+
 func TestRunSweepLoop_SweepsAtStartOnCommitsAndOnTheTimer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFixture(onSync())

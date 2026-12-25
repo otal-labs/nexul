@@ -176,14 +176,12 @@ func (s *Service) PurgeEvents(ctx context.Context) (int64, error) {
 		steps = append(steps, step{"trashed docs", now.Add(-s.cfg.DocTrashRetention), s.cfg.Retention.DeleteTrashedDocsBefore})
 	}
 	var total int64
+	var errs []error
 	for _, st := range steps {
 		n, err := purgeInBatches(ctx, st.what, st.before, st.del)
-		total += n
-		if err != nil {
-			return total, err
-		}
+		total, errs = total+n, append(errs, err)
 	}
-	return total, nil
+	return total, errors.Join(errs...)
 }
 
 func purgeInBatches(ctx context.Context, what string, before time.Time, del func(context.Context, time.Time, int) (int64, error)) (int64, error) {

@@ -7,6 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/plays"
 )
 
@@ -194,4 +196,23 @@ func TestSweep_FinishesOnceNothingWaitsOrWorks_WithItsCounts(t *testing.T) {
 	r.Hide(tester, fix.ID)
 	_, err = r.Runner.GetSweepDigest(as(t.Context(), tester), s.ID)
 	assert.Error(t, err, "someone who cannot see the play cannot read its sweep")
+}
+
+func TestSweepDue_AScheduleThatCannotFire_KeepsNoOtherWaiting(t *testing.T) {
+	db := migrated.DB(t)
+	store := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
+	r := newRig(t, store)
+	fix := r.play(t, "Fix it")
+	broken, fine := r.nightly(t, fix.ID), r.nightly(t, fix.ID)
+	r.ticket("t-1")
+	_, err := db.ExecContext(t.Context(), `CREATE TRIGGER broken BEFORE INSERT ON auto_play_sweeps WHEN NEW.auto_play_id = '`+broken.ID+`' BEGIN SELECT RAISE(ABORT, 'cannot fire'); END`)
+	require.NoError(t, err)
+	r.clock = r.clock.Add(14 * time.Hour)
+
+	require.Error(t, r.SweepDue(t.Context()), "the loop tries it again soon")
+
+	last, err := store.Plays.LastSweeps(t.Context(), []string{broken.ID, fine.ID})
+	require.NoError(t, err)
+	assert.Contains(t, last, fine.ID)
+	assert.NotContains(t, last, broken.ID)
 }

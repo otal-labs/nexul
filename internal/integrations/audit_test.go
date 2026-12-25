@@ -132,9 +132,16 @@ func TestRunAuditRetention_PurgesAtStartThenDaily_SurvivingAFailedPass(t *testin
 	})
 }
 
-type fakeRetention struct{ cutoffs map[string]time.Time }
+type fakeRetention struct {
+	cutoffs map[string]time.Time
+	// stuck is the table whose rows can't be deleted.
+	stuck string
+}
 
 func (f *fakeRetention) record(name string, before time.Time) (int64, error) {
+	if name == f.stuck {
+		return 0, errors.New("rows still in use")
+	}
 	f.cutoffs[name] = before
 	return 0, nil
 }
@@ -175,6 +182,18 @@ func TestPurgeEvents_PurgesEveryEventTableAtTheAuditCutoff(t *testing.T) {
 	want := svc.cfg.Now().Add(-AuditRetention)
 	assert.Equal(t, map[string]time.Time{"processed": want, "outbox": want, "deliveries": want, "deploylog": want, "errorgroups": svc.cfg.Now().Add(-30 * 24 * time.Hour),
 		"trasheddocs": svc.cfg.Now().Add(-20 * 24 * time.Hour), "outbox with a dead letter": svc.cfg.Now().Add(-180 * 24 * time.Hour)}, retention.cutoffs)
+}
+
+func TestPurgeEvents_ATableThatCannotBePurged_LeavesTheOthersPurged(t *testing.T) {
+	retention := &fakeRetention{cutoffs: map[string]time.Time{}, stuck: "outbox"}
+	svc := newTestServiceWithOwner(newFakeData(), true)
+	svc.cfg.Retention, svc.cfg.ErrorRetention, svc.cfg.DocTrashRetention = retention, 30*24*time.Hour, 20*24*time.Hour
+
+	_, err := svc.PurgeEvents(t.Context())
+	require.ErrorContains(t, err, "rows still in use")
+	for _, name := range []string{"processed", "deliveries", "deploylog", "errorgroups", "trasheddocs"} {
+		assert.Contains(t, retention.cutoffs, name)
+	}
 }
 
 func TestRunAuditRetention_ALongerSetting_LeavesTheEventsPurgeAt45Days(t *testing.T) {

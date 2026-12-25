@@ -164,6 +164,7 @@ func (r *Runner) sweepDue(ctx context.Context) (time.Duration, error) {
 	}
 	now := r.now().UTC()
 	next := now.Add(scheduleFallback)
+	var errs []error
 	for _, a := range list {
 		due, upcoming, ok := firing(a, last[a.ID], now)
 		if !ok {
@@ -171,14 +172,14 @@ func (r *Runner) sweepDue(ctx context.Context) (time.Duration, error) {
 		}
 		if !due.IsZero() {
 			if err := r.Sweep(ctx, a, due); err != nil {
-				return 0, err
+				errs = append(errs, fmt.Errorf("fire auto play %s: %w", a.ID, err))
 			}
 		}
 		if !upcoming.IsZero() && upcoming.Before(next) {
 			next = upcoming
 		}
 	}
-	return max(next.Sub(r.now().UTC()), 0), nil
+	return max(next.Sub(r.now().UTC()), 0), errors.Join(errs...)
 }
 
 // firing is a's missed firing still worth sweeping, zero for none, and its next one after now; false when a's schedule
@@ -361,19 +362,18 @@ func (r *Runner) finishSweeps(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("list the open sweeps: %w", err)
 	}
+	var errs []error
 	for _, s := range open {
 		busy, err := r.queue.SweepBusy(ctx, s.ID)
 		if err != nil {
-			return fmt.Errorf("check sweep %s: %w", s.ID, err)
-		}
-		if busy {
+			errs = append(errs, fmt.Errorf("check sweep %s: %w", s.ID, err))
 			continue
 		}
-		if err := r.finishSweep(ctx, s); err != nil {
-			return err
+		if !busy {
+			errs = append(errs, r.finishSweep(ctx, s))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func (r *Runner) finishSweep(ctx context.Context, s *Sweep) error {

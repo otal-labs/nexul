@@ -361,6 +361,8 @@ type fakeDesk struct {
 	edits    int
 	deleted  []string
 	fail     error
+	// unpostable is why the comment of each id can't be posted.
+	unpostable map[int64]error
 	// thread holds the messages written in Nexul, as Source reads them; threads maps a conversation to its ticket.
 	thread  map[string]Mirror
 	threads map[string]string
@@ -460,6 +462,9 @@ func (d *fakeDesk) Note(_ context.Context, id, key, body string) error {
 func (d *fakeDesk) Post(_ context.Context, _ string, c Comment) (string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if err := d.unpostable[c.ID]; err != nil {
+		return "", err
+	}
 	id := fmt.Sprintf("m-%d", c.ID)
 	d.messages[id] = c.Body
 	return id, nil
