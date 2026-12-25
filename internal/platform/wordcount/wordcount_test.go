@@ -1,7 +1,10 @@
 package wordcount
 
 import (
+	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -32,4 +35,19 @@ func TestChanged_CountsWordsAddedAndRemoved(t *testing.T) {
 			assert.Equal(t, tt.removed, removed, "removed")
 		})
 	}
+}
+
+// A save counts its words inside the write, so a long text rewritten throughout held up every other write for minutes.
+func TestChanged_ALongTextRewritten_TakesTimeInStepWithItsLength(t *testing.T) {
+	const words = 150_000
+	var before, after strings.Builder
+	for i := range words {
+		fmt.Fprintf(&before, "a%d kept ", i)
+		fmt.Fprintf(&after, "b%d kept ", i)
+	}
+	start := time.Now()
+	added, removed := Changed(before.String(), after.String()+"more")
+	assert.Less(t, time.Since(start), 20*time.Second, "it takes a fraction of a second, and took minutes")
+	assert.Equal(t, words+1, added, "added")
+	assert.Equal(t, words, removed, "removed")
 }
