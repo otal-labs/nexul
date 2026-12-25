@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -160,6 +161,33 @@ func TestClient_ListTunnels(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, tunnels, 2)
 	assert.Equal(t, "one", tunnels[0].Name)
+}
+
+// A tunnel past the first page read as gone from the account, so its status never moved again.
+func TestClient_ListTunnels_ReadsEveryPageOfTheOnesNotDeleted(t *testing.T) {
+	live := make([]map[string]any, 51)
+	for i := range live {
+		live[i] = map[string]any{"id": fmt.Sprintf("t%d", i), "account_tag": "acct-1", "status": "healthy"}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !hasSuffix(r.URL.Path, "/cfd_tunnel") {
+			writeJSON(w, map[string]any{"success": true, "result": []any{}, "errors": []any{}})
+			return
+		}
+		assert.Equal(t, "false", r.URL.Query().Get("is_deleted"))
+		page := live[:50]
+		if r.URL.Query().Get("page") == "2" {
+			page = live[50:]
+		}
+		writeJSON(w, map[string]any{"success": true, "result": page, "errors": []any{}})
+	}))
+	defer srv.Close()
+	base, err := url.Parse(srv.URL + "/client/v4")
+	require.NoError(t, err)
+	tunnels, err := New("test-token", WithBaseURL(base), WithAccountID("acct-1")).ListTunnels(t.Context())
+	require.NoError(t, err)
+	require.Len(t, tunnels, 51)
+	assert.Equal(t, "t50", tunnels[50].ID)
 }
 
 func TestClient_GetTunnel(t *testing.T) {

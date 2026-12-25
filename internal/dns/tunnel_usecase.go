@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -252,10 +253,19 @@ func (s *Service) changeTunnel(ctx context.Context, tunnelID string, change func
 	return t, s.repo.SaveTunnel(ctx, *t, evts...)
 }
 
-// checkTunnelRoute refuses a route that is not valid, or that names the container of a branch copy that asks for a sign-in.
+// checkTunnelRoute refuses a route that is not valid, whose hostname an exposure has, or that names the container of a branch
+// copy that asks for a sign-in.
 func (s *Service) checkTunnelRoute(ctx context.Context, in RouteTunnelInput) error {
 	if err := in.Validate(); err != nil {
 		return err
+	}
+	exposures, err := s.repo.ListExposures(ctx)
+	if err != nil {
+		return fmt.Errorf("list exposures: %w", err)
+	}
+	hostname := strings.TrimSuffix(strings.TrimSpace(in.Hostname), ".")
+	if slices.ContainsFunc(exposures, func(e *Exposure) bool { return strings.EqualFold(e.Hostname, hostname) }) {
+		return fmt.Errorf("%w: %s is exposed already; remove it there first", apperrs.ErrConflict, hostname)
 	}
 	if s.copyRoutes.Closed == nil {
 		return nil
@@ -300,7 +310,7 @@ func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 	}
 	// A CNAME to *.cfargotunnel.com only resolves through Cloudflare's proxy; DNS-only leaves the hostname dead.
 	input := RecordInput{Type: RecordCNAME, Name: name, Content: in.TunnelID + ".cfargotunnel.com", TTL: 1, Proxied: true}
-	rec, err := s.pointAtTunnel(ctx, dnsp, t, in.ZoneID, input)
+	rec, err := s.pointRecord(ctx, dnsp, Record{ID: t.RecordID, ZoneID: t.ZoneID}, in.ZoneID, t.Hostname, input)
 	if err != nil {
 		return nil, err
 	}
@@ -321,16 +331,16 @@ func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 	return t, nil
 }
 
-// pointAtTunnel writes the record of the tunnel's own hostname. Re-pointing the same tunnel updates its record in place rather
+// pointRecord writes the record of a tunnel's or a service's own hostname. held, the one it has, is updated in place rather
 // than colliding on the name; one deleted at the provider since is made again, and one a stopped attempt made is reused.
-func (s *Service) pointAtTunnel(ctx context.Context, dnsp DNSProvider, t *Tunnel, zoneID string, in RecordInput) (*Record, error) {
-	if t.RecordID != "" && t.ZoneID == zoneID {
-		rec, err := dnsp.UpdateRecord(ctx, zoneID, t.RecordID, in)
+func (s *Service) pointRecord(ctx context.Context, dnsp DNSProvider, held Record, zoneID, hostname string, in RecordInput) (*Record, error) {
+	if held.ID != "" && held.ZoneID == zoneID {
+		rec, err := dnsp.UpdateRecord(ctx, zoneID, held.ID, in)
 		if err = s.classify(err); !errors.Is(err, apperrs.ErrNotFound) {
 			return rec, err
 		}
 	}
-	return s.createOrReuseRecord(ctx, dnsp, zoneID, t.Hostname, in)
+	return s.createOrReuseRecord(ctx, dnsp, zoneID, hostname, in)
 }
 
 // RotateTunnelCredentials issues a fresh encrypted token; cloudflared stays up until the agent redeploys.
