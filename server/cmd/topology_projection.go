@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -138,12 +139,16 @@ func topologyDeployStatusHandler(deploySvc *deploy.Service, topoSvc *topology.Se
 	}
 }
 
-// topologyServiceStatusHandler shows on the canvas that somebody stopped a service by hand, or started it again.
+// topologyServiceStatusHandler shows on the canvas that a service crashed or came back, or that somebody stopped it by hand
+// or started it again. It draws what is so now, so an event handled late says nothing old.
 func topologyServiceStatusHandler(deploySvc *deploy.Service, topoSvc *topology.Service) eventbus.Handler {
 	return func(ctx context.Context, ev eventbus.Event) error {
-		var e deploy.ServiceStatusChangedEvent
+		var e struct {
+			StackID string `json:"stack_id"`
+			Service string `json:"service"`
+		}
 		if err := json.Unmarshal(ev.Payload, &e); err != nil {
-			return apperrs.Fatal(fmt.Errorf("parse %s: %w", deploy.TopicServiceStatusChanged, err))
+			return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
 		}
 		stack, err := deploySvc.GetStack(ctx, e.StackID)
 		if errors.Is(err, apperrs.ErrNotFound) {
@@ -156,17 +161,28 @@ func topologyServiceStatusHandler(deploySvc *deploy.Service, topoSvc *topology.S
 		if err != nil {
 			return err
 		}
-		for _, svc := range services {
-			if svc.ID != e.ServiceID {
-				continue
-			}
-			status, address := containerNodeStatus(svc, deploy.StatusHealthy)
-			_, err := topoSvc.SyncServiceNodes(ctx, []topology.Node{{ID: svc.ID, Data: topology.NodeData{
-				Name: containerNodeName(stack.Name, svc.Name, len(services)), Runtime: "docker", Status: status, Address: address,
-			}}}, nil)
+		down, err := deploySvc.OpenOutages(ctx, e.StackID)
+		if err != nil {
 			return err
 		}
-		return nil
+		i := slices.IndexFunc(services, func(svc *deploy.Container) bool { return svc.Name == e.Service })
+		if i < 0 {
+			return nil
+		}
+		svc := services[i]
+		status, address := containerNodeStatus(svc, deploy.StatusHealthy)
+		crashed := slices.ContainsFunc(down, func(o *deploy.Outage) bool { return o.Service == svc.Name })
+		if crashed && status != topology.ServiceStopped {
+			status = topology.ServiceFailed
+		}
+		// The row keeps what the last deploy saw, which may be the crash this ends.
+		if !crashed && status == topology.ServiceFailed {
+			status = topology.ServiceRunning
+		}
+		_, err = topoSvc.SyncServiceNodes(ctx, []topology.Node{{ID: svc.ID, Data: topology.NodeData{
+			Name: containerNodeName(stack.Name, svc.Name, len(services)), Runtime: "docker", Status: status, Address: address,
+		}}}, nil)
+		return err
 	}
 }
 
