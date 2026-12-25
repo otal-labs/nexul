@@ -43,7 +43,7 @@ const templates: Template[] = [
   template({ kind: "agent_prompt", key: "intro", name: "Intro", body: "You are the Agent.", default_body: "You are the Agent.", follows: false }),
   template({ kind: "agent_prompt", key: "footer", name: "Footer", body: "Reply when done.", default_body: "Reply when done.", follows: false }),
   template({ kind: "memory", key: "writing-tickets", name: "Writing tickets", body: "---", default_body: "---", follows: false }),
-  template({ kind: "memory", key: "01k-added", name: "Releases", body: "---", default_body: "", follows: false, edited: true, added: true }),
+  template({ kind: "memory", key: "01k-added", name: "Releases", body: "---", default_body: "", follows: false, edited: true, added: true, updated_by: "0a1b2c3d-0000-4000-8000-000000000009" }),
 ];
 
 // The target the clone dialog reads before overwriting; edited decides whether it asks first.
@@ -97,7 +97,8 @@ describe("InstanceTemplatesSection", () => {
 
     const interview = within(await screen.findByRole("region", { name: "Workspace defaults" }));
     expect(await interview.findByText("Edited")).toBeInTheDocument();
-    expect(interview.getByText(/by Sam /)).toBeInTheDocument();
+    expect(await interview.findByText(/by Sam /)).toBeInTheDocument();
+    expect(await screen.findByText(/by another member/), "someone of another workspace is no former member").toBeInTheDocument();
     const plays = within(screen.getByRole("region", { name: "Play instructions" }));
     expect(plays.getByText("Fix with AI")).toBeInTheDocument();
     expect(plays.getAllByText("Default").length).toBeGreaterThan(0);

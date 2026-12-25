@@ -1,7 +1,5 @@
-import { personLabel } from "@nexul/client-core/person";
-
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
-import { usePerson } from "@/hooks/PeopleHooks";
+import { usePersonNamer } from "@/hooks/usePersonNamer";
 import type { Template } from "@/models/Template";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
@@ -11,8 +9,9 @@ interface TemplateEditedLineProps {
 
 // State by exception: an edited template says so, one that still reads as shipped says nothing.
 export const TemplateEditedLine = ({ template }: TemplateEditedLineProps) => {
-  const editor = usePerson(template.updated_by ?? "");
-  const detail = [template.updated_by && `by ${personLabel(editor)}`, template.updated_at && formatRelativeTime(template.updated_at)]
+  // A template of the instance may be another workspace's colleague's, whom this one's people would call a former member.
+  const nameOf = usePersonNamer();
+  const detail = [template.updated_by && `by ${nameOf(template.updated_by)}`, template.updated_at && formatRelativeTime(template.updated_at)]
     .filter(Boolean)
     .join(" ");
   if (!template.edited) return null;

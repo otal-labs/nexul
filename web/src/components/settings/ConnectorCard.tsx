@@ -1,7 +1,6 @@
 import { Blocks, Cloud, Mail, Mic, ShieldCheck } from "lucide-react";
 import type { ComponentType } from "react";
 
-import { personLabel } from "@nexul/client-core/person";
 import { secretManagerName } from "@nexul/client-core/secretReference";
 
 import { GithubMark } from "@/components/ProviderMarks";
@@ -13,8 +12,8 @@ import { destroyActionClass, destroyActionLiveClass } from "@/components/setting
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { ActionButton } from "@/components/action/ActionButton";
 import { useDisconnectConnector, useStartConnectorOAuth } from "@/hooks/ConnectorsHooks";
-import { usePerson } from "@/hooks/PeopleHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
+import { usePersonNamer } from "@/hooks/usePersonNamer";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 import type { ConnectorStatus } from "@/models/Connectors";
 
@@ -48,11 +47,10 @@ export const ConnectorCard = ({ entry }: ConnectorCardProps) => {
   };
 
   const { open: confirm } = useConfirmationDialog();
-  const connectedBy = usePerson(status.connected_by ?? "");
-  const connectorBy = status.connected_by && personLabel(connectedBy);
+  const nameOf = usePersonNamer();
   const connectedDetail = [
     // The owner wizard connects as "setup", which is no person, so it says only when.
-    connectorBy && connectorBy !== "setup" && `by ${connectorBy}`,
+    status.connected_by && status.connected_by !== "setup" && `by ${nameOf(status.connected_by)}`,
     status.connected_at && formatRelativeTime(status.connected_at),
   ]
     .filter(Boolean)
