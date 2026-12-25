@@ -257,6 +257,21 @@ func TestSendMissed_MailsUnreadItemsOncePerBatchAfterTheDelay(t *testing.T) {
 	assert.Len(t, f.sink.Mails(), 1, "unsubscribed, nothing more")
 }
 
+func TestSendMissed_AReminderSaysWhenItWasSo(t *testing.T) {
+	f := newFixture(t)
+	f.mailing(t, email.LevelAll)
+	filed := f.now.Add(time.Minute)
+	f.notify(t, "standup", "meeting.reminder", filed, false)
+	f.now = filed.Add(email.MissedDelay)
+	_, err := f.svc.SendMissed(t.Context())
+	require.NoError(t, err)
+	require.Len(t, f.sink.Mails(), 1)
+	body := f.sink.Mails()[0].Data
+	then := "Title of standup, as of " + filed.UTC().Format("2 Jan 15:04 UTC")
+	assert.Contains(t, body, "Meeting: "+then)
+	assert.Contains(t, body, "Subject: Unread: "+then)
+}
+
 // mailing turns mail on and alice's missed-item mail to level, with the sink as the server.
 func (f *fixture) mailing(t *testing.T, level email.Level) {
 	t.Helper()

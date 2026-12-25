@@ -228,7 +228,7 @@ func (s *Service) missedMessage(ctx context.Context, p StoredPreference, items [
 	var inboxes []string
 	seen := map[string]bool{}
 	for _, it := range items {
-		b.WriteString("- " + kindLabel(it.Kind) + ": " + it.Title)
+		b.WriteString("- " + kindLabel(it.Kind) + ": " + titleThen(it))
 		if it.WorkspaceName != "" {
 			b.WriteString(" (" + it.WorkspaceName + ")")
 		}
@@ -250,7 +250,7 @@ func (s *Service) missedMessage(ctx context.Context, p StoredPreference, items [
 	b.WriteString("Stop them: " + unsubscribe + "\n")
 	subject := strconv.Itoa(len(items)) + " unread items"
 	if len(items) == 1 {
-		subject = "Unread: " + items[0].Title
+		subject = "Unread: " + titleThen(items[0])
 	}
 	return mail.Message{To: p.Address, Kind: "missed", Subject: oneLine(subject), Text: b.String(), Unsubscribe: unsubscribe}
 }
@@ -263,6 +263,15 @@ func withReplyTo(m mail.Message, replyTo string) mail.Message {
 	m.ReplyTo = replyTo
 	m.Text = "--- " + mail.ReplyAbove + " to comment on the ticket as yourself; only your text is posted. ---\n\n" + m.Text
 	return m
+}
+
+// titleThen is an item's title for a mail. A reminder's says how soon the meeting starts, which was so when it was filed: by
+// the time its mail goes, the meeting may have begun.
+func titleThen(it Item) string {
+	if it.Kind != "meeting.reminder" {
+		return it.Title
+	}
+	return it.Title + ", as of " + it.CreatedAt.UTC().Format("2 Jan 15:04 UTC")
 }
 
 // kindLabel words an inbox item's kind for a mail.
