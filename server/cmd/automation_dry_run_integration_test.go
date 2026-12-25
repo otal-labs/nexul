@@ -121,6 +121,7 @@ func (d dryRunCast) rowCounts(t *testing.T) map[string]int {
 func TestAutomationDryRun_ItsTokenOnlyReadsAndNothingIsKept(t *testing.T) {
 	t.Parallel()
 	d := newDryRunCast(t)
+	d.settle(t) // the setup's own events write more rows as they are handled
 	before := d.rowCounts(t)
 	answer := d.press(t, d.everyBits, `{"event_id":"`+d.storeEvent+`","version_id":"`+d.version+`"}`)
 	job := d.fetch(t)
