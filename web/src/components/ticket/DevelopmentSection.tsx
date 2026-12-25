@@ -14,6 +14,7 @@ import { menuItemClass } from "@/components/ticket/ticketFormPillStyles";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useFetchTicket, useFetchTicketLinks, useLinkBranch, useLinkPR } from "@/hooks/TicketHooks";
+import { useFetchTicketLinkSet } from "@/hooks/TicketLinkHooks";
 import {
   LinkBranchFormSchema,
   LinkPRFormSchema,
@@ -36,6 +37,7 @@ const ticketLinksOf = (data: TicketLinks | undefined) => ({
 export const DevelopmentSection = ({ ticketId }: DevelopmentSectionProps) => {
   const { data, error, isPending } = useFetchTicketLinks(ticketId);
   const { data: ticket } = useFetchTicket(ticketId);
+  const { data: linkSet } = useFetchTicketLinkSet(ticketId);
   const linkBranch = useLinkBranch();
   const linkPR = useLinkPR();
   const [showBranchForm, setShowBranchForm] = useState(false);
@@ -58,46 +60,49 @@ export const DevelopmentSection = ({ ticketId }: DevelopmentSectionProps) => {
     <section className="space-y-2">
       <div className="flex items-center justify-between px-2">
         <h2 className={microheaderClass}>Development</h2>
-        <Popover open={menuOpen} onOpenChange={setMenuOpen}>
-          <PopoverTrigger asChild>
-            <ActionButton
-              permission="tickets:write"
-              projectId={ticket?.project_id}
-              verb="link development items"
-              variant="ghost"
-              size="icon"
-              icon={PlusIcon}
-              aria-label="Link development item"
-              className="size-5 text-muted-foreground [&_svg]:size-3.5"
-            />
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-40 p-1">
-            <div className="flex flex-col gap-0.5">
-              <button
-                type="button"
-                className={menuItemClass}
-                onClick={() => {
-                  setShowBranchForm(true);
-                  setShowPRForm(false);
-                  setMenuOpen(false);
-                }}
-              >
-                <GitBranchIcon className="size-3.5" aria-hidden /> Link branch
-              </button>
-              <button
-                type="button"
-                className={menuItemClass}
-                onClick={() => {
-                  setShowPRForm(true);
-                  setShowBranchForm(false);
-                  setMenuOpen(false);
-                }}
-              >
-                <GitPullRequestIcon className="size-3.5" aria-hidden /> Link PR
-              </button>
-            </div>
-          </PopoverContent>
-        </Popover>
+        {/* A link given to a merged ticket goes to the one that was kept, so it is made there. */}
+        {!linkSet?.merged_into && (
+          <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+            <PopoverTrigger asChild>
+              <ActionButton
+                permission="tickets:write"
+                projectId={ticket?.project_id}
+                verb="link development items"
+                variant="ghost"
+                size="icon"
+                icon={PlusIcon}
+                aria-label="Link development item"
+                className="size-5 text-muted-foreground [&_svg]:size-3.5"
+              />
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-40 p-1">
+              <div className="flex flex-col gap-0.5">
+                <button
+                  type="button"
+                  className={menuItemClass}
+                  onClick={() => {
+                    setShowBranchForm(true);
+                    setShowPRForm(false);
+                    setMenuOpen(false);
+                  }}
+                >
+                  <GitBranchIcon className="size-3.5" aria-hidden /> Link branch
+                </button>
+                <button
+                  type="button"
+                  className={menuItemClass}
+                  onClick={() => {
+                    setShowPRForm(true);
+                    setShowBranchForm(false);
+                    setMenuOpen(false);
+                  }}
+                >
+                  <GitPullRequestIcon className="size-3.5" aria-hidden /> Link PR
+                </button>
+              </div>
+            </PopoverContent>
+          </Popover>
+        )}
       </div>
 
       {isPending && <LoadingDisplay label="Loading development links…" />}
