@@ -355,6 +355,7 @@ func (s *Service) CreateCheck(ctx context.Context, stackID string, in CheckInput
 	if err != nil {
 		return nil, err
 	}
+	defer s.adding.Take(place.WorkspaceID)()
 	n, err := s.checks.CountChecksInWorkspace(ctx, place.WorkspaceID)
 	if err != nil {
 		return nil, err

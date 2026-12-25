@@ -320,6 +320,7 @@ func (s *Service) CreateJob(ctx context.Context, stackID string, in JobInput) (*
 	if err != nil {
 		return nil, err
 	}
+	defer s.adding.Take(stack.ID)()
 	kept, err := s.jobs.ListJobs(ctx, stack.ID)
 	if err != nil {
 		return nil, err

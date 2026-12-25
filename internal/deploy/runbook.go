@@ -104,6 +104,7 @@ func (s *Service) AddRunbook(ctx context.Context, stackID, docID string) ([]Runb
 	if !s.runbookAccess.Readable(ctx, stack.ProjectID, []string{docID})[docID] {
 		return nil, notARunbookDoc(docID)
 	}
+	defer s.adding.Take(stack.ID)()
 	all, err := s.runbooks.List(ctx, stack.ID)
 	if err != nil {
 		return nil, fmt.Errorf("list runbooks of stack %s: %w", stack.ID, err)

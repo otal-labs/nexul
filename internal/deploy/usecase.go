@@ -173,6 +173,8 @@ type Service struct {
 	onCall OnCallRepo
 	// credentials are stacks' own access to Nexul (ADR 0520).
 	credentials CredentialRepo
+	// adding has what a limit counts, a workspace's checks and a stack's jobs and runbooks, counted and added one after the other.
+	adding turns.Turns
 	// pushMu keeps a deploy from ending between a push's look for one under way and the push being kept.
 	pushMu sync.Mutex
 }
