@@ -113,7 +113,7 @@ func (s *Service) furnish(ctx context.Context, workspaceID, userID string) error
 	if err != nil {
 		return fmt.Errorf("create owner role for workspace %s: %w", workspaceID, err)
 	}
-	if err := s.members.AddMember(ctx, &Member{UserID: userID, WorkspaceID: workspaceID, RoleID: roleID, CreatedAt: s.now().UTC()}); err != nil {
+	if err := s.join(ctx, userID, userID, workspaceID, roleID); err != nil {
 		return fmt.Errorf("bind %s as owner of workspace %s: %w", userID, workspaceID, err)
 	}
 	return nil
@@ -470,7 +470,7 @@ func (s *Service) InviteMember(ctx context.Context, actorID, workspaceID, login 
 		return fmt.Errorf("resolve user for %s: %w", login, err)
 	}
 	if found {
-		if err := s.members.AddMember(ctx, &Member{UserID: userID, WorkspaceID: workspaceID, RoleID: roleIDs[0], RoleIDs: roleIDs, CreatedAt: s.now().UTC()}); err != nil {
+		if err := s.join(ctx, actorID, userID, workspaceID, roleIDs...); err != nil {
 			return fmt.Errorf("add member %s to workspace %s: %w", userID, workspaceID, err)
 		}
 		return nil
@@ -844,14 +844,18 @@ func (s *Service) AddMember(ctx context.Context, actorID, workspaceID, userID st
 	if !errors.Is(err, apperrs.ErrNotFound) {
 		return fmt.Errorf("check membership of %s in workspace %s: %w", userID, workspaceID, err)
 	}
-	member := &Member{UserID: userID, WorkspaceID: workspaceID, RoleID: roleIDs[0], RoleIDs: roleIDs, CreatedAt: s.now().UTC()}
-	added := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicWorkspaceMemberAdded, Payload: MemberEvent{
-		UserID: userID, WorkspaceID: workspaceID, ActorID: actorID, RoleIDsAdded: roleIDs,
-	}}
-	if err := s.members.AddMember(ctx, member, added); err != nil {
+	if err := s.join(ctx, actorID, userID, workspaceID, roleIDs...); err != nil {
 		return fmt.Errorf("add member %s to workspace %s: %w", userID, workspaceID, err)
 	}
 	return nil
+}
+
+// join stores the membership with the event every open page, and whoever a role puts on call, learns it from.
+func (s *Service) join(ctx context.Context, actorID, userID, workspaceID string, roleIDs ...string) error {
+	member := &Member{UserID: userID, WorkspaceID: workspaceID, RoleID: roleIDs[0], RoleIDs: roleIDs, CreatedAt: s.now().UTC()}
+	return s.members.AddMember(ctx, member, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicWorkspaceMemberAdded, Payload: MemberEvent{
+		UserID: userID, WorkspaceID: workspaceID, ActorID: actorID, RoleIDsAdded: roleIDs,
+	}})
 }
 
 // holdsOwnerRole reads userID's membership of workspaceID and whether the Owner role is among their roles.
@@ -947,7 +951,7 @@ func (s *Service) ResolvePendingInvites(ctx context.Context, login, userID strin
 		if err != nil {
 			return fmt.Errorf("check invite for %s to workspace %s: %w", login, inv.WorkspaceID, err)
 		}
-		if err := s.members.AddMember(ctx, &Member{UserID: userID, WorkspaceID: inv.WorkspaceID, RoleID: inv.RoleID, CreatedAt: s.now().UTC()}); err != nil {
+		if err := s.join(ctx, inv.InvitedBy, userID, inv.WorkspaceID, inv.RoleID); err != nil {
 			return fmt.Errorf("resolve invite for %s to workspace %s: %w", login, inv.WorkspaceID, err)
 		}
 		if err := s.invites.Delete(ctx, inv.WorkspaceID, login); err != nil {

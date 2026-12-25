@@ -29,8 +29,8 @@ POST /api/auth/connection-token silent answers with a one-time code, ticket or l
 DELETE /api/auth/github-link live github_link.changed
 POST /api/auth/identities/link silent answers with a one-time code, ticket or link and stores nothing a page lists
 DELETE /api/auth/identities/{provider} live identity.unlinked
-POST /api/auth/members gap the list of who may sign in keeps the old entry
-DELETE /api/auth/members/{login} gap the list of who may sign in keeps the old entry
+POST /api/auth/members silent who may sign in by username shows on no page; the old route answers whoever asks it
+DELETE /api/auth/members/{login} silent who may sign in by username shows on no page; the old route answers whoever asks it
 POST /api/auth/oauth/authorize silent answers with a one-time code, ticket or link and stores nothing a page lists
 POST /api/auth/onboarding/owner live play.created
 POST /api/auth/onboarding/profile silent the person's own first sign-in steps, on the one tab that shows them
@@ -532,16 +532,16 @@ PUT /api/visual/pages live visual_check.changed
 POST /api/voice/{conversationID}/leave live voice.occupancy.changed
 POST /api/voice/{conversationID}/listen silent answers with a one-time code, ticket or link and stores nothing a page lists
 POST /api/voice/{conversationID}/token live voice.occupancy.changed
-POST /api/workspaces gap the workspace switcher of the person's other tabs does not show it
+POST /api/workspaces live workspace.member.added
 PATCH /api/workspaces/{workspaceID} live workspace.updated
 PUT /api/workspaces/{workspaceID}/access live access.grant.changed
 POST /api/workspaces/{workspaceID}/archive live workspace.archived workspace.restored
 POST /api/workspaces/{workspaceID}/git-hosts live git_host.changed
-DELETE /api/workspaces/{workspaceID}/invites/{login} gap the lists of open invitations stay old
+DELETE /api/workspaces/{workspaceID}/invites/{login} silent an invite by username shows on no page; Team lists invitation links, which have frames of their own
 POST /api/workspaces/{workspaceID}/mcp-servers live play.mcp_servers_changed
 PUT /api/workspaces/{workspaceID}/mcp-servers/plays/{playID} live play.mcp_servers_changed
 POST /api/workspaces/{workspaceID}/meetings live meeting.created
-POST /api/workspaces/{workspaceID}/members gap the lists of open invitations stay old
+POST /api/workspaces/{workspaceID}/members live workspace.member.added
 DELETE /api/workspaces/{workspaceID}/members/{userID} live workspace.member.removed
 PATCH /api/workspaces/{workspaceID}/members/{userID} live workspace.member.updated
 PUT /api/workspaces/{workspaceID}/members/{userID} live workspace.member.added
