@@ -174,6 +174,46 @@ func TestService_RouteTunnelHostname(t *testing.T) {
 		assert.Equal(t, "app2", records[0].Name)
 	})
 
+	t.Run("a hostname in another zone takes its record along", func(t *testing.T) {
+		repo, dnsp := newFakeRepo(), newFakeProvider()
+		dnsp.records["z1"] = []Record{{ID: "old", ZoneID: "z1", Type: RecordCNAME, Name: "app.example.com", Content: "t1.cfargotunnel.com"}, {ID: "theirs", ZoneID: "z1", Name: "example.com"}}
+		require.NoError(t, repo.SaveTunnel(t.Context(), Tunnel{ID: "t1", Name: "tunnel-1", Hostname: "app.example.com", ZoneID: "z1", RecordID: "old"}))
+		got, err := newTunnelServiceOver(repo, dnsp).RouteTunnelHostname(t.Context(), RouteTunnelInput{
+			TunnelID: "t1", Hostname: "app.example.org", ZoneID: "z2", Zone: "example.org", Service: "http://web:80",
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "z2", got.ZoneID)
+		assert.Len(t, dnsp.records["z2"], 1)
+		require.Len(t, dnsp.records["z1"], 1, "nothing in Nexul knows of the old record any more, so nobody would ever remove it")
+		assert.Equal(t, "theirs", dnsp.records["z1"][0].ID)
+	})
+
+	t.Run("the instance's own address keeps its record while its tunnel is routed in another zone", func(t *testing.T) {
+		repo, dnsp := newFakeRepo(), newFakeProvider()
+		dnsp.records["z1"] = []Record{{ID: "old", ZoneID: "z1", Type: RecordCNAME, Name: "deploy.example.com", Content: "t1.cfargotunnel.com"}}
+		require.NoError(t, repo.SaveTunnel(t.Context(), Tunnel{ID: "t1", Name: "tunnel-1", Hostname: "deploy.example.com", ZoneID: "z1", RecordID: "old"}))
+		got, err := newTunnelServiceOver(repo, dnsp).RouteTunnelHostname(t.Context(), RouteTunnelInput{
+			TunnelID: "t1", Hostname: "deploy.example.org", ZoneID: "z2", Zone: "example.org", Service: "http://nexul:8080",
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "z2", got.ZoneID)
+		assert.Len(t, dnsp.records["z1"], 1, "everybody still opens Nexul there")
+	})
+
+	t.Run("a service's hostname is refused before anything is routed", func(t *testing.T) {
+		repo, dnsp := newFakeRepo(), newFakeProvider()
+		dnsp.records["z1"] = []Record{{ID: "theirs", ZoneID: "z1", Type: RecordCNAME, Name: "app.example.com", Content: "t1.cfargotunnel.com"}}
+		require.NoError(t, repo.UpsertServiceHostname(t.Context(), ServiceHostname{Service: "app", Hostname: "app.example.com", ZoneID: "z1", RecordID: "theirs"}))
+		require.NoError(t, repo.SaveTunnel(t.Context(), Tunnel{ID: "t1", Name: "tunnel-1"}))
+		_, err := newTunnelServiceOver(repo, dnsp).RouteTunnelHostname(t.Context(), RouteTunnelInput{
+			TunnelID: "t1", Hostname: "app.example.com", ZoneID: "z1", Zone: "example.com", Service: "http://web:80",
+		})
+		require.ErrorIs(t, err, apperrs.ErrConflict, "deleting the tunnel would take the service's record away")
+		kept, err := repo.GetTunnel(t.Context(), "t1")
+		require.NoError(t, err)
+		assert.Empty(t, kept.Hostname)
+	})
+
 	t.Run("no local service routes to this instance", func(t *testing.T) {
 		repo := newFakeRepo()
 		require.NoError(t, repo.SaveTunnel(context.Background(), Tunnel{ID: "t1", Name: "tunnel-1"}))

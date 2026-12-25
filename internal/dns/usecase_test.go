@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
 func testKey() []byte {
@@ -366,7 +367,53 @@ func TestService_SetServiceHostname(t *testing.T) {
 		require.Len(t, p.records["z1"], 1, "beside the old one, half the visitors would still go there")
 		assert.Equal(t, "5.6.7.8", p.records["z1"][0].Content)
 	})
+	for name, tc := range map[string]struct {
+		change func(*Service, *fakeRepo, *fakeProvider)
+		moves  bool
+		left   int
+	}{
+		"to another zone, and the old record goes":     {func(*Service, *fakeRepo, *fakeProvider) {}, true, 0},
+		"out of a zone that can't be reached any more": {func(_ *Service, _ *fakeRepo, p *fakeProvider) { p.deleteErr = apperrs.ErrForbidden }, true, 1},
+		"not while the old record can't be removed":    {func(_ *Service, _ *fakeRepo, p *fakeProvider) { p.deleteErr = apperrs.ErrRetryable }, false, 1},
+		"and the instance's own address stays": {func(s *Service, _ *fakeRepo, p *fakeProvider) {
+			p.records["z1"][0].Name, s.settings = "api.example.com", &fakeSettings{instanceURL: "https://api.example.com"}
+		}, true, 1},
+		"and a record a tunnel has too stays": {func(_ *Service, repo *fakeRepo, _ *fakeProvider) {
+			repo.tunnels["t1"] = &Tunnel{ID: "t1", ZoneID: "z1", RecordID: "r1"}
+		}, true, 1},
+		"and the record stays for who may not delete it": {func(s *Service, _ *fakeRepo, _ *fakeProvider) { s.SetGate(writesOnly{}) }, true, 1},
+	} {
+		t.Run("a hostname moves "+name, func(t *testing.T) {
+			repo, p := newFakeRepo(), newFakeProvider()
+			s := newTestService(repo, p, nil)
+			was, err := s.SetServiceHostname(t.Context(), validHostnameInput())
+			require.NoError(t, err)
+			tc.change(s, repo, p)
+			moved := validHostnameInput()
+			moved.Hostname, moved.ZoneID, moved.Zone = "api.example.org", "z2", "example.org"
+
+			_, err = s.SetServiceHostname(t.Context(), moved)
+
+			assert.Equal(t, tc.moves, err == nil, "%v", err)
+			assert.Len(t, p.records["z1"], tc.left)
+			now, err := s.GetServiceHostname(t.Context(), was.Service)
+			require.NoError(t, err)
+			assert.Equal(t, tc.moves, now.ZoneID == "z2", "one still in its old zone is moved by the next try")
+		})
+	}
 }
+
+// writesOnly is a member whose role has every DNS action but deleting.
+type writesOnly struct{}
+
+func (writesOnly) RequireAnywhere(_ context.Context, action permissions.Action) error {
+	if action == permissions.DNSDelete {
+		return apperrs.ErrForbidden
+	}
+	return nil
+}
+
+func (writesOnly) RequireMachineNamed(context.Context, string, permissions.Action) error { return nil }
 
 func TestService_GetServiceHostname(t *testing.T) {
 	t.Run("empty service is invalid", func(t *testing.T) {

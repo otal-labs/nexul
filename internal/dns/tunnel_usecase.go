@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -253,7 +254,7 @@ func (s *Service) changeTunnel(ctx context.Context, tunnelID string, change func
 	return t, s.repo.SaveTunnel(ctx, *t, evts...)
 }
 
-// checkTunnelRoute refuses a route that is not valid, whose hostname an exposure has, or that names the container of a branch
+// checkTunnelRoute refuses a route that is not valid, whose hostname an exposure or a service has, or that names the container of a branch
 // copy that asks for a sign-in.
 func (s *Service) checkTunnelRoute(ctx context.Context, in RouteTunnelInput) error {
 	if err := in.Validate(); err != nil {
@@ -266,6 +267,13 @@ func (s *Service) checkTunnelRoute(ctx context.Context, in RouteTunnelInput) err
 	hostname := strings.TrimSuffix(strings.TrimSpace(in.Hostname), ".")
 	if slices.ContainsFunc(exposures, func(e *Exposure) bool { return strings.EqualFold(e.Hostname, hostname) }) {
 		return fmt.Errorf("%w: %s is exposed already; remove it there first", apperrs.ErrConflict, hostname)
+	}
+	services, err := s.repo.ListServiceHostnames(ctx)
+	if err != nil {
+		return fmt.Errorf("list service hostnames: %w", err)
+	}
+	if slices.ContainsFunc(services, func(o *ServiceHostname) bool { return strings.EqualFold(o.Hostname, hostname) }) {
+		return fmt.Errorf("%w: %s is a service's hostname already; remove it there first", apperrs.ErrConflict, hostname)
 	}
 	if s.copyRoutes.Closed == nil {
 		return nil
@@ -314,6 +322,9 @@ func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 	if err != nil {
 		return nil, err
 	}
+	if err := s.removeLeftBehind(ctx, dnsp, Record{ID: t.RecordID, ZoneID: t.ZoneID}, in.ZoneID, "tunnel:"+t.ID); err != nil {
+		return nil, err
+	}
 	evt := s.tunnelEvent(TunnelChangedEvent{
 		TunnelID: t.ID, Name: t.Name, Action: "routed", Hostname: t.Hostname, Service: t.Service,
 	})
@@ -341,6 +352,45 @@ func (s *Service) pointRecord(ctx context.Context, dnsp DNSProvider, held Record
 		}
 	}
 	return s.createOrReuseRecord(ctx, dnsp, zoneID, hostname, in)
+}
+
+// removeLeftBehind deletes held once its hostname has its record in another zone, before the new one is saved: a try that fails
+// here is finished by the next. One still needed, or that the caller or Nexul may not remove, stays, or the hostname could never
+// leave that zone.
+func (s *Service) removeLeftBehind(ctx context.Context, dnsp DNSProvider, held Record, zoneID, service string) error {
+	if held.ID == "" || held.ZoneID == zoneID {
+		return nil
+	}
+	err := s.require(ctx, permissions.DNSDelete)
+	if err == nil {
+		err = s.deleteUnneeded(ctx, dnsp, held, service)
+	}
+	if permissions.Refused(err) || errors.Is(err, apperrs.ErrConflict) {
+		slog.WarnContext(ctx, "a hostname moved to another zone left its old record behind", "zone_id", held.ZoneID, "record_id", held.ID, "error", err)
+		return nil
+	}
+	return err
+}
+
+// deleteUnneeded deletes a record unless recordFree refuses it, by the name the provider has for it: a tunnel's row says
+// only where it is going.
+func (s *Service) deleteUnneeded(ctx context.Context, dnsp DNSProvider, held Record, service string) error {
+	records, err := dnsp.ListRecords(ctx, held.ZoneID)
+	if err != nil {
+		return s.classify(err)
+	}
+	i := slices.IndexFunc(records, func(r Record) bool { return r.ID == held.ID })
+	if i < 0 {
+		return nil
+	}
+	if err := s.recordFree(ctx, held.ID, service, records[i].Name); err != nil {
+		return err
+	}
+	if err := dnsp.DeleteRecord(ctx, held.ZoneID, held.ID); err != nil {
+		return s.classify(err)
+	}
+	s.recordChanged(ctx, RecordChangedEvent{ZoneID: held.ZoneID, RecordID: held.ID, Action: "deleted", Service: service})
+	return nil
 }
 
 // RotateTunnelCredentials issues a fresh encrypted token; cloudflared stays up until the agent redeploys.
