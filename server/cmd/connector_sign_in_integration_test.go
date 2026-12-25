@@ -19,7 +19,7 @@ import (
 // oneProvider is an OAuth provider that takes every code.
 type oneProvider struct{}
 
-func (oneProvider) Configured() bool { return true }
+func (oneProvider) Configured(context.Context) (bool, error) { return true, nil }
 func (oneProvider) AuthorizeURL(state string) string {
 	return "https://provider.example.com/authorize?state=" + url.QueryEscape(state)
 }

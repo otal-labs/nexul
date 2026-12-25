@@ -3,6 +3,7 @@ package docs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -360,12 +361,19 @@ func TestGitPusher_RefusesAMirrorBranchPeopleMade(t *testing.T) {
 
 func TestMirror_TurningItOnRefusesARepositoryNexulCannotPushTo(t *testing.T) {
 	store := &memMirrors{}
+	refusal := error(&apperrs.RefusedElsewhereError{Service: "GitHub", Reason: "Resource not accessible by integration"})
 	s := mirrorService(store, fakeAccess{can: true}, GitPusher{Remote: func(context.Context, string) (string, string, error) {
-		return "", "", errors.New("403 Resource not accessible by integration")
+		return "", "", refusal
 	}})
 	_, err := s.SaveMirror(identitytest.OwnDevice(sessionCtx()), "project-1", "acme/app", "docs", true)
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 	assert.Contains(t, err.Error(), "Contents: Read and write")
+	for _, other := range []error{apperrs.Retryable(errors.New("502 Bad Gateway")), fmt.Errorf("%w: connect the GitHub App to push docs", apperrs.ErrInvalid)} {
+		refusal = other
+		_, err = s.SaveMirror(identitytest.OwnDevice(sessionCtx()), "project-1", "acme/app", "docs", true)
+		require.ErrorIs(t, err, other)
+		assert.NotContains(t, err.Error(), "Contents: Read and write", "no permission is missing")
+	}
 	assert.Nil(t, store.m, "a mirror Nexul can't push to is not saved")
 
 	_, err = s.SaveMirror(identitytest.OwnDevice(sessionCtx()), "project-1", "acme/app", "docs", false)

@@ -185,7 +185,13 @@ func (s *Service) List(ctx context.Context) ([]ConnectorStatus, error) {
 			continue
 		}
 		available := c.OAuth != nil || len(c.Manual) > 0
-		appConfigured := c.OAuth != nil && c.OAuth.Configured()
+		appConfigured := false
+		if c.OAuth != nil {
+			var err error
+			if appConfigured, err = c.OAuth.Configured(ctx); err != nil {
+				return nil, err
+			}
+		}
 		cred, err := s.store.GetCredentials(ctx, c.ID)
 		if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
 			return nil, fmt.Errorf("get credentials %s: %w", c.ID, err)
@@ -210,7 +216,11 @@ func (s *Service) AuthorizeURL(ctx context.Context, connectorID, state string) (
 		return "", err
 	}
 	// Without this, the client renders a consent URL that 404s at the provider instead of telling the SPA what's missing.
-	if !c.OAuth.Configured() {
+	configured, err := c.OAuth.Configured(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !configured {
 		return "", fmt.Errorf("%w: %s app is not configured — someone holding connectors:write has to set up its app (client ID and secret) first", apperrs.ErrInvalid, c.Name)
 	}
 	return c.OAuth.AuthorizeURL(state), nil

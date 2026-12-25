@@ -56,7 +56,7 @@ type fakeOAuthClient struct {
 	revoked     []string
 }
 
-func (f *fakeOAuthClient) Configured() bool { return f.configured }
+func (f *fakeOAuthClient) Configured(context.Context) (bool, error) { return f.configured, nil }
 func (f *fakeOAuthClient) AuthorizeURL(state string) string {
 	return "https://provider.example/authorize?state=" + state
 }

@@ -64,13 +64,17 @@ func testConfig() connectors.AppConfig {
 func TestOAuthClient_Configured(t *testing.T) {
 	store := newMemAppConfigStore(testConfig())
 	c := New("github", store, fixedInstanceURL{url: "http://localhost:5173"}, nil)
-	assert.True(t, c.Configured())
+	configured, err := c.Configured(t.Context())
+	require.NoError(t, err)
+	assert.True(t, configured)
 
 	incomplete := testConfig()
 	incomplete.AppSlug = ""
 	store2 := newMemAppConfigStore(incomplete)
 	c2 := New("github", store2, fixedInstanceURL{url: "http://localhost:5173"}, nil)
-	assert.False(t, c2.Configured(), "missing app slug must not read as configured")
+	configured, err = c2.Configured(t.Context())
+	require.NoError(t, err)
+	assert.False(t, configured, "missing app slug must not read as configured")
 }
 
 // TestOAuthClient_AuthorizeURL proves AuthorizeURL builds the classic

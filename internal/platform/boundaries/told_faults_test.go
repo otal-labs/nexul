@@ -15,7 +15,6 @@ import (
 // is told something false by it (practices/go.md, Error handling).
 var toldFaults = map[string]string{
 	"internal/attachments/trace.go:Service.TraceName":  "reads bytes already in hand, so its only failure is a file that is no trace",
-	"internal/docs/mirror.go:Service.SaveMirror":       "asks the git host whether Nexul may push: the answer names what to grant, and saving again asks again",
 	"internal/searchindex/usecase.go:Service.try":      "a person's try of a key: the answer says the key could not be read, whatever kept it from being",
 	"internal/tickets/claims.go:Service.claimConflict": "the write was refused already; the read only adds who holds the ticket",
 	"internal/transcripts/speech.go:Service.trySpeech": "a person's try of a key: the answer says the key could not be read, whatever kept it from being",

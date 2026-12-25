@@ -293,8 +293,10 @@ func (h *DialinHandler) handleConn(ctx context.Context, automationID, token stri
 
 	secrets, err := h.secretsFor(ctx, automation)
 	if err != nil {
+		// Without them a handler fails on each event, which settles it for good; the automation dials in again by itself.
 		h.log.Warn("load workspace secrets failed", "automation_id", automationID, "error", err)
-		secrets = map[string]string{}
+		_ = ws.Close(websocket.StatusTryAgainLater, "secrets could not be read") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
+		return
 	}
 	hello := Frame{Type: FrameHello, ConfigValues: automation.ConfigValues, Secrets: secrets, Features: []string{FeatureSteps, FeaturePings}}
 	if err := h.sendFrame(ctx, c, hello); err != nil {

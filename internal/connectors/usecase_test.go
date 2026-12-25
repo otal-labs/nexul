@@ -22,6 +22,7 @@ import (
 // fakeProvider pattern internal/dns's own tests use.
 type fakeOAuthClient struct {
 	configured   bool
+	configErr    error
 	authorizeURL string
 	exchangeTS   *TokenSet
 	exchangeErr  error
@@ -31,7 +32,7 @@ type fakeOAuthClient struct {
 	revokedToken string
 }
 
-func (f *fakeOAuthClient) Configured() bool { return f.configured }
+func (f *fakeOAuthClient) Configured(context.Context) (bool, error) { return f.configured, f.configErr }
 func (f *fakeOAuthClient) AuthorizeURL(state string) string {
 	return f.authorizeURL + "?state=" + state
 }
@@ -397,6 +398,20 @@ func TestList_AppConfigured(t *testing.T) {
 				t.Fatalf("google: AppConfigured = true, want false (no OAuth)")
 			}
 		}
+	}
+}
+
+// Shown as not set up, a registration that can't be read would be set up again over the one that is there.
+func TestOAuthApp_ThatCannotBeRead_IsAFaultNotAnAppToSetUp(t *testing.T) {
+	fault := errors.New("database is locked")
+	svc, _ := testService(t, &fakeOAuthClient{configErr: fault}, nil)
+	_, err := svc.List(t.Context())
+	if !errors.Is(err, fault) {
+		t.Fatalf("List: %v, want the fault", err)
+	}
+	_, err = svc.AuthorizeURL(t.Context(), "github", "state")
+	if !errors.Is(err, fault) || errors.Is(err, apperrs.ErrInvalid) {
+		t.Fatalf("AuthorizeURL: %v, want the fault", err)
 	}
 }
 

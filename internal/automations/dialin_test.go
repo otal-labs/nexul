@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -634,6 +635,37 @@ func TestDialinHandler_SwitchedOff_AnnouncesWithoutSecretsUntilSwitchedOn(t *tes
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	assert.Equal(t, map[string]string{"API_KEY": "s3cret"}, hello(conn).Secrets, "the same token works again")
+}
+
+type unreadSecrets struct{ err error }
+
+func (s unreadSecrets) AllSecrets(context.Context, string) (map[string]string, error) {
+	return nil, s.err
+}
+
+// Handed no secrets, a handler fails on its event, and a failure settles the event for good.
+func TestDialinHandler_SecretsThatCannotBeRead_SendTheAutomationAwayBeforeAnyEvent(t *testing.T) {
+	_, store := newTestStore(t)
+	svc := automations.NewService(store.Automations, allowAllPerm{})
+	srv := httptest.NewServer(automations.NewDialinHandler(svc, automations.DialinConfig{
+		Repo: store.Automations, Cursors: store.AutomationCursors, EventLog: store.AutomationEventLog, Runs: store.AutomationRuns,
+		Secrets: unreadSecrets{errors.New("database is locked")}, Logger: testutil.DiscardLogger(), PollInterval: 10 * time.Millisecond,
+	}))
+	t.Cleanup(srv.Close)
+	created, token, err := svc.Create(t.Context(), "owner", "ws-1", "x", []string{"tickets:read"})
+	require.NoError(t, err)
+	_, err = svc.SetEnabled(t.Context(), "owner", created.ID, true)
+	require.NoError(t, err)
+
+	conn, _, err := websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(srv.URL, "http")+"/?token="+token, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
+	require.NoError(t, wsjson.Write(t.Context(), conn, automations.Frame{Type: automations.FrameAnnounce, Name: "PR notifier", Subscriptions: []string{"ticket.created"}}))
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	var f automations.Frame
+	err = wsjson.Read(ctx, conn, &f)
+	assert.Equal(t, websocket.StatusTryAgainLater, websocket.CloseStatus(err), "got %+v, %v", f, err)
 }
 
 func TestDialinHandler_CloseAll_ClosesEveryLiveConnection(t *testing.T) {

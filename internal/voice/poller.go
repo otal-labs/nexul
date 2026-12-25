@@ -2,10 +2,12 @@ package voice
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/livekit"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
 // pollInterval is the reconciliation poll's cadence while anyone is in a call; the sole presence feed on localhost/dev.
@@ -41,8 +43,12 @@ func (s *Service) reconcileOnce(ctx context.Context, logger *slog.Logger) {
 		logger = slog.Default()
 	}
 	client, err := s.credentials.LiveKit(ctx)
-	if err != nil {
+	if errors.Is(err, apperrs.ErrNotFound) {
 		return // no LiveKit connector configured yet; nothing to reconcile
+	}
+	if err != nil {
+		logger.Warn("voice occupancy reconciliation could not read the LiveKit credentials", "error", err)
+		return
 	}
 	rooms, err := client.ListRooms(ctx)
 	if err != nil {

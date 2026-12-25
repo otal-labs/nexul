@@ -90,12 +90,12 @@ func (c *OAuthClient) callbackURL(ctx context.Context) (string, error) {
 }
 
 // Configured implements connectors.OAuthClient; AppSlug plus client id/secret are needed to build the install URL.
-func (c *OAuthClient) Configured() bool {
-	cfg, err := c.config(context.Background())
+func (c *OAuthClient) Configured(ctx context.Context) (bool, error) {
+	cfg, err := c.config(ctx)
 	if err != nil {
-		return false
+		return false, fmt.Errorf("get github app config: %w", err)
 	}
-	return cfg.Configured() && cfg.AppSlug != ""
+	return cfg.Configured() && cfg.AppSlug != "", nil
 }
 
 // AuthorizeURL uses the classic authorize flow: on an installed app, the install URL dead-ends every reconnect.

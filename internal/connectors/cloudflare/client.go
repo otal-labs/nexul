@@ -58,13 +58,13 @@ func (c *OAuthClient) callbackURL(ctx context.Context) (string, error) {
 	return strings.TrimRight(u, "/") + "/auth/connectors/cloudflare/callback", nil
 }
 
-// Configured implements connectors.OAuthClient over a local encrypted-at-rest read, so Background() is fine.
-func (c *OAuthClient) Configured() bool {
-	cfg, err := c.config(context.Background())
+// Configured implements connectors.OAuthClient.
+func (c *OAuthClient) Configured(ctx context.Context) (bool, error) {
+	cfg, err := c.config(ctx)
 	if err != nil {
-		return false
+		return false, fmt.Errorf("get cloudflare app config: %w", err)
 	}
-	return cfg.Configured()
+	return cfg.Configured(), nil
 }
 
 // AuthorizeURL implements connectors.OAuthClient.
