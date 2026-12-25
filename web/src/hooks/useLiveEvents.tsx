@@ -12,6 +12,7 @@ import { accessReviewFollower } from "@/hooks/AccessReviewHooks";
 import { accessGridFollower } from "@/hooks/AccessGridHooks";
 import { attachmentFollower } from "@/hooks/AttachmentHooks";
 import { authFollower, getMeKey } from "@/hooks/AuthHooks";
+import { automationHostFollower } from "@/hooks/AutomationHostHooks";
 import { automationFollower } from "@/hooks/AutomationVersionHooks";
 import { backupFollower } from "@/hooks/BackupHooks";
 import { searchIndexFollower } from "@/hooks/SearchIndexHooks";
@@ -159,6 +160,7 @@ const followers: LiveFollower[] = [
   passkeyFollower,
   gitHubLinkFollower,
   automationFollower,
+  automationHostFollower,
   botwebhookFollower,
   importFollower,
   integrationFollower,

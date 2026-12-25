@@ -1,11 +1,14 @@
 import type { QueryKey } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
+import { automationHostFollower } from "@/hooks/AutomationHostHooks";
 import { ciReportFollower } from "@/hooks/CIReportHooks";
 import { docsMirrorFollower } from "@/hooks/DocsMirrorHooks";
 import { issueSyncFollower } from "@/hooks/IssueSyncHooks";
 import { labelFollower } from "@/hooks/LabelHooks";
+import { machineFollower } from "@/hooks/MachineHooks";
 import { reviewFollower } from "@/hooks/ReviewHooks";
+import { runnerFollower } from "@/hooks/RunnerHooks";
 import type { LiveFollower } from "@/lib/live";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 
@@ -44,6 +47,27 @@ describe("settings somebody else changed", () => {
     [
       "a docs mirror changed",
       { topic: "doc.mirror.changed", follower: docsMirrorFollower, payload: { project_id: "p-1" }, held: [[["getDocsMirror", "p-1"], null], [["getDocsMirror", "p-2"], null]], stale: [["getDocsMirror", "p-1"]] },
+    ],
+    [
+      "a machine renamed",
+      {
+        topic: "machine.updated",
+        follower: machineFollower,
+        payload: { machine_id: "m-1" },
+        held: [[["machines"], []], [["machines", "deployable"], []], [["machineMetrics", "m-1"], {}], [["machineMetrics", "m-2"], {}], [["runners"], []], [["runnerQueue"], []]],
+        stale: [["machines"], ["machines", "deployable"], ["machineMetrics", "m-1"], ["runners"], ["runnerQueue"]],
+      },
+    ],
+    ["a code made or revoked", { topic: "runner.enrollments_changed", follower: runnerFollower, payload: { user_id: "u-1" }, held: [[["runnerEnrollments"], []], [["runners"], []]], stale: [["runnerEnrollments"]] }],
+    [
+      "an automations host removed",
+      {
+        topic: "automation.host_changed",
+        follower: automationHostFollower,
+        payload: { host_id: "h-1", machine: "prod" },
+        held: [[["automationHosts"], []], [["getAutomations", "ws-1"], [{ host_id: "h-1" }]], [["getAutomations", "ws-2"], [{ host_id: null }]], [["getAutomation", "a-1"], { host_id: "h-1" }], [["getAutomation", "a-2"], { host_id: null }]],
+        stale: [["automationHosts"], ["getAutomations", "ws-1"], ["getAutomation", "a-1"]],
+      },
     ],
     ["a note, which is no review", { topic: "ticket.evidence_changed", follower: reviewFollower, payload: { ticket_id: "t-1", cause: "note" }, held: [[["getReviewsByTicket", "t-1"], []]], stale: [] }],
   ])("rereads only what shows %s", async (_name, { topic, follower, payload, held, stale }) => {

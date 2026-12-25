@@ -126,7 +126,7 @@ func (r *AutomationHostsRepo) GetHostEnrollment(ctx context.Context, codeHash st
 	}, nil
 }
 
-func (r *AutomationHostsRepo) EnrollHost(ctx context.Context, codeHash string, h *automations.Host, credentialHash string, now time.Time) error {
+func (r *AutomationHostsRepo) EnrollHost(ctx context.Context, codeHash string, h *automations.Host, credentialHash string, now time.Time, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		n, err := q.ConsumeAutomationHostEnrollmentCode(ctx, sqlcgen.ConsumeAutomationHostEnrollmentCodeParams{CodeHash: codeHash, ExpiresAt: now.Unix()})
@@ -146,7 +146,7 @@ func (r *AutomationHostsRepo) EnrollHost(ctx context.Context, codeHash string, h
 		if err != nil {
 			return fmt.Errorf("insert automations host %s credential: %w", h.Name, classifyWriteErr(err))
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -166,7 +166,7 @@ func (r *AutomationHostsRepo) LiveHostCredential(ctx context.Context, hostID str
 	return toHostCredential(row), nil
 }
 
-func (r *AutomationHostsRepo) RemoveHost(ctx context.Context, id string, at time.Time) error {
+func (r *AutomationHostsRepo) RemoveHost(ctx context.Context, id string, at time.Time, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		err := q.RevokeAutomationHostCredentials(ctx, sqlcgen.RevokeAutomationHostCredentialsParams{
@@ -176,7 +176,10 @@ func (r *AutomationHostsRepo) RemoveHost(ctx context.Context, id string, at time
 			return fmt.Errorf("revoke automations host %s credentials: %w", id, err)
 		}
 		n, err := q.DeleteAutomationHost(ctx, id)
-		return affectedOne(n, err, "delete automations host %s", id)
+		if err := affectedOne(n, err, "delete automations host %s", id); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

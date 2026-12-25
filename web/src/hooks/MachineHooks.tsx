@@ -64,6 +64,13 @@ const machineGone = (client: QueryClient, machineId: string) => {
 // A rule on a machine can add or take away where the viewer may deploy, and which machines, runners and jobs they see.
 export const machineFollower: LiveFollower = {
   "machine.deleted": ({ machine_id }: { machine_id: string }, { client }) => machineGone(client, machine_id),
+  // A new name is in the runners and the queue too, and the chart says whether the disk alert is on.
+  "machine.updated": ({ machine_id }: { machine_id: string }, { client }) =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: [getMachinesKey] }),
+      client.invalidateQueries({ queryKey: [getMachineMetricsKey, machine_id], exact: true }),
+      refetchRunnersAndQueue(client),
+    ]),
   "machine.metrics_sampled": ({ machine_id }: { machine_id: string }, { client }) =>
     client.invalidateQueries({ queryKey: [getMachineMetricsKey, machine_id], exact: true }),
   ...followEach(["machine.threshold_crossed", "machine.threshold_recovered"], ({ machine_id }: { machine_id: string }, { client }) =>

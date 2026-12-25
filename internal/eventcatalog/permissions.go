@@ -60,7 +60,7 @@ var permissionTopics = map[permissions.Action][]string{
 		"auto_play.cap_crossed", "auto_play.caps_updated", "auto_play.created",
 		"auto_play.deleted", "auto_play.limits_updated", "auto_play.updated",
 	},
-	permissions.AutomationsRead:  {"automation.changed", "automation.event_skipped"},
+	permissions.AutomationsRead:  {"automation.changed", "automation.event_skipped", "automation.host_changed"},
 	permissions.IntegrationsRead: {"integration.deliveries_retried", "integration.permissions_changed"},
 	permissions.BotwebhookRead:   {"botwebhook.created", "botwebhook.deleted", "botwebhook.restored", "botwebhook.updated"},
 	"chat:read": {
@@ -113,8 +113,8 @@ var permissionTopics = map[permissions.Action][]string{
 	},
 	// Machines and runners have no read of their own: a token lists them with Deploy to (integrations/gateway.go).
 	permissions.MachinesDeploy: {
-		"machine.deleted", "machine.metrics_sampled", "machine.threshold_crossed", "machine.threshold_recovered", "runner.connected", "runner.disconnected",
-		"runner.heartbeat",
+		"machine.deleted", "machine.updated", "machine.metrics_sampled", "machine.threshold_crossed", "machine.threshold_recovered", "runner.connected", "runner.disconnected",
+		"runner.heartbeat", "runner.enrollments_changed",
 	},
 	// A project's mail address is shown only to who may change the project.
 	permissions.ProjectsWrite: {"mail.dropped", "project.mail_address_changed"},

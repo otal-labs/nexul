@@ -29,6 +29,7 @@ export interface EventPayloads {
   "auto_play.updated": { "auto_play": { "id": string; "play_id": string; "workspace_id": string; "enabled": boolean; "moment": "ticket.unblocked" | "ticket.entered_stage" | "ticket.created" | "ticket.developer_set" | "ticket.tester_set" | "ticket.test_failed" | "ticket.ci_failed" | "ticket.changes_requested" | "doc.created" | "doc.changed" | "stack.service_crashed" | "stack.service_recovered" | "stack.error_rate_crossed" | "stack.deploy_failed" | "schedule"; "moment_stage": null | "backlog" | "progress" | "review" | "testing" | "done"; "schedule": null | { "cron": string; "timezone"?: string; "stop_at"?: string; "max_runs"?: number; }; "one_at_a_time": boolean; "resource": string; "conditions": { "match": "all" | "any"; "groups": ({ "match": "all" | "any"; "rules": ({ "field": "type" | "project" | "stage" | "status" | "category" | "label" | "developer" | "tester" | "source_doc" | "linked_pr" | "blocked" | "folder" | "stack" | "service"; "op": "is" | "is_not" | "set" | "unset"; "values"?: string[]; })[]; })[]; }; "priority": { "rules": ({ "level": "high" | "normal" | "low"; "when": { "match": "all" | "any"; "rules": ({ "field": "type" | "project" | "stage" | "status" | "category" | "label" | "developer" | "tester" | "source_doc" | "linked_pr" | "blocked" | "folder" | "stack" | "service"; "op": "is" | "is_not" | "set" | "unset"; "values"?: string[]; })[]; }; })[]; "otherwise": "high" | "normal" | "low"; }; "once_within_minutes": number; "run_on": "developer" | "tester" | "causer" | "person" | "computer"; "run_as": string; "computer_rule": { "labels_in"?: string[]; "labels_out"?: string[]; "ids"?: string[]; }; "computer_ids": string[]; "computer_id": string; "memory_ids": string[]; "created_by": string; "created_at": string; "updated_at": string; }; };
   "automation.changed": { "workspace_id": string; "automation_id"?: string; "actor_id"?: string; };
   "automation.event_skipped": { "workspace_id": string; "automation_id": string; "name": string; "event_id": string; "event_topic": string; };
+  "automation.host_changed": { "host_id": string; "machine": string; };
   "botwebhook.created": { "botwebhook_id": string; "conversation_id": string; "workspace_id": string; "name": string; "actor_id"?: string; "changes"?: ("renamed" | "avatar" | "regenerated" | "senders")[]; "members_only"?: boolean; };
   "botwebhook.deleted": { "botwebhook_id": string; "conversation_id": string; "workspace_id": string; "name": string; "actor_id"?: string; "changes"?: ("renamed" | "avatar" | "regenerated" | "senders")[]; "members_only"?: boolean; };
   "botwebhook.restored": { "botwebhook_id": string; "conversation_id": string; "workspace_id": string; "name": string; "actor_id"?: string; "changes"?: ("renamed" | "avatar" | "regenerated" | "senders")[]; "members_only"?: boolean; };
@@ -174,6 +175,7 @@ export interface EventPayloads {
   "machine.metrics_sampled": { "machine_id": string; "minute": string; "disk_used_percent": number; "memory_used_percent"?: number; };
   "machine.threshold_crossed": { "machine_id": string; "machine_name": string; "metric": "disk"; "used_percent": number; "limit_percent": number; "window_minutes": number; "started_at": string; "ended_at"?: string; };
   "machine.threshold_recovered": { "machine_id": string; "machine_name": string; "metric": "disk"; "used_percent": number; "limit_percent": number; "window_minutes": number; "started_at": string; "ended_at"?: string; };
+  "machine.updated": { "machine_id": string; };
   "mail.dropped": { "project_id": string; "reason": string; };
   "mail.failed": { "message_id": string; "kind": string; "user_id"?: string; "error"?: string; };
   "mail.preference_changed": { "user_id": string; "level": "off" | "mentions" | "all"; };
@@ -242,6 +244,7 @@ export interface EventPayloads {
   "role.updated": { "role_id": string; "workspace_id": string; "actor_id"?: string; "description": string; "welcome_steps_added": string[]; "show_locked_actions": boolean; };
   "runner.connected": { "runner_id": string; "name"?: string; "enrolled_by"?: string; "machine_id"?: string; "managers": ({ "manager": string; "state": "ready" | "token rejected" | "unreachable"; })[]; };
   "runner.disconnected": { "runner_id": string; "reason"?: string; "enrolled_by"?: string; "machine_id"?: string; };
+  "runner.enrollments_changed": { "user_id": string; "machine"?: string; "computer_id"?: string; };
   "runner.facts_reported": { "runner_id": string; "computer_id": string; "user_id": string; "facts": { "hostname"?: string; "os"?: string; "arch"?: string; "runner_version"?: string; "t3": { "state": "answering" | "not_running" | "missing" | "not_loopback" | "installing"; "install"?: "service" | "command_line" | "desktop_app"; "port"?: number; "version"?: string; "restarted_at"?: string; "restart_error"?: string; }; "cloudflared"?: string; "git_name"?: string; "git_email"?: string; "github_sign_in"?: "gh" | "helper" | "none"; "free_disk_bytes"?: number; "docker"?: { "available": boolean; "version"?: string; }; "tools"?: ({ "name": "git" | "gh"; "path"?: string; "version"?: string; "install"?: string[]; })[]; "shell"?: { "enabled": boolean; }; }; "members_only": boolean; };
   "runner.heartbeat": { "runner_id": string; "ts": number; };
   "runner.personal_changed": { "runner_id": string; "computer_id": string; "user_id": string; "state": "enrolled" | "connected" | "reconnecting" | "disconnected" | "removed"; "hostname"?: string; "members_only": boolean; };
@@ -380,6 +383,7 @@ export const TOPICS: Topic[] = [
   "auto_play.updated",
   "automation.changed",
   "automation.event_skipped",
+  "automation.host_changed",
   "botwebhook.created",
   "botwebhook.deleted",
   "botwebhook.restored",
@@ -525,6 +529,7 @@ export const TOPICS: Topic[] = [
   "machine.metrics_sampled",
   "machine.threshold_crossed",
   "machine.threshold_recovered",
+  "machine.updated",
   "mail.dropped",
   "mail.failed",
   "mail.preference_changed",
@@ -593,6 +598,7 @@ export const TOPICS: Topic[] = [
   "role.updated",
   "runner.connected",
   "runner.disconnected",
+  "runner.enrollments_changed",
   "runner.facts_reported",
   "runner.heartbeat",
   "runner.personal_changed",
@@ -729,6 +735,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "auto_play.updated": {"auto_play":{"id":"fixture-id","play_id":"fixture-play_id","workspace_id":"fixture-workspace_id","enabled":false,"moment":"ticket.unblocked","moment_stage":"backlog","schedule":{"cron":"fixture-cron","timezone":"fixture-timezone","stop_at":"fixture-stop_at","max_runs":1},"one_at_a_time":false,"resource":"fixture-resource","conditions":{"match":"all","groups":[{"match":"all","rules":[{"field":"type","op":"is","values":["fixture-values"]}]}]},"priority":{"rules":[{"level":"high","when":{"match":"all","rules":[{"field":"type","op":"is","values":["fixture-values"]}]}}],"otherwise":"high"},"once_within_minutes":1,"run_on":"developer","run_as":"fixture-run_as","computer_rule":{"labels_in":["fixture-labels_in"],"labels_out":["fixture-labels_out"],"ids":["fixture-ids"]},"computer_ids":["fixture-computer_ids"],"computer_id":"fixture-computer_id","memory_ids":["fixture-memory_ids"],"created_by":"fixture-created_by","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
   "automation.changed": {"workspace_id":"fixture-workspace_id","automation_id":"fixture-automation_id","actor_id":"fixture-actor_id"},
   "automation.event_skipped": {"workspace_id":"fixture-workspace_id","automation_id":"fixture-automation_id","name":"fixture-name","event_id":"fixture-event_id","event_topic":"fixture-event_topic"},
+  "automation.host_changed": {"host_id":"fixture-host_id","machine":"fixture-machine"},
   "botwebhook.created": {"botwebhook_id":"fixture-botwebhook_id","conversation_id":"fixture-conversation_id","workspace_id":"fixture-workspace_id","name":"fixture-name","actor_id":"fixture-actor_id","changes":["renamed"],"members_only":false},
   "botwebhook.deleted": {"botwebhook_id":"fixture-botwebhook_id","conversation_id":"fixture-conversation_id","workspace_id":"fixture-workspace_id","name":"fixture-name","actor_id":"fixture-actor_id","changes":["renamed"],"members_only":false},
   "botwebhook.restored": {"botwebhook_id":"fixture-botwebhook_id","conversation_id":"fixture-conversation_id","workspace_id":"fixture-workspace_id","name":"fixture-name","actor_id":"fixture-actor_id","changes":["renamed"],"members_only":false},
@@ -874,6 +881,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "machine.metrics_sampled": {"machine_id":"fixture-machine_id","minute":"2026-01-01T00:00:00Z","disk_used_percent":1,"memory_used_percent":1},
   "machine.threshold_crossed": {"machine_id":"fixture-machine_id","machine_name":"fixture-machine_name","metric":"disk","used_percent":1,"limit_percent":1,"window_minutes":1,"started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:00Z"},
   "machine.threshold_recovered": {"machine_id":"fixture-machine_id","machine_name":"fixture-machine_name","metric":"disk","used_percent":1,"limit_percent":1,"window_minutes":1,"started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:00Z"},
+  "machine.updated": {"machine_id":"fixture-machine_id"},
   "mail.dropped": {"project_id":"fixture-project_id","reason":"fixture-reason"},
   "mail.failed": {"message_id":"fixture-message_id","kind":"fixture-kind","user_id":"fixture-user_id","error":"fixture-error"},
   "mail.preference_changed": {"user_id":"fixture-user_id","level":"off"},
@@ -942,6 +950,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "role.updated": {"role_id":"fixture-role_id","workspace_id":"fixture-workspace_id","actor_id":"fixture-actor_id","description":"fixture-description","welcome_steps_added":["fixture-welcome_steps_added"],"show_locked_actions":false},
   "runner.connected": {"runner_id":"fixture-runner_id","name":"fixture-name","enrolled_by":"fixture-enrolled_by","machine_id":"fixture-machine_id","managers":[{"manager":"fixture-manager","state":"ready"}]},
   "runner.disconnected": {"runner_id":"fixture-runner_id","reason":"fixture-reason","enrolled_by":"fixture-enrolled_by","machine_id":"fixture-machine_id"},
+  "runner.enrollments_changed": {"user_id":"fixture-user_id","machine":"fixture-machine","computer_id":"fixture-computer_id"},
   "runner.facts_reported": {"runner_id":"fixture-runner_id","computer_id":"fixture-computer_id","user_id":"fixture-user_id","facts":{"hostname":"fixture-hostname","os":"fixture-os","arch":"fixture-arch","runner_version":"fixture-runner_version","t3":{"state":"answering","install":"service","port":1,"version":"fixture-version","restarted_at":"2026-01-01T00:00:00Z","restart_error":"fixture-restart_error"},"cloudflared":"fixture-cloudflared","git_name":"fixture-git_name","git_email":"fixture-git_email","github_sign_in":"gh","free_disk_bytes":1,"docker":{"available":false,"version":"fixture-version"},"tools":[{"name":"git","path":"fixture-path","version":"fixture-version","install":["fixture-install"]}],"shell":{"enabled":false}},"members_only":false},
   "runner.heartbeat": {"runner_id":"fixture-runner_id","ts":1},
   "runner.personal_changed": {"runner_id":"fixture-runner_id","computer_id":"fixture-computer_id","user_id":"fixture-user_id","state":"enrolled","hostname":"fixture-hostname","members_only":false},

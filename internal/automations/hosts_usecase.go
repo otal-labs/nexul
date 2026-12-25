@@ -182,7 +182,7 @@ func (h *HostsService) Enroll(ctx context.Context, req HostEnrollRequest) (HostE
 	}
 	credential, credentialHash := hostcred.MintCredential(hostCredentialPrefix)
 	host := &Host{ID: ids.New(), Name: code.Name, Machine: machine, OS: req.OS, Arch: req.Arch, Version: req.Version, LastSeen: now, CreatedAt: now}
-	err = h.repo.EnrollHost(ctx, codeHash, host, credentialHash, now)
+	err = h.repo.EnrollHost(ctx, codeHash, host, credentialHash, now, hostChanged(host))
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return HostEnrolled{}, errInvalidHostCode
 	}
@@ -334,7 +334,7 @@ func (h *HostsService) remove(ctx context.Context, host *Host) error {
 	if err != nil {
 		return err
 	}
-	if err := h.repo.RemoveHost(ctx, host.ID, h.now().UTC()); err != nil {
+	if err := h.repo.RemoveHost(ctx, host.ID, h.now().UTC(), hostChanged(host)); err != nil {
 		return fmt.Errorf("remove automations host %s: %w", host.ID, err)
 	}
 	for _, a := range placed {

@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
 )
 
@@ -20,8 +22,12 @@ const (
 	// runner.connected and runner.disconnected, which everyone who sees the runner's machine hears (ADR 0146).
 	TopicPersonalChanged = "runner.personal_changed"
 	// TopicFactsReported is ephemeral and never bridged to a socket: a personal runner's report, for pairing.
-	TopicFactsReported         = "runner.facts_reported"
-	TopicMachineDeleted        = "machine.deleted"
+	TopicFactsReported  = "runner.facts_reported"
+	TopicMachineDeleted = "machine.deleted"
+	// TopicMachineUpdated is a machine renamed, given another stack root, or its disk alert or commands switched.
+	TopicMachineUpdated = "machine.updated"
+	// TopicEnrollmentsChanged is a code that enrolls a runner made or revoked; only open lists of waiting codes follow it.
+	TopicEnrollmentsChanged    = "runner.enrollments_changed"
 	TopicDeployRequested       = "deploy.requested"
 	TopicDeployCancelRequested = "deploy.cancel_requested"
 	// TopicStackDeleted is deploy's service.deleted, consumed here to remove a deleted managed stack's containers.
@@ -58,6 +64,8 @@ func Topics() []eventbus.Topic {
 		{Name: TopicPersonalChanged, Payload: PersonalChangedEvent{}},
 		{Name: TopicFactsReported, Payload: FactsReportedEvent{}},
 		{Name: TopicMachineDeleted, Payload: MachineDeletedEvent{}},
+		{Name: TopicMachineUpdated, Payload: MachineUpdatedEvent{}, Description: "A machine was renamed, given another stack root, or its disk alert or commands from Nexul were switched; read the machine for what it is now."},
+		{Name: TopicEnrollmentsChanged, Payload: EnrollmentsChangedEvent{}, Description: "A one-time code that enrolls a runner was made or revoked. It never holds the code."},
 		{Name: TopicDeployBuildStarted, Payload: BuildStartedEvent{}},
 		{Name: TopicDeployBuildProgress, Payload: BuildProgressEvent{}},
 		{Name: TopicDeployBuildCompleted, Payload: BuildCompletedEvent{}},
@@ -151,6 +159,31 @@ type RunnerDisconnectedEvent struct {
 	Reason     string `json:"reason,omitempty"`
 	EnrolledBy string `json:"enrolled_by,omitempty" jsonschema:"Who made the install command the runner enrolled with; empty for one enrolled before it was kept, and for the instance runner."`
 	MachineID  string `json:"machine_id,omitempty" jsonschema:"The machine the runner belongs to; the frame reaches only people who see that machine."`
+}
+
+// MachineUpdatedEvent is the machine.updated payload.
+type MachineUpdatedEvent struct {
+	MachineID string `json:"machine_id"`
+}
+
+func machineUpdated(id string) eventbus.OutboxEvent {
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicMachineUpdated, Payload: MachineUpdatedEvent{MachineID: id}}
+}
+
+// EnrollmentsChangedEvent is the runner.enrollments_changed payload: whose waiting codes changed.
+type EnrollmentsChangedEvent struct {
+	UserID     string `json:"user_id" jsonschema:"Who made the code, or whose computer it adds."`
+	Machine    string `json:"machine,omitempty" jsonschema:"The machine the code's runner is to join, by name; empty when it names none."`
+	ComputerID string `json:"computer_id,omitempty" jsonschema:"Set when the code adds a person's computer; only that person sees such a code."`
+}
+
+// enrollmentsChanged tells whoever sees e waiting. The server's own code has no maker and is listed to nobody.
+func enrollmentsChanged(e *EnrollmentCode) []eventbus.OutboxEvent {
+	userID := cmp.Or(e.OwnerUserID, e.EnrolledBy)
+	if userID == "" {
+		return nil
+	}
+	return []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicEnrollmentsChanged, Payload: EnrollmentsChangedEvent{UserID: userID, Machine: e.Machine, ComputerID: e.ComputerID}}}
 }
 
 // Personal runner states a PersonalChangedEvent reports.

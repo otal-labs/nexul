@@ -32,6 +32,9 @@ func (s automationScope) Workspaces(ctx context.Context, topic string, payload [
 }
 
 var scopeRules = map[string]scopeRule{
+	"automation.host_changed":     instanceScope,
+	"runner.enrollments_changed":  instanceScope,
+	"machine.updated":             instanceScope,
 	"doc.mirror.changed":          projectScope,
 	"project.issue_sync_changed":  projectScope,
 	"project.ci_reports_changed":  projectScope,

@@ -386,6 +386,9 @@ var liveRules = map[string]liveRule{
 	runner.TopicThresholdRecovered:     runnerFrame,
 	runner.TopicShellJobChanged:        machineShellFrame,
 	runner.TopicMachineDeleted:         audienceOnly,
+	runner.TopicMachineUpdated:         runnerFrame,
+	runner.TopicEnrollmentsChanged:     enrollmentsFrame,
+	automations.TopicHostChanged:       automationHostFrame,
 	runner.TopicInstanceUpgradeChanged: anywhere(permissions.InstanceRead),
 	license.TopicChanged:               anywhere(permissions.InstanceRead),
 	license.TopicAutoRefreshChanged:    anywhere(permissions.InstanceRead),
@@ -652,6 +655,29 @@ var runnerFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 }) bool {
 	return p.MachineID != "" && a.access.RequireMachine(ctx, p.MachineID, permissions.MachinesSee) == nil
 })
+
+// enrollmentsFrame reaches whoever the list of waiting codes shows the code to: the person it is of, and for a machine
+// runner's code the instance Owner and who manages the machine it names.
+var enrollmentsFrame = perPerson(func(ctx context.Context, a liveAudience, p runner.EnrollmentsChangedEvent) bool {
+	if p.UserID != "" && p.UserID == actorID(ctx) {
+		return true
+	}
+	return p.ComputerID == "" && onMachineNamed(ctx, a, p.Machine, permissions.MachinesWrite)
+})
+
+// automationHostFrame reaches whoever the list of automations hosts shows the host to.
+var automationHostFrame = perPerson(func(ctx context.Context, a liveAudience, p automations.HostChangedEvent) bool {
+	return onMachineNamed(ctx, a, p.Machine, permissions.MachinesSee)
+})
+
+// onMachineNamed is the instance Owner for any name, known or not, and anyone else by the machine's rules.
+func onMachineNamed(ctx context.Context, a liveAudience, name string, action permissions.Action) bool {
+	owner, err := a.access.IsInstanceOwner(ctx, actorID(ctx))
+	if passes(ctx, err) && owner {
+		return true
+	}
+	return name != "" && passes(ctx, a.access.RequireMachineNamed(ctx, name, action))
+}
 
 // machineShellFrame reaches whoever holds Run commands on the machine a command ran on.
 var machineShellFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {

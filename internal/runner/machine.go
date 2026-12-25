@@ -65,9 +65,9 @@ type MachineRepo interface {
 	ListIn(ctx context.Context, ids []string) ([]*Machine, error)
 	// Update applies every field of p in one transaction, or none of them: ErrNotFound for no machine, ErrConflict for a
 	// name another machine has.
-	Update(ctx context.Context, id string, p MachinePatch) error
+	Update(ctx context.Context, id string, p MachinePatch, evts ...eventbus.OutboxEvent) error
 	// SetShell sets the machine's switch for commands from Nexul, or ErrNotFound.
-	SetShell(ctx context.Context, id string, enabled bool) error
+	SetShell(ctx context.Context, id string, enabled bool, evts ...eventbus.OutboxEvent) error
 	// Touch refreshes last_seen and records the reported hostname hint; called at connect and on every heartbeat.
 	Touch(ctx context.Context, id, reportedHostname string, at time.Time) error
 	// Dependents names the stacks and gateways that target the machine called name.

@@ -39,7 +39,7 @@ type RunnerStore interface {
 // CredentialStore persists enrollment codes and runner credentials, both by hash only.
 type CredentialStore interface {
 	// CreateEnrollment stores a code and prunes every expired one.
-	CreateEnrollment(ctx context.Context, e *EnrollmentCode) error
+	CreateEnrollment(ctx context.Context, e *EnrollmentCode, evts ...eventbus.OutboxEvent) error
 	// DeleteComputerEnrollments drops every unused code that would enroll computerID's runner.
 	DeleteComputerEnrollments(ctx context.Context, computerID string) error
 	// DeleteOwnerEnrollments drops every unused code that would enroll a personal runner for userID.
@@ -50,7 +50,7 @@ type CredentialStore interface {
 	// GetEnrollmentByID returns the unexpired code with id, or apperrs.ErrNotFound.
 	GetEnrollmentByID(ctx context.Context, id string, now time.Time) (*EnrollmentCode, error)
 	// RevokeEnrollment drops an unused code; one already used or revoked is apperrs.ErrNotFound.
-	RevokeEnrollment(ctx context.Context, id string) error
+	RevokeEnrollment(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
 	// GetEnrollment returns the unexpired code with codeHash, or apperrs.ErrNotFound.
 	GetEnrollment(ctx context.Context, codeHash string, now time.Time) (*EnrollmentCode, error)
 	// Enroll consumes the code, creates the runner and stores its credential in one transaction, and with created the

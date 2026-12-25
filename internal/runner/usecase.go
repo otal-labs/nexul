@@ -504,7 +504,7 @@ func (s *Service) UpdateMachine(ctx context.Context, id string, p MachinePatch) 
 	if err := s.requireMachine(ctx, id, permissions.MachinesWrite); err != nil {
 		return nil, err
 	}
-	if err := s.machines.Update(ctx, id, p); err != nil {
+	if err := s.machines.Update(ctx, id, p, machineUpdated(id)); err != nil {
 		return nil, fmt.Errorf("update machine %s: %w", id, err)
 	}
 	return s.machines.Get(ctx, id)
