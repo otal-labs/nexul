@@ -43,7 +43,7 @@ var (
 
 func issueSyncDeps(store *storage.Store, t *tickets.Service, c *chat.Service, w *workspace.Service, a *access.Service, git gitProviderRouter, appConfigs connectors.AppConfigStore) issuesync.Deps {
 	desk := issueDesk{tickets: t, statuses: store.Statuses, types: store.TicketTypes}
-	thread := issueThread{tickets: t, chat: c, projects: store.Projects, users: store.Users}
+	thread := issueThread{tickets: t, chat: c, messages: store.Chat, projects: store.Projects, users: store.Users}
 	writer := issueWriter{forRepo: git.appForRepo}
 	return issuesync.Deps{
 		Repo: store.IssueSync, Desk: desk, Board: desk, Notes: thread, Comments: thread,
@@ -195,6 +195,7 @@ func (d issueDesk) firstOfStage(ctx context.Context, projectID string, kind work
 type issueThread struct {
 	tickets  *tickets.Service
 	chat     *chat.Service
+	messages *storage.ChatRepo
 	projects *storage.ProjectsRepo
 	users    *storage.UsersRepo
 }
@@ -243,12 +244,34 @@ func (n issueThread) Post(ctx context.Context, ticketID string, c issuesync.Comm
 }
 
 func (n issueThread) Edit(ctx context.Context, messageID string, c issuesync.Comment) error {
-	_, err := n.chat.EditMessage(ctx, messageID, githubAuthor(c), c.Body)
+	author, err := n.author(ctx, messageID, c)
+	if err != nil {
+		return err
+	}
+	_, err = n.chat.EditMessage(ctx, messageID, author, c.Body)
 	return err
 }
 
 func (n issueThread) Delete(ctx context.Context, messageID string, c issuesync.Comment) error {
-	return n.chat.DeleteMessage(ctx, messageID, githubAuthor(c))
+	author, err := n.author(ctx, messageID, c)
+	if err != nil {
+		return err
+	}
+	return n.chat.DeleteMessage(ctx, messageID, author)
+}
+
+// author is whom the message was posted as: a commenter who has since renamed or closed their GitHub account goes by
+// another login there. A member's own message, mirrored to GitHub, is not GitHub's to change: the commenter is not its
+// author, so chat refuses them.
+func (n issueThread) author(ctx context.Context, messageID string, c issuesync.Comment) (string, error) {
+	m, err := n.messages.GetMessage(ctx, messageID)
+	if err != nil {
+		return "", fmt.Errorf("read the author of message %s: %w", messageID, err)
+	}
+	if m.AuthorKind != chat.AuthorExternal {
+		return githubAuthor(c), nil
+	}
+	return m.AuthorID, nil
 }
 
 func githubAuthor(c issuesync.Comment) string { return "github:" + c.Author }
