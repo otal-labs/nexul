@@ -20,12 +20,17 @@ func (q *Queries) CountBackups(ctx context.Context) (int64, error) {
 	return count, err
 }
 
-const countBackupsStartedSince = `-- name: CountBackupsStartedSince :one
-SELECT COUNT(*) FROM backups WHERE started_at >= ? AND origin != 'found'
+const countBackupsStartedBetween = `-- name: CountBackupsStartedBetween :one
+SELECT COUNT(*) FROM backups WHERE started_at BETWEEN ?1 AND ?2 AND origin != 'found'
 `
 
-func (q *Queries) CountBackupsStartedSince(ctx context.Context, startedAt int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countBackupsStartedSince, startedAt)
+type CountBackupsStartedBetweenParams struct {
+	Since int64
+	Until int64
+}
+
+func (q *Queries) CountBackupsStartedBetween(ctx context.Context, arg CountBackupsStartedBetweenParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countBackupsStartedBetween, arg.Since, arg.Until)
 	var count int64
 	err := row.Scan(&count)
 	return count, err

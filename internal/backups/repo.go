@@ -34,8 +34,8 @@ type RowsRepo interface {
 	// Page returns the window's rows, newest first, and how many there are.
 	Page(ctx context.Context, w paging.Window) ([]Backup, int, error)
 	All(ctx context.Context) ([]Backup, error)
-	// StartedSince reports whether a backup this instance made started at or after t.
-	StartedSince(ctx context.Context, t time.Time) (bool, error)
+	// StartedBetween reports whether a backup this instance made started from since until until, both included.
+	StartedBetween(ctx context.Context, since, until time.Time) (bool, error)
 	Delete(ctx context.Context, id string) error
 }
 
