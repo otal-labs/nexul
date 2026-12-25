@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -79,6 +80,8 @@ type MachineLookup interface {
 	Machines(ctx context.Context) ([]MachineRef, error)
 	// Named reports whether a machine has this name now, asking for that one alone.
 	Named(ctx context.Context, name string) (bool, error)
+	// FirstSeen is when the machine of this name was enrolled, or ErrNotFound.
+	FirstSeen(ctx context.Context, name string) (time.Time, error)
 }
 
 // DeployTargets lists the machines the caller may Deploy to, so a picker offers only what a stack can be aimed at.

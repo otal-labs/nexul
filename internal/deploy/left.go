@@ -34,6 +34,8 @@ type LeftRepo interface {
 // returns what was done, "" when nothing ran there.
 type LeftStopper interface {
 	StopLeft(ctx context.Context, from, to, stackID, slug string, age time.Duration) (string, error)
+	// MayShareDocker reports whether two machines may be one host: false only when a runner on each says it has another Docker.
+	MayShareDocker(ctx context.Context, a, b string) bool
 }
 
 // LeftContainers is what names a stack's containers in a route: a gateway of the machine they are on may lead to them by any of it.

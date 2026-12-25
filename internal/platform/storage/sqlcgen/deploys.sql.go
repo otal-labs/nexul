@@ -716,6 +716,43 @@ func (q *Queries) SetDeployOldServes(ctx context.Context, id string) (int64, err
 	return result.RowsAffected()
 }
 
+const stackStartedOn = `-- name: StackStartedOn :many
+SELECT d.target, CAST(MAX(d.created_at) AS INTEGER) AS last_at FROM deploys AS d
+WHERE d.stack_id = ? AND (+d.status = 'healthy' OR EXISTS (SELECT 1 FROM deploy_log_lines AS l WHERE l.deploy_id = d.id AND l.phase = 'deploy'
+    AND (l.line LIKE 'docker run %' OR l.line LIKE 'docker compose % up %' OR l.line LIKE 'start new: %')))
+GROUP BY d.target ORDER BY d.target
+`
+
+type StackStartedOnRow struct {
+	Target string
+	LastAt int64
+}
+
+// The machines a deploy of the stack started containers on, and when the last did, a failed one by the step in its log, as in
+// NoteLeftStackCopies.
+func (q *Queries) StackStartedOn(ctx context.Context, stackID sql.NullString) ([]StackStartedOnRow, error) {
+	rows, err := q.db.QueryContext(ctx, stackStartedOn, stackID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StackStartedOnRow
+	for rows.Next() {
+		var i StackStartedOnRow
+		if err := rows.Scan(&i.Target, &i.LastAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateDeployStatus = `-- name: UpdateDeployStatus :execrows
 UPDATE deploys SET status = ?, updated_at = ? WHERE id = ?
 `

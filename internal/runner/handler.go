@@ -1284,6 +1284,9 @@ func (h *Handler) dockerAnswered(ctx context.Context, c *runnerConn, f Frame) {
 		h.log.Warn("request failed on runner", "frame", f.Type, "runner_id", c.id, "gateway_container", f.GatewayContainer, "slug", f.StackSlug, "error", f.Error)
 	}
 	if f.Type == FrameStackTeardownResult {
+		if f.Log != "" {
+			h.log.Warn("a deleted stack's name still has containers on its machine", "machine", c.on(), "slug", f.StackSlug, "runner_said", f.Log)
+		}
 		h.teardownAnswered(ctx, c, f.StackSlug)
 	}
 }

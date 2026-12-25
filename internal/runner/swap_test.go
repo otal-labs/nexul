@@ -401,15 +401,20 @@ func composeSwapRequest(t *testing.T) DeployRequestedEvent {
 }
 
 // A swap of a stack called api has a container called api-next. A stack of that name must not take it for its own, nor may it
-// leave the one a runner older than the label started.
-func TestShellExecutor_Deploy_AContainerOfItsNameIsReplacedUnlessItSaysItIsAnotherStacks(t *testing.T) {
+// leave the one a runner older than the label started. One without the label is a stranger's unless the server claims it.
+func TestShellExecutor_Deploy_AContainerOfItsNameIsReplacedOnlyWhenItIsTheStacks(t *testing.T) {
 	for name, tt := range map[string]struct {
-		found, status string
-		removed       []string
+		found   string
+		claimed []string
+		// refused is what the failed deploy says, "" for one that replaces the container.
+		refused string
 	}{
-		"its own":                        {"c1 api-next api-next\n", DeployStatusHealthy, []string{"docker rm -f api-next"}},
-		"from a runner before the label": {"c1 api-next\n", DeployStatusHealthy, []string{"docker rm -f api-next"}},
-		"another stack's":                {"c1 api api\nc2 api-next api\n", DeployStatusFailed, nil},
+		"its own":                             {"c1 api-next api-next\n", []string{}, ""},
+		"none there":                          {"c1 api api\n", []string{}, ""},
+		"claimed by the server":               {"c1 api-next\n", []string{"api-next"}, ""},
+		"without a word from an older server": {"c1 api-next\n", nil, ""},
+		"another stack's":                     {"c1 api api\nc2 api-next api\n", []string{"api-next"}, "is the stack api's by its label"},
+		"a stranger's":                        {"c1 api-next\n", []string{}, "is not one Nexul made for this stack"},
 	} {
 		for _, routed := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, routed %t", name, routed), func(t *testing.T) {
@@ -418,21 +423,22 @@ func TestShellExecutor_Deploy_AContainerOfItsNameIsReplacedUnlessItSaysItIsAnoth
 					"docker inspect --format {{.State.Status}}": {{out: "running"}}, "docker inspect --format {{json .State}}": {{out: stateHealthy}},
 				}}
 				req := DeployRequestedEvent{ID: "d1", Kind: RequestDeploy, Service: "api-next", StackSlug: "api-next", Image: "img:2", Strategy: "run"}
-				want := tt.removed
+				req.OwnContainers = tt.claimed
+				status, want := DeployStatusHealthy, []string{"docker rm -f api-next"}
 				if routed {
-					req.SwapServices = []string{"api-next"}
+					req.SwapServices, want = []string{"api-next"}, []string{"docker rm -f api-next-old"}
 				}
-				if routed && want != nil {
-					want = []string{"docker rm -f api-next-old"}
+				if tt.refused != "" {
+					status, want = DeployStatusFailed, nil
 				}
 				rec := &frameRecorder{}
 				newTestExecutor(docker.run).Deploy(t.Context(), req, rec.send)
-				assert.Equal(t, tt.status, rec.last().Status, rec.last().Error)
+				assert.Equal(t, status, rec.last().Status, rec.last().Error)
 				assert.Equal(t, want, docker.order("docker rm"))
-				if tt.status == DeployStatusFailed {
-					assert.Empty(t, docker.order("docker rename", "docker stop", "docker run"), "nothing of the other stack is touched")
-					assert.Contains(t, rec.last().Error, "is the stack api's by its label")
-					assert.Contains(t, rec.last().Error, "docker rm -f api-next", "the way out when somebody renamed it")
+				if tt.refused != "" {
+					assert.Empty(t, docker.order("docker rename", "docker stop", "docker run"), "it is not touched")
+					assert.Contains(t, rec.last().Error, tt.refused)
+					assert.Contains(t, rec.last().Error, "docker rm -f api-next", "the way out")
 				}
 			})
 		}

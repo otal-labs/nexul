@@ -31,6 +31,14 @@ SELECT COUNT(*) FROM deploys WHERE stack_id = ? AND status IN ('pending', 'runni
 -- +status keeps SQLite on the stack's index; the status index walks every healthy deploy on the instance first.
 SELECT * FROM deploys WHERE stack_id = ? AND +status = 'healthy' ORDER BY created_at DESC LIMIT 1;
 
+-- name: StackStartedOn :many
+-- The machines a deploy of the stack started containers on, and when the last did, a failed one by the step in its log, as in
+-- NoteLeftStackCopies.
+SELECT d.target, CAST(MAX(d.created_at) AS INTEGER) AS last_at FROM deploys AS d
+WHERE d.stack_id = ? AND (+d.status = 'healthy' OR EXISTS (SELECT 1 FROM deploy_log_lines AS l WHERE l.deploy_id = d.id AND l.phase = 'deploy'
+    AND (l.line LIKE 'docker run %' OR l.line LIKE 'docker compose % up %' OR l.line LIKE 'start new: %')))
+GROUP BY d.target ORDER BY d.target;
+
 -- name: RollbackDeploy :one
 -- The newest healthy deploy, or, while its version is up, the newest from before that version was first deployed: going to what
 -- runs, or back to what was just left, is no rollback. What is up came with the last deploy that took the one before it down.

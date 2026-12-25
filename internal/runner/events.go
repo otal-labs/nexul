@@ -309,6 +309,9 @@ type DeployRequestedEvent struct {
 	JoinNetworks     []string `json:"join_networks,omitempty"`
 	// SwapServices are the services a gateway routes to: each one that can run twice and has a healthcheck is swapped.
 	SwapServices []string `json:"swap_services,omitempty"`
+	// OwnContainers are the containers here that are the stack's by the server's records, its slug standing for the whole of a
+	// compose project (ADR 0603). Nil is a server that does not say, whose deploys replace what has the stack's name.
+	OwnContainers []string `json:"own_containers,omitzero"`
 	// TriggeredBy is who started the deploy; RequestedAt is when it was created.
 	TriggeredBy string    `json:"triggered_by,omitempty"`
 	RequestedAt time.Time `json:"requested_at,omitzero"`
@@ -328,6 +331,8 @@ type StackDeletedEvent struct {
 	Slug     string `json:"slug,omitempty"`
 	Strategy string `json:"strategy,omitempty"`
 	Managed  bool   `json:"managed,omitempty"`
+	// OwnContainers is DeployRequestedEvent.OwnContainers.
+	OwnContainers []string `json:"own_containers,omitzero"`
 }
 
 // DeployCancelRequestedEvent's terminal state reports via deploy.status_changed, not this event.
@@ -357,28 +362,29 @@ func (r DeployRequestedEvent) toFrame(env map[string]string) (Frame, error) {
 	switch r.Kind {
 	case RequestBuild:
 		return Frame{
-			Type:         FrameAssignBuild,
-			ID:           r.ID,
-			Repo:         r.Repo,
-			Ref:          r.Ref,
-			Steps:        r.Steps,
-			Service:      r.Service,
-			Env:          env,
-			Strategy:     r.Strategy,
-			Network:      r.Network,
-			Ports:        r.Ports,
-			Mounts:       r.Mounts,
-			Command:      r.Command,
-			Dockerfile:   r.Dockerfile,
-			Railpack:     r.Railpack,
-			ComposePath:  r.ComposePath,
-			StackSlug:    r.StackSlug,
-			StackRoot:    r.StackRoot,
-			SwapServices: r.SwapServices,
-			BuildOn:      r.BuildOn,
-			StackID:      r.StackID,
-			KeepImages:   r.KeepImages,
-			ReuseImage:   r.ReuseImage,
+			Type:          FrameAssignBuild,
+			ID:            r.ID,
+			Repo:          r.Repo,
+			Ref:           r.Ref,
+			Steps:         r.Steps,
+			Service:       r.Service,
+			Env:           env,
+			Strategy:      r.Strategy,
+			Network:       r.Network,
+			Ports:         r.Ports,
+			Mounts:        r.Mounts,
+			Command:       r.Command,
+			Dockerfile:    r.Dockerfile,
+			Railpack:      r.Railpack,
+			ComposePath:   r.ComposePath,
+			StackSlug:     r.StackSlug,
+			StackRoot:     r.StackRoot,
+			SwapServices:  r.SwapServices,
+			OwnContainers: r.OwnContainers,
+			BuildOn:       r.BuildOn,
+			StackID:       r.StackID,
+			KeepImages:    r.KeepImages,
+			ReuseImage:    r.ReuseImage,
 		}, nil
 	case RequestDeploy:
 		return Frame{
@@ -401,6 +407,7 @@ func (r DeployRequestedEvent) toFrame(env map[string]string) (Frame, error) {
 			GatewayContainer: r.GatewayContainer,
 			JoinNetworks:     r.JoinNetworks,
 			SwapServices:     r.SwapServices,
+			OwnContainers:    r.OwnContainers,
 			Railpack:         r.Railpack,
 		}, nil
 	default:

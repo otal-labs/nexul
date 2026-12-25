@@ -8,6 +8,12 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
+// StartedOn is a machine, by the name it had then, on which a deploy started containers, the last of them at Last.
+type StartedOn struct {
+	Machine string
+	Last    time.Time
+}
+
 type Repo interface {
 	// Create persists a deploy and its events in one transaction, so deploy.requested is never lost on a crash. A waiting push
 	// of the same commit goes with it.
@@ -23,6 +29,8 @@ type Repo interface {
 	Page(ctx context.Context, f DeployFilter, scope DeployScope, w paging.Window) ([]*Deploy, int, error)
 	HasActive(ctx context.Context, stackID string) (bool, error)
 	LastHealthy(ctx context.Context, stackID string) (*Deploy, error)
+	// StartedOn lists the machines on which a deploy of the stack started containers.
+	StartedOn(ctx context.Context, stackID string) ([]StartedOn, error)
 	// RollbackTarget is the healthy deploy to go back to: the newest, or the one before it while that version is up.
 	RollbackTarget(ctx context.Context, stackID string) (*Deploy, error)
 	// HealthyBeforeVersion is what a rollback goes back to while version, an image or a commit, is up: the newest healthy deploy

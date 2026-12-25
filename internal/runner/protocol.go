@@ -284,6 +284,8 @@ type Frame struct {
 	Platform string     `json:"platform,omitempty"`
 	// SwapServices names, on an assign frame, the services a gateway routes to, each swapped when it can run twice.
 	SwapServices []string `json:"swap_services,omitempty"`
+	// OwnContainers is, on an assign frame, DeployRequestedEvent.OwnContainers, and on a stack_teardown what of it may go.
+	OwnContainers []string `json:"own_containers,omitzero"`
 	// Upstreams are a stack_wake's services a gateway routes to, as container:port.
 	Upstreams []string `json:"upstreams,omitempty"`
 	// GatewayRoutes is a gateway_routes frame's file-provider fragment: the http.routers and http.services to merge into the

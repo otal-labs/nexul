@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/automations"
@@ -85,6 +86,14 @@ func (a deployMachineLookupAdapter) Named(ctx context.Context, name string) (boo
 		return false, nil
 	}
 	return err == nil, err
+}
+
+func (a deployMachineLookupAdapter) FirstSeen(ctx context.Context, name string) (time.Time, error) {
+	m, err := a.machines.GetByName(ctx, name)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return m.FirstSeen, nil
 }
 
 // deployMachineDiscovererAdapter adapts runner's discovery to deploy's MachineDiscoverer seam (ADR 0017); Import

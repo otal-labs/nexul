@@ -457,6 +457,11 @@ func (s *Service) start(ctx context.Context, req DeployRequest, retryOf string) 
 // a swap runs two containers on one volume for a while, which a database or an SQLite file does not survive. For a build it
 // also names the images to keep.
 func (s *Service) addServices(ctx context.Context, stack *Stack, requested *DeployRequestedEvent) error {
+	own, err := s.ownContainers(ctx, stack, true)
+	if err != nil {
+		return err
+	}
+	requested.OwnContainers = own
 	if stack.ComposeFile == "" {
 		keep, err := s.rollbackImages(ctx, stack, requested.Ref)
 		requested.SwapServices, requested.KeepImages = s.routedServices(ctx, stack), keep
@@ -465,6 +470,107 @@ func (s *Service) addServices(ctx context.Context, stack *Stack, requested *Depl
 	volumes, err := s.newVolumes(ctx, stack)
 	requested.StackID, requested.NewVolumes = stack.ID, volumes
 	return err
+}
+
+// ownContainers names what is the stack's own on its machine by our records: its slug, for the container or the whole compose
+// project of that name, once a deploy has started it there, and what an import found there. A delete claims only what the records
+// say of that very machine, since what it removes by mistake is gone; a deploy, which would refuse what worked before, claims in
+// doubt (ADR 0603). Never nil.
+func (s *Service) ownContainers(ctx context.Context, stack *Stack, deploying bool) ([]string, error) {
+	started, err := s.repo.StartedOn(ctx, stack.ID)
+	if err != nil {
+		return nil, err
+	}
+	containers, err := s.services.ListByStack(ctx, stack.ID)
+	if err != nil {
+		return nil, fmt.Errorf("list services of stack %s: %w", stack.ID, err)
+	}
+	was := s.surelyHere
+	if deploying {
+		was = s.maybeHere
+	}
+	own := []string{}
+	for _, on := range started {
+		here, err := was(ctx, stack, on)
+		if err != nil {
+			return nil, err
+		}
+		if here {
+			own = append(own, stack.Slug)
+			break
+		}
+	}
+	// Once a deploy has started some, the containers on record are those, and an import's only where the stack was first.
+	if len(started) > 0 && (!deploying || stack.ContainersMachine == "") {
+		return own, nil
+	}
+	names, last := importedNames(stack, containers)
+	here, err := was(ctx, stack, StartedOn{Machine: cmp.Or(stack.ContainersMachine, stack.Machine), Last: last})
+	if err != nil || !here {
+		return own, err
+	}
+	own = append(own, names...)
+	slices.Sort(own)
+	return slices.Compact(own), nil
+}
+
+// importedNames are what claims the containers an import found, and when they were last seen.
+func importedNames(stack *Stack, containers []*Container) (names []string, last time.Time) {
+	for _, c := range containers {
+		if c.ObservedAt.After(last) {
+			last = c.ObservedAt
+		}
+		if c.ContainerName == "" {
+			continue
+		}
+		names = append(names, c.ContainerName)
+		// So compose names what belongs to a project: the import took all of it, and later compose versions name it anew.
+		if stack.Strategy == StrategyCompose && (strings.HasPrefix(c.ContainerName, stack.Slug+"-") || strings.HasPrefix(c.ContainerName, stack.Slug+"_")) {
+			names = append(names, stack.Slug)
+		}
+	}
+	return names, last
+}
+
+// surelyHere reports whether the record is of the machine the stack is on now, by its name and not from before it was enrolled:
+// a name can be given to another host once its machine is removed.
+func (s *Service) surelyHere(ctx context.Context, stack *Stack, on StartedOn) (bool, error) {
+	if on.Machine != stack.Machine || s.machines == nil {
+		return on.Machine == stack.Machine, nil
+	}
+	first, err := s.firstSeen(ctx, stack.Machine)
+	return err == nil && !first.After(on.Last), err
+}
+
+// maybeHere reports whether the machine the stack was on may be the one it is on now. While the old one is still there, only two
+// runners that say they have different Dockers are two hosts. Once it is gone, a machine first seen since is that host enrolled
+// again; one that was there beside it is another host, unless the stack never moved, and then it saw its machine renamed before
+// deploys followed a rename (0.3.124).
+func (s *Service) maybeHere(ctx context.Context, stack *Stack, on StartedOn) (bool, error) {
+	if on.Machine == stack.Machine || s.machines == nil {
+		return on.Machine == stack.Machine, nil
+	}
+	named, err := s.machines.Named(ctx, on.Machine)
+	if err != nil {
+		return false, fmt.Errorf("look for machine %s: %w", on.Machine, err)
+	}
+	if named {
+		return s.left != nil && s.left.runner.MayShareDocker(ctx, on.Machine, stack.Machine), nil
+	}
+	first, err := s.firstSeen(ctx, stack.Machine)
+	return err == nil && (!first.Before(on.Last) || stack.ContainersMachine == ""), err
+}
+
+// firstSeen is when machine was enrolled, now for one that is not there.
+func (s *Service) firstSeen(ctx context.Context, machine string) (time.Time, error) {
+	first, err := s.machines.FirstSeen(ctx, machine)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return s.now(), nil
+	}
+	if err != nil {
+		return time.Time{}, fmt.Errorf("look for machine %s: %w", machine, err)
+	}
+	return first, nil
 }
 
 // newVolumes names the volumes a template's stack has never had up on its machine. Docker names them after the slug and a
@@ -1201,9 +1307,14 @@ func (s *Service) DeleteStack(ctx context.Context, id string) error {
 	for i, svc := range services {
 		serviceIDs[i] = svc.ID
 	}
+	own, err := s.ownContainers(ctx, stack, false)
+	if err != nil {
+		return fmt.Errorf("delete stack %s: %w", id, err)
+	}
 	var payload any = StackDeletedEvent{
 		ID: stack.ID, Name: stack.Name, ServiceIDs: serviceIDs, ProjectID: stack.ProjectID,
 		Machine: stack.Machine, Slug: stack.Slug, Strategy: stack.Strategy, Managed: stack.Managed,
+		OwnContainers: own,
 	}
 	if s.stackReaders != nil {
 		readers, err := s.stackReaders(ctx, *stack)

@@ -70,7 +70,7 @@ func (h *Handler) handleStackDeleted(ctx context.Context, ev eventbus.Event) err
 		h.log.Info("stack teardown skipped: a new stack of that name has been deployed; if containers of the deleted one are left, deploy the new stack again, or delete it, to remove them", "machine", e.Machine, "slug", e.Slug)
 		return nil
 	}
-	f := Frame{Type: FrameStackTeardown, StackSlug: e.Slug, Strategy: e.Strategy}
+	f := Frame{Type: FrameStackTeardown, StackSlug: e.Slug, Strategy: e.Strategy, OwnContainers: e.OwnContainers}
 	if err := f.Validate(); err != nil {
 		h.log.Warn("stack teardown skipped", "machine", e.Machine, "slug", e.Slug, "error", err)
 		return nil
@@ -369,7 +369,8 @@ func (h *Handler) flushTeardowns(ctx context.Context, c *runnerConn) {
 		if with != "" && with != c.id {
 			continue
 		}
-		if !h.sendTeardown(ctx, c, Frame{Type: FrameStackTeardown, StackSlug: k.Slug, Strategy: k.Strategy}) {
+		// What was the stack's own is not kept, so only what shows that it was goes: a container left running can still be removed.
+		if !h.sendTeardown(ctx, c, Frame{Type: FrameStackTeardown, StackSlug: k.Slug, Strategy: k.Strategy, OwnContainers: []string{}}) {
 			return
 		}
 	}
@@ -378,14 +379,19 @@ func (h *Handler) flushTeardowns(ctx context.Context, c *runnerConn) {
 // Teardown implements Executor.Teardown: a compose stack's project comes down with its orphans, a run stack's container
 // is force-removed, with what an unfinished swap left beside it. Volumes and the checkout stay,
 // without the .env a compose stack's variables are in.
-func (e *ShellExecutor) Teardown(ctx context.Context, root, slug, strategy string, send func(Frame)) {
+func (e *ShellExecutor) Teardown(ctx context.Context, req Frame, send func(Frame)) {
+	slug, strategy := req.StackSlug, req.Strategy
 	result := Frame{Type: FrameStackTeardownResult, StackSlug: slug, Status: BuildStatusSuccess}
-	err := e.teardownStack(ctx, slug, strategy)
+	left, err := e.teardownStack(ctx, slug, strategy, req.OwnContainers)
+	if len(left) > 0 {
+		result.Log = "left alone, since nothing shows that they are the stack's: " + strings.Join(left, ", ")
+		e.log.Warn("stack_teardown left containers alone, not known as the stack's", "slug", slug, "containers", left)
+	}
 	if e.fingerprints != nil && !e.otherKindRuns(ctx, slug, strategy) {
 		e.dropFingerprints(slug)
 	}
 	if strategy == "compose" {
-		e.removeEnvFiles(root, slug)
+		e.removeEnvFiles(req.StackRoot, slug)
 	}
 	if err != nil {
 		e.log.Warn("stack_teardown failed", "slug", slug, "error", err)
@@ -413,25 +419,33 @@ func (e *ShellExecutor) otherKindRuns(ctx context.Context, slug, strategy string
 	return err == nil && out != ""
 }
 
-func (e *ShellExecutor) teardownStack(ctx context.Context, slug, strategy string) error {
+// teardownStack also names the containers it left because nothing shows that they are the stack's.
+func (e *ShellExecutor) teardownStack(ctx context.Context, slug, strategy string, claimed []string) (left []string, err error) {
 	if strategy == "compose" {
+		theirs, err := e.strangersProject(ctx, slug, claimed)
+		if err != nil || len(theirs) > 0 {
+			return names(theirs), err
+		}
 		if err := e.cmd(ctx, "", discardLog, "docker", "compose", "-p", slug, "down", "--remove-orphans"); err != nil {
-			return err
+			return nil, err
 		}
 		e.removeProjectNetworks(ctx, slug)
-		return nil
+		return nil, nil
 	}
 	// A swap its runner died in leaves a second container, which runs on with the stack's environment.
-	left := e.removeRunLeftovers(ctx, slug)
-	if all, err := e.ownedContainers(ctx, stackLabel); err == nil && anothers(all, slug) != nil {
-		e.log.Warn("teardown left the container of this name alone, labelled as another stack's", "stack", slug)
-		return left
+	swept := e.removeRunLeftovers(ctx, slug)
+	all, err := e.ownedContainers(ctx, stackLabel)
+	if err != nil && claimed != nil && !slices.Contains(claimed, slug) {
+		return nil, errors.Join(swept, err)
 	}
-	err := e.cmd(ctx, "", discardLog, "docker", "rm", "-f", slug)
+	if err == nil && (anothers(all, slug) != nil || stranger(all, slug, claimed) != nil) {
+		return []string{slug}, swept
+	}
+	err = e.cmd(ctx, "", discardLog, "docker", "rm", "-f", slug)
 	if err != nil && strings.Contains(err.Error(), "No such container") {
 		err = nil
 	}
-	return errors.Join(left, err)
+	return nil, errors.Join(swept, err)
 }
 
 // removeProjectNetworks removes the networks compose left because a gateway is on them: Docker has some thirty to give, so

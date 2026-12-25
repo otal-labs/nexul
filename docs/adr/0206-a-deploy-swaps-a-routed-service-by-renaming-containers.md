@@ -40,8 +40,8 @@ service restarts in place instead of swapping, and the deploy's log names that c
 
 The container under the stack's own name goes the same way: when its label names another stack, such as the `api-next` a swap
 of `api` is starting while a stack `api-next` is deployed or deleted, the deploy fails and says so, and the deletion leaves it.
-One without the label is still replaced. It may be from a runner older than the label or imported from the machine, and the
-runner can't tell either from one a person started by hand under that name.
+One without the label is replaced only when the server's records say it is the stack's (ADR 0603): it may be from a runner older
+than the label or imported from the machine, or one a person started by hand under that name.
 
 A runner killed between the two renames leaves nothing under the name the gateway sends to. A run stack's swap is
 finished as the next runner starts: when `<slug>` is missing, a labelled `<slug>-next` and any `<slug>-old` are there, and

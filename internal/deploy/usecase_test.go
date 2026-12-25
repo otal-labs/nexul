@@ -857,7 +857,7 @@ func TestStackCRUD(t *testing.T) {
 
 				require.Len(t, stacks.outbox, 1)
 				assert.Equal(t, StackDeletedEvent{
-					ID: stack.ID, Name: stack.Name, ServiceIDs: []string{}, Machine: "host-a", Slug: "edge", Strategy: tc.strategy, Managed: tc.managed,
+					ID: stack.ID, Name: stack.Name, ServiceIDs: []string{}, Machine: "host-a", Slug: "edge", Strategy: tc.strategy, Managed: tc.managed, OwnContainers: []string{},
 				}, stacks.outbox[0].Payload)
 			})
 		}

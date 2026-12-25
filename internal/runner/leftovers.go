@@ -52,8 +52,7 @@ func split(all []ownedContainer, owner string, names ...string) (own, others []s
 }
 
 // anothers is an error when the container that has the stack's own name says that it is another stack's: a swap of api has
-// one called api-next, which a stack may be called too. One that says nothing may be the stack's own, from a runner older
-// than the label or imported, so it is replaced.
+// one called api-next, which a stack may be called too. One that says nothing is for stranger to judge.
 func anothers(all []ownedContainer, slug string) error {
 	i := slices.IndexFunc(all, func(c ownedContainer) bool { return c.name == slug && c.owner != "" && c.owner != slug })
 	if i < 0 {

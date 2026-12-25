@@ -119,3 +119,19 @@ func TestHandler_StopLeft_StopsNothingOnTheDockerTheStackRunsOn(t *testing.T) {
 	_, err = h.StopLeft(t.Context(), "m1", "m1", "stack-1", "shop", time.Hour)
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 }
+
+func TestHandler_MayShareDocker_IsRuledOutOnlyByTwoRunnersThatSaySo(t *testing.T) {
+	repo := newFakeRunnerRepo()
+	h, srv := newIntegrationHandler(t, newFakeBus(), repo)
+	for machine, docker := range map[string]string{"old": "one", "again": "one", "other": "two", "mute": ""} {
+		runClient(t, NewClient(ClientConfig{
+			URL: srv.URL, Credential: repo.enrolled("r-"+machine, machine, machine), Name: machine, Logger: testLogger(), Executor: &fakeExecutor{dockerID: docker},
+			HeartbeatInterval: time.Second, ConnectTimeout: time.Second, BackoffBase: 5 * time.Millisecond, BackoffMax: 50 * time.Millisecond,
+		}))
+		eventually(t, 30*time.Second, func() bool { return h.connOnMachine(machine) != nil })
+		h.connOnMachine(machine).version = "v9.0.0"
+	}
+	for now, want := range map[string]bool{"again": true, "other": false, "mute": true, "offline": true} {
+		assert.Equal(t, want, h.MayShareDocker(t.Context(), "old", now), now)
+	}
+}

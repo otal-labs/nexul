@@ -355,6 +355,8 @@ func (k knownMachines) Machines(context.Context) ([]deploy.MachineRef, error) {
 	return out, nil
 }
 
+func (k knownMachines) FirstSeen(context.Context, string) (time.Time, error) { return time.Time{}, nil }
+
 func (k knownMachines) Named(_ context.Context, name string) (bool, error) {
 	return slices.Contains(k, name), nil
 }

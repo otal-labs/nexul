@@ -4061,6 +4061,13 @@
         },
         "description": "The services a gateway routes to, which the runner swaps with no downtime when each can run twice and has a healthcheck."
       },
+      "own_containers": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The containers on the target machine that are the stack's own by Nexul's records, its slug among them once it has been up there. The runner replaces no other that does not show it is the stack's; without the field it replaces whatever has the stack's name."
+      },
       "triggered_by": {
         "type": "string",
         "description": "Who started the deploy; empty when nobody did."
@@ -13201,6 +13208,13 @@
       },
       "managed": {
         "type": "boolean"
+      },
+      "own_containers": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The containers on the machine that were the stack's own by Nexul's records. The runner removes no other that does not show it was the stack's."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

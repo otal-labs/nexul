@@ -202,8 +202,8 @@ func TestHandler_StackDeleted_AnOfflineMachineIsTornDownWhenItsRunnerConnects(t 
 	require.NoError(t, err)
 	defer func() { _ = conn.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
 
-	assert.Equal(t, Frame{Type: FrameStackTeardown, StackRoot: defaultStackRoot, StackSlug: "edge", Strategy: "run"}, readTeardownFrame(t, ctx, conn))
-	assert.Equal(t, Frame{Type: FrameStackTeardown, StackRoot: defaultStackRoot, StackSlug: "shop", Strategy: "compose"}, readTeardownFrame(t, ctx, conn), "in the order they were deleted")
+	assert.Equal(t, Frame{Type: FrameStackTeardown, StackRoot: defaultStackRoot, StackSlug: "edge", Strategy: "run", OwnContainers: []string{}}, readTeardownFrame(t, ctx, conn), "by then nobody knows what was its own")
+	assert.Equal(t, Frame{Type: FrameStackTeardown, StackRoot: defaultStackRoot, StackSlug: "shop", Strategy: "compose", OwnContainers: []string{}}, readTeardownFrame(t, ctx, conn), "in the order they were deleted")
 	require.Len(t, store.waiting("host1"), 2, "kept until answered")
 	for _, slug := range []string{"edge", "shop"} {
 		require.NoError(t, wsjson.Write(ctx, conn, Frame{Type: FrameStackTeardownResult, StackSlug: slug, Status: BuildStatusSuccess}))
@@ -305,7 +305,7 @@ func TestShellExecutor_Teardown_RunsTheStacksOwnCommand(t *testing.T) {
 			}
 			rf := &frameRecorder{}
 
-			newTestExecutor(cmd).Teardown(t.Context(), "", "edge", tc.strategy, rf.send)
+			newTestExecutor(cmd).Teardown(t.Context(), Frame{StackSlug: "edge", Strategy: tc.strategy}, rf.send)
 
 			assert.Equal(t, [][]string{tc.want}, calls)
 			last := rf.last()
@@ -330,10 +330,10 @@ func TestShellExecutor_Teardown_TheStacksVariablesGoWithIt(t *testing.T) {
 	}
 	e := newTestExecutor((&fakeCmd{}).run)
 
-	e.Teardown(t.Context(), root, "edge", "run", func(Frame) {})
+	e.Teardown(t.Context(), Frame{StackRoot: root, StackSlug: "edge", Strategy: "run"}, func(Frame) {})
 	assert.FileExists(t, filepath.Join(stack, "repo/deploy/.env"), "a compose stack may have the name of a deleted single container now")
 
-	e.Teardown(t.Context(), root, "edge", "compose", func(Frame) {})
+	e.Teardown(t.Context(), Frame{StackRoot: root, StackSlug: "edge", Strategy: "compose"}, func(Frame) {})
 	assert.NoFileExists(t, filepath.Join(stack, "repo/deploy/.env"))
 	assert.NoFileExists(t, filepath.Join(stack, "repo/old/.env"), "from before the compose file moved")
 	assert.FileExists(t, filepath.Join(stack, "repo/.env"), "not Nexul's")
@@ -370,7 +370,7 @@ func TestShellExecutor_Teardown_TakesTheGatewayOffTheProjectsNetworks(t *testing
 			}
 			rf := &frameRecorder{}
 
-			newTestExecutor(cmd).Teardown(t.Context(), "", "edge", "compose", rf.send)
+			newTestExecutor(cmd).Teardown(t.Context(), Frame{StackSlug: "edge", Strategy: "compose"}, rf.send)
 
 			assert.Equal(t, tc.want, calls)
 			assert.Equal(t, BuildStatusSuccess, rf.last().Status)
@@ -382,10 +382,22 @@ func TestShellExecutor_Teardown_TakesTheGatewayOffTheProjectsNetworks(t *testing
 // not say it is the stack's may be another's.
 func TestShellExecutor_Teardown_RemovesWhatASwapLeftByItsLabelAndNothingElse(t *testing.T) {
 	for name, tc := range map[string]struct {
-		found  scripted
-		want   []string
-		status string
+		found   scripted
+		claimed []string
+		want    []string
+		status  string
+		// left is the container the answer names as left alone.
+		left string
 	}{
+		"a stranger's container of its name stays, and is named": {
+			found: scripted{out: "c1 edge\n"}, claimed: []string{}, status: BuildStatusSuccess, left: "edge",
+		},
+		"without a look nothing unclaimed goes, and the failure is reported": {
+			found: scripted{err: errors.New("i/o timeout")}, claimed: []string{}, status: BuildStatusFailed,
+		},
+		"one the server claims goes without the label": {
+			found: scripted{out: "c1 edge\n"}, claimed: []string{"edge"}, want: []string{"docker rm -f edge"}, status: BuildStatusSuccess,
+		},
 		"the new container of a swap goes, and one without a label stays": {
 			found: scripted{out: "c1 edge edge\nc2 edge-next edge\nc3 edge-old\nc4 web-next web\n"}, want: []string{"docker rm -f c2", "docker rm -f edge"}, status: BuildStatusSuccess,
 		},
@@ -393,9 +405,9 @@ func TestShellExecutor_Teardown_RemovesWhatASwapLeftByItsLabelAndNothingElse(t *
 			found: scripted{out: "c1 edge edge\nc2 edge-old edge\nc3 edge-next edge-next\n"}, want: []string{"docker rm -f c2", "docker rm -f edge"}, status: BuildStatusSuccess,
 		},
 		"a container of its name that a swap of the stack ed made stays": {
-			found: scripted{out: "c1 ed ed\nc2 edge ed\n"}, status: BuildStatusSuccess,
+			found: scripted{out: "c1 ed ed\nc2 edge ed\n"}, status: BuildStatusSuccess, left: "edge",
 		},
-		"a container of its name from a runner older than the label goes": {
+		"a container of its name goes when an older server claims nothing": {
 			found: scripted{out: "c1 edge\n"}, want: []string{"docker rm -f edge"}, status: BuildStatusSuccess,
 		},
 		"without a look the stack's own container still goes, and the failure is reported": {
@@ -405,9 +417,10 @@ func TestShellExecutor_Teardown_RemovesWhatASwapLeftByItsLabelAndNothingElse(t *
 		t.Run(name, func(t *testing.T) {
 			docker := &scriptCmd{answers: map[string][]scripted{"docker ps -a": {tc.found}}}
 			rf := &frameRecorder{}
-			newTestExecutor(docker.run).Teardown(t.Context(), "", "edge", "run", rf.send)
+			newTestExecutor(docker.run).Teardown(t.Context(), Frame{StackSlug: "edge", Strategy: "run", OwnContainers: tc.claimed}, rf.send)
 			assert.Equal(t, tc.want, docker.order("docker rm"))
 			assert.Equal(t, tc.status, rf.last().Status)
+			assert.Equal(t, tc.left != "", strings.HasSuffix(rf.last().Log, ": "+tc.left) && rf.last().Log != "")
 		})
 	}
 }
@@ -478,7 +491,7 @@ func (e *orderExecutor) Build(_ context.Context, req DeployRequestedEvent, _ fun
 	e.done <- req.ID
 }
 
-func (e *orderExecutor) Teardown(context.Context, string, string, string, func(Frame)) {
+func (e *orderExecutor) Teardown(context.Context, Frame, func(Frame)) {
 	e.done <- "teardown"
 }
 
@@ -791,7 +804,7 @@ func TestShellExecutor_Teardown_ANewStackOfTheOtherKindKeepsItsSecretCheckRecord
 				}
 				return nil
 			}
-			NewShellExecutor(docker, ExecutorConfig{Fingerprints: prints}, testLogger()).Teardown(t.Context(), "", "api", strategy, func(Frame) {})
+			NewShellExecutor(docker, ExecutorConfig{Fingerprints: prints}, testLogger()).Teardown(t.Context(), Frame{StackSlug: "api", Strategy: strategy}, func(Frame) {})
 			left, err := prints.slugs()
 			require.NoError(t, err)
 			assert.Equal(t, newStackRuns, len(left) == 1, "a %s stack goes, a new stack runs: %v", strategy, newStackRuns)
