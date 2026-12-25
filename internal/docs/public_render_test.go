@@ -111,3 +111,26 @@ func TestPublicPage_KeepsCellBreaksUnderlinesAndWordsInAngleBrackets(t *testing.
 	assert.Contains(t, page, "A List&lt;T&gt; of &lt;script&gt;alert(1)&lt;/script&gt; is <u>typed</u>")
 	assert.NotContains(t, page, "omitted")
 }
+
+// Each block of a page is laid out from the side its own first letter is written from, and a left-to-right page's markup
+// is the one it always had.
+func TestPublicPage_TurnsABlockByItsOwnFirstLetter(t *testing.T) {
+	cases := []struct{ name, md, want string }{
+		{"left to right", "# Plan\n\n- one\n- مرحبا two", "<h1 id=\"plan\">Plan</h1>\n<ul>\n<li>one</li>\n<li dir=\"rtl\">مرحبا two</li>\n</ul>\n"},
+		{"a paragraph", "`npm`: 12\n\n(مرحبا) hello\n\n12", "<p><code>npm</code>: 12</p>\n<p dir=\"rtl\">(مرحبا) hello</p>\n<p>12</p>\n"},
+		{"a list, whose numbers follow it", "- שלום\n- 100\n- hello", "<ul dir=\"rtl\">\n<li>שלום</li>\n<li>100</li>\n<li dir=\"ltr\">hello</li>\n</ul>\n"},
+		{"a quote", "> سلام\n>\n> hi", "<blockquote dir=\"rtl\"><p>سلام</p>\n<p dir=\"ltr\">hi</p>\n</blockquote>\n"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, _, err := testLinks().html(c.md)
+			require.NoError(t, err)
+			assert.Equal(t, c.want, got)
+		})
+	}
+	table, _, err := testLinks().html("| اسم | عدد |\n| --- | --- |\n| Acme | 4 |")
+	require.NoError(t, err)
+	assert.Contains(t, table, `<table dir="rtl">`)
+	assert.Contains(t, table, `<td dir="ltr">Acme</td>`)
+	assert.Contains(t, table, "<td>4</td>", "a number keeps its column's side")
+}

@@ -110,3 +110,22 @@ describe("table sizing by touch", () => {
     expect(document.querySelector(".row-resize-guide")).toBeNull();
   });
 });
+
+describe("column sizing with the mouse in a right-to-left table", () => {
+  it("takes a cell's left edge as its column's end and its right edge as the column's before it, and grows to the left", () => {
+    const editor = mount("| اسم | رف | عدد |\n| --- | --- | --- |\n| Bolts | A-12 | 4 |");
+    const cells = editor.view.dom.querySelectorAll("tr:last-child > td");
+    const place = (cell: Element, left: number, right: number) => (cell.getBoundingClientRect = () => ({ ...rect(right - left, 40), left, right }));
+    place(cells[0]!, 334, 454);
+    place(cells[1]!, 238, 334);
+
+    fireEvent.mouseMove(cells[0]!, { clientX: 336 });
+    expect(editor.view.dom.querySelectorAll("td:first-child .column-resize-handle")).toHaveLength(1);
+    fireEvent.mouseMove(cells[1]!, { clientX: 332 });
+    expect(editor.view.dom.querySelectorAll("td:first-child .column-resize-handle")).toHaveLength(1);
+
+    fireEvent.mouseDown(cells[0]!, { button: 0, clientX: 334 });
+    fireEvent.pointerUp(window, { pointerType: "mouse", clientX: 304 });
+    expect(widths(editor)?.[1]).toEqual([[150], [96], [238]]);
+  });
+});

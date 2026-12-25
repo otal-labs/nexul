@@ -2,17 +2,21 @@ package docs
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"net/url"
 	"path"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
+	east "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
+	"golang.org/x/text/unicode/bidi"
 
 	"github.com/otal-labs/nexul/internal/docs/richtext"
 )
@@ -309,11 +313,59 @@ func (l publicLinks) html(md string) (string, []Heading, error) {
 	for _, n := range drop {
 		unlink(n)
 	}
+	turnBlocks(root, src, "ltr")
 	var b bytes.Buffer
 	if err := gm.Renderer().Render(&b, src, root); err != nil {
 		return "", nil, fmt.Errorf("render page: %w", err)
 	}
 	return b.String(), toc, nil
+}
+
+// turnBlocks marks each block whose first letter is written from the other side than the block around it, as the editor
+// does (web/src/components/doc/blockDirection.ts): a left-to-right page keeps the markup it had.
+func turnBlocks(n ast.Node, src []byte, around string) {
+	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+		dir := around
+		switch c.(type) {
+		case *ast.Paragraph, *ast.Heading, *ast.List, *ast.ListItem, *ast.Blockquote, *east.Table, *east.TableCell:
+			dir = cmp.Or(firstDirection(c, src), around)
+		}
+		if dir != around {
+			c.SetAttributeString("dir", []byte(dir))
+		}
+		if c.Type() == ast.TypeBlock {
+			turnBlocks(c, src, dir)
+		}
+	}
+}
+
+// firstDirection is the direction of the first letter in n, "" when it has none, such as a number.
+func firstDirection(n ast.Node, src []byte) string {
+	dir := ""
+	_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) { //nolint:errcheck // the walker never returns an error
+		if t, ok := c.(*ast.Text); ok && entering {
+			dir = textDirection(t.Segment.Value(src))
+		}
+		if dir != "" {
+			return ast.WalkStop, nil
+		}
+		return ast.WalkContinue, nil
+	})
+	return dir
+}
+
+func textDirection(s []byte) string {
+	for _, r := range string(s) {
+		if !unicode.IsLetter(r) {
+			continue
+		}
+		props, _ := bidi.LookupRune(r)
+		if c := props.Class(); c == bidi.R || c == bidi.AL {
+			return "rtl"
+		}
+		return "ltr"
+	}
+	return ""
 }
 
 // ownTags are the tags a body's markdown is written with, for a break in a table cell or a heading and for an underline.

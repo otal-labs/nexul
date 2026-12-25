@@ -867,7 +867,12 @@ body {
 .prose-rich ul,
 .prose-rich ol {
   margin: 0.5em 0;
-  padding-left: 1.5em;
+  padding-inline-start: 1.5em;
+}
+
+/* An item marked with a direction runs against its list's, so its marker needs the room on its own side. */
+.prose-rich :is(ul, ol):not([data-type="taskList"]) > li[dir] {
+  margin-inline: 1.5em -1.5em;
 }
 
 .prose-rich ul {
@@ -881,7 +886,7 @@ body {
 /* Task items: a 16px checkbox on the first line, no bullet. The tick is a mask so its colour is the token. */
 .prose-rich ul[data-type="taskList"] {
   list-style: none;
-  padding-left: 0;
+  padding-inline-start: 0;
 }
 
 .prose-rich ul[data-type="taskList"] > li {
@@ -957,10 +962,10 @@ body {
 }
 
 .prose-rich blockquote {
-  border-left: 2px solid color-mix(in oklab, var(--foreground) 25%, transparent);
+  border-inline-start: 2px solid color-mix(in oklab, var(--foreground) 25%, transparent);
   color: var(--muted-foreground);
   margin: 1.25em 0;
-  padding-left: 1.1em;
+  padding-inline-start: 1.1em;
 }
 
 .prose-rich code {
@@ -969,6 +974,15 @@ body {
   font-family: var(--font-mono-stack);
   font-size: 0.85em;
   padding: 0.05em 0.2em;
+}
+
+/* Code reads left to right wherever it sits; without the isolation a call's brackets jump to its other end. */
+.prose-rich :is(pre, .code-block-view, [dir="rtl"] code) {
+  direction: ltr;
+}
+
+.prose-rich [dir="rtl"] code {
+  unicode-bidi: isolate;
 }
 
 /* Code blocks: a surface-2 well, the same rank on either canvas. Syntax hues
@@ -1162,8 +1176,9 @@ body {
 .prose-rich :is(th, td) {
   position: relative;
   border-bottom: 1px solid var(--border);
-  padding: 0.55em 1.25em 0.55em 0;
-  text-align: left;
+  padding-block: 0.55em;
+  padding-inline: 0 1.25em;
+  text-align: start;
   vertical-align: top;
 }
 
@@ -1194,7 +1209,7 @@ body {
 .prose-rich .column-resize-handle {
   position: absolute;
   top: 0;
-  right: -1px;
+  inset-inline-end: -1px;
   bottom: -1px;
   width: 2px;
   background: var(--ring);
@@ -1219,7 +1234,7 @@ body {
 
 .prose-rich .table-grip-column {
   top: 50%;
-  right: -2px;
+  inset-inline-end: -2px;
   width: 4px;
   height: 20px;
   margin-top: -10px;

@@ -56,7 +56,7 @@ export const DocCommentsSection = ({ doc, className }: DocCommentsSectionProps) 
       {error && <ErrorDisplay error={error} />}
       {quote !== "" && (
         <div className="space-y-1.5 rounded-md border bg-card p-2.5">
-          <blockquote className="line-clamp-3 border-l-2 pl-2 text-xs text-muted-foreground">{quote}</blockquote>
+          <blockquote dir="auto" className="line-clamp-3 border-s-2 ps-2 text-xs text-muted-foreground">{quote}</blockquote>
           <DocCommentComposer
             draftKey={commentDraftKey(doc.id)}
             placeholder="Comment on this text"
