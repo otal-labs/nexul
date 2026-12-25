@@ -13,7 +13,13 @@ without calling `fn`.
 
 - **Keyed by event, not by run.** Each delivery is a new run id; the event id is what a redelivery shares. Every run of
   an event shows the same steps, and a step another run finished says so.
-- **Reported, not acknowledged.** The SDK sends a `step_finished` frame and carries on; the server writes frames in the
+- **Started on a go-ahead.** Before it calls `fn`, each try included, the SDK sends `step_started` and waits for the
+  server's `step_go`, which only the run in flight on a live connection gets. A connection can die without either side
+  hearing of it, and the event then goes to another host while this one sleeps: without the answer it woke and ran a
+  step the other had finished. It costs one round trip for each step that runs. A server that answers lists `"step_go"`
+  in its hello's `features`; against an older one the SDK starts steps at once, and only the silence of its pings ends
+  the run.
+- **Its end is reported, not acknowledged.** The SDK sends a `step_finished` frame and carries on; the server writes frames in the
   order they arrive on the connection, so a recorded step implies every step before it was recorded. A process killed
   between the side effect and the frame repeats that one step, the same at-least-once the run itself has.
 - **A done step is never overwritten.** The upsert skips a row whose status is done, so a stray or late frame can't

@@ -14,6 +14,8 @@ export type FrameType =
   | "run_log"
   | "run_finished"
   | "run_crashed"
+  | "step_started"
+  | "step_go"
   | "step_finished";
 
 export type RunOutcome = "success" | "failure";
@@ -33,7 +35,8 @@ export interface Frame {
   log?: string;
   outcome?: RunOutcome;
   error?: string;
-  // What the server supports, on a hello; "steps" means it stores step results, "pings" that it sends a frame every 30 s.
+  // What the server supports, on a hello; "steps" means it stores step results, "pings" that it sends a frame every 30 s,
+  // "step_go" that it answers a step_started, which a step waits for.
   features?: string[];
   // The done steps' results by name, on an event.
   steps?: Record<string, unknown>;
@@ -59,6 +62,10 @@ export function runFinishedFrame(runId: string, outcome: RunOutcome): Frame {
 
 export function runCrashedFrame(runId: string, error: string): Frame {
   return { type: "run_crashed", run_id: runId, error };
+}
+
+export function stepStartedFrame(runId: string, name: string): Frame {
+  return { type: "step_started", run_id: runId, name };
 }
 
 export function stepFinishedFrame(runId: string, r: StepReport): Frame {

@@ -3,7 +3,7 @@ import { buildCtx, eventRepository } from "./context.ts";
 import { defaultConfigValues, toJsonSchema, type ConfigSchema, type ConfigValues } from "./config-schema.ts";
 import type { Automation } from "./define-automation.ts";
 import type { EventPayloads, Topic } from "./events.generated.ts";
-import { announceFrame, runCrashedFrame, runFinishedFrame, runLogFrame, runStartedFrame, stepFinishedFrame, type Frame } from "./protocol.ts";
+import { announceFrame, runCrashedFrame, runFinishedFrame, runLogFrame, runStartedFrame, stepFinishedFrame, stepStartedFrame, type Frame } from "./protocol.ts";
 import { createStep } from "./step.ts";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -125,6 +125,10 @@ export class DialinClient<S extends ConfigSchema> {
   private lastRun: Promise<void> = Promise.resolve();
   // Set by a hello that lists "steps": only such a server stores step results, so only then may a step run.
   private stepsStored = false;
+  // Set by a hello that lists "step_go": the server answers each step_started, and an older one would close over it.
+  private stepsAsk = false;
+  // The steps waiting for their step_go, by run and name.
+  private readonly waitingSteps = new Map<string, () => void>();
 
   constructor(
     private readonly automation: Automation<S>,
@@ -162,6 +166,7 @@ export class DialinClient<S extends ConfigSchema> {
       const ws = new WebSocket(`${toWsUrl(this.opts.url)}?token=${encodeURIComponent(this.opts.token)}`);
       this.ws = ws;
       this.stepsStored = false;
+      this.stepsAsk = false;
       let settled = false;
       // A run belongs to its connection: once it closes, the server has recorded the run and may deliver the event again.
       const closed = new AbortController();
@@ -205,9 +210,14 @@ export class DialinClient<S extends ConfigSchema> {
   private async handleFrame(frame: Frame, ws: WebSocket, signal: AbortSignal): Promise<void> {
     if (frame.type === "hello") {
       this.stepsStored = frame.features?.includes("steps") === true;
+      this.stepsAsk = frame.features?.includes("step_go") === true;
       this.config = (frame.config_values as ConfigValues<S>) ?? defaultConfigValues(this.automation.configSchema);
       this.secretsReady = this.openSecrets(frame.secrets ?? {});
       return this.secretsReady;
+    }
+    if (frame.type === "step_go") {
+      this.waitingSteps.get(`${frame.run_id}/${frame.name}`)?.();
+      return;
     }
     if (frame.type === "event") {
       await this.runHandler(frame, ws, signal);
@@ -276,6 +286,14 @@ export class DialinClient<S extends ConfigSchema> {
       token: this.opts.token,
       signal,
     });
+    const mayStart = (name: string) => {
+      const key = `${runId}/${name}`;
+      return new Promise<void>((resolve, reject) => {
+        this.waitingSteps.set(key, resolve);
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        send(stepStartedFrame(runId, name));
+      }).finally(() => this.waitingSteps.delete(key));
+    };
     const releaseConsole = captureConsole(emitLog);
     let handling: Promise<boolean> = Promise.resolve(false);
 
@@ -288,6 +306,7 @@ export class DialinClient<S extends ConfigSchema> {
             report: (r) => send(stepFinishedFrame(runId, r)),
             pause,
             signal,
+            ...(this.stepsAsk && { mayStart }),
             serverStores: this.stepsStored,
           });
           const ctx = buildCtx(api, this.config, this.secrets, emitLog, eventRepository(topic, frame.payload), step);
