@@ -195,4 +195,35 @@ describe("New doc dialog", () => {
     expect(url).toBe("/api/docs/doc-1");
     expect(saved.body).toContain('"src":"/api/attachments/a-7"');
   });
+
+  it("keeps what was written in the doc while its pasted image uploaded, and puts the image under it", async () => {
+    mockApi();
+    const doc = (text: string) => JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+    globalThis.URL.createObjectURL = vi.fn(() => "blob:staged-1");
+    globalThis.URL.revokeObjectURL = vi.fn();
+    const get = vi.mocked(api.get).getMockImplementation();
+    vi.mocked(api.get).mockImplementation(async (url, config) => {
+      if (url === "/api/docs/doc-1") return { data: { id: "doc-1", title: "Runbook, renamed", body: doc("Typed meanwhile") } };
+      return get?.(url, config);
+    });
+    vi.mocked(api.post).mockImplementation(async (url: string) => {
+      if (url === "/api/docs") return { data: { id: "doc-1", title: "Runbook", body: doc("") } };
+      if (url === "/api/attachments") return { data: { id: "a-7", name: "shot.png", content_type: "image/png", size: 3 } };
+      return { data: { chips: [] } };
+    });
+    vi.mocked(api.put).mockResolvedValue({ data: { id: "doc-1" } });
+    const { user, dialog } = await openDialog();
+
+    await user.type(await within(dialog).findByLabelText("Title"), "Runbook");
+    fireEvent.paste(within(dialog).getByLabelText("Body"), {
+      clipboardData: { files: [new File(["png"], "shot.png", { type: "image/png" })], items: [], types: ["Files"], getData: () => "" },
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Create doc" }));
+
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalled());
+    const [, saved] = vi.mocked(api.put).mock.calls[0] as [string, { title: string; body: string }];
+    expect(saved.title).toBe("Runbook, renamed");
+    const written = JSON.parse(saved.body) as { content: { type: string; attrs?: { src: string }; content?: { text: string }[] }[] };
+    expect(written.content.map((n) => n.content?.[0]?.text ?? n.attrs?.src)).toEqual(["Typed meanwhile", "/api/attachments/a-7"]);
+  });
 });

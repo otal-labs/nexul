@@ -47,6 +47,20 @@ const rewriteNode = (node: JSONContent, paths: Map<string, string | null>): JSON
 const rewriteBody = (body: string, paths: Map<string, string | null>): string =>
   JSON.stringify(rewriteNode(parseBodyToJSON(body), paths));
 
+// The attached files alone, each a block, for a body that moved on while they uploaded.
+const attachedBlocks = (node: JSONContent, paths: Map<string, string | null>): JSONContent[] => {
+  const url = node.type === "image" ? node.attrs?.src : linkHref(node);
+  if (typeof url !== "string" || !paths.has(url)) return (node.content ?? []).flatMap((child) => attachedBlocks(child, paths));
+  const attached = rewriteNode(node, paths);
+  if (!attached) return [];
+  return [node.type === "image" ? attached : { type: "paragraph", content: [attached] }];
+};
+
+const withFilesAdded = (body: string, written: string, paths: Map<string, string | null>): string => {
+  const doc: JSONContent = parseBodyToJSON(body);
+  return JSON.stringify({ ...doc, content: [...(doc.content ?? []), ...attachedBlocks(parseBodyToJSON(written), paths)] });
+};
+
 const stagedIn = (stage: FileStage, body: string) => stage.entries().filter(([url]) => body.includes(url));
 
 const withoutStagedFiles = (stage: FileStage, body: string): string => {
@@ -55,8 +69,8 @@ const withoutStagedFiles = (stage: FileStage, body: string): string => {
   return rewriteBody(body, new Map(staged.map(([url]) => [url, null])));
 };
 
-// Uploads the staged files still in the body; returns the body with their stored paths, or null when none landed.
-const attachStagedFiles = async (staged: [string, File][], owner: AttachmentOwner, body: string): Promise<string | null> => {
+// Uploads the staged files still in the body; returns where each is stored, or null when none landed.
+const attachStagedFiles = async (staged: [string, File][], owner: AttachmentOwner) => {
   const paths = new Map<string, string | null>();
   for (const [url, file] of staged) {
     try {
@@ -66,24 +80,34 @@ const attachStagedFiles = async (staged: [string, File][], owner: AttachmentOwne
       toast.error(`Couldn't attach ${uploadName(file)}: ${errorMessage(error)}`);
     }
   }
-  if (![...paths.values()].some(Boolean)) return null;
-  return rewriteBody(body, paths);
+  return [...paths.values()].some(Boolean) ? paths : null;
 };
 
-interface StagedSteps<T> {
-  create: (body: string) => Promise<T>;
-  ownerOf: (created: T) => AttachmentOwner;
-  save: (created: T, body: string) => Promise<unknown>;
+interface Written {
+  title: string;
+  body: string;
 }
 
-const attachAndSave = async <T>(staged: [string, File][], created: T, body: string, steps: StagedSteps<T>) => {
-  const attached = await attachStagedFiles(staged, steps.ownerOf(created), body);
+interface StagedSteps<T extends Written> {
+  create: (body: string) => Promise<T>;
+  ownerOf: (created: T) => AttachmentOwner;
+  /** Reads the entity as it is now, since it is open for edits while its files upload. */
+  reload: (created: T) => Promise<Written>;
+  save: (created: T, now: Written) => Promise<unknown>;
+}
+
+const attachAndSave = async <T extends Written>(staged: [string, File][], created: T, body: string, steps: StagedSteps<T>) => {
+  const paths = await attachStagedFiles(staged, steps.ownerOf(created));
+  if (!paths) return;
+  const now = await steps.reload(created).catch((error: unknown) => void toast.error(`Couldn't add the files to the text: ${errorMessage(error)}`));
+  if (!now) return;
+  const next = now.body === created.body ? rewriteBody(body, paths) : withFilesAdded(now.body, body, paths);
   // The save's own hook already toasts a failure.
-  if (attached !== null) await steps.save(created, attached).catch(() => undefined);
+  await steps.save(created, { title: now.title, body: next }).catch(() => undefined);
 };
 
 // Resolves once the entity exists; its files upload and save after, so a slow upload never holds the dialog open.
-export const createWithStagedFiles = async <T>(
+export const createWithStagedFiles = async <T extends Written>(
   stage: FileStage,
   body: string,
   steps: StagedSteps<T>,

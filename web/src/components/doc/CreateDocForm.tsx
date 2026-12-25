@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
@@ -7,7 +8,7 @@ import { RichTextEditor } from "@/components/doc/RichTextEditor";
 import { createWithStagedFiles } from "@/components/doc/image/fileStage";
 import { dialogTitleInputClass } from "@/components/ticket/ticketFormPillStyles";
 import { useFetchDocFolders } from "@/hooks/DocFolderHooks";
-import { useCreateDoc, useUpdateDoc } from "@/hooks/DocHooks";
+import { docQuery, useCreateDoc, useUpdateDoc } from "@/hooks/DocHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFileStage } from "@/hooks/useFileStage";
 import type { SaveDocFormData } from "@/models/Doc";
@@ -23,6 +24,7 @@ export const CreateDocForm = ({ defaultProjectId = "" }: CreateDocFormProps) => 
     useFormDialogContext<SaveDocFormData>();
   const createDoc = useCreateDoc();
   const updateDoc = useUpdateDoc();
+  const client = useQueryClient();
   const stage = useFileStage();
   const { data: projects } = useFetchProjects();
   const { data: folders } = useFetchDocFolders(watch("project_id"));
@@ -48,7 +50,8 @@ export const CreateDocForm = ({ defaultProjectId = "" }: CreateDocFormProps) => 
     const doc = await createWithStagedFiles(stage, input.body, {
       create: (body) => createDoc.mutateAsync(inProject ? { ...input, body, folder_id } : { ...input, body }),
       ownerOf: (created) => ({ doc_id: created.id }),
-      save: (created, body) => updateDoc.mutateAsync({ id: created.id, title: created.title, body }),
+      reload: (created) => client.fetchQuery({ ...docQuery(created.id), staleTime: 0 }),
+      save: (created, now) => updateDoc.mutateAsync({ id: created.id, title: now.title, body: now.body }),
     });
     return { id: doc.id, ...input };
   });
