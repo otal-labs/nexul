@@ -2,11 +2,13 @@ package deploy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -14,6 +16,9 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
+
+// topicDocUpdated mirrors the docs domain's topic (ADR 0017).
+const topicDocUpdated = "doc.updated"
 
 // maxRunbooks bounds what stack_get hands an agent with every read of the stack.
 const maxRunbooks = 5
@@ -38,6 +43,8 @@ type RunbookRepo interface {
 	// Add links a live doc of the stack's project; any other doc is ErrNotFound, and one linked already stays as it is.
 	Add(ctx context.Context, stackID, docID string, at time.Time, evts ...eventbus.OutboxEvent) error
 	Remove(ctx context.Context, stackID, docID string, evts ...eventbus.OutboxEvent) error
+	// Announce writes event for each stack that links docID, whatever state the doc is in, and returns how many do.
+	Announce(ctx context.Context, docID string, event func(*Stack) eventbus.OutboxEvent) (int, error)
 }
 
 // RunbookAccess answers who may read a runbook's doc (the access domain, ADR 0017).
@@ -150,7 +157,55 @@ func (s *Service) runbookChange(ctx context.Context, stackID, docID string) (*St
 	return stack, docID, nil
 }
 
-// runbooksChanged tells the stack's open pages to read it again; nothing else consumes it.
+// runbookDocs is how each linked doc last stood, so an edit of its text announces nothing.
+type runbookDocs struct {
+	mu   sync.Mutex
+	last map[string]string
+}
+
+// HandleRunbookDocChange consumes the doc events that can take a doc out of its stacks' runbooks, for everyone or for one
+// reader, or put it back: the stacks that link it are read again. An open doc saves every few seconds, so of its updates
+// only an archive, a restore or a rename counts, and the first since the server started, whose doc is not known yet.
+func (s *Service) HandleRunbookDocChange(ctx context.Context, ev eventbus.Event) error {
+	var p struct {
+		ID  string `json:"id"`
+		Doc *struct {
+			ID       string `json:"id"`
+			Title    string `json:"title"`
+			Archived bool   `json:"archived"`
+		} `json:"doc"`
+	}
+	if err := json.Unmarshal(ev.Payload, &p); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
+	}
+	if s.runbooks == nil {
+		return nil
+	}
+	docID, stands := p.ID, ""
+	if p.Doc != nil {
+		docID, stands = p.Doc.ID, fmt.Sprintf("%t %s", p.Doc.Archived, p.Doc.Title)
+	}
+	s.runbookDocs.mu.Lock()
+	defer s.runbookDocs.mu.Unlock()
+	if ev.Topic == topicDocUpdated && s.runbookDocs.last[docID] == stands {
+		return nil
+	}
+	stacks, err := s.runbooks.Announce(ctx, docID, runbooksChanged)
+	if err != nil {
+		return fmt.Errorf("announce runbook doc %s: %w", docID, err)
+	}
+	if stacks == 0 {
+		delete(s.runbookDocs.last, docID)
+		return nil
+	}
+	if s.runbookDocs.last == nil {
+		s.runbookDocs.last = map[string]string{}
+	}
+	s.runbookDocs.last[docID] = stands
+	return nil
+}
+
+// runbooksChanged tells the stack's open pages to read it again.
 func runbooksChanged(stack *Stack) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicRunbooksChanged, Payload: RunbooksChangedEvent{StackID: stack.ID, ProjectID: stack.ProjectID}}
 }

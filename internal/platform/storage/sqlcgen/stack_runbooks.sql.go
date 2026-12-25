@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 )
 
 const addStackRunbook = `-- name: AddStackRunbook :execrows
@@ -29,6 +30,38 @@ func (q *Queries) AddStackRunbook(ctx context.Context, arg AddStackRunbookParams
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const listRunbookStacks = `-- name: ListRunbookStacks :many
+SELECT s.id, s.project_id FROM stack_runbooks r JOIN stacks s ON s.id = r.stack_id WHERE r.doc_id = ? AND s.project_id IS NOT NULL
+`
+
+type ListRunbookStacksRow struct {
+	ID        string
+	ProjectID sql.NullString
+}
+
+func (q *Queries) ListRunbookStacks(ctx context.Context, docID string) ([]ListRunbookStacksRow, error) {
+	rows, err := q.db.QueryContext(ctx, listRunbookStacks, docID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRunbookStacksRow
+	for rows.Next() {
+		var i ListRunbookStacksRow
+		if err := rows.Scan(&i.ID, &i.ProjectID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listStackRunbookBodies = `-- name: ListStackRunbookBodies :many

@@ -336,8 +336,16 @@ const catalogDeployMoved = (client: QueryClient, { stack_id, status }: DeployFra
   refetchHolding(client, catalogKey, ({ pages }: InfiniteData<CatalogPage>) =>
     pages.some(({ items }) => items.some((row) => row.id === stack_id && row.last_deploy?.status !== status)));
 
-const runbookMoved = (client: QueryClient, docId: string) =>
+const runbookEdited = (client: QueryClient, docId: string) =>
   refetchHolding(client, [getStackKey], (stack: Partial<StackWithBranches>) => stack.runbooks?.some((r) => r.doc_id === docId) ?? false);
+
+// A folder's or a doc's rules moved, which can open or close runbooks no cached stack names: each stack's own read.
+const runbookAccessMoved = (client: QueryClient) => client.invalidateQueries({ queryKey: [getStackKey], predicate: ({ queryKey }) => queryKey.length === 2 });
+
+interface FolderMovedPayload {
+  folder: { parent_id: string };
+  previous_parent_id: string;
+}
 
 export const stackFollower: LiveFollower = {
   // A deploy's end also ends one of the stack's Nexul tokens, and leaves the stack with other containers.
@@ -353,9 +361,10 @@ export const stackFollower: LiveFollower = {
   // An open page of a deleted stack finds out by reading it.
   "service.deleted": ({ id }: { id: string }, { client }) =>
     Promise.all([client.invalidateQueries({ queryKey: [getStacksKey] }), client.invalidateQueries({ queryKey: [getStackKey, id], exact: true })]),
-  // A runbook shows its doc's title and opening text, and leaves the stack with an archived or deleted doc.
-  ...followEach(["doc.updated", "doc.moved"], ({ doc }: { doc: { id: string } }, { client }) => runbookMoved(client, doc.id)),
-  ...followEach(["doc.trashed", "doc.deleted"], ({ id }: { id: string }, { client }) => runbookMoved(client, id)),
+  // A runbook shows its doc's opening text; a doc that leaves the stack's runbooks or comes back is stack.runbooks_changed.
+  "doc.updated": ({ doc }: { doc: { id: string } }, { client }) => runbookEdited(client, doc.id),
+  "doc.folder.updated": ({ folder, previous_parent_id: from }: FolderMovedPayload, { client }) => folder.parent_id !== from && runbookAccessMoved(client),
+  "doc.folder.deleted": (_payload: unknown, { client }) => runbookAccessMoved(client),
   // A new minute of a machine's stacks: each named stack's open charts refetch, whichever range they show.
   "stack.stats_sampled": ({ stack_ids }: { stack_ids: string[] }, { client }) =>
     Promise.all(stack_ids.map((id) => client.invalidateQueries({ queryKey: [getStackStatsKey, id] }))),
@@ -397,6 +406,7 @@ export const stackFollower: LiveFollower = {
   // rule does the same to the instance's stacks on it.
   "access.grant.changed": ({ resource_type, resource_id }: { resource_type: string; resource_id: string }, { client }) => {
     if (resource_type === "machine") return client.invalidateQueries({ queryKey: [getStacksKey] });
+    if (resource_type === "doc" || resource_type === "folder") return runbookAccessMoved(client);
     return (
       resource_type === "stack" &&
       Promise.all([

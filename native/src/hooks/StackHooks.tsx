@@ -79,6 +79,13 @@ const stackQuery = defineQuery({
     "service.secrets_changed": { key: (p) => p.stack_id },
     "service.updated": { key: (p) => p.stack.id },
     "stack.runbooks_changed": { key: (p) => p.stack_id },
+    // A folder moved or deleted puts its docs under other rules, which can close a runbook to the viewer or open one.
+    "doc.folder.updated": {
+      patch: (client, p) => {
+        if (p.folder.parent_id !== p.previous_parent_id) void client.invalidateQueries({ queryKey: [getStackKey] });
+      },
+    },
+    "doc.folder.deleted": "all",
   },
 });
 

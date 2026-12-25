@@ -70,7 +70,8 @@ const (
 	TopicChecksChanged = "stack.checks_changed"
 	// TopicWaitingPushChanged is a push that began to wait on a stack, took an older one's place, or waits no longer.
 	TopicWaitingPushChanged = "stack.waiting_push_changed"
-	// TopicRunbooksChanged is a doc linked to or unlinked from a stack as a runbook; only open pages follow it.
+	// TopicRunbooksChanged is a doc linked to or unlinked from a stack as a runbook, or a linked one archived, trashed,
+	// restored, moved or renamed; only open pages follow it.
 	TopicRunbooksChanged = "stack.runbooks_changed"
 	// TopicOwnershipChanged is a stack's owner, owner rules or CODEOWNERS switch changing; only open pages follow it.
 	TopicOwnershipChanged = "stack.ownership_changed"

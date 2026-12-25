@@ -98,13 +98,25 @@ describe("the stack follower", () => {
   });
 
   it.each([
-    ["doc.updated", { doc: { id: "doc-1" } }, { doc: { id: "doc-2" } }],
-    ["doc.trashed", { id: "doc-1" }, { id: "doc-2" }],
-  ])("rereads on %s only a stack that has the doc as a runbook", async (topic, linked, other) => {
+    ["a role's rule on a doc", "access.grant.changed", { resource_type: "doc", resource_id: "doc-1", role_id: "r-1" }, true],
+    ["a role's rule on a folder", "access.grant.changed", { resource_type: "folder", resource_id: "f-1", role_id: "r-1" }, true],
+    ["a folder moved under another's rules", "doc.folder.updated", { folder: { id: "f-1", parent_id: "f-2" }, previous_parent_id: "" }, true],
+    ["a folder renamed in place", "doc.folder.updated", { folder: { id: "f-1", parent_id: "f-2" }, previous_parent_id: "f-2" }, false],
+    ["a folder deleted, its docs moved out", "doc.folder.deleted", { folder: { id: "f-1" }, moved_to_folder_id: "f-2" }, true],
+  ])("rereads an open stack's runbooks after %s: %s", async (_case, topic, payload, reread) => {
+    const client = seeded([
+      [["getStack", "s-1"], { id: "s-1" }],
+      [["getStack", "s-1", "ownership"], { owner: "alice" }],
+    ]);
+    await followFrame(stackFollower, topic, payload, client);
+    expect([isStale(client, ["getStack", "s-1"]), isStale(client, ["getStack", "s-1", "ownership"])]).toEqual([reread, false]);
+  });
+
+  it("rereads on doc.updated only a stack that has the doc as a runbook", async () => {
     const client = catalog();
-    await followFrame(stackFollower, topic, other, client);
+    await followFrame(stackFollower, "doc.updated", { doc: { id: "doc-2" } }, client);
     expect(isStale(client, ["getStack", "s-1"])).toBe(false);
-    await followFrame(stackFollower, topic, linked, client);
+    await followFrame(stackFollower, "doc.updated", { doc: { id: "doc-1" } }, client);
     expect([isStale(client, ["getStack", "s-1"]), isStale(client, ["getStack", "s-2"])]).toEqual([true, false]);
   });
 
@@ -158,7 +170,7 @@ describe("the stack follower", () => {
       [["getStackDeploys", "s-1"], { items: [], total: 0, last_healthy: null }],
     ]);
     const marks = () => [["getStacks", "all"], ["getStack", "s-1"], ["getStack", "s-2"], ["getStackDeploys", "s-1"]].map((key) => isStale(client, key));
-    await followFrame(stackFollower, "access.grant.changed", { resource_type: "doc", resource_id: "s-1" }, client);
+    await followFrame(stackFollower, "access.grant.changed", { resource_type: "play", resource_id: "s-1" }, client);
     expect(marks()).toEqual([false, false, false, false]);
     await followFrame(stackFollower, "access.grant.changed", { resource_type: "stack", resource_id: "s-1" }, client);
     expect(marks()).toEqual([true, true, false, true]);
