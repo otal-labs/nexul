@@ -14,6 +14,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -663,6 +664,17 @@ func TestClone_NameCollision(t *testing.T) {
 			assert.Equal(t, tt.want, got.Name)
 		})
 	}
+
+	t.Run("a name as long as one may be is shortened, so its copies still differ", func(t *testing.T) {
+		s, repo := newCloneFixture(t, "u-1", cloneMember{workspaceID: "ws-src", owner: true}, cloneMember{workspaceID: "ws-dst", owner: true})
+		repo.byID["role-editors"].Name = strings.Repeat("e", limits.NameChars+20)
+		for _, suffix := range []string{"e…", "… (copy)", "… (copy 2)"} {
+			got, err := s.Clone(t.Context(), "ws-src", "role-editors", "ws-dst", "u-1")
+			require.NoError(t, err)
+			assert.Len(t, []rune(got.Name), limits.NameChars)
+			assert.True(t, strings.HasSuffix(got.Name, suffix), "ends in %s", suffix)
+		}
+	})
 }
 
 func TestReadsForMembers(t *testing.T) {

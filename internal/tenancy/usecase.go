@@ -11,6 +11,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/turns"
@@ -75,6 +76,9 @@ func (s *Service) Create(ctx context.Context, userID, name string) (*Workspace, 
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, fmt.Errorf("%w: workspace name is required", apperrs.ErrInvalid)
+	}
+	if err := limits.Name("a workspace's name", name, ""); err != nil {
+		return nil, err
 	}
 	ok, err := s.perm.HoldsAnywhere(ctx, userID, permissions.WorkspacesCreate)
 	if err != nil {
@@ -162,6 +166,9 @@ func (s *Service) Rename(ctx context.Context, userID, id string, name, slug *str
 	updated := *current
 	if name != nil {
 		updated.Name = strings.TrimSpace(*name)
+		if err := limits.Name("a workspace's name", updated.Name, current.Name); err != nil {
+			return nil, err
+		}
 	}
 	if slug != nil {
 		if err := s.checkSlugFor(ctx, id, *slug); err != nil {
@@ -207,6 +214,9 @@ func (s *Service) SetMentionChipTemplate(ctx context.Context, actorID, id, templ
 	defer s.renaming.Take(id)()
 	current, err := s.Get(ctx, id)
 	if err != nil {
+		return nil, err
+	}
+	if err := limits.Text("a mention template", template, current.MentionChipTemplate); err != nil {
 		return nil, err
 	}
 	updated := *current

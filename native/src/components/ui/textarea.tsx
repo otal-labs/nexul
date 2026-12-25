@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { textMax } from '@nexul/client-core/textLimits';
 import { Platform, TextInput } from 'react-native';
 
 function Textarea({
@@ -18,6 +19,7 @@ function Textarea({
         className
       )}
       placeholderTextColorClassName="accent-muted-foreground"
+      maxLength={textMax}
       multiline={multiline}
       numberOfLines={numberOfLines}
       textAlignVertical="top"

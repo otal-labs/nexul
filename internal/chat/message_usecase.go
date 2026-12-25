@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/paging"
@@ -166,7 +167,8 @@ func (s *Service) PostAskReply(ctx context.Context, conversationID, viaUserID, a
 }
 
 func (s *Service) postAgentMessage(ctx context.Context, conversationID, viaUserID, askID, body string, handoffs []harness.Handoff) (*Message, error) {
-	m, err := s.newMessage(conversationID, viaUserID, body, AuthorAgent)
+	// A finished turn has nobody left to shorten its reply.
+	m, err := s.newMessage(conversationID, viaUserID, limits.CutText(body), AuthorAgent)
 	if err != nil {
 		return nil, err
 	}
@@ -195,7 +197,7 @@ func (s *Service) postAgentMessage(ctx context.Context, conversationID, viaUserI
 // it; key names it in that harness, so relaying it again changes nothing. Its mentions are not parsed: it already went
 // to the harness, and an @Agent in it must not start a second turn.
 func (s *Service) PostHarnessMessage(ctx context.Context, conversationID, userID, body, via, key string, at time.Time) error {
-	m, err := s.newMessage(conversationID, userID, body, AuthorUser)
+	m, err := s.newMessage(conversationID, userID, limits.CutText(body), AuthorUser)
 	if err != nil {
 		return err
 	}
@@ -417,14 +419,14 @@ type ExternalPost struct {
 
 // PostExternalMessage posts p as the server, unchecked; its @handles name people elsewhere, so it mentions nobody.
 func (s *Service) PostExternalMessage(ctx context.Context, p ExternalPost) (*Message, error) {
-	m, err := s.newMessage(p.ConversationID, p.AuthorID, p.Body, AuthorExternal)
+	m, err := s.newMessage(p.ConversationID, p.AuthorID, limits.CutText(p.Body), AuthorExternal)
 	if err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(p.ID) == "" || strings.TrimSpace(p.Name) == "" {
 		return nil, fmt.Errorf("%w: an external message needs its id and the name it shows", apperrs.ErrInvalid)
 	}
-	m.ID, m.Mentions, m.AuthorName, m.AuthorAvatarURL, m.Via = p.ID, []Mention{}, strings.TrimSpace(p.Name), strings.TrimSpace(p.AvatarURL), p.Via
+	m.ID, m.Mentions, m.AuthorName, m.AuthorAvatarURL, m.Via = p.ID, []Mention{}, limits.CutName(strings.TrimSpace(p.Name)), strings.TrimSpace(p.AvatarURL), p.Via
 	// A time past year 9999 marshals to no JSON, which would fail every read of the conversation.
 	if y := p.At.Year(); !p.At.IsZero() && y >= 1 && y <= 9999 {
 		m.CreatedAt, m.UpdatedAt = p.At.UTC(), p.At.UTC()
@@ -511,6 +513,9 @@ func (s *Service) newMessage(conversationID, authorID, body string, kind AuthorK
 	if body == "" {
 		return nil, fmt.Errorf("%w: message body is required", apperrs.ErrInvalid)
 	}
+	if err := limits.Text("a message", body, ""); err != nil {
+		return nil, err
+	}
 	now := s.now().UTC()
 	return &Message{
 		ID:             ids.New(),
@@ -595,6 +600,9 @@ func (s *Service) EditMessage(ctx context.Context, messageID, authorID, body str
 	}
 	if current.AuthorID != authorID {
 		return nil, fmt.Errorf("%w: only the author may edit this message", apperrs.ErrForbidden)
+	}
+	if err := limits.Text("a message", body, current.Body); err != nil {
+		return nil, err
 	}
 	membersOnly, err := s.MembersOnly(ctx, current.ConversationID)
 	if err != nil {

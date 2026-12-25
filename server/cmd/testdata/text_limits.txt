@@ -1,0 +1,237 @@
+# The length limit of every text column (text_limits_test.go, ADR 0604), one line per table, ids and times left out.
+# "name": typed by a person, at most 500 characters. "text": typed by a person, at most 2 MB. The test sends each of
+# these one past its limit and is refused. "copy": the server's copy of one of them, or a name or text from outside, cut
+# to fit. "other": picked from a list, made by the server, checked by a shape, or held to a smaller limit where it is
+# checked; a new column belongs here only when one of those is true of it.
+allowlist name: login
+attachments other: content_type name uploaded_by
+audit_chain_checkpoint other: hash
+audit_log other: action actor_type chain_hash via
+audit_settings other: stream_secret stream_url updated_by
+audit_stream_deliveries other: last_error status
+auto_play_sweeps copy: play_label; other: counts
+auto_plays other: computer_rule conditions created_by memory_ids moment moment_stage priority resource run_as run_on schedule
+auto_run_caps other: updated_by
+automation_host_credentials other: credential_hash host_name
+automation_host_enrollment_codes other: code_hash enrolled_by machine name
+automation_hosts other: arch machine managers name os version
+automation_runs other: error event_topic logs outcome
+automation_secrets other: name value
+automation_steps other: error name result status
+automation_versions text: message source; other: status
+automations name: name; copy: description; other: created_by kind token_hash token_prefix
+backup_settings other: bucket endpoint prefix region secret_access_key updated_by
+backups other: app_version error name origin schema_version sha256 started_by status
+booking_pages other: email hours link slug timezone
+bookings other: company email name note timezone
+botwebhooks other: avatar created_by deleted_by kind mail_senders mail_token name token
+calendar_feeds other: secret_hash
+call_opt_outs other: room_sid
+call_transcript_lines other: body
+call_transcripts other: end_reason room_sid sent_to started_by summary summary_by summary_error summary_state
+categories name: name; other: color ends_on starts_on
+ci_report_tokens other: created_by token_hash
+ci_reports other: branch commit_sha failed_tests repository run_url suite
+ci_test_runs other: branch last_commit name repository results suite
+code_review_checks other: conclusion head_sha name status url
+code_reviews other: repo reviewer status
+collab_updates other: kind payload
+connect_codes other: code_hash
+connector_app_config other: app_slug base_url client_secret private_key
+connector_credentials other: access_token connected_by manual_fields refresh_token
+conversations name: name; other: agent_seen created_by kind
+dead_letters other: error topic
+degraded_episodes copy: output; other: container ended_by service
+deploy_log_lines other: line phase
+deploys other: address built_with commit_sha image kind ref repository rule_name service status strategy target triggered_by
+dns_access_service_token other: client_secret
+dns_exposures other: hostname record_before service zone
+dns_gateways other: docker_network kind machine networks server_address service_name zone
+dns_service_hostnames other: content hostname left_records record_before service type zone
+dns_trial_settings other: updated_by
+dns_trials other: label prev_route removed settled_by state
+dns_tunnels other: hostname left_records name record_before service status token zone
+doc_change_requests other: decided_by edits proposed_by proposed_via state
+doc_clarification_questions other: answered_by free_text options question selected why
+doc_clarification_rounds other: anything_else anything_else_by anything_else_reply closed_by started_by
+doc_folders name: name
+doc_publications other: published_by site
+doc_share_links other: created_by last_used_on
+doc_versions name: name; copy: body title; other: editor_ids via
+doc_watchers other: source
+docs name: title; text: body; copy: body_md snippet; other: created_by deleted_by
+docs_git_mirrors other: last_error path pushed_sha repository tried_hash updated_by
+email_channel_inbound other: sender
+email_inbound other: sender
+email_preferences other: address level unsubscribe_token
+email_project_addresses other: created_by token
+email_reply_tokens other: address token_hash
+email_settings other: inbound_address inbound_secret last_error updated_by
+email_unsubscribed other: address
+error_dsns other: public_key
+error_groups other: culprit fingerprint first_commit latest level regressed_commit status title
+error_rate_episodes other: acknowledged_by
+event_schemas other: schema topic
+feedback_boards other: site title updated_by
+feedback_comments other: body client
+feedback_requests other: body client title
+feedback_ship_mails other: client
+feedback_sign_ins other: asker mailbox
+feedback_visitors other: address client
+feedback_votes other: client
+git_host_deliveries other: host
+git_hosts other: account address ca_cert clone_token connected_by key kind token version
+github_installation_workspaces other: account_login
+github_issue_links other: last_inbound_hash last_outbound_hash last_ticket_hash owner repo
+github_issue_merges other: step
+github_issue_pushes other: owner repo
+github_issue_sync other: label mode owner repo
+github_manifest_requests other: initiator_hash state_hash
+github_user_links other: access_token refresh_token
+goal_runs other: approved_by
+image_scan_settings other: updated_by
+import_items other: error kind state
+import_source_ids other: kind source
+imports other: created_by credential_encrypted report_json source source_from state
+instance_branding other: accent css dark_theme light_theme logo_type logo_version product_name updated_by
+instance_settings other: discord_oauth_client_secret github_oauth_client_secret google_oauth_client_secret instance_url
+instance_templates text: body; other: key kind updated_by
+instance_upgrades other: error from_version requested_by status to_version
+intake_forms other: site title updated_by
+integration_deliveries other: last_error signature status topic url
+integration_installs name: name; other: created_by scopes trust_tier webhook_secret webhook_url
+integration_subscriptions other: topic
+integration_tokens other: prefix token_hash
+interview_answers other: answered_by free_text options question selected why
+interview_drafts other: drafted_by free_text question selected source_ids where_line
+interview_sources other: added_by body kind label ref stance
+interview_templates other: body updated_by
+invitation_oauth_handoffs other: acceptance_hash avatar_url login name oauth_state_hash provider
+invitations other: invited_by redeemed_by token_hash
+label_colors name: label; other: color
+left_stack_copies other: machine slug
+license_key other: key set_by
+license_settings other: updated_by
+machines other: name reported_hostname stack_root
+mcp_servers other: added_by header last_error name secret sign_in_secret signed_in_by tools url
+meeting_invitees other: reply
+meetings other: call_note_links call_notes call_notes_by link notes repeats timezone title
+memories name: title; text: body; copy: published_body published_title; other: created_by kind published_by published_when_to_use updated_by when_to_use
+memory_proposals other: body decided_by evidence proposed_by proposed_via state ticket_key title when_to_use
+memory_review_projects other: turned_on_by
+memory_versions copy: body title; other: author_via editor_ids when_to_use
+message_reactions other: emoji
+messages text: body; copy: author_name; other: anchor ask_status author_avatar_url author_kind diff_line embeds handoffs mentions reply_to resolved_by via
+new_services other: answers steps
+notification_deliveries other: error event event_key link status subject_type title
+notification_destinations other: events kind name secret url
+notifications copy: subject_title; other: kind subject_type
+oauth_clients other: name redirect_uris
+old_run_masking other: stage
+on_call_handovers other: offered_by offered_to
+on_call_rotations other: set_by
+outbox other: held_to topic
+pairing_computers name: name; other: bearer_token enrolled_hostname facts harness_version kind labels server_url setup_folder setup_mcp_token setup_model_options setup_models setup_skipped_providers tunnel_hostname
+pairing_project_checkouts other: repository
+pairing_project_links other: model model_options placement provider start_in
+pairing_provider_setups other: provider skills_json skills_version
+pairing_setup_turns other: kind model provider provider_name state status transcript
+pairing_user_defaults other: model model_options placement provider start_in
+pending_stack_teardowns other: machine slug strategy
+permission_overwrites other: allow deny resource_type target
+personal_access_tokens name: name; other: ask_tools prefix previous_refresh_hash project_ids refresh_hash token_hash toolset
+pipeline_runs other: log name note reason state steps
+pipelines other: name steps updated_by
+play_attempts copy: play_label; other: branch closed_prs held_to press via
+play_breakers copy: play_label; other: reason reset_by target_type
+play_case_runs other: computer error model output started_from state
+play_cases copy: body custom_instructions title; other: base_commit check_command created_by inputs ticket_key told_by
+play_changes copy: from_value to_value; other: actor field
+play_instruction_versions copy: body; other: editor_ids via
+play_mcp_servers other: server_name
+play_queue copy: play_label; other: head_sha held_to lock_key moment reason repository run_on service status target_type via waiting_on wake
+play_trace_settings other: updated_by
+play_trail_mcp_calls other: outcome server_name tool
+play_trails text: custom_instructions; copy: play_label; other: activity failure_reason held_to inputs last_error mcp_server_ids model model_options passed_over provider question selected_memory_ids state target_type toolset via
+plays name: label; text: description instructions; other: builtin_key created_by excluded_project_ids inputs needs repository show_when_stage toolset type
+preview_sessions other: host token_hash
+private_network_settings other: updated_by
+project_exports other: created_by error state
+project_repos name: name owner; copy: full_name; other: git_host hook_version role
+projects name: name setup_env_keys; other: icon prefix setup_steps tests_location
+releases other: created_by name released_on state
+roles name: name; other: description permissions welcome_steps
+run_rules other: created_by kind pattern
+runner_credentials other: credential_hash runner_name
+runner_enrollment_codes other: code_hash enrolled_by machine name
+runner_shell_jobs other: adapter command container cwd error output shell stack_name status
+runners other: enrolled_by managers name version
+saml_settings other: display_name email_attribute idp_certificates idp_sso_url metadata_url metadata_xml name_attribute refresh_error sp_certificate sp_key sp_previous_certificate updated_by
+scheduled_messages text: body; other: repeats timezone
+schema_migrations other: version
+scorecard_campaign_tickets other: rule
+scorecard_campaigns other: rule updated_by
+search_index_queue other: kind refused
+search_index_settings other: api_key generation model problem updated_by url
+search_vectors other: kind
+secret_findings other: commit_sha dismiss_reason dismissed_by excerpt kind owner path repo
+secret_scans other: changed_by owner repo scanned_commit skip_reason
+service_outages other: acknowledged_by container service
+service_stats other: service
+services other: container_name declared image name networks ports status
+sessions other: client ip label platform push_token token_hash
+setup_codes other: code_hash
+speech_service other: api_key model updated_by url
+sso_expected_links other: created_by email
+sso_settings other: client_secret display_name issuer_url updated_by
+stack_checks other: history hostname kind name path status token_hash
+stack_crash_tickets other: subject
+stack_credentials other: granted_by rights
+stack_database_dumps other: bucket_error engine error file machine object origin says sha256 slug started_by status
+stack_database_restores other: error says started_by status step
+stack_databases other: engine leftovers service
+stack_findings other: accepted_by accepted_reason fixed image installed kind package severity url vulnerability
+stack_job_runs other: error job_name output service status
+stack_jobs other: command cron name service timezone
+stack_ownership other: rules
+stack_request_minutes other: source
+stack_scans other: error images list_note
+stack_scorecards other: failing
+stack_sleep other: wake_error
+stack_syncs other: commit_sha enabled_by last_error owner path repo
+stack_tokens other: token_hash
+stacks name: name; other: branch branch_deploy_rules build_branch build_compose_path build_dockerfile build_machine build_railpack build_repo_name build_repo_owner command compose_file compose_path containers_machine derived_from docker_network env machine mounts ports secrets_changed slug strategy template
+status_page_notes other: summary updated_by
+status_page_stacks other: name
+status_pages other: site title updated_by
+statuses name: name; other: icon kind
+ticket_branch_links name: branch_name; other: branch_owner branch_repo
+ticket_changes copy: from_value to_value; other: actor field
+ticket_description_versions copy: body; other: editor_ids via
+ticket_due_reminders other: due_on
+ticket_evidence other: attachments author classification classified_by deploy_commit heads kind note summary
+ticket_field_values other: value
+ticket_fields other: kind name options
+ticket_labels name: label
+ticket_links other: kind
+ticket_merges other: merged_by moved proposed_by state
+ticket_pr_links copy: pr_title; other: pr_owner pr_repo pr_sha pr_state
+ticket_pr_reviews other: comment_url head_sha pr_owner pr_repo
+ticket_types name: name; text: body_template; other: color done_checklist
+ticket_views other: filter name
+tickets name: title; text: body; other: claimed_by developer due_on reporter_automation_name reporter_kind reporter_login reporter_source status tester
+tool_approvals other: arguments arguments_hash decided_by reason status tool
+topology other: environment
+trail_memory_reads copy: title
+user_identities other: avatar_url login name provider username
+user_passkeys other: credential name
+user_pictures other: picture
+users name: display_name; other: account_status avatar_url login name timezone
+visual_baselines other: approved_by path
+visual_pages other: path
+visual_pictures other: pixels
+visual_shots other: author compared_to deploy_commit path
+waiting_pushes other: ref rule_name
+welcome_step_states other: step
+workspace_invites copy: login; other: invited_by
+workspaces name: name; text: mention_chip_template; other: access_setup_by slug

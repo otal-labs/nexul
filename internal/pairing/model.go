@@ -9,6 +9,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	shipped "github.com/otal-labs/nexul/internal/platform/skills"
 )
@@ -720,11 +721,11 @@ func validateSkills(skills []string) ([]string, error) {
 	return out, nil
 }
 
-// validateName rejects a blank computer name.
-func validateName(name string) (string, error) {
+// validateName rejects a blank computer name, and one past the length limit that is longer than was.
+func validateName(name, was string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", fmt.Errorf("%w: computer name is required", apperrs.ErrInvalid)
 	}
-	return name, nil
+	return name, limits.Name("a computer's name", name, was)
 }

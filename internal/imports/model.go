@@ -96,6 +96,8 @@ type Report struct {
 	FilesLinked int `json:"files_linked"`
 	// Unsupported are source blocks with no counterpart here, brought in as text or links instead.
 	Unsupported int `json:"unsupported"`
+	// Shortened are records with a name or a text past Nexul's length limits, brought in cut and marked.
+	Shortened int `json:"shortened,omitempty"`
 	// Failures names up to MaxListedFailures records that did not come in; Import.Failed counts them all.
 	Failures []Failure `json:"failures"`
 	// Error is why a failed import stopped.

@@ -13,6 +13,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
@@ -135,7 +136,7 @@ func (s *Service) upsertBranchDeployment(ctx context.Context, base *Stack, rule 
 		}
 		return nil, fmt.Errorf("get stack %s: %w", base.Name, err)
 	}
-	name := base.Name + "-" + rule.CloneSuffix(branch)
+	name := limits.NameWith(base.Name, "-"+rule.CloneSuffix(branch))
 	existing, err := s.stacks.GetBySlugAndMachine(ctx, Slug(name, dnsLabelMaxLen), base.Machine)
 	if err != nil {
 		if !errors.Is(err, apperrs.ErrNotFound) {

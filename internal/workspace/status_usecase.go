@@ -9,6 +9,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -21,6 +22,9 @@ func (s *Service) CreateStatus(ctx context.Context, projectID, name string, kind
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, fmt.Errorf("%w: status name is required", apperrs.ErrInvalid)
+	}
+	if err := limits.Name("a status's name", name, ""); err != nil {
+		return nil, err
 	}
 	kind = StatusKind(strings.TrimSpace(string(kind)))
 	if kind == "" {
@@ -90,6 +94,9 @@ func (s *Service) renameStatus(ctx context.Context, id, name string, kind Status
 		return nil, fmt.Errorf("rename status %s: %w", id, err)
 	}
 	if err := s.requireOn(ctx, current.ProjectID, permissions.ProjectsWrite); err != nil {
+		return nil, err
+	}
+	if err := limits.Name("a status's name", name, current.Name); err != nil {
 		return nil, err
 	}
 	updated := *current

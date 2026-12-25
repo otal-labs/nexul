@@ -23,6 +23,7 @@ import (
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	apperrors "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/fence"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
 	"github.com/otal-labs/nexul/internal/platform/repohost"
 )
@@ -222,12 +223,9 @@ type apiPRSide struct {
 // fork is a head in another repository than its base, or in one that is gone.
 func (p apiPR) fork() bool { return p.Head.RepoID != p.Base.RepoID }
 
-// maxTitle bounds a pull request's title, which anyone who can open one writes.
-const maxTitle = 1000
-
 func toPR(p apiPR) *gitprovider.PR {
 	pr := &gitprovider.PR{
-		Number: p.Number, Title: fence.Line(p.Title, maxTitle), Body: p.Body, State: gitprovider.PRState(p.State), Merged: p.Merged,
+		Number: p.Number, Title: fence.Line(p.Title, limits.NameChars), Body: p.Body, State: gitprovider.PRState(p.State), Merged: p.Merged,
 		HeadSHA: p.Head.SHA, BaseBranch: p.Base.Ref, Author: p.User.Login, Fork: p.fork(),
 	}
 	// A fork's branch lives in another repository, so it is no branch of this one.

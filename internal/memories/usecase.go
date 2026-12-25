@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -109,9 +110,15 @@ func (s *Service) Create(ctx context.Context, projectID, title, whenToUse, body 
 	if err != nil {
 		return nil, err
 	}
+	if err := limits.Name("a memory's title", title, ""); err != nil {
+		return nil, err
+	}
 	normalized, err := richtext.Normalize(body)
 	if err != nil {
 		return nil, fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
+	}
+	if err := richtext.Fits("a memory", normalized, ""); err != nil {
+		return nil, err
 	}
 	now := s.now().UTC()
 	m := &Memory{
@@ -379,6 +386,15 @@ func (s *Service) update(ctx context.Context, id string, c Content, opts saveOpt
 		return nil, err
 	}
 	now := current.working()
+	// A restored version was stored once already.
+	if opts.restoredFrom == 0 && !opts.discard {
+		if err := limits.Name("a memory's title", now.Title, read.Title); err != nil {
+			return nil, err
+		}
+		if err := richtext.Fits("a memory", now.Body, read.Body); err != nil {
+			return nil, err
+		}
+	}
 	current.Keep = KeptFields{
 		Title: now.Title == read.Title, WhenToUse: now.WhenToUse == read.WhenToUse, Body: now.Body == read.Body,
 		AlwaysIncluded: now.AlwaysIncluded == read.AlwaysIncluded, Footer: now.Footer == read.Footer,

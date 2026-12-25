@@ -1,3 +1,5 @@
+import { nameMax } from "@nexul/client-core/textLimits";
+
 import { SettingsHint } from "@/components/settings/SettingsHint";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -29,7 +31,7 @@ export const RoleNameFields = ({ creating, name, copiedFrom, copyable: given, on
       <div className={cn("grid gap-3", creating && "@lg:grid-cols-[minmax(0,1fr)_12rem]")}>
         <label className="grid gap-1.5">
           <span className="text-sm font-medium">Name</span>
-          <Input value={name} placeholder="Support, Contractor…" onChange={(event) => onName(event.target.value)} />
+          <Input value={name} maxLength={nameMax} placeholder="Support, Contractor…" onChange={(event) => onName(event.target.value)} />
         </label>
         {creating && (
           <div className="grid gap-1.5">

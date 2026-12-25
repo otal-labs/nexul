@@ -1,6 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 
+import { nameMax } from "@nexul/client-core/textLimits";
+
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
 import { NoDataDisplay } from "@/components/NoDataDisplay";
 import { RichTextEditor } from "@/components/doc/RichTextEditor";
@@ -153,6 +155,7 @@ export const CreateTicketForm = ({
               {...register("title")}
               autoFocus
               aria-label="Title"
+              maxLength={nameMax}
               aria-invalid={titleError != null}
               placeholder="Ticket title"
               className={dialogTitleInputClass}

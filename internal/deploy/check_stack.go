@@ -1,10 +1,12 @@
 package deploy
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
 
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -70,13 +72,13 @@ func (s *Service) CheckStack(ctx context.Context, stack Stack) error {
 		if err != nil {
 			return err
 		}
-		if err := s.checkProject(ctx, &stack); err != nil {
+		if err := cmp.Or(limits.Name("a stack's name", stack.Name, existing.Name), s.checkProject(ctx, &stack)); err != nil {
 			return err
 		}
 		stack.Slug = existing.Slug
 		return s.checkSlugUnique(ctx, &stack, stack.ID)
 	}
-	if err := s.checkProject(ctx, &stack); err != nil {
+	if err := cmp.Or(limits.Name("a stack's name", stack.Name, ""), s.checkProject(ctx, &stack)); err != nil {
 		return err
 	}
 	if err := s.requireCreate(ctx, stack); err != nil {

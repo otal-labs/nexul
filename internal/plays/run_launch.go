@@ -17,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -34,6 +35,9 @@ func (r *Runner) startRun(ctx context.Context, in RunInput, mode launchMode) (*T
 		return nil, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
 	}
 	if err := checkDeployTarget(in); err != nil {
+		return nil, err
+	}
+	if err := limits.Text("a run's instructions", in.CustomInstructions, ""); err != nil {
 		return nil, err
 	}
 	// An automation's run is automatic, so it goes through the queue, where the caps count it (ADR 0242).

@@ -1,6 +1,7 @@
 package automations
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -84,6 +86,9 @@ func (s *VersionsService) Push(ctx context.Context, actorID, automationID, code,
 	}
 	if strings.TrimSpace(code) == "" {
 		return nil, fmt.Errorf("%w: version code is required", apperrs.ErrInvalid)
+	}
+	if err := cmp.Or(limits.Text("a version's code", code, ""), limits.Text("a version's source", source, ""), limits.Text("a version's message", message, "")); err != nil {
+		return nil, err
 	}
 	v := &Version{
 		ID:           ids.New(),

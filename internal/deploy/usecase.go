@@ -19,6 +19,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -877,6 +878,9 @@ func (s *Service) CreateStack(ctx context.Context, stack Stack, declared map[str
 	if err := stack.Validate(); err != nil {
 		return nil, err
 	}
+	if err := limits.Name("a stack's name", stack.Name, ""); err != nil {
+		return nil, err
+	}
 	if err := s.checkProject(ctx, &stack); err != nil {
 		return nil, err
 	}
@@ -1214,6 +1218,9 @@ func (s *Service) updateStack(ctx context.Context, stack Stack) (*Stack, error) 
 	existing, err := s.loadForUpdate(ctx, &stack)
 	if err != nil {
 		return nil, fmt.Errorf("update stack %s: %w", stack.ID, err)
+	}
+	if err := limits.Name("a stack's name", stack.Name, existing.Name); err != nil {
+		return nil, err
 	}
 	stack.BuildSource = stack.BuildSource.keepingRailpack(existing.BuildSource, stack.Strategy)
 	if err := s.linkNewRepo(ctx, existing, &stack); err != nil {

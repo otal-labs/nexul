@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/meaning"
 	"github.com/otal-labs/nexul/internal/platform/paging"
@@ -128,9 +129,15 @@ func (s *Service) CreateWithID(ctx context.Context, id, projectID, folderID, tit
 	if !ok || actor.ID == "" {
 		return nil, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
 	}
+	if err := limits.Name("a doc's title", title, ""); err != nil {
+		return nil, err
+	}
 	body, err := richtext.Normalize(body)
 	if err != nil {
 		return nil, fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
+	}
+	if err := richtext.Fits("a doc", body, ""); err != nil {
+		return nil, err
 	}
 	folderID, err = s.folderIn(ctx, projectID, folderID)
 	if err != nil {
@@ -192,7 +199,7 @@ func (s *Service) Clone(ctx context.Context, id, destinationProjectID string) (*
 	destinationProjectID = strings.TrimSpace(destinationProjectID)
 	if destinationProjectID == "" || destinationProjectID == source.ProjectID {
 		destinationProjectID, folderID = source.ProjectID, source.FolderID
-		title += " (copy)"
+		title = limits.NameWith(title, " (copy)")
 	}
 	folderID, err = s.folderIn(ctx, destinationProjectID, folderID)
 	if err != nil {
@@ -636,6 +643,12 @@ func (s *Service) update(ctx context.Context, id string, title, body *string, op
 			current.Body = richtext.KeepTableSizes(read.Body, newBody)
 		}
 	}
+	// A restored version was stored once already.
+	if opts.restoredFrom == 0 {
+		if err := saveFits(&read, current.Title, current.Body); err != nil {
+			return nil, err
+		}
+	}
 	mentioned := richtext.AddedPersonMentions(read.Body, current.Body)
 	current.KeepTitle, current.KeepBody = current.Title == read.Title, current.Body == read.Body
 	current.Settler = settler(ctx, !current.KeepTitle || !current.KeepBody)
@@ -648,6 +661,14 @@ func (s *Service) update(ctx context.Context, id string, title, body *string, op
 		return nil, fmt.Errorf("update doc %s: %w", id, err)
 	}
 	return current, nil
+}
+
+// saveFits holds a save's title and body to the length limits (ADR 0604).
+func saveFits(read *Doc, title, body string) error {
+	if err := limits.Name("a doc's title", title, read.Title); err != nil {
+		return err
+	}
+	return richtext.Fits("a doc", body, read.Body)
 }
 
 func normalizeGiven(body *string) (string, error) {
@@ -1035,6 +1056,9 @@ func (s *Service) CommitCollab(ctx context.Context, id, title, body string) erro
 		return err
 	}
 	title = strings.TrimSpace(title)
+	if err := saveFits(current, title, body); err != nil {
+		return err
+	}
 	current.Settler = settler(ctx, body != current.Body || title != "" && title != current.Title)
 	// An empty title means "unchanged": commits carry the title only from the
 	// client that actually renamed, so a peer's body commit never resets it.
@@ -1071,6 +1095,9 @@ func (s *Service) CreateNamedVersion(ctx context.Context, docID, name string) (*
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, fmt.Errorf("%w: version name is required", apperrs.ErrInvalid)
+	}
+	if err := limits.Name("a version's name", name, ""); err != nil {
+		return nil, err
 	}
 	actor, ok := identity.ActorFromCtx(ctx)
 	if !ok || actor.ID == "" {

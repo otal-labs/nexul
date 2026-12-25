@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/repohost"
 	"github.com/otal-labs/nexul/internal/platform/turns"
@@ -119,6 +120,9 @@ func (s *Service) create(ctx context.Context, workspaceID, name, prefix string, 
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, fmt.Errorf("%w: project name is required", apperrs.ErrInvalid)
+	}
+	if err := limits.Name("a project's name", name, ""); err != nil {
+		return nil, err
 	}
 	prefix = strings.ToUpper(strings.TrimSpace(prefix))
 	if !projectPrefixPattern.MatchString(prefix) {
@@ -284,6 +288,9 @@ func (s *Service) Rename(ctx context.Context, id string, name *string, icon *Pro
 		p.UpdatedAt = s.now().UTC()
 		if name != nil {
 			p.Name = strings.TrimSpace(*name)
+			if err := limits.Name("a project's name", p.Name, before.Name); err != nil {
+				return nil, err
+			}
 		}
 		if icon != nil {
 			p.Icon = *icon
@@ -517,8 +524,8 @@ func (s *Service) AddRepo(ctx context.Context, projectID, owner, name, connector
 	}
 	owner = strings.TrimSpace(owner)
 	name = strings.TrimSpace(name)
-	if owner == "" || name == "" {
-		return fmt.Errorf("%w: repo owner and name are required", apperrs.ErrInvalid)
+	if err := checkRepoName(owner, name); err != nil {
+		return err
 	}
 	// The owner says which host the repository is on, so a connector named beside it can only agree.
 	hosted := repohost.ConnectorOf(owner)
@@ -568,6 +575,13 @@ func (s *Service) explainRepoClash(ctx context.Context, projectID, owner, name s
 		return fmt.Errorf("%w: %s/%s is already this project's tests repository, so it can't also be deployed", apperrs.ErrConflict, owner, name)
 	}
 	return fmt.Errorf("%w: %s/%s is already the repository this project deploys; pick a different one for tests", apperrs.ErrConflict, owner, name)
+}
+
+func checkRepoName(owner, name string) error {
+	if owner == "" || name == "" {
+		return fmt.Errorf("%w: repo owner and name are required", apperrs.ErrInvalid)
+	}
+	return cmp.Or(limits.Name("a repository's owner", owner, ""), limits.Name("a repository's name", name, ""))
 }
 
 // SetTestsLocation records where a project's tests live (projects:write); "" withdraws the answer.

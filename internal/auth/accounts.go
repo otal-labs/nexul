@@ -10,6 +10,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/still"
 )
@@ -23,6 +24,9 @@ func (s *Service) UpdateProfileOverride(ctx context.Context, userID, displayName
 	current, err := s.cfg.Users.GetUserByID(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("get user %s: %w", userID, err)
+	}
+	if err := limits.Name("a display name", displayName, deref(current.DisplayName)); err != nil {
+		return nil, err
 	}
 	link := deref(current.AvatarOverrideURL)
 	// A client sends back the link it was given for a picture it kept.
@@ -228,6 +232,9 @@ func (s *Service) AddMember(ctx context.Context, userID, login string) error {
 	login = strings.ToLower(strings.TrimSpace(login))
 	if login == "" {
 		return fmt.Errorf("%w: username is required", apperrs.ErrInvalid)
+	}
+	if err := limits.Name("a username", login, ""); err != nil {
+		return err
 	}
 	return s.cfg.Allowlist.Add(ctx, login)
 }

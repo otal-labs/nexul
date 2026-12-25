@@ -4,12 +4,15 @@ import Collaboration from "@tiptap/extension-collaboration";
 import { useQueryClient } from "@tanstack/react-query";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { yCursorPlugin, ySyncPluginKey } from "@tiptap/y-tiptap";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Awareness } from "y-protocols/awareness";
 import type * as Y from "yjs";
 
 import type { MentionChipData } from "@nexul/client-core/mention";
+import { textRoom, type TextRoom } from "@nexul/client-core/textLimits";
 
+import { BodyLimit, loadsBody, readBody } from "@/components/doc/bodyLimit";
+import { BodyRoomNotice } from "@/components/doc/BodyRoomNotice";
 import { DiscordTimeLayer } from "@/components/doc/discordTime/DiscordTimeLayer";
 import { FormatBubbleMenu } from "@/components/doc/FormatBubbleMenu";
 import { TableBubbleMenu } from "@/components/doc/TableBubbleMenu";
@@ -54,7 +57,8 @@ interface RichTextEditorProps {
 }
 
 // JSON and legacy markdown both load through the shared parser, so the editor holds what every other surface renders.
-const setBody = (editor: Editor, value: string, emitUpdate = true) => editor.commands.setContent(parseBodyToJSON(value), { emitUpdate });
+const setBody = (editor: Editor, value: string, emitUpdate = true) =>
+  editor.chain().setMeta(loadsBody, true).setContent(parseBodyToJSON(value), { emitUpdate }).run();
 
 // Only a lone empty paragraph takes the hint; an empty list, quote, or code block sits where the hint would draw.
 const isBlankDoc = (doc: Editor["state"]["doc"]) =>
@@ -96,16 +100,21 @@ export const RichTextEditor = ({
   // Tracks last applied value; only external changes re-apply, starting null to load initial value.
   const appliedValue = useRef<string | null>(null);
   const seeded = useRef(false);
+  // An edit the limit turned away, until the next one that goes in.
+  const [refused, setRefused] = useState(false);
+
+  const bodyLimit = BodyLimit.configure({ onRefused: () => setRefused(true) });
 
   const editor = useEditor(
     {
       extensions: collab
         ? [
+            bodyLimit,
             ...buildEditorExtensions({ ...extensionOptions, collab: true }),
             Collaboration.configure({ fragment: collab.doc.getXmlFragment("prosemirror") }),
             CollaborationCursors.configure({ awareness: collab.provider.awareness }),
           ]
-        : buildEditorExtensions(extensionOptions),
+        : [bodyLimit, ...buildEditorExtensions(extensionOptions)],
       immediatelyRender: false,
       editorProps: {
         attributes: {
@@ -116,9 +125,10 @@ export const RichTextEditor = ({
       },
       onUpdate: ({ editor: e }) => {
         // Controlled re-application is skipped while a collab session owns the content.
-        const json = JSON.stringify(e.getJSON());
+        const { json } = readBody(e.state.doc);
         // The echo of this edit is not an external change; re-applying it would reset the cursor mid-typing.
         appliedValue.current = json;
+        setRefused(false);
         onChange(json);
       },
     },
@@ -199,6 +209,12 @@ export const RichTextEditor = ({
     }),
   }) ?? { isEmpty: true };
 
+  const room =
+    useEditorState({
+      editor,
+      selector: (ctx): TextRoom => (ctx.editor ? textRoom(readBody(ctx.editor.state.doc).bytes) : "fits"),
+    }) ?? "fits";
+
   // Follows the live page, not the load-time snapshot; only a transaction that changed the doc walks it.
   const { headings, key: headingsKey } = useEditorState({
     editor,
@@ -235,6 +251,7 @@ export const RichTextEditor = ({
       <DiscordTimeLayer>
         <EditorContent editor={editor} />
       </DiscordTimeLayer>
+      <BodyRoomNotice room={room} refused={refused} />
       {editor && <FormatBubbleMenu editor={editor} />}
       {editor && <TableBubbleMenu editor={editor} />}
     </div>

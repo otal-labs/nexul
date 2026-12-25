@@ -9,6 +9,8 @@ import {
   type Path,
 } from "react-hook-form";
 
+import { textMax } from "@nexul/client-core/textLimits";
+
 import { cn } from "@/lib/utils";
 
 interface FormTextareaProps<T extends FieldValues>
@@ -43,6 +45,7 @@ export const FormTextarea = <T extends FieldValues>({
             id={fieldId}
             className={cn("w-full rounded-md border px-3 py-2 text-sm", className)}
             aria-invalid={message != null}
+            maxLength={textMax}
             {...props}
             {...field}
           />

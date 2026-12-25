@@ -1,6 +1,8 @@
 import { PlusIcon, TagIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 
+import { nameMax } from "@nexul/client-core/textLimits";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { Input } from "@/components/ui/input";
 import { LabelChip } from "@/components/LabelChip";
@@ -64,6 +66,7 @@ const AddLabelPopover = ({ projectId, existingLabels, onAdd }: AddLabelPopoverPr
         <Input
           autoFocus
           aria-label="Search labels"
+          maxLength={nameMax}
           placeholder="Search or create…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}

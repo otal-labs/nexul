@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/mail"
 	"github.com/otal-labs/nexul/internal/platform/meaning"
@@ -522,6 +523,9 @@ func normalizeLabels(labels []string) []string {
 
 // persist writes the ticket, and its found-in and parent links in the same transaction when it was filed with them.
 func (s *Service) persist(ctx context.Context, t *Ticket, opt CreateOptions) error {
+	if err := t.fits(); err != nil {
+		return err
+	}
 	mentioned := opt.Mentioned
 	if a, _ := identity.ActorFromCtx(ctx); a.IsStack() {
 		mentioned = []string{}
@@ -1065,6 +1069,12 @@ func (s *Service) updateTicket(ctx context.Context, id string, title, body *stri
 		return nil, fmt.Errorf("update ticket %s: %w", id, err)
 	}
 	title, body = unlessSame(title, current.Title), unlessSame(body, current.Body)
+	// A restored version was stored once already.
+	if restoredFrom == 0 {
+		if err := saveFits(current, title, body); err != nil {
+			return nil, err
+		}
+	}
 	var credit *Credit
 	if body != nil {
 		credit = creditOf(ctx)
@@ -1087,6 +1097,34 @@ func unlessSame(value *string, read string) *string {
 	}
 	return value
 }
+
+// saveFits holds a save's title and body, nil for one not sent, to the length limits.
+func saveFits(current *Ticket, title, body *string) error {
+	if title != nil {
+		if err := limits.Name("a ticket's title", *title, current.Title); err != nil {
+			return err
+		}
+	}
+	if body == nil {
+		return nil
+	}
+	return richtext.Fits("a ticket's description", *body, current.Body)
+}
+
+// fits holds a new ticket's title, body and labels to the length limits (ADR 0604).
+func (t *Ticket) fits() error {
+	if err := saveFits(&Ticket{}, &t.Title, &t.Body); err != nil {
+		return err
+	}
+	for _, l := range t.Labels {
+		if err := labelFits(l); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func labelFits(label string) error { return limits.Name("a label", label, "") }
 
 func (s *Service) titleChanged(ctx context.Context, current *Ticket, title *string) []Change {
 	if title == nil {
@@ -1129,6 +1167,9 @@ func (s *Service) CommitCollab(ctx context.Context, id, title, body string) erro
 	if title = strings.TrimSpace(title); title != "" {
 		renamed = &title
 	}
+	if err := saveFits(current, renamed, &body); err != nil {
+		return err
+	}
 	updated := *current
 	if err := s.repo.UpdateTicket(ctx, id, renamed, &body, SaveGuard{}, s.titleChanged(ctx, current, renamed), nil, s.saved(ctx, current, &body, &updated)); err != nil {
 		return fmt.Errorf("commit ticket %s: %w", id, err)
@@ -1162,6 +1203,9 @@ func (s *Service) AddLabel(ctx context.Context, id, label string) (*Ticket, erro
 	current, err := s.load(ctx, id, permissions.TicketsWrite)
 	if err != nil {
 		return nil, fmt.Errorf("add label to ticket %s: %w", id, err)
+	}
+	if err := labelFits(label); err != nil && !slices.Contains(current.Labels, label) {
+		return nil, err
 	}
 	updated := *current
 	updated.Labels = append(slices.Clone(current.Labels), label)
@@ -1277,10 +1321,29 @@ func (s *Service) SetLabelColor(ctx context.Context, projectID, label string, co
 	if err := s.require(ctx, projectID, permissions.TicketsWrite); err != nil {
 		return nil, fmt.Errorf("set color for label %q: %w", label, err)
 	}
+	if err := s.colorableLabel(ctx, projectID, label); err != nil {
+		return nil, err
+	}
 	if err := s.repo.SetLabelColor(ctx, projectID, label, color, labelColorsChanged(projectID, label, color)); err != nil {
 		return nil, fmt.Errorf("set color for label %q: %w", label, err)
 	}
 	return &LabelColor{Label: label, Color: color}, nil
+}
+
+// colorableLabel refuses a new label past the length limit; one the project already has keeps taking colors.
+func (s *Service) colorableLabel(ctx context.Context, projectID, label string) error {
+	tooLong := labelFits(label)
+	if tooLong == nil {
+		return nil
+	}
+	known, err := s.ListAllLabels(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(known, label) {
+		return nil
+	}
+	return tooLong
 }
 
 func labelColorsChanged(projectID, label string, color colors.Color) eventbus.OutboxEvent {
@@ -1500,6 +1563,7 @@ func (s *Service) LinkPR(ctx context.Context, id string, ref PRRef) error {
 	if err := s.requireReadableRepo(ctx, t.ProjectID, ref); err != nil {
 		return fmt.Errorf("link pr to ticket %s: %w", id, err)
 	}
+	ref.Title = limits.CutName(ref.Title)
 	state := s.currentPRState(ctx, ref)
 	if err := s.repo.LinkPR(ctx, t.ID, ref, state); err != nil {
 		return fmt.Errorf("link pr to ticket %s: %w", id, err)
@@ -1528,6 +1592,9 @@ func (s *Service) currentPRState(ctx context.Context, ref PRRef) PRState {
 
 // LinkBranch allows a branch to link to multiple tickets; a duplicate link is a no-op.
 func (s *Service) LinkBranch(ctx context.Context, id, owner, repo, branch string) error {
+	if err := limits.Name("a branch's name", branch, ""); err != nil {
+		return err
+	}
 	return s.changeBranch(ctx, id, "link branch to", BranchLink{Owner: owner, Repo: repo, Branch: branch}, s.loadKept, s.repo.LinkBranch)
 }
 

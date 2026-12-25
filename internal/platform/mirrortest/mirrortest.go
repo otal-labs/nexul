@@ -19,6 +19,13 @@ type Answer struct {
 	Want string `json:"want"`
 }
 
+// EditorSize is a markdown body and how many bytes it takes once the web editor saves it.
+type EditorSize struct {
+	Name string `json:"name"`
+	Body string `json:"body"`
+	Size int    `json:"size"`
+}
+
 // MessageAuthor is who posted a message and how it arrived, and whether that means no member wrote it.
 type MessageAuthor struct {
 	AuthorKind string `json:"author_kind"`
@@ -34,6 +41,7 @@ type Cases struct {
 	MessageTitles  []Answer        `json:"messageTitles"`
 	ReservedSlugs  []string        `json:"reservedSlugs"`
 	MessageAuthors []MessageAuthor `json:"messageAuthors"`
+	EditorSizes    []EditorSize    `json:"editorSizes"`
 }
 
 // Load reads the shared answers.

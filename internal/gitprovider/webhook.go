@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
@@ -337,10 +338,7 @@ func mapCheckRunEvent(e *githubapi.CheckRunEvent) (CheckRunEvent, bool) {
 
 // ShownTitle is a pull request's title as people and agents read it: anyone titles one on a public repository, and a
 // direction override or a line break in it would make it read as something else.
-func ShownTitle(pr *githubapi.PullRequest) string { return fence.Line(pr.GetTitle(), maxTitle) }
-
-// maxTitle bounds a pull request's title; GitHub's own limit is lower, so it cuts only a hostile one.
-const maxTitle = 1000
+func ShownTitle(pr *githubapi.PullRequest) string { return fence.Line(pr.GetTitle(), limits.NameChars) }
 
 // FromFork is whether a pull request's head lives in another repository than its base, as a fork's does.
 func FromFork(pr *githubapi.PullRequest) bool {

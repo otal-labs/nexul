@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 
 import type { PlayRunHealth } from "@nexul/client-core/plays";
 import { PLAY_STAGE_LABELS, PLAY_STAGES, PLAY_TOOLSET_HINTS, type PlayToolset } from "@nexul/client-core/plays";
+import { nameMax } from "@nexul/client-core/textLimits";
 
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -123,7 +124,7 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
     <UnfoldedEditor label={`Edit ${play.label}`}>
       <PlayRunStatsSection play={play} />
       <ComposerSection title="Name">
-        <Input aria-label="Name" aria-invalid={!!formState.errors.label || undefined} className="max-w-md" {...register("label")} />
+        <Input aria-label="Name" maxLength={nameMax} aria-invalid={!!formState.errors.label || undefined} className="max-w-md" {...register("label")} />
         {formState.errors.label && <p className="text-xs text-destructive">{formState.errors.label.message}</p>}
       </ComposerSection>
       {play.type === "ticket" && (

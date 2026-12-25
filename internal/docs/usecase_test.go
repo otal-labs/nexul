@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/meaning"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -1031,6 +1032,18 @@ func TestCommitCollab(t *testing.T) {
 		got, err := s.Get(testCtx(), created.ID)
 		require.NoError(t, err)
 		assert.Equal(t, "Original title", got.Title)
+	})
+	t.Run("a body past the limit is refused, and one that is shortened is saved even while it is still over", func(t *testing.T) {
+		repo := newFakeRepo()
+		s := newTestService(repo)
+		d := newDoc(t, s, repo)
+		paragraph := func(n int) string {
+			return `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"` + strings.Repeat("a", n) + `"}]}]}`
+		}
+		require.ErrorIs(t, s.CommitCollab(testCtx(), d.ID, "", paragraph(limits.TextBytes)), apperrs.ErrInvalid)
+		repo.docs[d.ID].Body = paragraph(limits.TextBytes + 50)
+		require.NoError(t, s.CommitCollab(testCtx(), d.ID, "", paragraph(limits.TextBytes+20)))
+		require.ErrorIs(t, s.CommitCollab(testCtx(), d.ID, "", paragraph(limits.TextBytes+30)), apperrs.ErrInvalid)
 	})
 	t.Run("writes converged body without a version row and fires doc.updated", func(t *testing.T) {
 		repo := newFakeRepo()

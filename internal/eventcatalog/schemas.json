@@ -7108,6 +7108,9 @@
               "unsupported": {
                 "type": "integer"
               },
+              "shortened": {
+                "type": "integer"
+              },
               "failures": {
                 "type": "array",
                 "items": {

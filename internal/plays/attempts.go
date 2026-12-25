@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/redact"
@@ -222,6 +223,9 @@ func (r *Runner) mayAttempt(actor identity.Actor, in RunInput, wanted int) error
 // attemptsPress checks what the press picked, so a mistake is refused now rather than by a run hours later. A token pasted
 // into it is masked, since it is kept until the last attempt starts.
 func attemptsPress(play *Play, in RunInput) (AttemptsPress, error) {
+	if err := limits.Text("a run's instructions", in.CustomInstructions, ""); err != nil {
+		return AttemptsPress{}, err
+	}
 	if _, err := resolveInputs(play.Inputs, in.Inputs); err != nil {
 		return AttemptsPress{}, err
 	}

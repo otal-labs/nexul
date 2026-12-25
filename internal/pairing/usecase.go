@@ -301,7 +301,7 @@ func (s *Service) pair(ctx context.Context, base Computer, serverURL, secret str
 	if !ok {
 		return nil, fmt.Errorf("%w: unsupported harness kind %q", apperrs.ErrInvalid, base.Kind)
 	}
-	name, err := validateName(base.Name)
+	name, err := validateName(base.Name, base.Name)
 	if err != nil {
 		return nil, &FieldError{Field: "name", Err: err}
 	}

@@ -31,6 +31,7 @@ import (
 	"github.com/otal-labs/nexul/internal/dns"
 	"github.com/otal-labs/nexul/internal/dns/cloudflare"
 	"github.com/otal-labs/nexul/internal/docs"
+	"github.com/otal-labs/nexul/internal/docs/richtext"
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/eventcatalog"
 	"github.com/otal-labs/nexul/internal/exports"
@@ -518,6 +519,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		People:   importPeople{store: store.Imports, projects: store.Projects, access: accessSvc},
 		Desk:     importDesk{tickets: ticketsSvc, chat: chatSvc, attachments: attachmentsSvc, types: store.TicketTypes, projects: store.Projects},
 		Shelf:    importShelf{docs: docsSvc, attachments: attachmentsSvc},
+		Fit:      richtext.Fit,
 		Chat:     importChat{chat: chatSvc},
 		Uploads:  filepath.Join(filepath.Dir(cfg.DBPath), "imports"),
 		Sources:  importSources(gitRouter, workspaceSvc, store.IssueSync),

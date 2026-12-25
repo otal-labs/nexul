@@ -1,5 +1,7 @@
 import { Controller, useForm } from "react-hook-form";
 
+import { nameMax } from "@nexul/client-core/textLimits";
+
 import { ColorPicker } from "@/components/settings/ColorPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,6 +46,7 @@ export const CategoryEditForm = ({ category, onDone }: CategoryEditFormProps) =>
         render={({ field }) => (
           <Input
             aria-label="Category name"
+            maxLength={nameMax}
             autoFocus
             {...field}
             onKeyDown={(event) => {

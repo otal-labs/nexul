@@ -9,11 +9,13 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/fence"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 )
 
 // progressEvery is how many records go by between progress frames; counts are saved on every record.
@@ -52,6 +54,7 @@ func (k *sink) Ticket(ctx context.Context, t Ticket) error {
 	if t.SourceID == "" {
 		return fmt.Errorf("%w: %s handed a ticket without a source id", apperrs.ErrInvalid, k.imp.Source)
 	}
+	cut := k.fitTicket(&t)
 	item, ok, err := k.s.repo.Item(ctx, k.imp.ID, KindTicket, t.SourceID)
 	if err != nil {
 		return err
@@ -75,6 +78,7 @@ func (k *sink) Ticket(ctx context.Context, t Ticket) error {
 	if err := k.fill(ctx, item.NexulID, t); err != nil {
 		return k.failed(ctx, KindTicket, t.SourceID, t.Title, item.NexulID, err)
 	}
+	k.noteShortened(cut)
 	item.State = ItemFilled
 	if err := k.s.repo.Record(ctx, k.imp.WorkspaceID, k.imp.Source, item); err != nil {
 		return err
@@ -394,6 +398,10 @@ func (k *sink) Doc(ctx context.Context, d Doc) error {
 	if d.SourceID == "" {
 		return fmt.Errorf("%w: %s handed a doc without a source id", apperrs.ErrInvalid, k.imp.Source)
 	}
+	var cut bool
+	d.Body, cut = k.s.fit(d.Body)
+	cut = cut || longName(d.Title)
+	d.Folder = fitName(d.Folder, &cut)
 	item, ok, err := k.s.repo.Item(ctx, k.imp.ID, KindDoc, d.SourceID)
 	if err != nil {
 		return err
@@ -426,6 +434,7 @@ func (k *sink) Doc(ctx context.Context, d Doc) error {
 		}
 	}
 	k.imp.Report.Unsupported += d.Unsupported
+	k.noteShortened(cut)
 	item.State = ItemFilled
 	if err := k.s.repo.Record(ctx, k.imp.WorkspaceID, k.imp.Source, item); err != nil {
 		return err
@@ -494,11 +503,40 @@ func (k *sink) Checkpoint(ctx context.Context, cursor string) error {
 // plainLine is a title or a name from the source as one line a reader sees as written: another tool's text may hold
 // line breaks, controls and format characters such as a direction override, which would make it read as another.
 func plainLine(s string) string {
-	return fence.Line(s, maxImportedLine)
+	return fence.Line(s, limits.NameChars)
 }
 
-// maxImportedLine bounds a title or name copied in; another tool's limits are lower, so it cuts only a hostile one.
-const maxImportedLine = 1000
+// fitTicket shortens what a ticket brings past the length limits, and reports whether it did: a longer text comes in cut
+// and marked rather than not at all (ADR 0604).
+func (k *sink) fitTicket(t *Ticket) bool {
+	var cut bool
+	t.Body, cut = k.s.fit(t.Body)
+	cut = cut || longName(t.Title)
+	t.Category = fitName(t.Category, &cut)
+	t.Status.Name = fitName(t.Status.Name, &cut)
+	t.Labels = slices.Clone(t.Labels)
+	for i, l := range t.Labels {
+		t.Labels[i] = fitName(l, &cut)
+	}
+	for _, c := range t.Comments {
+		cut = cut || len(c.Body) > limits.TextBytes
+	}
+	return cut
+}
+
+func longName(s string) bool { return utf8.RuneCountInString(s) > limits.NameChars }
+
+func fitName(s string, cut *bool) string {
+	*cut = *cut || longName(s)
+	return limits.CutName(s)
+}
+
+// noteShortened counts one record that came in shortened.
+func (k *sink) noteShortened(cut bool) {
+	if cut {
+		k.imp.Report.Shortened++
+	}
+}
 
 func ticketTitle(t Ticket) string {
 	if title := plainLine(t.Title); title != "" {
@@ -538,6 +576,7 @@ func (k *sink) Message(ctx context.Context, m Message) error {
 	if err := k.s.chat.Post(ctx, nm); err != nil && !errors.Is(err, apperrs.ErrConflict) {
 		return k.failed(ctx, KindMessage, m.SourceID, "", "", err)
 	}
+	k.noteShortened(len(m.Body) > limits.TextBytes)
 	item := Item{ImportID: k.imp.ID, Kind: KindMessage, SourceID: m.SourceID, NexulID: nm.ID, State: ItemFilled}
 	if err := k.s.repo.Record(ctx, k.imp.WorkspaceID, k.imp.Source, item); err != nil {
 		return err
@@ -585,9 +624,9 @@ func channelName(name, source string, try int) string {
 	name = cmp.Or(strings.TrimSpace(name), "imported")
 	switch try {
 	case 0:
-		return name
+		return limits.CutName(name)
 	case 1:
-		return name + "-" + source
+		return limits.NameWith(name, "-"+source)
 	}
-	return fmt.Sprintf("%s-%s-%d", name, source, try)
+	return limits.NameWith(name, fmt.Sprintf("-%s-%d", source, try))
 }

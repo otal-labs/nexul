@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/wake"
 )
@@ -58,7 +59,7 @@ func (s *Service) ScheduleMessage(ctx context.Context, conversationID, authorID 
 		ID: ids.New(), ConversationID: c.ID, AuthorID: authorID, Body: in.Body, StartsAt: in.SendAt, SendAt: in.SendAt,
 		Repeats: in.Repeats, Timezone: in.Timezone, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := s.validSchedule(m, true); err != nil {
+	if err := s.validSchedule(m, "", true); err != nil {
 		return nil, err
 	}
 	if err := s.repo.CreateScheduledMessage(ctx, m, scheduledChanged(m, c, false)); err != nil {
@@ -94,6 +95,7 @@ func (s *Service) UpdateScheduledMessage(ctx context.Context, id, callerID strin
 		return nil, err
 	}
 	read := *m
+	was := m.Body
 	if ch.Body != nil {
 		m.Body = *ch.Body
 	}
@@ -111,7 +113,7 @@ func (s *Service) UpdateScheduledMessage(ctx context.Context, id, callerID strin
 	if next, ok := m.NextAfter(m.UpdatedAt); ok && m.Missed {
 		m.SendAt, m.Missed = next, false
 	}
-	if err := s.validSchedule(m, ch.SendAt != nil); err != nil {
+	if err := s.validSchedule(m, was, ch.SendAt != nil); err != nil {
 		return nil, err
 	}
 	err = s.repo.UpdateScheduledMessage(ctx, m, &read, scheduledChanged(m, c, false))
@@ -255,10 +257,13 @@ func (s *Service) ownScheduled(ctx context.Context, id, callerID string) (*Sched
 }
 
 // validSchedule trims m and checks it; a send time it was given must still be ahead.
-func (s *Service) validSchedule(m *ScheduledMessage, newTime bool) error {
+func (s *Service) validSchedule(m *ScheduledMessage, was string, newTime bool) error {
 	m.Body = strings.TrimSpace(m.Body)
 	if m.Body == "" {
 		return fmt.Errorf("%w: message body is required", apperrs.ErrInvalid)
+	}
+	if err := limits.Text("a message", m.Body, was); err != nil {
+		return err
 	}
 	if m.Repeats == "" {
 		m.Repeats = RepeatNone

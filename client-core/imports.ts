@@ -51,6 +51,8 @@ export interface ImportReport {
   // Source blocks with no counterpart here, brought in as text or links.
   unsupported: number;
   relations_skipped: number;
+  // Records with a name or a text past the length limits, brought in cut and marked.
+  shortened?: number;
   failures: ImportFailure[];
   error?: string;
 }
@@ -196,7 +198,7 @@ const relationsSkipped = (report: ImportReport) =>
 // How an ended import went: the server's error, else what came in of what was scanned.
 export const importOutcome = (imp: Import): string =>
   imp.report.error ||
-  `${imp.done.toLocaleString()} of ${imp.total.toLocaleString()} in${imp.report.skipped > 0 ? `, ${imp.report.skipped.toLocaleString()} already here` : ""}${imp.report.unsupported > 0 ? `, ${imp.report.unsupported.toLocaleString()} blocks as text or links` : ""}`;
+  `${imp.done.toLocaleString()} of ${imp.total.toLocaleString()} in${imp.report.skipped > 0 ? `, ${imp.report.skipped.toLocaleString()} already here` : ""}${imp.report.unsupported > 0 ? `, ${imp.report.unsupported.toLocaleString()} blocks as text or links` : ""}${imp.report.shortened ? `, ${imp.report.shortened.toLocaleString()} shortened to fit` : ""}`;
 
 export const importStateLabel: Record<ImportState, string> = {
   scanning: "Scanning",

@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -397,7 +398,7 @@ func folderName(name string) (string, error) {
 	if name == "" {
 		return "", fmt.Errorf("%w: folder name is required", apperrs.ErrInvalid)
 	}
-	return name, nil
+	return name, limits.Name("a folder's name", name, "")
 }
 
 func folderWriteErr(name string, err error) error {

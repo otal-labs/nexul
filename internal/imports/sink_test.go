@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 )
 
 // runToEnd scans, confirms and runs one import of src and returns it as stored.
@@ -280,4 +282,27 @@ func TestSink_TitlesAndNamesArriveAsOnePlainLine(t *testing.T) {
 	assert.Equal(t, "Payroll is late", ticket.Title)
 	require.Len(t, desk.comments[ticket.ID], 1)
 	assert.Equal(t, "bob", desk.comments[ticket.ID][0].Name, "a name of only hidden characters falls through to the next")
+}
+
+func TestSink_WhatIsPastTheLengthLimitsComesInShortenedAndTheReportCountsIt(t *testing.T) {
+	src := fakeSource{tickets: []Ticket{
+		{SourceID: "1", Title: strings.Repeat("t", limits.NameChars+1), Body: strings.Repeat("b", limits.TextBytes+1), Labels: []string{strings.Repeat("l", limits.NameChars+1)}, Assignee: Person{Login: "zed", Name: "Zed Z"}},
+		{SourceID: "2", Title: strings.Repeat("t", limits.NameChars), Body: "Short"},
+	}}
+	svc, repo, desk := newDeskService(src, newFakeDesk())
+	svc.fit = func(body string) (string, bool) {
+		return limits.CutTextTo(body, limits.TextBytes-1000), len(body) > limits.TextBytes-1000
+	}
+	got := runToEnd(t, svc, repo)
+
+	assert.Equal(t, 2, got.Done)
+	assert.Equal(t, 1, got.Report.Shortened)
+	cut := desk.tickets[derivedID(testWorkspace, "fake", KindTicket, "1")]
+	require.NoError(t, limits.Name("the title", cut.Title, ""))
+	require.NoError(t, limits.Name("the label", cut.Labels[0], ""))
+	require.NoError(t, limits.Text("the body", cut.Body, ""))
+	assert.True(t, strings.HasSuffix(cut.Title, "t…"), "the cut is marked")
+	assert.Contains(t, cut.Body, "b\n\n… (shortened", "the cut is marked")
+	assert.True(t, strings.HasSuffix(cut.Body, "Assigned in Fake to Zed Z"), "the line on who held it is kept")
+	assert.Equal(t, strings.Repeat("t", limits.NameChars), desk.tickets[derivedID(testWorkspace, "fake", KindTicket, "2")].Title)
 }

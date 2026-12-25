@@ -10,6 +10,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -22,6 +23,13 @@ type SetupChange struct {
 }
 
 func (c SetupChange) validate() error {
+	if c.EnvKeys != nil {
+		for _, key := range *c.EnvKeys {
+			if err := limits.Name("an environment variable's name", key, ""); err != nil {
+				return err
+			}
+		}
+	}
 	for step, mark := range c.Steps {
 		if !slices.Contains(SetupSteps, step) {
 			return fmt.Errorf("%w: %q is not a project wizard step; the steps are project, people, repository, service, env, reach, and branches", apperrs.ErrInvalid, step)

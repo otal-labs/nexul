@@ -11,6 +11,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -23,6 +24,9 @@ func (s *Service) CreateTicketType(ctx context.Context, projectID, name string, 
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, fmt.Errorf("%w: ticket type name is required", apperrs.ErrInvalid)
+	}
+	if err := limits.Name("a ticket type's name", name, ""); err != nil {
+		return nil, err
 	}
 	color = colors.Color(strings.TrimSpace(string(color)))
 	if color != "" && !colors.Valid(color) {
@@ -61,8 +65,7 @@ func (s *Service) RenameTicketType(ctx context.Context, id string, name *string,
 		return nil, err
 	}
 	return s.changeTicketType(ctx, id, "rename ticket type", func(t *TicketType) error {
-		rename(&t.Name, &t.Color)
-		return nil
+		return rename(&t.Name, &t.Color)
 	})
 }
 
@@ -125,8 +128,9 @@ func (s *Service) TicketTypeNamed(ctx context.Context, projectID, name string) (
 // SetTicketTypeTemplate replaces a type's body template (projects:write); existing tickets keep the body they were born with.
 func (s *Service) SetTicketTypeTemplate(ctx context.Context, id, template string) (*TicketType, error) {
 	return s.changeTicketType(ctx, id, "set ticket type template", func(t *TicketType) error {
+		was := t.BodyTemplate
 		t.BodyTemplate = template
-		return nil
+		return limits.Text("a ticket type's template", template, was)
 	})
 }
 

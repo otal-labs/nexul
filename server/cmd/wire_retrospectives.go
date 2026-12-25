@@ -10,6 +10,7 @@ import (
 	"github.com/otal-labs/nexul/internal/docs/richtext"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/plays"
 )
@@ -24,7 +25,7 @@ type retroDocs struct {
 
 // Create writes the doc as the caller, so docs:write in the folder and docs:publish for a published one are asked.
 func (d retroDocs) Create(ctx context.Context, projectID, folderID, title, markdown string) (string, error) {
-	doc, err := d.docs.CreateInFolder(ctx, projectID, folderID, title, markdown)
+	doc, err := d.docs.CreateInFolder(ctx, projectID, folderID, limits.CutName(title), markdown)
 	if err != nil {
 		return "", err
 	}

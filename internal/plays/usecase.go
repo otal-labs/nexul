@@ -290,7 +290,7 @@ func (s *Service) Create(ctx context.Context, workspaceID string, in CreateInput
 		CreatedAt:          now,
 		UpdatedAt:          now,
 	}
-	if err := p.Validate(); err != nil {
+	if err := cmp.Or(p.Validate(), p.fits(&Play{})); err != nil {
 		return nil, err
 	}
 	if err := s.repo.Create(ctx, p, creation(ctx, p), s.event(TopicCreated, CreatedEvent{Play: *p})); err != nil {
@@ -352,6 +352,12 @@ func (s *Service) update(ctx context.Context, workspaceID, id string, in UpdateI
 	p.UpdatedAt = s.now().UTC()
 	if err := p.Validate(); err != nil {
 		return nil, err
+	}
+	// A restored version was stored once already.
+	if restoredFrom == 0 {
+		if err := p.fits(&before); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.refuseAutoRunsFailing(ctx, p); err != nil {
 		return nil, err

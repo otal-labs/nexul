@@ -1,5 +1,7 @@
 import type { ComponentProps } from "react";
 
+import { nameMax } from "@nexul/client-core/textLimits";
+
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
@@ -11,6 +13,7 @@ interface TitleTextareaProps extends Omit<ComponentProps<"textarea">, "onChange"
 export const TitleTextarea = ({ onValueChange, className, onKeyDown, ...props }: TitleTextareaProps) => (
   <Textarea
     rows={1}
+    maxLength={nameMax}
     onChange={(e) => onValueChange(e.target.value.replace(/\s*[\r\n]+\s*/g, " "))}
     onKeyDown={(e) => {
       onKeyDown?.(e);
