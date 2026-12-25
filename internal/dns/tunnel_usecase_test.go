@@ -132,6 +132,28 @@ func TestService_RouteTunnelHostname(t *testing.T) {
 		assert.Contains(t, repo.topics(), TopicRecordChanged)
 	})
 
+	// Each once refused every later try, so an instance's own address could never be set again.
+	for name, left := range map[string]struct {
+		recordID string
+		records  []Record
+		want     string
+	}{
+		"takes the record a stopped attempt made": {"", []Record{{ID: "left", ZoneID: "z1", Type: RecordCNAME, Name: "app.example.com", Content: "t1.cfargotunnel.com", Proxied: true}}, "left"},
+		"makes a record deleted at the provider":  {"gone", nil, "r1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, dnsp := newFakeRepo(), newFakeProvider()
+			dnsp.records["z1"] = left.records
+			require.NoError(t, repo.SaveTunnel(t.Context(), Tunnel{ID: "t1", Name: "tunnel-1", ZoneID: "z1", RecordID: left.recordID}))
+			got, err := newTunnelServiceOver(repo, dnsp).RouteTunnelHostname(t.Context(), RouteTunnelInput{
+				TunnelID: "t1", Hostname: "App.example.com.", ZoneID: "z1", Zone: "example.com", Service: "http://web:80",
+			})
+			require.NoError(t, err)
+			assert.Equal(t, left.want, got.RecordID)
+			assert.Len(t, dnsp.records["z1"], 1)
+		})
+	}
+
 	t.Run("the CNAME is proxied and re-routing updates it in place", func(t *testing.T) {
 		repo := newFakeRepo()
 		require.NoError(t, repo.SaveTunnel(context.Background(), Tunnel{ID: "t1", Name: "tunnel-1"}))
