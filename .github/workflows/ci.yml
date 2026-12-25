@@ -93,7 +93,7 @@ jobs:
             coverage.filtered.out
             coverage.html
 
-  web-test:
+  web-static:
     needs: detect-changes
     if: needs.detect-changes.outputs.web == 'true'
     runs-on: ubuntu-latest
@@ -106,7 +106,54 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.11
-      - run: scripts/ci.sh web
+      - run: scripts/ci.sh web_static
+      - if: failure()
+        run: tail -n 200 .ci/*.log
+
+  web-tests:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+      - run: scripts/ci.sh web_tests
+        env:
+          CI_WEB_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+      - if: failure()
+        run: tail -n 200 .ci/*.log
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-report-${{ matrix.shard }}
+          path: .ci/web-reports/
+          include-hidden-files: true
+          retention-days: 1
+
+  # Branch protection requires this name. always(): a skipped job counts as passed, so a failed or cancelled share must fail here.
+  web-test:
+    needs: [detect-changes, web-static, web-tests]
+    if: always() && needs.detect-changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: '[ "$RESULTS" = "success success" ] || { echo "web-static, web-tests: $RESULTS"; exit 1; }'
+        env:
+          RESULTS: ${{ needs.web-static.result }} ${{ needs.web-tests.result }}
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: web-report-*
+          path: .ci/web-reports
+          merge-multiple: true
+      - run: scripts/ci.sh web_gate
       - if: failure()
         run: tail -n 200 .ci/*.log
       - uses: actions/upload-artifact@v7

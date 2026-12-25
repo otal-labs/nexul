@@ -334,12 +334,13 @@ js_install() { # js_install <dir>: one install at a time in a folder; two at onc
 }
 export -f js_install
 
-js_job() { # js_job <dir> <test command> <step=command>...: installs once, runs the steps side by side, then the tests
+js_job() { # js_job <dir> <test command, or ''> <step=command>...: installs once, runs the steps side by side, then the tests
   local dir=$1 tests=$2 s rc=0
   shift 2
   js_install "$dir" || { echo "FAIL $dir-install"; return 1; }
   for s in "$@"; do step "$dir-${s%%=*}" bash -c "cd $dir && ${s#*=}"; done
   wait_steps || rc=1
+  [ -n "$tests" ] || return $rc
   # The tests run after the other steps: beside a lint and a build, their waits time out on a loaded machine.
   step "$dir-test" sh -c "cd $dir && $tests"
   wait_steps || rc=1
@@ -350,9 +351,18 @@ jsargs=${CI_JS_TEST_ARGS:-}
 # knip (knip.jsonc) fails a file, export or dependency nothing uses in web, native or client-core; it takes about 2s.
 # It holds all three in one graph and loads both apps' configs, so each job installs the other app first.
 knip_from() { echo "knip=js_install $1 && bunx knip --no-progress --directory .."; }
-job_web() {
+job_web() { web_job "bun run test -- --coverage $jsargs"; }
+# The workflow's web jobs, one part of job_web each. The 80% gate needs every share's coverage, so web_gate holds it.
+job_web_static() { web_job ''; }
+job_web_tests() { # runs CI_WEB_SHARD=1/2's test files, its report in .ci/web-reports
+  local shard=${CI_WEB_SHARD:-1/1}
+  js_job web "bun run test -- --shard=$shard --reporter=default --reporter=blob --outputFile.blob=$ROOT/$LOG/web-reports/${shard/\//-}.json \
+    --coverage --coverage.reporter=json $(printf -- '--coverage.thresholds.%s=0 ' lines branches functions statements)$jsargs"
+}
+job_web_gate() { js_job web "bun run test -- --merge-reports=$ROOT/$LOG/web-reports --coverage"; }
+web_job() { # web_job <test command, or ''>
   local rc=0
-  js_job web "bun run test -- --coverage $jsargs" "typecheck=bun run typecheck" "lint=bun run lint" "build=bun run build" "$(knip_from native)" || rc=1
+  js_job web "$1" "typecheck=bun run typecheck" "lint=bun run lint" "build=bun run build" "$(knip_from native)" || rc=1
   step web-stress stress_web
   wait_steps || rc=1
   return $rc
