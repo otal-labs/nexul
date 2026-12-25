@@ -18,7 +18,7 @@ type adfNode struct {
 	Content []adfNode      `json:"content"`
 }
 
-// adfMarkdown converts a document conservatively: paragraphs, headings, lists, quotes, code and links become markdown,
+// adfMarkdown converts a document conservatively: paragraphs, headings, lists, checklists, quotes, code and links become markdown,
 // a mention its name as plain text, and any other node its plain text; "" for none or one it cannot read.
 func adfMarkdown(raw json.RawMessage) string {
 	var doc adfNode
@@ -32,6 +32,9 @@ func adfMarkdown(raw json.RawMessage) string {
 // so an unbounded depth costs depth times lines.
 const adfMaxNesting = 8
 
+// adfNests are the blocks each level of which prefixes its lines.
+var adfNests = map[string]bool{"bulletList": true, "orderedList": true, "taskList": true, "blockquote": true}
+
 func adfBlocks(nodes []adfNode, depth int) string {
 	var out []string
 	for _, n := range nodes {
@@ -43,8 +46,7 @@ func adfBlocks(nodes []adfNode, depth int) string {
 }
 
 func adfBlock(n adfNode, depth int) string {
-	nests := n.Type == "bulletList" || n.Type == "orderedList" || n.Type == "blockquote"
-	if nests && depth >= adfMaxNesting {
+	if adfNests[n.Type] && depth >= adfMaxNesting {
 		var parts []string
 		for _, item := range n.Content {
 			parts = append(parts, adfBlock(item, depth))
@@ -59,6 +61,10 @@ func adfBlock(n adfNode, depth int) string {
 		return strings.Repeat("#", level) + " " + strings.ReplaceAll(adfInline(n.Content), "\n", " ")
 	case "bulletList", "orderedList":
 		return adfList(n, depth+1)
+	case "taskList":
+		return adfTasks(n, depth+1)
+	case "taskItem":
+		return lineStart(adfInline(n.Content))
 	case "codeBlock":
 		code := adfText(n.Content)
 		fence := strings.Repeat("`", max(3, longestRun(code, '`')+1))
@@ -91,6 +97,28 @@ func adfList(n adfNode, depth int) string {
 		}
 		body := strings.Join(parts, "\n")
 		lines = append(lines, marker+strings.ReplaceAll(body, "\n", "\n"+strings.Repeat(" ", len(marker))))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// adfTasks is a checklist with its ticks. A list inside one stands beside the item it belongs to, so it is indented under
+// the line before it.
+func adfTasks(n adfNode, depth int) string {
+	var lines []string
+	for _, item := range n.Content {
+		if item.Type == "taskList" {
+			nested := adfBlock(item, depth)
+			if len(lines) > 0 {
+				nested = "  " + strings.ReplaceAll(nested, "\n", "\n  ")
+			}
+			lines = append(lines, nested)
+			continue
+		}
+		mark := " "
+		if adfAttr(item, "state") == "DONE" {
+			mark = "x"
+		}
+		lines = append(lines, strings.TrimRight("- ["+mark+"] "+strings.ReplaceAll(adfBlock(item, depth), "\n", "\n  "), " "))
 	}
 	return strings.Join(lines, "\n")
 }

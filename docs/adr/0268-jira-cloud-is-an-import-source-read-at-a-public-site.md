@@ -27,7 +27,7 @@ Decision: `import_run` and `POST /api/imports` take `source: jira`, the project'
   line back to the issue and maps to nobody: the ticket's reporter is the import, which is what keeps notifications
   and auto plays from starting on it (ADR 0201).
 - **Rich text.** Descriptions and comments arrive as Atlassian Document Format and become markdown conservatively:
-  paragraphs, headings, lists, quotes, code and links (web and mail only). A mention becomes the name as plain text, so
+  paragraphs, headings, lists, checklists with their ticks, quotes, code and links (web and mail only). A mention becomes the name as plain text, so
   nobody here is mentioned, and any other node keeps its text.
 - **Files stay links.** Jira serves attachments only to signed-in people, through hosts that differ per site, so the
   first version lists them as links back to Jira instead of copying them.
