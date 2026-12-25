@@ -19,15 +19,21 @@ export interface PeopleList {
 
 const unknownPeople = new Map<string, Person>();
 
-// Someone the directory doesn't know (a former member, a bot): shown by whatever id or login the caller holds.
+const accountId = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+// Someone the directory doesn't know: shown by the login the caller holds, or in words when it holds an account's id.
 // One object per key, so a memoized row authored by them doesn't re-render on every lookup.
-export const unknownPerson = (key: string): Person => {
-  const known = unknownPeople.get(key);
+export const unknownPerson = (key: string, words = "a former member"): Person => {
+  const known = unknownPeople.get(words + key);
   if (known) return known;
-  const person = { user_id: key, login: key, display_name: "", avatar_url: "" };
-  unknownPeople.set(key, person);
+  const person = { user_id: key, login: key, display_name: accountId.test(key) ? words : "", avatar_url: "" };
+  unknownPeople.set(words + key, person);
   return person;
 };
+
+// Some records hold user ids and some logins, so either resolves.
+export const findPerson = (people: Person[] | undefined, key: string): Person =>
+  people?.find((p) => p.user_id === key || p.login === key) ?? unknownPerson(key, people ? undefined : "a member");
 
 // The one rule for naming a person: their display name, else their login.
 export const personLabel = (person: Person): string => person.display_name || person.login;

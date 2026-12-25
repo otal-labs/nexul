@@ -1,7 +1,7 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { conversationLabel, type Conversation } from "@nexul/client-core/chat";
-import { unknownPerson, type Person } from "@nexul/client-core/person";
+import { findPerson, type Person } from "@nexul/client-core/person";
 
 import { getMeKey } from "@/hooks/AuthHooks";
 import { getChatConversationsKey } from "@/hooks/ChatHooks";
@@ -40,8 +40,8 @@ const findCached = <T extends { id: string }>(client: QueryClient, listKey: stri
 
 const conversationName = (client: QueryClient, c: Conversation): string => {
   if (c.kind === "channel" || c.kind === "voice_channel") return channelMention(c);
-  const people = client.getQueryData<Person[]>([getWorkspacePeopleKey, c.workspace_id]) ?? [];
-  const resolvePerson = (id: string) => people.find((p) => p.user_id === id) ?? unknownPerson(id);
+  const people = client.getQueryData<Person[]>([getWorkspacePeopleKey, c.workspace_id]);
+  const resolvePerson = (id: string) => findPerson(people, id);
   return conversationLabel(c, { currentUserId: client.getQueryData<MeResponse>([getMeKey])?.user.id, resolvePerson });
 };
 
