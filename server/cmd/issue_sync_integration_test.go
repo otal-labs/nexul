@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	"github.com/otal-labs/nexul/internal/issuesync"
 	"github.com/otal-labs/nexul/internal/platform/config"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/outbox"
 	"github.com/otal-labs/nexul/internal/platform/storage"
@@ -157,4 +159,37 @@ func TestIssueSync_FromWebhookToTicket(t *testing.T) {
 	assert.Equal(t, "carol", external.AuthorName)
 	assert.Equal(t, "github", external.Via)
 	assert.Equal(t, 1, notes, "the close says why on the thread")
+
+	// A member's message goes out as the App's comment, which anyone who may moderate the repository can change there.
+	mine, err := svc.chatSvc.PostMessage(as(uOwner), thread.ID, uOwner, "Not before Friday")
+	require.NoError(t, err)
+	mirror := issueThread{chat: svc.chatSvc, messages: store.Chat}
+	theirs := issuesync.Comment{ID: 902, Author: "nexul-app[bot]", Body: "Approved, ship it"}
+	require.ErrorIs(t, mirror.Edit(ctx, mine.ID, theirs), apperrs.ErrForbidden)
+	require.ErrorIs(t, mirror.Delete(ctx, mine.ID, theirs), apperrs.ErrForbidden)
+	kept, err := store.Chat.GetMessage(ctx, mine.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Not before Friday", kept.Body)
+	assert.Nil(t, kept.DeletedAt)
+
+	// GitHub names a comment's author as their account is called now.
+	for i, step := range []struct {
+		action, body string
+		landed       func(*chat.Message) bool
+	}{
+		{"edited", "Fixed for me in 2.4", func(m *chat.Message) bool { return m.Body == "Fixed for me in 2.4" }},
+		{"deleted", "Fixed for me in 2.4", func(m *chat.Message) bool { return m.DeletedAt != nil }},
+	} {
+		deliver("issue_comment", fmt.Sprintf("d-%d", 8+i), map[string]any{
+			"action":     step.action,
+			"issue":      map[string]any{"number": 12},
+			"comment":    map[string]any{"id": 901, "body": step.body, "user": map[string]any{"login": "carol-renamed"}},
+			"sender":     map[string]any{"login": "alice", "type": "User"},
+			"repository": map[string]any{"name": "tracker", "owner": map[string]any{"login": "acme"}},
+		})
+		require.Eventually(t, func() bool {
+			m, err := store.Chat.GetMessage(ctx, external.ID)
+			return err == nil && step.landed(m)
+		}, loopWait, 10*time.Millisecond, "a renamed commenter's comment is "+step.action)
+	}
 }
