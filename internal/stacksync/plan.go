@@ -145,7 +145,7 @@ func (s *Service) planChange(ctx context.Context, projectID string, cur Stack, w
 			return err
 		}
 		if want.strategy != "" && want.strategy != cur.Strategy {
-			c.Blocked = "a file can't change a stack's strategy; do it in the app"
+			c.Blocked = "a file can't change a stack's strategy, since its old containers would run on beside the new ones: make a new stack, move the hostnames to it, then delete this one"
 		}
 		p.Changes = append(p.Changes, c)
 	}

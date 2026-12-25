@@ -79,6 +79,13 @@ func TestMCPTools_Surface(t *testing.T) {
 	}, names)
 }
 
+func otherStrategy(st Strategy) Strategy {
+	if st == StrategyRun {
+		return StrategyCompose
+	}
+	return StrategyRun
+}
+
 func TestMCPTools_Errors(t *testing.T) {
 	s, stack, repo := stackFixture(t)
 	seedDeploy(t, repo, &Deploy{ID: "done", StackID: stack.ID, Status: StatusHealthy, CreatedAt: at(1)})
@@ -95,6 +102,7 @@ func TestMCPTools_Errors(t *testing.T) {
 		{"stack_get of a missing stack", "stack_get", `{"id":"nope"}`, apperrs.ErrNotFound, "stack_list"},
 		{"stack_update of a missing stack", "stack_update", `{"id":"nope","name":"x"}`, apperrs.ErrNotFound, "stack_list"},
 		{"stack_update rejects an unknown strategy", "stack_update", `{"id":"` + stack.ID + `","strategy":"helm"}`, apperrs.ErrInvalid, ""},
+		{"stack_update keeps the strategy of a stack that has deployed", "stack_update", `{"id":"` + stack.ID + `","strategy":"` + string(otherStrategy(stack.Strategy)) + `","docker_network":"web"}`, apperrs.ErrConflict, "Make a new stack"},
 		{"stack_update rejects a wrongly typed field", "stack_update", `{"id":"` + stack.ID + `","ports":"8080:80"}`, apperrs.ErrInvalid, ""},
 		{"stack_update rejects an in-place rule with overrides", "stack_update", `{"id":"` + stack.ID + `","branch_deploy_rules":[{"pattern":"main","docker_network":"n","overrides":{"A":"b"}}]}`, apperrs.ErrInvalid, ""},
 		{"stack_delete of a missing stack", "stack_delete", `{"id":"nope"}`, apperrs.ErrNotFound, "stack_list"},

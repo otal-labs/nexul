@@ -716,6 +716,22 @@ func (q *Queries) SetDeployOldServes(ctx context.Context, id string) (int64, err
 	return result.RowsAffected()
 }
 
+const stackHasStarted = `-- name: StackHasStarted :one
+SELECT CAST(EXISTS (SELECT 1 FROM deploys AS d
+WHERE d.stack_id IN (SELECT s.id FROM stacks AS s WHERE s.id = ?1 OR s.derived_from = ?1)
+  AND (+d.status <> 'failed' OR EXISTS (SELECT 1 FROM deploy_log_lines AS l WHERE l.deploy_id = d.id AND l.phase = 'deploy'
+      AND (l.line LIKE 'docker run %' OR l.line LIKE 'docker compose % up %' OR l.line LIKE 'start new: %')))) AS INTEGER)
+`
+
+// Whether a deploy of the stack or of a branch copy of it started containers, or may be about to. A failed one did when its log
+// has the step that starts them, as in NoteLeftStackCopies.
+func (q *Queries) StackHasStarted(ctx context.Context, stackID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, stackHasStarted, stackID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const stackStartedOn = `-- name: StackStartedOn :many
 SELECT d.target, CAST(MAX(d.created_at) AS INTEGER) AS last_at FROM deploys AS d
 WHERE d.stack_id = ? AND (+d.status = 'healthy' OR EXISTS (SELECT 1 FROM deploy_log_lines AS l WHERE l.deploy_id = d.id AND l.phase = 'deploy'

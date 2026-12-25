@@ -169,6 +169,8 @@ export interface OrphanedCopies {
 // GET /api/stacks/{id} attaches the base stack's live branch deployments (empty for a derived stack) and the services that are down now.
 export interface StackWithBranches extends Stack {
   branch_deployments?: BranchDeployment[];
+  // The stack has deployed, so it stays a compose stack or a single container (internal/deploy keepStrategy).
+  strategy_fixed?: boolean;
   sleep?: StackSleep;
   outages?: ServiceOutage[];
   // Whether a runner on the stack's machine is connected, so a service that stops shows in outages at once.

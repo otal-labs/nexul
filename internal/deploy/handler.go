@@ -335,6 +335,8 @@ func (h *Handler) serviceTemplates(w http.ResponseWriter, _ *http.Request) {
 type stackResponse struct {
 	*Stack
 	BranchDeployments []BranchDeployment `json:"branch_deployments,omitempty"`
+	// StrategyFixed is that the stack has deployed, so it stays a compose stack or a single container.
+	StrategyFixed bool `json:"strategy_fixed"`
 	// Sleep is a branch copy's sleep; absent for a stack that is none, or whose rule never lets it sleep.
 	Sleep *StackSleep `json:"sleep,omitempty"`
 	// Reporting is whether a runner on the stack's machine is connected: a service that stops then shows in Outages at once.
@@ -382,6 +384,10 @@ func (h *Handler) getStack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if resp.Runbooks, err = h.svc.Runbooks(r.Context(), stack.ID, false); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	if resp.StrategyFixed, err = h.svc.StrategyFixed(r.Context(), stack.ID); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}

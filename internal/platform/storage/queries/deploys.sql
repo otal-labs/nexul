@@ -39,6 +39,14 @@ WHERE d.stack_id = ? AND (+d.status = 'healthy' OR EXISTS (SELECT 1 FROM deploy_
     AND (l.line LIKE 'docker run %' OR l.line LIKE 'docker compose % up %' OR l.line LIKE 'start new: %')))
 GROUP BY d.target ORDER BY d.target;
 
+-- name: StackHasStarted :one
+-- Whether a deploy of the stack or of a branch copy of it started containers, or may be about to. A failed one did when its log
+-- has the step that starts them, as in NoteLeftStackCopies.
+SELECT CAST(EXISTS (SELECT 1 FROM deploys AS d
+WHERE d.stack_id IN (SELECT s.id FROM stacks AS s WHERE s.id = sqlc.arg(stack_id) OR s.derived_from = sqlc.arg(stack_id))
+  AND (+d.status <> 'failed' OR EXISTS (SELECT 1 FROM deploy_log_lines AS l WHERE l.deploy_id = d.id AND l.phase = 'deploy'
+      AND (l.line LIKE 'docker run %' OR l.line LIKE 'docker compose % up %' OR l.line LIKE 'start new: %')))) AS INTEGER);
+
 -- name: RollbackDeploy :one
 -- The newest healthy deploy, or, while its version is up, the newest from before that version was first deployed: going to what
 -- runs, or back to what was just left, is no rollback. What is up came with the last deploy that took the one before it down.

@@ -31,6 +31,8 @@ type Repo interface {
 	LastHealthy(ctx context.Context, stackID string) (*Deploy, error)
 	// StartedOn lists the machines on which a deploy of the stack started containers.
 	StartedOn(ctx context.Context, stackID string) ([]StartedOn, error)
+	// HasStarted reports whether a deploy of the stack, or of a branch copy of it, started containers or may be about to.
+	HasStarted(ctx context.Context, stackID string) (bool, error)
 	// RollbackTarget is the healthy deploy to go back to: the newest, or the one before it while that version is up.
 	RollbackTarget(ctx context.Context, stackID string) (*Deploy, error)
 	// HealthyBeforeVersion is what a rollback goes back to while version, an image or a commit, is up: the newest healthy deploy

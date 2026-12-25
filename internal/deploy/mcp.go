@@ -896,7 +896,7 @@ type stackUpdateIn struct {
 	Name                      *string             `json:"name,omitempty" jsonschema:"A new name; the slug never changes."`
 	Machine                   *string             `json:"machine,omitempty" jsonschema:"Move it to this machine, by name from machine_list, at the next deploy. Needs Deploy to on it."`
 	BuildMachine              *string             `json:"build_machine,omitempty" jsonschema:"Builds its images there instead; empty undoes it. Needs Deploy to on it."`
-	Strategy                  *Strategy           `json:"strategy,omitempty" jsonschema:"compose or run."`
+	Strategy                  *Strategy           `json:"strategy,omitempty" jsonschema:"compose or run, until deployed."`
 	ComposePath               *string             `json:"compose_path,omitempty" jsonschema:"The compose file's path."`
 	DockerNetwork             *string             `json:"docker_network,omitempty" jsonschema:"A run stack's network."`
 	Ports                     []string            `json:"ports,omitempty" jsonschema:"The run stack's ports, such as 8080:80; [] clears them."`

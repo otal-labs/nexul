@@ -195,6 +195,15 @@ func (r *DeploysRepo) StartedOn(ctx context.Context, stackID string) ([]deploy.S
 	return out, nil
 }
 
+// HasStarted reports whether a deploy of the stack, or of a branch copy of it, started containers or may be about to.
+func (r *DeploysRepo) HasStarted(ctx context.Context, stackID string) (bool, error) {
+	has, err := r.q.StackHasStarted(ctx, stackID)
+	if err != nil {
+		return false, fmt.Errorf("what deploys of stack %s started: %w", stackID, err)
+	}
+	return has != 0, nil
+}
+
 func (r *DeploysRepo) SetOldServes(ctx context.Context, id string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetDeployOldServes(ctx, id)

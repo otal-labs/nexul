@@ -219,6 +219,18 @@ func (f *fakeRepo) StartedOn(_ context.Context, stackID string) ([]StartedOn, er
 	return out, nil
 }
 
+// HasStarted leaves out copies and failed deploys that got as far as their containers: those rules are the query's.
+func (f *fakeRepo) HasStarted(_ context.Context, stackID string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, d := range f.stored {
+		if d.StackID == stackID && d.Status != StatusFailed {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (f *fakeRepo) LastHealthy(_ context.Context, stackID string) (*Deploy, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
