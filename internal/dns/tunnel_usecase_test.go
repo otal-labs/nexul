@@ -233,6 +233,21 @@ func TestService_RotateTunnelCredentials(t *testing.T) {
 		assert.Contains(t, repo.topics(), TopicTunnelChanged)
 	})
 
+	// The old token is dead by then: kept, it would be what the next deploy of cloudflared starts with, and nothing would connect.
+	t.Run("keeps the new token when the old connections could not be dropped", func(t *testing.T) {
+		repo, tunnel := newFakeRepo(), newFakeTunnelProvider()
+		require.NoError(t, repo.SaveTunnel(t.Context(), Tunnel{ID: "t1", Name: "one", Token: "old"}))
+		tunnel.rotated, tunnel.rotateErr = "brand-new-token", apperrs.Retryable(errBoom)
+		s := newTunnelService(repo, tunnel, nil)
+		_, err := s.RotateTunnelCredentials(t.Context(), "t1")
+		require.ErrorIs(t, err, apperrs.ErrRetryable, "whoever rotated hears that the old connections may still be up")
+		stored, err := repo.GetTunnel(t.Context(), "t1")
+		require.NoError(t, err)
+		token, err := s.decryptTunnelToken(stored.Token)
+		require.NoError(t, err)
+		assert.Equal(t, "brand-new-token", token)
+	})
+
 	t.Run("empty id is invalid", func(t *testing.T) {
 		s := newTunnelService(newFakeRepo(), newFakeTunnelProvider(), nil)
 		_, err := s.RotateTunnelCredentials(context.Background(), "")

@@ -671,7 +671,7 @@ func (f *fakeTunnelProvider) RotateTunnelCredentials(_ context.Context, tunnelID
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.rotateErr != nil {
-		return "", f.rotateErr
+		return f.rotated, f.rotateErr
 	}
 	if f.rotated != "" {
 		return f.rotated, nil
