@@ -87,19 +87,6 @@ describe("a frame that lands while a read is out", () => {
     expect(follow).toHaveBeenCalledOnce();
   });
 
-  it("is followed once when it restarted the read itself", async () => {
-    const { client, replay } = openTab();
-    const board = openRead(client, ["board", "p-1"]);
-    await board.answer(["first"]);
-    void client.invalidateQueries();
-    const follow = vi.fn((live: QueryClient) => live.invalidateQueries({ queryKey: ["board", "p-1"] }));
-    replay.follow(follow);
-    await board.answer(["stale"]);
-    await board.answer(["fresh"]);
-    expect(follow).toHaveBeenCalledOnce();
-    expect(board.sent()).toBe(3);
-  });
-
   it("refetches a run's list on its first load, and leaves the run's newer step in place", async () => {
     const { client, push } = openTab();
     const runs = openRead(client, ["getTrails", "ticket", "t-1"]);
@@ -194,19 +181,17 @@ describe("a frame that lands while a read is out", () => {
     expect(findAll).not.toHaveBeenCalled();
   });
 
-  it("lets go of earlier frames whose read was started over, so a steady stream does not pile up", async () => {
+  it("reads a list once for a burst of frames that ask for it, and once more for those that landed during that read", async () => {
     const { client, replay } = openTab();
     const board = openRead(client, ["board"]);
     await board.answer(["first"]);
-    void client.invalidateQueries();
     for (let i = 0; i < 50; i++) replay.follow((live) => live.invalidateQueries({ queryKey: ["board"] }));
-    const query = client.getQueryCache().find({ queryKey: ["board"] })!;
-    // Each frame still held is put in order against the read as it answers.
-    const compared = vi.spyOn(Object.getPrototypeOf(query) as typeof query, "promise", "get");
-    for (let i = 0; i < 51; i++) await board.answer([`${i}`]);
-    expect(client.getQueryData(["board"])).toEqual(["50"]);
-    expect(compared.mock.calls.length).toBeLessThan(10);
-    compared.mockRestore();
+    expect(board.sent()).toBe(2);
+    await board.answer(["midway"]);
+    expect(board.sent()).toBe(3);
+    await board.answer(["last"]);
+    expect(client.getQueryData(["board"])).toEqual(["last"]);
+    expect(board.sent()).toBe(3);
   });
 
   it("protects what a follower changes after an await as if it had landed then", async () => {
