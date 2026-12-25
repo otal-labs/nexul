@@ -260,6 +260,22 @@ func checkNotNewer(db *sql.DB, backupDir, binaryVersion string) error {
 	return nil
 }
 
+// CheckSchema refuses a database whose schema is not this binary's own, for a command that reads and writes it beside the
+// server and migrates nothing.
+func CheckSchema(db *sql.DB, dbPath, binaryVersion string) error {
+	if err := checkNotNewer(db, filepath.Join(filepath.Dir(dbPath), "backups"), binaryVersion); err != nil {
+		return err
+	}
+	pending, err := Pending(db)
+	if err != nil {
+		return err
+	}
+	if len(pending) > 0 {
+		return fmt.Errorf("the database is from an earlier release; start the server once, which brings it up to %s", binaryVersion)
+	}
+	return nil
+}
+
 // schemaVersions reads schema_migrations: the first version this binary's embedded set does not know, empty when it
 // knows them all, and the newest version recorded.
 func schemaVersions(db *sql.DB) (unknown, newest string, err error) {

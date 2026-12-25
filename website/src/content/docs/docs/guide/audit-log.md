@@ -29,6 +29,8 @@ It also says how the change came in, as `via`:
 | `automation`, `integration` | an automation or an integration's token |
 | `stack` | a deployed stack's [own token](/docs/guide/api-and-tokens/#a-token-for-an-app-you-deploy) |
 | `webhook` | a bot's post |
+| `server` | `nexul server owner-link`, run on the server's own machine, with the Owner the link is for in the action. The row can't say who ran it |
+| `owner_link` | someone who signed in as an Owner with such a link |
 
 Nexul reads `via` from the credential, never from anything the caller sends, so an agent cannot claim to be a different run. A play run gets a token of its own when it runs on someone else's computer, is held to fewer Nexul tools, or was set off by a call that waited for approval. A play run with every tool on your own computer uses that computer's token, so its rows say `computer`. Look a run up by its trail id with `trail_list`.
 

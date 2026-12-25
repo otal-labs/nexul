@@ -35,6 +35,7 @@ POST /api/auth/oauth/authorize silent answers with a one-time code, ticket or li
 POST /api/auth/onboarding/owner live play.created
 POST /api/auth/onboarding/profile silent the person's own first sign-in steps, on the one tab that shows them
 POST /api/auth/passkeys live passkey.added
+POST /api/auth/owner-links/redeem live session.created
 POST /api/auth/passkeys/login/finish live session.created
 POST /api/auth/passkeys/login/start silent answers with a one-time code, ticket or link and stores nothing a page lists
 POST /api/auth/passkeys/start silent answers with a one-time code, ticket or link and stores nothing a page lists

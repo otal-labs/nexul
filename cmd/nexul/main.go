@@ -60,6 +60,8 @@ Commands:
                            sends it, or stop it (sudo, but on Windows)
   runner 1password <name>  Set a runner's 1Password token, read from stdin (--remove removes it)
   server 1password         Set the server's 1Password token, read from stdin (--remove removes it)
+  server owner-link        Print a link that signs an Owner in, once and within 15 minutes, for one who can't sign in
+                           (--owner <login> when there are several)
   automations 1password <host> --workspace <slug>
                            Set an automations host's 1Password token for the one workspace it runs, read from stdin
                            (--remove instead of --workspace removes it)

@@ -1,10 +1,12 @@
 package install
 
 import (
+	"bufio"
 	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -195,5 +197,43 @@ func TestServerRestore_Refused_RestartsNothing(t *testing.T) {
 	t.Run("with no server installed", func(t *testing.T) {
 		th := newTestHost(t)
 		require.ErrorIs(t, th.runServer(t.Context(), []string{"restore", "--yes", "/tmp/backup.db"}), errNoServer)
+	})
+}
+
+// `nexul server owner-link` has the installed server make the link in its own database, asks whose only when there is a
+// choice and someone to ask, and touches nothing else: the server goes on running.
+func TestServerOwnerLink_MakesTheLinkThroughTheServerBinary(t *testing.T) {
+	const link = "https://nexul.example.com/login/owner#nxo_made-up"
+	for name, tt := range map[string]struct {
+		args        []string
+		owners      string
+		answer      string
+		interactive bool
+		want        string
+	}{
+		"one Owner":                      {owners: "alice", interactive: true, want: ""},
+		"several, asked":                 {owners: "alice\nbob", answer: "bob\n", interactive: true, want: " --owner bob"},
+		"several, named":                 {args: []string{"--owner", "bob"}, owners: "alice\nbob", interactive: true, want: " --owner bob"},
+		"nobody to ask, left to it":      {owners: "alice\nbob", want: ""},
+		"several, the first by an Enter": {owners: "alice\nbob", answer: "\n", interactive: true, want: " --owner alice"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			th := newTestHost(t)
+			dir := th.installed(t)
+			th.Interactive, th.In = tt.interactive, bufio.NewReader(strings.NewReader(tt.answer))
+			made := filepath.Join(th.Paths.UnitRoot, "server", "nexul-server") + " owner-link --db " + filepath.Join(dir, "data", "nexul.db")
+			th.exec.answers[made] = fakeAnswer{out: link}
+			th.exec.answers[made+" --list"] = fakeAnswer{out: tt.owners}
+			th.exec.calls = nil
+
+			require.NoError(t, th.runServer(t.Context(), append([]string{"owner-link"}, tt.args...)))
+
+			assert.Equal(t, made+tt.want, th.exec.calls[len(th.exec.calls)-1])
+			assert.Contains(t, th.out.String(), link)
+			assert.False(t, th.exec.ran("systemctl restart nexul-server.service"))
+		})
+	}
+	t.Run("with no server installed", func(t *testing.T) {
+		require.ErrorIs(t, newTestHost(t).runServer(t.Context(), []string{"owner-link"}), errNoServer)
 	})
 }

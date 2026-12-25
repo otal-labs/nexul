@@ -187,6 +187,7 @@
   "POST /api/auth/oauth/authorize": ["none"],
   "POST /api/auth/onboarding/owner": ["none"],
   "POST /api/auth/onboarding/profile": ["none"],
+  "POST /api/auth/owner-links/redeem": ["none"],
   "POST /api/auth/passkeys": ["none"],
   "POST /api/auth/passkeys/login/finish": ["none"],
   "POST /api/auth/passkeys/login/start": ["none"],

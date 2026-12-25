@@ -88,7 +88,7 @@ export const LoginPage = () => {
           {exchange.error != null && <InlineNotice title="Couldn't sign you in" className="mt-6">{errorMessage(exchange.error)}</InlineNotice>}
           {nothingEnabled && (
             <InlineNotice title="No sign-in works here" className="mt-6">
-              GitHub sign-in is off on this server. If it was restored from a backup, put its old auth-secret file back and restart it.
+              GitHub sign-in is off on this server. If it was restored from a backup, put its old auth-secret file back and restart it. The Owner can also get in with a link: run <code>sudo nexul server owner-link</code> on the server.
             </InlineNotice>
           )}
           <div className="mt-6 grid gap-2">

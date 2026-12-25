@@ -97,6 +97,7 @@ var otherTopRoutes = map[string]string{
 	`"GET /api/auth/bootstrap-status"`:                        "sign-in",
 	`"POST /api/setup/unlock"`:                                "the setup code",
 	`"POST /api/auth/connect-codes/exchange"`:                 "the connect code",
+	`"POST /api/auth/owner-links/redeem"`:                     "the owner link's token",
 	`"POST /api/auth/passkeys/login/start"`:                   "sign-in",
 	`"POST /api/auth/passkeys/login/finish"`:                  "sign-in",
 	`"POST /api/auth/bootstrap"`:                              "the setup pass",
