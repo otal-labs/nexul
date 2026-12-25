@@ -173,6 +173,15 @@ func (f *fakeVersionsRepo) InsertActive(_ context.Context, v *Version) error {
 	return nil
 }
 
+func (f *fakeVersionsRepo) WithdrawPending(_ context.Context, versionID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if v, ok := f.rows[versionID]; ok && v.Status == VersionPending {
+		delete(f.rows, versionID)
+	}
+	return nil
+}
+
 func (f *fakeVersionsRepo) FillSource(_ context.Context, versionID, source string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

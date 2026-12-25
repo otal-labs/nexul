@@ -4,6 +4,9 @@ INSERT INTO automation_versions (id, automation_id, sequence, code, source, push
 -- name: DeletePendingAutomationVersion :exec
 DELETE FROM automation_versions WHERE automation_id = ? AND status = ?;
 
+-- name: DeletePendingAutomationVersionByID :exec
+DELETE FROM automation_versions WHERE id = ? AND status = ?;
+
 -- name: CountAutomationVersionForAutomation :one
 SELECT COUNT(*) FROM automation_versions WHERE id = ? AND automation_id = ?;
 

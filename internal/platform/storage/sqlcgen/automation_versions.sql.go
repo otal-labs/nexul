@@ -54,6 +54,20 @@ func (q *Queries) DeletePendingAutomationVersion(ctx context.Context, arg Delete
 	return err
 }
 
+const deletePendingAutomationVersionByID = `-- name: DeletePendingAutomationVersionByID :exec
+DELETE FROM automation_versions WHERE id = ? AND status = ?
+`
+
+type DeletePendingAutomationVersionByIDParams struct {
+	ID     string
+	Status string
+}
+
+func (q *Queries) DeletePendingAutomationVersionByID(ctx context.Context, arg DeletePendingAutomationVersionByIDParams) error {
+	_, err := q.db.ExecContext(ctx, deletePendingAutomationVersionByID, arg.ID, arg.Status)
+	return err
+}
+
 const fillAutomationVersionSource = `-- name: FillAutomationVersionSource :exec
 UPDATE automation_versions SET source = ? WHERE id = ? AND source = ''
 `

@@ -244,6 +244,43 @@ func TestVersionsService_SeedVersion(t *testing.T) {
 		assert.Equal(t, "code v2", pending.Code)
 	})
 
+	t.Run("shipped code the owner replaced with their own is offered again only once it changed", func(t *testing.T) {
+		ctx := context.Background()
+		autoRepo, repo := newFakeRepo(), newFakeVersionsRepo()
+		seedAutomation(t, autoRepo, "default-1")
+		s := newTestVersionsService(autoRepo, repo, allowAll("owner"))
+		_, err := s.SeedVersion(ctx, "default-1", "code v1", "", "seed")
+		require.NoError(t, err)
+		own, err := s.Push(ctx, "owner", "default-1", "my code", "", "mine")
+		require.NoError(t, err)
+		_, err = s.Activate(ctx, "owner", "default-1", own.ID)
+		require.NoError(t, err)
+
+		// What an older server offered at each start.
+		stale := &Version{ID: "stale", AutomationID: "default-1", Code: "code v1", PusherID: seedPusherID, Message: "seed", Status: VersionPending}
+		require.NoError(t, repo.ReplacePending(ctx, stale))
+		v, err := s.SeedVersion(ctx, "default-1", "code v1", "", "seed")
+		require.NoError(t, err)
+		assert.Nil(t, v)
+		_, pending, err := s.Diff(ctx, "owner", "default-1")
+		require.NoError(t, err)
+		assert.Nil(t, pending, "the same code again is no upgrade")
+
+		draft, err := s.Push(ctx, "owner", "default-1", "my next code", "", "mine")
+		require.NoError(t, err)
+		_, err = s.SeedVersion(ctx, "default-1", "code v1", "", "seed")
+		require.NoError(t, err)
+		_, pending, err = s.Diff(ctx, "owner", "default-1")
+		require.NoError(t, err)
+		require.NotNil(t, pending)
+		assert.Equal(t, draft.ID, pending.ID, "a person's own push stays")
+
+		v, err = s.SeedVersion(ctx, "default-1", "code v2", "", "upgrade")
+		require.NoError(t, err)
+		require.NotNil(t, v)
+		assert.Equal(t, VersionPending, v.Status)
+	})
+
 	t.Run("a real repo failure (not just 'no active yet') is wrapped, not swallowed", func(t *testing.T) {
 		autoRepo := newFakeRepo()
 		seedAutomation(t, autoRepo, "default-1")

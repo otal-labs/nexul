@@ -158,3 +158,20 @@ func TestAutomationVersionsRepo_ListByAutomation_NewestFirst(t *testing.T) {
 	assert.Equal(t, "v2", list[0].ID, "newest sequence first")
 	assert.Equal(t, "v1", list[1].ID)
 }
+
+func TestAutomationVersionsRepo_WithdrawPending_LeavesOneThatWasActivated(t *testing.T) {
+	s := newTestStore(t)
+	seedTestAutomation(t, s, "a1")
+	for _, id := range []string{"v1", "v2"} {
+		require.NoError(t, s.AutomationVersions.ReplacePending(t.Context(), &automations.Version{ID: id, AutomationID: "a1", Code: id, PusherID: "owner", Status: automations.VersionPending, CreatedAt: time.Now().UTC()}))
+		if id == "v1" {
+			_, err := s.AutomationVersions.Activate(t.Context(), "a1", id)
+			require.NoError(t, err)
+		}
+		require.NoError(t, s.AutomationVersions.WithdrawPending(t.Context(), id))
+	}
+	left, err := s.AutomationVersions.ListByAutomation(t.Context(), "a1")
+	require.NoError(t, err)
+	require.Len(t, left, 1)
+	assert.Equal(t, "v1", left[0].ID)
+}
