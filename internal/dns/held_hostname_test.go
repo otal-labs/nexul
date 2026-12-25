@@ -37,3 +37,38 @@ func TestRouteTunnelHostname_NeverTakesAnExposedHostname(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, before, after, "the exposed hostname leads where it did")
 }
+
+// Nexul is opened at its own address until that is changed, so a hostname that moves off it leaves the record there.
+func TestAHostnameThatMoves_LeavesTheInstancesOwnRecord(t *testing.T) {
+	for name, move := range map[string]func(*Service, *fakeRepo, string) error{
+		"a tunnel's": func(s *Service, repo *fakeRepo, hostname string) error {
+			repo.tunnels["t1"] = &Tunnel{ID: "t1", Name: "home", Hostname: "nexul.example.com", ZoneID: "z1", Zone: "example.com", RecordID: "own"}
+			_, err := s.RouteTunnelHostname(t.Context(), RouteTunnelInput{TunnelID: "t1", Hostname: hostname, ZoneID: "z1", Zone: "example.com", Service: "http://localhost:8080"})
+			return err
+		},
+		"a service's": func(s *Service, repo *fakeRepo, hostname string) error {
+			repo.hostnames["api"] = &ServiceHostname{Service: "api", Hostname: "nexul.example.com", ZoneID: "z1", Zone: "example.com", RecordID: "own"}
+			_, err := s.SetServiceHostname(t.Context(), ServiceHostnameInput{Service: "api", Hostname: hostname, ZoneID: "z1", Zone: "example.com", Type: RecordCNAME, Target: "t1.cfargotunnel.com"})
+			return err
+		},
+	} {
+		repo, p := newFakeRepo(), newFakeProvider()
+		s := newTunnelServiceWith(repo, p, newFakeTunnelProvider(), nil, "https://nexul.example.com")
+		p.records["z1"] = []Record{{ID: "own", ZoneID: "z1", Type: RecordCNAME, Name: "nexul.example.com", Content: "t1.cfargotunnel.com"}}
+		require.NoError(t, move(s, repo, "new.example.com"), name)
+		require.Len(t, p.records["z1"], 2, name)
+		assert.Equal(t, "nexul.example.com", p.records["z1"][0].Name, name)
+		if name == "a tunnel's" {
+			_, err := s.RouteTunnelHostname(t.Context(), RouteTunnelInput{TunnelID: "t1", Hostname: "nexul.example.com", ZoneID: "z1", Zone: "example.com", Service: "http://localhost:8080"})
+			require.NoError(t, err, "back again")
+			require.Len(t, p.records["z1"], 1, "it takes the record that waited for it, and leaves none")
+			assert.Equal(t, "own", p.records["z1"][0].ID)
+			continue
+		}
+
+		s.settings = &fakeSettings{instanceURL: "https://new.example.com"}
+		p.records["z1"] = p.records["z1"][:1]
+		require.NoError(t, move(s, repo, "other.example.com"), name)
+		require.Len(t, p.records["z1"], 1, name+": a record nothing needs moves with its hostname")
+	}
+}

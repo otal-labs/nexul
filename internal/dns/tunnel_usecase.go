@@ -318,11 +318,11 @@ func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 	}
 	// A CNAME to *.cfargotunnel.com only resolves through Cloudflare's proxy; DNS-only leaves the hostname dead.
 	input := RecordInput{Type: RecordCNAME, Name: name, Content: in.TunnelID + ".cfargotunnel.com", TTL: 1, Proxied: true}
-	rec, err := s.pointRecord(ctx, dnsp, Record{ID: t.RecordID, ZoneID: t.ZoneID}, in.ZoneID, t.Hostname, input)
+	rec, err := s.pointRecord(ctx, dnsp, Record{ID: t.RecordID, ZoneID: t.ZoneID}, in.ZoneID, t.Hostname, "tunnel:"+t.ID, input)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.removeLeftBehind(ctx, dnsp, Record{ID: t.RecordID, ZoneID: t.ZoneID}, in.ZoneID, "tunnel:"+t.ID); err != nil {
+	if err := s.removeLeftBehind(ctx, dnsp, Record{ID: t.RecordID, ZoneID: t.ZoneID}, rec.ID, "tunnel:"+t.ID); err != nil {
 		return nil, err
 	}
 	evt := s.tunnelEvent(TunnelChangedEvent{
@@ -343,22 +343,41 @@ func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 }
 
 // pointRecord writes the record of a tunnel's or a service's own hostname. held, the one it has, is updated in place rather
-// than colliding on the name; one deleted at the provider since is made again, and one a stopped attempt made is reused.
-func (s *Service) pointRecord(ctx context.Context, dnsp DNSProvider, held Record, zoneID, hostname string, in RecordInput) (*Record, error) {
-	if held.ID != "" && held.ZoneID == zoneID {
-		rec, err := dnsp.UpdateRecord(ctx, zoneID, held.ID, in)
-		if err = s.classify(err); !errors.Is(err, apperrs.ErrNotFound) {
-			return rec, err
-		}
+// than colliding on the name; one deleted at the provider since is made again, and one a stopped attempt made is reused. One
+// still needed under its old name, as the instance's own address is until it is changed, is left and a new one made.
+func (s *Service) pointRecord(ctx context.Context, dnsp DNSProvider, held Record, zoneID, hostname, service string, in RecordInput) (*Record, error) {
+	if held.ID == "" || held.ZoneID != zoneID {
+		return s.createOrReuseRecord(ctx, dnsp, zoneID, hostname, in)
 	}
-	return s.createOrReuseRecord(ctx, dnsp, zoneID, hostname, in)
+	records, err := dnsp.ListRecords(ctx, zoneID)
+	if err != nil {
+		return nil, s.classify(err)
+	}
+	i := slices.IndexFunc(records, func(r Record) bool { return r.ID == held.ID })
+	if i >= 0 && !strings.EqualFold(records[i].Name, hostname) {
+		err = s.recordFree(ctx, held.ID, service, records[i].Name)
+	}
+	if err != nil && !errors.Is(err, apperrs.ErrConflict) {
+		return nil, err
+	}
+	// Its hostname may have the very record it needs, kept when it moved away: renaming the held one onto it is refused.
+	back := slices.ContainsFunc(records, func(r Record) bool {
+		return r.ID != held.ID && strings.EqualFold(r.Name, hostname) && r.Type == in.Type && strings.EqualFold(r.Content, in.Content)
+	})
+	if i < 0 || err != nil || back {
+		return s.createOrReuseRecord(ctx, dnsp, zoneID, hostname, in)
+	}
+	rec, err := dnsp.UpdateRecord(ctx, zoneID, held.ID, in)
+	if err = s.classify(err); errors.Is(err, apperrs.ErrNotFound) {
+		return s.createOrReuseRecord(ctx, dnsp, zoneID, hostname, in)
+	}
+	return rec, err
 }
 
-// removeLeftBehind deletes held once its hostname has its record in another zone, before the new one is saved: a try that fails
-// here is finished by the next. One still needed, or that the caller or Nexul may not remove, stays, or the hostname could never
-// leave that zone.
-func (s *Service) removeLeftBehind(ctx context.Context, dnsp DNSProvider, held Record, zoneID, service string) error {
-	if held.ID == "" || held.ZoneID == zoneID {
+// removeLeftBehind deletes held once its hostname has another record, now's, before that one is saved: a try that fails here is
+// finished by the next. One still needed, or that the caller or Nexul may not remove, stays, or the hostname could never move.
+func (s *Service) removeLeftBehind(ctx context.Context, dnsp DNSProvider, held Record, now, service string) error {
+	if held.ID == "" || held.ID == now {
 		return nil
 	}
 	err := s.require(ctx, permissions.DNSDelete)
@@ -366,7 +385,7 @@ func (s *Service) removeLeftBehind(ctx context.Context, dnsp DNSProvider, held R
 		err = s.deleteUnneeded(ctx, dnsp, held, service)
 	}
 	if permissions.Refused(err) || errors.Is(err, apperrs.ErrConflict) {
-		slog.WarnContext(ctx, "a hostname moved to another zone left its old record behind", "zone_id", held.ZoneID, "record_id", held.ID, "error", err)
+		slog.WarnContext(ctx, "a hostname that moved left its old record behind", "zone_id", held.ZoneID, "record_id", held.ID, "error", err)
 		return nil
 	}
 	return err

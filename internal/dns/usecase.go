@@ -421,7 +421,7 @@ func (s *Service) SetServiceHostname(ctx context.Context, in ServiceHostnameInpu
 		return nil, fmt.Errorf("get service hostname %s: %w", in.Service, err)
 	}
 	hostname := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Hostname), "."))
-	rec, err := s.pointRecord(ctx, p, Record{ID: held.RecordID, ZoneID: held.ZoneID}, in.ZoneID, hostname, RecordInput{Type: in.Type, Name: name, Content: in.Target, TTL: 1})
+	rec, err := s.pointRecord(ctx, p, Record{ID: held.RecordID, ZoneID: held.ZoneID}, in.ZoneID, hostname, in.Service, RecordInput{Type: in.Type, Name: name, Content: in.Target, TTL: 1})
 	if err != nil {
 		return nil, err
 	}
@@ -430,7 +430,7 @@ func (s *Service) SetServiceHostname(ctx context.Context, in ServiceHostnameInpu
 			return nil, err
 		}
 	}
-	if err := s.removeLeftBehind(ctx, p, Record{ID: held.RecordID, ZoneID: held.ZoneID}, in.ZoneID, in.Service); err != nil {
+	if err := s.removeLeftBehind(ctx, p, Record{ID: held.RecordID, ZoneID: held.ZoneID}, rec.ID, in.Service); err != nil {
 		return nil, err
 	}
 	sh := &ServiceHostname{
