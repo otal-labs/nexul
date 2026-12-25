@@ -111,7 +111,7 @@ func (s *Service) Install(own identity.OwnDevice, createdBy, name string, tier T
 		ID:            ids.New(),
 		Name:          name,
 		TrustTier:     tier,
-		WebhookURL:    strings.TrimRight(webhookURL, "/"),
+		WebhookURL:    webhookURL,
 		WebhookSecret: secret,
 		Scopes:        effective,
 		CreatedBy:     createdBy,
