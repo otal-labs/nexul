@@ -31,7 +31,7 @@ An exposure routes one hostname to one container.
 2. Click **Expose**, pick the **Container**, type the **Hostname** and **Container port**, and pick the **Zone**.
 3. Click **Expose**.
 
-Nexul picks or deploys the gateway, adds the DNS record, and the hostname shows on the canvas. **Unexpose** removes it. Exposing needs the Cloudflare connector.
+Nexul picks or deploys the gateway, adds the DNS record, and the hostname shows on the canvas. **Unexpose** removes it. Exposing needs the Cloudflare connector. The address of this instance is refused: led to a container, it would no longer open Nexul.
 
 A hostname given to a compose stack before its first deploy goes to the service that deploy starts, when it is the only one. When there are several, Nexul can't tell which one you meant: the hostname's row says that nothing serves it, so unexpose it and pick a service.
 

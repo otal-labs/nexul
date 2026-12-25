@@ -241,6 +241,18 @@ func TestService_CreateExposure_UsesTheTunnelsRunningAgent(t *testing.T) {
 	require.Len(t, tunnel.routeCalls, 1)
 }
 
+// It used to take the tunnel's route to Nexul over, which cut everybody off, whoever could have put it back included.
+func TestService_CreateExposure_TheInstancesOwnAddress_IsRefused(t *testing.T) {
+	t.Parallel()
+	s, repo, tunnel, _, _ := newAgentOnlyFixture(t)
+	in := whoamiExposure
+	in.Hostname = "Deploy.example.com."
+	_, err := s.CreateExposure(t.Context(), in)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Empty(t, tunnel.routeCalls)
+	assert.Empty(t, repo.gateways)
+}
+
 // TestService_CreateExposure_RetryConverges covers a retry after an attempt died between the DNS record and
 // the saved row: the leftover record is reused, a repeat returns the saved exposure, and the hostname stays
 // one row pointing at one record.
