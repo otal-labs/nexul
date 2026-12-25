@@ -1326,6 +1326,40 @@ func TestResolvePendingInvites(t *testing.T) {
 	})
 }
 
+// Every way into a workspace tells the pages already open, the person's own included.
+func TestJoiningAWorkspace_TellsWhoeverHasItOpen(t *testing.T) {
+	ctx := t.Context()
+	for _, tt := range []struct {
+		name string
+		join func(f *inviteTestFixture) error
+		want MemberEvent
+	}{
+		{"making one", func(f *inviteTestFixture) error {
+			f.repo.roleIDs = map[string]map[string][]string{}
+			return f.svc.furnish(ctx, "ws-9", "actor")
+		}, MemberEvent{UserID: "actor", WorkspaceID: "ws-9", ActorID: "actor", RoleIDsAdded: []string{"owner-role-ws-9"}}},
+		{"an invite to somebody with an account", func(f *inviteTestFixture) error {
+			f.users.register("bob", "u-bob")
+			return f.svc.InviteMember(ctx, "actor", "ws-1", "bob", "role-editor", "role-admin")
+		}, MemberEvent{UserID: "u-bob", WorkspaceID: "ws-1", ActorID: "actor", RoleIDsAdded: []string{"role-editor", "role-admin"}}},
+		{"a first sign-in with an invite waiting", func(f *inviteTestFixture) error {
+			if err := f.svc.InviteMember(ctx, "actor", "ws-1", "bob", "role-editor"); err != nil {
+				return err
+			}
+			return f.svc.ResolvePendingInvites(ctx, "bob", "u-bob")
+		}, MemberEvent{UserID: "u-bob", WorkspaceID: "ws-1", ActorID: "actor", RoleIDsAdded: []string{"role-editor"}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newInviteFixture()
+			f.grantManageMembers("actor")
+			require.NoError(t, tt.join(f))
+			require.Len(t, f.repo.events, 1)
+			assert.Equal(t, TopicWorkspaceMemberAdded, f.repo.events[0].Topic)
+			assert.Equal(t, tt.want, f.repo.events[0].Payload)
+		})
+	}
+}
+
 func TestSetMentionChipTemplate(t *testing.T) {
 	newFixture := func() (*Service, *fakeRepo, *fakeWorkspacePermissionGate) {
 		repo := newFakeRepo()
