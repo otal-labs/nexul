@@ -29,9 +29,9 @@ textarea{min-height:100px;resize:vertical}
 </style>
 <button class="open" type="button">Feedback</button>
 <dialog aria-labelledby="t"><form>
-<h2 id="t"></h2>
-<label>Title<input name="title" required maxlength="200"></label>
-<label>Description<textarea name="description" maxlength="10000"></textarea></label>
+<h2 id="t" dir="auto"></h2>
+<label>Title<input name="title" dir="auto" required maxlength="200"></label>
+<label>Description<textarea name="description" dir="auto" maxlength="10000"></textarea></label>
 <label>Email, if you want a reply<input name="email" type="email" maxlength="254" autocomplete="email"></label>
 <label class="check"><input name="shot" type="checkbox">Attach a screenshot of this page</label>
 <p class="msg" role="status"></p>

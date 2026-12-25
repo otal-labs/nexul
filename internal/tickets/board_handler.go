@@ -331,6 +331,7 @@ li:first-child{border-top:0}
 .state{font-size:12px;padding:1px 8px;border:1px solid var(--border);border-radius:999px;white-space:nowrap}
 .shipped{color:var(--success)}
 .body{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 16px}
+li .body{display:block;margin:0}
 form{display:grid;gap:8px;margin:0}
 input,textarea{font:inherit;font-size:16px;color:inherit;background:var(--card);border:1px solid var(--border);border-radius:6px;padding:8px 10px;min-height:44px;width:100%}
 textarea{min-height:96px;resize:vertical}
@@ -349,17 +350,17 @@ button{font:inherit;font-weight:500;justify-self:start;min-height:44px;padding:1
 {{end}}
 {{define "trap"}}<label class="trap" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>{{end}}
 {{define "board"}}{{template "head" .Title}}
-<h1>{{.Title}}</h1>
+<h1 dir="auto">{{.Title}}</h1>
 {{if .Visitor.Address}}<p class="meta">Signed in as {{.Visitor.Address}}. Your votes count once for this address{{if .Visitor.ShipMail}}, and it gets a mail when a request you posted or voted on ships{{end}}.</p>
 <div class="row"><form method="post" action="/pub/feedback/{{.Site}}/sign-out"><button class="quiet" type="submit">Sign out</button></form>
 <form method="post" action="/pub/feedback/{{.Site}}/forget"><button class="quiet" type="submit">Delete my address</button></form></div>
 {{end}}<h2>Requests</h2>
-{{if .Requests}}<ul>{{range .Requests}}<li><span class="votes"><strong>{{.Votes}}</strong>votes</span><span class="name"><a href="/pub/feedback/{{$.Site}}/r/{{.ID}}">{{.Title}}</a><br><span class="meta">{{.Comments}} comments · {{when .CreatedAt}}</span></span><span class="state {{.State}}">{{state .State}}</span></li>{{end}}</ul>
+{{if .Requests}}<ul>{{range .Requests}}<li><span class="votes"><strong>{{.Votes}}</strong>votes</span><span class="name"><a href="/pub/feedback/{{$.Site}}/r/{{.ID}}" dir="auto">{{.Title}}</a><br><span class="meta">{{.Comments}} comments · {{when .CreatedAt}}</span></span><span class="state {{.State}}">{{state .State}}</span></li>{{end}}</ul>
 {{else}}<p class="empty">No requests yet. Be the first.</p>
 {{end}}<h2>New request</h2>
 <form method="post" action="/pub/feedback/{{.Site}}">
-<input name="title" maxlength="120" required placeholder="What would you like?" aria-label="Title">
-<textarea name="body" maxlength="2000" placeholder="Details (optional)" aria-label="Details"></textarea>
+<input name="title" dir="auto" maxlength="120" required placeholder="What would you like?" aria-label="Title">
+<textarea name="body" dir="auto" maxlength="2000" placeholder="Details (optional)" aria-label="Details"></textarea>
 {{template "trap"}}<button type="submit">Post request</button>
 </form>
 {{if and .Visitor.SignIn (not .Visitor.Address)}}<h2>Sign in</h2>
@@ -370,7 +371,7 @@ button{font:inherit;font-weight:500;justify-self:start;min-height:44px;padding:1
 </form>
 {{end}}{{template "foot"}}{{end}}
 {{define "sign-in"}}{{template "head" "Sign in"}}
-{{if .Token}}<h1>Sign in to {{.Title}}</h1>
+{{if .Token}}<h1>Sign in to <bdi>{{.Title}}</bdi></h1>
 <p>As {{.Address}}.</p>
 <p class="meta">The board keeps this address, encrypted, to count your votes once and, if it sends such mail, to tell you when a request you posted or voted on ships. It never shows the address to the people who run the board. It is deleted when you ask, or a year after you last signed in.</p>
 <form method="post" action="/pub/feedback/{{.Site}}/session"><input type="hidden" name="t" value="{{.Token}}"><button type="submit">Sign in</button></form>
@@ -386,17 +387,17 @@ button{font:inherit;font-weight:500;justify-self:start;min-height:44px;padding:1
 <p>Your address is gone from the board, and it mails you nothing more.</p>
 {{end}}{{template "foot"}}{{end}}
 {{define "request"}}{{template "head" .Request.Title}}
-<p class="meta"><a class="back" href="/pub/feedback/{{.Site}}">← {{.Title}}</a></p>
-<h1>{{.Request.Title}}</h1>
+<p class="meta"><a class="back" href="/pub/feedback/{{.Site}}">← <bdi>{{.Title}}</bdi></a></p>
+<h1 dir="auto">{{.Request.Title}}</h1>
 <p class="meta"><span class="state {{.Request.State}}">{{state .Request.State}}</span> · {{.Request.Votes}} votes · {{when .Request.CreatedAt}}</p>
-{{if .Request.Body}}<p class="body">{{.Request.Body}}</p>{{end}}
+{{if .Request.Body}}<p class="body" dir="auto">{{.Request.Body}}</p>{{end}}
 <form method="post" action="/pub/feedback/{{.Site}}/r/{{.Request.ID}}/vote">{{template "trap"}}<button type="submit">Vote</button></form>
 <h2>Comments</h2>
-{{if .Comments}}<ul>{{range .Comments}}<li><span class="name"><span class="body">{{.Body}}</span><br><span class="meta">{{when .CreatedAt}}</span></span></li>{{end}}</ul>
+{{if .Comments}}<ul>{{range .Comments}}<li><span class="name"><span class="body" dir="auto">{{.Body}}</span><span class="meta">{{when .CreatedAt}}</span></span></li>{{end}}</ul>
 {{else}}<p class="empty">No comments yet.</p>
 {{end}}<h2>Add a comment</h2>
 <form method="post" action="/pub/feedback/{{.Site}}/r/{{.Request.ID}}/comments">
-<textarea name="body" maxlength="1000" required aria-label="Comment"></textarea>
+<textarea name="body" dir="auto" maxlength="1000" required aria-label="Comment"></textarea>
 {{template "trap"}}<button type="submit">Comment</button>
 </form>
 {{template "foot"}}{{end}}`))

@@ -258,21 +258,21 @@ th,td{border:1px solid var(--border);padding:6px 10px;text-align:left}
 </head>
 <body>
 <header>
-<a class="name" href="{{.Site.Path}}">{{.Site.Name}}</a>
-{{if not .Site.Link}}<form action="{{.Site.Path}}search" method="get" role="search"><input type="search" name="q" value="{{.Query}}" placeholder="Search" aria-label="Search these docs"></form>
+<a class="name" href="{{.Site.Path}}" dir="auto">{{.Site.Name}}</a>
+{{if not .Site.Link}}<form action="{{.Site.Path}}search" method="get" role="search"><input type="search" name="q" dir="auto" value="{{.Query}}" placeholder="Search" aria-label="Search these docs"></form>
 {{end}}</header>
 <div class="layout{{if .Site.Link}} single{{end}}">
-{{if not .Site.Link}}<nav aria-label="Pages"><ul>{{range .Site.Pages}}<li><a href="{{$.Site.Path}}{{.ID}}"{{if and $.Doc (eq .ID $.Doc.ID)}} aria-current="page"{{end}}>{{.Title}}</a></li>{{end}}</ul></nav>{{end}}
+{{if not .Site.Link}}<nav aria-label="Pages"><ul>{{range .Site.Pages}}<li><a href="{{$.Site.Path}}{{.ID}}"{{if and $.Doc (eq .ID $.Doc.ID)}} aria-current="page"{{end}} dir="auto">{{.Title}}</a></li>{{end}}</ul></nav>{{end}}
 <main>
-{{if .Doc}}<article><h1>{{.Doc.Title}}</h1>
+{{if .Doc}}<article><h1 dir="auto">{{.Doc.Title}}</h1>
 {{.Body}}
 </article>
 <a class="md" href="{{.Site.Path}}{{.Doc.ID}}.md">View as markdown</a>
-{{else}}<h1>{{if .Searched}}Search{{else}}{{.Site.Name}}{{end}}</h1>
-{{if .Listing}}<ul class="listing">{{range .Listing}}<li><a href="{{$.Site.Path}}{{.ID}}">{{.Title}}</a></li>{{end}}</ul>
+{{else}}<h1 dir="auto">{{if .Searched}}Search{{else}}{{.Site.Name}}{{end}}</h1>
+{{if .Listing}}<ul class="listing">{{range .Listing}}<li><a href="{{$.Site.Path}}{{.ID}}" dir="auto">{{.Title}}</a></li>{{end}}</ul>
 {{else}}<p class="empty">{{if .Searched}}No page matches {{.Query}}.{{else}}No pages yet.{{end}}</p>{{end}}
 {{end}}</main>
-{{if .TOC}}<aside aria-label="On this page"><h2>On this page</h2><ul>{{range .TOC}}<li{{if eq .Level 3}} class="l3"{{end}}><a href="#{{.ID}}">{{.Text}}</a></li>{{end}}</ul></aside>{{end}}
+{{if .TOC}}<aside aria-label="On this page"><h2>On this page</h2><ul>{{range .TOC}}<li{{if eq .Level 3}} class="l3"{{end}}><a href="#{{.ID}}" dir="auto">{{.Text}}</a></li>{{end}}</ul></aside>{{end}}
 </div>
 </body>
 </html>
