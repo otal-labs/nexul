@@ -493,8 +493,9 @@ func (r *Runner) advancePipelines(ctx context.Context, pass *queuePass) error {
 		err := r.advancePipeline(ctx, at)
 		if err != nil && !errors.Is(err, apperrs.ErrConflict) {
 			r.log.Error("plays: move a pipeline on", "pipeline_run", at.Run.ID, "ticket", at.Run.TicketID, "error", err)
+			pass.wakeAt(pass.now.Add(heldRetry))
 		}
-		// Something else is on the ticket, or the move failed. Its end wakes the queue, but a queued run skipped there doesn't.
+		// Something else is on the ticket. Its end wakes the queue, but a queued run skipped there doesn't.
 		if at.Run.State == PipelineRunning && at.Run.ItemID == "" {
 			pass.wakeAt(pass.now.Add(heldRetry))
 		}
@@ -631,7 +632,7 @@ func (r *Runner) pipelineHeld(ctx context.Context, it *QueueItem) bool {
 	}
 	reason, err := r.whyHeld(ctx, it)
 	if err != nil {
-		r.log.Error("plays: check a pipeline's queued run", "item", it.ID, "error", err)
+		r.stepFailed("plays: check a pipeline's queued run", "item", it.ID, "error", err)
 		return true
 	}
 	if reason != "" {

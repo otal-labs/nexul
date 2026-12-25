@@ -491,7 +491,7 @@ const noYes = "no approval of the goal, or no yes to running this piece, stands 
 
 // queueGoalPieces drops the queued runs whose yes has ended and queues the run of every piece that came free, each as the person who agreed to it. The dispatcher calls
 // it before each pass, so whatever freed a piece, a restart included, it is found.
-func (r *Runner) queueGoalPieces(ctx context.Context) error {
+func (r *Runner) queueGoalPieces(ctx context.Context, pass *queuePass) error {
 	if r.goals == nil {
 		return nil
 	}
@@ -518,6 +518,7 @@ func (r *Runner) queueGoalPieces(ctx context.Context) error {
 		}
 		if _, err := r.goals.Enqueue(ctx, it, d, r.queueEvent(TopicQueued, it)); err != nil {
 			r.log.Error("plays: queue the run of a goal piece", "ticket", d.TicketID, "goal", d.GoalID, "error", err)
+			pass.wakeAt(pass.now.Add(heldRetry))
 		}
 	}
 	return nil
@@ -535,7 +536,7 @@ func (r *Runner) goalHeld(ctx context.Context, it *QueueItem) (standing, stop bo
 		return false, true
 	}
 	if err != nil {
-		r.log.Error("plays: check a goal piece's queued run", "item", it.ID, "error", err)
+		r.stepFailed("plays: check a goal piece's queued run", "item", it.ID, "error", err)
 		return false, true
 	}
 	if p.GoalDone {
