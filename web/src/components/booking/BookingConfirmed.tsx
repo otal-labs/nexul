@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { CalendarCheck, Video } from "lucide-react";
 
 import { SignedOutHeader } from "@/components/auth/SignedOutHeader";
+import { CopyButton } from "@/components/settings/CopyButton";
 import { Button } from "@/components/ui/button";
 import { formatCall, manageLink, type BookingReceipt } from "@/models/Booking";
 
@@ -28,7 +29,7 @@ export const BookingConfirmed = ({ slug, name, receipt, email, emailed, timeZone
       }
     />
     <p className="text-sm text-pretty text-muted-foreground">
-      {emailed ? `The invite is on its way to ${email}, with a link to change or cancel.` : "Keep the link below to change or cancel."}
+      {emailed ? `The invite is on its way to ${email}, with a link to change or cancel.` : "Copy the link to change or cancel now: this page won't show it again."}
     </p>
     <div className="grid gap-2">
       {receipt.link && (
@@ -42,6 +43,7 @@ export const BookingConfirmed = ({ slug, name, receipt, email, emailed, timeZone
       <Button asChild size="lg" variant="outline">
         <Link to={manageLink(slug, receipt.id, receipt.token)}>Change or cancel</Link>
       </Button>
+      {!emailed && <CopyButton value={`${window.location.origin}${manageLink(slug, receipt.id, receipt.token)}`} label="Copy link" className="h-10" />}
     </div>
   </div>
 );
