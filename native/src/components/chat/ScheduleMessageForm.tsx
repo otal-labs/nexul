@@ -2,7 +2,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 
-import { deviceTimezone, nextScheduleSlot, type ScheduledMessage } from "@nexul/client-core/chat";
+import { deviceTimezone, nextScheduleSlot, scheduleEdit, type ScheduledMessage } from "@nexul/client-core/chat";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { ScheduleRepeatSwitch } from "@/components/chat/ScheduleRepeatSwitch";
@@ -38,13 +38,12 @@ export const ScheduleMessageForm = ({ conversationId, body: draft, editing }: Sc
   const saveLabel = editing ? "Save" : "Schedule";
 
   const save = () => {
-    const input = { body: body.trim(), repeats, timezone: deviceTimezone() };
+    const input = { body: body.trim(), repeats, timezone: deviceTimezone(), send_at: at.toISOString() };
     if (editing) {
-      // An unmoved time stays out, so a repeat keeps the day it steps from.
-      update.mutate({ id: editing.id, change: moved ? { ...input, send_at: at.toISOString() } : input }, { onSuccess: () => router.back() });
+      update.mutate({ id: editing.id, change: scheduleEdit(editing, input) }, { onSuccess: () => router.back() });
       return;
     }
-    schedule.mutate({ ...input, send_at: at.toISOString() }, {
+    schedule.mutate(input, {
       onSuccess: () => {
         handOff(conversationId);
         router.back();

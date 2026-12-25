@@ -429,6 +429,13 @@ export interface ScheduleInput {
 // The zone a repeat keeps its clock time in: the device's own.
 export const deviceTimezone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
+// The change an edited schedule sends. A time left as it was stays out, so a repeat keeps the day it steps from, and with it
+// the zone: saving the text on a trip would otherwise have the repeat follow the clock changes of the place visited.
+export const scheduleEdit = (scheduled: ScheduledMessage, { send_at, timezone, ...rest }: ScheduleInput): Partial<ScheduleInput> => {
+  if (Date.parse(send_at) !== Date.parse(scheduled.send_at)) return { ...rest, send_at, timezone };
+  return scheduled.repeats === "none" ? { ...rest, timezone } : rest;
+};
+
 const HOUR_MS = 3_600_000;
 
 // Where a new schedule starts: the next full hour, or the one after when that is under a quarter of an hour away.

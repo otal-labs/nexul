@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { deviceTimezone, nextScheduleSlot, type ScheduleInput, type ScheduledMessage } from "@nexul/client-core/chat";
+import { deviceTimezone, nextScheduleSlot, scheduleEdit, type ScheduleInput, type ScheduledMessage } from "@nexul/client-core/chat";
 
 import { dateInput, instantOf, timeInput } from "@/utils/CalendarUtility";
 
@@ -39,8 +39,5 @@ export const scheduleInput = (form: ScheduleFormData): ScheduleInput => ({
   timezone: deviceTimezone(),
 });
 
-// A change sends a new time only when it moved, so a repeat keeps the start it steps from.
-export const scheduleChange = (scheduled: ScheduledMessage, form: ScheduleFormData): Partial<ScheduleInput> => {
-  const { send_at, ...rest } = scheduleInput(form);
-  return Date.parse(send_at) === Date.parse(scheduled.send_at) ? rest : { ...rest, send_at };
-};
+export const scheduleChange = (scheduled: ScheduledMessage, form: ScheduleFormData): Partial<ScheduleInput> =>
+  scheduleEdit(scheduled, scheduleInput(form));

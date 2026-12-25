@@ -275,6 +275,26 @@ func TestService_SendDueScheduledMessages(t *testing.T) {
 	}
 }
 
+// TestService_UpdateScheduledMessage_ANewRepeatStepsFromTheNextSend: a daily message next due on a Wednesday, made weekly,
+// goes on on Wednesdays, whatever day its first send was.
+func TestService_UpdateScheduledMessage_ANewRepeatStepsFromTheNextSend(t *testing.T) {
+	repo := newFakeRepo()
+	s := newTestService(repo)
+	repo.conversations["c-1"] = &Conversation{ID: "c-1", WorkspaceID: "w-1", Kind: KindChannel, Name: "eng"}
+	next := fixedNow.Add(time.Hour)
+	repo.scheduled = map[string]*ScheduledMessage{"sm-1": {
+		ID: "sm-1", ConversationID: "c-1", AuthorID: "u-1", Body: "Standup", StartsAt: next.AddDate(0, 0, -9), SendAt: next, Repeats: RepeatDaily, Timezone: "UTC",
+	}}
+
+	m, err := s.UpdateScheduledMessage(t.Context(), "sm-1", "u-1", ScheduleChange{Repeats: new(RepeatWeekly)})
+	require.NoError(t, err)
+
+	assert.Equal(t, next, m.SendAt)
+	after, ok := m.NextAfter(next)
+	require.True(t, ok)
+	assert.Equal(t, next.AddDate(0, 0, 7), after)
+}
+
 func TestService_SendScheduledMessageNow_KeepsARepeatsNextSend(t *testing.T) {
 	ctx := t.Context()
 	repo := newFakeRepo()

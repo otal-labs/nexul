@@ -83,7 +83,8 @@ func (s *Service) PageScheduledMessages(ctx context.Context, conversationID, cal
 	return s.repo.PageScheduledMessages(ctx, c.ID, callerID, w)
 }
 
-// UpdateScheduledMessage changes callerID's scheduled message; a new send time also becomes the start its repeat steps from.
+// UpdateScheduledMessage changes callerID's scheduled message; a new send time, or the next one
+// under a new repeat, becomes the start the repeat steps from.
 func (s *Service) UpdateScheduledMessage(ctx context.Context, id, callerID string, ch ScheduleChange) (*ScheduledMessage, error) {
 	if err := refuseScheduleHeld(ctx); err != nil {
 		return nil, err
@@ -99,8 +100,9 @@ func (s *Service) UpdateScheduledMessage(ctx context.Context, id, callerID strin
 	if ch.SendAt != nil {
 		m.StartsAt, m.SendAt, m.Missed = *ch.SendAt, *ch.SendAt, false
 	}
-	if ch.Repeats != nil {
-		m.Repeats = *ch.Repeats
+	// A new repeat steps from the send people see, not from a first one that may be weeks back on another day.
+	if ch.Repeats != nil && *ch.Repeats != m.Repeats {
+		m.Repeats, m.StartsAt = *ch.Repeats, m.SendAt
 	}
 	if ch.Timezone != nil {
 		m.Timezone = *ch.Timezone
