@@ -41,8 +41,9 @@ ON CONFLICT(meeting_id, user_id) DO NOTHING;
 DELETE FROM meeting_invitees
 WHERE meeting_id = sqlc.arg(meeting_id) AND user_id NOT IN (SELECT value FROM json_each(sqlc.arg(user_ids)));
 
--- name: MeetingReplySave :execrows
-UPDATE meeting_invitees SET reply = ?, replied_at = ? WHERE meeting_id = ? AND user_id = ?;
+-- name: MeetingReplySave :exec
+UPDATE meeting_invitees SET reply = sqlc.arg(reply), replied_at = sqlc.arg(replied_at)
+WHERE user_id = sqlc.arg(user_id) AND meeting_id IN (SELECT value FROM json_each(sqlc.arg(meeting_ids)));
 
 -- name: MeetingNextReminder :one
 SELECT MIN(next_remind_at) FROM meetings WHERE next_remind_at IS NOT NULL;

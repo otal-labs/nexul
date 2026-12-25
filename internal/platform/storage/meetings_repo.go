@@ -134,6 +134,14 @@ func (r *MeetingsRepo) Change(ctx context.Context, id string, change calendar.Me
 				return err
 			}
 		}
+		if out.Reply != nil {
+			err := q.MeetingReplySave(ctx, sqlcgen.MeetingReplySaveParams{
+				Reply: string(out.Reply.Reply), RepliedAt: nullUnixPtr(&out.Reply.At), UserID: out.Reply.UserID, MeetingIds: idsJSON(out.Reply.MeetingIDs),
+			})
+			if err != nil {
+				return fmt.Errorf("save reply to meeting %s: %w", id, err)
+			}
+		}
 		return insertOutboxRows(ctx, tx, out.Events)
 	})
 }
@@ -266,18 +274,6 @@ func saveMeetings(ctx context.Context, q *sqlcgen.Queries, meetings []*calendar.
 		}
 	}
 	return nil
-}
-
-func (r *MeetingsRepo) SaveReply(ctx context.Context, meetingID, userID string, reply calendar.Reply, at time.Time, evts ...eventbus.OutboxEvent) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).MeetingReplySave(ctx, sqlcgen.MeetingReplySaveParams{
-			Reply: string(reply), RepliedAt: sql.NullInt64{Int64: at.Unix(), Valid: true}, MeetingID: meetingID, UserID: userID,
-		})
-		if err := affectedOne(n, err, "save reply to meeting %s", meetingID); err != nil {
-			return err
-		}
-		return insertOutboxRows(ctx, tx, evts)
-	})
 }
 
 func (r *MeetingsRepo) NextReminder(ctx context.Context) (time.Time, bool, error) {

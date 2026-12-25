@@ -531,6 +531,51 @@ func TestReply(t *testing.T) {
 	assert.Equal(t, []string{"alice"}, got.Attendees(), "who declined hears no reminder")
 }
 
+// TestReply_ToASeries_CoversItsChangedDatesToCome: one date stands on its own and is over, two are to come, one of which bob
+// is not on.
+func TestReply_ToASeries_CoversItsChangedDatesToCome(t *testing.T) {
+	h := newHarness()
+	d := weeklyStandup()
+	d.InviteeIDs = ptr([]string{"bob", "dave"})
+	m := mustCreate(t, h, d)
+	alone := func(slot string, change Details) string {
+		one, err := h.svc.Update(as(t, "alice"), m.ID, Change{Details: change, Slot: ptr(at(slot)), Scope: ScopeThis})
+		require.NoError(t, err)
+		return one.ID
+	}
+	over := alone("2026-11-02T10:00:00Z", Details{Title: ptr("Kick-off")})
+	coming := alone("2026-11-16T10:00:00Z", Details{Title: ptr("Demo")})
+	without := alone("2026-11-23T10:00:00Z", Details{RemoveInviteeIDs: []string{"bob"}})
+	h.now = at("2026-11-10T09:00:00Z")
+	answers := func() (got []Reply) {
+		for _, id := range []string{m.ID, over, coming} {
+			stored, err := h.repo.Get(t.Context(), id)
+			require.NoError(t, err)
+			require.Equal(t, "bob", stored.Invitees[0].UserID)
+			got = append(got, stored.Invitees[0].Reply)
+			assert.Equal(t, ReplyPending, stored.Invitees[1].Reply, "dave said nothing")
+		}
+		return got
+	}
+
+	before := len(h.repo.events)
+	_, err := h.svc.Reply(as(t, "bob"), m.ID, ReplyDeclined)
+	require.NoError(t, err)
+	assert.Equal(t, []Reply{ReplyDeclined, ReplyPending, ReplyDeclined}, answers())
+	var told []string
+	for _, ev := range h.repo.events[before:] {
+		told = append(told, ev.Payload.(ReplyEvent).MeetingID)
+	}
+	assert.Equal(t, []string{m.ID, coming}, told, "an open page of either follows")
+	stored, err := h.repo.Get(t.Context(), without)
+	require.NoError(t, err)
+	assert.False(t, stored.Invited("bob"))
+
+	_, err = h.svc.Reply(as(t, "bob"), coming, ReplyAccepted)
+	require.NoError(t, err)
+	assert.Equal(t, []Reply{ReplyDeclined, ReplyPending, ReplyAccepted}, answers(), "a later answer to one date is that date's")
+}
+
 func TestCalendar(t *testing.T) {
 	h := newHarness()
 	_, _, err := h.svc.Calendar(as(t, "bob"), "ws-1", at("2026-11-02T00:00:00Z"), at("2026-11-01T00:00:00Z"))

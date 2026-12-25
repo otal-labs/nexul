@@ -37,6 +37,14 @@ func newTestMeeting(id string, start string, opts ...func(*calendar.Meeting)) *c
 	return m
 }
 
+// saveReply stores bob's answer to a meeting.
+func saveReply(t *testing.T, s *Store, id string, reply calendar.Reply, at time.Time) {
+	t.Helper()
+	require.NoError(t, s.Meetings.Change(t.Context(), id, func(*calendar.Meeting, []*calendar.Meeting) (calendar.Changed, error) {
+		return calendar.Changed{Reply: &calendar.ReplyWrite{MeetingIDs: []string{id}, UserID: "u-bob", Reply: reply, At: at}}, nil
+	}))
+}
+
 // TestMeetingsRepo_SaveKeepsRepliesAndReadsInvitees saves a meeting, records a reply, saves it again with another
 // invitee: the reply survives, the event lands in the outbox, and every field reads back as written.
 func TestMeetingsRepo_SaveKeepsRepliesAndReadsInvitees(t *testing.T) {
@@ -51,8 +59,7 @@ func TestMeetingsRepo_SaveKeepsRepliesAndReadsInvitees(t *testing.T) {
 	assert.Equal(t, 1, count(t, s.db, `SELECT COUNT(*) FROM outbox WHERE id = 'evt-1'`))
 
 	repliedAt := meetingAt("2026-11-01T12:00:00Z")
-	require.NoError(t, s.Meetings.SaveReply(ctx, "m-1", "u-bob", calendar.ReplyAccepted, repliedAt))
-	require.ErrorIs(t, s.Meetings.SaveReply(ctx, "m-1", "u-nobody", calendar.ReplyAccepted, repliedAt), apperrs.ErrNotFound)
+	saveReply(t, s, "m-1", calendar.ReplyAccepted, repliedAt)
 
 	m.Title = "Sync"
 	m.Invitees = []calendar.Invitee{{UserID: "u-bob", Reply: calendar.ReplyPending}, {UserID: "u-carol", Reply: calendar.ReplyPending}}
@@ -412,7 +419,7 @@ INSERT INTO tickets (id, project_id, title, status, number, developer, due_on, c
 		newTestMeeting("m-declined", "2026-11-06T10:00:00Z"),
 		newTestMeeting("m-elsewhere", "2026-11-07T10:00:00Z", func(m *calendar.Meeting) { m.WorkspaceID = "workspace-other" }),
 	}))
-	require.NoError(t, s.Meetings.SaveReply(ctx, "m-declined", "u-bob", calendar.ReplyDeclined, cancelled))
+	saveReply(t, s, "m-declined", calendar.ReplyDeclined, cancelled)
 	window := calendar.RangeFilter{From: meetingAt("2026-11-01T00:00:00Z"), To: meetingAt("2026-12-01T00:00:00Z")}
 	ms, err := s.Meetings.FeedMeetings(ctx, "u-bob", []string{"workspace-default"}, window, 10)
 	require.NoError(t, err)

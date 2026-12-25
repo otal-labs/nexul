@@ -31,19 +31,26 @@ type Repo interface {
 	// FindVisible returns up to limit meetings in a workspace userID organises or is invited to whose title or call
 	// notes hold every one of words, lowercase, most recently changed first.
 	FindVisible(ctx context.Context, workspaceID, userID string, words []string, limit int) ([]*Meeting, error)
-	// SaveReply stores an invitee's reply; ErrNotFound when they are not invited.
-	SaveReply(ctx context.Context, meetingID, userID string, reply Reply, at time.Time, evts ...eventbus.OutboxEvent) error
 }
 
 // MeetingChange turns a meeting as stored into what to store.
 type MeetingChange func(m *Meeting, replacements []*Meeting) (Changed, error)
 
-// Changed is what one change stores: meetings as Save does, then call notes, then its events. A checked write whose
+// Changed is what one change stores: meetings as Save does, then call notes, a reply, and its events. A checked write whose
 // meeting's notes were saved after its Base is ErrConflict, one whose meeting is gone ErrNotFound.
 type Changed struct {
 	Meetings []*Meeting
 	Notes    []NotesWrite
+	Reply    *ReplyWrite
 	Events   []eventbus.OutboxEvent
+}
+
+// ReplyWrite is one invitee's reply to store on each of several meetings.
+type ReplyWrite struct {
+	MeetingIDs []string
+	UserID     string
+	Reply      Reply
+	At         time.Time
 }
 
 // NotesWrite is one meeting's call notes to store; Checked stores them only when the ones stored were saved at Base,
