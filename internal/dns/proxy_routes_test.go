@@ -134,7 +134,7 @@ func TestService_ReconcileExposures_ProxyRouteFollowsTheRunningName(t *testing.T
 	joiner.routes = nil
 
 	running := ExposureTarget{ContainerID: "c-web", Name: "web-renamed-1", StackID: "s-web", Machine: "host1", Networks: []string{"net2"}, Running: true}
-	require.NoError(t, s.ReconcileExposures(t.Context(), []ExposureTarget{running}))
+	require.NoError(t, errOf(s.ReconcileExposures(t.Context(), []ExposureTarget{running})))
 
 	require.Len(t, joiner.routes, 1)
 	assert.Equal(t, "http://web-renamed-1:8000", parseRoutes(t, joiner.routes[0].Routes).Services[RouterName(e.ID)].LoadBalancer.Servers[0].URL)
@@ -142,7 +142,7 @@ func TestService_ReconcileExposures_ProxyRouteFollowsTheRunningName(t *testing.T
 	require.NoError(t, err)
 	assert.Equal(t, "web-renamed-1", saved.Service)
 
-	require.NoError(t, s.ReconcileExposures(t.Context(), []ExposureTarget{running}))
+	require.NoError(t, errOf(s.ReconcileExposures(t.Context(), []ExposureTarget{running})))
 	assert.Len(t, joiner.routes, 1, "a route already on the running name is left alone")
 }
 
@@ -157,7 +157,7 @@ func TestService_ReconcileExposures_RedeployedGatewayGetsItsRoutesBack(t *testin
 	joiner.routes = nil
 
 	gatewayDeploy := ExposureTarget{ContainerID: "gwc", Name: "gw-traefik-new", StackID: g.ServiceID, Machine: "host1", Running: true}
-	require.NoError(t, s.ReconcileExposures(t.Context(), []ExposureTarget{gatewayDeploy}))
+	require.NoError(t, errOf(s.ReconcileExposures(t.Context(), []ExposureTarget{gatewayDeploy})))
 
 	require.Len(t, joiner.routes, 1)
 	assert.Equal(t, "gw-traefik-new", joiner.routes[0].GatewayContainer)
@@ -177,7 +177,7 @@ func TestService_ReconcileExposures_RedeployedGatewayJoinsItsNetworksAgain(t *te
 			}))
 
 			deployed := ExposureTarget{ContainerID: "gwc", Name: "gw-new", StackID: "s-gw", Machine: "host1", Networks: []string{"web"}, Running: true}
-			require.NoError(t, s.ReconcileExposures(t.Context(), []ExposureTarget{deployed}))
+			require.NoError(t, errOf(s.ReconcileExposures(t.Context(), []ExposureTarget{deployed})))
 
 			require.Len(t, joiner.calls, 1)
 			assert.Equal(t, "gw-new", joiner.calls[0].GatewayContainer)

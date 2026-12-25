@@ -1051,7 +1051,7 @@ func (f *fakeRepo) RemoveOnTrial(ctx context.Context, _, kind, id string, evts .
 }
 
 // errOf is the error of a delete whose answer about what stayed the test does not look at.
-func errOf(_ string, err error) error { return err }
+func errOf[T any](_ T, err error) error { return err }
 
 func (f *fakeTunnelProvider) AnswersNothing(ctx context.Context, tunnelID, hostname string) (bool, error) {
 	routes, err := f.ListTunnelHostnames(ctx, tunnelID)

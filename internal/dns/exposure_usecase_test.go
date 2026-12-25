@@ -290,7 +290,7 @@ func TestService_ReconcileExposures_ReroutesToTheRunningContainer(t *testing.T) 
 	require.Empty(t, joiner.calls, "nothing to join while the container is not running")
 
 	running := ExposureTarget{ContainerID: "c-whoami", Name: "whoami-app-whoami-1", StackID: "s-whoami", Machine: "host1", Networks: []string{"whoami-app_default"}, Running: true}
-	require.NoError(t, s.ReconcileExposures(t.Context(), []ExposureTarget{running}))
+	require.NoError(t, errOf(s.ReconcileExposures(t.Context(), []ExposureTarget{running})))
 
 	require.Len(t, tunnel.routeCalls, 2)
 	assert.Equal(t, "http://whoami-app-whoami-1:80", tunnel.routeCalls[1].Service)
@@ -300,8 +300,25 @@ func TestService_ReconcileExposures_ReroutesToTheRunningContainer(t *testing.T) 
 	require.Len(t, joiner.calls, 1)
 	assert.Equal(t, joinCall{Machine: "host1", GatewayContainer: "cloudflared-prod", Networks: []string{"whoami-app_default"}}, joiner.calls[0])
 
-	require.NoError(t, s.ReconcileExposures(t.Context(), []ExposureTarget{running}))
+	require.NoError(t, errOf(s.ReconcileExposures(t.Context(), []ExposureTarget{running})))
 	assert.Len(t, tunnel.routeCalls, 2, "a route already on the running name is left alone")
+}
+
+func TestService_ReconcileExposures_LeavesARouteSomebodyLedElsewhereAndSaysWhere(t *testing.T) {
+	s, repo, tunnel, _, _ := newAgentOnlyFixture(t)
+	e, err := s.CreateExposure(t.Context(), whoamiExposure)
+	require.NoError(t, err)
+	tunnel.routeCalls[0].Service = "http://theirs:3000"
+
+	running := ExposureTarget{ContainerID: "c-whoami", Name: "whoami-app-whoami-1", StackID: "s-whoami", Machine: "host1", Running: true}
+	left, err := s.ReconcileExposures(t.Context(), []ExposureTarget{running})
+	require.NoError(t, err)
+	require.Len(t, left, 1)
+	assert.Contains(t, left[0], "whoami.example.com still goes to http://theirs:3000")
+	assert.Len(t, tunnel.routeCalls, 1)
+	saved, err := repo.GetExposure(t.Context(), e.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "whoami-app-whoami-1", saved.Service, "the row still follows its own container")
 }
 
 func TestService_ExposuresForService(t *testing.T) {
@@ -526,7 +543,7 @@ func TestService_ReconcileExposures_AnExposureRemovedSinceTheListIsNotSavedBack(
 	s.repo = vanishingRepo{repo}
 
 	renamed := ExposureTarget{ContainerID: "c-app", Name: "app-1", StackID: "s-app", Machine: "host1", Networks: []string{"net1"}, Running: true}
-	require.NoError(t, s.ReconcileExposures(context.Background(), []ExposureTarget{renamed}))
+	require.NoError(t, errOf(s.ReconcileExposures(context.Background(), []ExposureTarget{renamed})))
 	_, err = repo.GetExposure(context.Background(), e.ID)
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "a re-route must not bring back an exposure that was removed meanwhile")
 	routes, err := tunnel.ListTunnelHostnames(context.Background(), "t1")

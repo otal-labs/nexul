@@ -53,7 +53,9 @@ func TestCreateExposure_ItsRouteRefused_LeavesTheRecordsAsTheyWere(t *testing.T)
 // fullRepo can't save an exposure.
 type fullRepo struct{ *fakeRepo }
 
-func (fullRepo) SaveExposure(context.Context, Exposure, ...eventbus.OutboxEvent) error { return errBoom }
+func (fullRepo) SaveExposure(context.Context, Exposure, ...eventbus.OutboxEvent) error {
+	return errBoom
+}
 
 func TestCreateExposure_NotSaved_LeavesTheTunnelAndTheRecordsAsTheyWere(t *testing.T) {
 	t.Parallel()

@@ -480,69 +480,84 @@ func (s *Service) recordNetworks(ctx context.Context, g *Gateway, networks []str
 
 // ReconcileExposures settles the exposures of containers a deploy just reported running: the gateway joins
 // their networks, and a route written before the container had a runtime name (the stack slug stood in) is
-// re-routed to the name Docker gave it. A proxy gateway's own deploy gets its routes written back.
-func (s *Service) ReconcileExposures(ctx context.Context, running []ExposureTarget) error {
+// re-routed to the name Docker gave it. A proxy gateway's own deploy gets its routes written back. left says of each hostname
+// somebody routed elsewhere at the provider that it stays there.
+func (s *Service) ReconcileExposures(ctx context.Context, running []ExposureTarget) (left []string, err error) {
 	for i := range running {
 		target := &running[i]
 		if err := s.syncGatewayOf(ctx, target); err != nil {
-			return err
+			return left, err
 		}
 		exps, err := s.repo.ListExposuresByService(ctx, target.ContainerID)
 		if err != nil {
-			return fmt.Errorf("list exposures for container %s: %w", target.ContainerID, err)
+			return left, fmt.Errorf("list exposures for container %s: %w", target.ContainerID, err)
 		}
 		for _, e := range exps {
-			if err := s.reconcileExposure(ctx, e, target); err != nil {
-				return fmt.Errorf("reconcile exposure %s: %w", e.Hostname, err)
+			to, err := s.reconcileExposure(ctx, e, target)
+			if err != nil {
+				return left, fmt.Errorf("reconcile exposure %s: %w", e.Hostname, err)
+			}
+			if to != "" {
+				left = append(left, fmt.Sprintf("%s still goes to %s, not to %s: the tunnel's route was changed since Nexul set it", e.Hostname, to, target.Name))
 			}
 		}
 	}
-	return nil
+	return left, nil
 }
 
-func (s *Service) reconcileExposure(ctx context.Context, listed *Exposure, target *ExposureTarget) error {
+// reconcileExposure answers elsewhere, where the tunnel sends the hostname, when somebody changed that and it was left.
+func (s *Service) reconcileExposure(ctx context.Context, listed *Exposure, target *ExposureTarget) (elsewhere string, err error) {
 	live, err := s.trialsLive(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	release, err := s.holdProvider(ctx, live)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer release()
 	defer s.publishing.Take("hostname " + listed.Hostname)()
 	// Read again in the hostname's turn: a row removed since the list must not be saved back, nor its route put back.
 	e, err := s.repo.GetExposure(ctx, listed.ID)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		return nil
+		return "", nil
 	}
 	if err != nil {
-		return fmt.Errorf("get exposure %s: %w", listed.ID, err)
+		return "", fmt.Errorf("get exposure %s: %w", listed.ID, err)
 	}
 	g, err := s.repo.GetGateway(ctx, e.GatewayID)
 	if err != nil {
-		return fmt.Errorf("get gateway %s: %w", e.GatewayID, err)
+		return "", fmt.Errorf("get gateway %s: %w", e.GatewayID, err)
 	}
 	if err := s.joinGatewayNetworks(ctx, g, target); err != nil {
-		return err
+		return "", err
 	}
 	if target.Name == "" || e.Service == target.Name && e.ServiceID == target.ContainerID {
-		return nil
+		return "", nil
 	}
-	if g.Kind == GatewayTunnel {
-		tp, err := s.tunnelProviderFor(ctx, g.TunnelID)
-		if err != nil {
-			return err
-		}
-		if err := tp.RouteTunnelHostname(ctx, g.TunnelID, TunnelRoute{Hostname: e.Hostname, Service: tunnelOrigin(target.Name, e.Port)}); err != nil {
-			return s.classify(err)
-		}
+	if elsewhere, err = s.reroute(ctx, g, e, target); err != nil {
+		return "", err
 	}
 	e.Service, e.ServiceID, e.UpdatedAt = target.Name, target.ContainerID, s.now().UTC()
 	if err := s.repo.SaveExposure(ctx, *e); err != nil {
-		return fmt.Errorf("save exposure %s: %w", e.ID, err)
+		return "", fmt.Errorf("save exposure %s: %w", e.ID, err)
 	}
-	return s.syncProxyRoutes(ctx, g)
+	return elsewhere, s.syncProxyRoutes(ctx, g)
+}
+
+// reroute points the hostname's tunnel route at the target, unless somebody led it elsewhere since.
+func (s *Service) reroute(ctx context.Context, g *Gateway, e *Exposure, target *ExposureTarget) (elsewhere string, err error) {
+	if g.Kind != GatewayTunnel {
+		return "", nil
+	}
+	if elsewhere, err = s.routedElsewhere(ctx, g, e, []string{target.Name}); err != nil || elsewhere != "" {
+		return elsewhere, err
+	}
+	tp, err := s.tunnelProviderFor(ctx, g.TunnelID)
+	if err != nil {
+		return "", err
+	}
+	return "", s.classify(tp.RouteTunnelHostname(ctx, g.TunnelID, TunnelRoute{Hostname: e.Hostname, Service: tunnelOrigin(target.Name, e.Port)}))
 }
 
 // gatewayContainerName resolves a gateway's own backing container name, for the join_networks request.
@@ -929,7 +944,8 @@ func (s *Service) RepairExposure(ctx context.Context, e *Exposure, containerID s
 	if err := onGatewayMachine(g, target); err != nil {
 		return fmt.Errorf("%s: %w", e.Hostname, err)
 	}
-	return s.reconcileExposure(ctx, e, target)
+	_, err = s.reconcileExposure(ctx, e, target)
+	return err
 }
 
 // DeleteExposure reverses CreateExposure: removes the ingress rule, the DNS record unless it was adopted, and the row.
@@ -987,9 +1003,12 @@ func (s *Service) removeExposure(ctx context.Context, e *Exposure, how exposureR
 	if err != nil {
 		return "", fmt.Errorf("get gateway %s: %w", e.GatewayID, err)
 	}
-	left, err = s.routedElsewhere(ctx, g, e, how)
+	elsewhere, err := s.routedElsewhere(ctx, g, e, how.stackContainers)
 	if err != nil {
 		return "", err
+	}
+	if elsewhere != "" {
+		left = fmt.Sprintf("%s and its DNS record, since the tunnel sends it to %s now, which Nexul didn't set", e.Hostname, elsewhere)
 	}
 	if g.Kind == GatewayTunnel && left == "" {
 		if err := s.removeTunnelRoute(ctx, g, e.Hostname, how.prevRoute); err != nil {
@@ -1032,10 +1051,10 @@ func (s *Service) releaseExposureRecord(ctx context.Context, g *Gateway, e *Expo
 	return s.deleteOwn(ctx, dnsp, held)
 }
 
-// routedElsewhere says where the tunnel sends the hostname when that is a container that is not the exposure's, nor the stack's
-// whose delete this is: somebody led it there since. A route to any of their own is still theirs, on another port too: left up, a
-// later stack of that name would be public on it.
-func (s *Service) routedElsewhere(ctx context.Context, g *Gateway, e *Exposure, how exposureRemoval) (left string, err error) {
+// routedElsewhere is where the tunnel sends the hostname when that is neither the exposure's container nor one of own: somebody
+// led it there since. A route to any of these is still the exposure's, on another port too: left up, a later stack of that name
+// would be public on it.
+func (s *Service) routedElsewhere(ctx context.Context, g *Gateway, e *Exposure, own []string) (service string, err error) {
 	if g.Kind != GatewayTunnel {
 		return "", nil
 	}
@@ -1055,11 +1074,11 @@ func (s *Service) routedElsewhere(ctx context.Context, g *Gateway, e *Exposure, 
 		return "", nil
 	}
 	host, _ := routeTarget(routes[i].Service)
-	if host != "" && (host == e.Service || slices.Contains(how.stackContainers, host)) {
+	if host != "" && (host == e.Service || slices.Contains(own, host)) {
 		return "", nil
 	}
-	slog.WarnContext(ctx, "a hostname was left up, since somebody routed it elsewhere", "hostname", e.Hostname, "service", routes[i].Service)
-	return fmt.Sprintf("%s and its DNS record, since the tunnel sends it to %s now, which Nexul didn't set", e.Hostname, routes[i].Service), nil
+	slog.WarnContext(ctx, "a hostname was left as it is, since somebody routed it elsewhere", "hostname", e.Hostname, "service", routes[i].Service)
+	return routes[i].Service, nil
 }
 
 func (s *Service) removeTunnelRoute(ctx context.Context, g *Gateway, hostname, prevRoute string) error {
