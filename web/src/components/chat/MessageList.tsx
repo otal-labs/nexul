@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { MessagesSquare } from "lucide-react";
 
 import type { Person } from "@nexul/client-core/person";
@@ -47,10 +47,17 @@ interface MessageListProps {
 // The messages endpoint's default page; a shorter list is the whole conversation.
 const PAGE = 50;
 
-// IntersectionObserver only runs while this is mounted; reports the newest visible message.
+const onVisibility = (notify: () => void) => {
+  document.addEventListener("visibilitychange", notify);
+  return () => document.removeEventListener("visibilitychange", notify);
+};
+
+// IntersectionObserver only runs while this is mounted; reports the newest visible message, once its tab is in front: a
+// background tab lays its messages out as if they were on screen.
 const NewestSeenReporter = ({ newestId, onSeen }: { newestId: string; onSeen: (id: string) => void }) => {
   const { visibleMessageIds } = useMessageScrollerVisibility();
-  const seen = visibleMessageIds.includes(newestId);
+  const inFront = useSyncExternalStore(onVisibility, () => document.visibilityState === "visible");
+  const seen = inFront && visibleMessageIds.includes(newestId);
   useEffect(() => {
     if (seen) onSeen(newestId);
   }, [seen, newestId, onSeen]);

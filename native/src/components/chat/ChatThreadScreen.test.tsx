@@ -5,6 +5,7 @@ import { PixelRatio } from "react-native";
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { ChatThreadScreen } from "@/components/chat/ChatThreadScreen";
+import { getChatUnreadKey } from "@/hooks/ChatHooks";
 import { dispatch } from "@/hooks/useLiveEvents";
 import type { Message } from "@/models/Chat";
 import { useSessionStore } from "@/stores/sessionStore";
@@ -25,7 +26,9 @@ jest.mock("expo-network", () => ({
 }));
 
 const mockPush = jest.fn();
+let mockInFront = true;
 jest.mock("expo-router", () => ({
+  useIsFocused: () => mockInFront,
   useLocalSearchParams: () => ({ id: "c1" }),
   useRouter: () => ({ push: mockPush }),
   Stack: { Screen: () => null },
@@ -119,6 +122,7 @@ describe("ChatThreadScreen", () => {
   beforeEach(() => {
     get.mockReset();
     mockPush.mockReset();
+    mockInFront = true;
     post.mockReset();
     post.mockResolvedValue(null);
     patch.mockReset();
@@ -420,6 +424,54 @@ describe("ChatThreadScreen", () => {
     await act(async () => dispatch(client)({ topic: "chat.message.created", type: "event", payload: { message: message("m4", "sent from the web", 4) } }));
 
     expect(await screen.findByText("sent from the web")).toBeTruthy();
+  });
+
+  test("a message arriving while another tab covers the thread stays unread until the thread is back in front", async () => {
+    const client = await renderThread();
+    await screen.findByText("newest");
+    const reads = () => post.mock.calls.filter(([path]) => path === "/api/chat/conversations/c1/read").length;
+    expect(reads()).toBe(1);
+    const again = async (inFront: boolean) => {
+      mockInFront = inFront;
+      await screen.rerender(
+        <QueryClientProvider client={client}>
+          <ChatThreadScreen />
+        </QueryClientProvider>,
+      );
+    };
+
+    await again(false);
+    client.setQueryData([getChatUnreadKey, "w1"], {});
+    await act(async () =>
+      dispatch(client)({ topic: "chat.message.created", type: "event", payload: { message: message("m4", "are you there?", 4), workspace_id: "w1", members_only: false } }),
+    );
+    expect(reads()).toBe(1);
+    expect(client.getQueryState([getChatUnreadKey, "w1"])?.isInvalidated).toBe(true);
+
+    await again(true);
+    expect(reads()).toBe(2);
+    await again(false);
+    await again(true);
+    expect(reads()).toBe(2);
+  });
+
+  test("a read the server never heard of is sent again when the thread is back in front", async () => {
+    post.mockRejectedValueOnce(new Error("offline"));
+    const client = await renderThread();
+    await screen.findByText("newest");
+    const reads = () => post.mock.calls.filter(([path]) => path === "/api/chat/conversations/c1/read").length;
+    expect(reads()).toBe(1);
+
+    for (const inFront of [false, true]) {
+      mockInFront = inFront;
+      await screen.rerender(
+        <QueryClientProvider client={client}>
+          <ChatThreadScreen />
+        </QueryClientProvider>,
+      );
+    }
+
+    expect(reads()).toBe(2);
   });
 
   test("losing a private channel while it is open turns the thread into not found, with no stale messages", async () => {
