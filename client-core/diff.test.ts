@@ -97,7 +97,8 @@ describe("diffWords", () => {
     expect(segments.filter((segment) => segment.type === "add")).toHaveLength(1);
   });
 
-  it("shows two changed words of a 2,500 word paragraph, not the whole of it", () => {
+  // The mutation run counts every step of its 25 million cells, which takes longer than a test may.
+  it.skipIf("__stryker__" in globalThis)("shows two changed words of a 2,500 word paragraph, not the whole of it", () => {
     const words = Array.from({ length: 2500 }, (_, i) => `word${i}`);
     const edited = words.map((word, i) => (i === 10 || i === 2490 ? "changed" : word));
 
