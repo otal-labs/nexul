@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -138,7 +139,7 @@ func (s *Service) Findings(ctx context.Context, projectID, owner, repo string, d
 // Dismiss sets a finding aside with why; a later push never brings it back, since it is kept per commit and line.
 func (s *Service) Dismiss(ctx context.Context, projectID, id, reason string) (Finding, error) {
 	reason = strings.TrimSpace(reason)
-	if reason == "" || len(reason) > 500 {
+	if reason == "" || utf8.RuneCountInString(reason) > 500 {
 		return Finding{}, fmt.Errorf("%w: a dismissal needs a reason of 1 to 500 characters, such as a test fixture or already rotated", apperrs.ErrInvalid)
 	}
 	return s.setDismissal(ctx, projectID, id, &Dismissal{ByID: actorID(ctx), Reason: reason, At: s.d.Now().UTC()})

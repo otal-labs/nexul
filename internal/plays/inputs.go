@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
@@ -62,7 +63,7 @@ func validateInputs(defs []Input) error {
 		if (d.Type == InputChoice) != (len(d.Options) > 0) || len(d.Options) > maxInputOptions {
 			return fmt.Errorf("%w: input %q: a choice takes 1 to %d options, any other type none", apperrs.ErrInvalid, d.Name, maxInputOptions)
 		}
-		if slices.ContainsFunc(d.Options, func(o string) bool { return o == "" || len(o) > maxInputOption }) {
+		if slices.ContainsFunc(d.Options, func(o string) bool { return o == "" || utf8.RuneCountInString(o) > maxInputOption }) {
 			return fmt.Errorf("%w: input %q: each option is 1 to %d characters", apperrs.ErrInvalid, d.Name, maxInputOption)
 		}
 		if d.Default == "" {
@@ -145,7 +146,7 @@ func inputValue(d Input, raw any) (string, error) {
 		}
 		return text, nil
 	}
-	if !isText || len(text) > maxInputValue {
+	if !isText || utf8.RuneCountInString(text) > maxInputValue {
 		return "", fmt.Errorf("input %q takes text of at most %d characters", d.Name, maxInputValue)
 	}
 	return text, nil

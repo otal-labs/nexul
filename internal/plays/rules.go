@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -186,7 +187,7 @@ func (r *Runner) TryRunRules(ctx context.Context, try RuleTry) (RuleTried, error
 	if err != nil {
 		return RuleTried{}, err
 	}
-	if strings.TrimSpace(try.Command)+strings.TrimSpace(try.Path) == "" || len(try.Command)+len(try.Path) > maxRuleTry {
+	if strings.TrimSpace(try.Command)+strings.TrimSpace(try.Path) == "" || utf8.RuneCountInString(try.Command)+utf8.RuneCountInString(try.Path) > maxRuleTry {
 		return RuleTried{}, fmt.Errorf("%w: test a command or a path of 1 to %d characters", apperrs.ErrInvalid, maxRuleTry)
 	}
 	rules := rulesOf(saved, try.ProjectID)

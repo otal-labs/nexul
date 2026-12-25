@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -456,7 +457,7 @@ func validateCheck(c *Check) error {
 // validateCheckPath takes a path and query on the stack's own host, never another host, scheme or fragment.
 func validateCheckPath(path string) error {
 	bad := fmt.Errorf("%w: path starts with / and holds a path and query only, at most 512 characters", apperrs.ErrInvalid)
-	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") || len(path) > 512 || strings.ContainsAny(path, "#\\") ||
+	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") || utf8.RuneCountInString(path) > 512 || strings.ContainsAny(path, "#\\") ||
 		strings.ContainsFunc(path, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
 		return bad
 	}

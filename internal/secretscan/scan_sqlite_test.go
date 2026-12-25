@@ -196,12 +196,15 @@ func TestDismiss_StaysDismissedForTheSameCommitAndLine(t *testing.T) {
 
 	_, err = f.svc.Dismiss(t.Context(), "project-general", id, "  ")
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	_, err = f.svc.Dismiss(t.Context(), "project-general", id, strings.Repeat("é", 501))
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
 	_, err = f.svc.Dismiss(t.Context(), "project-other", id, "a test fixture")
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "a finding is reached only through its own project")
-	d, err := f.svc.Dismiss(t.Context(), "project-general", id, "a test fixture")
-	require.NoError(t, err)
+	reason := strings.Repeat("é", 500)
+	d, err := f.svc.Dismiss(t.Context(), "project-general", id, reason)
+	require.NoError(t, err, "an accented letter is one character of the 500")
 	require.NotNil(t, d.Dismissed)
-	assert.Equal(t, "a test fixture", d.Dismissed.Reason)
+	assert.Equal(t, reason, d.Dismissed.Reason)
 
 	require.NoError(t, f.svc.Scan(t.Context(), push))
 	_, open, err := f.svc.Findings(t.Context(), "project-general", "acme", "app", false, paging.Window{})

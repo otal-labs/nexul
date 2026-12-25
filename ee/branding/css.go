@@ -4,12 +4,13 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
-// MaxCSSBytes bounds the custom CSS: enough for dozens of rules and one small image written as a data: address.
-const MaxCSSBytes = 20_000
+// MaxCSSChars bounds the custom CSS: enough for dozens of rules and one small image written as a data: address.
+const MaxCSSChars = 20_000
 
 var (
 	// cssLoaders are the ways CSS fetches a file other than url(): each takes a bare string as an address.
@@ -20,8 +21,8 @@ var (
 // validateCSS refuses CSS that could fetch from another address, naming the rule to change (ADR 0188).
 func validateCSS(css string) (string, error) {
 	css = strings.TrimSpace(css)
-	if len(css) > MaxCSSBytes {
-		return "", fmt.Errorf("%w: the CSS is at most %d characters", apperrs.ErrInvalid, MaxCSSBytes)
+	if utf8.RuneCountInString(css) > MaxCSSChars {
+		return "", fmt.Errorf("%w: the CSS is at most %d characters", apperrs.ErrInvalid, MaxCSSChars)
 	}
 	if strings.Contains(css, `\`) {
 		return "", fmt.Errorf("%w: the CSS cannot hold a backslash; write characters as themselves", apperrs.ErrInvalid)

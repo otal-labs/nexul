@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/paging"
@@ -149,7 +150,7 @@ func (p Params) slowerThan() (time.Duration, error) {
 // checkValue refuses what could end the string a value is written into: OpenObserve reads a backslash as an escape,
 // so doubling quotes alone is not enough while one can get through.
 func checkValue(name, v string) error {
-	if len(v) > maxValueLen {
+	if utf8.RuneCountInString(v) > maxValueLen {
 		return fmt.Errorf("%w: %s is at most %d characters", apperrs.ErrInvalid, name, maxValueLen)
 	}
 	for _, r := range v {

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -309,7 +310,7 @@ func (s *Service) checkReview(headSHA, body string) (string, string, error) {
 	if len(headSHA) < 7 {
 		return "", "", fmt.Errorf("%w: head_sha is required, at least 7 characters of the commit the review read", apperrs.ErrInvalid)
 	}
-	if body == "" || len(body) > maxReviewBody {
+	if body == "" || utf8.RuneCountInString(body) > maxReviewBody {
 		return "", "", fmt.Errorf("%w: body is required, at most %d characters", apperrs.ErrInvalid, maxReviewBody)
 	}
 	if s.prHost == nil || s.reviews == nil {

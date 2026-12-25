@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
@@ -202,7 +203,7 @@ func (s Sync) apply(c Change) (Sync, error) {
 	if s.Mode == ModeLabel && s.Label == "" {
 		return Sync{}, fmt.Errorf("%w: label mode needs a label, such as %s", apperrs.ErrInvalid, DefaultLabel)
 	}
-	if len(s.Label) > 50 {
+	if utf8.RuneCountInString(s.Label) > 50 {
 		return Sync{}, fmt.Errorf("%w: a GitHub label is at most 50 characters", apperrs.ErrInvalid)
 	}
 	return s, nil

@@ -42,6 +42,6 @@ Selectors that stay stable:
 	}
 	fmt.Fprintf(&b, `
 Nothing may load: url() takes only a data: address or an #id, and @import, image-set(), image(), src(), a backslash and < are refused. Write an image as a base64 data: address; the CSS is at most %d characters. Leave the status colours (success, warning, info, destructive) alone, since they carry meaning. Some app rules outweigh a plain selector, so a rule may need !important. You cannot see the result: change a little at a time and ask the person to look. An empty css removes it all.
-`, MaxCSSBytes)
+`, MaxCSSChars)
 	return b.String()
 }
