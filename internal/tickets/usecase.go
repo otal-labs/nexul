@@ -24,6 +24,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // Service is the tickets use-case layer (ADR 0019); mutations enqueue events into the transactional outbox.
@@ -61,6 +62,8 @@ type Service struct {
 	instanceURL func(context.Context) (string, error)
 
 	feedbackMu sync.Mutex
+	// savingBoards has a project's feedback board saved one save after the other, so it never has two addresses.
+	savingBoards turns.Turns
 	ciState
 	intake *intakeState
 }

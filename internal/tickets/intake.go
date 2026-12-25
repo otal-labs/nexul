@@ -21,6 +21,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/ratelimit"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // IntakePath is where a project's intake form is served to strangers (ADR 0300).
@@ -129,6 +130,8 @@ type intakeState struct {
 	desk        IntakeDesk
 	instanceURL func(context.Context) (string, error)
 	limits      *ratelimit.Keyed
+	// saving has a project's form saved one save after the other, so it never has two addresses.
+	saving turns.Turns
 }
 
 // SetIntake wires intake forms; unwired, no project has one and every address is not found.
@@ -166,6 +169,7 @@ func (s *Service) SaveIntakeForm(own identity.OwnDevice, projectID string, in In
 	if err != nil {
 		return nil, err
 	}
+	defer s.intake.saving.Take(projectID)()
 	f, err := s.intake.store.IntakeForm(ctx, projectID)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		f, err = &IntakeForm{ProjectID: projectID}, nil

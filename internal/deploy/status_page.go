@@ -215,6 +215,7 @@ func (s *Service) SaveStatusPage(own identity.OwnDevice, projectID string, in St
 	if in.Public && len(stacks) == 0 {
 		return nil, fmt.Errorf("%w: list at least one stack before the page goes public", apperrs.ErrInvalid)
 	}
+	defer s.savingStatus.Take(projectID)()
 	p, err := s.statusPages.StatusPage(ctx, projectID)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		p, err = &StatusPage{ProjectID: projectID}, nil
