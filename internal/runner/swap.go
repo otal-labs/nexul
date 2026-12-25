@@ -361,12 +361,8 @@ func (e *ShellExecutor) waitUp(ctx context.Context, req DeployRequestedEvent, lo
 	return nil
 }
 
-// composeSwap is one compose service a deploy swaps, the container now serving it, and the ids of what an earlier swap left.
-type composeSwap struct {
-	service   string
-	old       string
-	leftovers []string
-}
+// composeSwap is one compose service a deploy swaps, and the container now serving it.
+type composeSwap struct{ service, old string }
 
 // composeSwaps splits the services into those a deploy swaps and the rest; an unreadable config swaps nothing.
 func (e *ShellExecutor) composeSwaps(ctx context.Context, req DeployRequestedEvent, checkout string, logs *logStream) ([]composeSwap, []string) {
@@ -397,10 +393,8 @@ func (e *ShellExecutor) composeSwaps(ctx context.Context, req DeployRequestedEve
 			rest = append(rest, name)
 			continue
 		}
-		var leftovers []string
 		if reason == "" {
-			own, others, err := e.leftovers(ctx, composeProjectLabel, req.StackSlug, old+"-old")
-			leftovers = own
+			_, others, err := e.leftovers(ctx, composeProjectLabel, req.StackSlug, old+"-old")
 			sayLeftAlone(logs, others)
 			if err != nil || len(others) > 0 {
 				reason = noSwapNameTaken
@@ -411,7 +405,7 @@ func (e *ShellExecutor) composeSwaps(ctx context.Context, req DeployRequestedEve
 			rest = append(rest, name)
 			continue
 		}
-		swaps = append(swaps, composeSwap{service: name, old: old, leftovers: leftovers})
+		swaps = append(swaps, composeSwap{service: name, old: old})
 	}
 	return swaps, rest
 }
@@ -445,12 +439,15 @@ func (e *ShellExecutor) composeSwapBlocker(ctx context.Context, req DeployReques
 	return running[0], ""
 }
 
-// serviceContainers names the running containers of one compose service.
-func (e *ShellExecutor) serviceContainers(ctx context.Context, project, service string) []string {
-	out, err := e.output(ctx, "docker", "ps",
+// serviceContainers names the running containers of one compose service, or with --all every one; one that
+// `docker compose run` started is not the service's.
+func (e *ShellExecutor) serviceContainers(ctx context.Context, project, service string, which ...string) []string {
+	args := append(append([]string{"ps"}, which...),
 		"--filter", "label="+composeProjectLabel+"="+project,
-		"--filter", "label=com.docker.compose.service="+service,
+		"--filter", "label="+composeServiceLabel+"="+service,
+		"--filter", "label="+composeOneOffLabel+"=False",
 		"--format", "{{.Names}}")
+	out, err := e.output(ctx, "docker", args...)
 	if err != nil || out == "" {
 		return nil
 	}
@@ -468,10 +465,8 @@ func (e *ShellExecutor) pullMissing(ctx context.Context, req DeployRequestedEven
 
 // swapCompose scales the service to two, the second built from the new config, and swaps that one in.
 func (e *ShellExecutor) swapCompose(ctx context.Context, req DeployRequestedEvent, checkout string, logs *logStream, s composeSwap) error {
-	// A stopped leftover of a swap the runner died in would otherwise be restarted as the second container.
-	if len(s.leftovers) > 0 {
-		_ = e.cmd(ctx, "", discardLog, "docker", append([]string{"rm", "-f"}, s.leftovers...)...) //nolint:errcheck // one that stays fails the rename
-	}
+	// One an earlier swap left, stopped or never started, would otherwise be started as the second container, as it was made then.
+	e.removeNewReplicas(ctx, req.StackSlug, s)
 	args := upArgs(req, "--no-deps", "--no-recreate", "--scale", s.service+"=2", s.service)
 	if err := e.runStreamed(ctx, checkout, logs, "start new: "+cmdString("docker", args), "docker", args...); err != nil {
 		e.removeNewReplicas(ctx, req.StackSlug, s)
@@ -491,11 +486,11 @@ func (e *ShellExecutor) swapCompose(ctx context.Context, req DeployRequestedEven
 	return e.swapIn(ctx, logs, next, s.old)
 }
 
-// removeNewReplicas drops whatever a failed scale-up started beside the old container.
+// removeNewReplicas drops every container of the service but the old one, whether it runs or not.
 func (e *ShellExecutor) removeNewReplicas(ctx context.Context, project string, s composeSwap) {
 	listCtx, cancel := cleanupCtx(ctx)
 	defer cancel()
-	for _, c := range e.serviceContainers(listCtx, project, s.service) {
+	for _, c := range e.serviceContainers(listCtx, project, s.service, "--all") {
 		if c != s.old {
 			e.removeContainer(ctx, c)
 		}
