@@ -516,7 +516,13 @@ func (s *Service) tunnelUsers(ctx context.Context, t *Tunnel) ([]string, error) 
 	if err != nil {
 		return nil, err
 	}
-	if host != "" && strings.EqualFold(t.Hostname, host) {
+	serves := host != "" && strings.EqualFold(t.Hostname, host)
+	if host != "" && !serves {
+		if serves, err = s.bringsTo(ctx, t.ID, host); err != nil {
+			return nil, err
+		}
+	}
+	if serves {
 		users = append(users, "this instance's address "+host)
 	}
 	hostnames, gateways, err := s.exposedOnTunnel(ctx, t.ID)
@@ -575,6 +581,34 @@ func (s *Service) exposedOnTunnel(ctx context.Context, tunnelID string) (hostnam
 		}
 	}
 	return hostnames, gateways, nil
+}
+
+// bringsTo reports whether host's DNS record is the tunnel's, as the instance's address keeps its own after the tunnel's row
+// has moved on to another hostname.
+func (s *Service) bringsTo(ctx context.Context, tunnelID, host string) (bool, error) {
+	p, err := s.providerFor(ctx)
+	if err != nil {
+		return false, err
+	}
+	zones, err := p.ListZones(ctx)
+	if err != nil {
+		return false, s.classify(err)
+	}
+	for _, z := range zones {
+		if !strings.EqualFold(host, z.Name) && !strings.HasSuffix(strings.ToLower(host), "."+strings.ToLower(z.Name)) {
+			continue
+		}
+		records, err := p.ListRecords(ctx, z.ID)
+		if err != nil {
+			return false, s.classify(err)
+		}
+		if slices.ContainsFunc(records, func(r Record) bool {
+			return r.Type == RecordCNAME && r.Content == tunnelID+".cfargotunnel.com" && strings.EqualFold(r.Name, host)
+		}) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // tunnelAgentStack names the cloudflared stack while it still exists, empty once it is gone or cannot be looked up.
