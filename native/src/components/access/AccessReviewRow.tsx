@@ -3,6 +3,7 @@ import { View } from "react-native";
 
 import {
   ACCOUNT_ACTION_LABEL,
+  accountActions,
   accountConfirm,
   leavesOwners,
   reviewRoleText,
@@ -19,6 +20,7 @@ import { PersonAvatar } from "@/components/PersonAvatar";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useRemoveAccount, useStoppingDestinations, useUpdateAccountStatus, useWithoutOwner } from "@/hooks/AccessReviewHooks";
+import { useFetchMe } from "@/hooks/AuthHooks";
 import { formatRelativeTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
@@ -53,9 +55,6 @@ const TokenRow = ({ token }: { token: AccessReviewToken }) => (
   </View>
 );
 
-// Each account state's way back or out, as on the web; Remove account stays until the account is removed.
-const STATUS_ACTION = { active: "disable", disabled: "reactivate", removed: "restore" } as const;
-
 const ACTION_GATE: Record<AccountAction, { permission: PermissionAction; verb: string }> = {
   disable: { permission: "accounts:write", verb: "disable accounts" },
   reactivate: { permission: "accounts:write", verb: "reactivate accounts" },
@@ -63,11 +62,9 @@ const ACTION_GATE: Record<AccountAction, { permission: PermissionAction; verb: s
   remove: { permission: "accounts:delete", verb: "remove accounts" },
 };
 
-const actionsFor = (person: AccessReviewPerson): AccountAction[] =>
-  person.status === "removed" ? [STATUS_ACTION.removed] : [STATUS_ACTION[person.status], "remove"];
-
 // Each action asks first with the web's words; the review refetches once it lands, here and on every other screen.
 const AccountActions = ({ person }: { person: AccessReviewPerson }) => {
+  const actions = accountActions(person, useFetchMe(true).data?.user.id);
   const update = useUpdateAccountStatus();
   const remove = useRemoveAccount();
   const [asking, setAsking] = useState<AccountAction | null>(null);
@@ -83,12 +80,13 @@ const AccountActions = ({ person }: { person: AccessReviewPerson }) => {
     update.mutate({ id: person.id, status: action === "disable" ? "disabled" : "active" }, done);
   };
 
+  if (actions.length === 0) return null;
   return (
     <View className="gap-2">
       {(update.error || remove.error) && <ErrorDisplay error={update.error ?? remove.error} className="px-0" />}
       {!confirm && (
         <View className="flex-row flex-wrap gap-2">
-          {actionsFor(person).map((action) => (
+          {actions.map((action) => (
             <ActionButton key={action} {...ACTION_GATE[action]} name={ACCOUNT_ACTION_LABEL[action]} variant="outline" size="sm" disabled={busy} onPress={() => setAsking(action)}>
               <Text>{ACCOUNT_ACTION_LABEL[action]}</Text>
             </ActionButton>
