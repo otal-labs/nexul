@@ -202,6 +202,23 @@ describe("useCollabSession", () => {
     });
   });
 
+  // Closing the tab runs no cleanup, so what was typed since the last commit stayed out of the stored body.
+  it("commits what was typed as the page goes out of sight, before the commit loop is due", async () => {
+    const { socket, factory } = makeSocket();
+    const { result } = renderHook(() => useCollabSession("doc-1", "edit", "Alice", "token-1", { wsFactory: factory }), { wrapper: withClient });
+    act(() => result.current?.setGetState(() => ({ title: "", body: '{"type":"doc"}' })));
+    await flushConnect();
+    act(() => socket.onopen?.({}));
+    act(() => result.current?.doc.getText("body").insert(0, "last words"));
+    expect(framesOf(socket, "commit")).toHaveLength(0);
+
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    visibility.mockRestore();
+
+    expect(framesOf(socket, "commit")).toMatchObject([{ body: '{"type":"doc"}' }]);
+  });
+
   // A reset means a server-side write replaced the body; rejoining before it reloads would seed the old body again.
   it("on a reset, reloads the doc and passes its title on before starting a fresh session", async () => {
     const { socket, factory } = makeSocket();
