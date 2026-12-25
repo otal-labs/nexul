@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { act } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -44,6 +45,29 @@ describe("MessageList onNewestSeen", () => {
       />,
     );
     expect(onSeen).toHaveBeenCalledWith("m-2");
+  });
+
+  it("waits for its browser tab to be in front", () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    const onSeen = vi.fn();
+    withClient(
+      <MessageList
+        conversation={conversation}
+        messages={[msg("m-1"), msg("m-2")]}
+        currentUserId="u1"
+        resolveAuthor={() => unknownPerson("oscar")}
+        onEdit={async () => {}}
+        onDelete={async () => {}}
+        onInterruptAgent={() => {}}
+        onNewestSeen={onSeen}
+      />,
+    );
+    expect(onSeen).not.toHaveBeenCalled();
+
+    visibility.mockReturnValue("visible");
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(onSeen).toHaveBeenCalledWith("m-2");
+    visibility.mockRestore();
   });
 
   it("does not fire when the newest message is offscreen", () => {

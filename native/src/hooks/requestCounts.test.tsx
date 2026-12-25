@@ -29,6 +29,7 @@ jest.mock("@/api/connect", () => ({ fetchAbout: jest.fn() }));
 const mockParams = createContext<Record<string, string>>({});
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn() }),
+  useIsFocused: () => true,
   useLocalSearchParams: () => jest.requireActual<typeof import("react")>("react").useContext(mockParams),
   Stack: { Screen: () => null },
 }));

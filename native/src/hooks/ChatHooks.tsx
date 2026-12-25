@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useIsFocused } from "expo-router";
+import { useEffect, useRef } from "react";
 
 import { applyReaction, conversationLabel, dropUnsent, handBack, upsertMessage, type Conversation, type DMLabelContext, type UnreadCounts, type PostMessageInput } from "@nexul/client-core/chat";
 import { linksNewTicket, renameMessageTicket } from "@nexul/client-core/messageTicket";
@@ -61,9 +62,8 @@ const retitleDocThreads = (client: QueryClient, docId: string, title: string) =>
 export const useFetchConversations = (workspaceId: string | undefined) =>
   useQuery({ ...conversationsQuery.options(workspaceId), enabled: !!workspaceId });
 
-// The thread screen, and the sheets pushed over it, hold an observer on the thread's messages while they are open.
-const isBeingRead = (client: QueryClient, conversationId: string) =>
-  (client.getQueryCache().find({ queryKey: [getChatMessagesKey, conversationId] })?.getObserversCount() ?? 0) > 0;
+// The thread in front of the person: one left open under another tab, or under a sheet, is mounted and read by nobody.
+let threadInFront: string | undefined;
 
 const unreadQuery = defineQuery({
   key: getChatUnreadKey,
@@ -76,7 +76,7 @@ const unreadQuery = defineQuery({
     // channel lists in every workspace its people share (ADR 0141), so it moves them all.
     "chat.message.created": {
       patch: (client, p) => {
-        if (isBeingRead(client, p.message.conversation_id)) return;
+        if (p.message.conversation_id === threadInFront) return;
         void client.invalidateQueries({ queryKey: p.members_only || !p.workspace_id ? [getChatUnreadKey] : [getChatUnreadKey, p.workspace_id] });
       },
     },
@@ -253,15 +253,28 @@ export const useFileMessageTicket = () => {
   });
 };
 
-// Marks the thread read on open and on each confirmed message, then refetches the counts even when the call failed; a
+// Marks the thread read on open and on each confirmed message seen in it, then refetches the counts even when the call failed; a
 // plain call, since a mutation observer would only re-render the thread.
 export const useMarkThreadRead = (conversationId: string, lastMessageId: string | undefined) => {
   const client = useQueryClient();
   const workspaceId = useCurrentWorkspaceId();
+  const inFront = useIsFocused();
+  const seen = useRef<string>(undefined);
   useEffect(() => {
-    if (!conversationId || !lastMessageId) return;
+    if (!inFront) return;
+    threadInFront = conversationId;
+    return () => {
+      threadInFront = undefined;
+    };
+  }, [inFront, conversationId]);
+  useEffect(() => {
+    if (!inFront || !conversationId || !lastMessageId || seen.current === lastMessageId) return;
+    seen.current = lastMessageId;
     void requires("none", api.post<null>(`/api/chat/conversations/${conversationId}/read`))
-      .catch(() => undefined)
+      .catch(() => {
+        // Not read at the server, so coming back to the thread tells it again.
+        if (seen.current === lastMessageId) seen.current = undefined;
+      })
       .then(() => client.invalidateQueries({ queryKey: [getChatUnreadKey, workspaceId] }));
-  }, [client, conversationId, lastMessageId, workspaceId]);
+  }, [client, inFront, conversationId, lastMessageId, workspaceId]);
 };
