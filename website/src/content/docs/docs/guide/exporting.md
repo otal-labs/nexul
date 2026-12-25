@@ -15,7 +15,7 @@ Only the workspace's Owner can export, unless the Owner grants **Export projects
 2. Pick the project and press **Export**.
 3. The zip is written in the background and the page updates by itself. Press **Download** once it reads **Ready**.
 
-A workspace runs one export at a time, and exporting a project again replaces your earlier zip of it. Only the person who started an export can download it, from the web app, and only for 24 hours; after that the file is deleted and the row stays as a record. An export is refused while the disk Nexul stores its database on has less than 1 GB free.
+A workspace runs one export at a time, and exporting a project again replaces your earlier zip of it. Only the person who started an export can download it, while they can still read the project's tickets, from the web app, and only for 24 hours; after that the file is deleted and the row stays as a record. An export is refused while the disk Nexul stores its database on has less than 1 GB free.
 
 ## What's in the zip
 

@@ -282,7 +282,11 @@ func TestExport_WhenTheFilesCheckCannotBeRead_NeverCompletesWithoutThem(t *testi
 func TestDownload_IsItsCreatorsAloneUntilItExpires(t *testing.T) {
 	store, db := open(t)
 	seed(t, db)
-	svc := newService(t, store, reader)
+	dir := t.TempDir()
+	with := func(g gate) *exports.Service {
+		return exports.NewService(exports.Deps{Repo: store.ProjectExports, Reader: store.ProjectExports, Gate: g, Dir: dir})
+	}
+	svc := with(reader)
 	now := time.Now()
 	exports.SetClock(svc, func() time.Time { return now })
 	e, _ := written(t, svc)
@@ -291,9 +295,19 @@ func TestDownload_IsItsCreatorsAloneUntilItExpires(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "another person who may export still cannot download it")
 	_, _, err = svc.Download(identitytest.OwnDevice(as(t.Context(), "u-alice")), "AAAAAAAAAAAAAAAAAAAAAAAAAA")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
-	held := exports.NewService(exports.Deps{Repo: store.ProjectExports, Reader: store.ProjectExports, Gate: gate{deny: map[permissions.Action]bool{permissions.WorkspacesExport: true}}})
+	held := with(gate{deny: map[permissions.Action]bool{permissions.WorkspacesExport: true}})
 	_, _, err = held.Download(identitytest.OwnDevice(as(t.Context(), "u-alice")), e.ID)
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "its creator, once they no longer hold workspaces:export")
+	lost := with(gate{deny: map[permissions.Action]bool{permissions.TicketsRead: true}})
+	_, _, err = lost.Download(identitytest.OwnDevice(as(t.Context(), "u-alice")), e.ID)
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "its creator, once they can no longer read the project")
+	list, err := lost.List(as(t.Context(), "u-alice"), "workspace-default")
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Empty(t, list[0].DownloadURL, "nor is the link offered")
+	unread := with(gate{unread: permissions.TicketsRead})
+	_, _, err = unread.Download(identitytest.OwnDevice(as(t.Context(), "u-alice")), e.ID)
+	require.ErrorIs(t, err, errDisk, "a check that could not be read is not a refusal")
 
 	now = now.Add(exports.KeepFor + time.Minute)
 	svc.Pass(t.Context())
@@ -302,6 +316,22 @@ func TestDownload_IsItsCreatorsAloneUntilItExpires(t *testing.T) {
 	got, err := store.ProjectExports.Get(t.Context(), e.ID)
 	require.NoError(t, err)
 	assert.Equal(t, exports.StateExpired, got.State)
+}
+
+func TestDownload_OutlivesTheProjectItsCreatorDeleted(t *testing.T) {
+	store, db := open(t)
+	seed(t, db)
+	dir := t.TempDir()
+	service := func(g gate) *exports.Service {
+		return exports.NewService(exports.Deps{Repo: store.ProjectExports, Reader: store.ProjectExports, Gate: g, Dir: dir})
+	}
+	e, _ := written(t, service(reader))
+	_, err := db.Exec(`PRAGMA foreign_keys=OFF; DELETE FROM projects WHERE id = ?`, project)
+	require.NoError(t, err)
+
+	f, _, err := service(gate{deny: map[permissions.Action]bool{permissions.TicketsRead: true}}).Download(identitytest.OwnDevice(as(t.Context(), "u-alice")), e.ID)
+	require.NoError(t, err, "a deleted project refuses everyone, and this is what its creator kept of it")
+	require.NoError(t, f.Close())
 }
 
 // pages records the largest page the writer took from each read, which a read of a whole table would blow past.

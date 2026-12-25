@@ -88,7 +88,8 @@ func (s *Service) Start(ctx context.Context, projectID string) (*Export, error) 
 	return s.shaped(e, true), nil
 }
 
-// Get is one export, for anyone who may export in its workspace; only its creator gets its download link.
+// Get is one export, for anyone who may export in its workspace; only its creator gets its download link, while they
+// still read its project.
 func (s *Service) Get(ctx context.Context, id string) (*Export, error) {
 	if _, err := callerID(ctx); err != nil {
 		return nil, err
@@ -104,7 +105,31 @@ func (s *Service) Get(ctx context.Context, id string) (*Export, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get export %s: %w", id, err)
 	}
-	return s.shaped(e, identity.IsSelf(ctx, e.CreatedBy)), nil
+	mine, err := s.downloads(ctx, e)
+	if err != nil {
+		return nil, fmt.Errorf("get export %s: %w", id, err)
+	}
+	return s.shaped(e, mine), nil
+}
+
+// downloads reports that the caller is e's creator and may still read its project's tickets, as starting it took. A
+// project deleted since has no rules left, and its export is what its creator kept of it.
+func (s *Service) downloads(ctx context.Context, e *Export) (bool, error) {
+	if !identity.IsSelf(ctx, e.CreatedBy) || e.State != StateCompleted {
+		return false, nil
+	}
+	_, err := s.read.Project(ctx, e.ProjectID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	err = s.gate.RequireProject(ctx, e.ProjectID, permissions.TicketsRead)
+	if permissions.Refused(err) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // List is the workspace's latest exports, newest first.
@@ -120,7 +145,11 @@ func (s *Service) List(ctx context.Context, workspaceID string) ([]*Export, erro
 		return nil, fmt.Errorf("list exports: %w", err)
 	}
 	for i, e := range list {
-		list[i] = s.shaped(e, identity.IsSelf(ctx, e.CreatedBy))
+		mine, err := s.downloads(ctx, e)
+		if err != nil {
+			return nil, fmt.Errorf("list exports: %w", err)
+		}
+		list[i] = s.shaped(e, mine)
 	}
 	return list, nil
 }
@@ -129,7 +158,7 @@ func (s *Service) List(ctx context.Context, workspaceID string) ([]*Export, erro
 var errDownloadOnOwnDevice = fmt.Errorf("%w: download an export from the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 
 // Download opens a completed export's zip for its creator, on a device session, while they still hold
-// workspaces:export and it has not expired; anyone else, and an expired export, is ErrNotFound.
+// workspaces:export and read its project, and it has not expired; anyone else, and an expired export, is ErrNotFound.
 func (s *Service) Download(own identity.OwnDevice, id string) (*os.File, *Export, error) {
 	ctx := own.Context()
 	e, err := s.Get(ctx, id)

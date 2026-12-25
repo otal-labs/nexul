@@ -36,8 +36,8 @@ Decision: `internal/exports` writes one project to a zip, as a background job, f
   (`syscall.Statfs`; Windows, a development platform, skips the check). The id, which names the file and the link, is
   130 random bits.
 - The download needs the creator's own browser session (a device session, never a personal access token, an agent's
-  sign-in grant or a view-as) and their `workspaces:export` still held: a token or grant would make one call a bulk way
-  out. Anyone else, and an expired export, gets not found. An agent starts and reads an export; a person downloads it.
+  sign-in grant or a view-as) and their `workspaces:export` and `tickets:read` in the project still held, the second only
+  while the project exists: a token or grant would make one call a bulk way out. Anyone else, and an expired export, gets not found. An agent starts and reads an export; a person downloads it.
 - HTTP: `POST /api/exports`, `GET /api/exports?workspace_id=`, `GET /api/exports/{id}`, `GET /api/exports/{id}/download`.
   MCP: `workspace_update` takes `export_project_id` or `export_id` alone, rather than a new tool. Its text raises
   `advertisedBudget` from 213,380 to 213,706 characters, exactly what the two fields cost. `export.completed` and
