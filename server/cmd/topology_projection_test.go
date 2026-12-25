@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/runner"
 	"github.com/otal-labs/nexul/internal/topology"
 )
 
@@ -388,4 +389,30 @@ func TestTopologyDeployStatusHandler_ARetryAfterAFailedSyncShowsTheReportedConta
 
 	require.NoError(t, handle(t.Context(), ev))
 	assert.Equal(t, map[string]badge{"shop/api": {status: topology.ServiceRunning}, "shop/web": {status: topology.ServiceRunning}}, canvasBadges(t, f), "the retry anchors the reported containers")
+}
+
+// A deploy says how a container came up, never that it went down since: the canvas shows a crash until the service is steady.
+func TestTopologyServiceStatusHandler_ACrashShowsUntilItsOutageEnds(t *testing.T) {
+	t.Parallel()
+	f := projectionFixture(t, deploy.StrategyCompose)
+	addContainer(t, f, "c-api", "api", deploy.ServiceStatusHealthy)
+	addContainer(t, f, "c-web", "web", deploy.ServiceStatusHealthy)
+	services, err := f.svc.deploySvc.ListServices(t.Context(), "stack-shop")
+	require.NoError(t, err)
+	created := deploy.StackEvent{Stack: deploy.Stack{ID: "stack-shop", Name: "shop"}, Services: []deploy.Container{*services[0], *services[1]}}
+	require.NoError(t, topologyStackCreatedHandler(f.svc.topoSvc)(t.Context(), event(t, deploy.TopicStackCreated, created)))
+	handle := topologyServiceStatusHandler(f.svc.deploySvc, f.svc.topoSvc)
+	changed := deploy.OutageEvent{StackID: "stack-shop", Service: "web"}
+
+	die := runner.ContainerEvent{Machine: "m1", Project: "shop", Container: "shop-web-1", Service: "web", Action: runner.ContainerActionDie, ExitCode: 1}
+	require.NoError(t, f.svc.deploySvc.HandleContainerEvent(t.Context(), event(t, runner.TopicContainerEvent, die)))
+	require.NoError(t, handle(t.Context(), event(t, deploy.TopicContainerStopped, changed)))
+	assert.Equal(t, map[string]badge{"shop/api": {status: topology.ServiceHealthy}, "shop/web": {status: topology.ServiceFailed}}, canvasBadges(t, f))
+
+	up := runner.ContainerStatesEvent{Machine: "m1", States: []runner.ContainerState{{Container: "shop-web-1", Project: "shop", Service: "web", State: runner.ContainerStateRunning}}}
+	require.NoError(t, f.svc.deploySvc.HandleContainerStates(t.Context(), event(t, runner.TopicContainerStates, up)))
+	require.NoError(t, handle(t.Context(), event(t, deploy.TopicContainerRecovered, changed)))
+	assert.Equal(t, topology.ServiceHealthy, canvasBadges(t, f)["shop/web"].status)
+	require.NoError(t, handle(t.Context(), event(t, deploy.TopicContainerStopped, changed)), "the crash told of late")
+	assert.Equal(t, topology.ServiceHealthy, canvasBadges(t, f)["shop/web"].status)
 }
