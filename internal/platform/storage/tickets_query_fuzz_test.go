@@ -4,14 +4,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/otal-labs/nexul/internal/platform/cjk"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
-// same is a filter value with the same shape as v (empty or blank, the current cycle, or set) but different text.
+// same is a filter value with the same shape as v (empty or blank, the current cycle, or set) but different text. A text with
+// Chinese, Japanese or Korean in it is a shape of its own, which asks that index first (ADR 0600).
 func same(v string) string {
 	if strings.TrimSpace(v) == "" || v == tickets.CurrentCycle {
 		return v
+	}
+	if cjk.Has(v) {
+		return "字"
 	}
 	return "v"
 }
@@ -20,6 +25,7 @@ func same(v string) string {
 // text is the same for any values of the same shape, and any values run without an SQL error.
 func FuzzTicketsQuery(f *testing.F) {
 	f.Add(`"x' OR 1=1 --`, "NEAR(a b)", "2026-01-01", "') UNION SELECT", "current", "web-12", `"`, "a*b")
+	f.Add("登录' OR 1=1 --", "超时 NEAR(a b)", "2026-01-01", "字", "current", `"登录" x`, "字", "a*b")
 	f.Add("", "", "", "", "", "", "", "")
 	db := newTestDB(f)
 	f.Fuzz(func(t *testing.T, query, similar, due, status, category, search, label, developer string) {
