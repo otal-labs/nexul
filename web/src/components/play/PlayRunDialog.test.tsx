@@ -61,6 +61,7 @@ let resolve: {
   provider?: string;
   model?: string;
   reason?: string;
+  shared?: boolean;
   passed_over?: { computer_id: string; name: string; why: string; text: string }[];
 };
 let presence: Record<string, string>;
@@ -465,6 +466,21 @@ describe("PlayRunDialog", () => {
     expect(await screen.findByText("Loading where it runs")).toBeInTheDocument();
     expect(screen.queryByText(/t3-app/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Run Fix with AI" })).toBeDisabled();
+  });
+
+  it("names a shared computer the run lands on, whose projects only its owner may list", async () => {
+    resolve = { ok: true, computer_id: "c-9", harness_project_id: "t3-theirs", shared: true };
+    mockApi(["plays:run", "tickets:write", "memories:read"]);
+    const mocked = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === "/api/pairing/computers") return { data: { computers: [...computers, { id: "c-9", name: "build-box", shared: { owner_id: "u-9", owner_name: "Alice", permissions: ["computers:run_agents"] } }] } };
+      if (url.startsWith("/api/pairing/computers/c-9/")) throw new Error("not found");
+      return mocked(url);
+    });
+    renderDialog();
+
+    expect(await screen.findByText("Alice's build-box (shared)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run Fix with AI" })).toBeEnabled();
   });
 
   it("names an unknown project, never its id, when the computer's projects can't be read", async () => {

@@ -231,6 +231,23 @@ func TestUpdateComputer_WhatASharedComputerShowsIsToldToThoseItIsSharedWith(t *t
 	}
 }
 
+// A computer's own frames reach its owner alone, so who it is shared with hears that where their runs land may have changed.
+func TestHandleRunnerChanged_TellsWhoTheComputerIsSharedWithToReadAgain(t *testing.T) {
+	t.Parallel()
+	svc, repo, _ := newComputerService()
+	bus := &fakeBus{}
+	svc.bus = bus
+	repo.sharedWith = map[string][]Computer{"u-alice": {sharedLaptop()}}
+
+	require.NoError(t, svc.HandleRunnerChanged(t.Context(), runnerEvent(t, "c-other", "u-bob", "disconnected", "")))
+	assert.Empty(t, bus.placements, "a computer shared with nobody tells nobody")
+	for _, state := range []string{"reconnecting", "disconnected", "connected"} {
+		bus.placements = nil
+		require.NoError(t, svc.HandleRunnerChanged(t.Context(), runnerEvent(t, "c-bob", "u-bob", state, "")))
+		assert.Equal(t, []PlacementChangedEvent{{UserID: "u-alice", MembersOnly: true}}, bus.placements, state)
+	}
+}
+
 func TestListComputers_ShowsEachComputersRunner(t *testing.T) {
 	t.Parallel()
 	svc, _, runners := newComputerService()

@@ -181,7 +181,7 @@ const maxHostname = 253
 
 // HandleRunnerChanged is the runner.personal_changed consumer: a computer keeps the hostname its machine gave as its
 // runner enrolled, and takes it as its name while it has none; one that connects drops the
-// rules of runs that ended meanwhile.
+// rules of runs that ended meanwhile. Any change tells who the computer is shared with to read again.
 func (s *Service) HandleRunnerChanged(ctx context.Context, ev eventbus.Event) error {
 	var p struct {
 		ComputerID string `json:"computer_id"`
@@ -192,6 +192,7 @@ func (s *Service) HandleRunnerChanged(ctx context.Context, ev eventbus.Event) er
 	if err := json.Unmarshal(ev.Payload, &p); err != nil {
 		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
 	}
+	s.tellSharedWith(ctx, p.ComputerID)
 	if p.State == "connected" && p.ComputerID != "" {
 		// Off the bus: the computer may take its time to answer.
 		ctx := context.WithoutCancel(ctx)
@@ -383,6 +384,9 @@ func (s *Service) recordFacts(ctx context.Context, userID, computerID string, re
 		return fmt.Errorf("save facts of computer %s: %w", computerID, err)
 	}
 	s.announceShown(ctx, computerID)
+	if computer.Facts == nil || computer.Facts.T3.State != next.T3.State {
+		s.tellSharedWith(ctx, computerID)
+	}
 	return nil
 }
 
