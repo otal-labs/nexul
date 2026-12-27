@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import type { SortedResult } from 'fumadocs-core/search';
 import { excerpt, groupByPage, markMatches, plainText } from '../src/lib/search-hits';
 
-const hit = (type: SortedResult['type'], url: string, extra: Partial<SortedResult> = {}): SortedResult => ({ id: `${type}:${url}:${extra.table ?? ''}`, type, url, content: url, ...extra });
+const hit = (type: SortedResult['type'], url: string, extra: Partial<SortedResult> = {}): SortedResult => ({ id: `${type}:${url}`, type, url, content: url, ...extra });
 
 test('a hit reads as plain words, and a tool name keeps its underscore', () => {
 	expect(plainText('Run **`deploy_list`** with [the API](/docs/api/) or *stack_get*.')).toBe('Run deploy_list with the API or stack_get.');
@@ -31,7 +31,7 @@ test('results keep each page with at most three of its sections, one hit per sec
 			hit('page', page),
 			hit('text', `${page}#add`),
 			hit('text', `${page}#add`),
-			hit('text', `${page}#roles`, { table: 'table-0' }),
+			{ type: 'table' },
 			hit('heading', `${page}#remove`),
 			hit('text', `${page}#scale`),
 			hit('text', `${page}#logs`),
@@ -47,7 +47,7 @@ test('a page left with no hit stays only when its title matches', () => {
 		[
 			hit('page', '/docs/guide/logs/', { content: 'Logs' }),
 			hit('page', '/docs/contributing/layout/', { content: 'Repository layout' }),
-			hit('text', '/docs/contributing/layout/#tree', { table: 'table-0' }),
+			{ type: 'table' },
 		],
 		'logs',
 	);
