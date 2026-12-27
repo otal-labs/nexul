@@ -57,14 +57,14 @@ Every mail ends with a link to stop these mails, which also deletes the visitor'
 - **Where:** in your instance's database, encrypted with the instance's key, and so also in its backups. Beside it is a keyed hash that ties their votes together.
 - **Who can read it:** only the visitor, on the board's own page. No page, API, agent or export shows it to your team, the Owner included. Whoever runs the server holds the database and the key, and could decrypt it.
 - **Where it goes:** to the mail server your instance sends through, with each mail.
-- **How it goes away:** at once when the visitor presses **Delete my address** or stops the mails, when you switch sign-in off, or when the project is deleted; and by itself a year after they last signed in. A backup keeps it until that backup is deleted. Their votes and requests stay, under the hash.
+- **How it goes away:** at once when the visitor presses **Delete my address** or stops the mails, when you switch sign-in off, or when the project is deleted; and by itself a year after they last signed in. A backup keeps it until that backup is deleted. Their votes and requests stay, under the hash, for as long as the board [keeps things](#how-long-things-are-kept).
 
 ## How long things are kept
 
 **Keep for** in the board's settings says how long, 90 days on a new board. You can pick 30, 90 or 180 days, 1 year or for good; a board made before this setting keeps everything for good until you change it.
 
 - **An archived request** is deleted that long after you archived it, with its votes and comments. **Restore** it before then to keep it. A ticket you promoted it to stays.
-- **A visitor who didn't sign in** leaves a keyed hash on what they post, vote on or comment on. It is removed once the post is that old. The post stays, and the vote still counts, though the same address could then vote on that request again.
+- **A visitor who didn't sign in** leaves a keyed hash on what they post, vote on or comment on. It is removed once the post is that old. The post stays, and the vote still counts, though the same address could then vote on that request again. One who signed in keeps theirs until their email address goes.
 - **An open request** and its comments are never deleted.
 
 Nexul looks once an hour, so picking a shorter time deletes what is past it within the hour. A backup keeps it until that backup is deleted.

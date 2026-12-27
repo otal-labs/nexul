@@ -17383,7 +17383,8 @@
           "commented",
           "promoted",
           "archived",
-          "restored"
+          "restored",
+          "expired"
         ]
       }
     },

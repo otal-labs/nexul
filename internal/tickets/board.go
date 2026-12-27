@@ -166,8 +166,8 @@ type BoardRepo interface {
 	ArchiveRequest(ctx context.Context, projectID, id string, at *time.Time, evts ...eventbus.OutboxEvent) error
 	LinkRequest(ctx context.Context, projectID, id, ticketID string, evts ...eventbus.OutboxEvent) error
 	// PruneRequests deletes what each board's KeepDays has passed for: archived requests with their votes and comments, and
-	// on the rest the id of every visitor who isn't signed in, whose vote stays counted.
-	PruneRequests(ctx context.Context, now time.Time) error
+	// on the rest the id of every visitor who isn't signed in, whose vote stays counted; evt is each such board's event.
+	PruneRequests(ctx context.Context, now time.Time, evt func(projectID string) eventbus.OutboxEvent) error
 	VisitorRepo
 }
 

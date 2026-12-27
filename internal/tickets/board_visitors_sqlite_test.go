@@ -341,7 +341,7 @@ func TestBoardShipMail_TellsEachSignedInVisitorOnce(t *testing.T) {
 	assert.Equal(t, "Shipped: Dark mode", first.Subject)
 	move("in_progress")
 	move("done")
-	assert.Equal(t, 24*time.Hour, send())
+	assert.Equal(t, time.Hour, send())
 	assert.Empty(t, b.mail.sent, "one mail, however often the ticket is done")
 
 	stop := linkIn(t, first.Text)
@@ -525,8 +525,11 @@ INSERT INTO feedback_votes (request_id, project_id, client, created_at) VALUES (
 INSERT INTO feedback_comments (id, request_id, project_id, body, client, created_at) VALUES ('c-gone', 'gone', 'project-general', 'a', 'x', 1), ('c-open', 'open', 'project-general', 'b', 'x', 1);`, now, day)
 	require.NoError(t, err)
 
-	_, err = b.svc.SendShipMail(t.Context())
+	events := b.count(t, `SELECT COUNT(*) FROM outbox WHERE topic = 'ticket.feedback_changed'`)
+	wait, err := b.svc.SendShipMail(t.Context())
 	require.NoError(t, err)
+	assert.LessOrEqual(t, wait, time.Hour, "and it looks again within the hour")
+	assert.Equal(t, events+1, b.count(t, `SELECT COUNT(*) FROM outbox WHERE topic = 'ticket.feedback_changed'`), "an open settings page hears of it")
 
 	rows := func(query string) string {
 		var out string

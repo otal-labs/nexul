@@ -246,38 +246,48 @@ func noVisitor(table string) string {
 }
 
 // PruneRequests writes only for a board with something past its time, so a pass over quiet boards takes no write.
-func (r *FeedbackBoardsRepo) PruneRequests(ctx context.Context, now time.Time) error {
-	rows, err := r.db.QueryContext(ctx, `SELECT project_id, ?1 - keep_days * ?2 FROM feedback_boards b WHERE keep_days > 0 AND (
+func (r *FeedbackBoardsRepo) PruneRequests(ctx context.Context, now time.Time, evt func(projectID string) eventbus.OutboxEvent) error {
+	rows, err := r.db.QueryContext(ctx, `SELECT project_id FROM feedback_boards b WHERE keep_days > 0 AND (
   EXISTS (SELECT 1 FROM feedback_requests x WHERE x.project_id = b.project_id AND (x.archived_at < ?1 - b.keep_days * ?2 OR x.client <> '' AND x.created_at < ?1 - b.keep_days * ?2 AND `+noVisitor("x")+`))
   OR EXISTS (SELECT 1 FROM feedback_votes x WHERE x.project_id = b.project_id AND x.created_at < ?1 - b.keep_days * ?2 AND `+noVisitor("x")+`)
   OR EXISTS (SELECT 1 FROM feedback_comments x WHERE x.project_id = b.project_id AND x.client <> '' AND x.created_at < ?1 - b.keep_days * ?2 AND `+noVisitor("x")+`))`, now.Unix(), boardDay)
 	if err != nil {
 		return fmt.Errorf("list feedback boards to prune: %w", err)
 	}
-	before := map[string]int64{}
+	var projects []string
 	for rows.Next() {
-		var projectID string
-		var at int64
-		if err := rows.Scan(&projectID, &at); err != nil {
+		var id string
+		if err := rows.Scan(&id); err != nil {
 			return errors.Join(err, rows.Close())
 		}
-		before[projectID] = at
+		projects = append(projects, id)
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return fmt.Errorf("list feedback boards to prune: %w", err)
 	}
-	for projectID, at := range before {
-		err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-			for _, stmt := range boardPrunes {
-				if _, err := tx.ExecContext(ctx, stmt, projectID, at); err != nil {
-					return fmt.Errorf("prune the feedback board of project %s: %w", projectID, classifyWriteErr(err))
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			return err
+	for _, id := range projects {
+		if err := r.pruneBoard(ctx, id, now, evt(id)); err != nil {
+			return fmt.Errorf("prune the feedback board of project %s: %w", id, err)
 		}
 	}
 	return nil
+}
+
+func (r *FeedbackBoardsRepo) pruneBoard(ctx context.Context, projectID string, now time.Time, evt eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		// Read where it is written: an Owner may have just chosen to keep everything.
+		var days int64
+		if err := tx.QueryRowContext(ctx, `SELECT keep_days FROM feedback_boards WHERE project_id = ?`, projectID).Scan(&days); err != nil || days == 0 {
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil
+			}
+			return err
+		}
+		for _, stmt := range boardPrunes {
+			if _, err := tx.ExecContext(ctx, stmt, projectID, now.Unix()-days*boardDay); err != nil {
+				return classifyWriteErr(err)
+			}
+		}
+		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{evt})
+	})
 }

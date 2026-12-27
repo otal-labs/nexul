@@ -44,7 +44,8 @@ version: visitors are anonymous, and sign-in with an email link and mail on ship
   for good. Once an hour a pass deletes the requests archived longer ago than that, with their votes and comments, and
   takes the visitor's hash off older posts and drops older votes, whose count stays on the request. A visitor who signed
   in keeps theirs until their address goes, because the mail on ship is sent by it. An open request is never deleted.
-  After its vote is let go, an address can vote on the same request again.
+  After its vote is let go, an address can vote on the same request again. Each board a pass
+  changed gets one `ticket.feedback_changed` event, `expired`.
 
 Sign-in with an email link and mail on ship came with ADR 0357. Left for later: the public
 roadmap page, merging duplicates, vote counts on tickets, search over requests and a custom domain.

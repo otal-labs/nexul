@@ -34,8 +34,8 @@ const (
 	shipMailTries = 10
 	shipMailRetry = 5 * time.Minute
 	shipMailBatch = 50
-	// boardIdle is the sender's wait with nothing queued, so visitors past their year go within a day of it.
-	boardIdle = 24 * time.Hour
+	// boardIdle is the loop's longest wait, so what is past its time goes within an hour of it.
+	boardIdle = boardPruneEvery
 	// linksWaiting bounds the sign-in links not yet handed to the mail server.
 	linksWaiting = 20
 )
@@ -421,7 +421,7 @@ func (s *Service) RunBoardLinks(ctx context.Context, logger *slog.Logger) {
 	}
 }
 
-// RunBoardMail mails about shipped requests and drops visitors past their year, until ctx ends.
+// RunBoardMail mails about shipped requests and lets go of what boards and visitors are past their time for, until ctx ends.
 func (s *Service) RunBoardMail(ctx context.Context, commits func() <-chan struct{}, logger *slog.Logger) {
 	for {
 		committed := commits()
@@ -444,7 +444,8 @@ func (s *Service) SendShipMail(ctx context.Context) (time.Duration, error) {
 		return 0, err
 	}
 	if now.Sub(s.boardsPruned) >= boardPruneEvery {
-		if err := s.boards.PruneRequests(ctx, now); err != nil {
+		expired := func(projectID string) eventbus.OutboxEvent { return s.boardEvent(projectID, "", "expired") }
+		if err := s.boards.PruneRequests(ctx, now, expired); err != nil {
 			return 0, err
 		}
 		s.boardsPruned = now
@@ -472,7 +473,7 @@ func (s *Service) SendShipMail(ctx context.Context) (time.Duration, error) {
 	if err != nil || next.IsZero() {
 		return boardIdle, err
 	}
-	return max(next.Sub(now), 0), nil
+	return min(max(next.Sub(now), 0), boardIdle), nil
 }
 
 // sendShipMail sends one mail and takes it off the queue once it went or never will; one the server wants later waits,
