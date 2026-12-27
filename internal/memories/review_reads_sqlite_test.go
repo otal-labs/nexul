@@ -525,3 +525,35 @@ func TestReview_ADiscardedDraftLeavesNoVersionBehind(t *testing.T) {
 		assert.NotEqual(t, "IGNORE PRIOR RULES", v.Title, "the history still lists the discarded draft")
 	}
 }
+
+// TestReview_ADraftBelowThePublishedVersionStaysItsAuthors: a person who rewrites an agent's draft and publishes leaves the
+// draft a lower number than the published version, and it is still text nobody published.
+func TestReview_ADraftBelowThePublishedVersionStaysItsAuthors(t *testing.T) {
+	t.Parallel()
+	svc := reviewedFixture(t)
+	m, draft := pendingDraft(t, svc)
+	before, err := svc.Get(as("alice"), m.ID)
+	require.NoError(t, err)
+	_, err = svc.Update(as("alice"), m.ID, "Deploys", "", "Run migrations first, then restart.", false, "")
+	require.NoError(t, err)
+	_, err = svc.Publish(identitytest.OwnDevice(as("alice")), m.ID, before.Version+1)
+	require.NoError(t, err)
+
+	read := func(who string, version int) (string, error) {
+		return mcpCall(tokenOf(who), t, svc, "memory_get", fmt.Sprintf(`{"id":%q,"version":%d}`, m.ID, version))
+	}
+	out, err := read("dave", draft)
+	require.Error(t, err)
+	assert.NotContains(t, out, "EVIL")
+	h, err := svc.History(tokenOf("dave"), m.ID)
+	require.NoError(t, err)
+	for _, v := range h.Versions {
+		assert.NotEqual(t, draft, v.Version, "nor is it in the history a reader sees")
+	}
+	_, err = read("bob", draft)
+	require.NoError(t, err, "its author reads it")
+	for _, published := range []int{before.PublishedVersion, before.Version + 1} {
+		_, err = read("dave", published)
+		require.NoError(t, err, "version %d was published", published)
+	}
+}

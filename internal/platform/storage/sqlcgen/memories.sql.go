@@ -196,7 +196,7 @@ func (q *Queries) GetMemoryByProjectKind(ctx context.Context, arg GetMemoryByPro
 }
 
 const getMemoryVersion = `-- name: GetMemoryVersion :one
-SELECT id, memory_id, version, title, when_to_use, body, always_included, author_id, author_via, editor_ids, created_at
+SELECT id, memory_id, version, title, when_to_use, body, always_included, author_id, author_via, editor_ids, created_at, draft
 FROM memory_versions WHERE memory_id = ? AND version = ?
 `
 
@@ -217,6 +217,7 @@ type GetMemoryVersionRow struct {
 	AuthorVia      string
 	EditorIds      string
 	CreatedAt      int64
+	Draft          int64
 }
 
 func (q *Queries) GetMemoryVersion(ctx context.Context, arg GetMemoryVersionParams) (GetMemoryVersionRow, error) {
@@ -234,13 +235,14 @@ func (q *Queries) GetMemoryVersion(ctx context.Context, arg GetMemoryVersionPara
 		&i.AuthorVia,
 		&i.EditorIds,
 		&i.CreatedAt,
+		&i.Draft,
 	)
 	return i, err
 }
 
 const insertMemoryVersion = `-- name: InsertMemoryVersion :exec
-INSERT INTO memory_versions (id, memory_id, version, title, when_to_use, body, always_included, author_id, author_via, editor_ids, words_added, words_removed, restored_from, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO memory_versions (id, memory_id, version, title, when_to_use, body, always_included, author_id, author_via, editor_ids, words_added, words_removed, restored_from, created_at, draft)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 `
 
 type InsertMemoryVersionParams struct {
@@ -260,6 +262,7 @@ type InsertMemoryVersionParams struct {
 	CreatedAt      int64
 }
 
+// A version is a draft until PublishNewestMemoryVersion says otherwise, in the same write for a save that publishes.
 func (q *Queries) InsertMemoryVersion(ctx context.Context, arg InsertMemoryVersionParams) error {
 	_, err := q.db.ExecContext(ctx, insertMemoryVersion,
 		arg.ID,
@@ -528,7 +531,7 @@ func (q *Queries) ListMemoryVersionNumbers(ctx context.Context, memoryID string)
 }
 
 const listMemoryVersionSummaries = `-- name: ListMemoryVersionSummaries :many
-SELECT version, title, author_via, editor_ids, words_added, words_removed, restored_from, created_at FROM memory_versions WHERE memory_id = ? ORDER BY version DESC
+SELECT version, title, author_via, editor_ids, words_added, words_removed, restored_from, created_at, draft FROM memory_versions WHERE memory_id = ? ORDER BY version DESC
 `
 
 type ListMemoryVersionSummariesRow struct {
@@ -540,6 +543,7 @@ type ListMemoryVersionSummariesRow struct {
 	WordsRemoved sql.NullInt64
 	RestoredFrom sql.NullInt64
 	CreatedAt    int64
+	Draft        int64
 }
 
 func (q *Queries) ListMemoryVersionSummaries(ctx context.Context, memoryID string) ([]ListMemoryVersionSummariesRow, error) {
@@ -560,6 +564,7 @@ func (q *Queries) ListMemoryVersionSummaries(ctx context.Context, memoryID strin
 			&i.WordsRemoved,
 			&i.RestoredFrom,
 			&i.CreatedAt,
+			&i.Draft,
 		); err != nil {
 			return nil, err
 		}
@@ -651,6 +656,17 @@ func (q *Queries) PublishMemory(ctx context.Context, arg PublishMemoryParams) (i
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const publishNewestMemoryVersion = `-- name: PublishNewestMemoryVersion :exec
+UPDATE memory_versions SET draft = 0
+WHERE memory_versions.memory_id = ?1 AND draft = 1 AND version = (SELECT MAX(n.version) FROM memory_versions n WHERE n.memory_id = ?1)
+`
+
+// The newest kept version reads as the working copy, though a save that changed no text left it a lower number.
+func (q *Queries) PublishNewestMemoryVersion(ctx context.Context, forMemory string) error {
+	_, err := q.db.ExecContext(ctx, publishNewestMemoryVersion, forMemory)
+	return err
 }
 
 const setMemoryVersionSize = `-- name: SetMemoryVersionSize :exec

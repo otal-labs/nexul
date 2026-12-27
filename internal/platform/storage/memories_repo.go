@@ -81,10 +81,21 @@ func publishOnSave(ctx context.Context, q *sqlcgen.Queries, m *memories.Memory) 
 		m.SetPublished(m.PublishedVersion, m.PublishedBy, at, m.Published)
 		return nil
 	}
-	if _, err := q.PublishMemory(ctx, sqlcgen.PublishMemoryParams{PublishedBy: m.UpdatedBy, PublishedAt: m.UpdatedAt.Unix(), ID: m.ID}); err != nil {
-		return fmt.Errorf("publish memory %s: %w", m.ID, err)
+	if err := publishWorking(ctx, q, m.ID, m.UpdatedBy, m.UpdatedAt); err != nil {
+		return err
 	}
 	m.MarkPublished(m.UpdatedBy, m.UpdatedAt)
+	return nil
+}
+
+// publishWorking makes a memory's working copy, which its newest kept version holds, the published one.
+func publishWorking(ctx context.Context, q *sqlcgen.Queries, id, by string, at time.Time) error {
+	if _, err := q.PublishMemory(ctx, sqlcgen.PublishMemoryParams{PublishedBy: by, PublishedAt: at.Unix(), ID: id}); err != nil {
+		return fmt.Errorf("publish memory %s: %w", id, err)
+	}
+	if err := q.PublishNewestMemoryVersion(ctx, id); err != nil {
+		return fmt.Errorf("mark the published version of memory %s: %w", id, err)
+	}
 	return nil
 }
 
@@ -101,8 +112,8 @@ func (r *MemoriesRepo) Publish(ctx context.Context, id string, expectedVersion i
 		if int(cur.Memory.Version) != expectedVersion {
 			return fmt.Errorf("%w: version %d was saved after the version %d you reviewed; review it again before publishing", apperrs.ErrConflict, cur.Memory.Version, expectedVersion)
 		}
-		if _, err := q.PublishMemory(ctx, sqlcgen.PublishMemoryParams{PublishedBy: by, PublishedAt: at.Unix(), ID: id}); err != nil {
-			return fmt.Errorf("publish memory %s: %w", id, err)
+		if err := publishWorking(ctx, q, id, by, at); err != nil {
+			return err
 		}
 		if out, err = withLastRead(cur.Memory, cur.LastReadAt); err != nil {
 			return err
@@ -306,7 +317,7 @@ func (r *MemoriesRepo) ListVersionSummaries(ctx context.Context, memoryID string
 		out = append(out, memories.VersionSummary{
 			Version: int(row.Version), CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), Title: row.Title,
 			EditorIDs: decodeEditorIDs(row.EditorIds), Via: row.AuthorVia,
-			WordsAdded: nullableInt(row.WordsAdded), WordsRemoved: nullableInt(row.WordsRemoved), RestoredFrom: nullableInt(row.RestoredFrom),
+			WordsAdded: nullableInt(row.WordsAdded), WordsRemoved: nullableInt(row.WordsRemoved), RestoredFrom: nullableInt(row.RestoredFrom), Draft: row.Draft != 0,
 		})
 	}
 	return out, nil
@@ -383,6 +394,7 @@ func toMemoryVersion(row sqlcgen.GetMemoryVersionRow) *memories.MemoryVersion {
 		AuthorVia:      row.AuthorVia,
 		EditorIDs:      decodeEditorIDs(row.EditorIds),
 		CreatedAt:      time.Unix(row.CreatedAt, 0).UTC(),
+		Draft:          row.Draft != 0,
 	}
 }
 

@@ -74,6 +74,12 @@ part of the copy, since it sets where in a run's order a memory is read. `publis
   review on an agent's first log is a draft: no other agent reads it, cites it in a change's context or saves over
   it, until a person publishes it. From then on every entry publishes on save, as above.
 
+- **A draft stays a draft once the memory moves past it** (added 2026-12-27). A person who rewrites an agent's draft and
+  publishes leaves the draft a lower number than the published version, where any reader could ask for it by number.
+  `memory_versions.draft` is set on each save and cleared on the version a publish makes current, so the read and the
+  history refuse it to everyone but its author. Of the versions saved before, those above the published one are marked;
+  one below it stays readable, since which of those were published was never kept.
+
 Left for later: a revocation list that takes a memory off computers without deleting it, two-person approval, and
 scheduled expiry. One reviewer is enough for now. The MCP tools gained one sentence on drafts, paid for by trimming
 their own text: `advertisedBudget` is unchanged.

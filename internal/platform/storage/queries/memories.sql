@@ -31,14 +31,15 @@ UPDATE memories SET title = ?, when_to_use = ?, body = ?, always_included = ?, f
 DELETE FROM memories WHERE id = ?;
 
 -- name: InsertMemoryVersion :exec
-INSERT INTO memory_versions (id, memory_id, version, title, when_to_use, body, always_included, author_id, author_via, editor_ids, words_added, words_removed, restored_from, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+-- A version is a draft until PublishNewestMemoryVersion says otherwise, in the same write for a save that publishes.
+INSERT INTO memory_versions (id, memory_id, version, title, when_to_use, body, always_included, author_id, author_via, editor_ids, words_added, words_removed, restored_from, created_at, draft)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1);
 
 -- name: ListMemoryVersionSummaries :many
-SELECT version, title, author_via, editor_ids, words_added, words_removed, restored_from, created_at FROM memory_versions WHERE memory_id = ? ORDER BY version DESC;
+SELECT version, title, author_via, editor_ids, words_added, words_removed, restored_from, created_at, draft FROM memory_versions WHERE memory_id = ? ORDER BY version DESC;
 
 -- name: GetMemoryVersion :one
-SELECT id, memory_id, version, title, when_to_use, body, always_included, author_id, author_via, editor_ids, created_at
+SELECT id, memory_id, version, title, when_to_use, body, always_included, author_id, author_via, editor_ids, created_at, draft
 FROM memory_versions WHERE memory_id = ? AND version = ?;
 
 -- name: ListMemoryVersionNumbers :many
@@ -82,6 +83,11 @@ DELETE FROM interview_templates WHERE workspace_id = ?;
 UPDATE memories SET published_version = version, published_title = title, published_when_to_use = when_to_use,
     published_body = body, published_always_included = always_included, published_footer = footer, published_by = sqlc.arg(published_by), published_at = sqlc.arg(published_at)
 WHERE id = sqlc.arg(id);
+
+-- name: PublishNewestMemoryVersion :exec
+-- The newest kept version reads as the working copy, though a save that changed no text left it a lower number.
+UPDATE memory_versions SET draft = 0
+WHERE memory_versions.memory_id = sqlc.arg(for_memory) AND draft = 1 AND version = (SELECT MAX(n.version) FROM memory_versions n WHERE n.memory_id = sqlc.arg(for_memory));
 
 
 -- name: MemoryReviewRequired :one
