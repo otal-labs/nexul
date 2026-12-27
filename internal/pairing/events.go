@@ -30,7 +30,8 @@ const (
 	// TopicMoveRequested tells an owner, once, to move their computers paired through a tunnel or by URL to the Nexul app.
 	TopicMoveRequested = "computer.move_requested"
 	// TopicPlacementChanged is ephemeral: a person's computer order, defaults, a project link, or a computer's name, switches,
-	// labels, runs at once or setup choices changed, so their other tabs read them again and their waiting runs may now land.
+	// labels, runs at once or setup choices changed, or a computer shared with them came or went, so their other tabs read
+	// them again and their waiting runs may now land.
 	TopicPlacementChanged = "computer.placement_changed"
 	// TopicPresenceChanged is ephemeral: Nexul's held connection to a computer's T3 Code connected, dropped or was refused.
 	TopicPresenceChanged = "computer.presence_changed"

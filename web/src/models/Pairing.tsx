@@ -618,3 +618,10 @@ export const HARNESS_READINESS_COPY: Record<Exclude<HarnessReadiness["state"], "
   },
   offline: { message: "T3 Code on your computer is offline." },
 };
+
+// The same states when a computer shared with the person is among those refused: it isn't theirs to call so, or to pair.
+export const SHARED_READINESS_COPY: Partial<typeof HARNESS_READINESS_COPY> = {
+  expired: { message: "The pairing of the computer shared with you has expired or was revoked. Its owner can pair it again." },
+  no_computer_ready: { ...HARNESS_READINESS_COPY.no_computer_ready, message: "No computer you can use can take a run right now." },
+  offline: { message: "T3 Code on the computer shared with you is offline." },
+};

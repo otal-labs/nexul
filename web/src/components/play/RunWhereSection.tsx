@@ -10,7 +10,7 @@ import { HarnessProjectField } from "@/components/settings/HarnessProjectField";
 import { EmptyState } from "@/components/EmptyState";
 import { ReadinessFixLink } from "@/components/pairing/ReadinessFixLink";
 import { useFetchPresence, useListComputers } from "@/hooks/PairingHooks";
-import { useHarnessPlaceNames } from "@/hooks/PairingProjectHooks";
+import { useHarnessPlaceName } from "@/hooks/PairingProjectHooks";
 import { passOverLines, type PassOver, ADD_COMPUTER_LINK, HARNESS_READINESS_COPY } from "@/models/Pairing";
 import { cn } from "@/lib/utils";
 
@@ -74,7 +74,7 @@ export const RunWhereForm = ({ value, projectId, onChange }: RunWhereFormProps) 
 };
 
 export const RunWhereSection = ({ value, passedOver, asking, mustPick, onChangeRequested, children }: RunWhereSectionProps) => {
-  const { computer, project, isPending } = useHarnessPlaceNames(value.computer_id, value.harness_project_id);
+  const { name, isPending } = useHarnessPlaceName(value.computer_id, value.harness_project_id);
   const note = mustPick
     ? "None of your computers has this project yet. Pick a computer and its T3 project; it's remembered there for this project."
     : "This run goes here. Your order of computers stays as it is.";
@@ -86,7 +86,7 @@ export const RunWhereSection = ({ value, passedOver, asking, mustPick, onChangeR
       {!asking && !isPending && (
         <div className="flex items-center gap-3">
           <p className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
-            {computer} · {project}
+            {name}
           </p>
           <Button type="button" variant="ghost" size="sm" onClick={onChangeRequested}>
             Change

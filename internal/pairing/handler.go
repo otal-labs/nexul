@@ -421,7 +421,7 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var nc *NotConfiguredError
 		if errors.As(err, &nc) {
-			httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": false, "reason": nc.Reason, "passed_over": nc.PassedOver})
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": false, "reason": nc.Reason, "passed_over": nc.PassedOver, "shared": nc.Shared})
 			return
 		}
 		httpx.WriteError(w, err)
@@ -435,6 +435,8 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
 		"model":              target.Model,
 		"model_options":      target.ModelOptions,
 		"passed_over":        target.PassedOver,
+		// Presence lists the caller's own computers only; a shared one is known to be up by this answer alone.
+		"shared": target.Computer.UserID != actorID(r),
 	})
 }
 
