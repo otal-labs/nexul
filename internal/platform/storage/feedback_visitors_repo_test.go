@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
@@ -242,4 +244,29 @@ func TestFeedbackBoardsRepo_ShipMail_IsNoLongerOwedOnceThingsChange(t *testing.T
 			require.ErrorIs(t, ign(s.FeedbackBoards.ShipMail(t.Context(), shipKey("voter"))), apperrs.ErrNotFound)
 		})
 	}
+}
+
+// TestFeedbackBoards_PruneRequests_KeepsWhatAnOwnerJustChoseToKeep: the setting changes after the pass found the board and before
+// it deletes.
+func TestFeedbackBoards_PruneRequests_KeepsWhatAnOwnerJustChoseToKeep(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	execSQL(t, s, `
+INSERT INTO feedback_boards (project_id, title, updated_by, updated_at, keep_days) VALUES ('project-general', 'Acme ideas', 'alice', 1, 30);
+INSERT INTO feedback_requests (id, project_id, title, body, client, archived_at, created_at) VALUES ('r-1', 'project-general', 'Dark mode', '', 'x', 1, 1)`)
+	left := func() (n int) {
+		require.NoError(t, s.db.QueryRow(`SELECT COUNT(*) FROM feedback_requests`).Scan(&n))
+		return n
+	}
+	evt := func(string) eventbus.OutboxEvent {
+		return eventbus.OutboxEvent{ID: ids.New(), Topic: tickets.TopicFeedbackChanged, Payload: tickets.FeedbackChangedEvent{ProjectID: "project-general"}}
+	}
+	require.NoError(t, s.FeedbackBoards.PruneRequests(t.Context(), time.Now(), func(id string) eventbus.OutboxEvent {
+		execSQL(t, s, `UPDATE feedback_boards SET keep_days = 0`)
+		return evt(id)
+	}))
+	assert.Equal(t, 1, left())
+	execSQL(t, s, `UPDATE feedback_boards SET keep_days = 30`)
+	require.NoError(t, s.FeedbackBoards.PruneRequests(t.Context(), time.Now(), evt))
+	assert.Zero(t, left())
 }

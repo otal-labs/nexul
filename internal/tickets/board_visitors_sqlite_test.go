@@ -341,7 +341,7 @@ func TestBoardShipMail_TellsEachSignedInVisitorOnce(t *testing.T) {
 	assert.Equal(t, "Shipped: Dark mode", first.Subject)
 	move("in_progress")
 	move("done")
-	assert.Equal(t, 24*time.Hour, send())
+	assert.Equal(t, time.Hour, send())
 	assert.Empty(t, b.mail.sent, "one mail, however often the ticket is done")
 
 	stop := linkIn(t, first.Text)
@@ -505,4 +505,59 @@ func TestBoardShipMail_WaitsForAServerAndDropsWhatMailOffLeavesBehind(t *testing
 	_, err = b.svc.SendShipMail(t.Context())
 	require.NoError(t, err)
 	assert.Zero(t, b.count(t, `SELECT COUNT(*) FROM feedback_visitors`), "an address goes a year after its last sign-in, mail on or off")
+}
+
+// TestBoard_LetsGoOnlyOfWhatItsTimeHasPassedFor: an old request that is open, a signed-in visitor's vote and a board kept for good
+// lose nothing but, on the first, what ties it to a visitor.
+func TestBoard_LetsGoOnlyOfWhatItsTimeHasPassedFor(t *testing.T) {
+	b := newMailedBoard(t)
+	day := int64(24 * 60 * 60)
+	now := time.Now().Unix()
+	_, err := b.db.ExecContext(t.Context(), `
+INSERT INTO projects (id, name, prefix, workspace_id, position, created_at, updated_at) VALUES ('p-kept', 'Kept', 'KEP', 'workspace-default', 9, 1, 1);
+INSERT INTO feedback_boards (project_id, title, updated_by, updated_at) VALUES ('p-kept', 'From before', 'alice', 1);
+INSERT INTO feedback_visitors (project_id, client, address, seen_at) VALUES ('project-general', 'signed-in', 'sealed', ?1);
+INSERT INTO feedback_requests (id, project_id, title, body, client, votes, archived_at, created_at) VALUES
+('gone', 'project-general', 'Gone', '', 'x', 0, ?1 - 91 * ?2, 1), ('archived', 'project-general', 'Archived', '', 'x', 0, ?1 - 89 * ?2, 1),
+('open', 'project-general', 'Open', '', 'x', 2, NULL, 1), ('new', 'project-general', 'New', '', 'x', 0, NULL, ?1),
+('kept', 'p-kept', 'Kept', '', 'x', 0, 1, 1);
+INSERT INTO feedback_votes (request_id, project_id, client, created_at) VALUES ('open', 'project-general', 'x', 1), ('open', 'project-general', 'signed-in', 1), ('kept', 'p-kept', 'x', 1);
+INSERT INTO feedback_comments (id, request_id, project_id, body, client, created_at) VALUES ('c-gone', 'gone', 'project-general', 'a', 'x', 1), ('c-open', 'open', 'project-general', 'b', 'x', 1);`, now, day)
+	require.NoError(t, err)
+
+	events := b.count(t, `SELECT COUNT(*) FROM outbox WHERE topic = 'ticket.feedback_changed'`)
+	wait, err := b.svc.SendShipMail(t.Context())
+	require.NoError(t, err)
+	assert.LessOrEqual(t, wait, time.Hour, "and it looks again within the hour")
+	assert.Equal(t, events+1, b.count(t, `SELECT COUNT(*) FROM outbox WHERE topic = 'ticket.feedback_changed'`), "an open settings page hears of it")
+
+	rows := func(query string) string {
+		var out string
+		require.NoError(t, b.db.QueryRowContext(t.Context(), query).Scan(&out))
+		return out
+	}
+	assert.Equal(t, "archived: kept:x new:x open:", rows(`SELECT group_concat(id || ':' || client, ' ') FROM (SELECT * FROM feedback_requests ORDER BY id)`))
+	assert.Equal(t, "kept:x open:signed-in", rows(`SELECT group_concat(request_id || ':' || client, ' ') FROM (SELECT * FROM feedback_votes ORDER BY request_id)`))
+	assert.Equal(t, "c-open:", rows(`SELECT group_concat(id || ':' || client, ' ') FROM feedback_comments`))
+	assert.Equal(t, 2, b.count(t, `SELECT votes FROM feedback_requests WHERE id = 'open'`), "a vote let go of stays counted")
+}
+
+func TestBoard_KeepsWhatVisitorsLeaveForAsLongAsItsOwnerSays(t *testing.T) {
+	b := newMailedBoard(t)
+	save := func(days *int) (*tickets.Board, error) {
+		return b.svc.SaveFeedbackBoard(identitytest.OwnDevice(person()), "project-general", tickets.BoardInput{Title: "Acme ideas", Public: true, KeepDays: days})
+	}
+	for _, days := range []int{-1, 1, 29, 3651} {
+		_, err := save(&days)
+		require.ErrorIs(t, err, apperrs.ErrInvalid, days)
+	}
+	board, err := save(nil)
+	require.NoError(t, err)
+	assert.Equal(t, 90, board.KeepDays, "what a new board starts with, whatever was refused since")
+	good := 0
+	_, err = save(&good)
+	require.NoError(t, err)
+	board, err = save(nil)
+	require.NoError(t, err)
+	assert.Zero(t, board.KeepDays, "a client from before it changes nothing")
 }
