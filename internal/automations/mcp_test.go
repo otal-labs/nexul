@@ -61,7 +61,7 @@ func TestMCPTools_Surface(t *testing.T) {
 		assert.NotNil(t, tool.InputSchema, tool.Name)
 	}
 	assert.ElementsMatch(t, []string{
-		"automation_list", "automation_create", "automation_update", "automation_delete", "automation_token_create",
+		"automation_list", "automation_create", "automation_update", "automation_delete", "automation_run", "automation_token_create",
 	}, names)
 	assert.True(t, tools[0].Hints.ReadOnly, "automation_list only reads")
 }

@@ -295,6 +295,13 @@ type Target struct {
 // Hook is a command line and the shell it is written for, bash or powershell.
 type Hook struct{ Command, Shell string }
 
+// DriverClaude is the driver of the one agent that asks a command for a server's headers, and before each tool call.
+const DriverClaude = "claudeAgent"
+
+// RunMCP is Nexul's MCP address and the command that prints the headers a session reaches it with, a run's own token while one
+// goes there (ADR 0606); a zero one leaves the agent the connection it was set up with.
+type RunMCP struct{ URL, HeadersHelper string }
+
 // Conn is a held connection; Done fires when the server drops it.
 type Conn interface {
 	Done() <-chan struct{}
@@ -557,6 +564,39 @@ type TurnResult struct {
 	SessionGone bool
 	// Unreached is a turn whose computer was not connected, so the harness was asked nothing.
 	Unreached bool
+	// Usage is every token up to the turn's last reply, nil unless the harness counted all of them (ADR 0605).
+	Usage *TokenUsage
+	// UsageAfter names the harness turn Usage carries on from, whose own count must stand beside it, "" when it stands
+	// alone; UsageThrough names the last one in it.
+	UsageAfter, UsageThrough string
+}
+
+// TokenUsage is a complete count of tokens; InputTokens includes the ones read from a cache.
+type TokenUsage struct {
+	InputTokens  int64 `json:"input_tokens"`
+	OutputTokens int64 `json:"output_tokens"`
+	// CachedInputTokens is nil when the harness did not split all of the input.
+	CachedInputTokens *int64 `json:"cached_input_tokens,omitempty"`
+}
+
+// SumUsage adds counts up, nil when there are none or one is unknown.
+func SumUsage(counts []*TokenUsage) *TokenUsage {
+	if len(counts) == 0 || slices.Contains(counts, nil) {
+		return nil
+	}
+	cached := int64(0)
+	sum := TokenUsage{CachedInputTokens: &cached}
+	for _, c := range counts {
+		sum.InputTokens += c.InputTokens
+		sum.OutputTokens += c.OutputTokens
+		if c.CachedInputTokens == nil {
+			sum.CachedInputTokens = nil
+		}
+		if sum.CachedInputTokens != nil {
+			cached += *c.CachedInputTokens
+		}
+	}
+	return &sum
 }
 
 // The states of a Handoff.
@@ -678,13 +718,14 @@ type GuestInstances interface {
 	CloseGuest(ctx context.Context, s Session, instanceID string) error
 }
 
-// RuledInstances is a Client that can run a turn whose agent asks a command before each tool call (ADR 0510): on a
-// provider instance like base that stays, so its sessions go on from turn to turn, and that no list of providers names.
+// RuledInstances is a Client that can run a turn whose agent asks a command before each tool call (ADR 0510), or reaches
+// Nexul with its run's own token (ADR 0606): on a provider instance like base that stays, so its sessions go on from turn to
+// turn, and that no list of providers names.
 type RuledInstances interface {
 	// OpenRuled returns that instance's id, making it on first use. idle says no turn runs on it, so one whose base has
 	// changed since may be replaced. ErrConflict when the session or the provider cannot.
-	OpenRuled(ctx context.Context, s Session, base string, hook Hook, idle bool) (string, error)
-	// RetireRuled takes the hook out of every such instance made for s's computer, as it is removed from Nexul. The instance
+	OpenRuled(ctx context.Context, s Session, base string, hook Hook, mcp RunMCP, idle bool) (string, error)
+	// RetireRuled takes the hook and the helper out of every such instance made for s's computer, as it is removed from Nexul. The instance
 	// stays: T3 refuses the next message on a thread whose instance is gone, and starts over without its history elsewhere.
 	RetireRuled(ctx context.Context, s Session) error
 }

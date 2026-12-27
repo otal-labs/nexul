@@ -24,15 +24,18 @@ func (k Kind) valid() bool {
 
 // Automation is one first-party event-driven program; code overwrites its declared fields at each dial-in.
 type Automation struct {
-	ID             string          `json:"id"`
-	WorkspaceID    string          `json:"workspace_id"`
-	Name           string          `json:"name"`
-	Description    string          `json:"description"`
-	Kind           Kind            `json:"kind"`
-	Enabled        bool            `json:"enabled"`
-	Subscriptions  []string        `json:"subscriptions"`
-	ConfigSchema   json.RawMessage `json:"config_schema"`
-	ConfigValues   json.RawMessage `json:"config_values"`
+	ID            string          `json:"id"`
+	WorkspaceID   string          `json:"workspace_id"`
+	Name          string          `json:"name"`
+	Description   string          `json:"description"`
+	Kind          Kind            `json:"kind"`
+	Enabled       bool            `json:"enabled"`
+	Subscriptions []string        `json:"subscriptions"`
+	ConfigSchema  json.RawMessage `json:"config_schema"`
+	ConfigValues  json.RawMessage `json:"config_values"`
+	// RunInputs is the values its code asks for when run by hand, a JSON Schema like ConfigSchema; empty for code that takes
+	// no run by hand (ADR 0608).
+	RunInputs      json.RawMessage `json:"run_inputs,omitempty"`
 	Scopes         []string        `json:"scopes"`
 	CreatedBy      string          `json:"created_by"`
 	TokenPrefix    string          `json:"token_prefix,omitempty"`

@@ -150,6 +150,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 		Logger:   logger,
 	})
 	svc.automationsSvc.SetConnectionRegistry(automationsDialin)
+	svc.automationRunsSvc.SetInFlight(automationsDialin.InFlight)
 	svc.automationHostsSvc.WithLogs(logRelay)
 	svc.automationHostsSvc.SetConnectionRegistry(automationsDialin)
 	// `nexul install` enrolls the bundled automations host from this file; it goes away once that host is enrolled.
@@ -248,7 +249,7 @@ func startOutboxRelay(ctx context.Context, store *storage.Store, bus *inprocess.
 	if err := svc.deploySvc.RecoverAfterRestart(ctx); err != nil {
 		logger.Error("recover deploys after restart", "error", err)
 	}
-	revoked, err := svc.authSvc.RevokeRunPATs(ctx)
+	revoked, err := svc.authSvc.RevokeRunPATs(ctx, runGoesOn(store))
 	if err != nil {
 		logger.Error("revoke run tokens the last process left", "error", err)
 	}
@@ -261,4 +262,18 @@ func startOutboxRelay(ctx context.Context, store *storage.Store, bus *inprocess.
 			logger.Error("outbox relay stopped", "error", err)
 		}
 	})
+}
+
+// runGoesOn is whether a play run is still going, whose token a restart must leave it (ADR 0606).
+func runGoesOn(store *storage.Store) func(ctx context.Context, trailID string) (bool, error) {
+	return func(ctx context.Context, trailID string) (bool, error) {
+		t, err := store.PlayTrails.GetTrail(ctx, trailID)
+		if errors.Is(err, apperrs.ErrNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return t.State.Active(), nil
+	}
 }

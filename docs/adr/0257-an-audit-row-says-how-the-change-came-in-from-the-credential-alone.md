@@ -35,4 +35,7 @@ request and from nothing the caller says.
 Left for later, as the feature doc says: the model, filters by run or computer, and a link from a run to its rows. The
 audit log has no screen of its own, so there is no column to add; the run is found with `trail_list` by its id.
 
+Amended 2026-12-27 (ADR 0606): a Claude play run with every tool on its starter's own computer now has a token of its own, so its
+rows say `run`. A run on another agent there still says `computer`.
+
 Decided 2026-12-10.

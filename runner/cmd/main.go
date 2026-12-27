@@ -20,8 +20,7 @@ import (
 )
 
 func main() {
-	if len(os.Args) == 3 && os.Args[1] == runner.HookCommand {
-		answerHook(os.Args[2])
+	if len(os.Args) == 3 && answeredAgent(os.Args[1], os.Args[2]) {
 		return
 	}
 	cfg, err := runner.LoadRunnerConfig()
@@ -148,6 +147,21 @@ func newLogger(cfg *runner.RunnerConfig) (*slog.Logger, *runner.RunnerLog, *logg
 func fail(err error) {
 	_, _ = fmt.Fprintln(os.Stderr, "runner:", err) // best-effort diagnostic; exit code carries the real result
 	os.Exit(1)
+}
+
+// answeredAgent is whether command is one an agent's own settings run, answered here instead of starting the runner.
+func answeredAgent(command, dir string) bool {
+	switch command {
+	case runner.HookCommand:
+		answerHook(dir)
+	case runner.HeadersCommand:
+		if err := runner.AnswerHeaders(dir, os.Getenv("T3CODE_THREAD_ID"), os.Getenv("CLAUDE_CODE_MCP_SERVER_URL"), os.Stdout); err != nil {
+			fail(err)
+		}
+	default:
+		return false
+	}
+	return true
 }
 
 // answerHook answers one tool call of an agent and exits; code 2 is the one Claude Code stops a call for (ADR 0510).

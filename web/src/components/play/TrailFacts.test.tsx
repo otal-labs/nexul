@@ -117,6 +117,20 @@ describe("TrailFacts", () => {
     expect(screen.queryByText("The computer's default")).not.toBeInTheDocument();
   });
 
+  it("shows no tokens for a run whose agent didn't count them all", () => {
+    answerComputers([]);
+    renderInDialog(trail({}));
+
+    expect(screen.queryByText("Tokens")).not.toBeInTheDocument();
+  });
+
+  it("shows a counted run's tokens and how they split", () => {
+    answerComputers([]);
+    renderInDialog(trail({ usage: { input_tokens: 1_200_000, output_tokens: 34_000, cached_input_tokens: 900_000 } }));
+
+    expect(screen.getByText("Tokens").parentElement).toHaveTextContent("Tokens1.2M1.2M in (900k cached), 34k out");
+  });
+
   it("names the picked memories once their list answers, a deleted one as plain text", async () => {
     answerComputers([], [{ id: "m-1", title: "Early return, no else" }]);
     renderInDialog(trail({ selected_memory_ids: ["m-1", "m-gone"] }));

@@ -221,7 +221,7 @@ func TestBackupProposal_OutlivesNeitherItsTokenNorItsPersonsPermission(t *testin
 	raw, _, err = svc.authSvc.MintRunPAT(signedIn(ownerID), ownerID, "run", "computer-1", time.Now().Add(time.Hour), mcptool.ToolsetFull)
 	require.NoError(t, err)
 	p = waiting(raw)
-	_, err = svc.authSvc.RevokeRunPATs(t.Context())
+	_, err = svc.authSvc.RevokeRunPATs(t.Context(), runGoesOn(store))
 	require.NoError(t, err)
 	rec = approve(p)
 	require.Equal(t, http.StatusOK, rec.Code, "the run ended, nobody took its access away: "+rec.Body.String())

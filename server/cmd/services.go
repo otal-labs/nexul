@@ -388,6 +388,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		RunTokens:          pairingMCPTokens{auth: authSvc},
 		Rules:              rules,
 		RuleKeeper:         computers,
+		TokenKeeper:        computers,
 		Active:             activeAccount(store.Users),
 	})
 	presenceKeeper = presence.New(presence.Config{

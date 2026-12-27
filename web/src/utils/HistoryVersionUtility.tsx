@@ -7,13 +7,6 @@ export const KEPT_UNNAMED_VERSIONS = 10;
 // "mcp" is an agent's save; anything else names the automation it came through.
 export const viaLabel = (via: string) => (via === "mcp" ? "via an agent" : `via ${via}`);
 
-// Three digits at most: "999", then "1.2k", "12k".
-export const cappedCount = (n: number): string => {
-  if (n < 1000) return String(n);
-  if (n < 10_000) return `${(n / 1000).toFixed(1)}k`;
-  return `${Math.round(n / 1000)}k`;
-};
-
 export interface VersionSize {
   added: number;
   removed: number;

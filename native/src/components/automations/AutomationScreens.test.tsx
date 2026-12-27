@@ -51,6 +51,21 @@ describe("AutomationRunScreen", () => {
     expect(screen.getAllByText("Kept from an earlier run")).toHaveLength(1);
     expect(api.get).toHaveBeenCalledWith("/api/automations/auto-1/runs/run-2");
   });
+
+  test("names who ran one by hand and the values they gave", async () => {
+    const { steps: _steps, ...rest } = run;
+    jest.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }];
+      if (path.endsWith("/people")) return { people: [{ user_id: "u-1", login: "alice", display_name: "Alice", avatar_url: "" }] };
+      return { ...rest, event_topic: "manual", started_by: "u-1", inputs: { pr: "https://example.com/1", notify: false } };
+    });
+    await renderWith(<AutomationRunScreen />);
+
+    expect(await screen.findByText("Alice")).toBeTruthy();
+    expect(screen.getByText("Run by hand")).toBeTruthy();
+    expect(screen.getByText("https://example.com/1")).toBeTruthy();
+    expect(screen.getByText("false")).toBeTruthy();
+  });
 });
 
 describe("AutomationsScreen", () => {

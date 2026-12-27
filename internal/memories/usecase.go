@@ -185,9 +185,9 @@ func asRead(ctx context.Context, m *Memory) (*Memory, error) {
 	return m, nil
 }
 
-// versionReadable refuses a version above the published copy to anyone who neither reads drafts nor wrote it.
+// versionReadable refuses a version no person published to anyone who neither reads drafts nor wrote it.
 func versionReadable(ctx context.Context, m *Memory, v *MemoryVersion) error {
-	if readsDrafts(ctx) || !m.DraftVersion(v.Version) || wrote(ctx, v.AuthorID) {
+	if readsDrafts(ctx) || !m.DraftVersion(v.Version, v.Draft) || wrote(ctx, v.AuthorID) {
 		return nil
 	}
 	return errDraft
@@ -464,7 +464,7 @@ func (s *Service) History(ctx context.Context, id string) (*History, error) {
 	}
 	// A draft version's working title is unreviewed text too.
 	vs = slices.DeleteFunc(vs, func(v VersionSummary) bool {
-		return !readsDrafts(ctx) && m.DraftVersion(v.Version) && !slices.ContainsFunc(v.EditorIDs, func(id string) bool { return wrote(ctx, id) })
+		return !readsDrafts(ctx) && m.DraftVersion(v.Version, v.Draft) && !slices.ContainsFunc(v.EditorIDs, func(id string) bool { return wrote(ctx, id) })
 	})
 	return &History{Versions: vs, Changes: []struct{}{}}, nil
 }

@@ -46,4 +46,5 @@ the log store the server's own logs go to, only while an owner has turned it on.
   batch processor whose drops are not counted by reason, for spans that are all known at once when a run ends.
 
 Not in this version: token counts and model-call spans, because the trail records neither (T3 Code reports per-turn
-usage, which the trail does not keep yet); cost; content export; a chosen collector; a link from a run to its trace.
+usage, which the trail does not keep yet); cost; content export; a chosen collector; a link from a run to its trace. ADR 0605 adds
+the token counts and drops the model-call spans.

@@ -253,6 +253,7 @@ var fencedElsewhere = map[string]bool{
 	"command_run error": true, "command_run output": true,
 	"automation_list events[].subject": true, "automation_update calls": true, "automation_update error": true, "automation_update event.subject": true,
 	"automation_update logs": true, "automation_update returned": true,
+	"automation_run error": true, "automation_run logs": true, "automation_run steps[].error": true, "automation_run steps[].result": true,
 	"computer_list items[].container_logs.lines": true, "computer_list items[].runner_logs.lines": true,
 }
 

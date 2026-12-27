@@ -147,6 +147,7 @@ type Automation struct {
 	CreatedBy      string
 	HostID         sql.NullString
 	WorkspaceID    string
+	RunInputs      string
 }
 
 type AutomationCursor struct {
@@ -204,6 +205,8 @@ type AutomationRun struct {
 	DurationMs   int64
 	Logs         string
 	CreatedAt    int64
+	StartedBy    string
+	Inputs       string
 }
 
 type AutomationSecret struct {
@@ -1548,6 +1551,7 @@ type MemoryVersion struct {
 	WordsAdded     sql.NullInt64
 	WordsRemoved   sql.NullInt64
 	RestoredFrom   sql.NullInt64
+	Draft          int64
 }
 
 type Message struct {
@@ -2097,6 +2101,7 @@ type PlayTrail struct {
 	Attempt             int64
 	Archived            int64
 	McpServerIds        string
+	Usage               sql.NullString
 }
 
 type PlayTrailMcpCall struct {

@@ -47,6 +47,7 @@ func (r *AutomationsRepo) Create(ctx context.Context, a *automations.Automation,
 			TokenPrefix:    a.TokenPrefix,
 			TokenRevokedAt: nullUnixPtr(a.TokenRevokedAt),
 			HostID:         nullStringPtr(a.HostID),
+			RunInputs:      string(a.RunInputs),
 			CreatedAt:      a.CreatedAt.Unix(),
 			UpdatedAt:      a.UpdatedAt.Unix(),
 		})
@@ -137,6 +138,7 @@ func (r *AutomationsRepo) Update(ctx context.Context, a *automations.Automation,
 			TokenPrefix:    a.TokenPrefix,
 			TokenRevokedAt: nullUnixPtr(a.TokenRevokedAt),
 			HostID:         nullStringPtr(a.HostID),
+			RunInputs:      string(a.RunInputs),
 			UpdatedAt:      a.UpdatedAt.Unix(),
 			ID:             a.ID,
 		})
@@ -191,6 +193,9 @@ func toAutomation(row sqlcgen.Automation) (*automations.Automation, error) {
 		ConfigValues: json.RawMessage(row.ConfigValues),
 		CreatedAt:    time.Unix(row.CreatedAt, 0).UTC(),
 		UpdatedAt:    time.Unix(row.UpdatedAt, 0).UTC(),
+	}
+	if row.RunInputs != "" {
+		a.RunInputs = json.RawMessage(row.RunInputs)
 	}
 	var err error
 	if a.Subscriptions, err = decodeStringList(row.Subscriptions); err != nil {

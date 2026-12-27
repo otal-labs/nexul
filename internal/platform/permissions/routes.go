@@ -75,6 +75,7 @@ var Routes = map[string][]string{
 	"DELETE /api/automations/{id}/token":                       {"automations:write"},
 	"POST /api/automations/{id}/token":                         {"automations:write"},
 	"POST /api/automations/{id}/dry-run":                       {"automations:write"},
+	"POST /api/automations/{id}/run":                           {"automations:run"},
 	"POST /api/automations/{id}/versions":                      {"automations:write"},
 	"POST /api/automations/{id}/versions/{versionID}/merge":    {"automations:write"},
 	"POST /api/automations/{id}/versions/{versionID}/rollback": {"automations:write"},
