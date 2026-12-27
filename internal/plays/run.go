@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/labels"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/turns"
 )
@@ -127,6 +128,8 @@ type HarnessChoice struct {
 	Tests bool
 	// Needs are the play's labels every computer that takes the run must have (ADR 0197).
 	Needs []string
+	// EveryTool is a run of a play with every Nexul tool, which on its starter's own computer takes a token of its own (ADR 0606).
+	EveryTool bool
 	// ComputerRule is the auto play's narrowing of the starter's computers; empty for a pressed run (ADR 0214).
 	ComputerRule labels.ComputerRule
 	Provider     string
@@ -134,6 +137,12 @@ type HarnessChoice struct {
 	ModelOptions []harness.OptionSetting
 	// PassedOver are the computers the run could not land on before ComputerID, for its trail.
 	PassedOver []PassedOver
+}
+
+// mayDoAll is a run that may do all its computer's token may: one held to less, or with outside servers, runs on an instance made
+// for it alone, which needs nothing of the app there.
+func mayDoAll(toolset mcptool.Toolset, heldTo, outside []string) bool {
+	return !toolset.Narrowed() && len(heldTo) == 0 && len(outside) == 0
 }
 
 // HarnessResolver is the runner's seam onto pairing: the readiness check before a run is started, given the

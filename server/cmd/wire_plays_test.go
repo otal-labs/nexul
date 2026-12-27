@@ -219,6 +219,7 @@ func TestIntegration_PlaysHarnessResolver_AQueuedRunNamingNoComputerGoesToTheFir
 			ctx := as(uOwner)
 			now := time.Now().UTC()
 			client := &harnesstest.Client{
+				KindValue: harness.KindT3CodeV2,
 				ListProvidersFn: func(_ context.Context, s harness.Session) ([]harness.Provider, error) {
 					if s.ComputerID == tt.offline {
 						return nil, errors.New("offline")
@@ -232,7 +233,7 @@ func TestIntegration_PlaysHarnessResolver_AQueuedRunNamingNoComputerGoesToTheFir
 			sealed, err := crypto.Encrypt(switchTestKey, []byte("token"))
 			require.NoError(t, err)
 			for _, id := range []string{"a", "b"} {
-				require.NoError(t, f.store.Pairing.CreateComputer(ctx, pairing.Computer{ID: id, UserID: uOwner, Name: id, Kind: harness.KindT3Code, ServerURL: "https://example.com", BearerToken: sealed, TokenExpiresAt: now.Add(time.Hour), CreatedAt: now, UpdatedAt: now}))
+				require.NoError(t, f.store.Pairing.CreateComputer(ctx, pairing.Computer{ID: id, UserID: uOwner, Name: id, Kind: harness.KindT3CodeV2, ServerURL: "https://example.com", BearerToken: sealed, TokenExpiresAt: now.Add(time.Hour), CreatedAt: now, UpdatedAt: now}))
 				outbox := func(topic string) eventbus.OutboxEvent {
 					return eventbus.OutboxEvent{ID: topic + id, Topic: "test.setup", Payload: map[string]string{"computer_id": id}}
 				}

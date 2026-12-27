@@ -90,6 +90,9 @@ func TestIntegration_PlayLocation_SettingsChangedBeforeRunTurn_UsesConfirmedTarg
 }
 
 func newPlayLocationFixture(t *testing.T, client *harnesstest.Client, session harness.Session, shells ...pairing.Shells) (permFixture, *pairing.Service, *plays.Runner, *pausedPlayTurn) {
+	if client.KindValue == "" {
+		client.KindValue = harness.KindT3CodeV2
+	}
 	t.Helper()
 	f := newPermFixture(t)
 	ctx := as(uOwner)

@@ -59,7 +59,7 @@ export interface Computer {
 export interface PassOver {
   computer_id: string;
   name: string;
-  why: "offline" | "expired_token" | "setup_required" | "no_model" | "no_checkout" | "ambiguous_checkout" | "no_chat_folder" | "full" | "clone_failed" | "no_plays" | "no_auto_plays" | "spent";
+  why: "offline" | "expired_token" | "setup_required" | "no_model" | "no_checkout" | "ambiguous_checkout" | "no_chat_folder" | "full" | "clone_failed" | "no_plays" | "no_auto_plays" | "spent" | "no_run_token";
   text: string;
 }
 

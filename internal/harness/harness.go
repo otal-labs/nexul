@@ -295,6 +295,13 @@ type Target struct {
 // Hook is a command line and the shell it is written for, bash or powershell.
 type Hook struct{ Command, Shell string }
 
+// DriverClaude is the driver of the one agent that asks a command for a server's headers, and before each tool call.
+const DriverClaude = "claudeAgent"
+
+// RunMCP is Nexul's MCP address and the command that prints the headers a session reaches it with, a run's own token while one
+// goes there (ADR 0606); a zero one leaves the agent the connection it was set up with.
+type RunMCP struct{ URL, HeadersHelper string }
+
 // Conn is a held connection; Done fires when the server drops it.
 type Conn interface {
 	Done() <-chan struct{}
@@ -711,13 +718,14 @@ type GuestInstances interface {
 	CloseGuest(ctx context.Context, s Session, instanceID string) error
 }
 
-// RuledInstances is a Client that can run a turn whose agent asks a command before each tool call (ADR 0510): on a
-// provider instance like base that stays, so its sessions go on from turn to turn, and that no list of providers names.
+// RuledInstances is a Client that can run a turn whose agent asks a command before each tool call (ADR 0510), or reaches
+// Nexul with its run's own token (ADR 0606): on a provider instance like base that stays, so its sessions go on from turn to
+// turn, and that no list of providers names.
 type RuledInstances interface {
 	// OpenRuled returns that instance's id, making it on first use. idle says no turn runs on it, so one whose base has
 	// changed since may be replaced. ErrConflict when the session or the provider cannot.
-	OpenRuled(ctx context.Context, s Session, base string, hook Hook, idle bool) (string, error)
-	// RetireRuled takes the hook out of every such instance made for s's computer, as it is removed from Nexul. The instance
+	OpenRuled(ctx context.Context, s Session, base string, hook Hook, mcp RunMCP, idle bool) (string, error)
+	// RetireRuled takes the hook and the helper out of every such instance made for s's computer, as it is removed from Nexul. The instance
 	// stays: T3 refuses the next message on a thread whose instance is gone, and starts over without its history elsewhere.
 	RetireRuled(ctx context.Context, s Session) error
 }

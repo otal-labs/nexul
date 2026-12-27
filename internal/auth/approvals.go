@@ -103,7 +103,11 @@ func (s *Service) SetAskTools(own identity.OwnDevice, userID, tokenID string, to
 	if err != nil {
 		return err
 	}
-	return s.cfg.PATs.SetAskTools(ctx, tokenID, userID, slices.Compact(clean), tokenEvent(TopicTokenUpdated, *pat))
+	clean = slices.Compact(clean)
+	if err := s.cfg.PATs.SetAskTools(ctx, tokenID, userID, clean, tokenEvent(TopicTokenUpdated, *pat)); err != nil {
+		return err
+	}
+	return s.tightenRuns(ctx, *pat, func(run PersonalAccessToken) error { return s.holdRun(ctx, run, clean, nil) })
 }
 
 // Gate lets a call on the request's token through, or holds it on an approval when the token asks before tool: an

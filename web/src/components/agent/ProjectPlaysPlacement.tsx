@@ -25,6 +25,7 @@ const WHY: Partial<Record<PassOver["why"], string>> = {
   full: "full",
   no_plays: "takes no plays",
   no_auto_plays: "takes no auto plays",
+  no_run_token: "needs an update",
 };
 
 const Host = ({ children }: { children: ReactNode }) => <span className="font-mono font-medium">{children}</span>;

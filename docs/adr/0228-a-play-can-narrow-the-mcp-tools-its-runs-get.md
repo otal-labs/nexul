@@ -21,9 +21,9 @@ that the MCP server holds to that toolset.
   too, on a provider instance of its own, carries the toolset. It is revoked when the turn ends and expires after 12
   hours at most, and it is refused by the HTTP API, the WebSocket and invitation acceptance, as a sign-in grant is, so
   it cannot step around its toolset there. A computer whose T3 Code cannot open such an instance refuses the run with
-  the reason rather than run it unnarrowed. Startup revokes every run token still active, since no run outlives the
-  process that would have revoked it; a run T3 Code carries on through a restart loses Nexul's tools from then on, and
-  the provider instance it ran on stays until someone removes it in T3 Code.
+  the reason rather than run it unnarrowed. Startup revokes every run token still active but those of play runs still
+  going, which end with their run (ADR 0606); after a restart the provider instance such a run used stays until someone
+  removes it in T3 Code.
 - **A narrowed run starts no turn of its own.** A message it posts drops its @Agent mention, which would start a turn
   on its person's own computer and full token; a ticket note posted with `file` already starts none.
 - **It bounds what the run calls, not what its changes set off.** A write it makes still fires the moments other
