@@ -86,3 +86,23 @@ func TestSocketsGuard_FlagsEachWayToTakeAConnection(t *testing.T) {
 		}
 	}
 }
+
+func funcKey(fd *ast.FuncDecl) string {
+	if fd.Recv == nil || len(fd.Recv.List) == 0 {
+		return fd.Name.Name
+	}
+	typ := fd.Recv.List[0].Type
+	if star, ok := typ.(*ast.StarExpr); ok {
+		typ = star.X
+	}
+	switch r := typ.(type) {
+	case *ast.IndexExpr:
+		typ = r.X
+	case *ast.IndexListExpr:
+		typ = r.X
+	}
+	if id, ok := typ.(*ast.Ident); ok {
+		return id.Name + "." + fd.Name.Name
+	}
+	return fd.Name.Name
+}
