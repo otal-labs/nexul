@@ -47,6 +47,7 @@ const savePlayInput = (overrides: Partial<SavePlayFormData> = {}): SavePlayFormD
   toolset: "full",
   writes_memories: false,
   inputs: [],
+  model: { provider: "", model: "", options: [] },
   ...overrides,
 });
 
@@ -96,6 +97,7 @@ describe("useCreatePlay", () => {
         { name: "env", type: "choice", required: true, default: "", options: ["staging", "prod"] },
         { name: "branch", type: "text", required: false, default: "main", options: [] },
       ],
+      model: { provider: "", model: "", options: [] },
     });
   });
 });

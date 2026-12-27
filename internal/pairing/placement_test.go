@@ -122,6 +122,9 @@ func TestResolveRun_LandsOnTheFirstReadyComputer(t *testing.T) {
 		{name: "a provider the facts lack and no setup confirmed is passed over", req: RunRequest{Provider: "claude"}, noSetup: "a",
 			edits: map[string]func(*Computer){"a": func(c *Computer) { c.Facts.Providers = []ProviderFacts{{ID: "codex", Driver: "codex", Name: "Codex"}} }},
 			want:  "b", passed: []string{"a isn't set up for claude"}},
+		{name: "a computer without the model's provider doesn't offer the model", req: RunRequest{Provider: "claude", Model: "opus"}, noSetup: "a",
+			edits: map[string]func(*Computer){"a": func(c *Computer) { c.Facts.Providers = []ProviderFacts{{ID: "codex", Driver: "codex", Name: "Codex"}} }},
+			want:  "b", passed: []string{"a doesn't offer opus"}},
 		{name: "a computer without the model is passed over", req: RunRequest{Model: "opus"},
 			edits: map[string]func(*Computer){"a": func(c *Computer) { c.Facts.Providers[0].Models = []ModelFacts{{Slug: "sonnet"}} }},
 			want:  "b", passed: []string{"a doesn't offer opus"}},
@@ -364,7 +367,7 @@ func TestPreviewRun_SaysWhereARunWouldLandWithoutAskingAComputer(t *testing.T) {
 		return nil, nil
 	}
 
-	target, err := f.svc.PreviewTarget(t.Context(), "u1", "proj-1", false)
+	target, err := f.svc.PreviewTarget(t.Context(), "u1", "proj-1", false, "", "")
 
 	require.NoError(t, err)
 	assert.Equal(t, "b", target.Computer.ID)
@@ -550,7 +553,7 @@ func TestResolveRun_AComputerWithBothRepositoriesTakesEachRunInItsOwnCheckout(t 
 	require.NoError(t, err)
 	assert.Equal(t, "t3-e2e-both", both.HarnessProjectID)
 
-	preview, err := f.svc.PreviewTarget(t.Context(), "u1", "proj-1", true)
+	preview, err := f.svc.PreviewTarget(t.Context(), "u1", "proj-1", true, "", "")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"tests-only", "t3-e2e-tests-only"}, []string{preview.Computer.ID, preview.HarnessProjectID},
 		"the run dialog is told where a pressed tests play lands")
@@ -582,14 +585,14 @@ func TestPlaysOff_PassesTheComputerOverAndSwitchingItBackWakesTheQueue(t *testin
 	f.add(t, "desk", func(c *Computer) { c.PlaysOff = true })
 	f.add(t, "laptop", nil)
 
-	target, err := f.svc.PreviewTarget(t.Context(), "u1", "proj-1", false)
+	target, err := f.svc.PreviewTarget(t.Context(), "u1", "proj-1", false, "", "")
 	require.NoError(t, err)
 	assert.Equal(t, "laptop", target.Computer.ID)
 	assert.Equal(t, []PassOver{{ComputerID: "desk", Name: "desk", Why: PassOverNoPlays, Text: "desk is switched off for plays"}}, target.PassedOver)
 
 	_, err = f.svc.SetPlaysOff(t.Context(), "u1", "laptop", true)
 	require.NoError(t, err)
-	_, err = f.svc.PreviewTarget(t.Context(), "u1", "proj-1", false)
+	_, err = f.svc.PreviewTarget(t.Context(), "u1", "proj-1", false, "", "")
 	var nc *NotConfiguredError
 	require.ErrorAs(t, err, &nc, "no computer takes plays")
 	assert.Len(t, nc.PassedOver, 2)
@@ -597,7 +600,7 @@ func TestPlaysOff_PassesTheComputerOverAndSwitchingItBackWakesTheQueue(t *testin
 	got, err := f.svc.SetPlaysOff(t.Context(), "u1", "desk", false)
 	require.NoError(t, err)
 	assert.False(t, got.PlaysOff)
-	target, err = f.svc.PreviewTarget(t.Context(), "u1", "proj-1", false)
+	target, err = f.svc.PreviewTarget(t.Context(), "u1", "proj-1", false, "", "")
 	require.NoError(t, err)
 	assert.Equal(t, "desk", target.Computer.ID)
 	one := PlacementChangedEvent{UserID: "u1", MembersOnly: true}

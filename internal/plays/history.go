@@ -32,6 +32,7 @@ const (
 	ChangedToolset       = "toolset"
 	ChangedInputs        = "inputs"
 	ChangedMemories      = "writes_memories"
+	ChangedModel         = "model"
 )
 
 // Actor kinds of a Change: a person, a person's agent over MCP, or an automation.
@@ -170,6 +171,7 @@ func revision(ctx context.Context, before, after *Play, restoredFrom int) Revisi
 	add(ChangedToolset, string(before.Toolset), string(after.Toolset))
 	add(ChangedMemories, strconv.FormatBool(before.WritesMemories), strconv.FormatBool(after.WritesMemories))
 	add(ChangedInputs, inputsText(before.Inputs), inputsText(after.Inputs))
+	add(ChangedModel, before.Model.text(), after.Model.text())
 	return rev
 }
 

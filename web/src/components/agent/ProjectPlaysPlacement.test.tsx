@@ -69,6 +69,20 @@ describe("where a project's plays land now", () => {
     expect(placementReads()[0]?.[0]).toBe("/api/pairing/projects/proj-1/placement?needs=&needs=windows-vm");
   });
 
+  it("asks for a play's own model beside its needs, apart from the plays that take the project's", async () => {
+    const base = mocks.get.getMockImplementation()!;
+    mocks.get.mockImplementation((url: string) =>
+      url === "/api/workspaces/ws-1/plays"
+        ? Promise.resolve({ data: [play("p-fix", "Fix with AI", []), play("p-review", "Review", [], { model: { provider: "claudeAgent", model: "claude-opus-5-6" } })] })
+        : base(url),
+    );
+    renderComputers("/acme/agent?computers=project%3Aproj-1");
+
+    const rows = await within(await screen.findByRole("region", { name: "Where its plays land now" })).findAllByRole("listitem");
+    expect(rows.map((row) => row.textContent?.replace(/Passed over.*/, ""))).toEqual(["Fix with AIdesk", "Reviewwinbox"]);
+    expect(placementReads()[0]?.[0]).toBe("/api/pairing/projects/proj-1/placement?needs=&provider=&model=&needs=&provider=claudeAgent&model=claude-opus-5-6");
+  });
+
   it("says it in one sentence when every play lands on the same computer, naming who it passed over and why", async () => {
     const base = mocks.get.getMockImplementation()!;
     mocks.get.mockImplementation((url: string) =>

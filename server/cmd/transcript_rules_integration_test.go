@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/pairing"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/toolrules"
+	"github.com/otal-labs/nexul/internal/plays"
 )
 
 // keptRules is a computer that keeps the rules a run is held to; lost is one that has them no more.
@@ -84,6 +85,8 @@ func TestIntegration_ACallsSummaryIsHeldToTheRulesForAgents(t *testing.T) {
 	svc := pairing.NewService(pairing.Config{Repo: f.store.Pairing, Harnesses: harnesstest.Registry(client), EncryptionKey: switchTestKey, Projects: f.svc.accessSvc,
 		Instance: dnsSettingsAdapter{f.store.Settings}, RunTokens: pairingMCPTokens{auth: f.svc.authSvc}, Rules: rules, RuleKeeper: keeper})
 	sums := transcriptSummaries{chat: f.svc.chatSvc, plays: f.svc.playsSvc, pairing: svc, tickets: f.store.Tickets, docs: f.store.Docs}
+	_, err = f.db.ExecContext(ctx, `UPDATE plays SET enabled = 1 WHERE builtin_key = ?`, plays.SummariseCallKey)
+	require.NoError(t, err)
 	_, err = runner.AddRunRule(ctx, wsDefault, "", toolrules.Rule{Kind: toolrules.KindCommand, Pattern: "git push"})
 	require.NoError(t, err)
 	_, err = runner.AddRunRule(ctx, wsDefault, f.ticket.ProjectID, toolrules.Rule{Kind: toolrules.KindPath, Pattern: ".env"})

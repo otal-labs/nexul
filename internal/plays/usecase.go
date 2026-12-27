@@ -160,6 +160,7 @@ type CreateInput struct {
 	Toolset        mcptool.Toolset
 	WritesMemories bool
 	Inputs         []Input
+	Model          *ModelPick
 }
 
 // UpdateInput is the owner-edited surface of an existing play; type is immutable after create (not included here).
@@ -180,6 +181,8 @@ type UpdateInput struct {
 	WritesMemories *bool
 	// Inputs replaces the play's when set; nil keeps them.
 	Inputs *[]Input
+	// Model replaces the play's when set, an empty one clearing it; nil keeps it.
+	Model *ModelPick
 }
 
 // List returns the plays of workspaceID the caller can see, sorted by label, each saying whether they can run it and
@@ -286,6 +289,7 @@ func (s *Service) Create(ctx context.Context, workspaceID string, in CreateInput
 		Toolset:            cmp.Or(in.Toolset, mcptool.ToolsetFull),
 		WritesMemories:     in.WritesMemories,
 		Inputs:             in.Inputs,
+		Model:              in.Model,
 		CreatedBy:          actorID(ctx),
 		CreatedAt:          now,
 		UpdatedAt:          now,
@@ -348,6 +352,9 @@ func (s *Service) update(ctx context.Context, workspaceID, id string, in UpdateI
 	}
 	if in.Inputs != nil {
 		p.Inputs = *in.Inputs
+	}
+	if in.Model != nil {
+		p.Model = in.Model
 	}
 	p.UpdatedAt = s.now().UTC()
 	if err := p.Validate(); err != nil {

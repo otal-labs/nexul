@@ -37,7 +37,7 @@ func newPlantedView(t *testing.T) plantedView {
 	require.NoError(t, err)
 	reader.Permissions = permissions.SetOf(permissions.AllActions()...)
 	require.NoError(t, v.f.store.Roles.Update(ctx, reader))
-	require.NoError(t, v.f.db.QueryRowContext(ctx, `SELECT id FROM plays WHERE workspace_id = ? AND type = 'ticket' LIMIT 1`, wsDefault).Scan(&v.play))
+	require.NoError(t, v.f.db.QueryRowContext(ctx, `SELECT id FROM plays WHERE workspace_id = ? AND type = 'ticket' ORDER BY rowid LIMIT 1`, wsDefault).Scan(&v.play))
 	passed := `[{"computer_id":"c-1","name":"PRIVATE laptop","why":"offline","text":"PRIVATE laptop is offline"}]`
 	for _, row := range []struct {
 		table  string
