@@ -325,6 +325,8 @@ func (o *trailObserver) waitAgain(result harness.TurnResult) {
 		o.sent(false)
 	}
 	o.trail.State, o.trail.HarnessSessionID = TrailWaiting, o.priorThread
+	// The turn never reached the harness, so it used nothing.
+	o.trail.Turns = o.trail.Turns[:max(0, len(o.trail.Turns)-1)]
 	o.r.save(o.ctx, o.trail)
 	if result.SessionGone {
 		o.r.Kick()

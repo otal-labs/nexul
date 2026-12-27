@@ -148,9 +148,9 @@ func (m *Memory) AsPublished() (*Memory, bool) {
 }
 
 // DraftVersion says version holds text no person published: one above the published copy, unless it is the working
-// copy and that reads the same as the published one.
-func (m *Memory) DraftVersion(version int) bool {
-	return version > m.PublishedVersion && (version != m.Version || m.UnpublishedChanges)
+// copy and that reads the same as the published one, or one below it that draft marks as never published.
+func (m *Memory) DraftVersion(version int, draft bool) bool {
+	return version < m.PublishedVersion && draft || version > m.PublishedVersion && (version != m.Version || m.UnpublishedChanges)
 }
 
 // Unreviewed says the copy in hand is text no person published: a draft, or a working copy ahead of the published one.
@@ -184,6 +184,8 @@ type MemoryVersion struct {
 	AuthorVia string    `json:"author_via,omitempty"`
 	EditorIDs []string  `json:"editor_ids"`
 	CreatedAt time.Time `json:"created_at"`
+	// Draft is that no person published it.
+	Draft bool `json:"-"`
 }
 
 // VersionSummary is a version in a memory's history, without its body.
@@ -204,6 +206,8 @@ type VersionSummary struct {
 	RestoredFrom *int `json:"restored_from"`
 	// Current marks the newest version.
 	Current bool `json:"current"`
+	// Draft is that no person published it.
+	Draft bool `json:"-"`
 }
 
 // History is what a memory's history route answers; memories keep no field changes, so Changes is always empty.

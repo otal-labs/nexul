@@ -1538,6 +1538,7 @@ type MemoryVersion struct {
 	WordsAdded     sql.NullInt64
 	WordsRemoved   sql.NullInt64
 	RestoredFrom   sql.NullInt64
+	Draft          int64
 }
 
 type Message struct {
@@ -2087,6 +2088,7 @@ type PlayTrail struct {
 	Attempt             int64
 	Archived            int64
 	McpServerIds        string
+	Usage               sql.NullString
 }
 
 type PlayTrailMcpCall struct {

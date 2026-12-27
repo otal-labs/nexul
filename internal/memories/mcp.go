@@ -238,7 +238,7 @@ func memoryGetTool(s *Service) mcptool.Tool {
 				return nil, err
 			}
 			out, err = withVersion(out, v)
-			if m.DraftVersion(in.Version) {
+			if m.DraftVersion(in.Version, v.Draft) {
 				out = fenced(out)
 			}
 			return out, err
@@ -529,7 +529,7 @@ func versionInfos(m *Memory, vs []VersionSummary) []memoryVersionInfo {
 	for _, v := range vs {
 		info := memoryVersionInfo{Version: v.Version, Title: v.Title, AuthorVia: v.Via, CreatedAt: v.CreatedAt}
 		// A draft version's title is read inside the markers, with memory_get on that version.
-		if m.DraftVersion(v.Version) {
+		if m.DraftVersion(v.Version, v.Draft) {
 			info.Title = "Unreviewed draft"
 		}
 		if len(v.EditorIDs) > 0 {
