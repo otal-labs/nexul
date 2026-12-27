@@ -1,4 +1,4 @@
-import { ArrowUpRight, RefreshCw } from "lucide-react";
+import { ArrowRight, ArrowUpRight, RefreshCw } from "lucide-react";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Fact } from "@/components/Fact";
@@ -16,7 +16,7 @@ import {
 } from "@/hooks/InstanceUpgradeHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { formatRelativeTime } from "@/utils/TimeUtility";
-import { isUpgradeInProgress, UpgradeRecordStatus, type InstanceUpgrade, type OldRunMasking } from "@/models/InstanceUpgrade";
+import { isUpgradeInProgress, UpgradeRecordStatus, type InstanceUpgrade, type InstanceUpgradeRecord, type OldRunMasking } from "@/models/InstanceUpgrade";
 
 // "dev build" gets a friendlier line than the raw reason string; every other reason already reads as one.
 const reasonCopy = (reason: string): string =>
@@ -30,7 +30,7 @@ const isUnresolvedFailure = (data: InstanceUpgrade): boolean =>
 
 const statusOf = (data: InstanceUpgrade): { headline: string; tone: SettingsStatusTone } => {
   if (data.upgrade && isUpgradeInProgress(data.upgrade)) {
-    return { headline: `Upgrading to ${data.upgrade.to_version}`, tone: "warning" };
+    return { headline: "Upgrading", tone: "info" };
   }
   if (data.upgrade && isUnresolvedFailure(data)) {
     return { headline: `Upgrade to ${data.upgrade.to_version} failed`, tone: "destructive" };
@@ -47,6 +47,30 @@ const InstanceVersionStatus = () => {
   return <SettingsStatus tone={tone}>{headline}</SettingsStatus>;
 };
 
+const ReleaseLink = ({ release }: { release: NonNullable<InstanceUpgrade["latest"]> }) => (
+  <a
+    href={release.url}
+    target="_blank"
+    rel="noreferrer"
+    aria-label={`Release notes for ${release.version}`}
+    className="inline-flex min-w-0 items-center gap-1 font-mono underline-offset-2 hover:underline"
+  >
+    <span className="break-all">{release.version}</span>
+    <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+  </a>
+);
+
+// While an upgrade runs, the two versions it moves between stand in for the facts.
+const VersionJump = ({ record, latest }: { record: InstanceUpgradeRecord; latest: InstanceUpgrade["latest"] }) => (
+  <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-base font-medium">
+    <span className="font-mono break-all text-muted-foreground">{record.from_version}</span>
+    <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+    <span className="sr-only">to</span>
+    {latest?.version === record.to_version && <ReleaseLink release={latest} />}
+    {latest?.version !== record.to_version && <span className="font-mono break-all">{record.to_version}</span>}
+  </p>
+);
+
 const InstanceVersionFacts = ({ data }: { data: InstanceUpgrade }) => {
   return (
     <dl className="grid grid-cols-3 gap-x-6 gap-y-4">
@@ -56,18 +80,7 @@ const InstanceVersionFacts = ({ data }: { data: InstanceUpgrade }) => {
       <Fact plain label="Channel">{data.channel}</Fact>
       <Fact plain label="Newest">
         {!data.latest && <span className="text-muted-foreground">None</span>}
-        {data.latest && (
-          <a
-            href={data.latest.url}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={`Release notes for ${data.latest.version}`}
-            className="inline-flex min-w-0 items-center gap-1 font-mono underline-offset-2 hover:underline"
-          >
-            <span className="break-all">{data.latest.version}</span>
-            <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          </a>
-        )}
+        {data.latest && <ReleaseLink release={data.latest} />}
       </Fact>
     </dl>
   );
@@ -89,7 +102,8 @@ const InstanceVersionBody = ({ data }: { data: InstanceUpgrade }) => {
 
   return (
     <div className="@container space-y-6">
-      <InstanceVersionFacts data={data} />
+      {record && inProgress && <VersionJump record={record} latest={data.latest} />}
+      {!inProgress && <InstanceVersionFacts data={data} />}
       {showReason && <SettingsHint>{reasonCopy(data.reason)}</SettingsHint>}
       {record && (inProgress || isUnresolvedFailure(data)) && <InstanceUpgradeProgress record={record} />}
       {record && record.status === UpgradeRecordStatus.Completed && (

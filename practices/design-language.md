@@ -1980,8 +1980,16 @@ mono duration trailing; once the deploy settles, a hairline under the last step 
 A line holding only its timestamp is left out of the well (Copy and Download keep it), and the one
 space compose pads its status lines with is dropped so they start on the column. The log names each phase above its first line
 (11px uppercase mono, muted), so it reads against the steps. The steps move
-rail-led (Motion baseline). `DeployProgressSection` is the reference; the instance upgrade uses the
-same step list.
+rail-led (Motion baseline). `DeployProgressSection` is the reference.
+
+Instance upgrade. While one runs, the version it leaves (muted) and the one it
+moves to, 16px mono with an arrow between, replace the card's facts over a 6px
+bar in three segments (hand off, download and install, restart, at 1:4:2). A
+finished segment is full `brand`; the current one sits on `brand` at 25% and
+sweeps (`busy-bar`) until the starting server counts its steps, then fills by
+that count. A failure turns the bar `destructive` up to where it stopped. Under
+it, one 12px line: the phase's name, and the elapsed time in mono at the right.
+`InstanceUpgradeProgress` is the reference.
 
 Logs view. The stack page's Logs tab keeps one tab row: the stack's
 services are a segmented control at the head of the log toolbar (a select past
