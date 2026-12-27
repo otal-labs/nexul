@@ -2,6 +2,8 @@ module github.com/otal-labs/nexul
 
 go 1.27.0
 
+toolchain go1.27.5
+
 require (
 	github.com/1password/onepassword-sdk-go v0.5.0
 	github.com/aymanbagabas/go-pty v0.2.3
