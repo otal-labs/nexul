@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/pairing"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/toolrules"
+	"github.com/otal-labs/nexul/internal/plays"
 )
 
 // keptRules is a computer that keeps the rules a run is held to; lost is one that has them no more.
