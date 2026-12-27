@@ -93,7 +93,7 @@ SELECT ?1, ?2, ?3, 'ticket', ?4, ?5, ?6, '',
        ?7, ?8, ?9, ?10, ?11, 'queued', ?12, ?12, ?13, ?14, ?15
 WHERE NOT EXISTS (SELECT 1 FROM play_queue pq WHERE pq.target_type = 'ticket' AND pq.target_id = ?4 AND pq.status IN ('queued', 'dispatching'))
   AND NOT EXISTS (SELECT 1 FROM play_trails tr WHERE tr.target_type = 'ticket' AND tr.target_id = ?4 AND tr.state IN ('starting', 'running', 'waiting'))
-  AND NOT EXISTS (SELECT 1 FROM tickets t WHERE t.id = ?4 AND t.claim_id != '')
+  AND NOT EXISTS (SELECT 1 FROM tickets t WHERE t.id = ?4 AND t.claimed_until > ?12)
   AND NOT EXISTS (SELECT 1 FROM play_attempts a WHERE a.ticket_id = ?4 AND a.open = 1 AND a.id != ?16)
 ON CONFLICT DO NOTHING
 `
@@ -117,7 +117,7 @@ type InsertAssignedQueueItemParams struct {
 	AttemptsID  string
 }
 
-// Queues an assigned run only while nothing else is on the ticket: no run waiting or going there and no claim held,
+// Queues an assigned run only while nothing else is on the ticket: no run waiting or going there and no live claim,
 // checked in the statement that writes it, so two racing assignments, or a claim and an assignment, never both land (ADR 0281).
 // Nor between two attempts of one press, except the next of them (ADR 0402).
 func (q *Queries) InsertAssignedQueueItem(ctx context.Context, arg InsertAssignedQueueItemParams) (int64, error) {

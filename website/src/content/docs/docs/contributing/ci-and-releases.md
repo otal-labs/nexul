@@ -181,7 +181,8 @@ app ships on push or on a schedule.
   latest, and the server's release client, `install.sh` and this site's
   changelog ignore every tag that does not start with `v` (the older
   `android-v…` releases too), so a phone release cannot become the server's
-  latest. A pull request that touches `native/` builds the IPA as an
+  latest. A pull request that changes the app's config, dependencies,
+  plugins, assets, certificate or this workflow builds the IPA as an
   artifact and releases nothing.
 - **`native-update.yml`** publishes the JavaScript and assets of the
   current commit, for Android and iOS, to the self-hosted update server's `production` branch as

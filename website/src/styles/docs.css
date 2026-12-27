@@ -156,12 +156,12 @@ div:has(+ #nd-sidebar-mobile) {
 	overscroll-behavior: contain;
 }
 
-#nd-sidebar-mobile > div:has(> [data-radix-scroll-area-viewport]) {
+#nd-sidebar-mobile > div:has(> [data-id$='-viewport']) {
 	flex: none;
 	overflow: visible;
 }
 
-#nd-sidebar-mobile [data-radix-scroll-area-viewport] {
+#nd-sidebar-mobile [data-id$='-viewport'] {
 	overflow: visible !important;
 }
 
@@ -196,7 +196,7 @@ div:has(+ #nd-sidebar-mobile) {
 	background: linear-gradient(var(--popover) 60%, transparent);
 }
 
-#nd-sidebar-mobile [data-radix-scroll-area-viewport] > div > a:first-child {
+#nd-sidebar-mobile [data-id$='-viewport'] > div > a:first-child {
 	margin-inline-end: 48px;
 }
 
@@ -1057,19 +1057,19 @@ div:has(+ #nd-sidebar-mobile)[data-state='closed'] {
 	animation: overlay-out 220ms var(--ease-out) both;
 }
 
-.site-search-dialog[data-state='open'] {
+.site-search-dialog[data-open] {
 	animation: dialog-in 220ms var(--ease-out) both;
 }
 
-.site-search-dialog[data-state='closed'] {
+.site-search-dialog[data-closed] {
 	animation: dialog-out 150ms var(--ease-out) both;
 }
 
-.site-search-overlay[data-state='open'] {
+.site-search-overlay[data-open] {
 	animation: overlay-in 220ms var(--ease-out) both;
 }
 
-.site-search-overlay[data-state='closed'] {
+.site-search-overlay[data-closed] {
 	animation: overlay-out 150ms var(--ease-out) both;
 }
 
@@ -1092,15 +1092,15 @@ div:has(+ #nd-sidebar-mobile)[data-state='closed'] {
 
 	#nd-sidebar-mobile[data-state='open'],
 	div:has(+ #nd-sidebar-mobile)[data-state='open'],
-	.site-search-dialog[data-state='open'],
-	.site-search-overlay[data-state='open'] {
+	.site-search-dialog[data-open],
+	.site-search-overlay[data-open] {
 		animation: overlay-in 150ms var(--ease-standard) both;
 	}
 
 	#nd-sidebar-mobile[data-state='closed'],
 	div:has(+ #nd-sidebar-mobile)[data-state='closed'],
-	.site-search-dialog[data-state='closed'],
-	.site-search-overlay[data-state='closed'] {
+	.site-search-dialog[data-closed],
+	.site-search-overlay[data-closed] {
 		animation: overlay-out 150ms var(--ease-standard) both;
 	}
 

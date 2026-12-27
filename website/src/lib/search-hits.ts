@@ -52,15 +52,16 @@ export interface PageHits {
 
 // Results as pages with at most max hits each, one per section; table rows are left out, since a row out of its table
 // reads as noise, a page left with no hit stays only if its title matched, and pages whose title matched come first.
-export function groupByPage(items: SortedResult[], query: string, max = 3): PageHits[] {
+export function groupByPage(items: (SortedResult | { type: 'table' })[], query: string, max = 3): PageHits[] {
 	const groups: PageHits[] = [];
 	for (const item of items) {
+		if (item.type === 'table') continue;
 		if (item.type === 'page') {
 			groups.push({ page: item, hits: [] });
 			continue;
 		}
 		const group = groups.at(-1);
-		if (!group || item.table || group.hits.length >= max) continue;
+		if (!group || group.hits.length >= max) continue;
 		if (group.hits.some((hit) => hit.url === item.url)) continue;
 		group.hits.push(item);
 	}
