@@ -65,6 +65,8 @@ type Service struct {
 	feedbackMu sync.Mutex
 	// savingBoards has a project's feedback board saved one save after the other, so it never has two addresses.
 	savingBoards turns.Turns
+	// boardsPruned is when the ship-mail loop, its only reader, last pruned the boards.
+	boardsPruned time.Time
 	ciState
 	intake *intakeState
 }
