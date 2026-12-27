@@ -394,6 +394,24 @@ func (q *Queries) RotatePATByRefresh(ctx context.Context, arg RotatePATByRefresh
 	return i, err
 }
 
+const runTokenOnThread = `-- name: RunTokenOnThread :one
+SELECT EXISTS (SELECT 1 FROM play_trails t JOIN personal_access_tokens p ON p.run_trail_id = t.id AND p.run_computer_id = t.computer_id
+    WHERE t.harness_session_id = ?1 AND t.harness_session_id != '' AND t.computer_id = ?2
+      AND t.state IN ('starting', 'running', 'waiting') AND p.revoked_at IS NULL)
+`
+
+type RunTokenOnThreadParams struct {
+	Thread     string
+	ComputerID string
+}
+
+func (q *Queries) RunTokenOnThread(ctx context.Context, arg RunTokenOnThreadParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, runTokenOnThread, arg.Thread, arg.ComputerID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const setPATAskTools = `-- name: SetPATAskTools :execrows
 UPDATE personal_access_tokens SET ask_tools = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL
 `

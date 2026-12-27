@@ -138,12 +138,6 @@ func TestOpenRuled_RunsWithATokenOfTheirOwnShareOneLastingCopy(t *testing.T) {
 	f.SessionPermissions = []string{"orchestration:operate", "providers:manage"}
 	s := f.Session()
 
-	for base, want := range map[string]bool{"claudeAgent": true, "codex": false} {
-		hands, err := h.HandsRunTokens(t.Context(), s, base)
-		require.NoError(t, err)
-		assert.Equal(t, want, hands, base)
-	}
-
 	id, err := h.OpenRuled(t.Context(), s, "claudeAgent", harness.Hook{}, testMCP, true)
 	require.NoError(t, err)
 	again, err := h.OpenRuled(t.Context(), s, "claudeAgent", harness.Hook{}, testMCP, false)

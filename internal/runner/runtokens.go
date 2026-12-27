@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/version"
 )
 
@@ -89,11 +90,15 @@ func (r runTokens) write(session string, kept []RunToken) error {
 	return nil
 }
 
-func (r runTokens) put(session string, t RunToken) error {
+// put adds t to the session's tokens and lets go of every one that is neither t nor among going.
+func (r runTokens) put(session string, t RunToken, going []string) error {
 	runTokensMu.Lock()
 	defer runTokensMu.Unlock()
 	if err := os.MkdirAll(r.dir, 0o700); err != nil {
 		return fmt.Errorf("make the folder of runs' tokens: %w", err)
+	}
+	if err := r.keepOnly(append(slices.Clone(going), t.ID)); err != nil {
+		return err
 	}
 	kept, err := r.read(session)
 	if err != nil {
@@ -103,10 +108,14 @@ func (r runTokens) put(session string, t RunToken) error {
 	return r.write(session, append(kept, t))
 }
 
-// drop removes the tokens with ids, and every other one that has expired since it was kept.
-func (r runTokens) drop(ids []string) error {
+// keep removes every token but those with ids: one revoked while the computer was away is never named again.
+func (r runTokens) keep(ids []string) error {
 	runTokensMu.Lock()
 	defer runTokensMu.Unlock()
+	return r.keepOnly(ids)
+}
+
+func (r runTokens) keepOnly(ids []string) error {
 	entries, err := os.ReadDir(r.dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -121,10 +130,12 @@ func (r runTokens) drop(ids []string) error {
 			continue
 		}
 		kept, err := r.read(session)
-		if err == nil {
-			err = r.write(session, slices.DeleteFunc(kept, func(t RunToken) bool { return slices.Contains(ids, t.ID) }))
+		if err != nil {
+			// Unreadable, it would stop every call of its thread for good; a going run's is put back with its next turn.
+			errs = append(errs, r.write(session, nil))
+			continue
 		}
-		errs = append(errs, err)
+		errs = append(errs, r.write(session, slices.DeleteFunc(kept, func(t RunToken) bool { return !slices.Contains(ids, t.ID) })))
 	}
 	return errors.Join(errs...)
 }
@@ -149,6 +160,9 @@ func AnswerHeaders(dir, session string, out io.Writer) error {
 			return err
 		}
 		headers = own
+		if plainName(session) && len(own) > 0 {
+			headers[mcptool.ThreadHeader] = session
+		}
 	}
 	if err := json.NewEncoder(out).Encode(headers); err != nil {
 		return fmt.Errorf("write the headers: %w", err)

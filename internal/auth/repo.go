@@ -114,6 +114,8 @@ type PATStore interface {
 	ListByUser(ctx context.Context, userID string) ([]PersonalAccessToken, error)
 	// ListActiveRun returns every unrevoked token minted for one run (MintRunPAT), whoever's it is.
 	ListActiveRun(ctx context.Context) ([]PersonalAccessToken, error)
+	// RunOnThread is whether a play run with an unrevoked token of its own goes on that thread of the computer.
+	RunOnThread(ctx context.Context, computerID, thread string) (bool, error)
 	Revoke(ctx context.Context, id, userID string, evts ...eventbus.OutboxEvent) error
 	TouchLastUsed(ctx context.Context, id string) error
 	// GetActiveForComputer returns the computer's unrevoked token, or ErrNotFound.

@@ -129,8 +129,20 @@ func (s *Service) MintOwnRunPAT(ctx context.Context, userID, name, computerID st
 	if err != nil {
 		return "", nil, fmt.Errorf("get token for computer %s: %w", computerID, err)
 	}
-	return s.mintPAT(ctx, PersonalAccessToken{UserID: userID, Name: name, ExpiresAt: &expires, AskTools: own.AskTools, Toolset: mcptool.ToolsetFull,
+	raw, run, err := s.mintPAT(ctx, PersonalAccessToken{UserID: userID, Name: name, ExpiresAt: &expires, AskTools: own.AskTools, Toolset: mcptool.ToolsetFull,
 		ProjectIDs: own.ProjectIDs, RunComputerID: computerID, RunTrailID: identity.Trail(ctx), WritesMemories: identity.MemoryWrites(ctx)})
+	if err != nil {
+		return "", nil, err
+	}
+	// A change to the computer's token reaches the runs it finds, which this one was not among while it was being minted.
+	now, err := s.cfg.PATs.GetActiveForComputer(ctx, userID, computerID)
+	if err == nil && now.ID == own.ID && slices.Equal(now.AskTools, own.AskTools) && slices.Equal(now.ProjectIDs, own.ProjectIDs) {
+		return raw, run, nil
+	}
+	if err == nil || errors.Is(err, apperrs.ErrNotFound) {
+		err = fmt.Errorf("%w: this computer's Nexul token was just changed; start the run again", apperrs.ErrConflict)
+	}
+	return "", nil, errors.Join(err, s.revoke(ctx, *run))
 }
 
 // LiveRunPATs returns every run's own token still active, whoever's it is.
@@ -167,7 +179,8 @@ func (s *Service) MintComputerPAT(ctx context.Context, userID, computerID, compu
 	if old != nil {
 		ask, projects = old.AskTools, old.ProjectIDs
 	}
-	if err := s.RevokeComputerPAT(ctx, userID, computerID); err != nil {
+	// Its runs go on: each has a token of its own, minted from one that did no more than this one will.
+	if err := s.revokeComputersOwn(ctx, userID, computerID); err != nil {
 		return "", nil, err
 	}
 	return s.mintPAT(ctx, PersonalAccessToken{UserID: userID, Name: limits.CutName("Nexul MCP on " + strings.TrimSpace(computerName)), ComputerID: computerID, AskTools: ask,
@@ -319,21 +332,12 @@ func (s *Service) holdRun(ctx context.Context, run PersonalAccessToken, askTools
 // RevokeComputerPAT revokes the computer's active token and those of its person's runs there, which were minted like it; a
 // computer without one is already in the wanted state.
 func (s *Service) RevokeComputerPAT(ctx context.Context, userID, computerID string) error {
-	runsOn := PersonalAccessToken{UserID: userID, ComputerID: computerID}
-	if err := s.tightenRuns(ctx, runsOn, func(run PersonalAccessToken) error { return s.revoke(ctx, run) }); err != nil {
+	// The computer's first, so a run that starts meanwhile finds none to be minted like.
+	if err := s.revokeComputersOwn(ctx, userID, computerID); err != nil {
 		return err
 	}
-	pat, err := s.cfg.PATs.GetActiveForComputer(ctx, userID, computerID)
-	if errors.Is(err, apperrs.ErrNotFound) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("get token for computer %s: %w", computerID, err)
-	}
-	if err := s.revoke(ctx, *pat); err != nil {
-		return fmt.Errorf("revoke token for computer %s: %w", computerID, err)
-	}
-	return nil
+	runsOn := PersonalAccessToken{UserID: userID, ComputerID: computerID}
+	return s.tightenRuns(ctx, runsOn, func(run PersonalAccessToken) error { return s.revoke(ctx, run) })
 }
 
 func tokenEvent(topic string, p PersonalAccessToken) eventbus.OutboxEvent {
@@ -383,4 +387,18 @@ func newToken(prefix string) string {
 // isPAT reports whether a Bearer token is a PAT rather than a session token; each kind carries its own prefix.
 func isPAT(token string) bool {
 	return strings.HasPrefix(token, patPrefix)
+}
+
+func (s *Service) revokeComputersOwn(ctx context.Context, userID, computerID string) error {
+	pat, err := s.cfg.PATs.GetActiveForComputer(ctx, userID, computerID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("get token for computer %s: %w", computerID, err)
+	}
+	if err := s.revoke(ctx, *pat); err != nil {
+		return fmt.Errorf("revoke token for computer %s: %w", computerID, err)
+	}
+	return nil
 }

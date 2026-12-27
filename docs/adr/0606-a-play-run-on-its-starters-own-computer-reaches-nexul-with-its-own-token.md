@@ -13,13 +13,21 @@ Decision: such a run gets a token of its own, on one lasting copy of the person'
 - **One copy, one session.** The copy has the person's home folder, so a thread moves to it and back with its history. The person's
   other MCP servers stay. A copy that also holds rules (ADR 0510) is another one, and so is the one of a turn with rules and no run.
 - **The token is what the computer's was.** It asks before the same tools and is held to the same projects. Holding the computer's
-  token tighter reaches the runs going there, and revoking it revokes theirs. A computer whose token was revoked starts no play run.
+  token tighter reaches the runs going there, and revoking it revokes theirs; setting the computer up again replaces only its own. A computer whose token was revoked starts no play run.
   It differs in one thing: like any run's token it can't create a credential, which would outlive the run.
-- **It lives as long as the run.** `play.run_finished` revokes it and takes it off the computer. A turn that ends on a question, a
+- **A thread that was the person's in between.** Claude Code keeps the headers it connected with, so a message of theirs between two
+  runs would leave the second one calling as the computer. The app therefore names the thread beside the person's header
+  (`X-Nexul-Thread`), and Nexul refuses the computer's token on a thread where a run with a token of its own goes. The app is asked
+  again and answers with the run's. The header can only have a call refused, so nobody gains by sending it.
+- **It lives as long as the run.** `play.run_finished` takes it off the computer and revokes it. A turn that ends on a question, a
   lost connection or a restart of Nexul ends nothing: startup now keeps the tokens of runs still going. Seven days is the limit for
   one nobody ended. The oldest token on a thread is the one handed out, so a run queued behind another lends it no name.
+- **The computer is told which runs go, not which ended.** Each token put there, each run's end and each time the computer connects
+  names the tokens still live, and the app lets go of every other. One revoked while the computer was away
+  never stands before the next run's.
 - **No falling back.** A token that can't be read or put there stops the run, and never becomes the computer's. A computer on T3 Code's
   older orchestrator, or with a Nexul app too old for this, is passed over with the reason, so an auto play may still go to another.
+  An answer to a waiting run waits for the app to update instead of failing the run.
 - **Only Claude.** No other agent asks a command for its headers, so a run on another agent keeps the computer's token and its
   rows say `computer`.
 - **Chat stays the computer's.** A mention in chat is the person's own agent, and has no run to name.
@@ -34,6 +42,7 @@ person's said `computer`.
 Rejected: an instance per run, which costs the thread its history; one token in the copy's environment, which all runs there would
 share; and a header with the thread's id beside the computer's token, which whoever holds that token could set to any run.
 
-Work an agent left in the background goes on after its run is over, and is the computer's from then on.
+Work an agent left in the background goes on after its run is over, and is the computer's from then on. So is a thread a run starts
+itself with T3 Code's own tools: it has an id of its own, which names no run.
 
 Decided 2026-12-27.

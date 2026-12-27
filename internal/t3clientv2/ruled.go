@@ -23,7 +23,6 @@ const (
 	ruledCopyEnv = "NEXUL_RULES_COPY_OF"
 	ruledSuffix  = " (Nexul rules)"
 	runsSuffix   = " (Nexul runs)"
-	claudeDriver = "claudeAgent"
 )
 
 // ruledID names base's instance for runs held to rules, runs on a token of their own, or both; hashes, since T3 bounds an id's
@@ -49,23 +48,6 @@ func shortHash(s string) string {
 
 func withoutRuled(providers []harness.Provider) []harness.Provider {
 	return slices.DeleteFunc(providers, func(p harness.Provider) bool { return strings.HasPrefix(p.ID, ruledInstancePrefix) })
-}
-
-// HandsRunTokens implements harness.RuledInstances: only Claude Code asks a command for a server's headers.
-func (h *Harness) HandsRunTokens(ctx context.Context, s harness.Session, base string) (_ bool, err error) {
-	c, err := h.connect(ctx, s)
-	if err != nil {
-		return false, err
-	}
-	defer func() {
-		err = errors.Join(err, c.Close())
-	}()
-	instances, err := readInstances(ctx, c)
-	if err != nil {
-		return false, err
-	}
-	inst, ok := instances[base]
-	return ok && inst.Driver == claudeDriver || !ok && base == claudeDriver, nil
 }
 
 // OpenRuled implements harness.RuledInstances. Claude Code keeps its sessions in its home folder and T3 resumes one on any
@@ -164,7 +146,7 @@ func ruledInstance(instances map[string]providerInstance, base string, hook harn
 // ruledArgs are the launch arguments that make Claude Code run hook before each tool call and each prompt. They outrank every
 // settings file a run could write, disableAllHooks included; only an organization's managed settings outrank them.
 func ruledArgs(inst providerInstance, hook harness.Hook) (string, error) {
-	if inst.Driver != claudeDriver {
+	if inst.Driver != harness.DriverClaude {
 		return "", fmt.Errorf("%w: this workspace has rules for agents, and only Claude can be held to them, not %s; pick Claude for this run", apperrs.ErrConflict, inst.Driver)
 	}
 	if strings.Contains(launchArgs(inst), "--settings") {
@@ -184,7 +166,7 @@ func ruledArgs(inst providerInstance, hook harness.Hook) (string, error) {
 // runMCPArgs give Claude Code a nexul server whose headers a command prints each time it connects, and once more when a call is
 // refused, in place of the one it was set up with; its other servers stay.
 func runMCPArgs(inst providerInstance, mcp harness.RunMCP) (string, error) {
-	if inst.Driver != claudeDriver {
+	if inst.Driver != harness.DriverClaude {
 		return "", fmt.Errorf("%w: only Claude can be handed a run's own token, not %s", apperrs.ErrConflict, inst.Driver)
 	}
 	if strings.Contains(launchArgs(inst), strings.TrimSpace(mcpConfigArg)) {

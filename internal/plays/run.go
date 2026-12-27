@@ -127,6 +127,8 @@ type HarnessChoice struct {
 	Tests bool
 	// Needs are the play's labels every computer that takes the run must have (ADR 0197).
 	Needs []string
+	// EveryTool is a run of a play with every Nexul tool, which on its starter's own computer takes a token of its own (ADR 0606).
+	EveryTool bool
 	// ComputerRule is the auto play's narrowing of the starter's computers; empty for a pressed run (ADR 0214).
 	ComputerRule labels.ComputerRule
 	Provider     string

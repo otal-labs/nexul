@@ -128,7 +128,7 @@ func TestPlayRun_HarnessChoicePassesThrough(t *testing.T) {
 	require.NoError(t, err)
 	<-f.turns.done
 
-	assert.Equal(t, HarnessChoice{ComputerID: "c-picked", HarnessProjectID: "t3-nexul", Provider: "claude", Model: "sonnet-5"}, f.harness.lastChoice,
+	assert.Equal(t, HarnessChoice{ComputerID: "c-picked", HarnessProjectID: "t3-nexul", Provider: "claude", Model: "sonnet-5", EveryTool: true}, f.harness.lastChoice,
 		"the T3 project reaches pairing, which saves it with the computer as the caller's link")
 	got, err := f.runner.GetTrail(ctxAs(starter), out.(trailSummary).ID)
 	require.NoError(t, err)

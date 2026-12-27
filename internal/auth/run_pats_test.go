@@ -2,6 +2,8 @@ package auth
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -9,7 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
 
 func TestMintOwnRunPAT_AComputerCutOffGivesItsRunsNone(t *testing.T) {
@@ -43,6 +47,10 @@ func TestMintOwnRunPAT_MayDoWhatTheComputersTokenMay(t *testing.T) {
 	assert.Equal(t, []string{"p-1", "p-2"}, run().ProjectIDs)
 	assert.Equal(t, []string{"c1", "tr-1"}, []string{run().RunComputerID, run().RunTrailID})
 
+	_, _, err = s.MintComputerPAT(ctx, u, "c1", "Laptop")
+	require.NoError(t, err)
+	_, err = s.AuthenticatePAT(ctx, raw)
+	require.NoError(t, err, "setting the computer up again leaves the run going there its own token")
 	computer, err = s.ComputerPAT(ctx, u, "c1")
 	require.NoError(t, err)
 	require.NoError(t, s.tightenRuns(ctx, *computer, func(p PersonalAccessToken) error {
@@ -54,6 +62,59 @@ func TestMintOwnRunPAT_MayDoWhatTheComputersTokenMay(t *testing.T) {
 	require.NoError(t, s.RevokePAT(ctx, u, computer.ID))
 	_, err = s.AuthenticatePAT(ctx, raw)
 	require.ErrorIs(t, err, apperrs.ErrUnauthorized, "cutting the computer off cuts off the run going there")
+}
+
+// cutOffStore revokes the computer's token right before the run's is saved, as a person cutting the computer off then would.
+type cutOffStore struct {
+	PATStore
+	cut func()
+}
+
+func (c *cutOffStore) Create(ctx context.Context, p *PersonalAccessToken, evts ...eventbus.OutboxEvent) error {
+	if cut := c.cut; cut != nil {
+		c.cut = nil
+		cut()
+	}
+	return c.PATStore.Create(ctx, p, evts...)
+}
+
+func TestMintOwnRunPAT_AComputerCutOffMeanwhileLeavesTheRunNone(t *testing.T) {
+	s, users, pats := newPATHarness()
+	u := seedPATUser(t, users)
+	_, _, err := s.MintComputerPAT(t.Context(), u, "c1", "Laptop")
+	require.NoError(t, err)
+	s.cfg.PATs = &cutOffStore{PATStore: pats, cut: func() { require.NoError(t, s.RevokeComputerPAT(t.Context(), u, "c1")) }}
+	_, _, err = s.MintOwnRunPAT(t.Context(), u, "Run on Laptop", "c1", time.Now().Add(time.Hour))
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	live, err := s.LiveRunPATs(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, live)
+}
+
+// TestRequireMCPAuth_AComputersTokenIsRefusedOnARunsThread: the agent keeps the headers it connected with, so a person's message
+// between two runs would leave the second one calling as the computer.
+func TestRequireMCPAuth_AComputersTokenIsRefusedOnARunsThread(t *testing.T) {
+	s, users, pats := newPATHarness()
+	u := seedPATUser(t, users)
+	computer, _, err := s.MintComputerPAT(t.Context(), u, "c1", "Laptop")
+	require.NoError(t, err)
+	run, _, err := s.MintOwnRunPAT(t.Context(), u, "Run on Laptop", "c1", time.Now().Add(time.Hour))
+	require.NoError(t, err)
+	pats.runThread = "th-run"
+	status := func(token, thread string) int {
+		r := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		if thread != "" {
+			r.Header.Set(mcptool.ThreadHeader, thread)
+		}
+		rec := httptest.NewRecorder()
+		s.RequireMCPAuth(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })).ServeHTTP(rec, r)
+		return rec.Code
+	}
+	assert.Equal(t, http.StatusUnauthorized, status(computer, "th-run"))
+	assert.Equal(t, http.StatusNoContent, status(computer, "th-own"))
+	assert.Equal(t, http.StatusNoContent, status(computer, ""), "a person's own session names no thread")
+	assert.Equal(t, http.StatusNoContent, status(run, "th-run"))
 }
 
 func TestTightenRuns_ARunLeftWithNoProjectIsCutOff(t *testing.T) {

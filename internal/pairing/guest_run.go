@@ -73,7 +73,7 @@ func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Comp
 	noop := func(context.Context) {}
 	own := computer.UserID == userID
 	if OwnTokenRun(ctx, own, toolset) && identity.Trail(ctx) != "" {
-		return noop, s.openOwnRun(ctx, userID, computer, client, target)
+		return s.openOwnRun(ctx, userID, computer, client, target)
 	}
 	if OwnTokenRun(ctx, own, toolset) {
 		return noop, s.openRuled(ctx, computer, client, target)

@@ -46,29 +46,47 @@ func TestAnswerHeaders_ARunsTokenThatCantBeReadIsNeverThePersons(t *testing.T) {
 func TestAnswerHeaders_EachSessionHasItsOldestGoingRunsTokenAndThePersonsOnceOver(t *testing.T) {
 	ownSettings(t, personsNexul)
 	r := runTokens{dir: filepath.Join(t.TempDir(), "c-1")}
-	hour := time.Now().Add(time.Hour)
+	token := func(id string) RunToken { return RunToken{ID: id, Value: id, Expires: time.Now().Add(time.Hour)} }
 	assert.Equal(t, "Bearer person", authOf(t, r, "s-1"), "a person's own thread")
-	require.NoError(t, r.drop([]string{"t-1"}), "nothing was ever kept")
+	require.NoError(t, r.keep(nil), "nothing was ever kept")
 
-	require.NoError(t, r.put("s-1", RunToken{ID: "t-1", Value: "one", Expires: hour}))
-	require.NoError(t, r.put("s-1", RunToken{ID: "t-2", Value: "two", Expires: hour}))
-	require.NoError(t, r.put("s-2", RunToken{ID: "t-3", Value: "three", Expires: hour}))
-	assert.Equal(t, "Bearer one", authOf(t, r, "s-1"), "the run queued behind it doesn't lend it its name")
-	assert.Equal(t, "Bearer three", authOf(t, r, "s-2"))
+	require.NoError(t, r.put("s-1", token("t-1"), nil))
+	require.NoError(t, r.put("s-1", token("t-2"), []string{"t-1"}))
+	require.NoError(t, r.put("s-2", token("t-3"), []string{"t-1", "t-2"}))
+	assert.Equal(t, "Bearer t-1", authOf(t, r, "s-1"), "the run queued behind it doesn't lend it its name")
+	assert.Equal(t, "Bearer t-3", authOf(t, r, "s-2"))
 	assert.Equal(t, "Bearer person", authOf(t, r, "../c-1/s-1"))
 	info, err := os.Stat(r.file("s-1"))
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 
-	require.NoError(t, r.drop([]string{"t-1", "t-3"}))
-	assert.Equal(t, "Bearer two", authOf(t, r, "s-1"))
+	require.NoError(t, r.keep([]string{"t-2"}))
+	assert.Equal(t, "Bearer t-2", authOf(t, r, "s-1"))
 	assert.Equal(t, "Bearer person", authOf(t, r, "s-2"))
 	entries, err := os.ReadDir(r.dir)
 	require.NoError(t, err)
 	assert.Len(t, entries, 1)
 
-	require.NoError(t, r.put("s-3", RunToken{ID: "t-4", Value: "four", Expires: time.Now().Add(-time.Second)}))
+	require.NoError(t, r.put("s-1", token("t-4"), []string{}))
+	assert.Equal(t, "Bearer t-4", authOf(t, r, "s-1"), "one revoked while the computer was away never stands before the next run's")
+	require.NoError(t, r.put("s-3", RunToken{ID: "t-5", Value: "t-5", Expires: time.Now().Add(-time.Second)}, []string{"t-4"}))
 	assert.Equal(t, "Bearer person", authOf(t, r, "s-3"), "one left past its end")
+}
+
+func TestAnswerHeaders_ThePersonsTokenNamesItsThread(t *testing.T) {
+	ownSettings(t, personsNexul)
+	r := runTokens{dir: t.TempDir()}
+	var out bytes.Buffer
+	require.NoError(t, AnswerHeaders(r.dir, "s-1", &out))
+	assert.JSONEq(t, `{"Authorization":"Bearer person","X-Nexul-Thread":"s-1"}`, out.String())
+}
+
+func TestRunTokens_OneThatCantBeReadIsLetGo(t *testing.T) {
+	ownSettings(t, personsNexul)
+	r := runTokens{dir: t.TempDir()}
+	require.NoError(t, os.WriteFile(r.file("s-1"), []byte("half a fi"), 0o600))
+	require.NoError(t, r.put("s-1", RunToken{ID: "t-1", Value: "t-1", Expires: time.Now().Add(time.Hour)}, nil))
+	assert.Equal(t, "Bearer t-1", authOf(t, r, "s-1"))
 }
 
 func TestAnswerHeaders_APersonWithNoNexulServerSendsNone(t *testing.T) {

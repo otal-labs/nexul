@@ -157,7 +157,7 @@ func (a playsRunAsks) RunAsks(ctx context.Context, userID, computerID string, to
 func runRequest(userID, projectID string, choice plays.HarnessChoice, room pairing.Room) pairing.RunRequest {
 	req := pairing.RunRequest{
 		UserID: userID, ProjectID: projectID, Provider: choice.Provider, Model: choice.Model, ModelOptions: choice.ModelOptions, Room: room,
-		Repository: choice.Repository, Tests: choice.Tests, Needs: choice.Needs, Auto: choice.Auto, Assigned: choice.Assigned, OwnOnly: choice.OwnOnly, ComputerRule: choice.ComputerRule, Play: true,
+		Repository: choice.Repository, Tests: choice.Tests, Needs: choice.Needs, Auto: choice.Auto, Assigned: choice.Assigned, OwnOnly: choice.OwnOnly, ComputerRule: choice.ComputerRule, OwnToken: choice.EveryTool,
 	}
 	if choice.ComputerID != "" {
 		req.ComputerIDs = []string{choice.ComputerID}

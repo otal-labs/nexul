@@ -105,8 +105,8 @@ func TestRunAgents_AnOwnersOwnRunIsLeftAsItIs(t *testing.T) {
 // lastingClient is a harness client whose computer keeps one copy of a provider for runs on tokens of their own.
 type lastingClient struct{ harness.Client }
 
-func (lastingClient) HandsRunTokens(context.Context, harness.Session, string) (bool, error) {
-	return true, nil
+func (lastingClient) ListProviders(context.Context, harness.Session) ([]harness.Provider, error) {
+	return []harness.Provider{{ID: "claudeAgent", Driver: harness.DriverClaude}}, nil
 }
 
 func (lastingClient) OpenRuled(_ context.Context, _ harness.Session, base string, _ harness.Hook, _ harness.RunMCP, _ bool) (string, error) {
@@ -120,12 +120,12 @@ type keptTokens map[string]string
 
 func (keptTokens) TokenHelper(context.Context, string) (string, error) { return "helper", nil }
 
-func (k keptTokens) PutRunToken(_ context.Context, _, session string, token pairing.RunToken) error {
+func (k keptTokens) PutRunToken(_ context.Context, _, session string, token pairing.RunToken, _ []string) error {
 	k[session] = token.Value
 	return nil
 }
 
-func (keptTokens) DropRunTokens(context.Context, string, []string) error { return nil }
+func (keptTokens) KeepRunTokens(context.Context, string, []string) error { return nil }
 
 func (keptTokens) KeepsRunTokens(string) bool { return true }
 
@@ -151,7 +151,7 @@ VALUES ('tr-1', 'workspace-default', 'p1', 'Implement with AI', 'ticket', 'tk1',
 	require.NoError(t, err)
 	require.NoError(t, target.Hold(t.Context(), "th1"))
 	closeRun(t.Context())
-	end := endRunTokens(svc, runGoesOn(c.store))
+	end := endRunTokens(svc, c.store.PlayTrails)
 	finished := eventbus.Event{Topic: plays.TopicRunFinished, Payload: []byte(`{"trail_id":"tr-1"}`)}
 	require.NoError(t, end(t.Context(), finished), "an end heard late, of a run that goes again")
 
@@ -159,6 +159,11 @@ VALUES ('tr-1', 'workspace-default', 'p1', 'Implement with AI', 'ticket', 'tk1',
 	require.NoError(t, err)
 	for _, token := range []string{kept["th1"], own} {
 		callTool(t, c.h, token, "ticket_create", `{"project_id":"project-general","title":"Login times out"}`)
+	}
+	for thread, want := range map[string]bool{"th1": true, "th-other": false} {
+		on, err := c.store.PATs.RunOnThread(t.Context(), c.laptop, thread)
+		require.NoError(t, err)
+		assert.Equal(t, want, on, thread)
 	}
 	rows, err := c.db.Query(`SELECT via, via_computer_id, COALESCE(via_trail_id, '') FROM audit_log WHERE action = 'mcp ticket_create' ORDER BY rowid`)
 	require.NoError(t, err)
@@ -177,6 +182,9 @@ VALUES ('tr-1', 'workspace-default', 'p1', 'Implement with AI', 'ticket', 'tk1',
 	require.NoError(t, end(t.Context(), finished))
 	assert.Equal(t, http.StatusUnauthorized, mcpStatus(t, c.h, kept["th1"]).Code, "the token ends with the run")
 	assert.Equal(t, http.StatusOK, mcpStatus(t, c.h, own).Code)
+	on, err := c.store.PATs.RunOnThread(t.Context(), c.laptop, "th1")
+	require.NoError(t, err)
+	assert.False(t, on, "the thread is the person's again")
 }
 
 // A narrowed play run on its starter's own computer reaches Nexul on a token of its own, which lists and runs only its

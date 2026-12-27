@@ -416,7 +416,7 @@ func TestRun_HarnessChoice_PassedToTheResolverAndRecordedOnTheTrail(t *testing.T
 	require.NoError(t, err)
 	<-f.turns.done
 
-	assert.Equal(t, HarnessChoice{ComputerID: "c-picked", Provider: "opencode", Model: "gpt", ModelOptions: []harness.OptionSetting{{ID: "variant", Value: "low"}}},
+	assert.Equal(t, HarnessChoice{ComputerID: "c-picked", EveryTool: true, Provider: "opencode", Model: "gpt", ModelOptions: []harness.OptionSetting{{ID: "variant", Value: "low"}}},
 		f.harness.lastChoice, "the caller's pick reaches the resolver, cleaned")
 	assert.Equal(t, "c-resolved", trail.ComputerID, "the trail records what the resolver actually picked")
 	assert.Equal(t, "claude", trail.Provider)
@@ -437,7 +437,7 @@ func TestRun_NoHarnessChoice_RecordsWhateverTheResolverPicked(t *testing.T) {
 	require.NoError(t, err)
 	<-f.turns.done
 
-	assert.Equal(t, HarnessChoice{}, f.harness.lastChoice, "no override means an empty choice reaches the resolver")
+	assert.Equal(t, HarnessChoice{EveryTool: true}, f.harness.lastChoice, "no override means an empty choice reaches the resolver")
 	assert.Equal(t, "c-default", trail.ComputerID)
 	assert.Equal(t, "claude", trail.Provider)
 	assert.Equal(t, "sonnet-5", trail.Model)
@@ -451,7 +451,7 @@ func TestRun_ATestsPlayAsksForTheTestsRepository(t *testing.T) {
 	require.NoError(t, err)
 	<-f.turns.done
 
-	assert.Equal(t, HarnessChoice{Tests: true}, f.harness.lastChoice)
+	assert.Equal(t, HarnessChoice{Tests: true, EveryTool: true}, f.harness.lastChoice)
 }
 
 func TestRun_APlayWithNeedsAsksForThem(t *testing.T) {
@@ -462,7 +462,7 @@ func TestRun_APlayWithNeedsAsksForThem(t *testing.T) {
 	require.NoError(t, err)
 	<-f.turns.done
 
-	assert.Equal(t, HarnessChoice{Needs: []string{"gpu", "staging-keys"}}, f.harness.lastChoice)
+	assert.Equal(t, HarnessChoice{EveryTool: true, Needs: []string{"gpu", "staging-keys"}}, f.harness.lastChoice)
 }
 
 func TestRun_TheRunKeepsItsPlaysToolsetOnTheTrailAndEveryTurn(t *testing.T) {

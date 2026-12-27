@@ -82,17 +82,25 @@ func (a pairingMCPTokens) RevokeRunToken(ctx context.Context, userID, id string)
 	return a.auth.RevokePAT(ctx, userID, id)
 }
 
+// trailReader reads one play run.
+type trailReader interface {
+	GetTrail(ctx context.Context, id string) (*plays.Trail, error)
+}
+
 // endRunTokens ends an ended run's own tokens; one going again by the time its end is heard keeps them (ADR 0606).
-func endRunTokens(p *pairing.Service, goesOn func(ctx context.Context, trailID string) (bool, error)) func(ctx context.Context, evt eventbus.Event) error {
+func endRunTokens(p *pairing.Service, trails trailReader) func(ctx context.Context, evt eventbus.Event) error {
 	return func(ctx context.Context, evt eventbus.Event) error {
 		var ended plays.RunFinishedEvent
 		if err := json.Unmarshal(evt.Payload, &ended); err != nil {
 			return fmt.Errorf("decode %s: %w", evt.Topic, err)
 		}
-		still, err := goesOn(ctx, ended.TrailID)
-		if err != nil || still {
+		t, err := trails.GetTrail(ctx, ended.TrailID)
+		if errors.Is(err, apperrs.ErrNotFound) {
+			return p.EndRunTokens(ctx, ended.TrailID, "")
+		}
+		if err != nil || t.State.Active() {
 			return err
 		}
-		return p.EndRunTokens(ctx, ended.TrailID)
+		return p.EndRunTokens(ctx, ended.TrailID, t.ComputerID)
 	}
 }

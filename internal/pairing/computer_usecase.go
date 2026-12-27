@@ -196,6 +196,12 @@ func (s *Service) HandleRunnerChanged(ctx context.Context, ev eventbus.Event) er
 		// Off the bus: the computer may take its time to answer.
 		ctx := context.WithoutCancel(ctx)
 		logging.Go(logging.FromCtx(ctx), "drop ended runs' rules", func() { s.dropLeftRules(ctx, p.UserID, p.ComputerID) })
+		logging.Go(logging.FromCtx(ctx), "drop ended runs' tokens", func() {
+			// One whose app keeps no tokens has none to drop.
+			if err := s.keepRunTokens(ctx, p.ComputerID, ""); err != nil && !errors.Is(err, ErrNoRuleKeeping) {
+				logging.FromCtx(ctx).Info("a computer keeps ended runs' tokens until it connects again", "computer_id", p.ComputerID, "error", err)
+			}
+		})
 		return nil
 	}
 	hostname := shownHostname(p.Hostname)

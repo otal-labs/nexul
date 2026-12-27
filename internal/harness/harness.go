@@ -295,6 +295,9 @@ type Target struct {
 // Hook is a command line and the shell it is written for, bash or powershell.
 type Hook struct{ Command, Shell string }
 
+// DriverClaude is the driver of the one agent that asks a command for a server's headers, and before each tool call.
+const DriverClaude = "claudeAgent"
+
 // RunMCP is Nexul's MCP address and the command that prints the headers a session reaches it with, a run's own token while one
 // goes there (ADR 0606); a zero one leaves the agent the connection it was set up with.
 type RunMCP struct{ URL, HeadersHelper string }
@@ -686,8 +689,6 @@ type GuestInstances interface {
 // Nexul with its run's own token (ADR 0606): on a provider instance like base that stays, so its sessions go on from turn to
 // turn, and that no list of providers names.
 type RuledInstances interface {
-	// HandsRunTokens is whether base's agent can be handed a token for one session, as mcp of OpenRuled does.
-	HandsRunTokens(ctx context.Context, s Session, base string) (bool, error)
 	// OpenRuled returns that instance's id, making it on first use. idle says no turn runs on it, so one whose base has
 	// changed since may be replaced. ErrConflict when the session or the provider cannot.
 	OpenRuled(ctx context.Context, s Session, base string, hook Hook, mcp RunMCP, idle bool) (string, error)

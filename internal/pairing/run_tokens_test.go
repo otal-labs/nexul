@@ -26,7 +26,7 @@ type tokenComputer struct {
 	steps     []string
 	helperErr error
 	putErr    error
-	dropErr   error
+	keepErr   error
 }
 
 func (c *tokenComputer) MintOwnRunToken(ctx context.Context, userID, _, computerID string, _ time.Time) (string, string, error) {
@@ -49,17 +49,17 @@ func (c *tokenComputer) TokenHelper(context.Context, string) (string, error) {
 	return "helper", c.helperErr
 }
 
-func (c *tokenComputer) PutRunToken(_ context.Context, _, session string, t RunToken) error {
-	c.steps = append(c.steps, "put "+t.ID)
+func (c *tokenComputer) PutRunToken(_ context.Context, _, session string, t RunToken, going []string) error {
+	c.steps = append(c.steps, fmt.Sprintf("put %s beside %s", t.ID, going))
 	if c.putErr == nil {
 		c.put[session] = t.Value
 	}
 	return c.putErr
 }
 
-func (c *tokenComputer) DropRunTokens(_ context.Context, computerID string, ids []string) error {
-	c.steps = append(c.steps, fmt.Sprintf("drop %s from %s", ids, computerID))
-	return c.dropErr
+func (c *tokenComputer) KeepRunTokens(_ context.Context, computerID string, going []string) error {
+	c.steps = append(c.steps, fmt.Sprintf("keep %s on %s", going, computerID))
+	return c.keepErr
 }
 
 func (c *tokenComputer) KeepsRunTokens(v string) bool { return v != "old" }
@@ -81,9 +81,13 @@ func inRun(t *testing.T, trailID string) context.Context {
 	return identity.WithTrail(t.Context(), trailID)
 }
 
+func claudeAndCodex(context.Context, harness.Session) ([]harness.Provider, error) {
+	return []harness.Provider{{ID: "claudeAgent", Driver: harness.DriverClaude}, {ID: "codex", Driver: "codex"}}, nil
+}
+
 // opensRuns is a client whose computer opens a lasting copy for a run's own token, recording how.
 func opensRuns(idle *[]bool) *harnesstest.Client {
-	return &harnesstest.Client{OpenRuledFn: func(_ context.Context, _ harness.Session, base string, _ harness.Hook, mcp harness.RunMCP, free bool) (string, error) {
+	return &harnesstest.Client{ListProvidersFn: claudeAndCodex, OpenRuledFn: func(_ context.Context, _ harness.Session, base string, _ harness.Hook, mcp harness.RunMCP, free bool) (string, error) {
 		*idle = append(*idle, free)
 		return "runs-" + base + "-" + mcp.HeadersHelper, nil
 	}}
@@ -92,21 +96,23 @@ func opensRuns(idle *[]bool) *harnesstest.Client {
 func TestOpenGuestRun_AComputerThatCantGiveARunItsOwnTokenDoesNotStartIt(t *testing.T) {
 	var idle []bool
 	s, c := newRunTokenService(t)
-	_, err := s.OpenGuestRun(inRun(t, "tr-1"), laptop.UserID, laptop, struct{ harness.Client }{}, &harness.Target{Provider: "claudeAgent"}, mcptool.ToolsetFull)
+	_, err := s.OpenGuestRun(inRun(t, "tr-1"), laptop.UserID, laptop, struct{ harness.Client }{opensRuns(&idle)}, &harness.Target{Provider: "claudeAgent"}, mcptool.ToolsetFull)
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 	assert.Contains(t, err.Error(), "update T3 Code there")
 
 	c.helperErr = ErrNoRuleKeeping
 	_, err = s.OpenGuestRun(inRun(t, "tr-1"), laptop.UserID, laptop, opensRuns(&idle), &harness.Target{Provider: "claudeAgent"}, mcptool.ToolsetFull)
-	require.ErrorIs(t, err, apperrs.ErrConflict)
-	assert.Contains(t, err.Error(), "Nexul app on it is too old")
+	require.ErrorIs(t, err, apperrs.ErrRetryable, "it updates itself, so an answer waits for it")
+	assert.Contains(t, err.Error(), "it updates itself")
 	assert.Empty(t, c.live, "nothing is minted for a run that can't start")
 
 	c.helperErr, c.putErr = nil, errors.New("the computer went away")
 	target := &harness.Target{Provider: "claudeAgent"}
-	_, err = s.OpenGuestRun(inRun(t, "tr-1"), laptop.UserID, laptop, opensRuns(&idle), target, mcptool.ToolsetFull)
+	closeRun, err := s.OpenGuestRun(inRun(t, "tr-1"), laptop.UserID, laptop, opensRuns(&idle), target, mcptool.ToolsetFull)
 	require.NoError(t, err)
 	require.ErrorIs(t, target.Hold(t.Context(), "s-1"), c.putErr, "which keeps the prompt back")
+	closeRun(t.Context())
+	assert.Empty(t, c.live, "nor does one whose prompt never went out keep a token")
 }
 
 func TestOpenGuestRun_AFullRunOnOnesOwnComputerHasATokenUntilTheRunEnds(t *testing.T) {
@@ -128,34 +134,53 @@ func TestOpenGuestRun_AFullRunOnOnesOwnComputerHasATokenUntilTheRunEnds(t *testi
 
 	closeRun(t.Context())
 	assert.Len(t, c.live, 2, "a turn that ends leaves its run going: it may wait on an answer or a lost connection")
-	c.dropErr = errors.New("the computer is away")
-	require.NoError(t, s.EndRunTokens(t.Context(), "tr-1"))
-	assert.Equal(t, []string{"put t-1", "revoke t-1", "drop [t-1] from " + laptop.ID}, c.steps)
+	c.keepErr = errors.New("the computer is away")
+	require.NoError(t, s.EndRunTokens(t.Context(), "tr-1", laptop.ID))
+	assert.Equal(t, []string{"put t-1 beside [t-1]", "keep [t-2] on " + laptop.ID, "revoke t-1"}, c.steps, "off the computer before it stops working")
 	assert.Equal(t, []LiveRunToken{{ID: "t-2", UserID: laptop.UserID, ComputerID: laptop.ID, TrailID: "tr-2"}}, c.live)
+}
+
+// TestRunTokens_OneRevokedWithoutTheComputerIsStillLetGo: cutting the computer off or a restart revokes a going run's
+// token, and a computer that was away missed the end of its run.
+func TestRunTokens_OneRevokedWithoutTheComputerIsStillLetGo(t *testing.T) {
+	s, c := newRunTokenService(t)
+	require.NoError(t, s.EndRunTokens(t.Context(), "tr-gone", laptop.ID))
+	require.NoError(t, s.keepRunTokens(t.Context(), laptop.ID, ""))
+	assert.Equal(t, []string{"keep [] on " + laptop.ID, "keep [] on " + laptop.ID}, c.steps)
 }
 
 func TestOpenGuestRun_WhatKeepsTheComputersToken(t *testing.T) {
 	s, c := newRunTokenService(t)
 	var idle []bool
-	for name, ctx := range map[string]context.Context{"a chat turn is no play run": t.Context(), "an agent no token can be handed to": inRun(t, "tr-1")} {
-		target := &harness.Target{Provider: harnesstest.NoTokens}
-		_, err := s.OpenGuestRun(ctx, laptop.UserID, laptop, opensRuns(&idle), target, mcptool.ToolsetFull)
+	for name, turn := range map[string]struct {
+		ctx      context.Context
+		client   harness.Client
+		provider string
+	}{
+		"a chat turn is no play run":                         {t.Context(), opensRuns(&idle), "claudeAgent"},
+		"an agent no token can be handed to":                 {inRun(t, "tr-1"), opensRuns(&idle), "codex"},
+		"such an agent on a T3 Code that could not hand one": {inRun(t, "tr-1"), struct{ harness.Client }{opensRuns(&idle)}, "codex"},
+	} {
+		target := &harness.Target{Provider: turn.provider}
+		_, err := s.OpenGuestRun(turn.ctx, laptop.UserID, laptop, turn.client, target, mcptool.ToolsetFull)
 		require.NoError(t, err, name)
-		assert.Equal(t, harness.Target{Provider: harnesstest.NoTokens}, *target, name)
+		assert.Equal(t, harness.Target{Provider: turn.provider}, *target, name)
 	}
 	assert.Empty(t, c.live)
 }
 
-func TestNoRunToken_PassesOverAComputerThatCantGiveOne(t *testing.T) {
+func TestNoRunToken_PassesOverOnlyAComputerItsRunNeedsOneOn(t *testing.T) {
 	s, _ := newRunTokenService(t)
-	play, chat := &plan{req: RunRequest{UserID: laptop.UserID, Play: true}}, &plan{req: RunRequest{UserID: laptop.UserID}}
+	full, narrowed := &plan{req: RunRequest{UserID: laptop.UserID, OwnToken: true}}, &plan{req: RunRequest{UserID: laptop.UserID}}
+	claude, codex := ProviderFacts{Driver: harness.DriverClaude}, ProviderFacts{Driver: "codex"}
 	old, current := laptop, laptop
 	current.Kind = harness.KindT3CodeV2
-	assert.Contains(t, s.noRunToken(play, old), "update T3 Code there")
-	assert.Empty(t, s.noRunToken(chat, old))
-	assert.Empty(t, s.noRunToken(play, current))
+	assert.Contains(t, s.noRunToken(full, old, claude), "update T3 Code there")
+	assert.Empty(t, s.noRunToken(full, old, codex), "it keeps the computer's token")
+	assert.Empty(t, s.noRunToken(narrowed, old, claude), "chat, and a run on an instance of its own")
+	assert.Empty(t, s.noRunToken(full, current, claude))
 	current.Facts = &Facts{RunnerVersion: "old"}
-	assert.Contains(t, s.noRunToken(play, current), "it updates itself")
-	play.req.UserID = "u-bob"
-	assert.Empty(t, s.noRunToken(play, current), "a run on someone else's computer doesn't go through their app")
+	assert.Contains(t, s.noRunToken(full, current, claude), "it updates itself")
+	full.req.UserID = "u-bob"
+	assert.Empty(t, s.noRunToken(full, current, claude), "a run on someone else's computer doesn't go through their app")
 }

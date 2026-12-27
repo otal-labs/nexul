@@ -66,14 +66,6 @@ func (c *Client) OpenGuest(ctx context.Context, s harness.Session, base, mcpURL,
 	return c.OpenGuestFn(ctx, s, base, mcpURL, token, label)
 }
 
-// HandsRunTokens is whether OpenRuledFn is set and base is not NoTokens.
-func (c *Client) HandsRunTokens(_ context.Context, _ harness.Session, base string) (bool, error) {
-	return c.OpenRuledFn != nil && base != NoTokens, nil
-}
-
-// NoTokens is a provider whose agent can't be handed a run's own token.
-const NoTokens = "no-tokens"
-
 // OpenRuled makes the instance for runs held to rules through OpenRuledFn; unset, it refuses as a computer that cannot.
 func (c *Client) OpenRuled(ctx context.Context, s harness.Session, base string, hook harness.Hook, mcp harness.RunMCP, idle bool) (string, error) {
 	if c.OpenRuledFn == nil {

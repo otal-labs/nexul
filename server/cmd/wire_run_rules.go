@@ -82,13 +82,13 @@ func (r *runnerComputers) TokenHelper(ctx context.Context, computerID string) (s
 	return answer.Hook, err
 }
 
-func (r *runnerComputers) PutRunToken(ctx context.Context, computerID, session string, t pairing.RunToken) error {
-	_, err := r.askRules(ctx, computerID, runner.RunRules{Action: runner.RunTokensPut, Session: session, Token: &runner.RunToken{ID: t.ID, Value: t.Value, Expires: t.Expires}})
+func (r *runnerComputers) PutRunToken(ctx context.Context, computerID, session string, t pairing.RunToken, going []string) error {
+	_, err := r.askRules(ctx, computerID, runner.RunRules{Action: runner.RunTokensPut, Session: session, Token: &runner.RunToken{ID: t.ID, Value: t.Value, Expires: t.Expires}, Tokens: going})
 	return err
 }
 
-func (r *runnerComputers) DropRunTokens(ctx context.Context, computerID string, tokenIDs []string) error {
-	_, err := r.askRules(ctx, computerID, runner.RunRules{Action: runner.RunTokensDrop, Tokens: tokenIDs})
+func (r *runnerComputers) KeepRunTokens(ctx context.Context, computerID string, going []string) error {
+	_, err := r.askRules(ctx, computerID, runner.RunRules{Action: runner.RunTokensKeep, Tokens: going})
 	return err
 }
 

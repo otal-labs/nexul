@@ -49,10 +49,10 @@ const (
 	// RunRulesForget removes all the computer keeps, as it is removed from Nexul.
 	RunRulesForget = "forget"
 	// RunTokensHelper asks for the command that prints the headers an agent reaches Nexul with, RunTokensPut keeps a run's own
-	// token for a session and RunTokensDrop removes them (ADR 0606).
+	// token for a session, and RunTokensKeep, as a put does, removes every token but those named (ADR 0606).
 	RunTokensHelper = "token_helper"
 	RunTokensPut    = "token_put"
-	RunTokensDrop   = "token_drop"
+	RunTokensKeep   = "token_keep"
 )
 
 // RunRules is a run_rules frame's ask, and its result's answer.
@@ -72,7 +72,7 @@ type RunRules struct {
 	Shell    string    `json:"shell,omitempty"`
 	Asked    bool      `json:"asked,omitempty"`
 	Refusals []Refusal `json:"refusals,omitempty"`
-	// Token is the one token_put keeps, and Tokens the ids of those token_drop removes, whichever session they are for.
+	// Token is the one token_put keeps, and Tokens the ids of those of the computer's runs that still go.
 	Token  *RunToken `json:"token,omitempty"`
 	Tokens []string  `json:"tokens,omitempty"`
 }
@@ -89,7 +89,7 @@ type Refusal struct {
 var ErrCannotHoldRules = errors.New("the runner cannot hold a run to rules")
 
 func (f *Frame) validateRunRules() error {
-	if f.ID == "" || f.RunRules == nil || !oneOf(f.RunRules.Action, RunRulesHook, RunRulesHold, RunRulesLook, RunRulesRelease, RunRulesKeep, RunRulesForget, RunTokensHelper, RunTokensPut, RunTokensDrop) {
+	if f.ID == "" || f.RunRules == nil || !oneOf(f.RunRules.Action, RunRulesHook, RunRulesHold, RunRulesLook, RunRulesRelease, RunRulesKeep, RunRulesForget, RunTokensHelper, RunTokensPut, RunTokensKeep) {
 		return fmt.Errorf("%w: run_rules requires id and a known action", apperrs.ErrInvalid)
 	}
 	// Both name a file or a folder on the computer, and the session one in the shell line that looks for it.
@@ -120,7 +120,7 @@ func (h *Handler) RunRules(ctx context.Context, computerID string, ask RunRules)
 	if c.version == "" || !version.Newer(c.version, lastWithout0125) {
 		return RunRules{}, ErrCannotHoldRules
 	}
-	if oneOf(ask.Action, RunTokensHelper, RunTokensPut, RunTokensDrop) && !KeepsRunTokens(c.version) {
+	if oneOf(ask.Action, RunTokensHelper, RunTokensPut, RunTokensKeep) && !KeepsRunTokens(c.version) {
 		return RunRules{}, ErrCannotHoldRules
 	}
 	ask.Computer = computerID
@@ -178,9 +178,9 @@ func (c *Client) runRules(ask RunRules) (RunRules, error) {
 	case RunTokensHelper:
 		answer.Hook, err = tokens.helper()
 	case RunTokensPut:
-		err = tokens.put(ask.Session, *ask.Token)
-	case RunTokensDrop:
-		err = tokens.drop(ask.Tokens)
+		err = tokens.put(ask.Session, *ask.Token, ask.Tokens)
+	case RunTokensKeep:
+		err = tokens.keep(ask.Tokens)
 	}
 	return answer, err
 }
