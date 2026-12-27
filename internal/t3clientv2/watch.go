@@ -34,6 +34,8 @@ type projection struct {
 	Nodes            []node            `json:"nodes"`
 	Subagents        []subagent        `json:"subagents"`
 	Messages         []message         `json:"messages"`
+	Attempts         []attempt         `json:"attempts"`
+	ProviderTurns    []providerTurn    `json:"providerTurns"`
 }
 
 type appThread struct {
@@ -81,6 +83,7 @@ type subagent struct {
 	Prompt             string `json:"prompt"`
 	Result             string `json:"result"`
 	StartedAt          string `json:"startedAt"`
+	CompletedAt        string `json:"completedAt"`
 	CompletionDelivery *struct {
 		State string `json:"state"`
 	} `json:"completionDelivery"`
@@ -202,12 +205,14 @@ type watch struct {
 	adopted bool
 	// resumedIn are the runs T3 continued the turn in after a restart, each announced once.
 	resumedIn map[string]bool
+	usage     usageCount
 }
 
 func newWatch(messageID string) *watch {
 	return &watch{messageID: messageID, runs: map[string]run{}, followed: map[string]bool{}, deliveries: map[string]string{},
 		messages: map[string]message{}, typed: map[string]bool{}, typedRuns: map[string]bool{}, subagents: map[string]subagent{}, failures: map[string]failure{}, sent: map[string]harness.Snapshot{},
-		steps: map[string]harness.Activity{}, asked: map[string]bool{}, resolved: map[string]bool{}, resumedIn: map[string]bool{}}
+		steps: map[string]harness.Activity{}, asked: map[string]bool{}, resolved: map[string]bool{}, resumedIn: map[string]bool{},
+		usage: usageCount{attempts: map[string]attempt{}, turns: map[string]providerTurn{}}}
 }
 
 // apply folds one stream item into the watch and returns what the harness should emit for it.
@@ -239,6 +244,7 @@ func (w *watch) reset(p projection) ([]harness.Update, *harness.TurnResult) {
 	for _, m := range p.Messages {
 		w.message(m)
 	}
+	w.usage.reset(p)
 	w.link()
 	for _, s := range p.ProviderSessions {
 		w.sessionLastError(s)
@@ -254,6 +260,7 @@ func (w *watch) reset(p projection) ([]harness.Update, *harness.TurnResult) {
 }
 
 func (w *watch) event(e wireEvent) ([]harness.Update, *harness.TurnResult) {
+	w.usage.event(e)
 	switch {
 	case e.Type == "run.created" || e.Type == "run.updated":
 		var r run
@@ -474,6 +481,7 @@ func (w *watch) item(it turnItem) []harness.Update {
 	if it.Type == "user_message" {
 		return w.userMessage(it)
 	}
+	w.usage.compacted = w.usage.compacted || it.Type == "compaction"
 	if it.Type == "error" && it.Status == "failed" && it.Failure != nil {
 		w.failures[it.NodeID] = *it.Failure
 		return nil
@@ -571,6 +579,7 @@ func (w *watch) end() ([]harness.Update, *harness.TurnResult) {
 		result.State = harness.TurnInterrupted
 	}
 	w.ended = true
+	result.Usage = w.tokens()
 	return nil, result
 }
 

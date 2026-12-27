@@ -31,6 +31,8 @@ type trailSummary struct {
 	LastError      string     `json:"last_error,omitempty"`
 	FailureReason  string     `json:"failure_reason,omitempty"`
 	Notice         string     `json:"notice,omitempty"`
+	// Usage is absent unless every token was counted.
+	Usage *harness.TokenUsage `json:"usage,omitempty"`
 }
 
 // playRunSummary is a run on a play's list of runs, with the ticket's key and title or the doc's, stack's or
@@ -74,6 +76,7 @@ func toTrailSummary(t *Trail) trailSummary {
 		ID: t.ID, PlayID: t.PlayID, PlayLabel: t.PlayLabel, TargetType: t.TargetType, TargetID: t.TargetID,
 		ProjectID: t.ProjectID, ConversationID: t.ConversationID, State: t.State, StarterID: t.StarterID, Via: t.Via,
 		StartedAt: t.StartedAt, EndedAt: t.EndedAt, LastError: t.LastError, FailureReason: t.FailureReason, Notice: t.Notice,
+		Usage: t.Usage,
 	}
 }
 

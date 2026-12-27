@@ -72,13 +72,14 @@ A run's details say **Ran with version 7** and open the history on that version.
 
 ## See how its runs went
 
-Open a play's row on the **Agent** page. Its **Runs** section has one line for the last 7 days and one for the last 30: the runs, the share that succeeded, how many were redone, failed or stopped, and the median time from start to end, waits for an answer included.
+Open a play's row on the **Agent** page. Its **Runs** section has one line for the last 7 days and one for the last 30: the runs, the share that succeeded, how many were redone, failed or stopped, and the median time from start to end, waits for an answer included. Where agents counted their tokens, it adds the total, the number of runs it is of, and the median per run.
 
 - A run **succeeded** when it ended done and the play didn't run on the same target again within a day. One that did is **redone**. Runs an auto play started on a schedule or on a doc change don't count as doing it again.
 - A run that ended done in the last day is in neither yet.
 - Only runs you can open are counted, and a run that never reached a computer isn't. The number in the play's row, **Runs · 7d**, counts every run that started; when the two differ, a line under the figures says how many reached no computer.
+- Tokens are input and output together, cached input included. Only runs with a [complete count](/docs/guide/running-plays/#follow-a-run) are in them.
 
-These figures can't say whether the work was right; a ticket's **Evidence** says that. Nexul shows no tokens or cost: runs happen on your own computer under your own sign-in. Agents read the same figures as `run_stats` from `play_list` with a play's id.
+These figures can't say whether the work was right; a ticket's **Evidence** says that. Agents read the same figures as `run_stats` from `play_list` with a play's id.
 
 ## Evals
 

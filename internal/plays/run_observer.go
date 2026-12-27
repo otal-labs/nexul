@@ -288,6 +288,8 @@ func (o *trailObserver) OnFinished(result harness.TurnResult, replyMessageID str
 	defer o.signalOpen(false)
 	if o.trail.State == TrailWaiting && o.stopReason == "" && result.State != harness.TurnInterrupted {
 		// The harness closed the turn under an unanswered question; the trail keeps waiting and the answer resumes it.
+		o.trail.endTurn(o.r.now().UTC(), result.Usage)
+		o.r.save(o.ctx, o.trail)
 		return
 	}
 	if o.stopReason != "" {
@@ -310,6 +312,7 @@ const (
 // putBack returns a continued trail to how it had ended and tells Continue to run again, which notes how that went.
 func (o *trailObserver) putBack() {
 	o.trail.State, o.trail.EndedAt, o.trail.LastError = o.before.State, o.before.EndedAt, o.before.LastError
+	o.trail.Turns, o.trail.Usage = o.before.Turns, o.before.Usage
 	o.r.save(o.ctx, o.trail)
 	o.signalOpen(true)
 }

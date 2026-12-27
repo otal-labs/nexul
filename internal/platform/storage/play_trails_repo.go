@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
@@ -168,11 +169,15 @@ func (r *PlayTrailsRepo) UpdateTrail(ctx context.Context, t *plays.Trail, evts .
 	if err != nil {
 		return fmt.Errorf("encode question for trail %s: %w", t.ID, err)
 	}
+	usage, err := marshalUsage(t)
+	if err != nil {
+		return fmt.Errorf("encode usage for trail %s: %w", t.ID, err)
+	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).UpdatePlayTrail(ctx, sqlcgen.UpdatePlayTrailParams{
 			ConversationID: t.ConversationID, HarnessSessionID: t.HarnessSessionID, State: string(t.State),
 			EndedAt: trailEnd(t), LastError: t.LastError, ReplyMessageID: t.ReplyMessageID, Activity: activity,
-			Question: question, TeammatesSteer: boolToInt(t.TeammatesSteer), ID: t.ID,
+			Question: question, TeammatesSteer: boolToInt(t.TeammatesSteer), Usage: usage, ID: t.ID,
 		})
 		if err != nil {
 			return fmt.Errorf("update trail %s: %w", t.ID, classifyWriteErr(err))
@@ -466,6 +471,12 @@ func toTrail(row sqlcgen.PlayTrail) (*plays.Trail, error) {
 			return nil, fmt.Errorf("decode question for trail %s: %w", row.ID, err)
 		}
 	}
+	var usage trailUsage
+	if row.Usage.Valid {
+		if err := json.Unmarshal([]byte(row.Usage.String), &usage); err != nil {
+			return nil, fmt.Errorf("decode usage for trail %s: %w", row.ID, err)
+		}
+	}
 	return &plays.Trail{
 		ID: row.ID, WorkspaceID: row.WorkspaceID, PlayID: row.PlayID, PlayLabel: row.PlayLabel,
 		TargetType: plays.TargetType(row.TargetType), TargetID: row.TargetID, ProjectID: row.ProjectID,
@@ -479,7 +490,22 @@ func toTrail(row sqlcgen.PlayTrail) (*plays.Trail, error) {
 		ReplyMessageID: row.ReplyMessageID, Activity: activity, Question: question,
 		InstructionsVersion: optionalIntPtr(row.InstructionsVersion), Masked: redact.Count(row.Activity), TeammatesSteer: row.TeammatesSteer != 0,
 		AttemptsID: row.AttemptsID, Attempt: int(row.Attempt), Archived: row.Archived != 0, MCPServerIDs: decodeJSON(row.McpServerIds, []string{}),
+		Usage: usage.Total, Turns: usage.Turns,
 	}, nil
+}
+
+// trailUsage is the usage column: the run's turns, and their total once it ended with every one counted.
+type trailUsage struct {
+	Total *harness.TokenUsage `json:"total,omitempty"`
+	Turns []plays.TurnUsage   `json:"turns"`
+}
+
+func marshalUsage(t *plays.Trail) (sql.NullString, error) {
+	if len(t.Turns) == 0 {
+		return sql.NullString{}, nil
+	}
+	b, err := json.Marshal(trailUsage{Total: t.Usage, Turns: t.Turns})
+	return sql.NullString{String: string(b), Valid: true}, err
 }
 
 func optionalIntPtr(n sql.NullInt64) *int {

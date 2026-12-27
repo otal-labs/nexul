@@ -1,4 +1,5 @@
 import { formatElapsed } from "@nexul/client-core/agentSteps";
+import { cappedCount } from "@nexul/client-core/tokenUsage";
 
 // Mirrors internal/plays.RunWindow: the runs that reached a computer in the last `days`, the caller's to open. Succeeded
 // ended done over a day ago with no run of the play on the same target within a day of its end, a scheduled or
@@ -11,6 +12,10 @@ export interface PlayRunWindow {
   failed: number;
   stopped: number;
   median_seconds: number | null;
+  // The runs with a complete token count, which the total and the median are of; absent from an older server.
+  counted_runs?: number;
+  total_tokens?: number | null;
+  median_tokens?: number | null;
 }
 
 export interface PlayRunStats {
@@ -20,7 +25,7 @@ export interface PlayRunStats {
 
 // What the figures count, under them on the web and on the phone.
 export const RUN_STATS_RULE =
-  "Counts the runs that reached a computer. Succeeded means one ended done and the play didn't run on the same target again within a day, scheduled and doc-change runs aside, so a run that ended done today is in neither yet.";
+  "Counts the runs that reached a computer. Succeeded means one ended done and the play didn't run on the same target again within a day, scheduled and doc-change runs aside, so a run that ended done today is in neither yet. Tokens are input and output together, of the runs whose agent counted every one.";
 
 export interface RunFigure {
   value: string;
@@ -38,5 +43,7 @@ export const runWindowFigures = (w: PlayRunWindow): RunFigure[] => {
   if (w.failed > 0) figures.push({ value: String(w.failed), label: "failed" });
   if (w.stopped > 0) figures.push({ value: String(w.stopped), label: "stopped" });
   if (w.median_seconds !== null) figures.push({ value: formatElapsed(w.median_seconds), label: "median", leads: true });
+  if (w.counted_runs && w.total_tokens != null) figures.push({ value: cappedCount(w.total_tokens), label: `tokens in ${w.counted_runs === 1 ? "1 run" : `${w.counted_runs} runs`}` });
+  if (w.counted_runs && w.median_tokens != null) figures.push({ value: cappedCount(w.median_tokens), label: "median tokens", leads: true });
   return figures;
 };

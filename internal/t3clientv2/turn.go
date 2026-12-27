@@ -690,6 +690,7 @@ func (t *turn) next(ctx context.Context, src source, w *watch) error {
 		if item.Kind == "snapshot" && t.adopt && !w.synced {
 			t.messageID = t.adoptedSince(item.Projection)
 			w.messageID = t.messageID
+			w.usage.joined = t.messageID != nexulMessagePrefix+t.target.TurnID
 		}
 		updates, end := w.apply(item)
 		t.caught = append(t.caught, updates...)

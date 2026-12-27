@@ -508,6 +508,8 @@ func (r *Runner) finish(ctx context.Context, trail *Trail, targetTitle string, r
 	now := r.now().UTC()
 	trail.State = trailStateOf(result.State)
 	trail.EndedAt = &now
+	trail.endTurn(now, result.Usage)
+	trail.Usage = trail.totalUsage()
 	// A continued run starts with only its starter steering it, as every run does.
 	trail.TeammatesSteer = false
 	trail.LastError = result.LastError
@@ -577,7 +579,7 @@ func (r *Runner) waitingEvent(trail *Trail, targetTitle string) eventbus.OutboxE
 func (r *Runner) finishedEvent(trail *Trail, targetTitle string) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicRunFinished, Payload: RunFinishedEvent{
 		RunRef: runRef(trail, targetTitle), Outcome: trail.State, LastError: trail.LastError, ReplyMessageID: trail.ReplyMessageID,
-		Stalled: trail.Stalled(),
+		Stalled: trail.Stalled(), Usage: trail.Usage,
 	}}
 }
 

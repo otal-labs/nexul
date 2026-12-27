@@ -2087,6 +2087,7 @@ type PlayTrail struct {
 	Attempt             int64
 	Archived            int64
 	McpServerIds        string
+	Usage               sql.NullString
 }
 
 type PlayTrailMcpCall struct {

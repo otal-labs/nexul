@@ -1,6 +1,7 @@
 import type { AgentStep } from "@nexul/client-core/agentSteps";
 import type { PlayToolset } from "@nexul/client-core/plays";
 import type { AnswerValue, QuestionItem } from "@nexul/client-core/question";
+import type { TokenUsage } from "@nexul/client-core/tokenUsage";
 import type { TrailState } from "@nexul/client-core/trail";
 
 import type { PlayType } from "@/models/Play";
@@ -42,6 +43,8 @@ export interface Trail {
   toolset?: PlayToolset;
   // How many secrets its saved steps had hidden; absent from an older server, or when none were.
   masked?: number;
+  // Every token the ended run used; absent when its agent didn't count all of them.
+  usage?: TokenUsage;
 }
 
 // Mirrors internal/plays.PlayRun: a run on a play's runs list with what it ran on, and the auto play that started it.
@@ -70,6 +73,7 @@ export interface RunFrame {
   starter_id: string;
   // Absent from an older server.
   teammates_steer?: boolean;
+  usage?: TokenUsage;
   project_id: string;
   workspace_id: string;
 }
@@ -94,5 +98,6 @@ export const applyRunFrame = <T extends Trail>(trail: T, frame: RunFrame, steps:
   ended_at: frame.ended_at,
   last_error: frame.last_error,
   teammates_steer: frame.teammates_steer ?? trail.teammates_steer,
+  usage: frame.usage,
   activity: steps,
 });
