@@ -36,9 +36,9 @@ memory_update: add_sources always_included answers body dismiss_drafts drafts ed
 message_post: queue reaction.remove resolve.reopen schedule.cancel schedule.send_now
 notification_update: all email.level id shipped_digest unread workspace_id
 pipeline_delete: id
-play_create: description enabled excluded_project_ids inputs instructions label needs repository show_when_stage toolset type workspace_id writes_memories
+play_create: description enabled excluded_project_ids inputs instructions label model.model model.options model.provider needs repository show_when_stage toolset type workspace_id writes_memories
 play_delete: id workspace_id
-play_update: description dry_run id inputs label needs remove_auto_plays repository show_when_stage workspace_id
+play_update: description dry_run id inputs label model.model model.options model.provider needs remove_auto_plays repository show_when_stage workspace_id
 project_create: icon name prefix setup_finished workspace_id
 project_delete: id
 project_update: categories.create categories.delete categories.update doc_folders.create doc_folders.delete icon id label_colors mail_address name position prefix remove_labels remove_repos secret_scan.reason secret_scan.repository secret_scan.restore setup.env_keys setup.finished setup.stack_id setup.steps statuses.create statuses.delete statuses.update tests_location ticket_fields.create ticket_fields.update ticket_types.create ticket_types.delete ticket_types.update visual_pages

@@ -142,9 +142,8 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 		return nil, err
 	}
 	defer release()
-	pick.Tests = play.Repository == RepositoryTests
-	pick.Needs = play.Needs
-	pick.ComputerRule = tgt.computerRule
+	pick = pick.asPlay(play, mode)
+	pick.EveryTool, pick.ComputerRule = mayDoAll(play.Toolset, eventbus.HeldTo(ctx), trail.MCPServerIDs), tgt.computerRule
 	choice, err := r.resolveHarness(ctx, trail, targetTitle, pick, mode)
 	if err != nil {
 		return nil, err
@@ -1167,6 +1166,7 @@ func (r *Runner) start(ctx context.Context, o *trailObserver, req agent.TurnRequ
 		defer logging.Recover(r.log, "play run silence timer")
 		o.onSilence()
 	})
+	trail.openTurn(r.now().UTC(), !o.resumed, o.again)
 	r.setRun(trail.ID, o)
 	req.Observer = o
 	// Every turn of a run, its first and each answer or follow, is held to the toolset it started with.

@@ -23,11 +23,11 @@ type FeedbackBoardsRepo struct {
 const boardDay = int64(24 * time.Hour / time.Second)
 
 func (r *FeedbackBoardsRepo) Board(ctx context.Context, projectID string) (*tickets.Board, error) {
-	return r.board(ctx, `SELECT project_id, site, title, sign_in, ship_mail, updated_by, updated_at FROM feedback_boards WHERE project_id = ?`, projectID)
+	return r.board(ctx, `SELECT project_id, site, title, sign_in, ship_mail, keep_days, updated_by, updated_at FROM feedback_boards WHERE project_id = ?`, projectID)
 }
 
 func (r *FeedbackBoardsRepo) BoardBySite(ctx context.Context, site string) (*tickets.Board, error) {
-	return r.board(ctx, `SELECT b.project_id, b.site, b.title, b.sign_in, b.ship_mail, b.updated_by, b.updated_at FROM feedback_boards b
+	return r.board(ctx, `SELECT b.project_id, b.site, b.title, b.sign_in, b.ship_mail, b.keep_days, b.updated_by, b.updated_at FROM feedback_boards b
 JOIN projects p ON p.id = b.project_id JOIN workspaces w ON w.id = p.workspace_id
 WHERE b.site = ? AND b.site <> '' AND w.archived_at IS NULL`, site)
 }
@@ -35,7 +35,7 @@ WHERE b.site = ? AND b.site <> '' AND w.archived_at IS NULL`, site)
 func (r *FeedbackBoardsRepo) board(ctx context.Context, query, arg string) (*tickets.Board, error) {
 	var b tickets.Board
 	var at int64
-	if err := r.db.QueryRowContext(ctx, query, arg).Scan(&b.ProjectID, &b.Site, &b.Title, &b.SignIn, &b.ShipMail, &b.UpdatedBy, &at); err != nil {
+	if err := r.db.QueryRowContext(ctx, query, arg).Scan(&b.ProjectID, &b.Site, &b.Title, &b.SignIn, &b.ShipMail, &b.KeepDays, &b.UpdatedBy, &at); err != nil {
 		return nil, notFoundIfNoRows(err)
 	}
 	b.UpdatedAt = time.Unix(at, 0).UTC()
@@ -44,9 +44,9 @@ func (r *FeedbackBoardsRepo) board(ctx context.Context, query, arg string) (*tic
 
 func (r *FeedbackBoardsRepo) SaveBoard(ctx context.Context, b *tickets.Board, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO feedback_boards (project_id, site, title, sign_in, ship_mail, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (project_id) DO UPDATE SET site = excluded.site, title = excluded.title, sign_in = excluded.sign_in, ship_mail = excluded.ship_mail, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
-			b.ProjectID, b.Site, b.Title, b.SignIn, b.ShipMail, b.UpdatedBy, b.UpdatedAt.Unix())
+		_, err := tx.ExecContext(ctx, `INSERT INTO feedback_boards (project_id, site, title, sign_in, ship_mail, keep_days, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (project_id) DO UPDATE SET site = excluded.site, title = excluded.title, sign_in = excluded.sign_in, ship_mail = excluded.ship_mail, keep_days = excluded.keep_days, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+			b.ProjectID, b.Site, b.Title, b.SignIn, b.ShipMail, b.KeepDays, b.UpdatedBy, b.UpdatedAt.Unix())
 		if err != nil {
 			return fmt.Errorf("save feedback board of project %s: %w", b.ProjectID, classifyWriteErr(err))
 		}
@@ -229,5 +229,65 @@ func (r *FeedbackBoardsRepo) updateRequest(ctx context.Context, stmt string, arg
 			return fmt.Errorf("feedback request %v: %w", args[1], apperrs.ErrNotFound)
 		}
 		return insertOutboxRows(ctx, tx, evts)
+	})
+}
+
+// boardPrunes are what a board's keep_days lets go of, oldest first; ?1 is the board's project and ?2 the time before which. A
+// visitor signed in keeps their votes' id until their address goes, since the mail on ship is sent by it.
+var boardPrunes = []string{
+	`DELETE FROM feedback_requests WHERE project_id = ?1 AND archived_at < ?2`,
+	`DELETE FROM feedback_votes WHERE project_id = ?1 AND created_at < ?2 AND ` + noVisitor("feedback_votes"),
+	`UPDATE feedback_comments SET client = '' WHERE project_id = ?1 AND created_at < ?2 AND client <> '' AND ` + noVisitor("feedback_comments"),
+	`UPDATE feedback_requests SET client = '' WHERE project_id = ?1 AND created_at < ?2 AND client <> '' AND ` + noVisitor("feedback_requests"),
+}
+
+func noVisitor(table string) string {
+	return `NOT EXISTS (SELECT 1 FROM feedback_visitors v WHERE v.project_id = ` + table + `.project_id AND v.client = ` + table + `.client)`
+}
+
+// PruneRequests writes only for a board with something past its time, so a pass over quiet boards takes no write.
+func (r *FeedbackBoardsRepo) PruneRequests(ctx context.Context, now time.Time, evt func(projectID string) eventbus.OutboxEvent) error {
+	rows, err := r.db.QueryContext(ctx, `SELECT project_id FROM feedback_boards b WHERE keep_days > 0 AND (
+  EXISTS (SELECT 1 FROM feedback_requests x WHERE x.project_id = b.project_id AND (x.archived_at < ?1 - b.keep_days * ?2 OR x.client <> '' AND x.created_at < ?1 - b.keep_days * ?2 AND `+noVisitor("x")+`))
+  OR EXISTS (SELECT 1 FROM feedback_votes x WHERE x.project_id = b.project_id AND x.created_at < ?1 - b.keep_days * ?2 AND `+noVisitor("x")+`)
+  OR EXISTS (SELECT 1 FROM feedback_comments x WHERE x.project_id = b.project_id AND x.client <> '' AND x.created_at < ?1 - b.keep_days * ?2 AND `+noVisitor("x")+`))`, now.Unix(), boardDay)
+	if err != nil {
+		return fmt.Errorf("list feedback boards to prune: %w", err)
+	}
+	var projects []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return errors.Join(err, rows.Close())
+		}
+		projects = append(projects, id)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return fmt.Errorf("list feedback boards to prune: %w", err)
+	}
+	for _, id := range projects {
+		if err := r.pruneBoard(ctx, id, now, evt(id)); err != nil {
+			return fmt.Errorf("prune the feedback board of project %s: %w", id, err)
+		}
+	}
+	return nil
+}
+
+func (r *FeedbackBoardsRepo) pruneBoard(ctx context.Context, projectID string, now time.Time, evt eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		// Read where it is written: an Owner may have just chosen to keep everything.
+		var days int64
+		if err := tx.QueryRowContext(ctx, `SELECT keep_days FROM feedback_boards WHERE project_id = ?`, projectID).Scan(&days); err != nil || days == 0 {
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil
+			}
+			return err
+		}
+		for _, stmt := range boardPrunes {
+			if _, err := tx.ExecContext(ctx, stmt, projectID, now.Unix()-days*boardDay); err != nil {
+				return classifyWriteErr(err)
+			}
+		}
+		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{evt})
 	})
 }

@@ -38,8 +38,7 @@ them on from their own device, and only while the instance's mail is on and its 
 Neither the ticket nor its doc says the team may read visitors' addresses, so nobody may. Showing them would be a choice
 for the instance Owner, made on purpose, and the page visitors sign in on promises otherwise.
 
-The board's own retention, for requests, votes and comments, is still NEXUL-408: it deletes rows that exist today. These
-addresses don't wait for it.
+The board's own retention, for requests, votes and comments, is its `keep_days` (ADR 0287). These addresses don't follow it.
 
 ## Mail on ship
 

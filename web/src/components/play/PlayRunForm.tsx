@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { microheaderClass } from "@/components/Microheader";
-import { HarnessPickerPill, type HarnessPick } from "@/components/play/HarnessPickerPill";
+import { HarnessPickerPill, type HarnessPick, type OwnModel } from "@/components/play/HarnessPickerPill";
 import { AttemptsPickSection } from "@/components/play/AttemptsPickSection";
 import { MemoryPickSection } from "@/components/play/MemoryPickSection";
 import { PlayRunInputsSection } from "@/components/play/PlayRunInputsSection";
@@ -36,6 +36,9 @@ const PlayRunError = ({ error }: PlayRunErrorProps) => {
   );
 };
 
+const ownModel = ({ model }: Play): OwnModel | undefined =>
+  model && { provider: model.provider, model: model.model, model_options: model.options ?? [] };
+
 interface PlayRunFormProps {
   play: Play;
   projectId: string;
@@ -49,6 +52,8 @@ interface PlayRunFormProps {
   // Where the run would land now and the computers it would pass over; mustPick when none of them has the project.
   where: RunWhere;
   passedOver: PassOver[];
+  // Why the play's own model can't run, while another could.
+  ownRefusal: string | undefined;
   mustPick: boolean;
   instructions: string;
   askWhere: boolean;
@@ -67,6 +72,7 @@ export const PlayRunForm = ({
   resolvedHarness,
   where: seedWhere,
   passedOver,
+  ownRefusal,
   mustPick,
   instructions: seedInstructions,
   askWhere,
@@ -86,24 +92,36 @@ export const PlayRunForm = ({
   const [inputValues, setInputValues] = useState(() => initialInputValues(inputs));
   const [where, setWhere] = useState<RunWhere>(seedWhere);
   const [changing, setChanging] = useState(askWhere);
-  // The model last picked on this computer for this play wins; else the resolved one.
-  const [harness, setHarness] = useState<HarnessPick>(() =>
-    choices.computer_id === seedWhere.computer_id && choices.computer_id !== ""
+  const own = ownModel(play);
+  // The play's own model comes first, then the one last picked on this computer for this play, else the resolved one.
+  const [harness, setHarness] = useState<HarnessPick>(() => {
+    if (own) return { computer_id: seedWhere.computer_id, ...own };
+    return choices.computer_id === seedWhere.computer_id && choices.computer_id !== ""
       ? { computer_id: choices.computer_id, provider: choices.provider, model: choices.model, model_options: choices.model_options ?? [] }
-      : { ...resolvedHarness, computer_id: seedWhere.computer_id },
-  );
+      : { ...resolvedHarness, computer_id: seedWhere.computer_id };
+  });
   const asking = mustPick || changing || isNeedsLocationRefusal(runPlay.error);
   // Shares RunWhereSection's cache, so this adds no request.
   const projectsLoading = useFetchHarnessProjects(where.computer_id).isPending && where.computer_id !== "";
   const whereUnready = projectsLoading || (asking && (where.computer_id === "" || where.harness_project_id === ""));
 
-  // Another computer has its own providers, so the model goes back to that computer's defaults.
-  const pickWhere = useCallback((next: RunWhere) => {
-    setWhere(next);
-    setHarness((current) =>
-      current.computer_id === next.computer_id ? current : { computer_id: next.computer_id, provider: "", model: "", model_options: [] },
-    );
-  }, []);
+  // Another computer has its own providers, so the model goes back to the play's, else that computer's defaults.
+  const pickWhere = useCallback(
+    (next: RunWhere) => {
+      setWhere(next);
+      setHarness((current) =>
+        current.computer_id === next.computer_id
+          ? current
+          : { computer_id: next.computer_id, ...(ownModel(play) ?? { provider: "", model: "", model_options: [] }) },
+      );
+    },
+    [play],
+  );
+  // Naming no model is asking for the play's, so the pill shows it.
+  const pickHarness = useCallback(
+    (next: HarnessPick) => setHarness(next.provider === "" && next.model === "" ? { ...next, ...ownModel(play) } : next),
+    [play],
+  );
   const error = attempts > 1 ? runAttempts.error : runPlay.error;
   const regular = memories?.filter((m) => !m.footer);
   const footers = memories?.filter((m) => m.footer);
@@ -188,7 +206,7 @@ export const PlayRunForm = ({
       {error && <PlayRunError error={error} />}
 
       <div className="flex justify-start">
-        <HarnessPickerPill value={harness} onChange={setHarness} />
+        <HarnessPickerPill value={harness} onChange={pickHarness} own={own} ownRefusal={ownRefusal} />
       </div>
 
       <DialogFooter className="gap-2 sm:gap-0">

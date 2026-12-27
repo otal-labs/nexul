@@ -2,6 +2,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { ScrollView, View } from "react-native";
 
 import { OWN_TOKEN_LINE, PLAY_TOOLSET_LABELS } from "@nexul/client-core/plays";
+import { tokenSplit, tokenTotal } from "@nexul/client-core/tokenUsage";
 import { isTrailActive, trailSummary } from "@nexul/client-core/trail";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -47,7 +48,7 @@ const RunInputs = ({ inputs }: { inputs: Record<string, string> }) => (
   </SettingsCard>
 );
 
-// The Nexul tools the run was given, with a narrowed run's own token, and how many secrets its saved steps hide.
+// The Nexul tools the run was given, with a narrowed run's own token, the tokens it used, and how many secrets its saved steps hide.
 const RunFacts = ({ trail }: { trail: Trail }) => {
   const toolset = trail.toolset ?? "full";
   const masked = trail.masked ?? 0;
@@ -57,6 +58,14 @@ const RunFacts = ({ trail }: { trail: Trail }) => {
         <FactRow label="Nexul tools" first>
           <Text className="text-row">{PLAY_TOOLSET_LABELS[toolset]}</Text>
         </FactRow>
+        {trail.usage && (
+          <FactRow label="Tokens">
+            <View className="min-w-0 flex-1 items-end">
+              <Text className="text-right text-row">{tokenTotal(trail.usage)}</Text>
+              <Text className="text-right text-micro text-muted-foreground">{tokenSplit(trail.usage)}</Text>
+            </View>
+          </FactRow>
+        )}
         {masked > 0 && (
           <FactRow label="Masked">
             <View className="min-w-0 flex-1 items-end">

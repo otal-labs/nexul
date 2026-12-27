@@ -14,7 +14,7 @@ A [play](/docs/guide/plays/) runs as you, on your computer. This page is about o
 3. If the play asks for [values](/docs/guide/writing-plays/#inputs), such as a branch, fill them in. **Run** stays off until every required one has a value.
 4. Add **Instructions for this run** if you want to steer it. They win over the play's own instructions.
 5. Check **Where to run**. It names the first of [your computers](/docs/guide/paired-computers/#your-computers-in-order) that can take the run, and any it skips with why, such as "Skipping: laptop is offline". **Change** picks another of your computers and its T3 project for this one run.
-6. Check the provider and model on the pill under it. They come from the project's settings or your defaults; change them here for this run only.
+6. Check the provider and model on the pill under it. **From the play** beside it means the play [has its own model](/docs/guide/writing-plays/#model). Change it here for this run only.
 7. Press **Run**.
 
 If the play can't run, the dialog says why instead: no computer paired, a pairing that expired, or none of your computers able to take it, with the reason for each. A pressed run never waits for a computer. A play on a blocked ticket asks you to confirm first.
@@ -23,10 +23,23 @@ The agent decides where the ticket goes when it finishes. It reads your **Footer
 
 A doc play locks its doc when it starts, so nobody edits the doc under the agent, and the doc stays locked afterwards. Someone with the lock permission unlocks it. **Clarify via AI** and **Update doc via AI** are the exceptions: they unlock the doc when their run ends.
 
+### Which model it uses
+
+The first of these that names a model decides, whether you press the play or an auto play, an assignment, a pipeline or an automation starts it:
+
+1. what you pick in the run dialog, or an agent names in `play_run`;
+2. the [play's own model](/docs/guide/writing-plays/#model);
+3. your model for the project, under [**Where runs go**](/docs/guide/paired-computers/#defaults-and-each-project);
+4. your defaults there;
+5. the computer's default.
+
+A computer that doesn't offer that model is passed over. When none of yours offers it, the run doesn't start and says so, as in "laptop doesn't offer claude-opus-5-6".
+
 ### Which computer and thread it uses
 
 - When none of your computers has the project yet, the dialog asks for a computer and a T3 project, and remembers the pick. A checkout you pick with **Change** is remembered for the project too; your computers' order stays as it is.
 - A run continues the ticket's or doc's own agent thread. It starts a fresh one when you pick another T3 project, or when the last run there used the computer's own token and this one has a token of its own (a play with narrowed [Nexul tools](/docs/guide/writing-plays/#nexul-tools), or a computer shared with you). A fresh thread reads the ticket again.
+- A run gets a Nexul token of its own, so the [audit log](/docs/guide/audit-log/) can name it. A computer whose T3 Code or Nexul app is too old to take one is passed over, and the run says which to update. The Nexul app updates itself.
 - Once a run has started it stays where it started, through its answers, **Continue this run** and a Nexul restart, even if you change your order meanwhile.
 
 ## Assign a ticket to an agent
@@ -68,6 +81,7 @@ Open one to see:
 
 - how it stands and for how long, who started it and from where, and the computer it runs on. On your own runs you also see the computers it passed over, and why;
 - the model, the version of the play's instructions, its **Nexul tools**, the memories it was told to read, and the ones it found itself under **Read by itself**;
+- **Tokens**, once the run has ended: the total, and how it splits into input, cached input and output. It is every token up to the run's last reply, subagents included, and shows only when all of them were counted. What the agent spends after that reply, such as on suggesting your next message, isn't in it. A run has none when T3 Code is older than 0.1.17, reported a partial count (as it does for most stopped or failed runs), or handed work to another thread. A Claude run on a T3 thread that was used before, such as a second run on the same ticket, has none either, because Claude counts what the earlier work left over with it. Neither has one you continued after it left a background task going, or one that went on by itself when such a task ended;
 - what the agent said and did. While it works, its turn reads like a conversation, with a last line naming the step it is on, such as "Running bun run test". Each stretch then folds to a line such as "Worked for 14s · explored 2 files, ran 1 command". Click a tool, a file name or a command to see its arguments and result;
 - the agents it handed work to, as one "3 sub-agents" row under its reply. Open it for a line per agent, and click one to read its conversation.
 
@@ -103,7 +117,7 @@ If the thread is gone from T3 Code, the play starts again as a new run in the sa
 
 ## Ask before a risky call
 
-A run reaches Nexul with its computer's token. Mark tools on that token **Ask first** and every run on that computer stops before calling them until you approve the exact call in your Inbox, on the web or the phone; a denial tells the agent why. While a call waits on you, the run is not failed for going quiet: it gets the 30 minutes an approval stays open, then the usual 15 minutes to carry on. An auto play the run sets off, by moving a ticket for example, is held to the same tools. See [Ask before a risky call](/docs/guide/mcp-server/#ask-before-a-risky-call) for what else such a token asks about.
+A run on your computer may do what that computer's token may. Mark tools on the token **Ask first** and every run on that computer stops before calling them until you approve the exact call in your Inbox, on the web or the phone; a denial tells the agent why. While a call waits on you, the run is not failed for going quiet: it gets the 30 minutes an approval stays open, then the usual 15 minutes to carry on. An auto play the run sets off, by moving a ticket for example, is held to the same tools. See [Ask before a risky call](/docs/guide/mcp-server/#ask-before-a-risky-call) for what else such a token asks about.
 
 ## On the phone
 

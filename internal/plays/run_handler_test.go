@@ -43,7 +43,7 @@ func TestRunHandler_Run_HarnessChoicePassesThrough(t *testing.T) {
 	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 	<-f.turns.done
 
-	assert.Equal(t, HarnessChoice{ComputerID: "c-picked", Provider: "claude", Model: "sonnet-5"}, f.harness.lastChoice)
+	assert.Equal(t, HarnessChoice{ComputerID: "c-picked", Provider: "claude", Model: "sonnet-5", EveryTool: true}, f.harness.lastChoice)
 	var tr Trail
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &tr))
 	assert.Equal(t, "c-resolved", tr.ComputerID)

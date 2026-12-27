@@ -11,8 +11,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/harness"
+	"github.com/otal-labs/nexul/internal/pairing"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/plays"
 )
 
 // guestClient is a harness client whose computer gives each run an instance of its own, recording the token it got.
@@ -98,6 +103,94 @@ func TestRunAgents_AnOwnersOwnRunIsLeftAsItIs(t *testing.T) {
 	assert.Empty(t, client.token, "no token is minted for the owner")
 }
 
+// lastingClient is a harness client whose computer keeps one copy of a provider for runs on tokens of their own.
+type lastingClient struct{ harness.Client }
+
+func (lastingClient) ListProviders(context.Context, harness.Session) ([]harness.Provider, error) {
+	return []harness.Provider{{ID: "claudeAgent", Driver: harness.DriverClaude}}, nil
+}
+
+func (lastingClient) OpenRuled(_ context.Context, _ harness.Session, base string, _ harness.Hook, _ harness.RunMCP, _ bool) (string, error) {
+	return "nexul-rules-" + base, nil
+}
+
+func (lastingClient) RetireRuled(context.Context, harness.Session) error { return nil }
+
+// keptTokens is a computer's runner as pairing sees it, by session.
+type keptTokens map[string]string
+
+func (keptTokens) TokenHelper(context.Context, string) (string, error) { return "helper", nil }
+
+func (k keptTokens) PutRunToken(_ context.Context, _, session string, token pairing.RunToken, _ []string) error {
+	k[session] = token.Value
+	return nil
+}
+
+func (keptTokens) KeepRunTokens(context.Context, string, []string) error { return nil }
+
+func (keptTokens) KeepsRunTokens(string) bool { return true }
+
+// TestRunAgents_AFullPlayRunOnItsStartersComputerIsNamedInTheAuditLog: its rows say run, computer and trail, the person's own
+// agent there still says computer, and the token goes with the run, not with its turn or a restart (ADR 0606).
+func TestRunAgents_AFullPlayRunOnItsStartersComputerIsNamedInTheAuditLog(t *testing.T) {
+	t.Parallel()
+	c := newSharingCast(t)
+	kept := keptTokens{}
+	svc := pairing.NewService(pairing.Config{Repo: c.store.Pairing, Instance: dnsSettingsAdapter{c.store.Settings}, RunTokens: pairingMCPTokens{auth: c.svc.authSvc}, TokenKeeper: kept})
+	own, _, err := c.svc.authSvc.MintComputerPAT(t.Context(), "u-alice", c.laptop, "Laptop")
+	require.NoError(t, err)
+	require.NoError(t, c.store.Access.Set(t.Context(), "project", "project-general", "u-alice", grant("projects:open", "tickets:write"), nil))
+	_, err = c.db.Exec(`INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, harness_session_id, state, started_at, activity, computer_id)
+VALUES ('tr-1', 'workspace-default', 'p1', 'Implement with AI', 'ticket', 'tk1', '', 'conv-1', 'u-alice', 'button', 'th1', 'running', 1, '[]', ?)`, c.laptop)
+	require.NoError(t, err)
+	_, err = c.store.Settings.Set(t.Context(), "https://nexul.example.com")
+	require.NoError(t, err)
+	computer, err := c.store.Pairing.GetComputer(t.Context(), "u-alice", c.laptop)
+	require.NoError(t, err)
+	before := ids.New()
+	target := &harness.Target{Provider: "claudeAgent"}
+	closeRun, err := svc.OpenGuestRun(identity.WithTrail(as("u-alice"), "tr-1"), "u-alice", *computer, lastingClient{}, target, mcptool.ToolsetFull)
+	require.NoError(t, err)
+	require.NoError(t, target.Hold(t.Context(), "th1"))
+	closeRun(t.Context())
+	end := endRunTokens(svc, c.store.PlayTrails)
+	finished := func(id string) eventbus.Event {
+		return eventbus.Event{ID: id, Topic: plays.TopicRunFinished, Payload: []byte(`{"trail_id":"tr-1"}`)}
+	}
+	require.NoError(t, end(t.Context(), finished(before)), "an end heard late, of a run that goes again")
+
+	_, err = c.svc.authSvc.RevokeRunPATs(t.Context(), runGoesOn(c.store))
+	require.NoError(t, err)
+	for _, token := range []string{kept["th1"], own} {
+		callTool(t, c.h, token, "ticket_create", `{"project_id":"project-general","title":"Login times out"}`)
+	}
+	for thread, want := range map[string]bool{"th1": true, "th-other": false} {
+		on, err := c.store.PATs.RunOnThread(t.Context(), c.laptop, thread)
+		require.NoError(t, err)
+		assert.Equal(t, want, on, thread)
+	}
+	rows, err := c.db.Query(`SELECT via, via_computer_id, COALESCE(via_trail_id, '') FROM audit_log WHERE action = 'mcp ticket_create' ORDER BY rowid`)
+	require.NoError(t, err)
+	defer rows.Close() //nolint:errcheck // a close error says nothing about what the test checks
+	var got [][3]string
+	for rows.Next() {
+		var r [3]string
+		require.NoError(t, rows.Scan(&r[0], &r[1], &r[2]))
+		got = append(got, r)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, [][3]string{{"run", c.laptop, "tr-1"}, {"computer", c.laptop, ""}}, got)
+
+	require.NoError(t, end(t.Context(), finished(ids.New())), "even one reopened for a moment for news that was old")
+	assert.Equal(t, http.StatusUnauthorized, mcpStatus(t, c.h, kept["th1"]).Code, "the token ends with the run")
+	assert.Equal(t, http.StatusOK, mcpStatus(t, c.h, own).Code)
+	_, err = c.db.Exec(`UPDATE play_trails SET state = 'done', ended_at = 2 WHERE id = 'tr-1'`)
+	require.NoError(t, err)
+	on, err := c.store.PATs.RunOnThread(t.Context(), c.laptop, "th1")
+	require.NoError(t, err)
+	assert.False(t, on, "the thread is the person's again")
+}
+
 // A narrowed play run on its starter's own computer reaches Nexul on a token of its own, which lists and runs only its
 // toolset's tools, opens nothing outside MCP, and ends with the run (ADR 0228).
 func TestRunAgents_ANarrowedRunIsHeldToItsToolset(t *testing.T) {
@@ -144,7 +237,7 @@ func TestRunAgents_StartupRevokesTheRunTokensALostProcessLeft(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	personal := decodeBody[map[string]any](t, rec)["token"].(string)
 
-	revoked, err := c.svc.authSvc.RevokeRunPATs(t.Context())
+	revoked, err := c.svc.authSvc.RevokeRunPATs(t.Context(), runGoesOn(c.store))
 
 	require.NoError(t, err)
 	assert.Equal(t, 1, revoked)

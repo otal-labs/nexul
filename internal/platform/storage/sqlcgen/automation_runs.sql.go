@@ -43,8 +43,8 @@ func (q *Queries) CountOtherAutomationSteps(ctx context.Context, arg CountOtherA
 }
 
 const createAutomationRun = `-- name: CreateAutomationRun :exec
-INSERT INTO automation_runs (id, automation_id, event_topic, event_id, outcome, error, started_at, finished_at, duration_ms, logs, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO automation_runs (id, automation_id, event_topic, event_id, outcome, error, started_at, finished_at, duration_ms, logs, created_at, started_by, inputs)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateAutomationRunParams struct {
@@ -59,6 +59,8 @@ type CreateAutomationRunParams struct {
 	DurationMs   int64
 	Logs         string
 	CreatedAt    int64
+	StartedBy    string
+	Inputs       string
 }
 
 func (q *Queries) CreateAutomationRun(ctx context.Context, arg CreateAutomationRunParams) error {
@@ -74,6 +76,8 @@ func (q *Queries) CreateAutomationRun(ctx context.Context, arg CreateAutomationR
 		arg.DurationMs,
 		arg.Logs,
 		arg.CreatedAt,
+		arg.StartedBy,
+		arg.Inputs,
 	)
 	return err
 }
@@ -131,7 +135,7 @@ func (q *Queries) DeleteOldestAutomationStepsOfOtherEvents(ctx context.Context, 
 }
 
 const getAutomationRun = `-- name: GetAutomationRun :one
-SELECT id, automation_id, event_topic, event_id, outcome, error, started_at, finished_at, duration_ms, logs, created_at FROM automation_runs WHERE id = ?
+SELECT id, automation_id, event_topic, event_id, outcome, error, started_at, finished_at, duration_ms, logs, created_at, started_by, inputs FROM automation_runs WHERE id = ?
 `
 
 func (q *Queries) GetAutomationRun(ctx context.Context, id string) (AutomationRun, error) {
@@ -149,12 +153,14 @@ func (q *Queries) GetAutomationRun(ctx context.Context, id string) (AutomationRu
 		&i.DurationMs,
 		&i.Logs,
 		&i.CreatedAt,
+		&i.StartedBy,
+		&i.Inputs,
 	)
 	return i, err
 }
 
 const listAutomationRunsByAutomation = `-- name: ListAutomationRunsByAutomation :many
-SELECT id, automation_id, event_topic, event_id, outcome, error, started_at, finished_at, duration_ms, logs, created_at FROM automation_runs WHERE automation_id = ? ORDER BY started_at DESC, id DESC LIMIT ?
+SELECT id, automation_id, event_topic, event_id, outcome, error, started_at, finished_at, duration_ms, logs, created_at, started_by, inputs FROM automation_runs WHERE automation_id = ? ORDER BY started_at DESC, id DESC LIMIT ?
 `
 
 type ListAutomationRunsByAutomationParams struct {
@@ -183,6 +189,8 @@ func (q *Queries) ListAutomationRunsByAutomation(ctx context.Context, arg ListAu
 			&i.DurationMs,
 			&i.Logs,
 			&i.CreatedAt,
+			&i.StartedBy,
+			&i.Inputs,
 		); err != nil {
 			return nil, err
 		}
@@ -241,7 +249,7 @@ func (q *Queries) ListAutomationSteps(ctx context.Context, arg ListAutomationSte
 }
 
 const listFailedAutomationRunsByAutomation = `-- name: ListFailedAutomationRunsByAutomation :many
-SELECT id, automation_id, event_topic, event_id, outcome, error, started_at, finished_at, duration_ms, logs, created_at FROM automation_runs WHERE automation_id = ? AND outcome <> 'success' ORDER BY started_at DESC, id DESC LIMIT ?
+SELECT id, automation_id, event_topic, event_id, outcome, error, started_at, finished_at, duration_ms, logs, created_at, started_by, inputs FROM automation_runs WHERE automation_id = ? AND outcome <> 'success' ORDER BY started_at DESC, id DESC LIMIT ?
 `
 
 type ListFailedAutomationRunsByAutomationParams struct {
@@ -270,6 +278,8 @@ func (q *Queries) ListFailedAutomationRunsByAutomation(ctx context.Context, arg 
 			&i.DurationMs,
 			&i.Logs,
 			&i.CreatedAt,
+			&i.StartedBy,
+			&i.Inputs,
 		); err != nil {
 			return nil, err
 		}

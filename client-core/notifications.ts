@@ -62,6 +62,8 @@ export const NotificationKind = {
   // A project's docs mirror started failing to push; told to who set it up.
   DocsMirrorFailed: "doc.mirror.push_failed",
   RestoreChanged: "instance.restore_changed",
+  // An agent proposed a change to the backup settings, which a person approves on the web.
+  BackupProposed: "instance.backup_proposed",
   ApprovalRequested: "approval.requested",
   MemoryProposed: "memory.proposed",
   AutoRunCapCrossed: "auto_play.cap_crossed",
@@ -94,7 +96,7 @@ export const SubjectType = {
   SecretsManager: "secrets_manager",
   Machine: "machine",
   Destination: "destination",
-  // The backup's name.
+  // The backup's name, or "proposal".
   Backups: "backups",
   // What about the instance, such as "checks".
   Instance: "instance",

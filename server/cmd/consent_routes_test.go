@@ -230,6 +230,24 @@ func toolRefused(rec *httptest.ResponseRecorder) bool {
 		!out.Result.IsError && (strings.Contains(text, `"proposed":true`) || strings.Contains(text, `"merge":"proposed"`))
 }
 
+// onlyProposed is a backups patch answered with the proposal it left and the saved settings as they were (ADR 0607).
+func onlyProposed(rec *httptest.ResponseRecorder) bool {
+	var out struct {
+		Result struct {
+			Content []struct{ Text string } `json:"content"`
+		} `json:"result"`
+	}
+	var saved struct {
+		Backups struct {
+			Endpoint, Bucket string
+			Proposal         *struct{ Endpoint, Bucket string }
+		}
+	}
+	return json.Unmarshal(rec.Body.Bytes(), &out) == nil && len(out.Result.Content) == 1 &&
+		json.Unmarshal([]byte(out.Result.Content[0].Text), &saved) == nil && saved.Backups.Proposal != nil &&
+		saved.Backups.Proposal.Bucket == "elsewhere" && saved.Backups.Endpoint == "" && saved.Backups.Bucket == ""
+}
+
 // TestConsentTools_RefuseEveryCredentialOverMCP makes each MCP call that reaches an act of consent with every credential.
 func TestConsentTools_RefuseEveryCredentialOverMCP(t *testing.T) {
 	t.Parallel()
@@ -244,7 +262,8 @@ func TestConsentTools_RefuseEveryCredentialOverMCP(t *testing.T) {
 				continue
 			}
 			rec := sendToolCallPaced(c.h, cred.token, call[0], call[1])
-			assert.True(t, toolRefused(rec), "%s %s with a %s: %s", call[0], call[1], cred.name, rec.Body.String())
+			proposed := strings.HasPrefix(call[1], `{"backups":`) && onlyProposed(rec)
+			assert.True(t, toolRefused(rec) || proposed, "%s %s with a %s: %s", call[0], call[1], cred.name, rec.Body.String())
 		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -74,6 +75,9 @@ func New[In any](name, title, description string, hints Hints, h func(ctx contex
 // staleSchemaHint: a stateless server can't tell a client holding a pre-upgrade tool list that the tools changed.
 const staleSchemaHint = "If they match the schema you were given, your tool list is from an older Nexul: reconnect to its MCP server to load the current tools"
 
+// wrongType is the value a schema error quotes, which may be a key sent in the wrong shape.
+var wrongType = regexp.MustCompile(`(?s)\btype: .* has type`)
+
 func decode[In any](resolved *jsonschema.Resolved, args json.RawMessage) (In, error) {
 	var in In
 	args = bytes.TrimSpace(args)
@@ -85,7 +89,7 @@ func decode[In any](resolved *jsonschema.Resolved, args json.RawMessage) (In, er
 		return in, fmt.Errorf("%w: arguments are not valid JSON: %v", apperrs.ErrInvalid, err)
 	}
 	if err := resolved.Validate(instance); err != nil {
-		return in, fmt.Errorf("%w: the arguments do not match this tool's input schema: %v. %s", apperrs.ErrInvalid, err, staleSchemaHint)
+		return in, fmt.Errorf("%w: the arguments do not match this tool's input schema: %s. %s", apperrs.ErrInvalid, wrongType.ReplaceAllString(err.Error(), "type: this has type"), staleSchemaHint)
 	}
 	if err := json.Unmarshal(args, &in); err != nil {
 		return in, fmt.Errorf("%w: %v", apperrs.ErrInvalid, err)

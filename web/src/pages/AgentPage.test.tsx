@@ -223,6 +223,7 @@ describe("the tree", () => {
         toolset: "tickets_docs",
         writes_memories: false,
         inputs: [],
+        model: { provider: "", model: "", options: [] },
       }),
     );
   });

@@ -147,6 +147,7 @@ type Automation struct {
 	CreatedBy      string
 	HostID         sql.NullString
 	WorkspaceID    string
+	RunInputs      string
 }
 
 type AutomationCursor struct {
@@ -204,6 +205,8 @@ type AutomationRun struct {
 	DurationMs   int64
 	Logs         string
 	CreatedAt    int64
+	StartedBy    string
+	Inputs       string
 }
 
 type AutomationSecret struct {
@@ -253,6 +256,16 @@ type Backup struct {
 	StartedAt     int64
 	FinishedAt    int64
 	VerifiedAt    int64
+}
+
+type BackupProposal struct {
+	ID         int64
+	ProposalID string
+	Changes    string
+	ProposedBy string
+	TokenID    string
+	TokenName  string
+	ProposedAt int64
 }
 
 type BackupSetting struct {
@@ -935,6 +948,7 @@ type FeedbackBoard struct {
 	UpdatedAt int64
 	SignIn    int64
 	ShipMail  int64
+	KeepDays  int64
 }
 
 type FeedbackComment struct {
@@ -1538,6 +1552,7 @@ type MemoryVersion struct {
 	WordsAdded     sql.NullInt64
 	WordsRemoved   sql.NullInt64
 	RestoredFrom   sql.NullInt64
+	Draft          int64
 }
 
 type Message struct {
@@ -1883,6 +1898,7 @@ type Play struct {
 	Toolset            string
 	Inputs             string
 	WritesMemories     sql.NullInt64
+	Model              sql.NullString
 }
 
 type PlayAttempt struct {
@@ -2087,6 +2103,7 @@ type PlayTrail struct {
 	Attempt             int64
 	Archived            int64
 	McpServerIds        string
+	Usage               sql.NullString
 }
 
 type PlayTrailMcpCall struct {

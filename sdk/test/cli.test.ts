@@ -134,3 +134,35 @@ describe("push and pull", () => {
     });
   });
 });
+
+describe("dev and a run by hand", () => {
+  const entry = `import { defineAutomation } from "@otal-labs/nexul-sdk/automation";
+export default defineAutomation({ name: "x", description: "y", inputs: { pr: { type: "string", label: "Pull request link", required: true }, depth: { type: "number", default: 2 } } })
+  .onRun(async ({ pr, depth }, ctx) => { ctx.log("reviewing", { pr, depth }); return true; });
+`;
+  const dev = async (typed: string) => {
+    const dir = mkdtempSync(path.join(import.meta.dir, "nexul-dev-"));
+    try {
+      project(dir, "https://nexul.example.com", entry);
+      const proc = Bun.spawnSync(["bun", cli, "dev"], { cwd: dir, stdin: new TextEncoder().encode(typed) });
+      return proc.stdout.toString() + proc.stderr.toString();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it("prompts for each value and fires the handler with them typed", async () => {
+    const out = await dev("run by hand\nhttps://example.com/1\n\n");
+
+    expect(out).toContain("Pull request link (string, required):");
+    expect(out).toContain("Outcome: success");
+    expect(out).toContain('{"message":"reviewing","pr":"https://example.com/1","depth":2}');
+  });
+
+  it("fires nothing when a required value is missing, and names it", async () => {
+    const out = await dev("1\n\n\n");
+
+    expect(out).toContain("pr is required");
+    expect(out).not.toContain("Outcome");
+  });
+});

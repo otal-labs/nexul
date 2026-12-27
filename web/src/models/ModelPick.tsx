@@ -76,7 +76,8 @@ export interface PickerEntry {
 
 export const COMPUTER_DEFAULT = "Computer default";
 
-// The default row: the provider's own when one provider is in view, else the computer's.
+// The default row: the provider's own when one provider is in view, else the computer's. Under a named default, such as
+// "Same as defaults", it is always that one: a provider alone would run with the model of whatever it falls back to.
 const providerInView = (providers: HarnessProvider[], filter: RailFilter) => {
   if (filter.kind === "provider") return providers.find((p) => p.id === filter.id);
   if (providers.length === 1) return providers[0];
@@ -85,7 +86,7 @@ const providerInView = (providers: HarnessProvider[], filter: RailFilter) => {
 
 const defaultEntry = (providers: HarnessProvider[], filter: RailFilter, defaultLabel: string): PickerEntry => {
   const provider = providerInView(providers, filter);
-  if (!provider) return { key: "default", pick: { provider: "", model: "" }, name: defaultLabel, legacy: false };
+  if (!provider || defaultLabel !== COMPUTER_DEFAULT) return { key: "default", pick: { provider: "", model: "" }, name: defaultLabel, legacy: false };
   const fallback = provider.models.find((m) => m.is_default)?.name;
   return {
     key: `default::${provider.id}`,

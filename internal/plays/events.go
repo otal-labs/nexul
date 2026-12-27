@@ -3,6 +3,7 @@ package plays
 import (
 	"time"
 
+	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
@@ -162,6 +163,8 @@ type RunFinishedEvent struct {
 	LastError      string     `json:"last_error,omitempty"`
 	ReplyMessageID string     `json:"reply_message_id,omitempty"`
 	Stalled        bool       `json:"stalled,omitempty" jsonschema:"True when the run failed because its harness sent nothing for the whole silence window, rather than reporting an error."`
+	// Usage is absent unless the harness counted every token up to the run's last reply (ADR 0605).
+	Usage *harness.TokenUsage `json:"usage,omitempty" jsonschema:"Every token up to the run's last reply; absent when its harness did not count all of them. input_tokens includes cached ones."`
 }
 
 // RunFrame is TopicPlayRun's payload: the trail's current state plus its latest step.
@@ -179,6 +182,8 @@ type RunFrame struct {
 	StarterID string `json:"starter_id"`
 	// TeammatesSteer is whether the run's starter lets teammates steer it (ADR 0273).
 	TeammatesSteer bool `json:"teammates_steer"`
+	// Usage is Trail.Usage, so a page that follows the run by its frames shows the count as it ends.
+	Usage *harness.TokenUsage `json:"usage,omitempty"`
 	// ProjectID and WorkspaceID place the run, so a client refetches only that project's and workspace's views.
 	ProjectID   string `json:"project_id"`
 	WorkspaceID string `json:"workspace_id"`
@@ -200,6 +205,6 @@ func runFrame(t *Trail) RunFrame {
 	return RunFrame{
 		TrailID: t.ID, PlayID: t.PlayID, TargetType: t.TargetType, TargetID: t.TargetID,
 		State: t.State, Activity: activity, Question: t.Question, EndedAt: t.EndedAt, LastError: t.LastError,
-		StarterID: t.StarterID, ProjectID: t.ProjectID, WorkspaceID: t.WorkspaceID, TeammatesSteer: t.TeammatesSteer,
+		StarterID: t.StarterID, ProjectID: t.ProjectID, WorkspaceID: t.WorkspaceID, TeammatesSteer: t.TeammatesSteer, Usage: t.Usage,
 	}
 }

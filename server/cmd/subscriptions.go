@@ -350,6 +350,7 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "notifications", backups.TopicFailed, "", handledBy(svc.notifSvc, workspace.HandleBackupFailed))
 	mustSubscribe(ctx, bus, "notifications", auth.TopicAccessReviewDue, "", handledBy(svc.notifSvc, workspace.HandleAccessReviewDue))
 	mustSubscribe(ctx, bus, "notifications", backups.TopicRestoreChanged, "", handledBy(svc.notifSvc, workspace.HandleRestoreChanged))
+	mustSubscribe(ctx, bus, "notifications", backups.TopicProposalChanged, "", handledBy(svc.notifSvc, workspace.HandleBackupProposed))
 	mustSubscribe(ctx, bus, "notifications", secretref.TopicTokenRejected, "", handledBy(svc.notifSvc, workspace.HandleTokenRejected))
 
 	mustSubscribe(ctx, bus, "notifications", chat.TopicMessageCreated, "", handledBy(svc.notifSvc, workspace.HandleAgentAsked))
@@ -601,6 +602,7 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	for _, topic := range plays.GoalTopics {
 		mustSubscribe(ctx, bus, "plays.goals", topic, " for the run queue", svc.playsRunner.HandleSlotsFreed)
 	}
+	mustSubscribe(ctx, bus, "pairing.run_tokens", plays.TopicRunFinished, " for the run's own token", endRunTokens(svc.pairingSvc, store.PlayTrails))
 	mustSubscribe(ctx, bus, "plays.traces", plays.TopicRunFinished, " for play traces", svc.traceSvc.HandleRunFinished)
 	// A run stopping on a question lets go of its one-at-a-time lock and may close its sweep.
 	mustSubscribe(ctx, bus, "plays.queue_waiting", plays.TopicRunWaiting, " for the run queue", svc.playsRunner.HandleSlotsFreed)

@@ -307,7 +307,8 @@ func (r *Runner) reachable(ctx context.Context, trail *Trail) error {
 		return nil
 	}
 	_, err := r.harness.ResolveRecordedTarget(ctx, trail.StarterID, trail.ProjectID, HarnessChoice{ComputerID: to.ComputerID,
-		HarnessProjectID: to.HarnessProjectID, Worktree: to.Worktree, Provider: to.Provider, Model: to.Model, ModelOptions: to.ModelOptions})
+		HarnessProjectID: to.HarnessProjectID, Worktree: to.Worktree, Provider: to.Provider, Model: to.Model, ModelOptions: to.ModelOptions,
+		EveryTool: mayDoAll(trail.Toolset, trail.HeldTo, trail.MCPServerIDs)})
 	return err
 }
 
@@ -324,6 +325,8 @@ func (o *trailObserver) waitAgain(result harness.TurnResult) {
 		o.sent(false)
 	}
 	o.trail.State, o.trail.HarnessSessionID = TrailWaiting, o.priorThread
+	// The turn never reached the harness, so it used nothing.
+	o.trail.Turns = o.trail.Turns[:max(0, len(o.trail.Turns)-1)]
 	o.r.save(o.ctx, o.trail)
 	if result.SessionGone {
 		o.r.Kick()

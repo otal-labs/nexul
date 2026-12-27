@@ -73,6 +73,8 @@ type RunRequest struct {
 	Assigned bool
 	// OwnOnly passes over every computer someone else shared with the person: a run they agreed to pay for (ADR 0344).
 	OwnOnly bool
+	// OwnToken is a play's run with every tool, which on the person's own computer needs a token of its own (ADR 0606).
+	OwnToken bool
 	// Chat runs in the computer's chat folder when no computer has a checkout of the project.
 	Chat bool
 }
@@ -428,6 +430,9 @@ func (s *Service) check(ctx context.Context, p *plan, c Computer, running int) (
 	if m != nil || err != nil {
 		return nil, m, err
 	}
+	if text := s.noRunToken(p, c, provider); text != "" {
+		return nil, &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverNoRunToken, Text: c.Name + text}}, nil
+	}
 	if need := missingNeed(c, p.req.Needs); need != "" {
 		return nil, &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverMissingNeed, Text: c.Name + " doesn't have " + need}}, nil
 	}
@@ -442,6 +447,38 @@ func (s *Service) check(ctx context.Context, p *plan, c Computer, running int) (
 	o.full = true
 	text := fmt.Sprintf("%s is full (%d of %d running)", c.Name, running, runsAtOnce(c))
 	return o, &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverFull, Text: text}}, nil
+}
+
+// noRunToken is why c can't give a run the token of its own it needs there, as last heard, "" when it can or needs none.
+func (s *Service) noRunToken(p *plan, c Computer, provider ProviderFacts) string {
+	if !p.req.OwnToken || c.UserID != p.req.UserID || provider.Driver != harness.DriverClaude {
+		return ""
+	}
+	if c.Kind == harness.KindT3Code {
+		return " has a T3 Code too old to give a run a token of its own; update T3 Code there"
+	}
+	if s.tokenKeeper != nil && c.Facts != nil && c.Facts.RunnerVersion != "" && !s.tokenKeeper.KeepsRunTokens(c.Facts.RunnerVersion) {
+		return " has a Nexul app too old to give a run a token of its own; it updates itself"
+	}
+	return ""
+}
+
+// noTokenThere refuses a confirmed target whose run needs a token its computer can't give yet, as placing a new run does.
+func (s *Service) noTokenThere(userID string, t *ResolvedTarget) error {
+	if !t.OwnToken || t.Computer.Facts == nil {
+		return nil
+	}
+	i := slices.IndexFunc(t.Computer.Facts.Providers, func(f ProviderFacts) bool { return f.ID == t.Provider })
+	if i < 0 {
+		return nil
+	}
+	c := t.Computer
+	text := s.noRunToken(&plan{req: RunRequest{UserID: userID, OwnToken: true}}, c, t.Computer.Facts.Providers[i])
+	if text == "" {
+		return nil
+	}
+	return &NotConfiguredError{Reason: ReasonNoComputerReady, Computer: c.Name, ComputerID: c.ID,
+		PassedOver: []PassOver{{ComputerID: c.ID, Name: c.Name, Why: PassOverNoRunToken, Text: c.Name + text}}}
 }
 
 // reachable is whether c is paired, its session current, and its runner and T3 Code answering, as last heard.
@@ -493,6 +530,10 @@ func (s *Service) providerReady(ctx context.Context, p *plan, c Computer) (Provi
 	if i < 0 && setupConfirmed(c, setups, p.pick.provider) {
 		return ProviderFacts{}, nil, nil
 	}
+	noModel := &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverNoModel, Text: fmt.Sprintf("%s doesn't offer %s", c.Name, p.pick.model)}}
+	if i < 0 && p.pick.model != "" {
+		return ProviderFacts{}, noModel, nil
+	}
 	if i < 0 {
 		return ProviderFacts{}, setupMiss(p.pick.provider, p.pick.provider, ""), nil
 	}
@@ -507,8 +548,7 @@ func (s *Service) providerReady(ctx context.Context, p *plan, c Computer) (Provi
 	if p.pick.model == "" || len(f.Models) == 0 || slices.ContainsFunc(f.Models, func(m ModelFacts) bool { return m.Slug == p.pick.model }) {
 		return f, nil, nil
 	}
-	text := fmt.Sprintf("%s doesn't offer %s", c.Name, p.pick.model)
-	return f, &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverNoModel, Text: text}}, nil
+	return f, noModel, nil
 }
 
 // checkout is the T3 project the run uses on c: the one picked for the run, the chat folder outside a project, else

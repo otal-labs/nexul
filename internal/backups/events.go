@@ -13,6 +13,7 @@ const (
 	TopicFailed          = "instance.backup_failed"
 	TopicSettingsChanged = "instance.backup_settings_changed"
 	TopicRestoreChanged  = "instance.restore_changed"
+	TopicProposalChanged = "instance.backup_proposal_changed"
 )
 
 // Topics lists every topic this package publishes.
@@ -23,6 +24,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicFailed, Payload: BackupEvent{}},
 		{Name: TopicSettingsChanged, Payload: SettingsChangedEvent{}},
 		{Name: TopicRestoreChanged, Payload: RestoreChangedEvent{}, Description: "A restore of the instance database was asked for, refused, or applied at the restart that followed."},
+		{Name: TopicProposalChanged, Payload: ProposalChangedEvent{}, Description: "A change to the backup settings was proposed, or a person approved or dismissed it."},
 	}
 }
 
@@ -56,6 +58,18 @@ type RestoreChangedEvent struct {
 	KeptAs      string    `json:"kept_as" jsonschema:"The file in the backups directory holding the database from before an applied restore."`
 	RequestedBy string    `json:"requested_by" jsonschema:"The account that asked for it; empty when it was staged by the command."`
 	ChangedAt   time.Time `json:"changed_at"`
+}
+
+// ProposalChangedEvent is the instance.backup_proposal_changed payload; the values proposed stay out.
+type ProposalChangedEvent struct {
+	ProposalID string        `json:"proposal_id"`
+	State      ProposalState `json:"state" enum:"waiting,approved,dismissed"`
+	ProposedBy string        `json:"proposed_by" jsonschema:"The account whose credential proposed it."`
+	TokenID    string        `json:"token_id" jsonschema:"The token it was proposed with; empty for a session."`
+	TokenName  string        `json:"token_name" jsonschema:"That token's name."`
+	ProposedAt time.Time     `json:"proposed_at"`
+	ChangedBy  string        `json:"changed_by" jsonschema:"The account that proposed, approved or dismissed it."`
+	ChangedAt  time.Time     `json:"changed_at"`
 }
 
 func eventOf(b Backup) BackupEvent {

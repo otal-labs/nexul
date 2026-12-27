@@ -29,6 +29,7 @@ A play has:
 - **Nexul tools**, [what its runs may do in Nexul](#nexul-tools).
 - **MCP servers**, [the tools outside Nexul its runs may use](/docs/guide/outside-mcp-servers/).
 - **Projects**, the ones its button shows in.
+- **Model**, the [model its runs use](#model). **Same as the project** leaves it to each person's settings.
 - **Needs**, the [labels](/docs/guide/paired-computers/#your-computers-in-order) a computer must have to take its runs, such as `gpu` or `windows-vm`. A computer missing one is passed over with "laptop doesn't have gpu". With none, any computer can take it.
 
 A built-in play says whether its instructions match the instance's template, with **Reset to instance template** when they don't.
@@ -42,6 +43,12 @@ The run dialog shows a field per input, and the agent gets the values as a list 
 A run nobody presses, from an auto play, an assignment or an automation, takes each input's default. So while one of the play's auto plays is on, a required input needs a default: the play can't be saved without it, and an auto play can't be switched on until it has one. A run that still finds none fails with the reason on its trail.
 
 Agents see each play's `inputs` in `play_list` and pass values as `inputs` to `play_run`, such as `{"branch": "main", "dry": true}`; the same checks apply.
+
+## Model
+
+A play can have its own model and options such as effort, so a review runs on one model while building a ticket in the same project keeps another. Pick it under **Model**, from the models your own computers offer.
+
+It wins over the [project's model and your defaults](/docs/guide/running-plays/#which-model-it-uses), and holds for everyone who runs the play, on their own computers and their own usage. Someone who wants another picks it in the run dialog. A computer that doesn't offer the model is passed over, so pick one your team's computers have. **Same as the project** clears it.
 
 ## Nexul tools
 
@@ -72,13 +79,14 @@ A run's details say **Ran with version 7** and open the history on that version.
 
 ## See how its runs went
 
-Open a play's row on the **Agent** page. Its **Runs** section has one line for the last 7 days and one for the last 30: the runs, the share that succeeded, how many were redone, failed or stopped, and the median time from start to end, waits for an answer included.
+Open a play's row on the **Agent** page. Its **Runs** section has one line for the last 7 days and one for the last 30: the runs, the share that succeeded, how many were redone, failed or stopped, and the median time from start to end, waits for an answer included. Where agents counted their tokens, it adds the total, the number of runs it is of, and the median per run.
 
 - A run **succeeded** when it ended done and the play didn't run on the same target again within a day. One that did is **redone**. Runs an auto play started on a schedule or on a doc change don't count as doing it again.
 - A run that ended done in the last day is in neither yet.
 - Only runs you can open are counted, and a run that never reached a computer isn't. The number in the play's row, **Runs · 7d**, counts every run that started; when the two differ, a line under the figures says how many reached no computer.
+- Tokens are input and output together up to each run's last reply, cached input included. Only runs with a [complete count](/docs/guide/running-plays/#follow-a-run) are in them.
 
-These figures can't say whether the work was right; a ticket's **Evidence** says that. Nexul shows no tokens or cost: runs happen on your own computer under your own sign-in. Agents read the same figures as `run_stats` from `play_list` with a play's id.
+These figures can't say whether the work was right; a ticket's **Evidence** says that. Agents read the same figures as `run_stats` from `play_list` with a play's id.
 
 ## Evals
 

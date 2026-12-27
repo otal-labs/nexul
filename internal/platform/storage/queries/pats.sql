@@ -9,6 +9,11 @@ SELECT * FROM personal_access_tokens WHERE token_hash = ?;
 -- A run's own token is the only kind with an expiry and no sign-in client (ADR 0210, ADR 0228).
 SELECT * FROM personal_access_tokens WHERE revoked_at IS NULL AND expires_at IS NOT NULL AND oauth_client_id = '';
 
+-- name: RunTokenOnThread :one
+SELECT EXISTS (SELECT 1 FROM play_trails t JOIN personal_access_tokens p ON p.run_trail_id = t.id AND p.run_computer_id = t.computer_id
+    WHERE t.harness_session_id = sqlc.arg(thread) AND t.harness_session_id != '' AND t.computer_id = sqlc.arg(computer_id)
+      AND t.state IN ('starting', 'running', 'waiting') AND p.revoked_at IS NULL);
+
 -- name: ListPATsByUser :many
 SELECT * FROM personal_access_tokens WHERE user_id = ? ORDER BY created_at DESC, rowid DESC;
 

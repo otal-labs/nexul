@@ -90,6 +90,9 @@ func TestIntegration_PlayLocation_SettingsChangedBeforeRunTurn_UsesConfirmedTarg
 }
 
 func newPlayLocationFixture(t *testing.T, client *harnesstest.Client, session harness.Session, shells ...pairing.Shells) (permFixture, *pairing.Service, *plays.Runner, *pausedPlayTurn) {
+	if client.KindValue == "" {
+		client.KindValue = harness.KindT3CodeV2
+	}
 	t.Helper()
 	f := newPermFixture(t)
 	ctx := as(uOwner)
@@ -243,4 +246,38 @@ func TestIntegration_PlayLocation_ChangeBackToTheSameLocation_KeepsTheThread(t *
 	<-turn.done
 
 	assert.Equal(t, "thread-checkout-a", turns.last().SessionID, "picking the linked location again is no reason for a new thread")
+}
+
+// TestIntegration_PlayLocation_ThePlaysOwnModelReachesTheAgentAheadOfTheProjects walks the whole order's top: the
+// project's model without a play's, then the play's, then the press's (ADR 0609).
+func TestIntegration_PlayLocation_ThePlaysOwnModelReachesTheAgentAheadOfTheProjects(t *testing.T) {
+	t.Parallel()
+	ctx := as(uOwner)
+	medium := []harness.OptionSetting{{ID: "effort", Value: "medium"}}
+	turns := &recordingTurns{threadID: "thread-checkout-a"}
+	f, _, runner, turn := newPlayLocationFixture(t, turns.client(), harness.Session{ServerURL: "https://example.com", BearerToken: "test-token"})
+	close(turn.resume)
+	run := func(model string) (string, []harness.OptionSetting) {
+		t.Helper()
+		trail, err := runner.Run(ctx, plays.RunInput{PlayID: "play-location", TargetType: plays.TargetTicket, TargetID: f.ticket.ID, Via: plays.ViaWeb, Model: model})
+		require.NoError(t, err)
+		<-turn.ready
+		<-turn.done
+		assert.Equal(t, turns.last().Model, trail.Model, "the trail names what the agent ran on")
+		return trail.Model, turns.last().ModelOptions
+	}
+
+	model, options := run("")
+	assert.Equal(t, []any{"model-a", []harness.OptionSetting{{ID: "effort", Value: "high"}}}, []any{model, options}, "the project's")
+
+	play, err := f.store.Plays.Get(ctx, "play-location")
+	require.NoError(t, err)
+	play.Model = &plays.ModelPick{Provider: "provider", Model: "model-play", Options: medium}
+	require.NoError(t, f.store.Plays.Update(ctx, play, plays.Revision{}))
+	model, options = run("")
+	assert.Equal(t, []any{"model-play", medium}, []any{model, options}, "the play's")
+
+	model, options = run("model-press")
+	assert.Equal(t, "model-press", model)
+	assert.Empty(t, options, "neither the play's effort nor the project's goes to the press's model")
 }
