@@ -38,6 +38,7 @@ type projection struct {
 	Messages         []message         `json:"messages"`
 	Attempts         []attempt         `json:"attempts"`
 	ProviderTurns    []providerTurn    `json:"providerTurns"`
+	ProviderThreads  []providerThread  `json:"providerThreads"`
 }
 
 type appThread struct {
@@ -214,7 +215,7 @@ func newWatch(messageID string) *watch {
 	return &watch{messageID: messageID, runs: map[string]run{}, followed: map[string]bool{}, deliveries: map[string]string{},
 		messages: map[string]message{}, typed: map[string]bool{}, typedRuns: map[string]bool{}, subagents: map[string]subagent{}, failures: map[string]failure{}, sent: map[string]harness.Snapshot{},
 		steps: map[string]harness.Activity{}, asked: map[string]bool{}, resolved: map[string]bool{}, resumedIn: map[string]bool{},
-		usage: usageCount{attempts: map[string]attempt{}, turns: map[string]providerTurn{}}}
+		usage: usageCount{attempts: map[string]attempt{}, turns: map[string]providerTurn{}, idle: map[string]bool{}}}
 }
 
 // apply folds one stream item into the watch and returns what the harness should emit for it.

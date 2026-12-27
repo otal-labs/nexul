@@ -36,6 +36,8 @@ type Server struct {
 	TicketField string
 	// Version is the T3 Code version the descriptor and getConfig name, 0.0.34 when empty.
 	Version string
+	// ProviderVersion is every provider's CLI version, 2.1.288 when empty.
+	ProviderVersion string
 	// Protocol is the orchestration protocol the descriptor and getConfig name, 0 to leave it out as T3 before
 	// negotiation does. From 2 the /ws dial needs a matching orchestrationProtocol query, or it is refused with 426.
 	Protocol int
@@ -370,7 +372,7 @@ func (f *Server) providers() []map[string]any {
 	claude := func(id string) map[string]any {
 		return map[string]any{
 			"instanceId": id, "driver": "claudeAgent", "displayName": "Claude", "enabled": true, "installed": true,
-			"version": "2.1.288", "models": []map[string]any{{"slug": "claude-opus-5-5", "name": "Claude Opus 5.5", "isDefault": true}},
+			"version": cmp.Or(f.ProviderVersion, "2.1.288"), "models": []map[string]any{{"slug": "claude-opus-5-5", "name": "Claude Opus 5.5", "isDefault": true}},
 		}
 	}
 	out := []map[string]any{claude("claudeAgent")}

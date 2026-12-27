@@ -88,7 +88,7 @@ export interface Trail {
   toolset?: PlayToolset;
   // How many secrets its saved steps hide, counted from their placeholders; absent when none.
   masked?: number;
-  // Every token the ended run used; absent when its agent didn't count all of them.
+  // Every token up to the ended run's last reply; absent when its agent didn't count all of them.
   usage?: TokenUsage;
   // Whether its starter lets teammates steer it while it runs (ADR 0273); absent from an older server.
   teammates_steer?: boolean;

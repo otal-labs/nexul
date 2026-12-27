@@ -341,7 +341,7 @@ type Trail struct {
 	Attempt    int    `json:"attempt,omitempty"`
 	// Archived is a run put away when another attempt was kept.
 	Archived bool `json:"archived,omitempty"`
-	// Usage is every token the ended run used, nil when one of its turns has no complete count (ADR 0605).
+	// Usage is every token up to the ended run's last reply, nil when one of its turns has no complete count (ADR 0605).
 	Usage *harness.TokenUsage `json:"usage,omitempty"`
 	Turns []TurnUsage         `json:"-"`
 }

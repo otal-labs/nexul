@@ -2,6 +2,7 @@ package t3clientv2
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
@@ -14,12 +15,21 @@ const (
 	ledgerDriver = "claudeAgent"
 	// countsSince is the first T3 Code whose counts hold: older ones count a resumed session's or a late report's tokens twice.
 	countsSince = "v0.1.17"
+	// ledgerRestoredSince is the first Claude CLI that goes on with its ledger when a session is resumed.
+	ledgerRestoredSince = "v2.1.280"
 )
 
 // attempt is one try at a run, which names the run of each provider turn it made.
 type attempt struct {
 	ID    string `json:"id"`
 	RunID string `json:"runId"`
+}
+
+// providerThread is the provider's session, sent at each turn's end with that end as its updatedAt.
+type providerThread struct {
+	ID                     string            `json:"id"`
+	UpdatedAt              string            `json:"updatedAt"`
+	PendingBackgroundTasks []json.RawMessage `json:"pendingBackgroundTasks"`
 }
 
 type providerTurn struct {
@@ -54,6 +64,10 @@ type tokenUsage struct {
 type usageCount struct {
 	attempts map[string]attempt
 	turns    map[string]providerTurn
+	// idle are the provider threads, as id@updatedAt, that had no background task going at that moment.
+	idle map[string]bool
+	// restarts is a Claude that begins its ledger at zero when a session is resumed.
+	restarts bool
 	// compacted is whether a followed run compacted its context, which the main agent's count may leave out.
 	compacted bool
 	// windowed is whether the newest snapshot left older history out.
@@ -69,6 +83,21 @@ func (u *usageCount) reset(p projection) {
 	for _, t := range p.ProviderTurns {
 		u.turns[t.ID] = t
 	}
+	for _, t := range p.ProviderThreads {
+		u.thread(t)
+	}
+}
+
+func (u *usageCount) thread(t providerThread) {
+	if len(t.PendingBackgroundTasks) == 0 {
+		u.idle[t.ID+"@"+t.UpdatedAt] = true
+	}
+}
+
+// leftNothing is whether t ended with no background task going. T3 drops the empty result such a task brings later, and
+// what the ledger grew up to it, so no count carries on from a turn that left one.
+func (u *usageCount) leftNothing(t providerTurn) bool {
+	return u.idle[t.ProviderThreadID+"@"+t.CompletedAt]
 }
 
 func (u *usageCount) event(e wireEvent) {
@@ -83,6 +112,11 @@ func (u *usageCount) event(e wireEvent) {
 		if decode(e, &t) {
 			u.turns[t.ID] = t
 		}
+	case "provider-thread.updated":
+		var t providerThread
+		if decode(e, &t) {
+			u.thread(t)
+		}
 	}
 }
 
@@ -95,15 +129,15 @@ func (w *watch) cutShort(items []turnItem) {
 	}
 }
 
-// count sets on end every token the followed runs used, and nothing when T3 left any of them out: a guess is never
-// shown (ADR 0605).
+// count sets on end every token up to the followed runs' last reply, and nothing when T3 left any of them out: a guess is
+// never shown (ADR 0605).
 func (w *watch) count(end *harness.TurnResult) {
 	turns := w.providerTurns()
 	subagents, whole := w.ownSubagents(turns)
 	if w.usage.missed || w.run.UserMessageID != w.messageID || !whole {
 		return
 	}
-	after, through, ok := ledgerSpan(turns)
+	after, through, ok := w.usage.ledgerSpan(turns)
 	if !ok {
 		return
 	}
@@ -119,8 +153,9 @@ func (w *watch) count(end *harness.TurnResult) {
 
 // ledgerSpan is where on the provider's ledger the turns' counts start and end. A ledger's count holds what was spent since
 // the turn before it was counted: that one's late calls, its subagents, all of it when it was stopped. So the turns must
-// follow each other, and they stand alone only from the session's first. Empty for turns no ledger counted.
-func ledgerSpan(turns []providerTurn) (after, through string, ok bool) {
+// follow each other with no task left between them, and they stand alone only from the session's first. Empty for turns no
+// ledger counted, and through for a turn nothing can carry on from.
+func (u *usageCount) ledgerSpan(turns []providerTurn) (after, through string, ok bool) {
 	var on []providerTurn
 	for _, t := range turns {
 		if t.TurnTokenUsage != nil && (t.NativeTurnRef.Driver == ledgerDriver || t.TurnTokenUsage.OtherUsage != nil) {
@@ -132,7 +167,7 @@ func ledgerSpan(turns []providerTurn) (after, through string, ok bool) {
 	}
 	slices.SortFunc(on, func(a, b providerTurn) int { return cmp.Compare(a.Ordinal, b.Ordinal) })
 	for i, t := range on {
-		if t.Ordinal != on[0].Ordinal+i || t.ProviderThreadID != on[0].ProviderThreadID {
+		if t.Ordinal != on[0].Ordinal+i || t.ProviderThreadID != on[0].ProviderThreadID || i > 0 && !u.leftNothing(on[i-1]) {
 			return "", "", false
 		}
 	}
@@ -140,7 +175,10 @@ func ledgerSpan(turns []providerTurn) (after, through string, ok bool) {
 	if first := on[0].Ordinal; first != 1 {
 		after = place(first - 1)
 	}
-	return after, place(on[len(on)-1].Ordinal), true
+	if last := on[len(on)-1]; !u.restarts && u.leftNothing(last) {
+		through = place(last.Ordinal)
+	}
+	return after, through, true
 }
 
 // ownSubagents is whether the followed runs had a subagent; whole is false when one worked past the last of turns, or was

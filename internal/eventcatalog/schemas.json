@@ -11381,7 +11381,7 @@
             "type": "integer"
           }
         },
-        "description": "Every token the run used; absent when its harness did not count all of them. input_tokens includes cached ones.",
+        "description": "Every token up to the run's last reply; absent when its harness did not count all of them. input_tokens includes cached ones.",
         "required": [
           "input_tokens",
           "output_tokens"

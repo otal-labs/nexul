@@ -557,7 +557,7 @@ type TurnResult struct {
 	SessionGone bool
 	// Unreached is a turn whose computer was not connected, so the harness was asked nothing.
 	Unreached bool
-	// Usage is every token the turn used, nil unless the harness counted all of them (ADR 0605).
+	// Usage is every token up to the turn's last reply, nil unless the harness counted all of them (ADR 0605).
 	Usage *TokenUsage
 	// UsageAfter names the harness turn Usage carries on from, whose own count must stand beside it, "" when it stands
 	// alone; UsageThrough names the last one in it.

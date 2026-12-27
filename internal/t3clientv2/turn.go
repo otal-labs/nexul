@@ -660,6 +660,7 @@ func (t *turn) subscribe(ctx context.Context) (source, *watch, error) {
 	w := newWatch(t.messageID)
 	w.adopted = t.adopt
 	w.usage.missed = version.Newer(countsSince, "v"+t.conn.Version())
+	w.usage.restarts = t.restartsLedger()
 	for !w.synced {
 		if err := t.next(ctx, src, w); err != nil {
 			src.Close()
@@ -672,6 +673,13 @@ func (t *turn) subscribe(ctx context.Context) (source, *watch, error) {
 		return nil, nil, errThreadGone
 	}
 	return src, w, nil
+}
+
+// restartsLedger is whether the turn's provider is older than ledgerRestoredSince, or of a version T3 does not say.
+func (t *turn) restartsLedger() bool {
+	providers, err := t.conn.Providers()
+	i := slices.IndexFunc(providers, func(p harness.Provider) bool { return p.ID == t.target.Provider })
+	return err != nil || i < 0 || version.Newer(ledgerRestoredSince, "v"+providers[i].Version)
 }
 
 // next folds the stream's next items into w, keeping what the turn has to show; errThreadGone when there is no such thread.

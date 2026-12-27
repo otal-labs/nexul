@@ -25,7 +25,7 @@ export interface PlayRunStats {
 
 // What the figures count, under them on the web and on the phone.
 export const RUN_STATS_RULE =
-  "Counts the runs that reached a computer. Succeeded means one ended done and the play didn't run on the same target again within a day, scheduled and doc-change runs aside, so a run that ended done today is in neither yet. Tokens are input and output together, of the runs whose agent counted every one.";
+  "Counts the runs that reached a computer. Succeeded means one ended done and the play didn't run on the same target again within a day, scheduled and doc-change runs aside, so a run that ended done today is in neither yet. Tokens are input and output up to each run's last reply, of the runs whose agent counted every one.";
 
 export interface RunFigure {
   value: string;

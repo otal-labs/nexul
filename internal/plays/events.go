@@ -163,8 +163,8 @@ type RunFinishedEvent struct {
 	LastError      string     `json:"last_error,omitempty"`
 	ReplyMessageID string     `json:"reply_message_id,omitempty"`
 	Stalled        bool       `json:"stalled,omitempty" jsonschema:"True when the run failed because its harness sent nothing for the whole silence window, rather than reporting an error."`
-	// Usage is absent unless the harness counted every token the run used (ADR 0605).
-	Usage *harness.TokenUsage `json:"usage,omitempty" jsonschema:"Every token the run used; absent when its harness did not count all of them. input_tokens includes cached ones."`
+	// Usage is absent unless the harness counted every token up to the run's last reply (ADR 0605).
+	Usage *harness.TokenUsage `json:"usage,omitempty" jsonschema:"Every token up to the run's last reply; absent when its harness did not count all of them. input_tokens includes cached ones."`
 }
 
 // RunFrame is TopicPlayRun's payload: the trail's current state plus its latest step.

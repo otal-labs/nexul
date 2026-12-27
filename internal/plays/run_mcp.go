@@ -31,7 +31,7 @@ type trailSummary struct {
 	LastError      string     `json:"last_error,omitempty"`
 	FailureReason  string     `json:"failure_reason,omitempty"`
 	Notice         string     `json:"notice,omitempty"`
-	// Usage is absent unless every token was counted.
+	// Usage is absent unless every token up to the run's last reply was counted.
 	Usage *harness.TokenUsage `json:"usage,omitempty"`
 }
 

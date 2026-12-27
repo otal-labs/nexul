@@ -1,4 +1,4 @@
-// Mirrors internal/harness.TokenUsage: every token a run used; input includes the cached ones, whose count can be unknown.
+// Mirrors internal/harness.TokenUsage: every token up to a run's last reply; input includes the cached ones, whose count can be unknown.
 export interface TokenUsage {
   input_tokens: number;
   output_tokens: number;
