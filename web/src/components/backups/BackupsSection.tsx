@@ -1,4 +1,5 @@
 import { DatabaseBackup, Play, Trash2 } from "lucide-react";
+import { useState } from "react";
 
 import { backupConfigured, backupHeadline, type BackupSettings, BackupStatus } from "@nexul/client-core/backups";
 
@@ -16,6 +17,7 @@ import { SettingsCard } from "@/components/settings/SettingsCard";
 import { SettingsRows } from "@/components/settings/SettingsRow";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { useBackups, useBackupSettings, useRemoveBackupSettings, useRunBackup } from "@/hooks/BackupHooks";
+import { proposalShown } from "@/models/Backup";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 const FORM_ID = "backups-form";
@@ -71,6 +73,7 @@ const BackupNowButton = () => {
 const BackupsBody = ({ settings }: { settings: BackupSettings }) => {
   const { form, disabled, saved, onSubmit } = useBackupScheduleForm(settings);
   const configured = backupConfigured(settings);
+  const [read, setRead] = useState(() => proposalShown(settings.proposal));
   return (
     <SettingsCard
       id="backups"
@@ -95,7 +98,7 @@ const BackupsBody = ({ settings }: { settings: BackupSettings }) => {
       }
     >
       {settings.restore && <RestoreNotice restore={settings.restore} />}
-      {settings.proposal && <BackupProposalPanel settings={settings} proposal={settings.proposal} />}
+      {settings.proposal && <BackupProposalPanel settings={settings} proposal={settings.proposal} read={read} onRead={setRead} />}
       <form id={FORM_ID} onSubmit={onSubmit}>
         <SettingsRows>
           <BackupBucketRow settings={settings} />

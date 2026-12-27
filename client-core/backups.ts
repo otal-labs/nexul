@@ -49,6 +49,8 @@ export interface BackupProposal {
   proposed_by: string;
   token_name?: string;
   proposed_at: string;
+  // Why it can no longer be approved, only dismissed.
+  blocked?: string;
   // Names the settings it was read beside; an approval sends it back.
   settings_revision: string;
 }

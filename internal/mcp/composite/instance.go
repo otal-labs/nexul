@@ -319,6 +319,9 @@ func changeBackups(ctx context.Context, k BackupSettings, in *backupsIn) error {
 		AccessKeyID: in.AccessKeyID, SecretAccessKey: in.SecretAccessKey, Keep: in.Keep,
 	}
 	if patch != (backups.Patch{}) && in.RunNow {
+		if err := backups.CheckReference(in.SecretAccessKey); err != nil {
+			return err
+		}
 		return errRunBesideProposal
 	}
 	// Where backups go is a person's own act, so an agent only proposes it (ADR 0607).

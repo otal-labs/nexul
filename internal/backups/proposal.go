@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -31,6 +30,9 @@ const (
 
 // maxProposedChars keeps each proposed value short enough to be read in full on the card.
 const maxProposedChars = 500
+
+// maxNameChars keeps a token's name from filling the notice that quotes it.
+const maxNameChars = 40
 
 // Proposal is a change to the settings that does nothing until a person approves it (ADR 0607).
 type Proposal struct {
@@ -57,16 +59,18 @@ type ProposalView struct {
 	ProposedBy      string    `json:"proposed_by"`
 	TokenName       string    `json:"token_name,omitempty"`
 	ProposedAt      time.Time `json:"proposed_at"`
+	// Blocked says why it can no longer be approved; it can still be dismissed.
+	Blocked string `json:"blocked,omitempty"`
 	// SettingsRevision names the settings this was read beside; an approval sends it back.
 	SettingsRevision string `json:"settings_revision"`
 }
 
-func (p Proposal) view(beside Settings) *ProposalView {
+func (p Proposal) view(beside Settings, blocked string) *ProposalView {
 	c := p.Changes
 	return &ProposalView{
 		ID: p.ID, Enabled: c.Enabled, Endpoint: c.Endpoint, Region: c.Region, Bucket: c.Bucket, Prefix: c.Prefix,
 		AccessKeyID: c.AccessKeyID, SecretReference: c.SecretAccessKey, Keep: c.Keep,
-		ProposedBy: p.ProposedBy, TokenName: p.TokenName, ProposedAt: p.ProposedAt, SettingsRevision: beside.revision(),
+		ProposedBy: p.ProposedBy, TokenName: p.TokenName, ProposedAt: p.ProposedAt, Blocked: blocked, SettingsRevision: beside.revision(),
 	}
 }
 
@@ -98,6 +102,7 @@ var ErrDecideOnOwnDevice = fmt.Errorf("%w: approve or dismiss proposed backup se
 var (
 	errPlainKey = fmt.Errorf("%w: secret_access_key takes a secret reference, such as op://vault/item/field, never the key: what is proposed is stored and shown. "+
 		"Nothing was kept of what you sent; put the key in the secrets manager and make a new one if this one was real", apperrs.ErrInvalid)
+	errNotAsShown    = fmt.Errorf("%w: what would be saved is not what the card shows; dismiss this and have it proposed again", apperrs.ErrConflict)
 	errProposalMoved = fmt.Errorf("%w: the proposal or the settings changed since you opened them, so nothing was done; read them again", apperrs.ErrConflict)
 )
 
@@ -128,6 +133,7 @@ func (s *Service) Propose(ctx context.Context, p Patch) (View, error) {
 	made := Proposal{ID: ids.New(), Changes: p.as(next), ProposedBy: actorID(ctx), ProposedAt: s.cfg.Now().UTC()}
 	if s.cfg.Token != nil {
 		made.TokenID, made.TokenName = s.cfg.Token(ctx)
+		made.TokenName = shownName(made.TokenName)
 	}
 	waiting, err := s.cfg.Repo.Proposal(ctx)
 	if err != nil {
@@ -142,33 +148,58 @@ func (s *Service) Propose(ctx context.Context, p Patch) (View, error) {
 	return s.view(ctx, cur)
 }
 
-// checkProposed refuses a key in the clear, and text the card could not show as it is.
+// CheckReference refuses a key in the clear.
+func CheckReference(secret *string) error {
+	if kind, _ := secretref.Parse(strings.TrimSpace(deref(secret))); deref(secret) != "" && kind == secretref.Literal {
+		return errPlainKey
+	}
+	return nil
+}
+
+// checkProposed refuses a key in the clear, and text that could read on the card as something it is not.
 func checkProposed(p Patch) error {
-	if p.SecretAccessKey != nil {
-		if kind, _ := secretref.Parse(strings.TrimSpace(*p.SecretAccessKey)); kind == secretref.Literal {
-			return errPlainKey
-		}
+	if err := CheckReference(p.SecretAccessKey); err != nil {
+		return err
 	}
 	fields := []struct {
 		name  string
 		value *string
 	}{
-		{"endpoint", p.Endpoint}, {"region", p.Region}, {"bucket", p.Bucket}, {"prefix", p.Prefix},
-		{"access_key_id", p.AccessKeyID}, {"secret_access_key", p.SecretAccessKey},
+		{"endpoint", p.Endpoint}, {"region", p.Region}, {"bucket", p.Bucket}, {"prefix", p.Prefix}, {"access_key_id", p.AccessKeyID},
 	}
 	for _, f := range fields {
-		v := deref(f.value)
-		if utf8.RuneCountInString(v) > maxProposedChars {
-			return fmt.Errorf("%w: %s is at most %d characters", apperrs.ErrInvalid, f.name, maxProposedChars)
-		}
-		if strings.ContainsFunc(v, func(r rune) bool { return unicode.In(r, unicode.Cc, unicode.Cf) }) {
-			return fmt.Errorf("%w: %s holds a character that does not show, so a person could not see what they approve", apperrs.ErrInvalid, f.name)
+		if !readable(deref(f.value)) {
+			return fmt.Errorf("%w: %s takes plain ASCII, at most %d characters", apperrs.ErrInvalid, f.name, maxProposedChars)
 		}
 	}
-	if strings.ContainsFunc(deref(p.Endpoint), func(r rune) bool { return r > unicode.MaxASCII }) {
-		return fmt.Errorf("%w: endpoint takes plain ASCII; write an international host name in its xn-- form", apperrs.ErrInvalid)
+	if !readable(deref(p.SecretAccessKey)) {
+		return fmt.Errorf("%w: secret_access_key takes plain ASCII, at most %d characters; name a 1Password vault or item with other letters by its ID", apperrs.ErrInvalid, maxProposedChars)
+	}
+	if strings.Contains(deref(p.Endpoint), "%") {
+		return fmt.Errorf("%w: endpoint takes no %%; write the host as it is", apperrs.ErrInvalid)
 	}
 	return nil
+}
+
+func readable(v string) bool {
+	return len(v) <= maxProposedChars && !strings.ContainsFunc(v, func(r rune) bool { return r < ' ' || r > '~' })
+}
+
+// shownName makes a token's name safe to quote: an MCP client picks its own, so it may hold anything.
+func shownName(raw string) string {
+	name := []rune(strings.Map(func(r rune) rune {
+		if strings.ContainsRune("\"\u201c\u201d\u201e\u201f", r) {
+			return '\''
+		}
+		if !unicode.IsPrint(r) || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) {
+			return -1
+		}
+		return r
+	}, raw))
+	if len(name) > maxNameChars {
+		name = append(name[:maxNameChars-1], '\u2026')
+	}
+	return string(name)
 }
 
 // as is p with each field it sets as next holds it, so the card shows exactly what an approval saves.
@@ -239,6 +270,27 @@ func (s *Service) waiting(ctx context.Context, cur Settings, saw shown) (*Propos
 		return nil, errProposalMoved
 	}
 	return p, nil
+}
+
+// blocked says why p can no longer be approved: a proposal reaches no further than its proposer's own access.
+func (s *Service) blocked(ctx context.Context, p Proposal) (string, error) {
+	if s.cfg.Gate != nil {
+		held, err := s.cfg.Gate.HoldsAnywhere(ctx, p.ProposedBy, permissions.InstanceWrite)
+		if err != nil {
+			return "", err
+		}
+		if !held {
+			return "the person whose token proposed this may no longer change the instance's settings", nil
+		}
+	}
+	if s.cfg.TokenRevoked == nil {
+		return "", nil
+	}
+	revoked, err := s.cfg.TokenRevoked(ctx, p.ProposedBy, p.TokenID)
+	if err != nil || !revoked {
+		return "", err
+	}
+	return "the token that proposed this was revoked", nil
 }
 
 func (s *Service) proposalChanged(ctx context.Context, p Proposal, state ProposalState) eventbus.OutboxEvent {

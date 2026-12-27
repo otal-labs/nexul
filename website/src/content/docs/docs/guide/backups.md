@@ -87,12 +87,12 @@ Over the [MCP server](/docs/guide/mcp-server/), `instance_get` returns the backu
 An agent can also fill in where backups go, how many are kept and the nightly switch: `instance_update` with those fields in `backups` leaves a **proposal**. Nothing changes until you approve it. Until then Nexul doesn't call the proposed address, read the key or start a backup.
 
 1. A notice in your inbox says a change waits. It goes to every Owner and to the person whose token proposed it.
-2. In **Settings → Instance → Backups**, compare each proposed value with the one saved now. Check the **Endpoint** and **Bucket** first: every backup holds the whole database.
+2. In **Settings → Instance → Backups**, compare each proposed value with the one saved now. Check the **Endpoint** and **Bucket** first: every backup holds the whole database. A `␣` stands for a space.
 3. Click **Approve** to run the four checks and save it, or **Dismiss** to drop it.
 
-Approving takes someone who may change the instance's settings, signed in to the web app as themselves. If the proposal or the settings changed since you opened the page, the approval is refused and the card shows the new values.
+Approving takes someone who may change the instance's settings, signed in to the web app as themselves. If the proposal or the settings changed since you opened the page, the approval is refused and the card shows the new values. It is also refused when the token that proposed the change was revoked, or its person may no longer change these settings: the card says so, and you can only dismiss it. Restoring a backup drops a waiting proposal.
 
-The secret access key in a proposal must be a [secret reference](/docs/guide/external-secrets/) such as `op://vault/item/field`. A key in the clear is refused and not stored. One proposal waits at a time, and a newer one replaces it. A token that [asks before some tools](/docs/guide/mcp-server/#ask-before-a-risky-call) can't propose one.
+The secret access key in a proposal must be a [secret reference](/docs/guide/external-secrets/) such as `op://vault/item/field`. A key in the clear is refused and not stored. Proposed values take plain ASCII only, so give a 1Password vault or item with other letters in its name by its ID. One proposal waits at a time, and a newer one replaces it. A token that [asks before some tools](/docs/guide/mcp-server/#ask-before-a-risky-call) can't propose one.
 
 ## Restore from a file
 

@@ -165,6 +165,7 @@ func TestApplyPendingRestore_AfterAStopMidSwap_NeverStartsOnAnEmptyDatabase(t *t
 		t.Parallel()
 		live := placeDB(t, "restored",
 			`INSERT INTO backup_settings (id, instance_id, updated_at) VALUES (1, 'aaaaaaaa', 0)`,
+			`INSERT INTO backup_proposal (id, proposal_id, changes, proposed_by, proposed_at) VALUES (1, 'p-1', '{"keep":1}', 'u-alice', 0)`,
 			`INSERT INTO backups (id, name, status, origin, started_at) VALUES ('b1', 'nexul-aaaaaaaa-v1.0.0-20260301T020000.db', 'completed', 'schedule', 0)`)
 		m := marker(t, live)
 
@@ -181,6 +182,9 @@ func TestApplyPendingRestore_AfterAStopMidSwap_NeverStartsOnAnEmptyDatabase(t *t
 		defer func() { require.NoError(t, db.Close()) }()
 		var id, origin string
 		require.NoError(t, db.QueryRow(`SELECT instance_id FROM backup_settings`).Scan(&id))
+		var waiting int
+		require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM backup_proposal`).Scan(&waiting))
+		assert.Zero(t, waiting, "a change proposed before the backup was taken waits for nobody after it is restored")
 		require.NoError(t, db.QueryRow(`SELECT origin FROM backups`).Scan(&origin))
 		assert.NotEqual(t, "aaaaaaaa", id)
 		assert.Len(t, id, 8)

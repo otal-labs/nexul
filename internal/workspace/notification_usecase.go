@@ -1,7 +1,6 @@
 package workspace
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1050,7 +1049,11 @@ func (s *NotificationService) onBackupProposed(ctx context.Context, e backupProp
 	if e.ProposedBy != "" && !slices.Contains(people, e.ProposedBy) {
 		people = append(slices.Clone(people), e.ProposedBy)
 	}
-	title := fmt.Sprintf("%s proposed a change to the backup settings. Nothing changes until you approve it.", cmp.Or(e.TokenName, "An agent"))
+	by := "An agent"
+	if e.TokenName != "" {
+		by = fmt.Sprintf("The token \u201c%s\u201d", e.TokenName)
+	}
+	title := fmt.Sprintf("%s proposed a change to the backup settings. Nothing changes until you approve it.", by)
 	return s.tellEach(ctx, people, KindBackupProposed, notice{subjectType: SubjectBackups, subjectID: "proposal", subjectTitle: title})
 }
 

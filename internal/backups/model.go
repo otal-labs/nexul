@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/otal-labs/nexul/internal/platform/crypto"
@@ -253,7 +254,7 @@ func checkBucket(name string) error {
 
 // cleanPrefix is the folder inside the bucket without its outer slashes; it refuses one that climbs out.
 func cleanPrefix(raw string) (string, error) {
-	p := strings.Trim(strings.TrimSpace(raw), "/")
+	p := strings.TrimFunc(raw, func(r rune) bool { return r == '/' || unicode.IsSpace(r) })
 	if utf8.RuneCountInString(p) > 200 || strings.Contains(p, "..") || strings.ContainsAny(p, "\\\x00") {
 		return "", fmt.Errorf("%w: prefix is a folder inside the bucket, such as nexul/production, up to 200 characters", apperrs.ErrInvalid)
 	}

@@ -23,6 +23,8 @@ const reachTimeout = 20 * time.Second
 // Gate checks the caller holds an instance permission in any workspace.
 type Gate interface {
 	RequireAnywhere(ctx context.Context, action permissions.Action) error
+	// HoldsAnywhere answers for someone else, such as who proposed a change.
+	HoldsAnywhere(ctx context.Context, userID string, action permissions.Action) (bool, error)
 }
 
 // Secrets resolves a secret key that is a secret reference; a nil Secrets takes each stored value as it is.
@@ -41,6 +43,8 @@ type Config struct {
 	Secrets Secrets
 	// Token names the credential a request came in on, for a proposal's record; nil and a session's both leave it empty.
 	Token func(ctx context.Context) (id, name string)
+	// TokenRevoked reports a proposer whose account was closed or whose token was taken away; an empty token is a session's.
+	TokenRevoked func(ctx context.Context, userID, tokenID string) (bool, error)
 	// Dial opens the bucket the settings name, their secret key already resolved; nil is S3.
 	Dial func(Settings) (Bucket, error)
 	// Version is the running server's, which names each backup.
@@ -118,7 +122,11 @@ func (s *Service) view(ctx context.Context, st Settings) (View, error) {
 		return View{}, err
 	}
 	if waiting != nil {
-		v.Proposal = waiting.view(st)
+		blocked, err := s.blocked(ctx, *waiting)
+		if err != nil {
+			return View{}, err
+		}
+		v.Proposal = waiting.view(st, blocked)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -260,8 +268,21 @@ func (s *Service) decided(ctx context.Context, cur Settings, c change) (Settings
 	if err != nil {
 		return Settings{}, nil, err
 	}
+	blocked, err := s.blocked(ctx, *p)
+	if err != nil {
+		return Settings{}, nil, err
+	}
+	if blocked != "" {
+		return Settings{}, nil, fmt.Errorf("%w: %s; dismiss it and have the change proposed again", apperrs.ErrConflict, blocked)
+	}
 	next, err := apply(cur, p.Changes)
-	return next, p, err
+	if err != nil {
+		return Settings{}, nil, err
+	}
+	if p.Changes.as(next).text() != p.Changes.text() {
+		return Settings{}, nil, errNotAsShown
+	}
+	return next, p, nil
 }
 
 func (s *Service) store(ctx context.Context, next Settings, approved *Proposal) (Settings, error) {

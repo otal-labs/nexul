@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/backups"
 	backupstest "github.com/otal-labs/nexul/internal/backups/testutil"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
@@ -160,4 +161,67 @@ func TestBackupProposal_ThroughTheRouter(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"keep":3`)
 	assert.NotContains(t, rec.Body.String(), `"proposal"`)
+}
+
+// A proposal goes no further than its proposer's own access: revoking the token or taking the permission away refuses
+// the approval and says why on the card, while the end of a run, which revokes the run's token, does not.
+func TestBackupProposal_OutlivesNeitherItsTokenNorItsPersonsPermission(t *testing.T) {
+	t.Parallel()
+	h, store, svc := newRouter(t)
+	ownerID, _ := signedInOwner(t, store, svc)
+	signedInAdmin(t, store, svc)
+	session, err := svc.authSvc.CreateSession(t.Context(), ownerID)
+	require.NoError(t, err)
+	waiting := func(token string) *backups.ProposalView {
+		t.Helper()
+		if token != "" {
+			// carol's answer is an error whose settings her role may not read, though the proposal is kept.
+			_, _ = toolText(t, h, token, "instance_update", `{"backups":{"keep":3}}`)
+		}
+		var view backups.View
+		require.NoError(t, json.Unmarshal(callAPI(t, h, http.MethodGet, "/api/instance/backups/settings", session, "").Body.Bytes(), &view))
+		require.NotNil(t, view.Proposal)
+		return view.Proposal
+	}
+	approve := func(p *backups.ProposalView) *httptest.ResponseRecorder {
+		return callAPI(t, h, http.MethodPost, "/api/instance/backups/proposals/"+p.ID+"/approve", session, `{"settings_revision":"`+p.SettingsRevision+`"}`)
+	}
+	adminCtx := signedIn("u-carol")
+
+	raw, pat, err := svc.authSvc.MintPAT(adminCtx, "u-carol", "laptop")
+	require.NoError(t, err)
+	p := waiting(raw)
+	assert.Empty(t, p.Blocked)
+	require.NoError(t, svc.authSvc.RevokePAT(adminCtx, "u-carol", pat.ID))
+	assert.Contains(t, waiting("").Blocked, "was revoked")
+	rec := approve(p)
+	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "was revoked")
+
+	raw, _, err = svc.authSvc.MintPAT(adminCtx, "u-carol", "desktop")
+	require.NoError(t, err)
+	p = waiting(raw)
+	require.NoError(t, store.WorkspaceMembers.RemoveMember(t.Context(), "workspace-default", "u-carol"))
+	assert.Contains(t, waiting("").Blocked, "may no longer change")
+	rec = approve(p)
+	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	rec = callAPI(t, h, http.MethodDelete, "/api/instance/backups/proposals/"+p.ID, session, "")
+	require.Equal(t, http.StatusOK, rec.Code, "it can still be dismissed: "+rec.Body.String())
+
+	raw, _, err = svc.authSvc.MintRunPAT(signedIn(ownerID), ownerID, "run", "computer-1", time.Now().Add(time.Hour), mcptool.ToolsetFull)
+	require.NoError(t, err)
+	p = waiting(raw)
+	_, err = svc.authSvc.RevokeRunPATs(t.Context())
+	require.NoError(t, err)
+	rec = approve(p)
+	require.Equal(t, http.StatusOK, rec.Code, "the run ended, nobody took its access away: "+rec.Body.String())
+
+	for _, tt := range []struct {
+		user, token string
+		gone        bool
+	}{{ownerID, "", false}, {ownerID, "no-such-token", true}, {"no-such-account", "", true}} {
+		gone, err := svc.authSvc.ProposerGone(t.Context(), tt.user, tt.token)
+		require.NoError(t, err)
+		assert.Equal(t, tt.gone, gone, tt)
+	}
 }

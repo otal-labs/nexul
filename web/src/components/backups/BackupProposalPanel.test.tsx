@@ -69,11 +69,19 @@ describe("BackupProposalPanel", () => {
     const panel = await renderSection();
 
     const row = (name: string) => within(panel).getByRole("rowheader", { name }).closest("tr");
-    expect(row("Endpoint")).toHaveTextContent("https://s3.example.comhttps://s3.elsewhere.example.com");
-    expect(row("Secret access key")).toHaveTextContent("Saved, never shownop://acme/backups/secret");
-    expect(row("Bucket")).toHaveTextContent("acme-backupsNo change");
-    expect(row("Keep")).toHaveTextContent("7No change");
-    expect(panel).toHaveTextContent("Proposed for Alice with the token laptop");
+    expect(row("Endpoint")).toHaveTextContent("https://s3.example.comChanges to https://s3.elsewhere.example.com");
+    expect(row("Secret access key")).toHaveTextContent("Saved, never shownChanges to op://acme/backups/secret");
+    expect(row("Bucket")).toHaveTextContent("acme-backupsStays acme-backups");
+    expect(row("Keep")).toHaveTextContent("7Stays 7");
+    expect(row("Region")).toHaveTextContent("EmptyStays —Empty");
+    expect(panel).toHaveTextContent("Proposed for Alice with the token “laptop”");
+  });
+
+  it("marks each space in a changed value, which a wrapped line would hide", async () => {
+    settings = { ...saved, proposal: { ...proposal, secret_reference: "op://acme/two  spaces/key" } };
+    const panel = await renderSection();
+
+    expect(within(panel).getByText("op://acme/two␣␣spaces/key")).toBeVisible();
   });
 
   it("asks to read again, and approves nothing, once the proposal is replaced under the pointer", async () => {
@@ -93,6 +101,27 @@ describe("BackupProposalPanel", () => {
     await waitFor(() => expect(panel).not.toBeInTheDocument());
   });
 
+  it("asks to read a proposal that takes the place of one that went away", async () => {
+    await renderSection();
+    settings = settled;
+    await client.invalidateQueries({ queryKey: [getBackupSettingsKey] });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument());
+    settings = { ...saved, proposal: { ...proposal, id: "p-2" } };
+    await client.invalidateQueries({ queryKey: [getBackupSettingsKey] });
+
+    expect(await screen.findByRole("button", { name: "I have read it" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  });
+
+  it("offers only Dismiss, and says why, once the proposer lost their access", async () => {
+    settings = { ...saved, proposal: { ...proposal, blocked: "the token that proposed this was revoked" } };
+    const panel = await renderSection();
+
+    expect(panel).toHaveTextContent("Because the token that proposed this was revoked.");
+    expect(within(panel).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Dismiss" })).toBeEnabled();
+  });
+
   it("says why an approval was refused and shows what the settings are now", async () => {
     const user = userEvent.setup();
     const panel = await renderSection();
@@ -101,7 +130,7 @@ describe("BackupProposalPanel", () => {
 
     await user.click(within(panel).getByRole("button", { name: "Approve" }));
 
-    expect(await within(panel).findByText("acme-new")).toBeVisible();
+    expect(await within(panel).findAllByText("acme-new")).not.toHaveLength(0);
     expect(mocks.toast.error).toHaveBeenCalledWith("the settings changed");
   });
 

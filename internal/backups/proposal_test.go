@@ -134,9 +134,16 @@ func TestPropose_RefusesWhatAPersonCouldNotReadOrApprove(t *testing.T) {
 		{"nothing at all", backups.Patch{}, "like this already"},
 		{"only a blank key", backups.Patch{SecretAccessKey: ptr(" ")}, "like this already"},
 		{"what is saved now", backups.Patch{Enabled: ptr(false)}, "like this already"},
-		{"text turned around in the endpoint", backups.Patch{Endpoint: ptr("https://s3.example.com\u202e")}, "does not show"},
-		{"a hidden character in the reference", backups.Patch{SecretAccessKey: ptr("op://acme/back\u200bups/secret")}, "does not show"},
+		{"text turned around in the endpoint", backups.Patch{Endpoint: ptr("https://s3.example.com\u202e")}, "plain ASCII"},
 		{"a host in look-alike letters", backups.Patch{Endpoint: ptr("https://s3.ex\u0430mple.com")}, "plain ASCII"},
+		{"an escaped host", backups.Patch{Endpoint: ptr("https://s3%2eexample.com")}, "no %"},
+		{"a zero-width space in the reference", backups.Patch{SecretAccessKey: ptr("op://acme/back\u200bups/secret")}, "by its ID"},
+		{"a blank letter in the reference", backups.Patch{SecretAccessKey: ptr("op://acme/back\u3164ups/secret")}, "by its ID"},
+		{"a joiner in the folder", backups.Patch{Prefix: ptr("nexul\u034f/prod")}, "plain ASCII"},
+		{"a variation selector in the region", backups.Patch{Region: ptr("eu\ufe0f")}, "plain ASCII"},
+		{"a line separator in the access key ID", backups.Patch{AccessKeyID: ptr("AKIA\u2028X")}, "plain ASCII"},
+		{"a no-break space in the folder", backups.Patch{Prefix: ptr("nexul\u00a0prod")}, "plain ASCII"},
+		{"a tab in the region", backups.Patch{Region: ptr("eu\twest")}, "plain ASCII"},
 		{"a value too long to read", backups.Patch{Region: ptr(strings.Repeat("x", 501))}, "at most 500 characters"},
 		{"an endpoint in the clear", backups.Patch{Endpoint: ptr("http://s3.example.com")}, "must use https"},
 		{"switching on with no bucket", backups.Patch{Enabled: ptr(true)}, "before they can be switched on"},
@@ -284,6 +291,43 @@ func TestProposal_TurningOffOrKeepingFewerWaitsAsWellAndDismissLeavesTheSettings
 	require.NoError(t, err)
 	assert.False(t, v.Enabled)
 	assert.Equal(t, 1, v.Keep)
+}
+
+func TestPropose_AFolderIsShownAsItIsSaved(t *testing.T) {
+	t.Parallel()
+	for _, raw := range []string{"/ / x", " /x/ / ", "// /x"} {
+		b := newBench(t)
+		b.patch.Prefix = ptr(raw)
+		p := b.propose(t, b.patch)
+		v, err := b.svc.Approve(onDevice(t.Context()), p.ID, p.SettingsRevision)
+		require.NoError(t, err)
+		assert.Equal(t, "x", v.Prefix, raw)
+		assert.Equal(t, *p.Prefix, v.Prefix, raw)
+	}
+}
+
+func TestApprove_AProposalThatWouldSaveOtherThanItShowsIsRefused(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	b.propose(t, b.patch)
+	_, err := b.db.ExecContext(t.Context(), `UPDATE backup_proposal SET changes = json_set(changes, '$.prefix', '/elsewhere')`)
+	require.NoError(t, err)
+	p := b.view(t).Proposal
+
+	_, err = b.svc.Approve(onDevice(t.Context()), p.ID, p.SettingsRevision)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Contains(t, err.Error(), "not what the card shows")
+	assert.Zero(t, b.dials.Load())
+}
+
+func TestPropose_KeepsATokensNameShortAndReadable(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	b.token = "lap\u202etop\u3164\u200b\ufe0f\u034f\n\" and \u201cAlice\u201d " + strings.Repeat("é", 60)
+	name := b.propose(t, b.patch).TokenName
+	assert.True(t, strings.HasPrefix(name, "laptop' and 'Alice' é"), name)
+	assert.Equal(t, 40, len([]rune(name)))
+	assert.True(t, strings.HasSuffix(name, "…"), name)
 }
 
 // brokenRepo cannot read the proposal.

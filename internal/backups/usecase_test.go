@@ -52,6 +52,11 @@ func (g gate) RequireAnywhere(_ context.Context, a permissions.Action) error {
 	return nil
 }
 
+// HoldsAnywhere lets every proposer keep their permission; the router's test takes one away.
+func (g gate) HoldsAnywhere(context.Context, string, permissions.Action) (bool, error) {
+	return true, nil
+}
+
 // instance is one server's database, its backups service and the restarts it asked for.
 type instance struct {
 	svc      *backups.Service

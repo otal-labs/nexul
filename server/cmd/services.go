@@ -604,7 +604,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	})
 	store.SetAuditStreaming(auditlogSvc.Streaming)
 	backupsSvc := backups.NewService(backups.Config{
-		Repo: store.Backups, Files: store.BackupFiles(cfg.DBPath), Gate: accessSvc, Secrets: secretCache, Token: auth.TokenNameFromCtx, Version: version.Version, Log: logger,
+		Repo: store.Backups, Files: store.BackupFiles(cfg.DBPath), Gate: accessSvc, Secrets: secretCache, Token: auth.TokenNameFromCtx, TokenRevoked: authSvc.ProposerGone, Version: version.Version, Log: logger,
 	})
 	searchIndexSvc := searchindex.NewService(searchindex.Config{Repo: store.SearchIndex, Owners: accessSvc, Secrets: secretCache, Log: logger})
 	ticketsSvc.SetMeaning(searchIndexSvc)

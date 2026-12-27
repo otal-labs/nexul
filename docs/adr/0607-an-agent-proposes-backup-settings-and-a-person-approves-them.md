@@ -19,16 +19,27 @@ Backups card.
   work as before.
 - **A reference, never the key.** The secret access key is a secret reference (ADR 0181). A plain one is refused before
   anything else is looked at, with an error that does not repeat it, and is stored nowhere.
-- **What the card shows is what is saved.** Every value is shown in full beside the one saved now. Characters that do not
-  show, a host outside ASCII and values past 500 characters are refused when proposed. The card names the proposal and
+- **What the card shows is what is saved.** Every value is shown in full beside the one saved now. Every field
+  takes printable ASCII only, at most 500 characters, and the endpoint no `%`: a list of characters to refuse always
+  misses one that is blank or looks like another. A 1Password item with other letters in its name is referenced by its
+  ID. A value left alone is shown as it is, an empty one as a dash, and each
+  space in a changed one as `␣`. An approval that would save anything but the values
+  shown is refused. The card names the proposal and
   the revision of the settings it was read beside, and an approval that no longer matches either is refused. The revision
   leaves the secret key out, as anyone who reads the settings could test a guess against it; saving a key moves the
-  settings' time, to the second. The card also withholds Approve when a value changes while it is open.
+  settings' time, to the second. The card also withholds Approve when a value changes or a proposal arrives while it is
+  open, until the person says they have read it.
 - **An approval is the person's save.** It takes the proof of their own device, and goes through the same validation,
   outbound guard and listing. It also runs the write, read and delete checks the form runs before it lets a person
   confirm. The settings then name the approver, and the event names who proposed it, with which token and when.
 - **Who.** Proposing, approving and dismissing need `instance:write`, as saving does. A token with ask-first tools is
   still refused `backups` (ADR 0236): an ask would store the call's arguments, a mistaken plain key among them.
+- **No longer than its proposer's access.** A proposal whose token was revoked, or whose person has a closed account or no
+  longer holds `instance:write`, can't be approved; the card says why, and it can still be dismissed. A play run's own
+  token is the exception: it is revoked whenever its run ends (ADR 0228), which takes nothing away, so there only the
+  person is checked.
+- **Not across a restore.** A restored database drops the proposal it carried, as it drops its source's id: it was made
+  for the settings of another day, perhaps of another machine.
 - **Told.** `instance.backup_proposal_changed` tells the instance Owners, and the person whose token it was, in their
   inbox. The phone says that a change waits; it is read and approved on the web.
 

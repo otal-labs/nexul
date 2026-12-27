@@ -1567,7 +1567,7 @@ func TestHandleBackupProposed_TellsTheOwnersAndTheTokensPersonOnceItWaits(t *tes
 		n := repo.notifsFor(id)[0]
 		assert.Equal(t, KindBackupProposed, n.Kind)
 		assert.Equal(t, SubjectBackups, n.SubjectType)
-		assert.Equal(t, "laptop proposed a change to the backup settings. Nothing changes until you approve it.", n.SubjectTitle)
+		assert.Equal(t, "The token “laptop” proposed a change to the backup settings. Nothing changes until you approve it.", n.SubjectTitle)
 	}
 }
 

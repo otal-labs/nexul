@@ -381,6 +381,18 @@ func TestInstanceUpdate_BackupsBlock_ProposesAPatchAndStartsAndRemovesAlone(t *t
 	assert.Empty(t, k.patches, "a refused call proposes nothing")
 	assert.Zero(t, k.started, "and starts nothing")
 
+	_, err = instanceCallAll(t, d, `{"backups":{"secret_access_key":"examplekey","run_now":true}}`)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.Contains(t, err.Error(), "never the key", "the key is the mistake to hear about first")
+	assert.Zero(t, k.started)
+
+	for _, args := range []string{`{"backups":{"secret_access_key":["examplekey"]}}`, `{"backups":"{\"secret_access_key\":\"examplekey\"}"}`} {
+		_, err = instanceCallAll(t, d, args)
+		require.ErrorIs(t, err, apperrs.ErrInvalid)
+		assert.NotContains(t, err.Error(), "examplekey", args)
+		assert.Contains(t, err.Error(), "backups", "it still says where the mistake is")
+	}
+
 	_, err = instanceCallAll(t, d, `{"backups":{"enabled":false,"keep":14,"secret_access_key":"op://vault/s3/secret"}}`)
 	require.NoError(t, err)
 	off, keep, ref := false, 14, "op://vault/s3/secret"
