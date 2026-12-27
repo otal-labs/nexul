@@ -20,7 +20,7 @@ interface DocFolderHeaderProps {
   onToggle: () => void;
 }
 
-// The group label grown into a folder row: the label toggles the folder, and + takes the count's place on hover and focus, or sits after it where nothing hovers.
+// The group label grown into a folder row: the whole row toggles the folder, and + shows left of the count on hover and focus, or always where nothing hovers.
 export const DocFolderHeader = ({ folder, total, open, onToggle }: DocFolderHeaderProps) => {
   const menu = useDocFolderActions(folder, total);
   const hasActions = !!menu.onNewDoc;
@@ -47,18 +47,9 @@ export const DocFolderHeader = ({ folder, total, open, onToggle }: DocFolderHead
         {...(menu.moveTo && drag.listeners)}
         className={cn("group/folder sticky-group-head flex items-center gap-1 pr-3 pl-3", accepts && "rounded-md ring-1 ring-ring ring-inset", drag.isDragging && "opacity-50")}
       >
-        <FolderToggle
-          name={folder.name}
-          open={open}
-          onToggle={onToggle}
-          meta={total}
-          metaClassName={cn(hasActions && "[@media(hover:hover)]:group-focus-within/folder:hidden [@media(hover:hover)]:group-hover/folder:hidden [@media(hover:hover)]:group-has-[[data-state=open]]/folder:hidden")}
-        />
-        {folder.public && <GlobeIcon role="img" aria-label="Public" className="size-3 shrink-0 text-muted-foreground" />}
-        {folder.review_required && <ShieldCheckIcon role="img" aria-label="Requires review" className="size-3 shrink-0 text-muted-foreground" />}
+        <FolderToggle name={folder.name} open={open} onToggle={onToggle} className="after:absolute after:inset-0" />
         {hasActions && (
-          // -mr-2 sets the + glyph, centred in its 24px button, over the count's digits it replaces.
-          <div className="-mr-2 flex shrink-0 items-center [@media(hover:hover)]:hidden [@media(hover:hover)]:group-focus-within/folder:flex [@media(hover:hover)]:group-hover/folder:flex [@media(hover:hover)]:group-has-[[data-state=open]]/folder:flex">
+          <div className="relative z-10 flex shrink-0 items-center [@media(hover:hover)]:hidden [@media(hover:hover)]:group-focus-within/folder:flex [@media(hover:hover)]:group-hover/folder:flex [@media(hover:hover)]:group-has-[[data-state=open]]/folder:flex">
             <ActionButton
               permission="docs:write"
               projectId={folder.project_id}
@@ -74,6 +65,9 @@ export const DocFolderHeader = ({ folder, total, open, onToggle }: DocFolderHead
             />
           </div>
         )}
+        <span className="shrink-0 font-mono text-micro text-muted-foreground tabular-nums">{total}</span>
+        {folder.public && <GlobeIcon role="img" aria-label="Public" className="size-3 shrink-0 text-muted-foreground" />}
+        {folder.review_required && <ShieldCheckIcon role="img" aria-label="Requires review" className="size-3 shrink-0 text-muted-foreground" />}
       </div>
     </RowContextMenu>
   );
