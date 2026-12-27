@@ -443,6 +443,12 @@ func (s *Service) SendShipMail(ctx context.Context) (time.Duration, error) {
 	if err := s.boards.PruneVisitors(ctx, now.Add(-VisitorLife), now.Add(-24*time.Hour)); err != nil {
 		return 0, err
 	}
+	if now.Sub(s.boardsPruned) >= boardPruneEvery {
+		if err := s.boards.PruneRequests(ctx, now); err != nil {
+			return 0, err
+		}
+		s.boardsPruned = now
+	}
 	due, err := s.boards.DueShipMails(ctx, now, shipMailBatch)
 	if err != nil {
 		return 0, err

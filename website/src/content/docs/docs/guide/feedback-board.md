@@ -59,6 +59,16 @@ Every mail ends with a link to stop these mails, which also deletes the visitor'
 - **Where it goes:** to the mail server your instance sends through, with each mail.
 - **How it goes away:** at once when the visitor presses **Delete my address** or stops the mails, when you switch sign-in off, or when the project is deleted; and by itself a year after they last signed in. A backup keeps it until that backup is deleted. Their votes and requests stay, under the hash.
 
+## How long things are kept
+
+**Keep for** in the board's settings says how long, 90 days on a new board. You can pick 30, 90 or 180 days, 1 year or for good; a board made before this setting keeps everything for good until you change it.
+
+- **An archived request** is deleted that long after you archived it, with its votes and comments. **Restore** it before then to keep it. A ticket you promoted it to stays.
+- **A visitor who didn't sign in** leaves a keyed hash on what they post, vote on or comment on. It is removed once the post is that old. The post stays, and the vote still counts, though the same address could then vote on that request again.
+- **An open request** and its comments are never deleted.
+
+Nexul looks once an hour, so picking a shorter time deletes what is past it within the hour. A backup keeps it until that backup is deleted.
+
 ## Moderate requests
 
 Under the settings card, **Requests** lists every request, archived ones last.
@@ -68,8 +78,8 @@ Under the settings card, **Requests** lists every request, archived ones last.
 
 ## On the phone
 
-The project's settings on the phone have the same **Feedback board** card: the **Public** switch, the address with **Open** and **Copy**, the title (saved when you leave the field), and **Requests** with **Promote**, **Archive** and **Restore**. New requests, votes and comments show up as they happen.
+The project's settings on the phone have the same **Feedback board** card: the **Public** switch, the address with **Open** and **Copy**, the title (saved when you leave the field), and **Requests** with **Promote**, **Archive** and **Restore**. It says how long archived requests are kept; you change that on the web. New requests, votes and comments show up as they happen.
 
 ## Not yet
 
-The two mail switches on the phone, a public roadmap page, merging duplicate requests and a custom domain come later. Requests, comments and votes themselves are kept until the project is deleted.
+The two mail switches on the phone, a public roadmap page, merging duplicate requests and a custom domain come later.

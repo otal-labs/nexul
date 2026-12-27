@@ -39,6 +39,13 @@ version: visitors are anonymous, and sign-in with an email link and mail on ship
 - **Events.** Every change writes `ticket.feedback_changed` naming the project, the request and what changed, never a
   stranger's text, so an open settings page refetches and the audit log records it.
 
+- **A board keeps what it needs for as long as its Owner says** (added 2026-12-27). `feedback_boards.keep_days` is 90 on a new
+  board and 0, for good, on every board from before, so an upgrade deletes nothing. An Owner picks 30 days to ten years or
+  for good. Once an hour a pass deletes the requests archived longer ago than that, with their votes and comments, and
+  takes the visitor's hash off older posts and drops older votes, whose count stays on the request. A visitor who signed
+  in keeps theirs until their address goes, because the mail on ship is sent by it. An open request is never deleted.
+  After its vote is let go, an address can vote on the same request again.
+
 Sign-in with an email link and mail on ship came with ADR 0357. Left for later: the public
 roadmap page, merging duplicates, vote counts on tickets, search over requests and a custom domain.
 

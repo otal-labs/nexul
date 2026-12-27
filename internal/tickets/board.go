@@ -38,6 +38,13 @@ const (
 	VotesPerBoardDay     = 1000
 	CommentsPerClientDay = 10
 	CommentsPerBoardDay  = 300
+	// NewBoardKeepDays is how long a new board keeps an archived request and the ids of its visitors, and Min and Max what
+	// an Owner may pick; 0 keeps them for good.
+	NewBoardKeepDays = 90
+	MinBoardKeepDays = 30
+	MaxBoardKeepDays = 3650
+	// boardPruneEvery is how often what is past its time is looked for.
+	boardPruneEvery = time.Hour
 	// publicRequests and staffRequests bound one read of a board's list; commentsShown bounds one request's page.
 	publicRequests = 100
 	staffRequests  = 200
@@ -73,8 +80,10 @@ type Board struct {
 	Title     string `json:"title"`
 	Public    bool   `json:"public"`
 	// SignIn lets a visitor sign in with a mailed link; ShipMail mails signed-in visitors when a request of theirs ships.
-	SignIn    bool      `json:"sign_in"`
-	ShipMail  bool      `json:"ship_mail"`
+	SignIn   bool `json:"sign_in"`
+	ShipMail bool `json:"ship_mail"`
+	// KeepDays is how long an archived request, and what ties an anonymous post to its visitor, is kept; 0 is for good.
+	KeepDays  int       `json:"keep_days"`
 	URL       string    `json:"url,omitempty"`
 	Site      string    `json:"-"`
 	UpdatedBy string    `json:"updated_by"`
@@ -87,6 +96,7 @@ type BoardInput struct {
 	Public   bool   `json:"public"`
 	SignIn   *bool  `json:"sign_in"`
 	ShipMail *bool  `json:"ship_mail"`
+	KeepDays *int   `json:"keep_days"`
 }
 
 // BoardRequest is one request a visitor posted; Stage is its ticket's stage, read in the same statement.
@@ -155,6 +165,9 @@ type BoardRepo interface {
 	CommentRequest(ctx context.Context, p NewBoardPost, evts ...eventbus.OutboxEvent) error
 	ArchiveRequest(ctx context.Context, projectID, id string, at *time.Time, evts ...eventbus.OutboxEvent) error
 	LinkRequest(ctx context.Context, projectID, id, ticketID string, evts ...eventbus.OutboxEvent) error
+	// PruneRequests deletes what each board's KeepDays has passed for: archived requests with their votes and comments, and
+	// on the rest the id of every visitor who isn't signed in, whose vote stays counted.
+	PruneRequests(ctx context.Context, now time.Time) error
 	VisitorRepo
 }
 
@@ -198,13 +211,19 @@ func (s *Service) SaveFeedbackBoard(own identity.OwnDevice, projectID string, in
 	defer s.savingBoards.Take(projectID)()
 	b, err := s.boards.Board(ctx, projectID)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		b, err = &Board{ProjectID: projectID}, nil
+		b, err = &Board{ProjectID: projectID, KeepDays: NewBoardKeepDays}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	if err := s.setBoardMail(ctx, b, in); err != nil {
 		return nil, err
+	}
+	if in.KeepDays != nil {
+		if d := *in.KeepDays; d != 0 && (d < MinBoardKeepDays || d > MaxBoardKeepDays) {
+			return nil, fmt.Errorf("%w: a board keeps what visitors leave %d to %d days, or 0 for good", apperrs.ErrInvalid, MinBoardKeepDays, MaxBoardKeepDays)
+		}
+		b.KeepDays = *in.KeepDays
 	}
 	b.Title, b.UpdatedBy, b.UpdatedAt = title, actorOf(ctx), s.now().UTC()
 	switch {
