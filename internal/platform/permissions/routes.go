@@ -257,6 +257,8 @@ var Routes = map[string][]string{
 	"PUT /api/instance/backups/settings":                  {"instance:write"},
 	"POST /api/instance/backups/settings/verify":          {"instance:write"},
 	"POST /api/instance/backups/{id}/restore":             {"instance:restore"},
+	"POST /api/instance/backups/proposals/{id}/approve":   {"instance:write"},
+	"DELETE /api/instance/backups/proposals/{id}":         {"instance:write"},
 	"DELETE /api/instance/branding":                       {"instance:write"},
 	"PATCH /api/instance/branding":                        {"instance:write"},
 	"DELETE /api/instance/branding/logo":                  {"instance:write"},

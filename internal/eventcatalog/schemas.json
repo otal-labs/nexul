@@ -7441,6 +7441,58 @@
       "started_at"
     ]
   },
+  "instance.backup_proposal_changed": {
+    "type": "object",
+    "properties": {
+      "proposal_id": {
+        "type": "string"
+      },
+      "state": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "approved",
+          "dismissed"
+        ]
+      },
+      "proposed_by": {
+        "type": "string",
+        "description": "The account whose credential proposed it."
+      },
+      "token_id": {
+        "type": "string",
+        "description": "The token it was proposed with; empty for a session."
+      },
+      "token_name": {
+        "type": "string",
+        "description": "That token's name."
+      },
+      "proposed_at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "changed_by": {
+        "type": "string",
+        "description": "The account that proposed, approved or dismissed it."
+      },
+      "changed_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A change to the backup settings was proposed, or a person approved or dismissed it.",
+    "required": [
+      "proposal_id",
+      "state",
+      "proposed_by",
+      "token_id",
+      "token_name",
+      "proposed_at",
+      "changed_by",
+      "changed_at"
+    ]
+  },
   "instance.backup_settings_changed": {
     "type": "object",
     "properties": {

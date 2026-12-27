@@ -192,3 +192,6 @@ protocol stays open to a token.
 
 Amended 2026-12-23: so does turning Google or Discord sign-in on or off, or changing its app, which a token holding
 `instance:write` could still do, and with it lock out everyone who signs in that way.
+
+Amended 2026-12-27: approving and dismissing proposed backup settings join the list (ADR 0607). An agent leaves the
+proposal; saving it is the person's.

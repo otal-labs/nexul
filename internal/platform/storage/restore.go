@@ -415,7 +415,8 @@ func keepTrials(ctx context.Context, q *sqlcgen.Queries, at time.Time) error {
 // id, its backup rows and the DNS changes that were on trial when it was taken, and the source may still be running, as
 // in a restore drill on a second machine. So it gets a new instance id and every backup row is found, or the two would
 // write the same object names and each prune the other's backups; and every change still on trial is kept, or the first
-// pass here would undo, at the provider, what someone has kept since. It runs before the marker is cleared, so a start
+// pass here would undo, at the provider, what someone has kept since. A change to the backup settings that waited then is
+// dropped: nobody asked for it on this instance. It runs before the marker is cleared, so a start
 // stopped here does it again.
 func disown(ctx context.Context, dbPath string) (err error) {
 	db, err := sql.Open("sqlite", dbPath)
@@ -424,9 +425,9 @@ func disown(ctx context.Context, dbPath string) (err error) {
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
 	// A copy from before backups or trials existed has none to disown.
-	var hasBackups, hasTrials bool
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE name IN ('backup_settings', 'backups')) = 2, COUNT(*) FILTER (WHERE name = 'dns_trials') = 1
-		FROM sqlite_master WHERE type = 'table'`).Scan(&hasBackups, &hasTrials); err != nil {
+	var hasBackups, hasTrials, hasProposal bool
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE name IN ('backup_settings', 'backups')) = 2, COUNT(*) FILTER (WHERE name = 'dns_trials') = 1,
+		COUNT(*) FILTER (WHERE name = 'backup_proposal') = 1 FROM sqlite_master WHERE type = 'table'`).Scan(&hasBackups, &hasTrials, &hasProposal); err != nil {
 		return fmt.Errorf("read the restored database: %w", err)
 	}
 	tx, err := db.BeginTx(ctx, nil)
@@ -436,6 +437,9 @@ func disown(ctx context.Context, dbPath string) (err error) {
 	q := sqlcgen.New(tx)
 	if hasBackups {
 		err = errors.Join(q.SetBackupInstanceID(ctx, backups.NewInstanceID()), q.MarkBackupsFound(ctx))
+	}
+	if hasProposal {
+		err = errors.Join(err, q.DeleteBackupProposal(ctx))
 	}
 	if hasTrials {
 		err = errors.Join(err, keepTrials(ctx, q, time.Now()))

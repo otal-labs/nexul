@@ -71,7 +71,7 @@ const renderScreen = () => {
   );
 };
 
-const frame = (topic: "instance.backup_completed" | "instance.restore_changed", payload: object) =>
+const frame = (topic: "instance.backup_completed" | "instance.restore_changed" | "instance.backup_proposal_changed", payload: object) =>
   dispatch(client)({ topic, type: "event", payload: payload as never });
 
 beforeEach(() => {
@@ -125,6 +125,17 @@ test("a restore's frame rereads the settings and shows where it stands", async (
   frame("instance.restore_changed", { name: completed.name, state: "preparing" });
 
   expect(await screen.findByText(/Restoring from nexul-20261219-020000\.db/)).toBeTruthy();
+});
+
+test("a proposal's frame says one waits on the web, and offers no way to approve it here", async () => {
+  await renderScreen();
+  await screen.findByText("Last backup failed");
+
+  settings = { ...configured, proposal: { id: "p-1", keep: 3, proposed_by: "u-1", proposed_at: "2026-12-19T09:00:00Z", settings_revision: "r-1" } };
+  frame("instance.backup_proposal_changed", { proposal_id: "p-1", state: "waiting" });
+
+  expect(await screen.findByText(/A change to these settings is proposed/)).toBeTruthy();
+  expect(screen.queryAllByRole("button")).toHaveLength(0);
 });
 
 test("an applied restore with nothing kept says the instance now holds that copy", async () => {

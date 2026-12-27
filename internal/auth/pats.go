@@ -248,6 +248,30 @@ func (s *Service) ownPAT(ctx context.Context, userID, id string) (*PersonalAcces
 	return &tokens[i], nil
 }
 
+// ProposerGone reports that userID's account is closed, or that their token was revoked by a person. A run's own token is
+// revoked whenever its run ends, so its end says nothing; an empty tokenID was a session.
+func (s *Service) ProposerGone(ctx context.Context, userID, tokenID string) (bool, error) {
+	user, err := s.cfg.Users.GetUserByID(ctx, userID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !accountIsActive(user.AccountStatus) || tokenID == "" {
+		return !accountIsActive(user.AccountStatus), nil
+	}
+	pat, err := s.ownPAT(ctx, userID, tokenID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	ofRun := pat.ExpiresAt != nil && pat.OAuthClientID == ""
+	return pat.RevokedAt != nil && !ofRun, nil
+}
+
 // RevokeRunPATs revokes every run's own token still active but those of a play run that goes on, by its trail id; called at
 // startup, so each other one outlived the process that would have revoked it at its run's end (ADR 0228, ADR 0606).
 func (s *Service) RevokeRunPATs(ctx context.Context, goesOn func(ctx context.Context, trailID string) (bool, error)) (int, error) {

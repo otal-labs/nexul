@@ -355,6 +355,7 @@ const (
 	// KindDocsMirrorFailed tells whoever set up a project's docs mirror that its pushes started failing.
 	KindDocsMirrorFailed  Kind = "doc.mirror.push_failed"
 	KindRestoreChanged    Kind = "instance.restore_changed"
+	KindBackupProposed    Kind = "instance.backup_proposed"
 	KindApprovalRequested Kind = "approval.requested"
 	KindMemoryProposed    Kind = "memory.proposed"
 	KindAutoRunCapCrossed Kind = "auto_play.cap_crossed"
@@ -399,7 +400,7 @@ const (
 	SubjectMachine SubjectType = "machine"
 	// SubjectDestination opens Configuration → Notifications, where the destination is.
 	SubjectDestination SubjectType = "destination"
-	// SubjectBackups opens Settings, Instance, Backups; its id is the backup's name.
+	// SubjectBackups opens Settings, Instance, Backups; its id is the backup's name, or "proposal".
 	SubjectBackups SubjectType = "backups"
 	// SubjectInstance opens Settings, Instance; its id says what about the instance the notice is on.
 	SubjectInstance SubjectType = "instance"

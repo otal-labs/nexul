@@ -18,7 +18,7 @@ func NewHandler(svc *Service) *Handler {
 	return &Handler{svc: svc}
 }
 
-// Routes are the settings, the list, Backup now and the restore.
+// Routes are the settings, the proposal to change them, the list, Backup now and the restore.
 func (h *Handler) Routes() http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("GET /api/instance/backups", h.list)
@@ -28,6 +28,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/instance/backups/settings", h.remove)
 	mux.HandleFunc("POST /api/instance/backups/settings/verify", h.verify)
 	mux.HandleFunc("POST /api/instance/backups/{id}/restore", h.restore)
+	mux.HandleFunc("POST /api/instance/backups/proposals/{id}/approve", h.approve)
+	mux.HandleFunc("DELETE /api/instance/backups/proposals/{id}", h.dismiss)
 	return mux
 }
 
@@ -117,4 +119,32 @@ func (h *Handler) restore(w http.ResponseWriter, r *http.Request) {
 	}
 	state, err := h.svc.Restore(r.Context(), r.PathValue("id"), body.Confirm)
 	httpx.Reply(w, http.StatusAccepted, state, err)
+}
+
+// approveBody carries the revision of the settings the page showed beside the proposal.
+type approveBody struct {
+	SettingsRevision string `json:"settings_revision"`
+}
+
+func (h *Handler) approve(w http.ResponseWriter, r *http.Request) {
+	var body approveBody
+	if err := httpx.DecodeJSON(r, &body); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	own, ok := httpx.OwnDevice(w, r, ErrDecideOnOwnDevice)
+	if !ok {
+		return
+	}
+	v, err := h.svc.Approve(own, r.PathValue("id"), body.SettingsRevision)
+	httpx.Reply(w, http.StatusOK, v, err)
+}
+
+func (h *Handler) dismiss(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, ErrDecideOnOwnDevice)
+	if !ok {
+		return
+	}
+	v, err := h.svc.Dismiss(own, r.PathValue("id"))
+	httpx.Reply(w, http.StatusOK, v, err)
 }

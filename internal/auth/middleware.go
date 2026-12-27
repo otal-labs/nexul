@@ -45,6 +45,14 @@ func tokenFromCtx(ctx context.Context) *PersonalAccessToken {
 	return p
 }
 
+// TokenNameFromCtx names the personal access token the request came in on; both are empty for a session.
+func TokenNameFromCtx(ctx context.Context) (id, name string) {
+	if p := tokenFromCtx(ctx); p != nil {
+		return p.ID, p.Name
+	}
+	return "", ""
+}
+
 // ProjectsFromCtx returns the projects the request's token is held to; none for any other credential (ADR 0249).
 func ProjectsFromCtx(ctx context.Context) []string {
 	if p := tokenFromCtx(ctx); p != nil {

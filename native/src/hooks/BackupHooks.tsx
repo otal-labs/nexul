@@ -10,11 +10,11 @@ import { defineQuery } from "@/lib/liveQuery";
 export const getBackupSettingsKey = "getBackupSettings";
 export const getNewestBackupKey = "getNewestBackup";
 
-// A restore's state rides on the settings, so its frame rereads them too.
+// A restore's state and a waiting proposal ride on the settings, so their frames reread them too.
 const backupSettingsQuery = defineQuery({
   key: getBackupSettingsKey,
   fetch: () => api.get<BackupSettings>("/api/instance/backups/settings"),
-  refreshes: { "instance.backup_settings_changed": "all", "instance.restore_changed": "all" },
+  refreshes: { "instance.backup_settings_changed": "all", "instance.restore_changed": "all", "instance.backup_proposal_changed": "all" },
 });
 
 export const useFetchBackupSettings = () => useQuery(backupSettingsQuery.options());

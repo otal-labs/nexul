@@ -98,4 +98,7 @@ reach every Owner's inbox.
 Later: stack volumes and database dumps, point-in-time restore from the WAL, encryption with an owner-held key, a
 stale-backup alert, the hour as a setting.
 
+Amended 2026-12-27: a `backups` block no longer saves the settings. It proposes them, and a person approves them on the
+card (ADR 0607).
+
 Decided: 2026-12-10. User guide: `website/src/content/docs/docs/guide/backups.md`.

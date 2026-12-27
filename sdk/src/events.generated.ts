@@ -143,6 +143,7 @@ export interface EventPayloads {
   "instance.audit_settings_changed": { "retention_days": number; "stream_url": string; "stream_enabled": boolean; "removed": boolean; "changed_by": string; "changed_at": string; };
   "instance.backup_completed": { "id": string; "name": string; "status": "running" | "completed" | "failed"; "origin": "schedule" | "manual"; "size_bytes": number; "error": string; "started_by": string; "started_at": string; };
   "instance.backup_failed": { "id": string; "name": string; "status": "running" | "completed" | "failed"; "origin": "schedule" | "manual"; "size_bytes": number; "error": string; "started_by": string; "started_at": string; };
+  "instance.backup_proposal_changed": { "proposal_id": string; "state": "waiting" | "approved" | "dismissed"; "proposed_by": string; "token_id": string; "token_name": string; "proposed_at": string; "changed_by": string; "changed_at": string; };
   "instance.backup_settings_changed": { "enabled": boolean; "bucket": string; "keep": number; "removed": boolean; "changed_by": string; "changed_at": string; };
   "instance.backup_started": { "id": string; "name": string; "status": "running" | "completed" | "failed"; "origin": "schedule" | "manual"; "size_bytes": number; "error": string; "started_by": string; "started_at": string; };
   "instance.branding_changed": { "cleared": boolean; "changed_by": string; "changed_at": string; };
@@ -511,6 +512,7 @@ export const TOPICS: Topic[] = [
   "instance.audit_settings_changed",
   "instance.backup_completed",
   "instance.backup_failed",
+  "instance.backup_proposal_changed",
   "instance.backup_settings_changed",
   "instance.backup_started",
   "instance.branding_changed",
@@ -877,6 +879,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "instance.audit_settings_changed": {"retention_days":1,"stream_url":"fixture-stream_url","stream_enabled":false,"removed":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.backup_completed": {"id":"fixture-id","name":"fixture-name","status":"running","origin":"schedule","size_bytes":1,"error":"fixture-error","started_by":"fixture-started_by","started_at":"2026-01-01T00:00:00Z"},
   "instance.backup_failed": {"id":"fixture-id","name":"fixture-name","status":"running","origin":"schedule","size_bytes":1,"error":"fixture-error","started_by":"fixture-started_by","started_at":"2026-01-01T00:00:00Z"},
+  "instance.backup_proposal_changed": {"proposal_id":"fixture-proposal_id","state":"waiting","proposed_by":"fixture-proposed_by","token_id":"fixture-token_id","token_name":"fixture-token_name","proposed_at":"2026-01-01T00:00:00Z","changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.backup_settings_changed": {"enabled":false,"bucket":"fixture-bucket","keep":1,"removed":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.backup_started": {"id":"fixture-id","name":"fixture-name","status":"running","origin":"schedule","size_bytes":1,"error":"fixture-error","started_by":"fixture-started_by","started_at":"2026-01-01T00:00:00Z"},
   "instance.branding_changed": {"cleared":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},

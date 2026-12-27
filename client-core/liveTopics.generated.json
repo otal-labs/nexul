@@ -118,6 +118,7 @@
   "instance.audit_settings_changed",
   "instance.backup_completed",
   "instance.backup_failed",
+  "instance.backup_proposal_changed",
   "instance.backup_settings_changed",
   "instance.backup_started",
   "instance.branding_changed",

@@ -75,7 +75,7 @@ const noticeLinks: Partial<Record<SubjectType, NoticeLink>> = {
   // The notice's title says what happened to a backup or a restore; the button opens the card that shows the rest.
   [SubjectType.Backups]: {
     icon: DatabaseBackupIcon,
-    message: "The Backups card lists every backup with its state, and is where one is taken or restored.",
+    message: "The Backups card lists every backup with its state, and is where one is taken or restored, and a proposed change approved.",
     label: "Open backups",
     path: () => "/settings/instance#backups",
   },

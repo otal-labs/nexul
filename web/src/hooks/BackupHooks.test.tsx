@@ -20,10 +20,10 @@ describe("backupFollower", () => {
     expect(isStale(client, [getBackupSettingsKey])).toBe(false);
   });
 
-  it("rereads the settings, where a restore's state lives, when a restore changes", async () => {
+  it.each(["instance.restore_changed", "instance.backup_proposal_changed"])("rereads the settings, where a restore and a proposal live, on %s", async (topic) => {
     const client = seed();
 
-    await followFrame(backupFollower, "instance.restore_changed", { name: "nexul-v1.0.0-20260301T020000.db", state: "failed" }, client);
+    await followFrame(backupFollower, topic, { state: "failed" }, client);
 
     expect(isStale(client, [getBackupSettingsKey])).toBe(true);
     expect(isStale(client, [getBackupsKey])).toBe(false);
