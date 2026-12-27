@@ -10631,7 +10631,7 @@
             "properties": {
               "provider": {
                 "type": "string",
-                "description": "Its provider's id in computer_list's facts, such as claudeAgent."
+                "description": "Its id in computer_list, such as claudeAgent."
               },
               "model": {
                 "type": "string",
@@ -11797,7 +11797,7 @@
             "properties": {
               "provider": {
                 "type": "string",
-                "description": "Its provider's id in computer_list's facts, such as claudeAgent."
+                "description": "Its id in computer_list, such as claudeAgent."
               },
               "model": {
                 "type": "string",

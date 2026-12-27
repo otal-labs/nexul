@@ -132,10 +132,10 @@ export const useDefaultsSummary = (defaults: PairingDefaults | undefined): strin
 
 // Where the viewer's runs in a project land now, one answer per ask, in one read however many plays share it.
 export const useProjectPlacement = (projectId: string, asks: PlacementAsk[]) => {
-  const named = asks.some((ask) => ask.model !== "");
   return useQuery({
     queryKey: [getHarnessResolveKey, "placement", projectId, asks],
     queryFn: async () => {
+      const named = asks.some((ask) => ask.model !== "");
       const query = new URLSearchParams(
         asks.flatMap((ask) => [["needs", ask.needs.join(",")], ...(named ? [["provider", ask.provider], ["model", ask.model]] : [])]),
       );

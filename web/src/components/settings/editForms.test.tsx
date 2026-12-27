@@ -190,7 +190,7 @@ describe("a form over a record someone else renames while it is open", () => {
     const models = [{ slug: "claude-opus-5-6", name: "Claude Opus 5.6", options: [{ id: "effort", label: "Effort", type: "select", choices: [{ id: "high", label: "High", is_default: true }, { id: "medium", label: "Medium" }] }] }];
     const rest = vi.mocked(api.get).getMockImplementation()!;
     vi.mocked(api.get).mockImplementation(async (url, config) => {
-      if (url === "/api/pairing/computers") return { data: { computers: [{ id: "c-1", name: "laptop" }] } };
+      if (url === "/api/pairing/computers") return { data: { computers: [{ id: "c-1", name: "laptop", token_expires_at: "2099-01-01T00:00:00Z" }] } };
       if (url === "/api/pairing/presence") return { data: { computers: { "c-1": "connected" } } };
       if (url === "/api/pairing/computers/c-1/providers") return { data: { providers: [{ id: "claudeAgent", driver: "claudeAgent", name: "Claude", models }] } };
       return rest(url, config);

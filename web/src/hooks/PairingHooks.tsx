@@ -181,17 +181,19 @@ export const useHarnessReadinessAnswered = (projectId: string, enabled: boolean)
   return answered(resolve) && (!enabled || answered(presence));
 };
 
+const NO_MODEL: ModelPick = { provider: "", model: "" };
+
 // Joins the read-only resolve route, where a pressed play would land now (ADR 0165), with presence: ready needs both a
 // computer and a connected session.
 // Returns undefined while either query is loading, so callers never flash "offline" before presence has an answer.
 // tests is a play that works in the project's tests repository, which can land in another checkout (ADR 0204); own is the
 // play's own model, which a computer has to offer (ADR 0609).
-const resolveQuery = (projectId: string | undefined, tests: boolean, own?: ModelPick) => ({
-  queryKey: [getHarnessResolveKey, projectId ?? null, tests, own?.provider ?? "", own?.model ?? ""],
+const resolveQuery = (projectId: string | undefined, tests: boolean, { provider, model }: ModelPick = NO_MODEL) => ({
+  queryKey: [getHarnessResolveKey, projectId ?? null, tests, provider, model],
   queryFn: async () =>
     (
       await api.get<ResolveResponse>("/api/pairing/resolve", {
-        params: { ...(projectId && { project_id: projectId }), ...(tests && { tests: true }), ...(own && { provider: own.provider, model: own.model }) },
+        params: { ...(projectId && { project_id: projectId }), ...(tests && { tests: true }), ...(model && { provider, model }) },
       })
     ).data,
 });
