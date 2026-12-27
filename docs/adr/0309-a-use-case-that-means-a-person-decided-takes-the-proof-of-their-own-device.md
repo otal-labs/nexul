@@ -192,3 +192,7 @@ protocol stays open to a token.
 
 Amended 2026-12-23: so does turning Google or Discord sign-in on or off, or changing its app, which a token holding
 `instance:write` could still do, and with it lock out everyone who signs in that way.
+
+Amended 2026-12-27: `backups.Check`, the four checks of a bucket's form, joins the list. It saves nothing, but it calls
+the address it is given with a signature made from the saved secret key, so a token holding `instance:write` could aim it
+at a server of its choice.

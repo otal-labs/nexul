@@ -323,7 +323,7 @@ POST /api/instance/backups legacy
 DELETE /api/instance/backups/settings legacy
 GET /api/instance/backups/settings legacy
 PUT /api/instance/backups/settings session Update takes identity.OwnDevice
-POST /api/instance/backups/settings/verify legacy
+POST /api/instance/backups/settings/verify session Check takes identity.OwnDevice
 POST /api/instance/backups/{id}/restore legacy
 DELETE /api/instance/branding legacy
 GET /api/instance/branding legacy

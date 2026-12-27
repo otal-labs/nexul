@@ -69,6 +69,7 @@ var consentRoutes = []string{
 	"POST /api/docs/{id}/change-requests/{requestId}/decline",
 	"POST /api/docs/{id}/share-links",
 	"POST /api/git-hosts/{id}/check",
+	"POST /api/instance/backups/settings/verify",
 	"POST /api/instance/saml/retire",
 	"POST /api/instance/saml/rotate",
 	"POST /api/instance/sso/move",

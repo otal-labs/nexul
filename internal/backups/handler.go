@@ -87,7 +87,11 @@ func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	detail, err := h.svc.Check(r.Context(), r.URL.Query().Get("check"), p)
+	own, ok := httpx.OwnDevice(w, r, ErrCheckOnOwnDevice)
+	if !ok {
+		return
+	}
+	detail, err := h.svc.Check(own, r.URL.Query().Get("check"), p)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -47,7 +48,12 @@ func TestBackupRoutes_ThroughTheRouter(t *testing.T) {
 	adminSession, err := svc.authSvc.CreateSession(t.Context(), "u-carol")
 	require.NoError(t, err)
 	reader := signedInReader(t, store, svc)
-	srv := httptest.NewServer(backupstest.NewFakeS3("acme-backups"))
+	bucket := backupstest.NewFakeS3("acme-backups")
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		bucket.ServeHTTP(w, r)
+	}))
 	t.Cleanup(srv.Close)
 
 	rec := callAPI(t, h, http.MethodGet, "/api/instance/backups/settings", owner, "")
@@ -55,6 +61,17 @@ func TestBackupRoutes_ThroughTheRouter(t *testing.T) {
 	assert.JSONEq(t, `{"enabled":false,"endpoint":"","region":"","bucket":"","prefix":"","access_key_id":"","secret_access_key_set":false,"keep":7}`, rec.Body.String())
 	rec = callAPI(t, h, http.MethodGet, "/api/instance/backups", reader, "")
 	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+
+	// The checks call the address in the body with a signature made from the saved key, so a token may not aim them.
+	verify, form := "/api/instance/backups/settings/verify?check=write", `{"endpoint":"`+srv.URL+`","bucket":"acme-backups","access_key_id":"AKIAEXAMPLE","secret_access_key":"s3cret"}`
+	for _, token := range []string{owner, admin} {
+		rec = callAPI(t, h, http.MethodPost, verify, token, form)
+		require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), "check a bucket in the web app")
+	}
+	assert.Zero(t, calls.Load(), "the address was not called")
+	rec = callAPI(t, h, http.MethodPost, verify, adminSession, form)
+	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 
 	rec = callAPI(t, h, http.MethodPost, "/api/instance/backups", owner, "")
 	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
