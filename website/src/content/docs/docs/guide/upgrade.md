@@ -139,6 +139,7 @@ What changes for people and integrations when you upgrade, newest first. Each ch
 ### From v0.3.128-beta or earlier
 
 - **A Mac needs macOS 13 or newer.** Nexul is now built with Go 1.27.5, which no longer supports macOS 12. On an older Mac, update macOS before you upgrade. Building from source fetches Go 1.27.5 through `go.mod`'s `toolchain` line.
+- **Checking a backup bucket needs you, signed in.** `POST /api/instance/backups/settings/verify` answers a token with 403, since it makes your instance call the address it is given. Check the bucket on the **Backups** card instead.
 
 ### From v0.3.127-beta or earlier
 

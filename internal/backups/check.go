@@ -7,6 +7,7 @@ import (
 	"os"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
@@ -21,9 +22,13 @@ const (
 	CheckDelete = "delete"
 )
 
+// ErrCheckOnOwnDevice keeps a token from aiming a request signed with the saved key at an address of its choice.
+var ErrCheckOnOwnDevice = fmt.Errorf("%w: check a bucket in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
 // Check runs one named check of a form's values against the bucket and stores nothing; it needs instance:write. A
 // refusal comes back as invalid with the storage's own reason, so the form says which permission the key lacks.
-func (s *Service) Check(ctx context.Context, check string, p Patch) (string, error) {
+func (s *Service) Check(own identity.OwnDevice, check string, p Patch) (string, error) {
+	ctx := own.Context()
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return "", err
 	}

@@ -1045,7 +1045,7 @@ func TestCheck_NamesWhatTheKeyCannotDo_AndStoresNothing(t *testing.T) {
 
 			failed := []string{}
 			for _, check := range []string{backups.CheckList, backups.CheckWrite, backups.CheckRead, backups.CheckDelete} {
-				_, err := in.svc.Check(t.Context(), check, patch)
+				_, err := in.svc.Check(onDevice(t.Context()), check, patch)
 				if err == nil {
 					continue
 				}
@@ -1068,7 +1068,7 @@ func TestCheck_AnAddressTheGuardRefuses_NamesTheRuleAndNotTheAddress(t *testing.
 	patch.Endpoint = ptr("https://169.254.0.1")
 	in := newInstance(t)
 	for _, check := range []string{backups.CheckList, backups.CheckWrite, backups.CheckRead, backups.CheckDelete} {
-		_, err := in.svc.Check(t.Context(), check, patch)
+		_, err := in.svc.Check(onDevice(t.Context()), check, patch)
 		require.ErrorIs(t, err, apperrs.ErrInvalid, check)
 		require.ErrorContains(t, err, "the storage's address is link-local", check)
 		assert.NotContains(t, err.Error(), "169.254", check)
@@ -1077,11 +1077,11 @@ func TestCheck_AnAddressTheGuardRefuses_NamesTheRuleAndNotTheAddress(t *testing.
 
 func TestCheck_Refused(t *testing.T) {
 	_, patch := newBucket(t)
-	_, err := newInstance(t).svc.Check(t.Context(), "everything", patch)
+	_, err := newInstance(t).svc.Check(onDevice(t.Context()), "everything", patch)
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
-	_, err = newInstance(t).svc.Check(t.Context(), backups.CheckList, backups.Patch{Bucket: patch.Bucket})
+	_, err = newInstance(t).svc.Check(onDevice(t.Context()), backups.CheckList, backups.Patch{Bucket: patch.Bucket})
 	require.ErrorContains(t, err, "the checks need the endpoint")
-	_, err = newInstance(t, withGate(gate{permissions.InstanceWrite: true})).svc.Check(t.Context(), backups.CheckList, patch)
+	_, err = newInstance(t, withGate(gate{permissions.InstanceWrite: true})).svc.Check(onDevice(t.Context()), backups.CheckList, patch)
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 }
 
