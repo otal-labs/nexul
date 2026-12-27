@@ -39,6 +39,7 @@ A computer that doesn't offer that model is passed over. When none of yours offe
 
 - When none of your computers has the project yet, the dialog asks for a computer and a T3 project, and remembers the pick. A checkout you pick with **Change** is remembered for the project too; your computers' order stays as it is.
 - A run continues the ticket's or doc's own agent thread. It starts a fresh one when you pick another T3 project, or when the last run there used the computer's own token and this one has a token of its own (a play with narrowed [Nexul tools](/docs/guide/writing-plays/#nexul-tools), or a computer shared with you). A fresh thread reads the ticket again.
+- A run gets a Nexul token of its own, so the [audit log](/docs/guide/audit-log/) can name it. A computer whose T3 Code or Nexul app is too old to take one is passed over, and the run says which to update. The Nexul app updates itself.
 - Once a run has started it stays where it started, through its answers, **Continue this run** and a Nexul restart, even if you change your order meanwhile.
 
 ## Assign a ticket to an agent
@@ -116,7 +117,7 @@ If the thread is gone from T3 Code, the play starts again as a new run in the sa
 
 ## Ask before a risky call
 
-A run reaches Nexul with its computer's token. Mark tools on that token **Ask first** and every run on that computer stops before calling them until you approve the exact call in your Inbox, on the web or the phone; a denial tells the agent why. While a call waits on you, the run is not failed for going quiet: it gets the 30 minutes an approval stays open, then the usual 15 minutes to carry on. An auto play the run sets off, by moving a ticket for example, is held to the same tools. See [Ask before a risky call](/docs/guide/mcp-server/#ask-before-a-risky-call) for what else such a token asks about.
+A run on your computer may do what that computer's token may. Mark tools on the token **Ask first** and every run on that computer stops before calling them until you approve the exact call in your Inbox, on the web or the phone; a denial tells the agent why. While a call waits on you, the run is not failed for going quiet: it gets the 30 minutes an approval stays open, then the usual 15 minutes to carry on. An auto play the run sets off, by moving a ticket for example, is held to the same tools. See [Ask before a risky call](/docs/guide/mcp-server/#ask-before-a-risky-call) for what else such a token asks about.
 
 ## On the phone
 

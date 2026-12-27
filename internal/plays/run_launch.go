@@ -143,7 +143,7 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 	}
 	defer release()
 	pick.Tests = play.Repository == RepositoryTests
-	pick.Needs = play.Needs
+	pick.Needs, pick.EveryTool = play.Needs, mayDoAll(play.Toolset, eventbus.HeldTo(ctx), trail.MCPServerIDs)
 	pick.ComputerRule = tgt.computerRule
 	// A run started again keeps the model it had, even none.
 	if mode != launchAgain {

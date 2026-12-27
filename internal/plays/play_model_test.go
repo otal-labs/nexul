@@ -85,7 +85,8 @@ func TestRun_Model_ThePressWinsOverThePlays(t *testing.T) {
 			_, err := f.runner.Run(ctxAs(starter), in)
 			require.NoError(t, err)
 			<-f.turns.done
-			assert.Equal(t, tt.want, f.harness.lastChoice)
+			got := f.harness.lastChoice
+			assert.Equal(t, tt.want, HarnessChoice{Provider: got.Provider, Model: got.Model, ModelOptions: got.ModelOptions})
 		})
 	}
 }

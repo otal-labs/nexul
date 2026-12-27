@@ -191,7 +191,7 @@ func TestHoldRun_ARunItsRulesCantReachDoesNotStart(t *testing.T) {
 func TestOpenGuestRun_ARunWithRulesGoesOnTheInstanceThatAsks(t *testing.T) {
 	s, _ := newRuledService(noPush)
 	var idle []bool
-	client := &harnesstest.Client{OpenRuledFn: func(_ context.Context, _ harness.Session, base string, hook harness.Hook, free bool) (string, error) {
+	client := &harnesstest.Client{OpenRuledFn: func(_ context.Context, _ harness.Session, base string, hook harness.Hook, _ harness.RunMCP, free bool) (string, error) {
 		idle = append(idle, free)
 		return "ruled-" + base + "-" + hook.Command, nil
 	}}

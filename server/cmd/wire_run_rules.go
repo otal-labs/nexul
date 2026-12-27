@@ -75,3 +75,21 @@ func (r *runnerComputers) ForgetRules(ctx context.Context, computerID string) er
 	_, err := r.askRules(ctx, computerID, runner.RunRules{Action: runner.RunRulesForget})
 	return err
 }
+
+// TokenHelper and the three after it are pairing's seam for the runs' own tokens a computer keeps (ADR 0606).
+func (r *runnerComputers) TokenHelper(ctx context.Context, computerID string) (string, error) {
+	answer, err := r.askRules(ctx, computerID, runner.RunRules{Action: runner.RunTokensHelper})
+	return answer.Hook, err
+}
+
+func (r *runnerComputers) PutRunToken(ctx context.Context, computerID, session string, t pairing.RunToken, going []string) error {
+	_, err := r.askRules(ctx, computerID, runner.RunRules{Action: runner.RunTokensPut, Session: session, Token: &runner.RunToken{ID: t.ID, Value: t.Value, Expires: t.Expires}, Tokens: going})
+	return err
+}
+
+func (r *runnerComputers) KeepRunTokens(ctx context.Context, computerID string, going []string) error {
+	_, err := r.askRules(ctx, computerID, runner.RunRules{Action: runner.RunTokensKeep, Tokens: going})
+	return err
+}
+
+func (r *runnerComputers) KeepsRunTokens(v string) bool { return runner.KeepsRunTokens(v) }
