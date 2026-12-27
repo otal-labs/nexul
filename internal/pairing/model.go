@@ -621,6 +621,8 @@ type NotConfiguredError struct {
 	Why string
 	// PassedOver names every computer the run could not land on and why.
 	PassedOver []PassOver
+	// Shared is whether one of those computers is someone else's, so no client calls them all the person's own.
+	Shared bool
 }
 
 // Error is the user-facing refusal for the gate's reasons, so chat, the play run dialog, and MCP all read the same line.

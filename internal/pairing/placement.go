@@ -725,15 +725,16 @@ func refusal(req RunRequest, computers []Computer, misses []miss) error {
 		return &NotConfiguredError{Reason: ReasonUnpaired}
 	}
 	passes := passesBut(misses, "")
+	shared := slices.ContainsFunc(computers, func(c Computer) bool { return c.UserID != req.UserID })
 	if req.Person && allMissingProject(misses) {
-		return &NotConfiguredError{Reason: ReasonNeedsLocation, PassedOver: passes}
+		return &NotConfiguredError{Reason: ReasonNeedsLocation, PassedOver: passes, Shared: shared}
 	}
 	if len(misses) == 1 && misses[0].nc != nil {
 		nc := *misses[0].nc
-		nc.PassedOver = passes
+		nc.PassedOver, nc.Shared = passes, shared
 		return &nc
 	}
-	return &NotConfiguredError{Reason: ReasonNoComputerReady, PassedOver: passes}
+	return &NotConfiguredError{Reason: ReasonNoComputerReady, PassedOver: passes, Shared: shared}
 }
 
 // ReorderComputers puts the caller's own computers in ids' order, which must name each of them once.
@@ -825,6 +826,11 @@ func (s *Service) setSwitch(
 // sharedPlacementChanged is placementChanged for a change to what those a computer is shared with read of it too (sharedView).
 func (s *Service) sharedPlacementChanged(ctx context.Context, ownerID, computerID string) {
 	s.placementChanged(ctx, ownerID)
+	s.tellSharedWith(ctx, computerID)
+}
+
+// tellSharedWith is placementChanged for the people a computer is shared with, who never hear its own frames.
+func (s *Service) tellSharedWith(ctx context.Context, computerID string) {
 	people, err := s.repo.SharedWith(ctx, computerID)
 	if err != nil {
 		logging.FromCtx(ctx).Warn("tell the people a computer is shared with", "computer_id", computerID, "error", err)

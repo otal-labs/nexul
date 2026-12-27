@@ -3,6 +3,7 @@ package pairing
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -126,4 +127,35 @@ func TestListsProject_AComputerSharedForRuns_SaysWhenAFolderIsGone(t *testing.T)
 	f.exch.ListProjectsFn = func(context.Context, harness.Session) ([]harness.Project, error) { return nil, errBoom }
 	_, err = f.svc.ListsProject(t.Context(), "u1", "client-pc", "t3-kept")
 	require.Error(t, err, "a computer that does not answer says nothing about its folders")
+}
+
+// TestHandler_Resolve_SaysWhetherTheComputerIsShared: the presence map lists the caller's own computers only, so a client
+// needs to know which answer it covers; the flag says no more of the computer than that.
+func TestHandler_Resolve_SaysWhetherTheComputerIsShared(t *testing.T) {
+	t.Parallel()
+	f, _ := newOrderShareFixture(t, permissions.SetOf(permissions.ComputersSee, permissions.ComputersAgents))
+	stop := func(id string) {
+		c := f.repo.computers[id]
+		c.Facts.T3.State = "not_running"
+		f.repo.computers[id] = c
+	}
+	resolve := func() map[string]any {
+		rec := doRequest(NewHandler(f.svc).Routes(), http.MethodGet, "/api/pairing/resolve?project_id=proj-1", "u1", nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), "u-client", "it never says whose the computer is")
+		var body map[string]any
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		return map[string]any{"ok": body["ok"], "computer_id": body["computer_id"], "reason": body["reason"], "shared": body["shared"]}
+	}
+
+	assert.Equal(t, map[string]any{"ok": true, "computer_id": "desk", "reason": nil, "shared": false}, resolve())
+	stop("desk")
+	assert.Equal(t, map[string]any{"ok": false, "computer_id": nil, "reason": "offline", "shared": false}, resolve(), "their own computer alone")
+
+	require.NoError(t, f.svc.AddToOrder(t.Context(), "u1", "client-pc"))
+	assert.Equal(t, map[string]any{"ok": true, "computer_id": "client-pc", "reason": nil, "shared": true}, resolve())
+	stop("client-pc")
+	assert.Equal(t, map[string]any{"ok": false, "computer_id": nil, "reason": "no_computer_ready", "shared": true}, resolve(), "both away")
+	delete(f.repo.computers, "desk")
+	assert.Equal(t, map[string]any{"ok": false, "computer_id": nil, "reason": "offline", "shared": true}, resolve(), "the shared one alone")
 }

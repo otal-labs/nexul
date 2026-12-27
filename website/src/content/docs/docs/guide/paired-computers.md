@@ -307,6 +307,9 @@ The page says why once, above or beside its play buttons, and each button repeat
 | @Agent can't use a provider on a computer until its setup is done. | Run setup for that computer. |
 | This workspace has rules for agents, and the computer or the agent can't be held to them. | The message says which. See [what changes for a run](/docs/guide/rules-for-agents/#what-changes-for-a-run). |
 | T3 Code on your computer is offline. | Check the computer is **Online** and T3 Code is running on it. |
+| T3 Code on the computer shared with you is offline. | Ask its owner to start it, or add a computer of your own. |
+| The pairing of the computer shared with you has expired or was revoked. | Ask its owner to press **Re-pair now** on its row. |
+| No computer you can use can take a run right now. | As above, for your own computers and those shared with you together: fix a reason it lists, or ask the shared computer's owner to. |
 
 A run that none of your computers can take says why for each one:
 

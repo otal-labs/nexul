@@ -6,18 +6,18 @@ import type { HarnessReadiness } from "@/models/Pairing";
 
 const mocks = vi.hoisted(() => ({
   useHarnessReadiness: vi.fn<() => HarnessReadiness | undefined>(),
-  useListComputers: vi.fn(),
+  useListRunnableComputers: vi.fn(),
 }));
 
 vi.mock("@/hooks/PairingHooks", () => ({
   useHarnessReadiness: mocks.useHarnessReadiness,
-  useListComputers: mocks.useListComputers,
+  useListRunnableComputers: mocks.useListRunnableComputers,
 }));
 
 describe("HarnessReadinessLine", () => {
   it("renders nothing while readiness is still loading", () => {
     mocks.useHarnessReadiness.mockReturnValue(undefined);
-    mocks.useListComputers.mockReturnValue({ data: undefined });
+    mocks.useListRunnableComputers.mockReturnValue({ data: undefined });
     render(<HarnessReadinessLine />);
     expect(screen.queryByText(/ready to run plays/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/harness/i)).not.toBeInTheDocument();
@@ -25,14 +25,24 @@ describe("HarnessReadinessLine", () => {
 
   it("names the computer when ready", () => {
     mocks.useHarnessReadiness.mockReturnValue({ state: "ready", computerId: "c1", harnessProjectId: "", provider: "", model: "", modelOptions: [], passedOver: [] });
-    mocks.useListComputers.mockReturnValue({ data: [{ id: "c1", name: "Home" }] });
+    mocks.useListRunnableComputers.mockReturnValue({ data: [{ id: "c1", name: "Home" }] });
     render(<HarnessReadinessLine />);
     expect(screen.getByText("Chats outside a project start on Home.")).toBeInTheDocument();
   });
 
+  it.each([
+    ["ready", { state: "ready", computerId: "c9", harnessProjectId: "", provider: "", model: "", modelOptions: [], passedOver: [] }, "Chats outside a project start on Alice's build-box (shared)."],
+    ["offline", { state: "offline", computerId: "c9", message: "" }, "Chats outside a project wait for T3 Code on Alice's build-box (shared)."],
+  ] as [string, HarnessReadiness, string][])("says whose a shared computer is when %s", (_, readiness, line) => {
+    mocks.useHarnessReadiness.mockReturnValue(readiness);
+    mocks.useListRunnableComputers.mockReturnValue({ data: [{ id: "c9", name: "build-box", shared: { owner_id: "u-9", owner_name: "Alice", permissions: [] } }] });
+    render(<HarnessReadinessLine />);
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
   it("falls back to a plain ready line when the computer name isn't loaded yet", () => {
     mocks.useHarnessReadiness.mockReturnValue({ state: "ready", computerId: "c1", harnessProjectId: "", provider: "", model: "", modelOptions: [], passedOver: [] });
-    mocks.useListComputers.mockReturnValue({ data: undefined });
+    mocks.useListRunnableComputers.mockReturnValue({ data: undefined });
     render(<HarnessReadinessLine />);
     expect(screen.getByText("Chats outside a project start on your first computer.")).toBeInTheDocument();
   });
@@ -42,7 +52,7 @@ describe("HarnessReadinessLine", () => {
       state: "unpaired",
       message: "Add a computer in Settings to run plays.",
     });
-    mocks.useListComputers.mockReturnValue({ data: [] });
+    mocks.useListRunnableComputers.mockReturnValue({ data: [] });
     render(<HarnessReadinessLine />);
     expect(screen.getByText("Add a computer in Settings to run plays.")).toBeInTheDocument();
   });
@@ -56,7 +66,7 @@ describe("HarnessReadinessLine", () => {
         { computer_id: "c2", name: "Home", why: "no_chat_folder", text: "Home has no chat folder" },
       ],
     });
-    mocks.useListComputers.mockReturnValue({ data: [] });
+    mocks.useListRunnableComputers.mockReturnValue({ data: [] });
     render(<HarnessReadinessLine />);
     expect(screen.getByText("Chats outside a project can't start: laptop is offline; Home has no chat folder.")).toBeInTheDocument();
   });

@@ -11,6 +11,7 @@ import {
   useHarnessReadiness,
   useListComputers,
   useListOrderComputers,
+  useListRunnableComputers,
   useModelComputerId,
 } from "@/hooks/PairingHooks";
 import type { LiveFollower } from "@/lib/live";
@@ -27,6 +28,7 @@ import {
   canOpenRun,
 } from "@/models/Pairing";
 import type { Play } from "@/models/Play";
+import { sharedComputerName } from "@/models/SharedComputer";
 
 export const getProjectLinksKey = "getProjectLinks";
 
@@ -91,13 +93,15 @@ export const useClearProjectLink = (projectId: string, projectName: string) => {
   });
 };
 
-// A link's computer and T3 project by name, never by id: an id is no name, so one that no longer resolves reads as unknown.
-export const useHarnessPlaceNames = (computerId: string, harnessProjectId: string) => {
-  const computers = useListComputers();
+// A run's computer and T3 project by name, never by id: an id is no name, so one that no longer resolves reads as unknown.
+// Only its owner may list a shared computer's projects, so it goes by its own name alone.
+export const useHarnessPlaceName = (computerId: string, harnessProjectId: string) => {
+  const computers = useListRunnableComputers();
   const projects = useFetchHarnessProjects(computerId);
+  const computer = computers.data?.find((c) => c.id === computerId);
+  const project = projects.data?.find((p) => p.id === harnessProjectId)?.title ?? "Unknown project";
   return {
-    computer: computers.data?.find((c) => c.id === computerId)?.name ?? "Unknown computer",
-    project: projects.data?.find((p) => p.id === harnessProjectId)?.title ?? "Unknown project",
+    name: computer?.shared ? sharedComputerName(computer) : `${computer?.name ?? "Unknown computer"} · ${project}`,
     isPending: computers.isPending || (computerId !== "" && projects.isPending),
   };
 };
