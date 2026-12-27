@@ -55,7 +55,7 @@ export const useRemoveBackupSettings = () => {
 const useDecideProposal = (decide: (proposal: BackupProposal) => Promise<BackupSettings>) => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("instance:write", decide),
+    mutationFn: decide,
     onSuccess: (data) => {
       client.setQueryData([getBackupSettingsKey], data);
       return client.invalidateQueries({ queryKey: [getBackupsKey] });
@@ -69,11 +69,15 @@ const useDecideProposal = (decide: (proposal: BackupProposal) => Promise<BackupS
 
 export const useApproveBackupProposal = () =>
   useDecideProposal(
-    async ({ id, settings_revision }) => (await api.post<BackupSettings>(`/api/instance/backups/proposals/${id}/approve`, { settings_revision })).data,
+    requires("instance:write", async ({ id, settings_revision }: BackupProposal) =>
+      (await api.post<BackupSettings>(`/api/instance/backups/proposals/${id}/approve`, { settings_revision })).data,
+    ),
   );
 
 export const useDismissBackupProposal = () =>
-  useDecideProposal(async ({ id }) => (await api.delete<BackupSettings>(`/api/instance/backups/proposals/${id}`)).data);
+  useDecideProposal(
+    requires("instance:write", async ({ id }: BackupProposal) => (await api.delete<BackupSettings>(`/api/instance/backups/proposals/${id}`)).data),
+  );
 
 // One named check of the bucket form's values; nothing is saved.
 export const useVerifyBackupCheck = () =>
