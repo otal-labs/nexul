@@ -357,7 +357,7 @@ describe("PlayRunDialog", () => {
     vi.mocked(api.post).mockResolvedValue({ data: { id: "tr-2", play_id: "play-1", play_label: "Fix with AI", target_type: "ticket", target_id: "t-1", project_id: "p-1", state: "starting" } });
     renderDialog(true, undefined, { ...play, model: { provider: "claude", model: "gone-1" } });
 
-    const why = "From the play, but Oscar's PC doesn't offer gone-1. Pick another model to run.";
+    const why = "From the play, which can't run now. Oscar's PC doesn't offer gone-1. Pick another model to run.";
     expect(await screen.findByText(why)).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Claude · Gone 1" }));
     await pickOption(user, "Model", "Haiku");

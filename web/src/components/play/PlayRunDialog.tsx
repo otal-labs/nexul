@@ -11,7 +11,7 @@ import { useFetchMemoriesByProject } from "@/hooks/MemoryHooks";
 import { useHarnessReadiness } from "@/hooks/PairingHooks";
 import { useFetchLatestChoices } from "@/hooks/TrailHooks";
 import { useFetchDocClarification } from "@/hooks/DocHooks";
-import { lacksModel } from "@/models/Pairing";
+import { canOpenRun, passOverLines } from "@/models/Pairing";
 import type { Play, PlayType } from "@/models/Play";
 
 interface UnansweredQuestionsSignalProps {
@@ -66,11 +66,12 @@ const PlayRunDialogBody = ({ play, projectId, targetType, targetId, deployId, in
   const choices = useFetchLatestChoices(play.id, projectId);
   // Shares the resolve query's cache with the play button that gated this dialog open.
   const readiness = useHarnessReadiness(projectId, play.repository === "tests", play.model);
-  // With the play's own model on no computer, the run is seeded from where another model would land, to pick one there.
+  // When only the play's own model can't run, the run is seeded from where another would land, to pick one there.
   const others = useHarnessReadiness(projectId, play.repository === "tests");
-  const unoffered = play.model && readiness && lacksModel(readiness) ? (readiness.passedOver ?? []) : [];
-  const landing = unoffered.length > 0 ? others : readiness;
-  const isPending = canReadMemories === undefined || (canReadMemories && memories.isPending) || choices.isPending || landing === undefined;
+  const refused = readiness && readiness.state !== "ready" && !canOpenRun(readiness) && others && canOpenRun(others) ? readiness : undefined;
+  const landing = refused ? others : readiness;
+  const ownRefusal = refused && (refused.passedOver?.length ? `${passOverLines(refused.passedOver)}.` : refused.message);
+  const isPending = canReadMemories === undefined || (canReadMemories && memories.isPending) || choices.isPending || landing === undefined || others === undefined;
   const error = memories.error ?? choices.error;
   const ready = landing?.state === "ready" ? landing : undefined;
   const resolvedHarness = {
@@ -87,7 +88,7 @@ const PlayRunDialogBody = ({ play, projectId, targetType, targetId, deployId, in
       {isPending && <LoadingDisplay label="Loading choices…" />}
       {error && <ErrorDisplay error={error} title="Couldn't load the run choices." />}
       {(play.builtin_key === "clarify" || play.builtin_key === "update-doc") && targetType === "doc" && <UnansweredQuestionsSignal docId={targetId} />}
-      {(canReadMemories === false || memories.data) && choices.data && landing && (
+      {(canReadMemories === false || memories.data) && choices.data && landing && others && (
         <PlayRunForm
           play={play}
           projectId={projectId}
@@ -99,7 +100,7 @@ const PlayRunDialogBody = ({ play, projectId, targetType, targetId, deployId, in
           resolvedHarness={resolvedHarness}
           where={where}
           passedOver={ready?.passedOver ?? []}
-          unoffered={unoffered}
+          ownRefusal={ownRefusal}
           mustPick={landing.state === "needs_location"}
           instructions={instructions}
           askWhere={askWhere}

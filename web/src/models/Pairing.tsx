@@ -584,9 +584,8 @@ export type HarnessReadiness =
 // A run asks where instead of refusing when no computer of the person's has the project (ADR 0165).
 export const canChooseRunLocation = (readiness: HarnessReadiness): boolean => readiness.state === "needs_location";
 
-// Refused with a computer passed over for not offering the model that was asked for.
-export const lacksModel = (readiness: HarnessReadiness): boolean =>
-  readiness.state === "no_computer_ready" && !!readiness.passedOver?.some((p) => p.why === "no_model");
+// A press opens the run dialog: a computer takes the run, or the dialog asks where.
+export const canOpenRun = (readiness: HarnessReadiness): boolean => readiness.state === "ready" || canChooseRunLocation(readiness);
 
 // Where a blocked state is fixed, kept beside its sentence so the sentence still reads alone as a tooltip.
 export interface ReadinessLink {

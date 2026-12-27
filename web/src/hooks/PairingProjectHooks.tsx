@@ -16,7 +16,6 @@ import {
 import type { LiveFollower } from "@/lib/live";
 import { COMPUTER_DEFAULT, findModel, slugName, type ModelPick } from "@/models/ModelPick";
 import {
-  canChooseRunLocation,
   linkSaysSomething,
   type HarnessProvider,
   type PairingDefaults,
@@ -25,7 +24,7 @@ import {
   type ProjectLink,
   type ProjectLinkFormData,
   type ReadinessLink,
-  lacksModel,
+  canOpenRun,
 } from "@/models/Pairing";
 import type { Play } from "@/models/Play";
 
@@ -42,11 +41,12 @@ export const useFetchProjectLinks = () =>
 type RunBlockPlay = Pick<Play, "repository" | "model">;
 
 // What blocks a play in the project and where it is fixed: no message when one can start, or when it would ask where;
-// undefined until readiness has loaded. A play whose own model no computer offers opens, since its dialog takes another.
+// undefined until readiness has loaded. A play whose own model can't run opens when another would, since its dialog takes one.
 export const useRunBlock = (projectId: string, play?: RunBlockPlay): { message: string; link?: ReadinessLink } | undefined => {
   const readiness = useHarnessReadiness(projectId, play?.repository === "tests", play?.model);
-  if (readiness === undefined) return undefined;
-  if (readiness.state === "ready" || canChooseRunLocation(readiness) || (play?.model && lacksModel(readiness))) return { message: "" };
+  const others = useHarnessReadiness(projectId, play?.repository === "tests");
+  if (readiness === undefined || others === undefined) return undefined;
+  if (readiness.state === "ready" || canOpenRun(readiness) || canOpenRun(others)) return { message: "" };
   return readiness;
 };
 

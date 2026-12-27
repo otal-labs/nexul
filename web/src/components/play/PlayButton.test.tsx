@@ -111,10 +111,11 @@ describe("PlayButton", () => {
   });
 
   it.each([
-    { why: "no_model", text: "Oscar's PC doesn't offer gone-1", enabled: true },
-    { why: "offline", text: "T3 Code isn't answering on Oscar's PC", enabled: false },
-  ])("a play with its own model is asked about with it: $why leaves the button on $enabled, since the dialog takes another model", async ({ why, text, enabled }) => {
-    mockApi({});
+    { why: "no_model", text: "Oscar's PC doesn't offer gone-1", others: { ok: true, computer_id: "c-1" }, enabled: true },
+    { why: "setup_required", text: "Oscar's PC isn't set up for Codex", others: { ok: true, computer_id: "c-1" }, enabled: true },
+    { why: "setup_required", text: "Oscar's PC isn't set up for Codex", others: { ok: false, reason: "no_computer_ready" }, enabled: false },
+  ])("a play whose own model can't run ($why) is enabled $enabled, as another model could run or not", async ({ why, text, others, enabled }) => {
+    mockApi({ resolve: others });
     const base = vi.mocked(api.get).getMockImplementation()!;
     vi.mocked(api.get).mockImplementation(async (...args: Parameters<typeof api.get>) => {
       if (args[0] === "/api/pairing/resolve" && (args[1]?.params as { model?: string } | undefined)?.model === "gone-1") {
