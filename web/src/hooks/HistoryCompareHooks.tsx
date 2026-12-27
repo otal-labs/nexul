@@ -12,6 +12,10 @@ export interface HistoryCompare {
   titleChanged: boolean;
   /** How many changes the body shows, the title's included; the stepper's count. */
   changes: number;
+  /** One side is a source and the other a built bundle, so the picked version shows whole instead of with every line marked. */
+  incomparable: boolean;
+  /** The picked version kept no source; its body is the built bundle. */
+  bundled: boolean;
   isPending: boolean;
   error: Error | null;
 }
@@ -27,7 +31,9 @@ export const useHistoryCompare = (
 ): HistoryCompare => {
   const after = useFetchHistoryVersion(version === undefined ? undefined : versionUrl(version));
   const before = useFetchHistoryVersion(previous === undefined ? undefined : versionUrl(previous));
-  const compare = showChanges && previous !== undefined;
+  const wanted = showChanges && previous !== undefined;
+  const incomparable = wanted && !!after.data && !!before.data && !!after.data.bundled !== !!before.data.bundled;
+  const compare = wanted && !incomparable;
 
   const title = useMemo<DiffSegment[]>(() => {
     if (after.data?.title === undefined) return [];
@@ -49,6 +55,8 @@ export const useHistoryCompare = (
     title,
     titleChanged,
     changes: compare ? (runs?.filter((run) => run.change > 0).length ?? 0) + (titleChanged ? 1 : 0) : 0,
+    incomparable,
+    bundled: !!after.data?.bundled,
     isPending: after.isPending || (compare && before.isPending),
     error: after.error ?? (compare ? before.error : null),
   };

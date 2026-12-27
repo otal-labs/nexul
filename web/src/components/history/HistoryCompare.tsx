@@ -36,9 +36,11 @@ export const HistoryCompare = ({ ref, picked, restored, previous, compare, view,
       view={view}
       onView={onView}
       ready={!!compare.runs}
+      incomparable={compare.incomparable}
       changes={compare.changes}
       step={step}
       onHop={onHop}
+      bodyKind={bodyKind}
     />
     <div ref={ref} className="mr-2 min-h-0 flex-1 overflow-y-auto [scroll-padding-top:56px] [scrollbar-gutter:stable]">
       {/* A solid cap, so text scrolled under the strip never shows faded against its hairline. */}
