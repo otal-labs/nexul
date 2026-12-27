@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { InstanceVersionSection } from "@/components/settings/InstanceVersionSection";
+import { useServerUpdateStore } from "@/stores/serverUpdateStore";
 
 vi.mock("@/hooks/useActionState", async () => (await import("@/test/liveActions")).liveActions);
 
@@ -58,8 +59,7 @@ const upgrading = (status: "pending" | "started") => ({
   },
 });
 
-// DeployStepRow names each phase's state for screen readers in a visually hidden span after the label.
-const phaseState = (label: string) => screen.getByText(label).nextElementSibling?.textContent;
+const upgradeBar = () => screen.findByRole("progressbar", { name: "Upgrade progress" });
 
 const failedUpgrade = (error: string) => ({
   data: {
@@ -87,6 +87,7 @@ describe("InstanceVersionSection", () => {
     mocks.get.mockReset();
     mocks.post.mockReset();
     confirmOpen.mockReset();
+    useServerUpdateStore.setState({ starting: null });
   });
 
   it("leads with the newer release and offers Upgrade when one is available", async () => {
@@ -171,11 +172,10 @@ describe("InstanceVersionSection", () => {
     mocks.get.mockResolvedValue(upgrading("started"));
     renderSection();
 
-    await screen.findByText("Download and install v0.2.0-beta-004");
-    expect(phaseState("Hand off to this machine")).toBe("done");
-    expect(phaseState("Download and install v0.2.0-beta-004")).toBe("active");
-    expect(phaseState("Restart on v0.2.0-beta-004")).toBe("pending");
-    expect(screen.getByText("Upgrading to v0.2.0-beta-004")).toBeInTheDocument();
+    expect(await upgradeBar()).toHaveAttribute("aria-valuenow", "1");
+    expect(screen.getByText("Downloading and installing")).toBeInTheDocument();
+    expect(screen.getByText("v0.2.0-beta-003")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Release notes for v0.2.0-beta-004" })).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
@@ -183,22 +183,30 @@ describe("InstanceVersionSection", () => {
     mocks.get.mockResolvedValue(upgrading("pending"));
     renderSection();
 
-    await screen.findByText("Hand off to this machine");
-    expect(phaseState("Hand off to this machine")).toBe("active");
-    expect(phaseState("Download and install v0.2.0-beta-004")).toBe("pending");
+    expect(await upgradeBar()).toHaveAttribute("aria-valuenow", "0");
+    expect(screen.getByText("Handing off to this machine")).toBeInTheDocument();
   });
 
   it("reads a failed poll mid-upgrade as the restart, not an error", async () => {
     mocks.get.mockResolvedValueOnce(upgrading("started"));
     const client = renderSection();
-    await screen.findByText("Download and install v0.2.0-beta-004");
+    await screen.findByText("Downloading and installing");
 
     mocks.get.mockRejectedValueOnce(new Error("Network Error"));
     await client.refetchQueries();
 
-    await waitFor(() => expect(phaseState("Restart on v0.2.0-beta-004")).toBe("active"));
-    expect(phaseState("Download and install v0.2.0-beta-004")).toBe("done");
+    expect(await screen.findByText("Restarting")).toBeInTheDocument();
+    expect(await upgradeBar()).toHaveAttribute("aria-valuenow", "2");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("fills the restart by the steps the starting server has counted", async () => {
+    mocks.get.mockResolvedValue(upgrading("started"));
+    useServerUpdateStore.setState({ starting: { version: "v0.2.0-beta-004", step: "Updating the database: 30 of 120 changes", done: 30, total: 120 } });
+    renderSection();
+
+    expect(await screen.findByText("Restarting")).toBeInTheDocument();
+    expect((await upgradeBar()).lastElementChild?.firstElementChild).toHaveStyle({ width: "25%" });
   });
 
   it("shows when the last upgrade finished and offers the next one when a newer release exists", async () => {
@@ -236,9 +244,7 @@ describe("InstanceVersionSection", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("500 Internal Server Error");
     expect(screen.getByText("Upgrade to v0.2.0-beta-004 failed", { selector: "span" })).toBeInTheDocument();
-    expect(phaseState("Hand off to this machine")).toBe("done");
-    expect(phaseState("Download and install v0.2.0-beta-004")).toBe("failed");
-    expect(screen.getByText("2s")).toBeInTheDocument();
+    expect(screen.getByText("Stopped after 2s")).toBeInTheDocument();
     expect(screen.getByText("journalctl -u 'nexul-upgrade-*'")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
   });
@@ -252,7 +258,7 @@ describe("InstanceVersionSection", () => {
 
     expect(await screen.findByText("Up to date")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.queryByText("Download and install v0.2.0-beta-004")).not.toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
   it("posts the upgrade request once the confirmation dialog is accepted", async () => {
