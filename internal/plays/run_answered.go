@@ -307,7 +307,8 @@ func (r *Runner) reachable(ctx context.Context, trail *Trail) error {
 		return nil
 	}
 	_, err := r.harness.ResolveRecordedTarget(ctx, trail.StarterID, trail.ProjectID, HarnessChoice{ComputerID: to.ComputerID,
-		HarnessProjectID: to.HarnessProjectID, Worktree: to.Worktree, Provider: to.Provider, Model: to.Model, ModelOptions: to.ModelOptions})
+		HarnessProjectID: to.HarnessProjectID, Worktree: to.Worktree, Provider: to.Provider, Model: to.Model, ModelOptions: to.ModelOptions,
+		EveryTool: mayDoAll(trail.Toolset, trail.HeldTo, trail.MCPServerIDs)})
 	return err
 }
 

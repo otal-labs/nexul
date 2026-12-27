@@ -9,7 +9,8 @@ Decision: such a run gets a token of its own, on one lasting copy of the person'
 - **The agent asks for its headers.** The copy's launch arguments replace the `nexul` MCP server with one whose
   `headersHelper` is the Nexul app on the computer. Claude Code runs it as it connects, and once more when a call is refused, with
   `T3CODE_THREAD_ID` in its environment. The app keeps each run's token in a file named after the thread and answers with it. With no
-  run on the thread it answers with the person's own header, so their messages there go on as `computer`.
+  run on the thread it answers with the person's own header, so their messages there go on as `computer`. It does so only when
+  their settings name the same Nexul as the copy: a computer set up for another one since holds that one's token.
 - **One copy, one session.** The copy has the person's home folder, so a thread moves to it and back with its history. The person's
   other MCP servers stay. A copy that also holds rules (ADR 0510) is another one, and so is the one of a turn with rules and no run.
 - **The token is what the computer's was.** It asks before the same tools and is held to the same projects. Holding the computer's
@@ -19,9 +20,10 @@ Decision: such a run gets a token of its own, on one lasting copy of the person'
   runs would leave the second one calling as the computer. The app therefore names the thread beside the person's header
   (`X-Nexul-Thread`), and Nexul refuses the computer's token on a thread where a run with a token of its own goes. The app is asked
   again and answers with the run's. The header can only have a call refused, so nobody gains by sending it.
-- **It lives as long as the run.** `play.run_finished` takes it off the computer and revokes it. A turn that ends on a question, a
+- **It lives as long as the run.** `play.run_finished` takes it off the computer and revokes it. An end takes the
+  tokens made before it, by id, whatever the run does by the time it is heard: a run continued since keeps its new one. A turn that ends on a question, a
   lost connection or a restart of Nexul ends nothing: startup now keeps the tokens of runs still going. Seven days is the limit for
-  one nobody ended. The oldest token on a thread is the one handed out, so a run queued behind another lends it no name.
+  one nobody ended; a run still going then is refused rather than named as the computer. The oldest token on a thread is the one handed out, so a run queued behind another lends it no name.
 - **The computer is told which runs go, not which ended.** Each token put there, each run's end and each time the computer connects
   names the tokens still live, and the app lets go of every other. One revoked while the computer was away
   never stands before the next run's.

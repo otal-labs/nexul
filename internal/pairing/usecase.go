@@ -685,6 +685,8 @@ type ResolvedTarget struct {
 	ModelOptions     []harness.OptionSetting
 	// Worktree starts a new harness thread in a fresh git worktree instead of the T3 project's folder.
 	Worktree bool
+	// OwnToken, on a target to confirm, is a run that needs a token of its own there (ADR 0606).
+	OwnToken bool
 	// PassedOver are the computers before this one that could not take the turn, and why.
 	PassedOver []PassOver
 	// provider is the run's provider as T3 Code just listed it, or as the facts last had it.
@@ -717,6 +719,9 @@ func (s *Service) ResolveConfirmedTarget(ctx context.Context, userID string, tar
 	resolved, err := s.resolveConfirmedTarget(ctx, userID, target)
 	if err != nil {
 		return nil, err
+	}
+	if m := s.noTokenThere(userID, resolved); m != nil {
+		return nil, m
 	}
 	return s.requireSetup(ctx, resolved)
 }

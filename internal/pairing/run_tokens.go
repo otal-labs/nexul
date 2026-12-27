@@ -110,9 +110,12 @@ func (r *ownRun) put(ctx context.Context, session string) error {
 		return nil
 	}
 	defer r.s.holds.computers.Take(r.computerID)()
-	going, err := r.s.goingRunTokens(ctx, r.computerID, "")
+	going, err := r.s.goingRunTokens(ctx, r.computerID, nil)
 	if err != nil {
 		return err
+	}
+	if !slices.Contains(going, r.token.ID) {
+		return fmt.Errorf("%w: the run's Nexul token was revoked before it started; start it again", apperrs.ErrConflict)
 	}
 	if err := r.s.tokenKeeper.PutRunToken(ctx, r.computerID, session, r.token, going); err != nil {
 		return fmt.Errorf("the run's token could not be put on the computer, so the run did not start: %w", err)
@@ -149,13 +152,16 @@ func (s *Service) noRunOn(ctx context.Context, computerID string) (bool, error) 
 
 func going(h RunHold) bool { return !h.Ended }
 
-// EndRunTokens ends every token of the play run trailID, which is over: off computerID first, where an agent still on the
-// session then reaches Nexul as the computer again, and then for good.
-func (s *Service) EndRunTokens(ctx context.Context, trailID, computerID string) error {
+// EndRunTokens ends the tokens the play run trailID had when it ended: off computerID first, where an agent still on the session
+// then reaches Nexul as the computer again, and then for good. ended is the id of the event that said so: ids sort by when they
+// were made, so a token with a later one is of the run going on since, and one with an earlier one is over whatever the run
+// does now.
+func (s *Service) EndRunTokens(ctx context.Context, trailID, computerID, ended string) error {
 	if s.runTokens == nil || trailID == "" {
 		return nil
 	}
-	if err := s.keepRunTokens(ctx, computerID, trailID); err != nil {
+	over := func(t LiveRunToken) bool { return t.TrailID == trailID && t.ID < ended }
+	if err := s.keepRunTokens(ctx, computerID, over); err != nil {
 		logging.FromCtx(ctx).Info("a computer keeps an ended run's token until it is heard from again", "computer_id", computerID, "error", err)
 	}
 	live, err := s.runTokens.LiveRunTokens(ctx)
@@ -164,7 +170,7 @@ func (s *Service) EndRunTokens(ctx context.Context, trailID, computerID string) 
 	}
 	var errs []error
 	for _, t := range live {
-		if t.TrailID != trailID {
+		if !over(t) {
 			continue
 		}
 		if err := s.runTokens.RevokeRunToken(ctx, t.UserID, t.ID); err != nil && !errors.Is(err, apperrs.ErrNotFound) {
@@ -174,9 +180,9 @@ func (s *Service) EndRunTokens(ctx context.Context, trailID, computerID string) 
 	return errors.Join(errs...)
 }
 
-// keepRunTokens has a computer let go of every run's token but those of its going runs, which over is no longer one of. One
+// keepRunTokens has a computer let go of every run's token but those of its going runs, less any over names. One
 // ask at a time, so a list read before a run started never takes away the token put there since.
-func (s *Service) keepRunTokens(ctx context.Context, computerID, over string) error {
+func (s *Service) keepRunTokens(ctx context.Context, computerID string, over func(LiveRunToken) bool) error {
 	if s.runTokens == nil || s.tokenKeeper == nil || computerID == "" {
 		return nil
 	}
@@ -188,14 +194,14 @@ func (s *Service) keepRunTokens(ctx context.Context, computerID, over string) er
 	return s.tokenKeeper.KeepRunTokens(ctx, computerID, going)
 }
 
-func (s *Service) goingRunTokens(ctx context.Context, computerID, over string) ([]string, error) {
+func (s *Service) goingRunTokens(ctx context.Context, computerID string, over func(LiveRunToken) bool) ([]string, error) {
 	live, err := s.runTokens.LiveRunTokens(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list the runs with a token of their own on computer %s: %w", computerID, err)
 	}
 	going := []string{}
 	for _, t := range live {
-		if t.ComputerID == computerID && (over == "" || t.TrailID != over) {
+		if t.ComputerID == computerID && (over == nil || !over(t)) {
 			going = append(going, t.ID)
 		}
 	}

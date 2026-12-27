@@ -168,7 +168,7 @@ func runRequest(userID, projectID string, choice plays.HarnessChoice, room pairi
 func (a playsHarnessResolver) ResolveRecordedTarget(ctx context.Context, userID, _ string, choice plays.HarnessChoice) (plays.HarnessChoice, error) {
 	return toHarnessChoice(a.svc.ResolveConfirmedTarget(ctx, userID, pairing.ResolvedTarget{
 		Computer: pairing.Computer{ID: choice.ComputerID}, HarnessProjectID: choice.HarnessProjectID, Worktree: choice.Worktree,
-		Provider: choice.Provider, Model: choice.Model, ModelOptions: choice.ModelOptions,
+		Provider: choice.Provider, Model: choice.Model, ModelOptions: choice.ModelOptions, OwnToken: choice.EveryTool,
 	}))
 }
 

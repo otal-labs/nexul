@@ -135,7 +135,7 @@ func TestOpenGuestRun_AFullRunOnOnesOwnComputerHasATokenUntilTheRunEnds(t *testi
 	closeRun(t.Context())
 	assert.Len(t, c.live, 2, "a turn that ends leaves its run going: it may wait on an answer or a lost connection")
 	c.keepErr = errors.New("the computer is away")
-	require.NoError(t, s.EndRunTokens(t.Context(), "tr-1", laptop.ID))
+	require.NoError(t, s.EndRunTokens(t.Context(), "tr-1", laptop.ID, "t-9"))
 	assert.Equal(t, []string{"put t-1 beside [t-1]", "keep [t-2] on " + laptop.ID, "revoke t-1"}, c.steps, "off the computer before it stops working")
 	assert.Equal(t, []LiveRunToken{{ID: "t-2", UserID: laptop.UserID, ComputerID: laptop.ID, TrailID: "tr-2"}}, c.live)
 }
@@ -144,9 +144,30 @@ func TestOpenGuestRun_AFullRunOnOnesOwnComputerHasATokenUntilTheRunEnds(t *testi
 // token, and a computer that was away missed the end of its run.
 func TestRunTokens_OneRevokedWithoutTheComputerIsStillLetGo(t *testing.T) {
 	s, c := newRunTokenService(t)
-	require.NoError(t, s.EndRunTokens(t.Context(), "tr-gone", laptop.ID))
-	require.NoError(t, s.keepRunTokens(t.Context(), laptop.ID, ""))
+	require.NoError(t, s.EndRunTokens(t.Context(), "tr-gone", laptop.ID, "t-9"))
+	require.NoError(t, s.keepRunTokens(t.Context(), laptop.ID, nil))
 	assert.Equal(t, []string{"keep [] on " + laptop.ID, "keep [] on " + laptop.ID}, c.steps)
+}
+
+// TestEndRunTokens_LeavesTheTokenOfTheRunGoingOnSince: a person continues the run while the computer is still being told of its end.
+func TestEndRunTokens_LeavesTheTokenOfTheRunGoingOnSince(t *testing.T) {
+	var idle []bool
+	s, c := newRunTokenService(t)
+	open := func() *harness.Target {
+		target := &harness.Target{Provider: "claudeAgent"}
+		_, err := s.OpenGuestRun(inRun(t, "tr-1"), laptop.UserID, laptop, opensRuns(&idle), target, mcptool.ToolsetFull)
+		require.NoError(t, err)
+		return target
+	}
+	require.NoError(t, open().Hold(t.Context(), "s-1"))
+	next := open()
+	require.NoError(t, s.EndRunTokens(t.Context(), "tr-1", laptop.ID, "t-1z"))
+	require.NoError(t, next.Hold(t.Context(), "s-1"))
+	assert.Equal(t, []string{"put t-1 beside [t-1]", "keep [t-2] on " + laptop.ID, "revoke t-1", "put t-2 beside [t-2]"}, c.steps)
+
+	cut := open()
+	require.NoError(t, s.EndRunTokens(t.Context(), "tr-1", laptop.ID, "t-9"))
+	require.ErrorIs(t, cut.Hold(t.Context(), "s-1"), apperrs.ErrConflict, "a token revoked before its prompt never starts a run")
 }
 
 func TestOpenGuestRun_WhatKeepsTheComputersToken(t *testing.T) {
@@ -181,6 +202,11 @@ func TestNoRunToken_PassesOverOnlyAComputerItsRunNeedsOneOn(t *testing.T) {
 	assert.Empty(t, s.noRunToken(full, current, claude))
 	current.Facts = &Facts{RunnerVersion: "old"}
 	assert.Contains(t, s.noRunToken(full, current, claude), "it updates itself")
+	old.Facts = &Facts{Providers: []ProviderFacts{{ID: "work", Driver: harness.DriverClaude}}}
+	var refusal *NotConfiguredError
+	require.ErrorAs(t, s.noTokenThere(laptop.UserID, &ResolvedTarget{Computer: old, Provider: "work", OwnToken: true}), &refusal, "an answer to a run there waits for it, and says so once")
+	assert.Equal(t, laptop.Name, refusal.Computer)
+	require.NoError(t, s.noTokenThere(laptop.UserID, &ResolvedTarget{Computer: old, Provider: "work"}))
 	full.req.UserID = "u-bob"
 	assert.Empty(t, s.noRunToken(full, current, claude), "a run on someone else's computer doesn't go through their app")
 }

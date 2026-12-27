@@ -141,9 +141,9 @@ func (r runTokens) keepOnly(ids []string) error {
 }
 
 // AnswerHeaders is the helper: it writes the headers the agent of session reaches Nexul with, the going run's own token or,
-// with no run going there, the person's as set up in Claude's own settings. A run's token that can't be read is an error,
+// with no run going there, the person's as set up in Claude's own settings for the Nexul at serverURL. A run's token that can't be read is an error,
 // never the person's instead.
-func AnswerHeaders(dir, session string, out io.Writer) error {
+func AnswerHeaders(dir, session, serverURL string, out io.Writer) error {
 	headers := map[string]string{}
 	if plainName(session) {
 		kept, err := runTokens{dir: dir}.read(session)
@@ -155,7 +155,7 @@ func AnswerHeaders(dir, session string, out io.Writer) error {
 		}
 	}
 	if len(headers) == 0 {
-		own, err := ownHeaders()
+		own, err := ownHeaders(serverURL)
 		if err != nil {
 			return err
 		}
@@ -170,8 +170,9 @@ func AnswerHeaders(dir, session string, out io.Writer) error {
 	return nil
 }
 
-// ownHeaders are those of the nexul server in Claude Code's own settings, which setting the computer up writes.
-func ownHeaders() (map[string]string, error) {
+// ownHeaders are those of the nexul server in Claude Code's own settings, which setting the computer up writes. A computer set
+// up for another Nexul since holds that one's token there, which this one must never be sent.
+func ownHeaders(serverURL string) (map[string]string, error) {
 	dir := os.Getenv("CLAUDE_CONFIG_DIR")
 	if dir == "" {
 		home, err := os.UserHomeDir()
@@ -190,6 +191,7 @@ func ownHeaders() (map[string]string, error) {
 	var settings struct {
 		MCPServers struct {
 			Nexul struct {
+				URL     string            `json:"url"`
 				Headers map[string]string `json:"headers"`
 			} `json:"nexul"`
 		} `json:"mcpServers"`
@@ -197,7 +199,7 @@ func ownHeaders() (map[string]string, error) {
 	if err := json.Unmarshal(raw, &settings); err != nil {
 		return nil, fmt.Errorf("decode Claude's settings: %w", err)
 	}
-	if settings.MCPServers.Nexul.Headers == nil {
+	if settings.MCPServers.Nexul.Headers == nil || serverURL == "" || settings.MCPServers.Nexul.URL != serverURL {
 		return map[string]string{}, nil
 	}
 	return settings.MCPServers.Nexul.Headers, nil

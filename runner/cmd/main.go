@@ -155,7 +155,7 @@ func answeredAgent(command, dir string) bool {
 	case runner.HookCommand:
 		answerHook(dir)
 	case runner.HeadersCommand:
-		if err := runner.AnswerHeaders(dir, os.Getenv("T3CODE_THREAD_ID"), os.Stdout); err != nil {
+		if err := runner.AnswerHeaders(dir, os.Getenv("T3CODE_THREAD_ID"), os.Getenv("CLAUDE_CODE_MCP_SERVER_URL"), os.Stdout); err != nil {
 			fail(err)
 		}
 	default:

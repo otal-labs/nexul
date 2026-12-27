@@ -87,7 +87,7 @@ type trailReader interface {
 	GetTrail(ctx context.Context, id string) (*plays.Trail, error)
 }
 
-// endRunTokens ends an ended run's own tokens; one going again by the time its end is heard keeps them (ADR 0606).
+// endRunTokens ends the tokens a play run had when it ended (ADR 0606).
 func endRunTokens(p *pairing.Service, trails trailReader) func(ctx context.Context, evt eventbus.Event) error {
 	return func(ctx context.Context, evt eventbus.Event) error {
 		var ended plays.RunFinishedEvent
@@ -96,11 +96,11 @@ func endRunTokens(p *pairing.Service, trails trailReader) func(ctx context.Conte
 		}
 		t, err := trails.GetTrail(ctx, ended.TrailID)
 		if errors.Is(err, apperrs.ErrNotFound) {
-			return p.EndRunTokens(ctx, ended.TrailID, "")
+			return p.EndRunTokens(ctx, ended.TrailID, "", evt.ID)
 		}
-		if err != nil || t.State.Active() {
+		if err != nil {
 			return err
 		}
-		return p.EndRunTokens(ctx, ended.TrailID, t.ComputerID)
+		return p.EndRunTokens(ctx, ended.TrailID, t.ComputerID, evt.ID)
 	}
 }

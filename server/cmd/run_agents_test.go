@@ -15,6 +15,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/plays"
 )
@@ -146,14 +147,17 @@ VALUES ('tr-1', 'workspace-default', 'p1', 'Implement with AI', 'ticket', 'tk1',
 	require.NoError(t, err)
 	computer, err := c.store.Pairing.GetComputer(t.Context(), "u-alice", c.laptop)
 	require.NoError(t, err)
+	before := ids.New()
 	target := &harness.Target{Provider: "claudeAgent"}
 	closeRun, err := svc.OpenGuestRun(identity.WithTrail(as("u-alice"), "tr-1"), "u-alice", *computer, lastingClient{}, target, mcptool.ToolsetFull)
 	require.NoError(t, err)
 	require.NoError(t, target.Hold(t.Context(), "th1"))
 	closeRun(t.Context())
 	end := endRunTokens(svc, c.store.PlayTrails)
-	finished := eventbus.Event{Topic: plays.TopicRunFinished, Payload: []byte(`{"trail_id":"tr-1"}`)}
-	require.NoError(t, end(t.Context(), finished), "an end heard late, of a run that goes again")
+	finished := func(id string) eventbus.Event {
+		return eventbus.Event{ID: id, Topic: plays.TopicRunFinished, Payload: []byte(`{"trail_id":"tr-1"}`)}
+	}
+	require.NoError(t, end(t.Context(), finished(before)), "an end heard late, of a run that goes again")
 
 	_, err = c.svc.authSvc.RevokeRunPATs(t.Context(), runGoesOn(c.store))
 	require.NoError(t, err)
@@ -177,11 +181,11 @@ VALUES ('tr-1', 'workspace-default', 'p1', 'Implement with AI', 'ticket', 'tk1',
 	require.NoError(t, rows.Err())
 	assert.Equal(t, [][3]string{{"run", c.laptop, "tr-1"}, {"computer", c.laptop, ""}}, got)
 
-	_, err = c.db.Exec(`UPDATE play_trails SET state = 'done', ended_at = 2 WHERE id = 'tr-1'`)
-	require.NoError(t, err)
-	require.NoError(t, end(t.Context(), finished))
+	require.NoError(t, end(t.Context(), finished(ids.New())), "even one reopened for a moment for news that was old")
 	assert.Equal(t, http.StatusUnauthorized, mcpStatus(t, c.h, kept["th1"]).Code, "the token ends with the run")
 	assert.Equal(t, http.StatusOK, mcpStatus(t, c.h, own).Code)
+	_, err = c.db.Exec(`UPDATE play_trails SET state = 'done', ended_at = 2 WHERE id = 'tr-1'`)
+	require.NoError(t, err)
 	on, err := c.store.PATs.RunOnThread(t.Context(), c.laptop, "th1")
 	require.NoError(t, err)
 	assert.False(t, on, "the thread is the person's again")

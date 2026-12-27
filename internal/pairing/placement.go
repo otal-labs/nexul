@@ -463,6 +463,24 @@ func (s *Service) noRunToken(p *plan, c Computer, provider ProviderFacts) string
 	return ""
 }
 
+// noTokenThere refuses a confirmed target whose run needs a token its computer can't give yet, as placing a new run does.
+func (s *Service) noTokenThere(userID string, t *ResolvedTarget) error {
+	if !t.OwnToken || t.Computer.Facts == nil {
+		return nil
+	}
+	i := slices.IndexFunc(t.Computer.Facts.Providers, func(f ProviderFacts) bool { return f.ID == t.Provider })
+	if i < 0 {
+		return nil
+	}
+	c := t.Computer
+	text := s.noRunToken(&plan{req: RunRequest{UserID: userID, OwnToken: true}}, c, t.Computer.Facts.Providers[i])
+	if text == "" {
+		return nil
+	}
+	return &NotConfiguredError{Reason: ReasonNoComputerReady, Computer: c.Name, ComputerID: c.ID,
+		PassedOver: []PassOver{{ComputerID: c.ID, Name: c.Name, Why: PassOverNoRunToken, Text: c.Name + text}}}
+}
+
 // reachable is whether c is paired, its session current, and its runner and T3 Code answering, as last heard.
 func (s *Service) reachable(ctx context.Context, c Computer) *miss {
 	if !c.Paired() {

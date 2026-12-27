@@ -198,7 +198,7 @@ func (s *Service) HandleRunnerChanged(ctx context.Context, ev eventbus.Event) er
 		logging.Go(logging.FromCtx(ctx), "drop ended runs' rules", func() { s.dropLeftRules(ctx, p.UserID, p.ComputerID) })
 		logging.Go(logging.FromCtx(ctx), "drop ended runs' tokens", func() {
 			// One whose app keeps no tokens has none to drop.
-			if err := s.keepRunTokens(ctx, p.ComputerID, ""); err != nil && !errors.Is(err, ErrNoRuleKeeping) {
+			if err := s.keepRunTokens(ctx, p.ComputerID, nil); err != nil && !errors.Is(err, ErrNoRuleKeeping) {
 				logging.FromCtx(ctx).Info("a computer keeps ended runs' tokens until it connects again", "computer_id", p.ComputerID, "error", err)
 			}
 		})

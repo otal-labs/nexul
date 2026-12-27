@@ -16,7 +16,7 @@ import (
 func authOf(t *testing.T, r runTokens, session string) string {
 	t.Helper()
 	var out bytes.Buffer
-	require.NoError(t, AnswerHeaders(r.dir, session, &out))
+	require.NoError(t, AnswerHeaders(r.dir, session, nexulURL, &out))
 	var headers map[string]string
 	require.NoError(t, json.Unmarshal(out.Bytes(), &headers))
 	return headers["Authorization"]
@@ -32,14 +32,16 @@ func ownSettings(t *testing.T, raw string) {
 	}
 }
 
-const personsNexul = `{"mcpServers":{"nexul":{"type":"http","headers":{"Authorization":"Bearer person"}}}}`
+const nexulURL = "https://nexul.example.com/mcp"
+
+const personsNexul = `{"mcpServers":{"nexul":{"type":"http","url":"https://nexul.example.com/mcp","headers":{"Authorization":"Bearer person"}}}}`
 
 func TestAnswerHeaders_ARunsTokenThatCantBeReadIsNeverThePersons(t *testing.T) {
 	ownSettings(t, personsNexul)
 	r := runTokens{dir: t.TempDir()}
 	require.NoError(t, os.WriteFile(r.file("s-1"), []byte("half a fi"), 0o600))
 	var out bytes.Buffer
-	require.Error(t, AnswerHeaders(r.dir, "s-1", &out))
+	require.Error(t, AnswerHeaders(r.dir, "s-1", nexulURL, &out))
 	assert.Empty(t, out.String())
 }
 
@@ -77,7 +79,7 @@ func TestAnswerHeaders_ThePersonsTokenNamesItsThread(t *testing.T) {
 	ownSettings(t, personsNexul)
 	r := runTokens{dir: t.TempDir()}
 	var out bytes.Buffer
-	require.NoError(t, AnswerHeaders(r.dir, "s-1", &out))
+	require.NoError(t, AnswerHeaders(r.dir, "s-1", nexulURL, &out))
 	assert.JSONEq(t, `{"Authorization":"Bearer person","X-Nexul-Thread":"s-1"}`, out.String())
 }
 
@@ -93,6 +95,17 @@ func TestAnswerHeaders_APersonWithNoNexulServerSendsNone(t *testing.T) {
 	for _, raw := range []string{"", "{}", `{"mcpServers":{"other":{}}}`} {
 		ownSettings(t, raw)
 		assert.Empty(t, authOf(t, runTokens{dir: t.TempDir()}, "s-1"), raw)
+	}
+}
+
+// TestAnswerHeaders_OneNexulIsNeverSentAnothersToken: a copy of the provider keeps the address of the Nexul that made it, and the
+// person's settings hold the token of whichever Nexul the computer was set up for last.
+func TestAnswerHeaders_OneNexulIsNeverSentAnothersToken(t *testing.T) {
+	ownSettings(t, personsNexul)
+	for _, other := range []string{"https://other.example.com/mcp", "https://nexul.example.com/mcp/", ""} {
+		var out bytes.Buffer
+		require.NoError(t, AnswerHeaders(t.TempDir(), "s-1", other, &out))
+		assert.JSONEq(t, `{}`, out.String(), other)
 	}
 }
 

@@ -113,7 +113,7 @@ func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Comp
 		if err := guests.CloseGuest(ctx, session, instance); err != nil {
 			logging.FromCtx(ctx).Warn("remove a run's own provider instance", "computer_id", computer.ID, "instance", instance, "error", err)
 		}
-		if err := s.runTokens.RevokeRunToken(ctx, userID, tokenID); err != nil {
+		if err := s.runTokens.RevokeRunToken(ctx, userID, tokenID); err != nil && !errors.Is(err, apperrs.ErrNotFound) {
 			logging.FromCtx(ctx).Error("revoke a run's own token", "computer_id", computer.ID, "error", err)
 		}
 	}, nil
