@@ -17,6 +17,8 @@ type streamItem struct {
 	Event            wireEvent  `json:"event"`
 	SnapshotSequence int64      `json:"snapshotSequence"`
 	Projection       projection `json:"projection"`
+	// HasMoreHistory is a snapshot whose window leaves out older items, and the finished subagents of their runs.
+	HasMoreHistory bool `json:"hasMoreHistory"`
 }
 
 type wireEvent struct {
@@ -219,6 +221,7 @@ func newWatch(messageID string) *watch {
 func (w *watch) apply(item streamItem) ([]harness.Update, *harness.TurnResult) {
 	if item.Kind == "snapshot" {
 		w.cursor = item.SnapshotSequence
+		w.usage.windowed = item.HasMoreHistory
 		return w.reset(item.Projection)
 	}
 	if item.Kind != "event" || item.Sequence <= w.cursor {
@@ -255,6 +258,7 @@ func (w *watch) reset(p projection) ([]harness.Update, *harness.TurnResult) {
 	for _, it := range items {
 		out = append(out, w.item(it)...)
 	}
+	w.cutShort(items)
 	notes, end := w.settle()
 	return append(out, notes...), end
 }
@@ -579,7 +583,7 @@ func (w *watch) end() ([]harness.Update, *harness.TurnResult) {
 		result.State = harness.TurnInterrupted
 	}
 	w.ended = true
-	result.Usage = w.tokens()
+	w.count(result)
 	return nil, result
 }
 

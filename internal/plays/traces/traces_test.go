@@ -353,6 +353,8 @@ func TestRunSpans_Usage(t *testing.T) {
 		{"a turn without a count", nil, []plays.TurnUsage{kept(1, 25, nil), kept(31, 60, second)}, []map[string]any{none, none, secondAttrs}},
 		{"a harness turn a steer split", first, []plays.TurnUsage{kept(1, 60, first)}, []map[string]any{firstAttrs, none, none}},
 		{"a turn whose end nobody heard", nil, []plays.TurnUsage{{StartedAt: at(1)}, kept(31, 60, second)}, []map[string]any{none, none, none}},
+		{"a turn that carries on from the one before", second, []plays.TurnUsage{kept(1, 25, first),
+			{StartedAt: at(31), EndedAt: &end, Usage: second, After: "pt#1", Through: "pt#2"}}, []map[string]any{secondAttrs, firstAttrs, none}},
 		// The trail keeps whole seconds, so the last turn can end a moment after the run does.
 		{"every turn counted", second, []plays.TurnUsage{kept(1, 25, first), kept(31, 61, second)}, []map[string]any{secondAttrs, firstAttrs, secondAttrs}},
 	}

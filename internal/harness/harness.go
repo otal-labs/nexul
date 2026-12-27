@@ -559,6 +559,9 @@ type TurnResult struct {
 	Unreached bool
 	// Usage is every token the turn used, nil unless the harness counted all of them (ADR 0605).
 	Usage *TokenUsage
+	// UsageAfter names the harness turn Usage carries on from, whose own count must stand beside it, "" when it stands
+	// alone; UsageThrough names the last one in it.
+	UsageAfter, UsageThrough string
 }
 
 // TokenUsage is a complete count of tokens; InputTokens includes the ones read from a cache.

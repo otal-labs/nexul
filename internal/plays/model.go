@@ -351,6 +351,9 @@ type TurnUsage struct {
 	StartedAt time.Time           `json:"started_at"`
 	EndedAt   *time.Time          `json:"ended_at,omitempty"`
 	Usage     *harness.TokenUsage `json:"usage,omitempty"`
+	// After and Through are harness.TurnResult's UsageAfter and UsageThrough.
+	After   string `json:"after,omitempty"`
+	Through string `json:"through,omitempty"`
 }
 
 // openTurn starts the count of the run's next turn; again is one an earlier process may have opened. A run that had turns
@@ -367,19 +370,23 @@ func (t *Trail) openTurn(at time.Time, first, again bool) {
 }
 
 // endTurn closes the open turn, if there is one, with what it used.
-func (t *Trail) endTurn(at time.Time, usage *harness.TokenUsage) {
+func (t *Trail) endTurn(at time.Time, end harness.TurnResult) {
 	n := len(t.Turns)
 	if n == 0 || t.Turns[n-1].EndedAt != nil {
 		return
 	}
 	t.Turns = slices.Clone(t.Turns)
-	t.Turns[n-1].EndedAt, t.Turns[n-1].Usage = &at, usage
+	t.Turns[n-1] = TurnUsage{StartedAt: t.Turns[n-1].StartedAt, EndedAt: &at, Usage: end.Usage, After: end.UsageAfter, Through: end.UsageThrough}
 }
 
-// totalUsage is what every turn used together, nil unless each has a complete count.
+// totalUsage is what every turn used together, nil unless each has a complete count and carries on from the one before it
+// here where it carries on at all: a turn of something else in between left tokens in the next count.
 func (t *Trail) totalUsage() *harness.TokenUsage {
 	counts := make([]*harness.TokenUsage, 0, len(t.Turns))
-	for _, turn := range t.Turns {
+	for i, turn := range t.Turns {
+		if turn.After != "" && (i == 0 || t.Turns[i-1].Through != turn.After) {
+			return nil
+		}
 		counts = append(counts, turn.Usage)
 	}
 	return harness.SumUsage(counts)

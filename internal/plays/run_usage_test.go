@@ -119,7 +119,33 @@ func TestOpenTurn_AfterARestart_GoesOnWithTheTurnThatWasOpen(t *testing.T) {
 	trail.openTurn(fixedNow, true, false)
 	trail.openTurn(fixedNow, false, true)
 	require.Len(t, trail.Turns, 1)
-	trail.endTurn(fixedNow, nil)
+	trail.endTurn(fixedNow, harness.TurnResult{})
 	trail.openTurn(fixedNow, false, true)
 	assert.Len(t, trail.Turns, 2, "news on an ended run's thread is a turn of its own")
+}
+
+// A ledger's count holds what the turn before it left uncounted, so it is only the run's when that turn is the run's too.
+func TestUsage_ACountThatCarriesOnFromAnotherTurn(t *testing.T) {
+	t.Parallel()
+	turn := func(after, through string) harness.TurnResult {
+		return harness.TurnResult{State: harness.TurnDone, Usage: tokens(100, 10), UsageAfter: after, UsageThrough: through}
+	}
+	for name, tt := range map[string]struct {
+		first, second harness.TurnResult
+		want          *harness.TokenUsage
+	}{
+		"the first turn follows someone else's": {turn("pt#1", "pt#2"), turn("pt#2", "pt#3"), nil},
+		"another turn ran between the run's":    {turn("", "pt#1"), turn("pt#2", "pt#3"), nil},
+		"the turn before has no count":          {harness.TurnResult{State: harness.TurnInterrupted}, turn("pt#1", "pt#2"), nil},
+		"the run's turns follow each other":     {turn("", "pt#1"), turn("pt#1", "pt#2"), tokens(200, 20)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newRunnerFixture()
+			trail, obs := driveTurn(t, f, ticketRun())
+			obs.OnStarted("th-1")
+			obs.OnFinished(tt.first, "")
+			assert.Equal(t, tt.want, continueRun(t, f, trail.ID, tt.second).Usage)
+		})
+	}
 }

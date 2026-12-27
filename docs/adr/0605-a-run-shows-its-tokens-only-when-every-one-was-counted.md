@@ -12,14 +12,24 @@ What a complete count takes, all of it:
   work woke included. `partial`, `unavailable`, no usage at all (an older T3 Code, protocol 1) and a local command's
   counters are blank.
 - **The provider's own ledger is added.** T3's count is the main agent's alone. `otherUsage` is the growth of the provider's
-  ledger over the turn less the main agent's count, so the two together are exactly that growth: subagents, compaction and
-  the small calls Claude Code makes by itself. Claude keeps such a ledger, so a Claude turn without `otherUsage` is blank:
-  the main agent's count alone is usually short. For another provider it is needed only when the turn had a subagent or
-  compacted its context.
-- **No subagent worked across the turn's start or end,** since the ledger puts its tokens in whichever turn is under way.
-- **No work was handed to a thread of its own.** A delegated task's tokens are counted there, not here.
-- **Nexul saw the turn from its start to its end.** One it joined at a later run after a restart is blank, and so is one that
-  ended without T3 Code's word.
+  ledger less the main agent's count, so the two together are that growth: subagents, compaction and the small calls
+  Claude makes by itself. Claude keeps such a ledger, so a Claude turn without `otherUsage` is blank: the main agent's count
+  alone is usually short. For another provider it is needed only when the turn had a subagent or compacted its context.
+- **The ledger's growth is all the run's.** It is measured from the last result of the turn before, not from this turn's start.
+  What Claude spent in between is in it: a call after the reply, such as the next message it suggests, a background subagent's
+  last work, and all of a turn that was stopped, since a stopped turn can end without a result and the ledger is restored when
+  the session is resumed. On 0.1.17 about two in three Claude turns that followed another carried such tokens, and few first
+  turns did. So a count stands only from its session's first turn on, or right after a turn the same run has already counted.
+  Turns are placed by their number on their provider thread.
+- **No subagent of the run worked past its last turn, and no work was handed to a thread of its own.** Those tokens are counted
+  elsewhere.
+- **Nexul saw the turn from its start to its end.** After a dropped connection or a restart T3 can send a window of the thread
+  that leaves out older subagents, hand-offs and compactions. A window that does not reach back to the turn's own message
+  leaves it blank, as does a turn joined at a later run or ended without T3 Code's word.
+- **T3 Code 0.1.17 or newer.** Before 0.1.14 a resumed Claude session counted its earlier turns again, and before 0.1.17 a late
+  Codex report could count twice. Nothing in the count tells, so an older version's is not read.
+
+How it is kept and shown:
 
 - **Kept per turn, in one column.** `play_trails.usage` is JSON: each turn's start, end and count, and the total once the run
   ended with every turn counted. A run from before is NULL; continued, it gets a turn without a count, so its total stays
@@ -31,12 +41,15 @@ What a complete count takes, all of it:
   always reads with the number of runs it is of.
 - **Traces.** The run's span and each turn's carry `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` and
   `gen_ai.usage.cache_read.input_tokens`, absent when unknown and never zero. A trace's turn starts at a person's message, so
-  one the harness answered inside a longer turn of its own, such as a steer, has none.
+  one the harness answered inside a longer turn of its own, such as a steer, has none. Nor has a Claude turn that carries on from
+  the one before it, whose late calls its count holds; the run's total is right for the two together.
 - **No model-call spans.** T3 Code reports counts per turn and no single model call, so there is nothing to build them from.
 - **No money.** Nothing turns a count into a price, a rate or a currency.
 
-Known limits: a run stopped or failed is mostly blank, because T3 Code calls its count partial. So is a run someone went on
-with inside T3 Code after it had ended.
+Known limits: a run stopped or failed is mostly blank, because T3 Code calls its count partial. So is a Claude run that goes on
+in a T3 thread used before, such as a ticket's second run, and one someone went on with inside T3 Code after it had ended.
+What Claude spends after a run's last reply is not in its count. T3 Code drops a result with no turns of its own that a
+background task's notice brings in mid-turn, and the growth up to it with it; it says nothing of this, so Nexul cannot tell.
 
 Rejected: showing a partial count marked as such, which is the guess again; summing the delegated threads, which can run on
 another machine; a rollup table, which the bounded index read does not need.

@@ -288,7 +288,7 @@ func (o *trailObserver) OnFinished(result harness.TurnResult, replyMessageID str
 	defer o.signalOpen(false)
 	if o.trail.State == TrailWaiting && o.stopReason == "" && result.State != harness.TurnInterrupted {
 		// The harness closed the turn under an unanswered question; the trail keeps waiting and the answer resumes it.
-		o.trail.endTurn(o.r.now().UTC(), result.Usage)
+		o.trail.endTurn(o.r.now().UTC(), result)
 		o.r.save(o.ctx, o.trail)
 		return
 	}

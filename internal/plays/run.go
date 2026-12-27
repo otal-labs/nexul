@@ -508,7 +508,7 @@ func (r *Runner) finish(ctx context.Context, trail *Trail, targetTitle string, r
 	now := r.now().UTC()
 	trail.State = trailStateOf(result.State)
 	trail.EndedAt = &now
-	trail.endTurn(now, result.Usage)
+	trail.endTurn(now, result)
 	trail.Usage = trail.totalUsage()
 	// A continued run starts with only its starter steering it, as every run does.
 	trail.TeammatesSteer = false

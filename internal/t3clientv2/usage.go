@@ -1,14 +1,20 @@
 package t3clientv2
 
 import (
+	"cmp"
+	"fmt"
 	"slices"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/harness"
 )
 
-// ledgerDriver keeps a count of everything its process spent, so a turn of its without otherUsage is missing some.
-const ledgerDriver = "claudeAgent"
+const (
+	// ledgerDriver keeps a count of everything its process spent, so a turn of its without otherUsage is missing some.
+	ledgerDriver = "claudeAgent"
+	// countsSince is the first T3 Code whose counts hold: older ones count a resumed session's or a late report's tokens twice.
+	countsSince = "v0.1.17"
+)
 
 // attempt is one try at a run, which names the run of each provider turn it made.
 type attempt struct {
@@ -17,9 +23,12 @@ type attempt struct {
 }
 
 type providerTurn struct {
-	ID            string `json:"id"`
-	RunAttemptID  string `json:"runAttemptId"`
-	NativeTurnRef struct {
+	ID           string `json:"id"`
+	RunAttemptID string `json:"runAttemptId"`
+	// Ordinal is the turn's place on its provider thread, from 1.
+	Ordinal          int    `json:"ordinal"`
+	ProviderThreadID string `json:"providerThreadId"`
+	NativeTurnRef    struct {
 		Driver string `json:"driver"`
 	} `json:"nativeTurnRef"`
 	StartedAt      string      `json:"startedAt"`
@@ -47,8 +56,10 @@ type usageCount struct {
 	turns    map[string]providerTurn
 	// compacted is whether a followed run compacted its context, which the main agent's count may leave out.
 	compacted bool
-	// joined is a Watch that picked up a later run of the turn than its first, whose tokens it never hears of.
-	joined bool
+	// windowed is whether the newest snapshot left older history out.
+	windowed bool
+	// missed is a turn whose tokens cannot all be known here: part of it was never heard of, or this T3 Code miscounts.
+	missed bool
 }
 
 func (u *usageCount) reset(p projection) {
@@ -75,62 +86,82 @@ func (u *usageCount) event(e wireEvent) {
 	}
 }
 
-// tokens is every token the followed runs used, nil when T3 left any of them out: a guess is never shown (ADR 0605).
-func (w *watch) tokens() *harness.TokenUsage {
+// cutShort notes a snapshot whose window starts after the turn's own message: a subagent, a hand-off or a compaction of
+// the turn may be older than it.
+func (w *watch) cutShort(items []turnItem) {
+	own := func(it turnItem) bool { return it.Type == "user_message" && it.MessageID == w.messageID }
+	if w.run.ID != "" && w.usage.windowed && !slices.ContainsFunc(items, own) {
+		w.usage.missed = true
+	}
+}
+
+// count sets on end every token the followed runs used, and nothing when T3 left any of them out: a guess is never
+// shown (ADR 0605).
+func (w *watch) count(end *harness.TurnResult) {
 	turns := w.providerTurns()
-	if w.usage.joined || w.run.UserMessageID != w.messageID || w.interleaved() {
-		return nil
+	subagents, whole := w.ownSubagents(turns)
+	if w.usage.missed || w.run.UserMessageID != w.messageID || !whole {
+		return
 	}
-	first, last, ok := spanOf(turns)
+	after, through, ok := ledgerSpan(turns)
 	if !ok {
-		return nil
+		return
 	}
-	subagents, ok := w.subagentsWithin(first, last)
-	if !ok {
-		return nil
-	}
-	needsLedger := subagents || w.usage.compacted || slices.ContainsFunc(turns, func(t providerTurn) bool { return t.TurnTokenUsage.HasSubagents })
+	needsLedger := subagents || w.usage.compacted
 	counts := make([]*harness.TokenUsage, 0, len(turns))
 	for _, t := range turns {
 		counts = append(counts, t.count(needsLedger))
 	}
-	return harness.SumUsage(counts)
+	if end.Usage = harness.SumUsage(counts); end.Usage != nil {
+		end.UsageAfter, end.UsageThrough = after, through
+	}
 }
 
-// spanOf is the turns' first start and last end; false when there are none, or one has no times or no usage.
-func spanOf(turns []providerTurn) (first, last time.Time, ok bool) {
-	for i, t := range turns {
-		from, to := itemTime(t.StartedAt), itemTime(t.CompletedAt)
-		if from.IsZero() || to.IsZero() || t.TurnTokenUsage == nil {
-			return first, last, false
+// ledgerSpan is where on the provider's ledger the turns' counts start and end. A ledger's count holds what was spent since
+// the turn before it was counted: that one's late calls, its subagents, all of it when it was stopped. So the turns must
+// follow each other, and they stand alone only from the session's first. Empty for turns no ledger counted.
+func ledgerSpan(turns []providerTurn) (after, through string, ok bool) {
+	var on []providerTurn
+	for _, t := range turns {
+		if t.TurnTokenUsage != nil && (t.NativeTurnRef.Driver == ledgerDriver || t.TurnTokenUsage.OtherUsage != nil) {
+			on = append(on, t)
 		}
-		if i == 0 || from.Before(first) {
-			first = from
+	}
+	if len(on) == 0 {
+		return "", "", true
+	}
+	slices.SortFunc(on, func(a, b providerTurn) int { return cmp.Compare(a.Ordinal, b.Ordinal) })
+	for i, t := range on {
+		if t.Ordinal != on[0].Ordinal+i || t.ProviderThreadID != on[0].ProviderThreadID {
+			return "", "", false
 		}
-		if to.After(last) {
+	}
+	place := func(ordinal int) string { return fmt.Sprintf("%s#%d", on[0].ProviderThreadID, ordinal) }
+	if first := on[0].Ordinal; first != 1 {
+		after = place(first - 1)
+	}
+	return after, place(on[len(on)-1].Ordinal), true
+}
+
+// ownSubagents is whether the followed runs had a subagent; whole is false when one worked past the last of turns, or was
+// handed to a thread of its own, whose tokens are not in this count.
+func (w *watch) ownSubagents(turns []providerTurn) (had, whole bool) {
+	last := time.Time{}
+	for _, t := range turns {
+		if to := itemTime(t.CompletedAt); to.After(last) {
 			last = to
 		}
 	}
-	return first, last, len(turns) > 0
-}
-
-// subagentsWithin is whether a subagent worked between first and last; ok is false when a followed run handed work to a
-// thread of its own, whose count is not in this one, or a subagent worked across either end, into another turn's count.
-func (w *watch) subagentsWithin(first, last time.Time) (within, ok bool) {
 	for _, s := range w.subagents {
-		if w.followed[s.RunID] && s.Origin != "provider_native" {
-			return false, false
-		}
-		from, to := itemTime(s.StartedAt), itemTime(s.CompletedAt)
-		if from.After(last) || !to.IsZero() && !to.After(first) {
+		if !w.followed[s.RunID] {
 			continue
 		}
-		if from.Before(first) || to.IsZero() || to.After(last) {
-			return false, false
+		if to := itemTime(s.CompletedAt); s.Origin != "provider_native" || to.IsZero() || to.After(last) {
+			return true, false
 		}
-		within = true
+		had = true
 	}
-	return within, true
+	return had, true
 }
 
 // providerTurns is every provider turn of the followed runs, nil when one of those runs or tries has none.
@@ -157,26 +188,15 @@ func (w *watch) providerTurns() []providerTurn {
 	return out
 }
 
-// interleaved is whether a run outside the turn ran between its runs, which could hold tokens of its subagents.
-func (w *watch) interleaved() bool {
-	newest := w.newest(func(run) bool { return true })
-	for id, r := range w.runs {
-		if !w.followed[id] && r.StartedAt != nil && r.Ordinal > w.run.Ordinal && r.Ordinal < newest.Ordinal {
-			return true
-		}
-	}
-	return false
-}
-
 // count is the turn's whole count, nil when T3 says it is not complete or the provider's ledger is needed and absent.
 func (t providerTurn) count(needsLedger bool) *harness.TokenUsage {
 	u := t.TurnTokenUsage
-	if u.UsageStatus != "complete" || u.LocalCommand {
+	if u == nil || u.UsageStatus != "complete" || u.LocalCommand {
 		return nil
 	}
 	out := harness.TokenUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CachedInputTokens: u.CachedInputTokens}
 	if u.OtherUsage == nil {
-		if needsLedger || t.NativeTurnRef.Driver == ledgerDriver {
+		if needsLedger || u.HasSubagents || t.NativeTurnRef.Driver == ledgerDriver {
 			return nil
 		}
 		return &out

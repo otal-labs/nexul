@@ -105,14 +105,15 @@ func splitTurns(steps []plays.ActivityEntry, start, end time.Time) []turn {
 }
 
 // turnUsage is what the harness turns between from and until used (until zero for the run's last turn), nil when one of
-// them has no complete count or runs past either end: a steer or a message typed in the harness splits a harness turn.
+// them has no complete count of its own or runs past either end: one that carries on from a turn before holds some of that
+// turn's tokens, and a steer or a message typed in the harness splits a harness turn.
 func turnUsage(kept []plays.TurnUsage, from, until time.Time) *harness.TokenUsage {
 	var counts []*harness.TokenUsage
 	for _, k := range kept {
 		if !until.IsZero() && !k.StartedAt.Before(until) || k.EndedAt != nil && !k.EndedAt.After(from) {
 			continue
 		}
-		if k.StartedAt.Before(from) || k.EndedAt == nil || !until.IsZero() && k.EndedAt.After(until) {
+		if k.After != "" || k.StartedAt.Before(from) || k.EndedAt == nil || !until.IsZero() && k.EndedAt.After(until) {
 			return nil
 		}
 		counts = append(counts, k.Usage)

@@ -35,13 +35,39 @@ func usageOf(extra map[string]any) map[string]any {
 	return u
 }
 
+// turnOf is the first turn of its provider thread; nth moves it.
 func turnOf(id, attemptID, driver, from, to string, usage map[string]any) map[string]any {
 	t := map[string]any{"id": id, "runAttemptId": attemptID, "nativeTurnRef": map[string]any{"driver": driver}, "status": "completed",
-		"startedAt": from, "completedAt": to}
+		"startedAt": from, "completedAt": to, "ordinal": 1, "providerThreadId": "pth-1"}
 	if usage != nil {
 		t["turnTokenUsage"] = usage
 	}
 	return t
+}
+
+// nth gives a provider turn its place on its provider thread, which T3 counts from 1.
+func nth(ordinal int, turn map[string]any) map[string]any {
+	turn["ordinal"] = ordinal
+	return turn
+}
+
+// moreHistory marks a snapshot as a window that leaves older history out.
+func moreHistory(t *testing.T, raw json.RawMessage) json.RawMessage {
+	t.Helper()
+	var item map[string]any
+	require.NoError(t, json.Unmarshal(raw, &item))
+	item["hasMoreHistory"] = true
+	b, err := json.Marshal(item)
+	require.NoError(t, err)
+	return b
+}
+
+// alone is what a run whose only turn ended so may show: a count that carries on from a turn before is not all its own.
+func alone(end harness.TurnResult) *harness.TokenUsage {
+	if end.UsageAfter != "" {
+		return nil
+	}
+	return end.Usage
 }
 
 func nativeSubagent(runID, from string, to any) map[string]any {
@@ -79,19 +105,16 @@ func TestWatch_Usage(t *testing.T) {
 			map[string]any{"id": "i-1", "runId": runOne, "type": "compaction", "status": "completed", "ordinal": 3}), nil},
 		{"a second try nobody counted", append(turn(usageOf(nil)), "run-attempt.created", attemptOf("a-2", runOne)), nil},
 		{"a second provider turn cut short", append(turn(usageOf(nil)), "provider-turn.updated",
-			turnOf("pt-2", "a-1", "claudeAgent", at("31"), at("40"), usageOf(map[string]any{"usageStatus": "partial"}))), nil},
+			nth(2, turnOf("pt-2", "a-1", "claudeAgent", at("31"), at("40"), usageOf(map[string]any{"usageStatus": "partial"})))), nil},
 		{"a task handed to a thread of its own", append(turn(usageOf(nil)), "subagent.updated",
 			map[string]any{"id": "sub-1", "runId": runOne, "origin": "app_owned", "status": "completed", "startedAt": at("02"), "completedAt": at("09")}), nil},
 		{"a subagent that outlived the turn", append(turn(usageOf(map[string]any{"hasSubagents": true})), "subagent.updated",
 			nativeSubagent(runOne, at("02"), at("31"))), nil},
-		{"a subagent an earlier run left working", append(turn(usageOf(nil)), "subagent.updated", nativeSubagent("run-0", "2026-12-20T09:59:00.000Z", at("05"))), nil},
 
 		{"a complete count", codex(usageOf(map[string]any{"otherUsage": nil})), counted(100, 10, &forty)},
-		{"an earlier run's subagent that was done", append(turn(usageOf(nil)), "subagent.updated",
-			nativeSubagent("run-0", "2026-12-20T09:58:00.000Z", "2026-12-20T09:59:00.000Z")), counted(100, 10, &forty)},
 		{"subagents counted by the ledger, whose cached part is unknown", append(turn(usageOf(map[string]any{"hasSubagents": true, "otherUsage": other})),
 			"subagent.updated", nativeSubagent(runOne, at("02"), at("09"))), counted(150, 15, nil)},
-		{"two provider turns", append(turn(usageOf(nil)), "provider-turn.updated", turnOf("pt-2", "a-1", "claudeAgent", at("31"), at("40"), usageOf(nil))),
+		{"two provider turns", append(turn(usageOf(nil)), "provider-turn.updated", nth(2, turnOf("pt-2", "a-1", "claudeAgent", at("31"), at("40"), usageOf(nil)))),
 			counted(200, 20, func() *int64 { n := int64(80); return &n }())},
 	}
 	for _, tt := range tests {
@@ -102,7 +125,7 @@ func TestWatch_Usage(t *testing.T) {
 				items = append(items, event(len(items)+1, tt.events[i].(string), tt.events[i+1]))
 			}
 			items = append(items, event(len(items)+1, "run.updated", startedRun(runOne, "m-1", runWaiting, 1)))
-			assert.Equal(t, tt.want, endOf(t, newWatch("m-1"), items).Usage)
+			assert.Equal(t, tt.want, alone(endOf(t, newWatch("m-1"), items)))
 		})
 	}
 }
@@ -120,38 +143,38 @@ func endOf(t *testing.T, w *watch, items []json.RawMessage) harness.TurnResult {
 func TestWatch_Usage_OfATurnInTwoRunsReadFromASnapshot(t *testing.T) {
 	t.Parallel()
 	const wake = "run:thread:th-1:ordinal:2"
-	snapshot := func(between string, second map[string]any) []json.RawMessage {
+	snapshot := func(place int, second map[string]any) []json.RawMessage {
 		return []json.RawMessage{snapshotItem(9, map[string]any{
 			"thread":    map[string]any{},
-			"runs":      []any{startedRun(runOne, "m-1", runCompleted, 1), startedRun("run-x", "m-x", runCompleted, 2), startedRun(wake, "m-2", runCompleted, 3)},
+			"runs":      []any{startedRun(runOne, "m-1", runCompleted, 1), startedRun(wake, "m-2", runCompleted, 2)},
 			"messages":  []any{map[string]any{"id": "m-2", "role": "user", "notification": map[string]any{"source": map[string]any{"kind": "background_task", "work": "subagent", "childThreadId": "th-2"}}}},
 			"subagents": []any{map[string]any{"id": "sub-1", "runId": runOne, "origin": "provider_native", "status": "completed", "childThreadId": "th-2", "startedAt": at("02"), "completedAt": at("35")}},
-			"attempts":  []any{attemptOf("a-1", runOne), attemptOf("a-2", wake), attemptOf("a-x", between)},
+			"attempts":  []any{attemptOf("a-1", runOne), attemptOf("a-2", wake)},
 			"providerTurns": []any{
 				turnOf("pt-1", "a-1", "claudeAgent", at("01"), at("30"), usageOf(map[string]any{"hasSubagents": true})),
-				turnOf("pt-x", "a-x", "claudeAgent", at("30"), at("31"), usageOf(nil)),
-				turnOf("pt-2", "a-2", "claudeAgent", at("36"), at("40"), second),
+				nth(place, turnOf("pt-2", "a-2", "claudeAgent", at("36"), at("40"), second)),
 			},
 		})}
 	}
-	withoutOther := func(items []json.RawMessage) []json.RawMessage {
-		var item map[string]any
-		require.NoError(t, json.Unmarshal(items[0], &item))
-		runs := item["projection"].(map[string]any)["runs"].([]any)
-		runs[1].(map[string]any)["startedAt"] = nil
-		b, err := json.Marshal(item)
-		require.NoError(t, err)
-		return []json.RawMessage{b}
-	}
-
-	assert.Nil(t, endOf(t, newWatch("m-1"), snapshot("run-x", usageOf(nil))).Usage, "another run between them may hold part of the subagent's tokens")
-	assert.Nil(t, endOf(t, newWatch("m-1"), withoutOther(snapshot("run-x", usageOf(map[string]any{"otherUsage": nil})))).Usage, "the woken run must count the subagent too")
+	assert.Nil(t, endOf(t, newWatch("m-1"), snapshot(3, usageOf(nil))).Usage, "another turn between them may hold part of the subagent's tokens")
+	assert.Nil(t, endOf(t, newWatch("m-1"), snapshot(2, usageOf(map[string]any{"otherUsage": nil}))).Usage, "the woken run must count the subagent too")
 	eighty := int64(80)
-	assert.Equal(t, counted(200, 20, &eighty), endOf(t, newWatch("m-1"), withoutOther(snapshot("run-x", usageOf(nil)))).Usage)
+	end := endOf(t, newWatch("m-1"), snapshot(2, usageOf(nil)))
+	assert.Equal(t, counted(200, 20, &eighty), end.Usage)
+	assert.Equal(t, []string{"", "pth-1#2"}, []string{end.UsageAfter, end.UsageThrough})
+}
 
-	joined := newWatch("m-1")
-	joined.usage.joined = true
-	assert.Nil(t, endOf(t, joined, withoutOther(snapshot("run-x", usageOf(nil)))).Usage, "a Watch that joined at a later run missed the first ones")
+func TestWatch_Usage_NamesTheTurnItsLedgerCarriesOnFrom(t *testing.T) {
+	t.Parallel()
+	window := func(items ...any) json.RawMessage {
+		return moreHistory(t, snapshotItem(200, map[string]any{"thread": map[string]any{}, "runs": []any{startedRun(runOne, "m-1", runWaiting, 1)}, "turnItems": items,
+			"attempts":      []any{attemptOf("a-1", runOne)},
+			"providerTurns": []any{nth(5, turnOf("pt-1", "a-1", "claudeAgent", at("01"), at("30"), usageOf(nil)))}}))
+	}
+	end := endOf(t, newWatch("m-1"), []json.RawMessage{window(map[string]any{"id": "i-1", "runId": runOne, "type": "user_message", "messageId": "m-1", "ordinal": 9})})
+	forty := int64(40)
+	assert.Equal(t, counted(100, 10, &forty), end.Usage, "a window that reaches back to the turn's own message holds all of it")
+	assert.Equal(t, []string{"pth-1#4", "pth-1#5"}, []string{end.UsageAfter, end.UsageThrough})
 }
 
 // After a restart the run is followed by its id; only its own message's run is the turn from its first token on.
@@ -159,15 +182,19 @@ func TestWatch_AfterARestart_CountsOnlyTheTurnItFollowedFromItsStart(t *testing.
 	t.Parallel()
 	forty := int64(40)
 	for name, tt := range map[string]struct {
-		messageID string
-		want      *harness.TokenUsage
+		messageID, version string
+		want               *harness.TokenUsage
 	}{
-		"a later run of the work": {"async-answer:rq-1", nil},
-		"the turn's own run":      {"nexul-tr-1", counted(100, 10, &forty)},
+		"a later run of the work":               {"async-answer:rq-1", "0.1.17", nil},
+		"a T3 Code that counts some twice":      {"nexul-tr-1", "0.1.16", nil},
+		"a nightly from before 0.1.17 was done": {"nexul-tr-1", "0.1.17-nightly.20261212.6100", nil},
+		"the turn's own run":                    {"nexul-tr-1", "0.1.17", counted(100, 10, &forty)},
+		"a later nightly":                       {"nexul-tr-1", "0.1.19-nightly.20261227.6872", counted(100, 10, &forty)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f, h := newFake(t, 2)
+			f.Version = tt.version
 			done := make(chan started, 1)
 			go func() {
 				r, err := h.Watch(t.Context(), harness.Target{Session: laptop(f), SessionID: "th-1", TurnID: "tr-1", Seen: true, Of: "tr-1"})
@@ -184,6 +211,57 @@ func TestWatch_AfterARestart_CountsOnlyTheTurnItFollowedFromItsStart(t *testing.
 			_, end := drainEnd(t, s.result.Updates)
 			require.NotNil(t, end)
 			assert.Equal(t, tt.want, end.Usage)
+		})
+	}
+}
+
+// What T3 leaves out of a snapshot's window, or spent before the turn, must never end up in a number.
+func TestWatch_Usage_TokensTheTurnCannotVouchFor(t *testing.T) {
+	t.Parallel()
+	const wake = "run:thread:th-1:ordinal:2"
+	other := map[string]any{"inputTokens": 50, "outputTokens": 5}
+	run := func(status string) map[string]any { return startedRun(runOne, "m-1", status, 1) }
+	fresh := snapshotItem(1, map[string]any{"thread": map[string]any{}})
+	started := []json.RawMessage{fresh, event(2, "run.created", run("running")), event(3, "run-attempt.created", attemptOf("a-1", runOne))}
+	counted := nth(2, turnOf("pt-1", "a-1", "claudeAgent", at("01"), at("30"), usageOf(map[string]any{"otherUsage": other})))
+	window := func(p map[string]any) json.RawMessage {
+		p["thread"] = map[string]any{}
+		return moreHistory(t, snapshotItem(200, p))
+	}
+	tests := []struct {
+		name  string
+		items []json.RawMessage
+	}{
+		{"an earlier run's subagent worked into the turn, and the reconnect's window lacks that run", append(started,
+			event(4, "subagent.updated", nativeSubagent("run-0", "2026-12-20T09:59:00.000Z", at("05"))),
+			window(map[string]any{"runs": []any{run(runWaiting)}, "attempts": []any{attemptOf("a-1", runOne)}, "providerTurns": []any{counted}}))},
+		{"the turn handed work to another thread, and the reconnect's window holds only the run it woke", append(started,
+			event(4, "provider-turn.updated", nth(1, turnOf("pt-1", "a-1", "claudeAgent", at("01"), at("10"), usageOf(nil)))),
+			event(5, "subagent.updated", map[string]any{"id": "sub-1", "runId": runOne, "origin": "app_owned", "status": "completed", "childThreadId": "th-2",
+				"startedAt": at("02"), "completedAt": at("20"), "completionDelivery": map[string]any{"state": "pending"}}),
+			event(6, "run.updated", run(runCompleted)),
+			window(map[string]any{
+				"runs":          []any{run(runCompleted), startedRun(wake, "m-2", runCompleted, 2)},
+				"messages":      []any{map[string]any{"id": "m-2", "role": "user", "delegatedCompletion": map[string]any{"parentRunId": runOne}}},
+				"attempts":      []any{attemptOf("a-2", wake)},
+				"providerTurns": []any{nth(2, turnOf("pt-2", "a-2", "claudeAgent", at("21"), at("40"), usageOf(nil)))},
+			}))},
+		{"Nexul restarted in a run whose compaction is older than the window", []json.RawMessage{
+			window(map[string]any{"runs": []any{run(runWaiting)}, "attempts": []any{attemptOf("a-1", runOne)},
+				"providerTurns": []any{nth(1, turnOf("pt-1", "a-1", "codex", at("01"), at("30"), usageOf(map[string]any{"otherUsage": nil})))}})}},
+		{"a subagent ended between the turn before and this one", append(started,
+			event(4, "provider-turn.updated", nth(1, turnOf("pt-0", "a-0", "claudeAgent", "2026-12-20T09:57:00.000Z", "2026-12-20T09:58:30.000Z", usageOf(nil)))),
+			event(5, "subagent.updated", nativeSubagent("run-0", "2026-12-20T09:58:00.000Z", "2026-12-20T09:59:59.000Z")),
+			event(6, "provider-turn.updated", counted), event(7, "run.updated", run(runWaiting)))},
+		{"the turn before was stopped, and Claude's restored ledger still holds it", append(started,
+			event(4, "provider-turn.updated", nth(1, turnOf("pt-0", "a-0", "claudeAgent", "2026-12-20T09:57:00.000Z", "2026-12-20T09:58:30.000Z",
+				map[string]any{"usageStatus": "unavailable", "hasSubagents": false}))),
+			event(5, "provider-turn.updated", counted), event(6, "run.updated", run(runWaiting)))},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Nil(t, alone(endOf(t, newWatch("m-1"), tt.items)))
 		})
 	}
 }

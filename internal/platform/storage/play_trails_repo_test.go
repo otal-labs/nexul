@@ -72,7 +72,7 @@ func TestPlayTrailsRepo_Update_UsageRoundTripsAndIsAbsentUntilKept(t *testing.T)
 
 	cached, end := int64(0), at.Add(time.Minute)
 	tr.Usage = &harness.TokenUsage{InputTokens: 100, OutputTokens: 10, CachedInputTokens: &cached}
-	tr.Turns = []plays.TurnUsage{{StartedAt: at, EndedAt: &end, Usage: tr.Usage}}
+	tr.Turns = []plays.TurnUsage{{StartedAt: at, EndedAt: &end, Usage: tr.Usage, After: "pt#1", Through: "pt#2"}}
 	require.NoError(t, s.PlayTrails.UpdateTrail(t.Context(), tr))
 	got, err = s.PlayTrails.GetTrail(t.Context(), "tr-1")
 	require.NoError(t, err)

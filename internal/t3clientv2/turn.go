@@ -16,6 +16,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/version"
 	"github.com/otal-labs/nexul/internal/t3rpc"
 )
 
@@ -658,6 +659,7 @@ func (t *turn) subscribe(ctx context.Context) (source, *watch, error) {
 	}
 	w := newWatch(t.messageID)
 	w.adopted = t.adopt
+	w.usage.missed = version.Newer(countsSince, "v"+t.conn.Version())
 	for !w.synced {
 		if err := t.next(ctx, src, w); err != nil {
 			src.Close()
@@ -690,7 +692,7 @@ func (t *turn) next(ctx context.Context, src source, w *watch) error {
 		if item.Kind == "snapshot" && t.adopt && !w.synced {
 			t.messageID = t.adoptedSince(item.Projection)
 			w.messageID = t.messageID
-			w.usage.joined = t.messageID != nexulMessagePrefix+t.target.TurnID
+			w.usage.missed = w.usage.missed || t.messageID != nexulMessagePrefix+t.target.TurnID
 		}
 		updates, end := w.apply(item)
 		t.caught = append(t.caught, updates...)
