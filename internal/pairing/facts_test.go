@@ -82,6 +82,30 @@ func TestHandleFactsReported_StoresTheReportAndWhatT3CodeLists(t *testing.T) {
 	assert.Equal(t, FactsChangedEvent{ComputerID: "c-laptop", UserID: "u-alice", FactsAt: testNow, MembersOnly: true}, f.repo.outbox[0].Payload)
 }
 
+// TestHandleFactsReported_TellsWhoItIsSharedWithOnlyWhenT3CodeStopsOrStarts: whether T3 Code answers decides where their
+// runs land; any other fact is the owner's alone, down to when it changed.
+func TestHandleFactsReported_TellsWhoItIsSharedWithOnlyWhenT3CodeStopsOrStarts(t *testing.T) {
+	t.Parallel()
+	f := newFactsFixture(t)
+	bus := &fakeBus{}
+	f.svc.bus = bus
+	f.repo.sharedWith = map[string][]Computer{"u-dave": {{ID: "c-laptop"}}}
+
+	for _, step := range []struct {
+		state string
+		disk  int64
+		told  []PlacementChangedEvent
+	}{
+		{"answering", 5e10, []PlacementChangedEvent{{UserID: "u-dave", MembersOnly: true}}},
+		{"answering", 9e10, nil},
+		{"not_running", 9e10, []PlacementChangedEvent{{UserID: "u-dave", MembersOnly: true}}},
+	} {
+		bus.placements = nil
+		require.NoError(t, f.svc.HandleFactsReported(t.Context(), reportEvent(t, laptopReport(step.state, step.disk))))
+		assert.Equal(t, step.told, bus.placements, "%s with %d free", step.state, step.disk)
+	}
+}
+
 // TestHandleFactsReported_AnUnchangedReportWritesNothing: the 6-hourly report of a computer whose facts stay the same
 // writes no row and publishes nothing; the first change writes once.
 func TestHandleFactsReported_AnUnchangedReportWritesNothing(t *testing.T) {

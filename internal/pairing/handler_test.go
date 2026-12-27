@@ -260,7 +260,7 @@ func TestHandler_Resolve_NotConfiguredReasons(t *testing.T) {
 		rec := doRequest(routes, http.MethodGet, "/api/pairing/resolve", "u1", nil)
 		require.Equal(t, http.StatusOK, rec.Code)
 		assert.JSONEq(t, `{"ok":false,"reason":"no_computer_ready","passed_over":[{"computer_id":"`+home.ID+
-			`","name":"Home","why":"no_chat_folder","text":"Home has no chat folder"}]}`, rec.Body.String())
+			`","name":"Home","why":"no_chat_folder","text":"Home has no chat folder"}],"shared":false}`, rec.Body.String())
 	})
 
 	t.Run("expired_token", func(t *testing.T) {

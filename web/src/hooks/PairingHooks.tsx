@@ -13,6 +13,7 @@ import { getPATsKey } from "@/hooks/AuthHooks";
 import type { ModelPick } from "@/models/ModelPick";
 import {
   HARNESS_READINESS_COPY,
+  SHARED_READINESS_COPY,
   PAIR_FIELDS,
   leftoverSessionNote,
   type Computer,
@@ -57,6 +58,8 @@ const RESOLVE_REASON_TO_STATE: Record<string, Exclude<HarnessReadiness["state"],
 interface ResolveResponse {
   ok: boolean;
   reason?: string;
+  // The computer it lands on, or one of those that refused, is someone else's, shared with the viewer.
+  shared?: boolean;
   computer_id?: string;
   harness_project_id?: string;
   provider?: string;
@@ -68,11 +71,13 @@ interface ResolveResponse {
 // The blocked state for a refused preview: its own copy, with every computer's reason after it when the server named them.
 const blockedReadiness = (data: ResolveResponse): HarnessReadiness => {
   const state = RESOLVE_REASON_TO_STATE[data.reason ?? ""] ?? "no_computer_ready";
-  const copy = HARNESS_READINESS_COPY[state];
+  const copy = (data.shared && SHARED_READINESS_COPY[state]) || HARNESS_READINESS_COPY[state];
   const passes = state === "needs_location" ? [] : (data.passed_over ?? []);
   const message = passes.length > 0 ? `${copy.message} ${passOverLines(passes)}.` : copy.message;
   const link = copy.link;
-  return { state, message, passedOver: passes, ...(link && { link }) };
+  // Offline is the refusal of the one computer there was.
+  const computerId = state === "offline" ? passes[0]?.computer_id : undefined;
+  return { state, message, passedOver: passes, ...(computerId && { computerId }), ...(link && { link }) };
 };
 
 // One request lists the viewer's computers and those shared with them; each hook selects its half.
@@ -184,7 +189,8 @@ export const useHarnessReadinessAnswered = (projectId: string, enabled: boolean)
 const NO_MODEL: ModelPick = { provider: "", model: "" };
 
 // Joins the read-only resolve route, where a pressed play would land now (ADR 0165), with presence: ready needs both a
-// computer and a connected session.
+// computer and a connected session. Presence holds the viewer's own computers only, so for a shared one resolve's answer,
+// which read its runner's connection and T3 Code's state, stands alone.
 // Returns undefined while either query is loading, so callers never flash "offline" before presence has an answer.
 // tests is a play that works in the project's tests repository, which can land in another checkout (ADR 0204); own is the
 // play's own model, which a computer has to offer (ADR 0609).
@@ -209,10 +215,11 @@ export const useHarnessReadiness = (projectId?: string, tests = false, own?: Mod
     return blockedReadiness(resolve.data);
   }
   const computerId = resolve.data.computer_id ?? "";
-  if (presence.data?.[computerId] === "rejected") {
+  const state = resolve.data.shared ? "connected" : presence.data?.[computerId];
+  if (state === "rejected") {
     return { state: "expired", ...HARNESS_READINESS_COPY.expired };
   }
-  if (presence.data?.[computerId] !== "connected") {
+  if (state !== "connected") {
     return { state: "offline", computerId, ...HARNESS_READINESS_COPY.offline };
   }
   return {
@@ -429,8 +436,8 @@ export const pairingFollower: LiveFollower = {
   },
   // Several sessions of several teammates may change at once, so a burst is one read.
   "computer.team_sessions_changed": (_p: unknown, { client }) => afterTeamFrames("team", () => client.invalidateQueries({ queryKey: [getLiveSessionsKey] })),
-  // On a lent computer the owner's own list leaves out what an agent opened by itself.
-  "computer.grant_changed": (_p: unknown, { client }) => Promise.all([refetchComputers(client, false), client.invalidateQueries({ queryKey: [getLiveSessionsKey] })]),
+  // On a lent computer the owner's own list leaves out what an agent opened by itself; the other person's runs may land elsewhere.
+  "computer.grant_changed": (_p: unknown, { client }) => Promise.all([refetchComputers(client, true), client.invalidateQueries({ queryKey: [getLiveSessionsKey] })]),
   // Teammates' sessions also follow whatever may open or close a project or an account.
   ...followEach(
     [

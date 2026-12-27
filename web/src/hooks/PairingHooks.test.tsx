@@ -68,6 +68,30 @@ describe("useHarnessReadiness", () => {
     );
   });
 
+  it("is ready on a shared computer the server says can take the run, which the presence map never lists", async () => {
+    mockRoutes({ resolve: { ok: true, computer_id: "c-shared", shared: true }, presence: { c1: "connecting" } });
+    const { result } = renderHook(() => useHarnessReadiness("proj-1"), { wrapper });
+    await waitFor(() => expect(result.current).toMatchObject({ state: "ready", computerId: "c-shared" }));
+  });
+
+  const awayPass = { computer_id: "c-shared", name: "build-box", why: "offline", text: "build-box is offline" };
+  it.each([
+    ["offline", [awayPass], { state: "offline", computerId: "c-shared", message: "T3 Code on the computer shared with you is offline. build-box is offline." }],
+    ["expired_token", [], { state: "expired", message: "The pairing of the computer shared with you has expired or was revoked. Its owner can pair it again." }],
+    ["no_computer_ready", [awayPass], { state: "no_computer_ready", message: "No computer you can use can take a run right now. build-box is offline." }],
+  ])("never calls a shared computer yours when it is why the run is refused: %s", async (reason, passed_over, want) => {
+    mockRoutes({ resolve: { ok: false, reason, shared: true, passed_over }, presence: {} });
+    const { result } = renderHook(() => useHarnessReadiness("proj-1"), { wrapper });
+    await waitFor(() => expect(result.current).toMatchObject(want));
+  });
+
+  it("offers no re-pair of a shared computer, which only its owner can do", async () => {
+    mockRoutes({ resolve: { ok: false, reason: "expired_token", shared: true, passed_over: [] }, presence: {} });
+    const { result } = renderHook(() => useHarnessReadiness("proj-1"), { wrapper });
+    await waitFor(() => expect(result.current).toBeDefined());
+    expect(result.current).not.toHaveProperty("link");
+  });
+
   it("asks for a re-pair when T3 Code refused the resolved computer's session", async () => {
     mockRoutes({ resolve: { ok: true, computer_id: "c1" }, presence: { c1: "rejected" } });
     const { result } = renderHook(() => useHarnessReadiness(), { wrapper });
@@ -188,6 +212,15 @@ describe("the pairing follower", () => {
     await followFrame(pairingFollower, "computer.facts_changed", { computer_id: "c1", user_id: "u1", facts_at: "2026-10-10T12:00:00Z" }, client);
     const keys = [["getComputers"], ["getHarnessResolve", "proj-1"], ["getHarnessProviders", "c1"], ["getHarnessProviders", "c2"]];
     expect(keys.map((key) => isStale(client, key))).toEqual([true, true, true, false]);
+  });
+
+  it.each(["computer.placement_changed", "computer.grant_changed"])("refetches readiness on %s, the frames that say a shared computer came, went or is no longer theirs", async (topic) => {
+    const client = seeded([
+      [["getComputers"], []],
+      [["getHarnessResolve", "proj-1"], {}],
+    ]);
+    await followFrame(pairingFollower, topic, { user_id: "u1" }, client);
+    expect([isStale(client, ["getComputers"]), isStale(client, ["getHarnessResolve", "proj-1"])]).toEqual([true, true]);
   });
 
   it("patches a computer's presence from the frame without a refetch, and drops it once nothing holds it", async () => {
