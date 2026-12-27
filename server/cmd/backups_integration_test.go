@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/backups"
 	backupstest "github.com/otal-labs/nexul/internal/backups/testutil"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -187,6 +188,15 @@ func TestBackupProposal_OutlivesNeitherItsTokenNorItsPersonsPermission(t *testin
 		return callAPI(t, h, http.MethodPost, "/api/instance/backups/proposals/"+p.ID+"/approve", session, `{"settings_revision":"`+p.SettingsRevision+`"}`)
 	}
 	adminCtx := signedIn("u-carol")
+
+	// Read with a token of the proposer's own that may only read, the card still says what the person may do.
+	reading := identity.WithActor(t.Context(), identity.Actor{ID: ownerID, Scopes: []string{string(permissions.InstanceRead)}})
+	may, err := svc.accessSvc.PersonHolds(reading, ownerID, permissions.InstanceWrite)
+	require.NoError(t, err)
+	assert.True(t, may)
+	may, err = svc.accessSvc.HoldsAnywhere(reading, ownerID, permissions.InstanceWrite)
+	require.NoError(t, err)
+	assert.False(t, may)
 
 	raw, pat, err := svc.authSvc.MintPAT(adminCtx, "u-carol", "laptop")
 	require.NoError(t, err)

@@ -306,6 +306,20 @@ func TestPropose_AFolderIsShownAsItIsSaved(t *testing.T) {
 	}
 }
 
+// TestPropose_AFolderUsedUnderAnotherNameIsRefused: uploads would go to acme/x while old copies are looked for, and never found,
+// under the name on the card.
+func TestPropose_AFolderUsedUnderAnotherNameIsRefused(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	for _, raw := range []string{"acme//x", "acme/./x", "./x", "."} {
+		b.patch.Prefix = ptr(raw)
+		_, err := b.svc.Propose(byAgent(t), b.patch)
+		require.ErrorIs(t, err, apperrs.ErrInvalid, raw)
+	}
+	b.patch.Prefix = ptr("/acme/x.y/")
+	assert.Equal(t, "acme/x.y", *b.propose(t, b.patch).Prefix)
+}
+
 func TestApprove_AProposalThatWouldSaveOtherThanItShowsIsRefused(t *testing.T) {
 	t.Parallel()
 	b := newBench(t)

@@ -5,6 +5,7 @@ package backups
 import (
 	"fmt"
 	"net/url"
+	"path"
 	"regexp"
 	"strings"
 	"time"
@@ -257,6 +258,10 @@ func cleanPrefix(raw string) (string, error) {
 	p := strings.TrimFunc(raw, func(r rune) bool { return r == '/' || unicode.IsSpace(r) })
 	if utf8.RuneCountInString(p) > 200 || strings.Contains(p, "..") || strings.ContainsAny(p, "\\\x00") {
 		return "", fmt.Errorf("%w: prefix is a folder inside the bucket, such as nexul/production, up to 200 characters", apperrs.ErrInvalid)
+	}
+	// A backup is put under the folder's cleaned name but looked for under this one, so the two must be the same.
+	if path.Clean("/"+p) != "/"+p {
+		return "", fmt.Errorf("%w: prefix has an empty folder or a dot in it; write it like nexul/production", apperrs.ErrInvalid)
 	}
 	return p, nil
 }

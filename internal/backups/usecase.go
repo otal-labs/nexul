@@ -23,8 +23,8 @@ const reachTimeout = 20 * time.Second
 // Gate checks the caller holds an instance permission in any workspace.
 type Gate interface {
 	RequireAnywhere(ctx context.Context, action permissions.Action) error
-	// HoldsAnywhere answers for someone else, such as who proposed a change.
-	HoldsAnywhere(ctx context.Context, userID string, action permissions.Action) (bool, error)
+	// PersonHolds answers for the person, such as who proposed a change, whatever token asks.
+	PersonHolds(ctx context.Context, userID string, action permissions.Action) (bool, error)
 }
 
 // Secrets resolves a secret key that is a secret reference; a nil Secrets takes each stored value as it is.

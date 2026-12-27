@@ -52,6 +52,11 @@ func (s *Service) OwnsInstance(ctx context.Context, userID string) (bool, error)
 	return s.IsInstanceOwner(asPeople(ctx), userID)
 }
 
+// PersonHolds is HoldsAnywhere whatever token asks, for whether someone may still do what they asked for earlier.
+func (s *Service) PersonHolds(ctx context.Context, userID string, action permissions.Action) (bool, error) {
+	return s.HoldsAnywhere(asPeople(ctx), userID, action)
+}
+
 // SourceToken is an action the caller's own token was not given.
 const SourceToken = "token"
 

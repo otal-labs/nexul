@@ -188,7 +188,7 @@ func readable(v string) bool {
 // shownName makes a token's name safe to quote: an MCP client picks its own, so it may hold anything.
 func shownName(raw string) string {
 	name := []rune(strings.Map(func(r rune) rune {
-		if strings.ContainsRune("\"\u201c\u201d\u201e\u201f", r) {
+		if r != '\'' && (unicode.Is(unicode.Quotation_Mark, r) || r >= '\u2032' && r <= '\u2037') {
 			return '\''
 		}
 		if !unicode.IsPrint(r) || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) {
@@ -275,7 +275,7 @@ func (s *Service) waiting(ctx context.Context, cur Settings, saw shown) (*Propos
 // blocked says why p can no longer be approved: a proposal reaches no further than its proposer's own access.
 func (s *Service) blocked(ctx context.Context, p Proposal) (string, error) {
 	if s.cfg.Gate != nil {
-		held, err := s.cfg.Gate.HoldsAnywhere(ctx, p.ProposedBy, permissions.InstanceWrite)
+		held, err := s.cfg.Gate.PersonHolds(ctx, p.ProposedBy, permissions.InstanceWrite)
 		if err != nil {
 			return "", err
 		}
