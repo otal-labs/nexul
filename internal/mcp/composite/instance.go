@@ -3,6 +3,7 @@ package composite
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -189,7 +190,7 @@ type instanceSettings struct {
 	SAML       sso.SAMLView      `json:"saml"`
 	Branding   branding.Settings `json:"branding"`
 	Audit      auditlog.View     `json:"audit"`
-	Email      email.Settings    `json:"email"`
+	Email      *email.Settings   `json:"email,omitempty"`
 	Backups    backups.Summary   `json:"backups"`
 	PlayTraces traces.Settings   `json:"play_traces"`
 	ImageScans deploy.ScanSwitch `json:"image_scans"`
@@ -289,7 +290,7 @@ func readBack(ctx context.Context, d instanceSettingsOf, in instanceUpdateIn, ou
 		{in.SAML != nil, "saml", func() (err error) { out.SAML, err = d.m.SAMLView(ctx); return err }},
 		{in.Branding != nil, "branding", func() (err error) { out.Branding, err = d.b.Get(ctx); return err }},
 		{in.Audit != nil, "the audit log settings", func() (err error) { out.Audit, err = d.a.View(ctx); return err }},
-		{in.Email != nil, "the email settings", func() (err error) { out.Email, err = d.e.Settings(ctx); return err }},
+		{in.Email != nil, "the email settings", func() (err error) { out.Email, err = emailIfReadable(ctx, d.e); return err }},
 		{in.PlayTraces != nil, "the play traces setting", func() (err error) { out.PlayTraces, err = d.p.View(ctx); return err }},
 		{in.ImageScans != nil, "the image scans setting", func() (err error) { out.ImageScans, err = d.c.ScanSwitch(ctx); return err }},
 		{false, "the backups", func() (err error) { out.Backups, err = d.k.Summary(ctx); return err }},
@@ -303,6 +304,16 @@ func readBack(ctx context.Context, d instanceSettingsOf, in instanceUpdateIn, ou
 		}
 	}
 	return out, nil
+}
+
+// emailIfReadable is the mail settings, or none for a caller who may change the instance but not read its connectors: their
+// change is made by then, and an error would say it wasn't.
+func emailIfReadable(ctx context.Context, e EmailSettings) (*email.Settings, error) {
+	out, err := e.Settings(ctx)
+	if errors.Is(err, apperrs.ErrForbidden) {
+		return nil, nil
+	}
+	return &out, err
 }
 
 // errRunBesideProposal keeps a backup meant for the proposed bucket from going to the one saved now.
@@ -337,20 +348,20 @@ func changeBackups(ctx context.Context, k BackupSettings, in *backupsIn) error {
 }
 
 // changeEmail applies one email patch, then the test send it asks for.
-func changeEmail(ctx context.Context, e EmailSettings, in *emailIn) (email.Settings, error) {
+func changeEmail(ctx context.Context, e EmailSettings, in *emailIn) (*email.Settings, error) {
 	patch := email.Patch{
 		Host: in.Host, Port: in.Port, Username: in.Username, Password: in.Password, From: in.From, Enabled: in.Enabled, Remove: in.Remove,
 		InboundEnabled: in.InboundEnabled, InboundAddress: in.InboundAddress, InboundSecret: in.InboundSecret, RepliesEnabled: in.RepliesEnabled,
 	}
 	// The mail server every notification goes through is a person's own act, never an agent's (ADR 0309).
 	if patch != (email.Patch{}) {
-		return email.Settings{}, email.ErrSettingsOnOwnDevice
+		return nil, email.ErrSettingsOnOwnDevice
 	}
 	out, err := e.Settings(ctx)
 	if err != nil || in.TestTo == "" {
-		return out, err
+		return &out, err
 	}
-	return out, e.SendTest(ctx, in.TestTo)
+	return &out, e.SendTest(ctx, in.TestTo)
 }
 
 // changeAudit applies one audit patch; a secret the server made stays out of the answer, since a result never carries
