@@ -353,8 +353,9 @@ or on a schedule.
   release is created with `--prerelease --latest=false`, and the server's release client, `install.sh` and the
   changelog skip every tag that does not start with `v` (the older
   `android-v*` releases included), so a phone release never becomes the
-  server's latest. A pull request that touches `native/` builds the IPA only,
-  as an artifact, and releases nothing.
+  server's latest. A pull request that changes what the native build is made
+  from (`app.config.ts`, the dependencies, `plugins/`, `assets/`, `certs/` or
+  the workflow) builds the IPA only, as an artifact, and releases nothing.
 - `native-update.yml` publishes the JavaScript and assets of the current
   commit, for both platforms, to the update server's `production` branch with
   `npx eoas@<server version> publish`. The CLI version is pinned to the
