@@ -142,13 +142,8 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 		return nil, err
 	}
 	defer release()
-	pick.Tests = play.Repository == RepositoryTests
-	pick.Needs, pick.EveryTool = play.Needs, mayDoAll(play.Toolset, eventbus.HeldTo(ctx), trail.MCPServerIDs)
-	pick.ComputerRule = tgt.computerRule
-	// A run started again keeps the model it had, even none.
-	if mode != launchAgain {
-		pick = pick.orModelOf(play)
-	}
+	pick = pick.asPlay(play, mode)
+	pick.EveryTool, pick.ComputerRule = mayDoAll(play.Toolset, eventbus.HeldTo(ctx), trail.MCPServerIDs), tgt.computerRule
 	choice, err := r.resolveHarness(ctx, trail, targetTitle, pick, mode)
 	if err != nil {
 		return nil, err

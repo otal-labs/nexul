@@ -54,3 +54,12 @@ func (c HarnessChoice) orModelOf(play *Play) HarnessChoice {
 	}
 	return c
 }
+
+// asPlay adds what play asks of a run's computer to the press's pick; a run started again keeps the model it had, even none.
+func (c HarnessChoice) asPlay(play *Play, mode launchMode) HarnessChoice {
+	c.Tests, c.Needs = play.Repository == RepositoryTests, play.Needs
+	if mode == launchAgain {
+		return c
+	}
+	return c.orModelOf(play)
+}
