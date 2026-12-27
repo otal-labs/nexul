@@ -11,8 +11,8 @@ import (
 )
 
 const createAutomation = `-- name: CreateAutomation :exec
-INSERT INTO automations (id, workspace_id, name, description, kind, enabled, subscriptions, config_schema, config_values, scopes, created_by, token_hash, token_prefix, token_revoked_at, host_id, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO automations (id, workspace_id, name, description, kind, enabled, subscriptions, config_schema, config_values, scopes, created_by, token_hash, token_prefix, token_revoked_at, host_id, run_inputs, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateAutomationParams struct {
@@ -31,6 +31,7 @@ type CreateAutomationParams struct {
 	TokenPrefix    string
 	TokenRevokedAt sql.NullInt64
 	HostID         sql.NullString
+	RunInputs      string
 	CreatedAt      int64
 	UpdatedAt      int64
 }
@@ -52,6 +53,7 @@ func (q *Queries) CreateAutomation(ctx context.Context, arg CreateAutomationPara
 		arg.TokenPrefix,
 		arg.TokenRevokedAt,
 		arg.HostID,
+		arg.RunInputs,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -71,7 +73,7 @@ func (q *Queries) DeleteAutomation(ctx context.Context, id string) (int64, error
 }
 
 const getAutomation = `-- name: GetAutomation :one
-SELECT a.id, a.name, a.description, a.kind, a.enabled, a.subscriptions, a.config_schema, a.config_values, a.scopes, a.token_hash, a.token_prefix, a.token_revoked_at, a.created_at, a.updated_at, a.created_by, a.host_id, a.workspace_id, EXISTS (SELECT 1 FROM workspaces w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL) AS workspace_archived,
+SELECT a.id, a.name, a.description, a.kind, a.enabled, a.subscriptions, a.config_schema, a.config_values, a.scopes, a.token_hash, a.token_prefix, a.token_revoked_at, a.created_at, a.updated_at, a.created_by, a.host_id, a.workspace_id, a.run_inputs, EXISTS (SELECT 1 FROM workspaces w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL) AS workspace_archived,
   EXISTS (SELECT 1 FROM users u WHERE u.id = a.created_by AND u.account_status <> 'active') AS creator_inactive
 FROM automations a WHERE a.id = ?
 `
@@ -103,6 +105,7 @@ func (q *Queries) GetAutomation(ctx context.Context, id string) (GetAutomationRo
 		&i.Automation.CreatedBy,
 		&i.Automation.HostID,
 		&i.Automation.WorkspaceID,
+		&i.Automation.RunInputs,
 		&i.WorkspaceArchived,
 		&i.CreatorInactive,
 	)
@@ -110,7 +113,7 @@ func (q *Queries) GetAutomation(ctx context.Context, id string) (GetAutomationRo
 }
 
 const getAutomationByTokenHash = `-- name: GetAutomationByTokenHash :one
-SELECT a.id, a.name, a.description, a.kind, a.enabled, a.subscriptions, a.config_schema, a.config_values, a.scopes, a.token_hash, a.token_prefix, a.token_revoked_at, a.created_at, a.updated_at, a.created_by, a.host_id, a.workspace_id, EXISTS (SELECT 1 FROM workspaces w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL) AS workspace_archived,
+SELECT a.id, a.name, a.description, a.kind, a.enabled, a.subscriptions, a.config_schema, a.config_values, a.scopes, a.token_hash, a.token_prefix, a.token_revoked_at, a.created_at, a.updated_at, a.created_by, a.host_id, a.workspace_id, a.run_inputs, EXISTS (SELECT 1 FROM workspaces w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL) AS workspace_archived,
   EXISTS (SELECT 1 FROM users u WHERE u.id = a.created_by AND u.account_status <> 'active') AS creator_inactive
 FROM automations a WHERE a.token_hash = ?
 `
@@ -142,6 +145,7 @@ func (q *Queries) GetAutomationByTokenHash(ctx context.Context, tokenHash string
 		&i.Automation.CreatedBy,
 		&i.Automation.HostID,
 		&i.Automation.WorkspaceID,
+		&i.Automation.RunInputs,
 		&i.WorkspaceArchived,
 		&i.CreatorInactive,
 	)
@@ -211,7 +215,7 @@ func (q *Queries) ListAutomationHealth(ctx context.Context, arg ListAutomationHe
 }
 
 const listAutomations = `-- name: ListAutomations :many
-SELECT a.id, a.name, a.description, a.kind, a.enabled, a.subscriptions, a.config_schema, a.config_values, a.scopes, a.token_hash, a.token_prefix, a.token_revoked_at, a.created_at, a.updated_at, a.created_by, a.host_id, a.workspace_id, EXISTS (SELECT 1 FROM workspaces w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL) AS workspace_archived,
+SELECT a.id, a.name, a.description, a.kind, a.enabled, a.subscriptions, a.config_schema, a.config_values, a.scopes, a.token_hash, a.token_prefix, a.token_revoked_at, a.created_at, a.updated_at, a.created_by, a.host_id, a.workspace_id, a.run_inputs, EXISTS (SELECT 1 FROM workspaces w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL) AS workspace_archived,
   EXISTS (SELECT 1 FROM users u WHERE u.id = a.created_by AND u.account_status <> 'active') AS creator_inactive,
   CAST(COALESCE((SELECT w.slug FROM workspaces w WHERE w.id = a.workspace_id), '') AS TEXT) AS workspace_slug
 FROM automations a ORDER BY a.created_at
@@ -251,6 +255,7 @@ func (q *Queries) ListAutomations(ctx context.Context) ([]ListAutomationsRow, er
 			&i.Automation.CreatedBy,
 			&i.Automation.HostID,
 			&i.Automation.WorkspaceID,
+			&i.Automation.RunInputs,
 			&i.WorkspaceArchived,
 			&i.CreatorInactive,
 			&i.WorkspaceSlug,
@@ -269,7 +274,7 @@ func (q *Queries) ListAutomations(ctx context.Context) ([]ListAutomationsRow, er
 }
 
 const updateAutomation = `-- name: UpdateAutomation :execrows
-UPDATE automations SET name = ?, description = ?, kind = ?, enabled = ?, subscriptions = ?, config_schema = ?, config_values = ?, scopes = ?, token_hash = ?, token_prefix = ?, token_revoked_at = ?, host_id = ?, updated_at = ? WHERE id = ?
+UPDATE automations SET name = ?, description = ?, kind = ?, enabled = ?, subscriptions = ?, config_schema = ?, config_values = ?, scopes = ?, token_hash = ?, token_prefix = ?, token_revoked_at = ?, host_id = ?, run_inputs = ?, updated_at = ? WHERE id = ?
 `
 
 type UpdateAutomationParams struct {
@@ -285,6 +290,7 @@ type UpdateAutomationParams struct {
 	TokenPrefix    string
 	TokenRevokedAt sql.NullInt64
 	HostID         sql.NullString
+	RunInputs      string
 	UpdatedAt      int64
 	ID             string
 }
@@ -303,6 +309,7 @@ func (q *Queries) UpdateAutomation(ctx context.Context, arg UpdateAutomationPara
 		arg.TokenPrefix,
 		arg.TokenRevokedAt,
 		arg.HostID,
+		arg.RunInputs,
 		arg.UpdatedAt,
 		arg.ID,
 	)

@@ -70,6 +70,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.ChecksPaused]: "Alerts on hold",
   [NotificationKind.DestinationSwitchedOff]: "Destination switched off",
   [NotificationKind.RestoreChanged]: "Restore",
+  [NotificationKind.BackupProposed]: "Backup change proposed",
   [NotificationKind.ShippedDigest]: "Weekly digest",
   [NotificationKind.SecretsFound]: "Secret pushed",
   [NotificationKind.DocsMirrorFailed]: "Docs push failed",

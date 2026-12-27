@@ -46,3 +46,15 @@ UPDATE backup_settings SET instance_id = ? WHERE id = 1;
 
 -- name: MarkBackupsFound :exec
 UPDATE backups SET origin = 'found';
+
+-- name: GetBackupProposal :one
+SELECT * FROM backup_proposal WHERE id = 1;
+
+-- name: SetBackupProposal :exec
+INSERT INTO backup_proposal (id, proposal_id, changes, proposed_by, token_id, token_name, proposed_at)
+VALUES (1, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET proposal_id = excluded.proposal_id, changes = excluded.changes, proposed_by = excluded.proposed_by,
+    token_id = excluded.token_id, token_name = excluded.token_name, proposed_at = excluded.proposed_at;
+
+-- name: DeleteBackupProposal :exec
+DELETE FROM backup_proposal WHERE id = 1;

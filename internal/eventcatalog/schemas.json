@@ -7441,6 +7441,58 @@
       "started_at"
     ]
   },
+  "instance.backup_proposal_changed": {
+    "type": "object",
+    "properties": {
+      "proposal_id": {
+        "type": "string"
+      },
+      "state": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "approved",
+          "dismissed"
+        ]
+      },
+      "proposed_by": {
+        "type": "string",
+        "description": "The account whose credential proposed it."
+      },
+      "token_id": {
+        "type": "string",
+        "description": "The token it was proposed with; empty for a session."
+      },
+      "token_name": {
+        "type": "string",
+        "description": "That token's name."
+      },
+      "proposed_at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "changed_by": {
+        "type": "string",
+        "description": "The account that proposed, approved or dismissed it."
+      },
+      "changed_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A change to the backup settings was proposed, or a person approved or dismissed it.",
+    "required": [
+      "proposal_id",
+      "state",
+      "proposed_by",
+      "token_id",
+      "token_name",
+      "proposed_at",
+      "changed_by",
+      "changed_at"
+    ]
+  },
   "instance.backup_settings_changed": {
     "type": "object",
     "properties": {
@@ -11367,6 +11419,25 @@
       "stalled": {
         "type": "boolean",
         "description": "True when the run failed because its harness sent nothing for the whole silence window, rather than reporting an error."
+      },
+      "usage": {
+        "type": "object",
+        "properties": {
+          "input_tokens": {
+            "type": "integer"
+          },
+          "output_tokens": {
+            "type": "integer"
+          },
+          "cached_input_tokens": {
+            "type": "integer"
+          }
+        },
+        "description": "Every token up to the run's last reply; absent when its harness did not count all of them. input_tokens includes cached ones.",
+        "required": [
+          "input_tokens",
+          "output_tokens"
+        ]
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -17383,7 +17454,8 @@
           "commented",
           "promoted",
           "archived",
-          "restored"
+          "restored",
+          "expired"
         ]
       }
     },

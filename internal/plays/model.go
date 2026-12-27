@@ -142,6 +142,11 @@ type RunWindow struct {
 	Stopped   int `json:"stopped"`
 	// MedianSeconds is the middle ended run's start to end, waiting on answers included; nil when none ended.
 	MedianSeconds *int64 `json:"median_seconds"`
+	// CountedRuns are the ended runs with a complete token count, the only ones TotalTokens and MedianTokens are of; both
+	// are input and output together, nil when no run has a count (ADR 0605).
+	CountedRuns  int    `json:"counted_runs"`
+	TotalTokens  *int64 `json:"total_tokens"`
+	MedianTokens *int64 `json:"median_tokens"`
 }
 
 // RedoneWithin is how soon after a run ends the same play on the same target counts it as redone.
@@ -336,6 +341,55 @@ type Trail struct {
 	Attempt    int    `json:"attempt,omitempty"`
 	// Archived is a run put away when another attempt was kept.
 	Archived bool `json:"archived,omitempty"`
+	// Usage is every token up to the ended run's last reply, nil when one of its turns has no complete count (ADR 0605).
+	Usage *harness.TokenUsage `json:"usage,omitempty"`
+	Turns []TurnUsage         `json:"-"`
+}
+
+// TurnUsage is one turn of a run on its harness: EndedAt is nil until its end was heard here, Usage without a complete count.
+type TurnUsage struct {
+	StartedAt time.Time           `json:"started_at"`
+	EndedAt   *time.Time          `json:"ended_at,omitempty"`
+	Usage     *harness.TokenUsage `json:"usage,omitempty"`
+	// After and Through are harness.TurnResult's UsageAfter and UsageThrough.
+	After   string `json:"after,omitempty"`
+	Through string `json:"through,omitempty"`
+}
+
+// openTurn starts the count of the run's next turn; again is one an earlier process may have opened. A run that had turns
+// before any were kept gets one without a count, so its total never leaves them out unsaid.
+func (t *Trail) openTurn(at time.Time, first, again bool) {
+	t.Usage = nil
+	if n := len(t.Turns); again && n > 0 && t.Turns[n-1].EndedAt == nil {
+		return
+	}
+	if !first && len(t.Turns) == 0 {
+		t.Turns = []TurnUsage{{StartedAt: t.StartedAt, EndedAt: &at}}
+	}
+	t.Turns = append(slices.Clone(t.Turns), TurnUsage{StartedAt: at})
+}
+
+// endTurn closes the open turn, if there is one, with what it used.
+func (t *Trail) endTurn(at time.Time, end harness.TurnResult) {
+	n := len(t.Turns)
+	if n == 0 || t.Turns[n-1].EndedAt != nil {
+		return
+	}
+	t.Turns = slices.Clone(t.Turns)
+	t.Turns[n-1] = TurnUsage{StartedAt: t.Turns[n-1].StartedAt, EndedAt: &at, Usage: end.Usage, After: end.UsageAfter, Through: end.UsageThrough}
+}
+
+// totalUsage is what every turn used together, nil unless each has a complete count and carries on from the one before it
+// here where it carries on at all: a turn of something else in between left tokens in the next count.
+func (t *Trail) totalUsage() *harness.TokenUsage {
+	counts := make([]*harness.TokenUsage, 0, len(t.Turns))
+	for i, turn := range t.Turns {
+		if turn.After != "" && (i == 0 || t.Turns[i-1].Through != turn.After) {
+			return nil
+		}
+		counts = append(counts, turn.Usage)
+	}
+	return harness.SumUsage(counts)
 }
 
 // AppendActivity replaces the step sharing e's call id, else appends, keeping the newest MaxTrailActivityLines.

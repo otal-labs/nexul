@@ -21,6 +21,7 @@ describe("automation run steps", () => {
 
   it("names what starts an automation", () => {
     expect(automationTrigger([])).toBe("No events");
+    expect(automationTrigger([], true)).toBe("Run by hand");
     expect(automationTrigger(["ticket.finished"])).toBe("ticket.finished");
     expect(automationTrigger(["ticket.created", "ticket.finished", "doc.created"])).toBe("ticket.created and 2 more");
   });

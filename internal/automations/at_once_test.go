@@ -49,7 +49,7 @@ func (r *slowReads) GetByTokenHash(ctx context.Context, hash string) (*automatio
 func TestService_ChangesAtOnce_BothStay(t *testing.T) {
 	const actor = "owner"
 	announce := func(s *automations.Service, id string) error {
-		_, err := s.SyncFromCode(t.Context(), id, "Nightly", "New words", nil, nil)
+		_, err := s.SyncFromCode(t.Context(), id, "Nightly", "New words", nil, nil, nil)
 		return err
 	}
 	switchOn := func(s *automations.Service, id string) error {

@@ -28,3 +28,22 @@ describe("defineAutomation", () => {
     expect(automation.getHandler("ticket.created")).toBe(second);
   });
 });
+
+describe("onRun", () => {
+  it("types each value as declared, and one that may be left out as possibly undefined", () => {
+    const automation = defineAutomation({
+      name: "x",
+      description: "y",
+      inputs: { pr: { type: "string", required: true }, depth: { type: "number", default: 1 }, note: { type: "string" } },
+    });
+    automation.onRun(async ({ pr, depth, note }) => {
+      pr.trim();
+      depth.toFixed();
+      // @ts-expect-error nobody has to give a note
+      note.trim();
+      return true;
+    });
+
+    expect(automation.getRunHandler()).toBeDefined();
+  });
+});

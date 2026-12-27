@@ -177,8 +177,8 @@ func (h *Host) removeForeground(u Unit) error {
 	if err != nil {
 		return err
 	}
-	if err := os.RemoveAll(runRulesDir(p)); err != nil {
-		return fmt.Errorf("remove the rules of runs on this computer: %w", err)
+	if err := errors.Join(os.RemoveAll(runRulesDir(p)), os.RemoveAll(runTokensDir(p))); err != nil {
+		return fmt.Errorf("remove the rules and tokens of runs on this computer: %w", err)
 	}
 	return removeIfPresent(filepath.Join(h.Paths.BinDir, h.commandName()))
 }

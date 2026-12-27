@@ -88,6 +88,21 @@ describe("RunScreen", () => {
     expect(screen.queryByText(/hidden before the steps were saved/)).toBeNull();
   });
 
+  test("the tokens show once the run's last frame carries a count, and never without one", async () => {
+    trail = { ...trail, state: "running", question: null };
+    const client = await renderRun();
+    expect(screen.queryByText("Tokens")).toBeNull();
+
+    await act(async () =>
+      dispatch(client)({
+        topic: "play.run",
+        type: "direct",
+        payload: { ...trail, trail_id: "r-1", state: "done", activity: null, usage: { input_tokens: 1_200_000, output_tokens: 34_000 } },
+      }),
+    );
+    expect(screen.getByText("1.2M in, 34k out")).toBeTruthy();
+  });
+
   test("a narrowed run names its toolset and that it ran on a token of its own", async () => {
     trail = { ...trail, toolset: "tickets_docs" };
     await renderRun();

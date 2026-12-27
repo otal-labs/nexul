@@ -20,6 +20,8 @@ A paired computer can't run a play or an `@Agent` mention until each provider on
 
 Each turn connects the provider to Nexul with the computer's own MCP token (written into the provider's own config file, never onto a command line), installs the nexul-memory and [nexul-triage](/docs/guide/triage/) skills into `~/.claude/skills/` and `~/.agents/skills/`, and confirms the provider. One failed provider doesn't block the others. The first setup makes that token, so you run it yourself in the web app; after that an agent can run setup again with `computer_setup_run`. Setup installs only Nexul's own skills and leaves any other skill on the computer as it is; how a project works is written in its [memories](/docs/guide/memories/), which reach every agent through Nexul.
 
+After you change your instance's address, run setup again on each computer: its token is sent only to the address it was set up for.
+
 ## Switch a provider off
 
 A switched-off provider is left out of every model picker, and a play or `@Agent` mention aimed at it is refused with a note to switch it on. When a play or mention names no provider, the computer's first switched-on, confirmed provider runs it. A provider that's on but not set up yet still shows in the pickers, greyed out with **Setup required**, so you can see what setup would add.

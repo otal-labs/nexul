@@ -1,4 +1,4 @@
-import { automationTrigger, runOutcomeWords, type AutomationRun } from "@nexul/client-core/automationRun";
+import { automationTrigger, runOutcomeWords, runStart, type AutomationRun } from "@nexul/client-core/automationRun";
 import { formatDurationMs } from "@nexul/client-core/duration";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { Pressable, ScrollView, View } from "react-native";
@@ -26,14 +26,14 @@ const RunRow = ({ run, automationId, first }: { run: AutomationRun; automationId
   return (
     <Pressable
       role="button"
-      aria-label={`${run.event_topic}, ${runOutcomeWords[run.outcome].word}, ${when}`}
+      aria-label={`${runStart(run)}, ${runOutcomeWords[run.outcome].word}, ${when}`}
       onPress={() => router.push(`/more/automations/${automationId}/runs/${run.id}`)}
       className={cn("min-h-[56px] flex-row items-start gap-3 px-4 py-3 active:bg-accent", !first && "border-t border-border")}
     >
       <Icon as={mark.icon} className={cn("mt-0.5 size-4", mark.className)} aria-hidden />
       <View className="min-w-0 flex-1 gap-0.5">
         <Text numberOfLines={1} className="font-mono text-row">
-          {run.event_topic}
+          {runStart(run)}
         </Text>
         <Text numberOfLines={1} className="font-mono text-xs text-muted-foreground">
           {when}
@@ -67,7 +67,7 @@ export const AutomationScreen = () => {
         <ScreenHeader
           eyebrow={a.kind === "default" ? "Default automation" : "Automation"}
           title={a.name}
-          meta={`${automationStateLabel(a)} · ${automationTrigger(a.subscriptions)}`}
+          meta={`${automationStateLabel(a)} · ${automationTrigger(a.subscriptions, !!a.run_inputs)}`}
           className="pt-2"
         />
       )}

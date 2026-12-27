@@ -12,3 +12,6 @@ const lastWithout0125 = "v0.3.124-beta"
 
 // lastWithout0126 is the same for the runner addition of v0.3.126-beta: stack_stop (ADR 0593).
 const lastWithout0126 = "v0.3.125-beta"
+
+// lastWithout0129 is the same for the runner addition of v0.3.129-beta: the tokens of the runs going on a computer (ADR 0606).
+const lastWithout0129 = "v0.3.128-beta"

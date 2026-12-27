@@ -45,6 +45,14 @@ func tokenFromCtx(ctx context.Context) *PersonalAccessToken {
 	return p
 }
 
+// TokenNameFromCtx names the personal access token the request came in on; both are empty for a session.
+func TokenNameFromCtx(ctx context.Context) (id, name string) {
+	if p := tokenFromCtx(ctx); p != nil {
+		return p.ID, p.Name
+	}
+	return "", ""
+}
+
 // ProjectsFromCtx returns the projects the request's token is held to; none for any other credential (ADR 0249).
 func ProjectsFromCtx(ctx context.Context) []string {
 	if p := tokenFromCtx(ctx); p != nil {
@@ -157,6 +165,9 @@ func (s *Service) requireAuth(next http.Handler, mcp bool, challenge func(*http.
 			return
 		}
 		user, ses, pat, err := s.authenticate(r, token)
+		if err == nil {
+			err = s.refuseOnRun(r, pat)
+		}
 		if err != nil && !errors.Is(err, apperrs.ErrUnauthorized) {
 			httpx.WriteError(w, err)
 			return
@@ -179,6 +190,23 @@ func (s *Service) requireAuth(next http.Handler, mcp bool, challenge func(*http.
 		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// refuseOnRun refuses a computer's token on a thread where a run with a token of its own goes, so the agent asks again and
+// gets the run's (ADR 0606).
+func (s *Service) refuseOnRun(r *http.Request, pat *PersonalAccessToken) error {
+	thread := r.Header.Get(mcptool.ThreadHeader)
+	if thread == "" || pat == nil || pat.ComputerID == "" {
+		return nil
+	}
+	onRun, err := s.cfg.PATs.RunOnThread(r.Context(), pat.ComputerID, thread)
+	if err != nil {
+		return err
+	}
+	if onRun {
+		return fmt.Errorf("%w: a run with a token of its own goes on this thread", apperrs.ErrUnauthorized)
+	}
+	return nil
 }
 
 // unauthorized carries the Bearer challenge RFC 6750 requires on every 401 of a bearer-protected resource.

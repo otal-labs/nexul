@@ -58,6 +58,28 @@ func TestPlayTrailsRepo_Create_Get_RoundTrip(t *testing.T) {
 	assert.Empty(t, got.HarnessSessionID)
 }
 
+func TestPlayTrailsRepo_Update_UsageRoundTripsAndIsAbsentUntilKept(t *testing.T) {
+	t.Parallel()
+	s := newTrailStore(t)
+	at := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	tr := newTestTrail("tr-1", at)
+	require.NoError(t, s.PlayTrails.CreateTrail(t.Context(), tr))
+	require.NoError(t, s.PlayTrails.UpdateTrail(t.Context(), tr))
+	got, err := s.PlayTrails.GetTrail(t.Context(), "tr-1")
+	require.NoError(t, err)
+	assert.Nil(t, got.Usage)
+	assert.Empty(t, got.Turns)
+
+	cached, end := int64(0), at.Add(time.Minute)
+	tr.Usage = &harness.TokenUsage{InputTokens: 100, OutputTokens: 10, CachedInputTokens: &cached}
+	tr.Turns = []plays.TurnUsage{{StartedAt: at, EndedAt: &end, Usage: tr.Usage, After: "pt#1", Through: "pt#2"}}
+	require.NoError(t, s.PlayTrails.UpdateTrail(t.Context(), tr))
+	got, err = s.PlayTrails.GetTrail(t.Context(), "tr-1")
+	require.NoError(t, err)
+	assert.Equal(t, tr.Usage, got.Usage, "a known zero stays a zero")
+	assert.Equal(t, tr.Turns, got.Turns)
+}
+
 func TestPlayTrailsRepo_Create_FailureReasonRoundTrips(t *testing.T) {
 	t.Parallel()
 	s := newTrailStore(t)

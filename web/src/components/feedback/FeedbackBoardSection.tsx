@@ -1,5 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  FEEDBACK_BOARD_KEEP_DAYS,
+  FEEDBACK_BOARD_KEEP_HINT,
   FEEDBACK_BOARD_LEAD,
   FEEDBACK_BOARD_MAIL_OFF,
   FEEDBACK_BOARD_PROXY_WARNING,
@@ -8,6 +10,7 @@ import {
   FEEDBACK_BOARD_SIGN_IN_HINT,
   FEEDBACK_BOARD_TITLE_HINT,
   FEEDBACK_REQUESTS_LEAD,
+  keepDaysLabel,
   requestStateLabel,
   requestStateTone,
   type FeedbackBoardView,
@@ -29,6 +32,7 @@ import { SettingsRow, SettingsRows } from "@/components/settings/SettingsRow";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useFetchPublishing } from "@/hooks/DocFolderHooks";
 import { useArchiveFeedbackRequest, useFetchFeedbackBoard, usePromoteFeedbackRequest, useSaveFeedbackBoard } from "@/hooks/FeedbackBoardHooks";
@@ -163,6 +167,27 @@ const FeedbackBoardBody = ({ projectId, view }: { projectId: string; view: Feedb
               </div>
             </SettingsRow>
           )}
+          <SettingsRow label="Keep for" description={FEEDBACK_BOARD_KEEP_HINT} htmlFor="feedback-keep">
+            <Controller
+              control={form.control}
+              name="keep_days"
+              render={({ field }) => (
+                <Select value={String(field.value)} onValueChange={(v) => field.onChange(Number(v))} disabled={field.disabled}>
+                  <SelectTrigger id="feedback-keep" className="w-32">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {/* A time set over the API that isn't one of these stays listed while it's the board's. */}
+                    {[...new Set([...FEEDBACK_BOARD_KEEP_DAYS, field.value])].map((days) => (
+                      <SelectItem key={days} value={String(days)}>
+                        {keepDaysLabel(days)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          </SettingsRow>
           <SettingsRow label="Title" description={errors.title?.message ?? FEEDBACK_BOARD_TITLE_HINT} htmlFor="feedback-title">
             <Input id="feedback-title" className="@[27rem]:w-64" placeholder="Acme ideas" {...form.register("title")} />
           </SettingsRow>

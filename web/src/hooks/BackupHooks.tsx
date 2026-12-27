@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import type { Backup, BackupPage, BackupSettings, RestoreState } from "@nexul/client-core/backups";
+import type { Backup, BackupPage, BackupProposal, BackupSettings, RestoreState } from "@nexul/client-core/backups";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
@@ -51,6 +51,30 @@ export const useRemoveBackupSettings = () => {
   });
 };
 
+// A refusal rereads the settings, so the card shows what the proposal or the settings have become.
+const useDecideProposal = (decide: (proposal: BackupProposal) => Promise<BackupSettings>) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("instance:write", decide),
+    onSuccess: (data) => {
+      client.setQueryData([getBackupSettingsKey], data);
+      return client.invalidateQueries({ queryKey: [getBackupsKey] });
+    },
+    onError: (error) => {
+      toast.error(errorMessage(error));
+      return client.invalidateQueries({ queryKey: [getBackupSettingsKey] });
+    },
+  });
+};
+
+export const useApproveBackupProposal = () =>
+  useDecideProposal(
+    async ({ id, settings_revision }) => (await api.post<BackupSettings>(`/api/instance/backups/proposals/${id}/approve`, { settings_revision })).data,
+  );
+
+export const useDismissBackupProposal = () =>
+  useDecideProposal(async ({ id }) => (await api.delete<BackupSettings>(`/api/instance/backups/proposals/${id}`)).data);
+
 // One named check of the bucket form's values; nothing is saved.
 export const useVerifyBackupCheck = () =>
   requires("instance:write", (check: string, data: Record<string, string>) =>
@@ -78,9 +102,10 @@ const refetchBackups = (_payload: unknown, { client }: Live) => client.invalidat
 const refetchSettings = (_payload: unknown, { client }: Live) => client.invalidateQueries({ queryKey: [getBackupSettingsKey] });
 
 // A backup's frame rereads the list instead of patching its row: a new row leads it and retention drops others in
-// the same step, so only the server has the order. A restore's state is on the settings.
+// the same step, so only the server has the order. A restore's state and a waiting proposal are on the settings.
 export const backupFollower: LiveFollower = {
   ...followEach(["instance.backup_started", "instance.backup_completed", "instance.backup_failed"], refetchBackups),
   "instance.backup_settings_changed": (payload: unknown, live) => Promise.all([refetchSettings(payload, live), refetchBackups(payload, live)]),
   "instance.restore_changed": refetchSettings,
+  "instance.backup_proposal_changed": refetchSettings,
 };

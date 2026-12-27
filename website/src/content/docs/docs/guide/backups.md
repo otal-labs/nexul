@@ -76,11 +76,23 @@ The card is not the only way in:
 
 ## On the phone
 
-The [phone app](/docs/guide/phone-app/) shows the same status under **More**, **Backups**, to whoever may read the instance's settings: whether backups run, the bucket, how many are kept and when the next one runs, how the newest backup went, and where a restore stands. It updates as a backup starts and ends. A backup or restore notice in the inbox opens it with the notice's title. Changing the settings, **Back up now** and restoring stay on the web.
+The [phone app](/docs/guide/phone-app/) shows the same status under **More**, **Backups**, to whoever may read the instance's settings: whether backups run, the bucket, how many are kept and when the next one runs, how the newest backup went, and where a restore stands. It updates as a backup starts and ends. A backup or restore notice in the inbox opens it with the notice's title. It also says when a [proposed change](#approve-a-proposed-change) waits. Reading and approving it, changing the settings, **Back up now** and restoring stay on the web.
 
 ## With an agent
 
-Over the [MCP server](/docs/guide/mcp-server/), `instance_get` returns the backup settings and the newest backups, and `instance_update` takes a `backups` object with `run_now` to start a backup or `remove` to delete the settings. Where backups go, how many are kept and the nightly switch are changed only in the web app, signed in as yourself: an agent and a token are refused. No tool restores a backup. A restore replaces everything, including the sign-in the agent acts under, so it stays a person's decision on the card or the server.
+Over the [MCP server](/docs/guide/mcp-server/), `instance_get` returns the backup settings and the newest backups, and `instance_update` takes a `backups` object with `run_now` to start a backup or `remove` to delete the settings. No tool restores a backup. A restore replaces everything, including the sign-in the agent acts under, so it stays a person's decision on the card or the server.
+
+### Approve a proposed change
+
+An agent can also fill in where backups go, how many are kept and the nightly switch: `instance_update` with those fields in `backups` leaves a **proposal**. Nothing changes until you approve it. Until then Nexul doesn't call the proposed address, read the key or start a backup.
+
+1. A notice in your inbox says a change waits. It goes to every Owner and to the person whose token proposed it.
+2. In **Settings → Instance → Backups**, compare each proposed value with the one saved now. Check the **Endpoint** and **Bucket** first: every backup holds the whole database. A `␣` stands for a space.
+3. Click **Approve** to run the four checks and save it, or **Dismiss** to drop it.
+
+Approving takes someone who may change the instance's settings, signed in to the web app as themselves. If the proposal or the settings changed since you opened the page, the approval is refused and the card shows the new values. It is also refused when the token that proposed the change was revoked, or its person may no longer change these settings: the card says so, and you can only dismiss it. Restoring a backup drops a waiting proposal.
+
+The secret access key in a proposal must be a [secret reference](/docs/guide/external-secrets/) such as `op://vault/item/field`. A key in the clear is refused and not stored. Proposed values take plain ASCII only, so give a 1Password vault or item with other letters in its name by its ID. One proposal waits at a time, and a newer one replaces it. A token that [asks before some tools](/docs/guide/mcp-server/#ask-before-a-risky-call) can't propose one.
 
 ## Restore from a file
 

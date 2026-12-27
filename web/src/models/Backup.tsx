@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { BackupSettings } from "@nexul/client-core/backups";
+import type { BackupProposal, BackupSettings } from "@nexul/client-core/backups";
 
 export const BackupMaxKeep = 365;
 
@@ -58,6 +58,9 @@ export const backupBucketFormSchema = (secretSaved: boolean) =>
   });
 
 export type BackupBucketFormData = z.infer<ReturnType<typeof backupBucketFormSchema>>;
+
+// Names what is on screen, so a value that lands while the page is open is never approved unread.
+export const proposalShown = (p: BackupProposal | undefined) => (p ? `${p.id} ${p.settings_revision}` : "");
 
 export const backupBucketValues = (s: BackupSettings): BackupBucketFormData => ({
   endpoint: s.endpoint,

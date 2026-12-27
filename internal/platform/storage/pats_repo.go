@@ -98,6 +98,14 @@ func (r *PATsRepo) ListActiveRun(ctx context.Context) ([]auth.PersonalAccessToke
 	return out, nil
 }
 
+func (r *PATsRepo) RunOnThread(ctx context.Context, computerID, thread string) (bool, error) {
+	on, err := r.q.RunTokenOnThread(ctx, sqlcgen.RunTokenOnThreadParams{Thread: thread, ComputerID: computerID})
+	if err != nil {
+		return false, fmt.Errorf("look for a run on a thread of computer %s: %w", computerID, err)
+	}
+	return on, nil
+}
+
 func (r *PATsRepo) ListByUser(ctx context.Context, userID string) ([]auth.PersonalAccessToken, error) {
 	rows, err := r.q.ListPATsByUser(ctx, userID)
 	if err != nil {

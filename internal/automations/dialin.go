@@ -62,6 +62,10 @@ type DialinConfig struct {
 	// MaxRunLength fails a run still going after it and drops the connection, which stops the handler; defaults to the
 	// SDK's 6 hours of paused time plus an hour of work (ADR 0291).
 	MaxRunLength time.Duration
+	// ByHandPickup is how long a run by hand waits for the one going on to end; defaults to 20s.
+	ByHandPickup time.Duration
+	// ByHandWait is how long whoever started a run by hand waits for its end; defaults to 35s.
+	ByHandWait time.Duration
 	// Now is the clock what an automation's calls are held to runs out on; defaults to time.Now.
 	Now func() time.Time
 }
@@ -76,6 +80,8 @@ type DialinHandler struct {
 	conns map[string]*automationConn
 	// held are the lists each automation's calls are held to, one per event it is handling or reported within heldAfter.
 	held map[string][]heldEvent
+	// byHand are the runs by hand not stored yet, by run id.
+	byHand map[string]liveRun
 }
 
 // heldAfter is how long an event's list outlives its report: a call the handler did not wait for arrives on a connection
@@ -114,13 +120,19 @@ func NewDialinHandler(svc *Service, cfg DialinConfig) *DialinHandler {
 	if cfg.MaxRunLength <= 0 {
 		cfg.MaxRunLength = 7 * time.Hour
 	}
+	if cfg.ByHandPickup <= 0 {
+		cfg.ByHandPickup = byHandPickup
+	}
+	if cfg.ByHandWait <= 0 {
+		cfg.ByHandWait = byHandWait
+	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
 	if cfg.Secrets == nil {
 		cfg.Secrets = NoopSecretsProvider{}
 	}
-	return &DialinHandler{log: cfg.Logger, svc: svc, cfg: cfg, conns: make(map[string]*automationConn), held: make(map[string][]heldEvent)}
+	return &DialinHandler{log: cfg.Logger, svc: svc, cfg: cfg, conns: make(map[string]*automationConn), held: make(map[string][]heldEvent), byHand: make(map[string]liveRun)}
 }
 
 // automationConn is one live dial-in connection: at most one run in flight, so delivery is strictly sequential.
@@ -138,6 +150,9 @@ type automationConn struct {
 
 	// gone closes once this connection and every one it replaced have stored their last frame and recorded their run.
 	gone chan struct{}
+
+	// byHand hands the delivery loop a run someone started, which it takes between two events.
+	byHand chan byHandRun
 }
 
 // activeRun tracks the run in flight on a connection until a terminal frame or a dead connection resolves it.
@@ -151,6 +166,12 @@ type activeRun struct {
 	// settled is whether the run was reported, not cut off; written before done closes.
 	settled bool
 	done    chan struct{}
+	// byHand marks a run someone started: no event waits on it, so it moves no cursor and is never delivered again.
+	byHand    bool
+	startedBy string
+	inputs    json.RawMessage
+	// ended is the run by hand as stored, set under the connection's runMu.
+	ended *Run
 }
 
 // Disconnect force-drops a live connection so a revoked token stops working immediately, even mid-connection.
@@ -247,7 +268,7 @@ func (h *DialinHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *DialinHandler) handleConn(ctx context.Context, automationID, token string, ws *websocket.Conn) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	c := &automationConn{id: automationID, ws: ws, gone: make(chan struct{})}
+	c := &automationConn{id: automationID, ws: ws, gone: make(chan struct{}), byHand: make(chan byHandRun)}
 
 	h.mu.Lock()
 	old := h.conns[automationID]
@@ -286,7 +307,7 @@ func (h *DialinHandler) handleConn(ctx context.Context, automationID, token stri
 		_ = ws.Close(websocket.StatusPolicyViolation, "expected announce frame") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 		return
 	}
-	automation, err := h.svc.SyncFromCode(ctx, automationID, frame.Name, frame.Description, frame.Subscriptions, frame.ConfigSchema)
+	automation, err := h.svc.SyncFromCode(ctx, automationID, frame.Name, frame.Description, frame.Subscriptions, frame.ConfigSchema, frame.RunInputs)
 	if err != nil {
 		h.log.Warn("automation sync from code failed", "automation_id", automationID, "error", err)
 		_ = ws.Close(websocket.StatusPolicyViolation, "invalid announce") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
@@ -507,14 +528,19 @@ func (h *DialinHandler) recordRun(ctx context.Context, automationID string, a *a
 		DurationMS:   now.Sub(a.startedAt).Milliseconds(),
 		Logs:         redact.Tokens(appendCappedLog(a.logs, finalLog)),
 		CreatedAt:    now,
+		StartedBy:    a.startedBy,
+		Inputs:       a.inputs,
 	}
 	a.settled = outcome == RunOutcomeSuccess || outcome == RunOutcomeFailure
-	if a.settled {
+	if a.settled && !a.byHand {
 		h.settleRun(ctx, run, a.cursor)
 	} else if err := h.cfg.Runs.Create(ctx, run); err != nil {
 		h.log.Warn("persist automation run failed", "automation_id", automationID, "run_id", a.id, "error", err)
 	}
 	h.letGo(automationID)
+	if a.byHand {
+		h.endByHand(run, a)
+	}
 	close(a.done)
 }
 
@@ -550,6 +576,10 @@ func (h *DialinHandler) deliverLoop(ctx context.Context, c *automationConn) {
 			return
 		case <-ticker.C:
 		case <-committed:
+		case job := <-c.byHand:
+			if !h.startByHand(ctx, c, job) {
+				return
+			}
 		}
 	}
 }
@@ -657,6 +687,10 @@ func (h *DialinHandler) skip(ctx context.Context, a *Automation, ev LogEvent, ca
 // delivered or skipped; open false means the connection is closing.
 func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, a *Automation, events []LogEvent) (done, open bool) {
 	for _, ev := range events {
+		// Someone waits on a run by hand, so it goes before the events still to come.
+		if !h.takeByHand(ctx, c) {
+			return false, false
+		}
 		// Re-read per event: a disable or archive mid-batch must hold even if the host never stops its worker.
 		now, runs := h.running(ctx, c.id)
 		if !runs {
@@ -779,36 +813,56 @@ func (h *DialinHandler) SkipBacklog(ctx context.Context, automationID string) er
 
 // deliverOne sends one event, blocking until its run resolves; false means the connection is closing.
 func (h *DialinHandler) deliverOne(ctx context.Context, c *automationConn, ev LogEvent, steps map[string]json.RawMessage) bool {
-	done := make(chan struct{})
 	a := &activeRun{
 		id:         ids.New(),
 		eventTopic: ev.Topic,
 		eventID:    ev.ID,
 		cursor:     Cursor{CreatedAt: ev.CreatedAt, ID: ev.ID},
 		startedAt:  time.Now().UTC(),
-		done:       done,
+		done:       make(chan struct{}),
 	}
+	return h.deliver(ctx, c, a, ev.HeldTo, Frame{Type: FrameEvent, RunID: a.id, EventID: ev.ID, Topic: ev.Topic, Payload: ev.Payload, Steps: steps})
+}
+
+// deliver sends the frame that starts a run, its automation's calls held to heldTo, and blocks until the run resolves;
+// false means the connection is closing.
+func (h *DialinHandler) deliver(ctx context.Context, c *automationConn, a *activeRun, heldTo []string, frame Frame) bool {
 	c.setActive(a)
-	h.hold(c.id, ev.HeldTo)
-	frame := Frame{Type: FrameEvent, RunID: a.id, EventID: ev.ID, Topic: ev.Topic, Payload: ev.Payload, Steps: steps}
+	h.hold(c.id, heldTo)
 	if err := h.sendFrame(ctx, c, frame); err != nil {
-		h.log.Warn("event send failed", "automation_id", c.id, "error", err)
-		c.detachActiveAny()
-		h.letGo(c.id)
+		h.log.Warn("run send failed", "automation_id", c.id, "type", frame.Type, "error", err)
+		h.unsent(c)
 		return false
 	}
 	timer := time.NewTimer(h.cfg.MaxRunLength)
 	defer timer.Stop()
 	select {
-	case <-done:
+	case <-a.done:
 		// Going on past an event whose run was cut off would move the cursor over it, and lose it.
 		return a.settled
 	case <-ctx.Done():
+		// The read loop records a run it finds; one started by hand as it ended is still there, with someone waiting on it.
+		if a.byHand {
+			h.unsent(c)
+		}
 		return false
 	case <-timer.C:
 		h.endOverlongRun(ctx, c, a)
 		return false
 	}
+}
+
+// unsent drops a run whose connection closed under it, unless the read loop recorded it: its event comes again, and a run
+// by hand is stored as cut off.
+func (h *DialinHandler) unsent(c *automationConn) {
+	cut := c.detachActiveAny()
+	if cut == nil || !cut.byHand {
+		h.letGo(c.id)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	h.recordRun(ctx, c.id, cut, RunOutcomeCrash, "connection closed", "")
 }
 
 // endOverlongRun fails a run past MaxRunLength, advancing past its event so it isn't delivered again, and drops the

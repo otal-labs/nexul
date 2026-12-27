@@ -34,6 +34,27 @@ export interface RestoreState {
   kept_as?: string;
 }
 
+// A change waiting for a person to approve it on the web; a field it leaves out stays as it is.
+export interface BackupProposal {
+  id: string;
+  enabled?: boolean;
+  endpoint?: string;
+  region?: string;
+  bucket?: string;
+  prefix?: string;
+  access_key_id?: string;
+  // Where the secrets manager keeps the key, never the key.
+  secret_reference?: string;
+  keep?: number;
+  proposed_by: string;
+  token_name?: string;
+  proposed_at: string;
+  // Why it can no longer be approved, only dismissed.
+  blocked?: string;
+  // Names the settings it was read beside; an approval sends it back.
+  settings_revision: string;
+}
+
 // What the Owner reads back; the secret key is never sent, only whether one is stored.
 export interface BackupSettings {
   enabled: boolean;
@@ -46,6 +67,7 @@ export interface BackupSettings {
   keep: number;
   next_run_at?: string;
   restore?: RestoreState;
+  proposal?: BackupProposal;
 }
 
 // A bucket is usable once the four things a backup needs are saved; the secret is never read back, only whether it is.

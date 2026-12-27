@@ -449,6 +449,8 @@ type fakePATStore struct {
 	byID   map[string]*PersonalAccessToken
 	outbox []eventbus.OutboxEvent
 	getErr error
+	// runThread is the thread a run with a token of its own goes on.
+	runThread string
 	// previous is each grant's last rotated-away refresh hash, by grant id.
 	previous map[string]string
 }
@@ -467,6 +469,12 @@ func (f *fakePATStore) ListActiveRun(context.Context) ([]PersonalAccessToken, er
 		}
 	}
 	return out, nil
+}
+
+func (f *fakePATStore) RunOnThread(_ context.Context, _, thread string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return thread != "" && thread == f.runThread, nil
 }
 
 func (f *fakePATStore) Create(_ context.Context, p *PersonalAccessToken, evts ...eventbus.OutboxEvent) error {

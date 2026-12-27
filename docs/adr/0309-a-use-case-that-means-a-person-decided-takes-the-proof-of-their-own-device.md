@@ -196,3 +196,6 @@ Amended 2026-12-23: so does turning Google or Discord sign-in on or off, or chan
 Amended 2026-12-27: `backups.Check`, the four checks of a bucket's form, joins the list. It saves nothing, but it calls
 the address it is given with a signature made from the saved secret key, so a token holding `instance:write` could aim it
 at a server of its choice.
+
+Amended 2026-12-27: approving and dismissing proposed backup settings join the list (ADR 0607). An agent leaves the
+proposal; saving it is the person's.

@@ -29,6 +29,9 @@ export interface AutomationRun {
   duration_ms: number;
   logs: string;
   created_at: string;
+  // Who ran it by hand and the values they gave; absent on a run an event started.
+  started_by?: string;
+  inputs?: Record<string, string | number | boolean>;
   // Only a single run's read carries them: its event's durable steps, shared by every run of that event.
   steps?: AutomationRunStep[];
 }
@@ -38,6 +41,18 @@ export const runOutcomeWords: Record<AutomationRunOutcome, { word: string; past:
   failure: { word: "Failure", past: "failed" },
   crash: { word: "Crash", past: "crashed" },
 };
+
+// What starting a run by hand answers: the run, or "running" for one that takes longer than the call waits.
+export interface AutomationStartedRun extends Omit<AutomationRun, "outcome"> {
+  outcome: AutomationRunOutcome | "running";
+}
+
+export const RUN_BY_HAND = "Run by hand";
+
+export const runStartedByHand = (run: Pick<AutomationRun, "started_by">): boolean => !!run.started_by;
+
+// What started a run: someone's press, or the event it handled.
+export const runStart = (run: Pick<AutomationRun, "started_by" | "event_topic">): string => (runStartedByHand(run) ? RUN_BY_HAND : run.event_topic);
 
 // A done step's result is handed back to a later delivery instead of running again, so its row names the run that did it.
 export const KEPT_FROM_EARLIER = "Kept from an earlier run";
@@ -50,9 +65,9 @@ export const stepTiming = (step: AutomationRunStep): string => {
   return step.attempts > 1 ? `${step.attempts} tries · ${took}` : took;
 };
 
-// What starts it, for a list row: the one topic it hears, else the first and how many more.
-export const automationTrigger = (subscriptions: readonly string[]): string => {
-  if (subscriptions.length === 0) return "No events";
+// What starts it, for a list row: the one topic it hears, else the first and how many more; code that hears none may take runs by hand.
+export const automationTrigger = (subscriptions: readonly string[], byHand = false): string => {
+  if (subscriptions.length === 0) return byHand ? RUN_BY_HAND : "No events";
   if (subscriptions.length === 1) return subscriptions[0] ?? "";
   return `${subscriptions[0]} and ${subscriptions.length - 1} more`;
 };

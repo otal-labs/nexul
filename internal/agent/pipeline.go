@@ -610,7 +610,7 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 	}
 	closeComputer, err := s.openOnComputer(ctx, setupCtx, req, conv, projectID, target.Computer, turn, obs)
 	if err != nil {
-		failed(err.Error())
+		obs.OnFinished(notReadied(req, err), "")
 		return
 	}
 	defer closeComputer()
@@ -705,6 +705,12 @@ func (s *Service) openFailed(ctx context.Context, req TurnRequest, err error, se
 	// A turn only looked for, or never sent, says nothing of itself while its harness can't be reached.
 	unreached := (req.Watch || !sent) && errors.Is(err, apperrs.ErrRetryable)
 	obs.OnFinished(harness.TurnResult{State: harness.TurnError, LastError: err.Error(), Unreached: unreached}, "")
+}
+
+// notReadied is how a turn ends whose computer could not be readied for it. Nothing was sent, so an answer waits for one that
+// can take it in a moment.
+func notReadied(req TurnRequest, err error) harness.TurnResult {
+	return harness.TurnResult{State: harness.TurnError, LastError: err.Error(), Unreached: req.Answer != nil && errors.Is(err, apperrs.ErrRetryable)}
 }
 
 // lacksThread is a turn that must follow or keep the conversation's harness thread on one that never had one.

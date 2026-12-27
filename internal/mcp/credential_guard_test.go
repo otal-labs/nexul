@@ -50,6 +50,8 @@ var notCredentials = map[string]string{
 	"server_url":                  "a computer's harness address, which takes a token of its own",
 	"secrets_changed":             "the names of variables whose secret changed, never a value",
 	"access_key_id":               "the public id of the backup bucket's key; its secret key is never returned",
+	"secret_reference":            "where a secrets manager keeps the backup bucket's proposed key; a plain key is refused and never kept",
+	"token_name":                  "the name of the token a change was proposed with, never the token",
 	"stream_url":                  "where the audit stream posts, refused with a user or password in it; its signing secret is never returned",
 	"url_host":                    "a notification destination's host alone; its URL and secret are never returned",
 	"build_command":               "how a build without a Dockerfile runs, readable to whoever reads the stack; a value goes into its environment",

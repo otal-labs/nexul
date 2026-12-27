@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { defaultConfigValues, toJsonSchema, type ConfigSchema } from "../src/config-schema.ts";
+import { defaultConfigValues, inputValues, toJsonSchema, type ConfigSchema } from "../src/config-schema.ts";
 
 const schema = {
   channel: { type: "string", label: "Chat channel", enum: ["general", "eng"] },
@@ -34,5 +34,27 @@ describe("toJsonSchema", () => {
     };
     expect(jsonSchema.properties.projectId).toEqual({ type: "string", format: "project", title: "Project" });
     expect(jsonSchema.required).toEqual(["projectId"]);
+  });
+});
+
+describe("inputValues", () => {
+  const inputs = {
+    pr: { type: "string", required: true },
+    depth: { type: "number", default: 2 },
+    notify: { type: "boolean" },
+    level: { type: "string", enum: ["low", "high"] },
+  } satisfies ConfigSchema;
+
+  it("types what was typed, fills in defaults and leaves out what nobody gave", () => {
+    expect(inputValues(inputs, { pr: " https://example.com/1 ", notify: "true" })).toEqual({ pr: "https://example.com/1", depth: 2, notify: true } as never);
+  });
+
+  it.each([
+    [{}, "pr is required"],
+    [{ pr: "x", depth: "deep" }, "depth takes a number"],
+    [{ pr: "x", notify: "yes" }, "notify takes true or false"],
+    [{ pr: "x", level: "mid" }, "level takes one of low, high"],
+  ])("refuses %p, naming the field", (typed, message) => {
+    expect(() => inputValues(inputs, typed as Record<string, string>)).toThrow(message);
   });
 });

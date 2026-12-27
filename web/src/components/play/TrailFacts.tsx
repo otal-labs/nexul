@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
+import { tokenSplit, tokenTotal } from "@nexul/client-core/tokenUsage";
 import { isTrailActive } from "@nexul/client-core/trail";
 import { personLabel } from "@nexul/client-core/person";
 import { groupOutsideCalls } from "@nexul/client-core/mcpServers";
@@ -169,6 +170,14 @@ export const TrailFacts = ({ trail }: TrailFactsProps) => {
       <Fact label="Nexul tools">
         <TrailToolset trail={trail} />
       </Fact>
+      {trail.usage && (
+        <Fact label="Tokens">
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="font-medium">{tokenTotal(trail.usage)}</span>
+            <span className="text-xs text-muted-foreground">{tokenSplit(trail.usage)}</span>
+          </span>
+        </Fact>
+      )}
       {(trail.masked ?? 0) > 0 && (
         <Fact label="Masked">
           <span className="flex min-w-0 flex-col gap-0.5">

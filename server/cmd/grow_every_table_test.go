@@ -72,6 +72,7 @@ var columnValues = map[string]string{
 	"attachments.ticket_id":              "(SELECT id FROM tickets LIMIT 1)",
 	"attachments.content_type":           "'image/png'",
 	"attachments.name":                   "'shot.png'",
+	"backup_proposal.changes":            "'{}'",
 	"booking_pages.enabled":              "1",
 	"booking_pages.hours":                `'[{"day":1,"from":"09:00","to":"17:00"}]'`,
 	"doc_change_requests.edits":          `'[{"find":"a","replace":"b"}]'`,

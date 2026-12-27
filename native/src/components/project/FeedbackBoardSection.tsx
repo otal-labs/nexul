@@ -8,6 +8,7 @@ import {
   FEEDBACK_BOARD_PUBLIC_HINT,
   FEEDBACK_BOARD_TITLE_HINT,
   FEEDBACK_REQUESTS_LEAD,
+  keepDaysLabel,
   requestStateLabel,
   type FeedbackBoardView,
   type FeedbackRequest,
@@ -97,6 +98,11 @@ const BoardCard = ({ view, projectId, canPublish }: { view: FeedbackBoardView; p
           </Text>
         </View>
       </View>
+      {view.board && (
+        <Text className="px-1 text-row text-muted-foreground">
+          {view.board.keep_days ? `Archived requests are deleted after ${keepDaysLabel(view.board.keep_days)}. Change it on the web.` : "Archived requests are kept for good. Change it on the web."}
+        </Text>
+      )}
       {save.error && <ErrorDisplay error={save.error} className="px-1" />}
     </View>
   );

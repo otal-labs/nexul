@@ -105,6 +105,7 @@ GET /api/automations/{id}/dry-run/events tool automation_list
 PATCH /api/automations/{id}/enabled tool automation_update
 GET /api/automations/{id}/history tool automation_list
 PATCH /api/automations/{id}/host tool automation_update
+POST /api/automations/{id}/run tool automation_run
 GET /api/automations/{id}/runs legacy
 GET /api/automations/{id}/runs/{runID} tool automation_list
 DELETE /api/automations/{id}/token tool automation_update
@@ -320,6 +321,8 @@ POST /api/instance/audit/stream/rotate-secret legacy
 POST /api/instance/audit/stream/test legacy
 GET /api/instance/backups legacy
 POST /api/instance/backups legacy
+DELETE /api/instance/backups/proposals/{id} session Dismiss takes identity.OwnDevice
+POST /api/instance/backups/proposals/{id}/approve session Approve takes identity.OwnDevice; instance_update proposes
 DELETE /api/instance/backups/settings legacy
 GET /api/instance/backups/settings legacy
 PUT /api/instance/backups/settings session Update takes identity.OwnDevice
