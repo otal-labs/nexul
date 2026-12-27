@@ -89,7 +89,7 @@ func createAutomationRun(ctx context.Context, q *sqlcgen.Queries, run *automatio
 		ID: run.ID, AutomationID: run.AutomationID, EventTopic: run.EventTopic, EventID: run.EventID,
 		Outcome: string(run.Outcome), Error: run.Error,
 		StartedAt: run.StartedAt.Unix(), FinishedAt: run.FinishedAt.Unix(), DurationMs: int64(run.DurationMS),
-		Logs: run.Logs, CreatedAt: run.CreatedAt.Unix(),
+		Logs: run.Logs, CreatedAt: run.CreatedAt.Unix(), StartedBy: run.StartedBy, Inputs: string(run.Inputs),
 	}))
 }
 
@@ -149,12 +149,16 @@ func toAutomationRuns(rows []sqlcgen.AutomationRun) []automations.Run {
 }
 
 func toAutomationRun(row sqlcgen.AutomationRun) automations.Run {
-	return automations.Run{
+	run := automations.Run{
 		ID: row.ID, AutomationID: row.AutomationID, EventTopic: row.EventTopic, EventID: row.EventID,
 		Outcome: automations.RunOutcome(row.Outcome), Error: row.Error,
 		StartedAt: time.Unix(row.StartedAt, 0).UTC(), FinishedAt: time.Unix(row.FinishedAt, 0).UTC(),
-		DurationMS: int64(row.DurationMs), Logs: row.Logs, CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
+		DurationMS: int64(row.DurationMs), Logs: row.Logs, CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), StartedBy: row.StartedBy,
 	}
+	if row.Inputs != "" {
+		run.Inputs = json.RawMessage(row.Inputs)
+	}
+	return run
 }
 
 // SaveStep counts and writes in one transaction so two frames can't both pass the cap.

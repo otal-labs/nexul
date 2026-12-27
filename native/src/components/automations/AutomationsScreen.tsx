@@ -25,7 +25,7 @@ const stateDot = (a: Automation) => {
 
 const AutomationRow = ({ automation: a, first }: { automation: Automation; first: boolean }) => {
   const router = useRouter();
-  const trigger = automationTrigger(a.subscriptions);
+  const trigger = automationTrigger(a.subscriptions, !!a.run_inputs);
   const state = automationStateLabel(a);
   return (
     <Pressable

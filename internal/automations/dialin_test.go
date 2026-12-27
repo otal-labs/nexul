@@ -81,6 +81,11 @@ func newDialinSetup(t *testing.T, scope ...automations.EventScope) *dialinSetup 
 		})
 	}
 	svc.SetConnectionRegistry(dh)
+	return serveDialin(t, db, svc, dh)
+}
+
+func serveDialin(t *testing.T, db *sql.DB, svc *automations.Service, dh *automations.DialinHandler) *dialinSetup {
+	t.Helper()
 	srv := httptest.NewServer(dh)
 	t.Cleanup(srv.Close)
 	return &dialinSetup{db: db, svc: svc, dh: dh, srv: srv}

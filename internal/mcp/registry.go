@@ -92,6 +92,7 @@ type RegistryOptions struct {
 	AutomationVersions *automations.VersionsService
 	AutomationSecrets  *automations.SecretsService
 	AutomationDryRuns  *automations.DryRunService
+	AutomationsByHand  *automations.ByHandService
 	Access             *access.Service
 	Auth               *auth.Service
 	Invitations        *tenancy.InvitationService
@@ -195,7 +196,7 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		dns.MCPTools(opts.DNS),
 		automations.MCPTools(automations.MCPServices{
 			Automations: opts.Automations, Runs: opts.AutomationRuns, Versions: opts.AutomationVersions, Secrets: opts.AutomationSecrets,
-			DryRuns: opts.AutomationDryRuns,
+			DryRuns: opts.AutomationDryRuns, ByHand: opts.AutomationsByHand,
 		}),
 		access.MCPTools(opts.Access),
 		auth.MCPTools(opts.Auth),

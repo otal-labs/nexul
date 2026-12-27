@@ -26,6 +26,8 @@ const (
 	RunOutcomeSuccess RunOutcome = "success"
 	RunOutcomeFailure RunOutcome = "failure"
 	RunOutcomeCrash   RunOutcome = "crash"
+	// RunOutcomeRunning is a run by hand that has not ended, told to whoever started it and never stored.
+	RunOutcomeRunning RunOutcome = "running"
 )
 
 // maxRunLogBytes caps captured run logs at 1MB.
@@ -40,10 +42,13 @@ type Run struct {
 	Outcome      RunOutcome `json:"outcome"`
 	Error        string     `json:"error,omitempty"`
 	StartedAt    time.Time  `json:"started_at"`
-	FinishedAt   time.Time  `json:"finished_at"`
+	FinishedAt   time.Time  `json:"finished_at,omitzero"`
 	DurationMS   int64      `json:"duration_ms"`
 	Logs         string     `json:"logs"`
 	CreatedAt    time.Time  `json:"created_at"`
+	// StartedBy is the account that ran it by hand and Inputs the values they gave, secrets masked; empty for an event's run.
+	StartedBy string          `json:"started_by,omitempty"`
+	Inputs    json.RawMessage `json:"inputs,omitempty"`
 	// Steps are its event's durable steps, shared by every run of that event; only a single run's read fills them.
 	Steps []Step `json:"steps,omitempty"`
 }
@@ -128,6 +133,13 @@ type RunsService struct {
 	repo        RunsRepo
 	automations Repo
 	perm        PermissionGate
+	// inFlight is a run by hand that has not ended; nil until SetInFlight wires it.
+	inFlight func(automationID, runID string) *Run
+}
+
+// SetInFlight wires the runs by hand still going, so whoever started one can read it before it ends.
+func (s *RunsService) SetInFlight(inFlight func(automationID, runID string) *Run) {
+	s.inFlight = inFlight
 }
 
 // NewRunsService wires the run-history use-cases over the given repo and
@@ -157,7 +169,7 @@ func (s *RunsService) Get(ctx context.Context, actorID, automationID, runID stri
 	if _, err := requireOn(ctx, s.perm, s.automations, actorID, automationID, permissions.AutomationsRead); err != nil {
 		return nil, err
 	}
-	run, err := s.repo.Get(ctx, runID)
+	run, err := s.read(ctx, automationID, runID)
 	if err != nil {
 		return nil, fmt.Errorf("get run %s: %w", runID, err)
 	}
@@ -170,6 +182,16 @@ func (s *RunsService) Get(ctx context.Context, actorID, automationID, runID stri
 	}
 	maskRun(run)
 	return run, nil
+}
+
+// read is the run as it goes on, else as stored: a run leaves the first only once it is in the second.
+func (s *RunsService) read(ctx context.Context, automationID, runID string) (*Run, error) {
+	if s.inFlight != nil {
+		if run := s.inFlight(automationID, runID); run != nil {
+			return run, nil
+		}
+	}
+	return s.repo.Get(ctx, runID)
 }
 
 // maskRun hides secrets in what the automation's code wrote. Step results are stored as they came, since a

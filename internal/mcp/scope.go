@@ -41,7 +41,7 @@ var inProject = map[string]bool{
 	"play_list": false, "play_create": false, "play_update": false, "play_delete": false, "play_run": false,
 	"trail_list": false, "trail_update": false,
 	"pipeline_list": false, "pipeline_update": false, "pipeline_delete": false,
-	"automation_list": false, "automation_create": false, "automation_update": false, "automation_delete": false, "automation_token_create": false,
+	"automation_list": false, "automation_create": false, "automation_update": false, "automation_run": false, "automation_delete": false, "automation_token_create": false,
 	"botwebhook_list": false, "botwebhook_create": false, "botwebhook_update": false,
 	"template_get": false, "template_update": false,
 	"role_update": false, "role_delete": false, "permission_overwrite_list": false, "permission_overwrite_update": false,

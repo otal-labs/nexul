@@ -474,7 +474,7 @@ func (s *Service) RevokeToken(ctx context.Context, actorID, id string) (*Automat
 }
 
 // SyncFromCode overwrites the code-declared surface at dial-in; ungated since the caller already is the automation.
-func (s *Service) SyncFromCode(ctx context.Context, id, name, description string, subscriptions []string, configSchema json.RawMessage) (*Automation, error) {
+func (s *Service) SyncFromCode(ctx context.Context, id, name, description string, subscriptions []string, configSchema, runInputs json.RawMessage) (*Automation, error) {
 	defer s.changing.Take(id)()
 	a, err := getByID(ctx, s.repo, id)
 	if err != nil {
@@ -486,14 +486,18 @@ func (s *Service) SyncFromCode(ctx context.Context, id, name, description string
 	if len(configSchema) == 0 {
 		configSchema = a.ConfigSchema
 	}
+	if len(runInputs) > maxRunInputs {
+		runInputs = nil
+	}
 	// An unchanged announce writes nothing, so a reconnect leaves updated_at alone.
-	if a.Name == name && a.Description == description && slices.Equal(a.Subscriptions, subscriptions) && bytes.Equal(a.ConfigSchema, configSchema) {
+	if a.Name == name && a.Description == description && slices.Equal(a.Subscriptions, subscriptions) && bytes.Equal(a.ConfigSchema, configSchema) && bytes.Equal(a.RunInputs, runInputs) {
 		return a, nil
 	}
 	a.Name = name
 	a.Description = description
 	a.Subscriptions = subscriptions
 	a.ConfigSchema = configSchema
+	a.RunInputs = runInputs
 	a.UpdatedAt = s.now().UTC()
 	if err := a.Validate(); err != nil {
 		return nil, err
