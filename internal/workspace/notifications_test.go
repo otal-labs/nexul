@@ -1547,9 +1547,33 @@ func TestHandleDocsMirrorFailed_TellsWhoSetItUpWhileTheyReadTheDocs(t *testing.T
 	require.ErrorIs(t, HandleDocsMirrorFailed(t.Context(), s, notifEvFor(t, "doc.mirror.push_failed", map[string]any{"updated_by": "u1"})), apperrs.ErrFatal)
 }
 
+func TestHandleBackupProposed_TellsTheOwnersAndTheTokensPersonOnceItWaits(t *testing.T) {
+	t.Parallel()
+	repo := newFakeNotifRepo()
+	s := newTestNotifService(repo, newFakeNotifUsers()).WithTokenAudience(fakeTokenAudience{owners: []string{"u1", "u2"}})
+	send := func(state, by string) {
+		ev := notifEvFor(t, "instance.backup_proposal_changed", map[string]any{"proposal_id": "p-1", "state": state, "proposed_by": by, "token_name": "laptop"})
+		require.NoError(t, HandleBackupProposed(t.Context(), s, ev))
+	}
+
+	send("approved", "u1")
+	send("dismissed", "u1")
+	assert.Empty(t, repo.notifsFor("u1"), "a decision needs nobody any more")
+
+	send("waiting", "u1")
+	send("waiting", "u3")
+	for _, id := range []string{"u1", "u2", "u3"} {
+		require.Len(t, repo.notifsFor(id), 1, id)
+		n := repo.notifsFor(id)[0]
+		assert.Equal(t, KindBackupProposed, n.Kind)
+		assert.Equal(t, SubjectBackups, n.SubjectType)
+		assert.Equal(t, "laptop proposed a change to the backup settings. Nothing changes until you approve it.", n.SubjectTitle)
+	}
+}
+
 func TestHandleBackupAndRestoreEvents_AMalformedEventIsFatal(t *testing.T) {
 	s := newTestNotifService(newFakeNotifRepo(), newFakeNotifUsers())
-	for _, handle := range []func(context.Context, *NotificationService, eventbus.Event) error{HandleBackupFailed, HandleRestoreChanged} {
+	for _, handle := range []func(context.Context, *NotificationService, eventbus.Event) error{HandleBackupFailed, HandleRestoreChanged, HandleBackupProposed} {
 		require.ErrorIs(t, handle(t.Context(), s, eventbus.Event{ID: "e1", Payload: []byte(`{`)}), apperrs.ErrFatal)
 		require.ErrorIs(t, handle(t.Context(), s, notifEvFor(t, "instance.event", map[string]any{"state": "applied"})), apperrs.ErrFatal)
 	}

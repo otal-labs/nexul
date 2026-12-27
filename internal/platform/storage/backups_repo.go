@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -58,6 +59,15 @@ func (r *BackupsRepo) Settings(ctx context.Context) (backups.Settings, error) {
 
 // SetSettings replaces the settings, with its events in the same transaction.
 func (r *BackupsRepo) SetSettings(ctx context.Context, s backups.Settings, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := r.setSettings(ctx, tx, s); err != nil {
+			return err
+		}
+		return enqueueWorkspaceOutbox(ctx, tx, evts)
+	})
+}
+
+func (r *BackupsRepo) setSettings(ctx context.Context, tx *sql.Tx, s backups.Settings) error {
 	sealed := ""
 	if s.SecretAccessKey != "" {
 		var err error
@@ -65,16 +75,71 @@ func (r *BackupsRepo) SetSettings(ctx context.Context, s backups.Settings, evts 
 			return fmt.Errorf("encrypt backup secret access key: %w", err)
 		}
 	}
+	err := r.q.WithTx(tx).SetBackupSettings(ctx, sqlcgen.SetBackupSettingsParams{
+		InstanceID: s.InstanceID, Enabled: boolToInt(s.Enabled), Endpoint: s.Endpoint, Region: s.Region, Bucket: s.Bucket, Prefix: s.Prefix,
+		AccessKeyID: s.AccessKeyID, SecretAccessKey: sealed, Keep: int64(s.Kept()), UpdatedBy: s.UpdatedBy, UpdatedAt: s.UpdatedAt.Unix(),
+	})
+	if err != nil {
+		return fmt.Errorf("set backup settings: %w", err)
+	}
+	return nil
+}
+
+// Proposal returns the change waiting for a person, nil when none does.
+func (r *BackupsRepo) Proposal(ctx context.Context) (*backups.Proposal, error) {
+	row, err := r.q.GetBackupProposal(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get backup proposal: %w", err)
+	}
+	p := &backups.Proposal{
+		ID: row.ProposalID, ProposedBy: row.ProposedBy, TokenID: row.TokenID, TokenName: row.TokenName, ProposedAt: time.Unix(row.ProposedAt, 0).UTC(),
+	}
+	if err := json.Unmarshal([]byte(row.Changes), &p.Changes); err != nil {
+		return nil, fmt.Errorf("read backup proposal %s: %w", row.ProposalID, err)
+	}
+	return p, nil
+}
+
+// Propose replaces the change waiting for a person, with its events in the same transaction.
+func (r *BackupsRepo) Propose(ctx context.Context, p backups.Proposal, evts ...eventbus.OutboxEvent) error {
+	changes, err := json.Marshal(p.Changes)
+	if err != nil {
+		return fmt.Errorf("encode backup proposal: %w", err)
+	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).SetBackupSettings(ctx, sqlcgen.SetBackupSettingsParams{
-			InstanceID: s.InstanceID, Enabled: boolToInt(s.Enabled), Endpoint: s.Endpoint, Region: s.Region, Bucket: s.Bucket, Prefix: s.Prefix,
-			AccessKeyID: s.AccessKeyID, SecretAccessKey: sealed, Keep: int64(s.Kept()), UpdatedBy: s.UpdatedBy, UpdatedAt: s.UpdatedAt.Unix(),
+		err := r.q.WithTx(tx).SetBackupProposal(ctx, sqlcgen.SetBackupProposalParams{
+			ProposalID: p.ID, Changes: string(changes), ProposedBy: p.ProposedBy, TokenID: p.TokenID, TokenName: p.TokenName, ProposedAt: p.ProposedAt.Unix(),
 		})
 		if err != nil {
-			return fmt.Errorf("set backup settings: %w", err)
+			return fmt.Errorf("set backup proposal: %w", err)
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
+}
+
+// Approve stores s and drops the proposal, with its events in the same transaction.
+func (r *BackupsRepo) Approve(ctx context.Context, s backups.Settings, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := r.setSettings(ctx, tx, s); err != nil {
+			return err
+		}
+		return r.dropProposal(ctx, tx, evts)
+	})
+}
+
+// Dismiss drops the proposal, with its events in the same transaction.
+func (r *BackupsRepo) Dismiss(ctx context.Context, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error { return r.dropProposal(ctx, tx, evts) })
+}
+
+func (r *BackupsRepo) dropProposal(ctx context.Context, tx *sql.Tx, evts []eventbus.OutboxEvent) error {
+	if err := r.q.WithTx(tx).DeleteBackupProposal(ctx); err != nil {
+		return fmt.Errorf("delete backup proposal: %w", err)
+	}
+	return enqueueWorkspaceOutbox(ctx, tx, evts)
 }
 
 // Forget deletes the settings and every row, with its events in the same transaction.

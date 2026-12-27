@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1035,6 +1036,22 @@ func (s *NotificationService) onRestoreChanged(ctx context.Context, e restoreCha
 		return nil
 	}
 	return s.tellOwners(ctx, KindRestoreChanged, notice{subjectType: SubjectBackups, subjectID: e.Name, subjectTitle: title, actorID: e.RequestedBy})
+}
+
+// onBackupProposed names the token's own person too, unlike other notices: their agent acted, not they.
+func (s *NotificationService) onBackupProposed(ctx context.Context, e backupProposalEvent) error {
+	if s.managers == nil || e.State != "waiting" {
+		return nil
+	}
+	people, err := s.managers.InstanceOwners(ctx)
+	if err != nil {
+		return err
+	}
+	if e.ProposedBy != "" && !slices.Contains(people, e.ProposedBy) {
+		people = append(slices.Clone(people), e.ProposedBy)
+	}
+	title := fmt.Sprintf("%s proposed a change to the backup settings. Nothing changes until you approve it.", cmp.Or(e.TokenName, "An agent"))
+	return s.tellEach(ctx, people, KindBackupProposed, notice{subjectType: SubjectBackups, subjectID: "proposal", subjectTitle: title})
 }
 
 // onMailDropped tells whoever may change the project; the notice names why, never a sender or the mail.

@@ -350,6 +350,7 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "notifications", backups.TopicFailed, "", handledBy(svc.notifSvc, workspace.HandleBackupFailed))
 	mustSubscribe(ctx, bus, "notifications", auth.TopicAccessReviewDue, "", handledBy(svc.notifSvc, workspace.HandleAccessReviewDue))
 	mustSubscribe(ctx, bus, "notifications", backups.TopicRestoreChanged, "", handledBy(svc.notifSvc, workspace.HandleRestoreChanged))
+	mustSubscribe(ctx, bus, "notifications", backups.TopicProposalChanged, "", handledBy(svc.notifSvc, workspace.HandleBackupProposed))
 	mustSubscribe(ctx, bus, "notifications", secretref.TopicTokenRejected, "", handledBy(svc.notifSvc, workspace.HandleTokenRejected))
 
 	mustSubscribe(ctx, bus, "notifications", chat.TopicMessageCreated, "", handledBy(svc.notifSvc, workspace.HandleAgentAsked))

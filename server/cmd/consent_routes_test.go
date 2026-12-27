@@ -227,7 +227,7 @@ func toolRefused(rec *httptest.ResponseRecorder) bool {
 		text = rest
 	}
 	return out.Result.IsError && (strings.HasPrefix(text, "forbidden") || strings.Contains(text, "held to some projects") || strings.Contains(text, "did not run; it waits for approval")) ||
-		!out.Result.IsError && (strings.Contains(text, `"proposed":true`) || strings.Contains(text, `"merge":"proposed"`))
+		!out.Result.IsError && (strings.Contains(text, `"proposed":true`) || strings.Contains(text, `"merge":"proposed"`) || strings.Contains(text, `"proposed_by":"`))
 }
 
 // TestConsentTools_RefuseEveryCredentialOverMCP makes each MCP call that reaches an act of consent with every credential.

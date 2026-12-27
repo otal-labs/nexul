@@ -4,6 +4,7 @@ import { backupConfigured, backupHeadline, type BackupSettings, BackupStatus } f
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { BackupBucketRow, BackupKeepRow, BackupNightlyRow } from "@/components/backups/BackupFields";
+import { BackupProposalPanel } from "@/components/backups/BackupProposalPanel";
 import { BackupsFeed } from "@/components/backups/BackupsFeed";
 import { RestoreNotice } from "@/components/backups/RestoreNotice";
 import { useBackupScheduleForm } from "@/components/backups/useBackupScheduleForm";
@@ -94,6 +95,7 @@ const BackupsBody = ({ settings }: { settings: BackupSettings }) => {
       }
     >
       {settings.restore && <RestoreNotice restore={settings.restore} />}
+      {settings.proposal && <BackupProposalPanel settings={settings} proposal={settings.proposal} />}
       <form id={FORM_ID} onSubmit={onSubmit}>
         <SettingsRows>
           <BackupBucketRow settings={settings} />

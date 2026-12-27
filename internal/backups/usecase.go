@@ -39,6 +39,8 @@ type Config struct {
 	Files   Files
 	Gate    Gate
 	Secrets Secrets
+	// Token names the credential a request came in on, for a proposal's record; nil and a session's both leave it empty.
+	Token func(ctx context.Context) (id, name string)
 	// Dial opens the bucket the settings name, their secret key already resolved; nil is S3.
 	Dial func(Settings) (Bucket, error)
 	// Version is the running server's, which names each backup.
@@ -99,10 +101,10 @@ func (s *Service) View(ctx context.Context) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
-	return s.view(st), nil
+	return s.view(ctx, st)
 }
 
-func (s *Service) view(st Settings) View {
+func (s *Service) view(ctx context.Context, st Settings) (View, error) {
 	v := View{
 		Enabled: st.Enabled, Endpoint: st.Endpoint, Region: st.Region, Bucket: st.Bucket, Prefix: st.Prefix,
 		AccessKeyID: st.AccessKeyID, SecretSet: st.SecretAccessKey != "", Keep: st.Kept(),
@@ -111,13 +113,20 @@ func (s *Service) view(st Settings) View {
 		next := NextRun(s.cfg.Now())
 		v.NextRunAt = &next
 	}
+	waiting, err := s.cfg.Repo.Proposal(ctx)
+	if err != nil {
+		return View{}, err
+	}
+	if waiting != nil {
+		v.Proposal = waiting.view(st)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.restore != nil {
 		r := *s.restore
 		v.Restore = &r
 	}
-	return v
+	return v, nil
 }
 
 // Summary is the settings and the newest backups together, as instance_get shows them.
@@ -164,17 +173,28 @@ func (s *Service) Update(own identity.OwnDevice, p Patch) (View, error) {
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return View{}, err
 	}
+	return s.change(ctx, change{patch: p})
+}
+
+// change is what a person decided: their own values, or the proposal they approve with the settings it was shown beside.
+type change struct {
+	patch    Patch
+	approves *shown
+}
+
+// change saves c, asking the bucket first when it is another one.
+func (s *Service) change(ctx context.Context, c change) (View, error) {
 	var at *listed
 	for {
-		next, saved, err := s.save(ctx, p, at)
+		next, saved, err := s.save(ctx, c, at)
 		if err != nil {
 			return View{}, err
 		}
 		if saved {
-			return s.view(next), nil
+			return s.view(ctx, next)
 		}
 		asked := s.cfg.Now()
-		found, err := s.reach(ctx, next)
+		found, err := s.reach(ctx, next, c.checks()...)
 		if err != nil {
 			return View{}, err
 		}
@@ -195,16 +215,17 @@ func (l listed) before(b Backup) bool {
 	return !l.at.IsZero() && b.FinishedAt != nil && !b.FinishedAt.Before(l.at.Truncate(time.Second))
 }
 
-// save stores p over the settings as they are now, which another save may have changed while a bucket was being listed.
+// save stores c over the settings as they are now, which another save may have changed while a bucket was being listed.
 // It stores nothing and returns saved false when they name a bucket at does not say the content of.
-func (s *Service) save(ctx context.Context, p Patch, at *listed) (next Settings, saved bool, err error) {
+func (s *Service) save(ctx context.Context, c change, at *listed) (next Settings, saved bool, err error) {
 	s.listing.Lock()
 	defer s.listing.Unlock()
 	cur, err := s.cfg.Repo.Settings(ctx)
 	if err != nil {
 		return next, false, err
 	}
-	if next, err = apply(cur, p); err != nil {
+	next, approved, err := s.decided(ctx, cur, c)
+	if err != nil {
 		return next, false, err
 	}
 	moved := !next.sameBucket(cur)
@@ -214,7 +235,7 @@ func (s *Service) save(ctx context.Context, p Patch, at *listed) (next Settings,
 	if moved && next.Configured() && (at == nil || !next.sameBucket(at.in)) {
 		return next, false, nil
 	}
-	if next, err = s.store(ctx, next); err != nil {
+	if next, err = s.store(ctx, next, approved); err != nil {
 		return next, false, err
 	}
 	if s.uploading != nil && !s.uploading.to.sameBucket(next) {
@@ -229,12 +250,29 @@ func (s *Service) save(ctx context.Context, p Patch, at *listed) (next Settings,
 	return next, true, s.reconcile(ctx, *at)
 }
 
-func (s *Service) store(ctx context.Context, next Settings) (Settings, error) {
+// decided is what c makes of cur, with the proposal it approves, if any; the caller holds listing.
+func (s *Service) decided(ctx context.Context, cur Settings, c change) (Settings, *Proposal, error) {
+	if c.approves == nil {
+		next, err := apply(cur, c.patch)
+		return next, nil, err
+	}
+	p, err := s.waiting(ctx, cur, *c.approves)
+	if err != nil {
+		return Settings{}, nil, err
+	}
+	next, err := apply(cur, p.Changes)
+	return next, p, err
+}
+
+func (s *Service) store(ctx context.Context, next Settings, approved *Proposal) (Settings, error) {
 	if next.InstanceID == "" {
 		next.InstanceID = NewInstanceID()
 	}
 	next.UpdatedBy, next.UpdatedAt = actorID(ctx), s.cfg.Now()
 	evt := s.settingsChanged(SettingsChangedEvent{Enabled: next.Enabled, Bucket: next.Bucket, Keep: next.Kept(), ChangedBy: next.UpdatedBy}, next.UpdatedAt)
+	if approved != nil {
+		return next, s.cfg.Repo.Approve(ctx, next, evt, s.proposalChanged(ctx, *approved, ProposalApproved))
+	}
 	return next, s.cfg.Repo.SetSettings(ctx, next, evt)
 }
 
@@ -291,9 +329,9 @@ func apply(cur Settings, p Patch) (Settings, error) {
 	return next, nil
 }
 
-// reach lists the bucket the settings name, reading a secret reference from its manager now; a failure is the
-// caller's to fix, so it comes back as invalid with the storage's own reason.
-func (s *Service) reach(ctx context.Context, st Settings) ([]Object, error) {
+// reach lists the bucket the settings name and runs checks on it, reading a secret reference from its manager now; a
+// failure is the caller's to fix, so it comes back as invalid with the storage's own reason.
+func (s *Service) reach(ctx context.Context, st Settings, checks ...string) ([]Object, error) {
 	bucket, err := s.open(ctx, st)
 	if err != nil {
 		return nil, err
@@ -303,6 +341,11 @@ func (s *Service) reach(ctx context.Context, st Settings) ([]Object, error) {
 	found, err := bucket.List(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("%w: the bucket could not be reached: %s", apperrs.ErrInvalid, reason(err))
+	}
+	for _, check := range checks {
+		if _, err := runCheck(ctx, bucket, check); err != nil {
+			return nil, fmt.Errorf("%w: the bucket failed the %s check: %s", apperrs.ErrInvalid, check, reason(err))
+		}
 	}
 	return found, nil
 }
@@ -334,7 +377,7 @@ func (s *Service) Remove(ctx context.Context) (View, error) {
 	if err := s.cfg.Repo.Forget(ctx, evt); err != nil {
 		return View{}, err
 	}
-	return s.view(Settings{}), nil
+	return s.view(ctx, Settings{})
 }
 
 func (s *Service) settingsChanged(e SettingsChangedEvent, at time.Time) eventbus.OutboxEvent {

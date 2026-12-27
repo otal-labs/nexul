@@ -210,6 +210,8 @@ POST /api/instance/audit/stream/retry live instance.audit_settings_changed
 POST /api/instance/audit/stream/rotate-secret live instance.audit_settings_changed
 POST /api/instance/audit/stream/test silent a check: it answers whether the values work and saves nothing
 POST /api/instance/backups live instance.backup_started
+DELETE /api/instance/backups/proposals/{id} live instance.backup_proposal_changed
+POST /api/instance/backups/proposals/{id}/approve live instance.backup_settings_changed instance.backup_proposal_changed
 DELETE /api/instance/backups/settings live instance.backup_settings_changed
 PUT /api/instance/backups/settings live instance.backup_settings_changed
 POST /api/instance/backups/settings/verify silent a check: it answers whether the values work and saves nothing

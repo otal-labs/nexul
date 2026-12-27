@@ -54,6 +54,15 @@ func (q *Queries) DeleteBackup(ctx context.Context, id string) error {
 	return err
 }
 
+const deleteBackupProposal = `-- name: DeleteBackupProposal :exec
+DELETE FROM backup_proposal WHERE id = 1
+`
+
+func (q *Queries) DeleteBackupProposal(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteBackupProposal)
+	return err
+}
+
 const deleteBackupSettings = `-- name: DeleteBackupSettings :exec
 DELETE FROM backup_settings WHERE id = 1
 `
@@ -84,6 +93,25 @@ func (q *Queries) GetBackup(ctx context.Context, id string) (Backup, error) {
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.VerifiedAt,
+	)
+	return i, err
+}
+
+const getBackupProposal = `-- name: GetBackupProposal :one
+SELECT id, proposal_id, changes, proposed_by, token_id, token_name, proposed_at FROM backup_proposal WHERE id = 1
+`
+
+func (q *Queries) GetBackupProposal(ctx context.Context) (BackupProposal, error) {
+	row := q.db.QueryRowContext(ctx, getBackupProposal)
+	var i BackupProposal
+	err := row.Scan(
+		&i.ID,
+		&i.ProposalID,
+		&i.Changes,
+		&i.ProposedBy,
+		&i.TokenID,
+		&i.TokenName,
+		&i.ProposedAt,
 	)
 	return i, err
 }
@@ -254,6 +282,34 @@ UPDATE backup_settings SET instance_id = ? WHERE id = 1
 
 func (q *Queries) SetBackupInstanceID(ctx context.Context, instanceID string) error {
 	_, err := q.db.ExecContext(ctx, setBackupInstanceID, instanceID)
+	return err
+}
+
+const setBackupProposal = `-- name: SetBackupProposal :exec
+INSERT INTO backup_proposal (id, proposal_id, changes, proposed_by, token_id, token_name, proposed_at)
+VALUES (1, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET proposal_id = excluded.proposal_id, changes = excluded.changes, proposed_by = excluded.proposed_by,
+    token_id = excluded.token_id, token_name = excluded.token_name, proposed_at = excluded.proposed_at
+`
+
+type SetBackupProposalParams struct {
+	ProposalID string
+	Changes    string
+	ProposedBy string
+	TokenID    string
+	TokenName  string
+	ProposedAt int64
+}
+
+func (q *Queries) SetBackupProposal(ctx context.Context, arg SetBackupProposalParams) error {
+	_, err := q.db.ExecContext(ctx, setBackupProposal,
+		arg.ProposalID,
+		arg.Changes,
+		arg.ProposedBy,
+		arg.TokenID,
+		arg.TokenName,
+		arg.ProposedAt,
+	)
 	return err
 }
 

@@ -416,6 +416,7 @@ var liveRules = map[string]liveRule{
 	backups.TopicFailed:                anywhere(permissions.InstanceRead),
 	backups.TopicSettingsChanged:       anywhere(permissions.InstanceRead),
 	backups.TopicRestoreChanged:        anywhere(permissions.InstanceRead),
+	backups.TopicProposalChanged:       anywhere(permissions.InstanceRead),
 	searchindex.TopicChanged:           anywhere(permissions.InstanceRead),
 	topicTopologyCanvas:                topologyCanvasFrame,
 	dns.TopicRecordChanged:             anywhere(permissions.DNSRead),

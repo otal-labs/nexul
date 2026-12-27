@@ -23,6 +23,18 @@ type SettingsRepo interface {
 	SetSettings(ctx context.Context, s Settings, evts ...eventbus.OutboxEvent) error
 	// Forget deletes the settings and every row; the bucket's objects are not touched.
 	Forget(ctx context.Context, evts ...eventbus.OutboxEvent) error
+	ProposalRepo
+}
+
+// ProposalRepo is the one change to the settings waiting for a person.
+type ProposalRepo interface {
+	// Proposal returns nil when none waits.
+	Proposal(ctx context.Context) (*Proposal, error)
+	// Propose replaces the one waiting.
+	Propose(ctx context.Context, p Proposal, evts ...eventbus.OutboxEvent) error
+	// Approve stores s and drops the proposal in one transaction.
+	Approve(ctx context.Context, s Settings, evts ...eventbus.OutboxEvent) error
+	Dismiss(ctx context.Context, evts ...eventbus.OutboxEvent) error
 }
 
 // RowsRepo is the backup rows.

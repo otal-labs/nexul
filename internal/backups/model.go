@@ -98,6 +98,8 @@ type View struct {
 	NextRunAt *time.Time `json:"next_run_at,omitempty"`
 	// Restore is the restore asked for, refused or applied since this server started.
 	Restore *RestoreState `json:"restore,omitempty"`
+	// Proposal is the change waiting for a person to approve or dismiss it; absent when none does.
+	Proposal *ProposalView `json:"proposal,omitempty"`
 }
 
 // Patch changes the settings; an omitted field keeps its value and the secret key is write-only.

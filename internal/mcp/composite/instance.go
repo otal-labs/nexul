@@ -61,6 +61,7 @@ type EmailSettings interface {
 // BackupSettings is the slice of the backup use-cases instance_update calls.
 type BackupSettings interface {
 	Summary(ctx context.Context) (backups.Summary, error)
+	Propose(ctx context.Context, p backups.Patch) (backups.View, error)
 	Remove(ctx context.Context) (backups.View, error)
 	RunNow(ctx context.Context) (backups.Backup, error)
 }
@@ -105,20 +106,20 @@ type instanceUpdateIn struct {
 	Branding           *brandingIn `json:"branding,omitempty" jsonschema:"The instance's own look; needs a key unlocking branding."`
 	Audit              *auditIn    `json:"audit,omitempty" jsonschema:"retry_failed or remove; a person sets the rest in the web app."`
 	Email              *emailIn    `json:"email,omitempty" jsonschema:"test_to; a person sets the rest in the web app."`
-	Backups            *backupsIn  `json:"backups,omitempty" jsonschema:"run_now or remove; a person sets the rest in the web app."`
+	Backups            *backupsIn  `json:"backups,omitempty" jsonschema:"run_now, remove, or fields a person must approve in the web app."`
 	PlayTraces         *bool       `json:"play_traces,omitempty" jsonschema:"True sends each ended play run to the log store as a trace, without its text."`
 	ImageScans         *bool       `json:"image_scans,omitempty" jsonschema:"True scans what stacks run; 4 GB a machine."`
 }
 
 type backupsIn struct {
-	Enabled         *bool   `json:"enabled,omitempty" jsonschema:"Refused."`
-	Endpoint        *string `json:"endpoint,omitempty" jsonschema:"Refused."`
-	Region          *string `json:"region,omitempty" jsonschema:"Refused."`
-	Bucket          *string `json:"bucket,omitempty" jsonschema:"Refused."`
-	Prefix          *string `json:"prefix,omitempty" jsonschema:"Refused."`
-	AccessKeyID     *string `json:"access_key_id,omitempty" jsonschema:"Refused."`
-	SecretAccessKey *string `json:"secret_access_key,omitempty" jsonschema:"Refused."`
-	Keep            *int    `json:"keep,omitempty" jsonschema:"Refused."`
+	Enabled         *bool   `json:"enabled,omitempty" jsonschema:"Nightly."`
+	Endpoint        *string `json:"endpoint,omitempty" jsonschema:"An https address."`
+	Region          *string `json:"region,omitempty" jsonschema:"Optional."`
+	Bucket          *string `json:"bucket,omitempty" jsonschema:"Its name."`
+	Prefix          *string `json:"prefix,omitempty" jsonschema:"A folder in it."`
+	AccessKeyID     *string `json:"access_key_id,omitempty" jsonschema:"The key's id."`
+	SecretAccessKey *string `json:"secret_access_key,omitempty" jsonschema:"An op://vault/item/field reference, never the key."`
+	Keep            *int    `json:"keep,omitempty" jsonschema:"1 to 365."`
 	RunNow          bool    `json:"run_now,omitempty" jsonschema:"True starts a backup now."`
 	Remove          *bool   `json:"remove,omitempty" jsonschema:"True deletes the settings; the bucket keeps its backups."`
 }
@@ -197,8 +198,8 @@ type instanceSettings struct {
 func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
 	return mcptool.New("instance_update", "Update instance",
 		"Changes the instance's own settings: its enterprise license key and branding. A license_key "+
-			"for another address, with a bad signature or expired is refused. sso and saml, the provider people sign in through, are refused here: a person "+
-			"changes them in the web app. branding sets the product name, logo, accent, an imported VS Code "+
+			"for another address, with a bad signature or expired is refused. sso and saml are refused here. "+
+			"branding sets the product name, logo, accent, an imported VS Code "+
 			"theme and css shown instead of Nexul's, which needs a key unlocking branding; "+
 			"instance_get with styling_guide explains the css. A restore is "+
 			"the Backups card's or `nexul server restore`'s, never a tool's. "+
@@ -304,7 +305,10 @@ func readBack(ctx context.Context, d instanceSettingsOf, in instanceUpdateIn, ou
 	return out, nil
 }
 
-// changeBackups removes the backup settings, or saves the patch and then starts a backup when asked.
+// errRunBesideProposal keeps a backup meant for the proposed bucket from going to the one saved now.
+var errRunBesideProposal = fmt.Errorf("%w: run_now goes to the bucket saved now; send it alone, once a person has approved the change", apperrs.ErrInvalid)
+
+// changeBackups removes the backup settings, starts a backup, or leaves the patch for a person to approve.
 func changeBackups(ctx context.Context, k BackupSettings, in *backupsIn) error {
 	if in.Remove != nil && *in.Remove {
 		_, err := k.Remove(ctx)
@@ -314,9 +318,13 @@ func changeBackups(ctx context.Context, k BackupSettings, in *backupsIn) error {
 		Enabled: in.Enabled, Endpoint: in.Endpoint, Region: in.Region, Bucket: in.Bucket, Prefix: in.Prefix,
 		AccessKeyID: in.AccessKeyID, SecretAccessKey: in.SecretAccessKey, Keep: in.Keep,
 	}
-	// Where backups go is a person's own act, never an agent's (ADR 0309).
+	if patch != (backups.Patch{}) && in.RunNow {
+		return errRunBesideProposal
+	}
+	// Where backups go is a person's own act, so an agent only proposes it (ADR 0607).
 	if patch != (backups.Patch{}) {
-		return backups.ErrSettingsOnOwnDevice
+		_, err := k.Propose(ctx, patch)
+		return err
 	}
 	if !in.RunNow {
 		return nil

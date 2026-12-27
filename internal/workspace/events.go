@@ -1186,6 +1186,19 @@ func HandleRestoreChanged(ctx context.Context, svc *NotificationService, ev even
 	return onEvent(ctx, ev, "its name", func(e restoreChangedEvent) bool { return e.Name != "" }, svc.onRestoreChanged)
 }
 
+// backupProposalEvent is the slice of instance.backup_proposal_changed the notifier reads.
+type backupProposalEvent struct {
+	ProposalID string `json:"proposal_id"`
+	State      string `json:"state"`
+	ProposedBy string `json:"proposed_by"`
+	TokenName  string `json:"token_name"`
+}
+
+// HandleBackupProposed tells the people who may approve it that a change to the backup settings waits.
+func HandleBackupProposed(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	return onEvent(ctx, ev, "its proposal id", func(e backupProposalEvent) bool { return e.ProposalID != "" }, svc.onBackupProposed)
+}
+
 // capCrossedEvent is the slice of auto_play.cap_crossed the notifier reads.
 type capCrossedEvent struct {
 	WorkspaceID string   `json:"workspace_id"`

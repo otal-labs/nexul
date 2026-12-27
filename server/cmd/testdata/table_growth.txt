@@ -23,6 +23,7 @@ auto_plays person # someone adds each one and can delete or archive it
 auto_play_sweeps kept # one per firing of a schedule, for its digest
 auto_run_caps one-per # one per workspace
 backups person # someone sets how many are kept; the oldest file and its row go past that
+backup_proposal one # the change waiting for a person; a newer one replaces it
 backup_settings one # settings
 booking_pages person # someone adds each one and can delete or archive it
 bookings kept # one per meeting a visitor booked, through the public gate

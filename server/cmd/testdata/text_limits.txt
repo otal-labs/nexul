@@ -20,6 +20,7 @@ automation_secrets other: name value
 automation_steps other: error name result status
 automation_versions text: message source; other: status
 automations name: name; copy: description; other: created_by kind token_hash token_prefix
+backup_proposal other: changes proposed_by token_name
 backup_settings other: bucket endpoint prefix region secret_access_key updated_by
 backups other: app_version error name origin schema_version sha256 started_by status
 booking_pages other: email hours link slug timezone

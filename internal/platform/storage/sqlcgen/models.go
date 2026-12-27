@@ -255,6 +255,16 @@ type Backup struct {
 	VerifiedAt    int64
 }
 
+type BackupProposal struct {
+	ID         int64
+	ProposalID string
+	Changes    string
+	ProposedBy string
+	TokenID    string
+	TokenName  string
+	ProposedAt int64
+}
+
 type BackupSetting struct {
 	ID              int64
 	InstanceID      string

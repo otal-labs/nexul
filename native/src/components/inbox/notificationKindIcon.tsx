@@ -91,6 +91,7 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.BackupFailed]: DatabaseBackup,
   [NotificationKind.DestinationSwitchedOff]: BellOff,
   [NotificationKind.RestoreChanged]: DatabaseBackup,
+  [NotificationKind.BackupProposed]: DatabaseBackup,
   [NotificationKind.ShippedDigest]: PackageCheck,
   [NotificationKind.SecretsFound]: KeyRound,
   [NotificationKind.DocsMirrorFailed]: GitBranch,

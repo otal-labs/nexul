@@ -127,7 +127,8 @@ var permissionTopics = map[permissions.Action][]string{
 	permissions.MachinesShell: {"runner.shell_job_changed"},
 	permissions.InstanceRead: {
 		"mail.sent",
-		"instance.audit_settings_changed", "instance.backup_completed", "instance.backup_failed", "instance.backup_settings_changed",
+		"instance.audit_settings_changed", "instance.backup_completed", "instance.backup_failed", "instance.backup_proposal_changed",
+		"instance.backup_settings_changed",
 		"instance.backup_started", "instance.branding_changed", "instance.failed_events_changed", "instance.image_scans_changed",
 		"instance.license_auto_refresh_changed", "instance.license_changed", "instance.play_traces_changed", "instance.restore_changed",
 		"instance.saml_changed", "instance.search_index_changed", "instance.speech_service_changed",

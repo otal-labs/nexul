@@ -320,6 +320,8 @@ POST /api/instance/audit/stream/rotate-secret legacy
 POST /api/instance/audit/stream/test legacy
 GET /api/instance/backups legacy
 POST /api/instance/backups legacy
+DELETE /api/instance/backups/proposals/{id} session Dismiss takes identity.OwnDevice
+POST /api/instance/backups/proposals/{id}/approve session Approve takes identity.OwnDevice; instance_update proposes
 DELETE /api/instance/backups/settings legacy
 GET /api/instance/backups/settings legacy
 PUT /api/instance/backups/settings session Update takes identity.OwnDevice

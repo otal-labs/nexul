@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -13,8 +15,10 @@ import (
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/backups"
 	backupstest "github.com/otal-labs/nexul/internal/backups/testutil"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/tenancy"
 )
@@ -101,4 +105,59 @@ func TestBackupRoutes_ThroughTheRouter(t *testing.T) {
 	}
 	assert.Contains(t, audited, "POST /api/instance/backups")
 	assert.Contains(t, audited, "POST "+restore, "a refused restore is still a recorded attempt")
+}
+
+// A change proposed over MCP through the real router: a plain key is refused and kept nowhere, the proposal changes
+// nothing, no token or view-as decides it, and the Owner's own session does.
+func TestBackupProposal_ThroughTheRouter(t *testing.T) {
+	t.Parallel()
+	const key = "wJalrXUtnFEMIexampleplainkey"
+	db := migrated.DB(t)
+	h, store, svc := routerOver(t, db)
+	ownerID, owner := signedInOwner(t, store, svc)
+	reader := signedInReader(t, store, svc)
+	session, err := svc.authSvc.CreateSession(t.Context(), ownerID)
+	require.NoError(t, err)
+	asking, gated, err := svc.authSvc.MintPAT(t.Context(), ownerID, "ask first")
+	require.NoError(t, err)
+	require.NoError(t, svc.authSvc.SetAskTools(identitytest.OwnDevice(signedIn(ownerID)), ownerID, gated.ID, []string{"instance_update"}))
+
+	for _, token := range []string{owner, session, asking} {
+		text, failed := toolText(t, h, token, "instance_update", `{"backups":{"bucket":"acme-backups","secret_access_key":"`+key+`"}}`)
+		require.True(t, failed, text)
+		assert.NotContains(t, text, key)
+	}
+	_, failed := toolText(t, h, reader, "instance_update", `{"backups":{"keep":3}}`)
+	require.True(t, failed, "whoever may not change the settings proposes nothing")
+	file := filepath.Join(t.TempDir(), "copy.db")
+	_, err = db.ExecContext(t.Context(), "VACUUM INTO ?", file)
+	require.NoError(t, err)
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), key, "no audit row, event, approval or proposal holds the key")
+
+	text, failed := toolText(t, h, owner, "instance_update", `{"backups":{"keep":3}}`)
+	require.False(t, failed, text)
+	text, failed = toolText(t, h, owner, "instance_get", `{}`)
+	require.False(t, failed, text)
+	assert.Contains(t, text, `"token_name":"audit test"`, "instance_get says a proposal waits")
+
+	rec := callAPI(t, h, http.MethodGet, "/api/instance/backups/settings", session, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var view backups.View
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &view))
+	require.NotNil(t, view.Proposal)
+	assert.Equal(t, backups.DefaultKeep, view.Keep)
+
+	path := "/api/instance/backups/proposals/" + view.Proposal.ID
+	body := `{"settings_revision":"` + view.Proposal.SettingsRevision + `"}`
+	for token, refused := range map[string]int{owner: http.StatusForbidden, reader: http.StatusForbidden, asking: http.StatusUnauthorized} {
+		assert.Equal(t, refused, callAPI(t, h, http.MethodPost, path+"/approve", token, body).Code)
+		assert.Equal(t, refused, callAPI(t, h, http.MethodDelete, path, token, "").Code)
+	}
+	assert.Equal(t, http.StatusConflict, callAPI(t, h, http.MethodPost, path+"/approve", session, `{}`).Code, "a page that names no settings approves nothing")
+	rec = callAPI(t, h, http.MethodPost, path+"/approve", session, body)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"keep":3`)
+	assert.NotContains(t, rec.Body.String(), `"proposal"`)
 }

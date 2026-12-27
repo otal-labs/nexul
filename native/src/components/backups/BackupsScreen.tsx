@@ -111,6 +111,11 @@ export const BackupsScreen = () => {
         {notice && <Text className="rounded-xl border border-border bg-card px-4 py-3 text-body font-medium">{notice}</Text>}
         {isPending && <LoadingDisplay message="Loading backups" />}
         {error && <ErrorDisplay error={error} notFound="You can't see this instance's backups." className="px-0" />}
+        {settings?.proposal && (
+          <Text className="rounded-xl border border-border bg-card px-4 py-3 text-row">
+            A change to these settings is proposed. Read and approve it on the web, under Settings, Instance.
+          </Text>
+        )}
         {settings && !backupConfigured(settings) && <EmptyRow message="No bucket saved, so nothing is backed up. Set one up on the web, under Settings, Instance." />}
         {settings && backupConfigured(settings) && <Status settings={settings} />}
         {settings && <Text className="px-1 text-row text-muted-foreground">Changing the schedule, backing up now and restoring stay on the web.</Text>}
