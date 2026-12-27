@@ -159,6 +159,7 @@ const seededOnceForms = {
   "src/components/autoplay/AutoPlayEditor.tsx": mergesForms,
   "src/components/stack/StackEnvironmentForm.tsx": mergesForms,
   "src/components/stack/BranchDeployRuleOverridesForm.tsx": mergesForms,
+  "src/components/automation/AutomationRunDialog.tsx": "starts a run and saves nothing: its defaults are a first suggestion",
   "src/components/calendar/CallNotesForm.tsx": "names the notes it was written over, and the server refuses a save over newer ones",
   "src/components/settings/PairingDefaultsForm.tsx": autoSaveForms,
   "src/components/settings/ProjectLinkForm.tsx": autoSaveForms,

@@ -222,7 +222,7 @@ func TestService_SyncFromCode(t *testing.T) {
 	created, _, err := s.Create(context.Background(), "owner", "ws-1", "placeholder", []string{"tickets:read"})
 	require.NoError(t, err)
 
-	a, err := s.SyncFromCode(context.Background(), created.ID, "Ticket finished", "Moves finished tickets to done", []string{"ticket.finished"}, json.RawMessage(`{"status":{"type":"string"}}`))
+	a, err := s.SyncFromCode(context.Background(), created.ID, "Ticket finished", "Moves finished tickets to done", []string{"ticket.finished"}, json.RawMessage(`{"status":{"type":"string"}}`), nil)
 	require.NoError(t, err)
 	assert.Equal(t, "Ticket finished", a.Name)
 	assert.Equal(t, "Moves finished tickets to done", a.Description)
@@ -230,12 +230,12 @@ func TestService_SyncFromCode(t *testing.T) {
 	assert.JSONEq(t, `{"status":{"type":"string"}}`, string(a.ConfigSchema))
 
 	t.Run("empty schema keeps the existing one", func(t *testing.T) {
-		a2, err := s.SyncFromCode(context.Background(), created.ID, "Ticket finished", "desc", []string{"ticket.finished"}, nil)
+		a2, err := s.SyncFromCode(context.Background(), created.ID, "Ticket finished", "desc", []string{"ticket.finished"}, nil, nil)
 		require.NoError(t, err)
 		assert.JSONEq(t, `{"status":{"type":"string"}}`, string(a2.ConfigSchema))
 	})
 	t.Run("blank name after sync is invalid", func(t *testing.T) {
-		_, err := s.SyncFromCode(context.Background(), created.ID, "  ", "desc", nil, nil)
+		_, err := s.SyncFromCode(context.Background(), created.ID, "  ", "desc", nil, nil, nil)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
 }
@@ -308,16 +308,16 @@ func TestService_SyncFromCode_UnchangedAnnounceDoesNotTouchUpdatedAt(t *testing.
 
 	first := time.Date(2026, 9, 3, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return first }
-	a, err := s.SyncFromCode(context.Background(), created.ID, "Synced", "desc", []string{"ticket.created"}, schema)
+	a, err := s.SyncFromCode(context.Background(), created.ID, "Synced", "desc", []string{"ticket.created"}, schema, nil)
 	require.NoError(t, err)
 	require.Equal(t, first, a.UpdatedAt)
 
 	s.now = func() time.Time { return first.Add(time.Hour) }
-	again, err := s.SyncFromCode(context.Background(), created.ID, " Synced ", "desc", []string{"ticket.created"}, nil)
+	again, err := s.SyncFromCode(context.Background(), created.ID, " Synced ", "desc", []string{"ticket.created"}, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, first, again.UpdatedAt, "a reconnect announcing the same code is not a change")
 
-	changed, err := s.SyncFromCode(context.Background(), created.ID, "Synced", "new desc", []string{"ticket.created"}, nil)
+	changed, err := s.SyncFromCode(context.Background(), created.ID, "Synced", "new desc", []string{"ticket.created"}, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, first.Add(time.Hour), changed.UpdatedAt)
 }

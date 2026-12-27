@@ -11,7 +11,8 @@ import { ApiClient } from "../src/api-client.ts";
 import { eventFixtures, type Topic } from "../src/events.generated.ts";
 import { createMockContext } from "../src/testing.ts";
 import type { Automation } from "../src/define-automation.ts";
-import type { ConfigSchema } from "../src/config-schema.ts";
+import { inputValues, type ConfigSchema } from "../src/config-schema.ts";
+import type { Ctx } from "../src/context.ts";
 
 const CONFIG_FILE = "nexul.config.json";
 const ENTRY_FILE = path.join("src", "index.ts");
@@ -148,30 +149,58 @@ async function loadAutomation(): Promise<Automation<ConfigSchema>> {
   return mod.default;
 }
 
-async function cmdDev(): Promise<void> {
-  const automation = await loadAutomation();
-  const subs = automation.subscriptions;
-  if (subs.length === 0) {
-    console.log("no topics registered — call automation.on(topic, handler) in your automation first");
-    return;
-  }
-  console.log(`${automation.name} — registered topics:`);
-  subs.forEach((topic, i) => console.log(`  ${i + 1}. ${topic}`));
-  const choice = await prompt("\nFire which topic? (number or exact name): ");
-  closePrompts();
-  const topic = (subs[Number(choice) - 1] ?? choice) as Topic;
+// How `nexul dev` lists a run by hand beside the topics.
+const BY_HAND = "run by hand";
+
+type Fired = ((ctx: Ctx) => Promise<boolean>) | undefined;
+
+function fixtureOf(automation: Automation, topic: Topic): Fired {
   const handler = automation.getHandler(topic);
   if (!handler) {
     console.error(`no handler registered for topic ${topic}`);
-    return;
+    return undefined;
   }
   const payload = eventFixtures[topic];
   console.log(`\nFiring fixture "${topic}":\n${JSON.stringify(payload, null, 2)}\n`);
+  return (ctx) => handler(payload, ctx);
+}
+
+// askInputs prompts for each value the automation asks for, one at a time, and refuses what the server would.
+async function askInputs(automation: Automation): Promise<Fired> {
+  const typed: Record<string, string> = {};
+  for (const [name, field] of Object.entries(automation.inputs)) {
+    const notes = [field.enum?.join(" | ") ?? field.type, ...(field.required ? ["required"] : []), ...(field.default !== undefined ? [`default ${field.default}`] : [])];
+    typed[name] = await prompt(`${field.label ?? name} (${notes.join(", ")}): `);
+  }
+  try {
+    const values = inputValues(automation.inputs, typed);
+    console.log(`\nRunning by hand:\n${JSON.stringify(values, null, 2)}\n`);
+    return (ctx) => automation.getRunHandler()!(values, ctx);
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    return undefined;
+  }
+}
+
+async function cmdDev(): Promise<void> {
+  const automation = await loadAutomation();
+  const choices: string[] = automation.getRunHandler() ? [...automation.subscriptions, BY_HAND] : automation.subscriptions;
+  if (choices.length === 0) {
+    console.log("nothing to fire — call automation.on(topic, handler) or automation.onRun(handler) in your automation first");
+    return;
+  }
+  console.log(`${automation.name} — registered topics:`);
+  choices.forEach((topic, i) => console.log(`  ${i + 1}. ${topic}`));
+  const choice = await prompt("\nFire which topic? (number or exact name): ");
+  const topic = choices[Number(choice) - 1] ?? choice;
+  const handle = topic === BY_HAND ? await askInputs(automation) : fixtureOf(automation, topic as Topic);
+  closePrompts();
+  if (!handle) return;
 
   const ctx = createMockContext(automation.configSchema);
   let outcome: string;
   try {
-    outcome = (await handler(payload, ctx)) === true ? "success" : "failure";
+    outcome = (await handle(ctx)) === true ? "success" : "failure";
   } catch (err) {
     outcome = `crash: ${err instanceof Error ? err.message : String(err)}`;
   }

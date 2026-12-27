@@ -1,4 +1,4 @@
-import { KEPT_FROM_EARLIER, keptFromEarlier, runOutcomeWords, stepTiming, type AutomationRunStep } from "@nexul/client-core/automationRun";
+import { KEPT_FROM_EARLIER, keptFromEarlier, runOutcomeWords, runStart, stepTiming, type AutomationRun, type AutomationRunStep } from "@nexul/client-core/automationRun";
 import { formatDurationMs } from "@nexul/client-core/duration";
 import { Stack, useLocalSearchParams } from "expo-router";
 import CircleCheck from "lucide-react-native/icons/circle-check";
@@ -7,6 +7,7 @@ import { ScrollView, View } from "react-native";
 
 import { outcomeMark } from "@/components/automations/automationMarks";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { FactRow } from "@/components/FactRow";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { Microheader } from "@/components/Microheader";
 import { RefreshList } from "@/components/RefreshList";
@@ -15,6 +16,8 @@ import { SettingsCard } from "@/components/SettingsCard";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchAutomationRun } from "@/hooks/AutomationHooks";
+import { useMemberNamer } from "@/hooks/PeopleHooks";
+import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { formatCalendarTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { useClockStore } from "@/stores/clockStore";
@@ -40,6 +43,25 @@ const StepRow = ({ step, runId, first }: { step: AutomationRunStep; runId: strin
   );
 };
 
+// Who ran it by hand, and the values they gave.
+const StarterCard = ({ startedBy, inputs }: { startedBy: string; inputs: AutomationRun["inputs"] }) => {
+  const nameOf = useMemberNamer(useCurrentWorkspaceId());
+  return (
+    <SettingsCard title="Started by hand">
+      <FactRow label="By" first>
+        <Text className="text-right text-row">{nameOf(startedBy)}</Text>
+      </FactRow>
+      {Object.entries(inputs ?? {}).map(([name, value]) => (
+        <FactRow key={name} label={name}>
+          <Text selectable className="shrink text-right text-row">
+            {String(value)}
+          </Text>
+        </FactRow>
+      ))}
+    </SettingsCard>
+  );
+};
+
 // A run as the web's run dialog shows it: its outcome, its error, its event's durable steps, then its logs.
 export const AutomationRunScreen = () => {
   const { id = "", runId = "" } = useLocalSearchParams<{ id: string; runId: string }>();
@@ -57,7 +79,7 @@ export const AutomationRunScreen = () => {
       {error && <ErrorDisplay error={error} notFound="This run is gone, or you can't see it." />}
       {run && (
         <ScreenHeader
-          eyebrow={run.event_topic}
+          eyebrow={runStart(run)}
           title={runOutcomeWords[run.outcome].word}
           meta={`${formatDurationMs(run.duration_ms)} · ${formatCalendarTime(run.started_at, now)}`}
           leading={<Icon as={outcomeMark[run.outcome].icon} className={cn("size-5", outcomeMark[run.outcome].className)} aria-hidden />}
@@ -67,6 +89,7 @@ export const AutomationRunScreen = () => {
       {run && (
         <View className="gap-6 px-4">
           {run.error && <Text selectable className="rounded-xl border border-border bg-card px-4 py-3 font-mono text-xs text-destructive">{run.error}</Text>}
+          {run.started_by && <StarterCard startedBy={run.started_by} inputs={run.inputs} />}
           {steps.length > 0 && (
             <SettingsCard title="Steps">
               {steps.map((step, i) => (
