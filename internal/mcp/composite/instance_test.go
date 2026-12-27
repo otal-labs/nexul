@@ -226,6 +226,29 @@ func TestInstanceUpdate_ReadsBothSettingsBackWhateverItChanged(t *testing.T) {
 	assert.Empty(t, l.key)
 }
 
+// closedEmail is the mail settings to a caller who may not read the instance's connectors.
+type closedEmail struct{ fakeEmailSettings }
+
+func (closedEmail) Settings(context.Context) (email.Settings, error) {
+	return email.Settings{}, apperrs.ErrForbidden
+}
+
+// TestInstanceUpdate_AChangeMadeIsNeverAnsweredAsRefused: the answer reads every setting back, some of which the caller may change
+// nothing about nor see.
+func TestInstanceUpdate_AChangeMadeIsNeverAnsweredAsRefused(t *testing.T) {
+	t.Parallel()
+	s := &fakeSSOSettings{}
+	tools := InstanceTools(&fakeLicenseKeeper{}, s, s, &fakeBrandingSettings{}, &fakeAuditSettings{}, closedEmail{}, &fakeBackupSettings{}, fakePlayTraces{}, fakeScanSettings{})
+
+	out, err := call(t, t.Context(), tools, "instance_update", `{"license_key":"key-1"}`)
+
+	require.NoError(t, err)
+	got, ok := out.(instanceSettings)
+	require.True(t, ok)
+	assert.Equal(t, license.StateActive, got.License.State)
+	assert.Nil(t, got.Email, "left out, not shown as switched off")
+}
+
 func TestInstanceUpdate_LicenseAutoRefreshIsSetAndShown(t *testing.T) {
 	t.Parallel()
 	l, s := &fakeLicenseKeeper{key: "k"}, &fakeSSOSettings{}
