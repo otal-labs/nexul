@@ -139,7 +139,7 @@ func TestGoalRunsRepo_Due_NeverAPieceThatIsBlockedDoneOrBusy(t *testing.T) {
 	for name, setup := range map[string]string{
 		"blocked":               `INSERT INTO ticket_links (ticket_id, kind, target_id, created_at) VALUES ('a', 'blocked_by', 'far', 1)`,
 		"done":                  `UPDATE tickets SET status = 'p1-done' WHERE id = 'a'`,
-		"claimed":               `UPDATE tickets SET claim_id = 'claim-1' WHERE id = 'a'`,
+		"claimed":               `UPDATE tickets SET claim_id = 'claim-1', claimed_until = 9999999999 WHERE id = 'a'`,
 		"its goal done":         `UPDATE tickets SET status = 'p1-done' WHERE id = 'goal'`,
 		"its person gone":       `UPDATE users SET account_status = 'disabled' WHERE id = 'alice'`,
 		"given to someone else": `UPDATE tickets SET developer = 'bob' WHERE id = 'a'`,

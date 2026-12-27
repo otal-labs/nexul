@@ -3,9 +3,9 @@ name: Phone release
 # Builds the phone app at the version in native/app.config.ts: a signed Android APK and an unsigned iOS IPA, which
 # SideStore signs on the phone with the owner's own Apple ID. A hand run creates one GitHub release tagged
 # phone-v<version>-beta with both files. The release is never marked latest, so releases/latest keeps pointing at the
-# server's binaries for install.sh and `nexul upgrade`. A pull request that touches the app builds the IPA only, as an
-# artifact, and releases nothing. A hand run with release unticked builds both files as artifacts and skips the tag check
-# and the release.
+# server's binaries for install.sh and `nexul upgrade`. A pull request that changes what the native build is made from
+# builds the IPA only, as an artifact, and releases nothing; CI's native-test covers the JavaScript. A hand run with
+# release unticked builds both files as artifacts and skips the tag check and the release.
 on:
   workflow_dispatch:
     inputs:
@@ -18,7 +18,12 @@ on:
         default: true
   pull_request:
     paths:
-      - native/**
+      - native/app.config.ts
+      - native/package.json
+      - native/bun.lock
+      - native/plugins/**
+      - native/assets/**
+      - native/certs/**
       - .github/workflows/native-release.yml
 
 permissions:

@@ -49,11 +49,7 @@ func (a playsTargetReader) GetTicket(ctx context.Context, id string) (plays.Tick
 	if p, err := a.workspace.Get(ctx, t.ProjectID); err == nil {
 		prefix = p.Prefix
 	}
-	claimedBy := ""
-	if t.Claim != nil {
-		claimedBy = t.Claim.By
-	}
-	return plays.TicketTarget{ProjectID: t.ProjectID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.ShownTitle(), Stage: plays.Stage(st.Kind), Body: t.Body, ClaimedBy: claimedBy}, nil
+	return plays.TicketTarget{ProjectID: t.ProjectID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.ShownTitle(), Stage: plays.Stage(st.Kind), Body: t.Body, ClaimedBy: liveClaim(t)}, nil
 }
 
 func (a playsTargetReader) GetDoc(ctx context.Context, id string) (plays.DocTarget, error) {

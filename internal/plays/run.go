@@ -44,7 +44,7 @@ type TicketTarget struct {
 	Stage     Stage
 	// Body is handed only to a triage run, fenced as text to classify (ADR 0250).
 	Body string
-	// ClaimedBy is the login holding a claim on the ticket, live or lapsed; an assignment waits for it to go (ADR 0281).
+	// ClaimedBy is the login holding a live claim on the ticket, which refuses an assignment; "" once it lapsed (ADR 0281).
 	ClaimedBy string
 }
 
