@@ -254,7 +254,7 @@ LEFT JOIN statuses s ON s.id = t.status
 LEFT JOIN goal_run_pieces gp ON gp.ticket_id = t.id
 JOIN users u ON u.id = COALESCE(gp.person_id, t.developer) AND u.account_status = 'active'
 WHERE (?1 = '' OR t.id = ?1) AND COALESCE(gs.kind, '') != 'done'
-  AND COALESCE(s.kind, '') != 'done' AND t.finished_at IS NULL AND t.claim_id = ''
+  AND COALESCE(s.kind, '') != 'done' AND t.finished_at IS NULL AND t.claimed_until IS NULL
   AND ((gp.item_id = '' AND gp.goal_id = g.goal_id AND gp.play_id = g.play_id
       AND NOT EXISTS (SELECT 1 FROM play_trails ran WHERE ran.target_type = 'ticket' AND ran.target_id = t.id AND ran.started_at >= gp.agreed_at))
     OR (gp.ticket_id IS NULL
@@ -283,7 +283,7 @@ type ListDueGoalPiecesRow struct {
 // The pieces of approved goals whose run may be queued now, each on the one person whose yes stands: one given for the
 // piece and not spent, or, where none was, its developer's standing opt-in on a piece nothing has run on. A run started
 // since a yes was given spends it, whoever started it; a closed account's never counts. ListGoalPieces shows the same.
-// Never a piece done, blocked, claimed, or with a run waiting or going, nor one of a goal that is done. ticket_id narrows it to one.
+// Never a piece done, blocked, under a live claim, or with a run waiting or going, nor one of a goal that is done. ticket_id narrows it to one.
 // CROSS JOIN starts from the approved goals: every pass of the queue asks this, and few of all parent links are theirs.
 func (q *Queries) ListDueGoalPieces(ctx context.Context, ticketID interface{}) ([]ListDueGoalPiecesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listDueGoalPieces, ticketID)

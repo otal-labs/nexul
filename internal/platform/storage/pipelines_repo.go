@@ -195,7 +195,7 @@ func (r *PipelinesRepo) EnqueuePipelineStep(ctx context.Context, run *plays.Pipe
 	queued := false
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		n, err := insertAssigned(ctx, q, it)
+		n, err := insertAssigned(ctx, tx, q, it)
 		if err != nil || n == 0 {
 			return err
 		}

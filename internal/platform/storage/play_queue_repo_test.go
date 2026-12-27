@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/plays"
+	"github.com/otal-labs/nexul/internal/tickets"
 )
 
 func newTestQueueItem(id, autoPlayID, targetID, person string, level plays.Level, at time.Time) *plays.QueueItem {
@@ -213,8 +215,8 @@ func TestPlaysRepo_ListEnabledAutoPlays_OnlySwitchedOnForTheMoment(t *testing.T)
 	assert.Equal(t, "ap-on", got[0].ID)
 }
 
-// TestPlayQueueRepo_EnqueueAssigned_NothingElseOnTheTicket: the claim held on a ticket, live or lapsed, and a run
-// waiting there each keep an assignment out in the statement that writes it; with neither, it goes in.
+// TestPlayQueueRepo_EnqueueAssigned_NothingElseOnTheTicket: a live claim and a run waiting there each keep an assignment
+// out in the statement that writes it; with neither, it goes in.
 func TestPlayQueueRepo_EnqueueAssigned_NothingElseOnTheTicket(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
@@ -222,7 +224,7 @@ func TestPlayQueueRepo_EnqueueAssigned_NothingElseOnTheTicket(t *testing.T) {
 	ctx := t.Context()
 	at := time.Date(2026, 10, 10, 9, 0, 0, 0, time.UTC)
 	_, err := s.db.ExecContext(ctx, `
-INSERT INTO tickets (id, project_id, title, status, number, created_at, updated_at, claim_id, claimed_by) VALUES ('t-held', 'project-general', 'held', 'open', 1, 1, 1, 'c-1', 'alice');
+INSERT INTO tickets (id, project_id, title, status, number, created_at, updated_at, claim_id, claimed_by, claimed_until) VALUES ('t-held', 'project-general', 'held', 'open', 1, 1, 1, 'c-1', 'alice', `+strconv.FormatInt(at.Add(time.Minute).Unix(), 10)+`);
 INSERT INTO tickets (id, project_id, title, status, number, created_at, updated_at) VALUES ('t-free', 'project-general', 'free', 'open', 2, 1, 1);`)
 	require.NoError(t, err)
 	assigned := func(id, ticketID string) *plays.QueueItem {
@@ -233,7 +235,7 @@ INSERT INTO tickets (id, project_id, title, status, number, created_at, updated_
 
 	in, err := s.PlayQueue.EnqueueAssigned(ctx, assigned("q-held", "t-held"))
 	require.NoError(t, err)
-	assert.False(t, in, "a lapsed claim still holds the ticket: claim_id stays until released")
+	assert.False(t, in, "a live claim holds the ticket")
 
 	in, err = s.PlayQueue.EnqueueAssigned(ctx, assigned("q-1", "t-free"))
 	require.NoError(t, err)
@@ -243,4 +245,34 @@ INSERT INTO tickets (id, project_id, title, status, number, created_at, updated_
 	in, err = s.PlayQueue.EnqueueAssigned(ctx, second)
 	require.NoError(t, err)
 	assert.False(t, in, "another play waiting there keeps it out")
+}
+
+// TestPlayQueueRepo_EnqueueAssigned_TakesALapsedClaimOff: the lease that ran out doesn't refuse the assignment, and its
+// holder can't renew it beside the assigned run.
+func TestPlayQueueRepo_EnqueueAssigned_TakesALapsedClaimOff(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedPlays(t, s, "play-1")
+	ctx := t.Context()
+	at := time.Date(2026, 10, 10, 9, 0, 0, 0, time.UTC)
+	_, err := s.db.ExecContext(ctx, `
+INSERT INTO tickets (id, project_id, title, status, number, created_at, updated_at, claim_id, claimed_by, claimed_until)
+VALUES ('t-marked', 'project-general', 'marked', 'open', 1, 1, 1, 'c-1', 'alice', NULL), ('t-due', 'project-general', 'due', 'open', 2, 1, 1, 'c-2', 'alice', ?)`, at.Unix())
+	require.NoError(t, err)
+
+	for ticketID, claimID := range map[string]string{"t-marked": "c-1", "t-due": "c-2"} {
+		it := newTestQueueItem("q-"+ticketID, "", ticketID, "bob", plays.LevelNormal, at)
+		it.Moment, it.RunOn = plays.MomentTicketAssigned, plays.RunOnCauser
+		in, err := s.PlayQueue.EnqueueAssigned(ctx, it)
+		require.NoError(t, err)
+		assert.True(t, in, ticketID)
+
+		got, err := s.Tickets.GetByID(ctx, ticketID)
+		require.NoError(t, err)
+		assert.Nil(t, got.Claim, ticketID)
+		assert.ErrorIs(t, s.Tickets.RenewClaim(ctx, ticketID, claimID, "alice", at.Add(time.Hour)), apperrs.ErrConflict, ticketID)
+	}
+	var released int
+	require.NoError(t, s.db.QueryRowContext(ctx, `SELECT count(*) FROM outbox WHERE topic = ?`, tickets.TopicClaimReleased).Scan(&released))
+	assert.Equal(t, 2, released)
 }
