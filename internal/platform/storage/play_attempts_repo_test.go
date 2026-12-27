@@ -164,7 +164,7 @@ func TestPlayAttemptsRepo_Create_RefusedOnATicketThatTakesNone(t *testing.T) {
 		{"a merged ticket", `UPDATE tickets SET finished_at = 5 WHERE id = 'a'`, newTestAttempts("at-1", "a", 2, boardAt), plays.ErrAttemptsOnDone},
 		{"a pipeline stopped on the ticket", `INSERT INTO pipeline_runs (id, pipeline_id, name, workspace_id, ticket_id, person_id, steps, state, yes_at, started_at)
 VALUES ('r-1', 'pl-1', 'Ship', 'ws-1', 'a', 'bob', '[]', 'stopped', 1, 1)`, newTestAttempts("at-1", "a", 2, boardAt), plays.ErrAttemptsInPipeline},
-		{"a claim held on the ticket", `UPDATE tickets SET claim_id = 'claim-1' WHERE id = 'a'`, newTestAttempts("at-1", "a", 2, boardAt), nil},
+		{"a claim held on the ticket", `UPDATE tickets SET claim_id = 'claim-1', claimed_until = 9999999999 WHERE id = 'a'`, newTestAttempts("at-1", "a", 2, boardAt), nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -203,9 +203,9 @@ func TestPlayAttemptsRepo_Enqueue_OneAfterAnotherUntilTheLast(t *testing.T) {
 	require.Len(t, ready, 1, "one that failed by itself is followed by the next")
 	assert.Equal(t, "p-1", ready[0].ProjectID)
 	assert.False(t, enqueue(3), "the second comes first")
-	execSQL(t, s, `UPDATE tickets SET claim_id = 'claim-1' WHERE id = 'a'`)
+	execSQL(t, s, `UPDATE tickets SET claim_id = 'claim-1', claimed_until = 9999999999 WHERE id = 'a'`)
 	assert.False(t, enqueue(2), "a claim holds the ticket")
-	execSQL(t, s, `UPDATE tickets SET claim_id = '' WHERE id = 'a'`)
+	execSQL(t, s, `UPDATE tickets SET claim_id = '', claimed_until = NULL WHERE id = 'a'`)
 	assert.True(t, enqueue(2))
 
 	runAttempt(t, s, "at-1", 2, "a", plays.TrailDone)

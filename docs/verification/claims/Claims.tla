@@ -42,14 +42,15 @@ Release ==
   /\ holder # "none" /\ holder' = "none" /\ live' = FALSE
   /\ UNCHANGED <<item, active, stranger, overClaim, pastRefusal, ends>>
 
-\* A token assigns a play: refused on a stranger's ticket, and while anything else is on the ticket. As decided in
-\* ADR 0281 a lapsed claim still refuses it; "lapseFrees" lets only a live one.
+\* A token assigns a play: refused on a stranger's ticket, and while anything else is on the ticket. A lapsed claim
+\* refused it too until "lapseFrees", which lets only a live one refuse and takes the lapsed one off in the same write.
 ClaimBlocksAssign == IF Fixed("lapseFrees") THEN live ELSE holder # "none"
 Assign ==
   /\ item["assigned"] = "none" /\ ~stranger
   /\ active = {} /\ ~Waiting("auto") /\ ~ClaimBlocksAssign
   /\ item' = [item EXCEPT !["assigned"] = "queued"]
-  /\ UNCHANGED <<holder, live, active, stranger, overClaim, pastRefusal, ends>>
+  /\ holder' = "none" /\ live' = FALSE
+  /\ UNCHANGED <<active, stranger, overClaim, pastRefusal, ends>>
 
 \* An auto play's moment matches: it starts nothing on a stranger's ticket, and holds nothing while it waits.
 Match ==
@@ -119,9 +120,9 @@ LapseFreesClaim == (holder # "none" /\ ~live /\ item["assigned"] # "queued" /\ \
                      => \A c \in Claimers : ENABLED Claim(c)
 \* Nothing a token queued starts on a stranger's text: the refusal at the gate holds at the front of the queue too.
 NoRefusalBypass == ~pastRefusal
-\* Not held as built, each a decision recorded in the README: a lapsed claim frees the ticket for an assignment too,
-\* and a queued run never starts under another agent's live claim.
+\* A lapsed claim frees the ticket for an assignment too.
 LapseFreesAssign == (holder # "none" /\ ~live /\ item["assigned"] = "none" /\ ~stranger /\ active = {} /\ ~Waiting("auto"))
                       => ENABLED Assign
+\* Not held as built, a decision recorded in the README: a queued run never starts under another agent's live claim.
 NoRunOverClaim == ~overClaim
 =============================================================================

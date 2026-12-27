@@ -42,7 +42,7 @@ func (r *PlayAttemptsRepo) Create(ctx context.Context, a *plays.Attempts, it *pl
 		if why.Pipeline != 0 {
 			return plays.ErrAttemptsInPipeline
 		}
-		n, err := insertAssigned(ctx, q, it)
+		n, err := insertAssigned(ctx, tx, q, it)
 		if err != nil || n == 0 {
 			return err
 		}
@@ -203,7 +203,7 @@ func (r *PlayAttemptsRepo) Enqueue(ctx context.Context, it *plays.QueueItem, evt
 		if err != nil || len(still) == 0 || still[0].Queued != it.Attempt-1 {
 			return err
 		}
-		n, err := insertAssigned(ctx, q, it)
+		n, err := insertAssigned(ctx, tx, q, it)
 		if err != nil || n == 0 {
 			return err
 		}
