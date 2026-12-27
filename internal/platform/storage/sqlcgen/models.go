@@ -935,6 +935,7 @@ type FeedbackBoard struct {
 	UpdatedAt int64
 	SignIn    int64
 	ShipMail  int64
+	KeepDays  int64
 }
 
 type FeedbackComment struct {
