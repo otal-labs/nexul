@@ -19,6 +19,7 @@ import { PlayRunStatsSection } from "@/components/agent/PlayRunStatsSection";
 import { PlayMcpServers } from "@/components/mcp/PlayMcpServers";
 import { PlayInputsField } from "@/components/play/PlayInputsField";
 import { PlayMemoriesSwitch } from "@/components/play/PlayMemoriesSwitch";
+import { PlayModelField } from "@/components/play/PlayModelField";
 import { PlayNeedsField } from "@/components/play/PlayNeedsField";
 import { menuItemClass } from "@/components/MenuItem";
 import { playLabelError, useUpdatePlay } from "@/hooks/PlayHooks";
@@ -146,6 +147,9 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
       </ComposerSection>
       <ComposerSection title="Works in">
         <InlineSelect label="Works in" value={repository} options={REPOSITORY_OPTIONS} onChange={(value) => setValue("repository", value as Play["repository"], { shouldDirty: true })} disabled={formState.disabled} />
+      </ComposerSection>
+      <ComposerSection title="Model">
+        <PlayModelField control={control} />
       </ComposerSection>
       <ComposerSection title="Nexul tools">
         <InlineSelect label="Nexul tools" value={toolset} options={PLAY_TOOLSET_OPTIONS} onChange={(value) => setValue("toolset", value as PlayToolset, { shouldDirty: true })} disabled={formState.disabled} />

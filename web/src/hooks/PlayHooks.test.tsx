@@ -47,6 +47,7 @@ const savePlayInput = (overrides: Partial<SavePlayFormData> = {}): SavePlayFormD
   toolset: "full",
   writes_memories: false,
   inputs: [],
+  model: { provider: "", model: "", options: [] },
   ...overrides,
 });
 

@@ -6,6 +6,7 @@ import { ModelSettingRow } from "@/components/model/ModelSettingRow";
 import { HarnessProviderModelFields } from "@/components/settings/HarnessProviderModelFields";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useFetchHarnessProviders } from "@/hooks/PairingHooks";
+import { sameValue } from "@/lib/changes";
 import { findModel, optionsLabel, slugName } from "@/models/ModelPick";
 import type { OptionSetting } from "@/models/Pairing";
 
@@ -16,14 +17,18 @@ export interface HarnessPick {
   model_options: OptionSetting[];
 }
 
+// A play's own model, which the run starts on.
+export type OwnModel = Omit<HarnessPick, "computer_id">;
+
 interface HarnessPickerPillProps {
   value: HarnessPick;
   onChange: (next: HarnessPick) => void;
+  own?: OwnModel | undefined;
 }
 
 // The popover's own form: a subscription (allowed under F5) forwards every change to the caller immediately,
 // so the pill's label and the run's payload never fall out of sync with what's shown.
-const HarnessPickerForm = ({ value, onChange }: HarnessPickerPillProps) => {
+const HarnessPickerForm = ({ value, onChange, own }: HarnessPickerPillProps) => {
   const form = useForm<HarnessPick>({ defaultValues: value });
   const computerId = useWatch({ control: form.control, name: "computer_id" });
 
@@ -37,6 +42,7 @@ const HarnessPickerForm = ({ value, onChange }: HarnessPickerPillProps) => {
         modelName="model"
         optionsName="model_options"
         computerId={computerId}
+        {...(own && { defaultLabel: "Same as the play" })}
         onPick={(provider, model, options) => {
           form.setValue("provider", provider);
           form.setValue("model", model);
@@ -47,7 +53,7 @@ const HarnessPickerForm = ({ value, onChange }: HarnessPickerPillProps) => {
   );
 };
 
-export const HarnessPickerPill = ({ value, onChange }: HarnessPickerPillProps) => {
+export const HarnessPickerPill = ({ value, onChange, own }: HarnessPickerPillProps) => {
   const { data: providers } = useFetchHarnessProviders(value.computer_id);
   const [open, setOpen] = useState(false);
 
@@ -58,20 +64,25 @@ export const HarnessPickerPill = ({ value, onChange }: HarnessPickerPillProps) =
   const optionsText = model?.options && value.model_options.length > 0 ? ` · ${optionsLabel(model.options, value.model_options)}` : "";
   const label = `${providerLabel} · ${modelLabel}${optionsText}`;
 
+  const fromPlay = own && sameValue([value.provider, value.model, value.model_options], [own.provider, own.model, own.model_options]);
+
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 font-mono text-xs text-muted-foreground transition-colors duration-150 ease-standard hover:bg-accent"
-        >
-          {label}
-          <ChevronDown className="size-3" aria-hidden />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-96">
-        <HarnessPickerForm value={value} onChange={onChange} />
-      </PopoverContent>
-    </Popover>
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 font-mono text-xs text-muted-foreground transition-colors duration-150 ease-standard hover:bg-accent"
+          >
+            {label}
+            <ChevronDown className="size-3" aria-hidden />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-96">
+          <HarnessPickerForm value={value} onChange={onChange} own={own} />
+        </PopoverContent>
+      </Popover>
+      {fromPlay && <span className="text-xs text-muted-foreground">From the play</span>}
+    </div>
   );
 };

@@ -773,9 +773,10 @@ func (s *Service) ListsProject(ctx context.Context, userID, computerID, harnessP
 }
 
 // PreviewTarget is where a play pressed in projectID would land now, without the gate or bearer token, so readiness
-// never greys a play that would start on press; tests is a play that works on the project's tests repository.
-func (s *Service) PreviewTarget(ctx context.Context, userID, projectID string, tests bool) (*ResolvedTarget, error) {
-	return s.PreviewRun(ctx, RunRequest{UserID: userID, ProjectID: projectID, Room: RoomPreferred, Person: true, Tests: tests})
+// never greys a play that would start on press; tests is a play that works on the project's tests repository, provider
+// and model the play's own, empty for none.
+func (s *Service) PreviewTarget(ctx context.Context, userID, projectID string, tests bool, provider, model string) (*ResolvedTarget, error) {
+	return s.PreviewRun(ctx, RunRequest{UserID: userID, ProjectID: projectID, Room: RoomPreferred, Person: true, Tests: tests, Provider: provider, Model: model})
 }
 
 // ResolveSetupTurnTarget skips the setup gate for the wizard's setup turn only; TestResolveSetupTurnTarget_OnlyTheWizardCallsIt guards it.

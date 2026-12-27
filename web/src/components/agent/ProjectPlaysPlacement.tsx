@@ -9,7 +9,7 @@ import { useListComputers } from "@/hooks/PairingHooks";
 import { useFetchProjectLinks, useProjectPlacement } from "@/hooks/PairingProjectHooks";
 import { useFetchWorkspacePlays } from "@/hooks/PlayHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import { passOverLines, type PlacementAnswer, type PassOver } from "@/models/Pairing";
+import { passOverLines, type PlacementAnswer, type PlacementAsk, type PassOver } from "@/models/Pairing";
 import type { WorkspacePlay } from "@/models/Play";
 import { sharedComputerName } from "@/models/SharedComputer";
 
@@ -122,24 +122,30 @@ const PlacementList = ({ placed, nameOf }: { placed: PlacedPlay[]; nameOf: NameO
   );
 };
 
-// The plays that run in this project, grouped by the labels they need, so plays sharing needs share one answer.
-const byNeeds = (plays: WorkspacePlay[], projectId: string): Map<string, WorkspacePlay[]> => {
-  const groups = new Map<string, WorkspacePlay[]>();
+interface AskGroup {
+  key: string;
+  ask: PlacementAsk;
+  plays: WorkspacePlay[];
+}
+
+// The plays that run in this project, grouped by the labels they need and their own model, so plays asking alike share one answer.
+const byAsk = (plays: WorkspacePlay[], projectId: string): AskGroup[] => {
+  const groups = new Map<string, AskGroup>();
   for (const play of plays) {
     if (!play.enabled || play.excluded_project_ids.includes(projectId)) continue;
-    const key = [...(play.needs ?? [])].sort().join(",");
-    groups.set(key, [...(groups.get(key) ?? []), play]);
+    const ask = { needs: [...(play.needs ?? [])].sort(), provider: play.model?.provider ?? "", model: play.model?.model ?? "" };
+    const key = [ask.needs.join(","), ask.provider, ask.model].join("\n");
+    groups.set(key, { key, ask, plays: [...(groups.get(key)?.plays ?? []), play] });
   }
-  return groups;
+  return [...groups.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
 };
 
 // Where each of this project's plays would land for you now, and why the computers before it can't take it (spec decision 7).
 export const ProjectPlaysPlacement = ({ projectId }: { projectId: string }) => {
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
   const { data: plays } = useFetchWorkspacePlays(workspaceId);
-  const groups = byNeeds(plays ?? [], projectId);
-  const keys = [...groups.keys()].sort();
-  const { data: answers, error, isPending } = useProjectPlacement(projectId, keys.map((key) => (key === "" ? [] : key.split(","))));
+  const groups = byAsk(plays ?? [], projectId);
+  const { data: answers, error, isPending } = useProjectPlacement(projectId, groups.map((group) => group.ask));
   const { data: own } = useListComputers();
   const { data: shared } = useListSharedComputers();
   const { data: links } = useFetchProjectLinks();
@@ -148,7 +154,7 @@ export const ProjectPlaysPlacement = ({ projectId }: { projectId: string }) => {
     return computer ? sharedComputerName(computer) : "A computer you can't see";
   };
 
-  const placed: PlacedPlay[] = (answers ?? []).flatMap((answer, i) => (groups.get(keys[i] ?? "") ?? []).map((play) => ({ play, answer })));
+  const placed: PlacedPlay[] = (answers ?? []).flatMap((answer, i) => (groups[i]?.plays ?? []).map((play) => ({ play, answer })));
   const first = placed[0]?.answer.computer_id;
   const together = !!first && placed.every((p) => p.answer.computer_id === first);
   // Computers of yours that the project's own list leaves out, which no run here tries.
@@ -157,7 +163,7 @@ export const ProjectPlaysPlacement = ({ projectId }: { projectId: string }) => {
   const outside = listed.length === 0 ? [] : (own ?? []).filter((c) => !c.unfinished && c.id !== first && !listed.includes(c.id) && !passedIds.has(c.id)).map((c) => c.name);
 
   return (
-    keys.length > 0 && (
+    groups.length > 0 && (
       <section aria-labelledby="plays-land" className="space-y-2 py-3">
         <h3 id="plays-land" className="text-xs font-medium text-muted-foreground">
           Where its plays land now

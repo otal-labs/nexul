@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { ContextAwareConfirmation } from "react-confirm";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
@@ -18,6 +19,8 @@ import type { BoardStatus } from "@/models/Status";
 import type { Workspace } from "@/models/Workspace";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { InDataRouter } from "@/test/InDataRouter";
+import { pickOption } from "@/test/pickOption";
+import { renderWithClient } from "@/test/renderWithClient";
 import { ticketCounts } from "@/test/ticketCounts";
 import { asOwner } from "@/test/viewer";
 
@@ -180,5 +183,41 @@ describe("a form over a record someone else renames while it is open", () => {
     press("Load theirs");
     await waitFor(() => expect(field).toHaveValue("Fix it, then write a test"));
     expect(screen.queryByText(said)).not.toBeInTheDocument();
+  });
+
+  it("saves a play's own model as one value, and clears it back to the project's", async () => {
+    const user = userEvent.setup();
+    const models = [{ slug: "claude-opus-5-6", name: "Claude Opus 5.6", options: [{ id: "effort", label: "Effort", type: "select", choices: [{ id: "high", label: "High", is_default: true }, { id: "medium", label: "Medium" }] }] }];
+    const rest = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (url, config) => {
+      if (url === "/api/pairing/computers") return { data: { computers: [{ id: "c-1", name: "laptop" }] } };
+      if (url === "/api/pairing/presence") return { data: { computers: { "c-1": "connected" } } };
+      if (url === "/api/pairing/computers/c-1/providers") return { data: { providers: [{ id: "claudeAgent", driver: "claudeAgent", name: "Claude", models }] } };
+      return rest(url, config);
+    });
+    const save = async (shown: Play, change: () => Promise<void>) => {
+      vi.mocked(api.patch).mockClear();
+      const { unmount } = renderWithClient(
+        <InDataRouter>
+          <PlayEditor play={shown} onClose={vi.fn()} onHistory={vi.fn()} />
+        </InDataRouter>,
+      );
+      await change();
+      await pressSave();
+      await waitFor(() => expect(api.patch).toHaveBeenCalled());
+      unmount();
+      return vi.mocked(api.patch).mock.calls[0]?.[1];
+    };
+
+    const opus = { provider: "claudeAgent", model: "claude-opus-5-6", options: [{ id: "effort", value: "medium" }] };
+    const set = await save(play("Review"), async () => {
+      await pickOption(user, "Model", "Claude Opus 5.6");
+      await user.click(screen.getByRole("button", { name: "Model options" }));
+      await user.click(await screen.findByRole("menuitemradio", { name: "Medium" }));
+    });
+    expect(set).toMatchObject({ model: opus });
+
+    const cleared = await save({ ...play("Review"), model: opus }, () => pickOption(user, "Model", "Same as the project"));
+    expect(cleared).toMatchObject({ model: { provider: "", model: "", options: [] } });
   });
 });

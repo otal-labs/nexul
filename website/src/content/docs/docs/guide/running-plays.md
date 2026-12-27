@@ -14,7 +14,7 @@ A [play](/docs/guide/plays/) runs as you, on your computer. This page is about o
 3. If the play asks for [values](/docs/guide/writing-plays/#inputs), such as a branch, fill them in. **Run** stays off until every required one has a value.
 4. Add **Instructions for this run** if you want to steer it. They win over the play's own instructions.
 5. Check **Where to run**. It names the first of [your computers](/docs/guide/paired-computers/#your-computers-in-order) that can take the run, and any it skips with why, such as "Skipping: laptop is offline". **Change** picks another of your computers and its T3 project for this one run.
-6. Check the provider and model on the pill under it. They come from the project's settings or your defaults; change them here for this run only.
+6. Check the provider and model on the pill under it. **From the play** beside it means the play [has its own model](/docs/guide/writing-plays/#model). Change it here for this run only.
 7. Press **Run**.
 
 If the play can't run, the dialog says why instead: no computer paired, a pairing that expired, or none of your computers able to take it, with the reason for each. A pressed run never waits for a computer. A play on a blocked ticket asks you to confirm first.
@@ -22,6 +22,18 @@ If the play can't run, the dialog says why instead: no computer paired, a pairin
 The agent decides where the ticket goes when it finishes. It reads your **Footer** memories for that, so one that says "move the card to Review when the pull request is open" is how you get cards to move. With no such memory, **Fix with AI** leaves its pull request open and moves the card to the first review column.
 
 A doc play locks its doc when it starts, so nobody edits the doc under the agent, and the doc stays locked afterwards. Someone with the lock permission unlocks it. **Clarify via AI** and **Update doc via AI** are the exceptions: they unlock the doc when their run ends.
+
+### Which model it uses
+
+The first of these that names a model decides, whether you press the play or an auto play, an assignment, a pipeline or an automation starts it:
+
+1. what you pick in the run dialog, or an agent names in `play_run`;
+2. the [play's own model](/docs/guide/writing-plays/#model);
+3. your model for the project, under [**Where runs go**](/docs/guide/paired-computers/#defaults-and-each-project);
+4. your defaults there;
+5. the computer's default.
+
+A computer that doesn't offer that model is passed over. When none of yours offers it, the run doesn't start and says so, as in "laptop doesn't offer claude-opus-5-6".
 
 ### Which computer and thread it uses
 

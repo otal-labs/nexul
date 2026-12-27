@@ -21,6 +21,7 @@ import {
   type HarnessProvider,
   type PairingDefaults,
   type PlacementAnswer,
+  type PlacementAsk,
   type ProjectLink,
   type ProjectLinkFormData,
   type ReadinessLink,
@@ -129,15 +130,17 @@ export const useDefaultsSummary = (defaults: PairingDefaults | undefined): strin
   return [computersLabel((ordered ?? []).map((c) => c.name)), model].filter(Boolean).join(" · ");
 };
 
-// Where the viewer's runs in a project land now, one answer per set of needs, in one read however many plays share them.
-export const useProjectPlacement = (projectId: string, needsSets: string[][]) => {
-  const keys = needsSets.map((needs) => needs.join(","));
+// Where the viewer's runs in a project land now, one answer per ask, in one read however many plays share it.
+export const useProjectPlacement = (projectId: string, asks: PlacementAsk[]) => {
+  const named = asks.some((ask) => ask.model !== "");
   return useQuery({
-    queryKey: [getHarnessResolveKey, "placement", projectId, keys],
+    queryKey: [getHarnessResolveKey, "placement", projectId, asks],
     queryFn: async () => {
-      const query = new URLSearchParams(keys.map((needs) => ["needs", needs]));
+      const query = new URLSearchParams(
+        asks.flatMap((ask) => [["needs", ask.needs.join(",")], ...(named ? [["provider", ask.provider], ["model", ask.model]] : [])]),
+      );
       return (await api.get<{ answers: PlacementAnswer[] }>(`/api/pairing/projects/${projectId}/placement?${query}`)).data.answers;
     },
-    enabled: projectId !== "" && keys.length > 0,
+    enabled: projectId !== "" && asks.length > 0,
   });
 };

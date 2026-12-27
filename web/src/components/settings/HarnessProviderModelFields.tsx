@@ -15,6 +15,7 @@ interface HarnessProviderModelFieldsProps<T extends FieldValues> {
   computerId: string;
   // What the empty pick reads as, such as "Same as defaults" inside a project.
   defaultLabel?: string;
+  disabled?: boolean;
   // Options only mean something for their model, so a new model arrives with none set.
   onPick: (provider: string, model: string, options: OptionSetting[]) => void;
 }
@@ -28,6 +29,7 @@ export const HarnessProviderModelFields = <T extends FieldValues>({
   optionsName,
   computerId,
   defaultLabel = COMPUTER_DEFAULT,
+  disabled = false,
   onPick,
 }: HarnessProviderModelFieldsProps<T>) => {
   const providers = useFetchHarnessProviders(computerId);
@@ -50,6 +52,7 @@ export const HarnessProviderModelFields = <T extends FieldValues>({
           onOptions={(next) => onPick(provider, model, next)}
           label="Model"
           defaultLabel={defaultLabel}
+          disabled={disabled}
           className="h-9 w-full"
         />
       )}
@@ -58,7 +61,7 @@ export const HarnessProviderModelFields = <T extends FieldValues>({
           <p className="flex h-9 items-center truncate rounded-md border border-input px-3 text-sm text-muted-foreground">
             {model || provider || defaultLabel}
           </p>
-          <SettingsHint>Turn on a computer to change it.</SettingsHint>
+          {!disabled && <SettingsHint>Turn on a computer to change it.</SettingsHint>}
         </div>
       )}
     </div>

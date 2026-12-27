@@ -39,6 +39,8 @@ type playRequest struct {
 	WritesMemories *bool `json:"writes_memories"`
 	// Inputs are what a run asks for; omitted, none on create and kept on update.
 	Inputs *[]Input `json:"inputs"`
+	// Model is the provider, model and options its runs use; omitted, none on create and kept on update, {} clears it.
+	Model *ModelPick `json:"model"`
 }
 
 // Routes are mounted under the tenancy domain's /api/workspaces prefix.
@@ -192,6 +194,9 @@ func createInputFrom(req playRequest) CreateInput {
 	if req.Inputs != nil {
 		in.Inputs = *req.Inputs
 	}
+	if req.Model != nil {
+		in.Model = *req.Model
+	}
 	return in
 }
 
@@ -199,7 +204,7 @@ func updateInputFrom(req playRequest) UpdateInput {
 	return UpdateInput{
 		Label: req.Label, Description: req.Description, Instructions: req.Instructions,
 		Enabled: req.Enabled, ShowWhenStage: req.ShowWhenStage, ExcludedProjectIDs: req.ExcludedProjectIDs, Repository: req.Repository,
-		Needs: req.Needs, Toolset: req.Toolset, WritesMemories: req.WritesMemories, Inputs: req.Inputs,
+		Needs: req.Needs, Toolset: req.Toolset, WritesMemories: req.WritesMemories, Inputs: req.Inputs, Model: req.Model,
 	}
 }
 

@@ -7,6 +7,7 @@ import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
 import { FormInput } from "@/components/FormInput";
 import { PlayInputsField } from "@/components/play/PlayInputsField";
 import { PlayMemoriesSwitch } from "@/components/play/PlayMemoriesSwitch";
+import { PlayModelField } from "@/components/play/PlayModelField";
 import { PlayNeedsField } from "@/components/play/PlayNeedsField";
 import { FormSelect } from "@/components/ticket/FormSelect";
 import { Switch } from "@/components/ui/switch";
@@ -77,6 +78,11 @@ export const PlayForm = ({ workspaceId }: { workspaceId: string }) => {
       </div>
 
       {toolset === "tickets_docs" && <PlayMemoriesSwitch control={control} />}
+
+      <div className="space-y-2">
+        <span className="text-sm font-medium">Model</span>
+        <PlayModelField control={control} />
+      </div>
 
       <PlayNeedsField control={control} />
 

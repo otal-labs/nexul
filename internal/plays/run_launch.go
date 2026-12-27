@@ -145,6 +145,10 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 	pick.Tests = play.Repository == RepositoryTests
 	pick.Needs = play.Needs
 	pick.ComputerRule = tgt.computerRule
+	// A run started again keeps the model it had, even none.
+	if mode != launchAgain {
+		pick = pick.orModelOf(play)
+	}
 	choice, err := r.resolveHarness(ctx, trail, targetTitle, pick, mode)
 	if err != nil {
 		return nil, err

@@ -10626,6 +10626,39 @@
               ]
             }
           },
+          "model": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "description": "Its provider's id in computer_list's facts, such as claudeAgent."
+              },
+              "model": {
+                "type": "string",
+                "description": "Such as claude-opus-5-6."
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "The option's id as the harness lists it, for example effort or fastMode."
+                    },
+                    "value": {
+                      "description": "A choice id for a select option, for example high; true or false for a switch."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "value"
+                  ]
+                },
+                "description": "As play_run's model_options."
+              }
+            }
+          },
           "builtin_key": {
             "type": "string"
           },
@@ -11757,6 +11790,39 @@
                 "name",
                 "type"
               ]
+            }
+          },
+          "model": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "description": "Its provider's id in computer_list's facts, such as claudeAgent."
+              },
+              "model": {
+                "type": "string",
+                "description": "Such as claude-opus-5-6."
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "The option's id as the harness lists it, for example effort or fastMode."
+                    },
+                    "value": {
+                      "description": "A choice id for a select option, for example high; true or false for a switch."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "value"
+                  ]
+                },
+                "description": "As play_run's model_options."
+              }
             }
           },
           "builtin_key": {

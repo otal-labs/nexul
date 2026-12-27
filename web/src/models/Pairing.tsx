@@ -66,6 +66,13 @@ export interface PassOver {
 // "laptop is offline; build-box is full (2 of 2 running)".
 export const passOverLines = (passes: PassOver[]) => passes.map((p) => p.text).join("; ");
 
+// What a play asks of a computer: the labels it needs and its own model, "" for none.
+export interface PlacementAsk {
+  needs: string[];
+  provider: string;
+  model: string;
+}
+
 // Mirrors pairing.PlacementAnswer: where a run needing these labels lands now, or the refusal and who it passed over.
 export interface PlacementAnswer {
   needs: string[];

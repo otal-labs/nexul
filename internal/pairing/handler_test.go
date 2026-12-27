@@ -389,6 +389,14 @@ func TestHandler_ProjectPlacement_AnswersEachSetOfNeedsFromStoredFacts(t *testin
 	assert.Equal(t, []any{"", string(ReasonNoComputerReady)}, []any{own[0].ComputerID, own[0].Reason}, "the project's own list leaves out the one with the label")
 	assert.Equal(t, PassOverMissingNeed, own[0].PassedOver[0].Why)
 
+	_, err = f.svc.SetProjectLink(t.Context(), "u1", "proj-1", ProjectLink{})
+	require.NoError(t, err)
+	f.add(t, "tower", func(c *Computer) { c.Facts.Providers[0].Models = []ModelFacts{{Slug: "haiku"}} })
+	model := read("/api/pairing/projects/proj-1/placement?needs=&provider=&model=&needs=&provider=claude&model=none-has-it")
+	require.Len(t, model, 2)
+	assert.Equal(t, "laptop", model[0].ComputerID)
+	assert.Contains(t, model[1].PassedOver, PassOver{ComputerID: "tower", Name: "tower", Why: PassOverNoModel, Text: "tower doesn't offer none-has-it"}, "a play's own model is asked for beside its needs")
+
 	bad := doRequest(routes, http.MethodGet, "/api/pairing/projects/proj-1/placement?needs=bad%20need", "u1", nil)
 	assert.Equal(t, http.StatusBadRequest, bad.Code)
 }

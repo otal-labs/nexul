@@ -29,6 +29,7 @@ A play has:
 - **Nexul tools**, [what its runs may do in Nexul](#nexul-tools).
 - **MCP servers**, [the tools outside Nexul its runs may use](/docs/guide/outside-mcp-servers/).
 - **Projects**, the ones its button shows in.
+- **Model**, the [model its runs use](#model). **Same as the project** leaves it to each person's settings.
 - **Needs**, the [labels](/docs/guide/paired-computers/#your-computers-in-order) a computer must have to take its runs, such as `gpu` or `windows-vm`. A computer missing one is passed over with "laptop doesn't have gpu". With none, any computer can take it.
 
 A built-in play says whether its instructions match the instance's template, with **Reset to instance template** when they don't.
@@ -42,6 +43,12 @@ The run dialog shows a field per input, and the agent gets the values as a list 
 A run nobody presses, from an auto play, an assignment or an automation, takes each input's default. So while one of the play's auto plays is on, a required input needs a default: the play can't be saved without it, and an auto play can't be switched on until it has one. A run that still finds none fails with the reason on its trail.
 
 Agents see each play's `inputs` in `play_list` and pass values as `inputs` to `play_run`, such as `{"branch": "main", "dry": true}`; the same checks apply.
+
+## Model
+
+A play can have its own model and options such as effort, so a review runs on one model while building a ticket in the same project keeps another. Pick it under **Model**, from the models your own computers offer.
+
+It wins over the [project's model and your defaults](/docs/guide/running-plays/#which-model-it-uses), and holds for everyone who runs the play, on their own computers and their own usage. Someone who wants another picks it in the run dialog. A computer that doesn't offer the model is passed over, so pick one your team's computers have. **Same as the project** clears it.
 
 ## Nexul tools
 

@@ -1884,6 +1884,7 @@ type Play struct {
 	Toolset            string
 	Inputs             string
 	WritesMemories     sql.NullInt64
+	Model              string
 }
 
 type PlayAttempt struct {

@@ -106,8 +106,8 @@ type playRunIn struct {
 	CustomInstructions string                  `json:"custom_instructions,omitempty" jsonschema:"Extra instructions for this run only; they win over the play's where the two conflict."`
 	ComputerID         string                  `json:"computer_id,omitempty" jsonschema:"One of your paired computers, from computer_list. Omit to use the first that can take the run."`
 	T3ProjectID        string                  `json:"t3_project_id,omitempty" jsonschema:"With computer_id: the T3 project to run in, from computer_list; remembered as the project's checkout there. Required when no computer of yours has one."`
-	Provider           string                  `json:"provider,omitempty" jsonschema:"Harness provider, for example claude. Omit for the computer's default."`
-	Model              string                  `json:"model,omitempty" jsonschema:"Model, for example sonnet-5. Omit for the provider's default."`
+	Provider           string                  `json:"provider,omitempty" jsonschema:"Harness provider, for example claude. Omit it and model for the play's."`
+	Model              string                  `json:"model,omitempty" jsonschema:"Model, for example sonnet-5. Omit for the project's, else yours."`
 	ModelOptions       []harness.OptionSetting `json:"model_options,omitempty" jsonschema:"With model: its options, such as [{\"id\": \"effort\", \"value\": \"high\"}, {\"id\": \"fastMode\", \"value\": true}]: a choice id for a select option, true or false for a switch."`
 	DeployID           string                  `json:"deploy_id,omitempty" jsonschema:"Stack deploy to diagnose."`
 	Attempts           int                     `json:"attempts,omitzero" jsonschema:"2 or 3 separate tries at a ticket, one after another, each its own run, tokens and pull request; a person keeps one in the app."`

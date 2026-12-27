@@ -321,6 +321,28 @@ describe("PlayRunDialog", () => {
     expect(screen.getByRole("button", { name: "Claude · Sonnet 5" })).toBeInTheDocument();
   });
 
+  it("starts on the play's own model, over the last one picked, and says where it comes from until another is picked", async () => {
+    const user = userEvent.setup();
+    choices = { ...choices, computer_id: "c-1", provider: "claude", model: "sonnet-5" };
+    mockApi(["plays:run", "tickets:write", "memories:read"]);
+    vi.mocked(api.post).mockResolvedValue({ data: { id: "tr-2", play_id: "play-1", play_label: "Fix with AI", target_type: "ticket", target_id: "t-1", project_id: "p-1", state: "starting" } });
+    renderDialog(true, undefined, { ...play, model: { provider: "claude", model: "haiku" } });
+
+    const pill = await screen.findByRole("button", { name: "Claude · Haiku" });
+    expect(screen.getByText("From the play")).toBeInTheDocument();
+    expect(vi.mocked(api.get)).toHaveBeenCalledWith("/api/pairing/resolve", { params: { project_id: "p-1", provider: "claude", model: "haiku" } });
+
+    await user.click(pill);
+    await pickOption(user, "Model", "Sonnet 5");
+    expect(screen.queryByText("From the play")).not.toBeInTheDocument();
+    await pickOption(user, "Model", "Same as the play");
+    expect(screen.getByText("From the play")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Run Fix with AI" }));
+    expect(vi.mocked(api.post)).toHaveBeenCalledWith("/api/plays/play-1/run", expect.objectContaining({ provider: "claude", model: "haiku", model_options: [] }));
+  });
+
   it("preselects the caller's last model on that computer over the resolved one", async () => {
     choices = { ...choices, computer_id: "c-1", provider: "claude", model: "haiku" };
     mockApi(["plays:run", "tickets:write", "memories:read"]);

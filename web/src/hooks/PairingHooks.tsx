@@ -10,6 +10,7 @@ import { api, errorMessage, type ApiErrorBody } from "@/api/client";
 import { getLiveSessionsKey } from "@/hooks/LiveSessionHooks";
 import { useChange } from "@/hooks/useChange";
 import { getPATsKey } from "@/hooks/AuthHooks";
+import type { ModelPick } from "@/models/ModelPick";
 import {
   HARNESS_READINESS_COPY,
   PAIR_FIELDS,
@@ -183,16 +184,20 @@ export const useHarnessReadinessAnswered = (projectId: string, enabled: boolean)
 // Joins the read-only resolve route, where a pressed play would land now (ADR 0165), with presence: ready needs both a
 // computer and a connected session.
 // Returns undefined while either query is loading, so callers never flash "offline" before presence has an answer.
-// tests is a play that works in the project's tests repository, which can land in another checkout (ADR 0204).
-const resolveQuery = (projectId: string | undefined, tests: boolean) => ({
-  queryKey: [getHarnessResolveKey, projectId ?? null, tests],
+// tests is a play that works in the project's tests repository, which can land in another checkout (ADR 0204); own is the
+// play's own model, which a computer has to offer (ADR 0609).
+const resolveQuery = (projectId: string | undefined, tests: boolean, own?: ModelPick) => ({
+  queryKey: [getHarnessResolveKey, projectId ?? null, tests, own?.provider ?? "", own?.model ?? ""],
   queryFn: async () =>
-    (await api.get<ResolveResponse>("/api/pairing/resolve", { params: { ...(projectId && { project_id: projectId }), ...(tests && { tests: true }) } }))
-      .data,
+    (
+      await api.get<ResolveResponse>("/api/pairing/resolve", {
+        params: { ...(projectId && { project_id: projectId }), ...(tests && { tests: true }), ...(own && { provider: own.provider, model: own.model }) },
+      })
+    ).data,
 });
 
-export const useHarnessReadiness = (projectId?: string, tests = false): HarnessReadiness | undefined => {
-  const resolve = useQuery(resolveQuery(projectId, tests));
+export const useHarnessReadiness = (projectId?: string, tests = false, own?: ModelPick): HarnessReadiness | undefined => {
+  const resolve = useQuery(resolveQuery(projectId, tests, own));
   const presence = useFetchPresence();
 
   if (resolve.isPending || presence.isPending || !resolve.data) {

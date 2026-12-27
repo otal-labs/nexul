@@ -64,7 +64,7 @@ const PlayRunDialogBody = ({ play, projectId, targetType, targetId, deployId, in
   const memories = useFetchMemoriesByProject(canReadMemories ? projectId : "");
   const choices = useFetchLatestChoices(play.id, projectId);
   // Shares the resolve query's cache with the play button that gated this dialog open, so this costs no extra call.
-  const readiness = useHarnessReadiness(projectId, play.repository === "tests");
+  const readiness = useHarnessReadiness(projectId, play.repository === "tests", play.model);
   const isPending = canReadMemories === undefined || (canReadMemories && memories.isPending) || choices.isPending || readiness === undefined;
   const error = memories.error ?? choices.error;
   const ready = readiness?.state === "ready" ? readiness : undefined;

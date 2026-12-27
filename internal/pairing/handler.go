@@ -416,7 +416,8 @@ func (h *Handler) revokeMCPToken(w http.ResponseWriter, r *http.Request) {
 
 // resolve answers whether the caller can run a play right now, without starting a turn or leaking the bearer token.
 func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
-	target, err := h.svc.PreviewTarget(r.Context(), actorID(r), r.URL.Query().Get("project_id"), r.URL.Query().Get("tests") == "true")
+	q := r.URL.Query()
+	target, err := h.svc.PreviewTarget(r.Context(), actorID(r), q.Get("project_id"), q.Get("tests") == "true", q.Get("provider"), q.Get("model"))
 	if err != nil {
 		var nc *NotConfiguredError
 		if errors.As(err, &nc) {
@@ -438,13 +439,20 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
 }
 
 // projectPlacement answers where the caller's runs in a project would land now, once per needs query value ("gpu,linux";
-// an empty value is a play that needs nothing).
+// an empty value is a play that needs nothing); a provider and a model value beside each are that play's own.
 func (h *Handler) projectPlacement(w http.ResponseWriter, r *http.Request) {
-	sets := make([][]string, 0, len(r.URL.Query()["needs"]))
-	for _, raw := range r.URL.Query()["needs"] {
-		sets = append(sets, strings.FieldsFunc(raw, func(c rune) bool { return c == ',' }))
+	q := r.URL.Query()
+	at := func(values []string, i int) string {
+		if i < len(values) {
+			return values[i]
+		}
+		return ""
 	}
-	answers, err := h.svc.PlacementAnswers(r.Context(), actorID(r), r.PathValue("id"), sets)
+	asks := make([]PlacementAsk, 0, len(q["needs"]))
+	for i, raw := range q["needs"] {
+		asks = append(asks, PlacementAsk{Needs: strings.FieldsFunc(raw, func(c rune) bool { return c == ',' }), Provider: at(q["provider"], i), Model: at(q["model"], i)})
+	}
+	answers, err := h.svc.PlacementAnswers(r.Context(), actorID(r), r.PathValue("id"), asks)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
