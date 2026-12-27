@@ -70,10 +70,15 @@ func runSpans(t *plays.Trail) *tracepb.ResourceSpans {
 			}
 		}
 		tools += turnTools
-		ts.Attributes = []*commonpb.KeyValue{intAttr("nexul.turn.index", i), intAttr("nexul.turn.tool_calls", turnTools)}
+		until := time.Time{}
+		if i+1 < len(turns) {
+			until = turns[i+1].start
+		}
+		ts.Attributes = append([]*commonpb.KeyValue{intAttr("nexul.turn.index", i), intAttr("nexul.turn.tool_calls", turnTools)},
+			usageAttrs(turnUsage(t.Turns, tn.start, until))...)
 		spans = append(spans, ts)
 	}
-	root.Attributes = runAttrs(t, len(turns), tools, questions)
+	root.Attributes = append(runAttrs(t, len(turns), tools, questions), usageAttrs(t.Usage)...)
 	return &tracepb.ResourceSpans{
 		Resource: &resourcepb.Resource{Attributes: []*commonpb.KeyValue{
 			strAttr("service.name", "nexul-plays"), strAttr("service.version", version.Version),
@@ -97,6 +102,35 @@ func splitTurns(steps []plays.ActivityEntry, start, end time.Time) []turn {
 	}
 	turns[len(turns)-1].end = end
 	return turns
+}
+
+// turnUsage is what the harness turns between from and until used (until zero for the run's last turn), nil when one of
+// them has no complete count of its own or runs past either end: one that carries on from a turn before holds some of that
+// turn's tokens, and a steer or a message typed in the harness splits a harness turn.
+func turnUsage(kept []plays.TurnUsage, from, until time.Time) *harness.TokenUsage {
+	var counts []*harness.TokenUsage
+	for _, k := range kept {
+		if !until.IsZero() && !k.StartedAt.Before(until) || k.EndedAt != nil && !k.EndedAt.After(from) {
+			continue
+		}
+		if k.After != "" || k.StartedAt.Before(from) || k.EndedAt == nil || !until.IsZero() && k.EndedAt.After(until) {
+			return nil
+		}
+		counts = append(counts, k.Usage)
+	}
+	return harness.SumUsage(counts)
+}
+
+// usageAttrs is none for an unknown count, so a missing number never reads as zero.
+func usageAttrs(u *harness.TokenUsage) []*commonpb.KeyValue {
+	if u == nil {
+		return nil
+	}
+	attrs := []*commonpb.KeyValue{int64Attr("gen_ai.usage.input_tokens", u.InputTokens), int64Attr("gen_ai.usage.output_tokens", u.OutputTokens)}
+	if u.CachedInputTokens != nil {
+		attrs = append(attrs, int64Attr("gen_ai.usage.cache_read.input_tokens", *u.CachedInputTokens))
+	}
+	return attrs
 }
 
 // toolSpan times a call from the step before it to its own last update, since a trail keeps only when each step last
@@ -225,6 +259,8 @@ func strAttr(k, v string) *commonpb.KeyValue {
 	return &commonpb.KeyValue{Key: k, Value: &commonpb.AnyValue{Value: &commonpb.AnyValue_StringValue{StringValue: harness.CapBytes(v, maxAttr)}}}
 }
 
-func intAttr(k string, v int) *commonpb.KeyValue {
-	return &commonpb.KeyValue{Key: k, Value: &commonpb.AnyValue{Value: &commonpb.AnyValue_IntValue{IntValue: int64(v)}}}
+func intAttr(k string, v int) *commonpb.KeyValue { return int64Attr(k, int64(v)) }
+
+func int64Attr(k string, v int64) *commonpb.KeyValue {
+	return &commonpb.KeyValue{Key: k, Value: &commonpb.AnyValue{Value: &commonpb.AnyValue_IntValue{IntValue: v}}}
 }

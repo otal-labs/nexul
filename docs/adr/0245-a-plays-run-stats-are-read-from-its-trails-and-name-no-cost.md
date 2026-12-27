@@ -51,4 +51,4 @@ Rejected: success as "ended done", which counts a run whose work was redone; suc
 which is per ticket and commit and only for ticket runs; a stored rollup, which the bounded index read does not need; and
 any figure in money.
 
-Decided 2026-12-10.
+Decided 2026-12-10. ADR 0605 adds the token counts.

@@ -557,6 +557,39 @@ type TurnResult struct {
 	SessionGone bool
 	// Unreached is a turn whose computer was not connected, so the harness was asked nothing.
 	Unreached bool
+	// Usage is every token up to the turn's last reply, nil unless the harness counted all of them (ADR 0605).
+	Usage *TokenUsage
+	// UsageAfter names the harness turn Usage carries on from, whose own count must stand beside it, "" when it stands
+	// alone; UsageThrough names the last one in it.
+	UsageAfter, UsageThrough string
+}
+
+// TokenUsage is a complete count of tokens; InputTokens includes the ones read from a cache.
+type TokenUsage struct {
+	InputTokens  int64 `json:"input_tokens"`
+	OutputTokens int64 `json:"output_tokens"`
+	// CachedInputTokens is nil when the harness did not split all of the input.
+	CachedInputTokens *int64 `json:"cached_input_tokens,omitempty"`
+}
+
+// SumUsage adds counts up, nil when there are none or one is unknown.
+func SumUsage(counts []*TokenUsage) *TokenUsage {
+	if len(counts) == 0 || slices.Contains(counts, nil) {
+		return nil
+	}
+	cached := int64(0)
+	sum := TokenUsage{CachedInputTokens: &cached}
+	for _, c := range counts {
+		sum.InputTokens += c.InputTokens
+		sum.OutputTokens += c.OutputTokens
+		if c.CachedInputTokens == nil {
+			sum.CachedInputTokens = nil
+		}
+		if sum.CachedInputTokens != nil {
+			cached += *c.CachedInputTokens
+		}
+	}
+	return &sum
 }
 
 // The states of a Handoff.

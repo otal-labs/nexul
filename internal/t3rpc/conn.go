@@ -56,6 +56,7 @@ type Conn struct {
 	// config is the server.getConfig handshake result, kept so providers can be read without a second RPC (providers.go).
 	config   json.RawMessage
 	protocol int
+	version  string
 
 	// writeMu serializes WS writes: a websocket.Conn allows only one writer at a time (concurrent writers corrupt frames).
 	writeMu sync.Mutex
@@ -197,7 +198,7 @@ func Connect(ctx context.Context, s harness.Session, opts Options) (*Conn, error
 	if err := json.Unmarshal(config, &handshake); err != nil {
 		c.log.Debug("t3rpc: handshake environment not decoded, assuming protocol 1", "error", err)
 	}
-	c.config, c.protocol = config, protocolOrOne(handshake.Environment.Protocol)
+	c.config, c.protocol, c.version = config, protocolOrOne(handshake.Environment.Protocol), handshake.Environment.ServerVersion
 	c.log.Debug("t3rpc: connected", "server", serverURL, "protocol", c.protocol, "config", Snippet(config))
 	return c, nil
 }
@@ -269,6 +270,11 @@ func (c *Conn) Config() json.RawMessage {
 // Protocol is the orchestration protocol the handshake's environment names, 1 when it names none.
 func (c *Conn) Protocol() int {
 	return c.protocol
+}
+
+// Version is the T3 Code version the handshake named, "" when it named none.
+func (c *Conn) Version() string {
+	return c.version
 }
 
 type wsTicketResponse struct {

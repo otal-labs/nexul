@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/plays"
 )
@@ -31,7 +32,16 @@ func seedStatsRuns(t *testing.T, s *Store, playID string, runs []statsRun) {
 	}
 }
 
-func secs(n int64) *int64 { return &n }
+// seedUsage gives a seeded run the count its harness reported, nil for a turn without a complete one.
+func seedUsage(t *testing.T, s *Store, id string, usage *harness.TokenUsage) {
+	t.Helper()
+	tr, err := s.PlayTrails.GetTrail(t.Context(), id)
+	require.NoError(t, err)
+	tr.Usage, tr.Turns = usage, []plays.TurnUsage{{StartedAt: tr.StartedAt, EndedAt: tr.EndedAt, Usage: usage}}
+	require.NoError(t, s.PlayTrails.UpdateTrail(t.Context(), tr))
+}
+
+func whole(n int64) *int64 { return &n }
 
 func TestPlaysRepo_RunStats_CountsOutcomesAndMedianPerWindowInScope(t *testing.T) {
 	t.Parallel()
@@ -55,18 +65,23 @@ func TestPlaysRepo_RunStats_CountsOutcomesAndMedianPerWindowInScope(t *testing.T
 INSERT INTO play_queue (id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, run_on, moment, via, priority, status, trail_id, queued_at, not_before)
 VALUES ('q-sched', 'ws-1', 'p-web', 'doc', 'd-1', 'play-s', 'Fix with AI', 'ap-sched', 'developer', 'schedule', 'web', 0, 'started', 'scheduled', 1, 1)`)
 	require.NoError(t, err)
+	seedUsage(t, s, "stopped", nil)
+	seedUsage(t, s, "redone", &harness.TokenUsage{InputTokens: 4000, OutputTokens: 1000})
+	seedUsage(t, s, "kept", &harness.TokenUsage{InputTokens: 90, OutputTokens: 10})
+	seedUsage(t, s, "elsewhere", &harness.TokenUsage{InputTokens: 300, OutputTokens: 100})
+	seedUsage(t, s, "too-old", &harness.TokenUsage{InputTokens: 9, OutputTokens: 9})
 	tests := []struct {
 		name  string
 		scope plays.RunScope
 		want  plays.RunStats
 	}{
 		{"every project: a scheduled rerun is no redo, and a done run that ended today is not yet a success", plays.RunScope{ProjectScope: plays.ProjectScope{All: true}}, plays.RunStats{
-			Week:  plays.RunWindow{Days: 7, Runs: 7, Succeeded: 4, Stopped: 1, MedianSeconds: secs(600)},
-			Month: plays.RunWindow{Days: 30, Runs: 9, Succeeded: 4, Redone: 1, Failed: 1, Stopped: 1, MedianSeconds: secs(600)},
+			Week:  plays.RunWindow{Days: 7, Runs: 7, Succeeded: 4, Stopped: 1, MedianSeconds: whole(600), CountedRuns: 2, TotalTokens: whole(500), MedianTokens: whole(100)},
+			Month: plays.RunWindow{Days: 30, Runs: 9, Succeeded: 4, Redone: 1, Failed: 1, Stopped: 1, MedianSeconds: whole(600), CountedRuns: 3, TotalTokens: whole(5500), MedianTokens: whole(400)},
 		}},
 		{"a hidden doc and project drop their runs", plays.RunScope{ProjectScope: plays.ProjectScope{ProjectIDs: []string{"p-web"}}, Docs: &permissions.DocReach{ProjectIDs: []string{"p-web"}, Denied: []string{"d-1"}}}, plays.RunStats{
-			Week:  plays.RunWindow{Days: 7, Runs: 2, Succeeded: 1, MedianSeconds: secs(1800)},
-			Month: plays.RunWindow{Days: 30, Runs: 4, Succeeded: 1, Redone: 1, Failed: 1, MedianSeconds: secs(600)},
+			Week:  plays.RunWindow{Days: 7, Runs: 2, Succeeded: 1, MedianSeconds: whole(1800), CountedRuns: 1, TotalTokens: whole(100), MedianTokens: whole(100)},
+			Month: plays.RunWindow{Days: 30, Runs: 4, Succeeded: 1, Redone: 1, Failed: 1, MedianSeconds: whole(600), CountedRuns: 2, TotalTokens: whole(5100), MedianTokens: whole(100)},
 		}},
 		{"no project open: nothing, and no median", plays.RunScope{ProjectScope: plays.ProjectScope{ProjectIDs: []string{}}}, plays.RunStats{
 			Week: plays.RunWindow{Days: 7}, Month: plays.RunWindow{Days: 30},
