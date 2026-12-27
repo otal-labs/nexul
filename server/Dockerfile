@@ -9,7 +9,7 @@ COPY --from=root client-core/ /client-core/
 RUN VITE_API_URL=/ bun run build
 
 # Cross-compile from the build host: an emulated arm64 Go build under QEMU takes many times longer.
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 ARG VERSION=dev
 ARG TARGETOS=linux
 ARG TARGETARCH

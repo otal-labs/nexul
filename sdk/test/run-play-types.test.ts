@@ -8,7 +8,7 @@ const sdk = path.resolve(import.meta.dir, "..");
 const tsc = path.join(sdk, "node_modules", ".bin", "tsc");
 
 // typecheck compiles files as an author's project would, against the SDK's own context module.
-function typecheck(files: Record<string, string>): { exitCode: number; output: string } {
+function typecheck(files: Record<string, string>): { exitCode: number | null; output: string } {
   const dir = mkdtempSync(path.join(tmpdir(), "nexul-sdk-types-"));
   try {
     const tsconfig = {
