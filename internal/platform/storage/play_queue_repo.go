@@ -3,18 +3,19 @@ package storage
 import (
 	"context"
 	"database/sql"
-
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
 	"github.com/otal-labs/nexul/internal/platform/paging"
-	"github.com/otal-labs/nexul/internal/plays"
-
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
+	"github.com/otal-labs/nexul/internal/plays"
+	"github.com/otal-labs/nexul/internal/tickets"
 )
 
 var _ plays.QueueRepo = (*PlayQueueRepo)(nil)
@@ -53,12 +54,12 @@ func (r *PlayQueueRepo) EnqueueRun(ctx context.Context, it *plays.QueueItem, evt
 	return inserted, err
 }
 
-// EnqueueAssigned queues an assigned run unless a run waits or goes on its ticket or a claim is held there; false when it
-// did not go in (ADR 0281).
+// EnqueueAssigned queues an assigned run unless a run waits or goes on its ticket or a live claim is held there; false when
+// it did not go in (ADR 0281).
 func (r *PlayQueueRepo) EnqueueAssigned(ctx context.Context, it *plays.QueueItem, evts ...eventbus.OutboxEvent) (bool, error) {
 	inserted := false
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := insertAssigned(ctx, r.q.WithTx(tx), it)
+		n, err := insertAssigned(ctx, tx, r.q.WithTx(tx), it)
 		if err != nil || n == 0 {
 			return err
 		}
@@ -68,7 +69,8 @@ func (r *PlayQueueRepo) EnqueueAssigned(ctx context.Context, it *plays.QueueItem
 	return inserted, err
 }
 
-func insertAssigned(ctx context.Context, q *sqlcgen.Queries, it *plays.QueueItem) (int64, error) {
+// insertAssigned also takes a lapsed claim off the ticket, so its holder can't renew it beside the run (ADR 0281).
+func insertAssigned(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, it *plays.QueueItem) (int64, error) {
 	n, err := q.InsertAssignedQueueItem(ctx, sqlcgen.InsertAssignedQueueItemParams{
 		ID: it.ID, WorkspaceID: it.WorkspaceID, ProjectID: it.ProjectID, TargetID: it.TargetID, PlayID: it.PlayID, PlayLabel: it.PlayLabel,
 		PersonID: it.PersonID, RunOn: string(it.RunOn), Moment: string(it.Moment), Via: string(it.Via), Priority: levelPriority[it.Priority],
@@ -77,7 +79,28 @@ func insertAssigned(ctx context.Context, q *sqlcgen.Queries, it *plays.QueueItem
 	if err != nil {
 		return 0, fmt.Errorf("insert assigned queue item %s: %w", it.ID, classifyWriteErr(err))
 	}
-	return n, nil
+	if n == 0 {
+		return 0, nil
+	}
+	return n, releaseLapsed(ctx, tx, q, it.TargetID)
+}
+
+func releaseLapsed(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, ticketID string) error {
+	row, err := q.GetTicket(ctx, ticketID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read ticket %s: %w", ticketID, err)
+	}
+	t := toTicket(row)
+	if t.Claim == nil {
+		return nil
+	}
+	if _, err := q.ReleaseTicketClaim(ctx, ticketID); err != nil {
+		return fmt.Errorf("release the lapsed claim on ticket %s: %w", ticketID, err)
+	}
+	return enqueueTicketsOutbox(ctx, tx, []eventbus.OutboxEvent{{ID: ids.New(), Topic: tickets.TopicClaimReleased, Payload: tickets.ClaimEvent{Ticket: *t, Claim: *t.Claim, Actor: tickets.ActorOf(ctx)}}})
 }
 
 func (r *PlayQueueRepo) GetQueueItem(ctx context.Context, id string) (*plays.QueueItem, error) {
