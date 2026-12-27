@@ -1,3 +1,7 @@
+//go:build !race
+
+// Left to the run without -race: Go 1.27's own type checker races when packages load side by side (golang/go#81122).
+
 package mcp
 
 import (

@@ -1,7 +1,7 @@
 # The containerized runner the e2e stack uses; releases ship the runner as a host binary instead.
 # Build context: ./runner; the `root` named context supplies the shared Go module and internal/ packages.
 # Cross-compile from the build host: an emulated arm64 Go build under QEMU takes many times longer.
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 ARG VERSION=dev
 ARG TARGETOS=linux
 ARG TARGETARCH
