@@ -232,7 +232,7 @@ func (r *GoalRunsRepo) Enqueue(ctx context.Context, it *plays.QueueItem, d plays
 		if err != nil || !slices.Contains(still, d) {
 			return err
 		}
-		n, err := insertAssigned(ctx, q, it)
+		n, err := insertAssigned(ctx, tx, q, it)
 		if err != nil || n == 0 {
 			return err
 		}

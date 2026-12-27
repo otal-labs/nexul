@@ -22,11 +22,17 @@ ticket.
 | `OneRun`: at most one run goes on the ticket | holds | holds |
 | `CancelledStays`: a cancelled run never starts | holds | holds |
 | `LapseFreesClaim`: a lease that is not renewed frees the ticket for another agent's claim | holds | holds |
+| `LapseFreesAssign`: a lapsed lease frees the ticket for an assignment too | broken (2 steps) | holds |
 | `NoRefusalBypass`: nothing a token or an auto play queued starts on a stranger's text | broken (4 steps) | holds |
 
 With both fixes every rule in `fixed.cfg` holds: 1,902 distinct states.
 
-## The bug and its fixes
+## The bugs and their fixes
+
+- **A lapsed claim still refused an assignment** (2 steps: an agent claims the ticket, the lease lapses). ADR 0281 said so
+  in words until it was amended.
+  - `lapseFrees`: only a live claim refuses it, and the write that queues the run takes the lapsed one off. Test:
+    `TestPlayQueueRepo_EnqueueAssigned_TakesALapsedClaimOff`.
 
 - **A run queued before the stranger's text arrived.** The refusal was asked only when the run was queued. The run
   waits, a person merges a mailed ticket into its ticket, and the dispatcher starts it on text no member wrote.
@@ -42,14 +48,14 @@ With both fixes every rule in `fixed.cfg` holds: 1,902 distinct states.
 
 ## Found, decided rather than fixed
 
-Two more rules are in the model and left out of the configs, because an ADR chose what breaks them:
+One more rule is in the model and left out of the configs, because an ADR chose what breaks it:
 
-- `LapseFreesAssign` (2 steps): after a lapse the ticket takes another agent's claim but still refuses an assignment
-  until someone releases the stale claim. ADR 0281 says so in words ("live or lapsed").
 - `NoRunOverClaim` (4 steps): a queued auto run starts on a ticket another agent holds a live claim on. Claims stop a
-  second claim and an assignment; the dispatcher does not look at them (ADR 0260: runs never claim).
+  second claim and an assignment; the dispatcher looks at them only for an auto play that waits for tickets to enter
+  progress (ADR 0260, amended 2026-12-24), so a ticket's own worker never gets a second run. Any other queued run may
+  still start: entering review or testing hands the ticket on while its builder may hold the claim.
 
-Both are in one ticket with the change each would take. Check them with `invariant=<rule>`.
+Check it with `invariant=NoRunOverClaim`.
 
 ## Left out
 
@@ -62,6 +68,6 @@ Both are in one ticket with the change each would take. Check them with `invaria
 ```sh
 docs/verification/check.sh claims
 docs/verification/check.sh claims cfg=current
-docs/verification/check.sh claims invariant=LapseFreesAssign
+docs/verification/check.sh claims cfg=current invariant=LapseFreesAssign
 docs/verification/check.sh claims invariant=NoRunOverClaim
 ```

@@ -11,12 +11,8 @@ import {
 	SearchDialogOverlay,
 	type SharedProps,
 } from 'fumadocs-ui/components/dialog/search';
-import { useDocsSearch } from 'fumadocs-core/search/client';
-import { staticClient } from 'fumadocs-core/search/client/orama-static';
+import { useStaticSearch } from 'fumadocs-core/search/client/orama-static';
 import { excerpt, groupByPage, markMatches, plainText } from '../../lib/search-hits';
-
-// The index is built at build time (src/pages/api/search.ts) and searched in the browser, so the site needs no server.
-const client = staticClient();
 
 interface Names {
 	headings: Record<string, string>;
@@ -64,15 +60,17 @@ function Marked({ text, query }: { text: string; query: string }) {
 }
 
 export function SearchDialog(props: SharedProps) {
-	const { search, setSearch, query } = useDocsSearch({ client });
+	// The index is built at build time (src/pages/api/search.ts) and searched in the browser, so the site needs no server.
+	const results = useStaticSearch();
+	const { search, data } = results;
 	const { headings, descriptions } = useNames();
-	const groups = query.data === 'empty' ? [] : groupByPage(query.data, search);
+	const groups = data ? groupByPage(data.items, search) : [];
 	const pageOf = new Map(groups.flatMap((group) => group.hits.map((hit) => [hit.id, plainText(String(group.page.content))] as const)));
 	// A page whose sections matched shows only those sections; a page that matched by its title alone stays a row.
-	const items = query.data === 'empty' ? null : groups.flatMap((group) => (group.hits.length > 0 ? group.hits : [group.page]));
+	const items = data ? groups.flatMap((group) => (group.hits.length > 0 ? group.hits : [group.page])) : null;
 
 	return (
-		<Dialog search={search} onSearchChange={setSearch} isLoading={query.isLoading} {...props}>
+		<Dialog {...results} {...props}>
 			<SearchDialogOverlay className="site-search-overlay" />
 			<SearchDialogContent className="site-search-dialog">
 				<SearchDialogHeader>
@@ -105,6 +103,7 @@ export function SearchDialog(props: SharedProps) {
 						</div>
 					)}
 					Item={({ item, onClick }) => {
+						if (item.type === 'action') return null;
 						const text = plainText(String(item.content));
 						const page = pageOf.get(item.id);
 						// A hit in a page's intro has no anchor, so its page is its heading and is named once.

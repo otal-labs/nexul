@@ -50,7 +50,7 @@ assignment is the queued run, not a field.
 - **Nothing on its own.** An assignment starts nothing a person did not ask for, so there is no switch to ship off.
   Moving a ticket to In progress does what it did.
 - **A claim and an assignment are one notion** (ADR 0260): an agent on the ticket. Assigning is refused while the
-  ticket holds a claim, live or lapsed, naming its holder and the way out (release it). A claim is refused while an
+  ticket holds a live claim, naming its holder and the way out (release it). A lapsed one refuses nothing (amended below). A claim is refused while an
   assigned run waits on the ticket or any run is being dispatched there, and `ticket_list`'s `ready` leaves such a
   ticket out, as it already left out one a run is going on. An auto play's run waiting in the queue holds nothing: it
   may wait forever on an offline or unpaired computer, and hiding its ticket from agents all that time would be a stuck
@@ -68,5 +68,12 @@ play, which reshapes a field the phone app reads; extending `ticket_update`, sin
 
 Left for later: assigning to a specific computer, the agent handing the ticket back to the last person, a board filter
 by agent, and a person's standing consent to runs others assign them.
+
+Amended 2026-12-27: a lapsed claim no longer refuses an assignment. It had to be released by hand first, while another
+agent's claim took it over at once, so a ticket whose agent had died stayed closed to the one way a person hands work on.
+The statement that queues the run now checks for a live lease only, and the same transaction takes the lapsed claim off
+and publishes `ticket.claim_released`: left on, its holder could renew it with the old `claim_id` beside the assigned
+run. A goal's next piece follows the same rule. An assigned run still waits for nobody's claim once queued, because none
+can be taken there.
 
 Decided 2026-12-10.

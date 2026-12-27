@@ -1,5 +1,5 @@
 import type { Element, ElementContent, Root, RootContent } from 'hast';
-import type { ShikiTransformer } from 'shiki';
+import type { HighlightsOptions } from 'fumadocs-core/highlight/highlights';
 
 const svg = (children: ElementContent[], className: string): Element => ({
 	type: 'element',
@@ -31,7 +31,7 @@ const wrap = (pre: Element): Element => ({
 	],
 });
 
-// Shiki writes its class as a string (`class`), hast elements built elsewhere as a list (`className`).
+// The highlighter writes its class as a string (`class`), hast elements built elsewhere as a list (`className`).
 const classes = (node: Element) => [node.properties.className, node.properties.class].flat().join(' ').split(/\s+/);
 
 const isCodeBlock = (node: RootContent | ElementContent): node is Element => node.type === 'element' && node.tagName === 'pre' && classes(node).includes('shiki');
@@ -49,7 +49,7 @@ function walk(parent: Root | Element) {
 export const rehypeCodeCopy = () => (tree: Root) => walk(tree);
 
 // Marks each block with its language, so the styles can treat shell commands apart (they wrap on a phone).
-export const transformerLanguage: ShikiTransformer = {
+export const transformerLanguage: NonNullable<HighlightsOptions['transformers']>[number] = {
 	name: 'nexul:language',
 	pre(node) {
 		node.properties['data-language'] = this.options.lang;
