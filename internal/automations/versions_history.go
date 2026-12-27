@@ -10,8 +10,8 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
-// VersionInfo is a version in the history dialog's shared shape: the sequence is the version number, the push message its
-// name and its pusher the one editor. ID and Status are the automation's own, so the dialog can merge or roll back.
+// VersionInfo is a version in the history's shared shape: the sequence is the version number, the push message its
+// name and its pusher the one editor. ID and Status are the automation's own, so the Versions tab can merge or roll back.
 type VersionInfo struct {
 	ID        string        `json:"id"`
 	Version   int           `json:"version"`
@@ -31,6 +31,8 @@ type VersionInfo struct {
 type VersionBody struct {
 	VersionInfo
 	Body string `json:"body"`
+	// Bundled marks a body that is the built bundle, kept without its source: a diff against a source would mark every line.
+	Bundled bool `json:"bundled,omitempty"`
 }
 
 // History is an automation's versions newest first, without code; automations keep no field changes.
@@ -88,5 +90,5 @@ func (s *VersionsService) VersionBody(ctx context.Context, actorID, automationID
 	if err != nil {
 		return nil, fmt.Errorf("get version %d of automation %s: %w", sequence, automationID, err)
 	}
-	return &VersionBody{VersionInfo: versionInfo(*v), Body: cmp.Or(v.Source, v.Code)}, nil
+	return &VersionBody{VersionInfo: versionInfo(*v), Body: cmp.Or(v.Source, v.Code), Bundled: v.Source == ""}, nil
 }

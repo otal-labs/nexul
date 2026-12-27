@@ -1,7 +1,8 @@
 import { HistoryStepper } from "@/components/history/HistoryStepper";
 import { HistoryViewToggle } from "@/components/history/HistoryViewToggle";
 import { useMinWidth } from "@/hooks/useMinWidth";
-import type { HistoryVersionSummary, HistoryView } from "@/models/History";
+import { cn } from "@/lib/utils";
+import type { HistoryBodyKind, HistoryVersionSummary, HistoryView } from "@/models/History";
 import { formatVersionTime } from "@/utils/TimeUtility";
 
 const monoClass = "font-mono text-xs tabular-nums whitespace-nowrap";
@@ -23,22 +24,27 @@ interface HistoryStripProps {
   onView: (view: HistoryView) => void;
   /** False until both texts are read, so the strip never says "No text changes" while it is still loading. */
   ready: boolean;
+  /** The two versions kept different kinds of file, so the picked one shows whole. */
+  incomparable: boolean;
   changes: number;
   step: number;
   onHop: (to: number) => void;
+  bodyKind: HistoryBodyKind;
 }
 
 // Which two versions are being compared and where in their changes the reader is; the one place the diff is steered from. The
 // left slot holds the count, or what stands in for it, and the picked time always follows it.
-export const HistoryStrip = ({ picked, restored, previous, view, onView, ready, changes, step, onHop }: HistoryStripProps) => {
+export const HistoryStrip = ({ picked, restored, previous, view, onView, ready, incomparable, changes, step, onHop, bodyKind }: HistoryStripProps) => {
   const wide = useMinWidth(1024);
-  const comparing = !!previous && view === "changes";
+  const comparing = !!previous && view === "changes" && !incomparable;
+  const code = bodyKind === "code";
   const time = formatVersionTime(picked.created_at);
 
   return (
-    <div className="flex h-11 shrink-0 items-center gap-3 border-b border-border bg-popover px-10 @min-[34rem]:px-14">
+    <div className={cn("flex h-11 shrink-0 items-center gap-3 border-b border-border bg-popover", code ? "px-6" : "px-10 @min-[34rem]:px-14")}>
       {comparing && ready && <HistoryStepper changes={changes} step={step} onHop={onHop} wide={wide} />}
       {view === "changes" && !previous && <span className="shrink-0 text-row font-medium whitespace-nowrap">Oldest kept version</span>}
+      {view === "changes" && incomparable && <span className="shrink-0 text-row font-medium whitespace-nowrap">Whole file, no diff</span>}
       {view === "changes" && (!previous || ready) && <span aria-hidden className="h-3 w-px shrink-0 bg-border" />}
       <span className="flex min-w-0 flex-1 items-baseline gap-2">
         {view === "as-it-was" && (
@@ -50,7 +56,7 @@ export const HistoryStrip = ({ picked, restored, previous, view, onView, ready, 
         {view === "changes" && restored && <RestoredTag label={restored} />}
         {comparing && previous && (wide || !restored) && <span className={`${monoClass} min-w-0 truncate text-muted-foreground`}>since {formatVersionTime(previous.created_at)}</span>}
       </span>
-      {wide && previous && <HistoryViewToggle view={view} onView={onView} />}
+      {wide && previous && <HistoryViewToggle view={view} onView={onView} code={code} />}
     </div>
   );
 };

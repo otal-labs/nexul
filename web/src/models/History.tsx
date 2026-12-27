@@ -54,6 +54,8 @@ export interface HistoryVersion {
   title?: string;
   /** The body as the entity stores it: a Tiptap JSON string, or markdown on an old record. */
   body: string;
+  /** An automation version that kept no source: its body is the built bundle. */
+  bundled?: boolean;
 }
 
 // How a version's body is stored, so the dialog knows how to cut it into blocks: Tiptap JSON (docs, tickets), markdown text (play instructions), or code, one block per line.

@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -103,9 +103,17 @@ describe("AutomationPage", () => {
     "/api/automations/a1/versions/2": { version: 2, body: "return 2;" },
   };
 
+  const summary = (version: number, status: AutomationVersionStatus) => ({
+    id: `v${version}`, version, created_at: "2026-08-01T00:00:00Z", name: "", editor_ids: [], via: "", current: status === AutomationVersionStatus.Active, status,
+  });
+  const activeHistory = { "/api/automations/a1/history": { versions: [summary(1, AutomationVersionStatus.Active)], changes: [] } };
+  const pendingHistory = {
+    "/api/automations/a1/history": { versions: [summary(2, AutomationVersionStatus.Pending), summary(1, AutomationVersionStatus.Active)], changes: [] },
+  };
+
   it("links the pending chip under the title to the Versions tab", async () => {
     const user = userEvent.setup();
-    renderPage({ ...baseEndpoints, ...versionBodies, "/api/automations/a1": { ...automation, pending_version: 2 }, "/api/automations/a1/versions/diff": pendingDiff });
+    renderPage({ ...baseEndpoints, ...versionBodies, ...pendingHistory, "/api/automations/a1": { ...automation, pending_version: 2 }, "/api/automations/a1/versions/diff": pendingDiff });
 
     await user.click(await screen.findByText("#2 pending"));
 
@@ -125,12 +133,12 @@ describe("AutomationPage", () => {
     expect(await screen.findByText("Host can't resolve secret references")).toBeInTheDocument();
   });
 
-  it("opens /versions on the pending diff, with the active code under it", async () => {
-    renderPage({ ...baseEndpoints, ...versionBodies, "/api/automations/a1/versions/diff": pendingDiff }, "/automations/a1/versions");
+  it("opens /versions on the pending diff alone, with every version listed beside it", async () => {
+    renderPage({ ...baseEndpoints, ...versionBodies, ...pendingHistory, "/api/automations/a1/versions/diff": pendingDiff }, "/automations/a1/versions");
 
     expect(await screen.findByRole("heading", { name: "#2 pending" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "#1 active" })).toBeInTheDocument();
-    expect(await screen.findByText("return 1;")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "#1 active" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("complementary", { name: "Versions" })).getAllByRole("button")).toHaveLength(2);
   });
 
   it("shows a custom automation's active code and how to change it when nothing is pending", async () => {
@@ -138,6 +146,7 @@ describe("AutomationPage", () => {
       {
         ...baseEndpoints,
         ...versionBodies,
+        ...activeHistory,
         "/api/automations/a1": { ...automation, kind: AutomationKind.Custom },
         "/api/automations/a1/versions/diff": { active: { ...pendingDiff.active, source: "return 1;" }, pending: null },
         "/api/auth/settings": { instance_url: "https://nexul.example.com" },
@@ -155,6 +164,7 @@ describe("AutomationPage", () => {
       {
         ...baseEndpoints,
         ...versionBodies,
+        ...pendingHistory,
         "/api/automations/a1": { ...automation, kind: AutomationKind.Custom },
         "/api/automations/a1/versions/diff": { active: pendingDiff.active, pending: { ...pendingDiff.pending, source: "return 2;" } },
         "/api/auth/settings": { instance_url: "https://nexul.example.com" },
@@ -170,6 +180,7 @@ describe("AutomationPage", () => {
       {
         ...baseEndpoints,
         ...versionBodies,
+        ...activeHistory,
         "/api/automations/a1": { ...automation, kind: AutomationKind.Custom },
         "/api/automations/a1/versions/diff": { active: pendingDiff.active, pending: null },
         "/api/auth/settings": { instance_url: "https://nexul.example.com" },
@@ -185,19 +196,6 @@ describe("AutomationPage", () => {
     renderPage(baseEndpoints, "/automations/a1/settings");
 
     expect(await screen.findByRole("button", { name: /delete automation/i })).toBeDisabled();
-  });
-
-  it("opens the version history from the active version on the Versions tab", async () => {
-    const user = userEvent.setup();
-    const only = { id: "v1", version: 1, created_at: "2026-08-01T00:00:00Z", name: "", editor_ids: [], via: "Nexul", current: true, status: "active" };
-    renderPage(
-      { ...baseEndpoints, ...versionBodies, "/api/automations/a1/versions/diff": { active: pendingDiff.active, pending: null }, "/api/automations/a1/history": { versions: [only], changes: [] } },
-      "/automations/a1/versions",
-    );
-
-    await user.click(await screen.findByRole("button", { name: "History" }));
-
-    expect(await screen.findByText(/One version, saved/)).toBeInTheDocument();
   });
 
   it("says so on the Versions tab when nothing was pushed", async () => {

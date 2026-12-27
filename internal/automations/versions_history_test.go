@@ -55,6 +55,17 @@ func TestHandler_History_ListsEveryVersionInTheSharedShapeWithoutCode(t *testing
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &v))
 		assert.Equal(t, "one\nthree", v["body"])
 		assert.EqualValues(t, 2, v["version"])
+		assert.Equal(t, true, v["bundled"], "it kept no source, so its body is the bundle")
+	})
+
+	t.Run("a version that kept its source is not marked bundled", func(t *testing.T) {
+		push(`{"code":"built","source":"written"}`)
+		rec := serve(t, h, "owner", http.MethodGet, "/api/automations/"+id+"/versions/3", "")
+		require.Equal(t, http.StatusOK, rec.Code)
+		var v map[string]any
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &v))
+		assert.Equal(t, "written", v["body"])
+		assert.NotContains(t, v, "bundled")
 	})
 
 	t.Run("a sequence the automation never had is 404", func(t *testing.T) {

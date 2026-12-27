@@ -4,10 +4,12 @@ import type { HistoryView } from "@/models/History";
 interface HistoryViewToggleProps {
   view: HistoryView;
   onView: (view: HistoryView) => void;
+  /** Code can be a push nobody merged yet, so its unmarked side is the whole file, not a previous version. */
+  code?: boolean;
 }
 
 // The picked version with its changes marked, or as it read.
-export const HistoryViewToggle = ({ view, onView }: HistoryViewToggleProps) => (
+export const HistoryViewToggle = ({ view, onView, code = false }: HistoryViewToggleProps) => (
   <ToggleGroup
     type="single"
     variant="segmented"
@@ -19,6 +21,6 @@ export const HistoryViewToggle = ({ view, onView }: HistoryViewToggleProps) => (
     className="shrink-0"
   >
     <ToggleGroupItem value="changes">What changed</ToggleGroupItem>
-    <ToggleGroupItem value="as-it-was">Previous version</ToggleGroupItem>
+    <ToggleGroupItem value="as-it-was">{code ? "Whole file" : "Previous version"}</ToggleGroupItem>
   </ToggleGroup>
 );

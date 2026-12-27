@@ -9,11 +9,9 @@ import { AutomationDryRunDialog } from "@/components/automation/AutomationDryRun
 import { AutomationRow } from "@/components/automation/AutomationRow";
 import { AutomationSecretsSection } from "@/components/automation/AutomationSecretsSection";
 import { AutomationTokenSection } from "@/components/automation/AutomationTokenSection";
-import { AutomationVersionDiff } from "@/components/automation/AutomationVersionDiff";
-import { AutomationHistoryFooter } from "@/components/automation/AutomationHistoryFooter";
+import { AutomationVersionAction } from "@/components/automation/AutomationVersionAction";
 import { NewAutomationDialog } from "@/components/automation/NewAutomationDialog";
 import { AutomationHostsSection } from "@/components/automationHost/AutomationHostsSection";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { AutomationKind, AutomationVersionStatus } from "@/enums/Automation";
 import { AutomationState, type Automation } from "@/models/Automation";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -40,7 +38,6 @@ const automation: Automation = {
   updated_at: "",
 };
 
-const version = { id: "v2", automation_id: "a1", sequence: 2, code: "b", pusher_id: "u1", message: "", status: AutomationVersionStatus.Pending, created_at: "" };
 
 const history = { version: 1, created_at: "", name: "", editor_ids: [], via: "", current: false };
 
@@ -78,19 +75,12 @@ const surfaces: { name: string; ui: React.ReactElement; controls: WriteControl[]
   },
   {
     name: "the pending version",
-    ui: <AutomationVersionDiff automationId="a1" pending={version} active={null} />,
+    ui: <AutomationVersionAction automationId="a1" version={{ ...history, id: "v1", status: AutomationVersionStatus.Pending }} />,
     controls: [{ role: "button", name: /^Merge/, reason: reason("merge automation versions") }],
   },
   {
-    name: "the history",
-    ui: (
-      <Dialog open>
-        <DialogContent>
-          <DialogTitle>History</DialogTitle>
-          <AutomationHistoryFooter automationId="a1" version={{ ...history, id: "v1", status: AutomationVersionStatus.Inactive }} onDone={() => {}} />
-        </DialogContent>
-      </Dialog>
-    ),
+    name: "an older version",
+    ui: <AutomationVersionAction automationId="a1" version={{ ...history, id: "v1", status: AutomationVersionStatus.Inactive }} />,
     controls: [{ role: "button", name: /Roll back/, reason: reason("roll back automations") }],
   },
   {
