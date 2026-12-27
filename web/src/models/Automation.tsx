@@ -15,6 +15,8 @@ export interface Automation {
   subscriptions: string[];
   config_schema: unknown;
   config_values: unknown;
+  // The values its code asks for when run by hand, a schema like config_schema; absent when it takes no run by hand.
+  run_inputs?: unknown;
   scopes: string[];
   token_prefix?: string;
   token_revoked_at?: string;
@@ -116,6 +118,8 @@ export interface AutomationConfigField {
   default?: string;
   required?: boolean;
   description?: string;
+  // What a choice picks from.
+  options?: string[];
   // Only for type "status": which project's status columns this picks from; falls back to plain text if absent.
   project_id?: string;
 }
@@ -146,6 +150,7 @@ const parseConfigField = (key: string, prop: Record<string, unknown>, required: 
   required: required.includes(key),
   ...(isScalar(prop.default) && { default: String(prop.default) }),
   ...(typeof prop.description === "string" && { description: prop.description }),
+  ...(Array.isArray(prop.enum) && prop.enum.length > 0 && { options: prop.enum.map(String) }),
   ...(typeof prop.project_id === "string" && { project_id: prop.project_id }),
 });
 

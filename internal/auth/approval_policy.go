@@ -157,6 +157,7 @@ var toolRules = map[string]ToolRule{
 		"does; a dry run runs a version's code on that host; switching off or revoking its token is safe.",
 		AskedWith: []string{"push_version", "activate_version", "set_secrets", "delete_secrets", "config_values", "host_id", "dry_run"},
 		Asks:      func(a CallArgs) bool { return a.is("enabled", "true") }},
+	"automation_run":              {Class: Always, Why: "runs an automation's code with the values the caller gives, under the automation's own permissions."},
 	"automation_delete":           {Class: Plain},
 	"automation_token_create":     {Class: Refused, Why: "returns an automation token."},
 	"permission_overwrite_update": {Class: Always, Why: "grants people and roles access."},

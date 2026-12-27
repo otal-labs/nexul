@@ -1469,7 +1469,8 @@ audit row of the call that starts it.
 _Avoid_: Impersonate, log in as, sudo, preview mode
 
 **Automation**:
-First-party event-driven code: when an event happens, a function runs.
+First-party event-driven code: when an event happens, a function runs. Code
+that asks for it can also be **run by hand**, with the values it declares (ADR 0608).
 Written in TS/JS against the SDK — **Default automations** ship with the
 instance, **Custom automations** are owner-written. An automation belongs to
 one workspace: it hears that workspace's events (and instance-level ones),

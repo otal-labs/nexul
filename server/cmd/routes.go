@@ -165,7 +165,8 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	mountGateway(apiMux, "/api/plays", plays.NewRunHandler(svc.playsRunner, projectTargets{tickets: svc.ticketsSvc, docs: svc.docsSvc}).Routes())
 	mountExact(apiMux, plays.NewHistoryHandler(svc.playsSvc).Routes())
 	automationDryRuns := newAutomationDryRuns(svc, store)
-	mountGateway(apiMux, "/api/automations", automations.NewHandler(svc.automationsSvc).WithVersions(svc.automationVersionsSvc).WithDryRuns(automationDryRuns).Routes())
+	automationsByHand := automations.NewByHandService(svc.automationsSvc, automationsDialin, automationPicks(svc))
+	mountGateway(apiMux, "/api/automations", automations.NewHandler(svc.automationsSvc).WithVersions(svc.automationVersionsSvc).WithDryRuns(automationDryRuns).WithByHand(automationsByHand).Routes())
 	mountGateway(apiMux, "/api/automation-secrets", automations.NewSecretsHandler(svc.automationSecretsSvc).Routes())
 	automationHostsHTTP := automations.NewHostsHandler(svc.automationHostsSvc).WithDryRuns(automationDryRuns)
 	mountGateway(apiMux, "/api/automation-hosts", automationHostsHTTP.Routes())
@@ -288,6 +289,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		AutomationVersions: svc.automationVersionsSvc,
 		AutomationSecrets:  svc.automationSecretsSvc,
 		AutomationDryRuns:  automationDryRuns,
+		AutomationsByHand:  automationsByHand,
 		Access:             svc.accessSvc,
 		Auth:               svc.authSvc,
 		Invitations:        svc.invitationSvc,

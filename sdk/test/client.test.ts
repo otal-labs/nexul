@@ -58,7 +58,7 @@ afterEach(() => {
   globalThis.WebSocket = realWebSocket;
 });
 
-async function connect<S extends ConfigSchema>(client: DialinClient<S>, hello: Record<string, unknown> = { features: ["steps"] }) {
+async function connect<S extends ConfigSchema, I extends ConfigSchema>(client: DialinClient<S, I>, hello: Record<string, unknown> = { features: ["steps"] }) {
   const runPromise = client.run();
   const ws = FakeWebSocket.instances[0]!;
   await ws.sentFrame("announce");
@@ -620,5 +620,43 @@ describe("DialinClient protocol", () => {
     await tick();
 
     expect(ran).toBe(false);
+  });
+});
+
+describe("DialinClient and a run by hand", () => {
+  const byHand = () => defineAutomation({ name: "x", description: "y", inputs: { pr: { type: "string", label: "Pull request link", required: true } } });
+  const announced = async (automation: ReturnType<typeof byHand>) => {
+    FakeWebSocket.instances = [];
+    const client = new DialinClient(automation, { url: "http://x", token: "t", logger: () => {} });
+    const { ws, runPromise } = await connect(client);
+    client.stop();
+    await runPromise;
+    return ws.sent[0]!;
+  };
+
+  it("announces the values it asks for only once it has a handler for them", async () => {
+    expect(await announced(byHand())).not.toHaveProperty("run_inputs");
+
+    const sent = await announced(byHand().onRun(async () => true));
+
+    expect(sent.run_inputs).toEqual({ type: "object", properties: { pr: { type: "string", title: "Pull request link" } }, required: ["pr"] });
+  });
+
+  it("hands onRun the values and the usual ctx, and reports the run like an event's", async () => {
+    let got: unknown;
+    const automation = byHand().onRun(async ({ pr }, ctx) => {
+      got = { pr, key: ctx.secrets.API_KEY };
+      return true;
+    });
+    const client = new DialinClient(automation, { url: "http://x", token: "t", logger: () => {} });
+    const { ws, runPromise } = await connect(client);
+
+    ws.emit({ type: "run", run_id: "r1", payload: { pr: "https://example.com/1" } });
+    const finished = await ws.sentFrame("run_finished", "run_crashed");
+
+    expect(finished).toMatchObject({ type: "run_finished", run_id: "r1", outcome: "success" });
+    expect(got).toEqual({ pr: "https://example.com/1", key: "s3cr3t" });
+    client.stop();
+    await runPromise;
   });
 });

@@ -24,7 +24,7 @@ project, the person's defaults, the computer.
   with another. Nexul does not check the model against a computer when the play is saved: which ones offer it differs
   per person and changes.
 - **Budget.** `model` on `play_create` and `play_update`, and `provider` and `model` on `computer_list`'s placement
-  answers, raise `advertisedBudget` by 1,392 characters.
+  answers, raise `advertisedBudget` by 1,377 characters.
 - **Existing plays keep working.** Migration 0610 adds `plays.model`, NULL for no model.
 
 Left out: a model per `runPlay` call and per auto play.

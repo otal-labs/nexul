@@ -15,11 +15,11 @@ auto_run_caps other: updated_by
 automation_host_credentials other: credential_hash host_name
 automation_host_enrollment_codes other: code_hash enrolled_by machine name
 automation_hosts other: arch machine managers name os version
-automation_runs other: error event_topic logs outcome
+automation_runs other: error event_topic inputs logs outcome started_by
 automation_secrets other: name value
 automation_steps other: error name result status
 automation_versions text: message source; other: status
-automations name: name; copy: description; other: created_by kind token_hash token_prefix
+automations name: name; copy: description; other: created_by kind run_inputs token_hash token_prefix
 backup_settings other: bucket endpoint prefix region secret_access_key updated_by
 backups other: app_version error name origin schema_version sha256 started_by status
 booking_pages other: email hours link slug timezone

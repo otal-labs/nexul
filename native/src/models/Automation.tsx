@@ -10,6 +10,8 @@ export interface Automation {
   enabled: boolean;
   creator_inactive?: boolean;
   subscriptions: string[];
+  // Present when its code takes runs by hand, which people start on the web.
+  run_inputs?: unknown;
   last_run?: { outcome: AutomationRunOutcome; started_at: string; error?: string } | null;
 }
 
