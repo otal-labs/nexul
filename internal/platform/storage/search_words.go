@@ -5,15 +5,15 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 
 	"modernc.org/sqlite"
 
 	"github.com/otal-labs/nexul/internal/platform/cjk"
 )
 
-// registerSearchFunctions gives every connection opened after it the two functions the search triggers call (ADR 0600).
-var registerSearchFunctions = sync.OnceValue(func() error {
+// errSearchFunctions is why the two functions the search triggers call (ADR 0600) could not be given to every connection. They
+// are registered as the program starts, since the driver's list of them has no lock and any open reads it.
+var errSearchFunctions = func() error {
 	text := func(args []driver.Value) string {
 		switch v := args[0].(type) {
 		case string:
@@ -34,7 +34,7 @@ var registerSearchFunctions = sync.OnceValue(func() error {
 		return fmt.Errorf("register cjk_spaced: %w", err)
 	}
 	return nil
-})
+}()
 
 // noWords is a full-text query that matches nothing.
 const noWords = `""`
