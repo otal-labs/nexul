@@ -105,4 +105,17 @@ describe("AutomationRunsFeed", () => {
     expect(mocks.get).toHaveBeenCalledWith("/api/automations/a1/runs/r1");
     expect(await screen.findByText(/handler ran/)).toBeInTheDocument();
   });
+
+  it("names who ran one by hand and the values they gave, and never folds two of them into one row", async () => {
+    const byHand = (id: string, pr: string) => run({ id, event_topic: "manual", event_id: id, started_by: "u-sam", inputs: { pr } });
+    serve([byHand("r1", "https://example.com/1"), byHand("r2", "https://example.com/2")]);
+    renderFeed();
+
+    const rows = await screen.findAllByRole("button", { name: /Run by hand/ });
+    expect(rows).toHaveLength(2);
+    await userEvent.click(rows[1]!);
+
+    expect(await screen.findByText(/Started by/)).toBeInTheDocument();
+    expect(screen.getByText("https://example.com/2")).toBeInTheDocument();
+  });
 });

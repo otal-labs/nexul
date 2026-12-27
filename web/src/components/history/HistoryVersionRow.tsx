@@ -1,4 +1,5 @@
 import { personLabel } from "@nexul/client-core/person";
+import { cappedCount } from "@nexul/client-core/tokenUsage";
 
 import { CurrentRowEdge, currentRowFillClass } from "@/components/CurrentRow";
 import { HistorySpine } from "@/components/history/HistorySpine";
@@ -7,7 +8,7 @@ import { cn } from "@/lib/utils";
 import type { HistoryVersionSummary } from "@/models/History";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { formatVersionTime } from "@/utils/TimeUtility";
-import { cappedCount, versionSize, viaLabel } from "@/utils/HistoryVersionUtility";
+import { versionSize, viaLabel } from "@/utils/HistoryVersionUtility";
 
 interface HistoryVersionRowProps {
   summary: HistoryVersionSummary;

@@ -11367,6 +11367,25 @@
       "stalled": {
         "type": "boolean",
         "description": "True when the run failed because its harness sent nothing for the whole silence window, rather than reporting an error."
+      },
+      "usage": {
+        "type": "object",
+        "properties": {
+          "input_tokens": {
+            "type": "integer"
+          },
+          "output_tokens": {
+            "type": "integer"
+          },
+          "cached_input_tokens": {
+            "type": "integer"
+          }
+        },
+        "description": "Every token up to the run's last reply; absent when its harness did not count all of them. input_tokens includes cached ones.",
+        "required": [
+          "input_tokens",
+          "output_tokens"
+        ]
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

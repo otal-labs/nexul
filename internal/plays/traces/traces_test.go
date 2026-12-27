@@ -326,3 +326,58 @@ func TestRunSpans_ATokenShapedNameIsSentAsOther(t *testing.T) {
 	assert.Equal(t, "execute_tool", spans[1].Name)
 	assert.Equal(t, "other", attrs(spans[1])["gen_ai.tool.name"])
 }
+
+func TestRunSpans_Usage(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	at := func(s int) time.Time { return start.Add(time.Duration(s) * time.Second) }
+	end := at(60)
+	cached := int64(0)
+	first := &harness.TokenUsage{InputTokens: 100, OutputTokens: 10, CachedInputTokens: &cached}
+	second := &harness.TokenUsage{InputTokens: 200, OutputTokens: 20}
+	kept := func(from, to int, u *harness.TokenUsage) plays.TurnUsage {
+		ended := at(to)
+		return plays.TurnUsage{StartedAt: at(from), EndedAt: &ended, Usage: u}
+	}
+	firstAttrs := map[string]any{"gen_ai.usage.input_tokens": int64(100), "gen_ai.usage.output_tokens": int64(10), "gen_ai.usage.cache_read.input_tokens": int64(0)}
+	secondAttrs := map[string]any{"gen_ai.usage.input_tokens": int64(200), "gen_ai.usage.output_tokens": int64(20)}
+	none := map[string]any{}
+	tests := []struct {
+		name  string
+		total *harness.TokenUsage
+		turns []plays.TurnUsage
+		// want is the usage attributes of the run's span, then of each turn's.
+		want []map[string]any
+	}{
+		{"a run from before usage was kept", nil, nil, []map[string]any{none, none, none}},
+		{"a turn without a count", nil, []plays.TurnUsage{kept(1, 25, nil), kept(31, 60, second)}, []map[string]any{none, none, secondAttrs}},
+		{"a harness turn a steer split", first, []plays.TurnUsage{kept(1, 60, first)}, []map[string]any{firstAttrs, none, none}},
+		{"a turn whose end nobody heard", nil, []plays.TurnUsage{{StartedAt: at(1)}, kept(31, 60, second)}, []map[string]any{none, none, none}},
+		{"a turn that carries on from the one before", second, []plays.TurnUsage{kept(1, 25, first),
+			{StartedAt: at(31), EndedAt: &end, Usage: second, After: "pt#1", Through: "pt#2"}}, []map[string]any{secondAttrs, firstAttrs, none}},
+		// The trail keeps whole seconds, so the last turn can end a moment after the run does.
+		{"every turn counted", second, []plays.TurnUsage{kept(1, 25, first), kept(31, 61, second)}, []map[string]any{secondAttrs, firstAttrs, secondAttrs}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			spans := runSpans(&plays.Trail{ID: trailID, State: plays.TrailDone, StartedAt: start, EndedAt: &end, Usage: tt.total, Turns: tt.turns,
+				Activity: []plays.ActivityEntry{
+					{Kind: harness.ActivityText, Summary: "Reading", At: at(2)},
+					{Kind: harness.ActivityUserMessage, Summary: "Go on", At: at(30)},
+					{Kind: harness.ActivityText, Summary: "Done", At: at(50)},
+				}}).ScopeSpans[0].Spans
+			got := make([]map[string]any, 0, len(spans))
+			for _, s := range spans {
+				usage := map[string]any{}
+				for k, v := range attrs(s) {
+					if strings.HasPrefix(k, "gen_ai.usage.") {
+						usage[k] = v
+					}
+				}
+				got = append(got, usage)
+			}
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}

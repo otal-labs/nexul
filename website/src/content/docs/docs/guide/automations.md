@@ -67,7 +67,7 @@ The **Decisions check** isn't here: it's a [play](/docs/guide/built-in-plays/#th
    ```
 
    Return `true` for success. A thrown error, a timeout (30 seconds by default), or any other value counts as a failed run. At the timeout the run is over: requests through `ctx` are cancelled and no further step starts. Code that still goes on 5 seconds later is ended by restarting the automation, so the next event never runs beside it. `payload` is typed from the event catalog, and a list in it is always an array, `[]` when empty. `ctx` gives you `ctx.api`, a typed client acting with the automation's token, plus `ctx.config`, `ctx.secrets`, `ctx.log`, and `ctx.runPlay` ([Start a play](#start-a-play)). A `ctx.api` call the server answers `429`, `500`, `502`, `503` or `504`, or that loses its connection, is sent up to three more times over about 3 seconds before it throws. A `POST` is sent again only after `429`, or a `503` without the code `RETRYABLE`, so nothing is created twice.
-4. Run `bunx nexul dev`, pick a topic, and it fires a sample event at your handler. You see the outcome, the logs, and every API call it would have made. Nothing reaches your instance. To try a pushed version on a real event, use [Dry run](#dry-run).
+4. Run `bunx nexul dev`, pick a topic, and it fires a sample event at your handler. With an `onRun` handler, **run by hand** is on the list too, and it asks for each value at the prompt. You see the outcome, the logs, and every API call it would have made. Nothing reaches your instance. To try a pushed version on a real event, use [Dry run](#dry-run).
 5. Run `bunx nexul push <automation-id> "message"` to upload the code as a pending version.
 6. On the automation's **Versions** tab, read the new code against the active one and press **Merge #N**. The automation restarts on the new code.
 7. A new automation starts switched off. Switch it on at the top of its page, and its next event runs your code; each run shows on the **Runs** tab with its logs.
@@ -123,6 +123,58 @@ If the answer says the host is older than dry runs, update Nexul on that machine
 
 Agents do the same over [MCP](/docs/guide/mcp-server/): `automation_list` with an `id` and `events` lists the events, and `automation_update` with `dry_run` and an `event_id` or a `topic`, and the `version_id` of a version that isn't active, answers with the same. A token with [ask-first tools](/docs/guide/mcp-server/#ask-before-a-risky-call) asks first. Over HTTP it is `POST /api/automations/{id}/dry-run`.
 
+## Run it by hand
+
+An automation can also be run when someone asks, on something they name. Declare the values it asks for as `inputs`, and handle the run with `onRun`:
+
+```ts
+import { defineAutomation } from "@otal-labs/nexul-sdk/automation";
+
+const automation = defineAutomation({
+  name: "Review a pull request",
+  description: "Starts a review on every ticket a pull request is linked to.",
+  inputs: {
+    pr: { type: "string", label: "Pull request link", required: true },
+  },
+});
+
+automation.onRun(async ({ pr }, ctx) => {
+  const [, owner, repo, number] = pr.match(/([^/]+)\/([^/]+)\/pull\/(\d+)/) ?? [];
+  if (!number) throw new Error(`not a pull request link: ${pr}`);
+
+  const { tickets } = await ctx.api.request<{ tickets: { id: string; key: string }[] }>("GET", `/api/repos/${owner}/${repo}/change-context?pr=${number}`);
+  if (tickets.length === 0) throw new Error("no ticket is linked to this pull request");
+
+  for (const ticket of tickets) {
+    const run = await ctx.runPlay("Review with AI", ticket.id, { repository: `${owner}/${repo}` });
+    ctx.log("review queued", { ticket: ticket.key, state: run.state, reason: run.reason });
+  }
+  return true;
+});
+
+export default automation;
+```
+
+The automation's page then has a **Run** button, which opens a form of those values and shows how the run ended. Code without `onRun` has no button. This needs version 0.1.4 of the SDK or newer.
+
+- **Inputs have the shape of `config`:** a `type` of `string`, `number`, `boolean`, `project`, `channel` or `status`, and optionally a `label`, a `default`, `required`, and `enum` for a choice. A `status` picker lists the statuses of the project whose id you give as `projectId`. A value nobody gave, with no default, is `undefined`.
+- **Values are checked first.** A missing or wrong one is refused naming the field, and nothing runs. A project, channel or status must be one the person can see. Text is at most 2,000 characters.
+- **Never ask for a secret.** Save it on the **Secrets** tab and read `ctx.secrets`. What someone types is kept with the run for whoever may read the automation; only what looks like a known kind of key is masked there.
+- **It is a real run**, with the automation's token and scopes and the same `ctx`. To see what the code would do instead, use [Dry run](#dry-run).
+- **It goes between events.** While the automation handles one, the run waits up to 20 seconds and then says it did not start. A run cut off by a restart is recorded as a crash and is not tried again; press **Run** again.
+- The **Runs** tab lists it as **Run by hand**, with who started it and the values they gave.
+- A switched-off automation refuses.
+
+Running takes **Run automations by hand** (`automations:run`), which only the Owner holds until a role is given it. It gives no say in the code or settings, and changing those doesn't include it. Someone who may run an automation gets what its code does with its permissions, which can be more than their own, so read the code before you hand it out.
+
+Agents do the same over [MCP](/docs/guide/mcp-server/): `automation_list` shows the values as `run_inputs`, and `automation_run` with an `id` and `inputs` returns the run with its logs. When it takes longer than about 35 seconds, the outcome is `running`, and `automation_list` with the `id` and that `run_id` reads it as it goes on. A token with [ask-first tools](/docs/guide/mcp-server/#ask-before-a-risky-call) always asks first. A play the run starts, and work its changes set off, then ask before the same tools too; what the code itself does through `ctx.api` doesn't, so read the values and the code before you approve. Over HTTP it is `POST /api/automations/{id}/run` with `{"inputs": {"pr": "…"}}`. An automation can't run another by hand.
+
+### Find the tickets of a pull request
+
+`ctx.runPlay` needs a ticket, and a link names none. `GET /api/repos/{owner}/{repo}/change-context?pr={number}` answers with the tickets the pull request is linked to, as above. The automation's scopes need `repos:read` and `tickets:read` for it, and `plays:run` to start the play; whoever made the automation must be able to open the repository. A pull request is linked to a ticket when it names the ticket's key, or when someone links it on the ticket. For one with no ticket, throw, so the run says why.
+
+Pass `repository` to `ctx.runPlay` so the play works in that repository's checkout. A git event brings its own; a run by hand has none.
+
 ## Start a play
 
 `ctx.runPlay` queues one of the workspace's ticket plays on a ticket, named by the play's label. Called while handling a `git.*` event, the run works in that event's repository's checkout, so a review started from a pull request in a tests repository runs in its tests checkout:
@@ -135,7 +187,7 @@ automation.on("ticket.test_failed", async (payload, ctx) => {
 });
 ```
 
-- The run waits in a person's queue exactly like an [auto play](/docs/guide/auto-plays/#turn-one-on)'s: on the ticket's developer, or its tester with `runOn: "tester"`, at `priority` `"high"`, `"normal"` (the default) or `"low"`. The play's show-when stage doesn't apply.
+- The run waits in a person's queue exactly like an [auto play](/docs/guide/auto-plays/#turn-one-on)'s: on the ticket's developer, or its tester with `runOn: "tester"`, at `priority` `"high"`, `"normal"` (the default) or `"low"`, and in the checkout of `repository` when you name one as `owner/name`. The play's show-when stage doesn't apply.
 - It answers with `{ id, state, reason }`. `state` is `"queued"`, or `"didnt_run"` with why, such as the ticket having no developer. Either way the ticket shows it.
 - When the event came from a call by a token with [ask-first tools](/docs/guide/mcp-server/#ask-before-a-risky-call) or held to projects, the run asks before the same tools and reaches only the same projects. On a ticket of another project it is skipped, and the ticket says why. This lasts until five minutes after your handler returns, and covers the handler's next event in that time. While it is held to projects, what your handler changes on a ticket starts no auto play.
 - The automation's token needs the `plays:run` scope, and whoever created the automation must be able to run that play on that ticket. The default automations have no creator, so they can't start plays.
@@ -169,7 +221,7 @@ automation.on("deploy.status_changed", async (payload, ctx) => {
 
 ## On the phone
 
-The [phone app](/docs/guide/phone-app/) lists the workspace's automations under **More → Automations**, for whoever may read them, each with whether it's on and the event it hears. Open one for its newest 50 runs, each with how it ended, how long it took and when; open a run for its error, its event's [durable steps](#durable-steps) as the web's run dialog lists them, and its logs. Pull down to read them again. Creating, editing and switching automations on or off stay on the web.
+The [phone app](/docs/guide/phone-app/) lists the workspace's automations under **More → Automations**, for whoever may read them, each with whether it's on and the event it hears. Open one for its newest 50 runs, each with how it ended, how long it took and when; open a run for who started it by hand and with what, its error, its event's [durable steps](#durable-steps) as the web's run dialog lists them, and its logs. Pull down to read them again. Creating, editing, running and switching automations on or off stay on the web.
 
 ## Versions
 

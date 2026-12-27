@@ -69,6 +69,7 @@ PATCH /api/automations/{id}/config live automation.changed
 POST /api/automations/{id}/dry-run silent a check: it answers what the code would do and saves nothing
 PATCH /api/automations/{id}/enabled live automation.changed
 PATCH /api/automations/{id}/host live automation.changed
+POST /api/automations/{id}/run silent a run is pushed to no page, as an event's is not; the page that started it reads its runs again
 DELETE /api/automations/{id}/token live automation.changed
 POST /api/automations/{id}/token live automation.changed
 POST /api/automations/{id}/versions live automation.changed

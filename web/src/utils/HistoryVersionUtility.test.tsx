@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { HistoryVersionSummary } from "@/models/History";
-import { cappedCount, keptCounts, restoredLabel, versionSize } from "@/utils/HistoryVersionUtility";
+import { keptCounts, restoredLabel, versionSize } from "@/utils/HistoryVersionUtility";
 
 const summary = (extra: Partial<HistoryVersionSummary> = {}): HistoryVersionSummary => ({
   version: 1,
@@ -12,18 +12,6 @@ const summary = (extra: Partial<HistoryVersionSummary> = {}): HistoryVersionSumm
   via: "",
   current: false,
   ...extra,
-});
-
-describe("cappedCount", () => {
-  it.each([
-    [0, "0"],
-    [999, "999"],
-    [1000, "1.0k"],
-    [1234, "1.2k"],
-    [12_499, "12k"],
-  ])("writes %d as %s, never more than three digits", (n, want) => {
-    expect(cappedCount(n)).toBe(want);
-  });
 });
 
 describe("versionSize", () => {

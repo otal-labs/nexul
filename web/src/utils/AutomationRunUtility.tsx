@@ -1,7 +1,7 @@
 import { formatDurationMs } from "@nexul/client-core/duration";
 
 import { AutomationRunOutcome } from "@/enums/Automation";
-import type { AutomationRun } from "@nexul/client-core/automationRun";
+import { runStartedByHand, type AutomationRun } from "@nexul/client-core/automationRun";
 import { chatDayLabel } from "@/utils/ChatDayUtility";
 
 // The server's page: the runs list holds at most this many, so a full list is a window, not every run.
@@ -30,9 +30,9 @@ export interface AutomationRunStretch {
 }
 
 const sameRow = (a: AutomationRun, b: AutomationRun) =>
-  a.outcome === AutomationRunOutcome.Success && b.outcome === AutomationRunOutcome.Success && a.event_topic === b.event_topic && a.logs === b.logs;
+  !runStartedByHand(a) && !runStartedByHand(b) && a.outcome === AutomationRunOutcome.Success && b.outcome === AutomationRunOutcome.Success && a.event_topic === b.event_topic && a.logs === b.logs;
 
-// Consecutive successful runs of one event that reported the same thing read as one row, led by the newest, with how many it stands for.
+// Consecutive successful runs of one event (never one someone started, which has values of its own) that reported the same thing read as one row, led by the newest, with how many it stands for.
 export const collapseRepeatedRuns = (runs: readonly AutomationRun[]): AutomationRunStretch[] =>
   runs.reduce<AutomationRunStretch[]>((rows, run) => {
     const last = rows.at(-1);

@@ -1,6 +1,6 @@
 -- name: CreateAutomationRun :exec
-INSERT INTO automation_runs (id, automation_id, event_topic, event_id, outcome, error, started_at, finished_at, duration_ms, logs, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO automation_runs (id, automation_id, event_topic, event_id, outcome, error, started_at, finished_at, duration_ms, logs, created_at, started_by, inputs)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetAutomationRun :one
 SELECT * FROM automation_runs WHERE id = ?;

@@ -2,6 +2,7 @@ import { AutomationDescription } from "@/components/automation/AutomationDescrip
 import { AutomationDryRunDialog } from "@/components/automation/AutomationDryRunDialog";
 import { AutomationMetaLine } from "@/components/automation/AutomationMetaLine";
 import { AutomationProblemChips } from "@/components/automation/AutomationProblemChips";
+import { AutomationRunDialog } from "@/components/automation/AutomationRunDialog";
 import { ClampedTitle, PageHeader, pageTitleClassFor } from "@/components/PageHeader";
 import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { useSwitchAutomation } from "@/hooks/useSwitchAutomation";
@@ -43,6 +44,7 @@ export const AutomationDetailHeader = ({ automation }: AutomationDetailHeaderPro
       }
       actions={
         <>
+          <AutomationRunDialog automation={automation} />
           <AutomationDryRunDialog automationId={automation.id} />
           <label className="flex h-8 items-center gap-2 text-sm text-muted-foreground">
             {automation.enabled ? "Enabled" : "Disabled"}

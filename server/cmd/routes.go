@@ -126,7 +126,8 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	mentionsRoutes := mentions.NewHandler(svc.mentionsSvc).Routes()
 	mountGateway(apiMux, "/api/mentions", mentionsRoutes)
 	mountGateway(apiMux, "/api/search", mentionsRoutes)
-	workspaceRoutes := requireUserID(workspace.NewHandler(svc.workspaceSvc).Routes())
+	workspaceHandler := workspace.NewHandler(svc.workspaceSvc).Routes()
+	workspaceRoutes := requireUserID(workspaceHandler)
 	mountGateway(apiMux, "/api/projects", workspaceRoutes)
 	// Exact pattern, more specific than the "/api/projects/" subtree: what project_get answers, read by the same function.
 	projectReader := composite.NewProjectReader(svc.workspaceSvc, svc.ticketsSvc, svc.docsSvc, svc.issueSyncSvc, svc.emailSvc, secretScanReader(svc.secretScanSvc), svc.deploySvc)
@@ -134,6 +135,8 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	mountGateway(apiMux, "/api/categories", workspaceRoutes)
 	mountGateway(apiMux, "/api/ticket-types", workspaceRoutes)
 	mountGateway(apiMux, "/api/statuses", workspaceRoutes)
+	// Not behind requireUserID: a shipped default automation has no creator, and the use-case holds it to its workspace (ADR 0095).
+	apiMux.Handle("GET /api/statuses", workspaceHandler)
 	tenancyHandler := tenancy.NewHandler(svc.tenancySvc)
 	mountGateway(apiMux, "/api/workspaces", requireUserID(tenancyHandler.Routes()))
 	mountGateway(apiMux, "/api/team", requireUserID(tenancyHandler.TeamRoutes()))
@@ -162,7 +165,8 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	mountGateway(apiMux, "/api/plays", plays.NewRunHandler(svc.playsRunner, projectTargets{tickets: svc.ticketsSvc, docs: svc.docsSvc}).Routes())
 	mountExact(apiMux, plays.NewHistoryHandler(svc.playsSvc).Routes())
 	automationDryRuns := newAutomationDryRuns(svc, store)
-	mountGateway(apiMux, "/api/automations", automations.NewHandler(svc.automationsSvc).WithVersions(svc.automationVersionsSvc).WithDryRuns(automationDryRuns).Routes())
+	automationsByHand := automations.NewByHandService(svc.automationsSvc, automationsDialin, automationPicks(svc))
+	mountGateway(apiMux, "/api/automations", automations.NewHandler(svc.automationsSvc).WithVersions(svc.automationVersionsSvc).WithDryRuns(automationDryRuns).WithByHand(automationsByHand).Routes())
 	mountGateway(apiMux, "/api/automation-secrets", automations.NewSecretsHandler(svc.automationSecretsSvc).Routes())
 	automationHostsHTTP := automations.NewHostsHandler(svc.automationHostsSvc).WithDryRuns(automationDryRuns)
 	mountGateway(apiMux, "/api/automation-hosts", automationHostsHTTP.Routes())
@@ -285,6 +289,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		AutomationVersions: svc.automationVersionsSvc,
 		AutomationSecrets:  svc.automationSecretsSvc,
 		AutomationDryRuns:  automationDryRuns,
+		AutomationsByHand:  automationsByHand,
 		Access:             svc.accessSvc,
 		Auth:               svc.authSvc,
 		Invitations:        svc.invitationSvc,

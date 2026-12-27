@@ -150,6 +150,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 		Logger:   logger,
 	})
 	svc.automationsSvc.SetConnectionRegistry(automationsDialin)
+	svc.automationRunsSvc.SetInFlight(automationsDialin.InFlight)
 	svc.automationHostsSvc.WithLogs(logRelay)
 	svc.automationHostsSvc.SetConnectionRegistry(automationsDialin)
 	// `nexul install` enrolls the bundled automations host from this file; it goes away once that host is enrolled.

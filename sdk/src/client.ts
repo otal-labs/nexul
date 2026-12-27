@@ -1,6 +1,6 @@
 import { abortableSleep, ApiClient } from "./api-client.ts";
-import { buildCtx, eventRepository, logText } from "./context.ts";
-import { defaultConfigValues, toJsonSchema, type ConfigSchema, type ConfigValues } from "./config-schema.ts";
+import { buildCtx, eventRepository, logText, type Ctx } from "./context.ts";
+import { defaultConfigValues, toJsonSchema, type ConfigSchema, type ConfigValues, type InputValues } from "./config-schema.ts";
 import type { Automation } from "./define-automation.ts";
 import type { EventPayloads, Topic } from "./events.generated.ts";
 import { announceFrame, runCrashedFrame, runFinishedFrame, runLogFrame, runStartedFrame, stepFinishedFrame, stepStartedFrame, type Frame } from "./protocol.ts";
@@ -35,6 +35,11 @@ export interface DialinOptions {
 }
 
 class TimeoutError extends Error {}
+
+// runInputsOf is what an automation with an onRun handler asks for; code bundled with an older SDK has neither.
+function runInputsOf<S extends ConfigSchema, I extends ConfigSchema>(automation: Automation<S, I>): unknown {
+  return automation.getRunHandler?.() ? toJsonSchema(automation.inputs) : undefined;
+}
 
 function toWsUrl(baseUrl: string): string {
   return baseUrl.replace(/\/+$/, "").replace(/^http/, "ws") + "/ws/automations";
@@ -115,7 +120,7 @@ function sleep(ms: number): Promise<void> {
 // (internal/automations/dialin.go): connect, announce first, receive
 // config/secrets on hello, then process events one at a time, reporting
 // each run back before the server sends the next (ADR 0046).
-export class DialinClient<S extends ConfigSchema> {
+export class DialinClient<S extends ConfigSchema, I extends ConfigSchema = ConfigSchema> {
   private readonly log: LogFn;
   private config: ConfigValues<S>;
   private secrets: Record<string, string> = {};
@@ -133,7 +138,7 @@ export class DialinClient<S extends ConfigSchema> {
   private readonly waitingSteps = new Map<string, () => void>();
 
   constructor(
-    private readonly automation: Automation<S>,
+    private readonly automation: Automation<S, I>,
     private readonly opts: DialinOptions,
   ) {
     this.log = opts.logger ?? ((level, message, meta) => console.error(JSON.stringify({ level, message, ...meta })));
@@ -192,7 +197,13 @@ export class DialinClient<S extends ConfigSchema> {
       ws.addEventListener("open", () => {
         ws.send(
           JSON.stringify(
-            announceFrame(this.automation.name, this.automation.description, this.automation.subscriptions, toJsonSchema(this.automation.configSchema)),
+            announceFrame(
+              this.automation.name,
+              this.automation.description,
+              this.automation.subscriptions,
+              toJsonSchema(this.automation.configSchema),
+              runInputsOf(this.automation),
+            ),
           ),
         );
         this.log("info", "automation connected", { name: this.automation.name });
@@ -224,7 +235,7 @@ export class DialinClient<S extends ConfigSchema> {
       this.waitingSteps.get(`${frame.run_id}/${frame.name}`)?.();
       return;
     }
-    if (frame.type === "event") {
+    if (frame.type === "event" || frame.type === "run") {
       await this.runHandler(frame, ws, signal);
     }
   }
@@ -245,8 +256,8 @@ export class DialinClient<S extends ConfigSchema> {
 
   private async runHandler(frame: Frame, ws: WebSocket, signal: AbortSignal): Promise<void> {
     const runId = frame.run_id;
-    const topic = frame.topic;
-    if (!runId || !topic) return;
+    const topic = frame.topic ?? "";
+    if (!runId || (frame.type === "event" && !topic)) return;
     await this.secretsReady;
     // The server sends the next event as soon as a run is reported, which can be before its handler has stopped.
     const run = async () => {
@@ -274,9 +285,9 @@ export class DialinClient<S extends ConfigSchema> {
     };
     send(runStartedFrame(runId));
 
-    const handler = this.automation.getHandler(topic);
-    if (!handler) {
-      send(runCrashedFrame(runId, `no handler registered for topic ${topic}`));
+    const handle = this.handlerOf(frame, topic);
+    if (!handle) {
+      send(runCrashedFrame(runId, frame.type === "run" ? "no onRun handler registered" : `no handler registered for topic ${topic}`));
       return;
     }
 
@@ -303,7 +314,6 @@ export class DialinClient<S extends ConfigSchema> {
     let handling: Promise<boolean> = Promise.resolve(false);
 
     try {
-      const payload = frame.payload as EventPayloads[Topic];
       const success = await withDeadline(
         (pause) => {
           const step = createStep({
@@ -315,7 +325,7 @@ export class DialinClient<S extends ConfigSchema> {
             serverStores: this.stepsStored,
           });
           const ctx = buildCtx(api, this.config, this.secrets, emitLog, eventRepository(topic, frame.payload), step);
-          handling = (async () => handler(payload, ctx))();
+          handling = (async () => handle(ctx))();
           return handling;
         },
         timeoutMs,
@@ -337,6 +347,16 @@ export class DialinClient<S extends ConfigSchema> {
       releaseConsole();
       if (!ended) this.giveUpOn(runId);
     }
+  }
+
+  // handlerOf binds a frame's handler to its payload: a run by hand's to the values given, an event's to the event.
+  private handlerOf(frame: Frame, topic: string): ((ctx: Ctx<S>) => Promise<boolean>) | undefined {
+    if (frame.type === "run") {
+      const onRun = this.automation.getRunHandler();
+      return onRun && ((ctx) => onRun((frame.payload ?? {}) as InputValues<I>, ctx));
+    }
+    const on = this.automation.getHandler(topic);
+    return on && ((ctx) => on(frame.payload as EventPayloads[Topic], ctx));
   }
 
   private giveUpOn(runId: string): void {
