@@ -10,7 +10,7 @@ const sizeToContent = (svg: string): string => {
   return width ? svg.replace('width="100%"', `width="${width}"`) : svg;
 };
 
-// Strict mode encodes HTML in labels and drops click handlers; the caller still draws the result only through an <img>.
+// Strict mode drops click handlers and script URLs, and labels are always text; the caller still draws the result only through an <img>.
 export const renderMermaid = async (code: string, dark: boolean): Promise<string> => {
   loaded ??= import("mermaid").then((module) => module.default);
   const mermaid = await loaded;
@@ -18,8 +18,7 @@ export const renderMermaid = async (code: string, dark: boolean): Promise<string
     startOnLoad: false,
     securityLevel: "strict",
     suppressErrorRendering: true,
-    htmlLabels: false,
-    theme: dark ? "dark" : "neutral",
+    theme: dark ? "classic-dark" : "neutral",
   });
   renders += 1;
   const { svg } = await mermaid.render(`mermaid-diagram-${renders}`, code);
