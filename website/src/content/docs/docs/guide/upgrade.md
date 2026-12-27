@@ -136,6 +136,10 @@ Snapshot files are named `nexul-<version>-<time>.db`. The version is the release
 
 What changes for people and integrations when you upgrade, newest first. Each change applies as soon as the new server starts.
 
+### From v0.3.128-beta or earlier
+
+- **A Mac needs macOS 13 or newer.** Nexul is now built with Go 1.27.5, which no longer supports macOS 12. On an older Mac, update macOS before you upgrade. Building from source fetches Go 1.27.5 through `go.mod`'s `toolchain` line.
+
 ### From v0.3.127-beta or earlier
 
 - **The database changes.** Six migrations run at the first start. On 50,000 tickets and 50,000 docs they took about 1.5 seconds with English text and 6 with half of it in Chinese. The release before can't open the changed database: going back means [restoring the snapshot](#restoring-a-database-snapshot).
