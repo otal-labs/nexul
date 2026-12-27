@@ -76,8 +76,8 @@ type Play struct {
 	WritesMemories bool `json:"writes_memories"`
 	// Inputs are the values a press asks for and play_run validates (ADR 0293).
 	Inputs []Input `json:"inputs"`
-	// Model is what its runs use when the press names none, ahead of the project's (ADR 0609).
-	Model ModelPick `json:"model,omitzero"`
+	// Model is what its runs use when the press names none, ahead of the project's (ADR 0609); nil for none.
+	Model *ModelPick `json:"model,omitempty"`
 	// BuiltinKey names the seeded play this one is, kept through renames; empty for a play a person created.
 	BuiltinKey string    `json:"builtin_key"`
 	CreatedBy  string    `json:"created_by"`

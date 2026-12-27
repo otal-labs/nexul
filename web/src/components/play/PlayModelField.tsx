@@ -14,18 +14,20 @@ export const PlayModelField = ({ control }: PlayModelFieldProps) => {
   const computerId = useModelComputerId();
 
   return (
-    <div className="max-w-md space-y-1">
-      <HarnessProviderModelFields
-        control={control}
-        providerName="model.provider"
-        modelName="model.model"
-        optionsName="model.options"
-        computerId={computerId}
-        defaultLabel="Same as the project"
-        disabled={!!field.disabled}
-        onPick={(provider, model, options) => field.onChange({ provider, model, options })}
-      />
-      <p className="text-xs text-muted-foreground">Whoever runs it, on their own computer. A computer that doesn&apos;t offer it is passed over.</p>
+    <div className="space-y-1">
+      <div className="max-w-md">
+        <HarnessProviderModelFields
+          control={control}
+          providerName="model.provider"
+          modelName="model.model"
+          optionsName="model.options"
+          computerId={computerId}
+          defaultLabel="Same as the project"
+          disabled={!!field.disabled}
+          onPick={(provider, model, options) => field.onChange({ provider, model, options })}
+        />
+      </div>
+      <p className="text-xs text-muted-foreground">For everyone who runs it. A computer that doesn&apos;t offer it is passed over.</p>
     </div>
   );
 };

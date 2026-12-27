@@ -21,5 +21,5 @@ VALUES ('play-1', 'ws-1', 'Review', 'doc', '', 'Review it.', 1, NULL, '[]', 'u-1
 	repo := &PlaysRepo{db: db, q: sqlcgen.New(db)}
 	got, err := repo.Get(t.Context(), "play-1")
 	require.NoError(t, err)
-	assert.Zero(t, got.Model)
+	assert.Nil(t, got.Model)
 }

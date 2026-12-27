@@ -34,7 +34,7 @@ type CreatePlayParams struct {
 	Toolset            string
 	Inputs             string
 	WritesMemories     sql.NullInt64
-	Model              string
+	Model              sql.NullString
 }
 
 func (q *Queries) CreatePlay(ctx context.Context, arg CreatePlayParams) error {
@@ -246,7 +246,7 @@ type UpdatePlayParams struct {
 	Toolset            string
 	Inputs             string
 	WritesMemories     sql.NullInt64
-	Model              string
+	Model              sql.NullString
 	UpdatedAt          int64
 	ID                 string
 }

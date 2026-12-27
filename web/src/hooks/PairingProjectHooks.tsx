@@ -25,7 +25,9 @@ import {
   type ProjectLink,
   type ProjectLinkFormData,
   type ReadinessLink,
+  lacksModel,
 } from "@/models/Pairing";
+import type { Play } from "@/models/Play";
 
 export const getProjectLinksKey = "getProjectLinks";
 
@@ -36,17 +38,20 @@ export const useFetchProjectLinks = () =>
     queryFn: async () => (await api.get<{ links: ProjectLink[] }>("/api/pairing/projects")).data.links,
   });
 
+// The part of a play that decides where its runs can go.
+type RunBlockPlay = Pick<Play, "repository" | "model">;
+
 // What blocks a play in the project and where it is fixed: no message when one can start, or when it would ask where;
-// undefined until readiness has loaded. tests is a play that works in the project's tests repository.
-export const useRunBlock = (projectId: string, tests = false): { message: string; link?: ReadinessLink } | undefined => {
-  const readiness = useHarnessReadiness(projectId, tests);
+// undefined until readiness has loaded. A play whose own model no computer offers opens, since its dialog takes another.
+export const useRunBlock = (projectId: string, play?: RunBlockPlay): { message: string; link?: ReadinessLink } | undefined => {
+  const readiness = useHarnessReadiness(projectId, play?.repository === "tests", play?.model);
   if (readiness === undefined) return undefined;
-  if (readiness.state === "ready" || canChooseRunLocation(readiness)) return { message: "" };
+  if (readiness.state === "ready" || canChooseRunLocation(readiness) || (play?.model && lacksModel(readiness))) return { message: "" };
   return readiness;
 };
 
 // Why no play can start in the project, "" when one can; undefined until readiness has loaded.
-export const useRunBlockedReason = (projectId: string, tests = false): string | undefined => useRunBlock(projectId, tests)?.message;
+export const useRunBlockedReason = (projectId: string, play: RunBlockPlay): string | undefined => useRunBlock(projectId, play)?.message;
 
 // A link changes which computer the caller's turns in that project land on, so readiness refetches with it.
 export const invalidateProjectLinks = (client: QueryClient) =>

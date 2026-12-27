@@ -27,7 +27,7 @@ type playResult struct {
 	Toolset            mcptool.Toolset `json:"toolset"`
 	WritesMemories     bool            `json:"writes_memories"`
 	Inputs             []Input         `json:"inputs,omitzero"`
-	Model              ModelPick       `json:"model,omitzero"`
+	Model              *ModelPick      `json:"model,omitempty"`
 	// MCPServers are the outside MCP servers its runs may use, set for one play read by id; a person picks them.
 	MCPServers []OutsideServer `json:"mcp_servers,omitempty"`
 	// CanRun is set on a listed play only: whether the caller may run it, from its own rules and their roles.
@@ -86,7 +86,7 @@ type playCreateIn struct {
 	Toolset            mcptool.Toolset `json:"toolset,omitempty" enum:"full,read_only,tickets_docs" jsonschema:"The MCP tools its runs get; full by default."`
 	WritesMemories     bool            `json:"writes_memories,omitempty" jsonschema:"Lets tickets_docs runs write memories, not just propose."`
 	Inputs             []Input         `json:"inputs,omitempty" jsonschema:"What a run takes."`
-	Model              ModelPick       `json:"model,omitzero" jsonschema:"The model its runs use, over the project's; play_run's wins."`
+	Model              *ModelPick      `json:"model,omitempty" jsonschema:"The model its runs use, over the project's; play_run's wins."`
 }
 
 type playUpdateIn struct {

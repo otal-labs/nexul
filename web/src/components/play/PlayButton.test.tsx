@@ -110,6 +110,25 @@ describe("PlayButton", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Fix with AI" })).toBeEnabled());
   });
 
+  it.each([
+    { why: "no_model", text: "Oscar's PC doesn't offer gone-1", enabled: true },
+    { why: "offline", text: "T3 Code isn't answering on Oscar's PC", enabled: false },
+  ])("a play with its own model is asked about with it: $why leaves the button on $enabled, since the dialog takes another model", async ({ why, text, enabled }) => {
+    mockApi({});
+    const base = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (...args: Parameters<typeof api.get>) => {
+      if (args[0] === "/api/pairing/resolve" && (args[1]?.params as { model?: string } | undefined)?.model === "gone-1") {
+        return { data: { ok: false, reason: "no_computer_ready", passed_over: [{ computer_id: "c-1", name: "Oscar's PC", why, text }] } };
+      }
+      return base(...args);
+    });
+    renderButton({ ...play, model: { provider: "claude", model: "gone-1" } });
+    const button = await screen.findByRole("button", { name: "Fix with AI" });
+    if (enabled) await waitFor(() => expect(button).toBeEnabled());
+    if (!enabled) await waitFor(() => expect(button).toHaveAttribute("title", expect.stringContaining(text)));
+    expect(button.hasAttribute("disabled")).toBe(!enabled);
+  });
+
   it("shows for a play whose own rule allows Run, without plays:run in the workspace", async () => {
     mockApi({ permissions: ["plays:read"] });
     renderButton();

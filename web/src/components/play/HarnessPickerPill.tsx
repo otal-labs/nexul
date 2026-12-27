@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useFetchHarnessProviders } from "@/hooks/PairingHooks";
 import { sameValue } from "@/lib/changes";
 import { findModel, optionsLabel, slugName } from "@/models/ModelPick";
-import type { OptionSetting } from "@/models/Pairing";
+import { passOverLines, type OptionSetting, type PassOver } from "@/models/Pairing";
 
 export interface HarnessPick {
   computer_id: string;
@@ -53,7 +53,7 @@ const HarnessPickerForm = ({ value, onChange, own }: HarnessPickerPillProps) => 
   );
 };
 
-export const HarnessPickerPill = ({ value, onChange, own }: HarnessPickerPillProps) => {
+export const HarnessPickerPill = ({ value, onChange, own, unoffered = [] }: HarnessPickerPillProps & { unoffered?: PassOver[] }) => {
   const { data: providers } = useFetchHarnessProviders(value.computer_id);
   const [open, setOpen] = useState(false);
 
@@ -82,7 +82,10 @@ export const HarnessPickerPill = ({ value, onChange, own }: HarnessPickerPillPro
           <HarnessPickerForm value={value} onChange={onChange} own={own} />
         </PopoverContent>
       </Popover>
-      {fromPlay && <span className="text-xs text-muted-foreground">From the play</span>}
+      {fromPlay && unoffered.length === 0 && <span className="text-xs text-muted-foreground">From the play</span>}
+      {fromPlay && unoffered.length > 0 && (
+        <p className="text-xs text-destructive">From the play, but {passOverLines(unoffered)}. Pick another model to run.</p>
+      )}
     </div>
   );
 };

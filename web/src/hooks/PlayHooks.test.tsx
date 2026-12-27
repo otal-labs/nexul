@@ -97,6 +97,7 @@ describe("useCreatePlay", () => {
         { name: "env", type: "choice", required: true, default: "", options: ["staging", "prod"] },
         { name: "branch", type: "text", required: false, default: "main", options: [] },
       ],
+      model: { provider: "", model: "", options: [] },
     });
   });
 });

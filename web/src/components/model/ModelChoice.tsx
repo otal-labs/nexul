@@ -26,7 +26,7 @@ export const ModelChoice = ({ providers, value, options, onPick, onOptions, labe
   const modelOptions = findModel(providers, value)?.options ?? [];
   const frame = "flex h-full items-center rounded-md border border-input shadow-xs dark:bg-input/20";
   return (
-    // The model and its options are one right-aligned pair, 8px apart: the model takes the width, Effort about 8rem.
+    // The model and its options are one right-aligned pair, 8px apart: the model takes the width, Effort about 9rem.
     <div className={cn("inline-flex h-8 min-w-0 items-center gap-2", className)}>
       <div className={cn(frame, "min-w-0 flex-1")}>
         <ModelPicker
@@ -42,7 +42,7 @@ export const ModelChoice = ({ providers, value, options, onPick, onOptions, labe
         />
       </div>
       {modelOptions.length > 0 && (
-        <div className={cn(frame, "w-32 shrink-0")}>
+        <div className={cn(frame, "w-36 shrink-0")}>
           <span aria-hidden className="pl-2.5 text-xs text-muted-foreground">
             Effort
           </span>

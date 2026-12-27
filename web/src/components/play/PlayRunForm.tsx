@@ -52,6 +52,8 @@ interface PlayRunFormProps {
   // Where the run would land now and the computers it would pass over; mustPick when none of them has the project.
   where: RunWhere;
   passedOver: PassOver[];
+  // Why each computer can't run the play's own model, when none can.
+  unoffered: PassOver[];
   mustPick: boolean;
   instructions: string;
   askWhere: boolean;
@@ -70,6 +72,7 @@ export const PlayRunForm = ({
   resolvedHarness,
   where: seedWhere,
   passedOver,
+  unoffered,
   mustPick,
   instructions: seedInstructions,
   askWhere,
@@ -203,7 +206,7 @@ export const PlayRunForm = ({
       {error && <PlayRunError error={error} />}
 
       <div className="flex justify-start">
-        <HarnessPickerPill value={harness} onChange={pickHarness} own={own} />
+        <HarnessPickerPill value={harness} onChange={pickHarness} own={own} unoffered={unoffered} />
       </div>
 
       <DialogFooter className="gap-2 sm:gap-0">

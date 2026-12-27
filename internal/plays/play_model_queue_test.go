@@ -15,7 +15,7 @@ var opusMedium = plays.ModelPick{Provider: "claudeAgent", Model: "claude-opus-5-
 
 func (r *rig) giveModel(t *testing.T, play *plays.Play) {
 	t.Helper()
-	play.Model = opusMedium
+	play.Model = &opusMedium
 	require.NoError(t, r.store.Plays.Update(t.Context(), play, plays.Revision{}))
 }
 

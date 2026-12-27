@@ -343,6 +343,30 @@ describe("PlayRunDialog", () => {
     expect(vi.mocked(api.post)).toHaveBeenCalledWith("/api/plays/play-1/run", expect.objectContaining({ provider: "claude", model: "haiku", model_options: [] }));
   });
 
+  it("says why no computer runs the play's own model, and runs with another picked where the project's lands", async () => {
+    const user = userEvent.setup();
+    mockApi(["plays:run", "tickets:write", "memories:read"]);
+    const rest = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (url, config) => {
+      const asked = (config as { params?: { model?: string } } | undefined)?.params?.model;
+      if (url === "/api/pairing/resolve" && asked) {
+        return { data: { ok: false, reason: "no_computer_ready", passed_over: [{ computer_id: "c-1", name: "Oscar's PC", why: "no_model", text: "Oscar's PC doesn't offer gone-1" }] } };
+      }
+      return rest(url, config);
+    });
+    vi.mocked(api.post).mockResolvedValue({ data: { id: "tr-2", play_id: "play-1", play_label: "Fix with AI", target_type: "ticket", target_id: "t-1", project_id: "p-1", state: "starting" } });
+    renderDialog(true, undefined, { ...play, model: { provider: "claude", model: "gone-1" } });
+
+    const why = "From the play, but Oscar's PC doesn't offer gone-1. Pick another model to run.";
+    expect(await screen.findByText(why)).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Claude · Gone 1" }));
+    await pickOption(user, "Model", "Haiku");
+    expect(screen.queryByText(why)).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Run Fix with AI" }));
+    expect(vi.mocked(api.post)).toHaveBeenCalledWith("/api/plays/play-1/run", expect.objectContaining({ provider: "claude", model: "haiku" }));
+  });
+
   it("preselects the caller's last model on that computer over the resolved one", async () => {
     choices = { ...choices, computer_id: "c-1", provider: "claude", model: "haiku" };
     mockApi(["plays:run", "tickets:write", "memories:read"]);

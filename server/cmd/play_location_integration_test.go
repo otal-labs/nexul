@@ -269,7 +269,7 @@ func TestIntegration_PlayLocation_ThePlaysOwnModelReachesTheAgentAheadOfTheProje
 
 	play, err := f.store.Plays.Get(ctx, "play-location")
 	require.NoError(t, err)
-	play.Model = plays.ModelPick{Provider: "provider", Model: "model-play", Options: medium}
+	play.Model = &plays.ModelPick{Provider: "provider", Model: "model-play", Options: medium}
 	require.NoError(t, f.store.Plays.Update(ctx, play, plays.Revision{}))
 	model, options = run("")
 	assert.Equal(t, []any{"model-play", medium}, []any{model, options}, "the play's")

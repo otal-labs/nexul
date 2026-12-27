@@ -10,9 +10,9 @@ Decision: a play may keep a model with its provider and options, and the order b
 project, the person's defaults, the computer.
 
 - **One place.** The play's model is filled in where every run launches, before the computer is chosen, so each way in
-  gets it, a dry run and a test case too. Placement sees a run that names its model, and a computer that doesn't offer
-  it is passed over as with a project's; when none does, the reason names the model. A run started again after its
-  thread was lost keeps what it ran with, even if the play changed since.
+  gets it, a dry run and a test case too; the summary of a call, which starts no run, reads it as well. Placement sees a run that names its model, and a computer that doesn't offer
+  it is passed over as with a project's; when none does, the reason names the model. A run started again where
+  it ran, after its thread was lost, keeps what it had even if the play changed since.
 - **A press that names a provider or a model is left alone.** Filling the other half from the play could join one
   provider with another's model, which no computer offers.
 - **One value, never half.** Provider, model and options are saved, replaced and cleared together, in one JSON column.
@@ -25,6 +25,6 @@ project, the person's defaults, the computer.
   per person and changes.
 - **Budget.** `model` on `play_create` and `play_update`, and `provider` and `model` on `computer_list`'s placement
   answers, raise `advertisedBudget` by 1,392 characters.
-- **Existing plays keep working.** Migration 0610 adds `plays.model` (default `{}`), which is no model.
+- **Existing plays keep working.** Migration 0610 adds `plays.model`, NULL for no model.
 
 Left out: a model per `runPlay` call and per auto play.

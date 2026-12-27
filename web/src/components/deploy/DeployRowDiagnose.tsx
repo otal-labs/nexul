@@ -15,7 +15,7 @@ interface DeployRowDiagnoseProps {
 
 // A failed row's own Diagnose, beside its link rather than inside it, opening the usual run dialog on that deploy.
 export const DeployRowDiagnose = ({ play, projectId, deploy }: DeployRowDiagnoseProps) => {
-  const blocked = useRunBlockedReason(projectId, play.repository === "tests");
+  const blocked = useRunBlockedReason(projectId, play);
   const [open, setOpen] = useState(false);
   return (
     <>

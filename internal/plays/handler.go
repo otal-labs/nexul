@@ -186,16 +186,13 @@ func createInputFrom(req playRequest) CreateInput {
 	in := CreateInput{
 		Label: req.Label, Type: req.Type, Description: req.Description, Instructions: req.Instructions,
 		Enabled: req.Enabled, ShowWhenStage: req.ShowWhenStage, ExcludedProjectIDs: req.ExcludedProjectIDs, Repository: req.Repository,
-		Toolset: req.Toolset, WritesMemories: req.WritesMemories != nil && *req.WritesMemories,
+		Toolset: req.Toolset, WritesMemories: req.WritesMemories != nil && *req.WritesMemories, Model: req.Model,
 	}
 	if req.Needs != nil {
 		in.Needs = *req.Needs
 	}
 	if req.Inputs != nil {
 		in.Inputs = *req.Inputs
-	}
-	if req.Model != nil {
-		in.Model = *req.Model
 	}
 	return in
 }

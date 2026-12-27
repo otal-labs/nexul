@@ -493,6 +493,10 @@ func (s *Service) providerReady(ctx context.Context, p *plan, c Computer) (Provi
 	if i < 0 && setupConfirmed(c, setups, p.pick.provider) {
 		return ProviderFacts{}, nil, nil
 	}
+	noModel := &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverNoModel, Text: fmt.Sprintf("%s doesn't offer %s", c.Name, p.pick.model)}}
+	if i < 0 && p.pick.model != "" {
+		return ProviderFacts{}, noModel, nil
+	}
 	if i < 0 {
 		return ProviderFacts{}, setupMiss(p.pick.provider, p.pick.provider, ""), nil
 	}
@@ -507,8 +511,7 @@ func (s *Service) providerReady(ctx context.Context, p *plan, c Computer) (Provi
 	if p.pick.model == "" || len(f.Models) == 0 || slices.ContainsFunc(f.Models, func(m ModelFacts) bool { return m.Slug == p.pick.model }) {
 		return f, nil, nil
 	}
-	text := fmt.Sprintf("%s doesn't offer %s", c.Name, p.pick.model)
-	return f, &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverNoModel, Text: text}}, nil
+	return f, noModel, nil
 }
 
 // checkout is the T3 project the run uses on c: the one picked for the run, the chat folder outside a project, else

@@ -10,8 +10,8 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
-func reviewModel() ModelPick {
-	return ModelPick{Provider: "claudeAgent", Model: "claude-opus-5-6", Options: []harness.OptionSetting{{ID: "effort", Value: "medium"}}}
+func reviewModel() *ModelPick {
+	return &ModelPick{Provider: "claudeAgent", Model: "claude-opus-5-6", Options: []harness.OptionSetting{{ID: "effort", Value: "medium"}}}
 }
 
 func TestCreate_Model_HalfAPickIsRefused(t *testing.T) {
@@ -29,7 +29,7 @@ func TestCreate_Model_HalfAPickIsRefused(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := newTestService(newFakeRepo(), allowAll("owner"))
-			_, err := s.Create(ctxAs("owner"), workspaceID, CreateInput{Label: "Review", Type: TypeDoc, Model: tt.model})
+			_, err := s.Create(ctxAs("owner"), workspaceID, CreateInput{Label: "Review", Type: TypeDoc, Model: &tt.model})
 			require.ErrorIs(t, err, apperrs.ErrInvalid)
 			assert.Contains(t, err.Error(), tt.wantMsg)
 		})
@@ -52,9 +52,9 @@ func TestPlayTools_Model_SetKeptReplacedWholeAndCleared(t *testing.T) {
 	call("play_update", id+`,"model":{"provider":"claudeAgent","model":"claude-opus-5-6","options":[{"id":"effort","value":"medium"}]}}`)
 	assert.Equal(t, reviewModel(), call("play_update", id+`,"description":"Reviews it."}`).Model, "an update without it keeps it")
 	assert.Equal(t, reviewModel(), call("play_list", id+`}`).Model)
-	assert.Equal(t, ModelPick{Provider: "claudeAgent", Model: "claude-haiku-5-5"}, call("play_update", id+`,"model":{"provider":"claudeAgent","model":"claude-haiku-5-5"}}`).Model,
+	assert.Equal(t, &ModelPick{Provider: "claudeAgent", Model: "claude-haiku-5-5"}, call("play_update", id+`,"model":{"provider":"claudeAgent","model":"claude-haiku-5-5"}}`).Model,
 		"another model never keeps the last one's effort")
-	assert.Zero(t, call("play_update", id+`,"model":{}}`).Model)
+	assert.Nil(t, call("play_update", id+`,"model":{}}`).Model)
 }
 
 func TestRevision_AChangedModelIsAChange(t *testing.T) {
