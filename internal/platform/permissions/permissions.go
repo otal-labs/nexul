@@ -92,10 +92,12 @@ const (
 	AutomationsRead   Action = "automations:read"
 	AutomationsWrite  Action = "automations:write"
 	AutomationsDelete Action = "automations:delete"
-	PlaysRead         Action = "plays:read"
-	PlaysWrite        Action = "plays:write"
-	PlaysDelete       Action = "plays:delete"
-	PlaysRun          Action = "plays:run"
+	// AutomationsRun starts an automation by hand without a say in its code, which only an Owner holds until a role is given it.
+	AutomationsRun Action = "automations:run"
+	PlaysRead      Action = "plays:read"
+	PlaysWrite     Action = "plays:write"
+	PlaysDelete    Action = "plays:delete"
+	PlaysRun       Action = "plays:run"
 	// PlaysServers adds and removes the outside MCP servers plays may use, which only an Owner holds until a role is given it.
 	PlaysServers Action = "plays:servers"
 	// PlaysRules changes the rules runs are held to (ADR 0510), which only an Owner holds until a role is given it.
@@ -189,9 +191,10 @@ const (
 
 // verbLabel is the owner-facing text for a domain-declared verb (ADR 0057): one line per verb, no per-domain switch.
 var verbLabel = map[Action]string{
-	PlaysRun:     "Run plays",
-	PlaysServers: "Add and remove the outside MCP servers plays use",
-	PlaysRules:   "Change the rules for agents",
+	PlaysRun:       "Run plays",
+	AutomationsRun: "Run automations by hand",
+	PlaysServers:   "Add and remove the outside MCP servers plays use",
+	PlaysRules:     "Change the rules for agents",
 	// The grid names a row after its read label, and the Interview page follows this row.
 	MemoriesRead:     "Read memories and interview",
 	MemoriesClone:    "Clone memories to another project",
@@ -280,7 +283,7 @@ var domainTable = []domainInfo{
 	{"calendar", "calendar meetings", []string{write, delete}, AreaWorkspace},
 	// No implication between the three: read hides a bot's URL, write shows it, and only delete deletes.
 	{"botwebhook", "bots", []string{read, write, delete}, AreaWorkspace},
-	{"automations", "automations", []string{read, write, delete}, AreaWorkspace},
+	{"automations", "automations", []string{read, write, delete, run}, AreaWorkspace},
 	{"integrations", "integrations", []string{read, write, delete}, AreaInstance},
 	{"connectors", "connectors", []string{read, write}, AreaInstance},
 	{"events", "events", []string{read}, AreaInstance},

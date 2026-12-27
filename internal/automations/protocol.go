@@ -21,6 +21,8 @@ const (
 	FramePing FrameType = "ping"
 	// FrameEvent carries one subscribed event down to the automation.
 	FrameEvent FrameType = "event"
+	// FrameRun starts a run by hand, its values in the payload; sent only to code that announced run_inputs (ADR 0608).
+	FrameRun FrameType = "run"
 	// FrameRunStarted/Log/Finished/Crashed report one run back up the
 	// connection.
 	FrameRunStarted  FrameType = "run_started"
@@ -62,13 +64,15 @@ type Frame struct {
 	ConfigSchema  json.RawMessage   `json:"config_schema,omitempty"`
 	ConfigValues  json.RawMessage   `json:"config_values,omitempty"`
 	Secrets       map[string]string `json:"secrets,omitempty"`
-	RunID         string            `json:"run_id,omitempty"`
-	EventID       string            `json:"event_id,omitempty"`
-	Topic         string            `json:"topic,omitempty"`
-	Payload       json.RawMessage   `json:"payload,omitempty"`
-	Log           string            `json:"log,omitempty"`
-	Outcome       string            `json:"outcome,omitempty"`
-	Error         string            `json:"error,omitempty"`
+	// RunInputs rides on an announce of code that takes runs by hand: the values it asks for.
+	RunInputs json.RawMessage `json:"run_inputs,omitempty"`
+	RunID     string          `json:"run_id,omitempty"`
+	EventID   string          `json:"event_id,omitempty"`
+	Topic     string          `json:"topic,omitempty"`
+	Payload   json.RawMessage `json:"payload,omitempty"`
+	Log       string          `json:"log,omitempty"`
+	Outcome   string          `json:"outcome,omitempty"`
+	Error     string          `json:"error,omitempty"`
 	// Features rides on a hello: what this server supports; "steps" means it stores durable step results.
 	Features []string `json:"features,omitempty"`
 	// Steps rides on an event: the done steps' results by name, for a redelivered event to skip.
@@ -95,7 +99,7 @@ func (f *Frame) Validate() error {
 		if f.RunID == "" || f.EventID == "" || f.Topic == "" {
 			return fmt.Errorf("%w: event requires run_id, event_id and topic", apperrs.ErrInvalid)
 		}
-	case FrameRunStarted, FrameRunLog, FrameRunCrashed:
+	case FrameRun, FrameRunStarted, FrameRunLog, FrameRunCrashed:
 		if f.RunID == "" {
 			return fmt.Errorf("%w: %s requires run_id", apperrs.ErrInvalid, f.Type)
 		}

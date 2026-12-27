@@ -14,6 +14,8 @@ export interface RunPlayOptions {
   // Whose computer the run lands on; the ticket's developer by default.
   runOn?: "developer" | "tester";
   priority?: "high" | "normal" | "low";
+  // The repository whose checkout the run works in, as owner/name; a git event's own by default.
+  repository?: string;
 }
 
 // QueuedRun is the queued run, or one that didn't run; reason is why, or what it waits on.
@@ -76,7 +78,7 @@ export function buildCtx<S extends ConfigSchema>(
       ticket_id: ticketId,
       run_on: opts.runOn,
       priority: opts.priority,
-      repository,
+      repository: opts.repository ?? repository,
     });
   return { api, config, secrets, log, runPlay, step };
 }

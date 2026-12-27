@@ -27,6 +27,7 @@ type automationResult struct {
 	Subscriptions []string        `json:"subscriptions"`
 	ConfigSchema  json.RawMessage `json:"config_schema"`
 	ConfigValues  json.RawMessage `json:"config_values"`
+	RunInputs     json.RawMessage `json:"run_inputs,omitempty"`
 	Scopes        []string        `json:"scopes"`
 	TokenRevoked  bool            `json:"token_revoked"`
 	// HostID is the automations host it runs on; empty means the bundled instance host.
@@ -49,7 +50,7 @@ type mintedTokenResult struct {
 func toAutomationResult(a *Automation) automationResult {
 	out := automationResult{
 		ID: a.ID, WorkspaceID: a.WorkspaceID, Name: a.Name, Description: a.Description, Kind: a.Kind, Enabled: a.Enabled,
-		Subscriptions: a.Subscriptions, ConfigSchema: a.ConfigSchema, ConfigValues: a.ConfigValues, Scopes: a.Scopes,
+		Subscriptions: a.Subscriptions, ConfigSchema: a.ConfigSchema, ConfigValues: a.ConfigValues, RunInputs: a.RunInputs, Scopes: a.Scopes,
 		TokenRevoked: a.TokenRevokedAt != nil, HostID: deref(a.HostID), Health: a.Health,
 	}
 	if a.LastRun != nil {
@@ -144,6 +145,11 @@ type automationUpdateIn struct {
 	DryRun          *DryRunRequest    `json:"dry_run,omitempty" jsonschema:"Alone with id: runs a version on one event, listing its writes and web calls instead of making them; reads are real."`
 }
 
+type automationRunIn struct {
+	ID     string         `json:"id" jsonschema:"The automation's id, from automation_list."`
+	Inputs map[string]any `json:"inputs,omitempty" jsonschema:"Values by name; one left out takes its default."`
+}
+
 type automationIDIn struct {
 	ID string `json:"id" jsonschema:"The automation's id, from automation_list."`
 }
@@ -155,6 +161,7 @@ type MCPServices struct {
 	Versions    *VersionsService
 	Secrets     *SecretsService
 	DryRuns     *DryRunService
+	ByHand      *ByHandService
 }
 
 // MCPTools returns the automations tools.
@@ -223,6 +230,19 @@ func MCPTools(svc MCPServices) []mcptool.Tool {
 				}
 				return out, nil
 			}).With(mcptool.Only("dry_run", "id")),
+		mcptool.New("automation_run", "Run an automation by hand",
+			"Runs an automation for real, where automation_update's dry run only lists what it would do. "+
+				"It takes one with run_inputs in automation_list, the values it asks for. It waits up to a minute and returns the run with "+
+				"its logs; outcome running means it goes on, read with automation_list's run_id. "+
+				"Needs automations:run in its workspace.",
+			mcptool.Hints{},
+			func(ctx context.Context, in automationRunIn) (any, error) {
+				run, err := svc.ByHand.Run(ctx, actorIDFromCtx(ctx), in.ID, in.Inputs)
+				if err != nil {
+					return nil, notFoundHint(err)
+				}
+				return fencedRun(run), nil
+			}),
 		mcptool.New("automation_delete", "Delete a workspace automation",
 			"Deletes an automation from the workspace it belongs to, for good, and revokes its token, dropping its live "+
 				"connection. Defaults stay; pause one with automation_update enabled "+

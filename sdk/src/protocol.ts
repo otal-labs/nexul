@@ -10,6 +10,7 @@ export type FrameType =
   | "hello"
   | "event"
   | "ping"
+  | "run"
   | "run_started"
   | "run_log"
   | "run_finished"
@@ -27,6 +28,8 @@ export interface Frame {
   subscriptions?: string[];
   config_schema?: unknown;
   config_values?: unknown;
+  // What a run by hand asks for, on an announce of an automation that has an onRun handler.
+  run_inputs?: unknown;
   secrets?: Record<string, string>;
   run_id?: string;
   event_id?: string;
@@ -44,8 +47,8 @@ export interface Frame {
   started_at?: number;
 }
 
-export function announceFrame(name: string, description: string, subscriptions: string[], configSchema: unknown): Frame {
-  return { type: "announce", name, description, subscriptions, config_schema: configSchema };
+export function announceFrame(name: string, description: string, subscriptions: string[], configSchema: unknown, runInputs?: unknown): Frame {
+  return { type: "announce", name, description, subscriptions, config_schema: configSchema, ...(runInputs !== undefined ? { run_inputs: runInputs } : {}) };
 }
 
 export function runStartedFrame(runId: string): Frame {

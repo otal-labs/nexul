@@ -12,6 +12,7 @@ type Handler struct {
 	svc      *Service
 	versions *VersionsService
 	dryRuns  *DryRunService
+	byHand   *ByHandService
 }
 
 // NewHandler wires the automations REST gateway over the given service.
@@ -28,6 +29,12 @@ func (h *Handler) WithVersions(svc *VersionsService) *Handler {
 // WithDryRuns adds the dry run endpoints to this handler.
 func (h *Handler) WithDryRuns(svc *DryRunService) *Handler {
 	h.dryRuns = svc
+	return h
+}
+
+// WithByHand adds the run by hand endpoint to this handler.
+func (h *Handler) WithByHand(svc *ByHandService) *Handler {
+	h.byHand = svc
 	return h
 }
 
@@ -49,6 +56,9 @@ func (h *Handler) Routes() http.Handler {
 	if h.dryRuns != nil {
 		mux.HandleFunc("POST /api/automations/{id}/dry-run", h.dryRun)
 		mux.HandleFunc("GET /api/automations/{id}/dry-run/events", h.dryRunEvents)
+	}
+	if h.byHand != nil {
+		mux.HandleFunc("POST /api/automations/{id}/run", h.run)
 	}
 	return mux
 }
@@ -163,6 +173,20 @@ func (h *Handler) dryRun(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := h.dryRuns.Run(r.Context(), actorID(r), r.PathValue("id"), req)
 	httpx.Reply(w, http.StatusOK, out, err)
+}
+
+type runRequest struct {
+	Inputs map[string]any `json:"inputs"`
+}
+
+func (h *Handler) run(w http.ResponseWriter, r *http.Request) {
+	var req runRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	run, err := h.byHand.Run(r.Context(), actorID(r), r.PathValue("id"), req.Inputs)
+	httpx.Reply(w, http.StatusOK, run, err)
 }
 
 func (h *Handler) dryRunEvents(w http.ResponseWriter, r *http.Request) {
