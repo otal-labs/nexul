@@ -554,6 +554,7 @@ const (
 	PassOverMissingNeed       PassOverReason = "missing_need"
 	PassOverRuleOut           PassOverReason = "rule_out"
 	PassOverSpent             PassOverReason = "spent"
+	PassOverNoRunToken        PassOverReason = "no_run_token"
 )
 
 // PassOver is one computer a run passed over and why; Text says it in a line every client shows as is.

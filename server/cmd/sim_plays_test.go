@@ -56,7 +56,7 @@ func (s *simTurns) end(n int, state harness.TurnState) bool {
 func (w *simWorld) fakeHarness() {
 	w.turns = &simTurns{}
 	client := &harnesstest.Client{
-		KindValue: harness.KindT3Code,
+		KindValue: harness.KindT3CodeV2,
 		ListProvidersFn: func(context.Context, harness.Session) ([]harness.Provider, error) {
 			return []harness.Provider{{ID: "provider", Driver: "provider", Name: "Provider", Models: []harness.ProviderModel{{Slug: "model-a", IsDefault: true}}}}, nil
 		},
@@ -82,7 +82,7 @@ func (w *simWorld) seedPlays() {
 	require.NoError(t, err)
 	for _, user := range []string{w.actors[0].actor.ID, w.actors[1].actor.ID, w.actors[2].actor.ID} {
 		id := "computer-" + user
-		require.NoError(t, w.store.Pairing.CreateComputer(ctx, pairing.Computer{ID: id, UserID: user, Name: "Laptop", Kind: harness.KindT3Code, ServerURL: "https://example.com",
+		require.NoError(t, w.store.Pairing.CreateComputer(ctx, pairing.Computer{ID: id, UserID: user, Name: "Laptop", Kind: harness.KindT3CodeV2, ServerURL: "https://example.com",
 			BearerToken: sealed, TokenExpiresAt: now.Add(1000 * 24 * time.Hour), CreatedAt: now, UpdatedAt: now}))
 		require.NoError(t, w.store.Pairing.SetSetupConfirmedAt(ctx, user, id, &now, eventbus.OutboxEvent{ID: "sim-setup-" + user, Topic: "test.setup", Payload: map[string]string{"computer_id": id}}))
 		require.NoError(t, w.store.Pairing.SaveProviderSetup(ctx, id, pairing.ProviderSetup{Provider: "provider", ConfirmedAt: &now}, now,

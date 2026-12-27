@@ -20,10 +20,10 @@ func TestRuledInstance_RefusesAProviderItCantHold(t *testing.T) {
 		"a secret setting":    {Driver: "claudeAgent", Environment: []envVar{{Name: "ANTHROPIC_API_KEY", ValueRedacted: true}}},
 		"settings of its own": {Driver: "claudeAgent", Config: map[string]any{"launchArgs": "--settings ~/mine.json"}},
 	} {
-		_, err := ruledInstance(map[string]providerInstance{"x": own}, "x", testHook)
+		_, err := ruledInstance(map[string]providerInstance{"x": own}, "x", testHook, harness.RunMCP{})
 		require.ErrorIs(t, err, apperrs.ErrConflict, name)
 	}
-	_, err := ruledInstance(nil, "claudeAgent", harness.Hook{Command: `"/home/alice/it's/runner"`, Shell: "bash"})
+	_, err := ruledInstance(nil, "claudeAgent", harness.Hook{Command: `"/home/alice/it's/runner"`, Shell: "bash"}, harness.RunMCP{})
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 	_, err = guestInstance(nil, "codex", "https://nexul.example.com/mcp", "t", "x", testHook)
 	require.ErrorIs(t, err, apperrs.ErrConflict, "nor does a run on an instance of its own go unheld")
@@ -33,7 +33,7 @@ func TestRuledInstance_IsTheProviderWithAHookNoSettingsFileCanSwitchOff(t *testi
 	own := map[string]providerInstance{"work": {Driver: "claudeAgent", DisplayName: "Work", Environment: []envVar{{Name: "HTTPS_PROXY", Value: "http://proxy:3128"}},
 		Config: map[string]any{"homePath": "/home/alice/.claude-work", "launchArgs": "--add-dir /srv"}}}
 
-	inst, err := ruledInstance(own, "work", testHook)
+	inst, err := ruledInstance(own, "work", testHook, harness.RunMCP{})
 	require.NoError(t, err)
 
 	assert.Equal(t, "Work (Nexul rules)", inst.DisplayName)
@@ -66,9 +66,9 @@ func TestOpenRuled_MakesItOnceAndFollowsTheProviderOnlyWhileIdle(t *testing.T) {
 	f.SessionPermissions = []string{"orchestration:operate", "providers:manage"}
 	s := f.Session()
 
-	id, err := h.OpenRuled(t.Context(), s, "claudeAgent", testHook, true)
+	id, err := h.OpenRuled(t.Context(), s, "claudeAgent", testHook, harness.RunMCP{}, true)
 	require.NoError(t, err)
-	again, err := h.OpenRuled(t.Context(), s, "claudeAgent", testHook, true)
+	again, err := h.OpenRuled(t.Context(), s, "claudeAgent", testHook, harness.RunMCP{}, true)
 	require.NoError(t, err)
 	assert.Equal(t, id, again)
 	require.Len(t, f.SettingsUpdates, 1, "a later run finds it there")
@@ -77,15 +77,15 @@ func TestOpenRuled_MakesItOnceAndFollowsTheProviderOnlyWhileIdle(t *testing.T) {
 	assert.False(t, slicesHasID(providers, id), "nobody picks it for a run in Nexul")
 
 	moved := harness.Hook{Command: strings.Replace(testHook.Command, "/home/alice", "/opt", 1), Shell: "bash"}
-	_, err = h.OpenRuled(t.Context(), s, "claudeAgent", moved, false)
+	_, err = h.OpenRuled(t.Context(), s, "claudeAgent", moved, harness.RunMCP{}, false)
 	require.NoError(t, err)
 	require.Len(t, f.SettingsUpdates, 1, "a run on it isn't cut off")
-	_, err = h.OpenRuled(t.Context(), s, "claudeAgent", moved, true)
+	_, err = h.OpenRuled(t.Context(), s, "claudeAgent", moved, harness.RunMCP{}, true)
 	require.NoError(t, err)
 	require.Len(t, f.SettingsUpdates, 2)
 
 	f.Instances[id]["config"].(map[string]any)["launchArgs"] = "" //nolint:forcetypeassert // the fake keeps what it was sent
-	_, err = h.OpenRuled(t.Context(), s, "claudeAgent", moved, true)
+	_, err = h.OpenRuled(t.Context(), s, "claudeAgent", moved, harness.RunMCP{}, true)
 	require.NoError(t, err)
 	assert.Len(t, f.SettingsUpdates, 3, "a hook taken out in T3 Code is put back")
 }
@@ -94,7 +94,7 @@ func TestOpenRuled_ASessionWithoutProvidersManageIsToldToPairAgain(t *testing.T)
 	f, h := newFake(t, protocol)
 	f.SessionPermissions = []string{"orchestration:operate"}
 
-	_, err := h.OpenRuled(t.Context(), f.Session(), "claudeAgent", testHook, true)
+	_, err := h.OpenRuled(t.Context(), f.Session(), "claudeAgent", testHook, harness.RunMCP{}, true)
 
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 	assert.Contains(t, err.Error(), "pair the computer again")
@@ -105,9 +105,9 @@ func TestRetireRuled_TakesTheHookOutAndLeavesTheThreadsTheirProvider(t *testing.
 	f.SessionPermissions = []string{"orchestration:operate", "providers:manage"}
 	mine, other := f.Session(), f.Session()
 	mine.ComputerID, other.ComputerID = "c-1", "c-2"
-	id, err := h.OpenRuled(t.Context(), mine, "claudeAgent", testHook, true)
+	id, err := h.OpenRuled(t.Context(), mine, "claudeAgent", testHook, harness.RunMCP{}, true)
 	require.NoError(t, err)
-	theirs, err := h.OpenRuled(t.Context(), other, "claudeAgent", testHook, true)
+	theirs, err := h.OpenRuled(t.Context(), other, "claudeAgent", testHook, harness.RunMCP{}, true)
 	require.NoError(t, err)
 	require.NotEqual(t, id, theirs, "two Nexul instances on one T3 Code have a copy each")
 
@@ -121,4 +121,49 @@ func TestRetireRuled_TakesTheHookOutAndLeavesTheThreadsTheirProvider(t *testing.
 	raw, err = json.Marshal(f.Instances[theirs])
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), "check-tool-call")
+}
+
+var testMCP = harness.RunMCP{URL: "https://nexul.example.com/mcp", HeadersHelper: `"/home/alice/nexul/runner" mcp-headers "/t"`}
+
+func TestRuledInstance_ARunsOwnTokenNeedsAnAgentThatAsksForIt(t *testing.T) {
+	_, err := ruledInstance(map[string]providerInstance{"x": {Driver: "codex"}}, "x", harness.Hook{}, testMCP)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	_, err = ruledInstance(map[string]providerInstance{"x": {Driver: "claudeAgent", Config: map[string]any{"launchArgs": "--mcp-config=mine.json"}}}, "x", harness.Hook{}, testMCP)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Contains(t, err.Error(), "--mcp-config")
+}
+
+func TestOpenRuled_RunsWithATokenOfTheirOwnShareOneLastingCopy(t *testing.T) {
+	f, h := newFake(t, protocol)
+	f.SessionPermissions = []string{"orchestration:operate", "providers:manage"}
+	s := f.Session()
+
+	for base, want := range map[string]bool{"claudeAgent": true, "codex": false} {
+		hands, err := h.HandsRunTokens(t.Context(), s, base)
+		require.NoError(t, err)
+		assert.Equal(t, want, hands, base)
+	}
+
+	id, err := h.OpenRuled(t.Context(), s, "claudeAgent", harness.Hook{}, testMCP, true)
+	require.NoError(t, err)
+	again, err := h.OpenRuled(t.Context(), s, "claudeAgent", harness.Hook{}, testMCP, false)
+	require.NoError(t, err)
+	assert.Equal(t, id, again)
+	both, err := h.OpenRuled(t.Context(), s, "claudeAgent", testHook, testMCP, true)
+	require.NoError(t, err)
+	rules, err := h.OpenRuled(t.Context(), s, "claudeAgent", testHook, harness.RunMCP{}, true)
+	require.NoError(t, err)
+	assert.NotEqual(t, id, both)
+	assert.NotEqual(t, rules, both, "a turn with rules alone never swaps the copy under a run")
+
+	args := f.Instances[id]["config"].(map[string]any)["launchArgs"].(string) //nolint:forcetypeassert // the fake keeps what it was sent
+	raw, ok := strings.CutPrefix(args, "--mcp-config '")
+	require.True(t, ok, args)
+	assert.JSONEq(t, `{"mcpServers":{"nexul":{"type":"http","url":"https://nexul.example.com/mcp","headersHelper":"\"/home/alice/nexul/runner\" mcp-headers \"/t\""}}}`, strings.TrimSuffix(raw, "'"))
+
+	require.NoError(t, h.RetireRuled(t.Context(), s))
+	raw2, err := json.Marshal(f.Instances)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw2), "mcp-headers")
+	assert.NotContains(t, string(raw2), "check-tool-call")
 }

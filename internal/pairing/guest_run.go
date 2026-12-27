@@ -55,6 +55,10 @@ type RunTokens interface {
 	// once, with its id.
 	MintRunToken(ctx context.Context, userID, name, computerID string, expires time.Time, toolset mcptool.Toolset) (token, id string, err error)
 	RevokeRunToken(ctx context.Context, userID, id string) error
+	// MintOwnRunToken mints the token of a play run with every tool on userID's own computerID: it may do what the computer's
+	// token may, asks before the same tools and is held to the same projects. ErrConflict when the computer has none (ADR 0606).
+	MintOwnRunToken(ctx context.Context, userID, name, computerID string, expires time.Time) (token, id string, err error)
+	LiveRunTokens(ctx context.Context) ([]LiveRunToken, error)
 }
 
 // playRunInstanceLabel names the provider instance a narrowed play run uses on its starter's own computer.
@@ -62,11 +66,15 @@ const playRunInstanceLabel = "Nexul play run"
 
 // OpenGuestRun readies a turn userID starts on a computer someone else owns, or one held to a narrowed toolset or using outside MCP servers: it runs
 // on a provider instance of its own there, whose Nexul MCP token is one minted for userID for this run, never the
-// owner's. The returned close removes both. A full turn on one's own computer is left as it is, unless HoldRun gave it a
-// hook (ADR 0210, ADR 0228, ADR 0510).
+// owner's. The returned close removes both. A full play run on one's own computer goes on a token of its own too, on an
+// instance that stays (ADR 0606); any other full turn there is left as it is, unless HoldRun gave it a hook (ADR 0210, ADR
+// 0228, ADR 0510).
 func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Computer, client harness.Client, target *harness.Target, toolset mcptool.Toolset) (func(context.Context), error) {
 	noop := func(context.Context) {}
 	own := computer.UserID == userID
+	if OwnTokenRun(ctx, own, toolset) && identity.Trail(ctx) != "" {
+		return noop, s.openOwnRun(ctx, userID, computer, client, target)
+	}
 	if OwnTokenRun(ctx, own, toolset) {
 		return noop, s.openRuled(ctx, computer, client, target)
 	}
@@ -111,7 +119,7 @@ func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Comp
 	}, nil
 }
 
-// OwnTokenRun is whether a run goes on its computer's own token rather than one minted for it: a full run on one's own
+// OwnTokenRun is whether a run may do what its computer's own token may, on that token or one minted like it: a full run on one's own
 // computer that no held call set off and whose play lists no outside MCP server; a run held to ask-first tools needs a
 // token holding them there too (ADR 0236), and an outside tool answers only a token that names its run (ADR 0530).
 func OwnTokenRun(ctx context.Context, own bool, toolset mcptool.Toolset) bool {

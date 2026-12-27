@@ -24,6 +24,12 @@ func main() {
 		answerHook(os.Args[2])
 		return
 	}
+	if len(os.Args) == 3 && os.Args[1] == runner.HeadersCommand {
+		if err := runner.AnswerHeaders(os.Args[2], os.Getenv("T3CODE_THREAD_ID"), os.Stdout); err != nil {
+			fail(err)
+		}
+		return
+	}
 	cfg, err := runner.LoadRunnerConfig()
 	if err != nil {
 		fail(err)

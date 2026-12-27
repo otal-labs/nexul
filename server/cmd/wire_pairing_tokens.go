@@ -2,13 +2,17 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/pairing"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/plays"
 )
 
 // pairingMCPTokens adapts auth's per-computer personal access tokens to pairing's MCPTokens seam (ADR 0017).
@@ -52,7 +56,43 @@ func (a pairingMCPTokens) MintRunToken(ctx context.Context, userID, name, comput
 	return raw, pat.ID, nil
 }
 
+// MintOwnRunToken is pairing's seam for the token of a play run on its starter's own computer (ADR 0606).
+func (a pairingMCPTokens) MintOwnRunToken(ctx context.Context, userID, name, computerID string, expires time.Time) (string, string, error) {
+	raw, pat, err := a.auth.MintOwnRunPAT(ctx, userID, name, computerID, expires)
+	if err != nil {
+		return "", "", err
+	}
+	return raw, pat.ID, nil
+}
+
+func (a pairingMCPTokens) LiveRunTokens(ctx context.Context) ([]pairing.LiveRunToken, error) {
+	pats, err := a.auth.LiveRunPATs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]pairing.LiveRunToken, 0, len(pats))
+	for _, p := range pats {
+		out = append(out, pairing.LiveRunToken{ID: p.ID, UserID: p.UserID, ComputerID: p.RunComputerID, TrailID: p.RunTrailID})
+	}
+	return out, nil
+}
+
 // RevokeRunToken is pairing's seam for ending that token.
 func (a pairingMCPTokens) RevokeRunToken(ctx context.Context, userID, id string) error {
 	return a.auth.RevokePAT(ctx, userID, id)
+}
+
+// endRunTokens ends an ended run's own tokens; one going again by the time its end is heard keeps them (ADR 0606).
+func endRunTokens(p *pairing.Service, goesOn func(ctx context.Context, trailID string) (bool, error)) func(ctx context.Context, evt eventbus.Event) error {
+	return func(ctx context.Context, evt eventbus.Event) error {
+		var ended plays.RunFinishedEvent
+		if err := json.Unmarshal(evt.Payload, &ended); err != nil {
+			return fmt.Errorf("decode %s: %w", evt.Topic, err)
+		}
+		still, err := goesOn(ctx, ended.TrailID)
+		if err != nil || still {
+			return err
+		}
+		return p.EndRunTokens(ctx, ended.TrailID)
+	}
 }

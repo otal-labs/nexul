@@ -1,0 +1,92 @@
+package runner
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// authOf runs the helper for a session as Claude Code does and returns the Authorization it is given.
+func authOf(t *testing.T, r runTokens, session string) string {
+	t.Helper()
+	var out bytes.Buffer
+	require.NoError(t, AnswerHeaders(r.dir, session, &out))
+	var headers map[string]string
+	require.NoError(t, json.Unmarshal(out.Bytes(), &headers))
+	return headers["Authorization"]
+}
+
+// ownSettings points Claude's settings at a folder of the test's holding raw, or at an empty one.
+func ownSettings(t *testing.T, raw string) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	if raw != "" {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(raw), 0o600))
+	}
+}
+
+const personsNexul = `{"mcpServers":{"nexul":{"type":"http","headers":{"Authorization":"Bearer person"}}}}`
+
+func TestAnswerHeaders_ARunsTokenThatCantBeReadIsNeverThePersons(t *testing.T) {
+	ownSettings(t, personsNexul)
+	r := runTokens{dir: t.TempDir()}
+	require.NoError(t, os.WriteFile(r.file("s-1"), []byte("half a fi"), 0o600))
+	var out bytes.Buffer
+	require.Error(t, AnswerHeaders(r.dir, "s-1", &out))
+	assert.Empty(t, out.String())
+}
+
+func TestAnswerHeaders_EachSessionHasItsOldestGoingRunsTokenAndThePersonsOnceOver(t *testing.T) {
+	ownSettings(t, personsNexul)
+	r := runTokens{dir: filepath.Join(t.TempDir(), "c-1")}
+	hour := time.Now().Add(time.Hour)
+	assert.Equal(t, "Bearer person", authOf(t, r, "s-1"), "a person's own thread")
+	require.NoError(t, r.drop([]string{"t-1"}), "nothing was ever kept")
+
+	require.NoError(t, r.put("s-1", RunToken{ID: "t-1", Value: "one", Expires: hour}))
+	require.NoError(t, r.put("s-1", RunToken{ID: "t-2", Value: "two", Expires: hour}))
+	require.NoError(t, r.put("s-2", RunToken{ID: "t-3", Value: "three", Expires: hour}))
+	assert.Equal(t, "Bearer one", authOf(t, r, "s-1"), "the run queued behind it doesn't lend it its name")
+	assert.Equal(t, "Bearer three", authOf(t, r, "s-2"))
+	assert.Equal(t, "Bearer person", authOf(t, r, "../c-1/s-1"))
+	info, err := os.Stat(r.file("s-1"))
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+
+	require.NoError(t, r.drop([]string{"t-1", "t-3"}))
+	assert.Equal(t, "Bearer two", authOf(t, r, "s-1"))
+	assert.Equal(t, "Bearer person", authOf(t, r, "s-2"))
+	entries, err := os.ReadDir(r.dir)
+	require.NoError(t, err)
+	assert.Len(t, entries, 1)
+
+	require.NoError(t, r.put("s-3", RunToken{ID: "t-4", Value: "four", Expires: time.Now().Add(-time.Second)}))
+	assert.Equal(t, "Bearer person", authOf(t, r, "s-3"), "one left past its end")
+}
+
+func TestAnswerHeaders_APersonWithNoNexulServerSendsNone(t *testing.T) {
+	for _, raw := range []string{"", "{}", `{"mcpServers":{"other":{}}}`} {
+		ownSettings(t, raw)
+		assert.Empty(t, authOf(t, runTokens{dir: t.TempDir()}, "s-1"), raw)
+	}
+}
+
+func TestRunTokens_NeedANewEnoughRunnerAndAWholeAsk(t *testing.T) {
+	assert.False(t, KeepsRunTokens(""))
+	assert.False(t, KeepsRunTokens("v0.3.128-beta"))
+	assert.True(t, KeepsRunTokens("v0.3.129-beta"))
+	for why, ask := range map[string]RunRules{
+		"no session": {Action: RunTokensPut, Computer: "c-1", Token: &RunToken{ID: "t", Value: "v"}},
+		"no token":   {Action: RunTokensPut, Computer: "c-1", Session: "s-1"},
+		"no value":   {Action: RunTokensPut, Computer: "c-1", Session: "s-1", Token: &RunToken{ID: "t"}},
+	} {
+		require.Error(t, (&Frame{Type: FrameRunRules, ID: "x", RunRules: &ask}).Validate(), why)
+	}
+}

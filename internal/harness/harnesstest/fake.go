@@ -36,7 +36,7 @@ type Client struct {
 	OpenGuestFn  func(ctx context.Context, s harness.Session, base, mcpURL, token, label string) (string, error)
 	CloseGuestFn func(ctx context.Context, s harness.Session, instanceID string) error
 	// OpenRuledFn makes the instance for runs held to rules; unset, the computer cannot, as an older orchestrator.
-	OpenRuledFn func(ctx context.Context, s harness.Session, base string, hook harness.Hook, idle bool) (string, error)
+	OpenRuledFn func(ctx context.Context, s harness.Session, base string, hook harness.Hook, mcp harness.RunMCP, idle bool) (string, error)
 	// RetireRuledFn takes the hook out of it; unset, there is none.
 	RetireRuledFn func(ctx context.Context, s harness.Session) error
 	// ListSessionsFn reads how each session stands; unset, none is going.
@@ -66,12 +66,20 @@ func (c *Client) OpenGuest(ctx context.Context, s harness.Session, base, mcpURL,
 	return c.OpenGuestFn(ctx, s, base, mcpURL, token, label)
 }
 
+// HandsRunTokens is whether OpenRuledFn is set and base is not NoTokens.
+func (c *Client) HandsRunTokens(_ context.Context, _ harness.Session, base string) (bool, error) {
+	return c.OpenRuledFn != nil && base != NoTokens, nil
+}
+
+// NoTokens is a provider whose agent can't be handed a run's own token.
+const NoTokens = "no-tokens"
+
 // OpenRuled makes the instance for runs held to rules through OpenRuledFn; unset, it refuses as a computer that cannot.
-func (c *Client) OpenRuled(ctx context.Context, s harness.Session, base string, hook harness.Hook, idle bool) (string, error) {
+func (c *Client) OpenRuled(ctx context.Context, s harness.Session, base string, hook harness.Hook, mcp harness.RunMCP, idle bool) (string, error) {
 	if c.OpenRuledFn == nil {
 		return "", fmt.Errorf("%w: this computer holds no run to rules", apperrs.ErrConflict)
 	}
-	return c.OpenRuledFn(ctx, s, base, hook, idle)
+	return c.OpenRuledFn(ctx, s, base, hook, mcp, idle)
 }
 
 // ListSessions is ListSessionsFn's answer, none going when unset.

@@ -49,7 +49,10 @@ func (s *Service) SetProjects(own identity.OwnDevice, userID, tokenID string, pr
 	if err != nil {
 		return err
 	}
-	return s.cfg.PATs.SetProjects(ctx, tokenID, userID, projects, tokenEvent(TopicTokenUpdated, *pat))
+	if err := s.cfg.PATs.SetProjects(ctx, tokenID, userID, projects, tokenEvent(TopicTokenUpdated, *pat)); err != nil || len(projects) == 0 {
+		return err
+	}
+	return s.tightenRuns(ctx, *pat, func(run PersonalAccessToken) error { return s.holdRun(ctx, run, nil, projects) })
 }
 
 // openedProjects is projectIDs sorted without repeats, each one a project the caller on ctx may open.
@@ -113,6 +116,26 @@ func (s *Service) MintRunPAT(ctx context.Context, userID, name, computerID strin
 	slices.Sort(projects)
 	return s.mintPAT(ctx, PersonalAccessToken{UserID: userID, Name: name, ExpiresAt: &expires, AskTools: ask, Toolset: toolset,
 		ProjectIDs: slices.Compact(projects), RunComputerID: computerID, RunTrailID: identity.Trail(ctx), WritesMemories: identity.MemoryWrites(ctx)})
+}
+
+// MintOwnRunPAT mints the token one play run with every tool reaches Nexul with from userID's own computerID, in place of the
+// computer's: it asks before the same tools and is held to the same projects, so a run gains and loses nothing but its name
+// in the audit log (ADR 0606). A computer without a token, one its person cut off, gives its runs none.
+func (s *Service) MintOwnRunPAT(ctx context.Context, userID, name, computerID string, expires time.Time) (string, *PersonalAccessToken, error) {
+	own, err := s.cfg.PATs.GetActiveForComputer(ctx, userID, computerID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return "", nil, fmt.Errorf("%w: this computer has no Nexul token; set the computer up again", apperrs.ErrConflict)
+	}
+	if err != nil {
+		return "", nil, fmt.Errorf("get token for computer %s: %w", computerID, err)
+	}
+	return s.mintPAT(ctx, PersonalAccessToken{UserID: userID, Name: name, ExpiresAt: &expires, AskTools: own.AskTools, Toolset: mcptool.ToolsetFull,
+		ProjectIDs: own.ProjectIDs, RunComputerID: computerID, RunTrailID: identity.Trail(ctx), WritesMemories: identity.MemoryWrites(ctx)})
+}
+
+// LiveRunPATs returns every run's own token still active, whoever's it is.
+func (s *Service) LiveRunPATs(ctx context.Context) ([]PersonalAccessToken, error) {
+	return s.cfg.PATs.ListActiveRun(ctx)
 }
 
 // RunAskTools is the ask-first list a run token of userID is minted with: every list of theirs but a run token's own,
@@ -182,6 +205,9 @@ func (s *Service) RevokePAT(ctx context.Context, userID, id string) error {
 	if err != nil {
 		return err
 	}
+	if pat.ComputerID != "" && pat.RevokedAt == nil {
+		return s.RevokeComputerPAT(ctx, userID, pat.ComputerID)
+	}
 	return s.revoke(ctx, *pat)
 }
 
@@ -209,19 +235,30 @@ func (s *Service) ownPAT(ctx context.Context, userID, id string) (*PersonalAcces
 	return &tokens[i], nil
 }
 
-// RevokeRunPATs revokes every run's own token still active; called at startup, when no run is live, so each one
-// outlived the process that would have revoked it at its run's end (ADR 0228).
-func (s *Service) RevokeRunPATs(ctx context.Context) (int, error) {
+// RevokeRunPATs revokes every run's own token still active but those of a play run that goes on, by its trail id; called at
+// startup, so each other one outlived the process that would have revoked it at its run's end (ADR 0228, ADR 0606).
+func (s *Service) RevokeRunPATs(ctx context.Context, goesOn func(ctx context.Context, trailID string) (bool, error)) (int, error) {
 	tokens, err := s.cfg.PATs.ListActiveRun(ctx)
 	if err != nil {
 		return 0, err
 	}
-	for i, p := range tokens {
-		if err := s.revoke(ctx, p); err != nil {
-			return i, fmt.Errorf("revoke run token %s: %w", p.ID, err)
+	revoked := 0
+	for _, p := range tokens {
+		if p.RunTrailID != "" {
+			still, err := goesOn(ctx, p.RunTrailID)
+			if err != nil {
+				return revoked, fmt.Errorf("read the run of token %s: %w", p.ID, err)
+			}
+			if still {
+				continue
+			}
 		}
+		if err := s.revoke(ctx, p); err != nil {
+			return revoked, fmt.Errorf("revoke run token %s: %w", p.ID, err)
+		}
+		revoked++
 	}
-	return len(tokens), nil
+	return revoked, nil
 }
 
 // ComputerPAT returns the computer's active token, or ErrNotFound when it has none.
@@ -229,8 +266,63 @@ func (s *Service) ComputerPAT(ctx context.Context, userID, computerID string) (*
 	return s.cfg.PATs.GetActiveForComputer(ctx, userID, computerID)
 }
 
-// RevokeComputerPAT revokes the computer's active token; a computer without one is already in the wanted state.
+// runPATsOn is userID's runs' own tokens still active on computerID.
+func (s *Service) runPATsOn(ctx context.Context, userID, computerID string) ([]PersonalAccessToken, error) {
+	tokens, err := s.cfg.PATs.ListActiveRun(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(tokens, func(p PersonalAccessToken) bool { return p.UserID != userID || p.RunComputerID != computerID }), nil
+}
+
+// tightenRuns carries a change that makes pat, a computer's token, do less on to the runs going there, minted from it; one
+// that lets it do more reaches the next run.
+func (s *Service) tightenRuns(ctx context.Context, pat PersonalAccessToken, tighten func(run PersonalAccessToken) error) error {
+	if pat.ComputerID == "" || pat.RevokedAt != nil {
+		return nil
+	}
+	runs, err := s.runPATsOn(ctx, pat.UserID, pat.ComputerID)
+	if err != nil {
+		return err
+	}
+	for _, run := range runs {
+		if err := tighten(run); err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+			return fmt.Errorf("carry the change on to run token %s: %w", run.ID, err)
+		}
+	}
+	return nil
+}
+
+// holdRun holds run to these ask-first tools and projects on top of its own; nil of either changes nothing. One no project is
+// left to is revoked, since a token with none reaches them all.
+func (s *Service) holdRun(ctx context.Context, run PersonalAccessToken, askTools, projects []string) error {
+	if len(askTools) > 0 {
+		ask := append(slices.Clone(run.AskTools), askTools...)
+		slices.Sort(ask)
+		if err := s.cfg.PATs.SetAskTools(ctx, run.ID, run.UserID, slices.Compact(ask), tokenEvent(TopicTokenUpdated, run)); err != nil {
+			return err
+		}
+	}
+	if len(projects) == 0 {
+		return nil
+	}
+	held := projects
+	if len(run.ProjectIDs) > 0 {
+		held = slices.DeleteFunc(slices.Clone(projects), func(id string) bool { return !slices.Contains(run.ProjectIDs, id) })
+	}
+	if len(held) == 0 {
+		return s.revoke(ctx, run)
+	}
+	return s.cfg.PATs.SetProjects(ctx, run.ID, run.UserID, held, tokenEvent(TopicTokenUpdated, run))
+}
+
+// RevokeComputerPAT revokes the computer's active token and those of its person's runs there, which were minted like it; a
+// computer without one is already in the wanted state.
 func (s *Service) RevokeComputerPAT(ctx context.Context, userID, computerID string) error {
+	runsOn := PersonalAccessToken{UserID: userID, ComputerID: computerID}
+	if err := s.tightenRuns(ctx, runsOn, func(run PersonalAccessToken) error { return s.revoke(ctx, run) }); err != nil {
+		return err
+	}
 	pat, err := s.cfg.PATs.GetActiveForComputer(ctx, userID, computerID)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return nil

@@ -78,6 +78,8 @@ type Config struct {
 	// Rules reads the rules a run is held to and RuleKeeper puts them on its computer; nil holds no run to any.
 	Rules      RuleReader
 	RuleKeeper RuleKeeper
+	// TokenKeeper puts a run's own token on its computer; nil runs no play with every tool there (ADR 0606).
+	TokenKeeper RunTokenKeeper
 	// Active says whether a person's account may still act; nil takes every account as active.
 	Active func(ctx context.Context, userID string) (bool, error)
 }
@@ -106,6 +108,7 @@ type Service struct {
 	runTokens      RunTokens
 	rules          RuleReader
 	ruleKeeper     RuleKeeper
+	tokenKeeper    RunTokenKeeper
 	holds          runHolds
 	active         func(ctx context.Context, userID string) (bool, error)
 	shellQueue     *shelljob.Queue
@@ -145,7 +148,7 @@ func NewService(cfg Config) *Service {
 	}
 	s := &Service{
 		repo: cfg.Repo, harnesses: cfg.Harnesses, key: cfg.EncryptionKey, now: cfg.Now, changed: cfg.OnComputersChanged,
-		tunnels: cfg.Tunnels, bus: cfg.Bus, tokens: cfg.Tokens, instance: cfg.Instance, projects: cfg.Projects, runners: cfg.Runners, containers: cfg.Containers, computerAccess: cfg.ComputerAccess, repositories: cfg.Repositories, cloner: cfg.Cloner, restarter: cfg.Restarter, tools: cfg.Tools, identities: cfg.Identities, shells: cfg.Shells, runTokens: cfg.RunTokens, rules: cfg.Rules, ruleKeeper: cfg.RuleKeeper, active: cfg.Active, settingUp: map[string]context.CancelCauseFunc{},
+		tunnels: cfg.Tunnels, bus: cfg.Bus, tokens: cfg.Tokens, instance: cfg.Instance, projects: cfg.Projects, runners: cfg.Runners, containers: cfg.Containers, computerAccess: cfg.ComputerAccess, repositories: cfg.Repositories, cloner: cfg.Cloner, restarter: cfg.Restarter, tools: cfg.Tools, identities: cfg.Identities, shells: cfg.Shells, runTokens: cfg.RunTokens, rules: cfg.Rules, ruleKeeper: cfg.RuleKeeper, tokenKeeper: cfg.TokenKeeper, active: cfg.Active, settingUp: map[string]context.CancelCauseFunc{},
 		pairFailures: map[string]string{}, folderScope: map[string]time.Time{}, usageAsked: map[string]time.Time{}, live: map[string]*heldSessions{}, shown: map[string][]shownSession{},
 	}
 	s.shellQueue = newShellQueue(s)

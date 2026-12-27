@@ -73,6 +73,8 @@ type RunRequest struct {
 	Assigned bool
 	// OwnOnly passes over every computer someone else shared with the person: a run they agreed to pay for (ADR 0344).
 	OwnOnly bool
+	// Play is a play's run, which needs a token of its own there (ADR 0606).
+	Play bool
 	// Chat runs in the computer's chat folder when no computer has a checkout of the project.
 	Chat bool
 }
@@ -424,6 +426,9 @@ func (s *Service) check(ctx context.Context, p *plan, c Computer, running int) (
 	if m := s.reachable(ctx, c); m != nil {
 		return nil, m, nil
 	}
+	if text := s.noRunToken(p, c); text != "" {
+		return nil, &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverNoRunToken, Text: c.Name + text}}, nil
+	}
 	provider, m, err := s.providerReady(ctx, p, c)
 	if m != nil || err != nil {
 		return nil, m, err
@@ -442,6 +447,20 @@ func (s *Service) check(ctx context.Context, p *plan, c Computer, running int) (
 	o.full = true
 	text := fmt.Sprintf("%s is full (%d of %d running)", c.Name, running, runsAtOnce(c))
 	return o, &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverFull, Text: text}}, nil
+}
+
+// noRunToken is why c can't give a play's run a token of its own, as last heard, "" when it can.
+func (s *Service) noRunToken(p *plan, c Computer) string {
+	if !p.req.Play {
+		return ""
+	}
+	if c.Kind == harness.KindT3Code {
+		return " has a T3 Code too old to give a run a token of its own; update T3 Code there"
+	}
+	if c.UserID == p.req.UserID && s.tokenKeeper != nil && c.Facts != nil && c.Facts.RunnerVersion != "" && !s.tokenKeeper.KeepsRunTokens(c.Facts.RunnerVersion) {
+		return " has a Nexul app too old to give a run a token of its own; it updates itself"
+	}
+	return ""
 }
 
 // reachable is whether c is paired, its session current, and its runner and T3 Code answering, as last heard.

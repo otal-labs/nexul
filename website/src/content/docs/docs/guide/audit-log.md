@@ -23,7 +23,7 @@ It also says how the change came in, as `via`:
 | --- | --- |
 | `session` | someone signed in, in the browser or the phone app |
 | `token` | a personal access token, from a script or an agent |
-| `computer` | whatever holds a [paired computer](/docs/guide/paired-computers/)'s token, with `via_computer_id`: your own agent there, or a play run with every tool on it. The row does not say which |
+| `computer` | whatever holds a [paired computer](/docs/guide/paired-computers/)'s token, with `via_computer_id`: your own agent there, or a play run with every tool on an agent other than Claude. The row does not say which |
 | `run` | an agent run with a token of its own, with `via_computer_id` and, for a [play](/docs/guide/plays/) run, `via_trail_id` |
 | `grant` | an MCP client someone signed in to Nexul |
 | `automation`, `integration` | an automation or an integration's token |
@@ -32,7 +32,7 @@ It also says how the change came in, as `via`:
 | `server` | `nexul server owner-link`, run on the server's own machine, with the Owner the link is for in the action. The row can't say who ran it |
 | `owner_link` | someone who signed in as an Owner with such a link |
 
-Nexul reads `via` from the credential, never from anything the caller sends, so an agent cannot claim to be a different run. A play run gets a token of its own when it runs on someone else's computer, is held to fewer Nexul tools, or was set off by a call that waited for approval. A play run with every tool on your own computer uses that computer's token, so its rows say `computer`. Look a run up by its trail id with `trail_list`.
+Nexul reads `via` from the credential, never from anything the caller sends, so an agent cannot claim to be a different run. A play run on Claude always has a token of its own. On another agent it has one when it runs on someone else's computer, is held to fewer Nexul tools, or was set off by a call that waited for approval; otherwise it uses your computer's token, so its rows say `computer`. Look a run up by its trail id with `trail_list`.
 
 Rows written before Nexul recorded `via` have none, which means not recorded.
 
