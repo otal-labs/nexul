@@ -1,6 +1,7 @@
 import { PLAY_STAGE_LABELS, PLAY_TOOLSET_LABELS, type PlayStage, type PlayToolset } from "@nexul/client-core/plays";
 
 import type { HistoryFieldChange } from "@/models/History";
+import { slugName } from "@/models/ModelPick";
 import { PLAY_REPOSITORY_LABELS, type PlayRepository } from "@/models/Play";
 
 const FIELD_LABELS: Record<string, string> = {
@@ -11,6 +12,13 @@ const FIELD_LABELS: Record<string, string> = {
   toolset: "Nexul tools",
   writes_memories: "Writes memories",
   inputs: "Inputs",
+  model: "Model",
+};
+
+// "claudeAgent claude-opus-5-6, effort medium" reads "Claude Opus 5.6, effort medium".
+const modelText = (value: string) => {
+  const [pick = "", ...options] = value.split(", ");
+  return [slugName(pick.slice(pick.indexOf(" ") + 1)), ...options].join(", ");
 };
 
 const ON_OFF: Record<string, string> = { true: "On", false: "Off" };
@@ -21,6 +29,7 @@ const readValue = (field: string, value: string, projectName: (id: string) => st
   if (field === "show_when_stage") return PLAY_STAGE_LABELS[value as PlayStage] ?? value;
   if (field === "repository") return PLAY_REPOSITORY_LABELS[value as PlayRepository] ?? value;
   if (field === "toolset") return PLAY_TOOLSET_LABELS[value as PlayToolset] ?? value;
+  if (field === "model") return modelText(value);
   if (field === "excluded_project_ids") return value.split(",").filter(Boolean).map(projectName).join(", ");
   return value;
 };

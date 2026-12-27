@@ -40,12 +40,16 @@ func (r *PlaysRepo) Create(ctx context.Context, p *plays.Play, rev plays.Revisio
 		if err != nil {
 			return fmt.Errorf("encode inputs for play %s: %w", p.ID, err)
 		}
+		model, err := nullModel(p.Model)
+		if err != nil {
+			return fmt.Errorf("encode the model of play %s: %w", p.ID, err)
+		}
 		err = q.CreatePlay(ctx, sqlcgen.CreatePlayParams{
 			ID: p.ID, WorkspaceID: p.WorkspaceID, Label: p.Label, Type: string(p.Type),
 			Description: p.Description, Instructions: p.Instructions, Enabled: int64(boolInt(p.Enabled)),
 			ShowWhenStage: nullStage(p.ShowWhenStage), ExcludedProjectIds: excluded,
 			CreatedBy: p.CreatedBy, CreatedAt: p.CreatedAt.Unix(), UpdatedAt: p.UpdatedAt.Unix(), BuiltinKey: p.BuiltinKey, Repository: string(p.Repository),
-			Needs: needs, Toolset: cmp.Or(string(p.Toolset), string(mcptool.ToolsetFull)), Inputs: string(inputs), WritesMemories: sql.NullInt64{Int64: boolToInt(p.WritesMemories), Valid: true},
+			Needs: needs, Toolset: cmp.Or(string(p.Toolset), string(mcptool.ToolsetFull)), Inputs: string(inputs), WritesMemories: sql.NullInt64{Int64: boolToInt(p.WritesMemories), Valid: true}, Model: model,
 		})
 		if err != nil {
 			return fmt.Errorf("insert play %s: %w", p.ID, classifyWriteErr(err))
@@ -114,11 +118,15 @@ func (r *PlaysRepo) Update(ctx context.Context, p *plays.Play, rev plays.Revisio
 		if err != nil {
 			return fmt.Errorf("encode inputs for play %s: %w", p.ID, err)
 		}
+		model, err := nullModel(p.Model)
+		if err != nil {
+			return fmt.Errorf("encode the model of play %s: %w", p.ID, err)
+		}
 		n, err := q.UpdatePlay(ctx, sqlcgen.UpdatePlayParams{
 			Label: p.Label, Description: p.Description, Instructions: p.Instructions,
 			Enabled: int64(boolInt(p.Enabled)), ShowWhenStage: nullStage(p.ShowWhenStage),
 			ExcludedProjectIds: excluded, Repository: string(p.Repository), Needs: needs,
-			Toolset: cmp.Or(string(p.Toolset), string(mcptool.ToolsetFull)), Inputs: string(inputs), WritesMemories: sql.NullInt64{Int64: boolToInt(p.WritesMemories), Valid: true}, UpdatedAt: p.UpdatedAt.Unix(), ID: p.ID,
+			Toolset: cmp.Or(string(p.Toolset), string(mcptool.ToolsetFull)), Inputs: string(inputs), WritesMemories: sql.NullInt64{Int64: boolToInt(p.WritesMemories), Valid: true}, Model: model, UpdatedAt: p.UpdatedAt.Unix(), ID: p.ID,
 		})
 		if err != nil {
 			return fmt.Errorf("update play %s: %w", p.ID, classifyWriteErr(err))
@@ -197,7 +205,7 @@ func toPlay(row sqlcgen.Play) (*plays.Play, error) {
 		ID: row.ID, WorkspaceID: row.WorkspaceID, Label: row.Label, Type: plays.Type(row.Type),
 		Description: row.Description, Instructions: row.Instructions, Enabled: row.Enabled != 0,
 		ShowWhenStage: stage, ExcludedProjectIDs: excluded, Repository: plays.Repository(row.Repository), CreatedBy: row.CreatedBy, BuiltinKey: row.BuiltinKey,
-		Needs: decodeJSON(row.Needs, []string{}), Toolset: mcptool.Toolset(row.Toolset), WritesMemories: writes, Inputs: decodeJSON(row.Inputs, []plays.Input{}),
+		Needs: decodeJSON(row.Needs, []string{}), Toolset: mcptool.Toolset(row.Toolset), WritesMemories: writes, Inputs: decodeJSON(row.Inputs, []plays.Input{}), Model: decodeJSON[*plays.ModelPick](row.Model.String, nil),
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 	}, nil
 }
@@ -208,4 +216,13 @@ func marshalInputs(in []plays.Input) ([]byte, error) {
 		in = []plays.Input{}
 	}
 	return json.Marshal(in)
+}
+
+// nullModel writes a play that leaves its model to the project as NULL.
+func nullModel(m *plays.ModelPick) (sql.NullString, error) {
+	if m == nil {
+		return sql.NullString{}, nil
+	}
+	b, err := json.Marshal(m)
+	return sql.NullString{String: string(b), Valid: err == nil}, err
 }

@@ -33,6 +33,8 @@ type computerListIn struct {
 	Commands      *computerCommandsIn      `json:"commands,omitzero" jsonschema:"With id only: also returns the commands run on it."`
 	ProjectID     string                   `json:"project_id,omitempty" jsonschema:"Instead returns answers: where a run in this project would land now per set of needs, and computers passed_over, from stored facts."`
 	Needs         [][]string               `json:"needs,omitempty" jsonschema:"With project_id: up to 20 sets of labels, such as [[], [\"gpu\"]]. Omit for a play needing none."`
+	Provider      string                   `json:"provider,omitempty" jsonschema:"With model."`
+	Model         string                   `json:"model,omitempty" jsonschema:"With project_id: the play's own model."`
 	TeamSessions  bool                     `json:"team_sessions,omitempty" jsonschema:"true instead lists the live sessions teammates show, in projects you can open."`
 	mcptool.PageArgs
 }
@@ -206,7 +208,14 @@ func computerListTool(s *Service) mcptool.Tool {
 				return mcptool.Paginate(team, in.PageArgs), nil
 			}
 			if in.ProjectID != "" {
-				answers, err := s.PlacementAnswers(ctx, userID, in.ProjectID, in.Needs)
+				if len(in.Needs) == 0 {
+					in.Needs = [][]string{nil}
+				}
+				asks := make([]PlacementAsk, 0, len(in.Needs))
+				for _, needs := range in.Needs {
+					asks = append(asks, PlacementAsk{Needs: needs, Provider: in.Provider, Model: in.Model})
+				}
+				answers, err := s.PlacementAnswers(ctx, userID, in.ProjectID, asks)
 				if err != nil {
 					return nil, err
 				}
@@ -237,9 +246,11 @@ func computerListTool(s *Service) mcptool.Tool {
 			}
 			return mcptool.Paginate(out, in.PageArgs), nil
 		}).With(
-		mcptool.Only("project_id", "needs"),
+		mcptool.Only("project_id", "needs", "provider", "model"),
 		mcptool.Only("team_sessions", "limit", "offset"),
 		mcptool.Needs("needs", "project_id"),
+		mcptool.Needs("model", "project_id"),
+		mcptool.Needs("provider", "model"),
 		mcptool.Needs("container_logs", "id"),
 		mcptool.Needs("runner_logs", "id"),
 		mcptool.Needs("commands", "id"),

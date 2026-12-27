@@ -139,7 +139,15 @@ func (t transcriptSummaries) Write(ctx context.Context, userID, conversationID, 
 	if err != nil {
 		return "", err
 	}
-	return t.pairing.RunText(ctx, userID, c.WorkspaceID, projectID, title, prompt)
+	play, err := t.plays.CallSummaryPlay(ctx, c.WorkspaceID)
+	if err != nil {
+		return "", err
+	}
+	turn := pairing.TextTurn{UserID: userID, WorkspaceID: c.WorkspaceID, ProjectID: projectID, Title: title, Prompt: prompt}
+	if m := play.Model; m != nil {
+		turn.Provider, turn.Model, turn.ModelOptions = m.Provider, m.Model, m.Options
+	}
+	return t.pairing.RunText(ctx, turn)
 }
 
 // projectOf is the project of the thread a huddle was in, whose rules for agents add to the workspace's; "" outside any.

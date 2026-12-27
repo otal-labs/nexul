@@ -66,6 +66,13 @@ export interface PassOver {
 // "laptop is offline; build-box is full (2 of 2 running)".
 export const passOverLines = (passes: PassOver[]) => passes.map((p) => p.text).join("; ");
 
+// What a play asks of a computer: the labels it needs and its own model, "" for none.
+export interface PlacementAsk {
+  needs: string[];
+  provider: string;
+  model: string;
+}
+
 // Mirrors pairing.PlacementAnswer: where a run needing these labels lands now, or the refusal and who it passed over.
 export interface PlacementAnswer {
   needs: string[];
@@ -576,6 +583,9 @@ export type HarnessReadiness =
 
 // A run asks where instead of refusing when no computer of the person's has the project (ADR 0165).
 export const canChooseRunLocation = (readiness: HarnessReadiness): boolean => readiness.state === "needs_location";
+
+// A press opens the run dialog: a computer takes the run, or the dialog asks where.
+export const canOpenRun = (readiness: HarnessReadiness): boolean => readiness.state === "ready" || canChooseRunLocation(readiness);
 
 // Where a blocked state is fixed, kept beside its sentence so the sentence still reads alone as a tooltip.
 export interface ReadinessLink {

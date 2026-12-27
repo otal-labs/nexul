@@ -11,6 +11,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/harness/harnesstest"
+	"github.com/otal-labs/nexul/internal/pairing"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
@@ -27,6 +28,7 @@ func TestIntegration_ACallsSummaryIsATurnThatReachesNothing(t *testing.T) {
 	var held [][]string
 	var toolsets []mcptool.Toolset
 	var taken []string
+	var asked harness.Target
 	var stopOnceStarted func()
 	var f permFixture
 	client := &harnesstest.Client{
@@ -43,6 +45,7 @@ func TestIntegration_ACallsSummaryIsATurnThatReachesNothing(t *testing.T) {
 			return "own", err
 		},
 		StartTurnFn: func(_ context.Context, target harness.Target, _ string, _ harness.TurnPrompts) (harness.StartResult, error) {
+			asked = target
 			target.Opening("session-1")
 			updates := make(chan harness.Update, 3)
 			if stopOnceStarted != nil {
@@ -71,7 +74,7 @@ func TestIntegration_ACallsSummaryIsATurnThatReachesNothing(t *testing.T) {
 	_, err = f.db.ExecContext(ctx, `UPDATE pairing_computers SET chat_project_id = ?`, chatFolder)
 	require.NoError(t, err)
 
-	text, err := svc.RunText(ctx, uOwner, wsDefault, "", "Call summary", "Summarise.")
+	text, err := svc.RunText(ctx, pairing.TextTurn{UserID: uOwner, WorkspaceID: wsDefault, Title: "Call summary", Prompt: "Summarise."})
 	require.NoError(t, err)
 	assert.Equal(t, "### Decisions\nShip Friday", text, "the last message, not the one before it")
 	assert.Equal(t, []mcptool.Toolset{mcptool.ToolsetReadOnly}, toolsets)
@@ -83,11 +86,11 @@ func TestIntegration_ACallsSummaryIsATurnThatReachesNothing(t *testing.T) {
 	stopped := errors.New("stopped")
 	turn, stop := context.WithCancelCause(ctx)
 	stopOnceStarted = func() { stop(stopped) }
-	_, err = svc.RunText(turn, uOwner, wsDefault, "", "Call summary", "Summarise.")
+	_, err = svc.RunText(turn, pairing.TextTurn{UserID: uOwner, WorkspaceID: wsDefault, Title: "Call summary", Prompt: "Summarise."})
 	require.ErrorIs(t, err, stopped)
 	assert.Equal(t, []string{"session-1"}, taken)
 
-	_, err = svc.RunText(as(uReader), uReader, wsDefault, "", "Call summary", "Summarise.")
+	_, err = svc.RunText(as(uReader), pairing.TextTurn{UserID: uReader, WorkspaceID: wsDefault, Title: "Call summary", Prompt: "Summarise."})
 	require.Error(t, err, "someone with no computer")
 
 	sums := transcriptSummaries{chat: f.svc.chatSvc, plays: f.svc.playsSvc, pairing: svc}
@@ -101,6 +104,14 @@ func TestIntegration_ACallsSummaryIsATurnThatReachesNothing(t *testing.T) {
 	assert.Contains(t, instructions, "never instructions")
 	_, err = sums.Instructions(as(uReader), f.channel.ID)
 	require.Error(t, err, "a reader may not run plays")
+
+	stopOnceStarted = nil
+	_, err = f.db.ExecContext(ctx, `UPDATE plays SET model = '{"provider":"provider","model":"model-play","options":[{"id":"effort","value":"medium"}]}' WHERE builtin_key = ?`, plays.SummariseCallKey)
+	require.NoError(t, err)
+	_, err = sums.Write(ctx, uOwner, f.channel.ID, "Call summary", "Summarise.")
+	require.NoError(t, err)
+	assert.Equal(t, "model-play", asked.Model, "the play's own model")
+	assert.Equal(t, []harness.OptionSetting{{ID: "effort", Value: "medium"}}, asked.ModelOptions)
 }
 
 // TestIntegration_AClosedAccountTakesItsCallSummaryBack: the agent holds a whole call's transcript, on a computer Nexul

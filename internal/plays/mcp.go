@@ -27,6 +27,7 @@ type playResult struct {
 	Toolset            mcptool.Toolset `json:"toolset"`
 	WritesMemories     bool            `json:"writes_memories"`
 	Inputs             []Input         `json:"inputs,omitzero"`
+	Model              *ModelPick      `json:"model,omitempty"`
 	// MCPServers are the outside MCP servers its runs may use, set for one play read by id; a person picks them.
 	MCPServers []OutsideServer `json:"mcp_servers,omitempty"`
 	// CanRun is set on a listed play only: whether the caller may run it, from its own rules and their roles.
@@ -56,7 +57,7 @@ func toPlayResult(p *Play) playResult {
 	return playResult{
 		ID: p.ID, WorkspaceID: p.WorkspaceID, Label: p.Label, Type: p.Type, Description: p.Description,
 		Instructions: p.Instructions, Enabled: p.Enabled, ShowWhenStage: p.ShowWhenStage, ExcludedProjectIDs: p.ExcludedProjectIDs,
-		Repository: p.Repository, Needs: p.Needs, Toolset: p.Toolset, WritesMemories: p.WritesMemories, Inputs: p.Inputs,
+		Repository: p.Repository, Needs: p.Needs, Toolset: p.Toolset, WritesMemories: p.WritesMemories, Inputs: p.Inputs, Model: p.Model,
 	}
 }
 
@@ -85,6 +86,7 @@ type playCreateIn struct {
 	Toolset            mcptool.Toolset `json:"toolset,omitempty" enum:"full,read_only,tickets_docs" jsonschema:"The MCP tools its runs get; full by default."`
 	WritesMemories     bool            `json:"writes_memories,omitempty" jsonschema:"Lets tickets_docs runs write memories, not just propose."`
 	Inputs             []Input         `json:"inputs,omitempty" jsonschema:"What a run takes."`
+	Model              *ModelPick      `json:"model,omitempty" jsonschema:"The model its runs use, over the project's; play_run's wins."`
 }
 
 type playUpdateIn struct {
@@ -101,6 +103,7 @@ type playUpdateIn struct {
 	Toolset            mcptool.Toolset    `json:"toolset,omitempty" enum:"full,read_only,tickets_docs" jsonschema:"The MCP tools its runs get."`
 	WritesMemories     *bool              `json:"writes_memories,omitempty" jsonschema:"As in play_create."`
 	Inputs             *[]Input           `json:"inputs,omitempty" jsonschema:"Replaces its inputs; [] clears them."`
+	Model              *ModelPick         `json:"model,omitempty" jsonschema:"Replaces its whole model; {} clears it."`
 	AddAutoPlays       []autoPlayIn       `json:"add_auto_plays,omitempty" jsonschema:"Auto plays to add, each starting the play by itself when its moment matches. A new one starts switched off; turn it on with update_auto_plays."`
 	UpdateAutoPlays    []autoPlayChangeIn `json:"update_auto_plays,omitempty" jsonschema:"Changes by auto play id, from play_list; only the fields passed change."`
 	RemoveAutoPlays    []string           `json:"remove_auto_plays,omitempty" jsonschema:"Ids of auto plays to delete, from play_list."`
@@ -110,7 +113,7 @@ type playUpdateIn struct {
 }
 
 func (in playUpdateIn) changesPlay() bool {
-	return in.Label != nil || in.Description != nil || in.Instructions != nil || in.Enabled != nil || in.ShowWhenStage != nil || in.ExcludedProjectIDs != nil || in.Repository != "" || in.Needs != nil || in.Toolset != "" || in.WritesMemories != nil || in.Inputs != nil || len(in.Edits) > 0
+	return in.Label != nil || in.Description != nil || in.Instructions != nil || in.Enabled != nil || in.ShowWhenStage != nil || in.ExcludedProjectIDs != nil || in.Repository != "" || in.Needs != nil || in.Toolset != "" || in.WritesMemories != nil || in.Inputs != nil || in.Model != nil || len(in.Edits) > 0
 }
 
 type playDeleteIn struct {
@@ -123,7 +126,7 @@ func MCPTools(s *Service) []mcptool.Tool {
 	return []mcptool.Tool{
 		mcptool.New("play_list", "List plays",
 			"Lists the plays of a workspace the caller can see, each with its type, "+
-				"inputs, instructions, enabled switch, stage, excluded projects, and whether the caller may run it. Without type it "+
+				"inputs, model, instructions, enabled switch, stage, excluded projects, and whether the caller may run it. Without type it "+
 				"lists every play with its run health, and a caller with autoplays:read also gets each play's auto_plays: moment, "+
 				"conditions, priority, once_within_minutes, run_on, and enabled switch. With type (and "+
 				"project_id, plus stage for ticket plays) it lists only the plays the caller may run on that target, "+
@@ -164,7 +167,7 @@ func MCPTools(s *Service) []mcptool.Tool {
 				p, err := s.Create(WithViaMCP(ctx), in.WorkspaceID, CreateInput{
 					Label: in.Label, Type: in.Type, Description: in.Description, Instructions: in.Instructions,
 					Enabled: in.Enabled, ShowWhenStage: optionalStage(in.ShowWhenStage), ExcludedProjectIDs: in.ExcludedProjectIDs,
-					Repository: in.Repository, Needs: in.Needs, Toolset: in.Toolset, WritesMemories: in.WritesMemories, Inputs: in.Inputs,
+					Repository: in.Repository, Needs: in.Needs, Toolset: in.Toolset, WritesMemories: in.WritesMemories, Inputs: in.Inputs, Model: in.Model,
 				})
 				if err != nil {
 					return nil, err
@@ -386,7 +389,7 @@ func attachAutoPlays(ctx context.Context, s *Service, workspaceID string, page [
 func overlayPlay(p *Play, in playUpdateIn) UpdateInput {
 	out := UpdateInput{
 		Label: p.Label, Description: p.Description, Instructions: p.Instructions, Enabled: p.Enabled,
-		ShowWhenStage: p.ShowWhenStage, ExcludedProjectIDs: p.ExcludedProjectIDs, Repository: in.Repository, Needs: in.Needs, Toolset: in.Toolset, WritesMemories: in.WritesMemories, Inputs: in.Inputs,
+		ShowWhenStage: p.ShowWhenStage, ExcludedProjectIDs: p.ExcludedProjectIDs, Repository: in.Repository, Needs: in.Needs, Toolset: in.Toolset, WritesMemories: in.WritesMemories, Inputs: in.Inputs, Model: in.Model,
 	}
 	if in.Label != nil {
 		out.Label = *in.Label

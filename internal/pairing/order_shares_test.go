@@ -28,7 +28,7 @@ func newOrderShareFixture(t *testing.T, held permissions.Set) (*placementFixture
 
 func landsOn(t *testing.T, f *placementFixture) string {
 	t.Helper()
-	target, err := f.svc.PreviewTarget(t.Context(), "u1", "proj-1", false)
+	target, err := f.svc.PreviewTarget(t.Context(), "u1", "proj-1", false, "", "")
 	require.NoError(t, err)
 	return target.Computer.ID
 }

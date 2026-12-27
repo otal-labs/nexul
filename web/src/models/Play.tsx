@@ -3,6 +3,7 @@ import { z } from "zod";
 import { PLAY_INPUT_TYPES, PLAY_STAGES, PLAY_TOOLSET_LABELS, PLAY_TOOLSETS, type PlayInput, type PlayRunHealth, type PlayStage, type PlayToolset } from "@nexul/client-core/plays";
 
 import type { AutoPlay } from "@/models/AutoPlay";
+import type { OptionSetting } from "@/models/Pairing";
 
 // An interview play runs on a project's Interview page; its run target id is the project id. A stack play runs on a stack.
 export const PLAY_TYPES = ["ticket", "doc", "interview", "stack"] as const;
@@ -51,6 +52,13 @@ export const PLAY_INPUT_TYPE_OPTIONS = PLAY_INPUT_TYPES.map((type) => ({
   label: { text: "Text", number: "Number", choice: "Choice", boolean: "Yes or no" }[type],
 }));
 
+// The model a play's runs use, with its provider and options as one value (ADR 0609).
+export interface PlayModel {
+  provider: string;
+  model: string;
+  options?: OptionSetting[];
+}
+
 export interface Play {
   id: string;
   workspace_id: string;
@@ -70,6 +78,8 @@ export interface Play {
   writes_memories?: boolean;
   // Absent from an older server, whose plays ask for nothing.
   inputs?: PlayInput[];
+  // Absent when its runs take the project's model.
+  model?: PlayModel;
   // How many of its auto plays are switched on; the list sends it only to someone who reads auto plays.
   auto_plays_on?: number;
   // The seeded play this one is (fix-with-ai, to-tickets-via-ai, interview, test-with-ai, interview-draft, clarify, update-doc, audit, decisions-check, review-with-ai, investigate-crash), kept through renames; "" for a play a person made.
@@ -116,6 +126,12 @@ export const SavePlayFormSchema = z
         options: z.string(),
       }),
     ),
+    // Empty strings leave the model to the project.
+    model: z.object({
+      provider: z.string(),
+      model: z.string(),
+      options: z.array(z.object({ id: z.string(), value: z.union([z.string(), z.boolean()]) })),
+    }),
   })
   .refine(
     (data) =>
@@ -130,6 +146,8 @@ export const SavePlayFormSchema = z
 
 export type SavePlayFormData = z.infer<typeof SavePlayFormSchema>;
 
+const NO_MODEL = { provider: "", model: "", options: [] };
+
 export const emptyPlayForm = (): SavePlayFormData => ({
   label: "",
   type: "ticket",
@@ -143,6 +161,7 @@ export const emptyPlayForm = (): SavePlayFormData => ({
   toolset: "full",
   writes_memories: false,
   inputs: [],
+  model: NO_MODEL,
 });
 
 export const playToFormData = (play: Play): SavePlayFormData => ({
@@ -164,6 +183,7 @@ export const playToFormData = (play: Play): SavePlayFormData => ({
     default: input.default ?? "",
     options: (input.options ?? []).join(", "),
   })),
+  model: { ...NO_MODEL, ...play.model },
 });
 
 // The wire shape the gateway accepts: show_when_stage travels as null, never "".
@@ -180,6 +200,7 @@ export interface SavePlayRequest {
   toolset: PlayToolset;
   writes_memories: boolean;
   inputs: PlayInput[];
+  model: Required<PlayModel>;
 }
 
 export const toSavePlayRequest = (data: SavePlayFormData): SavePlayRequest => ({

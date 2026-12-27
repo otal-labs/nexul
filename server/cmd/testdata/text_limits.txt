@@ -153,7 +153,7 @@ play_queue copy: play_label; other: head_sha held_to lock_key moment reason repo
 play_trace_settings other: updated_by
 play_trail_mcp_calls other: outcome server_name tool
 play_trails text: custom_instructions; copy: play_label; other: activity failure_reason held_to inputs last_error mcp_server_ids model model_options passed_over provider question selected_memory_ids state target_type toolset usage via
-plays name: label; text: description instructions; other: builtin_key created_by excluded_project_ids inputs needs repository show_when_stage toolset type
+plays name: label; text: description instructions; other: builtin_key created_by excluded_project_ids inputs model needs repository show_when_stage toolset type
 preview_sessions other: host token_hash
 private_network_settings other: updated_by
 project_exports other: created_by error state
