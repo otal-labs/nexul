@@ -524,12 +524,11 @@ func (s *Service) openRuled(ctx context.Context, computer Computer, client harne
 	if !ok {
 		return fmt.Errorf("%w: this workspace has rules for agents, and T3 Code on %s holds a run to them only on its newer orchestrator; it moves to it once updated", apperrs.ErrConflict, computer.Name)
 	}
-	holds, err := s.repo.ListRunHolds(ctx, computer.ID)
+	idle, err := s.noRunOn(ctx, computer.ID)
 	if err != nil {
-		return fmt.Errorf("list the runs held to rules: %w", err)
+		return err
 	}
-	idle := !slices.ContainsFunc(holds, func(h RunHold) bool { return !h.Ended })
-	instance, err := ruled.OpenRuled(ctx, target.Session, target.Provider, target.Hook, idle)
+	instance, err := ruled.OpenRuled(ctx, target.Session, target.Provider, target.Hook, harness.RunMCP{}, idle)
 	if err != nil {
 		return err
 	}

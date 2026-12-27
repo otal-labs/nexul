@@ -157,7 +157,7 @@ func (a playsRunAsks) RunAsks(ctx context.Context, userID, computerID string, to
 func runRequest(userID, projectID string, choice plays.HarnessChoice, room pairing.Room) pairing.RunRequest {
 	req := pairing.RunRequest{
 		UserID: userID, ProjectID: projectID, Provider: choice.Provider, Model: choice.Model, ModelOptions: choice.ModelOptions, Room: room,
-		Repository: choice.Repository, Tests: choice.Tests, Needs: choice.Needs, Auto: choice.Auto, Assigned: choice.Assigned, OwnOnly: choice.OwnOnly, ComputerRule: choice.ComputerRule,
+		Repository: choice.Repository, Tests: choice.Tests, Needs: choice.Needs, Auto: choice.Auto, Assigned: choice.Assigned, OwnOnly: choice.OwnOnly, ComputerRule: choice.ComputerRule, OwnToken: choice.EveryTool,
 	}
 	if choice.ComputerID != "" {
 		req.ComputerIDs = []string{choice.ComputerID}
@@ -168,7 +168,7 @@ func runRequest(userID, projectID string, choice plays.HarnessChoice, room pairi
 func (a playsHarnessResolver) ResolveRecordedTarget(ctx context.Context, userID, _ string, choice plays.HarnessChoice) (plays.HarnessChoice, error) {
 	return toHarnessChoice(a.svc.ResolveConfirmedTarget(ctx, userID, pairing.ResolvedTarget{
 		Computer: pairing.Computer{ID: choice.ComputerID}, HarnessProjectID: choice.HarnessProjectID, Worktree: choice.Worktree,
-		Provider: choice.Provider, Model: choice.Model, ModelOptions: choice.ModelOptions,
+		Provider: choice.Provider, Model: choice.Model, ModelOptions: choice.ModelOptions, OwnToken: choice.EveryTool,
 	}))
 }
 

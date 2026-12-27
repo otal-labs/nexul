@@ -22,13 +22,19 @@ const (
 	// ruledCopyEnv records on such an instance what it was copied from, so a later turn can tell whether that has changed.
 	ruledCopyEnv = "NEXUL_RULES_COPY_OF"
 	ruledSuffix  = " (Nexul rules)"
-	claudeDriver = "claudeAgent"
+	runsSuffix   = " (Nexul runs)"
 )
 
-// ruledID names base's instance for runs held to rules; hashes, since T3 bounds an id's length and letters. The computer's
-// is in it because two Nexul instances can each know this T3 Code as a computer of theirs.
-func ruledID(computerID, base string) string {
-	return ruledOf(computerID) + shortHash(base)
+// ruledID names base's instance for runs held to rules, runs on a token of their own, or both; hashes, since T3 bounds an id's
+// length and letters. The computer's is in it because two Nexul instances can each know this T3 Code as a computer of theirs.
+func ruledID(computerID, base string, hook harness.Hook, mcp harness.RunMCP) string {
+	if mcp == (harness.RunMCP{}) {
+		return ruledOf(computerID) + shortHash(base)
+	}
+	if hook == (harness.Hook{}) {
+		return ruledOf(computerID) + shortHash(base+"\nruns")
+	}
+	return ruledOf(computerID) + shortHash(base+"\nrules and runs")
 }
 
 func ruledOf(computerID string) string {
@@ -46,7 +52,7 @@ func withoutRuled(providers []harness.Provider) []harness.Provider {
 
 // OpenRuled implements harness.RuledInstances. Claude Code keeps its sessions in its home folder and T3 resumes one on any
 // instance with the same home, so a thread that moves here, or back, goes on where it was.
-func (h *Harness) OpenRuled(ctx context.Context, s harness.Session, base string, hook harness.Hook, idle bool) (id string, err error) {
+func (h *Harness) OpenRuled(ctx context.Context, s harness.Session, base string, hook harness.Hook, mcp harness.RunMCP, idle bool) (id string, err error) {
 	c, err := h.connect(ctx, s)
 	if err != nil {
 		return "", err
@@ -58,11 +64,11 @@ func (h *Harness) OpenRuled(ctx context.Context, s harness.Session, base string,
 	if err != nil {
 		return "", err
 	}
-	inst, err := ruledInstance(instances, base, hook)
+	inst, err := ruledInstance(instances, base, hook, mcp)
 	if err != nil {
 		return "", err
 	}
-	id = ruledID(s.ComputerID, base)
+	id = ruledID(s.ComputerID, base, hook, mcp)
 	if have, ok := instances[id]; ok && (!idle || sameCopy(have, inst)) {
 		return id, h.awaitInstance(ctx, s, id)
 	}
@@ -71,10 +77,10 @@ func (h *Harness) OpenRuled(ctx context.Context, s harness.Session, base string,
 		return "", err
 	}
 	if !ok {
-		return "", fmt.Errorf("%w: Nexul's session with T3 Code on this computer predates rules for agents; pair the computer again", apperrs.ErrConflict)
+		return "", fmt.Errorf("%w: Nexul's session with T3 Code on this computer predates rules for agents and runs on a token of their own; pair the computer again", apperrs.ErrConflict)
 	}
 	if _, err := c.Call(ctx, "server.updateSettings", updateSettings{Mutation: instanceMutation{Operation: "upsert", InstanceID: id, Instance: &inst}}); err != nil {
-		return "", fmt.Errorf("add the t3 provider instance for runs held to rules: %w", err)
+		return "", fmt.Errorf("add the t3 provider instance for Nexul's runs: %w", err)
 	}
 	return id, h.awaitInstance(ctx, s, id)
 }
@@ -92,20 +98,32 @@ func copyOf(inst providerInstance) string {
 	return inst.Environment[i].Value
 }
 
-// ruledInstance is base's instance, or the built-in one of a driver with no settings of its own, whose agent asks hook.
-func ruledInstance(instances map[string]providerInstance, base string, hook harness.Hook) (providerInstance, error) {
+// ruledInstance is base's instance, or the built-in one of a driver with no settings of its own, whose agent asks hook and
+// reaches Nexul through mcp.
+func ruledInstance(instances map[string]providerInstance, base string, hook harness.Hook, mcp harness.RunMCP) (providerInstance, error) {
 	inst, ok := instances[base]
 	if !ok {
 		inst = providerInstance{Driver: base}
 	}
-	args, err := ruledArgs(inst, hook)
-	if err != nil {
-		return providerInstance{}, err
+	args, suffix := "", runsSuffix
+	if hook != (harness.Hook{}) {
+		ruled, err := ruledArgs(inst, hook)
+		if err != nil {
+			return providerInstance{}, err
+		}
+		args, suffix = ruled, ruledSuffix
+	}
+	if mcp != (harness.RunMCP{}) {
+		runs, err := runMCPArgs(inst, mcp)
+		if err != nil {
+			return providerInstance{}, err
+		}
+		args = strings.TrimSpace(runs + " " + args)
 	}
 	if slices.ContainsFunc(inst.Environment, func(v envVar) bool { return v.Sensitive || v.ValueRedacted }) {
-		return providerInstance{}, fmt.Errorf("%w: %s on this computer keeps a secret setting Nexul cannot copy, so a run on it can't be held to this workspace's rules; pick another provider or computer", apperrs.ErrConflict, base)
+		return providerInstance{}, fmt.Errorf("%w: %s on this computer keeps a secret setting Nexul cannot copy, so a run on it can't be held to this workspace's rules or have a token of its own; pick another provider or computer", apperrs.ErrConflict, base)
 	}
-	from, err := json.Marshal([]any{inst, hook})
+	from, err := json.Marshal([]any{inst, hook, mcp})
 	if err != nil {
 		return providerInstance{}, fmt.Errorf("encode a t3 provider instance: %w", err)
 	}
@@ -120,7 +138,7 @@ func ruledInstance(instances map[string]providerInstance, base string, hook harn
 	}
 	enabled := true
 	return providerInstance{
-		Driver: inst.Driver, DisplayName: name + ruledSuffix, AccentColor: inst.AccentColor, Enabled: &enabled, UsageAccess: inst.UsageAccess, Config: config,
+		Driver: inst.Driver, DisplayName: name + suffix, AccentColor: inst.AccentColor, Enabled: &enabled, UsageAccess: inst.UsageAccess, Config: config,
 		Environment: append(slices.Clone(inst.Environment), envVar{Name: ruledCopyEnv, Value: shortHash(string(from))}),
 	}, nil
 }
@@ -128,7 +146,7 @@ func ruledInstance(instances map[string]providerInstance, base string, hook harn
 // ruledArgs are the launch arguments that make Claude Code run hook before each tool call and each prompt. They outrank every
 // settings file a run could write, disableAllHooks included; only an organization's managed settings outrank them.
 func ruledArgs(inst providerInstance, hook harness.Hook) (string, error) {
-	if inst.Driver != claudeDriver {
+	if inst.Driver != harness.DriverClaude {
 		return "", fmt.Errorf("%w: this workspace has rules for agents, and only Claude can be held to them, not %s; pick Claude for this run", apperrs.ErrConflict, inst.Driver)
 	}
 	if strings.Contains(launchArgs(inst), "--settings") {
@@ -145,8 +163,30 @@ func ruledArgs(inst providerInstance, hook harness.Hook) (string, error) {
 	return settingsArg + "'" + string(settings) + "'", nil
 }
 
-// settingsArg is where a copy's own launch arguments end and Nexul's begin.
-const settingsArg = "--settings "
+// runMCPArgs give Claude Code a nexul server whose headers a command prints each time it connects, and once more when a call is
+// refused, in place of the one it was set up with; its other servers stay.
+func runMCPArgs(inst providerInstance, mcp harness.RunMCP) (string, error) {
+	if inst.Driver != harness.DriverClaude {
+		return "", fmt.Errorf("%w: only Claude can be handed a run's own token, not %s", apperrs.ErrConflict, inst.Driver)
+	}
+	if strings.Contains(launchArgs(inst), strings.TrimSpace(mcpConfigArg)) {
+		return "", fmt.Errorf("%w: Claude on this computer has an --mcp-config launch argument in T3 Code, which the one that gives a run its own token would replace; add those servers to Claude's own settings", apperrs.ErrConflict)
+	}
+	if strings.Contains(mcp.URL+mcp.HeadersHelper, "'") {
+		return "", fmt.Errorf("%w: the MCP address or the Nexul app's folder has a quote in it, so a run can't have a token of its own there", apperrs.ErrConflict)
+	}
+	server, err := json.Marshal(map[string]any{"mcpServers": map[string]any{"nexul": map[string]any{"type": "http", "url": mcp.URL, "headersHelper": mcp.HeadersHelper}}})
+	if err != nil {
+		return "", fmt.Errorf("encode the run's MCP config: %w", err)
+	}
+	return mcpConfigArg + "'" + string(server) + "'", nil
+}
+
+// A copy's own launch arguments end where the first of these, Nexul's, begins.
+const (
+	settingsArg  = "--settings "
+	mcpConfigArg = "--mcp-config "
+)
 
 // RetireRuled implements harness.RuledInstances.
 func (h *Harness) RetireRuled(ctx context.Context, s harness.Session) (err error) {
@@ -165,11 +205,12 @@ func (h *Harness) RetireRuled(ctx context.Context, s harness.Session) (err error
 		if !strings.HasPrefix(id, ruledOf(s.ComputerID)) {
 			continue
 		}
-		own, _, _ := strings.Cut(launchArgs(inst), settingsArg)
+		own, _, _ := strings.Cut(launchArgs(inst), mcpConfigArg)
+		own, _, _ = strings.Cut(own, settingsArg)
 		inst.Config = maps.Clone(inst.Config)
 		inst.Config["launchArgs"] = strings.TrimSpace(own)
 		inst.Environment = slices.DeleteFunc(slices.Clone(inst.Environment), func(v envVar) bool { return v.Name == ruledCopyEnv })
-		inst.DisplayName = strings.Replace(inst.DisplayName, ruledSuffix, " (from Nexul)", 1)
+		inst.DisplayName = strings.NewReplacer(ruledSuffix, " (from Nexul)", runsSuffix, " (from Nexul)").Replace(inst.DisplayName)
 		if _, err := c.Call(ctx, "server.updateSettings", updateSettings{Mutation: instanceMutation{Operation: "upsert", InstanceID: id, Instance: &inst}}); err != nil {
 			return fmt.Errorf("take the hook out of t3 provider instance %s: %w", id, err)
 		}
