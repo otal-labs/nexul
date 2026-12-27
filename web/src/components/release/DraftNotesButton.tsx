@@ -21,7 +21,7 @@ interface DraftNotesButtonProps {
 export const DraftNotesButton = ({ release, play, again }: DraftNotesButtonProps) => {
   const listIntoDoc = useListReleaseIntoDoc();
   const [newDocId, setNewDocId] = useState("");
-  const blocked = useRunBlockedReason(release.project_id);
+  const blocked = useRunBlockedReason(release.project_id, play);
 
   return (
     <>

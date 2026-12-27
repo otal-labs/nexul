@@ -18,16 +18,25 @@ import (
 // nothingHeld is a doc no one has: a turn held to it can read and write nothing over MCP (ADR 0343, ADR 0558).
 const nothingHeld = eventbus.HeldDoc + "none"
 
-// RunText has an agent answer prompt in one turn of its own on userID's own first ready computer, in its chat folder, and
+// TextTurn is one prompt answered as text: whose computer runs it, whose rules hold it, and the model it asks for, empty
+// for the person's.
+type TextTurn struct {
+	UserID, WorkspaceID, ProjectID string
+	Title, Prompt                  string
+	Provider, Model                string
+	ModelOptions                   []harness.OptionSetting
+}
+
+// RunText has an agent answer t's prompt in one turn of its own on its person's own first ready computer, in its chat folder, and
 // returns its last message. Its token reaches nothing in Nexul, since the prompt holds what it works from. No conversation
 // and no trail records it; ctx ending takes it back. It still has a shell there, so the workspace's and project's rules for
 // agents hold it like any run (ADR 0510).
-func (s *Service) RunText(ctx context.Context, userID, workspaceID, projectID, title, prompt string) (string, error) {
-	resolved, err := s.ResolveTarget(ctx, userID, "")
+func (s *Service) RunText(ctx context.Context, t TextTurn) (string, error) {
+	resolved, err := s.ResolveTargetOverride(ctx, t.UserID, "", "", t.Provider, t.Model, t.ModelOptions)
 	if err != nil {
 		return "", err
 	}
-	if resolved.Computer.UserID != userID {
+	if resolved.Computer.UserID != t.UserID {
 		return "", fmt.Errorf("%w: this runs only on a computer of your own, and none is ready", apperrs.ErrConflict)
 	}
 	client, err := s.client(resolved.Computer.Kind)
@@ -40,19 +49,19 @@ func (s *Service) RunText(ctx context.Context, userID, workspaceID, projectID, t
 	}
 	turnID, opened := target.TurnID, time.Time{}
 	target.Opening = func(sessionID string) { target.SessionID, opened = sessionID, s.now() }
-	held, err := s.HoldRun(ctx, workspaceID, projectID, resolved.Computer, &target, false)
+	held, err := s.HoldRun(ctx, t.WorkspaceID, t.ProjectID, resolved.Computer, &target, false)
 	if err != nil {
 		return "", err
 	}
 	agentDone := true
 	defer func() { held.End(ctx, agentDone) }()
 	ctx = eventbus.WithHeldTo(ctx, []string{nothingHeld})
-	closeRun, err := s.OpenGuestRun(ctx, userID, resolved.Computer, client, &target, mcptool.ToolsetReadOnly)
+	closeRun, err := s.OpenGuestRun(ctx, t.UserID, resolved.Computer, client, &target, mcptool.ToolsetReadOnly)
 	if err != nil {
 		return "", err
 	}
 	defer closeRun(context.WithoutCancel(ctx))
-	text, err := followText(ctx, client, &target, title, prompt, held)
+	text, err := followText(ctx, client, &target, t.Title, t.Prompt, held)
 	if err == nil {
 		if settleErr := client.Settle(ctx, target); settleErr != nil {
 			logging.FromCtx(ctx).Warn("settle a one-off turn's thread", "session", target.SessionID, "error", settleErr)
@@ -60,7 +69,7 @@ func (s *Service) RunText(ctx context.Context, userID, workspaceID, projectID, t
 		return text, nil
 	}
 	if target.SessionID != "" {
-		endErr := s.EndCase(ctx, userID, resolved.Computer.ID, target.SessionID, turnID, opened)
+		endErr := s.EndCase(ctx, t.UserID, resolved.Computer.ID, target.SessionID, turnID, opened)
 		agentDone = endErr == nil
 		err = errors.Join(err, endErr)
 	}

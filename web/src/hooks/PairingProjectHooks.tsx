@@ -16,15 +16,17 @@ import {
 import type { LiveFollower } from "@/lib/live";
 import { COMPUTER_DEFAULT, findModel, slugName, type ModelPick } from "@/models/ModelPick";
 import {
-  canChooseRunLocation,
   linkSaysSomething,
   type HarnessProvider,
   type PairingDefaults,
   type PlacementAnswer,
+  type PlacementAsk,
   type ProjectLink,
   type ProjectLinkFormData,
   type ReadinessLink,
+  canOpenRun,
 } from "@/models/Pairing";
+import type { Play } from "@/models/Play";
 
 export const getProjectLinksKey = "getProjectLinks";
 
@@ -35,17 +37,21 @@ export const useFetchProjectLinks = () =>
     queryFn: async () => (await api.get<{ links: ProjectLink[] }>("/api/pairing/projects")).data.links,
   });
 
+// The part of a play that decides where its runs can go.
+type RunBlockPlay = Pick<Play, "repository" | "model">;
+
 // What blocks a play in the project and where it is fixed: no message when one can start, or when it would ask where;
-// undefined until readiness has loaded. tests is a play that works in the project's tests repository.
-export const useRunBlock = (projectId: string, tests = false): { message: string; link?: ReadinessLink } | undefined => {
-  const readiness = useHarnessReadiness(projectId, tests);
-  if (readiness === undefined) return undefined;
-  if (readiness.state === "ready" || canChooseRunLocation(readiness)) return { message: "" };
+// undefined until readiness has loaded. A play whose own model can't run opens when another would, since its dialog takes one.
+export const useRunBlock = (projectId: string, play?: RunBlockPlay): { message: string; link?: ReadinessLink } | undefined => {
+  const readiness = useHarnessReadiness(projectId, play?.repository === "tests", play?.model);
+  const others = useHarnessReadiness(projectId, play?.repository === "tests");
+  if (readiness === undefined || others === undefined) return undefined;
+  if (readiness.state === "ready" || canOpenRun(readiness) || canOpenRun(others)) return { message: "" };
   return readiness;
 };
 
 // Why no play can start in the project, "" when one can; undefined until readiness has loaded.
-export const useRunBlockedReason = (projectId: string, tests = false): string | undefined => useRunBlock(projectId, tests)?.message;
+export const useRunBlockedReason = (projectId: string, play: RunBlockPlay): string | undefined => useRunBlock(projectId, play)?.message;
 
 // A link changes which computer the caller's turns in that project land on, so readiness refetches with it.
 export const invalidateProjectLinks = (client: QueryClient) =>
@@ -129,15 +135,17 @@ export const useDefaultsSummary = (defaults: PairingDefaults | undefined): strin
   return [computersLabel((ordered ?? []).map((c) => c.name)), model].filter(Boolean).join(" · ");
 };
 
-// Where the viewer's runs in a project land now, one answer per set of needs, in one read however many plays share them.
-export const useProjectPlacement = (projectId: string, needsSets: string[][]) => {
-  const keys = needsSets.map((needs) => needs.join(","));
+// Where the viewer's runs in a project land now, one answer per ask, in one read however many plays share it.
+export const useProjectPlacement = (projectId: string, asks: PlacementAsk[]) => {
   return useQuery({
-    queryKey: [getHarnessResolveKey, "placement", projectId, keys],
+    queryKey: [getHarnessResolveKey, "placement", projectId, asks],
     queryFn: async () => {
-      const query = new URLSearchParams(keys.map((needs) => ["needs", needs]));
+      const named = asks.some((ask) => ask.model !== "");
+      const query = new URLSearchParams(
+        asks.flatMap((ask) => [["needs", ask.needs.join(",")], ...(named ? [["provider", ask.provider], ["model", ask.model]] : [])]),
+      );
       return (await api.get<{ answers: PlacementAnswer[] }>(`/api/pairing/projects/${projectId}/placement?${query}`)).data.answers;
     },
-    enabled: projectId !== "" && keys.length > 0,
+    enabled: projectId !== "" && asks.length > 0,
   });
 };

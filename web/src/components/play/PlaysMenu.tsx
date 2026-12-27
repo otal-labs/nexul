@@ -9,27 +9,32 @@ import { useFetchMe } from "@/hooks/AuthHooks";
 import { useFetchApplicablePlays } from "@/hooks/PlayHooks";
 import { useActiveTrail, useStopTrail } from "@/hooks/TrailHooks";
 import { useHasPermission } from "@/hooks/WorkspaceHooks";
-import { useRunBlock } from "@/hooks/PairingProjectHooks";
+import { useRunBlock, useRunBlockedReason } from "@/hooks/PairingProjectHooks";
 import { RELEASE_NOTES_KEY, RETROSPECTIVE_KEY, SUMMARISE_CALL_KEY, type Play } from "@/models/Play";
 
 interface PlayMenuRowProps {
   play: Play;
-  disabled: boolean;
+  projectId: string;
+  running: boolean;
   onChoose: (play: Play) => void;
 }
 
-// One row in the Plays menu: label and description, disabled together with the reason shown above the list.
-const PlayMenuRow = ({ play, disabled, onChoose }: PlayMenuRowProps) => (
-  <button
-    type="button"
-    disabled={disabled}
-    onClick={() => onChoose(play)}
-    className="flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left transition-colors duration-150 ease-standard hover:bg-accent disabled:opacity-50"
-  >
-    <span className="text-sm font-medium">{play.label}</span>
-    {play.description !== "" && <span className="font-mono text-xs text-muted-foreground">{play.description}</span>}
-  </button>
-);
+// One row in the Plays menu: label and description, disabled while a run is going or no computer can take this play's.
+const PlayMenuRow = ({ play, projectId, running, onChoose }: PlayMenuRowProps) => {
+  const blocked = useRunBlockedReason(projectId, play);
+  return (
+    <button
+      type="button"
+      disabled={running || blocked !== ""}
+      title={blocked || undefined}
+      onClick={() => onChoose(play)}
+      className="flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left transition-colors duration-150 ease-standard hover:bg-accent disabled:opacity-50"
+    >
+      <span className="text-sm font-medium">{play.label}</span>
+      {play.description !== "" && <span className="font-mono text-xs text-muted-foreground">{play.description}</span>}
+    </button>
+  );
+};
 
 const disabledReason = (running: boolean, blocked: string | undefined): string => {
   if (running) return "a run is in progress";
@@ -64,7 +69,6 @@ export const PlaysMenu = ({ workspaceId, projectId, docId }: PlaysMenuProps) => 
   const running = activeTrail !== undefined;
   const canStop = running && (activeTrail.starter_id === me?.user.id || canWrite);
   const reason = disabledReason(running, blocked);
-  const rowsDisabled = reason !== "" || blocked === undefined;
 
   const choose = (play: Play) => {
     setMenuOpen(false);
@@ -101,7 +105,7 @@ export const PlaysMenu = ({ workspaceId, projectId, docId }: PlaysMenuProps) => 
             </Button>
           )}
           {plays.map((play) => (
-            <PlayMenuRow key={play.id} play={play} disabled={rowsDisabled} onChoose={choose} />
+            <PlayMenuRow key={play.id} play={play} projectId={projectId} running={running} onChoose={choose} />
           ))}
         </PopoverContent>
       </Popover>

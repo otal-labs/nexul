@@ -35,6 +35,7 @@ const PlayHarness = () => {
     toolset: "full",
     writes_memories: false,
     inputs: [],
+    model: { provider: "", model: "", options: [] },
   };
   return (
     <div>
