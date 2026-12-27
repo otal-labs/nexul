@@ -720,10 +720,10 @@ func (s *Service) ResolveConfirmedTarget(ctx context.Context, userID string, tar
 	if err != nil {
 		return nil, err
 	}
-	if m := s.noTokenThere(userID, resolved); m != nil {
-		return nil, m
+	if resolved, err = s.requireSetup(ctx, resolved); err != nil {
+		return nil, err
 	}
-	return s.requireSetup(ctx, resolved)
+	return resolved, s.noTokenThere(userID, resolved)
 }
 
 func (s *Service) resolveConfirmedTarget(ctx context.Context, userID string, target ResolvedTarget) (*ResolvedTarget, error) {

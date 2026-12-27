@@ -143,7 +143,7 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 	}
 	defer release()
 	pick.Tests = play.Repository == RepositoryTests
-	pick.Needs, pick.EveryTool = play.Needs, mayDoAll(play.Toolset, eventbus.HeldTo(ctx), nil)
+	pick.Needs, pick.EveryTool = play.Needs, mayDoAll(play.Toolset, eventbus.HeldTo(ctx), trail.MCPServerIDs)
 	pick.ComputerRule = tgt.computerRule
 	choice, err := r.resolveHarness(ctx, trail, targetTitle, pick, mode)
 	if err != nil {

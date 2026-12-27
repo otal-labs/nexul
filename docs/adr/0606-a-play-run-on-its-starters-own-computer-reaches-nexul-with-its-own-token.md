@@ -44,6 +44,9 @@ person's said `computer`.
 Rejected: an instance per run, which costs the thread its history; one token in the copy's environment, which all runs there would
 share; and a header with the thread's id beside the computer's token, which whoever holds that token could set to any run.
 
+A run Nexul gave up on is over too: one it could not find again after a restart, because the computer was away as well, is
+followed again once the computer is back, and what it does from then on is the computer's.
+
 Work an agent left in the background goes on after its run is over, and is the computer's from then on. So is a thread a run starts
 itself with T3 Code's own tools: it has an id of its own, which names no run.
 

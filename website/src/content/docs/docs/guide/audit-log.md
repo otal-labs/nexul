@@ -32,7 +32,7 @@ It also says how the change came in, as `via`:
 | `server` | `nexul server owner-link`, run on the server's own machine, with the Owner the link is for in the action. The row can't say who ran it |
 | `owner_link` | someone who signed in as an Owner with such a link |
 
-Nexul reads `via` from the credential, never from anything the caller sends, so an agent cannot claim to be a different run. A play run on Claude always has a token of its own. On another agent it has one when it runs on someone else's computer, is held to fewer Nexul tools, or was set off by a call that waited for approval; otherwise it uses your computer's token, so its rows say `computer`. Look a run up by its trail id with `trail_list`.
+Nexul reads `via` from the credential, never from anything the caller sends, so an agent cannot claim to be a different run. A play run on Claude has a token of its own, except for what it does after Nexul restarted while the computer was away and found the run again later; those rows say `computer`. On another agent it has one when it runs on someone else's computer, is held to fewer Nexul tools, or was set off by a call that waited for approval; otherwise it uses your computer's token, so its rows say `computer`. Look a run up by its trail id with `trail_list`.
 
 Rows written before Nexul recorded `via` have none, which means not recorded.
 

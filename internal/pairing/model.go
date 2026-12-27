@@ -642,6 +642,9 @@ func (e *NotConfiguredError) Error() string {
 		return "None of your computers has this project. Pick a computer and its T3 project; it's remembered for this project, " +
 			"and Settings → Computers changes it, under Where runs go."
 	}
+	if e.Reason == ReasonNoComputerReady && e.ComputerID != "" {
+		return passOverLines(e.PassedOver)
+	}
 	if e.Reason == ReasonNoComputerReady {
 		return "none of your computers can take it: " + passOverLines(e.PassedOver)
 	}
