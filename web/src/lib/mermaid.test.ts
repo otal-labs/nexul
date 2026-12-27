@@ -25,7 +25,7 @@ describe("renderMermaid", () => {
   it("picks the dark theme in dark mode and passes a parse error on", async () => {
     mermaid.render.mockRejectedValue(new Error("Parse error"));
     await expect(renderMermaid("graph", true)).rejects.toThrow("Parse error");
-    expect(mermaid.initialize).toHaveBeenCalledWith(expect.objectContaining({ theme: "dark" }));
+    expect(mermaid.initialize).toHaveBeenCalledWith(expect.objectContaining({ theme: "classic-dark" }));
   });
 });
 

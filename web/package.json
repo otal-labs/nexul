@@ -48,7 +48,7 @@
     "livekit-client": "^2.26.3",
     "lowlight": "^3.3.0",
     "lucide-react": "1.94.0",
-    "mermaid": "^12.4.1",
+    "mermaid": "^13.0.0",
     "motion": "^15.0.2",
     "radix-ui": "1.9.0",
     "react": "^19.3.1",
