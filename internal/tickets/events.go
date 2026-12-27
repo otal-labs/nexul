@@ -359,5 +359,5 @@ type EvidenceChangedEvent struct {
 type FeedbackChangedEvent struct {
 	ProjectID string `json:"project_id" jsonschema:"The project whose board changed."`
 	RequestID string `json:"request_id,omitempty" jsonschema:"The request that changed, empty for the board's own settings."`
-	Change    string `json:"change" enum:"board,posted,voted,commented,promoted,archived,restored"`
+	Change    string `json:"change" enum:"board,posted,voted,commented,promoted,archived,restored,expired"`
 }

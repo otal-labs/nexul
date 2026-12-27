@@ -8,6 +8,8 @@ export interface FeedbackBoard {
   // Visitors may sign in with a mailed link, and signed-in ones are mailed when a request of theirs ships.
   sign_in?: boolean;
   ship_mail?: boolean;
+  // How many days archived requests and unsigned visitors' ids are kept; 0 is for good.
+  keep_days?: number;
   url?: string;
   updated_at: string;
 }
@@ -49,6 +51,14 @@ export const FEEDBACK_BOARD_SIGN_IN_HINT =
   "Lets a visitor sign in with a link in their mail, so their votes count once for their address. Nexul stores the address encrypted and shows it to nobody but them. Turned off, every stored address is deleted.";
 
 export const FEEDBACK_BOARD_SHIP_MAIL_HINT = "Mails everyone who posted or voted on a request while signed in, once, when its ticket is done. Each mail has a link that stops them.";
+
+// The server gives a new board the same 90 days when none are sent.
+export const FEEDBACK_BOARD_NEW_KEEP_DAYS = 90;
+export const FEEDBACK_BOARD_KEEP_DAYS = [30, 90, 180, 365, 0];
+export const keepDaysLabel = (days: number) => (days === 0 ? "For good" : days === 365 ? "1 year" : `${days} days`);
+
+export const FEEDBACK_BOARD_KEEP_HINT =
+  "An archived request is deleted this long after you archive it, with its votes and comments. What ties an older post to a visitor who didn't sign in goes too; the vote still counts.";
 
 export const FEEDBACK_BOARD_MAIL_OFF = "Needs the instance's mail turned on, under Settings, Connectors, Email, and its address set.";
 
