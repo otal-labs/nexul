@@ -444,7 +444,7 @@ func (c *Client) fetchAssetBody(ctx context.Context, assetURL string) (io.ReadCl
 	}
 	resp, err := c.cfg.HTTP.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("fetch release asset: %w", err)
+		return nil, apperrs.Retryable(fmt.Errorf("fetch release asset: %w", err))
 	}
 	if resp.StatusCode != http.StatusOK {
 		statusErr := statusError(resp.StatusCode, "fetch release asset")
@@ -469,7 +469,7 @@ func (c *Client) newRequest(ctx context.Context, rawURL string) (*http.Request, 
 func (c *Client) do(req *http.Request, action string) (*http.Response, error) {
 	resp, err := c.cfg.HTTP.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", action, err)
+		return nil, apperrs.Retryable(fmt.Errorf("%s: %w", action, err))
 	}
 	if resp.StatusCode != http.StatusOK {
 		statusErr := statusError(resp.StatusCode, action)
