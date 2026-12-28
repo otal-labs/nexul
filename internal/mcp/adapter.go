@@ -15,6 +15,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -73,18 +74,18 @@ func (s server) handler(instanceURL func(context.Context) (string, error)) http.
 		logger = slog.Default()
 	}
 	limits := ratelimit.NewKeyed(callsPerSecond, callBurst, 0)
-	servers := map[mcptool.Toolset]*sdk.Server{}
-	for _, toolset := range mcptool.Toolsets {
-		servers[toolset] = s.sdkServer(toolset, limits, logger)
+	// Each is built when the first call asks for it: a start is not held up by one nobody uses.
+	servers := map[mcptool.Toolset]func() *sdk.Server{}
+	for _, toolset := range append(slices.Clone(mcptool.Toolsets), closedToolset) {
+		servers[toolset] = sync.OnceValue(func() *sdk.Server { return s.sdkServer(toolset, limits, logger) })
 	}
-	closed := s.sdkServer("closed", limits, logger)
 	h := sdk.NewStreamableHTTPHandler(func(r *http.Request) *sdk.Server {
 		actor, _ := identity.ActorFromCtx(r.Context())
 		srv, ok := servers[mcptool.Toolset(cmp.Or(actor.Toolset, string(mcptool.ToolsetFull)))]
 		if !ok {
-			return closed
+			return servers[closedToolset]()
 		}
-		return srv
+		return srv()
 	}, &sdk.StreamableHTTPOptions{
 		Stateless:                    true,
 		JSONResponse:                 true,
@@ -95,6 +96,9 @@ func (s server) handler(instanceURL func(context.Context) (string, error)) http.
 	})
 	return originGuard(instanceURL, h)
 }
+
+// closedToolset names no toolset, so its server allows no tool: a token held to one this version doesn't know gets it.
+const closedToolset mcptool.Toolset = "closed"
 
 // sdkServer is the SDK server for one toolset: the tools it allows, and every resource and prompt.
 func (s server) sdkServer(toolset mcptool.Toolset, limits *ratelimit.Keyed, logger *slog.Logger) *sdk.Server {
