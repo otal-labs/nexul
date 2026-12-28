@@ -1,6 +1,7 @@
 package dns
 
 import (
+	"cmp"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,6 +15,7 @@ func TestServedOn(t *testing.T) {
 	old, elsewhere := &Gateway{ID: "g-old", Kind: GatewayProxy, Machine: "old", ServiceName: "traefik"}, &Gateway{ID: "g-new", Kind: GatewayProxy, Machine: "new", ServiceName: "traefik"}
 	tests := map[string]struct {
 		left     LeftContainers
+		machine  string
 		gateways []*Gateway
 		// exposures is each hostname's gateway and the container it names, and own the ones that are the stack's.
 		exposures map[string][2]string
@@ -48,10 +50,24 @@ func TestServedOn(t *testing.T) {
 			tunnels: []Tunnel{
 				{ID: "t-1", Hostname: "a", Service: "http://localhost:3000"}, {ID: "t-2", Hostname: "b", Service: "http://10.0.0.7"}, {ID: "t-3", Hostname: "c", Service: "http://localhost:8080"}, {ID: "t-4", Hostname: "d", Service: "http://api:3000"},
 				{ID: "t-5", Hostname: "e", Service: "http://Old:3000"}, {ID: "t-6", Hostname: "f", Service: "http://old.example.com:3000"}, {ID: "t-7", Hostname: "g", Service: "http://new.example.com:3000"},
+				{ID: "t-8", Hostname: "h", Service: "http://host.docker.internal:3000"},
 			},
-			want: []string{"a", "b", "e", "f"},
+			want: []string{"a", "b", "e", "f", "h"},
 		},
-		"a tunnel whose connector is the stack": {tunnels: []Tunnel{{ID: "t-1", Hostname: "a", Service: "http://api:3000", AgentServiceID: "shop"}}, want: []string{"a"}},
+		"a tunnel to a machine with a dot in its name": {machine: "old.example.com", tunnels: []Tunnel{{ID: "t-1", Hostname: "a", Service: "http://old.example.com:3000"}}, want: []string{"a"}},
+		"a gateway whose machine is not known":         {gateways: []*Gateway{{ID: "g-1", ServiceName: "traefik"}}, exposures: map[string][2]string{"a": {"g-1", "shop-web-1"}}, want: []string{"a"}},
+		"a gateway known by its container's name": {
+			gateways: []*Gateway{{ID: "g-1", Machine: "old", ServiceName: "shop-web-1"}}, exposures: map[string][2]string{"a": {"g-1", "api"}}, want: []string{"a", "what the gateway shop-web-1 serves"},
+		},
+		"a tunnel whose connector is the stack":            {tunnels: []Tunnel{{ID: "t-1", Hostname: "a", Service: "http://api:3000", AgentServiceID: "shop"}}, want: []string{"a"}},
+		"a tunnel whose connector is an adopted container": {tunnels: []Tunnel{{ID: "t-1", Hostname: "a", Service: "http://api:3000", AgentServiceID: "c-web"}}, want: []string{"a"}},
+		"a tunnel whose connector is a gateway of it": {
+			gateways: []*Gateway{{ID: "g-1", Kind: GatewayTunnel, Machine: "old", TunnelID: "t-1", ServiceID: "shop", ServiceName: "agent"}},
+			tunnels:  []Tunnel{{ID: "t-1", Hostname: "a", Service: "http://api:3000"}}, want: []string{"a", "what the gateway agent serves"},
+		},
+		"a tunnel whose connector is another stack": {
+			tunnels: []Tunnel{{ID: "t-1", Hostname: "a", Service: "http://shop:3000", AgentServiceID: "s-somewhere"}, {ID: "t-2", Hostname: "b", Service: "http://shop:3000", AgentServiceID: "s-new"}}, want: []string{"a"},
+		},
 		"a deleted stack, of which only the slug is known": {
 			left: LeftContainers{StackID: "gone", Names: []string{"shop"}, Prefix: "shop-"}, tunnels: []Tunnel{{ID: "t-1", Hostname: "a", Service: "http://shop-db-1:80"}, {ID: "t-2", Hostname: "b", Service: "http://shopping:80"}}, want: []string{"a"},
 		},
@@ -61,6 +77,10 @@ func TestServedOn(t *testing.T) {
 			s, repo, _, _ := proxyFixture(t)
 			clear(repo.gateways)
 			clear(repo.exposures)
+			// The stack itself runs on its new machine by now.
+			for stack, machine := range map[string]string{"shop": "new", "s-new": "new", "s-somewhere": ""} {
+				s.containers.(*fakeContainerLookup).add(stack, ExposureTarget{ContainerID: "c-" + stack, StackID: stack, Machine: machine})
+			}
 			for _, g := range tc.gateways {
 				repo.gateways[g.ID] = g
 			}
@@ -74,7 +94,7 @@ func TestServedOn(t *testing.T) {
 			if tc.left.StackID == "" {
 				tc.left = shop
 			}
-			got, err := s.ServedOn(t.Context(), "old", tc.left)
+			got, err := s.ServedOn(t.Context(), cmp.Or(tc.machine, "old"), tc.left)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})

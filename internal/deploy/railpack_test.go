@@ -62,6 +62,25 @@ func TestUpdateStack_KeepsHowItBuildsUntilAFileTakesOver(t *testing.T) {
 	assert.Nil(t, stack.BuildSource.Railpack)
 }
 
+// A start command kept from the repository the stack built before would start the new one's code with it.
+func TestKeepingRailpack_EndsWithWhatItWasFor(t *testing.T) {
+	was := &BuildSource{RepoOwner: "acme", RepoName: "api", Railpack: &RailpackBuild{StartCommand: "node a.js"}}
+	for name, tt := range map[string]struct {
+		now      BuildSource
+		strategy Strategy
+		kept     bool
+	}{
+		"the same repository, written another way": {BuildSource{RepoOwner: "Acme", RepoName: "API"}, StrategyRun, true},
+		"another repository":                       {BuildSource{RepoOwner: "acme", RepoName: "shop"}, StrategyRun, false},
+		"a fork of it":                             {BuildSource{RepoOwner: "alice", RepoName: "api"}, StrategyRun, false},
+		"a compose stack":                          {BuildSource{RepoOwner: "acme", RepoName: "api"}, StrategyCompose, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tt.kept, tt.now.keepingRailpack(was, tt.strategy).Railpack != nil)
+		})
+	}
+}
+
 // TestRailpack_ABranchCopyAndARollbackBuildTheSameWay: both go through the ordinary build deploy, which says how it builds.
 func TestRailpack_ABranchCopyAndARollbackBuildTheSameWay(t *testing.T) {
 	t.Parallel()

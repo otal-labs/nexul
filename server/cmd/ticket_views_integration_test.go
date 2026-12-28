@@ -13,6 +13,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
@@ -67,12 +68,19 @@ func TestTicketViews_PrivateStaysTheOwnersAndSharingFollowsTheProject(t *testing
 
 	assert.NotContains(t, viewNames(t, f, uReader), "Mine")
 	// Viewing as the owner answers as them, yet their private views stay theirs (ADR 0160).
-	viewingAs := withTestMemo(identity.WithActor(context.Background(), identity.Actor{ID: uWriter, Viewer: &identity.ViewerRef{ID: uOwner, WorkspaceID: wsDefault}}))
-	seenAs, err := s.ListViews(viewingAs, pGeneral)
-	require.NoError(t, err)
-	assert.Empty(t, seenAs, "someone viewing as the owner lists none of their private views")
-	_, _, err = s.PageTickets(viewingAs, tickets.TicketFilter{ViewID: private.ID}, paging.Window{})
-	require.ErrorIs(t, err, apperrs.ErrNotFound, "nor runs one")
+	for who, actor := range map[string]identity.Actor{
+		"someone viewing as the owner":  {Viewer: &identity.ViewerRef{ID: uOwner, WorkspaceID: wsDefault}},
+		"an automation the owner wrote": {Automation: &identity.AutomationRef{ID: "automation-1", WorkspaceID: wsDefault}},
+		"an app holding their token":    {Scopes: []string{string(permissions.TicketsRead)}},
+	} {
+		actor.ID = uWriter
+		ctx := withTestMemo(identity.WithActor(context.Background(), actor))
+		seenAs, err := s.ListViews(ctx, pGeneral)
+		require.NoError(t, err)
+		assert.Empty(t, seenAs, "%s lists none of their private views", who)
+		_, _, err = s.PageTickets(ctx, tickets.TicketFilter{ViewID: private.ID}, paging.Window{})
+		require.ErrorIs(t, err, apperrs.ErrNotFound, "%s runs none either", who)
+	}
 	_, err = viewTickets(t, f, uReader, private.ID)
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "someone else's private view is not found, even by id")
 	_, err = s.UpdateView(as(uOwner), private.ID, tickets.ViewPatch{Shared: new(true)})

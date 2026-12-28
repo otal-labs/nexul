@@ -2,6 +2,7 @@ package deploy_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -149,6 +150,26 @@ func TestLeftCopies_WhatStillServesOrIsAnothersGoesOn(t *testing.T) {
 	left, err := r.store.LeftCopies.ListLeft(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, left)
+}
+
+// unreadNames stands for a store that can't say which stack has a name on a machine.
+type unreadNames struct{ deploy.StackRepo }
+
+func (unreadNames) GetBySlugAndMachine(context.Context, string, string) (*deploy.Stack, error) {
+	return nil, apperrs.Retryable(errors.New("database is locked"))
+}
+
+// What is stopped is found by its name, and that may be another stack's by now.
+func TestLeftCopies_NothingIsStoppedWhileTheNamesHolderCannotBeRead(t *testing.T) {
+	r := newLeftRig(t)
+	served := func(context.Context, string, deploy.LeftContainers) ([]string, error) { return nil, nil }
+	r.deploys("d1", "alpha", deploy.StatusHealthy)
+	reads := r.svc
+	r.svc = deploy.NewService(r.store.Deploys, unreadNames{r.store.Stacks}, r.store.Services, &testProjects{store: r.store})
+	r.svc.SetLeftCopies(r.store.LeftCopies, r, served)
+	assert.Empty(t, r.deploys("d2", "beta", deploy.StatusHealthy))
+	r.svc = reads
+	assert.Equal(t, []string{"alpha now on beta: api"}, r.runnerConnects())
 }
 
 // TestLeftCopies_AMachineWhereNothingStartedIsLeftAlone: a deploy whose build or pull failed there left no container.

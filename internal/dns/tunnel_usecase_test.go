@@ -297,6 +297,17 @@ func TestService_RotateTunnelCredentials(t *testing.T) {
 		assert.Equal(t, "brand-new-token", token)
 	})
 
+	t.Run("a refused rotation keeps the token there is", func(t *testing.T) {
+		repo, tunnel := newFakeRepo(), newFakeTunnelProvider()
+		require.NoError(t, repo.SaveTunnel(t.Context(), Tunnel{ID: "t1", Name: "one", Token: "old"}))
+		tunnel.rotateErr = apperrs.Retryable(errBoom)
+		_, err := newTunnelService(repo, tunnel, nil).RotateTunnelCredentials(t.Context(), "t1")
+		require.ErrorIs(t, err, apperrs.ErrRetryable)
+		stored, err := repo.GetTunnel(t.Context(), "t1")
+		require.NoError(t, err)
+		assert.Equal(t, "old", stored.Token)
+	})
+
 	t.Run("empty id is invalid", func(t *testing.T) {
 		s := newTunnelService(newFakeRepo(), newFakeTunnelProvider(), nil)
 		_, err := s.RotateTunnelCredentials(context.Background(), "")
