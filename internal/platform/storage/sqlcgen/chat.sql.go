@@ -656,6 +656,18 @@ func (q *Queries) IsNoteFile(ctx context.Context, arg IsNoteFileParams) (bool, e
 	return exists, err
 }
 
+const isNoteOpen = `-- name: IsNoteOpen :one
+SELECT CAST(deleted_at IS NULL AND attachment_id IS NOT NULL AND attachment_id <> '' AS INTEGER) AS open FROM messages WHERE id = ?
+`
+
+// Asked before every keystroke of a note's live text, so it reads neither the message nor its reactions.
+func (q *Queries) IsNoteOpen(ctx context.Context, id string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, isNoteOpen, id)
+	var open int64
+	err := row.Scan(&open)
+	return open, err
+}
+
 const listAcceptedAsks = `-- name: ListAcceptedAsks :many
 SELECT id FROM messages WHERE ask_status = 'accepted' AND deleted_at IS NULL ORDER BY ask_decided_at
 `

@@ -181,11 +181,8 @@ func (s *Service) writeNote(ctx context.Context, m *Message, membersOnly bool, m
 
 // NoteLocked reports a message whose file refuses live edits: one that is deleted or is not a note.
 func (s *Service) NoteLocked(ctx context.Context, messageID string) (bool, error) {
-	m, err := s.repo.GetMessage(ctx, messageID)
-	if err != nil {
-		return false, err
-	}
-	return m.DeletedAt != nil || m.AttachmentID == "", nil
+	open, err := s.repo.NoteOpen(ctx, messageID)
+	return err == nil && !open, err
 }
 
 // NoteMarkdown is a note's stored file for its live room; the hub has asked who may join.
