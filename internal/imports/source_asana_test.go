@@ -136,7 +136,7 @@ func TestAsanaSource_ImportsTasksThenSubtasksWithFreshLinksAndResumes(t *testing
 		Status: StatusRef{Name: "In progress", Kind: StatusProgress}, Labels: []string{"ui"},
 		Assignee: Person{Email: "alice@example.com", Name: "Alice Doe"}, DueOn: "2026-12-03",
 		Comments: []Comment{{SourceID: "502", Body: "Ready", Author: Person{Email: "bob@example.com", Name: "Bob Roe"}, At: time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)}},
-		Files:    got.Files,
+		Files:    got.Files, FileLinks: map[string]string{got.Files[0]: "https://app.asana.com/app/asana/-/get_asset?asset_id=601"},
 	}, got)
 	assert.Equal(t, "302", sink.tickets[1].SourceID)
 	assert.Equal(t, "301", sink.tickets[1].Parent, "a subtask names its parent")
