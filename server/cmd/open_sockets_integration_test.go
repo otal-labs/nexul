@@ -117,6 +117,9 @@ func TestOpenEditor_EndsWithItsPersonsAccess(t *testing.T) {
 			carol, bob := c.dial(t, "/ws/collab/"+doc+"?mode=edit&", c.everyBits), c.dial(t, "/ws/collab/"+doc+"?mode=edit&", c.owner)
 			require.True(t, readsUntil(t, carol, `"init"`))
 			require.True(t, readsUntil(t, bob, `"init"`))
+			// The first to open it loads its text, and until then the room takes nothing from anyone.
+			require.NoError(t, carol.Write(t.Context(), websocket.MessageText, []byte(`{"type":"update","update":"AQID"}`)))
+			require.True(t, readsUntil(t, bob, `"update"`))
 
 			lose(t, c, doc)
 
