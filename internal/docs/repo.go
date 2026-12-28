@@ -90,6 +90,8 @@ type Repo interface {
 	Update(ctx context.Context, d *Doc, editorID, via string, events SavedEvents) error
 	SetArchived(ctx context.Context, id string, archived bool, evts ...eventbus.OutboxEvent) error
 	SetLocked(ctx context.Context, id string, locked bool, evts ...eventbus.OutboxEvent) error
+	// Locked is GetByID's Locked alone, for a check made on every keystroke.
+	Locked(ctx context.Context, id string) (bool, error)
 	// GetTrashed reads a doc in the trash, which GetByID reads as gone.
 	GetTrashed(ctx context.Context, id string) (*Doc, error)
 	// GetOrTrashed reads a doc wherever it is, for the server's own bookkeeping: no caller is ever shown it.
