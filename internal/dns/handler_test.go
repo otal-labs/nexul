@@ -87,6 +87,9 @@ func TestHandler_ServiceHostname_CRUD(t *testing.T) {
 
 	rec = doJSON(t, h.Routes(), http.MethodPost, "/api/dns/service-hostnames", in)
 	require.Equal(t, http.StatusCreated, rec.Code)
+	var created ServiceHostname
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &created))
+	assert.Equal(t, "api.example.com", created.Hostname)
 
 	rec = doJSON(t, h.Routes(), http.MethodGet, "/api/dns/service-hostnames", nil)
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
