@@ -1635,9 +1635,8 @@ func (s *Service) HandleStatusChanged(ctx context.Context, ev eventbus.Event) er
 		return apperrs.Fatal(fmt.Errorf("%w: unknown deploy status %q", apperrs.ErrInvalid, p.Status))
 	}
 	if p.Error != "" {
-		line := LogLine{TS: s.now().UnixMilli(), Text: "deploy failed: " + p.Error}
-		if err := s.repo.AppendLogLines(ctx, p.ID, []LogLine{line}); err != nil {
-			return fmt.Errorf("append deploy %s log: %w", p.ID, err)
+		if err := s.logFailure(ctx, p); err != nil {
+			return err
 		}
 	}
 	if err := s.recordCheckout(ctx, p, status); err != nil {
@@ -1664,6 +1663,22 @@ func (s *Service) HandleStatusChanged(ctx context.Context, ev eventbus.Event) er
 		}
 	}
 	return s.deployPushBehind(ctx, p.ID)
+}
+
+// logFailure writes why the deploy failed as its log's last line, once: a later step that fails has the event come again.
+func (s *Service) logFailure(ctx context.Context, p DeployStatusChangedEvent) error {
+	line := LogLine{TS: s.now().UnixMilli(), Text: "deploy failed: " + p.Error}
+	lines, err := s.repo.ListLogLines(ctx, p.ID, 0)
+	if err != nil {
+		return fmt.Errorf("read deploy %s log: %w", p.ID, err)
+	}
+	if slices.ContainsFunc(lines, func(l LogLine) bool { return l.Text == line.Text }) {
+		return nil
+	}
+	if err := s.repo.AppendLogLines(ctx, p.ID, []LogLine{line}); err != nil {
+		return fmt.Errorf("append deploy %s log: %w", p.ID, err)
+	}
+	return nil
 }
 
 // recordCheckout stores the commit and address the runner reported, before the status lands so that write is the

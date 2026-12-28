@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -81,6 +82,8 @@ type fakeExpo struct {
 	batches [][]sentMessage
 	reply   func(m sentMessage) ticket
 	status  int
+	refuse  map[int]bool // the requests, counted from 0, answered with a 502
+	took    []sentMessage
 }
 
 func (f *fakeExpo) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -90,8 +93,16 @@ func (f *fakeExpo) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.mu.Lock()
+	refused := f.refuse[len(f.batches)]
 	f.batches = append(f.batches, batch)
+	if !refused && f.status == 0 {
+		f.took = append(f.took, batch...)
+	}
 	f.mu.Unlock()
+	if refused {
+		w.WriteHeader(http.StatusBadGateway)
+		return
+	}
 	if f.status != 0 {
 		w.WriteHeader(f.status)
 		return
@@ -234,6 +245,35 @@ func TestHandleNotificationPushRequested_ManyPhones_BatchesByHundred(t *testing.
 	assert.Len(t, expo.batches[0], 100)
 	assert.Len(t, expo.batches[1], 100)
 	assert.Len(t, expo.batches[2], 50)
+}
+
+// The bus runs a failed event again as a whole; the phones of the batches Expo took have rung.
+func TestHandleNotificationPushRequested_ABatchThatFails_IsSentAgainAlone(t *testing.T) {
+	expo, tokens := &fakeExpo{refuse: map[int]bool{1: true, 3: true}}, &fakeTokens{}
+	for i := range 250 {
+		tokens.targets = append(tokens.targets, Target{SessionID: "s", UserID: "u1", Token: fmt.Sprint("phone-", i)})
+	}
+	s := newSender(t, expo, tokens, &fakeNamer{})
+	ev := event(t, pushItem{ID: "a:u1", UserID: "u1"})
+
+	require.ErrorIs(t, s.HandleNotificationPushRequested(t.Context(), ev), apperrs.ErrRetryable)
+	require.ErrorIs(t, s.HandleNotificationPushRequested(t.Context(), ev), apperrs.ErrRetryable, "the second batch alone, refused once more")
+	require.NoError(t, s.HandleNotificationPushRequested(t.Context(), ev))
+
+	rang := map[string]int{}
+	for _, m := range expo.took {
+		rang[m.To]++
+	}
+	assert.Len(t, rang, 250, "nobody is left out")
+	for phone, n := range rang {
+		assert.Equal(t, 1, n, phone)
+	}
+
+	other := event(t, pushItem{ID: "b:u1", UserID: "u1"})
+	other.ID = "evt-2"
+	expo.took = nil
+	require.NoError(t, s.HandleNotificationPushRequested(t.Context(), other))
+	assert.Len(t, expo.took, 250, "the next event reaches every phone")
 }
 
 func TestHandleNotificationPushRequested_ExpoDown_IsRetryable(t *testing.T) {

@@ -18,7 +18,9 @@ type filedTicket struct{ project, title, body, developer string }
 
 type fakeDesk struct {
 	filed    []filedTicket
+	ids      map[string]string
 	comments map[string][]string
+	posted   map[string]bool
 	closed   map[string]bool
 	fileErr  error
 	openErr  error
@@ -26,25 +28,32 @@ type fakeDesk struct {
 }
 
 func newFakeDesk() *fakeDesk {
-	return &fakeDesk{comments: map[string][]string{}, closed: map[string]bool{}}
+	return &fakeDesk{ids: map[string]string{}, comments: map[string][]string{}, posted: map[string]bool{}, closed: map[string]bool{}}
 }
 
-func (f *fakeDesk) File(_ context.Context, _, projectID, title, body, developer string) (string, error) {
+func (f *fakeDesk) FiledAs(key string) string { return f.ids[key] }
+
+func (f *fakeDesk) File(_ context.Context, key, projectID, title, body, developer string) (string, error) {
 	if f.fileErr != nil {
 		return "", f.fileErr
 	}
 	f.filed = append(f.filed, filedTicket{projectID, title, body, developer})
-	return "t" + string(rune('0'+len(f.filed))), nil
+	f.ids[key] = "t" + string(rune('0'+len(f.filed)))
+	return f.ids[key], nil
 }
 
 func (f *fakeDesk) Open(_ context.Context, _, id string) (bool, error) {
 	return !f.closed[id], f.openErr
 }
 
-func (f *fakeDesk) Comment(_ context.Context, id, body string) error {
+func (f *fakeDesk) Comment(_ context.Context, id, key, body string) error {
 	if f.postErr != nil {
 		return f.postErr
 	}
+	if key != "" && f.posted[id+key] {
+		return nil
+	}
+	f.posted[id+key] = true
 	f.comments[id] = append(f.comments[id], body)
 	return nil
 }
