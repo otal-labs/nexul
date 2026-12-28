@@ -23,6 +23,7 @@ type fakeStore struct {
 	failAppend bool
 	loadErr    error
 	resetErr   error
+	loaded     func() // runs once a replay is read, before it is returned
 }
 
 func newFakeStore() *fakeStore {
@@ -40,7 +41,11 @@ func (f *fakeStore) LoadReplay(ctx context.Context, docID string) (Replay, error
 	if f.loadErr != nil {
 		return Replay{}, f.loadErr
 	}
-	return f.MemoryStore.LoadReplay(ctx, docID)
+	replay, err := f.MemoryStore.LoadReplay(ctx, docID)
+	if f.loaded != nil {
+		f.loaded()
+	}
+	return replay, err
 }
 
 func (f *fakeStore) Reset(ctx context.Context, docID string) (int64, error) {
@@ -160,6 +165,13 @@ func newTestSession(store Store) *session {
 		clients:  make(map[*client]struct{}),
 		presence: make(map[int]string),
 	}
+}
+
+// join puts c in the room without the replay a real one gets first.
+func (s *session) join(c *client) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.clients[c] = struct{}{}
 }
 
 // drain reads one frame from a client's queue with a bound, so tests never hang.

@@ -120,7 +120,6 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		hangUp: func() { _ = conn.CloseNow() }, //nolint:errcheck // the read loop sees the close and ends the connection
 	}
 	s := h.session(docID)
-	s.join(c)
 	h.log.Info("collab joined", "doc", docID, "user", actor.ID, "mode", mode)
 	defer func() {
 		s.leave(c)

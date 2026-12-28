@@ -64,14 +64,11 @@ type session struct {
 // SittingIdle is how long a room's text may go without a writable update before the sitting's version is written.
 const SittingIdle = 5 * time.Minute
 
-func (s *session) join(c *client) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.clients[c] = struct{}{}
-}
-
-// sendInit pushes the stored replay to the joined client: snapshot, increments, seq, and presence roster.
+// sendInit lets c into the room with the stored replay as its first frame: snapshot, increments, seq, and presence roster.
+// Under writeMu, so the room it reads is still the room it joins: no edit, save or reset lands in between.
 func (s *session) sendInit(ctx context.Context, c *client) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	replay, err := s.store.LoadReplay(ctx, s.docID)
 	if err != nil {
 		return err
@@ -81,6 +78,11 @@ func (s *session) sendInit(ctx context.Context, c *client) error {
 		return err
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c.closed {
+		return errPeerGone
+	}
+	s.clients[c] = struct{}{}
 	s.seq, c.typedAt = replay.Seq, replay.Seq
 	s.saved = nameOf(body)
 	if !s.loaded {
@@ -98,7 +100,6 @@ func (s *session) sendInit(ctx context.Context, c *client) error {
 		presence = append(presence, PresenceMsg{ClientID: id, Payload: p})
 	}
 	init := ServerMsg{Type: msgInit, Seq: replay.Seq, Snapshot: replay.Snapshot, Updates: replay.Increments, Presence: presence, Saved: s.saved, Seeds: seed, Unseeded: blank}
-	s.mu.Unlock()
 	if err := s.send(c, init); err != nil {
 		return err
 	}
