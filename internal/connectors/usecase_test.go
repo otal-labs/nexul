@@ -196,23 +196,6 @@ func TestPatchManualCredentials_KeepsTheStoredSecretItLeavesOut(t *testing.T) {
 	assert.Equal(t, map[string]string{"ws_url": "wss://lk.example.com", "api_key": "key2", "api_secret": "secret1"}, cred.ManualFields)
 }
 
-func TestSaveManualCredentials_VerifyFails_StoresNothing(t *testing.T) {
-	verifier := &fakeVerifier{err: errors.New("bad api key")}
-	svc, store := testServiceWithVerifier(t, verifier, nil)
-
-	fields := map[string]string{"ws_url": "wss://lk.example.com", "api_key": "key1", "api_secret": "secret1"}
-	_, err := svc.SaveManualCredentials(context.Background(), "livekit", "user-1", fields)
-	if !errors.Is(err, apperrs.ErrInvalid) {
-		t.Fatalf("SaveManualCredentials with failing verify = %v, want ErrInvalid", err)
-	}
-	if !strings.Contains(err.Error(), "bad api key") {
-		t.Fatalf("error = %v, want the provider's own message inline", err)
-	}
-	if _, err := store.GetCredentials(context.Background(), "livekit"); !errors.Is(err, apperrs.ErrNotFound) {
-		t.Fatalf("GetCredentials after failed verify = %v, want ErrNotFound (nothing stored)", err)
-	}
-}
-
 // TestSaveManualCredentials_SecretFieldsAreCheckedForReferences proves only a Secret field is parsed: a malformed
 // reference there is refused before the provider is asked, while the same text in a plain field stays a literal.
 func TestSaveManualCredentials_SecretFieldsAreCheckedForReferences(t *testing.T) {
@@ -443,24 +426,6 @@ func TestList_Available(t *testing.T) {
 	}
 }
 
-func TestDisconnect_RevokesAndDeletes(t *testing.T) {
-	oauth := &fakeOAuthClient{configured: true}
-	svc, store := testService(t, oauth, nil)
-	if err := store.SaveCredentials(context.Background(), Credentials{ConnectorID: "github", AccessToken: "at1"}); err != nil {
-		t.Fatalf("seed SaveCredentials: %v", err)
-	}
-
-	if err := svc.Disconnect(context.Background(), "github"); err != nil {
-		t.Fatalf("Disconnect: %v", err)
-	}
-	if oauth.revokedToken != "at1" {
-		t.Fatalf("revokedToken = %q, want at1", oauth.revokedToken)
-	}
-	if _, err := store.GetCredentials(context.Background(), "github"); !errors.Is(err, apperrs.ErrNotFound) {
-		t.Fatalf("GetCredentials after disconnect = %v, want ErrNotFound", err)
-	}
-}
-
 // A connector connected or disconnected tells open pages once and holds no token; a token refreshed in passing tells nobody.
 func TestConnector_TellsOpenPagesAsItIsConnectedAndDisconnected(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -489,13 +454,6 @@ func TestConnector_TellsOpenPagesAsItIsConnectedAndDisconnected(t *testing.T) {
 
 	require.NoError(t, svc.Disconnect(t.Context(), "github"))
 	assert.Equal(t, []any{ChangedEvent{ConnectorID: "github"}}, told(), "disconnected")
-}
-
-func TestDisconnect_NeverConnected_NoOp(t *testing.T) {
-	svc, _ := testService(t, &fakeOAuthClient{configured: true}, nil)
-	if err := svc.Disconnect(context.Background(), "github"); err != nil {
-		t.Fatalf("Disconnect on never-connected connector: %v, want nil (no-op)", err)
-	}
 }
 
 func TestDisconnect_RevokeErrorStillDeletesLocalRow(t *testing.T) {

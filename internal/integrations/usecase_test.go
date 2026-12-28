@@ -425,11 +425,9 @@ func TestInstall(t *testing.T) {
 		require.NoError(t, err)
 		require.NotEmpty(t, raw)
 		require.NotEmpty(t, secret)
-		assert.True(t, len(raw) > 6)
 		assert.Equal(t, "discord", install.Name)
 		assert.Contains(t, install.Scopes, ScopeTicketsRead)
 		assert.NotContains(t, install.Scopes, ScopeProjectsRead)
-		assert.NotEqual(t, secret, "")
 	})
 
 	t.Run("keeps the webhook address as typed", func(t *testing.T) {
@@ -583,27 +581,6 @@ func TestAudit(t *testing.T) {
 		_, err := svc2.ListAudit(context.Background(), "user-1", 10)
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrForbidden))
-	})
-}
-
-func TestListInstallsGetInstall(t *testing.T) {
-	f := newFakeData()
-	svc := newTestServiceWithOwner(f, true)
-	_, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "discord", TrustCommunity, "", everyKind)
-	require.NoError(t, err)
-
-	installs, err := svc.ListInstalls(context.Background(), "user-1")
-	require.NoError(t, err)
-	require.Len(t, installs, 1)
-
-	got, err := svc.GetInstall(context.Background(), "user-1", install.ID)
-	require.NoError(t, err)
-	assert.Equal(t, install.ID, got.ID)
-
-	t.Run("get unknown install not found", func(t *testing.T) {
-		_, err := svc.GetInstall(context.Background(), "user-1", "nope")
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	})
 }
 

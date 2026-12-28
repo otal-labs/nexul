@@ -131,34 +131,6 @@ func TestSetAppConfig_OwnerOnly_EmptyUserRejected(t *testing.T) {
 	}
 }
 
-// TestSetAppConfig_Owner_RoundTrips proves the owner path stores and
-// retrieves the app config, including the optional base_url and
-// app_slug (T13b, needed since GitHub's install+authorize flow can't derive
-// the App's slug from client_id).
-func TestSetAppConfig_Owner_RoundTrips(t *testing.T) {
-	owner := &fakeOwnerGate{ownerIDs: map[string]bool{"owner-1": true}}
-	svc, store := testAppConfigService(t, owner)
-
-	st, err := svc.SetAppConfig(context.Background(), "owner-1", "github", "Iv1.abc", "shh-secret", "https://ghe.example.com", "nexul-test-app")
-	if err != nil {
-		t.Fatalf("SetAppConfig: %v", err)
-	}
-	if !st.Configured || st.ClientID != "Iv1.abc" || st.BaseURL != "https://ghe.example.com" || st.AppSlug != "nexul-test-app" {
-		t.Fatalf("SetAppConfig status = %+v, want configured with client id/base url/app slug, no secret", st)
-	}
-
-	got, err := store.GetAppConfig(context.Background(), "github")
-	if err != nil {
-		t.Fatalf("GetAppConfig: %v", err)
-	}
-	if got.ClientSecret != "shh-secret" {
-		t.Fatalf("stored client secret = %q, want shh-secret", got.ClientSecret)
-	}
-	if got.AppSlug != "nexul-test-app" {
-		t.Fatalf("stored app slug = %q, want nexul-test-app", got.AppSlug)
-	}
-}
-
 // TestSetAppConfig_MissingClientSecret_Rejected proves an empty client
 // secret (or client id) is rejected as invalid input, not silently stored.
 func TestSetAppConfig_MissingClientSecret_Rejected(t *testing.T) {

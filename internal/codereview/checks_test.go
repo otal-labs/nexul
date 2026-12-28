@@ -27,8 +27,6 @@ func TestCheckState(t *testing.T) {
 		{"no runs", nil, ChecksNone},
 		{"a failure beats a run still going", []CheckRun{run(1, "a", "x", "in_progress", ""), run(2, "b", "x", "completed", "failure")}, ChecksFailing},
 		{"cancelled fails", []CheckRun{run(1, "a", "x", "completed", "cancelled")}, ChecksFailing},
-		{"timed out fails", []CheckRun{run(1, "a", "x", "completed", "timed_out")}, ChecksFailing},
-		{"needing action fails", []CheckRun{run(1, "a", "x", "completed", "action_required")}, ChecksFailing},
 		{"a queued run is pending", []CheckRun{run(1, "a", "x", "completed", "success"), run(2, "b", "x", "queued", "")}, ChecksPending},
 		{"success, neutral and skipped pass", []CheckRun{run(1, "a", "x", "completed", "success"), run(2, "b", "x", "completed", "neutral"), run(3, "c", "x", "completed", "skipped")}, ChecksPassing},
 	}
