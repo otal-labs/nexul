@@ -55,10 +55,6 @@ func (s *Service) createDecisionsLog(ctx context.Context, projectID, title, when
 	if !errors.Is(err, apperrs.ErrNotFound) {
 		return nil, fmt.Errorf("get decisions log for project %s: %w", projectID, err)
 	}
-	normalized, err := richtext.Normalize(body)
-	if err != nil {
-		return nil, fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
-	}
 	title = strings.TrimSpace(title)
 	if title == "" {
 		title = decisionsLogTitle
@@ -70,7 +66,7 @@ func (s *Service) createDecisionsLog(ctx context.Context, projectID, title, when
 	now := s.now().UTC()
 	m := &Memory{
 		ID: ids.New(), WorkspaceID: workspaceID, ProjectID: projectID, Kind: KindDecisionsLog,
-		Title: title, WhenToUse: whenToUse, Body: normalized, Version: 1,
+		Title: title, WhenToUse: whenToUse, Body: richtext.Normalize(body), Version: 1,
 		CreatedBy: actor.ID, CreatedAt: now, UpdatedBy: actor.ID, UpdatedAt: now,
 	}
 	// Its first text is anyone's, so it waits for a person as an ordinary memory does; once published, every entry goes out.
@@ -102,12 +98,8 @@ func (s *Service) DecisionEntriesCiting(ctx context.Context, projectID string, r
 	if log, err = asRead(ctx, log); err != nil {
 		return []string{}, nil
 	}
-	md, err := richtext.ToMarkdown(log.Body)
-	if err != nil {
-		return nil, fmt.Errorf("export decisions log %s: %w", log.ID, err)
-	}
 	out := []string{}
-	for _, entry := range decisionEntries(md) {
+	for _, entry := range decisionEntries(richtext.ToMarkdown(log.Body)) {
 		if citesAny(entry, refs) {
 			out = append(out, entry)
 		}

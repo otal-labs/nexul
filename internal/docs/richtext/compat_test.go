@@ -21,8 +21,7 @@ func TestCompatProbe(t *testing.T) {
 			`{"type":"doc","content":[{"type":"taskList","content":[{"type":"taskItem","attrs":{"checked":false},"content":[{"type":"paragraph","content":[{"type":"text","text":"a"}]}]},{"type":"taskItem","attrs":{"checked":true},"content":[{"type":"paragraph","content":[{"type":"text","text":"b"}]},{"type":"taskList","content":[{"type":"taskItem","attrs":{"checked":false},"content":[{"type":"paragraph","content":[{"type":"text","text":"c"}]}]}]}]}]}]}`},
 	}
 	for _, tt := range tests {
-		got, err := markdownToJSON(tt.md)
-		require.NoError(t, err)
+		got := markdownToJSON(tt.md)
 		var gotV, wantV any
 		require.NoError(t, json.Unmarshal([]byte(got), &gotV))
 		require.NoError(t, json.Unmarshal([]byte(tt.want), &wantV))

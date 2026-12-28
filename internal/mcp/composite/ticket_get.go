@@ -188,11 +188,7 @@ func (d *ticketDetail) addHistory(ctx context.Context, t *tickets.Service, id st
 	if err != nil {
 		return err
 	}
-	body, err := richtext.ToMarkdown(v.Body)
-	if err != nil {
-		body = v.Body
-	}
-	d.Body = body
+	d.Body = richtext.ToMarkdown(v.Body)
 	if len(h.Versions) > 0 {
 		d.CurrentVersion = h.Versions[0].Version
 	}

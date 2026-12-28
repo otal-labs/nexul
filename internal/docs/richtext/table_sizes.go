@@ -14,10 +14,7 @@ func KeepTableSizes(prev, next string) string {
 	for i := range min(len(fromTables), len(toTables)) {
 		keepSizes(fromTables[i], toTables[i])
 	}
-	out, err := MarshalJSON(to)
-	if err != nil {
-		return next
-	}
+	out := MarshalJSON(to)
 	return out
 }
 

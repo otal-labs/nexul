@@ -42,7 +42,7 @@ func (r *DocsRepo) Create(ctx context.Context, d *docs.Doc, evts ...eventbus.Out
 			FolderID:  d.FolderID,
 			Title:     d.Title,
 			Body:      d.Body,
-			BodyMd:    richtext.SearchText(d.Body),
+			BodyMd:    richtext.ToMarkdown(d.Body),
 			Snippet:   docSnippet(d.Body),
 			Version:   int64(d.Version),
 			Archived:  boolToInt(d.Archived),
@@ -182,7 +182,7 @@ func (r *DocsRepo) Update(ctx context.Context, d *docs.Doc, editorID, via string
 		}
 		keepStored(d, cur)
 		version, err := q.UpdateDoc(ctx, sqlcgen.UpdateDocParams{
-			Title: d.Title, Body: d.Body, BodyMd: richtext.SearchText(d.Body), Snippet: docSnippet(d.Body),
+			Title: d.Title, Body: d.Body, BodyMd: richtext.ToMarkdown(d.Body), Snippet: docSnippet(d.Body),
 			UpdatedAt: d.UpdatedAt.Unix(), ID: d.ID,
 		})
 		if err != nil {
@@ -281,7 +281,7 @@ func (r *DocsRepo) CommitBody(ctx context.Context, d *docs.Doc, editorID string,
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		stored, err := q.CommitDocBody(ctx, sqlcgen.CommitDocBodyParams{
-			Title: sql.NullString{String: d.Title, Valid: !d.KeepTitle}, Body: d.Body, BodyMd: richtext.SearchText(d.Body),
+			Title: sql.NullString{String: d.Title, Valid: !d.KeepTitle}, Body: d.Body, BodyMd: richtext.ToMarkdown(d.Body),
 			Snippet: docSnippet(d.Body), UpdatedAt: d.UpdatedAt.Unix(), ID: d.ID,
 		})
 		if err != nil {

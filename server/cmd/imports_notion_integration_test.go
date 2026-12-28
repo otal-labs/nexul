@@ -179,8 +179,7 @@ func TestImport_ACancelledNotionImportArchivesTheDocItNeverFilled_AndARerunBring
 	onboarding, err = f.svc.docsSvc.Get(ctx, onboarding.ID)
 	require.NoError(t, err)
 	assert.False(t, onboarding.Archived, "a re-run brings it back")
-	md, err := richtext.ToMarkdown(onboarding.Body)
-	require.NoError(t, err)
+	md := richtext.ToMarkdown(onboarding.Body)
 	assert.Contains(t, md, "/api/attachments/")
 }
 
@@ -287,8 +286,7 @@ func TestImport_ADocRenamedWhileItsFilesCopy_KeepsTheNewTitle(t *testing.T) {
 	got, err := f.svc.docsSvc.Get(ctx, renamed)
 	require.NoError(t, err)
 	assert.Equal(t, "Welcome aboard", got.Title)
-	md, err := richtext.ToMarkdown(got.Body)
-	require.NoError(t, err)
+	md := richtext.ToMarkdown(got.Body)
 	assert.Contains(t, md, "/api/attachments/")
 }
 
@@ -334,8 +332,7 @@ func TestImport_ANotionTreeBecomesOneFolderOfLinkedDocsWithItsImages_AndARerunUp
 	markdown := func(title string) string {
 		d, err := f.svc.docsSvc.Get(ctx, byTitle[title])
 		require.NoError(t, err)
-		md, err := richtext.ToMarkdown(d.Body)
-		require.NoError(t, err)
+		md := richtext.ToMarkdown(d.Body)
 		return md
 	}
 	root := markdown("Handbook")

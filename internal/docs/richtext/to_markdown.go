@@ -9,49 +9,37 @@ import (
 	"unicode/utf8"
 )
 
-// JSONToMarkdown renders a canonical Tiptap document as markdown.
-func JSONToMarkdown(body string) (string, error) {
-	doc, err := UnmarshalJSON(body)
-	if err != nil {
-		return "", err
-	}
-	return docToMarkdown(doc)
-}
-
-func docToMarkdown(doc *Doc) (string, error) {
+// DocToMarkdown renders a parsed document as markdown.
+func DocToMarkdown(doc *Doc) string {
 	var blocks []string
 	for _, n := range upgradeChecklists(unnested(nil, doc.Content, 0, false)) {
-		rendered, err := renderBlock(n)
-		if err != nil {
-			return "", err
-		}
-		blocks = append(blocks, rendered)
+		blocks = append(blocks, renderBlock(n))
 	}
-	return strings.Join(blocks, "\n\n"), nil
+	return strings.Join(blocks, "\n\n")
 }
 
-func renderBlock(n Node) (string, error) {
+func renderBlock(n Node) string {
 	switch n.Type {
 	case "paragraph":
-		return renderParagraph(n), nil
+		return renderParagraph(n)
 	case "heading":
-		return renderHeading(n), nil
+		return renderHeading(n)
 	case "blockquote":
 		return renderBlockquote(n)
 	case "bulletList", "orderedList", "taskList":
 		return renderList(n)
 	case "codeBlock":
-		return renderCodeBlock(n), nil
+		return renderCodeBlock(n)
 	case "horizontalRule":
-		return "---", nil
+		return "---"
 	case "image":
-		return renderImage(n), nil
+		return renderImage(n)
 	case "table":
 		return renderTable(n)
 	case "text":
-		return renderInline([]Node{n}), nil
+		return renderInline([]Node{n})
 	default:
-		return renderUnknownBlock(n), nil
+		return renderUnknownBlock(n)
 	}
 }
 
@@ -90,31 +78,23 @@ func renderHeading(n Node) string {
 	return strings.Repeat("#", level) + " " + text
 }
 
-func renderBlockquote(n Node) (string, error) {
-	rendered, err := renderBlocks(n.Content)
-	if err != nil {
-		return "", err
-	}
-	return "> " + strings.ReplaceAll(rendered, "\n", "\n> "), nil
+func renderBlockquote(n Node) string {
+	return "> " + strings.ReplaceAll(renderBlocks(n.Content), "\n", "\n> ")
 }
 
 // renderBlocks writes the blocks of a quote or a list item, a blank line between two that would otherwise read as one.
-func renderBlocks(nodes []Node) (string, error) {
+func renderBlocks(nodes []Node) string {
 	var b strings.Builder
 	for i, n := range nodes {
-		rendered, err := renderBlock(n)
-		if err != nil {
-			return "", err
-		}
 		if i > 0 {
 			b.WriteString("\n")
 		}
 		if i > 0 && !startsUnaided(n, nodes[i-1]) {
 			b.WriteString("\n")
 		}
-		b.WriteString(rendered)
+		b.WriteString(renderBlock(n))
 	}
-	return b.String(), nil
+	return b.String()
 }
 
 // startsUnaided reports a block that needs no blank line to begin: after text, a list opening with an empty item or a
@@ -136,7 +116,7 @@ func opensEmpty(item Node) bool {
 	return len(item.Content) == 0 || item.Content[0].Type != "paragraph" || len(item.Content[0].Content) == 0
 }
 
-func renderList(n Node) (string, error) {
+func renderList(n Node) string {
 	start := 1
 	if n.Type == "orderedList" {
 		if s, ok := n.Attrs["start"].(float64); ok {
@@ -152,13 +132,9 @@ func renderList(n Node) (string, error) {
 		if n.Type == "taskList" {
 			marker = taskMarker(item)
 		}
-		rendered, err := renderListItem(item, marker)
-		if err != nil {
-			return "", err
-		}
-		items = append(items, rendered)
+		items = append(items, renderListItem(item, marker))
 	}
-	return strings.Join(items, "\n"), nil
+	return strings.Join(items, "\n")
 }
 
 func taskMarker(item Node) string {
@@ -221,18 +197,14 @@ func renderUnknownBlock(n Node) string {
 }
 
 // renderTable writes a GFM table as the editor does: a blank header when the first row has none, one line per cell.
-func renderTable(n Node) (string, error) {
+func renderTable(n Node) string {
 	var rows [][]string
 	aligns := []string{}
 	hasHeader := false
 	for r, row := range n.Content {
 		var cells []string
 		for c, cell := range row.Content {
-			text, err := renderTableCell(cell)
-			if err != nil {
-				return "", err
-			}
-			cells = append(cells, text)
+			cells = append(cells, renderTableCell(cell))
 			if c >= len(aligns) {
 				aligns = append(aligns, "")
 			}
@@ -246,7 +218,7 @@ func renderTable(n Node) (string, error) {
 		rows = append(rows, cells)
 	}
 	if len(aligns) == 0 {
-		return "", nil
+		return ""
 	}
 	header := make([]string, len(aligns))
 	body := rows
@@ -266,7 +238,7 @@ func renderTable(n Node) (string, error) {
 		// A reader fills up a short row itself, and doing it here wrote a cell for every row and column.
 		lines = append(lines, tableLine(cells, len(cells)))
 	}
-	return strings.Join(lines, "\n"), nil
+	return strings.Join(lines, "\n")
 }
 
 var tableDelimiters = map[string]string{"left": ":---", "center": ":---:", "right": "---:"}
@@ -279,17 +251,13 @@ var (
 	tableDelimiterRow = regexp.MustCompile(`^[|:-][|: \t-]*$`)
 )
 
-func renderTableCell(cell Node) (string, error) {
+func renderTableCell(cell Node) string {
 	var parts []string
 	for _, block := range cell.Content {
-		rendered, err := renderBlock(block)
-		if err != nil {
-			return "", err
-		}
-		parts = append(parts, rendered)
+		parts = append(parts, renderBlock(block))
 	}
 	text := cellLineBreak.ReplaceAllString(breakLine.ReplaceAllString(strings.Join(parts, "\n"), "$1"), "<br>")
-	return strings.ReplaceAll(strings.Join(strings.Fields(text), " "), "|", `\|`), nil
+	return strings.ReplaceAll(strings.Join(strings.Fields(text), " "), "|", `\|`)
 }
 
 func tableLine(cells []string, width int) string {
@@ -298,28 +266,23 @@ func tableLine(cells []string, width int) string {
 	return "| " + strings.Join(padded, " | ") + " |"
 }
 
-func renderListItem(item Node, marker string) (string, error) {
+func renderListItem(item Node, marker string) string {
 	content := item.Content
 	if opensEmpty(item) && len(content) > 0 && content[0].Type != "paragraph" {
 		content = append([]Node{{Type: "paragraph"}}, content...)
 	}
 	if len(content) == 0 {
-		return marker, nil
+		return marker
 	}
 	// A blank line after a bare marker ends the item, so what follows an empty first line sits right under it.
 	first, rest := renderParagraph(content[0]), content[1:]
 	if first == "" && item.Type != "taskItem" {
-		nested, err := renderBlocks(rest)
-		if err != nil || len(rest) == 0 {
-			return marker, err
+		if len(rest) == 0 {
+			return marker
 		}
-		return marker + indentLines("\n"+nested, marker), nil
+		return marker + indentLines("\n"+renderBlocks(rest), marker)
 	}
-	rendered, err := renderBlocks(content)
-	if err != nil {
-		return "", err
-	}
-	return marker + indentLines(rendered, marker), nil
+	return marker + indentLines(renderBlocks(content), marker)
 }
 
 // indentLines sets the lines after the first at the item's content column: "1. " is three wide, while "[ ]" of a task
@@ -359,11 +322,8 @@ func renderInline(nodes []Node) string {
 			w.close(nil)
 			w.text("\n\n---\n\n")
 		default:
-			rendered, err := renderBlock(n)
-			if err == nil {
-				w.close(nil)
-				w.text(rendered)
-			}
+			w.close(nil)
+			w.text(renderBlock(n))
 		}
 	}
 	w.close(nil)
@@ -416,7 +376,7 @@ func unmarkSpaces(nodes []Node, start, end int) {
 		around = sharedMarks(around, n.Marks)
 	}
 	for i := range spaces {
-		spaces[i].Marks = slices.DeleteFunc(cloneMarks(spaces[i].Marks), func(m Mark) bool { return isEmphasis(m) && !hasMark(around, m.Type) })
+		spaces[i].Marks = slices.DeleteFunc(slices.Clone(spaces[i].Marks), func(m Mark) bool { return isEmphasis(m) && !hasMark(around, m.Type) })
 	}
 }
 
@@ -444,7 +404,7 @@ func (w *inlineWriter) run(text string, marks []Mark) {
 	if text == "" {
 		return
 	}
-	outer := slices.DeleteFunc(cloneMarks(marks), func(m Mark) bool { return m.Type == "code" })
+	outer := slices.DeleteFunc(slices.Clone(marks), func(m Mark) bool { return m.Type == "code" })
 	w.close(sharedMarks(w.open, outer))
 	w.open = outer
 	w.text(runText(text, len(outer) < len(marks), hasMark(outer, "link")))
@@ -588,18 +548,11 @@ func longestBackticks(text string) int {
 }
 
 func sharedMarks(a, b []Mark) []Mark {
-	n := len(a)
-	if len(b) < n {
-		n = len(b)
+	n := 0
+	for n < min(len(a), len(b)) && sameMark(a[n], b[n]) {
+		n++
 	}
-	var shared []Mark
-	for i := 0; i < n; i++ {
-		if a[i].Type != b[i].Type || fmt.Sprint(a[i].Attrs) != fmt.Sprint(b[i].Attrs) {
-			break
-		}
-		shared = append(shared, a[i])
-	}
-	return shared
+	return a[:n:n]
 }
 
 func openingDelimiter(m Mark) string {

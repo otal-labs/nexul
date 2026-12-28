@@ -126,8 +126,7 @@ func reviewFixture(t *testing.T, access fakeAccess) (*fakeRepo, *Service, *Doc, 
 
 func bodyText(t *testing.T, repo *fakeRepo, id string) string {
 	t.Helper()
-	md, err := richtext.ToMarkdown(repo.docs[id].Body)
-	require.NoError(t, err)
+	md := richtext.ToMarkdown(repo.docs[id].Body)
 	return md
 }
 
