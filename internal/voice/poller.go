@@ -54,6 +54,8 @@ func (s *Service) reconcileOnce(ctx context.Context, logger *slog.Logger) {
 	rooms, err := client.ListRooms(ctx)
 	if err != nil {
 		logger.Warn("voice occupancy reconciliation poll failed", "error", err)
+	}
+	if rooms == nil {
 		return
 	}
 	// The listing lags on LiveKit Cloud, so a tracked room it leaves out is asked directly before it is dropped.
@@ -61,6 +63,7 @@ func (s *Service) reconcileOnce(ctx context.Context, logger *slog.Logger) {
 	for _, r := range rooms {
 		listed[r.Name] = true
 	}
+	var unread []string
 	for room := range s.occupancy.connected() {
 		if listed[room] {
 			continue
@@ -68,11 +71,16 @@ func (s *Service) reconcileOnce(ctx context.Context, logger *slog.Logger) {
 		participants, err := client.ListParticipants(ctx, room)
 		if err != nil {
 			logger.Warn("voice occupancy reconciliation poll failed", "conversation_id", room, "error", err)
-			return
+			unread = append(unread, room)
+			continue
 		}
 		rooms = append(rooms, livekit.Room{Name: room, Participants: participants})
 	}
-	changed := s.occupancy.reconcile(fromLiveKitRooms(rooms), asked, s.now())
+	found := fromLiveKitRooms(rooms)
+	for _, room := range unread {
+		found[room] = nil
+	}
+	changed := s.occupancy.reconcile(found, asked, s.now())
 	for _, room := range changed {
 		s.dropLostReads(ctx, room, logger)
 		if err := s.publish(ctx, room, s.occupancy.room(room)); err != nil {

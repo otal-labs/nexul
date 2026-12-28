@@ -112,7 +112,8 @@ type Participant struct {
 }
 
 // ListRooms lists every active room with who is in it; the listed participant count lags on LiveKit Cloud, so each
-// room's participants are always fetched.
+// room's participants are always fetched. A room whose participants can't be read is left out and its error returned with
+// the rest; the rooms are nil only when the listing itself failed.
 func (c *Client) ListRooms(ctx context.Context) ([]Room, error) {
 	var resp struct {
 		Rooms []struct {
@@ -123,14 +124,16 @@ func (c *Client) ListRooms(ctx context.Context) ([]Room, error) {
 		return nil, err
 	}
 	rooms := make([]Room, 0, len(resp.Rooms))
+	var errs []error
 	for _, r := range resp.Rooms {
 		participants, err := c.ListParticipants(ctx, r.Name)
 		if err != nil {
-			return nil, err
+			errs = append(errs, fmt.Errorf("room %s: %w", r.Name, err))
+			continue
 		}
 		rooms = append(rooms, Room{Name: r.Name, Participants: participants})
 	}
-	return rooms, nil
+	return rooms, errors.Join(errs...)
 }
 
 // RoomSID is the id of the room that has this name now, another once the server closed it or came back without it; a room

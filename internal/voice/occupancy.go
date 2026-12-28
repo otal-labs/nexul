@@ -165,12 +165,16 @@ func (s *occupancyStore) isEmpty() bool {
 }
 
 // reconcile replaces state from a LiveKit listing whose reading began at asked, returning the conversation IDs that
-// actually changed; a join the listing may be too old for is kept, so a poll during a connect empties no room.
+// actually changed; a join the listing may be too old for is kept, so a poll during a connect empties no room,
+// and a room whose occupants are nil could not be read and stays as it was.
 func (s *occupancyStore) reconcile(rooms map[string][]Occupant, asked, now time.Time) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// A listener who came around the time of the listing may be missing from it.
 	for room, listeners := range s.listening {
+		if occupants, named := rooms[room]; named && occupants == nil {
+			continue
+		}
 		maps.DeleteFunc(listeners, func(_ string, at time.Time) bool { return at.Before(asked.Add(-connectGrace)) })
 		if len(listeners) == 0 {
 			delete(s.listening, room)
@@ -178,6 +182,10 @@ func (s *occupancyStore) reconcile(rooms map[string][]Occupant, asked, now time.
 	}
 	next := make(map[string]map[string]Occupant, len(rooms))
 	for room, occupants := range rooms {
+		if occupants == nil {
+			next[room] = s.rooms[room]
+			continue
+		}
 		next[room] = map[string]Occupant{}
 		for _, o := range occupants {
 			if livekit.IsListener(o.Identity) {

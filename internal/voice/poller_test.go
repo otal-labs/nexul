@@ -185,3 +185,33 @@ func TestReconcileOnce_CredentialsThatCannotBeRead_AreLoggedAndNoneIsQuiet(t *te
 		}
 	}
 }
+
+// One room LiveKit fails to answer for used to end the pass, so whoever left another call stayed listed in it.
+func TestReconcileOnce_ARoomThatCannotBeRead_StaysAsItWasAndTheOthersAreStillReconciled(t *testing.T) {
+	for _, listed := range [][]map[string]any{{}, {{"name": "conv-lobby"}, {"name": "conv-stuck"}, {"name": "conv-left"}}} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var body struct {
+				Room string `json:"room"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck // an unread body names no room and fails the test below
+			if body.Room == "conv-stuck" || body.Room == "conv-lobby" {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"rooms": listed}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+		}))
+		now := time.Unix(1_000, 0)
+		bus := &fakePublisher{}
+		s := NewService(Config{Conversations: &fakeConversations{allRead: true}, Users: &fakeUserNames{}, Bus: bus, Now: func() time.Time { return now },
+			Credentials: &fakeCredentials{client: livekit.Client{WSURL: srv.URL, APIKey: "key1", APISecret: "secret1"}}})
+		s.occupancy.join("conv-lobby", Occupant{Identity: "listen:u-1"}, joining{at: now})
+		s.occupancy.join("conv-stuck", Occupant{Identity: "u-2", Name: "Ada"}, joining{at: now})
+		s.occupancy.join("conv-left", Occupant{Identity: "u-3", Name: "Bo"}, joining{at: now})
+
+		now = now.Add(2 * connectGrace)
+		s.reconcileOnce(t.Context(), slog.New(slog.DiscardHandler))
+		srv.Close()
+		assert.Equal(t, map[string][]string{"conv-lobby": {"u-1"}, "conv-stuck": {"u-2"}}, s.occupancy.connected())
+		assert.Len(t, bus.all(), 1, "only the call somebody left has changed")
+	}
+}
