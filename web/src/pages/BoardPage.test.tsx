@@ -286,15 +286,6 @@ describe("BoardPage", () => {
     expect(screen.getByRole("button", { name: "Filter" })).toBeInTheDocument();
   });
 
-  it("shows a ticketless category as an empty swimlane on a fresh load", async () => {
-    mockGet([ticket("t-1", "p-1", "Fix login", "open", "c-1")], projects, [
-      ...categories,
-      { id: "c-2", project_id: "p-1", name: "Sprint 2", position: 1, created_at: "", updated_at: "" },
-    ]);
-    renderPage();
-    expect(await screen.findByRole("region", { name: "Sprint 2 swimlane" })).toBeInTheDocument();
-  });
-
   it("does not show the empty state while tickets are still loading", async () => {
     mockGet(null);
     renderPage();

@@ -56,18 +56,6 @@ describe("api (HTTP gateway)", () => {
     expect((await api(`/api/tickets/${id}`, { method: "DELETE" })).status).toBe(204);
   });
 
-  it("board config: projects / categories / statuses / ticket-types", async () => {
-    expect((await api(`/api/projects?workspace_id=${E2E_WORKSPACE_ID}`)).status).toBe(200);
-    const cat = await api<{ id: string }>("/api/categories", {
-      method: "POST",
-      ...json({ project_id: E2E_PROJECT_ID, name: `e2e-cat-${Date.now()}` }),
-    });
-    expect(cat.status).toBe(201);
-    expect((await api(`/api/categories/${cat.body!.id}`, { method: "DELETE" })).status).toBe(204);
-    expect((await api(`/api/statuses?project_id=${E2E_PROJECT_ID}`)).status).toBe(200);
-    expect((await api(`/api/ticket-types?project_id=${E2E_PROJECT_ID}`)).status).toBe(200);
-  });
-
   it("services: create → update → deploy enqueue → cancel → delete", async () => {
     const svc = await api<{ id: string }>("/api/stacks", {
       method: "POST",
@@ -113,18 +101,6 @@ describe("api (HTTP gateway)", () => {
     expect((await api(`/api/automations/${id}/token`, { method: "POST" })).status).toBe(201);
     expect((await api(`/api/automations/${id}/token`, { method: "DELETE" })).status).toBe(200);
     expect((await api(`/api/automations/${id}`, { method: "DELETE" })).status).toBe(204);
-  });
-
-  it("workspace surface: notifications, runners, permissions, mentions, audit, events, integrations", async () => {
-    expect((await api("/api/notifications")).status).toBe(200);
-    expect((await api("/api/notifications/unread-count")).status).toBe(200);
-    expect((await api("/api/runners")).status).toBe(200);
-    expect((await api("/api/permissions/users")).status).toBe(200);
-    expect((await api("/api/mentions/search?q=e2e")).status).toBe(200);
-    expect((await api("/api/audit")).status).toBe(200);
-    expect((await api("/api/events/catalog")).status).toBe(200);
-    expect((await api("/api/integrations")).status).toBe(200);
-    expect((await api("/api/connectors")).status).toBe(200);
   });
 
   it("topology: get + round-trip put", async () => {

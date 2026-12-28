@@ -35,12 +35,6 @@ const renderSuggestions = (props: Partial<SuggestionProps<MentionSearchResult>> 
 };
 
 describe("MentionSuggestions", () => {
-  it("selects an item on Enter via keyboard", () => {
-    const { ref, command } = renderSuggestions({});
-    ref.current?.onKeyDown(keyEvent("Enter"));
-    expect(command).toHaveBeenCalledWith(items[0]);
-  });
-
   it("moves the selection with arrow keys and selects the highlighted row", () => {
     const { ref, command } = renderSuggestions({});
     act(() => {

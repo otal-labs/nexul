@@ -12,7 +12,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 describe("errorMessage", () => {
   it.each([
-    ["field error wins", { message: "m", code: "c", errors: { title: ["Title is required"] } }, "Title is required"],
+    ["the first field error wins", { message: "m", code: "c", errors: { title: ["Title is required"], name: ["Name is required"] } }, "Title is required"],
     ["falls back to message", { message: "not found", code: "not_found" }, "not found"],
     ["a refusal shows the sentence of the rule behind it", { message: "forbidden: docs:lock required (Denied on doc Spec for role Client)", code: "FORBIDDEN", details: { action: "docs:lock", sentence: "Denied on doc Spec for role Client" } }, "Denied on doc Spec for role Client"],
     ["a refusal with no sentence keeps its message", { message: "forbidden: docs:lock required", code: "FORBIDDEN", details: { sentence: "" } }, "forbidden: docs:lock required"],
@@ -44,11 +44,6 @@ describe("errorMessage", () => {
     const fault = { response: { status: 500, data: { message: "internal error", code: "INTERNAL", request_id: "r-1" } } };
     expect(errorMessage(fault)).toContain("reference: r-1");
     expect(errorMessage({ response: { status: 502, data: "<html>502 Bad Gateway</html>" } })).toBe("The server can't be reached right now. Try again in a moment.");
-  });
-
-  it("returns the first field error even when a message exists", () => {
-    const error = { response: { data: { message: "validation failed", code: "invalid", errors: { name: ["a"], title: ["b"] } } } };
-    expect(errorMessage(error)).toBe("a");
   });
 });
 

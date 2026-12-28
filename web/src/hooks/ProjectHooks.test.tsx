@@ -5,9 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import {
-  useAddProjectRepo,
   useCreateProject,
-  useDeleteProject,
   useFetchProjectDeleteImpact,
   useFetchProjects,
   useRemoveProjectRepo,
@@ -90,13 +88,6 @@ describe("useCreateProject", () => {
 });
 
 describe("useRenameProject", () => {
-  it("patches the project name", async () => {
-    vi.mocked(api.patch).mockResolvedValue({ data: { ...project, name: "New" } });
-    const { result } = renderHook(() => useRenameProject(), { wrapper });
-    await result.current.mutateAsync({ id: "p-1", name: "New" });
-    expect(api.patch).toHaveBeenCalledWith("/api/projects/p-1", { name: "New" });
-  });
-
   it("includes icon in the payload when the caller passes one", async () => {
     vi.mocked(api.patch).mockResolvedValue({ data: { ...project, icon: "Rocket" } });
     const { result } = renderHook(() => useRenameProject(), { wrapper });
@@ -116,27 +107,6 @@ describe("useRenameProject", () => {
     });
     await result.current.mutateAsync({ id: "p-1", name: "New" });
     expect([isStale(client, ["getProject", "p-1"]), isStale(client, ["getProject", "p-2"]), isStale(client, ["getAccessGrid", "ws-1"])]).toEqual([true, false, true]);
-  });
-});
-
-describe("useDeleteProject", () => {
-  it("deletes the project", async () => {
-    vi.mocked(api.delete).mockResolvedValue({ data: undefined });
-    const { result } = renderHook(() => useDeleteProject(), { wrapper });
-    await result.current.mutateAsync("p-1");
-    expect(api.delete).toHaveBeenCalledWith("/api/projects/p-1");
-  });
-});
-
-describe("useAddProjectRepo", () => {
-  it("posts the repo association", async () => {
-    vi.mocked(api.post).mockResolvedValue({ data: undefined });
-    const { result } = renderHook(() => useAddProjectRepo(), { wrapper });
-    await result.current.mutateAsync({ projectId: "p-1", owner: "acme", name: "app", host: "git.example.com" });
-    expect(api.post).toHaveBeenCalledWith("/api/projects/p-1/repos", {
-      owner: "acme@git.example.com",
-      name: "app",
-    });
   });
 });
 

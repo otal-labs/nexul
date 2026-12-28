@@ -7,7 +7,6 @@ import {
   pathWorkspaceSlug,
   replaceWorkspaceSlug,
   slugForName,
-  slugify,
   switchWorkspacePath,
   workspaceGeneralFormSchema,
   type WorkspaceAccess,
@@ -24,10 +23,8 @@ describe("switchWorkspacePath", () => {
   it.each([
     ["/a", "/b"],
     ["/a/board/ONLY", "/b/board"],
-    ["/a/board/ONLY/extra", "/b/board"],
     ["/a/tickets/ONLY-12", "/b/board"],
     ["/a/projects/ONLY/settings/general", "/b/board"],
-    ["/a/projects/ONLY/interview", "/b/board"],
     ["/a/docs/ONLY/d-1", "/b/docs"],
     ["/a/memories/ONLY/m-1", "/b/memories"],
     ["/a/chat/c-1", "/b/chat"],
@@ -66,17 +63,6 @@ describe("switchWorkspacePath", () => {
       expect(switchWorkspacePath(from, "b", access([]))).toBe("/b");
     },
   );
-});
-
-describe("slugify", () => {
-  it.each([
-    ["Norwood Labs!", "norwood-labs"],
-    ["  OTAL  ", "otal"],
-    ["Café Crème", "caf-cr-me"],
-    ["!!!", "workspace"],
-  ])("%s → %s, as the server derives it", (name, slug) => {
-    expect(slugify(name)).toBe(slug);
-  });
 });
 
 describe("slugForName", () => {

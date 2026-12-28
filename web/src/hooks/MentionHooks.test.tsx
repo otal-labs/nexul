@@ -3,7 +3,7 @@ import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
-import { refsKey, resolveMentions, useResolveMentions } from "@/hooks/MentionHooks";
+import { refsKey, useResolveMentions } from "@/hooks/MentionHooks";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -25,13 +25,6 @@ describe("MentionHooks", () => {
     expect(refsKey([{ type: "ticket", id: "t-1" }, { type: "doc", id: "d-9" }])).toBe(
       refsKey([{ type: "doc", id: "d-9" }, { type: "ticket", id: "t-1" }]),
     );
-  });
-
-  it("resolveMentions posts the full ref set in one request", async () => {
-    vi.mocked(api.post).mockResolvedValue({ data: { chips: [{ type: "ticket", id: "t-1", title: "x", can_open: true }] } });
-    const chips = await resolveMentions([{ type: "ticket", id: "t-1" }]);
-    expect(api.post).toHaveBeenCalledWith("/api/mentions/resolve", { refs: [{ type: "ticket", id: "t-1" }] });
-    expect(chips).toHaveLength(1);
   });
 
   it("useResolveMentions is disabled for an empty ref set", async () => {

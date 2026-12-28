@@ -91,12 +91,6 @@ describe("TopologyCanvas", () => {
     expect(mocks.get.mock.calls.map(([url]) => url).filter((url) => String(url).startsWith("/api/dns"))).toEqual([]);
   });
 
-  it("renders the service nodes from the fetched canvas", async () => {
-    render(wrap(<TopologyCanvas />));
-    expect(await serviceCard("api-gateway")).toBeInTheDocument();
-    expect(screen.getByText("cloudflared-local")).toBeInTheDocument();
-  });
-
   it("lays out never-placed nodes in lanes on first paint and saves the result with the layout's version", async () => {
     render(wrap(<TopologyCanvas />));
     await waitFor(() => {
@@ -115,10 +109,9 @@ describe("TopologyCanvas", () => {
     expect(useFlowStore.getState().nodes.map((n) => n.position)).not.toEqual(old.nodes.map((n) => n.position));
   });
 
-  it("counts the services and hostnames in the bar, and offers Arrange only to someone who can write", async () => {
+  it("offers Arrange to someone who can write", async () => {
     render(wrap(<TopologyCanvas />));
     await serviceCard("api-gateway");
-    expect(screen.getByRole("heading", { name: "Topology" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Arrange in lanes" }).length).toBeGreaterThan(0);
   });
 

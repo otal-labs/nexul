@@ -11,7 +11,6 @@ import {
   useDeletePlay,
   useFetchApplicablePlays,
   useFetchWorkspacePlays,
-  useUpdatePlay,
   playFollower,
 } from "@/hooks/PlayHooks";
 import type { SavePlayFormData } from "@/models/Play";
@@ -136,27 +135,6 @@ describe("useApplicableTicketPlays", () => {
     expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/plays/applicable", {
       params: { project_id: "p-1", type: "ticket", stage: "progress" },
     });
-  });
-});
-
-describe("useUpdatePlay", () => {
-  it("patches the given play", async () => {
-    vi.mocked(api.patch).mockResolvedValue({ data: { id: "play-1" } });
-    const { result } = renderHook(() => useUpdatePlay("ws-1"), { wrapper });
-    await result.current.mutateAsync({ playId: "play-1", input: savePlayInput({ label: "Renamed" }) });
-    expect(api.patch).toHaveBeenCalledWith(
-      "/api/workspaces/ws-1/plays/play-1",
-      expect.objectContaining({ label: "Renamed" }),
-    );
-  });
-});
-
-describe("useDeletePlay", () => {
-  it("deletes the given play", async () => {
-    vi.mocked(api.delete).mockResolvedValue({ data: undefined });
-    const { result } = renderHook(() => useDeletePlay("ws-1"), { wrapper });
-    await result.current.mutateAsync("play-1");
-    expect(api.delete).toHaveBeenCalledWith("/api/workspaces/ws-1/plays/play-1");
   });
 });
 

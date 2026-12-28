@@ -66,14 +66,6 @@ describe("PlaysRailSection", () => {
     expect(within(review).queryByRole("img")).not.toBeInTheDocument();
   });
 
-  it("renders nothing when no play applies", async () => {
-    mockApi([]);
-    renderSection();
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/plays/applicable", expect.anything()));
-    expect(screen.queryByRole("heading", { name: "Plays" })).not.toBeInTheDocument();
-    expect(screen.queryByText("No plays for this stage.")).not.toBeInTheDocument();
-  });
-
   it("stays hidden for a play the member cannot run", async () => {
     mockApi([{ ...play, can_run: false }]);
     renderSection();

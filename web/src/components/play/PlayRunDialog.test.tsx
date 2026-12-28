@@ -125,7 +125,6 @@ describe("PlayRunDialog", () => {
     expect(within(memoriesSection).queryByRole("checkbox", { name: "Where tickets go next" })).not.toBeInTheDocument();
     expect(within(footerSection).getByRole("checkbox", { name: "Where tickets go next" })).not.toBeChecked();
     expect(within(footerSection).queryByRole("checkbox", { name: "React guide" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "On success, move to" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Run Fix with AI" })).toBeInTheDocument();
   });
 

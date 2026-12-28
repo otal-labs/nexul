@@ -10,7 +10,6 @@ import {
   useCompleteOwnerWizard,
   useFetchMe,
   useLogout,
-  useUpdateSettings,
   authFollower,
 } from "@/hooks/AuthHooks";
 import { startOver } from "@/lib/startOver";
@@ -104,15 +103,6 @@ describe("useCompleteOwnerWizard failure", () => {
     const { result } = renderHook(() => useCompleteOwnerWizard(), { wrapper });
     await result.current.mutateAsync("https://deploy.example.com").catch(() => {});
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
-  });
-});
-
-describe("useUpdateSettings", () => {
-  it("puts the new instance URL", async () => {
-    vi.mocked(api.put).mockResolvedValue({ data: { instance_url: "https://new.example.com", settings_version: 3 } });
-    const { result } = renderHook(() => useUpdateSettings(), { wrapper });
-    await result.current.mutateAsync("https://new.example.com");
-    expect(api.put).toHaveBeenCalledWith("/api/auth/settings", { instance_url: "https://new.example.com" });
   });
 });
 

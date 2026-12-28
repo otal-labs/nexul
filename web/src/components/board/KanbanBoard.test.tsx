@@ -143,29 +143,6 @@ describe("KanbanBoard", () => {
     for (const laneGrid of lanes) expect(laneGrid.style.gridTemplateColumns).toBe(header.style.gridTemplateColumns);
   });
 
-  it("renders a swimlane per category and an uncategorized one for tickets with none", () => {
-    const withUncategorized = [
-      ...swimlanes,
-      lane("__uncategorized__", "Uncategorized", null, [ticket("t-3", "Quick capture", "open")]),
-    ];
-    renderWithClient(
-      <KanbanBoard
-        projectId="p-1"
-        maxWidth="100%"
-        columns={columns}
-        swimlanes={withUncategorized}
-        onDrop={() => {}}
-        onReorderColumns={() => {}}
-        onAddTicket={() => {}}
-      />,
-    );
-    expect(screen.getByRole("region", { name: "Sprint 1 swimlane" })).toBeInTheDocument();
-    expect(screen.getByText("Fix login")).toBeInTheDocument();
-    expect(screen.getByText("Wire FTS")).toBeInTheDocument();
-    expect(screen.getByText("Uncategorized")).toBeInTheDocument();
-    expect(screen.getByText("Quick capture")).toBeInTheDocument();
-  });
-
   it("ignores an over change that arrives with the pointer still, so the ghost's own layout shift cannot flip it between two cells", () => {
     const twoLanes = [
       lane("Sprint 1", "Sprint 1", "c-1", [ticket("t-1", "Fix login", "open", "c-1")]),

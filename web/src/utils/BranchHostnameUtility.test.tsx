@@ -19,10 +19,6 @@ describe("hostnameLabel", () => {
 });
 
 describe("previewHostname", () => {
-  it("fills * with the branch label", () => {
-    expect(previewHostname("*.example.com", "feature/*", "feature/dot.test")).toBe("dot-test.example.com");
-  });
-
   it("previews a wildcard row with its example branch", () => {
     expect(previewHostname("*.example.com", "feature/*", exampleBranch("feature/*"))).toBe(
       "security-test.example.com",

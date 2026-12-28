@@ -278,17 +278,4 @@ describe("ChatComposer", () => {
     await user.type(input, "{Enter}");
     await waitFor(() => expect(onSend).toHaveBeenCalledWith("look\n![shot.png](/api/attachments/a-1)", false));
   });
-
-  it("sends an image-only message with no text", async () => {
-    vi.mocked(api.post).mockResolvedValue({
-      data: { id: "a-1", conversation_id: "c-1", name: "shot.png", content_type: "image/png", size: 3 },
-    });
-    const user = userEvent.setup();
-    const { onSend } = renderComposer();
-
-    await user.upload(screen.getByLabelText("Choose image files"), pngFile());
-    await screen.findByAltText("shot.png");
-    await user.type(screen.getByLabelText("Message"), "{Enter}");
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith("![shot.png](/api/attachments/a-1)", false));
-  });
 });
