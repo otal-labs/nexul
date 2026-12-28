@@ -6,6 +6,7 @@
 #                             go_repeat runs the race-excluded and the touched tests, go_tests the tests (one share with
 #                             CI_GO_SHARD=1/4), and go_gate the coverage gate over every share's .ci/cover
 #   scripts/ci.sh jobs        print the jobs the changed paths need
+#   scripts/ci.sh passed      whether the pull request merged as $GITHUB_SHA passed on exactly this code (the workflow only)
 #   scripts/ci.sh coverage    the Go tests and the coverage gate (make coverage)
 #   scripts/ci.sh test        the Go tests without -race or coverage, as the merge gate runs them
 #   scripts/ci.sh stress      the Go and web tests the change adds or touches, many times each, as the flake gate runs them
@@ -38,6 +39,20 @@ jobs_for_changes() {
   echo repo
   has "$all|"'^(web/src|client-core)/|^web/(e2e/crawl|package\.json$|bun\.lock$|index\.html$)' && echo crawl
   return 0
+}
+
+# A pull request merges only up to date, so its squash holds the very files its own run passed on. That run stands for the
+# push to master too, except where master's own run fills a cache: after a dependency change, and once a day for Go's.
+passed_before() {
+  local api=repos/$GITHUB_REPOSITORY head runs prefix
+  head=$(gh api "$api/commits/$GITHUB_SHA/pulls" --jq '.[0].head.sha // empty') && [ -n "$head" ] || return 1
+  [ "$(gh api "$api/git/commits/$head" --jq .tree.sha)" = "$(git rev-parse 'HEAD^{tree}')" ] || return 1
+  runs=$(gh api "$api/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success" --jq .total_count) || return 1
+  [ "$runs" -gt 0 ] || return 1
+  git diff --quiet "$CI_BASE" HEAD -- go.mod go.sum '*bun.lock' .github/workflows/ci.yml || return 1
+  for prefix in go-static go-race; do
+    [ "$(gh api "$api/actions/caches?ref=refs/heads/master&key=$prefix-$GO_CACHE_KEY" --jq .total_count)" -gt 0 ] || return 1
+  done
 }
 
 pids=()
@@ -542,6 +557,10 @@ fi
 case "${1:-}" in
 jobs)
   jobs_for_changes
+  exit $?
+  ;;
+passed)
+  passed_before
   exit $?
   ;;
 coverage)
