@@ -44,7 +44,8 @@ export const walkAuditChain = async (page: (after?: number) => Promise<ChainRepo
   let checked = first.checked;
   onPage?.(checked);
   while (last.intact && last.next) {
-    signal?.throwIfAborted();
+    // React Native's signal has no throwIfAborted.
+    if (signal?.aborted) throw Object.assign(new Error("The check was stopped"), { name: "AbortError" });
     last = await page(last.next);
     checked += last.checked;
     onPage?.(checked);
