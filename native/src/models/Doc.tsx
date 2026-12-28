@@ -197,9 +197,10 @@ const renderParagraph = (node: RichNode): string =>
     )
     .join("\n");
 
-const listMarker = (list: RichNode, item: RichNode, index: number, start: number): string => {
-  if (list.type === "taskList") return item.attrs?.checked === true ? "- [x] " : "- [ ] ";
-  return list.type === "orderedList" ? `${start + index}. ` : "- ";
+const listMarker = (list: RichNode, item: RichNode, index: number, start: number, other: boolean): string => {
+  const bullet = other ? "* " : "- ";
+  if (list.type === "taskList") return `${bullet}${item.attrs?.checked === true ? "[x] " : "[ ] "}`;
+  return list.type === "orderedList" ? `${start + index}${other ? ")" : "."} ` : bullet;
 };
 
 // A line splitMessageBody lifts out as code, an image or a file, only where it starts the line; it ends the list there.
@@ -217,16 +218,26 @@ const LISTS = new Set(["bulletList", "orderedList", "taskList"]);
 
 // Blocks one under the other; a list may follow its paragraph at once, unless it starts past 1.
 const renderBlocks = (nodes: RichNode[]): string =>
-  nodes.reduce((out, node, i) => {
+  renderEach(nodes).reduce((out, block, i) => {
+    const node = nodes[i] as RichNode;
     const gap = i > 0 && !(LISTS.has(node.type) && listStart(node) === 1) ? "\n\n" : "\n";
-    return `${out}${i > 0 ? gap : ""}${renderBlockMarkdown(node)}`;
+    return `${out}${i > 0 ? gap : ""}${block}`;
   }, "");
 
-const renderListMarkdown = (list: RichNode): string => {
+// Mirrors richtext.renderEach: of two lists of a kind side by side one takes the other marker, or the renderer joins them.
+const renderEach = (nodes: RichNode[]): string[] => {
+  let other = false;
+  return nodes.map((node, i) => {
+    other = nodes[i - 1]?.type === node.type && !other;
+    return other && LISTS.has(node.type) ? renderListMarkdown(node, other) : renderBlockMarkdown(node);
+  });
+};
+
+const renderListMarkdown = (list: RichNode, other = false): string => {
   const start = listStart(list);
   let out = "";
   (list.content ?? []).forEach((item, i) => {
-    const marker = listMarker(list, item, i, start);
+    const marker = listMarker(list, item, i, start, other);
     const text = hang(renderBlocks(item.content ?? []), list.type === "orderedList" ? marker.length : 2);
     out += `${marker}${text}${LIFTED.test(text) ? "\n\n" : "\n"}`;
   });
@@ -288,9 +299,7 @@ const renderBlockMarkdown = (node: RichNode): string => {
 export const richBodyToMarkdown = (body: string, nameFor: MentionName = () => undefined, write: MentionWriter = linkMention): string => {
   const blocks = parseRichBody(body);
   if (!blocks) return body;
-  return writeMentions(blocks, nameFor, write)
-    .map((node) => renderBlockMarkdown(node))
-    .join("\n\n");
+  return renderEach(writeMentions(blocks, nameFor, write)).join("\n\n");
 };
 
 // Stands for the lock image a locked mention ends with until images are held, so holding never takes the glyph for a

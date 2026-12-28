@@ -22,7 +22,7 @@ type Checklist struct {
 var (
 	doneSection = regexp.MustCompile(`(?im)^#{1,6}[ \t]+definition of done[ \t]*$`)
 	nextHeading = regexp.MustCompile(`(?m)^#{1,6}[ \t]`)
-	taskLine    = regexp.MustCompile(`(?m)^[ \t]*[-*+][ \t]+\[([ xX])\]`)
+	taskLine    = regexp.MustCompile(`(?m)^[ \t]*[-*+][ \t]+\[([ xX])\](?:[ \t]|$)`)
 	fenceLine   = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})")
 )
 
