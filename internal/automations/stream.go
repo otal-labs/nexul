@@ -21,6 +21,12 @@ type LogEvent struct {
 	Replay bool
 }
 
+// LogHead is what the log's tail is followed by.
+type LogHead struct {
+	Cursor
+	Topic string
+}
+
 // Cursor is a log position, the event it stands on; zero means "from the beginning". Only the log orders two of them, by
 // commit: an id is minted before its write waits its turn, so neither id nor time says which came first.
 type Cursor struct {
@@ -34,6 +40,8 @@ type EventLogReader interface {
 	After(ctx context.Context, topics []string, cursor Cursor, limit int) ([]LogEvent, error)
 	// Replays returns up to limit events the automation skipped and someone replayed to it, in commit order.
 	Replays(ctx context.Context, automationID string, limit int) ([]LogEvent, error)
+	// HeadsFrom returns up to limit events in commit order from the one with id on, that one first; none when it is gone.
+	HeadsFrom(ctx context.Context, id string, limit int) ([]LogHead, error)
 	// Latest returns the newest event's position, or ok=false if empty; starts a new automation's cursor at "now" (ADR 0046).
 	Latest(ctx context.Context) (cursor Cursor, ok bool, err error)
 	// Settled returns the last position before the newest row's second when it is past cursor, else ok=false; a read that finds nothing may move its cursor there.
@@ -44,7 +52,10 @@ type EventLogReader interface {
 // resumes from here so downtime loses nothing.
 type CursorRepo interface {
 	Get(ctx context.Context, automationID string) (cursor Cursor, ok bool, err error)
+	// Set moves the cursor to an event the automation is done with, which ends that event's replay when it was one.
 	Set(ctx context.Context, automationID string, cursor Cursor) error
+	// Move moves the cursor alone, over events the automation was never to be handed; a replay of one still waits.
+	Move(ctx context.Context, automationID string, cursor Cursor) error
 }
 
 // EventAudience holds an event to what the automation's creator may read of its subject: it returns the payload as they
