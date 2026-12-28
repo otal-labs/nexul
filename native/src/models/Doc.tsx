@@ -203,7 +203,7 @@ const listMarker = (list: RichNode, item: RichNode, index: number, start: number
 };
 
 // A line splitMessageBody lifts out as code, an image or a file, only where it starts the line; it ends the list there.
-const LIFTED = /^(?:`{3,}[^`]*|!\[[^\]]*\]\(.+\)|\[.*\]\(\/api\/attachments\/[\w-]+\))$/m;
+const LIFTED = /^(?:`{3,}[^`]*|!\[(?:\\.|[^[\]\\]|\[[^[\]]*\])*\]\(.+\)|\[.*\]\(\/api\/attachments\/[\w-]+\))$/m;
 
 const hang = (text: string, width: number): string => {
   const lifted = text.search(LIFTED);
@@ -268,7 +268,7 @@ const renderBlockMarkdown = (node: RichNode): string => {
     return `${fence}${lang}\n${code}\n${fence}`;
   }
   if (node.type === "image") {
-    return `![${String(node.attrs?.alt ?? "")}](${String(node.attrs?.src ?? "")})`;
+    return `![${escapeText(String(node.attrs?.alt ?? ""))}](${String(node.attrs?.src ?? "")})`;
   }
   if (node.type === "horizontalRule") return "---";
   if (node.type === "table") return renderTableMarkdown(node);

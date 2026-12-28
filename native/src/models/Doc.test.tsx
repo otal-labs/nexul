@@ -183,6 +183,11 @@ describe("readerMarkdown", () => {
     expect(loads(readerMarkdown(body, true, "file:///lock.png"))).toBe(false);
   });
 
+  test("shows an image whose file name holds a bracket", () => {
+    const body = doc({ type: "image", attrs: { src: "/api/attachments/a-1", alt: "my_shot 1].png" } });
+    expect(splitMessageBody(richBodyToMarkdown(body))).toEqual([{ kind: "image", src: "/api/attachments/a-1", alt: "my_shot 1].png" }]);
+  });
+
   test("holds a stranger's image", () => {
     const body = doc({ type: "image", attrs: { src: "https://evil.example/w1.png", alt: "p" } });
     expect(loads(richBodyToMarkdown(body))).toBe(true);
