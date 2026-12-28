@@ -228,6 +228,19 @@ func TestInstallComputer_Failures(t *testing.T) {
 	}
 }
 
+// The code is spent by then, and the instance refuses a new one for a computer that has a runner.
+func TestInstallComputer_ThatFailsOnceItsCodeIsSpent_TellsTheInstanceSoItCanBeAddedAgain(t *testing.T) {
+	th := newTestHost(t)
+	th.sudoFromAlice(t)
+	th.exec.answers["systemctl enable nexul-computer"] = fakeAnswer{err: errors.New("exit status 1")}
+
+	require.Error(t, th.installComputer(t))
+
+	require.Len(t, th.instance.calls("/api/runners/enroll"), 1)
+	assert.Len(t, th.instance.calls("/api/runners/self/remove"), 1)
+	assert.NoDirExists(t, filepath.Join(th.Home, ".local", "share", "nexul", "computer"))
+}
+
 func TestInstallComputer_ConnectsTheRunnerBeforeInstallingT3Code(t *testing.T) {
 	tests := []struct {
 		name       string

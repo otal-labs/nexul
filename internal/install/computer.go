@@ -327,6 +327,10 @@ func (h *Host) installComputerRunner(ctx context.Context, o HostOptions, tag str
 	dir := h.unitDir(computerUnit)
 	u := Unit{Name: computerUnit, Kind: kindComputer, Version: tag, Dir: dir, WorkDir: dir, Exec: filepath.Join(dir, h.exeName(binaryFor(kindRunner))), User: p.name, Foreground: foreground, T3: t3}
 	if err := h.setUpComputer(ctx, &u, o, tag, p); err != nil {
+		// The code is spent once enrolled (u.Env set), and the instance gives no other while it lists the runner.
+		if u.Env != nil {
+			h.tellInstance(ctx, u)
+		}
 		var cleanup error
 		if !foreground {
 			cleanup = h.removeCleanup(ctx)
@@ -357,7 +361,8 @@ func (h *Host) setUpComputer(ctx context.Context, u *Unit, o HostOptions, tag st
 	}
 	credFile, err := writeCredential(u.Dir, enrolled.Credential)
 	if err != nil {
-		return err
+		_, derr := h.dropHost(ctx, kindComputer, o.Server, enrolled.Credential)
+		return errors.Join(err, derr)
 	}
 	u.Host = enrolled.Name
 	u.Env = map[string]string{

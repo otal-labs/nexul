@@ -85,7 +85,7 @@ func (h *Host) writeSettings(ctx context.Context, o Options, prev *installed, ta
 		}
 	}
 	env := map[string]string{}
-	if prev != nil && prev.Dir == o.Dir {
+	if prev != nil && prev.Dir == o.Dir && prev.Env != nil { // nil when the folder's .env was deleted by hand
 		env = prev.Env
 	}
 	env["NEXUL_VERSION"] = strings.TrimPrefix(tag, "v")

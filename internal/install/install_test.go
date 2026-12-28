@@ -339,6 +339,19 @@ func TestInstall_RefusesARunnerNamedInstanceThatServesAnotherMachine(t *testing.
 	assert.Empty(t, th.exec.callsTo("systemctl"), "nothing on the machine was touched")
 }
 
+func TestInstall_WhoseFolderWasDeletedByHand_StartsAfresh(t *testing.T) {
+	th := newTestHost(t)
+	dir := th.serverInstall(t)
+	require.NoError(t, os.Remove(filepath.Join(dir, ".env")))
+	th.bootedServer(t, dir)
+
+	require.NoError(t, th.Install(t.Context(), Options{Dir: dir, Port: th.webPort(t), Yes: true}))
+
+	env, err := readEnvFile(filepath.Join(dir, ".env"))
+	require.NoError(t, err)
+	assert.True(t, validLogsPassword(env["NEXUL_LOGS_PASSWORD"]))
+}
+
 func TestInstall_KeptDirectory_ReusesItsSecretsAndPorts(t *testing.T) {
 	th := newTestHost(t)
 	dir := th.serverInstall(t)
