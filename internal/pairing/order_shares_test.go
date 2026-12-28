@@ -52,6 +52,20 @@ func TestAddToOrder_ASharedComputerFirstInTheOrderTakesTheRun(t *testing.T) {
 	require.ErrorIs(t, f.svc.RemoveFromOrder(t.Context(), "u1", "client-pc"), apperrs.ErrNotFound)
 }
 
+// Every client shows the order by these places and saves back the whole of it, so a share shown in the wrong one was moved there
+// by whoever next moved anything.
+func TestListComputers_ASharedComputerKeepsItsPlaceInTheOrder(t *testing.T) {
+	t.Parallel()
+	f, _ := newOrderShareFixture(t, permissions.SetOf(permissions.ComputersSee, permissions.ComputersAgents))
+	f.repo.sharedWith = map[string][]Computer{"u1": {{ID: "client-pc", UserID: "u-client", Name: "PC", Position: 2, Shared: &SharedComputer{OwnerID: "u-client", InOrder: true}}}}
+
+	cs, err := f.svc.ListComputers(t.Context(), "u1")
+	require.NoError(t, err)
+	require.Len(t, cs, 2)
+	assert.Equal(t, 2, cs[1].Position)
+	assert.Empty(t, cs[1].UserID, "and nothing else of its owner's is shown")
+}
+
 func TestAddToOrder_NeedsRunAgentsAndSomeoneElsesComputer(t *testing.T) {
 	t.Parallel()
 	f, _ := newOrderShareFixture(t, permissions.SetOf(permissions.ComputersSee, permissions.ComputersCommands))
