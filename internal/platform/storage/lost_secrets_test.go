@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/ee/auditlog"
 	"github.com/otal-labs/nexul/ee/sso"
 	"github.com/otal-labs/nexul/internal/auth"
+	"github.com/otal-labs/nexul/internal/backups"
 	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
@@ -95,6 +96,23 @@ func TestASettingSealedUnderAnotherAuthSecret_ReadsAsNotEntered_AndOpensAgainWit
 	require.NoError(t, err)
 	inbound.Address = "mail@example.com"
 	assert.Equal(t, inbound, back)
+
+	bucket := backups.Settings{InstanceID: "i-1", Enabled: true, Endpoint: "https://s3.example.com", Bucket: "acme", AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "acme-bucket-secret", Keep: 7, UpdatedAt: at}
+	require.NoError(t, s.Backups.SetSettings(ctx, bucket))
+	copies, err := other.Backups.Settings(ctx)
+	require.NoError(t, err)
+	copies.Keep = 30
+	require.NoError(t, other.Backups.SetSettings(ctx, copies))
+	bucket.Keep = 30
+	stored, err := s.Backups.Settings(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, bucket, stored, "nor does changing how many backups are kept")
+	copies.SecretAccessKey = "entered-again"
+	require.NoError(t, other.Backups.SetSettings(ctx, copies))
+	copies.SecretLost = false
+	stored, err = other.Backups.Settings(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, copies, stored, "one entered again takes its place, with the switch as saved")
 
 	in.Secret, in.SecretLost = "", false // as the form clears it
 	require.NoError(t, other.Email.SetInbound(ctx, in, "alice", at))
