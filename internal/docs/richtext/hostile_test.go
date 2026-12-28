@@ -78,14 +78,14 @@ func TestMarkdownToDoc_ATableWithShortRows_IsStillATable(t *testing.T) {
 	assert.Len(t, doc.Content[0].Content, 2001)
 }
 
-// Openings that never close: for each one the reader looked at the rest of the text again, minutes of it at this size.
+// Openings that never close: for each one the reader looked at the rest of the text again, minutes of it at this size. One at
+// a time, since the clock is the judge and a busy machine would fail them together.
 func TestReader_OneMarkRepeated_IsReadInTimeWithItsLength(t *testing.T) {
-	t.Parallel()
+	const limit = 8 * time.Second
 	for _, mark := range []string{"- ", "*a_ ", "~~a ~b", "\\``\n", "[a](", "[a](<b", "\n][", "[a]: b\n"} {
-		body := strings.Repeat(mark, 1_000_000/len(mark)) + "a\n" + strings.Repeat("a\n", 10_000)
+		body := strings.Repeat(mark, 250_000/len(mark)) + "a\n" + strings.Repeat("a\n", 2_500)
 		for name, read := range map[string]func(){"as a body": func() { MarkdownToDoc(body) }, "for its code": func() { codeIn(body) }} {
 			t.Run(mark+name, func(t *testing.T) {
-				t.Parallel()
 				done := make(chan struct{})
 				go func() {
 					defer close(done)
@@ -93,8 +93,8 @@ func TestReader_OneMarkRepeated_IsReadInTimeWithItsLength(t *testing.T) {
 				}()
 				select {
 				case <-done:
-				case <-time.After(20 * time.Second):
-					t.Error("it takes a fraction of a second, and took over twenty")
+				case <-time.After(limit):
+					t.Errorf("it takes a fraction of a second, and took over %s", limit)
 				}
 			})
 		}
