@@ -708,6 +708,8 @@ type codeOwnersCache struct {
 	reader  CodeOwnersReader
 	mu      sync.Mutex
 	entries map[string]codeOwnersEntry
+	// pushes counts the calls to forget, so a read that a push overtook is not kept.
+	pushes int
 }
 
 type codeOwnersEntry struct {
@@ -725,6 +727,7 @@ func (c *codeOwnersCache) read(ctx context.Context, owner, repo, branch string, 
 	key := codeOwnersKey(owner, repo, branch)
 	c.mu.Lock()
 	e, ok := c.entries[key]
+	pushes := c.pushes
 	c.mu.Unlock()
 	if ok && (e.problem == "" || now.Sub(e.at) < codeOwnersRetry) {
 		return e.file, e.found, e.problem
@@ -743,7 +746,9 @@ func (c *codeOwnersCache) read(ctx context.Context, owner, repo, branch string, 
 		e.problem = strings.TrimPrefix(err.Error(), apperrs.ErrInvalid.Error()+": ")
 	}
 	c.mu.Lock()
-	c.entries[key] = e
+	if c.pushes == pushes {
+		c.entries[key] = e
+	}
 	c.mu.Unlock()
 	return e.file, e.found, e.problem
 }
@@ -753,6 +758,7 @@ func (c *codeOwnersCache) read(ctx context.Context, owner, repo, branch string, 
 func (c *codeOwnersCache) forget(owner, repo, branch string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.pushes++
 	delete(c.entries, codeOwnersKey(owner, repo, branch))
 	delete(c.entries, codeOwnersKey(owner, repo, ""))
 }

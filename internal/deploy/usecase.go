@@ -776,16 +776,16 @@ func (s *Service) Rollback(ctx context.Context, stackID, triggeredBy string) (*D
 	if strings.TrimSpace(stackID) == "" {
 		return nil, fmt.Errorf("%w: stack is required", apperrs.ErrInvalid)
 	}
+	stack, err := s.loadStack(ctx, stackID, permissions.DeploysWrite)
+	if err != nil {
+		return nil, fmt.Errorf("rollback %s: %w", stackID, err)
+	}
 	to, err := s.rollbackTarget(ctx, stackID)
 	if err != nil {
 		return nil, fmt.Errorf("rollback %s: %w", stackID, err)
 	}
 	if to.Image != "" {
 		return s.Deploy(ctx, DeployRequest{StackID: stackID, Image: to.Image, TriggeredBy: triggeredBy})
-	}
-	stack, err := s.loadStack(ctx, stackID, permissions.DeploysWrite)
-	if err != nil {
-		return nil, fmt.Errorf("rollback %s: %w", stackID, err)
 	}
 	req, how := DeployRequest{StackID: stackID, Ref: to.builtCommit(), TriggeredBy: triggeredBy}, "building it again"
 	if keepsImages(stack) && !stack.UpdatedAt.After(to.CreatedAt) {

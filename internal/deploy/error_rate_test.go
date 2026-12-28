@@ -514,6 +514,40 @@ func TestRequestWindow_ATokenThatCannotReadAnalyticsIsAskedOnceAMinute(t *testin
 	assert.Empty(t, w.ErrorRateUnavailable, "an outage at Cloudflare is not a refusal")
 }
 
+// hangingZone answers for every zone but z1, which waits for release.
+type hangingZone struct {
+	*fakeRequestSources
+	asked, release chan struct{}
+}
+
+func (h hangingZone) TunnelCounts(_ context.Context, zone string, _ []string, _, _ time.Time) ([]HostMinute, error) {
+	if zone == "z1" {
+		close(h.asked)
+		<-h.release
+	}
+	return nil, nil
+}
+
+func TestAnalyticsDenied_ASlowZoneHoldsUpNoOther(t *testing.T) {
+	env := newErrorRateEnv(t)
+	zones := hangingZone{fakeRequestSources: env.sources, asked: make(chan struct{}), release: make(chan struct{})}
+	env.svc.requests.sources = zones
+	slow := make(chan bool)
+	go func() { slow <- env.svc.analyticsDenied(context.Background(), "z1", nil) }()
+	<-zones.asked
+
+	other := make(chan bool, 1)
+	go func() { other <- env.svc.analyticsDenied(context.Background(), "z2", nil) }()
+	select {
+	case denied := <-other:
+		assert.False(t, denied)
+	case <-time.After(5 * time.Second):
+		t.Error("z2 waits for z1's answer")
+	}
+	close(zones.release)
+	assert.False(t, <-slow)
+}
+
 func TestUpdateStack_TheRuleNeedsAStackItCanWatch(t *testing.T) {
 	env := newErrorRateEnv(t)
 	stack, err := env.svc.stacks.GetByID(t.Context(), "svc-1")

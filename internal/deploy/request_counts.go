@@ -15,6 +15,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/turns"
 )
 
 // TopicRunnerRequestCounts is the internal bus topic a machine runner's proxy counts arrive on; never part of the catalog.
@@ -117,7 +118,8 @@ type requestState struct {
 	// polled is the end of the last window read; the next one starts there, or requestCatchUp back on a fresh process.
 	polled time.Time
 	// probes remembers, per zone, whether Cloudflare refused the token its analytics; probeMu guards it, since stack
-	// reads and the poll run on different goroutines.
+	// reads and the poll run on different goroutines. One caller asks about a zone at a time.
+	probing turns.Turns
 	probeMu sync.Mutex
 	probes  map[string]analyticsProbe
 	// unreadable is the zones the last poll could not read, so a zone that stays so warns once, not every minute;

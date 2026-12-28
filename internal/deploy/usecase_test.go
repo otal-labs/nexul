@@ -387,6 +387,12 @@ func TestRollback(t *testing.T) {
 		payload := deployRequestedPayload(t, repo.of(TopicDeployRequested))
 		assert.Equal(t, "img:v2", payload.Image)
 	})
+	t.Run("a caller who cannot deploy learns nothing of the stack", func(t *testing.T) {
+		s := newTestService(newFakeRepo())
+		s.SetGate(refusingGate{refused: []permissions.Action{permissions.DeploysWrite}})
+		_, err := s.Rollback(asUser(t), "svc-1", "user-1")
+		require.ErrorIs(t, err, apperrs.ErrForbidden, "not that it has no healthy deploy")
+	})
 	t.Run("no healthy deploy is not found", func(t *testing.T) {
 		s := newTestService(newFakeRepo())
 		_, err := s.Rollback(context.Background(), "svc-1", "user-1")
