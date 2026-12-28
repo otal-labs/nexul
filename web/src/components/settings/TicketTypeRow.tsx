@@ -24,6 +24,7 @@ import {
 } from "@/models/TicketType";
 import { findTemplate } from "@/models/Template";
 import { countLabel } from "@/utils/CountUtility";
+import { isComposing } from "@/lib/composing";
 
 // Only a type named like one of the instance's (task, bug, feature) has an instance template to compare with.
 const templateState = (body: string, instanceBody: string | undefined) => {
@@ -129,7 +130,7 @@ export const TicketTypeRow = ({ type, projectId }: TicketTypeRowProps) => {
             autoFocus
             onBlur={commitRename}
             onKeyDown={(event) => {
-              if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+              if (event.key === "Enter" && !isComposing(event)) (event.target as HTMLInputElement).blur();
               if (event.key === "Escape") setEditing(false);
             }}
           />
