@@ -191,7 +191,7 @@ func (t *Terminals) Attach(ctx context.Context, jobID, userID string, accept fun
 	})()
 	viewer, err := accept()
 	if err != nil {
-		t.Cancel(jobID, "the terminal could not be opened in the browser")
+		t.unopened(term)
 		return nil
 	}
 	t.mu.Lock()
@@ -199,6 +199,18 @@ func (t *Terminals) Attach(ctx context.Context, jobID, userID string, accept fun
 	t.mu.Unlock()
 	t.relay(ctx, request, term, viewer)
 	return nil
+}
+
+// unopened ends a terminal taken for a viewer whose socket never opened. No relay runs to record its end, which whoever
+// cancelled it meanwhile waits for.
+func (t *Terminals) unopened(term *terminal) {
+	t.mu.Lock()
+	term.why = cmp.Or(term.why, "the terminal could not be opened in the browser")
+	why := term.why
+	t.mu.Unlock()
+	term.cancel()
+	term.stream.Close()
+	t.finish(term.job, End{Status: Cancelled, Error: why}, nil, true)
 }
 
 // sayWhy is how long a terminal the server ends waits for its viewer to take the reason.
