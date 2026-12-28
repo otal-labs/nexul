@@ -198,17 +198,18 @@ func (h *Host) loadUnit(name string) (*Unit, error) {
 
 // loadUnits is every unit the server's commands look after: the server, OpenObserve, then runners and automations hosts by
 // name. On a Mac a computer's runner lies in the same folder (ADR 0163); it updates itself, and is its person's to remove.
-func (h *Host) loadUnits() ([]Unit, error) {
-	units, err := h.everyUnit()
-	return slices.DeleteFunc(units, func(u Unit) bool { return u.Kind == kindComputer }), err
-}
+func (h *Host) loadUnits() ([]Unit, error) { return h.unitsBut(h.unitDir(computerUnit)) }
 
 // everyUnit is loadUnits with a computer's runner that lies beside them, last.
-func (h *Host) everyUnit() ([]Unit, error) {
+func (h *Host) everyUnit() ([]Unit, error) { return h.unitsBut("") }
+
+// unitsBut is every unit but the one in skipped, whose record is not even read: a broken one is no reason to stop.
+func (h *Host) unitsBut(skipped string) ([]Unit, error) {
 	records, err := filepath.Glob(filepath.Join(h.Paths.UnitRoot, "*", "unit.json"))
 	if err != nil {
 		return nil, fmt.Errorf("list units: %w", err)
 	}
+	records = slices.DeleteFunc(records, func(rec string) bool { return filepath.Dir(rec) == skipped })
 	units := make([]Unit, 0, len(records))
 	for _, rec := range records {
 		u, err := h.loadUnit("nexul-" + filepath.Base(filepath.Dir(rec)))

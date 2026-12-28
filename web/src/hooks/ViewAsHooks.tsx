@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { finishTopologySaves } from "@/hooks/TopologyHooks";
 import { useFetchWorkspaces } from "@/hooks/WorkspaceHooks";
 import { workspacePath } from "@/models/Workspace";
 import { useViewAsStore } from "@/stores/viewAsStore";
@@ -32,7 +33,8 @@ export const useStartViewAs = () => {
   return useMutation({
     mutationFn: requires("members:view_as", async ({ workspaceId, userId }: ViewAsRequest) =>
       (await api.post<ViewAsGrant>(`/api/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(userId)}/view-as`)).data),
-    onSuccess: (grant, { workspaceName }) => {
+    onSuccess: async (grant, { workspaceName }) => {
+      await finishTopologySaves();
       const slug = workspaces?.find((workspace) => workspace.id === grant.workspace_id)?.slug ?? "";
       useViewAsStore.getState().start({
         workspaceId: grant.workspace_id,

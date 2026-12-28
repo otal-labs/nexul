@@ -339,6 +339,53 @@ func TestInstall_RefusesARunnerNamedInstanceThatServesAnotherMachine(t *testing.
 	assert.Empty(t, th.exec.callsTo("systemctl"), "nothing on the machine was touched")
 }
 
+func TestInstall_WhoseFolderWasDeletedByHand_StartsAfresh(t *testing.T) {
+	th := newTestHost(t)
+	dir := th.serverInstall(t)
+	require.NoError(t, os.RemoveAll(dir))
+	require.NoError(t, os.RemoveAll(th.Paths.UnitRoot))
+	th.bootedServer(t, dir)
+
+	require.NoError(t, th.Install(t.Context(), Options{Dir: dir, Port: th.webPort(t), Yes: true}))
+
+	env, err := readEnvFile(filepath.Join(dir, ".env"))
+	require.NoError(t, err)
+	assert.True(t, validLogsPassword(env["NEXUL_LOGS_PASSWORD"]))
+}
+
+// OpenObserve took its password when it first started, so a new one beside the logs that are still there opens nothing.
+func TestInstall_WhoseSettingsFileIsGone_TakesThemFromItsServices(t *testing.T) {
+	token := "ops_" + strings.Repeat("a", 60)
+	for name, again := range map[string]func(th *testHost, t *testing.T) error{
+		"install": func(th *testHost, t *testing.T) error { return th.Install(t.Context(), Options{Yes: true}) },
+		"upgrade, then install": func(th *testHost, t *testing.T) error {
+			return errors.Join(th.Upgrade(t.Context(), "v0.2.2"), th.Install(t.Context(), Options{Yes: true}))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			th := newTestHost(t)
+			withVersion(t, "v0.2.1")
+			dir := filepath.Join(th.root, "data", "nexul")
+			th.bootedServer(t, dir)
+			require.NoError(t, th.Install(t.Context(), Options{Dir: dir, Port: th.webPort(t), OnePasswordToken: token, Yes: true}))
+			file := filepath.Join(dir, ".env")
+			before, err := readEnvFile(file)
+			require.NoError(t, err)
+			require.Equal(t, token, before[opTokenEnv])
+			require.NoError(t, os.Remove(file))
+			th.bootedServer(t, dir)
+
+			require.NoError(t, again(th, t))
+
+			after, err := readEnvFile(file)
+			require.NoError(t, err)
+			delete(before, "NEXUL_VERSION")
+			delete(after, "NEXUL_VERSION")
+			assert.Equal(t, before, after)
+		})
+	}
+}
+
 func TestInstall_KeptDirectory_ReusesItsSecretsAndPorts(t *testing.T) {
 	th := newTestHost(t)
 	dir := th.serverInstall(t)

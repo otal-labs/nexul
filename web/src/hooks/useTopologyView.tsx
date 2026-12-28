@@ -130,6 +130,8 @@ export const useTopologyView = () => {
     place(positions);
     useFlowStore.getState().setLayout(LANE_LAYOUT);
     if (canWrite) void save.mutateAsync();
+    // Arranged only for this viewer, so it is no change of theirs to keep when others move a card.
+    if (!canWrite) useFlowStore.setState({ server: useFlowStore.getState().toCanvas() });
     whenSized((width) => void setViewport(cameraFor(positions, width)));
   };
 

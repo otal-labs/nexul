@@ -327,13 +327,27 @@ func (h *Host) installComputerRunner(ctx context.Context, o HostOptions, tag str
 	dir := h.unitDir(computerUnit)
 	u := Unit{Name: computerUnit, Kind: kindComputer, Version: tag, Dir: dir, WorkDir: dir, Exec: filepath.Join(dir, h.exeName(binaryFor(kindRunner))), User: p.name, Foreground: foreground, T3: t3}
 	if err := h.setUpComputer(ctx, &u, o, tag, p); err != nil {
-		var cleanup error
-		if !foreground {
-			cleanup = h.removeCleanup(ctx)
+		ctx := context.WithoutCancel(ctx) // an install that was interrupted is cleaned up like any other
+		// The code is spent once enrolled (u.Env set), and the instance gives no other while it lists the runner.
+		var untold, service, cleanup error
+		if u.Env != nil {
+			_, untold = h.dropUnit(ctx, u)
+			untold = stillListed(untold)
 		}
-		return "", errors.Join(err, cleanup, os.RemoveAll(u.Dir), h.giveTo(p, filepath.Dir(u.Dir)))
+		if !foreground {
+			service, cleanup = h.computerHost().remove(ctx, u), h.removeCleanup(ctx)
+		}
+		return "", errors.Join(err, untold, service, cleanup, os.RemoveAll(u.Dir), h.giveTo(p, filepath.Dir(u.Dir)))
 	}
 	return u.Name + ", " + u.Host, nil
+}
+
+// stillListed says what is left to the person when the instance could not be told that the runner is gone.
+func stillListed(untold error) error {
+	if untold == nil {
+		return nil
+	}
+	return fmt.Errorf("the instance was not told (%w), so remove this computer there before you add it again", untold)
 }
 
 // turnShellOff makes --no-shell hold for a runner that is here already, which has to restart to read it.
@@ -357,7 +371,8 @@ func (h *Host) setUpComputer(ctx context.Context, u *Unit, o HostOptions, tag st
 	}
 	credFile, err := writeCredential(u.Dir, enrolled.Credential)
 	if err != nil {
-		return err
+		_, derr := h.dropHost(ctx, kindComputer, o.Server, enrolled.Credential)
+		return errors.Join(err, stillListed(derr))
 	}
 	u.Host = enrolled.Name
 	u.Env = map[string]string{
