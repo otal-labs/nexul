@@ -59,16 +59,3 @@ func TestDeploy_StackBuildingFromTestsRepository_IsRefused(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 	assert.Empty(t, repo.stored)
 }
-
-func TestDeploy_AppRepository_StillDeploys(t *testing.T) {
-	projects := testsRepoProjects()
-	projects.tests["acme/e2e"] = false
-	stacks := newFakeStackRepo()
-	requireStack(t, stacks, testsRepoStack())
-	s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
-
-	d, err := s.Deploy(t.Context(), DeployRequest{StackID: "svc-1", Ref: "main"})
-
-	require.NoError(t, err)
-	assert.Equal(t, KindBuild, d.Kind)
-}

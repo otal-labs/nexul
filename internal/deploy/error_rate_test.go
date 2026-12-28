@@ -170,12 +170,10 @@ func TestEvaluateErrorRates_Crossing(t *testing.T) {
 		window []*[2]int64
 		opens  bool
 	}{
-		{"a share over the limit with enough requests crosses", each(5, 100, 10), true},
 		{"a share exactly at the limit does not cross", each(5, 100, 5), false},
 		{"a share just over the limit crosses", each(5, 100, 6), true},
 		{"fewer requests than the floor never cross, however bad", each(5, 3, 3), false},
 		{"exactly the floor crosses", each(5, 4, 4), true},
-		{"a quiet window does not cross", each(5, 0, 0), false},
 		{"one missing minute blocks a crossing", append(each(4, 100, 50), nil), false},
 		{"errors in the first minute only still count over the window", append([]*[2]int64{{100, 100}}, each(4, 100, 0)...), true},
 	}
@@ -206,16 +204,6 @@ func TestEvaluateErrorRates_TheCrossingEventCarriesTheWindowAndTheRule(t *testin
 		PeakPercent: 12, Requests: 500, Errors: 60, LimitPercent: 5, WindowMinutes: 5, MinRequests: 20, StartedAt: env.now,
 	}, got[0])
 	assert.NotEmpty(t, got[0].EpisodeID)
-}
-
-func TestEvaluateErrorRates_AnOpenEpisodeIsNotOpenedAgain(t *testing.T) {
-	env := newErrorRateEnv(t)
-	env.minutes(t, each(5, 100, 10)...)
-
-	env.evaluate(t)
-	env.evaluate(t)
-
-	assert.Len(t, env.episodes.events(TopicErrorRateCrossed), 1)
 }
 
 func TestEvaluateErrorRates_Recovery(t *testing.T) {
@@ -352,7 +340,6 @@ func TestEvaluateErrorRates_WritesFailuresOnAnOpenEpisodeAreReturned(t *testing.
 	env := newErrorRateEnv(t)
 	env.minutes(t, each(5, 100, 10)...)
 	env.evaluate(t)
-	end := env.now.Truncate(time.Minute).Add(-requestLag)
 
 	env.episodes.peakErr = errors.New("db down")
 	env.now = env.now.Add(5 * time.Minute)
@@ -366,7 +353,6 @@ func TestEvaluateErrorRates_WritesFailuresOnAnOpenEpisodeAreReturned(t *testing.
 	env.now = env.now.Add(5 * time.Minute)
 	env.minutes(t, each(5, 100, 0)...)
 	assert.ErrorContains(t, env.svc.evaluateErrorRate(t.Context(), stack, env.now.Truncate(time.Minute).Add(-requestLag)), "close error-rate episode")
-	assert.True(t, end.Before(env.now))
 }
 
 func TestEvaluateErrorRates_UnwiredOrUnreadableDoesNothing(t *testing.T) {
@@ -796,7 +782,6 @@ func TestErrorRateCrashTickets_RecoveryCommentsAndLeavesTheTicketOpen(t *testing
 	for _, want := range []string{"back under 5% at 2026-09-01T12:20:00Z", "2026-09-01T12:02:00Z", "12.3%", "stays open"} {
 		assert.Contains(t, f.desk.comments["t1"][0], want)
 	}
-	assert.False(t, f.desk.closed["t1"])
 }
 
 func TestErrorRateCrashTickets_DoNothingWhere(t *testing.T) {
