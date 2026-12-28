@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useWatch } from "react-hook-form";
 
 import { backupConfigured, type BackupSettings } from "@nexul/client-core/backups";
 
@@ -12,6 +12,7 @@ import { TickerRow } from "@/components/TickerRow";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useSaveBackupSettings, useVerifyBackupCheck } from "@/hooks/BackupHooks";
+import { useRecordForm } from "@/hooks/useRecordForm";
 import { useTicker } from "@/hooks/useTicker";
 import { backupBucketFormSchema, backupBucketPatch, backupBucketValues, backupChecks, type BackupBucketFormData } from "@/models/Backup";
 
@@ -22,7 +23,7 @@ export const BackupBucketDialog = ({ saved }: { saved: BackupSettings }) => {
   const save = useSaveBackupSettings();
   const verifyCheck = useVerifyBackupCheck();
   const defaults = backupBucketValues(saved);
-  const form = useForm<BackupBucketFormData>({ values: defaults, resetOptions: { keepDirtyValues: true }, resolver: zodResolver(backupBucketFormSchema(saved.secret_access_key_set)) });
+  const form = useRecordForm<BackupBucketFormData>({ values: defaults, resolver: zodResolver(backupBucketFormSchema(saved.secret_access_key_set)) });
   const { fresh, verified, verifying, verify, reset, outcomeFor } = useTicker(backupChecks, useWatch({ control: form.control }), verifyCheck);
 
   const onConfirm = async (data: BackupBucketFormData) => {

@@ -1,5 +1,5 @@
 import { PlusIcon } from "lucide-react";
-import { useFieldArray, useForm } from "react-hook-form";
+import { useFieldArray } from "react-hook-form";
 
 import type { Pipeline, PipelineStep } from "@nexul/client-core/pipelines";
 
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { useCreatePipeline, useUpdatePipeline } from "@/hooks/PipelineHooks";
 import { useFetchWorkspacePlays } from "@/hooks/PlayHooks";
 import { useFetchWorkspaceRoles } from "@/hooks/RoleHooks";
+import { useRecordForm } from "@/hooks/useRecordForm";
 
 const MAX_STEPS = 20;
 
@@ -31,9 +32,8 @@ export const PipelineDialog = ({ workspaceId, pipeline, onClose }: PipelineDialo
   const save = pipeline ? update : create;
   const { data: plays = [] } = useFetchWorkspacePlays(workspaceId);
   const { data: roles = [] } = useFetchWorkspaceRoles(workspaceId);
-  const form = useForm<PipelineFields>({
+  const form = useRecordForm<PipelineFields>({
     values: { name: pipeline?.name ?? "", steps: pipeline ? fieldsOf(pipeline.steps) : [newPlay, newGate, newPlay] },
-    resetOptions: { keepDirtyValues: true },
   });
   const steps = useFieldArray({ control: form.control, name: "steps" });
   const full = steps.fields.length >= MAX_STEPS;

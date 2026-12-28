@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ActivityIcon } from "lucide-react";
-import { useForm } from "react-hook-form";
 
 import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { FormInput } from "@/components/FormInput";
@@ -10,7 +9,9 @@ import { SettingsHint } from "@/components/settings/SettingsHint";
 import { useFetchStackRequests, useUpdateStack } from "@/hooks/StackHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useFlash } from "@/hooks/useFlash";
+import { useRecordForm } from "@/hooks/useRecordForm";
 import { useStackActions } from "@/hooks/useStackActions";
+import { trackSave } from "@/lib/trackSave";
 import { ErrorRateFormSchema, type ErrorRateFormData, type Stack } from "@/models/Stack";
 import { errorRateOf, recoveryText, ruleText } from "@/utils/ErrorRateUtility";
 
@@ -35,7 +36,7 @@ export const StackErrorRateCard = ({ stack }: StackErrorRateCardProps) => {
   const { data: requests } = useFetchStackRequests(stack.id);
   const [saved, flash] = useFlash();
   const writable = useActionState({ permission: "stacks:write", projectId: stack.project_id || undefined, answer: answer("stacks:write") }).state === "live";
-  const form = useForm<ErrorRateFormData>({
+  const form = useRecordForm<ErrorRateFormData>({
     disabled: !writable,
     values: { percent: rule.percent, minutes: rule.minutes, min_requests: rule.min_requests },
     resolver: zodResolver(ErrorRateFormSchema),
@@ -45,9 +46,10 @@ export const StackErrorRateCard = ({ stack }: StackErrorRateCardProps) => {
   const blocked = !!off && !rule.enabled;
 
   const onSubmit = async (data: ErrorRateFormData) => {
+    const settle = trackSave(form);
     try {
       await update.mutateAsync({ ...stack, error_rate: { ...rule, ...data } });
-      form.reset(data);
+      settle(data);
       flash();
     } catch {
       // Error is surfaced by the hook's toast; the numbers stay in the form to retry.

@@ -73,6 +73,16 @@ describe("WorkspaceGeneralSection", () => {
     expect(mocks.patch).toHaveBeenCalledWith("/api/workspaces/ws-1", { name: "Goodbye" });
   });
 
+  it("Discard puts back what is saved", async () => {
+    const user = renderSection();
+    const name = await screen.findByLabelText("Name");
+    await user.type(name, " Labs");
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+
+    expect(name).toHaveValue("Acme");
+    expect(save()).toBeDisabled();
+  });
+
   it("sends only the name when only the name changed, and stays on the same address", async () => {
     mocks.patch.mockResolvedValue({ data: { ...acme, name: "Acme Labs" } });
     const user = renderSection();

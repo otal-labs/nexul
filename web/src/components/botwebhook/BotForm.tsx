@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronLeft } from "lucide-react";
-import { useForm, useWatch } from "react-hook-form";
+import { useWatch } from "react-hook-form";
 
 import { parseSenders, type BotKind, type Botwebhook } from "@nexul/client-core/botwebhook";
 
@@ -11,6 +11,8 @@ import { BotUrlBlock } from "@/components/botwebhook/BotUrlBlock";
 import { FormInput } from "@/components/FormInput";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useCreateBotwebhook, useFetchBotwebhooks, useUpdateBotwebhook } from "@/hooks/BotwebhookHooks";
+import { useRecordForm } from "@/hooks/useRecordForm";
+import { trackSave } from "@/lib/trackSave";
 import { botFormSchema, type BotFormData } from "@/models/Botwebhook";
 
 // Which bot the section shows in place of its list, "new" for the empty create view, and the line after a URL change.
@@ -32,9 +34,8 @@ export const BotForm = ({ conversationId, bot, note, onNavigate }: BotFormProps)
   const create = useCreateBotwebhook(conversationId);
   const update = useUpdateBotwebhook();
   const taken = (bots ?? []).filter((other) => other.id !== bot?.id).map((other) => other.name);
-  const form = useForm<BotFormData>({
+  const form = useRecordForm<BotFormData>({
     values: { name: bot?.name ?? "", avatar: bot?.avatar ?? "", kind: bot?.kind ?? "webhook", senders: (bot?.senders ?? []).join(", ") },
-    resetOptions: { keepDirtyValues: true },
     resolver: zodResolver(botFormSchema(taken)),
     mode: "onChange",
   });
@@ -53,8 +54,9 @@ export const BotForm = ({ conversationId, bot, note, onNavigate }: BotFormProps)
         onNavigate({ id: created.id });
         return;
       }
+      const settle = trackSave(form);
       await update.mutateAsync({ bot, change: { ...(renamed && { name: data.name }), ...(resent && { senders }) } });
-      form.reset(data);
+      settle(data);
     } catch (error) {
       form.setError("root", { message: errorMessage(error) });
     }

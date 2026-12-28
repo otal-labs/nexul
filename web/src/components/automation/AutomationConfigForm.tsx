@@ -1,4 +1,3 @@
-import { useForm } from "react-hook-form";
 
 import { AutomationConfigFieldControl } from "@/components/automation/AutomationConfigFieldControl";
 import { EmptyRow } from "@/components/EmptyRow";
@@ -7,6 +6,8 @@ import { GatedSaveBar } from "@/components/settings/GatedSaveBar";
 import { useUpdateAutomationConfig } from "@/hooks/AutomationHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useFlash } from "@/hooks/useFlash";
+import { useRecordForm } from "@/hooks/useRecordForm";
+import { trackSave } from "@/lib/trackSave";
 import { configValuesToSave, parseConfigSchema, parseConfigValues } from "@/models/Automation";
 import type { Automation } from "@/models/Automation";
 
@@ -21,23 +22,24 @@ export const AutomationConfigForm = ({ automation }: AutomationConfigFormProps) 
   const updateConfig = useUpdateAutomationConfig(automation.id);
 
   const writable = useActionState({ permission: "automations:write" }).state === "live";
-  const form = useForm<Record<string, string>>({
+  const form = useRecordForm<Record<string, string>>({
     disabled: !writable,
     // values, not a key: a new version of the code, or someone else's save, leaves what is typed here alone.
     values: Object.fromEntries(
       fields.map((f) => [f.key, values[f.key] ?? f.default ?? (f.type === "boolean" ? "false" : "")]),
     ),
-    resetOptions: { keepDirtyValues: true },
   });
 
   const [saved, flash] = useFlash();
-  const onSubmit = (data: Record<string, string>) =>
+  const onSubmit = (data: Record<string, string>) => {
+    const settle = trackSave(form);
     updateConfig.mutate(configValuesToSave(fields, data), {
       onSuccess: () => {
-        form.reset(data);
+        settle(data);
         flash();
       },
     });
+  };
 
   return (
     <SettingsCard
