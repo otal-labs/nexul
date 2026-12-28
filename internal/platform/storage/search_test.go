@@ -81,7 +81,7 @@ func TestSearchDocs_MatchesWhatTheDocHolds(t *testing.T) {
 			d.Title, d.Body = tt.title, tt.body
 			require.NoError(t, s.Docs.Create(t.Context(), d))
 
-			got, err := s.Docs.Search(t.Context(), tt.query, 10)
+			got, err := s.Docs.Search(t.Context(), docs.DocScope{All: true}, tt.query, 10)
 			require.NoError(t, err)
 			if !tt.found {
 				assert.Empty(t, got)
@@ -105,7 +105,7 @@ func TestSearchDocs_RanksByRelevance(t *testing.T) {
 		Version: 1, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}))
 
-	got, err := s.Docs.Search(context.Background(), "storage", 10)
+	got, err := s.Docs.Search(context.Background(), docs.DocScope{All: true}, "storage", 10)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 	assert.Equal(t, "doc-dense", got[0].ID, "higher term frequency ranks first")
@@ -117,7 +117,7 @@ func TestSearchDocs_TracksDeletes(t *testing.T) {
 	require.NoError(t, s.Docs.Create(context.Background(), newTestDoc("doc-1")))
 	require.NoError(t, s.Docs.Delete(context.Background(), "doc-1"))
 
-	got, err := s.Docs.Search(context.Background(), "sqlite", 10)
+	got, err := s.Docs.Search(context.Background(), docs.DocScope{All: true}, "sqlite", 10)
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
@@ -260,7 +260,7 @@ func TestSearch_FindsAnyPartOfTextWrittenWithoutSpaces(t *testing.T) {
 		"times login": {"en"},
 	} {
 		assert.ElementsMatch(t, want, searchIDs(t, s, query), "tickets: %s", query)
-		found, err := s.Docs.Search(t.Context(), query, 10)
+		found, err := s.Docs.Search(t.Context(), docs.DocScope{All: true}, query, 10)
 		require.NoError(t, err)
 		var ids []string
 		for _, h := range found {
@@ -333,7 +333,7 @@ func TestSearchIndex_AMovedCard_WritesNothingToIt(t *testing.T) {
 	execSQL(t, s, `UPDATE docs SET title = '注销 logout'`)
 	for query, found := range map[string]int{"login": 0, "logout": 1, "登录": 0, "注销": 1} {
 		assert.Len(t, searchIDs(t, s, query), found, query)
-		hits, err := s.Docs.Search(t.Context(), query, 10)
+		hits, err := s.Docs.Search(t.Context(), docs.DocScope{All: true}, query, 10)
 		require.NoError(t, err)
 		assert.Len(t, hits, found, query)
 	}

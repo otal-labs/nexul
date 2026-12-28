@@ -207,7 +207,7 @@ func (r *ProjectExportsRepo) Comments(ctx context.Context, conversationIDs []str
 // Docs pages the project's live docs that read reaches.
 // hand-written: sqlc cannot express the access clause, whose terms depend on which turns read carries.
 func (r *ProjectExportsRepo) Docs(ctx context.Context, projectID string, read permissions.DocReach, after exports.Cursor, n int) ([]exports.Doc, exports.Cursor, error) {
-	cond, args := readClause(&read)
+	cond, args := readClause("d", &read)
 	query := `SELECT d.id, d.title, d.body_md, d.folder_id, d.created_at, d.updated_at FROM docs d
 WHERE d.project_id = ? AND d.archived = 0 AND d.deleted_at IS NULL AND ` + cond + `
     AND (d.created_at > ? OR (d.created_at = ? AND d.id > ?))

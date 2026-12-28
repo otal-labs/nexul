@@ -47,7 +47,7 @@ GET /api/dns/zones/{zoneID}/records answers 503 # Cloudflare is not connected
 GET /api/dns/zones/{zoneID}/records/{recordID}/propagation answers 503 # Cloudflare is not connected
 GET /api/docs 0 2 # answers every doc of the project
 GET /api/docs/folders 0 4 # reads every doc of the project without answering them; reads the workspace's projects to find the ones the caller sees
-GET /api/docs/search 1 0 # two statements per hit of a page of 20: where the doc sits and the rules above it
+GET /api/docs/search 1 2 # two statements per hit of a page of 20: where the doc sits and the rules above it; reads the workspace's projects to find the ones the caller sees
 GET /api/docs/trash 0 2 # reads the workspace's projects to find the ones the caller sees
 GET /api/docs/{id}/change-requests 0 1 # answers the doc's open suggestions
 GET /api/docs/{id}/clarification 0 4 # answers the doc's clarification questions and the doc's clarification rounds; reads the workspace's plays without answering them

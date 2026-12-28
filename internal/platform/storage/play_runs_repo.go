@@ -20,7 +20,7 @@ func whereRunScope(where func(cond string, args ...any), scope plays.RunScope) {
 		where("pt.project_id IN (SELECT value FROM json_each(?))", idsJSON(scope.ProjectIDs))
 	}
 	if scope.Docs != nil {
-		cond, args := readClause(scope.Docs)
+		cond, args := readClause("d", scope.Docs)
 		where("(pt.target_type <> 'doc' OR "+cond+")", args...)
 	}
 	whereTicketRuns(where, scope.Tickets)

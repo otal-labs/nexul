@@ -285,7 +285,7 @@ func (r *ChatRepo) ListMemberConversationsForUser(ctx context.Context, workspace
 func (r *ChatRepo) PageConversations(ctx context.Context, p chat.ConversationPage, w paging.Window) ([]*chat.Conversation, int, error) {
 	branches, args := []string{"c.id IN (SELECT value FROM json_each(?))"}, []any{idsJSON(p.Checked)}
 	if p.Docs != nil {
-		read, readArgs := readClause(p.Docs)
+		read, readArgs := readClause("d", p.Docs)
 		branches = append(branches, "(c.kind = 'doc_thread' AND c.workspace_id = ? AND EXISTS (SELECT 1 FROM docs d WHERE d.id = c.doc_id AND d.deleted_at IS NULL AND "+read+"))")
 		args = append(append(args, p.WorkspaceID), readArgs...)
 	}
