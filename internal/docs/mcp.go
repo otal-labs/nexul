@@ -10,9 +10,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/otal-labs/nexul/internal/docs/richtext"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/richtext"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
 )
 

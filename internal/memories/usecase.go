@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/otal-labs/nexul/internal/docs/richtext"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -16,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/richtext"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
 	"github.com/otal-labs/nexul/internal/platform/turns"
 )

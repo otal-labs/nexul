@@ -8,7 +8,7 @@ import (
 
 	"pgregory.net/rapid"
 
-	"github.com/otal-labs/nexul/internal/docs/richtext"
+	"github.com/otal-labs/nexul/internal/platform/richtext"
 )
 
 const inlineLink = "](https://example.com/p)"

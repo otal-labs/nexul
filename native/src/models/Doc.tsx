@@ -264,7 +264,7 @@ const renderTableMarkdown = (table: RichNode): string => {
   return [header ?? [], Array<string>(width).fill("---"), ...body].map(tableRowMarkdown).join("\n");
 };
 
-// One node of the Tiptap tree (ADR 0026), mirroring internal/docs/richtext's renderBlock so the phone reads
+// One node of the Tiptap tree (ADR 0026), mirroring internal/platform/richtext's renderBlock so the phone reads
 // the same content the web editor produces, through the shared markdown renderer rather than a second one.
 const renderBlockMarkdown = (node: RichNode): string => {
   if (node.type === "paragraph") return renderParagraph(node);

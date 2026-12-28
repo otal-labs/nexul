@@ -138,7 +138,7 @@ export LOG ROOT BUDGET
 # refreshes these: add up the "seconds" files in a run's go-cover-* artifacts by package when the shares drift apart.
 WEIGHTS='server/cmd=745:8 internal/platform/storage=510:4 internal/plays=190 internal/runner=85 internal/deploy=85
   internal/tickets=70 internal/platform/logstore=60 internal/platform/boundaries=45 internal/backups=35 internal/install=30
-  internal/workspace=30 internal/mcp=30 internal/dns=25 internal/docs/richtext=25 internal/auth=25 internal/automations=25
+  internal/workspace=30 internal/mcp=30 internal/dns=25 internal/platform/richtext=25 internal/auth=25 internal/automations=25
   internal/pairing=25 internal/platform/redact=20 internal/platform/toolrules=20 internal/docs=20'
 share() { # share <i> <of>: from the import paths on stdin, prints "<path> <piece> <pieces>" for the i-th of the even shares
   awk -v weights="$WEIGHTS" -v of="$2" '

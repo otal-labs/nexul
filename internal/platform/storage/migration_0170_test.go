@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/docs"
-	"github.com/otal-labs/nexul/internal/docs/richtext"
+	"github.com/otal-labs/nexul/internal/platform/richtext"
 )
 
 // TestMigration0170_StoredDocsGetTheSnippetTheirListShowed upgrades docs of every snippet shape and checks each

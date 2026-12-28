@@ -18,7 +18,7 @@ import (
 	"github.com/yuin/goldmark/text"
 	"golang.org/x/text/unicode/bidi"
 
-	"github.com/otal-labs/nexul/internal/docs/richtext"
+	"github.com/otal-labs/nexul/internal/platform/richtext"
 )
 
 const (
