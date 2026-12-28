@@ -15,6 +15,7 @@ import { ActionButton } from "@/components/action/ActionButton";
 import { Button } from "@/components/ui/button";
 import { WizardFooter } from "@/components/wizard/WizardFooter";
 import { WizardSkipLink } from "@/components/wizard/WizardSkipLink";
+import { ZoneSelect } from "@/components/dns/ZoneSelect";
 import { useCreateServiceExposure, useFetchDnsZones, useFetchGateways } from "@/hooks/DnsHooks";
 import { useFetchStackDeploys, useFetchStackServices } from "@/hooks/StackHooks";
 import { fullHostname } from "@/models/DNS";
@@ -134,7 +135,6 @@ const ReachForm = ({
     defaultValues: { subdomain: "", zone_id: "", zone: "", service_id: defaultServiceId, port: defaultPort },
     resolver: zodResolver(ReachFormSchema),
   });
-  const zoneName = (id: string) => zones.find((z) => z.id === id)?.name ?? "";
   const [subdomain, zone] = useWatch({ control: form.control, name: ["subdomain", "zone"] });
   const hostname = fullHostname(subdomain, zone);
 
@@ -158,14 +158,7 @@ const ReachForm = ({
       <DeployStatusLine stackId={stackId} />
       <div className="grid gap-4 sm:grid-cols-2">
         <FormInput control={form.control} name="subdomain" label="Subdomain" placeholder="app" />
-        <FormSelect
-          control={form.control}
-          name="zone_id"
-          label="Zone"
-          placeholder="Choose a zone…"
-          options={zones.map((z) => ({ value: z.id, label: z.name }))}
-          onChangeValue={(value) => form.setValue("zone", zoneName(value), { shouldValidate: true })}
-        />
+        <ZoneSelect form={form} zones={zones} />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <FormSelect

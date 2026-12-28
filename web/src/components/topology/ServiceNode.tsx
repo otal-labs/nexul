@@ -19,22 +19,11 @@ export const ServiceNode = ({ data, selected }: NodeProps<ServiceNodeType>) => (
         <span>{data.status}</span>
         {data.strategy && <span className="ml-auto font-mono text-micro">{data.strategy}</span>}
       </div>
-      {data.url && (
-        <a className="mt-1 block font-mono text-xs break-all text-muted-foreground" href={data.url}>
-          {data.url}
-        </a>
-      )}
     </div>
-    {((data.target && !data.machineInBox) || data.replicas != null || data.volume) && (
-      <div className="flex flex-col gap-0.5 border-t border-border px-3 py-1.5 font-mono text-micro leading-4 text-muted-foreground">
-        {data.target && !data.machineInBox && (
-          <span className="flex items-center gap-2">
-            {data.target}
-            <MachineDiskMark name={data.target} />
-          </span>
-        )}
-        {data.replicas != null && <span className="tabular-nums">{data.replicas} replicas</span>}
-        {data.volume && <span>{data.volume}</span>}
+    {data.target && !data.machineInBox && (
+      <div className="flex items-center gap-2 border-t border-border px-3 py-1.5 font-mono text-micro leading-4 text-muted-foreground">
+        {data.target}
+        <MachineDiskMark name={data.target} />
       </div>
     )}
     <Handle type="source" position={Position.Right} className={handleClasses} style={{ top: "30%" }} />

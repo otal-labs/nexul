@@ -1,14 +1,12 @@
-import { setStringAsync } from "expo-clipboard";
 import { createEventInCalendarAsync } from "expo-calendar/legacy";
 import CalendarPlus from "lucide-react-native/icons/calendar-plus";
-import Check from "lucide-react-native/icons/check";
-import Copy from "lucide-react-native/icons/copy";
-import { useContext, useState } from "react";
+import { useContext } from "react";
 import { Modal, Pressable, useWindowDimensions, View } from "react-native";
 
 import { fullDiscordTime, type DiscordTime } from "@nexul/client-core/discordTime";
 
 import { CalendarTitleContext } from "@/components/chat/calendarTitle";
+import { CopyButton } from "@/components/CopyButton";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -41,18 +39,9 @@ const addToCalendar = (date: Date, title: string, onDone: () => void) =>
 
 const TimeActions = ({ time, onClose }: { time: DiscordTime; onClose: () => void }) => {
   const title = useContext(CalendarTitleContext);
-  const [copied, setCopied] = useState(false);
-  const copy = () =>
-    setStringAsync(time.code).then(
-      () => setCopied(true),
-      (error: unknown) => console.warn("time code: copy failed", error),
-    );
   return (
     <View className="gap-2 pt-1.5">
-      <Button variant="outline" size="sm" onPress={copy}>
-        <Icon as={copied ? Check : Copy} size={14} className={copied ? "text-success" : "text-foreground"} />
-        <Text>{copied ? "Copied" : "Copy code"}</Text>
-      </Button>
+      <CopyButton value={time.code} what="time code" label="Copy code" />
       <Button variant="outline" size="sm" onPress={() => addToCalendar(time.date, title, onClose)}>
         <Icon as={CalendarPlus} size={14} className="text-foreground" />
         <Text>Add to calendar</Text>

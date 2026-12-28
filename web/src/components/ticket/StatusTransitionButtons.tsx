@@ -8,7 +8,7 @@ import type { Ticket } from "@/models/Ticket";
 
 interface StatusTransitionButtonsProps {
   ticket: Ticket;
-  onTransition: (statusId: string) => Promise<void> | void;
+  onTransition: (statusId: string) => void;
 }
 
 // Meant to sit inside a Popover anchored to the status badge, not as a standalone row.
@@ -21,7 +21,7 @@ export const StatusTransitionButtons = ({ ticket, onTransition }: StatusTransiti
           key={status.id}
           status={status}
           current={status.id === ticket.status}
-          onPick={() => void onTransition(status.id)}
+          onPick={() => onTransition(status.id)}
         />
       ))}
     </div>

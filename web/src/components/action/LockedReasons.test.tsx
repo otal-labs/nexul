@@ -50,7 +50,7 @@ const surfaces: Surface[] = [
   },
   {
     name: "a ticket's properties",
-    ui: <TicketPropertiesPanel ticket={ticket} onTransition={vi.fn()} onSetType={vi.fn()} onAddLabel={vi.fn()} onRemoveLabel={vi.fn()} />,
+    ui: <TicketPropertiesPanel ticket={ticket} />,
     controls: [
       { name: /^Status:/, reason: "Your role can't change a ticket's status" },
       { name: /^Category:/, reason: "Your role can't change a ticket's category" },
