@@ -9,9 +9,9 @@ import { useFetchShipped } from "@/hooks/ShippedHooks";
 import type { Notification } from "@/models/Notification";
 import { formatShortDate } from "@/utils/TimeUtility";
 
-// A digest notice is dated the end of its week, so the week is the seven days before it, read again as the reader now.
+// The days the digest counted, read again as the reader can now.
 export const ShippedNoticeDetail = ({ notification }: { notification: Notification }) => {
-  const { since, until, lastDay } = digestWeek(notification.created_at);
+  const { since, until, lastDay } = digestWeek(notification);
   const { data, error, isPending } = useFetchShipped(notification.subject_id, { since, until });
   const empty = data && data.tickets.length + data.deploys.length === 0;
   return (
@@ -24,7 +24,7 @@ export const ShippedNoticeDetail = ({ notification }: { notification: Notificati
       </header>
       {isPending && <LoadingDisplay />}
       {error && <ErrorDisplay error={error} />}
-      {empty && <NoDataDisplay message="Nothing from that week is yours to read any more." />}
+      {empty && <NoDataDisplay message="Nothing from those days is yours to read any more." />}
       {data && !empty && <ShippedList shipped={data} />}
     </Container>
   );

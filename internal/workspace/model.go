@@ -391,7 +391,7 @@ const (
 	SubjectRunCaps SubjectType = "run_caps"
 	// SubjectMailAddress opens the project's settings, where its Mail card counts dropped mail; its id is the project's.
 	SubjectMailAddress SubjectType = "mail_address"
-	// SubjectShipped opens a week's what-shipped digest; its id is the project's, and the week ends at its created_at.
+	// SubjectShipped opens a week's what-shipped digest; its id is the project's, and its days run from its covers_since to its created_at.
 	SubjectShipped SubjectType = "shipped"
 	// SubjectSecretFindings opens the project's repositories, where each lists its findings; its id is the project's.
 	SubjectSecretFindings SubjectType = "secret_findings"
@@ -422,6 +422,8 @@ type Notification struct {
 	Read         bool        `json:"read"`
 	ReadAt       *time.Time  `json:"read_at,omitempty"`
 	CreatedAt    time.Time   `json:"created_at"`
+	// CoversSince is where the days a what-shipped notice counted begin; they end at CreatedAt.
+	CoversSince *time.Time `json:"covers_since,omitempty"`
 	// The Folder fields name a doc subject's folder as it is now, read at list time because a doc can move (ADR 0096).
 	FolderID        string `json:"folder_id,omitempty"`
 	FolderName      string `json:"folder_name,omitempty"`

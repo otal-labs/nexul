@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -188,4 +189,56 @@ func TestShippedDigest_FilesEachWeekOnceAcrossARestart(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, on)
 	})
+}
+
+// A digest counts, says and opens the same days: past a week after a move west, the latest week alone after the server
+// was off, and the new days when it takes over an unread notice filed before notices kept their start.
+func TestShippedDigest_CountsSaysAndOpensTheSameDays(t *testing.T) {
+	parallel(t)
+	monday := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	tokyo, losAngeles := monday.AddDate(0, 0, -7).Add(-9*time.Hour), monday.Add(8*time.Hour)
+	for name, tt := range map[string]struct {
+		timezone           string
+		sentThrough, since time.Time
+		until              time.Time
+		oldUnread          bool
+		title              string
+	}{
+		"moved west":                       {"America/Los_Angeles", tokyo, tokyo, losAngeles, false, "Shipped in General since your last digest: 2 tickets, 1 deploy"},
+		"the server was off":               {"UTC", monday.AddDate(0, 0, -21), monday.AddDate(0, 0, -7), monday, false, "Shipped in General last week: 2 tickets, 1 deploy"},
+		"over an unread one with no start": {"America/Los_Angeles", tokyo, tokyo, losAngeles, true, "Shipped in General since your last digest: 2 tickets, 1 deploy"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				time.Sleep(time.Until(monday.Add(12 * time.Hour)))
+				f := newPermFixture(t)
+				shipLastWeek(t, f, tt.since.Add(time.Hour))
+				notices := f.svc.notifSvc
+				require.NoError(t, notices.SetShippedDigest(t.Context(), uReader, true))
+				_, err := f.db.Exec(`UPDATE users SET timezone = ? WHERE id = ?`, tt.timezone, uReader)
+				require.NoError(t, err)
+				_, err = f.db.Exec(`UPDATE shipped_digests SET sent_through = ? WHERE user_id = ?`, tt.sentThrough.Unix(), uReader)
+				require.NoError(t, err)
+				if tt.oldUnread {
+					_, err = f.db.Exec(`INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, created_at)
+						VALUES ('shipped:old', ?, ?, 'shipped.digest', 'shipped', ?, 'Shipped in General last week: 9 tickets', 0, ?)`, uReader, wsDefault, pGeneral, tt.sentThrough.Unix())
+					require.NoError(t, err)
+				}
+
+				_, err = notices.FileShippedDigests(t.Context())
+				require.NoError(t, err)
+
+				got, _, err := notices.Page(t.Context(), uReader, workspace.InboxFilter{}, paging.Window{Limit: 10})
+				require.NoError(t, err)
+				require.Len(t, got, 1)
+				assert.Equal(t, tt.title, got[0].SubjectTitle)
+				require.NotNil(t, got[0].CoversSince)
+				assert.Equal(t, []time.Time{tt.since, tt.until}, []time.Time{*got[0].CoversSince, got[0].CreatedAt})
+				titles, deploys, err := shippedSeen(t, f, uReader, workspace.ShippedWindow{Since: *got[0].CoversSince, Until: got[0].CreatedAt})
+				require.NoError(t, err)
+				assert.Len(t, titles, 2)
+				assert.Len(t, deploys, 1)
+			})
+		})
+	}
 }

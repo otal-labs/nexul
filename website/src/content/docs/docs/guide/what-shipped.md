@@ -20,7 +20,7 @@ The digest is off for everyone until you turn it on for yourself:
 1. Open **Settings → Notifications**.
 2. Under **Weekly digest**, switch on **What shipped**.
 
-Each Monday at midnight, in the timezone your account keeps (UTC when it has none), Nexul files one inbox item per project where something you can read shipped in the week before, such as *Shipped in Web last week: 4 tickets, 2 deploys*. The first one is the week that ended last. Opening it lists that week again, as you can read it now. A quiet week files nothing.
+Each Monday at midnight, in the timezone your account keeps (UTC when it has none), Nexul files one inbox item per project where something you can read shipped in the week before, such as *Shipped in Web last week: 4 tickets, 2 deploys*. The first one is the week that ended last. Opening it lists those days again, as you can read them now. If you change your timezone, the next digest starts where the last one ended, and when that is more than a week its title says so: *Shipped in Web since your last digest: 5 tickets*. After your server was off for more than a week, you get the latest week alone. A quiet week files nothing.
 
 Nexul assembles the digest itself, from titles and counts: no play runs, and nothing leaves the instance except what every inbox item does. The item's title holds counts only, never a ticket's title, so a [missed-item email](/docs/guide/email/) or a phone notification of it names no ticket.
 

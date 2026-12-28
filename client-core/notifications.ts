@@ -108,7 +108,7 @@ export const SubjectType = {
   RunCaps: "run_caps",
   // The project's id; its settings count the dropped mail.
   MailAddress: "mail_address",
-  // The project's id; the week ends at the notice's created_at.
+  // The project's id; its days run from the notice's covers_since to its created_at.
   Shipped: "shipped",
   // The project's id.
   SecretFindings: "secret_findings",

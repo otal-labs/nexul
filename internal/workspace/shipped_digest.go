@@ -99,7 +99,7 @@ func (s *NotificationService) FileShippedDigests(ctx context.Context) (time.Dura
 	for _, r := range readers {
 		end := weekEnd(now, r.Timezone)
 		if w, due := shippedWeek(end, r.SentThrough); due {
-			if err := s.fileShippedDigest(ctx, r.UserID, w); err != nil {
+			if err := s.fileShippedDigest(ctx, r, w); err != nil {
 				return 0, err
 			}
 		}
@@ -125,10 +125,10 @@ func shippedWeek(end, sentThrough time.Time) (ShippedWindow, bool) {
 	return ShippedWindow{Since: since.UTC(), Until: end.UTC()}, true
 }
 
-// fileShippedDigest files one notice per project where something userID may read shipped over w, counted as them at
+// fileShippedDigest files one notice per project where something r may read shipped over w, counted as them at
 // send time, then marks the week filed; a week with nothing files nothing.
-func (s *NotificationService) fileShippedDigest(ctx context.Context, userID string, w ShippedWindow) error {
-	counts, err := s.shippedCounts(ctx, userID, w)
+func (s *NotificationService) fileShippedDigest(ctx context.Context, r ShippedReader, w ShippedWindow) error {
+	counts, err := s.shippedCounts(ctx, r.UserID, w)
 	if err != nil {
 		return err
 	}
@@ -140,11 +140,11 @@ func (s *NotificationService) fileShippedDigest(ctx context.Context, userID stri
 	}
 	slices.Sort(projectIDs)
 	for _, id := range projectIDs {
-		if err := s.fileShippedNotice(ctx, userID, id, counts[id], w); err != nil {
+		if err := s.fileShippedNotice(ctx, r, id, counts[id], w); err != nil {
 			return err
 		}
 	}
-	return s.digests.MarkShippedDigest(ctx, userID, w.Until)
+	return s.digests.MarkShippedDigest(ctx, r.UserID, w.Until)
 }
 
 // shippedCounts reads what userID may read: tickets where they hold tickets:read, deploys of the stacks they hold
@@ -169,8 +169,8 @@ func (s *NotificationService) shippedCounts(ctx context.Context, userID string, 
 }
 
 // fileShippedNotice's id names the week, so a pass run again after a restart files nothing more; it is dated the end
-// of the week it covers, which is how the inbox reads its window back.
-func (s *NotificationService) fileShippedNotice(ctx context.Context, userID, projectID string, c ShippedCount, w ShippedWindow) error {
+// of the days it covers and carries their start, which is how the inbox reads the same days back.
+func (s *NotificationService) fileShippedNotice(ctx context.Context, r ShippedReader, projectID string, c ShippedCount, w ShippedWindow) error {
 	p, err := s.projects.Get(ctx, projectID)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return nil
@@ -178,13 +178,14 @@ func (s *NotificationService) fileShippedNotice(ctx context.Context, userID, pro
 	if err != nil {
 		return fmt.Errorf("project of shipped digest %s: %w", projectID, err)
 	}
-	n := notice{subjectType: SubjectShipped, subjectID: projectID, subjectTitle: shippedTitle(p.Name, c), workspaceID: p.WorkspaceID, projectID: projectID}
-	row := n.row("shipped:"+strconv.FormatInt(w.Until.Unix(), 10)+":"+projectID, userID, KindShippedDigest, w.Until)
+	n := notice{subjectType: SubjectShipped, subjectID: projectID, subjectTitle: shippedTitle(p.Name, c, w, zoneOf(r.Timezone)), workspaceID: p.WorkspaceID, projectID: projectID}
+	row := n.row("shipped:"+strconv.FormatInt(w.Until.Unix(), 10)+":"+projectID, r.UserID, KindShippedDigest, w.Until)
+	row.CoversSince = &w.Since
 	return s.create(ctx, n, []*Notification{row})
 }
 
 // shippedTitle counts only, never a ticket's title: a notice title can be mailed and pushed beyond the instance.
-func shippedTitle(project string, c ShippedCount) string {
+func shippedTitle(project string, c ShippedCount, w ShippedWindow, loc *time.Location) string {
 	var parts []string
 	if c.Tickets > 0 {
 		parts = append(parts, plural(c.Tickets, "ticket"))
@@ -192,7 +193,12 @@ func shippedTitle(project string, c ShippedCount) string {
 	if c.Deploys > 0 {
 		parts = append(parts, plural(c.Deploys, "deploy"))
 	}
-	return "Shipped in " + project + " last week: " + strings.Join(parts, ", ")
+	days := "last week"
+	// No dates in it: the title is kept, and the reader may open it in another timezone than it was filed in.
+	if w.Since.Before(w.Until.In(loc).AddDate(0, 0, -ShippedDefaultDays)) {
+		days = "since your last digest"
+	}
+	return "Shipped in " + project + " " + days + ": " + strings.Join(parts, ", ")
 }
 
 func plural(n int, word string) string {
@@ -202,12 +208,18 @@ func plural(n int, word string) string {
 	return strconv.Itoa(n) + " " + word + "s"
 }
 
-// weekEnd is the most recent Monday 00:00 at or before now in timezone, UTC when it is empty or unknown.
-func weekEnd(now time.Time, timezone string) time.Time {
+// zoneOf is timezone, UTC when it is empty or unknown.
+func zoneOf(timezone string) *time.Location {
 	loc, err := time.LoadLocation(timezone)
 	if timezone == "" || err != nil {
-		loc = time.UTC
+		return time.UTC
 	}
+	return loc
+}
+
+// weekEnd is the most recent Monday 00:00 at or before now in timezone.
+func weekEnd(now time.Time, timezone string) time.Time {
+	loc := zoneOf(timezone)
 	t := now.In(loc)
 	back := (int(t.Weekday()) + 6) % 7
 	return time.Date(t.Year(), t.Month(), t.Day()-back, 0, 0, 0, 0, loc)

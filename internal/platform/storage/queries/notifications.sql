@@ -1,7 +1,7 @@
 -- name: CreateNotificationIfAbsent :execrows
 -- NOT EXISTS collapses repeats while an unread row exists in the same inbox; BumpUnreadNotification then lifts that row.
-INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, read_at, created_at)
-SELECT sqlc.arg(id), sqlc.arg(user_id), sqlc.arg(workspace_id), sqlc.arg(kind), sqlc.arg(subject_type), sqlc.arg(subject_id), sqlc.arg(subject_title), sqlc.arg(read), sqlc.narg(read_at), sqlc.arg(created_at)
+INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, read_at, created_at, covers_since)
+SELECT sqlc.arg(id), sqlc.arg(user_id), sqlc.arg(workspace_id), sqlc.arg(kind), sqlc.arg(subject_type), sqlc.arg(subject_id), sqlc.arg(subject_title), sqlc.arg(read), sqlc.narg(read_at), sqlc.arg(created_at), sqlc.narg(covers_since)
 WHERE NOT EXISTS (
   SELECT 1 FROM notifications
   WHERE user_id = sqlc.arg(user_id) AND workspace_id = sqlc.arg(workspace_id) AND kind = sqlc.arg(kind) AND subject_type = sqlc.arg(subject_type) AND subject_id = sqlc.arg(subject_id) AND read = 0
@@ -10,7 +10,7 @@ WHERE NOT EXISTS (
 -- name: BumpUnreadNotification :execrows
 -- A repeat on an unread row takes over that row under its own event's id, so it rises in the inbox. One whose id is taken,
 -- by this row or by an older one since read, was told already and does nothing.
-UPDATE notifications SET id = sqlc.arg(id), subject_title = sqlc.arg(subject_title), created_at = sqlc.arg(created_at)
+UPDATE notifications SET id = sqlc.arg(id), subject_title = sqlc.arg(subject_title), created_at = sqlc.arg(created_at), covers_since = sqlc.narg(covers_since)
 WHERE id = (
   SELECT n.id FROM notifications n
   WHERE n.user_id = sqlc.arg(user_id) AND n.workspace_id = sqlc.arg(workspace_id) AND n.kind = sqlc.arg(kind) AND n.subject_type = sqlc.arg(subject_type) AND n.subject_id = sqlc.arg(subject_id) AND n.read = 0

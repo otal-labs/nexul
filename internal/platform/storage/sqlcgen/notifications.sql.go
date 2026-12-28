@@ -11,10 +11,10 @@ import (
 )
 
 const bumpUnreadNotification = `-- name: BumpUnreadNotification :execrows
-UPDATE notifications SET id = ?1, subject_title = ?2, created_at = ?3
+UPDATE notifications SET id = ?1, subject_title = ?2, created_at = ?3, covers_since = ?4
 WHERE id = (
   SELECT n.id FROM notifications n
-  WHERE n.user_id = ?4 AND n.workspace_id = ?5 AND n.kind = ?6 AND n.subject_type = ?7 AND n.subject_id = ?8 AND n.read = 0
+  WHERE n.user_id = ?5 AND n.workspace_id = ?6 AND n.kind = ?7 AND n.subject_type = ?8 AND n.subject_id = ?9 AND n.read = 0
     AND NOT EXISTS (SELECT 1 FROM notifications told WHERE told.id = ?1)
   ORDER BY n.created_at DESC LIMIT 1
 )
@@ -24,6 +24,7 @@ type BumpUnreadNotificationParams struct {
 	ID           string
 	SubjectTitle string
 	CreatedAt    int64
+	CoversSince  sql.NullInt64
 	UserID       string
 	WorkspaceID  string
 	Kind         string
@@ -38,6 +39,7 @@ func (q *Queries) BumpUnreadNotification(ctx context.Context, arg BumpUnreadNoti
 		arg.ID,
 		arg.SubjectTitle,
 		arg.CreatedAt,
+		arg.CoversSince,
 		arg.UserID,
 		arg.WorkspaceID,
 		arg.Kind,
@@ -91,8 +93,8 @@ func (q *Queries) CloseNewestNotification(ctx context.Context, arg CloseNewestNo
 }
 
 const createNotificationIfAbsent = `-- name: CreateNotificationIfAbsent :execrows
-INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, read_at, created_at)
-SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
+INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, read_at, created_at, covers_since)
+SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11
 WHERE NOT EXISTS (
   SELECT 1 FROM notifications
   WHERE user_id = ?2 AND workspace_id = ?3 AND kind = ?4 AND subject_type = ?5 AND subject_id = ?6 AND read = 0
@@ -110,6 +112,7 @@ type CreateNotificationIfAbsentParams struct {
 	Read         int64
 	ReadAt       sql.NullInt64
 	CreatedAt    int64
+	CoversSince  sql.NullInt64
 }
 
 // NOT EXISTS collapses repeats while an unread row exists in the same inbox; BumpUnreadNotification then lifts that row.
@@ -125,6 +128,7 @@ func (q *Queries) CreateNotificationIfAbsent(ctx context.Context, arg CreateNoti
 		arg.Read,
 		arg.ReadAt,
 		arg.CreatedAt,
+		arg.CoversSince,
 	)
 	if err != nil {
 		return 0, err
@@ -157,7 +161,7 @@ func (q *Queries) DeleteNotificationsReadBefore(ctx context.Context, readAt sql.
 }
 
 const listNotificationsByIDs = `-- name: ListNotificationsByIDs :many
-SELECT n.id, n.user_id, n.kind, n.subject_type, n.subject_id, n.subject_title, n.read, n.created_at, n.workspace_id, n.read_at,
+SELECT n.id, n.user_id, n.kind, n.subject_type, n.subject_id, n.subject_title, n.read, n.created_at, n.workspace_id, n.read_at, n.covers_since,
        CAST(COALESCE((SELECT f.id FROM docs d JOIN doc_folders f ON f.id = d.folder_id WHERE n.subject_type = 'doc' AND d.id = n.subject_id), '') AS TEXT) AS folder_id,
        CAST(COALESCE((SELECT f.name FROM docs d JOIN doc_folders f ON f.id = d.folder_id WHERE n.subject_type = 'doc' AND d.id = n.subject_id), '') AS TEXT) AS folder_name,
        CAST(COALESCE((SELECT f.is_default FROM docs d JOIN doc_folders f ON f.id = d.folder_id WHERE n.subject_type = 'doc' AND d.id = n.subject_id), 0) AS INTEGER) AS folder_is_default
@@ -193,6 +197,7 @@ func (q *Queries) ListNotificationsByIDs(ctx context.Context, ids any) ([]ListNo
 			&i.Notification.CreatedAt,
 			&i.Notification.WorkspaceID,
 			&i.Notification.ReadAt,
+			&i.Notification.CoversSince,
 			&i.FolderID,
 			&i.FolderName,
 			&i.FolderIsDefault,
