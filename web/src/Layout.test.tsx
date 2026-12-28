@@ -79,10 +79,7 @@ const renderLayout = (path = "/") => {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route element={<Layout />}>
-            <Route path="/" element={<div>page-content</div>} />
-            <Route path="/wizard/onboarding/owner" element={<div>page-content</div>} />
-            <Route path="/invite" element={<div>page-content</div>} />
-            <Route path="/oauth/authorize" element={<div>page-content</div>} />
+            <Route path="*" element={<div>page-content</div>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -144,14 +141,18 @@ describe("Layout", () => {
     expect(screen.queryByRole("button", { name: /collapse sidebar|expand sidebar/i })).not.toBeInTheDocument();
   });
 
-  it("draws a signed-in invitation in its own full-screen frame, not inside the app frame a wizard gets", () => {
+  it.each(["/invite", "/oauth/authorize", "/unsubscribe", "/login/mcp-server", "/book/alice", "/book/alice/manage/b-1"])(
+    "draws %s in its own full-screen frame for someone signed in, not inside the app frame",
+    (path) => {
+      useSessionStore.setState({ token: "t", isLoggedIn: true });
+      const { container } = renderLayout(path);
+      expect(screen.getByText("page-content")).toBeInTheDocument();
+      expect(container.querySelector(".app-frame")).toBeNull();
+    },
+  );
+
+  it("gives a signed-in wizard the app frame", () => {
     useSessionStore.setState({ token: "t", isLoggedIn: true });
-    const { container, unmount } = renderLayout("/invite");
-    expect(container.querySelector(".app-frame")).toBeNull();
-    unmount();
-    const consent = renderLayout("/oauth/authorize");
-    expect(consent.container.querySelector(".app-frame")).toBeNull();
-    consent.unmount();
     expect(renderLayout("/wizard/onboarding/owner").container.querySelector(".app-frame")).not.toBeNull();
   });
 

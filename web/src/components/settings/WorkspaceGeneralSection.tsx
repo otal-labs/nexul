@@ -12,7 +12,7 @@ import { SettingsSaveBar } from "@/components/settings/SettingsSaveBar";
 import { WorkspaceUrlField } from "@/components/settings/WorkspaceUrlField";
 import { useFlash } from "@/hooks/useFlash";
 import { useUpdateWorkspace } from "@/hooks/WorkspaceHooks";
-import { WorkspaceGeneralFormSchema, type Workspace, type WorkspaceGeneralFormData } from "@/models/Workspace";
+import { workspaceGeneralFormSchema, type Workspace, type WorkspaceGeneralFormData } from "@/models/Workspace";
 
 interface WorkspaceGeneralSectionProps {
   workspace: Workspace;
@@ -32,7 +32,7 @@ export const WorkspaceGeneralSection = ({ workspace }: WorkspaceGeneralSectionPr
     mode: "onChange",
     values: { name: workspace.name, slug: workspace.slug },
     resetOptions: { keepDirtyValues: true },
-    resolver: zodResolver(WorkspaceGeneralFormSchema),
+    resolver: zodResolver(workspaceGeneralFormSchema(workspace.slug)),
   });
   const { isDirty, isSubmitting, isValid } = form.formState;
 
