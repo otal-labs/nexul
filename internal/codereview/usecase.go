@@ -36,6 +36,7 @@ func (s *Service) SetHeads(h HeadReader) { s.heads = h }
 type Gate interface {
 	RequireRepo(ctx context.Context, owner, name string, action permissions.Action) error
 	RequireTicket(ctx context.Context, ticketID string, action permissions.Action) error
+	RequireProject(ctx context.Context, projectID string, action permissions.Action) error
 }
 
 // SetGate wires the permission check; unset, only the server's own calls pass.
@@ -342,6 +343,18 @@ func (s *Service) ListByTicket(ctx context.Context, ticketID string) ([]*CodeRev
 	if err := s.requireTicket(ctx, ticketID); err != nil {
 		return nil, fmt.Errorf("list reviews for ticket %s: %w", ticketID, err)
 	}
+	return s.listByTicket(ctx, ticketID)
+}
+
+// ListByTicketIn is ListByTicket for a caller that has loaded the ticket and so names its project.
+func (s *Service) ListByTicketIn(ctx context.Context, projectID, ticketID string) ([]*CodeReview, error) {
+	if err := s.requireProject(ctx, projectID); err != nil {
+		return nil, fmt.Errorf("list reviews for ticket %s: %w", ticketID, err)
+	}
+	return s.listByTicket(ctx, ticketID)
+}
+
+func (s *Service) listByTicket(ctx context.Context, ticketID string) ([]*CodeReview, error) {
 	rs, err := s.repo.ListByTicket(ctx, ticketID)
 	if err != nil {
 		return nil, fmt.Errorf("list reviews for ticket %s: %w", ticketID, err)
@@ -374,6 +387,14 @@ func (s *Service) requireTicket(ctx context.Context, ticketID string) error {
 		return permissions.Ungated(ctx)
 	}
 	return s.gate.RequireTicket(ctx, ticketID, permissions.TicketsRead)
+}
+
+// requireProject is requireTicket for a ticket whose project is known.
+func (s *Service) requireProject(ctx context.Context, projectID string) error {
+	if s.gate == nil {
+		return permissions.Ungated(ctx)
+	}
+	return s.gate.RequireProject(ctx, projectID, permissions.TicketsRead)
 }
 
 // ListByPR returns the review records for a pull request (one per PR), oldest first; repo is the owner/name full name.

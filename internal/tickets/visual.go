@@ -209,14 +209,19 @@ func cleanVisualPages(paths []string) ([]string, error) {
 
 // VisualCheck returns a ticket's pictures beside their baselines; it needs tickets:read on the ticket.
 func (s *Service) VisualCheck(ctx context.Context, ticketID string) (*VisualCheck, error) {
-	t, err := s.load(ctx, ticketID, permissions.TicketsRead)
-	if err != nil {
+	return readOf(ctx, s, ticketID, s.VisualCheckOf)
+}
+
+// VisualCheckOf is VisualCheck for a ticket already loaded.
+func (s *Service) VisualCheckOf(ctx context.Context, t *Ticket) (*VisualCheck, error) {
+	if err := s.require(ctx, t.ProjectID, permissions.TicketsRead); err != nil {
 		return nil, err
 	}
 	out := &VisualCheck{Pages: []string{}, Widths: VisualWidths, Shots: []VisualShot{}, Baselines: []VisualBaseline{}}
 	if s.visuals == nil {
 		return out, nil
 	}
+	var err error
 	if out.Pages, err = s.visuals.ListVisualPages(ctx, t.ProjectID); err != nil || len(out.Pages) == 0 {
 		return out, err
 	}
