@@ -43,20 +43,7 @@ const capabilities = [
 	ogDescription="Docs, tickets, chat and deploys in one self-hosted workspace."
 	page="home"
 >
-	<script is:inline>
-		document.documentElement.classList.add('reveals');
-		// Every product shot here sits on a dark stage, so each shows the app's dark screens in either scheme.
-		(() => {
-			const root = document.documentElement;
-			const sync = () => {
-				const scheme = 'dark';
-				for (const source of document.querySelectorAll('picture[data-themed] source')) {
-					source.media = source.dataset.scheme === scheme ? source.dataset.base : 'not all';
-				}
-			};
-			document.addEventListener('DOMContentLoaded', sync);
-		})();
-	</script>
+	<script is:inline>document.documentElement.classList.add('reveals');</script>
 	<div class="home">
 		<section class="hero dark" aria-labelledby="hero-title">
 			<canvas class="smoke" aria-hidden="true"></canvas>

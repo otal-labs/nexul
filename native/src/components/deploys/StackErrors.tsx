@@ -83,7 +83,7 @@ const ErrorGroupRow = ({ group, first, projectId, answer, canReadTickets }: RowP
 // The stack's error groups from its Sentry DSN; turning tracking on or off stays on the web.
 export const StackErrors = ({ stackId, projectId, answer }: { stackId: string; projectId: string | undefined; answer: EntityAnswer | undefined }) => {
   const [archived, setArchived] = useState(false);
-  const { data, error, isPending } = useFetchStackErrors(stackId, archived, true);
+  const { data, error, isPending } = useFetchStackErrors(stackId, archived);
   const canReadTickets = useAreaAccess(projectId)?.("tickets") === true;
   const empty = archived ? "No archived errors." : data?.dsn ? "No errors yet." : "Error tracking is off. Turn it on from the web.";
   return (

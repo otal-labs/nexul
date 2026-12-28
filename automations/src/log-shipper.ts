@@ -1,20 +1,13 @@
+import { postJSON } from "./automations-api.ts";
 import type { LogQueue, LogRecord } from "./log.ts";
 
 export const FLUSH_MS = 2000;
 
 export type PostLogs = (records: LogRecord[]) => Promise<void>;
 
+// Ten seconds at most, since shutdown waits for the last batch.
 export function httpPostLogs(serverUrl: string, credential: string): PostLogs {
-  return async (records) => {
-    const url = `${serverUrl}/api/automation-hosts/self/logs`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ records }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) throw new Error(`POST ${url} failed: ${res.status}`);
-  };
+  return (records) => postJSON(`${serverUrl}/api/automation-hosts/self/logs`, credential, { records }, 10_000);
 }
 
 // LogShipper sends the queued records to the server every FLUSH_MS. A failed batch stays queued for the next try, and

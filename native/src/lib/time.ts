@@ -45,6 +45,12 @@ export const formatDayLabel = (iso: string, now: number = Date.now()): string =>
   return formatDate(iso, now);
 };
 
+// The same inside a sentence: "today", "tomorrow", "on Mon 21 Sep".
+export const formatOnDay = (iso: string, now: number): string => {
+  const day = formatDayLabel(iso, now);
+  return day === "Today" || day === "Tomorrow" ? day.toLowerCase() : `on ${day}`;
+};
+
 // A day without the relative words, "Mon 21 Sep", for a range whose ends must read alike.
 export const formatDate = (iso: string, now: number = Date.now()): string => {
   const date = new Date(iso);
