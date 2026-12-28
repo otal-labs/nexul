@@ -159,6 +159,7 @@ type fakeGate struct{ err error }
 func (g fakeGate) RequireAnywhere(context.Context, permissions.Action) error { return g.err }
 
 type fakeIdP struct {
+	exchanging   func() // runs while the code is exchanged
 	claims       Claims
 	refreshToken string
 	err          error
@@ -173,6 +174,9 @@ type fakeIdP struct {
 func (f *fakeIdP) AuthURL(state string) string { return "https://idp.test/authorize?state=" + state }
 func (f *fakeIdP) Exchange(context.Context, string, string) (Grant, error) {
 	f.calls++
+	if f.exchanging != nil {
+		f.exchanging()
+	}
 	if f.errOnce != nil && f.calls == 1 {
 		return Grant{}, f.errOnce
 	}

@@ -477,14 +477,23 @@ func (s *Service) Complete(ctx context.Context, state, code string) (string, err
 	if grant.RefreshToken == "" {
 		return userID, nil
 	}
-	return userID, s.keepGrant(ctx, userID, grant.RefreshToken)
+	return userID, s.keepGrant(ctx, st, userID, grant.RefreshToken)
 }
 
-func (s *Service) keepGrant(ctx context.Context, userID, refreshToken string) error {
+// keepGrant stores the token st's provider gave. Saving another provider drops every token, so one stored after that is looked
+// for here, or the next recheck would send it to the new one.
+func (s *Service) keepGrant(ctx context.Context, st Settings, userID, refreshToken string) error {
 	s.grants.Lock()
 	defer s.grants.Unlock()
 	s.signedIn[userID] = true
-	return s.cfg.Repo.SaveGrant(ctx, userID, refreshToken, s.cfg.Now())
+	if err := s.cfg.Repo.SaveGrant(ctx, userID, refreshToken, s.cfg.Now()); err != nil {
+		return err
+	}
+	now, err := s.cfg.Repo.Get(ctx)
+	if err != nil || now.IssuerURL == st.IssuerURL && now.ClientID == st.ClientID {
+		return err
+	}
+	return s.cfg.Repo.DropGrant(ctx, userID)
 }
 
 // exchange trades the code for claims; a provider that rejects the client while its secret is a reference gets the
