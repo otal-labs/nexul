@@ -110,6 +110,10 @@ func (s *Service) Merge(ctx context.Context, id, intoID string) (*MergeResult, e
 	if err := s.fold(ctx, src, into); err != nil {
 		return nil, fmt.Errorf("merge ticket %s: %w", id, err)
 	}
+	// The duplicate brought its pull requests, and a merged one with none open finishes the ticket (ADR 0021).
+	if err := s.settleFinished(ctx, into.ID); err != nil {
+		return nil, fmt.Errorf("ticket %s was merged, but whether that finished %s could not be told: %w", id, into.ID, err)
+	}
 	return &MergeResult{TicketID: src.ID, IntoID: into.ID, State: MergeMerged}, nil
 }
 
