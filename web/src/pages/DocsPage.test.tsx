@@ -159,6 +159,17 @@ describe("DocsPage", () => {
     expect(within(overview).queryByText("Rollback plan")).not.toBeInTheDocument();
   });
 
+  it("counts every doc a search matches, not only the ten it lists", async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...docs[0]!, id: `d-${i}`, title: `Storage ${i}` }));
+    renderPage("/acme/docs", ["docs:read"], { "/api/docs": many });
+    const overview = await screen.findByRole("region", { name: "Docs overview" });
+
+    await user.type(screen.getByRole("textbox", { name: "Search docs" }), "storage");
+
+    expect(await within(overview).findByRole("heading", { name: /^Matching\s*12$/ })).toBeInTheDocument();
+  });
+
   it("types a search without re-rendering the open doc's editor", async () => {
     const user = userEvent.setup();
     renderPage("/acme/docs/BE/doc-2", ["docs:read"]);

@@ -34,7 +34,7 @@ import { searchMentions } from "@/hooks/MentionHooks";
 import type { MentionSearchResult } from "@/models/Mention";
 
 // Matches a canonical mention link: the URL is the identifier, the label is just display text.
-const mentionLinkRe = /^\[([^\]]+)\]\((\/(?:tickets|docs|people)\/)([a-zA-Z0-9-]+)\)/;
+const mentionLinkRe = /^\[((?:\\.|[^\]\\])+)\]\((\/(?:tickets|docs|people)\/)([a-zA-Z0-9-]+)\)/;
 
 const mentionPaths: Record<string, string> = { ticket: "/tickets/", doc: "/docs/", person: "/people/" };
 const mentionTypesByPath: Record<string, string> = { "/tickets/": "ticket", "/docs/": "doc", "/people/": "person" };
@@ -164,14 +164,14 @@ export function buildEditorExtensions({
         name: "mention",
         level: "inline",
         start: (src: string) => {
-          const match = src.match(/\[[^\]]*\]\((?:\/tickets\/|\/docs\/|\/people\/)/);
+          const match = src.match(/\[(?:\\.|[^\]\\])*\]\((?:\/tickets\/|\/docs\/|\/people\/)/);
           return match ? (match.index ?? -1) : -1;
         },
         tokenize: (src: string) => {
           const match = mentionLinkRe.exec(src);
           if (!match) return undefined;
           const type = mentionTypesByPath[match[2] ?? ""] ?? "doc";
-          const label = match[1] ?? "";
+          const label = (match[1] ?? "").replace(/\\([\\[\]*_`~])/g, "$1");
           return {
             type: "mention",
             raw: match[0],
