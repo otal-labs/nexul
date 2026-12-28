@@ -26,14 +26,18 @@ jobs_for_changes() {
   changed=$(git diff --name-only "${CI_BASE:-origin/master}"...HEAD) || return 1
   has() { grep -qE "$1" <<<"$changed"; }
   local all='^(scripts/ci\.sh|Makefile|\.github/workflows/ci\.yml)$'
-  # internal/mcp's guide table test reads the MCP guide page.
-  has "$all|"'^(server|runner|internal|cmd|ee)/|^[^/]*\.go$|^go\.(mod|sum)$|^sqlc\.yaml$|^\.goreleaser\.yaml$|^website/src/content/docs/docs/guide/mcp-server\.md$|^scripts/deadcode-allow\.txt$' && echo go
+  # Go tests read these too: the MCP guide page, the install scripts' keys, the app's colours, the clients' copies of the
+  # server's lists, the ADR numbers and the issue form.
+  local read_by_go='^website/(src/content/docs/docs/guide/mcp-server\.md|public/install\.(sh|ps1))$|^web/src/index\.css$|^docs/adr/'
+  read_by_go+='|^client-core/(permissionActions\.ts|liveTopics\.generated\.json|routePermissions\.json|readRoutes\.json)$|^\.github/ISSUE_TEMPLATE/triage_report\.yml$'
+  has "$all|$read_by_go|"'^(server|runner|internal|cmd|ee)/|^[^/]*\.go$|^go\.(mod|sum)$|^sqlc\.yaml$|^\.goreleaser\.yaml$|^scripts/deadcode-allow\.txt$' && echo go
   # A job whose tests read a file of the server's runs for that file too.
   has "$all|"'^(web|client-core)/|^(knip\.jsonc|package\.json)$|^internal/(tickets/intake_widget\.js|workspace/model\.go)$' && echo web
   has "$all|"'^desktop/' && echo desktop
   has "$all|"'^website/' && echo website
   has "$all|"'^sdk/|^internal/eventcatalog/schemas\.json$' && echo sdk
-  has "$all|"'^automations/|^internal/platform/secretref/secretref_test\.go$' && echo automations
+  # automations installs the SDK from ../sdk, and bundles and tests its real client.
+  has "$all|"'^(automations|sdk)/|^internal/platform/secretref/secretref_test\.go$' && echo automations
   has "$all|"'^(native|client-core)/|^(knip\.jsonc|package\.json)$|^sdk/src/events\.generated\.ts$' && echo native
   echo repo
   has "$all|"'^(web/src|client-core)/|^web/(e2e/crawl|package\.json$|bun\.lock$|index\.html$)' && echo crawl
