@@ -47,8 +47,10 @@ describe("the ticket link follower", () => {
       [["getTicketLinkSet", "t-1"], set([linked("t-2", "st-review")])],
       [["getTicketLinkSet", "t-3"], set([linked("t-4", "st-backlog")])],
       [["getBlockers"], {}],
+      [["getSubProgress"], { "t-1": { done: 0, total: 1 } }],
     ]);
     await stageMoved(client, "st-review");
+    expect(isStale(client, ["getSubProgress"]), "a child counts as done by its column's stage").toBe(true);
     expect([isStale(client, ["getTicketLinkSet", "t-1"]), isStale(client, ["getTicketLinkSet", "t-3"]), isStale(client, ["getBlockers"])]).toEqual([
       true,
       false,

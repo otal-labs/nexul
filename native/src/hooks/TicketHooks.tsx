@@ -77,6 +77,8 @@ const ticketsByProjectQuery = defineQuery({
     "ticket.claimed": intoLists,
     "ticket.claim_released": intoLists,
     "ticket.claim_expired": intoLists,
+    // The move also puts the card at the end of its new lane, which only the list knows.
+    "ticket.category_changed": { key: (p) => p.project_id },
     "ticket.labels_changed": intoLists,
     // A drag sends a frame per card it moved, and one card can push others down, so the board is read once when they stop.
     "ticket.position_changed": {
@@ -116,6 +118,7 @@ const ticketQuery = defineQuery({
     "ticket.claimed": intoRecord,
     "ticket.claim_released": intoRecord,
     "ticket.claim_expired": intoRecord,
+    "ticket.category_changed": { record: (p) => p.ticket_id },
     "ticket.labels_changed": intoRecord,
     "ticket.merged": bothMerged,
     "ticket.unmerged": bothMerged,
