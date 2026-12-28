@@ -1281,3 +1281,26 @@ func TestDeleteComputer_WhileSetupMints_LeavesNoToken(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 	assert.Empty(t, f.tokens.active)
 }
+
+func TestStartSetup_APanicInOneTurn_EndsItAndFreesItsProvider(t *testing.T) {
+	t.Parallel()
+	f := newSetupFixture(t)
+	turn := f.exch.StartTurnFn
+	f.exch.StartTurnFn = func(ctx context.Context, target harness.Target, title string, prompts harness.TurnPrompts) (harness.StartResult, error) {
+		if setupDrivers[target.Provider] == "codex" {
+			panic("an odd frame")
+		}
+		return turn(ctx, target, title, prompts)
+	}
+	run := f.start(t)
+
+	turns := f.turns(run.RunID)
+	assert.Equal(t, SetupTurnFailed, turns["codex"].State)
+	assert.NotNil(t, turns["codex"].EndedAt)
+	assert.Equal(t, SetupTurnConfirmed, turns["claudeagent"].State)
+	assert.Len(t, f.finished(t, run.RunID).Providers, 2, "the run's end is told")
+
+	f.exch.StartTurnFn = turn
+	again := f.start(t)
+	assert.Equal(t, SetupTurnConfirmed, f.turns(again.RunID)["codex"].State, "its provider can run again")
+}
