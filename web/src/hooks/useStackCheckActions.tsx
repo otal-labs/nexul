@@ -19,7 +19,7 @@ export const useStackCheckActions = (stack: Stack, check: StackCheck, hostnames:
   const edit = () =>
     void openForm<CheckFormData>({
       title: `Edit ${check.name}`,
-      schema: checkFormSchema,
+      schema: checkFormSchema(check),
       okLabel: "Save",
       formOptions: { defaultValues: checkFormValues(hostnames, check) },
       form: <StackCheckForm editing hostnames={hostnames} onSave={(data, opened) => sendChanges(checkInputOf(opened, true), checkInputOf(data, true), (patch) => update.mutateAsync({ id: check.id, patch }))} />,
