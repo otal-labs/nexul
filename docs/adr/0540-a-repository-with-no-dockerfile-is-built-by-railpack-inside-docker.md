@@ -18,8 +18,9 @@ again on each build.
   machine's own network lets a container reach. What it hands back is a tar the runner reads in memory, plain files
   only: exported as files, a device or a pipe in it would be made on the machine by a root runner, which would then open it.
 - **What it says is cut to fit.** The words come from a stranger's repository, and the server hangs up on a runner that sends a
-  frame over 64 KiB, which ends every other deploy it has. The plan's texts have a limit, the log goes out in pieces, and a frame
-  that is still too long is shortened before it is sent.
+  frame it finds too long, which ends every other deploy it has. The plan's texts have a limit, the log goes out in pieces, and a frame
+  over 64 KiB is shortened before it is sent. Only an answer that is a list, such as a machine's containers, may be longer, up to
+  the 1 MiB the server takes; past that the runner answers that it is too long.
 - **How it is fetched and checked.** The runner that builds pulls Railpack's image by the checksum in the code, the first time it
   needs it, and Docker refuses other content. That image is both halves, the planner and the part BuildKit runs. A machine that
   never builds this way gets nothing.

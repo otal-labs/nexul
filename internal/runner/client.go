@@ -671,10 +671,7 @@ func (c *Client) writeFrame(ctx context.Context, conn *websocket.Conn, f Frame) 
 	defer c.writeMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.cfg.WriteTimeout)
 	defer cancel()
-	raw, err := json.Marshal(f)
-	if err == nil && len(raw) > maxFrameBytes {
-		raw, err = json.Marshal(f.shortened())
-	}
+	raw, err := f.wire()
 	if err != nil {
 		return err
 	}

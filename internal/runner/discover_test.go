@@ -230,6 +230,45 @@ func TestHandler_Discover_EndToEnd_Success(t *testing.T) {
 	assert.Equal(t, "app-net", report.Networks[0].Name)
 }
 
+// TestHandler_Discover_AMachineWithManyContainersKeepsItsConnection: the server took frames up to 64 KiB, so some 200
+// containers dropped the runner on every scan, and whatever it was doing with it.
+func TestHandler_Discover_AMachineWithManyContainersKeepsItsConnection(t *testing.T) {
+	for name, tc := range map[string]struct {
+		containers, ports int
+		wantErr           string
+	}{
+		"a thousand containers":                    {containers: 1000, ports: 3},
+		"more ports than any one frame could hold": {containers: 1, ports: 65_000, wantErr: "the answer is too long to send"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := newFakeRunnerRepo()
+			h, srv := newIntegrationHandler(t, newFakeBus(), repo)
+			ports := make([]string, tc.ports)
+			for i := range ports {
+				ports[i] = fmt.Sprintf("%d:%d/udp", i, i)
+			}
+			found := make([]DiscoveredContainer, tc.containers)
+			for i := range found {
+				found[i] = DiscoveredContainer{Name: fmt.Sprintf("acme-worker-%d", i), Image: "registry.example.com/acme/worker:latest", Status: "exited", Ports: ports}
+			}
+			startDiscoverTestClient(t, wsURL(srv), repo, "prod", &fakeExecutor{discoverFn: func(context.Context) (DiscoverReport, error) {
+				return DiscoverReport{Containers: found}, nil
+			}})
+			eventually(t, time.Second, func() bool { return len(h.Runners()) == 1 })
+			before := h.connNamed("disc-prod")
+
+			report, err := h.Discover(t.Context(), "prod", 5*time.Second)
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantErr, report.Error)
+			if tc.wantErr == "" {
+				assert.Len(t, report.Containers, tc.containers)
+			}
+			assert.Same(t, before, h.connNamed("disc-prod"), "the runner is still on the connection it had")
+		})
+	}
+}
+
 func TestHandler_Discover_Timeout(t *testing.T) {
 	bus := newFakeBus()
 	repo := newFakeRunnerRepo()
