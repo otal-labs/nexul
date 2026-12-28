@@ -110,9 +110,11 @@ const steerWithin = 30 * time.Second
 // steerQueued hands a queued mention to the conversation's turn under way, whose reply then answers it; never into a run
 // of the harness's own, whose reply nobody would post. False leaves it queued.
 func (s *Service) steerQueued(ctx context.Context, conversationID string, turn *activeTurn, target harness.Target) bool {
-	if !s.steerableBeside(conversationID, turn) {
+	under, ok := s.steerTarget(conversationID, turn)
+	if !ok {
 		return false
 	}
+	target.Into = under.TurnID
 	ctx, cancel := context.WithTimeout(ctx, steerWithin)
 	defer cancel()
 	err := turn.client.Steer(ctx, target)
@@ -132,24 +134,31 @@ func (s *Service) underWayBeside(conversationID string, turn *activeTurn) bool {
 	return slices.ContainsFunc(s.active[conversationID], func(t *activeTurn) bool { return t != turn && !t.queued })
 }
 
-// steerableBeside is underWayBeside for a turn of the same person opened under the same held-to list: steering into one
-// held to less would answer a held mention on a wider token, and into another person's would make their run take a
-// second person's words unfenced (ADR 0273).
-func (s *Service) steerableBeside(conversationID string, turn *activeTurn) bool {
-	_, ok := s.steerTarget(conversationID, turn)
-	return ok
+// beside looks at the other turns at work on turn's own harness thread, which is what the harness steers it into: under is
+// the one turn may join, a turn of the same person opened under the same held-to list, and others is whether anyone else's or
+// one held differently is there too. Steering into one held to less would answer a held mention on a wider token, and into
+// another person's would make their run take a second person's words unfenced (ADR 0273). A turn still opening is no run yet.
+func (s *Service) beside(conversationID string, turn *activeTurn) (under harness.Target, found, others bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, t := range s.active[conversationID] {
+		if t == turn || t.queued || t.target.SessionID != turn.target.SessionID {
+			continue
+		}
+		if t.viaUserID != turn.viaUserID || !slices.Equal(t.heldTo, turn.heldTo) {
+			return harness.Target{}, false, true
+		}
+		if !found && t.abort == nil {
+			under, found = t.target, true
+		}
+	}
+	return under, found, false
 }
 
 // steerTarget is the target of the turn turn may be steered into, false for none.
 func (s *Service) steerTarget(conversationID string, turn *activeTurn) (harness.Target, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, t := range s.active[conversationID] {
-		if t != turn && !t.queued && t.viaUserID == turn.viaUserID && slices.Equal(t.heldTo, turn.heldTo) {
-			return t.target, true
-		}
-	}
-	return harness.Target{}, false
+	under, found, _ := s.beside(conversationID, turn)
+	return under, found
 }
 
 func (s *Service) setActive(conversationID string, t *activeTurn) {
@@ -191,17 +200,6 @@ func (s *Service) answerers(conversationID, requestID string) (asking, others []
 	return asking, others
 }
 
-// liveTurns copies the conversation's in-flight turns, newest first.
-func (s *Service) liveTurns(conversationID string) []activeTurn {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	turns := make([]activeTurn, 0, len(s.active[conversationID]))
-	for _, t := range slices.Backward(s.active[conversationID]) {
-		turns = append(turns, *t)
-	}
-	return turns
-}
-
 // questionFence marks an Agent message whose body is a Question as JSON; the web renders it as the card.
 const questionFence = "```nexul-question\n"
 
@@ -226,8 +224,8 @@ func SecretMessageBody(r harness.SecretRequest) string {
 	return secretFence + string(b) + "\n```"
 }
 
-// AnswerSecret hands secret to the live turn that asked for it, else another live turn, newest first; an empty
-// secret declines. The value goes only to the harness: the thread gets userID's answer without it.
+// AnswerSecret hands secret to the live turn that asked for it, and to no other, which may be on another person's
+// computer. An empty secret declines. The value goes only to the harness: the thread gets userID's answer without it.
 func (s *Service) AnswerSecret(ctx context.Context, conversationID, userID, requestID, secret string) error {
 	if strings.TrimSpace(requestID) == "" {
 		return fmt.Errorf("%w: request id is required", apperrs.ErrInvalid)
@@ -236,8 +234,11 @@ func (s *Service) AnswerSecret(ctx context.Context, conversationID, userID, requ
 		return fmt.Errorf("answer secret request: %w", err)
 	}
 	asking, others := s.answerers(conversationID, requestID)
+	if len(asking) == 0 && len(others) > 0 {
+		return fmt.Errorf("%w: the turn that asked for this is over or not back yet, so the secret was sent nowhere", apperrs.ErrConflict)
+	}
 	err := fmt.Errorf("%w: no agent turn on conversation %s is waiting for a secret", apperrs.ErrNotFound, conversationID)
-	for _, t := range append(asking, others...) {
+	for _, t := range asking {
 		answerer, ok := t.client.(harness.SecretAnswerer)
 		if !ok {
 			continue
@@ -260,7 +261,8 @@ func (s *Service) AnswerSecret(ctx context.Context, conversationID, userID, requ
 	return nil
 }
 
-// Answer resolves a question through the turn that asked it, else another live turn, newest first; ErrNotFound for none.
+// Answer resolves a question through the turn that asked it, or with none known to have asked through a live turn, newest
+// first, while those share one computer; ErrNotFound for none.
 func (s *Service) Answer(ctx context.Context, conversationID, requestID string, answer harness.QuestionAnswer) error {
 	asking, others := s.answerers(conversationID, requestID)
 	return s.answerThrough(ctx, conversationID, asking, others, answer, requestID)
@@ -270,8 +272,16 @@ func (s *Service) answerThrough(ctx context.Context, conversationID string, aski
 	if len(asking)+len(others) == 0 {
 		return fmt.Errorf("%w: no active agent turn on conversation %s", apperrs.ErrNotFound, conversationID)
 	}
+	to := asking
+	if len(asking) == 0 {
+		to = others
+	}
+	// Retryable and not a conflict, which reads as a question answered already.
+	if slices.ContainsFunc(to, func(t activeTurn) bool { return t.computerID != to[0].computerID }) {
+		return fmt.Errorf("%w: several computers work on this thread, and which one asked is not known yet; try again in a moment", apperrs.ErrRetryable)
+	}
 	var first error
-	for _, t := range append(asking, others...) {
+	for _, t := range to {
 		err := t.client.Answer(ctx, t.target, requestID, answer)
 		if errors.Is(err, apperrs.ErrConflict) {
 			return err
@@ -363,17 +373,57 @@ func (s *Service) AnswerFromChat(own identity.OwnDevice, conversationID, userID,
 }
 
 // Steer hands the queued turn answering messageID to the turn under way on the conversation, whose reply then answers
-// it; the caller must be able to read the conversation.
+// it; the caller must be able to read the conversation. Whoever presses it, the message joins only a turn it could have been
+// steered into by itself (ADR 0273).
 func (s *Service) Steer(ctx context.Context, conversationID, messageID string) error {
 	if _, err := s.conversations.GetConversation(ctx, conversationID); err != nil {
 		return fmt.Errorf("steer agent turn: %w", err)
 	}
-	for _, t := range s.liveTurns(conversationID) {
+	turn, target := s.queuedTurn(conversationID, messageID)
+	if turn == nil {
+		return fmt.Errorf("%w: no queued agent turn answers message %s", apperrs.ErrNotFound, messageID)
+	}
+	into, ok := s.joins(conversationID, turn)
+	if !ok {
+		return fmt.Errorf("%w: the agent is at work for somebody else, or on something held to other tools or projects, so this message waits its turn", apperrs.ErrConflict)
+	}
+	target.Into = into
+	return turn.client.Steer(ctx, target)
+}
+
+func (s *Service) queuedTurn(conversationID, messageID string) (*activeTurn, harness.Target) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, t := range slices.Backward(s.active[conversationID]) {
 		if t.queued && t.requestMessageID == messageID {
-			return t.client.Steer(ctx, t.target)
+			return t, t.target
 		}
 	}
-	return fmt.Errorf("%w: no queued agent turn answers message %s", apperrs.ErrNotFound, messageID)
+	return nil, harness.Target{}
+}
+
+// joins is whether turn may go into what its thread runs now, and the turn of Nexul's that is, "" for none. With none under way
+// that is work the computer's owner started in the harness itself, which takes only their own words, held to nothing, unless
+// it is somebody else's turn that a restart cut off and nobody follows yet.
+func (s *Service) joins(conversationID string, turn *activeTurn) (into string, ok bool) {
+	under, found, others := s.beside(conversationID, turn)
+	if found || others {
+		return under.TurnID, found
+	}
+	return "", turn.ownerID == turn.viaUserID && len(turn.heldTo) == 0 && !s.cutBeside(conversationID, turn)
+}
+
+// cutBeside is whether anyone else has a turn on record on turn's harness thread that is not just waiting in the queue. An
+// answer goes out without its thread being noted, so one with none on record may be on this one.
+func (s *Service) cutBeside(conversationID string, turn *activeTurn) bool {
+	s.seenMu.Lock()
+	open := slices.Clone(s.openTurns[conversationID].Turns)
+	s.seenMu.Unlock()
+	return slices.ContainsFunc(open, func(t openTurnRecord) bool {
+		waiting, _ := s.queuedTurn(conversationID, t.ID)
+		here := t.ThreadID == turn.target.SessionID || t.ThreadID == "" && t.Answer
+		return here && t.UserID != turn.viaUserID && waiting == nil
+	})
 }
 
 // Interrupt stops every in-flight turn on a conversation (stop control); the caller must be able to read it.

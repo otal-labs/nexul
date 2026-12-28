@@ -15,6 +15,7 @@ const runRunning = "running"
 
 var (
 	errNotQueued      = fmt.Errorf("%w: the message is no longer waiting in T3 Code's queue", apperrs.ErrConflict)
+	errOtherTurn      = fmt.Errorf("%w: another turn runs on this T3 thread by now, so the message waits its turn", apperrs.ErrConflict)
 	errNothingToSteer = fmt.Errorf("%w: nothing is running on this T3 thread to take the message", apperrs.ErrConflict)
 )
 
@@ -56,6 +57,10 @@ func (h *Harness) Steer(ctx context.Context, target harness.Target) (err error) 
 	if running < 0 {
 		return errNothingToSteer
 	}
+	// The queue moves on between the caller's look and this one, so whose run takes the message is checked here.
+	if h.follower(target.SessionID, p.Runs[running]) != target.Into {
+		return errOtherTurn
+	}
 	// Marked first: T3 cancels the queued run within the call, and the turn's stream may see that before it returns.
 	l.steered.Store(true)
 	_, err = c.Call(ctx, dispatchCommand, promoteCommand{Type: "queued-message.promote-to-steer", CommandID: ids.New(),
@@ -65,4 +70,17 @@ func (h *Harness) Steer(ctx context.Context, target harness.Target) (err error) 
 		return refused("steer the queued message into the running T3 run", err)
 	}
 	return nil
+}
+
+// follower is the id of the turn whose run r is, or one its handed-off work woke; "" for a run no turn follows.
+func (h *Harness) follower(threadID string, r run) string {
+	var id string
+	h.turns.Range(func(key, turn any) bool {
+		k, l := key.(turnKey), turn.(*runningTurn)
+		if k.threadID == threadID && (l.messageID == r.UserMessageID || slices.Contains(l.handoffs().runs, r.ID)) {
+			id = l.messageID
+		}
+		return id == ""
+	})
+	return id
 }

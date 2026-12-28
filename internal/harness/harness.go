@@ -271,6 +271,8 @@ type Target struct {
 	// OnlyTurn makes Interrupt stop TurnID's own run or nothing, never the newest run instead (a dropped steer), and Watch
 	// follow TurnID's or nothing.
 	OnlyTurn bool
+	// Into is the TurnID of the turn Steer may join; empty joins only a run no turn of Nexul's follows.
+	Into string
 	// Seen is a turn a Watch saw run before, so where TurnID names none on the thread, the newest there is it.
 	Seen bool
 	// Of is what the id of every turn of the same run starts with, for a Watch or a TakeBack that finds none under TurnID:
@@ -703,7 +705,7 @@ type Client interface {
 	// Settle moves t's idle session out of the harness's active list; the harness wakes it on new activity.
 	Settle(ctx context.Context, t Target) error
 	// Steer moves the queued turn t.TurnID names into the run under way on t's session, which then answers it; the
-	// steered turn ends done with no reply of its own. ErrConflict when the turn is not queued or nothing runs to take it.
+	// steered turn ends done with no reply of its own. ErrConflict when the turn is not queued, or what runs is not t.Into's.
 	Steer(ctx context.Context, t Target) error
 }
 
