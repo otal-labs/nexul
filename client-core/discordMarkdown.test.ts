@@ -47,6 +47,14 @@ test("a bare URL links without the sentence's punctuation", () => {
   ]);
 });
 
+test("an address in angle brackets links without them, as Discord shows it", () => {
+  expect(inline("see <https://example.com/a_b> now")).toEqual([
+    { kind: "text", text: "see " },
+    { kind: "url", url: "https://example.com/a_b" },
+    { kind: "text", text: " now" },
+  ]);
+});
+
 test("every timestamp style, s and S included, reads as a time carrying its code", () => {
   for (const style of ["t", "T", "d", "D", "f", "F", "R", "s", "S"]) {
     const code = `<t:1792867165:${style}>`;

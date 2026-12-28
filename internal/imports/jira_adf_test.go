@@ -52,9 +52,9 @@ func TestADFMarkdown(t *testing.T) {
 			"````go\nx := 1\n```\n````\n\n> a\n> \n> b\n\n---"},
 		{"text that reads like markup stays text", `{"type":"doc","content":[
 			{"type":"paragraph","content":[{"type":"text","text":"use <div> in __init__ of *args, see https://example.com/a_b"}]},
-			{"type":"paragraph","content":[{"type":"text","text":"steps"},{"type":"hardBreak"},{"type":"text","text":"- one"},{"type":"hardBreak"},{"type":"text","text":"# two"}]},
+			{"type":"paragraph","content":[{"type":"text","text":"steps"},{"type":"hardBreak"},{"type":"text","text":"- one"},{"type":"hardBreak"},{"type":"text","text":"# two"},{"type":"hardBreak"},{"type":"text","text":"> three"},{"type":"hardBreak"},{"type":"text","text":"<hr>"}]},
 			{"type":"paragraph","content":[{"type":"text","text":"Note: ","marks":[{"type":"strong"}]},{"type":"text","text":"a_b","marks":[{"type":"code"}]}]}]}`,
-			"use \\<div\\> in \\_\\_init\\_\\_ of \\*args, see https://example.com/a_b\n\nsteps  \n\\- one  \n\\# two\n\n**Note:** `a_b`"},
+			"use <div> in \\_\\_init\\_\\_ of \\*args, see <https://example.com/a_b>\n\nsteps  \n\\- one  \n\\# two  \n\\> three  \n\\<hr>\n\n**Note:** `a_b`"},
 		{"bold text with a link in it is bold once", `{"type":"doc","content":[{"type":"paragraph","content":[
 			{"type":"text","text":"Note:","marks":[{"type":"strong"}]},{"type":"text","text":"the plan","marks":[{"type":"strong"},{"type":"link","attrs":{"href":"https://example.com"}}]},{"type":"text","text":" v2"}]}]}`,
 			"**Note:[the plan](https://example.com)** v2"},

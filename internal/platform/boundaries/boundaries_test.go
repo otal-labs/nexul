@@ -22,7 +22,6 @@ var allowed = []string{
 	"agent -> harness",
 	"agent -> pairing",
 	"chat -> harness",
-	"memories -> docs",
 	"pairing -> harness",
 	"plays -> agent",
 	"plays -> harness",
@@ -34,7 +33,6 @@ var allowed = []string{
 	"t3clientv2 -> harness",
 	"t3clientv2 -> t3rpc",
 	"t3rpc -> harness",
-	"tickets -> docs",
 	"transcripts -> livekit",
 	"voice -> livekit",
 }

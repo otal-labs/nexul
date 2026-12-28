@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/otal-labs/nexul/internal/docs/richtext"
+	"github.com/otal-labs/nexul/internal/platform/richtext"
 )
 
 // versionSizeTable names one history table as migration 0142 saw it: its item key column, the column a version's

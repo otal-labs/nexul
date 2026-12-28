@@ -36,7 +36,7 @@ const mentionLinkRe = /^\[((?:\\.|[^\]\\])+)\]\((\/(?:tickets|docs|people)\/)([a
 const mentionPaths: Record<string, string> = { ticket: "/tickets/", doc: "/docs/", person: "/people/" };
 const mentionTypesByPath: Record<string, string> = { "/tickets/": "ticket", "/docs/": "doc", "/people/": "person" };
 
-// Must stay in sync with the Go converter (internal/docs/richtext/mention.go).
+// Must stay in sync with the Go converter (internal/platform/richtext/mention.go).
 function mentionHref(type: string, id: string): string {
   return `${mentionPaths[type] ?? "/"}${id}`;
 }

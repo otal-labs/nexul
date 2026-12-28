@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/deploy"
-	"github.com/otal-labs/nexul/internal/docs/richtext"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/richtext"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 

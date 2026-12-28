@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/otal-labs/nexul/internal/docs/richtext"
+	"github.com/otal-labs/nexul/internal/platform/richtext"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/platform/wordcount"
 )

@@ -1,4 +1,4 @@
-// Package richtext converts between the docs domain's canonical structured rich text (Tiptap JSON, ADR 0026) and CommonMark.
+// Package richtext converts between the canonical structured rich text of docs, tickets and memories (Tiptap JSON, ADR 0026) and CommonMark.
 package richtext
 
 import (

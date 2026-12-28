@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/otal-labs/nexul/internal/docs/richtext"
+	"github.com/otal-labs/nexul/internal/platform/richtext"
 )
 
 const (
@@ -205,9 +205,9 @@ func TestNotionWriter_RendersRichText(t *testing.T) {
 		raw  string
 		want string
 	}{
-		{"marks", `[{"type":"text","plain_text":"bold ","annotations":{"bold":true}},{"type":"text","plain_text":"it","annotations":{"italic":true}},{"type":"text","plain_text":" gone","annotations":{"strikethrough":true}},{"type":"text","plain_text":" x*y","annotations":{"code":true}}]`, "**bold** *it* ~~gone~~ `x*y`"},
+		{"marks", `[{"type":"text","plain_text":"bold ","annotations":{"bold":true}},{"type":"text","plain_text":"it","annotations":{"italic":true}},{"type":"text","plain_text":" gone","annotations":{"strikethrough":true}},{"type":"text","plain_text":" x*y","annotations":{"code":true}}]`, "**bold** *it* ~~gone~~` x*y`"},
 		{"bold text with a link in it is bold once", `[{"type":"text","plain_text":"Note:","annotations":{"bold":true}},{"type":"text","plain_text":"the plan","href":"https://example.com","annotations":{"bold":true}},{"type":"text","plain_text":" v2","annotations":{}}]`, "**Note:[the plan](https://example.com)** v2"},
-		{"markdown in plain text stays text", `[{"type":"text","plain_text":"a *b* [c](d) | e","annotations":{}}]`, `a \*b\* \[c\](d) \| e`},
+		{"markdown in plain text stays text", `[{"type":"text","plain_text":"a *b* [c](d) | e","annotations":{}}]`, `a \*b\* \[c\](d) | e`},
 		{"an outside link", `[{"type":"text","plain_text":"site","href":"https://example.com","annotations":{}}]`, "[site](https://example.com)"},
 		{"a relative link to an imported page", `[{"type":"text","plain_text":"see","href":"/11111111111141118111111111111111","annotations":{}}]`, "[see](/docs/doc-a)"},
 		{"a notion.so link to an imported page", `[{"type":"text","plain_text":"see","href":"https://www.notion.so/acme/Page-A-11111111111141118111111111111111?pvs=4","annotations":{}}]`, "[see](/docs/doc-a)"},
@@ -254,4 +254,21 @@ func TestNotionWriter_RowTableShowsEveryPropertyButTheTitle(t *testing.T) {
 		"| Owner | alice, bob |\n| Ref | POL-7 |\n| Related | [Page A](/docs/doc-a) |\n| Score | 4.5 |\n| Tags | hr, legal |",
 		testWriter().rowTable(props))
 	assert.Equal(t, "Policy", notionTitle(props))
+}
+
+// A table's reader ends a cell at every bare pipe and takes a backslash off the others, in code as in text.
+func TestCellText_ReadsBackAsOneCell(t *testing.T) {
+	for _, text := range []string{`a|b`, `a\|b`, `a\\|b`, `a\`, `|`, `\|`} {
+		for kind, cell := range map[string]string{
+			"text":  richtext.InlineMarkdown(textRuns(text)),
+			"code":  richtext.InlineMarkdown(textRuns(text, richtext.Mark{Type: "code"})),
+			"plain": escapeMarkdown(text),
+		} {
+			table := markdownTable([][]string{{"Name", "Next"}, {cellText(cell), "end"}}, 2)
+			row := richtext.MarkdownToDoc(table).Content[0].Content[1]
+			require.Len(t, row.Content, 2, "%s %s: %s", kind, text, table)
+			assert.Equal(t, text, row.Content[0].Content[0].Content[0].Text, kind)
+			assert.Equal(t, "end", row.Content[1].Content[0].Content[0].Text, kind)
+		}
+	}
 }
