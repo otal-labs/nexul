@@ -132,9 +132,10 @@ func (s *Service) underWayBeside(conversationID string, turn *activeTurn) bool {
 	return slices.ContainsFunc(s.active[conversationID], func(t *activeTurn) bool { return t != turn && !t.queued })
 }
 
-// steerableBeside is underWayBeside for a turn of the same person opened under the same held-to list: steering into one
-// held to less would answer a held mention on a wider token, and into another person's would make their run take a
-// second person's words unfenced (ADR 0273).
+// steerableBeside is underWayBeside for a turn of the same person on the same harness thread, opened under the same held-to
+// list: steering into one held to less would answer a held mention on a wider token, and into another person's would make
+// their run take a second person's words unfenced (ADR 0273). The harness steers into whatever runs on the mention's own
+// thread, so a turn elsewhere says nothing of whose run that is.
 func (s *Service) steerableBeside(conversationID string, turn *activeTurn) bool {
 	_, ok := s.steerTarget(conversationID, turn)
 	return ok
@@ -145,7 +146,7 @@ func (s *Service) steerTarget(conversationID string, turn *activeTurn) (harness.
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, t := range s.active[conversationID] {
-		if t != turn && !t.queued && t.viaUserID == turn.viaUserID && slices.Equal(t.heldTo, turn.heldTo) {
+		if t != turn && !t.queued && t.target.SessionID == turn.target.SessionID && t.viaUserID == turn.viaUserID && slices.Equal(t.heldTo, turn.heldTo) {
 			return t.target, true
 		}
 	}
@@ -215,9 +216,8 @@ func SecretMessageBody(r harness.SecretRequest) string {
 	return secretFence + string(b) + "\n```"
 }
 
-// AnswerSecret hands secret to the live turn that asked for it; with none known to have asked, as after a restart, to the
-// live turns while they share one computer, so no other computer ever hears it. An empty secret declines. The value goes
-// only to the harness: the thread gets userID's answer without it.
+// AnswerSecret hands secret to the live turn that asked for it, and to no other, which may be on another person's
+// computer. An empty secret declines. The value goes only to the harness: the thread gets userID's answer without it.
 func (s *Service) AnswerSecret(ctx context.Context, conversationID, userID, requestID, secret string) error {
 	if strings.TrimSpace(requestID) == "" {
 		return fmt.Errorf("%w: request id is required", apperrs.ErrInvalid)
@@ -226,15 +226,11 @@ func (s *Service) AnswerSecret(ctx context.Context, conversationID, userID, requ
 		return fmt.Errorf("answer secret request: %w", err)
 	}
 	asking, others := s.answerers(conversationID, requestID)
-	to := asking
-	if len(asking) == 0 {
-		to = others
-	}
-	if slices.ContainsFunc(to, func(t activeTurn) bool { return t.computerID != to[0].computerID }) {
-		return fmt.Errorf("%w: several computers work on this thread, and which one asked is not known yet; try again in a moment", apperrs.ErrConflict)
+	if len(asking) == 0 && len(others) > 0 {
+		return fmt.Errorf("%w: the turn that asked for this is over or not back yet, so the secret was sent nowhere", apperrs.ErrConflict)
 	}
 	err := fmt.Errorf("%w: no agent turn on conversation %s is waiting for a secret", apperrs.ErrNotFound, conversationID)
-	for _, t := range to {
+	for _, t := range asking {
 		answerer, ok := t.client.(harness.SecretAnswerer)
 		if !ok {
 			continue
@@ -258,7 +254,7 @@ func (s *Service) AnswerSecret(ctx context.Context, conversationID, userID, requ
 }
 
 // Answer resolves a question through the turn that asked it, or with none known to have asked through a live turn, newest
-// first; ErrNotFound for none.
+// first, while those share one computer; ErrNotFound for none.
 func (s *Service) Answer(ctx context.Context, conversationID, requestID string, answer harness.QuestionAnswer) error {
 	asking, others := s.answerers(conversationID, requestID)
 	return s.answerThrough(ctx, conversationID, asking, others, answer, requestID)
@@ -271,6 +267,10 @@ func (s *Service) answerThrough(ctx context.Context, conversationID string, aski
 	to := asking
 	if len(asking) == 0 {
 		to = others
+	}
+	// Retryable and not a conflict, which reads as a question answered already.
+	if slices.ContainsFunc(to, func(t activeTurn) bool { return t.computerID != to[0].computerID }) {
+		return fmt.Errorf("%w: several computers work on this thread, and which one asked is not known yet; try again in a moment", apperrs.ErrRetryable)
 	}
 	var first error
 	for _, t := range to {
@@ -393,12 +393,24 @@ func (s *Service) queuedTurn(conversationID, messageID string) (*activeTurn, har
 }
 
 // joins is whether turn may go into what its thread runs now. With no turn of Nexul's under way that is work the computer's
-// owner started in the harness itself, which takes only their own words, held to nothing.
+// owner started in the harness itself, which takes only their own words, held to nothing, unless it is somebody else's turn
+// that a restart cut off and nobody follows yet.
 func (s *Service) joins(conversationID string, turn *activeTurn) bool {
 	if s.underWayBeside(conversationID, turn) {
 		return s.steerableBeside(conversationID, turn)
 	}
-	return turn.ownerID == turn.viaUserID && len(turn.heldTo) == 0
+	return turn.ownerID == turn.viaUserID && len(turn.heldTo) == 0 && !s.cutBeside(conversationID, turn.viaUserID)
+}
+
+// cutBeside is whether the conversation has a turn on record of anyone but userID that is not just waiting in the queue.
+func (s *Service) cutBeside(conversationID, userID string) bool {
+	s.seenMu.Lock()
+	open := slices.Clone(s.openTurns[conversationID].Turns)
+	s.seenMu.Unlock()
+	return slices.ContainsFunc(open, func(t openTurnRecord) bool {
+		waiting, _ := s.queuedTurn(conversationID, t.ID)
+		return t.UserID != userID && waiting == nil
+	})
 }
 
 // Interrupt stops every in-flight turn on a conversation (stop control); the caller must be able to read it.

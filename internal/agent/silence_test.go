@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/harness/harnesstest"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 )
 
 const noSignalReply = "Agent turn failed: turn gave no completion signal"
@@ -211,26 +212,31 @@ func TestAnswerSecret_PendingSecret_ShowsTheCardAndHandsTheValueOnlyToTheHarness
 
 // A thread may hold two people's turns, each on a computer of their own: a value goes to the one that asked, or nowhere.
 func TestAnswerSecret_AnotherPersonsComputerNeverHearsTheValue(t *testing.T) {
-	gone := fmt.Errorf("%w: laptop-1 is not connected", apperrs.ErrRetryable)
 	for name, tt := range map[string]struct {
-		asked []string
-		want  error
+		asked, ended bool
+		want         error
 	}{
-		"the one that asked is out of reach":          {asked: []string{"ti-1"}, want: apperrs.ErrRetryable},
+		"the one that asked is out of reach":          {asked: true, want: apperrs.ErrRetryable},
+		"the one that asked has ended":                {asked: true, ended: true, want: apperrs.ErrConflict},
 		"none is known to have asked since a restart": {want: apperrs.ErrConflict},
+		"only the other is back since a restart":      {ended: true, want: apperrs.ErrConflict},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var heard []string
 			client := &harnesstest.Client{AnswerSecretFn: func(_ context.Context, target harness.Target, _, _ string) error {
 				heard = append(heard, target.SessionID)
-				if target.SessionID == "thread-1" {
-					return gone
-				}
-				return fmt.Errorf("%w: no such request", apperrs.ErrInvalid)
+				return fmt.Errorf("%w: laptop-1 is not connected", apperrs.ErrRetryable)
 			}}
 			svc := NewService(Config{Conversations: newFakeConversations(Conversation{ID: "conv-1"}), Live: &fakeLive{}})
-			svc.setActive("conv-1", &activeTurn{client: client, target: harness.Target{SessionID: "thread-1"}, computerID: "c-1", viaUserID: "u-1", asked: tt.asked})
+			asker := &activeTurn{client: client, target: harness.Target{SessionID: "thread-1"}, computerID: "c-1", viaUserID: "u-1"}
+			svc.setActive("conv-1", asker)
 			svc.setActive("conv-1", &activeTurn{client: client, target: harness.Target{SessionID: "thread-2"}, computerID: "c-2", viaUserID: "u-2"})
+			if tt.asked {
+				svc.ask(asker, "ti-1")
+			}
+			if tt.ended {
+				svc.clearActive("conv-1", asker)
+			}
 
 			err := svc.AnswerSecret(t.Context(), "conv-1", "u-1", "ti-1", "acme_test_1")
 
@@ -238,6 +244,29 @@ func TestAnswerSecret_AnotherPersonsComputerNeverHearsTheValue(t *testing.T) {
 			assert.NotContains(t, heard, "thread-2")
 		})
 	}
+}
+
+// With no turn known to have asked and several computers at work, an answer is tried on none of them, and is posted
+// nowhere as given.
+func TestAnswer_NoneKnownToHaveAskedOnSeveralComputers_IsHeldBack(t *testing.T) {
+	var heard []string
+	client := &harnesstest.Client{AnswerFn: func(_ context.Context, target harness.Target, _ string, _ harness.QuestionAnswer) error {
+		heard = append(heard, target.SessionID)
+		return nil
+	}}
+	conv := newFakeConversations(Conversation{ID: "conv-1"})
+	svc := NewService(Config{Conversations: conv, Live: &fakeLive{}})
+	for _, n := range []string{"1", "2"} {
+		svc.setActive("conv-1", &activeTurn{client: client, target: harness.Target{SessionID: "thread-" + n}, computerID: "c-" + n, viaUserID: "u-1"})
+	}
+	_, err := conv.PostAgentReply(t.Context(), "conv-1", "u-1", QuestionMessageBody(harness.Question{RequestID: "req-1"}), nil)
+	require.NoError(t, err)
+	answer := harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q1": {Selected: []string{"Yes"}}}}
+
+	require.ErrorIs(t, svc.Answer(t.Context(), "conv-1", "req-1", answer), apperrs.ErrRetryable, "a run's trail")
+	require.ErrorIs(t, svc.AnswerFromChat(identitytest.OwnDevice(onDevice(t, "u-1")), "conv-1", "u-1", "req-1", answer), apperrs.ErrRetryable)
+	assert.Empty(t, heard)
+	assert.Empty(t, conv.userPosts)
 }
 
 func TestAnswerSecret_Refusals(t *testing.T) {

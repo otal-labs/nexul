@@ -237,6 +237,49 @@ func TestSteer_AnotherPersonsMentionNeverSteersARunUnderWay(t *testing.T) {
 	})
 }
 
+// TestSteer_WhatRunsOnTheMentionsOwnThreadDecides: T3 steers a waiting message into whatever runs on its own thread, so the
+// button asks whose run that is, even one a restart cut off that nobody follows yet, and never of a turn elsewhere.
+func TestSteer_WhatRunsOnTheMentionsOwnThreadDecides(t *testing.T) {
+	const own, shared = "thread-own", "thread-shared"
+	for name, tt := range map[string]struct {
+		live  []*activeTurn
+		cut   []openTurnRecord
+		owner string
+		want  error
+	}{
+		"their own run":                           {live: []*activeTurn{{target: harness.Target{SessionID: shared}, viaUserID: "u-1"}}, owner: "u-3"},
+		"work they started in T3 themselves":      {owner: "u-1"},
+		"their own run is on another computer":    {live: []*activeTurn{{target: harness.Target{SessionID: own}, viaUserID: "u-1"}, {target: harness.Target{SessionID: shared}, viaUserID: "u-2"}}, owner: "u-3", want: apperrs.ErrConflict},
+		"another person's run a restart cut off":  {cut: []openTurnRecord{{ID: "msg-2", UserID: "u-2"}}, owner: "u-1", want: apperrs.ErrConflict},
+		"another person's message only waits too": {live: []*activeTurn{{target: harness.Target{SessionID: shared}, viaUserID: "u-2", requestMessageID: "msg-2", queued: true}}, cut: []openTurnRecord{{ID: "msg-2", UserID: "u-2"}}, owner: "u-1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			steers := 0
+			client := &harnesstest.Client{SteerFn: func(context.Context, harness.Target) error {
+				steers++
+				return nil
+			}}
+			svc := NewService(Config{Conversations: newFakeConversations(Conversation{ID: "conv-1"}), Live: &fakeLive{}})
+			for _, r := range tt.cut {
+				svc.noteOpen(t.Context(), Conversation{ID: "conv-1"}, r)
+			}
+			for _, a := range tt.live {
+				svc.setActive("conv-1", a)
+			}
+			mention := &activeTurn{client: client, target: harness.Target{SessionID: shared}, ownerID: tt.owner, viaUserID: "u-1", requestMessageID: "msg-1", queued: true}
+			svc.setActive("conv-1", mention)
+
+			require.ErrorIs(t, svc.Steer(t.Context(), "conv-1", "msg-1"), tt.want)
+			if tt.want == nil {
+				assert.Equal(t, 1, steers)
+				return
+			}
+			assert.Zero(t, steers)
+			assert.False(t, svc.steerQueued(t.Context(), "conv-1", mention, mention.target), "nor by itself")
+		})
+	}
+}
+
 // TestSteer_AHeldMentionIsNotHandedToARunHeldToLess: the button keeps to what a mention steered by itself does (ADR 0236).
 func TestSteer_AHeldMentionIsNotHandedToARunHeldToLess(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
