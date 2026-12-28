@@ -139,6 +139,7 @@ func TestTicketViews_RunKeepsWhatTheBoardFilterKeeps(t *testing.T) {
 	assert.Equal(t, []string{"Cart totals"}, run("payments in progress", tickets.ViewFilter{Labels: []string{"payments"}, StatusIDs: []string{"in_progress", "done"}}))
 	assert.Equal(t, []string{"Cart totals"}, run("payments not blocked", tickets.ViewFilter{Developers: []string{uWriter}, Unblocked: true}))
 	assert.Equal(t, []string{"Search ranking"}, run("by key", tickets.ViewFilter{Search: "  WEB-" + strconv.Itoa(search.Number)}))
+	assert.Equal(t, []string{"Search ranking"}, run("by a key whose prefix holds a digit", tickets.ViewFilter{Search: "h2-" + strconv.Itoa(search.Number)}))
 	assert.Equal(t, []string{"Checkout fails"}, run("by title", tickets.ViewFilter{Search: "CHECKOUT"}))
 	uncategorized := ""
 	assert.Len(t, run("uncategorized", tickets.ViewFilter{CategoryID: &uncategorized}), 5, "the four and the fixture's ticket")
