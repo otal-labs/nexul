@@ -12,6 +12,7 @@ import { CalendarTitleContext } from "@/components/chat/calendarTitle";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { popoverPlace } from "@/lib/popoverPlace";
 
 export interface PressPoint {
   x: number;
@@ -60,13 +61,13 @@ const TimeActions = ({ time, onClose }: { time: DiscordTime; onClose: () => void
   );
 };
 
-// Under the finger when the tap says where it landed, else a third of the way down.
+// By the finger when the tap says where it landed, else a third of the way down.
 export const DiscordTimePopover = ({ open, onClose }: DiscordTimePopoverProps) => {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const width = Math.min(POPOVER_WIDTH, windowWidth - 2 * MARGIN);
   const at = open?.at;
   const left = at ? Math.min(Math.max(MARGIN, at.x - width / 2), windowWidth - MARGIN - width) : (windowWidth - width) / 2;
-  const top = at ? at.y + 16 : windowHeight / 3;
+  const place = at ? popoverPlace(at.y - 16, at.y + 16, windowHeight) : { top: windowHeight / 3 };
   return (
     <Modal visible={open !== null} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable role="button" aria-label="Close" className="flex-1" onPress={onClose}>
@@ -75,7 +76,7 @@ export const DiscordTimePopover = ({ open, onClose }: DiscordTimePopoverProps) =
             accessibilityViewIsModal
             onStartShouldSetResponder={() => true}
             className="absolute gap-1.5 rounded-xl border border-border bg-popover p-3.5"
-            style={{ top, left, width }}
+            style={{ ...place, left, width }}
           >
             <Text className="text-body font-medium">{fullDiscordTime(open.time.date)}</Text>
             <Text selectable className="font-mono text-row">
