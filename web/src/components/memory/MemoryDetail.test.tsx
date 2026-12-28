@@ -126,6 +126,13 @@ describe("MemoryDetail", () => {
     }
   });
 
+  it("opens a text with a part it doesn't know to read, and says why", async () => {
+    await renderDetail({ memory: { ...memory, body: JSON.stringify({ type: "doc", content: [{ type: "callout", attrs: { by: "alice@example.com" }, content: [{ type: "paragraph", content: [{ type: "text", text: "from a newer version" }] }] }] }) } });
+    expect(await screen.findByText(/This version of Nexul can't edit this text/)).toBeInTheDocument();
+    expect(await screen.findByText("from a newer version")).toBeInTheDocument();
+    expect(screen.queryByTestId("rich-text-editor")).not.toBeInTheDocument();
+  });
+
   it("shows the read-only title, folder and when-to-use without memories:write", async () => {
     await renderDetail({}, asReader({ permissions: ["memories:read"] }));
     expect(await screen.findByRole("heading", { name: "Deploy quirks" })).toBeInTheDocument();

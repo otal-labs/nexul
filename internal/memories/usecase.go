@@ -325,7 +325,7 @@ func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Ed
 	if current.UnpublishedChanges {
 		return "", 0, fmt.Errorf("%w: this memory has unpublished changes the copy you read doesn't show; read the newest version and send the whole body with expected_version instead of edits", apperrs.ErrConflict)
 	}
-	body, err := textedit.Apply(richtext.ToMarkdown(current.Body), edits)
+	body, err := richtext.Edited(current.Body, edits)
 	if err != nil {
 		return "", 0, fmt.Errorf("%w: %w", apperrs.ErrInvalid, err)
 	}

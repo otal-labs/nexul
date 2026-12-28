@@ -109,6 +109,13 @@ describe("TicketDetail", () => {
     expect(urls).toHaveLength(0);
   });
 
+  it("opens a text with a part it doesn't know to read, says why, and opens no live room", async () => {
+    const { urls } = await renderDetail({ ...ticket, body: JSON.stringify({ type: "doc", content: [{ type: "callout", attrs: { by: "alice@example.com" }, content: [{ type: "paragraph", content: [{ type: "text", text: "from a newer version" }] }] }] }) }, { permissions: writer });
+    expect(await screen.findByText("from a newer version")).toBeInTheDocument();
+    expect(screen.getByText(/This version of Nexul can't edit this text/)).toBeInTheDocument();
+    expect(urls).toHaveLength(0);
+  });
+
   it("falls back to the raw ticket id when no project is provided", async () => {
     await renderDetail(ticket);
     expect(screen.getByText("t-1")).toBeInTheDocument();

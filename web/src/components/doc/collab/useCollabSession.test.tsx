@@ -359,6 +359,24 @@ describe("useCollabSession", () => {
     expect(screen.getByText(after)).toBeInTheDocument();
   });
 
+  it("loads no text the editor can't hold into the room, and reads the doc again to show it", async () => {
+    const { socket, factory } = makeSocket();
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const { result } = renderHook(() => useCollabSession("doc-1", "edit", "Alice", "token-1", { wsFactory: factory }), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await flushConnect();
+    act(() => socket.onopen?.({}));
+    act(() => socket.dispatch(JSON.stringify({ type: "init", seq: 0, updates: [], presence: [], saved: "n1", seeds: true })));
+    act(() => socket.dispatch(JSON.stringify({ type: "seed", body: JSON.stringify({ type: "doc", content: [{ type: "embed", attrs: { src: "x" } }] }) })));
+
+    expect(result.current?.seed).toBe("");
+    expect(socket.close).toHaveBeenCalled();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["getDoc", "doc-1"] });
+    expect(framesOf(socket, "update")).toHaveLength(0);
+  });
+
   // A note's room reloads the note's own query on a reset; reloading the doc key would rejoin with the stale file.
   it("joins a note's room by its path and, on a reset, reloads the query the caller names", async () => {
     const urls: string[] = [];

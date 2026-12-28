@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { DocBodyView } from "@/components/doc/DocBodyView";
 import { DocTitleField } from "@/components/doc/DocTitleField";
 import { RichTextEditor } from "@/components/doc/RichTextEditor";
+import { UnknownPartNotice } from "@/components/doc/UnknownPartNotice";
 import { CloneMemoryDialog } from "@/components/memory/CloneMemoryDialog";
 import { InterviewLengthMeter } from "@/components/memory/InterviewLengthMeter";
 import { MemoryActionsMenu } from "@/components/memory/MemoryActionsMenu";
@@ -21,7 +22,7 @@ import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
 import { isInterviewMemory, type Memory } from "@/models/Memory";
 import type { MemoryFields } from "@/stores/memoryDraftStore";
-import { bodyToMarkdown } from "@/utils/RichtextUtility";
+import { bodyToMarkdown, canEditBody } from "@/utils/RichtextUtility";
 
 interface MemoryDetailProps {
   memory: Memory;
@@ -42,6 +43,7 @@ export const MemoryDetail = ({ memory, onSave, onDelete, saving }: MemoryDetailP
   const wsPath = useWorkspacePath();
   const folder = memoryFolderOptions.find((o) => o.id === (memory.footer ? "footer" : "main"))?.name ?? "";
   const crumbs = useEmbeddedCrumbs([{ label: "Memories", to: wsPath("/memories") }, { label: folder }]);
+  const known = useMemo(() => canEditBody(memory.body), [memory.body]);
   const interview = isInterviewMemory(memory);
   const interviewLength = useMemo(() => (interview ? bodyToMarkdown(body).length : 0), [interview, body]);
 
@@ -82,8 +84,9 @@ export const MemoryDetail = ({ memory, onSave, onDelete, saving }: MemoryDetailP
             <MemoryBehindNotice memory={memory} base={base} saving={saving} onLoadTheirs={discard} onSaveMine={() => onSave({ ...fields, expected_version: memory.version })} />
           )}
           <MemoryWhenToUse value={canWrite ? whenToUse : memory.when_to_use} editable={canWrite} onChange={(w) => edit({ when_to_use: w })} />
-          {canWrite && <RichTextEditor value={body} onChange={(b) => edit({ body: b })} aria-label="Body" attachTo={{ memory_id: memory.id }} />}
-          {!canWrite && <DocBodyView body={memory.body} />}
+          {canWrite && !known && <UnknownPartNotice />}
+          {canWrite && known && <RichTextEditor value={body} onChange={(b) => edit({ body: b })} aria-label="Body" attachTo={{ memory_id: memory.id }} />}
+          {!(canWrite && known) && <DocBodyView body={memory.body} />}
           {interview && canWrite && interviewLength > 0 && (
             <div className="flex justify-end">
               <InterviewLengthMeter length={interviewLength} />
