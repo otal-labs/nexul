@@ -12,22 +12,10 @@ import (
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
-// searchMentionHits runs an FTS query and maps rows onto SearchHit, the only flow shared across sources.
-func searchMentionHits[T any](ctx context.Context, search func(context.Context, string, int) ([]T, error), query string, limit int, project func(T) mentions.SearchHit) ([]mentions.SearchHit, error) {
-	hits, err := search(ctx, query, limit)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]mentions.SearchHit, 0, len(hits))
-	for _, h := range hits {
-		out = append(out, project(h))
-	}
-	return out, nil
-}
-
 // mentionTicketSource adapts tickets to mentions.TicketSource so mentions never imports tickets (ADR 0017).
 type mentionTicketSource struct {
 	repo *storage.TicketsRepo
+	svc  *tickets.Service
 }
 
 func (a mentionTicketSource) GetByID(ctx context.Context, id string) (*mentions.Ticket, error) {
@@ -50,13 +38,17 @@ func (a mentionTicketSource) ListByIDs(ctx context.Context, ids []string) ([]*me
 	return out, nil
 }
 
+// Search picks its hits among what the caller may read, so better ones elsewhere take no place.
 func (a mentionTicketSource) Search(ctx context.Context, workspaceID, query string, limit int) ([]mentions.SearchHit, error) {
-	search := func(ctx context.Context, query string, limit int) ([]tickets.SearchResult, error) {
-		return a.repo.SearchIn(ctx, workspaceID, query, limit)
+	found, err := a.svc.Matching(ctx, workspaceID, query, limit)
+	if err != nil {
+		return nil, err
 	}
-	return searchMentionHits(ctx, search, query, limit, func(h tickets.SearchResult) mentions.SearchHit {
-		return mentions.SearchHit{ID: h.ID, Title: h.Title}
-	})
+	out := make([]mentions.SearchHit, 0, len(found))
+	for _, h := range found {
+		out = append(out, mentions.SearchHit{ID: h.ID, Title: h.Title})
+	}
+	return out, nil
 }
 
 // ListByKey resolves the @PREFIX-NUMBER mention path via the ticket's display id (ADR 0004, ADR 0089).
@@ -92,6 +84,7 @@ func ticketToMentionTicket(t *tickets.Ticket) *mentions.Ticket {
 // mentionDocSource adapts docs to mentions.DocSource; reads are repo-level so chips show a title the actor can't open.
 type mentionDocSource struct {
 	repo *storage.DocsRepo
+	svc  *docs.Service
 }
 
 func (a mentionDocSource) GetByID(ctx context.Context, id string) (*mentions.Doc, error) {
@@ -114,13 +107,17 @@ func (a mentionDocSource) ListByIDs(ctx context.Context, ids []string) ([]*menti
 	return out, nil
 }
 
+// Search picks its hits among what the caller may read, so better ones elsewhere take no place.
 func (a mentionDocSource) Search(ctx context.Context, workspaceID, query string, limit int) ([]mentions.SearchHit, error) {
-	search := func(ctx context.Context, query string, limit int) ([]docs.SearchResult, error) {
-		return a.repo.SearchIn(ctx, workspaceID, query, limit)
+	found, err := a.svc.Matching(ctx, workspaceID, query, limit)
+	if err != nil {
+		return nil, err
 	}
-	return searchMentionHits(ctx, search, query, limit, func(h docs.SearchResult) mentions.SearchHit {
-		return mentions.SearchHit{ID: h.ID, Title: h.Title}
-	})
+	out := make([]mentions.SearchHit, 0, len(found))
+	for _, h := range found {
+		out = append(out, mentions.SearchHit{ID: h.ID, Title: h.Title})
+	}
+	return out, nil
 }
 
 // mentionStatusSource adapts statuses to mentions.StatusSource so chips show the configurable column name.

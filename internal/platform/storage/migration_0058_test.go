@@ -31,11 +31,11 @@ INSERT INTO messages (id, conversation_id, author_id, author_kind, body, attachm
 	require.NoError(t, Migrate(db), "0058 and every later migration apply on top, as an upgrade would")
 
 	s := New(db, testEncKey)
-	hits, err := s.Tickets.Search(context.Background(), tickets.TicketScope{All: true}, "reconnect", 10)
+	hits, err := s.Tickets.Search(context.Background(), tickets.TicketScope{All: true}, "", "reconnect", 10)
 	require.NoError(t, err)
 	require.Len(t, hits, 1)
 	assert.Equal(t, "t-1", hits[0].ID)
-	hits, err = s.Tickets.Search(context.Background(), tickets.TicketScope{All: true}, "virtualized", 10)
+	hits, err = s.Tickets.Search(context.Background(), tickets.TicketScope{All: true}, "", "virtualized", 10)
 	require.NoError(t, err)
 	assert.Empty(t, hits, "a conversation file no message links is not a note")
 }

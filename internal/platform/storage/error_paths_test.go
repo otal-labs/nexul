@@ -20,7 +20,7 @@ func TestReadFunctions_ClosedDB_Error(t *testing.T) {
 	require.Error(t, err)
 	_, err = s.Docs.List(context.Background())
 	require.Error(t, err)
-	_, err = s.Docs.Search(context.Background(), docs.DocScope{All: true}, "x", 10)
+	_, err = s.Docs.Search(context.Background(), docs.DocScope{All: true}, "", "x", 10)
 	require.Error(t, err)
 
 	_, err = s.Tickets.GetByID(context.Background(), "x")
@@ -29,7 +29,7 @@ func TestReadFunctions_ClosedDB_Error(t *testing.T) {
 	require.Error(t, err)
 	_, err = s.Tickets.ListByDoc(context.Background(), "x")
 	require.Error(t, err)
-	_, err = s.Tickets.Search(context.Background(), tickets.TicketScope{All: true}, "x", 10)
+	_, err = s.Tickets.Search(context.Background(), tickets.TicketScope{All: true}, "", "x", 10)
 	require.Error(t, err)
 
 	_, err = s.Deploys.GetByID(context.Background(), "x")

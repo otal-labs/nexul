@@ -15,8 +15,6 @@ import (
 	"github.com/otal-labs/nexul/internal/mentions"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/meaning"
-	"github.com/otal-labs/nexul/internal/platform/permissions"
-	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/searchindex"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
@@ -29,31 +27,23 @@ const searchPRScan = 200
 const searchReleaseScan = 200
 
 // searchSources lists each kind the search box finds beside tickets and docs through its own domain's access checks.
-func searchSources(deploySvc *deploy.Service, automationsSvc *automations.Service, chatSvc *chat.Service, memoriesSvc *memories.Service, calendarSvc *calendar.Service, store *storage.Store, gate projectGate) map[mentions.Kind]mentions.NamedSource {
+func searchSources(ticketsSvc *tickets.Service, deploySvc *deploy.Service, automationsSvc *automations.Service, chatSvc *chat.Service, memoriesSvc *memories.Service, calendarSvc *calendar.Service) map[mentions.Kind]mentions.NamedSource {
 	return map[mentions.Kind]mentions.NamedSource{
-		mentions.KindPullRequest: searchPullRequests{repo: store.Tickets, gate: gate},
+		mentions.KindPullRequest: searchPullRequests{svc: ticketsSvc},
 		mentions.KindStack:       searchStacks{svc: deploySvc},
 		mentions.KindAutomation:  searchAutomations{svc: automationsSvc},
 		mentions.KindChannel:     searchChannels{svc: chatSvc},
 		mentions.KindMemory:      searchMemories{svc: memoriesSvc},
 		mentions.KindMeeting:     searchMeetings{svc: calendarSvc},
-		mentions.KindRelease:     searchReleases{repo: store.Tickets, gate: gate},
+		mentions.KindRelease:     searchReleases{svc: ticketsSvc},
 	}
 }
 
-// projectGate is the one access question pull request hits need: may the caller read the linked ticket's project.
-type projectGate interface {
-	RequireProject(ctx context.Context, projectID string, action permissions.Action) error
-}
-
-type searchPullRequests struct {
-	repo *storage.TicketsRepo
-	gate projectGate
-}
+type searchPullRequests struct{ svc *tickets.Service }
 
 // Find narrows by the first word in SQL and keeps a pull request once, under its most recently linked readable ticket.
 func (a searchPullRequests) Find(ctx context.Context, workspaceID string, words []string) ([]mentions.Named, error) {
-	links, err := a.repo.SearchPRLinks(ctx, workspaceID, words[0], searchPRScan)
+	links, err := a.svc.MatchingPRs(ctx, workspaceID, words[0], searchPRScan)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +51,7 @@ func (a searchPullRequests) Find(ctx context.Context, workspaceID string, words 
 	out := make([]mentions.Named, 0, len(links))
 	for _, l := range links {
 		key := fmt.Sprintf("%s/%s#%d", l.Owner, l.Repo, l.Number)
-		if seen[key] || permissions.Refused(a.gate.RequireProject(ctx, l.ProjectID, permissions.TicketsRead)) {
+		if seen[key] {
 			continue
 		}
 		seen[key] = true
@@ -157,22 +147,16 @@ func (a searchMeetings) Find(ctx context.Context, workspaceID string, words []st
 	return out, nil
 }
 
-type searchReleases struct {
-	repo *storage.TicketsRepo
-	gate projectGate
-}
+type searchReleases struct{ svc *tickets.Service }
 
 // Find narrows by the first word in SQL and keeps the releases whose project's tickets the caller may read.
 func (a searchReleases) Find(ctx context.Context, workspaceID string, words []string) ([]mentions.Named, error) {
-	releases, err := a.repo.SearchReleases(ctx, workspaceID, words[0], searchReleaseScan)
+	releases, err := a.svc.MatchingReleases(ctx, workspaceID, words[0], searchReleaseScan)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]mentions.Named, 0, len(releases))
 	for _, r := range releases {
-		if permissions.Refused(a.gate.RequireProject(ctx, r.ProjectID, permissions.TicketsRead)) {
-			continue
-		}
 		out = append(out, mentions.Named{ID: r.ID, Title: r.Name, Hint: r.Date, ProjectID: r.ProjectID, UpdatedAt: r.UpdatedAt})
 	}
 	return out, nil

@@ -265,7 +265,7 @@ func (f *fakeRepo) CloseTo(context.Context, TicketFilter, TicketScope, *meaning.
 	return nil, nil
 }
 
-func (f *fakeRepo) Search(_ context.Context, scope TicketScope, query string, limit int) ([]SearchResult, error) {
+func (f *fakeRepo) Search(_ context.Context, scope TicketScope, _, query string, limit int) ([]SearchResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.searchErr != nil {
@@ -284,6 +284,10 @@ func (f *fakeRepo) Search(_ context.Context, scope TicketScope, query string, li
 		out = out[:limit]
 	}
 	return out, nil
+}
+
+func (f *fakeRepo) SearchPRLinks(context.Context, TicketScope, string, string, int) ([]PRLinkHit, error) {
+	return nil, nil
 }
 
 func (f *fakeRepo) LinkPR(_ context.Context, id string, ref PRRef, state PRState) error {

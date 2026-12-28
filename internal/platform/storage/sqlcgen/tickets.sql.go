@@ -1905,13 +1905,16 @@ const searchTicketPRLinksInWorkspace = `-- name: SearchTicketPRLinksInWorkspace 
 SELECT l.ticket_id, t.project_id, l.pr_owner, l.pr_repo, l.pr_number, l.pr_title, l.linked_at
 FROM ticket_pr_links l JOIN tickets t ON t.id = l.ticket_id JOIN projects p ON p.id = t.project_id
 WHERE p.workspace_id = ?1 AND instr(folded(l.pr_title), ?2) > 0
+  AND (?3 OR p.id IN (SELECT value FROM json_each(?4)))
 ORDER BY l.linked_at DESC, l.pr_number DESC
-LIMIT ?3
+LIMIT ?5
 `
 
 type SearchTicketPRLinksInWorkspaceParams struct {
 	WorkspaceID string
 	Needle      any
+	AllProjects any
+	ProjectIds  any
 	RowLimit    int64
 }
 
@@ -1926,7 +1929,13 @@ type SearchTicketPRLinksInWorkspaceRow struct {
 }
 
 func (q *Queries) SearchTicketPRLinksInWorkspace(ctx context.Context, arg SearchTicketPRLinksInWorkspaceParams) ([]SearchTicketPRLinksInWorkspaceRow, error) {
-	rows, err := q.db.QueryContext(ctx, searchTicketPRLinksInWorkspace, arg.WorkspaceID, arg.Needle, arg.RowLimit)
+	rows, err := q.db.QueryContext(ctx, searchTicketPRLinksInWorkspace,
+		arg.WorkspaceID,
+		arg.Needle,
+		arg.AllProjects,
+		arg.ProjectIds,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -86,7 +86,7 @@ func TestSearch_FindsTheChannelsAndMemoriesTheirPagesShow(t *testing.T) {
 	t.Parallel()
 	f := newPermFixture(t)
 	svc := f.svc
-	quick := searchSources(svc.deploySvc, svc.automationsSvc, svc.chatSvc, svc.memoriesSvc, svc.calendarSvc, f.store, svc.accessSvc)
+	quick := searchSources(svc.ticketsSvc, svc.deploySvc, svc.automationsSvc, svc.chatSvc, svc.memoriesSvc, svc.calendarSvc)
 	whole := maps.Clone(quick)
 	whole[mentions.KindChannel], whole[mentions.KindMemory] = wholeChannels{svc.chatSvc}, wholeMemories{svc.memoriesSvc}
 	rapid.Check(t, func(rt *rapid.T) {

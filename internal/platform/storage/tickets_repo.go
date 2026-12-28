@@ -821,9 +821,9 @@ func (r *TicketsRepo) ListPRLinks(ctx context.Context, id string) ([]tickets.PRL
 }
 
 // SearchPRLinks returns workspaceID's linked pull requests whose title contains needle, newest link first.
-func (r *TicketsRepo) SearchPRLinks(ctx context.Context, workspaceID, needle string, limit int) ([]tickets.PRLinkHit, error) {
+func (r *TicketsRepo) SearchPRLinks(ctx context.Context, scope tickets.TicketScope, workspaceID, needle string, limit int) ([]tickets.PRLinkHit, error) {
 	rows, err := r.q.SearchTicketPRLinksInWorkspace(ctx, sqlcgen.SearchTicketPRLinksInWorkspaceParams{
-		WorkspaceID: workspaceID, Needle: strings.ToLower(needle), RowLimit: int64(limit),
+		WorkspaceID: workspaceID, Needle: strings.ToLower(needle), AllProjects: scope.All, ProjectIds: idsJSON(scope.ProjectIDs), RowLimit: int64(limit),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("search pr links in workspace %s: %w", workspaceID, err)
