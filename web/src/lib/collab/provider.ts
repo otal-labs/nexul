@@ -13,6 +13,8 @@ const REMOTE = Symbol("collab-remote");
 const COMMIT_INTERVAL_MS = 5000;
 // How long a refused commit waits to go out again when nothing in the text changes: it holds the whole text.
 const REFUSED_RETRY_MS = 60_000;
+// How long a connection has to last to count as a good one.
+const STEADY_MS = 10_000;
 
 // Applies a replay and says whether anything in it adds to what is saved: its first row, the last commit or the seed. A blank
 // text sends no seed, so there every row is typing.
@@ -51,7 +53,7 @@ export interface CollabProviderOptions {
   onRemoteTitle?: (title: string) => void;
   /** The server picked this client to load body, the saved text, into the empty room. */
   onSeed?: (body: string | null) => void;
-  /** The room's replay has landed, so the doc now holds the shared body. */
+  /** The room's replay has landed, and the text if somebody else was still to load it, so the doc now holds the shared body. */
   onSynced?: () => void;
   /** The room no longer continues this provider's state, which is done with it and should be replaced. keep says the saved
    * text is still the one that what was typed here was typed on, so a fresh session can take it over. */
@@ -70,6 +72,7 @@ export class RelayCollabProvider {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private commitTimer: ReturnType<typeof setInterval> | null = null;
   private attempt = 0;
+  private openedAt = 0;
   // Counts the tries to connect, so an address that resolves after a reopen opens no second socket.
   private turn = 0;
   private destroyed = false;
@@ -104,6 +107,9 @@ export class RelayCollabProvider {
   private savedName = "";
   // The saved text is blank, so a word to seed without a text is no older server's.
   private blank = false;
+  // The text is still to come, from somebody else or with the word to load it, and until then an editor would show none and
+  // take what is typed for all of it.
+  private awaitsText = false;
   // This doc came back to an empty room and gave it its text, so the seed would only put the saved text over it.
   private keepsOwn = false;
 
@@ -250,6 +256,7 @@ export class RelayCollabProvider {
 
   private handleOpen() {
     this.connected = true;
+    this.openedAt = Date.now();
     this.live = !this.inited;
     this.options.onStatus?.("connected");
     this.send({ type: "hello", client_id: this.doc.clientID });
@@ -266,6 +273,10 @@ export class RelayCollabProvider {
     this.connected = false;
     this.live = false;
     this.options.onStatus?.("disconnected");
+    // Only a connection that lasted starts the waits over: a server that lets a tab in and hangs up on it again, as while its
+    // store fails, was joined twice a second with the whole text each time.
+    if (this.openedAt > 0 && Date.now() - this.openedAt >= STEADY_MS) this.attempt = 0;
+    this.openedAt = 0;
     const delay = reconnectDelay(this.attempt);
     this.attempt += 1;
     this.timer = setTimeout(() => {
@@ -287,6 +298,7 @@ export class RelayCollabProvider {
         break;
       case "update":
         this.applyRemote(frame.payload);
+        this.textLanded();
         if (frame.seq > this._lastSeq) this._lastSeq = frame.seq;
         break;
       case "presence":
@@ -307,6 +319,7 @@ export class RelayCollabProvider {
         this.hearCommit(frame);
         break;
       case "seed":
+        this.textLanded();
         if (!this.keepsOwn) this.options.onSeed?.(this.blank ? "" : frame.body);
         break;
       case "reset":
@@ -357,7 +370,6 @@ export class RelayCollabProvider {
     if (server && this.inited && !this.continues(init, server.doc)) return;
     this.inited = true;
     this.live = true;
-    this.attempt = 0;
     this._lastSeq = init.seq;
     this.savedName = init.saved;
     this.blank = init.unseeded;
@@ -367,6 +379,13 @@ export class RelayCollabProvider {
       this.leftover = server.leftover;
       this.resync(server.doc);
     }
+    this.awaitsText = init.awaits || init.seeds;
+    if (!this.awaitsText) this.options.onSynced?.();
+  }
+
+  private textLanded() {
+    if (!this.awaitsText) return;
+    this.awaitsText = false;
     this.options.onSynced?.();
   }
 

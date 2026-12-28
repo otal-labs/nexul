@@ -7,6 +7,7 @@ import { api, errorMessage } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
 import { getLicenseKey } from "@/ee/hooks/LicenseHooks";
 import { forgetAccount } from "@/lib/forgetAccount";
+import { dropLineDrafts } from "@/hooks/LineDraftHooks";
 import { startOver } from "@/lib/startOver";
 import { useChatDraftStore } from "@/stores/chatDraftStore";
 import { useDeviceArrivalStore } from "@/stores/deviceArrivalStore";
@@ -240,6 +241,7 @@ export const useLogout = (to = "/") => {
       return api.delete("/api/auth/sessions/current");
     }),
     onSettled: () => {
+      dropLineDrafts();
       forgetAccount(client);
       useSignInReturnStore.getState().clear();
       // Whoever signs in next in this tab starts from an empty memory: every store and cached read goes with the page.

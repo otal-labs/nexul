@@ -1,36 +1,40 @@
 import { ChevronRightIcon } from "lucide-react";
 import { Fragment, memo, useMemo, useState } from "react";
 
-import { lineKey, patchRows, rowLine, showHidden, type DiffLineRef } from "@nexul/client-core/patch";
+import { lineKey, patchRows, rowLine, showHidden } from "@nexul/client-core/patch";
 
 import { DiffRow } from "@/components/diff/DiffRow";
 import { LineComment } from "@/components/diff/LineComment";
 import { LineCommentComposer } from "@/components/diff/LineCommentComposer";
+import { lineDraftKey, type LineAt } from "@/hooks/LineDraftHooks";
 import { cn } from "@/lib/utils";
 import type { Message } from "@/models/Chat";
 import type { DiffFile } from "@/models/Diff";
+import type { PRLink } from "@/models/Ticket";
 
 interface DiffFileCardProps {
+  pr: PRLink;
   file: DiffFile;
   /** The file's comments made on the commit shown, each on one of its rows. */
   comments: Message[];
   startsOpen: boolean;
   /** The commit shown; a composer belongs to the lines of the one it was opened on. */
   head: string;
+  /** The lines of this file that hold a comment not posted yet. */
+  drafted: string[];
   canComment: boolean;
-  onComment: (body: string, line: Pick<DiffLineRef, "path" | "side" | "line">) => Promise<unknown>;
-  /** Names a composer of this file, and whether it holds text. */
-  onDirty: (composer: string, dirty: boolean) => void;
+  onComment: (body: string, line: LineAt) => Promise<unknown>;
 }
 
 const NONE: string[] = [];
 
 const emptyText = (file: DiffFile) => (file.cut ? "Not shown here. Open the pull request to read it." : "No text changes to show.");
 
-export const DiffFileCard = memo(({ file, comments, startsOpen, head, canComment, onComment, onDirty }: DiffFileCardProps) => {
-  const [open, setOpen] = useState(startsOpen);
+export const DiffFileCard = memo(({ pr, file, comments, startsOpen, head, drafted, canComment, onComment }: DiffFileCardProps) => {
+  const [open, setOpen] = useState(startsOpen || drafted.length > 0);
   const [composers, setComposers] = useState({ head, lines: NONE });
-  const writing = composers.head === head ? composers.lines : NONE;
+  const opened = composers.head === head ? composers.lines : NONE;
+  const writing = canComment ? [...new Set([...drafted, ...opened])] : NONE;
   // Folded with a composer open, the rows stay mounted out of sight, so its text is there when the file is opened again.
   const mounted = open || writing.length > 0;
   const rows = useMemo(() => (mounted ? patchRows(file.patch) : []), [mounted, file.patch]);
@@ -43,11 +47,8 @@ export const DiffFileCard = memo(({ file, comments, startsOpen, head, canComment
     }
     return lines;
   }, [comments]);
-  const write = (key: string) => setComposers({ head, lines: writing.includes(key) ? writing : [...writing, key] });
-  const close = (key: string) => {
-    setComposers({ head, lines: writing.filter((k) => k !== key) });
-    onDirty(`${file.path}\n${key}`, false);
-  };
+  const write = (key: string) => setComposers({ head, lines: opened.includes(key) ? opened : [...opened, key] });
+  const close = (key: string) => setComposers({ head, lines: opened.filter((k) => k !== key) });
   const renamed = file.previous_path && file.previous_path !== file.path;
 
   return (
@@ -89,10 +90,13 @@ export const DiffFileCard = memo(({ file, comments, startsOpen, head, canComment
                     )}
                     {at && key && writing.includes(key) && (
                       <LineCommentComposer
-                        label={`Your comment on line ${at.line}`}
+                        draftKey={lineDraftKey(pr, { path: file.path, ...at })}
+                        at={{ path: file.path, ...at }}
+                        head={head}
+                        fresh={opened.includes(key)}
                         onSubmit={(body) => onComment(body, { path: file.path, ...at })}
+                        onFocus={() => write(key)}
                         onClose={() => close(key)}
-                        onDirty={(dirty) => onDirty(`${file.path}\n${key}`, dirty)}
                       />
                     )}
                   </div>

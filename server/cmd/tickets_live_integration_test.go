@@ -46,6 +46,7 @@ func TestIntegration_LiveTicket(t *testing.T) {
 	init := readCollab(t, editor)
 	require.Equal(t, "seed", readCollab(t, editor).Type, "the first editor loads the body into the empty room")
 	sendCollab(t, editor, collab.ClientMsg{Type: "hello", ClientID: 7})
+	sendCollab(t, editor, collab.ClientMsg{Type: "update", Update: "c2VlZA=="})
 
 	t.Run("a commit without a title writes the body and keeps the title", func(t *testing.T) {
 		sendCollab(t, editor, collab.ClientMsg{Type: "commit", Update: "c25hcA==", BaseSeq: init.Seq, Body: paragraphBody("typed live")})

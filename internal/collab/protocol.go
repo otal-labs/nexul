@@ -61,6 +61,8 @@ type ServerMsg struct {
 	// Seeds tells a joiner that it gets the seed (init), and Unseeded that the saved text is blank, which sends none.
 	Seeds    bool `json:"seeds,omitempty"`
 	Unseeded bool `json:"unseeded,omitempty"`
+	// Awaits tells a joiner that another one is still to load the text (init), so nothing can be typed before it is there.
+	Awaits bool `json:"awaits,omitempty"`
 }
 
 // PresenceMsg is one participant's awareness state, relayed to a new joiner so it sees who is already present.

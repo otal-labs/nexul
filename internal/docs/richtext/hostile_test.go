@@ -77,3 +77,61 @@ func TestMarkdownToDoc_ATableWithShortRows_IsStillATable(t *testing.T) {
 	require.Equal(t, "table", doc.Content[0].Type)
 	assert.Len(t, doc.Content[0].Content, 2001)
 }
+
+// Openings that never close: for each one the reader looked at the rest of the text again, minutes of it at this size. One at
+// a time, since the clock is the judge and a busy machine would fail them together.
+func TestReader_OneMarkRepeated_IsReadInTimeWithItsLength(t *testing.T) {
+	const limit = 8 * time.Second
+	for _, mark := range []string{"- ", "*a_ ", "~~a ~b", "\\``\n", "[a](", "[a](<b", "\n][", "[a]: b\n"} {
+		body := strings.Repeat(mark, 250_000/len(mark)) + "a\n" + strings.Repeat("a\n", 2_500)
+		for name, read := range map[string]func(){"as a body": func() { MarkdownToDoc(body) }, "for its code": func() { codeIn(body) }} {
+			t.Run(mark+name, func(t *testing.T) {
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					read()
+				}()
+				select {
+				case <-done:
+				case <-time.After(limit):
+					t.Errorf("it takes a fraction of a second, and took over %s", limit)
+				}
+			})
+		}
+	}
+}
+
+func TestReader_WhatLooksDeepInCodeOrIsNoList_StaysWhole(t *testing.T) {
+	t.Parallel()
+	deep := strings.Repeat(">", 300) + " " + strings.Repeat("- ", 300) + "end"
+	number := strings.Repeat("1234567890. ", 300) + "end"
+	for name, md := range map[string]string{
+		"fenced code":         "```\n" + deep + "\n```",
+		"indented code":       "    " + deep,
+		"html":                "<pre>\n" + deep + "\n</pre>",
+		"too long for a list": number,
+	} {
+		want := deep
+		if name == "too long for a list" {
+			want = number
+		}
+		assert.Contains(t, PlainText(Normalize(md)), want, name)
+	}
+}
+
+func TestReader_PastItsLimits_KeepsTheTextAsWritten(t *testing.T) {
+	t.Parallel()
+	for _, mark := range []string{"*a* ", "~~a~~ ", "[a](b ", "[a]: b\n"} {
+		body := strings.Repeat(mark, 30_000) + "end"
+		text := PlainText(Normalize(body))
+		assert.GreaterOrEqual(t, strings.Count(text, "a"), 30_000, mark)
+		assert.Contains(t, text, "end", mark)
+	}
+}
+
+func TestCodeIn_AfterAListThousandsDeep_StillFindsTheCode(t *testing.T) {
+	t.Parallel()
+	md := strings.Repeat("- ", 6000) + "x\n\n`@sam` @sam"
+	require.Len(t, codeIn(md), 1)
+	assert.Equal(t, "@sam", md[codeIn(md)[0].Start:codeIn(md)[0].Stop])
+}
