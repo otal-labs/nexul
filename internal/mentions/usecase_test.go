@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -218,7 +219,7 @@ func TestResolve_TicketChip(t *testing.T) {
 // TestResolve_TicketChip_ExtraFields proves the chip template's extra fields (spec.md section 6, ticket 05) are populated from the ticket plus its project and type.
 func TestResolve_TicketChip_ExtraFields(t *testing.T) {
 	tickets := &fakeTicketSource{tickets: map[string]Ticket{
-		"t-1": {ID: "t-1", Title: "Fix the bug", Status: "open", Number: 7, ProjectID: "p-1", TypeID: "type-bug", Developer: "oscar"},
+		"t-1": {ID: "t-1", Title: "Fix the bug", Status: "open", Number: 7, ProjectID: "p-1", TypeID: "type-bug", Developer: "oscar", DueOn: "2020-08-30"},
 	}}
 	statuses := &fakeStatusSource{statuses: map[string]Status{"open": {ID: "open", Name: "Open"}}}
 	projects := &fakeProjectSource{projects: map[string]Project{"p-1": {ID: "p-1", Prefix: "ERF"}}}
@@ -235,7 +236,14 @@ func TestResolve_TicketChip_ExtraFields(t *testing.T) {
 	assert.Equal(t, 7, chips[0].ProjectNumber)
 	assert.Equal(t, "Bug", chips[0].TypeLabel)
 	assert.Equal(t, "oscar", chips[0].DeveloperLabel)
-	assert.Equal(t, "", chips[0].DueLabel, "no due-date concept exists yet (ticket 05 flagged decision)")
+	assert.Equal(t, "Aug 30, 2020", chips[0].DueLabel, "a due date of another year names it")
+}
+
+func TestDueLabel(t *testing.T) {
+	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
+	assert.Equal(t, "Aug 30", dueLabel("2026-08-30", now))
+	assert.Equal(t, "Jan 4, 2027", dueLabel("2027-01-04", now))
+	assert.Empty(t, dueLabel("", now))
 }
 
 // TestResolve_TicketChip_ProjectAndTypeFallback proves a ticket referencing a deleted project or no-longer-configured type degrades gracefully, mirroring TestResolve_StatusLabelFallback below.

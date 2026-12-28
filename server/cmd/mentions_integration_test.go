@@ -54,7 +54,7 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-locked", ProjectID: pGeneral, Title: "Secret vault", Body: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`, Version: 1, CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 	require.NoError(t, s.Access.Set(ctx, "doc", "d-open", "u-alice", permissions.SetOf(permissions.DocsRead), nil))
 
-	ticket := &tickets.Ticket{ID: "tk-1", ProjectID: "project-general", Title: "Fix the bug", Body: "body", Status: tickets.StatusOpen, TypeID: "ticket-type-task", Developer: "oscar97", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	ticket := &tickets.Ticket{ID: "tk-1", ProjectID: "project-general", Title: "Fix the bug", Body: "body", Status: tickets.StatusOpen, TypeID: "ticket-type-task", Developer: "oscar97", DueOn: "2020-08-30", CreatedAt: time.Now(), UpdatedAt: time.Now()}
 	require.NoError(t, s.Tickets.Create(ctx, ticket))
 	require.NoError(t, s.Tickets.UpdateStatus(ctx, ticket.ID, tickets.StatusOpen, nil, nil))
 
@@ -94,7 +94,7 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 		assert.Equal(t, 1, chips[0].ProjectNumber)
 		assert.Equal(t, "task", chips[0].TypeLabel)
 		assert.Equal(t, "oscar97", chips[0].DeveloperLabel)
-		assert.Equal(t, "", chips[0].DueLabel, "no due-date concept exists yet (ticket 05 flagged decision)")
+		assert.Equal(t, "Aug 30, 2020", chips[0].DueLabel)
 
 		assert.Equal(t, "Architecture notes", chips[1].Title)
 		assert.True(t, chips[1].CanOpen)
