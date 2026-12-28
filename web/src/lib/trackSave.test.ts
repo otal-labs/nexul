@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { useForm } from "react-hook-form";
 import { expect, it } from "vitest";
 
+import { useRecordForm } from "@/hooks/useRecordForm";
 import { trackSave } from "@/lib/trackSave";
 
 const opened = () => {
@@ -47,4 +48,38 @@ it("takes what someone else changed in another field while the save was out, so 
   act(() => form.reset());
 
   expect(form.getValues("rows")).toEqual({ web: { name: "Website" }, admin: { name: "Panel" } });
+});
+
+it.each([
+  ["", false],
+  [", though the page's own live update landed before the answer", true],
+])("keeps a switch put back while its save was out, as unsaved%s", (_name, updateFirst) => {
+  const hook = renderHook(({ values }) => useRecordForm({ values }), { initialProps: { values: { public: false } } });
+  const { register, reset, getValues, getFieldState } = hook.result.current;
+  const flip = (value: boolean) => act(() => void register("public").onChange({ type: "change", target: { name: "public", value } }));
+  flip(true);
+  const settle = trackSave(hook.result.current);
+  flip(false);
+  if (updateFirst) hook.rerender({ values: { public: true } });
+
+  act(() => settle({ public: true }));
+
+  expect([getValues("public"), getFieldState("public").isDirty]).toEqual([false, true]);
+  act(() => reset());
+  expect(getValues("public")).toBe(true);
+});
+
+it("returns to what someone else saved in a field first edited while the save was out", () => {
+  const hook = renderHook(({ values }) => useRecordForm({ values }), { initialProps: { values: { title: "Acme", note: "" } } });
+  const form = hook.result.current;
+  act(() => form.setValue("title", "Acme Ltd", { shouldDirty: true }));
+  const settle = trackSave(form);
+  hook.rerender({ values: { title: "Acme Ltd", note: "Theirs" } });
+  act(() => form.setValue("note", "Theirs and mine", { shouldDirty: true }));
+
+  act(() => settle({ title: "Acme Ltd", note: "" }));
+
+  expect(form.getValues("note")).toBe("Theirs and mine");
+  act(() => form.reset());
+  expect(form.getValues("note")).toBe("Theirs");
 });

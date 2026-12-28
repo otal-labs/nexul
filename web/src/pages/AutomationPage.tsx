@@ -49,7 +49,7 @@ export const AutomationPage = () => {
             <PageTabsContent value="settings">
               <AutomationConfigForm key={automation.id} automation={automation} />
               <AutomationHostPicker automation={automation} />
-              <AutomationTokenSection automation={automation} />
+              <AutomationTokenSection key={automation.id} automation={automation} />
               {canDelete && (
                 <AutomationDeleteButton automationId={automation.id} shipped={automation.kind === AutomationKind.Default} onDeleted={() => navigate(wsPath("/automations"))} />
               )}
