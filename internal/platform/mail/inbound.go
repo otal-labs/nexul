@@ -323,8 +323,8 @@ var blockTags = map[string]bool{
 	"h5": true, "h6": true, "blockquote": true, "pre": true, "table": true, "ul": true, "ol": true, "hr": true,
 }
 
-// hiddenTags hold no readable text.
-var hiddenTags = map[string]bool{"script": true, "style": true, "head": true, "title": true}
+// hiddenTags hold no readable text. A head is not one: its end tag may be left out, and what it holds is hidden by itself.
+var hiddenTags = map[string]bool{"script": true, "style": true, "title": true}
 
 // htmlText keeps the text of an HTML part and drops every tag; the result is shown as plain text, so a tag that
 // slips through is harmless.
@@ -340,6 +340,11 @@ func htmlText(s string) string {
 			b.WriteString(strings.Join(strings.Fields(html.UnescapeString(s[:lt])), " ") + " ")
 		}
 		s = s[lt:]
+		// A "<" in a script or a style starts no tag, so only its own end tag is looked for.
+		if hidden != "" && s != "" && !hasPrefixFold(s, "</"+hidden) {
+			s = s[1:]
+			continue
+		}
 		if strings.HasPrefix(s, "<!--") {
 			end := strings.Index(s, "-->")
 			if end < 0 {
@@ -357,6 +362,10 @@ func htmlText(s string) string {
 		hidden = afterTag(&b, tag, hidden)
 	}
 	return tidyLines(b.String())
+}
+
+func hasPrefixFold(s, prefix string) bool {
+	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
 }
 
 // afterTag starts a line at a block tag and tracks which hidden element the text is inside, if any.
