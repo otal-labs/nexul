@@ -185,7 +185,7 @@ const seededOnceForms = {
 const enterSubmits = {
   meta: { type: "problem", schema: [] },
   create: (context) => ({
-    [`BinaryExpression[left.property.name="key"][right.value="Enter"]`]: (node) => {
+    [`:matches(BinaryExpression[left.property.name="key"][right.value="Enter"], CallExpression[callee.name="isSendShortcut"])`]: (node) => {
       if (context.sourceCode.getText().includes("useOneAtATime(")) return;
       context.report({ node, message: "A held Enter submits again and again: run the submit through useOneAtATime, or list the file in enterKeyFiles with why it can't." });
     },
@@ -207,6 +207,7 @@ const enterKeyFiles = {
   "src/components/ticket/TicketDueRow.tsx": endsEdit,
   "src/components/ticket/TicketFieldRow.tsx": endsEdit,
   "src/components/TitleTextarea.tsx": endsEdit,
+  "src/lib/composing.ts": "only names the shortcut; the rule looks at whoever asks for it",
   "src/components/memory/MemoryWhenToUse.tsx": "Enter does nothing",
   "src/components/play/PlayNeedsField.tsx": "Enter adds a label to the form, once each",
   "src/components/settings/ComputerLabels.tsx": "the field is disabled while a label saves, and a label is added once",

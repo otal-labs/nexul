@@ -17,6 +17,7 @@ import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { ticketQuery, useCreateTicket, useUpdateTicket } from "@/hooks/TicketHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import { useFileStage } from "@/hooks/useFileStage";
+import { isSendShortcut } from "@/lib/composing";
 import type { Category } from "@/models/Category";
 import type { Project } from "@/models/Project";
 import type { SaveTicketFormData } from "@/models/Ticket";
@@ -138,7 +139,7 @@ export const CreateTicketForm = ({
       className="space-y-3"
       // Capture: the body editor would otherwise take Mod-Enter as a line break before the form sees it.
       onKeyDownCapture={(e) => {
-        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        if (isSendShortcut(e)) {
           e.preventDefault();
           e.stopPropagation();
           submit();

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useOneAtATime } from "@/hooks/useOneAtATime";
+import { isSendShortcut } from "@/lib/composing";
 
 interface LineCommentComposerProps {
   label: string;
@@ -60,7 +61,7 @@ export const LineCommentComposer = ({ label, onSubmit, onClose, onDirty }: LineC
           setBody(event.target.value);
         }}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void post(false);
+          if (isSendShortcut(event)) void post(false);
           if (event.key === "Escape") close();
         }}
       />
