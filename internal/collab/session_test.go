@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -173,6 +174,7 @@ func newTestSession(store Store) *session {
 		writer:   &fakeWriter{},
 		clients:  make(map[*client]struct{}),
 		presence: make(map[int]string),
+		blank:    true, // a room of a blank text lacks none, so its peers may type at once
 	}
 }
 
@@ -341,6 +343,80 @@ func TestSessionSeed_ACommitThatWasNotStoredDoesNotStandInForIt(t *testing.T) {
 		last = drain(t, bob)
 	}
 	assert.Equal(t, []string{msgSeed, "saved"}, []string{last.Type, last.Body})
+}
+
+func types(t *testing.T, c *client) []string {
+	t.Helper()
+	var got []string
+	for len(c.send) > 0 {
+		got = append(got, drain(t, c).Type)
+	}
+	return got
+}
+
+// What is typed into the editor before the text is there was taken for all of it: nobody loaded the text any more, and the
+// first save took its place.
+func TestSessionSeed_NothingGoesInBeforeTheText(t *testing.T) {
+	ctx := t.Context()
+	store, writer := newFakeStore(), &fakeWriter{start: "saved"}
+	s := newTestSession(store)
+	s.writer = writer
+	alice, bob, carol := newTestClient("alice"), newTestClient("bob"), newTestClient("carol")
+	hungUp := false
+	bob.hangUp = func() { hungUp = true }
+	require.NoError(t, s.sendInit(ctx, alice))
+	assert.False(t, drain(t, alice).Awaits)
+	require.NoError(t, s.sendInit(ctx, bob))
+	assert.True(t, drain(t, bob).Awaits, "his browser shows the saved text until it is in")
+
+	s.handleCommit(ctx, bob, ClientMsg{Type: msgCommit, Update: "AAA=", Title: "Renamed", Body: "his page's older copy"})
+	assert.Equal(t, []commitCall{{docID: "doc-1", title: "Renamed", body: "saved"}}, writer.calls, "a rename is saved, with the saved text")
+	refused := drain(t, bob)
+	assert.True(t, refused.Refused && refused.Behind, "he commits again once the text is in")
+	s.handleUpdate(ctx, bob, ClientMsg{Type: msgUpdate, Update: "eA=="})
+	assert.True(t, hungUp, "he joins again, and brings what he typed along")
+	replay, err := store.LoadReplay(ctx, "doc-1")
+	require.NoError(t, err)
+	assert.Equal(t, Replay{}, replay)
+
+	require.NoError(t, s.sendInit(ctx, carol))
+	s.leave(alice)
+	assert.Equal(t, []string{msgInit, msgLeave, msgSeed}, types(t, carol))
+	s.handleUpdate(ctx, carol, ClientMsg{Type: msgUpdate, Update: "c2VlZA=="})
+	dave := newTestClient("dave")
+	require.NoError(t, s.sendInit(ctx, dave))
+	init := drain(t, dave)
+	assert.Len(t, init.Updates, 1)
+	assert.False(t, init.Awaits)
+}
+
+func TestSessionSeed_ALateSeederIsReplacedAndSeedsNothingAfterwards(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		store := newFakeStore()
+		s := newTestSession(store)
+		s.writer = &fakeWriter{start: "saved"}
+		alice, bob := newTestClient("alice"), newTestClient("bob")
+		hungUp := false
+		alice.hangUp = func() { hungUp = true }
+		require.NoError(t, s.sendInit(ctx, alice))
+		time.Sleep(seedWithin + time.Second)
+		synctest.Wait()
+		assert.Equal(t, []string{msgInit, msgSeed}, types(t, alice), "alone in the room, it stays hers")
+		require.NoError(t, s.sendInit(ctx, bob))
+		time.Sleep(seedWithin + time.Second)
+		synctest.Wait()
+		assert.Equal(t, []string{msgInit, msgSeed}, types(t, bob))
+
+		s.handleUpdate(ctx, alice, ClientMsg{Type: msgUpdate, Update: "bGF0ZQ=="})
+		s.handleUpdate(ctx, bob, ClientMsg{Type: msgUpdate, Update: "c2VlZA=="})
+		assert.True(t, hungUp)
+		replay, err := store.LoadReplay(ctx, "doc-1")
+		require.NoError(t, err)
+		require.Len(t, replay.Increments, 1, "the text goes in once")
+		assert.Equal(t, "bob", replay.Increments[0].ActorID)
+		s.leave(bob)
+	})
 }
 
 func TestSessionCommitWritesBodyAndReplacesTheLog(t *testing.T) {

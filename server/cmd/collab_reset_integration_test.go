@@ -100,6 +100,7 @@ func TestCollabReset_ServerWriteWinsOverLiveSession(t *testing.T) {
 	assert.Empty(t, init.Updates)
 	assert.Equal(t, "seed", readCollab(t, late).Type, "the first editor to join the cleared room seeds it from the body")
 
+	sendCollab(t, late, collab.ClientMsg{Type: "update", Update: "c2VlZA=="})
 	sendCollab(t, late, collab.ClientMsg{Type: "commit", Update: "bmV3", BaseSeq: init.Seq, Body: paragraphBody("edit after the write")})
 	for readCollab(t, viewer).Type != "commit" {
 	}

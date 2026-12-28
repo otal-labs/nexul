@@ -49,3 +49,10 @@ What makes that safe:
   text by a hash. A room that no longer holds what the browser knows was in it was reset or lost, and is never merged with. If
   the saved text changed since, it wins and the browser offers its own as a copy. If not, the browser fills the empty room with
   its text when it is told to seed, or puts its words into the room somebody else filled, as one edit.
+
+Amended 2026-12-28: the text goes into an empty room before anything else, and once. The `seed` frame carries the saved text,
+since the copy a browser fetched may be from before a write it has not heard of. Until the seed is stored, the hub takes no
+edit from anybody but the seeder: another peer that types is hung up on and brings its words when it joins again, and a rename
+is saved without a snapshot. `init` tells the others to wait, so their pages show the saved text read-only instead of a blank
+editor. A seeder that has sent nothing for ten seconds, such as a sleeping tab, is replaced, and what it sends after that is
+refused.

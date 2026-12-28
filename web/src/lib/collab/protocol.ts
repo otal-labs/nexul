@@ -25,6 +25,8 @@ export interface InitFrame {
   seeds: boolean;
   /** The saved text is blank: its room gets no seed, and its first stored update is typing. */
   unseeded: boolean;
+  /** Another client is still to load the text. */
+  awaits: boolean;
 }
 
 export interface RelayUpdateFrame {
@@ -100,6 +102,7 @@ const parseInitFrame = (data: Record<string, unknown>): InitFrame => ({
   saved: asString(data.saved),
   seeds: data.seeds === true,
   unseeded: data.unseeded === true,
+  awaits: data.awaits === true,
 });
 
 const parseUpdateFrame = (data: Record<string, unknown>): RelayUpdateFrame => ({
