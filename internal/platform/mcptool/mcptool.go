@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/google/jsonschema-go/jsonschema"
 
@@ -48,11 +50,7 @@ type Tool struct {
 // New builds a Tool whose input schema is inferred from In, and whose Call validates the arguments against it,
 // decodes them into In, and runs h. It panics when In has no JSON Schema, which only a programming error causes.
 func New[In any](name, title, description string, hints Hints, h func(ctx context.Context, in In) (any, error)) Tool {
-	schema, err := jsonschema.For[In](nil)
-	if err != nil {
-		panic(fmt.Sprintf("mcptool: tool %s: %v", name, err))
-	}
-	resolved, err := schema.Resolve(nil)
+	in, err := schemaOf[In]()
 	if err != nil {
 		panic(fmt.Sprintf("mcptool: tool %s: %v", name, err))
 	}
@@ -61,15 +59,42 @@ func New[In any](name, title, description string, hints Hints, h func(ctx contex
 		Title:       title,
 		Description: description,
 		Hints:       hints,
-		InputSchema: schema,
-		Call: func(ctx context.Context, args json.RawMessage) (any, error) {
-			in, err := decode[In](resolved, args)
+		InputSchema: in.schema,
+		Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
+			args, err := decode[In](in.resolved, raw)
 			if err != nil {
 				return nil, err
 			}
-			return h(ctx, in)
+			return h(ctx, args)
 		},
 	}
+}
+
+// inferred is an input type's schema; whoever lists it changes a copy.
+type inferred struct {
+	schema   *jsonschema.Schema
+	resolved *jsonschema.Resolved
+}
+
+// schemas keeps each input type's schema once inferred: it depends on the type alone, and the tools are listed for the MCP
+// server and again for what a token may ask before.
+var schemas sync.Map
+
+func schemaOf[In any]() (inferred, error) {
+	key := reflect.TypeFor[In]()
+	if kept, ok := schemas.Load(key); ok {
+		return kept.(inferred), nil
+	}
+	schema, err := jsonschema.For[In](nil)
+	if err != nil {
+		return inferred{}, err
+	}
+	resolved, err := schema.Resolve(nil)
+	if err != nil {
+		return inferred{}, err
+	}
+	kept, _ := schemas.LoadOrStore(key, inferred{schema, resolved})
+	return kept.(inferred), nil
 }
 
 // staleSchemaHint: a stateless server can't tell a client holding a pre-upgrade tool list that the tools changed.
