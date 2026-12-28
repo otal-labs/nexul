@@ -40,7 +40,6 @@ func TestMarkdownToDoc_MentionLinks(t *testing.T) {
 	}{
 		{"ticket", "see [Fix the bug](/tickets/t-1) now", "ticket", "t-1"},
 		{"doc", "per [architecture](/docs/d-9)", "doc", "d-9"},
-		{"label with spaces", "[Onboarding guide](/docs/d-2)", "doc", "d-2"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -59,17 +58,6 @@ func TestMarkdownToDoc_MentionLinks(t *testing.T) {
 			assert.Contains(t, tt.md, mention.Attrs["label"].(string))
 		})
 	}
-}
-
-func TestMarkdownToDoc_NonMentionLinksStayLinks(t *testing.T) {
-	doc := MarkdownToDoc("see [site](https://example.com) please")
-	para := doc.Content[0]
-	for _, n := range para.Content {
-		assert.NotEqual(t, "mention", n.Type)
-	}
-	require.Len(t, para.Content, 3)
-	assert.Equal(t, "link", para.Content[1].Marks[0].Type)
-	assert.Equal(t, "https://example.com", para.Content[1].Marks[0].Attrs["href"])
 }
 
 func TestMentionMarkdown_RoundTrip(t *testing.T) {

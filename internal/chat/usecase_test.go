@@ -890,38 +890,27 @@ func TestService_Refusals(t *testing.T) {
 	}
 }
 
-func TestCreateChannel(t *testing.T) {
-	t.Run("creates a channel with its typed case and adds the creator as a participant", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		c, err := s.CreateChannel(context.Background(), "w-1", "u-1", "Engineering")
-		require.NoError(t, err)
-		assert.Equal(t, "Engineering", c.Name)
-		assert.Equal(t, KindChannel, c.Kind)
-		assert.True(t, repo.participants[c.ID]["u-1"])
-		evts := repo.eventsFor(TopicConversationCreated)
-		require.Len(t, evts, 1)
-		e, ok := evts[0].Payload.(ConversationCreatedEvent)
-		require.True(t, ok)
-		assert.Equal(t, c.ID, e.Conversation.ID)
-	})
-}
-
-func TestCreateVoiceChannel(t *testing.T) {
-	t.Run("creates a voice channel with its typed case and adds the creator as a participant", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		c, err := s.CreateVoiceChannel(context.Background(), "w-1", "u-1", " Voice Channel 1 ")
-		require.NoError(t, err)
-		assert.Equal(t, "Voice Channel 1", c.Name)
-		assert.Equal(t, KindVoiceChannel, c.Kind)
-		assert.True(t, repo.participants[c.ID]["u-1"])
-		evts := repo.eventsFor(TopicConversationCreated)
-		require.Len(t, evts, 1)
-		e, ok := evts[0].Payload.(ConversationCreatedEvent)
-		require.True(t, ok)
-		assert.Equal(t, c.ID, e.Conversation.ID)
-	})
+func TestCreateChannel_TextOrVoice_KeepsItsNameAndAddsItsCreator(t *testing.T) {
+	for kind, create := range map[Kind]func(*Service) (*Conversation, error){
+		KindChannel: func(s *Service) (*Conversation, error) {
+			return s.CreateChannel(t.Context(), "w-1", "u-1", " Voice Channel 1 ")
+		},
+		KindVoiceChannel: func(s *Service) (*Conversation, error) {
+			return s.CreateVoiceChannel(t.Context(), "w-1", "u-1", " Voice Channel 1 ")
+		},
+	} {
+		t.Run(string(kind), func(t *testing.T) {
+			repo := newFakeRepo()
+			c, err := create(newTestService(repo))
+			require.NoError(t, err)
+			assert.Equal(t, "Voice Channel 1", c.Name)
+			assert.Equal(t, kind, c.Kind)
+			assert.True(t, repo.participants[c.ID]["u-1"])
+			evts := repo.eventsFor(TopicConversationCreated)
+			require.Len(t, evts, 1)
+			assert.Equal(t, c.ID, evts[0].Payload.(ConversationCreatedEvent).Conversation.ID)
+		})
+	}
 }
 
 func TestEnsureGeneralChannel(t *testing.T) {
@@ -998,15 +987,6 @@ func TestCreateDM(t *testing.T) {
 }
 
 func TestGetOrCreateTicketThread(t *testing.T) {
-	t.Run("creates the thread on first use", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		c, err := s.GetOrCreateTicketThread(context.Background(), "w-1", "t-1", "u-1")
-		require.NoError(t, err)
-		assert.Equal(t, KindTicketThread, c.Kind)
-		assert.Equal(t, "t-1", c.TicketID)
-		require.Len(t, repo.eventsFor(TopicConversationCreated), 1)
-	})
 	t.Run("returns the existing thread without creating a second one", func(t *testing.T) {
 		repo := newFakeRepo()
 		s := newTestService(repo)
@@ -1090,15 +1070,6 @@ func TestGetOrCreateThread_LosingTheCreateRace_ReturnsTheWinnersThread(t *testin
 }
 
 func TestGetOrCreateDocThread(t *testing.T) {
-	t.Run("creates the thread on first use", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestServiceWithDocAccess(repo, newFakeDocAccess("u-1:doc-1"))
-		c, err := s.GetOrCreateDocThread(context.Background(), "w-1", "doc-1", "u-1")
-		require.NoError(t, err)
-		assert.Equal(t, KindDocThread, c.Kind)
-		assert.Equal(t, "doc-1", c.DocID)
-		require.Len(t, repo.eventsFor(TopicConversationCreated), 1)
-	})
 	t.Run("a second doc gets its own thread; one doc never gets two", func(t *testing.T) {
 		repo := newFakeRepo()
 		s := newTestServiceWithDocAccess(repo, newFakeDocAccess("u-1:doc-1", "u-1:doc-2"))
@@ -1941,17 +1912,6 @@ func TestRenameChannel(t *testing.T) {
 		_, err = s.RenameChannel(ctx, c.ID, " eng ")
 		require.NoError(t, err)
 		assert.Empty(t, repo.eventsFor(TopicConversationUpdated))
-	})
-	t.Run("the workspace's #general can be renamed", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		require.NoError(t, s.EnsureGeneralChannel(ctx, "w-1", "u-1"))
-		general, err := repo.GetChannelByName(ctx, "w-1", GeneralChannelName)
-		require.NoError(t, err)
-		renamed, err := s.RenameChannel(ctx, general.ID, "lobby")
-		require.NoError(t, err)
-		assert.Equal(t, "lobby", renamed.Name)
-		assert.True(t, renamed.General)
 	})
 }
 

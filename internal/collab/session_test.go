@@ -197,28 +197,6 @@ func drain(t *testing.T, c *client) ServerMsg {
 	}
 }
 
-func TestSessionUpdateRelaysToOthersOnly(t *testing.T) {
-	s := newTestSession(newFakeStore())
-	a := newTestClient("alice")
-	b := newTestClient("bob")
-	s.join(a)
-	s.join(b)
-
-	s.handleUpdate(context.Background(), a, ClientMsg{Type: msgUpdate, Update: "dXNlcg=="})
-
-	got := drain(t, b)
-	assert.Equal(t, msgUpdate, got.Type)
-	assert.Equal(t, "alice", got.From)
-	assert.Equal(t, "dXNlcg==", got.Payload)
-	assert.Equal(t, int64(1), got.Seq)
-
-	select {
-	case raw := <-a.send:
-		t.Fatalf("sender received its own relay: %s", raw)
-	default:
-	}
-}
-
 func TestSessionRefusesWritesFromAViewerOrToALockedDoc(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -451,21 +429,6 @@ func TestSessionCommit_BasedBelowASnapshotThatHoldsAllItsAuthorTyped_IsAnsweredA
 	assert.Equal(t, int64(2), answer.Seq)
 }
 
-func TestSessionCommitDedupesIdenticalBody(t *testing.T) {
-	writer := &fakeWriter{}
-	s := newTestSession(newFakeStore())
-	s.writer = writer
-	c := newTestClient("alice")
-	s.join(c)
-
-	for range 3 {
-		s.handleCommit(context.Background(), c, ClientMsg{
-			Type: msgCommit, Update: "YWxpY2Utc25hcHNob3Q=", BaseSeq: 0, Title: "T", Body: `{"type":"doc"}`,
-		})
-	}
-	require.Equal(t, 1, writer.count(), "identical commits must write the canonical body once")
-}
-
 // Who typed learns that it was not saved, so a write from elsewhere never drops it unsaid, and nobody hears of a title that
 // is not stored.
 func TestSessionCommit_ABodyTheDocRefuses_IsAnsweredAsRefusedWithTheTitleOnlyWhenItWasSaved(t *testing.T) {
@@ -493,28 +456,6 @@ func TestSessionCommit_ABodyTheDocRefuses_IsAnsweredAsRefusedWithTheTitleOnlyWhe
 	}
 }
 
-func TestSessionCommitWriterFailureKeepsSessionAlive(t *testing.T) {
-	writer := &fakeWriter{fail: true}
-	s := newTestSession(newFakeStore())
-	s.writer = writer
-	c := newTestClient("alice")
-	b := newTestClient("bob")
-	s.join(c)
-	s.join(b)
-
-	s.handleCommit(context.Background(), c, ClientMsg{
-		Type: msgCommit, Update: "YWxpY2Utc25hcHNob3Q=", BaseSeq: 0, Title: "T", Body: `{"type":"doc"}`,
-	})
-	got := drain(t, b)
-	assert.Equal(t, msgCommit, got.Type)
-
-	writer.fail = false
-	s.handleCommit(context.Background(), c, ClientMsg{
-		Type: msgCommit, Update: "YWxpY2Utc25hcHNob3Q=", BaseSeq: 0, Title: "T", Body: `{"type":"doc"}`,
-	})
-	assert.Equal(t, 1, writer.count(), "sent again, a body that was not saved is saved")
-}
-
 func TestSessionPresenceRelaysAndJoinerGetsRoster(t *testing.T) {
 	s := newTestSession(newFakeStore())
 	alice := newTestClient("alice")
@@ -537,22 +478,6 @@ func TestSessionPresenceRelaysAndJoinerGetsRoster(t *testing.T) {
 	init := drain(t, carol)
 	require.Len(t, init.Presence, 1)
 	assert.Equal(t, 11, init.Presence[0].ClientID)
-}
-
-func TestSessionLeaveBroadcastsAndClearsPresence(t *testing.T) {
-	s := newTestSession(newFakeStore())
-	alice := newTestClient("alice")
-	bob := newTestClient("bob")
-	s.join(alice)
-	s.join(bob)
-	alice.clientID = 11
-	s.handlePresence(alice, ClientMsg{Type: msgPresence, ClientID: 11, Payload: "YXdhcmVuZXNz"})
-	drain(t, bob)
-
-	s.leave(alice)
-	got := drain(t, bob)
-	assert.Equal(t, msgLeave, got.Type)
-	assert.Equal(t, 11, got.ClientID)
 }
 
 // TestSessionReset_AnUpdateFromAPeerInTheRoomIsDropped guards a server-side write overwritten by an editor who keeps

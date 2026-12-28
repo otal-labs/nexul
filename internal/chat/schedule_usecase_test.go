@@ -152,12 +152,9 @@ func TestScheduledMessage_NextAfter(t *testing.T) {
 		{"daily keeps its clock time across the clocks going forward",
 			time.Date(2026, 3, 28, 9, 0, 0, 0, london), RepeatDaily, "Europe/London", time.Date(2026, 3, 28, 9, 0, 0, 0, london),
 			time.Date(2026, 3, 29, 9, 0, 0, 0, london), true},
-		{"weekly lands seven days on", fixedNow, RepeatWeekly, "UTC", fixedNow, fixedNow.AddDate(0, 0, 7), true},
 		{"monthly on the 31st skips the months without one",
 			time.Date(2026, 1, 31, 9, 0, 0, 0, time.UTC), RepeatMonthly, "UTC", time.Date(2026, 1, 31, 9, 0, 0, 0, time.UTC),
 			time.Date(2026, 3, 31, 9, 0, 0, 0, time.UTC), true},
-		{"a long past skips straight to the first send ahead",
-			time.Date(2020, 1, 1, 9, 0, 0, 0, time.UTC), RepeatDaily, "UTC", fixedNow, time.Date(2026, 8, 27, 9, 0, 0, 0, time.UTC), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

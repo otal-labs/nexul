@@ -85,6 +85,7 @@ func TestDocsHandler_ListByProject(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
 	require.Len(t, list, 1)
 	assert.Equal(t, "In project", list[0].Title)
+	assert.Equal(t, "project-1", list[0].ProjectID)
 }
 
 func TestDocsHandler_ListKeepsCreationTimeAfterAnEdit(t *testing.T) {
