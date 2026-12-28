@@ -67,7 +67,16 @@ export const StartImportCard = () => {
     >
       <SettingsRows>
         <SettingsRow label="Source" htmlFor="import-source" description={sourceHint}>
-          <Select value={source} onValueChange={setSource}>
+          <Select
+            value={source}
+            onValueChange={(id) => {
+              // Several tools share these fields, and a credential typed for one must never be sent to another.
+              setSource(id);
+              setToken("");
+              setLink("");
+              setFile(undefined);
+            }}
+          >
             <SelectTrigger id="import-source" className="w-full">
               <SelectValue />
             </SelectTrigger>

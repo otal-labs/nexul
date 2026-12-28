@@ -159,6 +159,56 @@ describe("AuditLogSection", () => {
     expect(mocks.post).toHaveBeenCalledWith("/api/instance/audit/stream/rotate-secret");
   });
 
+  it("after a rotate, a secret the person types and saves takes the rotated one off the screen", async () => {
+    serve(streaming());
+    mocks.post.mockResolvedValue({ data: streaming({ new_secret: "c0ffee" }) });
+    mocks.put.mockResolvedValue({ data: streaming() });
+    renderSection();
+    await userEvent.click(await screen.findByRole("button", { name: "Rotate secret" }));
+    expect(await screen.findByText("c0ffee")).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText("Signing secret"), "typed");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.queryByText("c0ffee")).not.toBeInTheDocument());
+  });
+
+  it("after a rotate, a removal and a new destination show only the secret made last", async () => {
+    serve(streaming());
+    mocks.post.mockResolvedValue({ data: streaming({ new_secret: "c0ffee" }) });
+    mocks.delete.mockResolvedValue({ data: settings() });
+    mocks.put.mockResolvedValue({ data: streaming({ new_secret: "f00dfeed" }) });
+    renderSection();
+    await userEvent.click(await screen.findByRole("button", { name: "Rotate secret" }));
+    expect(await screen.findByText("c0ffee")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove settings" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(screen.queryByText("c0ffee")).not.toBeInTheDocument());
+    await userEvent.type(screen.getByLabelText("Destination"), "https://logs.example.com/nexul");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("f00dfeed")).toBeInTheDocument();
+    expect(screen.queryByText("c0ffee")).not.toBeInTheDocument();
+  });
+
+  it("keeps the rotated secret on screen through a save that leaves it alone", async () => {
+    serve(streaming());
+    mocks.post.mockResolvedValue({ data: streaming({ new_secret: "c0ffee" }) });
+    mocks.put.mockResolvedValue({ data: streaming({ retention_days: 90 }) });
+    renderSection();
+    await userEvent.click(await screen.findByRole("button", { name: "Rotate secret" }));
+    expect(await screen.findByText("c0ffee")).toBeInTheDocument();
+
+    const days = screen.getByLabelText("Days kept");
+    await userEvent.clear(days);
+    await userEvent.type(days, "90");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("kept 90 days")).toBeInTheDocument();
+    expect(screen.getByText("c0ffee")).toBeInTheDocument();
+  });
+
   it("removes the settings after a confirm", async () => {
     serve(streaming());
     mocks.delete.mockResolvedValue({ data: settings() });
