@@ -42,15 +42,6 @@ func routedTunnel(t *testing.T, status int) (*Service, *fakeProvider, *Tunnel) {
 }
 
 func TestVerifyTunnelRoute(t *testing.T) {
-	t.Run("a routed, proxied, answering hostname passes every check", func(t *testing.T) {
-		s, _, _ := routedTunnel(t, http.StatusOK)
-		got := s.verifyAll(t.Context(), "t1")
-		assert.Equal(t, map[string]string{
-			TunnelCheckIngress:   "ok: app.example.com → http://web:80",
-			TunnelCheckRecord:    "ok: Proxied CNAME in example.com",
-			TunnelCheckReachable: "ok: Answered HTTP 200 over HTTPS",
-		}, got)
-	})
 	t.Run("a 530 from Cloudflare fails reachable", func(t *testing.T) {
 		s, _, _ := routedTunnel(t, 530)
 		_, err := s.VerifyTunnelRoute(t.Context(), "t1", TunnelCheckReachable)

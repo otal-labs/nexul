@@ -62,28 +62,6 @@ func TestHandler_CreateInstanceRecord(t *testing.T) {
 	assert.Equal(t, []string{TopicRecordChanged}, repo.topics())
 }
 
-func TestHandler_ServiceHostnames(t *testing.T) {
-	h, _, _ := newTestHandler()
-	in := ServiceHostnameInput{Service: "api", Hostname: "api.example.com", ZoneID: "z1", Zone: "example.com", Type: RecordA, Target: "1.2.3.4"}
-
-	rec := doJSON(t, h.Routes(), http.MethodPost, "/api/dns/service-hostnames", in)
-	require.Equal(t, http.StatusCreated, rec.Code)
-	var sh ServiceHostname
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &sh))
-	assert.Equal(t, "api.example.com", sh.Hostname)
-
-	rec = doJSON(t, h.Routes(), http.MethodGet, "/api/dns/service-hostnames/api", nil)
-	require.Equal(t, http.StatusOK, rec.Code)
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &sh))
-	assert.Equal(t, "api", sh.Service)
-
-	rec = doJSON(t, h.Routes(), http.MethodDelete, "/api/dns/service-hostnames/api", nil)
-	require.Equal(t, http.StatusOK, rec.Code)
-
-	rec = doJSON(t, h.Routes(), http.MethodGet, "/api/dns/service-hostnames/api", nil)
-	require.Equal(t, http.StatusNotFound, rec.Code)
-}
-
 func TestHandler_Verify(t *testing.T) {
 	t.Run("ok", func(t *testing.T) {
 		rec := doJSON(t, newTestHandlerRoutes(), http.MethodPost, "/api/dns/verify", nil)
@@ -113,9 +91,16 @@ func TestHandler_ServiceHostname_CRUD(t *testing.T) {
 	rec = doJSON(t, h.Routes(), http.MethodGet, "/api/dns/service-hostnames", nil)
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
 	assert.Len(t, list, 1)
+	rec = doJSON(t, h.Routes(), http.MethodGet, "/api/dns/service-hostnames/api", nil)
+	require.Equal(t, http.StatusOK, rec.Code)
+	var sh ServiceHostname
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &sh))
+	assert.Equal(t, "api.example.com", sh.Hostname)
 
 	rec = doJSON(t, h.Routes(), http.MethodDelete, "/api/dns/service-hostnames/api", nil)
 	require.Equal(t, http.StatusOK, rec.Code)
+	rec = doJSON(t, h.Routes(), http.MethodGet, "/api/dns/service-hostnames/api", nil)
+	require.Equal(t, http.StatusNotFound, rec.Code)
 
 	rec = doJSON(t, h.Routes(), http.MethodDelete, "/api/dns/service-hostnames/api", nil)
 	require.Equal(t, http.StatusNotFound, rec.Code)

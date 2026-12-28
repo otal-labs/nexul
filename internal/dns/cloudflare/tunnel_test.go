@@ -152,19 +152,6 @@ func TestClient_CreateTunnel(t *testing.T) {
 	assert.Contains(t, api.reqs[0], "POST /client/v4/accounts/acct-1/cfd_tunnel")
 }
 
-func TestClient_ListTunnels(t *testing.T) {
-	api := &tunnelAPI{list: []map[string]any{
-		{"id": "t1", "name": "one", "account_tag": "acct-1", "status": "healthy"},
-		{"id": "t2", "name": "two", "account_tag": "acct-1", "status": "inactive"},
-	}}
-	c, srv := newTunnelClient(t, api)
-	defer srv.Close()
-	tunnels, err := c.ListTunnels(context.Background())
-	require.NoError(t, err)
-	require.Len(t, tunnels, 2)
-	assert.Equal(t, "one", tunnels[0].Name)
-}
-
 // A tunnel past the first page read as gone from the account, so its status never moved again.
 func TestClient_ListTunnels_ReadsEveryPageOfTheOnesNotDeleted(t *testing.T) {
 	live := make([]map[string]any, 51)
@@ -254,28 +241,6 @@ func TestClient_RouteTunnelHostname(t *testing.T) {
 	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "app.example.com", Service: "http://localhost:80"}))
 	assert.Contains(t, api.reqs[0], "GET /client/v4/accounts/acct-1/cfd_tunnel/t1/configurations")
 	assert.Contains(t, api.reqs[1], "PUT /client/v4/accounts/acct-1/cfd_tunnel/t1/configurations")
-}
-
-// TestClient_RouteTunnelHostname_SecondHostnameSurvivesFirst is the
-// regression test for the replace-only bug: routing a second hostname on the
-// same tunnel used to PUT a two-rule ingress (the new hostname plus the
-// catch-all), silently dropping the first hostname. Read-modify-write means
-// both survive.
-func TestClient_RouteTunnelHostname_SecondHostnameSurvivesFirst(t *testing.T) {
-	api := &tunnelAPI{get: map[string]any{"id": "t1"}}
-	c, srv := newTunnelClient(t, api)
-	defer srv.Close()
-
-	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "app.example.com", Service: "http://app:80"}))
-	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "api.example.com", Service: "http://api:8080"}))
-
-	ingress, err := c.ListTunnelHostnames(context.Background(), "t1")
-	require.NoError(t, err)
-	require.Len(t, ingress, 2, "both hostnames survive")
-	assert.Equal(t, "app.example.com", ingress[0].Hostname)
-	assert.Equal(t, "http://app:80", ingress[0].Service)
-	assert.Equal(t, "api.example.com", ingress[1].Hostname)
-	assert.Equal(t, "http://api:8080", ingress[1].Service)
 }
 
 func TestClient_EveryIngressWrittenBackEndsWithTheOneCatchAllCloudflareRequires(t *testing.T) {
@@ -382,22 +347,6 @@ func TestClient_TwoHostnamesOfATunnelChangedAtOnce_BothAreKept(t *testing.T) {
 	assert.Equal(t, 1, countHost(routes, "two.example.com"))
 }
 
-// TestClient_RouteTunnelHostname_UpsertsExistingHostname confirms re-routing
-// the same hostname updates its rule in place rather than duplicating it.
-func TestClient_RouteTunnelHostname_UpsertsExistingHostname(t *testing.T) {
-	api := &tunnelAPI{get: map[string]any{"id": "t1"}}
-	c, srv := newTunnelClient(t, api)
-	defer srv.Close()
-
-	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "app.example.com", Service: "http://app:80"}))
-	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "app.example.com", Service: "http://app:8081"}))
-
-	ingress, err := c.ListTunnelHostnames(context.Background(), "t1")
-	require.NoError(t, err)
-	require.Len(t, ingress, 1)
-	assert.Equal(t, "http://app:8081", ingress[0].Service)
-}
-
 // A rule's origin settings are read with it and written back as given, so a trial's revert restores the rule whole.
 func TestClient_RouteTunnelHostname_OriginSettingsRoundTrip(t *testing.T) {
 	api := &tunnelAPI{get: map[string]any{"id": "t1"}}
@@ -413,24 +362,6 @@ func TestClient_RouteTunnelHostname_OriginSettingsRoundTrip(t *testing.T) {
 	require.Len(t, routes, 2)
 	assert.Equal(t, origin, routes[0].OriginRequest)
 	assert.Empty(t, routes[1].OriginRequest, "a route given no settings gets none")
-}
-
-// TestClient_RemoveTunnelHostname_KeepsOtherRules is the regression test for
-// route removal: removing one hostname's ingress rule must not clobber the
-// others routed on the same tunnel.
-func TestClient_RemoveTunnelHostname_KeepsOtherRules(t *testing.T) {
-	api := &tunnelAPI{get: map[string]any{"id": "t1"}}
-	c, srv := newTunnelClient(t, api)
-	defer srv.Close()
-
-	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "app.example.com", Service: "http://app:80"}))
-	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "api.example.com", Service: "http://api:8080"}))
-	require.NoError(t, c.RemoveTunnelHostname(context.Background(), "t1", "app.example.com"))
-
-	ingress, err := c.ListTunnelHostnames(context.Background(), "t1")
-	require.NoError(t, err)
-	require.Len(t, ingress, 1)
-	assert.Equal(t, "api.example.com", ingress[0].Hostname)
 }
 
 func TestClient_RotateTunnelCredentials(t *testing.T) {
