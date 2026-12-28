@@ -438,16 +438,19 @@ const run = async () => {
     await ctx.close();
   }));
   process.stdout.write("\n");
-  // The remaining configurations visit what discovery found, one role's worth side by side.
-  const rest = ROLES.flatMap((role, r) => configsOf(r).slice(given ? 0 : 1).map((cfg) => ({ role, cfg })));
-  while (rest.length) {
-    await Promise.all(rest.splice(0, CONFIGS.length - (given ? 0 : 1)).map(async ({ role, cfg }) => {
-      const ctx = await newContext(browser, role.token!, cfg);
-      for (const u of urlsByRole.get(role.name)!.filter(select)) await visit(ctx, role.name, cfg, u, false);
-      await ctx.close();
-      process.stdout.write(`${role.name} ${cfg.name} done\n`);
-    }));
-  }
+  // The remaining configurations visit what discovery found. Each lane takes its next page from whoever has the most left:
+  // an owner sees three times a member's pages, and with a lane to each the member's stood idle for half the crawl.
+  const rest = await Promise.all(ROLES.flatMap((role, r) => configsOf(r).slice(given ? 0 : 1).map(async (cfg) =>
+    ({ role, cfg, ctx: await newContext(browser, role.token!, cfg), urls: urlsByRole.get(role.name)!.filter(select) }))));
+  const lane = async () => {
+    for (;;) {
+      const most = rest.reduce((a, b) => (b.urls.length > a.urls.length ? b : a));
+      const url = most.urls.shift();
+      if (url === undefined) return;
+      await visit(most.ctx, most.role.name, most.cfg, url, false);
+    }
+  };
+  await Promise.all(rest.slice(0, CONFIGS.length - (given ? 0 : 1)).map(lane));
   await browser.close();
   writeFileSync(`${OUT}/crawl-report.json`, JSON.stringify({ urlsByRole: Object.fromEntries(urlsByRole), findings, timings }, null, 1));
   const byKind = new Map<string, number>();
