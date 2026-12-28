@@ -50,7 +50,7 @@ func TestAutoPlays_TakeOnlyMemoriesTheEditorCanRead(t *testing.T) {
 	a, err = s.playsSvc.UpdateAutoPlay(as(uEditor), wsDefault, play.ID, a.ID, true, with(hidden.ID, open.ID))
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{hidden.ID, open.ID}, a.MemoryIDs)
-	rec := serveAs(plays.NewHandler(s.playsSvc).Routes(), uEditor, http.MethodPut, "/api/workspaces/"+wsDefault+"/plays/"+play.ID+"/auto-plays/"+a.ID,
+	rec := serveAs(plays.NewHandler(s.playsSvc).Routes(), uEditor, http.MethodPatch, "/api/workspaces/"+wsDefault+"/plays/"+play.ID+"/auto-plays/"+a.ID,
 		`{"enabled":true,"moment":"ticket.created","run_on":"developer","memory_ids":["`+hidden.ID+`","m-nowhere"]}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "m-nowhere")
