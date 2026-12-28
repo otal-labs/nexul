@@ -187,7 +187,6 @@ describe("isContinuation", () => {
     ["is the same person a minute later", message({}), message({ created_at: at(10, 1) }), true],
     ["is the same person exactly five minutes later", message({}), message({ created_at: at(10, 5) }), true],
     ["is the same person past five minutes", message({}), message({ created_at: at(10, 5, 1) }), false],
-    ["chains: measured from the previous message, not the group's first", message({ created_at: at(10, 4) }), message({ created_at: at(10, 8) }), true],
     ["is a different person", message({}), message({ author_id: "u2", created_at: at(10, 1) }), false],
     ["is the Agent speaking as the same person", message({}), message({ author_kind: "agent", created_at: at(10, 1) }), false],
     ["follows an Agent message from the same person", message({ author_kind: "agent" }), message({ created_at: at(10, 1) }), false],

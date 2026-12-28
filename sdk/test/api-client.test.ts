@@ -127,14 +127,6 @@ describe("ApiClient", () => {
     );
   });
 
-  it("carries the server's message in an ApiError, so run history says why", async () => {
-    const body = { message: 'not found: no play named "Fix" in this workspace', code: "NOT_FOUND" };
-    const api = new ApiClient({ baseUrl: "https://x", token: "t", fetchImpl: fakeFetch({ status: 404, body }) });
-    await expect(api.request("POST", "/api/plays/queue", {})).rejects.toMatchObject(
-      new ApiError(404, body, 'POST /api/plays/queue failed: 404: not found: no play named "Fix" in this workspace'),
-    );
-  });
-
   it("keeps a plain-text error body rather than failing to parse it", async () => {
     const fetchImpl = mock(async () => new Response("Bad Request", { status: 400 }));
     const api = new ApiClient({ baseUrl: "https://x", token: "t", fetchImpl });

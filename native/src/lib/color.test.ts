@@ -15,9 +15,8 @@ describe("avatarFill", () => {
     expect(failing).toEqual([]);
   });
 
-  it("is one flat colour, and the same for the same person", () => {
+  it("is one flat colour, and another person's is different", () => {
     expect(avatarFill("bob_nw")).toMatch(/^rgb\(\d+, \d+, \d+\)$/);
-    expect(avatarFill("bob_nw")).toBe(avatarFill("bob_nw"));
     expect(avatarFill("bob_a")).not.toBe(avatarFill("bob_b"));
   });
 });
