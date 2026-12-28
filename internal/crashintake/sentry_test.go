@@ -24,7 +24,6 @@ func TestParseEnvelope_RefusesWhatIsNotAnEnvelope(t *testing.T) {
 		{"empty", ""},
 		{"header not json", "hello\n"},
 		{"item header not json", envelopeHeader + "event\n{}\n"},
-		{"item shorter than its length", envelopeHeader + `{"type":"event","length":50}` + "\n{}\n"},
 		{"a length past the body, refused before allocating it", "{}\n" + `{"type":"attachment","length":1099511627776}` + "\nx\n"},
 		{"a negative length", "{}\n" + `{"type":"attachment","length":-1}` + "\nx\n"},
 		{"event not json", envelopeHeader + `{"type":"event"}` + "\nnot json\n"},

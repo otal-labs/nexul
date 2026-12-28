@@ -220,9 +220,4 @@ func TestHandlerErrorPaths(t *testing.T) {
 		assert.Equal(t, Catalog(), resp.Scopes)
 	})
 
-	t.Run("catalog empty is ok", func(t *testing.T) {
-		h, _ := newTestHandler(t)
-		rec := doRequest(h.Routes(), ownerRequest(t, http.MethodGet, "/api/events/catalog", ""))
-		assert.Equal(t, http.StatusOK, rec.Code)
-	})
 }

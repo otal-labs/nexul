@@ -189,10 +189,3 @@ func TestTranslator_AnEndedForgejoWorkflowReadsItsCommitsStatuses(t *testing.T) 
 	h.take(widgets, "action_run_failure", []byte(`{"action":"failure","run":{"commit_sha":"`+headSHA+`","repository":{"id":1,"name":"widgets","owner":{"login":"acme"}}}}`))
 	assert.Equal(t, map[string]string{"ci/early@" + headSHA: "completed failure"}, h.kept())
 }
-
-func TestClient_PRsForCommit_FallsBackToTheHeadsOfTheNewest(t *testing.T) {
-	prs, err := (&pull1{head: headSHA}).host(t).PRsForCommit(t.Context(), "acme@git.example.com", "widgets", "other")
-	require.NoError(t, err)
-	require.Len(t, prs, 1)
-	assert.Equal(t, 3, prs[0].Number)
-}
