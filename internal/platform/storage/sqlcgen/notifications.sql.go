@@ -132,6 +132,15 @@ func (q *Queries) CreateNotificationIfAbsent(ctx context.Context, arg CreateNoti
 	return result.RowsAffected()
 }
 
+const deleteNotices = `-- name: DeleteNotices :exec
+DELETE FROM notifications WHERE id IN (SELECT value FROM json_each(?1))
+`
+
+func (q *Queries) DeleteNotices(ctx context.Context, ids any) error {
+	_, err := q.db.ExecContext(ctx, deleteNotices, ids)
+	return err
+}
+
 const deleteNotificationsCreatedBefore = `-- name: DeleteNotificationsCreatedBefore :execrows
 DELETE FROM notifications WHERE created_at < ?
 `
@@ -154,6 +163,47 @@ func (q *Queries) DeleteNotificationsReadBefore(ctx context.Context, readAt sql.
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const listNoticesToWithdraw = `-- name: ListNoticesToWithdraw :many
+SELECT id, user_id, workspace_id FROM notifications
+WHERE id >= ?1 AND id < ?2 AND substr(id, 1, length(?3)) <> ?3
+`
+
+type ListNoticesToWithdrawParams struct {
+	Prefix string
+	Until  string
+	Keep   string
+}
+
+type ListNoticesToWithdrawRow struct {
+	ID          string
+	UserID      string
+	WorkspaceID string
+}
+
+// The notices whose id starts with prefix but not with keep, over the primary key; until is prefix with its last byte raised by one.
+func (q *Queries) ListNoticesToWithdraw(ctx context.Context, arg ListNoticesToWithdrawParams) ([]ListNoticesToWithdrawRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNoticesToWithdraw, arg.Prefix, arg.Until, arg.Keep)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNoticesToWithdrawRow
+	for rows.Next() {
+		var i ListNoticesToWithdrawRow
+		if err := rows.Scan(&i.ID, &i.UserID, &i.WorkspaceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listNotificationsByIDs = `-- name: ListNotificationsByIDs :many

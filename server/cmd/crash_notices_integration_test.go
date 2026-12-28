@@ -11,6 +11,9 @@ import (
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/workspace"
 )
 
 func aimCrashNotices(t *testing.T, f permFixture, conversationID, botID string) error {
@@ -21,6 +24,13 @@ func aimCrashNotices(t *testing.T, f permFixture, conversationID, botID string) 
 	stack.CrashNoticeConversationID, stack.CrashNoticeBotID = conversationID, botID
 	_, err = f.svc.deploySvc.UpdateStack(as(uOwner), *stack)
 	return err
+}
+
+func lastEvent(t *testing.T, f permFixture, topic string) eventbus.Event {
+	t.Helper()
+	ev := eventbus.Event{Topic: topic}
+	require.NoError(t, f.db.QueryRowContext(t.Context(), `SELECT id, payload FROM outbox WHERE topic = ? ORDER BY rowid DESC LIMIT 1`, topic).Scan(&ev.ID, &ev.Payload))
+	return ev
 }
 
 func channelMessages(t *testing.T, f permFixture) []*chat.Message {
@@ -75,6 +85,47 @@ func TestCrashNotices_ANamedChannelGetsOneNoticePerMoment(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, d.HandleContainerStopped(ctx, crashEvent(t, deploy.TopicContainerStopped, f.stack, "o3")), "a deleted bot drops the notice")
 	assert.Len(t, channelMessages(t, f), 3)
+}
+
+// TestCrashNotices_ADeletedChannelIsToldOnceUntilAnotherIsPicked: whoever may change the stack hears once that its crash
+// notices reach nobody, however often it crashes, and the notice goes when the stack names another channel.
+func TestCrashNotices_ADeletedChannelIsToldOnceUntilAnotherIsPicked(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	withMachineM1(t, f)
+	require.NoError(t, aimCrashNotices(t, f, f.channel.ID, ""))
+	_, err := f.svc.chatSvc.DeleteChannel(as(uOwner), f.channel.ID)
+	require.NoError(t, err)
+	crash := func(outage string) {
+		require.NoError(t, f.svc.deploySvc.HandleContainerStopped(t.Context(), crashEvent(t, deploy.TopicContainerStopped, f.stack, outage)))
+		require.NoError(t, workspace.HandleCrashNoticesLost(t.Context(), f.svc.notifSvc, lastEvent(t, f, deploy.TopicCrashNoticesLost)))
+	}
+	told := func(user string) []string {
+		var out []string
+		items, _, err := f.svc.notifSvc.Page(as(user), user, workspace.InboxFilter{}, paging.Window{Limit: 50})
+		require.NoError(t, err)
+		for _, n := range items {
+			if n.Kind == workspace.KindCrashNoticesLost {
+				out = append(out, n.SubjectTitle)
+			}
+		}
+		return out
+	}
+
+	crash("o1")
+	crash("o2")
+
+	assert.Equal(t, []string{"Crash notices of web reach nobody: their channel was deleted"}, told(uOwner))
+	assert.Empty(t, told(uReader), "someone who only reads the stack can't put it right")
+
+	require.NoError(t, workspace.HandleStackChanged(t.Context(), f.svc.notifSvc, lastEvent(t, f, deploy.TopicStackUpdated)))
+	assert.Len(t, told(uOwner), 1, "a save that leaves the channel as it was keeps the notice")
+
+	elsewhere, err := f.svc.chatSvc.CreateChannel(as(uOwner), "workspace-default", uOwner, "ops")
+	require.NoError(t, err)
+	require.NoError(t, aimCrashNotices(t, f, elsewhere.ID, ""))
+	require.NoError(t, workspace.HandleStackChanged(t.Context(), f.svc.notifSvc, lastEvent(t, f, deploy.TopicStackUpdated)))
+	assert.Empty(t, told(uOwner))
 }
 
 func TestCrashNotices_AStackNamesOnlyAConversationItsEditorMayPostIn(t *testing.T) {

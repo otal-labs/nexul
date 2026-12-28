@@ -55,6 +55,14 @@ WHERE notifications.kind = sqlc.arg(from_kind) AND notifications.id = (
   ORDER BY n.created_at DESC, n.id DESC LIMIT 1
 );
 
+-- name: ListNoticesToWithdraw :many
+-- The notices whose id starts with prefix but not with keep, over the primary key; until is prefix with its last byte raised by one.
+SELECT id, user_id, workspace_id FROM notifications
+WHERE id >= sqlc.arg(prefix) AND id < sqlc.arg(until) AND substr(id, 1, length(sqlc.arg(keep))) <> sqlc.arg(keep);
+
+-- name: DeleteNotices :exec
+DELETE FROM notifications WHERE id IN (SELECT value FROM json_each(sqlc.arg(ids)));
+
 -- name: MarkNotificationUnread :execrows
 -- Clearing read_at takes the row out of the read-retention sweep until it is read again.
 UPDATE notifications SET read = 0, read_at = NULL WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id);

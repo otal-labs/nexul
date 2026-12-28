@@ -1,5 +1,6 @@
 import ArrowRightLeft from "lucide-react-native/icons/arrow-right-left";
 import AtSign from "lucide-react-native/icons/at-sign";
+import BellOff from "lucide-react-native/icons/bell-off";
 import BellRing from "lucide-react-native/icons/bell-ring";
 import Brain from "lucide-react-native/icons/brain";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
@@ -65,6 +66,7 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.DatabaseRestored]: DatabaseBackup,
   [NotificationKind.CertificateExpiring]: KeyRound,
   [NotificationKind.CheckSwitchedOff]: CircleX,
+  [NotificationKind.CrashNoticesLost]: BellOff,
   [NotificationKind.ChecksPaused]: CirclePause,
   [NotificationKind.MachineThresholdCrossed]: CircleX,
   [NotificationKind.MachineThresholdRecovered]: CircleCheck,

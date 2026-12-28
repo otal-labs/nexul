@@ -568,6 +568,13 @@ func (f *fakeStackRepo) SetSecretsChanged(_ context.Context, id string, names []
 	return nil
 }
 
+func (f *fakeStackRepo) CrashNoticesLost(_ context.Context, _ *Stack, evt eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.outbox = append(f.outbox, evt)
+	return nil
+}
+
 func (f *fakeStackRepo) Delete(_ context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

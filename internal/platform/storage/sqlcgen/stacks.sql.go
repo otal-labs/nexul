@@ -845,6 +845,23 @@ func (q *Queries) SetStacksRequireLogin(ctx context.Context, arg SetStacksRequir
 	return items, nil
 }
 
+const stackPostsNoticesTo = `-- name: StackPostsNoticesTo :one
+SELECT EXISTS (SELECT 1 FROM stacks WHERE id = ?1 AND crash_notice_conversation_id = ?2 AND crash_notice_bot_id = ?3)
+`
+
+type StackPostsNoticesToParams struct {
+	ID             string
+	ConversationID string
+	BotID          string
+}
+
+func (q *Queries) StackPostsNoticesTo(ctx context.Context, arg StackPostsNoticesToParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, stackPostsNoticesTo, arg.ID, arg.ConversationID, arg.BotID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const updateStack = `-- name: UpdateStack :execrows
 UPDATE stacks SET project_id = ?, name = ?, slug = ?, machine = ?, strategy = ?, compose_path = ?,
     env = ?, docker_network = ?, ports = ?, mounts = ?, command = ?,

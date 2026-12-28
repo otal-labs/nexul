@@ -58,7 +58,7 @@ A ticket the instance opens starts no [auto play](/docs/guide/auto-plays/) waiti
 
 Under the stack's **Settings → Alerts**, pick a channel in **Crash notices**, then under **Post as** one of that channel's bots or **System message**. **Off** stops them. It needs the stack to be in a project, `stacks:write`, and that you may post in the channel.
 
-Each outage posts once, such as `` `web` crashed on `api`: exit 137, out of memory. ``, and its recovery once. With crash tickets on, each post links the ticket. If the channel or the bot is deleted, or the bot's creator can no longer post there, the notice is dropped. Agents set it with `crash_notice_conversation_id` and `crash_notice_bot_id` on `stack_update`.
+Each outage posts once, such as `` `web` crashed on `api`: exit 137, out of memory. ``, and its recovery once. With crash tickets on, each post links the ticket. If the channel or the bot is deleted, or the bot's creator can no longer post there, the notice is dropped, and everyone who may change the stack and hasn't turned its notices off gets one inbox notice saying so, on the web and the phone. It comes once, however often the stack crashes, and goes away when someone picks another channel or bot, or **Off**. Agents set it with `crash_notice_conversation_id` and `crash_notice_bot_id` on `stack_update`.
 
 ## On call
 

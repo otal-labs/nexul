@@ -44,6 +44,8 @@ const (
 	TopicCertificateExpiring = "stack.check_certificate_expiring"
 	// TopicCheckSwitchedOff is an uptime check switching itself off because its hostname no longer routes to its stack.
 	TopicCheckSwitchedOff = "stack.check_switched_off"
+	// TopicCrashNoticesLost is a crash notice dropped because the channel or the bot the stack names can't take it any more.
+	TopicCrashNoticesLost = "stack.crash_notices_lost"
 	// TopicJobsChanged is a stack's jobs added, changed or removed, or a run of one starting; only open pages follow it.
 	TopicJobsChanged = "stack.jobs_changed"
 	// TopicJobSucceeded and TopicJobFailed are a run of a stack's job ending (ADR 0361).
@@ -142,6 +144,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicCheckRecovered, Payload: CheckEvent{}},
 		{Name: TopicCertificateExpiring, Payload: CertificateEvent{}},
 		{Name: TopicCheckSwitchedOff, Payload: CheckOffEvent{}},
+		{Name: TopicCrashNoticesLost, Payload: CrashNoticesLostEvent{}, Description: "A stack's crash notice was dropped, because its channel or bot was deleted or the bot may no longer post there."},
 		{Name: TopicChecksPaused, Payload: ChecksPauseEvent{}},
 		{Name: TopicChecksResumed, Payload: ChecksPauseEvent{}},
 		{Name: TopicChecksChanged, Payload: ChecksChangedEvent{}},

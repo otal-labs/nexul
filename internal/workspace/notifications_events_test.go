@@ -61,6 +61,10 @@ func TestHandleEvents_WhoIsToldWhat(t *testing.T) {
 			want: watchers("The certificate of shop.example.com on shop expires in 7 days")},
 		"a check nothing routes to": {topic: string(KindCheckSwitchedOff), handle: HandleCheckAlert, payload: stack(nil), kind: KindCheckSwitchedOff,
 			want: watchers("home on shop was switched off: shop.example.com no longer routes to the stack")},
+		"crash notices whose channel is gone, to who may change the stack": {topic: string(KindCrashNoticesLost), handle: HandleCrashNoticesLost, payload: stack(map[string]any{"conversation_id": "c-1"}),
+			access: fakeAccessChecker{denyAction: map[string]bool{"carol:stacks:write": true}}, kind: KindCrashNoticesLost, want: map[string]string{"alice": "Crash notices of shop reach nobody: their channel was deleted"}},
+		"crash notices whose bot can't post": {topic: string(KindCrashNoticesLost), handle: HandleCrashNoticesLost, payload: stack(map[string]any{"conversation_id": "c-1", "bot_id": "b-1"}), kind: KindCrashNoticesLost,
+			want: watchers("Crash notices of shop reach nobody: their channel or bot was deleted, or the bot may no longer post there")},
 		"a check that passes again": {topic: string(KindCheckRecovered), handle: HandleCheckAlert, payload: stack(nil), kind: KindCheckRecovered, want: watchers("home on shop passes again")},
 		"a check that got an error": {topic: string(KindCheckFailed), handle: HandleCheckAlert, payload: stack(map[string]any{"status": "down", "status_code": 503}), kind: KindCheckFailed,
 			want: watchers("home on shop failed: down (503)")},
@@ -140,6 +144,7 @@ func TestHandleEvents_OneNobodyCanReadIsFatal(t *testing.T) {
 	for name, handle := range map[string]eventHandler{
 		"check": HandleCheckAlert, "database": HandleStackDatabase, "ticket": HandleTicketUpdated, "pipeline": HandlePipelineWaiting, "cap": HandleCapCrossed,
 		"review": HandleAccessReviewDue, "approval": HandleApprovalRequested, "automation": HandleAutomationSkipped, "on call": HandleOnCallAssigned, "nobody on call": HandleOnCallEmpty,
+		"crash notices": HandleCrashNoticesLost, "stack": HandleStackChanged,
 	} {
 		require.ErrorIs(t, handle(t.Context(), s, eventbus.Event{ID: "e", Payload: []byte(`{}`)}), apperrs.ErrFatal, name)
 		require.ErrorIs(t, handle(t.Context(), s, eventbus.Event{ID: "e", Payload: []byte(`{`)}), apperrs.ErrFatal, name)
@@ -190,6 +195,7 @@ func TestHandleEvents_AReadThatFailsIsTriedAgain(t *testing.T) {
 		"week handed over":     {HandleOnCallHandover, project, []breaks{projects}},
 		"nobody on call":       {HandleOnCallEmpty, project, []breaks{projects}},
 		"automation skipped":   {HandleAutomationSkipped, workspace, []breaks{members}},
+		"crash notices lost":   {HandleCrashNoticesLost, workspace, []breaks{members, store}},
 		"service stopped":      {HandleServiceStopped, workspace, []breaks{members, store}},
 		"access review":        {HandleAccessReviewDue, map[string]any{"month": "2026-08"}, []breaks{audience, reach}},
 		"cap":                  {HandleCapCrossed, workspace, []breaks{audience}},

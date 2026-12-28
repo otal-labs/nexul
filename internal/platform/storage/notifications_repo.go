@@ -205,6 +205,37 @@ func (r *NotificationsRepo) Reword(ctx context.Context, userID string, kind work
 	})
 }
 
+// Withdraw reads before it takes the write lock, since a stack's every save asks and nearly none has a notice to withdraw.
+func (r *NotificationsRepo) Withdraw(ctx context.Context, prefix, keep string, tell workspace.Tell) error {
+	find := sqlcgen.ListNoticesToWithdrawParams{Prefix: prefix, Until: prefix[:len(prefix)-1] + string(prefix[len(prefix)-1]+1), Keep: keep}
+	found, err := r.q.ListNoticesToWithdraw(ctx, find)
+	if err != nil {
+		return fmt.Errorf("list notices to withdraw under %s: %w", prefix, err)
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		rows, err := q.ListNoticesToWithdraw(ctx, find)
+		if err != nil {
+			return fmt.Errorf("list notices to withdraw under %s: %w", prefix, err)
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+		gone := make([]*workspace.Notification, len(rows))
+		noticeIDs := make([]string, len(rows))
+		for i, row := range rows {
+			gone[i], noticeIDs[i] = &workspace.Notification{ID: row.ID, UserID: row.UserID, WorkspaceID: row.WorkspaceID}, row.ID
+		}
+		if err := q.DeleteNotices(ctx, idsJSON(noticeIDs)); err != nil {
+			return fmt.Errorf("withdraw notices under %s: %w", prefix, err)
+		}
+		return insertOutboxRows(ctx, tx, tell(gone))
+	})
+}
+
 func (r *NotificationsRepo) PeopleNotifiedSince(ctx context.Context, kind workspace.Kind, subjectType workspace.SubjectType, subjectID string, since time.Time) ([]string, error) {
 	people, err := r.q.ListPeopleNotifiedSince(ctx, sqlcgen.ListPeopleNotifiedSinceParams{Since: since.Unix(), Kind: string(kind), SubjectType: string(subjectType), SubjectID: subjectID})
 	if err != nil {

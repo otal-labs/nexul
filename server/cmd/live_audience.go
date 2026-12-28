@@ -404,6 +404,7 @@ var liveRules = map[string]liveRule{
 	deploy.TopicCampaignChanged:        campaignFrame,
 	tickets.TopicFeedbackChanged:       feedbackBoardFrame,
 	deploy.TopicCheckSwitchedOff:       outageFrame,
+	deploy.TopicCrashNoticesLost:       outageFrame,
 	deploy.TopicStatsSampled:           statsFrame,
 	deploy.TopicDeployUpdated:          deployFrame,
 	runner.TopicDeployBuildStarted:     deployFrame,

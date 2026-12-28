@@ -30,6 +30,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.DatabaseRestored]: "database restore ended",
   [NotificationKind.CertificateExpiring]: "certificate expiring",
   [NotificationKind.CheckSwitchedOff]: "check switched off",
+  [NotificationKind.CrashNoticesLost]: "crash notices reach nobody",
   [NotificationKind.OnCallPaged]: "you're on call",
   [NotificationKind.OnCallOver]: "back up",
   [NotificationKind.OnCallAssigned]: "on call",

@@ -281,6 +281,7 @@ export interface EventPayloads {
   "stack.check_recovered": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "check_id": string; "check_name": string; "kind": "http" | "heartbeat"; "hostname"?: string; "episode_id": string; "status": "up" | "down" | "unreachable"; "status_code"?: number; "started_at": string; "ended_at"?: string; };
   "stack.check_switched_off": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "check_id": string; "check_name": string; "hostname": string; };
   "stack.checks_changed": { "workspace_id": string; "project_id": string; "stack_id": string; };
+  "stack.crash_notices_lost": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "conversation_id": string; "bot_id"?: string; };
   "stack.database_backup_failed": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "dump_id": string; "only_on_machine": boolean; "error": string; "started_at": string; };
   "stack.database_changed": { "workspace_id": string; "project_id": string; "stack_id": string; };
   "stack.database_restored": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "restore_id": string; "succeeded": boolean; "error"?: string; "backup_at": string; "started_by": string; };
@@ -650,6 +651,7 @@ export const TOPICS: Topic[] = [
   "stack.check_recovered",
   "stack.check_switched_off",
   "stack.checks_changed",
+  "stack.crash_notices_lost",
   "stack.database_backup_failed",
   "stack.database_changed",
   "stack.database_restored",
@@ -1017,6 +1019,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "stack.check_recovered": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","check_id":"fixture-check_id","check_name":"fixture-check_name","kind":"http","hostname":"fixture-hostname","episode_id":"fixture-episode_id","status":"up","status_code":1,"started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:00Z"},
   "stack.check_switched_off": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","check_id":"fixture-check_id","check_name":"fixture-check_name","hostname":"fixture-hostname"},
   "stack.checks_changed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id"},
+  "stack.crash_notices_lost": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","conversation_id":"fixture-conversation_id","bot_id":"fixture-bot_id"},
   "stack.database_backup_failed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","dump_id":"fixture-dump_id","only_on_machine":false,"error":"fixture-error","started_at":"2026-01-01T00:00:00Z"},
   "stack.database_changed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id"},
   "stack.database_restored": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","restore_id":"fixture-restore_id","succeeded":false,"error":"fixture-error","backup_at":"2026-01-01T00:00:00Z","started_by":"fixture-started_by"},

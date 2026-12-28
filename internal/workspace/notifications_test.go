@@ -116,6 +116,25 @@ func (f *fakeNotifRepo) CloseNotice(_ context.Context, n *Notification, from Kin
 	return nil
 }
 
+func (f *fakeNotifRepo) Withdraw(_ context.Context, prefix, keep string, tell Tell) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var gone []*Notification
+	for userID, notices := range f.byUser {
+		f.byUser[userID] = slices.DeleteFunc(notices, func(n *Notification) bool {
+			if !strings.HasPrefix(n.ID, prefix) || strings.HasPrefix(n.ID, keep) {
+				return false
+			}
+			gone = append(gone, n)
+			return true
+		})
+	}
+	if len(gone) > 0 {
+		f.outbox = append(f.outbox, tell(gone)...)
+	}
+	return nil
+}
+
 // create is a test-only convenience for seeding a single notification row outside of a fan-out.
 func (f *fakeNotifRepo) create(t *testing.T, n *Notification) {
 	t.Helper()
@@ -377,6 +396,10 @@ func (f *fakeAccessChecker) HasPermission(_ context.Context, userID, _ string, _
 
 func (f *fakeAccessChecker) CanReadDoc(_ context.Context, userID, _ string) bool {
 	return !f.denyUserIDs[userID]
+}
+
+func (f *fakeAccessChecker) CanChangeStack(ctx context.Context, userID, stackID string) bool {
+	return f.CanReadStack(ctx, userID, stackID) && !f.denyAction[userID+":"+string(permissions.StacksWrite)]
 }
 
 func (f *fakeAccessChecker) CanReadStack(_ context.Context, userID, stackID string) bool {
