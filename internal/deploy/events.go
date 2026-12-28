@@ -566,18 +566,6 @@ type BranchDeletedTrigger struct {
 	Branch string `json:"branch"`
 }
 
-// redactEnv keeps env keys but blanks values, since deploy.requested is a bus event, no safe place for a secret.
-func redactEnv(env map[string]string) map[string]string {
-	if env == nil {
-		return nil
-	}
-	redacted := make(map[string]string, len(env))
-	for k := range env {
-		redacted[k] = ""
-	}
-	return redacted
-}
-
 // toEvent builds the deploy.requested payload; a Ref deploy (kind build) also carries the repo/ref.
 // gatewayContainer/joinNetworks are resolved by the caller (a dns seam), since deploy never imports dns (ADR 0017).
 func (r DeployRequest) toEvent(d *Deploy, stack *Stack, gatewayContainer string, joinNetworks []string) DeployRequestedEvent {
@@ -586,12 +574,13 @@ func (r DeployRequest) toEvent(d *Deploy, stack *Stack, gatewayContainer string,
 		kind = "build"
 	}
 	ev := DeployRequestedEvent{
-		ID:               d.ID,
-		Kind:             kind,
-		Service:          stack.Name,
-		Target:           stack.Machine,
-		Image:            r.Image,
-		Env:              redactEnv(stack.Env),
+		ID:      d.ID,
+		Kind:    kind,
+		Service: stack.Name,
+		Target:  stack.Machine,
+		Image:   r.Image,
+		// Names only: deploy.requested goes over the bus, no safe place for a secret.
+		Env:              blankValues(stack.Env),
 		Strategy:         string(stack.Strategy),
 		Ref:              r.Ref,
 		ComposePath:      stack.ComposePath,

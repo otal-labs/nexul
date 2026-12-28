@@ -273,7 +273,7 @@ func docUpdateTool(s *Service) mcptool.Tool {
 			}
 			if in.RevokeShareLink != "" {
 				if err := s.RevokeShareLink(ctx, in.ID, in.RevokeShareLink); err != nil {
-					return nil, stepErr(append(restoredStep(in), updatedFields(in)...), "revoke_share_link", err)
+					return nil, mcptool.StepErr(append(restoredStep(in), updatedFields(in)...), "revoke_share_link", err)
 				}
 			}
 			out, err := toDocResult(ctx, s, d)
@@ -314,7 +314,7 @@ func proposeDoc(ctx context.Context, s *Service, in docUpdateIn) (*ChangeRequest
 // proposed answers a propose with the unchanged doc and the request's id.
 func proposed(ctx context.Context, s *Service, id string, c *ChangeRequest, applied []string, err error) (any, error) {
 	if err != nil {
-		return nil, stepErr(applied, "propose", err)
+		return nil, mcptool.StepErr(applied, "propose", err)
 	}
 	d, err := s.Get(ctx, id)
 	if err != nil {
@@ -376,7 +376,7 @@ func updateDoc(ctx context.Context, s *Service, in docUpdateIn) (*Doc, error) {
 	}
 	if edited := editedFields(in); len(edited) > 0 {
 		if d, err = s.UpdateEdited(ctx, in.ID, in.Title, in.Body, in.basedOn); err != nil {
-			return nil, stepErr(applied, "title and body", err)
+			return nil, mcptool.StepErr(applied, "title and body", err)
 		}
 		applied = append(applied, edited...)
 	}
@@ -385,13 +385,13 @@ func updateDoc(ctx context.Context, s *Service, in docUpdateIn) (*Doc, error) {
 	}
 	if is(in.Locked, true) && !d.Locked {
 		if d, err = s.Lock(ctx, in.ID); err != nil {
-			return nil, stepErr(applied, "locked", err)
+			return nil, mcptool.StepErr(applied, "locked", err)
 		}
 		applied = append(applied, "locked")
 	}
 	if in.Watch != nil {
 		if _, err := s.SetWatching(ctx, in.ID, *in.Watch); err != nil {
-			return nil, stepErr(applied, "watch", err)
+			return nil, mcptool.StepErr(applied, "watch", err)
 		}
 		applied = append(applied, "watch")
 	}
@@ -410,14 +410,14 @@ func saveDoc(ctx context.Context, s *Service, in docUpdateIn) (*Doc, error) {
 	for attempt := 1; ; attempt++ {
 		edited, err := overlayEdits(ctx, s, in)
 		if err != nil {
-			return nil, stepErr(restoredStep(in), "edits", err)
+			return nil, mcptool.StepErr(restoredStep(in), "edits", err)
 		}
 		d, err := apply(s.withViaMCPOn(ctx, in.ID), s, edited)
 		if err != nil && edited.basedOn != 0 && errors.Is(err, apperrs.ErrConflict) && attempt < editAttempts {
 			continue
 		}
 		if err != nil {
-			return nil, stepErr(restoredStep(in), "update", err)
+			return nil, mcptool.StepErr(restoredStep(in), "update", err)
 		}
 		return d, nil
 	}
@@ -458,7 +458,7 @@ func writeNoGaps(ctx context.Context, s *Service, in docUpdateIn) (*Doc, error) 
 	}
 	d, err := s.WriteNoGaps(ctx, in.ID, *in.Body)
 	if err != nil && in.AnythingElseReply != nil {
-		return nil, stepErr([]string{"anything_else_reply"}, "no_gaps", err)
+		return nil, mcptool.StepErr([]string{"anything_else_reply"}, "no_gaps", err)
 	}
 	return d, err
 }
@@ -467,13 +467,13 @@ func writeNoGaps(ctx context.Context, s *Service, in docUpdateIn) (*Doc, error) 
 func clarifyDoc(ctx context.Context, s *Service, in docUpdateIn, applied []string) error {
 	if len(in.Questions) > 0 || in.AnythingElseReply != nil {
 		if err := s.PostRound(ctx, in.ID, toQuestions(in.Questions), deref(in.AnythingElseReply, "")); err != nil {
-			return stepErr(applied, "questions", err)
+			return mcptool.StepErr(applied, "questions", err)
 		}
 		applied = append(applied, "questions")
 	}
 	for i, a := range in.Answers {
 		if err := answer(ctx, s, in.ID, a); err != nil {
-			return stepErr(applied, fmt.Sprintf("answer %d of %d (%s)", i+1, len(in.Answers), a.QuestionID), err)
+			return mcptool.StepErr(applied, fmt.Sprintf("answer %d of %d (%s)", i+1, len(in.Answers), a.QuestionID), err)
 		}
 		applied = append(applied, fmt.Sprintf("answer %d", i+1))
 	}
@@ -481,10 +481,10 @@ func clarifyDoc(ctx context.Context, s *Service, in docUpdateIn, applied []strin
 		return nil
 	}
 	if !*in.ClarificationClosed {
-		return stepErr(applied, "clarification_closed", fmt.Errorf("%w: a closed clarification reopens with a new round; start the doc's Clarify via AI play with play_run", apperrs.ErrInvalid))
+		return mcptool.StepErr(applied, "clarification_closed", fmt.Errorf("%w: a closed clarification reopens with a new round; start the doc's Clarify via AI play with play_run", apperrs.ErrInvalid))
 	}
 	if _, err := s.CloseClarification(ctx, in.ID); err != nil {
-		return stepErr(applied, "clarification_closed", err)
+		return mcptool.StepErr(applied, "clarification_closed", err)
 	}
 	return nil
 }
@@ -515,13 +515,13 @@ func placeDoc(ctx context.Context, s *Service, in docUpdateIn, d *Doc, applied [
 	var err error
 	if in.FolderID != nil && *in.FolderID != d.FolderID {
 		if d, err = s.MoveToFolder(ctx, in.ID, *in.FolderID); err != nil {
-			return nil, applied, stepErr(applied, "folder_id", err)
+			return nil, applied, mcptool.StepErr(applied, "folder_id", err)
 		}
 		applied = append(applied, "folder_id")
 	}
 	if in.Archived != nil && *in.Archived != d.Archived {
 		if d, err = setArchived(ctx, s, in.ID, *in.Archived); err != nil {
-			return nil, applied, stepErr(applied, "archived", err)
+			return nil, applied, mcptool.StepErr(applied, "archived", err)
 		}
 		applied = append(applied, "archived")
 	}
@@ -558,14 +558,6 @@ func setArchived(ctx context.Context, s *Service, id string, archived bool) (*Do
 		return s.Archive(ctx, id)
 	}
 	return s.Restore(ctx, id)
-}
-
-// stepErr says which fields were already saved when a later step failed, even when err is hidden.
-func stepErr(applied []string, step string, err error) error {
-	if len(applied) == 0 {
-		return err
-	}
-	return &mcptool.PartialError{Applied: applied, Err: fmt.Errorf("%s: %w", step, err)}
 }
 
 func deref[T any](p *T, fallback T) T {

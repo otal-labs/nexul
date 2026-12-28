@@ -186,11 +186,7 @@ func (s *Service) sleepsOf(ctx context.Context, baseID string, copies []*Stack) 
 	if err != nil {
 		return nil, fmt.Errorf("get stack %s: %w", baseID, err)
 	}
-	stackIDs := make([]string, len(copies))
-	for i, c := range copies {
-		stackIDs[i] = c.ID
-	}
-	asleep, err := s.asleepAmong(ctx, stackIDs)
+	asleep, err := s.asleepAmong(ctx, stackIDs(copies))
 	if err != nil {
 		return nil, err
 	}
