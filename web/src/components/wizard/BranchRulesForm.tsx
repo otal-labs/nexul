@@ -57,6 +57,7 @@ export const BranchRulesForm = ({ stack, exposure, defaultPort, networks, onDone
       network: productionNetwork,
       port: defaultPort,
       overrides: "",
+      savedOverrides: {},
       exposeAll: false,
       sleepAfter: 0,
       requireLogin: false,

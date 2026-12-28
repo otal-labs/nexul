@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { formatEnvFile, parseEnvFile } from "@/models/EnvFile";
+import { formatEnvFile, parseEnvFile, readOverrides } from "@/models/EnvFile";
 
 describe("parseEnvFile", () => {
   it.each([
@@ -41,5 +41,23 @@ describe("formatEnvFile", () => {
     expect(formatEnvFile({ B: " padded ", A: "plain", D: '"q"' }, ["A", "B", "C", "D"])).toBe(
       'A=plain\nB=" padded "\nC=\nD=\'"q"\'',
     );
+  });
+});
+
+describe("readOverrides", () => {
+  const pem = "-----BEGIN KEY-----\nA=1\n-----END KEY-----";
+  const saved = { "spring.datasource.url": "jdbc:x", "MY-KEY": "1", QUOTED: `"it's"`, PEM: pem, A: "1" };
+  const text = formatEnvFile(saved);
+
+  it("keeps every saved override exactly when nothing was typed", () => {
+    expect(readOverrides(text, saved)).toEqual({ values: saved, invalidLines: [], duplicateKeys: [] });
+  });
+
+  it("drops the line taken out and changes the one edited, whatever their names", () => {
+    expect(readOverrides(text.replace("MY-KEY=1\n", "").replace("jdbc:x", "jdbc:y"), saved).values).toEqual({ "spring.datasource.url": "jdbc:y", QUOTED: saved.QUOTED, PEM: pem, A: "1" });
+  });
+
+  it("names the line typed wrong by its place in the whole text", () => {
+    expect(readOverrides(`${text}\noops`, saved).invalidLines).toEqual([8]);
   });
 });

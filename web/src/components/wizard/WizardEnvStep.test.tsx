@@ -127,6 +127,51 @@ describe("WizardEnvStep", () => {
       expect(mocks.post).not.toHaveBeenCalled();
     });
 
+    it("clearing a saved value takes it out of the stack", async () => {
+      mocks.patch.mockResolvedValue({ data: stack });
+      const onDone = renderStep();
+      const user = userEvent.setup();
+
+      await user.clear(await screen.findByLabelText("API_KEY"));
+      await user.click(await screen.findByRole("button", { name: /save & deploy/i }));
+
+      await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", expect.objectContaining({ env: {} }));
+    });
+
+    it("a value cleared in the stack's settings since this wizard saved it stays cleared when another field is edited", async () => {
+      useProjectWizardStore.getState().setEnvValues({ API_KEY: "old", DB_URL: "old" });
+      mocks.get.mockImplementation(async (url: string) => ({ data: url === "/api/machines" ? machines : { ...stack, env: { DB_URL: "changed there" } } }));
+      mocks.patch.mockResolvedValue({ data: stack });
+      const onDone = renderStep();
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole("radio", { name: "Paste .env" }));
+      const paste = screen.getByLabelText("Environment file");
+      await user.type(paste, "{Enter}NEW=1");
+      await user.click(await screen.findByRole("button", { name: /save & deploy/i }));
+
+      await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", expect.objectContaining({ env: { DB_URL: "changed there", NEW: "1" } }));
+    });
+
+    it("a line taken out in Paste goes too, and an empty value the stack holds stays", async () => {
+      mocks.get.mockImplementation(async (url: string) => ({ data: url === "/api/machines" ? machines : { ...stack, env: { API_KEY: "kept", DB_URL: "old", DEBUG: "" } } }));
+      mocks.patch.mockResolvedValue({ data: stack });
+      const onDone = renderStep();
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole("radio", { name: "Paste .env" }));
+      const paste = screen.getByLabelText("Environment file");
+      await user.clear(paste);
+      await user.click(paste);
+      await user.paste("API_KEY=kept");
+      await user.click(await screen.findByRole("button", { name: /save & deploy/i }));
+
+      await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", expect.objectContaining({ env: { API_KEY: "kept", DEBUG: "" } }));
+    });
+
     it("offers Save & deploy once a value is changed", async () => {
       renderStep();
       const user = userEvent.setup();

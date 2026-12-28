@@ -1,5 +1,5 @@
 import { Textarea } from "@/components/ui/textarea";
-import type { ParsedEnvFile } from "@/models/EnvFile";
+import { notAPair, type ParsedEnvFile } from "@/models/EnvFile";
 
 interface EnvPasteFieldProps {
   text: string;
@@ -27,7 +27,7 @@ export const EnvPasteField = ({ text, onText, parsed }: EnvPasteFieldProps) => (
     <div id="env-paste-notes" className="space-y-1 text-xs">
       {parsed.invalidLines.map((line) => (
         <p key={line} className="text-destructive">
-          Line {line} isn&apos;t KEY=value
+          {notAPair(line)}
         </p>
       ))}
       {parsed.duplicateKeys.length > 0 && (
