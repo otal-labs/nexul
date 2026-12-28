@@ -19,6 +19,8 @@ import {
   statusRemoved,
   ticketCategoryMoved,
   ticketChanged,
+  ownTicketCreated,
+  ownTicketRemoved,
   ticketCreated,
   ticketEdited,
   ticketFetched,
@@ -91,7 +93,7 @@ const openTicketsQuery = (projectId: string | undefined) =>
     queryKey: openTicketsKey(ticketsByProjectQuery(projectId).queryKey),
     queryFn: async ({ client, queryKey }) =>
       keepDoneOnScreen(
-        (await api.get<Ticket[]>("/api/tickets", { params: { project_id: projectId, open: true } })).data,
+        (await api.get<Ticket[]>("/api/tickets", { params: { project_id: projectId, without: "body", open: true } })).data,
         client.getQueryData<Ticket[]>(queryKey),
         client.getQueryData<BoardStatus[]>([getProjectStatusesKey, projectId]),
       ),
@@ -119,7 +121,7 @@ export const useCreateTicket = () => {
   return useMutation({
     mutationFn: requires("tickets:write", async (input: SaveTicketFormData) => (await api.post<Ticket>("/api/tickets", input)).data),
     onSuccess: async (created, vars) => {
-      await ticketCreated(client, created);
+      await ownTicketCreated(client, created);
       if (vars.origin_id) await client.invalidateQueries({ queryKey: [getTicketLinkSetKey, vars.origin_id] });
       if (vars.parent_id) await client.invalidateQueries({ queryKey: [getTicketLinkSetKey, vars.parent_id] });
       toast.success("Ticket created");
@@ -135,7 +137,7 @@ export const useReportDoc = () => {
     mutationFn: requires("tickets:write", async (input: DocFeedbackFormData & { doc_id: string }) =>
       (await api.post<{ ticket: Ticket; joined: boolean }>("/api/tickets/doc-feedback", input)).data),
     onSuccess: async ({ ticket, joined }) => {
-      await (joined ? ticketChanged(client, ticket.id) : ticketCreated(client, ticket));
+      await (joined ? ticketChanged(client, ticket.id) : ownTicketCreated(client, ticket));
       toast.success(joined ? "Added to the doc's open feedback ticket" : "Feedback ticket opened");
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -149,7 +151,7 @@ export const useTicketFromMessage = () => {
     mutationFn: requires("tickets:write", async (input: MessageTicketFormData & { message_id: string }) =>
       (await api.post<{ ticket: Ticket; joined: boolean }>("/api/tickets/from-message", input)).data),
     onSuccess: async ({ ticket, joined }) => {
-      await (joined ? ticketChanged(client, ticket.id) : ticketCreated(client, ticket));
+      await (joined ? ticketChanged(client, ticket.id) : ownTicketCreated(client, ticket));
       toast.success(joined ? "This message already has a ticket" : "Ticket created");
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -178,7 +180,7 @@ export const useDeleteTicket = () => {
     }),
     // Not awaited: the page leaves first, so its refetch of the deleted ticket never shows a not-found screen.
     onSuccess: (_, id) => {
-      void ticketRemoved(client, id);
+      void ownTicketRemoved(client, id);
       toast.success("Ticket deleted");
     },
     onError: (error) => toast.error(errorMessage(error)),

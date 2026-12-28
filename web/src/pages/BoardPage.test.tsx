@@ -341,7 +341,7 @@ describe("BoardPage ticket load", () => {
 
     expect(await screen.findByText("Fix login")).toBeInTheDocument();
     const lists = vi.mocked(api.get).mock.calls.filter(([url]) => url === "/api/tickets");
-    expect(lists.map(([, config]) => config?.params)).toEqual([{ project_id: "p-1", open: true }, { project_id: "p-1", without: "body" }]);
+    expect(lists.map(([, config]) => config?.params)).toEqual([{ project_id: "p-1", without: "body", open: true }, { project_id: "p-1", without: "body" }]);
   });
 });
 

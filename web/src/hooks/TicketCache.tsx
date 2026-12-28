@@ -162,8 +162,9 @@ const rowViewsHolding = (client: QueryClient, id: string): QueryKey[] => [
   ...namedRows(client).filter(([, rows]) => rows?.some((t) => t.id === id)).map(([key]) => key),
 ];
 
-// A column's stage moved or the column went, so the project's list on the viewer may gain, lose or reorder rows.
-export const ticketStagesMoved = (client: QueryClient, projectId: string) => refetch(client, [getTicketsOnYouKey, projectId]);
+// A column's stage moved or the column went, so the rows on the viewer and a board's open tickets may gain or lose some.
+export const ticketStagesMoved = (client: QueryClient, projectId: string) =>
+  settle([refetch(client, [getTicketsOnYouKey, projectId]), refetch(client, openTicketsKey([getTicketsByProjectKey, projectId]))]);
 
 const patchViews = (client: QueryClient, id: string, fields: Partial<Ticket>) => {
   client.setQueryData<Ticket>([getTicketKey, id], (old) => old && withShownFields(old, fields));
@@ -270,6 +271,20 @@ export const ticketFetched = (client: QueryClient, ticket: Ticket) => client.set
 export const ticketCreated = (client: QueryClient, ticket: Ticket): Promise<void> => {
   client.setQueryData<Ticket>([getTicketKey, ticket.id], ticket);
   return settle([...cachedLists(client).filter(({ view, key }) => view.holds(ticket, key[1])).map(({ key }) => refetch(client, key)), ...rowViewsChanged(client, ticket)]);
+};
+
+// For the viewer's own new ticket: a board list asked for before it would take it away again, so that one starts over.
+export const ownTicketCreated = async (client: QueryClient, ticket: Ticket): Promise<void> => {
+  await pauseReads(client, { queryKey: [getTicketsByProjectKey, ticket.project_id] });
+  await ticketCreated(client, ticket);
+};
+
+// For the viewer's own delete, which such a list would undo.
+export const ownTicketRemoved = async (client: QueryClient, id: string): Promise<void> => {
+  const askAgain = await pauseReads(client, { queryKey: [getTicketsByProjectKey] });
+  const removed = ticketRemoved(client, id);
+  askAgain();
+  await removed;
 };
 
 // A card put at a place by hand moves in every view of it, and the cards that made room move with it. False when the

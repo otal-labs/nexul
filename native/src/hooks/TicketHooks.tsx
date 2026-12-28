@@ -81,6 +81,12 @@ const followDrag = {
   },
 };
 
+// A column that changes stage or goes adds tickets to the open ones or takes some away.
+const readOpenTickets = {
+  patch: (client: QueryClient, p: { status: { project_id: string } }) =>
+    void client.invalidateQueries({ queryKey: openTicketsKey([getTicketsByProjectKey, p.status.project_id]), exact: true }),
+};
+
 const intoLists = { patch: (client: QueryClient, p: { ticket?: unknown }) => takeIntoLists(client, p.ticket as Partial<Ticket> | undefined) };
 const intoRecord = { patch: (client: QueryClient, p: { ticket?: unknown }) => takeIntoRecord(client, p.ticket as Partial<Ticket> | undefined) };
 
@@ -93,6 +99,8 @@ const ticketsByProjectQuery = defineQuery({
     "ticket.created": { key: (p) => p.ticket.project_id },
     // A deleted lane's cards move to the uncategorized one, at its end.
     "category.deleted": { key: (p) => p.category.project_id },
+    "status.updated": readOpenTickets,
+    "status.deleted": readOpenTickets,
     "ticket.updated": intoLists,
     "ticket.status_changed": intoLists,
     "ticket.developer_changed": intoLists,

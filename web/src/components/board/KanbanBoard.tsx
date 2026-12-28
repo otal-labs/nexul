@@ -189,10 +189,12 @@ export const KanbanBoard = ({
       target,
       cellTickets,
     );
-    // Sorted by priority, a column's order is priority's: a drop changes the card's cell and never its place in one.
-    const actions = sortByPriority ? moves.filter((move) => move.kind !== "reorder") : moves;
-    if (actions.length === 0) return;
     const kindOf = (statusId: string) => columns.find((column) => column.id === statusId)?.kind;
+    // A place named by no neighbour is the top, which moves every card there down; the status alone puts the card last.
+    const placeUnknown = !boardDoneIn && kindOf(cell.status) === "done";
+    // Sorted by priority, a column's order is priority's: a drop changes the card's cell and never its place in one.
+    const actions = sortByPriority || placeUnknown ? moves.filter((move) => move.kind !== "reorder") : moves;
+    if (actions.length === 0) return;
     landsInDone(kindOf(cell.status) === "done" && kindOf(active.status) !== "done");
     const dropped = { lanes: applyDropResult(board, active.id, actions), doneIn: boardDoneIn };
     setSettled(dropped);

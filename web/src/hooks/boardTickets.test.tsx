@@ -6,17 +6,24 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { COLUMNS, dropCard, type Row } from "@nexul/client-core/testing/liveWorld";
 
 import { api } from "@/api/client";
-import { ticketFollower, useFetchBoardTickets, useUpdateTicketStatus } from "@/hooks/TicketHooks";
+import { ticketFollower, useCreateTicket, useDeleteTicket, useFetchBoardTickets, useUpdateTicketStatus } from "@/hooks/TicketHooks";
+import { useBoardActions } from "@/hooks/useBoardActions";
 import type { Live } from "@/lib/live";
-import type { Ticket } from "@/models/Ticket";
+import type { SaveTicketFormData, Ticket } from "@/models/Ticket";
 
-vi.mock("@/api/client", async (original) => ({ ...(await original<typeof import("@/api/client")>()), api: { patch: vi.fn(), get: vi.fn() } }));
+vi.mock("@/api/client", async (original) => ({ ...(await original<typeof import("@/api/client")>()), api: { patch: vi.fn(), get: vi.fn(), post: vi.fn(), delete: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 const card = (id: string, position: number, more: Partial<Row> = {}): Row => ({
   id, title: id, status: "todo", project_id: "p-1", doc_id: "", category_id: "", position, revision: 1, updated_at: "2026-10-01T10:00:00Z", ...more,
 });
 const rows = [card("t-1", 0), card("t-2", 1), card("t-3", 0, { status: "done" })];
+
+interface Actions {
+  actions: ReturnType<typeof useBoardActions>;
+  create: ReturnType<typeof useCreateTicket>;
+  remove: ReturnType<typeof useDeleteTicket>;
+}
 
 type Answer = (rows: Row[] | Error) => Promise<void>;
 
@@ -28,7 +35,9 @@ const openBoard = async (cached?: Row[]) => {
   client.setQueryData(["getProjectStatuses", "p-1"], COLUMNS);
   if (cached) client.setQueryData(["getTicketsByProject", "p-1"], cached);
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  const { result } = renderHook(() => ({ board: useFetchBoardTickets("p-1"), move: useUpdateTicketStatus() }), { wrapper });
+  const { result } = renderHook(() => ({
+    board: useFetchBoardTickets("p-1"), move: useUpdateTicketStatus(), create: useCreateTicket(), remove: useDeleteTicket(), actions: useBoardActions({ projectId: "p-1" }),
+  }), { wrapper });
   await act(async () => {});
   return {
     result,
@@ -51,7 +60,69 @@ beforeEach(() => {
     }));
 });
 
+// The board's own drop, and a new or deleted ticket, each with what the whole list held before it and holds after.
+const ownChanges = {
+  "a drop": {
+    run: async ({ actions }: Actions) => {
+      const { rows: after, move } = dropCard(rows, rows[1] as Row, { before_id: "t-1" }, "2026-10-01T10:00:01Z");
+      vi.mocked(api.patch).mockResolvedValue({ data: { ...after.find((t) => t.id === "t-2"), order: move.order } });
+      void actions.dropTicket([{ kind: "reorder", ticketId: "t-2", order: ["t-2", "t-1"] }]);
+    },
+    after: ["t-2", "t-1"],
+  },
+  "a new ticket": {
+    run: async ({ create }: Actions) => {
+      vi.mocked(api.post).mockResolvedValue({ data: card("t-4", 2) });
+      create.mutate({ project_id: "p-1", title: "t-4" } as SaveTicketFormData);
+    },
+    after: ["t-1", "t-2", "t-4"],
+  },
+  "a deleted ticket": {
+    run: async ({ remove }: Actions) => {
+      vi.mocked(api.delete).mockResolvedValue({});
+      remove.mutate("t-1");
+    },
+    after: ["t-2"],
+  },
+};
+
 describe("a board whose done column is still on its way", () => {
+  it.each(Object.entries(ownChanges))("never undoes %s of the viewer's with the whole list from before it", async (_, { run, after }) => {
+    const { result } = await openBoard();
+    await asked[0]?.answer(rows.slice(0, 2));
+    await act(() => run(result.current));
+    const open = after.map((id, position) => card(id, position));
+    await asked.filter((read) => read.open)[1]?.answer(open);
+    const todo = () => (result.current.board.tickets ?? []).filter((t) => t.status === "todo").sort((a, b) => a.position - b.position).map((t) => t.id);
+    expect(todo()).toEqual(after);
+
+    await asked[1]?.answer(rows);
+    expect(todo(), "the list from before the change").toEqual(after);
+
+    expect(asked.filter((read) => !read.open), "asked for again, once").toHaveLength(2);
+    await asked.filter((read) => !read.open)[1]?.answer([...open, rows[2] as Row]);
+    expect(result.current.board.doneIn).toBe(true);
+    expect(todo()).toEqual(after);
+  });
+
+  it("asks for the whole list again when a drop is refused", async () => {
+    const { result } = await openBoard();
+    await asked[0]?.answer(rows.slice(0, 2));
+    vi.mocked(api.patch).mockRejectedValue(new Error("refused"));
+    await act(async () => void result.current.actions.dropTicket([{ kind: "status", ticketId: "t-1", status: "done" }]));
+    await asked.filter((read) => read.open)[1]?.answer(rows.slice(0, 2));
+
+    await asked.filter((read) => !read.open)[1]?.answer(rows);
+    expect(result.current.board).toMatchObject({ tickets: rows, doneIn: true });
+  });
+
+  it("reads the open tickets again when a column stops being a done one, since it lacks that column's", async () => {
+    const { follow } = await openBoard();
+    await asked[0]?.answer(rows.slice(0, 2));
+    await follow("status.updated", { status: { id: "done", project_id: "p-1", kind: "review" }, previous_kind: "done" });
+    expect(asked.map(({ open }) => open)).toEqual([true, false, true]);
+  });
+
   it("shows the open tickets first, says the done ones aren't in, and then follows the whole list alone", async () => {
     const { result, client } = await openBoard();
     expect(result.current.board).toMatchObject({ tickets: undefined, isPending: true });

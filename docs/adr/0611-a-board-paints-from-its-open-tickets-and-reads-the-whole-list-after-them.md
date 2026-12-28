@@ -16,8 +16,11 @@ columns, and shows it. Then it asks for the whole list, as it did, and shows tha
   Done can't be, and is read.
 - **They keep a card that goes to Done.** It is on screen there, so a read of the open tickets, which no longer holds it,
   leaves it until the whole list comes.
-- **An edit cancels the whole list that is out**, as it does a refetch, and asks again once it is saved. Something is on
-  screen, so an answer from before the edit would undo it.
+- **The viewer's own change cancels the whole list that is out**, as it does a refetch, and asks again once it is saved or
+  refused: an edit, a drop, a new ticket, a delete. Something is on screen, so an answer from before it would undo it. Who
+  keeps changing things faster than the list comes keeps Done away until they stop.
+- **A card dropped into Done gets no place there until Done is in.** A place that names no neighbour is the top, and every
+  finished card would move down for it. The change of column alone puts it last.
 - **They go when the whole list is here**, and with the board. An older copy that nothing follows must never come back.
 - **What isn't known isn't counted.** Until the whole list is here Done has a dash for its count, lanes show no progress,
   saved views no numbers, the line under the title says "open tickets", and no board is called empty. When that read
