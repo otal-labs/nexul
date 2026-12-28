@@ -15,6 +15,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  actions: read
 
 # A new push to a pull request stops the run of the commit it replaces; every push to master keeps its own run.
 concurrency:
@@ -43,9 +44,17 @@ jobs:
       - id: jobs
         env:
           CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || inputs.base || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          GO_MODULES: ${{ hashFiles('go.mod', 'go.sum') }}
         run: |
+          day=$(date +%F)
+          echo "day=$day" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = push ] && GO_CACHE_KEY=$GO_MODULES-$day scripts/ci.sh passed; then
+            echo repo=true >> "$GITHUB_OUTPUT"
+            echo "The pull request's own run passed on exactly this code, so only repo-check runs again." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           scripts/ci.sh jobs | sed 's/$/=true/' >> "$GITHUB_OUTPUT"
-          echo "day=$(date +%F)" >> "$GITHUB_OUTPUT"
 
   repo-check:
     needs: detect-changes
