@@ -9,7 +9,6 @@ import (
 
 // subscriber delivers events to its middleware-wrapped handler one at a time, so in-flight work drains under Close.
 type subscriber struct {
-	topic    string
 	consumer string
 	// relayed takes what the outbox relay hands over and ch what is published straight on the bus, each with its own
 	// buffer: a burst of the latter would otherwise make the relay wait, and every other topic behind it.

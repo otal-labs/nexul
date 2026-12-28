@@ -74,6 +74,13 @@ func mustSubscribe(ctx context.Context, bus *inprocess.Bus, consumer, topic, not
 	}
 }
 
+// mustSubscribeInOrder is mustSubscribe for topics whose events the handler takes in the order they were written.
+func mustSubscribeInOrder(ctx context.Context, bus *inprocess.Bus, consumer string, topics []string, note string, h eventbus.Handler, opts ...inprocess.SubscribeOption) {
+	if err := bus.SubscribeInOrder(ctx, consumer, topics, h, opts...); err != nil {
+		fail(fmt.Errorf("subscribe %v%s: %w", topics, note, err))
+	}
+}
+
 // handledBy is a domain's handler function bound to the service it works on.
 func handledBy[S any](svc S, handle func(context.Context, S, eventbus.Event) error) eventbus.Handler {
 	return func(ctx context.Context, ev eventbus.Event) error { return handle(ctx, svc, ev) }
@@ -472,8 +479,8 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	liveHub.SetPassing(agent.TopicAgentStream)
 	svc.authSvc.SetLiveMark(liveHub.Mark)
 	watchOpenSockets(ctx, bus, store, svc, logger)
-	for _, topic := range bridgedLiveTopics {
-		mustSubscribe(ctx, bus, "live.push", topic, " for live push", func(ctx context.Context, ev eventbus.Event) error {
+	for _, topics := range liveLanes() {
+		mustSubscribeInOrder(ctx, bus, "live.push", topics, " for live push", func(ctx context.Context, ev eventbus.Event) error {
 			for _, frame := range liveFrames(ev) {
 				if err := liveHub.Publish(ctx, ev.Topic, frame); err != nil {
 					return err

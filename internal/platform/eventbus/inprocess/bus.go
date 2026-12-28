@@ -49,8 +49,10 @@ type Bus struct {
 
 	mu     sync.Mutex
 	topics map[string][]*subscriber
-	closed bool
-	wg     sync.WaitGroup
+	// subscribers holds each once, however many topics it takes.
+	subscribers []*subscriber
+	closed      bool
+	wg          sync.WaitGroup
 }
 
 // New builds a Bus; each subscriber gets its own chain from addSubscriber, scoping dedupe per subscription.
@@ -192,15 +194,22 @@ func WithoutDedupe() SubscribeOption { return func(c *subscribeConfig) { c.skipD
 
 // Subscribe registers a fan-out handler for topic; use SubscribeWithConsumer for an explicit dedupe identity.
 func (b *Bus) Subscribe(ctx context.Context, topic string, h eventbus.Handler) error {
-	return b.subscribe(ctx, topic, "", h, nil)
+	return b.subscribe([]string{topic}, "", h, nil)
 }
 
 // SubscribeWithConsumer scopes the dedupe middleware to consumer; the label must be stable across restarts.
 func (b *Bus) SubscribeWithConsumer(ctx context.Context, consumer, topic string, h eventbus.Handler, opts ...SubscribeOption) error {
-	return b.subscribe(ctx, topic, consumer, h, opts)
+	return b.subscribe([]string{topic}, consumer, h, opts)
 }
 
-func (b *Bus) subscribe(ctx context.Context, topic, consumer string, h eventbus.Handler, opts []SubscribeOption) error {
+// SubscribeInOrder is SubscribeWithConsumer over several topics whose events h gets in the order they were published in.
+// Topics subscribed apart are handled side by side, and an event of one can overtake an earlier one of another. The relay has
+// to hand them over in order too: outbox.RelayConfig.Together.
+func (b *Bus) SubscribeInOrder(ctx context.Context, consumer string, topics []string, h eventbus.Handler, opts ...SubscribeOption) error {
+	return b.subscribe(topics, consumer, h, opts)
+}
+
+func (b *Bus) subscribe(topics []string, consumer string, h eventbus.Handler, opts []SubscribeOption) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
@@ -210,14 +219,17 @@ func (b *Bus) subscribe(ctx context.Context, topic, consumer string, h eventbus.
 		return fmt.Errorf("eventbus: consumer %q has a colon, which ends the consumer in a receipt", consumer)
 	}
 	if consumer == "" {
-		consumer = topic + "#" + strconv.Itoa(len(b.topics[topic]))
+		consumer = topics[0] + "#" + strconv.Itoa(len(b.topics[topics[0]]))
 	}
 	var cfg subscribeConfig
 	for _, o := range opts {
 		o(&cfg)
 	}
-	s := b.addSubscriber(topic, consumer, h, cfg)
-	b.topics[topic] = append(b.topics[topic], s)
+	s := b.addSubscriber(consumer, h, cfg)
+	b.subscribers = append(b.subscribers, s)
+	for _, topic := range topics {
+		b.topics[topic] = append(b.topics[topic], s)
+	}
 	logging.Go(b.log, "subscriber", func() { s.run() })
 	return nil
 }
@@ -231,7 +243,7 @@ func (b *Bus) Close() error {
 		return nil
 	}
 	b.closed = true
-	for _, s := range b.allSubscribers() {
+	for _, s := range b.subscribers {
 		close(s.stop)
 	}
 	b.mu.Unlock()
@@ -274,15 +286,15 @@ func (b *Bus) Behind(topic string) []string {
 }
 
 // addSubscriber builds the subscriber's own chain; a shared dedupe scope would make the first to run skip the rest.
-func (b *Bus) addSubscriber(topic, consumer string, h eventbus.Handler, cfg subscribeConfig) *subscriber {
+func (b *Bus) addSubscriber(consumer string, h eventbus.Handler, cfg subscribeConfig) *subscriber {
 	b.wg.Add(1)
 	return &subscriber{
-		topic: topic, consumer: consumer,
-		ch:      make(chan *delivery, eventbus.SubscriberBuffer),
-		relayed: make(chan *delivery, eventbus.SubscriberBuffer),
-		stop:    make(chan struct{}),
-		chain:   b.buildChain(h, consumer, cfg),
-		bus:     b,
+		consumer: consumer,
+		ch:       make(chan *delivery, eventbus.SubscriberBuffer),
+		relayed:  make(chan *delivery, eventbus.SubscriberBuffer),
+		stop:     make(chan struct{}),
+		chain:    b.buildChain(h, consumer, cfg),
+		bus:      b,
 	}
 }
 
@@ -297,14 +309,6 @@ func (b *Bus) buildChain(h eventbus.Handler, consumer string, cfg subscribeConfi
 	}
 	mw = append(mw, Recover())
 	return eventbus.Chain(h, mw...)
-}
-
-func (b *Bus) allSubscribers() []*subscriber {
-	out := make([]*subscriber, 0, len(b.topics))
-	for _, subs := range b.topics {
-		out = append(out, subs...)
-	}
-	return out
 }
 
 func (b *Bus) buildEvent(ctx context.Context, topic string, payload any) (eventbus.Event, error) {
