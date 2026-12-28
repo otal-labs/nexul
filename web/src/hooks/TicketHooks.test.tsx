@@ -20,6 +20,7 @@ import {
   useUpdateTicketStatus,
   ticketFollower,
 } from "@/hooks/TicketHooks";
+import { ticketEdited } from "@/hooks/TicketCache";
 import { TicketStatus, type Ticket } from "@/models/Ticket";
 import { queryClient } from "@/lib/queryClient";
 import { dropCard, type Row } from "@nexul/client-core/testing/liveWorld";
@@ -249,6 +250,26 @@ describe("the ticket follower", () => {
       await followFrame(ticketFollower, "ticket.category_changed", frame, client);
       expect(client.getQueryData(key)).toEqual([{ ...inLane, title: "Renamed" }]);
       expect([key, ["getTicket", "t-1"]].map((view) => isStale(client, view))).toEqual([false, true]);
+    });
+
+    it("keeps the columns the viewer just moved it to on screen, and is read once the last of them is saved", async () => {
+      const client = seeded([[key, board]]);
+      const shown = () => client.getQueryData<Row[]>(key)?.[0]?.status;
+      const first = await ticketEdited(client, "t-1", () => ({ status: "st-2" }));
+      await followFrame(ticketFollower, "ticket.category_changed", frame, client);
+      const second = await ticketEdited(client, "t-1", () => ({ status: "st-3" }));
+      expect([shown(), isStale(client, key)]).toEqual(["st-3", false]);
+      await first.saved({ ...inLane, status: "st-2", revision: 6 } as unknown as Ticket);
+      expect([shown(), isStale(client, key)]).toEqual(["st-3", false]);
+      await second.saved({ ...inLane, status: "st-3", revision: 7 } as unknown as Ticket);
+      expect([shown(), isStale(client, key)]).toEqual(["st-3", true]);
+    });
+
+    it("has its row on the home page read when nothing else holds it", async () => {
+      const rows = ["getTicketRows", "p-1", ["t-1"]];
+      const client = seeded([[rows, [board[0]]]]);
+      await followFrame(ticketFollower, "ticket.category_changed", frame, client);
+      expect(isStale(client, rows)).toBe(true);
     });
 
     it("is read when an older server names no place", async () => {

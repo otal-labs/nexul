@@ -63,6 +63,8 @@ const refetchMentions = (client: QueryClient, id: string, ticket: Ticket | undef
 interface PendingEdit {
   fields: Partial<Ticket>;
   server: Ticket | undefined;
+  // A frame that came meanwhile needs a read, which would undo what the edit shows until it is answered.
+  readAfter?: boolean;
 }
 
 // Keyed by the cache, which a follower's client shares with the hooks' own.
@@ -194,9 +196,13 @@ export const ticketEdited = async (client: QueryClient, id: string, edit: (befor
   patchViews(client, id, pending.fields);
   const settled = () => setPending(client, id, pendingOn(client, id).filter((other) => other !== pending));
   return {
-    saved: (answer) => {
+    saved: async (answer) => {
       settled();
-      return ticketChanged(client, newest(answer, pending, before), before);
+      await ticketChanged(client, newest(answer, pending, before), before);
+      if (!pending.readAfter) return;
+      const others = pendingOn(client, id);
+      for (const other of others) other.readAfter = true;
+      if (others.length === 0) await ticketChanged(client, id);
     },
     undo: () => {
       settled();
@@ -221,10 +227,16 @@ export const ticketCategoryMoved = (client: QueryClient, move: CategoryMove, aga
   const pageKey = [getTicketKey, id];
   const lists = cachedLists(client).map(({ key, list }) => ({ key, held: list?.find((t) => t.id === id) }));
   const views = [{ key: pageKey, held: client.getQueryData<Ticket>(pageKey) }, ...lists];
+  if (views.every(({ held }) => !held)) return ticketChanged(client, id);
   return settle(
     views.flatMap(({ key, held }) => {
       const at = held?.revision ?? -1;
       if (!held || at >= revision) return [];
+      const saving = pendingOn(client, id);
+      if (held.revision === undefined && saving.length > 0) {
+        for (const edit of saving) edit.readAfter = true;
+        return [];
+      }
       if (at !== revision - 1) return [refetch(client, key)];
       const moved = { ...held, category_id, position, revision, updated_at };
       client.setQueryData<Ticket | Ticket[]>(key, (old) => (Array.isArray(old) ? old.map((t) => (t.id === id ? moved : t)) : moved));
