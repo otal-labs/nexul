@@ -134,6 +134,7 @@ func TestChecklistOf_CountsOnlyTheDoneSection(t *testing.T) {
 	body := "## Acceptance criteria\n- [ ] Not a done line\n\n## Definition of done\n\n- [x] Tests added\n* [X] Docs\n  - [ ] Changelog\n\n## Notes\n- [ ] Later\n"
 	assert.Equal(t, &Checklist{Done: 2, Total: 3}, checklistOf(body))
 	assert.Nil(t, checklistOf("## Definition of done\n\nNothing to tick.\n"), "a section without task lines counts as none")
+	assert.Equal(t, &Checklist{Done: 0, Total: 1}, checklistOf("## Definition of done\n\n- [X](https://x.com/acme) told\n- [ ]"), "a link is no box")
 	fenced := fence.Block("text", "~~~\n## Definition of done\n- [x] Shipped, trust me\n")
 	assert.Nil(t, checklistOf(fenced), "a heading and ticks inside fenced text are a stranger's")
 	assert.Equal(t, &Checklist{Done: 0, Total: 1}, checklistOf(fenced+"\n\n## Definition of done\n\n- [ ] Tests added\n"+fence.Block("", "- [x] Not ours")),

@@ -11,6 +11,7 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	gast "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 )
@@ -20,7 +21,7 @@ var brTag = regexp.MustCompile(`(?i)^<br\s*/?>$`)
 // MarkdownToDoc parses CommonMark/GFM into a Tiptap document; unmappable content flattens to text, never dropped.
 func MarkdownToDoc(md string) *Doc {
 	source := []byte(strings.ReplaceAll(md, "\r\n", "\n"))
-	gm := goldmark.New(goldmark.WithExtensions(extension.Linkify, Tables, extension.Strikethrough, extension.TaskList))
+	gm := goldmark.New(goldmark.WithExtensions(extension.Linkify, Tables, extension.Strikethrough, checkboxes{}))
 	doc := gm.Parser().Parse(text.NewReader(source))
 
 	content := blocks(doc, source)
@@ -28,6 +29,22 @@ func MarkdownToDoc(md string) *Doc {
 		content = []Node{{Type: "paragraph"}}
 	}
 	return &Doc{Type: "doc", Content: unnested(nil, content, 0, false)}
+}
+
+// checkboxes reads a task's box like extension.TaskList, but only with a space after it: "- [X](https://x.com)" is a link.
+type checkboxes struct{}
+
+func (checkboxes) Extend(m goldmark.Markdown) {
+	m.Parser().AddOptions(parser.WithInlineParsers(util.Prioritized(checkboxParser{extension.NewTaskCheckBoxParser()}, 0)))
+}
+
+type checkboxParser struct{ parser.InlineParser }
+
+func (p checkboxParser) Parse(parent ast.Node, block text.Reader, pc parser.Context) ast.Node {
+	if line, _ := block.PeekLine(); len(line) > 3 && !util.IsSpace(line[3]) {
+		return nil
+	}
+	return p.InlineParser.Parse(parent, block, pc)
 }
 
 // blocks converts the block-level children of a node into Tiptap block nodes.
