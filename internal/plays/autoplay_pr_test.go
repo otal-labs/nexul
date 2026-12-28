@@ -287,3 +287,46 @@ func TestPullRequestMoment_OnePullRequestOnTwoTicketsStartsOneRun(t *testing.T) 
 	other := r.only(t, "t-2")
 	assert.Equal(t, []any{plays.QueueSkipped, "it runs on t-1, which links the same pull request"}, []any{other.Status, other.Reason})
 }
+
+// TestPullRequestMoment_ATicketWithNobodyToRunItLeavesTheRunToTheNext: the first linking ticket without a developer used
+// to take the pull request's one run, and the second was told it ran there.
+func TestPullRequestMoment_ATicketWithNobodyToRunItLeavesTheRunToTheNext(t *testing.T) {
+	r := newRig(t, openStore(t))
+	fix := r.play(t, "Fix PR")
+	r.autoPlay(t, fix.ID, plays.MomentTicketCIFailed)
+	r.ticket("t-1", func(f *plays.Facts) { f.Developer = "" })
+	r.ticket("t-2")
+	r.SetPullRequest(prRepo, 7, failing("aaa", lintFailed), "t-1", "t-2")
+
+	r.checksFailed(t, "aaa")
+
+	assert.Equal(t, plays.QueueDidntRun, r.only(t, "t-1").Status)
+	assert.Equal(t, plays.QueueQueued, r.only(t, "t-2").Status)
+}
+
+// TestPullRequestMoment_InsideTheWindowNoOtherTicketRunsIt: the window rests the pull request, so a run's own failing
+// push doesn't start the next one on the ticket beside it, and the line there doesn't claim a run that never was.
+func TestPullRequestMoment_InsideTheWindowNoOtherTicketRunsIt(t *testing.T) {
+	r := newRig(t, openStore(t))
+	fix := r.play(t, "Fix PR")
+	r.autoPlay(t, fix.ID, plays.MomentTicketCIFailed, func(a *plays.AutoPlay) { a.OnceWithinMinutes = 60 })
+	r.ticket("t-1")
+	r.ticket("t-2")
+	r.SetPullRequest(prRepo, 7, failing("aaa", lintFailed), "t-1", "t-2")
+	r.checksFailed(t, "aaa")
+	r.dispatch(t)
+	r.endRuns(t, "t-1")
+	r.SetPullRequest(prRepo, 7, failing("bbb", lintFailed), "t-1", "t-2")
+
+	r.checksFailed(t, "bbb")
+
+	reasons := []string{}
+	for _, it := range r.queued(t, "t-2") {
+		assert.Equal(t, plays.QueueSkipped, it.Status)
+		reasons = append(reasons, it.Reason)
+	}
+	assert.ElementsMatch(t, []string{
+		"it runs on t-1, which links the same pull request",
+		"it was skipped on t-1, which links the same pull request",
+	}, reasons)
+}

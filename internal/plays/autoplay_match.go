@@ -629,8 +629,8 @@ func (r *Runner) matchOne(ctx context.Context, workspaceID string, a *AutoPlay, 
 	return r.offer(ctx, a, it)
 }
 
-// offerPullRequest queues a pull request moment's one run per auto play on the first ticket linking it; a later
-// ticket gets a skipped line naming the ticket that has the run.
+// offerPullRequest queues a pull request moment's one run per auto play on the first ticket linking it that has somebody
+// to run it; a later ticket gets a skipped line naming the ticket that has the run.
 func (r *Runner) offerPullRequest(ctx context.Context, a *AutoPlay, it *QueueItem, m moment) (bool, error) {
 	it.Repository, it.PullRequest, it.HeadSHA, it.Wake = m.pr.repo, m.pr.number, m.pr.head, m.pr.wake
 	other, err := r.takenBy(ctx, it, m.pr.key)
@@ -638,7 +638,15 @@ func (r *Runner) offerPullRequest(ctx context.Context, a *AutoPlay, it *QueueIte
 		return false, err
 	}
 	if other != "" {
-		return false, r.recordSkip(ctx, it, fmt.Sprintf("it runs on %s, which links the same pull request", other))
+		return false, r.recordSkip(ctx, it, other)
+	}
+	// Before the row takes the pull request's one id, so a ticket with nobody to run it leaves the run to the next one.
+	nobody, err := r.whyNobody(ctx, it)
+	if err != nil {
+		return false, err
+	}
+	if nobody != "" {
+		return false, r.didntRun(ctx, it, nobody)
 	}
 	id := it.ID
 	it.ID = pullRequestRunID(it, m.pr.key)
