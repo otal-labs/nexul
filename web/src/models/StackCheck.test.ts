@@ -20,9 +20,10 @@ describe("a check an agent set to run every 100 seconds", () => {
   const schema = checkFormSchema(check);
   const opened = checkFormValues([], check);
 
-  it("is renamed without its interval having to change", () => {
+  it("shows a readable interval and is renamed without changing it", () => {
     const parsed = schema.safeParse({ ...opened, name: "Shop", interval_minutes: String(opened.interval_minutes) });
     expect(parsed.success && checkInputOf(parsed.data, true)).toMatchObject({ name: "Shop", interval_seconds: 100 });
+    expect(opened.interval_minutes).toBe(1.67);
   });
 
   it("still takes only whole minutes for a new interval", () => {

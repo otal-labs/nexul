@@ -57,9 +57,10 @@ export interface CheckInput {
   rotate_token?: boolean;
 }
 
-// Minutes in the form, seconds on the wire; the server holds the same bounds.
+// Minutes in the form, seconds on the wire; the server holds the same bounds. Two decimals still give each second back.
+const inMinutes = (seconds: number) => Math.round((seconds / 60) * 100) / 100;
 const wholeMinutes = (saved: number | undefined) =>
-  z.coerce.number<number>().refine((n) => Number.isInteger(n) || (saved !== undefined && n === saved / 60), "Whole minutes");
+  z.coerce.number<number>().refine((n) => Number.isInteger(n) || (saved !== undefined && n === inMinutes(saved)), "Whole minutes");
 
 // The server counts seconds, so a check an agent made may run every 90 of them: that stands until its minutes are changed.
 export const checkFormSchema = (saved?: Pick<StackCheck, "interval_seconds" | "grace_seconds">) => z
@@ -81,8 +82,8 @@ export const checkFormValues = (hostnames: string[], check?: StackCheck): CheckF
   name: check?.name ?? "",
   hostname: check?.hostname ?? hostnames[0] ?? "",
   path: check?.path || "/",
-  interval_minutes: check ? check.interval_seconds / 60 : 1,
-  grace_minutes: check ? check.grace_seconds / 60 : 5,
+  interval_minutes: check ? inMinutes(check.interval_seconds) : 1,
+  grace_minutes: check ? inMinutes(check.grace_seconds) : 5,
 });
 
 // A heartbeat takes no hostname or path, and an uptime check no grace.
