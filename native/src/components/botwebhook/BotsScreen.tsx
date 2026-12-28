@@ -22,12 +22,14 @@ import { usePersonLookup } from "@/hooks/PeopleHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { formatRelativeTime } from "@/lib/time";
+import { useClockStore } from "@/stores/clockStore";
 
-const activity = (bot: Botwebhook): string => (bot.last_post_at ? `Last post ${formatRelativeTime(bot.last_post_at)}` : "No posts yet");
+const activity = (bot: Botwebhook, now: number): string => (bot.last_post_at ? `Last post ${formatRelativeTime(bot.last_post_at, now)}` : "No posts yet");
 
 const BotRow = ({ bot, onOpen }: { bot: Botwebhook; onOpen: (() => void) | undefined }) => {
   const creator = personLabel(usePersonLookup(useCurrentWorkspaceId())(bot.created_by));
-  const meta = bot.stopped ?? `${activity(bot)} · made by ${creator}`;
+  const now = useClockStore((s) => s.now);
+  const meta = bot.stopped ?? `${activity(bot, now)} · made by ${creator}`;
   return (
     <Pressable
       role={onOpen ? "button" : undefined}

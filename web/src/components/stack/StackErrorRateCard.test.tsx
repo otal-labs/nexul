@@ -82,6 +82,25 @@ describe("StackErrorRateCard", () => {
     expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", { ...stack, expected_updated_at: stack.updated_at, error_rate: { ...stack.error_rate, enabled: false } });
   });
 
+  it("keeps a number typed while the save is out, as the other cards do", async () => {
+    let answer: (saved: { data: Stack }) => void = () => {};
+    mocks.patch.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const user = userEvent.setup();
+    await renderCard({ ...stack, error_rate: { ...stack.error_rate!, enabled: true } });
+    const percent = screen.getByLabelText("5xx above (%)");
+    await user.clear(percent);
+    await user.type(percent, "2");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(mocks.patch).toHaveBeenCalled());
+    await user.type(percent, "5");
+
+    answer({ data: stack });
+    expect(await screen.findByRole("button", { name: "Saved" })).toBeInTheDocument();
+
+    expect(percent).toHaveValue(25);
+    expect(screen.getByRole("button", { name: "Discard" }), "it is still to be saved").toBeInTheDocument();
+  });
+
   it("saves the three numbers with the rule's switch left as it is", async () => {
     const user = userEvent.setup();
     await renderCard({ ...stack, error_rate: { ...stack.error_rate!, enabled: true } });

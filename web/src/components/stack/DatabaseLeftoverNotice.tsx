@@ -1,11 +1,12 @@
 import { Trash2 } from "lucide-react";
 
+import { formatBytes } from "@nexul/client-core/fileSize";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { InlineNotice } from "@/components/InlineNotice";
 import { useRemoveDatabaseLeftover } from "@/hooks/StackDatabaseHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useStackActions } from "@/hooks/useStackActions";
-import { formatBytes } from "@/models/Attachment";
 import type { Stack } from "@/models/Stack";
 import type { StackDatabase } from "@/models/StackDatabase";
 

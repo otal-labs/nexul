@@ -41,8 +41,14 @@ export const slugify = (name: string): string =>
 // The top-level paths the server and this app own; mirrors internal/tenancy's reservedSlugs, which the server enforces.
 export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "api", "assets", "auth", "book", "hooks", "invite", "login", "logout", "mcp", "oauth", "onboarding", "openobserve", "pub",
-  "settings", "setup", "static", "swagger", "wizard", "ws",
+  "settings", "setup", "static", "swagger", "unsubscribe", "wizard", "ws",
 ]);
+
+// The slug the server would give a new workspace of this name, before it looks for one already taken.
+export const slugForName = (name: string): string => {
+  const slug = slugify(name);
+  return RESERVED_SLUGS.has(slug) ? `${slug}-2` : slug;
+};
 
 // Keeps what a person types in the URL field a slug in the making: lowercase, dashes for anything else, no doubled
 // or leading dash. A trailing dash stays so "my-app" can be typed; the schema refuses it until a letter follows.
@@ -52,17 +58,18 @@ export const normalizeSlugInput = (value: string): string =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+/, "");
 
-export const WorkspaceGeneralFormSchema = z.object({
+// current is the address it has already: one reserved since stays its own, as the server lets it.
+export const workspaceGeneralFormSchema = (current: string) => z.object({
   name: z.string().trim().min(1, "Workspace name is required"),
   slug: z
     .string()
     .min(1, "URL is required")
     .max(MAX_SLUG_LENGTH, `URL can be at most ${MAX_SLUG_LENGTH} characters`)
     .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use lowercase letters and digits, joined by single dashes")
-    .refine((slug) => !RESERVED_SLUGS.has(slug), "That address is used by the app itself"),
+    .refine((slug) => slug === current || !RESERVED_SLUGS.has(slug), "That address is used by the app itself"),
 });
 
-export type WorkspaceGeneralFormData = z.infer<typeof WorkspaceGeneralFormSchema>;
+export type WorkspaceGeneralFormData = z.infer<ReturnType<typeof workspaceGeneralFormSchema>>;
 
 // The workspace.updated frame: the workspace's new name and slug.
 export interface WorkspaceUpdate {
@@ -113,6 +120,10 @@ const sectionLandings: Record<string, { area?: RouteArea; path: string }> = {
   stacks: { area: "topology", path: "/topology" },
   agent: { path: "/agent" },
   automations: { area: "automations", path: "/automations" },
+  calendar: { path: "/calendar" },
+  releases: { area: "tickets", path: "/releases" },
+  catalog: { area: "stacks", path: "/catalog" },
+  access: { area: "access", path: "/access" },
   wizard: { area: "wizard", path: "/wizard/project/project" },
 };
 

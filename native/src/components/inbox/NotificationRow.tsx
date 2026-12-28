@@ -7,9 +7,9 @@ import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/R
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { useCSSVariable } from "uniwind";
 
-import { NotificationKind } from "@nexul/client-core/notifications";
+import { NotificationKind, notificationTones } from "@nexul/client-core/notifications";
 
-import { notificationKindIcon, notificationKindTone } from "@/components/inbox/notificationKindIcon";
+import { notificationKindIcon } from "@/components/inbox/notificationKindIcon";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Text } from "@/components/ui/text";
 import { UnreadDot } from "@/components/UnreadDot";
@@ -105,7 +105,7 @@ const SwipeAction = ({ progress, icon: Glyph, label }: { progress: SharedValue<n
 // A tile for what happened with the unread dot on its corner, the title with its time, and what happened under it.
 // A row swipes left to flip between read and unread without opening it; the same move is its accessibility action.
 export const NotificationRow = ({ notification, onPress, onMarkRead, onMarkUnread }: NotificationRowProps) => {
-  const tone = notificationKindTone[notification.kind];
+  const tone = notificationTones[notification.kind];
   const [iconColor] = useCSSVariable([tone ? `--color-${tone}` : "--color-muted-foreground"]);
   const swipeable = useRef<SwipeableMethods>(null);
   const Icon = notificationKindIcon[notification.kind] ?? Circle;

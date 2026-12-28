@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { ActionButton } from "@/components/action/ActionButton";
@@ -15,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useRemoveTopologyNode, useSaveTopology } from "@/hooks/TopologyHooks";
+import { useRecordForm } from "@/hooks/useRecordForm";
 import {
   ExternalLabel,
   NodeType,
@@ -56,10 +56,9 @@ export const FreeNodeDialog = ({ node, onClose }: FreeNodeDialogProps) => {
   const removeNode = useRemoveTopologyNode();
   const [error, setError] = useState<string | null>(null);
   const isNetwork = node?.type === NodeType.Network;
-  const form = useForm<ExternalFormData>({
+  const form = useRecordForm<ExternalFormData>({
     resolver: zodResolver(externalSchema),
     values: externalFormDefaults(node),
-    resetOptions: { keepDirtyValues: true },
   });
 
   if (!node) return null;

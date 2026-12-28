@@ -230,7 +230,7 @@ func meetingFindQuery(workspaceID, userID string, words []string, limit int) (st
 		AND m.workspace_id = ?`)
 	args := []any{userID, userID, workspaceID}
 	for _, w := range firstWords(words) {
-		b.WriteString(` AND (instr(lower(m.title), ?) > 0 OR instr(lower(m.call_notes), ?) > 0)`)
+		b.WriteString(` AND (instr(folded(m.title), ?) > 0 OR instr(folded(m.call_notes), ?) > 0)`)
 		args = append(args, w, w)
 	}
 	b.WriteString(` ORDER BY m.updated_at DESC, m.id LIMIT ?`)

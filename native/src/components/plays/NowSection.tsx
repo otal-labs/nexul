@@ -6,7 +6,7 @@ import { Microheader } from "@/components/Microheader";
 import { QueuedRunRow } from "@/components/plays/QueuedRunRow";
 import { RunRow } from "@/components/plays/RunRow";
 import { SettingsCard } from "@/components/SettingsCard";
-import { useQueuedAcross } from "@/hooks/PlayQueueHooks";
+import { useFetchWorkspaceQueued } from "@/hooks/PlayQueueHooks";
 import { useNowRuns } from "@/hooks/TrailHooks";
 import type { PlayQueueItem, WorkspacePlay } from "@/models/Play";
 import type { PlayRun } from "@/models/Trail";
@@ -33,7 +33,7 @@ const QueuedTicketRow = ({ item, first }: { item: PlayQueueItem; first: boolean 
 // What runs across the workspace now, auto plays' runs included, then what waits in the queue to start.
 export const NowSection = ({ plays }: { plays: WorkspacePlay[] }) => {
   const { runs, isPending } = useNowRuns(plays);
-  const queued = useQueuedAcross(plays.filter((play) => (play.auto_plays_on ?? 0) > 0).map((play) => play.id));
+  const queued = useFetchWorkspaceQueued(plays);
   return (
     <View className="gap-5 px-4 pb-6">
       {!isPending && runs.length === 0 && (

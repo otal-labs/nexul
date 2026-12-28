@@ -61,10 +61,3 @@ export const previewKind = ({ name, content_type, size }: Pick<Attachment, "name
   if (kind !== "none" && size > previewMaxBytes) return "too-large";
   return kind;
 };
-
-export const formatBytes =(size: number): string => {
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(0)} KB`;
-  if (size < 1024 ** 3) return `${(size / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(size / 1024 ** 3).toFixed(1)} GB`;
-};

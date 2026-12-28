@@ -8,6 +8,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -49,25 +50,25 @@ func (r *DocsRepo) SaveMirror(ctx context.Context, m *docs.Mirror, evts ...event
 	})
 }
 
-// RequestMirrorPush clears the tried hash so the next pass pushes.
+// RequestMirrorPush marks the row so the next pass pushes, whatever one under way records.
 func (r *DocsRepo) RequestMirrorPush(ctx context.Context, projectID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		if err := r.q.WithTx(tx).RequestDocsGitMirrorPush(ctx, projectID); err != nil {
+		if err := r.q.WithTx(tx).RequestDocsGitMirrorPush(ctx, sqlcgen.RequestDocsGitMirrorPushParams{Asked: "asked " + ids.New(), ProjectID: projectID}); err != nil {
 			return err
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
-// RecordMirrorTry stores a pass's outcome with its events.
-func (r *DocsRepo) RecordMirrorTry(ctx context.Context, m *docs.Mirror, evts ...eventbus.OutboxEvent) error {
+// RecordMirrorTry stores the outcome of a pass that began from the hash began, with its events.
+func (r *DocsRepo) RecordMirrorTry(ctx context.Context, m *docs.Mirror, began string, evts ...eventbus.OutboxEvent) error {
 	var at int64
 	if m.PushedAt != nil {
 		at = m.PushedAt.Unix()
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).RecordDocsGitMirrorTry(ctx, sqlcgen.RecordDocsGitMirrorTryParams{
-			TriedHash: m.TriedHash, LastError: m.Error, PushedAt: at, PushedDocs: int64(m.PushedDocs), PushedSha: m.PushedSHA, ProjectID: m.ProjectID,
+			Began: began, TriedHash: m.TriedHash, LastError: m.Error, PushedAt: at, PushedDocs: int64(m.PushedDocs), PushedSha: m.PushedSHA, ProjectID: m.ProjectID,
 		})
 		if err != nil {
 			return fmt.Errorf("record docs mirror try of project %s: %w", m.ProjectID, err)

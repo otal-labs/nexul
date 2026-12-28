@@ -1,4 +1,3 @@
-import { useForm } from "react-hook-form";
 
 import { MAIL_LEVELS, mailLevelLabels, type MailLevel, type MailPreference } from "@nexul/client-core/mailPreference";
 
@@ -11,6 +10,8 @@ import { SettingsSaveBar } from "@/components/settings/SettingsSaveBar";
 import { FormSelect } from "@/components/ticket/FormSelect";
 import { useSetMailPreference } from "@/hooks/EmailHooks";
 import { useFlash } from "@/hooks/useFlash";
+import { useRecordForm } from "@/hooks/useRecordForm";
+import { trackSave } from "@/lib/trackSave";
 
 const FORM_ID = "missed-mail-form";
 
@@ -24,12 +25,13 @@ const valuesOf = (pref: MailPreference): MailForm => ({ address: pref.address, l
 export const MissedMailCard = ({ preference }: { preference: MailPreference }) => {
   const save = useSetMailPreference();
   const [saved, flash] = useFlash();
-  const form = useForm<MailForm>({ values: valuesOf(preference), resetOptions: { keepDirtyValues: true } });
+  const form = useRecordForm<MailForm>({ values: valuesOf(preference) });
 
   const submit = form.handleSubmit(async (data) => {
+    const settle = trackSave(form);
     const next = await save.mutateAsync(data).catch(() => undefined);
     if (!next) return;
-    form.reset(valuesOf(next));
+    settle(valuesOf(next));
     flash();
   });
 

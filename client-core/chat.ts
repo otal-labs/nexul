@@ -436,11 +436,13 @@ export const scheduleEdit = (scheduled: ScheduledMessage, { send_at, timezone, .
   return scheduled.repeats === "none" ? { ...rest, timezone } : rest;
 };
 
-const HOUR_MS = 3_600_000;
-
 // Where a new schedule starts: the next full hour, or the one after when that is under a quarter of an hour away.
-export const nextScheduleSlot = (now: Date = new Date()): Date =>
-  new Date(Math.ceil((now.getTime() + HOUR_MS / 4) / HOUR_MS) * HOUR_MS);
+export const nextScheduleSlot = (now: Date = new Date()): Date => {
+  const slot = new Date(now.getTime() + 15 * 60_000);
+  // Rounded on the clock on the wall: some zones are half an hour or 45 minutes off a whole hour from UTC.
+  if (slot.getMinutes() + slot.getSeconds() + slot.getMilliseconds() > 0) slot.setHours(slot.getHours() + 1, 0, 0, 0);
+  return slot;
+};
 
 export type AgentAskStatus = "asked" | "accepted" | "declined" | "replied" | "expired" | "failed";
 

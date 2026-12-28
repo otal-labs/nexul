@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 
 import type { AttachmentTrace } from "@nexul/client-core/attachmentTrace";
 import { requires } from "@nexul/client-core/requires";
 
-import { api } from "@/api/client";
+import { api, errorMessage } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
 import { followEach, type LiveFollower } from "@/lib/live";
 import { attachmentPath, type Attachment, type AttachmentOwner } from "@/models/Attachment";
@@ -100,12 +101,16 @@ export const downloadAttachment = (attachment: Attachment): Promise<void> => dow
 
 // Bytes come through the authenticated client, as useAttachmentBlob's do; a bare link would 401.
 export const downloadFile = async (src: string, name: string): Promise<void> => {
-  const url = await fetchBlobUrl(src);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
+  try {
+    const url = await fetchBlobUrl(src);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (error) {
+    toast.error(errorMessage(error));
+  }
 };
 
 // A trace's bytes never change, so its steps are read once, when someone opens them.

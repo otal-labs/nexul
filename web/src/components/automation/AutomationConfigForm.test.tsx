@@ -10,7 +10,8 @@ import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
 
-vi.mock("@/hooks/useActionState", async () => (await import("@/test/liveActions")).liveActions);
+const access = vi.hoisted(() => ({ state: "live" }));
+vi.mock("@/hooks/useActionState", () => ({ useActionState: () => ({ state: access.state, reason: "" }), useActionStates: (gates: unknown[]) => gates.map(() => ({ state: access.state })) }));
 vi.mock("@/api/client", () => ({
   api: { get: mocks.get, patch: mocks.patch },
   errorMessage: () => "error",
@@ -63,6 +64,7 @@ const renderForm = () => {
 
 describe("AutomationConfigForm", () => {
   beforeEach(() => {
+    access.state = "live";
     mocks.get.mockReset();
     mocks.patch.mockReset();
     mocks.get.mockImplementation((url: string) => {
@@ -73,6 +75,15 @@ describe("AutomationConfigForm", () => {
       }
       return Promise.resolve({ data: [] });
     });
+  });
+
+  it("lets someone without automations:write change nothing, the lists of channels, projects and statuses included", async () => {
+    access.state = "hidden";
+    renderForm();
+    expect(await screen.findByRole("combobox", { name: /Target status/ })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: /Notify channel/ })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: /Project/ })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: /Note/ })).toBeDisabled();
   });
 
   it("keeps a typed value when a new version of the code or someone else's save arrives", async () => {

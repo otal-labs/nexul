@@ -223,6 +223,23 @@ describe("api client interceptors", () => {
     expect(useSessionStore.getState().token).toBe("abc");
   });
 
+  it.each<[string, "blob" | "text", (body: string) => unknown]>([
+    ["a file", "blob", (body) => new Blob([body], { type: "application/json" })],
+    ["a text", "text", (body) => body],
+  ])("reads why %s was refused, though the refusal came the way the file would have", async (_name, responseType, sent) => {
+    const refusal = JSON.stringify({ message: "forbidden: docs:read required", code: "FORBIDDEN", details: { sentence: "Denied on doc Spec for role Client" } });
+    const failed = await api
+      .get("/api/attachments/a-1", {
+        responseType,
+        adapter: async (config) => {
+          const response = { data: sent(refusal), status: 403, statusText: "Forbidden", headers: {}, config };
+          throw new AxiosError("Request failed with status code 403", "ERR_BAD_REQUEST", config, undefined, response);
+        },
+      })
+      .catch((error: unknown) => error);
+    expect(errorMessage(failed)).toBe("Denied on doc Spec for role Client");
+  });
+
   it("does not log out on non-401 errors", async () => {
     useSessionStore.getState().login("tok-1");
     const error = {

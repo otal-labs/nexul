@@ -150,18 +150,32 @@ func takesPerson(others []*stillMerged, userID string) bool {
 }
 
 // putBackLinks points each link back at the duplicate, then points the same link another duplicate still holds of its own
-// at the survivor, which had only room for one.
-func putBackLinks(ctx context.Context, q *sqlcgen.Queries, into string, mv mergeMoved, others []*stillMerged) error {
+// at the survivor, which had only room for one. It returns the blockers that would close a circle by now, through what was
+// linked or merged since: those come off the survivor and go nowhere.
+func putBackLinks(ctx context.Context, q *sqlcgen.Queries, into string, mv mergeMoved, others []*stillMerged) (away []tickets.TicketLink, err error) {
 	for _, m := range mv.Links {
 		if !mv.hasSay(linkKey(m.To)) {
 			continue
 		}
-		n, err := q.RepointTicketLink(ctx, repoint(m.To, m.From))
+		cycle, err := closesBlockerCycle(ctx, q, m.From)
 		if err != nil {
-			return err
+			return nil, err
+		}
+		put := func() (int64, error) { return q.RepointTicketLink(ctx, repoint(m.To, m.From)) }
+		if cycle {
+			put = func() (int64, error) {
+				return q.DeleteTicketBlocker(ctx, sqlcgen.DeleteTicketBlockerParams{TicketID: m.To.TicketID, TargetID: nullString(m.To.TargetID)})
+			}
+		}
+		n, err := put()
+		if err != nil {
+			return nil, err
 		}
 		if n == 0 {
 			continue
+		}
+		if cycle {
+			away = append(away, m.From)
 		}
 		for _, o := range others {
 			if !o.mv.hasSay(linkKey(m.To)) {
@@ -176,7 +190,7 @@ func putBackLinks(ctx context.Context, q *sqlcgen.Queries, into string, mv merge
 			}
 			n, err := q.RepointTicketLink(ctx, repoint(own, m.To))
 			if err != nil {
-				return err
+				return nil, err
 			}
 			if n == 1 {
 				o.mv.Links, o.took = append(o.mv.Links, tickets.LinkMove{From: own, To: m.To}), true
@@ -184,7 +198,7 @@ func putBackLinks(ctx context.Context, q *sqlcgen.Queries, into string, mv merge
 			}
 		}
 	}
-	return nil
+	return away, nil
 }
 
 // putBackPriority takes the survivor down to the highest priority still merged in, or its own. The records are rewritten as

@@ -39,7 +39,7 @@ type GatewayChangedEvent struct {
 	GatewayID     string      `json:"gateway_id"`
 	Kind          GatewayKind `json:"kind,omitempty"`
 	DockerNetwork string      `json:"docker_network,omitempty"`
-	Action        string      `json:"action" enum:"created,deleted"`
+	Action        string      `json:"action" enum:"created,updated,deleted"`
 }
 
 // Topics returns every topic the dns domain publishes.

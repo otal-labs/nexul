@@ -25,8 +25,15 @@ interface PRDiffViewProps {
 const OPEN_LINES = 1000;
 
 const opensAtFirst = (files: DiffFile[]): Set<string> => {
-  let lines = 0;
-  return new Set(files.filter((file) => (lines += file.patch.split("\n").length) <= OPEN_LINES).map((file) => file.path));
+  let drawn = 0;
+  const open = new Set<string>();
+  for (const file of files) {
+    const lines = file.patch.split("\n").length;
+    if (drawn + lines > OPEN_LINES) continue;
+    drawn += lines;
+    open.add(file.path);
+  }
+  return open;
 };
 
 const NO_COMMENTS: Message[] = [];

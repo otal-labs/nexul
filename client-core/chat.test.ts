@@ -1,8 +1,8 @@
 // @vitest-environment node
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { applyReaction, conversationLabel, dropUnsent, externalAuthor, isContinuation, mayOfferPages, splitHtmlPages, splitMessageBody, upsertMessage, type ChatMessage, type Conversation } from "@nexul/client-core/chat";
+import { applyReaction, conversationLabel, dropUnsent, externalAuthor, isContinuation, mayOfferPages, nextScheduleSlot, splitHtmlPages, splitMessageBody, upsertMessage, type ChatMessage, type Conversation } from "@nexul/client-core/chat";
 import { unknownPerson, type Person } from "@nexul/client-core/person";
 import mirrored from "@nexul/client-core/testdata/mirrored.json";
 
@@ -314,5 +314,20 @@ describe("splitHtmlPages", () => {
   it("leaves a page quoted inside a tilde fence or an indented block as prose", () => {
     const body = "~~~md\n```html-page\n<h1>no</h1>\n```\n~~~\nand\n    ```html-page\n    <h1>no</h1>\n    ```";
     expect(splitHtmlPages(body)).toEqual([{ kind: "text", text: body }]);
+  });
+});
+
+describe("the time a new scheduled message starts at", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["Asia/Kolkata", "2026-12-28T08:35:00Z", "2026-12-28T09:30:00.000Z"],
+    ["Asia/Kathmandu", "2026-12-28T08:20:00Z", "2026-12-28T09:15:00.000Z"],
+    ["Europe/London", "2026-12-28T08:35:00Z", "2026-12-28T09:00:00.000Z"],
+    ["Europe/London", "2026-12-28T08:50:00Z", "2026-12-28T10:00:00.000Z"],
+    ["Europe/London", "2026-12-28T08:45:00Z", "2026-12-28T09:00:00.000Z"],
+  ])("in %s at %s is the next full hour there, a quarter of an hour away at least", (zone, now, slot) => {
+    vi.stubEnv("TZ", zone);
+    expect(nextScheduleSlot(new Date(now)).toISOString()).toBe(slot);
   });
 });

@@ -13,10 +13,14 @@ ON CONFLICT (project_id) DO UPDATE SET repository = excluded.repository, path = 
     tried_hash = '', last_error = '', updated_by = excluded.updated_by, updated_at = excluded.updated_at;
 
 -- name: RequestDocsGitMirrorPush :exec
-UPDATE docs_git_mirrors SET tried_hash = '' WHERE project_id = ?;
+-- asked is no file set's hash and of this request alone, so the next pass pushes and one under way can tell it apart.
+UPDATE docs_git_mirrors SET tried_hash = sqlc.arg(asked) WHERE project_id = sqlc.arg(project_id);
 
 -- name: RecordDocsGitMirrorTry :exec
-UPDATE docs_git_mirrors SET tried_hash = ?, last_error = ?, pushed_at = ?, pushed_docs = ?, pushed_sha = ? WHERE project_id = ?;
+-- began is the hash the pass read: a push asked for since keeps its mark, and is made next.
+UPDATE docs_git_mirrors SET tried_hash = CASE WHEN tried_hash = sqlc.arg(began) THEN sqlc.arg(tried_hash) ELSE tried_hash END,
+    last_error = sqlc.arg(last_error), pushed_at = sqlc.arg(pushed_at), pushed_docs = sqlc.arg(pushed_docs), pushed_sha = sqlc.arg(pushed_sha)
+WHERE project_id = sqlc.arg(project_id);
 
 -- name: DeleteDocsGitMirror :exec
 DELETE FROM docs_git_mirrors WHERE project_id = ?;

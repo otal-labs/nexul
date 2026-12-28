@@ -179,7 +179,8 @@ func TestRollBackUpgrade_SeveralSnapshotsSince_TakesTheNewestTheOldReleaseOpens(
 		taken := began.Add(time.Duration(i+1) * time.Minute)
 		path := filepath.Join(dir, backupPrefix+snapshot.version+"-"+taken.UTC().Format("20060102T150405")+".db")
 		require.NoError(t, copyFile(placeDB(t, snapshot.mark, behind(snapshot.behind)), path))
-		require.NoError(t, os.Chtimes(path, taken, taken))
+		written := began.Add(-time.Duration(i) * time.Minute) // as if the first was copied out of the folder and back last
+		require.NoError(t, os.Chtimes(path, written, written))
 	}
 
 	// Both are older databases someone put there since: a backup downloaded from the bucket, and a snapshot copied back.

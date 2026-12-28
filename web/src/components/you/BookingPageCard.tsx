@@ -1,4 +1,4 @@
-import { Controller, useForm } from "react-hook-form";
+import { Controller } from "react-hook-form";
 
 import { errorMessage } from "@/api/client";
 import { FormInput } from "@/components/FormInput";
@@ -11,7 +11,9 @@ import { FormSelect } from "@/components/ticket/FormSelect";
 import { Switch } from "@/components/ui/switch";
 import { useUpdateBookingPage } from "@/hooks/BookingHooks";
 import { useFlash } from "@/hooks/useFlash";
+import { useRecordForm } from "@/hooks/useRecordForm";
 import { useFetchWorkspaces } from "@/hooks/WorkspaceHooks";
+import { trackSave } from "@/lib/trackSave";
 import type { BookingPage } from "@/models/Booking";
 
 const FORM_ID = "booking-page-form";
@@ -38,13 +40,14 @@ export const BookingPageCard = ({ page }: { page: BookingPage }) => {
   const update = useUpdateBookingPage();
   const { data: workspaces = [] } = useFetchWorkspaces();
   const [saved, flash] = useFlash();
-  const form = useForm<PageForm>({ values: valuesOf(page), resetOptions: { keepDirtyValues: true } });
+  const form = useRecordForm<PageForm>({ values: valuesOf(page) });
   const address = page.url.slice(0, page.url.length - page.slug.length);
 
   const submit = form.handleSubmit(async (data) => {
+    const settle = trackSave(form);
     const next = await update.mutateAsync(data).catch(() => undefined);
     if (!next) return;
-    form.reset(valuesOf(next));
+    settle(valuesOf(next));
     flash();
   });
 

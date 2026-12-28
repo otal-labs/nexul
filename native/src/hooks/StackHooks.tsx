@@ -31,7 +31,7 @@ const stacksQuery = defineQuery({
   fetch: (workspaceId: string | undefined) =>
     api.get<Stack[]>(`/api/stacks?workspace_id=${encodeURIComponent(workspaceId ?? "")}`),
   // A stack carries its machine by name.
-  refreshes: { "machine.updated": "all" },
+  refreshes: { "machine.updated": "all", "service.created": "all", "service.updated": "all", "service.deleted": "all" },
 });
 
 export const useFetchStacks = () => {

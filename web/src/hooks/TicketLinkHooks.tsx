@@ -81,11 +81,17 @@ export const linkedTickets = (set: TicketLinkSet): LinkedTicket[] =>
     ...set.bugs_found, ...set.blocked_by, ...set.blocks, ...set.children, ...(set.merged_from ?? []),
   ].filter((t): t is LinkedTicket => !!t);
 
-// A column's stage moved or the column went: the link sets naming a ticket in it, and the board's blockers, refetch.
+// A column's stage moved or the column went: the link sets naming a ticket in it, the board's blockers, and the counts of
+// done sub-tickets while a parent is on show, refetch.
 export const stageMoved = (client: QueryClient, statusId: string) =>
   Promise.all([
     refetchHolding(client, [getTicketLinkSetKey], (set: TicketLinkSet) => linkedTickets(set).some((t) => t.status === statusId)),
     client.invalidateQueries({ queryKey: [getBlockersKey], exact: true }),
+    client.invalidateQueries({
+      queryKey: [getSubProgressKey],
+      exact: true,
+      predicate: (q) => Object.keys((q.state.data as SubProgressByTicket | undefined) ?? {}).length > 0,
+    }),
   ]);
 
 // A link frame names both ends (internal/tickets/model.go TicketLink).

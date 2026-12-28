@@ -1795,7 +1795,7 @@ func (q *Queries) RenewTicketClaim(ctx context.Context, arg RenewTicketClaimPara
 const searchTicketPRLinksInWorkspace = `-- name: SearchTicketPRLinksInWorkspace :many
 SELECT l.ticket_id, t.project_id, l.pr_owner, l.pr_repo, l.pr_number, l.pr_title, l.linked_at
 FROM ticket_pr_links l JOIN tickets t ON t.id = l.ticket_id JOIN projects p ON p.id = t.project_id
-WHERE p.workspace_id = ?1 AND instr(lower(l.pr_title), ?2) > 0
+WHERE p.workspace_id = ?1 AND instr(folded(l.pr_title), ?2) > 0
 ORDER BY l.linked_at DESC, l.pr_number DESC
 LIMIT ?3
 `

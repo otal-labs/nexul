@@ -184,6 +184,17 @@ describe("SsoSection with SAML", () => {
     expect(await screen.findByText("Read")).toBeInTheDocument();
   });
 
+  it("says why a refresh of the metadata was refused", async () => {
+    serve(savedSaml());
+    mocks.put.mockRejectedValue(new Error("the metadata names another provider"));
+    const user = userEvent.setup();
+    renderSection();
+
+    await user.click(await screen.findByRole("button", { name: "Refresh" }));
+
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith("the metadata names another provider"));
+  });
+
   it("warns about a certificate within 30 days of expiry, and rotates and retires Nexul's", async () => {
     serve(savedSaml({ certificates: [{ use: "sp", not_after: "2031-11-25T00:00:00Z", expires_soon: false }, { use: "idp", not_after: "2099-01-01T00:00:00Z", expires_soon: true }] }));
     const rotated = savedSaml({

@@ -45,7 +45,7 @@ func toAutoPlayResults(list []*AutoPlay) []autoPlayResult {
 type autoPlayIn struct {
 	Moment            Moment               `json:"moment" jsonschema:"When it fires. Ticket plays: ticket.unblocked, ticket.entered_stage, ticket.created, ticket.developer_set, ticket.tester_set, ticket.test_failed, ticket.ci_failed (a linked pull request's check fails), ticket.changes_requested (a review asks for changes), or schedule (a cron sweep of matching tickets). Doc plays: doc.created, or doc.changed once edits settle. Stack plays: stack.service_crashed, stack.service_recovered when steady, stack.error_rate_crossed (5xx answers pass its rule), or stack.deploy_failed."`
 	Schedule          *Schedule            `json:"schedule,omitempty" jsonschema:"With schedule only."`
-	MomentStage       Stage                `json:"moment_stage,omitempty" jsonschema:"Required with ticket.entered_stage, refused otherwise: backlog, progress, review, testing, or done."`
+	MomentStage       Stage                `json:"moment_stage,omitempty" jsonschema:"Required with ticket.entered_stage, ignored otherwise: backlog, progress, review, testing, or done."`
 	Conditions        *Conditions          `json:"conditions,omitempty" jsonschema:"What must also hold; omit to fire on every match of the moment."`
 	Priority          *Priority            `json:"priority,omitempty" jsonschema:"The run's place in its person's queue; omit for normal."`
 	OnceWithinMinutes int                  `json:"once_within_minutes,omitempty" jsonschema:"At most one run per ticket or doc within this many minutes of the moment, up to 43200; 0 is no limit."`
