@@ -44,7 +44,7 @@ export const ConnectorAppConfigForm = ({ connectorId, onSaved, current }: Connec
   const onSubmit = async (data: ConnectorAppConfigFormData) => {
     try {
       await setAppConfig.mutateAsync({ id: connectorId, ...data });
-      form.reset(data);
+      form.reset({ ...data, client_secret: "" });
       onSaved?.();
     } catch (err) {
       const message = errorMessage(err);

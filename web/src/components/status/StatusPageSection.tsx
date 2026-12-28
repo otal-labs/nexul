@@ -25,7 +25,9 @@ import { useFlash } from "@/hooks/useFlash";
 import { useRecordForm } from "@/hooks/useRecordForm";
 import { trackSave } from "@/lib/trackSave";
 import type { ServiceDef } from "@/models/Service";
-import { StatusPageFormSchema, statusPageInput, statusPageValues, type StatusPageFormData } from "@/models/StatusPage";
+import { StatusPageFormSchema, statusPageInput, statusPageServices, statusPageValues, type StatusPageFormData } from "@/models/StatusPage";
+
+const checked = zodResolver(StatusPageFormSchema);
 
 const FORM_ID = "status-page-form";
 const TITLE = "Status page";
@@ -68,10 +70,12 @@ const StatusPageBody = ({ projectId, view, services }: StatusPageBodyProps) => {
   const save = useSaveStatusPage(projectId);
   const [saved, flash] = useFlash();
   const disabled = useActionState({ permission: "stacks:publish", projectId }).state !== "live";
+  const listable = statusPageServices(view, services);
   const form = useRecordForm<StatusPageFormData>({
     disabled,
     values: statusPageValues(view, services),
-    resolver: zodResolver(StatusPageFormSchema),
+    // An edit to a service deleted meanwhile stays in the form with no row to show it, so it is left out here.
+    resolver: (data, ...rest) => checked({ ...data, rows: Object.fromEntries(listable.flatMap(({ id }) => (data.rows[id] ? [[id, data.rows[id]]] : []))) }, ...rest),
   });
   const rows = useWatch({ control: form.control, name: "rows" });
   const errors = form.formState.errors;
@@ -79,7 +83,7 @@ const StatusPageBody = ({ projectId, view, services }: StatusPageBodyProps) => {
   const onSubmit = form.handleSubmit(async (data) => {
     const settle = trackSave(form);
     try {
-      await save.mutateAsync(statusPageInput(data));
+      await save.mutateAsync(statusPageInput(data, listable));
       settle(data);
       flash();
     } catch (err) {
@@ -134,27 +138,27 @@ const StatusPageBody = ({ projectId, view, services }: StatusPageBodyProps) => {
             <Input id="status-title" className="@[27rem]:w-64" placeholder="Acme" {...form.register("title")} />
           </SettingsRow>
           <SettingsRow label="Services" description="Tick a service to list it, and name it as strangers should read it." stacked>
-            {rows.length === 0 && <EmptyRow>This project deploys nothing yet.</EmptyRow>}
-            {rows.length > 0 && (
+            {listable.length === 0 && <EmptyRow>This project deploys nothing yet.</EmptyRow>}
+            {listable.length > 0 && (
               <ul className="divide-y divide-border rounded-md border border-border">
-                {rows.map((row, i) => (
-                  <li key={row.stack_id} className="flex flex-col gap-2 px-3 py-2.5 @[27rem]:flex-row @[27rem]:items-center @[27rem]:gap-4">
+                {listable.map(({ id, name }) => (
+                  <li key={id} className="flex flex-col gap-2 px-3 py-2.5 @[27rem]:flex-row @[27rem]:items-center @[27rem]:gap-4">
                     <label className="flex min-w-0 flex-1 items-center gap-3 text-sm">
                       <Controller
                         control={form.control}
-                        name={`rows.${i}.listed`}
+                        name={`rows.${id}.listed`}
                         render={({ field }) => <Checkbox checked={field.value} onCheckedChange={(on) => field.onChange(on === true)} disabled={field.disabled} />}
                       />
-                      <span className="min-w-0 truncate font-mono text-xs">{row.stack}</span>
+                      <span className="min-w-0 truncate font-mono text-xs">{name}</span>
                     </label>
                     <div className="space-y-1 @[27rem]:w-64">
                       <Input
-                        aria-label={`Display name for ${row.stack}`}
+                        aria-label={`Display name for ${name}`}
                         placeholder="Display name"
-                        disabled={disabled || !row.listed}
-                        {...form.register(`rows.${i}.name`)}
+                        disabled={disabled || !rows[id]?.listed}
+                        {...form.register(`rows.${id}.name`)}
                       />
-                      {errors.rows?.[i]?.name && <p className="text-xs text-destructive">{errors.rows[i].name.message}</p>}
+                      {errors.rows?.[id]?.name && <p className="text-xs text-destructive">{errors.rows[id].name.message}</p>}
                     </div>
                   </li>
                 ))}

@@ -53,6 +53,17 @@ describe("ConnectorAppConfigSection", () => {
     mocks.get.mockResolvedValue({ data: { configured: false } });
   });
 
+  it("forgets the secret once it is saved, though the card could not read the registration again", async () => {
+    mocks.put.mockResolvedValue({ data: registered });
+    const user = userEvent.setup();
+    await renderUnregistered();
+    await user.type(screen.getByLabelText(/client id/i), "Iv1.abc123");
+    await user.type(screen.getByLabelText(/client secret/i), "super-secret-value");
+    await user.type(screen.getByLabelText(/app slug/i), "nexul-test-app");
+    await user.click(screen.getByRole("button", { name: /^save$/i }));
+    await waitFor(() => expect(screen.getByLabelText(/client secret/i)).toHaveValue(""));
+  });
+
   it("submits the entered values to the github app-config endpoint", async () => {
     mocks.put.mockResolvedValue({
       data: { configured: true, client_id: "Iv1.abc123", base_url: "", app_slug: "nexul-test-app" },

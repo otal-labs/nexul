@@ -35,3 +35,16 @@ it("takes the saved form of a value nobody touched since, such as one the server
   expect(result.current.form.getValues("name")).toBe("Acme Ltd");
   expect(result.current.dirty).toEqual({});
 });
+
+it("takes what someone else changed in another field while the save was out, so Discard returns to that", () => {
+  const { result } = renderHook(() => useForm({ defaultValues: { title: "Acme", rows: { web: { name: "" }, admin: { name: "Admin" } } } }));
+  const form = result.current;
+  act(() => form.setValue("rows.web.name", "Website", { shouldDirty: true }));
+  const settle = trackSave(form);
+  act(() => form.setValue("rows.admin.name", "Panel"));
+
+  act(() => settle({ title: "Acme", rows: { web: { name: "Website" }, admin: { name: "Admin" } } }));
+  act(() => form.reset());
+
+  expect(form.getValues("rows")).toEqual({ web: { name: "Website" }, admin: { name: "Panel" } });
+});

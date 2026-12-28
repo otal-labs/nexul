@@ -106,7 +106,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
           {tab === "logs" && <StackLogsSection stackId={stack.id} service={service} />}
           {tab === "errors" && <StackErrorsSection stack={stack} />}
           {tab === "settings" && (
-            <SettingsShell section={section} nav={<StackNav stackId={stack.id} active={section} showBranches={showBranches} showExposures={showExposures} />}>
+            <SettingsShell key={stack.id} section={section} nav={<StackNav stackId={stack.id} active={section} showBranches={showBranches} showExposures={showExposures} />}>
               {section === "environment" && <StackEnvironmentSection stack={stack} image={image} />}
               {section === "alerts" && <StackAlertsSection stack={stack} />}
               {section === "exposures" && <ServiceHostnameSection containers={services ?? []} />}
