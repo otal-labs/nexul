@@ -32,7 +32,7 @@ UPDATE attachments SET data = CAST('部署超时手册' AS BLOB) WHERE id IN ('a
 	assert.Equal(t, before, sumsOf(t, db, plain))
 	assert.Equal(t, []string{"body", "zh", "t-1"}, searchIDs(t, s, "超时"), "the merged one is not shown, and t-1 is found by its note")
 	assert.Equal(t, []string{"ok"}, upgradeColumn(t, db, `PRAGMA integrity_check`))
-	hits, err := s.Docs.Search(t.Context(), docs.DocScope{All: true}, "그인", 10)
+	hits, err := s.Docs.Search(t.Context(), docs.DocScope{All: true}, "", "그인", 10)
 	require.NoError(t, err)
 	require.Len(t, hits, 1)
 	assert.Equal(t, "d-ko", hits[0].ID)

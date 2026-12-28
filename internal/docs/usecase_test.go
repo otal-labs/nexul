@@ -288,7 +288,7 @@ func (f *fakeRepo) CloseTo(context.Context, DocFilter, DocScope, *meaning.Query)
 	return nil, nil
 }
 
-func (f *fakeRepo) Search(_ context.Context, scope DocScope, query string, limit int) ([]SearchResult, error) {
+func (f *fakeRepo) Search(_ context.Context, scope DocScope, _, query string, limit int) ([]SearchResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.searchErr != nil {

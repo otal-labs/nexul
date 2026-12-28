@@ -167,8 +167,10 @@ type Repo interface {
 	// DeleteUnusedLabel removes a label's color unless a ticket in the project carries the label, reporting whether it did; evts are written only if so.
 	DeleteUnusedLabel(ctx context.Context, projectID, label string, evts ...eventbus.OutboxEvent) (bool, error)
 	Delete(ctx context.Context, id string, unblocked UnblockedEvents, evts ...eventbus.OutboxEvent) error
-	// Search returns the best limit tickets scope keeps, by words.
-	Search(ctx context.Context, scope TicketScope, query string, limit int) ([]SearchResult, error)
+	// Search returns the best limit tickets scope keeps, by words, in workspaceID or, when it is empty, in every workspace.
+	Search(ctx context.Context, scope TicketScope, workspaceID, query string, limit int) ([]SearchResult, error)
+	// SearchPRLinks returns the newest limit pull requests linked to workspaceID's tickets scope keeps whose title holds needle.
+	SearchPRLinks(ctx context.Context, scope TicketScope, workspaceID, needle string, limit int) ([]PRLinkHit, error)
 	// CloseTo returns the ids of the tickets f and scope keep that are nearest in meaning to near and hold none of
 	// f.Query's words, the closest first.
 	CloseTo(ctx context.Context, f TicketFilter, scope TicketScope, near *meaning.Query) ([]string, error)

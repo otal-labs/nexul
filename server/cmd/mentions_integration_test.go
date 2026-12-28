@@ -67,9 +67,11 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 		require.NoError(t, s.WorkspaceMembers.AddMember(ctx, &tenancy.Member{UserID: user, WorkspaceID: "workspace-default", RoleID: "role-ticket-reader", CreatedAt: now}))
 	}
 	require.NoError(t, s.Access.SetRole(ctx, "project", pGeneral, "role-ticket-reader", permissions.SetOf(permissions.ProjectsOpen), nil))
+	ticketsSvc := tickets.NewService(s.Tickets, s.Statuses, nil)
+	ticketsSvc.SetGate(accessSvc)
 	svc := mentions.New(mentions.Config{
-		Tickets:     mentionTicketSource{repo: s.Tickets},
-		Docs:        mentionDocSource{repo: s.Docs},
+		Tickets:     mentionTicketSource{repo: s.Tickets, svc: ticketsSvc},
+		Docs:        mentionDocSource{repo: s.Docs, svc: docs.NewService(s.Docs, accessSvc, nil)},
 		Statuses:    mentionStatusSource{repo: s.Statuses},
 		Access:      accessSvc,
 		Projects:    mentionProjectSource{repo: s.Projects},

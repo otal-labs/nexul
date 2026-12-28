@@ -369,7 +369,7 @@ func (r ticketRepo) ListByDoc(_ context.Context, docID string) ([]*tickets.Ticke
 	return r.filter(func(t *tickets.Ticket) bool { return t.DocID == docID }), nil
 }
 
-func (r ticketRepo) Search(_ context.Context, scope tickets.TicketScope, query string, limit int) ([]tickets.SearchResult, error) {
+func (r ticketRepo) Search(_ context.Context, scope tickets.TicketScope, _, query string, limit int) ([]tickets.SearchResult, error) {
 	if err := r.w.check("Search"); err != nil {
 		return nil, err
 	}

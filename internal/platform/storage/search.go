@@ -20,21 +20,12 @@ type ftsHit struct {
 	rank  float64
 }
 
-// Search ranks the docs scope keeps, by words.
-func (r *DocsRepo) Search(ctx context.Context, scope docs.DocScope, query string, limit int) ([]docs.SearchResult, error) {
-	readable, args := docScopeClause("j", scope)
-	return r.search(ctx, boxSearch{readable: readable, readableArgs: args, limit: limit}, query)
-}
-
-// SearchIn is Search held to workspaceID's projects, whoever may read them; an empty workspaceID searches every workspace.
-func (r *DocsRepo) SearchIn(ctx context.Context, workspaceID, query string, limit int) ([]docs.SearchResult, error) {
-	return r.search(ctx, boxSearch{workspaceID: workspaceID, limit: limit}, query)
-}
-
-func (r *DocsRepo) search(ctx context.Context, box boxSearch, query string) ([]docs.SearchResult, error) {
+// Search ranks the docs scope keeps, by words, in workspaceID's projects or, when it is empty, in every workspace's.
+func (r *DocsRepo) Search(ctx context.Context, scope docs.DocScope, workspaceID, query string, limit int) ([]docs.SearchResult, error) {
 	m := searchMatch(query)
 	first, second := m.tables("docs_fts")
-	box.db, box.table, box.shown = r.db, "docs", " AND j.archived = 0 AND j.deleted_at IS NULL"
+	box := boxSearch{db: r.db, table: "docs", workspaceID: workspaceID, shown: " AND j.archived = 0 AND j.deleted_at IS NULL", limit: limit}
+	box.readable, box.readableArgs = docScopeClause("j", scope)
 	hits, err := box.find(ctx, box.items(first, m.first), box.items(second, m.second))
 	if err != nil {
 		return nil, fmt.Errorf("search docs: %w", err)
@@ -46,25 +37,16 @@ func (r *DocsRepo) search(ctx context.Context, box boxSearch, query string) ([]d
 	return out, nil
 }
 
-// Search ranks title and body matches first, then tickets found only through a note's text, among those scope keeps.
-func (r *TicketsRepo) Search(ctx context.Context, scope tickets.TicketScope, query string, limit int) ([]tickets.SearchResult, error) {
-	box := boxSearch{limit: limit}
-	if !scope.All {
-		box.readable, box.readableArgs = "j.project_id IN (SELECT value FROM json_each(?))", []any{idsJSON(scope.ProjectIDs)}
-	}
-	return r.search(ctx, box, query)
-}
-
-// SearchIn is Search held to workspaceID's projects, whoever may read them; an empty workspaceID searches every workspace.
-func (r *TicketsRepo) SearchIn(ctx context.Context, workspaceID, query string, limit int) ([]tickets.SearchResult, error) {
-	return r.search(ctx, boxSearch{workspaceID: workspaceID, limit: limit}, query)
-}
-
-func (r *TicketsRepo) search(ctx context.Context, box boxSearch, query string) ([]tickets.SearchResult, error) {
+// Search ranks title and body matches first, then tickets found only through a note's text, among those scope keeps in
+// workspaceID's projects or, when it is empty, in every workspace's.
+func (r *TicketsRepo) Search(ctx context.Context, scope tickets.TicketScope, workspaceID, query string, limit int) ([]tickets.SearchResult, error) {
 	m := searchMatch(query)
 	first, second := m.tables("tickets_fts")
 	firstNotes, secondNotes := m.tables("ticket_notes_fts")
-	box.db, box.table, box.shown = r.db, "tickets", " AND "+notMergedAway("j")
+	box := boxSearch{db: r.db, table: "tickets", workspaceID: workspaceID, shown: " AND " + notMergedAway("j"), limit: limit}
+	if !scope.All {
+		box.readable, box.readableArgs = "j.project_id IN (SELECT value FROM json_each(?))", []any{idsJSON(scope.ProjectIDs)}
+	}
 	hits, err := box.find(ctx, box.items(first, m.first), box.items(second, m.second), box.notes(firstNotes, m.first), box.notes(secondNotes, m.second))
 	if err != nil {
 		return nil, fmt.Errorf("search tickets: %w", err)

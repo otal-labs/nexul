@@ -209,18 +209,27 @@ func (q *Queries) PageReleases(ctx context.Context, arg PageReleasesParams) ([]R
 const searchReleasesInWorkspace = `-- name: SearchReleasesInWorkspace :many
 SELECT r.id, r.project_id, r.name, r.released_on, r.state, r.notes_doc_id, r.archived, r.created_by, r.created_at, r.updated_at FROM releases r JOIN projects p ON p.id = r.project_id
 WHERE p.workspace_id = ?1 AND r.archived = 0 AND instr(folded(r.name), ?2) > 0
+  AND (?3 OR p.id IN (SELECT value FROM json_each(?4)))
 ORDER BY r.updated_at DESC, r.id DESC
-LIMIT ?3
+LIMIT ?5
 `
 
 type SearchReleasesInWorkspaceParams struct {
 	WorkspaceID string
 	Needle      any
+	AllProjects any
+	ProjectIds  any
 	RowLimit    int64
 }
 
 func (q *Queries) SearchReleasesInWorkspace(ctx context.Context, arg SearchReleasesInWorkspaceParams) ([]Release, error) {
-	rows, err := q.db.QueryContext(ctx, searchReleasesInWorkspace, arg.WorkspaceID, arg.Needle, arg.RowLimit)
+	rows, err := q.db.QueryContext(ctx, searchReleasesInWorkspace,
+		arg.WorkspaceID,
+		arg.Needle,
+		arg.AllProjects,
+		arg.ProjectIds,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

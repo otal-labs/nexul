@@ -131,6 +131,13 @@ func (r *MachinesRepo) Touch(ctx context.Context, id, reportedHostname string, a
 	})
 }
 
+func (r *MachinesRepo) SeenAt(ctx context.Context, id string, at time.Time) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).SetMachineSeenAt(ctx, sqlcgen.SetMachineSeenAtParams{Seen: at.Unix(), ID: id})
+		return affectedOne(n, err, "set when machine %s was seen", id)
+	})
+}
+
 func (r *MachinesRepo) Dependents(ctx context.Context, name string) (runner.MachineDependents, error) {
 	stacks, err := r.q.ListMachineStackNames(ctx, name)
 	if err != nil {

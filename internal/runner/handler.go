@@ -191,6 +191,8 @@ type runnerConn struct {
 	writeMu       sync.Mutex
 	hbMu          sync.Mutex
 	lastHeartbeat time.Time
+	// beatStored is when a beat was last written to the database; zero has the next one written.
+	beatStored time.Time
 	// sampledMinute is the minute of the last machine_metrics frame taken; only the read loop touches it.
 	sampledMinute time.Time
 	jobMu         sync.Mutex
@@ -1032,6 +1034,7 @@ func (h *Handler) MachineRenamed(id, from, to string) {
 	for _, c := range slices.Concat(slices.Collect(maps.Values(h.conns)), slices.Collect(maps.Keys(h.joining))) {
 		if c.machineID == id {
 			c.renamed.Store(&to)
+			c.storedBeat(time.Time{}) // its next beat stores the new name as what the machine reports
 		}
 		c.renameInJob(from, to)
 	}
@@ -1200,6 +1203,7 @@ func (h *Handler) readLoop(ctx context.Context, c *runnerConn) {
 		if h.backAgain(ctx, c.id) {
 			return
 		}
+		h.leaveMachine(ctx, c)
 		h.publishPresence(ctx, c, false)
 	}()
 	for {
@@ -1227,13 +1231,14 @@ func (h *Handler) readLoop(ctx context.Context, c *runnerConn) {
 // database held up the end of the old one, and puts right that it was marked as gone.
 func (h *Handler) backAgain(ctx context.Context, id string) bool {
 	h.mu.Lock()
-	_, back := h.conns[id]
+	back := h.conns[id]
 	h.mu.Unlock()
-	if !back {
+	if back == nil {
 		return false
 	}
 	if err := h.repo.SetConnected(ctx, id, true); err != nil && !errors.Is(err, apperrs.ErrNotFound) {
 		h.log.Warn("runner reconnect repo update failed", "runner_id", id, "error", err)
+		back.storedBeat(time.Time{})
 	}
 	return true
 }
@@ -1403,13 +1408,33 @@ func (h *Handler) relayLogs(ctx context.Context, c *runnerConn, f Frame) {
 	h.cfg.Logs.Emit(ctx, logging.Stamp{Source: "runner", Name: c.name, ID: c.id, Machine: machine, Version: c.version}, f.Records)
 }
 
+// storeBeatEvery is how often a runner's beats reach the database. A disconnect stores when it was last there.
+const storeBeatEvery = time.Minute
+
+// storeBeat writes the runner's beat and its machine's. One that fails is made again with the next beat, since it also
+// puts right a runner marked as gone while it is here.
+func (h *Handler) storeBeat(ctx context.Context, c *runnerConn, at time.Time) error {
+	if !c.beatDue() {
+		return nil
+	}
+	now := time.Now()
+	c.storedBeat(now) // before the write, so a rename or a mark meanwhile still has the next one written
+	if err := h.repo.Heartbeat(ctx, c.id, at); err != nil {
+		c.storedBeat(time.Time{})
+		return fmt.Errorf("runner heartbeat repo: %w", err)
+	}
+	if !h.touchMachine(ctx, c) {
+		c.storedBeat(time.Time{})
+	}
+	return nil
+}
+
 // heartbeat records a runner's beat; a personal runner's is never published, since the topic reaches automations.
 func (h *Handler) heartbeat(ctx context.Context, c *runnerConn, f Frame) error {
 	c.touchHeartbeat()
-	if err := h.repo.Heartbeat(ctx, c.id, time.Unix(f.TS, 0).UTC()); err != nil {
-		return fmt.Errorf("runner heartbeat repo: %w", err)
+	if err := h.storeBeat(ctx, c, time.Unix(f.TS, 0).UTC()); err != nil {
+		return err
 	}
-	h.touchMachine(ctx, c)
 	if c.personal {
 		return nil
 	}
@@ -1532,13 +1557,26 @@ func (h *Handler) publishPresence(ctx context.Context, c *runnerConn, connected 
 	h.publish(ctx, TopicRunnerDisconnected, RunnerDisconnectedEvent{RunnerID: c.id, Reason: "disconnected", EnrolledBy: c.record.EnrolledBy, MachineID: c.machineID})
 }
 
-// touchMachine refreshes the connected runner's machine last_seen at connect and on every heartbeat; best-effort.
-func (h *Handler) touchMachine(ctx context.Context, c *runnerConn) {
+// touchMachine refreshes the connected runner's machine last_seen at connect and with each beat stored; best-effort, false
+// when it failed.
+func (h *Handler) touchMachine(ctx context.Context, c *runnerConn) bool {
 	if h.cfg.Machines == nil || c.machineID == "" {
-		return
+		return true
 	}
 	if err := h.cfg.Machines.Touch(ctx, c.machineID, c.on(), time.Now().UTC()); err != nil {
 		h.log.Warn("machine touch failed", "runner_id", c.id, "machine_id", c.machineID, "error", err)
+		return false
+	}
+	return true
+}
+
+// leaveMachine stores the last beat of a connection that ended, which its machine's last_seen can trail by a minute.
+func (h *Handler) leaveMachine(ctx context.Context, c *runnerConn) {
+	if h.cfg.Machines == nil || c.machineID == "" {
+		return
+	}
+	if err := h.cfg.Machines.SeenAt(ctx, c.machineID, c.lastBeat().UTC()); err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		h.log.Warn("machine last beat not stored", "runner_id", c.id, "machine_id", c.machineID, "error", err)
 	}
 }
 
@@ -1764,6 +1802,20 @@ func (c *runnerConn) touchHeartbeat() {
 	c.hbMu.Lock()
 	c.lastHeartbeat = time.Now()
 	c.hbMu.Unlock()
+}
+
+// beatDue reports whether the beat just heard is to be stored: the watchdog goes by memory, and what shows when a runner was
+// last seen is right to the minute while it is connected.
+func (c *runnerConn) beatDue() bool {
+	c.hbMu.Lock()
+	defer c.hbMu.Unlock()
+	return c.beatStored.IsZero() || time.Since(c.beatStored) >= storeBeatEvery
+}
+
+func (c *runnerConn) storedBeat(at time.Time) {
+	c.hbMu.Lock()
+	defer c.hbMu.Unlock()
+	c.beatStored = at
 }
 
 func (c *runnerConn) lastBeat() time.Time {

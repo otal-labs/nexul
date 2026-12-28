@@ -55,6 +55,7 @@ func TestRepos_AnIdNobodyStoredIsNotFound(t *testing.T) {
 		{"MachinesRepo.Update", func(ctx context.Context) error {
 			return s.Machines.Update(ctx, "missing", runner.MachinePatch{Name: "x"})
 		}},
+		{"MachinesRepo.SeenAt", func(ctx context.Context) error { return s.Machines.SeenAt(ctx, "missing", time.Now()) }},
 		{"MachinesRepo.Touch", func(ctx context.Context) error { return s.Machines.Touch(ctx, "missing", "x", time.Now()) }},
 		{"MemoriesRepo.GetByID", func(ctx context.Context) error { return ign(s.Memories.GetByID(ctx, "missing")) }},
 		{"MemoriesRepo.Update", func(ctx context.Context) error {

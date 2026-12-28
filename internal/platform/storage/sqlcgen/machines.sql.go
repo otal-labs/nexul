@@ -418,6 +418,23 @@ func (q *Queries) RevokeMachineRunnerCredentials(ctx context.Context, arg Revoke
 	return err
 }
 
+const setMachineSeenAt = `-- name: SetMachineSeenAt :execrows
+UPDATE machines SET last_seen = MAX(last_seen, CAST(?1 AS INTEGER)) WHERE id = ?2
+`
+
+type SetMachineSeenAtParams struct {
+	Seen int64
+	ID   string
+}
+
+func (q *Queries) SetMachineSeenAt(ctx context.Context, arg SetMachineSeenAtParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setMachineSeenAt, arg.Seen, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setMachineStackRoot = `-- name: SetMachineStackRoot :execrows
 UPDATE machines SET stack_root = ? WHERE id = ?
 `

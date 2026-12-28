@@ -192,6 +192,22 @@ func TestMachinesRepo_Touch_UpdatesLastSeenAndReportedHostname(t *testing.T) {
 	assert.Equal(t, "prod.local", got.ReportedHostname)
 }
 
+// Two runners on one machine end in any order, so the last beat of one must not hide a later one of the other.
+func TestMachinesRepo_SeenAt_NeverMovesBack(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	require.NoError(t, s.Machines.Create(t.Context(), newTestMachine("m-1", "prod")))
+	at := time.Date(2099, 9, 10, 15, 0, 0, 0, time.UTC)
+
+	for _, seen := range []time.Time{at.Add(-time.Hour), at, at.Add(-time.Minute)} {
+		require.NoError(t, s.Machines.SeenAt(t.Context(), "m-1", seen))
+	}
+
+	got, err := s.Machines.Get(t.Context(), "m-1")
+	require.NoError(t, err)
+	assert.Equal(t, at, got.LastSeen)
+}
+
 func TestMachinesRepo_DeletingAMachineDeletesItsRules(t *testing.T) {
 	t.Parallel()
 	db := newTestDB(t)

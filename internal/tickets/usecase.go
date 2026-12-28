@@ -905,6 +905,25 @@ func (s *Service) CloseTo(ctx context.Context, workspaceID, query string, near *
 	return s.repo.CloseTo(ctx, TicketFilter{WorkspaceID: workspaceID, Query: query}, scope, near)
 }
 
+// Matching returns workspaceID's best limit tickets for query among those the caller may read, their ids and titles alone.
+func (s *Service) Matching(ctx context.Context, workspaceID, query string, limit int) ([]SearchResult, error) {
+	scope, err := s.readScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.Search(ctx, scope, workspaceID, query, limit)
+}
+
+// MatchingPRs returns the newest limit pull requests whose title holds needle, linked to a ticket of workspaceID the caller
+// may read.
+func (s *Service) MatchingPRs(ctx context.Context, workspaceID, needle string, limit int) ([]PRLinkHit, error) {
+	scope, err := s.readScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.SearchPRLinks(ctx, scope, workspaceID, needle, limit)
+}
+
 // ListByDoc returns the tickets derived from a given doc.
 func (s *Service) ListByDoc(ctx context.Context, docID string) ([]*Ticket, error) {
 	if strings.TrimSpace(docID) == "" {
@@ -1574,7 +1593,7 @@ func (s *Service) Search(ctx context.Context, query string, limit int) ([]Search
 	if err != nil {
 		return nil, err
 	}
-	results, err := s.repo.Search(ctx, scope, query, limit)
+	results, err := s.repo.Search(ctx, scope, "", query, limit)
 	if err != nil {
 		return nil, fmt.Errorf("search tickets: %w", err)
 	}

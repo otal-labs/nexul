@@ -45,7 +45,8 @@ Lists that still page in memory: those that arrive whole from GitHub or Cloudfla
 `repository_list`, `dns_zone_list`, `dns_record_list`, `dns_tunnel_list`); configuration-sized ones (`workspace_list`,
 `project_list`, `account_list`, `invitation_list`, `permission_overwrite_list`, `automation_list`,
 `play_list`, `machine_list`, `computer_list`, `gateway_list`, `exposure_list`, `botwebhook_list`);
-`mention_search`, whose results are bounded. `conversation_list` pages in SQL too: doc and ticket threads are decided
+`mention_search`, whose results are bounded; its tickets and docs, like the search box's, are picked in SQL among what the
+caller may read. `conversation_list` pages in SQL too: doc and ticket threads are decided
 by access in the query, and its channels, DMs, and project threads, which the team sizes, are checked row by row before
 paging. Its HTTP twin, `GET /api/chat/conversations`, pages when asked with `limit` or `offset` and otherwise answers the
 whole list; `kind` narrows either, and the web asks for the kinds its sidebar shows, never the ticket threads a person
