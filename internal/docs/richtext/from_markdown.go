@@ -18,42 +18,33 @@ import (
 var brTag = regexp.MustCompile(`(?i)^<br\s*/?>$`)
 
 // MarkdownToDoc parses CommonMark/GFM into a Tiptap document; unmappable content flattens to text, never dropped.
-func MarkdownToDoc(md string) (*Doc, error) {
+func MarkdownToDoc(md string) *Doc {
 	source := []byte(strings.ReplaceAll(md, "\r\n", "\n"))
 	gm := goldmark.New(goldmark.WithExtensions(extension.Linkify, Tables, extension.Strikethrough, extension.TaskList))
 	doc := gm.Parser().Parse(text.NewReader(source))
 
-	content, err := blocks(doc, source)
-	if err != nil {
-		return nil, err
-	}
+	content := blocks(doc, source)
 	if len(content) == 0 {
 		content = []Node{{Type: "paragraph"}}
 	}
-	return &Doc{Type: "doc", Content: unnested(nil, content, 0, false)}, nil
+	return &Doc{Type: "doc", Content: unnested(nil, content, 0, false)}
 }
 
 // blocks converts the block-level children of a node into Tiptap block nodes.
-func blocks(parent ast.Node, source []byte) ([]Node, error) {
+func blocks(parent ast.Node, source []byte) []Node {
 	var out []Node
 	for child := parent.FirstChild(); child != nil; child = child.NextSibling() {
 		if list, ok := child.(*ast.List); ok {
-			lists, err := blockLists(list, source)
-			if err != nil {
-				return nil, err
-			}
+			lists := blockLists(list, source)
 			out = append(out, lists...)
 			continue
 		}
-		n, err := block(child, source)
-		if err != nil {
-			return nil, err
-		}
+		n := block(child, source)
 		if n.Type != "" {
 			out = append(out, liftImages(n)...)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // liftImages takes the images out of a line of text into blocks of their own, where the editor's are: a paragraph splits
@@ -105,7 +96,7 @@ func trimRun(run []Node) []Node {
 	return run
 }
 
-func block(n ast.Node, source []byte) (Node, error) {
+func block(n ast.Node, source []byte) Node {
 	switch v := n.(type) {
 	case *ast.Paragraph, *ast.TextBlock:
 		return blockParagraph(n, source)
@@ -114,28 +105,25 @@ func block(n ast.Node, source []byte) (Node, error) {
 	case *ast.Blockquote:
 		return blockBlockquote(v, source)
 	case *ast.FencedCodeBlock:
-		return blockFencedCode(v, source), nil
+		return blockFencedCode(v, source)
 	case *ast.CodeBlock:
-		return blockCodeBlock(v, source), nil
+		return blockCodeBlock(v, source)
 	case *ast.ThematicBreak:
-		return Node{Type: "horizontalRule"}, nil
+		return Node{Type: "horizontalRule"}
 	case *ast.AutoLink:
-		return blockAutoLink(v, source), nil
+		return blockAutoLink(v, source)
 	case *gast.Table:
 		return blockTable(v, source)
 	case *ast.HTMLBlock:
-		return blockHTML(v, source), nil
+		return blockHTML(v, source)
 	default:
-		return blockFallback(n, source), nil
+		return blockFallback(n, source)
 	}
 }
 
-func blockParagraph(n ast.Node, source []byte) (Node, error) {
-	inline, err := inlines(n, source, nil)
-	if err != nil {
-		return Node{}, err
-	}
-	return Node{Type: "paragraph", Content: inline}, nil
+func blockParagraph(n ast.Node, source []byte) Node {
+	inline := inlines(n, source, nil)
+	return Node{Type: "paragraph", Content: inline}
 }
 
 // blockHTML keeps an HTML block as the text it was written as, a line each, like HTML inside a line; the editor holds
@@ -161,23 +149,17 @@ func blockHTML(v *ast.HTMLBlock, source []byte) Node {
 	return p
 }
 
-func blockHeading(v *ast.Heading, source []byte) (Node, error) {
-	inline, err := inlines(v, source, nil)
-	if err != nil {
-		return Node{}, err
-	}
-	return Node{Type: "heading", Attrs: map[string]any{"level": v.Level}, Content: inline}, nil
+func blockHeading(v *ast.Heading, source []byte) Node {
+	inline := inlines(v, source, nil)
+	return Node{Type: "heading", Attrs: map[string]any{"level": v.Level}, Content: inline}
 }
 
-func blockBlockquote(v *ast.Blockquote, source []byte) (Node, error) {
-	content, err := blocks(v, source)
-	if err != nil {
-		return Node{}, err
-	}
+func blockBlockquote(v *ast.Blockquote, source []byte) Node {
+	content := blocks(v, source)
 	if len(content) == 0 {
 		content = []Node{{Type: "paragraph"}}
 	}
-	return Node{Type: "blockquote", Content: content}, nil
+	return Node{Type: "blockquote", Content: content}
 }
 
 func blockFencedCode(v *ast.FencedCodeBlock, source []byte) Node {
@@ -203,7 +185,7 @@ func codeText(lines *text.Segments, source []byte) []Node {
 
 // blockLists maps a list to the editor's list nodes. A "- [ ]" item becomes a task item, so a list that mixes
 // task and plain items splits into one list per run, the way the editor's own parser reads it.
-func blockLists(v *ast.List, source []byte) ([]Node, error) {
+func blockLists(v *ast.List, source []byte) []Node {
 	var lists []Node
 	var items []Node
 	var itemsAreTasks bool
@@ -218,10 +200,7 @@ func blockLists(v *ast.List, source []byte) ([]Node, error) {
 		if _, ok := item.(*ast.ListItem); !ok {
 			continue
 		}
-		content, err := blocks(item, source)
-		if err != nil {
-			return nil, err
-		}
+		content := blocks(item, source)
 		checked, isTask := taskState(item)
 		isTask = isTask && !v.IsOrdered()
 		if isTask != itemsAreTasks {
@@ -231,7 +210,7 @@ func blockLists(v *ast.List, source []byte) ([]Node, error) {
 		items = append(items, listItemNode(content, checked, isTask))
 	}
 	flush()
-	return lists, nil
+	return lists
 }
 
 // taskState reads the "[ ]" or "[x]" marker goldmark parsed at the start of a list item's first line.
@@ -278,7 +257,7 @@ func blockAutoLink(v *ast.AutoLink, source []byte) Node {
 }
 
 // blockTable maps a GFM table to the editor's table nodes: one paragraph per cell, the header row as tableHeader cells.
-func blockTable(v *gast.Table, source []byte) (Node, error) {
+func blockTable(v *gast.Table, source []byte) Node {
 	var rows []Node
 	for row := v.FirstChild(); row != nil; row = row.NextSibling() {
 		cellType := "tableCell"
@@ -291,10 +270,7 @@ func blockTable(v *gast.Table, source []byte) (Node, error) {
 			if !ok {
 				continue
 			}
-			inline, err := inlines(cell, source, nil)
-			if err != nil {
-				return Node{}, err
-			}
+			inline := inlines(cell, source, nil)
 			n := Node{Type: cellType, Content: liftImages(Node{Type: "paragraph", Content: inline})}
 			if cell.Alignment != gast.AlignNone {
 				n.Attrs = map[string]any{"align": cell.Alignment.String()}
@@ -303,7 +279,7 @@ func blockTable(v *gast.Table, source []byte) (Node, error) {
 		}
 		rows = append(rows, Node{Type: "tableRow", Content: cells})
 	}
-	return Node{Type: "table", Content: rows}, nil
+	return Node{Type: "table", Content: rows}
 }
 
 // blockFallback flattens unhandled nodes to their text so content is never silently dropped.
@@ -337,7 +313,7 @@ func imageNode(img *ast.Image, source []byte) Node {
 }
 
 // inlines converts the inline children of a node into Tiptap text nodes, carrying the active mark stack down the tree.
-func inlines(parent ast.Node, source []byte, marks []Mark) ([]Node, error) {
+func inlines(parent ast.Node, source []byte, marks []Mark) []Node {
 	var out []Node
 	outer := marks
 	underlined, neverCloses := false, false
@@ -353,13 +329,10 @@ func inlines(parent ast.Node, source []byte, marks []Mark) ([]Node, error) {
 			underlined, marks = false, outer
 			continue
 		}
-		nodes, err := inlineNodes(child, source, marks)
-		if err != nil {
-			return nil, err
-		}
+		nodes := inlineNodes(child, source, marks)
 		out = append(out, nodes...)
 	}
-	return mergeAdjacentText(out), nil
+	return mergeAdjacentText(out)
 }
 
 // rawTag is the tag an inline node is, empty for any other node.
@@ -382,32 +355,32 @@ func closesUnderline(open ast.Node, source []byte) bool {
 
 // inlineNodes converts one inline child into zero or more Tiptap nodes, carrying the active mark stack down
 // nested spans (emphasis, strikethrough, links).
-func inlineNodes(child ast.Node, source []byte, marks []Mark) ([]Node, error) {
+func inlineNodes(child ast.Node, source []byte, marks []Mark) []Node {
 	switch v := child.(type) {
 	case *ast.Text:
-		return inlineTextNode(v, source, marks), nil
+		return inlineTextNode(v, source, marks)
 	case *ast.String:
-		return inlineStringNode(v, marks), nil
+		return inlineStringNode(v, marks)
 	case *ast.CodeSpan:
-		return []Node{inlineCodeSpan(child, source, marks)}, nil
+		return []Node{inlineCodeSpan(child, source, marks)}
 	case *ast.Emphasis:
-		return inlineEmphasis(v, child, source, marks)
+		return inlineEmphasis(v, source, marks)
 	case *gast.Strikethrough:
 		return inlines(child, source, withMark(marks, Mark{Type: "strike"}))
 	case *ast.Link:
-		return inlineLink(v, child, source, marks)
+		return inlineLink(v, source, marks)
 	case *ast.AutoLink:
-		return []Node{inlineAutoLink(v, source, marks)}, nil
+		return []Node{inlineAutoLink(v, source, marks)}
 	case *ast.RawHTML:
-		return inlineRawHTML(v, source, marks), nil
+		return inlineRawHTML(v, source, marks)
 	case *ast.Image:
 		// An image inside a link stays the link, as the editor's image holds none.
 		if !slices.ContainsFunc(marks, func(m Mark) bool { return m.Type == "link" }) {
-			return []Node{imageNode(v, source)}, nil
+			return []Node{imageNode(v, source)}
 		}
-		return inlineFallback(child, source, marks), nil
+		return inlineFallback(child, source, marks)
 	default:
-		return inlineFallback(child, source, marks), nil
+		return inlineFallback(child, source, marks)
 	}
 }
 
@@ -443,14 +416,14 @@ func inlineTextNode(v *ast.Text, source []byte, marks []Mark) []Node {
 	if v.HardLineBreak() {
 		var out []Node
 		if text != "" {
-			out = append(out, Node{Type: "text", Text: text, Marks: cloneMarks(marks)})
+			out = append(out, Node{Type: "text", Text: text, Marks: slices.Clone(marks)})
 		}
 		return append(out, Node{Type: "hardBreak"})
 	}
 	if text == "" {
 		return nil
 	}
-	return []Node{{Type: "text", Text: text, Marks: cloneMarks(marks)}}
+	return []Node{{Type: "text", Text: text, Marks: slices.Clone(marks)}}
 }
 
 func inlineStringNode(v *ast.String, marks []Mark) []Node {
@@ -458,7 +431,7 @@ func inlineStringNode(v *ast.String, marks []Mark) []Node {
 	if text == "" {
 		return nil
 	}
-	return []Node{{Type: "text", Text: text, Marks: cloneMarks(marks)}}
+	return []Node{{Type: "text", Text: text, Marks: slices.Clone(marks)}}
 }
 
 func inlineCodeSpan(child ast.Node, source []byte, marks []Mark) Node {
@@ -471,24 +444,24 @@ func inlineCodeSpan(child ast.Node, source []byte, marks []Mark) Node {
 			b.Write(s.Value)
 		}
 	}
-	return Node{Type: "text", Text: b.String(), Marks: append(cloneMarks(marks), Mark{Type: "code"})}
+	return Node{Type: "text", Text: b.String(), Marks: append(slices.Clone(marks), Mark{Type: "code"})}
 }
 
-func inlineEmphasis(v *ast.Emphasis, child ast.Node, source []byte, marks []Mark) ([]Node, error) {
+func inlineEmphasis(v *ast.Emphasis, source []byte, marks []Mark) []Node {
 	mark := "italic"
 	if v.Level == 2 {
 		mark = "bold"
 	}
-	return inlines(child, source, withMark(marks, Mark{Type: mark}))
+	return inlines(v, source, withMark(marks, Mark{Type: mark}))
 }
 
-func inlineLink(v *ast.Link, child ast.Node, source []byte, marks []Mark) ([]Node, error) {
+func inlineLink(v *ast.Link, source []byte, marks []Mark) []Node {
 	href := decodeText(v.Destination)
 	if kind, id, ok := ParseMentionHref(href); ok {
-		label := mentionNodeLabel(kind, inlineText(child, source))
-		return []Node{{Type: "mention", Attrs: map[string]any{"type": kind, "id": id, "label": label}}}, nil
+		label := mentionNodeLabel(kind, inlineText(v, source))
+		return []Node{{Type: "mention", Attrs: map[string]any{"type": kind, "id": id, "label": label}}}
 	}
-	return inlines(child, source, withMark(marks, Mark{Type: "link", Attrs: map[string]any{"href": href}}))
+	return inlines(v, source, withMark(marks, Mark{Type: "link", Attrs: map[string]any{"href": href}}))
 }
 
 // inlineAutoLink links an address written as plain text, which stays the text it was.
@@ -497,7 +470,7 @@ func inlineAutoLink(v *ast.AutoLink, source []byte, marks []Mark) Node {
 	if v.AutoLinkType == ast.AutoLinkEmail && !strings.HasPrefix(href, "mailto:") {
 		href = "mailto:" + href
 	}
-	return Node{Type: "text", Text: string(v.Label(source)), Marks: append(cloneMarks(marks), Mark{Type: "link", Attrs: map[string]any{"href": href}})}
+	return Node{Type: "text", Text: string(v.Label(source)), Marks: append(slices.Clone(marks), Mark{Type: "link", Attrs: map[string]any{"href": href}})}
 }
 
 // inlineRawHTML matches the Tiptap markdown pipeline, which reads <br> as a hard break and other inline HTML as text.
@@ -509,7 +482,7 @@ func inlineRawHTML(v *ast.RawHTML, source []byte, marks []Mark) []Node {
 	if brTag.MatchString(text) {
 		return []Node{{Type: "hardBreak"}}
 	}
-	return []Node{{Type: "text", Text: text, Marks: cloneMarks(marks)}}
+	return []Node{{Type: "text", Text: text, Marks: slices.Clone(marks)}}
 }
 
 // inlineFallback flattens unknown inline nodes to text (an image inside a link).
@@ -518,7 +491,7 @@ func inlineFallback(child ast.Node, source []byte, marks []Mark) []Node {
 	if text == "" {
 		return nil
 	}
-	return []Node{{Type: "text", Text: text, Marks: cloneMarks(marks)}}
+	return []Node{{Type: "text", Text: text, Marks: slices.Clone(marks)}}
 }
 
 // mergeAdjacentText keeps the document small and round-trippable.
@@ -526,7 +499,7 @@ func mergeAdjacentText(nodes []Node) []Node {
 	out := make([]Node, 0, len(nodes))
 	for len(nodes) > 0 {
 		n, run := nodes[0], 1
-		for n.Type == "text" && run < len(nodes) && nodes[run].Type == "text" && marksEqual(n.Marks, nodes[run].Marks) {
+		for n.Type == "text" && run < len(nodes) && nodes[run].Type == "text" && slices.EqualFunc(n.Marks, nodes[run].Marks, sameMark) {
 			run++
 		}
 		if run > 1 {
@@ -541,16 +514,8 @@ func mergeAdjacentText(nodes []Node) []Node {
 	return out
 }
 
-func marksEqual(a, b []Mark) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i].Type != b[i].Type || fmt.Sprint(a[i].Attrs) != fmt.Sprint(b[i].Attrs) {
-			return false
-		}
-	}
-	return true
+func sameMark(a, b Mark) bool {
+	return a.Type == b.Type && fmt.Sprint(a.Attrs) == fmt.Sprint(b.Attrs)
 }
 
 // withMark is marks with m inside them; text the editor holds has a kind of mark once, however often it is nested.
@@ -558,16 +523,7 @@ func withMark(marks []Mark, m Mark) []Mark {
 	if hasMark(marks, m.Type) {
 		return marks
 	}
-	return append(cloneMarks(marks), m)
-}
-
-func cloneMarks(marks []Mark) []Mark {
-	if len(marks) == 0 {
-		return nil
-	}
-	out := make([]Mark, len(marks))
-	copy(out, marks)
-	return out
+	return append(slices.Clone(marks), m)
 }
 
 func nodeText(segments *text.Segments, source []byte) string {

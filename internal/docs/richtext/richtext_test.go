@@ -11,8 +11,7 @@ import (
 )
 
 func TestMarkdownToDoc_BasicStructure(t *testing.T) {
-	doc, err := MarkdownToDoc("# Hello\n\nThis is **bold** and *italic*.")
-	require.NoError(t, err)
+	doc := MarkdownToDoc("# Hello\n\nThis is **bold** and *italic*.")
 
 	require.Len(t, doc.Content, 2)
 	heading := doc.Content[0]
@@ -31,12 +30,8 @@ func TestMarkdownToDoc_BasicStructure(t *testing.T) {
 }
 
 // markdownToJSON is a test-only convenience wrapping MarkdownToDoc and MarshalJSON, because production code has no caller for the combined step.
-func markdownToJSON(md string) (string, error) {
-	doc, err := MarkdownToDoc(md)
-	if err != nil {
-		return "", err
-	}
-	return MarshalJSON(doc)
+func markdownToJSON(md string) string {
+	return MarshalJSON(MarkdownToDoc(md))
 }
 
 func TestMarkdownToJSON_RoundTrip(t *testing.T) {
@@ -72,16 +67,13 @@ func TestMarkdownToJSON_RoundTrip(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			jsonStr, err := markdownToJSON(tt.md)
-			require.NoError(t, err)
+			jsonStr := markdownToJSON(tt.md)
 			require.True(t, IsStructured(jsonStr), "output must be structured")
 
-			back, err := JSONToMarkdown(jsonStr)
-			require.NoError(t, err)
+			back := ToMarkdown(jsonStr)
 
 			// Re-parse the markdown we produced: it must stay stable.
-			again, err := markdownToJSON(back)
-			require.NoError(t, err)
+			again := markdownToJSON(back)
 			assert.Equal(t, jsonStr, again, "markdown round-trip must be idempotent")
 		})
 	}
@@ -111,10 +103,8 @@ func TestMarkdownRoundTrip_KeepsSourceText(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			back := tt.md
 			for range 10 {
-				stored, err := Normalize(back)
-				require.NoError(t, err)
-				back, err = ToMarkdown(stored)
-				require.NoError(t, err)
+				stored := Normalize(back)
+				back = ToMarkdown(stored)
 			}
 			assert.Equal(t, tt.md, back)
 		})
@@ -161,44 +151,36 @@ func TestIsStructured(t *testing.T) {
 func TestNormalize(t *testing.T) {
 	t.Run("structured passes through", func(t *testing.T) {
 		body := `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`
-		got, err := Normalize(body)
-		require.NoError(t, err)
+		got := Normalize(body)
 		assert.Equal(t, body, got)
 	})
 	t.Run("markdown converts", func(t *testing.T) {
-		got, err := Normalize("# Hi")
-		require.NoError(t, err)
+		got := Normalize("# Hi")
 		require.True(t, IsStructured(got))
-		md, err := JSONToMarkdown(got)
-		require.NoError(t, err)
+		md := ToMarkdown(got)
 		assert.Equal(t, "# Hi", md)
 	})
 	t.Run("empty becomes empty doc", func(t *testing.T) {
-		got, err := Normalize("")
-		require.NoError(t, err)
+		got := Normalize("")
 		require.True(t, IsStructured(got))
 	})
 }
 
 func TestToMarkdown(t *testing.T) {
 	t.Run("legacy markdown passes through", func(t *testing.T) {
-		got, err := ToMarkdown("plain markdown body")
-		require.NoError(t, err)
+		got := ToMarkdown("plain markdown body")
 		assert.Equal(t, "plain markdown body", got)
 	})
 	t.Run("structured converts", func(t *testing.T) {
-		got, err := ToMarkdown(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`)
-		require.NoError(t, err)
+		got := ToMarkdown(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`)
 		assert.Equal(t, "hi", got)
 	})
 	t.Run("code over two lines gains nothing", func(t *testing.T) {
-		got, err := ToMarkdown(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"bun install\n--frozen-lockfile","marks":[{"type":"code"}]}]}]}`)
-		require.NoError(t, err)
+		got := ToMarkdown(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"bun install\n--frozen-lockfile","marks":[{"type":"code"}]}]}]}`)
 		assert.Equal(t, "`bun install --frozen-lockfile`", got)
 	})
 	t.Run("breaks at a paragraph's end leave no mark", func(t *testing.T) {
-		got, err := ToMarkdown(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Best,"},{"type":"hardBreak"},{"type":"hardBreak"}]}]}`)
-		require.NoError(t, err)
+		got := ToMarkdown(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Best,"},{"type":"hardBreak"},{"type":"hardBreak"}]}]}`)
 		assert.Equal(t, "Best,", got)
 	})
 }
@@ -252,8 +234,7 @@ func TestMarkdownToJSON_SpecificNodes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.md, func(t *testing.T) {
-			doc, err := MarkdownToDoc(tt.md)
-			require.NoError(t, err)
+			doc := MarkdownToDoc(tt.md)
 			require.NotEmpty(t, doc.Content)
 			assert.Equal(t, tt.wantType, doc.Content[0].Type)
 		})
@@ -261,8 +242,7 @@ func TestMarkdownToJSON_SpecificNodes(t *testing.T) {
 }
 
 func TestMarkdownToDoc_TightListItemIsParagraph(t *testing.T) {
-	doc, err := MarkdownToDoc("- one\n- two")
-	require.NoError(t, err)
+	doc := MarkdownToDoc("- one\n- two")
 	list := doc.Content[0]
 	require.Equal(t, "bulletList", list.Type)
 	require.Len(t, list.Content, 2)
@@ -272,8 +252,7 @@ func TestMarkdownToDoc_TightListItemIsParagraph(t *testing.T) {
 }
 
 func TestMarkdownToDoc_HardBreakRoundTrip(t *testing.T) {
-	doc, err := MarkdownToDoc("line one  \nline two")
-	require.NoError(t, err)
+	doc := MarkdownToDoc("line one  \nline two")
 	para := doc.Content[0]
 	require.Equal(t, "paragraph", para.Type)
 	var hasBreak bool
@@ -284,10 +263,8 @@ func TestMarkdownToDoc_HardBreakRoundTrip(t *testing.T) {
 	}
 	assert.True(t, hasBreak, "hard break node present")
 
-	body, err := MarshalJSON(doc)
-	require.NoError(t, err)
-	md, err := JSONToMarkdown(body)
-	require.NoError(t, err)
+	body := MarshalJSON(doc)
+	md := ToMarkdown(body)
 	assert.Contains(t, md, "line one")
 	assert.Contains(t, md, "line two")
 }
@@ -302,10 +279,8 @@ func TestJSONToMarkdown_RichDoc(t *testing.T) {
 		{Type: "horizontalRule"},
 		{Type: "paragraph", Content: []Node{{Type: "text", Text: "link", Marks: []Mark{{Type: "link", Attrs: map[string]any{"href": "https://x.com"}}}}}},
 	}}
-	body, err := MarshalJSON(doc)
-	require.NoError(t, err)
-	md, err := JSONToMarkdown(body)
-	require.NoError(t, err)
+	body := MarshalJSON(doc)
+	md := ToMarkdown(body)
 	assert.Contains(t, md, "## Section")
 	assert.Contains(t, md, "**bold**")
 	assert.Contains(t, md, "```go")
@@ -316,14 +291,12 @@ func TestJSONToMarkdown_RichDoc(t *testing.T) {
 }
 
 func TestMarkdownToDoc_IndentedCodeBlock(t *testing.T) {
-	doc, err := MarkdownToDoc("    indented code")
-	require.NoError(t, err)
+	doc := MarkdownToDoc("    indented code")
 	require.Equal(t, "codeBlock", doc.Content[0].Type)
 }
 
 func TestMarkdownToDoc_AutoLinkInParagraph(t *testing.T) {
-	doc, err := MarkdownToDoc("visit https://example.com now")
-	require.NoError(t, err)
+	doc := MarkdownToDoc("visit https://example.com now")
 	para := doc.Content[0]
 	var found bool
 	for _, c := range para.Content {
@@ -335,8 +308,7 @@ func TestMarkdownToDoc_AutoLinkInParagraph(t *testing.T) {
 }
 
 func TestMarkdownToDoc_StrikethroughInline(t *testing.T) {
-	doc, err := MarkdownToDoc("a ~~gone~~ b")
-	require.NoError(t, err)
+	doc := MarkdownToDoc("a ~~gone~~ b")
 	para := doc.Content[0]
 	var found bool
 	for _, c := range para.Content {
@@ -348,8 +320,7 @@ func TestMarkdownToDoc_StrikethroughInline(t *testing.T) {
 }
 
 func TestMarkdownToDoc_ImageInsideEmphasis(t *testing.T) {
-	doc, err := MarkdownToDoc("*text with ![alt](img.png) inside*")
-	require.NoError(t, err)
+	doc := MarkdownToDoc("*text with ![alt](img.png) inside*")
 	require.NotEmpty(t, doc.Content)
 	assert.Equal(t, "paragraph", doc.Content[0].Type)
 }
@@ -358,16 +329,13 @@ func TestJSONToMarkdown_UnknownNodeFlattens(t *testing.T) {
 	doc := &Doc{Type: "doc", Content: []Node{
 		{Type: "custom", Content: []Node{{Type: "text", Text: "kept text"}}},
 	}}
-	body, err := MarshalJSON(doc)
-	require.NoError(t, err)
-	md, err := JSONToMarkdown(body)
-	require.NoError(t, err)
+	body := MarshalJSON(doc)
+	md := ToMarkdown(body)
 	assert.Equal(t, "kept text", md)
 }
 
 func TestMarkdownToDoc_SoleImageParagraphIsImageNode(t *testing.T) {
-	doc, err := MarkdownToDoc("before\n\n![A shot](/api/attachments/abc \"Title\")\n\nafter")
-	require.NoError(t, err)
+	doc := MarkdownToDoc("before\n\n![A shot](/api/attachments/abc \"Title\")\n\nafter")
 	require.Len(t, doc.Content, 3)
 	assert.Equal(t, "image", doc.Content[1].Type)
 	assert.Equal(t, map[string]any{"src": "/api/attachments/abc", "alt": "A shot", "title": "Title"}, doc.Content[1].Attrs)
@@ -375,19 +343,14 @@ func TestMarkdownToDoc_SoleImageParagraphIsImageNode(t *testing.T) {
 
 func TestImageMarkdown_RoundTrip(t *testing.T) {
 	md := "![shot](/api/attachments/abc)"
-	doc, err := MarkdownToDoc(md)
-	require.NoError(t, err)
-	body, err := MarshalJSON(doc)
-	require.NoError(t, err)
-	got, err := JSONToMarkdown(body)
-	require.NoError(t, err)
+	doc := MarkdownToDoc(md)
+	body := MarshalJSON(doc)
+	got := ToMarkdown(body)
 	assert.Equal(t, md, got)
 
 	titled := &Doc{Type: "doc", Content: []Node{{Type: "image", Attrs: map[string]any{"src": "/x.png", "alt": "a*b", "title": "T"}}}}
-	body, err = MarshalJSON(titled)
-	require.NoError(t, err)
-	got, err = JSONToMarkdown(body)
-	require.NoError(t, err)
+	body = MarshalJSON(titled)
+	got = ToMarkdown(body)
 	assert.Equal(t, `![a\*b](/x.png "T")`, got)
 }
 
@@ -434,11 +397,9 @@ func TestJSONToMarkdown_EditorTable_RendersGFMTable(t *testing.T) {
 		{Type: "tableRow", Content: []Node{cell("tableCell", "", text("a|b", "code")), cell("tableCell", "", text("x | y"), Node{Type: "hardBreak"}, text("z"))}},
 		{Type: "tableRow", Content: []Node{cell("tableCell", ""), cell("tableCell", "", Node{Type: "text", Text: "docs", Marks: []Mark{{Type: "link", Attrs: map[string]any{"href": "https://example.com"}}}})}},
 	}}}}
-	body, err := MarshalJSON(doc)
-	require.NoError(t, err)
+	body := MarshalJSON(doc)
 
-	got, err := JSONToMarkdown(body)
-	require.NoError(t, err)
+	got := ToMarkdown(body)
 	assert.Equal(t, "| Step | **Owner** |\n| --- | ---: |\n| `a\\|b` | x \\| y<br>z |\n|  | [docs](https://example.com) |", got)
 }
 
@@ -472,8 +433,7 @@ func TestToMarkdown_ReadsOldChecklistBulletsAsTasks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := ToMarkdown(tt.body)
-			require.NoError(t, err)
+			got := ToMarkdown(tt.body)
 			assert.Equal(t, tt.want, got)
 		})
 	}
@@ -490,14 +450,10 @@ func TestSnippet_SharedCases_MatchTheClientsCopy(t *testing.T) {
 // A drawing names its scene file in its title, which a copy once left pointing at the original's, so the copy's drawing
 // could never be edited.
 func TestRewriteAttachmentRefs_PointsADrawingAtItsOwnCopies(t *testing.T) {
-	body, err := MarkdownToDoc("![Drawing](/api/attachments/png \"drawing:/api/attachments/scene\")\n\n[log](/api/attachments/log) [other](/api/attachments/elsewhere)")
-	require.NoError(t, err)
-	stored, err := MarshalJSON(body)
-	require.NoError(t, err)
+	body := MarkdownToDoc("![Drawing](/api/attachments/png \"drawing:/api/attachments/scene\")\n\n[log](/api/attachments/log) [other](/api/attachments/elsewhere)")
+	stored := MarshalJSON(body)
 
-	copied, err := RewriteAttachmentRefs(stored, map[string]string{"png": "png-2", "scene": "scene-2", "log": "log-2"})
-	require.NoError(t, err)
-	md, err := ToMarkdown(copied)
-	require.NoError(t, err)
+	copied := RewriteAttachmentRefs(stored, map[string]string{"png": "png-2", "scene": "scene-2", "log": "log-2"})
+	md := ToMarkdown(copied)
 	assert.Equal(t, "![Drawing](/api/attachments/png-2 \"drawing:/api/attachments/scene-2\")\n\n[log](/api/attachments/log-2) [other](/api/attachments/elsewhere)", md)
 }

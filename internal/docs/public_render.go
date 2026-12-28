@@ -127,20 +127,12 @@ func linkedDocID(path string) string {
 
 // markdown renders a stored body for a stranger.
 func (l publicLinks) markdown(body string) (string, error) {
-	body, err := richtext.Normalize(body)
-	if err != nil {
-		return "", err
-	}
-	doc, err := richtext.UnmarshalJSON(body)
+	doc, err := richtext.UnmarshalJSON(richtext.Normalize(body))
 	if err != nil {
 		return "", err
 	}
 	doc.Content = l.nodes(doc.Content)
-	out, err := richtext.MarshalJSON(doc)
-	if err != nil {
-		return "", err
-	}
-	return richtext.JSONToMarkdown(out)
+	return richtext.DocToMarkdown(doc), nil
 }
 
 func (l publicLinks) nodes(in []richtext.Node) []richtext.Node {

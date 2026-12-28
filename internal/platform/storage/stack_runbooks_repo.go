@@ -41,11 +41,7 @@ func (r *StackRunbooksRepo) Bodies(ctx context.Context, docIDs []string) (map[st
 	}
 	out := make(map[string]string, len(rows))
 	for _, row := range rows {
-		md, err := richtext.ToMarkdown(row.Body)
-		if err != nil {
-			return nil, fmt.Errorf("read runbook %s as markdown: %w", row.ID, err)
-		}
-		out[row.ID] = md
+		out[row.ID] = richtext.ToMarkdown(row.Body)
 	}
 	return out, nil
 }

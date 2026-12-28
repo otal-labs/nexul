@@ -4,7 +4,6 @@ package richtext
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 )
 
@@ -30,12 +29,9 @@ type Mark struct {
 }
 
 // MarshalJSON serializes the document in its canonical compact form.
-func MarshalJSON(doc *Doc) (string, error) {
-	b, err := json.Marshal(doc)
-	if err != nil {
-		return "", fmt.Errorf("marshal richtext doc: %w", err)
-	}
-	return string(b), nil
+func MarshalJSON(doc *Doc) string {
+	b, _ := json.Marshal(doc) //nolint:errcheck // strings, bools, numbers and what was read from JSON always encode
+	return string(b)
 }
 
 // UnmarshalJSON parses a canonical document, tolerating either the {"type":"doc",...} form or a bare top-level array.
@@ -58,15 +54,11 @@ func IsStructured(body string) bool {
 }
 
 // Normalize returns the canonical JSON for a structured or legacy body, so storage always holds structured content.
-func Normalize(body string) (string, error) {
+func Normalize(body string) string {
 	if IsStructured(body) {
-		return body, nil
+		return body
 	}
-	doc, err := MarkdownToDoc(body)
-	if err != nil {
-		return "", err
-	}
-	return MarshalJSON(doc)
+	return MarshalJSON(MarkdownToDoc(body))
 }
 
 // longestBlank is more than a blank body ever takes, so a long one is not parsed to learn that it holds something.
@@ -77,33 +69,20 @@ func Blank(body string) bool {
 	if len(body) > longestBlank {
 		return false
 	}
-	body, err := Normalize(body)
-	if err != nil {
-		return false
-	}
-	doc, err := UnmarshalJSON(body)
+	doc, err := UnmarshalJSON(Normalize(body))
 	if err != nil {
 		return false
 	}
 	return len(doc.Content) == 0 || len(doc.Content) == 1 && doc.Content[0].Type == "paragraph" && len(doc.Content[0].Content) == 0
 }
 
-// ToMarkdown renders a stored body as markdown; a structured body converts, legacy markdown passes through unchanged.
-func ToMarkdown(body string) (string, error) {
+// ToMarkdown renders a stored body as markdown, for a reader or the search index; legacy markdown passes through unchanged.
+func ToMarkdown(body string) string {
 	doc, err := UnmarshalJSON(body)
-	if err != nil {
-		return body, nil //nolint:nilerr // what doesn't parse is legacy markdown, not a failure
-	}
-	return docToMarkdown(doc)
-}
-
-// SearchText returns the markdown rendering of a body for FTS indexing; legacy markdown passes through.
-func SearchText(body string) string {
-	md, err := ToMarkdown(body)
 	if err != nil {
 		return body
 	}
-	return md
+	return DocToMarkdown(doc)
 }
 
 const attachmentPathPrefix = "/api/attachments/"
@@ -114,13 +93,13 @@ const drawingTitle = "drawing:"
 // RewriteAttachmentRefs points every /api/attachments/<id> src/href in a structured body, and a drawing's scene file, at
 // its mapped id, so a cloned body keeps referring to its own copied attachments rather than the source's; a legacy or
 // unstructured body passes through unchanged.
-func RewriteAttachmentRefs(body string, idMap map[string]string) (string, error) {
+func RewriteAttachmentRefs(body string, idMap map[string]string) string {
 	if len(idMap) == 0 {
-		return body, nil
+		return body
 	}
 	doc, err := UnmarshalJSON(body)
 	if err != nil {
-		return body, nil //nolint:nilerr // what doesn't parse is legacy markdown, not a failure
+		return body
 	}
 	rewriteAttachmentNodes(doc.Content, idMap)
 	return MarshalJSON(doc)

@@ -10,7 +10,7 @@ import (
 )
 
 // attachmentRefPattern matches both shapes an attachment's URL renders as in markdown: an image
-// (richtext.JSONToMarkdown, the ticket/doc editors) and a bare link (a non-image attachment reference).
+// (richtext.ToMarkdown, the ticket/doc editors) and a bare link (a non-image attachment reference).
 var attachmentRefPattern = regexp.MustCompile(`!?\[([^\]]*)\]\(/api/attachments/([^\s")]+)(?:\s+"[^"]*")?\)`)
 
 // StoredAttachment is one attachment's bytes and metadata, read from the attachments domain.

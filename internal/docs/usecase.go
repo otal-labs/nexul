@@ -132,14 +132,11 @@ func (s *Service) CreateWithID(ctx context.Context, id, projectID, folderID, tit
 	if err := limits.Name("a doc's title", title, ""); err != nil {
 		return nil, err
 	}
-	body, err := richtext.Normalize(body)
-	if err != nil {
-		return nil, fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
-	}
+	body = richtext.Normalize(body)
 	if err := richtext.Fits("a doc", body, ""); err != nil {
 		return nil, err
 	}
-	folderID, err = s.folderIn(ctx, projectID, folderID)
+	folderID, err := s.folderIn(ctx, projectID, folderID)
 	if err != nil {
 		return nil, err
 	}
@@ -218,13 +215,9 @@ func (s *Service) Clone(ctx context.Context, id, destinationProjectID string) (*
 	if err != nil {
 		return nil, fmt.Errorf("list attachments for doc %s: %w", id, err)
 	}
-	body, err := richtext.RewriteAttachmentRefs(source.Body, idMap)
-	if err != nil {
-		return nil, fmt.Errorf("rewrite attachment refs for doc %s: %w", id, err)
-	}
 	now := s.now().UTC()
 	clone := &Doc{
-		ID: ids.New(), ProjectID: destinationProjectID, FolderID: folderID, Title: title, Body: body,
+		ID: ids.New(), ProjectID: destinationProjectID, FolderID: folderID, Title: title, Body: richtext.RewriteAttachmentRefs(source.Body, idMap),
 		Version: 1, CreatedBy: actorID(ctx), CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.persistNew(ctx, clone, nil); err != nil {
@@ -585,11 +578,7 @@ func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Ed
 	if err := s.require(ctx, current.ID, permissions.DocsWrite); err != nil {
 		return "", 0, err
 	}
-	md, err := richtext.ToMarkdown(current.Body)
-	if err != nil {
-		return "", 0, fmt.Errorf("render doc %s: %w", id, err)
-	}
-	body, err := textedit.Apply(md, edits)
+	body, err := textedit.Apply(richtext.ToMarkdown(current.Body), edits)
 	if err != nil {
 		return "", 0, fmt.Errorf("%w: %w", apperrs.ErrInvalid, err)
 	}
@@ -619,10 +608,7 @@ func (s *Service) update(ctx context.Context, id string, title, body *string, op
 	if title != nil && strings.TrimSpace(*title) == "" {
 		return nil, fmt.Errorf("%w: title is required", apperrs.ErrInvalid)
 	}
-	newBody, err := normalizeGiven(body)
-	if err != nil {
-		return nil, err
-	}
+	newBody := normalizeGiven(body)
 	current, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("update doc %s: %w", id, err)
@@ -671,15 +657,11 @@ func saveFits(read *Doc, title, body string) error {
 	return richtext.Fits("a doc", body, read.Body)
 }
 
-func normalizeGiven(body *string) (string, error) {
+func normalizeGiven(body *string) string {
 	if body == nil {
-		return "", nil
+		return ""
 	}
-	normalized, err := richtext.Normalize(*body)
-	if err != nil {
-		return "", fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
-	}
-	return normalized, nil
+	return richtext.Normalize(*body)
 }
 
 // persistUpdate saves an edit unless it skips review; a new body goes through the live session reset, so an open
@@ -944,11 +926,7 @@ func (s *Service) ExportMarkdown(ctx context.Context, id string) (string, error)
 	if err != nil {
 		return "", err
 	}
-	md, err := richtext.ToMarkdown(d.Body)
-	if err != nil {
-		return "", fmt.Errorf("export doc %s: %w", id, err)
-	}
-	return md, nil
+	return richtext.ToMarkdown(d.Body), nil
 }
 
 // ImportMarkdown creates a doc from a markdown body, converted to the canonical structured representation.
@@ -1082,10 +1060,7 @@ func (s *Service) openToLiveEdit(ctx context.Context, id string) (*Doc, error) {
 }
 
 func (s *Service) commitLiveBody(ctx context.Context, current *Doc, title, body string) (bool, error) {
-	body, err := richtext.Normalize(body)
-	if err != nil {
-		return false, fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
-	}
+	body = richtext.Normalize(body)
 	title = strings.TrimSpace(title)
 	if err := limits.Name("a doc's title", title, current.Title); err != nil {
 		return false, err

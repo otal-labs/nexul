@@ -226,8 +226,7 @@ func TestTextLimits_ATicketTakenAsMarkdownCanBeEditedInTheEditor(t *testing.T) {
 
 	_, err = f.db.ExecContext(t.Context(), `UPDATE tickets SET body = ? WHERE id = ?`, checklist, f.ticket.ID)
 	require.NoError(t, err)
-	edited, err := richtext.Normalize(strings.Replace(checklist, "- [ ] step", "- [x] step", 1))
-	require.NoError(t, err)
+	edited := richtext.Normalize(strings.Replace(checklist, "- [ ] step", "- [x] step", 1))
 	_, err = f.svc.ticketsSvc.CommitCollab(owner, f.ticket.ID, "", edited)
 	require.NoError(t, err)
 }

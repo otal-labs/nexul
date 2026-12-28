@@ -1033,11 +1033,7 @@ func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Ed
 	if err != nil {
 		return "", "", fmt.Errorf("edit ticket %s: %w", id, err)
 	}
-	shown, err := richtext.ToMarkdown(current.Body)
-	if err != nil {
-		shown = current.Body
-	}
-	body, err = textedit.Apply(shown, edits)
+	body, err = textedit.Apply(richtext.ToMarkdown(current.Body), edits)
 	if err != nil {
 		return "", "", fmt.Errorf("%w: %w", apperrs.ErrInvalid, err)
 	}

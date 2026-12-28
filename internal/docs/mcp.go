@@ -194,12 +194,8 @@ func docGetTool(s *Service) mcptool.Tool {
 
 // withVersion shows an older version's title and body in place of the current ones.
 func withVersion(out docResult, v *DocVersion) (docResult, error) {
-	md, err := richtext.ToMarkdown(v.Body)
-	if err != nil {
-		return docResult{}, fmt.Errorf("render doc %s version %d: %w", out.ID, v.Version, err)
-	}
 	out.CurrentVersion = out.Version
-	out.Version, out.Title, out.Body = v.Version, v.Title, md
+	out.Version, out.Title, out.Body = v.Version, v.Title, richtext.ToMarkdown(v.Body)
 	return out, nil
 }
 
@@ -580,10 +576,6 @@ func deref[T any](p *T, fallback T) T {
 }
 
 func toDocResult(ctx context.Context, s *Service, d *Doc) (docResult, error) {
-	md, err := richtext.ToMarkdown(d.Body)
-	if err != nil {
-		return docResult{}, fmt.Errorf("render doc %s: %w", d.ID, err)
-	}
 	ws, err := s.watchersOf(ctx, d.ID)
 	if err != nil {
 		return docResult{}, err
@@ -597,7 +589,7 @@ func toDocResult(ctx context.Context, s *Service, d *Doc) (docResult, error) {
 		return docResult{}, err
 	}
 	return docResult{
-		ID: d.ID, ProjectID: d.ProjectID, FolderID: d.FolderID, Title: d.Title, Body: md,
+		ID: d.ID, ProjectID: d.ProjectID, FolderID: d.FolderID, Title: d.Title, Body: richtext.ToMarkdown(d.Body),
 		Version: d.Version, Archived: d.Archived, Locked: d.Locked, UpdatedAt: d.UpdatedAt,
 		Watchers: watchers, Watching: ws.Watching, Clarification: c,
 	}, nil

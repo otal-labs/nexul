@@ -29,8 +29,7 @@ func TestFit_ABodyWhoseStoredFormIsTooLongIsCutUntilItIsNot(t *testing.T) {
 func TestSize_IsWhatTheEditorSaves(t *testing.T) {
 	for _, tc := range mirrortest.Load(t).EditorSizes {
 		assert.Equal(t, tc.Size, Size(tc.Body), "%s as markdown", tc.Name)
-		stored, err := Normalize(tc.Body)
-		require.NoError(t, err)
+		stored := Normalize(tc.Body)
 		assert.Equal(t, tc.Size, Size(stored), "%s as it is stored", tc.Name)
 	}
 }

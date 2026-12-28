@@ -27,10 +27,8 @@ func TestKeepTableSizes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			next, err := MarkdownToDoc(tt.markdown)
-			require.NoError(t, err)
-			body, err := MarshalJSON(next)
-			require.NoError(t, err)
+			next := MarkdownToDoc(tt.markdown)
+			body := MarshalJSON(next)
 
 			doc, err := UnmarshalJSON(KeepTableSizes(tt.prev, body))
 			require.NoError(t, err)

@@ -33,19 +33,10 @@ func FuzzCodeSpan_ReadsBackAsTheSameText(f *testing.F) {
 			{Type: "text", Text: text, Marks: []Mark{{Type: "code"}}},
 			{Type: "text", Text: " y"},
 		}}}}
-		body, err := MarshalJSON(doc)
-		if err != nil {
-			t.Fatal(err)
-		}
+		body := MarshalJSON(doc)
 		for round := range 3 {
-			md, err := ToMarkdown(body)
-			if err != nil {
-				t.Fatal(err)
-			}
-			body, err = Normalize(md)
-			if err != nil {
-				t.Fatal(err)
-			}
+			md := ToMarkdown(body)
+			body = Normalize(md)
 			back, _ := UnmarshalJSON(body) //nolint:errcheck // Normalize accepted it, and an empty read fails the check below
 			got := codeRuns(back.Content)
 			if len(got) != 1 || got[0] != text {
