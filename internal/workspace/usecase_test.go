@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -385,7 +386,7 @@ func (f *fakeRepo) GetRepoByFullName(_ context.Context, owner, name string) (Rep
 	}
 	for projectID, repos := range f.repos {
 		for _, r := range repos {
-			if r.Owner == owner && r.Name == name {
+			if strings.EqualFold(r.Owner, owner) && strings.EqualFold(r.Name, name) {
 				r.ProjectID = projectID
 				return r, nil
 			}
@@ -1132,11 +1133,11 @@ func TestAddRepo(t *testing.T) {
 }
 
 func TestRemoveRepo(t *testing.T) {
-	t.Run("dissociates a repo", func(t *testing.T) {
+	t.Run("dissociates a repo, however its name is typed", func(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)
 		repo.projects["p-1"] = &Project{ID: "p-1", Name: "A"}
 		repo.repos["p-1"] = []RepoRef{{Owner: "acme", Name: "app"}}
-		require.NoError(t, s.RemoveRepo(context.Background(), "acme", "app"))
+		require.NoError(t, s.RemoveRepo(context.Background(), "Acme", "App"))
 		repos, err := s.ListRepos(context.Background(), "p-1")
 		require.NoError(t, err)
 		assert.Empty(t, repos)

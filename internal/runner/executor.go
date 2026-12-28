@@ -128,8 +128,8 @@ type Executor interface {
 	SetRoutes(ctx context.Context, gatewayContainer, routes string, send func(Frame))
 	// Teardown removes a deleted managed stack's containers (teardown.go).
 	Teardown(ctx context.Context, req Frame, send func(Frame))
-	// Upgrade starts `nexul upgrade` on the host for req.Version; send's error return reports a transport failure.
-	Upgrade(ctx context.Context, req Frame, send func(Frame) error) error
+	// Upgrade starts `nexul upgrade` on the host for req.Version.
+	Upgrade(ctx context.Context, req Frame, send func(Frame))
 	// Uninstall starts `nexul uninstall <kind> [name]` on the host, outside this runner's own service.
 	Uninstall(ctx context.Context, kind, name string) error
 	// Logs streams one logs_request's container output, ending with logs_end (containerlogs.go).
@@ -238,11 +238,7 @@ func (e *ShellExecutor) Discover(ctx context.Context) (DiscoverReport, error) {
 // Build executes an assigned build job; a repo-driven request also deploys the result, no registry hop in v1.
 func (e *ShellExecutor) Build(ctx context.Context, req DeployRequestedEvent, send func(Frame)) {
 	defer e.recoverAndReport(send, Frame{Type: FrameDeployResult, ID: req.ID})
-	if req.Repo != "" {
-		e.repoBuildAndDeploy(ctx, req, send)
-		return
-	}
-	e.stepBuild(ctx, req, send)
+	e.repoBuildAndDeploy(ctx, req, send)
 }
 
 // repoBuildAndDeploy: a cancelled build reports only build_result; the cancel frame owns the terminal deploy state.
@@ -335,10 +331,7 @@ func (e *ShellExecutor) headCommit(ctx context.Context, checkout string) string 
 // cloned once and refreshed in place on every later build, never deleted by a deploy (spec §4 step 1). A job
 // without a stack root uses the runner's own.
 func (e *ShellExecutor) checkoutPath(req DeployRequestedEvent) (string, error) {
-	root := req.StackRoot
-	if root == "" {
-		root = e.stackRoot
-	}
+	root := cmp.Or(req.StackRoot, e.stackRoot)
 	if root == "" || req.StackSlug == "" {
 		return "", fmt.Errorf("stack_root and stack_slug are required for a repo-driven deploy")
 	}
@@ -874,51 +867,6 @@ type buildStep struct {
 	run   func(ctx context.Context, logf func(string)) error
 }
 
-// stepBuild is the legacy steps-driven build path: each step is a shell command in an ephemeral temp dir.
-func (e *ShellExecutor) stepBuild(ctx context.Context, req DeployRequestedEvent, send func(Frame)) {
-	defer e.recoverAndReport(send, Frame{Type: FrameBuildResult, ID: req.ID})
-	if len(req.Steps) == 0 {
-		send(Frame{Type: FrameBuildResult, ID: req.ID, Status: BuildStatusSuccess})
-		return
-	}
-	workdir, err := os.MkdirTemp("", "nexul-build-*")
-	if err != nil {
-		send(Frame{Type: FrameBuildResult, ID: req.ID, Status: BuildStatusFailed, Error: err.Error()})
-		return
-	}
-	defer func() {
-		if rerr := os.RemoveAll(workdir); rerr != nil {
-			e.log.Debug("remove build workdir", "workdir", workdir, "error", rerr)
-		}
-	}()
-
-	logs := newLogStream(req.ID, send)
-	defer logs.close()
-	for i, step := range req.Steps {
-		if ctx.Err() != nil {
-			send(Frame{Type: FrameBuildResult, ID: req.ID, Status: BuildStatusFailed, Error: "cancelled"})
-			return
-		}
-		send(Frame{Type: FrameBuildProgress, ID: req.ID, Step: i + 1, Total: len(req.Steps)})
-		var buf bytes.Buffer
-		stream := logs.step(LogPhaseBuild, step)
-		logStep := func(s string) {
-			_, _ = buf.WriteString(s)
-			stream(s)
-		}
-		stepErr := e.cmd(ctx, workdir, logStep, "sh", "-c", step)
-		logs.flush()
-		progress := Frame{Type: FrameBuildProgress, ID: req.ID, Step: i + 1, Total: len(req.Steps), Log: tailString(buf.String(), maxLogLen)}
-		send(progress)
-		if stepErr != nil {
-			e.log.Warn("build step failed", "id", req.ID, "step", i+1, "error", stepErr)
-			send(Frame{Type: FrameBuildResult, ID: req.ID, Status: BuildStatusFailed, Error: stepErr.Error()})
-			return
-		}
-	}
-	send(Frame{Type: FrameBuildResult, ID: req.ID, Status: BuildStatusSuccess})
-}
-
 // Deploy pulls the image (or takes the machine's own copy), starts the service, then reports the phases and a terminal deploy_result.
 func (e *ShellExecutor) Deploy(ctx context.Context, req DeployRequestedEvent, send func(Frame)) {
 	defer e.recoverAndReport(send, Frame{Type: FrameDeployResult, ID: req.ID})
@@ -1094,22 +1042,17 @@ func (e *ShellExecutor) start(ctx context.Context, req DeployRequestedEvent, log
 // Upgrade hands the upgrade to `nexul upgrade --detach`, which outlives this runner's connection while the
 // server restarts, and reports started (ADR 0069). It then waits on the upgrade's report file, so an upgrade that
 // dies before the restart reports failed at once instead of when the server's resolve window runs out.
-func (e *ShellExecutor) Upgrade(ctx context.Context, req Frame, send func(Frame) error) error {
+func (e *ShellExecutor) Upgrade(ctx context.Context, req Frame, send func(Frame)) {
 	report := filepath.Join(e.tempDir, "nexul-upgrade-"+req.ID+".report")
 	if _, err := e.output(ctx, e.ctl, "upgrade", "--detach", "--version", req.Version, "--report", report); err != nil {
-		return send(upgradeFailed(req, err.Error()))
+		send(upgradeFailed(req, err.Error()))
+		return
 	}
-	if err := send(Frame{Type: FrameUpgradeProgress, ID: req.ID, Log: "started nexul upgrade --version " + req.Version}); err != nil {
-		return err
+	send(Frame{Type: FrameUpgradeProgress, ID: req.ID, Log: "started nexul upgrade --version " + req.Version})
+	send(Frame{Type: FrameUpgradeResult, ID: req.ID, Status: UpgradeStatusStarted, Log: "nexul upgrade"})
+	if msg := e.awaitUpgradeReport(ctx, report); msg != "" {
+		send(upgradeFailed(req, msg))
 	}
-	if err := send(Frame{Type: FrameUpgradeResult, ID: req.ID, Status: UpgradeStatusStarted, Log: "nexul upgrade"}); err != nil {
-		return err
-	}
-	msg := e.awaitUpgradeReport(ctx, report)
-	if msg == "" {
-		return nil
-	}
-	return send(upgradeFailed(req, msg))
 }
 
 // awaitUpgradeReport returns the error a detached upgrade wrote to its report, or "" once it succeeded, the

@@ -117,7 +117,7 @@ func (f *Frame) Validate() error {
 
 // validateReport checks a run or step report, which names its run and how it ended; a step also names itself.
 func (f *Frame) validateReport() error {
-	if f.RunID == "" || !oneOf(f.Outcome, OutcomeSuccess, OutcomeFailure) {
+	if f.RunID == "" || f.Outcome != OutcomeSuccess && f.Outcome != OutcomeFailure {
 		return fmt.Errorf("%w: %s requires run_id and a valid outcome", apperrs.ErrInvalid, f.Type)
 	}
 	if f.Type == FrameStepFinished && f.Name == "" {
@@ -136,25 +136,4 @@ func ParseFrame(data []byte) (*Frame, error) {
 		return nil, err
 	}
 	return &f, nil
-}
-
-// Encode validates and serializes the frame.
-func (f *Frame) Encode() ([]byte, error) {
-	if err := f.Validate(); err != nil {
-		return nil, err
-	}
-	data, err := json.Marshal(f)
-	if err != nil {
-		return nil, fmt.Errorf("encode frame: %w", err)
-	}
-	return data, nil
-}
-
-func oneOf(v string, opts ...string) bool {
-	for _, o := range opts {
-		if v == o {
-			return true
-		}
-	}
-	return false
 }

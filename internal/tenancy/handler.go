@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"strconv"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
@@ -113,25 +112,14 @@ func (h *Handler) listPeople(w http.ResponseWriter, r *http.Request) {
 	httpx.Reply(w, http.StatusOK, People{People: people}, err)
 }
 
-// avatar sets nosniff so an uploaded picture can never be re-interpreted as HTML on this origin.
 func (h *Handler) avatar(w http.ResponseWriter, r *http.Request) {
 	contentType, data, err := h.svc.Avatar(r.Context(), identity.UserID(r.Context()), r.PathValue("userID"))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	contentType, data, err = still.Fit(contentType, data, r.URL.Query().Get("size"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	w.Header().Set("X-Content-Type-Options", "nosniff")
 	// The URL carries a content hash, so a changed picture is a new URL and this copy never goes stale.
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data) //nolint:errcheck // the status is already sent; a failed write only means the client went away
+	still.Serve(w, r, contentType, data, "private, max-age=31536000, immutable")
 }
 
 // team is scoped by the use-case: everything for a holder of accounts:read, else only the workspaces the caller manages.

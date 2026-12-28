@@ -393,27 +393,29 @@ func mapPREvent(e *githubapi.PullRequestEvent) (PREvent, bool) {
 	if e.Repo == nil || e.PullRequest == nil {
 		return PREvent{}, false
 	}
-	p := e.PullRequest
-	ev := PREvent{
-		Owner: e.Repo.GetOwner().GetLogin(),
-		Repo:  e.Repo.GetName(),
-		PR: PR{
-			Number:     p.GetNumber(),
-			Title:      ShownTitle(p),
-			Body:       p.GetBody(),
-			State:      PRState(p.GetState()),
-			Merged:     p.GetMerged(),
-			HeadSHA:    p.GetHead().GetSHA(),
-			BaseBranch: p.GetBase().GetRef(),
-			Author:     p.GetUser().GetLogin(),
-			UpdatedAt:  p.GetUpdatedAt().Time,
-		},
+	return PREvent{Owner: e.Repo.GetOwner().GetLogin(), Repo: e.Repo.GetName(), PR: *PRFromGitHub(e.PullRequest)}, true
+}
+
+// PRFromGitHub is a pull request as GitHub sends it, in a delivery or an API answer; a listed one has no merged flag, only
+// when it merged.
+func PRFromGitHub(p *githubapi.PullRequest) *PR {
+	pr := &PR{
+		Number:     p.GetNumber(),
+		Title:      ShownTitle(p),
+		Body:       p.GetBody(),
+		State:      PRState(p.GetState()),
+		Merged:     p.GetMerged() || !p.GetMergedAt().IsZero(),
+		HeadSHA:    p.GetHead().GetSHA(),
+		BaseBranch: p.GetBase().GetRef(),
+		Author:     p.GetUser().GetLogin(),
+		Fork:       FromFork(p),
+		UpdatedAt:  p.GetUpdatedAt().Time,
 	}
 	// A fork's branch lives in another repository, so it is no branch of this one.
-	if !FromFork(p) {
-		ev.PR.HeadBranch = p.GetHead().GetRef()
+	if !pr.Fork {
+		pr.HeadBranch = p.GetHead().GetRef()
 	}
-	return ev, true
+	return pr
 }
 
 func mapReviewEvent(e *githubapi.PullRequestReviewEvent) (ReviewSubmittedEvent, bool) {

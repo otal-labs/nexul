@@ -22,12 +22,9 @@ type FoundMemory struct {
 // memoryGetTool is Nexul's tool a run reads a memory with; harnesses prefix it (mcp__nexul__, nexul_, "nexul · ").
 const memoryGetTool = "memory_get"
 
-// failedStep is how a harness marks a failed step's summary (harness.Activity).
-const failedStep = " · failed"
-
 // MemoryReadOf is the memory a finished memory_get step read; false for any other step, a failed call, or one naming no id.
 func MemoryReadOf(e ActivityEntry) (string, bool) {
-	if e.Kind != harness.ActivityToolResult || strings.HasSuffix(e.Summary, failedStep) || !isMemoryGet(e.Tool) {
+	if e.Kind != harness.ActivityToolResult || strings.HasSuffix(e.Summary, harness.FailedSuffix) || !isMemoryGet(e.Tool) {
 		return "", false
 	}
 	id := inputID(e.Detail)

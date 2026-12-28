@@ -31,7 +31,7 @@ func asOwner(ctx context.Context) context.Context {
 func TestProjectCreateTool_ListsEverySuggestedIcon(t *testing.T) {
 	s, _, _ := newOwnerRepo(t, true)
 	desc := wsTool(t, s, "project_create").InputSchema.Properties["icon"].Description
-	for icon := range validProjectIcons {
+	for _, icon := range projectIcons {
 		assert.Contains(t, desc, string(icon))
 	}
 }

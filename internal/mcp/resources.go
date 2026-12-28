@@ -14,7 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
-// resource is one readable entity a user can attach to a conversation; a URI containing "{id}" is a template.
+// resource is one readable entity a user can attach to a conversation; its URI holds "{id}".
 type resource struct {
 	uri, name, title, description, mimeType string
 	read                                    func(ctx context.Context, id string) (string, error)
@@ -22,13 +22,9 @@ type resource struct {
 
 func (r resource) register(srv *sdk.Server, logger *slog.Logger) {
 	h := r.handler(logger)
-	if strings.Contains(r.uri, "{id}") {
-		srv.AddResourceTemplate(&sdk.ResourceTemplate{
-			URITemplate: r.uri, Name: r.name, Title: r.title, Description: r.description, MIMEType: r.mimeType,
-		}, h)
-		return
-	}
-	srv.AddResource(&sdk.Resource{URI: r.uri, Name: r.name, Title: r.title, Description: r.description, MIMEType: r.mimeType}, h)
+	srv.AddResourceTemplate(&sdk.ResourceTemplate{
+		URITemplate: r.uri, Name: r.name, Title: r.title, Description: r.description, MIMEType: r.mimeType,
+	}, h)
 }
 
 // handler reads live content, so the result is never cached; a missing or unreadable entity is not found, never leaked.

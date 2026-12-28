@@ -382,7 +382,7 @@ func (h *Host) installServer(ctx context.Context, o Options, settings map[string
 	if err := h.apply(ctx, u); err != nil {
 		return "", err
 	}
-	if err := h.waitHealthy(ctx, o.Port, u); err != nil {
+	if err := h.waitHealthyFor(ctx, o.Port, u, h.HealthTimeout); err != nil {
 		return "", err
 	}
 	return "running on port " + strconv.Itoa(o.Port), forgetBefore(u)

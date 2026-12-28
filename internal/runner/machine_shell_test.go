@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -157,12 +158,12 @@ func (f *fakeShellJobs) job(id string) shelljob.Job {
 // fakeMachineShells stands in for the runners' connections: it keeps each run's sink until the test ends it.
 type fakeMachineShells struct {
 	mu      sync.Mutex
-	sinks   map[string]ShellSink
+	sinks   map[string]shelljob.Sink
 	offline bool
 	started chan string
 }
 
-func (f *fakeMachineShells) RunMachineShell(_ context.Context, runnerID string, run ShellRun, sink ShellSink) error {
+func (f *fakeMachineShells) RunMachineShell(_ context.Context, runnerID string, run shelljob.Run, sink shelljob.Sink) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.offline {
@@ -179,8 +180,8 @@ func (f *fakeMachineShells) OpenMachineTerminal(context.Context, string, string,
 
 func (f *fakeMachineShells) ContainerRunner(string) string { return "r-edge" }
 
-func (f *fakeMachineShells) RunContainerShell(ctx context.Context, runnerID string, in shelljob.Container, run ShellRun, sink ShellSink) error {
-	run.Script = in.Name + ": " + run.Script
+func (f *fakeMachineShells) RunContainerShell(ctx context.Context, runnerID string, in shelljob.Container, run shelljob.Run, sink shelljob.Sink) error {
+	run.Command = in.Name + ": " + run.Command
 	return f.RunMachineShell(ctx, runnerID, run, sink)
 }
 
@@ -193,12 +194,12 @@ func (f *fakeMachineShells) CancelShell(_ context.Context, jobID string) error {
 	sink := f.sinks[jobID]
 	f.mu.Unlock()
 	if sink != nil {
-		sink.Done(ShellResult{Status: ShellStatusCancelled})
+		sink.Done(shelljob.End{Status: ShellStatusCancelled})
 	}
 	return nil
 }
 
-func (f *fakeMachineShells) sink(id string) ShellSink {
+func (f *fakeMachineShells) sink(id string) shelljob.Sink {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.sinks[id]
@@ -225,7 +226,7 @@ func newMachineShellFixture(t *testing.T) machineShellFixture {
 		"dev": {permissions.MachinesSee, permissions.MachinesDeploy},
 	}}
 	jobs := &fakeShellJobs{jobs: map[string]shelljob.Job{}}
-	shells := &fakeMachineShells{sinks: map[string]ShellSink{}, started: make(chan string, 16)}
+	shells := &fakeMachineShells{sinks: map[string]shelljob.Sink{}, started: make(chan string, 16)}
 	svc := NewService(repo, &fakeDispatch{}).WithMachines(machines).WithGate(gate).WithShells(jobs, shells)
 	t.Cleanup(svc.DrainShells)
 	return machineShellFixture{svc: svc, gate: gate, jobs: jobs, shells: shells}
@@ -302,8 +303,8 @@ func TestMachineShell_RecordsWhoRanWhatAndHowItEnded(t *testing.T) {
 		TimeoutSeconds: 60, Status: shelljob.Queued, CreatedAt: job.CreatedAt,
 	}, *job)
 	id := f.waitStarted(t)
-	f.shells.sink(id).Output([]ContainerLogLine{{Stream: LogStreamStdout, Line: "/dev/sda1 40G"}})
-	f.shells.sink(id).Done(ShellResult{Status: ShellStatusSucceeded})
+	f.shells.sink(id).Output([]containerlog.Line{{Stream: LogStreamStdout, Line: "/dev/sda1 40G"}})
+	f.shells.sink(id).Done(shelljob.End{Status: ShellStatusSucceeded})
 
 	got, err := f.svc.WaitShellJob(as("ops"), id)
 	require.NoError(t, err)
@@ -365,7 +366,7 @@ func TestMachineShell_AQueuedCommandIsCheckedAgainAtTheFront(t *testing.T) {
 	sinks := slices.Collect(maps.Values(f.shells.sinks))
 	f.shells.mu.Unlock()
 	for _, sink := range sinks {
-		sink.Done(ShellResult{Status: ShellStatusSucceeded})
+		sink.Done(shelljob.End{Status: ShellStatusSucceeded})
 	}
 	f.svc.DrainShells()
 	assert.Equal(t, shelljob.Cancelled, f.jobs.job(queued.ID).Status)

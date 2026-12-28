@@ -173,10 +173,7 @@ func (r *Runner) requireWorkspace(ctx context.Context, workspaceID string, actio
 	if r.queue == nil {
 		return fmt.Errorf("%w: auto plays are not running on this server", apperrs.ErrNotFound)
 	}
-	if err := allowed(ctx, r.perm, actorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action)); err != nil {
-		return err
-	}
-	return nil
+	return allowed(ctx, r.perm, actorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action))
 }
 
 // capCheck is what the caps decided for one queued run: why it may not start, or the count its start crosses from.

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 	"github.com/otal-labs/nexul/internal/platform/version"
 )
 
@@ -80,11 +81,7 @@ func (r runTokens) write(session string, kept []RunToken) error {
 		return fmt.Errorf("encode a run's token: %w", err)
 	}
 	// Written aside and moved in, so the agent's helper never reads half a file.
-	tmp := r.file(session) + ".new"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return fmt.Errorf("write a run's token: %w", err)
-	}
-	if err := os.Rename(tmp, r.file(session)); err != nil {
+	if err := osfile.WriteFile(r.file(session), raw, 0o600); err != nil {
 		return fmt.Errorf("write a run's token: %w", err)
 	}
 	return nil

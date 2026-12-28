@@ -412,18 +412,15 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 	}
 
 	if f.Type == FrameAssignUpgrade {
-		send := func(fr Frame) error {
+		send := func(fr Frame) {
 			c.sendFrame(ctx, conn, fr)
 			if fr.Type == FrameUpgradeResult {
 				c.jobFinished(fr.ID)
 			}
-			return nil
 		}
-		// sendFrame logs and swallows write failures rather than returning them, so Upgrade always runs to its
-		// terminal frame; the error return exists for Upgrade's own early-return control flow, not for this call.
 		run(func() {
-			defer c.contained(f, func(msg string) { _ = send(upgradeFailed(f, msg)) }) //nolint:errcheck // send logs a write it loses
-			_ = c.cfg.Executor.Upgrade(jobCtx, f, send)                                //nolint:errcheck // Upgrade reports its outcome in its own terminal frame
+			defer c.contained(f, func(msg string) { send(upgradeFailed(f, msg)) })
+			c.cfg.Executor.Upgrade(jobCtx, f, send)
 		})
 		return
 	}
@@ -433,7 +430,6 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 		ID:               f.ID,
 		Repo:             f.Repo,
 		Ref:              f.Ref,
-		Steps:            f.Steps,
 		Service:          f.Service,
 		Image:            f.Image,
 		Env:              f.Env,

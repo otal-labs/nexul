@@ -70,11 +70,7 @@ func saveRelease(ctx context.Context, t *tickets.Service, w *workspace.Service, 
 	if err != nil {
 		return nil, err
 	}
-	date := ""
-	if in.Date != nil {
-		date = *in.Date
-	}
-	r, err := t.CreateRelease(ctx, p.ID, *in.Name, date)
+	r, err := t.CreateRelease(ctx, p.ID, *in.Name, valueOr(in.Date, ""))
 	if err != nil || (in.State == nil && in.Archived == nil) {
 		return r, err
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 const (
@@ -69,12 +70,12 @@ func (r *Runner) chaseQuestions(ctx context.Context) (time.Duration, error) {
 			r.stopUnanswered(ctx, w.TrailID)
 			continue
 		}
-		next = minTime(next, stopAt)
+		next = wake.Earlier(next, stopAt)
 		if w.Reminded {
 			continue
 		}
 		if now.Before(remindAt) {
-			next = minTime(next, remindAt)
+			next = wake.Earlier(next, remindAt)
 			continue
 		}
 		if err := r.remindQuestion(ctx, w, now); err != nil {
@@ -127,13 +128,6 @@ func (r *Runner) targetTitleAs(ctx context.Context, trail *Trail) string {
 
 func maxTime(a, b time.Time) time.Time {
 	if b.After(a) {
-		return b
-	}
-	return a
-}
-
-func minTime(a, b time.Time) time.Time {
-	if b.Before(a) {
 		return b
 	}
 	return a

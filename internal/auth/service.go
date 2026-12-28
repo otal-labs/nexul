@@ -4,11 +4,8 @@ package auth
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -18,12 +15,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
-
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/freshdns"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/oauthx"
 	"github.com/otal-labs/nexul/internal/platform/opensocket"
@@ -136,28 +133,15 @@ func (c *HTTPGitHubClient) grant(ctx context.Context, form url.Values) (GitHubGr
 }
 
 // FetchUser fetches the user's identity; the numeric ID is the stable key, login/name/avatar sync every sign-in.
-func (c *HTTPGitHubClient) FetchUser(ctx context.Context, accessToken string) (user *GitHubUser, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.userURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+accessToken)
-	req.Header.Set("Accept", "application/json")
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("fetch user: %w", apperrs.Retryable(err))
-	}
-	defer func() {
-		err = errors.Join(err, resp.Body.Close())
-	}()
+func (c *HTTPGitHubClient) FetchUser(ctx context.Context, accessToken string) (*GitHubUser, error) {
 	var body struct {
 		ID        int64  `json:"id"`
 		Login     string `json:"login"`
 		Name      string `json:"name"`
 		AvatarURL string `json:"avatar_url"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return nil, fmt.Errorf("fetch user: %w", apperrs.Retryable(err))
+	if err := fetchUser(ctx, c.client, c.userURL, accessToken, &body); err != nil {
+		return nil, err
 	}
 	if body.ID == 0 || body.Login == "" {
 		return nil, fmt.Errorf("%w: github returned an incomplete user", apperrs.ErrUnauthorized)
@@ -536,7 +520,7 @@ func (s *Service) DevLoginEnabled() bool {
 
 // DevLogin mints a session for a fixed local identity, skipping the GitHub round trip, via Login's upsert-then-mint.
 func (s *Service) DevLogin(ctx context.Context) (string, error) {
-	identity := &Identity{UserID: newUserID(), Provider: ProviderDev, ProviderUserID: "dev", Login: "dev", Name: "Dev User"}
+	identity := &Identity{UserID: ids.New(), Provider: ProviderDev, ProviderUserID: "dev", Login: "dev", Name: "Dev User"}
 	user, err := s.findOrCreateLoginUser(ctx, identity)
 	if err != nil {
 		return "", err
@@ -563,13 +547,7 @@ func (s *Service) AuthorizeURLFor(ctx context.Context, provider Provider, state 
 }
 
 // NewState returns a cryptographically random CSRF state token.
-func (s *Service) NewState() (string, error) {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("generate oauth state: %w", err)
-	}
-	return hex.EncodeToString(b), nil
-}
+func (s *Service) NewState() string { return crypto.RandomHex(16) }
 
 // Login is LoginWith for GitHub.
 func (s *Service) Login(ctx context.Context, code string) (string, error) {
@@ -597,7 +575,7 @@ func (s *Service) LoginWith(ctx context.Context, provider Provider, code string)
 	if err != nil {
 		return "", err
 	}
-	user, err := s.findOrCreateLoginUser(ctx, providerIdentity(newUserID(), provider, pu))
+	user, err := s.findOrCreateLoginUser(ctx, providerIdentity(ids.New(), provider, pu))
 	if err != nil {
 		return "", err
 	}
@@ -639,7 +617,7 @@ func (s *Service) findOrCreateLoginUser(ctx context.Context, identity *Identity)
 	if count != 0 {
 		return nil, errInvitationRequired
 	}
-	user, err = s.cfg.Users.CreateFirstUser(ctx, identity, eventbus.OutboxEvent{ID: newUserID(), Topic: TopicAccountAdmitted, Payload: AccountLifecycleEvent{AccountID: identity.UserID}})
+	user, err = s.cfg.Users.CreateFirstUser(ctx, identity, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicAccountAdmitted, Payload: AccountLifecycleEvent{AccountID: identity.UserID}})
 	if err != nil {
 		if errors.Is(err, apperrs.ErrConflict) {
 			return nil, errInvitationRequired
@@ -754,12 +732,4 @@ func validateInstanceURL(raw string) error {
 		return fmt.Errorf("%w: instance URL must be an absolute http(s) URL", apperrs.ErrInvalid)
 	}
 	return nil
-}
-
-func newUserID() string {
-	id, err := uuid.NewV7()
-	if err != nil {
-		return uuid.NewString()
-	}
-	return id.String()
 }

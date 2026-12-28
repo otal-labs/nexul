@@ -252,7 +252,6 @@ func (s *NotificationService) RunCleanupLoop(ctx context.Context, log *slog.Logg
 		read, old, err := s.CleanupExpired(ctx)
 		if err != nil {
 			log.Warn("notification retention cleanup failed", "error", err)
-			continue
 		}
 		if read+old > 0 {
 			log.Info("notification retention cleanup", "read_deleted", read, "old_deleted", old)
@@ -669,9 +668,9 @@ func playNotice(e playRunFinishedEvent, outcome string) notice {
 
 // stackNotice is the stack a notice is about and where it lives.
 type stackNotice struct {
-	ID          string
-	WorkspaceID string
-	ProjectID   string
+	StackID     string `json:"stack_id"`
+	WorkspaceID string `json:"workspace_id"`
+	ProjectID   string `json:"project_id"`
 }
 
 // notifyStackWatchers tells everyone in the stack's workspace who reads it and has not opted out; a stack outside every
@@ -684,19 +683,19 @@ func (s *NotificationService) notifyStackWatchers(ctx context.Context, st stackN
 	if err != nil {
 		return fmt.Errorf("list members for workspace %s: %w", st.WorkspaceID, err)
 	}
-	optedOut, err := s.unwatch.ListUnwatcherIDs(ctx, st.ID)
+	optedOut, err := s.unwatch.ListUnwatcherIDs(ctx, st.StackID)
 	if err != nil {
-		return fmt.Errorf("list opt-outs of stack %s: %w", st.ID, err)
+		return fmt.Errorf("list opt-outs of stack %s: %w", st.StackID, err)
 	}
 	watchers := slices.DeleteFunc(slices.Clone(userIDs), func(id string) bool { return slices.Contains(optedOut, id) })
-	n := notice{subjectType: SubjectStack, subjectID: st.ID, subjectTitle: message, workspaceID: st.WorkspaceID, projectID: st.ProjectID}
+	n := notice{subjectType: SubjectStack, subjectID: st.StackID, subjectTitle: message, workspaceID: st.WorkspaceID, projectID: st.ProjectID}
 	return s.fanOutByUserID(ctx, evtKey(ctx), n, kind, watchers)
 }
 
 // onServiceStopped tells a stack's watchers a service went down, with how it exited.
 func (s *NotificationService) onServiceStopped(ctx context.Context, e serviceOutageEvent) error {
 	message := fmt.Sprintf("%s crashed on %s: %s", e.Service, e.StackName, exitReason(e))
-	return s.notifyStackWatchers(ctx, e.stack(), KindServiceStopped, message)
+	return s.notifyStackWatchers(ctx, e.stackNotice, KindServiceStopped, message)
 }
 
 // onServiceRecovered tells a stack's watchers the service has stayed up.
@@ -708,11 +707,11 @@ func (s *NotificationService) onServiceRecovered(ctx context.Context, e serviceO
 	if e.Finished {
 		message = fmt.Sprintf("%s ran to its end on %s", e.Service, e.StackName)
 	}
-	return s.notifyStackWatchers(ctx, e.stack(), KindServiceRecovered, message)
+	return s.notifyStackWatchers(ctx, e.stackNotice, KindServiceRecovered, message)
 }
 
 func (s *NotificationService) onDegradedStarted(ctx context.Context, e degradedEvent) error {
-	return s.notifyStackWatchers(ctx, e.stack(), KindDegradedStarted, fmt.Sprintf("%s is unhealthy on %s: it runs, but its health check fails", e.Service, e.StackName))
+	return s.notifyStackWatchers(ctx, e.stackNotice, KindDegradedStarted, fmt.Sprintf("%s is unhealthy on %s: it runs, but its health check fails", e.Service, e.StackName))
 }
 
 // onDegradedEnded stays quiet about a container that crashed: the outage that takes over tells the same people.
@@ -723,7 +722,7 @@ func (s *NotificationService) onDegradedEnded(ctx context.Context, e degradedEve
 	if message == "" {
 		return nil
 	}
-	return s.notifyStackWatchers(ctx, e.stack(), KindDegradedEnded, fmt.Sprintf(message, e.Service, e.StackName))
+	return s.notifyStackWatchers(ctx, e.stackNotice, KindDegradedEnded, fmt.Sprintf(message, e.Service, e.StackName))
 }
 
 // onOnCallPaged pages the one person on call. The title says it all by itself, since a phone app from before pages shows
@@ -907,13 +906,13 @@ func pageTitle(e onCallPagedEvent) string {
 // onErrorRateCrossed tells a stack's watchers its share of 5xx answers went over the rule.
 func (s *NotificationService) onErrorRateCrossed(ctx context.Context, e errorRateEvent) error {
 	message := fmt.Sprintf("5xx at %s on %s over the last %d minutes, above %s", percentText(e.PeakPercent), e.StackName, e.WindowMinutes, percentText(e.LimitPercent))
-	return s.notifyStackWatchers(ctx, e.stack(), KindErrorRateCrossed, message)
+	return s.notifyStackWatchers(ctx, e.stackNotice, KindErrorRateCrossed, message)
 }
 
 // onErrorRateRecovered tells a stack's watchers the share has stayed under the limit.
 func (s *NotificationService) onErrorRateRecovered(ctx context.Context, e errorRateEvent) error {
 	message := fmt.Sprintf("5xx on %s is back under %s", e.StackName, percentText(e.LimitPercent))
-	return s.notifyStackWatchers(ctx, e.stack(), KindErrorRateRecovered, message)
+	return s.notifyStackWatchers(ctx, e.stackNotice, KindErrorRateRecovered, message)
 }
 
 // onScanCompleted tells a stack's watchers of its new critical findings in one notice; most scans have none.
@@ -925,7 +924,7 @@ func (s *NotificationService) onScanCompleted(ctx context.Context, e scanComplet
 	if e.NewCritical > 1 {
 		message = fmt.Sprintf("%s runs %d critical vulnerabilities that have a fix, %s among them", e.StackName, e.NewCritical, e.NewCriticalIDs[0])
 	}
-	return s.notifyStackWatchers(ctx, e.stack(), KindScanCompleted, message)
+	return s.notifyStackWatchers(ctx, e.stackNotice, KindScanCompleted, message)
 }
 
 // percentText reads a share like "7.2%" or "5%".
@@ -1137,18 +1136,7 @@ func (s *NotificationService) onMachineThreshold(ctx context.Context, e machineT
 	if kind == KindMachineRecovered {
 		title = fmt.Sprintf("Disk on %s is back under %s", e.MachineName, percentText(e.LimitPercent))
 	}
-	key := evtKey(ctx)
-	for _, userID := range userIDs {
-		workspaceID, err := s.firstWorkspace(ctx, userID)
-		if err != nil {
-			return err
-		}
-		n := notice{subjectType: SubjectMachine, subjectID: e.MachineID, subjectTitle: title, workspaceID: workspaceID}
-		if err := s.fanOutByUserID(ctx, key, n, kind, []string{userID}); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.tellEach(ctx, userIDs, kind, notice{subjectType: SubjectMachine, subjectID: e.MachineID, subjectTitle: title})
 }
 
 // tokenRejectedTitle names what holds the token and the command that sets a new one; it never carries a token.

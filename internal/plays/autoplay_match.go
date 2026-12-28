@@ -620,9 +620,7 @@ func (r *Runner) matchOne(ctx context.Context, workspaceID string, a *AutoPlay, 
 			return false, err
 		}
 		if swept {
-			it.Status, it.Reason, it.DecidedAt = QueueSkipped, "a scheduled sweep was working on it", &now
-			_, err := r.queue.EnqueueRun(ctx, it, r.queueEvent(TopicQueued, it))
-			return false, err
+			return false, r.recordSkip(ctx, it, "a scheduled sweep was working on it")
 		}
 	}
 	if m.pr != nil {
@@ -701,9 +699,7 @@ func (r *Runner) offer(ctx context.Context, a *AutoPlay, it *QueueItem) (bool, e
 			return false, err
 		}
 		if ran {
-			it.Status, it.Reason, it.DecidedAt = QueueSkipped, fmt.Sprintf("it ran on this %s within the last %s", it.TargetType, windowText(a.OnceWithinMinutes)), &now
-			_, err := r.queue.EnqueueRun(ctx, it, r.queueEvent(TopicQueued, it))
-			return false, err
+			return false, r.recordSkip(ctx, it, fmt.Sprintf("it ran on this %s within the last %s", it.TargetType, windowText(a.OnceWithinMinutes)))
 		}
 	}
 	reason, err := r.whyNobody(ctx, it)

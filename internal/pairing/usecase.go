@@ -804,14 +804,10 @@ func (s *Service) ResolveSetupTurnTarget(ctx context.Context, userID, computerID
 	if projectID != "" {
 		return &ResolvedTarget{Computer: session, HarnessProjectID: projectID, Provider: strings.TrimSpace(provider)}, nil
 	}
-	return s.setupTurnInChatFolder(ctx, userID, computerID, provider)
+	return s.setupTurnInChatFolder(ctx, userID, session, provider)
 }
 
-func (s *Service) setupTurnInChatFolder(ctx context.Context, userID, computerID, provider string) (*ResolvedTarget, error) {
-	session, err := s.sessionComputer(ctx, userID, computerID)
-	if err != nil {
-		return nil, err
-	}
+func (s *Service) setupTurnInChatFolder(ctx context.Context, userID string, session Computer, provider string) (*ResolvedTarget, error) {
 	client, err := s.client(session.Kind)
 	if err != nil {
 		return nil, err
@@ -973,7 +969,6 @@ func spentIDs(windows []harness.UsageWindow, now time.Time) []string {
 	return ids
 }
 
-// pickProvider finds the stored instance id among the harness's providers; an empty one takes the first usable, else the harness default.
 // listsMore is whether T3 Code lists a provider facts lack, as it does once it checks a provider it listed unchecked.
 func listsMore(facts *Facts, providers []harness.Provider) bool {
 	return facts != nil && slices.ContainsFunc(providers, func(p harness.Provider) bool {
@@ -981,6 +976,7 @@ func listsMore(facts *Facts, providers []harness.Provider) bool {
 	})
 }
 
+// pickProvider finds the stored instance id among the harness's providers; an empty one takes the first usable, else the harness default.
 func pickProvider(providers []harness.Provider, id string, usable func(harness.Provider) bool) (harness.Provider, error) {
 	if i := slices.IndexFunc(providers, usable); id == "" && i >= 0 {
 		return providers[i], nil
@@ -996,7 +992,7 @@ func pickProvider(providers []harness.Provider, id string, usable func(harness.P
 	return harness.Provider{}, fmt.Errorf("%w: provider %s is not available on this computer", apperrs.ErrInvalid, id)
 }
 
-// resolveTarget is the resolution order with no setup gate; only the gated and preview entry points call it.
+// fillPick fills what pick leaves empty from fallback; a model brings its options.
 func fillPick(pick, fallback modelPick) modelPick {
 	if pick.provider == "" {
 		pick.provider = fallback.provider

@@ -262,11 +262,6 @@ func (c *Conn) Err() error {
 	return c.err
 }
 
-// Config is the raw server.getConfig handshake result.
-func (c *Conn) Config() json.RawMessage {
-	return c.config
-}
-
 // Protocol is the orchestration protocol the handshake's environment names, 1 when it names none.
 func (c *Conn) Protocol() int {
 	return c.protocol
@@ -284,28 +279,21 @@ type wsTicketResponse struct {
 }
 
 // mintWSTicket trades the bearer session for a short-lived WS ticket; the response schema is undocumented.
-func mintWSTicket(ctx context.Context, client *http.Client, serverURL, bearerToken string) (ticket string, err error) {
+func mintWSTicket(ctx context.Context, client *http.Client, serverURL, bearerToken string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, serverURL+wsTicketPath, nil)
 	if err != nil {
 		return "", fmt.Errorf("build websocket-ticket request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+bearerToken)
-	resp, err := client.Do(req)
+	body, status, err := doStatus(client, req)
 	if err != nil {
-		return "", apperrs.Retryable(fmt.Errorf("reach T3 server: %w", err))
+		return "", err
 	}
-	defer func() {
-		err = errors.Join(err, resp.Body.Close())
-	}()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
-	if err != nil {
-		return "", fmt.Errorf("read websocket-ticket response: %w", err)
+	if status == http.StatusUnauthorized || status == http.StatusForbidden {
+		return "", fmt.Errorf("%w (%d): %s", harness.ErrSessionRejected, status, strings.TrimSpace(string(body)))
 	}
-	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return "", fmt.Errorf("%w (%d): %s", harness.ErrSessionRejected, resp.StatusCode, strings.TrimSpace(string(body)))
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("%w: T3 websocket-ticket responded %d: %s", apperrs.ErrInvalid, resp.StatusCode, strings.TrimSpace(string(body)))
+	if status != http.StatusOK {
+		return "", fmt.Errorf("%w: T3 websocket-ticket responded %d: %s", apperrs.ErrInvalid, status, strings.TrimSpace(string(body)))
 	}
 	var out wsTicketResponse
 	if err := json.Unmarshal(body, &out); err != nil {

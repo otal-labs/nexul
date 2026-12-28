@@ -89,25 +89,27 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	}).WithUpgrades(store.InstanceUpgrades).WithBus(bus).WithGate(svc.accessSvc).
 		WithEnrollDir(filepath.Join(filepath.Dir(cfg.DBPath), "enroll")).
 		WithAutomationsHosts(runnerAutomationsHostsAdapter{svc: svc.automationHostsSvc}).
-		WithLicense(func(ctx context.Context) (any, error) { return svc.licenseSvc.Status(ctx) }).
-		WithSSO(func(ctx context.Context) (any, error) { return svc.ssoSvc.View(ctx) }).
-		WithSAML(func(ctx context.Context) (any, error) { return svc.ssoSvc.SAMLView(ctx) }).
-		WithBranding(func(ctx context.Context) (any, error) { return svc.brandingSvc.Get(ctx) }).
-		WithAudit(func(ctx context.Context) (any, error) { return svc.auditlogSvc.View(ctx) }).
-		WithEmail(func(ctx context.Context) (any, error) {
-			st, err := svc.emailSvc.Settings(ctx)
-			if errors.Is(err, apperrs.ErrForbidden) {
-				return nil, nil
-			}
-			return st, err
-		}).
-		WithBackups(func(ctx context.Context) (any, error) { return svc.backupsSvc.Summary(ctx) }).
-		WithSearchIndex(func(ctx context.Context) (any, error) {
-			v, err := svc.searchIndexSvc.View(ctx)
-			if errors.Is(err, apperrs.ErrForbidden) {
-				return nil, nil
-			}
-			return v, err
+		WithInstanceSettings(runner.InstanceSettings{
+			License:  func(ctx context.Context) (any, error) { return svc.licenseSvc.Status(ctx) },
+			SSO:      func(ctx context.Context) (any, error) { return svc.ssoSvc.View(ctx) },
+			SAML:     func(ctx context.Context) (any, error) { return svc.ssoSvc.SAMLView(ctx) },
+			Branding: func(ctx context.Context) (any, error) { return svc.brandingSvc.Get(ctx) },
+			Audit:    func(ctx context.Context) (any, error) { return svc.auditlogSvc.View(ctx) },
+			Email: func(ctx context.Context) (any, error) {
+				st, err := svc.emailSvc.Settings(ctx)
+				if errors.Is(err, apperrs.ErrForbidden) {
+					return nil, nil
+				}
+				return st, err
+			},
+			Backups: func(ctx context.Context) (any, error) { return svc.backupsSvc.Summary(ctx) },
+			SearchIndex: func(ctx context.Context) (any, error) {
+				v, err := svc.searchIndexSvc.View(ctx)
+				if errors.Is(err, apperrs.ErrForbidden) {
+					return nil, nil
+				}
+				return v, err
+			},
 		}).
 		WithOldRunMasking(store.OldRunMasking.Status).
 		WithStylingGuide(branding.StylingGuide()).

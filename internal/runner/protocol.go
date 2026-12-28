@@ -206,10 +206,11 @@ const (
 
 // Frame is the flat JSON wire message of the runner protocol; per-type field requirements are enforced by Validate.
 type Frame struct {
-	Type     FrameType         `json:"type"`
-	ID       string            `json:"id,omitempty"`
-	Repo     string            `json:"repo,omitempty"`
-	Ref      string            `json:"ref,omitempty"`
+	Type FrameType `json:"type"`
+	ID   string    `json:"id,omitempty"`
+	Repo string    `json:"repo,omitempty"`
+	Ref  string    `json:"ref,omitempty"`
+	// Steps is unset by every server and read by no runner; it stays because the protocol only grows (ADR 0082).
 	Steps    []string          `json:"steps,omitempty"`
 	Service  string            `json:"service,omitempty"`
 	Image    string            `json:"image,omitempty"`
@@ -461,20 +462,20 @@ type ObservedNetwork struct {
 // frameValidators maps each frame type to the check for the fields it requires.
 var frameValidators = map[FrameType]func(*Frame) error{
 	FrameHeartbeat:           (*Frame).validateNothing,
-	FrameAssignBuild:         (*Frame).validateAssignBuild,
+	FrameAssignBuild:         (*Frame).validateRepoAndRef,
 	FrameAssignDeploy:        (*Frame).validateAssignDeploy,
-	FrameCancel:              (*Frame).validateCancel,
+	FrameCancel:              (*Frame).validateID,
 	FrameBuildProgress:       (*Frame).validateBuildProgress,
 	FrameBuildResult:         (*Frame).validateBuildResult,
 	FrameDeployProgress:      (*Frame).validateDeployProgress,
 	FrameDeployResult:        (*Frame).validateDeployResult,
 	FrameDeployLog:           (*Frame).validateDeployLog,
-	FrameDiscover:            (*Frame).validateDiscover,
-	FrameDiscoverResult:      (*Frame).validateDiscoverResult,
+	FrameDiscover:            (*Frame).validateID,
+	FrameDiscoverResult:      (*Frame).validateID,
 	FrameJoinNetworks:        (*Frame).validateJoinNetworks,
-	FrameJoinNetworksResult:  (*Frame).validateJoinNetworksResult,
+	FrameJoinNetworksResult:  (*Frame).validateGatewayContainer,
 	FrameGatewayRoutes:       (*Frame).validateGatewayRoutes,
-	FrameGatewayRoutesResult: (*Frame).validateGatewayRoutesResult,
+	FrameGatewayRoutesResult: (*Frame).validateGatewayContainer,
 	FrameStackTeardown:       (*Frame).validateStackTeardown,
 	FrameStackTeardownResult: (*Frame).validateStackTeardownResult,
 	FrameUpdate:              (*Frame).validateUpdate,
@@ -520,7 +521,7 @@ var frameValidators = map[FrameType]func(*Frame) error{
 	FrameImageCancel:         (*Frame).validateDeployID,
 	FrameImageSend:           (*Frame).validateID,
 	FrameImageLoad:           (*Frame).validateDeployID,
-	FrameBuildPlan:           (*Frame).validateBuildPlan,
+	FrameBuildPlan:           (*Frame).validateRepoAndRef,
 	FrameBuildPlanned:        (*Frame).validateID,
 	FrameShellOutput:         (*Frame).validateLogsChunk,
 	FrameShellResult:         (*Frame).validateShellResult,
@@ -566,9 +567,9 @@ func (f *Frame) validateNothing() error {
 	return nil
 }
 
-func (f *Frame) validateAssignBuild() error {
+func (f *Frame) validateRepoAndRef() error {
 	if f.ID == "" || f.Repo == "" || f.Ref == "" {
-		return fmt.Errorf("%w: assign_build requires id, repo and ref", apperrs.ErrInvalid)
+		return fmt.Errorf("%w: %s requires id, repo and ref", apperrs.ErrInvalid, f.Type)
 	}
 	return nil
 }
@@ -576,13 +577,6 @@ func (f *Frame) validateAssignBuild() error {
 func (f *Frame) validateAssignDeploy() error {
 	if f.ID == "" || f.Service == "" || (f.Image == "" && f.ComposeFile == "") {
 		return fmt.Errorf("%w: assign_deploy requires id, service and an image or a compose file", apperrs.ErrInvalid)
-	}
-	return nil
-}
-
-func (f *Frame) validateCancel() error {
-	if f.ID == "" {
-		return fmt.Errorf("%w: cancel requires id", apperrs.ErrInvalid)
 	}
 	return nil
 }
@@ -622,13 +616,6 @@ func (f *Frame) validateDeployLog() error {
 	return nil
 }
 
-func (f *Frame) validateDiscover() error {
-	if f.ID == "" {
-		return fmt.Errorf("%w: discover requires id", apperrs.ErrInvalid)
-	}
-	return nil
-}
-
 func (f *Frame) validateJoinNetworks() error {
 	if f.GatewayContainer == "" || len(f.JoinNetworks) == 0 {
 		return fmt.Errorf("%w: join_networks requires gateway_container and at least one network", apperrs.ErrInvalid)
@@ -636,16 +623,9 @@ func (f *Frame) validateJoinNetworks() error {
 	return nil
 }
 
-func (f *Frame) validateDiscoverResult() error {
-	if f.ID == "" {
-		return fmt.Errorf("%w: discover_result requires id", apperrs.ErrInvalid)
-	}
-	return nil
-}
-
-func (f *Frame) validateJoinNetworksResult() error {
+func (f *Frame) validateGatewayContainer() error {
 	if f.GatewayContainer == "" {
-		return fmt.Errorf("%w: join_networks_result requires gateway_container", apperrs.ErrInvalid)
+		return fmt.Errorf("%w: %s requires gateway_container", apperrs.ErrInvalid, f.Type)
 	}
 	return nil
 }
@@ -653,13 +633,6 @@ func (f *Frame) validateJoinNetworksResult() error {
 func (f *Frame) validateGatewayRoutes() error {
 	if f.GatewayContainer == "" || f.GatewayRoutes == "" {
 		return fmt.Errorf("%w: gateway_routes requires gateway_container and gateway_routes", apperrs.ErrInvalid)
-	}
-	return nil
-}
-
-func (f *Frame) validateGatewayRoutesResult() error {
-	if f.GatewayContainer == "" {
-		return fmt.Errorf("%w: gateway_routes_result requires gateway_container", apperrs.ErrInvalid)
 	}
 	return nil
 }
@@ -775,13 +748,6 @@ func (f *Frame) validateT3PairToken() error {
 	return nil
 }
 
-func (f *Frame) validateBuildPlan() error {
-	if f.ID == "" || f.Repo == "" || f.Ref == "" {
-		return fmt.Errorf("%w: build_plan requires id, repo and ref", apperrs.ErrInvalid)
-	}
-	return nil
-}
-
 func (f *Frame) validateGitClone() error {
 	if f.ID == "" || f.Repo == "" || f.Path == "" {
 		return fmt.Errorf("%w: git_clone requires id, repo and path", apperrs.ErrInvalid)
@@ -892,18 +858,6 @@ func ParseFrame(data []byte) (*Frame, error) {
 		return nil, err
 	}
 	return &f, nil
-}
-
-// Encode validates and serializes the frame, so protocol bugs surface at the call site, not on the peer.
-func (f *Frame) Encode() ([]byte, error) {
-	if err := f.Validate(); err != nil {
-		return nil, err
-	}
-	data, err := json.Marshal(f)
-	if err != nil {
-		return nil, fmt.Errorf("encode frame: %w", err)
-	}
-	return data, nil
 }
 
 func oneOf(v string, opts ...string) bool {

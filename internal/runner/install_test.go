@@ -18,41 +18,12 @@ func (f *fakeSettingsReader) GetInstanceURL(context.Context) (string, error) {
 }
 
 func TestInstallDownloadURL(t *testing.T) {
-	tests := []struct {
-		name        string
-		instanceURL string
-		requestHost string
-		requestTLS  bool
-		want        string
-	}{
-		{
-			name:        "instance url's scheme and host are used as-is, including its port",
-			instanceURL: "https://app.example.com:9443",
-			requestHost: "ignored.example",
-			want:        "https://app.example.com:9443/api/runners/download",
-		},
-		{
-			name:        "no instance url falls back to the request host over TLS",
-			requestHost: "app.local:8443",
-			requestTLS:  true,
-			want:        "https://app.local:8443/api/runners/download",
-		},
-		{
-			name:        "no instance url falls back to the request host without TLS",
-			requestHost: "app.local",
-			want:        "http://app.local/api/runners/download",
-		},
-		{
-			name:        "unparseable instance url falls back to the request host",
-			instanceURL: "://not-a-url",
-			requestHost: "app.local",
-			want:        "http://app.local/api/runners/download",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := InstallDownloadURL(tt.instanceURL, tt.requestHost, tt.requestTLS)
-			assert.Equal(t, tt.want, got)
-		})
+	got, ok := installDownloadURL("https://app.example.com:9443/ignored")
+	assert.True(t, ok)
+	assert.Equal(t, "https://app.example.com:9443/api/runners/download", got, "its scheme and host, port included")
+
+	for _, unusable := range []string{"", "://not-a-url", "app.example.com"} {
+		_, ok := installDownloadURL(unusable)
+		assert.False(t, ok, unusable)
 	}
 }

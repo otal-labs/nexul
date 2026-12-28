@@ -7,7 +7,6 @@ import (
 	"maps"
 	"net/url"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -168,12 +167,7 @@ type ConnectorStatus struct {
 // List returns each registry entry the caller may read with its current CredentialStatus, zero-valued for connectors
 // never connected; reading none is forbidden.
 func (s *Service) List(ctx context.Context) ([]ConnectorStatus, error) {
-	regs := make([]Connector, 0, len(s.registry))
-	for _, c := range s.registry {
-		regs = append(regs, c)
-	}
-	sort.Slice(regs, func(i, j int) bool { return regs[i].ID < regs[j].ID })
-
+	regs := byID(s.registry)
 	out := make([]ConnectorStatus, 0, len(regs))
 	var refused error
 	for _, c := range regs {
@@ -228,10 +222,7 @@ func (s *Service) AuthorizeURL(ctx context.Context, connectorID, state string) (
 
 // StartOAuth begins userID's sign-in at connectorID's provider.
 func (s *Service) StartOAuth(ctx context.Context, connectorID, userID string) (OAuthStart, error) {
-	state, err := newNonce()
-	if err != nil {
-		return OAuthStart{}, err
-	}
+	state := newNonce()
 	target, err := s.AuthorizeURL(ctx, connectorID, state)
 	if err != nil {
 		return OAuthStart{}, err
@@ -305,10 +296,7 @@ func (s *Service) toInstall(in signIn, exchangeErr error) (*OAuthStart, error) {
 	if err != nil {
 		return nil, exchangeErr
 	}
-	state, err := newNonce()
-	if err != nil {
-		return nil, err
-	}
+	state := newNonce()
 	q := u.Query()
 	q.Set("state", state)
 	u.RawQuery = q.Encode()

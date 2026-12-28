@@ -709,10 +709,7 @@ func (s *Service) requireSees(ctx context.Context, p *Play) error {
 
 // requireOn refuses a caller who can see p but doesn't hold action on it.
 func (s *Service) requireOn(ctx context.Context, p *Play, action permissions.Action) error {
-	if err := allowed(ctx, s.perm, actorID(ctx), p.WorkspaceID, action, resourceTypePlay, p.ID, fmt.Errorf("%w: %s required on play %q", apperrs.ErrForbidden, action, p.Label)); err != nil {
-		return err
-	}
-	return nil
+	return allowed(ctx, s.perm, actorID(ctx), p.WorkspaceID, action, resourceTypePlay, p.ID, fmt.Errorf("%w: %s required on play %q", apperrs.ErrForbidden, action, p.Label))
 }
 
 // unseenExclusions are the play's excluded projects its editor cannot open: they never saw them, so saving keeps them.
@@ -727,10 +724,7 @@ func (s *Service) unseenExclusions(ctx context.Context, p *Play) []string {
 }
 
 func (s *Service) require(ctx context.Context, workspaceID string, action permissions.Action) error {
-	if err := allowed(ctx, s.perm, actorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action)); err != nil {
-		return err
-	}
-	return nil
+	return allowed(ctx, s.perm, actorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action))
 }
 
 func (s *Service) event(topic string, payload any) eventbus.OutboxEvent {

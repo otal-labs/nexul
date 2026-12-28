@@ -74,6 +74,6 @@ func TestContainerShell_ACommandEndsWhenItsPersonCanNoLongerOpenTheStack(t *test
 		assert.Contains(t, ended.Error, "can no longer be opened")
 		assert.Equal(t, "shop-web-1", ended.Container)
 		assert.Equal(t, shelljob.Running, f.jobs.job(onHost.ID).Status, "the machine's own command goes on")
-		f.shells.sink(onHost.ID).Done(ShellResult{Status: ShellStatusSucceeded})
+		f.shells.sink(onHost.ID).Done(shelljob.End{Status: ShellStatusSucceeded})
 	})
 }

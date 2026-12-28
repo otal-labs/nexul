@@ -270,7 +270,7 @@ func (s *Service) DeleteFolder(ctx context.Context, id string) error {
 	if err := s.requireMoveReviewed(ctx, to, gone...); err != nil {
 		return err
 	}
-	evts, err := s.folderDeletedEvents(ctx, f, to)
+	evts, err := s.folderDeletedEvents(ctx, f, gone, to)
 	if err != nil {
 		return err
 	}
@@ -281,11 +281,7 @@ func (s *Service) DeleteFolder(ctx context.Context, id string) error {
 }
 
 // folderDeletedEvents is one doc.folder.deleted per folder of f's subtree, f first.
-func (s *Service) folderDeletedEvents(ctx context.Context, f *Folder, to string) ([]eventbus.OutboxEvent, error) {
-	subtree, err := s.repo.FolderSubtree(ctx, f.ID)
-	if err != nil {
-		return nil, fmt.Errorf("folders inside %s: %w", f.ID, err)
-	}
+func (s *Service) folderDeletedEvents(ctx context.Context, f *Folder, subtree []string, to string) ([]eventbus.OutboxEvent, error) {
 	folders, err := s.repo.ListFolders(ctx, f.ProjectID)
 	if err != nil {
 		return nil, fmt.Errorf("list folders for project %s: %w", f.ProjectID, err)

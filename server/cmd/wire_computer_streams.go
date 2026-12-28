@@ -373,7 +373,7 @@ func (r *runnerComputers) RunShell(ctx context.Context, computerID string, run s
 	if h == nil {
 		return apperrs.Retryable(errors.New("the runner handler has not started"))
 	}
-	err := h.RunShell(ctx, computerID, runner.ShellRun{ID: run.ID, Shell: run.Shell, Script: run.Command, Cwd: run.Cwd, Timeout: run.Timeout}, runner.JobSink(sink))
+	err := h.RunShell(ctx, computerID, run, sink)
 	if errors.Is(err, runner.ErrCannotRunShell) {
 		return fmt.Errorf("%w: the Nexul app on it is too old to run commands; it updates itself, then try again", apperrs.ErrConflict)
 	}

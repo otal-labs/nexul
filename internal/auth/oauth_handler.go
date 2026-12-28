@@ -49,7 +49,7 @@ func (h *Handler) authorizationServerMetadata(w http.ResponseWriter, r *http.Req
 		http.NotFound(w, r)
 		return
 	}
-	issuer := h.apiOrigin(r)
+	issuer := h.svc.apiOrigin(r)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"issuer":                                issuer,
 		"authorization_endpoint":                h.spaOrigin(r) + "/oauth/authorize",
@@ -67,7 +67,7 @@ func (h *Handler) protectedResourceMetadata(w http.ResponseWriter, r *http.Reque
 		http.NotFound(w, r)
 		return
 	}
-	origin := h.apiOrigin(r)
+	origin := h.svc.apiOrigin(r)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"resource":                 origin + "/mcp",
 		"authorization_servers":    []string{origin},

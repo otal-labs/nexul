@@ -191,11 +191,7 @@ func (s *Service) readCatalog(ctx context.Context, f StackFilter, w paging.Windo
 	if out.stacks, out.total, err = s.stacks.Page(ctx, out.filter, out.scope, w); err != nil || len(out.stacks) == 0 {
 		return out, err
 	}
-	stackIDs := make([]string, 0, len(out.stacks))
-	for _, st := range out.stacks {
-		stackIDs = append(stackIDs, st.ID)
-	}
-	facts, err := s.catalog.Catalog(ctx, stackIDs)
+	facts, err := s.catalog.Catalog(ctx, stackIDs(out.stacks))
 	if err != nil {
 		return out, fmt.Errorf("read the catalog: %w", err)
 	}
@@ -224,10 +220,7 @@ func (s *Service) checkCatalog(f StackFilter) error {
 
 // callerRules is every rule but backups for a caller who can't read the instance's settings, where backups are kept.
 func (s *Service) callerRules(ctx context.Context) ([]ScorecardRule, error) {
-	err := permissions.Ungated(ctx)
-	if s.gate != nil {
-		err = s.gate.RequireAnywhere(ctx, permissions.InstanceRead)
-	}
+	err := s.requireIn(ctx, "", permissions.InstanceRead)
 	if err == nil {
 		return ScorecardRules, nil
 	}

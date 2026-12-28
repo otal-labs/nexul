@@ -79,25 +79,14 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	httpx.NoContent(w, err)
 }
 
-// avatar sets nosniff so an uploaded picture can never be re-interpreted as HTML on this origin.
 func (h *Handler) avatar(w http.ResponseWriter, r *http.Request) {
 	contentType, data, err := h.svc.Avatar(r.Context(), r.PathValue("id"))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	contentType, data, err = still.Fit(contentType, data, r.URL.Query().Get("size"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	w.Header().Set("X-Content-Type-Options", "nosniff")
 	// A message keeps the ?v= it was posted with yet follows the bot's current avatar, so no copy lives long.
-	w.Header().Set("Cache-Control", "private, max-age=300")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data) //nolint:errcheck // the status is already sent; a failed write only means the client went away
+	still.Serve(w, r, contentType, data, "private, max-age=300")
 }
 
 // Discord's per-bot and per-address limits, a minute each.

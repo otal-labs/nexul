@@ -38,9 +38,6 @@ func (e *ShellExecutor) joinGatewayNetworks(ctx context.Context, req DeployReque
 // treating "already exists" as success (idempotent). It returns the first real failure, if any, but
 // still attempts every network rather than stopping at the first error.
 func joinNetworks(ctx context.Context, cmd CommandRunner, gatewayContainer string, networks []string) error {
-	if cmd == nil {
-		cmd = ShellCommandRunner
-	}
 	var firstErr error
 	for _, network := range networks {
 		network = strings.TrimSpace(network)

@@ -52,7 +52,6 @@ var mints = map[string]string{
 	"ee/sso/usecase.go:Service.Start":                                 "no secret: an OAuth state checked once",
 	"internal/auth/service.go:Service.NewState":                       "no secret: an OAuth state checked once",
 	"internal/backups/model.go:NewInstanceID":                         "no secret: an id",
-	"internal/auth/service.go:newUserID":                              "no secret: a user's id",
 	"internal/platform/ids/ids.go:New":                                "no secret: a row's id",
 	"internal/platform/crypto/crypto.go:Seal":                         "no secret: a nonce, stored beside what it seals",
 	"internal/platform/storage/compact.go:writeSpeed":                 "no secret: bytes written to time the disk, then deleted",

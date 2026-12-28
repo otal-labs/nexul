@@ -190,7 +190,7 @@ func (s *occupancyStore) reconcile(rooms map[string][]Occupant, asked, now time.
 	s.keepConnecting(next, asked, now)
 	var changed []string
 	for room, occupants := range next {
-		if !equalRooms(s.rooms[room], occupants) {
+		if !maps.Equal(s.rooms[room], occupants) {
 			changed = append(changed, room)
 		}
 	}
@@ -244,16 +244,4 @@ func snapshotRoom(occupants map[string]Occupant) []Occupant {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Identity < out[j].Identity })
 	return out
-}
-
-func equalRooms(a, b map[string]Occupant) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for id, o := range a {
-		if b[id] != o {
-			return false
-		}
-	}
-	return true
 }

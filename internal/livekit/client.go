@@ -73,23 +73,7 @@ func IsListener(identity string) bool {
 // MintListenToken builds a token for a hidden participant that publishes nothing and cannot create the room: it is
 // there for LiveKit's speaker updates, which reach only a participant subscribed to the speaker (ADR 0175).
 func (c *Client) MintListenToken(userID, room string) (string, error) {
-	now := time.Now().UTC()
-	claims := map[string]any{
-		"iss":  c.APIKey,
-		"sub":  ListenerIdentity(userID),
-		"name": "Listener",
-		"nbf":  now.Unix(),
-		"exp":  now.Add(listenTokenTTL).Unix(),
-		"video": map[string]any{
-			"room":           room,
-			"roomJoin":       true,
-			"hidden":         true,
-			"canPublish":     false,
-			"canPublishData": false,
-			"canSubscribe":   true,
-		},
-	}
-	return signJWT(claims, c.APISecret)
+	return c.mintHidden(ListenerIdentity(userID), "Listener", room, false)
 }
 
 // NoteTakerIdentity is the hidden participant that hears a call for its notes. It is a listener, so occupancy never counts it.
@@ -98,24 +82,21 @@ const NoteTakerIdentity = listenerPrefix + "notes"
 // MintNoteTakerToken builds the note taker's token: hidden, publishing nothing, and marked a recorder, which LiveKit
 // tells everyone in the room.
 func (c *Client) MintNoteTakerToken(room string) (string, error) {
+	return c.mintHidden(NoteTakerIdentity, "Call notes", room, true)
+}
+
+// mintHidden builds the token of a hidden participant that hears the room, publishes nothing and cannot create it.
+func (c *Client) mintHidden(identity, name, room string, recorder bool) (string, error) {
 	now := time.Now().UTC()
-	claims := map[string]any{
-		"iss":  c.APIKey,
-		"sub":  NoteTakerIdentity,
-		"name": "Call notes",
-		"nbf":  now.Unix(),
-		"exp":  now.Add(listenTokenTTL).Unix(),
-		"video": map[string]any{
-			"room":           room,
-			"roomJoin":       true,
-			"hidden":         true,
-			"recorder":       true,
-			"canPublish":     false,
-			"canPublishData": false,
-			"canSubscribe":   true,
-		},
+	grant := map[string]any{
+		"room": room, "roomJoin": true, "hidden": true, "canPublish": false, "canPublishData": false, "canSubscribe": true,
 	}
-	return signJWT(claims, c.APISecret)
+	if recorder {
+		grant["recorder"] = true
+	}
+	return signJWT(map[string]any{
+		"iss": c.APIKey, "sub": identity, "name": name, "nbf": now.Unix(), "exp": now.Add(listenTokenTTL).Unix(), "video": grant,
+	}, c.APISecret)
 }
 
 // Room is one active LiveKit room and who's in it.

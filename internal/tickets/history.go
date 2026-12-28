@@ -156,17 +156,11 @@ func ActorOf(ctx context.Context) Actor {
 
 // ViaOf is a description version's via: the automation's name, the running play's label, "mcp" for an agent, else "".
 func ViaOf(ctx context.Context) string {
-	actor, _ := identity.ActorFromCtx(ctx)
-	if actor.Automation != nil {
-		return actor.Automation.Name
-	}
-	if run, ok := ctx.Value(playRunKey{}).(playRun); ok {
-		return run.label
-	}
-	if ctx.Value(viaMCPKey{}) != nil {
+	a := ActorOf(ctx)
+	if a.Kind == ActorKindUserMCP {
 		return viaMCP
 	}
-	return ""
+	return a.AutomationName + a.PlayLabel
 }
 
 // creditOf credits the save's person; an automation or a call with nobody behind it credits no one.

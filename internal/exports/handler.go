@@ -60,7 +60,7 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = f.Close() }() //nolint:errcheck // a file opened only to read has nothing to flush on close
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+FileName("project", e)+`"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+fileName(e)+`"`)
 	w.Header().Set("Cache-Control", "no-store")
 	http.ServeContent(w, r, "", e.UpdatedAt, f)
 }

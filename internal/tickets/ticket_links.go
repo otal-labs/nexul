@@ -3,6 +3,7 @@ package tickets
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -216,10 +217,8 @@ func (s *Service) AddBlocker(ctx context.Context, id, blockerID string) (*LinkSe
 	if err != nil {
 		return nil, fmt.Errorf("add blocker to ticket %s: %w", id, err)
 	}
-	for _, b := range existing {
-		if b == blockerID {
-			return s.Links(ctx, id)
-		}
+	if slices.Contains(existing, blockerID) {
+		return s.Links(ctx, id)
 	}
 	// Named here for the message; the write checks again inside its transaction for a link added at the same instant.
 	cycle, err := s.waitsOn(ctx, blockerID, id)
@@ -297,11 +296,7 @@ func (s *Service) UnclearedBlockers(ctx context.Context) (map[string][]LinkedTic
 // UnclearedBlockersOf maps each of ts, tickets the caller has already read, to its uncleared blockers the caller may
 // read as well, without reading the rest of the instance's links.
 func (s *Service) UnclearedBlockersOf(ctx context.Context, ts []*Ticket) (map[string][]LinkedTicket, error) {
-	ids := make([]string, len(ts))
-	for i, t := range ts {
-		ids[i] = t.ID
-	}
-	out, err := s.repo.UnclearedBlockersOf(ctx, ids)
+	out, err := s.repo.UnclearedBlockersOf(ctx, ticketIDsOf(ts))
 	if err != nil {
 		return nil, fmt.Errorf("list uncleared blockers: %w", err)
 	}

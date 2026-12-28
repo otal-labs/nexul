@@ -2,6 +2,7 @@ package runner
 
 import (
 	"bufio"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -93,10 +94,7 @@ func (e *ShellExecutor) BuildImages(ctx context.Context, req DeployRequestedEven
 	if err != nil {
 		return nil, err
 	}
-	root := req.StackRoot
-	if root == "" {
-		root = e.stackRoot
-	}
+	root := cmp.Or(req.StackRoot, e.stackRoot)
 	if root == "" {
 		return nil, errors.New("the runner has no stack root to build in")
 	}

@@ -98,7 +98,6 @@ type trelloBoard struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	ShortLink string `json:"shortLink"`
-	Closed    bool   `json:"closed"`
 }
 
 type trelloList struct {
@@ -370,7 +369,7 @@ func (r *trelloRead) ticket(c trelloCard, comments []trelloAction) Ticket {
 		parts = append(parts, fileLinks(files))
 	}
 	parts = append(parts, fmt.Sprintf("Imported from [Trello](%s), board %s.", c.ShortURL, r.board.Name))
-	t.Body = joinParts(parts)
+	t.Body = joinBlocks(parts...)
 	for _, l := range c.Labels {
 		t.Labels = append(t.Labels, labelName(l.Name, l.Color))
 	}
@@ -400,10 +399,4 @@ func dayOf(v string) string {
 		return ""
 	}
 	return at.UTC().Format("2006-01-02")
-}
-
-// joinParts is a body of the non-empty parts, a blank line apart.
-func joinParts(parts []string) string {
-	kept := slices.DeleteFunc(slices.Clone(parts), func(p string) bool { return strings.TrimSpace(p) == "" })
-	return strings.Join(kept, "\n\n")
 }

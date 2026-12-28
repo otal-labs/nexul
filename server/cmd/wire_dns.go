@@ -205,7 +205,7 @@ func exposureTargetFor(stack *deploy.Stack, container *deploy.Container) *dns.Ex
 	if name == "" {
 		name = expectedContainerName(stack, container)
 	}
-	networks := containerNetworkNames(container)
+	networks := networkNames(container.Networks)
 	if len(networks) == 0 {
 		if def := stack.DefaultNetwork(); def != "" {
 			networks = []string{def}
@@ -227,9 +227,9 @@ func expectedContainerName(stack *deploy.Stack, container *deploy.Container) str
 	return stack.Slug
 }
 
-func containerNetworkNames(container *deploy.Container) []string {
-	out := make([]string, 0, len(container.Networks))
-	for _, n := range container.Networks {
+func networkNames(networks []deploy.Network) []string {
+	out := make([]string, 0, len(networks))
+	for _, n := range networks {
 		out = append(out, n.Name)
 	}
 	return out

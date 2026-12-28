@@ -311,7 +311,7 @@ func (s *Service) SetOnCallRole(own identity.OwnDevice, projectID, roleID string
 	if was.RoleID == roleID {
 		return s.onCallOf(ctx, projectID)
 	}
-	by := watcherID(ctx)
+	by := actorID(ctx)
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicOnCallChanged, Payload: OnCallChangedEvent{ProjectID: projectID, RoleID: roleID, ActorID: by}}
 	if err := s.onCall.SetRotation(ctx, Rotation{ProjectID: projectID, RoleID: roleID}, by, s.now().UTC(), evt); err != nil {
 		return OnCall{}, fmt.Errorf("set the rotation of project %s: %w", projectID, err)

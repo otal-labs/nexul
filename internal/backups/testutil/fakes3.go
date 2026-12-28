@@ -8,8 +8,9 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,12 +41,7 @@ func NewFakeS3(bucket string) *FakeS3 {
 func (f *FakeS3) Keys() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	keys := make([]string, 0, len(f.objects))
-	for k := range f.objects {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
+	return slices.Sorted(maps.Keys(f.objects))
 }
 
 // Body returns an object's bytes, nil when the bucket has no such key.

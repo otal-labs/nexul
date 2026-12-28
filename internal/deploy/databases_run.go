@@ -140,23 +140,15 @@ func (s *Service) RunDueDatabases(ctx context.Context) (time.Duration, error) {
 // startDue starts tonight's dump. One whose machine is away stays due and runs as its runner connects, however late: a
 // machine that is off every night is still backed up. After dumpLate its people are told, once, and late is how long until then.
 func (s *Service) startDue(ctx context.Context, due *DatabaseSettings, now time.Time) (late time.Duration, err error) {
-	stack, err := s.stacks.GetByID(ctx, due.StackID)
+	job, err := s.jobFor(ctx, due.StackID)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		return 0, nil
+		return 0, nil // only the stack is ever not found
 	}
 	if err != nil {
 		return 0, err
 	}
-	engine, _, err := s.databaseOf(ctx, stack)
-	if err != nil {
-		return 0, err
-	}
-	machine, err := s.runsOn(ctx, stack)
-	if err != nil {
-		return 0, err
-	}
-	job := &databaseJob{s: s, stack: stack, engine: engine, machine: machine}
-	if !s.databases.runner.Online(machine) {
+	stack := job.stack
+	if !s.databases.runner.Online(job.machine) {
 		if left := due.NextRunAt.Add(dumpLate).Sub(now); left > 0 {
 			return left, nil
 		}

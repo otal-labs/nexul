@@ -222,9 +222,6 @@ func (s *Service) requireOwner(ctx context.Context, owner Owner, docAction, memo
 	if owner.TicketID != "" {
 		return actor, s.requireTicket(ctx, owner.TicketID, docAction)
 	}
-	if owner.DocID == "" {
-		return actor, nil
-	}
 	// Fail closed: a service without a wired access checker must deny, never silently allow.
 	if s.access == nil {
 		return identity.Actor{}, fmt.Errorf("%w: no %s permission on doc %s", apperrs.ErrForbidden, docAction, owner.DocID)
