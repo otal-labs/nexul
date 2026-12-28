@@ -290,7 +290,8 @@ type span struct {
 }
 
 // Secrets replaces every secret in s with its placeholder and counts them. A JSON object or array, such as a tool
-// call's detail, is masked value by value and encoded again, so no match ever starts inside an escape.
+// call's detail, is masked value by value and encoded again, so no match ever starts inside an escape. That drops the first
+// of two equal keys unread, which counts as one found: a caller keeps the text it had when nothing was.
 func Secrets(s string) (string, int) {
 	if tree, ok := decodeJSON(s); ok {
 		tree, n := maskTree(tree)
@@ -299,7 +300,7 @@ func Secrets(s string) (string, int) {
 		}
 		out, err := json.Marshal(tree)
 		if err == nil {
-			return string(out), n
+			return string(out), max(n, 1)
 		}
 	}
 	out, n := plain(s)
