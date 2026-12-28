@@ -646,6 +646,10 @@ func (r *Runner) offerPullRequest(ctx context.Context, a *AutoPlay, it *QueueIte
 		return false, err
 	}
 	if nobody != "" {
+		// This ticket may have had the commit's run while it still had somebody.
+		if had, err := r.recorded(ctx, pullRequestRunID(it, m.pr.key)); err != nil || had {
+			return false, err
+		}
 		return false, r.didntRun(ctx, it, nobody)
 	}
 	id := it.ID
@@ -720,8 +724,24 @@ func (r *Runner) offer(ctx context.Context, a *AutoPlay, it *QueueItem) (bool, e
 	return r.queue.EnqueueRun(ctx, it, r.queueEvent(TopicQueued, it))
 }
 
-// didntRun records it as a run that didn't run, with a failed trail saying why on its target.
+// recorded is whether the queue holds a row of this id.
+func (r *Runner) recorded(ctx context.Context, id string) (bool, error) {
+	_, err := r.queue.GetQueueItem(ctx, id)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read queue item %s: %w", id, err)
+	}
+	return true, nil
+}
+
+// didntRun records it as a run that didn't run, with a failed trail saying why on its target; once, however often the
+// same moment comes.
 func (r *Runner) didntRun(ctx context.Context, it *QueueItem, reason string) error {
+	if had, err := r.recorded(ctx, it.ID); err != nil || had {
+		return err
+	}
 	r.failedTrail(ctx, it, reason)
 	decided := it.QueuedAt
 	it.Status, it.Reason, it.DecidedAt = QueueDidntRun, reason, &decided

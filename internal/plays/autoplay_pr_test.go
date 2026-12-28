@@ -299,9 +299,49 @@ func TestPullRequestMoment_ATicketWithNobodyToRunItLeavesTheRunToTheNext(t *test
 	r.SetPullRequest(prRepo, 7, failing("aaa", lintFailed), "t-1", "t-2")
 
 	r.checksFailed(t, "aaa")
+	r.checksFailed(t, "aaa")
 
 	assert.Equal(t, plays.QueueDidntRun, r.only(t, "t-1").Status)
 	assert.Equal(t, plays.QueueQueued, r.only(t, "t-2").Status)
+}
+
+// TestPullRequestMoment_ADeveloperPickedLaterGetsTheRun: a check that fails again on the same commit says nothing twice,
+// and starts the run once the ticket has somebody.
+func TestPullRequestMoment_ADeveloperPickedLaterGetsTheRun(t *testing.T) {
+	r := newRig(t, openStore(t))
+	fix := r.play(t, "Fix PR")
+	r.autoPlay(t, fix.ID, plays.MomentTicketCIFailed)
+	r.ticket("t-1", func(f *plays.Facts) { f.Developer = "" })
+	r.SetPullRequest(prRepo, 7, failing("aaa", lintFailed), "t-1")
+	r.checksFailed(t, "aaa")
+	r.checksFailed(t, "aaa")
+	assert.Equal(t, plays.QueueDidntRun, r.only(t, "t-1").Status)
+	assert.Equal(t, 1, r.started(t, "t-1"), "its thread says why once")
+
+	r.ticket("t-1")
+	r.checksFailed(t, "aaa")
+
+	statuses := []plays.QueueStatus{}
+	for _, it := range r.queued(t, "t-1") {
+		statuses = append(statuses, it.Status)
+	}
+	assert.ElementsMatch(t, []plays.QueueStatus{plays.QueueDidntRun, plays.QueueQueued}, statuses)
+}
+
+// TestPullRequestMoment_ACommitWithItsRunSaysNothingMore: a ticket that lost its developer after its run was queued.
+func TestPullRequestMoment_ACommitWithItsRunSaysNothingMore(t *testing.T) {
+	r := newRig(t, openStore(t))
+	fix := r.play(t, "Fix PR")
+	r.autoPlay(t, fix.ID, plays.MomentTicketCIFailed)
+	r.ticket("t-1")
+	r.SetPullRequest(prRepo, 7, failing("aaa", lintFailed), "t-1")
+	r.checksFailed(t, "aaa")
+	r.ticket("t-1", func(f *plays.Facts) { f.Developer = "" })
+
+	r.checksFailed(t, "aaa")
+
+	r.only(t, "t-1")
+	assert.Zero(t, r.started(t, "t-1"))
 }
 
 // TestPullRequestMoment_InsideTheWindowNoOtherTicketRunsIt: the window rests the pull request, so a run's own failing
