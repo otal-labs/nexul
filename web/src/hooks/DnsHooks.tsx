@@ -17,7 +17,7 @@ import type {
   Tunnel,
   Zone,
 } from "@/models/DNS";
-import { getServicesKey } from "@/hooks/ServiceHooks";
+import { getServiceDeploysKey, getServicesKey } from "@/hooks/ServiceHooks";
 import { resolvesHere, type PublicAddress } from "@/models/Setup";
 import type { LiveFollower } from "@/lib/live";
 
@@ -262,11 +262,15 @@ export const useResolveHost = (host: string, address: PublicAddress) =>
   });
 
 // Retry-safe on the server: a second call for the same domain redeploys the same gateway. Errors render inline.
-export const useDeployInstanceProxy = () =>
-  useMutation({
+export const useDeployInstanceProxy = () => {
+  const client = useQueryClient();
+  return useMutation({
     mutationFn: requires("dns:write", async ({ domain, email }: { domain: string; email: string }) =>
       (await api.post<{ service_id: string }>("/api/dns/instance-proxy", email ? { domain, email } : { domain })).data),
+    // A retry deploys the same stack again, and the failed deploy still cached for it would read as this one's end.
+    onSuccess: ({ service_id }) => client.removeQueries({ queryKey: [getServiceDeploysKey, service_id] }),
   });
+};
 
 // Each DNS list is one instance-wide read; a change refetches the list of its kind.
 const refetchList = (key: string) => (_payload: unknown, { client }: { client: QueryClient }) => client.invalidateQueries({ queryKey: [key] });

@@ -45,7 +45,7 @@ const renderCollabEditor = (
         value={value}
         onChange={onChange}
         {...(onHeadingsChange ? { onHeadingsChange } : {})}
-        collab={{ doc, provider, user: { name: "Ann", color: "#3b82f6" }, seed }}
+        collab={{ doc, provider, user: { name: "Ann", color: "#3b82f6" }, seed: seed ? value : "" }}
       />
     </MemoryRouter>,
   );
@@ -321,7 +321,7 @@ describe("RichTextEditor", () => {
     const provider = new RelayCollabProvider({ url: "ws://test/collab", doc: room });
     renderWithClient(
       <MemoryRouter>
-        <RichTextEditor value={body("saved")} onChange={vi.fn()} collab={{ doc: room, provider, user: { name: "Ann", color: "#3b82f6" }, seed: false, kept: body("saved and typed"), onKeptRefused }} />
+        <RichTextEditor value={body("saved")} onChange={vi.fn()} collab={{ doc: room, provider, user: { name: "Ann", color: "#3b82f6" }, seed: "", kept: body("saved and typed"), onKeptRefused }} />
       </MemoryRouter>,
     );
     await waitFor(() => expect(provider.dirty || onKeptRefused.mock.calls.length > 0).toBe(true));

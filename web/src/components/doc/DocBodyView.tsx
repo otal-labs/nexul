@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 
-import type { MentionChipData } from "@nexul/client-core/mention";
-
 import { DiscordTimeLayer } from "@/components/doc/discordTime/DiscordTimeLayer";
 import {
   buildEditorExtensions,
@@ -46,12 +44,7 @@ export const DocBodyView = ({ body, className, pageAuthor, holdOutsideImages }: 
   const refs = useMemo(() => extractMentionRefs(parseBodyToJSON(body)), [body]);
   const { data } = useResolveMentions(refs);
 
-  useEffect(() => {
-    const map = new Map<string, MentionChipData>();
-    for (const chip of data ?? []) map.set(`${chip.type}:${chip.id}`, chip);
-    publishChips(map);
-    return () => publishChips(new Map());
-  }, [data]);
+  useEffect(() => data && publishChips(data), [data]);
 
   return (
     <div className={cn("doc-body-view doc-readonly prose-rich", className)}>

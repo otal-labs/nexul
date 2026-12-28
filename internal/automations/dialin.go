@@ -320,7 +320,10 @@ func (h *DialinHandler) handleConn(ctx context.Context, automationID, token stri
 
 	// Establish the cursor before delivery so a new automation starts at "now" instead of replaying all history.
 	if err := h.ensureCursor(ctx, automationID); err != nil {
+		// With none stored, delivery would start at the first event of the log; the automation dials in again by itself.
 		h.log.Warn("initialize automation cursor failed", "automation_id", automationID, "error", err)
+		_ = ws.Close(websocket.StatusTryAgainLater, "place in the event log could not be read") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
+		return
 	}
 
 	err = h.sayHello(ctx, c, automation)

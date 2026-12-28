@@ -1,6 +1,7 @@
 package calendar
 
 import (
+	"slices"
 	"time"
 )
 
@@ -79,8 +80,7 @@ func (m *Meeting) Occurrences(from, to time.Time, replaced map[int64]bool) []Occ
 
 // HasSlot says the series puts an occurrence at slot.
 func (m *Meeting) HasSlot(slot time.Time, replaced map[int64]bool) bool {
-	got := m.Occurrences(slot, slot.Add(time.Second), replaced)
-	return len(got) == 1 && got[0].Slot.Equal(slot)
+	return slices.ContainsFunc(m.Occurrences(slot, slot.Add(time.Second), replaced), func(o Occurrence) bool { return o.Slot.Equal(slot) })
 }
 
 // movedSlot is where the occurrence the series before had at slot sits once the series reads as after: the same one

@@ -403,9 +403,11 @@ job_go_gate() { step go-gate cover_gate; wait_steps; }
 js_install() { # js_install <dir>: one install at a time in a folder; two at once collide on its node_modules
   (
     cd "$ROOT/$1" || exit 1
+    lock=(flock "$ROOT/$LOG/install-$1.lock")
     # macOS ships no flock: installs there can still collide.
-    command -v flock >/dev/null || exec bun install --frozen-lockfile >/dev/null
-    flock "$ROOT/$LOG/install-$1.lock" bun install --frozen-lockfile >/dev/null
+    command -v flock >/dev/null || lock=()
+    # A download cut short fails bun's integrity check: once more, and a lockfile that is really wrong fails again.
+    ${lock[@]+"${lock[@]}"} bun install --frozen-lockfile >/dev/null || ${lock[@]+"${lock[@]}"} bun install --frozen-lockfile >/dev/null
   )
 }
 export -f js_install

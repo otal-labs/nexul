@@ -438,15 +438,15 @@ func (s *Service) UnassignInstallation(ctx context.Context, account, workspaceID
 	if err != nil {
 		return err
 	}
-	for _, r := range rows {
-		if r.AccountLogin != account {
-			continue
-		}
-		r.Gone = false
-		_, err := s.cfg.Store.UnassignInstallation(ctx, r, installationEvent(TopicInstallationUnassigned, r, actorID(ctx)))
-		return err
+	rows = slices.DeleteFunc(rows, func(r Assignment) bool { return r.AccountLogin != account })
+	if len(rows) == 0 {
+		return nil
 	}
-	return nil
+	// An uninstalled account's login may be another's now, and the live one is what the caller sees.
+	r := rows[max(slices.IndexFunc(rows, func(r Assignment) bool { return !r.Gone }), 0)]
+	r.Gone = false
+	_, err = s.cfg.Store.UnassignInstallation(ctx, r, installationEvent(TopicInstallationUnassigned, r, actorID(ctx)))
+	return err
 }
 
 func (s *Service) requireDetacher(ctx context.Context, workspaceID string) error {

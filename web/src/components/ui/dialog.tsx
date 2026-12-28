@@ -79,6 +79,8 @@ function DialogContent({
           event.preventDefault();
           focusWhenLive(opener);
         }}
+        // React bubbles a portal's events to its component parents, so a form here would also submit one the dialog opened from.
+        onSubmit={(event) => event.stopPropagation()}
         {...props}
       >
         {children}

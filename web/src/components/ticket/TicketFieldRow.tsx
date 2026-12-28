@@ -8,6 +8,7 @@ import { PropertyRowTrigger } from "@/components/ticket/PropertyRowTrigger";
 import { menuItemClass } from "@/components/ticket/ticketFormPillStyles";
 import { rowIconClass, rowLabelClass, rowValueClass } from "@/components/ticket/ticketPropertyRowStyle";
 import { useSetTicketFieldValue } from "@/hooks/TicketFieldHooks";
+import { isComposing } from "@/lib/composing";
 import { cn } from "@/lib/utils";
 import type { Ticket } from "@/models/Ticket";
 import type { TicketField } from "@/models/TicketField";
@@ -56,7 +57,7 @@ export const TicketFieldRow = ({ ticket, field, value }: TicketFieldRowProps) =>
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") onOpenChange(false);
+    if (event.key === "Enter" && !isComposing(event)) onOpenChange(false);
   };
 
   return (

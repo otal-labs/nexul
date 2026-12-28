@@ -59,7 +59,7 @@ const matchesCategory = (ticket: ViewTicket, categoryId: string | null, currentC
 
 // Matches the title, or the number typed bare or as the full key ("12", "WEB-12").
 const matchesSearch = (ticket: ViewTicket, query: string) =>
-  query === "" || ticket.title.toLowerCase().includes(query) || query.replace(/^[a-z]+-/, "") === String(ticket.number);
+  query === "" || ticket.title.toLowerCase().includes(query) || query.replace(/^[a-z][a-z0-9]*-/, "") === String(ticket.number);
 
 // The same filter the server runs for ?view_id= in SQL, over the tickets a board already holds.
 export const viewMatcher = (filter: TicketViewFilter, { blockedIds, currentCycleIds }: ViewContext) => {

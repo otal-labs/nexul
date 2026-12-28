@@ -5,6 +5,7 @@ import (
 	"math"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -43,6 +44,10 @@ func TestImportTheme_ReadsWhatNexulBuildsItsColoursFrom(t *testing.T) {
 	assert.Equal(t, Theme{
 		Name: "Acme Night", Appearance: Dark, Canvas: "#1b1e28", Text: "#6c7a96", TextMuted: "#4a5268", Accent: "#7c5cff", Error: "#8a1f2d",
 	}, dark, "comments and a trailing comma are read, and a focus border that is mostly transparent is flattened onto the canvas and skipped for standing too close to it")
+
+	accented, err := ImportTheme(strings.Replace(darkThemeFile, "acme-night", "äther-night", 1))
+	require.NoError(t, err)
+	assert.Equal(t, "Äther Night", accented.Name)
 
 	light, err := ImportTheme(lightThemeFile)
 	require.NoError(t, err)

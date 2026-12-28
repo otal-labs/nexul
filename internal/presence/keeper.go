@@ -62,6 +62,8 @@ type presence struct {
 	// computers maps computer ID -> maintain loop; a loop that exits removes its own entry so Refresh can restart it.
 	computers map[string]*loop
 	linger    *time.Timer
+	// reads counts the lists asked for, and held is the latest of them that was applied.
+	reads, held int
 }
 
 // loop is one maintain goroutine's identity, compared by pointer so a stale cleanup can't remove its replacement.
@@ -236,6 +238,8 @@ func (k *Keeper) reconcile(userID string) {
 		return
 	}
 	ctx := p.ctx
+	p.reads++
+	read := p.reads
 	k.mu.Unlock()
 
 	computers, err := k.cfg.Sessions(ctx, userID)
@@ -244,17 +248,18 @@ func (k *Keeper) reconcile(userID string) {
 		return
 	}
 
-	k.holdAll(userID, p, computers)
+	k.holdAll(userID, p, read, computers)
 	k.announce()
 }
 
 // holdAll starts and stops p's loops to match computers, noting each computer whose state changed.
-func (k *Keeper) holdAll(userID string, p *presence, computers []pairing.Computer) {
+func (k *Keeper) holdAll(userID string, p *presence, read int, computers []pairing.Computer) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if k.users[userID] != p {
-		return // torn down while we were reading
+	if k.users[userID] != p || read < p.held {
+		return // torn down while we were reading, or overtaken by a list asked for later
 	}
+	p.held = read
 	desired := make(map[string]pairing.Computer, len(computers))
 	for _, c := range computers {
 		desired[c.ID] = c

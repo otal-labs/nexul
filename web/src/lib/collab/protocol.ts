@@ -66,9 +66,11 @@ export interface LeaveFrame {
   client_id: number;
 }
 
-/** This client is the one to load the doc's body into the empty room. */
+/** This client is the one to load body, the saved text, into the empty room. */
 export interface SeedFrame {
   type: "seed";
+  /** Null from an older server, or when the saved text is blank. */
+  body: string | null;
 }
 
 /** A server-side write replaced the room's state: drop the local one and rejoin. */
@@ -148,7 +150,7 @@ export const parseServerFrame = (raw: string): ServerFrame => {
     case "leave":
       return parseLeaveFrame(data);
     case "seed":
-      return { type: "seed" };
+      return { type: "seed", body: typeof data.body === "string" ? data.body : null };
     case "reset":
       return { type: "reset" };
     default:

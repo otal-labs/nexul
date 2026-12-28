@@ -18,6 +18,10 @@ func TestADFMarkdown(t *testing.T) {
 			{"type":"paragraph","content":[{"type":"text","text":"bold","marks":[{"type":"strong"}]},{"type":"text","text":" and "},
 				{"type":"text","text":"a` + "`" + `b","marks":[{"type":"code"}]},{"type":"hardBreak"},{"type":"text","text":"gone","marks":[{"type":"strike"}]}]}]}`,
 			"## Plan\n\n**bold** and ``a`b``\n~~gone~~"},
+		{"italics inside a word, and code that ends in a backtick", `{"type":"doc","content":[{"type":"paragraph","content":[
+			{"type":"text","text":"un"},{"type":"text","text":"believ","marks":[{"type":"em"}]},{"type":"text","text":"able "},
+			{"type":"text","text":"` + "`a`" + `","marks":[{"type":"code"}]}]}]}`,
+			"un*believ*able `` `a` ``"},
 		{"a web link kept, a script link left as text", `{"type":"doc","content":[{"type":"paragraph","content":[
 			{"type":"text","text":"docs","marks":[{"type":"link","attrs":{"href":"https://example.com/a (b)"}}]},{"type":"text","text":" "},
 			{"type":"text","text":"click","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}`,

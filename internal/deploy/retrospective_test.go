@@ -252,3 +252,17 @@ func TestRetrospectiveRoute_AnswersCreatedThenTheSameDoc(t *testing.T) {
 	assert.Equal(t, http.StatusOK, again.Code)
 	assert.Contains(t, again.Body.String(), `"existing":true`)
 }
+
+func TestWriteRetrospective_SaysHowLongAnEpisodeUnderAMinuteTook(t *testing.T) {
+	f := newEpisodeFixture(t)
+	f.svc.SetGate(episodeGate{})
+	_, err := f.db.Exec("UPDATE service_outages SET ended_at = started_at + 20 WHERE id = 'o-1'")
+	require.NoError(t, err)
+	docs := newRetroDocs(f.db)
+	docs.held = map[deploy.ReaderNeed]bool{stackNeed: true}
+	f.svc.SetRetrospectives(docs)
+
+	r, err := f.svc.WriteRetrospective(signedIn(), episodeStack, "o-1", "")
+	require.NoError(t, err)
+	assert.Contains(t, docs.bodies[r.DocID], " UTC, under a minute\n")
+}

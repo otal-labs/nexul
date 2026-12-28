@@ -80,19 +80,20 @@ func TestScan_ComposeSortsBeforeDockerfile(t *testing.T) {
 	assert.Equal(t, []int{3000}, result.Candidates[1].Services[0].Expose)
 }
 
-func TestScan_SkipsVendorNodeModulesAndGit(t *testing.T) {
+func TestScan_SkipsVendorNodeModulesGitAndIgnoreFiles(t *testing.T) {
 	s := &fakeScanner{
 		resolvedRef: "main",
 		tree: []TreeEntry{
 			{Path: "vendor/pkg/Dockerfile", Type: "blob"},
 			{Path: "node_modules/dep/docker-compose.yml", Type: "blob"},
 			{Path: ".git/hooks/Dockerfile", Type: "blob"},
+			{Path: "docker/Dockerfile.dockerignore", Type: "blob"},
 		},
 	}
 	result, err := Scan(context.Background(), nil, s, "acme", "app", "")
 	require.NoError(t, err)
 	require.Len(t, result.Candidates, 1)
-	assert.Equal(t, KindRailpack, result.Candidates[0].Kind, "what is vendored is no file to build")
+	assert.Equal(t, KindRailpack, result.Candidates[0].Kind, "what is vendored, or lists what a build ignores, is no file to build")
 }
 
 func TestScan_NestedComposeNameIncludesDirectory(t *testing.T) {

@@ -159,8 +159,11 @@ func (s *Service) Remove(ctx context.Context) (Status, error) {
 	s.changing.Lock()
 	defer s.changing.Unlock()
 	key, err := s.repo.Key(ctx)
-	if err != nil || key == "" {
-		return Status{State: StateNone}, err
+	if err != nil {
+		return Status{}, err
+	}
+	if key == "" {
+		return s.withAutoRefresh(ctx, Status{State: StateNone})
 	}
 	evt := s.changed(ChangedEvent{Removed: true, ChangedBy: actorID(ctx)}, s.now())
 	if err := s.repo.DeleteKey(ctx, evt); err != nil {

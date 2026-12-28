@@ -123,20 +123,21 @@ func slugOf(login string) string {
 	return slug
 }
 
-// UpdateBookingPage changes the caller's booking page; switching it on, or moving it, needs calendar:write in its
-// workspace, where its calls land.
+// UpdateBookingPage changes the caller's booking page; having it on, or moving it, needs calendar:write in its workspace,
+// where its calls land. Whoever lost that can still switch it off.
 func (s *Service) UpdateBookingPage(ctx context.Context, patch BookingPatch) (*BookingPage, error) {
 	defer s.changingPages.Take(actorID(ctx))()
 	p, err := s.MyBookingPage(ctx)
 	if err != nil {
 		return nil, err
 	}
+	was := p.WorkspaceID
 	patch.apply(p)
 	p.normalize()
 	if err := p.validate(); err != nil {
 		return nil, err
 	}
-	if p.WorkspaceID != "" {
+	if p.WorkspaceID != "" && (p.Enabled || p.WorkspaceID != was) {
 		if err := s.gate.Require(ctx, p.WorkspaceID, permissions.CalendarWrite); err != nil {
 			return nil, err
 		}

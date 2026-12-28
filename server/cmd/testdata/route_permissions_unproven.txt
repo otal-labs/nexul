@@ -94,7 +94,6 @@ POST /api/runners/{id}/commands	looks up a thing the walk has none of first
 POST /api/runners/{id}/terminals	looks up a thing the walk has none of first
 POST /api/stacks	refuses the walk's body first
 POST /api/stacks/{id}/episodes/{episode_id}/retrospective	answers not found, as it would for one that is gone
-POST /api/stacks/{id}/rollback	looks up a thing the walk has none of first
 POST /api/stacks/{id}/services/{name}/terminals	answers not found, as it would for one that is gone
 POST /api/templates/clone	refuses the walk's body first
 POST /api/templates/delete	refuses the walk's body first

@@ -3,6 +3,10 @@ package richtext
 import (
 	"regexp"
 	"strings"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
 )
 
 var (
@@ -29,75 +33,43 @@ type People func(userID, login string) (Outsider, bool)
 // @login is a mention too; an @handle nobody in Nexul holds stays as it is. Code is left alone.
 func ForOutside(md, base string, people People, bare bool) string {
 	base = strings.TrimRight(base, "/")
-	lines := strings.Split(md, "\n")
-	fenced := false
-	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
-			fenced = !fenced
-			continue
-		}
-		if fenced {
-			continue
-		}
-		lines[i] = outsideLine(line, base, people, bare)
-	}
-	return strings.Join(lines, "\n")
-}
-
-// outsideLine rewrites the parts of line outside its code spans.
-func outsideLine(line, base string, people People, bare bool) string {
 	var b strings.Builder
-	for len(line) > 0 {
-		text, code, rest := nextCodeSpan(line)
-		b.WriteString(outsideText(text, base, people, bare))
-		b.WriteString(code)
-		line = rest
+	at := 0
+	for _, code := range codeIn(md) {
+		b.WriteString(outsideText(md[at:code.Start], base, people, bare))
+		b.WriteString(md[code.Start:code.Stop])
+		at = code.Stop
 	}
+	b.WriteString(outsideText(md[at:], base, people, bare))
 	return b.String()
 }
 
-// nextCodeSpan splits line at its first code span: the text before it, the span itself, and what follows. A span
-// opens on a run of backticks no backslash escapes and closes on the next run of the same length; an unclosed run is
-// text.
-func nextCodeSpan(line string) (text, code, rest string) {
-	for i := 0; i < len(line); i++ {
-		if line[i] == '\\' {
-			i++
-			continue
+// codeIn is where the lines of fenced blocks and the code spans of md are, in order, as a reader of markdown
+// finds them: a line that looks like a fence may be inside a longer one.
+func codeIn(md string) []text.Segment {
+	var out []text.Segment
+	var find func(n ast.Node)
+	find = func(n ast.Node) {
+		if block, ok := n.(*ast.FencedCodeBlock); ok {
+			out = append(out, block.Lines().Sliced(0, block.Lines().Len())...)
+			return
 		}
-		if line[i] != '`' {
-			continue
-		}
-		n := runLength(line, i)
-		for j := i + n; j < len(line); j++ {
-			if line[j] != '`' {
-				continue
+		for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+			if words, ok := c.(*ast.Text); ok && n.Kind() == ast.KindCodeSpan {
+				out = append(out, words.Segment)
 			}
-			m := runLength(line, j)
-			if m == n {
-				return line[:i], line[i : j+m], line[j+m:]
-			}
-			j += m - 1
+			find(c)
 		}
-		i += n - 1
 	}
-	return line, "", ""
+	find(goldmark.New(goldmark.WithExtensions(Tables)).Parser().Parse(text.NewReader([]byte(md))))
+	return out
 }
 
-func runLength(s string, i int) int {
-	n := 0
-	for i+n < len(s) && s[i+n] == '`' {
-		n++
-	}
-	return n
-}
-
-func outsideText(text, base string, people People, bare bool) string {
+func outsideText(md, base string, people People, bare bool) string {
 	if !bare {
-		return outsideLinks(text, base, people)
+		return outsideLinks(md, base, people)
 	}
-	text = bareMention.ReplaceAllStringFunc(text, func(m string) string {
+	md = bareMention.ReplaceAllStringFunc(md, func(m string) string {
 		sub := bareMention.FindStringSubmatch(m)
 		who, ok := people("", sub[2])
 		if !ok {
@@ -105,16 +77,16 @@ func outsideText(text, base string, people People, bare bool) string {
 		}
 		return sub[1] + shown(who, "")
 	})
-	return outsideLinks(text, base, people)
+	return outsideLinks(md, base, people)
 }
 
-func outsideLinks(text, base string, people People) string {
-	text = personLink.ReplaceAllStringFunc(text, func(m string) string {
+func outsideLinks(md, base string, people People) string {
+	md = personLink.ReplaceAllStringFunc(md, func(m string) string {
 		id := personLink.FindStringSubmatch(m)[1]
 		who, _ := people(id, "")
 		return shown(who, base+"/people/"+id)
 	})
-	return instanceLink.ReplaceAllString(text, "]("+base+"$1)")
+	return instanceLink.ReplaceAllString(md, "]("+base+"$1)")
 }
 
 // shown is who as @login there, else their name, linked to page when it is set.

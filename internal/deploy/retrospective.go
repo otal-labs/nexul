@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -304,7 +303,7 @@ func RetrospectiveMarkdown(tl *EpisodeTimeline, sight retroSight, lines []Episod
 	start, end := tl.Episode.span()
 	fmt.Fprintf(&b, "**Resolved** · [Episode page](/stacks/%s/episodes/%s)", tl.StackID, tl.Episode.id())
 	if sight.stack || sight.ticket {
-		fmt.Fprintf(&b, " · %s to %s UTC, %s", start.Format("Jan 2 15:04"), end.Format("Jan 2 15:04"), strings.TrimSuffix(end.Sub(start).Round(time.Minute).String(), "0s"))
+		fmt.Fprintf(&b, " · %s to %s UTC, %s", start.Format("Jan 2 15:04"), end.Format("Jan 2 15:04"), lasted(end.Sub(start)))
 	}
 	if sight.ticket {
 		fmt.Fprintf(&b, " · crash ticket [%s](/tickets/%s)", tl.Ticket.Key, tl.Ticket.ID)

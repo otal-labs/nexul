@@ -178,9 +178,13 @@ func adfMarkedCore(n adfNode, text string) string {
 	}
 	if marks["code"] {
 		fence := strings.Repeat("`", longestRun(text, '`')+1)
+		if strings.HasPrefix(text, "`") || strings.HasSuffix(text, "`") {
+			text = " " + text + " "
+		}
 		t = fence + text + fence
 	}
-	for _, m := range [][2]string{{"strong", "**"}, {"em", "_"}, {"strike", "~~"}} {
+	// An underscore marks nothing inside a word.
+	for _, m := range [][2]string{{"strong", "**"}, {"em", "*"}, {"strike", "~~"}} {
 		if marks[m[0]] {
 			t = m[1] + t + m[1]
 		}

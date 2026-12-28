@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { QuestionStep } from "@/components/questions/QuestionStep";
 import { useQuestionDock } from "@/hooks/useQuestionDock";
 import type { HarnessQuestion, QuestionAnswer, QuestionAnswers } from "@/models/Question";
+import { isComposing } from "@/lib/composing";
 import { cn } from "@/lib/utils";
 
 interface QuestionAnsweredListProps {
@@ -89,8 +90,10 @@ const QuestionSteps = ({ question, answer, onSubmit, pending = false, className,
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!item || readOnly) return;
+    if (!item || readOnly || isComposing(e)) return;
     if (e.key === "Enter") {
+      // On Back or Next, Enter is that button's own press.
+      if (e.target instanceof HTMLElement && e.target.closest("[data-slot=button]")) return;
       e.preventDefault();
       advance();
       return;
