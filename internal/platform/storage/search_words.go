@@ -155,7 +155,7 @@ func (m wordMatch) ticketHits() (string, []any) {
 	JOIN tickets t ON t.id = h.id`, []any{m.first, m.second, m.first, m.second}
 }
 
-// ticketMatches is every ticket ticketHits ranks, unranked, as tickets t. It names rowid, which * leaves out and stillOpen reads.
+// ticketMatches is every ticket ticketHits ranks, unranked, as tickets t. It names rowid, which * leaves out and waitingOn reads.
 func (m wordMatch) ticketMatches() (string, []any) {
 	args := m.inTableOrder()
 	return `(SELECT rowid, * FROM tickets WHERE rowid IN (SELECT rowid FROM tickets_fts WHERE tickets_fts MATCH ?)
