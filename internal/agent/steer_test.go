@@ -237,26 +237,44 @@ func TestSteer_AnotherPersonsMentionNeverSteersARunUnderWay(t *testing.T) {
 	})
 }
 
-// TestSteer_WhatRunsOnTheMentionsOwnThreadDecides: T3 steers a waiting message into whatever runs on its own thread, so the
-// button asks whose run that is, even one a restart cut off that nobody follows yet, and never of a turn elsewhere.
+// TestSteer_WhatRunsOnTheMentionsOwnThreadDecides: T3 steers a waiting message into whatever runs on its own thread, so both
+// ways to steer ask whose run that is, even one a restart cut off that nobody follows yet, and never of a turn elsewhere.
 func TestSteer_WhatRunsOnTheMentionsOwnThreadDecides(t *testing.T) {
 	const own, shared = "thread-own", "thread-shared"
+	run := func(user, thread, id string) *activeTurn {
+		return &activeTurn{target: harness.Target{SessionID: thread, TurnID: id}, viaUserID: user, requestMessageID: id}
+	}
+	opening, waiting := run("u-1", shared, "msg-2"), run("u-2", shared, "msg-2")
+	opening.abort, waiting.queued = func(error) {}, true
 	for name, tt := range map[string]struct {
 		live  []*activeTurn
 		cut   []openTurnRecord
 		owner string
-		want  error
+		held  []string
+		// into is the run the button hands it to, alone when only the button may; no is that neither may.
+		into   string
+		no     bool
+		byHand bool
 	}{
-		"their own run":                           {live: []*activeTurn{{target: harness.Target{SessionID: shared}, viaUserID: "u-1"}}, owner: "u-3"},
-		"work they started in T3 themselves":      {owner: "u-1"},
-		"their own run is on another computer":    {live: []*activeTurn{{target: harness.Target{SessionID: own}, viaUserID: "u-1"}, {target: harness.Target{SessionID: shared}, viaUserID: "u-2"}}, owner: "u-3", want: apperrs.ErrConflict},
-		"another person's run a restart cut off":  {cut: []openTurnRecord{{ID: "msg-2", UserID: "u-2"}}, owner: "u-1", want: apperrs.ErrConflict},
-		"another person's message only waits too": {live: []*activeTurn{{target: harness.Target{SessionID: shared}, viaUserID: "u-2", requestMessageID: "msg-2", queued: true}}, cut: []openTurnRecord{{ID: "msg-2", UserID: "u-2"}}, owner: "u-1"},
+		"their own run":                                 {live: []*activeTurn{run("u-1", shared, "msg-0")}, owner: "u-3", into: "msg-0"},
+		"their own run, behind one just sent":           {live: []*activeTurn{run("u-1", shared, "msg-0"), run("u-1", shared, "msg-2")}, owner: "u-3", into: "msg-0"},
+		"work they started in T3 themselves":            {owner: "u-1", byHand: true},
+		"the same, with a run of theirs elsewhere":      {live: []*activeTurn{run("u-1", own, "msg-0")}, owner: "u-1", byHand: true},
+		"work the computer's owner started in T3":       {owner: "u-3", no: true},
+		"their own work in T3, but the mention held":    {owner: "u-1", held: []string{"ticket_delete"}, no: true},
+		"another person's run, their own is elsewhere":  {live: []*activeTurn{run("u-1", own, "msg-0"), run("u-2", shared, "msg-3")}, owner: "u-3", no: true},
+		"another person's run, their next one opening":  {live: []*activeTurn{run("u-2", shared, "msg-3"), opening}, owner: "u-3", no: true},
+		"another person's run, their next one after it": {live: []*activeTurn{run("u-2", shared, "msg-3"), run("u-1", shared, "msg-2")}, owner: "u-3", no: true},
+		"the owner's work, their next one opening":      {live: []*activeTurn{opening}, owner: "u-3", no: true},
+		"another person's run a restart cut off":        {cut: []openTurnRecord{{ID: "msg-2", UserID: "u-2", ThreadID: shared}}, owner: "u-1", no: true},
+		"another person's answer a restart cut off":     {cut: []openTurnRecord{{ID: "msg-2", UserID: "u-2", Answer: true}}, owner: "u-1", no: true},
+		"another person's cut-off run elsewhere":        {cut: []openTurnRecord{{ID: "msg-2", UserID: "u-2", ThreadID: own}}, owner: "u-1", byHand: true},
+		"another person's message only waits too":       {live: []*activeTurn{waiting}, cut: []openTurnRecord{{ID: "msg-2", UserID: "u-2", ThreadID: shared}}, owner: "u-1", byHand: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			steers := 0
-			client := &harnesstest.Client{SteerFn: func(context.Context, harness.Target) error {
-				steers++
+			var into []string
+			client := &harnesstest.Client{SteerFn: func(_ context.Context, target harness.Target) error {
+				into = append(into, target.TurnID+" into "+target.Into)
 				return nil
 			}}
 			svc := NewService(Config{Conversations: newFakeConversations(Conversation{ID: "conv-1"}), Live: &fakeLive{}})
@@ -266,16 +284,21 @@ func TestSteer_WhatRunsOnTheMentionsOwnThreadDecides(t *testing.T) {
 			for _, a := range tt.live {
 				svc.setActive("conv-1", a)
 			}
-			mention := &activeTurn{client: client, target: harness.Target{SessionID: shared}, ownerID: tt.owner, viaUserID: "u-1", requestMessageID: "msg-1", queued: true}
+			mention := run("u-1", shared, "msg-1")
+			mention.client, mention.ownerID, mention.heldTo, mention.queued = client, tt.owner, tt.held, true
 			svc.setActive("conv-1", mention)
 
-			require.ErrorIs(t, svc.Steer(t.Context(), "conv-1", "msg-1"), tt.want)
-			if tt.want == nil {
-				assert.Equal(t, 1, steers)
+			assert.Equal(t, !tt.no && !tt.byHand, svc.steerQueued(t.Context(), "conv-1", mention, mention.target), "by itself")
+			err := svc.Steer(t.Context(), "conv-1", "msg-1")
+			if tt.no {
+				require.ErrorIs(t, err, apperrs.ErrConflict)
+				assert.Empty(t, into)
 				return
 			}
-			assert.Zero(t, steers)
-			assert.False(t, svc.steerQueued(t.Context(), "conv-1", mention, mention.target), "nor by itself")
+			require.NoError(t, err)
+			for _, got := range into {
+				assert.Equal(t, "msg-1 into "+tt.into, got)
+			}
 		})
 	}
 }

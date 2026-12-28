@@ -110,9 +110,11 @@ const steerWithin = 30 * time.Second
 // steerQueued hands a queued mention to the conversation's turn under way, whose reply then answers it; never into a run
 // of the harness's own, whose reply nobody would post. False leaves it queued.
 func (s *Service) steerQueued(ctx context.Context, conversationID string, turn *activeTurn, target harness.Target) bool {
-	if !s.steerableBeside(conversationID, turn) {
+	under, ok := s.steerTarget(conversationID, turn)
+	if !ok {
 		return false
 	}
+	target.Into = under.TurnID
 	ctx, cancel := context.WithTimeout(ctx, steerWithin)
 	defer cancel()
 	err := turn.client.Steer(ctx, target)
@@ -132,25 +134,31 @@ func (s *Service) underWayBeside(conversationID string, turn *activeTurn) bool {
 	return slices.ContainsFunc(s.active[conversationID], func(t *activeTurn) bool { return t != turn && !t.queued })
 }
 
-// steerableBeside is underWayBeside for a turn of the same person on the same harness thread, opened under the same held-to
-// list: steering into one held to less would answer a held mention on a wider token, and into another person's would make
-// their run take a second person's words unfenced (ADR 0273). The harness steers into whatever runs on the mention's own
-// thread, so a turn elsewhere says nothing of whose run that is.
-func (s *Service) steerableBeside(conversationID string, turn *activeTurn) bool {
-	_, ok := s.steerTarget(conversationID, turn)
-	return ok
+// beside looks at the other turns at work on turn's own harness thread, which is what the harness steers it into: under is
+// the one turn may join, a turn of the same person opened under the same held-to list, and others is whether anyone else's or
+// one held differently is there too. Steering into one held to less would answer a held mention on a wider token, and into
+// another person's would make their run take a second person's words unfenced (ADR 0273). A turn still opening is no run yet.
+func (s *Service) beside(conversationID string, turn *activeTurn) (under harness.Target, found, others bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, t := range s.active[conversationID] {
+		if t == turn || t.queued || t.target.SessionID != turn.target.SessionID {
+			continue
+		}
+		if t.viaUserID != turn.viaUserID || !slices.Equal(t.heldTo, turn.heldTo) {
+			return harness.Target{}, false, true
+		}
+		if !found && t.abort == nil {
+			under, found = t.target, true
+		}
+	}
+	return under, found, false
 }
 
 // steerTarget is the target of the turn turn may be steered into, false for none.
 func (s *Service) steerTarget(conversationID string, turn *activeTurn) (harness.Target, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, t := range s.active[conversationID] {
-		if t != turn && !t.queued && t.target.SessionID == turn.target.SessionID && t.viaUserID == turn.viaUserID && slices.Equal(t.heldTo, turn.heldTo) {
-			return t.target, true
-		}
-	}
-	return harness.Target{}, false
+	under, found, _ := s.beside(conversationID, turn)
+	return under, found
 }
 
 func (s *Service) setActive(conversationID string, t *activeTurn) {
@@ -375,9 +383,11 @@ func (s *Service) Steer(ctx context.Context, conversationID, messageID string) e
 	if turn == nil {
 		return fmt.Errorf("%w: no queued agent turn answers message %s", apperrs.ErrNotFound, messageID)
 	}
-	if !s.joins(conversationID, turn) {
+	into, ok := s.joins(conversationID, turn)
+	if !ok {
 		return fmt.Errorf("%w: the agent is at work for somebody else, or on something held to other tools or projects, so this message waits its turn", apperrs.ErrConflict)
 	}
+	target.Into = into
 	return turn.client.Steer(ctx, target)
 }
 
@@ -392,24 +402,27 @@ func (s *Service) queuedTurn(conversationID, messageID string) (*activeTurn, har
 	return nil, harness.Target{}
 }
 
-// joins is whether turn may go into what its thread runs now. With no turn of Nexul's under way that is work the computer's
-// owner started in the harness itself, which takes only their own words, held to nothing, unless it is somebody else's turn
-// that a restart cut off and nobody follows yet.
-func (s *Service) joins(conversationID string, turn *activeTurn) bool {
-	if s.underWayBeside(conversationID, turn) {
-		return s.steerableBeside(conversationID, turn)
+// joins is whether turn may go into what its thread runs now, and the turn of Nexul's that is, "" for none. With none under way
+// that is work the computer's owner started in the harness itself, which takes only their own words, held to nothing, unless
+// it is somebody else's turn that a restart cut off and nobody follows yet.
+func (s *Service) joins(conversationID string, turn *activeTurn) (into string, ok bool) {
+	under, found, others := s.beside(conversationID, turn)
+	if found || others {
+		return under.TurnID, found
 	}
-	return turn.ownerID == turn.viaUserID && len(turn.heldTo) == 0 && !s.cutBeside(conversationID, turn.viaUserID)
+	return "", turn.ownerID == turn.viaUserID && len(turn.heldTo) == 0 && !s.cutBeside(conversationID, turn)
 }
 
-// cutBeside is whether the conversation has a turn on record of anyone but userID that is not just waiting in the queue.
-func (s *Service) cutBeside(conversationID, userID string) bool {
+// cutBeside is whether anyone else has a turn on record on turn's harness thread that is not just waiting in the queue. An
+// answer goes out without its thread being noted, so one with none on record may be on this one.
+func (s *Service) cutBeside(conversationID string, turn *activeTurn) bool {
 	s.seenMu.Lock()
 	open := slices.Clone(s.openTurns[conversationID].Turns)
 	s.seenMu.Unlock()
 	return slices.ContainsFunc(open, func(t openTurnRecord) bool {
 		waiting, _ := s.queuedTurn(conversationID, t.ID)
-		return t.UserID != userID && waiting == nil
+		here := t.ThreadID == turn.target.SessionID || t.ThreadID == "" && t.Answer
+		return here && t.UserID != turn.viaUserID && waiting == nil
 	})
 }
 

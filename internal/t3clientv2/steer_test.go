@@ -17,21 +17,24 @@ import (
 func TestSteer_HandsTheQueuedRunToTheRunningOne(t *testing.T) {
 	t.Parallel()
 	const refusal = "Target run run:thread:th-1:ordinal:1 is waiting and cannot be steered."
+	promoted := map[string]any{"type": "queued-message.promote-to-steer", "threadId": "th-1",
+		"queuedRunId": "run:thread:th-1:ordinal:2", "targetRunId": "run:thread:th-1:ordinal:1"}
 	tests := []struct {
 		name     string
 		watching bool
-		runs     []any
-		causes   map[string]any
-		wantErr  error
+		into     string
+		// others are more turns Nexul follows on the thread, each with the runs its handed-off work woke.
+		others  map[string][]string
+		runs    []any
+		causes  map[string]any
+		wantErr error
 		// want is the command T3 took, commandId aside; nil for none.
 		want        map[string]any
 		wantSteered bool
 	}{
 		{name: "the watched turn's queued run joins the running run", watching: true,
 			runs: []any{runAt(1, "msg-0", "running"), runAt(2, "msg-1", runQueued)},
-			want: map[string]any{"type": "queued-message.promote-to-steer", "threadId": "th-1",
-				"queuedRunId": "run:thread:th-1:ordinal:2", "targetRunId": "run:thread:th-1:ordinal:1"},
-			wantSteered: true},
+			want: promoted, wantSteered: true},
 		{name: "a steer T3 refuses leaves the turn queued and unsteered", watching: true,
 			runs:    []any{runAt(1, "msg-0", "running"), runAt(2, "msg-1", runQueued)},
 			causes:  map[string]any{"queued-message.promote-to-steer": rejected("queued-message.promote-to-steer", refusal)},
@@ -41,6 +44,18 @@ func TestSteer_HandsTheQueuedRunToTheRunningOne(t *testing.T) {
 			runs: []any{runAt(1, "msg-0", runCompleted), runAt(2, "msg-1", "running")}, wantErr: errNotQueued},
 		{name: "no run is under way to take it", watching: true,
 			runs: []any{runAt(1, "msg-0", runWaiting), runAt(2, "msg-1", runQueued)}, wantErr: errNothingToSteer},
+		{name: "it joins the run of the turn it was checked against", watching: true, into: "msg-0", others: map[string][]string{"msg-0": nil},
+			runs: []any{runAt(1, "msg-0", "running"), runAt(2, "msg-1", runQueued)}, want: promoted, wantSteered: true},
+		{name: "and a run that turn's handed-off work woke", watching: true, into: "msg-9", others: map[string][]string{"msg-9": {"run:thread:th-1:ordinal:1"}},
+			runs: []any{runAt(1, "msg-0", "running"), runAt(2, "msg-1", runQueued)}, want: promoted, wantSteered: true},
+		{name: "another turn's run began since it was checked", watching: true, into: "msg-9", others: map[string][]string{"msg-0": nil, "msg-9": nil},
+			runs: []any{runAt(1, "msg-0", "running"), runAt(2, "msg-1", runQueued)}, wantErr: errOtherTurn},
+		{name: "another turn's run where work begun in T3 was", watching: true, others: map[string][]string{"msg-0": nil},
+			runs: []any{runAt(1, "msg-0", "running"), runAt(2, "msg-1", runQueued)}, wantErr: errOtherTurn},
+		{name: "a run another turn's handed-off work woke", watching: true, others: map[string][]string{"msg-9": {"run:thread:th-1:ordinal:1"}},
+			runs: []any{runAt(1, "msg-0", "running"), runAt(2, "msg-1", runQueued)}, wantErr: errOtherTurn},
+		{name: "the checked turn itself waits behind work begun in T3", watching: true, into: "msg-2", others: map[string][]string{"msg-2": nil},
+			runs: []any{runAt(1, "msg-0", "running"), runAt(2, "msg-1", runQueued), runAt(3, "msg-2", runQueued)}, wantErr: errOtherTurn},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -52,8 +67,13 @@ func TestSteer_HandsTheQueuedRunToTheRunningOne(t *testing.T) {
 			if tt.watching {
 				h.turns.Store(turnKey{"th-1", "msg-1"}, l)
 			}
+			for id, runs := range tt.others {
+				other := newRunningTurn(context.Background(), id)
+				other.publish(handoffs{runs: runs})
+				h.turns.Store(turnKey{"th-1", id}, other)
+			}
 
-			err := h.Steer(t.Context(), harness.Target{Session: laptop(f), SessionID: "th-1", TurnID: "msg-1"})
+			err := h.Steer(t.Context(), harness.Target{Session: laptop(f), SessionID: "th-1", TurnID: "msg-1", Into: tt.into})
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
 			}
