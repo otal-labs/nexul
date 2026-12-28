@@ -54,12 +54,8 @@ func (r *OnCallRepo) WatchedRotations(ctx context.Context, workspaceID string) (
 }
 
 func (r *OnCallRepo) MarkEmpty(ctx context.Context, rot deploy.Rotation, at time.Time, evts ...eventbus.OutboxEvent) error {
-	told := int64(0)
-	if !at.IsZero() {
-		told = at.Unix()
-	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).MarkRotationEmpty(ctx, sqlcgen.MarkRotationEmptyParams{At: told, ProjectID: rot.ProjectID, RoleID: rot.RoleID})
+		n, err := r.q.WithTx(tx).MarkRotationEmpty(ctx, sqlcgen.MarkRotationEmptyParams{At: secondsOrZero(at), ProjectID: rot.ProjectID, RoleID: rot.RoleID})
 		if err != nil {
 			return fmt.Errorf("mark the rotation of project %s: %w", rot.ProjectID, err)
 		}
@@ -106,9 +102,7 @@ func (r *OnCallRepo) Handovers(ctx context.Context, projectIDs []string, from ti
 
 func toHandover(row sqlcgen.OnCallHandover) deploy.Handover {
 	h := deploy.Handover{ProjectID: row.ProjectID, Week: time.Unix(row.Week, 0).UTC(), HolderID: row.HolderID, ForID: row.ForID, FromID: row.OfferedBy, ToID: row.OfferedTo}
-	if row.OfferEndsAt > 0 {
-		h.OfferEnds = time.Unix(row.OfferEndsAt, 0).UTC()
-	}
+	h.OfferEnds = timeOrZero(row.OfferEndsAt)
 	return h
 }
 
@@ -160,11 +154,7 @@ func (r *OnCallRepo) EndedOffers(ctx context.Context, at time.Time) ([]deploy.Ha
 	if err != nil {
 		return nil, fmt.Errorf("list the on-call requests nobody answered: %w", err)
 	}
-	out := make([]deploy.Handover, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toHandover(row))
-	}
-	return out, nil
+	return toAll(rows, toHandover), nil
 }
 
 func (r *OnCallRepo) NextOfferEnd(ctx context.Context) (time.Time, bool, error) {
@@ -190,12 +180,8 @@ func (r *OnCallRepo) Pageable(ctx context.Context, limit int, recent time.Time) 
 	out := make([]deploy.PageableOutage, 0, len(rows))
 	for _, row := range rows {
 		o := deploy.PageableOutage{Outage: *toOutage(row.ServiceOutage), StackName: row.StackName, ProjectID: row.ProjectID, WorkspaceID: row.WorkspaceID, RoleID: row.RoleID}
-		if row.AckedAt > 0 {
-			o.AckedAt = time.Unix(row.AckedAt, 0).UTC()
-		}
-		if row.StackPagedAt > 0 {
-			o.StackPagedAt = time.Unix(row.StackPagedAt, 0).UTC()
-		}
+		o.AckedAt = timeOrZero(row.AckedAt)
+		o.StackPagedAt = timeOrZero(row.StackPagedAt)
 		out = append(out, o)
 	}
 	return out, nil

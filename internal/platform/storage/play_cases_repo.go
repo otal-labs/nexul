@@ -118,7 +118,7 @@ func (r *PlayCasesRepo) ListCases(ctx context.Context, playID string, archived b
 func toCaseRun(row sqlcgen.PlayCaseRun) plays.CaseRun {
 	run := plays.CaseRun{ID: row.ID, CaseID: row.CaseID, Version: int(row.Version), PersonID: row.PersonID, Computer: row.Computer, StartedFrom: row.StartedFrom, Model: row.Model,
 		State: plays.CaseRunState(row.State), Error: row.Error, Output: row.Output, CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
-		StartedAt: unixPtrFromNull(row.StartedAt), EndedAt: unixPtrFromNull(row.EndedAt), ExitCode: optionalIntPtr(row.ExitCode)}
+		StartedAt: unixPtrFromNull(row.StartedAt), EndedAt: unixPtrFromNull(row.EndedAt), ExitCode: nullableInt(row.ExitCode)}
 	return run
 }
 
@@ -167,10 +167,7 @@ func (r *PlayCasesRepo) GetRun(ctx context.Context, id string) (*plays.CaseRun, 
 }
 
 func (r *PlayCasesRepo) SaveRun(ctx context.Context, run plays.CaseRun, evts ...eventbus.OutboxEvent) error {
-	p := sqlcgen.UpdateCaseRunParams{ID: run.ID, State: string(run.State), Error: run.Error, Output: run.Output, StartedAt: nullUnixPtr(run.StartedAt), EndedAt: nullUnixPtr(run.EndedAt)}
-	if run.ExitCode != nil {
-		p.ExitCode = sql.NullInt64{Int64: int64(*run.ExitCode), Valid: true}
-	}
+	p := sqlcgen.UpdateCaseRunParams{ID: run.ID, State: string(run.State), Error: run.Error, Output: run.Output, StartedAt: nullUnixPtr(run.StartedAt), EndedAt: nullUnixPtr(run.EndedAt), ExitCode: nullIntPtr(run.ExitCode)}
 	return r.write(ctx, evts, func(q *sqlcgen.Queries) error {
 		n, err := q.UpdateCaseRun(ctx, p)
 		return affectedOne(n, err, "save case run %s", run.ID)

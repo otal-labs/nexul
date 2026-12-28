@@ -83,7 +83,7 @@ func (r *TicketsRepo) ListDescriptionVersions(ctx context.Context, id string) ([
 	out := make([]tickets.VersionSummary, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, tickets.VersionSummary{
-			Version: int(row.Version), CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), EditorIDs: decodeEditorIDs(row.EditorIds), Via: row.Via,
+			Version: int(row.Version), CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), EditorIDs: decodeJSON(row.EditorIds, []string{}), Via: row.Via,
 			WordsAdded: nullableInt(row.WordsAdded), WordsRemoved: nullableInt(row.WordsRemoved), RestoredFrom: nullableInt(row.RestoredFrom),
 		})
 	}
@@ -96,7 +96,7 @@ func (r *TicketsRepo) GetDescriptionVersion(ctx context.Context, id string, vers
 		return nil, fmt.Errorf("get description version %d of ticket %s: %w", version, id, notFoundIfNoRows(err))
 	}
 	return &tickets.DescriptionVersion{
-		TicketID: row.TicketID, Version: int(row.Version), Body: row.Body, EditorIDs: decodeEditorIDs(row.EditorIds), Via: row.Via,
+		TicketID: row.TicketID, Version: int(row.Version), Body: row.Body, EditorIDs: decodeJSON(row.EditorIds, []string{}), Via: row.Via,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
 	}, nil
 }

@@ -70,22 +70,19 @@ func (r *BackupsRepo) SetSettings(ctx context.Context, s backups.Settings, evts 
 
 func (r *BackupsRepo) setSettings(ctx context.Context, tx *sql.Tx, s backups.Settings) error {
 	q := r.q.WithTx(tx)
-	sealed, enabled := "", boolToInt(s.Enabled)
-	if s.SecretLost {
+	enabled := boolToInt(s.Enabled)
+	sealed, err := sealSetting(r.encKey, s.SecretAccessKey, "encrypt backup secret access key")
+	if err != nil {
+		return err
+	}
+	if s.SecretLost && s.SecretAccessKey == "" {
 		row, err := q.GetBackupSettings(ctx)
 		if err != nil {
 			return fmt.Errorf("get backup settings: %w", err)
 		}
 		sealed, enabled = row.SecretAccessKey, row.Enabled
 	}
-	if s.SecretAccessKey != "" {
-		var err error
-		if sealed, err = crypto.Encrypt(r.encKey, []byte(s.SecretAccessKey)); err != nil {
-			return fmt.Errorf("encrypt backup secret access key: %w", err)
-		}
-		enabled = boolToInt(s.Enabled)
-	}
-	err := q.SetBackupSettings(ctx, sqlcgen.SetBackupSettingsParams{
+	err = q.SetBackupSettings(ctx, sqlcgen.SetBackupSettingsParams{
 		InstanceID: s.InstanceID, Enabled: enabled, Endpoint: s.Endpoint, Region: s.Region, Bucket: s.Bucket, Prefix: s.Prefix,
 		AccessKeyID: s.AccessKeyID, SecretAccessKey: sealed, Keep: int64(s.Kept()), UpdatedBy: s.UpdatedBy, UpdatedAt: s.UpdatedAt.Unix(),
 	})
@@ -256,11 +253,7 @@ func (r *BackupsRepo) Delete(ctx context.Context, id string) error {
 }
 
 func toBackups(rows []sqlcgen.Backup) []backups.Backup {
-	out := make([]backups.Backup, len(rows))
-	for i, row := range rows {
-		out[i] = toBackup(row)
-	}
-	return out
+	return toAll(rows, toBackup)
 }
 
 func toBackup(row sqlcgen.Backup) backups.Backup {

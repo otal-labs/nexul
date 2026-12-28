@@ -68,11 +68,7 @@ func (r *DegradedRepo) ListOpenByMachine(ctx context.Context, machine string) ([
 }
 
 func toDegradedList(rows []sqlcgen.DegradedEpisode) []*deploy.Degraded {
-	out := make([]*deploy.Degraded, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toDegraded(row))
-	}
-	return out
+	return toAll(rows, toDegraded)
 }
 
 func toDegraded(row sqlcgen.DegradedEpisode) *deploy.Degraded {
@@ -80,9 +76,6 @@ func toDegraded(row sqlcgen.DegradedEpisode) *deploy.Degraded {
 		ID: row.ID, StackID: row.StackID, Service: row.Service, Container: row.Container,
 		StartedAt: time.Unix(row.StartedAt, 0).UTC(), Output: row.Output, EndedBy: row.EndedBy,
 	}
-	if row.EndedAt.Valid {
-		end := time.Unix(row.EndedAt.Int64, 0).UTC()
-		d.EndedAt = &end
-	}
+	d.EndedAt = unixPtrFromNull(row.EndedAt)
 	return d
 }

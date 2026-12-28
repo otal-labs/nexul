@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/meaning"
 	"github.com/otal-labs/nexul/internal/platform/modelservice"
@@ -40,27 +39,15 @@ func (r *SearchIndexRepo) Settings(ctx context.Context) (searchindex.Settings, e
 		Settings:   modelservice.Settings{URL: row.Url, Model: row.Model},
 		Generation: row.Generation, Dims: int(row.Dims), Problem: row.Problem, UpdatedBy: row.UpdatedBy, UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 	}
-	if row.ApiKey == "" {
-		return st, nil
-	}
-	key, err := crypto.Decrypt(r.encKey, row.ApiKey)
-	if err != nil {
-		warnLost(ctx, row.ApiKey, "the search address's key")
-		st.KeyLost = true
-		return st, nil
-	}
-	st.Key = string(key)
-	return st, nil
+	st.Key, st.KeyLost, err = openOrLost(ctx, r.encKey, row.ApiKey, "the search address's key")
+	return st, err
 }
 
 // Save stores the setting, and with remake starts the index over in the same transaction.
 func (r *SearchIndexRepo) Save(ctx context.Context, s searchindex.Settings, remake bool, evts ...eventbus.OutboxEvent) error {
-	sealed := ""
-	if s.Key != "" {
-		var err error
-		if sealed, err = crypto.Encrypt(r.encKey, []byte(s.Key)); err != nil {
-			return fmt.Errorf("encrypt search index key: %w", err)
-		}
+	sealed, err := sealSetting(r.encKey, s.Key, "encrypt search index key")
+	if err != nil {
+		return err
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)

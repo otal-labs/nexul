@@ -33,12 +33,8 @@ func (r *PrivateNetworkRepo) PrivateTargets(ctx context.Context) (on, byUpgrade 
 
 // SetPrivateTargets saves the Owner's choice and who made it, which is no longer the upgrade's.
 func (r *PrivateNetworkRepo) SetPrivateTargets(ctx context.Context, on bool, by string, at time.Time, evts ...eventbus.OutboxEvent) error {
-	var v int64
-	if on {
-		v = 1
-	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		if err := r.q.WithTx(tx).SetPrivateNetworkTargets(ctx, sqlcgen.SetPrivateNetworkTargetsParams{Enabled: v, UpdatedBy: by, UpdatedAt: at.Unix()}); err != nil {
+		if err := r.q.WithTx(tx).SetPrivateNetworkTargets(ctx, sqlcgen.SetPrivateNetworkTargetsParams{Enabled: boolToInt(on), UpdatedBy: by, UpdatedAt: at.Unix()}); err != nil {
 			return fmt.Errorf("set private network setting: %w", err)
 		}
 		return insertOutboxRows(ctx, tx, evts)

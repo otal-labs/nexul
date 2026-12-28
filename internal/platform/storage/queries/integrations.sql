@@ -43,9 +43,6 @@ VALUES (?, ?, ?, ?, ?);
 SELECT * FROM integration_tokens WHERE token_hash = ? AND NOT EXISTS (
   SELECT 1 FROM integration_installs i JOIN users u ON u.id = i.created_by AND u.account_status <> 'active' WHERE i.id = install_id);
 
--- name: ListIntegrationTokensByInstall :many
-SELECT * FROM integration_tokens WHERE install_id = ? ORDER BY created_at DESC;
-
 -- name: RevokeIntegrationTokensByInstall :exec
 UPDATE integration_tokens SET revoked_at = ? WHERE install_id = ? AND revoked_at IS NULL;
 

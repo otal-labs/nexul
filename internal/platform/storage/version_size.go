@@ -30,6 +30,14 @@ func nullableInt(n sql.NullInt64) *int {
 	return &v
 }
 
+// nullIntPtr is nullableInt's way back.
+func nullIntPtr(n *int) sql.NullInt64 {
+	if n == nil {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: int64(*n), Valid: true}
+}
+
 // restoredFromOf stores a restore's source version, and none for an ordinary save.
 func restoredFromOf(version int) sql.NullInt64 {
 	return sql.NullInt64{Int64: int64(version), Valid: version > 0}

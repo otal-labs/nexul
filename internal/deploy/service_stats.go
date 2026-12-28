@@ -59,7 +59,6 @@ type StatsRow struct {
 // MachineService is one service of a stack on a machine, and the container a deploy last observed it in.
 type MachineService struct {
 	StackID       string
-	ProjectID     string
 	Slug          string
 	Service       string
 	ContainerName string

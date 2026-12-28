@@ -150,10 +150,7 @@ func (r *ToolApprovalsRepo) DenyWaiting(ctx context.Context, tokenID, userID, re
 }
 
 func (r *ToolApprovalsRepo) List(ctx context.Context, userID, tokenID string, waitingOnly bool, now time.Time, w paging.Window) ([]auth.Approval, int, error) {
-	var waiting int64
-	if waitingOnly {
-		waiting = 1
-	}
+	waiting := boolToInt(waitingOnly)
 	rows, err := r.q.ListToolApprovals(ctx, sqlcgen.ListToolApprovalsParams{
 		UserID: userID, TokenID: tokenID, WaitingOnly: waiting, Now: now.Unix(), Lim: int64(w.Limit), Off: int64(w.Offset),
 	})

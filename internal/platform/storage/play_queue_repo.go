@@ -251,11 +251,7 @@ func (r *PlayQueueRepo) RecoverDispatching(ctx context.Context) error {
 }
 
 func toQueueItems(rows []sqlcgen.PlayQueue) []*plays.QueueItem {
-	out := make([]*plays.QueueItem, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toQueueItem(row))
-	}
-	return out
+	return toAll(rows, toQueueItem)
 }
 
 func toQueueItem(row sqlcgen.PlayQueue) *plays.QueueItem {

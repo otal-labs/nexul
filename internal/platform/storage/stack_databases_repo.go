@@ -108,15 +108,7 @@ func (r *StackDatabasesRepo) Untidy(ctx context.Context) ([]*deploy.DatabaseSett
 }
 
 func toAllDatabaseSettings(rows []sqlcgen.StackDatabase) ([]*deploy.DatabaseSettings, error) {
-	out := make([]*deploy.DatabaseSettings, 0, len(rows))
-	for _, row := range rows {
-		s, err := toDatabaseSettings(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, s)
-	}
-	return out, nil
+	return each(rows, toDatabaseSettings)
 }
 
 func (r *StackDatabasesRepo) NextDue(ctx context.Context, now time.Time) (time.Time, bool, error) {
@@ -241,15 +233,7 @@ func (r *StackDatabasesRepo) RunningRestores(ctx context.Context) ([]*deploy.Dat
 	if err != nil {
 		return nil, fmt.Errorf("list running restores: %w", err)
 	}
-	out := make([]*deploy.DatabaseRestore, 0, len(rows))
-	for _, row := range rows {
-		x, err := toDatabaseRestore(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, x)
-	}
-	return out, nil
+	return each(rows, toDatabaseRestore)
 }
 
 func encodeList[T any](list []T) (string, error) {
@@ -294,15 +278,7 @@ func toDumps(rows []sqlcgen.StackDatabaseDump, err error) ([]*deploy.Dump, error
 	if err != nil {
 		return nil, fmt.Errorf("list dumps: %w", err)
 	}
-	out := make([]*deploy.Dump, 0, len(rows))
-	for _, row := range rows {
-		d, err := toDump(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, d)
-	}
-	return out, nil
+	return each(rows, toDump)
 }
 
 func toDatabaseRestore(row sqlcgen.StackDatabaseRestore) (*deploy.DatabaseRestore, error) {

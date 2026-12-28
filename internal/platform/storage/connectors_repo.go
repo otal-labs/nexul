@@ -63,12 +63,9 @@ func (r *ConnectorsRepo) SaveCredentials(ctx context.Context, c connectors.Crede
 	if err != nil {
 		return fmt.Errorf("encrypt access token %s: %w", c.ConnectorID, err)
 	}
-	encRefresh := ""
-	if c.RefreshToken != "" {
-		encRefresh, err = crypto.Encrypt(r.encKey, []byte(c.RefreshToken))
-		if err != nil {
-			return fmt.Errorf("encrypt refresh token %s: %w", c.ConnectorID, err)
-		}
+	encRefresh, err := sealSetting(r.encKey, c.RefreshToken, "encrypt refresh token "+c.ConnectorID)
+	if err != nil {
+		return err
 	}
 	encManual := ""
 	if len(c.ManualFields) > 0 {

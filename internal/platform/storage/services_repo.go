@@ -36,12 +36,8 @@ func (r *ServicesRepo) Upsert(ctx context.Context, svc *deploy.Container) error 
 
 // SetStopped implements deploy.ServiceRepo; a service that went meanwhile is no error, and says nothing.
 func (r *ServicesRepo) SetStopped(ctx context.Context, id string, at time.Time, evts ...eventbus.OutboxEvent) error {
-	var stopped int64
-	if !at.IsZero() {
-		stopped = at.Unix()
-	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).SetContainerStopped(ctx, sqlcgen.SetContainerStoppedParams{StoppedAt: stopped, ID: id})
+		n, err := r.q.WithTx(tx).SetContainerStopped(ctx, sqlcgen.SetContainerStoppedParams{StoppedAt: secondsOrZero(at), ID: id})
 		if err != nil {
 			return fmt.Errorf("note when service %s was stopped: %w", id, err)
 		}
@@ -109,14 +105,10 @@ func (r *ServicesRepo) Delete(ctx context.Context, id string) error {
 }
 
 func toCreateContainerParams(svc *deploy.Container) sqlcgen.CreateContainerParams {
-	var observedAt int64
-	if !svc.ObservedAt.IsZero() {
-		observedAt = svc.ObservedAt.Unix()
-	}
 	return sqlcgen.CreateContainerParams{
 		ID: svc.ID, StackID: svc.StackID, Name: svc.Name, Declared: declaredJSON(svc.Declared),
 		ContainerName: svc.ContainerName, Image: svc.Image, Status: string(svc.Status),
-		Networks: networksJSON(svc.Networks), Ports: portsJSON(svc.Ports), ObservedAt: observedAt,
+		Networks: networksJSON(svc.Networks), Ports: idsJSON(svc.Ports), ObservedAt: secondsOrZero(svc.ObservedAt),
 		Healthcheck: nullBool(svc.Healthcheck),
 	}
 }
@@ -126,9 +118,7 @@ func toContainer(row sqlcgen.Service) (*deploy.Container, error) {
 		ID: row.ID, StackID: row.StackID, Name: row.Name,
 		ContainerName: row.ContainerName, Image: row.Image, Status: deploy.ServiceStatus(row.Status),
 	}
-	if row.ObservedAt > 0 {
-		svc.ObservedAt = time.Unix(row.ObservedAt, 0).UTC()
-	}
+	svc.ObservedAt = timeOrZero(row.ObservedAt)
 	if row.StoppedAt > 0 {
 		svc.StoppedAt, svc.Status = time.Unix(row.StoppedAt, 0).UTC(), deploy.ServiceStatusStopped
 	}

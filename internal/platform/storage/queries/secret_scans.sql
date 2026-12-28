@@ -24,7 +24,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(owner, repo, commit_sha, path, line, kind) DO NOTHING;
 
 -- name: ListSecretFindings :many
-SELECT f.*, COALESCE(u.login, '') AS dismissed_by_login FROM secret_findings f
+SELECT sqlc.embed(f), COALESCE(u.login, '') AS dismissed_by_login FROM secret_findings f
 LEFT JOIN users u ON u.id = f.dismissed_by
 WHERE f.project_id = sqlc.arg(project_id) AND f.owner = sqlc.arg(owner) AND f.repo = sqlc.arg(repo)
   AND (sqlc.arg(dismissed) = 1 OR f.dismissed_at IS NULL)
@@ -41,11 +41,8 @@ SELECT owner, repo, COUNT(*) AS open FROM secret_findings
 WHERE project_id = ? AND dismissed_at IS NULL GROUP BY owner, repo;
 
 -- name: GetSecretFinding :one
-SELECT f.*, COALESCE(u.login, '') AS dismissed_by_login FROM secret_findings f
+SELECT sqlc.embed(f), COALESCE(u.login, '') AS dismissed_by_login FROM secret_findings f
 LEFT JOIN users u ON u.id = f.dismissed_by WHERE f.id = ?;
 
 -- name: DismissSecretFinding :execrows
 UPDATE secret_findings SET dismissed_by = ?, dismiss_reason = ?, dismissed_at = ? WHERE id = ?;
-
--- name: RestoreSecretFinding :execrows
-UPDATE secret_findings SET dismissed_by = '', dismiss_reason = '', dismissed_at = NULL WHERE id = ?;

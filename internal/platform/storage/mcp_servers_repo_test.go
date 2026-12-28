@@ -201,9 +201,9 @@ func TestMCPServersRepo_WhatCannotBeOpenedIsAnErrorNotAnEmptySecret(t *testing.T
 	require.NoError(t, s.MCPServers.Create(t.Context(), srv))
 	require.NoError(t, s.MCPServers.SetTicks(t.Context(), "play-1", []toolservers.Tick{{ServerID: "srv-1", Name: "crm"}}))
 	other := otherKeyStore(s)
-	sealed, err := other.MCPServers.seal("{")
+	sealed, err := sealSetting(other.MCPServers.encKey, "{", "seal")
 	require.NoError(t, err)
-	mine, err := s.MCPServers.seal("{")
+	mine, err := sealSetting(s.MCPServers.encKey, "{", "seal")
 	require.NoError(t, err)
 	// lost says that it still shows, so it can be removed.
 	const lost = "remove it and add it again"

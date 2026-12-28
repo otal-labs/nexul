@@ -22,6 +22,18 @@ func warnLost(ctx context.Context, sealed, what string) {
 	logging.FromCtx(ctx).Warn("a stored secret can't be opened with this auth secret; enter it again, or put the old auth-secret file back", "secret", what)
 }
 
+// sealSetting is openOrLost's opposite: "" stays "", for a secret never set. doing words the error, as in "seal git host token".
+func sealSetting(encKey []byte, plain, doing string) (string, error) {
+	if plain == "" {
+		return "", nil
+	}
+	sealed, err := crypto.Encrypt(encKey, []byte(plain))
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", doing, err)
+	}
+	return sealed, nil
+}
+
 // openOrLost opens a sealed setting, "" for one never set. One sealed under another auth secret, as after a restore onto
 // a new machine without its auth-secret file, is lost: it reads as never set, so its page opens and it can be entered
 // again. The stored value stays until then, and opens again once the old file is back.

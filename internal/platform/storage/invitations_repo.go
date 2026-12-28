@@ -151,9 +151,6 @@ func (r *InvitationsRepo) List(ctx context.Context, actorID string, now time.Tim
 		}
 		for _, listed := range rows {
 			row := listed.Invitation
-			if row.RedeemedAt.Valid {
-				continue
-			}
 			invitation, err := readInvitation(ctx, q, row)
 			if err != nil {
 				if errors.Is(err, apperrs.ErrInvalid) {
@@ -617,10 +614,7 @@ func readInvitation(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Invitat
 
 func invitationHeader(row sqlcgen.Invitation) *tenancy.Invitation {
 	invitation := &tenancy.Invitation{ID: row.ID, InvitedBy: row.InvitedBy, CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), ExpiresAt: time.Unix(row.ExpiresAt, 0).UTC()}
-	if row.RedeemedAt.Valid {
-		redeemedAt := time.Unix(row.RedeemedAt.Int64, 0).UTC()
-		invitation.RedeemedAt = &redeemedAt
-	}
+	invitation.RedeemedAt = unixPtrFromNull(row.RedeemedAt)
 	if row.RedeemedBy.Valid {
 		invitation.RedeemedBy = row.RedeemedBy.String
 	}

@@ -108,10 +108,7 @@ func (r *AuditRepo) ListComputerActivity(ctx context.Context, limit int) ([]inte
 			OwnerID: row.AuditLog.ComputerOwnerID, OwnerName: row.OwnerName, JobID: row.AuditLog.JobID, Command: row.Command,
 			JobStatus: row.JobStatus, Output: row.Output,
 		}
-		if row.ExitCode.Valid {
-			code := int(row.ExitCode.Int64)
-			a.ExitCode = &code
-		}
+		a.ExitCode = nullableInt(row.ExitCode)
 		out = append(out, a)
 	}
 	return out, nil

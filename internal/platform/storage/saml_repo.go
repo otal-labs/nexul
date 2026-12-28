@@ -46,13 +46,9 @@ func (r *SSORepo) GetSAML(ctx context.Context) (sso.SAMLSettings, error) {
 // RefreshSAML stores a metadata read while metadataURL and the entity id are still the saved ones; otherwise the
 // provider was saved anew meanwhile and the read is dropped.
 func (r *SSORepo) RefreshSAML(ctx context.Context, metadataURL string, idp sso.IdPMetadata, at time.Time, refreshErr string, evts ...eventbus.OutboxEvent) error {
-	certs, err := json.Marshal(append([]string{}, idp.Certificates...))
-	if err != nil {
-		return fmt.Errorf("encode saml idp certificates: %w", err)
-	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).RefreshSAMLMetadata(ctx, sqlcgen.RefreshSAMLMetadataParams{
-			IdpSsoUrl: idp.SSOURL, IdpCertificates: string(certs), RefreshedAt: at.Unix(), RefreshError: refreshErr,
+			IdpSsoUrl: idp.SSOURL, IdpCertificates: idsJSON(idp.Certificates), RefreshedAt: at.Unix(), RefreshError: refreshErr,
 			MetadataUrl: metadataURL, IdpEntityID: idp.EntityID,
 		})
 		if err != nil {
@@ -150,13 +146,9 @@ func (r *SSORepo) samlParams(s sso.SAMLSettings) (sqlcgen.SetSAMLSettingsParams,
 	if err != nil {
 		return sqlcgen.SetSAMLSettingsParams{}, fmt.Errorf("encrypt saml service provider key: %w", err)
 	}
-	certs, err := json.Marshal(append([]string{}, s.IdP.Certificates...))
-	if err != nil {
-		return sqlcgen.SetSAMLSettingsParams{}, fmt.Errorf("encode saml idp certificates: %w", err)
-	}
 	return sqlcgen.SetSAMLSettingsParams{
 		MetadataUrl: s.MetadataURL, MetadataXml: s.MetadataXML, IdpEntityID: s.IdP.EntityID, IdpSsoUrl: s.IdP.SSOURL,
-		IdpCertificates: string(certs), EmailAttribute: s.EmailAttribute, NameAttribute: s.NameAttribute,
+		IdpCertificates: idsJSON(s.IdP.Certificates), EmailAttribute: s.EmailAttribute, NameAttribute: s.NameAttribute,
 		DisplayName: s.DisplayName, JoinRoleID: s.JoinRoleID, SamlOnly: boolToInt(s.Only), SpKey: sealed,
 		SpCertificate: s.SPCertificate, SpPreviousCertificate: s.SPPreviousCertificate, RefreshedAt: secondsOrZero(s.RefreshedAt),
 		RefreshError: s.RefreshError, UpdatedBy: s.UpdatedBy, UpdatedAt: s.UpdatedAt.Unix(),

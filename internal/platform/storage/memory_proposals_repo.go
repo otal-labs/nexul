@@ -47,11 +47,7 @@ func (r *MemoriesRepo) ListOpenProposals(ctx context.Context, projectID string, 
 	if err != nil {
 		return nil, fmt.Errorf("list memory proposals for project %s: %w", projectID, err)
 	}
-	out := make([]*memories.Proposal, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toProposal(row))
-	}
-	return out, nil
+	return toAll(rows, toProposal), nil
 }
 
 func (r *MemoriesRepo) AcceptProposal(ctx context.Context, id string, m *memories.Memory, decidedAt time.Time, evts ...eventbus.OutboxEvent) error {
@@ -98,9 +94,6 @@ func toProposal(row sqlcgen.MemoryProposal) *memories.Proposal {
 		MemoryID: row.MemoryID, ProposedBy: row.ProposedBy, ProposedVia: row.ProposedVia,
 		ProposedAt: time.Unix(row.ProposedAt, 0).UTC(), ExpiresAt: time.Unix(row.ExpiresAt, 0).UTC(), DecidedBy: row.DecidedBy,
 	}
-	if row.DecidedAt.Valid {
-		at := time.Unix(row.DecidedAt.Int64, 0).UTC()
-		p.DecidedAt = &at
-	}
+	p.DecidedAt = unixPtrFromNull(row.DecidedAt)
 	return p
 }

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/ee/auditlog"
-	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
@@ -47,12 +46,9 @@ func (r *AuditSettingsRepo) Get(ctx context.Context) (auditlog.Settings, error) 
 
 // Set replaces the settings, with its events in the same transaction. A lost secret stays as it is stored, with its switch.
 func (r *AuditSettingsRepo) Set(ctx context.Context, s auditlog.Settings, evts ...eventbus.OutboxEvent) error {
-	sealed := ""
-	if s.StreamSecret != "" {
-		var err error
-		if sealed, err = crypto.Encrypt(r.encKey, []byte(s.StreamSecret)); err != nil {
-			return fmt.Errorf("encrypt audit stream secret: %w", err)
-		}
+	sealed, err := sealSetting(r.encKey, s.StreamSecret, "encrypt audit stream secret")
+	if err != nil {
+		return err
 	}
 	next := sqlcgen.SetAuditSettingsParams{
 		RetentionDays: int64(s.RetentionDays), StreamUrl: s.StreamURL, StreamSecret: sealed, StreamEnabled: boolToInt(s.StreamEnabled),

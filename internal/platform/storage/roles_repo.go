@@ -25,7 +25,7 @@ func (r *RolesRepo) Create(ctx context.Context, role *roles.Role, events ...even
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).CreateRole(ctx, sqlcgen.CreateRoleParams{
 			ID: role.ID, WorkspaceID: role.WorkspaceID, Name: role.Name, Description: role.Description,
-			Permissions: setJSON(role.Permissions), WelcomeSteps: stepsJSON(role.WelcomeSteps), ShowLockedActions: boolToInt(role.ShowLockedActions), IsOwnerRole: boolToInt(role.IsOwnerRole),
+			Permissions: setJSON(role.Permissions), WelcomeSteps: idsJSON(role.WelcomeSteps), ShowLockedActions: boolToInt(role.ShowLockedActions), IsOwnerRole: boolToInt(role.IsOwnerRole),
 			CreatedAt: role.CreatedAt.Unix(), UpdatedAt: role.UpdatedAt.Unix(),
 		})
 		if err != nil {
@@ -62,7 +62,7 @@ func (r *RolesRepo) List(ctx context.Context, workspaceID string) ([]*roles.Role
 func (r *RolesRepo) Update(ctx context.Context, role *roles.Role, events ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).UpdateRole(ctx, sqlcgen.UpdateRoleParams{
-			Name: role.Name, Description: role.Description, Permissions: setJSON(role.Permissions), WelcomeSteps: stepsJSON(role.WelcomeSteps),
+			Name: role.Name, Description: role.Description, Permissions: setJSON(role.Permissions), WelcomeSteps: idsJSON(role.WelcomeSteps),
 			ShowLockedActions: boolToInt(role.ShowLockedActions), UpdatedAt: role.UpdatedAt.Unix(), ID: role.ID,
 		})
 		if err := affectedOne(n, classifyWriteErr(err), "update role %s", role.ID); err != nil {
@@ -103,12 +103,4 @@ func toRole(row sqlcgen.Role) (*roles.Role, error) {
 		CreatedAt:         time.Unix(row.CreatedAt, 0).UTC(),
 		UpdatedAt:         time.Unix(row.UpdatedAt, 0).UTC(),
 	}, nil
-}
-
-func stepsJSON(steps []string) string {
-	if len(steps) == 0 {
-		return "[]"
-	}
-	b, _ := json.Marshal(steps) //nolint:errcheck // a []string always marshals
-	return string(b)
 }

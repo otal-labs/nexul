@@ -10,7 +10,6 @@ import (
 
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/email"
-	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
@@ -86,11 +85,7 @@ func (r *EmailRepo) MissedOptedIn(ctx context.Context) ([]email.StoredPreference
 	if err != nil {
 		return nil, fmt.Errorf("list missed mail opted in: %w", err)
 	}
-	out := make([]email.StoredPreference, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toStoredPreference(row))
-	}
-	return out, nil
+	return toAll(rows, toStoredPreference), nil
 }
 
 // MissedItems are p's unread notices newer than what was last mailed, oldest first, without what their inbox hides now.
@@ -217,12 +212,9 @@ func (r *EmailRepo) Inbound(ctx context.Context) (email.Inbound, error) {
 
 // SetInbound stores the inbound settings with the secret sealed.
 func (r *EmailRepo) SetInbound(ctx context.Context, in email.Inbound, by string, at time.Time, evts ...eventbus.OutboxEvent) error {
-	sealed := ""
-	if in.Secret != "" {
-		var err error
-		if sealed, err = crypto.Encrypt(r.encKey, []byte(in.Secret)); err != nil {
-			return fmt.Errorf("seal inbound mail secret: %w", err)
-		}
+	sealed, err := sealSetting(r.encKey, in.Secret, "seal inbound mail secret")
+	if err != nil {
+		return err
 	}
 	next := sqlcgen.SetEmailInboundParams{
 		InboundEnabled: boolToInt(in.Enabled), InboundAddress: in.Address, InboundSecret: sealed, RepliesEnabled: boolToInt(in.Replies),
