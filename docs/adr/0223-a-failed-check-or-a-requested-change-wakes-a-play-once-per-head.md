@@ -18,7 +18,8 @@ one at a time.
 
 - **Once per head, once per pull request.** A failed check's queue row id is derived from the repository, pull request,
   head commit and auto play, so the same failure on the same commit, after a re-run, inserts nothing, and a pull request
-  linked to several tickets runs on the first that links it while the others get a skipped line naming it. A review's
+  linked to several tickets runs on the first of them that has somebody to run it, while the later ones get a skipped
+  line naming it. The once-within limit of that first ticket holds for the others on the same commit. A review's
   row is keyed by its review id the same way. A loop needs a new commit each turn, and the once-within limit spaces
   those out. A ticket holds one waiting run per auto play: a second linked pull request failing while the first's run
   waits gets a skipped line saying so.
