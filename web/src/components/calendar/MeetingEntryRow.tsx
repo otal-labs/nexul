@@ -6,6 +6,7 @@ import { useMeetingParams } from "@/hooks/useMeetingParams";
 import type { MeetingEntry } from "@/hooks/useCalendarEntries";
 import { cn } from "@/lib/utils";
 import { daysLater, formatTime, formatTimeRange } from "@/utils/CalendarUtility";
+import { countLabel } from "@/utils/CountUtility";
 
 interface MeetingEntryRowProps {
   entry: MeetingEntry;
@@ -52,7 +53,7 @@ export const MeetingEntryRow = ({ entry: { meeting, occurrence }, detailed = fal
             {range}
           </time>
           {later > 0 && (
-            <span aria-label={`ends ${later} day later`} className="relative top-px">
+            <span aria-label={`ends ${countLabel(later, "day")} later`} className="relative top-px">
               +{later}
             </span>
           )}

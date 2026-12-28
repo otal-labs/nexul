@@ -3,9 +3,10 @@ import FileText from "lucide-react-native/icons/file-text";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
+import { formatBytes } from "@nexul/client-core/fileSize";
+
 import { Text } from "@/components/ui/text";
 import { useFetchConversationFiles } from "@/hooks/AttachmentHooks";
-import { formatBytes } from "@/models/Attachment";
 
 interface NoteFilePillProps {
   conversationId: string;

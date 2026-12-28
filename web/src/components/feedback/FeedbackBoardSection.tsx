@@ -39,6 +39,7 @@ import { useArchiveFeedbackRequest, useFetchFeedbackBoard, usePromoteFeedbackReq
 import { useActionState } from "@/hooks/useActionState";
 import { useFlash } from "@/hooks/useFlash";
 import { FeedbackBoardFormSchema, feedbackBoardValues, type FeedbackBoardFormData } from "@/models/FeedbackBoard";
+import { countLabel } from "@/utils/CountUtility";
 
 const FORM_ID = "feedback-board-form";
 const TITLE = "Feedback board";
@@ -209,13 +210,13 @@ const FeedbackRequestList = ({ projectId, requests }: { projectId: string; reque
         <ul className="divide-y divide-border rounded-md border border-border @container">
           {requests.map((r) => (
             <li key={r.id} data-request={r.id} className="flex flex-col gap-2 px-3 py-2.5 @[30rem]:flex-row @[30rem]:items-start @[30rem]:gap-4">
-              <span className="w-12 shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{r.votes} votes</span>
+              <span className="w-12 shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{r.votes} {r.votes === 1 ? "vote" : "votes"}</span>
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="text-sm break-words">{r.title}</p>
                 {r.body && <p className="line-clamp-2 text-xs break-words text-muted-foreground">{r.body}</p>}
                 <SettingsStatus tone={r.archived ? "muted" : requestStateTone[r.state]}>
                   {r.archived ? "Archived" : requestStateLabel[r.state]}
-                  {r.comments > 0 ? ` · ${r.comments} comments` : ""}
+                  {r.comments > 0 ? ` · ${countLabel(r.comments, "comment")}` : ""}
                 </SettingsStatus>
               </div>
               <div className="flex shrink-0 gap-2">

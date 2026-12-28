@@ -1,10 +1,11 @@
+import { formatBytes } from "@nexul/client-core/fileSize";
+
 import { ComputerFact } from "@/components/settings/ComputerFact";
 import { ComputerGitIdentityFact } from "@/components/settings/ComputerGitIdentityFact";
 import { ComputerToolFacts } from "@/components/settings/ComputerToolFacts";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { useFetchHarnessProviders } from "@/hooks/PairingHooks";
 import { cn } from "@/lib/utils";
-import { formatBytes } from "@/models/Attachment";
 import { GITHUB_SIGN_IN, SIGN_IN, type ComputerFacts, type MissingProviderFacts, type ProviderFacts, type UsageWindow } from "@/models/ComputerFacts";
 import type { Computer } from "@/models/Pairing";
 import { inSentence } from "@/models/Schedule";

@@ -74,6 +74,8 @@ describe("formatDiscordTime", () => {
     expect(formatDiscordTime({ date, style: "R" }, now)).toBe("0 seconds ago");
     expect(formatDiscordTime({ date, style: "R" }, now - 2 * 3_600_000)).toBe("in 2 hours");
     expect(formatDiscordTime({ date, style: "R" }, now + 60_000)).toBe("1 minute ago");
+    expect(formatDiscordTime({ date, style: "R" }, now + 59 * 60_000 + 40_000)).toBe("1 hour ago");
+    expect(formatDiscordTime({ date, style: "R" }, now + 23 * 3_600_000 + 40 * 60_000)).toBe("1 day ago");
     expect(formatDiscordTime({ date, style: "R" }, now - 3 * 86_400_000)).toBe("in 3 days");
   });
 });
