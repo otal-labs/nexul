@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/integrations"
+	"github.com/otal-labs/nexul/internal/platform/backoff"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/testutil"
@@ -55,7 +56,7 @@ func TestEndToEndWebhookDelivery(t *testing.T) {
 	bus := inprocess.New(inprocess.Options{
 		Logger:           testutil.DiscardLogger(),
 		RetryMaxAttempts: 2,
-		RetryBackoff:     inprocess.NewBackoff(time.Millisecond, time.Millisecond, nil),
+		RetryBackoff:     backoff.Backoff{Base: time.Millisecond, Max: time.Millisecond, Exact: true},
 		DedupeStore:      store.ProcessedEvents,
 	})
 	t.Cleanup(func() { require.NoError(t, bus.Close()) })

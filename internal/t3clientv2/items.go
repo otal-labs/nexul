@@ -1,6 +1,7 @@
 package t3clientv2
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -127,7 +128,7 @@ func step(it turnItem, tool string, open bool) *harness.Activity {
 	if pattern == "" && len(it.Patterns) > 0 {
 		pattern = it.Patterns[0]
 	}
-	summary := harness.Preview(firstNonEmpty(it.FileName, pattern, it.ViewedImagePath, inputSummary(it.Input), it.Title, it.Prompt), summaryRunes)
+	summary := harness.Preview(cmp.Or(it.FileName, pattern, it.ViewedImagePath, inputSummary(it.Input), it.Title, it.Prompt), summaryRunes)
 	if failed(it) {
 		summary += failedSuffix
 	}
@@ -217,13 +218,4 @@ func itemTime(iso string) time.Time {
 		return time.Time{}
 	}
 	return t.UTC()
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, v := range values {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
 }

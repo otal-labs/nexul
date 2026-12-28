@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/backoff"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
@@ -16,7 +17,7 @@ type RetryConfig struct {
 	// the first attempt.
 	MaxAttempts int
 	// Backoff supplies the delay between attempts.
-	Backoff *Backoff
+	Backoff backoff.Backoff
 }
 
 // RetryExhausted wraps the final error once MaxAttempts have been tried. The

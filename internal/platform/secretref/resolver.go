@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
 // The typed failures a resolver reports for one reference; a vault the token cannot reach is ErrNoAccess.
@@ -75,4 +77,20 @@ func (r Registry) For(value string) (Resolver, error) {
 		return nil, fmt.Errorf("%w %q", ErrNoResolver, ref.Scheme)
 	}
 	return res, nil
+}
+
+// ReadForSave is the secret a stored value stands for as it is being saved: a reference is read from its manager now, and
+// one that does not resolve is refused, naming only why. what names the setting; a nil manager takes the value as it is.
+func ReadForSave(ctx context.Context, manager interface {
+	Read(ctx context.Context, stored string) (string, error)
+}, what, stored string) (string, error) {
+	kind, ref := Parse(stored)
+	if manager == nil || kind != Reference {
+		return stored, nil
+	}
+	v, err := manager.Read(ctx, stored)
+	if err != nil {
+		return "", fmt.Errorf("%w: %s: %s", apperrs.ErrInvalid, what, Reason(ManagerName(ref.Scheme), err))
+	}
+	return v, nil
 }

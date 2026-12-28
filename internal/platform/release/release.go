@@ -42,11 +42,10 @@ type Config struct {
 
 // Release is one GitHub release.
 type Release struct {
-	Tag        string
-	URL        string
-	Prerelease bool
-	Body       string
-	Assets     []Asset
+	Tag    string
+	URL    string
+	Body   string
+	Assets []Asset
 }
 
 // Asset is one file attached to a Release.
@@ -342,7 +341,6 @@ func (c *Client) cacheSet(channel string, rel *Release) {
 type ghRelease struct {
 	TagName     string    `json:"tag_name"`
 	HTMLURL     string    `json:"html_url"`
-	Prerelease  bool      `json:"prerelease"`
 	Draft       bool      `json:"draft"`
 	Body        string    `json:"body"`
 	Assets      []ghAsset `json:"assets"`
@@ -369,7 +367,7 @@ func (r ghRelease) toRelease() *Release {
 	for i, a := range r.Assets {
 		assets[i] = Asset(a)
 	}
-	return &Release{Tag: r.TagName, URL: r.HTMLURL, Prerelease: r.Prerelease, Body: r.Body, Assets: assets}
+	return &Release{Tag: r.TagName, URL: r.HTMLURL, Body: r.Body, Assets: assets}
 }
 
 // latestBeta lists the newest 30 releases and picks the first non-draft prerelease tag (v0.2.0-beta-003, not v0.2.0).
@@ -434,21 +432,14 @@ func (c *Client) fetchRelease(ctx context.Context, path string) (_ *Release, err
 
 // fetchAssetBody GETs an asset's download URL; the caller owns the body. Go rightly drops Authorization on a 302.
 func (c *Client) fetchAssetBody(ctx context.Context, assetURL string) (io.ReadCloser, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, assetURL, nil)
+	req, err := c.newRequest(ctx, assetURL)
 	if err != nil {
-		return nil, fmt.Errorf("build asset request: %w", err)
+		return nil, err
 	}
 	req.Header.Set("Accept", "application/octet-stream")
-	if token := c.token(ctx); token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	resp, err := c.cfg.HTTP.Do(req)
+	resp, err := c.do(req, "fetch release asset")
 	if err != nil {
-		return nil, fmt.Errorf("fetch release asset: %w", err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		statusErr := statusError(resp.StatusCode, "fetch release asset")
-		return nil, errors.Join(statusErr, resp.Body.Close())
+		return nil, err
 	}
 	return resp.Body, nil
 }

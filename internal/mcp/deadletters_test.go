@@ -66,11 +66,6 @@ func (f *fakeDeadLetters) Discard(context.Context, deadletter.Selection, func([]
 
 type fakePublisher struct{ topics []string }
 
-func (p *fakePublisher) Publish(_ context.Context, topic string, _ any) error {
-	p.topics = append(p.topics, topic)
-	return nil
-}
-
 func (p *fakePublisher) PublishWithID(_ context.Context, _, topic string, _ any) error {
 	p.topics = append(p.topics, topic)
 	return nil

@@ -546,15 +546,7 @@ func (s *Service) checkLostGitHubSecret(ctx context.Context, clientID, clientSec
 
 // readSecret asks the manager for a reference being saved and refuses one that does not resolve, naming only why.
 func (s *Service) readSecret(ctx context.Context, stored string) (string, error) {
-	kind, ref := secretref.Parse(stored)
-	if s.cfg.Secrets == nil || kind != secretref.Reference {
-		return stored, nil
-	}
-	v, err := s.cfg.Secrets.Read(ctx, stored)
-	if err != nil {
-		return "", fmt.Errorf("%w: client secret: %s", apperrs.ErrInvalid, secretref.Reason(secretref.ManagerName(ref.Scheme), err))
-	}
-	return v, nil
+	return secretref.ReadForSave(ctx, s.cfg.Secrets, "client secret", stored)
 }
 
 // DevLoginEnabled reports whether the GitHub-free dev session endpoint is wired, gating /auth/dev-login registration.
