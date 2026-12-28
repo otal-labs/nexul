@@ -14,7 +14,7 @@ import { statusStageDot, type BoardStatus } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 
 export type BoardRow =
-  | { kind: "head"; key: string; status: BoardStatus; count: number; open: boolean }
+  | { kind: "head"; key: string; status: BoardStatus; count: number | undefined; open: boolean }
   | {
       kind: "ticket";
       key: string;
@@ -39,6 +39,8 @@ export const buildBoardRows = (
   subProgress: SubProgressByTicket | undefined,
   proven: Record<string, boolean> | undefined,
   agents?: Record<string, string>,
+  // False while the done tickets are on their way, when no count of a done status is true.
+  doneIn = true,
 ): BoardRow[] => {
   const types = new Map(ticketTypes?.map((type) => [type.id, type]));
   const byStatus = new Map<string, Ticket[]>();
@@ -50,7 +52,7 @@ export const buildBoardRows = (
   return statuses.flatMap((status): BoardRow[] => {
     const column = (byStatus.get(status.id) ?? []).sort((a, b) => a.position - b.position);
     const open = !isFolded(status, folds);
-    const head: BoardRow = { kind: "head", key: `head-${status.id}`, status, count: column.length, open };
+    const head: BoardRow = { kind: "head", key: `head-${status.id}`, status, count: doneIn || status.kind !== StatusKind.Done ? column.length : undefined, open };
     if (!open) return [head];
     return [
       head,
@@ -64,7 +66,8 @@ export const buildBoardRows = (
 
 interface StatusHeadRowProps {
   status: BoardStatus;
-  count: number;
+  // Undefined while its tickets are on their way.
+  count: number | undefined;
   open: boolean;
   onToggle: (statusId: string, open: boolean) => void;
 }
@@ -73,14 +76,14 @@ interface StatusHeadRowProps {
 const StatusHeadRowView = ({ status, count, open, onToggle }: StatusHeadRowProps) => (
   <Pressable
     role="button"
-    aria-label={`${status.name}, ${count} ${count === 1 ? "ticket" : "tickets"}`}
+    aria-label={`${status.name}, ${count === undefined ? "tickets loading" : `${count} ${count === 1 ? "ticket" : "tickets"}`}`}
     aria-expanded={open}
     onPress={() => onToggle(status.id, open)}
     className="mt-3 min-h-11 flex-row items-center gap-2 px-5 active:bg-accent"
   >
     <View className={cn("size-2 rounded-full", statusStageDot(status.kind))} />
     <Text className="flex-1 text-row font-semibold">{status.name}</Text>
-    <Text className="font-mono text-xs text-muted-foreground">{count}</Text>
+    <Text className="font-mono text-xs text-muted-foreground">{count ?? "–"}</Text>
     <Icon as={open ? ChevronDown : ChevronRight} className="size-4 text-muted-foreground" />
   </Pressable>
 );

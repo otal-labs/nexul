@@ -283,7 +283,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	httpx.Reply(w, http.StatusCreated, t, err)
 }
 
-// list takes ?without=body for a board, which shows titles only: bodies are most of a list's bytes.
+// list takes ?without=body for a board, which shows titles only, and with project_id ?open=true for its first paint (ADR 0611).
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	if q := r.URL.Query(); q.Get("waiting_on") != "" || q.Get("ids") != "" || q.Get("view_id") != "" || q.Get("parent_id") != "" || q.Get("release_id") != "" || q.Has("priority") || q.Get("ready") == "true" || q.Get("similar_to") != "" || q.Has("category_id") {
 		h.rows(w, r)
@@ -391,6 +391,9 @@ func (h *Handler) listFiltered(r *http.Request) ([]*Ticket, error) {
 		return h.svc.ListByDoc(r.Context(), docID)
 	}
 	if projectID := r.URL.Query().Get("project_id"); projectID != "" {
+		if r.URL.Query().Get("open") == "true" {
+			return h.svc.ListOpenByProject(r.Context(), projectID)
+		}
 		if r.URL.Query().Get("without") == "body" {
 			return h.svc.ListByProjectWithoutBody(r.Context(), projectID)
 		}

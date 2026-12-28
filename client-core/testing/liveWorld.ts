@@ -36,6 +36,8 @@ export interface Neighbours {
 
 // What the client asks the server; each answer is what the server held when asked, and arrives when the plan lets it.
 export interface LiveServer {
+  // The board without its done column, which a board that isn't loaded yet asks for first.
+  readOpen: () => Promise<Row[]>;
   readBoard: () => Promise<Row[]>;
   readTicket: () => Promise<Row>;
   readThread: () => Promise<Post[]>;
@@ -51,7 +53,8 @@ export interface LiveScreens {
   place?: (id: string, after: string) => unknown;
   reread: () => void;
   reconnected: () => void;
-  shown: () => { rows: Row[] | undefined; ticket: Row | undefined; posts: Post[] | undefined };
+  // doneIn is false while the board shows its open tickets alone.
+  shown: () => { rows: Row[] | undefined; doneIn: boolean; ticket: Row | undefined; posts: Post[] | undefined };
   close: () => unknown;
 }
 
@@ -71,8 +74,9 @@ export const orderSteps: readonly Step[] = ["raise", "sink", "lane", "move", "re
 
 export const TICKET = "t-0";
 
-// Two columns, so a card also comes back to one it left.
-const otherColumn = ({ status }: Row) => (status === "todo" ? "doing" : "todo");
+// Two columns, so a card also comes back to one it left. The second is the board's done column.
+export const COLUMNS = [{ id: "todo", kind: "backlog" }, { id: "done", kind: "done" }];
+const otherColumn = ({ status }: Row) => (status === "todo" ? "done" : "todo");
 
 const cellWithout = (rows: Row[], { id, status, category_id }: Row) =>
   rows.filter((r) => r.id !== id && r.status === status && r.category_id === category_id).sort((a, b) => a.position - b.position);
@@ -98,22 +102,25 @@ export const dropCard = (rows: Row[], held: Row, { after_id, before_id }: Neighb
   return { rows: moved, move: { ticket_id: ticket.id, project_id, status, category_id, position, revision, updated_at, order } };
 };
 
-const picked = ({ rows, ticket, posts }: ReturnType<LiveScreens["shown"]>) => {
+const picked = ({ rows, doneIn, ticket, posts }: ReturnType<LiveScreens["shown"]>) => {
   const row = (r: Row) => ({ id: r.id, title: r.title, status: r.status });
-  return { rows: rows?.map((r) => ({ ...row(r), category_id: r.category_id, position: r.position })), ticket: ticket && row(ticket), posts: posts?.map(({ id, body, deleted_at }) => ({ id, body, deleted: !!deleted_at })) };
+  return { doneIn, rows: rows?.map((r) => ({ ...row(r), category_id: r.category_id, position: r.position })), ticket: ticket && row(ticket), posts: posts?.map(({ id, body, deleted_at }) => ({ id, body, deleted: !!deleted_at })) };
 };
 
 // The server hands frames of different topics out side by side, but a message's in order (liveLanes in
 // server/cmd/live_audience.go). The ticket topics can overtake each other there, which nothing here plays yet.
 const queueOf = (topic: string) => (topic.startsWith("chat.message.") ? "message" : "ticket");
 
+// What has answered before the plan starts: nothing, the board's open tickets with the ticket and the thread, or everything.
+export type Loaded = false | "open" | true;
+
 // Plays the plan against a client opened for it, lets everything arrive, and says what is on screen and what the server
-// holds. loaded lets the first reads answer before the plan starts.
+// holds.
 export const playLivePlan = async (
   open: (server: LiveServer) => LiveScreens | Promise<LiveScreens>,
   tick: (ms: number) => Promise<unknown>,
   plan: readonly Step[],
-  loaded: boolean,
+  loaded: Loaded,
 ) => {
   let clock = 0;
   const now = () => new Date(Date.UTC(2026, 0, 1) + ++clock * 1000).toISOString();
@@ -160,6 +167,7 @@ export const playLivePlan = async (
 
   let refusing = false;
   const screens = await open({
+    readOpen: () => answer(rows.filter((r) => r.status !== "done")),
     readBoard: () => answer(rows),
     readTicket: () => answer(first()),
     readThread: () => answer(posts),
@@ -268,10 +276,13 @@ export const playLivePlan = async (
     } while (frames.length > 0 || requests.length > 0);
   };
   await tick(1);
-  if (loaded) await settle();
+  if (loaded === true) await settle();
+  // The whole board is asked for once the open tickets are here, so its request is the one left out.
+  if (loaded === "open") for (const first of ["answer", "answer", "answer"] as const) await run(first);
+  if (loaded === "open" && screens.shown().doneIn) throw new Error("the plan would start with the done column in");
   for (const step of plan) await run(step);
   await settle();
-  const ends = { shown: picked(screens.shown()), held: picked({ rows, ticket: first(), posts }) };
+  const ends = { shown: picked(screens.shown()), held: picked({ rows, doneIn: true, ticket: first(), posts }) };
   await screens.close();
   return ends;
 };

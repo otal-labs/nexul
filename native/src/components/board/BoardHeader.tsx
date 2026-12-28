@@ -13,13 +13,16 @@ import type { Project } from "@/models/Project";
 interface BoardHeaderProps {
   project: Project | undefined;
   ticketCount: number | undefined;
+  // The count is of the open tickets alone, the done ones being on their way.
+  openOnly?: boolean;
 }
 
-const countLine = (count: number | undefined) => (count === undefined ? undefined : `${count} ${count === 1 ? "ticket" : "tickets"}`);
+const countLine = (count: number | undefined, openOnly: boolean) =>
+  count === undefined ? undefined : `${count} ${openOnly ? "open " : ""}${count === 1 ? "ticket" : "tickets"}`;
 
 // The project mark beside its name in the display face; the switch opens the project picker sheet, the gear the
 // project's settings for a viewer who can read a section of them.
-export const BoardHeader = ({ project, ticketCount }: BoardHeaderProps) => {
+export const BoardHeader = ({ project, ticketCount, openOnly = false }: BoardHeaderProps) => {
   const router = useRouter();
   const workspace = useSelectedWorkspace();
   const [muted] = useCSSVariable(["--color-muted-foreground"]);
@@ -28,7 +31,7 @@ export const BoardHeader = ({ project, ticketCount }: BoardHeaderProps) => {
     <ScreenHeader
       eyebrow={workspace?.name}
       title={project?.name ?? "Board"}
-      meta={countLine(ticketCount)}
+      meta={countLine(ticketCount, openOnly)}
       leading={project && <ProjectMark prefix={project.prefix} />}
       action={
         project && (

@@ -188,6 +188,12 @@ func (f *fakeRepo) ListByProjectWithoutBody(ctx context.Context, projectID strin
 	return out, nil
 }
 
+// ListOpenByProject takes the column named done for the only done one; storage's own test reads the columns' stages.
+func (f *fakeRepo) ListOpenByProject(ctx context.Context, projectID string) ([]*Ticket, error) {
+	ts, err := f.ListByProjectWithoutBody(ctx, projectID)
+	return slices.DeleteFunc(ts, func(t *Ticket) bool { return t.Status == "done" }), err
+}
+
 // Lanes are read in SQL alone; server/cmd/ticket_lanes_integration_test.go tests them on real SQLite.
 func (f *fakeRepo) LaneCounts(context.Context, TicketFilter, TicketScope) (map[LaneReason]int, error) {
 	return map[LaneReason]int{}, nil

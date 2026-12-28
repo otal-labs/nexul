@@ -108,6 +108,27 @@ beforeEach(() => {
 });
 
 describe("BoardScreen", () => {
+  test("shows the open tickets while the done ones are on their way, and counts nothing it doesn't hold", async () => {
+    let bringDone: () => void = () => undefined;
+    const done = new Promise<void>((resolve) => { bringDone = resolve; });
+    jest.mocked(api.get).mockImplementation(async (url) => {
+      if (!url.startsWith("/api/tickets?")) return mockGet(url);
+      if (url.includes("open=true")) return tickets.slice(0, 2);
+      await done;
+      return tickets;
+    });
+    await renderScreen();
+
+    expect(await screen.findByText("Fix login")).toBeTruthy();
+    expect(screen.getByText("2 open tickets")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Shipped, tickets loading" })).toBeTruthy();
+    expect(screen.getByLabelText(/Tickets by stage: .*Done loading/)).toBeTruthy();
+
+    await act(async () => bringDone());
+    expect(await screen.findByRole("button", { name: "Shipped, 1 ticket" })).toBeTruthy();
+    expect(screen.getByText("3 tickets")).toBeTruthy();
+  });
+
   test("a proven ticket's row carries the shield, and says so in its name", async () => {
     proven = { "t-1": true };
     await renderScreen();

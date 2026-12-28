@@ -127,6 +127,23 @@ func TestTicketsHandler_List_WithoutBody_LeavesBodiesOut(t *testing.T) {
 	assert.Equal(t, []string{"a long spec"}, bodies("/api/tickets"), "leaving a body out never reaches the ticket the service holds")
 }
 
+func TestTicketsHandler_List_Open_LeavesTheDoneTicketsAndBodiesOut(t *testing.T) {
+	h := newTicketsHandler()
+	var done Ticket
+	require.NoError(t, json.Unmarshal(serve(t, h, http.MethodPost, "/api/tickets", `{"title":"A","body":"a long spec","project_id":"p-1"}`).Body.Bytes(), &done))
+	serve(t, h, http.MethodPost, "/api/tickets", `{"title":"B","body":"a long spec","project_id":"p-1"}`)
+	require.Equal(t, http.StatusOK, serve(t, h, http.MethodPatch, "/api/tickets/"+done.ID+"/status", `{"status":"done"}`).Code)
+
+	rec := serve(t, h, http.MethodGet, "/api/tickets?project_id=p-1&open=true", "")
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var list []*Ticket
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
+	require.Len(t, list, 1)
+	assert.Equal(t, "B", list[0].Title)
+	assert.Empty(t, list[0].Body)
+}
+
 func TestTicketsHandler_List_RowsPageAndCountWhatARowShows(t *testing.T) {
 	h := newTicketsHandler()
 	serve(t, h, http.MethodPost, "/api/tickets", `{"title":"A","body":"a long spec","developer":"lena","project_id":"p-1"}`)

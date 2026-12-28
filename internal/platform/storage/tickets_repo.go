@@ -590,7 +590,16 @@ func (r *TicketsRepo) ListByProject(ctx context.Context, projectID string) ([]*t
 
 // ListByProjectWithoutBody is ListByProject with every body empty and never read from the table.
 func (r *TicketsRepo) ListByProjectWithoutBody(ctx context.Context, projectID string) ([]*tickets.Ticket, error) {
-	rows, err := r.q.ListTicketsByProjectWithoutBody(ctx, nullString(projectID))
+	return r.listWithoutBody(ctx, projectID, true)
+}
+
+// ListOpenByProject is ListByProjectWithoutBody without the tickets in a done-stage column.
+func (r *TicketsRepo) ListOpenByProject(ctx context.Context, projectID string) ([]*tickets.Ticket, error) {
+	return r.listWithoutBody(ctx, projectID, false)
+}
+
+func (r *TicketsRepo) listWithoutBody(ctx context.Context, projectID string, withDone bool) ([]*tickets.Ticket, error) {
+	rows, err := r.q.ListTicketsByProjectWithoutBody(ctx, sqlcgen.ListTicketsByProjectWithoutBodyParams{ProjectID: nullString(projectID), WithDone: boolToInt(withDone)})
 	if err != nil {
 		return nil, fmt.Errorf("list tickets for project %s: %w", projectID, err)
 	}

@@ -336,6 +336,10 @@ func (r ticketRepo) ListByProjectWithoutBody(ctx context.Context, projectID stri
 	return r.ListByProject(ctx, projectID)
 }
 
+func (r ticketRepo) ListOpenByProject(ctx context.Context, projectID string) ([]*tickets.Ticket, error) {
+	return r.ListByProject(ctx, projectID)
+}
+
 func (r ticketRepo) OpenFeedbackTicket(_ context.Context, projectID, docID string) (string, error) {
 	for _, t := range r.filter(func(t *tickets.Ticket) bool {
 		return t.ProjectID == projectID && t.DocID == docID && slices.Contains(t.Labels, tickets.FeedbackLabel)

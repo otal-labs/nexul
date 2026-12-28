@@ -14,6 +14,8 @@ import { useBoardStore } from "@/stores/boardStore";
 interface BoardStageHeaderProps {
   columns: BoardStatus[];
   counts: Record<string, number>;
+  /** False while the done tickets are on their way, when no count of Done is true. */
+  doneIn?: boolean;
   /** There is more board to the right: fade its edge away rather than cutting it. */
   overflowing?: boolean;
   onAddTicket: (categoryId: string | null, statusId: string) => void;
@@ -21,7 +23,8 @@ interface BoardStageHeaderProps {
 
 interface StageHeaderCellProps {
   column: BoardStatus;
-  count: number;
+  /** Undefined while it isn't known. */
+  count: number | undefined;
   folded: boolean;
   onAddTicket: (categoryId: string | null, statusId: string) => void;
 }
@@ -48,14 +51,14 @@ const StageHeaderCell = memo(({ column, count, folded, onAddTicket }: StageHeade
         <button
           type="button"
           onClick={toggleDone}
-          aria-label={`Show ${column.name}, ${count} tickets`}
+          aria-label={`Show ${column.name}, ${count === undefined ? "tickets loading" : `${count} tickets`}`}
           title={`Show ${column.name}`}
           className="hit-area flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-muted-foreground transition-colors duration-150 ease-standard hover:bg-accent hover:text-foreground group-data-[card-drag]/board:bg-accent"
         >
           <StatusMark status={column} className="size-3.5 shrink-0" />
           <span className="flex min-w-0 items-baseline gap-1.5">
             <span className="truncate text-row font-semibold text-foreground">{column.name}</span>
-            <span className="font-mono text-xs tabular-nums">{count}</span>
+            <span className="font-mono text-xs tabular-nums">{count ?? "–"}</span>
           </span>
           <ChevronRightIcon className="size-3.5 shrink-0" aria-hidden />
         </button>
@@ -77,8 +80,8 @@ const StageHeaderCell = memo(({ column, count, folded, onAddTicket }: StageHeade
       >
         <StatusMark status={column} className="size-3.5" />
         <span title={column.name} className="truncate text-row font-semibold">{column.name}</span>
-        <span className="font-mono text-xs tabular-nums text-muted-foreground" aria-label={`${count} tickets`}>
-          {count}
+        <span className="font-mono text-xs tabular-nums text-muted-foreground" aria-label={count === undefined ? "Tickets loading" : `${count} tickets`}>
+          {count ?? "–"}
         </span>
       </span>
       {column.kind === "done" && (
@@ -109,7 +112,7 @@ const StageHeaderCell = memo(({ column, count, folded, onAddTicket }: StageHeade
 });
 
 // The stage row, drawn once above every lane and held at the top of the board's scroll.
-export const BoardStageHeader = ({ columns, counts, overflowing = false, onAddTicket }: BoardStageHeaderProps) => {
+export const BoardStageHeader = ({ columns, counts, doneIn = true, overflowing = false, onAddTicket }: BoardStageHeaderProps) => {
   const doneOpen = useBoardStore((s) => s.doneOpen);
   const ids = useMemo(() => columns.map((column) => `column-header-${column.id}`), [columns]);
   return (
@@ -124,7 +127,7 @@ export const BoardStageHeader = ({ columns, counts, overflowing = false, onAddTi
             <StageHeaderCell
               key={column.id}
               column={column}
-              count={counts[column.id] ?? 0}
+              count={column.kind === "done" && !doneIn ? undefined : (counts[column.id] ?? 0)}
               folded={isFolded(column, doneOpen)}
               onAddTicket={onAddTicket}
             />

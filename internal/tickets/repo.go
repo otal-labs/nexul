@@ -109,6 +109,8 @@ type Repo interface {
 	ProjectsOf(ctx context.Context, ids []string) (map[string]string, error)
 	// ListByProjectWithoutBody is ListByProject with every body empty and never read from storage.
 	ListByProjectWithoutBody(ctx context.Context, projectID string) ([]*Ticket, error)
+	// ListOpenByProject is ListByProjectWithoutBody without the tickets in a done-stage column.
+	ListOpenByProject(ctx context.Context, projectID string) ([]*Ticket, error)
 	// Page reads one window of the tickets f and scope keep, oldest first or by relevance with a query, and how many
 	// they keep in all; bodies stay unread and empty unless f asks for them.
 	Page(ctx context.Context, f TicketFilter, scope TicketScope, w paging.Window) ([]*Ticket, int, error)

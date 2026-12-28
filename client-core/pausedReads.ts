@@ -12,15 +12,18 @@ interface CacheClient {
 
 // Cancels the refetches under the filters, whose older answers would land over an optimistic change, and returns what
 // asks for them again once the change has settled: one may have been bringing someone else's change. A first load runs
-// on, since nothing is on screen yet for its answer to undo, and is asked again after it.
+// on, unless its open tickets are on screen (openTickets.ts) for its answer to undo, and is asked again after it.
 export const pauseReads = async (client: CacheClient, ...filters: object[]): Promise<() => void> => {
-  const out = filters.flatMap((filter) => client.getQueryCache().findAll(filter)).filter(({ state }) => state.fetchStatus !== "idle");
+  const cache = client.getQueryCache();
+  const out = filters.flatMap((filter) => cache.findAll(filter)).filter(({ state }) => state.fetchStatus !== "idle");
   const only = ({ queryKey }: Read) => ({ queryKey, exact: true });
-  await Promise.all(out.filter(({ state }) => state.data !== undefined).map((read) => client.cancelQueries(only(read))));
+  const onScreen = ({ queryKey }: Read) => cache.findAll({ queryKey }).some(({ state }) => state.data !== undefined);
+  const cancelled = new Set(out.filter(onScreen));
+  await Promise.all([...cancelled].map((read) => client.cancelQueries(only(read))));
   return () => {
     for (const read of out) {
       const askAgain = () => void client.invalidateQueries(only(read));
-      if (read.state.data !== undefined || !read.promise) {
+      if (cancelled.has(read) || read.state.data !== undefined || !read.promise) {
         askAgain();
         continue;
       }

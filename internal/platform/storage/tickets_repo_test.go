@@ -454,6 +454,44 @@ func TestTicketsRepo_ListByProjectWithoutBody_ReturnsEmptyBodiesAndNeverSelectsT
 	assert.NotContains(t, texts[0], "tickets.body", "the ticket read leaves the body column unread")
 }
 
+func TestTicketsRepo_ListOpenByProject_LeavesOutTheDoneColumnsAlone(t *testing.T) {
+	t.Parallel()
+	s, st := newCountedStore(t)
+	ctx := t.Context()
+	now := time.Now()
+	for _, status := range []*workspace.Status{
+		{ID: "st-doing", ProjectID: "project-general", Name: "Building", Position: 8, Kind: workspace.StatusKindProgress, CreatedAt: now, UpdatedAt: now},
+		{ID: "st-shipped", ProjectID: "project-general", Name: "Shipped", Position: 9, Kind: workspace.StatusKindDone, CreatedAt: now, UpdatedAt: now},
+		{ID: "st-dropped", ProjectID: "project-general", Name: "Dropped", Position: 10, Kind: workspace.StatusKindDone, CreatedAt: now, UpdatedAt: now},
+	} {
+		require.NoError(t, s.Statuses.Create(ctx, status))
+	}
+	for id, status := range map[string]tickets.Status{"t-doing": "st-doing", "t-shipped": "st-shipped", "t-dropped": "st-dropped"} {
+		tk := newTestTicket(id, "")
+		tk.Status, tk.Labels = status, []string{"ui"}
+		require.NoError(t, s.Tickets.Create(ctx, tk))
+	}
+
+	st.Reset()
+	open, err := s.Tickets.ListOpenByProject(ctx, "project-general")
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), st.Count(), "the tickets, then their labels")
+	all, err := s.Tickets.ListByProjectWithoutBody(ctx, "project-general")
+	require.NoError(t, err)
+
+	byID := map[string]*tickets.Ticket{}
+	for _, tk := range all {
+		byID[tk.ID] = tk
+	}
+	require.Len(t, byID, 3)
+	var ids []string
+	for _, tk := range open {
+		ids = append(ids, tk.ID)
+		assert.Equal(t, byID[tk.ID], tk, "an open ticket is the same in both lists")
+	}
+	assert.ElementsMatch(t, []string{"t-doing"}, ids)
+}
+
 // A list shows no body, so a long ticket must cost its page no more than a short one, and no other column may go missing
 // with the body; a caller that asks for bodies, as crash intake does to match its fingerprint, still gets them.
 func TestTicketsRepo_Page_ReadsBodiesOnlyWhenAsked(t *testing.T) {

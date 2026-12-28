@@ -140,6 +140,7 @@ const responses: Record<string, unknown> = {
   "/api/ticket-types?project_id=p-1": [],
   "/api/categories?project_id=p-1": [],
   "/api/tickets?project_id=p-1&without=body": [ticket("t-1", 1), ticket("t-2", 2), ticket("t-3", 3)],
+  "/api/tickets?project_id=p-1&without=body&open=true": [ticket("t-1", 1), ticket("t-2", 2), ticket("t-3", 3)],
   "/api/tickets/t-1": ticket("t-1", 1),
   "/api/tickets/t-1/ticket-links": { parent: null, children: [] },
   "/api/tickets/t-1/release": null,

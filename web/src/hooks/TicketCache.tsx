@@ -1,6 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 import type { LinkedTicket, SubProgressByTicket } from "@nexul/client-core/ticketLinks";
+import { isDone, isOpenTicketsKey, openTicketsKey } from "@nexul/client-core/openTickets";
 import { pauseReads } from "@nexul/client-core/pausedReads";
 import { isOlderCopy, keepPlace, movedCopy, moveTicketInList, withShownFields, type TicketMove } from "@nexul/client-core/ticketOrder";
 
@@ -34,6 +35,10 @@ const cachedTicket = (client: QueryClient, id: string): Ticket | undefined =>
   cachedLists(client)
     .flatMap(({ list }) => list ?? [])
     .find((t) => t.id === id);
+
+// A list of the open tickets keeps a card that moves to a done column, but isn't read for one it doesn't hold.
+const lacks = (client: QueryClient, key: QueryKey, ticket: Ticket) =>
+  !isOpenTicketsKey(key) || !isDone(ticket, client.getQueryData<BoardStatus[]>([getProjectStatusesKey, ticket.project_id]));
 
 const refetch = (client: QueryClient, queryKey: QueryKey) => client.invalidateQueries({ queryKey, exact: true });
 
@@ -114,7 +119,7 @@ export const ticketChanged = (
     const present = list.some((t) => t.id === ticket.id);
     if (present && belongs) client.setQueryData<Ticket[]>(key, list.map((t) => (t.id === ticket.id ? keepPlace(ticket, t) : t)));
     if (present && !belongs) client.setQueryData<Ticket[]>(key, list.filter((t) => t.id !== ticket.id));
-    if (!present && belongs) work.push(refetch(client, key));
+    if (!present && belongs && lacks(client, key, ticket)) work.push(refetch(client, key));
   }
   const moved = stageMoved || previous?.status !== changed.status || previous?.finished_at !== changed.finished_at;
   work.push(...refetchMentions(client, changed.id, changed, moved));
@@ -189,7 +194,9 @@ const newest = (answer: Ticket, { fields, server }: PendingEdit, before: Ticket 
 // what it held before the edit, and asks for the ticket again.
 export const ticketEdited = async (client: QueryClient, id: string, edit: (before: Ticket | undefined) => Partial<Ticket>): Promise<TicketEdit> => {
   const holders = cachedLists(client).filter(({ list }) => list?.some((t) => t.id === id));
-  const askAgain = await pauseReads(client, ...[[getTicketKey, id], ...holders.map(({ key }) => key)].map((queryKey) => ({ queryKey, exact: true })));
+  // The whole list may be on its way behind the open tickets, from before the edit.
+  const wholes = holders.filter(({ key }) => isOpenTicketsKey(key)).map(({ key }) => key.slice(0, 2));
+  const askAgain = await pauseReads(client, ...[[getTicketKey, id], ...holders.map(({ key }) => key), ...wholes].map((queryKey) => ({ queryKey, exact: true })));
   const before = cachedTicket(client, id);
   const pending: PendingEdit = { fields: edit(before), server: before };
   setPending(client, id, [...pendingOn(client, id), pending]);
@@ -250,7 +257,8 @@ export const ticketCategoryMoved = (client: QueryClient, move: CategoryMove, aga
 export const ticketProjectMoved = (client: QueryClient, id: string, projectId: string, previousProjectId: string): Promise<void> => {
   const holders = cachedLists(client).filter(({ list }) => list?.some((t) => t.id === id)).map(({ key }) => key);
   const onYou = [projectId, previousProjectId].map((project) => [getTicketsOnYouKey, project]);
-  const keys = [[getTicketKey, id], [getTicketsByProjectKey, projectId], [getTicketsByProjectKey, previousProjectId], ...onYou, ...holders, ...rowViewsHolding(client, id)];
+  const boards = [projectId, previousProjectId].map((project) => [getTicketsByProjectKey, project]).flatMap((key) => [key, openTicketsKey(key)]);
+  const keys = [[getTicketKey, id], ...boards, ...onYou, ...holders, ...rowViewsHolding(client, id)];
   const unique = new Map(keys.map((key) => [JSON.stringify(key), key]));
   return settle([...[...unique.values()].map((key) => refetch(client, key)), ...refetchMentions(client, id, undefined, false)]);
 };
@@ -267,7 +275,8 @@ export const ticketCreated = (client: QueryClient, ticket: Ticket): Promise<void
 // A card put at a place by hand moves in every view of it, and the cards that made room move with it. False when the
 // project's board isn't cached or can't be proved to follow the move, so it has to be read.
 export const ticketPlaced = (client: QueryClient, move: TicketMove): boolean => {
-  const boardKey = [getTicketsByProjectKey, move.project_id];
+  const wholeKey = [getTicketsByProjectKey, move.project_id];
+  const boardKey = client.getQueryData(wholeKey) ? wholeKey : openTicketsKey(wholeKey);
   const board = client.getQueryData<Ticket[]>(boardKey);
   const placed = board && moveTicketInList(board, move);
   if (!placed) return false;

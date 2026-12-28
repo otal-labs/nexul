@@ -20,11 +20,13 @@ import { useBoardStore } from "@/stores/boardStore";
 interface SwimlaneSectionProps {
   lane: Swimlane;
   columns: BoardStatus[];
+  /** False while the lane's done tickets are on their way. */
+  doneIn?: boolean;
   /** There is more board to the right: fade each lane's edge away rather than cutting it. */
   overflowing?: boolean;
 }
 
-export const SwimlaneSection = ({ lane, columns, overflowing = false }: SwimlaneSectionProps) => {
+export const SwimlaneSection = ({ lane, columns, doneIn = true, overflowing = false }: SwimlaneSectionProps) => {
   const { projectId: routeParam = "" } = useParams();
   const { data: projects = [] } = useFetchProjects();
   const projectId = resolveProject(projects, routeParam)?.id ?? routeParam;
@@ -35,7 +37,7 @@ export const SwimlaneSection = ({ lane, columns, overflowing = false }: Swimlane
   const runs = useTicketRunCounts(lane.tickets[0]?.project_id, lane.tickets.map((t) => t.id));
   const doneStatusIds = new Set(columns.filter((c) => c.kind === "done").map((c) => c.id));
   const doneCount = lane.tickets.filter((t) => doneStatusIds.has(t.status)).length;
-  const allDone = lane.tickets.length > 0 && doneCount === lane.tickets.length;
+  const allDone = doneIn && lane.tickets.length > 0 && doneCount === lane.tickets.length;
   const { setNodeRef, isOver } = useDroppable(
     lane.categoryId === null
       ? { id: `lane-${lane.key}`, disabled: true }
@@ -97,12 +99,12 @@ export const SwimlaneSection = ({ lane, columns, overflowing = false }: Swimlane
           </span>{" "}
           {/* The lane's own progress, held at the right edge of what the board shows, so it never scrolls away with the last stage. */}
           <span className="sticky right-5 ml-auto flex w-[200px] shrink-0 items-baseline justify-end gap-2">
-            <span className="h-1 w-24 shrink-0 overflow-hidden rounded-full bg-muted max-md:hidden" aria-hidden>
+            <span className={cn("h-1 w-24 shrink-0 overflow-hidden rounded-full bg-muted max-md:hidden", !doneIn && "invisible")} aria-hidden>
               <span className="block h-full rounded-full bg-success" style={{ width: `${lane.tickets.length === 0 ? 0 : Math.round((doneCount / lane.tickets.length) * 100)}%` }} />
             </span>
             {/* The count keeps its 72px whether or not the lane has tickets, so the line does not slide between lanes. */}
             <span className="min-w-[72px] shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">
-              {lane.tickets.length > 0 ? `${doneCount}/${lane.tickets.length} done` : ""}
+              {doneIn && lane.tickets.length > 0 ? `${doneCount}/${lane.tickets.length} done` : ""}
             </span>
           </span>
         </button>
@@ -129,6 +131,7 @@ export const SwimlaneSection = ({ lane, columns, overflowing = false }: Swimlane
                   column={column}
                   collapsed={collapsed}
                   folded={isFolded(column, doneOpen)}
+                  loading={column.kind === "done" && !doneIn}
                   tickets={lane.tickets.filter((t) => t.status === column.id).sort(sortByPriority ? byPriority : (a, b) => a.position - b.position)}
                 />
               ))}

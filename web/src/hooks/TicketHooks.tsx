@@ -1,8 +1,10 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { toast } from "sonner";
 
 import { TicketRole } from "@nexul/client-core/ticketPeople";
 import { createAfterBurst, burstQuietMs } from "@nexul/client-core/afterBurst";
+import { keepDoneOnScreen, openTicketsKey } from "@nexul/client-core/openTickets";
 import { requires } from "@nexul/client-core/requires";
 import type { OrderChange, TicketMove } from "@nexul/client-core/ticketOrder";
 import { isTrailActive } from "@nexul/client-core/trail";
@@ -30,8 +32,10 @@ import {
 } from "@/hooks/TicketCache";
 import { getTestTargetKey } from "@/hooks/TicketTestHooks";
 import { getAllLabelsKey } from "@/hooks/LabelHooks";
+import { getProjectStatusesKey } from "@/hooks/StatusHooks";
 import { getTicketLinkSetKey } from "@/hooks/TicketLinkHooks";
 import type { DocFeedbackFormData } from "@/models/Doc";
+import type { BoardStatus } from "@/models/Status";
 import type { BranchLink, LinkBranchFormData, LinkPRFormData, MessageTicketFormData, PRLink, SaveTicketFormData, Ticket, TicketLinks } from "@/models/Ticket";
 import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 import { type RunFrame } from "@/models/Trail";
@@ -72,12 +76,43 @@ export const useFetchTicketsByDoc = (docId: string | undefined) =>
   });
 
 // The board and pickers show titles only, so a project's list leaves bodies out; a ticket's page reads its own.
-export const useFetchTicketsByProject = (projectId: string | undefined) =>
-  useQuery({
+const ticketsByProjectQuery = (projectId: string | undefined) =>
+  queryOptions({
     queryKey: [getTicketsByProjectKey, projectId],
     queryFn: async () => (await api.get<Ticket[]>("/api/tickets", { params: { project_id: projectId, without: "body" } })).data,
     enabled: !!projectId,
   });
+
+export const useFetchTicketsByProject = (projectId: string | undefined) => useQuery(ticketsByProjectQuery(projectId));
+
+// gcTime 0: nothing follows these tickets once no board shows them, so they never come back old.
+const openTicketsQuery = (projectId: string | undefined) =>
+  queryOptions({
+    queryKey: openTicketsKey(ticketsByProjectQuery(projectId).queryKey),
+    queryFn: async ({ client, queryKey }) =>
+      keepDoneOnScreen(
+        (await api.get<Ticket[]>("/api/tickets", { params: { project_id: projectId, open: true } })).data,
+        client.getQueryData<Ticket[]>(queryKey),
+        client.getQueryData<BoardStatus[]>([getProjectStatusesKey, projectId]),
+      ),
+    gcTime: 0,
+  });
+
+// The board paints from the open tickets and reads the whole list after them; doneIn is false until that one is here.
+export const useFetchBoardTickets = (projectId: string | undefined) => {
+  const client = useQueryClient();
+  const whole = ticketsByProjectQuery(projectId);
+  const open = openTicketsQuery(projectId);
+  const doneIn = client.getQueryData(whole.queryKey) !== undefined;
+  const first = useQuery({ ...open, enabled: !!projectId && !doneIn });
+  const all = useQuery({ ...whole, enabled: !!projectId && (doneIn || first.isFetched) });
+  // From here on only the whole list is followed, so the other must not stay behind as an older copy.
+  useEffect(() => {
+    if (doneIn) client.removeQueries({ queryKey: openTicketsKey([getTicketsByProjectKey, projectId]), exact: true });
+  }, [client, doneIn, projectId]);
+  const tickets = all.data ?? first.data;
+  return { tickets, doneIn: all.data !== undefined, error: all.error, isPending: !tickets && all.isPending };
+};
 
 export const useCreateTicket = () => {
   const client = useQueryClient();

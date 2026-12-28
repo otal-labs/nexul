@@ -313,13 +313,35 @@ describe("BoardPage project-scoped route", () => {
 });
 
 describe("BoardPage ticket load", () => {
+  it("shows no count of Done, and no empty board, while the done tickets are on their way", async () => {
+    mockGet([]);
+    const answer = vi.mocked(api.get).getMockImplementation() as typeof api.get;
+    let bringDone: () => void = () => undefined;
+    const done = new Promise<void>((resolve) => { bringDone = resolve; });
+    vi.mocked(api.get).mockImplementation(async (url, config) => {
+      if (url !== "/api/tickets" || (config?.params as { open?: boolean }).open) return answer(url, config);
+      await done;
+      return { data: [ticket("t-9", "p-1", "Ship it", "done", "c-1")] } as never;
+    });
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: "Show Done, tickets loading" })).toBeInTheDocument();
+    expect(screen.getByText("0 open tickets")).toBeInTheDocument();
+    expect(screen.queryByText(/No tickets (yet|match)/)).not.toBeInTheDocument();
+
+    bringDone();
+    expect(await screen.findByRole("button", { name: "Show Done, 1 tickets" })).toBeInTheDocument();
+    expect(screen.getByText("1 ticket")).toBeInTheDocument();
+    expect(screen.getByText("1/1 done")).toBeInTheDocument();
+  });
+
   it("reads only the open project's tickets, without bodies, never the whole workspace's list", async () => {
     mockGet([ticket("t-1", "p-1", "Fix login", "open", "c-1")]);
     renderPage("/acme/board/p-1");
 
     expect(await screen.findByText("Fix login")).toBeInTheDocument();
     const lists = vi.mocked(api.get).mock.calls.filter(([url]) => url === "/api/tickets");
-    expect(lists.map(([, config]) => config?.params)).toEqual([{ project_id: "p-1", without: "body" }]);
+    expect(lists.map(([, config]) => config?.params)).toEqual([{ project_id: "p-1", open: true }, { project_id: "p-1", without: "body" }]);
   });
 });
 

@@ -1,6 +1,8 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import { createAfterBurst, burstQuietMs } from "@nexul/client-core/afterBurst";
+import { isDone, isOpenTicketsKey, keepDoneOnScreen, openTicketsKey } from "@nexul/client-core/openTickets";
 import { requires } from "@nexul/client-core/requires";
 import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 import { pauseReads } from "@nexul/client-core/pausedReads";
@@ -8,8 +10,10 @@ import { isOlderCopy, keepPlace, moveTicketInList, withShownFields, type TicketM
 import type { TicketRole } from "@nexul/client-core/ticketPeople";
 
 import { api } from "@/api/client";
+import { getProjectStatusesKey } from "@/hooks/StatusHooks";
 import { defineQuery } from "@/lib/liveQuery";
 import { recordQueries } from "@/lib/queryClient";
+import type { BoardStatus } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 
 export const getTicketsByProjectKey = "getTicketsByProject";
@@ -22,10 +26,15 @@ const whole = (ticket: Partial<Ticket> | undefined): ticket is Ticket => !!ticke
 // refetches for the server's order. A copy older than the one shown (a frame trailing a save) is ignored.
 const takeIntoLists = (client: QueryClient, ticket: Partial<Ticket> | undefined) => {
   if (!whole(ticket)) return void client.invalidateQueries({ queryKey: ticket?.project_id ? [getTicketsByProjectKey, ticket.project_id] : [getTicketsByProjectKey] });
-  const own = client.getQueryData<Ticket[]>([getTicketsByProjectKey, ticket.project_id]);
-  if (own && !own.some((t) => t.id === ticket.id)) void client.invalidateQueries({ queryKey: [getTicketsByProjectKey, ticket.project_id], exact: true });
+  const listKey = [getTicketsByProjectKey, ticket.project_id];
+  for (const queryKey of [listKey, openTicketsKey(listKey)]) {
+    const own = client.getQueryData<Ticket[]>(queryKey);
+    // The open tickets keep a card that moves to a done column, but aren't read for one they don't hold.
+    const elsewhere = isOpenTicketsKey(queryKey) && isDone(ticket, client.getQueryData<BoardStatus[]>([getProjectStatusesKey, ticket.project_id]));
+    if (own && !elsewhere && !own.some((t) => t.id === ticket.id)) void client.invalidateQueries({ queryKey, exact: true });
+  }
   const listed = { ...ticket, body: "" };
-  client.setQueriesData<Ticket[]>({ queryKey: [getTicketsByProjectKey, ticket.project_id], exact: true }, (list) => {
+  client.setQueriesData<Ticket[]>({ queryKey: listKey }, (list) => {
     const held = list?.find((t) => t.id === ticket.id);
     if (!list || !held || isOlderCopy(ticket, held)) return list;
     return list.map((t) => (t.id === ticket.id ? keepPlace(listed, t) : t));
@@ -63,7 +72,8 @@ const readAfterDrag = {
 // The board moves the card and those that made room for it in place, unless its order can't be proved (ADR 0610).
 const followDrag = {
   patch: (client: QueryClient, p: TicketMove, again: boolean) => {
-    const key = [getTicketsByProjectKey, p.project_id];
+    const listKey = [getTicketsByProjectKey, p.project_id];
+    const key = client.getQueryData(listKey) ? listKey : openTicketsKey(listKey);
     const board = again ? undefined : client.getQueryData<Ticket[]>(key);
     const placed = board && moveTicketInList(board, p);
     if (!placed) return readAfterDrag.patch(client, p);
@@ -113,6 +123,35 @@ const ticketsByProjectQuery = defineQuery({
 
 export const useFetchTicketsByProject = (projectId: string | undefined) =>
   useQuery({ ...ticketsByProjectQuery.options(projectId), enabled: !!projectId });
+
+// gcTime 0: nothing follows these tickets once no board shows them, so they never come back old.
+const openTicketsQuery = (projectId: string | undefined) =>
+  queryOptions({
+    queryKey: openTicketsKey([getTicketsByProjectKey, projectId]),
+    queryFn: async ({ client, queryKey }) =>
+      keepDoneOnScreen(
+        await api.get<Ticket[]>(`/api/tickets?project_id=${encodeURIComponent(projectId ?? "")}&without=body&open=true`),
+        client.getQueryData<Ticket[]>(queryKey),
+        client.getQueryData<BoardStatus[]>([getProjectStatusesKey, projectId]),
+      ),
+    gcTime: 0,
+  });
+
+// The board paints from the open tickets and reads the whole list after them; doneIn is false until that one is here.
+export const useFetchBoardTickets = (projectId: string | undefined) => {
+  const client = useQueryClient();
+  const whole = ticketsByProjectQuery.options(projectId);
+  const open = openTicketsQuery(projectId);
+  const doneIn = client.getQueryData(whole.queryKey) !== undefined;
+  const first = useQuery({ ...open, enabled: !!projectId && !doneIn });
+  const all = useQuery({ ...whole, enabled: !!projectId && (doneIn || first.isFetched) });
+  // From here on only the whole list is followed, so the other must not stay behind as an older copy.
+  useEffect(() => {
+    if (doneIn) client.removeQueries({ queryKey: openTicketsKey([getTicketsByProjectKey, projectId]), exact: true });
+  }, [client, doneIn, projectId]);
+  const tickets = all.data ?? first.data;
+  return { tickets, doneIn: all.data !== undefined, error: all.error, isPending: !tickets && all.isPending };
+};
 
 // id may be a key such as WEB-1, which is unique only within a workspace, so a key comes with the workspace's slug.
 const ticketQuery = defineQuery({

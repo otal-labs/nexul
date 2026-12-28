@@ -946,6 +946,11 @@ func (s *Service) ListByProjectWithoutBody(ctx context.Context, projectID string
 	return s.listByProject(ctx, projectID, s.repo.ListByProjectWithoutBody)
 }
 
+// ListOpenByProject is ListByProjectWithoutBody without the tickets in a done-stage column, for a board's first paint.
+func (s *Service) ListOpenByProject(ctx context.Context, projectID string) ([]*Ticket, error) {
+	return s.listByProject(ctx, projectID, s.repo.ListOpenByProject)
+}
+
 // RequireList refuses a caller who may not list the project's tickets.
 func (s *Service) RequireList(ctx context.Context, projectID string) error {
 	if strings.TrimSpace(projectID) == "" {
