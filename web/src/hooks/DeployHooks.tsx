@@ -56,6 +56,13 @@ export const refetchDeployHistory = (client: QueryClient, key: string, { id, sta
   return client.invalidateQueries({ queryKey });
 };
 
+// A log batch leaves the open deploy as it was too: the server saves everything else on the record before a new status.
+const refetchDeploy = (client: QueryClient, { id, status }: DeployFrame) => {
+  const queryKey = [getDeployKey, id];
+  if (client.getQueryData<Deploy>(queryKey)?.status === status) return;
+  return client.invalidateQueries({ queryKey, exact: true });
+};
+
 // An open log fetches only the lines after its newest one, up to four batches a second; a closed one loads whole on open.
 const appendDeployLog = async (client: QueryClient, id: string) => {
   const queryKey = [getDeployLogKey, id];
@@ -74,8 +81,7 @@ const appendDeployLog = async (client: QueryClient, id: string) => {
 
 export const deployFollower: LiveFollower = {
   // Only deploy.updated refetches the record; the runner's topics fire before the deploy domain commits the change.
-  "deploy.updated": ({ id }: DeployFrame, { client }) =>
-    Promise.all([client.invalidateQueries({ queryKey: [getDeployKey, id], exact: true }), appendDeployLog(client, id)]),
+  "deploy.updated": (frame: DeployFrame, { client }) => Promise.all([refetchDeploy(client, frame), appendDeployLog(client, frame.id)]),
   // A deleted stack takes its deploys with it, so an open one finds out by reading it.
   "service.deleted": ({ id }: { id: string }, { client }) => refetchHolding(client, [getDeployKey], (deploy: Deploy) => deploy.stack_id === id),
 };
