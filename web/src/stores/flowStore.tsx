@@ -24,7 +24,7 @@ export type FlowStore = {
   toCanvas: () => Canvas;
   setNodes: (nodes: TopologyNode[]) => void;
   setEdges: (edges: RelationEdge[]) => void;
-  applyServerPatch: (patch: Partial<Canvas>) => void;
+  applyServerPatch: (canvas: Canvas) => void;
   selectNode: (id: string | null) => void;
 };
 
@@ -42,6 +42,14 @@ const toCanvasNode = ({ id, type, position, data }: TopologyNode): Canvas["nodes
   data,
 }) as Canvas["nodes"][number];
 
+const toRelationEdge = ({ id, source, target, data }: Pick<RelationEdge, "id" | "source" | "target" | "data">) => ({
+  id,
+  source,
+  target,
+  type: "relation" as const,
+  data: { kind: data?.kind ?? RelationKind.DependsOn },
+});
+
 export const useFlowStore = create<FlowStore>((set, get) => ({
   workspaceId: "",
   nodes: [],
@@ -56,13 +64,7 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
       viewport: canvas.viewport ?? null,
       layout: canvas.layout ?? 0,
       nodes: (canvas.nodes ?? []).map(toFlowNode),
-      edges: (canvas.edges ?? []).map(({ id, source, target, data }) => ({
-        id,
-        source,
-        target,
-        type: "relation",
-        data: { kind: data?.kind ?? RelationKind.DependsOn },
-      })),
+      edges: (canvas.edges ?? []).map(toRelationEdge),
       selectedNodeId: null,
     }),
 
@@ -73,13 +75,7 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
       ...(viewport && { viewport }),
       ...(layout > 0 && { layout }),
       nodes: nodes.map(toCanvasNode),
-      edges: edges.map(({ id, source, target, data }) => ({
-        id,
-        source,
-        target,
-        type: "relation",
-        data: { kind: data?.kind ?? RelationKind.DependsOn },
-      })),
+      edges: edges.map(toRelationEdge),
     };
   },
 
@@ -88,19 +84,7 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
   setViewport: (viewport) => set({ viewport }),
   setLayout: (layout) => set({ layout }),
 
-  applyServerPatch: (patch) =>
-    set((s) => ({
-      nodes: patch.nodes ? patch.nodes.map(toFlowNode) : s.nodes,
-      edges: patch.edges
-        ? patch.edges.map(({ id, source, target, data }) => ({
-            id,
-            source,
-            target,
-            type: "relation",
-            data: { kind: data?.kind ?? RelationKind.DependsOn },
-          }))
-        : s.edges,
-    })),
+  applyServerPatch: (canvas) => set({ nodes: canvas.nodes.map(toFlowNode), edges: canvas.edges.map(toRelationEdge) }),
 
   selectNode: (id) => set({ selectedNodeId: id }),
 }));

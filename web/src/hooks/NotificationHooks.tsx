@@ -7,6 +7,7 @@ import { SubjectType } from "@nexul/client-core/notifications";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { notViewing } from "@/stores/viewAsStore";
@@ -69,9 +70,10 @@ export const useFetchUnreadByWorkspace = () =>
     enabled: notViewing,
   });
 
+const inboxKeys = [[getNotificationsKey], [getUnreadCountKey]];
+
 const refreshInbox = async (client: QueryClient) => {
-  await client.invalidateQueries({ queryKey: [getNotificationsKey] });
-  await client.invalidateQueries({ queryKey: [getUnreadCountKey] });
+  for (const queryKey of inboxKeys) await client.invalidateQueries({ queryKey });
 };
 
 // Every cached inbox and count, so a refused mark puts each back as it was.
@@ -119,29 +121,21 @@ export const useMarkNotificationsRead = () => {
   });
 };
 
-export const useMarkNotificationUnread = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useMarkNotificationUnread = () =>
+  useChange({
     mutationFn: requires("none", async (id: string) => api.post(`/api/notifications/${id}/unread`)),
-    onSuccess: () => refreshInbox(client),
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: inboxKeys,
   });
-};
 
-export const useMarkAllNotificationsRead = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useMarkAllNotificationsRead = () =>
+  useChange({
     mutationFn: requires("none", async () =>
       api.post("/api/notifications/read-all", undefined, {
         params: { workspace_id: useWorkspaceStore.getState().selectedWorkspaceId },
       })),
-    onSuccess: async () => {
-      await refreshInbox(client);
-      toast.success("All notifications marked read");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: inboxKeys,
+    done: "All notifications marked read",
   });
-};
 
 const refetchInboxes = (client: QueryClient, holds: (row: Notification) => boolean) =>
   refetchHolding(client, [getNotificationsKey], (rows: Notification[]) => rows.some(holds));

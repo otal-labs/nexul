@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { walkAuditChain, type ChainReport } from "@nexul/client-core/auditChain";
 
 import { api, errorMessage } from "@/api/client";
+import { downloadFile } from "@/hooks/AttachmentHooks";
 import { useChange } from "@/hooks/useChange";
 
 const page = async (after?: number) => (await api.get<ChainReport>("/api/audit/verify", { params: after ? { after } : undefined })).data;
@@ -28,16 +29,4 @@ export const useCheckAuditChain = () => {
   return { check, checked };
 };
 
-// The link takes the Bearer token a plain <a href> can't send, so the zip comes down as a blob first.
-export const useExportAuditProof = () =>
-  useChange({
-    mutationFn: async () => {
-      const blob = (await api.get<Blob>("/api/audit/proof", { responseType: "blob" })).data;
-      const href = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = href;
-      a.download = "audit-proof.zip";
-      a.click();
-      URL.revokeObjectURL(href);
-    },
-  });
+export const useExportAuditProof = () => useChange({ mutationFn: () => downloadFile("/api/audit/proof", "audit-proof.zip") });

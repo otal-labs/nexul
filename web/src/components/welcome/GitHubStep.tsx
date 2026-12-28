@@ -44,14 +44,7 @@ const ConnectGitHub = () => {
 const GitHubConnected = () => {
   const { data: status } = useFetchGitHubLink();
   return (
-    <>
-      <AlreadyDone title={status?.login ? `Connected as @${status.login}` : "GitHub is connected"}>
-        Change it in Your settings, under Profile.
-      </AlreadyDone>
-      <WelcomeFooter skip={false}>
-        <ContinueButton />
-      </WelcomeFooter>
-    </>
+    <AlreadyDone title={status?.login ? `Connected as @${status.login}` : "GitHub is connected"}>Change it in Your settings, under Profile.</AlreadyDone>
   );
 };
 

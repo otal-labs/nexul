@@ -59,6 +59,12 @@ describe("FormSelect", () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ project_id: "p-2" }), expect.anything());
   });
 
+  it("opens from a click on its label", async () => {
+    render(<Wrapper onSubmit={vi.fn()} />);
+    await userEvent.click(screen.getByText("Project"));
+    expect(screen.getByRole("combobox", { name: "Project", hidden: true })).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("surfaces the validation error when nothing is selected", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
