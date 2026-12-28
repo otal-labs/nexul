@@ -20,6 +20,8 @@ Amended: a server that lost power or its network closes nothing, and an idle aut
 
 Amended: only an automation that can still be handed an event holds back the event log's 45-day retention: one that runs (switched on, in a live workspace, its creator's account active) and is subscribed to something. That includes one whose host is away, since it resumes where it left off. One subscribed to nothing used to keep the cursor of its first connection, and with it every row since. While it is connected its cursor now moves along with the log, so when its code later subscribes to a topic it hears of it from then on. One that subscribes only after its host was away starts from its old cursor, so it may be handed up to 45 days of earlier events.
 
+Amended: a new event wakes only the connections whose automation follows its topic. One read of the end of the log per commit serves all of them; it matches the topic and nothing else, and the pass it wakes still reads from the automation's own cursor and asks about workspace, project and access. A commit that changes an automation, its workspace or its creator's account, or adds a replay, wakes every connection. A pass that fails is made again at the next event and by itself, after a second and then twice as long each time, up to the fallback's five minutes. While an automation's topics stay quiet its stored cursor moves with that fallback, so how far its connection has read is kept in memory and stored before its code announces what it follows: a topic new to it is still heard of from then on. Only a restart of the server forgets that, and leaves up to five minutes of earlier events on a new topic.
+
 An automation opens one outbound WebSocket to the instance, authenticated by
 its own scoped token, announces the subscriptions declared in its code, and
 receives events down that connection; run reports ride back up it. It is the
@@ -36,5 +38,3 @@ remain what they were, the delivery path for third-party integrations — two
 delivery paths over one event log.
 
 Decided: 2026-08-27.
-
-Amended: a new event wakes only the connections whose automation follows its topic. One read of the end of the log per commit serves all of them; it matches the topic and nothing else, and the pass it wakes still reads from the automation's own cursor and asks about workspace, project and access. A commit that changes an automation, its workspace or its creator's account, or adds a replay, wakes every connection. A pass that fails is made again by itself, after a second and then twice as long each time, up to the fallback's five minutes. A quiet automation's cursor moves with that fallback, so it can stand up to five minutes behind the log, and an automation given a new topic hears that topic's events from there.

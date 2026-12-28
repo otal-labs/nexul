@@ -157,7 +157,7 @@ func (q *Queries) ListOutboxAfterCursor(ctx context.Context, arg ListOutboxAfter
 }
 
 const listOutboxHeadsFrom = `-- name: ListOutboxHeadsFrom :many
-SELECT id, topic FROM outbox WHERE rowid >= (SELECT c.rowid FROM outbox AS c WHERE c.id = ?1) ORDER BY rowid LIMIT ?2
+SELECT id, topic, created_at FROM outbox WHERE rowid >= (SELECT c.rowid FROM outbox AS c WHERE c.id = ?1) ORDER BY rowid LIMIT ?2
 `
 
 type ListOutboxHeadsFromParams struct {
@@ -166,8 +166,9 @@ type ListOutboxHeadsFromParams struct {
 }
 
 type ListOutboxHeadsFromRow struct {
-	ID    string
-	Topic string
+	ID        string
+	Topic     string
+	CreatedAt int64
 }
 
 func (q *Queries) ListOutboxHeadsFrom(ctx context.Context, arg ListOutboxHeadsFromParams) ([]ListOutboxHeadsFromRow, error) {
@@ -179,7 +180,7 @@ func (q *Queries) ListOutboxHeadsFrom(ctx context.Context, arg ListOutboxHeadsFr
 	var items []ListOutboxHeadsFromRow
 	for rows.Next() {
 		var i ListOutboxHeadsFromRow
-		if err := rows.Scan(&i.ID, &i.Topic); err != nil {
+		if err := rows.Scan(&i.ID, &i.Topic, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

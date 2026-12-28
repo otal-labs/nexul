@@ -22,7 +22,10 @@ type LogEvent struct {
 }
 
 // LogHead is what the log's tail is followed by.
-type LogHead struct{ ID, Topic string }
+type LogHead struct {
+	Cursor
+	Topic string
+}
 
 // Cursor is a log position, the event it stands on; zero means "from the beginning". Only the log orders two of them, by
 // commit: an id is minted before its write waits its turn, so neither id nor time says which came first.

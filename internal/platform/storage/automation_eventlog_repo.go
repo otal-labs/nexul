@@ -95,7 +95,9 @@ func (r *AutomationEventLogRepo) HeadsFrom(ctx context.Context, id string, limit
 	if err != nil {
 		return nil, fmt.Errorf("read the end of the event log: %w", err)
 	}
-	return toAll(rows, func(row sqlcgen.ListOutboxHeadsFromRow) automations.LogHead { return automations.LogHead(row) }), nil
+	return toAll(rows, func(row sqlcgen.ListOutboxHeadsFromRow) automations.LogHead {
+		return automations.LogHead{Cursor: automations.Cursor{ID: row.ID, CreatedAt: time.Unix(row.CreatedAt, 0).UTC()}, Topic: row.Topic}
+	}), nil
 }
 
 // Latest returns the newest event's position, or ok=false when the log is

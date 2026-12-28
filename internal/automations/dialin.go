@@ -321,6 +321,7 @@ func (h *DialinHandler) handleConn(ctx context.Context, automationID, token stri
 		_ = ws.Close(websocket.StatusPolicyViolation, "expected announce frame") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 		return
 	}
+	h.keepPlace(ctx, c)
 	automation, err := h.svc.SyncFromCode(ctx, automationID, frame.Name, frame.Description, frame.Subscriptions, frame.ConfigSchema, frame.RunInputs)
 	if err != nil {
 		h.log.Warn("automation sync from code failed", "automation_id", automationID, "error", err)
@@ -611,6 +612,7 @@ func (h *DialinHandler) deliverLoop(ctx context.Context, c *automationConn) {
 			retryIn = h.cfg.RetryInterval
 		}
 		if end == passFailed {
+			h.tail.failed(c)
 			retry = time.After(retryIn)
 			retryIn = min(2*retryIn, h.cfg.PollInterval)
 		}
@@ -865,6 +867,18 @@ func (h *DialinHandler) ensureCursor(ctx context.Context, automationID string) e
 		return nil
 	}
 	return h.SkipBacklog(ctx, automationID)
+}
+
+// keepPlace stores how far the connection before c had read, as c's code may follow something new: it hears of a new topic
+// from then on, not from where a quiet cursor was left (ADR 0046).
+func (h *DialinHandler) keepPlace(ctx context.Context, c *automationConn) {
+	at := h.tail.follow(c)
+	if at.ID == "" {
+		return
+	}
+	if err := h.cfg.Cursors.Set(ctx, c.id, at); err != nil {
+		h.log.Warn("persist automation cursor failed", "automation_id", c.id, "error", err)
+	}
 }
 
 // SkipBacklog moves the automation's cursor to the newest event, so nothing published before now is delivered.

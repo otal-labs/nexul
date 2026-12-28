@@ -7,7 +7,7 @@ WHERE topic IN (SELECT value FROM json_each(sqlc.arg(topics)))
 ORDER BY rowid LIMIT sqlc.arg('limit');
 
 -- name: ListOutboxHeadsFrom :many
-SELECT id, topic FROM outbox WHERE rowid >= (SELECT c.rowid FROM outbox AS c WHERE c.id = sqlc.arg(id)) ORDER BY rowid LIMIT sqlc.arg('limit');
+SELECT id, topic, created_at FROM outbox WHERE rowid >= (SELECT c.rowid FROM outbox AS c WHERE c.id = sqlc.arg(id)) ORDER BY rowid LIMIT sqlc.arg('limit');
 
 -- name: LatestOutboxPosition :one
 SELECT id, created_at FROM outbox ORDER BY rowid DESC LIMIT 1;

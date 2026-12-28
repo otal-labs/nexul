@@ -77,7 +77,7 @@ func (c *countingLog) append(topic string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.added++
-	c.heads = append(c.heads, LogHead{ID: fmt.Sprintf("ev-%d", c.added), Topic: topic})
+	c.heads = append(c.heads, LogHead{Cursor: Cursor{ID: fmt.Sprintf("ev-%d", c.added)}, Topic: topic})
 }
 
 func (c *countingLog) HeadsFrom(_ context.Context, id string, limit int) ([]LogHead, error) {
@@ -118,7 +118,7 @@ func (c *countingLog) Latest(context.Context) (Cursor, bool, error) {
 	if len(c.heads) == 0 {
 		return Cursor{}, false, nil
 	}
-	return Cursor{ID: c.heads[len(c.heads)-1].ID}, true, nil
+	return c.heads[len(c.heads)-1].Cursor, true, nil
 }
 
 func (c *countingLog) Settled(context.Context, Cursor) (Cursor, bool, error) {
