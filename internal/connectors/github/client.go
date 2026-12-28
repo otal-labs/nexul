@@ -28,21 +28,16 @@ var (
 	apiBaseURL        = "https://api.github.com"
 )
 
-// InstanceURLReader resolves the instance's public URL live, since redirect_uri must track the current setting (T5).
-type InstanceURLReader interface {
-	GetInstanceURL(ctx context.Context) (string, error)
-}
-
 // OAuthClient implements connectors.OAuthClient for one connector id against its currently stored AppConfig.
 type OAuthClient struct {
 	connectorID string
 	store       connectors.AppConfigStore
-	instanceURL InstanceURLReader
+	instanceURL connectors.SettingsReader
 	httpc       *http.Client
 }
 
 // New wires the GitHub App OAuth client; hc defaults to netguard's admin-set client, for a GHE base (ADR 0329).
-func New(connectorID string, store connectors.AppConfigStore, instanceURL InstanceURLReader, hc *http.Client) *OAuthClient {
+func New(connectorID string, store connectors.AppConfigStore, instanceURL connectors.SettingsReader, hc *http.Client) *OAuthClient {
 	if hc == nil {
 		hc = netguard.Client(15*time.Second, netguard.SetByAdmin)
 	}
