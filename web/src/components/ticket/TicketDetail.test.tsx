@@ -151,6 +151,29 @@ describe("TicketDetail", () => {
     await waitFor(() => expect(editor).toHaveTextContent("Add the runner an agent wrote since."));
   });
 
+  it("loads the page's own copy when an older server says to seed without a text", async () => {
+    const { socket } = await renderDetail(ticket, { permissions: writer });
+    socket.onopen?.({});
+    await act(async () => {
+      socket.dispatch(JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [], seeds: true }));
+      socket.dispatch(JSON.stringify({ type: "seed" }));
+    });
+    const editor = await screen.findByLabelText("Ticket description");
+    await waitFor(() => expect(editor).toHaveTextContent("Add the migration runner."));
+  });
+
+  it("stays blank when the saved text is", async () => {
+    const { socket } = await renderDetail(ticket, { permissions: writer });
+    socket.onopen?.({});
+    await act(async () => {
+      socket.dispatch(JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [], seeds: true, unseeded: true }));
+      socket.dispatch(JSON.stringify({ type: "seed" }));
+    });
+    const editor = await screen.findByLabelText("Ticket description");
+    await new Promise((r) => setTimeout(r, 100));
+    expect(editor).not.toHaveTextContent("Add the migration runner.");
+  });
+
   it("Enter commits the rename as one line, carrying the typed title", async () => {
     const user = userEvent.setup();
     const { socket } = await renderDetail(ticket, { permissions: writer });

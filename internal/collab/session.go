@@ -367,7 +367,6 @@ func (s *session) keepSnapshot(ctx context.Context, c *client, m ClientMsg, out 
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.hasState = true
 	if !kept {
 		s.seq, s.snapSeq, s.snapBase, s.snapBy = max(s.seq, seq), seq, m.BaseSeq, c
 	}

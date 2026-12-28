@@ -52,8 +52,9 @@ export interface CollabSession {
   doc: Y.Doc;
   provider: RelayCollabProvider;
   user: CollabUser;
-  /** The saved text, once the server picked this session to load it into its empty room; else "". */
-  seed: string;
+  /** The saved text, once the server picked this session to load it into its empty room; else "". Null when an older server
+   * sends the word without the text, so the page's own copy goes in. */
+  seed: string | null;
   /** The room's replay has landed; before it the doc is empty, so an editor on it would look like a lost body. */
   synced: boolean;
   /** What was typed here in the session before this one, on the text still saved: it goes in as an edit. */
@@ -126,7 +127,7 @@ export const useCollabSession = (
   const keptRef = useRef<{ title: string; body: string } | null>(null);
   const queryClient = useQueryClient();
   const viewing = useIsViewingAs();
-  const [seed, setSeed] = useState<{ doc: Y.Doc; body: string } | null>(null);
+  const [seed, setSeed] = useState<{ doc: Y.Doc; body: string | null } | null>(null);
   const [syncedDoc, setSyncedDoc] = useState<Y.Doc | null>(null);
   const [connected, setConnected] = useState(false);
   const [applyError, setApplyError] = useState(false);

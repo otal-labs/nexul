@@ -67,6 +67,7 @@ type fakeWriter struct {
 	fail        bool
 	tooLong     bool // the body alone is refused
 	locked      bool
+	asked       func() // runs once as the lock is asked for
 	sittings    [][]string
 	failSitting bool
 	order       []string
@@ -132,6 +133,10 @@ func (f *fakeWriter) sittingsSoFar() [][]string {
 }
 
 func (f *fakeWriter) Locked(context.Context, string) (bool, error) {
+	if asked := f.asked; asked != nil {
+		f.asked = nil
+		asked()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.locked, nil
@@ -272,25 +277,33 @@ func TestSessionUpdatePersistenceFailureStillRelays(t *testing.T) {
 // A room is seeded once: again if its seed was not stored, or everybody after would open it blank, and never twice, which
 // would show the text twice.
 func TestSessionSeed_IsHandedOnOnlyWhenItWasNotStored(t *testing.T) {
-	for name, tt := range map[string]struct{ fails, leaves, handedOn bool }{
-		"the store fails":                       {fails: true, handedOn: true},
-		"the seeder drops as it is stored":      {leaves: true},
-		"the seeder drops as the store refuses": {fails: true, leaves: true, handedOn: true},
+	for name, tt := range map[string]struct {
+		fails          bool
+		leaves         func(store *fakeStore, w *fakeWriter, leave func())
+		handedOn, hung bool
+	}{
+		"the store fails": {fails: true, handedOn: true, hung: true},
+		"the seeder drops as it is stored": {
+			leaves: func(store *fakeStore, _ *fakeWriter, leave func()) { store.appending = leave }},
+		"the seeder drops as the store refuses": {fails: true, handedOn: true, hung: true,
+			leaves: func(store *fakeStore, _ *fakeWriter, leave func()) { store.appending = leave }},
+		"the seeder drops before it is stored": {handedOn: true,
+			leaves: func(_ *fakeStore, w *fakeWriter, leave func()) { w.asked = leave }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
-			store := newFakeStore()
+			store, writer := newFakeStore(), &fakeWriter{start: "saved"}
 			store.failAppend = tt.fails
 			s := newTestSession(store)
-			s.writer = &fakeWriter{start: "saved"}
+			s.writer = writer
 			alice, bob := newTestClient("alice"), newTestClient("bob")
 			hungUp := false
 			alice.hangUp = func() { hungUp = true }
 			require.NoError(t, s.sendInit(ctx, alice))
 			require.NoError(t, s.sendInit(ctx, bob))
 			require.Equal(t, msgInit, drain(t, bob).Type)
-			if tt.leaves {
-				store.appending = func() { s.leave(alice) }
+			if tt.leaves != nil {
+				tt.leaves(store, writer, func() { s.leave(alice) })
 			}
 
 			s.handleUpdate(ctx, alice, ClientMsg{Type: msgUpdate, Update: "c2VlZA=="})
@@ -300,7 +313,7 @@ func TestSessionSeed_IsHandedOnOnlyWhenItWasNotStored(t *testing.T) {
 				m := drain(t, bob)
 				got = append(got, m.Type+m.Body)
 			}
-			assert.Equal(t, tt.fails, hungUp, "whoever's seed is lost joins again")
+			assert.Equal(t, tt.hung, hungUp, "whoever's seed is lost joins again")
 			if tt.handedOn {
 				assert.Equal(t, []string{msgLeave, msgSeed + "saved"}, got)
 				return
@@ -308,6 +321,26 @@ func TestSessionSeed_IsHandedOnOnlyWhenItWasNotStored(t *testing.T) {
 			assert.Equal(t, []string{msgLeave, msgUpdate}, got)
 		})
 	}
+}
+
+// Somebody renames the doc before the text is in, and the store fails: the room holds nothing yet, so it is still seeded.
+func TestSessionSeed_ACommitThatWasNotStoredDoesNotStandInForIt(t *testing.T) {
+	ctx := t.Context()
+	store := newFakeStore()
+	s := newTestSession(store)
+	s.writer = &fakeWriter{start: "saved"}
+	alice, bob := newTestClient("alice"), newTestClient("bob")
+	require.NoError(t, s.sendInit(ctx, alice))
+	require.NoError(t, s.sendInit(ctx, bob))
+	store.failAppend = true
+	s.handleCommit(ctx, bob, ClientMsg{Type: msgCommit, Update: "AAA=", Title: "Renamed", Body: "saved"})
+	s.leave(alice)
+
+	var last ServerMsg
+	for len(bob.send) > 0 {
+		last = drain(t, bob)
+	}
+	assert.Equal(t, []string{msgSeed, "saved"}, []string{last.Type, last.Body})
 }
 
 func TestSessionCommitWritesBodyAndReplacesTheLog(t *testing.T) {
