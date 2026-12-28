@@ -183,6 +183,8 @@ func withTitle(title string) func(*Ticket) {
   `internal/platform/storage/testutil/migrated`, which migrates once per test
   binary, or not at all when `make coverage` built the run's image
   (`NEXUL_TEST_MIGRATED_DB`); replaying every migration costs half a minute under `-race`.
+  The copy is opened without fsync (`testutil.Unsynced`), which was most of what a database test
+  took on a busy disk. A test of what a crash leaves on disk opens its own path, which stays synced.
 - Use `t.Cleanup` for teardown, not `defer` (cleanup runs even after
   `t.Fatal`).
 - A property test draws its inputs from `pgregory.net/rapid` (Go) or
