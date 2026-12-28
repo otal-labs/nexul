@@ -4,14 +4,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { DragMoveAction } from "@/components/board/dragMove";
 import { useClearTicketCategory, useMoveTicketToCategory } from "@/hooks/CategoryHooks";
 import { getProjectStatusesKey, useReorderStatuses } from "@/hooks/StatusHooks";
-import { ticketChanged } from "@/hooks/TicketCache";
+import { getTicketKey, ticketChanged } from "@/hooks/TicketCache";
 import { useUpdateTicketPosition, useUpdateTicketStatus } from "@/hooks/TicketHooks";
 import { useCreateTicketDialog } from "@/hooks/useCreateTicketDialog";
 import { useFormDialog } from "@/hooks/useFormDialog";
 import { SaveCategoryFormSchema, type SaveCategoryFormData } from "@/models/Category";
 import type { Project } from "@/models/Project";
 import type { BoardStatus } from "@/models/Status";
-import { TicketStatus } from "@/models/Ticket";
+import type { Ticket } from "@/models/Ticket";
 
 // Drops run strictly in sequence: a status change re-appends the ticket server-side, so its position must follow it.
 let dropQueue: Promise<unknown> = Promise.resolve();
@@ -52,12 +52,12 @@ export const useBoardActions = ({ projects, selectedProjectIds, projectId }: Use
     await updateStatus.mutateAsync({ id: ticketId, status });
   };
 
-  // Create lands in the project's first column, so another column follows up with the same status-move mutation.
+  // Create lands in the project's first column, so another column follows up with the same status-move mutation. The
+  // dialog can put the ticket in another project, whose columns are its own.
   const addTicketToColumn = async (categoryId: string | null, statusId: string) => {
     const createdId = await openCreateTicketDialog?.({ categoryId: categoryId ?? "" });
-    if (createdId && statusId !== TicketStatus.Open) {
-      await moveTicket(createdId, statusId);
-    }
+    const created = client.getQueryData<Ticket>([getTicketKey, createdId]);
+    if (created && created.project_id === projectId && created.status !== statusId) await moveTicket(created.id, statusId);
   };
 
   // Every step is silent and the board refetches once at the end, so no intermediate server order ever flashes through.
