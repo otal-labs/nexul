@@ -148,7 +148,7 @@ const LastDeploy = ({ latest, lastHealthy }: { latest: Deploy | undefined; lastH
       {!latest && <p className="text-sm text-muted-foreground">No deploys yet</p>}
       {latest && (
         <p className="flex min-w-0 items-center gap-2 text-sm font-medium">
-          <HealthDot status={latest.status} className="shrink-0 animate-none" />
+          <HealthDot status={latest.status} className="shrink-0" />
           {inFlight ? `${deployOutcome(latest.status)} · ${elapsedShort(latest.created_at, now)}` : deployOutcome(latest.status)}
         </p>
       )}

@@ -1,24 +1,19 @@
-import { z } from "zod";
+export interface VersionLatest {
+  version: string;
+  url: string;
+}
 
-export const VersionLatestSchema = z.object({
-  version: z.string(),
-  url: z.string(),
-});
+export interface VersionChange {
+  version: string;
+  url: string;
+  notes: string[];
+}
 
-export const VersionChangeSchema = z.object({
-  version: z.string(),
-  url: z.string(),
-  notes: z.array(z.string()),
-});
+export interface Version {
+  version: string;
+  channel: string;
+  latest: VersionLatest | null;
+  update_available: boolean;
+  changes: VersionChange[];
+}
 
-export const VersionSchema = z.object({
-  version: z.string(),
-  channel: z.string(),
-  latest: VersionLatestSchema.nullable(),
-  update_available: z.boolean(),
-  changes: z.array(VersionChangeSchema),
-});
-
-export type Version = z.infer<typeof VersionSchema>;
-export type VersionLatest = z.infer<typeof VersionLatestSchema>;
-export type VersionChange = z.infer<typeof VersionChangeSchema>;

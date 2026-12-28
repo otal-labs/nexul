@@ -42,8 +42,8 @@ export const useCommandActionItems = (browsing: boolean): CommandGroup[] => {
     if (conversation.kind === "voice_channel") return;
     void navigate(wsPath(`/chat/${conversation.id}`));
   });
-  const { theme, themeId, setTheme, setThemeId } = useThemeStore(
-    useShallow((s) => ({ theme: s.theme, themeId: s.themeId, setTheme: s.setTheme, setThemeId: s.setThemeId })),
+  const { theme, themeId, setAppearanceMode, setThemeId } = useThemeStore(
+    useShallow((s) => ({ theme: s.theme, themeId: s.themeId, setAppearanceMode: s.setAppearanceMode, setThemeId: s.setThemeId })),
   );
 
   const create: CommandItem[] = [];
@@ -76,7 +76,7 @@ export const useCommandActionItems = (browsing: boolean): CommandGroup[] => {
     label: dark ? "Switch to light mode" : "Switch to dark mode",
     icon: dark ? SunIcon : MoonIcon,
     keywords: "theme appearance",
-    run: () => setTheme(dark ? ThemeName.Light : ThemeName.Dark),
+    run: () => setAppearanceMode(dark ? ThemeName.Light : ThemeName.Dark),
   };
   const palettes: CommandItem[] = THEME_DEFINITIONS.map((definition) => ({
     id: `theme:${definition.id}`,

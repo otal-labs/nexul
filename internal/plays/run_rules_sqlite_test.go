@@ -158,6 +158,10 @@ func TestRulesFor_IsTheWorkspacesAndTheProjectsOwn(t *testing.T) {
 func TestTryRunRules_NamesTheRuleThatWouldRefuse(t *testing.T) {
 	t.Parallel()
 	r := ruleRig(t)
+	encoded := plays.RuleTry{WorkspaceID: ws, Command: "pwsh -EncodedCommand ZwBpAHQA"}
+	got, err := r.Runner.TryRunRules(as(t.Context(), tester), encoded)
+	require.NoError(t, err)
+	assert.Nil(t, got.RefusedBy, "a workspace with no rules holds nothing, not even what can't be read")
 	r.rule(t, "", command("git push * master"))
 	r.rule(t, project, toolrules.Rule{Kind: toolrules.KindPath, Pattern: "secrets"})
 	for name, tc := range map[string]struct {
@@ -166,6 +170,7 @@ func TestTryRunRules_NamesTheRuleThatWouldRefuse(t *testing.T) {
 		ifThere bool
 	}{
 		"a saved command":              {plays.RuleTry{Command: "git push origin master"}, "git push * master", false},
+		"one that can't be read":       {encoded, "a command that can't be read", false},
 		"another branch":               {plays.RuleTry{Command: "git push origin feature"}, "", false},
 		"a project's path":             {plays.RuleTry{ProjectID: project, Path: "secrets/key.pem"}, "secrets", false},
 		"that path outside it":         {plays.RuleTry{Path: "secrets/key.pem"}, "", false},

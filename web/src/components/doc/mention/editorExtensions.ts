@@ -224,7 +224,7 @@ export function buildEditorExtensions({
         debounce: 200,
         items: async ({ query }) => {
           if (!query.trim()) return [];
-          return searchMentions(query, 8);
+          return searchMentions(query);
         },
         command: ({ editor, range, props }) => {
           const item = props as unknown as MentionSearchResult;

@@ -14,9 +14,7 @@ import {
   buildLaneChips,
   buildPlayChips,
   buildPriorityChips,
-  buildProjectChips,
   buildStatusChips,
-  buildSummaryLabel,
   buildTypeChips,
   countActiveFilters,
   type BoardFilters,
@@ -26,7 +24,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { useFetchProjectCategories } from "@/hooks/CategoryHooks";
-import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchAllLabels, useFetchLabelColors } from "@/hooks/LabelHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
@@ -38,11 +35,9 @@ import { useBoardStore } from "@/stores/boardStore";
 
 export type { BoardFilters } from "@/components/board/boardFilterChipBuilders";
 
-interface BoardFilterBarProps {
+export interface BoardFilterBarProps {
   /** Resolved project id for the scoped board — the route param itself can be a prefix, so callers resolve it. */
   projectId?: string | undefined;
-  /** Hides the Projects filter row/toggle on a /board/:projectId view, where the URL already scopes to one project. */
-  hideProjectFilter?: boolean;
   /** Derived client-side from the page's own ticket set (useBoardFilters); shown as the avatar stack, not as popover chips. */
   developers: TicketPersonRef[];
   showWaitingForMeToTest: boolean;
@@ -50,7 +45,6 @@ interface BoardFilterBarProps {
   filters: BoardFilters;
   /** The project's saved views and the open one; the Views menu shows only on a project's board. */
   views?: BoardViews | undefined;
-  onToggleProject: (projectId: string) => void;
   onToggleCategory: (categoryId: string | null) => void;
   onToggleLabel: (label: string) => void;
   onSelectType: (typeId: string | null) => void;
@@ -71,13 +65,11 @@ interface BoardFilterBarProps {
 // Reference data is fetched here, not drilled down; each hook shares its cache, so this adds no requests.
 export const BoardFilterBar = ({
   projectId,
-  hideProjectFilter = false,
   developers,
   showWaitingForMeToTest,
   showPlaying,
   filters,
   views,
-  onToggleProject,
   onToggleCategory,
   onToggleLabel,
   onSelectType,
@@ -94,15 +86,13 @@ export const BoardFilterBar = ({
   onNewTicket,
   onNewCategory,
 }: BoardFilterBarProps) => {
-  const { data: projects } = useFetchProjects();
   const { data: categories } = useFetchProjectCategories(projectId);
   const { data: labels } = useFetchAllLabels(projectId);
   const { data: labelColors } = useFetchLabelColors(projectId);
   const { data: ticketTypes } = useFetchProjectTicketTypes(projectId);
   const { data: statuses } = useFetchProjectStatuses(projectId);
 
-  const activeCount = countActiveFilters(filters, hideProjectFilter);
-  const projectChips = buildProjectChips(projects, filters, onToggleProject);
+  const activeCount = countActiveFilters(filters);
   const categoryChips = buildCategoryChips(categories, filters, onToggleCategory);
   const labelChips = buildLabelChips(labels, labelColors, filters, onToggleLabel);
   const typeChips = buildTypeChips(ticketTypes, filters, onSelectType);
@@ -113,11 +103,7 @@ export const BoardFilterBar = ({
   const blockerChips = buildBlockerChips(filters, onToggleUnblocked);
   const playChips = buildPlayChips(filters, onToggleNeedsAnswer);
   const laneChips = buildLaneChips(filters, onSelectLane);
-  const summaryLabel = buildSummaryLabel(activeCount, projects);
   const filterRows = buildFilterRows({
-    hideProjectFilter,
-    projects,
-    projectChips,
     categoryChips,
     labelChips,
     typeChips,
@@ -195,7 +181,6 @@ export const BoardFilterBar = ({
               <span className="max-[1060px]:sr-only">Playing</span>
             </Button>
           )}
-          {summaryLabel && <span className="whitespace-nowrap text-xs text-muted-foreground">{summaryLabel}</span>}
         </div>
         <div className="ml-auto flex min-w-0 shrink-0 items-center gap-2 pointer-coarse:gap-4">
           {projectId && views && <BoardViewsMenu projectId={projectId} views={views} />}

@@ -72,7 +72,7 @@ export const InterviewSourceAddForm = ({ projectId, onClose }: InterviewSourceAd
         {kind === "text" && <InterviewSourceTextFields />}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span className="text-sm font-medium">Stance</span>
-          <InterviewSourceStance label="the new source" size="sm" value={stance} onChange={(v) => form.setValue("stance", v)} />
+          <InterviewSourceStance value={stance} onChange={(v) => form.setValue("stance", v)} />
           <span className="min-w-0 flex-1 basis-48 text-xs text-muted-foreground">{STANCE_HINT[stance]}</span>
         </div>
         <div className="flex justify-end gap-2">

@@ -3,7 +3,6 @@ import { cn } from "@/lib/utils";
 interface LevelGlyphProps {
   level: number;
   rungs?: number;
-  className?: string;
 }
 
 const SLOTS = ["Read", "Write", "Delete"];
@@ -19,8 +18,8 @@ const glyphTitle = (level: number, rungs: number): string => {
 };
 
 // Read, Write and Delete from the left: filled up to the level, an outline above it, and a baseline tick where the area has no such rung.
-export const LevelGlyph = ({ level, rungs = 3, className }: LevelGlyphProps) => (
-  <span aria-hidden title={glyphTitle(level, rungs)} className={cn("inline-flex h-2 shrink-0 items-end gap-px", className)}>
+export const LevelGlyph = ({ level, rungs = 3 }: LevelGlyphProps) => (
+  <span aria-hidden title={glyphTitle(level, rungs)} className="inline-flex h-2 shrink-0 items-end gap-px">
     {Array.from({ length: 3 }, (_, slot) => {
       const missing = slot >= rungs;
       return (

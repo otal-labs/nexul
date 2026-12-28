@@ -12,8 +12,6 @@ export const stickyHover = "group-hover/row:bg-linear-to-r group-hover/row:from-
 export const nameText = "absolute inset-x-0 top-1/2 -translate-y-1/2 truncate";
 // The empty last column of a grid with nothing pinned right: 16px that fade the columns passing under it while more lie past the edge.
 export const fadeEndCell = "grid-fade-end sticky right-0 z-10 w-4 min-w-4 border-b border-border p-0";
-// A grid with nothing pinned right takes its spare width here, after the last role.
-export const fillerCell = "border-b border-border";
 // The grid scrolls sideways a whole role column at a time, so it never rests on half a column under the sticky ones.
 export const snapScroller = "snap-x snap-proximity scroll-ps-50 lg:scroll-ps-60";
 // The role matrix has no filler, so its columns share the spare width; its end fade is wide enough to read as more to scroll.

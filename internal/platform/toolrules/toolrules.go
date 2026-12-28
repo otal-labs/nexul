@@ -96,6 +96,9 @@ type Call struct {
 // Kept is what Check returns for a call that reaches for Call.Keep.
 var Kept = &Rule{Kind: KindPath}
 
+// Unread is what Check returns for a command it cannot read, encoded or nested too deep, whatever the rules.
+var Unread = &Rule{Kind: KindCommand, Pattern: "a command that can't be read"}
+
 // pathKeys are the inputs agent tools name a file or a folder in.
 var pathKeys = []string{"file_path", "notebook_path", "path"}
 
@@ -179,8 +182,14 @@ func text(raw json.RawMessage) string {
 
 // breaksLine checks each command of a line, following cd for the paths of those after it.
 func (c Call) breaksLine(rules []Rule, line string) *Rule {
-	cwd := c.Cwd
-	for _, cmd := range splitLine(line, c.Tool == "PowerShell") {
+	cwd, by := c.Cwd, unixShell
+	if c.Tool == "PowerShell" {
+		by = powerShell
+	}
+	for _, cmd := range splitLine(line, by) {
+		if cmd.unread {
+			return Unread
+		}
 		for i := range rules {
 			if rules[i].Kind == KindCommand && cmd.starts(strings.Fields(rules[i].Pattern)) {
 				return &rules[i]

@@ -14,8 +14,6 @@ export type ThemeStore = {
   appearanceMode: AppearanceModeType;
   themeId: ThemeIdType;
   glassOpacity: number;
-  setTheme: (theme: ThemeNameType) => void;
-  toggleTheme: () => void;
   setAppearanceMode: (mode: AppearanceModeType) => void;
   setThemeId: (id: ThemeIdType) => void;
   setGlassOpacity: (value: number) => void;
@@ -48,21 +46,6 @@ export const useThemeStore = create<ThemeStore>()(
       appearanceMode: AppearanceMode.Dark,
       themeId: ThemeId.Console,
       glassOpacity: DEFAULT_GLASS_OPACITY,
-      setTheme: (theme) => {
-        set({ theme, appearanceMode: theme });
-        withoutTransitions(() => {
-          applyTheme(theme);
-          applyThemePalette(get().themeId, theme);
-        });
-      },
-      toggleTheme: () => {
-        const next = get().theme === ThemeName.Dark ? ThemeName.Light : ThemeName.Dark;
-        set({ theme: next, appearanceMode: next });
-        withoutTransitions(() => {
-          applyTheme(next);
-          applyThemePalette(get().themeId, next);
-        });
-      },
       setAppearanceMode: (mode) => {
         const resolved = resolveAppearance(mode);
         set({ appearanceMode: mode, theme: resolved });

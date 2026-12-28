@@ -74,5 +74,9 @@ func saveRelease(ctx context.Context, t *tickets.Service, w *workspace.Service, 
 	if err != nil || (in.State == nil && in.Archived == nil) {
 		return r, err
 	}
-	return t.UpdateRelease(ctx, r.ID, tickets.ReleasePatch{State: in.State, Archived: in.Archived})
+	changed, err := t.UpdateRelease(ctx, r.ID, tickets.ReleasePatch{State: in.State, Archived: in.Archived})
+	if err != nil {
+		return nil, fmt.Errorf("release %s was created, but its state or archived was not saved; pass that id to change it: %w", r.ID, err)
+	}
+	return changed, nil
 }

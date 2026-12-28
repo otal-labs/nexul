@@ -1,6 +1,4 @@
-import { z } from "zod";
-
-import { VersionLatestSchema } from "@/models/Version";
+import type { VersionLatest } from "@/models/Version";
 
 export const UpgradeRecordStatus = {
   Pending: "pending",
@@ -11,51 +9,40 @@ export const UpgradeRecordStatus = {
 
 export type UpgradeRecordStatus = (typeof UpgradeRecordStatus)[keyof typeof UpgradeRecordStatus];
 
-export const InstanceUpgradeRecordSchema = z.object({
-  id: z.string(),
-  from_version: z.string(),
-  to_version: z.string(),
-  status: z.enum([
-    UpgradeRecordStatus.Pending,
-    UpgradeRecordStatus.Started,
-    UpgradeRecordStatus.Completed,
-    UpgradeRecordStatus.Failed,
-  ]),
-  error: z.string(),
-  requested_by: z.string(),
-  created_at: z.string(),
-  updated_at: z.string(),
-});
-
-export type InstanceUpgradeRecord = z.infer<typeof InstanceUpgradeRecordSchema>;
+export interface InstanceUpgradeRecord {
+  id: string;
+  from_version: string;
+  to_version: string;
+  status: UpgradeRecordStatus;
+  error: string;
+  requested_by: string;
+  created_at: string;
+  updated_at: string;
+}
 
 // How far the one pass that hides secrets in runs saved before Nexul masked them has come.
-export const OldRunMaskingSchema = z.object({
-  done: z.boolean(),
-  rows_checked: z.number(),
-  rows_changed: z.number(),
-  secrets_masked: z.number(),
+export interface OldRunMasking {
+  done: boolean;
+  rows_checked: number;
+  rows_changed: number;
+  secrets_masked: number;
   /** Rows it could not write, left as they were. */
-  rows_skipped: z.number(),
-  started_at: z.string(),
-  finished_at: z.string().nullable(),
-});
+  rows_skipped: number;
+  started_at: string;
+  finished_at: string | null;
+}
 
-export type OldRunMasking = z.infer<typeof OldRunMaskingSchema>;
-
-export const InstanceUpgradeSchema = z.object({
-  version: z.string(),
-  channel: z.string(),
-  latest: VersionLatestSchema.nullable(),
-  update_available: z.boolean(),
-  can_upgrade: z.boolean(),
-  reason: z.string(),
-  upgrade: InstanceUpgradeRecordSchema.nullable(),
+export interface InstanceUpgrade {
+  version: string;
+  channel: string;
+  latest: VersionLatest | null;
+  update_available: boolean;
+  can_upgrade: boolean;
+  reason: string;
+  upgrade: InstanceUpgradeRecord | null;
   /** Absent on an instance with no such runs. */
-  old_run_masking: OldRunMaskingSchema.optional(),
-});
-
-export type InstanceUpgrade = z.infer<typeof InstanceUpgradeSchema>;
+  old_run_masking?: OldRunMasking | undefined;
+}
 
 // Both `pending` (record written) and `started` (helper running) mean the section polls and hides the button.
 export const isUpgradeInProgress = (record: InstanceUpgradeRecord | null): boolean =>

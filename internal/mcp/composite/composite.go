@@ -3,6 +3,7 @@ package composite
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -18,6 +19,38 @@ type step struct {
 	run   func(ctx context.Context) error
 }
 
+// part is one of the changes a step makes when it was sent.
+type part struct {
+	name string
+	sent bool
+	run  func(ctx context.Context) error
+}
+
+// partlyError is a step that failed after some of its own parts were saved.
+type partlyError struct {
+	saved []string
+	err   error
+}
+
+func (e *partlyError) Error() string { return e.err.Error() }
+
+func (e *partlyError) Unwrap() error { return e.err }
+
+// runParts makes the sent parts of one step in order and stops at the first failure, naming what it had saved.
+func runParts(ctx context.Context, parts ...part) error {
+	var saved []string
+	for _, p := range parts {
+		if !p.sent {
+			continue
+		}
+		if err := p.run(ctx); err != nil {
+			return &partlyError{saved: saved, err: fmt.Errorf("%s: %w", p.name, err)}
+		}
+		saved = append(saved, p.name)
+	}
+	return nil
+}
+
 // runSteps applies steps in order and stops at the first failure, since each use-case commits on its own.
 func runSteps(ctx context.Context, steps []step) ([]string, error) {
 	applied := []string{}
@@ -26,6 +59,11 @@ func runSteps(ctx context.Context, steps []step) ([]string, error) {
 		if err == nil {
 			applied = append(applied, s.field)
 			continue
+		}
+		if partly := (*partlyError)(nil); errors.As(err, &partly) {
+			for _, name := range partly.saved {
+				applied = append(applied, s.field+"."+name)
+			}
 		}
 		if s.hint != "" {
 			err = fmt.Errorf("%w (%s)", err, s.hint)

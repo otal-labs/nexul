@@ -5,7 +5,7 @@ import { formatClockTime } from "@/utils/TimeUtility";
 
 interface OpenEnrollmentRowProps {
   code: OpenEnrollment;
-  /** What the code adds: the runner's name, or the computer's. */
+  /** The computer the code adds. */
   label: string;
 }
 
@@ -18,7 +18,6 @@ export const OpenEnrollmentRow = ({ code, label }: OpenEnrollmentRowProps) => {
           {label}
         </span>
         <span className="block truncate text-xs text-muted-foreground">
-          {code.machine && `On ${code.machine}. `}
           Works once, until <span className="font-mono tabular-nums">{formatClockTime(code.expires_at)}</span>
         </span>
       </div>

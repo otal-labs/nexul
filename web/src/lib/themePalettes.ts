@@ -2,37 +2,38 @@ import { ThemeId, type ThemeId as ThemeIdType } from "@/enums/Theme";
 
 // Every role a theme may override, text-on-surface included; a role a theme leaves out keeps
 // the default painted by index.css.
-type Role =
-  | "background"
-  | "foreground"
-  | "surface-2"
-  | "card"
-  | "card-foreground"
-  | "popover"
-  | "popover-foreground"
-  | "secondary"
-  | "secondary-foreground"
-  | "muted"
-  | "muted-foreground"
-  | "accent"
-  | "accent-foreground"
-  | "primary"
-  | "primary-foreground"
-  | "brand"
-  | "brand-foreground"
-  | "border"
-  | "input"
-  | "ring"
-  | "well-shade"
-  | "destructive";
+const ROLES = [
+  "background",
+  "foreground",
+  "surface-2",
+  "card",
+  "card-foreground",
+  "popover",
+  "popover-foreground",
+  "secondary",
+  "secondary-foreground",
+  "muted",
+  "muted-foreground",
+  "accent",
+  "accent-foreground",
+  "primary",
+  "primary-foreground",
+  "brand",
+  "brand-foreground",
+  "border",
+  "input",
+  "ring",
+  "well-shade",
+  "destructive",
+] as const;
+
+type Role = (typeof ROLES)[number];
 
 type ThemeRoleOverrides = Partial<Record<Role, string>>;
 
 export interface ThemeDefinition {
   id: ThemeIdType;
   label: string;
-  /** Two-dot preview swatch shown on the theme library card: [light, dark]. */
-  swatch: readonly [string, string];
   /** `null` for the default (Nexul): it's what index.css already paints. */
   colors: { light: ThemeRoleOverrides; dark: ThemeRoleOverrides } | null;
   /** Corner radius override for every Tailwind radius step; unset keeps the default. */
@@ -44,13 +45,11 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
   {
     id: ThemeId.Console,
     label: "Nexul",
-    swatch: ["oklch(0.565 0.19 35)", "oklch(0.68 0.2 35)"],
     colors: null,
   },
   {
     id: ThemeId.Ember,
     label: "Ember",
-    swatch: ["oklch(0.44 0.105 55)", "oklch(0.72 0.15 55)"],
     colors: {
       light: {
         background: "oklch(0.943 0.008 55)",
@@ -63,7 +62,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         input: "oklch(0.845 0.008 55)",
         accent: "oklch(0.87 0.05 55)",
         primary: "oklch(0.44 0.105 55)",
-        ring: "oklch(0.44 0.105 55)",
       },
       dark: {
         background: "oklch(0.115 0.01 55)",
@@ -76,14 +74,12 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         input: "oklch(0.321 0.01 55)",
         accent: "oklch(0.3 0.06 55)",
         primary: "oklch(0.72 0.15 55)",
-        ring: "oklch(0.72 0.15 55)",
       },
     },
   },
   {
     id: ThemeId.Ocean,
     label: "Ocean",
-    swatch: ["oklch(0.44 0.075 215)", "oklch(0.72 0.125 215)"],
     colors: {
       light: {
         background: "oklch(0.943 0.008 215)",
@@ -96,7 +92,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         input: "oklch(0.845 0.008 215)",
         accent: "oklch(0.87 0.05 215)",
         primary: "oklch(0.44 0.075 215)",
-        ring: "oklch(0.44 0.075 215)",
       },
       dark: {
         background: "oklch(0.115 0.01 215)",
@@ -109,14 +104,12 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         input: "oklch(0.321 0.01 215)",
         accent: "oklch(0.3 0.05 215)",
         primary: "oklch(0.72 0.125 215)",
-        ring: "oklch(0.72 0.125 215)",
       },
     },
   },
   {
     id: ThemeId.Grove,
     label: "Grove",
-    swatch: ["oklch(0.44 0.12 150)", "oklch(0.72 0.15 150)"],
     colors: {
       light: {
         background: "oklch(0.943 0.008 150)",
@@ -129,7 +122,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         input: "oklch(0.845 0.008 150)",
         accent: "oklch(0.87 0.05 150)",
         primary: "oklch(0.44 0.12 150)",
-        ring: "oklch(0.44 0.12 150)",
       },
       dark: {
         background: "oklch(0.115 0.01 150)",
@@ -142,14 +134,12 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         input: "oklch(0.321 0.01 150)",
         accent: "oklch(0.3 0.06 150)",
         primary: "oklch(0.72 0.15 150)",
-        ring: "oklch(0.72 0.15 150)",
       },
     },
   },
   {
     id: ThemeId.Clay,
     label: "Clay",
-    swatch: ["oklch(0.58 0.1375 39.04)", "oklch(0.6724 0.1308 38.76)"],
     colors: {
       light: {
         background: "oklch(0.9818 0.0054 95.1)",
@@ -168,7 +158,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         "accent-foreground": "oklch(0.2671 0.0196 98.94)",
         border: "oklch(0.8847 0.0069 97.36)",
         input: "oklch(0.7621 0.0156 98.35)",
-        ring: "oklch(0.58 0.1375 39.04)",
         "surface-2": "oklch(0.9663 0.008 98.88)",
       },
       dark: {
@@ -188,7 +177,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         "accent-foreground": "oklch(0.9663 0.008 98.88)",
         border: "oklch(0.418 0.0101 106.89)",
         input: "oklch(0.4336 0.0113 100.22)",
-        ring: "oklch(0.6724 0.1308 38.76)",
         "surface-2": "oklch(0.2357 0.0024 67.71)",
         // Its card is a lighter grey than most dark palettes, so the default crimson falls under 4.5:1 there; same hue, lighter.
         destructive: "oklch(0.76 0.14 12)",
@@ -198,7 +186,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
   {
     id: ThemeId.LightGreen,
     label: "Light Green",
-    swatch: ["oklch(0.72 0.145 145.0)", "oklch(0.8871 0.2122 128.5)"],
     colors: {
       light: {
         background: "oklch(0.9892 0.0054 117.92)",
@@ -217,7 +204,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         "accent-foreground": "oklch(0.4479 0.1083 151.33)",
         border: "oklch(0.9288 0.0126 255.51)",
         input: "oklch(0.9288 0.0126 255.51)",
-        ring: "oklch(0.72 0.145 145.0)",
         "surface-2": "oklch(1.0 0.0 0.0)",
       },
       dark: {
@@ -237,7 +223,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         "accent-foreground": "oklch(0.95 0.06 128.5)",
         border: "oklch(0.2795 0.0368 260.03)",
         input: "oklch(0.2795 0.0368 260.03)",
-        ring: "oklch(0.8871 0.2122 128.5)",
         "surface-2": "oklch(0.1288 0.0406 264.69)",
       },
     },
@@ -245,7 +230,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
   {
     id: ThemeId.Zen,
     label: "Zen",
-    swatch: ["oklch(0.3012 0.0 0.0)", "oklch(0.852 0.0205 100.63)"],
     colors: {
       light: {
         background: "oklch(0.9195 0.0169 88.0)",
@@ -264,7 +248,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         "accent-foreground": "oklch(0.3012 0.0 0.0)",
         border: "oklch(0.8434 0.0231 87.16)",
         input: "oklch(0.8434 0.0231 87.16)",
-        ring: "oklch(0.3012 0.0 0.0)",
         "surface-2": "oklch(0.8985 0.0199 87.52)",
       },
       dark: {
@@ -284,7 +267,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         "accent-foreground": "oklch(0.852 0.0205 100.63)",
         border: "oklch(0.336 0.0 0.0)",
         input: "oklch(0.2931 0.0 0.0)",
-        ring: "oklch(0.852 0.0205 100.63)",
         "surface-2": "oklch(0.173 0.0 0.0)",
       },
     },
@@ -292,7 +274,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
   {
     id: ThemeId.Sakura,
     label: "Sakura",
-    swatch: ["oklch(0.7508 0.161 2.6)", "oklch(0.7508 0.161 2.6)"],
     colors: {
       light: {
         background: "oklch(0.9859 0.0076 48.66)",
@@ -311,7 +292,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         "accent-foreground": "oklch(0.38 0.1 7.76)",
         border: "oklch(0.9138 0.0146 50.79)",
         input: "oklch(0.9138 0.0146 50.79)",
-        ring: "oklch(0.7508 0.161 2.6)",
         "surface-2": "oklch(0.9794 0.006 43.34)",
       },
       dark: {
@@ -331,7 +311,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         "accent-foreground": "oklch(0.8436 0.0913 2.81)",
         border: "oklch(0.342 0.0152 45.37)",
         input: "oklch(0.2937 0.0152 45.37)",
-        ring: "oklch(0.7508 0.161 2.6)",
         "surface-2": "oklch(0.174 0.0094 42.99)",
       },
     },
@@ -339,7 +318,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
   {
     id: ThemeId.Tiesen,
     label: "Tiesen",
-    swatch: ["oklch(0.5144 0.1605 267.44)", "oklch(0.5144 0.1605 267.44)"],
     colors: {
       light: {
         background: "oklch(0.9851 0.0 0.0)",
@@ -358,7 +336,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         "accent-foreground": "oklch(0.2571 0.1161 272.24)",
         border: "oklch(0.92 0.0 0.0)",
         input: "oklch(0.94 0.0 0.0)",
-        ring: "oklch(0.5144 0.1605 267.44)",
         "surface-2": "oklch(1.0 0.0 267.51)",
       },
       dark: {
@@ -378,7 +355,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         "accent-foreground": "oklch(0.9214 0.0248 257.65)",
         border: "oklch(0.26 0.0 0.0)",
         input: "oklch(0.32 0.0 0.0)",
-        ring: "oklch(0.5144 0.1605 267.44)",
         "surface-2": "oklch(0.2103 0.0 267.51)",
       },
     },
@@ -386,7 +362,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
   {
     id: ThemeId.DeepPurple,
     label: "Deep Purple",
-    swatch: ["oklch(0.4865 0.2423 291.87)", "oklch(0.6083 0.2172 297.12)"],
     colors: {
       light: {
         background: "oklch(0.9838 0.0035 247.86)",
@@ -405,7 +380,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         "accent-foreground": "oklch(0.4865 0.2423 291.87)",
         border: "oklch(0.9278 0.0058 264.53)",
         input: "oklch(0.9278 0.0058 264.53)",
-        ring: "oklch(0.4865 0.2423 291.87)",
         "surface-2": "oklch(1.0 0.0 0.0)",
       },
       dark: {
@@ -425,7 +399,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         "accent-foreground": "oklch(0.9 0.06 297.12)",
         border: "oklch(0.2505 0.0293 299.57)",
         input: "oklch(0.2505 0.0293 299.57)",
-        ring: "oklch(0.6083 0.2172 297.12)",
         "surface-2": "oklch(0.1249 0.0104 301.7)",
       },
     },
@@ -433,7 +406,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
   {
     id: ThemeId.IndigoClean,
     label: "Indigo Clean",
-    swatch: ["oklch(0.58 0.2041 277.12)", "oklch(0.59 0.2189 292.72)"],
     colors: {
       light: {
         background: "oklch(0.9842 0.0034 247.86)",
@@ -452,7 +424,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         "accent-foreground": "oklch(0.3984 0.1773 277.37)",
         border: "oklch(0.9288 0.0126 255.51)",
         input: "oklch(0.9288 0.0126 255.51)",
-        ring: "oklch(0.58 0.2041 277.12)",
         "surface-2": "oklch(1.0 0.0 0.0)",
       },
       dark: {
@@ -472,7 +443,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         "accent-foreground": "oklch(0.9842 0.0034 247.86)",
         border: "oklch(0.3717 0.0392 257.29)",
         input: "oklch(0.3717 0.0392 257.29)",
-        ring: "oklch(0.59 0.2189 292.72)",
         "surface-2": "oklch(0.2795 0.0368 260.03)",
       },
     },
@@ -480,7 +450,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
   {
     id: ThemeId.Brutalism,
     label: "Brutalism",
-    swatch: ["oklch(0.5799 0.238 29.23)", "oklch(0.5799 0.238 29.23)"],
     colors: {
       light: {
         background: "oklch(1.0 0.0 0.0)",
@@ -499,7 +468,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         "accent-foreground": "oklch(0.0 0.0 0.0)",
         border: "oklch(0.0 0.0 0.0 / 0.2)",
         input: "oklch(0.0 0.0 0.0)",
-        ring: "oklch(0.5799 0.238 29.23)",
         "surface-2": "oklch(0.9848 0.0 0.0)",
         // Its accent is pure red, so failures move to raspberry to keep the default's gap from the accent.
         destructive: "oklch(0.5 0.2 0)",
@@ -522,7 +490,6 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
         "accent-foreground": "oklch(0.0 0.0 0.0)",
         border: "oklch(1.0 0.0 0.0 / 0.2)",
         input: "oklch(1.0 0.0 0.0)",
-        ring: "oklch(0.5799 0.238 29.23)",
         "surface-2": "oklch(0.1157 0.0 0.0)",
         destructive: "oklch(0.72 0.19 0)",
         // A black panel has no darker step to give, so its column wells sit a step lighter instead.
@@ -536,38 +503,7 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
 export const getThemeDefinition = (id: ThemeIdType): ThemeDefinition =>
   THEME_DEFINITIONS.find((t) => t.id === id) ?? THEME_DEFINITIONS[0]!;
 
-const ROLE_CSS_VAR: Record<Role, string> = {
-  background: "--background",
-  foreground: "--foreground",
-  "surface-2": "--surface-2",
-  card: "--card",
-  "card-foreground": "--card-foreground",
-  popover: "--popover",
-  "popover-foreground": "--popover-foreground",
-  secondary: "--secondary",
-  "secondary-foreground": "--secondary-foreground",
-  muted: "--muted",
-  "muted-foreground": "--muted-foreground",
-  accent: "--accent",
-  "accent-foreground": "--accent-foreground",
-  primary: "--primary",
-  "primary-foreground": "--primary-foreground",
-  brand: "--brand",
-  "brand-foreground": "--brand-foreground",
-  border: "--border",
-  input: "--input",
-  ring: "--ring",
-  "well-shade": "--well-shade",
-  destructive: "--destructive",
-};
-
-const RADIUS_CSS_VAR: Record<"sm" | "md" | "lg" | "xl" | "2xl", string> = {
-  sm: "--shape-sm",
-  md: "--shape-md",
-  lg: "--shape-lg",
-  xl: "--shape-xl",
-  "2xl": "--shape-2xl",
-};
+const RADIUS_STEPS = ["sm", "md", "lg", "xl", "2xl"] as const;
 
 // A palette's primary is its accent unless it names one: buttons, focus, the active nav marker and the light field's warm corner follow it.
 const withBrand = (overrides: ThemeRoleOverrides | undefined): ThemeRoleOverrides => {
@@ -607,8 +543,8 @@ export const applyThemePalette = (id: ThemeIdType, mode: "light" | "dark"): void
   const imported = instanceThemes(mode);
   root.dataset.themeId = id === ThemeId.Console || imported ? "" : id;
   const overrides = rolesFor(id, mode, definition);
-  for (const role of Object.keys(ROLE_CSS_VAR) as Role[]) {
-    const cssVar = ROLE_CSS_VAR[role];
+  for (const role of ROLES) {
+    const cssVar = `--${role}`;
     const value = overrides[role];
     if (!value) {
       root.style.removeProperty(cssVar);
@@ -617,8 +553,8 @@ export const applyThemePalette = (id: ThemeIdType, mode: "light" | "dark"): void
     root.style.setProperty(cssVar, value);
   }
   const radius = imported ? undefined : definition.radius;
-  for (const step of Object.keys(RADIUS_CSS_VAR) as (keyof typeof RADIUS_CSS_VAR)[]) {
-    const cssVar = RADIUS_CSS_VAR[step];
+  for (const step of RADIUS_STEPS) {
+    const cssVar = `--shape-${step}`;
     const value = radius?.[step];
     if (!value) {
       root.style.removeProperty(cssVar);

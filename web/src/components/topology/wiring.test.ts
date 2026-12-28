@@ -78,7 +78,7 @@ describe("deriveWiring", () => {
       kind: "tunnel",
       target: "instance",
       stackId: "stack-1",
-      routes: [{ id: "exp-1", hostname: "llmtested.example.com", service: "hello-api", port: 3000, address: "172.18.0.4" }],
+      routes: [{ id: "exp-1", service: "hello-api", port: 3000, address: "172.18.0.4" }],
       networks: ["nexul_default"],
     });
   });
@@ -93,7 +93,7 @@ describe("deriveWiring", () => {
 
   it("wires pill → gateway row → service through the row's own handles, with no labels", () => {
     const { hosts, edges } = deriveWiring(stored, containers, stacks, [gateway], [exposure]);
-    expect(hosts).toEqual([expect.objectContaining({ id: hostnameNodeId("exp-1"), data: { hostname: "llmtested.example.com", kind: "tunnel" } })]);
+    expect(hosts).toEqual([expect.objectContaining({ id: hostnameNodeId("exp-1"), data: { hostname: "llmtested.example.com" } })]);
     expect(edges).toEqual([
       expect.objectContaining({ type: "route", source: hostnameNodeId("exp-1"), target: "svc-cf", targetHandle: routeInHandle("exp-1") }),
       expect.objectContaining({ type: "route", source: "svc-cf", sourceHandle: "exp-1", target: "svc-api" }),
@@ -146,7 +146,7 @@ describe("deriveWiring", () => {
     const elsewhere = { ...exposure, id: "exp-2", hostname: "other.example.com", service_id: "svc-other" };
     const { nodes, hosts } = deriveWiring(stored, containers, stacks, [gateway], [exposure, elsewhere]);
     const gw = nodes.find((n) => n.id === "svc-cf");
-    expect(gw?.type === "gateway" && gw.data.routes.map((r) => r.hostname)).toEqual(["llmtested.example.com"]);
+    expect(gw?.type === "gateway" && gw.data.routes.map((r) => r.id)).toEqual(["exp-1"]);
     expect(hosts.map((h) => h.data.hostname)).toEqual(["llmtested.example.com"]);
   });
 

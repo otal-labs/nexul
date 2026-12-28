@@ -90,9 +90,10 @@ func (c Computer) SharedName() string {
 	return fmt.Sprintf("%s's %s (shared)", c.Shared.OwnerName, c.Name)
 }
 
-// sharedView is c with only its name, who shares it and its runner's connection: whether it is connected, and since when it last was.
+// sharedView is c with only its name, its place in the reader's own run order, who shares it and its runner's connection:
+// whether it is connected, and since when it last was.
 func sharedView(c Computer) Computer {
-	out := Computer{ID: c.ID, Name: c.Name, Shared: c.Shared, RunsAtOnce: c.RunsAtOnce, Labels: c.Labels, DerivedLabels: c.DerivedLabels}
+	out := Computer{ID: c.ID, Name: c.Name, Position: c.Position, Shared: c.Shared, RunsAtOnce: c.RunsAtOnce, Labels: c.Labels, DerivedLabels: c.DerivedLabels}
 	if c.Runner != nil {
 		out.Runner = &ComputerRunner{Connected: c.Runner.Connected, LastSeen: c.Runner.LastSeen, Reconnecting: c.Runner.Reconnecting}
 	}

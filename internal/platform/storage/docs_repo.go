@@ -149,11 +149,7 @@ func (r *DocsRepo) ListByProject(ctx context.Context, projectID string) ([]*docs
 	}
 	out := make([]*docs.Doc, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, &docs.Doc{
-			ID: row.ID, ProjectID: row.ProjectID.String, FolderID: row.FolderID, Title: row.Title, Snippet: row.Snippet,
-			Version: int(row.Version), Archived: row.Archived != 0, Locked: row.Locked != 0, CreatedBy: row.CreatedBy,
-			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
-		})
+		out = append(out, toListedDoc(sqlcgen.ListDocsByIDsRow(row)))
 	}
 	return out, nil
 }
@@ -470,7 +466,11 @@ func (r *DocsRepo) Page(ctx context.Context, f docs.DocFilter, scope docs.DocSco
 	if err != nil {
 		return nil, 0, fmt.Errorf("page docs: %w", err)
 	}
-	return inOrder(ids, toDocs(rows), func(d *docs.Doc) string { return d.ID }), total, nil
+	listed := make([]*docs.Doc, 0, len(rows))
+	for _, row := range rows {
+		listed = append(listed, toListedDoc(row))
+	}
+	return inOrder(ids, listed, func(d *docs.Doc) string { return d.ID }), total, nil
 }
 
 // CloseTo reads the ids of the docs f and scope keep that are nearest in meaning to near and hold none of f.Query's words.
@@ -557,6 +557,15 @@ func toDoc(row sqlcgen.Doc) *docs.Doc {
 		DeletedAt: unixPtrFromNull(row.DeletedAt),
 		DeletedBy: row.DeletedBy,
 	}
+}
+
+// toListedDoc is a doc as a list shows it, its Body left empty.
+func toListedDoc(row sqlcgen.ListDocsByIDsRow) *docs.Doc {
+	return toDoc(sqlcgen.Doc{
+		ID: row.ID, ProjectID: row.ProjectID, FolderID: row.FolderID, Title: row.Title, Snippet: row.Snippet,
+		Version: row.Version, Archived: row.Archived, Locked: row.Locked, CreatedBy: row.CreatedBy,
+		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt, DeletedBy: row.DeletedBy,
+	})
 }
 
 // docSnippet is the list preview stored beside a body.

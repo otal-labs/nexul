@@ -19,7 +19,7 @@ const tone = (r: CIReport) => {
 export const TicketCIReportRow = ({ report }: { report: CIReport }) => {
   const more = report.failed - Math.min(report.failed_tests.length, shownFailures);
   return (
-    <EvidenceRow {...tone(report)} stale={report.stale}>
+    <EvidenceRow {...tone(report)}>
       <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <span className="min-w-0 truncate font-mono text-sm">{report.suite}</span>
         <span className="text-xs text-muted-foreground tabular-nums">{reportCounts(report)}</span>

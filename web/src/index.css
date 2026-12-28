@@ -654,18 +654,6 @@ body {
   letter-spacing: -0.01em;
 }
 
-/* Blueprint canvas for hero surfaces (home, sign-in, error): a faint
-   engineering grid + one soft monochrome glow rising from the top. */
-.blueprint-bg {
-  background-color: var(--background);
-  background-image:
-    radial-gradient(60rem 30rem at 50% -8rem, color-mix(in oklab, var(--primary) 14%, transparent), transparent 70%),
-    linear-gradient(to right, color-mix(in oklab, var(--muted-foreground) 8%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in oklab, var(--muted-foreground) 8%, transparent) 1px, transparent 1px);
-  background-size: auto, 36px 36px, 36px 36px;
-  background-position: center top, center, center;
-}
-
 /* The terminal window: a console panel with a restrained, token-driven glow. */
 .terminal-window {
   border: 1px solid var(--border);
