@@ -48,10 +48,7 @@ func toSecretScan(row sqlcgen.SecretScan) secretscan.Setting {
 		ProjectID: row.ProjectID, Owner: row.Owner, Repo: row.Repo, Enabled: row.Enabled != 0,
 		ScannedCommit: row.ScannedCommit, Skipped: int(row.Skipped), SkipReason: row.SkipReason,
 	}
-	if row.ScannedAt.Valid {
-		at := time.Unix(row.ScannedAt.Int64, 0).UTC()
-		s.ScannedAt = &at
-	}
+	s.ScannedAt = unixPtrFromNull(row.ScannedAt)
 	return s
 }
 

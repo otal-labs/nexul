@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -320,11 +319,7 @@ func (r *TicketsRepo) StrangerWritten(ctx context.Context, ids []string) (out ma
 	if len(ids) == 0 {
 		return out, nil
 	}
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		args[i] = id
-	}
-	rows, err := r.db.QueryContext(ctx, `SELECT t.id FROM tickets t WHERE t.id IN (?`+strings.Repeat(", ?", len(ids)-1)+`) AND `+strangerWrote, args...)
+	rows, err := r.db.QueryContext(ctx, `SELECT t.id FROM tickets t WHERE t.id IN (SELECT value FROM json_each(?)) AND `+strangerWrote, idsJSON(ids))
 	if err != nil {
 		return nil, fmt.Errorf("list stranger-written tickets: %w", err)
 	}

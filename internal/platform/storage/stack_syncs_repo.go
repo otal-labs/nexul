@@ -33,10 +33,7 @@ func toStackSync(row sqlcgen.StackSync) stacksync.Sync {
 		ProjectID: row.ProjectID, Owner: row.Owner, Repo: row.Repo, Path: row.Path, Enabled: row.Enabled != 0, EnabledBy: row.EnabledBy,
 		UpdatedAt: time.UnixMilli(row.UpdatedAt).UTC(), Commit: row.CommitSha, Differences: int(row.Differences), Error: row.LastError, Asked: row.Asked,
 	}
-	if row.ComparedAt.Valid {
-		at := time.Unix(row.ComparedAt.Int64, 0).UTC()
-		s.ComparedAt = &at
-	}
+	s.ComparedAt = unixPtrFromNull(row.ComparedAt)
 	return s
 }
 

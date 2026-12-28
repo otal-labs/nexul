@@ -50,15 +50,11 @@ func (r *GitHubUserLinksRepo) SaveGitHubLink(ctx context.Context, l auth.GitHubL
 	if err != nil {
 		return fmt.Errorf("encrypt github refresh token of %s: %w", l.UserID, err)
 	}
-	reconnect := int64(0)
-	if l.NeedsReconnect {
-		reconnect = 1
-	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).SaveGitHubUserLink(ctx, sqlcgen.SaveGitHubUserLinkParams{
 			UserID: l.UserID, AccessToken: access, RefreshToken: refresh,
 			ExpiresAt: secondsOrZero(l.ExpiresAt), RefreshExpiresAt: secondsOrZero(l.RefreshExpiresAt),
-			NeedsReconnect: reconnect, ConnectedAt: l.ConnectedAt.Unix(),
+			NeedsReconnect: boolToInt(l.NeedsReconnect), ConnectedAt: l.ConnectedAt.Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("save github link of %s: %w", l.UserID, classifyWriteErr(err))

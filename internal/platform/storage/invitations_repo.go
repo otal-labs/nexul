@@ -617,10 +617,7 @@ func readInvitation(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Invitat
 
 func invitationHeader(row sqlcgen.Invitation) *tenancy.Invitation {
 	invitation := &tenancy.Invitation{ID: row.ID, InvitedBy: row.InvitedBy, CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), ExpiresAt: time.Unix(row.ExpiresAt, 0).UTC()}
-	if row.RedeemedAt.Valid {
-		redeemedAt := time.Unix(row.RedeemedAt.Int64, 0).UTC()
-		invitation.RedeemedAt = &redeemedAt
-	}
+	invitation.RedeemedAt = unixPtrFromNull(row.RedeemedAt)
 	if row.RedeemedBy.Valid {
 		invitation.RedeemedBy = row.RedeemedBy.String
 	}

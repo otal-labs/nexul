@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -409,7 +408,7 @@ func (r *DocsRepo) ListVersions(ctx context.Context, docID string) ([]*docs.DocV
 	for _, row := range rows {
 		out = append(out, &docs.DocVersion{
 			DocID: row.DocID, Version: int(row.Version), Title: row.Title, Body: row.Body,
-			Name: row.Name, AuthorID: row.AuthorID, EditorIDs: decodeEditorIDs(row.EditorIds), Via: row.Via,
+			Name: row.Name, AuthorID: row.AuthorID, EditorIDs: decodeJSON(row.EditorIds, []string{}), Via: row.Via,
 			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
 		})
 	}
@@ -425,7 +424,7 @@ func (r *DocsRepo) ListVersionSummaries(ctx context.Context, docID string) ([]do
 	for _, row := range rows {
 		out = append(out, docs.VersionSummary{
 			Version: int(row.Version), CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), Name: row.Name,
-			EditorIDs: decodeEditorIDs(row.EditorIds), Via: row.Via,
+			EditorIDs: decodeJSON(row.EditorIds, []string{}), Via: row.Via,
 			WordsAdded: nullableInt(row.WordsAdded), WordsRemoved: nullableInt(row.WordsRemoved), RestoredFrom: nullableInt(row.RestoredFrom),
 		})
 	}
@@ -439,7 +438,7 @@ func (r *DocsRepo) GetVersion(ctx context.Context, docID string, version int) (*
 	}
 	return &docs.DocVersion{
 		DocID: row.DocID, Version: int(row.Version), Title: row.Title, Body: row.Body,
-		Name: row.Name, AuthorID: row.AuthorID, EditorIDs: decodeEditorIDs(row.EditorIds), Via: row.Via,
+		Name: row.Name, AuthorID: row.AuthorID, EditorIDs: decodeJSON(row.EditorIds, []string{}), Via: row.Via,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
 	}, nil
 }
@@ -618,14 +617,6 @@ func writeSaveVersion(ctx context.Context, q *sqlcgen.Queries, d *docs.Doc, edit
 		return fmt.Errorf("prune doc %s versions: %w", d.ID, err)
 	}
 	return nil
-}
-
-func decodeEditorIDs(raw string) []string {
-	var out []string
-	if err := json.Unmarshal([]byte(raw), &out); err != nil || out == nil {
-		return []string{}
-	}
-	return out
 }
 
 // addAutoWatcher makes the person behind a save a watcher of the doc, unless they stopped watching it (ADR 0101).

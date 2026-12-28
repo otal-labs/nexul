@@ -14,10 +14,7 @@ import (
 // writeRevision adds a save's history to its transaction, then drops what falls past the caps.
 func writeRevision(ctx context.Context, q *sqlcgen.Queries, p *plays.Play, rev plays.Revision) error {
 	if v := rev.Instructions; v != nil {
-		editors, err := marshalStringList(v.EditorIDs)
-		if err != nil {
-			return fmt.Errorf("encode editors of play %s: %w", p.ID, err)
-		}
+		editors := idsJSON(v.EditorIDs)
 		sizer := playSizer(q, p.ID)
 		size, err := sizer.againstNewest(ctx, v.Body)
 		if err != nil {

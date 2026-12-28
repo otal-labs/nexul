@@ -56,10 +56,7 @@ func (r *AccessRepo) Grid(ctx context.Context, workspaceID string) (*access.Grid
 
 func toGridSetup(row sqlcgen.GetAccessSetupRow) access.GridSetup {
 	setup := access.GridSetup{Finished: row.AccessSetupFinished != 0, FinishedBy: row.AccessSetupBy, Login: row.FinishedByLogin}
-	if row.AccessSetupAt != 0 {
-		at := time.Unix(row.AccessSetupAt, 0).UTC()
-		setup.FinishedAt = &at
-	}
+	setup.FinishedAt = optionalTime(row.AccessSetupAt)
 	return setup
 }
 

@@ -316,7 +316,7 @@ func (r *MemoriesRepo) ListVersionSummaries(ctx context.Context, memoryID string
 	for _, row := range rows {
 		out = append(out, memories.VersionSummary{
 			Version: int(row.Version), CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), Title: row.Title,
-			EditorIDs: decodeEditorIDs(row.EditorIds), Via: row.AuthorVia,
+			EditorIDs: decodeJSON(row.EditorIds, []string{}), Via: row.AuthorVia,
 			WordsAdded: nullableInt(row.WordsAdded), WordsRemoved: nullableInt(row.WordsRemoved), RestoredFrom: nullableInt(row.RestoredFrom), Draft: row.Draft != 0,
 		})
 	}
@@ -392,7 +392,7 @@ func toMemoryVersion(row sqlcgen.GetMemoryVersionRow) *memories.MemoryVersion {
 		AlwaysIncluded: row.AlwaysIncluded != 0,
 		AuthorID:       row.AuthorID,
 		AuthorVia:      row.AuthorVia,
-		EditorIDs:      decodeEditorIDs(row.EditorIds),
+		EditorIDs:      decodeJSON(row.EditorIds, []string{}),
 		CreatedAt:      time.Unix(row.CreatedAt, 0).UTC(),
 		Draft:          row.Draft != 0,
 	}

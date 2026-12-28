@@ -56,8 +56,8 @@ func nameFullDisk(path string, err error, freeOn func(string) (int64, error)) er
 	return fmt.Errorf("the disk that holds %s is full: free some space on it, then start again (%w)", dir, err)
 }
 
-// idsJSON renders ids as a JSON array, the form a query reads a runtime set in through json_each, so one static
-// statement serves any number of ids and may name the set twice.
+// idsJSON renders a string list as a JSON array, [] for none: how a list column is stored, and the form a query reads a
+// runtime set in through json_each, so one static statement serves any number of ids and may name the set twice.
 func idsJSON(ids []string) string {
 	if ids == nil {
 		ids = []string{}

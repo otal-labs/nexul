@@ -80,9 +80,6 @@ func toDegraded(row sqlcgen.DegradedEpisode) *deploy.Degraded {
 		ID: row.ID, StackID: row.StackID, Service: row.Service, Container: row.Container,
 		StartedAt: time.Unix(row.StartedAt, 0).UTC(), Output: row.Output, EndedBy: row.EndedBy,
 	}
-	if row.EndedAt.Valid {
-		end := time.Unix(row.EndedAt.Int64, 0).UTC()
-		d.EndedAt = &end
-	}
+	d.EndedAt = unixPtrFromNull(row.EndedAt)
 	return d
 }

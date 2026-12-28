@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -153,6 +154,7 @@ func (r *StacksRepo) Update(ctx context.Context, stack *deploy.Stack, evts ...ev
 	if err != nil {
 		return err
 	}
+	src := cmp.Or(stack.BuildSource, &deploy.BuildSource{})
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		if err := errors.Join(forgetTicketsOfMoved(ctx, r.q.WithTx(tx), stack), keepLost(ctx, r.q.WithTx(tx), stack, &env, &rules)); err != nil {
 			return err
@@ -160,8 +162,8 @@ func (r *StacksRepo) Update(ctx context.Context, stack *deploy.Stack, evts ...ev
 		n, err := r.q.WithTx(tx).UpdateStack(ctx, sqlcgen.UpdateStackParams{
 			ProjectID: nullStringOrNil(stack.ProjectID), Name: stack.Name, Slug: stack.Slug, Machine: stack.Machine,
 			Strategy: string(stack.Strategy), ComposePath: stack.ComposePath,
-			Env: env, DockerNetwork: stack.DockerNetwork, Ports: portsJSON(stack.Ports), Mounts: portsJSON(stack.Mounts), Command: portsJSON(stack.Command),
-			BuildRepoOwner: buildOwner(stack), BuildRepoName: buildName(stack), BuildBranch: buildBranch(stack), BuildDockerfile: buildDockerfile(stack), BuildComposePath: buildComposePath(stack),
+			Env: env, DockerNetwork: stack.DockerNetwork, Ports: idsJSON(stack.Ports), Mounts: idsJSON(stack.Mounts), Command: idsJSON(stack.Command),
+			BuildRepoOwner: src.RepoOwner, BuildRepoName: src.RepoName, BuildBranch: src.Branch, BuildDockerfile: src.Dockerfile, BuildComposePath: src.ComposePath,
 			BranchDeployRules: rules, DerivedFrom: stack.DerivedFrom, Branch: stack.Branch,
 			Managed: boolToInt(stack.Managed), CrashTickets: boolToInt(stack.CrashTickets),
 			ErrorRateEnabled: boolToInt(stack.ErrorRate.Enabled), ErrorRatePercent: stack.ErrorRate.Percent,
@@ -209,7 +211,7 @@ func (r *StacksRepo) SetRequireLogin(ctx context.Context, ids []string, on bool)
 // SetSecretsChanged keeps the notice apart from Update, so editing a stack never clears or brings one back.
 func (r *StacksRepo) SetSecretsChanged(ctx context.Context, id string, names []string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).SetStackSecretsChanged(ctx, sqlcgen.SetStackSecretsChangedParams{SecretsChanged: portsJSON(names), ID: id})
+		n, err := r.q.WithTx(tx).SetStackSecretsChanged(ctx, sqlcgen.SetStackSecretsChangedParams{SecretsChanged: idsJSON(names), ID: id})
 		if err := affectedOne(n, err, "set secrets changed on stack %s", id); err != nil {
 			return err
 		}
@@ -236,11 +238,12 @@ func insertStack(ctx context.Context, q *sqlcgen.Queries, encKey []byte, stack *
 	if err != nil {
 		return err
 	}
+	src := cmp.Or(stack.BuildSource, &deploy.BuildSource{})
 	err = q.CreateStack(ctx, sqlcgen.CreateStackParams{
 		ID: stack.ID, ProjectID: nullStringOrNil(stack.ProjectID), Name: stack.Name, Slug: stack.Slug, Machine: stack.Machine,
 		Strategy: string(stack.Strategy), ComposePath: stack.ComposePath,
-		Env: env, DockerNetwork: stack.DockerNetwork, Ports: portsJSON(stack.Ports), Mounts: portsJSON(stack.Mounts), Command: portsJSON(stack.Command),
-		BuildRepoOwner: buildOwner(stack), BuildRepoName: buildName(stack), BuildBranch: buildBranch(stack), BuildDockerfile: buildDockerfile(stack), BuildComposePath: buildComposePath(stack),
+		Env: env, DockerNetwork: stack.DockerNetwork, Ports: idsJSON(stack.Ports), Mounts: idsJSON(stack.Mounts), Command: idsJSON(stack.Command),
+		BuildRepoOwner: src.RepoOwner, BuildRepoName: src.RepoName, BuildBranch: src.Branch, BuildDockerfile: src.Dockerfile, BuildComposePath: src.ComposePath,
 		BranchDeployRules: rules, DerivedFrom: stack.DerivedFrom, Branch: stack.Branch,
 		Managed: boolToInt(stack.Managed), CrashTickets: boolToInt(stack.CrashTickets),
 		ErrorRateEnabled: boolToInt(stack.ErrorRate.Enabled), ErrorRatePercent: stack.ErrorRate.Percent,
@@ -448,58 +451,12 @@ func branchDeployRulesJSON(rules []deploy.BranchDeployRule) string {
 	return string(b)
 }
 
-func portsJSON(ports []string) string {
-	if len(ports) == 0 {
-		return "[]"
-	}
-	b, err := json.Marshal(ports)
-	if err != nil {
-		return "[]"
-	}
-	return string(b)
-}
-
-func buildOwner(stack *deploy.Stack) string {
-	if stack.BuildSource != nil {
-		return stack.BuildSource.RepoOwner
-	}
-	return ""
-}
-
-func buildName(stack *deploy.Stack) string {
-	if stack.BuildSource != nil {
-		return stack.BuildSource.RepoName
-	}
-	return ""
-}
-
-func buildBranch(stack *deploy.Stack) string {
-	if stack.BuildSource != nil {
-		return stack.BuildSource.Branch
-	}
-	return ""
-}
-
 func buildRailpack(stack *deploy.Stack) string {
 	if stack.BuildSource == nil || stack.BuildSource.Railpack == nil {
 		return ""
 	}
 	raw, _ := json.Marshal(stack.BuildSource.Railpack) //nolint:errcheck // strings and numbers always marshal
 	return string(raw)
-}
-
-func buildDockerfile(stack *deploy.Stack) string {
-	if stack.BuildSource != nil {
-		return stack.BuildSource.Dockerfile
-	}
-	return ""
-}
-
-func buildComposePath(stack *deploy.Stack) string {
-	if stack.BuildSource != nil {
-		return stack.BuildSource.ComposePath
-	}
-	return ""
 }
 
 // boolToInt stores a Go bool in a SQLite INTEGER column (0/1); there is no native boolean type.
@@ -527,9 +484,7 @@ func (r *StacksRepo) Catalog(ctx context.Context, stackIDs []string) ([]deploy.C
 		if err := json.Unmarshal([]byte(row.RunbookDocIds), &f.RunbookDocIDs); err != nil {
 			return nil, fmt.Errorf("read the runbooks of stack %s: %w", row.ID, err)
 		}
-		if row.LastDeployAt > 0 {
-			f.LastDeployAt = time.Unix(row.LastDeployAt, 0).UTC()
-		}
+		f.LastDeployAt = timeOrZero(row.LastDeployAt)
 		out = append(out, f)
 	}
 	return out, nil

@@ -124,9 +124,6 @@ func toChangeRequest(row sqlcgen.DocChangeRequest) (*docs.ChangeRequest, error) 
 		ProposedBy: row.ProposedBy, ProposedVia: row.ProposedVia, ProposedAt: time.Unix(row.ProposedAt, 0).UTC(),
 		DecidedBy: row.DecidedBy, Version: int(row.Version.Int64),
 	}
-	if row.DecidedAt.Valid {
-		at := time.Unix(row.DecidedAt.Int64, 0).UTC()
-		c.DecidedAt = &at
-	}
+	c.DecidedAt = unixPtrFromNull(row.DecidedAt)
 	return c, nil
 }

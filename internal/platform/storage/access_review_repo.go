@@ -95,10 +95,7 @@ func (r *UsersRepo) AccessReviewCredentials(ctx context.Context, now, cutoff tim
 		if row.MakerLogin != "" {
 			c.MadeBy = &auth.AccessReviewMaker{ID: row.MakerID, Login: row.MakerLogin, Name: row.MakerName}
 		}
-		if row.LastUsedAt > 0 {
-			used := time.Unix(row.LastUsedAt, 0).UTC()
-			c.LastUsedAt = &used
-		}
+		c.LastUsedAt = optionalTime(row.LastUsedAt)
 		out[i], total = c, int(row.Total)
 	}
 	return out, total, nil
@@ -144,10 +141,7 @@ func toAccessReviewPerson(row sqlcgen.ListAccessReviewPeopleRow) auth.AccessRevi
 		Status: auth.AccountStatus(row.AccountStatus), CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), Stale: row.Stale != 0,
 		Roles: []auth.AccessReviewRole{}, Tokens: []auth.AccessReviewToken{},
 	}
-	if row.SignedInAt > 0 {
-		signedIn := time.Unix(row.SignedInAt, 0).UTC()
-		p.SignedInAt = &signedIn
-	}
+	p.SignedInAt = optionalTime(row.SignedInAt)
 	return p
 }
 

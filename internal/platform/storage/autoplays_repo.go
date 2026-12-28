@@ -121,15 +121,11 @@ func encodeAutoPlayTrees(a *plays.AutoPlay) (conditions, priority, memories, rul
 	if err != nil {
 		return "", "", "", "", fmt.Errorf("encode priority of auto play %s: %w", a.ID, err)
 	}
-	memories, err = marshalStringList(a.MemoryIDs)
-	if err != nil {
-		return "", "", "", "", fmt.Errorf("encode memories of auto play %s: %w", a.ID, err)
-	}
 	r, err := json.Marshal(a.ComputerRule)
 	if err != nil {
 		return "", "", "", "", fmt.Errorf("encode computer rule of auto play %s: %w", a.ID, err)
 	}
-	return string(c), string(p), memories, string(r), nil
+	return string(c), string(p), idsJSON(a.MemoryIDs), string(r), nil
 }
 
 func toAutoPlay(row sqlcgen.AutoPlay) (*plays.AutoPlay, error) {

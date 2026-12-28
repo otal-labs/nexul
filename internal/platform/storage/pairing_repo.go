@@ -609,14 +609,10 @@ func (r *PairingRepo) SaveDefaults(ctx context.Context, d pairing.Defaults) erro
 	if err != nil {
 		return fmt.Errorf("encode model options for %s: %w", d.UserID, err)
 	}
-	clone := int64(0)
-	if d.CloneAutomatically {
-		clone = 1
-	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).SavePairingDefaults(ctx, sqlcgen.SavePairingDefaultsParams{
 			UserID: d.UserID, Provider: d.Provider, Model: d.Model, ModelOptions: options, StartIn: string(d.StartIn),
-			Placement: string(d.Placement), CloneAutomatically: clone,
+			Placement: string(d.Placement), CloneAutomatically: boolToInt(d.CloneAutomatically),
 		})
 		if err != nil {
 			return fmt.Errorf("save defaults for %s: %w", d.UserID, classifyWriteErr(err))

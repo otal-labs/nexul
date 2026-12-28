@@ -31,10 +31,7 @@ type PlayTrailsRepo struct {
 }
 
 func (r *PlayTrailsRepo) CreateTrail(ctx context.Context, t *plays.Trail, evts ...eventbus.OutboxEvent) error {
-	memories, err := marshalStringList(t.SelectedMemoryIDs)
-	if err != nil {
-		return fmt.Errorf("encode selected memories for trail %s: %w", t.ID, err)
-	}
+	memories := idsJSON(t.SelectedMemoryIDs)
 	activity, err := marshalActivity(t.Activity)
 	if err != nil {
 		return fmt.Errorf("encode activity for trail %s: %w", t.ID, err)
@@ -57,10 +54,7 @@ func (r *PlayTrailsRepo) CreateTrail(ctx context.Context, t *plays.Trail, evts .
 			return fmt.Errorf("encode inputs for trail %s: %w", t.ID, err)
 		}
 	}
-	serverIDs, err := marshalStringList(t.MCPServerIDs)
-	if err != nil {
-		return fmt.Errorf("encode the MCP servers of trail %s: %w", t.ID, err)
-	}
+	serverIDs := idsJSON(t.MCPServerIDs)
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		if err := r.requireRoom(ctx, tx, t); err != nil {
 			return err
@@ -84,7 +78,7 @@ func (r *PlayTrailsRepo) CreateTrail(ctx context.Context, t *plays.Trail, evts .
 		if err != nil {
 			return fmt.Errorf("insert trail %s: %w", t.ID, classifyWriteErr(err))
 		}
-		t.InstructionsVersion = optionalIntPtr(version)
+		t.InstructionsVersion = nullableInt(version)
 		return insertOutboxRows(ctx, tx, evts)
 	})
 }
@@ -455,11 +449,7 @@ func toTrail(row sqlcgen.PlayTrail) (*plays.Trail, error) {
 	if err != nil {
 		return nil, fmt.Errorf("decode model options for trail %s: %w", row.ID, err)
 	}
-	var endedAt *time.Time
-	if row.EndedAt.Valid {
-		at := time.Unix(row.EndedAt.Int64, 0).UTC()
-		endedAt = &at
-	}
+	endedAt := unixPtrFromNull(row.EndedAt)
 	var question *plays.TrailQuestion
 	if row.Question.Valid {
 		question = &plays.TrailQuestion{}
@@ -484,7 +474,7 @@ func toTrail(row sqlcgen.PlayTrail) (*plays.Trail, error) {
 		HarnessSessionID: row.HarnessSessionID, State: plays.TrailState(row.State),
 		StartedAt: time.Unix(row.StartedAt, 0).UTC(), EndedAt: endedAt, LastError: row.LastError, FailureReason: row.FailureReason,
 		ReplyMessageID: row.ReplyMessageID, Activity: activity, Question: question,
-		InstructionsVersion: optionalIntPtr(row.InstructionsVersion), Masked: redact.Count(row.Activity), TeammatesSteer: row.TeammatesSteer != 0,
+		InstructionsVersion: nullableInt(row.InstructionsVersion), Masked: redact.Count(row.Activity), TeammatesSteer: row.TeammatesSteer != 0,
 		AttemptsID: row.AttemptsID, Attempt: int(row.Attempt), Archived: row.Archived != 0, MCPServerIDs: decodeJSON(row.McpServerIds, []string{}),
 		Usage: usage.Total, Turns: usage.Turns,
 	}, nil
@@ -502,14 +492,6 @@ func marshalUsage(t *plays.Trail) (sql.NullString, error) {
 	}
 	b, err := json.Marshal(trailUsage{Total: t.Usage, Turns: t.Turns})
 	return sql.NullString{String: string(b), Valid: true}, err
-}
-
-func optionalIntPtr(n sql.NullInt64) *int {
-	if !n.Valid {
-		return nil
-	}
-	v := int(n.Int64)
-	return &v
 }
 
 // RecordMemoryRead notes the run read memoryID, when it is a memory of projectID; a repeat read keeps the first.

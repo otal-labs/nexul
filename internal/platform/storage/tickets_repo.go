@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -688,11 +687,7 @@ func (r *TicketsRepo) SetNeighbours(ctx context.Context, id string, next tickets
 		for i := 1; i < len(below) && below[i].Position <= below[i-1].Position+by; i++ {
 			ids = append(ids, below[i].ID)
 		}
-		list, err := json.Marshal(ids)
-		if err != nil {
-			return 0, err
-		}
-		return position, q.ShiftTickets(ctx, sqlcgen.ShiftTicketsParams{By: by, Ids: string(list)})
+		return position, q.ShiftTickets(ctx, sqlcgen.ShiftTicketsParams{By: by, Ids: idsJSON(ids)})
 	})
 }
 
@@ -1422,14 +1417,10 @@ func toTicket(people sqlcgen.GetTicketRow) *tickets.Ticket {
 		UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 		Revision:  int(row.Revision),
 	}
-	if row.FinishedAt.Valid {
-		t.FinishedAt = atPtr(time.Unix(row.FinishedAt.Int64, 0).UTC())
-	}
+	t.FinishedAt = unixPtrFromNull(row.FinishedAt)
 	if row.ClaimID != "" {
 		t.Claim = &tickets.Claim{By: row.ClaimedBy}
-		if row.ClaimedUntil.Valid {
-			t.Claim.Until = atPtr(time.Unix(row.ClaimedUntil.Int64, 0).UTC())
-		}
+		t.Claim.Until = unixPtrFromNull(row.ClaimedUntil)
 	}
 	return t
 }
@@ -1451,10 +1442,6 @@ func toTickets[R ticketRow](rows []R) []*tickets.Ticket {
 		out = append(out, toTicket(sqlcgen.GetTicketRow(row)))
 	}
 	return out
-}
-
-func atPtr(t time.Time) *time.Time {
-	return &t
 }
 
 // enqueueTicketsOutbox writes events last in their transaction. One that carries its ticket carries the row as that

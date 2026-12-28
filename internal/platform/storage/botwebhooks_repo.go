@@ -73,10 +73,6 @@ func (r *BotwebhooksRepo) Update(ctx context.Context, b *botwebhook.Bot, evts ..
 	if err != nil {
 		return fmt.Errorf("seal token of bot %s: %w", b.ID, err)
 	}
-	var deletedAt sql.NullInt64
-	if b.DeletedAt != nil {
-		deletedAt = sql.NullInt64{Int64: b.DeletedAt.Unix(), Valid: true}
-	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		if b.Token == "" { // it could not be read, so what is stored stays for the old auth secret to open
 			row, err := r.q.WithTx(tx).GetBotwebhook(ctx, b.ID)
@@ -86,7 +82,7 @@ func (r *BotwebhooksRepo) Update(ctx context.Context, b *botwebhook.Bot, evts ..
 			token = row.Token
 		}
 		n, err := r.q.WithTx(tx).UpdateBotwebhook(ctx, sqlcgen.UpdateBotwebhookParams{
-			Name: b.Name, Avatar: b.Avatar, Token: token, UpdatedAt: b.UpdatedAt.Unix(), DeletedAt: deletedAt, DeletedBy: b.DeletedBy,
+			Name: b.Name, Avatar: b.Avatar, Token: token, UpdatedAt: b.UpdatedAt.Unix(), DeletedAt: nullUnixPtr(b.DeletedAt), DeletedBy: b.DeletedBy,
 			MailToken: b.MailToken, MailSenders: strings.Join(b.Senders, "\n"), ID: b.ID,
 		})
 		if err := affectedOne(n, classifyWriteErr(err), "update bot %s", b.ID); err != nil {

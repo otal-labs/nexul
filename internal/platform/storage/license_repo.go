@@ -65,12 +65,8 @@ func (r *LicenseRepo) AutoRefresh(ctx context.Context) (bool, error) {
 
 // SetAutoRefresh saves the choice and who made it, with its events in the same transaction.
 func (r *LicenseRepo) SetAutoRefresh(ctx context.Context, on bool, setBy string, at time.Time, evts ...eventbus.OutboxEvent) error {
-	var v int64
-	if on {
-		v = 1
-	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).SetLicenseAutoRefresh(ctx, sqlcgen.SetLicenseAutoRefreshParams{AutoRefresh: v, UpdatedBy: setBy, UpdatedAt: at.Unix()})
+		err := r.q.WithTx(tx).SetLicenseAutoRefresh(ctx, sqlcgen.SetLicenseAutoRefreshParams{AutoRefresh: boolToInt(on), UpdatedBy: setBy, UpdatedAt: at.Unix()})
 		if err != nil {
 			return fmt.Errorf("set license auto-refresh: %w", err)
 		}

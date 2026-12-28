@@ -98,9 +98,6 @@ func toProposal(row sqlcgen.MemoryProposal) *memories.Proposal {
 		MemoryID: row.MemoryID, ProposedBy: row.ProposedBy, ProposedVia: row.ProposedVia,
 		ProposedAt: time.Unix(row.ProposedAt, 0).UTC(), ExpiresAt: time.Unix(row.ExpiresAt, 0).UTC(), DecidedBy: row.DecidedBy,
 	}
-	if row.DecidedAt.Valid {
-		at := time.Unix(row.DecidedAt.Int64, 0).UTC()
-		p.DecidedAt = &at
-	}
+	p.DecidedAt = unixPtrFromNull(row.DecidedAt)
 	return p
 }

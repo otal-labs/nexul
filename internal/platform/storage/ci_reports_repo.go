@@ -146,11 +146,7 @@ func stepTestRuns(ctx context.Context, q *sqlcgen.Queries, rep tickets.CIReport,
 	}
 	out := make([]runRow, 0, len(changed))
 	for _, c := range changed {
-		at := int64(0)
-		if !c.FlakyAt.IsZero() {
-			at = c.FlakyAt.Unix()
-		}
-		out = append(out, runRow{Name: c.Name, Results: c.Results, FlakyAt: at})
+		out = append(out, runRow{Name: c.Name, Results: c.Results, FlakyAt: secondsOrZero(c.FlakyAt)})
 	}
 	body, err := json.Marshal(out)
 	if err != nil {
@@ -200,8 +196,6 @@ func (r *TicketsRepo) CITestRunsOf(ctx context.Context, projectID string, keys [
 
 func testRunOf(row sqlcgen.CiTestRun) tickets.CITestRun {
 	run := tickets.CITestRun{Repository: row.Repository, Branch: row.Branch, Suite: row.Suite, Name: row.Name, Results: row.Results, LastCommit: row.LastCommit}
-	if row.FlakyAt > 0 {
-		run.FlakyAt = time.Unix(row.FlakyAt, 0).UTC()
-	}
+	run.FlakyAt = timeOrZero(row.FlakyAt)
 	return run
 }
