@@ -132,17 +132,19 @@ For table-driven tests, the `name` field in the test case is the scenario.
 
 `scripts/ci.sh` is the source of record for every CI job: the workflow calls it, and `make ci` runs
 the same jobs for the paths you changed, each job's steps side by side. Its `coverage` (`make
-coverage`) builds every test binary with `-race` and `-coverpkg`, except `internal/platform/storage`,
-whose tests run without `-race`: there the detector instruments the pure-Go SQLite engine and turns 24
-seconds into ten minutes, while the `server/cmd` integration tests still drive the storage code
-concurrently under `-race`. It runs one process per 20 tests of a package (the SQLite engine's
-allocator is one process-wide lock), drops the exempt paths (section 1), and fails below 80% counting
-each package by its own tests; it prints the number counting every package's tests beside it (ADR
-0318). A test process over 240 seconds fails the run. The workflow runs the packages in
-six shares side by side (`CI_GO_SHARD=1/6 scripts/ci.sh go_tests`), dealt out by the seconds listed in
-`WEIGHTS`, and `go_gate` applies the gate to all six together. `golangci-lint`, `govulncheck`, `go vet`, `go
-build` and the sqlc checks run beside it. `coverage.filtered.out` and `coverage.html` upload as the
-`go-coverage` CI artifact.
+coverage`) builds every test binary with `-race` and `-coverpkg`, except
+`internal/platform/storage`, whose tests run without `-race`: it is the largest suite, and the
+detector still doubles its time, while the `server/cmd` integration tests still drive the storage
+code concurrently under `-race`. The engine itself (`modernc.org/sqlite/lib`, `libc` and `memory`)
+is compiled without `-race` everywhere (`RACE` in the script): its data lies outside Go's memory,
+where the detector looks at nothing. Our code and the SQLite driver keep it. It runs one process per
+20 tests of a package (the SQLite engine's allocator is one process-wide lock), drops the exempt
+paths (section 1), and fails below 80% counting each package by its own tests; it prints the number
+counting every package's tests beside it (ADR 0318). A test process over 240 seconds fails the run.
+The workflow runs the packages in six shares side by side (`CI_GO_SHARD=1/6 scripts/ci.sh
+go_tests`), dealt out by the seconds listed in `WEIGHTS`, and `go_gate` applies the gate to all six
+together. `golangci-lint`, `govulncheck`, `go vet`, `go build` and the sqlc checks run beside it.
+`coverage.filtered.out` and `coverage.html` upload as the `go-coverage` CI artifact.
 
 ### Frontend
 

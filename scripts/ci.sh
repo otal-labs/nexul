@@ -91,7 +91,10 @@ migrated_image() { # builds the migrated test database once for every test binar
 
 # The coverage gate leaves out generated code, test helpers and commands (practices/testing.md section 1).
 EXEMPT='/cmd/|/testutil/|/sqlcgen/|/t3rpctest/|/harnesstest/|/outboundtest/'
-# The storage package skips -race: it instruments the pure-Go SQLite engine (24s becomes ~10min); server/cmd races storage.
+# -race for our code and the SQLite driver, not for the C engine compiled to Go below it: the engine keeps its data outside
+# Go's memory, where the detector looks at nothing, and watching it made a database test take several times as long.
+RACE='-race -gcflags=modernc.org/sqlite/lib=-race=false -gcflags=modernc.org/libc=-race=false -gcflags=modernc.org/memory=-race=false'
+# The storage package, the largest suite, skips -race, which still doubles its time; server/cmd races storage.
 NORACE='^github.com/otal-labs/nexul/internal/platform/storage$'
 # Packages whose few tests are each slow, split into more processes than their test count gives (package=processes).
 SPLIT_MORE='internal/backups=8'
@@ -129,9 +132,9 @@ export LOG ROOT BUDGET
 
 # Seconds each heavy package's test processes add up to on a runner, for sharing the packages out; one not listed counts as 10.
 # After a colon, how many pieces its processes are dealt out in, since a share runs whole packages otherwise.
-WEIGHTS='server/cmd=2800:8 internal/platform/storage=660 internal/plays=300 internal/deploy=200 internal/backups=125
-  internal/runner=100 internal/tickets=90 internal/platform/logstore=75 internal/mcp=65 internal/automations=60
-  internal/platform/boundaries=50 internal/pairing=50'
+WEIGHTS='server/cmd=1200:8 internal/platform/storage=790:4 internal/plays=160 internal/deploy=135
+  internal/runner=120 internal/platform/logstore=65 internal/tickets=55 internal/platform/boundaries=50
+  internal/automations=45 internal/backups=40 internal/mcp=35 internal/memories=35 internal/docs/richtext=30'
 share() { # share <i> <of>: from the import paths on stdin, prints "<path> <piece> <pieces>" for the i-th of the even shares
   awk -v weights="$WEIGHTS" -v of="$2" '
     BEGIN { split(weights, m, " "); for (i in m) { split(m[i], kv, "[=:]")
@@ -168,7 +171,7 @@ cover_tests() { # runs the test processes, every one or CI_GO_SHARD's, and leave
   awk -F/ '{ print ++seen[$NF], $0 }' <<<"$tested" >"$out/batches"
   local b race list p
   for b in $(cut -d' ' -f1 "$out/batches" | sort -u); do
-    for race in -race ''; do
+    for race in "$RACE" ''; do
       if [ -n "$race" ]; then
         list=$(awk -v b="$b" '$1 == b { print $2 }' "$out/batches" | grep -vE "$NORACE")
       else
@@ -176,8 +179,8 @@ cover_tests() { # runs the test processes, every one or CI_GO_SHARD's, and leave
       fi
       [ -n "$list" ] || continue
       # shellcheck disable=SC2086 # one argument per package
-      go test -c $race "${flags[@]}" -o "$out/bin/$b$race/" $list || return 1
-      for p in $list; do echo "$out/bin/$b$race/${p##*/}.test ${p#github.com/otal-labs/nexul/}"; done >>"$out/binaries"
+      go test -c $race "${flags[@]}" -o "$out/bin/$b${race:+-race}/" $list || return 1
+      for p in $list; do echo "$out/bin/$b${race:+-race}/${p##*/}.test ${p#github.com/otal-labs/nexul/}"; done >>"$out/binaries"
     done
   done
   # One process per 20 tests, at most 24 a package: the SQLite engine's allocator takes a process-wide lock, so one
@@ -299,7 +302,8 @@ touched_go_tests() { # prints "<package dir> <Test name>" for each Test function
     done | sort -u
 }
 stress_unit() { # stress_unit <package dir> <run regex>: one package's touched tests, repeated in one process
-  local dir=$1 flags=(-race -count=8) log
+  local dir=$1 flags log
+  read -ra flags <<<"$RACE -count=8"
   # server/cmd and storage skip -race as the coverage run does (a -race server/cmd binary takes ~3 GB); server/cmd runs 5.
   case $dir in server/cmd) flags=(-count=5) ;; internal/platform/storage) flags=(-count=8) ;; esac
   log=$LOG/stress/$(tr '/.' '__' <<<"$dir")-$$.log
@@ -314,6 +318,7 @@ stress_unit() { # stress_unit <package dir> <run regex>: one package's touched t
     END { exit over }' "$log"
 }
 export -f stress_unit
+export RACE
 stress_go() {
   local base dir names
   base=$(stress_base) || return 1
