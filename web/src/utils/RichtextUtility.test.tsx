@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { buildEditorExtensions } from "@/components/doc/mention/editorExtensions";
 
-import { bodyToHtml, bodyToMarkdown, parseBodyToJSON } from "@/utils/RichtextUtility";
+import { bodyToHtml, bodyToMarkdown, bodyToPlainText, canEditBody, parseBodyToJSON } from "@/utils/RichtextUtility";
 
 describe("bodyToHtml", () => {
   it("renders structured JSON as HTML", () => {
@@ -17,6 +17,41 @@ describe("bodyToHtml", () => {
     const html = bodyToHtml("# Heading\n\n**bold** text");
     expect(html).toContain("<h1>");
     expect(html).toContain("<strong>");
+  });
+});
+
+// The editor opened the whole text blank over one such part, a preview failed, and the next save took the text's place.
+describe("a body with what this version doesn't know", () => {
+  const text = (words: string, ...marks: string[]) => ({ type: "text", text: words, ...(marks.length ? { marks: marks.map((type) => ({ type })) } : {}) });
+  const p = (...content: unknown[]) => ({ type: "paragraph", content });
+  const body = (...content: unknown[]) => JSON.stringify({ type: "doc", content });
+  const attrs = { by: "alice@example.com" };
+
+  it.each<[string, unknown[], string]>([
+    ["a block", [p(text("before")), { type: "callout", attrs, content: [p(text("inside"))] }, p(text("after"))], "before inside after"],
+    ["a block of bare words", [{ type: "callout", attrs, content: [text("inside")] }], "inside"],
+    ["a block with nothing in it", [p(text("before")), { type: "embed", attrs }], "before"],
+    ["a known item in an unknown list", [{ type: "toggleList", content: [{ type: "taskItem", attrs: { checked: true }, content: [p(text("item"))] }] }], "item"],
+    ["two side by side in a line", [p(text("a "), { type: "chip", attrs }, { type: "footnote", attrs, content: [text("note")] })], "a note"],
+    ["a mark", [p(text("plain "), text("marked", "comment", "bold"))], "plain marked"],
+  ])("shows the words of %s, and doesn't edit it", (_, content, words) => {
+    expect(bodyToPlainText(body(...content)).replace(/\s+/g, " ")).toBe(words);
+    expect(bodyToHtml(body(...content))).not.toContain("alice");
+    expect(canEditBody(body(...content))).toBe(false);
+  });
+
+  it("doesn't edit what a live room would delete: words in a part that may not stand there", () => {
+    expect(canEditBody(body(p(p(text("deep")))))).toBe(false);
+  });
+
+  it.each<[string, string]>([
+    ["markdown", "# Plan\n\n- [x] one"],
+    ["a blank text", JSON.stringify({ type: "doc" })],
+    ["a blank item", body({ type: "bulletList", content: [{ type: "listItem" }] })],
+    ["bold code and a link on code", body(p(text("make", "bold", "code"), { ...text("main.go"), marks: [{ type: "link", attrs: { href: "https://example.com" } }, { type: "code" }] }))],
+    ["an image, a mention and a break", body({ type: "image", attrs: { src: "/api/attachments/a" } }, p({ type: "mention", attrs: { type: "person", id: "u-1", label: "alice" } }, { type: "hardBreak" }, text("x")))],
+  ])("edits %s", (_, known) => {
+    expect(canEditBody(known)).toBe(true);
   });
 });
 

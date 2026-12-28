@@ -1,9 +1,10 @@
 import type { LiveSocket } from "@nexul/client-core/liveSocket";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { CalendarTitleContext } from "@/components/chat/calendarTitle";
 import { DocBodyView } from "@/components/doc/DocBodyView";
 import { DocPresenceBar } from "@/components/doc/DocPresenceBar";
+import { UnknownPartNotice } from "@/components/doc/UnknownPartNotice";
 import { CollabRichTextEditor } from "@/components/doc/collab/CollabRichTextEditor";
 import { useCollabCommit } from "@/components/doc/collab/useCollabCommit";
 import { useCollabSession } from "@/components/doc/collab/useCollabSession";
@@ -27,6 +28,7 @@ import { reportedByMember, TICKET_PAGE_AUTHOR } from "@nexul/client-core/ticketT
 import type { Ticket } from "@/models/Ticket";
 import { useSessionStore } from "@/stores/sessionStore";
 import { cn } from "@/lib/utils";
+import { canEditBody } from "@/utils/RichtextUtility";
 
 interface TicketDetailProps {
   ticket: Ticket;
@@ -54,7 +56,8 @@ export const TicketDetail = ({ ticket, workspaceId, project, layout, frameBody, 
   const { data: me } = useFetchMe();
   const canEdit = useActionState({ permission: "tickets:write", projectId: ticket.project_id }).state === "live";
   // Joins once the viewer's name is known, so presence never shows a placeholder that reconnects a moment later.
-  const session = useCollabSession(canEdit && me ? `tickets/${ticket.id}` : undefined, "edit", me?.user?.name ?? "", token, {
+  const known = useMemo(() => canEditBody(ticket.body), [ticket.body]);
+  const session = useCollabSession(canEdit && known && me ? `tickets/${ticket.id}` : undefined, "edit", me?.user?.name ?? "", token, {
     reloadKey: [getTicketKey, ticket.id],
     ...(me?.user?.id ? { userId: me.user.id } : {}),
     ...(me?.user?.login ? { login: me.user.login } : {}),
@@ -90,6 +93,7 @@ export const TicketDetail = ({ ticket, workspaceId, project, layout, frameBody, 
               holdOutsideImages={!reportedByMember(ticket.reporter)}
             />
           )}
+          {canEdit && !known && <UnknownPartNotice />}
           {!session && <DocBodyView body={ticket.body} pageAuthor={TICKET_PAGE_AUTHOR} holdOutsideImages={!reportedByMember(ticket.reporter)} />}
         </CalendarTitleContext>
       </div>

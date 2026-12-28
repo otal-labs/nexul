@@ -385,6 +385,17 @@ describe("DocDetail", () => {
     expect(screen.queryByRole("button", { name: "Unlock" })).not.toBeInTheDocument();
   });
 
+  it("opens a text with a part it doesn't know to read, says why, and joins no session that could save it", async () => {
+    const socket = new FakeSocket();
+    await renderDetail(socket, { ...doc, body: JSON.stringify({ type: "doc", content: [{ type: "callout", attrs: { by: "alice@example.com" }, content: [{ type: "paragraph", content: [{ type: "text", text: "from a newer version" }] }] }] }) });
+    socket.onopen?.({});
+
+    expect(await screen.findByText("from a newer version")).toBeInTheDocument();
+    expect(screen.getByText(/This version of Nexul can't edit this text/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Body")).not.toBeInTheDocument();
+    expect(socket.send).not.toHaveBeenCalled();
+  });
+
   it("shows a reader without docs:write the body read-only, with no edit session the server would refuse", async () => {
     const reader = ["docs:read"];
     const defaultGet = vi.mocked(api.get).getMockImplementation();

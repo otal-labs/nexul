@@ -14,7 +14,7 @@ import { RelayCollabProvider } from "@/lib/collab/provider";
 import { onNetworkChange } from "@/lib/networkChange";
 import { useIsViewingAs } from "@/stores/viewAsStore";
 import type { Doc } from "@/models/Doc";
-import { bodyToMarkdown } from "@/utils/RichtextUtility";
+import { bodyToMarkdown, canEditBody } from "@/utils/RichtextUtility";
 
 // Cool-hue palette only, keyed by y client id, so cursors read as part of the black+blue canvas.
 const PRESENCE_COLORS = [
@@ -167,7 +167,12 @@ export const useCollabSession = (
       wsFactory: opts.wsFactory ?? ((u) => new WebSocket(u) as unknown as LiveSocket),
       getState: () => getStateRef.current?.() ?? null,
       onRemoteTitle: (title) => remoteTitleRef.current?.(title),
-      onSeed: (body) => setSeed({ doc, body }),
+      // The page may hold an older text than the room was asked to load: it reads the new one, and opens that only to read.
+      onSeed: (body) => {
+        if (canEditBody(body ?? "")) return setSeed({ doc, body });
+        provider.destroy();
+        void queryClient.invalidateQueries({ queryKey: reloadKey() });
+      },
       onSynced: () => setSyncedDoc(doc),
       // A server-side write replaced the body: reload it first, so the fresh session seeds the new one, not the old.
       onReset: (keep) => {
