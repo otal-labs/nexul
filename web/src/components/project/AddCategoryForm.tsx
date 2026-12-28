@@ -6,24 +6,21 @@ import { ColorPicker } from "@/components/settings/ColorPicker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCreateCategory } from "@/hooks/CategoryHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
-import type { Category, SaveCategoryFormData } from "@/models/Category";
+import type { SaveCategoryFormData } from "@/models/Category";
 
 interface AddCategoryFormProps {
   // Fixed project context (ProjectCategories) hides the project picker; omitted (Board's toolbar shortcut) shows one.
   projectId?: string;
-  onCreated?: (category: Category) => void;
 }
 
-// Shared with the Projects page (ADR 0006); style changes here affect both. Labeled fields per the
-// locked Weekrise reference (2026-08-25, ~/Code/Images/weekrise-update-column-modal.jpg).
-export const AddCategoryForm = ({ projectId, onCreated }: AddCategoryFormProps) => {
+// Shared with the Projects page (ADR 0006); style changes here affect both.
+export const AddCategoryForm = ({ projectId }: AddCategoryFormProps) => {
   const { control, onSubmit, formState } = useFormDialogContext<SaveCategoryFormData>();
   const createCategory = useCreateCategory();
   const { data: projects = [] } = useFetchProjects();
 
   onSubmit(async (input) => {
     const category = await createCategory.mutateAsync(input);
-    onCreated?.(category);
     return { id: category.id, ...input };
   });
 

@@ -1,9 +1,9 @@
 import { useState } from "react";
 
 import { Tabs, TabsContent, TabsList } from "@/components/ui/tabs";
+import { BrowserTab } from "@/components/BrowserTab";
 import { EmptyRow } from "@/components/EmptyRow";
 import { TeamWorkspacePanel } from "@/components/team/TeamWorkspacePanel";
-import { TeamWorkspaceTab } from "@/components/team/TeamWorkspaceTab";
 import type { TeamPerson, TeamWorkspace } from "@/models/Team";
 
 interface TeamWorkspaceTabsProps {
@@ -26,7 +26,11 @@ export const TeamWorkspaceTabs = ({ person, workspaces }: TeamWorkspaceTabsProps
       <div className="flex items-end gap-1 border-b border-border px-6">
         <TabsList variant="line" aria-label="Workspaces" className="h-auto min-w-0 justify-start gap-0.5 overflow-x-auto overflow-y-hidden scrollbar-none p-0">
           {tabs.map(({ workspace }) => (
-            <TeamWorkspaceTab key={workspace.id} value={workspace.id} name={workspace.name} />
+            <BrowserTab key={workspace.id} value={workspace.id} pending={false}>
+              <span className="max-w-60 truncate" title={workspace.name}>
+                {workspace.name}
+              </span>
+            </BrowserTab>
           ))}
         </TabsList>
       </div>

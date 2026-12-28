@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { AccountStatus, EveryProject, roleHolders, roleless, type Team, type TeamMembership, type TeamPerson } from "@/models/Team";
+import { AccountStatus, roleHolders, roleless, type Team, type TeamMembership, type TeamPerson } from "@/models/Team";
 
 const membership = (roleId: string, roles?: string[]): TeamMembership => ({
   workspace_id: "ws-1",
@@ -12,8 +12,6 @@ const membership = (roleId: string, roles?: string[]): TeamMembership => ({
   is_owner: false,
   allow: [],
   deny: [],
-  every_project: EveryProject.Role,
-  projects: [],
 });
 
 const person = (id: string, workspaces: TeamMembership[], status: AccountStatus = AccountStatus.Active): TeamPerson => ({

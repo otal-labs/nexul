@@ -12,14 +12,9 @@ const MARKS: Record<TicketPriority, { icon: LucideIcon; color: string }> = {
   "": { icon: Minus, color: "text-muted-foreground" },
 };
 
-interface PriorityIconProps {
-  priority: TicketPriority;
-  className?: string;
-}
-
-export const PriorityIcon = ({ priority, className }: PriorityIconProps) => {
+export const PriorityIcon = ({ priority }: { priority: TicketPriority }) => {
   const { icon: Icon, color } = MARKS[priority];
-  return <Icon className={cn("size-3.5 shrink-0", color, className)} aria-hidden />;
+  return <Icon className={cn("size-3.5 shrink-0", color)} aria-hidden />;
 };
 
 // The card's mark: only urgent and high earn one, so a card with no priority set looks as it always did.

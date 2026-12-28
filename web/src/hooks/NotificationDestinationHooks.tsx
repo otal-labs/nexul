@@ -13,12 +13,12 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 export const getDestinationsKey = "notificationDestinations";
 const getDeliveriesKey = "notificationDeliveries";
 
-export const useFetchDestinations = (enabled = true) => {
+export const useFetchDestinations = () => {
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
   return useQuery({
     queryKey: [getDestinationsKey, workspaceId],
     queryFn: async () => (await api.get<NotificationDestination[]>(`/api/workspaces/${workspaceId}/notification-destinations`)).data,
-    enabled: enabled && workspaceId !== "",
+    enabled: workspaceId !== "",
     meta: { workspaceId },
   });
 };

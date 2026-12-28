@@ -1,18 +1,6 @@
-import { cn } from "@/lib/utils";
-
-interface UnreadBadgeProps {
-  count: number;
-  className?: string | undefined;
-}
-
-export const UnreadBadge = ({ count, className }: UnreadBadgeProps) =>
+export const UnreadBadge = ({ count }: { count: number }) =>
   count > 0 && (
-    <span
-      className={cn(
-        "shrink-0 font-mono text-xs leading-none text-muted-foreground tabular-nums",
-        className,
-      )}
-    >
+    <span className="shrink-0 font-mono text-xs leading-none text-muted-foreground tabular-nums">
       {count > 99 ? "99+" : count}
     </span>
   );

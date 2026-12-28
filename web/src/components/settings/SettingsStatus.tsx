@@ -33,18 +33,16 @@ interface SettingsStatusProps {
   hollow?: boolean;
   /** Colours the state word itself, for a state that is the warning. */
   textClassName?: string;
-  /** Colours the detail when it is the part that needs attention, such as how long a computer has been gone. */
-  detailClassName?: string;
 }
 
 // A setting's state at a glance: a status dot beside plain text, never a tinted chip. A changed tone crossfades the dot.
-export const SettingsStatus = ({ tone, children, detail, className, hollow = false, textClassName, detailClassName }: SettingsStatusProps) => (
+export const SettingsStatus = ({ tone, children, detail, className, hollow = false, textClassName }: SettingsStatusProps) => (
   <span className={cn("inline-flex min-w-0 items-center gap-1.5 text-xs", className)}>
     <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full transition-colors duration-150 ease-standard", statusDotFor(tone, hollow))} />
     <span className={cn("shrink-0 font-medium", tone === "muted" ? "text-muted-foreground" : "text-foreground", textClassName)}>{children}</span>
     {/* Space alone sets the detail apart; the hidden comma keeps it a separate phrase when read aloud. */}
     {detail && (
-      <span className={cn("ml-2.5 min-w-0 truncate text-muted-foreground", detailClassName)}>
+      <span className="ml-2.5 min-w-0 truncate text-muted-foreground">
         <span className="sr-only">, </span>
         {detail}
       </span>

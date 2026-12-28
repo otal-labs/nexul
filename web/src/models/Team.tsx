@@ -13,21 +13,6 @@ export type AccountStatus = (typeof AccountStatus)[keyof typeof AccountStatus];
 
 export const getTeamKey = "getTeam";
 
-// A removed field (ADR 0148): the server sends it empty and refuses a value.
-export const EveryProject = {
-  Role: "role",
-  None: "none",
-} as const;
-
-export type EveryProject = (typeof EveryProject)[keyof typeof EveryProject];
-
-// One project's levels, held as the actions they expand to; an empty allow takes the project away.
-export interface ProjectGrant {
-  project_id: string;
-  project_name?: string;
-  allow: string[];
-}
-
 export interface TeamMembership {
   workspace_id: string;
   workspace_name: string;
@@ -38,9 +23,6 @@ export interface TeamMembership {
   is_owner: boolean;
   allow: string[];
   deny: string[];
-  every_project: EveryProject;
-  // A removed field (ADR 0148), sent empty.
-  projects: ProjectGrant[];
 }
 
 export interface TeamPerson {

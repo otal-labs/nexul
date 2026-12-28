@@ -9,7 +9,6 @@ import { useUpdateTicketPosition, useUpdateTicketStatus } from "@/hooks/TicketHo
 import { useCreateTicketDialog } from "@/hooks/useCreateTicketDialog";
 import { useFormDialog } from "@/hooks/useFormDialog";
 import { SaveCategoryFormSchema, type SaveCategoryFormData } from "@/models/Category";
-import type { Project } from "@/models/Project";
 import type { BoardStatus } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 
@@ -21,13 +20,11 @@ const enqueueDrop = (step: () => Promise<unknown>) => {
 };
 
 interface UseBoardActionsArgs {
-  projects: Project[];
-  selectedProjectIds: string[];
   projectId?: string | undefined;
 }
 
 // Dialog openers and drag-and-drop mutations, grouped so BoardPage stays fetch + render + compose.
-export const useBoardActions = ({ projects, selectedProjectIds, projectId }: UseBoardActionsArgs) => {
+export const useBoardActions = ({ projectId }: UseBoardActionsArgs) => {
   const { open } = useFormDialog();
   const openCreateTicketDialog = useCreateTicketDialog(projectId ?? "");
   const client = useQueryClient();
@@ -44,7 +41,7 @@ export const useBoardActions = ({ projects, selectedProjectIds, projectId }: Use
       okLabel: "Create category",
       form: <AddCategoryForm />,
       formOptions: {
-        defaultValues: { project_id: selectedProjectIds[0] ?? projects[0]?.id ?? "", name: "", color: "" },
+        defaultValues: { project_id: projectId ?? "", name: "", color: "" },
       },
     });
 

@@ -12,11 +12,10 @@ import type { LiveFollower } from "@/lib/live";
 
 export const getLicenseKey = "license";
 
-export const useLicense = (enabled = true) =>
+export const useLicense = () =>
   useQuery({
     queryKey: [getLicenseKey],
     queryFn: async () => (await api.get<License>("/api/instance/license")).data,
-    enabled,
     staleTime: 5 * 60 * 1000,
   });
 

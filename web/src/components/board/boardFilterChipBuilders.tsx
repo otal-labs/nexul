@@ -2,13 +2,11 @@ import { hueStyle, labelDotColor } from "@/components/board/ticketTypeColor";
 import type { ChipOption } from "@/components/board/FilterChipRow";
 import type { Category } from "@/models/Category";
 import { LANES, laneLabel, type Lane } from "@nexul/client-core/ticketLane";
-import type { Project } from "@/models/Project";
 import type { BoardStatus } from "@/models/Status";
 import { PRIORITIES, priorityKey, priorityLabel, type TicketPriority } from "@nexul/client-core/ticketPriority";
 import type { TicketType } from "@/models/TicketType";
 
 export interface BoardFilters {
-  projectIds: string[];
   categoryId: string | null;
   labels: string[];
   typeId: string | null;
@@ -29,8 +27,7 @@ export interface FilterRow {
   chips: ChipOption[];
 }
 
-export const countActiveFilters = (filters: BoardFilters, hideProjectFilter: boolean): number =>
-  (hideProjectFilter ? 0 : filters.projectIds.length) +
+export const countActiveFilters = (filters: BoardFilters): number =>
   (filters.categoryId ? 1 : 0) +
   filters.labels.length +
   (filters.typeId ? 1 : 0) +
@@ -42,19 +39,6 @@ export const countActiveFilters = (filters: BoardFilters, hideProjectFilter: boo
   (filters.lane ? 1 : 0) +
   (filters.unblocked ? 1 : 0) +
   filters.priorities.length;
-
-// "No projects yet" earns its keep; the zero-filter default otherwise needs no summary line.
-export const buildSummaryLabel = (activeCount: number, projects: Project[] | undefined): string | null =>
-  activeCount === 0 && (projects?.length ?? 0) === 0 ? "No projects yet" : null;
-
-export const buildProjectChips = (projects: Project[] | undefined, filters: BoardFilters, onToggle: (id: string) => void): ChipOption[] =>
-  (projects ?? []).map((project) => ({
-    key: project.id,
-    label: project.name,
-    active: filters.projectIds.includes(project.id),
-    ariaLabel: `Filter by ${project.name}`,
-    onToggle: () => onToggle(project.id),
-  }));
 
 // A saved view can name a column, category or type deleted since: it stays a removable chip, so nothing filters unseen.
 const deletedChips = (known: { id: string }[] | undefined, active: string[], label: string, onToggle: (id: string) => void): ChipOption[] => {
@@ -150,9 +134,6 @@ export const buildLaneChips = (filters: BoardFilters, onSelect: (lane: Lane) => 
   LANES.map((lane) => ({ key: `__lane_${lane}__`, label: laneLabel[lane], active: filters.lane === lane, onToggle: () => onSelect(lane) }));
 
 export const buildFilterRows = (params: {
-  hideProjectFilter: boolean;
-  projects: Project[] | undefined;
-  projectChips: ChipOption[];
   categoryChips: ChipOption[];
   labelChips: ChipOption[];
   typeChips: ChipOption[];
@@ -163,8 +144,6 @@ export const buildFilterRows = (params: {
   laneChips: ChipOption[];
 }): FilterRow[] => {
   const rows: FilterRow[] = [];
-  const showProjects = !params.hideProjectFilter && (params.projects?.length ?? 0) > 0;
-  if (showProjects) rows.push({ title: "Projects", chips: params.projectChips });
   if (params.categoryChips.length > 0) rows.push({ title: "Category", chips: params.categoryChips });
   if (params.labelChips.length > 0) rows.push({ title: "Labels", chips: params.labelChips });
   if (params.typeChips.length > 0) rows.push({ title: "Type", chips: params.typeChips });

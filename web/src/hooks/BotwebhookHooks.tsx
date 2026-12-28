@@ -11,14 +11,14 @@ import { followEach, type LiveFollower } from "@/lib/live";
 export const getBotwebhooksKey = "getBotwebhooks";
 
 // The deleted list is for botwebhook:write only, so it is asked for only when the viewer holds it.
-export const useFetchBotwebhooks = (conversationId: string, deleted = false, enabled = true) => {
+export const useFetchBotwebhooks = (conversationId: string, deleted = false) => {
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
   return useQuery({
     queryKey: [getBotwebhooksKey, conversationId, deleted],
     queryFn: async () =>
       (await api.get<Botwebhook[]>(`/api/conversations/${conversationId}/botwebhooks`, { params: deleted ? { deleted: true } : {} }))
         .data,
-    enabled: enabled && conversationId !== "",
+    enabled: conversationId !== "",
     meta: { workspaceId },
   });
 };

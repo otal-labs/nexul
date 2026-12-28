@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SetupComputerDialog } from "@/components/pairing/SetupComputerDialog";
-import { Button } from "@/components/ui/button";
 import { useSetupActivityStore } from "@/stores/setupActivityStore";
 import { useSetupDraftStore } from "@/stores/setupDraftStore";
 import type { Computer, ComputerSetup, HarnessProject, HarnessProvider, PairingDefaults, SetupTurnKind, SetupTurnState } from "@/models/Pairing";
@@ -42,12 +42,24 @@ const apiError = (body: Record<string, string>) => Object.assign(new Error("requ
 
 const emptySetup: ComputerSetup = { computer_id: "c1", confirmed_at: null, providers: [], skipped_providers: [], models: {}, model_options: {}, folder: "", turns: [] };
 
+const Row = ({ computer }: { computer: Computer }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open
+      </button>
+      <SetupComputerDialog computer={computer} open={open} onOpenChange={setOpen} />
+    </>
+  );
+};
+
 const renderDialog = (computer: Computer) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <SetupComputerDialog computer={computer} trigger={<Button type="button">Open</Button>} />
+        <Row computer={computer} />
       </MemoryRouter>
     </QueryClientProvider>,
   );

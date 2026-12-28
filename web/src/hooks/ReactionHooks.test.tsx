@@ -23,18 +23,18 @@ it("a refused removal leaves the chips in the order they had", async () => {
   });
   await waitFor(() => expect(result.current.thread.data).toBeDefined());
   await act(() => result.current.react.mutateAsync({ messageId: "m-1", userId: "u-1", emoji: "👍", reacted: false }).catch(() => undefined));
-  await waitFor(() => expect(client.getQueryData<Message[]>(["getChatMessages", "c-1", undefined])?.[0]?.reactions).toEqual(reactions));
+  await waitFor(() => expect(client.getQueryData<Message[]>(["getChatMessages", "c-1"])?.[0]?.reactions).toEqual(reactions));
 });
 
 describe("the reaction follower", () => {
   it("adds and removes someone's reaction on the cached message", async () => {
     const posted = { id: "m-1", conversation_id: "c-1", author_id: "u-1", author_kind: "user", body: "ship it", mentions: null, created_at: "", updated_at: "" };
-    const client = seeded([[["getChatMessages", "c-1", undefined], [posted]]]);
+    const client = seeded([[["getChatMessages", "c-1"], [posted]]]);
     const react = (reacted: boolean) =>
       followFrame(reactionFollower, "chat.message.reactions_changed", { conversation_id: "c-1", message_id: "m-1", user_id: "u-2", emoji: "🚀", reacted }, client);
     await react(true);
-    expect(client.getQueryData<Message[]>(["getChatMessages", "c-1", undefined])?.[0]?.reactions).toEqual([{ emoji: "🚀", user_ids: ["u-2"] }]);
+    expect(client.getQueryData<Message[]>(["getChatMessages", "c-1"])?.[0]?.reactions).toEqual([{ emoji: "🚀", user_ids: ["u-2"] }]);
     await react(false);
-    expect(client.getQueryData<Message[]>(["getChatMessages", "c-1", undefined])?.[0]?.reactions ?? []).toEqual([]);
+    expect(client.getQueryData<Message[]>(["getChatMessages", "c-1"])?.[0]?.reactions ?? []).toEqual([]);
   });
 });

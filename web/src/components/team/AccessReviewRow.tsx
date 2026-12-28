@@ -42,7 +42,7 @@ export const AccessReviewRow = ({ person }: { person: AccessReviewPerson }) => {
   const [first, ...rest] = person.roles;
   const workspaces = [...new Set(person.roles.map((role) => role.workspace_name))];
   return (
-    <li className="space-y-2 py-3" data-stale={person.stale || undefined}>
+    <li className="space-y-2 py-3">
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
         <PersonAvatar login={person.login} name={personName(person)} src={person.avatar_url} className="size-8 shrink-0" />
         <span className="min-w-0 flex-1 space-y-0.5">

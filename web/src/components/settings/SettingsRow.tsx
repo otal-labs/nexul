@@ -50,14 +50,9 @@ export const SettingsRow = ({ label, description, htmlFor, children, stacked = f
   );
 };
 
-interface SettingsRowsProps {
-  children: ReactNode;
-  className?: string;
-}
-
 // Rows split by hairlines; the container query lets a row put its control beside the text only when the card has room.
-export const SettingsRows = ({ children, className }: SettingsRowsProps) => (
-  <div className={cn("@container divide-y divide-border border-t border-border", className)}>{children}</div>
+export const SettingsRows = ({ children }: { children: ReactNode }) => (
+  <div className="@container divide-y divide-border border-t border-border">{children}</div>
 );
 
 // A list inside a settings card: hairline rows straight on the card, under the rule that opens its body.

@@ -38,7 +38,6 @@ export const BoardPage = () => {
     showWaitingForMeToTest,
     showPlaying,
     filteredTickets,
-    toggleProject,
     toggleCategory,
     toggleLabel,
     selectType,
@@ -63,7 +62,7 @@ export const BoardPage = () => {
     addTicketToColumn,
     dropTicket,
     reorderColumns,
-  } = useBoardActions({ projects, selectedProjectIds: filters.projectIds, projectId: scopedProjectId });
+  } = useBoardActions({ projectId: scopedProjectId });
   // Reaches every memoized column, so it keeps one identity across the board's refetches.
   const onAddTicket = useLatestCallback((categoryId: string | null, statusId: string) => void addTicketToColumn(categoryId, statusId));
 
@@ -88,27 +87,28 @@ export const BoardPage = () => {
           tickets={tickets}
           swimlanes={swimlanes}
           columns={statuses}
-          filters={filters}
-          views={views}
-          developers={developers}
-          showWaitingForMeToTest={showWaitingForMeToTest}
-          showPlaying={showPlaying}
-          onToggleProject={toggleProject}
-          onToggleCategory={toggleCategory}
-          onToggleLabel={toggleLabel}
-          onSelectType={selectType}
-          onToggleStatus={toggleStatus}
-          onToggleDeveloper={toggleDeveloper}
-          onToggleWaitingForMeToTest={toggleWaitingForMeToTest}
-          onTogglePlaying={togglePlaying}
-          onToggleNeedsAnswer={toggleNeedsAnswer}
-          onSelectLane={selectLane}
-          onToggleUnblocked={toggleUnblocked}
-          onTogglePriority={togglePriority}
-          onSearch={setSearch}
-          onClear={clearAll}
-          onNewTicket={() => void openCreateTicketDialog?.()}
-          onNewCategory={() => void openCreateCategoryDialog()}
+          bar={{
+            filters,
+            views,
+            developers,
+            showWaitingForMeToTest,
+            showPlaying,
+            onToggleCategory: toggleCategory,
+            onToggleLabel: toggleLabel,
+            onSelectType: selectType,
+            onToggleStatus: toggleStatus,
+            onToggleDeveloper: toggleDeveloper,
+            onToggleWaitingForMeToTest: toggleWaitingForMeToTest,
+            onTogglePlaying: togglePlaying,
+            onToggleNeedsAnswer: toggleNeedsAnswer,
+            onSelectLane: selectLane,
+            onToggleUnblocked: toggleUnblocked,
+            onTogglePriority: togglePriority,
+            onSearch: setSearch,
+            onClear: clearAll,
+            onNewTicket: () => void openCreateTicketDialog?.(),
+            onNewCategory: () => void openCreateCategoryDialog(),
+          }}
           onDrop={dropTicket}
           onReorderColumns={reorderColumns}
           onAddTicket={onAddTicket}
