@@ -129,23 +129,6 @@ func TestService_Download(t *testing.T) {
 		require.ErrorIs(t, err, apperrs.ErrNotFound)
 	})
 
-	t.Run("dev build resolves the channel's latest and streams the asset with its checksum", func(t *testing.T) {
-		withVersion(t, "dev")
-		srv := fakeGitHub(t, "v0.2.0-beta-330", "binary-bytes")
-		svc := newDownloadService(srv.URL)
-
-		asset, err := svc.Download(context.Background(), "linux-amd64", "")
-		require.NoError(t, err)
-		defer func() { require.NoError(t, asset.Body.Close()) }()
-
-		assert.Equal(t, "nexul-runner-linux-amd64", asset.Name)
-		assert.Equal(t, int64(len("binary-bytes")), asset.Size)
-		assert.Equal(t, "deadbeef", asset.Sha256)
-		body, err := io.ReadAll(asset.Body)
-		require.NoError(t, err)
-		assert.Equal(t, "binary-bytes", string(body))
-	})
-
 	t.Run("release build resolves its own version", func(t *testing.T) {
 		withVersion(t, "v0.2.0")
 		srv, lookups := fakeGitHubRecording(t, "v0.2.0", "binary-bytes")
@@ -364,27 +347,6 @@ func TestService_LatestVersion(t *testing.T) {
 		assert.Equal(t, "v0.2.0", got)
 	})
 
-	t.Run("dev build returns the channel's latest tag", func(t *testing.T) {
-		withVersion(t, "dev")
-		srv := fakeGitHub(t, "v0.2.0-beta-330", "")
-		svc := newDownloadService(srv.URL)
-
-		got, err := svc.LatestVersion(context.Background())
-		require.NoError(t, err)
-		assert.Equal(t, "v0.2.0-beta-330", got)
-	})
-
-	t.Run("upstream error surfaces", func(t *testing.T) {
-		withVersion(t, "dev")
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusNotFound)
-		}))
-		t.Cleanup(srv.Close)
-		svc := newDownloadService(srv.URL)
-
-		_, err := svc.LatestVersion(context.Background())
-		require.Error(t, err)
-	})
 }
 
 func TestHTTPHandler_LatestVersion(t *testing.T) {

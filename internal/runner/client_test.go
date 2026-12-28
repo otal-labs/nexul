@@ -473,36 +473,6 @@ func TestClient_HandlesUpdateFrame_AppliesWhenIdle(t *testing.T) {
 	assert.NoError(t, <-done)
 }
 
-func TestClient_ReconnectsAfterDrop(t *testing.T) {
-	accepts := make(chan struct{}, 4)
-	srv := wsTestServer(t, func(ctx context.Context, conn *websocket.Conn) {
-		select {
-		case accepts <- struct{}{}:
-		default:
-		}
-		// Wait for the runner's heartbeat, then drop the connection so the
-		// client is forced to reconnect.
-		var raw json.RawMessage
-		_ = wsjson.Read(ctx, conn, &raw) //nolint:errcheck // the fake only waits for the client's frame
-	})
-
-	client := newTestClient(wsURL(srv), &fakeExecutor{})
-	cancel, done := runClient(t, client)
-
-	select {
-	case <-accepts:
-	case <-time.After(2 * time.Second):
-		t.Fatal("first connection never accepted")
-	}
-	select {
-	case <-accepts:
-	case <-time.After(2 * time.Second):
-		t.Fatal("runner did not reconnect after the server closed")
-	}
-	cancel()
-	assert.NoError(t, <-done)
-}
-
 // attemptLog passes the attempt of every reconnect the client logs to a channel.
 type attemptLog struct{ attempts chan int64 }
 

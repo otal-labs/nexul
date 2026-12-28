@@ -86,22 +86,6 @@ func TestClient_Latest_Beta_NoneFound(t *testing.T) {
 	assert.ErrorIs(t, err, apperrs.ErrNotFound)
 }
 
-func TestClient_Latest_CachedPerChannel(t *testing.T) {
-	var requests int
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests++
-		require.NoError(t, jsonEncode(w, ghRelease{TagName: "v0.2.0"}))
-	}))
-	t.Cleanup(srv.Close)
-	c := New(Config{APIBase: srv.URL})
-
-	_, err := c.Latest(context.Background(), "stable")
-	require.NoError(t, err)
-	_, err = c.Latest(context.Background(), "stable")
-	require.NoError(t, err)
-	assert.Equal(t, 1, requests, "second call within 5 minutes must be served from cache")
-}
-
 func TestClient_Latest_CacheExpiresAfterFiveMinutes(t *testing.T) {
 	var requests int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

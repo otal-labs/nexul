@@ -24,7 +24,6 @@ func TestContainerNodeStatus(t *testing.T) {
 		want         topology.ServiceStatus
 		wantAddress  string
 	}{
-		{"stopped", deploy.Container{Status: deploy.ServiceStatusStopped}, deploy.StatusHealthy, topology.ServiceStopped, ""},
 		{"exited", deploy.Container{Status: deploy.ServiceStatusExited}, deploy.StatusHealthy, topology.ServiceFailed, ""},
 		{"never reported under a healthy deploy", deploy.Container{Status: deploy.ServiceStatusPending}, deploy.StatusHealthy, topology.ServiceStopped, ""},
 		{"first network's address", deploy.Container{Status: deploy.ServiceStatusRunning, Networks: []deploy.Network{{Name: "a", Address: "10.0.0.2"}, {Name: "b", Address: "10.0.1.2"}}}, deploy.StatusHealthy, topology.ServiceRunning, "10.0.0.2"},

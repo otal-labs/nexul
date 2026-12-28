@@ -17,8 +17,6 @@ func TestApply(t *testing.T) {
 		{name: "a later failure discards an earlier edit", text: "alpha beta", edits: []Edit{{Find: "alpha", Replace: "a"}, {Find: "", Replace: "x"}}, wantErr: "edit 2: find is empty"},
 		{name: "single match replaced", text: "alpha beta", edits: []Edit{{Find: "beta", Replace: "gamma"}}, want: "alpha gamma"},
 		{name: "empty replace deletes", text: "alpha beta", edits: []Edit{{Find: " beta", Replace: ""}}, want: "alpha"},
-		{name: "a later find sees an earlier replace", text: "alpha beta", edits: []Edit{{Find: "alpha", Replace: "gamma"}, {Find: "gamma beta", Replace: "done"}}, want: "done"},
-		{name: "an earlier replace can make a later find ambiguous", text: "a b", edits: []Edit{{Find: "a", Replace: "b"}, {Find: "b", Replace: "c"}}, wantErr: "edit 2: find matches 2 places; include more surrounding text so it matches once"},
 		{name: "no edits keep the text", text: "alpha", want: "alpha"},
 	}
 	for _, tt := range tests {

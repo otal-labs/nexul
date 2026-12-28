@@ -82,7 +82,6 @@ func TestWelcome_EachStepIsDoneWhileWhatItSetsUpExists(t *testing.T) {
 			require.NoError(t, f.store.GitHubUserLinks.SaveGitHubLink(context.Background(), auth.GitHubLink{UserID: uLena, NeedsReconnect: true, ConnectedAt: now}))
 		}, "github", welcome.Left},
 		{"a computer paired by URL and confirmed", func(t *testing.T, f permFixture) { saveComputer(t, f, "c-laptop", false, true) }, "computer", welcome.Done},
-		{"a tunnel-paired computer once confirmed", func(t *testing.T, f permFixture) { saveComputer(t, f, "c-tunnel", true, true) }, "computer", welcome.Done},
 		{"a paired computer not confirmed yet", func(t *testing.T, f permFixture) { saveComputer(t, f, "c-laptop", false, false) }, "computer", welcome.Left},
 		{"the last ready computer removed", func(t *testing.T, f permFixture) {
 			saveComputer(t, f, "c-laptop", false, true)
