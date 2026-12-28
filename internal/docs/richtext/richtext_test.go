@@ -246,6 +246,19 @@ func TestJSONToMarkdown_UnknownNodeFlattens(t *testing.T) {
 	assert.Equal(t, "kept text", md)
 }
 
+// A type from another version, or sent over the API, that an agent's edit must not take away.
+func TestToMarkdown_ATypeItDoesNotKnow_KeepsWhatIsInIt(t *testing.T) {
+	embed := Node{Type: "embed", Attrs: map[string]any{"src": "https://example.com/`x`"}}
+	said := func(s string) Node { return Node{Type: "paragraph", Content: []Node{{Type: "text", Text: s}}} }
+	md := ToMarkdown(MarshalJSON(&Doc{Type: "doc", Content: []Node{
+		{Type: "callout", Attrs: map[string]any{"tone": "red"}, Content: []Node{said("one"), said("two")}},
+		embed,
+		{Type: "paragraph", Content: []Node{{Type: "text", Text: "see "}, embed}},
+	}}))
+	stored := `{"type":"embed","attrs":{"src":"https://example.com/` + "`x`" + `"}}`
+	assert.Equal(t, "one\n\ntwo\n\n``"+stored+"``\n\nsee ``"+stored+"``", md)
+}
+
 func TestMarkdownToDoc_SoleImageParagraphIsImageNode(t *testing.T) {
 	doc := MarkdownToDoc("before\n\n![A shot](/api/attachments/abc \"Title\")\n\nafter")
 	require.Len(t, doc.Content, 3)

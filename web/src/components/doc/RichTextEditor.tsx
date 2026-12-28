@@ -27,6 +27,7 @@ import { getAttachmentsKey } from "@/hooks/AttachmentHooks";
 import { useResolveMentions } from "@/hooks/MentionHooks";
 import type { AttachmentOwner } from "@/models/Attachment";
 import { cn } from "@/lib/utils";
+import { showMisplaced } from "@/components/doc/unreadBlocks";
 import { parseBodyToJSON } from "@/utils/RichtextUtility";
 import type { RelayCollabProvider } from "@/lib/collab/provider";
 
@@ -59,8 +60,10 @@ interface RichTextEditorProps {
 }
 
 // JSON and legacy markdown both load through the shared parser, so the editor holds what every other surface renders.
+const loadable = (editor: Editor, value: string) => showMisplaced(editor.schema, parseBodyToJSON(value));
+
 const setBody = (editor: Editor, value: string, emitUpdate = true) =>
-  editor.chain().setMeta(loadsBody, true).setContent(parseBodyToJSON(value), { emitUpdate }).run();
+  editor.chain().setMeta(loadsBody, true).setContent(loadable(editor, value), { emitUpdate }).run();
 
 // Only a lone empty paragraph takes the hint; an empty list, quote, or code block sits where the hint would draw.
 const isBlankDoc = (doc: Editor["state"]["doc"]) =>
@@ -107,7 +110,7 @@ export const RichTextEditor = ({
 
   const bodyLimit = BodyLimit.configure({ onRefused: () => setRefused(true) });
 
-  const savedDoc = (e: Editor) => e.schema.nodeFromJSON(parseBodyToJSON(value));
+  const savedDoc = (e: Editor) => e.schema.nodeFromJSON(loadable(e, value));
   const keptPlaced = useRef(false);
   // Deferred a tick, since the room's text may still be going in as its seed.
   const placeKept = (e: Editor) => {

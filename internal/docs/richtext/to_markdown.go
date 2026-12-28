@@ -1,6 +1,7 @@
 package richtext
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
@@ -48,7 +49,7 @@ func renderBlock(n Node) string {
 		return renderImage(n)
 	case "table":
 		return renderTable(n)
-	case "text":
+	case "text", "mention", "hardBreak":
 		return renderInline([]Node{n})
 	default:
 		return renderUnknownBlock(n)
@@ -200,12 +201,17 @@ func escapeQuoted(s string) string {
 }
 
 // renderUnknownBlock renders an unrecognized node's text content so nothing is lost.
+// renderUnknownBlock is what is in a node of a type this version doesn't know. One that is all attributes is written as it is
+// stored, or an agent's edit of the text around it would take it away.
 func renderUnknownBlock(n Node) string {
-	var b strings.Builder
-	for _, c := range n.Content {
-		b.WriteString(renderInline([]Node{c}))
+	if len(n.Content) == 0 && len(n.Attrs) > 0 {
+		b, _ := json.Marshal(n) //nolint:errcheck // what was read from JSON always encodes
+		return runText(string(b), true, false)
 	}
-	return b.String()
+	if slices.ContainsFunc(n.Content, func(c Node) bool { return !slices.Contains([]string{"text", "mention", "hardBreak"}, c.Type) }) {
+		return renderBlocks(n.Content)
+	}
+	return renderInline(n.Content)
 }
 
 // renderTable writes a GFM table as the editor does: a blank header when the first row has none, one line per cell.

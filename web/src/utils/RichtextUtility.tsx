@@ -1,4 +1,4 @@
-import { generateText } from "@tiptap/core";
+import { generateText, getSchema } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
 import { generateHTML } from "@tiptap/html";
 
@@ -6,6 +6,7 @@ import { BlockDirectionAttribute, withDirections } from "@/components/doc/blockD
 import { fitToEditor } from "@/components/doc/blockImages";
 import { upgradeChecklists } from "@/components/doc/legacyChecklist";
 import { buildEditorExtensions } from "@/components/doc/mention/editorExtensions";
+import { showUnread } from "@/components/doc/unreadBlocks";
 
 export { emptyDocJson } from "@/utils/emptyDocJson";
 
@@ -23,6 +24,7 @@ export function isStructuredBody(body: string): boolean {
 }
 
 const extensions = buildEditorExtensions();
+const schema = getSchema(extensions);
 const markupExtensions = [...extensions, BlockDirectionAttribute];
 
 let markdownManager: MarkdownManager | null = null;
@@ -38,7 +40,7 @@ function manager(): MarkdownManager {
 export function parseBodyToJSON(body: string) {
   if (isStructuredBody(body)) {
     const parsed = JSON.parse(body);
-    return fitToEditor(upgradeChecklists(Array.isArray(parsed) ? { type: "doc", content: parsed } : parsed));
+    return showUnread(schema, fitToEditor(upgradeChecklists(Array.isArray(parsed) ? { type: "doc", content: parsed } : parsed)));
   }
   return fitToEditor(manager().parse(body));
 }

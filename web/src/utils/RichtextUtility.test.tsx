@@ -2,6 +2,7 @@ import { getSchema, type JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
 
 import { buildEditorExtensions } from "@/components/doc/mention/editorExtensions";
+import { showMisplaced } from "@/components/doc/unreadBlocks";
 
 import { bodyToHtml, bodyToMarkdown, parseBodyToJSON } from "@/utils/RichtextUtility";
 
@@ -17,6 +18,38 @@ describe("bodyToHtml", () => {
     const html = bodyToHtml("# Heading\n\n**bold** text");
     expect(html).toContain("<h1>");
     expect(html).toContain("<strong>");
+  });
+});
+
+// The editor opened the whole text blank over one such part, and the next save took its place.
+describe("a body with what this editor doesn't know", () => {
+  const text = (words: string, ...marks: string[]) => ({ type: "text", text: words, ...(marks.length ? { marks: marks.map((type) => ({ type })) } : {}) });
+  const embed = { type: "embed", attrs: { src: "https://example.com/x" } };
+  const body = JSON.stringify({
+    type: "doc",
+    content: [
+      { type: "paragraph", content: [text("bold", "glow", "bold"), { type: "chip", attrs: { id: "c-1" } }] },
+      { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [text("one")] }, embed] }] },
+      embed,
+    ],
+  });
+  const schema = getSchema(buildEditorExtensions());
+
+  it("keeps its words and shows the rest as the code it is stored as", () => {
+    const doc = schema.nodeFromJSON(parseBodyToJSON(body));
+    doc.check();
+    expect(doc.textContent).toContain("bold");
+    expect(doc.textContent).toContain('"chip"');
+    expect(doc.textContent.split("https://example.com/x")).toHaveLength(3);
+    expect(bodyToHtml(body)).toContain("<strong>bold</strong>");
+  });
+
+  it("shows a block that holds what it may not as code too, since a live room deletes one", () => {
+    const nested = { type: "paragraph", content: [{ type: "paragraph", content: [text("lost")] }] };
+    const doc = schema.nodeFromJSON(showMisplaced(schema, { type: "doc", content: [nested, { type: "paragraph", content: [text("fine")] }] }));
+    expect(doc.child(0).type.name).toBe("codeBlock");
+    expect(doc.child(0).textContent).toContain("lost");
+    expect(doc.child(1).textContent).toBe("fine");
   });
 });
 

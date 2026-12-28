@@ -432,6 +432,15 @@ describe("RichTextEditor", () => {
     });
   });
 
+  it("opens a body holding a block it doesn't know with every word there, and saves none of them away", async () => {
+    const onChange = vi.fn();
+    const callout = { type: "callout", content: [{ type: "paragraph", content: [{ type: "text", text: "from a newer version" }] }] };
+    renderCollabEditor(JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "saved" }] }, callout] }), onChange);
+    await waitFor(() => expect(screen.getByLabelText(/doc body/i)).toHaveTextContent("from a newer version"));
+    expect(screen.getByLabelText(/doc body/i)).toHaveTextContent("saved");
+    expect(onChange.mock.lastCall?.[0]).toContain("from a newer version");
+  });
+
   it("seeds a checklist body into a room that the next visitor can read and edit", async () => {
     const seeded = new Y.Doc();
     const first = renderCollabEditor("## Why\n\n- [ ] one\n- [x] two\n", () => {}, seeded);
