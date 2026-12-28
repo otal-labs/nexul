@@ -14,6 +14,10 @@ export const onEdgesChange = (changes: EdgeChangeset<RelationEdge>) => {
   setEdges(changes.applyTo(edges));
 };
 
+// The server refuses the whole canvas for a line from a card to itself, or to one it doesn't store, such as a hostname.
+export const isRelation = ({ source, target }: Pick<Connection, "source" | "target">) =>
+  source !== target && [source, target].every((id) => useFlowStore.getState().nodes.some((node) => node.id === id));
+
 export const onConnect = (connection: Connection) => {
   const { edges, setEdges } = useFlowStore.getState();
   setEdges(

@@ -221,6 +221,12 @@ describe("TopologyCanvas", () => {
       expect((await savedNow())?.edges.map((e) => [e.source, e.target])).toContainEqual(["svc-api", "ext-1"]);
     });
 
+    it("can be a relation only between two stored cards, since the server refuses the whole canvas for any other", async () => {
+      const flow = await renderCanvas();
+      const valid = (source: string, target: string) => flow.optionsStore.getState().isValidConnection?.({ source, target, sourceHandle: null, targetHandle: null });
+      expect([valid("svc-api", "ext-1"), valid("svc-api", "svc-api"), valid("host-exp-1", "svc-api")]).toEqual([true, false, false]);
+    });
+
     it("is saved when it takes a drawn node away", async () => {
       await renderCanvas();
       select("ext-1");

@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { api } from "@/api/client";
 import { useLogout } from "@/hooks/AuthHooks";
+import { useSaveTopology } from "@/hooks/TopologyHooks";
 import { useStartViewAs } from "@/hooks/ViewAsHooks";
+import { useFlowStore } from "@/stores/flowStore";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useViewAsStore } from "@/stores/viewAsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -56,6 +58,40 @@ describe("view as hooks", () => {
     expect(useWorkspaceStore.getState()).toMatchObject({ selectedWorkspaceId: "ws-1", selectedWorkspaceSlug: "acme" });
     expect(client.getQueryData(["getTeam"])).toBeUndefined();
     expect(result.current.at).toBe("/acme");
+  });
+
+  it.each([
+    ["signing out", "/api/auth/sessions/current"],
+    ["starting a view", ""],
+  ])("saves a drawing that still waits before %s, as the person who drew it", async (_, then) => {
+    const held: (() => void)[] = [];
+    api.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
+      if (config.method !== "put") return answer(config);
+      sent.push(config);
+      await new Promise<void>((resolve) => held.push(resolve));
+      return { data: { schema_version: 2, nodes: [], edges: [] }, status: 200, statusText: "OK", headers: {}, config };
+    };
+    useFlowStore.setState({ workspaceId: "ws-1" });
+    const { result } = renderHook(() => ({ save: useSaveTopology(), out: useLogout(), view: useStartViewAs() }), { wrapper });
+    const tick = () => act(async () => {
+      for (let turn = 0; turn < 10; turn++) await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    result.current.save.mutate();
+    await tick();
+    result.current.save.mutate();
+    if (then) result.current.out.mutate();
+    if (!then) result.current.view.mutate({ workspaceId: "ws-1", workspaceName: "Acme", userId: "u-alice" });
+    await tick();
+    expect(sent.some((c) => c.url === "/api/auth/sessions/current")).toBe(false);
+    expect(useViewAsStore.getState().target).toBeNull();
+    while (held.length) {
+      held.shift()!();
+      await tick();
+    }
+    const puts = sent.filter((c) => c.method === "put");
+    expect(puts.map((c) => [c.headers.Authorization, c.headers.has("X-View-As-User")])).toEqual([["Bearer tok-1", false], ["Bearer tok-1", false]]);
+    if (then) expect(sent.findIndex((c) => c.url === then)).toBeGreaterThan(sent.indexOf(puts[1]!));
+    if (!then) expect(useViewAsStore.getState().target?.userId).toBe("u-alice");
   });
 
   it("signs out as the viewer, not as the person being viewed", async () => {

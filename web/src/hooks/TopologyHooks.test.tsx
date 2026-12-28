@@ -3,10 +3,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
+import { toast } from "sonner";
 
-import { topologyFollower, useAddTopologyNode, useFetchTopology, useRemoveTopologyNode, useSaveTopology } from "@/hooks/TopologyHooks";
+import { finishTopologySaves, topologyFollower, useAddTopologyNode, useFetchTopology, useRemoveTopologyNode, useSaveTopology } from "@/hooks/TopologyHooks";
 import type { Canvas } from "@/models/Topology";
 import { useFlowStore } from "@/stores/flowStore";
+import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { followFrame } from "@/test/followFrame";
 import { renderWithClient } from "@/test/renderWithClient";
@@ -123,7 +125,11 @@ describe("drawing while requests are out", () => {
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     return renderHook(() => ({ canvas: useFetchTopology(), save: useSaveTopology(), add: useAddTopologyNode(), remove: useRemoveTopologyNode() }), { wrapper });
   };
-  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+  // Counted in turns, not milliseconds, so a busy machine changes nothing.
+  const settle = () =>
+    act(async () => {
+      for (let turn = 0; turn < 10; turn++) await new Promise((resolve) => setTimeout(resolve, 0));
+    });
   const next = async (step: "answer" | "fail" = "answer") => {
     out.shift()![step]();
     await settle();
@@ -246,12 +252,74 @@ describe("drawing while requests are out", () => {
     expect(lines(show())).toEqual(["1", "2"]);
   });
 
+  it("saves somebody else's card that a read brought in while the save waited", async () => {
+    server["ws-1"]!.nodes.push(card("theirs"));
+    await frame();
+    await draw("1");
+    await answerAll();
+    expect([cards(server["ws-1"]), lines(server["ws-1"])]).toEqual([["a", "b", "theirs", "x"], ["1"]]);
+  });
+
+  it("doesn't bring back a card somebody else removed, that a read left out while the save waited", async () => {
+    server["ws-1"]!.nodes = server["ws-1"]!.nodes.filter((n) => n.id !== "x");
+    await frame();
+    await draw("1");
+    await answerAll();
+    expect([cards(server["ws-1"]), cards(show())]).toEqual([["a", "b"], ["a", "b"]]);
+  });
+
+  it("leaves off a line whose card is gone, which the server would refuse with every save from then on", async () => {
+    page.result.current.remove.mutate("b");
+    await settle();
+    await draw("1");
+    await answerAll();
+    const sent = mocks.put.mock.calls.at(-1)![1] as Canvas;
+    expect([cards(sent), lines(sent), lines(show())]).toEqual([["a", "x"], [], []]);
+  });
+
   it("sends a save that still waits when the tab closes", async () => {
     await draw("1");
     await draw("2");
     window.dispatchEvent(new Event("pagehide"));
     expect(mocks.put).toHaveBeenLastCalledWith("/api/topology", expect.anything(), { params: { workspace: "ws-1" }, adapter: "fetch", fetchOptions: { keepalive: true } });
     expect(saved()).toEqual([["1"], ["1", "2"]]);
+  });
+
+  it("reads before saving again when the page left with a waiting save and came back", async () => {
+    await draw("1");
+    await draw("2");
+    out[0]!.land();
+    window.dispatchEvent(new Event("pagehide"));
+    await settle();
+    out.pop()!.answer();
+    server["ws-1"]!.nodes.push(card("theirs"));
+    await answerAll();
+    expect([cards(server["ws-1"]), lines(server["ws-1"])]).toEqual([["a", "b", "theirs", "x"], ["1", "2"]]);
+  });
+
+  it("drops what the last sign-in drew and still waits, and ignores the answer that comes late", async () => {
+    await draw("1");
+    await draw("2");
+    act(() => useSessionStore.getState().login("tok-bob"));
+    client.clear();
+    await next();
+    expect(client.getQueryData(["getTopology", "ws-1"])).toBeUndefined();
+    expect([show().workspaceId, show().edges]).toEqual(["", []]);
+    await answerAll();
+    expect(saved()).toEqual([["1"]]);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("waits for the saves before a sign-out, and no longer than its limit when one hangs", async () => {
+    await draw("1");
+    vi.useFakeTimers();
+    const done = vi.fn();
+    void finishTopologySaves().then(done);
+    await vi.advanceTimersByTimeAsync(2_900);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(done).toHaveBeenCalled();
+    vi.useRealTimers();
   });
 
   it("reads the canvas again once for a burst of frames, and not for another workspace's", async () => {

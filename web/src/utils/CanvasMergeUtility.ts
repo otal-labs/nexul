@@ -20,11 +20,16 @@ const mergeList = <T extends { id: string }>(seen: T[], mine: T[], theirs: T[], 
 
 // The canvas to show when the server answers `theirs` while this tab has changes the answer may not hold: `seen` is what
 // the server had when `mine` was last in step with it.
-export const mergeCanvas = (seen: Canvas, mine: Canvas, theirs: Canvas): Canvas => ({
-  schema_version: 2,
-  viewport: pick(seen.viewport, mine.viewport, theirs.viewport),
-  layout: pick(seen.layout, mine.layout, theirs.layout),
-  nodes: mergeList(seen.nodes, mine.nodes, theirs.nodes, (was, now, item) =>
-    ({ ...item, position: pick(was.position, now.position, item.position), data: pick(was.data, now.data, item.data) }) as typeof item),
-  edges: mergeList(seen.edges, mine.edges, theirs.edges, pick),
-});
+export const mergeCanvas = (seen: Canvas, mine: Canvas, theirs: Canvas): Canvas => {
+  const nodes = mergeList(seen.nodes, mine.nodes, theirs.nodes, (was, now, item) =>
+    ({ ...item, position: pick(was.position, now.position, item.position), data: pick(was.data, now.data, item.data) }) as typeof item);
+  const ids = new Set(nodes.map((node) => node.id));
+  return {
+    schema_version: 2,
+    viewport: pick(seen.viewport, mine.viewport, theirs.viewport),
+    layout: pick(seen.layout, mine.layout, theirs.layout),
+    nodes,
+    // The server refuses the whole canvas for one line whose card is gone.
+    edges: mergeList(seen.edges, mine.edges, theirs.edges, pick).filter((edge) => ids.has(edge.source) && ids.has(edge.target)),
+  };
+};

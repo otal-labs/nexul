@@ -26,7 +26,7 @@ const node: ServiceNode = {
 
 const canvas: Canvas = {
   schema_version: 2,
-  nodes: [node],
+  nodes: [node, { ...node, id: "svc-db" }],
   edges: [
     { id: "edge-1", source: "svc-api", target: "svc-db", type: "relation", data: { kind: "depends_on" } },
   ],
