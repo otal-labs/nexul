@@ -9,6 +9,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } 
 import { useBoardCardData } from "@/hooks/useBoardCardData";
 import { useConfirmDeleteTicket } from "@/hooks/useTicketActions";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
+import { copyText } from "@/lib/clipboard";
 import { ticketPath, type Ticket } from "@/models/Ticket";
 
 interface TicketCardMenuProps {
@@ -33,12 +34,7 @@ const TicketCardMenuItems = ({ ticket, onOpen }: TicketCardMenuItemsProps) => {
   const key = prefix ? `${prefix}-${ticket.number}` : ticket.title;
 
   const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(new URL(wsPath(ticketPath(ticket, prefix)), window.location.origin).href);
-      toast.success("Link copied");
-    } catch {
-      toast.error("The browser refused the clipboard");
-    }
+    if (await copyText(new URL(wsPath(ticketPath(ticket, prefix)), window.location.origin).href)) toast.success("Link copied");
   };
 
   return (

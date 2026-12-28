@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
@@ -9,6 +10,8 @@ import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/hooks/useActionState", async () => (await import("@/test/liveActions")).liveActions);
 vi.mock("@/api/client", () => ({ api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() }, errorMessage: (e: Error) => e.message }));
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const rule = { id: "r-1", kind: "command", pattern: "git push * master", workspace_id: "ws-1", project_id: "p-1", created_by: "u-1", created_at: "2026-12-01T10:00:00Z" };
 let rules: (typeof rule)[] = [];
@@ -36,6 +39,16 @@ it("removes a rule only after a second press", async () => {
   expect(api.delete).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Remove" }));
   await waitFor(() => expect(api.delete).toHaveBeenCalledWith("/api/plays/rules/r-1"));
+});
+
+it("says why a rule could not be removed, and keeps it", async () => {
+  rules = [rule];
+  vi.mocked(api.delete).mockRejectedValue(new Error("plays:rules required"));
+  renderWithClient(<RunRulesSection />);
+  fireEvent.click(await screen.findByRole("button", { name: "Remove git push * master" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("plays:rules required"));
+  expect(screen.getByText("Command · Shop")).toBeInTheDocument();
 });
 
 it("tries a command against the saved rules and the one being written", async () => {

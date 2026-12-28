@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import type { DeployLogLine } from "@nexul/client-core/deployLog";
 
 import { Button } from "@/components/ui/button";
+import { copyText } from "@/lib/clipboard";
 import { logToText } from "@/utils/DeployLogUtility";
 
 interface DeployLogActionsProps {
@@ -25,8 +26,7 @@ export const DeployLogActions = ({ deployId, lines }: DeployLogActionsProps) => 
   };
 
   const copy = async () => {
-    await navigator.clipboard.writeText(logToText(lines));
-    toast.success("Log copied");
+    if (await copyText(logToText(lines))) toast.success("Log copied");
   };
 
   return (
