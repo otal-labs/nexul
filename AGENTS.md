@@ -19,7 +19,8 @@ contradicts an ADR, say so instead of quietly overriding it.
   poll). A performance fix ships with a guard test that counts
   something deterministic (requests, rows, statements) and fails when the fix is reverted.
 - Test error paths first. Coverage (80%) is a floor, not a goal.
-- Comments say only a why, in one line. Knowledge that needs more is an ADR.
+- A comment is one `//` line, doc comments included, and says only a why. Two in a row is a defect: cut it to the one
+  sentence the code can't show, or write an ADR.
 - React: derive what can be derived and keep server state in the query layer; the react-hooks lint
   (web and native) fails a setState inside an effect.
 - Web is built at 768px first, since phones are the native app (ADR 0080), and checked at 768, 1024
