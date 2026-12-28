@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCreateEmptyHarnessProject } from "@/hooks/PairingHooks";
 import { useOneAtATime } from "@/hooks/useOneAtATime";
+import { isComposing } from "@/lib/composing";
 
 interface CreateEmptyProjectProps {
   computerId: string;
@@ -40,7 +41,7 @@ export const CreateEmptyProject = ({ computerId, onCreated }: CreateEmptyProject
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key !== "Enter") return;
+            if (e.key !== "Enter" || isComposing(e)) return;
             e.preventDefault();
             void submit();
           }}
