@@ -227,7 +227,34 @@ func TestSteer_AnotherPersonsMentionNeverSteersARunUnderWay(t *testing.T) {
 		}()
 		synctest.Wait()
 
+		require.ErrorIs(t, svc.Steer(t.Context(), "conv-1", "msg-2"), apperrs.ErrConflict, "the Steer button")
 		assert.Empty(t, h.steered, "u-2's words were handed to u-1's run")
+		mention <- harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}}
+		close(mention)
+		<-mentionDone
+		close(run)
+		<-runDone
+	})
+}
+
+// TestSteer_AHeldMentionIsNotHandedToARunHeldToLess: the button keeps to what a mention steered by itself does (ADR 0236).
+func TestSteer_AHeldMentionIsNotHandedToARunHeldToLess(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		run, mention := make(chan harness.Update), make(chan harness.Update, 2)
+		h := &steerHarness{updates: []chan harness.Update{run, mention}}
+		svc := NewService(Config{Conversations: newFakeConversations(Conversation{ID: "conv-1", ThreadID: "thread-1"}),
+			Targets: &fakeTargets{target: ownComputer()}, Harnesses: harnesstest.Registry(h.client()), Live: &fakeLive{}})
+		runDone := runUnderWay(t, svc, run, nil)
+		mention <- harness.Update{Queued: new(true)}
+		mentionDone := make(chan struct{})
+		go func() {
+			defer close(mentionDone)
+			svc.RunTurn(eventbus.WithHeldTo(t.Context(), []string{"stack_deploy"}), TurnRequest{ConversationID: "conv-1", ViaUserID: "u-1", RequestBody: "@Agent deploy", RequestMessageID: "msg-2"})
+		}()
+		synctest.Wait()
+
+		require.ErrorIs(t, svc.Steer(t.Context(), "conv-1", "msg-2"), apperrs.ErrConflict)
+		assert.Empty(t, h.steered)
 		mention <- harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}}
 		close(mention)
 		<-mentionDone

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -206,6 +207,37 @@ func TestAnswerSecret_PendingSecret_ShowsTheCardAndHandsTheValueOnlyToTheHarness
 		_, systemPosts = conv.snapshot()
 		require.Len(t, systemPosts, 1, "once answered, a harness that goes quiet is caught again")
 	})
+}
+
+// A thread may hold two people's turns, each on a computer of their own: a value goes to the one that asked, or nowhere.
+func TestAnswerSecret_AnotherPersonsComputerNeverHearsTheValue(t *testing.T) {
+	gone := fmt.Errorf("%w: laptop-1 is not connected", apperrs.ErrRetryable)
+	for name, tt := range map[string]struct {
+		asked []string
+		want  error
+	}{
+		"the one that asked is out of reach":          {asked: []string{"ti-1"}, want: apperrs.ErrRetryable},
+		"none is known to have asked since a restart": {want: apperrs.ErrConflict},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var heard []string
+			client := &harnesstest.Client{AnswerSecretFn: func(_ context.Context, target harness.Target, _, _ string) error {
+				heard = append(heard, target.SessionID)
+				if target.SessionID == "thread-1" {
+					return gone
+				}
+				return fmt.Errorf("%w: no such request", apperrs.ErrInvalid)
+			}}
+			svc := NewService(Config{Conversations: newFakeConversations(Conversation{ID: "conv-1"}), Live: &fakeLive{}})
+			svc.setActive("conv-1", &activeTurn{client: client, target: harness.Target{SessionID: "thread-1"}, computerID: "c-1", viaUserID: "u-1", asked: tt.asked})
+			svc.setActive("conv-1", &activeTurn{client: client, target: harness.Target{SessionID: "thread-2"}, computerID: "c-2", viaUserID: "u-2"})
+
+			err := svc.AnswerSecret(t.Context(), "conv-1", "u-1", "ti-1", "acme_test_1")
+
+			require.ErrorIs(t, err, tt.want)
+			assert.NotContains(t, heard, "thread-2")
+		})
+	}
 }
 
 func TestAnswerSecret_Refusals(t *testing.T) {
