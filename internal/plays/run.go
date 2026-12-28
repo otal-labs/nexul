@@ -328,6 +328,8 @@ type RunnerConfig struct {
 	// Queue and Facts are optional; without both no auto play matches and the queue never runs.
 	Queue QueueRepo
 	Facts FactReader
+	// PerPass is optional; it gives each pass over the queue a context of its own, such as one that reads access once.
+	PerPass func(context.Context) context.Context
 	// PullRequests is optional; nil means no auto play wakes on a failed check or a review.
 	PullRequests PullRequestReader
 	// Stacks is optional; nil means a stack run is handed only its stack's name.
@@ -347,6 +349,7 @@ type BackgroundReader interface {
 type Runner struct {
 	plays     Repo
 	trails    TrailRepo
+	perPass   func(context.Context) context.Context
 	perm      PermissionGate
 	targets   TargetReader
 	docs      DocLocker
@@ -431,6 +434,9 @@ func NewRunner(cfg RunnerConfig) *Runner {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
+	if cfg.PerPass == nil {
+		cfg.PerPass = func(ctx context.Context) context.Context { return ctx }
+	}
 	if cfg.SilenceTimeout <= 0 {
 		cfg.SilenceTimeout = HarnessSilenceTimeout
 	}
@@ -443,7 +449,7 @@ func NewRunner(cfg RunnerConfig) *Runner {
 	return &Runner{
 		plays: cfg.Plays, trails: newRedactedTrails(cfg.Trails), perm: cfg.Perm, targets: cfg.Targets, docs: cfg.Docs, rounds: cfg.Rounds, releases: cfg.Releases, retros: cfg.Retrospectives, goals: cfg.Goals, attempts: cfg.Attempts, pipelines: cfg.Pipelines, roles: cfg.Roles, projects: cfg.Projects,
 		harness: cfg.Harness, memories: cfg.Memories, threads: redactedThreads{cfg.Threads}, turns: cfg.Turns,
-		live: cfg.Live, users: cfg.Users, links: cfg.Links, answers: cfg.Answers, outside: cfg.Outside, checkouts: cfg.Checkouts, background: cfg.Background, queue: cfg.Queue, facts: cfg.Facts,
+		live: cfg.Live, users: cfg.Users, links: cfg.Links, answers: cfg.Answers, outside: cfg.Outside, checkouts: cfg.Checkouts, background: cfg.Background, queue: cfg.Queue, facts: cfg.Facts, perPass: cfg.PerPass,
 		pulls: cfg.PullRequests, stacks: cfg.Stacks,
 		shutdown: cfg.Shutdown, booted: cfg.Now(),
 		log: cfg.Logger, now: cfg.Now, silence: cfg.SilenceTimeout, kick: make(chan struct{}, 1), scheduleKick: make(chan struct{}, 1), questionKick: make(chan struct{}, 1),

@@ -538,6 +538,8 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 		Queue:     store.PlayQueue,
 		Facts:     playsFacts{store: store},
 		Logger:    logger,
+		// One pass and no longer, so what another process takes away counts from the next one.
+		PerPass: func(ctx context.Context) context.Context { return access.WithMemo(ctx, svc.accessSvc.NewMemo()) },
 
 		PullRequests: playsPullRequests{store: store},
 		Stacks:       playsStackReader{deploy: svc.deploySvc},
