@@ -131,6 +131,30 @@ func TestReconcileOnce_TakesOutWhoeverNoLongerReads(t *testing.T) {
 	}
 }
 
+// LiveKit Cloud's listing lags, and a lobby nobody talks in is as easily left out of it as a call. A listener forgotten
+// that way would keep listening after losing the channel.
+func TestReconcileOnce_ALobbyListenerInARoomTheListingLeavesOut_IsAskedAboutAndKept(t *testing.T) {
+	there := []map[string]any{{"identity": "listen:u-1", "name": "Listener"}}
+	srv := twirpStub(t, map[string]func() any{
+		"ListRooms":        func() any { return map[string]any{} },
+		"ListParticipants": func() any { return map[string]any{"participants": there} },
+	})
+	t.Cleanup(srv.Close)
+	now := time.Unix(1_000, 0)
+	s := NewService(Config{Conversations: &fakeConversations{allRead: true}, Users: &fakeUserNames{}, Bus: &fakePublisher{}, Now: func() time.Time { return now },
+		Credentials: &fakeCredentials{client: livekit.Client{WSURL: srv.URL, APIKey: "key1", APISecret: "secret1"}}})
+	s.occupancy.join("conv-1", Occupant{Identity: "listen:u-1"}, joining{at: now})
+
+	now = now.Add(2 * connectGrace)
+	s.reconcileOnce(t.Context(), nil)
+	assert.Equal(t, map[string][]string{"conv-1": {"u-1"}}, s.occupancy.connected())
+
+	there = nil
+	now = now.Add(2 * connectGrace)
+	s.reconcileOnce(t.Context(), nil)
+	assert.Empty(t, s.occupancy.connected(), "one who left is forgotten")
+}
+
 // NEXUL-505: the reconciliation used to read the LiveKit connector every 30 s, whoever was in a call.
 func TestRunReconciliation_ReadsTheConnectorAtStartAndOnlyWhileAnyoneIsInACall(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

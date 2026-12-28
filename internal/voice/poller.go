@@ -61,7 +61,7 @@ func (s *Service) reconcileOnce(ctx context.Context, logger *slog.Logger) {
 	for _, r := range rooms {
 		listed[r.Name] = true
 	}
-	for room := range s.occupancy.snapshot() {
+	for room := range s.occupancy.connected() {
 		if listed[room] {
 			continue
 		}
