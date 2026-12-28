@@ -404,6 +404,8 @@ js_install() { # js_install <dir>: one install at a time in a folder; two at onc
   (
     cd "$ROOT/$1" || exit 1
     lock=(flock "$ROOT/$LOG/install-$1.lock")
+    # Its install copies ../sdk, node_modules included, so it also waits for the sdk's own install.
+    [ "$1" = automations ] && lock=(flock "$ROOT/$LOG/install-sdk.lock" "${lock[@]}")
     # macOS ships no flock: installs there can still collide.
     command -v flock >/dev/null || lock=()
     # A download cut short fails bun's integrity check: once more, and a lockfile that is really wrong fails again.
