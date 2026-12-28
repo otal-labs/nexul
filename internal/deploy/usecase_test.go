@@ -665,6 +665,23 @@ func TestStackCRUD(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
+	t.Run("list scopes to project", func(t *testing.T) {
+		stacks := newFakeStackRepo()
+		projects := newFakeProjects()
+		projects.exists["proj-1"] = true
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
+		input := validStack()
+		input.ID = ""
+		_, err := s.CreateStack(context.Background(), input, nil)
+		require.NoError(t, err)
+
+		got, err := s.ListStacks(context.Background(), "proj-1")
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		other, err := s.ListStacks(context.Background(), "proj-2")
+		require.NoError(t, err)
+		assert.Empty(t, other)
+	})
 	t.Run("update publishes stack.updated and keeps the slug fixed", func(t *testing.T) {
 		stacks := newFakeStackRepo()
 		projects := newFakeProjects()
