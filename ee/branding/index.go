@@ -25,7 +25,7 @@ func (s *Service) Index(ctx context.Context, index []byte) []byte {
 	}
 	out := index
 	if l.ProductName != "" {
-		out = titleTag.ReplaceAll(out, []byte("<title>"+html.EscapeString(l.ProductName)+"</title>"))
+		out = titleTag.ReplaceAllLiteral(out, []byte("<title>"+html.EscapeString(l.ProductName)+"</title>"))
 	}
 	var head strings.Builder
 	if l.LogoURL != "" {

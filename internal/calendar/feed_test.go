@@ -3,6 +3,7 @@ package calendar
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -150,6 +151,20 @@ func TestFeedHandler_AnswersAsItsOwnerAndTellsAMissingAddressNothing(t *testing.
 	assert.Contains(t, feed.Body.String(), "SUMMARY:Standup\r\n")
 	assert.Contains(t, feed.Body.String(), `SUMMARY:Due: WEB-1 Fix login\, again`)
 	assert.Contains(t, feed.Body.String(), "URL:https://nexul.example.com/acme/tickets/t-1\r\n", "the web opens a ticket under its workspace")
+
+	for i := range 6 {
+		daily := standup()
+		daily.Title, daily.Repeats = ptr(fmt.Sprintf("Daily %d", i)), ptr(RepeatDaily)
+		_, err := h.svc.Create(as(t, "alice"), "ws-1", daily)
+		require.NoError(t, err)
+	}
+	full := fetchFeed(mux, path).Body.String()
+	assert.Equal(t, maxFeedEvents, strings.Count(full, "BEGIN:VEVENT"))
+	assert.Contains(t, full, "SUMMARY:Due: WEB-1", "meetings that fill the feed leave room for what is due")
+	for i := range 6 {
+		shown := strings.Count(full, fmt.Sprintf("SUMMARY:Daily %d\r\n", i))
+		assert.InDelta(t, (maxFeedEvents-2)/6, shown, 1, "each series loses its farthest dates, none its next ones: Daily %d", i)
+	}
 
 	missing := fetchFeed(mux, FeedPath+"made-up.ics")
 	require.Equal(t, http.StatusNotFound, missing.Code)

@@ -107,10 +107,12 @@ var statusFuncs = template.FuncMap{
 
 // lasted reads a duration as a person would say it, to the minute.
 func lasted(d time.Duration) string {
-	h, m := int(d.Hours()), int(d.Round(time.Minute).Minutes())%60
-	switch {
-	case d < time.Minute:
+	if d < time.Minute {
 		return "under a minute"
+	}
+	d = d.Round(time.Minute)
+	h, m := int(d.Hours()), int(d.Minutes())%60
+	switch {
 	case h == 0:
 		return fmt.Sprintf("%d min", m)
 	case m == 0:

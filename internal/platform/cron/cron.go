@@ -110,7 +110,8 @@ func (f field) parseItem(item string) (uint64, error) {
 	return bits, nil
 }
 
-// parseSpan reads *, a value, or a range; a stepped single value runs to the field's end, as "5/15" does in cron.
+// parseSpan reads *, a value, or a range; a single value with a step above 1 runs to the field's end, as "5/15" does in
+// cron, and "5/1" is read as 5.
 func (f field) parseSpan(span string, stepped bool) (int, int, error) {
 	if span == "*" {
 		return f.min, f.max, nil
