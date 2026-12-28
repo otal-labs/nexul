@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { EnvTextSchema, formatEnvFile, parseEnvFile } from "@/models/EnvFile";
 import type { BranchDeployRule } from "@/models/Stack";
-import { formatEnv, parseEnv } from "@/lib/env";
 import { slugify } from "@/utils/SlugUtility";
 
 // One non-default row of the wizard's deploy branches step; the default branch's row is its deployDefault switch.
@@ -16,7 +16,7 @@ const BranchRowShape = z.object({
   network: z.string().trim().min(1, "Choose a network"),
   port: z.string().trim(),
   // KEY=value lines, the same text block the env editors use.
-  overrides: z.string(),
+  overrides: EnvTextSchema,
   // Set on the stack's settings and kept here, since saving the rows replaces the rules.
   exposeAll: z.boolean(),
   sleepAfter: z.number(),
@@ -56,7 +56,7 @@ export type BranchRowsFormData = z.infer<ReturnType<typeof branchRowsFormSchema>
 export const ruleFromRow = (row: BranchRow, served: boolean): BranchDeployRule => {
   const pattern = row.pattern.trim();
   const hostname = served ? row.hostname.trim() : "";
-  const overrides = parseEnv(row.overrides);
+  const overrides = parseEnvFile(row.overrides).values;
   return {
     pattern,
     docker_network: row.network,
@@ -72,7 +72,7 @@ export const rowFromRule = (rule: BranchDeployRule, fallbackPort: string): Branc
   hostname: (rule.hostname_template ?? "").replaceAll("{branch}", "*"),
   network: rule.docker_network,
   port: rule.port ? String(rule.port) : fallbackPort,
-  overrides: formatEnv(rule.overrides),
+  overrides: formatEnvFile(rule.overrides ?? {}),
   exposeAll: rule.expose_all ?? false,
   sleepAfter: rule.sleep_after_minutes ?? 0,
   requireLogin: rule.require_login ?? false,
@@ -80,4 +80,4 @@ export const rowFromRule = (rule: BranchDeployRule, fallbackPort: string): Branc
 
 // Testers are never sent to a row that reaches production's services: its network with nothing overridden.
 export const sharesProduction = (row: Pick<BranchRow, "network" | "overrides">, productionNetwork: string): boolean =>
-  row.network === productionNetwork && Object.keys(parseEnv(row.overrides)).length === 0;
+  row.network === productionNetwork && Object.keys(parseEnvFile(row.overrides).values).length === 0;

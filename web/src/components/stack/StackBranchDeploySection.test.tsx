@@ -85,6 +85,34 @@ describe("StackBranchDeploySection overrides", () => {
     ]);
   });
 
+  it("reads pasted .env lines as the wizard does, without their quotes or export", async () => {
+    const user = userEvent.setup();
+    await renderSection();
+    await user.click(screen.getByRole("button", { name: "Overrides" }));
+    const field = screen.getByRole("textbox", { name: "Overrides" });
+    await user.clear(field);
+    await user.paste('DATABASE_URL="postgres://staging"\nexport API_KEY=\'k 1\'');
+    await user.click(screen.getByRole("button", { name: "Save overrides" }));
+
+    expect(patchedRules()?.[1]?.overrides).toEqual({ DATABASE_URL: "postgres://staging", API_KEY: "k 1" });
+  });
+
+  it("names a line that is not KEY=value instead of dropping it, and keeps a saved value of several lines", async () => {
+    const user = userEvent.setup();
+    const pem = "-----BEGIN KEY-----\nabc\n-----END KEY-----";
+    await renderSection({ ...stack, branch_deploy_rules: [{ pattern: "feature/*", docker_network: "qa-net", overrides: { PEM: pem } }] });
+    await user.click(screen.getByRole("button", { name: "Overrides" }));
+    const field = screen.getByRole("textbox", { name: "Overrides" });
+    await user.type(field, "{Enter}oops");
+    await user.click(screen.getByRole("button", { name: "Save overrides" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Line 4 isn't KEY=value");
+    expect(mocks.patch).not.toHaveBeenCalled();
+
+    await user.type(field, "=1");
+    await user.click(screen.getByRole("button", { name: "Save overrides" }));
+    await waitFor(() => expect(patchedRules()?.[0]?.overrides).toEqual({ PEM: pem, oops: "1" }));
+  });
+
   it("keeps typed overrides when someone else removes the rule above, and saves both people's changes", async () => {
     const user = userEvent.setup();
     const { changedBySomeoneElse } = await renderSection();

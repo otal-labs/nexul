@@ -16,6 +16,7 @@ import { useDeployStack, useFetchStack, useUpdateStackEnv } from "@/hooks/StackH
 import { useProjectWizardStore } from "@/stores/projectWizardStore";
 import type { Stack } from "@/models/Stack";
 import { formatEnvFile, parseEnvFile } from "@/models/EnvFile";
+import { rebaseEnv } from "@/models/StackEnv";
 
 interface WizardEnvStepProps {
   stackId: string;
@@ -37,6 +38,8 @@ export const WizardEnvStep = ({ stackId, ...props }: WizardEnvStepProps) => {
   );
 };
 
+const filledIn = (env: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(env).filter(([, value]) => value.trim() !== ""));
+
 interface WizardEnvFormProps extends Omit<WizardEnvStepProps, "stackId"> {
   stack: Stack;
 }
@@ -46,6 +49,7 @@ const WizardEnvForm = ({ stack, envKeys, onDone, onBack, onSkip }: WizardEnvForm
     useShallow((s) => ({ envValues: s.envValues, madeThisRun: !!s.stackId })),
   );
   const initialValues = { ...stack.env, ...envValues };
+  const [opened, setOpened] = useState(() => filledIn(stack.env ?? {}));
   const setEnvValues = useProjectWizardStore((s) => s.setEnvValues);
   const updateEnv = useUpdateStackEnv();
   const deployStack = useDeployStack();
@@ -79,9 +83,10 @@ const WizardEnvForm = ({ stack, envKeys, onDone, onBack, onSkip }: WizardEnvForm
   const onSubmit = async (data: Record<string, string>) => {
     if (pasteBlocked) return;
     const entered = mode === "paste" ? parsed.values : { ...extras, ...data };
-    const filled = Object.fromEntries(Object.entries(entered).filter(([, value]) => value.trim() !== ""));
+    const filled = filledIn(entered);
     try {
-      await updateEnv.mutateAsync({ ...stack, env: { ...stack.env, ...filled } });
+      await updateEnv.mutateAsync({ ...stack, env: rebaseEnv(opened, filled, stack.env ?? {}) });
+      setOpened(filled);
       setEnvValues(filled);
       await deployStack.mutateAsync({ stackId: stack.id, ref: stack.build_source?.branch ?? "" });
       onDone();

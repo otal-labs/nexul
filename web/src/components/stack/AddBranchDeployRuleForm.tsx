@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { FormInput } from "@/components/FormInput";
 import { FormTextarea } from "@/components/ticket/FormTextarea";
 import { useUpdateStack } from "@/hooks/StackHooks";
+import { parseEnvFile } from "@/models/EnvFile";
 import { derivesClone, RuleFormSchema, type BranchDeployRule, type RuleFormData, type Stack } from "@/models/Stack";
-import { parseEnv } from "@/lib/env";
 
 interface AddBranchDeployRuleFormProps {
   stack: Stack;
@@ -24,7 +24,7 @@ export const AddBranchDeployRuleForm = ({ stack, onDone }: AddBranchDeployRuleFo
 
   const addRule = async (data: RuleFormData) => {
     const port = data.port ? Number(data.port) : undefined;
-    const overrides = parseEnv(data.overrides);
+    const overrides = parseEnvFile(data.overrides).values;
     const rule: BranchDeployRule = {
       pattern: data.pattern,
       docker_network: data.docker_network,

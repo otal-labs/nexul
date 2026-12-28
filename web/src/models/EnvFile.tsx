@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export interface ParsedEnvFile {
   values: Record<string, string>;
   // 1-based numbers of the non-blank, non-comment lines that are not KEY=value.
@@ -32,6 +34,14 @@ export const parseEnvFile = (text: string): ParsedEnvFile => {
   return { values, invalidLines, duplicateKeys };
 };
 
+export const notAPair = (line: number): string => `Line ${line} isn't KEY=value`;
+
+// The same text in a form field, which says where a line is wrong rather than dropping it.
+export const EnvTextSchema = z.string().superRefine((text, ctx) => {
+  const [line] = parseEnvFile(text).invalidLines;
+  if (line !== undefined) ctx.addIssue({ code: "custom", message: notAPair(line) });
+});
+
 // ponytail: a value that both starts with a quote and contains both quote kinds is written bare and will not round-trip.
 const quoteIfNeeded = (value: string): string => {
   if (!/^\s|\s$|^["']/.test(value)) return value;
@@ -39,5 +49,5 @@ const quoteIfNeeded = (value: string): string => {
   return value.includes("'") ? value : `'${value}'`;
 };
 
-export const formatEnvFile = (values: Record<string, string>, keys: string[]): string =>
+export const formatEnvFile = (values: Record<string, string>, keys = Object.keys(values)): string =>
   keys.map((key) => `${key}=${quoteIfNeeded(values[key] ?? "")}`).join("\n");

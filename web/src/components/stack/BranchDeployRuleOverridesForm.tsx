@@ -6,9 +6,9 @@ import { BranchDeployRuleReferenceTags } from "@/components/stack/BranchDeployRu
 import { SettingsHint } from "@/components/settings/SettingsHint";
 import { Button } from "@/components/ui/button";
 import { FormTextarea } from "@/components/ticket/FormTextarea";
+import { formatEnvFile, notAPair, parseEnvFile } from "@/models/EnvFile";
 import { RuleOverridesFormSchema, type RuleOverridesFormData } from "@/models/Stack";
 import { rebaseEnv } from "@/models/StackEnv";
-import { formatEnv, parseEnv } from "@/lib/env";
 
 interface BranchDeployRuleOverridesFormProps {
   overrides: Record<string, string> | undefined;
@@ -19,14 +19,18 @@ interface BranchDeployRuleOverridesFormProps {
 
 export const BranchDeployRuleOverridesForm = ({ overrides, saving, onSave, onCancel }: BranchDeployRuleOverridesFormProps) => {
   const form = useForm<RuleOverridesFormData>({
-    defaultValues: { overrides: formatEnv(overrides) },
+    defaultValues: { overrides: formatEnvFile(overrides ?? {}) },
     resolver: zodResolver(RuleOverridesFormSchema),
   });
 
   const onSubmit = async (data: RuleOverridesFormData) => {
+    const before = form.formState.defaultValues?.overrides ?? "";
+    const typed = parseEnvFile(data.overrides);
+    // A saved value of several lines reads as broken lines too; left alone, it is kept as it was.
+    const wrong = typed.invalidLines.find((line) => !before.split("\n").includes(data.overrides.split("\n")[line - 1] ?? ""));
+    if (wrong !== undefined) return form.setError("overrides", { message: notAPair(wrong) });
     try {
-      const opened = parseEnv(form.formState.defaultValues?.overrides ?? "");
-      await onSave(rebaseEnv(opened, parseEnv(data.overrides), overrides ?? {}));
+      await onSave(rebaseEnv(parseEnvFile(before).values, typed.values, overrides ?? {}));
     } catch (err) {
       form.setError("overrides", { message: errorMessage(err) });
     }
