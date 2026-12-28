@@ -122,19 +122,6 @@ func (f *fakeTokenStore) GetByHash(ctx context.Context, hash string) (*Integrati
 	return nil, apperrs.ErrNotFound
 }
 
-func (f *fakeTokenStore) ListByInstall(ctx context.Context, installID string) ([]*IntegrationToken, error) {
-	f.d.mu.Lock()
-	defer f.d.mu.Unlock()
-	var out []*IntegrationToken
-	for _, token := range f.d.tokens {
-		if token.InstallID == installID {
-			cp := *token
-			out = append(out, &cp)
-		}
-	}
-	return out, nil
-}
-
 func (f *fakeTokenStore) RevokeByInstall(ctx context.Context, installID string) error {
 	f.d.mu.Lock()
 	defer f.d.mu.Unlock()

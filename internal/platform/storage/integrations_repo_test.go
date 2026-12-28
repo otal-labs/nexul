@@ -94,12 +94,6 @@ func TestIntegrationTokensRepo(t *testing.T) {
 		require.Error(t, err)
 	})
 
-	t.Run("list by install", func(t *testing.T) {
-		got, err := tokenRepo.ListByInstall(ctx, "i1")
-		require.NoError(t, err)
-		require.Len(t, got, 1)
-	})
-
 	t.Run("revoke by install", func(t *testing.T) {
 		require.NoError(t, tokenRepo.RevokeByInstall(ctx, "i1"))
 		got, err := tokenRepo.GetByHash(ctx, "hash1")

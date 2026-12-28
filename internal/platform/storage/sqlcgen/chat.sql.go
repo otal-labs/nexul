@@ -385,40 +385,6 @@ func (q *Queries) FailAsk(ctx context.Context, arg FailAskParams) (int64, error)
 	return result.RowsAffected()
 }
 
-const getChannelByName = `-- name: GetChannelByName :one
-SELECT id, workspace_id, kind, name, ticket_id, parent_message_id, created_by, created_at, updated_at, agent_thread_id, agent_synced_at, doc_id, project_id, is_general, private, agent_seen, stack_id FROM conversations WHERE workspace_id = ? AND kind = 'channel' AND name = ? COLLATE NOCASE
-`
-
-type GetChannelByNameParams struct {
-	WorkspaceID string
-	Name        string
-}
-
-func (q *Queries) GetChannelByName(ctx context.Context, arg GetChannelByNameParams) (Conversation, error) {
-	row := q.db.QueryRowContext(ctx, getChannelByName, arg.WorkspaceID, arg.Name)
-	var i Conversation
-	err := row.Scan(
-		&i.ID,
-		&i.WorkspaceID,
-		&i.Kind,
-		&i.Name,
-		&i.TicketID,
-		&i.ParentMessageID,
-		&i.CreatedBy,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.AgentThreadID,
-		&i.AgentSyncedAt,
-		&i.DocID,
-		&i.ProjectID,
-		&i.IsGeneral,
-		&i.Private,
-		&i.AgentSeen,
-		&i.StackID,
-	)
-	return i, err
-}
-
 const getConversation = `-- name: GetConversation :one
 SELECT id, workspace_id, kind, name, ticket_id, parent_message_id, created_by, created_at, updated_at, agent_thread_id, agent_synced_at, doc_id, project_id, is_general, private, agent_seen, stack_id FROM conversations WHERE id = ?
 `

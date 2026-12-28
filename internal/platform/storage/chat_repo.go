@@ -166,14 +166,6 @@ func (r *ChatRepo) DeleteConversation(ctx context.Context, id string, evts ...ev
 	})
 }
 
-func (r *ChatRepo) GetChannelByName(ctx context.Context, workspaceID, name string) (*chat.Conversation, error) {
-	row, err := r.q.GetChannelByName(ctx, sqlcgen.GetChannelByNameParams{WorkspaceID: workspaceID, Name: name})
-	if err != nil {
-		return nil, fmt.Errorf("get channel %q in workspace %s: %w", name, workspaceID, notFoundIfNoRows(err))
-	}
-	return toConversation(row), nil
-}
-
 func (r *ChatRepo) GetTicketThread(ctx context.Context, ticketID string) (*chat.Conversation, error) {
 	row, err := r.q.GetTicketThread(ctx, nullString(ticketID))
 	if err != nil {

@@ -47,7 +47,7 @@ INSERT INTO tickets (id, title, body, status, project_id, created_at, updated_at
 	require.NoError(t, err)
 	assert.Equal(t, "r-2", in, "a ticket is in one release at a time")
 	require.NoError(t, s.Tickets.SetTicketRelease(ctx, "t-2", "r-2", at))
-	same, err := s.Tickets.ShareWorkspace(ctx, "p-shop", "p-web")
+	same, err := s.Tickets.SameWorkspace(ctx, "p-shop", "p-web")
 	require.NoError(t, err)
 	assert.True(t, same)
 

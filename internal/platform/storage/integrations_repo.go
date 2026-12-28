@@ -166,18 +166,6 @@ func (r *IntegrationTokensRepo) GetByHash(ctx context.Context, hash string) (*in
 	return toIntegrationToken(row), nil
 }
 
-func (r *IntegrationTokensRepo) ListByInstall(ctx context.Context, installID string) ([]*integrations.IntegrationToken, error) {
-	rows, err := r.q.ListIntegrationTokensByInstall(ctx, installID)
-	if err != nil {
-		return nil, fmt.Errorf("list tokens: %w", err)
-	}
-	var out []*integrations.IntegrationToken
-	for _, row := range rows {
-		out = append(out, toIntegrationToken(row))
-	}
-	return out, nil
-}
-
 func (r *IntegrationTokensRepo) RevokeByInstall(ctx context.Context, installID string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).RevokeIntegrationTokensByInstall(ctx, sqlcgen.RevokeIntegrationTokensByInstallParams{

@@ -66,7 +66,7 @@ func TestIntegration_Invitation_TurnsExistingAccountsAwayAndStillAdmitsSomeoneNe
 	ctx := t.Context()
 	_, err := f.store.Settings.Set(ctx, "https://nexul.example.com")
 	require.NoError(t, err)
-	_, err = f.store.Settings.SetGitHubOAuth(ctx, "client", "secret")
+	_, err = f.store.Settings.SetProviderOAuth(ctx, auth.ProviderGitHub, "client", "secret")
 	require.NoError(t, err)
 	authSvc := auth.NewService(auth.Config{
 		Secret: []byte("0123456789abcdef0123456789abcdef"), SPAOrigin: "https://nexul.example.com",

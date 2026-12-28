@@ -805,18 +805,6 @@ func (s *Service) ExposuresForService(ctx context.Context, serviceName string) (
 	return exposureSummaries(exps), nil
 }
 
-// ExposuresForContainer returns the hostname+port of every exposure routed to a container by id.
-func (s *Service) ExposuresForContainer(ctx context.Context, containerID string) ([]ExposureSummary, error) {
-	if strings.TrimSpace(containerID) == "" {
-		return nil, fmt.Errorf("%w: service id is required", apperrs.ErrInvalid)
-	}
-	exps, err := s.repo.ListExposuresByService(ctx, containerID)
-	if err != nil {
-		return nil, fmt.Errorf("list exposures for container %s: %w", containerID, err)
-	}
-	return exposureSummaries(exps), nil
-}
-
 func exposureSummaries(exps []*Exposure) []ExposureSummary {
 	out := make([]ExposureSummary, 0, len(exps))
 	for _, e := range exps {

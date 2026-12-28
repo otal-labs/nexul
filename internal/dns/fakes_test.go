@@ -902,16 +902,6 @@ func itoa(n int) string {
 
 var errBoom = errors.New("boom")
 
-func (f *fakeRepo) SaveAccessServiceToken(_ context.Context, t ServiceToken) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.svcTokenErr != nil {
-		return f.svcTokenErr
-	}
-	f.svcToken = &t
-	return nil
-}
-
 func (f *fakeRepo) GetAccessServiceToken(_ context.Context) (*ServiceToken, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

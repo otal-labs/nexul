@@ -608,19 +608,6 @@ func (r *SettingsRepo) Set(ctx context.Context, instanceURL string, evts ...even
 	}, evts...)
 }
 
-// SetGitHubOAuth persists the GitHub OAuth App client ID/secret, encrypted at rest with the repo's injected key.
-func (r *SettingsRepo) SetGitHubOAuth(ctx context.Context, clientID, clientSecret string) (auth.Settings, error) {
-	encSecret, err := r.encryptSecret("github", clientSecret)
-	if err != nil {
-		return auth.Settings{}, err
-	}
-	return r.update(ctx, "set github oauth", func(q *sqlcgen.Queries) (int64, error) {
-		return q.SetSettingsGitHubOAuth(ctx, sqlcgen.SetSettingsGitHubOAuthParams{
-			GithubOauthClientID: clientID, GithubOauthClientSecret: encSecret, UpdatedAt: time.Now().Unix(),
-		})
-	})
-}
-
 // providerOAuthColumns maps each sign-in provider to its credential
 // columns; the SQL below is built from this table, never from request input.
 var providerOAuthColumns = map[auth.Provider][2]string{
@@ -630,7 +617,7 @@ var providerOAuthColumns = map[auth.Provider][2]string{
 }
 
 // SetProviderOAuth persists a sign-in provider's client ID/secret
-// (ADR 0040), encrypted at rest exactly like SetGitHubOAuth; both empty disables it.
+// (ADR 0040), encrypted at rest with the repo's injected key; both empty disables it.
 func (r *SettingsRepo) SetProviderOAuth(ctx context.Context, provider auth.Provider, clientID, clientSecret string, evts ...eventbus.OutboxEvent) (auth.Settings, error) {
 	cols, ok := providerOAuthColumns[provider]
 	if !ok {

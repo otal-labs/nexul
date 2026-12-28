@@ -129,26 +129,9 @@ func (s *Service) GetInvitationAcceptance(ctx context.Context, acceptance string
 	if err != nil {
 		return nil, classifyInvitationError(err)
 	}
-	return s.acceptanceDetails(acceptance, detailsWithHandoff(details, handoff))
-}
-
-func (s *Service) acceptanceDetails(acceptance string, details *InvitationAcceptance) (*InvitationAcceptance, error) {
-	if details == nil {
-		return nil, invalidInvitationError()
-	}
 	details.AcceptanceToken = acceptance
+	details.AuthenticatedUser = &InvitationAuthenticatedUser{Provider: handoff.Provider, Login: handoff.Login, Name: handoff.Name, AvatarURL: handoff.AvatarURL}
 	return details, nil
-}
-
-func detailsWithHandoff(details *InvitationAcceptance, handoff *OAuthHandoff) *InvitationAcceptance {
-	if handoff == nil {
-		return details
-	}
-	details.AuthenticatedUser = &InvitationAuthenticatedUser{ID: handoff.ExistingUserID, Provider: handoff.Provider, Login: handoff.Login, Name: handoff.Name, AvatarURL: handoff.AvatarURL}
-	if handoff.AdmittedUserID != "" {
-		details.AuthenticatedUser.ID = handoff.AdmittedUserID
-	}
-	return details
 }
 
 // RedeemInvitation admits the callback identity and returns a normal session token.

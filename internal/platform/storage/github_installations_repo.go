@@ -64,15 +64,6 @@ func (r *GitHubInstallationsRepo) AssignedAccountsIn(ctx context.Context, worksp
 	return accountIDs(ids), nil
 }
 
-// AssignedAccounts lists the accounts assigned, and not gone, to any workspace.
-func (r *GitHubInstallationsRepo) AssignedAccounts(ctx context.Context) ([]int64, error) {
-	ids, err := r.q.ListGitHubAssignedAccounts(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list installation accounts: %w", err)
-	}
-	return accountIDs(ids), nil
-}
-
 func accountIDs(ids []sql.NullInt64) []int64 {
 	out := make([]int64, 0, len(ids))
 	for _, id := range ids {

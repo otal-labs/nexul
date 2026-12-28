@@ -392,11 +392,11 @@ func TestSettingsRepo_Set_BumpsVersion(t *testing.T) {
 	assert.Equal(t, 3, st.SettingsVersion)
 }
 
-// TestSettingsRepo_SetGitHubOAuth_RoundTrip proves the GitHub OAuth App
-// client ID/secret (T1) round-trip through SetGitHubOAuth/Get, that the
+// TestSettingsRepo_SetProviderOAuth_RoundTrip proves the GitHub OAuth App
+// client ID/secret (T1) round-trip through SetProviderOAuth/Get, that the
 // secret is genuinely encrypted at rest (not merely round-tripped), and that
-// SetGitHubOAuth does not disturb the instance URL / settings version.
-func TestSettingsRepo_SetGitHubOAuth_RoundTrip(t *testing.T) {
+// SetProviderOAuth does not disturb the instance URL / settings version.
+func TestSettingsRepo_SetProviderOAuth_RoundTrip(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
@@ -413,7 +413,7 @@ func TestSettingsRepo_SetGitHubOAuth_RoundTrip(t *testing.T) {
 	const clientID = "Iv1.client-id-123"
 	const clientSecret = "super-secret-value"
 
-	st, err := s.Settings.SetGitHubOAuth(ctx, clientID, clientSecret)
+	st, err := s.Settings.SetProviderOAuth(ctx, auth.ProviderGitHub, clientID, clientSecret)
 	require.NoError(t, err)
 	assert.Equal(t, clientID, st.GitHubOAuthClientID)
 	assert.Equal(t, clientSecret, st.GitHubOAuthClientSecret)
@@ -443,7 +443,7 @@ func TestSettingsRepo_SetGoogleOAuth_RoundTrip(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 
-	_, err := s.Settings.SetGitHubOAuth(ctx, "gh-id", "gh-secret")
+	_, err := s.Settings.SetProviderOAuth(ctx, auth.ProviderGitHub, "gh-id", "gh-secret")
 	require.NoError(t, err)
 
 	st, err := s.Settings.SetProviderOAuth(ctx, auth.ProviderGoogle, "g-id", "g-secret")

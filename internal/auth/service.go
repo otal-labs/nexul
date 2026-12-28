@@ -67,9 +67,6 @@ type ProviderClient interface {
 	FetchUser(ctx context.Context, accessToken string) (*ProviderUser, error)
 }
 
-// GitHubClient is ProviderClient under its original name.
-type GitHubClient = ProviderClient
-
 // HTTPGitHubClient talks to GitHub's OAuth + user endpoints over HTTP.
 type HTTPGitHubClient struct {
 	client       *http.Client
@@ -456,23 +453,6 @@ func (s *Service) SetInvitationGate(g InvitationGate) {
 	s.cfg.Invitations = g
 }
 
-// SetOAuthHandoffStore wires the state-bound invitation OAuth handoff store.
-func (s *Service) SetOAuthHandoffStore(store OAuthHandoffStore) {
-	s.cfg.OAuthHandoffs = store
-}
-
-// Configured drives the /auth/github 503 gate; reads live DB state, no restart needed.
-func (s *Service) Configured(ctx context.Context) (bool, error) {
-	if s.cfg.Settings == nil {
-		return false, nil
-	}
-	st, err := s.cfg.Settings.Get(ctx)
-	if err != nil {
-		return false, fmt.Errorf("get settings: %w", err)
-	}
-	return st.Configured(), nil
-}
-
 // ProviderConfigured reports whether provider's credentials are stored (ADR 0040), driving each /auth/{provider} gate.
 func (s *Service) ProviderConfigured(ctx context.Context, provider Provider) (bool, error) {
 	if s.cfg.Settings == nil {
@@ -570,11 +550,6 @@ func (s *Service) DevLogin(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return s.CreateSession(ctx, user.ID)
-}
-
-// AuthorizeURL builds the GitHub authorize redirect for a fresh state token.
-func (s *Service) AuthorizeURL(ctx context.Context, state string) (string, error) {
-	return s.AuthorizeURLFor(ctx, ProviderGitHub, state)
 }
 
 // AuthorizeURLFor reads the client ID live (T3) and derives redirect_uri (T5).

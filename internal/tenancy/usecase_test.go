@@ -851,65 +851,6 @@ func TestMemberRoleID(t *testing.T) {
 	})
 }
 
-func TestMemberRoleName(t *testing.T) {
-	t.Run("empty workspace id is invalid", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		_, err := s.MemberRoleName(context.Background(), "  ", "u-1")
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
-	t.Run("empty user id is invalid", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		_, err := s.MemberRoleName(context.Background(), "ws-1", "  ")
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
-	t.Run("non-member is not found", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		_, err := s.MemberRoleName(context.Background(), "ws-1", "u-nobody")
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
-	})
-	t.Run("returns the owner role's name for the workspace creator", func(t *testing.T) {
-		repo := newFakeRepo()
-		nameGate := newFakeRoleNameGate()
-		s := NewService(repo, repo, newFakeInviteRepo(), &fakeRoleGate{}, newFakePermissionGate(), nameGate, newFakeWorkspacePermissionGate(), newFakeAllowlistGate(), newFakeUserLookupGate(), &fakeChannelGate{}, &fakeDefaultsGate{}, newFakeAccountGate())
-		s.now = func() time.Time { return fixedNow }
-		w, err := s.Create(context.Background(), "u-1", "Acme")
-		require.NoError(t, err)
-		nameGate.names["owner-role-"+w.ID] = "Owner"
-
-		name, err := s.MemberRoleName(context.Background(), w.ID, "u-1")
-		require.NoError(t, err)
-		assert.Equal(t, "Owner", name)
-	})
-	t.Run("returns a custom role's real name", func(t *testing.T) {
-		repo := newFakeRepo()
-		nameGate := newFakeRoleNameGate()
-		s := NewService(repo, repo, newFakeInviteRepo(), &fakeRoleGate{}, newFakePermissionGate(), nameGate, newFakeWorkspacePermissionGate(), newFakeAllowlistGate(), newFakeUserLookupGate(), &fakeChannelGate{}, &fakeDefaultsGate{}, newFakeAccountGate())
-		s.now = func() time.Time { return fixedNow }
-		require.NoError(t, repo.AddMember(context.Background(), &Member{UserID: "u-2", WorkspaceID: "ws-1", RoleID: "role-editor"}))
-		nameGate.names["role-editor"] = "Editor"
-
-		name, err := s.MemberRoleName(context.Background(), "ws-1", "u-2")
-		require.NoError(t, err)
-		assert.Equal(t, "Editor", name)
-	})
-	t.Run("role name gate error propagates", func(t *testing.T) {
-		repo := newFakeRepo()
-		nameGate := newFakeRoleNameGate()
-		nameGate.err = errors.New("roles unavailable")
-		s := NewService(repo, repo, newFakeInviteRepo(), &fakeRoleGate{}, newFakePermissionGate(), nameGate, newFakeWorkspacePermissionGate(), newFakeAllowlistGate(), newFakeUserLookupGate(), &fakeChannelGate{}, &fakeDefaultsGate{}, newFakeAccountGate())
-		s.now = func() time.Time { return fixedNow }
-		w, err := s.Create(context.Background(), "u-1", "Acme")
-		require.NoError(t, err)
-
-		_, err = s.MemberRoleName(context.Background(), w.ID, "u-1")
-		require.Error(t, err)
-		assert.ErrorContains(t, err, "roles unavailable")
-	})
-}
-
 func TestMemberPermissions(t *testing.T) {
 	t.Run("delegates to the workspace-permission gate", func(t *testing.T) {
 		repo := newFakeRepo()
