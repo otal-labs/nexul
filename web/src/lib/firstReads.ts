@@ -8,7 +8,8 @@ import { useSessionStore } from "@/stores/sessionStore";
 // the one before it, a round trip apiece; whatever shows them finds them on their way and asks for nothing twice.
 export const startFirstReads = (client: QueryClient) => {
   void client.prefetchQuery(bootstrapStatusQuery);
-  if (!useSessionStore.getState().isLoggedIn) return;
+  // The sign-in page may be about to replace the stored session, so nothing is asked as the account before.
+  if (!useSessionStore.getState().isLoggedIn || window.location.pathname === "/login") return;
   void client.prefetchQuery(meQuery);
   void client.prefetchQuery(workspacesQuery);
 };
