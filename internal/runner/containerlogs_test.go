@@ -273,8 +273,6 @@ func TestParseLogLine(t *testing.T) {
 	}{
 		{"docker timestamp", "2026-09-30T10:00:00.123Z GET / 200", ContainerLogLine{TS: "2026-09-30T10:00:00.123Z", Stream: LogStreamStdout, Line: "GET / 200"}},
 		{"no timestamp keeps the whole line", "plain words here", ContainerLogLine{Stream: LogStreamStdout, Line: "plain words here"}},
-		{"an overlong line is cut", strings.Repeat("y", logLineMaxBytes+5), ContainerLogLine{Stream: LogStreamStdout, Line: strings.Repeat("y", logLineMaxBytes) + "…"}},
-		{"an overlong line is cut between letters", "y" + strings.Repeat("é", logLineMaxBytes), ContainerLogLine{Stream: LogStreamStdout, Line: "y" + strings.Repeat("é", logLineMaxBytes/2-1) + "…"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -283,19 +281,20 @@ func TestParseLogLine(t *testing.T) {
 	}
 }
 
-func TestLineSplitter_ALongLineSentInPieces_NeverSplitsALetter(t *testing.T) {
+// A line comes in however many writes the pipe makes of it, and one that never ends is not held for ever.
+func TestLineSplitter_ALongLineSentInPieces_ComesOnce(t *testing.T) {
+	long, endless := "y"+strings.Repeat("é", logLineMaxBytes), "y"+strings.Repeat("é", maxHeldLine)
 	var got []string
 	w := &lineSplitter{emit: func(s string) { got = append(got, s) }}
-	line := "y" + strings.Repeat("é", logLineMaxBytes)
-	for piece := range slices.Chunk([]byte(line+"\n"), logLineMaxBytes+2) {
+	for piece := range slices.Chunk([]byte(long+"\r\n\n"+endless+"\nnext\nlast"), 1000) {
 		_, err := w.Write(piece)
 		require.NoError(t, err)
 	}
-	require.Greater(t, len(got), 1)
-	for _, s := range got {
-		assert.True(t, utf8.ValidString(s))
-	}
-	assert.Equal(t, line, strings.Join(got, ""))
+	w.flush()
+	require.Len(t, got, 5)
+	assert.Equal(t, []string{long, "", got[2], "next", "last"}, got)
+	assert.Greater(t, len(got[2]), logLineMaxBytes)
+	assert.True(t, strings.HasPrefix(endless, got[2]) && utf8.ValidString(got[2]))
 }
 
 func TestShellExecutor_Logs_DockerFailure_EndsWithItsOwnWords(t *testing.T) {

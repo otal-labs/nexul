@@ -10,6 +10,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/still"
@@ -47,7 +48,7 @@ func (s *Service) UpdateProfileOverride(ctx context.Context, userID, displayName
 	if avatarOverrideURL != "" {
 		avatarPtr = &avatarOverrideURL
 	}
-	event := eventbus.OutboxEvent{ID: newUserID(), Topic: TopicProfileUpdated, Payload: AccountLifecycleEvent{AccountID: userID}}
+	event := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicProfileUpdated, Payload: AccountLifecycleEvent{AccountID: userID}}
 	if keepsPicture {
 		err = s.cfg.Users.SetDisplayName(ctx, userID, namePtr, event)
 	}
@@ -213,7 +214,7 @@ func (s *Service) changeAccountStatus(ctx context.Context, actorID, targetID str
 		return fmt.Errorf("%w: account transition from %s to %s is not allowed", apperrs.ErrInvalid, current, status)
 	}
 	payload := AccountLifecycleEvent{AccountID: targetID, ActorID: actorID}
-	return s.cfg.Users.SetAccountStatus(ctx, targetID, status, eventbus.OutboxEvent{ID: newUserID(), Topic: topic, Payload: payload})
+	return s.cfg.Users.SetAccountStatus(ctx, targetID, status, eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: payload})
 }
 
 // ListMembers returns the allowlist (accounts:read, ADR 0040).

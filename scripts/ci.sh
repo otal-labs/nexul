@@ -6,6 +6,7 @@
 #                             go_repeat runs the race-excluded and the touched tests, go_tests the tests (one share with
 #                             CI_GO_SHARD=1/4), and go_gate the coverage gate over every share's .ci/cover
 #   scripts/ci.sh jobs        print the jobs the changed paths need
+#   scripts/ci.sh passed      whether the pull request merged as $GITHUB_SHA passed on exactly this code (the workflow only)
 #   scripts/ci.sh coverage    the Go tests and the coverage gate (make coverage)
 #   scripts/ci.sh test        the Go tests without -race or coverage, as the merge gate runs them
 #   scripts/ci.sh stress      the Go and web tests the change adds or touches, many times each, as the flake gate runs them
@@ -26,18 +27,36 @@ jobs_for_changes() {
   changed=$(git diff --name-only "${CI_BASE:-origin/master}"...HEAD) || return 1
   has() { grep -qE "$1" <<<"$changed"; }
   local all='^(scripts/ci\.sh|Makefile|\.github/workflows/ci\.yml)$'
-  # internal/mcp's guide table test reads the MCP guide page.
-  has "$all|"'^(server|runner|internal|cmd|ee)/|^[^/]*\.go$|^go\.(mod|sum)$|^sqlc\.yaml$|^\.goreleaser\.yaml$|^website/src/content/docs/docs/guide/mcp-server\.md$|^scripts/deadcode-allow\.txt$' && echo go
+  # Go tests read these too: the MCP guide page, the install scripts' keys, the app's colours, the clients' copies of the
+  # server's lists, the ADR numbers and the issue form.
+  local read_by_go='^website/(src/content/docs/docs/guide/mcp-server\.md|public/install\.(sh|ps1))$|^web/src/index\.css$|^docs/adr/'
+  read_by_go+='|^client-core/(permissionActions\.ts|liveTopics\.generated\.json|routePermissions\.json|readRoutes\.json)$|^\.github/ISSUE_TEMPLATE/triage_report\.yml$'
+  has "$all|$read_by_go|"'^(server|runner|internal|cmd|ee)/|^[^/]*\.go$|^go\.(mod|sum)$|^sqlc\.yaml$|^\.goreleaser\.yaml$|^scripts/deadcode-allow\.txt$' && echo go
   # A job whose tests read a file of the server's runs for that file too.
   has "$all|"'^(web|client-core)/|^(knip\.jsonc|package\.json)$|^internal/(tickets/intake_widget\.js|workspace/model\.go)$' && echo web
   has "$all|"'^desktop/' && echo desktop
   has "$all|"'^website/' && echo website
   has "$all|"'^sdk/|^internal/eventcatalog/schemas\.json$' && echo sdk
-  has "$all|"'^automations/|^internal/platform/secretref/secretref_test\.go$' && echo automations
+  # automations installs the SDK from ../sdk, and bundles and tests its real client.
+  has "$all|"'^(automations|sdk)/|^internal/platform/secretref/secretref_test\.go$' && echo automations
   has "$all|"'^(native|client-core)/|^(knip\.jsonc|package\.json)$|^sdk/src/events\.generated\.ts$' && echo native
   echo repo
   has "$all|"'^(web/src|client-core)/|^web/(e2e/crawl|package\.json$|bun\.lock$|index\.html$)' && echo crawl
   return 0
+}
+
+# A pull request merges only up to date, so its squash holds the very files its own run passed on. That run stands for the
+# push to master too, except where master's own run fills a cache: after a dependency change, and once a day for Go's.
+passed_before() {
+  local api=repos/$GITHUB_REPOSITORY head runs prefix
+  head=$(gh api "$api/commits/$GITHUB_SHA/pulls" --jq '.[0].head.sha // empty') && [ -n "$head" ] || return 1
+  [ "$(gh api "$api/git/commits/$head" --jq .tree.sha)" = "$(git rev-parse 'HEAD^{tree}')" ] || return 1
+  runs=$(gh api "$api/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success" --jq .total_count) || return 1
+  [ "$runs" -gt 0 ] || return 1
+  git diff --quiet "$CI_BASE" HEAD -- go.mod go.sum '*bun.lock' .github/workflows/ci.yml || return 1
+  for prefix in go-static go-race; do
+    [ "$(gh api "$api/actions/caches?ref=refs/heads/master&key=$prefix-$GO_CACHE_KEY" --jq .total_count)" -gt 0 ] || return 1
+  done
 }
 
 pids=()
@@ -72,7 +91,10 @@ migrated_image() { # builds the migrated test database once for every test binar
 
 # The coverage gate leaves out generated code, test helpers and commands (practices/testing.md section 1).
 EXEMPT='/cmd/|/testutil/|/sqlcgen/|/t3rpctest/|/harnesstest/|/outboundtest/'
-# The storage package skips -race: it instruments the pure-Go SQLite engine (24s becomes ~10min); server/cmd races storage.
+# -race for our code and the SQLite driver, not for the C engine compiled to Go below it: the engine keeps its data outside
+# Go's memory, where the detector looks at nothing, and watching it made a database test take several times as long.
+RACE='-race -gcflags=modernc.org/sqlite/lib=-race=false -gcflags=modernc.org/libc=-race=false -gcflags=modernc.org/memory=-race=false'
+# The storage package, the largest suite, skips -race, which still doubles its time; server/cmd races storage.
 NORACE='^github.com/otal-labs/nexul/internal/platform/storage$'
 # Packages whose few tests are each slow, split into more processes than their test count gives (package=processes).
 SPLIT_MORE='internal/backups=8'
@@ -110,9 +132,9 @@ export LOG ROOT BUDGET
 
 # Seconds each heavy package's test processes add up to on a runner, for sharing the packages out; one not listed counts as 10.
 # After a colon, how many pieces its processes are dealt out in, since a share runs whole packages otherwise.
-WEIGHTS='server/cmd=2800:8 internal/platform/storage=660 internal/plays=300 internal/deploy=200 internal/backups=125
-  internal/runner=100 internal/tickets=90 internal/platform/logstore=75 internal/mcp=65 internal/automations=60
-  internal/platform/boundaries=50 internal/pairing=50'
+WEIGHTS='server/cmd=1200:8 internal/platform/storage=790:4 internal/plays=160 internal/deploy=135
+  internal/runner=120 internal/platform/logstore=65 internal/tickets=55 internal/platform/boundaries=50
+  internal/automations=45 internal/backups=40 internal/mcp=35 internal/memories=35 internal/docs/richtext=30'
 share() { # share <i> <of>: from the import paths on stdin, prints "<path> <piece> <pieces>" for the i-th of the even shares
   awk -v weights="$WEIGHTS" -v of="$2" '
     BEGIN { split(weights, m, " "); for (i in m) { split(m[i], kv, "[=:]")
@@ -149,7 +171,7 @@ cover_tests() { # runs the test processes, every one or CI_GO_SHARD's, and leave
   awk -F/ '{ print ++seen[$NF], $0 }' <<<"$tested" >"$out/batches"
   local b race list p
   for b in $(cut -d' ' -f1 "$out/batches" | sort -u); do
-    for race in -race ''; do
+    for race in "$RACE" ''; do
       if [ -n "$race" ]; then
         list=$(awk -v b="$b" '$1 == b { print $2 }' "$out/batches" | grep -vE "$NORACE")
       else
@@ -157,8 +179,8 @@ cover_tests() { # runs the test processes, every one or CI_GO_SHARD's, and leave
       fi
       [ -n "$list" ] || continue
       # shellcheck disable=SC2086 # one argument per package
-      go test -c $race "${flags[@]}" -o "$out/bin/$b$race/" $list || return 1
-      for p in $list; do echo "$out/bin/$b$race/${p##*/}.test ${p#github.com/otal-labs/nexul/}"; done >>"$out/binaries"
+      go test -c $race "${flags[@]}" -o "$out/bin/$b${race:+-race}/" $list || return 1
+      for p in $list; do echo "$out/bin/$b${race:+-race}/${p##*/}.test ${p#github.com/otal-labs/nexul/}"; done >>"$out/binaries"
     done
   done
   # One process per 20 tests, at most 24 a package: the SQLite engine's allocator takes a process-wide lock, so one
@@ -280,7 +302,8 @@ touched_go_tests() { # prints "<package dir> <Test name>" for each Test function
     done | sort -u
 }
 stress_unit() { # stress_unit <package dir> <run regex>: one package's touched tests, repeated in one process
-  local dir=$1 flags=(-race -count=8) log
+  local dir=$1 flags log
+  read -ra flags <<<"$RACE -count=8"
   # server/cmd and storage skip -race as the coverage run does (a -race server/cmd binary takes ~3 GB); server/cmd runs 5.
   case $dir in server/cmd) flags=(-count=5) ;; internal/platform/storage) flags=(-count=8) ;; esac
   log=$LOG/stress/$(tr '/.' '__' <<<"$dir")-$$.log
@@ -295,6 +318,7 @@ stress_unit() { # stress_unit <package dir> <run regex>: one package's touched t
     END { exit over }' "$log"
 }
 export -f stress_unit
+export RACE
 stress_go() {
   local base dir names
   base=$(stress_base) || return 1
@@ -379,9 +403,11 @@ job_go_gate() { step go-gate cover_gate; wait_steps; }
 js_install() { # js_install <dir>: one install at a time in a folder; two at once collide on its node_modules
   (
     cd "$ROOT/$1" || exit 1
+    lock=(flock "$ROOT/$LOG/install-$1.lock")
     # macOS ships no flock: installs there can still collide.
-    command -v flock >/dev/null || exec bun install --frozen-lockfile >/dev/null
-    flock "$ROOT/$LOG/install-$1.lock" bun install --frozen-lockfile >/dev/null
+    command -v flock >/dev/null || lock=()
+    # A download cut short fails bun's integrity check: once more, and a lockfile that is really wrong fails again.
+    ${lock[@]+"${lock[@]}"} bun install --frozen-lockfile >/dev/null || ${lock[@]+"${lock[@]}"} bun install --frozen-lockfile >/dev/null
   )
 }
 export -f js_install
@@ -542,6 +568,10 @@ fi
 case "${1:-}" in
 jobs)
   jobs_for_changes
+  exit $?
+  ;;
+passed)
+  passed_before
   exit $?
   ;;
 coverage)

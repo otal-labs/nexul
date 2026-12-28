@@ -465,8 +465,7 @@ func (h *Host) computerRunning(ctx context.Context, u Unit) bool {
 	if h.GOOS == "windows" {
 		return logonTask{h}.state(ctx, u) == "running"
 	}
-	state := h.services().state(ctx, u)
-	return state == "active" || state == "running"
+	return h.unitRuns(ctx, u)
 }
 
 // userUnitPath is where an earlier release put the runner's systemd user unit.

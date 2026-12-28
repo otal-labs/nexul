@@ -182,11 +182,11 @@ func accountUpdateTool(a AccountStatusSetter, t Team, d AccountDestinations) mcp
 				return nil, fmt.Errorf("%w: send status, workspaces, remove_workspace_ids, sso_from, or expect_sign_in", apperrs.ErrInvalid)
 			}
 			actor := accountActor(ctx)
-			var shutOut []string
+			var left ownersLeft
+			var off destinationsOff
 			if in.Status == auth.AccountDisabled {
-				shutOut = append(shutOut, in.ID)
+				left, off = leavesWithoutOwner(ctx, t, actor, in.ID), stopsDestinations(ctx, d, in.ID)
 			}
-			left, off := leavesWithoutOwner(ctx, t, actor, shutOut...), stopsDestinations(ctx, d, shutOut...)
 			applied, err := runSteps(ctx, accountUpdateSteps(a, t, actor, in))
 			if err != nil {
 				return nil, err
@@ -213,39 +213,27 @@ func accountDeleteTool(a AccountStatusSetter, t Team, d AccountDestinations) mcp
 }
 
 // leavesWithoutOwner is read before the change takes the ownership; a failed read never stops shutting an account out.
-func leavesWithoutOwner(ctx context.Context, t Team, actor string, accountIDs ...string) ownersLeft {
-	var out ownersLeft
-	all := tenancy.WithoutOwner{Workspaces: []tenancy.NamedWorkspace{}}
-	for _, id := range accountIDs {
-		left, err := t.LeavesWithoutOwner(ctx, actor, id)
-		if err != nil {
-			out.WithoutOwnerUnchecked = true
-			continue
-		}
-		all.Workspaces, all.Others = append(all.Workspaces, left.Workspaces...), all.Others+left.Others
+func leavesWithoutOwner(ctx context.Context, t Team, actor, accountID string) ownersLeft {
+	left, err := t.LeavesWithoutOwner(ctx, actor, accountID)
+	if err != nil {
+		return ownersLeft{WithoutOwnerUnchecked: true}
 	}
-	if len(all.Workspaces)+all.Others > 0 {
-		out.WithoutOwner = &all
+	if len(left.Workspaces)+left.Others == 0 {
+		return ownersLeft{}
 	}
-	return out
+	return ownersLeft{WithoutOwner: left}
 }
 
 // stopsDestinations is read before the change switches them off; a failed read never stops shutting an account out.
-func stopsDestinations(ctx context.Context, d AccountDestinations, accountIDs ...string) destinationsOff {
-	var out destinationsOff
-	all := workspace.StoppingDestinations{Destinations: []workspace.OwnedDestination{}}
-	for _, id := range accountIDs {
-		off, err := d.StoppingWith(ctx, id)
-		if err != nil {
-			out.DestinationsOffUnchecked = true
-			continue
-		}
-		all.Destinations, all.Others = append(all.Destinations, off.Destinations...), all.Others+off.Others
+func stopsDestinations(ctx context.Context, d AccountDestinations, accountID string) destinationsOff {
+	off, err := d.StoppingWith(ctx, accountID)
+	if err != nil {
+		return destinationsOff{DestinationsOffUnchecked: true}
 	}
-	if len(all.Destinations)+all.Others > 0 {
-		out.DestinationsOff = &all
+	if len(off.Destinations)+off.Others == 0 {
+		return destinationsOff{}
 	}
-	return out
+	return destinationsOff{DestinationsOff: off}
 }
 
 func accountUpdateSteps(a AccountStatusSetter, t Team, actor string, in accountUpdateIn) []step {

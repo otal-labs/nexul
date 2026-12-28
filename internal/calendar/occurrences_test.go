@@ -105,6 +105,9 @@ func TestHasSlot(t *testing.T) {
 	assert.True(t, m.HasSlot(at("2026-11-09T10:00:00Z"), nil))
 	assert.False(t, m.HasSlot(at("2026-11-10T10:00:00Z"), nil), "not a weekday the series falls on")
 	assert.False(t, m.HasSlot(at("2026-11-09T10:00:00Z"), map[int64]bool{at("2026-11-09T10:00:00Z").Unix(): true}), "replaced")
+
+	long := newTestMeeting(repeating(RepeatDaily), func(m *Meeting) { m.EndsAt = m.StartsAt.Add(30 * time.Hour) })
+	assert.True(t, long.HasSlot(at("2026-11-03T10:00:00Z"), nil), "the date before is still running")
 }
 
 func TestPlanReminder(t *testing.T) {

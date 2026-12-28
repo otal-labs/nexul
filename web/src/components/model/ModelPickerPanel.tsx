@@ -6,6 +6,7 @@ import { ModelPickerRow } from "@/components/model/ModelPickerRow";
 import { useModelFavouritesStore } from "@/stores/modelFavouritesStore";
 import { pickerEntries, type ModelPick, type PickerEntry, type RailFilter } from "@/models/ModelPick";
 import type { HarnessProvider } from "@/models/Pairing";
+import { isComposing } from "@/lib/composing";
 
 const SHORTCUT_KEY = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘" : "Ctrl ";
 
@@ -42,6 +43,7 @@ export const ModelPickerPanel = ({ providers, value, allowDefault, defaultLabel,
     if (entry && !entry.blocked) onPick(entry.pick);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (isComposing(e)) return;
     const digit = Number(e.key);
     if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter" || ((e.metaKey || e.ctrlKey) && digit >= 1)) {
       e.preventDefault();

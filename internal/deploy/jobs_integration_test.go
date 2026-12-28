@@ -267,7 +267,8 @@ func TestJobs_TellNobodyTheirCommandOrTheStacksSecrets(t *testing.T) {
 	require.NoError(t, rig.store.Stacks.Update(t.Context(), stack))
 	j := rig.add(t, "* * * * *", "UTC", "PGPASSWORD=typed-secret pg_dump shop")
 	rig.pass(t, time.Date(2026, 12, 10, 9, 1, 0, 0, time.UTC))
-	rig.end(time.Second, shelljob.End{Status: shelljob.Failed, Error: "refused hunter2-from-env"}, "connecting with hunter2-from-env")
+	rig.end(time.Second, shelljob.End{Status: shelljob.Failed, Error: "refused hunter2-from-env"}, "connecting with hunter2-from-env",
+		strings.Repeat("x", containerlog.LineMaxBytes-7)+"hunter2…")
 
 	assert.Equal(t, "web, * * * * *", j.Name)
 	run, err := rig.svc.GetJobRun(t.Context(), "svc-1", rig.runs(t)[0].ID)

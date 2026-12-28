@@ -2,10 +2,8 @@ package backups
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/otal-labs/nexul/internal/platform/httpx"
-	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 // Handler adapts the backups to the HTTP/JSON gateway (ADR 0019).
@@ -42,10 +40,7 @@ type backupPage struct {
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
-	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
-	win := paging.Window{Offset: offset, Limit: limit}.Clamped()
+	win := httpx.Window(r).Clamped()
 	items, total, err := h.svc.Page(r.Context(), win)
 	if err != nil {
 		httpx.WriteError(w, err)
@@ -94,15 +89,7 @@ func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	detail, err := h.svc.Check(own, r.URL.Query().Get("check"), p)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	if detail == "" {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"detail": detail})
+	httpx.Detail(w, detail, err)
 }
 
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {

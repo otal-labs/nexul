@@ -184,7 +184,9 @@ const anyComputer = ""
 func (s *Service) startCut(conversationID, computerID string) {
 	s.mu.Lock()
 	if len(s.active[conversationID]) > 0 || s.following[conversationID] {
-		s.cutDue[conversationID] = computerID
+		if !slices.Contains(s.cutDue[conversationID], computerID) {
+			s.cutDue[conversationID] = append(s.cutDue[conversationID], computerID)
+		}
 		s.mu.Unlock()
 		return
 	}
@@ -217,13 +219,13 @@ func (s *Service) resumeCut(ctx context.Context, conversationID, computerID stri
 	}
 }
 
-// retryCut starts the resumeCut that found the conversation taken.
+// retryCut starts the first resumeCut that found the conversation taken; the others wait for it in turn.
 func (s *Service) retryCut(conversationID string) {
 	s.mu.Lock()
-	computerID, due := s.cutDue[conversationID]
+	due := s.cutDue[conversationID]
 	delete(s.cutDue, conversationID)
 	s.mu.Unlock()
-	if due {
+	for _, computerID := range due {
 		s.startCut(conversationID, computerID)
 	}
 }

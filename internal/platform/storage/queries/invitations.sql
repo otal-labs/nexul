@@ -135,7 +135,6 @@ SET oauth_state_hash = NULL,
     login = ?,
     name = ?,
     avatar_url = ?,
-    existing_user_id = ?,
     expires_at = ?
 WHERE oauth_state_hash = ? AND expires_at > ? AND acceptance_hash IS NULL;
 

@@ -49,7 +49,6 @@ type OAuthHandoffStore interface {
 	StartOAuthHandoff(ctx context.Context, handoff *OAuthHandoff) error
 	CompleteOAuthCallback(ctx context.Context, oauthStateHash, acceptanceHash string, identity OAuthHandoffIdentity, expiresAt, now time.Time) (*OAuthHandoff, error)
 	GetOAuthHandoffByAcceptanceHash(ctx context.Context, acceptanceHash string, now time.Time) (*OAuthHandoff, error)
-	CompleteOAuthRedemption(ctx context.Context, acceptanceHash, admittedUserID string, now time.Time) error
 }
 
 // InvitationGate is the auth-side slice of invitation storage. Raw credentials are hashed before they cross this seam.
@@ -82,12 +81,11 @@ type AllowlistStore interface {
 	List(ctx context.Context) ([]string, error)
 }
 
-// SettingsStore persists instance settings; Set bumps the version so tokens regenerate; SetGitHubOAuth doesn't.
+// SettingsStore persists instance settings; Set bumps the version so tokens regenerate and SetProviderOAuth doesn't.
 type SettingsStore interface {
 	Get(ctx context.Context) (Settings, error)
 	Set(ctx context.Context, instanceURL string, evts ...eventbus.OutboxEvent) (Settings, error)
-	SetGitHubOAuth(ctx context.Context, clientID, clientSecret string) (Settings, error)
-	// SetProviderOAuth persists sign-in credentials; both empty disables it; same no-version-bump rule as SetGitHubOAuth.
+	// SetProviderOAuth persists sign-in credentials; both empty disables it.
 	SetProviderOAuth(ctx context.Context, provider Provider, clientID, clientSecret string, evts ...eventbus.OutboxEvent) (Settings, error)
 }
 

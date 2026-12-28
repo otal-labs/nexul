@@ -591,81 +591,12 @@ func TestImageTag(t *testing.T) {
 	assert.Equal(t, "service:b1", newTestExecutor(nil).imageTag(DeployRequestedEvent{ID: "b1"}))
 }
 
-func TestShellExecutor_Build_ErrorPaths(t *testing.T) {
-	t.Run("zero steps reports immediate success", func(t *testing.T) {
-		e := newTestExecutor((&fakeCmd{}).run)
-		rec := &frameRecorder{}
-		e.Build(context.Background(), DeployRequestedEvent{ID: "b1", Kind: RequestBuild}, rec.send)
-		assert.Equal(t, BuildStatusSuccess, rec.last().Status)
-		assert.Equal(t, FrameBuildResult, rec.last().Type)
-	})
-
-	t.Run("failed step reports failed result", func(t *testing.T) {
-		cmd := &fakeCmd{failNext: 1, err: context.DeadlineExceeded}
-		e := newTestExecutor(cmd.run)
-		rec := &frameRecorder{}
-		req := DeployRequestedEvent{ID: "b1", Kind: RequestBuild, Steps: []string{"false", "true"}}
-		e.Build(context.Background(), req, rec.send)
-		frames := rec.all()
-		assert.Equal(t, FrameBuildResult, frames[len(frames)-1].Type)
-		assert.Equal(t, BuildStatusFailed, frames[len(frames)-1].Status)
-		assert.NotEmpty(t, frames[len(frames)-1].Error)
-		assert.Equal(t, 1, len(cmd.names()), "second step must not run after a failure")
-	})
-
-	t.Run("cancelled context aborts the job", func(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
-		e := newTestExecutor((&fakeCmd{}).run)
-		rec := &frameRecorder{}
-		cancel()
-		e.Build(ctx, DeployRequestedEvent{ID: "b1", Kind: RequestBuild, Steps: []string{"a"}}, rec.send)
-		assert.Equal(t, BuildStatusFailed, rec.last().Status)
-		assert.Equal(t, "cancelled", rec.last().Error)
-	})
-
-	t.Run("panic in a step becomes a failed result", func(t *testing.T) {
-		cmd := &fakeCmd{panicOn: "sh"}
-		e := newTestExecutor(cmd.run)
-		rec := &frameRecorder{}
-		e.Build(context.Background(), DeployRequestedEvent{ID: "b1", Kind: RequestBuild, Steps: []string{"boom"}}, rec.send)
-		assert.Equal(t, FrameBuildResult, rec.last().Type)
-		assert.Equal(t, BuildStatusFailed, rec.last().Status)
-	})
-}
-
-func TestShellExecutor_Build_HappyPath(t *testing.T) {
-	cmd := &fakeCmd{}
-	e := newTestExecutor(cmd.run)
+func TestShellExecutor_Build_APanicInAStepIsAFailedDeploy(t *testing.T) {
+	e := newTestExecutor((&fakeCmd{panicOn: "git"}).run)
 	rec := &frameRecorder{}
-	req := DeployRequestedEvent{ID: "b1", Kind: RequestBuild, Steps: []string{"go build", "go test"}}
-	e.Build(context.Background(), req, rec.send)
-
-	frames := rec.lifecycle()
-	require.Len(t, frames, 5)
-	assert.Equal(t, FrameBuildProgress, frames[0].Type)
-	assert.Equal(t, 1, frames[0].Step)
-	assert.Equal(t, 2, frames[0].Total)
-	assert.Equal(t, FrameBuildProgress, frames[1].Type)
-	assert.Equal(t, 1, frames[1].Step)
-	assert.Equal(t, FrameBuildProgress, frames[2].Type)
-	assert.Equal(t, 2, frames[2].Step)
-	assert.Equal(t, FrameBuildResult, frames[4].Type)
-	assert.Equal(t, BuildStatusSuccess, frames[4].Status)
-	assert.Equal(t, "go build\ngo test\n", rec.logText(LogPhaseBuild), "each step announces its command")
-}
-
-func TestShellExecutor_Build_StepsRunInTempDir(t *testing.T) {
-	cmd := &fakeCmd{}
-	e := newTestExecutor(cmd.run)
-	rec := &frameRecorder{}
-	e.Build(context.Background(), DeployRequestedEvent{ID: "b1", Kind: RequestBuild, Steps: []string{"a"}}, rec.send)
-
-	cmd.mu.Lock()
-	dir := cmd.calls[0].dir
-	cmd.mu.Unlock()
-	assert.NotEmpty(t, dir, "steps must run in a working directory")
-	assert.Equal(t, "sh", cmd.names()[0])
-	assert.Equal(t, []string{"-c", "a"}, cmd.argsFor("sh")[0])
+	e.Build(context.Background(), buildRequest(t, "b1"), rec.send)
+	assert.Equal(t, FrameDeployResult, rec.last().Type)
+	assert.Equal(t, DeployStatusFailed, rec.last().Status)
 }
 
 // cloudflared only connects with `tunnel run`, so a service command must follow the image verbatim.
@@ -891,25 +822,13 @@ func TestShellExecutor_Upgrade(t *testing.T) {
 		cmd := &fakeCmd{failNext: 1, err: errors.New("nexul: no release v1")}
 		e := newUpgradeExecutor(t, cmd.run)
 		var frames []Frame
-		send := func(fr Frame) error { frames = append(frames, fr); return nil }
+		send := func(fr Frame) { frames = append(frames, fr) }
 
-		require.NoError(t, e.Upgrade(t.Context(), Frame{Type: FrameAssignUpgrade, ID: "up-3", Version: "v1"}, send))
+		e.Upgrade(t.Context(), Frame{Type: FrameAssignUpgrade, ID: "up-3", Version: "v1"}, send)
 
 		require.Len(t, frames, 1)
 		assert.Equal(t, UpgradeStatusFailed, frames[0].Status)
 		assert.Equal(t, "nexul: no release v1", frames[0].Error)
-	})
-
-	t.Run("a send failure stops before the result frame", func(t *testing.T) {
-		e := newUpgradeExecutor(t, (&fakeCmd{}).run)
-		sendErr := errors.New("write failed")
-		sent := 0
-		send := func(fr Frame) error { sent++; return sendErr }
-
-		err := e.Upgrade(t.Context(), Frame{Type: FrameAssignUpgrade, ID: "up-4", Version: "v1"}, send)
-
-		assert.Equal(t, sendErr, err)
-		assert.Equal(t, 1, sent)
 	})
 
 	t.Run("hands the upgrade to nexul upgrade --detach and reports started", func(t *testing.T) {
@@ -917,9 +836,9 @@ func TestShellExecutor_Upgrade(t *testing.T) {
 		e := newUpgradeExecutor(t, cmd.run)
 		writeUpgradeReport(t, e, "up-1", "")
 		var frames []Frame
-		send := func(fr Frame) error { frames = append(frames, fr); return nil }
+		send := func(fr Frame) { frames = append(frames, fr) }
 
-		require.NoError(t, e.Upgrade(t.Context(), Frame{Type: FrameAssignUpgrade, ID: "up-1", Version: "v0.2.2"}, send))
+		e.Upgrade(t.Context(), Frame{Type: FrameAssignUpgrade, ID: "up-1", Version: "v0.2.2"}, send)
 
 		report := filepath.Join(e.tempDir, "nexul-upgrade-up-1.report")
 		assert.Equal(t, [][]string{{"upgrade", "--detach", "--version", "v0.2.2", "--report", report}}, cmd.argsFor("/usr/local/bin/nexul"))
@@ -935,9 +854,9 @@ func TestShellExecutor_Upgrade(t *testing.T) {
 		e := newUpgradeExecutor(t, (&fakeCmd{}).run)
 		writeUpgradeReport(t, e, "up-5", "nexul-server: download https://example.com/nexul-server: 500 Internal Server Error\n")
 		var frames []Frame
-		send := func(fr Frame) error { frames = append(frames, fr); return nil }
+		send := func(fr Frame) { frames = append(frames, fr) }
 
-		require.NoError(t, e.Upgrade(t.Context(), Frame{Type: FrameAssignUpgrade, ID: "up-5", Version: "v1"}, send))
+		e.Upgrade(t.Context(), Frame{Type: FrameAssignUpgrade, ID: "up-5", Version: "v1"}, send)
 
 		require.Len(t, frames, 3)
 		assert.Equal(t, UpgradeStatusStarted, frames[1].Status)
@@ -949,15 +868,14 @@ func TestShellExecutor_Upgrade(t *testing.T) {
 		e := newUpgradeExecutor(t, (&fakeCmd{}).run)
 		ctx, cancel := context.WithCancel(t.Context())
 		var frames []Frame
-		send := func(fr Frame) error {
+		send := func(fr Frame) {
 			frames = append(frames, fr)
 			if fr.Status == UpgradeStatusStarted {
 				cancel()
 			}
-			return nil
 		}
 
-		require.NoError(t, e.Upgrade(ctx, Frame{Type: FrameAssignUpgrade, ID: "up-6", Version: "v1"}, send))
+		e.Upgrade(ctx, Frame{Type: FrameAssignUpgrade, ID: "up-6", Version: "v1"}, send)
 
 		assert.Len(t, frames, 2)
 	})

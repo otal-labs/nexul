@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,12 +52,7 @@ type Gateway struct {
 
 // hasNetwork reports whether the gateway is already connected to network (home or joined).
 func (g *Gateway) hasNetwork(network string) bool {
-	for _, n := range g.Networks {
-		if n == network {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(g.Networks, network)
 }
 
 // CreateGatewayInput is the validated input to Service.CreateGateway.

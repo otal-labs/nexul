@@ -290,7 +290,8 @@ type span struct {
 }
 
 // Secrets replaces every secret in s with its placeholder and counts them. A JSON object or array, such as a tool
-// call's detail, is masked value by value and encoded again, so no match ever starts inside an escape.
+// call's detail, is masked value by value and encoded again, so no match ever starts inside an escape. That drops the first
+// of two equal keys unread, which counts as one found: a caller keeps the text it had when nothing was.
 func Secrets(s string) (string, int) {
 	if tree, ok := decodeJSON(s); ok {
 		tree, n := maskTree(tree)
@@ -299,7 +300,7 @@ func Secrets(s string) (string, int) {
 		}
 		out, err := json.Marshal(tree)
 		if err == nil {
-			return string(out), n
+			return string(out), max(n, 1)
 		}
 	}
 	out, n := plain(s)
@@ -446,6 +447,12 @@ func maskTree(v any) (any, int) {
 	return v, n
 }
 
+// Tree masks a decoded JSON value in place as JSON does.
+func Tree(v any) any {
+	out, _ := maskTree(v)
+	return out
+}
+
 // Tokens is Secrets without the count, for a line that is only saved.
 func Tokens(s string) string {
 	out, _ := Secrets(s)
@@ -454,7 +461,7 @@ func Tokens(s string) string {
 
 // cutToken is a credential's known start running to the end of a text that may have been cut inside it, with the ellipsis.
 var cutToken = regexp.MustCompile(`(?:^|[^A-Za-z0-9_])(` + strings.Join([]string{
-	`(?:depr?_|ses_|dat_|dit_|nx(?:a|e|r|s|sp|ci)_|gh[pousr]_|github_pat_|glpat-|AKIA|ASIA|xox[abposr]-|AIza|eyJ|[sr]k_|sk-)[A-Za-z0-9_.-]+`,
+	`(?:depr?_|ses_|dat_|dit_|nx(?:a|e|r|s|sp|st|ci)_|gh[pousr]_|github_pat_|glpat-|AKIA|ASIA|xox[abposr]-|AIza|eyJ|[sr]k_|sk-)[A-Za-z0-9_.-]+`,
 	`[Bb]earer\s+[A-Za-z._~+/=-]*[0-9][A-Za-z0-9._~+/=-]*`,
 	`-----BEGIN.*`,
 	`(?i:[a-z0-9_.-]*(?:secret|token|password|passwd|api_?key|private_key|access_key))["']?\s*[=:]\s*\S+`,

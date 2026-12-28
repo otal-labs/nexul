@@ -48,6 +48,8 @@ type knownSet struct {
 	order     []learnedRef
 	// probes and confirms count head lookups and HMACs, the two costs a scan must keep rare.
 	probes, confirms atomic.Int64
+	// grown counts the values learned, so a caller that keeps masked text knows when to mask it again.
+	grown atomic.Uint64
 }
 
 var known = newKnownSet()
@@ -71,6 +73,10 @@ func Learn(values ...string) {
 		known.learn(v)
 	}
 }
+
+// Generation moves whenever a value is learned: text masked under an older one may hold a secret known only since. Read it
+// before masking, so a value learned meanwhile counts as newer.
+func Generation() uint64 { return known.grown.Load() }
 
 // Forget drops values that are secret no more, such as a token its successor replaced, so a value learned often does not
 // push the others out of the set.
@@ -161,6 +167,7 @@ func (k *knownSet) add(v string) {
 	k.heads[head] = append(k.heads[head], l)
 	k.order = append(k.order, learnedRef{head, sum})
 	k.filter[(head&0xffff)>>6] |= 1 << (head & 63)
+	k.grown.Add(1)
 }
 
 // forget drops one value; its filter bit stays, which costs a lookup now and then and never a wrong mask.

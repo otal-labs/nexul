@@ -18,7 +18,7 @@ type ProcessedEventsRepo struct {
 // Record satisfies processed.Storer directly (no adapter layer): it marks eventID as processed, idempotently.
 func (r *ProcessedEventsRepo) Record(ctx context.Context, eventID string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).RecordProcessedEvent(ctx, sqlcgen.RecordProcessedEventParams{
+		_, err := r.q.WithTx(tx).ClaimProcessedEvent(ctx, sqlcgen.ClaimProcessedEventParams{
 			EventID: eventID, ProcessedAt: time.Now().UTC().Unix(),
 		})
 		if err != nil {

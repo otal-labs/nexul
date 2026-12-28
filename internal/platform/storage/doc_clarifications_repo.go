@@ -74,12 +74,12 @@ func (r *DocsRepo) CreateClarificationRound(ctx context.Context, round *docs.Cla
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).InsertDocClarificationRound(ctx, sqlcgen.InsertDocClarificationRoundParams{
 			DocID: round.DocID, Round: int64(round.Round), StartedBy: round.StartedBy, TrailID: round.TrailID,
-			StartedAt: round.StartedAt.Unix(), Running: int64(boolInt(round.Running)), TookLock: int64(boolInt(round.TookLock)),
+			StartedAt: round.StartedAt.Unix(), Running: boolToInt(round.Running), TookLock: boolToInt(round.TookLock),
 		})
 		if err != nil {
 			return fmt.Errorf("insert round %d of doc %s: %w", round.Round, round.DocID, classifyWriteErr(err))
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -92,7 +92,7 @@ func (r *DocsRepo) SaveClarification(ctx context.Context, changes []docs.RoundCh
 		}
 		inserts = append(inserts, sqlcgen.InsertDocClarificationQuestionParams{
 			ID: q.ID, DocID: q.DocID, Round: int64(q.Round), Position: int64(q.Position), Question: q.Question, Why: q.Why,
-			Options: string(options), MultiSelect: int64(boolInt(q.MultiSelect)),
+			Options: string(options), MultiSelect: boolToInt(q.MultiSelect),
 		})
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
@@ -108,7 +108,7 @@ func (r *DocsRepo) SaveClarification(ctx context.Context, changes []docs.RoundCh
 				return fmt.Errorf("insert question %q: %w", p.Question, classifyWriteErr(err))
 			}
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -132,7 +132,7 @@ func (r *DocsRepo) DeleteClarificationRound(ctx context.Context, docID string, r
 		if err := affectedOne(n, err, "delete round %d of doc %s", round, docID); err != nil {
 			return err
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -144,7 +144,7 @@ func (r *DocsRepo) SaveClarificationAnswer(ctx context.Context, question *docs.C
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		n, err := q.UpdateDocClarificationAnswer(ctx, sqlcgen.UpdateDocClarificationAnswerParams{
-			Selected: string(selected), FreeText: question.Text, Skipped: int64(boolInt(question.Skipped)),
+			Selected: string(selected), FreeText: question.Text, Skipped: boolToInt(question.Skipped),
 			AnsweredBy: question.AnsweredBy, AnsweredAt: unixOrZero(question.AnsweredAt), ID: question.ID,
 		})
 		if err := affectedOne(n, err, "save answer to question %s", question.ID); err != nil {
@@ -159,7 +159,7 @@ func (r *DocsRepo) SaveClarificationAnswer(ctx context.Context, question *docs.C
 				evts = append(evts, *roundAnswered)
 			}
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

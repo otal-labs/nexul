@@ -81,14 +81,10 @@ func (s *Service) CreateInterview(ctx context.Context, projectID, via string) (*
 	if !errors.Is(err, apperrs.ErrNotFound) {
 		return nil, fmt.Errorf("get interview for project %s: %w", projectID, err)
 	}
-	body, err := richtext.Normalize("")
-	if err != nil {
-		return nil, fmt.Errorf("normalize an empty interview body: %w", err)
-	}
 	now := s.now().UTC()
 	m := &Memory{
 		ID: ids.New(), WorkspaceID: workspaceID, ProjectID: projectID, Kind: KindInterview,
-		Title: interviewTitle, WhenToUse: interviewWhenToUse, Body: body, AlwaysIncluded: true, Version: 1,
+		Title: interviewTitle, WhenToUse: interviewWhenToUse, Body: richtext.Normalize(""), AlwaysIncluded: true, Version: 1,
 		CreatedBy: actor.ID, CreatedAt: now, UpdatedBy: actor.ID, UpdatedAt: now, Publish: true, MayPublish: true,
 	}
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: toRef(m), AuthorID: actor.ID}}
@@ -217,11 +213,7 @@ func (s *Service) instanceTemplate(ctx context.Context) (string, error) {
 
 // checkInterviewBody enforces MaxInterviewChars on a stored rich-text body, measured as the markdown a turn sends.
 func checkInterviewBody(body string) error {
-	md, err := richtext.ToMarkdown(body)
-	if err != nil {
-		return fmt.Errorf("export interview body: %w", err)
-	}
-	n := utf8.RuneCountInString(md)
+	n := utf8.RuneCountInString(richtext.ToMarkdown(body))
 	if n <= MaxInterviewChars {
 		return nil
 	}

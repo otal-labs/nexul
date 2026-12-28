@@ -252,7 +252,7 @@ func TestHandler_RunInContainer(t *testing.T) {
 		send(Frame{Type: FrameShellOutput, ID: f.ID, Lines: []ContainerLogLine{{TS: "t", Stream: LogStreamStdout, Line: "done"}}})
 		return Frame{Type: FrameShellResult, ID: f.ID, Status: ShellStatusSucceeded}
 	}})
-	run := ShellRun{ID: "r1", Script: "true", Timeout: time.Minute}
+	run := shelljob.Run{ID: "r1", Command: "true", Timeout: time.Minute}
 
 	require.ErrorIs(t, h.RunInContainer(t.Context(), shelljob.Container{Machine: "elsewhere", Name: "web"}, run, newRecordingSink()), apperrs.ErrRetryable)
 
@@ -264,7 +264,7 @@ func TestHandler_RunInContainer(t *testing.T) {
 	h.connOnMachine("m1").version = "v9.0.0"
 	sink := newRecordingSink()
 	require.NoError(t, h.RunInContainer(t.Context(), shelljob.Container{Machine: "m1", Name: "web"}, run, sink))
-	assert.Equal(t, ShellResult{Status: ShellStatusSucceeded}, <-sink.done)
+	assert.Equal(t, shelljob.End{Status: ShellStatusSucceeded}, <-sink.done)
 	assert.Equal(t, "done", sink.lines[0].Line)
 	f := <-asked
 	assert.Equal(t, []any{"web", "true", 60}, []any{f.Container, f.Script, f.TimeoutSeconds})
@@ -272,4 +272,10 @@ func TestHandler_RunInContainer(t *testing.T) {
 	refused, ok := refusal(f)
 	assert.True(t, ok)
 	assert.Equal(t, ShellStatusRefused, refused.Status)
+}
+
+func TestRunInContainer_AValueTheLinesCutGoesThroughIsHidden(t *testing.T) {
+	_, out, _ := runInWeb(t, "web", fmt.Sprintf(`printf '%%%ds' x | tr ' ' x; echo s3cr3t-value`, logLineMaxBytes-4), 30)
+	got := out.output()
+	assert.Equal(t, "xxx•…", strings.TrimSpace(got[max(len(got)-len("xxx•…\n"), 0):]))
 }

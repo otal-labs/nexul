@@ -81,7 +81,7 @@ func (s *Service) CaseReady(ctx context.Context, t CaseTurn, base string) (strin
 	if base != "" {
 		missing = "commit " + base + " is not in the project's folder on this computer; fetch it there"
 	}
-	job, err := s.runAndWait(ctx, t, folder, `git rev-parse --verify --quiet "`+cmp.Or(base, "HEAD")+`^{commit}"`, caseReadyLimit)
+	job, err := s.CheckCase(ctx, t, folder, `git rev-parse --verify --quiet "`+cmp.Or(base, "HEAD")+`^{commit}"`, caseReadyLimit)
 	if err != nil {
 		return "", err
 	}
@@ -95,7 +95,8 @@ func (s *Service) CaseReady(ctx context.Context, t CaseTurn, base string) (strin
 	return commit, nil
 }
 
-func (s *Service) runAndWait(ctx context.Context, t CaseTurn, folder, command string, limit time.Duration) (*shelljob.Job, error) {
+// CheckCase runs command in folder on the turn's computer, waits for it, and returns how it ended.
+func (s *Service) CheckCase(ctx context.Context, t CaseTurn, folder, command string, limit time.Duration) (*shelljob.Job, error) {
 	job, err := s.RunCommand(ctx, t.UserID, t.Target.Computer.ID, shelljob.Input{Command: command, Cwd: folder, Timeout: limit})
 	if err != nil {
 		return nil, err
@@ -254,9 +255,4 @@ func (s *Service) takeBackCase(ctx context.Context, userID, computerID, sessionI
 		return ErrCaseAgentGoing
 	}
 	return nil
-}
-
-// CheckCase runs command in folder on the turn's computer and returns how it ended.
-func (s *Service) CheckCase(ctx context.Context, t CaseTurn, folder, command string, limit time.Duration) (*shelljob.Job, error) {
-	return s.runAndWait(ctx, t, folder, command, limit)
 }

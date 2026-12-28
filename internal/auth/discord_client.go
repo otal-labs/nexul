@@ -2,8 +2,6 @@ package auth
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -46,20 +44,7 @@ func (c *HTTPDiscordClient) Exchange(ctx context.Context, code string) (string, 
 }
 
 // FetchUser fetches /users/@me (identify + email scopes); an unverified email is refused, the allowlist matches on it.
-func (c *HTTPDiscordClient) FetchUser(ctx context.Context, accessToken string) (user *ProviderUser, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.userURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+accessToken)
-	req.Header.Set("Accept", "application/json")
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("fetch user: %w", apperrs.Retryable(err))
-	}
-	defer func() {
-		err = errors.Join(err, resp.Body.Close())
-	}()
+func (c *HTTPDiscordClient) FetchUser(ctx context.Context, accessToken string) (*ProviderUser, error) {
 	var body struct {
 		ID         string `json:"id"`
 		Username   string `json:"username"`
@@ -68,8 +53,8 @@ func (c *HTTPDiscordClient) FetchUser(ctx context.Context, accessToken string) (
 		Email      string `json:"email"`
 		Verified   bool   `json:"verified"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return nil, fmt.Errorf("fetch user: %w", apperrs.Retryable(err))
+	if err := fetchUser(ctx, c.client, c.userURL, accessToken, &body); err != nil {
+		return nil, err
 	}
 	if body.ID == "" || body.Email == "" {
 		return nil, fmt.Errorf("%w: discord returned an incomplete user (is the email scope granted?)", apperrs.ErrUnauthorized)

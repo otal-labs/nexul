@@ -154,7 +154,7 @@ type TicketTypeSource interface {
 	Get(ctx context.Context, id string) (*TicketType, error)
 }
 
-// AccessChecker reports whether a user may act on a document; tickets are workspace-level in v1, no check needed.
+// AccessChecker reports whether a user may act on a document, and on a ticket through its project (ADR 0317).
 type AccessChecker interface {
 	Can(ctx context.Context, userID, docID string, action permissions.Action) (bool, error)
 	// CanDocs answers Can for many docs at once, an empty projectID meaning each doc's own.

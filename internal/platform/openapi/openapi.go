@@ -64,7 +64,7 @@ func (s *Spec) register(method, path, summary string, tags ...string) {
 		item = &PathItem{}
 		s.paths[path] = item
 	}
-	op := &Operation{Summary: summary, Tags: tags}
+	op := &Operation{Summary: summary, Tags: tags, Responses: defaultResponses()}
 	if len(tags) == 0 {
 		op.Tags = nil
 	}
@@ -147,7 +147,7 @@ type tagEntry struct {
 type document struct {
 	OpenAPI    string                 `json:"openapi"`
 	Info       Info                   `json:"info"`
-	Paths      map[string]any         `json:"paths"`
+	Paths      map[string]*PathItem   `json:"paths"`
 	Tags       []tagEntry             `json:"tags,omitempty"`
 	Security   *[]map[string][]string `json:"security,omitempty"`
 	Components map[string]any         `json:"components,omitempty"`
@@ -155,21 +155,6 @@ type document struct {
 
 // JSON renders the OpenAPI document.
 func (s *Spec) JSON() ([]byte, error) {
-	paths := make(map[string]any, len(s.paths))
-	for path, item := range s.paths {
-		if !item.isEmpty() {
-			paths[path] = item
-		}
-	}
-
-	for _, item := range s.paths {
-		for _, op := range item.operations() {
-			if op.Responses == nil {
-				op.Responses = defaultResponses()
-			}
-		}
-	}
-
 	tags := make([]tagEntry, 0, len(s.tags))
 	for tag, desc := range s.tags {
 		tags = append(tags, tagEntry{Name: tag, Description: desc})
@@ -179,7 +164,7 @@ func (s *Spec) JSON() ([]byte, error) {
 	doc := document{
 		OpenAPI: "3.0.3",
 		Info:    s.info,
-		Paths:   paths,
+		Paths:   s.paths,
 		Tags:    tags,
 	}
 	if s.security {
@@ -205,20 +190,6 @@ func defaultResponses() map[string]Response {
 		"401": {Description: "Unauthorized"},
 		"500": {Description: "Internal error"},
 	}
-}
-
-func (p *PathItem) isEmpty() bool {
-	return p.Get == nil && p.Post == nil && p.Put == nil && p.Patch == nil && p.Delete == nil
-}
-
-func (p *PathItem) operations() []*Operation {
-	var out []*Operation
-	for _, op := range []*Operation{p.Get, p.Post, p.Put, p.Patch, p.Delete} {
-		if op != nil {
-			out = append(out, op)
-		}
-	}
-	return out
 }
 
 // Handler serves /openapi.json and a Swagger UI page at /swagger.

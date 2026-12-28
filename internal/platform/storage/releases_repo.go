@@ -130,14 +130,6 @@ func (r *TicketsRepo) SetTicketRelease(ctx context.Context, ticketID, releaseID 
 	})
 }
 
-func (r *TicketsRepo) ShareWorkspace(ctx context.Context, projectA, projectB string) (bool, error) {
-	same, err := r.q.ReleaseProjectsShareWorkspace(ctx, sqlcgen.ReleaseProjectsShareWorkspaceParams{A: projectA, B: projectB})
-	if err != nil {
-		return false, fmt.Errorf("compare workspaces of projects %s and %s: %w", projectA, projectB, err)
-	}
-	return same, nil
-}
-
 // SearchReleases reads the newest live releases of a workspace whose name holds needle, for the search box to filter by
 // access.
 func (r *TicketsRepo) SearchReleases(ctx context.Context, workspaceID, needle string, limit int) ([]*tickets.Release, error) {

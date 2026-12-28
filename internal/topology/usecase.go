@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -146,10 +147,8 @@ func (s *Service) RemoveNode(ctx context.Context, workspaceID string, nodeID str
 	if err != nil {
 		return nil, err
 	}
-	for _, n := range c.Nodes {
-		if n.ID == nodeID && n.Type == NodeService {
-			return nil, fmt.Errorf("%w: service node %q is auto-managed and cannot be removed on the canvas", apperrs.ErrInvalid, nodeID)
-		}
+	if slices.ContainsFunc(c.Nodes, func(n Node) bool { return n.ID == nodeID && n.Type == NodeService }) {
+		return nil, fmt.Errorf("%w: service node %q is auto-managed and cannot be removed on the canvas", apperrs.ErrInvalid, nodeID)
 	}
 	if err := dropNode(c, nodeID); err != nil {
 		return nil, err
@@ -173,10 +172,8 @@ func (s *Service) AddEdge(ctx context.Context, workspaceID string, e Edge) (*Can
 	if err != nil {
 		return nil, err
 	}
-	for _, existing := range c.Edges {
-		if existing.ID == e.ID {
-			return nil, fmt.Errorf("add edge: %w: edge %q already exists", apperrs.ErrConflict, e.ID)
-		}
+	if slices.ContainsFunc(c.Edges, func(existing Edge) bool { return existing.ID == e.ID }) {
+		return nil, fmt.Errorf("add edge: %w: edge %q already exists", apperrs.ErrConflict, e.ID)
 	}
 	c.Edges = append(c.Edges, e)
 	if err := s.save(ctx, workspaceID, c); err != nil {
@@ -198,12 +195,7 @@ func (s *Service) RemoveEdge(ctx context.Context, workspaceID string, edgeID str
 	if err != nil {
 		return nil, err
 	}
-	kept := make([]Edge, 0, len(c.Edges))
-	for _, e := range c.Edges {
-		if e.ID != edgeID {
-			kept = append(kept, e)
-		}
-	}
+	kept := slices.DeleteFunc(slices.Clone(c.Edges), func(e Edge) bool { return e.ID == edgeID })
 	if len(kept) == len(c.Edges) {
 		return nil, fmt.Errorf("%w: edge %q not found", apperrs.ErrNotFound, edgeID)
 	}
@@ -280,9 +272,11 @@ func (s *Service) RenameServiceNode(ctx context.Context, serviceID string, name 
 	if err != nil {
 		return nil, err
 	}
-	if n := serviceNode(c, serviceID); n != nil {
-		n.Data.Name = name
+	n := serviceNode(c, serviceID)
+	if n == nil {
+		return c, nil
 	}
+	n.Data.Name = name
 	if err := s.save(ctx, registryKey, c); err != nil {
 		return nil, err
 	}
@@ -393,8 +387,7 @@ func (s *Service) load(ctx context.Context, key string) (*Canvas, error) {
 		}
 		return nil, fmt.Errorf("load topology %s: %w", key, err)
 	}
-	c, _ = Migrate(c)
-	return c, nil
+	return Migrate(c), nil
 }
 
 // save persists the canvas and enqueues topology.updated via the outbox in the same transaction.
@@ -432,10 +425,8 @@ func serviceNode(c *Canvas, serviceID string) *Node {
 }
 
 func appendNode(c *Canvas, n Node) error {
-	for _, existing := range c.Nodes {
-		if existing.ID == n.ID {
-			return fmt.Errorf("add node: %w: node %q already exists", apperrs.ErrConflict, n.ID)
-		}
+	if slices.ContainsFunc(c.Nodes, func(existing Node) bool { return existing.ID == n.ID }) {
+		return fmt.Errorf("add node: %w: node %q already exists", apperrs.ErrConflict, n.ID)
 	}
 	c.Nodes = append(c.Nodes, n)
 	return nil
@@ -443,12 +434,7 @@ func appendNode(c *Canvas, n Node) error {
 
 // dropNode removes a node and every edge referencing it, so edges always reference existing nodes.
 func dropNode(c *Canvas, nodeID string) error {
-	kept := make([]Node, 0, len(c.Nodes))
-	for _, n := range c.Nodes {
-		if n.ID != nodeID {
-			kept = append(kept, n)
-		}
-	}
+	kept := slices.DeleteFunc(slices.Clone(c.Nodes), func(n Node) bool { return n.ID == nodeID })
 	if len(kept) == len(c.Nodes) {
 		return fmt.Errorf("%w: node %q not found", apperrs.ErrNotFound, nodeID)
 	}
@@ -463,11 +449,6 @@ func edgesBetween(nodes []Node, edges []Edge) []Edge {
 	for _, n := range nodes {
 		present[n.ID] = true
 	}
-	out := make([]Edge, 0, len(edges))
-	for _, e := range edges {
-		if present[e.Source] && present[e.Target] {
-			out = append(out, e)
-		}
-	}
-	return out
+	// A canvas may be sent without edges, and a clone of none is null to whoever reads the answer or the event.
+	return slices.DeleteFunc(append([]Edge{}, edges...), func(e Edge) bool { return !present[e.Source] || !present[e.Target] })
 }

@@ -47,8 +47,8 @@ func (s *Service) RunText(ctx context.Context, t TextTurn) (string, error) {
 		Session: resolved.Computer.Session(), ProjectID: resolved.HarnessProjectID, Provider: resolved.Provider, Model: resolved.Model,
 		ModelOptions: resolved.ModelOptions, TurnID: ids.New(),
 	}
-	turnID, opened := target.TurnID, time.Time{}
-	target.Opening = func(sessionID string) { target.SessionID, opened = sessionID, s.now() }
+	turnID := target.TurnID
+	target.Opening = func(sessionID string) { target.SessionID = sessionID }
 	held, err := s.HoldRun(ctx, t.WorkspaceID, t.ProjectID, resolved.Computer, &target, false)
 	if err != nil {
 		return "", err
@@ -69,7 +69,8 @@ func (s *Service) RunText(ctx context.Context, t TextTurn) (string, error) {
 		return text, nil
 	}
 	if target.SessionID != "" {
-		endErr := s.EndCase(ctx, t.UserID, resolved.Computer.ID, target.SessionID, turnID, opened)
+		// The turn asked for no worktree, so none is waited for.
+		endErr := s.EndCase(ctx, t.UserID, resolved.Computer.ID, target.SessionID, turnID, time.Time{})
 		agentDone = endErr == nil
 		err = errors.Join(err, endErr)
 	}

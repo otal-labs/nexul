@@ -34,6 +34,7 @@ var storedProjectReads = map[string]struct {
 	"plays runAgain Trail.HarnessProjectID":               {2, "starts again there only while goneFrom says the computer lists it"},
 	"plays goneFrom Trail.HarnessProjectID":               {1, "asks the computer, own or shared, whether it lists the project"},
 	"plays trailTarget Trail.HarnessProjectID":            {1, "a follow-up in the run's own thread, which fails where it is if the folder went"},
+	"plays redactTrail Trail.HarnessProjectID":            {1, "copies it onto the masked trail as it is stored, and uses it for nothing"},
 }
 
 // TestStoredT3Projects_AreReadOnlyWhereChecked: a chat folder, a picked checkout and a recorded run's project name a

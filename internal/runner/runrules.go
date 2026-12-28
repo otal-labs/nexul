@@ -19,6 +19,7 @@ import (
 	"github.com/coder/websocket"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/toolrules"
 	"github.com/otal-labs/nexul/internal/platform/version"
@@ -233,11 +234,7 @@ func (h heldRuns) hold(session string, rules []toolrules.Rule, fresh bool) error
 		}
 	}
 	// Written aside and moved in, so the hook never reads half a file.
-	tmp := h.rules(session) + ".new"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return fmt.Errorf("write the rules: %w", err)
-	}
-	if err := os.Rename(tmp, h.rules(session)); err != nil {
+	if err := osfile.WriteFile(h.rules(session), raw, 0o600); err != nil {
 		return fmt.Errorf("write the rules: %w", err)
 	}
 	return nil

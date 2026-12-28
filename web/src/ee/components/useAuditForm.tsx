@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { useActionState } from "@/hooks/useActionState";
@@ -9,6 +10,8 @@ import { AuditFormSchema, auditFormValues, auditPatchOf, type AuditFormData, typ
 // The days, the destination, its secret and the switch save together from the card's footer.
 export const useAuditForm = (settings: AuditSettings) => {
   const save = useSaveAuditSettings();
+  // Shown until it stops being the saved one: a save that leaves the secret alone keeps it on screen.
+  const [madeSecret, setMadeSecret] = useState<string>();
   const [saved, flash] = useFlash();
   const writable = useActionState({ permission: "instance:write" }).state === "live";
   const disabled = !writable || !settings.unlocked;
@@ -22,7 +25,8 @@ export const useAuditForm = (settings: AuditSettings) => {
 
   const onSubmit = async (data: AuditFormData) => {
     try {
-      await save.mutateAsync(auditPatchOf(data));
+      const { new_secret } = await save.mutateAsync(auditPatchOf(data));
+      if (new_secret || data.stream_secret) setMadeSecret(new_secret);
       form.reset({ ...data, stream_secret: "" });
       flash();
     } catch {
@@ -30,5 +34,5 @@ export const useAuditForm = (settings: AuditSettings) => {
     }
   };
 
-  return { form, disabled, saved, madeSecret: save.data?.new_secret, onSubmit: form.handleSubmit(onSubmit) };
+  return { form, disabled, saved, madeSecret: settings.stream_secret_set ? madeSecret : undefined, setMadeSecret, onSubmit: form.handleSubmit(onSubmit) };
 };

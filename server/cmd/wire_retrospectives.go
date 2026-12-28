@@ -122,9 +122,5 @@ func (p playsRetrospectives) Retrospective(ctx context.Context, docID string) (p
 		return plays.RetrospectiveDoc{}, fmt.Errorf("%w: anyone can open the retrospective, through a public site or a share link, and a draft is never "+
 			"written straight onto the internet; move it out of the published folder and revoke its share links, then draft", apperrs.ErrConflict)
 	}
-	text, err := richtext.ToMarkdown(doc.Body)
-	if err != nil {
-		return plays.RetrospectiveDoc{}, fmt.Errorf("render doc %s: %w", docID, err)
-	}
-	return plays.RetrospectiveDoc{ProjectID: doc.ProjectID, Text: text}, nil
+	return plays.RetrospectiveDoc{ProjectID: doc.ProjectID, Text: richtext.ToMarkdown(doc.Body)}, nil
 }

@@ -159,14 +159,8 @@ func (h *Handler) listConversations(w http.ResponseWriter, r *http.Request) {
 	}
 	// Without a paging parameter the route answers the whole list, as callers before paging expect.
 	if q.Has("limit") || q.Has("offset") {
-		offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
-		limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
-		cs, total, err := h.svc.PageConversations(r.Context(), q.Get("workspace_id"), identity.UserID(r.Context()), paging.Window{Offset: offset, Limit: limit}, kinds...)
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, conversationPage{Items: cs, Total: total})
+		cs, total, err := h.svc.PageConversations(r.Context(), q.Get("workspace_id"), identity.UserID(r.Context()), httpx.Window(r), kinds...)
+		httpx.Reply(w, http.StatusOK, conversationPage{Items: cs, Total: total}, err)
 		return
 	}
 	cs, err := h.svc.ListConversations(r.Context(), q.Get("workspace_id"), identity.UserID(r.Context()), kinds...)
@@ -205,7 +199,8 @@ func (h *Handler) setPrivate(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	h.writeConversation(w)(h.svc.SetChannelPrivate(r.Context(), r.PathValue("id"), req.Private, req.MemberIDs))
+	c, err := h.svc.SetChannelPrivate(r.Context(), r.PathValue("id"), req.Private, req.MemberIDs)
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 func (h *Handler) addMembers(w http.ResponseWriter, r *http.Request) {
@@ -214,25 +209,18 @@ func (h *Handler) addMembers(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	h.writeConversation(w)(h.svc.AddChannelMembers(r.Context(), r.PathValue("id"), req.UserIDs))
+	c, err := h.svc.AddChannelMembers(r.Context(), r.PathValue("id"), req.UserIDs)
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 func (h *Handler) removeMember(w http.ResponseWriter, r *http.Request) {
-	h.writeConversation(w)(h.svc.RemoveChannelMembers(r.Context(), r.PathValue("id"), []string{r.PathValue("userID")}))
+	c, err := h.svc.RemoveChannelMembers(r.Context(), r.PathValue("id"), []string{r.PathValue("userID")})
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 func (h *Handler) leave(w http.ResponseWriter, r *http.Request) {
-	h.writeConversation(w)(h.svc.RemoveChannelMembers(r.Context(), r.PathValue("id"), []string{identity.UserID(r.Context())}))
-}
-
-func (h *Handler) writeConversation(w http.ResponseWriter) func(*Conversation, error) {
-	return func(c *Conversation, err error) {
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, c)
-	}
+	c, err := h.svc.RemoveChannelMembers(r.Context(), r.PathValue("id"), []string{identity.UserID(r.Context())})
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 func (h *Handler) renameConversation(w http.ResponseWriter, r *http.Request) {
@@ -246,11 +234,8 @@ func (h *Handler) renameConversation(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) deleteConversation(w http.ResponseWriter, r *http.Request) {
-	if _, err := h.svc.DeleteChannel(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	_, err := h.svc.DeleteChannel(r.Context(), r.PathValue("id"))
+	httpx.NoContent(w, err)
 }
 
 func (h *Handler) createDM(w http.ResponseWriter, r *http.Request) {

@@ -37,6 +37,17 @@ func New(ctx context.Context, token, version string) (*Resolver, error) {
 	return &Resolver{client: client, secrets: client.Secrets()}, nil
 }
 
+// Setup opens the manager with token once the process runs.
+func Setup(token, version string) secretref.Setup {
+	return secretref.Setup{Scheme: "op", Open: func(ctx context.Context) (secretref.Resolver, error) {
+		r, err := New(ctx, token, version)
+		if err != nil {
+			return nil, err // a nil *Resolver in the interface would not be nil
+		}
+		return r, nil
+	}}
+}
+
 func (r *Resolver) Scheme() string { return "op" }
 
 // ResolveAll is one SDK call, one read against the token's hourly limit however many refs it holds.

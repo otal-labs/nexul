@@ -81,9 +81,6 @@ func ParseSkillFile(text string) (SkillFile, error) {
 	if f.Body == "" {
 		return SkillFile{}, fmt.Errorf("%w: the memory needs a body below the frontmatter", apperrs.ErrInvalid)
 	}
-	if _, err := richtext.Normalize(f.Body); err != nil {
-		return SkillFile{}, fmt.Errorf("%w: the body is not markdown the editor can hold: %v", apperrs.ErrInvalid, err)
-	}
 	return f, nil
 }
 
@@ -144,9 +141,5 @@ func SeedOf(text string) (Seed, error) {
 	if err != nil {
 		return Seed{}, err
 	}
-	body, err := richtext.Normalize(f.Body)
-	if err != nil {
-		return Seed{}, fmt.Errorf("%w: %v", apperrs.ErrInvalid, err)
-	}
-	return Seed{Title: f.Name, WhenToUse: f.Description, Body: body, AlwaysIncluded: f.AlwaysIncluded, Footer: f.Footer}, nil
+	return Seed{Title: f.Name, WhenToUse: f.Description, Body: richtext.Normalize(f.Body), AlwaysIncluded: f.AlwaysIncluded, Footer: f.Footer}, nil
 }

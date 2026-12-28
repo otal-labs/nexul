@@ -142,17 +142,25 @@ func (s *Service) postUserMessage(ctx context.Context, conversationID, authorID,
 		return nil, err
 	}
 	m.DiffLine = line
-	// A run held to a toolset never starts an @Agent turn, which would run on its person's full token (ADR 0228); nor does an
-	// automation, whose turns would pass the caps on automatic runs (ADR 0242), nor a token held to scopes (ADR 0298).
-	if actor, _ := identity.ActorFromCtx(ctx); turn.None || mcptool.Toolset(actor.Toolset).Narrowed() || actor.Automation != nil || actor.Scopes != nil {
-		m.Mentions = slices.DeleteFunc(m.Mentions, func(x Mention) bool { return x.Kind == MentionAgent })
+	if turn.None || startsNoTurn(ctx) {
+		m.Mentions = slices.DeleteFunc(m.Mentions, isAgentMention)
 	}
 	// A token held to projects starts no agent: the turn would run on a computer holding its own unscoped token (ADR 0249).
-	if heldToProjects(ctx) && slices.ContainsFunc(m.Mentions, func(x Mention) bool { return x.Kind == MentionAgent }) {
+	if heldToProjects(ctx) && slices.ContainsFunc(m.Mentions, isAgentMention) {
 		return nil, fmt.Errorf("%w: a token held to projects cannot start an @Agent turn; post it without @Agent", apperrs.ErrInvalid)
 	}
 	return s.post(ctx, m, authorID, turn)
 }
+
+// startsNoTurn is a caller whose @Agent mention starts no turn: a run held to a toolset, whose turn would run on its person's
+// full token (ADR 0228), an automation, whose turns would pass the caps on automatic runs (ADR 0242), and a token held to
+// scopes (ADR 0298).
+func startsNoTurn(ctx context.Context) bool {
+	actor, _ := identity.ActorFromCtx(ctx)
+	return mcptool.Toolset(actor.Toolset).Narrowed() || actor.Automation != nil || actor.Scopes != nil
+}
+
+func isAgentMention(m Mention) bool { return m.Kind == MentionAgent }
 
 // PostAgentMessage persists the Agent's final turn reply with the work it handed off; in-progress text only streams
 // live. The reply posts as the person who asked, so it takes what their own post would.
@@ -393,7 +401,7 @@ func cutReplies(out []Handoff, size int) {
 		share := budget / (len(order) - k)
 		if lens[i] > share {
 			// An escape never shrinks a byte, so cutting the excess as raw bytes cuts at least as much JSON.
-			out[i].Reply = harness.CapBytes(out[i].Reply, max(len(out[i].Reply)-(lens[i]-share), 0))
+			out[i].Reply = limits.CutBytes(out[i].Reply, max(len(out[i].Reply)-(lens[i]-share), 0))
 			lens[i] = share
 		}
 		budget -= lens[i]
@@ -436,7 +444,11 @@ func (s *Service) PostExternalMessage(ctx context.Context, p ExternalPost) (*Mes
 
 // PostSystemMessage posts an inline system message attributed to the user it's for.
 func (s *Service) PostSystemMessage(ctx context.Context, conversationID, viaUserID, body string) (*Message, error) {
-	return s.postMessage(ctx, conversationID, viaUserID, body, AuthorSystem)
+	m, err := s.newMessage(conversationID, viaUserID, body, AuthorSystem)
+	if err != nil {
+		return nil, err
+	}
+	return s.create(ctx, m)
 }
 
 // PostSystemNotice posts a system message under an id derived from key, so posting the same key again changes nothing.
@@ -465,14 +477,6 @@ func (s *Service) postNotice(ctx context.Context, m *Message, key string) error 
 		return nil
 	}
 	return err
-}
-
-func (s *Service) postMessage(ctx context.Context, conversationID, authorID, body string, kind AuthorKind) (*Message, error) {
-	m, err := s.newMessage(conversationID, authorID, body, kind)
-	if err != nil {
-		return nil, err
-	}
-	return s.create(ctx, m)
 }
 
 func (s *Service) create(ctx context.Context, m *Message) (*Message, error) {
@@ -588,7 +592,8 @@ func (s *Service) EditMessage(ctx context.Context, messageID, authorID, body str
 	if err != nil {
 		return nil, fmt.Errorf("edit message %s: %w", messageID, err)
 	}
-	if err := s.readableMessage(ctx, current, authorID); err != nil {
+	c, err := s.readableMessage(ctx, current, authorID)
+	if err != nil {
 		return nil, err
 	}
 	if current.DeletedAt != nil {
@@ -604,10 +609,6 @@ func (s *Service) EditMessage(ctx context.Context, messageID, authorID, body str
 	if err := limits.Text("a message", body, current.Body); err != nil {
 		return nil, err
 	}
-	membersOnly, err := s.MembersOnly(ctx, current.ConversationID)
-	if err != nil {
-		return nil, fmt.Errorf("edit message %s: %w", messageID, err)
-	}
 	now := s.now().UTC()
 	updated := *current
 	updated.Body = body
@@ -618,7 +619,7 @@ func (s *Service) EditMessage(ctx context.Context, messageID, authorID, body str
 	updated.EditedAt = &now
 	updated.UpdatedAt = now
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicMessageUpdated, Payload: MessageUpdatedEvent{
-		Message: updated, MembersOnly: membersOnly, MentionedHandles: addedPeople(current.Body, updated.Mentions),
+		Message: updated, MembersOnly: c.MembersOnly(), MentionedHandles: addedPeople(current.Body, updated.Mentions),
 	}}
 	if err := s.repo.UpdateMessage(ctx, messageID, updated.Body, updated.Mentions, now, evt); err != nil {
 		return nil, fmt.Errorf("edit message %s: %w", messageID, err)
@@ -667,12 +668,8 @@ func (s *Service) React(ctx context.Context, messageID, callerID, emoji string, 
 	if err != nil {
 		return nil, err
 	}
-	membersOnly, err := s.MembersOnly(ctx, current.ConversationID)
-	if err != nil {
-		return nil, fmt.Errorf("react to message %s: %w", messageID, err)
-	}
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicMessageReactionsChanged, Payload: MessageReactionsChangedEvent{
-		ConversationID: current.ConversationID, MessageID: messageID, UserID: callerID, Emoji: emoji, Reacted: reacted, MembersOnly: membersOnly,
+		ConversationID: current.ConversationID, MessageID: messageID, UserID: callerID, Emoji: emoji, Reacted: reacted, MembersOnly: c.MembersOnly(),
 	}}
 	if err := s.repo.SetReaction(ctx, messageID, callerID, emoji, reacted, s.now().UTC(), evt); err != nil {
 		return nil, fmt.Errorf("react to message %s: %w", messageID, err)
@@ -698,7 +695,8 @@ func (s *Service) DeleteMessage(ctx context.Context, messageID, authorID string)
 	if err != nil {
 		return fmt.Errorf("delete message %s: %w", messageID, err)
 	}
-	if err := s.readableMessage(ctx, current, authorID); err != nil {
+	c, err := s.readableMessage(ctx, current, authorID)
+	if err != nil {
 		return err
 	}
 	if current.DeletedAt != nil {
@@ -709,10 +707,6 @@ func (s *Service) DeleteMessage(ctx context.Context, messageID, authorID string)
 	}
 	if current.AuthorID != authorID {
 		return fmt.Errorf("%w: only the author may delete this message", apperrs.ErrForbidden)
-	}
-	c, err := s.repo.GetConversation(ctx, current.ConversationID)
-	if err != nil {
-		return fmt.Errorf("delete message %s: %w", messageID, err)
 	}
 	now := s.now().UTC()
 	if err := s.repo.DeleteMessage(ctx, messageID, now, messageDeleted(current, c, now)); err != nil {
@@ -819,7 +813,7 @@ func (s *Service) PostComment(ctx context.Context, in Comment) (*Message, error)
 	}
 	m.Anchor, m.ReplyTo = anchor, replyTo
 	// A comment is review, not a request: it never starts an @Agent turn on its own.
-	m.Mentions = slices.DeleteFunc(m.Mentions, func(x Mention) bool { return x.Kind == MentionAgent })
+	m.Mentions = slices.DeleteFunc(m.Mentions, isAgentMention)
 	return s.post(ctx, m, m.AuthorID, AgentTurn{})
 }
 
@@ -882,13 +876,13 @@ func (s *Service) CommentsOfDoc(ctx context.Context, docID, callerID string, ope
 }
 
 // readableMessage refuses m to someone who cannot read its conversation as a message that does not exist, before any
-// answer about who wrote it.
-func (s *Service) readableMessage(ctx context.Context, m *Message, callerID string) error {
-	_, err := s.requireConversation(ctx, m.ConversationID, callerID)
+// answer about who wrote it, and returns that conversation.
+func (s *Service) readableMessage(ctx context.Context, m *Message, callerID string) (*Conversation, error) {
+	c, err := s.requireConversation(ctx, m.ConversationID, callerID)
 	if permissions.Refused(err) {
-		return fmt.Errorf("%w: message %s", apperrs.ErrNotFound, m.ID)
+		return nil, fmt.Errorf("%w: message %s", apperrs.ErrNotFound, m.ID)
 	}
-	return err
+	return c, err
 }
 
 // maxDocComments bounds the web's one read of a doc's comments; a doc with more is a conversation, not a review.

@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"os/exec"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/coder/websocket"
 
+	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
 	"github.com/otal-labs/nexul/internal/platform/version"
@@ -161,7 +161,7 @@ func (e *ShellExecutor) killInContainer(ctx context.Context, in containerStart, 
 
 // runTail keeps a command's process id, its first line, and then its last keep lines.
 type runTail struct {
-	mask *strings.Replacer
+	mask *containerlog.Mask
 	keep int
 
 	mu      sync.Mutex
@@ -187,8 +187,7 @@ func (t *runTail) stdout(line string) {
 }
 
 func (t *runTail) add(stream, line string) {
-	line = headString(line, logLineMaxBytes)
-	l := ContainerLogLine{TS: time.Now().UTC().Format(time.RFC3339Nano), Stream: stream, Line: t.mask.Replace(line)}
+	l := ContainerLogLine{TS: time.Now().UTC().Format(time.RFC3339Nano), Stream: stream, Line: headString(t.mask.Replace(line), logLineMaxBytes)}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if len(t.lines) == t.keep {
@@ -208,7 +207,7 @@ func (t *runTail) end() (pid int, lines []ContainerLogLine, dropped bool) {
 // RunInContainer sends run to a runner on machine, to run in in; sink gets its last lines and then its end, which a
 // dropped connection also ends. The machine's commands switch is not asked: this reaches only a container the caller
 // may already deploy.
-func (h *Handler) RunInContainer(ctx context.Context, in shelljob.Container, run ShellRun, sink ShellSink) error {
+func (h *Handler) RunInContainer(ctx context.Context, in shelljob.Container, run shelljob.Run, sink shelljob.Sink) error {
 	machine := in.Machine
 	c := h.connOnMachine(machine)
 	if c == nil {
@@ -218,6 +217,6 @@ func (h *Handler) RunInContainer(ctx context.Context, in shelljob.Container, run
 		return fmt.Errorf("%w: the runner on %s is too old to run jobs; it updates itself, then the next run goes through", apperrs.ErrConflict, machine)
 	}
 	return h.subscribeShell(ctx, c, Frame{
-		Type: FrameContainerRun, ID: run.ID, Container: in.Name, StackSlug: in.StackSlug, Script: run.Script, TimeoutSeconds: int(run.Timeout / time.Second),
+		Type: FrameContainerRun, ID: run.ID, Container: in.Name, StackSlug: in.StackSlug, Script: run.Command, TimeoutSeconds: int(run.Timeout / time.Second),
 	}, sink)
 }

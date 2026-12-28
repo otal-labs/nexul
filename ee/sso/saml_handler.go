@@ -43,15 +43,7 @@ func (h *Handler) verifySAML(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	detail, err := h.svc.CheckSAML(r.Context(), r.URL.Query().Get("check"), p)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	if detail == "" {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"detail": detail})
+	httpx.Detail(w, detail, err)
 }
 
 func (h *Handler) removeSAML(w http.ResponseWriter, r *http.Request) {
@@ -68,7 +60,8 @@ func (h *Handler) rotateSAML(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.answer(w)(h.svc.RotateSAMLCertificate(own))
+	v, err := h.svc.RotateSAMLCertificate(own)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 func (h *Handler) retireSAML(w http.ResponseWriter, r *http.Request) {
@@ -76,18 +69,8 @@ func (h *Handler) retireSAML(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.answer(w)(h.svc.RetireSAMLCertificate(own))
-}
-
-// answer writes a use-case's view, or its error.
-func (h *Handler) answer(w http.ResponseWriter) func(SAMLView, error) {
-	return func(v SAMLView, err error) {
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, v)
-	}
+	v, err := h.svc.RetireSAMLCertificate(own)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 // startSAML sends the browser to the provider with a signed AuthnRequest whose id the response must name.

@@ -37,17 +37,12 @@ func (r *DNSRepo) UpsertServiceHostname(ctx context.Context, sh dns.ServiceHostn
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).UpsertServiceHostname(ctx, sqlcgen.UpsertServiceHostnameParams{
 			Service: sh.Service, Hostname: sh.Hostname, ZoneID: sh.ZoneID, Zone: sh.Zone,
-			RecordID: sh.RecordID, RecordAdopted: int64(boolInt(sh.RecordAdopted)), RecordBefore: before, LeftRecords: left, Type: string(sh.Type), Content: sh.Content, CreatedAt: sh.CreatedAt.Unix(),
+			RecordID: sh.RecordID, RecordAdopted: boolToInt(sh.RecordAdopted), RecordBefore: before, LeftRecords: left, Type: string(sh.Type), Content: sh.Content, CreatedAt: sh.CreatedAt.Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("upsert service hostname %s: %w", sh.Service, classifyWriteErr(err))
 		}
-		for _, evt := range evts {
-			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-				return err
-			}
-		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -73,12 +68,7 @@ func (r *DNSRepo) DeleteServiceHostname(ctx context.Context, service string, evt
 		if err := affectedOne(n, err, "delete service hostname %s", service); err != nil {
 			return err
 		}
-		for _, evt := range evts {
-			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-				return err
-			}
-		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -100,19 +90,14 @@ func (r *DNSRepo) SaveTunnel(ctx context.Context, t dns.Tunnel, evts ...eventbus
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).SaveTunnel(ctx, sqlcgen.SaveTunnelParams{
 			ID: t.ID, Name: t.Name, AccountID: t.AccountID, Status: t.Status, Hostname: t.Hostname,
-			ZoneID: t.ZoneID, Zone: t.Zone, RecordID: t.RecordID, RecordAdopted: int64(boolInt(t.RecordAdopted)), RecordBefore: before,
+			ZoneID: t.ZoneID, Zone: t.Zone, RecordID: t.RecordID, RecordAdopted: boolToInt(t.RecordAdopted), RecordBefore: before,
 			LeftRecords: left, Service: t.Service,
 			AgentServiceID: t.AgentServiceID, Token: t.Token, CreatedAt: t.CreatedAt.Unix(), UpdatedAt: t.UpdatedAt.Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("save tunnel %s: %w", t.ID, classifyWriteErr(err))
 		}
-		for _, evt := range evts {
-			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-				return err
-			}
-		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -148,12 +133,7 @@ func (r *DNSRepo) DeleteTunnel(ctx context.Context, tunnelID string, evts ...eve
 		if err := affectedOne(n, err, "delete tunnel %s", tunnelID); err != nil {
 			return err
 		}
-		for _, evt := range evts {
-			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-				return err
-			}
-		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -235,12 +215,7 @@ func (r *DNSRepo) DeleteGateway(ctx context.Context, gatewayID string, evts ...e
 		if err := affectedOne(n, err, "delete gateway %s", gatewayID); err != nil {
 			return err
 		}
-		for _, evt := range evts {
-			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-				return err
-			}
-		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -289,7 +264,7 @@ func (r *DNSRepo) joinOrStartTrial(ctx context.Context, tx *sql.Tx, t dns.Trial)
 	}
 	if err == nil {
 		_, err := q.JoinTrial(ctx, sqlcgen.JoinTrialParams{
-			ExposureID: t.ExposureID, Label: t.Label, KeepRecord: int64(boolInt(t.KeepRecord)), PrevRoute: t.PrevRoute, ID: t.ID,
+			ExposureID: t.ExposureID, Label: t.Label, KeepRecord: boolToInt(t.KeepRecord), PrevRoute: t.PrevRoute, ID: t.ID,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("join trial %s: %w", t.ID, err)
@@ -307,7 +282,7 @@ func (r *DNSRepo) joinOrStartTrial(ctx context.Context, tx *sql.Tx, t dns.Trial)
 	}
 	err = q.SaveTrial(ctx, sqlcgen.SaveTrialParams{
 		ID: t.ID, GatewayID: t.GatewayID, ExposureID: t.ExposureID, Label: t.Label, ActorID: t.ActorID,
-		KeepRecord: int64(boolInt(t.KeepRecord)), KeepStack: int64(boolInt(t.KeepStack)), PrevRoute: t.PrevRoute,
+		KeepRecord: boolToInt(t.KeepRecord), KeepStack: boolToInt(t.KeepStack), PrevRoute: t.PrevRoute,
 		Deadline: t.Deadline.Unix(), CreatedAt: t.CreatedAt.Unix(),
 	})
 	if err != nil {
@@ -341,7 +316,7 @@ func (r *DNSRepo) saveExposure(ctx context.Context, tx *sql.Tx, e dns.Exposure, 
 	err = q.SaveExposure(ctx, sqlcgen.SaveExposureParams{
 		ID: e.ID, GatewayID: e.GatewayID, Hostname: e.Hostname, Service: e.Service,
 		ServiceID: sql.NullString{String: e.ServiceID, Valid: e.ServiceID != ""}, Port: int64(e.Port),
-		ZoneID: e.ZoneID, Zone: e.Zone, RecordID: e.RecordID, RecordAdopted: int64(boolInt(e.RecordAdopted)), RecordBefore: before, CreatedAt: e.CreatedAt.Unix(), UpdatedAt: e.UpdatedAt.Unix(),
+		ZoneID: e.ZoneID, Zone: e.Zone, RecordID: e.RecordID, RecordAdopted: boolToInt(e.RecordAdopted), RecordBefore: before, CreatedAt: e.CreatedAt.Unix(), UpdatedAt: e.UpdatedAt.Unix(),
 	})
 	if err != nil {
 		return fmt.Errorf("save exposure %s: %w", e.ID, classifyWriteErr(err))
@@ -446,12 +421,7 @@ func (r *DNSRepo) DeleteExposure(ctx context.Context, exposureID string, evts ..
 		if err := affectedOne(n, err, "delete exposure %s", exposureID); err != nil {
 			return err
 		}
-		for _, evt := range evts {
-			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-				return err
-			}
-		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -593,28 +563,12 @@ func toServiceHostnames(rows []sqlcgen.DnsServiceHostname) ([]*dns.ServiceHostna
 	return each(rows, toServiceHostname)
 }
 
-func (r *DNSRepo) SaveAccessServiceToken(ctx context.Context, t dns.ServiceToken) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).SaveAccessServiceToken(ctx, sqlcgen.SaveAccessServiceTokenParams{
-			TokenID: t.ID, ClientID: t.ClientID, ClientSecret: t.ClientSecret,
-			CreatedAt: t.CreatedAt.Unix(), UpdatedAt: t.UpdatedAt.Unix(),
-		})
-		if err != nil {
-			return fmt.Errorf("save access service token: %w", classifyWriteErr(err))
-		}
-		return nil
-	})
-}
-
 func (r *DNSRepo) GetAccessServiceToken(ctx context.Context) (*dns.ServiceToken, error) {
 	row, err := r.q.GetAccessServiceToken(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("get access service token: %w", notFoundIfNoRows(err))
 	}
-	return &dns.ServiceToken{
-		ID: row.TokenID, ClientID: row.ClientID, ClientSecret: row.ClientSecret,
-		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
-	}, nil
+	return &dns.ServiceToken{ID: row.TokenID}, nil
 }
 
 func (r *DNSRepo) DeleteAccessServiceToken(ctx context.Context) error {
@@ -713,11 +667,8 @@ func (r *DNSRepo) RemoveOnTrial(ctx context.Context, trialID, kind, id string, e
 			del = q.DeleteGateway
 		}
 		n, err := del(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete %s %s: %w", kind, id, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("delete %s %s: %w", kind, id, apperrs.ErrNotFound)
+		if err := affectedOne(n, classifyWriteErr(err), "delete %s %s", kind, id); err != nil {
+			return err
 		}
 		if err := q.AddTrialRemoved(ctx, sqlcgen.AddTrialRemovedParams{What: kind + " " + id, ID: trialID}); err != nil {
 			return fmt.Errorf("note %s %s on trial %s: %w", kind, id, trialID, err)
@@ -786,7 +737,7 @@ func (r *DNSRepo) SaveTrialSettings(ctx context.Context, st dns.TrialSettings, e
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		err := q.SaveTrialSettings(ctx, sqlcgen.SaveTrialSettingsParams{
-			Enabled: int64(boolInt(st.Enabled)), WindowSeconds: int64(st.WindowSeconds), UpdatedBy: st.UpdatedBy, UpdatedAt: st.UpdatedAt.Unix(),
+			Enabled: boolToInt(st.Enabled), WindowSeconds: int64(st.WindowSeconds), UpdatedBy: st.UpdatedBy, UpdatedAt: st.UpdatedAt.Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("save trial settings: %w", err)

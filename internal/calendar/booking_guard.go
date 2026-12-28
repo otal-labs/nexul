@@ -59,9 +59,9 @@ func (g *guard) sign(parts ...string) string {
 }
 
 // challenge issues a puzzle valid for an hour.
-func (g *guard) challenge(now time.Time) (Challenge, error) {
+func (g *guard) challenge(now time.Time) Challenge {
 	body := crypto.RandomHex(12) + "." + strconv.FormatInt(now.Add(challengeTTL).Unix(), 10)
-	return Challenge{Token: body + "." + g.sign("challenge", body), Bits: ChallengeBits}, nil
+	return Challenge{Token: body + "." + g.sign("challenge", body), Bits: ChallengeBits}
 }
 
 // spend checks a solved puzzle and marks it used, so one solution books once.

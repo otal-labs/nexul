@@ -6,6 +6,7 @@ import { LabelChip } from "@/components/LabelChip";
 import { Input } from "@/components/ui/input";
 import { useListComputers } from "@/hooks/PairingHooks";
 import type { SavePlayFormData } from "@/models/Play";
+import { isComposing } from "@/lib/composing";
 
 interface PlayNeedsFieldProps {
   control: Control<SavePlayFormData>;
@@ -56,7 +57,7 @@ export const PlayNeedsField = ({ control, bare = false }: PlayNeedsFieldProps) =
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key !== "Enter") return;
+                  if (e.key !== "Enter" || isComposing(e)) return;
                   e.preventDefault();
                   add();
                 }}

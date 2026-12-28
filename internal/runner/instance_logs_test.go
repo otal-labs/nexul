@@ -158,7 +158,7 @@ func TestInstanceGet_Logs(t *testing.T) {
 func TestInstanceGetTool_License(t *testing.T) {
 	reader := &fakeLogReader{}
 	t.Run("the license rides beside the upgrade facts", func(t *testing.T) {
-		s := logsService(t, reader).WithLicense(func(context.Context) (any, error) { return map[string]string{"state": "active"}, nil })
+		s := logsService(t, reader).WithInstanceSettings(InstanceSettings{License: func(context.Context) (any, error) { return map[string]string{"state": "active"}, nil }})
 		got, err := callTool(asAdmin(), t, s, "instance_get", `{}`)
 		require.NoError(t, err)
 		raw, err := json.Marshal(got)
@@ -167,7 +167,7 @@ func TestInstanceGetTool_License(t *testing.T) {
 	})
 	t.Run("a failed license read fails the call", func(t *testing.T) {
 		boom := errors.New("boom")
-		s := logsService(t, reader).WithLicense(func(context.Context) (any, error) { return nil, boom })
+		s := logsService(t, reader).WithInstanceSettings(InstanceSettings{License: func(context.Context) (any, error) { return nil, boom }})
 		_, err := callTool(asAdmin(), t, s, "instance_get", `{}`)
 		require.ErrorIs(t, err, boom)
 	})

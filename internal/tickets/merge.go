@@ -135,11 +135,17 @@ func (s *Service) mergePair(ctx context.Context, id, intoID string) (*Ticket, *T
 	if src.ProjectID != into.ProjectID {
 		return nil, nil, fmt.Errorf("%w: %q is in another project; move one ticket to the other's project first", apperrs.ErrInvalid, into.Title)
 	}
-	if merged, err := mergedInto(ctx, s.merges, src.ID); err != nil || merged != "" {
-		return nil, nil, errors.Join(err, s.mergedErr(ctx, src, ""))
-	}
-	if merged, err := mergedInto(ctx, s.merges, into.ID); err != nil || merged != "" {
-		return nil, nil, errors.Join(err, s.mergedErr(ctx, into, "merge into the ticket it was merged into"))
+	for _, side := range []struct {
+		ticket *Ticket
+		hint   string
+	}{{src, ""}, {into, "merge into the ticket it was merged into"}} {
+		merged, err := mergedInto(ctx, s.merges, side.ticket.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if merged != "" {
+			return nil, nil, s.mergedErr(ctx, side.ticket, side.hint)
+		}
 	}
 	return src, into, nil
 }
@@ -317,8 +323,12 @@ func (s *Service) Unmerge(own identity.OwnDevice, id string) error {
 	if err != nil {
 		return fmt.Errorf("un-merge ticket %s: %w", id, err)
 	}
-	if next, err := mergedInto(ctx, s.merges, into.ID); err != nil || next != "" {
-		return errors.Join(err, fmt.Errorf("%w: %q was merged into another ticket since; un-merge it first", apperrs.ErrConflict, into.Title))
+	next, err := mergedInto(ctx, s.merges, into.ID)
+	if err != nil {
+		return fmt.Errorf("un-merge ticket %s: %w", id, err)
+	}
+	if next != "" {
+		return fmt.Errorf("%w: %q was merged into another ticket since; un-merge it first", apperrs.ErrConflict, into.Title)
 	}
 	actor := ActorOf(ctx)
 	changes := map[string][]Change{

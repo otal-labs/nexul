@@ -110,7 +110,7 @@ func (s *Service) sendDueDateReminders(ctx context.Context, now time.Time) (time
 			continue
 		}
 		if now.Before(remind) {
-			next = minTime(next, remind)
+			next = wake.Earlier(next, remind)
 			continue
 		}
 		if !now.Before(dueEnd) {
@@ -128,11 +128,4 @@ func (s *Service) sendDueDateReminders(ctx context.Context, now time.Time) (time
 		}
 	}
 	return next, nil
-}
-
-func minTime(a, b time.Time) time.Time {
-	if b.Before(a) {
-		return b
-	}
-	return a
 }

@@ -196,8 +196,15 @@ func (h *Host) loadUnit(name string) (*Unit, error) {
 	return &u, nil
 }
 
-// loadUnits is every unit on this machine: the server, OpenObserve, then runners and automations hosts by name.
+// loadUnits is every unit the server's commands look after: the server, OpenObserve, then runners and automations hosts by
+// name. On a Mac a computer's runner lies in the same folder (ADR 0163); it updates itself, and is its person's to remove.
 func (h *Host) loadUnits() ([]Unit, error) {
+	units, err := h.everyUnit()
+	return slices.DeleteFunc(units, func(u Unit) bool { return u.Kind == kindComputer }), err
+}
+
+// everyUnit is loadUnits with a computer's runner that lies beside them, last.
+func (h *Host) everyUnit() ([]Unit, error) {
 	records, err := filepath.Glob(filepath.Join(h.Paths.UnitRoot, "*", "unit.json"))
 	if err != nil {
 		return nil, fmt.Errorf("list units: %w", err)
@@ -210,7 +217,7 @@ func (h *Host) loadUnits() ([]Unit, error) {
 		}
 		units = append(units, *u)
 	}
-	order := map[string]int{kindServer: 0, kindLogs: 1, kindRunner: 2, kindAutomations: 3}
+	order := map[string]int{kindServer: 0, kindLogs: 1, kindRunner: 2, kindAutomations: 3, kindComputer: 4}
 	slices.SortFunc(units, func(a, b Unit) int {
 		if d := order[a.Kind] - order[b.Kind]; d != 0 {
 			return d

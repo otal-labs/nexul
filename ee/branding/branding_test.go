@@ -308,6 +308,10 @@ func TestIndex_PutsTheBrandInTheHeadAndLeavesTheDefaultPageAlone(t *testing.T) {
 	assert.Contains(t, got, `Acme \"Hub\" \u0026 Sons`, "the name sits in the data block as escaped JSON")
 	assert.Equal(t, 1, strings.Count(got, `id="branding-data"`))
 
+	_, err = s.Update(asOwner(t), Patch{ProductName: ptr("A$AP Tools")})
+	require.NoError(t, err)
+	assert.Contains(t, string(s.Index(t.Context(), page)), "<title>A$AP Tools</title>", "a dollar sign is no group of the title's pattern")
+
 	lic.on = false
 	assert.Equal(t, page, s.Index(t.Context(), page), "an expired key puts nothing in the head")
 }

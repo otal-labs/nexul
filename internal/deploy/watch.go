@@ -8,7 +8,6 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
-	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -35,7 +34,7 @@ func (s *Service) Watching(ctx context.Context, stackID string) (bool, error) {
 	if s.watchers == nil {
 		return true, nil
 	}
-	userID := watcherID(ctx)
+	userID := actorID(ctx)
 	if userID == "" {
 		return false, nil
 	}
@@ -48,7 +47,7 @@ func (s *Service) Watching(ctx context.Context, stackID string) (bool, error) {
 
 // SetWatching turns the caller's notices for a stack on or off, needing only stacks:read, and returns the new state.
 func (s *Service) SetWatching(ctx context.Context, stackID string, watching bool) (bool, error) {
-	userID := watcherID(ctx)
+	userID := actorID(ctx)
 	if userID == "" {
 		return false, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
 	}
@@ -63,12 +62,4 @@ func (s *Service) SetWatching(ctx context.Context, stackID string, watching bool
 		return false, fmt.Errorf("set watching on stack %s: %w", stackID, err)
 	}
 	return watching, nil
-}
-
-func watcherID(ctx context.Context) string {
-	actor, ok := identity.ActorFromCtx(ctx)
-	if !ok {
-		return ""
-	}
-	return actor.ID
 }

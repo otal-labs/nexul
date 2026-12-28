@@ -43,7 +43,7 @@ func (m *memAppConfigStore) SetAppConfig(_ context.Context, c connectors.AppConf
 	return nil
 }
 
-// fixedInstanceURL is a canned InstanceURLReader for tests.
+// fixedInstanceURL is a canned connectors.SettingsReader for tests.
 type fixedInstanceURL struct {
 	url string
 	err error

@@ -22,6 +22,7 @@ describe("a saved view's filter", () => {
     ["matches no priority by ''", { priorities: [""] }, { priority: "" }, true],
     ["leaves out another priority", { priorities: ["urgent"] }, {}, false],
     ["finds a ticket by its full key", { search: " ACME-12 " }, {}, true],
+    ["finds a ticket by a key whose prefix holds a digit", { search: "h2-12" }, {}, true],
     ["finds a ticket by its title", { search: "LOGIN" }, {}, true],
     ["leaves out another status", { status_ids: ["st-done"] }, {}, false],
   ])("%s", (_, filter, fields, want) => {

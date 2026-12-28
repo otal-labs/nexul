@@ -12,7 +12,9 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/shelljob"
 	"github.com/otal-labs/nexul/internal/platform/version"
 )
 
@@ -28,30 +30,6 @@ const (
 
 // ErrCannotRunShell means the runner is too old to run shell jobs.
 var ErrCannotRunShell = errors.New("the runner cannot run shell jobs")
-
-// ShellRun is one command for a runner to run.
-type ShellRun struct {
-	ID      string
-	Shell   string
-	Script  string
-	Cwd     string
-	Timeout time.Duration
-}
-
-// ShellResult is how a shell job ended, as its runner reported it or as the server ended it.
-type ShellResult struct {
-	Status   string
-	ExitCode int
-	Error    string
-	// Truncated is that the runner sent only the end of the output.
-	Truncated bool
-}
-
-// ShellSink receives one shell job's output batches and then its end, once.
-type ShellSink interface {
-	Output(lines []ContainerLogLine)
-	Done(result ShellResult)
-}
 
 // The states a runner reports for its own commands switch on connect.
 const (
@@ -228,12 +206,12 @@ func firstOnPath(names ...string) (string, error) {
 // ---- server side ----
 
 type shellSub struct {
-	sink ShellSink
+	sink shelljob.Sink
 	conn *runnerConn
 }
 
 // RunShell sends run to computerID's runner; sink gets its output and its end, which a dropped connection also ends.
-func (h *Handler) RunShell(ctx context.Context, computerID string, run ShellRun, sink ShellSink) error {
+func (h *Handler) RunShell(ctx context.Context, computerID string, run shelljob.Run, sink shelljob.Sink) error {
 	c, err := h.computerConn(ctx, computerID)
 	if err != nil {
 		return err
@@ -241,17 +219,17 @@ func (h *Handler) RunShell(ctx context.Context, computerID string, run ShellRun,
 	return h.sendShell(ctx, c, run, sink)
 }
 
-func (h *Handler) sendShell(ctx context.Context, c *runnerConn, run ShellRun, sink ShellSink) error {
+func (h *Handler) sendShell(ctx context.Context, c *runnerConn, run shelljob.Run, sink shelljob.Sink) error {
 	if c.version == "" || !version.Newer(c.version, lastWithoutShell) {
 		return ErrCannotRunShell
 	}
 	return h.subscribeShell(ctx, c, Frame{
-		Type: FrameShellRun, ID: run.ID, Shell: run.Shell, Script: run.Script, Cwd: run.Cwd, TimeoutSeconds: int(run.Timeout / time.Second),
+		Type: FrameShellRun, ID: run.ID, Shell: run.Shell, Script: run.Command, Cwd: run.Cwd, TimeoutSeconds: int(run.Timeout / time.Second),
 	}, sink)
 }
 
 // subscribeShell sends f to c and routes the output and the end of the command it starts to sink.
-func (h *Handler) subscribeShell(ctx context.Context, c *runnerConn, f Frame, sink ShellSink) error {
+func (h *Handler) subscribeShell(ctx context.Context, c *runnerConn, f Frame, sink shelljob.Sink) error {
 	h.shellMu.Lock()
 	h.shellSubs[f.ID] = shellSub{sink: sink, conn: c}
 	h.shellMu.Unlock()
@@ -264,7 +242,7 @@ func (h *Handler) subscribeShell(ctx context.Context, c *runnerConn, f Frame, si
 
 // RunMachineShell sends run to runnerID, a machine's runner; sink gets its output and its end, which a dropped connection
 // also ends.
-func (h *Handler) RunMachineShell(ctx context.Context, runnerID string, run ShellRun, sink ShellSink) error {
+func (h *Handler) RunMachineShell(ctx context.Context, runnerID string, run shelljob.Run, sink shelljob.Sink) error {
 	h.mu.Lock()
 	c := h.conns[runnerID]
 	h.mu.Unlock()
@@ -295,7 +273,11 @@ func (h *Handler) deliverShell(c *runnerConn, f Frame) {
 		sub, ok := h.shellSubs[f.ID]
 		h.shellMu.Unlock()
 		if ok && sub.conn == c {
-			sub.sink.Output(f.Lines)
+			out := make([]containerlog.Line, len(f.Lines))
+			for i, l := range f.Lines {
+				out[i] = containerlog.Line(l)
+			}
+			sub.sink.Output(out)
 		}
 		return
 	}
@@ -309,7 +291,7 @@ func (h *Handler) deliverShell(c *runnerConn, f Frame) {
 		h.log.Warn("shell result refused", "runner_id", c.id, "id", f.ID)
 		return
 	}
-	sub.sink.Done(ShellResult{Status: f.Status, ExitCode: f.ExitCode, Error: f.Error, Truncated: f.Truncated})
+	sub.sink.Done(shelljob.End{Status: f.Status, ExitCode: f.ExitCode, Error: f.Error, Truncated: f.Truncated})
 }
 
 func (h *Handler) takeShellSub(id string) {
@@ -321,7 +303,7 @@ func (h *Handler) takeShellSub(id string) {
 // endShellSubs fails every job a dropped runner connection was running.
 func (h *Handler) endShellSubs(c *runnerConn) {
 	h.shellMu.Lock()
-	var ended []ShellSink
+	var ended []shelljob.Sink
 	for id, sub := range h.shellSubs {
 		if sub.conn == c {
 			ended = append(ended, sub.sink)
@@ -334,7 +316,7 @@ func (h *Handler) endShellSubs(c *runnerConn) {
 		why = "the computer's Nexul app disconnected"
 	}
 	for _, sink := range ended {
-		sink.Done(ShellResult{Status: ShellStatusFailed, Error: why})
+		sink.Done(shelljob.End{Status: ShellStatusFailed, Error: why})
 	}
 }
 

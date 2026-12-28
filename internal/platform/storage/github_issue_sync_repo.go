@@ -52,7 +52,7 @@ func (r *IssueSyncRepo) PutSync(ctx context.Context, s issuesync.Sync, evts ...e
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).PutIssueSync(ctx, sqlcgen.PutIssueSyncParams{
 			ProjectID: s.ProjectID, Owner: s.Owner, Repo: s.Repo, Label: s.Label, Mode: string(s.Mode),
-			Enabled: int64(boolInt(s.Enabled)), LastSweptAt: swept,
+			Enabled: boolToInt(s.Enabled), LastSweptAt: swept,
 		})
 		if err != nil {
 			return fmt.Errorf("put issue sync %s/%s: %w", s.Owner, s.Repo, classifyWriteErr(err))
@@ -98,7 +98,7 @@ func (r *IssueSyncRepo) PutLink(ctx context.Context, l issuesync.Link) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).PutIssueLink(ctx, sqlcgen.PutIssueLinkParams{
 			Owner: l.Owner, Repo: l.Repo, IssueNumber: int64(l.IssueNumber), IssueID: l.IssueID, TicketID: l.TicketID,
-			SyncPaused: int64(boolInt(l.Paused)), LastInboundHash: l.InboundHash, LastOutboundHash: l.OutboundHash,
+			SyncPaused: boolToInt(l.Paused), LastInboundHash: l.InboundHash, LastOutboundHash: l.OutboundHash,
 			LastTicketHash: l.TicketHash, IssueUpdatedAt: l.IssueUpdatedAt.Unix(), LinkedAt: l.LinkedAt.Unix(),
 		})
 		if err != nil {
@@ -164,7 +164,7 @@ func (r *IssueSyncRepo) GetCommentLinkByMessage(ctx context.Context, messageID s
 func (r *IssueSyncRepo) QueueTicketPush(ctx context.Context, p issuesync.TicketPush) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).QueueIssuePush(ctx, sqlcgen.QueueIssuePushParams{
-			TicketID: p.TicketID, Owner: p.Owner, Repo: p.Repo, CreateIssue: int64(boolInt(p.Create)), DueAt: p.Due.UnixMilli(),
+			TicketID: p.TicketID, Owner: p.Owner, Repo: p.Repo, CreateIssue: boolToInt(p.Create), DueAt: p.Due.UnixMilli(),
 		})
 		if err != nil {
 			return fmt.Errorf("queue issue push of ticket %s: %w", p.TicketID, classifyWriteErr(err))
@@ -257,7 +257,7 @@ func (r *IssueSyncRepo) PutMergeWrite(ctx context.Context, m issuesync.MergeWrit
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).PutIssueMerge(ctx, sqlcgen.PutIssueMergeParams{
 			TicketID: m.TicketID, Step: string(m.Step), DueAt: toMilli(m.Due), Attempts: int64(m.Attempts), CommentID: m.CommentID,
-			CommentTriedAt: toMilli(m.CommentTried), CloseTriedAt: toMilli(m.CloseTried), WasReopened: int64(boolInt(m.WasReopened)),
+			CommentTriedAt: toMilli(m.CommentTried), CloseTriedAt: toMilli(m.CloseTried), WasReopened: boolToInt(m.WasReopened),
 			ClosedAt: sql.NullInt64{Int64: m.ClosedAt.Unix(), Valid: !m.ClosedAt.IsZero()},
 		})
 		if err != nil {

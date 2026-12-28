@@ -45,6 +45,7 @@ internal/
   newservice/            # a service started from a template repository: the repository, its stack and its hostname
   pairing/               # device pairing exchange
   platform/              # cross-cutting infrastructure (shared by all services)
+    backoff/             # the wait between a retry loop's attempts, doubling, with a random part
     eventbus/            # EventBus interface, in-process bus, outbox relay, dead letters
     storage/             # SQLite engine, migrations, repo interfaces
     logging/             # slog setup, ctx-logger, trace_id propagation

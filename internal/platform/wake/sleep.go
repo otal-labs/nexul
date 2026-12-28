@@ -41,3 +41,11 @@ func sleep(ctx context.Context, wait time.Duration, committed <-chan struct{}, n
 		timer.Reset(min(left, clockCheck))
 	}
 }
+
+// Earlier is the time a loop with two things to wait for wakes at.
+func Earlier(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
+}

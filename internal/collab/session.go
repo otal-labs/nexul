@@ -27,6 +27,7 @@ type client struct {
 	hangUp   func()        // closes the socket so the read loop ends and the peer reconnects
 	closed   bool
 	stale    bool  // joined before a reset, so its writes describe state the room no longer holds
+	openedAt int64 // the room's last reset when the join began: one since then replaced the text the peer came with
 	typedAt  int64 // the seq of its last update, or where the room stood when it joined; guarded by session.mu
 }
 
@@ -56,6 +57,7 @@ type session struct {
 	snapSeq   int64          // the stored snapshot's seq: another's commit based below it lacks what that snapshot holds
 	snapBase  int64          // how far that commit's text goes: it holds every update up to here
 	snapBy    *client        // whose commit it was, whose next one holds it whether or not its answer has arrived
+	text      string         // the saved text, which goes with the word to seed
 	saved     string         // names the saved text, as the browsers in the room know it
 	leftover  []string       // who typed each stored update the saved text lacks, in order; empty once somebody edits
 	sitting   *time.Timer    // ends the sitting once SittingIdle passes with no writable update
@@ -64,14 +66,12 @@ type session struct {
 // SittingIdle is how long a room's text may go without a writable update before the sitting's version is written.
 const SittingIdle = 5 * time.Minute
 
-func (s *session) join(c *client) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.clients[c] = struct{}{}
-}
-
-// sendInit pushes the stored replay to the joined client: snapshot, increments, seq, and presence roster.
+// sendInit lets c into the room with the stored replay as its first frame: snapshot, increments, seq, and presence roster.
+// Under writeMu, so the room it reads is still the room it joins: no edit, save or reset lands in between. A reset it waited
+// for is all c hears, as its page holds what was there before.
 func (s *session) sendInit(ctx context.Context, c *client) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	replay, err := s.store.LoadReplay(ctx, s.docID)
 	if err != nil {
 		return err
@@ -81,8 +81,16 @@ func (s *session) sendInit(ctx context.Context, c *client) error {
 		return err
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c.closed {
+		return errPeerGone
+	}
+	if c.openedAt != s.resetSeq {
+		return s.send(c, ServerMsg{Type: msgReset, Seq: s.resetSeq})
+	}
+	s.clients[c] = struct{}{}
 	s.seq, c.typedAt = replay.Seq, replay.Seq
-	s.saved = nameOf(body)
+	s.text, s.saved = body, nameOf(body)
 	if !s.loaded {
 		s.loaded, s.leftover = true, unsavedTypers(replay, blank)
 		if replay.Snapshot != nil {
@@ -98,14 +106,19 @@ func (s *session) sendInit(ctx context.Context, c *client) error {
 		presence = append(presence, PresenceMsg{ClientID: id, Payload: p})
 	}
 	init := ServerMsg{Type: msgInit, Seq: replay.Seq, Snapshot: replay.Snapshot, Updates: replay.Increments, Presence: presence, Saved: s.saved, Seeds: seed, Unseeded: blank}
-	s.mu.Unlock()
 	if err := s.send(c, init); err != nil {
 		return err
 	}
 	if !seed {
 		return nil
 	}
-	return s.send(c, ServerMsg{Type: msgSeed})
+	return s.send(c, ServerMsg{Type: msgSeed, Body: s.text})
+}
+
+func (s *session) lastReset() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.resetSeq
 }
 
 // nameOf tells one saved text from another without sending it.
@@ -167,20 +180,32 @@ func (s *session) writable(ctx context.Context, c *client) bool {
 	return true
 }
 
-// handleUpdate persists and relays one Y.js update; a persistence failure logs but still relays.
+// handleUpdate persists and relays one Y.js update; a persistence failure logs but still relays, except of the first one, such
+// as the seed: a room that stored nothing has to be seeded again, or it would open blank from then on.
 func (s *session) handleUpdate(ctx context.Context, c *client, m ClientMsg) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	if !s.writable(ctx, c) {
 		return
 	}
+	s.mu.Lock()
+	if c.closed { // since writable looked, and the seed may have been handed on
+		s.mu.Unlock()
+		return
+	}
+	first := !s.hasState
+	s.hasState = true // before it is stored: a seeder leaving meanwhile hands nothing on
+	s.mu.Unlock()
 	var seq int64
 	stored, err := s.store.AppendUpdate(ctx, s.docID, c.id, KindUpdate, m.Update, 0)
 	if err != nil {
-		s.log.Warn("collab: persist update failed; relaying anyway", "doc", s.docID, "error", err)
+		s.log.Warn("collab: persist update failed", "doc", s.docID, "relayed", !first, "error", err)
+	}
+	if err != nil && first {
+		s.startOver(c)
+		return
 	}
 	s.mu.Lock()
-	s.hasState = true
 	if err == nil {
 		seq = stored
 		if seq > s.seq {
@@ -291,7 +316,6 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 		return
 	}
 	s.mu.Lock()
-	s.hasState = true
 	s.creditLeftover()
 	s.mu.Unlock()
 	out, overPeer := s.saveCommit(ctx, c, m)
@@ -430,7 +454,7 @@ func (s *session) nameSaved(ctx context.Context) {
 		return
 	}
 	s.mu.Lock()
-	s.saved = nameOf(body)
+	s.text, s.saved = body, nameOf(body)
 	s.mu.Unlock()
 }
 
@@ -465,29 +489,42 @@ func (s *session) leave(c *client) {
 		s.mu.Unlock()
 		return
 	}
-	delete(s.presence, c.clientID)
+	clientID := c.clientID
+	delete(s.presence, clientID)
 	delete(s.clients, c)
 	c.closed = true
-	next := s.handOffSeed(c)
-	s.mu.Unlock()
-	s.broadcast(nil, ServerMsg{Type: msgLeave, ClientID: c.clientID})
-	if next != nil {
-		_ = s.send(next, ServerMsg{Type: msgSeed}) //nolint:errcheck // a peer gone mid-handoff leaves the next join to claim the seed
+	if s.seeder == c {
+		s.seeder = nil
 	}
+	s.mu.Unlock()
+	s.broadcast(nil, ServerMsg{Type: msgLeave, ClientID: clientID})
+	s.handOffSeed()
 }
 
-// handOffSeed passes the seed on when the seeder leaves an empty room unseeded; callers hold s.mu.
-func (s *session) handOffSeed(gone *client) *client {
-	if s.seeder != gone {
-		return nil
-	}
-	s.seeder = nil
+// startOver empties a room whose first update could not be stored: its author joins again with what it holds.
+func (s *session) startOver(c *client) {
+	s.leave(c)
+	c.hangUp()
+	s.mu.Lock()
+	s.hasState = false
+	s.mu.Unlock()
+	s.handOffSeed()
+}
+
+// handOffSeed tells one of the peers to seed an empty room whose seeder is gone.
+func (s *session) handOffSeed() {
+	s.mu.Lock()
+	var next *client
 	for c := range s.clients {
 		if s.claimSeed(c) {
-			return c
+			next = c
 		}
 	}
-	return nil
+	text := s.text
+	s.mu.Unlock()
+	if next != nil {
+		_ = s.send(next, ServerMsg{Type: msgSeed, Body: text}) //nolint:errcheck // a peer gone mid-handoff leaves the next join to claim the seed
+	}
 }
 
 // reset forgets the room's state after a server-side write: current participants turn stale and are told to rejoin.

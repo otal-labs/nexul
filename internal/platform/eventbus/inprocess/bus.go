@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math/rand"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/backoff"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/processed"
@@ -29,7 +29,7 @@ type Options struct {
 	// Defaults to 3.
 	RetryMaxAttempts int
 	// RetryBackoff supplies retry delays. Defaults to 100ms..30s exp + jitter.
-	RetryBackoff *Backoff
+	RetryBackoff backoff.Backoff
 	// DedupeStore enables the dedupe middleware. Nil disables it.
 	DedupeStore processed.Storer
 	// DeadLetterStore enables the dead-letter middleware. Nil disables it.
@@ -41,7 +41,7 @@ type Bus struct {
 	log         *slog.Logger
 	drain       time.Duration
 	retryMax    int
-	backoff     *Backoff
+	backoff     backoff.Backoff
 	dedupeStore processed.Storer
 	dlStore     deadletter.Storer
 	ctx         context.Context
@@ -64,9 +64,8 @@ func New(opts Options) *Bus {
 	if opts.RetryMaxAttempts <= 0 {
 		opts.RetryMaxAttempts = 3
 	}
-	if opts.RetryBackoff == nil {
-		opts.RetryBackoff = NewBackoff(100*time.Millisecond, 30*time.Second,
-			rand.New(rand.NewSource(time.Now().UnixNano())))
+	if opts.RetryBackoff == (backoff.Backoff{}) {
+		opts.RetryBackoff = backoff.Backoff{Base: 100 * time.Millisecond, Max: 30 * time.Second}
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())

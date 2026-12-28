@@ -147,12 +147,15 @@ func TestService_RouteTunnelHostname(t *testing.T) {
 			repo, dnsp := newFakeRepo(), newFakeProvider()
 			dnsp.records["z1"] = left.records
 			require.NoError(t, repo.SaveTunnel(t.Context(), Tunnel{ID: "t1", Name: "tunnel-1", ZoneID: "z1", RecordID: left.recordID}))
-			got, err := newTunnelServiceOver(repo, dnsp).RouteTunnelHostname(t.Context(), RouteTunnelInput{
+			tunnels := newFakeTunnelProvider()
+			got, err := newTunnelServiceWith(repo, dnsp, tunnels, nil, "https://deploy.example.com").RouteTunnelHostname(t.Context(), RouteTunnelInput{
 				TunnelID: "t1", Hostname: "App.example.com.", ZoneID: "z1", Zone: "example.com", Service: "http://web:80",
 			})
 			require.NoError(t, err)
 			assert.Equal(t, left.want, got.RecordID)
 			assert.Len(t, dnsp.records["z1"], 1)
+			require.Len(t, tunnels.routeCalls, 1)
+			assert.Equal(t, "app.example.com", tunnels.routeCalls[0].Hostname, "a rule for the name as typed matches no request")
 		})
 	}
 
@@ -532,22 +535,6 @@ func TestService_CreateTunnel_TokenEncryptionErrors(t *testing.T) {
 	})
 }
 
-// The web's provision call carries no health URL, and the service model requires one; the agent supplies its own.
-func TestService_ProvisionTunnelAgent_DefaultsHealthURL(t *testing.T) {
-	repo := newFakeRepo()
-	key := []byte("0123456789abcdef0123456789abcdef")
-	enc, err := encryptTunnelTokenForTest(key, "secret")
-	require.NoError(t, err)
-	require.NoError(t, repo.SaveTunnel(context.Background(), Tunnel{ID: "t1", Name: "instance", Token: enc}))
-	prov := &fakeProvisioner{}
-	s := newTunnelService(repo, newFakeTunnelProvider(), prov)
-	_, err = s.ProvisionTunnelAgent(context.Background(), "t1", AgentSpec{Target: "instance", DockerNetwork: "nexul_default"})
-	require.NoError(t, err)
-	require.Len(t, prov.calls, 1)
-	assert.Equal(t, cloudflaredHealthURL, prov.calls[0].HealthURL)
-	assert.Equal(t, "run", prov.calls[0].Strategy)
-}
-
 // TunnelStatus reflects the connector state Cloudflare reports, never the stale stored row, and never the token.
 func TestService_TunnelStatus_ReadsProviderLive(t *testing.T) {
 	repo := newFakeRepo()
@@ -742,7 +729,7 @@ func TestService_ProvisionTunnelAgent(t *testing.T) {
 		s := newTunnelService(repo, newFakeTunnelProvider(), prov)
 		got, err := s.ProvisionTunnelAgent(context.Background(), "t1", AgentSpec{
 			Target: "10.0.0.1", Name: "cloudflared-tunnel-1",
-			Strategy: "run", DockerNetwork: "nexul", HealthURL: "http://localhost:20131/ready",
+			DockerNetwork: "nexul",
 		})
 		require.NoError(t, err)
 		assert.Equal(t, "svc-1", got.ServiceID)
@@ -750,7 +737,7 @@ func TestService_ProvisionTunnelAgent(t *testing.T) {
 		assert.Equal(t, "the-tunnel-secret", prov.calls[0].Env["TUNNEL_TOKEN"], "token is fed to the agent env")
 		assert.Equal(t, cloudflaredImage, prov.calls[0].Image, "without an image nothing deploys")
 		assert.Equal(t, []string{"tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:20241", "run"}, prov.calls[0].Command, "without tunnel run cloudflared exits")
-		assert.Equal(t, "http://localhost:20131/ready", prov.calls[0].HealthURL, "a caller's health URL is kept")
+		assert.Equal(t, "run", prov.calls[0].Strategy, "a caller may leave the strategy out")
 		stored, err := repo.GetTunnel(context.Background(), "t1")
 		require.NoError(t, err)
 		assert.Equal(t, "svc-1", stored.AgentServiceID)

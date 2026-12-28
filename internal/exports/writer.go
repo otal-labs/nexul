@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/version"
 )
@@ -341,11 +341,7 @@ func safeName(name string) string {
 	}, name)
 	clean = strings.Trim(strings.TrimSpace(clean), ".")
 	if len(clean) > maxNameBytes {
-		cut := maxNameBytes
-		for cut > 0 && !utf8.RuneStart(clean[cut]) {
-			cut--
-		}
-		clean = strings.TrimSpace(clean[:cut])
+		clean = strings.TrimSpace(limits.CutBytes(clean, maxNameBytes))
 	}
 	if clean == "" {
 		return "untitled"

@@ -1,6 +1,7 @@
 package t3clientv2
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -61,7 +62,6 @@ type userQuestion struct {
 
 const (
 	summaryRunes = 160
-	failedSuffix = harness.FailedSuffix
 	// questionTool is Claude's tool for asking; its row is a question step, while user_input_request carries the question.
 	questionTool = "AskUserQuestion"
 )
@@ -127,9 +127,9 @@ func step(it turnItem, tool string, open bool) *harness.Activity {
 	if pattern == "" && len(it.Patterns) > 0 {
 		pattern = it.Patterns[0]
 	}
-	summary := harness.Preview(firstNonEmpty(it.FileName, pattern, it.ViewedImagePath, inputSummary(it.Input), it.Title, it.Prompt), summaryRunes)
+	summary := harness.Preview(cmp.Or(it.FileName, pattern, it.ViewedImagePath, inputSummary(it.Input), it.Title, it.Prompt), summaryRunes)
 	if failed(it) {
-		summary += failedSuffix
+		summary += harness.FailedSuffix
 	}
 	detail := ""
 	if s := string(it.Input); s != "" && s != "null" {
@@ -203,8 +203,8 @@ func answerValue(raw json.RawMessage, options []harness.QuestionOption) harness.
 	var one string
 	_ = json.Unmarshal(raw, &one) //nolint:errcheck // any other shape reads as no answer
 	for _, o := range options {
-		if one == o.Label {
-			return harness.AnswerValue{Selected: []string{one}}
+		if pick := cmp.Or(o.Value, o.Label); one == pick || one == o.Label {
+			return harness.AnswerValue{Selected: []string{pick}}
 		}
 	}
 	return harness.AnswerValue{Text: one}
@@ -217,13 +217,4 @@ func itemTime(iso string) time.Time {
 		return time.Time{}
 	}
 	return t.UTC()
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, v := range values {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
 }

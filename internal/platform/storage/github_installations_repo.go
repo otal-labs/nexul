@@ -64,15 +64,6 @@ func (r *GitHubInstallationsRepo) AssignedAccountsIn(ctx context.Context, worksp
 	return accountIDs(ids), nil
 }
 
-// AssignedAccounts lists the accounts assigned, and not gone, to any workspace.
-func (r *GitHubInstallationsRepo) AssignedAccounts(ctx context.Context) ([]int64, error) {
-	ids, err := r.q.ListGitHubAssignedAccounts(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list installation accounts: %w", err)
-	}
-	return accountIDs(ids), nil
-}
-
 func accountIDs(ids []sql.NullInt64) []int64 {
 	out := make([]int64, 0, len(ids))
 	for _, id := range ids {
@@ -105,7 +96,7 @@ func (r *GitHubInstallationsRepo) AssignInstallation(ctx context.Context, a repo
 		if !changed {
 			return nil
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, events)
+		return insertOutboxRows(ctx, tx, events)
 	})
 	return changed, err
 }
@@ -124,7 +115,7 @@ func (r *GitHubInstallationsRepo) UnassignInstallation(ctx context.Context, a re
 		if !changed {
 			return nil
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, events)
+		return insertOutboxRows(ctx, tx, events)
 	})
 	return changed, err
 }
@@ -162,6 +153,6 @@ func (r *GitHubInstallationsRepo) SyncAccounts(ctx context.Context, s repository
 				return fmt.Errorf("drop gone assignments of %d: %w", id, err)
 			}
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, events)
+		return insertOutboxRows(ctx, tx, events)
 	})
 }

@@ -1040,7 +1040,7 @@ func stackUpdateTool(s *Service) mcptool.Tool {
 			}
 			runbooks, err := runbooksAfter(ctx, s, updated.ID, in)
 			if err != nil {
-				return nil, partial(applied, "runbooks", err)
+				return nil, mcptool.StepErr(applied, "runbooks", err)
 			}
 			if runbooks != nil {
 				applied = append(applied, "runbooks")
@@ -1051,7 +1051,7 @@ func stackUpdateTool(s *Service) mcptool.Tool {
 			}
 			ownership, err := ownershipAfter(ctx, s, updated.ID, in.Ownership)
 			if err != nil {
-				return nil, partial(applied, "ownership", err)
+				return nil, mcptool.StepErr(applied, "ownership", err)
 			}
 			if ownership != nil {
 				applied = append(applied, "ownership")
@@ -1082,19 +1082,19 @@ func stackToUpdate(ctx context.Context, s *Service, in stackUpdateIn) (*Stack, [
 func rowsAfter(ctx context.Context, s *Service, stackID string, in stackUpdateIn, out *stackUpdated, applied []string) ([]string, error) {
 	var err error
 	if out.Check, err = checkAfter(ctx, s, stackID, in); err != nil {
-		return nil, partial(applied, "check", err)
+		return nil, mcptool.StepErr(applied, "check", err)
 	}
 	if out.Check != nil || in.RemoveCheckID != nil {
 		applied = append(applied, "check")
 	}
 	if out.Job, err = jobAfter(ctx, s, stackID, in); err != nil {
-		return nil, partial(applied, "job", err)
+		return nil, mcptool.StepErr(applied, "job", err)
 	}
 	if out.Job != nil || in.RemoveJobID != nil {
 		applied = append(applied, "job")
 	}
 	if out.Database, err = databaseAfter(ctx, s, stackID, in.Database); err != nil {
-		return nil, partial(applied, "database", err)
+		return nil, mcptool.StepErr(applied, "database", err)
 	}
 	if out.Database != nil {
 		applied = append(applied, "database")
@@ -1163,18 +1163,18 @@ func databaseAfter(ctx context.Context, s *Service, stackID string, in *database
 func wakeThenWatch(ctx context.Context, s *Service, stackID string, in stackUpdateIn, applied []string) (sleep *StackSleep, watching bool, err error) {
 	if in.Wake {
 		if sleep, err = s.WakeStack(ctx, stackID); err != nil {
-			return nil, false, partial(applied, "wake", err)
+			return nil, false, mcptool.StepErr(applied, "wake", err)
 		}
 		applied = append(applied, "wake")
 	}
 	if in.Scan {
 		if _, err := s.ScanNow(ctx, stackID); err != nil {
-			return nil, false, partial(applied, "scan", err)
+			return nil, false, mcptool.StepErr(applied, "scan", err)
 		}
 		applied = append(applied, "scan")
 	}
 	if watching, err = watchingAfter(ctx, s, stackID, in.Watching); err != nil {
-		return nil, false, partial(applied, "watching", err)
+		return nil, false, mcptool.StepErr(applied, "watching", err)
 	}
 	return sleep, watching, nil
 }
@@ -1185,14 +1185,6 @@ func watchingAfter(ctx context.Context, s *Service, stackID string, choice *bool
 		return s.Watching(ctx, stackID)
 	}
 	return s.SetWatching(ctx, stackID, *choice)
-}
-
-// partial says which parts of a stack_update took effect before part failed; with none, err is the whole answer.
-func partial(applied []string, part string, err error) error {
-	if len(applied) == 0 {
-		return err
-	}
-	return &mcptool.PartialError{Applied: applied, Err: fmt.Errorf("%s: %w", part, err)}
 }
 
 // runbooksAfter unlinks then links the runbooks the call names, and answers the ones the caller may read; nil when it
@@ -1222,10 +1214,7 @@ func onlyWatchingOrRunbooks(in stackUpdateIn) bool {
 		AddCheck: in.AddCheck, UpdateCheck: in.UpdateCheck, RemoveCheckID: in.RemoveCheckID, Ownership: in.Ownership,
 		Job: in.Job, RemoveJobID: in.RemoveJobID, Wake: in.Wake, EndNexulAccess: in.EndNexulAccess, Scan: in.Scan, Database: in.Database,
 	}
-	named := in.Watching != nil || in.AddRunbookDocIDs != nil || in.RemoveRunbookDocIDs != nil || in.AddCheck != nil ||
-		in.UpdateCheck != nil || in.RemoveCheckID != nil || in.Ownership != nil || in.Job != nil || in.RemoveJobID != nil || in.Wake || in.EndNexulAccess || in.Scan ||
-		in.Database != nil
-	return named && reflect.DeepEqual(in, extras)
+	return reflect.DeepEqual(in, extras) && !reflect.DeepEqual(in, stackUpdateIn{ID: in.ID})
 }
 
 // patchStack overlays only the fields the caller sent, so an omitted field keeps its stored value.

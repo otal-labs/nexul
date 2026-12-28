@@ -36,7 +36,7 @@ func TestHandler_GithubGateReflectsLiveSettings(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code, "cleared credentials must gate immediately")
 	assert.Contains(t, rec.Body.String(), "not configured")
 
-	_, err := settings.SetGitHubOAuth(context.Background(), "back-id", "back-secret")
+	_, err := settings.SetProviderOAuth(context.Background(), ProviderGitHub, "back-id", "back-secret")
 	require.NoError(t, err)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/auth/github", nil))
@@ -68,7 +68,7 @@ func TestHandler_AuthenticatedAcceptance_TurnsTheAccountAway(t *testing.T) {
 	require.NoError(t, err)
 	handoffs := &fakeOAuthHandoffStore{}
 	s.SetInvitationGate(&fakeInvitationGate{token: "raw-token", invitation: &InvitationAcceptance{InvitationID: "inv-1", InstanceName: "Nexul"}})
-	s.SetOAuthHandoffStore(handoffs)
+	s.cfg.OAuthHandoffs = handoffs
 	req := httptest.NewRequest(http.MethodPost, "/api/invitations/acceptance", strings.NewReader(`{"token":"raw-token"}`))
 	req.Header.Set("Authorization", "Bearer "+session)
 	rec := httptest.NewRecorder()
@@ -168,7 +168,7 @@ func TestHandler_InvitationCallback_ReturnsAnAcceptanceFragment(t *testing.T) {
 	settings.st.GitHubOAuthClientID = "client"
 	settings.st.GitHubOAuthClientSecret = "secret"
 	s.SetInvitationGate(&fakeInvitationGate{token: "raw-invitation", invitation: &InvitationAcceptance{InvitationID: "inv-1"}})
-	s.SetOAuthHandoffStore(&fakeOAuthHandoffStore{})
+	s.cfg.OAuthHandoffs = &fakeOAuthHandoffStore{}
 	start, err := s.StartInvitationOAuth(t.Context(), ProviderGitHub, "raw-invitation")
 	require.NoError(t, err)
 
@@ -205,7 +205,7 @@ func TestHandler_InvitationCallback_RefusalsLandOnTheInvitePage(t *testing.T) {
 			s.cfg.SPAOrigin = "https://deploy.example.com"
 			handoffs := &fakeOAuthHandoffStore{}
 			s.SetInvitationGate(&fakeInvitationGate{token: "raw-invitation", invitation: &InvitationAcceptance{InvitationID: "inv-1"}})
-			s.SetOAuthHandoffStore(handoffs)
+			s.cfg.OAuthHandoffs = handoffs
 			start, err := s.StartInvitationOAuth(t.Context(), ProviderGitHub, "raw-invitation")
 			require.NoError(t, err)
 			tt.arrange(t, s, handoffs)
@@ -217,9 +217,7 @@ func TestHandler_InvitationCallback_RefusalsLandOnTheInvitePage(t *testing.T) {
 
 			require.Equal(t, http.StatusFound, rec.Code)
 			assert.Equal(t, "https://deploy.example.com"+tt.want, rec.Header().Get("Location"))
-			if handoffs.handoff != nil {
-				assert.Empty(t, handoffs.handoff.AcceptanceHash, "the sign-in handoff is left to expire, never completed")
-			}
+			assert.Empty(t, handoffs.acceptance, "the sign-in handoff is left to expire, never completed")
 		})
 	}
 }
@@ -1150,7 +1148,7 @@ func TestHandler_InvitationCallback_FailuresRedirectToSignIn(t *testing.T) {
 			settings.st.GitHubOAuthClientSecret = "secret"
 			s.cfg.SPAOrigin = "https://deploy.example.com"
 			s.SetInvitationGate(&fakeInvitationGate{token: "raw-invitation", invitation: &InvitationAcceptance{InvitationID: "inv-1"}})
-			s.SetOAuthHandoffStore(&fakeOAuthHandoffStore{})
+			s.cfg.OAuthHandoffs = &fakeOAuthHandoffStore{}
 			start, err := s.StartInvitationOAuth(t.Context(), ProviderGitHub, "raw-invitation")
 			require.NoError(t, err)
 
@@ -1208,7 +1206,7 @@ func TestHandler_InvitationOAuth_RestartsFromAnAcceptance(t *testing.T) {
 			settings.st.GitHubOAuthClientSecret = "secret"
 			handoffs := &fakeOAuthHandoffStore{}
 			s.SetInvitationGate(&fakeInvitationGate{token: "raw-invitation", acceptance: "accept-1", invitation: &InvitationAcceptance{InvitationID: "inv-1"}})
-			s.SetOAuthHandoffStore(handoffs)
+			s.cfg.OAuthHandoffs = handoffs
 
 			rec := httptest.NewRecorder()
 			NewHandler(s).Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/invitations/oauth", strings.NewReader(tt.body)))

@@ -72,7 +72,7 @@ func (s *Service) startRestore(ctx context.Context, stack *Stack, engine databas
 	}
 	r := &DatabaseRestore{
 		ID: ids.New(), StackID: stack.ID, DumpID: dump.ID, DumpAt: dump.StartedAt, Step: restoreFetching, Status: DumpRunning,
-		StartedBy: watcherID(ctx), StartedAt: s.now().UTC(),
+		StartedBy: actorID(ctx), StartedAt: s.now().UTC(),
 	}
 	if err := s.databases.repo.StartRestore(ctx, r, restoresKept, evt); err != nil {
 		return nil, nil, err

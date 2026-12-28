@@ -2,11 +2,9 @@ package deploy
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
@@ -16,7 +14,7 @@ func checkSubject(checkID string) string { return "check:" + checkID }
 // HandleCheckFailed is the stack.check_failed consumer: a stack with crash tickets on gets a ticket for the check, or a
 // comment on the one still open, and a stack with a notice conversation gets a post there.
 func (s *Service) HandleCheckFailed(ctx context.Context, ev eventbus.Event) error {
-	p, stack, err := s.checkTarget(ctx, ev)
+	p, stack, err := alertTarget[CheckEvent](ctx, s, ev)
 	if err != nil || stack == nil {
 		return err
 	}
@@ -30,7 +28,7 @@ func (s *Service) HandleCheckFailed(ctx context.Context, ev eventbus.Event) erro
 // HandleCheckRecovered is the stack.check_recovered consumer: it comments on the open ticket and leaves it open, as a
 // crash's recovery does, and posts the follow-up notice.
 func (s *Service) HandleCheckRecovered(ctx context.Context, ev eventbus.Event) error {
-	p, stack, err := s.checkTarget(ctx, ev)
+	p, stack, err := alertTarget[CheckEvent](ctx, s, ev)
 	if err != nil || stack == nil {
 		return err
 	}
@@ -49,24 +47,11 @@ func (s *Service) HandleCheckRecovered(ctx context.Context, ev eventbus.Event) e
 
 // HandleCertificateExpiring posts a certificate's coming expiry to the stack's notice conversation; it opens no ticket.
 func (s *Service) HandleCertificateExpiring(ctx context.Context, ev eventbus.Event) error {
-	var p CertificateEvent
-	if err := json.Unmarshal(ev.Payload, &p); err != nil {
-		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
-	}
-	stack, err := s.alertStack(ctx, p.StackID)
+	p, stack, err := alertTarget[CertificateEvent](ctx, s, ev)
 	if err != nil || stack == nil {
 		return err
 	}
 	return s.postCrashNotice(ctx, stack, ev.ID, "", fmt.Sprintf("The certificate of `%s` expires in %d days, on %s.", p.Hostname, p.DaysLeft, p.ExpiresAt.UTC().Format(time.DateOnly)))
-}
-
-func (s *Service) checkTarget(ctx context.Context, ev eventbus.Event) (CheckEvent, *Stack, error) {
-	var p CheckEvent
-	if err := json.Unmarshal(ev.Payload, &p); err != nil {
-		return p, nil, apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
-	}
-	stack, err := s.alertStack(ctx, p.StackID)
-	return p, stack, err
 }
 
 // CheckOutcome words a result the way a person reads it: never more than up, down with its code, or unreachable.

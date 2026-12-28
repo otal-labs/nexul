@@ -702,9 +702,17 @@ func lineStart(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-// cellText keeps a table cell on one line.
+// cellText keeps a table cell on one line and in one cell: a bare pipe ends it even inside code.
 func cellText(s string) string {
-	return strings.TrimSpace(strings.NewReplacer("\\\n", " ", "\n", " ").Replace(s))
+	s = strings.TrimSpace(strings.NewReplacer("\\\n", " ", "\n", " ").Replace(s))
+	var b strings.Builder
+	for i := range len(s) {
+		if s[i] == '|' && (i == 0 || s[i-1] != '\\') {
+			b.WriteByte('\\')
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
 }
 
 // listItem writes one item, its own later lines and its nested blocks at the column its text starts in; the box of a
@@ -756,6 +764,7 @@ func fenced(lang, code string) string {
 	return fmt.Sprintf("%s%s\n%s\n%s", fence, strings.ReplaceAll(lang, "plain text", ""), code, fence)
 }
 
+// joinBlocks is a body of the non-empty parts, a blank line apart.
 func joinBlocks(parts ...string) string {
 	kept := slices.DeleteFunc(slices.Clone(parts), func(p string) bool { return strings.TrimSpace(p) == "" })
 	return strings.Join(kept, "\n\n")

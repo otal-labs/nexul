@@ -35,7 +35,6 @@ const maxResponseBytes = 1 << 20 // 1MiB: generous for a token/JSON response, sm
 
 type tokenExchangeResponse struct {
 	AccessToken string `json:"access_token"`
-	TokenType   string `json:"token_type"`
 	ExpiresIn   int64  `json:"expires_in"`
 }
 

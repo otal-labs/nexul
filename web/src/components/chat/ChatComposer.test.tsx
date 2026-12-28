@@ -120,6 +120,17 @@ describe("ChatComposer", () => {
     expect(screen.getByText(/steers the Agent/)).toHaveTextContent("Enter steers the Agent · Ctrl Enter queues");
   });
 
+  it.each([{ isComposing: true }, { keyCode: 229 }])("keeps the message when Enter only accepts an input method's word (%o)", async (key) => {
+    const { onSend } = renderComposer();
+    const input = screen.getByLabelText("Message");
+    await userEvent.type(input, "こんにちは");
+
+    fireEvent.keyDown(input, { key: "Enter", ...key });
+    expect(onSend).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+  });
+
   it("does not send on Shift+Enter, and inserts a newline instead", async () => {
     const user = userEvent.setup();
     const { onSend } = renderComposer();

@@ -434,9 +434,6 @@ func endedAt(r run) time.Time {
 
 // finished is a watched turn whose run ended before the watch began, done when the thread had no run.
 func finished(caught []harness.Update, end *harness.TurnResult) <-chan harness.Update {
-	if end == nil {
-		end = &harness.TurnResult{State: harness.TurnDone}
-	}
 	updates := make(chan harness.Update, len(caught)+1)
 	for _, u := range caught {
 		if u.Snapshot != nil {

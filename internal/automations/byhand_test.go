@@ -191,8 +191,8 @@ func TestByHand_Run_RefusesAnAutomationThatCannotRun(t *testing.T) {
 func TestByHand_Run_HandsTheCodeItsValuesAndKeepsWhoStartedIt(t *testing.T) {
 	s := newByHandSetup(t, 5*time.Second, 5*time.Second)
 	conn := s.dial(t)
-	before, _, err := s.store.AutomationCursors.Get(t.Context(), s.id)
-	require.NoError(t, err)
+	s.seedEvent(t, "ev-1", "ticket.created", `{}`, time.Now())
+	finish(t, conn, readFrame(t, conn).RunID)
 	token := "dat_" + "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 	answer := s.start(eventbus.WithHeldTo(t.Context(), []string{"ticket_delete"}), map[string]any{"pr": "see " + token, "notify": "true", "channel": "general"})
@@ -214,9 +214,8 @@ func TestByHand_Run_HandsTheCodeItsValuesAndKeepsWhoStartedIt(t *testing.T) {
 	assert.Equal(t, automations.ByHandTopic, stored.EventTopic)
 	assert.NotContains(t, string(stored.Inputs), token, "a secret given as a value is masked where it is kept")
 	assert.Contains(t, string(stored.Inputs), `"channel":"general"`)
-	after, _, err := s.store.AutomationCursors.Get(t.Context(), s.id)
-	require.NoError(t, err)
-	assert.Equal(t, before, after, "no event waited on it")
+	s.seedEvent(t, "ev-2", "ticket.created", `{}`, time.Now())
+	assert.Equal(t, "ev-2", readFrame(t, conn).EventID, "it moved the events neither back nor on")
 }
 
 func TestByHand_Run_GoesBeforeTheEventsStillToCome(t *testing.T) {

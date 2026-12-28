@@ -185,6 +185,28 @@ func TestSecrets_ADuplicateKeyIsMaskedToo(t *testing.T) {
 	assert.True(t, json.Valid(raw))
 }
 
+// Encoding JSON again drops the first of two equal keys, so a secret there was in neither the text nor the count, and a caller
+// that saw nothing found saved the text it had, secret included.
+func TestSecrets_ASecretUnderARepeatedKeyIsFound(t *testing.T) {
+	t.Parallel()
+	for name, in := range map[string]string{
+		"in the text":             `{"cmd":"bearer ` + fakeGitHub + `","cmd":"ls"}`,
+		"in JSON inside the text": `{"input":"{\"cmd\":\"` + fakeGitHub + `\",\"cmd\":\"ls\"}"}`,
+		"in a list":               `[{"cmd":"` + fakeGitHub + `","cmd":"ls"}]`,
+	} {
+		out, n := Secrets(in)
+		assert.NotContains(t, out, fakeGitHub, name)
+		assert.Positive(t, n, name)
+		raw, found, err := JSON(map[string]string{"detail": in})
+		require.NoError(t, err)
+		assert.True(t, found, name)
+		assert.NotContains(t, string(raw), fakeGitHub, name)
+	}
+	out, n := Secrets(`{"cmd":"make","cmd2":"ls"}`)
+	assert.Equal(t, `{"cmd":"make","cmd2":"ls"}`, out)
+	assert.Zero(t, n, "two different keys are no find")
+}
+
 func TestSecrets_NamesAndValues(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, in, want string }{
@@ -383,7 +405,7 @@ func TestCutTokens_HidesACredentialCutAnywhereAfterItsStart(t *testing.T) {
 	t.Parallel()
 	for start, whole := range map[string]string{
 		"gh" + "p_": fakeGitHub, "AK" + "IA": fakeAWS, "sk" + "_live_": fakeStripe, "sk" + "-proj-": fakeAI, "eyJ": fakeJWT, "-----BEGIN ": fakePEM,
-		"ses_": "ses_" + strings.Repeat("aB3", 15), "nxsp_": "nxsp_" + strings.Repeat("aB3", 15), "glpat-": "glpat-" + strings.Repeat("aB3", 7),
+		"ses_": "ses_" + strings.Repeat("aB3", 15), "nxsp_": "nxsp_" + strings.Repeat("aB3", 15), "nxst_": "nxst_" + strings.Repeat("aB3", 15), "glpat-": "glpat-" + strings.Repeat("aB3", 7),
 		"xoxb-": "xoxb-" + strings.Repeat("12a", 5), "AIza": "AIza" + strings.Repeat("aB3-_", 7), "github_pat_": "github_pat_" + strings.Repeat("aB3", 8),
 		"NPM_TOKEN=": "NPM_TOKEN=q7w8e9r0t1", "postgres://acme:": "postgres://acme:hunter2pass@db.example.com",
 	} {

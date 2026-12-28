@@ -122,3 +122,25 @@ func TestResumeCut_ConversationIsTaken_FollowsOnceItIsFree(t *testing.T) {
 		assert.Equal(t, []string{"m-1"}, looked)
 	})
 }
+
+func TestResumeCut_TwoComputersComeBackWhileItIsTaken_FollowsBoth(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cut := []openTurnRecord{{ID: "m-1", UserID: "u-1", ComputerID: "c-1", ThreadID: "th-1"}, {ID: "m-2", UserID: "u-1", ComputerID: "c-2", ThreadID: "th-2"}}
+		conv := newFakeConversations(Conversation{ID: "conv-1", ThreadID: "th-1"})
+		conv.seen["conv-1"] = seenMark{Turns: cut}.String()
+		var looked []string
+		client := &harnesstest.Client{WatchFn: func(_ context.Context, tgt harness.Target) (harness.StartResult, error) {
+			looked = append(looked, tgt.TurnID)
+			return harness.StartResult{SessionID: tgt.SessionID, Updates: updatesChan(harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}})}, nil
+		}}
+		svc := NewService(Config{Conversations: conv, Targets: &fakeTargets{target: testTarget()}, Harnesses: harnesstest.Registry(client), Live: &fakeLive{}})
+		other := &activeTurn{}
+		svc.setActive("conv-1", other)
+		svc.cutTurns["conv-1"] = cut
+		svc.startCut("conv-1", "c-1")
+		svc.startCut("conv-1", "c-2")
+		svc.endTurn(t.Context(), Conversation{ID: "conv-1"}, other)
+		synctest.Wait()
+		assert.ElementsMatch(t, []string{"m-1", "m-2"}, looked)
+	})
+}

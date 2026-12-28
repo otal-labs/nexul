@@ -238,7 +238,7 @@ func shownHostname(raw string) string {
 }
 
 func (s *Service) nameFromHostname(ctx context.Context, c *Computer, hostname string) error {
-	hostname = strings.TrimSpace(hostname)
+	hostname = shownHostname(hostname)
 	if c.Name != "" || hostname == "" {
 		return nil
 	}

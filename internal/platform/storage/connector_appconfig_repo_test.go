@@ -32,7 +32,7 @@ func TestConnectorAppConfigRepo_GetAppConfig_NeverSet(t *testing.T) {
 // TestConnectorAppConfigRepo_SetGet_RoundTrip proves the app config
 // round-trips through storage and that the client secret is genuinely
 // encrypted at rest (raw-column ciphertext assertion, same convention as
-// auth_repo_test.go's TestSettingsRepo_SetGitHubOAuth_RoundTrip).
+// auth_repo_test.go's TestSettingsRepo_SetProviderOAuth_RoundTrip).
 func TestConnectorAppConfigRepo_SetGet_RoundTrip(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

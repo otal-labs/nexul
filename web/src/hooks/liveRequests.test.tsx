@@ -435,6 +435,15 @@ describe("requests a live frame sends", () => {
       "/api/tickets/lanes?project_id=p-1&lane=needs_you&limit=100",
       "/api/tickets/lanes?workspace_id=ws-1&lane=working&limit=5",
     ]);
+    const status = { id: "st-1", project_id: "p-1", name: "Shipped", position: 0, kind: "done", icon: "", created_at: "", updated_at: "" };
+    const merge = { ticket_id: "t-8", into_id: "t-7", project_id: "p-1", actor: {} };
+    for (const [topic, frame] of [["ticket.merged", merge], ["ticket.unmerged", merge], ["status.updated", { status, previous_kind: "progress" }], ["status.deleted", { status }]] as const) {
+      expect((await requestsAfter(topic, frame)).sort(), topic).toEqual([
+        "/api/tickets/lanes?project_id=p-1&lane=needs_you&limit=100",
+        "/api/tickets/lanes?workspace_id=ws-1&lane=working&limit=5",
+      ]);
+    }
+    expect(await requestsAfter("status.updated", { status, previous_kind: "done" }), "a renamed column moves no ticket").toEqual([]);
   });
 
   it("shows a pull request or branch linked to the ticket that is open, and reads nothing for another cause", async () => {

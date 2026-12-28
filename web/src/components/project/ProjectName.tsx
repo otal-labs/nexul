@@ -5,6 +5,7 @@ import { nameMax } from "@nexul/client-core/textLimits";
 
 import { ActionInlineEdit } from "@/components/action/ActionInlineEdit";
 import { Input } from "@/components/ui/input";
+import { isComposing } from "@/lib/composing";
 import { cn } from "@/lib/utils";
 import { useEntityActions } from "@/hooks/useEntityActions";
 import { useOneAtATime } from "@/hooks/useOneAtATime";
@@ -48,7 +49,7 @@ export const ProjectName = ({ project, onRename, className }: ProjectNameProps) 
               {...field}
               onBlur={() => void saveRename()}
               onKeyDown={(event) => {
-                if (event.key === "Enter") void saveRename();
+                if (event.key === "Enter" && !isComposing(event)) void saveRename();
                 if (event.key === "Escape") {
                   form.reset({ name: project.name });
                   setEditing(false);

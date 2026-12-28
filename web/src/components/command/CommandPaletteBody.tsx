@@ -11,6 +11,7 @@ import { useCommandSettingsItems } from "@/hooks/useCommandSettingsItems";
 import { useCommandSearch } from "@/hooks/useCommandSearch";
 import { useCommandPaletteStore } from "@/stores/commandPaletteStore";
 import { arrangeCommandGroups, commandOptionId, type CommandGroup, type CommandItem } from "@/models/Command";
+import { isComposing } from "@/lib/composing";
 
 const LIST_ID = "command-palette-list";
 
@@ -75,7 +76,7 @@ export const CommandPaletteBody = () => {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (items.length === 0) return;
+    if (items.length === 0 || isComposing(event)) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       move((activeIndex + 1) % items.length);

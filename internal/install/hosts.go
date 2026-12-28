@@ -31,7 +31,6 @@ type HostOptions struct {
 	// OnePasswordToken is the 1Password service account token a runner starts with, if it has one.
 	OnePasswordToken string
 	Version          string
-	Yes              bool
 	// NoShell installs a computer's runner with shell jobs off (`--no-shell`).
 	NoShell bool
 	// AllowShell installs a machine's runner with shell jobs on (`--allow-shell`); without it the runner refuses them.
@@ -52,8 +51,8 @@ func (h *Host) runInstallHost(ctx context.Context, kind string, args []string) e
 		fs.BoolVar(&o.AllowShell, "allow-shell", false, "let Nexul run commands on this runner, as the user it runs as (root on Linux)")
 	}
 	fs.StringVar(&o.Version, "version", "", "release to install (default: this binary's version)")
-	fs.BoolVar(&o.Yes, "yes", false, "accepted for scripts; this install never asks")
-	fs.BoolVar(&o.Yes, "y", false, "shorthand for --yes")
+	fs.Bool("yes", false, "accepted for scripts; this install never asks")
+	fs.Bool("y", false, "shorthand for --yes")
 	if err := h.parse(fs, args); err != nil {
 		return err
 	}
@@ -296,7 +295,6 @@ func apiPath(kind string) string {
 }
 
 type enrollResponse struct {
-	ID         string `json:"id"`
 	Name       string `json:"name"`
 	Credential string `json:"credential"`
 }
@@ -415,16 +413,9 @@ func (h *Host) UninstallHost(ctx context.Context, kind, name string, yes bool) e
 	if err := h.checkUser(); err != nil {
 		return err
 	}
-	missing := fmt.Errorf("no %s named %q is installed on this machine; nexul status lists what is", kind, name)
-	if !hostNamePattern.MatchString(name) {
-		return missing
-	}
-	u, err := h.loadUnit(unitName(kind, name))
+	u, err := h.hostUnit(kind, name)
 	if err != nil {
 		return err
-	}
-	if u == nil {
-		return missing
 	}
 	h.printf("This removes the %s %s from this machine and from the instance.\n", hostNoun(kind), name)
 	if err := h.confirm(yes); err != nil {

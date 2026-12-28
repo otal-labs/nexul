@@ -227,7 +227,100 @@ func TestSteer_AnotherPersonsMentionNeverSteersARunUnderWay(t *testing.T) {
 		}()
 		synctest.Wait()
 
+		require.ErrorIs(t, svc.Steer(t.Context(), "conv-1", "msg-2"), apperrs.ErrConflict, "the Steer button")
 		assert.Empty(t, h.steered, "u-2's words were handed to u-1's run")
+		mention <- harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}}
+		close(mention)
+		<-mentionDone
+		close(run)
+		<-runDone
+	})
+}
+
+// TestSteer_WhatRunsOnTheMentionsOwnThreadDecides: T3 steers a waiting message into whatever runs on its own thread, so both
+// ways to steer ask whose run that is, even one a restart cut off that nobody follows yet, and never of a turn elsewhere.
+func TestSteer_WhatRunsOnTheMentionsOwnThreadDecides(t *testing.T) {
+	const own, shared = "thread-own", "thread-shared"
+	run := func(user, thread, id string) *activeTurn {
+		return &activeTurn{target: harness.Target{SessionID: thread, TurnID: id}, viaUserID: user, requestMessageID: id}
+	}
+	opening, waiting := run("u-1", shared, "msg-2"), run("u-2", shared, "msg-2")
+	opening.abort, waiting.queued = func(error) {}, true
+	for name, tt := range map[string]struct {
+		live  []*activeTurn
+		cut   []openTurnRecord
+		owner string
+		held  []string
+		// into is the run the button hands it to, alone when only the button may; no is that neither may.
+		into   string
+		no     bool
+		byHand bool
+	}{
+		"their own run":                                 {live: []*activeTurn{run("u-1", shared, "msg-0")}, owner: "u-3", into: "msg-0"},
+		"their own run, behind one just sent":           {live: []*activeTurn{run("u-1", shared, "msg-0"), run("u-1", shared, "msg-2")}, owner: "u-3", into: "msg-0"},
+		"work they started in T3 themselves":            {owner: "u-1", byHand: true},
+		"the same, with a run of theirs elsewhere":      {live: []*activeTurn{run("u-1", own, "msg-0")}, owner: "u-1", byHand: true},
+		"work the computer's owner started in T3":       {owner: "u-3", no: true},
+		"their own work in T3, but the mention held":    {owner: "u-1", held: []string{"ticket_delete"}, no: true},
+		"another person's run, their own is elsewhere":  {live: []*activeTurn{run("u-1", own, "msg-0"), run("u-2", shared, "msg-3")}, owner: "u-3", no: true},
+		"another person's run, their next one opening":  {live: []*activeTurn{run("u-2", shared, "msg-3"), opening}, owner: "u-3", no: true},
+		"another person's run, their next one after it": {live: []*activeTurn{run("u-2", shared, "msg-3"), run("u-1", shared, "msg-2")}, owner: "u-3", no: true},
+		"the owner's work, their next one opening":      {live: []*activeTurn{opening}, owner: "u-3", no: true},
+		"another person's run a restart cut off":        {cut: []openTurnRecord{{ID: "msg-2", UserID: "u-2", ThreadID: shared}}, owner: "u-1", no: true},
+		"another person's answer a restart cut off":     {cut: []openTurnRecord{{ID: "msg-2", UserID: "u-2", Answer: true}}, owner: "u-1", no: true},
+		"another person's cut-off run elsewhere":        {cut: []openTurnRecord{{ID: "msg-2", UserID: "u-2", ThreadID: own}}, owner: "u-1", byHand: true},
+		"another person's message only waits too":       {live: []*activeTurn{waiting}, cut: []openTurnRecord{{ID: "msg-2", UserID: "u-2", ThreadID: shared}}, owner: "u-1", byHand: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var into []string
+			client := &harnesstest.Client{SteerFn: func(_ context.Context, target harness.Target) error {
+				into = append(into, target.TurnID+" into "+target.Into)
+				return nil
+			}}
+			svc := NewService(Config{Conversations: newFakeConversations(Conversation{ID: "conv-1"}), Live: &fakeLive{}})
+			for _, r := range tt.cut {
+				svc.noteOpen(t.Context(), Conversation{ID: "conv-1"}, r)
+			}
+			for _, a := range tt.live {
+				svc.setActive("conv-1", a)
+			}
+			mention := run("u-1", shared, "msg-1")
+			mention.client, mention.ownerID, mention.heldTo, mention.queued = client, tt.owner, tt.held, true
+			svc.setActive("conv-1", mention)
+
+			assert.Equal(t, !tt.no && !tt.byHand, svc.steerQueued(t.Context(), "conv-1", mention, mention.target), "by itself")
+			err := svc.Steer(t.Context(), "conv-1", "msg-1")
+			if tt.no {
+				require.ErrorIs(t, err, apperrs.ErrConflict)
+				assert.Empty(t, into)
+				return
+			}
+			require.NoError(t, err)
+			for _, got := range into {
+				assert.Equal(t, "msg-1 into "+tt.into, got)
+			}
+		})
+	}
+}
+
+// TestSteer_AHeldMentionIsNotHandedToARunHeldToLess: the button keeps to what a mention steered by itself does (ADR 0236).
+func TestSteer_AHeldMentionIsNotHandedToARunHeldToLess(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		run, mention := make(chan harness.Update), make(chan harness.Update, 2)
+		h := &steerHarness{updates: []chan harness.Update{run, mention}}
+		svc := NewService(Config{Conversations: newFakeConversations(Conversation{ID: "conv-1", ThreadID: "thread-1"}),
+			Targets: &fakeTargets{target: ownComputer()}, Harnesses: harnesstest.Registry(h.client()), Live: &fakeLive{}})
+		runDone := runUnderWay(t, svc, run, nil)
+		mention <- harness.Update{Queued: new(true)}
+		mentionDone := make(chan struct{})
+		go func() {
+			defer close(mentionDone)
+			svc.RunTurn(eventbus.WithHeldTo(t.Context(), []string{"stack_deploy"}), TurnRequest{ConversationID: "conv-1", ViaUserID: "u-1", RequestBody: "@Agent deploy", RequestMessageID: "msg-2"})
+		}()
+		synctest.Wait()
+
+		require.ErrorIs(t, svc.Steer(t.Context(), "conv-1", "msg-2"), apperrs.ErrConflict)
+		assert.Empty(t, h.steered)
 		mention <- harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}}
 		close(mention)
 		<-mentionDone

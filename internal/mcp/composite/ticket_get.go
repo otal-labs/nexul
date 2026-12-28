@@ -188,11 +188,7 @@ func (d *ticketDetail) addHistory(ctx context.Context, t *tickets.Service, id st
 	if err != nil {
 		return err
 	}
-	body, err := richtext.ToMarkdown(v.Body)
-	if err != nil {
-		body = v.Body
-	}
-	d.Body = body
+	d.Body = richtext.ToMarkdown(v.Body)
 	if len(h.Versions) > 0 {
 		d.CurrentVersion = h.Versions[0].Version
 	}
@@ -213,16 +209,9 @@ func (d *ticketDetail) addLinks(ctx context.Context, t *tickets.Service, id stri
 	if err != nil {
 		return err
 	}
-	if set.FoundIn != nil {
-		found := linked(*set.FoundIn)
-		d.FoundIn = &found
-	}
 	d.OriginUnknown, d.Blocked = set.OriginUnknown, set.Blocked
 	d.BugsFound, d.BlockedBy, d.Blocks = linkedAll(set.BugsFound), linkedAll(set.BlockedBy), linkedAll(set.Blocks)
-	if set.Parent != nil {
-		parent := linked(*set.Parent)
-		d.Parent = &parent
-	}
+	d.FoundIn, d.Parent = linkedPtr(set.FoundIn), linkedPtr(set.Parent)
 	d.Children = linkedAll(set.Children)
 	d.MergedFrom = linkedAll(set.MergedFrom)
 	d.MergedInto, d.MergeProposed = linkedPtr(set.MergedInto), linkedPtr(set.MergeProposedInto)

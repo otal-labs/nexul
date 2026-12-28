@@ -265,9 +265,6 @@ func (h *RunsHandler) get(w http.ResponseWriter, r *http.Request) {
 
 // RunCleanupLoop deletes run rows older than retention on interval until ctx is cancelled, the retention pass.
 func RunCleanupLoop(ctx context.Context, svc *RunsService, retention, interval time.Duration, log *slog.Logger) {
-	if interval <= 0 {
-		interval = time.Hour
-	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {

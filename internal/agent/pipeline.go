@@ -294,8 +294,8 @@ type Service struct {
 	background map[string]backgroundWork
 	// cutTurns are the chat turns a restart cut off that nobody has followed to their end yet, per conversation.
 	cutTurns map[string][]openTurnRecord
-	// cutDue is the computer whose cut turns wait for the conversation to be free.
-	cutDue    map[string]string
+	// cutDue are the computers whose cut turns wait for the conversation to be free.
+	cutDue    map[string][]string
 	follower  ThreadFollower
 	continuer RunContinuer
 
@@ -332,7 +332,7 @@ func NewService(cfg Config) *Service {
 		held:          map[string]*heldNews{},
 		background:    map[string]backgroundWork{},
 		cutTurns:      map[string][]openTurnRecord{},
-		cutDue:        map[string]string{},
+		cutDue:        map[string][]string{},
 		openTurns:     map[string]seenMark{},
 	}
 }

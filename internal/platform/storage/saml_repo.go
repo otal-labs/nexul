@@ -61,7 +61,7 @@ func (r *SSORepo) RefreshSAML(ctx context.Context, metadataURL string, idp sso.I
 		if n == 0 {
 			return nil
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -76,7 +76,7 @@ func (r *SSORepo) SetSAML(ctx context.Context, s sso.SAMLSettings, evts ...event
 		if err := needOwnerPasskey(ctx, q, func() error { return setSAML(ctx, q, params) }); err != nil {
 			return err
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -103,7 +103,7 @@ func (r *SSORepo) TurnOnSAMLOnly(ctx context.Context, s sso.SAMLSettings, keepUs
 		if err != nil {
 			return err
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, append(evts, revoked...))
+		return insertOutboxRows(ctx, tx, append(evts, revoked...))
 	})
 }
 
@@ -113,7 +113,7 @@ func (r *SSORepo) DeleteSAML(ctx context.Context, evts ...eventbus.OutboxEvent) 
 		if err := r.q.WithTx(tx).DeleteSAMLSettings(ctx); err != nil {
 			return fmt.Errorf("delete saml settings: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

@@ -8,25 +8,16 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/httpx"
-	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 func (h *Handler) listMembers(w http.ResponseWriter, r *http.Request) {
 	members, err := h.svc.ListMembers(r.Context(), currentUserID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string][]string{"members": members})
+	httpx.Reply(w, http.StatusOK, map[string][]string{"members": members}, err)
 }
 
 func (h *Handler) lookupMembers(w http.ResponseWriter, r *http.Request) {
 	matches, err := h.svc.LookupMembers(r.Context(), currentUserID(r), r.URL.Query().Get("q"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string][]LoginMatch{"matches": matches})
+	httpx.Reply(w, http.StatusOK, map[string][]LoginMatch{"matches": matches}, err)
 }
 
 type memberRequest struct {
@@ -44,11 +35,7 @@ func (h *Handler) addMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	members, err := h.svc.ListMembers(r.Context(), currentUserID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string][]string{"members": members})
+	httpx.Reply(w, http.StatusOK, map[string][]string{"members": members}, err)
 }
 
 func (h *Handler) removeMember(w http.ResponseWriter, r *http.Request) {
@@ -57,11 +44,7 @@ func (h *Handler) removeMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	members, err := h.svc.ListMembers(r.Context(), currentUserID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string][]string{"members": members})
+	httpx.Reply(w, http.StatusOK, map[string][]string{"members": members}, err)
 }
 
 func (h *Handler) listAccounts(w http.ResponseWriter, r *http.Request) {
@@ -93,10 +76,8 @@ type accessReviewPage struct {
 // accessReview pages every account, stale first; stale_days sets how long unused counts as stale.
 func (h *Handler) accessReview(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset"))        //nolint:errcheck // not a number reads as the first page
-	limit, _ := strconv.Atoi(q.Get("limit"))          //nolint:errcheck // not a number reads as the default size
 	staleDays, _ := strconv.Atoi(q.Get("stale_days")) //nolint:errcheck // not a number reads as the default
-	window := paging.Window{Offset: offset, Limit: limit}.Clamped()
+	window := httpx.Window(r).Clamped()
 	items, total, err := h.svc.AccessReview(r.Context(), currentUserID(r), staleDays, window)
 	if err != nil {
 		httpx.WriteError(w, err)
@@ -119,10 +100,8 @@ type accessReviewCredentialsPage struct {
 // accessReviewCredentials pages every live credential no person signs in with, stale first, for the instance Owner.
 func (h *Handler) accessReviewCredentials(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset"))        //nolint:errcheck // not a number reads as the first page
-	limit, _ := strconv.Atoi(q.Get("limit"))          //nolint:errcheck // not a number reads as the default size
 	staleDays, _ := strconv.Atoi(q.Get("stale_days")) //nolint:errcheck // not a number reads as the default
-	window := paging.Window{Offset: offset, Limit: limit}.Clamped()
+	window := httpx.Window(r).Clamped()
 	items, total, err := h.svc.AccessReviewCredentials(r.Context(), currentUserID(r), staleDays, window)
 	if err != nil {
 		httpx.WriteError(w, err)
@@ -143,10 +122,7 @@ type accessReviewSignOffsPage struct {
 
 // accessReviewSignOffs pages who signed off each access review and when, newest first, for the instance Owner.
 func (h *Handler) accessReviewSignOffs(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
-	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
-	window := paging.Window{Offset: offset, Limit: limit}.Clamped()
+	window := httpx.Window(r).Clamped()
 	items, total, err := h.svc.AccessReviewSignOffs(r.Context(), currentUserID(r), window)
 	if err != nil {
 		httpx.WriteError(w, err)

@@ -1,6 +1,7 @@
 package install
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -39,10 +40,7 @@ func (h *Host) installT3(ctx context.Context, p person, o ComputerOptions) error
 	if o.NoT3 {
 		return h.step("T3 Code", func() (string, error) { return "skipped (--no-t3)", nil })
 	}
-	port := o.T3Port
-	if port == 0 {
-		port = h.T3Port
-	}
+	port := cmp.Or(o.T3Port, h.T3Port)
 	found := h.findT3(ctx, p, port)
 	if found.answering {
 		return h.step("T3 Code", func() (string, error) { return h.keepT3(ctx, p, found) })
@@ -174,10 +172,7 @@ func (h *Host) installT3Foreground(ctx context.Context, p person, o ComputerOpti
 	if o.NoT3 {
 		return nil, h.step("T3 Code", func() (string, error) { return "skipped (--no-t3)", nil })
 	}
-	port := o.T3Port
-	if port == 0 {
-		port = h.T3Port
-	}
+	port := cmp.Or(o.T3Port, h.T3Port)
 	found := h.findT3(ctx, p, port)
 	if found.answering {
 		return nil, h.step("T3 Code", func() (string, error) {

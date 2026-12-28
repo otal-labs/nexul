@@ -28,11 +28,8 @@ func (h *Handler) Routes() http.Handler {
 }
 
 func (h *Handler) leave(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Leave(r.Context(), r.PathValue("conversationID"), identity.UserID(r.Context())); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	err := h.svc.Leave(r.Context(), r.PathValue("conversationID"), identity.UserID(r.Context()))
+	httpx.Reply(w, http.StatusOK, map[string]bool{"ok": true}, err)
 }
 
 func (h *Handler) join(w http.ResponseWriter, r *http.Request) {

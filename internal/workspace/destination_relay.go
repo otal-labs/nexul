@@ -91,12 +91,14 @@ func (s *NotificationService) FlushDestinations(ctx context.Context, now time.Ti
 		q.inflight[row.DestinationID] = true
 		q.wg.Go(func() {
 			defer logging.Recover(q.log, "destination delivery")
+			defer func() {
+				q.mu.Lock()
+				defer q.mu.Unlock()
+				delete(q.inflight, row.DestinationID)
+			}()
 			if err := s.attempt(ctx, row, now.UTC()); err != nil {
 				q.log.Warn("notification destination send", "destination_id", row.DestinationID, "error", err)
 			}
-			q.mu.Lock()
-			delete(q.inflight, row.DestinationID)
-			q.mu.Unlock()
 		})
 	}
 	return nil

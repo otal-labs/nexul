@@ -193,6 +193,7 @@ func TestUpdate(t *testing.T) {
 		assert.Len(t, stored.Nodes, 2)
 
 		ev := repo.lastUpdated()
+		assert.Equal(t, []Edge{}, ev.Canvas.Edges, "a canvas sent without edges has none, not null")
 		assert.Equal(t, "prod", ev.Environment)
 		assert.Equal(t, "prod", ev.WorkspaceID)
 		assert.Len(t, ev.Canvas.Nodes, 2)
@@ -457,6 +458,7 @@ func TestRenameServiceNode(t *testing.T) {
 		got, err := s.RenameServiceNode(context.Background(), "svc-ghost", "x")
 		require.NoError(t, err)
 		assert.Empty(t, got.Nodes)
+		assert.Empty(t, repo.outbox, "no canvas is told of a change that did not happen")
 	})
 }
 
@@ -557,8 +559,7 @@ func TestRemoveServiceNode(t *testing.T) {
 func TestMigrate(t *testing.T) {
 	t.Run("current version is unchanged", func(t *testing.T) {
 		c := &Canvas{SchemaVersion: CurrentSchemaVersion, Nodes: []Node{validNode()}}
-		got, changed := Migrate(c)
-		assert.False(t, changed)
+		got := Migrate(c)
 		assert.Same(t, c, got)
 	})
 	t.Run("v1 service nodes gain the service_id anchor", func(t *testing.T) {
@@ -571,8 +572,7 @@ func TestMigrate(t *testing.T) {
 				Data:     NodeData{Name: "api", Status: ServiceRunning},
 			}},
 		}
-		got, changed := Migrate(c)
-		require.True(t, changed)
+		got := Migrate(c)
 		assert.Equal(t, CurrentSchemaVersion, got.SchemaVersion)
 		require.Len(t, got.Nodes, 1)
 		assert.Equal(t, "svc-api", got.Nodes[0].Data.ServiceID)

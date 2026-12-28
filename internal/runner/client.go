@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math/rand"
 	"net"
 	"net/http"
 	"net/url"
@@ -22,6 +21,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
+	"github.com/otal-labs/nexul/internal/platform/backoff"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 )
@@ -199,8 +199,7 @@ func (c *Client) Run(ctx context.Context) error {
 			c.cfg.SecretCheck.run(ctx)
 		})
 	}
-	backoff := NewBackoff(c.cfg.BackoffBase, c.cfg.BackoffMax,
-		rand.New(rand.NewSource(time.Now().UnixNano())))
+	wait := backoff.Backoff{Base: c.cfg.BackoffBase, Max: c.cfg.BackoffMax}
 	attempt := 0
 	for {
 		connected, err := c.runOnce(ctx)
@@ -217,7 +216,7 @@ func (c *Client) Run(ctx context.Context) error {
 		}
 		attempt++
 		c.log.Warn("runner connection lost; reconnecting", "error", err, "attempt", attempt)
-		if !backoff.Wait(ctx, attempt) {
+		if !wait.Wait(ctx, attempt) {
 			return nil
 		}
 	}
@@ -413,18 +412,15 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 	}
 
 	if f.Type == FrameAssignUpgrade {
-		send := func(fr Frame) error {
+		send := func(fr Frame) {
 			c.sendFrame(ctx, conn, fr)
 			if fr.Type == FrameUpgradeResult {
 				c.jobFinished(fr.ID)
 			}
-			return nil
 		}
-		// sendFrame logs and swallows write failures rather than returning them, so Upgrade always runs to its
-		// terminal frame; the error return exists for Upgrade's own early-return control flow, not for this call.
 		run(func() {
-			defer c.contained(f, func(msg string) { _ = send(upgradeFailed(f, msg)) }) //nolint:errcheck // send logs a write it loses
-			_ = c.cfg.Executor.Upgrade(jobCtx, f, send)                                //nolint:errcheck // Upgrade reports its outcome in its own terminal frame
+			defer c.contained(f, func(msg string) { send(upgradeFailed(f, msg)) })
+			c.cfg.Executor.Upgrade(jobCtx, f, send)
 		})
 		return
 	}
@@ -434,7 +430,6 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 		ID:               f.ID,
 		Repo:             f.Repo,
 		Ref:              f.Ref,
-		Steps:            f.Steps,
 		Service:          f.Service,
 		Image:            f.Image,
 		Env:              f.Env,

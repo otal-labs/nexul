@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/otal-labs/nexul/internal/livekit"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
@@ -35,9 +34,9 @@ type sweepQueue struct {
 }
 
 // RequestSweep queues sw for the next pass of RunSweeps, folded into any queued sweep of the same shape; nothing is
-// queued while nobody is in a call.
+// queued while nobody is in a call or its lobby.
 func (s *Service) RequestSweep(sw Sweep) {
-	if s.occupancy.isEmpty() {
+	if len(s.occupancy.connected()) == 0 {
 		return
 	}
 	key := sw.WorkspaceID + "\x00" + strings.Repeat("u", min(len(sw.UserIDs), 1)) + strings.Repeat("r", min(len(sw.Rooms), 1))
@@ -105,12 +104,14 @@ func (s *Service) FlushSweeps(ctx context.Context) error {
 // reported with the rest, and never stops the rooms after it.
 func (s *Service) SweepCalls(ctx context.Context, sw Sweep) error {
 	var errs []error
-	for room, occupants := range s.occupancy.snapshot() {
+	for room, people := range s.occupancy.connected() {
 		if len(sw.Rooms) > 0 && !slices.Contains(sw.Rooms, room) {
 			continue
 		}
-		userIDs := s.reached(occupants, sw.UserIDs)
-		if len(userIDs) == 0 {
+		if len(sw.UserIDs) > 0 {
+			people = slices.DeleteFunc(people, func(id string) bool { return !slices.Contains(sw.UserIDs, id) })
+		}
+		if len(people) == 0 {
 			continue
 		}
 		if sw.WorkspaceID != "" {
@@ -126,21 +127,9 @@ func (s *Service) SweepCalls(ctx context.Context, sw Sweep) error {
 				continue
 			}
 		}
-		if err := s.RemoveFromCall(ctx, room, userIDs); err != nil {
+		if err := s.RemoveFromCall(ctx, room, people); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
-}
-
-// reached is the people in a room, a listener counted as its person, kept to only when it names anyone.
-func (s *Service) reached(occupants []Occupant, only []string) []string {
-	var out []string
-	for _, o := range occupants {
-		id := strings.TrimPrefix(o.Identity, livekit.ListenerIdentity(""))
-		if !slices.Contains(out, id) && (len(only) == 0 || slices.Contains(only, id)) {
-			out = append(out, id)
-		}
-	}
-	return out
 }

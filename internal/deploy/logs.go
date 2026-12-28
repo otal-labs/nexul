@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -83,13 +82,13 @@ func (s *Service) containerOf(ctx context.Context, stack *Stack, service string)
 
 type maskedFeed struct {
 	LogFeed
-	mask *strings.Replacer
+	mask *containerlog.Mask
 }
 
 func (m maskedFeed) Next(ctx context.Context) ([]ContainerLogLine, error) {
 	lines, err := m.LogFeed.Next(ctx)
 	for i := range lines {
-		lines[i].Line = hideCredential(m.mask.Replace(lines[i].Line))
+		lines[i].Line = hideCredential(m.mask.Line(lines[i].Line))
 	}
 	return lines, err
 }

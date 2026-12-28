@@ -441,7 +441,7 @@ func NewRunner(cfg RunnerConfig) *Runner {
 		cfg.Answers = redactedAnswers{cfg.Answers}
 	}
 	return &Runner{
-		plays: cfg.Plays, trails: redactedTrails{cfg.Trails}, perm: cfg.Perm, targets: cfg.Targets, docs: cfg.Docs, rounds: cfg.Rounds, releases: cfg.Releases, retros: cfg.Retrospectives, goals: cfg.Goals, attempts: cfg.Attempts, pipelines: cfg.Pipelines, roles: cfg.Roles, projects: cfg.Projects,
+		plays: cfg.Plays, trails: newRedactedTrails(cfg.Trails), perm: cfg.Perm, targets: cfg.Targets, docs: cfg.Docs, rounds: cfg.Rounds, releases: cfg.Releases, retros: cfg.Retrospectives, goals: cfg.Goals, attempts: cfg.Attempts, pipelines: cfg.Pipelines, roles: cfg.Roles, projects: cfg.Projects,
 		harness: cfg.Harness, memories: cfg.Memories, threads: redactedThreads{cfg.Threads}, turns: cfg.Turns,
 		live: cfg.Live, users: cfg.Users, links: cfg.Links, answers: cfg.Answers, outside: cfg.Outside, checkouts: cfg.Checkouts, background: cfg.Background, queue: cfg.Queue, facts: cfg.Facts,
 		pulls: cfg.PullRequests, stacks: cfg.Stacks,
@@ -649,13 +649,6 @@ func interviewBlock(tgt target) string {
 		tests = "in a separate tests repository"
 	}
 	return fmt.Sprintf("Interview for project %q (project id %s).\nWhere its tests live, as answered in the project wizard: %s.", tgt.title, tgt.projectID, tests)
-}
-
-func stageName(s *Stage) string {
-	if s == nil {
-		return "(none)"
-	}
-	return string(*s)
 }
 
 // shuttingDown is whether the server is stopping, when a lost harness says nothing about the run on it.

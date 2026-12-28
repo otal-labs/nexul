@@ -271,7 +271,7 @@ func Compose(from, to *netmail.Address, m Message, now time.Time) ([]byte, error
 		return nil, err
 	}
 	qp := quotedprintable.NewWriter(text)
-	if _, err := qp.Write([]byte(strings.ReplaceAll(m.Text, "\n", "\r\n"))); err != nil {
+	if _, err := qp.Write([]byte(m.Text)); err != nil {
 		return nil, err
 	}
 	if err := qp.Close(); err != nil {

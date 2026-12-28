@@ -178,19 +178,15 @@ func adfMarkedCore(n adfNode, text string) string {
 	}
 	if marks["code"] {
 		fence := strings.Repeat("`", longestRun(text, '`')+1)
+		if strings.HasPrefix(text, "`") || strings.HasSuffix(text, "`") {
+			text = " " + text + " "
+		}
 		t = fence + text + fence
 	}
-	for _, typ := range []string{"strong", "em", "strike"} {
-		if !marks[typ] {
-			continue
-		}
-		switch typ {
-		case "strong":
-			t = "**" + t + "**"
-		case "em":
-			t = "_" + t + "_"
-		case "strike":
-			t = "~~" + t + "~~"
+	// An underscore marks nothing inside a word.
+	for _, m := range [][2]string{{"strong", "**"}, {"em", "*"}, {"strike", "~~"}} {
+		if marks[m[0]] {
+			t = m[1] + t + m[1]
 		}
 	}
 	u, err := url.Parse(href)

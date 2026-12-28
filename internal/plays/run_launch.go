@@ -931,7 +931,7 @@ func (r *Runner) checkPlayAndTarget(ctx context.Context, starter string, in RunI
 		return nil, target{}, err
 	}
 	if play.Type == TypeTicket && (play.ShowWhenStage == nil || *play.ShowWhenStage != tgt.stage) {
-		return nil, target{}, fmt.Errorf("%w: play %q runs on tickets in the %s stage; this ticket is in %s", apperrs.ErrInvalid, play.Label, stageName(play.ShowWhenStage), tgt.stage)
+		return nil, target{}, fmt.Errorf("%w: play %q runs on tickets in the %s stage; this ticket is in %s", apperrs.ErrInvalid, play.Label, cmp.Or(stageText(play.ShowWhenStage), "(none)"), tgt.stage)
 	}
 	return play, tgt, nil
 }
@@ -959,10 +959,7 @@ func (r *Runner) checkPlay(ctx context.Context, starter string, play *Play, proj
 	if slices.Contains(play.ExcludedProjectIDs, projectID) {
 		return fmt.Errorf("%w: play %q is excluded from this project", apperrs.ErrInvalid, play.Label)
 	}
-	if err := allowed(ctx, r.perm, starter, workspaceID, permissions.PlaysRun, resourceTypePlay, play.ID, fmt.Errorf("%w: %s required on play %q", apperrs.ErrForbidden, permissions.PlaysRun, play.Label)); err != nil {
-		return err
-	}
-	return nil
+	return allowed(ctx, r.perm, starter, workspaceID, permissions.PlaysRun, resourceTypePlay, play.ID, fmt.Errorf("%w: %s required on play %q", apperrs.ErrForbidden, permissions.PlaysRun, play.Label))
 }
 
 func (r *Runner) readTarget(ctx context.Context, targetType TargetType, targetID string) (target, error) {

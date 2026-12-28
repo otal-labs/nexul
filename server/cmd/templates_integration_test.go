@@ -469,8 +469,7 @@ func TestIntegration_TemplateMemories(t *testing.T) {
 	for _, m := range got {
 		versions, err := f.store.Memories.ListVersionSummaries(context.Background(), m.ID)
 		require.NoError(t, err)
-		md, err := richtext.ToMarkdown(m.Body)
-		require.NoError(t, err)
+		md := richtext.ToMarkdown(m.Body)
 		seeded = append(seeded, fmt.Sprintf("%s | %s | %t %t | v%d, %d version", m.Title, strings.TrimSpace(md), m.AlwaysIncluded, m.Footer, m.Version, len(versions)))
 	}
 	require.Len(t, seeded, 6, "five defaults and the added one; the broken one is skipped")

@@ -121,7 +121,7 @@ func (r *SSORepo) Expect(ctx context.Context, link sso.ExpectedLink, current str
 		if err != nil {
 			return fmt.Errorf("save expected sign-in: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -135,7 +135,7 @@ func (r *SSORepo) Unexpect(ctx context.Context, userID string, evts ...eventbus.
 		if n == 0 {
 			return fmt.Errorf("%w: account %s expects no sign-in", apperrs.ErrNotFound, userID)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -161,7 +161,7 @@ func (r *SSORepo) LinkExpected(ctx context.Context, userID string, id sso.Identi
 		if _, err := q.DeleteSSOExpectedLink(ctx, userID); err != nil {
 			return fmt.Errorf("use expected sign-in: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, append([]eventbus.OutboxEvent{linked}, evts...))
+		return insertOutboxRows(ctx, tx, append([]eventbus.OutboxEvent{linked}, evts...))
 	})
 }
 

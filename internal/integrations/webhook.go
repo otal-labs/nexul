@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"math/rand"
 	"net/http"
 	"net/netip"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/backoff"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
@@ -166,7 +166,7 @@ type Relay struct {
 	interval time.Duration
 	batch    int
 	max      int
-	backoff  *RelayBackoff
+	backoff  backoff.Backoff
 	wake     func() <-chan struct{}
 	release  func(ctx context.Context, d *Delivery) (refused string, err error)
 	log      *slog.Logger
@@ -211,7 +211,7 @@ func NewRelay(store DeliveryStore, cfg RelayConfig) *Relay {
 		interval: cfg.Interval,
 		batch:    cfg.BatchSize,
 		max:      cfg.MaxAttempts,
-		backoff:  NewRelayBackoff(cfg.BackoffInitial, cfg.BackoffMax, rand.New(rand.NewSource(time.Now().UnixNano()))),
+		backoff:  backoff.Backoff{Base: cfg.BackoffInitial, Max: cfg.BackoffMax},
 		wake:     cfg.Wake,
 		release:  cfg.Release,
 		log:      cfg.Logger,
@@ -340,7 +340,7 @@ func (r *Relay) released(ctx context.Context, d *Delivery) (ok bool, err error) 
 	refused, err := r.release(ctx, d)
 	if err != nil {
 		r.log.Error("webhook delivery waits", "delivery", d.ID, "install", d.InstallID, "topic", d.Topic, "err", err)
-		return false, r.store.MarkFailed(ctx, d.ID, d.Attempts, time.Now().Add(r.backoff.max).Unix(), "waits: the server could not read whether it may be sent")
+		return false, r.store.MarkFailed(ctx, d.ID, d.Attempts, time.Now().Add(r.backoff.Max).Unix(), "waits: the server could not read whether it may be sent")
 	}
 	if refused == "" {
 		return true, nil
@@ -394,38 +394,7 @@ func (r *Relay) recordFailure(ctx context.Context, d *Delivery, cause error) err
 		r.log.Warn("webhook delivery dead", "delivery", d.ID, "install", d.InstallID, "topic", d.Topic, "attempts", attempts, "cause", cause)
 		return r.store.MarkDead(ctx, d.ID, cause.Error())
 	}
-	next := time.Now().Add(r.backoff.Delay(attempts)).Unix()
+	next := time.Now().Add(r.backoff.Delay(attempts - 1)).Unix()
 	r.log.Warn("webhook delivery failed", "delivery", d.ID, "install", d.InstallID, "topic", d.Topic, "attempts", attempts, "next", next, "cause", cause)
 	return r.store.MarkFailed(ctx, d.ID, attempts, next, cause.Error())
-}
-
-// RelayBackoff computes exponential retry delays with jitter: min(max, initial*2^n) + jitter in [0, delay/2].
-type RelayBackoff struct {
-	initial time.Duration
-	max     time.Duration
-	// mu guards rng, which the installs' workers share.
-	mu  sync.Mutex
-	rng *rand.Rand
-}
-
-// NewRelayBackoff wires a backoff with an injectable rng for deterministic tests.
-func NewRelayBackoff(initial, max time.Duration, rng *rand.Rand) *RelayBackoff {
-	return &RelayBackoff{initial: initial, max: max, rng: rng}
-}
-
-// Delay returns the wait after attempt n failures (attempt is 1-based).
-func (b *RelayBackoff) Delay(attempt int) time.Duration {
-	d := b.initial
-	for i := 1; i < attempt && d < b.max; i++ {
-		d *= 2
-	}
-	if d > b.max {
-		d = b.max
-	}
-	if d <= 0 || b.rng == nil {
-		return d
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return d + time.Duration(b.rng.Int63n(int64(d/2)))
 }

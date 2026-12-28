@@ -319,14 +319,7 @@ func (e *ShellExecutor) composeUp(ctx context.Context, req DeployRequestedEvent,
 			return err
 		}
 	}
-	if len(swaps) == 0 {
-		args := upArgs(req, "--remove-orphans")
-		if err := e.runStreamed(ctx, checkout, logs, cmdString("docker", args), "docker", args...); err != nil {
-			return err
-		}
-		return e.waitUp(ctx, req, logs)
-	}
-	if len(rest) > 0 {
+	if len(swaps) > 0 && len(rest) > 0 {
 		args := upArgs(req, append([]string{"--no-deps"}, rest...)...)
 		if err := e.runStreamed(ctx, checkout, logs, cmdString("docker", args), "docker", args...); err != nil {
 			return err

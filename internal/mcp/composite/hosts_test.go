@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
 
 // fakeHostKind records what the host tools asked of one kind.
@@ -88,7 +89,7 @@ func TestHostTools_DispatchToTheKind(t *testing.T) {
 
 	out, err = call(t, context.Background(), tools, "host_delete", `{"kind":"runner","id":"r-1"}`)
 	require.NoError(t, err)
-	assert.Equal(t, hostDeleted{ID: "r-1", Deleted: true}, out)
+	assert.Equal(t, mcptool.Gone("r-1"), out)
 	assert.Equal(t, []string{"r-1"}, runner.removed)
 }
 
@@ -103,7 +104,7 @@ func TestHostDelete_CodeIDRevokesTheCodeAndRemovesNoHost(t *testing.T) {
 	runner := &fakeHostKind{}
 	out, err := call(t, context.Background(), HostTools(map[string]HostKind{"runner": runner}), "host_delete", `{"kind":"runner","code_id":"c-1"}`)
 	require.NoError(t, err)
-	assert.Equal(t, hostDeleted{ID: "c-1", Deleted: true}, out)
+	assert.Equal(t, mcptool.Gone("c-1"), out)
 	assert.Equal(t, []string{"c-1"}, runner.revoked)
 	assert.Empty(t, runner.removed)
 }

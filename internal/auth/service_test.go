@@ -245,7 +245,7 @@ func TestInvitationOAuthCallback_DoesNotCreateUser(t *testing.T) {
 	gate := &fakeInvitationGate{token: "raw-invitation", invitation: &InvitationAcceptance{InvitationID: "inv-1"}}
 	handoffs := &fakeOAuthHandoffStore{}
 	s.SetInvitationGate(gate)
-	s.SetOAuthHandoffStore(handoffs)
+	s.cfg.OAuthHandoffs = handoffs
 	start, err := s.StartInvitationOAuth(ctx, ProviderGitHub, "raw-invitation")
 	require.NoError(t, err)
 	acceptance, err := s.CompleteInvitationOAuth(ctx, ProviderGitHub, start.State, "good-code")
@@ -260,12 +260,12 @@ func TestConfigured(t *testing.T) {
 	s, _, _, settings := newTestHarness(&fakeGitHub{user: ghUser("1", "x")})
 	settings.st.GitHubOAuthClientID = "client"
 	settings.st.GitHubOAuthClientSecret = "secret"
-	configured, err := s.Configured(context.Background())
+	configured, err := s.ProviderConfigured(context.Background(), ProviderGitHub)
 	require.NoError(t, err)
 	assert.True(t, configured)
 
 	notCfg := NewService(Config{Secret: []byte("x")})
-	configured, err = notCfg.Configured(context.Background())
+	configured, err = notCfg.ProviderConfigured(context.Background(), ProviderGitHub)
 	require.NoError(t, err)
 	assert.False(t, configured)
 }
@@ -274,7 +274,7 @@ func TestAuthorizeURL(t *testing.T) {
 	s, _, _, settings := newTestHarness(&fakeGitHub{user: ghUser("1", "x")})
 	settings.st.GitHubOAuthClientID = "client"
 	settings.st.GitHubOAuthClientSecret = "secret"
-	u, err := s.AuthorizeURL(context.Background(), "st8")
+	u, err := s.AuthorizeURLFor(context.Background(), ProviderGitHub, "st8")
 	require.NoError(t, err)
 	assert.Contains(t, u, "client_id=client")
 	assert.Contains(t, u, "redirect_uri=")
@@ -284,7 +284,7 @@ func TestAuthorizeURL(t *testing.T) {
 
 func TestAuthorizeURL_NotConfigured(t *testing.T) {
 	s := NewService(Config{Secret: []byte("x")})
-	_, err := s.AuthorizeURL(context.Background(), "st8")
+	_, err := s.AuthorizeURLFor(context.Background(), ProviderGitHub, "st8")
 	assert.ErrorIs(t, err, apperrs.ErrInvalid)
 }
 
@@ -296,7 +296,7 @@ func TestGithubClient_BuildsFromCurrentSettings(t *testing.T) {
 	_, err := s.providerClient(context.Background(), ProviderGitHub)
 	assert.ErrorIs(t, err, apperrs.ErrInvalid, "no credentials stored yet")
 
-	_, err = settings.SetGitHubOAuth(context.Background(), "id-1", "secret-1")
+	_, err = settings.SetProviderOAuth(context.Background(), ProviderGitHub, "id-1", "secret-1")
 	require.NoError(t, err)
 	client1, err := s.providerClient(context.Background(), ProviderGitHub)
 	require.NoError(t, err)
@@ -305,7 +305,7 @@ func TestGithubClient_BuildsFromCurrentSettings(t *testing.T) {
 	assert.Equal(t, "id-1", hc1.clientID)
 	assert.Equal(t, "secret-1", hc1.clientSecret)
 
-	_, err = settings.SetGitHubOAuth(context.Background(), "id-2", "secret-2")
+	_, err = settings.SetProviderOAuth(context.Background(), ProviderGitHub, "id-2", "secret-2")
 	require.NoError(t, err)
 	client2, err := s.providerClient(context.Background(), ProviderGitHub)
 	require.NoError(t, err)
@@ -322,7 +322,7 @@ func TestGithubClient_ExplicitOverrideBypassesSettings(t *testing.T) {
 	s := NewService(Config{Secret: []byte("x"), GitHub: override, Settings: newFakeSettings()})
 	client, err := s.providerClient(context.Background(), ProviderGitHub)
 	require.NoError(t, err)
-	assert.Same(t, GitHubClient(override), client)
+	assert.Same(t, ProviderClient(override), client)
 }
 
 func TestRequireAuth_SignedTokenOfUnknownUser_IsRefused(t *testing.T) {

@@ -34,9 +34,7 @@ func Size(body string) int {
 	size := len(body)
 	doc, err := UnmarshalJSON(body)
 	if err != nil {
-		if doc, err = MarkdownToDoc(body); err != nil {
-			return size
-		}
+		doc = MarkdownToDoc(body)
 		size = 0
 	}
 	// Go writes < and & in six bytes, the browser in one.

@@ -430,22 +430,6 @@ func (e *errorDeliveryStore) ListByInstall(ctx context.Context, installID string
 	return nil, nil
 }
 
-func TestRelayBackoff(t *testing.T) {
-	b := NewRelayBackoff(time.Second, 30*time.Second, nil)
-	tests := []struct {
-		attempt int
-		want    time.Duration
-	}{
-		{1, time.Second},
-		{2, 2 * time.Second},
-		{3, 4 * time.Second},
-		{10, 30 * time.Second},
-	}
-	for _, tt := range tests {
-		assert.Equal(t, tt.want, b.Delay(tt.attempt))
-	}
-}
-
 func TestRedactEventPayload(t *testing.T) {
 	t.Run("deploy.requested blanks env values", func(t *testing.T) {
 		got, err := redactEventPayload("deploy.requested", json.RawMessage(`{"env":{"A":"secret"}}`))

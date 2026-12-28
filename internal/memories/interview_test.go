@@ -70,8 +70,7 @@ func (f *fakeRepo) DeleteInterviewTemplate(_ context.Context, workspaceID string
 
 func markdownOf(t *testing.T, body string) string {
 	t.Helper()
-	md, err := richtext.ToMarkdown(body)
-	require.NoError(t, err)
+	md := richtext.ToMarkdown(body)
 	return md
 }
 

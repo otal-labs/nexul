@@ -74,7 +74,6 @@ type asanaStory struct {
 }
 
 type asanaAttachment struct {
-	GID          string `json:"gid"`
 	Name         string `json:"name"`
 	Host         string `json:"host"`
 	DownloadURL  string `json:"download_url"`
@@ -335,7 +334,7 @@ func AsanaTicket(t asanaTask, status StatusRef, parent string, stories []asanaSt
 		parts = append(parts, fileLinks(links))
 	}
 	parts = append(parts, fmt.Sprintf("Imported from [Asana](%s).", t.PermalinkURL))
-	out.Body = joinParts(parts)
+	out.Body = joinBlocks(parts...)
 	for _, tag := range t.Tags {
 		out.Labels = append(out.Labels, tag.Name)
 	}

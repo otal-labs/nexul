@@ -83,11 +83,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a, token, err := h.svc.Create(r.Context(), actorID(r), req.WorkspaceID, req.Name, req.Scopes)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, tokenResponse{Automation: a, Token: token})
+	httpx.Reply(w, http.StatusCreated, tokenResponse{Automation: a, Token: token}, err)
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
@@ -153,11 +149,7 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) mintToken(w http.ResponseWriter, r *http.Request) {
 	a, token, err := h.svc.MintToken(r.Context(), actorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, tokenResponse{Automation: a, Token: token})
+	httpx.Reply(w, http.StatusCreated, tokenResponse{Automation: a, Token: token}, err)
 }
 
 func (h *Handler) revokeToken(w http.ResponseWriter, r *http.Request) {

@@ -86,11 +86,7 @@ func (h *Handler) install(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	installs, err := h.svc.ListInstalls(r.Context(), ActorID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"installs": installs})
+	httpx.Reply(w, http.StatusOK, map[string]any{"installs": installs}, err)
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
@@ -129,20 +125,13 @@ func (h *Handler) subscribe(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.svc.Subscribe(own, ActorID(r), r.PathValue("id"), req.Topic); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, map[string]string{"status": "subscribed"})
+	err := h.svc.Subscribe(own, ActorID(r), r.PathValue("id"), req.Topic)
+	httpx.Reply(w, http.StatusCreated, map[string]string{"status": "subscribed"}, err)
 }
 
 func (h *Handler) listSubscriptions(w http.ResponseWriter, r *http.Request) {
 	subs, err := h.svc.ListSubscriptions(r.Context(), ActorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"subscriptions": subs})
+	httpx.Reply(w, http.StatusOK, map[string]any{"subscriptions": subs}, err)
 }
 
 func (h *Handler) unsubscribe(w http.ResponseWriter, r *http.Request) {
@@ -151,11 +140,7 @@ func (h *Handler) unsubscribe(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) listDeliveries(w http.ResponseWriter, r *http.Request) {
 	deliveries, err := h.svc.ListDeliveries(r.Context(), ActorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"deliveries": deliveries})
+	httpx.Reply(w, http.StatusOK, map[string]any{"deliveries": deliveries}, err)
 }
 
 func (h *Handler) retryDeliveries(w http.ResponseWriter, r *http.Request) {
@@ -165,11 +150,7 @@ func (h *Handler) retryDeliveries(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) catalog(w http.ResponseWriter, r *http.Request) {
 	entries, err := h.svc.Catalog(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"catalog": entries})
+	httpx.Reply(w, http.StatusOK, map[string]any{"catalog": entries}, err)
 }
 
 func (h *Handler) scopes(w http.ResponseWriter, _ *http.Request) {
@@ -179,11 +160,7 @@ func (h *Handler) scopes(w http.ResponseWriter, _ *http.Request) {
 func (h *Handler) audit(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit")) //nolint:errcheck // not a number reads as the default size
 	entries, err := h.svc.ListAudit(r.Context(), ActorID(r), limit)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"audit": entries})
+	httpx.Reply(w, http.StatusOK, map[string]any{"audit": entries}, err)
 }
 
 func (h *Handler) verifyAudit(w http.ResponseWriter, r *http.Request) {
@@ -223,11 +200,7 @@ func (d idleDeadline) Write(p []byte) (int, error) {
 func (h *Handler) computerActivity(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit")) //nolint:errcheck // not a number reads as the default size
 	rows, err := h.svc.ListComputerActivity(r.Context(), ActorID(r), limit)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"activity": rows})
+	httpx.Reply(w, http.StatusOK, map[string]any{"activity": rows}, err)
 }
 
 func toScopes(raw []string) []Scope {

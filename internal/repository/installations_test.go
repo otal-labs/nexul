@@ -289,16 +289,19 @@ func TestUnassignInstallation_DetachesWithProjectsCreateInThatWorkspace(t *testi
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			store := &fakeStore{rows: []Assignment{{AccountID: 11, AccountLogin: "acme", WorkspaceID: "ws-a"}}}
+			store := &fakeStore{rows: []Assignment{
+				{AccountID: 7, AccountLogin: "acme", WorkspaceID: "ws-a", Gone: true}, // uninstalled, and its login another account's since
+				{AccountID: 11, AccountLogin: "acme", WorkspaceID: "ws-a"},
+			}}
 			svc := NewService(Config{Gate: tt.gate, Store: store})
 			err := svc.UnassignInstallation(signedIn(t, "alice"), "Acme", "ws-a")
 			if tt.want != nil {
 				require.ErrorIs(t, err, tt.want)
-				assert.Len(t, store.rows, 1)
+				assert.Len(t, store.rows, 2)
 				return
 			}
 			require.NoError(t, err)
-			assert.Empty(t, store.rows)
+			assert.Equal(t, []Assignment{{AccountID: 7, AccountLogin: "acme", WorkspaceID: "ws-a", Gone: true}}, store.rows)
 			require.Len(t, store.events, 1)
 			assert.Equal(t, TopicInstallationUnassigned, store.events[0].Topic)
 		})

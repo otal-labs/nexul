@@ -4,11 +4,8 @@ package auth
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -18,12 +15,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
-
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/freshdns"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/oauthx"
 	"github.com/otal-labs/nexul/internal/platform/opensocket"
@@ -66,9 +63,6 @@ type ProviderClient interface {
 	Exchange(ctx context.Context, code string) (string, error)
 	FetchUser(ctx context.Context, accessToken string) (*ProviderUser, error)
 }
-
-// GitHubClient is ProviderClient under its original name.
-type GitHubClient = ProviderClient
 
 // HTTPGitHubClient talks to GitHub's OAuth + user endpoints over HTTP.
 type HTTPGitHubClient struct {
@@ -139,28 +133,15 @@ func (c *HTTPGitHubClient) grant(ctx context.Context, form url.Values) (GitHubGr
 }
 
 // FetchUser fetches the user's identity; the numeric ID is the stable key, login/name/avatar sync every sign-in.
-func (c *HTTPGitHubClient) FetchUser(ctx context.Context, accessToken string) (user *GitHubUser, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.userURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+accessToken)
-	req.Header.Set("Accept", "application/json")
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("fetch user: %w", apperrs.Retryable(err))
-	}
-	defer func() {
-		err = errors.Join(err, resp.Body.Close())
-	}()
+func (c *HTTPGitHubClient) FetchUser(ctx context.Context, accessToken string) (*GitHubUser, error) {
 	var body struct {
 		ID        int64  `json:"id"`
 		Login     string `json:"login"`
 		Name      string `json:"name"`
 		AvatarURL string `json:"avatar_url"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return nil, fmt.Errorf("fetch user: %w", apperrs.Retryable(err))
+	if err := fetchUser(ctx, c.client, c.userURL, accessToken, &body); err != nil {
+		return nil, err
 	}
 	if body.ID == 0 || body.Login == "" {
 		return nil, fmt.Errorf("%w: github returned an incomplete user", apperrs.ErrUnauthorized)
@@ -456,23 +437,6 @@ func (s *Service) SetInvitationGate(g InvitationGate) {
 	s.cfg.Invitations = g
 }
 
-// SetOAuthHandoffStore wires the state-bound invitation OAuth handoff store.
-func (s *Service) SetOAuthHandoffStore(store OAuthHandoffStore) {
-	s.cfg.OAuthHandoffs = store
-}
-
-// Configured drives the /auth/github 503 gate; reads live DB state, no restart needed.
-func (s *Service) Configured(ctx context.Context) (bool, error) {
-	if s.cfg.Settings == nil {
-		return false, nil
-	}
-	st, err := s.cfg.Settings.Get(ctx)
-	if err != nil {
-		return false, fmt.Errorf("get settings: %w", err)
-	}
-	return st.Configured(), nil
-}
-
 // ProviderConfigured reports whether provider's credentials are stored (ADR 0040), driving each /auth/{provider} gate.
 func (s *Service) ProviderConfigured(ctx context.Context, provider Provider) (bool, error) {
 	if s.cfg.Settings == nil {
@@ -546,15 +510,7 @@ func (s *Service) checkLostGitHubSecret(ctx context.Context, clientID, clientSec
 
 // readSecret asks the manager for a reference being saved and refuses one that does not resolve, naming only why.
 func (s *Service) readSecret(ctx context.Context, stored string) (string, error) {
-	kind, ref := secretref.Parse(stored)
-	if s.cfg.Secrets == nil || kind != secretref.Reference {
-		return stored, nil
-	}
-	v, err := s.cfg.Secrets.Read(ctx, stored)
-	if err != nil {
-		return "", fmt.Errorf("%w: client secret: %s", apperrs.ErrInvalid, secretref.Reason(secretref.ManagerName(ref.Scheme), err))
-	}
-	return v, nil
+	return secretref.ReadForSave(ctx, s.cfg.Secrets, "client secret", stored)
 }
 
 // DevLoginEnabled reports whether the GitHub-free dev session endpoint is wired, gating /auth/dev-login registration.
@@ -564,17 +520,12 @@ func (s *Service) DevLoginEnabled() bool {
 
 // DevLogin mints a session for a fixed local identity, skipping the GitHub round trip, via Login's upsert-then-mint.
 func (s *Service) DevLogin(ctx context.Context) (string, error) {
-	identity := &Identity{UserID: newUserID(), Provider: ProviderDev, ProviderUserID: "dev", Login: "dev", Name: "Dev User"}
+	identity := &Identity{UserID: ids.New(), Provider: ProviderDev, ProviderUserID: "dev", Login: "dev", Name: "Dev User"}
 	user, err := s.findOrCreateLoginUser(ctx, identity)
 	if err != nil {
 		return "", err
 	}
 	return s.CreateSession(ctx, user.ID)
-}
-
-// AuthorizeURL builds the GitHub authorize redirect for a fresh state token.
-func (s *Service) AuthorizeURL(ctx context.Context, state string) (string, error) {
-	return s.AuthorizeURLFor(ctx, ProviderGitHub, state)
 }
 
 // AuthorizeURLFor reads the client ID live (T3) and derives redirect_uri (T5).
@@ -596,13 +547,7 @@ func (s *Service) AuthorizeURLFor(ctx context.Context, provider Provider, state 
 }
 
 // NewState returns a cryptographically random CSRF state token.
-func (s *Service) NewState() (string, error) {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("generate oauth state: %w", err)
-	}
-	return hex.EncodeToString(b), nil
-}
+func (s *Service) NewState() string { return crypto.RandomHex(16) }
 
 // Login is LoginWith for GitHub.
 func (s *Service) Login(ctx context.Context, code string) (string, error) {
@@ -630,7 +575,7 @@ func (s *Service) LoginWith(ctx context.Context, provider Provider, code string)
 	if err != nil {
 		return "", err
 	}
-	user, err := s.findOrCreateLoginUser(ctx, providerIdentity(newUserID(), provider, pu))
+	user, err := s.findOrCreateLoginUser(ctx, providerIdentity(ids.New(), provider, pu))
 	if err != nil {
 		return "", err
 	}
@@ -672,7 +617,7 @@ func (s *Service) findOrCreateLoginUser(ctx context.Context, identity *Identity)
 	if count != 0 {
 		return nil, errInvitationRequired
 	}
-	user, err = s.cfg.Users.CreateFirstUser(ctx, identity, eventbus.OutboxEvent{ID: newUserID(), Topic: TopicAccountAdmitted, Payload: AccountLifecycleEvent{AccountID: identity.UserID}})
+	user, err = s.cfg.Users.CreateFirstUser(ctx, identity, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicAccountAdmitted, Payload: AccountLifecycleEvent{AccountID: identity.UserID}})
 	if err != nil {
 		if errors.Is(err, apperrs.ErrConflict) {
 			return nil, errInvitationRequired
@@ -787,12 +732,4 @@ func validateInstanceURL(raw string) error {
 		return fmt.Errorf("%w: instance URL must be an absolute http(s) URL", apperrs.ErrInvalid)
 	}
 	return nil
-}
-
-func newUserID() string {
-	id, err := uuid.NewV7()
-	if err != nil {
-		return uuid.NewString()
-	}
-	return id.String()
 }

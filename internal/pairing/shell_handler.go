@@ -3,13 +3,11 @@ package pairing
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
-	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
 )
 
@@ -33,25 +31,14 @@ func (h *Handler) runCommand(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) listCommands(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
-	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
-	win := paging.Window{Limit: limit, Offset: offset}.Clamped()
+	win := httpx.Window(r).Clamped()
 	jobs, total, err := h.svc.ListShellJobs(r.Context(), actorID(r), r.PathValue("id"), win)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, mcptool.PageOf(jobs, total, win))
+	httpx.Reply(w, http.StatusOK, mcptool.PageOf(jobs, total, win), err)
 }
 
 func (h *Handler) listSharedRuns(w http.ResponseWriter, r *http.Request) {
 	runs, err := h.svc.ListSharedRuns(r.Context(), actorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"runs": runs})
+	httpx.Reply(w, http.StatusOK, map[string]any{"runs": runs}, err)
 }
 
 func (h *Handler) getCommand(w http.ResponseWriter, r *http.Request) {

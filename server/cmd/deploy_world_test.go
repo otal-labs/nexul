@@ -62,6 +62,7 @@ func init() {
 type cable struct {
 	accepted chan net.Conn
 	done     chan struct{}
+	once     sync.Once
 	mu       sync.Mutex
 	open     []*line
 	// handover is called once, as the server writes the frame that gives a runner its job.
@@ -134,12 +135,9 @@ func (c *cable) Accept() (net.Conn, error) {
 
 func (c *cable) Addr() net.Addr { return &net.TCPAddr{} }
 
+// Close is called by the test and by the server it stops, at the same moment.
 func (c *cable) Close() error {
-	select {
-	case <-c.done:
-	default:
-		close(c.done)
-	}
+	c.once.Do(func() { close(c.done) })
 	c.cut()
 	return nil
 }

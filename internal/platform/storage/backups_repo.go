@@ -50,33 +50,43 @@ func (r *BackupsRepo) Settings(ctx context.Context) (backups.Settings, error) {
 	secret, err := crypto.Decrypt(r.encKey, row.SecretAccessKey)
 	if err != nil {
 		warnLost(ctx, row.SecretAccessKey, "the backup bucket's secret key")
-		st.Enabled = false
+		st.Enabled, st.SecretLost = false, true
 		return st, nil
 	}
 	st.SecretAccessKey = string(secret)
 	return st, nil
 }
 
-// SetSettings replaces the settings, with its events in the same transaction.
+// SetSettings replaces the settings, with its events in the same transaction. A lost secret key that is not entered again
+// stays as it is stored, with its switch.
 func (r *BackupsRepo) SetSettings(ctx context.Context, s backups.Settings, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		if err := r.setSettings(ctx, tx, s); err != nil {
 			return err
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
 func (r *BackupsRepo) setSettings(ctx context.Context, tx *sql.Tx, s backups.Settings) error {
-	sealed := ""
+	q := r.q.WithTx(tx)
+	sealed, enabled := "", boolToInt(s.Enabled)
+	if s.SecretLost {
+		row, err := q.GetBackupSettings(ctx)
+		if err != nil {
+			return fmt.Errorf("get backup settings: %w", err)
+		}
+		sealed, enabled = row.SecretAccessKey, row.Enabled
+	}
 	if s.SecretAccessKey != "" {
 		var err error
 		if sealed, err = crypto.Encrypt(r.encKey, []byte(s.SecretAccessKey)); err != nil {
 			return fmt.Errorf("encrypt backup secret access key: %w", err)
 		}
+		enabled = boolToInt(s.Enabled)
 	}
-	err := r.q.WithTx(tx).SetBackupSettings(ctx, sqlcgen.SetBackupSettingsParams{
-		InstanceID: s.InstanceID, Enabled: boolToInt(s.Enabled), Endpoint: s.Endpoint, Region: s.Region, Bucket: s.Bucket, Prefix: s.Prefix,
+	err := q.SetBackupSettings(ctx, sqlcgen.SetBackupSettingsParams{
+		InstanceID: s.InstanceID, Enabled: enabled, Endpoint: s.Endpoint, Region: s.Region, Bucket: s.Bucket, Prefix: s.Prefix,
 		AccessKeyID: s.AccessKeyID, SecretAccessKey: sealed, Keep: int64(s.Kept()), UpdatedBy: s.UpdatedBy, UpdatedAt: s.UpdatedAt.Unix(),
 	})
 	if err != nil {
@@ -116,7 +126,7 @@ func (r *BackupsRepo) Propose(ctx context.Context, p backups.Proposal, evts ...e
 		if err != nil {
 			return fmt.Errorf("set backup proposal: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -139,7 +149,7 @@ func (r *BackupsRepo) dropProposal(ctx context.Context, tx *sql.Tx, evts []event
 	if err := r.q.WithTx(tx).DeleteBackupProposal(ctx); err != nil {
 		return fmt.Errorf("delete backup proposal: %w", err)
 	}
-	return enqueueWorkspaceOutbox(ctx, tx, evts)
+	return insertOutboxRows(ctx, tx, evts)
 }
 
 // Forget deletes the settings and every row, with its events in the same transaction.
@@ -152,14 +162,14 @@ func (r *BackupsRepo) Forget(ctx context.Context, evts ...eventbus.OutboxEvent) 
 		if err := q.DeleteAllBackups(ctx); err != nil {
 			return fmt.Errorf("delete backups: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
 // Emit writes events that belong to no row.
 func (r *BackupsRepo) Emit(ctx context.Context, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -174,7 +184,7 @@ func (r *BackupsRepo) Insert(ctx context.Context, b backups.Backup, evts ...even
 		if err != nil {
 			return fmt.Errorf("insert backup %s: %w", b.Name, classifyWriteErr(err))
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -191,7 +201,7 @@ func (r *BackupsRepo) Update(ctx context.Context, b backups.Backup, evts ...even
 		if n == 0 {
 			return fmt.Errorf("update backup %s: %w", b.Name, notFoundIfNoRows(sql.ErrNoRows))
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

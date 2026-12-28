@@ -141,7 +141,7 @@ func TestClient_ExecutesAssignedBuild(t *testing.T) {
 		if err := wsjson.Read(ctx, conn, &raw); err != nil {
 			return
 		}
-		assign := Frame{Type: FrameAssignBuild, ID: "build-1", Repo: "org/app", Ref: "main", Steps: []string{"go build"}}
+		assign := Frame{Type: FrameAssignBuild, ID: "build-1", Repo: "org/app", Ref: "main"}
 		if err := wsjson.Write(ctx, conn, assign); err != nil {
 			return
 		}
@@ -320,11 +320,9 @@ func TestClient_ExecutesAssignedUpgrade(t *testing.T) {
 	})
 
 	exec := &fakeExecutor{}
-	exec.upgradeFn = func(_ context.Context, req Frame, send func(Frame) error) error {
-		if err := send(Frame{Type: FrameUpgradeProgress, ID: req.ID, Log: "resolved compose project nexul at /opt/nexul"}); err != nil {
-			return err
-		}
-		return send(Frame{Type: FrameUpgradeResult, ID: req.ID, Status: UpgradeStatusStarted, Log: "helper-id"})
+	exec.upgradeFn = func(_ context.Context, req Frame, send func(Frame)) {
+		send(Frame{Type: FrameUpgradeProgress, ID: req.ID, Log: "resolved compose project nexul at /opt/nexul"})
+		send(Frame{Type: FrameUpgradeResult, ID: req.ID, Status: UpgradeStatusStarted, Log: "helper-id"})
 	}
 	client := newTestClient(wsURL(srv), exec)
 	cancel, done := runClient(t, client)
@@ -380,7 +378,7 @@ func TestClient_CancelAbortsRunningJob(t *testing.T) {
 		if err := wsjson.Read(ctx, conn, &raw); err != nil {
 			return
 		}
-		assign := Frame{Type: FrameAssignBuild, ID: "build-1", Repo: "org/app", Ref: "main", Steps: []string{"long"}}
+		assign := Frame{Type: FrameAssignBuild, ID: "build-1", Repo: "org/app", Ref: "main"}
 		if err := wsjson.Write(ctx, conn, assign); err != nil {
 			return
 		}
@@ -711,7 +709,7 @@ func TestClient_APanicInAFrameHandlerAnswersWithAnErrorAndKeepsTheRunnerConnecte
 		},
 		joinNetworks: func(context.Context, string, []string, func(Frame)) { panic("join exploded") },
 		logsFn:       func(context.Context, Frame, func(Frame)) { panic("logs exploded") },
-		upgradeFn:    func(context.Context, Frame, func(Frame) error) error { panic("upgrade exploded") },
+		upgradeFn:    func(context.Context, Frame, func(Frame)) { panic("upgrade exploded") },
 	}
 	cancel, done := runClient(t, newTestClient(wsURL(srv), exec))
 

@@ -9,6 +9,7 @@ import {
 } from "react-hook-form";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { isComposing } from "@/lib/composing";
 import { cn } from "@/lib/utils";
 
 export interface ComboboxOption {
@@ -113,6 +114,7 @@ export const FormCombobox = <T extends FieldValues>({
                     setHighlighted(0);
                   }}
                   onKeyDown={(e) => {
+                    if (isComposing(e)) return;
                     if (e.key === "ArrowDown") {
                       e.preventDefault();
                       const next = Math.min(highlighted + 1, filtered.length - 1);

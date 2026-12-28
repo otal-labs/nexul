@@ -34,9 +34,7 @@ type Info struct {
 
 // Job is what a source reads: the import's project, what in the source to read, the credential, and where to resume.
 type Job struct {
-	ImportID    string
-	WorkspaceID string
-	ProjectID   string
+	ProjectID string
 	// From is what in the source to read, such as owner/name; a source may fill it in during Scan.
 	From       string
 	Credential string

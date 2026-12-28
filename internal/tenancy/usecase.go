@@ -170,7 +170,8 @@ func (s *Service) Rename(ctx context.Context, userID, id string, name, slug *str
 			return nil, err
 		}
 	}
-	if slug != nil {
+	// One a workspace already has stays, though a later release may have come to need it.
+	if slug != nil && *slug != current.Slug {
 		if err := s.checkSlugFor(ctx, id, *slug); err != nil {
 			return nil, err
 		}
@@ -342,27 +343,6 @@ func (s *Service) MemberRoles(ctx context.Context, workspaceID, userID string) (
 		out = append(out, &TeamRole{ID: roleID, Name: name, IsOwner: owner})
 	}
 	return out, nil
-}
-
-// MemberRoleName is the name of MemberRoleID's role.
-func (s *Service) MemberRoleName(ctx context.Context, workspaceID, userID string) (string, error) {
-	workspaceID = strings.TrimSpace(workspaceID)
-	userID = strings.TrimSpace(userID)
-	if workspaceID == "" {
-		return "", fmt.Errorf("%w: workspace id is required", apperrs.ErrInvalid)
-	}
-	if userID == "" {
-		return "", fmt.Errorf("%w: user id is required", apperrs.ErrInvalid)
-	}
-	roleID, err := s.MemberRoleID(ctx, workspaceID, userID)
-	if err != nil || roleID == "" {
-		return "", err
-	}
-	name, err := s.roleNames.RoleName(ctx, workspaceID, roleID)
-	if err != nil {
-		return "", fmt.Errorf("resolve role name %s: %w", roleID, err)
-	}
-	return name, nil
 }
 
 // MemberPermissions returns an empty list, not an error, for an unresolvable member. An instance action is in it only

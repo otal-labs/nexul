@@ -19,11 +19,7 @@ type mirrorResponse struct {
 
 func (h *Handler) getMirror(w http.ResponseWriter, r *http.Request) {
 	m, err := h.svc.GetMirror(r.Context(), r.URL.Query().Get("project_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, mirrorResponse{Mirror: m})
+	httpx.Reply(w, http.StatusOK, mirrorResponse{Mirror: m}, err)
 }
 
 func (h *Handler) saveMirror(w http.ResponseWriter, r *http.Request) {
@@ -37,11 +33,7 @@ func (h *Handler) saveMirror(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.SaveMirror(own, req.ProjectID, req.Repository, req.Path, req.Enabled)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, mirrorResponse{Mirror: m})
+	httpx.Reply(w, http.StatusOK, mirrorResponse{Mirror: m}, err)
 }
 
 func (h *Handler) syncMirror(w http.ResponseWriter, r *http.Request) {
@@ -55,11 +47,7 @@ func (h *Handler) syncMirror(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.SyncMirror(own, req.ProjectID)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusAccepted, mirrorResponse{Mirror: m})
+	httpx.Reply(w, http.StatusAccepted, mirrorResponse{Mirror: m}, err)
 }
 
 func (h *Handler) deleteMirror(w http.ResponseWriter, r *http.Request) {

@@ -84,8 +84,7 @@ func TestNotionWriter_ConvertsEverySupportedBlock(t *testing.T) {
 			got := w.blocks(bs)
 			assert.Equal(t, tt.want, got)
 			assert.Zero(t, w.unsupported)
-			doc, err := richtext.MarkdownToDoc(got)
-			require.NoError(t, err)
+			doc := richtext.MarkdownToDoc(got)
 			require.NotEmpty(t, doc.Content)
 			assert.Equal(t, tt.node, doc.Content[0].Type)
 		})
@@ -126,8 +125,7 @@ func TestNotionWriter_ABlockUnderAListItemReadsBackAsItsOwn(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			doc, err := richtext.MarkdownToDoc(testWriter().blocks([]notionBlock{tt.block}))
-			require.NoError(t, err)
+			doc := richtext.MarkdownToDoc(testWriter().blocks([]notionBlock{tt.block}))
 			assert.Equal(t, tt.want, outline(doc.Content))
 		})
 	}
@@ -159,8 +157,7 @@ func TestNotionWriter_KeepsLineBreaksInsideTheirBlock(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := testWriter().blocks(blocksOf(t, tt.raw))
 			assert.Equal(t, tt.want, got)
-			doc, err := richtext.MarkdownToDoc(got)
-			require.NoError(t, err)
+			doc := richtext.MarkdownToDoc(got)
 			require.Len(t, doc.Content, 1)
 			assert.Equal(t, tt.node, doc.Content[0].Type)
 		})
@@ -247,10 +244,10 @@ func TestNotionWriter_RowTableShowsEveryPropertyButTheTitle(t *testing.T) {
 		"Link": {"type":"url","url":"https://example.com"},
 		"Related": {"type":"relation","relation":[{"id":"`+pageA+`"},{"id":"`+pageB+`"}]},
 		"Ref": {"type":"unique_id","unique_id":{"prefix":"POL","number":7}},
-		"Note": {"type":"rich_text","rich_text":[{"type":"text","plain_text":"a | b","annotations":{}}]}
+		"Note": {"type":"rich_text","rich_text":[{"type":"text","plain_text":"a | b ","annotations":{}},{"type":"text","plain_text":"c||d","annotations":{"code":true}}]}
 	}`), &props))
 	assert.Equal(t, "| Property | Value |\n| --- | --- |\n"+
-		"| Done | Yes |\n| Due | 2026-05-01 |\n| Link | [https://example.com](https://example.com) |\n| Note | a \\| b |\n"+
+		"| Done | Yes |\n| Due | 2026-05-01 |\n| Link | [https://example.com](https://example.com) |\n| Note | a \\| b `c\\|\\|d` |\n"+
 		"| Owner | alice, bob |\n| Ref | POL-7 |\n| Related | [Page A](/docs/doc-a) |\n| Score | 4.5 |\n| Tags | hr, legal |",
 		testWriter().rowTable(props))
 	assert.Equal(t, "Policy", notionTitle(props))

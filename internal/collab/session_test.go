@@ -23,6 +23,8 @@ type fakeStore struct {
 	failAppend bool
 	loadErr    error
 	resetErr   error
+	loaded     func() // runs once a replay is read, before it is returned
+	appending  func() // runs as an update is stored
 }
 
 func newFakeStore() *fakeStore {
@@ -30,6 +32,9 @@ func newFakeStore() *fakeStore {
 }
 
 func (f *fakeStore) AppendUpdate(ctx context.Context, docID, actorID string, kind UpdateKind, payload string, baseSeq int64) (int64, error) {
+	if f.appending != nil {
+		f.appending()
+	}
 	if f.failAppend {
 		return 0, errors.New("disk full")
 	}
@@ -40,7 +45,11 @@ func (f *fakeStore) LoadReplay(ctx context.Context, docID string) (Replay, error
 	if f.loadErr != nil {
 		return Replay{}, f.loadErr
 	}
-	return f.MemoryStore.LoadReplay(ctx, docID)
+	replay, err := f.MemoryStore.LoadReplay(ctx, docID)
+	if f.loaded != nil {
+		f.loaded()
+	}
+	return replay, err
 }
 
 func (f *fakeStore) Reset(ctx context.Context, docID string) (int64, error) {
@@ -58,6 +67,7 @@ type fakeWriter struct {
 	fail        bool
 	tooLong     bool // the body alone is refused
 	locked      bool
+	asked       func() // runs once as the lock is asked for
 	sittings    [][]string
 	failSitting bool
 	order       []string
@@ -123,6 +133,10 @@ func (f *fakeWriter) sittingsSoFar() [][]string {
 }
 
 func (f *fakeWriter) Locked(context.Context, string) (bool, error) {
+	if asked := f.asked; asked != nil {
+		f.asked = nil
+		asked()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.locked, nil
@@ -160,6 +174,13 @@ func newTestSession(store Store) *session {
 		clients:  make(map[*client]struct{}),
 		presence: make(map[int]string),
 	}
+}
+
+// join puts c in the room without the replay a real one gets first.
+func (s *session) join(c *client) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.clients[c] = struct{}{}
 }
 
 // drain reads one frame from a client's queue with a bound, so tests never hang.
@@ -238,18 +259,88 @@ func TestSessionRefusesWritesFromAViewerOrToALockedDoc(t *testing.T) {
 
 func TestSessionUpdatePersistenceFailureStillRelays(t *testing.T) {
 	store := newFakeStore()
-	store.failAppend = true
 	s := newTestSession(store)
 	a := newTestClient("alice")
 	b := newTestClient("bob")
 	s.join(a)
+	s.handleUpdate(context.Background(), a, ClientMsg{Type: msgUpdate, Update: "c2VlZA=="})
 	s.join(b)
+	store.failAppend = true
 
 	s.handleUpdate(context.Background(), a, ClientMsg{Type: msgUpdate, Update: "dXNlcg=="})
 
 	got := drain(t, b)
 	assert.Equal(t, msgUpdate, got.Type)
 	assert.Equal(t, int64(0), got.Seq)
+}
+
+// A room is seeded once: again if its seed was not stored, or everybody after would open it blank, and never twice, which
+// would show the text twice.
+func TestSessionSeed_IsHandedOnOnlyWhenItWasNotStored(t *testing.T) {
+	for name, tt := range map[string]struct {
+		fails          bool
+		leaves         func(store *fakeStore, w *fakeWriter, leave func())
+		handedOn, hung bool
+	}{
+		"the store fails": {fails: true, handedOn: true, hung: true},
+		"the seeder drops as it is stored": {
+			leaves: func(store *fakeStore, _ *fakeWriter, leave func()) { store.appending = leave }},
+		"the seeder drops as the store refuses": {fails: true, handedOn: true, hung: true,
+			leaves: func(store *fakeStore, _ *fakeWriter, leave func()) { store.appending = leave }},
+		"the seeder drops before it is stored": {handedOn: true,
+			leaves: func(_ *fakeStore, w *fakeWriter, leave func()) { w.asked = leave }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			store, writer := newFakeStore(), &fakeWriter{start: "saved"}
+			store.failAppend = tt.fails
+			s := newTestSession(store)
+			s.writer = writer
+			alice, bob := newTestClient("alice"), newTestClient("bob")
+			hungUp := false
+			alice.hangUp = func() { hungUp = true }
+			require.NoError(t, s.sendInit(ctx, alice))
+			require.NoError(t, s.sendInit(ctx, bob))
+			require.Equal(t, msgInit, drain(t, bob).Type)
+			if tt.leaves != nil {
+				tt.leaves(store, writer, func() { s.leave(alice) })
+			}
+
+			s.handleUpdate(ctx, alice, ClientMsg{Type: msgUpdate, Update: "c2VlZA=="})
+
+			var got []string
+			for len(bob.send) > 0 {
+				m := drain(t, bob)
+				got = append(got, m.Type+m.Body)
+			}
+			assert.Equal(t, tt.hung, hungUp, "whoever's seed is lost joins again")
+			if tt.handedOn {
+				assert.Equal(t, []string{msgLeave, msgSeed + "saved"}, got)
+				return
+			}
+			assert.Equal(t, []string{msgLeave, msgUpdate}, got)
+		})
+	}
+}
+
+// Somebody renames the doc before the text is in, and the store fails: the room holds nothing yet, so it is still seeded.
+func TestSessionSeed_ACommitThatWasNotStoredDoesNotStandInForIt(t *testing.T) {
+	ctx := t.Context()
+	store := newFakeStore()
+	s := newTestSession(store)
+	s.writer = &fakeWriter{start: "saved"}
+	alice, bob := newTestClient("alice"), newTestClient("bob")
+	require.NoError(t, s.sendInit(ctx, alice))
+	require.NoError(t, s.sendInit(ctx, bob))
+	store.failAppend = true
+	s.handleCommit(ctx, bob, ClientMsg{Type: msgCommit, Update: "AAA=", Title: "Renamed", Body: "saved"})
+	s.leave(alice)
+
+	var last ServerMsg
+	for len(bob.send) > 0 {
+		last = drain(t, bob)
+	}
+	assert.Equal(t, []string{msgSeed, "saved"}, []string{last.Type, last.Body})
 }
 
 func TestSessionCommitWritesBodyAndReplacesTheLog(t *testing.T) {

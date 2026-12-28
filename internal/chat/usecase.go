@@ -345,7 +345,7 @@ func (s *Service) createChannelKind(ctx context.Context, c *Conversation, member
 	if !c.Private {
 		return s.createConversation(ctx, c, []string{c.CreatedBy})
 	}
-	members := dedupeParticipants(c.CreatedBy, memberIDs)
+	members := cleanIDs(append([]string{c.CreatedBy}, memberIDs...))
 	if err := s.requireMembers(ctx, c.WorkspaceID, members); err != nil {
 		return nil, err
 	}
@@ -554,9 +554,10 @@ func (s *Service) workspaceMemberIDs(ctx context.Context, workspaceID string) ([
 
 // cleanIDs trims blanks and drops duplicates, keeping order.
 func cleanIDs(in []string) []string {
-	out := make([]string, 0, len(in))
+	out, seen := make([]string, 0, len(in)), make(map[string]bool, len(in))
 	for _, id := range in {
-		if id = strings.TrimSpace(id); id != "" && !slices.Contains(out, id) {
+		if id = strings.TrimSpace(id); id != "" && !seen[id] {
+			seen[id] = true
 			out = append(out, id)
 		}
 	}

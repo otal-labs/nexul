@@ -7,7 +7,6 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
-	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 // Handler adapts the docs use-cases to the HTTP/JSON gateway (ADR 0019); the browser never talks to MCP directly.
@@ -40,7 +39,7 @@ type namedVersionRequest struct {
 // Routes returns the docs REST endpoints; literals outrank the {id} wildcard so they don't collide with a lookup.
 func (h *Handler) Routes() http.Handler {
 	mux := httpx.NewServeMux()
-	mux.HandleFunc("POST /api/docs/import", h.importDoc)
+	mux.HandleFunc("POST /api/docs/import", h.create)
 	mux.HandleFunc("POST /api/docs", h.create)
 	mux.HandleFunc("GET /api/docs", h.list)
 	mux.HandleFunc("GET /api/docs/search", h.search)
@@ -103,25 +102,10 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	httpx.Reply(w, http.StatusCreated, d, err)
 }
 
-// importDoc creates a doc from a markdown body.
-func (h *Handler) importDoc(w http.ResponseWriter, r *http.Request) {
-	var req saveDocRequest
-	if err := httpx.DecodeJSON(r, &req); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	d, err := h.svc.ImportMarkdown(r.Context(), req.ProjectID, req.FolderID, req.Title, req.Body)
-	httpx.Reply(w, http.StatusCreated, d, err)
-}
-
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	if projectID := r.URL.Query().Get("project_id"); projectID != "" {
 		ds, err := h.svc.ListByProject(r.Context(), projectID)
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, ds)
+		httpx.Reply(w, http.StatusOK, ds, err)
 		return
 	}
 	ds, err := h.svc.List(r.Context())
@@ -143,11 +127,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 // exportDoc returns the doc's body as markdown.
 func (h *Handler) exportDoc(w http.ResponseWriter, r *http.Request) {
 	md, err := h.svc.ExportMarkdown(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"markdown": md})
+	httpx.Reply(w, http.StatusOK, map[string]string{"markdown": md}, err)
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -173,14 +153,8 @@ type trashPage struct {
 // listTrash pages the docs in the trash the caller may delete, newest deleted first, in project_id when it is set.
 func (h *Handler) listTrash(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
-	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
-	items, total, err := h.svc.PageDocs(r.Context(), DocFilter{ProjectID: q.Get("project_id"), Trash: true}, paging.Window{Offset: offset, Limit: limit})
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, trashPage{Items: items, Total: total})
+	items, total, err := h.svc.PageDocs(r.Context(), DocFilter{ProjectID: q.Get("project_id"), Trash: true}, httpx.Window(r))
+	httpx.Reply(w, http.StatusOK, trashPage{Items: items, Total: total}, err)
 }
 
 func (h *Handler) restoreFromTrash(w http.ResponseWriter, r *http.Request) {

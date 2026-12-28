@@ -262,7 +262,6 @@ type DeployRequestedEvent struct {
 	Kind     RequestKind       `json:"kind"`
 	Repo     string            `json:"repo,omitempty"`
 	Ref      string            `json:"ref,omitempty"`
-	Steps    []string          `json:"steps,omitempty"`
 	Service  string            `json:"service,omitempty"`
 	Target   string            `json:"target,omitempty"`
 	Image    string            `json:"image,omitempty"`
@@ -371,7 +370,6 @@ func (r DeployRequestedEvent) toFrame(env map[string]string) (Frame, error) {
 			ID:            r.ID,
 			Repo:          r.Repo,
 			Ref:           r.Ref,
-			Steps:         r.Steps,
 			Service:       r.Service,
 			Env:           env,
 			Strategy:      r.Strategy,

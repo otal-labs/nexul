@@ -1,6 +1,10 @@
 package connectors
 
-import "sort"
+import (
+	"cmp"
+	"maps"
+	"slices"
+)
 
 // registry maps connector id -> its static definition; OAuth is nil for unimplemented tools ("coming soon").
 var registry = map[string]Connector{
@@ -84,10 +88,9 @@ var registry = map[string]Connector{
 
 // Registry returns every connector, sorted by ID for a stable order.
 func Registry() []Connector {
-	out := make([]Connector, 0, len(registry))
-	for _, c := range registry {
-		out = append(out, c)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out
+	return byID(registry)
+}
+
+func byID(connectors map[string]Connector) []Connector {
+	return slices.SortedFunc(maps.Values(connectors), func(a, b Connector) int { return cmp.Compare(a.ID, b.ID) })
 }

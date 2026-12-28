@@ -49,8 +49,8 @@ export interface CollabProviderOptions {
   onApplyError?: (error: unknown) => void;
   /** A peer renamed the doc (commit relay carried a title). */
   onRemoteTitle?: (title: string) => void;
-  /** The server picked this client to load the doc's body into the empty room. */
-  onSeed?: () => void;
+  /** The server picked this client to load body, the saved text, into the empty room. */
+  onSeed?: (body: string | null) => void;
   /** The room's replay has landed, so the doc now holds the shared body. */
   onSynced?: () => void;
   /** The room no longer continues this provider's state, which is done with it and should be replaced. keep says the saved
@@ -102,6 +102,8 @@ export class RelayCollabProvider {
   private ownClock = 0;
   // The name of the saved text as last heard: whether it changed tells a room the server lost from one it replaced.
   private savedName = "";
+  // The saved text is blank, so a word to seed without a text is no older server's.
+  private blank = false;
   // This doc came back to an empty room and gave it its text, so the seed would only put the saved text over it.
   private keepsOwn = false;
 
@@ -305,7 +307,7 @@ export class RelayCollabProvider {
         this.hearCommit(frame);
         break;
       case "seed":
-        if (!this.keepsOwn) this.options.onSeed?.();
+        if (!this.keepsOwn) this.options.onSeed?.(this.blank ? "" : frame.body);
         break;
       case "reset":
         this.replace(false);
@@ -358,6 +360,7 @@ export class RelayCollabProvider {
     this.attempt = 0;
     this._lastSeq = init.seq;
     this.savedName = init.saved;
+    this.blank = init.unseeded;
     this.leftover = addsToSaved(this.doc, init, (payload) => this.applyRemote(payload));
     for (const p of init.presence) applyAwarenessUpdate(this.awareness, fromBase64(p.payload), REMOTE);
     if (server) {

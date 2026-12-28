@@ -395,9 +395,11 @@ func TestIntegration_PermissionTable(t *testing.T) {
 		}, map[string]string{uOwner: ok, uWriter: forbidden, uPlain: forbidden, uOutsider: notFound}},
 		{"channels: the workspace's #general is never deleted", func(ctx context.Context) error {
 			require.NoError(t, s.chatSvc.EnsureGeneralChannel(context.Background(), "workspace-default", uOwner))
-			general, err := f.store.Chat.GetChannelByName(context.Background(), "workspace-default", chat.GeneralChannelName)
+			channels, err := f.store.Chat.ListChannels(context.Background(), "workspace-default")
 			require.NoError(t, err)
-			_, err = s.chatSvc.DeleteChannel(ctx, general.ID)
+			general := slices.IndexFunc(channels, func(c *chat.Conversation) bool { return c.General })
+			require.GreaterOrEqual(t, general, 0)
+			_, err = s.chatSvc.DeleteChannel(ctx, channels[general].ID)
 			return err
 		}, map[string]string{uOwner: invalid, uWriter: forbidden, uOutsider: notFound}},
 		{"channels: a DM is not renamed", func(ctx context.Context) error {

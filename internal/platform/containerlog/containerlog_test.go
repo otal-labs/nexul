@@ -179,3 +179,23 @@ func TestEnvMask_HidesValuesOfSixCharactersOrMoreLongestFirst(t *testing.T) {
 	assert.Equal(t, "got •••• and •••• and abcde", mask.Replace("got abcdef-and-more and abcdef and abcde"))
 	assert.Equal(t, "nothing here", EnvMask(nil).Replace("nothing here"))
 }
+
+func TestEnvMask_HidesEachLineOfAValueOfSeveral(t *testing.T) {
+	mask := EnvMask(map[string]string{"KEY": "-----BEGIN KEY-----\r\n  c2VjcmV0\nabc\n-----END KEY-----"})
+	assert.Equal(t, "loaded ••••, then abc", mask.Line("loaded c2VjcmV0, then abc"))
+}
+
+// A runner cuts a long line before the server masks it, so a value the cut went through is only there by its start.
+func TestMaskLine_AValueTheRunnersCutWentThrough(t *testing.T) {
+	mask := EnvMask(map[string]string{"TOKEN": "tok-1234-5678", "OLD_TOKEN": "tok-9"})
+	long := strings.Repeat("x", LineMaxBytes)
+	for name, tt := range map[string]struct{ line, want string }{
+		"its start is hidden":            {long[:LineMaxBytes-9] + "tok-1234-…", long[:LineMaxBytes-9] + "••••…"},
+		"all of it":                      {long[:LineMaxBytes-13] + "tok-1234-5678…", long[:LineMaxBytes-13] + "••••…"},
+		"a cut line ending in no value":  {long + "…", long + "…"},
+		"a line of its own ending in …":  {"waiting for tok…", "waiting for tok…"},
+		"a long line that was never cut": {long + "tok-1234-", long + "tok-1234-"},
+	} {
+		t.Run(name, func(t *testing.T) { assert.Equal(t, tt.want, mask.Line(tt.line)) })
+	}
+}

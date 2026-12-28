@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { ScrollText, Trash2 } from "lucide-react";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -54,9 +53,7 @@ const LockedNotice = ({ settings }: { settings: AuditSettings }) => (
 );
 
 const AuditLogBody = ({ settings }: { settings: AuditSettings }) => {
-  const { form, disabled, saved, madeSecret, onSubmit } = useAuditForm(settings);
-  const [rotated, setRotated] = useState<string>();
-  const secret = rotated ?? madeSecret;
+  const { form, disabled, saved, madeSecret, setMadeSecret, onSubmit } = useAuditForm(settings);
   return (
     <SettingsCard
       id="audit-log"
@@ -67,7 +64,7 @@ const AuditLogBody = ({ settings }: { settings: AuditSettings }) => {
       footer={
         <>
           {isSaved(settings) && <RemoveButton />}
-          {settings.stream_secret_set && <RotateSecretButton unlocked={settings.unlocked} onRotated={setRotated} />}
+          {settings.stream_secret_set && <RotateSecretButton unlocked={settings.unlocked} onRotated={setMadeSecret} />}
           <GatedSaveBar
             permission="instance:write"
             verb="change the audit log settings"
@@ -86,7 +83,7 @@ const AuditLogBody = ({ settings }: { settings: AuditSettings }) => {
           <AuditDaysRow control={form.control} disabled={disabled} />
           <AuditDestinationRow control={form.control} disabled={disabled} />
           <AuditSecretRow control={form.control} disabled={disabled} secretSet={settings.stream_secret_set} />
-          {secret && <AuditNewSecretRow secret={secret} />}
+          {madeSecret && <AuditNewSecretRow secret={madeSecret} />}
           <AuditSendRow control={form.control} disabled={disabled} />
           {settings.stream_url !== "" && <AuditDeliveriesRow settings={settings} />}
         </SettingsRows>

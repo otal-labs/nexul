@@ -3,12 +3,10 @@ package transcripts
 import (
 	"fmt"
 	"net/http"
-	"strconv"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/modelservice"
-	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 // Handler adapts call notes to the HTTP/JSON gateway (ADR 0019).
@@ -104,12 +102,12 @@ type TranscriptPage struct {
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	items, total, err := h.svc.List(r.Context(), r.URL.Query().Get("conversation_id"), r.URL.Query().Get("meeting_id"), window(r))
+	items, total, err := h.svc.List(r.Context(), r.URL.Query().Get("conversation_id"), r.URL.Query().Get("meeting_id"), httpx.Window(r))
 	httpx.Reply(w, http.StatusOK, TranscriptPage{Items: items, Total: total}, err)
 }
 
 func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
-	t, err := h.svc.Read(r.Context(), r.PathValue("id"), window(r))
+	t, err := h.svc.Read(r.Context(), r.PathValue("id"), httpx.Window(r))
 	httpx.Reply(w, http.StatusOK, t, err)
 }
 
@@ -180,11 +178,4 @@ func (h *Handler) testSpeech(w http.ResponseWriter, r *http.Request) {
 
 func done(w http.ResponseWriter, err error) {
 	httpx.Reply(w, http.StatusOK, map[string]bool{"ok": true}, err)
-}
-
-// window reads limit and offset; one that is no number falls back like one out of range.
-func window(r *http.Request) paging.Window {
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))   //nolint:errcheck // zero is the default
-	offset, _ := strconv.Atoi(r.URL.Query().Get("offset")) //nolint:errcheck // zero is the start
-	return paging.Window{Limit: limit, Offset: offset}
 }

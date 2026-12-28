@@ -14,10 +14,8 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
-// Publisher republishes a stored payload back onto the bus. The bus satisfies
-// this with Publish and PublishWithID.
+// Publisher republishes a stored payload back onto the bus, under the id it had.
 type Publisher interface {
-	Publish(ctx context.Context, topic string, payload any) error
 	PublishWithID(ctx context.Context, id, topic string, payload any) error
 }
 

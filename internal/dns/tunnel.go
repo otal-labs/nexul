@@ -9,7 +9,6 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
-// Tunnel is a Cloudflare tunnel Nexul manages; the association, hostname, and token are stored locally.
 // TunnelRoute is one ingress rule at the provider: a public hostname and the local service it reaches.
 type TunnelRoute struct {
 	Hostname string `json:"hostname"`
@@ -37,6 +36,7 @@ type TunnelInfo struct {
 	Records []Record      `json:"records"`
 }
 
+// Tunnel is a Cloudflare tunnel Nexul manages; the association, hostname, and token are stored locally.
 type Tunnel struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
@@ -125,10 +125,9 @@ type AgentSpec struct {
 	// Mounts are host→container bind mounts, e.g. a proxy gateway's Traefik watching the Docker socket.
 	Mounts []string `json:"mounts,omitempty"`
 	// Command overrides the image's default command; cloudflared needs `tunnel run` to connect.
-	Command   []string          `json:"command,omitempty"`
-	Image     string            `json:"image,omitempty"`
-	Env       map[string]string `json:"env,omitempty"`
-	HealthURL string            `json:"health_url,omitempty"`
+	Command []string          `json:"command,omitempty"`
+	Image   string            `json:"image,omitempty"`
+	Env     map[string]string `json:"env,omitempty"`
 }
 
 // AgentProvisioned is the result of provisioning an entry-path agent.

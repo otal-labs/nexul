@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/coder/websocket"
 
@@ -27,7 +26,7 @@ const (
 	maxLogTail      = 1000
 	maxLogStreams   = 16
 	logRateBytes    = 64 << 10
-	logLineMaxBytes = 8 << 10
+	logLineMaxBytes = containerlog.LineMaxBytes
 	// logFeedBuffer bounds the lines the server holds for a viewer that reads slower than the runner sends.
 	logFeedBuffer = 2 * maxLogTail
 )
@@ -88,7 +87,7 @@ func (e *ShellExecutor) Logs(ctx context.Context, req Frame, send func(Frame)) {
 }
 
 // containerEnvMask is what hides the container's own env values from its logs, as a stack's logs hide the stack's.
-func (e *ShellExecutor) containerEnvMask(ctx context.Context, container string) (*strings.Replacer, error) {
+func (e *ShellExecutor) containerEnvMask(ctx context.Context, container string) (*containerlog.Mask, error) {
 	raw, err := e.output(ctx, "docker", "inspect", "--format", "{{json .Config.Env}}", container)
 	if err != nil {
 		return nil, err
@@ -112,7 +111,7 @@ type containerLogStream struct {
 	send   func(Frame)
 	capped bool
 	// mask hides env values in every line; nil leaves lines as they are.
-	mask *strings.Replacer
+	mask *containerlog.Mask
 	// frame is the type its batches go out as, logs_chunk when empty; stamped marks each line with the time it arrived,
 	// for output that carries no timestamps of its own.
 	frame   FrameType
@@ -137,7 +136,7 @@ func (l *containerLogStream) add(stream, raw string) {
 		l.addLine(parseLogLine(stream, raw))
 		return
 	}
-	l.addLine(ContainerLogLine{TS: time.Now().UTC().Format(time.RFC3339Nano), Stream: stream, Line: headString(raw, logLineMaxBytes)})
+	l.addLine(ContainerLogLine{TS: time.Now().UTC().Format(time.RFC3339Nano), Stream: stream, Line: raw})
 }
 
 // capFrom holds the lines added from now on to the rate cap; what came before it was a snapshot.
@@ -152,6 +151,8 @@ func (l *containerLogStream) addLine(line ContainerLogLine) {
 	if l.mask != nil {
 		line.Line = l.mask.Replace(line.Line)
 	}
+	// Only now: a value the cut went through would no longer be found.
+	line.Line = headString(line.Line, logLineMaxBytes)
 	size := encodedSize(line)
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -243,7 +244,6 @@ func parseLogLine(stream, raw string) ContainerLogLine {
 			line.TS, line.Line = ts, rest
 		}
 	}
-	line.Line = headString(line.Line, logLineMaxBytes)
 	return line
 }
 
@@ -255,41 +255,35 @@ func encodedSize(line ContainerLogLine) int {
 	return len(b) + 1
 }
 
-// lineSplitter turns one pipe's writes into whole lines; each pipe has its own, so it needs no lock.
+// lineSplitter turns one pipe's writes into whole lines; each pipe has its own, so it needs no lock. It waits for the end of
+// a line so that nothing masked is split, and one longer than maxHeldLine goes on once, without the rest.
 type lineSplitter struct {
 	emit func(string)
 	buf  []byte
+	// sent is that the line under way was too long to wait for.
+	sent bool
 }
 
 func (w *lineSplitter) Write(p []byte) (int, error) {
-	w.buf = append(w.buf, p...)
+	n := len(p)
 	for {
-		i := bytes.IndexByte(w.buf, '\n')
-		if i < 0 {
+		line, rest, ended := bytes.Cut(p, []byte("\n"))
+		if !w.sent {
+			w.buf = append(w.buf, line...)
+		}
+		if !ended {
 			break
 		}
-		w.emit(string(bytes.TrimSuffix(w.buf[:i], []byte("\r"))))
-		w.buf = w.buf[i+1:]
-	}
-	if len(w.buf) > logLineMaxBytes {
-		whole := len(w.buf) - splitLetter(w.buf)
-		w.emit(string(w.buf[:whole]))
-		w.buf = w.buf[whole:]
-	}
-	return len(p), nil
-}
-
-// splitLetter is how many bytes at the end of b are the start of a letter whose rest is still to come.
-func splitLetter(b []byte) int {
-	for n := 1; n < utf8.UTFMax && n <= len(b); n++ {
-		if last := b[len(b)-n:]; utf8.RuneStart(last[0]) {
-			if utf8.FullRune(last) {
-				return 0
-			}
-			return n
+		if !w.sent {
+			w.emit(string(bytes.TrimSuffix(w.buf, []byte("\r"))))
 		}
+		w.buf, w.sent, p = w.buf[:0], false, rest
 	}
-	return 0
+	if len(w.buf) > maxHeldLine {
+		w.emit(strings.ToValidUTF8(string(w.buf), ""))
+		w.buf, w.sent = nil, true
+	}
+	return n, nil
 }
 
 func (w *lineSplitter) flush() {

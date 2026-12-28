@@ -100,7 +100,7 @@ func (c *Client) GetPR(ctx context.Context, owner, name string, number int) (*gi
 	if err != nil {
 		return nil, fmt.Errorf("get PR %s/%s#%d: %w", owner, name, number, mapErr(err))
 	}
-	return toPR(p), nil
+	return gitprovider.PRFromGitHub(p), nil
 }
 
 // PRsForCommit implements gitprovider.GitProvider.
@@ -637,29 +637,9 @@ func toRepo(r *githubapi.Repository) *gitprovider.Repo {
 func toPRs(prs []*githubapi.PullRequest) []*gitprovider.PR {
 	out := make([]*gitprovider.PR, 0, len(prs))
 	for _, p := range prs {
-		out = append(out, toPR(p))
+		out = append(out, gitprovider.PRFromGitHub(p))
 	}
 	return out
-}
-
-func toPR(p *githubapi.PullRequest) *gitprovider.PR {
-	pr := &gitprovider.PR{
-		Number:     p.GetNumber(),
-		Title:      gitprovider.ShownTitle(p),
-		Body:       p.GetBody(),
-		State:      gitprovider.PRState(p.GetState()),
-		Merged:     !p.GetMergedAt().IsZero(),
-		HeadSHA:    p.GetHead().GetSHA(),
-		BaseBranch: p.GetBase().GetRef(),
-		Author:     p.GetUser().GetLogin(),
-		Fork:       gitprovider.FromFork(p),
-		UpdatedAt:  p.GetUpdatedAt().Time,
-	}
-	// A fork's branch lives in another repository, so it is no branch of this one.
-	if !pr.Fork {
-		pr.HeadBranch = p.GetHead().GetRef()
-	}
-	return pr
 }
 
 // mapErr translates go-github errors into the platform sentinels so adapters can

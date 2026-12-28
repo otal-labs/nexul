@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/json"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil"
 )
 
 // migrateBefore hands the calling test a database as a binary from before version would have left it.
@@ -21,10 +23,10 @@ func migrateBefore(t *testing.T, version string) *sql.DB {
 	require.NoError(t, err, "build migration snapshots")
 	versions, err := embeddedVersions()
 	require.NoError(t, err)
-	data, err := os.ReadFile(snapshots[sort.SearchStrings(versions, version)])
-	require.NoError(t, err)
+	data := bytes.Join(snapshots[sort.SearchStrings(versions, version)], nil)
 	path := filepath.Join(t.TempDir(), "test.db")
 	require.NoError(t, os.WriteFile(path, data, 0o600))
+	testutil.Unsynced(path)
 	db, err := OpenDB(path)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })

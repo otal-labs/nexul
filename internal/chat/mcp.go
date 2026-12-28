@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
 
@@ -558,7 +558,7 @@ func toMessageResult(m *Message, file *NoteFile, reader string) messageResult {
 	}
 	for _, h := range m.Handoffs {
 		out.Handoffs = append(out.Handoffs, handoffSummary{ID: h.ID, Driver: h.Driver, Model: h.Model, Title: h.Title, State: h.State,
-			Reply: harness.CapBytes(h.Reply, maxSummaryReply), StepCount: len(h.Steps)})
+			Reply: limits.CutBytes(h.Reply, maxSummaryReply), StepCount: len(h.Steps)})
 	}
 	return out
 }

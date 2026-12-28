@@ -34,7 +34,7 @@ func (r *CategoriesRepo) Create(ctx context.Context, c *workspace.Category, evts
 		if err != nil {
 			return fmt.Errorf("insert category %s: %w", c.ID, classifyWriteErr(err))
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -83,7 +83,7 @@ func (r *CategoriesRepo) Update(ctx context.Context, id string, change workspace
 		}); err != nil {
 			return fmt.Errorf("update category %s: %w", id, err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	if err != nil {
 		return nil, err
@@ -102,7 +102,7 @@ func (r *CategoriesRepo) Delete(ctx context.Context, id string, evts ...eventbus
 		if err := affectedOne(n, err, "delete category %s", id); err != nil {
 			return err
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -117,7 +117,7 @@ func (r *CategoriesRepo) Reorder(ctx context.Context, projectID string, ids []st
 				return err
 			}
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -127,7 +127,7 @@ func (r *CategoriesRepo) SetTicketCategory(ctx context.Context, ticketID, catego
 		if err := moveTicketCategory(ctx, tx, ticketID, categoryID); err != nil {
 			return fmt.Errorf("move ticket %s to category %s: %w", ticketID, categoryID, err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
