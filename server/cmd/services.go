@@ -426,6 +426,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	workspaceSvc.SetShipped(store.Shipped, accessSvc)
 	workspaceSvc.SetProjectReaders(projectReaders(accessSvc, store))
 	memoriesSvc := memories.NewService(store.Memories, accessSvc, memoriesProjectLookup{projects: store.Projects}, memoriesAttachmentsGate{svc: attachmentsSvc})
+	playsSvc.SetMemoryAccess(playsMemoryReader{svc: memoriesSvc})
 	memoriesSvc.SetDocLookup(memoriesDocLookup{docs: store.Docs, projects: store.Projects})
 	memoriesSvc.SetTicketLookup(memoriesTicketLookup{tickets: ticketsSvc, projects: store.Projects})
 	templatesSvc := wireTemplates(store, accessSvc, memoriesSvc, tenancySvc, playsSvc, workspaceSvc, rolesSvc)

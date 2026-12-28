@@ -29,7 +29,7 @@ Beside the sentence is a pill for each of your computers it would run on, with a
 - **Overlap**, whether its runs may go side by side; see [One at a time](#one-at-a-time).
 - **Runs as**, whose run it is: the ticket's developer, its tester, whoever caused the moment, or a person. A doc play offers the last two. A stack play offers only a person; see [Run as a person](#run-as-a-person).
 - **On computers**, which of that person's computers may take its runs: **Any computer**, **Labelled** (at least one of the labels you pick), **Not labelled**, or **Only these**, which names computers and is offered only when it runs as a person. Under it, "Right now that's" lists the computers it reaches now.
-- **Memories**, extra memories each run reads. A run reads only the picked ones from its own ticket's, doc's or stack's project.
+- **Memories**, extra memories each run reads. A run reads only the picked ones from its own ticket's, doc's or stack's project. Saving refuses an id of a memory that isn't there or that you can't read, and names it.
 
 Setting the developer or tester after the ticket entered a stage counts as entering it again for that stage's auto plays, when the change is what lets them run.
 

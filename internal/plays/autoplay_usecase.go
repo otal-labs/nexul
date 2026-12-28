@@ -101,6 +101,9 @@ func (s *Service) CreateAutoPlay(ctx context.Context, workspaceID, playID string
 	if err := s.checkComputers(ctx, a, nil); err != nil {
 		return nil, err
 	}
+	if err := s.checkMemories(ctx, a, nil); err != nil {
+		return nil, err
+	}
 	if err := s.repo.CreateAutoPlay(ctx, a, s.event(TopicAutoPlayCreated, AutoPlayEvent{AutoPlay: *a})); err != nil {
 		return nil, fmt.Errorf("create auto play on play %s: %w", p.ID, err)
 	}
@@ -128,7 +131,7 @@ func (s *Service) changeAutoPlay(ctx context.Context, workspaceID, playID, id st
 			return nil, err
 		}
 	}
-	stored, schedule := slices.Clone(a.ComputerRule.IDs), a.Schedule
+	stored, schedule, memories := slices.Clone(a.ComputerRule.IDs), a.Schedule, slices.Clone(a.MemoryIDs)
 	a.Enabled = enabled
 	a.apply(in)
 	a.UpdatedAt = s.now().UTC()
@@ -141,6 +144,9 @@ func (s *Service) changeAutoPlay(ctx context.Context, workspaceID, playID, id st
 		return nil, err
 	}
 	if err := s.checkComputers(ctx, a, stored); err != nil {
+		return nil, err
+	}
+	if err := s.checkMemories(ctx, a, memories); err != nil {
 		return nil, err
 	}
 	if err := s.repo.UpdateAutoPlay(ctx, a, s.event(TopicAutoPlayUpdated, AutoPlayEvent{AutoPlay: *a})); err != nil {
@@ -221,6 +227,25 @@ func (s *Service) checkComputers(ctx context.Context, a *AutoPlay, stored []stri
 		if s.computers == nil || !s.computers.MayRunOn(ctx, a.RunAs, id) {
 			return fmt.Errorf("%w: computer %s is not one the person it runs as owns or may run agents on", apperrs.ErrInvalid, id)
 		}
+	}
+	return nil
+}
+
+// checkMemories names the ids a adds that the caller can read no memory by, alike for a missing and a hidden one; stored ones stay, picked by somebody who can.
+func (s *Service) checkMemories(ctx context.Context, a *AutoPlay, stored []string) error {
+	unread := slices.DeleteFunc(slices.Clone(a.MemoryIDs), func(id string) bool { return slices.Contains(stored, id) })
+	if len(unread) == 0 {
+		return nil
+	}
+	if s.memories != nil {
+		readable, err := s.memories.ReadableMemoryIDs(ctx, a.WorkspaceID)
+		if err != nil {
+			return fmt.Errorf("read the memories of workspace %s: %w", a.WorkspaceID, err)
+		}
+		unread = slices.DeleteFunc(unread, func(id string) bool { return slices.Contains(readable, id) })
+	}
+	if len(unread) > 0 {
+		return fmt.Errorf("%w: no memory you can read in this workspace has this id: %s; memory_list shows the ids", apperrs.ErrInvalid, strings.Join(unread, ", "))
 	}
 	return nil
 }

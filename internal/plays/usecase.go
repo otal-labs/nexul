@@ -115,6 +115,7 @@ type Service struct {
 	instance InstanceTemplates
 	// computers is optional; without it no auto play's computer rule may name a computer.
 	computers ComputerAccess
+	memories  MemoryAccess
 	// runner is optional; without it play_update cannot dry-run an auto play.
 	runner *Runner
 	now    func() time.Time
@@ -135,6 +136,14 @@ type ComputerAccess interface {
 
 // SetComputerAccess wires the check a computer rule's ids go through.
 func (s *Service) SetComputerAccess(c ComputerAccess) { s.computers = c }
+
+// MemoryAccess lists the ids of a workspace's memories the caller may read.
+type MemoryAccess interface {
+	ReadableMemoryIDs(ctx context.Context, workspaceID string) ([]string, error)
+}
+
+// SetMemoryAccess wires the check an auto play's memory ids go through.
+func (s *Service) SetMemoryAccess(m MemoryAccess) { s.memories = m }
 
 // SetInstanceTemplates wires the instance layer a new workspace's built-in plays take their instructions from.
 func (s *Service) SetInstanceTemplates(t InstanceTemplates) { s.instance = t }
