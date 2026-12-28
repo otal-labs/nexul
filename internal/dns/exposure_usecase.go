@@ -677,7 +677,7 @@ func (g *Gateway) record(name string) RecordInput {
 	if g.Kind == GatewayTunnel {
 		return tunnelRecord(g.TunnelID, name)
 	}
-	return RecordInput{Type: aOrAAAA(g.ServerAddress), Name: name, Content: g.ServerAddress, TTL: 1}
+	return RecordInput{Type: addressRecordType(g.ServerAddress), Name: name, Content: g.ServerAddress, TTL: 1}
 }
 
 // createOrReuseRecord creates the record unless one with the same name, type and content is there: an interrupted attempt's or
@@ -1132,10 +1132,14 @@ func (s *Service) exposureEvent(ev ExposureChangedEvent) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicExposureChanged, Payload: ev}
 }
 
-// aOrAAAA picks the record type for a server address: an IPv6 literal gets
-// AAAA, everything else (IPv4, or a hostname the provider resolves) gets A.
-func aOrAAAA(address string) RecordType {
-	if ip := net.ParseIP(strings.TrimSpace(address)); ip != nil && ip.To4() == nil {
+// addressRecordType is the record a server address goes in: Cloudflare takes only an IPv4 address in an A record, so a
+// hostname gets a CNAME.
+func addressRecordType(address string) RecordType {
+	ip := net.ParseIP(strings.TrimSpace(address))
+	if ip == nil {
+		return RecordCNAME
+	}
+	if ip.To4() == nil {
 		return RecordAAAA
 	}
 	return RecordA
