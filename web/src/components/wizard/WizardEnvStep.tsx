@@ -49,7 +49,7 @@ const WizardEnvForm = ({ stack, envKeys, onDone, onBack, onSkip }: WizardEnvForm
     useShallow((s) => ({ envValues: s.envValues, madeThisRun: !!s.stackId })),
   );
   const initialValues = { ...stack.env, ...envValues };
-  const [opened, setOpened] = useState(() => filledIn(stack.env ?? {}));
+  const [opened, setOpened] = useState(() => filledIn(initialValues));
   const setEnvValues = useProjectWizardStore((s) => s.setEnvValues);
   const updateEnv = useUpdateStackEnv();
   const deployStack = useDeployStack();

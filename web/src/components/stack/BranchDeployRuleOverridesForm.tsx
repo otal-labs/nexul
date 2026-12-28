@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
@@ -6,7 +7,7 @@ import { BranchDeployRuleReferenceTags } from "@/components/stack/BranchDeployRu
 import { SettingsHint } from "@/components/settings/SettingsHint";
 import { Button } from "@/components/ui/button";
 import { FormTextarea } from "@/components/ticket/FormTextarea";
-import { formatEnvFile, notAPair, parseEnvFile } from "@/models/EnvFile";
+import { formatEnvFile, notAPair, readOverrides } from "@/models/EnvFile";
 import { RuleOverridesFormSchema, type RuleOverridesFormData } from "@/models/Stack";
 import { rebaseEnv } from "@/models/StackEnv";
 
@@ -18,19 +19,18 @@ interface BranchDeployRuleOverridesFormProps {
 }
 
 export const BranchDeployRuleOverridesForm = ({ overrides, saving, onSave, onCancel }: BranchDeployRuleOverridesFormProps) => {
+  const [opened] = useState(overrides ?? {});
   const form = useForm<RuleOverridesFormData>({
-    defaultValues: { overrides: formatEnvFile(overrides ?? {}) },
+    defaultValues: { overrides: formatEnvFile(opened) },
     resolver: zodResolver(RuleOverridesFormSchema),
   });
 
   const onSubmit = async (data: RuleOverridesFormData) => {
-    const before = form.formState.defaultValues?.overrides ?? "";
-    const typed = parseEnvFile(data.overrides);
-    // A saved value of several lines reads as broken lines too; left alone, it is kept as it was.
-    const wrong = typed.invalidLines.find((line) => !before.split("\n").includes(data.overrides.split("\n")[line - 1] ?? ""));
+    const typed = readOverrides(data.overrides, opened);
+    const [wrong] = typed.invalidLines;
     if (wrong !== undefined) return form.setError("overrides", { message: notAPair(wrong) });
     try {
-      await onSave(rebaseEnv(parseEnvFile(before).values, typed.values, overrides ?? {}));
+      await onSave(rebaseEnv(opened, typed.values, overrides ?? {}));
     } catch (err) {
       form.setError("overrides", { message: errorMessage(err) });
     }

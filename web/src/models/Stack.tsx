@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ContainerStatus, DeployStatus, DeployStrategy, type Runbook } from "@nexul/client-core/deployStates";
 import type { DegradedEpisode, ErrorRateEpisode, ServiceOutage } from "@nexul/client-core/episode";
 
-import { EnvTextSchema } from "@/models/EnvFile";
+import { OverridesTextSchema } from "@/models/EnvFile";
 
 // A stack owns one or more observed Container records. This is the canonical model for /api/stacks;
 // models/Service.tsx keeps the older ServiceDef shape alive for the project-page "add service" flow until that
@@ -302,7 +302,7 @@ export const RuleFormSchema = z.object({
   name_suffix: z.string().trim(),
   port: z.string().trim(),
   // KEY=value lines, the same text block the env editors use.
-  overrides: EnvTextSchema,
+  overrides: OverridesTextSchema,
 });
 
 export type RuleFormData = z.infer<typeof RuleFormSchema>;

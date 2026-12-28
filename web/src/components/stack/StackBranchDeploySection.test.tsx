@@ -113,6 +113,18 @@ describe("StackBranchDeploySection overrides", () => {
     await waitFor(() => expect(patchedRules()?.[0]?.overrides).toEqual({ PEM: pem, oops: "1" }));
   });
 
+  it("changes one override and takes another out, though the server takes names a shell would not", async () => {
+    const user = userEvent.setup();
+    await renderSection({ ...stack, branch_deploy_rules: [{ pattern: "feature/*", docker_network: "qa-net", overrides: { "a.b": "1", "MY-KEY": "2", C: "3" } }] });
+    await user.click(screen.getByRole("button", { name: "Overrides" }));
+    const field = screen.getByRole("textbox", { name: "Overrides" });
+    await user.clear(field);
+    await user.paste("MY-KEY=9\nC=3");
+    await user.click(screen.getByRole("button", { name: "Save overrides" }));
+
+    await waitFor(() => expect(patchedRules()?.[0]?.overrides).toEqual({ "MY-KEY": "9", C: "3" }));
+  });
+
   it("keeps typed overrides when someone else removes the rule above, and saves both people's changes", async () => {
     const user = userEvent.setup();
     const { changedBySomeoneElse } = await renderSection();

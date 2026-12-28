@@ -162,6 +162,29 @@ describe("WizardBranchesStep", () => {
     });
   });
 
+  it("saves a rule's overrides as they were when nobody touched them, and opens Advanced options on a line that is wrong", async () => {
+    const overrides = { "spring.datasource.url": "jdbc:x", QUOTED: `"it's"`, PEM: "-----BEGIN KEY-----\nabc\n-----END KEY-----" };
+    const answer = mocks.get.getMockImplementation()!;
+    mocks.get.mockImplementation(async (url: string) =>
+      url === "/api/stacks/stack-1" ? { data: { ...web, branch_deploy_rules: [{ pattern: "feature/*", docker_network: "web_default", overrides }] } } : answer(url),
+    );
+    const { onDone, user } = renderStep();
+    const saveButton = await screen.findByRole("button", { name: /save branches/i });
+    const advanced = screen.getByRole("button", { name: /advanced options/i });
+
+    await user.click(advanced);
+    await user.type(screen.getByLabelText("Overrides"), "{Enter}oops");
+    await user.click(advanced);
+    await user.click(saveButton);
+    expect(await screen.findByText("Line 6 isn't KEY=value")).toBeInTheDocument();
+    expect(mocks.patch).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText("Overrides"), "=1");
+    await user.click(saveButton);
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(mocks.patch.mock.calls[0]?.[1].branch_deploy_rules[0].overrides).toEqual({ ...overrides, oops: "1" });
+  });
+
   it("refuses a wildcard hostname without a * for the branch", async () => {
     const { user } = renderStep();
 
