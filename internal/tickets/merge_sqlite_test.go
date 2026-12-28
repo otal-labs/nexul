@@ -2,6 +2,7 @@ package tickets_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -119,6 +120,36 @@ func TestMerge_RefusesWhatCannotMergeOrUnmerge(t *testing.T) {
 	assert.ErrorIs(t, m.svc.Unmerge(identitytest.OwnDevice(person()), m.dup.ID), apperrs.ErrConflict, "the survivor was merged since: un-merge it first")
 	require.NoError(t, m.svc.Unmerge(identitytest.OwnDevice(person()), m.keep.ID))
 	require.NoError(t, m.svc.Unmerge(identitytest.OwnDevice(person()), m.dup.ID))
+}
+
+// unreadMerges fails every read of a merge record but the first left ones.
+type unreadMerges struct {
+	tickets.MergeRepo
+	left int
+}
+
+func (u *unreadMerges) GetMerge(ctx context.Context, id string) (*tickets.Merge, error) {
+	if u.left--; u.left < 0 {
+		return nil, errors.New("disk gone")
+	}
+	return u.MergeRepo.GetMerge(ctx, id)
+}
+
+func TestMerge_AFailedReadOfTheMergeRecord_IsNoConflict(t *testing.T) {
+	m := newMerges(t)
+	for left := range 2 {
+		m.svc.SetMerges(&unreadMerges{MergeRepo: m.store, left: left})
+		_, err := m.svc.Merge(person(), m.dup.ID, m.keep.ID)
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, apperrs.ErrConflict, "neither ticket is merged")
+	}
+	m.svc.SetMerges(m.store)
+	_, err := m.svc.Merge(person(), m.dup.ID, m.keep.ID)
+	require.NoError(t, err)
+	m.svc.SetMerges(&unreadMerges{MergeRepo: m.store, left: 1})
+	err = m.svc.Unmerge(identitytest.OwnDevice(person()), m.dup.ID)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, apperrs.ErrConflict, "the ticket kept is not merged")
 }
 
 // TestMerge_ABlockerThatWouldCloseACycle_StaysOnTheDuplicate: release waits on dup, keep waits on release; release

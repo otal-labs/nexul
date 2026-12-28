@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/gitprovider"
@@ -40,7 +39,7 @@ func (a changeContextReader) TicketsForPR(ctx context.Context, owner, repo strin
 func (a changeContextReader) changeTicket(ctx context.Context, t *tickets.Ticket) (gitprovider.ChangeTicket, error) {
 	ct := gitprovider.ChangeTicket{ID: t.ID, Key: t.ID, Title: t.ShownTitle(), ProjectID: t.ProjectID, BugsFound: []gitprovider.ChangeBug{}}
 	if p, err := a.workspace.Get(ctx, t.ProjectID); err == nil {
-		ct.Key = fmt.Sprintf("%s-%d", p.Prefix, t.Number)
+		ct.Key = ticketKey(p.Prefix, t.Number, t.ID)
 	}
 	if st, err := a.workspace.GetStatus(ctx, string(t.Status)); err == nil {
 		ct.Done = st.Kind == workspace.StatusKindDone

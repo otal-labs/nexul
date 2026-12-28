@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -1154,11 +1155,22 @@ func TestHandlePlayRunWaiting(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrFatal)
 }
 
+type finishedSends struct {
+	DestinationRepo
+	drops atomic.Int64
+}
+
+func (f *finishedSends) DeleteFinishedBefore(context.Context, time.Time) (int64, error) {
+	return f.drops.Add(1), nil
+}
+
 func TestNotificationRunCleanupLoop_RunsAMinuteAfterStartThenDaily_SurvivingAFailedPass(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		repo := newFakeNotifRepo()
 		repo.deleteErr = errors.New("database is locked")
 		s := NewNotificationService(repo, nil, nil, nil, nil)
+		sends := &finishedSends{}
+		s.dest = &destinations{repo: sends}
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		start := time.Now()
@@ -1174,6 +1186,7 @@ func TestNotificationRunCleanupLoop_RunsAMinuteAfterStartThenDaily_SurvivingAFai
 		synctest.Wait()
 		passes := repo.cleanupPasses()
 		require.Len(t, passes, 1, "the first pass runs shortly after start, not a day later")
+		assert.EqualValues(t, 1, sends.drops.Load(), "finished sends are dropped though the inbox could not be")
 		firstRun := start.Add(time.Minute)
 		assert.Equal(t, firstRun.Add(-90*24*time.Hour), passes[0][0], "read notifications are kept 90 days after they were read")
 		assert.Equal(t, firstRun.Add(-180*24*time.Hour), passes[0][1], "every notification is kept 180 days after it was sent")

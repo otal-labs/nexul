@@ -22,6 +22,9 @@ func TestAddLabel(t *testing.T) {
 		got, err := s.AddLabel(context.Background(), created.ID, "bug")
 		require.NoError(t, err)
 		assert.Contains(t, got.Labels, "bug")
+		got, err = s.AddLabel(context.Background(), created.ID, "bug")
+		require.NoError(t, err)
+		assert.Equal(t, []string{"bug"}, got.Labels, "a label the ticket has is not listed twice")
 	})
 }
 

@@ -457,6 +457,7 @@ func TestRenameServiceNode(t *testing.T) {
 		got, err := s.RenameServiceNode(context.Background(), "svc-ghost", "x")
 		require.NoError(t, err)
 		assert.Empty(t, got.Nodes)
+		assert.Empty(t, repo.outbox, "no canvas is told of a change that did not happen")
 	})
 }
 

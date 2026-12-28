@@ -252,7 +252,6 @@ func (s *NotificationService) RunCleanupLoop(ctx context.Context, log *slog.Logg
 		read, old, err := s.CleanupExpired(ctx)
 		if err != nil {
 			log.Warn("notification retention cleanup failed", "error", err)
-			continue
 		}
 		if read+old > 0 {
 			log.Info("notification retention cleanup", "read_deleted", read, "old_deleted", old)

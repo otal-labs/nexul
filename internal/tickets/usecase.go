@@ -1243,8 +1243,8 @@ func (s *Service) AddLabel(ctx context.Context, id, label string) (*Ticket, erro
 		return nil, err
 	}
 	updated := *current
-	updated.Labels = append(slices.Clone(current.Labels), label)
 	if !slices.Contains(current.Labels, label) {
+		updated.Labels = append(slices.Clone(current.Labels), label)
 		updated.Revision++
 	}
 	evt := s.labelsChanged(ctx, updated, []string{label}, nil)
