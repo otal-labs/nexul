@@ -60,6 +60,24 @@ describe("RelayCollabProvider", () => {
     expect(hello.client_id).toBe(doc.clientID);
   });
 
+  // An editor on a room whose text is still to come is blank, and what is typed into it was saved in place of the text.
+  it.each([
+    ["the text somebody else loads", { awaits: true }, "update"],
+    ["the word to load it, once that is its turn", { awaits: true }, "seed"],
+    ["the text it is told at once to load, still on its way over a slow line", { seeds: true }, "seed"],
+  ])("is synced only with %s", (_, told, type) => {
+    const onSynced = vi.fn();
+    const { socket } = setup({ onSynced });
+    socket.dispatch(JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [], ...told }));
+    expect(onSynced).not.toHaveBeenCalled();
+
+    const seeder = new Y.Doc();
+    seeder.getText("body").insert(0, "saved");
+    socket.dispatch(JSON.stringify({ type, from: "alice", seq: 1, payload: encode(seeder), body: "saved" }));
+    socket.dispatch(JSON.stringify({ type: "update", from: "alice", seq: 2, payload: encode(seeder) }));
+    expect(onSynced).toHaveBeenCalledOnce();
+  });
+
   it("applies the replayed snapshot and increments in order", () => {
     const server = new Y.Doc();
     const fragment = server.getText("body");

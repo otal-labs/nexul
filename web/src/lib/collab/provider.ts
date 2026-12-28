@@ -51,7 +51,7 @@ export interface CollabProviderOptions {
   onRemoteTitle?: (title: string) => void;
   /** The server picked this client to load body, the saved text, into the empty room. */
   onSeed?: (body: string | null) => void;
-  /** The room's replay has landed, so the doc now holds the shared body. */
+  /** The room's replay has landed, and the text if somebody else was still to load it, so the doc now holds the shared body. */
   onSynced?: () => void;
   /** The room no longer continues this provider's state, which is done with it and should be replaced. keep says the saved
    * text is still the one that what was typed here was typed on, so a fresh session can take it over. */
@@ -104,6 +104,9 @@ export class RelayCollabProvider {
   private savedName = "";
   // The saved text is blank, so a word to seed without a text is no older server's.
   private blank = false;
+  // The text is still to come, from somebody else or with the word to load it, and until then an editor would show none and
+  // take what is typed for all of it.
+  private awaitsText = false;
   // This doc came back to an empty room and gave it its text, so the seed would only put the saved text over it.
   private keepsOwn = false;
 
@@ -287,6 +290,7 @@ export class RelayCollabProvider {
         break;
       case "update":
         this.applyRemote(frame.payload);
+        this.textLanded();
         if (frame.seq > this._lastSeq) this._lastSeq = frame.seq;
         break;
       case "presence":
@@ -307,6 +311,7 @@ export class RelayCollabProvider {
         this.hearCommit(frame);
         break;
       case "seed":
+        this.textLanded();
         if (!this.keepsOwn) this.options.onSeed?.(this.blank ? "" : frame.body);
         break;
       case "reset":
@@ -367,6 +372,13 @@ export class RelayCollabProvider {
       this.leftover = server.leftover;
       this.resync(server.doc);
     }
+    this.awaitsText = init.awaits || init.seeds;
+    if (!this.awaitsText) this.options.onSynced?.();
+  }
+
+  private textLanded() {
+    if (!this.awaitsText) return;
+    this.awaitsText = false;
     this.options.onSynced?.();
   }
 

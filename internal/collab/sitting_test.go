@@ -131,7 +131,7 @@ func TestSitting_APIWriteResetsTheRoomAfterTheSittingIsSaved(t *testing.T) {
 		hub := NewHub(testLogger(), newFakeStore(), &fakeAccess{allowed: true}, w, permissions.DocsWrite, permissions.DocsRead)
 		s := hub.session("doc-1")
 		alice := newTestClient("alice")
-		s.join(alice)
+		require.NoError(t, s.sendInit(t.Context(), alice))
 		typeUpdate(s, alice)
 
 		err := hub.Reset(context.Background(), "doc-1", func(context.Context) error {

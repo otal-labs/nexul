@@ -51,7 +51,9 @@ type session struct {
 	titledBy  *client        // whose commit lastTitle came from
 	resetSeq  int64          // commits whose base predates the last reset are dropped
 	hasState  bool           // the room holds stored or relayed state, so nobody seeds it
+	blank     bool           // the saved text is blank, so an empty room lacks nothing
 	seeder    *client        // the one joiner told to seed the empty room
+	seedsLate int            // seeders hung up on for being late, each giving the next one twice as long
 	editors   []string       // users who sent a writable update since the last sitting version, first edit first
 	loaded    bool           // the first joiner's replay has set leftover and snapSeq
 	snapSeq   int64          // the stored snapshot's seq: another's commit based below it lacks what that snapshot holds
@@ -62,6 +64,13 @@ type session struct {
 	leftover  []string       // who typed each stored update the saved text lacks, in order; empty once somebody edits
 	sitting   *time.Timer    // ends the sitting once SittingIdle passes with no writable update
 }
+
+// seedWithin is how long the first seeder has to load the text before another peer is told to: it may be a tab that sleeps.
+// Doubled up to maxSeedsLate times, five minutes, so that two slow lines don't take it from each other for ever.
+const (
+	seedWithin   = 10 * time.Second
+	maxSeedsLate = 5
+)
 
 // SittingIdle is how long a room's text may go without a writable update before the sitting's version is written.
 const SittingIdle = 5 * time.Minute
@@ -90,7 +99,7 @@ func (s *session) sendInit(ctx context.Context, c *client) error {
 	}
 	s.clients[c] = struct{}{}
 	s.seq, c.typedAt = replay.Seq, replay.Seq
-	s.text, s.saved = body, nameOf(body)
+	s.text, s.blank, s.saved = body, blank, nameOf(body)
 	if !s.loaded {
 		s.loaded, s.leftover = true, unsavedTypers(replay, blank)
 		if replay.Snapshot != nil {
@@ -105,7 +114,7 @@ func (s *session) sendInit(ctx context.Context, c *client) error {
 	for id, p := range s.presence {
 		presence = append(presence, PresenceMsg{ClientID: id, Payload: p})
 	}
-	init := ServerMsg{Type: msgInit, Seq: replay.Seq, Snapshot: replay.Snapshot, Updates: replay.Increments, Presence: presence, Saved: s.saved, Seeds: seed, Unseeded: blank}
+	init := ServerMsg{Type: msgInit, Seq: replay.Seq, Snapshot: replay.Snapshot, Updates: replay.Increments, Presence: presence, Saved: s.saved, Seeds: seed, Unseeded: blank, Awaits: !seed && s.lacksText()}
 	if err := s.send(c, init); err != nil {
 		return err
 	}
@@ -150,7 +159,43 @@ func (s *session) claimSeed(c *client) bool {
 		return false
 	}
 	s.seeder = c
+	s.timeSeed(c)
 	return true
+}
+
+// lacksText is whether the saved text is still to be loaded into the room; callers hold s.mu.
+func (s *session) lacksText() bool { return !s.hasState && !s.blank }
+
+// timeSeed has another editor seed the room if c, told to, has not in time. c is hung up on: its page may hold its own copy
+// by then, and merged with the other's it would show the text twice.
+func (s *session) timeSeed(c *client) {
+	time.AfterFunc(seedWithin<<s.seedsLate, func() {
+		defer logging.Recover(s.log, "collab seed timer")
+		s.mu.Lock()
+		if s.seeder != c || !s.lacksText() {
+			s.mu.Unlock()
+			return
+		}
+		if !s.otherEditor(c) {
+			s.timeSeed(c)
+			s.mu.Unlock()
+			return
+		}
+		s.seedsLate = min(s.seedsLate+1, maxSeedsLate)
+		s.mu.Unlock()
+		s.leave(c)
+		c.hangUp()
+	})
+}
+
+// otherEditor is whether somebody besides c could seed the room; callers hold s.mu.
+func (s *session) otherEditor(c *client) bool {
+	for p := range s.clients {
+		if p != c && p.mode == ModeEdit && !p.stale {
+			return true
+		}
+	}
+	return false
 }
 
 // writable refuses a viewer's writes, a dropped peer's, and any write to a locked doc; a failed lock lookup refuses too.
@@ -181,7 +226,9 @@ func (s *session) writable(ctx context.Context, c *client) bool {
 }
 
 // handleUpdate persists and relays one Y.js update; a persistence failure logs but still relays, except of the first one, such
-// as the seed: a room that stored nothing has to be seeded again, or it would open blank from then on.
+// as the seed: a room that stored nothing has to be seeded again, or it would open blank from then on. Nor is anything taken
+// before the seed, or the room would hold that instead of the text: only a page from before it was told to wait types that
+// early, and a reset has it start afresh and offer the words as a copy.
 func (s *session) handleUpdate(ctx context.Context, c *client, m ClientMsg) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -191,6 +238,13 @@ func (s *session) handleUpdate(ctx context.Context, c *client, m ClientMsg) {
 	s.mu.Lock()
 	if c.closed { // since writable looked, and the seed may have been handed on
 		s.mu.Unlock()
+		return
+	}
+	if s.lacksText() && c != s.seeder {
+		c.stale = true
+		s.mu.Unlock()
+		s.log.Info("collab: reset a peer that typed before the text was in", "doc", s.docID, "user", c.id)
+		_ = s.send(c, ServerMsg{Type: msgReset, Seq: s.lastReset()}) //nolint:errcheck // a peer gone has nothing to start afresh
 		return
 	}
 	first := !s.hasState
@@ -301,7 +355,7 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 		return
 	}
 	s.mu.Lock()
-	predatesReset, behind := m.BaseSeq < s.resetSeq, m.BaseSeq < s.snapSeq && s.snapBy != c
+	predatesReset, behind := m.BaseSeq < s.resetSeq, m.BaseSeq < s.snapSeq && s.snapBy != c || s.lacksText()
 	s.mu.Unlock()
 	if predatesReset {
 		s.log.Info("collab: dropped a commit based on state from before a reset", "doc", s.docID, "user", c.id)
@@ -325,7 +379,8 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 	s.answerCommit(c, out, overPeer)
 }
 
-// refuseBehind answers a commit that lacks what the stored snapshot holds, so its text would take that out of the saved one.
+// refuseBehind answers a commit that lacks what the stored snapshot holds, or was sent before the text was in the room, so its
+// text would take that out of the saved one.
 // Its title is saved all the same, and it counts as saved when that snapshot holds all its author typed. If not, the author
 // has every update by the time it reads this, so its next commit is behind only if yet another landed: each refusal is
 // another's save, and those end with the typing.
@@ -338,10 +393,11 @@ func (s *session) refuseBehind(ctx context.Context, c *client, m ClientMsg) {
 		out, overPeer = s.saveCommit(ctx, c, m)
 	}
 	s.mu.Lock()
-	if s.snapBase >= c.typedAt {
+	holds := s.snapBase >= c.typedAt && !s.lacksText()
+	if holds {
 		out.Seq, out.BaseSeq, out.Saved = s.snapSeq, s.snapBase, s.saved
 	}
-	if s.snapBase < c.typedAt {
+	if !holds {
 		out.Refused, out.Behind, out.BaseSeq = true, true, c.typedAt
 	}
 	s.mu.Unlock()
@@ -448,13 +504,13 @@ func (s *session) answerCommit(c *client, out ServerMsg, overPeer bool) {
 
 // nameSaved names the text just stored, which need not be the one sent: a note's is markdown.
 func (s *session) nameSaved(ctx context.Context) {
-	body, _, err := s.writer.SavedText(ctx, s.docID)
+	body, blank, err := s.writer.SavedText(ctx, s.docID)
 	if err != nil {
 		s.log.Warn("collab: read saved text failed", "doc", s.docID, "error", err)
 		return
 	}
 	s.mu.Lock()
-	s.text, s.saved = body, nameOf(body)
+	s.text, s.blank, s.saved = body, blank, nameOf(body)
 	s.mu.Unlock()
 }
 
