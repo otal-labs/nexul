@@ -63,6 +63,7 @@ export const StackScreen = () => {
     <ActionButton
       permission="deploys:write"
       projectId={stack.project_id || undefined}
+      answer={answer("deploys:write")}
       verb="deploy"
       name="Redeploy"
       disabled={deploying}
