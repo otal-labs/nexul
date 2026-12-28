@@ -123,7 +123,7 @@ const blockedTickets = `SELECT l.ticket_id FROM ticket_links l JOIN tickets b ON
 	WHERE l.kind = 'blocked_by' AND COALESCE(st.kind, '') != 'done' AND b.finished_at IS NULL AND (? OR b.project_id IN (SELECT value FROM json_each(?)))`
 
 // keyPrefix is what the board's text filter strips to read "web-12" as ticket number 12.
-var keyPrefix = regexp.MustCompile(`^[a-z]+-`)
+var keyPrefix = regexp.MustCompile(`^[a-z][a-z0-9]*-`)
 
 // saved narrows the page to a saved view's filter, matching as the board does (web/src/hooks/useBoardFilters.tsx).
 func (q *pageQuery) saved(v tickets.ViewFilter, scope tickets.TicketScope, readable string) {
