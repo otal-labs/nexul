@@ -152,6 +152,21 @@ describe("BoardScreen", () => {
     expect(screen.getByLabelText("Tickets by stage: Backlog 1, Progress 0, Done 0")).toBeTruthy();
   });
 
+  test("a view whose column was deleted says so instead of an empty board, and leads back to every ticket", async () => {
+    const filter = { category_id: null, status_ids: ["st-gone"], labels: [], type_id: "", developers: [], unblocked: false, search: "", priorities: [] };
+    views = [{ id: "v-1", project_id: "p-1", name: "Old", filter, mine: false, shared: true }];
+    useBoardStore.setState({ views: { "p-1": "v-1" } });
+    await renderScreen();
+
+    expect(await screen.findByText("Deleted column")).toBeTruthy();
+    expect(screen.queryByText("Fix login")).toBeNull();
+
+    await userEvent.setup().press(screen.getByRole("button", { name: "Show all tickets" }));
+
+    expect(await screen.findByText("Fix login")).toBeTruthy();
+    expect(screen.queryByText("Deleted column")).toBeNull();
+  });
+
   test("a cold start with a view open shows no rows until the views arrive", async () => {
     let arrive: (value: object[]) => void = () => {};
     views = new Promise((resolve) => (arrive = resolve));

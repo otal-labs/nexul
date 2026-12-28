@@ -143,6 +143,7 @@ export const useMeetingPlace = (meeting: Meeting): MeetingPlace | undefined => {
   const { data: conversations } = useFetchConversations(meeting.voice_channel_id ? meeting.workspace_id : undefined);
   if (meeting.voice_channel_id) {
     const channel = conversations?.find((c) => c.id === meeting.voice_channel_id);
+    if (conversations && !channel) return { label: "A voice channel you can't see" };
     return { label: channel ? conversationLabel(channel) : "Voice channel" };
   }
   const url = httpUrl(meeting.link);

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { viewMatcher, type TicketViewFilter, type ViewTicket } from "@nexul/client-core/ticketViews";
+import { deletedFilter, viewMatcher, type TicketViewFilter, type ViewTicket } from "@nexul/client-core/ticketViews";
 
 const any: TicketViewFilter = { category_id: null, status_ids: [], labels: [], type_id: "", developers: [], unblocked: false, search: "", priorities: [] };
 const ticket: ViewTicket = {
@@ -33,5 +33,25 @@ describe("a saved view's filter", () => {
     const blocked = { ...context, blockedIds: new Set(["t-1"]) };
     expect(viewMatcher({ ...any, unblocked: true }, blocked)(ticket)).toBe(false);
     expect(viewMatcher(any, blocked)(ticket)).toBe(true);
+  });
+});
+
+describe("a view that filters by something deleted", () => {
+  const has = { categories: [{ id: "c-1" }], types: [{ id: "bug" }], columns: [{ id: "st-todo" }] };
+  it.each<[string, Partial<TicketViewFilter>, ReturnType<typeof deletedFilter>]>([
+    ["nothing", {}, undefined],
+    ["uncategorized", { category_id: "" }, undefined],
+    ["the running cycle", { category_id: "current" }, undefined],
+    ["a category that is there", { category_id: "c-1" }, undefined],
+    ["a category that is gone", { category_id: "c-9" }, "category"],
+    ["a type that is gone", { type_id: "chore" }, "type"],
+    ["one column of two gone", { status_ids: ["st-old", "st-todo"] }, undefined],
+    ["every column gone", { status_ids: ["st-old"] }, "column"],
+  ])("%s", (_, filter, want) => {
+    expect(deletedFilter({ ...any, ...filter }, has)).toBe(want);
+  });
+
+  it("says nothing before the lists are here", () => {
+    expect(deletedFilter({ ...any, category_id: "c-9" }, { categories: undefined, types: undefined, columns: undefined })).toBeUndefined();
   });
 });
