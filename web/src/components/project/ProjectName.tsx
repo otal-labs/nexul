@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller } from "react-hook-form";
 
 import { nameMax } from "@nexul/client-core/textLimits";
 
@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useEntityActions } from "@/hooks/useEntityActions";
 import { useOneAtATime } from "@/hooks/useOneAtATime";
+import { useRecordForm } from "@/hooks/useRecordForm";
 import type { Project } from "@/models/Project";
 
 interface ProjectNameProps {
@@ -19,7 +20,7 @@ interface ProjectNameProps {
 export const ProjectName = ({ project, onRename, className }: ProjectNameProps) => {
   const [editing, setEditing] = useState(false);
   const answer = useEntityActions("project", project.id);
-  const form = useForm<{ name: string }>({ values: { name: project.name }, resetOptions: { keepDirtyValues: true } });
+  const form = useRecordForm<{ name: string }>({ values: { name: project.name } });
 
   // Enter saves, and so does the blur that follows it.
   const saveRename = useOneAtATime(

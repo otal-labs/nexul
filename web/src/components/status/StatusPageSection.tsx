@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Activity } from "lucide-react";
-import { Controller, useForm, useWatch } from "react-hook-form";
+import { Controller, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 
 import type { StatusPageView } from "@nexul/client-core/statusPage";
@@ -22,6 +22,8 @@ import { useFetchServices } from "@/hooks/ServiceHooks";
 import { useFetchStatusPage, useSaveStatusPage } from "@/hooks/StatusPageHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useFlash } from "@/hooks/useFlash";
+import { useRecordForm } from "@/hooks/useRecordForm";
+import { trackSave } from "@/lib/trackSave";
 import type { ServiceDef } from "@/models/Service";
 import { StatusPageFormSchema, statusPageInput, statusPageValues, type StatusPageFormData } from "@/models/StatusPage";
 
@@ -66,19 +68,19 @@ const StatusPageBody = ({ projectId, view, services }: StatusPageBodyProps) => {
   const save = useSaveStatusPage(projectId);
   const [saved, flash] = useFlash();
   const disabled = useActionState({ permission: "stacks:publish", projectId }).state !== "live";
-  const form = useForm<StatusPageFormData>({
+  const form = useRecordForm<StatusPageFormData>({
     disabled,
     values: statusPageValues(view, services),
-    resetOptions: { keepDirtyValues: true },
     resolver: zodResolver(StatusPageFormSchema),
   });
   const rows = useWatch({ control: form.control, name: "rows" });
   const errors = form.formState.errors;
 
   const onSubmit = form.handleSubmit(async (data) => {
+    const settle = trackSave(form);
     try {
       await save.mutateAsync(statusPageInput(data));
-      form.reset(data);
+      settle(data);
       flash();
     } catch (err) {
       toast.error(errorMessage(err));

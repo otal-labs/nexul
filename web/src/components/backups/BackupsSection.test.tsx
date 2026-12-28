@@ -107,6 +107,20 @@ describe("BackupsSection", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("already running");
   });
 
+  it("closing the bucket dialog drops the key typed in it", async () => {
+    const user = userEvent.setup();
+    serve(saved, [checked]);
+    renderSection();
+    await user.click(await screen.findByRole("button", { name: "Change bucket" }));
+    await user.type(await screen.findByLabelText("Secret access key"), "s3cret");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Change bucket" }));
+
+    expect(await screen.findByLabelText("Secret access key")).toHaveValue("");
+  });
+
   it("offers no restore for a backup that failed, and says why it failed", async () => {
     serve(saved, [failed]);
     renderSection();

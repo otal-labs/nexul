@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm, useWatch } from "react-hook-form";
+import { useWatch } from "react-hook-form";
 
 import { holderNamedBy } from "@nexul/client-core/secretReference";
 
@@ -8,6 +8,7 @@ import { FormInput } from "@/components/FormInput";
 import { SecretReferenceFieldTag } from "@/components/SecretReferenceFieldTag";
 import { Button } from "@/components/ui/button";
 import { useSetConnectorAppConfig } from "@/hooks/ConnectorsHooks";
+import { useRecordForm } from "@/hooks/useRecordForm";
 import {
   connectorAppConfigFormSchema,
   type AppConfigStatus,
@@ -27,14 +28,13 @@ export const ConnectorAppConfigForm = ({ connectorId, onSaved, current }: Connec
   const githubApp = connectorId === "github";
   const editing = current?.configured ?? false;
 
-  const form = useForm<ConnectorAppConfigFormData>({
+  const form = useRecordForm<ConnectorAppConfigFormData>({
     values: {
       client_id: current?.client_id ?? "",
       client_secret: "",
       base_url: current?.base_url ?? "",
       app_slug: current?.app_slug ?? "",
     },
-    resetOptions: { keepDirtyValues: true },
     resolver: zodResolver(connectorAppConfigFormSchema(githubApp, !editing)),
   });
 

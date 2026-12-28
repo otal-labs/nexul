@@ -898,9 +898,9 @@ Form rules:
   whole record puts them onto the latest one with `changesBetween`. Lint
   rejects `defaultValues` read from a record outside the listed forms.
 - Someone else's save never drops unsaved typing. A form over a stored record
-  takes `values` with `resetOptions: { keepDirtyValues: true }`, one text field
+  goes through `useRecordForm`, its save through `trackSave`, one text field
   takes `useDraftText`, and neither is keyed by the record's content (lint
-  rejects it). Rows are the exception: `keepDirtyValues` matches them by
+  rejects it). Rows are the exception: it matches them by
   position, so `StackEnvironmentForm` resets while clean and puts its edits
   onto the latest record when it saves.
 

@@ -5,7 +5,9 @@ import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AuditLogSection } from "@/ee/components/AuditLogSection";
+import { auditLogFollower } from "@/ee/hooks/AuditLogHooks";
 import type { AuditSettings } from "@/ee/models/AuditLog";
+import { followFrame } from "@/test/followFrame";
 
 vi.mock("@/hooks/useActionState", async () => (await import("@/test/liveActions")).liveActions);
 
@@ -51,6 +53,7 @@ const renderSection = () => {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 };
 
 beforeEach(() => {
@@ -173,6 +176,27 @@ describe("AuditLogSection", () => {
     await waitFor(() => expect(screen.queryByText("c0ffee")).not.toBeInTheDocument());
   });
 
+  it("never sends a typed secret again with a later save, which would undo a rotate in between", async () => {
+    serve(streaming());
+    mocks.put.mockResolvedValue({ data: streaming() });
+    mocks.post.mockResolvedValue({ data: streaming({ new_secret: "c0ffee" }) });
+    renderSection();
+    await userEvent.type(await screen.findByLabelText("Signing secret"), "typed");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocks.put).toHaveBeenCalledTimes(1));
+    await userEvent.click(await screen.findByRole("button", { name: "Rotate secret" }));
+    expect(await screen.findByText("c0ffee")).toBeInTheDocument();
+    expect(screen.getByLabelText("Signing secret")).toHaveValue("");
+
+    const days = screen.getByLabelText("Days kept");
+    await userEvent.clear(days);
+    await userEvent.type(days, "90");
+    await userEvent.click(screen.getByRole("button", { name: /^Save/ }));
+
+    await waitFor(() => expect(mocks.put).toHaveBeenCalledTimes(2));
+    expect(mocks.put.mock.calls[1]![1]).not.toHaveProperty("stream_secret");
+  });
+
   it("after a rotate, a removal and a new destination show only the secret made last", async () => {
     serve(streaming());
     mocks.post.mockResolvedValue({ data: streaming({ new_secret: "c0ffee" }) });
@@ -189,6 +213,23 @@ describe("AuditLogSection", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByText("f00dfeed")).toBeInTheDocument();
+    expect(screen.queryByText("c0ffee")).not.toBeInTheDocument();
+  });
+
+  it("does not show a removed secret again when someone else adds a destination", async () => {
+    serve(streaming());
+    mocks.post.mockResolvedValue({ data: streaming({ new_secret: "c0ffee" }) });
+    mocks.delete.mockResolvedValue({ data: settings() });
+    const client = renderSection();
+    await userEvent.click(await screen.findByRole("button", { name: "Rotate secret" }));
+    expect(await screen.findByText("c0ffee")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Remove settings" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(screen.queryByText("c0ffee")).not.toBeInTheDocument());
+
+    await followFrame(auditLogFollower, "instance.audit_settings_changed", {}, client);
+
+    expect(await screen.findByRole("button", { name: "Rotate secret" })).toBeInTheDocument();
     expect(screen.queryByText("c0ffee")).not.toBeInTheDocument();
   });
 

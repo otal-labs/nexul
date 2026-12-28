@@ -1,10 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRef, type ChangeEvent } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useWatch } from "react-hook-form";
 import { z } from "zod";
 
 import { errorMessage } from "@/api/client";
 import { useUpdateProfile } from "@/hooks/AuthHooks";
+import { useRecordForm } from "@/hooks/useRecordForm";
+import { trackSave } from "@/lib/trackSave";
 import type { User } from "@/models/User";
 import { readAvatarFile } from "@/utils/AvatarFileUtility";
 
@@ -20,13 +22,12 @@ export const useProfileForm = (user: User, onSaved?: () => void) => {
   const updateProfile = useUpdateProfile();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const form = useForm<ProfileFormData>({
+  const form = useRecordForm<ProfileFormData>({
     values: {
       // Effective name/avatar (override if set, else provider-sourced), so untouched fields round-trip.
       name: user.display_name || user.name,
       avatarOverrideUrl: user.avatar_override_url ?? "",
     },
-    resetOptions: { keepDirtyValues: true },
     resolver: zodResolver(ProfileFormSchema),
   });
 
@@ -61,9 +62,10 @@ export const useProfileForm = (user: User, onSaved?: () => void) => {
   };
 
   const submit = form.handleSubmit(async (data) => {
+    const settle = trackSave(form);
     try {
       await updateProfile.mutateAsync({ display_name: data.name, avatar_override_url: data.avatarOverrideUrl });
-      form.reset(data);
+      settle(data);
       onSaved?.();
     } catch (error) {
       // Surface backend validation on the avatar field, not just a generic toast (the hook toasts too).

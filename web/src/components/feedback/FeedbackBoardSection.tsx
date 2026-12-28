@@ -17,7 +17,7 @@ import {
   type FeedbackRequest,
 } from "@nexul/client-core/feedbackBoard";
 import { MessageSquarePlus } from "lucide-react";
-import { Controller, useForm, useWatch } from "react-hook-form";
+import { Controller, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 
 import { errorMessage } from "@/api/client";
@@ -38,6 +38,8 @@ import { useFetchPublishing } from "@/hooks/DocFolderHooks";
 import { useArchiveFeedbackRequest, useFetchFeedbackBoard, usePromoteFeedbackRequest, useSaveFeedbackBoard } from "@/hooks/FeedbackBoardHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useFlash } from "@/hooks/useFlash";
+import { useRecordForm } from "@/hooks/useRecordForm";
+import { trackSave } from "@/lib/trackSave";
 import { FeedbackBoardFormSchema, feedbackBoardValues, type FeedbackBoardFormData } from "@/models/FeedbackBoard";
 
 const FORM_ID = "feedback-board-form";
@@ -72,10 +74,9 @@ const FeedbackBoardBody = ({ projectId, view }: { projectId: string; view: Feedb
   const reach = useFetchPublishing();
   const [saved, flash] = useFlash();
   const disabled = useActionState({ permission: "tickets:publish", projectId }).state !== "live";
-  const form = useForm<FeedbackBoardFormData>({
+  const form = useRecordForm<FeedbackBoardFormData>({
     disabled,
     values: feedbackBoardValues(view),
-    resetOptions: { keepDirtyValues: true },
     resolver: zodResolver(FeedbackBoardFormSchema),
   });
   const errors = form.formState.errors;
@@ -84,9 +85,10 @@ const FeedbackBoardBody = ({ projectId, view }: { projectId: string; view: Feedb
   const mailOff = !view.mail_ready;
 
   const onSubmit = form.handleSubmit(async (data) => {
+    const settle = trackSave(form);
     try {
       await save.mutateAsync(data);
-      form.reset(data);
+      settle(data);
       flash();
     } catch (err) {
       toast.error(errorMessage(err));

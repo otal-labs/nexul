@@ -1,4 +1,4 @@
-import { Controller, useForm } from "react-hook-form";
+import { Controller } from "react-hook-form";
 
 import { nameMax } from "@nexul/client-core/textLimits";
 
@@ -6,6 +6,7 @@ import { ColorPicker } from "@/components/settings/ColorPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useRenameCategory } from "@/hooks/CategoryHooks";
+import { useRecordForm } from "@/hooks/useRecordForm";
 import type { Category } from "@/models/Category";
 
 interface CategoryEditFormProps {
@@ -22,9 +23,8 @@ interface CategoryEditValues {
 
 export const CategoryEditForm = ({ category, onDone }: CategoryEditFormProps) => {
   const renameCategory = useRenameCategory();
-  const form = useForm<CategoryEditValues>({
+  const form = useRecordForm<CategoryEditValues>({
     values: { name: category.name, color: category.color, starts_on: category.starts_on, ends_on: category.ends_on },
-    resetOptions: { keepDirtyValues: true },
   });
 
   const save = form.handleSubmit(async ({ name, color, starts_on, ends_on }) => {

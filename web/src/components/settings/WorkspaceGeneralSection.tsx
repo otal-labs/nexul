@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { AxiosError } from "axios";
-import { FormProvider, useForm } from "react-hook-form";
+import { FormProvider } from "react-hook-form";
 import { toast } from "sonner";
 
 import { errorMessage } from "@/api/client";
@@ -11,7 +11,9 @@ import { SettingsRow, SettingsRows } from "@/components/settings/SettingsRow";
 import { SettingsSaveBar } from "@/components/settings/SettingsSaveBar";
 import { WorkspaceUrlField } from "@/components/settings/WorkspaceUrlField";
 import { useFlash } from "@/hooks/useFlash";
+import { useRecordForm } from "@/hooks/useRecordForm";
 import { useUpdateWorkspace } from "@/hooks/WorkspaceHooks";
+import { trackSave } from "@/lib/trackSave";
 import { WorkspaceGeneralFormSchema, type Workspace, type WorkspaceGeneralFormData } from "@/models/Workspace";
 
 interface WorkspaceGeneralSectionProps {
@@ -28,10 +30,9 @@ const refusedSlug = (error: unknown) => {
 export const WorkspaceGeneralSection = ({ workspace }: WorkspaceGeneralSectionProps) => {
   const updateWorkspace = useUpdateWorkspace();
   const [saved, flash] = useFlash();
-  const form = useForm<WorkspaceGeneralFormData>({
+  const form = useRecordForm<WorkspaceGeneralFormData>({
     mode: "onChange",
     values: { name: workspace.name, slug: workspace.slug },
-    resetOptions: { keepDirtyValues: true },
     resolver: zodResolver(WorkspaceGeneralFormSchema),
   });
   const { isDirty, isSubmitting, isValid } = form.formState;
@@ -42,9 +43,10 @@ export const WorkspaceGeneralSection = ({ workspace }: WorkspaceGeneralSectionPr
       ...(values.slug !== workspace.slug && { slug: values.slug }),
     };
     if (Object.keys(changes).length === 0) return form.reset(values);
+    const settle = trackSave(form);
     try {
       const saved = await updateWorkspace.mutateAsync({ id: workspace.id, ...changes });
-      form.reset({ name: saved.name, slug: saved.slug });
+      settle({ name: saved.name, slug: saved.slug });
       flash();
     } catch (error) {
       if (refusedSlug(error)) return form.setError("slug", { message: errorMessage(error) });

@@ -1,4 +1,4 @@
-import { Controller, useForm } from "react-hook-form";
+import { Controller } from "react-hook-form";
 
 import type { DocsMirror } from "@nexul/client-core/docsMirror";
 
@@ -11,6 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useDeleteDocsMirror, useFetchDocsMirror, useSaveDocsMirror, useSyncDocsMirror } from "@/hooks/DocsMirrorHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useFetchProjectRepos } from "@/hooks/ProjectHooks";
+import { useRecordForm } from "@/hooks/useRecordForm";
+import { trackSave } from "@/lib/trackSave";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 interface DocsMirrorFields {
@@ -38,22 +40,15 @@ export const ProjectDocsMirrorCard = ({ projectId }: ProjectDocsMirrorCardProps)
   const sync = useSyncDocsMirror(projectId);
   const remove = useDeleteDocsMirror(projectId);
   const names = (repos ?? []).map((r) => `${r.owner}/${r.name}`);
-  const form = useForm<DocsMirrorFields>({
+  const form = useRecordForm<DocsMirrorFields>({
     values: { repository: mirror?.repository ?? names[0] ?? "", path: mirror?.path ?? "docs/nexul" },
-    resetOptions: { keepDirtyValues: true },
   });
   if (action.state === "hidden") return null;
 
   const submit = (enabled: boolean) => {
     const sent = { ...form.getValues() };
-    save.mutate({ ...sent, enabled }, {
-      onSuccess: () => {
-        // A field typed in since stays unsaved.
-        for (const name of ["repository", "path"] as const) {
-          if (form.getValues(name) === sent[name]) form.resetField(name, { defaultValue: sent[name] });
-        }
-      },
-    });
+    const settle = trackSave(form);
+    save.mutate({ ...sent, enabled }, { onSuccess: () => settle(sent) });
   };
 
   return (
