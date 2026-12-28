@@ -215,6 +215,18 @@ describe("dispatch", () => {
     });
   });
 
+  // Up to four log batches a second reach an open deploy, each with the status it already shows.
+  test("a deploy's log batch refetches its log and leaves the deploy itself alone", () => {
+    const client = new QueryClient();
+    client.setQueryData([getDeployKey, "rec-1"], { id: "rec-1", status: "running" });
+    client.setQueryData([getDeployLogKey, "rec-1"], []);
+
+    dispatch(client)({ topic: "deploy.updated", type: "event", payload: { id: "rec-1", status: "running" } });
+
+    expect(client.getQueryState([getDeployKey, "rec-1"])?.isInvalidated).toBe(false);
+    expect(client.getQueryState([getDeployLogKey, "rec-1"])?.isInvalidated).toBe(true);
+  });
+
   test("a doc save refetches that doc's change requests only while some are open", () => {
     const client = new QueryClient();
     client.setQueryData([getDocChangeRequestsKey, "rec-1"], { open: 1, can_decide: true, items: [] });
