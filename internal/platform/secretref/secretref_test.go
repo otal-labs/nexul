@@ -9,6 +9,8 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
+// TestParse is the contract of three parsers: the automations host and client-core read this table from their own tests
+// (secret-reference.test.ts, secretReference.test.ts), so a row that repeats another here may be the only one for them.
 func TestParse(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -20,7 +22,9 @@ func TestParse(t *testing.T) {
 		{"with section", "op://acme/db/prod/password", Reference, Ref{Scheme: "op", Vault: "acme", Item: "db", Section: "prod", Field: "password"}},
 		{"spaces in names", "op://Acme Ops/Prod DB/password", Reference, Ref{Scheme: "op", Vault: "Acme Ops", Item: "Prod DB", Field: "password"}},
 		{"postgres url", "postgres://u:p@example.com/db", Literal, Ref{}},
+		{"https url", "https://example.com/a/b/c", Literal, Ref{}},
 		{"embedded", "x op://acme/db/password", Literal, Ref{}},
+		{"plain value", "hunter2", Literal, Ref{}},
 		{"empty", "", Literal, Ref{}},
 		{"vault only", "op://acme", Malformed, Ref{}},
 		{"two parts", "op://acme/db", Malformed, Ref{}},
