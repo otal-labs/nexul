@@ -172,15 +172,24 @@ func TestRedactTrail_ASecretLearnedDuringTheRunIsMaskedInItsEarlierSteps(t *test
 
 // However a run's steps come, change in place and fall off at the cap, each save is what masking the whole trail anew gives.
 func TestRedactTrail_EachSaveOfARunIsTheWholeTrailMasked(t *testing.T) {
-	trail := &Trail{ID: "tr-1", State: TrailRunning}
-	trails := newRedactedTrails(nil)
-	for i := range 2 * MaxTrailActivityLines {
+	step := func(id, i int) ActivityEntry {
 		detail := fmt.Sprint("step ", i)
 		if i%5 == 0 {
 			detail += " " + mcpToken
 		}
-		// Every third step comes again, changed, while later ones are already there.
-		trail.AppendActivity(ActivityEntry{Kind: harness.ActivityToolCall, CallID: fmt.Sprint(i - i%3), Tool: "Bash", Detail: detail})
+		return ActivityEntry{Kind: harness.ActivityToolCall, CallID: fmt.Sprint(id), Tool: "Bash", Detail: detail}
+	}
+	trail, trails := &Trail{ID: "tr-1", State: TrailRunning}, newRedactedTrails(nil)
+	first := MaxTrailActivityLines - 15
+	for i := range first {
+		trail.AppendActivity(step(i, i))
+	}
+	for i := first; i < first+30; i++ {
+		id := i
+		if i%3 == 2 {
+			id = i - 2 // comes again, changed, with a later step already there
+		}
+		trail.AppendActivity(step(id, i))
 		if i%7 == 0 {
 			trail.AppendActivity(ActivityEntry{Kind: harness.ActivityNote, Summary: "note"})
 		}
@@ -190,6 +199,7 @@ func TestRedactTrail_EachSaveOfARunIsTheWholeTrailMasked(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, anew.Activity, saved.Activity, "after %d steps", i+1)
 	}
+	require.NotEqual(t, "0", trail.Activity[0].CallID, "the run went past its cap")
 }
 
 // A run saves all its steps on each new one, so masking them must cost what the new one costs, not what the run holds.
