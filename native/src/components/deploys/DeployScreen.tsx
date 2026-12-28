@@ -27,6 +27,8 @@ const OUTCOME: Record<DeployStatus, string> = {
 // A deploy stays pending until it ends, and its log starts once a runner is there for it.
 const outcome = (deploy: Deploy, started: boolean) => (deploy.status === DeployStatus.Pending && started ? OUTCOME[DeployStatus.Running] : (OUTCOME[deploy.status] ?? deploy.status));
 
+const ended = (deploy: Deploy) => deploy.status === DeployStatus.Healthy || deploy.status === DeployStatus.Failed;
+
 const DeployMeta = ({ deploy }: { deploy: Deploy }) => (
   <>
     <View className={cn("size-2 rounded-full", deployStatusDot(deploy.status))} />
@@ -52,9 +54,9 @@ export const DeployScreen = () => {
       {deploy && <DiagnoseDeployRow deploy={deploy} />}
       {logPending && <LoadingDisplay message="Loading the log" />}
       {logError && <ErrorDisplay error={logError} />}
-      {lines && lines.length === 0 && (
+      {deploy && lines && lines.length === 0 && (
         <View className="mx-4 mb-4 flex-1 items-center justify-center rounded-xl border border-border bg-surface-2 px-6">
-          <Text className="text-center text-row text-muted-foreground">Waiting for the runner to pick this up</Text>
+          <Text className="text-center text-row text-muted-foreground">{ended(deploy) ? "No output recorded" : "Waiting for the runner to pick this up"}</Text>
         </View>
       )}
       {lines && lines.length > 0 && (

@@ -29,6 +29,7 @@ let stack: typeof baseStack & { slug?: string; secrets_changed?: string[]; runbo
 const web = { id: "c-1", stack_id: "s-1", name: "web", declared: { image: "nginx" }, status: "running" };
 
 let me: MyWorkspaceInfo;
+let explained: { action: string; allowed: boolean; source: { kind: string; sentence: string } }[];
 let errors: unknown;
 let checks: { id: string; name: string; enabled: boolean; failing_since?: string }[];
 let client: QueryClient;
@@ -48,7 +49,7 @@ const renderWithLatest = (status: string, services: unknown[] = []) => {
     if (url === "/api/workspaces/ws-1/me") return Promise.resolve(me);
     if (url === "/api/stacks/s-1") return Promise.resolve(stack);
     if (url === "/api/stacks/s-1/services") return Promise.resolve(services);
-    if (url.startsWith("/api/permissions/explain")) return Promise.resolve({ effective: [] });
+    if (url.startsWith("/api/permissions/explain")) return Promise.resolve({ effective: explained });
     if (url.startsWith("/api/stacks/s-1/errors")) return Promise.resolve(errors);
     if (url === "/api/stacks/s-1/checks") return Promise.resolve({ checks, hostnames: [] });
     if (url === "/api/stacks/s-1/ownership") return Promise.resolve({ stack_id: "s-1", owner: "", rules: [], codeowners: false });
@@ -64,6 +65,7 @@ const renderWithLatest = (status: string, services: unknown[] = []) => {
 
 beforeEach(() => {
   stack = baseStack;
+  explained = [];
   checks = [];
   errors = { stack_id: "s-1", groups: [], total: 0 };
   mockPush.mockReset();
@@ -125,6 +127,15 @@ describe("StackScreen", () => {
 
     expect(await screen.findByText("web")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Logs for web" })).toBeNull();
+  });
+
+  test("Redeploy follows the stack's own answer over the role's", async () => {
+    me = { role_name: "DevOps", permissions: ["deploys:write"], show_locked_actions: true };
+    explained = [{ action: "deploys:write", allowed: false, source: { kind: "no_deploy_to", sentence: "No Deploy to on machine edge-box" } }];
+    await renderWithLatest("healthy", [web]);
+
+    // Re-queried: the live button shows first and the locked one replaces it when the stack's answer arrives.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Redeploy" }).props.accessibilityHint).toBe("No Deploy to on machine edge-box"));
   });
 
   test.each(["pending", "running"])("Redeploy is held back while the latest deploy is %s", async (status) => {
@@ -269,7 +280,7 @@ describe("StackScreen deploy history", () => {
       if (url.startsWith("/api/stacks/s-1/stats")) return Promise.reject(new Error("no samples"));
       if (url === "/api/stacks/s-1/ownership") return Promise.resolve({ stack_id: "s-1", owner: "", rules: [], codeowners: false });
       if (url.startsWith("/api/stacks/s-1/errors")) return Promise.resolve(errors);
-      if (url.startsWith("/api/permissions/explain")) return Promise.resolve({ effective: [] });
+      if (url.startsWith("/api/permissions/explain")) return Promise.resolve({ effective: explained });
       if (!url.startsWith("/api/stacks/s-1/deploys?")) return Promise.resolve([]);
       const offset = Number(/offset=(\d+)/.exec(url)?.[1]);
       return Promise.resolve({ items: history.slice(offset, offset + 25), total: 30, last_healthy: history[0] });
