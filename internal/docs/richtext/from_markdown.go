@@ -21,7 +21,7 @@ var brTag = regexp.MustCompile(`(?i)^<br\s*/?>$`)
 // MarkdownToDoc parses CommonMark/GFM into a Tiptap document; unmappable content flattens to text, never dropped.
 func MarkdownToDoc(md string) *Doc {
 	source := []byte(strings.ReplaceAll(md, "\r\n", "\n"))
-	gm := goldmark.New(goldmark.WithExtensions(extension.Linkify, Tables, extension.Strikethrough, checkboxes{}))
+	gm := newReader(extension.Linkify, Tables, strikethrough{}, checkboxes{})
 	doc := gm.Parser().Parse(text.NewReader(source))
 
 	content := blocks(doc, source)

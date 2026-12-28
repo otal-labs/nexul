@@ -4,7 +4,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/text"
 )
@@ -61,7 +60,7 @@ func codeIn(md string) []text.Segment {
 			find(c)
 		}
 	}
-	find(goldmark.New(goldmark.WithExtensions(Tables)).Parser().Parse(text.NewReader([]byte(md))))
+	find(newReader(Tables).Parser().Parse(text.NewReader([]byte(md))))
 	return out
 }
 
