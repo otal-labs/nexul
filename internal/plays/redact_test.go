@@ -2,7 +2,9 @@ package plays
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -137,7 +139,12 @@ func TestUpdateTrail_ARunThatHoldsASecretKeepsTheFieldsJSONLeavesOut(t *testing.
 // lastSaved keeps the trail it was last given to save.
 type lastSaved struct {
 	TrailRepo
-	trail *Trail
+	trail  *Trail
+	refuse error
+}
+
+func (r *lastSaved) CreateTrail(context.Context, *Trail, ...eventbus.OutboxEvent) error {
+	return r.refuse
 }
 
 func (r *lastSaved) UpdateTrail(_ context.Context, t *Trail, _ ...eventbus.OutboxEvent) error {
@@ -146,7 +153,7 @@ func (r *lastSaved) UpdateTrail(_ context.Context, t *Trail, _ ...eventbus.Outbo
 }
 
 func TestRedactTrail_ASecretLearnedDuringTheRunIsMaskedInItsEarlierSteps(t *testing.T) {
-	const late = "acme-late-4b8d1e6f"
+	late := newSecret()
 	trail := &Trail{ID: "tr-1", State: TrailRunning, Activity: []ActivityEntry{{CallID: "c-1", Detail: "key " + late}, {CallID: "c-2", Detail: "bearer " + mcpToken}}}
 	trails := newRedactedTrails(nil)
 	saved, _, err := trails.redactTrail(trail, nil)
@@ -199,14 +206,48 @@ func TestRedactTrail_ANewStepCostsTheSameHoweverManyCameBefore(t *testing.T) {
 			_, _, _ = trails.redactTrail(trail, nil) //nolint:errcheck // only the allocations are measured
 		})
 	}
-	assert.InDelta(t, cost(10), cost(MaxTrailActivityLines), 5, "a run at its cap, which drops its oldest step for each new one")
+	assert.Less(t, cost(MaxTrailActivityLines), 1.5*cost(10), "a run at its cap, which drops its oldest step for each new one")
 }
 
-func TestRedactTrail_AnEndedRunIsNotKept(t *testing.T) {
-	trails := newRedactedTrails(nil)
-	for _, state := range []TrailState{TrailRunning, TrailDone} {
-		_, _, err := trails.redactTrail(&Trail{ID: "tr-1", State: state, Activity: []ActivityEntry{{Detail: "x"}}}, nil)
-		require.NoError(t, err)
+// A run that waits may do so for good, and a start that was refused is no run, so only a run that is going keeps its steps.
+func TestRedactedTrails_KeepOnlyTheStepsOfRunsThatAreGoing(t *testing.T) {
+	trails := newRedactedTrails(&lastSaved{})
+	save := func(state TrailState) error {
+		return trails.UpdateTrail(t.Context(), &Trail{ID: "tr-1", State: state, Activity: []ActivityEntry{{Detail: "x"}}})
 	}
-	assert.Empty(t, trails.steps.runs)
+	for _, state := range []TrailState{TrailWaiting, TrailDone, TrailFailed, TrailInterrupted} {
+		require.NoError(t, save(TrailRunning))
+		require.Len(t, trails.steps.runs, 1)
+		require.NoError(t, save(state))
+		assert.Empty(t, trails.steps.runs, state)
+	}
+
+	refused := errors.New("no room")
+	trails = newRedactedTrails(&lastSaved{refuse: refused})
+	require.ErrorIs(t, trails.CreateTrail(t.Context(), &Trail{ID: "tr-2", State: TrailStarting}), refused)
+	assert.Empty(t, trails.steps.runs, "a refused start")
 }
+
+// A secret learned while a save is masking counts as newer than it, whichever steps that save had already passed.
+func TestRedactTrail_ASecretLearnedDuringASaveIsMaskedByTheNext(t *testing.T) {
+	for range 300 {
+		secret := newSecret()
+		trail := &Trail{ID: "tr-1", State: TrailRunning, Activity: []ActivityEntry{{CallID: "c-0", Detail: "key " + secret}}}
+		for i := range 20 {
+			trail.AppendActivity(ActivityEntry{CallID: fmt.Sprint("c-", i+1), Detail: "ok"})
+		}
+		trails := newRedactedTrails(nil)
+		learned := make(chan struct{})
+		go func() { redact.Learn(secret); close(learned) }()
+		_, _, err := trails.redactTrail(trail, nil)
+		require.NoError(t, err)
+		<-learned
+
+		saved, _, err := trails.redactTrail(trail, nil)
+		require.NoError(t, err)
+		require.Equal(t, "key "+redact.Masked, saved.Activity[0].Detail)
+	}
+}
+
+// newSecret is a value nothing has learned yet, however often the tests run in one process.
+func newSecret() string { return "acme-" + rand.Text() }

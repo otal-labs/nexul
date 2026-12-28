@@ -26,7 +26,11 @@ func (r redactedTrails) CreateTrail(ctx context.Context, t *Trail, evts ...event
 	if err != nil {
 		return err
 	}
-	return r.TrailRepo.CreateTrail(ctx, saved, evts...)
+	if err := r.TrailRepo.CreateTrail(ctx, saved, evts...); err != nil {
+		r.steps.drop(t.ID)
+		return err
+	}
+	return nil
 }
 
 func (r redactedTrails) UpdateTrail(ctx context.Context, t *Trail, evts ...eventbus.OutboxEvent) error {
@@ -91,8 +95,10 @@ type maskedRun struct {
 }
 
 // of returns t's steps masked and whether any held a secret, masking only those that are new or changed since t's last
-// save, or all of them once another secret is known. An ended run is dropped.
+// save, or all of them once another secret is known. Only a run that is going keeps them: one that waits on a person may
+// wait for good, and its next save masks its steps anew.
 func (m *maskedSteps) of(t *Trail) (steps []ActivityEntry, found bool, err error) {
+	// The generation is read before anything is masked, so a secret learned meanwhile has the next save mask it all again.
 	run := maskedRun{generation: redact.Generation(), from: slices.Clone(t.Activity), to: make([]ActivityEntry, len(t.Activity))}
 	m.mu.Lock()
 	last := m.runs[t.ID]
@@ -113,12 +119,17 @@ func (m *maskedSteps) of(t *Trail) (steps []ActivityEntry, found bool, err error
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if t.State.Active() {
+	delete(m.runs, t.ID)
+	if t.State == TrailStarting || t.State == TrailRunning {
 		m.runs[t.ID] = run
-	} else {
-		delete(m.runs, t.ID)
 	}
 	return run.to, found, nil
+}
+
+func (m *maskedSteps) drop(trailID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.runs, trailID)
 }
 
 // mask returns step masked: as it was at position at of the run's last save when it is the same one, else anew.
