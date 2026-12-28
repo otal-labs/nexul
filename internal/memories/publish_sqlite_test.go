@@ -44,7 +44,8 @@ func (g actionsGate) check(ctx context.Context, action permissions.Action) error
 	return apperrs.ErrForbidden
 }
 
-// agentsRead is what a run in the project is given: the names a turn lists and the memories memory_list pages.
+// agentsRead is what a run in the project is given: the memories memory_list pages, the ones a turn names, each with the
+// body memory_get answers.
 func agentsRead(t *testing.T, svc *memories.Service) map[string]string {
 	t.Helper()
 	ctx := as("alice")
@@ -56,7 +57,10 @@ func agentsRead(t *testing.T, svc *memories.Service) map[string]string {
 	require.Len(t, listed, len(items), "memory_list and a turn's names agree")
 	out := map[string]string{}
 	for _, m := range listed {
-		out[m.Title] = m.Body
+		read, err := svc.Get(tokenOf("alice"), m.ID)
+		require.NoError(t, err)
+		require.Equal(t, m.Title, read.Title)
+		out[m.Title] = read.Body
 	}
 	return out
 }

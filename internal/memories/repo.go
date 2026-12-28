@@ -28,7 +28,8 @@ type Repo interface {
 	// ListTitles is ListByWorkspace with no more of each memory than its project, titles and times, for a search by name.
 	ListTitles(ctx context.Context, workspaceID string) ([]*Memory, error)
 	ListByProject(ctx context.Context, projectID string) ([]*Memory, error)
-	// PageByProject reads one window of a project's memories, oldest first, and how many it has.
+	// PageByProject reads one window of a project's memories, oldest first, and how many it has. Their bodies, the
+	// published ones too, stay unread and empty.
 	PageByProject(ctx context.Context, projectID string, w paging.Window) ([]*Memory, int, error)
 	// Update refuses with ErrConflict, inside its write, when expectedVersion is set and the stored version differs. It
 	// writes m onto the stored row (Memory.Onto), numbers it, and builds the events from what it stored.
