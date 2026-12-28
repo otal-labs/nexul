@@ -165,6 +165,28 @@ func TestPlayUpdate_ASchedule_KeepsItsFieldsAcrossAPartialUpdate(t *testing.T) {
 	assert.True(t, errors.Is(err, apperrs.ErrInvalid), "a schedule has no causer")
 }
 
+// A schedule stored before its spelling was refused can still be switched on, and only that spelling anew is refused.
+func TestPlayUpdate_AScheduleWithAStepOfOne_IsRefusedUnlessStored(t *testing.T) {
+	s, repo, ps := autoPlayFixture(t)
+	tools := MCPTools(s)
+	play := ps[TypeTicket]
+	update := func(changes string) error {
+		_, err := callTool(t, tools, ctxAs("editor"), "play_update", `{"workspace_id":"$WS","id":"`+play.ID+`",`+changes+`}`)
+		return err
+	}
+
+	require.ErrorIs(t, update(`"add_auto_plays":[{"moment":"schedule","schedule":{"cron":"0 5/1 * * *"}}]`), apperrs.ErrInvalid)
+	require.NoError(t, update(`"add_auto_plays":[{"moment":"schedule","schedule":{"cron":"0 5 * * *"}}]`))
+	require.Len(t, repo.autoPlays, 1)
+	var a *AutoPlay
+	for _, a = range repo.autoPlays {
+		a.Schedule.Cron = "0 5/1 * * *"
+	}
+
+	require.NoError(t, update(`"update_auto_plays":[{"id":"`+a.ID+`","enabled":true}]`))
+	require.ErrorIs(t, update(`"update_auto_plays":[{"id":"`+a.ID+`","schedule":{"cron":"0 6/1 * * *"}}]`), apperrs.ErrInvalid)
+}
+
 func TestPlayUpdate_ComputerRuleIsAddedKeptThroughOtherChangesAndReplacedWhole(t *testing.T) {
 	s, _, ps := autoPlayFixture(t)
 	tools := MCPTools(s)

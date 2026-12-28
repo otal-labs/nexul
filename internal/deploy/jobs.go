@@ -414,7 +414,7 @@ func (s *Service) serviceNames(ctx context.Context, stackID string) ([]string, e
 
 // applyJobInput overlays the fields in sets, validates the result and works out when the job is next due.
 func applyJobInput(j *StackJob, in JobInput, services []string, now time.Time) error {
-	unnamed := in.Name == nil && j.Name == defaultJobName(j)
+	unnamed, stored := in.Name == nil && j.Name == defaultJobName(j), j.Cron
 	set(&j.Name, in.Name)
 	set(&j.Cron, in.Cron)
 	set(&j.Timezone, in.Timezone)
@@ -437,6 +437,9 @@ func applyJobInput(j *StackJob, in JobInput, services []string, now time.Time) e
 	}
 	next, err := j.nextRun(now)
 	if err != nil {
+		return err
+	}
+	if err := cron.CheckSaved(j.Cron, stored); err != nil {
 		return err
 	}
 	j.NextRunAt = nil

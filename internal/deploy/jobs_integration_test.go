@@ -17,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -130,6 +131,7 @@ func TestJobs_RefuseWhatCannotRun(t *testing.T) {
 		{"a command past its limit", good(func(in *deploy.JobInput) { in.Command = ptr(strings.Repeat("x", 4001)) }), "at most 4000"},
 		{"four cron fields", good(func(in *deploy.JobInput) { in.Cron = ptr("0 2 * *") }), "five fields"},
 		{"a day that never comes", good(func(in *deploy.JobInput) { in.Cron = ptr("0 0 30 2 *") }), "never fires"},
+		{"a value with a step of one", good(func(in *deploy.JobInput) { in.Cron = ptr("0 5/1 * * *") }), "write 5 for that, or 5-23"},
 		{"a zone nobody knows", good(func(in *deploy.JobInput) { in.Timezone = ptr("Europe/Atlantis") }), "not an IANA zone"},
 		{"the server's own zone", good(func(in *deploy.JobInput) { in.Timezone = ptr("Local") }), "not an IANA zone"},
 		{"a service the stack has not", good(func(in *deploy.JobInput) { in.Service = ptr("db") }), "one of the stack's services (web, worker)"},
@@ -152,6 +154,23 @@ func TestJobs_RefuseWhatCannotRun(t *testing.T) {
 	}
 	_, err = rig.svc.CreateJob(t.Context(), "svc-1", good(func(*deploy.JobInput) {}))
 	assert.ErrorContains(t, err, "at most 20 jobs")
+}
+
+// A job saved before its spelling was refused can still be edited and keeps its time; only that spelling anew is refused.
+func TestJobs_OneStoredWithAStepOfOneCanStillBeEdited(t *testing.T) {
+	rig := newJobRig(t)
+	j := rig.add(t, "0 5 * * *", "UTC", "true")
+	_, err := rig.store.StackJobs.UpdateJob(t.Context(), j.ID, func(j *deploy.StackJob, _ bool) (*deploy.JobRun, []eventbus.OutboxEvent, error) {
+		j.Cron = "0 5/1 * * *"
+		return nil, nil, nil
+	})
+	require.NoError(t, err)
+
+	got, err := rig.svc.UpdateJob(t.Context(), "svc-1", j.ID, deploy.JobInput{Command: ptr("false")})
+	require.NoError(t, err)
+	assert.Equal(t, time.Date(2026, 12, 11, 5, 0, 0, 0, time.UTC), *got.NextRunAt)
+	_, err = rig.svc.UpdateJob(t.Context(), "svc-1", j.ID, deploy.JobInput{Cron: ptr("0 6/1 * * *")})
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
 }
 
 // TestJobs_RunAtTheirTimeInTheirZone follows a nightly job in New York: nothing before 02:00 there, one run at it in the

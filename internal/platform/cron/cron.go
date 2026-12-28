@@ -4,6 +4,7 @@ package cron
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -59,6 +60,26 @@ func Parse(expr string) (Spec, error) {
 	return spec, nil
 }
 
+// CheckSaved refuses to save a value with a step of 1, such as "5/1", which looks like every hour from 5 and runs at 5
+// alone. One already stored as expr may be saved again, so the rest of what it belongs to can still be changed.
+func CheckSaved(expr, stored string) error {
+	parts := strings.Fields(expr)
+	if len(parts) != len(fields) || slices.Equal(parts, strings.Fields(stored)) {
+		return nil
+	}
+	for i, part := range parts {
+		for item := range strings.SplitSeq(part, ",") {
+			value, step, _ := strings.Cut(item, "/")
+			if n, err := strconv.Atoi(step); err != nil || n != 1 || value == "*" || strings.Contains(value, "-") {
+				continue
+			}
+			return fmt.Errorf("%w: %s %q runs at %s alone; write %s for that, or %s-%d for every one from %s on",
+				apperrs.ErrInvalid, fields[i].name, item, value, value, value, fields[i].max, value)
+		}
+	}
+	return nil
+}
+
 // anyDay is where a spec's own times are walked from, whatever day it is read on.
 var anyDay = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
@@ -111,7 +132,7 @@ func (f field) parseItem(item string) (uint64, error) {
 }
 
 // parseSpan reads *, a value, or a range; a single value with a step above 1 runs to the field's end, as "5/15" does in
-// cron, and "5/1" is read as 5.
+// cron, but "5/1" is 5 alone, as schedules stored before CheckSaved refused it have always run.
 func (f field) parseSpan(span string, stepped bool) (int, int, error) {
 	if span == "*" {
 		return f.min, f.max, nil
