@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -84,6 +86,26 @@ func TestAddRunRule_PastTheMost_Conflicts(t *testing.T) {
 	_, err := r.Runner.AddRunRule(as(t.Context(), dev), ws, project, command("one more"))
 	require.ErrorIs(t, err, apperrs.ErrConflict, "a project's rules count too")
 	assert.ErrorContains(t, err, "remove one first")
+}
+
+// A second copy of a rule would go on refusing after somebody removed the rule they see.
+func TestAddRunRule_TheSameRuleAddedAtOnce_IsKeptOnce(t *testing.T) {
+	t.Parallel()
+	r := ruleRig(t)
+	var added atomic.Int32
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			_, err := r.Runner.AddRunRule(as(t.Context(), dev), ws, "", command("git push"))
+			if err == nil {
+				added.Add(1)
+				return
+			}
+			assert.ErrorIs(t, err, apperrs.ErrConflict)
+		})
+	}
+	wg.Wait()
+	assert.EqualValues(t, 1, added.Load())
 }
 
 // TestRunRules_OfAProjectAreHiddenFromWhoIsNotInIt: a project's rule may name what others can't see, so neither the list

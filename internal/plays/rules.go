@@ -112,6 +112,7 @@ func (r *Runner) AddRunRule(ctx context.Context, workspaceID, projectID string, 
 			return RunRule{}, fmt.Errorf("get project %s: %w", projectID, apperrs.ErrNotFound)
 		}
 	}
+	defer r.adding.Take(workspaceID)()
 	have, err := r.rules.ListRunRules(ctx, workspaceID)
 	if err != nil {
 		return RunRule{}, fmt.Errorf("list the rules for agents of workspace %s: %w", workspaceID, err)

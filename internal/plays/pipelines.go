@@ -197,6 +197,7 @@ func (r *Runner) SavePipeline(ctx context.Context, id string, in PipelineInput) 
 		return nil, err
 	}
 	if before == nil {
+		defer r.adding.Take(p.WorkspaceID)()
 		have, err := r.pipelines.ListPipelines(ctx, p.WorkspaceID)
 		if err != nil {
 			return nil, err
