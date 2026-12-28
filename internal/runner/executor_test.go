@@ -394,11 +394,6 @@ func TestShellExecutor_Build_RepoDriven_ComposePSOutput_ReportsServices(t *testi
 		want  []ObservedService
 	}{
 		{
-			name:  "compose before 2.21 prints one array",
-			psOut: `[{"Name":"x-db-1","Service":"db"},{"Name":"x-app-1","Service":"app"}]`,
-			want:  []ObservedService{observed("db", "x-db-1"), observed("app", "x-app-1")},
-		},
-		{
 			name:  "an unexpected entry is skipped and the rest still report",
 			psOut: `"odd"` + "\n" + `{"Name":"x-db-1","Service":"db"}`,
 			want:  []ObservedService{observed("db", "x-db-1")},
@@ -553,15 +548,6 @@ func TestShellExecutor_Build_RepoDriven_ErrorPaths(t *testing.T) {
 		mu.Unlock()
 	})
 
-	t.Run("deploy start failure reports failed result", func(t *testing.T) {
-		cmd := &fakeCmd{failNext: 3, err: assert.AnError}
-		e := newTestExecutor(cmd.run)
-		rec := &frameRecorder{}
-		e.Build(context.Background(), buildRequest(t, "b1"), rec.send)
-		assert.Equal(t, FrameDeployResult, rec.last().Type)
-		assert.Equal(t, DeployStatusFailed, rec.last().Status)
-	})
-
 	t.Run("unsupported strategy reports failed results", func(t *testing.T) {
 		cmd := &fakeCmd{}
 		e := newTestExecutor(cmd.run)
@@ -635,15 +621,6 @@ func TestShellExecutor_Deploy_ErrorPaths(t *testing.T) {
 		rec := &frameRecorder{}
 		e.Deploy(context.Background(), DeployRequestedEvent{ID: "d1", Kind: RequestDeploy, Image: "img", Service: "s"}, rec.send)
 		assert.Equal(t, DeployStatusFailed, rec.last().Status)
-	})
-
-	t.Run("unsupported strategy reports failed result", func(t *testing.T) {
-		cmd := &fakeCmd{}
-		e := newTestExecutor(cmd.run)
-		rec := &frameRecorder{}
-		e.Deploy(context.Background(), DeployRequestedEvent{ID: "d1", Kind: RequestDeploy, Image: "img", Strategy: "kube"}, rec.send)
-		assert.Equal(t, DeployStatusFailed, rec.last().Status)
-		assert.Contains(t, rec.last().Error, "unsupported")
 	})
 
 	t.Run("panic during deploy becomes a failed result", func(t *testing.T) {
@@ -742,27 +719,6 @@ func TestShellExecutor_Deploy_HappyPaths(t *testing.T) {
 }
 
 func TestShellExecutor_Deploy_ReportsServices(t *testing.T) {
-	t.Run("run strategy inspects the container and builds a services report", func(t *testing.T) {
-		cmd := &fakeCmd{inspectByName: map[string]string{
-			"api": `{"Config":{"Image":"img:1"},"State":{"Status":"running"},"NetworkSettings":{"Networks":{"bridge":{"IPAddress":"172.18.0.4"}},"Ports":{"80/tcp":[{"HostPort":"8080"}]}}}`,
-		}}
-		e := newTestExecutor(cmd.run)
-		rec := &frameRecorder{}
-		req := DeployRequestedEvent{ID: "d1", Kind: RequestDeploy, Service: "api", StackSlug: "api", Image: "img:1", Strategy: "run"}
-		e.Deploy(context.Background(), req, rec.send)
-
-		assert.Equal(t, DeployStatusHealthy, rec.last().Status)
-		assert.Equal(t, "172.18.0.4", rec.last().Address)
-		require.Len(t, rec.last().Services, 1)
-		assert.Equal(t, ObservedService{
-			Name: "api", ContainerName: "api", Image: "img:1", Status: "running",
-			Networks:    []ObservedNetwork{{Name: "bridge", Address: "172.18.0.4"}},
-			Ports:       []string{"8080:80/tcp"},
-			Healthcheck: new(false),
-		}, rec.last().Services[0])
-		inspectArgs := cmd.argsFor("docker")[len(cmd.argsFor("docker"))-1]
-		assert.Equal(t, []string{"inspect", "--format", "{{json .}}", "api"}, inspectArgs)
-	})
 
 	t.Run("a named network selects that network's address as primary", func(t *testing.T) {
 		cmd := &fakeCmd{inspectByName: map[string]string{

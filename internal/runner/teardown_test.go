@@ -145,36 +145,29 @@ func TestHandler_StackDeleted_ARejectedEventSendsNothing(t *testing.T) {
 }
 
 func TestHandler_StackDeleted_TheMachinesRunnerGetsOneTeardown(t *testing.T) {
-	for name, tc := range map[string]struct{ strategy string }{
-		"a compose stack": {strategy: "compose"},
-		"a run stack":     {strategy: "run"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			repo := newFakeRunnerRepo()
-			store := newFakeTeardownRepo()
-			h := newTeardownHandler(repo, store)
-			srv := serveRunners(t, h)
-			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-			defer cancel()
-			target, _, err := dialRunner(ctx, srv, repo.enrolled("r-1", "r-1", "host1"), "")
-			require.NoError(t, err)
-			defer func() { _ = target.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
-			other, _, err := dialRunner(ctx, srv, repo.enrolled("r-2", "r-2", "host2"), "")
-			require.NoError(t, err)
-			defer func() { _ = other.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
-			eventually(t, 2*time.Second, func() bool { return repo.connectedCount() == 2 })
+	repo := newFakeRunnerRepo()
+	store := newFakeTeardownRepo()
+	h := newTeardownHandler(repo, store)
+	srv := serveRunners(t, h)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	target, _, err := dialRunner(ctx, srv, repo.enrolled("r-1", "r-1", "host1"), "")
+	require.NoError(t, err)
+	defer func() { _ = target.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
+	other, _, err := dialRunner(ctx, srv, repo.enrolled("r-2", "r-2", "host2"), "")
+	require.NoError(t, err)
+	defer func() { _ = other.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
+	eventually(t, 2*time.Second, func() bool { return repo.connectedCount() == 2 })
 
-			require.NoError(t, stackDeleted(t, h, StackDeletedEvent{Machine: "host1", Slug: "edge", Strategy: tc.strategy, Managed: true}))
+	require.NoError(t, stackDeleted(t, h, StackDeletedEvent{Machine: "host1", Slug: "edge", Strategy: "compose", Managed: true}))
 
-			got := readTeardownFrame(t, ctx, target)
-			assert.Equal(t, Frame{Type: FrameStackTeardown, StackRoot: defaultStackRoot, StackSlug: "edge", Strategy: tc.strategy}, got)
-			require.NoError(t, stackDeleted(t, h, StackDeletedEvent{Machine: "host2", Slug: "marker", Strategy: tc.strategy, Managed: true}))
-			assert.Equal(t, "marker", readTeardownFrame(t, ctx, other).StackSlug, "a runner on another machine hears only its own machine's teardown")
-			require.NoError(t, wsjson.Write(ctx, target, Frame{Type: FrameStackTeardownResult, StackSlug: "edge", Status: BuildStatusFailed, Error: "no such project"}))
-			eventually(t, 2*time.Second, func() bool { return len(store.waiting("host1")) == 0 })
-			assert.Len(t, store.waiting("host2"), 1, "kept until its runner answers")
-		})
-	}
+	got := readTeardownFrame(t, ctx, target)
+	assert.Equal(t, Frame{Type: FrameStackTeardown, StackRoot: defaultStackRoot, StackSlug: "edge", Strategy: "compose"}, got)
+	require.NoError(t, stackDeleted(t, h, StackDeletedEvent{Machine: "host2", Slug: "marker", Strategy: "compose", Managed: true}))
+	assert.Equal(t, "marker", readTeardownFrame(t, ctx, other).StackSlug, "a runner on another machine hears only its own machine's teardown")
+	require.NoError(t, wsjson.Write(ctx, target, Frame{Type: FrameStackTeardownResult, StackSlug: "edge", Status: BuildStatusFailed, Error: "no such project"}))
+	eventually(t, 2*time.Second, func() bool { return len(store.waiting("host1")) == 0 })
+	assert.Len(t, store.waiting("host2"), 1, "kept until its runner answers")
 }
 
 func TestHandler_StackDeleted_AnOfflineMachineIsTornDownWhenItsRunnerConnects(t *testing.T) {

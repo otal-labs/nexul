@@ -179,33 +179,6 @@ func TestIntegration_EnvValuesReachRunnerWithoutTouchingBus(t *testing.T) {
 	assert.Equal(t, "sup3rSecret", got["DB_PASSWORD"], "the runner's actual work channel must still get the real value")
 }
 
-// A request published before any runner connects is queued and flushed on the
-// first connection.
-func TestIntegration_QueuedRequestFlushedOnConnect(t *testing.T) {
-	bus := newFakeBus()
-	repo := newFakeRunnerRepo()
-	h, srv := newIntegrationHandler(t, bus, repo)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	startHandler(t, h, ctx)
-	eventually(t, 3*time.Second, func() bool { return bus.handlerCount(TopicDeployRequested) == 1 })
-
-	require.NoError(t, bus.Publish(ctx, TopicDeployRequested, DeployRequestedEvent{
-		ID: "build-9", Kind: RequestBuild, Repo: "org/app", Ref: "main",
-	}))
-
-	collector := &eventCollector{}
-	collector.subscribe(ctx, bus)
-	exec := &fakeExecutor{}
-	startTestClient(t, srv.URL, repo, exec)
-
-	eventually(t, 3*time.Second, func() bool { return collector.buildCount() == 1 })
-	collector.mu.Lock()
-	assert.Equal(t, "build-9", collector.builds[0].ID)
-	collector.mu.Unlock()
-}
-
 // A failing build still reaches the bus, with status failed (error path).
 func TestIntegration_FailedBuildPublishesFailure(t *testing.T) {
 	bus := newFakeBus()

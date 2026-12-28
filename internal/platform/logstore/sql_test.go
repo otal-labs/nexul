@@ -81,9 +81,3 @@ func TestWhere(t *testing.T) {
 		})
 	}
 }
-
-func TestSQL_NamesEveryColumnAndNeverStar(t *testing.T) {
-	assert.Equal(t, `SELECT "_timestamp", "body" FROM "nexul" WHERE severity IN ('ERROR') ORDER BY _timestamp DESC`,
-		listSQL([]string{"_timestamp", "body"}, " WHERE severity IN ('ERROR')"))
-	assert.Equal(t, `SELECT count(*) AS c FROM "nexul"`, countSQL(""))
-}

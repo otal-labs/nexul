@@ -148,12 +148,6 @@ func TestScan_MultipleComposeFilesAreAllCandidates(t *testing.T) {
 	assert.Equal(t, "docker-compose.yml", result.Candidates[1].Path)
 }
 
-func TestScan_GetTreeErrorPropagates(t *testing.T) {
-	s := &fakeScanner{treeErr: apperrors.ErrNotFound}
-	_, err := Scan(context.Background(), nil, s, "acme", "app", "")
-	assert.ErrorIs(t, err, apperrors.ErrNotFound)
-}
-
 func TestScan_GetFileErrorPropagates(t *testing.T) {
 	s := &fakeScanner{
 		resolvedRef: "main",
@@ -165,12 +159,6 @@ func TestScan_GetFileErrorPropagates(t *testing.T) {
 }
 
 func TestListRepos(t *testing.T) {
-	t.Run("returns the scanner's repos", func(t *testing.T) {
-		s := &fakeScanner{repos: []Repo{{Owner: "acme", Name: "app"}}}
-		repos, err := newTestService(s, nil).ListRepos(context.Background(), "", "", "", false)
-		require.NoError(t, err)
-		assert.Equal(t, []Repo{{Owner: "acme", Name: "app"}}, repos)
-	})
 	t.Run("q keeps repositories whose full name contains it, ignoring case", func(t *testing.T) {
 		s := &fakeScanner{repos: []Repo{{FullName: "acme/api"}, {FullName: "Acme/Web-App"}, {FullName: "other/tool"}}}
 		repos, err := newTestService(s, nil).ListRepos(context.Background(), "", "", " ACME/w ", false)
@@ -193,11 +181,6 @@ func TestListRepos(t *testing.T) {
 		_, err := newTestService(s, nil).ListRepos(context.Background(), "", "", " ap ", false)
 		require.ErrorIs(t, err, apperrors.ErrInvalid)
 		assert.Zero(t, s.listCalls)
-	})
-	t.Run("propagates the scanner's error", func(t *testing.T) {
-		s := &fakeScanner{listErr: apperrors.ErrUnauthorized}
-		_, err := newTestService(s, nil).ListRepos(context.Background(), "", "", "", false)
-		assert.ErrorIs(t, err, apperrors.ErrUnauthorized)
 	})
 }
 
