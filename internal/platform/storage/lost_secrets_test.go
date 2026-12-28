@@ -64,6 +64,16 @@ func TestASettingSealedUnderAnotherAuthSecret_ReadsAsNotEntered_AndOpensAgainWit
 	assert.True(t, saml.Saved())
 	assert.False(t, saml.Configured())
 
+	// As turning SSO-only off without a license does, the way back in after a restore.
+	require.NoError(t, other.SSO.Set(ctx, oidc))
+	require.NoError(t, other.SSO.SetSAML(ctx, saml))
+	oidc, err = s.SSO.Get(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "acme-sso-secret", oidc.ClientSecret, "it opens again once the old auth-secret file is back")
+	saml, err = s.SSO.GetSAML(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "acme-sp-key", saml.SPKey)
+
 	require.NoError(t, s.ConnectorAppConfig.SetAppConfig(ctx, connectors.AppConfig{ConnectorID: "github", ClientID: "acme-app", ClientSecret: "acme-app-secret"}))
 	require.NoError(t, s.ConnectorAppConfig.SetPrivateKey(ctx, "github", "acme-private-key"))
 	app, err := other.ConnectorAppConfig.GetAppConfig(ctx, "github")

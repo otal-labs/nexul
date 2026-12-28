@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/ee/sso"
-	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
@@ -77,6 +76,13 @@ func (r *SSORepo) SetSAML(ctx context.Context, s sso.SAMLSettings, evts ...event
 }
 
 func setSAML(ctx context.Context, q *sqlcgen.Queries, params sqlcgen.SetSAMLSettingsParams) error {
+	if params.SpKey == "" {
+		cur, err := q.GetSAMLSettings(ctx)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("get saml settings: %w", err)
+		}
+		params.SpKey = cur.SpKey
+	}
 	if err := q.SetSAMLSettings(ctx, params); err != nil {
 		return fmt.Errorf("set saml settings: %w", err)
 	}
@@ -142,7 +148,7 @@ func (r *SSORepo) TakeSAMLRequest(ctx context.Context, id string, since time.Tim
 }
 
 func (r *SSORepo) samlParams(s sso.SAMLSettings) (sqlcgen.SetSAMLSettingsParams, error) {
-	sealed, err := crypto.Encrypt(r.encKey, []byte(s.SPKey))
+	sealed, err := r.sealUnlessLost(s.SPKey)
 	if err != nil {
 		return sqlcgen.SetSAMLSettingsParams{}, fmt.Errorf("encrypt saml service provider key: %w", err)
 	}
