@@ -29,17 +29,12 @@ export const HistoryVersionRow = ({ summary, selected, first, last, restoredWhen
   const headline = summary.name || `Version ${summary.version}`;
   const note = summary.name || !summary.builtin_default ? "" : "Built-in default";
   const date = formatVersionTime(summary.created_at);
-  const [editor] = people;
-  // Who saved it, in a phrase: an editor's name, what an automatic save came through, or that it was saved on its own.
-  const made = (() => {
-    if (editor) return `edited by ${personLabel(editor)}${people.length > 1 ? ` +${people.length - 1}` : ""}`;
-    return summary.via ? viaLabel(summary.via) : "saved automatically";
-  })();
+  const names = people.map(personLabel).join(", ");
+  const made = [names, summary.via && viaLabel(summary.via)].filter(Boolean).join(" ") || (note ? "" : "Saved automatically");
   const pending = summary.status === "pending";
   const label = [
     date,
-    people.map(personLabel).join(", "),
-    summary.via && viaLabel(summary.via),
+    made,
     headline,
     note,
     size?.exact,
@@ -79,9 +74,8 @@ export const HistoryVersionRow = ({ summary, selected, first, last, restoredWhen
           )}
         </span>
         {note && <span className="mb-0.5 block text-xs text-muted-foreground">{note}</span>}
-        <span className="block font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums" title={made}>
-          {date}
-        </span>
+        <span className="block font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">{date}</span>
+        {made && <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">{made}</span>}
         {(summary.current || pending || restoredWhen) && (
           <span className="mt-1 block text-micro leading-4 text-muted-foreground">
             {summary.current && <span className="block">Current</span>}

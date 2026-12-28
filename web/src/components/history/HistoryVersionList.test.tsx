@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { HistoryVersionList } from "@/components/history/HistoryVersionList";
@@ -55,15 +55,23 @@ describe("HistoryVersionList", () => {
     expect(screen.getByText("Testing").closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("shows extra editors as small avatars, never as a +N that reads like a size, and names them all in the row's name", async () => {
+  it("names everyone who saved a version under its time, with what it came through", async () => {
+    const versions = [
+      { ...version(4, 4, true), editor_ids: ["u-1", "u-2"], via: "mcp" },
+      version(3, 3),
+      { ...version(2, 2), editor_ids: [], via: "Docs mirror" },
+      { ...version(1, 1), editor_ids: [] },
+    ];
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <HistoryVersionList versions={[{ ...version(2, 3, true), editor_ids: ["u-1", "u-2"] }, version(1, 1)]} selected={2} onSelect={vi.fn()} />
+        <HistoryVersionList versions={versions} selected={4} onSelect={vi.fn()} />
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByRole("button", { name: /Alice Moreau, Bob Tanaka/ })).toBeInTheDocument();
-    expect(screen.queryByText(/^\+\d/)).not.toBeInTheDocument();
+    expect(await screen.findByText("Alice Moreau, Bob Tanaka via an agent")).toBeInTheDocument();
+    expect(screen.getByText("Alice Moreau")).toBeInTheDocument();
+    expect(screen.getByText("via Docs mirror")).toBeInTheDocument();
+    expect(screen.getByText("Saved automatically")).toBeInTheDocument();
   });
 
   it("says 'plus named ones' only where a version can be named: docs always, others only once one is kept", () => {
@@ -92,24 +100,5 @@ describe("HistoryVersionList", () => {
     expect(screen.getByText("Every merged version is kept.")).toBeInTheDocument();
     expect(screen.queryByText(/Only the last 10/)).not.toBeInTheDocument();
     expect(screen.getByTitle("Every merged version is kept.")).toHaveTextContent("2 versions");
-  });
-
-  describe("below 1024px", () => {
-    afterEach(() => {
-      // @ts-expect-error jsdom has no matchMedia; the hook reads absence as a wide window.
-      delete window.matchMedia;
-    });
-
-    it("swaps the 'via an agent' words for a glyph so the author's name keeps its width, the phrase staying in the row's name", () => {
-      window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
-      render(
-        <QueryClientProvider client={new QueryClient()}>
-          <HistoryVersionList versions={[{ ...version(2, 3, true), via: "mcp" }, version(1, 1)]} selected={2} onSelect={vi.fn()} />
-        </QueryClientProvider>,
-      );
-
-      expect(screen.queryByText("via an agent")).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: /via an agent/ })).toBeInTheDocument();
-    });
   });
 });
