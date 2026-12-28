@@ -1,9 +1,9 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 
 import { requires } from "@nexul/client-core/requires";
 
-import { api, errorMessage } from "@/api/client";
+import { api } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { REPOSITORY_SEARCH_MIN_LENGTH, type BuildPlan, type Installation, type Repo, type ScanResult } from "@/models/Repository";
 import { followEach, type LiveFollower } from "@/lib/live";
 import { pause } from "@/lib/pause";
@@ -48,19 +48,14 @@ const installationWorkspacePath = (account: string, workspaceId: string) =>
   `/api/repositories/installations/${encodeURIComponent(account)}/workspaces/${encodeURIComponent(workspaceId)}`;
 
 // Detaching stops background work in that workspace reading the account's repositories as the App.
-export const useDetachInstallation = () => {
-  const queryClient = useQueryClient();
-  return useMutation({
+export const useDetachInstallation = () =>
+  useChange({
     mutationFn: requires("projects:create", async ({ account, workspaceId }: { account: string; workspaceId: string }) => {
       await api.delete(installationWorkspacePath(account, workspaceId));
     }),
-    onSuccess: async (_, { account }) => {
-      await queryClient.invalidateQueries({ queryKey: [getInstallationsKey] });
-      toast.success(`${account} detached`);
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getInstallationsKey]],
+    done: (_, { account }) => `${account} detached`,
   });
-};
 
 // Attaching or detaching an account changes which workspaces the installations card says use it; the repository
 // lists are each person's own GitHub view, which no link changes.

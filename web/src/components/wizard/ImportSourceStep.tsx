@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WizardFooter } from "@/components/wizard/WizardFooter";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
-import type { Machine } from "@/models/Machine";
+import type { Machine } from "@/models/Runner";
 import type { Project } from "@/models/Project";
 import { NEW_PROJECT_PATH } from "@/models/Project";
 

@@ -15,22 +15,9 @@ interface VoiceDockProps {
 
 // A pure view over voiceCallStore (owns the LiveKit room); collapsed keeps the call alive, just shows leave.
 export const VoiceDock = ({ collapsed }: VoiceDockProps) => {
-  const { active, activeName, status, micEnabled, cameraEnabled, screenShareEnabled, leave, retry, toggleMic, toggleCamera, toggleScreenShare } =
-    useVoiceCallStore(
-      useShallow((s) => ({
-        active: s.activeConversationId,
-        activeName: s.activeChannelName,
-        status: s.status,
-        micEnabled: s.micEnabled,
-        cameraEnabled: s.cameraEnabled,
-        screenShareEnabled: s.screenShareEnabled,
-        leave: s.leave,
-        retry: s.retry,
-        toggleMic: s.toggleMic,
-        toggleCamera: s.toggleCamera,
-        toggleScreenShare: s.toggleScreenShare,
-      })),
-    );
+  const { active, activeName, status, leave, retry } = useVoiceCallStore(
+    useShallow((s) => ({ active: s.activeConversationId, activeName: s.activeChannelName, status: s.status, leave: s.leave, retry: s.retry })),
+  );
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
   const { data: conversations } = useFetchConversations(active ? workspaceId : undefined);
   // On the call's own page the stage carries the controls, so the dock only says where you are.
@@ -47,19 +34,7 @@ export const VoiceDock = ({ collapsed }: VoiceDockProps) => {
         </Button>
       )}
       {!collapsed && (
-        <VoiceDockExpanded
-          status={status}
-          showControls={!onCallPage}
-          channelName={channelName}
-          micEnabled={micEnabled}
-          cameraEnabled={cameraEnabled}
-          screenShareEnabled={screenShareEnabled}
-          onLeave={leave}
-          onRetry={retry}
-          onToggleMic={toggleMic}
-          onToggleCamera={toggleCamera}
-          onToggleScreenShare={toggleScreenShare}
-        />
+        <VoiceDockExpanded status={status} showControls={!onCallPage} channelName={channelName} onLeave={leave} onRetry={retry} />
       )}
     </div>
   );

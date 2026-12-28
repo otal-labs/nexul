@@ -155,6 +155,8 @@ type Ticket struct {
 	Comments []Comment
 	// Files are the file URLs in Body and the comments to copy into attachments.
 	Files []string
+	// FileLinks is, by its URL in Files, the address Body names a file by when it is another one.
+	FileLinks map[string]string
 }
 
 // Comment is one comment on a ticket, copied into its thread under the author's name there.

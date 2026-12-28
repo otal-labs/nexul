@@ -1,8 +1,6 @@
-import { Controller } from "react-hook-form";
-
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
 import { FormInput } from "@/components/FormInput";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { FormSelect } from "@/components/ticket/FormSelect";
 import { CHECK_KINDS, checkKindLabel, type CheckFormData } from "@/models/StackCheck";
 
 interface StackCheckFormProps {
@@ -11,8 +9,6 @@ interface StackCheckFormProps {
   editing?: boolean;
   onSave: (data: CheckFormData, opened: CheckFormData) => Promise<unknown>;
 }
-
-const fieldLabel = "text-sm font-medium";
 
 export const StackCheckForm = ({ hostnames, editing = false, onSave }: StackCheckFormProps) => {
   const { control, onSubmit, watch } = useFormDialogContext<CheckFormData>();
@@ -26,54 +22,15 @@ export const StackCheckForm = ({ hostnames, editing = false, onSave }: StackChec
   return (
     <div className="space-y-4">
       {!editing && (
-        <div className="space-y-2">
-          <label htmlFor="check-kind" className={fieldLabel}>
-            Type
-          </label>
-          <Controller
-            control={control}
-            name="kind"
-            render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange}>
-                <SelectTrigger id="check-kind" aria-label="Type" onBlur={field.onBlur}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {CHECK_KINDS.map((k) => (
-                    <SelectItem key={k} value={k} disabled={k === "http" && hostnames.length === 0}>
-                      {checkKindLabel[k]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-        </div>
+        <FormSelect
+          control={control}
+          name="kind"
+          label="Type"
+          options={CHECK_KINDS.map((k) => ({ value: k, label: checkKindLabel[k], disabled: k === "http" && hostnames.length === 0 }))}
+        />
       )}
       {kind === "http" && !editing && (
-        <div className="space-y-2">
-          <label htmlFor="check-hostname" className={fieldLabel}>
-            Hostname
-          </label>
-          <Controller
-            control={control}
-            name="hostname"
-            render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange}>
-                <SelectTrigger id="check-hostname" aria-label="Hostname" className="font-mono" onBlur={field.onBlur}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {hostnames.map((h) => (
-                    <SelectItem key={h} value={h} className="font-mono">
-                      {h}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-        </div>
+        <FormSelect control={control} name="hostname" label="Hostname" className="font-mono" options={hostnames.map((h) => ({ value: h, label: h }))} />
       )}
       {kind === "http" && <FormInput control={control} name="path" id="check-path" label="Path" className="font-mono" autoComplete="off" />}
       <FormInput control={control} name="name" id="check-name" label="Name (optional)" autoComplete="off" data-1p-ignore />

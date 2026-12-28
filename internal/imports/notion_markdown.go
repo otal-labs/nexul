@@ -111,6 +111,11 @@ type notionName struct {
 	Name string `json:"name"`
 }
 
+type notionDate struct {
+	Start string `json:"start"`
+	End   string `json:"end"`
+}
+
 // notionProperty is one property of a database row.
 type notionProperty struct {
 	Type        string           `json:"type"`
@@ -120,24 +125,22 @@ type notionProperty struct {
 	Select      *notionName      `json:"select"`
 	Status      *notionName      `json:"status"`
 	MultiSelect []notionName     `json:"multi_select"`
-	Date        *struct {
-		Start string `json:"start"`
-		End   string `json:"end"`
-	} `json:"date"`
-	People      []notionName `json:"people"`
-	Checkbox    bool         `json:"checkbox"`
-	URL         *string      `json:"url"`
-	Email       *string      `json:"email"`
-	PhoneNumber *string      `json:"phone_number"`
-	Files       []notionFile `json:"files"`
+	Date        *notionDate      `json:"date"`
+	People      []notionName     `json:"people"`
+	Checkbox    bool             `json:"checkbox"`
+	URL         *string          `json:"url"`
+	Email       *string          `json:"email"`
+	PhoneNumber *string          `json:"phone_number"`
+	Files       []notionFile     `json:"files"`
 	Relation    []struct {
 		ID string `json:"id"`
 	} `json:"relation"`
 	Formula *struct {
-		Type    string   `json:"type"`
-		String  *string  `json:"string"`
-		Number  *float64 `json:"number"`
-		Boolean *bool    `json:"boolean"`
+		Type    string      `json:"type"`
+		String  *string     `json:"string"`
+		Number  *float64    `json:"number"`
+		Boolean *bool       `json:"boolean"`
+		Date    *notionDate `json:"date"`
 	} `json:"formula"`
 	CreatedTime    string      `json:"created_time"`
 	LastEditedTime string      `json:"last_edited_time"`
@@ -150,6 +153,7 @@ type notionProperty struct {
 	Rollup *struct {
 		Type   string           `json:"type"`
 		Number *float64         `json:"number"`
+		Date   *notionDate      `json:"date"`
 		Array  []notionProperty `json:"array"`
 	} `json:"rollup"`
 }
@@ -536,7 +540,7 @@ var propertyText = map[string]func(notionProperty) string{
 	"status":           func(p notionProperty) string { return nameOf(p.Status) },
 	"multi_select":     func(p notionProperty) string { return names(p.MultiSelect) },
 	"people":           func(p notionProperty) string { return names(p.People) },
-	"date":             dateText,
+	"date":             func(p notionProperty) string { return dateText(p.Date) },
 	"checkbox":         func(p notionProperty) string { return yesNo(p.Checkbox) },
 	"url":              func(p notionProperty) string { return linkIfAny(p.URL) },
 	"email":            func(p notionProperty) string { return escapeMarkdown(deref(p.Email)) },
@@ -549,11 +553,11 @@ var propertyText = map[string]func(notionProperty) string{
 	"unique_id":        uniqueID,
 }
 
-func dateText(p notionProperty) string {
-	if p.Date == nil {
+func dateText(d *notionDate) string {
+	if d == nil {
 		return ""
 	}
-	return strings.TrimSuffix(p.Date.Start+" → "+p.Date.End, " → ")
+	return strings.TrimSuffix(d.Start+" → "+d.End, " → ")
 }
 
 func uniqueID(p notionProperty) string {
@@ -599,6 +603,9 @@ func (w *notionWriter) rollup(p notionProperty) string {
 	if p.Rollup.Type == "number" {
 		return number(p.Rollup.Number)
 	}
+	if p.Rollup.Type == "date" {
+		return dateText(p.Rollup.Date)
+	}
 	if p.Rollup.Type != "array" {
 		return ""
 	}
@@ -623,6 +630,8 @@ func formula(p notionProperty) string {
 		return number(f.Number)
 	case "boolean":
 		return yesNo(f.Boolean != nil && *f.Boolean)
+	case "date":
+		return dateText(f.Date)
 	}
 	return ""
 }

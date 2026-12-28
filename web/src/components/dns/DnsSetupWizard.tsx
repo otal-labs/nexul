@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 
-import { Button } from "@/components/ui/button";
 import { DnsRungBody } from "@/components/dns/DnsRungBody";
 import { DnsSetupRail } from "@/components/dns/DnsSetupRail";
+import { WizardExit } from "@/components/wizard/WizardExit";
 import { WizardShell } from "@/components/wizard/WizardShell";
 import { WizardStepHeader } from "@/components/wizard/WizardStepHeader";
 import { useDnsSetup } from "@/hooks/useDnsSetup";
@@ -24,11 +24,7 @@ export const DnsSetupWizard = ({ gate }: DnsSetupWizardProps) => {
   return (
     <WizardShell
       rail={<DnsSetupRail setup={setup} />}
-      exit={
-        <Button variant="ghost" size="sm" className="-mr-2 h-7 px-2 text-muted-foreground" onClick={() => navigate("/")}>
-          Skip for now
-        </Button>
-      }
+      exit={<WizardExit onClick={() => navigate("/")}>Skip for now</WizardExit>}
     >
       <WizardStepHeader title={title} lead={lead} />
       <div className="mt-8">

@@ -10,6 +10,7 @@ import { MonoRef } from "@/components/MonoRef";
 import { ActionButton } from "@/components/action/ActionButton";
 import { LockedReason } from "@/components/action/LockedReason";
 import { SettingsHint } from "@/components/settings/SettingsHint";
+import { StackDeployNowButton } from "@/components/stack/StackDeployNowButton";
 import { useDeployStack, useRollbackStack } from "@/hooks/StackHooks";
 import { useStackActions } from "@/hooks/useStackActions";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
@@ -142,28 +143,6 @@ const RollbackButton = ({ stack, target, deployPending, rollback }: RollbackButt
   );
 };
 
-// A template's stack has one thing to deploy: the compose file it was made with, with the environment as it is now.
-const TemplateDeployButton = ({ stack, deploy }: BuildRefFormProps) => {
-  const answer = useStackActions(stack);
-  const navigate = useNavigate();
-  const wsPath = useWorkspacePath();
-  return (
-    <ActionButton
-      permission="deploys:write"
-      projectId={stack.project_id || undefined}
-      answer={answer("deploys:write")}
-      verb="deploy"
-      type="button"
-      size="sm"
-      icon={RocketIcon}
-      loading={deploy.isPending}
-      onClick={() => deploy.mutate({ stackId: stack.id }, { onSuccess: (created) => void navigate(wsPath(deployPath(created))) })}
-    >
-      Deploy
-    </ActionButton>
-  );
-};
-
 const NO_WAY = "This stack has no repository to build from and nothing running to redeploy.";
 
 // One way to get the next version per stack shape: build from a ref (repo attached), redeploy the running image
@@ -180,7 +159,8 @@ export const StackDeployButton = ({ stack, rollbackTo, rollbackRefused, image }:
   const rollbackCommit = rollbackTo && !rollbackImage && canBuild ? deployCommit(rollbackTo) : "";
   const nothing = !canBuild && !canRedeploy && !rollbackImage;
 
-  if (stack.template) return <TemplateDeployButton stack={stack} deploy={deploy} />;
+  // A template's stack has one thing to deploy: the compose file it was made with, with the environment as it is now.
+  if (stack.template) return <StackDeployNowButton stack={stack} image={image} label="Deploy" variant="default" />;
   return (
     <>
       {nothing && (

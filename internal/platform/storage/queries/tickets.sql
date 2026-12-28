@@ -70,6 +70,17 @@ SELECT tickets.id, tickets.title, CAST('' AS TEXT) AS body, tickets.status, tick
 FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
 WHERE tickets.project_id = ? ORDER BY tickets.created_at;
 
+-- name: ListTicketsByIDsWithoutBody :many
+-- The same columns as ListTicketsByProjectWithoutBody, which shares its row mapping.
+SELECT tickets.id, tickets.title, CAST('' AS TEXT) AS body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at,
+       tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester,
+       tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.reporter_source, tickets.due_on,
+       tickets.priority, tickets.claim_id, tickets.claimed_by, tickets.claimed_until, tickets.revision,
+       CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
+       CAST(COALESCE(te.id, '') AS TEXT) AS tester_id, CAST(COALESCE(te.login, tickets.tester) AS TEXT) AS tester_login
+FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
+WHERE tickets.id IN (sqlc.slice('ids'));
+
 -- name: GetTicketStatusAndCategory :one
 SELECT status, category_id, project_id, revision FROM tickets WHERE id = ?;
 

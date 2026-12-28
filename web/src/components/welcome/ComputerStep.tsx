@@ -4,7 +4,6 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { AlreadyDone } from "@/components/welcome/AlreadyDone";
 import { ComputerFlow } from "@/components/welcome/ComputerFlow";
-import { ContinueButton, WelcomeFooter } from "@/components/welcome/WelcomeFooter";
 import { useListComputers } from "@/hooks/PairingHooks";
 import { useDoneOnArrival } from "@/hooks/useWelcomeFlow";
 import type { Computer } from "@/models/Pairing";
@@ -15,12 +14,7 @@ const computerLabel = (computers: Computer[]) => {
 };
 
 const ComputerReady = ({ computers }: { computers: Computer[] }) => (
-  <>
-    <AlreadyDone title={`${computerLabel(computers)} is paired and set up`}>Add another computer from Your settings, under Computers.</AlreadyDone>
-    <WelcomeFooter skip={false}>
-      <ContinueButton />
-    </WelcomeFooter>
-  </>
+  <AlreadyDone title={`${computerLabel(computers)} is paired and set up`}>Add another computer from Your settings, under Computers.</AlreadyDone>
 );
 
 export const ComputerStep = () => {

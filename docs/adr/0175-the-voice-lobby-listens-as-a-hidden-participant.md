@@ -10,10 +10,11 @@ participant to that room, the **listener**, through `POST /api/voice/{conversati
   LiveKit does not list a hidden participant to the others. It cannot publish tracks or data, and it cannot create
   the room, so it never starts a call. The route runs the same checks as joining: a voice channel, a configured
   LiveKit connector, and the caller's read of the channel through chat's own rule.
-- **It is never presence.** Occupancy refuses every `listen:` identity at the one place all three feeds write
-  (the join, webhook and reconciliation paths share the store), so a listener never appears in the occupant list,
-  the count, the `voice.occupancy.changed` event, or the "alone for five minutes" rule. Removing someone from a
-  private channel's call removes their listener too, so leaving a private call cannot leave a connection behind.
+- **It is never presence.** Occupancy keeps every `listen:` identity apart from the occupants, at the one place all
+  three feeds write (the join, webhook and reconciliation paths share the store), so a listener never appears in the
+  occupant list, the count, the `voice.occupancy.changed` event, or the "alone for five minutes" rule. It is noted only
+  so that it can be found again: whatever takes a person's read of the channel away, a removal from it, a role or a
+  rule changed, an account disabled, disconnects their listener as it does the person.
 - **What it receives.** LiveKit sends a speaker update only to a participant subscribed to the speaker (its
   `SendSpeakerUpdate` skips any speaker the participant has no subscription to), so a participant with
   `canSubscribe: false`, or one that never subscribes, hears nothing about who is speaking. The listener therefore

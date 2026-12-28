@@ -1,23 +1,9 @@
-import { Link } from "react-router";
-
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
-import { useWorkspacePath } from "@/hooks/useWorkspacePath";
+import { ProjectNotFound } from "@/components/project/ProjectNotFound";
 
-export const BoardNotFoundState = () => {
-  const wsPath = useWorkspacePath();
-  return (
-    <>
-      <PageHeader title="Board" />
-      <EmptyState
-        title="Project not found"
-        action={
-          <Button asChild size="sm">
-            <Link to={wsPath("/board")}>Go to your board</Link>
-          </Button>
-        }
-      />
-    </>
-  );
-};
+export const BoardNotFoundState = () => (
+  <>
+    <PageHeader title="Board" />
+    <ProjectNotFound />
+  </>
+);

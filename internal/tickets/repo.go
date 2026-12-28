@@ -110,7 +110,7 @@ type Repo interface {
 	// ListByProjectWithoutBody is ListByProject with every body empty and never read from storage.
 	ListByProjectWithoutBody(ctx context.Context, projectID string) ([]*Ticket, error)
 	// Page reads one window of the tickets f and scope keep, oldest first or by relevance with a query, and how many
-	// they keep in all.
+	// they keep in all; bodies stay unread and empty unless f asks for them.
 	Page(ctx context.Context, f TicketFilter, scope TicketScope, w paging.Window) ([]*Ticket, int, error)
 	// LaneCounts counts the tickets f and scope keep for f.WaitingOn's lanes by reason, f.Lane aside (ADR 0241).
 	LaneCounts(ctx context.Context, f TicketFilter, scope TicketScope) (map[LaneReason]int, error)

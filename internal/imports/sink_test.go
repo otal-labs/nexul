@@ -64,6 +64,25 @@ func TestSink_FilesEachTicketWithItsCommentsFilesAndPeople(t *testing.T) {
 	assert.Equal(t, "Assigned in Fake to Zed Z", second.Body)
 }
 
+// TestSink_AFileTheBodyNamesByAnotherAddressIsLinkedToItsCopy: Asana's lasting address isn't the one a file is
+// downloaded from, so the copy was stored and the ticket went on opening Asana.
+func TestSink_AFileTheBodyNamesByAnotherAddressIsLinkedToItsCopy(t *testing.T) {
+	src := fakeSource{tickets: []Ticket{{
+		SourceID: "1", Title: "Design", Body: "[a](https://app.example.com/asset?id=1) [b](https://app.example.com/asset?id=2)",
+		Files: []string{"https://files.example.com/a.png", "https://files.example.com/huge.mov"},
+		FileLinks: map[string]string{
+			"https://files.example.com/a.png":    "https://app.example.com/asset?id=1",
+			"https://files.example.com/huge.mov": "https://app.example.com/asset?id=2",
+		},
+	}}}
+	svc, repo, desk := newDeskService(src, newFakeDesk())
+
+	runToEnd(t, svc, repo)
+
+	got := desk.tickets[derivedID(testWorkspace, "fake", KindTicket, "1")]
+	assert.Equal(t, "[a](/api/attachments/att-a.png) [b](https://app.example.com/asset?id=2)", got.Body)
+}
+
 // pausingSource hands its first records, pauses the import once with a retryable error, then hands the rest on the
 // next run, from a fresh sink, as a resumed import does.
 type pausingSource struct {

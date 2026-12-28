@@ -112,3 +112,13 @@ func TestPaginate_CapsTheLimit(t *testing.T) {
 	assert.Len(t, page.Items, MaxLimit)
 	assert.True(t, page.HasMore)
 }
+
+func TestNew_InfersAnInputTypesSchemaOnce(t *testing.T) {
+	type in struct {
+		ID string `json:"id"`
+	}
+	tool := func(name string) Tool {
+		return New(name, name, name, Hints{}, func(context.Context, in) (any, error) { return nil, nil })
+	}
+	assert.Same(t, tool("a_get").InputSchema, tool("b_get").InputSchema)
+}

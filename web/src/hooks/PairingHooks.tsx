@@ -139,37 +139,24 @@ export const useFetchMCPToken = (computerId: string) =>
       (await api.get<{ mcp_token: MCPToken | null }>(`/api/pairing/computers/${computerId}/mcp-token`)).data.mcp_token,
   });
 
-const invalidateMCPToken = async (client: QueryClient, computerId: string) => {
-  await client.invalidateQueries({ queryKey: [getMCPTokenKey, computerId] });
-  await client.invalidateQueries({ queryKey: [getPATsKey] });
-};
+const mcpTokenKeys = (computerId: string) => [[getMCPTokenKey, computerId], [getPATsKey]];
 
-export const useMintMCPToken = (computerId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useMintMCPToken = (computerId: string) =>
+  useChange({
     mutationFn: requires("none", async () =>
       (await api.post<MintedMCPToken>(`/api/pairing/computers/${computerId}/mcp-token`)).data),
-    onSuccess: async () => {
-      await invalidateMCPToken(client, computerId);
-      toast.success("MCP token created. Copy it now. It won't be shown again.");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: mcpTokenKeys(computerId),
+    done: "MCP token created. Copy it now. It won't be shown again.",
   });
-};
 
-export const useRevokeMCPToken = (computerId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRevokeMCPToken = (computerId: string) =>
+  useChange({
     mutationFn: requires("none", async () => {
       await api.delete(`/api/pairing/computers/${computerId}/mcp-token`);
     }),
-    onSuccess: async () => {
-      await invalidateMCPToken(client, computerId);
-      toast.success("MCP token revoked");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: mcpTokenKeys(computerId),
+    done: "MCP token revoked",
   });
-};
 
 // Each change after the first read arrives as computer.presence_changed, which the pairing follower patches in.
 export const useFetchPresence = () =>

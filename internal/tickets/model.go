@@ -334,6 +334,8 @@ type TicketFilter struct {
 	ReleaseID string
 	// Ready keeps the open tickets waiting on no blocker and held by no live claim, the next ones to pick up (ADR 0260).
 	Ready bool
+	// WithBody reads each ticket's Body too, which a list otherwise leaves empty: no list shows it, and it can be large.
+	WithBody bool
 }
 
 // TicketScope is what access lets a ticket list show: everything with All, otherwise the tickets of ProjectIDs.
