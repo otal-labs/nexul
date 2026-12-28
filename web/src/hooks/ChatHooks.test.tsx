@@ -108,7 +108,10 @@ describe("usePostMessage", () => {
 
   it("hands messages still waiting for a connection back to the draft when the page closes, in the order they were sent", async () => {
     vi.mocked(api.post).mockResolvedValue({ data: { id: "m1", conversation_id: "c1" } });
-    const { result, unmount } = renderHook(() => usePostMessage("c1"), { wrapper });
+    const client = new QueryClient();
+    const { result, unmount } = renderHook(() => usePostMessage("c1"), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
     const draft = () => useChatDraftStore.getState().drafts["c1"];
     await act(() => result.current.mutateAsync({ body: "arrived" }));
     act(() => onlineManager.setOnline(false));
@@ -122,8 +125,13 @@ describe("usePostMessage", () => {
     expect(draft()).toBe("first\nsecond\ntyped since");
 
     act(() => useChatDraftStore.getState().setDraft("c1", ""));
-    await act(async () => onlineManager.setOnline(true));
+    onlineManager.setOnline(true);
+    // The app's client stays mounted and does this itself; the two messages would wait for the next test otherwise.
+    await act(() => client.resumePausedMutations());
+    expect(api.post).toHaveBeenCalledTimes(3);
+    onlineManager.setOnline(false);
     act(() => void window.dispatchEvent(new Event("pagehide")));
+    onlineManager.setOnline(true);
     expect(draft()).toBeUndefined();
   });
 
