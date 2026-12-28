@@ -128,7 +128,7 @@ func TestLapseClaims_FreesTheTicketOnceAndStartsNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Greater(t, wait, time.Hour, "with no live claim the loop sleeps until a commit wakes it")
 
-	tk, err := svc.Create(as("alice"), "project-general", "Nightly export hangs", "", "", "")
+	tk, err := svc.Create(as("alice"), "project-general", "Nightly export hangs", "It stops after the last invoice.", "", "")
 	require.NoError(t, err)
 	_, _, err = svc.Claim(as("alice"), tk.ID, 30, "")
 	require.NoError(t, err)
@@ -142,17 +142,21 @@ func TestLapseClaims_FreesTheTicketOnceAndStartsNothing(t *testing.T) {
 	_, err = svc.LapseClaims(t.Context())
 	require.NoError(t, err)
 
-	rows, err := db.Query(`SELECT topic FROM outbox ORDER BY created_at, rowid LIMIT -1 OFFSET ?`, before)
+	rows, err := db.Query(`SELECT topic, payload FROM outbox ORDER BY created_at, rowid LIMIT -1 OFFSET ?`, before)
 	require.NoError(t, err)
 	var written []string
+	var event tickets.ClaimEvent
 	for rows.Next() {
 		var topic string
-		require.NoError(t, rows.Scan(&topic))
+		var payload []byte
+		require.NoError(t, rows.Scan(&topic, &payload))
+		require.NoError(t, json.Unmarshal(payload, &event))
 		written = append(written, topic)
 	}
 	require.NoError(t, rows.Err())
 	require.NoError(t, rows.Close())
 	assert.Equal(t, []string{tickets.TopicClaimExpired}, written, "one lapse, once, and nothing an auto play waits on")
+	assert.Contains(t, event.Ticket.Body, "It stops after the last invoice.", "the event carries the whole ticket, which a list's read does not")
 
 	got, err := svc.Get(as("alice"), tk.ID)
 	require.NoError(t, err)

@@ -279,7 +279,7 @@ func (r *TicketsRepo) Page(ctx context.Context, f tickets.TicketFilter, scope ti
 	if len(ids) == 0 {
 		return []*tickets.Ticket{}, total, nil
 	}
-	rows, err := r.q.ListTicketsByIDs(ctx, ids)
+	ts, err := r.byIDs(ctx, ids, f.WithBody)
 	if err != nil {
 		return nil, 0, fmt.Errorf("page tickets: %w", err)
 	}
@@ -287,8 +287,23 @@ func (r *TicketsRepo) Page(ctx context.Context, f tickets.TicketFilter, scope ti
 	if err != nil {
 		return nil, 0, fmt.Errorf("load labels: %w", err)
 	}
-	ts := withLabels(toTickets(rows), labels)
-	return inOrder(ids, ts, func(t *tickets.Ticket) string { return t.ID }), total, nil
+	return inOrder(ids, withLabels(ts, labels), func(t *tickets.Ticket) string { return t.ID }), total, nil
+}
+
+func (r *TicketsRepo) byIDs(ctx context.Context, ids []string, withBody bool) ([]*tickets.Ticket, error) {
+	if withBody {
+		rows, err := r.q.ListTicketsByIDs(ctx, ids)
+		return toTickets(rows), err
+	}
+	rows, err := r.q.ListTicketsByIDsWithoutBody(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*tickets.Ticket, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, toListedTicket(row))
+	}
+	return out, nil
 }
 
 // CloseTo reads the ids of the tickets f and scope keep that are nearest in meaning to near and hold none of f.Query's words.
@@ -590,17 +605,7 @@ func (r *TicketsRepo) ListByProjectWithoutBody(ctx context.Context, projectID st
 	}
 	out := make([]*tickets.Ticket, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, toTicket(sqlcgen.GetTicketRow{
-			Ticket: sqlcgen.Ticket{
-				ID: row.ID, Title: row.Title, Body: row.Body, Status: row.Status, DocID: row.DocID, Developer: row.Developer,
-				CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, ProjectID: row.ProjectID, CategoryID: row.CategoryID, TypeID: row.TypeID,
-				FinishedAt: row.FinishedAt, Position: row.Position, Number: row.Number, Tester: row.Tester, ReporterKind: row.ReporterKind,
-				ReporterLogin: row.ReporterLogin, ReporterAutomationID: row.ReporterAutomationID, ReporterAutomationName: row.ReporterAutomationName,
-				ReporterSource: row.ReporterSource, DueOn: row.DueOn, Priority: row.Priority,
-				ClaimID: row.ClaimID, ClaimedBy: row.ClaimedBy, ClaimedUntil: row.ClaimedUntil, Revision: row.Revision,
-			},
-			DeveloperID: row.DeveloperID, DeveloperLogin: row.DeveloperLogin, TesterID: row.TesterID, TesterLogin: row.TesterLogin,
-		}))
+		out = append(out, toListedTicket(sqlcgen.ListTicketsByIDsWithoutBodyRow(row)))
 	}
 	return withLabels(out, labels), nil
 }
@@ -1443,6 +1448,21 @@ type ticketRow interface {
 		TesterID       string
 		TesterLogin    string
 	}
+}
+
+// toListedTicket is a ticket as a list shows it, its Body left empty.
+func toListedTicket(row sqlcgen.ListTicketsByIDsWithoutBodyRow) *tickets.Ticket {
+	return toTicket(sqlcgen.GetTicketRow{
+		Ticket: sqlcgen.Ticket{
+			ID: row.ID, Title: row.Title, Body: row.Body, Status: row.Status, DocID: row.DocID, Developer: row.Developer,
+			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, ProjectID: row.ProjectID, CategoryID: row.CategoryID, TypeID: row.TypeID,
+			FinishedAt: row.FinishedAt, Position: row.Position, Number: row.Number, Tester: row.Tester, ReporterKind: row.ReporterKind,
+			ReporterLogin: row.ReporterLogin, ReporterAutomationID: row.ReporterAutomationID, ReporterAutomationName: row.ReporterAutomationName,
+			ReporterSource: row.ReporterSource, DueOn: row.DueOn, Priority: row.Priority,
+			ClaimID: row.ClaimID, ClaimedBy: row.ClaimedBy, ClaimedUntil: row.ClaimedUntil, Revision: row.Revision,
+		},
+		DeveloperID: row.DeveloperID, DeveloperLogin: row.DeveloperLogin, TesterID: row.TesterID, TesterLogin: row.TesterLogin,
+	})
 }
 
 func toTickets[R ticketRow](rows []R) []*tickets.Ticket {
