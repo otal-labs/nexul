@@ -78,6 +78,22 @@ func TestFingerprints_KeyIsMadeOnceHere_AndFilesAreOwnerOnly(t *testing.T) {
 	assert.Error(t, store.save("../escape", stackFingerprints{}), "a slug never names a path outside the directory")
 }
 
+func TestFingerprints_AKeyFileLeftEmpty_IsMadeAgain(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "secret-check", "key")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	require.NoError(t, os.WriteFile(path, nil, 0o600))
+
+	first, err := NewFingerprints(dir).print("s3cret-pw")
+	require.NoError(t, err)
+	again, err := NewFingerprints(dir).print("s3cret-pw")
+	require.NoError(t, err)
+	assert.Equal(t, first, again)
+	left, err := os.ReadDir(filepath.Dir(path))
+	require.NoError(t, err)
+	assert.Len(t, left, 1, "no half-made key stays beside it")
+}
+
 // seedStack records a stack the way its healthy deploy would: each variable's reference and the fingerprint of the value.
 func seedStack(t *testing.T, store *Fingerprints, slug, deployID string, refs, values map[string]string) {
 	t.Helper()

@@ -247,10 +247,10 @@ func TestNotionWriter_RowTableShowsEveryPropertyButTheTitle(t *testing.T) {
 		"Link": {"type":"url","url":"https://example.com"},
 		"Related": {"type":"relation","relation":[{"id":"`+pageA+`"},{"id":"`+pageB+`"}]},
 		"Ref": {"type":"unique_id","unique_id":{"prefix":"POL","number":7}},
-		"Note": {"type":"rich_text","rich_text":[{"type":"text","plain_text":"a | b","annotations":{}}]}
+		"Note": {"type":"rich_text","rich_text":[{"type":"text","plain_text":"a | b ","annotations":{}},{"type":"text","plain_text":"c||d","annotations":{"code":true}}]}
 	}`), &props))
 	assert.Equal(t, "| Property | Value |\n| --- | --- |\n"+
-		"| Done | Yes |\n| Due | 2026-05-01 |\n| Link | [https://example.com](https://example.com) |\n| Note | a \\| b |\n"+
+		"| Done | Yes |\n| Due | 2026-05-01 |\n| Link | [https://example.com](https://example.com) |\n| Note | a \\| b `c\\|\\|d` |\n"+
 		"| Owner | alice, bob |\n| Ref | POL-7 |\n| Related | [Page A](/docs/doc-a) |\n| Score | 4.5 |\n| Tags | hr, legal |",
 		testWriter().rowTable(props))
 	assert.Equal(t, "Policy", notionTitle(props))

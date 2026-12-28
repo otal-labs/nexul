@@ -20,7 +20,7 @@ const (
 	// An upload of a page load's refusals is logged as at most maxPolicyLines lines, one per kind of refusal with its
 	// count; all uploads together write a line every two seconds.
 	maxPolicyLines   = 5
-	maxPolicyField   = 200
+	maxReportField   = 200
 	policyLinesPerS  = 0.5
 	policyLinesBurst = 10
 )
@@ -60,9 +60,9 @@ func (v refusal) expected() bool {
 func blockedBy(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme == "" || u.Host == "" {
-		return truncate(raw, maxPolicyField)
+		return truncate(raw, maxReportField)
 	}
-	return truncate(u.Scheme+"://"+u.Host, maxPolicyField)
+	return truncate(u.Scheme+"://"+u.Host, maxReportField)
 }
 
 // CrashReportHandler logs what a browser uploads through the Reporting API, under source=web: the crash reports for a
@@ -89,9 +89,9 @@ func CrashReportHandler(logger *slog.Logger) http.Handler {
 		for _, rep := range reports {
 			if rep.Type == "csp-violation" {
 				v := refusal{
-					directive: truncate(rep.Body.Directive, maxPolicyField), blocked: blockedBy(rep.Body.BlockedURL),
-					page: truncate(pathOf(rep.URL), maxPolicyField), source: truncate(pathOf(rep.Body.SourceFile), maxPolicyField),
-					disposition: truncate(rep.Body.Disposition, maxPolicyField),
+					directive: truncate(rep.Body.Directive, maxReportField), blocked: blockedBy(rep.Body.BlockedURL),
+					page: truncate(pathOf(rep.URL), maxReportField), source: truncate(pathOf(rep.Body.SourceFile), maxReportField),
+					disposition: truncate(rep.Body.Disposition, maxReportField),
 				}
 				if refused[v] == 0 && !v.expected() {
 					order = append(order, v)
@@ -102,15 +102,16 @@ func CrashReportHandler(logger *slog.Logger) http.Handler {
 				continue
 			}
 			crashes++
-			attrs := map[string]any{"reason": rep.Body.Reason, "page_visibility": rep.Body.PageVisibility}
+			reason := truncate(redact.Tokens(rep.Body.Reason), maxReportField)
+			attrs := map[string]any{"reason": reason, "page_visibility": truncate(redact.Tokens(rep.Body.PageVisibility), maxReportField)}
 			if rep.Body.IsTopLevel != nil {
 				attrs["is_top_level"] = *rep.Body.IsTopLevel
 			}
 			if rep.Body.Stack != "" {
 				attrs["stack"] = truncate(redact.Tokens(rep.Body.Stack), maxCrashStack)
 			}
-			l.LogAttrs(r.Context(), slog.LevelError, "browser tab crashed ("+rep.Body.Reason+")",
-				slog.String("url", redact.Tokens(pathOf(rep.URL))), slog.String("user_agent", rep.UserAgent), slog.Any("attrs", attrs))
+			l.LogAttrs(r.Context(), slog.LevelError, "browser tab crashed ("+reason+")",
+				slog.String("url", truncate(redact.Tokens(pathOf(rep.URL)), maxReportField)), slog.String("user_agent", truncate(redact.Tokens(rep.UserAgent), maxReportField)), slog.Any("attrs", attrs))
 		}
 		for _, v := range order[:min(len(order), maxPolicyLines)] {
 			if !policyLines.Allow() {

@@ -44,19 +44,27 @@ func BrowserHandler(logger *slog.Logger, userID func(*http.Request) string) http
 		// A browser logs whatever it holds, such as a socket URL carrying its session token or a whole object as its message,
 		// so nothing reaches the sinks unredacted and a message is cut as a runner's is.
 		for _, rec := range body.Records {
-			l.LogAttrs(r.Context(), browserLevel(rec.Level), cut(redact.Tokens(rec.Message)), slog.String("url", redact.Tokens(rec.URL)), slog.Any("attrs", redactAttrs(rec.Attrs)))
+			l.LogAttrs(r.Context(), browserLevel(rec.Level), cut(redact.Tokens(rec.Message)), slog.String("url", redact.Tokens(rec.URL)), slog.Any("attrs", redactAttr(rec.Attrs)))
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 }
 
-func redactAttrs(attrs map[string]any) map[string]any {
-	for k, v := range attrs {
-		if s, ok := v.(string); ok {
-			attrs[k] = redact.Tokens(s)
+// redactAttr masks the tokens in a decoded JSON value, however deep they sit.
+func redactAttr(v any) any {
+	switch v := v.(type) {
+	case string:
+		return redact.Tokens(v)
+	case map[string]any:
+		for k := range v {
+			v[k] = redactAttr(v[k])
+		}
+	case []any:
+		for i := range v {
+			v[i] = redactAttr(v[i])
 		}
 	}
-	return attrs
+	return v
 }
 
 // browserLevel maps the console method name; anything unknown is treated as an error so nothing is silently downgraded.

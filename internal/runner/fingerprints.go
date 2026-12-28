@@ -79,6 +79,9 @@ func (f *Fingerprints) loadKey() ([]byte, error) {
 	}
 	path := filepath.Join(f.dir, fingerprintKey)
 	raw, err := os.ReadFile(path)
+	if err == nil && len(raw) == 0 { // an older runner stopped between creating the file and writing it
+		err = errors.Join(fs.ErrNotExist, os.Remove(path))
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		raw, err = f.makeKey(path)
 	}
@@ -98,18 +101,21 @@ func (f *Fingerprints) makeKey(path string) ([]byte, error) {
 	if _, err := rand.Read(key); err != nil {
 		return nil, fmt.Errorf("generate key: %w", err)
 	}
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if errors.Is(err, fs.ErrExist) {
-		return os.ReadFile(path)
-	}
+	file, err := os.CreateTemp(f.dir, fingerprintKey+"-*")
 	if err != nil {
 		return nil, err
 	}
+	defer os.Remove(file.Name()) //nolint:errcheck // a leftover holds no key anyone uses
 	text := []byte(hex.EncodeToString(key))
-	if _, err := file.Write(text); err != nil {
-		return nil, errors.Join(err, file.Close())
+	_, err = file.Write(text)
+	if err := errors.Join(err, file.Close()); err != nil {
+		return nil, err
 	}
-	return text, file.Close()
+	err = os.Link(file.Name(), path)
+	if errors.Is(err, fs.ErrExist) {
+		return os.ReadFile(path)
+	}
+	return text, err
 }
 
 func (f *Fingerprints) stackPath(slug string) (string, error) {

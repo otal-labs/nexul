@@ -71,6 +71,18 @@ func TestCrashReportHandler_LogsEachCrashWithItsStackAndSkipsOtherReports(t *tes
 	}, line["attrs"])
 }
 
+// The route is public, so a report can hold anything of any length.
+func TestCrashReportHandler_CutsAndRedactsEveryFieldOfACrash(t *testing.T) {
+	var out bytes.Buffer
+	long := "nxs_" + strings.Repeat("aB3", 15) + strings.Repeat(" x", 3_000)
+	rec := postCrashReports(CrashReportHandler(slog.New(slog.NewJSONHandler(&out, nil))),
+		`[{"type":"crash","url":"https://example.com/`+strings.Repeat("a", 10_000)+`","user_agent":"`+long+`","body":{"reason":"`+long+`","page_visibility":"`+long+`"}}]`)
+	require.Equal(t, http.StatusNoContent, rec.Code)
+	assert.Contains(t, out.String(), "browser tab crashed (")
+	assert.NotContains(t, out.String(), "nxs_")
+	assert.Less(t, out.Len(), 1_500)
+}
+
 // An upload with more crashes than a page can have logs the first twenty and no more.
 func TestCrashReportHandler_LogsAtMostTwentyCrashesOfOneUpload(t *testing.T) {
 	var out bytes.Buffer

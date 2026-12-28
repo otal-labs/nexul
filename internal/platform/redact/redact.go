@@ -454,7 +454,7 @@ func Tokens(s string) string {
 
 // cutToken is a credential's known start running to the end of a text that may have been cut inside it, with the ellipsis.
 var cutToken = regexp.MustCompile(`(?:^|[^A-Za-z0-9_])(` + strings.Join([]string{
-	`(?:depr?_|ses_|dat_|dit_|nx(?:a|e|r|s|sp|ci)_|gh[pousr]_|github_pat_|glpat-|AKIA|ASIA|xox[abposr]-|AIza|eyJ|[sr]k_|sk-)[A-Za-z0-9_.-]+`,
+	`(?:depr?_|ses_|dat_|dit_|nx(?:a|e|r|s|sp|st|ci)_|gh[pousr]_|github_pat_|glpat-|AKIA|ASIA|xox[abposr]-|AIza|eyJ|[sr]k_|sk-)[A-Za-z0-9_.-]+`,
 	`[Bb]earer\s+[A-Za-z._~+/=-]*[0-9][A-Za-z0-9._~+/=-]*`,
 	`-----BEGIN.*`,
 	`(?i:[a-z0-9_.-]*(?:secret|token|password|passwd|api_?key|private_key|access_key))["']?\s*[=:]\s*\S+`,

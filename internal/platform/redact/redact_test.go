@@ -383,7 +383,7 @@ func TestCutTokens_HidesACredentialCutAnywhereAfterItsStart(t *testing.T) {
 	t.Parallel()
 	for start, whole := range map[string]string{
 		"gh" + "p_": fakeGitHub, "AK" + "IA": fakeAWS, "sk" + "_live_": fakeStripe, "sk" + "-proj-": fakeAI, "eyJ": fakeJWT, "-----BEGIN ": fakePEM,
-		"ses_": "ses_" + strings.Repeat("aB3", 15), "nxsp_": "nxsp_" + strings.Repeat("aB3", 15), "glpat-": "glpat-" + strings.Repeat("aB3", 7),
+		"ses_": "ses_" + strings.Repeat("aB3", 15), "nxsp_": "nxsp_" + strings.Repeat("aB3", 15), "nxst_": "nxst_" + strings.Repeat("aB3", 15), "glpat-": "glpat-" + strings.Repeat("aB3", 7),
 		"xoxb-": "xoxb-" + strings.Repeat("12a", 5), "AIza": "AIza" + strings.Repeat("aB3-_", 7), "github_pat_": "github_pat_" + strings.Repeat("aB3", 8),
 		"NPM_TOKEN=": "NPM_TOKEN=q7w8e9r0t1", "postgres://acme:": "postgres://acme:hunter2pass@db.example.com",
 	} {
