@@ -2,7 +2,6 @@ package storage
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -73,19 +72,25 @@ func (r *PlaysRepo) RunHealth(ctx context.Context, playIDs []string, scope plays
 	if len(playIDs) == 0 {
 		return out, nil
 	}
-	where, args := "pt.play_id IN (SELECT value FROM json_each(?))", []any{idsJSON(playIDs)}
-	whereRunScope(func(cond string, condArgs ...any) {
-		where += " AND " + cond
-		args = append(args, condArgs...)
+	inScope, scopeArgs := "", []any{}
+	whereRunScope(func(cond string, args ...any) {
+		inScope += " AND " + cond
+		scopeArgs = append(scopeArgs, args...)
 	}, scope)
-	// hand-written: sqlc cannot express the scope's optional conditions.
-	stmt := `WITH v AS (SELECT pt.play_id, pt.state, pt.started_at, pt.id FROM ` + playRunsFrom + ` WHERE ` + where + `)
-SELECT play_id,
-       SUM(started_at >= ?), SUM(started_at >= ? AND state = 'failed'), SUM(state = 'waiting'), SUM(state IN ('starting', 'running')),
-       (SELECT l.state FROM v l WHERE l.play_id = v.play_id ORDER BY l.started_at DESC, l.id DESC LIMIT 1),
-       MAX(started_at)
-FROM v GROUP BY play_id`
-	rows, err := r.db.QueryContext(ctx, stmt, append(args, since.Unix(), since.Unix())...)
+	// hand-written: sqlc cannot express the scope's optional conditions. Runs are kept for good, so it reads the week's, the
+	// active ones and each play's newest by index. UNION ALL, since plain UNION finds the active ones by reading every run.
+	stmt := `WITH p AS (SELECT value AS id FROM json_each(?)),
+recent AS (SELECT pt.play_id, pt.state, pt.started_at FROM ` + playRunsFrom + ` WHERE pt.play_id IN (SELECT id FROM p) AND pt.rowid IN (
+    SELECT w.rowid FROM play_trails w WHERE w.play_id IN (SELECT id FROM p) AND w.started_at >= ?
+    UNION ALL SELECT a.rowid FROM play_trails a WHERE a.state IN ('starting', 'running', 'waiting'))` + inScope + `),
+counts AS (SELECT play_id, SUM(started_at >= ?) AS runs, SUM(started_at >= ? AND state = 'failed') AS failed,
+       SUM(state = 'waiting') AS waiting, SUM(state IN ('starting', 'running')) AS running FROM recent GROUP BY play_id)
+SELECT p.id, COALESCE(c.runs, 0), COALESCE(c.failed, 0), COALESCE(c.waiting, 0), COALESCE(c.running, 0), n.state, n.started_at
+FROM p LEFT JOIN counts c ON c.play_id = p.id
+JOIN play_trails n ON n.rowid = (SELECT pt.rowid FROM ` + playRunsFrom + ` WHERE pt.play_id = p.id` + inScope + ` ORDER BY pt.started_at DESC, pt.id DESC LIMIT 1)`
+	args := append([]any{idsJSON(playIDs), since.Unix()}, scopeArgs...)
+	args = append(append(args, since.Unix(), since.Unix()), scopeArgs...)
+	rows, err := r.db.QueryContext(ctx, stmt, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read the health of %d plays: %w", len(playIDs), err)
 	}
@@ -94,13 +99,13 @@ FROM v GROUP BY play_id`
 		var (
 			playID, state                     string
 			runs, failed, waitingNow, running int
-			last                              sql.NullInt64
+			last                              int64
 		)
 		if err := rows.Scan(&playID, &runs, &failed, &waitingNow, &running, &state, &last); err != nil {
 			return nil, fmt.Errorf("scan play health: %w", err)
 		}
 		out[playID] = plays.RunHealth{
-			LastRun:  &plays.LastRun{State: plays.TrailState(state), StartedAt: time.Unix(last.Int64, 0).UTC()},
+			LastRun:  &plays.LastRun{State: plays.TrailState(state), StartedAt: time.Unix(last, 0).UTC()},
 			Runs7d:   runs,
 			Failed7d: failed,
 			Waiting:  waitingNow,

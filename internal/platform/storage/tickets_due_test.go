@@ -282,6 +282,12 @@ INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, up
 	assert.Empty(t, ts, "access narrows the list in the same query")
 	assert.Zero(t, total)
 
+	ts, total, err = s.Tickets.Page(t.Context(), tickets.TicketFilter{WaitingOn: "lena", Query: "storage"}, all, paging.Window{Limit: 50})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"t-doing-new", "t-doing-old", "t-review", "t-testing-mine", "t-backlog", "t-foreign-status", "t-unknown-status"}, dueIDs(ts),
+		"a search narrows the same tickets")
+	assert.Equal(t, 7, total)
+
 	ts, _, err = s.Tickets.Page(t.Context(), tickets.TicketFilter{IDs: []string{"t-done", "t-theirs", "t-missing"}}, all, paging.Window{Limit: 50})
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"t-done", "t-theirs"}, dueIDs(ts))

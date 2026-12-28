@@ -143,6 +143,42 @@ func TestPlaysRepo_RunHealth_CountsTheRunsInScope(t *testing.T) {
 	}
 }
 
+// A play's newest run is the newest its reader may see, however old, and the larger id of two started in one second.
+func TestPlaysRepo_RunHealth_NamesTheNewestRunInScopeHoweverOld(t *testing.T) {
+	t.Parallel()
+	s := newRunsStore(t)
+	month := 30 * 24 * time.Hour
+	seedStatsRuns(t, s, "play-old", []statsRun{
+		{"old-a", "ticket", "t-1", "p-web", "c-1", plays.TrailDone, month, time.Minute},
+		{"old-b", "ticket", "t-1", "p-web", "c-1", plays.TrailFailed, month, time.Minute},
+	})
+	seedStatsRuns(t, s, "play-hidden-newest", []statsRun{
+		{"hidden", "ticket", "t-2", "p-ops", "c-1", plays.TrailRunning, time.Hour, 0},
+		{"shown", "ticket", "t-1", "p-web", "c-1", plays.TrailInterrupted, month, time.Minute},
+	})
+	scope := plays.RunScope{ProjectScope: plays.ProjectScope{ProjectIDs: []string{"p-web"}}}
+	got, err := s.Plays.RunHealth(t.Context(), []string{"play-old", "play-hidden-newest"}, scope, runsBase.Add(-7*24*time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]plays.RunHealth{
+		"play-old":           {LastRun: &plays.LastRun{State: plays.TrailFailed, StartedAt: runsBase.Add(-month)}},
+		"play-hidden-newest": {LastRun: &plays.LastRun{State: plays.TrailInterrupted, StartedAt: runsBase.Add(-month)}},
+	}, got)
+}
+
+// Runs are kept for good, so a play's health finds the week's and the active ones by index and never reads them all.
+func TestPlaysRepo_RunHealth_FindsItsRunsByIndex(t *testing.T) {
+	t.Parallel()
+	s, st := newCountedStore(t)
+	_, err := s.Plays.RunHealth(t.Context(), []string{"play-1"}, plays.RunScope{ProjectScope: plays.ProjectScope{ProjectIDs: []string{"p-web"}}}, runsBase)
+	require.NoError(t, err)
+	query, args := st.Last()
+	plan := queryPlan(t, s.db, query, args...)
+	assert.Contains(t, plan, "SEARCH w USING COVERING INDEX idx_play_trails_play (play_id=? AND started_at>?)", "the week's runs")
+	assert.Contains(t, plan, "SCAN a USING COVERING INDEX idx_play_trails_computer_active", "the active ones")
+	assert.Contains(t, plan, "SEARCH pt USING INDEX idx_play_trails_play (play_id=?)", "the newest one")
+	assert.NotContains(t, plan, "SCAN pt", "never every run")
+}
+
 func TestPlaysRepo_RunHealth_NoPlaysReadsNothing(t *testing.T) {
 	t.Parallel()
 	got, err := newTestStore(t).Plays.RunHealth(context.Background(), nil, plays.RunScope{}, runsBase)

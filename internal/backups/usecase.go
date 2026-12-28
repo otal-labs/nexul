@@ -393,6 +393,8 @@ func (s *Service) Remove(ctx context.Context) (View, error) {
 		return View{}, errBusy
 	}
 	defer s.job.Unlock()
+	s.listing.Lock() // a save going on would write the key back
+	defer s.listing.Unlock()
 	now := s.cfg.Now()
 	evt := s.settingsChanged(SettingsChangedEvent{Keep: DefaultKeep, Removed: true, ChangedBy: actorID(ctx)}, now)
 	if err := s.cfg.Repo.Forget(ctx, evt); err != nil {

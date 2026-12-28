@@ -34,6 +34,7 @@ func FuzzTicketsQuery(f *testing.F) {
 			filter := tickets.TicketFilter{
 				Query: m(query), SimilarTo: m(similar), DueFrom: m(due), DueTo: m(due), StatusID: m(status), CategoryID: &cat,
 				Developer: &dev, IDs: []string{m(label)}, ParentID: m(status), ReleaseID: m(label), WorkspaceID: m(search),
+				WaitingOn: m(developer), Priorities: []tickets.Priority{tickets.PriorityNone}, Ready: true, BlockedOnly: true,
 				View: tickets.ViewFilter{Search: m(search), Labels: []string{m(label)}, StatusIDs: []string{m(status)}, TypeID: m(label), Developers: []string{m(developer)}},
 			}
 			return ticketsQuery(filter, tickets.TicketScope{ProjectIDs: []string{m(status)}})

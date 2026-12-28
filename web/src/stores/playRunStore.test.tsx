@@ -34,6 +34,16 @@ describe("playRunStore", () => {
     expect(usePlayRunStore.getState().steps["tr-1"]).toEqual([result, text]);
   });
 
+  it("replaces an earlier call's step when it ends after a newer one began", () => {
+    const later: ActivityEntry = { ...step, call_id: "c-2", at: "2026-09-18T10:00:01Z" };
+    const result: ActivityEntry = { ...step, kind: "tool_result", at: "2026-09-18T10:00:02Z" };
+    usePlayRunStore.getState().applyFrame(frame({ activity: step }));
+    usePlayRunStore.getState().applyFrame(frame({ activity: later }));
+    usePlayRunStore.getState().applyFrame(frame({ activity: later, changed: result }));
+
+    expect(usePlayRunStore.getState().steps["tr-1"]).toEqual([result, later]);
+  });
+
   it("keeps the latest frame per trail and indexes an active trail by its target", () => {
     usePlayRunStore.getState().applyFrame(frame({ state: "starting" }));
     usePlayRunStore.getState().applyFrame(frame({ activity: step }));

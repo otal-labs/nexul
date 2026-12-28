@@ -193,6 +193,19 @@ func TestClient_Latest_NonNotFoundStatusIsRetryable(t *testing.T) {
 	assert.ErrorIs(t, err, apperrs.ErrRetryable)
 }
 
+// A server that can't reach GitHub used to tell a machine fetching its runner "internal error".
+func TestClient_GitHubUnreachable_IsRetryable(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close()
+	c := New(Config{APIBase: srv.URL})
+
+	_, err := c.Latest(t.Context(), "stable")
+	require.ErrorIs(t, err, apperrs.ErrRetryable)
+
+	_, _, err = c.Download(t.Context(), &Release{Assets: []Asset{{Name: "runner", URL: srv.URL + "/runner"}}}, "runner")
+	require.ErrorIs(t, err, apperrs.ErrRetryable)
+}
+
 func TestClient_ByTag(t *testing.T) {
 	srv, _ := fakeGitHub(t, ghRelease{TagName: "v0.1.9"}, nil, "")
 	c := New(Config{APIBase: srv.URL})

@@ -111,6 +111,30 @@ func TestObserver_PublishesLiveFramesOnStateAndActivity(t *testing.T) {
 	require.NotNil(t, frames[3].EndedAt)
 }
 
+// Calls made side by side end in any order; an open page draws each step from the frames alone.
+func TestObserver_AnEarlierCallEndsLast_ItsFrameCarriesIt(t *testing.T) {
+	f := newRunnerFixture()
+	_, obs := driveTurn(t, f, ticketRun())
+	call := func(id, summary string) harness.Activity {
+		return harness.Activity{Kind: harness.ActivityToolCall, CallID: id, Tool: "Bash", Summary: summary}
+	}
+	ended := call("a", "go test")
+	ended.Kind = harness.ActivityToolResult
+
+	obs.OnStarted("sess-1")
+	obs.OnActivity(call("a", "go test"))
+	obs.OnActivity(call("b", "go vet"))
+	obs.OnActivity(ended)
+	obs.OnActivity(call("c", "go build"))
+
+	frames := f.live.snapshot()
+	last, next := frames[len(frames)-2], frames[len(frames)-1]
+	require.NotNil(t, last.Changed)
+	assert.Equal(t, ActivityEntry(ended), *last.Changed)
+	assert.Equal(t, "b", last.Activity.CallID, "a list row still shows the newest step")
+	assert.Nil(t, next.Changed, "told once")
+}
+
 func TestObserver_SecondTerminal_IsIgnored(t *testing.T) {
 	f := newRunnerFixture()
 	_, obs := driveTurn(t, f, ticketRun())

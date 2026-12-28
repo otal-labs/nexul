@@ -954,3 +954,22 @@ func TestChatRepo_PageConversations_ListsWhatThePageLetsThrough(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{"chan-1", "dm-1"}, memberIDs, "no doc or ticket thread")
 }
+
+// Each of the last two members to leave at the same moment has read the other as staying, so only the write can refuse one.
+func TestChatRepo_RemoveParticipants_BothOfTheLastTwo_KeepsOne(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	_, err := s.db.Exec(`INSERT INTO users (id, login, created_at, updated_at) VALUES ('u-1', 'alice', 1, 1), ('u-2', 'bob', 1, 1);
+INSERT INTO conversations (id, workspace_id, kind, name, private, created_by, created_at, updated_at) VALUES ('conv-leads', 'workspace-default', 'channel', 'leads', 1, 'u-1', 1, 1);
+INSERT INTO conversation_participants (conversation_id, user_id, created_at) VALUES ('conv-leads', 'u-1', 1), ('conv-leads', 'u-2', 1)`)
+	require.NoError(t, err)
+
+	require.NoError(t, s.Chat.RemoveParticipants(ctx, "conv-leads", []string{"u-1"}))
+	err = s.Chat.RemoveParticipants(ctx, "conv-leads", []string{"u-2"})
+
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	got, err := s.Chat.GetConversation(ctx, "conv-leads")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"u-2"}, got.ParticipantIDs)
+}
