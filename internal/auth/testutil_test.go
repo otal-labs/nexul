@@ -55,6 +55,8 @@ type fakeUserStore struct {
 	profileEvents []eventbus.OutboxEvent
 	// owners hold some workspace's Owner role, and with it every permission.
 	owners map[string]bool
+	// providerErr fails every look-up by a provider's account.
+	providerErr error
 }
 
 func newFakeUserStore() *fakeUserStore {
@@ -147,6 +149,9 @@ func (f *fakeUserStore) CreateFirstUser(_ context.Context, id *Identity, _ ...ev
 func (f *fakeUserStore) GetUserByProvider(_ context.Context, provider Provider, providerUserID string) (*User, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.providerErr != nil {
+		return nil, f.providerErr
+	}
 	id, ok := f.byKey[userKey(provider, providerUserID)]
 	if !ok {
 		return nil, apperrs.ErrNotFound

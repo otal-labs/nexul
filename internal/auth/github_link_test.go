@@ -192,11 +192,17 @@ func TestConnectGitHub(t *testing.T) {
 
 	t.Run("reconnecting the GitHub account already linked keeps one identity and a fresh token", func(t *testing.T) {
 		gh := &fakeGranter{fakeGitHub: fakeGitHub{user: ghUser("1", "alice")}, grant: GitHubGrant{AccessToken: "ghu_first"}}
-		s, _, links := newGitHubLinkHarness(t, gh)
+		s, users, links := newGitHubLinkHarness(t, gh)
 		token, err := s.Login(t.Context(), "good-code")
 		require.NoError(t, err)
 		userID := mustVerify(t, s, token)
 		links.links[userID] = GitHubLink{UserID: userID, NeedsReconnect: true}
+
+		users.providerErr = errors.New("database is locked")
+		err = connectGitHub(t, s, userID)
+		require.ErrorIs(t, err, users.providerErr)
+		assert.NotErrorIs(t, err, apperrs.ErrConflict, "nobody else has the account")
+		users.providerErr = nil
 
 		gh.grant = GitHubGrant{AccessToken: "ghu_again"}
 		require.NoError(t, connectGitHub(t, s, userID))

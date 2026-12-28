@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -196,8 +197,14 @@ func (s *Service) CompleteIdentityLink(ctx context.Context, provider Provider, s
 	if err := s.stillSignedIn(ctx, userID, claims.SessionID); err != nil {
 		return err
 	}
-	if provider == ProviderGitHub && s.ownsIdentity(ctx, user.ID, pu.ID) {
-		return s.keepGitHubLink(ctx, user.ID, grant)
+	if provider == ProviderGitHub {
+		owned, err := s.ownsIdentity(ctx, user.ID, pu.ID)
+		if err != nil {
+			return err
+		}
+		if owned {
+			return s.keepGitHubLink(ctx, user.ID, grant)
+		}
 	}
 	identity := providerIdentity(user.ID, provider, pu)
 	identity.CreatedAt = s.cfg.Now()
@@ -211,9 +218,15 @@ func (s *Service) CompleteIdentityLink(ctx context.Context, provider Provider, s
 }
 
 // ownsIdentity reports a GitHub account already linked to userID, which Connect GitHub reconnects instead of linking.
-func (s *Service) ownsIdentity(ctx context.Context, userID, githubUserID string) bool {
+func (s *Service) ownsIdentity(ctx context.Context, userID, githubUserID string) (bool, error) {
 	owner, err := s.cfg.Users.GetUserByProvider(ctx, ProviderGitHub, githubUserID)
-	return err == nil && owner.ID == userID
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("find who the GitHub account belongs to: %w", err)
+	}
+	return owner.ID == userID, nil
 }
 
 // UnlinkIdentity detaches one of the caller's sign-in accounts; the store refuses the last one.

@@ -157,8 +157,15 @@ func (s *Service) ListForMember(ctx context.Context, workspaceID, actorUserID st
 		return nil, err
 	}
 	rs, err := s.List(ctx, workspaceID)
-	if err != nil || s.held(ctx, workspaceID, actorUserID).Has(permissions.RolesRead) {
-		return rs, err
+	if err != nil {
+		return nil, err
+	}
+	held, err := s.held(ctx, workspaceID, actorUserID)
+	if err != nil {
+		return nil, err
+	}
+	if held.Has(permissions.RolesRead) {
+		return rs, nil
 	}
 	for i, r := range rs {
 		rs[i] = nameOnly(r)
@@ -173,8 +180,15 @@ func (s *Service) GetForMember(ctx context.Context, workspaceID, roleID, actorUs
 		return nil, err
 	}
 	r, err := s.Get(ctx, workspaceID, roleID)
-	if err != nil || s.held(ctx, workspaceID, actorUserID).Has(permissions.RolesRead) {
-		return r, err
+	if err != nil {
+		return nil, err
+	}
+	held, err := s.held(ctx, workspaceID, actorUserID)
+	if err != nil {
+		return nil, err
+	}
+	if held.Has(permissions.RolesRead) {
+		return r, nil
 	}
 	return nameOnly(r), nil
 }
@@ -422,15 +436,20 @@ func (s *Service) requireHolds(ctx context.Context, workspaceID, actorUserID str
 	if s.perms == nil {
 		return permissions.RequireHeld(grant, nil)
 	}
-	return permissions.RequireHeld(grant, permissions.SetOfStrings(s.perms.GrantablePermissions(ctx, actorUserID, workspaceID)))
+	return permissions.Told(ctx, func(ctx context.Context) error {
+		return permissions.RequireHeld(grant, permissions.SetOfStrings(s.perms.GrantablePermissions(ctx, actorUserID, workspaceID)))
+	})
 }
 
-// held is everything actorUserID holds in workspaceID, the union of their roles as the access domain answers it.
-func (s *Service) held(ctx context.Context, workspaceID, actorUserID string) permissions.Set {
+// held is everything actorUserID holds in workspaceID, the union of their roles as the access domain answers it, or the
+// read behind that answer that failed.
+func (s *Service) held(ctx context.Context, workspaceID, actorUserID string) (permissions.Set, error) {
 	if s.perms == nil {
-		return nil
+		return nil, nil
 	}
-	return permissions.SetOfStrings(s.perms.WorkspacePermissions(ctx, actorUserID, workspaceID))
+	return permissions.ToldOf(ctx, func(ctx context.Context) (permissions.Set, error) {
+		return permissions.SetOfStrings(s.perms.WorkspacePermissions(ctx, actorUserID, workspaceID)), nil
+	})
 }
 
 // requireManageRoles checks the Owner bypass, then roles:write, gating Create/Update/Delete on custom roles.
@@ -447,7 +466,11 @@ func (s *Service) requireAction(ctx context.Context, workspaceID, actorUserID st
 	if err := s.members.RequireMember(ctx, workspaceID, actorUserID); err != nil {
 		return fmt.Errorf("resolve membership in workspace %s: %w", workspaceID, err)
 	}
-	if !s.held(ctx, workspaceID, actorUserID).Has(action) {
+	held, err := s.held(ctx, workspaceID, actorUserID)
+	if err != nil {
+		return err
+	}
+	if !held.Has(action) {
 		return fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action)
 	}
 	return nil
