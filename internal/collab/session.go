@@ -53,6 +53,7 @@ type session struct {
 	hasState  bool           // the room holds stored or relayed state, so nobody seeds it
 	blank     bool           // the saved text is blank, so an empty room lacks nothing
 	seeder    *client        // the one joiner told to seed the empty room
+	seedsLate int            // seeders hung up on for being late, each giving the next one twice as long
 	editors   []string       // users who sent a writable update since the last sitting version, first edit first
 	loaded    bool           // the first joiner's replay has set leftover and snapSeq
 	snapSeq   int64          // the stored snapshot's seq: another's commit based below it lacks what that snapshot holds
@@ -64,8 +65,12 @@ type session struct {
 	sitting   *time.Timer    // ends the sitting once SittingIdle passes with no writable update
 }
 
-// seedWithin is how long the seeder has to load the text before another peer is told to: it may be a tab that sleeps.
-const seedWithin = 10 * time.Second
+// seedWithin is how long the first seeder has to load the text before another peer is told to: it may be a tab that sleeps.
+// Doubled up to maxSeedsLate times, five minutes, so that two slow lines don't take it from each other for ever.
+const (
+	seedWithin   = 10 * time.Second
+	maxSeedsLate = 5
+)
 
 // SittingIdle is how long a room's text may go without a writable update before the sitting's version is written.
 const SittingIdle = 5 * time.Minute
@@ -161,21 +166,36 @@ func (s *session) claimSeed(c *client) bool {
 // lacksText is whether the saved text is still to be loaded into the room; callers hold s.mu.
 func (s *session) lacksText() bool { return !s.hasState && !s.blank }
 
-// timeSeed has another peer seed the room if c, told to, has not in time; what c sends after that is refused, so the text goes
-// in once.
+// timeSeed has another editor seed the room if c, told to, has not in time. c is hung up on: its page may hold its own copy
+// by then, and merged with the other's it would show the text twice.
 func (s *session) timeSeed(c *client) {
-	time.AfterFunc(seedWithin, func() {
+	time.AfterFunc(seedWithin<<s.seedsLate, func() {
 		defer logging.Recover(s.log, "collab seed timer")
 		s.mu.Lock()
-		late := s.seeder == c && s.lacksText()
-		if late {
-			s.seeder = nil
+		if s.seeder != c || !s.lacksText() {
+			s.mu.Unlock()
+			return
 		}
+		if !s.otherEditor(c) {
+			s.timeSeed(c)
+			s.mu.Unlock()
+			return
+		}
+		s.seedsLate = min(s.seedsLate+1, maxSeedsLate)
 		s.mu.Unlock()
-		if late {
-			s.handOffSeed(c)
-		}
+		s.leave(c)
+		c.hangUp()
 	})
+}
+
+// otherEditor is whether somebody besides c could seed the room; callers hold s.mu.
+func (s *session) otherEditor(c *client) bool {
+	for p := range s.clients {
+		if p != c && p.mode == ModeEdit && !p.stale {
+			return true
+		}
+	}
+	return false
 }
 
 // writable refuses a viewer's writes, a dropped peer's, and any write to a locked doc; a failed lock lookup refuses too.
@@ -207,7 +227,8 @@ func (s *session) writable(ctx context.Context, c *client) bool {
 
 // handleUpdate persists and relays one Y.js update; a persistence failure logs but still relays, except of the first one, such
 // as the seed: a room that stored nothing has to be seeded again, or it would open blank from then on. Nor is anything taken
-// before the seed, or the room would hold that instead of the text: its author joins again and brings it along.
+// before the seed, or the room would hold that instead of the text: only a page from before it was told to wait types that
+// early, and a reset has it start afresh and offer the words as a copy.
 func (s *session) handleUpdate(ctx context.Context, c *client, m ClientMsg) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -220,10 +241,10 @@ func (s *session) handleUpdate(ctx context.Context, c *client, m ClientMsg) {
 		return
 	}
 	if s.lacksText() && c != s.seeder {
+		c.stale = true
 		s.mu.Unlock()
-		s.log.Info("collab: hung up on a peer that typed before the text was in", "doc", s.docID, "user", c.id)
-		s.leave(c)
-		c.hangUp()
+		s.log.Info("collab: reset a peer that typed before the text was in", "doc", s.docID, "user", c.id)
+		_ = s.send(c, ServerMsg{Type: msgReset, Seq: s.lastReset()}) //nolint:errcheck // a peer gone has nothing to start afresh
 		return
 	}
 	first := !s.hasState
@@ -533,7 +554,7 @@ func (s *session) leave(c *client) {
 	}
 	s.mu.Unlock()
 	s.broadcast(nil, ServerMsg{Type: msgLeave, ClientID: clientID})
-	s.handOffSeed(nil)
+	s.handOffSeed()
 }
 
 // startOver empties a room whose first update could not be stored: its author joins again with what it holds.
@@ -543,21 +564,17 @@ func (s *session) startOver(c *client) {
 	s.mu.Lock()
 	s.hasState = false
 	s.mu.Unlock()
-	s.handOffSeed(nil)
+	s.handOffSeed()
 }
 
-// handOffSeed tells one of the peers to seed an empty room whose seeder is gone, or late, who gets it back when there is no
-// other.
-func (s *session) handOffSeed(late *client) {
+// handOffSeed tells one of the peers to seed an empty room whose seeder is gone.
+func (s *session) handOffSeed() {
 	s.mu.Lock()
 	var next *client
 	for c := range s.clients {
-		if c != late && s.claimSeed(c) {
+		if s.claimSeed(c) {
 			next = c
 		}
-	}
-	if late != nil {
-		s.claimSeed(late)
 	}
 	text := s.text
 	s.mu.Unlock()

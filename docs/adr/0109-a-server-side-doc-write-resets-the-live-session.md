@@ -52,7 +52,9 @@ What makes that safe:
 
 Amended 2026-12-28: the text goes into an empty room before anything else, and once. The `seed` frame carries the saved text,
 since the copy a browser fetched may be from before a write it has not heard of. Until the seed is stored, the hub takes no
-edit from anybody but the seeder: another peer that types is hung up on and brings its words when it joins again, and a rename
-is saved without a snapshot. `init` tells the others to wait, so their pages show the saved text read-only instead of a blank
-editor. A seeder that has sent nothing for ten seconds, such as a sleeping tab, is replaced, and what it sends after that is
-refused.
+edit from anybody but the seeder, and a rename is saved without a snapshot. `init` tells every page to wait, the seeder's own
+until its `seed` frame is there, so each shows the saved text read-only instead of a blank editor. A page from before this
+that types all the same is sent a `reset`: it starts afresh and offers its words as a copy. A seeder that has sent nothing
+for ten seconds, such as a sleeping tab, is hung up on once another editor is there to take over, since its page may hold its
+own copy by then and would merge the other's into it. Each time doubles the wait, up to five minutes, so two slow lines get
+the text in all the same.

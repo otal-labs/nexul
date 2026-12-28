@@ -104,7 +104,8 @@ export class RelayCollabProvider {
   private savedName = "";
   // The saved text is blank, so a word to seed without a text is no older server's.
   private blank = false;
-  // Somebody else is loading the text, and until it is here an editor would show none and take what is typed for all of it.
+  // The text is still to come, from somebody else or with the word to load it, and until then an editor would show none and
+  // take what is typed for all of it.
   private awaitsText = false;
   // This doc came back to an empty room and gave it its text, so the seed would only put the saved text over it.
   private keepsOwn = false;
@@ -371,8 +372,8 @@ export class RelayCollabProvider {
       this.leftover = server.leftover;
       this.resync(server.doc);
     }
-    this.awaitsText = init.awaits;
-    if (!init.awaits) this.options.onSynced?.();
+    this.awaitsText = init.awaits || init.seeds;
+    if (!this.awaitsText) this.options.onSynced?.();
   }
 
   private textLanded() {

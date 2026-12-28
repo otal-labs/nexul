@@ -362,8 +362,6 @@ func TestSessionSeed_NothingGoesInBeforeTheText(t *testing.T) {
 	s := newTestSession(store)
 	s.writer = writer
 	alice, bob, carol := newTestClient("alice"), newTestClient("bob"), newTestClient("carol")
-	hungUp := false
-	bob.hangUp = func() { hungUp = true }
 	require.NoError(t, s.sendInit(ctx, alice))
 	assert.False(t, drain(t, alice).Awaits)
 	require.NoError(t, s.sendInit(ctx, bob))
@@ -374,7 +372,8 @@ func TestSessionSeed_NothingGoesInBeforeTheText(t *testing.T) {
 	refused := drain(t, bob)
 	assert.True(t, refused.Refused && refused.Behind, "he commits again once the text is in")
 	s.handleUpdate(ctx, bob, ClientMsg{Type: msgUpdate, Update: "eA=="})
-	assert.True(t, hungUp, "he joins again, and brings what he typed along")
+	assert.Equal(t, []string{msgReset}, types(t, bob), "only a tab from before the wait lets him type; it starts afresh and offers his words as a copy")
+	s.handleUpdate(ctx, bob, ClientMsg{Type: msgUpdate, Update: "eQ=="})
 	replay, err := store.LoadReplay(ctx, "doc-1")
 	require.NoError(t, err)
 	assert.Equal(t, Replay{}, replay)
@@ -390,32 +389,87 @@ func TestSessionSeed_NothingGoesInBeforeTheText(t *testing.T) {
 	assert.False(t, init.Awaits)
 }
 
-func TestSessionSeed_ALateSeederIsReplacedAndSeedsNothingAfterwards(t *testing.T) {
+// The late seeder's page holds its own copy of the text by now, so refusing that copy is not enough: it would merge the
+// other one into it and send both.
+func TestSessionSeed_ALateSeederIsHungUpOnOnceSomebodyElseCanSeed(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		store := newFakeStore()
 		s := newTestSession(store)
 		s.writer = &fakeWriter{start: "saved"}
-		alice, bob := newTestClient("alice"), newTestClient("bob")
+		alice, vera, bob := newTestClient("alice"), newTestClient("vera"), newTestClient("bob")
+		vera.mode = ModeView
 		hungUp := false
 		alice.hangUp = func() { hungUp = true }
 		require.NoError(t, s.sendInit(ctx, alice))
+		require.NoError(t, s.sendInit(ctx, vera))
 		time.Sleep(seedWithin + time.Second)
 		synctest.Wait()
-		assert.Equal(t, []string{msgInit, msgSeed}, types(t, alice), "alone in the room, it stays hers")
+		assert.Equal(t, []string{msgInit, msgSeed}, types(t, alice), "the only editor, it stays hers")
+		assert.False(t, hungUp)
 		require.NoError(t, s.sendInit(ctx, bob))
 		time.Sleep(seedWithin + time.Second)
 		synctest.Wait()
-		assert.Equal(t, []string{msgInit, msgSeed}, types(t, bob))
-
-		s.handleUpdate(ctx, alice, ClientMsg{Type: msgUpdate, Update: "bGF0ZQ=="})
-		s.handleUpdate(ctx, bob, ClientMsg{Type: msgUpdate, Update: "c2VlZA=="})
 		assert.True(t, hungUp)
+		assert.Equal(t, []string{msgInit, msgLeave, msgSeed}, types(t, bob))
+
+		s.handleUpdate(ctx, bob, ClientMsg{Type: msgUpdate, Update: "c2VlZA=="})
+		s.handleUpdate(ctx, alice, ClientMsg{Type: msgUpdate, Update: "bGF0ZQ=="})
 		replay, err := store.LoadReplay(ctx, "doc-1")
 		require.NoError(t, err)
 		require.Len(t, replay.Increments, 1, "the text goes in once")
 		assert.Equal(t, "bob", replay.Increments[0].ActorID)
+		s.leave(vera)
 		s.leave(bob)
+	})
+}
+
+// Two people who both need longer than the wait to load the text took it from each other for ever.
+func TestSessionSeed_TwoSlowSeedersGetTheTextIn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		store := newFakeStore()
+		s := newTestSession(store)
+		s.writer = &fakeWriter{start: "saved"}
+		done := make(chan struct{})
+		var people sync.WaitGroup
+		for _, name := range []string{"alice", "bob"} {
+			people.Go(func() {
+				for {
+					c := newTestClient(name)
+					gone := make(chan struct{})
+					c.hangUp = func() { close(gone) }
+					if !assert.NoError(t, s.sendInit(ctx, c)) {
+						return
+					}
+					for here := true; here; {
+						select {
+						case <-done:
+							s.leave(c)
+							return
+						case <-gone:
+							here = false
+						case data := <-c.send:
+							var m ServerMsg
+							assert.NoError(t, json.Unmarshal(data, &m))
+							if m.Type == msgSeed {
+								people.Go(func() {
+									time.Sleep(3 * seedWithin)
+									s.handleUpdate(ctx, c, ClientMsg{Type: msgUpdate, Update: "c2VlZA=="})
+								})
+							}
+						}
+					}
+					time.Sleep(time.Second)
+				}
+			})
+		}
+		time.Sleep(10 * time.Minute)
+		replay, err := store.LoadReplay(ctx, "doc-1")
+		require.NoError(t, err)
+		assert.Len(t, replay.Increments, 1)
+		close(done)
+		people.Wait()
 	})
 }
 

@@ -62,12 +62,13 @@ describe("RelayCollabProvider", () => {
 
   // An editor on a room whose text is still to come is blank, and what is typed into it was saved in place of the text.
   it.each([
-    ["the text somebody else loads", "update"],
-    ["the word to load it itself", "seed"],
-  ])("is synced only with %s", (_, type) => {
+    ["the text somebody else loads", { awaits: true }, "update"],
+    ["the word to load it, once that is its turn", { awaits: true }, "seed"],
+    ["the text it is told at once to load, still on its way over a slow line", { seeds: true }, "seed"],
+  ])("is synced only with %s", (_, told, type) => {
     const onSynced = vi.fn();
     const { socket } = setup({ onSynced });
-    socket.dispatch(JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [], awaits: true }));
+    socket.dispatch(JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [], ...told }));
     expect(onSynced).not.toHaveBeenCalled();
 
     const seeder = new Y.Doc();
