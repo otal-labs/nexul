@@ -268,3 +268,18 @@ func TestUpdateSkills_OverHTTP(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), `"kind":"skills"`, "the setup dialog tells an update's turn from a setup turn")
 	assert.NotContains(t, rec.Body.String(), `"skills_outdated":true`)
 }
+
+func TestUpdateSkills_APanicInTheTurn_EndsItAndTellsTheRunsEnd(t *testing.T) {
+	t.Parallel()
+	f := newSetupFixture(t)
+	f.outdate(t)
+	f.exch.StartTurnFn = func(context.Context, harness.Target, string, harness.TurnPrompts) (harness.StartResult, error) {
+		panic("an odd frame")
+	}
+
+	run := f.updateSkills(t)
+
+	turn := f.turns(run.RunID)["codex"]
+	assert.Equal(t, SetupTurnFailed, turn.State)
+	assert.Equal(t, []SetupTurnOutcome{{Provider: "codex", State: SetupTurnFailed, Status: turn.Status}}, f.finished(t, run.RunID).Providers)
+}
