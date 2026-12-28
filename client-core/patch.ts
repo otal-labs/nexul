@@ -1,3 +1,5 @@
+import { HIDDEN } from "@nexul/client-core/visibleText";
+
 export type PatchRowKind = "hunk" | "context" | "add" | "remove" | "note";
 
 export interface PatchRow {
@@ -35,10 +37,6 @@ export const patchRows = (patch: string): PatchRow[] => {
   }
   return rows;
 };
-
-// What would make a line read as other code than it is: control and format characters, every bidirectional control among
-// them, characters fonts draw nothing for, the blank braille cell, and any space or line separator but the plain space.
-const HIDDEN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zs}\p{Zl}\p{Zp}\u2800]/gu;
 
 export const showHidden = (text: string): string =>
   text.replace(HIDDEN, (c) => (c === "\t" || c === " " ? c : `‹U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}›`));
