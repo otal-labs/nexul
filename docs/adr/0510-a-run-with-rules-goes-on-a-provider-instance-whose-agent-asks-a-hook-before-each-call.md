@@ -76,8 +76,9 @@ Off by default: no rule, no copy, no hook, and a run asks its computer nothing m
 
 It stops mistakes, not an attacker, and the settings page and the guide say so. The agent runs as the computer's own user. A
 script it writes, a `claude` it starts, or `rm -r -f` for a rule on `rm -rf` does what the rule refuses, and a search across a
-folder can print a refused file's lines. The matcher reads quotes, `&&`, `$(…)`, `sh -c`, `sudo` and here-documents, so an agent
-that is not trying to get round it does not by accident.
+folder can print a refused file's lines. The matcher reads quotes, `&&`, `$(…)`, `sh -c`, `sudo`, here-documents, and what
+PowerShell and `cmd` are given to run, so an agent that is not trying to get round it does not by accident. A command it can't
+read, encoded or nested too deep to finish soon, is refused whatever the rules.
 
 ## Left for later
 

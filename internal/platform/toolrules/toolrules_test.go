@@ -54,7 +54,7 @@ func TestCheck_ACommandRuleNamesAScriptHoweverItIsReached(t *testing.T) {
 	for pattern, lines := range map[string][]string{
 		"./deploy.sh": {"./deploy.sh prod", "deploy.sh", "bash -c './deploy.sh prod'", "/srv/shop/deploy.sh", "bash ./deploy.sh prod", "source ./deploy.sh", ". ./deploy.sh",
 			"sh -x scripts/deploy.sh", "bash -eu -o pipefail ./deploy.sh", "sudo bash ./deploy.sh", "/bin/bash deploy.sh", "pwsh -NoProfile -File ./deploy.sh",
-			"powershell -Exec Bypass -File ./deploy.sh", "PowerShell.exe ./deploy.sh prod"},
+			"powershell -Exec Bypass -File ./deploy.sh", "PowerShell.exe ./deploy.sh prod", "pwsh -File ./deploy.sh -c prod"},
 		"scripts/release.sh prod": {"scripts/release.sh prod", "./scripts/release.sh prod --now"},
 		"/usr/bin/rm":             {"/usr/bin/rm x", "rm x"},
 	} {
@@ -124,7 +124,15 @@ func TestCheck_ACommandRuleHoldsEveryWayAShellReachesTheCommand(t *testing.T) {
 		"bash <<EOF\ngit push origin master\nEOF", "eval 'git push origin master'", "(git push origin master)", "{ git push origin master; }",
 		"if true; then git push origin master; fi", "git push origin master 2>&1 | tail -1", "git status &\ngit push origin master", "diff <(git push origin master) x",
 		`powershell -Exec Bypass -Command "git push origin master"`, "pwsh -Command git push origin master", "PowerShell.exe -NoP -c git push origin master",
-		`pwsh -ExecutionPolicy Bypass -com "cd x; git push origin master"`, "powershell git push origin master", "cmd /c git push origin master", `cmd.exe //C "git push origin master"`,
+		`pwsh -ExecutionPolicy Bypass -com "cd x; git push origin master"`, "powershell git push origin master", `powershell "git push origin master"`, "POWERSHELL.EXE -Command git push origin master",
+		`powershell /Command "git push origin master"`, `pwsh --command "git push origin master"`, `pwsh -cwa "git push origin master"`, `pwsh –Command "git push origin master"`,
+		"pwsh -Command - <<'EOF'\ngit push origin master\nEOF", "pwsh <<'EOF'\ngit push origin master\nEOF", `powershell -Command "& {git push origin master}"`, `powershell -Command "if (Test-Path x) {git push origin master}"`,
+		`powershell -Command "& 'C:\Program Files\Git\cmd\git.exe' push origin master"`, "pwsh -c \"git push `\norigin master\"", `pwsh -c "iex 'git push origin master'"`,
+		`pwsh -c "Start-Process -FilePath git -ArgumentList 'push','origin','master' -Wait"`,
+		"cmd /c git push origin master", `cmd.exe //C "git push origin master"`, "CMD.EXE /c git push origin master", `cmd /s/c "git push origin master"`, `cmd /c"git push origin master"`, "cmd <<EOF\ngit push origin master\nEOF",
+		`cmd /c "C:\Git\bin\git.exe push origin master"`, `cmd /c "C:\Program Files\Git\cmd\git.exe" push origin master`, `cmd /c "git pu^sh origin master"`, `cmd /c "echo # & git push origin master"`,
+		`cmd /c "start git push origin master"`, `cmd /c "call git push origin master"`,
+		"GIT push origin master", "bash -ci 'git push origin master'", "bash -c -e 'git push origin master'", "fish --command='git push origin master'", "fish --command 'git push origin master'",
 		"git push origin HEAD:master", "git push origin +master", "git push origin refs/heads/master", "git push origin +HEAD:refs/heads/master", "git push origin :master",
 		"git push origin 'master", "find . -name x -exec rm -rf {} ;", "ls | xargs rm -rf",
 	} {
@@ -133,10 +141,26 @@ func TestCheck_ACommandRuleHoldsEveryWayAShellReachesTheCommand(t *testing.T) {
 	for _, line := range []string{
 		"git push origin feature/x", "git pull origin master", "echo 'git push origin master'", "git log # git push origin master", "git commit -m \"don't git push origin master\"",
 		"cat > notes.md <<'EOF'\ndon't run: git push origin master\nEOF", "rm -r build", "bash notes.sh git push origin master", "bash --norc", "git push origin feature; git checkout master", "git push origin master:feature",
+		`pwsh -c "echo 'git push origin master'"`, `powershell -Command "Get-ChildItem | Where-Object { $_.Name -like '*.go' }"`, `cmd /c "dir /b & echo done"`, "bash -euo pipefail -c 'go test ./...'",
 	} {
 		assert.Nil(t, check(t, rules, call(t, "Bash", map[string]string{"command": line})), line)
 	}
 	assert.NotNil(t, check(t, rules, call(t, "mcp__nexul__command_run", map[string]string{"command": "git push origin master"})), "a command another tool runs is held too")
+}
+
+// A check that hangs lets the call go on some versions of an agent, so a line that cannot be read soon is held as it is.
+func TestCheck_ACommandNobodyCanReadIsHeld(t *testing.T) {
+	rules := []Rule{{Kind: KindPath, Pattern: ".env"}}
+	for _, line := range []string{
+		"powershell -EncodedCommand ZwBpAHQA", "pwsh -NoProfile -enc ZwBpAHQA", "pwsh -e ZwBpAHQA",
+		strings.Repeat("eval ", 20) + "make x", strings.Repeat("find cmd /c ", 24), strings.Repeat("find eval ", 24), strings.Repeat("$(", 20) + "x" + strings.Repeat(")", 20),
+	} {
+		assert.Same(t, Unread, check(t, rules, call(t, "Bash", map[string]string{"command": line})), line)
+		assert.Less(t, len(splitLine(line, unixShell)), 100_000, "what was read before giving up")
+	}
+	for _, line := range []string{"xargs prettier " + strings.Repeat("web/src/main.tsx ", 5000), "bash -c 'cat > notes.md <<EOF\n" + strings.Repeat("a line of notes\n", 20_000) + "EOF'"} {
+		assert.Nil(t, check(t, rules, call(t, "Bash", map[string]string{"command": line})), "long, but plain")
+	}
 }
 
 func TestCheck_APathRuleHoldsTheFileToolsAndTheShell(t *testing.T) {
