@@ -26,6 +26,7 @@ import (
 	"github.com/otal-labs/nexul/internal/backups"
 	"github.com/otal-labs/nexul/internal/backups/testutil"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/paging"
@@ -1230,4 +1231,47 @@ func lockedForStart(t *testing.T, dbPath string) *storage.DatabaseLock {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, lock.Release()) })
 	return lock
+}
+
+// duringSave runs meanwhile once between a save reading the settings and storing them, or gives it long enough to if it waits.
+type duringSave struct {
+	backups.Repo
+	meanwhile func()
+}
+
+func (r *duringSave) SetSettings(ctx context.Context, s backups.Settings, evts ...eventbus.OutboxEvent) error {
+	if run := r.meanwhile; run != nil {
+		r.meanwhile = nil
+		done := make(chan struct{})
+		go func() { defer close(done); run() }()
+		select {
+		case <-done:
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	return r.Repo.SetSettings(ctx, s, evts...)
+}
+
+// A save writes back every setting it read, so a key removed in between came back, and stayed in the instance.
+func TestRemove_WhileAnotherTabSaves_LeavesNoKey(t *testing.T) {
+	t.Parallel()
+	repo := &duringSave{}
+	in := newInstance(t, func(c *backups.Config) { repo.Repo, c.Repo = c.Repo, repo })
+	_, patch := newBucket(t)
+	_, err := in.svc.Update(onDevice(t.Context()), patch)
+	require.NoError(t, err)
+	removed := make(chan error, 1)
+	repo.meanwhile = func() {
+		_, err := in.svc.Remove(t.Context())
+		removed <- err
+	}
+
+	_, err = in.svc.Update(onDevice(t.Context()), backups.Patch{Keep: ptr(3)})
+
+	require.NoError(t, err)
+	require.NoError(t, <-removed)
+	v, err := in.svc.View(t.Context())
+	require.NoError(t, err)
+	assert.False(t, v.SecretSet)
+	assert.Empty(t, v.Bucket)
 }
