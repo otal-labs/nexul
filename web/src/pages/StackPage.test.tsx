@@ -511,6 +511,21 @@ describe("StackPage", () => {
       expect(screen.getAllByTitle("ghcr.io/oscar/api:v1").length).toBeGreaterThan(0);
     });
 
+    it("offers a run stack whose repository is gone its running image, and no Rollback to the commit it was built from", async () => {
+      const user = userEvent.setup();
+      mocks.get.mockImplementation((url: string) => {
+        if (url === "/api/stacks/stack-1") return Promise.resolve({ data: { ...stack, strategy: "run" } });
+        if (url === "/api/stacks/stack-1/deploys") return Promise.resolve({ data: { items: [built], total: 1, last_healthy: built, rollback_to: built } });
+        if (url === "/api/stacks/stack-1/services") return Promise.resolve({ data: [container] });
+        return Promise.resolve({ data: [] });
+      });
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "Deploy" }));
+      expect(await screen.findByRole("button", { name: "Redeploy" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Rollback" })).not.toBeInTheDocument();
+    });
+
     it("offers Rollback to the commit of a build, and says it is built again", async () => {
       const user = userEvent.setup();
       serve([built], { ...stack, build_source: { repo_owner: "acme", repo_name: "api", branch: "main" } });

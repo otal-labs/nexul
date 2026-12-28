@@ -32,7 +32,7 @@ const chat = () =>
     [["getChatConversations", "ws-2"], []],
     [["getChatUnread", "ws-1"], {}],
     [["getChatUnread", "ws-2"], {}],
-    [["getChatMessages", "c-1", undefined], [message("m-1")]],
+    [["getChatMessages", "c-1"], [message("m-1")]],
   ]);
 
 const at = (pathname: string): Location => ({ pathname, search: "", hash: "", state: null, key: "default" });
@@ -47,7 +47,7 @@ describe("the chat follower", () => {
     await followFrame(chatFollower, "chat.message.created", { message: message("m-2"), workspace_id: "ws-1" }, client);
     await followFrame(chatFollower, "chat.message.updated", { message: message("m-2", { body: "edited" }) }, client);
     await followFrame(chatFollower, "chat.message.deleted", { conversation_id: "c-1", message_id: "m-1", deleted_at: "2026-09-15T00:00:00Z", workspace_id: "ws-1" }, client);
-    expect(client.getQueryData<Message[]>(["getChatMessages", "c-1", undefined])?.map((m) => [m.id, m.body, m.deleted_at])).toEqual([
+    expect(client.getQueryData<Message[]>(["getChatMessages", "c-1"])?.map((m) => [m.id, m.body, m.deleted_at])).toEqual([
       ["m-1", "m-1", "2026-09-15T00:00:00Z"],
       ["m-2", "edited", undefined],
     ]);
@@ -57,12 +57,12 @@ describe("the chat follower", () => {
     const client = seeded([
       [["getChatUnread", "ws-1"], { "c-9": 1 }],
       [["getChatUnread", "ws-2"], {}],
-      [["getChatMessages", "c-1", undefined], [message("m-1", { ticket_id: "t-1", ticket_key: "OLD-4", ticket_title: "Login loops" })]],
-      [["getChatMessages", "c-2", undefined], [message("m-2", { conversation_id: "c-2", ticket_id: "t-2" })]],
+      [["getChatMessages", "c-1"], [message("m-1", { ticket_id: "t-1", ticket_key: "OLD-4", ticket_title: "Login loops" })]],
+      [["getChatMessages", "c-2"], [message("m-2", { conversation_id: "c-2", ticket_id: "t-2" })]],
     ]);
     await followFrame(chatFollower, "ticket.project_changed", { ticket_id: "t-1", project_id: "p-2", previous_project_id: "p-1" }, client);
-    expect(isStale(client, ["getChatMessages", "c-1", undefined])).toBe(true);
-    expect(isStale(client, ["getChatMessages", "c-2", undefined])).toBe(false);
+    expect(isStale(client, ["getChatMessages", "c-1"])).toBe(true);
+    expect(isStale(client, ["getChatMessages", "c-2"])).toBe(false);
     expect(["ws-1", "ws-2"].map((id) => isStale(client, ["getChatUnread", id]))).toEqual([true, true]);
   });
 
