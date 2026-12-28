@@ -50,7 +50,7 @@ type QueueItem struct {
 	AutoPlayID    string       `json:"auto_play_id" jsonschema:"The auto play whose moment matched; empty for a run an automation queued."`
 	AutomationID  string       `json:"automation_id" jsonschema:"The automation whose runPlay queued the run; empty for an auto play's."`
 	PersonID      string       `json:"person_id" jsonschema:"Whose computer the run lands on; empty when there was nobody to run it on."`
-	RunOn         RunOn        `json:"run_on" enum:"developer,tester,causer,computer"`
+	RunOn         RunOn        `json:"run_on" enum:"developer,tester,causer,person,computer"`
 	Moment        Moment       `json:"moment" enum:"ticket.unblocked,ticket.entered_stage,ticket.created,ticket.developer_set,ticket.tester_set,ticket.test_failed,ticket.ci_failed,ticket.changes_requested,doc.created,doc.changed,stack.service_crashed,stack.service_recovered,stack.error_rate_crossed,stack.deploy_failed,schedule,automation,ticket.assigned"`
 	Priority      Level        `json:"priority" enum:"high,normal,low"`
 	Status        QueueStatus  `json:"status" enum:"queued,dispatching,started,skipped,didnt_run,cancelled"`
