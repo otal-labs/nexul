@@ -38,6 +38,8 @@ interface KanbanBoardProps {
   onGutter?: (width: number) => void;
   columns: BoardStatus[];
   swimlanes: Swimlane[];
+  /** False while the lanes hold no done tickets yet: Done then says it is loading, not that it is empty. */
+  doneIn?: boolean;
   onDrop: (actions: DragMoveAction[]) => Promise<void> | void;
   onReorderColumns: (statusIds: string[]) => Promise<void> | void;
   onAddTicket: (categoryId: string | null, statusId: string) => void;
@@ -65,6 +67,7 @@ export const KanbanBoard = ({
   maxWidth,
   columns,
   swimlanes,
+  doneIn = true,
   onDrop,
   onReorderColumns,
   onAddTicket,
@@ -83,7 +86,7 @@ export const KanbanBoard = ({
   const [activeTicket, setActiveTicket] = useState<Ticket | null>(null);
   const [overCell, setOverCell] = useState<DragCell | null>(null);
   // Post-drop order, set inside dnd-kit's drag-end batch so the overlay measures the card in its final slot, held until the drop's refetch lands.
-  const [settled, setSettled] = useState<Swimlane[] | null>(null);
+  const [settled, setSettled] = useState<{ lanes: Swimlane[]; doneIn: boolean } | null>(null);
   const [settledColumns, setSettledColumns] = useState<BoardStatus[] | null>(null);
   // An over change with the pointer still is the ghost's own layout shift; following it flips between two cells until React gives up.
   const lastOverDelta = useRef<Translate | null>(null);
@@ -114,7 +117,8 @@ export const KanbanBoard = ({
   const dropAnimation = useMemo(() => dropAnimationFor(), []);
 
   // A drop still being saved counts as made, so a card picked up meanwhile is moved on the board as it is seen.
-  const board = settled ?? swimlanes;
+  const board = settled?.lanes ?? swimlanes;
+  const boardDoneIn = settled?.doneIn ?? doneIn;
   const allTickets = board.flatMap((lane) => lane.tickets);
   const findTicket = (ticketId: string) => allTickets.find((t) => t.id === ticketId);
 
@@ -185,12 +189,14 @@ export const KanbanBoard = ({
       target,
       cellTickets,
     );
-    // Sorted by priority, a column's order is priority's: a drop changes the card's cell and never its place in one.
-    const actions = sortByPriority ? moves.filter((move) => move.kind !== "reorder") : moves;
-    if (actions.length === 0) return;
     const kindOf = (statusId: string) => columns.find((column) => column.id === statusId)?.kind;
+    // A place named by no neighbour is the top, which moves every card there down; the status alone puts the card last.
+    const placeUnknown = !boardDoneIn && kindOf(cell.status) === "done";
+    // Sorted by priority, a column's order is priority's: a drop changes the card's cell and never its place in one.
+    const actions = sortByPriority || placeUnknown ? moves.filter((move) => move.kind !== "reorder") : moves;
+    if (actions.length === 0) return;
     landsInDone(kindOf(cell.status) === "done" && kindOf(active.status) !== "done");
-    const dropped = applyDropResult(board, active.id, actions);
+    const dropped = { lanes: applyDropResult(board, active.id, actions), doneIn: boardDoneIn };
     setSettled(dropped);
     // A later drop's preview holds this one too, so it stays until its own save lands.
     void Promise.resolve(onDrop(actions)).finally(() => setSettled((now) => (now === dropped ? null : now)));
@@ -231,9 +237,9 @@ export const KanbanBoard = ({
           >
             <div className="relative mx-auto min-h-full w-full" style={{ minWidth: boardGridMinWidth(shownColumns, doneOpen) }}>
               <div className="relative space-y-3">
-                <BoardStageHeader columns={shownColumns} counts={counts} onAddTicket={onAddTicket} overflowing={overflowing} />
+                <BoardStageHeader columns={shownColumns} counts={counts} doneIn={boardDoneIn} onAddTicket={onAddTicket} overflowing={overflowing} />
                 {displaySwimlanes.map((lane) => (
-                  <SwimlaneSection key={lane.key} lane={lane} columns={shownColumns} overflowing={overflowing} />
+                  <SwimlaneSection key={lane.key} lane={lane} columns={shownColumns} doneIn={boardDoneIn} overflowing={overflowing} />
                 ))}
                 {empty}
               </div>

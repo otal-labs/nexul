@@ -1,8 +1,10 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { toast } from "sonner";
 
 import { TicketRole } from "@nexul/client-core/ticketPeople";
 import { createAfterBurst, burstQuietMs } from "@nexul/client-core/afterBurst";
+import { keepDoneOnScreen, openTicketsKey } from "@nexul/client-core/openTickets";
 import { requires } from "@nexul/client-core/requires";
 import type { OrderChange, TicketMove } from "@nexul/client-core/ticketOrder";
 import { isTrailActive } from "@nexul/client-core/trail";
@@ -17,6 +19,8 @@ import {
   statusRemoved,
   ticketCategoryMoved,
   ticketChanged,
+  ownTicketCreated,
+  ownTicketRemoved,
   ticketCreated,
   ticketEdited,
   ticketFetched,
@@ -30,8 +34,10 @@ import {
 } from "@/hooks/TicketCache";
 import { getTestTargetKey } from "@/hooks/TicketTestHooks";
 import { getAllLabelsKey } from "@/hooks/LabelHooks";
+import { getProjectStatusesKey } from "@/hooks/StatusHooks";
 import { getTicketLinkSetKey } from "@/hooks/TicketLinkHooks";
 import type { DocFeedbackFormData } from "@/models/Doc";
+import type { BoardStatus } from "@/models/Status";
 import type { BranchLink, LinkBranchFormData, LinkPRFormData, MessageTicketFormData, PRLink, SaveTicketFormData, Ticket, TicketLinks } from "@/models/Ticket";
 import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 import { type RunFrame } from "@/models/Trail";
@@ -72,19 +78,50 @@ export const useFetchTicketsByDoc = (docId: string | undefined) =>
   });
 
 // The board and pickers show titles only, so a project's list leaves bodies out; a ticket's page reads its own.
-export const useFetchTicketsByProject = (projectId: string | undefined) =>
-  useQuery({
+const ticketsByProjectQuery = (projectId: string | undefined) =>
+  queryOptions({
     queryKey: [getTicketsByProjectKey, projectId],
     queryFn: async () => (await api.get<Ticket[]>("/api/tickets", { params: { project_id: projectId, without: "body" } })).data,
     enabled: !!projectId,
   });
+
+export const useFetchTicketsByProject = (projectId: string | undefined) => useQuery(ticketsByProjectQuery(projectId));
+
+// gcTime 0: nothing follows these tickets once no board shows them, so they never come back old.
+const openTicketsQuery = (projectId: string | undefined) =>
+  queryOptions({
+    queryKey: openTicketsKey(ticketsByProjectQuery(projectId).queryKey),
+    queryFn: async ({ client, queryKey }) =>
+      keepDoneOnScreen(
+        (await api.get<Ticket[]>("/api/tickets", { params: { project_id: projectId, without: "body", open: true } })).data,
+        client.getQueryData<Ticket[]>(queryKey),
+        client.getQueryData<BoardStatus[]>([getProjectStatusesKey, projectId]),
+      ),
+    gcTime: 0,
+  });
+
+// The board paints from the open tickets and reads the whole list after them; doneIn is false until that one is here.
+export const useFetchBoardTickets = (projectId: string | undefined) => {
+  const client = useQueryClient();
+  const whole = ticketsByProjectQuery(projectId);
+  const open = openTicketsQuery(projectId);
+  const doneIn = client.getQueryData(whole.queryKey) !== undefined;
+  const first = useQuery({ ...open, enabled: !!projectId && !doneIn });
+  const all = useQuery({ ...whole, enabled: !!projectId && (doneIn || first.isFetched) });
+  // From here on only the whole list is followed, so the other must not stay behind as an older copy.
+  useEffect(() => {
+    if (doneIn) client.removeQueries({ queryKey: openTicketsKey([getTicketsByProjectKey, projectId]), exact: true });
+  }, [client, doneIn, projectId]);
+  const tickets = all.data ?? first.data;
+  return { tickets, doneIn: all.data !== undefined, error: all.error, isPending: !tickets && all.isPending };
+};
 
 export const useCreateTicket = () => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: requires("tickets:write", async (input: SaveTicketFormData) => (await api.post<Ticket>("/api/tickets", input)).data),
     onSuccess: async (created, vars) => {
-      await ticketCreated(client, created);
+      await ownTicketCreated(client, created);
       if (vars.origin_id) await client.invalidateQueries({ queryKey: [getTicketLinkSetKey, vars.origin_id] });
       if (vars.parent_id) await client.invalidateQueries({ queryKey: [getTicketLinkSetKey, vars.parent_id] });
       toast.success("Ticket created");
@@ -100,7 +137,7 @@ export const useReportDoc = () => {
     mutationFn: requires("tickets:write", async (input: DocFeedbackFormData & { doc_id: string }) =>
       (await api.post<{ ticket: Ticket; joined: boolean }>("/api/tickets/doc-feedback", input)).data),
     onSuccess: async ({ ticket, joined }) => {
-      await (joined ? ticketChanged(client, ticket.id) : ticketCreated(client, ticket));
+      await (joined ? ticketChanged(client, ticket.id) : ownTicketCreated(client, ticket));
       toast.success(joined ? "Added to the doc's open feedback ticket" : "Feedback ticket opened");
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -114,7 +151,7 @@ export const useTicketFromMessage = () => {
     mutationFn: requires("tickets:write", async (input: MessageTicketFormData & { message_id: string }) =>
       (await api.post<{ ticket: Ticket; joined: boolean }>("/api/tickets/from-message", input)).data),
     onSuccess: async ({ ticket, joined }) => {
-      await (joined ? ticketChanged(client, ticket.id) : ticketCreated(client, ticket));
+      await (joined ? ticketChanged(client, ticket.id) : ownTicketCreated(client, ticket));
       toast.success(joined ? "This message already has a ticket" : "Ticket created");
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -143,7 +180,7 @@ export const useDeleteTicket = () => {
     }),
     // Not awaited: the page leaves first, so its refetch of the deleted ticket never shows a not-found screen.
     onSuccess: (_, id) => {
-      void ticketRemoved(client, id);
+      void ownTicketRemoved(client, id);
       toast.success("Ticket deleted");
     },
     onError: (error) => toast.error(errorMessage(error)),

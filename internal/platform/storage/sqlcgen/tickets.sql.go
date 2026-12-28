@@ -1571,8 +1571,15 @@ SELECT tickets.id, tickets.title, CAST('' AS TEXT) AS body, tickets.status, tick
        CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
        CAST(COALESCE(te.id, '') AS TEXT) AS tester_id, CAST(COALESCE(te.login, tickets.tester) AS TEXT) AS tester_login
 FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
-WHERE tickets.project_id = ? ORDER BY tickets.created_at
+WHERE tickets.project_id = ?1
+  AND (CAST(?2 AS INTEGER) = 1 OR tickets.status NOT IN (SELECT statuses.id FROM statuses WHERE statuses.project_id = ?1 AND statuses.kind = 'done'))
+ORDER BY tickets.created_at
 `
+
+type ListTicketsByProjectWithoutBodyParams struct {
+	ProjectID sql.NullString
+	WithDone  int64
+}
 
 type ListTicketsByProjectWithoutBodyRow struct {
 	ID                     string
@@ -1607,9 +1614,9 @@ type ListTicketsByProjectWithoutBodyRow struct {
 	TesterLogin            string
 }
 
-// Every ticket column but body, which stays unread; body comes back empty.
-func (q *Queries) ListTicketsByProjectWithoutBody(ctx context.Context, projectID sql.NullString) ([]ListTicketsByProjectWithoutBodyRow, error) {
-	rows, err := q.db.QueryContext(ctx, listTicketsByProjectWithoutBody, projectID)
+// Every ticket column but body, which stays unread; body comes back empty. with_done 0 leaves out the done-stage columns.
+func (q *Queries) ListTicketsByProjectWithoutBody(ctx context.Context, arg ListTicketsByProjectWithoutBodyParams) ([]ListTicketsByProjectWithoutBodyRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTicketsByProjectWithoutBody, arg.ProjectID, arg.WithDone)
 	if err != nil {
 		return nil, err
 	}

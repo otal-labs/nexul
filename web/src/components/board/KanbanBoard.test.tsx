@@ -208,6 +208,24 @@ describe("KanbanBoard", () => {
     expect(onDrop).toHaveBeenCalledWith([{ kind: "status", ticketId: "t-none", status: "open" }]);
   });
 
+  it("gives a card dropped into Done a place there only once Done's own cards are in", () => {
+    const cards = (done: Ticket[]) => [lane("Sprint 1", "Sprint 1", "c-1", [ticket("t-1", "Fix login", "open", "c-1"), ...done])];
+    const doneColumns = columns.map((column) => (column.id === "in_progress" ? { ...column, kind: "done" as const } : column));
+    const dropsInto = (doneIn: boolean, done: Ticket[]) => {
+      const onDrop = vi.fn();
+      const { unmount } = renderWithClient(<KanbanBoard projectId="p-1" maxWidth="100%" columns={doneColumns} doneIn={doneIn} swimlanes={cards(done)} onDrop={onDrop} onReorderColumns={() => {}} onAddTicket={() => {}} />);
+      const active = { id: "t-1", data: { current: undefined }, rect: { current: { initial: null, translated: null } } };
+      act(() => dnd.props!.onDragStart!({ active } as unknown as DragStartEvent));
+      act(() => dnd.props!.onDragEnd!({ active, over: { id: "cell", rect: null, disabled: false, data: { current: { type: "column", statusId: "in_progress", categoryId: "c-1" } } } } as unknown as DragEndEvent));
+      unmount();
+      return onDrop.mock.calls[0]?.[0];
+    };
+    const status = { kind: "status", ticketId: "t-1", status: "in_progress" };
+
+    expect(dropsInto(false, [])).toEqual([status]);
+    expect(dropsInto(true, [ticket("t-9", "Ship search", "in_progress", "c-1")])).toEqual([status, { kind: "reorder", ticketId: "t-1", order: ["t-9", "t-1"] }]);
+  });
+
   it("keeps a dropped card in its new column while another is dragged, dropped and saved after it", async () => {
     const cards = [lane("Sprint 1", "Sprint 1", "c-1", [ticket("t-1", "Fix login", "open", "c-1"), ticket("t-2", "Ship search", "open", "c-1")])];
     const saves: (() => void)[] = [];

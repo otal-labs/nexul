@@ -91,6 +91,7 @@ beforeEach(() => {
     if (url === "/api/statuses") return { data: statuses };
     if (url === "/api/tickets/labels") return { data: ["Backend", "Frontend"] };
     if (url.endsWith("/people")) return { data: { people: [] } };
+    if (url.endsWith("/ticket-links")) return { data: { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [], blocks: [], blocked: false, parent: null, children: [] } };
     return { data: [] };
   });
 });

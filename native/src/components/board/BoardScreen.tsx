@@ -7,6 +7,7 @@ import { ScrollView } from "react-native-gesture-handler";
 
 import { namesAccount, ticketDeveloper, ticketTester } from "@nexul/client-core/ticketPeople";
 import { boardCycle, currentCycleIds as runningCycleIds } from "@nexul/client-core/cycles";
+import { isDone } from "@nexul/client-core/openTickets";
 import { deletedFilter, viewMatcher } from "@nexul/client-core/ticketViews";
 
 import { BoardDragContext, useBoardDragState, useLifted } from "@/components/board/boardDrag";
@@ -35,7 +36,7 @@ import { useFetchTicketAgents } from "@/hooks/PlayQueueHooks";
 import { useFetchProjects, useRevokedProject } from "@/hooks/ProjectHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchProvenTickets } from "@/hooks/TicketEvidenceHooks";
-import { useFetchTicketsByProject, useUpdateTicketStatus } from "@/hooks/TicketHooks";
+import { useFetchBoardTickets, useUpdateTicketStatus } from "@/hooks/TicketHooks";
 import { useFetchSubProgress } from "@/hooks/TicketLinkHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import { useFetchTicketViews, useViewContext } from "@/hooks/TicketViewHooks";
@@ -59,7 +60,7 @@ export const BoardScreen = () => {
   const canReadTickets = useAreaAccess(project?.id)?.("tickets");
   const boardId = canReadTickets ? project?.id : undefined;
   const { data: statuses, error: statusesError, isPending: statusesPending } = useFetchProjectStatuses(boardId);
-  const { data: tickets, error: ticketsError, isPending: ticketsPending } = useFetchTicketsByProject(boardId);
+  const { tickets, doneIn, error: ticketsError, isPending: ticketsPending } = useFetchBoardTickets(boardId);
   const { data: ticketTypes } = useFetchProjectTicketTypes(boardId);
   const openViewId = useBoardStore((s) => (boardId ? s.views[boardId] : undefined));
   // Read only with a view open: the sheet reads the list itself, so a board without one sends no request for it.
@@ -77,6 +78,7 @@ export const BoardScreen = () => {
     if (viewLoading) return undefined;
     return view ? tickets?.filter(viewMatcher(view.filter, viewContext)) : tickets;
   }, [viewLoading, view, viewContext, tickets]);
+  const headerCount = doneIn ? viewTickets?.length : viewTickets?.filter((t) => !isDone(t, statuses)).length;
   const { data: categories } = useFetchProjectCategories(boardId);
   const cycle = boardCycle(categories ?? []);
   const currentCycleIds = useMemo(() => runningCycleIds(categories ?? []), [categories]);
@@ -86,7 +88,7 @@ export const BoardScreen = () => {
     return cycleOnly ? mine?.filter((t) => currentCycleIds.has(t.category_id ?? "")) : mine;
   }, [viewTickets, mineOnly, me, cycleOnly, currentCycleIds]);
   const board = project && boardId && statuses && filteredTickets;
-  const { data: labelColors } = useBoardLabelColors(boardId);
+  const { data: labelColors } = useBoardLabelColors(boardId, tickets);
   const folds = useBoardStore((s) => (project ? s.folds[project.id] : undefined));
   const setFolded = useBoardStore((s) => s.setFolded);
   const openView = useBoardStore((s) => s.openView);
@@ -95,8 +97,8 @@ export const BoardScreen = () => {
   const { data: proven } = useFetchProvenTickets(board ? boardId : undefined);
   const { data: agents } = useFetchTicketAgents(board ? boardId : undefined);
   const rows = useMemo(
-    () => (board ? buildBoardRows(statuses, filteredTickets, ticketTypes, folds, subProgress, proven, agents) : []),
-    [board, statuses, filteredTickets, ticketTypes, folds, subProgress, proven, agents],
+    () => (board ? buildBoardRows(statuses, filteredTickets, ticketTypes, folds, subProgress, proven, agents, doneIn) : []),
+    [board, statuses, filteredTickets, ticketTypes, folds, subProgress, proven, agents, doneIn],
   );
   const projectId = project?.id;
   const toggleSection = useCallback((statusId: string, open: boolean) => projectId && setFolded(projectId, statusId, open), [projectId, setFolded]);
@@ -140,7 +142,7 @@ export const BoardScreen = () => {
             scrollEnabled={!holding}
             ListHeaderComponent={
               <>
-                <BoardHeader project={revoked ? undefined : project} ticketCount={viewTickets?.length} />
+                <BoardHeader project={revoked ? undefined : project} ticketCount={headerCount} openOnly={!doneIn} />
                 {isPending && <LoadingDisplay message="Loading the board" />}
                 {error && <ErrorDisplay error={error} />}
                 {updateError && <ErrorDisplay error={updateError} />}
@@ -151,8 +153,8 @@ export const BoardScreen = () => {
                 )}
                 {board && viewTickets && (
                   <HandOff after={waited}>
-                    <BoardStageSummary statuses={statuses} tickets={viewTickets} />
-                    {cycle && tickets && <BoardCycleLine cycle={cycle} statuses={statuses} tickets={tickets} />}
+                    <BoardStageSummary statuses={statuses} tickets={viewTickets} doneIn={doneIn} />
+                    {cycle && tickets && <BoardCycleLine cycle={cycle} statuses={statuses} tickets={tickets} doneIn={doneIn} />}
                     <View className="flex-row flex-wrap gap-2 px-5 pb-3 pt-2">
                       <SwitchChip label="Only mine" name="Only my tickets" on={mineOnly} onToggle={() => setMineOnly((v) => !v)} />
                       {(cycle || cycleOnly) && (

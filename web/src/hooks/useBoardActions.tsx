@@ -1,10 +1,12 @@
 import { AddCategoryForm } from "@/components/project/AddCategoryForm";
 import { useQueryClient } from "@tanstack/react-query";
 
+import { pauseReads } from "@nexul/client-core/pausedReads";
+
 import type { DragMoveAction } from "@/components/board/dragMove";
 import { useClearTicketCategory, useMoveTicketToCategory } from "@/hooks/CategoryHooks";
 import { getProjectStatusesKey, useReorderStatuses } from "@/hooks/StatusHooks";
-import { getTicketKey, ticketChanged, ticketPlaced } from "@/hooks/TicketCache";
+import { getTicketKey, getTicketsByProjectKey, ticketChanged, ticketPlaced } from "@/hooks/TicketCache";
 import { useUpdateTicketPosition, useUpdateTicketStatus } from "@/hooks/TicketHooks";
 import { useCreateTicketDialog } from "@/hooks/useCreateTicketDialog";
 import { useFormDialog } from "@/hooks/useFormDialog";
@@ -85,6 +87,7 @@ export const useBoardActions = ({ projectId }: UseBoardActionsArgs) => {
 
   const dropTicket = async (actions: DragMoveAction[]) => {
     await enqueueDrop(async () => {
+      const askAgain = await pauseReads(client, { queryKey: [getTicketsByProjectKey, projectId] });
       const takes: (() => Promise<boolean>)[] = [];
       try {
         for (const action of actions) takes.push(await runDropAction(action));
@@ -93,6 +96,7 @@ export const useBoardActions = ({ projectId }: UseBoardActionsArgs) => {
         takes.push(unanswered);
       }
       const followed = await Promise.all(takes.map((take) => take()));
+      askAgain();
       // Every ticket a drop moves sits in the dragged one's lists, so refetching those restores the whole order.
       const dragged = actions[0]?.ticketId;
       if (dragged && followed.includes(false)) await ticketChanged(client, dragged);

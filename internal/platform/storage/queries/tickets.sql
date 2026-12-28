@@ -60,7 +60,7 @@ FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON
 WHERE tickets.project_id = ? ORDER BY tickets.created_at;
 
 -- name: ListTicketsByProjectWithoutBody :many
--- Every ticket column but body, which stays unread; body comes back empty.
+-- Every ticket column but body, which stays unread; body comes back empty. with_done 0 leaves out the done-stage columns.
 SELECT tickets.id, tickets.title, CAST('' AS TEXT) AS body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at,
        tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester,
        tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.reporter_source, tickets.due_on,
@@ -68,7 +68,9 @@ SELECT tickets.id, tickets.title, CAST('' AS TEXT) AS body, tickets.status, tick
        CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
        CAST(COALESCE(te.id, '') AS TEXT) AS tester_id, CAST(COALESCE(te.login, tickets.tester) AS TEXT) AS tester_login
 FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
-WHERE tickets.project_id = ? ORDER BY tickets.created_at;
+WHERE tickets.project_id = sqlc.arg(project_id)
+  AND (CAST(sqlc.arg(with_done) AS INTEGER) = 1 OR tickets.status NOT IN (SELECT statuses.id FROM statuses WHERE statuses.project_id = sqlc.arg(project_id) AND statuses.kind = 'done'))
+ORDER BY tickets.created_at;
 
 -- name: ListTicketsByIDsWithoutBody :many
 -- The same columns as ListTicketsByProjectWithoutBody, which shares its row mapping.

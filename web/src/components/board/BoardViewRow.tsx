@@ -105,7 +105,7 @@ export const BoardViewRow = ({ view, views }: BoardViewRowProps) => {
           {!view.mine && <span className="block truncate text-xs font-normal text-muted-foreground">{view.owner_login}</span>}
         </span>
         {view.shared && <UsersIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Shared with the project" />}
-        <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{views.counts[view.id] ?? 0}</span>
+        <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{views.counts[view.id] ?? "–"}</span>
       </button>
       {view.can_edit && (
         <DropdownMenu>

@@ -18,6 +18,8 @@ interface KanbanColumnProps {
   collapsed: boolean;
   // Done folded to its strip: the cell still takes drops, its cards are counted in the stage header instead.
   folded: boolean;
+  // Its tickets are still on their way, so none here says nothing yet.
+  loading?: boolean;
   tickets: Ticket[];
 }
 
@@ -26,7 +28,7 @@ const CARD_WINDOW = 10;
 
 // One stage's cell in one lane: its own cards on the stage's well, as tall as the lane so a drop below its last card lands in it; the stage header is drawn once above every lane.
 // Folded Done has no well: its cell is bare until a card is held, when it shows where the card would land.
-const KanbanColumnImpl = ({ droppableId, laneLabel, categoryId, column, collapsed, folded, tickets }: KanbanColumnProps) => {
+const KanbanColumnImpl = ({ droppableId, laneLabel, categoryId, column, collapsed, folded, loading = false, tickets }: KanbanColumnProps) => {
   const empty = tickets.length === 0;
   const [shownCount, setShownCount] = useState(CARD_WINDOW);
   const windowed = tickets.length > shownCount ? tickets.slice(0, shownCount) : tickets;
@@ -70,7 +72,12 @@ const KanbanColumnImpl = ({ droppableId, laneLabel, categoryId, column, collapse
             Show {Math.min(hidden, CARD_WINDOW)} more of <span className="font-mono tabular-nums">{hidden}</span>
           </button>
         )}
-        {(empty || folded) && (
+        {loading && !folded && (
+          <div className="h-[76px] animate-pulse rounded-lg bg-card opacity-60">
+            <span className="sr-only">Loading tickets</span>
+          </div>
+        )}
+        {((empty && !loading) || folded) && (
           // Card-tall while a card is held, so an empty cell or the folded Done strip reads as somewhere to land.
           <EmptyRow
             flush
@@ -78,7 +85,7 @@ const KanbanColumnImpl = ({ droppableId, laneLabel, categoryId, column, collapse
               "h-6 rounded-md border border-dashed border-transparent transition-colors duration-150 ease-standard group-data-[card-drag]/board:h-20 group-data-[card-drag]/board:border-border",
             )}
           >
-            <span className="sr-only">{folded ? `${tickets.length} tickets, folded` : "No tickets"}</span>
+            <span className="sr-only">{folded ? `${loading ? "Loading" : tickets.length} tickets, folded` : "No tickets"}</span>
           </EmptyRow>
         )}
       </EnterList>
@@ -94,6 +101,7 @@ const sameColumn = (prev: KanbanColumnProps, next: KanbanColumnProps) =>
   prev.column === next.column &&
   prev.collapsed === next.collapsed &&
   prev.folded === next.folded &&
+  prev.loading === next.loading &&
   prev.tickets.length === next.tickets.length &&
   prev.tickets.every((ticket, i) => ticket === next.tickets[i]);
 

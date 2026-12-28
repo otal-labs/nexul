@@ -4,8 +4,8 @@ import { useMemo } from "react";
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
-import { useFetchTicketsByProject } from "@/hooks/TicketHooks";
 import { defineQuery } from "@/lib/liveQuery";
+import type { Ticket } from "@/models/Ticket";
 
 export const getLabelColorsKey = "getLabelColors";
 
@@ -18,8 +18,9 @@ const labelColorsQuery = defineQuery({
 });
 
 // The board asks once with its own label set, and its cards read the answer from context.
-export const useBoardLabelColors = (projectId: string | undefined) => {
-  const { data: tickets } = useFetchTicketsByProject(projectId);
+export const useBoardLabelColors = (projectId: string | undefined, tickets: Ticket[] | undefined) => {
   const labels = useMemo(() => [...new Set(tickets?.flatMap((ticket) => ticket.labels ?? []))].sort(), [tickets]);
-  return useQuery({ ...labelColorsQuery.options(projectId, labels), enabled: !!projectId && labels.length > 0 });
+  return useQuery({ ...labelColorsQuery.options(projectId, labels), enabled: !!projectId && labels.length > 0,
+    // The labels grow when the board's done tickets come in, and the ones shown keep their colours meanwhile.
+    placeholderData: (shown, query) => (query?.queryKey[1] === projectId ? shown : undefined) });
 };

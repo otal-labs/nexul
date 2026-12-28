@@ -84,7 +84,7 @@ interface FilterSets {
 
 // projectId, when given, locks the board to that project.
 // The open saved view is the URL's ?view=, and its filters stand until the person edits them.
-export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: string) => {
+export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: string, doneIn = true) => {
   const [params, setParams] = useSearchParams();
   const activeViewId = params.get("view") ?? "";
   const { data: views } = useFetchTicketViews(projectId);
@@ -153,13 +153,15 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
   // Counted from the tickets the board already holds, which access filtered, so a count never needs a request.
   const viewCounts = useMemo(() => {
     const counts: Record<string, number> = {};
+    // A view may hold done tickets, so nothing is counted until they are here.
+    if (!doneIn) return counts;
     for (const view of views ?? []) {
       const f = fromViewFilter(view.filter);
       const sets = setsFor(f);
       counts[view.id] = projectTickets.filter((t) => ticketMatchesFilters(t, f, sets)).length;
     }
     return counts;
-  }, [views, projectTickets, setsFor]);
+  }, [views, projectTickets, setsFor, doneIn]);
 
   const currentViewFilter = toViewFilter(filters);
 

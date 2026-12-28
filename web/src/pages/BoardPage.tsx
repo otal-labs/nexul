@@ -11,7 +11,7 @@ import { useBoardFilters } from "@/hooks/useBoardFilters";
 import { useBoardProjectScope } from "@/hooks/useBoardProjectScope";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
-import { useFetchTicketsByProject } from "@/hooks/TicketHooks";
+import { useFetchBoardTickets } from "@/hooks/TicketHooks";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { useSwimlanes } from "@/hooks/useSwimlanes";
 
@@ -28,7 +28,7 @@ export const BoardPage = () => {
     error,
   });
 
-  const { data: tickets, error: ticketsError, isPending: ticketsPending } = useFetchTicketsByProject(scopedProjectId);
+  const { tickets, doneIn, error: ticketsError, isPending: ticketsPending } = useFetchBoardTickets(scopedProjectId);
   const { data: statuses = [] } = useFetchProjectStatuses(scopedProjectId);
   const { data: categories = [] } = useFetchProjectCategories(scopedProjectId);
 
@@ -52,7 +52,7 @@ export const BoardPage = () => {
     setSearch,
     clearAll,
     views,
-  } = useBoardFilters(tickets, scopedProjectId);
+  } = useBoardFilters(tickets, scopedProjectId, doneIn);
 
   const swimlanes = useSwimlanes(filteredTickets, categories, filters);
 
@@ -85,6 +85,7 @@ export const BoardPage = () => {
           isLoading={isPending || ticketsPending}
           error={error ?? ticketsError}
           tickets={tickets}
+          doneIn={doneIn}
           swimlanes={swimlanes}
           columns={statuses}
           bar={{
