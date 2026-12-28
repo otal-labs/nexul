@@ -1614,6 +1614,7 @@ type Notification struct {
 	CreatedAt    int64
 	WorkspaceID  string
 	ReadAt       sql.NullInt64
+	CoversSince  sql.NullInt64
 }
 
 type NotificationDelivery struct {

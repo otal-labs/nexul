@@ -35,7 +35,9 @@ item per reader that the server assembles itself.
   pass that dies between filing and marking files nothing twice after a restart. While the week before's item is still
   unread, the new week takes it over and lifts it, as the inbox does with any repeat. A timezone moved a few hours west
   ends the same week later, so a week ending within 48 hours of the last one filed is skipped, and a new week starts
-  where the last one ended. An empty week files nothing and is still marked.
+  where the last one ended, so it can hold up to nine days. The item keeps where its days begin
+  (`notifications.covers_since`) and its title says "since your last digest" when they are more than the week, so the
+  count, the title and the list it opens are the same days. One filed before that column reads the seven days before it. An empty week files nothing and is still marked.
 
 MCP text: `project_get` gains `shipped_since` and `shipped_until` and one sentence, `notification_update` gains
 `shipped_digest`; after trimming, `advertisedBudget` rises by the 391 characters they cost.

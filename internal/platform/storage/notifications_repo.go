@@ -49,6 +49,7 @@ func (r *NotificationsRepo) CreateMany(ctx context.Context, ns []*workspace.Noti
 			rows, err := q.CreateNotificationIfAbsent(ctx, sqlcgen.CreateNotificationIfAbsentParams{
 				ID: n.ID, UserID: n.UserID, WorkspaceID: n.WorkspaceID, Kind: string(n.Kind), SubjectType: string(n.SubjectType),
 				SubjectID: n.SubjectID, SubjectTitle: n.SubjectTitle, Read: boolToInt(n.Read), ReadAt: nullUnixPtr(n.ReadAt), CreatedAt: n.CreatedAt.Unix(),
+				CoversSince: nullUnixPtr(n.CoversSince),
 			})
 			if err != nil {
 				if errors.Is(classifyWriteErr(err), apperrs.ErrConflict) {
@@ -59,7 +60,7 @@ func (r *NotificationsRepo) CreateMany(ctx context.Context, ns []*workspace.Noti
 			if rows == 0 && n.Kind.LiftsOnRepeat() {
 				rows, err = q.BumpUnreadNotification(ctx, sqlcgen.BumpUnreadNotificationParams{
 					ID: n.ID, SubjectTitle: n.SubjectTitle, CreatedAt: n.CreatedAt.Unix(), UserID: n.UserID, WorkspaceID: n.WorkspaceID,
-					Kind: string(n.Kind), SubjectType: string(n.SubjectType), SubjectID: n.SubjectID,
+					Kind: string(n.Kind), SubjectType: string(n.SubjectType), SubjectID: n.SubjectID, CoversSince: nullUnixPtr(n.CoversSince),
 				})
 				if err != nil {
 					return fmt.Errorf("lift notification %s: %w", n.ID, err)
@@ -271,6 +272,7 @@ func toNotification(row sqlcgen.Notification) *workspace.Notification {
 		Read:         row.Read != 0,
 		ReadAt:       unixPtrFromNull(row.ReadAt),
 		CreatedAt:    time.Unix(row.CreatedAt, 0).UTC(),
+		CoversSince:  unixPtrFromNull(row.CoversSince),
 	}
 }
 

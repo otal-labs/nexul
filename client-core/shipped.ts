@@ -43,12 +43,13 @@ export interface ShippedWindow {
   until: string;
 }
 
-// A digest notice is dated the end of its week; seven calendar days back, as the server's AddDate steps, so a clock-change
-// week starts where the server's does. lastDay is the week's last instant, for its label.
-export const digestWeek = (createdAt: string): ShippedWindow & { lastDay: string } => {
-  const since = new Date(createdAt);
-  since.setDate(since.getDate() - 7);
-  return { since: since.toISOString(), until: createdAt, lastDay: new Date(new Date(createdAt).getTime() - 1).toISOString() };
+// The days a digest notice counted; one filed before notices kept their start covers the seven calendar days before it.
+// lastDay is their last instant, for the label.
+export const digestWeek = (notice: { created_at: string; covers_since?: string }): ShippedWindow & { lastDay: string } => {
+  const until = notice.created_at;
+  const weekBefore = new Date(until);
+  weekBefore.setDate(weekBefore.getDate() - 7);
+  return { since: notice.covers_since ?? weekBefore.toISOString(), until, lastDay: new Date(new Date(until).getTime() - 1).toISOString() };
 };
 
 // "#12 merged · #13 open": the pull requests as their number and state, merged first.

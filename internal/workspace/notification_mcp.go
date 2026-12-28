@@ -42,6 +42,7 @@ type notificationResult struct {
 	SubjectTitle    string      `json:"subject_title"`
 	Read            bool        `json:"read"`
 	CreatedAt       time.Time   `json:"created_at"`
+	CoversSince     *time.Time  `json:"covers_since,omitempty"`
 	FolderID        string      `json:"folder_id,omitempty"`
 	FolderName      string      `json:"folder_name,omitempty"`
 	FolderIsDefault bool        `json:"folder_is_default,omitempty"`
@@ -88,7 +89,7 @@ func NotificationMCPTools(s *NotificationService) []mcptool.Tool {
 				for _, n := range ns {
 					out = append(out, notificationResult{
 						ID: n.ID, WorkspaceID: n.WorkspaceID, Kind: n.Kind, SubjectType: n.SubjectType, SubjectID: n.SubjectID, SubjectTitle: pair.Around(n.SubjectTitle),
-						Read: n.Read, CreatedAt: n.CreatedAt, FolderID: n.FolderID, FolderName: n.FolderName, FolderIsDefault: n.FolderIsDefault,
+						Read: n.Read, CreatedAt: n.CreatedAt, CoversSince: n.CoversSince, FolderID: n.FolderID, FolderName: n.FolderName, FolderIsDefault: n.FolderIsDefault,
 					})
 				}
 				page := titledPage{Page: mcptool.PageOf(out, total, in.Window())}

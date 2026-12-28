@@ -19,13 +19,13 @@ import { formatDate } from "@/lib/time";
 
 const more = (count: number, noun: string) => (count > 0 ? `${count} more ${noun}` : "");
 
-// A weekly digest notice opens here: its project's week, read again as the reader can see it now, like the web's pane.
+// A weekly digest notice opens here: its project's days, read again as the reader can see it now, like the web's pane.
 export const ShippedDigestScreen = () => {
   const router = useRouter();
   const { notice: noticeId } = useLocalSearchParams<{ notice: string }>();
   const notice = useNotification(noticeId);
   const projectId = notice.data?.subject_id;
-  const week = notice.data ? digestWeek(notice.data.created_at) : undefined;
+  const week = notice.data ? digestWeek(notice.data) : undefined;
   const { data, error, isPending } = useFetchShipped(projectId, week && { since: week.since, until: week.until });
   const can = useAreaAccess(projectId);
   const empty = data && data.tickets.length + data.deploys.length === 0;
@@ -46,9 +46,9 @@ export const ShippedDigestScreen = () => {
         )}
         {notice.data && (
           <View className="gap-6 px-4">
-            {isPending && <LoadingDisplay message="Loading that week" />}
+            {isPending && <LoadingDisplay message="Loading those days" />}
             {error && <ErrorDisplay error={error} notFound="This project doesn't exist or you can't open it." className="px-0" />}
-            {empty && <EmptyRow message="Nothing from that week is yours to read any more." />}
+            {empty && <EmptyRow message="Nothing from those days is yours to read any more." />}
             {data && data.tickets.length > 0 && (
               <View className="gap-2">
                 <Microheader className="px-1">{`Tickets ${data.tickets_total}`}</Microheader>

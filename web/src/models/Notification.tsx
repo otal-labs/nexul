@@ -10,6 +10,8 @@ export interface Notification {
   subject_title: string;
   read: boolean;
   created_at: string;
+  /** Where the days a what-shipped digest counted begin; absent on every other kind and on digests from older servers. */
+  covers_since?: string;
   /** A doc's folder as it is now; absent for tickets and memories. */
   folder_id?: string;
   folder_name?: string;
