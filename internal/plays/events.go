@@ -118,7 +118,7 @@ type RunRef struct {
 	TrailID     string     `json:"trail_id"`
 	PlayID      string     `json:"play_id"`
 	PlayLabel   string     `json:"play_label"`
-	TargetType  TargetType `json:"target_type" enum:"ticket,doc,interview"`
+	TargetType  TargetType `json:"target_type" enum:"ticket,doc,interview,stack"`
 	TargetID    string     `json:"target_id"`
 	TargetTitle string     `json:"target_title"`
 	StarterID   string     `json:"starter_id"`

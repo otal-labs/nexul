@@ -334,6 +334,12 @@ func TestInstanceUpdate_BrandingLogoTravelsAsADataURL(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"clear"}, b.calls, "clear removes everything and nothing else is applied")
 
+	b.calls = nil
+	got, err := instanceCallWith(t, l, s, b, `{"branding":{"clear":false}}`)
+	require.NoError(t, err)
+	assert.Empty(t, b.calls)
+	assert.Equal(t, "Acme", got.Branding.ProductName, "a block that asks for nothing still answers what is saved")
+
 	b.calls, b.err = nil, apperrs.ErrForbidden
 	_, err = instanceCallWith(t, l, s, b, `{"branding":{"product_name":"Acme","logo":""}}`)
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
@@ -378,6 +384,13 @@ func TestInstanceUpdate_RetryFailed_SendsTheDeadAgainAloneButNotAfterAPatch(t *t
 	assert.Equal(t, 1, a.retried)
 	assert.Empty(t, a.patches, "a retry alone saves nothing")
 	assert.Zero(t, got.Audit.Dead)
+
+	for _, nothing := range []string{`{}`, `{"remove":false}`, `{"retry_failed":false}`} {
+		got, err = instanceCallAll(t, d, `{"audit":`+nothing+`}`)
+		require.NoError(t, err)
+		assert.Equal(t, 3, got.Audit.Dead, nothing)
+	}
+	assert.Equal(t, 1, a.retried, "a block that asks for nothing sends nothing")
 
 	_, err = instanceCallAll(t, d, `{"audit":{"stream_enabled":true,"retry_failed":true}}`)
 	require.ErrorIs(t, err, apperrs.ErrForbidden, "a retry after a patch is refused with the patch")
