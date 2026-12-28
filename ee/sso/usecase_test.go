@@ -52,7 +52,10 @@ func (r *fakeRepo) TurnOnOnly(_ context.Context, s Settings, keepUsers []string,
 	r.events = append(r.events, e...)
 	return nil
 }
-func (r *fakeRepo) SaveGrant(_ context.Context, userID, token string, at time.Time) error {
+func (r *fakeRepo) SaveGrant(_ context.Context, from Settings, userID, token string, at time.Time) error {
+	if from.IssuerURL != r.st.IssuerURL || from.ClientID != r.st.ClientID {
+		return nil
+	}
 	r.grants[userID] = StoredGrant{UserID: userID, RefreshToken: token}
 	r.checked[userID] = at
 	return nil

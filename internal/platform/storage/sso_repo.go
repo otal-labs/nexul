@@ -235,14 +235,23 @@ func (r *SSORepo) CanJoinAs(ctx context.Context, roleID string) (bool, error) {
 	return isOwner == 0, nil
 }
 
-// SaveGrant stores the person's refresh token sealed, replacing the one an earlier sign-in left.
-func (r *SSORepo) SaveGrant(ctx context.Context, userID, refreshToken string, at time.Time) error {
+// SaveGrant stores the person's refresh token sealed, replacing the one an earlier sign-in left. Saving another provider drops
+// every token, so one that comes after it is stored no more, or the next recheck would send it to the new provider.
+func (r *SSORepo) SaveGrant(ctx context.Context, from sso.Settings, userID, refreshToken string, at time.Time) error {
 	sealed, err := crypto.Encrypt(r.encKey, []byte(refreshToken))
 	if err != nil {
 		return fmt.Errorf("encrypt sso refresh token: %w", err)
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		if err := r.q.WithTx(tx).UpsertSSOGrant(ctx, sqlcgen.UpsertSSOGrantParams{UserID: userID, RefreshToken: []byte(sealed), CheckedAt: at.Unix()}); err != nil {
+		q := r.q.WithTx(tx)
+		cur, err := q.GetSSOSettings(ctx)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("get sso settings: %w", err)
+		}
+		if cur.IssuerUrl != from.IssuerURL || cur.ClientID != from.ClientID {
+			return nil
+		}
+		if err := q.UpsertSSOGrant(ctx, sqlcgen.UpsertSSOGrantParams{UserID: userID, RefreshToken: []byte(sealed), CheckedAt: at.Unix()}); err != nil {
 			return fmt.Errorf("save sso grant: %w", err)
 		}
 		return nil
