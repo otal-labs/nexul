@@ -57,7 +57,10 @@ export const useBoardActions = ({ projects, selectedProjectIds, projectId }: Use
   const addTicketToColumn = async (categoryId: string | null, statusId: string) => {
     const createdId = await openCreateTicketDialog?.({ categoryId: categoryId ?? "" });
     const created = client.getQueryData<Ticket>([getTicketKey, createdId]);
-    if (created && created.project_id === projectId && created.status !== statusId) await moveTicket(created.id, statusId);
+    if (!created || created.project_id !== projectId || created.status === statusId) return;
+    // The column can be deleted while the dialog is open; the ticket then stays where it landed.
+    const columns = client.getQueryData<BoardStatus[]>([getProjectStatusesKey, projectId]);
+    if (columns?.some((column) => column.id === statusId)) await moveTicket(created.id, statusId);
   };
 
   // Every step is silent and the board refetches once at the end, so no intermediate server order ever flashes through.
