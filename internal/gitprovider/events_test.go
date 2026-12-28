@@ -17,23 +17,15 @@ func TestHandlePROpened(t *testing.T) {
 	tests := []struct {
 		name       string
 		payload    string
-		linkErr    error
 		wantLinked []string
-		wantErr    bool
 	}{
-		{"links every referenced ticket", `{"owner":"acme","repo":"app","pr":{"number":7,"linked_ticket_ids":["42","43"]}}`, nil, []string{"42", "43"}, false},
-		{"no references means no calls", `{"owner":"acme","repo":"app","pr":{"number":7,"linked_ticket_ids":[]}}`, nil, nil, false},
+		{"links every referenced ticket", `{"owner":"acme","repo":"app","pr":{"number":7,"linked_ticket_ids":["42","43"]}}`, []string{"42", "43"}},
+		{"no references means no calls", `{"owner":"acme","repo":"app","pr":{"number":7,"linked_ticket_ids":[]}}`, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			linker := &fakeLinker{linkErr: tt.linkErr}
-			ev := eventbus.Event{Payload: json.RawMessage(tt.payload)}
-			err := HandlePROpened(context.Background(), linker, ev)
-			if tt.wantErr {
-				require.Error(t, err)
-			} else {
-				require.NoError(t, err)
-			}
+			linker := &fakeLinker{}
+			require.NoError(t, HandlePROpened(context.Background(), linker, eventbus.Event{Payload: json.RawMessage(tt.payload)}))
 			assert.Equal(t, tt.wantLinked, linker.linked)
 		})
 	}

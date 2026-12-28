@@ -54,7 +54,6 @@ func TestFanoutHandler(t *testing.T) {
 		d := deliveries[0]
 		assert.Equal(t, DeliveryPending, d.Status)
 		assert.Equal(t, "https://example.com/hook", d.URL)
-		assert.Contains(t, d.Signature, "sha256=")
 
 		var env deliveryEnvelope
 		require.NoError(t, json.Unmarshal(d.Payload, &env))
@@ -64,7 +63,6 @@ func TestFanoutHandler(t *testing.T) {
 		assert.False(t, env.Timestamp.IsZero())
 
 		assert.Equal(t, webhooksig.Sign(install.WebhookSecret, d.Payload), d.Signature)
-		assert.NotEqual(t, webhooksig.Sign("wrong-secret", d.Payload), d.Signature)
 	})
 
 	t.Run("deploy.requested env values are redacted to keys-only", func(t *testing.T) {

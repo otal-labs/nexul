@@ -44,13 +44,6 @@ func TestCreateCategory(t *testing.T) {
 		require.Error(t, err)
 		assert.ErrorContains(t, err, "db down")
 	})
-	t.Run("color from suggested list is valid", func(t *testing.T) {
-		s, repo, _ := newOwnerRepo(t, true)
-		repo.projects["p-1"] = &Project{ID: "p-1"}
-		c, err := s.CreateCategory(context.Background(), "p-1", "Sprint 1", colors.Cyan, nil)
-		require.NoError(t, err)
-		assert.Equal(t, colors.Cyan, c.Color)
-	})
 }
 
 func TestListCategories(t *testing.T) {
@@ -62,30 +55,7 @@ func TestListCategories(t *testing.T) {
 	require.Len(t, cats, 1)
 }
 
-func TestListCategoriesByProject(t *testing.T) {
-	t.Run("filters by project", func(t *testing.T) {
-		s, repo, _ := newOwnerRepo(t, true)
-		repo.projects["p-1"] = &Project{ID: "p-1"}
-		repo.projects["p-2"] = &Project{ID: "p-2"}
-		catRepo(s).cats["c-1"] = &Category{ID: "c-1", ProjectID: "p-1"}
-		catRepo(s).cats["c-2"] = &Category{ID: "c-2", ProjectID: "p-2"}
-		cats, err := s.ListCategoriesByProject(context.Background(), "p-1")
-		require.NoError(t, err)
-		require.Len(t, cats, 1)
-		assert.Equal(t, "c-1", cats[0].ID)
-	})
-}
-
 func TestRenameCategory(t *testing.T) {
-	t.Run("renames and keeps identity", func(t *testing.T) {
-		s, repo, _ := newOwnerRepo(t, true)
-		repo.projects["p-1"] = &Project{ID: "p-1"}
-		catRepo(s).cats["c-1"] = &Category{ID: "c-1", ProjectID: "p-1", Name: "Sprint 1"}
-		c, err := s.UpdateCategory(context.Background(), "c-1", ptrTo("Sprint 2"), ptrTo(colors.Color("")), nil)
-		require.NoError(t, err)
-		assert.Equal(t, "Sprint 2", c.Name)
-		assert.Equal(t, "c-1", c.ID)
-	})
 	t.Run("sets and clears color", func(t *testing.T) {
 		s, _, _ := newOwnerRepo(t, true)
 		catRepo(s).cats["c-1"] = &Category{ID: "c-1", Name: "Sprint 1", Color: colors.Cyan}
@@ -111,17 +81,6 @@ func TestReorderCategories(t *testing.T) {
 		require.Len(t, catRepo(s).events, 1)
 		assert.Equal(t, TopicCategoryReordered, catRepo(s).events[0].Topic)
 		assert.Equal(t, CategoryReorderedEvent{ProjectID: "p-1", CategoryIDs: []string{"c-2", "c-1"}}, catRepo(s).events[0].Payload)
-	})
-}
-
-func TestDeleteCategory(t *testing.T) {
-	t.Run("deletes category", func(t *testing.T) {
-		s, repo, _ := newOwnerRepo(t, true)
-		repo.projects["p-1"] = &Project{ID: "p-1"}
-		catRepo(s).cats["c-1"] = &Category{ID: "c-1", ProjectID: "p-1"}
-		require.NoError(t, s.DeleteCategory(context.Background(), "c-1"))
-		_, ok := catRepo(s).cats["c-1"]
-		assert.False(t, ok)
 	})
 }
 
@@ -163,23 +122,9 @@ func TestCreateTicketType(t *testing.T) {
 		require.Error(t, err)
 		assert.ErrorContains(t, err, "db down")
 	})
-	t.Run("color from suggested list is valid", func(t *testing.T) {
-		s, _, _ := newOwnerRepo(t, true)
-		tt, err := s.CreateTicketType(context.Background(), "p-1", "bug", colors.Cyan)
-		require.NoError(t, err)
-		assert.Equal(t, colors.Cyan, tt.Color)
-	})
 }
 
 func TestRenameTicketType(t *testing.T) {
-	t.Run("renames and keeps identity", func(t *testing.T) {
-		s, _, _ := newOwnerRepo(t, true)
-		typeRepo(s).types["t-1"] = &TicketType{ID: "t-1", Name: "bug"}
-		tt, err := s.RenameTicketType(context.Background(), "t-1", ptrTo("defect"), ptrTo(colors.Color("")))
-		require.NoError(t, err)
-		assert.Equal(t, "defect", tt.Name)
-		assert.Equal(t, "t-1", tt.ID)
-	})
 	t.Run("sets and clears color", func(t *testing.T) {
 		s, _, _ := newOwnerRepo(t, true)
 		typeRepo(s).types["t-1"] = &TicketType{ID: "t-1", Name: "bug", Color: colors.Cyan}
@@ -225,27 +170,6 @@ func TestSetTicketTypeDoneChecklist_DropsMarkersAndBlanks_AndAnEmptyListClears(t
 	assert.Equal(t, []string{}, tt.DoneChecklist)
 }
 
-func TestDeleteTicketType(t *testing.T) {
-	t.Run("deletes unused type", func(t *testing.T) {
-		s, _, _ := newOwnerRepo(t, true)
-		typeRepo(s).types["t-1"] = &TicketType{ID: "t-1"}
-		require.NoError(t, s.DeleteTicketType(context.Background(), "t-1"))
-		_, ok := typeRepo(s).types["t-1"]
-		assert.False(t, ok)
-	})
-}
-
-func TestReorderTicketTypes(t *testing.T) {
-	t.Run("reorders", func(t *testing.T) {
-		s, _, _ := newOwnerRepo(t, true)
-		typeRepo(s).types["a"] = &TicketType{ID: "a", ProjectID: "p-1"}
-		typeRepo(s).types["b"] = &TicketType{ID: "b", ProjectID: "p-1"}
-		require.NoError(t, s.ReorderTicketTypes(context.Background(), "p-1", []string{"b", "a"}))
-		assert.Equal(t, 0, typeRepo(s).types["b"].Position)
-		assert.Equal(t, 1, typeRepo(s).types["a"].Position)
-	})
-}
-
 func TestCreateStatus(t *testing.T) {
 	t.Run("kind defaults to backlog", func(t *testing.T) {
 		s, _, _ := newOwnerRepo(t, true)
@@ -286,27 +210,6 @@ func TestRenameStatus(t *testing.T) {
 	})
 }
 
-func TestReorderStatuses(t *testing.T) {
-	t.Run("reorders", func(t *testing.T) {
-		s, _, _ := newOwnerRepo(t, true)
-		statusRepo(s).statuses["a"] = &Status{ID: "a", ProjectID: "p-1"}
-		statusRepo(s).statuses["b"] = &Status{ID: "b", ProjectID: "p-1"}
-		require.NoError(t, s.ReorderStatuses(context.Background(), "p-1", []string{"b", "a"}))
-		assert.Equal(t, 0, statusRepo(s).statuses["b"].Position)
-		assert.Equal(t, 1, statusRepo(s).statuses["a"].Position)
-	})
-}
-
-func TestDeleteStatus(t *testing.T) {
-	t.Run("deletes unused status", func(t *testing.T) {
-		s, _, _ := newOwnerRepo(t, true)
-		statusRepo(s).statuses["s-1"] = &Status{ID: "s-1"}
-		require.NoError(t, s.DeleteStatus(context.Background(), "s-1"))
-		_, ok := statusRepo(s).statuses["s-1"]
-		assert.False(t, ok)
-	})
-}
-
 // A board finds what a frame changed by its project, so a frame without one reaches no open board.
 func TestBoardEdits_NameTheirProjectAndTheNewOrder(t *testing.T) {
 	ctx := context.Background()
@@ -318,6 +221,8 @@ func TestBoardEdits_NameTheirProjectAndTheNewOrder(t *testing.T) {
 	}
 	require.NoError(t, s.ReorderStatuses(ctx, "p-1", []string{"b", "a"}))
 	require.NoError(t, s.ReorderTicketTypes(ctx, "p-1", []string{"b", "a"}))
+	assert.Equal(t, []int{0, 1}, []int{statusRepo(s).statuses["b"].Position, statusRepo(s).statuses["a"].Position}, "the saved order of statuses")
+	assert.Equal(t, []int{0, 1}, []int{typeRepo(s).types["b"].Position, typeRepo(s).types["a"].Position}, "the saved order of ticket types")
 	require.NoError(t, s.DeleteCategory(ctx, "a"))
 	require.NoError(t, s.DeleteTicketType(ctx, "a"))
 	require.NoError(t, s.DeleteStatus(ctx, "a"))

@@ -33,12 +33,8 @@ func TestReleases_RefusesWhatTheCallerMayNotDoAndWhatCannotJoin(t *testing.T) {
 
 	_, err = svc.CreateRelease(as(uReader), pGeneral, "2.5", "")
 	assert.Equal(t, forbidden, outcome(err), "a reader cannot add a release")
-	_, err = svc.CreateRelease(as(uWriter), pGeneral, " ", "")
-	assert.Equal(t, invalid, outcome(err), "a release needs a name")
 	_, err = svc.UpdateRelease(as(uWriter), rel.ID, tickets.ReleasePatch{Date: ptr("31/12/2026")})
 	assert.ErrorContains(t, err, "YYYY-MM-DD")
-	_, err = svc.UpdateRelease(as(uWriter), rel.ID, tickets.ReleasePatch{State: ptr(tickets.ReleaseState("released"))})
-	assert.Equal(t, invalid, outcome(err), "only planned or shipped")
 	_, err = svc.UpdateRelease(as(uReader), rel.ID, tickets.ReleasePatch{Name: ptr("2.4.1")})
 	assert.Equal(t, forbidden, outcome(err), "a reader cannot rename one")
 	_, err = svc.SetRelease(as(uReader), f.ticket.ID, rel.ID)

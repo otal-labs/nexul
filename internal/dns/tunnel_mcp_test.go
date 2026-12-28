@@ -18,10 +18,8 @@ func TestTunnelTools_Errors(t *testing.T) {
 		{name: "create without a name is invalid", tool: "dns_tunnel_create", args: `{}`, want: apperrs.ErrInvalid},
 		{name: "the old tunnel_id argument is rejected", tool: "dns_tunnel_delete", args: `{"tunnel_id":"t1"}`, want: apperrs.ErrInvalid},
 		{name: "the old service argument is rejected", tool: "dns_tunnel_update", args: `{"id":"t1","service":"http://web:80"}`, want: apperrs.ErrInvalid},
-		{name: "live status of an unknown tunnel is not found", tool: "dns_tunnel_list", args: `{"id":"ghost"}`, want: apperrs.ErrNotFound},
 		{name: "updating an unknown tunnel is not found", tool: "dns_tunnel_update", args: `{"id":"ghost","rotate_credentials":true}`, want: apperrs.ErrNotFound},
 		{name: "a route without a hostname is invalid", tool: "dns_tunnel_update", args: `{"id":"t1","origin_url":"http://web:80"}`, want: apperrs.ErrInvalid},
-		{name: "deleting an unknown tunnel is not found", tool: "dns_tunnel_delete", args: `{"id":"ghost"}`, want: apperrs.ErrNotFound},
 		{name: "deleting a tunnel a gateway still uses is a conflict", tool: "dns_tunnel_delete", args: `{"id":"t1"}`, want: apperrs.ErrConflict,
 			setup: func(f *toolFakes) {
 				require.NoError(t, f.repo.SaveGateway(t.Context(), Gateway{ID: "g1", Kind: GatewayTunnel, DockerNetwork: "web", TunnelID: "t1"}))

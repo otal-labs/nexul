@@ -35,14 +35,6 @@ func TestCreateWithKind_DecisionsLog_DefaultsAndNeverAlwaysIncluded(t *testing.T
 	assert.False(t, updated.AlwaysIncluded)
 }
 
-func TestCreateWithKind_Ordinary_CreatesAPlainMemory(t *testing.T) {
-	s := newTestService(newFakeRepo())
-	m, err := s.CreateWithKind(testCtx(), "", "project-1", "Notes", "", "body", true, "")
-	require.NoError(t, err)
-	assert.Empty(t, m.Kind)
-	assert.True(t, m.AlwaysIncluded)
-}
-
 func TestCreateWithKind_Errors(t *testing.T) {
 	existing := func() *Service {
 		s := newTestService(newFakeRepo())

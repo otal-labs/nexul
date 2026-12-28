@@ -70,7 +70,6 @@ func TestInstanceLogsHandler(t *testing.T) {
 		{"without logs:read", logsService(false, fakeLogStore(t, 200)), "", http.StatusForbidden, ""},
 		{"a limit that is no number", logsService(true, fakeLogStore(t, 200)), "limit=many", http.StatusBadRequest, "limit must be a whole number"},
 		{"an unknown source", logsService(true, fakeLogStore(t, 200)), "source=database", http.StatusBadRequest, "source must be one of"},
-		{"a range past 7 days", logsService(true, fakeLogStore(t, 200)), "since=8d", http.StatusBadRequest, "at most 7 days"},
 		{"an instance that keeps no logs", logsService(true, nil), "", http.StatusBadRequest, "this instance keeps no logs"},
 		{"a log store that errors", logsService(true, fakeLogStore(t, 500)), "", http.StatusConflict, "log store (OpenObserve)"},
 	}

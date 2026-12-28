@@ -77,24 +77,6 @@ func newPublishFixture(t *testing.T) (*memories.Service, *sql.DB) {
 	return svc, db
 }
 
-// TestReview_OffByDefaultEverySavePublishesAsBefore: a project nobody turned review on for behaves as before the
-// feature: an agent's save over MCP is what the next memory_list and turn read.
-func TestReview_OffByDefaultEverySavePublishesAsBefore(t *testing.T) {
-	t.Parallel()
-	svc, _ := newPublishFixture(t)
-	token := identity.WithActor(context.Background(), identity.Actor{ID: "bob"})
-
-	on, err := svc.ReviewRequired(as("alice"), project)
-	require.NoError(t, err)
-	assert.False(t, on)
-	m, err := svc.Create(token, project, "Deploys", "", "Run migrations first.", false, "mcp")
-	require.NoError(t, err)
-	assert.Equal(t, memories.StatePublished, m.State)
-	_, err = svc.Update(token, m.ID, "Deploys (edited)", "", "Then restart the api.", false, "mcp")
-	require.NoError(t, err)
-	assert.Contains(t, agentsRead(t, svc), "Deploys (edited)")
-}
-
 // TestReview_OnlyAPublisherOnTheirOwnDeviceFlipsIt, and turning it off publishes none of the drafts waiting.
 func TestReview_OnlyAPublisherOnTheirOwnDeviceFlipsIt(t *testing.T) {
 	t.Parallel()

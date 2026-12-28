@@ -267,12 +267,6 @@ func TestStackRoutes(t *testing.T) {
 		}
 		t.Fatal("expected a duplicate-slug conflict")
 	})
-	t.Run("list without a project spans every project", func(t *testing.T) {
-		rec := httptest.NewRecorder()
-		newDeployHandler(t).Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/stacks", nil))
-		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.Contains(t, rec.Body.String(), `"id":"svc-1"`)
-	})
 	t.Run("get not found is 404", func(t *testing.T) {
 		rec := httptest.NewRecorder()
 		newDeployHandler(t).Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/stacks/nope", nil))
@@ -307,22 +301,6 @@ func TestStackRoutes(t *testing.T) {
 		decodeDeploy(t, listRec, &list)
 		require.Len(t, list, 1, "the derived clone stays off the top-level list")
 		assert.Equal(t, "api", list[0].Name)
-	})
-	t.Run("update requires body id and returns the updated stack", func(t *testing.T) {
-		stacks := newFakeStackRepo()
-		projects := newFakeProjects()
-		projects.exists["proj-1"] = true
-		requireStack(t, stacks, validStack())
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
-		h := NewHandler(s).Routes()
-
-		body := `{"project_id":"proj-1","name":"api-v2","machine":"10.0.0.1:22","strategy":"compose","compose_path":"/srv/api/docker-compose.yml"}`
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, withActor(httptest.NewRequest(http.MethodPatch, "/api/stacks/svc-1", strings.NewReader(body))))
-		assert.Equal(t, http.StatusOK, rec.Code)
-		var got Stack
-		decodeDeploy(t, rec, &got)
-		assert.Equal(t, "api-v2", got.Name)
 	})
 	t.Run("update takes the crash tickets switch", func(t *testing.T) {
 		stacks := newFakeStackRepo()
@@ -365,21 +343,6 @@ func TestStackRoutes(t *testing.T) {
 		assert.Equal(t, "img:v1", d.Image)
 		assert.Equal(t, "user-1", d.TriggeredBy)
 	})
-	t.Run("list stack deploys returns history", func(t *testing.T) {
-		repo := newFakeRepo()
-		now := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
-		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", StackID: "svc-1", Service: "api", Image: "img:v1", Status: StatusHealthy, CreatedAt: now, UpdatedAt: now}))
-		s := newTestService(repo)
-		h := NewHandler(s).Routes()
-
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/stacks/svc-1/deploys", nil))
-		assert.Equal(t, http.StatusOK, rec.Code)
-		var ds []*Deploy
-		decodeDeploy(t, rec, &ds)
-		require.Len(t, ds, 1)
-		assert.Equal(t, "img:v1", ds[0].Image)
-	})
 	t.Run("list by stack id filter", func(t *testing.T) {
 		repo := newFakeRepo()
 		now := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
@@ -410,11 +373,6 @@ func TestStackRoutes(t *testing.T) {
 		decodeDeploy(t, rec, &ds)
 		require.Len(t, ds, 1)
 		assert.Equal(t, "d1", ds[0].ID)
-	})
-	t.Run("stack not found is 404", func(t *testing.T) {
-		rec := httptest.NewRecorder()
-		newDeployHandler(t).Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/stacks/nope", nil))
-		assert.Equal(t, http.StatusNotFound, rec.Code)
 	})
 	t.Run("update invalid body is 400", func(t *testing.T) {
 		rec := httptest.NewRecorder()

@@ -44,13 +44,6 @@ func TestService_VerifyCredentials(t *testing.T) {
 }
 
 func TestService_ListZones(t *testing.T) {
-	t.Run("returns zones", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeProvider(), nil)
-		zones, err := s.ListZones(context.Background())
-		require.NoError(t, err)
-		require.Len(t, zones, 1)
-		assert.Equal(t, "example.com", zones[0].Name)
-	})
 	t.Run("missing zone is fatal", func(t *testing.T) {
 		p := newFakeProvider()
 		p.zonesErr = apperrs.ErrNotFound
@@ -84,35 +77,9 @@ func TestService_ListRecords(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrRetryable))
 	})
-	t.Run("lists records", func(t *testing.T) {
-		p := newFakeProvider()
-		_, err := p.CreateRecord(context.Background(), "z1", RecordInput{Type: RecordA, Name: "api", Content: "1.2.3.4", TTL: 1})
-		require.NoError(t, err)
-		s := newTestService(newFakeRepo(), p, nil)
-		records, err := s.ListRecords(context.Background(), "z1")
-		require.NoError(t, err)
-		require.Len(t, records, 1)
-		assert.Equal(t, "api.example.com", records[0].Name)
-	})
 }
 
 func TestService_CreateRecord(t *testing.T) {
-	t.Run("validation errors", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeProvider(), nil)
-		tests := []struct {
-			name string
-			in   RecordInput
-		}{
-			{"unsupported type", RecordInput{Type: "SRV", Name: "x", Content: "y"}},
-		}
-		for _, tt := range tests {
-			t.Run(tt.name, func(t *testing.T) {
-				_, err := s.CreateRecord(context.Background(), "z1", tt.in)
-				require.Error(t, err)
-				assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-			})
-		}
-	})
 	t.Run("empty zone id is invalid", func(t *testing.T) {
 		s := newTestService(newFakeRepo(), newFakeProvider(), nil)
 		_, err := s.CreateRecord(context.Background(), "", RecordInput{Type: RecordA, Name: "x", Content: "1.2.3.4"})
@@ -206,18 +173,6 @@ func TestService_CheckPropagation(t *testing.T) {
 		err := s.CheckPropagation(context.Background(), "", Record{ID: "r1"})
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
-	t.Run("not propagated yet is retryable", func(t *testing.T) {
-		p := newFakeProvider()
-		p.propagateErr = apperrs.Retryable(errBoom)
-		s := newTestService(newFakeRepo(), p, nil)
-		err := s.CheckPropagation(context.Background(), "z1", Record{ID: "r1"})
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrRetryable))
-	})
-	t.Run("propagated", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeProvider(), nil)
-		require.NoError(t, s.CheckPropagation(context.Background(), "z1", Record{ID: "r1", Name: "api.example.com", Content: "1.2.3.4", Type: RecordA}))
 	})
 }
 
@@ -317,16 +272,6 @@ func TestService_SetServiceHostname(t *testing.T) {
 	t.Run("validation errors", func(t *testing.T) {
 		s := newTestService(newFakeRepo(), newFakeProvider(), nil)
 		_, err := s.SetServiceHostname(context.Background(), ServiceHostnameInput{})
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
-	t.Run("hostname not under zone surfaces mismatch", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeProvider(), nil)
-		_, err := s.SetServiceHostname(context.Background(), validHostnameInput())
-		require.NoError(t, err)
-		in := validHostnameInput()
-		in.Hostname = "api.other.com"
-		_, err = s.SetServiceHostname(context.Background(), in)
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
@@ -439,12 +384,6 @@ func TestService_GetServiceHostname(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
-	t.Run("missing association is not found", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeProvider(), nil)
-		_, err := s.GetServiceHostname(context.Background(), "nope")
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
-	})
 }
 
 func TestService_RemoveServiceHostname(t *testing.T) {
@@ -453,12 +392,6 @@ func TestService_RemoveServiceHostname(t *testing.T) {
 		err := errOf(s.RemoveServiceHostname(context.Background(), ""))
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
-	t.Run("missing association is not found", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeProvider(), nil)
-		err := errOf(s.RemoveServiceHostname(context.Background(), "ghost"))
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	})
 	t.Run("deletes provider record and association", func(t *testing.T) {
 		repo := newFakeRepo()

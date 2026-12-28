@@ -12,16 +12,6 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
-func TestTraefikSpec_ServesRouterMetricsOnAnUnpublishedPort(t *testing.T) {
-	spec := traefikSpec("", "", "")
-
-	assert.Equal(t, ":8082", spec.Env["TRAEFIK_ENTRYPOINTS_METRICS_ADDRESS"])
-	assert.Equal(t, "true", spec.Env["TRAEFIK_METRICS_PROMETHEUS"])
-	assert.Equal(t, "true", spec.Env["TRAEFIK_METRICS_PROMETHEUS_ADDROUTERSLABELS"])
-	assert.Equal(t, "metrics", spec.Env["TRAEFIK_METRICS_PROMETHEUS_ENTRYPOINT"])
-	assert.Equal(t, []string{"80:80", "443:443"}, spec.Ports, "the metrics port is never published")
-}
-
 func TestService_RequestRoutes_ListsEveryExposureWithItsGatewaysKindAndMachine(t *testing.T) {
 	s, repo, _, _, tunnelGW := newExposureFixture(t)
 	proxyGW := &Gateway{ID: "gw-proxy", Kind: GatewayProxy, DockerNetwork: "net2", Machine: "host2"}

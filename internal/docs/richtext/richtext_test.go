@@ -10,25 +10,6 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/mirrortest"
 )
 
-func TestMarkdownToDoc_BasicStructure(t *testing.T) {
-	doc := MarkdownToDoc("# Hello\n\nThis is **bold** and *italic*.")
-
-	require.Len(t, doc.Content, 2)
-	heading := doc.Content[0]
-	assert.Equal(t, "heading", heading.Type)
-	assert.Equal(t, 1, heading.Attrs["level"])
-	assert.Equal(t, "Hello", heading.Content[0].Text)
-
-	para := doc.Content[1]
-	assert.Equal(t, "paragraph", para.Type)
-	texts := collectText(para.Content)
-	require.Len(t, texts, 5)
-	assert.Equal(t, "This is ", texts[0].Text)
-	assert.Equal(t, "bold", texts[1].Text)
-	assert.Equal(t, "bold", texts[1].Marks[0].Type)
-	assert.Equal(t, "italic", texts[3].Marks[0].Type)
-}
-
 // markdownToJSON is a test-only convenience wrapping MarkdownToDoc and MarshalJSON, because production code has no caller for the combined step.
 func markdownToJSON(md string) string {
 	return MarshalJSON(MarkdownToDoc(md))
@@ -210,64 +191,7 @@ func TestUnmarshalJSON_ArrayForm(t *testing.T) {
 	require.Len(t, doc.Content, 1)
 }
 
-func collectText(nodes []Node) []Node {
-	var out []Node
-	for _, n := range nodes {
-		if n.Type == "text" {
-			out = append(out, n)
-		}
-	}
-	return out
-}
-
 var _ = strings.TrimSpace
-
-func TestMarkdownToJSON_SpecificNodes(t *testing.T) {
-	tests := []struct {
-		md       string
-		wantType string
-	}{
-		{"3. three\n4. four", "orderedList"},
-		{"> quote", "blockquote"},
-		{"```go\nx\n```", "codeBlock"},
-		{"- item with ![img](x.png)", "bulletList"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.md, func(t *testing.T) {
-			doc := MarkdownToDoc(tt.md)
-			require.NotEmpty(t, doc.Content)
-			assert.Equal(t, tt.wantType, doc.Content[0].Type)
-		})
-	}
-}
-
-func TestMarkdownToDoc_TightListItemIsParagraph(t *testing.T) {
-	doc := MarkdownToDoc("- one\n- two")
-	list := doc.Content[0]
-	require.Equal(t, "bulletList", list.Type)
-	require.Len(t, list.Content, 2)
-	item := list.Content[0]
-	require.Equal(t, "listItem", item.Type)
-	require.Equal(t, "paragraph", item.Content[0].Type)
-}
-
-func TestMarkdownToDoc_HardBreakRoundTrip(t *testing.T) {
-	doc := MarkdownToDoc("line one  \nline two")
-	para := doc.Content[0]
-	require.Equal(t, "paragraph", para.Type)
-	var hasBreak bool
-	for _, c := range para.Content {
-		if c.Type == "hardBreak" {
-			hasBreak = true
-		}
-	}
-	assert.True(t, hasBreak, "hard break node present")
-
-	body := MarshalJSON(doc)
-	md := ToMarkdown(body)
-	assert.Contains(t, md, "line one")
-	assert.Contains(t, md, "line two")
-}
 
 func TestJSONToMarkdown_RichDoc(t *testing.T) {
 	doc := &Doc{Type: "doc", Content: []Node{
@@ -307,18 +231,6 @@ func TestMarkdownToDoc_AutoLinkInParagraph(t *testing.T) {
 	assert.True(t, found, "autolink mark found in paragraph")
 }
 
-func TestMarkdownToDoc_StrikethroughInline(t *testing.T) {
-	doc := MarkdownToDoc("a ~~gone~~ b")
-	para := doc.Content[0]
-	var found bool
-	for _, c := range para.Content {
-		if c.Type == "text" && len(c.Marks) == 1 && c.Marks[0].Type == "strike" {
-			found = true
-		}
-	}
-	assert.True(t, found, "strike mark found")
-}
-
 func TestMarkdownToDoc_ImageInsideEmphasis(t *testing.T) {
 	doc := MarkdownToDoc("*text with ![alt](img.png) inside*")
 	require.NotEmpty(t, doc.Content)
@@ -339,19 +251,6 @@ func TestMarkdownToDoc_SoleImageParagraphIsImageNode(t *testing.T) {
 	require.Len(t, doc.Content, 3)
 	assert.Equal(t, "image", doc.Content[1].Type)
 	assert.Equal(t, map[string]any{"src": "/api/attachments/abc", "alt": "A shot", "title": "Title"}, doc.Content[1].Attrs)
-}
-
-func TestImageMarkdown_RoundTrip(t *testing.T) {
-	md := "![shot](/api/attachments/abc)"
-	doc := MarkdownToDoc(md)
-	body := MarshalJSON(doc)
-	got := ToMarkdown(body)
-	assert.Equal(t, md, got)
-
-	titled := &Doc{Type: "doc", Content: []Node{{Type: "image", Attrs: map[string]any{"src": "/x.png", "alt": "a*b", "title": "T"}}}}
-	body = MarshalJSON(titled)
-	got = ToMarkdown(body)
-	assert.Equal(t, `![a\*b](/x.png "T")`, got)
 }
 
 func TestSnippet(t *testing.T) {

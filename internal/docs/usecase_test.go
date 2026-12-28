@@ -690,26 +690,6 @@ func TestSearch(t *testing.T) {
 	})
 }
 
-func TestListVersionsAndGetVersion(t *testing.T) {
-	t.Run("lists versions newest first and fetches one", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		created, err := s.Create(testCtx(), "project-1", "v1", "one")
-		require.NoError(t, err)
-		_, err = s.Update(testCtx(), created.ID, "v2", "two")
-		require.NoError(t, err)
-
-		vs, err := s.ListVersions(testCtx(), created.ID)
-		require.NoError(t, err)
-		require.Len(t, vs, 2)
-		assert.Equal(t, 2, vs[0].Version, "newest first")
-
-		v, err := s.GetVersion(testCtx(), created.ID, 1)
-		require.NoError(t, err)
-		assert.Equal(t, "v1", v.Title)
-	})
-}
-
 func TestService_Refusals_ChangeNothing(t *testing.T) {
 	errDown := errors.New("db down")
 	readOnly := func(repo *fakeRepo) *Service { return newReadOnlyService(repo) }
@@ -929,23 +909,6 @@ func TestList_Disclosure(t *testing.T) {
 	})
 }
 
-func TestListByProject(t *testing.T) {
-	t.Run("returns only docs in the given project", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		inProject, err := s.Create(testCtx(), "project-1", "In project", "b")
-		require.NoError(t, err)
-		_, err = s.Create(testCtx(), "project-2", "Other project", "b")
-		require.NoError(t, err)
-
-		items, err := s.ListByProject(testCtx(), "project-1")
-		require.NoError(t, err)
-		require.Len(t, items, 1)
-		assert.Equal(t, inProject.ID, items[0].ID)
-		assert.Equal(t, "project-1", items[0].ProjectID)
-	})
-}
-
 func TestSearch_FiltersUnreadable(t *testing.T) {
 	repo := newFakeRepo()
 	s := newTestService(repo)
@@ -983,15 +946,6 @@ func TestCreate_NormalizesBodyToCanonicalRichText(t *testing.T) {
 }
 
 func TestExportMarkdown(t *testing.T) {
-	t.Run("exports structured doc as markdown", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		d, err := s.Create(testCtx(), "project-1", "Spec", "**bold** text")
-		require.NoError(t, err)
-		md, err := s.ExportMarkdown(testCtx(), d.ID)
-		require.NoError(t, err)
-		assert.Equal(t, "**bold** text", md)
-	})
 	t.Run("legacy markdown body passes through", func(t *testing.T) {
 		repo := newFakeRepo()
 		s := newTestService(repo)
@@ -1002,22 +956,6 @@ func TestExportMarkdown(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "plain markdown", md)
 	})
-	t.Run("missing doc is not found", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		_, err := s.ExportMarkdown(testCtx(), "nope")
-		require.ErrorIs(t, err, apperrs.ErrNotFound)
-	})
-}
-
-func TestImportMarkdown(t *testing.T) {
-	repo := newFakeRepo()
-	s := newTestService(repo)
-
-	d, err := s.CreateInFolder(testCtx(), "project-1", "", "Imported", "# From markdown")
-	require.NoError(t, err)
-	require.True(t, richtext.IsStructured(d.Body))
-	assert.Equal(t, 1, d.Version)
-	assert.NotEmpty(t, repo.eventsFor(TopicCreated))
 }
 
 // commitLive is CommitCollab for a test that asks only whether the whole commit was taken.

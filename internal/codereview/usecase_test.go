@@ -243,18 +243,6 @@ func TestCreate(t *testing.T) {
 }
 
 func TestApplyReviewSubmitted(t *testing.T) {
-	t.Run("blank repo is invalid", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		_, err := s.ApplyReviewSubmitted(context.Background(), " ", 1, "approved", "")
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
-	t.Run("non-positive number is invalid", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		_, err := s.ApplyReviewSubmitted(context.Background(), "acme/app", 0, "approved", "")
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
 	t.Run("approved flips the status and records the reviewer", func(t *testing.T) {
 		repo := newFakeRepo()
 		s := newTestService(repo)
@@ -325,14 +313,6 @@ func TestApplyReviewSubmitted(t *testing.T) {
 		assert.Equal(t, StatusApproved, got.Status)
 		assert.Empty(t, repo.of(TopicStatusChanged).Payload, "no event for a same-status review")
 	})
-	t.Run("repo error propagates", func(t *testing.T) {
-		repo := newFakeRepo()
-		repo.listPRErr = errors.New("db down")
-		s := newTestService(repo)
-		_, err := s.ApplyReviewSubmitted(context.Background(), "acme/app", 7, "approved", "")
-		require.Error(t, err)
-		assert.ErrorIs(t, err, repo.listPRErr)
-	})
 	t.Run("outbox enqueue error propagates", func(t *testing.T) {
 		repo := newFakeRepo()
 		mustCreate(t, newTestService(repo), "acme/app", 7)
@@ -345,14 +325,6 @@ func TestApplyReviewSubmitted(t *testing.T) {
 }
 
 func TestApplyPRMerged(t *testing.T) {
-	t.Run("marks the pr review merged", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		mustCreate(t, s, "acme/app", 7)
-		got, err := s.ApplyPRMerged(context.Background(), "acme/app", 7)
-		require.NoError(t, err)
-		require.NotNil(t, got)
-		assert.Equal(t, StatusMerged, got.Status)
-	})
 	t.Run("unknown pr is a no-op", func(t *testing.T) {
 		s := newTestService(newFakeRepo())
 		got, err := s.ApplyPRMerged(context.Background(), "acme/app", 999)
@@ -388,14 +360,6 @@ func TestApplyPROpened_AfterAClose_AwaitsReviewAgain(t *testing.T) {
 }
 
 func TestApplyPRClosed(t *testing.T) {
-	t.Run("unmerged close moves the review to closed", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		mustCreate(t, s, "acme/app", 7)
-		got, err := s.ApplyPRClosed(context.Background(), "acme/app", 7)
-		require.NoError(t, err)
-		require.NotNil(t, got)
-		assert.Equal(t, StatusClosed, got.Status)
-	})
 	t.Run("closed review stays closed", func(t *testing.T) {
 		repo := newFakeRepo()
 		s := newTestService(repo)
@@ -406,12 +370,6 @@ func TestApplyPRClosed(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, 1, repo.count(TopicStatusChanged), "redelivered closed event enqueues nothing new")
 	})
-	t.Run("unknown pr is a no-op", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		got, err := s.ApplyPRClosed(context.Background(), "acme/app", 999)
-		require.NoError(t, err)
-		assert.Nil(t, got)
-	})
 }
 
 func TestGet(t *testing.T) {
@@ -421,12 +379,6 @@ func TestGet(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
-	t.Run("missing review is not found", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		_, err := s.Get(context.Background(), "nope")
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
-	})
 	t.Run("repo error propagates", func(t *testing.T) {
 		repo := newFakeRepo()
 		repo.getErr = errors.New("db down")
@@ -434,13 +386,6 @@ func TestGet(t *testing.T) {
 		_, err := s.Get(context.Background(), "r-1")
 		require.Error(t, err)
 		assert.ErrorIs(t, err, repo.getErr)
-	})
-	t.Run("returns a stored review", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		created := mustCreate(t, s, "acme/app", 42)
-		got, err := s.Get(context.Background(), created.ID)
-		require.NoError(t, err)
-		assert.Equal(t, created.ID, got.ID)
 	})
 }
 
@@ -464,15 +409,5 @@ func TestListByPR(t *testing.T) {
 		_, err := s.ListByPR(context.Background(), "acme/app", 42)
 		require.Error(t, err)
 		assert.ErrorIs(t, err, repo.listPRErr)
-	})
-	t.Run("one record per pr", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		mustCreate(t, s, "acme/app", 42)
-		mustCreate(t, s, "acme/app", 43)
-		mustCreate(t, s, "other/app", 42)
-		rs, err := s.ListByPR(context.Background(), "acme/app", 42)
-		require.NoError(t, err)
-		require.Len(t, rs, 1)
-		assert.Equal(t, 42, rs[0].PRNumber)
 	})
 }

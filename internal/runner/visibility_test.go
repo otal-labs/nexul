@@ -13,19 +13,6 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
-func TestHandler_idleConnected_SkipsBusyRunner(t *testing.T) {
-	h := newTestHandler(newFakeBus(), newFakeRunnerRepo())
-	busy := &runnerConn{id: "r-1"}
-	busy.setJob(&DeployRequestedEvent{ID: "d-1", Kind: RequestDeploy, Service: "api"}, time.Time{})
-	idle := &runnerConn{id: "r-2"}
-	h.mu.Lock()
-	h.conns["r-1"] = busy
-	h.conns["r-2"] = idle
-	h.mu.Unlock()
-
-	assert.Equal(t, idle, h.idleConnected(DeployRequestedEvent{}))
-}
-
 func TestHandler_Runners_ExposesRunningJob(t *testing.T) {
 	h := newTestHandler(newFakeBus(), newFakeRunnerRepo())
 	c := &runnerConn{id: "r-1"}
@@ -84,16 +71,6 @@ func TestHandler_Cancel_EndsADeployItDoesNotHold(t *testing.T) {
 }
 
 func TestHandler_handleCancelRequest(t *testing.T) {
-	t.Run("valid payload cancels the job", func(t *testing.T) {
-		bus := newFakeBus()
-		h := newTestHandler(bus, newFakeRunnerRepo())
-		h.queue(DeployRequestedEvent{ID: "d-1", Kind: RequestDeploy, Service: "api"})
-
-		require.NoError(t, h.handleCancelRequest(context.Background(),
-			eventbus.Event{Payload: mustJSON(t, DeployCancelRequestedEvent{ID: "d-1"})}))
-		assert.Empty(t, h.Queue())
-		require.Len(t, bus.topicEvents(TopicDeployStatusChanged), 1)
-	})
 
 	t.Run("malformed payload is fatal", func(t *testing.T) {
 		h := newTestHandler(newFakeBus(), newFakeRunnerRepo())

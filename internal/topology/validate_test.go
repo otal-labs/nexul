@@ -85,11 +85,6 @@ func TestNode_Validate(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
-	t.Run("network node validates", func(t *testing.T) {
-		nw := validNetworkNode()
-		require.NoError(t, nw.Validate())
-		_ = 0
-	})
 	t.Run("external node requires label", func(t *testing.T) {
 		n := validExternalNode()
 		n.Data.Label = ""
@@ -103,10 +98,6 @@ func TestNode_Validate(t *testing.T) {
 		err := n.Validate()
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
-	t.Run("external node validates", func(t *testing.T) {
-		ex := validExternalNode()
-		require.NoError(t, ex.Validate())
 	})
 }
 

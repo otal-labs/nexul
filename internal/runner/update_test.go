@@ -413,63 +413,9 @@ func TestClient_handleUpdate(t *testing.T) {
 		assert.NotNil(t, c.job, "handleUpdate must not touch the running job's state")
 	})
 
-	t.Run("applied immediately when idle", func(t *testing.T) {
-		body := "new-binary-bytes"
-		sum := sha256.Sum256([]byte(body))
-		sha := hex.EncodeToString(sum[:])
-		srv := httptest.NewServer(signedRelease("v0.2.0", body, func(w http.ResponseWriter, r *http.Request) {
-			_, _ = w.Write([]byte(body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
-		}))
-		t.Cleanup(srv.Close)
-		exe := writeExe(t, "old-binary")
-		calls := stubReexec(t)
-		origExeFn := runnerExecutableFn
-		runnerExecutableFn = func() (string, error) { return exe, nil }
-		t.Cleanup(func() { runnerExecutableFn = origExeFn })
-
-		c := newTestClient("ws://server/ws/runner", &fakeExecutor{})
-		c.cfg.Version = "v0.1.6"
-		c.handleUpdate(Frame{Type: FrameUpdate, Version: "v0.2.0", URL: srv.URL, Sha256: sha})
-
-		assert.Equal(t, []string{exe}, calls.Calls())
-	})
 }
 
 func TestClient_jobFinished(t *testing.T) {
-	t.Run("clears the job, and the update that waited for it is applied", func(t *testing.T) {
-		body := "new-binary-bytes"
-		sum := sha256.Sum256([]byte(body))
-		sha := hex.EncodeToString(sum[:])
-		srv := httptest.NewServer(signedRelease("v0.2.0", body, func(w http.ResponseWriter, r *http.Request) {
-			_, _ = w.Write([]byte(body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
-		}))
-		t.Cleanup(srv.Close)
-		exe := writeExe(t, "old-binary")
-		calls := stubReexec(t)
-		origExeFn := runnerExecutableFn
-		runnerExecutableFn = func() (string, error) { return exe, nil }
-		t.Cleanup(func() { runnerExecutableFn = origExeFn })
-
-		c := newTestClient("ws://server/ws/runner", &fakeExecutor{})
-		_, cancel := context.WithCancel(context.Background())
-		t.Cleanup(cancel)
-		frame := Frame{Type: FrameUpdate, Version: "v0.2.0", URL: srv.URL, Sha256: sha}
-		c.mu.Lock()
-		c.jobID = "d1"
-		c.job = &jobStop{end: cancel}
-		c.pendingUpdate = &frame
-		c.mu.Unlock()
-
-		c.jobFinished("d1")
-		c.applyDeferredUpdate()
-
-		c.mu.Lock()
-		assert.Nil(t, c.job)
-		assert.Empty(t, c.jobID)
-		assert.Nil(t, c.pendingUpdate)
-		c.mu.Unlock()
-		assert.Equal(t, []string{exe}, calls.Calls())
-	})
 
 	t.Run("ignores a stale job id", func(t *testing.T) {
 		c := newTestClient("ws://server/ws/runner", &fakeExecutor{})

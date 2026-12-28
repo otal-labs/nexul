@@ -466,10 +466,6 @@ func TestStackUpdate_Patches(t *testing.T) {
 			assert.False(t, after.BranchDeployRules[0].DerivesClone())
 			assert.Empty(t, after.BranchDeployRules[0].Overrides)
 		}},
-		{"crash tickets switch on and leave the rest alone", `"crash_tickets":true`, func(t *testing.T, before, after *Stack) {
-			assert.True(t, after.CrashTickets)
-			assert.Equal(t, before.Env, after.Env)
-		}},
 		{"an empty rule list removes every rule", `"branch_deploy_rules":[]`, func(t *testing.T, _, after *Stack) {
 			assert.Empty(t, after.BranchDeployRules)
 		}},

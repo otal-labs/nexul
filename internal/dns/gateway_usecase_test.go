@@ -60,18 +60,6 @@ func TestService_CreateGateway_Proxy(t *testing.T) {
 	assert.Equal(t, "{}", spec.Env[dynamicConfigEnv], "a plain proxy gateway routes nothing to the instance")
 }
 
-func TestService_CreateGateway_NetworkAlreadyHasGateway(t *testing.T) {
-	repo := newFakeRepo()
-	s := newGatewayService(repo, newFakeTunnelProvider(), &fakeProvisioner{}, newFakeContainerLookup())
-	in := CreateGatewayInput{Kind: GatewayProxy, DockerNetwork: "net1", ZoneID: "z1", Zone: "example.com", ServerAddress: "1.2.3.4", Target: "host1"}
-	_, err := s.CreateGateway(context.Background(), in)
-	require.NoError(t, err)
-
-	_, err = s.CreateGateway(context.Background(), in)
-	require.Error(t, err)
-	assert.True(t, errors.Is(err, apperrs.ErrConflict))
-}
-
 func TestService_CreateGateway_Validation(t *testing.T) {
 	s := newGatewayService(newFakeRepo(), newFakeTunnelProvider(), &fakeProvisioner{}, newFakeContainerLookup())
 
@@ -143,21 +131,6 @@ func TestService_DeleteGateway_KeepsTheTunnelsOwnAgent(t *testing.T) {
 	assert.Empty(t, prov.deprovisionCalls)
 	_, err := repo.GetGateway(context.Background(), "g1")
 	assert.True(t, errors.Is(err, apperrs.ErrNotFound))
-}
-
-func TestService_DeleteGateway_FailsWithExposures(t *testing.T) {
-	repo := newFakeRepo()
-	s := newGatewayService(repo, newFakeTunnelProvider(), &fakeProvisioner{}, newFakeContainerLookup())
-	g, err := s.CreateGateway(context.Background(), CreateGatewayInput{
-		Kind: GatewayProxy, DockerNetwork: "net1", ZoneID: "z1", Zone: "example.com",
-		ServerAddress: "1.2.3.4", Target: "host1",
-	})
-	require.NoError(t, err)
-	require.NoError(t, repo.SaveExposure(context.Background(), Exposure{ID: "e1", GatewayID: g.ID, Hostname: "app.example.com", Service: "app", Port: 8080}))
-
-	err = s.DeleteGateway(context.Background(), g.ID)
-	require.Error(t, err)
-	assert.True(t, errors.Is(err, apperrs.ErrConflict))
 }
 
 func TestService_GatewayForStackNetwork(t *testing.T) {

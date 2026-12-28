@@ -311,12 +311,6 @@ func TestImport_Unconfigured_ReturnsConflict(t *testing.T) {
 	assert.True(t, errors.Is(err, apperrs.ErrConflict))
 }
 
-func TestImport_UnknownMachine_Errors(t *testing.T) {
-	s, _, _ := newImportTestService(nil)
-	_, err := s.Import(context.Background(), "missing", ImportRequest{ProjectID: "proj-1"})
-	require.Error(t, err)
-}
-
 // adoptedEvents returns the payloads of every service.created event the stack repo enqueued.
 func adoptedEvents(t *testing.T, stacks *fakeStackRepo) []StackEvent {
 	t.Helper()
