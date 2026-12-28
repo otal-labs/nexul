@@ -63,6 +63,38 @@ describe("DocToc", () => {
     expect(screen.getByRole("link", { name: "Backup" })).toHaveAttribute("aria-current", "true");
   });
 
+  it.each([
+    ["the second of two headings alike", "<h2>Notes</h2><h2>Notes</h2>", 1, "Notes"],
+    ["a heading saved with a space after it", "<h1>Plan</h1><h2>Setup </h2>", 1, "Setup"],
+    ["a heading holding a mention", '<h1>Plan</h1><h2>Ship <span contenteditable="false">Fix the bug</span> first</h2>', 1, "Ship  first"],
+  ])("scrolls to %s", async (_, markup, index, text) => {
+    bodyView(markup);
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const rows = Array.from(document.querySelectorAll("h1, h2"));
+    render(<DocToc headings={rows.map((el, i) => ({ id: `h-${i}`, text: i === index ? text : (el.textContent ?? ""), level: Number(el.tagName[1]) }))} />);
+
+    await userEvent.click(screen.getAllByRole("link")[index]!);
+
+    expect(scrollIntoView.mock.contexts).toHaveLength(1);
+    expect(scrollIntoView.mock.contexts[0]).toBe(rows[index]);
+  });
+
+  it("marks the first of two headings alike while the second is still below", async () => {
+    bodyView("<h2>Notes</h2><h2>Notes</h2>");
+    render(<DocToc headings={[{ id: "a", text: "Notes", level: 2 }, { id: "b", text: "Notes", level: 2 }]} />);
+    document.querySelectorAll<HTMLElement>("h2").forEach((el, i) => {
+      el.getBoundingClientRect = () => ({ top: i === 0 ? -10 : 5000 }) as DOMRect;
+    });
+    const [first, second] = screen.getAllByRole("link", { name: "Notes" });
+    await userEvent.click(second!);
+    expect(second).toHaveAttribute("aria-current", "true");
+
+    scrollPane();
+
+    await waitFor(() => expect(first).toHaveAttribute("aria-current", "true"));
+    expect(second).not.toHaveAttribute("aria-current");
+  });
+
   it("marks the last heading above the reading line as the pane scrolls", async () => {
     bodyView("<h1>Storage</h1><h2>Backup</h2>");
     render(<DocToc headings={headings} />);

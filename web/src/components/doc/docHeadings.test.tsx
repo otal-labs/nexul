@@ -38,6 +38,15 @@ describe("extractDocHeadings", () => {
     expect(extractDocHeadings(body).map((h) => h.id)).toEqual(["caveats", "caveats-1"]);
   });
 
+  it.each([
+    ["in a script the slug drops", ["مقدمة", "خاتمة"]],
+    ["differing only in punctuation", ["Setup!", "Setup?"]],
+    ["one of which spells the other's suffix", ["Notes", "Notes", "Notes 1"]],
+  ])("gives headings %s ids of their own", (_, texts) => {
+    const body = JSON.stringify({ type: "doc", content: texts.map((text) => ({ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text }] })) });
+    expect(new Set(extractDocHeadings(body).map((h) => h.id)).size).toBe(texts.length);
+  });
+
   it("skips empty headings and falls back to a stable slug", () => {
     const body = JSON.stringify({
       type: "doc",
