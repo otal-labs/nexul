@@ -104,28 +104,28 @@ func changeAutoPlays(ctx context.Context, s *Service, workspaceID, playID string
 	for _, add := range in.AddAutoPlays {
 		a, err := s.CreateAutoPlay(ctx, workspaceID, playID, add.input())
 		if err != nil {
-			return stepErr(applied, "add_auto_plays", err)
+			return mcptool.StepErr(applied, "add_auto_plays", err)
 		}
 		applied = append(applied, "added auto play "+a.ID)
 	}
 	if len(in.UpdateAutoPlays) > 0 {
 		current, err := s.ListAutoPlays(ctx, workspaceID, playID)
 		if err != nil {
-			return stepErr(applied, "update_auto_plays", err)
+			return mcptool.StepErr(applied, "update_auto_plays", err)
 		}
 		for _, change := range in.UpdateAutoPlays {
 			if findAutoPlay(current, change.ID) == nil {
-				return stepErr(applied, "update_auto_plays", fmt.Errorf("%w: auto play %s is not one of this play's; play_list shows them", apperrs.ErrNotFound, change.ID))
+				return mcptool.StepErr(applied, "update_auto_plays", fmt.Errorf("%w: auto play %s is not one of this play's; play_list shows them", apperrs.ErrNotFound, change.ID))
 			}
 			if _, err := s.changeAutoPlay(ctx, workspaceID, playID, change.ID, change.overlay); err != nil {
-				return stepErr(applied, "update_auto_plays", err)
+				return mcptool.StepErr(applied, "update_auto_plays", err)
 			}
 			applied = append(applied, "updated auto play "+change.ID)
 		}
 	}
 	for _, id := range in.RemoveAutoPlays {
 		if err := s.DeleteAutoPlay(ctx, workspaceID, playID, id); err != nil {
-			return stepErr(applied, "remove_auto_plays", err)
+			return mcptool.StepErr(applied, "remove_auto_plays", err)
 		}
 		applied = append(applied, "removed auto play "+id)
 	}
@@ -143,14 +143,6 @@ func findAutoPlay(list []*AutoPlay, id string) *AutoPlay {
 
 func (in playUpdateIn) changesAutoPlays() bool {
 	return len(in.AddAutoPlays) > 0 || len(in.UpdateAutoPlays) > 0 || len(in.RemoveAutoPlays) > 0
-}
-
-// stepErr says which changes already took effect when a later step failed, even when err is hidden.
-func stepErr(applied []string, step string, err error) error {
-	if len(applied) == 0 {
-		return err
-	}
-	return &mcptool.PartialError{Applied: applied, Err: fmt.Errorf("%s: %w", step, err)}
 }
 
 // dryRunsResult is play_update's answer to dry_run: one dry run per auto play tested.

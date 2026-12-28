@@ -3,9 +3,7 @@ package deploy
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -445,11 +443,7 @@ func (l *previewLogins) issued(use, host, token string) bool {
 	return ok && hmac.Equal([]byte(mac), []byte(l.sign(use, host, random)))
 }
 
-func newPreviewToken() string {
-	b := make([]byte, 32)
-	rand.Read(b)
-	return base64.RawURLEncoding.EncodeToString(b)
-}
+func newPreviewToken() string { return crypto.RandomToken(32) }
 
 // probeProof is what an uptime check's request to host carries, so that a preview's sign-in lets it through to the app: good for
 // that hostname, and for about as long as the request takes.

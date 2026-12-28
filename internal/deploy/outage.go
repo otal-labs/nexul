@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -307,17 +308,14 @@ func (s *Service) outageTarget(ctx context.Context, machine, project, container,
 // the containers, a deployed one after the compose service, so the compose label is only the answer for a container
 // no row holds yet.
 func (s *Service) serviceName(ctx context.Context, stack *Stack, container, label string) (string, error) {
-	rows, err := s.services.ListByStack(ctx, stack.ID)
+	row, err := s.serviceRow(ctx, stack, container)
 	if err != nil {
-		return "", fmt.Errorf("list services of stack %s: %w", stack.ID, err)
+		return "", err
 	}
-	if i := slices.IndexFunc(rows, func(c *Container) bool { return c.ContainerName == container }); i >= 0 {
-		return rows[i].Name, nil
+	if row != nil {
+		return row.Name, nil
 	}
-	if label == "" {
-		return stack.Slug, nil
-	}
-	return label, nil
+	return cmp.Or(label, stack.Slug), nil
 }
 
 // machineTime is a second of a machine's clock, or now when its runner did not say.

@@ -168,8 +168,8 @@ func TestDocUpdate_WatchStartsAndStopsForTheCallerOnly(t *testing.T) {
 }
 
 func TestStepErr_SaysWhatWasSaved(t *testing.T) {
-	assert.Equal(t, apperrs.ErrForbidden, stepErr(nil, "archived", apperrs.ErrForbidden))
-	err := stepErr([]string{"title"}, "archived", apperrs.ErrForbidden)
+	assert.Equal(t, apperrs.ErrForbidden, mcptool.StepErr(nil, "archived", apperrs.ErrForbidden))
+	err := mcptool.StepErr([]string{"title"}, "archived", apperrs.ErrForbidden)
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	assert.Contains(t, err.Error(), "already applied: title")
 	var partial *mcptool.PartialError

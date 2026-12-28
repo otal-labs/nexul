@@ -136,7 +136,7 @@ func (s *Service) ScanSwitch(ctx context.Context) (ScanSwitch, error) {
 	if err := s.requireScans(); err != nil {
 		return ScanSwitch{}, err
 	}
-	if err := s.requireInstance(ctx, permissions.InstanceRead); err != nil {
+	if err := s.requireIn(ctx, "", permissions.InstanceRead); err != nil {
 		return ScanSwitch{}, err
 	}
 	on, err := s.scans.repo.ScansEnabled(ctx)
@@ -149,7 +149,7 @@ func (s *Service) SetScanSwitch(ctx context.Context, on bool) (ScanSwitch, error
 	if err := s.requireScans(); err != nil {
 		return ScanSwitch{}, err
 	}
-	if err := s.requireInstance(ctx, permissions.InstanceWrite); err != nil {
+	if err := s.requireIn(ctx, "", permissions.InstanceWrite); err != nil {
 		return ScanSwitch{}, err
 	}
 	actor, _ := identity.ActorFromCtx(ctx)
@@ -162,13 +162,6 @@ func (s *Service) SetScanSwitch(ctx context.Context, on bool) (ScanSwitch, error
 	}
 	s.WakeScans()
 	return ScanSwitch{Enabled: on}, nil
-}
-
-func (s *Service) requireInstance(ctx context.Context, action permissions.Action) error {
-	if s.gate == nil {
-		return permissions.Ungated(ctx)
-	}
-	return s.gate.RequireAnywhere(ctx, action)
 }
 
 // ScanView is a stack's findings as a page shows them, with what the last scan says about itself.
@@ -303,11 +296,7 @@ func (s *Service) StacksWith(ctx context.Context, stacks []*Stack, id string) ([
 	if err != nil || !on {
 		return nil, err
 	}
-	stackIDs := make([]string, 0, len(stacks))
-	for _, st := range stacks {
-		stackIDs = append(stackIDs, st.ID)
-	}
-	return s.scans.repo.StacksWith(ctx, stackIDs, id)
+	return s.scans.repo.StacksWith(ctx, stackIDs(stacks), id)
 }
 
 // ScanNow makes a stack's scan due at once; whoever may change the stack may ask.

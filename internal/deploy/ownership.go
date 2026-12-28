@@ -228,7 +228,7 @@ func (s *Service) checkOwnership(ctx context.Context, stack *Stack, o *Ownership
 	if len(o.Rules) > maxOwnerRules {
 		return fmt.Errorf("%w: a stack takes at most %d owner rules", apperrs.ErrInvalid, maxOwnerRules)
 	}
-	if o.CodeOwners && repoOf(stack) == "" {
+	if o.CodeOwners && stack.BuildSource.repository() == "" {
 		return fmt.Errorf("%w: CODEOWNERS needs a stack that builds from a repository", apperrs.ErrInvalid)
 	}
 	was, err := s.alreadyNamed(ctx, stack.ID)
@@ -346,7 +346,7 @@ func (s *Service) ownershipView(ctx context.Context, stack *Stack, o Ownership) 
 	if v.Roles, err = s.rotas(ctx, stack.ProjectID, o); err != nil {
 		return OwnershipView{}, err
 	}
-	if !o.CodeOwners || repoOf(stack) == "" {
+	if !o.CodeOwners || stack.BuildSource.repository() == "" {
 		return v, nil
 	}
 	v.File, err = s.codeOwnersView(ctx, stack, v)
@@ -390,7 +390,7 @@ func (v OwnershipView) teamOwner(team string) string {
 
 func (s *Service) codeOwnersView(ctx context.Context, stack *Stack, o OwnershipView) (*CodeOwnersView, error) {
 	bs := stack.BuildSource
-	v := &CodeOwnersView{Repository: repoOf(stack), Branch: bs.Branch, Mapped: map[string]string{}, Unmapped: []string{}}
+	v := &CodeOwnersView{Repository: stack.BuildSource.repository(), Branch: bs.Branch, Mapped: map[string]string{}, Unmapped: []string{}}
 	file, found, problem := s.codeOwners.read(ctx, bs.RepoOwner, bs.RepoName, bs.Branch, s.now())
 	v.Found, v.Problem, v.Lines, v.Skipped = found, problem, file.Lines, file.Skipped
 	var owners []string
@@ -434,7 +434,7 @@ func (s *Service) githubMembers(ctx context.Context, projectID string, owners []
 	if err != nil {
 		return nil, fmt.Errorf("map CODEOWNERS to members: %w", err)
 	}
-	logins, err := s.people.Logins(ctx, uniqueValues(users))
+	logins, err := s.people.Logins(ctx, slices.Compact(slices.Sorted(maps.Values(users))))
 	if err != nil {
 		return nil, err
 	}
@@ -458,22 +458,6 @@ func githubUser(owner string) (string, bool) {
 		return "", false
 	}
 	return strings.ToLower(h), true
-}
-
-func uniqueValues(m map[string]string) []string {
-	out := make([]string, 0, len(m))
-	for _, v := range m {
-		out = append(out, v)
-	}
-	slices.Sort(out)
-	return slices.Compact(out)
-}
-
-func repoOf(stack *Stack) string {
-	if stack.BuildSource == nil || stack.BuildSource.RepoOwner == "" || stack.BuildSource.RepoName == "" {
-		return ""
-	}
-	return stack.BuildSource.RepoOwner + "/" + stack.BuildSource.RepoName
 }
 
 // AssigneeFor is who a new ticket for a crash of service, or an error whose newest app frame is file, on the stack
@@ -513,7 +497,7 @@ func (s *Service) resolveAssignee(ctx context.Context, stack *Stack, service, fi
 		}
 		notes = append(notes, ruleReason(r)+why)
 	}
-	if o.CodeOwners && file != "" && repoOf(stack) != "" {
+	if o.CodeOwners && file != "" && stack.BuildSource.repository() != "" {
 		a, note, err := s.codeOwnersAssignee(ctx, stack, o.Rules, file)
 		if err != nil || a.Login != "" {
 			return a, err
@@ -621,7 +605,7 @@ func (s *Service) codeOwnersAssignee(ctx context.Context, stack *Stack, rules []
 		return Assignee{}, "", err
 	}
 	note := ""
-	where := fmt.Sprintf("line %d of the CODEOWNERS of %s, %s", line.Number, repoOf(stack), reportedFile)
+	where := fmt.Sprintf("line %d of the CODEOWNERS of %s, %s", line.Number, stack.BuildSource.repository(), reportedFile)
 	for _, owner := range line.Owners {
 		if login, ok := members[owner]; ok {
 			return Assignee{Login: login, Reason: codeOwnersReason(login, where, line)}, "", nil
@@ -642,7 +626,7 @@ func (s *Service) codeOwnersAssignee(ctx context.Context, stack *Stack, rules []
 	if note != "" {
 		return Assignee{}, note, nil
 	}
-	return Assignee{}, fmt.Sprintf("line %d of the CODEOWNERS of %s names no one linked to a member of this project", line.Number, repoOf(stack)), nil
+	return Assignee{}, fmt.Sprintf("line %d of the CODEOWNERS of %s names no one linked to a member of this project", line.Number, stack.BuildSource.repository()), nil
 }
 
 // owningLine is the latest CODEOWNERS line any form of file matches, the last match winning across them too.

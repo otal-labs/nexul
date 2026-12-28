@@ -307,11 +307,7 @@ func (s *Service) hostnamesByStack(ctx context.Context, stacks []*Stack) (map[st
 	if s.requests == nil || len(stacks) == 0 {
 		return out, nil
 	}
-	ids := make([]string, len(stacks))
-	for i, st := range stacks {
-		ids[i] = st.ID
-	}
-	containers, err := s.services.ListByStacks(ctx, ids)
+	containers, err := s.services.ListByStacks(ctx, stackIDs(stacks))
 	if err != nil {
 		return nil, fmt.Errorf("list containers: %w", err)
 	}
@@ -653,16 +649,8 @@ func (s *Service) RecordHeartbeat(ctx context.Context, token string) error {
 
 // checkPlace is where a stack's check events belong.
 func (s *Service) checkPlace(ctx context.Context, stack *Stack) (ChecksChangedEvent, error) {
-	p := ChecksChangedEvent{ProjectID: stack.ProjectID, StackID: stack.ID}
-	if stack.ProjectID == "" || s.projects == nil {
-		return p, nil
-	}
-	ws, err := s.projects.WorkspaceOf(ctx, stack.ProjectID)
-	if err != nil {
-		return p, fmt.Errorf("find workspace of project %s: %w", stack.ProjectID, err)
-	}
-	p.WorkspaceID = ws
-	return p, nil
+	ws, err := s.stackWorkspace(ctx, stack)
+	return ChecksChangedEvent{WorkspaceID: ws, ProjectID: stack.ProjectID, StackID: stack.ID}, err
 }
 
 func (s *Service) checksChanged(place ChecksChangedEvent) eventbus.OutboxEvent {
