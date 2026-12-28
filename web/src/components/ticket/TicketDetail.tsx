@@ -127,7 +127,7 @@ export const TicketDetail = ({ ticket, workspaceId, project, layout, frameBody, 
           <>
             <TicketHeaderStrip ticket={ticket} ticketLabel={ticketLabel} />
             <span className="border-l border-border pl-3">
-              <DocPresenceBar participants={session?.participants ?? []} connected={session?.connected} updatedAt={updatedAt} size="sm" />
+              <DocPresenceBar session={session} updatedAt={updatedAt} size="sm" />
             </span>
           </>
         }

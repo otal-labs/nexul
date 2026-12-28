@@ -53,7 +53,7 @@ type session struct {
 	hasState  bool           // the room holds stored or relayed state, so nobody seeds it
 	blank     bool           // the saved text is blank, so an empty room lacks nothing
 	seeder    *client        // the one joiner told to seed the empty room
-	seedsLate int            // seeders hung up on for being late, each giving the next one twice as long
+	seedsLate int            // seeders hung up on for being late since the room last had its text, each giving the next one twice as long
 	editors   []string       // users who sent a writable update since the last sitting version, first edit first
 	loaded    bool           // the first joiner's replay has set leftover and snapSeq
 	snapSeq   int64          // the stored snapshot's seq: another's commit based below it lacks what that snapshot holds
@@ -265,6 +265,7 @@ func (s *session) handleUpdate(ctx context.Context, c *client, m ClientMsg) {
 		if seq > s.seq {
 			s.seq = seq
 		}
+		s.seedsLate = 0
 	}
 	c.typedAt = s.seq
 	if err != nil {
@@ -588,7 +589,7 @@ func (s *session) reset(seq int64) {
 	s.mu.Lock()
 	s.resetSeq, s.seq, s.snapSeq, s.snapBase, s.snapBy = seq, seq, 0, 0, nil
 	s.lastBody, s.lastTitle, s.titledBy = "", "", nil
-	s.hasState, s.seeder, s.leftover = false, nil, nil
+	s.hasState, s.seeder, s.seedsLate, s.leftover = false, nil, 0, nil
 	for c := range s.clients {
 		c.stale = true
 	}

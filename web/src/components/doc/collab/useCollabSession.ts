@@ -160,6 +160,7 @@ export const useCollabSession = (
     };
     const kept = keptRef.current;
     keptRef.current = null;
+    let landed = false;
     const provider = new RelayCollabProvider({
       ...(kept?.title ? { title: kept.title } : {}),
       url: collabAddress(room, mode),
@@ -168,7 +169,10 @@ export const useCollabSession = (
       getState: () => getStateRef.current?.() ?? null,
       onRemoteTitle: (title) => remoteTitleRef.current?.(title),
       onSeed: (body) => setSeed({ doc, body }),
-      onSynced: () => setSyncedDoc(doc),
+      onSynced: () => {
+        landed = true;
+        setSyncedDoc(doc);
+      },
       // A server-side write replaced the body: reload it first, so the fresh session seeds the new one, not the old.
       onReset: (keep) => {
         const key = reloadKey();
@@ -185,6 +189,8 @@ export const useCollabSession = (
               return;
             }
             if (shown) sayReplaced(state?.body, typed);
+            // Replaced again before the words kept from the last session could go in.
+            if (!landed) sayReplaced(kept?.body, true);
             if (typeof fresh?.title === "string") remoteTitleRef.current?.(fresh.title);
           })
           .catch(() => undefined)
