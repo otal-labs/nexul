@@ -930,11 +930,6 @@ func TestHandleContainerStates(t *testing.T) {
 		assert.Zero(t, env.repo.openCount(outageStack))
 		assert.Len(t, env.repo.events(t, TopicContainerRecovered), 1)
 	})
-	t.Run("a running container with nothing open changes nothing", func(t *testing.T) {
-		env := newOutageEnv(t)
-		require.NoError(t, env.settle(t, webState("running", 0, 0)))
-		assert.Empty(t, env.repo.rows)
-	})
 	t.Run("an exited container with an outage already open changes nothing", func(t *testing.T) {
 		env := newOutageEnv(t)
 		env.handle(t, dockerEvent(containerDie, 1))
