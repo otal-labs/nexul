@@ -177,6 +177,38 @@ describe("SetupDomainStep", () => {
       expect(mocks.post).not.toHaveBeenCalledWith("/api/dns/instance-proxy", expect.anything());
     });
 
+    it("after a failed deploy, Try again watches the new one through to the finish", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      let deploys = [{ id: "d1", status: "failed", created_at: "2026-09-27" }];
+      mocks.get.mockImplementation(async (url: string) => {
+        if (url === "/api/setup/public-address") return { data: { ipv4: "203.0.113.10" } };
+        if (url === "/api/dns/resolve") return { data: { addresses: ["203.0.113.10"] } };
+        if (url === "/api/stacks/svc-9/deploys") return { data: deploys };
+        return { data: [] };
+      });
+      mocks.post.mockResolvedValue({ data: { service_id: "svc-9" } });
+      mocks.put.mockResolvedValue({ data: { instance_url: "https://deploy.example.com" } });
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+      render(
+        <QueryClientProvider client={client}>
+          <SetupDomainStep />
+        </QueryClientProvider>,
+      );
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await choosePath(user, /reverse proxy/i);
+      await user.type(await screen.findByLabelText(/^domain$/i), "deploy.example.com");
+      await user.click(screen.getByRole("button", { name: /i've added the record/i }));
+      expect(await screen.findByText("The Traefik deploy failed.")).toBeInTheDocument();
+
+      deploys = [...deploys, { id: "d2", status: "running", created_at: "2026-09-28" }];
+      await user.click(screen.getByRole("button", { name: "Try again" }));
+      expect(await screen.findByText(/^Deploying Traefik/)).toBeInTheDocument();
+      deploys = deploys.map((d) => (d.id === "d2" ? { ...d, status: "healthy" } : d));
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+
+      await vi.waitFor(() => expect(mocks.put).toHaveBeenCalledWith("/api/setup/instance-url", { url: "https://deploy.example.com" }));
+    });
+
     it("polls until the domain points here, deploys Traefik, then finishes while the certificate is issued", async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       let answers: string[] = [];
