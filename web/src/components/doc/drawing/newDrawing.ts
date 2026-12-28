@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { DrawingDialog } from "@/components/doc/drawing/DrawingDialog";
 import type { DrawingImage } from "@/components/doc/drawing/drawing";
+import { holdPosition } from "@/components/doc/heldPosition";
 import { attachmentOwnerOf } from "@/components/doc/image/attachmentUpload";
 
 /** Opens an empty drawing over the editor; Save inserts its image where the slash command was typed. */
@@ -14,15 +15,18 @@ export function openNewDrawing(editor: Editor, range?: Range) {
     return;
   }
   if (range) editor.chain().focus().deleteRange(range).run();
-  const at = editor.state.selection.from;
+  const spot = holdPosition(editor, editor.state.selection.from);
   const renderer = new ReactRenderer(DrawingDialog, {
     editor,
     props: {
       owner,
       sceneId: null,
-      onClose: () => renderer.destroy(),
+      onClose: () => {
+        spot.release();
+        renderer.destroy();
+      },
       onSaved: (image: DrawingImage) => {
-        editor.chain().focus().insertContentAt(at, { type: "image", attrs: { ...image, alt: "Drawing" } }).run();
+        editor.chain().focus().insertContentAt(spot.at(), { type: "image", attrs: { ...image, alt: "Drawing" } }).run();
       },
     },
   });

@@ -1,10 +1,13 @@
+import { Editor } from "@tiptap/core";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { DocBodyView } from "@/components/doc/DocBodyView";
+import { buildEditorExtensions } from "@/components/doc/mention/editorExtensions";
 import { RichTextEditor } from "@/components/doc/RichTextEditor";
+import type { FileStage } from "@/components/doc/image/fileStage";
 import { bodyToMarkdown, emptyDocJson, parseBodyToJSON } from "@/utils/RichtextUtility";
 import type { AttachmentOwner } from "@/models/Attachment";
 import { renderWithClient } from "@/test/renderWithClient";
@@ -79,6 +82,57 @@ describe("attachment upload in the editor", () => {
       const emitted = onChange.mock.calls.at(-1)?.[0] as string;
       expect(emitted).toContain('"href":"/api/attachments/a-2"');
       expect(emitted).toContain("spec.pdf");
+    });
+  });
+
+  describe("files dropped at a point in the text", () => {
+    const at = "Alpha ".length + 1;
+    const pdf = (name: string) => new File(["pdf"], name, { type: "application/pdf" });
+    const bodyEditor = (options: Parameters<typeof buildEditorExtensions>[0]) =>
+      new Editor({ element: document.createElement("div"), extensions: buildEditorExtensions(options), content: "<p>Alpha omega</p>" });
+
+    // Answers each upload when told to, so an edit can land while one runs.
+    const heldUploads = () => {
+      const answers: (() => void)[] = [];
+      vi.mocked(api.post).mockImplementation((_url, form) => {
+        const name = String((form as FormData).get("name"));
+        return new Promise((resolve) => answers.push(() => resolve({ data: { id: name, doc_id: "d-1", name, content_type: "application/pdf", size: 3 } })));
+      });
+      return async () => {
+        await waitFor(() => expect(answers.length).toBeGreaterThan(0));
+        answers.shift()?.();
+      };
+    };
+
+    it("land there in the order dropped, after the text above them has changed", async () => {
+      const answerNext = heldUploads();
+      const editor = bodyEditor({ attachTo: { doc_id: "d-1" } });
+      editor.commands.insertFiles([pdf("a.pdf"), pdf("b.pdf")], at);
+
+      editor.commands.insertContentAt(0, "<p>New first line</p>");
+      await answerNext();
+      await waitFor(() => expect(editor.getText()).toContain("a.pdf"));
+      await answerNext();
+
+      await waitFor(() => expect(editor.getText()).toBe("New first line\n\nAlpha a.pdfb.pdfomega"));
+    });
+
+    it("land there when the text above was deleted down past the point", async () => {
+      const answerNext = heldUploads();
+      const editor = bodyEditor({ attachTo: { doc_id: "d-1" } });
+      editor.commands.insertContentAt(0, "<p>A long first paragraph that goes away</p>");
+      editor.commands.insertFiles([pdf("a.pdf")], editor.state.doc.content.size - 1);
+
+      editor.commands.deleteRange({ from: 0, to: editor.state.doc.firstChild!.nodeSize });
+      await answerNext();
+
+      await waitFor(() => expect(editor.getText()).toBe("Alpha omegaa.pdf"));
+    });
+
+    it("land in the order dropped while a new record is still being written", () => {
+      const editor = bodyEditor({ stage: { add: (file: File) => `blob:${file.name}` } as unknown as FileStage });
+      editor.commands.insertFiles([pdf("a.pdf"), pdf("b.pdf")], at);
+      expect(editor.getText()).toBe("Alpha a.pdfb.pdfomega");
     });
   });
 

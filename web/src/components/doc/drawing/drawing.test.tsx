@@ -1,10 +1,16 @@
-import { screen, waitFor } from "@testing-library/react";
+import { Editor } from "@tiptap/core";
+import { Collaboration } from "@tiptap/extension-collaboration";
+import { EditorContent, useEditor } from "@tiptap/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as Y from "yjs";
 
 import { api } from "@/api/client";
 import { dropBlockedUnload } from "@/components/doc/drawing/drawing";
+import { openNewDrawing } from "@/components/doc/drawing/newDrawing";
+import { buildEditorExtensions } from "@/components/doc/mention/editorExtensions";
 import { RichTextEditor } from "@/components/doc/RichTextEditor";
 import { renderWithClient } from "@/test/renderWithClient";
 
@@ -121,6 +127,40 @@ describe("drawings in a doc body", () => {
     expect(onChange.mock.calls.at(-1)?.[0]).toContain('"title":"drawing:/api/attachments/s-2"');
     expect(api.get).toHaveBeenCalledWith("/api/attachments/s-1", { responseType: "text" });
   });
+
+  it("lands where it was asked for, after a peer in the live room deleted the text above", async () => {
+    vi.mocked(api.post).mockImplementation(async (_url, form) => ({ data: { id: String((form as FormData).get("name")), content_type: "image/png", size: 3 } }));
+    const [mine, theirs] = [new Y.Doc(), new Y.Doc()];
+    mine.on("update", (update: Uint8Array) => Y.applyUpdate(theirs, update, "sync"));
+    theirs.on("update", (update: Uint8Array) => Y.applyUpdate(mine, update, "sync"));
+    const inRoom = (doc: Y.Doc) => [
+      ...buildEditorExtensions({ collab: true, attachTo: { doc_id: "d-1" } }),
+      Collaboration.configure({ fragment: doc.getXmlFragment("prosemirror") }),
+    ];
+    const peer = new Editor({ element: document.createElement("div"), extensions: inRoom(theirs) });
+    peer.commands.setContent("<p>A long first paragraph the peer takes out</p><p>Before</p><p>After</p>");
+    let editor!: Editor;
+    const Body = () => {
+      editor = useEditor({ extensions: inRoom(mine) });
+      return <EditorContent editor={editor} />;
+    };
+    wrap(<Body />);
+    const end = editor.state.doc.content.size - editor.state.doc.lastChild!.nodeSize - 1;
+    act(() => {
+      editor.commands.setTextSelection(end);
+      openNewDrawing(editor);
+    });
+    expect(await screen.findByText("whiteboard")).toBeInTheDocument();
+
+    act(() => (board.props?.onChange as (elements: object[]) => void)([{ isDeleted: false }]));
+    act(() => void peer.commands.deleteRange({ from: 0, to: peer.state.doc.firstChild!.nodeSize }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(editor.getJSON().content?.map((n) => n.type)).toEqual(["paragraph", "image", "paragraph"]));
+    expect(editor.getText({ blockSeparator: "|" })).toMatch(/^Before\|.*After$/);
+    await waitFor(() => expect(screen.queryByText("whiteboard")).not.toBeInTheDocument());
+  });
+
   it("keeps the body and the open board when saving fails", async () => {
     const onChange = vi.fn();
     vi.mocked(api.post).mockRejectedValue(new Error("file exceeds 10485760 bytes"));
