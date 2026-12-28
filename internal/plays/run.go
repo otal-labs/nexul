@@ -414,6 +414,8 @@ type Runner struct {
 	lockStarts startLocks
 	// changingCaps has a workspace's run caps changed one change after the other.
 	changingCaps turns.Turns
+	// adding has a workspace's rules for agents and pipelines counted and added in one turn.
+	adding turns.Turns
 
 	mu sync.Mutex
 	// away are the runs a restart could not follow, by the computer that was away.
