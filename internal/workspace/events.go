@@ -709,7 +709,7 @@ func HandlePipelineWaiting(ctx context.Context, svc *NotificationService, ev eve
 	if err != nil {
 		return err
 	}
-	kind, title := KindPipelineGate, fmt.Sprintf("%s waits for your approval at %s: %s", e.Name, e.StepName, e.Ticket)
+	kind, title := KindPipelineGate, fmt.Sprintf("%s waits for approval at %s: %s", e.Name, e.StepName, e.Ticket)
 	if ev.Topic == string(KindPipelineSentBack) {
 		kind, title = KindPipelineSentBack, fmt.Sprintf("%s sent %s back at %s; start it again when you agree: %s", e.By, e.Name, e.StepName, e.Ticket)
 	}

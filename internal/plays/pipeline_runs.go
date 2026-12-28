@@ -263,7 +263,10 @@ func (r *Runner) arrive(ctx context.Context, run *PipelineRun) ([]eventbus.Outbo
 		if err != nil {
 			return nil, fmt.Errorf("read who decides gate %s: %w", run.at().Name, err)
 		}
-		who = holders
+		// Nobody holds it, or it was deleted: whoever started the pipeline hears that it stands still.
+		if len(holders) > 0 {
+			who = holders
+		}
 	}
 	waits, err := r.waitEvent(ctx, TopicPipelineGateWaiting, run, run.at().Name, "", who)
 	return []eventbus.OutboxEvent{runEvent(run), waits}, err
