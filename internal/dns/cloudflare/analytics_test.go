@@ -125,3 +125,24 @@ func TestClient_HostnameRequests_AnUnreachableAPIIsRetryable(t *testing.T) {
 }
 
 func apperrsIs(err, target error) bool { return errors.Is(err, target) }
+
+// TestClient_HostnameRequests_ReadsARotatedTokenAgain: the request counter makes no other Cloudflare call, so without
+// this it went on with the old token and reported a missing permission.
+func TestClient_HostnameRequests_ReadsARotatedTokenAgain(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer fresh-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = io.WriteString(w, groupsResponse) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+	}))
+	t.Cleanup(srv.Close)
+	u, err := url.Parse(srv.URL)
+	require.NoError(t, err)
+	c := New("stale-token", WithBaseURL(u), WithReresolve(func(context.Context, string) (string, bool) { return "fresh-token", true }))
+
+	got, err := c.HostnameRequests(t.Context(), "z1", []string{"app.example.com"}, time.Now(), time.Now())
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, got)
+}

@@ -254,16 +254,9 @@ func (c *Client) do(ctx context.Context, method, path string, body, result any) 
 		}
 		payload = b
 	}
-	status, respBody, err := c.send(ctx, method, path, payload, c.token)
+	status, respBody, err := c.sendFresh(ctx, method, path, payload)
 	if err != nil {
 		return err
-	}
-	if status == http.StatusUnauthorized || status == http.StatusForbidden {
-		if fresh, ok := c.refreshToken(ctx); ok {
-			if status, respBody, err = c.send(ctx, method, path, payload, fresh); err != nil {
-				return err
-			}
-		}
 	}
 	var out apiResponse
 	if err := json.Unmarshal(respBody, &out); err != nil {
@@ -282,6 +275,19 @@ func (c *Client) do(ctx context.Context, method, path string, body, result any) 
 		return fmt.Errorf("decode the result of cloudflare %s %s: %w", method, strings.SplitN(path, "?", 2)[0], err)
 	}
 	return nil
+}
+
+// sendFresh is send, once more with the token read again from its secret manager when Cloudflare refuses the one held.
+func (c *Client) sendFresh(ctx context.Context, method, path string, payload []byte) (status int, respBody []byte, err error) {
+	status, respBody, err = c.send(ctx, method, path, payload, c.token)
+	if err != nil || status != http.StatusUnauthorized && status != http.StatusForbidden {
+		return status, respBody, err
+	}
+	fresh, ok := c.refreshToken(ctx)
+	if !ok {
+		return status, respBody, nil
+	}
+	return c.send(ctx, method, path, payload, fresh)
 }
 
 func (c *Client) refreshToken(ctx context.Context) (string, bool) {

@@ -1,12 +1,9 @@
 package cloudflare
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -53,7 +50,7 @@ type graphqlResponse struct {
 
 // HostnameRequests implements dns.AnalyticsProvider: one query for the zone, counts summed per host and minute, with
 // every 5xx status counted as an error.
-func (c *Client) HostnameRequests(ctx context.Context, zoneID string, hostnames []string, from, to time.Time) (_ []dns.HostMinute, err error) {
+func (c *Client) HostnameRequests(ctx context.Context, zoneID string, hostnames []string, from, to time.Time) ([]dns.HostMinute, error) {
 	body, err := json.Marshal(map[string]any{
 		"query": requestsQuery,
 		"variables": map[string]any{
@@ -63,28 +60,15 @@ func (c *Client) HostnameRequests(ctx context.Context, zoneID string, hostnames 
 	if err != nil {
 		return nil, fmt.Errorf("marshal analytics query: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base.JoinPath("graphql").String(), bytes.NewReader(body))
+	status, raw, err := c.sendFresh(ctx, http.MethodPost, "/graphql", body)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.httpc.Do(req)
-	if err != nil {
-		return nil, apperrs.Retryable(fmt.Errorf("cloudflare analytics: %w", err))
-	}
-	defer func() {
-		err = errors.Join(err, resp.Body.Close())
-	}()
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, apperrs.Retryable(fmt.Errorf("read cloudflare analytics: %w", err))
-	}
-	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+	if status == http.StatusUnauthorized || status == http.StatusForbidden {
 		return nil, errAnalyticsDenied
 	}
-	if resp.StatusCode >= 300 {
-		return nil, apperrs.Retryable(fmt.Errorf("cloudflare analytics: unexpected status %d", resp.StatusCode))
+	if status >= 300 {
+		return nil, apperrs.Retryable(fmt.Errorf("cloudflare analytics: unexpected status %d", status))
 	}
 	var out graphqlResponse
 	if err := json.Unmarshal(raw, &out); err != nil {
