@@ -81,6 +81,28 @@ func TestUpgrade_ThisVersion_ReplacesEveryUnitsBinaryAndRestartsIt(t *testing.T)
 	assert.Nil(t, th.reexec)
 }
 
+// On a Mac the server and a computer's runner keep their records in one folder. The computer is its person's: no release has a
+// program called nexul-computer, its runner updates itself, and nexul uninstall computer removes it.
+func TestServerCommands_AComputerInTheSameFolder_IsLeftAlone(t *testing.T) {
+	th := newTestHost(t)
+	th.installed(t)
+	dir := filepath.Join(th.Paths.UnitRoot, "computer")
+	computer := Unit{Name: computerUnit, Kind: kindComputer, Version: "v0.1.0", Dir: dir, Exec: filepath.Join(dir, "nexul-runner")}
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(computer.Exec, []byte("mine"), 0o755))
+	require.NoError(t, th.saveUnit(computer))
+
+	require.NoError(t, th.Upgrade(t.Context(), "v0.2.1"))
+	assert.Equal(t, "mine", readFile(t, computer.Exec))
+	require.NoError(t, th.Status(t.Context()))
+	assert.Contains(t, th.out.String(), computerUnit, "status still lists it")
+	require.NoError(t, th.Uninstall(t.Context(), true, true))
+	assert.Equal(t, "mine", readFile(t, computer.Exec))
+	left, err := th.loadUnit(computerUnit)
+	require.NoError(t, err)
+	assert.NotNil(t, left)
+}
+
 func TestUpgrade_ServerNeverAnswers_FailsNamingTheWayBack(t *testing.T) {
 	th := newTestHost(t)
 	dir := th.installed(t)
