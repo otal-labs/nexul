@@ -36,7 +36,7 @@ export const CollabRichTextEditor = ({ session, ...editor }: CollabRichTextEdito
     )}
     {session.synced && (
       <div key={session.key} ref={holdHeight}>
-        <RichTextEditor {...editor} collab={{ doc: session.doc, provider: session.provider, user: session.user, seed: session.seed, kept: session.kept, onKeptRefused: session.onKeptRefused }} />
+        <RichTextEditor {...editor} collab={{ doc: session.doc, provider: session.provider, user: session.user, seed: session.seed ?? editor.value, kept: session.kept, onKeptRefused: session.onKeptRefused }} />
       </div>
     )}
     {session.synced && !session.connected && <OfflineLeaveGuard provider={session.provider} />}

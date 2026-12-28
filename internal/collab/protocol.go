@@ -19,7 +19,7 @@ const (
 	msgCommit   = "commit"
 	msgPresence = "presence"
 	msgLeave    = "leave"
-	msgSeed     = "seed"  // server→client: load the doc's body into the empty room; only one joiner is told
+	msgSeed     = "seed"  // server→client: load the body it carries into the empty room; only one joiner is told
 	msgReset    = "reset" // server→client: a server-side write replaced the room's state; drop yours and rejoin
 )
 
@@ -56,6 +56,8 @@ type ServerMsg struct {
 	Leftover bool `json:"leftover,omitempty"`
 	// Saved names the saved text (init, commit), so a browser back in a room that lost its state knows whether that changed.
 	Saved string `json:"saved,omitempty"`
+	// Body is the saved text to load (seed): the page's own copy may be from before a write it has not heard of.
+	Body string `json:"body,omitempty"`
 	// Seeds tells a joiner that it gets the seed (init), and Unseeded that the saved text is blank, which sends none.
 	Seeds    bool `json:"seeds,omitempty"`
 	Unseeded bool `json:"unseeded,omitempty"`

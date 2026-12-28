@@ -234,7 +234,7 @@ describe("TicketPage sections", () => {
     await act(async () => {
       room.onopen?.();
       room.onmessage?.({ data: JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [] }) });
-      room.onmessage?.({ data: JSON.stringify({ type: "seed" }) });
+      room.onmessage?.({ data: JSON.stringify({ type: "seed", body: "Add the runner." }) });
     });
     await waitFor(() => expect(frames.map((f) => f.type)).toContain("update"));
     expect(screen.getByRole("textbox", { name: "Ticket description", hidden: true })).toHaveTextContent("Add the runner.");
