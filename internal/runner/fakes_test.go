@@ -391,6 +391,7 @@ type fakeMachineRepo struct {
 	// dependents are what Dependents reports for every machine; deleted are the events Delete wrote.
 	dependents MachineDependents
 	deleted    []eventbus.OutboxEvent
+	touches    int
 }
 
 func newFakeMachineRepo() *fakeMachineRepo {
@@ -492,6 +493,20 @@ func (f *fakeMachineRepo) Touch(_ context.Context, id, reportedHostname string, 
 	}
 	m.ReportedHostname = reportedHostname
 	m.LastSeen = at
+	f.touches++
+	return nil
+}
+
+func (f *fakeMachineRepo) SeenAt(_ context.Context, id string, at time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	m, ok := f.machines[id]
+	if !ok {
+		return apperrs.ErrNotFound
+	}
+	if at.After(m.LastSeen) {
+		m.LastSeen = at
+	}
 	return nil
 }
 

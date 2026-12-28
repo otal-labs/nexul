@@ -54,6 +54,9 @@ UPDATE machines SET stack_root = ? WHERE id = ?;
 -- name: TouchMachine :execrows
 UPDATE machines SET last_seen = ?, reported_hostname = ? WHERE id = ?;
 
+-- name: SetMachineSeenAt :execrows
+UPDATE machines SET last_seen = MAX(last_seen, CAST(sqlc.arg(seen) AS INTEGER)) WHERE id = sqlc.arg(id);
+
 -- name: ListMachineStackNames :many
 SELECT name FROM stacks WHERE machine = sqlc.arg(machine) OR build_machine = sqlc.arg(machine) ORDER BY name;
 

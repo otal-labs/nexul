@@ -253,7 +253,7 @@ func TestHandler_Heartbeat_IsAnsweredWhileACloneTokenIsRead(t *testing.T) {
 	for i := range 3 {
 		require.NoError(t, conn.Write(t.Context(), websocket.MessageText, mustJSON(t, Frame{Type: FrameHeartbeat, TS: int64(i + 1)})))
 	}
-	eventually(t, 5*time.Second, func() bool { return repo.heartbeatCount() == 3 })
+	eventually(t, 5*time.Second, func() bool { return len(bus.topicEvents(TopicRunnerHeartbeat)) == 3 })
 	assert.Len(t, h.Queue(), 1, "the deploy shows as waiting until a runner has it")
 }
 
