@@ -25,6 +25,8 @@ export const ProjectIntakeFormCard = ({ projectId }: ProjectIntakeFormCardProps)
   const reach = useFetchPublishing();
   const title = data?.title || INTAKE_DEFAULT_TITLE;
   const { text, setText, settle } = useDraftText(title);
+  // Both ways to save carry the title, and only the newest one's answer comes back here, so either lets go of the draft.
+  const send = (next: string, on: boolean) => save.mutate({ title: next, public: on }, { onSuccess: () => settle(text) });
   if (read.state === "hidden") return null;
   const locked = publish.state !== "live" || !data;
 
@@ -42,7 +44,7 @@ export const ProjectIntakeFormCard = ({ projectId }: ProjectIntakeFormCardProps)
       )}
       <SettingsRows>
         <SettingsRow label={INTAKE_SWITCH} description={publish.state === "locked" ? publish.reason : undefined} htmlFor="intake-public">
-          <Switch id="intake-public" checked={data?.public ?? false} disabled={locked} onCheckedChange={(on) => save.mutate({ title: text.trim() || title, public: on })} />
+          <Switch id="intake-public" checked={data?.public ?? false} disabled={locked} onCheckedChange={(on) => send(text.trim() || title, on)} />
         </SettingsRow>
         {data?.url && (
           <SettingsRow label="Address" description={INTAKE_ADDRESS_HINT} stacked>
@@ -64,7 +66,7 @@ export const ProjectIntakeFormCard = ({ projectId }: ProjectIntakeFormCardProps)
             disabled={locked || save.isPending}
             onBlur={() => {
               const next = text.trim();
-              if (next && next !== title) save.mutate({ title: next, public: data?.public ?? false }, { onSuccess: () => settle(text) });
+              if (next && next !== title) send(next, data?.public ?? false);
             }}
           />
         </SettingsRow>
