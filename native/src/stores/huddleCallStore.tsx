@@ -118,7 +118,8 @@ export const useHuddleCallStore = create<HuddleCallStore>((set, get) => {
         room.on(RoomEvent.ParticipantConnected, watchAlone);
         room.on(RoomEvent.ParticipantDisconnected, watchAlone);
         room.on(RoomEvent.Disconnected, (reason) => {
-          if (seq !== joinSeq || get().status !== "connected") return;
+          // A connect that fails also fires this, before the room is held; the catch below shows its error.
+          if (seq !== joinSeq || get().room !== room) return;
           if (reason === DisconnectReason.DUPLICATE_IDENTITY) return end(conversationId, "You joined this huddle on another device", false);
           const removed = reason === DisconnectReason.PARTICIPANT_REMOVED;
           end(conversationId, removed ? "You were taken out of the huddle: you can no longer open this conversation" : "The huddle disconnected");

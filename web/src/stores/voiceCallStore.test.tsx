@@ -51,6 +51,7 @@ vi.mock("livekit-client", () => ({
     Disconnected: "disconnected",
     ParticipantConnected: "participantConnected",
     ParticipantDisconnected: "participantDisconnected",
+    LocalTrackPublished: "localTrackPublished",
     LocalTrackUnpublished: "localTrackUnpublished",
     TrackMuted: "trackMuted",
     TrackUnmuted: "trackUnmuted",
@@ -218,6 +219,9 @@ describe("voiceCallStore controls", () => {
     vi.mocked(api.post).mockResolvedValue({ data: { ws_url: "wss://lk", token: "tok" } });
     await useVoiceCallStore.getState().join("c1", "huddle");
   };
+  const fire = (event: string, reason?: number) => {
+    for (const [name, handler] of on.mock.calls) if (name === event) handler(reason);
+  };
   const refused = () => Promise.reject(new Error("Permission denied"));
 
   it("a refused microphone stays shown as muted", async () => {
@@ -245,9 +249,39 @@ describe("voiceCallStore controls", () => {
     expect(useVoiceCallStore.getState().screenShareEnabled).toBe(true);
 
     shareOn = false;
-    for (const [event, handler] of on.mock.calls) if (event === "localTrackUnpublished") handler();
+    fire("localTrackUnpublished");
 
     expect(useVoiceCallStore.getState().screenShareEnabled).toBe(false);
+  });
+
+  it("a microphone published again by a reconnect is shown as live again", async () => {
+    await connected();
+
+    micOn = false;
+    fire("localTrackUnpublished");
+    expect(useVoiceCallStore.getState().micEnabled).toBe(false);
+    micOn = true;
+    fire("localTrackPublished");
+
+    expect(useVoiceCallStore.getState().micEnabled).toBe(true);
+  });
+
+  it("a call the server ends while the microphone prompt is open stays ended when it is answered", async () => {
+    let prompted = () => {};
+    const asked = new Promise<void>((resolve) => (prompted = resolve));
+    let allow = () => {};
+    setMicrophoneEnabled.mockImplementationOnce(() => {
+      prompted();
+      return new Promise<void>((resolve) => (allow = resolve));
+    });
+    const joining = connected();
+    await asked;
+
+    fire("disconnected", 4);
+    allow();
+    await joining;
+
+    expect(useVoiceCallStore.getState()).toMatchObject({ status: "idle", room: null, activeConversationId: null });
   });
 
   it("a picker answered after leaving changes nothing", async () => {

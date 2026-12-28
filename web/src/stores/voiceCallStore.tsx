@@ -117,8 +117,9 @@ export const useVoiceCallStore = create<VoiceCallStore>((set, get) => ({
       room.on(livekit.RoomEvent.ParticipantDisconnected, watchAlone);
       room.on(livekit.RoomEvent.Disconnected, (reason) => {
         if (seq !== joinSeq) return; // an intentional leave/rejoin already handled state
-        // A connect that fails also fires this; its catch below shows the error instead.
-        if (get().status !== "connected") return;
+        // A connect that fails also fires this, before the room is held; its catch below shows the error instead.
+        if (get().room !== room) return;
+        joinSeq++;
         stopAloneTimer();
         set({ activeConversationId: null, status: "idle", connectedAt: null, room: null });
         // The server takes out of a call whoever can no longer open its conversation.
@@ -130,10 +131,11 @@ export const useVoiceCallStore = create<VoiceCallStore>((set, get) => ({
           toast.error("Disconnected from the voice call");
         }
       });
-      // The browser ends a share from its own bar, and an unplugged microphone is muted for you.
+      // The browser ends a share from its own bar, an unplugged microphone is muted for you, and a reconnect publishes every track again.
       const readSending = () => {
         if (get().room === room) set(sending(room));
       };
+      room.on(livekit.RoomEvent.LocalTrackPublished, readSending);
       room.on(livekit.RoomEvent.LocalTrackUnpublished, readSending);
       room.on(livekit.RoomEvent.TrackMuted, readSending);
       room.on(livekit.RoomEvent.TrackUnmuted, readSending);

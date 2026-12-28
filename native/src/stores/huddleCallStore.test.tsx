@@ -270,6 +270,23 @@ describe("huddleCallStore", () => {
     expect(useHuddleCallStore.getState()).toMatchObject({ status: "idle", room: null, conversationId: null, micOn: false });
   });
 
+  test("the server ending the call while the microphone is being switched on says why and stays ended", async () => {
+    const answered = held();
+    mockNative.micAnswered.mockReturnValueOnce(answered.promise);
+    const joining = useHuddleCallStore.getState().join("c1");
+    await waitFor(() => expect(mockNative.micAnswered).toHaveBeenCalled());
+
+    rooms[0]?.handlers.get("roomDisconnected")?.(4);
+    answered.release(undefined);
+    await joining;
+
+    expect(useHuddleCallStore.getState()).toMatchObject({
+      status: "idle",
+      room: null,
+      failure: { conversationId: "c1", message: "You were taken out of the huddle: you can no longer open this conversation" },
+    });
+  });
+
   test("Leave pressed while Android asks for the microphone does not switch it on afterwards", async () => {
     onAndroid();
     const request = jest.spyOn(PermissionsAndroid, "request").mockResolvedValueOnce(PermissionsAndroid.RESULTS.DENIED);
