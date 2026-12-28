@@ -69,6 +69,20 @@ func TestBodyImages_ImageNamedTwice_IsReadAndAttachedOnce(t *testing.T) {
 	assert.Equal(t, 1, reader.calls["img-1"])
 }
 
+// TestBodyImages_ANameWithBracketsIsAttachedToo: the label ended at the first bracket, so the agent never got the picture.
+func TestBodyImages_ANameWithBracketsIsAttachedToo(t *testing.T) {
+	reader := newFakeAttachmentReader()
+	reader.items["img-1"] = StoredAttachment{Name: "shot [1].png", MIME: "image/png", Bytes: []byte("x")}
+	for _, label := range []string{"shot [1].png", `shot \[1\].png`} {
+		body := "- [ ] Look at ![" + label + "](/api/attachments/img-1) first"
+
+		got := bodyImages(t.Context(), body, reader, anyImage, new(MaxTurnAttachmentBytes))
+
+		require.Len(t, got, 1, label)
+		assert.Equal(t, "- [ ] Look at [Attached image: shot [1].png] first", nameAttached(body, got))
+	}
+}
+
 func TestBodyImages_OverTheTurnsTotal_LaterImagesAreLeftToTheirLinks(t *testing.T) {
 	reader := newFakeAttachmentReader()
 	full := make([]byte, MaxAttachmentBytes)

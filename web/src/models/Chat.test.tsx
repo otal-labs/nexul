@@ -123,6 +123,10 @@ describe("composeMessageBody", () => {
   it("produces text-only output when there are no attachments", () => {
     expect(composeMessageBody("hello", [])).toBe("hello");
   });
+
+  it("escapes a bracket in a file's name, which would end the image's label", () => {
+    expect(composeMessageBody("", [attachment({ id: "a-1", name: "a]b [1].png" })])).toBe("![a\\]b \\[1\\].png](/api/attachments/a-1)");
+  });
 });
 
 describe("conversationPlayTarget", () => {

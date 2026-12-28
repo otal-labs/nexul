@@ -80,6 +80,15 @@ describe("splitMessageBody", () => {
     ]);
   });
 
+  it("shows an image whose name holds brackets, and never takes two on one line for one", () => {
+    expect(splitMessageBody("![shot [1].png](/api/attachments/a-1)\n![a\\]b.png](/api/attachments/a-2)")).toEqual([
+      { kind: "image", src: "/api/attachments/a-1", alt: "shot [1].png" },
+      { kind: "image", src: "/api/attachments/a-2", alt: "a]b.png" },
+    ]);
+    const two = "![one.png](/api/attachments/a-1) and ![two.png](/api/attachments/a-2)";
+    expect(splitMessageBody(two)).toEqual([{ kind: "text", text: two }]);
+  });
+
   it("trims blank lines left over from a removed image line but keeps interior line breaks", () => {
     const body = "para one\nstill para one\n\n![shot.png](/api/attachments/a-9)\n\npara two";
     expect(splitMessageBody(body)).toEqual([

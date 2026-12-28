@@ -10,8 +10,9 @@ import (
 )
 
 // attachmentRefPattern matches both shapes an attachment's URL renders as in markdown: an image
-// (richtext.ToMarkdown, the ticket/doc editors) and a bare link (a non-image attachment reference).
-var attachmentRefPattern = regexp.MustCompile(`!?\[([^\]]*)\]\(/api/attachments/([^\s")]+)(?:\s+"[^"]*")?\)`)
+// (richtext.ToMarkdown, the ticket/doc editors) and a bare link (a non-image attachment reference). A name may hold
+// brackets, escaped or in pairs.
+var attachmentRefPattern = regexp.MustCompile(`!?\[(?:\\.|[^\[\]\\]|\[[^\[\]]*\])*\]\(/api/attachments/([^\s")]+)(?:\s+"[^"]*")?\)`)
 
 // StoredAttachment is one attachment's bytes and metadata, read from the attachments domain.
 type StoredAttachment struct {
@@ -38,7 +39,7 @@ func bodyImages(ctx context.Context, markdown string, reader AttachmentReader, t
 	seen := map[string]bool{}
 	var images []bodyImage
 	for _, ref := range attachmentRefPattern.FindAllStringSubmatch(markdown, -1) {
-		id := ref[2]
+		id := ref[1]
 		if seen[id] {
 			continue
 		}
@@ -70,7 +71,7 @@ func nameAttached(markdown string, images []bodyImage) string {
 		}
 	}
 	return attachmentRefPattern.ReplaceAllStringFunc(markdown, func(ref string) string {
-		name, ok := names["/api/attachments/"+attachmentRefPattern.FindStringSubmatch(ref)[2]]
+		name, ok := names["/api/attachments/"+attachmentRefPattern.FindStringSubmatch(ref)[1]]
 		if !ok {
 			return ref
 		}
