@@ -202,28 +202,28 @@ func (s *NotificationService) onDeployUpdated(ctx context.Context, e deployUpdat
 }
 
 func (s *NotificationService) alertServiceDown(ctx context.Context, e serviceOutageEvent) error {
-	st := e.stack()
+	st := e.stackNotice
 	return s.sendAlert(ctx, alert{
-		event: AlertServiceDown, key: evtKey(ctx), n: notice{subjectType: SubjectStack, subjectID: st.ID, workspaceID: st.WorkspaceID, projectID: st.ProjectID},
-		title: fmt.Sprintf("%s crashed on %s: %s", e.Service, e.StackName, exitReason(e)), path: "/stacks/" + st.ID,
+		event: AlertServiceDown, key: evtKey(ctx), n: notice{subjectType: SubjectStack, subjectID: st.StackID, workspaceID: st.WorkspaceID, projectID: st.ProjectID},
+		title: fmt.Sprintf("%s crashed on %s: %s", e.Service, e.StackName, exitReason(e)), path: "/stacks/" + st.StackID,
 	})
 }
 
 func (s *NotificationService) alertErrorRate(ctx context.Context, e errorRateEvent) error {
-	st := e.stack()
+	st := e.stackNotice
 	return s.sendAlert(ctx, alert{
-		event: AlertErrorRate, key: evtKey(ctx), n: notice{subjectType: SubjectStack, subjectID: st.ID, workspaceID: st.WorkspaceID, projectID: st.ProjectID},
+		event: AlertErrorRate, key: evtKey(ctx), n: notice{subjectType: SubjectStack, subjectID: st.StackID, workspaceID: st.WorkspaceID, projectID: st.ProjectID},
 		title: fmt.Sprintf("5xx at %s on %s over the last %d minutes, above %s", percentText(e.PeakPercent), e.StackName, e.WindowMinutes, percentText(e.LimitPercent)),
-		path:  "/stacks/" + st.ID,
+		path:  "/stacks/" + st.StackID,
 	})
 }
 
 // alertCheckFailed goes to the destinations taking service_down: a stack failing its check from outside is down too.
 func (s *NotificationService) alertCheckFailed(ctx context.Context, e checkEvent) error {
-	st := e.stack()
+	st := e.stackNotice
 	return s.sendAlert(ctx, alert{
-		event: AlertServiceDown, key: evtKey(ctx), n: notice{subjectType: SubjectStack, subjectID: st.ID, workspaceID: st.WorkspaceID, projectID: st.ProjectID},
-		title: checkFailedText(e), path: "/stacks/" + st.ID,
+		event: AlertServiceDown, key: evtKey(ctx), n: notice{subjectType: SubjectStack, subjectID: st.StackID, workspaceID: st.WorkspaceID, projectID: st.ProjectID},
+		title: checkFailedText(e), path: "/stacks/" + st.StackID,
 	})
 }
 

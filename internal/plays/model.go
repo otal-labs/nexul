@@ -47,12 +47,7 @@ const (
 var stages = []Stage{StageBacklog, StageProgress, StageReview, StageTesting, StageDone}
 
 func (s Stage) valid() bool {
-	for _, known := range stages {
-		if s == known {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(stages, s)
 }
 
 // Play is one workspace's pre-configured Agent turn, fired by a person from a ticket or a doc (ADR 0055).

@@ -3,9 +3,7 @@ package plays
 import (
 	"context"
 	"fmt"
-	"strings"
 
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -45,15 +43,8 @@ func runScope(ctx context.Context, perm PermissionGate) (RunScope, error) {
 // ListPlayRuns pages a play's runs across every target the caller may see, newest first, or with waiting the runs
 // waiting on an answer, oldest first; a play they can't see is not found.
 func (r *Runner) ListPlayRuns(ctx context.Context, playID string, waiting bool, w paging.Window) ([]PlayRun, int, error) {
-	playID = strings.TrimSpace(playID)
-	if playID == "" {
-		return nil, 0, fmt.Errorf("%w: play id is required", apperrs.ErrInvalid)
-	}
-	play, err := r.plays.Get(ctx, playID)
+	play, err := r.seenPlay(ctx, playID)
 	if err != nil {
-		return nil, 0, fmt.Errorf("get play %s: %w", playID, err)
-	}
-	if err := allowed(ctx, r.perm, actorID(ctx), play.WorkspaceID, permissions.PlaysRead, resourceTypePlay, play.ID, fmt.Errorf("get play %s: %w", playID, apperrs.ErrNotFound)); err != nil {
 		return nil, 0, err
 	}
 	scope, err := runScope(ctx, r.perm)

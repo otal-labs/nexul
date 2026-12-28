@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -34,7 +35,7 @@ func (s *Service) CreateStatus(ctx context.Context, projectID, name string, kind
 		return nil, fmt.Errorf("%w: status kind must be one of %s", apperrs.ErrInvalid, strings.Join(statusKindNames(), ", "))
 	}
 	icon = StatusIcon(strings.TrimSpace(string(icon)))
-	if icon != "" && !validStatusIcons[icon] {
+	if icon != "" && !slices.Contains(statusIcons, icon) {
 		return nil, fmt.Errorf("%w: status icon must be one of the suggested icons", apperrs.ErrInvalid)
 	}
 	statuses, err := s.statuses.ListByProject(ctx, projectID)
@@ -86,7 +87,7 @@ func (s *Service) renameStatus(ctx context.Context, id, name string, kind Status
 		return nil, fmt.Errorf("%w: status kind must be one of %s", apperrs.ErrInvalid, strings.Join(statusKindNames(), ", "))
 	}
 	icon = StatusIcon(strings.TrimSpace(string(icon)))
-	if icon != "" && !validStatusIcons[icon] {
+	if icon != "" && !slices.Contains(statusIcons, icon) {
 		return nil, fmt.Errorf("%w: status icon must be one of the suggested icons", apperrs.ErrInvalid)
 	}
 	current, err := s.statuses.Get(ctx, id)

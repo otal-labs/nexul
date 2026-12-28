@@ -58,9 +58,6 @@ func (l ExternalLabel) Valid() bool {
 
 // Validate enforces the canvas contract: a supported schema_version, and every edge referencing existing nodes.
 func (c *Canvas) Validate() error {
-	if c == nil {
-		return fmt.Errorf("%w: canvas is nil", apperrs.ErrInvalid)
-	}
 	if c.SchemaVersion != CurrentSchemaVersion {
 		return fmt.Errorf("%w: unsupported schema_version %d (want %d)", apperrs.ErrInvalid, c.SchemaVersion, CurrentSchemaVersion)
 	}
@@ -95,9 +92,6 @@ func (c *Canvas) Validate() error {
 
 // Validate enforces the per-node part of the canvas contract, per node kind.
 func (n *Node) Validate() error {
-	if n == nil {
-		return fmt.Errorf("%w: node is nil", apperrs.ErrInvalid)
-	}
 	if n.ID == "" {
 		return fmt.Errorf("%w: node id is required", apperrs.ErrInvalid)
 	}
@@ -150,9 +144,6 @@ func (n *Node) validateExternalData() error {
 
 // Validate enforces the per-edge part of the canvas contract.
 func (e *Edge) Validate() error {
-	if e == nil {
-		return fmt.Errorf("%w: edge is nil", apperrs.ErrInvalid)
-	}
 	if e.ID == "" {
 		return fmt.Errorf("%w: edge id is required", apperrs.ErrInvalid)
 	}

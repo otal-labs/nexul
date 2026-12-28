@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"slices"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/colors"
@@ -178,19 +179,9 @@ const (
 	ProjectIconCloud    ProjectIcon = "Cloud"
 )
 
-var validProjectIcons = map[ProjectIcon]bool{
-	ProjectIconBox:      true,
-	ProjectIconRocket:   true,
-	ProjectIconServer:   true,
-	ProjectIconGlobe:    true,
-	ProjectIconDatabase: true,
-	ProjectIconLayers:   true,
-	ProjectIconTerminal: true,
-	ProjectIconShield:   true,
-	ProjectIconZap:      true,
-	ProjectIconPackage:  true,
-	ProjectIconCpu:      true,
-	ProjectIconCloud:    true,
+var projectIcons = []ProjectIcon{
+	ProjectIconBox, ProjectIconRocket, ProjectIconServer, ProjectIconGlobe, ProjectIconDatabase, ProjectIconLayers,
+	ProjectIconTerminal, ProjectIconShield, ProjectIconZap, ProjectIconPackage, ProjectIconCpu, ProjectIconCloud,
 }
 
 // StatusKind stages are fixed and ordered; only done is terminal, and rules read Kind, not names (ADR 0022).
@@ -216,12 +207,7 @@ func statusKindNames() []string {
 }
 
 func (k StatusKind) Valid() bool {
-	for _, known := range StatusKinds {
-		if k == known {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(StatusKinds, k)
 }
 
 // StatusIcon is purely cosmetic and decoupled from Kind, which governs domain behavior.
@@ -236,14 +222,7 @@ const (
 	StatusIconCancelled  StatusIcon = "CircleX"
 )
 
-var validStatusIcons = map[StatusIcon]bool{
-	StatusIconBacklog:    true,
-	StatusIconTodo:       true,
-	StatusIconInProgress: true,
-	StatusIconInReview:   true,
-	StatusIconDone:       true,
-	StatusIconCancelled:  true,
-}
+var statusIcons = []StatusIcon{StatusIconBacklog, StatusIconTodo, StatusIconInProgress, StatusIconInReview, StatusIconDone, StatusIconCancelled}
 
 // Status keeps a stable identity across renames; Position is the board order.
 type Status struct {

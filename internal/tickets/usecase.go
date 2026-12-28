@@ -253,11 +253,7 @@ func (s *Service) readableIDs(ctx context.Context, ids []string) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
-	out := make([]string, len(ts))
-	for i, t := range ts {
-		out[i] = t.ID
-	}
-	return out, nil
+	return ticketIDsOf(ts), nil
 }
 
 // SetTicketTypes wires the type lookup; unset, an MCP-filed ticket keeps the body it was given and no type counts as a bug.
@@ -1263,12 +1259,7 @@ func (s *Service) RemoveLabel(ctx context.Context, id, label string) (*Ticket, e
 	if err != nil {
 		return nil, fmt.Errorf("remove label from ticket %s: %w", id, err)
 	}
-	labels := make([]string, 0, len(current.Labels))
-	for _, l := range current.Labels {
-		if l != label {
-			labels = append(labels, l)
-		}
-	}
+	labels := slices.DeleteFunc(append([]string{}, current.Labels...), func(l string) bool { return l == label })
 	updated := *current
 	updated.Labels = labels
 	if len(labels) != len(current.Labels) {

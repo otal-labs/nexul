@@ -431,18 +431,12 @@ func (d *destinations) reachable(ctx context.Context, host string) error {
 	if d.refuse == nil {
 		return nil
 	}
-	addrs := []netip.Addr{}
-	if ip, err := netip.ParseAddr(host); err == nil {
-		addrs = append(addrs, ip)
-	}
-	if len(addrs) == 0 {
-		lookup, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-		resolved, err := net.DefaultResolver.LookupNetIP(lookup, "ip", host)
-		if err != nil {
-			return nil
-		}
-		addrs = resolved
+	lookup, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	// An address written out comes back as itself, asking no DNS.
+	addrs, err := net.DefaultResolver.LookupNetIP(lookup, "ip", host)
+	if err != nil {
+		return nil
 	}
 	for _, a := range addrs {
 		if why := d.refuse(netip.AddrPortFrom(a, 443)); why != "" {
