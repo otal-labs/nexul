@@ -285,7 +285,7 @@ func (r *ChatRepo) ListMemberConversationsForUser(ctx context.Context, workspace
 func (r *ChatRepo) PageConversations(ctx context.Context, p chat.ConversationPage, w paging.Window) ([]*chat.Conversation, int, error) {
 	branches, args := []string{"c.id IN (SELECT value FROM json_each(?))"}, []any{idsJSON(p.Checked)}
 	if p.Docs != nil {
-		read, readArgs := readClause(p.Docs)
+		read, readArgs := readClause("d", p.Docs)
 		branches = append(branches, "(c.kind = 'doc_thread' AND c.workspace_id = ? AND EXISTS (SELECT 1 FROM docs d WHERE d.id = c.doc_id AND d.deleted_at IS NULL AND "+read+"))")
 		args = append(append(args, p.WorkspaceID), readArgs...)
 	}
@@ -589,6 +589,15 @@ func (r *ChatRepo) GetMessage(ctx context.Context, id string) (*chat.Message, er
 		return nil, err
 	}
 	return m, nil
+}
+
+// NoteOpen is whether the message is a note that is still there, read without its text.
+func (r *ChatRepo) NoteOpen(ctx context.Context, id string) (bool, error) {
+	open, err := r.q.IsNoteOpen(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("get message %s: %w", id, notFoundIfNoRows(err))
+	}
+	return open != 0, nil
 }
 
 func (r *ChatRepo) ListMessages(ctx context.Context, conversationID string, limit int) ([]*chat.Message, error) {

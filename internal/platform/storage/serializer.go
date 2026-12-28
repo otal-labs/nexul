@@ -11,6 +11,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
@@ -94,13 +95,24 @@ func (s *Serializer) WithTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) er
 	}()
 
 	if err := fn(tx); err != nil {
-		return err
+		return goneMeanwhile(ctx, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit tx: %w", err)
+		return goneMeanwhile(ctx, fmt.Errorf("commit tx: %w", err))
 	}
 	s.notify()
 	return nil
+}
+
+// goneMeanwhile is err, or a conflict when it is a row naming another that was deleted since the caller looked, or one deleted
+// while another still names it. It is logged, since a write that never names the right row fails the same way.
+func goneMeanwhile(ctx context.Context, err error) error {
+	var se *sqlite.Error
+	if !errors.As(err, &se) || se.Code() != sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY {
+		return err
+	}
+	logging.FromCtx(ctx).Warn("a write named something that is gone, or deleted something still named", "error", err)
+	return fmt.Errorf("%w: something this names was deleted meanwhile, or is still used elsewhere; load it again", apperrs.ErrConflict)
 }
 
 // track records every row the transaction writes, triggers' included, into s.wrote.

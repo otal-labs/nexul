@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { LiveSocket } from "@nexul/client-core/liveSocket";
 
@@ -25,6 +25,7 @@ import { useArticlePointer } from "@/components/doc/collab/useArticlePointer";
 import { useCollabCommit } from "@/components/doc/collab/useCollabCommit";
 import { useCollabSession } from "@/components/doc/collab/useCollabSession";
 import { extractDocHeadings, type DocHeading } from "@/components/doc/docHeadings";
+import { UnknownPartNotice } from "@/components/doc/UnknownPartNotice";
 import { PageHeader, stickyRailClass } from "@/components/PageHeader";
 import { ActiveRunLine } from "@/components/play/ActiveRunLine";
 import { PlaysMenu } from "@/components/play/PlaysMenu";
@@ -39,6 +40,7 @@ import { useSessionStore } from "@/stores/sessionStore";
 import { cn } from "@/lib/utils";
 import type { Doc } from "@/models/Doc";
 import type { MeResponse } from "@/models/User";
+import { canEditBody } from "@/utils/RichtextUtility";
 
 const collabIdentity = (me: MeResponse | undefined) => ({
   id: me?.user?.id ?? "",
@@ -65,14 +67,14 @@ export const DocDetail = ({ doc, workspaceId, onCreateTicket, onPermissions, onA
   // Display name for the collab presence comes from useFetchMe, not sessionStore (F5).
   const { data: me } = useFetchMe();
   const { id: userId, login: userLogin, name: userName } = collabIdentity(me);
-  // A locked doc, or a reader the server would refuse an edit session, renders the title and body read-only.
-  const session = useCollabSession(doc.locked || !canWrite ? undefined : doc.id, "edit", userName, token, {
+  const known = useMemo(() => canEditBody(doc.body), [doc.body]);
+  // A locked doc, a reader the server would refuse an edit session, or a text the editor can't hold renders read-only.
+  const session = useCollabSession(doc.locked || !canWrite || !known ? undefined : doc.id, "edit", userName, token, {
     ...(wsFactory ? { wsFactory } : {}),
     ...(userId ? { userId } : {}),
     ...(userLogin ? { login: userLogin } : {}),
   });
   const [headings, setHeadings] = useState<DocHeading[]>(() => extractDocHeadings(doc.body));
-  const participants = session?.participants ?? [];
   const { articleRef, onPointerMove, onPointerLeave } = useArticlePointer(session);
   const { switchable, questions, ticketCount, waiting, changes, view, setView } = useDocView(doc);
   const crumbs = useEmbeddedCrumbs(useDocCrumbs(doc));
@@ -96,7 +98,7 @@ export const DocDetail = ({ doc, workspaceId, onCreateTicket, onPermissions, onA
           />
         }
         meta={
-          <DocPresenceBar participants={participants} connected={session?.connected} updatedAt={doc.updated_at} />
+          <DocPresenceBar session={session} updatedAt={doc.updated_at} />
         }
         actions={
           <>
@@ -137,6 +139,7 @@ export const DocDetail = ({ doc, workspaceId, onCreateTicket, onPermissions, onA
           >
             {session && <PointerOverlay awareness={session.provider.awareness} selfID={session.doc.clientID} />}
             <CalendarTitleContext value={doc.title}>
+              {canWrite && !known && <UnknownPartNotice />}
               <DocBodySection doc={doc} session={session} onBodyChange={onBodyChange} onHeadingsChange={setHeadings} />
             </CalendarTitleContext>
           </article>

@@ -402,6 +402,44 @@ func TestSessionSeed_ALateSeederIsHungUpOnOnceSomebodyElseCanSeed(t *testing.T) 
 	})
 }
 
+// A tab that sleeps claims the seed first each time an agent writes. The wait grew with each write and never went back while
+// anybody stayed in the room, so whoever came next could not type for minutes.
+func TestSessionSeed_TheWaitStartsOverWithEveryNewText(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		store := newFakeStore()
+		s := newTestSession(store)
+		s.writer = &fakeWriter{start: "saved"}
+		watcher := newTestClient("vera")
+		watcher.mode = ModeView
+		require.NoError(t, s.sendInit(ctx, watcher))
+		for round := range 4 {
+			sleeper, bob := newTestClient("alice"), newTestClient("bob")
+			sleeper.hangUp, bob.hangUp = func() {}, func() {}
+			sleeper.openedAt, bob.openedAt = s.lastReset(), s.lastReset()
+			require.NoError(t, s.sendInit(ctx, sleeper))
+			require.NoError(t, s.sendInit(ctx, bob))
+			time.Sleep(seedWithin + time.Second)
+			synctest.Wait()
+			assert.Contains(t, types(t, bob), msgSeed, "round %d", round)
+			// Every other text goes in before the next one replaces it.
+			if round%2 == 0 {
+				s.handleUpdate(ctx, bob, ClientMsg{Type: msgUpdate, Update: "c2VlZA=="})
+				s.mu.Lock()
+				assert.Zero(t, s.seedsLate, "a text that went in ends the round")
+				s.mu.Unlock()
+			}
+			s.leave(sleeper)
+			s.leave(bob)
+			seq, err := store.Reset(ctx, "doc-1")
+			require.NoError(t, err)
+			s.reset(seq)
+			types(t, watcher)
+		}
+		s.leave(watcher)
+	})
+}
+
 // Two people who both need longer than the wait to load the text took it from each other for ever.
 func TestSessionSeed_TwoSlowSeedersGetTheTextIn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

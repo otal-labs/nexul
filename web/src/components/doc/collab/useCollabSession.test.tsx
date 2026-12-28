@@ -1,17 +1,19 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode, type ReactNode } from "react";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 
 import { Awareness, encodeAwarenessUpdate } from "y-protocols/awareness";
-import { Doc } from "yjs";
+import { Doc, encodeStateAsUpdate } from "yjs";
 
 import { avatarFillHex } from "@nexul/client-core/avatarFill";
 import type { LiveSocket } from "@nexul/client-core/liveSocket";
 
 import { api } from "@/api/client";
+import { toBase64 } from "@/lib/collab/binary";
 import { useCollabSession } from "@/components/doc/collab/useCollabSession";
+import { DocPresenceBar } from "@/components/doc/DocPresenceBar";
 import { useFetchDoc } from "@/hooks/DocHooks";
 import { useViewAsStore } from "@/stores/viewAsStore";
 
@@ -294,6 +296,85 @@ describe("useCollabSession", () => {
     act(() => socket.dispatch(JSON.stringify({ type: "commit", from: "u-2", client_id: 9, base_seq: 3, refused: true })));
     act(() => socket.dispatch(JSON.stringify({ type: "reset" })));
     await waitFor(() => expect(warning).toHaveBeenCalledWith("This text was replaced", expect.anything()));
+  });
+
+  it("offers the words kept for a fresh session that is reset before the text they belong to is in", async () => {
+    const sockets: FakeSocket[] = [];
+    const factory = () => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      return socket;
+    };
+    const warn = vi.spyOn(toast, "warning");
+    vi.mocked(api.get).mockResolvedValue({ data: { id: "doc-1", body: "saved", title: "T" } });
+    const { result } = renderHook(
+      () => {
+        useFetchDoc("doc-1");
+        return useCollabSession("doc-1", "edit", "Alice", "token-1", { wsFactory: factory });
+      },
+      { wrapper: withClient },
+    );
+    const nth = async (n: number) => {
+      await waitFor(() => expect(sockets.length).toBe(n), { timeout: 3000 });
+      act(() => sockets[n - 1]!.onopen?.({}));
+    };
+    const say = (frame: unknown) => act(() => sockets.at(-1)!.dispatch(JSON.stringify(frame)));
+    const init = { type: "init", seq: 0, updates: [], presence: [], saved: "n1" };
+
+    await nth(1);
+    act(() => result.current?.setGetState(() => ({ title: "", body: "saved and my words" })));
+    say({ ...init, seeds: true });
+    say({ type: "seed", body: "saved" });
+    act(() => result.current!.provider.seed(() => result.current!.doc.getText("p").insert(0, "saved")));
+    act(() => result.current!.doc.getText("p").insert(5, " and my words"));
+    act(() => sockets[0]!.onclose?.({}));
+    const other = new Doc();
+    other.getText("p").insert(0, "saved");
+    await nth(2);
+    say({ ...init, seq: 1, updates: [{ seq: 1, kind: "update", actor_id: "b", payload: toBase64(encodeStateAsUpdate(other)) }] });
+    await nth(3);
+    expect(result.current?.kept).toBe("saved and my words");
+    say({ ...init, seq: 2, awaits: true });
+    expect(warn).not.toHaveBeenCalled();
+    say({ type: "reset", seq: 3 });
+    await nth(4);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["view", "live", "live"],
+    ["edit", "loading text", "live"],
+  ] as const)("in %s mode, while nobody has loaded the text, the header says %s, then %s", async (mode, waiting, after) => {
+    const { socket, factory } = makeSocket();
+    const Header = () => <DocPresenceBar session={useCollabSession("doc-1", mode, "Alice", "token-1", { wsFactory: factory })} updatedAt="2026-12-28T05:00:00Z" />;
+    render(<Header />, { wrapper: withClient });
+    await flushConnect();
+    act(() => socket.onopen?.({}));
+    act(() => socket.dispatch(JSON.stringify({ type: "init", seq: 0, updates: [], presence: [], saved: "n1", awaits: true })));
+    expect(screen.getByText(waiting)).toBeInTheDocument();
+
+    const other = new Doc();
+    other.getText("p").insert(0, "saved");
+    act(() => socket.dispatch(JSON.stringify({ type: "update", seq: 1, from: "b", payload: toBase64(encodeStateAsUpdate(other)) })));
+    expect(screen.getByText(after)).toBeInTheDocument();
+  });
+
+  it("loads no text the editor can't hold into the room, and reads the doc again to show it", async () => {
+    const { socket, factory } = makeSocket();
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const { result } = renderHook(() => useCollabSession("doc-1", "edit", "Alice", "token-1", { wsFactory: factory }), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await flushConnect();
+    act(() => socket.onopen?.({}));
+    act(() => socket.dispatch(JSON.stringify({ type: "init", seq: 0, updates: [], presence: [], saved: "n1", seeds: true })));
+    act(() => socket.dispatch(JSON.stringify({ type: "seed", body: JSON.stringify({ type: "doc", content: [{ type: "embed", attrs: { src: "x" } }] }) })));
+
+    expect(result.current?.seed).toBe("");
+    expect(socket.close).toHaveBeenCalled();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["getDoc", "doc-1"] });
+    expect(framesOf(socket, "update")).toHaveLength(0);
   });
 
   // A note's room reloads the note's own query on a reset; reloading the doc key would rejoin with the stale file.

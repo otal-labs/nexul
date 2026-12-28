@@ -572,7 +572,7 @@ func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Ed
 	if err := s.require(ctx, current.ID, permissions.DocsWrite); err != nil {
 		return "", 0, err
 	}
-	body, err := textedit.Apply(richtext.ToMarkdown(current.Body), edits)
+	body, err := richtext.Edited(current.Body, edits)
 	if err != nil {
 		return "", 0, fmt.Errorf("%w: %w", apperrs.ErrInvalid, err)
 	}
@@ -932,7 +932,11 @@ func (s *Service) Search(ctx context.Context, query string, limit int) ([]Search
 	if limit < 1 {
 		limit = 20
 	}
-	results, err := s.repo.Search(ctx, query, min(limit, paging.MaxLimit))
+	scope, err := s.listScope(ctx, true, "", permissions.DocsRead)
+	if err != nil {
+		return nil, err
+	}
+	results, err := s.repo.Search(ctx, scope, query, min(limit, paging.MaxLimit))
 	if err != nil {
 		return nil, fmt.Errorf("search docs: %w", err)
 	}

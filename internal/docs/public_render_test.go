@@ -71,11 +71,15 @@ func TestPublicPage_KeepsTheProseAndDropsWhatIsPrivate(t *testing.T) {
  {"type":"text","text":" <script>alert(1)</script> <!-- internal: ask Bob -->"}]},
 {"type":"codeBlock","attrs":{"language":"html-page"},"content":[{"type":"text","text":"<script>alert(1)</script>"}]},
 {"type":"paragraph","content":[{"type":"image","attrs":{"src":"/api/attachments/` + pageFile + `","alt":"Drawing","title":"drawing:/api/attachments/` + sceneFile + `"}}]},
-{"type":"paragraph","content":[{"type":"image","attrs":{"src":"/api/attachments/` + pageFile + `","alt":"Chart","title":"from /acme/docs/WEB/` + privateDoc + `"}}]}]}`
+{"type":"paragraph","content":[{"type":"image","attrs":{"src":"/api/attachments/` + pageFile + `","alt":"Chart","title":"from /acme/docs/WEB/` + privateDoc + `"}}]},
+{"type":"embed","attrs":{"src":"` + instanceURL + `/acme/docs/WEB/` + privateDoc + `","label":"Salaries 2027"}},
+{"type":"callout","attrs":{"by":"bob@example.org","file":"/api/attachments/` + sceneFile + `"},"content":[{"type":"paragraph","content":[{"type":"text","text":"Mind the gap"}]}]}]}`
 
 	md, err := testLinks().markdown(body)
 	require.NoError(t, err)
 	assert.Contains(t, md, "See the plan")
+	assert.Contains(t, md, "Mind the gap", "the words in a block this version doesn't know")
+	assert.NotContains(t, md, "Salaries", "and nothing else it says")
 	assert.NotContains(t, md, "Secret roadmap")
 	assert.NotContains(t, md, "]("+instanceURL)
 	assert.Contains(t, md, "[Install guide]("+sitePrefix+listedDoc+")")

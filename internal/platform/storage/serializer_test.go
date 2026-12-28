@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/docs"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/tickets"
 )
 
 func TestSerializer_CommitsOnSuccess(t *testing.T) {
@@ -201,4 +203,21 @@ func TestSerializer_AQueuedCallerLetsABusyWaitOnAVirtualClockEnd(t *testing.T) {
 		require.NoError(t, w.WithTx(ctx, db, insert("queued")))
 		require.NoError(t, <-held)
 	})
+}
+
+// Somebody deletes the ticket or the project between the look and the write. It answered "internal error" for every write that
+// forgot to say so itself.
+func TestSerializer_AWriteNamingWhatWasDeletedMeanwhile_IsAConflictThatShowsNoSQL(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	err := s.Tickets.LinkBranch(t.Context(), "gone", tickets.BranchLink{Owner: "acme", Repo: "web", Branch: "main"})
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.NotContains(t, err.Error(), "constraint")
+
+	unique := s.w.WithTx(t.Context(), s.db, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `INSERT INTO workspaces SELECT * FROM workspaces LIMIT 1`)
+		return err
+	})
+	require.ErrorContains(t, unique, "UNIQUE", "another constraint is not about something gone")
+	assert.NotErrorIs(t, unique, apperrs.ErrConflict)
 }

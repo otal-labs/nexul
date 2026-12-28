@@ -102,7 +102,8 @@ type Repo interface {
 	RestoreFromTrash(ctx context.Context, id, folderID string, evts ...eventbus.OutboxEvent) error
 	// Delete removes a doc for good with what it holds, clearing the tickets filed from it and the rules on it.
 	Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
-	Search(ctx context.Context, query string, limit int) ([]SearchResult, error)
+	// Search returns the best limit docs scope keeps, by words.
+	Search(ctx context.Context, scope DocScope, query string, limit int) ([]SearchResult, error)
 	// Page reads one window of the docs f and scope keep, and how many they keep in all: oldest first, or by relevance
 	// when f.Query searches them, which an archived doc never matches; the trash's or the live ones, as f.Trash says.
 	// A page's docs have an empty Body, which storage never reads for a list.

@@ -128,13 +128,13 @@ func TestDocsRepo_UpdateRewritesSearchText(t *testing.T) {
 	updated.Version = 2
 	require.NoError(t, s.Docs.Update(context.Background(), updated, "", "", nil))
 
-	got, err := s.Docs.Search(context.Background(), "new", 10)
+	got, err := s.Docs.Search(context.Background(), docs.DocScope{All: true}, "new", 10)
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "doc-1", got[0].ID)
 
 	// The old body is no longer searchable.
-	got, err = s.Docs.Search(context.Background(), "old", 10)
+	got, err = s.Docs.Search(context.Background(), docs.DocScope{All: true}, "old", 10)
 	require.NoError(t, err)
 	require.Empty(t, got)
 }
@@ -164,7 +164,7 @@ func TestDocsRepo_CommitBody_NoVersionRowAndReindexes(t *testing.T) {
 
 	// The FTS trigger re-indexes the committed body immediately (search
 	// consumes meaningful commits, not keystrokes).
-	results, err := s.Docs.Search(ctx, "merged-state", 10)
+	results, err := s.Docs.Search(ctx, docs.DocScope{All: true}, "merged-state", 10)
 	require.NoError(t, err)
 	require.Len(t, results, 1)
 	assert.Equal(t, "doc-1", results[0].ID)
@@ -259,7 +259,7 @@ func TestDocsRepo_Page_FiltersAndSearchesInSQL(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	all := seedPagedDocs(t, s)
-	hits, err := s.Docs.Search(t.Context(), "rollback", 1000)
+	hits, err := s.Docs.Search(t.Context(), docs.DocScope{All: true}, "rollback", 1000)
 	require.NoError(t, err)
 	byID := map[string]*docs.Doc{}
 	for _, d := range all {

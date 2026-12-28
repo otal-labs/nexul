@@ -375,6 +375,11 @@ func (f *fakeRepo) GetMessage(_ context.Context, id string) (*Message, error) {
 	return &cp, nil
 }
 
+func (f *fakeRepo) NoteOpen(ctx context.Context, id string) (bool, error) {
+	m, err := f.GetMessage(ctx, id)
+	return err == nil && m.DeletedAt == nil && m.AttachmentID != "", err
+}
+
 func (f *fakeRepo) ListMessages(_ context.Context, conversationID string, limit int) ([]*Message, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
