@@ -25,6 +25,16 @@ const laneQuery = defineQuery({
     "ticket.claim_expired": "all",
     "ticket.project_changed": "all",
     "ticket.deleted": "all",
+    // A merge closes the duplicate, and an unmerge opens it again, with no status frame of its own.
+    "ticket.merged": "all",
+    "ticket.unmerged": "all",
+    // A lane reads the stage of a ticket's column, which moves with the column's own.
+    "status.updated": {
+      patch: (client, p) => {
+        if (p.previous_kind !== p.status.kind) void client.invalidateQueries({ queryKey: [getLaneKey] });
+      },
+    },
+    "status.deleted": "all",
     // A CI report only shows on the ticket (ADR 0280): it moves no lane.
     "ticket.evidence_changed": {
       patch: (client, p) => {
