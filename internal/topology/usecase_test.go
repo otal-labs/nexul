@@ -193,6 +193,7 @@ func TestUpdate(t *testing.T) {
 		assert.Len(t, stored.Nodes, 2)
 
 		ev := repo.lastUpdated()
+		assert.Equal(t, []Edge{}, ev.Canvas.Edges, "a canvas sent without edges has none, not null")
 		assert.Equal(t, "prod", ev.Environment)
 		assert.Equal(t, "prod", ev.WorkspaceID)
 		assert.Len(t, ev.Canvas.Nodes, 2)

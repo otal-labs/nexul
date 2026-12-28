@@ -447,5 +447,6 @@ func edgesBetween(nodes []Node, edges []Edge) []Edge {
 	for _, n := range nodes {
 		present[n.ID] = true
 	}
-	return slices.DeleteFunc(slices.Clone(edges), func(e Edge) bool { return !present[e.Source] || !present[e.Target] })
+	// A canvas may be sent without edges, and a clone of none is null to whoever reads the answer or the event.
+	return slices.DeleteFunc(append([]Edge{}, edges...), func(e Edge) bool { return !present[e.Source] || !present[e.Target] })
 }

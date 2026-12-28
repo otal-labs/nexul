@@ -1263,7 +1263,7 @@ func (s *Service) RemoveLabel(ctx context.Context, id, label string) (*Ticket, e
 	if err != nil {
 		return nil, fmt.Errorf("remove label from ticket %s: %w", id, err)
 	}
-	labels := slices.DeleteFunc(slices.Clone(current.Labels), func(l string) bool { return l == label })
+	labels := slices.DeleteFunc(append([]string{}, current.Labels...), func(l string) bool { return l == label })
 	updated := *current
 	updated.Labels = labels
 	if len(labels) != len(current.Labels) {

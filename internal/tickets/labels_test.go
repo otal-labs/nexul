@@ -40,6 +40,14 @@ func TestRemoveLabel(t *testing.T) {
 		assert.NotContains(t, got.Labels, "bug")
 		assert.Contains(t, got.Labels, "urgent")
 	})
+	t.Run("a ticket with no labels still lists none", func(t *testing.T) {
+		s := newTestService(newFakeRepo())
+		created, err := s.Create(context.Background(), "p-1", "ticket", "", "", "")
+		require.NoError(t, err)
+		got, err := s.RemoveLabel(context.Background(), created.ID, "bug")
+		require.NoError(t, err)
+		assert.Equal(t, []string{}, got.Labels, "an answer says [], not null")
+	})
 }
 
 func TestLabels_PublishWhatChanged(t *testing.T) {
