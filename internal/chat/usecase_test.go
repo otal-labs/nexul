@@ -945,6 +945,23 @@ func TestEnsureGeneralChannel(t *testing.T) {
 	})
 }
 
+// Nobody needs a permission for their own direct messages, so only the token's scopes hold it out of them.
+func TestDirectMessage_ATokenReadsAndPostsOnlyWithTheScope(t *testing.T) {
+	s := newTestService(newFakeRepo())
+	dm, err := s.CreateDM(t.Context(), "w-1", "u-1", []string{"u-2"})
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		scopes      []string
+		read, posts bool
+	}{{[]string{"tickets:read"}, false, false}, {[]string{"chat:read"}, true, false}, {[]string{"chat:read", "chat:write"}, true, true}} {
+		ctx := identity.WithActor(t.Context(), identity.Actor{ID: "u-1", Scopes: tc.scopes})
+		_, err := s.ListMessages(ctx, dm.ID, "u-1", 10)
+		assert.Equal(t, tc.read, err == nil, "%v reads: %v", tc.scopes, err)
+		_, err = s.PostMessage(ctx, dm.ID, "u-1", "hello")
+		assert.Equal(t, tc.posts, err == nil, "%v posts: %v", tc.scopes, err)
+	}
+}
+
 func TestCreateDM(t *testing.T) {
 	t.Run("just the creator makes a self-DM (notes to self)", func(t *testing.T) {
 		repo := newFakeRepo()

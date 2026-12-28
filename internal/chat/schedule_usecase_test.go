@@ -222,6 +222,8 @@ func TestService_ScheduledAgentMention_ACallerHeldToLess_CannotSetItOff(t *testi
 
 			_, err = s.ScheduleMessage(ctx, "c-1", "u-1", ScheduleInput{Body: body, SendAt: later})
 			require.ErrorIs(t, err, apperrs.ErrInvalid, "schedules one")
+			_, err = s.ScheduleMessage(ctx, "c-1", "u-1", ScheduleInput{Body: "retro at 4", SendAt: later})
+			assert.Equal(t, len(tt.actor.Projects) == 0, err == nil, "one that starts no turn, which only a token held to projects can't schedule: %v", err)
 			_, err = s.UpdateScheduledMessage(ctx, plain.ID, "u-1", ScheduleChange{Body: &body})
 			require.ErrorIs(t, err, apperrs.ErrInvalid, "writes it into one")
 			_, err = s.UpdateScheduledMessage(ctx, theirs.ID, "u-1", ScheduleChange{SendAt: &later})
