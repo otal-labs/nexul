@@ -72,20 +72,29 @@ func (r *reader) split(line string, by syntax, depth int) []command {
 	var out []command
 	for i, c := range l.commands {
 		if c.piped && i > 0 {
-			c.heredocs = append(c.heredocs, printed(l.commands[i-1].words, by)...)
+			c.heredocs = append(c.heredocs, printed(l.commands[i-1], by)...)
 		}
 		out = append(out, r.expand(c, by, depth)...)
 	}
 	for _, inner := range l.nested {
 		out = append(out, r.split(inner, by, depth+1)...)
 	}
+	// A program PowerShell starts reads \" as a quote, where PowerShell itself ends its string.
+	if by == powerShell && strings.Contains(line, `\"`) {
+		out = append(out, r.split(line, unixShell, depth+1)...)
+	}
 	return out
 }
 
-// printed is the text a command writes that only writes its arguments, which a shell it is piped into runs.
-func printed(words []string, by syntax) []string {
+// printed is the text a command writes that only writes its arguments, or what it is given, which a shell it is piped into
+// runs.
+func printed(c parsed, by syntax) []string {
+	words := c.words
 	if len(words) == 0 {
 		return nil
+	}
+	if base(words[0]) == "cat" {
+		return c.heredocs
 	}
 	args := words[1:]
 	if by == powerShell && len(args) == 0 { // a string on its own is written as it is

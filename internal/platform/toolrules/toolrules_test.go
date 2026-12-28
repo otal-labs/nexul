@@ -136,7 +136,7 @@ func TestCheck_ACommandRuleHoldsEveryWayAShellReachesTheCommand(t *testing.T) {
 		`pwsh -c "saps git 'push origin master'"`, `pwsh -c "Invoke-Expression 'git push origin master'"`, `pwsh -c "'git push origin master' | iex"`, `pwsh -c '$out = git push origin master 2>&1'`,
 		"pwsh <<'EOF'\nif (Test-Path x) {git push `\norigin master}\nEOF", "cmd <<EOF\ngit pu^sh origin master\nEOF", "bash <<EOF 2>&1 | tail -1\ngit push origin master\nEOF",
 		"bash -euo pipefail -c 'git push origin master'", "bash -euxo pipefail -c 'git push origin master'", "fish -C 'git push origin master'", "fish -C 'cd x' -c 'git push origin master'",
-		"bash <<< 'git push origin master'", "echo 'git push origin master' | bash", "printf '%s\\n' 'git push origin master' | sh", "watch -n5 'git push origin master'", "su deploy -c 'git push origin master'",
+		"cat <<EOF | bash\ngit push origin master\nEOF", `pwsh -c 'bash -c "dash -c \"git push origin master\""'`, "bash <<< 'git push origin master'", "echo 'git push origin master' | bash", "printf '%s\\n' 'git push origin master' | sh", "watch -n5 'git push origin master'", "su deploy -c 'git push origin master'",
 		"wsl git push origin master", "git push \\\r\n origin master", "function x { git push origin master; }; x",
 		"GIT push origin master", "bash -ci 'git push origin master'", "bash -c -e 'git push origin master'", "fish --command='git push origin master'", "fish --command 'git push origin master'",
 		"git push origin HEAD:master", "git push origin +master", "git push origin refs/heads/master", "git push origin +HEAD:refs/heads/master", "git push origin :master",
