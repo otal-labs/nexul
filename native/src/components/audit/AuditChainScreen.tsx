@@ -1,18 +1,14 @@
-import { setStringAsync } from "expo-clipboard";
 import { Stack } from "expo-router";
-import Check from "lucide-react-native/icons/check";
-import Copy from "lucide-react-native/icons/copy";
 import ShieldCheck from "lucide-react-native/icons/shield-check";
-import { useState } from "react";
 import { ScrollView, View } from "react-native";
 
 import { CHAIN_BREAK_REASONS, chainHead, chainProgress, chainRows, type ChainReport } from "@nexul/client-core/auditChain";
 
 import { ActionButton } from "@/components/action/ActionButton";
+import { CopyButton } from "@/components/CopyButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SettingsCard } from "@/components/SettingsCard";
-import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useCheckAuditChain } from "@/hooks/AuditChainHooks";
@@ -35,28 +31,17 @@ const Verdict = ({ tone, label, detail }: { tone: "success" | "destructive"; lab
 );
 
 // The head is what a person copies out of Nexul, whole and selectable, so verify.py --expect can check it later.
-const HeadRow = ({ head }: { head: string }) => {
-  const [copied, setCopied] = useState(false);
-  const copy = () =>
-    setStringAsync(head).then(
-      () => setCopied(true),
-      (error: unknown) => console.warn("audit chain: copy failed", error),
-    );
-  return (
-    <View className="gap-2.5 border-t border-border px-4 py-3">
-      <Text className="text-row text-muted-foreground">Head</Text>
-      <Text selectable className="font-mono text-xs">
-        {head}
-      </Text>
-      <View className="flex-row">
-        <Button variant="outline" size="sm" onPress={copy}>
-          <Icon as={copied ? Check : Copy} size={14} className={copied ? "text-success" : "text-foreground"} />
-          <Text>{copied ? "Copied" : "Copy head"}</Text>
-        </Button>
-      </View>
+const HeadRow = ({ head }: { head: string }) => (
+  <View className="gap-2.5 border-t border-border px-4 py-3">
+    <Text className="text-row text-muted-foreground">Head</Text>
+    <Text selectable className="font-mono text-xs">
+      {head}
+    </Text>
+    <View className="flex-row">
+      <CopyButton value={head} what="audit chain" label="Copy head" />
     </View>
-  );
-};
+  </View>
+);
 
 const Result = ({ report }: { report: ChainReport }) => (
   <View className="border-t border-border">

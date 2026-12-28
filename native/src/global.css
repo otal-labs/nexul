@@ -33,8 +33,6 @@
   --radius-lg: 8px;
   --radius-xl: 12px;
   --radius-2xl: 16px;
-
-  --spacing-hairline: hairlineWidth();
 }
 
 /* Shadows differ per mode, so the utility reads the mode's value below. */

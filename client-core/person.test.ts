@@ -8,6 +8,7 @@ it.each([
   ["  Ana  Maria  Lopez ", "AM"],
   ["alice-smith", "A"],
   ["😀 Bob", "😀B"],
+  ["🇳🇴 Bob", "🇳🇴B"],
   ["", ""],
 ])("shortens %j to %j on the web and the phone", (name, short) => {
   expect(initials(name)).toBe(short);

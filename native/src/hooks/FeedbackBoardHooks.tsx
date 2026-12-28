@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { FeedbackBoard, FeedbackBoardView } from "@nexul/client-core/feedbackBoard";
 import { requires } from "@nexul/client-core/requires";
-import { pauseReads } from "@nexul/client-core/pausedReads";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
+import { shownAtOnce } from "@/lib/shownAtOnce";
 
 export const getFeedbackBoardKey = "getFeedbackBoard";
 
@@ -26,15 +26,8 @@ export const useSaveFeedbackBoard = (projectId: string) => {
     mutationFn: requires("tickets:publish", (input: { title: string; public: boolean }) =>
       api.put<FeedbackBoard>(`/api/projects/${projectId}/feedback-board`, input),
     ),
-    onMutate: async (input) => {
-      const askAgain = await pauseReads(client, { queryKey });
-      const previous = client.getQueryData<FeedbackBoardView>(queryKey);
-      client.setQueryData<FeedbackBoardView>(queryKey, (view) => view && { ...view, board: view.board && { ...view.board, ...input } });
-      return { previous, askAgain };
-    },
-    onError: (_error, _input, context) => client.setQueryData(queryKey, context?.previous),
+    ...shownAtOnce(client, queryKey, (view: FeedbackBoardView, input: { title: string; public: boolean }) => ({ ...view, board: view.board && { ...view.board, ...input } })),
     onSuccess: (board) => client.setQueryData<FeedbackBoardView>(queryKey, (view) => view && { ...view, board }),
-    onSettled: (_board, _error, _input, context) => context?.askAgain(),
   });
 };
 

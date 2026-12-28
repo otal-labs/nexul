@@ -24,7 +24,7 @@ const PUBLISH = { permission: "tickets:publish", verb: "publish the intake form"
 
 // Turning it off and on makes a new address, so one that leaked stops filing tickets.
 export const IntakeFormSection = ({ projectId }: { projectId: string }) => {
-  const { data, error, isPending } = useFetchIntakeForm(projectId, true);
+  const { data, error, isPending } = useFetchIntakeForm(projectId);
   const publish = useActionState({ ...PUBLISH, projectId });
   const proxyUntrusted = useFetchProxyUntrusted(publish.state === "live").data;
   return (

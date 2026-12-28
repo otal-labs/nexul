@@ -147,18 +147,17 @@ Besides the hero, the homepage shows the product as screenshots of the app runni
 example workspace (Northwind), never a real instance. Every shot follows one
 feature, passkey sign-in, in its Accounts project, and the step copy narrates
 the same feature, so change both together. The sources are
-`src/assets/home/<name>-<dark|light>.webp`, captured at 1440x900 and 2x in each
-mode, then cropped; `src/components/ProductShot.astro` turns each pair into
-AVIF and WebP at several widths. The home page shows the dark ones in both
-schemes, since each sits on a dark stage. Seeded
-people have logins no GitHub account can have (`bob_nw`), so they show their
-seeded avatar fills; never capture people whose login could be a real GitHub
-account, because the app shows `github.com/<login>.png` for anyone without a
-picture.
+`src/assets/home/<name>-dark.webp`, captured at 1440x900 and 2x with the app in
+dark mode, then cropped; `src/components/ProductShot.astro` turns each into
+AVIF and WebP at several widths. Both schemes show them, since each sits on a
+dark stage. Seeded people have logins no GitHub account can have (`bob_nw`), so
+they show their seeded avatar fills; never capture people whose login could be
+a real GitHub account, because the app shows `github.com/<login>.png` for
+anyone without a picture.
 
-Recapture them when the screens they show change. Set the app's appearance
-for each mode (the app keeps its own, it does not follow the system), dismiss
-the board's interview banner, and keep the crops, given in CSS pixels on the
+Recapture them when the screens they show change. Set the app's appearance to
+dark (the app keeps its own, it does not follow the system), dismiss the
+board's interview banner, and keep the crops, given in CSS pixels on the
 1440x900 page:
 
 | Shot | Page | Crop (x, y, width, height) |

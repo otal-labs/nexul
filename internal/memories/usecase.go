@@ -265,7 +265,7 @@ func (s *Service) ListForProject(ctx context.Context, projectID string) ([]*Memo
 }
 
 // PageForProject returns one window of a project's memories, oldest first, and how many it has; it needs memories:read
-// in the project, as ListForProject does.
+// in the project, as ListForProject does. Bodies come back empty.
 func (s *Service) PageForProject(ctx context.Context, projectID string, w paging.Window) ([]*Memory, int, error) {
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {

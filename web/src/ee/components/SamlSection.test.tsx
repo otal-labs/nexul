@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SsoSection } from "@/ee/components/SsoSection";
+import { ssoFollower } from "@/ee/hooks/SsoHooks";
 import type { SamlSettings } from "@/ee/models/Saml";
 import type { SsoSettings } from "@/ee/models/Sso";
+import { followFrame } from "@/test/followFrame";
 import { pickOption } from "@/test/pickOption";
 import { savedSaml, unsetSaml } from "@/test/samlSettings";
 
@@ -61,6 +63,7 @@ const renderSection = () => {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 };
 
 beforeEach(() => {
@@ -140,6 +143,22 @@ describe("SsoSection with SAML", () => {
     await waitFor(() => expect(mocks.put).toHaveBeenCalled());
     expect(mocks.put).toHaveBeenCalledWith("/api/instance/saml", expect.objectContaining({ metadata_xml: "<md:EntityDescriptor/>" }));
     expect(mocks.put).toHaveBeenCalledWith("/api/instance/saml", expect.not.objectContaining({ metadata_url: expect.anything() }));
+  });
+
+  it("keeps a chosen metadata file, and the choice of XML, when someone else changes the settings meanwhile", async () => {
+    serve(savedSaml());
+    const user = userEvent.setup();
+    const client = renderSection();
+    await user.click(await screen.findByRole("button", { name: "Edit provider" }));
+    await user.click(screen.getByRole("radio", { name: "Metadata XML" }));
+    await user.upload(document.querySelector<HTMLInputElement>("input[type=file]")!, new File(["<md:EntityDescriptor/>"], "metadata.xml", { type: "text/xml" }));
+    await waitFor(() => expect(screen.getByLabelText("Metadata XML", { selector: "textarea" })).toHaveValue("<md:EntityDescriptor/>"));
+
+    serve(savedSaml({ display_name: "Renamed elsewhere" }));
+    await act(() => followFrame(ssoFollower, "instance.saml_changed", {}, client));
+
+    await waitFor(() => expect(screen.getByLabelText("Name on the button")).toHaveValue("Renamed elsewhere"));
+    expect(screen.getByLabelText("Metadata XML", { selector: "textarea" })).toHaveValue("<md:EntityDescriptor/>");
   });
 
   it("shows the server's refusal when the other protocol was saved meanwhile", async () => {

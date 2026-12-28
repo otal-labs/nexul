@@ -1,3 +1,5 @@
+import { formatGigabytes } from "./machineMetrics";
+
 // One service's slots from GET /api/stacks/{id}/stats: CPU in thousandths of a core and memory in bytes, each slot its
 // worst minute and null where no sample reached it; memory_limit is its latest, the host's memory when it set none.
 export interface ServiceSeries {
@@ -79,6 +81,5 @@ export const cpuPercent = (millicores: number): number => millicores / 10;
 // "512 MB", "1.4 GB": decimal units, megabytes under a gigabyte.
 export const formatMemory = (bytes: number): string => {
   if (bytes < 1e9) return `${Math.round(bytes / 1e6)} MB`;
-  const gb = bytes / 1e9;
-  return `${gb >= 10 ? Math.round(gb) : Number(gb.toFixed(1))} GB`;
+  return formatGigabytes(bytes);
 };

@@ -19,8 +19,8 @@ const MARKS: Record<TicketPriority, { icon: LucideIcon; color: string }> = {
   "": { icon: Minus, color: "text-muted-foreground" },
 };
 
-export const PriorityIcon = ({ priority, className }: { priority: TicketPriority; className?: string }) => (
-  <Icon as={MARKS[priority].icon} className={cn("size-4", MARKS[priority].color, className)} />
+export const PriorityIcon = ({ priority }: { priority: TicketPriority }) => (
+  <Icon as={MARKS[priority].icon} className={cn("size-4", MARKS[priority].color)} />
 );
 
 // Only urgent and high earn a mark on a board row, so a row with no priority looks as it always did.

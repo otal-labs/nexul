@@ -268,7 +268,7 @@ body {
   initial-value: 0px;
 }
 
-/* The list scrollers' bottom fade, driven by each one's own scroll. */
+/* The list scrollers' and the command palette's bottom fade, driven by each one's own scroll. */
 @property --scroll-edge {
   syntax: "<length>";
   inherits: false;
@@ -276,11 +276,6 @@ body {
 }
 
 /* The command palette's and the scroll-edge lists' top fades, driven by their own scroll so each shows only once scrolled. */
-@property --results-fade {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
 @property --edge-fade-top {
   syntax: "<length>";
   inherits: false;
@@ -1460,19 +1455,9 @@ button.mention-chip:hover {
     pointer-events: none;
     background: linear-gradient(var(--panel-opaque), transparent);
     opacity: 0;
-    animation: crumbs-fade linear both;
+    animation: scroll-fade-in linear both;
     animation-timeline: scroll();
     animation-range: 0 24px;
-  }
-  /* A pinned band over hairline rows fades over 16px from its own rule, so a passing row's rule never doubles it and a resting row's name stays clear. */
-  .sticky-crumbs.band-edge::after {
-    height: 1rem;
-    background: linear-gradient(var(--panel-opaque), transparent);
-  }
-}
-@keyframes crumbs-fade {
-  to {
-    opacity: 1;
   }
 }
 @keyframes scroll-edge {
@@ -1847,20 +1832,12 @@ button.mention-chip:hover {
   animation-range: 0 var(--fade);
 }
 .scroll-fade-bottom {
-  animation-name: scroll-fade-out;
+  animation-name: scroll-end-fade;
   animation-range: calc(100% - var(--fade)) 100%;
 }
 @keyframes scroll-fade-in {
   to {
     opacity: 1;
-  }
-}
-@keyframes scroll-fade-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1880,12 +1857,12 @@ button.mention-chip:hover {
     to bottom,
     transparent,
     black var(--edge-fade-top),
-    black calc(100% - var(--results-fade)),
+    black calc(100% - var(--scroll-edge)),
     transparent
   );
   animation:
     edge-fade-top linear both,
-    results-fade linear both;
+    scroll-edge linear both;
   animation-timeline: scroll(self), scroll(self);
   animation-range:
     0 24px,
@@ -1904,15 +1881,6 @@ button.mention-chip:hover {
     animation-duration: auto !important;
   }
 }
-@keyframes results-fade {
-  from {
-    --results-fade: 40px;
-  }
-  to {
-    --results-fade: 0px;
-  }
-}
-
 /* Command palette rows that join the list after it opened fade in; opacity only, since the list is being read. */
 .command-results[data-settled] [role="group"],
 .command-results[data-settled] [role="option"] {
@@ -2029,31 +1997,19 @@ button.mention-chip:hover {
   animation: dns-rail-draw 260ms var(--ease-out) both;
 }
 .dns-step-body {
-  animation: dns-rise 200ms var(--ease-out) both;
+  animation: empty-rise 200ms var(--ease-out) both;
 }
 [data-state="done"] + [data-state="active"] .dns-step-body {
   animation-delay: 180ms;
 }
 .dns-step-summary {
-  animation: dns-fade 150ms var(--ease-out) both;
+  animation: fade-in 150ms var(--ease-out) both;
 }
 @keyframes dns-rail-draw {
   from {
     transform: scaleY(0);
   }
 }
-@keyframes dns-rise {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-@keyframes dns-fade {
-  from {
-    opacity: 0;
-  }
-}
-
 /* Remote collaborator carets (y-prosemirror). Without these, the cursor
    widget's name div renders as a full-width colored bar in the text flow.
    The plugin sets border-color (caret) and background-color (name chip)
@@ -2097,17 +2053,11 @@ button.mention-chip:hover {
     pointer-events: none;
     background: linear-gradient(to right, var(--edge-shade), transparent);
     opacity: 0;
-    animation: grid-edge linear both;
+    animation: scroll-fade-in linear both;
     animation-timeline: scroll(nearest inline);
     animation-range: 0 16px;
   }
 }
-@keyframes grid-edge {
-  to {
-    opacity: 1;
-  }
-}
-
 /* The pinned column on the right casts its edge while columns lie under it, until the grid is scrolled to its end. */
 @utility grid-edge-end {
   &::after {

@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { IntakeForm } from "@nexul/client-core/intakeForm";
 import { requires } from "@nexul/client-core/requires";
-import { pauseReads } from "@nexul/client-core/pausedReads";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
+import { shownAtOnce } from "@/lib/shownAtOnce";
 
 export const getIntakeFormKey = "getIntakeForm";
 
@@ -16,8 +16,8 @@ const intakeFormQuery = defineQuery({
   refreshes: { "ticket.intake_form_changed": { key: (p) => p.project_id } },
 });
 
-export const useFetchIntakeForm = (projectId: string, enabled: boolean) =>
-  useQuery({ ...intakeFormQuery.options(projectId), enabled: enabled && projectId !== "" });
+export const useFetchIntakeForm = (projectId: string) =>
+  useQuery({ ...intakeFormQuery.options(projectId), enabled: projectId !== "" });
 
 // Whether the instance trusts its proxy's forwarded addresses; read only by someone who could switch a form on.
 export const useFetchProxyUntrusted = (enabled: boolean) =>
@@ -36,14 +36,7 @@ export const useSaveIntakeForm = (projectId: string) => {
     mutationFn: requires("tickets:publish", (input: { title: string; public: boolean }) =>
       api.put<IntakeForm>(`/api/projects/${projectId}/intake-form`, input),
     ),
-    onMutate: async (input) => {
-      const askAgain = await pauseReads(client, { queryKey });
-      const previous = client.getQueryData<IntakeForm>(queryKey);
-      client.setQueryData<IntakeForm>(queryKey, (form) => form && { ...form, ...input });
-      return { previous, askAgain };
-    },
-    onError: (_error, _input, context) => client.setQueryData(queryKey, context?.previous),
+    ...shownAtOnce(client, queryKey, (form: IntakeForm, input: { title: string; public: boolean }) => ({ ...form, ...input })),
     onSuccess: (form) => client.setQueryData(queryKey, form),
-    onSettled: (_form, _error, _input, context) => context?.askAgain(),
   });
 };

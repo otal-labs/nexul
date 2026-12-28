@@ -100,7 +100,7 @@ type HandlerConfig struct {
 	UpdateRetry time.Duration
 	// WriteTimeout bounds each frame write to a runner. Defaults to 10s.
 	WriteTimeout time.Duration
-	// ReadLimit caps a single inbound frame. Defaults to 64KiB.
+	// ReadLimit caps a single inbound frame. Defaults to maxListFrameBytes.
 	ReadLimit int64
 	// Now stamps the moment a job is assigned to a runner. Defaults to time.Now.
 	Now func() time.Time
@@ -136,10 +136,6 @@ type Handler struct {
 	// shortcut: an entry stays until its request arrives or the server restarts; a cancel for a deploy that already
 	// ended leaves one behind, which is fine while cancels are rare.
 	cancelled map[string]bool
-
-	// discoverMu/discoverWaiters correlate in-flight discover jobs to the goroutine waiting on their result.
-	discoverMu      sync.Mutex
-	discoverWaiters map[string]chan Frame
 
 	// logsMu/logSubs route logs_chunk and logs_end frames to the viewer's feed, keyed by stream id.
 	logsMu  sync.Mutex
@@ -234,31 +230,30 @@ func NewHandler(cfg HandlerConfig) *Handler {
 		cfg.WriteTimeout = 10 * time.Second
 	}
 	if cfg.ReadLimit <= 0 {
-		cfg.ReadLimit = 64 << 10
+		cfg.ReadLimit = maxListFrameBytes
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
 	return &Handler{
-		log:             cfg.Logger,
-		bus:             cfg.Bus,
-		repo:            cfg.Repo,
-		cfg:             cfg,
-		conns:           make(map[string]*runnerConn),
-		joining:         map[*runnerConn]bool{},
-		cancelled:       map[string]bool{},
-		ended:           map[string]time.Time{},
-		preparing:       map[string]bool{},
-		teardowns:       map[teardownKey]*heldTeardown{},
-		deleting:        map[teardownKey]bool{},
-		renames:         map[string]rename{},
-		discoverWaiters: make(map[string]chan Frame),
-		logSubs:         make(map[string]logSub),
-		shellSubs:       make(map[string]shellSub),
-		streamWaiters:   make(map[string]*streamWaiter),
-		openStreams:     make(map[string]map[string]context.CancelFunc),
-		replyWaiters:    make(map[string]replyWaiter),
-		grace:           make(map[string]*graceHold),
+		log:           cfg.Logger,
+		bus:           cfg.Bus,
+		repo:          cfg.Repo,
+		cfg:           cfg,
+		conns:         make(map[string]*runnerConn),
+		joining:       map[*runnerConn]bool{},
+		cancelled:     map[string]bool{},
+		ended:         map[string]time.Time{},
+		preparing:     map[string]bool{},
+		teardowns:     map[teardownKey]*heldTeardown{},
+		deleting:      map[teardownKey]bool{},
+		renames:       map[string]rename{},
+		logSubs:       make(map[string]logSub),
+		shellSubs:     make(map[string]shellSub),
+		streamWaiters: make(map[string]*streamWaiter),
+		openStreams:   make(map[string]map[string]context.CancelFunc),
+		replyWaiters:  make(map[string]replyWaiter),
+		grace:         make(map[string]*graceHold),
 	}
 }
 
@@ -1426,13 +1421,11 @@ func (h *Handler) heartbeat(ctx context.Context, c *runnerConn, f Frame) error {
 // deliverReply routes a frame answering a server request to whoever waits on its id.
 func (h *Handler) deliverReply(c *runnerConn, f Frame) {
 	switch f.Type {
-	case FrameDiscoverResult:
-		h.deliverDiscoverResult(f)
 	case FrameLogsChunk, FrameLogsEnd:
 		h.deliverLogs(f)
 	case FrameHarnessDialRefused:
 		h.deliverRefusal(c, f)
-	case FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameStackSleepResult, FrameStackStopResult, FrameImageBuilt, FrameRunRulesResult, FrameDatabaseDumpResult, FrameImageScanResult, FrameBuildPlanned:
+	case FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameStackSleepResult, FrameStackStopResult, FrameImageBuilt, FrameRunRulesResult, FrameDatabaseDumpResult, FrameImageScanResult, FrameBuildPlanned, FrameDiscoverResult:
 		h.deliverAnswer(c, f)
 	case FrameShellOutput, FrameShellResult:
 		h.deliverShell(c, f)

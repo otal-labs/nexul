@@ -51,21 +51,13 @@ beforeEach(() => {
 });
 
 describe("DeploysScreen", () => {
-  test("renders each stack with its name, target, and last-deploy time", async () => {
+  test("renders each stack with its name, target and last-deploy time, or that it has no deploys", async () => {
     await renderScreen();
 
     expect(await screen.findByText("api")).toBeTruthy();
     expect(screen.getByText("hetzner-1")).toBeTruthy();
     expect(screen.getByText("worker")).toBeTruthy();
     expect(screen.getByText("hetzner-2")).toBeTruthy();
-    // s-1's latest deploy is d-2 (newer created_at), so its image never appears in this list row.
-    expect(screen.queryByText("api:1")).toBeNull();
-  });
-
-  test("a stack with no deploys yet shows the no-deploys meta instead of a time", async () => {
-    await renderScreen();
-
-    await screen.findByText("worker");
     expect(screen.getByText("No deploys")).toBeTruthy();
   });
 });

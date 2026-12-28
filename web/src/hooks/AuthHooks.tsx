@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { requires } from "@nexul/client-core/requires";
@@ -39,19 +39,19 @@ export const getSessionsKey = "getSessions";
 export const getIdentitiesKey = "getIdentities";
 export const getBootstrapStatusKey = "getBootstrapStatus";
 
-export const useFetchMe = (enabled = true) =>
-  useQuery({
-    queryKey: [getMeKey],
-    queryFn: async () => {
-      const me = (await api.get<MeResponse>("/api/auth/me")).data;
-      // Viewing as someone answers with them, and their drafts are not this tab's.
-      const accountId = me?.user?.id;
-      if (accountId && !useViewAsStore.getState().target) useChatDraftStore.getState().claim(accountId);
-      return me;
-    },
-    staleTime: 30_000,
-    enabled,
-  });
+export const meQuery = queryOptions({
+  queryKey: [getMeKey],
+  queryFn: async () => {
+    const me = (await api.get<MeResponse>("/api/auth/me")).data;
+    // Viewing as someone answers with them, and their drafts are not this tab's.
+    const accountId = me?.user?.id;
+    if (accountId && !useViewAsStore.getState().target) useChatDraftStore.getState().claim(accountId);
+    return me;
+  },
+  staleTime: 30_000,
+});
+
+export const useFetchMe = (enabled = true) => useQuery({ ...meQuery, enabled });
 
 export const useCompleteOwnerWizard = () => {
   const client = useQueryClient();
@@ -247,11 +247,12 @@ export const useLogout = (to = "/") => {
 };
 
 // Public and unauthenticated: decides whether to show the bootstrap page before any login is reachable.
-export const useBootstrapStatus = () =>
-  useQuery({
-    queryKey: [getBootstrapStatusKey],
-    queryFn: async () => (await api.get<BootstrapStatus>("/api/auth/bootstrap-status")).data,
-  });
+export const bootstrapStatusQuery = queryOptions({
+  queryKey: [getBootstrapStatusKey],
+  queryFn: async () => (await api.get<BootstrapStatus>("/api/auth/bootstrap-status")).data,
+});
+
+export const useBootstrapStatus = () => useQuery(bootstrapStatusQuery);
 
 export const useBootstrap = () =>
   useChange({

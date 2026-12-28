@@ -2,7 +2,6 @@
 // stay muted; status and labels never fill a chip either, a label keeps its hue on a dot.
 const HUE_ICON_CLASS: Record<string, string> = {
   slate: "text-slate-700 dark:text-slate-400",
-  rose: "text-rose-700 dark:text-rose-400",
   violet: "text-violet-700 dark:text-violet-400",
   amber: "text-amber-700 dark:text-amber-400",
   blue: "text-blue-700 dark:text-blue-400",
@@ -53,8 +52,6 @@ const HUE_DOT_CLASS: Record<string, string> = {
   lime: "bg-lime-600 dark:bg-lime-500",
 };
 
-const CONFIGURABLE_HUES = new Set(["cyan", "emerald", "orange", "fuchsia", "lime"]);
-
 const hashIndex = (value: string, length: number): number => {
   let hash = 0;
   for (let i = 0; i < value.length; i++) {
@@ -74,7 +71,7 @@ export const hexIconColor = (color?: string): { color?: string } => {
 // An unrecognized `color` value falls through to the hash exactly like unset does; it can't crash the card.
 export const ticketTypeColor = (typeName: string, color?: string): string => {
   if (hexColor(color)) return "";
-  if (color && CONFIGURABLE_HUES.has(color)) return HUE_ICON_CLASS[color]!;
+  if (color && Object.hasOwn(HUE_DOT_CLASS, color)) return HUE_ICON_CLASS[color]!;
   const key = typeName.trim().toLowerCase();
   return HUE_ICON_CLASS[TYPE_HUES[key] ?? TYPE_FALLBACK_HUES[hashIndex(key, TYPE_FALLBACK_HUES.length)]!]!;
 };

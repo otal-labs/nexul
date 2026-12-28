@@ -33,13 +33,6 @@ describe("useReportTimezone", () => {
     expect(api.put).toHaveBeenCalledTimes(1);
   });
 
-  test("reports a zone that differs from the stored one", async () => {
-    jest.mocked(api.get).mockResolvedValue({ user: { id: "u1", login: "oscar", name: "Oscar", timezone: "Pacific/Chatham" } });
-    await mount();
-
-    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/auth/timezone", { timezone: device() }));
-  });
-
   test("stays quiet when the stored zone is already the phone's", async () => {
     jest.mocked(api.get).mockResolvedValue({ user: { id: "u1", login: "oscar", name: "Oscar", timezone: device() } });
     const { client } = await mount();

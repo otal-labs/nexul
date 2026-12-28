@@ -38,12 +38,6 @@ export interface AgendaDay {
   items: AgendaItem[];
 }
 
-const dayLabel = (key: string, now: Date): string => {
-  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  if (key === dayKey(tomorrow)) return "Tomorrow";
-  return formatDayLabel(dateOf(key).toISOString(), now.getTime());
-};
-
 // Meetings by the local day each occurrence starts on and due tickets by their due day, a day's due tickets first
 // (they last all day) and then its meetings in start order; a day with neither is left out.
 export const agendaDays = (range: CalendarRange, due: Ticket[], now: Date): AgendaDay[] => {
@@ -63,5 +57,5 @@ export const agendaDays = (range: CalendarRange, due: Ticket[], now: Date): Agen
   return [...byDay.entries()]
     .filter(([, items]) => items.length > 0)
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, items]) => ({ key, label: dayLabel(key, now), items }));
+    .map(([key, items]) => ({ key, label: formatDayLabel(dateOf(key).toISOString(), now.getTime()), items }));
 };
