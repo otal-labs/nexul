@@ -1,12 +1,13 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ContextAwareConfirmation } from "react-confirm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { TicketChangesTab } from "@/components/diff/TicketChangesTab";
 import { diffFollower } from "@/hooks/DiffHooks";
+import { lineDraftKey, setLineDraft } from "@/hooks/LineDraftHooks";
 import type { PRLink } from "@/models/Ticket";
+import { useChatDraftStore } from "@/stores/chatDraftStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { followFrame } from "@/test/followFrame";
 import { makeTicket } from "@/test/makeTicket";
@@ -28,7 +29,7 @@ const comment = (id: string, body: string, line: Record<string, unknown>) => ({
 const answer = (diff: unknown, comments: unknown[] = []) =>
   vi.mocked(api.get).mockImplementation(
     withOwner((url: string) => {
-      if (url === "/api/repos/acme/app/prs/7/diff") return diff instanceof Error ? Promise.reject(diff) : Promise.resolve({ data: diff });
+      if (/^\/api\/repos\/acme\/app\/prs\/[78]\/diff$/.test(url)) return diff instanceof Error ? Promise.reject(diff) : Promise.resolve({ data: diff });
       if (url === "/api/chat/tickets/t-1/line-comments") return Promise.resolve({ data: { conversation_id: "c-1", comments } });
       return Promise.resolve({ data: [] });
     }),
@@ -36,15 +37,14 @@ const answer = (diff: unknown, comments: unknown[] = []) =>
 
 const renderTab = (client = testClient(), prs = [pr]) =>
   renderWithClient(
-    <>
-      <ContextAwareConfirmation.ConfirmationRoot />
-      <TicketChangesTab ticket={makeTicket({ id: "t-1", project_id: "p-1" })} workspaceId="ws-1" prs={prs} />
-    </>,
+    <TicketChangesTab ticket={makeTicket({ id: "t-1", project_id: "p-1" })} workspaceId="ws-1" prs={prs} />,
     client,
   );
 
 beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
+  localStorage.clear();
+  useChatDraftStore.setState(useChatDraftStore.getInitialState());
   vi.mocked(api.get).mockReset();
   vi.mocked(api.post).mockReset();
 });
@@ -89,14 +89,14 @@ describe("TicketChangesTab", () => {
   const NEXT = "fed9876cba";
   const other = { path: "web/other.ts", status: "added", additions: 1001, deletions: 0, patch: `@@ -0,0 +1,1001 @@\n${"+x\n".repeat(1000)}+last line` };
 
-  it("keeps a half-written comment and its diff through a push, and reloads when asked, with the open files still open", async () => {
+  it("keeps a half-written comment and its diff through a push, and lists it apart after a reload that took its line out, with the open files still open", async () => {
     answer({ head_sha: HEAD, files: [file, other] });
     const user = userEvent.setup();
     const client = testClient();
     renderTab(client);
-    await user.click(await screen.findByRole("button", { name: /web\/other.ts/ }));
-    await user.click(screen.getByRole("button", { name: "Comment on line 2, removed" }));
+    await user.click(await screen.findByRole("button", { name: "Comment on line 2, removed" }));
     await user.type(screen.getByLabelText("Your comment on line 2"), "Half a thou");
+    await user.click(screen.getByRole("button", { name: /web\/other.ts/ }));
 
     answer({ head_sha: NEXT, files: [{ ...file, patch: "@@ -1 +1 @@\n+pushed();" }, other] });
     await followFrame(diffFollower, "ticket.evidence_changed", { ticket_id: "t-1", head_sha: NEXT }, client);
@@ -105,13 +105,16 @@ describe("TicketChangesTab", () => {
     expect(screen.queryByText("pushed();")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Reload" }));
-    await user.click(await screen.findByRole("button", { name: "Drop and reload" }));
     expect(await screen.findByText("pushed();")).toBeInTheDocument();
     expect(screen.queryByLabelText("Your comment on line 2")).not.toBeInTheDocument();
     expect(screen.getByText("last line")).toBeInTheDocument();
+    expect(screen.getByText(/Not posted/)).toHaveTextContent("Not posted: web/app.ts:2, on older commit abc1234");
+    expect(screen.getByText("Half a thou")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.queryByText("Half a thou")).not.toBeInTheDocument();
   });
 
-  it("asks before another pull request takes a half-written comment away", async () => {
+  it("has a half-written comment again after a look at another pull request", async () => {
     answer({ head_sha: HEAD, files: [file] });
     const user = userEvent.setup();
     renderTab(testClient(), [{ ...pr, number: 8, state: "closed" }, pr]);
@@ -119,13 +122,110 @@ describe("TicketChangesTab", () => {
     await user.type(screen.getByLabelText("Your comment on line 2"), "Half a thou");
 
     await pickOption(user, "Pull request", "acme/app#8");
-    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    await screen.findByText("const a = 1;");
+    expect(screen.queryByLabelText("Your comment on line 2")).not.toBeInTheDocument();
+    await pickOption(user, "Pull request", "acme/app#7");
+    expect(await screen.findByLabelText("Your comment on line 2")).toHaveValue("Half a thou");
+  });
+
+  const writeHalf = async (user: ReturnType<typeof userEvent.setup>, line = "Comment on line 2, removed") => {
+    await user.click(await screen.findByRole("button", { name: line }));
+    await user.type(screen.getByLabelText("Your comment on line 2"), "Half a thou");
+  };
+
+  it("keeps a half-written comment while somebody else's comment redraws its file", async () => {
+    answer({ head_sha: HEAD, files: [file] });
+    const user = userEvent.setup();
+    const client = testClient();
+    renderTab(client);
+    await writeHalf(user);
+    answer({ head_sha: HEAD, files: [file] }, [comment("m-1", "Looks fine", { line: 1 })]);
+    await act(() => client.invalidateQueries());
+    expect(await screen.findByText("Looks fine")).toBeInTheDocument();
+    expect(screen.getByLabelText("Your comment on line 2")).toHaveValue("Half a thou");
+  });
+
+  it("has a half-written comment again after the tab or the ticket was closed", async () => {
+    answer({ head_sha: HEAD, files: [file] });
+    const user = userEvent.setup();
+    const { unmount } = renderTab();
+    await writeHalf(user);
+    unmount();
+    renderTab();
+    const text = await screen.findByLabelText("Your comment on line 2");
+    expect(text).toHaveValue("Half a thou");
+    expect(screen.queryByText(/older commit/)).not.toBeInTheDocument();
+    await user.clear(text);
+    await user.type(text, "Another");
+    expect(screen.getByLabelText("Your comment on line 2")).toHaveValue("Another");
+  });
+
+  it("opens a file too long to open by itself when it holds a half-written comment", async () => {
+    answer({ head_sha: HEAD, files: [other] });
+    setLineDraft(lineDraftKey(pr, { path: other.path, side: "new", line: 1001 }), { path: other.path, side: "new", line: 1001, text: "Half a thou", commit: HEAD });
+    renderTab();
+    expect(await screen.findByText("last line")).toBeVisible();
+    expect(await screen.findByLabelText("Your comment on line 1001")).toHaveValue("Half a thou");
+  });
+
+  it("says that a comment was written on an older commit, and posts it on the line of the one shown", async () => {
+    answer({ head_sha: HEAD, files: [file] });
+    vi.mocked(api.post).mockResolvedValue({ data: { id: "c-1" } });
+    const user = userEvent.setup();
+    const { unmount } = renderTab();
+    await writeHalf(user);
+    unmount();
+    answer({ head_sha: NEXT, files: [file] });
+    renderTab();
+    expect(await screen.findByText(/Written on older commit/)).toHaveTextContent("Written on older commit abc1234");
+    await user.click(screen.getByRole("button", { name: "Comment" }));
+    expect(api.post).toHaveBeenLastCalledWith("/api/chat/conversations/c-1/messages", expect.objectContaining({ body: "Half a thou", diff_line: expect.objectContaining({ commit: NEXT, line: 2 }) }));
+  });
+
+  it.each(["Cancel", "Comment"])("%s leaves no comment to find again", async (button) => {
+    answer({ head_sha: HEAD, files: [file] });
+    vi.mocked(api.post).mockResolvedValue({ data: { id: "c-1" } });
+    const user = userEvent.setup();
+    const { unmount } = renderTab();
+    await writeHalf(user);
+    await user.click(screen.getByRole("button", { name: button }));
+    await waitFor(() => expect(screen.queryByLabelText("Your comment on line 2")).not.toBeInTheDocument());
+    unmount();
+    renderTab();
+    await screen.findByText("const a = 1;");
+    expect(screen.queryByLabelText("Your comment on line 2")).not.toBeInTheDocument();
+  });
+
+  it("keeps the text of a comment the server refused, and drops it once posted after the tab was left", async () => {
+    answer({ head_sha: HEAD, files: [file] });
+    vi.mocked(api.post).mockRejectedValueOnce(new Error("refused"));
+    const user = userEvent.setup();
+    const { unmount } = renderTab();
+    await writeHalf(user);
+    await user.click(screen.getByRole("button", { name: "Comment" }));
+    expect(await screen.findByRole("button", { name: "Comment" })).toBeEnabled();
     expect(screen.getByLabelText("Your comment on line 2")).toHaveValue("Half a thou");
 
-    await pickOption(user, "Pull request", "acme/app#8");
-    await user.click(await screen.findByRole("button", { name: "Drop and switch" }));
-    expect(screen.getByRole("combobox", { name: "Pull request" })).toHaveTextContent("acme/app#8");
+    let post!: (value: unknown) => void;
+    vi.mocked(api.post).mockReturnValueOnce(new Promise((resolve) => (post = resolve))).mockResolvedValue({ data: comment("m-9", "Half a thou", {}) });
+    await user.click(screen.getByRole("button", { name: "Comment" }));
+    unmount();
+    await act(async () => post({ data: { id: "c-1" } }));
+    await waitFor(() => expect(useChatDraftStore.getState().drafts).toEqual({}));
+  });
+
+  it("never shows one account's half-written comment to the next", async () => {
+    answer({ head_sha: HEAD, files: [file] });
+    const user = userEvent.setup();
+    useChatDraftStore.getState().claim("u-alice");
+    const { unmount } = renderTab();
+    await writeHalf(user);
+    unmount();
+    useChatDraftStore.getState().claim("u-bob");
+    renderTab();
+    await screen.findByText("const a = 1;");
     expect(screen.queryByLabelText("Your comment on line 2")).not.toBeInTheDocument();
+    expect(localStorage.getItem("chat-drafts")).not.toContain("Half a thou");
   });
 
   it("opens the files after one too long to open by itself", async () => {
