@@ -1,11 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { DnsTrial } from "@nexul/client-core/dnsTrials";
-import { hasPermission } from "@nexul/client-core/permissions";
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
-import { useFetchMe } from "@/hooks/AuthHooks";
+import { useHasInstancePermission } from "@/hooks/AuthHooks";
 import { defineQuery } from "@/lib/liveQuery";
 
 export const getDnsTrialsKey = "getDnsTrials";
@@ -19,8 +18,7 @@ const trialsQuery = defineQuery({
 
 // dns:read is an instance permission, held on the account rather than in a workspace role.
 export const useFetchTrials = () => {
-  const { data: me } = useFetchMe(true);
-  const canRead = me?.instance_owner === true || hasPermission(me?.instance_permissions, "dns:read");
+  const canRead = useHasInstancePermission("dns:read");
   return useQuery({ ...trialsQuery.options(), enabled: canRead });
 };
 

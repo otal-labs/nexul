@@ -112,10 +112,6 @@ function endedWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
   });
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 // DialinClient is the SDK's implementation of the server's dial-in protocol
 // (internal/automations/dialin.go): connect, announce first, receive
 // config/secrets on hello, then process events one at a time, reporting
@@ -160,7 +156,7 @@ export class DialinClient<S extends ConfigSchema, I extends ConfigSchema = Confi
         this.log("error", "automation dial-in connection failed", { error: String(err) });
       }
       if (this.stopped) return;
-      await sleep(backoffMs);
+      await abortableSleep(backoffMs);
       backoffMs = Math.min(backoffMs * 2, MAX_BACKOFF_MS);
     }
   }

@@ -19,8 +19,8 @@ const stackErrorsQuery = defineQuery({
   },
 });
 
-export const useFetchStackErrors = (stackId: string | undefined, archived: boolean, enabled: boolean) =>
-  useQuery({ ...stackErrorsQuery.options(stackId, archived), enabled: enabled && !!stackId, placeholderData: keepPreviousData });
+export const useFetchStackErrors = (stackId: string | undefined, archived: boolean) =>
+  useQuery({ ...stackErrorsQuery.options(stackId, archived), enabled: !!stackId, placeholderData: keepPreviousData });
 
 export const useSetErrorGroupStatus = () => {
   const client = useQueryClient();

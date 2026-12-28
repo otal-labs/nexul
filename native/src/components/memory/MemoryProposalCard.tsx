@@ -10,14 +10,8 @@ import { RelativeTime } from "@/components/RelativeTime";
 import { Text } from "@/components/ui/text";
 import { useAcceptMemoryProposal, useDismissMemoryProposal } from "@/hooks/MemoryProposalHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
-import { formatDayLabel } from "@/lib/time";
+import { formatOnDay } from "@/lib/time";
 import { useClockStore } from "@/stores/clockStore";
-
-// "today" and "tomorrow" read as words; any other day takes "on".
-const expiryDay = (iso: string, now: number) => {
-  const day = formatDayLabel(iso, now);
-  return day === "Today" || day === "Tomorrow" ? day.toLowerCase() : `on ${day}`;
-};
 
 // One lesson as it would become a memory, the failure's ticket and quoted evidence beside it, and the two decisions.
 export const MemoryProposalCard = ({ proposal }: { proposal: MemoryProposal }) => {
@@ -43,7 +37,7 @@ export const MemoryProposalCard = ({ proposal }: { proposal: MemoryProposal }) =
         <Text className="font-mono text-xs text-muted-foreground">
           <RelativeTime iso={proposal.proposed_at} />
         </Text>
-        {` · expires ${expiryDay(proposal.expires_at, now)}`}
+        {` · expires ${formatOnDay(proposal.expires_at, now)}`}
       </Text>
       <View className="gap-1">
         <Text role="heading" className="text-body font-semibold">

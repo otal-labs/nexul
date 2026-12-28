@@ -39,7 +39,7 @@
 .glow-pill svg { width: 18px; height: 18px; stroke-width: 2; }
 .glow-pill:active { transform: scale(0.97); }
 .text-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; font-weight: 600; }
-.text-link span { transition: transform 150ms var(--ease-out); }
+.text-link span { color: var(--muted-foreground); transition: transform 150ms var(--ease-out); }
 
 /* Hero, the copy on the right over a centred frame that light pours off at both corners. The beam canvas sits over everything in screen
    blend, so it only adds light; until it draws, and without it, a CSS beam hangs off the frame itself, so it lands in

@@ -35,7 +35,7 @@ const BotRow = ({ bot, onOpen }: { bot: Botwebhook; onOpen: (() => void) | undef
       onPress={onOpen}
       className="min-h-14 flex-row items-center gap-3 border-t border-border px-4 py-2.5 active:bg-accent"
     >
-      <BotAvatar src={bot.avatar} name={bot.name} size={32} />
+      <BotAvatar src={bot.avatar} name={bot.name} />
       <View className="min-w-0 flex-1">
         <Text numberOfLines={1} className="text-row font-medium">
           {bot.name}
@@ -61,7 +61,7 @@ const DeletedBots = ({ conversationId, full }: { conversationId: string; full: b
       <Microheader className="px-4 pb-2">Deleted</Microheader>
       {deleted.map((bot) => (
         <View key={bot.id} className="min-h-14 flex-row items-center gap-3 border-t border-border px-4 py-2.5">
-          <BotAvatar src={bot.avatar} name={bot.name} size={32} />
+          <BotAvatar src={bot.avatar} name={bot.name} />
           <Text numberOfLines={1} className="min-w-0 flex-1 text-row text-muted-foreground">
             {bot.name}
           </Text>

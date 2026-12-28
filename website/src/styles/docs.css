@@ -369,17 +369,13 @@ div:has(+ #nd-sidebar-mobile) {
 	}
 }
 
-/* Copy page and Edit this page: quiet outline controls, Copy page at the row's 28px. */
+/* Copy page: a quiet outline control at the row's 28px. */
 
-[data-copy-page],
 .docs-copy-page {
 	border-color: var(--border) !important;
 	background: transparent !important;
 	color: var(--muted-foreground) !important;
 	border-radius: var(--shape-md) !important;
-}
-
-.docs-copy-page {
 	height: 28px;
 	gap: 4px !important;
 	padding-inline: 8px !important;
@@ -392,13 +388,13 @@ div:has(+ #nd-sidebar-mobile) {
 }
 
 @media (hover: hover) and (pointer: fine) {
-	:is([data-copy-page], .docs-copy-page):hover {
+	.docs-copy-page:hover {
 		background: var(--accent) !important;
 		color: var(--foreground) !important;
 	}
 }
 
-:is([data-copy-page], .docs-copy-page):active {
+.docs-copy-page:active {
 	background: var(--accent) !important;
 }
 
@@ -737,10 +733,6 @@ div:has(+ #nd-sidebar-mobile) {
 
 :is(#nd-toc, [data-toc-popover]) a[data-active][style*='32px'] {
 	padding-inline-start: 24px !important;
-}
-
-:is(#nd-toc, [data-toc-popover]) a[data-active][style*='44px'] {
-	padding-inline-start: 36px !important;
 }
 
 :is(#nd-toc, [data-toc-popover]) a[data-active='true'] {

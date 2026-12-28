@@ -17,8 +17,8 @@ export const MessageAvatar = ({ message }: { message: Message }) => {
   return (
     <>
       {message.author_kind === "user" && <PersonAvatar person={resolvePerson(message.author_id)} size={32} />}
-      {message.author_kind === "bot" && <BotAvatar src={message.author_avatar_url} name={message.author_name || "Bot"} size={32} />}
-      {message.author_kind === "agent" && <BotAvatar src={undefined} name="Agent" size={32} />}
+      {message.author_kind === "bot" && <BotAvatar src={message.author_avatar_url} name={message.author_name || "Bot"} />}
+      {message.author_kind === "agent" && <BotAvatar src={undefined} name="Agent" />}
       {message.author_kind === "external" && <PersonAvatar person={externalAuthor(message)} size={32} />}
     </>
   );

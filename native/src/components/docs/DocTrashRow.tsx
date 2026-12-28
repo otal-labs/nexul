@@ -11,15 +11,9 @@ import { Text } from "@/components/ui/text";
 import { useRestoreDocFromTrash } from "@/hooks/DocTrashHooks";
 import { usePersonLookup } from "@/hooks/PeopleHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
-import { formatDayLabel } from "@/lib/time";
+import { formatOnDay } from "@/lib/time";
 import type { TrashedDoc } from "@/models/Doc";
 import { useClockStore } from "@/stores/clockStore";
-
-// "today" and "tomorrow" read as words; any other day takes "on".
-const purgeDay = (iso: string, now: number) => {
-  const day = formatDayLabel(iso, now);
-  return day === "Today" || day === "Tomorrow" ? day.toLowerCase() : `on ${day}`;
-};
 
 // One deleted doc: who deleted it and when, the day the sweep deletes it for good, and both ways out.
 export const DocTrashRow = ({ doc }: { doc: TrashedDoc }) => {
@@ -43,7 +37,7 @@ export const DocTrashRow = ({ doc }: { doc: TrashedDoc }) => {
             <RelativeTime iso={doc.deleted_at} />
           </Text>
         </Text>
-        <Text className="text-xs text-muted-foreground">{`Deleted for good ${purgeDay(doc.purge_at, now)}`}</Text>
+        <Text className="text-xs text-muted-foreground">{`Deleted for good ${formatOnDay(doc.purge_at, now)}`}</Text>
         {restore.error && <ErrorDisplay error={restore.error} className="px-0" />}
         <View className="flex-row flex-wrap gap-2 pt-1.5">
           <ActionButton
