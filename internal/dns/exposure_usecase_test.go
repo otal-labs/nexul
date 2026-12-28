@@ -135,9 +135,9 @@ func TestService_CreateExposure_ProvisionsGatewayWhenNoneExists(t *testing.T) {
 	repo := newFakeRepo()
 	containers := newFakeContainerLookup()
 	containers.add("web", ExposureTarget{ContainerID: "c-web", Name: "web", StackID: "s-web", Machine: "host9", Networks: []string{"net9"}, Running: false})
-	prov := &fakeProvisioner{}
+	prov, provider := &fakeProvisioner{}, newFakeProvider()
 	cfg := Config{
-		Repo: repo, Provider: newFakeProvider(), TunnelProvider: newFakeTunnelProvider(), Provisioner: prov,
+		Repo: repo, Provider: provider, TunnelProvider: newFakeTunnelProvider(), Provisioner: prov,
 		Containers: containers, EncryptionKey: []byte("0123456789abcdef0123456789abcdef"),
 		Settings: &fakeSettings{instanceURL: "https://deploy.example.com"},
 		// No Cloudflare token configured: a proxy gateway is auto-provisioned, not a tunnel.
@@ -158,6 +158,27 @@ func TestService_CreateExposure_ProvisionsGatewayWhenNoneExists(t *testing.T) {
 	assert.Equal(t, "net9", g.DockerNetwork, "provisioned on the target's own network")
 	assert.Equal(t, "host9", g.Machine)
 	assert.Equal(t, "deploy.example.com", g.ServerAddress, "defaults to the instance's own host")
+	assert.Equal(t, RecordCNAME, provider.records["z1"][0].Type, "Cloudflare refuses a hostname in an A record")
+}
+
+// TestCreateExposure_OnAProxySetUpBeforeItsDomainResolves: the DNS page sets the proxy up first and makes the domain's
+// record after, and the gateway kept no address, so every hostname exposed on that machine failed.
+func TestCreateExposure_OnAProxySetUpBeforeItsDomainResolves(t *testing.T) {
+	containers, provider := newFakeContainerLookup(), newFakeProvider()
+	containers.add("web", ExposureTarget{ContainerID: "c-web", Name: "web", StackID: "s-web", Machine: "host1", Networks: []string{"net1"}, Running: true})
+	s := NewService(Config{
+		Repo: newFakeRepo(), Provider: provider, Provisioner: &fakeProvisioner{}, Containers: containers, EncryptionKey: testKey(),
+		Settings: &fakeSettings{instanceURL: "https://deploy.example.com"}, Tokens: &fakeTokenProvider{token: "at"},
+		InstanceOrigin: testOrigin, Resolver: fakeResolver{},
+	})
+	_, err := s.ProvisionReverseProxy(t.Context(), AgentSpec{Target: "host1", DockerNetwork: "net1"})
+	require.NoError(t, err)
+
+	_, err = s.CreateExposure(t.Context(), CreateExposureInput{Hostname: "web.example.com", ServiceID: "c-web", Port: 3000, ZoneID: "z1", Zone: "example.com"})
+
+	require.NoError(t, err)
+	require.Len(t, provider.records["z1"], 1)
+	assert.Equal(t, "deploy.example.com", provider.records["z1"][0].Content)
 }
 
 // A proxy gateway publishes the machine's own address, so it is never the answer to "is Cloudflare connected?" failing.

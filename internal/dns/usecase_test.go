@@ -295,6 +295,15 @@ func TestService_CreateInstanceRecord(t *testing.T) {
 		assert.Equal(t, "10.0.0.1", rec.Content)
 		assert.Equal(t, "created", outboxAction(t, repo, 0))
 	})
+	t.Run("a tunnel is proxied, as it resolves no other way", func(t *testing.T) {
+		s := newTestService(newFakeRepo(), newFakeProvider(), nil)
+		rec, err := s.CreateInstanceRecord(t.Context(), "z1", "example.com", RecordCNAME, "t1.cfargotunnel.com")
+		require.NoError(t, err)
+		assert.True(t, rec.Proxied)
+		rec, err = s.CreateInstanceRecord(t.Context(), "z2", "example.com", RecordCNAME, "lb.example.net")
+		require.NoError(t, err)
+		assert.False(t, rec.Proxied)
+	})
 	t.Run("apex instance url", func(t *testing.T) {
 		s := newTestService(newFakeRepo(), newFakeProvider(), nil)
 		s.settings = &fakeSettings{instanceURL: "https://example.com"}
@@ -328,6 +337,14 @@ func TestService_SetServiceHostname(t *testing.T) {
 		_, err := s.SetServiceHostname(context.Background(), validHostnameInput())
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrRetryable))
+	})
+	t.Run("a tunnel is proxied, as it resolves no other way", func(t *testing.T) {
+		p := newFakeProvider()
+		in := validHostnameInput()
+		in.Type, in.Target = RecordCNAME, "t1.cfargotunnel.com"
+		_, err := newTestService(newFakeRepo(), p, nil).SetServiceHostname(t.Context(), in)
+		require.NoError(t, err)
+		assert.True(t, p.records[in.ZoneID][0].Proxied)
 	})
 	t.Run("creates record, stores association, publishes outbox event in one tx", func(t *testing.T) {
 		repo := newFakeRepo()

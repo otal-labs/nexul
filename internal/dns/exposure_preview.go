@@ -145,7 +145,7 @@ func (p *exposurePreviewer) previewOn(ctx context.Context, in CreateExposureInpu
 		}
 		return p.checkRecord(ctx, in, RecordCNAME, g.TunnelID+".cfargotunnel.com", out)
 	}
-	return p.checkRecord(ctx, in, aOrAAAA(g.ServerAddress), g.ServerAddress, out)
+	return p.checkRecord(ctx, in, addressRecordType(g.ServerAddress), g.ServerAddress, out)
 }
 
 // gateway is the one the exposure lands on, by the same choice CreateExposure makes; one it would deploy is kept for the

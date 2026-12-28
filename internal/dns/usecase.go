@@ -389,7 +389,7 @@ func (s *Service) CreateInstanceRecord(ctx context.Context, zoneID, zone string,
 	if err != nil {
 		return nil, err
 	}
-	return s.CreateRecord(ctx, zoneID, RecordInput{Type: recType, Name: name, Content: target, TTL: 1})
+	return s.CreateRecord(ctx, zoneID, RecordInput{Type: recType, Name: name, Content: target, TTL: 1, Proxied: pointsAtTunnel(recType, target)})
 }
 
 // SetServiceHostname associates a hostname with a service, whose record it writes at the provider first: a try whose answer
@@ -418,7 +418,7 @@ func (s *Service) SetServiceHostname(ctx context.Context, in ServiceHostnameInpu
 		return nil, fmt.Errorf("get service hostname %s: %w", in.Service, err)
 	}
 	hostname := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Hostname), "."))
-	rec, err := s.pointRecord(ctx, p, held.held(), in.ZoneID, hostname, in.Service, RecordInput{Type: in.Type, Name: name, Content: in.Target, TTL: 1})
+	rec, err := s.pointRecord(ctx, p, held.held(), in.ZoneID, hostname, in.Service, RecordInput{Type: in.Type, Name: name, Content: in.Target, TTL: 1, Proxied: pointsAtTunnel(in.Type, in.Target)})
 	if err != nil {
 		return nil, err
 	}

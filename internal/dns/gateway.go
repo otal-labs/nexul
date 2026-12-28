@@ -42,7 +42,7 @@ type Gateway struct {
 	// decide where its record is created, since one gateway can serve hostnames in several zones.
 	ZoneID string `json:"zone_id"`
 	Zone   string `json:"zone"`
-	// ServerAddress is the A/AAAA record content exposures create (kind proxy only).
+	// ServerAddress is what the A, AAAA or CNAME records exposures create point at (kind proxy only).
 	ServerAddress string    `json:"server_address,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
