@@ -32,7 +32,6 @@ export const ConnectorAppConfigForm = ({ connectorId, onSaved, current }: Connec
     values: {
       client_id: current?.client_id ?? "",
       client_secret: "",
-      base_url: current?.base_url ?? "",
       app_slug: current?.app_slug ?? "",
     },
     resolver: zodResolver(connectorAppConfigFormSchema(githubApp, !editing)),
@@ -76,15 +75,6 @@ export const ConnectorAppConfigForm = ({ connectorId, onSaved, current }: Connec
         trailing={<SecretReferenceFieldTag control={form.control} name="client_secret" />}
         placeholder={editing ? "Leave blank to keep the current secret" : "••••••••••••••••"}
       />
-      {githubApp && (
-        <FormInput
-          control={form.control}
-          name="base_url"
-          id={`${connectorId}-app-base-url`}
-          label="Base URL (optional)"
-          placeholder="https://github.example.com (leave blank for github.com)"
-        />
-      )}
       {githubApp && (
         <FormInput
           control={form.control}

@@ -21,7 +21,7 @@ const githubConnector = [
 
 const route = (anywhere: string[], app: { configured: boolean }) => (url: string) => {
   if (url === "/api/auth/me") return Promise.resolve({ data: { user: {}, instance_permissions: anywhere } });
-  if (url === "/api/connectors/github/app-config") return Promise.resolve({ data: { ...app, client_id: "Iv1.abc", base_url: "", app_slug: "nexul-app" } });
+  if (url === "/api/connectors/github/app-config") return Promise.resolve({ data: { ...app, client_id: "Iv1.abc", app_slug: "nexul-app" } });
   if (url === "/api/connectors") return Promise.resolve({ data: githubConnector });
   return Promise.resolve({ data: [] });
 };

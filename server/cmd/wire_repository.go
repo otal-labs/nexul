@@ -126,7 +126,7 @@ func (p githubPeople) personView(ctx context.Context, userID string) (personView
 	return personView{userID: userID, client: client, repos: p.repos, appConfigs: p.appConfigs}, nil
 }
 
-// githubClientFor is a GitHub client reading with token against the App's configured server.
+// githubClientFor is a GitHub client reading with token.
 func githubClientFor(ctx context.Context, appConfigs connectors.AppConfigStore, token string) (*github.Client, error) {
 	cfg, err := appConfigs.GetAppConfig(ctx, githubConnectorID)
 	if err != nil {
@@ -139,14 +139,14 @@ func githubClientFor(ctx context.Context, appConfigs connectors.AppConfigStore, 
 	return github.New(token, opts...), nil
 }
 
-// githubOptions point a client at the App's configured server, none for github.com.
+// githubOptions point a client at a test's stand-in for GitHub, none on a server, where GitHub is github.com.
 func githubOptions(cfg connectors.AppConfig) ([]github.Option, error) {
-	if cfg.BaseURL == "" {
+	if cfg.StubAPI == "" {
 		return nil, nil
 	}
-	u, err := url.Parse(cfg.BaseURL)
+	u, err := url.Parse(cfg.StubAPI)
 	if err != nil {
-		return nil, fmt.Errorf("parse github base url: %w", err)
+		return nil, fmt.Errorf("parse github stub url: %w", err)
 	}
 	return []github.Option{github.WithBaseURL(u)}, nil
 }

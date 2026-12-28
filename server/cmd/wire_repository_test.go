@@ -34,7 +34,7 @@ func newTestPersonView(t *testing.T, h http.Handler, appSlug string) repository.
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	people := newGitHubPeople(fakeGitHubTokens{"alice": "ghu_alice"}, &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{
-		"github": {ConnectorID: "github", BaseURL: srv.URL, AppSlug: appSlug},
+		"github": {ConnectorID: "github", StubAPI: srv.URL, AppSlug: appSlug},
 	}})
 	v, err := people.GitHubView(t.Context(), "alice")
 	require.NoError(t, err)
@@ -174,7 +174,7 @@ func TestPersonView_GetTree(t *testing.T) {
 		var asked atomic.Int32
 		srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked.Add(1) }))
 		t.Cleanup(srv.Close)
-		people := newGitHubPeople(fakeGitHubTokens{}, &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {BaseURL: srv.URL}}})
+		people := newGitHubPeople(fakeGitHubTokens{}, &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {StubAPI: srv.URL}}})
 		_, err := people.GitHubView(t.Context(), "carol")
 		require.ErrorIs(t, err, auth.ErrGitHubNotConnected)
 		assert.Zero(t, asked.Load(), "no other credential is tried in its place")

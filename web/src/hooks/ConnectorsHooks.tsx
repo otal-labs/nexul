@@ -63,14 +63,12 @@ export const useSetConnectorAppConfig = () => {
       id: string;
       client_id: string;
       client_secret: string;
-      base_url: string;
       app_slug: string;
     }) =>
       (
         await api.put<AppConfigStatus>(`/api/connectors/${payload.id}/app-config`, {
           client_id: payload.client_id,
           client_secret: payload.client_secret,
-          base_url: payload.base_url,
           app_slug: payload.app_slug,
         })
       ).data),

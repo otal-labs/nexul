@@ -118,7 +118,7 @@ func newPersonViewFixture(t *testing.T) personViewFixture {
 	require.NoError(t, err)
 	pemKey := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}))
 	store := storage.New(migrated.DB(t), []byte("0123456789abcdef0123456789abcdef"))
-	cfg := &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {ConnectorID: "github", ClientID: "Iv1.acme", PrivateKey: pemKey, BaseURL: srv.URL, AppSlug: "nexul-acme"}}}
+	cfg := &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {ConnectorID: "github", ClientID: "Iv1.acme", PrivateKey: pemKey, StubAPI: srv.URL, AppSlug: "nexul-acme"}}}
 	connector := &fakeGitTokenResolver{tokens: map[string]string{"github": "tok-connector"}}
 	scope := &githubInstallationScope{appConfigs: cfg, projects: store.Projects}
 	router := gitProviderRouter{workspace: store.Projects, connectors: connector, appConfigs: cfg, apps: &github.AppCache{}, scope: scope}

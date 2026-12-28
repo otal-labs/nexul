@@ -582,7 +582,7 @@ func TestIntegration_PermissionTable(t *testing.T) {
 			return s.automationHostsSvc.Remove(ctx, "host-ghost")
 		}, map[string]string{uOwner: notFound, uSteward: notFound, uPlain: notFound, uOutsider: notFound}},
 		{"connectors: register an app", func(ctx context.Context) error {
-			_, err := s.connectorsSvc.SetAppConfig(onDevice(identity.ActorID(ctx)), identity.ActorID(ctx), "connector-ghost", "id", "secret", "", "")
+			_, err := s.connectorsSvc.SetAppConfig(onDevice(identity.ActorID(ctx)), identity.ActorID(ctx), "connector-ghost", "id", "secret", "")
 			return err
 		}, map[string]string{uOwner: notFound, uSteward: notFound, uReader: forbidden, uPlain: forbidden, uOutsider: forbidden}},
 		{"integrations: list installs", func(ctx context.Context) error {

@@ -12,7 +12,7 @@ vi.mock("@/api/client", () => ({ api: { get: mocks.get, delete: mocks.delete }, 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/hooks/useConfirmationDialog", () => ({ useConfirmationDialog: () => ({ open: mocks.confirm }) }));
 
-const app = { configured: true, client_id: "Iv1.abc123", base_url: "", app_slug: "nexul-acme" };
+const app = { configured: true, client_id: "Iv1.abc123", app_slug: "nexul-acme" };
 const unregisteredApp = { configured: false };
 
 const installations = [

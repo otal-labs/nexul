@@ -192,14 +192,13 @@ func (h *Handler) setAppConfig(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ClientID     string `json:"client_id"`
 		ClientSecret string `json:"client_secret"`
-		BaseURL      string `json:"base_url"`
 		AppSlug      string `json:"app_slug"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		httpx.WriteError(w, fmt.Errorf("%w: invalid request body", apperrs.ErrInvalid))
 		return
 	}
-	st, err := h.svc.SetAppConfig(r.Context(), userID, connectorID, body.ClientID, body.ClientSecret, body.BaseURL, body.AppSlug)
+	st, err := h.svc.SetAppConfig(r.Context(), userID, connectorID, body.ClientID, body.ClientSecret, body.AppSlug)
 	httpx.Reply(w, http.StatusOK, st, err)
 }
 

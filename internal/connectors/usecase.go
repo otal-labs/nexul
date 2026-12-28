@@ -475,7 +475,7 @@ func (s *Service) ManualCredentials(ctx context.Context, connectorID string) (ma
 
 // SetAppConfig stores an app-level OAuth registration (CN3a); a person holding connectors:write sets it, since it
 // rotates an instance-wide credential.
-func (s *Service) SetAppConfig(ctx context.Context, userID, connectorID, clientID, clientSecret, baseURL, appSlug string) (AppConfigStatus, error) {
+func (s *Service) SetAppConfig(ctx context.Context, userID, connectorID, clientID, clientSecret, appSlug string) (AppConfigStatus, error) {
 	if err := s.requireAppWriter(ctx, userID, connectorID); err != nil {
 		return AppConfigStatus{}, err
 	}
@@ -503,7 +503,7 @@ func (s *Service) SetAppConfig(ctx context.Context, userID, connectorID, clientI
 		}
 		clientSecret = existing.ClientSecret
 	}
-	cfg := AppConfig{ConnectorID: connectorID, ClientID: clientID, ClientSecret: clientSecret, BaseURL: baseURL, AppSlug: appSlug}
+	cfg := AppConfig{ConnectorID: connectorID, ClientID: clientID, ClientSecret: clientSecret, AppSlug: appSlug}
 	if v, ok := s.registry[connectorID].OAuth.(AppVerifier); ok {
 		live, err := resolveApp(ctx, s.read, cfg)
 		if err != nil {
@@ -630,7 +630,7 @@ func (s *Service) AppConfigStatus(ctx context.Context, connectorID string) (AppC
 	if err != nil || refused == nil {
 		return st, err
 	}
-	return AppConfigStatus{Configured: st.Configured, BaseURL: st.BaseURL, AppSlug: st.AppSlug}, nil
+	return AppConfigStatus{Configured: st.Configured, AppSlug: st.AppSlug}, nil
 }
 
 func (s *Service) appConfigStatus(ctx context.Context, connectorID string) (AppConfigStatus, error) {

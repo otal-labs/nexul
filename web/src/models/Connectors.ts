@@ -60,19 +60,17 @@ export interface ConnectorStatus {
 export interface AppConfigStatus {
   configured: boolean;
   client_id?: string;
-  base_url?: string;
   app_slug?: string;
   // True once the App's private key is stored: Nexul then reads GitHub as the App, not as the connected account.
   private_key_set?: boolean;
 }
 
-// Only GitHub Apps carry a slug and a self-hosted base URL; every other OAuth app is just client ID + secret.
+// Only GitHub Apps carry a slug; every other OAuth app is just client ID + secret.
 // Editing a registered app may leave the secret blank, which keeps the stored one.
 export const connectorAppConfigFormSchema = (githubApp: boolean, secretRequired = true) =>
   z.object({
     client_id: z.string().trim().min(1, "Client ID is required"),
     client_secret: secretRequired ? z.string().trim().min(1, "Client secret is required") : z.string().trim(),
-    base_url: z.string().trim(),
     app_slug: githubApp
       ? z
           .string()
@@ -82,9 +80,8 @@ export const connectorAppConfigFormSchema = (githubApp: boolean, secretRequired 
       : z.string().trim(),
   });
 
-// Where a GitHub App's public page lives: github.com, or the Enterprise server's base URL.
-export const githubAppURL = (app: AppConfigStatus): string =>
-  `${(app.base_url || "https://github.com").replace(/\/+$/, "")}/apps/${app.app_slug ?? ""}`;
+// Where a GitHub App's public page lives.
+export const githubAppURL = (app: AppConfigStatus): string => `https://github.com/apps/${app.app_slug ?? ""}`;
 
 // GitHub's own picker for the account or organisation to install the App on, and which of its repositories.
 export const githubAppInstallURL = (app: AppConfigStatus): string => `${githubAppURL(app)}/installations/new`;

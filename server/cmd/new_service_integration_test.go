@@ -211,9 +211,10 @@ func newNewServiceFixture(t *testing.T) newServiceFixture {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 	ctx := t.Context()
-	app := connectors.AppConfig{ConnectorID: "github", ClientID: "Iv1.acme", ClientSecret: "s", BaseURL: srv.URL, AppSlug: "nexul-acme",
+	app := connectors.AppConfig{ConnectorID: "github", ClientID: "Iv1.acme", ClientSecret: "s", AppSlug: "nexul-acme",
 		PrivateKey: string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}))}
 	require.NoError(t, f.store.ConnectorAppConfig.SetAppConfig(ctx, app))
+	f.store.ConnectorAppConfig.StubAPI = srv.URL
 	require.NoError(t, f.store.ConnectorAppConfig.SetPrivateKey(ctx, "github", app.PrivateKey))
 	f.person(t, uAlice, starterRights...)
 	require.NoError(t, f.store.Projects.AddRepo(ctx, pGeneral, workspace.RepoRef{Owner: "acme", Name: "shop", FullName: "acme/shop", ConnectorID: "github", Role: workspace.RepoRoleApp}))

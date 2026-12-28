@@ -36,7 +36,7 @@ type OAuthClient struct {
 	httpc       *http.Client
 }
 
-// New wires the GitHub App OAuth client; hc defaults to netguard's admin-set client, for a GHE base (ADR 0329).
+// New wires the GitHub App OAuth client; hc defaults to netguard's admin-set client.
 func New(connectorID string, store connectors.AppConfigStore, instanceURL connectors.SettingsReader, hc *http.Client) *OAuthClient {
 	if hc == nil {
 		hc = netguard.Client(15*time.Second, netguard.SetByAdmin)
@@ -46,28 +46,12 @@ func New(connectorID string, store connectors.AppConfigStore, instanceURL connec
 
 // VerifyApp implements connectors.AppVerifier: the slug must resolve to an app with this client ID that accepts the secret.
 func (c *OAuthClient) VerifyApp(ctx context.Context, cfg connectors.AppConfig) error {
-	apiBase := apiBaseURL
-	if cfg.BaseURL != "" {
-		apiBase = strings.TrimRight(cfg.BaseURL, "/") + "/api/v3"
-	}
-	return refusedAsInvalid(githubapp.Verify(ctx, c.httpc, apiBase, cfg.ClientID, cfg.ClientSecret, cfg.AppSlug))
+	return githubapp.Verify(ctx, c.httpc, apiBaseURL, cfg.ClientID, cfg.ClientSecret, cfg.AppSlug)
 }
 
 // VerifyKey implements connectors.AppKeyVerifier: GitHub must accept a JWT signed with privateKey as this App.
 func (c *OAuthClient) VerifyKey(ctx context.Context, cfg connectors.AppConfig, privateKey string) error {
-	apiBase := apiBaseURL
-	if cfg.BaseURL != "" {
-		apiBase = strings.TrimRight(cfg.BaseURL, "/") + "/api/v3"
-	}
-	return refusedAsInvalid(githubapp.VerifyKey(ctx, c.httpc, apiBase, cfg.ClientID, privateKey))
-}
-
-// refusedAsInvalid names the rule a refused base broke, which the admin can fix, instead of an internal error.
-func refusedAsInvalid(err error) error {
-	if rule := netguard.RuleOf(err); rule != "" {
-		return fmt.Errorf("%w: %w: the GitHub server's address is %s", apperrs.ErrInvalid, netguard.ErrRefused, rule)
-	}
-	return err
+	return githubapp.VerifyKey(ctx, c.httpc, apiBaseURL, cfg.ClientID, privateKey)
 }
 
 // config reads the connector's current AppConfig fresh: no caching, no startup snapshot (T13a).

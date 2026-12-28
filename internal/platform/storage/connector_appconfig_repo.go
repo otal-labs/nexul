@@ -19,6 +19,8 @@ type ConnectorAppConfigRepo struct {
 	w      *Serializer
 	encKey []byte
 	q      *sqlcgen.Queries
+	// StubAPI is handed out as every config's StubAPI, for tests alone.
+	StubAPI string
 }
 
 // GetAppConfig returns connectorID's config, decrypted, or a zero AppConfig if never set.
@@ -30,7 +32,7 @@ func (r *ConnectorAppConfigRepo) GetAppConfig(ctx context.Context, connectorID s
 		}
 		return connectors.AppConfig{}, fmt.Errorf("get connector app config %s: %w", connectorID, err)
 	}
-	c := connectors.AppConfig{ConnectorID: row.ConnectorID, ClientID: row.ClientID, BaseURL: row.BaseUrl, AppSlug: row.AppSlug}
+	c := connectors.AppConfig{ConnectorID: row.ConnectorID, ClientID: row.ClientID, StubAPI: r.StubAPI, AppSlug: row.AppSlug}
 	if c.ClientSecret, _, err = openOrLost(ctx, r.encKey, row.ClientSecret, "the client secret of "+connectorID); err != nil {
 		return connectors.AppConfig{}, err
 	}
@@ -63,7 +65,7 @@ func (r *ConnectorAppConfigRepo) SetAppConfig(ctx context.Context, c connectors.
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).SetConnectorAppConfig(ctx, sqlcgen.SetConnectorAppConfigParams{
-			ConnectorID: c.ConnectorID, ClientID: c.ClientID, ClientSecret: encSecret, BaseUrl: c.BaseURL, AppSlug: c.AppSlug,
+			ConnectorID: c.ConnectorID, ClientID: c.ClientID, ClientSecret: encSecret, AppSlug: c.AppSlug,
 		})
 		if err != nil {
 			return fmt.Errorf("save connector app config %s: %w", c.ConnectorID, err)

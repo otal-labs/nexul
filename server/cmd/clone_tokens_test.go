@@ -130,7 +130,7 @@ func TestRepoToken_WithNoKeyNeverHandsOutASignInThatMayDeleteRepositories(t *tes
 			t.Cleanup(srv.Close)
 			router := gitProviderRouter{
 				connectors: &fakeGitTokenResolver{tokens: map[string]string{"github": "ghu_wide"}},
-				appConfigs: &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {ConnectorID: "github", ClientID: "Iv1.acme", ClientSecret: "s3cret", BaseURL: srv.URL}}},
+				appConfigs: &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {ConnectorID: "github", ClientID: "Iv1.acme", ClientSecret: "s3cret", StubAPI: srv.URL}}},
 			}
 			got, err := router.RepoToken(t.Context(), "acme/api")
 			assert.Equal(t, tt.exchanged, asked != "")

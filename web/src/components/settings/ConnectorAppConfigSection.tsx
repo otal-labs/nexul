@@ -43,9 +43,6 @@ export const ConnectorAppConfigSection = () => {
           <Fact label="Client ID">
             <span className="truncate font-mono text-xs">{app.client_id}</span>
           </Fact>
-          <Fact label="Server">
-            <span className="truncate font-mono text-xs">{app.base_url || "github.com"}</span>
-          </Fact>
           <GitHubAppKeyFact set={!!app.private_key_set} />
         </dl>
       )}

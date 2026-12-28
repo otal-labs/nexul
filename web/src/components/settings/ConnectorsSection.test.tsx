@@ -219,7 +219,6 @@ describe("ConnectorsSection", () => {
     expect(mocks.put).toHaveBeenCalledWith("/api/connectors/cloudflare/app-config", {
       client_id: "cf-id",
       client_secret: "cf-secret",
-      base_url: "",
       app_slug: "",
     });
   });

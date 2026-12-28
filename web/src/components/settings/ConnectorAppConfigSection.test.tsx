@@ -40,7 +40,7 @@ const renderUnregistered = async () => {
   await screen.findByLabelText(/client id/i);
 };
 
-const registered = { configured: true, client_id: "Iv1.abc123", base_url: "", app_slug: "nexul-otal" };
+const registered = { configured: true, client_id: "Iv1.abc123", app_slug: "nexul-otal" };
 
 describe("ConnectorAppConfigSection", () => {
   beforeEach(() => {
@@ -66,7 +66,7 @@ describe("ConnectorAppConfigSection", () => {
 
   it("submits the entered values to the github app-config endpoint", async () => {
     mocks.put.mockResolvedValue({
-      data: { configured: true, client_id: "Iv1.abc123", base_url: "https://ghe.example.com", app_slug: "nexul-test-app" },
+      data: { configured: true, client_id: "Iv1.abc123", app_slug: "nexul-test-app" },
     });
     const user = userEvent.setup();
     await renderUnregistered();
@@ -74,14 +74,12 @@ describe("ConnectorAppConfigSection", () => {
     expect(screen.getByLabelText(/client secret/i)).toHaveAttribute("type", "password");
     await user.type(screen.getByLabelText(/client id/i), "Iv1.abc123");
     await user.type(screen.getByLabelText(/client secret/i), "super-secret-value");
-    await user.type(screen.getByLabelText(/base url/i), "https://ghe.example.com");
     await user.type(screen.getByLabelText(/app slug/i), "nexul-test-app");
     await user.click(screen.getByRole("button", { name: /^save$/i }));
 
     expect(mocks.put).toHaveBeenCalledWith("/api/connectors/github/app-config", {
       client_id: "Iv1.abc123",
       client_secret: "super-secret-value",
-      base_url: "https://ghe.example.com",
       app_slug: "nexul-test-app",
     });
   });
@@ -136,7 +134,7 @@ describe("ConnectorAppConfigSection", () => {
       mocks.get.mockResolvedValue({ data: registered });
     });
 
-    it("shows the App, its client ID, and the server instead of an empty form", async () => {
+    it("shows the App and its client ID instead of an empty form", async () => {
       renderSection();
 
       expect(await screen.findByRole("link", { name: /nexul-otal/ })).toHaveAttribute(
@@ -144,19 +142,8 @@ describe("ConnectorAppConfigSection", () => {
         "https://github.com/apps/nexul-otal",
       );
       expect(screen.getByText("Iv1.abc123")).toBeInTheDocument();
-      expect(screen.getByText("github.com")).toBeInTheDocument();
       expect(screen.queryByLabelText(/client secret/i)).not.toBeInTheDocument();
       expect(mocks.get).toHaveBeenCalledWith("/api/connectors/github/app-config");
-    });
-
-    it("links an Enterprise App on its own server", async () => {
-      mocks.get.mockResolvedValue({ data: { ...registered, base_url: "https://ghe.example.com/" } });
-      renderSection();
-
-      expect(await screen.findByRole("link", { name: /nexul-otal/ })).toHaveAttribute(
-        "href",
-        "https://ghe.example.com/apps/nexul-otal",
-      );
     });
 
     it("edits in a dialog prefilled with the App, keeping the secret when left blank", async () => {
@@ -176,7 +163,6 @@ describe("ConnectorAppConfigSection", () => {
       expect(mocks.put).toHaveBeenCalledWith("/api/connectors/github/app-config", {
         client_id: "Iv1.abc123",
         client_secret: "",
-        base_url: "",
         app_slug: "nexul-renamed",
       });
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
