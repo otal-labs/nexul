@@ -146,11 +146,12 @@ func voiceCallRemoveHandler(svc *voice.Service) eventbus.Handler {
 }
 
 // voiceAccessTopics change who reads a conversation without naming it: a rule or a role, a member's roles, a member or
-// an account gone, a ticket or doc moved to where other rules hold, or a doc trashed or a workspace archived, which open
+// an account gone, a ticket, a doc or a folder of them moved to where other rules hold, or a doc trashed or a workspace archived, which open
 // to nobody.
 var voiceAccessTopics = []string{access.TopicGrantChanged, roles.TopicUpdated, tenancy.TopicWorkspaceMemberUpdated,
 	tenancy.TopicWorkspaceMemberRemoved, tenancy.TopicWorkspaceArchived, auth.TopicAccountDisabled, auth.TopicAccountRemoved,
-	workspace.TopicTicketProjectChanged, docs.TopicMoved, docs.TopicTrashed}
+	workspace.TopicTicketProjectChanged, docs.TopicMoved, docs.TopicTrashed,
+	docs.TopicFolderUpdated, docs.TopicFolderDeleted}
 
 // voiceSweeps reads what an access change can reach, so a sweep reads only the calls it can change.
 type voiceSweeps struct {
@@ -183,6 +184,9 @@ type voiceAccessEvent struct {
 	TicketID     string              `json:"ticket_id"`
 	ID           string              `json:"id"`
 	Doc          struct{ ID string } `json:"doc"`
+	Folder       docs.Folder         `json:"folder"`
+	// PreviousParentID is the folder's parent before the change, the same one for a rename.
+	PreviousParentID string `json:"previous_parent_id"`
 }
 
 // reach is the sweep ev calls for; false for a change no conversation's read follows, such as a machine's rule.
@@ -204,6 +208,13 @@ func (v voiceSweeps) reach(ctx context.Context, ev eventbus.Event) (voice.Sweep,
 		return v.thread(v.chat.GetDocThread(ctx, e.ID))
 	case docs.TopicMoved:
 		return v.thread(v.chat.GetDocThread(ctx, e.Doc.ID))
+	case docs.TopicFolderUpdated:
+		if e.PreviousParentID == e.Folder.ParentID {
+			return voice.Sweep{}, false, nil
+		}
+		return v.project(ctx, e.Folder.ProjectID, voice.Sweep{})
+	case docs.TopicFolderDeleted:
+		return v.project(ctx, e.Folder.ProjectID, voice.Sweep{})
 	}
 	return v.grant(ctx, e)
 }
@@ -249,7 +260,12 @@ func (v voiceSweeps) grant(ctx context.Context, e voiceAccessEvent) (voice.Sweep
 	default:
 		return voice.Sweep{}, false, nil
 	}
-	p, err := v.projects.Get(ctx, e.ResourceID)
+	return v.project(ctx, e.ResourceID, sw)
+}
+
+// project widens sw to the calls of one project's workspace, none when the project is gone.
+func (v voiceSweeps) project(ctx context.Context, projectID string, sw voice.Sweep) (voice.Sweep, bool, error) {
+	p, err := v.projects.Get(ctx, projectID)
 	if err != nil {
 		return voice.Sweep{}, false, ignoreGone(err)
 	}
