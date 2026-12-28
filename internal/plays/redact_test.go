@@ -3,7 +3,11 @@ package plays
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -85,17 +89,124 @@ func TestRun_SavedTranscriptNeverContainsAToken(t *testing.T) {
 func TestRedactTrail_TokenFreeTrailPassesThroughUntouched(t *testing.T) {
 	trail := &Trail{ID: "tr-1", LastError: "nothing secret"}
 	evt := RunFinishedEvent{Outcome: TrailFailed, LastError: "nothing secret"}
-	saved, evts, err := redactTrail(trail, nil)
+	saved, evts, err := newRedactedTrails(nil).redactTrail(trail, nil)
 	require.NoError(t, err)
 	assert.Same(t, trail, saved)
 	assert.Empty(t, evts)
 
-	_, evts, err = redactTrail(trail, []eventbus.OutboxEvent{{ID: "e1", Payload: evt}})
+	_, evts, err = newRedactedTrails(nil).redactTrail(trail, []eventbus.OutboxEvent{{ID: "e1", Payload: evt}})
 	require.NoError(t, err)
 	assert.Equal(t, evt, evts[0].Payload, "a payload without a token keeps its type")
 }
 
 func TestRedactTrail_UnmarshalablePayloadIsAnError(t *testing.T) {
-	_, _, err := redactTrail(&Trail{ID: "tr-1"}, []eventbus.OutboxEvent{{ID: "e1", Payload: make(chan int)}})
+	_, _, err := newRedactedTrails(nil).redactTrail(&Trail{ID: "tr-1"}, []eventbus.OutboxEvent{{ID: "e1", Payload: make(chan int)}})
 	require.Error(t, err)
+}
+
+// Masking a run's text must not drop what the save needs and JSON leaves out: the tools it asks before, its room, its tokens.
+func TestUpdateTrail_ARunThatHoldsASecretKeepsTheFieldsJSONLeavesOut(t *testing.T) {
+	for name, trail := range map[string]Trail{
+		"in its instructions": {CustomInstructions: "Use " + mcpToken},
+		"in a step":           {Activity: []ActivityEntry{{Tool: "Bash", Detail: "bearer " + mcpToken}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			trail.ID, trail.Usage = "tr-1", &harness.TokenUsage{InputTokens: 7}
+			trail.HarnessProjectID, trail.Worktree, trail.RoomFor, trail.RefuseStranger = "app", true, 2, true
+			trail.HeldTo, trail.Turns = []string{"ticket_delete"}, []TurnUsage{{StartedAt: time.Unix(1, 0)}}
+			repo := &lastSaved{}
+			require.NoError(t, newRedactedTrails(repo).UpdateTrail(t.Context(), &trail))
+			raw, err := json.Marshal(repo.trail)
+			require.NoError(t, err)
+			assert.NotContains(t, string(raw), mcpToken)
+			assert.Contains(t, string(raw), redact.Placeholder)
+			assert.Equal(t, trail.Usage, repo.trail.Usage)
+			was, is := reflect.ValueOf(trail), reflect.ValueOf(*repo.trail)
+			for i := range was.NumField() {
+				field := was.Type().Field(i)
+				if field.Tag.Get("json") != "-" {
+					continue
+				}
+				require.Falsef(t, was.Field(i).IsZero(), "a field JSON leaves out was added: give %s a value above", field.Name)
+				assert.Equal(t, was.Field(i).Interface(), is.Field(i).Interface(), field.Name)
+			}
+		})
+	}
+}
+
+// lastSaved keeps the trail it was last given to save.
+type lastSaved struct {
+	TrailRepo
+	trail *Trail
+}
+
+func (r *lastSaved) UpdateTrail(_ context.Context, t *Trail, _ ...eventbus.OutboxEvent) error {
+	r.trail = t
+	return nil
+}
+
+func TestRedactTrail_ASecretLearnedDuringTheRunIsMaskedInItsEarlierSteps(t *testing.T) {
+	const late = "acme-late-4b8d1e6f"
+	trail := &Trail{ID: "tr-1", State: TrailRunning, Activity: []ActivityEntry{{CallID: "c-1", Detail: "key " + late}, {CallID: "c-2", Detail: "bearer " + mcpToken}}}
+	trails := newRedactedTrails(nil)
+	saved, _, err := trails.redactTrail(trail, nil)
+	require.NoError(t, err)
+	require.Equal(t, "key "+late, saved.Activity[0].Detail, "nobody knows it yet")
+
+	redact.Learn(late)
+	trail.AppendActivity(ActivityEntry{CallID: "c-3", Detail: "done"})
+	saved, _, err = trails.redactTrail(trail, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "key "+redact.Masked, saved.Activity[0].Detail)
+	assert.NotContains(t, saved.Activity[1].Detail, mcpToken)
+	assert.Equal(t, "done", saved.Activity[2].Detail)
+	assert.Equal(t, "key "+late, trail.Activity[0].Detail, "the live run keeps its own text")
+}
+
+// However a run's steps come, change in place and fall off at the cap, each save is what masking the whole trail anew gives.
+func TestRedactTrail_EachSaveOfARunIsTheWholeTrailMasked(t *testing.T) {
+	trail := &Trail{ID: "tr-1", State: TrailRunning}
+	trails := newRedactedTrails(nil)
+	for i := range 2 * MaxTrailActivityLines {
+		detail := fmt.Sprint("step ", i)
+		if i%5 == 0 {
+			detail += " " + mcpToken
+		}
+		// Every third step comes again, changed, while later ones are already there.
+		trail.AppendActivity(ActivityEntry{Kind: harness.ActivityToolCall, CallID: fmt.Sprint(i - i%3), Tool: "Bash", Detail: detail})
+		if i%7 == 0 {
+			trail.AppendActivity(ActivityEntry{Kind: harness.ActivityNote, Summary: "note"})
+		}
+		saved, _, err := trails.redactTrail(trail, nil)
+		require.NoError(t, err)
+		anew, _, err := newRedactedTrails(nil).redactTrail(trail, nil)
+		require.NoError(t, err)
+		require.Equal(t, anew.Activity, saved.Activity, "after %d steps", i+1)
+	}
+}
+
+// A run saves all its steps on each new one, so masking them must cost what the new one costs, not what the run holds.
+func TestRedactTrail_ANewStepCostsTheSameHoweverManyCameBefore(t *testing.T) {
+	cost := func(steps int) float64 {
+		trail, trails := &Trail{ID: "tr-1", State: TrailRunning}, newRedactedTrails(nil)
+		for i := range steps {
+			trail.AppendActivity(ActivityEntry{CallID: fmt.Sprint(i), Tool: "Bash", Detail: strings.Repeat("output ", 100)})
+		}
+		n := 0
+		return testing.AllocsPerRun(20, func() {
+			n++
+			trail.AppendActivity(ActivityEntry{CallID: fmt.Sprint("new ", n), Tool: "Bash", Detail: "one line"})
+			_, _, _ = trails.redactTrail(trail, nil) //nolint:errcheck // only the allocations are measured
+		})
+	}
+	assert.InDelta(t, cost(10), cost(MaxTrailActivityLines), 5, "a run at its cap, which drops its oldest step for each new one")
+}
+
+func TestRedactTrail_AnEndedRunIsNotKept(t *testing.T) {
+	trails := newRedactedTrails(nil)
+	for _, state := range []TrailState{TrailRunning, TrailDone} {
+		_, _, err := trails.redactTrail(&Trail{ID: "tr-1", State: state, Activity: []ActivityEntry{{Detail: "x"}}}, nil)
+		require.NoError(t, err)
+	}
+	assert.Empty(t, trails.steps.runs)
 }
