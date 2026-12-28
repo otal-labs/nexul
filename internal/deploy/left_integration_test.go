@@ -54,6 +54,9 @@ func newLeftRig(t *testing.T) *leftRig {
 	}
 	seedStack(t, r.store)
 	r.svc.SetLeftCopies(r.store.LeftCopies, r, func(_ context.Context, _ string, left deploy.LeftContainers) ([]string, error) {
+		// Copies on two machines are looked at side by side.
+		r.mu.Lock()
+		defer r.mu.Unlock()
 		r.lookedFor = left
 		return r.serves, nil
 	})
