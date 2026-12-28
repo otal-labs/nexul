@@ -324,7 +324,7 @@ func backlog(topic string, n int) []outbox.Entry {
 }
 
 // runOverBus runs the relay over the real bus in the test's bubble and returns the bus to subscribe to; start starts it.
-func runOverBus(t *testing.T, store outbox.Storer, commits *wake.Broadcast) (bus *inprocess.Bus, start func()) {
+func runOverBus(t *testing.T, store outbox.Storer, commits *wake.Broadcast, together ...[]string) (bus *inprocess.Bus, start func()) {
 	t.Helper()
 	bus = inprocess.New(inprocess.Options{Logger: testutil.DiscardLogger(), DrainTimeout: time.Second})
 	ctx, stop := context.WithCancel(t.Context())
@@ -332,7 +332,7 @@ func runOverBus(t *testing.T, store outbox.Storer, commits *wake.Broadcast) (bus
 		stop()
 		_ = bus.Close() //nolint:errcheck // a slow handler may outlast the drain, which is not what the test checks
 	})
-	relay := outbox.NewRelay(store, bus, outbox.RelayConfig{Wake: commits.Next, Logger: testutil.DiscardLogger()})
+	relay := outbox.NewRelay(store, bus, outbox.RelayConfig{Wake: commits.Next, Together: together, Logger: testutil.DiscardLogger()})
 	return bus, func() { go func() { _ = relay.Run(ctx) }() } //nolint:errcheck // it returns only once the test cancels its context
 }
 
@@ -442,6 +442,33 @@ func TestRelay_EachSubscriberGetsItsTopicInCommitOrder(t *testing.T) {
 		if t.Failed() {
 			rt.FailNow()
 		}
+	})
+}
+
+// A handler that falls behind on posts fills their lane; an edit that goes ahead of its post leaves the old text on screen.
+func TestRelay_TopicsThatGoTogether_KeepTheirOrderPastAFullLane(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		posts, edits := "chat.message.created", "chat.message.updated"
+		store := &memStore{}
+		var want, got []string
+		for i := range 3 * eventbus.SubscriberBuffer {
+			e := outbox.Entry{ID: fmt.Sprintf("e-%05d", i), Topic: []string{posts, posts, edits}[i%3]}
+			store.rows, want = append(store.rows, e), append(want, e.ID)
+		}
+		var commits wake.Broadcast
+		bus, start := runOverBus(t, store, &commits, []string{posts, edits})
+		require.NoError(t, bus.Subscribe(t.Context(), posts, func(context.Context, eventbus.Event) error {
+			time.Sleep(10 * time.Millisecond)
+			return nil
+		}))
+		require.NoError(t, bus.SubscribeInOrder(t.Context(), "live", []string{posts, edits}, func(_ context.Context, ev eventbus.Event) error {
+			got = append(got, ev.ID)
+			return nil
+		}))
+		start()
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		assert.Equal(t, want, got)
 	})
 }
 

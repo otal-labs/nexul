@@ -33,7 +33,8 @@ type Relay struct {
 	mu sync.Mutex
 	// inflight holds the rows handed to the bus until the first read after their handlers have all returned.
 	inflight map[string]*flight
-	lanes    map[string]*lane
+	// lanes are by topic; the topics of one group share theirs.
+	lanes map[string]*lane
 	// failed carries a delivery that failed after its publish returned, which no commit announces.
 	failed chan struct{}
 	// again carries a settled row that a read passed over since its mark, which no commit announces.
@@ -42,15 +43,15 @@ type Relay struct {
 	room chan struct{}
 }
 
-// laneSize is how many rows of one topic may be in flight. Each subscriber takes one topic, so none is handed more rows
+// laneSize is how many rows of one lane may be in flight. Each subscriber takes one lane's topics, so none is handed more rows
 // than it buffers for the relay, and a publish never waits for a slow one while other topics' rows stand behind it.
 const laneSize = eventbus.SubscriberBuffer
 
 // stuckAfter is how long a lane stays full before the log says which handler it waits on.
 const stuckAfter = 5 * time.Minute
 
-// lane counts a topic's rows in flight. A full one is left out of reads until it is half empty, so a long backlog is
-// read in stretches and not once per row.
+// lane counts the rows in flight of a topic, or of the topics that go together. A full one is left out of reads until it is
+// half empty, so a long backlog is read in stretches and not once per row.
 type lane struct {
 	inflight int
 	full     bool
@@ -81,6 +82,9 @@ type RelayConfig struct {
 	// Behind names the handlers of a topic with the most events waiting, for the warning about one that stays full.
 	// Optional.
 	Behind func(topic string) []string
+	// Together are the groups of topics whose rows go out in the order they were written, one group's rows never past each
+	// other's. Without it a topic held back for a slow handler lets the others by.
+	Together [][]string
 	// Logger for failed flushes and stuck topics. Default slog.Default().
 	Logger *slog.Logger
 }
@@ -102,6 +106,13 @@ func NewRelay(store Storer, p Publisher, cfg RelayConfig) *Relay {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
+	lanes := map[string]*lane{}
+	for _, topics := range cfg.Together {
+		shared := &lane{}
+		for _, topic := range topics {
+			lanes[topic] = shared
+		}
+	}
 	return &Relay{
 		store:     store,
 		publisher: p,
@@ -111,7 +122,7 @@ func NewRelay(store Storer, p Publisher, cfg RelayConfig) *Relay {
 		behind:    cfg.Behind,
 		log:       cfg.Logger,
 		inflight:  map[string]*flight{},
-		lanes:     map[string]*lane{},
+		lanes:     lanes,
 		failed:    make(chan struct{}, 1),
 		again:     make(chan struct{}, 1),
 		room:      make(chan struct{}, 1),
@@ -228,14 +239,15 @@ func (r *Relay) window(filling map[*lane]bool) (limit int, full []string) {
 }
 
 func (r *Relay) hand(ctx context.Context, batch []Entry) error {
-	// Passed by once, a topic is passed by for the whole batch: a lane that empties meanwhile would take a later row first.
-	passed := map[string]bool{}
+	// Passed by once, a lane is passed by for the whole batch: one that empties meanwhile would take a later row first.
+	passed := map[*lane]bool{}
 	for _, e := range batch {
-		if passed[e.Topic] {
+		l := r.laneOf(e.Topic)
+		if passed[l] {
 			continue
 		}
-		taken, room := r.take(e)
-		passed[e.Topic] = !room
+		taken, room := r.take(e, l)
+		passed[l] = !room
 		if !taken {
 			continue
 		}
@@ -246,8 +258,19 @@ func (r *Relay) hand(ctx context.Context, batch []Entry) error {
 	return nil
 }
 
-// take puts the row in flight unless it already is or its topic's lane is full; room is false for the full lane.
-func (r *Relay) take(e Entry) (taken, room bool) {
+func (r *Relay) laneOf(topic string) *lane {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	l := r.lanes[topic]
+	if l == nil {
+		l = &lane{}
+		r.lanes[topic] = l
+	}
+	return l
+}
+
+// take puts the row in flight unless it already is or its lane is full; room is false for the full lane.
+func (r *Relay) take(e Entry, l *lane) (taken, room bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if f, busy := r.inflight[e.ID]; busy {
@@ -256,11 +279,6 @@ func (r *Relay) take(e Entry) (taken, room bool) {
 			signal(r.again)
 		}
 		return false, true
-	}
-	l := r.lanes[e.Topic]
-	if l == nil {
-		l = &lane{}
-		r.lanes[e.Topic] = l
 	}
 	if l.full {
 		return false, false
