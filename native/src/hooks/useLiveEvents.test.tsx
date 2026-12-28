@@ -68,6 +68,22 @@ describe("dispatch", () => {
     }
   });
 
+  test("moving twenty tickets to another category reads the board once, and only that project's", () => {
+    jest.useFakeTimers();
+    try {
+      const client = new QueryClient();
+      const invalidate = jest.spyOn(client, "invalidateQueries").mockResolvedValue();
+      const boards = () => invalidate.mock.calls.map(([filter]) => filter?.queryKey).filter((key) => key?.[0] === getTicketsByProjectKey);
+      for (let i = 0; i < 20; i++) dispatch(client)({ topic: "ticket.category_changed", type: "event", payload: { ticket_id: `t-${i}`, category_id: "c-2", project_id: "p-1" } });
+
+      jest.advanceTimersByTime(burstQuietMs);
+
+      expect(boards()).toEqual([[getTicketsByProjectKey, "p-1"]]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test("a channel's members changing refetches the conversation list and the unread counts", () => {
     const client = new QueryClient();
     const invalidate = jest.spyOn(client, "invalidateQueries").mockResolvedValue();
@@ -319,8 +335,8 @@ describe("dispatch", () => {
     [
       "ticket.category_changed",
       { ticket_id: "t-1", category_id: "c-2", project_id: "p-1" },
-      [[getTicketsByProjectKey, "p-1"], [getTicketKey, "t-1", ""]],
-      [[getTicketsByProjectKey, "p-2"], [getTicketKey, "t-2", ""]],
+      [[getTicketKey, "t-1", ""]],
+      [[getTicketKey, "t-2", ""]],
     ],
     ["automation.changed", { workspace_id: "ws-1", automation_id: "a-1" }, [[getAutomationsKey, "ws-1"], [getAutomationKey, "a-1"]], [[getAutomationsKey, "ws-2"], [getAutomationKey, "a-2"]]],
     ["project.updated", { project_id: "p-1", repositories: true }, [[getProjectReposKey, "p-1"]], [[getProjectReposKey, "p-2"]]],

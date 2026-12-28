@@ -55,6 +55,10 @@ const bothMerged = {
 };
 
 const afterDrag = createAfterBurst(burstQuietMs);
+const readAfterDrag = {
+  patch: (client: QueryClient, p: { project_id: string }) =>
+    afterDrag(p.project_id, () => void client.invalidateQueries({ queryKey: [getTicketsByProjectKey, p.project_id] })),
+};
 
 const intoLists = { patch: (client: QueryClient, p: { ticket?: unknown }) => takeIntoLists(client, p.ticket as Partial<Ticket> | undefined) };
 const intoRecord = { patch: (client: QueryClient, p: { ticket?: unknown }) => takeIntoRecord(client, p.ticket as Partial<Ticket> | undefined) };
@@ -78,12 +82,10 @@ const ticketsByProjectQuery = defineQuery({
     "ticket.claim_released": intoLists,
     "ticket.claim_expired": intoLists,
     // The move also puts the card at the end of its new lane, which only the list knows.
-    "ticket.category_changed": { key: (p) => p.project_id },
+    "ticket.category_changed": readAfterDrag,
     "ticket.labels_changed": intoLists,
     // A drag sends a frame per card it moved, and one card can push others down, so the board is read once when they stop.
-    "ticket.position_changed": {
-      patch: (client, p) => afterDrag(p.project_id, () => void client.invalidateQueries({ queryKey: [getTicketsByProjectKey, p.project_id] })),
-    },
+    "ticket.position_changed": readAfterDrag,
     // A merge closes the duplicate without a status frame, and an un-merge reopens it.
     "ticket.merged": { key: (p) => p.project_id },
     "ticket.unmerged": { key: (p) => p.project_id },
