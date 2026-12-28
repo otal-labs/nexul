@@ -441,6 +441,23 @@ describe("RichTextEditor", () => {
     expect(onChange.mock.lastCall?.[0]).toContain("from a newer version");
   });
 
+  it("seeds a block that holds what it may not as code, which the next visitor's room would delete without a word", async () => {
+    const paragraph = (...content: unknown[]) => ({ type: "paragraph", content });
+    const words = (text: string) => ({ type: "text", text });
+    const seeded = new Y.Doc();
+    const first = renderCollabEditor(JSON.stringify({ type: "doc", content: [paragraph(words("before")), paragraph(paragraph(words("inner words")))] }), () => {}, seeded);
+    await waitFor(() => expect(screen.getByLabelText(/doc body/i)).toHaveTextContent("inner words"));
+    const room = Y.encodeStateAsUpdate(seeded);
+    first.unmount();
+
+    const joined = new Y.Doc();
+    Y.applyUpdate(joined, room);
+    const onChange = vi.fn();
+    renderCollabEditor("", onChange, joined, false);
+    await waitFor(() => expect(onChange.mock.lastCall?.[0]).toContain("before"));
+    expect(onChange.mock.lastCall?.[0]).toContain("inner words");
+  });
+
   it("seeds a checklist body into a room that the next visitor can read and edit", async () => {
     const seeded = new Y.Doc();
     const first = renderCollabEditor("## Why\n\n- [ ] one\n- [x] two\n", () => {}, seeded);

@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
-import type { Schema } from "@tiptap/pm/model";
+import type { Node, Schema } from "@tiptap/pm/model";
 
 // A part this editor has no way to show, as the code it is stored as.
 const asCode = (node: JSONContent): JSONContent => ({
@@ -30,13 +30,23 @@ export const showUnread = <T extends JSONContent>(schema: Schema, doc: T): T =>
     ? { ...doc, content: (doc.content ?? []).map((node) => showNode(schema, node, false)) }
     : doc;
 
+// Whether each part of the node may stand where it does. Not node.check(), which also refuses marks the editor reads and only
+// sets in one way, such as bold on code.
+const fits = (node: Node): boolean => {
+  let valid = node.type.validContent(node.content);
+  node.descendants((part) => {
+    valid &&= part.type.validContent(part.content);
+    return valid;
+  });
+  return valid;
+};
+
 // A live room deletes a block that holds what it may not, such as a paragraph in a paragraph, and says nothing.
 export const showMisplaced = <T extends JSONContent>(schema: Schema, doc: T): T => ({
   ...doc,
   content: (doc.content ?? []).map((node) => {
     try {
-      schema.nodeFromJSON(node).check();
-      return node;
+      return fits(schema.nodeFromJSON(node)) ? node : asCode(node);
     } catch {
       return asCode(node);
     }

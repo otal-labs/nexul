@@ -161,8 +161,13 @@ func renderCodeBlock(n Node) string {
 	lang, _ := n.Attrs["language"].(string)
 	var code strings.Builder
 	for _, c := range n.Content {
-		if c.Type == "text" {
+		switch c.Type {
+		case "text":
 			code.WriteString(c.Text)
+		case "hardBreak":
+			code.WriteString("\n")
+		default:
+			code.WriteString(asStored(c))
 		}
 	}
 	fence := strings.Repeat("`", max(3, longestBackticks(code.String())+1))
@@ -200,18 +205,21 @@ func escapeQuoted(s string) string {
 	return b.String()
 }
 
-// renderUnknownBlock renders an unrecognized node's text content so nothing is lost.
-// renderUnknownBlock is what is in a node of a type this version doesn't know. One that is all attributes is written as it is
-// stored, or an agent's edit of the text around it would take it away.
+// renderUnknownBlock is what is in a node of a type this version doesn't know. One that says anything besides, in a text or
+// attributes of its own, is written as it is stored, or an agent's edit of the text around it would take that away.
 func renderUnknownBlock(n Node) string {
-	if len(n.Content) == 0 && len(n.Attrs) > 0 {
-		b, _ := json.Marshal(n) //nolint:errcheck // what was read from JSON always encodes
-		return runText(string(b), true, false)
+	if n.Text != "" || len(n.Attrs) > 0 {
+		return codeSpan(asStored(n))
 	}
 	if slices.ContainsFunc(n.Content, func(c Node) bool { return !slices.Contains([]string{"text", "mention", "hardBreak"}, c.Type) }) {
 		return renderBlocks(n.Content)
 	}
 	return renderInline(n.Content)
+}
+
+func asStored(n Node) string {
+	b, _ := json.Marshal(n) //nolint:errcheck // what was read from JSON always encodes
+	return string(b)
 }
 
 // renderTable writes a GFM table as the editor does: a blank header when the first row has none, one line per cell.

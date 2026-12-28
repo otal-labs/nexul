@@ -51,6 +51,22 @@ describe("a body with what this editor doesn't know", () => {
     expect(doc.child(0).textContent).toContain("lost");
     expect(doc.child(1).textContent).toBe("fine");
   });
+
+  it.each([
+    ["bold code", [text("make test", "bold", "code")]],
+    ["a link on code", [{ ...text("main.go", "code"), marks: [{ type: "link", attrs: { href: "https://example.com" } }, { type: "code" }] }]],
+  ])("leaves %s as it is, which the server writes and the editor reads", (_, content) => {
+    const doc = { type: "doc", content: [{ type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content }] }] }] };
+    expect(showMisplaced(schema, doc)).toEqual(doc);
+  });
+
+  it.each([
+    ["a quote", { type: "blockquote", content: [{ type: "paragraph", content: [{ type: "paragraph", content: [text("deep")] }] }] }],
+    ["code", { type: "codeBlock", content: [text("deep", "bold")] }],
+  ])("shows %s with something misplaced in it as the code it is stored as", (_, node) => {
+    expect(showMisplaced(schema, { type: "doc", content: [node] }).content[0]?.type).toBe("codeBlock");
+    expect(JSON.stringify(showMisplaced(schema, { type: "doc", content: [node] }))).toContain("json");
+  });
 });
 
 describe("bodyToMarkdown", () => {

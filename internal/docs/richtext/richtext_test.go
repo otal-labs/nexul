@@ -251,12 +251,19 @@ func TestToMarkdown_ATypeItDoesNotKnow_KeepsWhatIsInIt(t *testing.T) {
 	embed := Node{Type: "embed", Attrs: map[string]any{"src": "https://example.com/`x`"}}
 	said := func(s string) Node { return Node{Type: "paragraph", Content: []Node{{Type: "text", Text: s}}} }
 	md := ToMarkdown(MarshalJSON(&Doc{Type: "doc", Content: []Node{
-		{Type: "callout", Attrs: map[string]any{"tone": "red"}, Content: []Node{said("one"), said("two")}},
+		{Type: "section", Content: []Node{said("one"), said("two")}},
+		{Type: "callout", Attrs: map[string]any{"title": "Mind this"}, Content: []Node{said("three")}},
+		{Type: "stamp", Text: "four"},
+		{Type: "codeBlock", Content: []Node{{Type: "text", Text: "a"}, {Type: "hardBreak"}, {Type: "text", Text: "b "}, embed}},
 		embed,
 		{Type: "paragraph", Content: []Node{{Type: "text", Text: "see "}, embed}},
 	}}))
 	stored := `{"type":"embed","attrs":{"src":"https://example.com/` + "`x`" + `"}}`
-	assert.Equal(t, "one\n\ntwo\n\n``"+stored+"``\n\nsee ``"+stored+"``", md)
+	assert.Equal(t, "one\n\ntwo\n\n"+
+		"`{\"type\":\"callout\",\"attrs\":{\"title\":\"Mind this\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"three\"}]}]}`\n\n"+
+		"`{\"type\":\"stamp\",\"text\":\"four\"}`\n\n"+
+		"```\na\nb "+stored+"\n```\n\n"+
+		"``"+stored+"``\n\nsee ``"+stored+"``", md)
 }
 
 func TestMarkdownToDoc_SoleImageParagraphIsImageNode(t *testing.T) {
