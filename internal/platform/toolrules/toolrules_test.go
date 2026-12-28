@@ -53,7 +53,8 @@ func TestClean_RefusesARuleThatHoldsNothingOrEverything(t *testing.T) {
 func TestCheck_ACommandRuleNamesAScriptHoweverItIsReached(t *testing.T) {
 	for pattern, lines := range map[string][]string{
 		"./deploy.sh": {"./deploy.sh prod", "deploy.sh", "bash -c './deploy.sh prod'", "/srv/shop/deploy.sh", "bash ./deploy.sh prod", "source ./deploy.sh", ". ./deploy.sh",
-			"sh -x scripts/deploy.sh", "bash -eu -o pipefail ./deploy.sh", "sudo bash ./deploy.sh", "/bin/bash deploy.sh", "pwsh -NoProfile -File ./deploy.sh"},
+			"sh -x scripts/deploy.sh", "bash -eu -o pipefail ./deploy.sh", "sudo bash ./deploy.sh", "/bin/bash deploy.sh", "pwsh -NoProfile -File ./deploy.sh",
+			"powershell -Exec Bypass -File ./deploy.sh", "PowerShell.exe ./deploy.sh prod"},
 		"scripts/release.sh prod": {"scripts/release.sh prod", "./scripts/release.sh prod --now"},
 		"/usr/bin/rm":             {"/usr/bin/rm x", "rm x"},
 	} {
@@ -122,6 +123,8 @@ func TestCheck_ACommandRuleHoldsEveryWayAShellReachesTheCommand(t *testing.T) {
 		"echo \"$(git push origin master)\"", "echo `git push origin master`", "bash -lc 'git push origin master'", `sh -c "cd x; git push origin master"`,
 		"bash <<EOF\ngit push origin master\nEOF", "eval 'git push origin master'", "(git push origin master)", "{ git push origin master; }",
 		"if true; then git push origin master; fi", "git push origin master 2>&1 | tail -1", "git status &\ngit push origin master", "diff <(git push origin master) x",
+		`powershell -Exec Bypass -Command "git push origin master"`, "pwsh -Command git push origin master", "PowerShell.exe -NoP -c git push origin master",
+		`pwsh -ExecutionPolicy Bypass -com "cd x; git push origin master"`, "powershell git push origin master", "cmd /c git push origin master", `cmd.exe //C "git push origin master"`,
 		"git push origin HEAD:master", "git push origin +master", "git push origin refs/heads/master", "git push origin +HEAD:refs/heads/master", "git push origin :master",
 		"git push origin 'master", "find . -name x -exec rm -rf {} ;", "ls | xargs rm -rf",
 	} {

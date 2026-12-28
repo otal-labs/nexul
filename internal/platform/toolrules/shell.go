@@ -23,7 +23,8 @@ var (
 		"sudo", "doas", "env", "command", "exec", "nohup", "nice", "ionice", "time", "timeout", "stdbuf", "setsid", "builtin", "xargs", "find", "parallel", "watch",
 		"if", "then", "else", "elif", "do", "while", "until", "!", "{",
 	}
-	shells = []string{"sh", "bash", "zsh", "dash", "ksh", "fish", "pwsh", "powershell"}
+	shells      = []string{"sh", "bash", "zsh", "dash", "ksh", "fish"}
+	powershells = []string{"pwsh", "powershell"}
 	// gitTakesValue are git's options before its subcommand that are followed by a value.
 	gitTakesValue = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
 )
@@ -93,7 +94,14 @@ func script(words, heredocs []string, powershell bool, depth int) []command {
 	if words[0] == "source" || words[0] == "." {
 		return []command{{words: words[1:], tail: true}}
 	}
-	if !slices.Contains(shells, base(words[0])) {
+	name := strings.ToLower(base(words[0])) // Windows finds a program whatever its case
+	if name == "cmd" {
+		return after(words, isCmdRun, false, depth)
+	}
+	if slices.Contains(powershells, name) {
+		return append(after(words, isPowerShellRun, true, depth), suffixes(words[1:])...)
+	}
+	if !slices.Contains(shells, name) {
 		return nil
 	}
 	out := given(words[1:], powershell, depth)
@@ -104,7 +112,28 @@ func script(words, heredocs []string, powershell bool, depth int) []command {
 }
 
 // shellTakesValue are the options before a shell's script that are followed by a value.
-var shellTakesValue = []string{"-o", "+o", "-O", "+O", "--rcfile", "--init-file", "-executionpolicy", "-ep", "-workingdirectory", "-wd", "-version"}
+var shellTakesValue = []string{"-o", "+o", "-O", "+O", "--rcfile", "--init-file"}
+
+// after is what runs once the option isRun knows is given: every word behind it, joined, which is how cmd and PowerShell
+// read them.
+func after(words []string, isRun func(string) bool, powershell bool, depth int) []command {
+	at := slices.IndexFunc(words, isRun)
+	if at < 0 {
+		return nil
+	}
+	return split(strings.Join(words[at+1:], " "), powershell, depth+1)
+}
+
+// isCmdRun is cmd's /c and /k, whose slash a Unix shell on Windows wants doubled.
+func isCmdRun(word string) bool {
+	return slices.Contains([]string{"/c", "/k"}, strings.ToLower(strings.Replace(word, "//", "/", 1)))
+}
+
+// isPowerShellRun is -Command, which PowerShell knows by any start of its name.
+func isPowerShellRun(word string) bool {
+	name, ok := strings.CutPrefix(strings.ToLower(word), "-")
+	return ok && name != "" && strings.HasPrefix("command", name)
+}
 
 // given is what a shell's arguments have it run: the text after -c, or a script, which counts as a command of its own.
 func given(args []string, powershell bool, depth int) []command {
@@ -114,10 +143,10 @@ func given(args []string, powershell bool, depth int) []command {
 		if !option {
 			return []command{{words: args[i:], tail: true}}
 		}
-		if !strings.HasPrefix(w, "--") && strings.HasSuffix(strings.ToLower(w), "c") || strings.EqualFold(w, "-command") {
+		if !strings.HasPrefix(w, "--") && strings.HasSuffix(w, "c") {
 			return split(strings.Join(args[i+1:min(i+2, len(args))], " "), powershell, depth+1)
 		}
-		if slices.Contains(shellTakesValue, w) || slices.Contains(shellTakesValue, strings.ToLower(w)) {
+		if slices.Contains(shellTakesValue, w) {
 			i++
 		}
 	}
