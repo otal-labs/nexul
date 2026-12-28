@@ -86,6 +86,9 @@ func paragraphReadsBack(text string) string {
 		return ""
 	}
 	paragraph := Node{Type: "paragraph", Content: []Node{{Type: "text", Text: text}}}
+	if legacyTaskMarker.MatchString(text) {
+		return "" // in a list it is a box from before there were task items, and becomes one
+	}
 	for name, doc := range map[string]Node{
 		"paragraph":   paragraph,
 		"list item":   {Type: "bulletList", Content: []Node{{Type: "listItem", Content: []Node{paragraph}}}},
@@ -312,6 +315,45 @@ func TestMarks_ReadBackOnTheSameCharacters(t *testing.T) {
 	})
 }
 
+// TestMarks_EveryCombinationInOneWordReadsBack: random runs hardly ever draw the three or four in a row that share marks. In
+// "***ab*cd*ef***" the asterisk before "ef" closed the bold, so an edit elsewhere in the doc left the word with two in its text.
+func TestMarks_EveryCombinationInOneWordReadsBack(t *testing.T) {
+	reads := func(words []string, marks [][]string) {
+		var content []Node
+		for i, word := range words {
+			n := Node{Type: "text", Text: word}
+			for _, kind := range marks[i] {
+				n.Marks = append(n.Marks, Mark{Type: kind})
+			}
+			content = append(content, n)
+		}
+		content = mergeAdjacentText(content)
+		md := ToMarkdown(MarshalJSON(&Doc{Type: "doc", Content: []Node{{Type: "paragraph", Content: content}}}))
+		doc := MarkdownToDoc(md)
+		if got, want := markedText(doc.Content[0].Content), markedText(content); got != want {
+			t.Errorf("wrote %q\nread %s\nwant %s", md, got, want)
+		}
+	}
+	var sets [][]string
+	for of := range 8 {
+		var set []string
+		for i, kind := range []string{"bold", "italic", "strike"} {
+			if of>>i&1 == 1 {
+				set = append(set, kind)
+			}
+		}
+		sets = append(sets, set)
+	}
+	for _, words := range [][]string{{"ab", "cd", "ef", "gh"}, {"a.", "cd", ".e", "gh"}} {
+		for c := range 1 << 12 {
+			reads(words, [][]string{sets[c&7], sets[c>>3&7], sets[c>>6&7], sets[c>>9]})
+		}
+	}
+	// A tag between the letter and the asterisks, in an order of marks the web editor doesn't write.
+	reads([]string{"a.", "cd", ".e"}, [][]string{{"italic", "bold"}, {"italic"}, {"italic", "underline", "bold"}})
+	reads([]string{"ab", ".", "ef", "(g"}, [][]string{{"italic", "bold"}, {"italic"}, {"italic", "bold"}, {"italic", "underline", "bold"}})
+}
+
 func written(s string, marks ...Mark) Node { return Node{Type: "text", Text: s, Marks: marks} }
 
 func genRun(t *rapid.T) Node {
@@ -387,6 +429,55 @@ func TestMarkdownToDoc_ALinkInBracketsIsNoCheckbox(t *testing.T) {
 		}
 		if strings.Contains(MarshalJSON(doc), `"("`) {
 			t.Errorf("%q lost its link", md)
+		}
+	}
+}
+
+// What a page written elsewhere holds as HTML, or beside a comment, is somebody's words too.
+func TestMarkdownToDoc_KeepsTheWordsAroundHTML(t *testing.T) {
+	for md, want := range map[string]string{
+		"<pre>\nkeep\n</pre> and this": "and this",
+		"<!-- a note --> and this":     "and this",
+		"<!-- a -->\n<!-- b --> this":  "this",
+	} {
+		if got := PlainText(Normalize(md)); !strings.Contains(got, want) {
+			t.Errorf("%q reads as %q, without %q", md, got, want)
+		}
+	}
+}
+
+func TestToMarkdown_TwoLinksSideBySideStayTwo(t *testing.T) {
+	link := func(text, href string) Node {
+		return written(text, Mark{Type: "link", Attrs: map[string]any{"href": href}})
+	}
+	want := MarshalJSON(&Doc{Type: "doc", Content: []Node{{Type: "paragraph", Content: []Node{link("one", "https://example.com/1"), link("two", "https://example.com/2")}}}})
+	md := ToMarkdown(want)
+	if got := Normalize(md); got != want {
+		t.Fatalf("wrote %q\nwant %s\ngot  %s", md, want, got)
+	}
+}
+
+func TestToMarkdown_AnAddressReadsBackAsItIs(t *testing.T) {
+	for _, href := range []string{"https://example.com/?a=1&copy;=2", `https://example.com/?q="a"`, `https://example.com/a\_b`, "https://example.com/a b(c", "https://example.com/?a=1&b=2"} {
+		want := MarshalJSON(&Doc{Type: "doc", Content: []Node{
+			{Type: "paragraph", Content: []Node{written("here", Mark{Type: "link", Attrs: map[string]any{"href": href}})}},
+			{Type: "image", Attrs: map[string]any{"src": href, "alt": "shot", "title": `say "hi" &amp; \_go`}},
+		}})
+		md := ToMarkdown(want)
+		if got := Normalize(md); got != want {
+			t.Errorf("wrote %q\nwant %s\ngot  %s", md, want, got)
+		}
+	}
+}
+
+// A live room takes a blank body for one with nothing to lose.
+func TestBlank_IsOnlyABodyWithNothingInIt(t *testing.T) {
+	for body, want := range map[string]bool{
+		"": true, "\n": true, MarshalJSON(&Doc{Type: "doc", Content: []Node{{Type: "paragraph"}}}): true,
+		"word": false, "---": false, "![x](/y)": false, "# h": false, "\n\nword\n\nword": false,
+	} {
+		if got := Blank(body); got != want {
+			t.Errorf("Blank(%q) = %v", body, got)
 		}
 	}
 }

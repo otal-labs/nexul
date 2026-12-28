@@ -54,6 +54,8 @@ func TestRunbooks_ALinkTakesADocOfTheStacksProjectAndEachReaderSeesOnlyTheOnesTh
 	paragraphDoc(t, f, "doc-elsewhere", "project-shop", "Shop steps", "Not this stack's.")
 	paragraphDoc(t, f, "doc-private", "project-general", "Database failover", "Promote the replica.")
 	require.NoError(t, f.store.Access.Set(ctx, "doc", "doc-private", uReader, nil, grant("docs:read")))
+	require.NoError(t, f.store.Access.Set(ctx, "doc", "doc-private", uEditor, nil, grant("docs:read")))
+	require.NoError(t, f.store.Access.Set(ctx, "project", "project-general", uEditor, grant("stacks:read", "stacks:write"), nil))
 
 	cases := []struct {
 		name, as, stack, doc, want string
@@ -61,6 +63,7 @@ func TestRunbooks_ALinkTakesADocOfTheStacksProjectAndEachReaderSeesOnlyTheOnesTh
 		{"a reader may not link", uReader, f.stack, f.doc, forbidden},
 		{"a doc of another project", uOwner, f.stack, "doc-elsewhere", notFound},
 		{"a doc that does not exist", uOwner, f.stack, "doc-nope", notFound},
+		{"a doc closed to whoever links it", uEditor, f.stack, "doc-private", notFound},
 		{"a stack in no project", uOwner, f.infra, f.doc, invalid},
 		{"no doc named", uOwner, f.stack, " ", invalid},
 	}

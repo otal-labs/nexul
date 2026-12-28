@@ -56,14 +56,19 @@ func TestATunnelsHostname_LeavesAnAdoptedRecordAsItsOwnerHadIt(t *testing.T) {
 		"goes with its tunnel": func(t *testing.T, s *Service) { require.NoError(t, errOf(s.DeleteTunnel(t.Context(), "t1"))) },
 	}
 	elsewhere := Record{ID: "by-hand", ZoneID: "z1", Type: RecordA, Name: "whoami.example.com", Content: "192.0.2.7", TTL: 300}
+	later, unproxied := elsewhere, whoamiCNAME("by-hand")
+	later.Content, unproxied.Proxied = "192.0.2.9", false
 	for name, tt := range map[string]struct {
-		// ownerSets is what the owner makes of the record between two routings of the hostname, and afterwards after them.
-		ownerSets, afterwards *Record
-		want                  Record
+		// ownerSets is what the owner makes of the record, the hostname being routed again after each, and afterwards after them.
+		ownerSets  []Record
+		afterwards *Record
+		want       Record
 	}{
-		"never changed":                          {nil, nil, whoamiCNAME("by-hand")},
-		"pointed back at the tunnel by Nexul":    {&elsewhere, nil, elsewhere},
-		"changed by its owner again after Nexul": {&elsewhere, &Record{ID: "by-hand", ZoneID: "z1", Type: RecordA, Name: "whoami.example.com", Content: "192.0.2.9", TTL: 300}, Record{ID: "by-hand", ZoneID: "z1", Type: RecordA, Name: "whoami.example.com", Content: "192.0.2.9", TTL: 300}},
+		"never changed":                                    {nil, nil, whoamiCNAME("by-hand")},
+		"pointed back at the tunnel by Nexul":              {[]Record{elsewhere}, nil, elsewhere},
+		"changed by its owner again after Nexul":           {[]Record{elsewhere}, &later, later},
+		"changed again and pointed back at the tunnel too": {[]Record{elsewhere, later}, nil, later},
+		"no longer proxied, and proxied again by Nexul":    {[]Record{unproxied}, nil, unproxied},
 	} {
 		for how, leaves := range leave {
 			t.Run(name+", and "+how, func(t *testing.T) {
@@ -74,8 +79,8 @@ func TestATunnelsHostname_LeavesAnAdoptedRecordAsItsOwnerHadIt(t *testing.T) {
 				routed, err := s.RouteTunnelHostname(t.Context(), routeTo("whoami.example.com"))
 				require.NoError(t, err)
 				require.True(t, routed.RecordAdopted)
-				if tt.ownerSets != nil {
-					dnsp.records["z1"][0] = *tt.ownerSets
+				for _, set := range tt.ownerSets {
+					dnsp.records["z1"][0] = set
 					routed, err = s.RouteTunnelHostname(t.Context(), routeTo("whoami.example.com"))
 					require.NoError(t, err)
 					require.True(t, routed.RecordAdopted, "pointing it back at the tunnel does not make it Nexul's")
@@ -175,6 +180,7 @@ func TestCreateExposure_ARecordThatMayBeALiveSite_IsKeptAndNamedWithTheWayOut(t 
 		record  Record
 		route   string
 		unknown bool // the tunnel's rules or catch-all may serve any hostname
+		held    bool // a service of ours has the record
 	}{
 		"another site":                          {record: elsewhere},
 		"another address":                       {record: aRecord("theirs", "whoami.example.com", "192.0.2.7")},
@@ -182,6 +188,7 @@ func TestCreateExposure_ARecordThatMayBeALiveSite_IsKeptAndNamedWithTheWayOut(t 
 		"a tunnel that still serves it":         {record: whoamiCNAME("theirs"), route: "whoami.example.com"},
 		"a tunnel with a wildcard":              {record: whoamiCNAME("theirs"), route: "*.example.com"},
 		"a tunnel whose catch-all may serve it": {record: whoamiCNAME("theirs"), unknown: true},
+		"a record a service still holds":        {record: whoamiCNAME("theirs"), held: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, repo, tunnels, _, _ := newAgentOnlyFixture(t)
@@ -189,6 +196,9 @@ func TestCreateExposure_ARecordThatMayBeALiveSite_IsKeptAndNamedWithTheWayOut(t 
 			dnsp.records["z1"], tunnels.unknown = []Record{tt.record}, tt.unknown
 			if tt.route != "" {
 				require.NoError(t, tunnels.RouteTunnelHostname(t.Context(), "t1", TunnelRoute{Hostname: tt.route, Service: "http://theirs:80"}))
+			}
+			if tt.held {
+				require.NoError(t, repo.UpsertServiceHostname(t.Context(), ServiceHostname{Service: "api", Hostname: "api.example.com", ZoneID: "z1", RecordID: "theirs"}))
 			}
 			_, err := s.CreateExposure(t.Context(), proxyOn(t, repo))
 			require.ErrorIs(t, err, apperrs.ErrConflict)
@@ -359,6 +369,16 @@ func TestADelete_LeavesARecordSomebodyChangedSinceAndSaysSo(t *testing.T) {
 			assert.Equal(t, "192.0.2.9", dnsp.records["z1"][0].Content)
 		})
 	}
+}
+
+// Deleted here while the tunnel still sends it on, the hostname would be public and listed nowhere.
+func TestDeleteExposure_ItsRouteNotRemoved_Stays(t *testing.T) {
+	s, repo, tunnels, _, _ := newAgentOnlyFixture(t)
+	e, err := s.CreateExposure(t.Context(), whoamiExposure)
+	require.NoError(t, err)
+	tunnels.removeErr = apperrs.Retryable(errBoom)
+	require.ErrorIs(t, errOf(s.DeleteExposure(t.Context(), e.ID)), apperrs.ErrRetryable)
+	assert.Contains(t, repo.exposures, e.ID)
 }
 
 func TestDeleteExposure_AHostnameRoutedElsewhereSince_StaysUpAndSaysWhere(t *testing.T) {

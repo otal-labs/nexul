@@ -289,6 +289,21 @@ func TestStack_ClaimsItsContainersOnlyWhereItHasThem(t *testing.T) {
 	assert.Equal(t, []string{"shop", "shop_db"}, requested(t, store).OwnContainers, "what an import found is the stack's from then on, and so is its project")
 }
 
+// Compose tells projects apart by name alone, so claiming the name of one the stack was never in would take that one down.
+func TestDeleteStack_ClaimsAComposeProjectOnlyByAContainerOfIt(t *testing.T) {
+	for container, want := range map[string][]string{"shop-db-1": {"shop", "shop-db-1"}, "shop_db_1": {"shop", "shop_db_1"}, "postgres": {"postgres"}, "shopping-db-1": {"shopping-db-1"}} {
+		t.Run(container, func(t *testing.T) {
+			store := openStore(t)
+			svc := newService(t, store)
+			stack, err := svc.CreateStack(t.Context(), deploy.Stack{ProjectID: "project-general", Machine: "prod-1", Name: "shop", Strategy: deploy.StrategyCompose}, nil)
+			require.NoError(t, err)
+			require.NoError(t, store.Services.Upsert(t.Context(), &deploy.Container{ID: "c-found", StackID: stack.ID, Name: "db", ContainerName: container, ObservedAt: time.Now()}))
+			require.NoError(t, svc.DeleteStack(t.Context(), stack.ID))
+			assert.Equal(t, want, deletedClaims(t, store))
+		})
+	}
+}
+
 // sharedDocker is a runner side that stops nothing and knows which machines are one Docker.
 type sharedDocker map[string]string
 

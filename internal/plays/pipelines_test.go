@@ -387,6 +387,10 @@ func TestSavePipeline_Refuses(t *testing.T) {
 	p := newPipelineRig(t)
 	doc := p.docPlay(t, "Check a doc")
 	step := plays.PipelineStep{Kind: plays.PipelinePlay, PlayID: p.plan.ID}
+	p.Hide(dev, p.build.ID)
+	elsewhere := p.play(t, "Elsewhere").ID
+	p.exec(t, `INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('ws-other', 'Other', 'other', 1, 1)`)
+	p.exec(t, `UPDATE plays SET workspace_id = 'ws-other' WHERE id = ?`, elsewhere)
 	for name, tc := range map[string]struct {
 		who  string
 		in   plays.PipelineInput
@@ -402,6 +406,8 @@ func TestSavePipeline_Refuses(t *testing.T) {
 		"a role the workspace hasn't":   {dev, plays.PipelineInput{Name: "A", Steps: []plays.PipelineStep{step, {Kind: plays.PipelineGate, Name: "Look", RoleID: "r-else"}}}, apperrs.ErrInvalid},
 		"a doc play":                    {dev, plays.PipelineInput{Name: "A", Steps: []plays.PipelineStep{{Kind: plays.PipelinePlay, PlayID: doc}}}, apperrs.ErrInvalid},
 		"an unknown play":               {dev, plays.PipelineInput{Name: "A", Steps: []plays.PipelineStep{{Kind: plays.PipelinePlay, PlayID: "nope"}}}, apperrs.ErrInvalid},
+		"a play hidden from them":       {dev, plays.PipelineInput{Name: "A", Steps: []plays.PipelineStep{{Kind: plays.PipelinePlay, PlayID: p.build.ID}}}, apperrs.ErrInvalid},
+		"another workspace's play":      {dev, plays.PipelineInput{Name: "A", Steps: []plays.PipelineStep{{Kind: plays.PipelinePlay, PlayID: elsewhere}}}, apperrs.ErrInvalid},
 		"an unknown kind":               {dev, plays.PipelineInput{Name: "A", Steps: []plays.PipelineStep{step, {Kind: "script"}}}, apperrs.ErrInvalid},
 	} {
 		tc.in.WorkspaceID = ws
