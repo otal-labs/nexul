@@ -209,23 +209,22 @@ describe("BoardPage", () => {
   });
 
   it.each([
-    ["moves it there when it landed in another column", "p-1", "done", true],
-    ["leaves it when it landed there", "p-1", "open", false],
-    ["leaves it when it was made in another project, whose columns are its own", "p-2", "fe-first", false],
-  ])("a ticket added from the Open column: %s", async (_, projectId, status, moved) => {
+    ["Open", "moves it there when it landed in another column", "p-1", "done", [["/api/tickets/t-9/status", { status: "open" }]]],
+    ["Done", "leaves it when it landed there", "p-1", "done", []],
+    ["Done", "leaves it when it was made in another project, whose columns are its own", "p-2", "fe-first", []],
+  ])("a ticket added from the %s column: %s", async (column, _, projectId, status, moves) => {
     mockGet([ticket("t-1", "p-1", "Fix login", "open")]);
     vi.mocked(api.post).mockResolvedValue({ data: ticket("t-9", projectId, "Add search", status) });
     vi.mocked(api.patch).mockResolvedValue({ data: ticket("t-9", projectId, "Add search", "open") });
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByRole("button", { name: "New ticket in Open" }));
+    await user.click(await screen.findByRole("button", { name: `New ticket in ${column}` }));
     await user.type(await screen.findByLabelText("Title"), "Add search");
     await user.click(screen.getByRole("button", { name: "Create ticket" }));
 
     await waitFor(() => expect(screen.queryByRole("button", { name: "Create ticket" })).not.toBeInTheDocument());
     await act(async () => {});
-    const moves = vi.mocked(api.patch).mock.calls.map(([url, body]) => [url, body]);
-    expect(moves).toEqual(moved ? [["/api/tickets/t-9/status", { status: "open" }]] : []);
+    expect(vi.mocked(api.patch).mock.calls.map(([url, body]) => [url, body])).toEqual(moves);
   });
 
   it("creates a category for the scoped project and shows it as a swimlane", async () => {
