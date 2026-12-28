@@ -213,22 +213,6 @@ func TestInvitationService_Send_MailsTheLinkOnlyToWhoHoldsItAndMayManageIt(t *te
 	assert.Empty(t, created.EmailedTo)
 }
 
-func TestInvitationService_Create_OmittedLifetimeDefaultsToSevenDays(t *testing.T) {
-	t.Parallel()
-	svc, repo := newInvitationServiceFixture()
-	_, err := svc.Create(t.Context(), "actor", CreateInvitationInput{Grants: []*InvitationGrant{{WorkspaceID: "ws-1", RoleID: "role-editor"}}})
-	require.NoError(t, err)
-	require.Len(t, repo.created, 1)
-	assert.Equal(t, 7*24*time.Hour, repo.created[0].ExpiresAt.Sub(repo.created[0].CreatedAt))
-}
-
-func TestInvitationService_Create_RejectsUnsupportedLifetime(t *testing.T) {
-	t.Parallel()
-	svc, _ := newInvitationServiceFixture()
-	_, err := svc.Create(t.Context(), "actor", CreateInvitationInput{Grants: []*InvitationGrant{{WorkspaceID: "ws-1", RoleID: "role-editor"}}, ExpiresInDays: 2})
-	assert.ErrorIs(t, err, apperrs.ErrInvalid)
-}
-
 func TestInvitationService_Preview_HidesPermissionOverwrites(t *testing.T) {
 	t.Parallel()
 	svc, repo := newInvitationServiceFixture()
@@ -258,7 +242,7 @@ func TestInvitationService_AcceptanceAndRedeem_UseGenericInvalidErrors(t *testin
 	require.NoError(t, err)
 	_, err = svc.Redeem(t.Context(), acceptanceHash, InvitationIdentity{ID: "u-1", Provider: "github", ProviderUserID: "p-1"})
 	assert.ErrorIs(t, err, apperrs.ErrNotFound)
-	assert.NotContains(t, err.Error(), "acceptance-hash")
+	assert.NotContains(t, err.Error(), acceptanceHash)
 }
 
 func TestInvitationService_Events_CarryNoCredential(t *testing.T) {

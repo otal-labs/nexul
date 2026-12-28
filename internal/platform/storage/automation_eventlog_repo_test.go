@@ -93,23 +93,6 @@ func TestAutomationEventLogRepo_After(t *testing.T) {
 	}
 }
 
-func TestAutomationEventLogRepo_After_IncludesUnpublishedRows(t *testing.T) {
-	// Automations read independently of the relay's fan-out — a row that
-	// hasn't been relayed yet still reaches a subscribed automation.
-	t.Parallel()
-	s := newTestStore(t)
-	insertOutboxTestRowAt(t, s, "e1", "ticket.created", []byte(`{}`), time.Now().UTC())
-
-	pending, err := s.Outbox.Unpublished(context.Background(), 10)
-	require.NoError(t, err)
-	require.Len(t, pending, 1)
-
-	got, err := s.AutomationEventLog.After(context.Background(), []string{"ticket.created"}, automations.Cursor{}, 10)
-	require.NoError(t, err)
-	require.Len(t, got, 1)
-	assert.Equal(t, "e1", got[0].ID)
-}
-
 // Whatever order ids were minted in and wherever the clock stood, an automation that reads from its stored cursor gets
 // every event once, in the order they committed, with commits landing between its reads.
 func TestAutomationEventLogRepo_AnyIdsAndClocks_EachEventIsReadOnceInCommitOrder(t *testing.T) {

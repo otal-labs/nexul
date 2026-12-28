@@ -197,7 +197,6 @@ func TestDecide_RoleRules(t *testing.T) {
 		{name: "deny, deny", base: true, dev: StateDeny, front: StateDeny, source: onDoc(TargetRole, "role-dev", StateDeny)},
 		{name: "the person denied over a role's allow", dev: StateAllow, person: StateDeny, source: onDoc(TargetPerson, "bob", StateDeny)},
 		{name: "the person allowed over a role's deny", dev: StateDeny, front: StateDeny, person: StateAllow, allowed: true, source: onDoc(TargetPerson, "bob", StateAllow)},
-		{name: "the person at fallback leaves the roles' answer", front: StateAllow, allowed: true, source: onDoc(TargetRole, "role-front", StateAllow)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

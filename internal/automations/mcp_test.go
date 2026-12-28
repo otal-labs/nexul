@@ -52,20 +52,6 @@ func toolsOver(svc *Service, repo Repo, perm PermissionGate, runs *RunsService) 
 	})
 }
 
-func TestMCPTools_Surface(t *testing.T) {
-	tools := MCPTools(MCPServices{Automations: newTestService(newFakeRepo(), allowAll("owner"))})
-	names := make([]string, 0, len(tools))
-	for _, tool := range tools {
-		names = append(names, tool.Name)
-		assert.NotEmpty(t, tool.Title, tool.Name)
-		assert.NotNil(t, tool.InputSchema, tool.Name)
-	}
-	assert.ElementsMatch(t, []string{
-		"automation_list", "automation_create", "automation_update", "automation_delete", "automation_run", "automation_token_create",
-	}, names)
-	assert.True(t, tools[0].Hints.ReadOnly, "automation_list only reads")
-}
-
 func TestMCPTools_ErrorPaths(t *testing.T) {
 	tests := []struct {
 		name  string

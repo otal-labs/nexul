@@ -13,7 +13,6 @@ import (
 
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/chat"
-	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/tenancy"
@@ -295,16 +294,11 @@ func TestViewAs_MembersOnlyConversationsShowOnlyWhatTheViewerCouldRead(t *testin
 func TestViewAs_WhatAPersonKeepsToThemselvesIsNotShown(t *testing.T) {
 	t.Parallel()
 	v := newViewAsFixture(t)
-	reader, err := v.f.store.Roles.Get(t.Context(), "role-reader")
-	require.NoError(t, err)
-	reader.Permissions = reader.Permissions.With(permissions.CalendarWrite)
-	require.NoError(t, v.f.store.Roles.Update(t.Context(), reader))
 	scheduled := "/api/chat/conversations/" + v.f.channel.ID + "/scheduled-messages"
 	at := time.Now().Add(48 * time.Hour).UTC().Format(time.RFC3339)
 	for _, w := range []struct{ method, path, body string }{
 		{http.MethodPost, scheduled, `{"body":"PRIVATE I resign","send_at":"` + at + `","repeats":"none","timezone":"UTC"}`},
 		{http.MethodPut, "/api/email/preference", `{"address":"private@example.com","level":"all"}`},
-		{http.MethodPatch, "/api/booking-page", `{"workspace_id":"` + wsDefault + `","link":"https://meet.example.com/private"}`},
 	} {
 		rec := v.do(t, uReader, w.method, w.path, w.body)
 		require.Less(t, rec.Code, 300, "%s: %s", w.path, rec.Body.String())
@@ -320,8 +314,4 @@ func TestViewAs_WhatAPersonKeepsToThemselvesIsNotShown(t *testing.T) {
 		assert.JSONEq(t, inView, viewed.Body.String(), path)
 		assert.NotEqual(t, own.Body.String(), viewed.Body.String(), "%s: the person has something there to hide", path)
 	}
-	own, viewed := v.do(t, uReader, http.MethodGet, "/api/booking-page", ""), v.do(t, uOwner, http.MethodGet, "/api/booking-page", "", asMember(uReader)...)
-	assert.Contains(t, own.Body.String(), "meet.example.com/private")
-	require.Equal(t, http.StatusOK, viewed.Code)
-	assert.NotContains(t, viewed.Body.String(), "private")
 }

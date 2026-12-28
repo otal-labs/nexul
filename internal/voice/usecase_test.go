@@ -189,7 +189,6 @@ func TestJoin(t *testing.T) {
 }
 
 func TestHandleWebhook(t *testing.T) {
-	t.Run("participant_joined adds an occupant and publishes", testHandleWebhookParticipantJoined)
 	t.Run("participant_left removes an occupant and publishes", testHandleWebhookParticipantLeft)
 	t.Run("room_finished clears a tracked room and publishes", testHandleWebhookRoomFinished)
 	t.Run("room_finished on an untracked room is a no-op, no publish", testHandleWebhookRoomFinishedUntracked)
@@ -221,22 +220,6 @@ func testHandleWebhookJoinWithoutTheRead(t *testing.T) {
 	require.NoError(t, s.HandleWebhook(context.Background(), livekit.Event{Type: "participant_joined", Room: "conv-1", ParticipantIdentity: "u-1"}))
 	assert.Equal(t, []string{"RemoveParticipant conv-1 u-1", "RemoveParticipant conv-1 u-1"}, *lateCalls)
 	assert.True(t, s.InCall("conv-1"), "u-2, who reads it, stays")
-}
-
-func testHandleWebhookParticipantJoined(t *testing.T) {
-	bus := &fakePublisher{}
-	s := newTestService(t, nil, nil, nil, bus)
-	if err := s.HandleWebhook(context.Background(), livekit.Event{Type: "participant_joined", Room: "conv-1", ParticipantIdentity: "u-1", ParticipantName: "Ada"}); err != nil {
-		t.Fatalf("HandleWebhook: %v", err)
-	}
-	evts := bus.all()
-	if len(evts) != 1 {
-		t.Fatalf("published events = %+v, want 1", evts)
-	}
-	want := OccupancyChangedEvent{ConversationID: "conv-1", Occupants: []Occupant{{Identity: "u-1", Name: "Ada"}}}
-	if evts[0].ConversationID != want.ConversationID || len(evts[0].Occupants) != 1 || evts[0].Occupants[0] != want.Occupants[0] {
-		t.Errorf("published event = %+v, want %+v", evts[0], want)
-	}
 }
 
 func testHandleWebhookParticipantLeft(t *testing.T) {

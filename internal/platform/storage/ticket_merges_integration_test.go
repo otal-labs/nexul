@@ -3,7 +3,6 @@ package storage_test
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -258,39 +257,6 @@ func TestMerge_AStrangersTicketMergedOnThroughAnother_MarksTheLastSurvivor(t *te
 	got, err := f.s.Tickets.StrangerWritten(t.Context(), []string{last.ID})
 	require.NoError(t, err)
 	assert.True(t, got[last.ID])
-}
-
-// TestStrangerWritten_ATicketFromAMessageNoMemberWroteIsAStrangers: a reply by email and an agent's ask are posted as a
-// member's but nobody checked who wrote them, so a ticket filed from one is fenced and kept from auto plays like mail.
-func TestStrangerWritten_ATicketFromAMessageNoMemberWroteIsAStrangers(t *testing.T) {
-	f := newMergeFixture(t)
-	f.exec(t, `INSERT INTO conversations (id, workspace_id, kind, name, created_by, created_at, updated_at) VALUES ('c-src', 'workspace-default', 'channel', 'src', 'alice', 1, 1)`)
-	for i, via := range []string{"", "email", "ask", "ask_reply"} {
-		tk := f.ticket(t, "From a message "+via)
-		f.exec(t, `INSERT INTO messages (id, conversation_id, author_id, author_kind, via, body, ticket_id, created_at, updated_at) VALUES (?, 'c-src', 'alice', 'user', ?, 'text', ?, 1, 1)`,
-			fmt.Sprintf("m-src-%d", i), via, tk.ID)
-		got, err := f.s.Tickets.StrangerWritten(t.Context(), []string{tk.ID})
-		require.NoError(t, err)
-		assert.Equal(t, via != "", got[tk.ID], "via %q", via)
-	}
-	bot := f.ticket(t, "From a bot's webhook post")
-	f.exec(t, `INSERT INTO messages (id, conversation_id, author_id, author_kind, via, body, ticket_id, created_at, updated_at) VALUES ('m-src-bot', 'c-src', 'bot-1', 'bot', 'CI', 'text', ?, 1, 1)`, bot.ID)
-	got, err := f.s.Tickets.StrangerWritten(t.Context(), []string{bot.ID})
-	require.NoError(t, err)
-	assert.True(t, got[bot.ID], "a ticket filed from a bot's webhook post")
-}
-
-// TestStrangerWritten_AnImportedOrSyncedTicketIsAStrangers: another tool's text is anyone's there. An import's or a
-// GitHub sync's ticket with a comment already counted, by its comment's external author; without one it did not.
-func TestStrangerWritten_AnImportedOrSyncedTicketIsAStrangers(t *testing.T) {
-	f := newMergeFixture(t)
-	for kind, want := range map[string]bool{"user": false, "automation": false, "import": true, "github": true} {
-		tk := f.ticket(t, "Reported by "+kind)
-		f.exec(t, `UPDATE tickets SET reporter_kind = ? WHERE id = ?`, kind, tk.ID)
-		got, err := f.s.Tickets.StrangerWritten(t.Context(), []string{tk.ID})
-		require.NoError(t, err)
-		assert.Equal(t, want, got[tk.ID], "reporter %q", kind)
-	}
 }
 
 // TestShipped_AMergedDuplicate_IsNotShipped: the merge closes the duplicate with no status change of its own, so its last

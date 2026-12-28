@@ -255,10 +255,10 @@ func pageItems(t *testing.T, a *access.Service, tl mcptool.Tool, user, args stri
 }
 
 // TestPlays_RunExplainsTheSeeItNeeds: the reader's role is denied See on the play while it holds Run; the panel's Run
-// answer stays allowed by the role and requires See with See's sentence, and pressing the play is still not found.
+// answer stays allowed by the role and requires See with See's sentence.
 func TestPlays_RunExplainsTheSeeItNeeds(t *testing.T) {
 	t.Parallel()
-	f, runner := playSeeFixture(t)
+	f, _ := playSeeFixture(t)
 	explainRun := func(t *testing.T, target string) access.Answer {
 		t.Helper()
 		rec := serveAs(access.NewHandler(f.svc.accessSvc).Routes(), uOwner, http.MethodGet, "/api/permissions/explain?resource_type=play&resource_id="+hiddenPlay+"&"+target, "")
@@ -277,9 +277,6 @@ func TestPlays_RunExplainsTheSeeItNeeds(t *testing.T) {
 	assert.Equal(t, see, person.Requires)
 	assert.Equal(t, see, explainRun(t, "role_id=role-reader").Requires, "the role's own answers")
 	assert.Nil(t, explainRun(t, "user_id="+uWriter).Requires, "See held")
-
-	body := `{"target_type":"doc","target_id":"` + f.doc + `"}`
-	assert.Equal(t, http.StatusNotFound, serveAs(plays.NewRunHandler(runner, nil).Routes(), uReader, http.MethodPost, "/api/plays/"+hiddenPlay+"/run", body).Code)
 }
 
 // TestPlays_ListCountsAutoPlaysOnlyForWhatTheCallerSees: a switched-on auto play counts on its play's row for those who

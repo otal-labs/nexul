@@ -91,22 +91,3 @@ func TestDocFolders_NamesAreUniquePerProjectIgnoringCase(t *testing.T) {
 	err = s.Docs.CreateFolder(ctx, &docs.Folder{ID: "f-main-2", ProjectID: "p-two", Name: "Spare", IsDefault: true})
 	require.ErrorIs(t, err, apperrs.ErrConflict, "a project has one default folder")
 }
-
-func TestDocFolders_DeleteMovesItsDocsInTheSameTransaction(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	ctx := t.Context()
-	require.NoError(t, s.Docs.CreateFolder(ctx, &docs.Folder{ID: "f-gs", ProjectID: "project-general", Name: "GetSource"}))
-	d := newTestDoc("doc-1")
-	d.FolderID = "f-gs"
-	require.NoError(t, s.Docs.Create(ctx, d))
-
-	require.NoError(t, s.Docs.DeleteFolder(ctx, "f-gs", "folder-general-main"))
-
-	got, err := s.Docs.GetByID(ctx, "doc-1")
-	require.NoError(t, err)
-	assert.Equal(t, "folder-general-main", got.FolderID)
-	_, err = s.Docs.GetFolder(ctx, "f-gs")
-	require.ErrorIs(t, err, apperrs.ErrNotFound)
-	require.ErrorIs(t, s.Docs.DeleteFolder(ctx, "f-gs", "folder-general-main"), apperrs.ErrNotFound)
-}

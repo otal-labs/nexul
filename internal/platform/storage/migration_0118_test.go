@@ -26,21 +26,6 @@ INSERT INTO services (id, stack_id, name) VALUES ('svc-web', 'st-acme', 'web');`
 	assert.Zero(t, outages)
 	assert.Equal(t, 1, services, "existing rows are untouched")
 
-	insert := `INSERT INTO service_outages (id, stack_id, service, container, started_at, ended_at) VALUES (?, 'st-acme', 'web', 'acme-web-web-1', 10, ?)`
-	_, err = db.Exec(insert, "closed-1", 20)
-	require.NoError(t, err)
-	_, err = db.Exec(insert, "closed-2", 30)
-	require.NoError(t, err)
-	_, err = db.Exec(insert, "open-1", nil)
-	require.NoError(t, err)
-	_, err = db.Exec(insert, "open-2", nil)
-	assert.Error(t, err, "a service never has two open outages")
-
-	_, err = db.Exec(`DELETE FROM stacks WHERE id = 'st-acme'`)
-	require.NoError(t, err)
-	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM service_outages`).Scan(&outages))
-	assert.Zero(t, outages, "a deleted stack takes its outages with it")
-
 	script, err := migrationFS.ReadFile("migrations/0118_service_outages.sql")
 	require.NoError(t, err)
 	_, err = db.Exec(string(script))

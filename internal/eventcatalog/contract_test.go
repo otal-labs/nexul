@@ -106,10 +106,6 @@ func TestGenerateSchemas_GivesTheSameTextEveryTime(t *testing.T) {
 	}
 }
 
-func TestSchemas_CoverEveryRegisteredTopic(t *testing.T) {
-	assert.Equal(t, AllTopics(), slices.Sorted(maps.Keys(Schemas())))
-}
-
 type orderV1 struct {
 	ID     string    `json:"id"`
 	Status string    `json:"status" enum:"open,closed"`

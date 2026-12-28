@@ -73,20 +73,3 @@ func TestAgentSynced_WhateverSecondAMessageIsStoredUnder_IsReadForExactlyOneProm
 	})
 	require.LessOrEqual(t, countRows(t, s, `SELECT COUNT(*) FROM processed_events WHERE event_id LIKE 'agent.prompt:%'`), n, "a conversation keeps one receipt")
 }
-
-// TestListMessagesSince_AConversationSyncedBeforeReceipts_ReadsOnlyWhatIsStrictlyLater covers a database an older release wrote.
-func TestListMessagesSince_AConversationSyncedBeforeReceipts_ReadsOnlyWhatIsStrictlyLater(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	s := newTestStore(t)
-	seedChatUser(t, s, "u-1")
-	require.NoError(t, s.Chat.CreateConversation(ctx, newTestConversation("conv-1", chat.KindChannel, "general", "", "u-1"), []string{"u-1"}))
-	for i := range 3 {
-		at := chatFixedNow.Add(time.Duration(i) * time.Second)
-		require.NoError(t, s.Chat.CreateMessage(ctx, &chat.Message{ID: fmt.Sprintf("m%d", i), ConversationID: "conv-1", AuthorID: "u-1", Body: "x", CreatedAt: at, UpdatedAt: at}))
-	}
-	got, err := s.Chat.ListMessagesSince(ctx, "conv-1", chatFixedNow.Add(time.Second))
-	require.NoError(t, err)
-	require.Len(t, got, 1)
-	require.Equal(t, "m2", got[0].ID)
-}

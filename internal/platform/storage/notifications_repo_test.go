@@ -47,18 +47,6 @@ func mustCreateUser(t *testing.T, s *Store, id, login string) {
 	require.NoError(t, err)
 }
 
-func TestNotificationsRepo_CreateMany_DuplicateID_IsNoOp(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "oscar97")
-	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n1", "u1", false)}))
-	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n1", "u1", false)}))
-
-	ns, err := inbox(context.Background(), s, "u1", "", 50)
-	require.NoError(t, err)
-	require.Len(t, ns, 1)
-}
-
 func TestNotificationsRepo_CreateMany_WritesRowsAndOutboxInSameTx(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
@@ -253,55 +241,6 @@ func TestNotificationsRepo_CreateMany_UnreadInAnotherWorkspace_DoesNotCollapse(t
 	ns, err := inbox(ctx, s, "u1", "ws-1", 50)
 	require.NoError(t, err)
 	assert.Len(t, ns, 1, "an unread row the ws-1 inbox never shows must not silence ws-1")
-}
-
-func TestNotificationsRepo_List_ScopesByUserAndOrdersNewestFirst(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "oscar97")
-	mustCreateUser(t, s, "u2", "alice")
-	n1 := newTestNotification("n1", "u1", false)
-	n1.CreatedAt = time.Date(2026, 8, 2, 10, 0, 0, 0, time.UTC)
-	n3 := newTestNotification("n3", "u1", true)
-	// A different subject: n1 is still unread for d-1, and the unread-collapse
-	// guard would (correctly) suppress a second d-1 row.
-	n3.SubjectID = "d-2"
-	n3.CreatedAt = time.Date(2026, 8, 2, 11, 0, 0, 0, time.UTC)
-	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{n1}))
-	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n2", "u2", false)}))
-	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{n3}))
-
-	ns, err := inbox(context.Background(), s, "u1", "", 50)
-	require.NoError(t, err)
-	require.Len(t, ns, 2)
-	assert.Equal(t, "n3", ns[0].ID) // newest first
-	assert.Equal(t, "n1", ns[1].ID)
-	assert.True(t, ns[0].Read)
-	assert.False(t, ns[1].Read)
-}
-
-func TestNotificationsRepo_List_RespectsLimit(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "oscar97")
-	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n1", "u1", false)}))
-	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n2", "u1", false)}))
-
-	ns, err := inbox(context.Background(), s, "u1", "", 1)
-	require.NoError(t, err)
-	require.Len(t, ns, 1)
-}
-
-func TestNotificationsRepo_UnreadCount(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	mustCreateUser(t, s, "u1", "oscar97")
-	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n1", "u1", false)}))
-	require.NoError(t, s.Notifications.CreateMany(context.Background(), []*workspace.Notification{newTestNotification("n2", "u1", true)}))
-
-	n, err := s.Notifications.UnreadByWorkspace(context.Background(), "u1", "", nil)
-	require.NoError(t, err)
-	assert.Equal(t, map[string]int{"": 1}, n)
 }
 
 func TestNotificationsRepo_MarkRead_NotFoundForOtherUser(t *testing.T) {

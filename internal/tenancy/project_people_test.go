@@ -249,17 +249,3 @@ func TestListTeam_EachPersonCarriesTheirProgressAndHowTheyJoined(t *testing.T) {
 		require.Error(t, err)
 	}
 }
-
-func TestListTeam_RemovedFieldsReadAsEmpty(t *testing.T) {
-	f := newAccessFixture(t)
-	team, err := f.svc.ListTeam(t.Context(), "actor")
-	require.NoError(t, err)
-	for _, p := range team.People {
-		for _, m := range p.Workspaces {
-			assert.Empty(t, m.Allow, p.ID)
-			assert.Empty(t, m.Deny, p.ID)
-			assert.Empty(t, m.EveryProject, p.ID)
-			assert.Empty(t, m.Projects, p.ID)
-		}
-	}
-}

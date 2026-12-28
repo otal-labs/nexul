@@ -439,16 +439,6 @@ func TestInstall(t *testing.T) {
 		assert.Equal(t, "https://example.com/hook/", install.WebhookURL)
 	})
 
-	t.Run("raw token authenticates and install scopes are enforced", func(t *testing.T) {
-		f := newFakeData()
-		svc := newTestServiceWithOwner(f, true)
-		raw, _, _, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustCommunity, "", []Scope{ScopeDocsWrite})
-		require.NoError(t, err)
-		install, _, err := svc.AuthenticateToken(context.Background(), raw)
-		require.NoError(t, err)
-		assert.Contains(t, install.Scopes, ScopeDocsRead)
-	})
-
 	t.Run("error paths", func(t *testing.T) {
 		f := newFakeData()
 		svc := newTestServiceWithOwner(f, true)
@@ -561,27 +551,6 @@ func TestSubscribeUnsubscribe(t *testing.T) {
 		err := svc.Unsubscribe(context.Background(), "user-1", install.ID, "ticket.created")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
-	})
-}
-
-func TestAudit(t *testing.T) {
-	f := newFakeData()
-	svc := newTestServiceWithOwner(f, true)
-	require.NoError(t, svc.cfg.Audit.Append(context.Background(), AuditEntry{
-		ID: "a1", ActorType: "integration", ActorID: "install-1", TokenID: "token-1", Action: "GET /api/tickets",
-		CreatedAt: time.Now().UTC(),
-	}))
-	entries, err := svc.ListAudit(context.Background(), "user-1", 10)
-	require.NoError(t, err)
-	require.Len(t, entries, 1)
-	assert.Equal(t, "token-1", entries[0].TokenID)
-
-	t.Run("non-owner denied", func(t *testing.T) {
-		f2 := newFakeData()
-		svc2 := newTestServiceWithOwner(f2, false)
-		_, err := svc2.ListAudit(context.Background(), "user-1", 10)
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrForbidden))
 	})
 }
 

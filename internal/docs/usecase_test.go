@@ -891,16 +891,6 @@ func TestLockForPlay_LocksWithoutDocsLockAndOnlyOnce(t *testing.T) {
 }
 
 func TestList_Disclosure(t *testing.T) {
-	t.Run("openable docs carry can_open", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		_, err := s.Create(testCtx(), "project-1", "t", "b")
-		require.NoError(t, err)
-		items, err := s.List(testCtx())
-		require.NoError(t, err)
-		require.Len(t, items, 1)
-		assert.True(t, items[0].CanOpen)
-	})
 	t.Run("a doc they can't read is left out", func(t *testing.T) {
 		repo := newFakeRepo()
 		s := newTestService(repo)

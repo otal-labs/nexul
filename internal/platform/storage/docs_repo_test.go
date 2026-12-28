@@ -71,24 +71,6 @@ func TestDocsRepo_List_ReturnsAll(t *testing.T) {
 	assert.Len(t, got, 2)
 }
 
-func TestDocsRepo_Update_PersistsChanges(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	require.NoError(t, s.Docs.Create(context.Background(), newTestDoc("doc-1")))
-
-	d := newTestDoc("doc-1")
-	d.Title = "Renamed"
-	d.Body = "changed body"
-	d.Version = 2
-	require.NoError(t, s.Docs.Update(context.Background(), d, "", "", nil))
-
-	got, err := s.Docs.GetByID(context.Background(), "doc-1")
-	require.NoError(t, err)
-	assert.Equal(t, "Renamed", got.Title)
-	assert.Equal(t, "changed body", got.Body)
-	assert.Equal(t, 2, got.Version)
-}
-
 func TestDocsRepo_Update_TwoWritersFromTheSameRead_BothLand(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

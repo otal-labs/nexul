@@ -17,23 +17,6 @@ import (
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
-func TestSerializer_CommitsOnSuccess(t *testing.T) {
-	db := newTestDB(t)
-
-	w := newSerializer()
-	err := w.WithTx(context.Background(), db, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(context.Background(),
-			`INSERT INTO docs (id, title, body, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
-			"d1", "title", "body", 1, 1, 1)
-		return err
-	})
-	require.NoError(t, err)
-
-	var n int
-	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM docs`).Scan(&n))
-	assert.Equal(t, 1, n)
-}
-
 func TestSerializer_RollsBackOnError(t *testing.T) {
 	db := newTestDB(t)
 

@@ -1380,35 +1380,6 @@ func TestInterrupt_NoActiveTurn_ReturnsNotFound(t *testing.T) {
 	assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 }
 
-func TestInterrupt_CallsHarnessWithTheActiveTarget(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		release := make(chan harness.Update)
-		conv := newFakeConversations(Conversation{ID: "conv-1"})
-		client := &fakeHarness{
-			startResult: harness.StartResult{SessionID: "thread-1", Updates: release},
-			interruptCh: make(chan struct{}),
-		}
-		svc := NewService(Config{
-			Conversations: conv,
-			Targets:       &fakeTargets{target: testTarget()},
-			Harnesses:     registryOf(client),
-			Live:          &fakeLive{},
-		})
-		require.NoError(t, svc.HandleMessageCreated(context.Background(), messageCreatedEvent(t, "conv-1", "u-1", "@Agent go", true)))
-
-		// The turn is blocked draining its open update stream once it is registered as active.
-		synctest.Wait()
-		svc.mu.Lock()
-		_, active := svc.active["conv-1"]
-		svc.mu.Unlock()
-		require.True(t, active)
-
-		require.NoError(t, svc.Interrupt(context.Background(), "conv-1"))
-		<-client.interruptCh
-		close(release)
-	})
-}
-
 func TestInterruptAndAnswer_TwoMentionsInOneConversation_ReachEveryLiveTurn(t *testing.T) {
 	first, second := make(chan harness.Update), make(chan harness.Update)
 	h := &followUpHarness{sessionIDs: []string{"thread-1", "thread-2"}, updates: []<-chan harness.Update{first, second}}

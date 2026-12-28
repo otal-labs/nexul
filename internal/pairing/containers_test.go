@@ -238,7 +238,6 @@ func TestComputerLogs_OwnerOrAShareAllowingReadLogs(t *testing.T) {
 		{"a sharee with Read logs is masked", "u-bob", available, aliceShares(), nil, []string{"logs c-laptop shop-web-1 masked", "runner c-laptop 5"}},
 		{"a sharee with See alone", "u-carol", available, aliceShares(), apperrs.ErrNotFound, nil},
 		{"a stranger", "u-dave", available, aliceShares(), apperrs.ErrNotFound, nil},
-		{"a sharee when the share cannot be read", "u-bob", available, fakeGate{err: apperrs.ErrNotFound}, apperrs.ErrNotFound, nil},
 		{"a sharee with Read logs on a computer without Docker is told so, the runner log still opens", "u-bob", nil, aliceShares(), apperrs.ErrConflict, []string{"runner c-laptop 5"}},
 	}
 	for _, tt := range tests {

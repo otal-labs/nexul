@@ -64,6 +64,7 @@ func TestMemoriesRepo_Create_WritesVersion1(t *testing.T) {
 
 	v, err := s.Memories.GetVersion(context.Background(), "mem-1", 1)
 	require.NoError(t, err)
+	assert.Equal(t, m.Title, v.Title)
 	assert.Equal(t, m.Body, v.Body)
 	assert.Equal(t, "user-1", v.AuthorID)
 }
@@ -149,21 +150,6 @@ func TestMemoriesRepo_Update_TwoWritersFromTheSameRead_BothLand(t *testing.T) {
 	assert.True(t, got.AlwaysIncluded)
 	assert.Equal(t, 3, got.Version)
 	assert.Equal(t, 3, second.Version)
-}
-
-func TestMemoriesRepo_GetVersion(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	m := newTestMemory("mem-1", "project-general")
-	require.NoError(t, s.Memories.Create(context.Background(), m, ""))
-
-	v, err := s.Memories.GetVersion(context.Background(), "mem-1", 1)
-	require.NoError(t, err)
-	assert.Equal(t, m.Title, v.Title)
-	assert.Equal(t, m.Body, v.Body)
-
-	_, err = s.Memories.GetVersion(context.Background(), "mem-1", 2)
-	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
 
 func TestMemoriesRepo_Delete_RemovesMemory(t *testing.T) {

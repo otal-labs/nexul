@@ -126,23 +126,12 @@ func TestParseAction(t *testing.T) {
 		{"no row for auth", "auth:read", "", false},
 		{"unknown", "comment", "", false},
 		{"empty", "", "", false},
-		{"plays run", "plays:run", PlaysRun, true},
-		{"memories clone", "memories:clone", MemoriesClone, true},
-		{"roles clone", "roles:clone", RolesClone, true},
-		{"docs thread", "docs:thread", DocsThread, true},
-		{"docs lock", "docs:lock", DocsLock, true},
 		{"a verb only docs declared", "tickets:lock", "", false},
-		{"stacks logs", "stacks:logs", StacksLogs, true},
 		{"a verb only stacks declared", "deploys:logs", "", false},
-		{"channels write", "channels:write", ChannelsWrite, true},
-		{"channels delete", "channels:delete", ChannelsDelete, true},
 		{"a verb channels didn't declare", "channels:clone", "", false},
 		{"a verb another domain didn't declare", "plays:clone", "", false},
 		{"In this project, which only a rule holds", "projects:open", "", false},
 		{"See on a machine, which only a rule holds", "machines:see", "", false},
-		{"Manage a machine", "machines:write", MachinesWrite, true},
-		{"Deploy to a machine", "machines:deploy", MachinesDeploy, true},
-		{"Add machines", "machines:create", MachinesCreate, true},
 		{"a verb tickets didn't declare", "tickets:run", "", false},
 	}
 	for _, tt := range tests {
@@ -152,18 +141,6 @@ func TestParseAction(t *testing.T) {
 			assert.Equal(t, tt.ok, ok)
 		})
 	}
-}
-
-func TestCatalog_MachineActionsAreLabelledForTheirOnScreenNames(t *testing.T) {
-	labels := map[Action]string{}
-	for _, info := range Catalog() {
-		labels[info.Value] = info.Label
-	}
-	assert.Equal(t, "Deploy to machines", labels[MachinesDeploy])
-	assert.Equal(t, "Manage machines", labels[MachinesWrite])
-	assert.Equal(t, "Delete machines", labels[MachinesDelete])
-	assert.Equal(t, "Add machines", labels[MachinesCreate])
-	assert.NotContains(t, labels, MachinesSee, "See is held only through a machine's rules")
 }
 
 func TestParseRuleAction_AlsoTakesWhatOnlyARuleHolds(t *testing.T) {

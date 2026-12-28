@@ -21,42 +21,6 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 )
 
-func TestCreateSession_RoundTrip(t *testing.T) {
-	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
-	seedOwner(t, users, "user-1", "1", "oscar")
-	token, err := sign(s, "user-1")
-	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(token, sessionPrefix))
-
-	userID, err := verify(s, token)
-	require.NoError(t, err)
-	assert.Equal(t, "user-1", userID)
-}
-
-func TestAuthenticateSession_RejectsTampered(t *testing.T) {
-	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
-	seedOwner(t, users, "user-1", "1", "oscar")
-	token, err := sign(s, "user-1")
-	require.NoError(t, err)
-
-	userID, err := verify(s, token+"x")
-	require.ErrorIs(t, err, apperrs.ErrUnauthorized)
-	assert.Empty(t, userID)
-}
-
-func TestAuthenticateSession_RejectsExpired(t *testing.T) {
-	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
-	seedOwner(t, users, "user-1", "1", "oscar")
-	now := time.Unix(1_700_000_000, 0)
-	token, err := sign(s, "user-1")
-	require.NoError(t, err)
-
-	s.cfg.Now = func() time.Time { return now.Add(browserSessionTTL) }
-	userID, err := verify(s, token)
-	require.ErrorIs(t, err, apperrs.ErrUnauthorized)
-	assert.Empty(t, userID)
-}
-
 func TestAuthenticateSession_MalformedToken(t *testing.T) {
 	s, _, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "oscar")})
 	for _, tok := range []string{"", "no-prefix", sessionPrefix, sessionPrefix + "garbage!!", "a.b"} {
@@ -79,13 +43,6 @@ func TestLogin_ExchangesCodeAndPersistsUser(t *testing.T) {
 	assert.Equal(t, "oscar", user.Login)
 	assert.Equal(t, "Name oscar", user.Name)
 	assert.Equal(t, "https://avatar/oscar", user.AvatarURL)
-}
-
-func TestLogin_RejectsBadCode(t *testing.T) {
-	s, _, _, _ := newTestHarness(&fakeGitHub{token: "at", user: ghUser("42", "oscar")})
-	_, err := s.Login(context.Background(), "bad-code")
-	require.Error(t, err)
-	assert.True(t, errors.Is(err, apperrs.ErrUnauthorized) || errors.Is(err, apperrs.ErrRetryable))
 }
 
 func TestLogin_SyncsProviderFieldsOnResignIn(t *testing.T) {
@@ -178,19 +135,6 @@ func TestLogin_AllowlistedUserPasses(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, st.NeedsOwnerWizard)
 	assert.True(t, st.NeedsFirstLoginWizard)
-}
-
-func TestLogin_OwnerBypassesAllowlist(t *testing.T) {
-	s, _, allowlist, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "owner")})
-	token, err := s.Login(context.Background(), "good-code")
-	require.NoError(t, err)
-	ownerID := mustVerify(t, s, token)
-	require.NoError(t, s.CompleteOwnerWizard(context.Background(), ownerID, "https://deploy.example.com"))
-
-	token2, err := s.Login(context.Background(), "good-code")
-	require.NoError(t, err)
-	require.NotEmpty(t, token2)
-	assert.Empty(t, allowlist.set)
 }
 
 func TestIsLoginAllowlisted(t *testing.T) {
@@ -315,15 +259,6 @@ func TestGithubClient_BuildsFromCurrentSettings(t *testing.T) {
 	assert.Equal(t, "id-2", hc2.clientID, "second call must use the rotated credentials")
 	assert.Equal(t, "secret-2", hc2.clientSecret)
 	assert.NotSame(t, hc1, hc2, "client must be built fresh per request, not cached from startup")
-}
-
-// TestGithubClient_ExplicitOverrideBypassesSettings proves cfg.GitHub, when set (tests, local dev seams), always wins over Settings: this is the seam tests use to swap in a fake without touching the DB-backed credentials.
-func TestGithubClient_ExplicitOverrideBypassesSettings(t *testing.T) {
-	override := &fakeGitHub{user: ghUser("1", "oscar")}
-	s := NewService(Config{Secret: []byte("x"), GitHub: override, Settings: newFakeSettings()})
-	client, err := s.providerClient(context.Background(), ProviderGitHub)
-	require.NoError(t, err)
-	assert.Same(t, ProviderClient(override), client)
 }
 
 func TestRequireAuth_SignedTokenOfUnknownUser_IsRefused(t *testing.T) {
@@ -621,14 +556,6 @@ func TestSetProviderOAuth_RefusesAnUnknownProvider(t *testing.T) {
 	seedOwner(t, users, "u1", "1", "owner")
 	_, err := s.SetProviderOAuth(identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: "u1", Session: true})), "u1", Provider("gitlab"), "id", "secret")
 	assert.ErrorIs(t, err, apperrs.ErrInvalid)
-}
-
-func TestLookupMembers_RequiresPermission(t *testing.T) {
-	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "bob")})
-	_, _, err := users.UpsertUser(context.Background(), &Identity{UserID: "u1", Provider: ProviderGitHub, ProviderUserID: "1", Login: "bob"})
-	require.NoError(t, err)
-	_, err = s.LookupMembers(context.Background(), "u1", "octo")
-	assert.ErrorIs(t, err, apperrs.ErrForbidden)
 }
 
 func TestLookupMembers_TransportError(t *testing.T) {

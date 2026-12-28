@@ -540,6 +540,7 @@ func TestDestinationSend_BacksOffThenGivesUpThenSwitchesOffAndTellsItsOwner(t *t
 	}
 	assert.Len(t, r.out.posts(), workspace.SendAttempts)
 	assert.Equal(t, workspace.DeliveryFailed, r.log(t, id)[0].Status)
+	assert.Equal(t, http.StatusInternalServerError, r.log(t, id)[0].HTTPStatus)
 
 	for i := range workspace.DisableAfter - 1 {
 		r.crash(t, "later-"+string(rune('a'+i)))
@@ -553,6 +554,9 @@ func TestDestinationSend_BacksOffThenGivesUpThenSwitchesOffAndTellsItsOwner(t *t
 	assert.False(t, got.Enabled)
 	assert.Equal(t, []string{"Ops room was switched off after 3 sends failed in a row"}, r.inbox(t, "alice"))
 	assert.Empty(t, r.inbox(t, "bob"))
+	told, _, err := r.svc.Page(t.Context(), "alice", workspace.InboxFilter{}, paging.Window{Limit: 1})
+	require.NoError(t, err)
+	assert.Equal(t, workspace.KindDestinationOff, told[0].Kind)
 
 	r.out.answer(http.StatusOK)
 	on, err := r.svc.UpdateDestination(identitytest.OwnDevice(as("bob")), id, workspace.DestinationPatch{Enabled: new(true)})

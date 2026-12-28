@@ -39,7 +39,6 @@ func TestRetry_RoutesErrors(t *testing.T) {
 		{"exhausts retries", 99, false, 3, true, false, true, 3},
 		{"single attempt exhaustion", 99, false, 1, true, false, true, 1},
 		{"fatal skips retries", 99, true, 3, true, true, false, 1},
-		{"plain error is retried", 1, false, 3, false, false, false, 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

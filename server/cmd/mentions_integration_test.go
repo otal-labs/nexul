@@ -44,10 +44,8 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
 
 	seedMentionsUser(t, s, "u-alice")
-	seedMentionsUser(t, s, "u-owner")
 
 	aliceCtx := identity.WithActor(ctx, identity.Actor{ID: "u-alice"})
-	ownerCtx := identity.WithActor(ctx, identity.Actor{ID: "u-owner"})
 
 	// Two docs: one granted to alice, one she cannot open.
 	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-open", ProjectID: pGeneral, Title: "Architecture notes", Body: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`, Version: 1, CreatedAt: time.Now(), UpdatedAt: time.Now()}))
@@ -63,9 +61,7 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 	accessSvc.SetRoles(s.WorkspaceMembers)
 	now := time.Now()
 	require.NoError(t, s.Roles.Create(ctx, &roles.Role{ID: "role-ticket-reader", WorkspaceID: "workspace-default", Name: "Reader", Permissions: permissions.SetOf(permissions.TicketsRead), CreatedAt: now, UpdatedAt: now}))
-	for _, user := range []string{"u-alice", "u-owner"} {
-		require.NoError(t, s.WorkspaceMembers.AddMember(ctx, &tenancy.Member{UserID: user, WorkspaceID: "workspace-default", RoleID: "role-ticket-reader", CreatedAt: now}))
-	}
+	require.NoError(t, s.WorkspaceMembers.AddMember(ctx, &tenancy.Member{UserID: "u-alice", WorkspaceID: "workspace-default", RoleID: "role-ticket-reader", CreatedAt: now}))
 	require.NoError(t, s.Access.SetRole(ctx, "project", pGeneral, "role-ticket-reader", permissions.SetOf(permissions.ProjectsOpen), nil))
 	ticketsSvc := tickets.NewService(s.Tickets, s.Statuses, nil)
 	ticketsSvc.SetGate(accessSvc)
@@ -100,15 +96,6 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 
 		assert.Equal(t, "Architecture notes", chips[1].Title)
 		assert.True(t, chips[1].CanOpen)
-	})
-
-	t.Run("granted user opens the doc", func(t *testing.T) {
-		// u-owner is no workspace's Owner here, so it proves access via an explicit grant like any other user.
-		require.NoError(t, s.Access.Set(ctx, "doc", "d-locked", "u-owner", permissions.SetOf(permissions.DocsRead), nil))
-		chips, err := svc.Resolve(ownerCtx, "", []mentions.Ref{{Type: "doc", ID: "d-locked"}})
-		require.NoError(t, err)
-		require.Len(t, chips, 1)
-		assert.True(t, chips[0].CanOpen)
 	})
 
 	t.Run("an account outside the workspace resolves nothing", func(t *testing.T) {

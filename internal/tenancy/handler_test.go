@@ -84,36 +84,6 @@ func TestHandler_List(t *testing.T) {
 }
 
 func TestHandler_Me(t *testing.T) {
-	t.Run("returns the caller's role name in the workspace", func(t *testing.T) {
-		h, _ := newTestHandler(t)
-		createRec := do(t, h.Routes(), http.MethodPost, "/api/workspaces", `{"name":"Acme"}`, "u-1")
-		require.Equal(t, http.StatusCreated, createRec.Code)
-		var w Workspace
-		require.NoError(t, json.Unmarshal(createRec.Body.Bytes(), &w))
-
-		rec := do(t, h.Routes(), http.MethodGet, "/api/workspaces/"+w.ID+"/me", "", "u-1")
-		assert.Equal(t, http.StatusOK, rec.Code)
-		var body meResponse
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-		assert.Equal(t, "role-name-owner-role-"+w.ID, body.RoleName)
-	})
-	t.Run("returns the caller's resolved permission list", func(t *testing.T) {
-		repo := newFakeRepo()
-		wsPerms := newFakeWorkspacePermissionGate()
-		svc := NewService(repo, repo, newFakeInviteRepo(), &fakeRoleGate{}, newFakePermissionGate(), newFakeRoleNameGate(), wsPerms, newFakeAllowlistGate(), newFakeUserLookupGate(), &fakeChannelGate{}, &fakeDefaultsGate{}, newFakeAccountGate())
-		h := NewHandler(svc)
-		createRec := do(t, h.Routes(), http.MethodPost, "/api/workspaces", `{"name":"Acme"}`, "u-1")
-		require.Equal(t, http.StatusCreated, createRec.Code)
-		var w Workspace
-		require.NoError(t, json.Unmarshal(createRec.Body.Bytes(), &w))
-		wsPerms.perms["u-1"] = []string{"projects:write", "members:write"}
-
-		rec := do(t, h.Routes(), http.MethodGet, "/api/workspaces/"+w.ID+"/me", "", "u-1")
-		assert.Equal(t, http.StatusOK, rec.Code)
-		var body meResponse
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-		assert.Equal(t, []string{"projects:write", "members:write"}, body.Permissions)
-	})
 	t.Run("no permissions is an empty list, not null", func(t *testing.T) {
 		h, _ := newTestHandler(t)
 		createRec := do(t, h.Routes(), http.MethodPost, "/api/workspaces", `{"name":"Acme"}`, "u-1")

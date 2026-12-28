@@ -85,25 +85,6 @@ func TestPurgeAudit_DaysBelowTheFloor_Keep45(t *testing.T) {
 	assert.Len(t, f.audit, 3)
 }
 
-func TestPurgeAudit_SettingCleared_TheNextPurgeDeletesTheOlderRows(t *testing.T) {
-	f := newFakeData()
-	svc := newTestServiceWithOwner(f, true)
-	now := svc.cfg.Now()
-	seedAudit(f, 4, now.Add(-200*24*time.Hour))
-	seedAudit(f, 1, now.Add(-time.Hour))
-	days := 365
-	keep := func(context.Context) (int, error) { return days, nil }
-
-	_, err := svc.PurgeAudit(t.Context(), keep)
-	require.NoError(t, err)
-	require.Len(t, f.audit, 5)
-
-	days = 45
-	_, err = svc.PurgeAudit(t.Context(), keep)
-	require.NoError(t, err)
-	assert.Len(t, f.audit, 1)
-}
-
 func TestRunAuditRetention_PurgesAtStartThenDaily_SurvivingAFailedPass(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFakeData()

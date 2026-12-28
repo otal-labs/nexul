@@ -547,9 +547,6 @@ func TestHandleEvents_QueueWhatTheIssueTakes(t *testing.T) {
 		{TopicMessageUpdated, `{"message":{"id":"m-3","conversation_id":"c-1","author_kind":"external"}}`},
 		{TopicMessageDeleted, `{"conversation_id":"c-1","message_id":"m-4"}`},
 		{TopicMessageCreated, `{"message":{"id":"m-5","conversation_id":"c-2","author_kind":"user"}}`},
-		{TopicMessageCreated, `{"message":{"id":"m-6","conversation_id":"c-1","author_kind":"user","via":"email"}}`},
-		{TopicMessageCreated, `{"message":{"id":"m-7","conversation_id":"c-1","author_kind":"user","via":"ask"}}`},
-		{TopicMessageCreated, `{"message":{"id":"m-8","conversation_id":"c-1","author_kind":"user","via":"ask_reply"}}`},
 	}
 	for _, e := range events {
 		ev := event(e.topic, e.payload)

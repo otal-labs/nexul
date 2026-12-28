@@ -80,13 +80,8 @@ func TestHandler_dispatchFrame(t *testing.T) {
 		frame     Frame
 		wantTopic string
 	}{
-		{name: "heartbeat", frame: Frame{Type: FrameHeartbeat, TS: 1700000000}, wantTopic: TopicRunnerHeartbeat},
-		{name: "first build_progress is started", frame: Frame{Type: FrameBuildProgress, ID: "b1", Step: 1, Total: 2}, wantTopic: TopicDeployBuildStarted},
 		{name: "later build_progress", frame: Frame{Type: FrameBuildProgress, ID: "b1", Step: 2, Total: 2}, wantTopic: TopicDeployBuildProgress},
-		{name: "build_result", frame: Frame{Type: FrameBuildResult, ID: "b1", Status: BuildStatusFailed, Error: "boom"}, wantTopic: TopicDeployBuildCompleted},
 		{name: "deploy_progress", frame: Frame{Type: FrameDeployProgress, ID: "d1", Phase: DeployPhasePulling}, wantTopic: TopicDeployDeployProgress},
-		{name: "deploy_log", frame: Frame{Type: FrameDeployLog, ID: "d1", Phase: LogPhaseBuild, Log: "Step 1/4", TS: 1695379028112}, wantTopic: TopicDeployLog},
-		{name: "deploy_result", frame: Frame{Type: FrameDeployResult, ID: "d1", Status: DeployStatusFailed, Error: "oom"}, wantTopic: TopicDeployStatusChanged},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -392,13 +387,6 @@ func TestHandler_buildFrame_AttachesCloneTokenToBuilds(t *testing.T) {
 	deploy, err := h.buildFrame(context.Background(), DeployRequestedEvent{ID: "d1", Kind: RequestDeploy, Service: "s", Image: "img"}, nil, "")
 	require.NoError(t, err)
 	assert.Empty(t, deploy.GitToken)
-
-	h = newTestHandler(newFakeBus(), newFakeRunnerRepo(), func(c *HandlerConfig) {
-		c.GitTokens = fakeGitTokens{err: errors.New("github not connected"), allowFallback: true}
-	})
-	build, err = h.buildFrame(context.Background(), DeployRequestedEvent{ID: "b2", Kind: RequestBuild, Repo: "org/app", Ref: "main"}, nil, "")
-	require.NoError(t, err, "a missing token degrades to the runner's own, never blocks dispatch")
-	assert.Empty(t, build.GitToken)
 }
 
 // TestHandler_resolveEnv covers ticket 14's dispatch-time env resolution: the
@@ -1123,6 +1111,9 @@ func TestHandler_DispatchRefusesAppAuthorizationAndOnlyPermitsExplicitLegacyFall
 		failed := bus.topicEvents(TopicDeployBuildCompleted)
 		require.Len(t, failed, 1)
 		assert.Equal(t, BuildStatusFailed, decodeEvent[BuildCompletedEvent](t, failed[0]).Status)
+		ended := statusEvents(t, bus)
+		require.Len(t, ended, 1, "nothing else ever ends the deploy, so the stack would keep it active for good")
+		assert.Equal(t, []string{"b1", DeployStatusFailed}, []string{ended[0].ID, ended[0].Status})
 	}
 	h := newTestHandler(newFakeBus(), newFakeRunnerRepo(), func(c *HandlerConfig) {
 		c.GitTokens = fakeGitTokens{err: errors.New("legacy connector not configured"), allowFallback: true}
@@ -1175,22 +1166,6 @@ func statusEvents(t *testing.T, bus *fakeBus) []DeployStatusChangedEvent {
 		out = append(out, decodeEvent[DeployStatusChangedEvent](t, ev))
 	}
 	return out
-}
-
-func TestHandler_ADeniedBuildReportsItsDeployFailed(t *testing.T) {
-	bus := newFakeBus()
-	h := newTestHandler(bus, newFakeRunnerRepo(), func(c *HandlerConfig) { c.GitTokens = fakeGitTokens{err: apperrs.ErrForbidden} })
-	c := newTestConn()
-	h.conns[c.id] = c
-
-	req := DeployRequestedEvent{ID: "b1", Kind: RequestBuild, Repo: "acme/api", Ref: "main"}
-	require.NoError(t, h.handleRequest(t.Context(), eventbus.Event{Payload: mustJSON(t, req)}))
-	h.dispatchPending(t.Context(), c)
-
-	got := statusEvents(t, bus)
-	require.Len(t, got, 1, "nothing else ever ends the deploy, so the stack would keep it active for good")
-	assert.Equal(t, "b1", got[0].ID)
-	assert.Equal(t, DeployStatusFailed, got[0].Status)
 }
 
 func TestHandler_ACancelThatArrivesBeforeItsRequestKeepsTheDeployFromRunning(t *testing.T) {

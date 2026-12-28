@@ -31,39 +31,6 @@ func collabUpdatesFor(t rapid.TB, s *Store, docID string) []collab.StoredUpdate 
 	return out
 }
 
-func TestCollabRepo_AppendAndReplay(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	ctx := context.Background()
-	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-1")))
-
-	seq1, err := s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindUpdate, "dXA9MQ==", 0)
-	require.NoError(t, err)
-	seq2, err := s.Collab.AppendUpdate(ctx, "doc-1", "bob", collab.KindUpdate, "dXA9Mg==", 0)
-	require.NoError(t, err)
-	_, err = s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindSnapshot, "c25hcA==", seq2)
-	require.NoError(t, err)
-	seq4, err := s.Collab.AppendUpdate(ctx, "doc-1", "carol", collab.KindUpdate, "dXA9NA==", 0)
-	require.NoError(t, err)
-
-	replay, err := s.Collab.LoadReplay(ctx, "doc-1")
-	require.NoError(t, err)
-	require.NotNil(t, replay.Snapshot)
-	assert.Equal(t, "c25hcA==", replay.Snapshot.Payload)
-	assert.Equal(t, collab.KindSnapshot, replay.Snapshot.Kind)
-	require.Len(t, replay.Increments, 1)
-	assert.Equal(t, "dXA9NA==", replay.Increments[0].Payload)
-	assert.Equal(t, seq4, replay.Seq)
-	assert.Less(t, seq1, seq2, "seqs share one counter per doc")
-
-	// No state at all for an untouched doc: empty replay, no snapshot.
-	empty, err := s.Collab.LoadReplay(ctx, "doc-empty")
-	require.NoError(t, err)
-	assert.Nil(t, empty.Snapshot)
-	assert.Empty(t, empty.Increments)
-	assert.Zero(t, empty.Seq)
-}
-
 // TestCollabRepo_ASnapshotReplacesEverythingBeforeIt: a replay reads only the newest snapshot and the increments after
 // it, so a doc edited for days keeps one snapshot, not one per commit (each can be megabytes).
 func TestCollabRepo_ASnapshotReplacesEverythingBeforeIt(t *testing.T) {

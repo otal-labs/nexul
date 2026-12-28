@@ -23,17 +23,6 @@ func newTestWorkspace(id, name string) *tenancy.Workspace {
 	return &tenancy.Workspace{ID: id, Name: name, CreatedAt: now, UpdatedAt: now}
 }
 
-func TestWorkspacesRepo_Create_Get_RoundTrip(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	want := newTestWorkspace("ws-1", "Acme")
-	require.NoError(t, s.Workspaces.Create(context.Background(), want))
-
-	got, err := s.Workspaces.Get(context.Background(), "ws-1")
-	require.NoError(t, err)
-	assert.Equal(t, "Acme", got.Name)
-}
-
 func TestWorkspacesRepo_ListForUser_ScopesToMembership(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

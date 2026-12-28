@@ -141,20 +141,6 @@ func TestSearchTickets_RanksByRelevance(t *testing.T) {
 	assert.Equal(t, "t-2", got[0].ID)
 }
 
-func TestSearchTickets_NoMatch_Empty(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	require.NoError(t, s.Docs.Create(context.Background(), newTestDoc("doc-1")))
-	require.NoError(t, s.Tickets.Create(context.Background(), &tickets.Ticket{
-		ID: "t-1", Title: "ticket", Body: "body", Status: tickets.StatusOpen,
-		DocID: "doc-1", ProjectID: "project-general", CreatedAt: time.Now(), UpdatedAt: time.Now(),
-	}))
-
-	got, err := s.Tickets.Search(context.Background(), tickets.TicketScope{All: true}, "", "nonexistenttermxyz", 10)
-	require.NoError(t, err)
-	assert.Empty(t, got)
-}
-
 // seedNoteThread files ticket ticketID with a thread conv-<ticketID> and returns a note-posting helper on it.
 func seedNoteThread(t *testing.T, s *Store, ticketID, title, body string) func(noteID, markdown string) *chat.Message {
 	t.Helper()

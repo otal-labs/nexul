@@ -23,7 +23,6 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/outbox"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
-	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
@@ -246,40 +245,6 @@ func TestDestinations_ADestinationThatHangsNeverHoldsTheBus(t *testing.T) {
 		return left == 0
 	}, loopWait, 5*time.Millisecond, "no outbox row waits on the destination")
 	assert.Len(t, r.messages("/hang"), 1, "the queue behind it waits its turn")
-}
-
-// A destination whose sends keep failing gives each up after SendAttempts tries, and DisableAfter given up in a row
-// switch it off, skip the rest of its queue, and tell its owner.
-func TestDestinations_SwitchOffAfterSendsFailInARowAndTellTheOwner(t *testing.T) {
-	t.Parallel()
-	f, _, r := destinationFixture(t)
-	ctx := context.Background()
-	broken := addDestination(t, f, r, "broken", "/broken", workspace.DestinationDiscord, workspace.AlertServiceDown)
-	for i := range workspace.DisableAfter + 1 {
-		down := deploy.OutageEvent{WorkspaceID: "workspace-default", ProjectID: "project-general", StackID: f.stack, StackName: "web", Service: fmt.Sprintf("svc-%d", i), ExitCode: 1}
-		require.NoError(t, workspace.HandleDestinationAlert(ctx, f.svc.notifSvc, eventOf(fmt.Sprintf("down-%d", i), deploy.TopicContainerStopped, down)))
-	}
-	start := time.Now()
-	for hour := range 40 {
-		require.NoError(t, f.svc.notifSvc.FlushDestinations(ctx, start.Add(time.Duration(hour)*time.Hour)))
-		f.svc.notifSvc.WaitDestinationSends()
-	}
-
-	assert.Len(t, r.messages("/broken"), workspace.DisableAfter*workspace.SendAttempts)
-	d, err := f.store.Destinations.GetDestination(ctx, broken.ID)
-	require.NoError(t, err)
-	assert.False(t, d.Enabled)
-	log, err := f.svc.notifSvc.DestinationDeliveries(as(uOwner), broken.ID)
-	require.NoError(t, err)
-	require.Len(t, log, workspace.DisableAfter+1)
-	assert.Equal(t, workspace.DeliverySkipped, log[0].Status, "the send behind them is skipped")
-	assert.Equal(t, workspace.DeliveryFailed, log[1].Status)
-	assert.Equal(t, http.StatusInternalServerError, log[1].HTTPStatus)
-	inbox, _, err := f.svc.notifSvc.Page(ctx, uOwner, workspace.InboxFilter{}, paging.Window{Limit: 10})
-	require.NoError(t, err)
-	require.NotEmpty(t, inbox)
-	assert.Equal(t, workspace.KindDestinationOff, inbox[0].Kind)
-	assert.Equal(t, "broken was switched off after 3 sends failed in a row", inbox[0].SubjectTitle)
 }
 
 // Whoever changes a destination's URL becomes its owner, so a person who cannot read a stack cannot point an Owner's
