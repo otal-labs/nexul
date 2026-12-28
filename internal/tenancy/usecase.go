@@ -344,27 +344,6 @@ func (s *Service) MemberRoles(ctx context.Context, workspaceID, userID string) (
 	return out, nil
 }
 
-// MemberRoleName is the name of MemberRoleID's role.
-func (s *Service) MemberRoleName(ctx context.Context, workspaceID, userID string) (string, error) {
-	workspaceID = strings.TrimSpace(workspaceID)
-	userID = strings.TrimSpace(userID)
-	if workspaceID == "" {
-		return "", fmt.Errorf("%w: workspace id is required", apperrs.ErrInvalid)
-	}
-	if userID == "" {
-		return "", fmt.Errorf("%w: user id is required", apperrs.ErrInvalid)
-	}
-	roleID, err := s.MemberRoleID(ctx, workspaceID, userID)
-	if err != nil || roleID == "" {
-		return "", err
-	}
-	name, err := s.roleNames.RoleName(ctx, workspaceID, roleID)
-	if err != nil {
-		return "", fmt.Errorf("resolve role name %s: %w", roleID, err)
-	}
-	return name, nil
-}
-
 // MemberPermissions returns an empty list, not an error, for an unresolvable member. An instance action is in it only
 // when they hold it at instance level: being Owner of a workspace doesn't give it (ADR 0151).
 func (s *Service) MemberPermissions(ctx context.Context, workspaceID, userID string) []string {

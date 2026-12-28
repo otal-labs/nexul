@@ -34,9 +34,6 @@ INSERT INTO conversation_participants (conversation_id, user_id, created_at) VAL
 -- name: GetConversation :one
 SELECT * FROM conversations WHERE id = ?;
 
--- name: GetChannelByName :one
-SELECT * FROM conversations WHERE workspace_id = ? AND kind = 'channel' AND name = ? COLLATE NOCASE;
-
 -- name: GetTicketThread :one
 SELECT * FROM conversations WHERE ticket_id = ?;
 

@@ -145,15 +145,11 @@ type OAuthHandoff struct {
 	ID             string     `json:"-"`
 	InvitationID   string     `json:"-"`
 	OAuthStateHash string     `json:"-"`
-	AcceptanceHash string     `json:"-"`
 	Provider       Provider   `json:"provider"`
 	ProviderUserID string     `json:"-"`
 	Login          string     `json:"login"`
 	Name           string     `json:"name"`
 	AvatarURL      string     `json:"avatar_url"`
-	ExistingUserID string     `json:"-"`
-	AdmittedUserID string     `json:"-"`
-	CompletedAt    *time.Time `json:"completed_at,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
 	ExpiresAt      time.Time  `json:"expires_at"`
 }
@@ -164,7 +160,6 @@ type OAuthHandoffIdentity struct {
 	Login          string
 	Name           string
 	AvatarURL      string
-	ExistingUserID string
 }
 
 // InvitationOAuthStart contains the redirect and state cookie material for an invitation flow.

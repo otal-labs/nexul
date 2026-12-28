@@ -100,12 +100,8 @@ func (s *Service) DescribeTunnel(ctx context.Context, tunnelID string) (*TunnelI
 	if err != nil {
 		return nil, err
 	}
-	tracked := false
-	if s.repo != nil {
-		if _, err := s.repo.GetTunnel(ctx, tunnelID); err == nil {
-			tracked = true
-		}
-	}
+	_, err = s.repo.GetTunnel(ctx, tunnelID)
+	tracked := err == nil
 	return &TunnelInfo{ID: t.ID, Name: t.Name, Status: t.Status, Tracked: tracked, Routes: routes, Records: records}, nil
 }
 
@@ -215,7 +211,59 @@ func (s *Service) RouteTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 	if err := s.require(ctx, permissions.DNSWrite); err != nil {
 		return nil, err
 	}
-	return s.routeTunnelHostname(ctx, in)
+	if strings.TrimSpace(in.Service) == "" {
+		in.Service = s.origin
+	}
+	if err := s.checkTunnelRoute(ctx, in); err != nil {
+		return nil, err
+	}
+	if err := s.checkSameAccount(ctx, in.TunnelID, in.ZoneID); err != nil {
+		return nil, err
+	}
+	p, err := s.tunnelProviderFor(ctx, in.TunnelID)
+	if err != nil {
+		return nil, err
+	}
+	dnsp, err := s.providerFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	name, err := recordNameFor(in.Hostname, in.Zone)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := seenThrough(ctx)
+	defer cancel()
+	t, undo, err := s.reserveTunnelHostname(ctx, p, in)
+	if err != nil {
+		return nil, err
+	}
+	held := t.held()
+	rec, err := s.pointRecord(ctx, dnsp, held, in.ZoneID, t.Hostname, "tunnel:"+t.ID, tunnelRecord(t.ID, name))
+	if err != nil {
+		return nil, errors.Join(err, undo())
+	}
+	left, err := s.removeLeftBehind(ctx, dnsp, held, rec, "tunnel:"+t.ID)
+	if err != nil {
+		return nil, errors.Join(err, s.putBack(ctx, dnsp, in.ZoneID, rec))
+	}
+	evt := s.tunnelEvent(TunnelChangedEvent{
+		TunnelID: t.ID, Name: t.Name, Action: "routed", Hostname: t.Hostname, Service: t.Service,
+	})
+	t, err = s.changeTunnel(ctx, in.TunnelID, func(t *Tunnel) {
+		t.ZoneID, t.Zone = in.ZoneID, strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Zone), "."))
+		t.RecordID, t.RecordAdopted, t.RecordBefore, t.UpdatedAt = rec.ID, rec.reused, rec.before, s.now().UTC()
+		t.LeftRecords = left.after(t.LeftRecords, rec.ID)
+	}, evt)
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("save tunnel route %s: %w", in.TunnelID, err), s.putBack(ctx, dnsp, in.ZoneID, rec))
+	}
+	t.LeftRecord = left.adopted
+	s.recordChanged(ctx, RecordChangedEvent{
+		ZoneID: in.ZoneID, Zone: in.Zone, RecordID: rec.ID, Action: "created",
+		Type: rec.Type, Name: rec.Name, Service: "tunnel:" + in.TunnelID,
+	})
+	return t, nil
 }
 
 // reserveTunnelHostname saves the tunnel's hostname before it routes it: a sign-in being switched on for the copy it names either sees
@@ -317,62 +365,6 @@ func tunnelRecord(tunnelID, name string) RecordInput {
 	return RecordInput{Type: RecordCNAME, Name: name, Content: tunnelID + ".cfargotunnel.com", TTL: 1, Proxied: true}
 }
 
-func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) (*Tunnel, error) {
-	if strings.TrimSpace(in.Service) == "" {
-		in.Service = s.origin
-	}
-	if err := s.checkTunnelRoute(ctx, in); err != nil {
-		return nil, err
-	}
-	if err := s.checkSameAccount(ctx, in.TunnelID, in.ZoneID); err != nil {
-		return nil, err
-	}
-	p, err := s.tunnelProviderFor(ctx, in.TunnelID)
-	if err != nil {
-		return nil, err
-	}
-	dnsp, err := s.providerFor(ctx)
-	if err != nil {
-		return nil, err
-	}
-	name, err := recordNameFor(in.Hostname, in.Zone)
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := seenThrough(ctx)
-	defer cancel()
-	t, undo, err := s.reserveTunnelHostname(ctx, p, in)
-	if err != nil {
-		return nil, err
-	}
-	held := t.held()
-	rec, err := s.pointRecord(ctx, dnsp, held, in.ZoneID, t.Hostname, "tunnel:"+t.ID, tunnelRecord(t.ID, name))
-	if err != nil {
-		return nil, errors.Join(err, undo())
-	}
-	left, err := s.removeLeftBehind(ctx, dnsp, held, rec, "tunnel:"+t.ID)
-	if err != nil {
-		return nil, errors.Join(err, s.putBack(ctx, dnsp, in.ZoneID, rec))
-	}
-	evt := s.tunnelEvent(TunnelChangedEvent{
-		TunnelID: t.ID, Name: t.Name, Action: "routed", Hostname: t.Hostname, Service: t.Service,
-	})
-	t, err = s.changeTunnel(ctx, in.TunnelID, func(t *Tunnel) {
-		t.ZoneID, t.Zone = in.ZoneID, strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Zone), "."))
-		t.RecordID, t.RecordAdopted, t.RecordBefore, t.UpdatedAt = rec.ID, rec.reused, rec.before, s.now().UTC()
-		t.LeftRecords = left.after(t.LeftRecords, rec.ID)
-	}, evt)
-	if err != nil {
-		return nil, errors.Join(fmt.Errorf("save tunnel route %s: %w", in.TunnelID, err), s.putBack(ctx, dnsp, in.ZoneID, rec))
-	}
-	t.LeftRecord = left.adopted
-	s.recordChanged(ctx, RecordChangedEvent{
-		ZoneID: in.ZoneID, Zone: in.Zone, RecordID: rec.ID, Action: "created",
-		Type: rec.Type, Name: rec.Name, Service: "tunnel:" + in.TunnelID,
-	})
-	return t, nil
-}
-
 // pointRecord writes the record of a tunnel's or a service's own hostname. held, the one it has, is updated in place rather
 // than colliding on the name; one deleted at the provider since is made again, and one a stopped attempt made is reused. One
 // still needed under its old name, as the instance's own address is until it is changed, is left and a new one made, and so is
@@ -463,16 +455,12 @@ func (s *Service) putBack(ctx context.Context, dnsp DNSProvider, zoneID string, 
 // leaveAdopted lets go of a record that was there before its holder, putting back what it was if Nexul changed it, and says
 // its name. One that has been changed again since, or that something else needs as it is, stays as it is.
 func (s *Service) leaveAdopted(ctx context.Context, dnsp DNSProvider, held Record, service string) (string, error) {
-	records, err := dnsp.ListRecords(ctx, held.ZoneID)
-	if err != nil {
-		return "", s.classify(err)
+	now, err := s.recordNow(ctx, dnsp, held)
+	if err != nil || now == nil {
+		return "", err
 	}
-	i := slices.IndexFunc(records, func(r Record) bool { return r.ID == held.ID })
-	if i < 0 {
-		return "", nil
-	}
-	name := records[i].Name
-	if held.before == nil || !records[i].is(name, RecordInput{Type: held.Type, Content: held.Content}) {
+	name := now.Name
+	if held.before == nil || !now.is(name, RecordInput{Type: held.Type, Content: held.Content}) {
 		return name, nil
 	}
 	err = s.recordFree(ctx, held.ID, service, name)
@@ -804,9 +792,6 @@ func (s *Service) deleteTunnelRecord(ctx context.Context, t *Tunnel) (left strin
 // cloudflaredImage is the pinned tunnel-agent image; the token in env selects the tunnel.
 const cloudflaredImage = "cloudflare/cloudflared:latest"
 
-// cloudflaredHealthURL is cloudflared's readiness endpoint on the metrics port the command below opens.
-const cloudflaredHealthURL = "http://localhost:20241/ready"
-
 func cloudflaredCommand() []string {
 	return []string{"tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:20241", "run"}
 }
@@ -872,10 +857,6 @@ func (s *Service) ProvisionTunnelAgent(ctx context.Context, tunnelID string, spe
 	}
 	if spec.Strategy == "" {
 		spec.Strategy = "run"
-	}
-	// Every service definition needs a health URL; cloudflared's /ready answers once the tunnel is connected.
-	if spec.HealthURL == "" {
-		spec.HealthURL = cloudflaredHealthURL
 	}
 	if spec.Env == nil {
 		spec.Env = map[string]string{}

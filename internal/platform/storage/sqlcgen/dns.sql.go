@@ -1048,33 +1048,6 @@ func (q *Queries) NextTrialDeadline(ctx context.Context, deadline int64) (int64,
 	return column_1, err
 }
 
-const saveAccessServiceToken = `-- name: SaveAccessServiceToken :exec
-INSERT INTO dns_access_service_token (id, token_id, client_id, client_secret, created_at, updated_at)
-VALUES (1, ?, ?, ?, ?, ?)
-ON CONFLICT(id) DO UPDATE SET
-  token_id = excluded.token_id, client_id = excluded.client_id,
-  client_secret = excluded.client_secret, updated_at = excluded.updated_at
-`
-
-type SaveAccessServiceTokenParams struct {
-	TokenID      string
-	ClientID     string
-	ClientSecret string
-	CreatedAt    int64
-	UpdatedAt    int64
-}
-
-func (q *Queries) SaveAccessServiceToken(ctx context.Context, arg SaveAccessServiceTokenParams) error {
-	_, err := q.db.ExecContext(ctx, saveAccessServiceToken,
-		arg.TokenID,
-		arg.ClientID,
-		arg.ClientSecret,
-		arg.CreatedAt,
-		arg.UpdatedAt,
-	)
-	return err
-}
-
 const saveExposure = `-- name: SaveExposure :exec
 INSERT INTO dns_exposures (id, gateway_id, hostname, service, service_id, port, zone_id, zone, record_id, record_adopted, record_before, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

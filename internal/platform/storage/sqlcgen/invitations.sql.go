@@ -71,7 +71,6 @@ SET oauth_state_hash = NULL,
     login = ?,
     name = ?,
     avatar_url = ?,
-    existing_user_id = ?,
     expires_at = ?
 WHERE oauth_state_hash = ? AND expires_at > ? AND acceptance_hash IS NULL
 `
@@ -82,7 +81,6 @@ type CompleteOAuthHandoffTransitionParams struct {
 	Login          sql.NullString
 	Name           sql.NullString
 	AvatarUrl      sql.NullString
-	ExistingUserID sql.NullString
 	ExpiresAt      int64
 	OauthStateHash sql.NullString
 	ExpiresAt_2    int64
@@ -95,7 +93,6 @@ func (q *Queries) CompleteOAuthHandoffTransition(ctx context.Context, arg Comple
 		arg.Login,
 		arg.Name,
 		arg.AvatarUrl,
-		arg.ExistingUserID,
 		arg.ExpiresAt,
 		arg.OauthStateHash,
 		arg.ExpiresAt_2,

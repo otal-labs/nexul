@@ -81,7 +81,7 @@ func (in CreateExposureInput) Validate() error {
 	return nil
 }
 
-// ExposureSummary is the token-free view deploy needs to inject routing labels: hostname and port only.
+// ExposureSummary is what a service page lists of an exposure: hostname and port only.
 type ExposureSummary struct {
 	Hostname string `json:"hostname"`
 	Port     int    `json:"port"`

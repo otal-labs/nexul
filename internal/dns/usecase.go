@@ -341,9 +341,6 @@ func (s *Service) GetRecord(ctx context.Context, zoneID, recordID string) (*Reco
 
 // CheckRecordPropagation verifies one of a zone's records has propagated to public DNS.
 func (s *Service) CheckRecordPropagation(ctx context.Context, zoneID, recordID string) error {
-	if err := s.require(ctx, permissions.DNSRead); err != nil {
-		return err
-	}
 	rec, err := s.GetRecord(ctx, zoneID, recordID)
 	if err != nil {
 		return err
@@ -620,22 +617,15 @@ func (s *Service) cloudflareConnected(ctx context.Context) (bool, error) {
 // classify maps a bad token or missing zone to fatal (never retried);
 // provider API failures stay retryable.
 func (s *Service) classify(err error) error {
-	switch {
-	case errors.Is(err, apperrs.ErrUnauthorized), errors.Is(err, apperrs.ErrForbidden), errors.Is(err, apperrs.ErrNotFound):
+	if errors.Is(err, apperrs.ErrUnauthorized) || errors.Is(err, apperrs.ErrForbidden) || errors.Is(err, apperrs.ErrNotFound) {
 		return apperrs.Fatal(err)
-	case errors.Is(err, apperrs.ErrRetryable):
-		return err
-	default:
-		return err
 	}
+	return err
 }
 
 // recordChanged publishes a provider record change that has no local row via
 // the outbox, best-effort.
 func (s *Service) recordChanged(ctx context.Context, ev RecordChangedEvent) {
-	if s.repo == nil {
-		return
-	}
 	if err := s.repo.RecordChanged(ctx, s.recordEvent(ev)); err != nil {
 		slog.WarnContext(ctx, "record a dns record change", "zone_id", ev.ZoneID, "record_id", ev.RecordID, "error", err)
 	}

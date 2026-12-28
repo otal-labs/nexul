@@ -81,7 +81,7 @@ func newGitHubLinkHarness(t *testing.T, gh *fakeGranter) (*Service, *fakeUserSto
 	s, users, _, settings := newTestHarness(gh)
 	_, err := settings.Set(t.Context(), "https://deploy.example.com")
 	require.NoError(t, err)
-	_, err = settings.SetGitHubOAuth(t.Context(), "Iv1.acme", "secret")
+	_, err = settings.SetProviderOAuth(t.Context(), ProviderGitHub, "Iv1.acme", "secret")
 	require.NoError(t, err)
 	links := &fakeGitHubLinks{links: map[string]GitHubLink{}}
 	s.cfg.GitHubLinks = links

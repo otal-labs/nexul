@@ -772,7 +772,7 @@ func (r *TicketsRepo) LinkPR(ctx context.Context, id string, ref tickets.PRRef, 
 		if err != nil {
 			return fmt.Errorf("link pr to ticket %s: %w", id, err)
 		}
-		err = q.LinkTicketPR(ctx, sqlcgen.LinkTicketPRParams{
+		_, err = q.PutTicketPRLinkRow(ctx, sqlcgen.PutTicketPRLinkRowParams{
 			TicketID: id, PrOwner: owner, PrRepo: repo, PrNumber: int64(ref.Number),
 			PrTitle: ref.Title, PrSha: ref.SHA, PrState: string(state), LinkedAt: time.Now().Unix(),
 		})
@@ -807,7 +807,7 @@ func (r *TicketsRepo) UnlinkPR(ctx context.Context, id string, ref tickets.PRRef
 			if l.PrNumber != int64(ref.Number) || !strings.EqualFold(l.PrOwner, ref.Owner) || !strings.EqualFold(l.PrRepo, ref.Repo) {
 				continue
 			}
-			err := q.DeleteTicketPRLink(ctx, sqlcgen.DeleteTicketPRLinkParams{TicketID: id, PrOwner: l.PrOwner, PrRepo: l.PrRepo, PrNumber: l.PrNumber})
+			err := q.DeleteTicketPRLinkRow(ctx, sqlcgen.DeleteTicketPRLinkRowParams{TicketID: id, PrOwner: l.PrOwner, PrRepo: l.PrRepo, PrNumber: l.PrNumber})
 			if err != nil {
 				return fmt.Errorf("unlink pr from ticket %s: %w", id, err)
 			}
@@ -963,7 +963,7 @@ func (r *TicketsRepo) LinkBranch(ctx context.Context, id string, link tickets.Br
 		if err != nil {
 			return fmt.Errorf("link branch to ticket %s: %w", id, err)
 		}
-		err = q.LinkTicketBranch(ctx, sqlcgen.LinkTicketBranchParams{
+		_, err = q.PutTicketBranchLinkRow(ctx, sqlcgen.PutTicketBranchLinkRowParams{
 			TicketID: id, BranchOwner: owner, BranchRepo: repo, BranchName: link.Branch, LinkedAt: time.Now().Unix(),
 		})
 		if err != nil {
@@ -984,7 +984,7 @@ func (r *TicketsRepo) UnlinkBranch(ctx context.Context, id string, link tickets.
 			if l.BranchName != link.Branch || !strings.EqualFold(l.BranchOwner, link.Owner) || !strings.EqualFold(l.BranchRepo, link.Repo) {
 				continue
 			}
-			err := q.DeleteTicketBranchLink(ctx, sqlcgen.DeleteTicketBranchLinkParams{TicketID: id, BranchOwner: l.BranchOwner, BranchRepo: l.BranchRepo, BranchName: l.BranchName})
+			err := q.DeleteTicketBranchLinkRow(ctx, sqlcgen.DeleteTicketBranchLinkRowParams{TicketID: id, BranchOwner: l.BranchOwner, BranchRepo: l.BranchRepo, BranchName: l.BranchName})
 			if err != nil {
 				return fmt.Errorf("unlink branch from ticket %s: %w", id, err)
 			}

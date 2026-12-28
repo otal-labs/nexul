@@ -65,20 +65,6 @@ func TestChatRepo_CreateConversation_GetConversation_RoundTrip(t *testing.T) {
 	assert.Equal(t, "workspace-default", got.WorkspaceID)
 }
 
-func TestChatRepo_GetChannelByName_RoundTrip(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	seedChatUser(t, s, "u-1")
-	require.NoError(t, s.Chat.CreateConversation(context.Background(), newTestConversation("conv-1", chat.KindChannel, "general", "", "u-1"), []string{"u-1"}))
-
-	got, err := s.Chat.GetChannelByName(context.Background(), "workspace-default", "general")
-	require.NoError(t, err)
-	assert.Equal(t, "conv-1", got.ID)
-
-	_, err = s.Chat.GetChannelByName(context.Background(), "workspace-default", "does-not-exist")
-	require.ErrorIs(t, err, apperrs.ErrNotFound)
-}
-
 // The write itself places a thread, so one built from an older read still lands where its ticket, doc or project is.
 func TestChatRepo_CreateConversation_PlacesAThreadWithWhatItIsAbout(t *testing.T) {
 	t.Parallel()

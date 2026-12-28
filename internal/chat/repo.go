@@ -59,8 +59,6 @@ type Repo interface {
 	AddParticipants(ctx context.Context, id string, userIDs []string, at time.Time, evts ...eventbus.OutboxEvent) error
 	// RemoveParticipants removes members from a conversation; someone not in it is skipped.
 	RemoveParticipants(ctx context.Context, id string, userIDs []string, evts ...eventbus.OutboxEvent) error
-	// GetChannelByName finds a workspace's channel by its name, ignoring case; apperrs.ErrNotFound if none exists yet.
-	GetChannelByName(ctx context.Context, workspaceID, name string) (*Conversation, error)
 	// GetTicketThread returns ErrNotFound if the thread hasn't been lazily created yet.
 	GetTicketThread(ctx context.Context, ticketID string) (*Conversation, error)
 	// HasTicketThreads batches the exists-check for many ticket ids into one query.

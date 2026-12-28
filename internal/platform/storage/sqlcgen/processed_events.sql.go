@@ -36,17 +36,3 @@ func (q *Queries) CountProcessedEvent(ctx context.Context, eventID string) (int6
 	err := row.Scan(&count)
 	return count, err
 }
-
-const recordProcessedEvent = `-- name: RecordProcessedEvent :exec
-INSERT OR IGNORE INTO processed_events (event_id, processed_at) VALUES (?, ?)
-`
-
-type RecordProcessedEventParams struct {
-	EventID     string
-	ProcessedAt int64
-}
-
-func (q *Queries) RecordProcessedEvent(ctx context.Context, arg RecordProcessedEventParams) error {
-	_, err := q.db.ExecContext(ctx, recordProcessedEvent, arg.EventID, arg.ProcessedAt)
-	return err
-}
