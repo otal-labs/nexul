@@ -18,7 +18,7 @@ func (s *Service) HandleCheckFailed(ctx context.Context, ev eventbus.Event) erro
 	if err != nil || stack == nil {
 		return err
 	}
-	ticketID, err := s.FileOrComment(ctx, stack, checkSubject(p.CheckID), checkTitle(p), checkBody(p), checkRepeat(p))
+	ticketID, err := s.FileOrComment(ctx, stack, ev.ID, checkSubject(p.CheckID), checkTitle(p), checkBody(p), checkRepeat(p))
 	if err != nil {
 		return err
 	}
@@ -38,7 +38,7 @@ func (s *Service) HandleCheckRecovered(ctx context.Context, ev eventbus.Event) e
 	}
 	comment := fmt.Sprintf("Check `%s` passed again at %s after failing since %s. This ticket stays open until someone closes it.",
 		p.CheckName, back.UTC().Format(time.RFC3339), p.StartedAt.UTC().Format(time.RFC3339))
-	ticketID, err := s.CommentOpen(ctx, stack, checkSubject(p.CheckID), comment)
+	ticketID, err := s.CommentOpen(ctx, stack, ev.ID, checkSubject(p.CheckID), comment)
 	if err != nil {
 		return err
 	}

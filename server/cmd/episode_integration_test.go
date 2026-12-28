@@ -44,9 +44,9 @@ func newEpisodeCase(t *testing.T, f permFixture, db *sql.DB) episodeCase {
 	switchCrashTickets(t, f, f.stack, true)
 	stack, err := d.GetStack(as(uOwner), f.stack)
 	require.NoError(t, err)
-	c.ticketID, err = d.FileOrComment(ctx, stack, "web", "web crashed", "It went down.", "")
+	c.ticketID, err = d.FileOrComment(ctx, stack, "evt-crash", "web", "web crashed", "It went down.", "")
 	require.NoError(t, err)
-	_, err = d.FileOrComment(ctx, stack, "web", "web crashed", "", "web crashed again.")
+	_, err = d.FileOrComment(ctx, stack, "evt-crash-again", "web", "web crashed", "", "web crashed again.")
 	require.NoError(t, err)
 
 	at := func(m int) int64 { return start.Add(time.Duration(m) * time.Minute).Unix() }

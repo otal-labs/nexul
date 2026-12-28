@@ -18,11 +18,13 @@ type TicketDesk interface {
 	// File opens a ticket in the project with developer, a login or empty for nobody, and returns its id. key names what it
 	// is filed for: the same key again, as after a crash before the id was kept, returns the ticket it opened.
 	File(ctx context.Context, key, projectID, title, body, developer string) (string, error)
+	// FiledAs is the id File gives a ticket filed for key.
+	FiledAs(key string) string
 	// Open reports whether the ticket still exists, is not in the done stage, and sits in projectID's workspace: one moved
 	// to another is read by people who know nothing of the stack.
 	Open(ctx context.Context, projectID, ticketID string) (bool, error)
-	// Comment adds body to the ticket's thread.
-	Comment(ctx context.Context, ticketID, body string) error
+	// Comment adds body to the ticket's thread, once for each key.
+	Comment(ctx context.Context, ticketID, key, body string) error
 }
 
 // SetCrashTickets wires the crash ticket switch's ticket desk and its links; unset, the consumers do nothing.
@@ -42,7 +44,7 @@ func (s *Service) HandleContainerStopped(ctx context.Context, ev eventbus.Event)
 		return err
 	}
 	link := s.episodeLink(ctx, stack, p.OutageID)
-	ticketID, err := s.FileOrComment(ctx, stack, p.Service, crashTitle(p), crashBody(p, link)+suspect, crashRepeat(p, link)+suspect)
+	ticketID, err := s.FileOrComment(ctx, stack, ev.ID, p.Service, crashTitle(p), crashBody(p, link)+suspect, crashRepeat(p, link)+suspect)
 	if err != nil {
 		return err
 	}
@@ -56,7 +58,7 @@ func (s *Service) HandleContainerRecovered(ctx context.Context, ev eventbus.Even
 	if err != nil || stack == nil {
 		return err
 	}
-	ticketID, err := s.CommentOpen(ctx, stack, p.Service, crashRecovered(p))
+	ticketID, err := s.CommentOpen(ctx, stack, ev.ID, p.Service, crashRecovered(p))
 	if err != nil {
 		return err
 	}
@@ -90,7 +92,7 @@ func (s *Service) HandleErrorRateCrossed(ctx context.Context, ev eventbus.Event)
 		return err
 	}
 	link := s.episodeLink(ctx, stack, p.EpisodeID)
-	ticketID, err := s.FileOrComment(ctx, stack, errorRateSubject, errorRateTitle(p), errorRateBody(p, link)+suspect, errorRateRepeat(p, link)+suspect)
+	ticketID, err := s.FileOrComment(ctx, stack, ev.ID, errorRateSubject, errorRateTitle(p), errorRateBody(p, link)+suspect, errorRateRepeat(p, link)+suspect)
 	if err != nil {
 		return err
 	}
@@ -104,7 +106,7 @@ func (s *Service) HandleErrorRateRecovered(ctx context.Context, ev eventbus.Even
 	if err != nil || stack == nil {
 		return err
 	}
-	ticketID, err := s.CommentOpen(ctx, stack, errorRateSubject, errorRateRecovered(p))
+	ticketID, err := s.CommentOpen(ctx, stack, ev.ID, errorRateSubject, errorRateRecovered(p))
 	if err != nil {
 		return err
 	}
@@ -154,8 +156,9 @@ func (s *Service) ticketsOn(stack *Stack) bool { return s.desk != nil && stack.C
 
 // FileOrComment opens a ticket in the stack's project for subject, naming the stack's runbooks, unless its earlier
 // ticket is still open, in which case repeat is added to that one, and returns the ticket; "" while the stack's crash
-// tickets are off. A subject is a service name, or errorRateSubject for a stack's error-rate episodes.
-func (s *Service) FileOrComment(ctx context.Context, stack *Stack, subject, title, body, repeat string) (string, error) {
+// tickets are off. A subject is a service name, or errorRateSubject for a stack's error-rate episodes. The event eventID
+// does this once: handled again, it finds the ticket it filed or the comment it left.
+func (s *Service) FileOrComment(ctx context.Context, stack *Stack, eventID, subject, title, body, repeat string) (string, error) {
 	if !s.ticketsOn(stack) {
 		return "", nil
 	}
@@ -163,11 +166,15 @@ func (s *Service) FileOrComment(ctx context.Context, stack *Stack, subject, titl
 	if err != nil {
 		return "", err
 	}
+	key := "crash\x00" + stack.ProjectID + "\x00" + stack.ID + "\x00" + subject + "\x00" + eventID
+	if open && last == s.desk.FiledAs(key) {
+		return last, nil
+	}
 	if open {
-		return last, s.desk.Comment(ctx, last, repeat)
+		return last, s.desk.Comment(ctx, last, eventID, repeat)
 	}
 	owner := s.assignee(ctx, stack, serviceOf(subject), "")
-	id, err := s.desk.File(ctx, "crash\x00"+stack.ProjectID+"\x00"+stack.ID+"\x00"+subject+"\x00"+last, stack.ProjectID, title, body+s.runbookSection(ctx, stack)+owner.Reason, owner.Login)
+	id, err := s.desk.File(ctx, key, stack.ProjectID, title, body+s.runbookSection(ctx, stack)+owner.Reason, owner.Login)
 	if err != nil {
 		return "", fmt.Errorf("open ticket for %s on stack %s: %w", subject, stack.ID, err)
 	}
@@ -183,7 +190,7 @@ func serviceOf(subject string) string {
 }
 
 // CommentOpen adds comment to subject's ticket when it is still open and returns it, and does nothing otherwise.
-func (s *Service) CommentOpen(ctx context.Context, stack *Stack, subject, comment string) (string, error) {
+func (s *Service) CommentOpen(ctx context.Context, stack *Stack, eventID, subject, comment string) (string, error) {
 	if !s.ticketsOn(stack) {
 		return "", nil
 	}
@@ -191,7 +198,7 @@ func (s *Service) CommentOpen(ctx context.Context, stack *Stack, subject, commen
 	if err != nil || !open {
 		return "", err
 	}
-	return id, s.desk.Comment(ctx, id, comment)
+	return id, s.desk.Comment(ctx, id, eventID, comment)
 }
 
 // lastCrashTicket is the id of subject's newest linked ticket, "" for none, and whether it is open.

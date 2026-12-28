@@ -897,6 +897,22 @@ func TestHandleStatusChanged(t *testing.T) {
 		require.Len(t, lines, 1)
 		assert.Equal(t, LogLine{Seq: 1, TS: s.now().UnixMilli(), Phase: "", Text: "deploy failed: oom-killed"}, lines[0])
 	})
+	t.Run("an event that comes again after a later step failed writes its line once", func(t *testing.T) {
+		repo := newFakeRepo()
+		s := newTestService(repo)
+		require.NoError(t, repo.Create(t.Context(), &Deploy{ID: "d1", Status: StatusPending}))
+		ev := eventbus.Event{Payload: mustMarshal(t, DeployStatusChangedEvent{ID: "d1", Status: string(StatusFailed), Error: "oom-killed"})}
+		repo.updateErr = errors.New("database is locked")
+		require.ErrorIs(t, s.HandleStatusChanged(t.Context(), ev), repo.updateErr)
+		repo.updateErr = nil
+		require.NoError(t, s.HandleStatusChanged(t.Context(), ev))
+		require.NoError(t, s.HandleStatusChanged(t.Context(), ev))
+
+		lines, err := s.Log(t.Context(), "d1", 0)
+		require.NoError(t, err)
+		require.Len(t, lines, 1)
+		assert.Equal(t, "deploy failed: oom-killed", lines[0].Text)
+	})
 	t.Run("failed with a log write error is reported", func(t *testing.T) {
 		repo := newFakeRepo()
 		repo.appendErr = errors.New("disk full")
