@@ -74,7 +74,7 @@ func transcriptLineHandler(chatSvc *chat.Service, links workspaceLinks) eventbus
 		if err != nil {
 			return err
 		}
-		base, err := links.WorkspaceURL(ctx, c.WorkspaceID)
+		base, err := links.pageRoot(ctx, c.WorkspaceID)
 		if err != nil {
 			return err
 		}

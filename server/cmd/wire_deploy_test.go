@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
@@ -24,11 +25,26 @@ func TestDeployProjectStore_LinkRepo(t *testing.T) {
 
 	require.NoError(t, store.LinkRepo(ctx, "project-general", "acme", "app"))
 	require.NoError(t, store.LinkRepo(ctx, "project-general", "acme", "app"), "re-linking to the same project is a no-op")
+	require.NoError(t, store.LinkRepo(ctx, "project-general", "Acme", "App"), "a host's names ignore capitals")
 
 	err := store.LinkRepo(ctx, "p-other", "acme", "app")
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, apperrs.ErrConflict))
 	assert.Contains(t, err.Error(), "already belongs to another project")
+}
+
+func TestDeployProjectStore_ARepositoryInOtherCapitals_IsTheProjectsOwn(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	withMachineM1(t, f)
+
+	stack, err := f.svc.deploySvc.CreateStack(as(uOwner), deploy.Stack{
+		Name: "storefront", ProjectID: pGeneral, Machine: "m1", Strategy: deploy.StrategyRun, DockerNetwork: "net",
+		BuildSource: &deploy.BuildSource{RepoOwner: "Acme", RepoName: "App", Branch: "main", Dockerfile: "Dockerfile"},
+	}, nil)
+	require.NoError(t, err)
+
+	assert.Equal(t, "acme/app", stack.BuildSource.RepoOwner+"/"+stack.BuildSource.RepoName, "the spelling a push finds it by")
 }
 
 func TestDeployProjectStore_IsTestsRepo(t *testing.T) {

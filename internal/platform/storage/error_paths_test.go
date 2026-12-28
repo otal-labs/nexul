@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/tickets"
 )
 
 func TestReadFunctions_ClosedDB_Error(t *testing.T) {
@@ -27,7 +28,7 @@ func TestReadFunctions_ClosedDB_Error(t *testing.T) {
 	require.Error(t, err)
 	_, err = s.Tickets.ListByDoc(context.Background(), "x")
 	require.Error(t, err)
-	_, err = s.Tickets.Search(context.Background(), "x", 10)
+	_, err = s.Tickets.Search(context.Background(), tickets.TicketScope{All: true}, "x", 10)
 	require.Error(t, err)
 
 	_, err = s.Deploys.GetByID(context.Background(), "x")

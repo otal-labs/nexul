@@ -1570,7 +1570,11 @@ func (s *Service) Search(ctx context.Context, query string, limit int) ([]Search
 	if limit < 1 {
 		limit = 20
 	}
-	results, err := s.repo.Search(ctx, query, limit)
+	scope, err := s.readScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	results, err := s.repo.Search(ctx, scope, query, limit)
 	if err != nil {
 		return nil, fmt.Errorf("search tickets: %w", err)
 	}

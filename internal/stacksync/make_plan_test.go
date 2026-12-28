@@ -109,6 +109,10 @@ func TestExport_IsTheFileThatChangesNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, p.Changes)
 	assert.Empty(t, p.Notes)
+	w.file = strings.Replace(text, "acme/shop", "Acme/Shop", 1)
+	p, err = s.Plan(alice(t), "pr-1")
+	require.NoError(t, err)
+	assert.Empty(t, p.Changes, "a repository's capitals are its host's")
 	w.fail["List"] = errStore
 	_, err = s.Export(alice(t), "pr-1")
 	require.ErrorIs(t, err, errStore)

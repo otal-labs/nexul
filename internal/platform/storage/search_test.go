@@ -135,7 +135,7 @@ func TestSearchTickets_RanksByRelevance(t *testing.T) {
 		Status: tickets.StatusOpen, DocID: "doc-1", ProjectID: "project-general", CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}))
 
-	got, err := s.Tickets.Search(context.Background(), "storage", 10)
+	got, err := s.Tickets.Search(context.Background(), tickets.TicketScope{All: true}, "storage", 10)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 	assert.Equal(t, "t-2", got[0].ID)
@@ -150,7 +150,7 @@ func TestSearchTickets_NoMatch_Empty(t *testing.T) {
 		DocID: "doc-1", ProjectID: "project-general", CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}))
 
-	got, err := s.Tickets.Search(context.Background(), "nonexistenttermxyz", 10)
+	got, err := s.Tickets.Search(context.Background(), tickets.TicketScope{All: true}, "nonexistenttermxyz", 10)
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
@@ -174,7 +174,7 @@ func seedNoteThread(t *testing.T, s *Store, ticketID, title, body string) func(n
 
 func searchIDs(t *testing.T, s *Store, query string) []string {
 	t.Helper()
-	hits, err := s.Tickets.Search(context.Background(), query, 10)
+	hits, err := s.Tickets.Search(context.Background(), tickets.TicketScope{All: true}, query, 10)
 	require.NoError(t, err)
 	ids := make([]string, 0, len(hits))
 	for _, h := range hits {
@@ -395,7 +395,7 @@ func TestTicketsRepo_Page_RanksAsSearchAndFiltersInSQL(t *testing.T) {
 		byID[tk.ID] = tk
 		ageOrder = append(ageOrder, tk.ID)
 	}
-	hits, err := s.Tickets.Search(t.Context(), "login", 1000)
+	hits, err := s.Tickets.Search(t.Context(), tickets.TicketScope{All: true}, "login", 1000)
 	require.NoError(t, err)
 	var ranked []string
 	for _, h := range hits {
