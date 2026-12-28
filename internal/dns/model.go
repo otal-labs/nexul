@@ -84,6 +84,11 @@ type RecordInput struct {
 	Proxied bool `json:"proxied"`
 }
 
+// pointsAtTunnel reports whether a record leads to a Cloudflare tunnel, which has to be proxied.
+func pointsAtTunnel(t RecordType, content string) bool {
+	return t == RecordCNAME && strings.HasSuffix(strings.ToLower(strings.TrimSuffix(strings.TrimSpace(content), ".")), ".cfargotunnel.com")
+}
+
 // Validate rejects records that cannot be created. TTL 0 means the provider's
 // default; negative TTLs are always invalid.
 func (r RecordInput) Validate() error {

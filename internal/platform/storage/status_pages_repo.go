@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -114,11 +113,7 @@ func (r *StatusPagesRepo) IncidentSummaries(ctx context.Context, projectID strin
 	if len(incidentIDs) == 0 {
 		return out, nil
 	}
-	list, err := json.Marshal(incidentIDs)
-	if err != nil {
-		return nil, fmt.Errorf("encode incident ids: %w", err)
-	}
-	rows, err := r.q.ListStatusPageNotes(ctx, sqlcgen.ListStatusPageNotesParams{ProjectID: projectID, IncidentIds: string(list)})
+	rows, err := r.q.ListStatusPageNotes(ctx, sqlcgen.ListStatusPageNotesParams{ProjectID: projectID, IncidentIds: idsJSON(incidentIDs)})
 	if err != nil {
 		return nil, fmt.Errorf("list summaries of status page %s: %w", projectID, err)
 	}

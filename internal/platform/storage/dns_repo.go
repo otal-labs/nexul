@@ -148,7 +148,7 @@ func (r *DNSRepo) SaveGateway(ctx context.Context, g dns.Gateway, evts ...eventb
 
 func (r *DNSRepo) saveGateway(ctx context.Context, tx *sql.Tx, g dns.Gateway) error {
 	err := r.q.WithTx(tx).SaveGateway(ctx, sqlcgen.SaveGatewayParams{
-		ID: g.ID, Kind: string(g.Kind), DockerNetwork: g.DockerNetwork, Machine: g.Machine, Networks: networksListJSON(g.Networks),
+		ID: g.ID, Kind: string(g.Kind), DockerNetwork: g.DockerNetwork, Machine: g.Machine, Networks: idsJSON(g.Networks),
 		ServiceID: g.ServiceID, ServiceName: g.ServiceName, TunnelID: g.TunnelID, ZoneID: g.ZoneID, Zone: g.Zone,
 		ServerAddress: g.ServerAddress, CreatedAt: g.CreatedAt.Unix(), UpdatedAt: g.UpdatedAt.Unix(),
 	})
@@ -428,7 +428,7 @@ func (r *DNSRepo) DeleteExposure(ctx context.Context, exposureID string, evts ..
 func toGateway(row sqlcgen.DnsGateway) *dns.Gateway {
 	return &dns.Gateway{
 		ID: row.ID, Kind: dns.GatewayKind(row.Kind), DockerNetwork: row.DockerNetwork, Machine: row.Machine,
-		Networks:  networksListFromJSON(row.Networks),
+		Networks:  decodeJSON(row.Networks, []string{}),
 		ServiceID: row.ServiceID, ServiceName: row.ServiceName, TunnelID: row.TunnelID,
 		ZoneID: row.ZoneID, Zone: row.Zone, ServerAddress: row.ServerAddress,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
@@ -440,25 +440,6 @@ func toGateways(rows []sqlcgen.DnsGateway) []*dns.Gateway {
 	for _, row := range rows {
 		out = append(out, toGateway(row))
 	}
-	return out
-}
-
-// networksListJSON/networksListFromJSON persist Gateway.Networks the way stacks_repo.go persists other
-// string-list columns: best-effort marshal, empty-safe unmarshal.
-func networksListJSON(networks []string) string {
-	if len(networks) == 0 {
-		return "[]"
-	}
-	b, err := json.Marshal(networks)
-	if err != nil {
-		return "[]"
-	}
-	return string(b)
-}
-
-func networksListFromJSON(raw string) []string {
-	var out []string
-	_ = json.Unmarshal([]byte(raw), &out) //nolint:errcheck // only this server writes the column; a bad value reads as no networks
 	return out
 }
 
@@ -494,19 +475,6 @@ func decodeLeft(stored string) (left []dns.LeftRecord, err error) {
 		err = json.Unmarshal([]byte(stored), &left)
 	}
 	return left, err
-}
-
-// each converts rows, or fails with the first that can't be read.
-func each[Row, T any](rows []Row, to func(Row) (*T, error)) ([]*T, error) {
-	var out []*T
-	for _, row := range rows {
-		v, err := to(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, v)
-	}
-	return out, nil
 }
 
 func toExposure(row sqlcgen.DnsExposure) (*dns.Exposure, error) {
@@ -711,11 +679,7 @@ func toTrial(row sqlcgen.DnsTrial) *dns.Trial {
 }
 
 func toTrials(rows []sqlcgen.DnsTrial) []*dns.Trial {
-	out := make([]*dns.Trial, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toTrial(row))
-	}
-	return out
+	return toAll(rows, toTrial)
 }
 
 func (r *DNSRepo) GetTrialSettings(ctx context.Context) (dns.TrialSettings, error) {

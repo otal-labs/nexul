@@ -143,10 +143,7 @@ func toInstall(row sqlcgen.IntegrationInstall) (*integrations.Install, error) {
 	if err := json.Unmarshal([]byte(row.Scopes), &install.Scopes); err != nil {
 		return nil, fmt.Errorf("decode scopes for install %s: %w", install.ID, err)
 	}
-	if row.RevokedAt.Valid {
-		t := time.Unix(row.RevokedAt.Int64, 0).UTC()
-		install.RevokedAt = &t
-	}
+	install.RevokedAt = unixPtrFromNull(row.RevokedAt)
 	return install, nil
 }
 
@@ -198,14 +195,8 @@ func toIntegrationToken(row sqlcgen.IntegrationToken) *integrations.IntegrationT
 		Prefix:    row.Prefix,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
 	}
-	if row.LastUsedAt.Valid {
-		t := time.Unix(row.LastUsedAt.Int64, 0).UTC()
-		token.LastUsedAt = &t
-	}
-	if row.RevokedAt.Valid {
-		t := time.Unix(row.RevokedAt.Int64, 0).UTC()
-		token.RevokedAt = &t
-	}
+	token.LastUsedAt = unixPtrFromNull(row.LastUsedAt)
+	token.RevokedAt = unixPtrFromNull(row.RevokedAt)
 	return token
 }
 

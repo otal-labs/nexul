@@ -89,11 +89,7 @@ func (s chainSnapshot) Page(fromSeq int64, limit int) ([]integrations.ChainRow, 
 	if err != nil {
 		return nil, fmt.Errorf("read audit chain from %d: %w", fromSeq, err)
 	}
-	out := make([]integrations.ChainRow, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toChainRow(row))
-	}
-	return out, nil
+	return toAll(rows, toChainRow), nil
 }
 
 func (s chainSnapshot) Unchained() (int64, error) {

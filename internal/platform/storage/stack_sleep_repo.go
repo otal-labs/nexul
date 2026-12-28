@@ -27,11 +27,7 @@ func (r *StackSleepRepo) CopiesOn(ctx context.Context, machine string) ([]deploy
 	if err != nil {
 		return nil, fmt.Errorf("list branch copies on %s: %w", machine, err)
 	}
-	out := make([]deploy.CopyState, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toCopyState(row))
-	}
-	return out, nil
+	return toAll(rows, toCopyState), nil
 }
 
 func (r *StackSleepRepo) CopiesOfContainers(ctx context.Context, containerIDs []string) (map[string]deploy.CopyState, error) {

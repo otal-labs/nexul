@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/modelservice"
@@ -42,11 +41,7 @@ func toTranscript(row sqlcgen.CallTranscript) transcripts.Transcript {
 }
 
 func toTranscripts(rows []sqlcgen.CallTranscript) []transcripts.Transcript {
-	out := make([]transcripts.Transcript, len(rows))
-	for i, row := range rows {
-		out[i] = toTranscript(row)
-	}
-	return out
+	return toAll(rows, toTranscript)
 }
 
 func (r *CallTranscriptsRepo) Insert(ctx context.Context, t transcripts.Transcript, evts ...eventbus.OutboxEvent) error {
@@ -351,25 +346,18 @@ func (r *CallTranscriptsRepo) SpeechService(ctx context.Context) (transcripts.Sp
 		return transcripts.SpeechService{}, fmt.Errorf("get speech service: %w", err)
 	}
 	st := transcripts.SpeechService{Settings: modelservice.Settings{URL: row.Url, Model: row.Model}, UpdatedBy: row.UpdatedBy, UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC()}
-	if row.ApiKey == "" {
-		return st, nil
+	key, lost, err := openOrLost(ctx, r.encKey, row.ApiKey, "the speech service's key")
+	if err != nil || lost {
+		return transcripts.SpeechService{}, err
 	}
-	key, err := crypto.Decrypt(r.encKey, row.ApiKey)
-	if err != nil {
-		warnLost(ctx, row.ApiKey, "the speech service's key")
-		return transcripts.SpeechService{}, nil
-	}
-	st.Key = string(key)
+	st.Key = key
 	return st, nil
 }
 
 func (r *CallTranscriptsRepo) SetSpeechService(ctx context.Context, s transcripts.SpeechService, evts ...eventbus.OutboxEvent) error {
-	sealed := ""
-	if s.Key != "" {
-		var err error
-		if sealed, err = crypto.Encrypt(r.encKey, []byte(s.Key)); err != nil {
-			return fmt.Errorf("encrypt speech service key: %w", err)
-		}
+	sealed, err := sealSetting(r.encKey, s.Key, "encrypt speech service key")
+	if err != nil {
+		return err
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)

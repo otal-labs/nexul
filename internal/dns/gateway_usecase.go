@@ -308,7 +308,7 @@ func (s *Service) deployProxyGateway(ctx context.Context, in InstanceProxyInput)
 		evts = append(evts, s.gatewayEvent(GatewayChangedEvent{GatewayID: g.ID, Kind: g.Kind, DockerNetwork: g.DockerNetwork, Action: "created"}))
 	}
 	g.ServiceID = provisioned.ServiceID
-	if g.ServerAddress == "" && in.Domain != "" {
+	if g.ServerAddress == "" {
 		g.ServerAddress = s.publicAddress(ctx, in.Domain)
 	}
 	g.UpdatedAt = s.now().UTC()
@@ -405,12 +405,12 @@ func (s *Service) provisionProxy(ctx context.Context, spec AgentSpec) (*AgentPro
 	return provisioned, nil
 }
 
-// publicAddress is what the domain resolves to, IPv4 first, for the A/AAAA records later exposures create; empty
-// when it does not resolve yet.
+// publicAddress is what the domain resolves to, IPv4 first, for the records later exposures create; the domain itself
+// when it does not resolve yet, as in a setup whose next step makes its record.
 func (s *Service) publicAddress(ctx context.Context, domain string) string {
 	addrs, err := s.ResolveHost(ctx, domain)
 	if err != nil || len(addrs) == 0 {
-		return ""
+		return domain
 	}
 	for _, a := range addrs {
 		if ip := net.ParseIP(a); ip != nil && ip.To4() != nil {

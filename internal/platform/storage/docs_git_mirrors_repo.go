@@ -29,18 +29,14 @@ func (r *DocsRepo) EnabledMirrors(ctx context.Context) ([]*docs.Mirror, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list enabled docs mirrors: %w", err)
 	}
-	out := make([]*docs.Mirror, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, mirrorFromRow(row))
-	}
-	return out, nil
+	return toAll(rows, mirrorFromRow), nil
 }
 
 // SaveMirror writes the mirror's settings and asks for a push.
 func (r *DocsRepo) SaveMirror(ctx context.Context, m *docs.Mirror, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).UpsertDocsGitMirror(ctx, sqlcgen.UpsertDocsGitMirrorParams{
-			ProjectID: m.ProjectID, Repository: m.Repository, Path: m.Path, Enabled: boolToInt(m.Enabled),
+			ProjectID: m.ProjectID, Repository: m.Repository, Path: m.Path, Enabled: boolToInt(m.Enabled), TriedHash: askedMark(),
 			UpdatedBy: m.UpdatedBy, UpdatedAt: m.UpdatedAt.Unix(),
 		})
 		if err != nil {
@@ -50,10 +46,13 @@ func (r *DocsRepo) SaveMirror(ctx context.Context, m *docs.Mirror, evts ...event
 	})
 }
 
+// askedMark is a tried hash no file set has and no other request shares.
+func askedMark() string { return "asked " + ids.New() }
+
 // RequestMirrorPush marks the row so the next pass pushes, whatever one under way records.
 func (r *DocsRepo) RequestMirrorPush(ctx context.Context, projectID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		if err := r.q.WithTx(tx).RequestDocsGitMirrorPush(ctx, sqlcgen.RequestDocsGitMirrorPushParams{Asked: "asked " + ids.New(), ProjectID: projectID}); err != nil {
+		if err := r.q.WithTx(tx).RequestDocsGitMirrorPush(ctx, sqlcgen.RequestDocsGitMirrorPushParams{Asked: askedMark(), ProjectID: projectID}); err != nil {
 			return err
 		}
 		return insertOutboxRows(ctx, tx, evts)
@@ -62,13 +61,9 @@ func (r *DocsRepo) RequestMirrorPush(ctx context.Context, projectID string, evts
 
 // RecordMirrorTry stores the outcome of a pass that began from the hash began, with its events.
 func (r *DocsRepo) RecordMirrorTry(ctx context.Context, m *docs.Mirror, began string, evts ...eventbus.OutboxEvent) error {
-	var at int64
-	if m.PushedAt != nil {
-		at = m.PushedAt.Unix()
-	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).RecordDocsGitMirrorTry(ctx, sqlcgen.RecordDocsGitMirrorTryParams{
-			Began: began, TriedHash: m.TriedHash, LastError: m.Error, PushedAt: at, PushedDocs: int64(m.PushedDocs), PushedSha: m.PushedSHA, ProjectID: m.ProjectID,
+			Began: began, TriedHash: m.TriedHash, LastError: m.Error, PushedAt: unixOrZero(m.PushedAt), PushedDocs: int64(m.PushedDocs), PushedSha: m.PushedSHA, ProjectID: m.ProjectID,
 		})
 		if err != nil {
 			return fmt.Errorf("record docs mirror try of project %s: %w", m.ProjectID, err)
@@ -106,9 +101,6 @@ func mirrorFromRow(row sqlcgen.DocsGitMirror) *docs.Mirror {
 		PushedDocs: int(row.PushedDocs), Error: row.LastError, UpdatedBy: row.UpdatedBy, UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 		TriedHash: row.TriedHash, PushedSHA: row.PushedSha,
 	}
-	if row.PushedAt != 0 {
-		at := time.Unix(row.PushedAt, 0).UTC()
-		m.PushedAt = &at
-	}
+	m.PushedAt = optionalTime(row.PushedAt)
 	return m
 }

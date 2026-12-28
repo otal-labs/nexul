@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"slices"
 	"strings"
@@ -488,6 +489,9 @@ func (f *fakeProvider) CreateRecord(_ context.Context, zoneID string, in RecordI
 	defer f.mu.Unlock()
 	if f.createErr != nil {
 		return nil, f.createErr
+	}
+	if in.Type == RecordA && net.ParseIP(in.Content).To4() == nil {
+		return nil, fmt.Errorf("%w: content for A record must be a valid IPv4 address", apperrs.ErrInvalid)
 	}
 	f.nextID++
 	rec := &Record{ID: "r" + itoa(f.nextID), ZoneID: zoneID, Type: in.Type, Name: fullName(zoneID, in.Name), Content: in.Content, TTL: in.TTL, Proxied: in.Proxied}

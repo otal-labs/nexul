@@ -24,14 +24,8 @@ type PATsRepo struct {
 }
 
 func (r *PATsRepo) Create(ctx context.Context, p *auth.PersonalAccessToken, evts ...eventbus.OutboxEvent) error {
-	ask, err := askToolsJSON(p.AskTools)
-	if err != nil {
-		return err
-	}
-	projects, err := askToolsJSON(p.ProjectIDs)
-	if err != nil {
-		return err
-	}
+	ask := idsJSON(p.AskTools)
+	projects := idsJSON(p.ProjectIDs)
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).CreatePAT(ctx, sqlcgen.CreatePATParams{
 			ID:             p.ID,
@@ -176,10 +170,7 @@ func (r *PATsRepo) GetByPreviousRefresh(ctx context.Context, hash string) (*auth
 }
 
 func (r *PATsRepo) SetAskTools(ctx context.Context, id, userID string, tools []string, evts ...eventbus.OutboxEvent) error {
-	ask, err := askToolsJSON(tools)
-	if err != nil {
-		return err
-	}
+	ask := idsJSON(tools)
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetPATAskTools(ctx, sqlcgen.SetPATAskToolsParams{AskTools: ask, ID: id, UserID: userID})
 		if err := affectedOne(n, err, "set ask tools of pat %s", id); err != nil {
@@ -190,10 +181,7 @@ func (r *PATsRepo) SetAskTools(ctx context.Context, id, userID string, tools []s
 }
 
 func (r *PATsRepo) SetProjects(ctx context.Context, id, userID string, projectIDs []string, evts ...eventbus.OutboxEvent) error {
-	projects, err := askToolsJSON(projectIDs)
-	if err != nil {
-		return err
-	}
+	projects := idsJSON(projectIDs)
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetPATProjects(ctx, sqlcgen.SetPATProjectsParams{ProjectIds: projects, ID: id, UserID: userID})
 		if err := affectedOne(n, err, "set projects of pat %s", id); err != nil {
@@ -217,17 +205,6 @@ func (r *PATsRepo) RunAskTools(ctx context.Context, userID string) ([]string, er
 		out = append(out, tools...)
 	}
 	return out, nil
-}
-
-func askToolsJSON(tools []string) (string, error) {
-	if tools == nil {
-		tools = []string{}
-	}
-	b, err := json.Marshal(tools)
-	if err != nil {
-		return "", fmt.Errorf("encode ask tools: %w", err)
-	}
-	return string(b), nil
 }
 
 func toPAT(row sqlcgen.PersonalAccessToken) (*auth.PersonalAccessToken, error) {
@@ -254,17 +231,8 @@ func toPAT(row sqlcgen.PersonalAccessToken) (*auth.PersonalAccessToken, error) {
 	if err := json.Unmarshal([]byte(row.ProjectIds), &p.ProjectIDs); err != nil {
 		return nil, fmt.Errorf("decode projects of pat %s: %w", row.ID, err)
 	}
-	if row.ExpiresAt.Valid {
-		t := time.Unix(row.ExpiresAt.Int64, 0).UTC()
-		p.ExpiresAt = &t
-	}
-	if row.LastUsedAt.Valid {
-		t := time.Unix(row.LastUsedAt.Int64, 0).UTC()
-		p.LastUsedAt = &t
-	}
-	if row.RevokedAt.Valid {
-		t := time.Unix(row.RevokedAt.Int64, 0).UTC()
-		p.RevokedAt = &t
-	}
+	p.ExpiresAt = unixPtrFromNull(row.ExpiresAt)
+	p.LastUsedAt = unixPtrFromNull(row.LastUsedAt)
+	p.RevokedAt = unixPtrFromNull(row.RevokedAt)
 	return p, nil
 }

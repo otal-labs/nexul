@@ -205,7 +205,6 @@ func (r *NotificationsRepo) Reword(ctx context.Context, userID string, kind work
 	})
 }
 
-// DeleteExpired deletes every notification created before createdBefore, then every one read before readBefore.
 func (r *NotificationsRepo) PeopleNotifiedSince(ctx context.Context, kind workspace.Kind, subjectType workspace.SubjectType, subjectID string, since time.Time) ([]string, error) {
 	people, err := r.q.ListPeopleNotifiedSince(ctx, sqlcgen.ListPeopleNotifiedSinceParams{Since: since.Unix(), Kind: string(kind), SubjectType: string(subjectType), SubjectID: subjectID})
 	if err != nil {
@@ -214,6 +213,7 @@ func (r *NotificationsRepo) PeopleNotifiedSince(ctx context.Context, kind worksp
 	return people, nil
 }
 
+// DeleteExpired deletes every notification created before createdBefore, then every one read before readBefore.
 func (r *NotificationsRepo) DeleteExpired(ctx context.Context, readBefore, createdBefore time.Time) (read, old int64, err error) {
 	err = r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)

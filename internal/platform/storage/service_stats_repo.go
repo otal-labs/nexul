@@ -37,7 +37,7 @@ func (r *ServiceStatsRepo) ServicesOnMachine(ctx context.Context, machine string
 	}
 	out := make([]deploy.MachineService, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, deploy.MachineService{StackID: row.StackID, ProjectID: row.ProjectID, Slug: row.Slug, Service: row.Name, ContainerName: row.ContainerName})
+		out = append(out, deploy.MachineService{StackID: row.StackID, Slug: row.Slug, Service: row.Name, ContainerName: row.ContainerName})
 	}
 	return out, nil
 }

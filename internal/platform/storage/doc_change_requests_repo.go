@@ -59,15 +59,7 @@ func (r *DocsRepo) ListOpenChangeRequests(ctx context.Context, docID string) ([]
 	if err != nil {
 		return nil, fmt.Errorf("list change requests of doc %s: %w", docID, err)
 	}
-	out := make([]*docs.ChangeRequest, 0, len(rows))
-	for _, row := range rows {
-		c, err := toChangeRequest(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-	}
-	return out, nil
+	return each(rows, toChangeRequest)
 }
 
 func (r *DocsRepo) CountOpenChangeRequests(ctx context.Context, docID string) (int, error) {
@@ -124,9 +116,6 @@ func toChangeRequest(row sqlcgen.DocChangeRequest) (*docs.ChangeRequest, error) 
 		ProposedBy: row.ProposedBy, ProposedVia: row.ProposedVia, ProposedAt: time.Unix(row.ProposedAt, 0).UTC(),
 		DecidedBy: row.DecidedBy, Version: int(row.Version.Int64),
 	}
-	if row.DecidedAt.Valid {
-		at := time.Unix(row.DecidedAt.Int64, 0).UTC()
-		c.DecidedAt = &at
-	}
+	c.DecidedAt = unixPtrFromNull(row.DecidedAt)
 	return c, nil
 }

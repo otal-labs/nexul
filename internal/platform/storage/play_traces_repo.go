@@ -32,12 +32,8 @@ func (r *PlayTracesRepo) Enabled(ctx context.Context) (bool, error) {
 
 // SetEnabled saves the choice and who made it.
 func (r *PlayTracesRepo) SetEnabled(ctx context.Context, on bool, setBy string, at time.Time, ev eventbus.OutboxEvent) error {
-	var v int64
-	if on {
-		v = 1
-	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).SetPlayTracesEnabled(ctx, sqlcgen.SetPlayTracesEnabledParams{Enabled: v, UpdatedBy: setBy, UpdatedAt: at.Unix()})
+		err := r.q.WithTx(tx).SetPlayTracesEnabled(ctx, sqlcgen.SetPlayTracesEnabledParams{Enabled: boolToInt(on), UpdatedBy: setBy, UpdatedAt: at.Unix()})
 		if err != nil {
 			return fmt.Errorf("set play traces setting: %w", err)
 		}

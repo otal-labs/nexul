@@ -17,7 +17,7 @@ import (
 var _ deploy.EpisodeRepo = (*EpisodesRepo)(nil)
 
 // EpisodesRepo backs deploy.EpisodeRepo: reads over outages, error-rate and degraded episodes and the records their timelines
-// gather. It writes nothing.
+// gather. It writes who acknowledged one and its retrospective's doc.
 type EpisodesRepo struct {
 	db *sql.DB
 	w  *Serializer

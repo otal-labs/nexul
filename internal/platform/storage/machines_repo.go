@@ -55,11 +55,7 @@ func (r *MachinesRepo) List(ctx context.Context) ([]*runner.Machine, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list machines: %w", err)
 	}
-	out := make([]*runner.Machine, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toMachine(row))
-	}
-	return out, nil
+	return toAll(rows, toMachine), nil
 }
 
 func (r *MachinesRepo) ListIn(ctx context.Context, ids []string) ([]*runner.Machine, error) {
@@ -67,11 +63,7 @@ func (r *MachinesRepo) ListIn(ctx context.Context, ids []string) ([]*runner.Mach
 	if err != nil {
 		return nil, fmt.Errorf("list machines in a set: %w", err)
 	}
-	out := make([]*runner.Machine, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toMachine(row))
-	}
-	return out, nil
+	return toAll(rows, toMachine), nil
 }
 
 func (r *MachinesRepo) Update(ctx context.Context, id string, p runner.MachinePatch, evts ...eventbus.OutboxEvent) error {

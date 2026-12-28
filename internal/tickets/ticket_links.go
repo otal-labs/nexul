@@ -15,22 +15,23 @@ import (
 
 // Links returns both directions of a ticket's found-in, blocked-by and parent links, and its merges.
 func (s *Service) Links(ctx context.Context, id string) (*LinkSet, error) {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
+	return readOf(ctx, s, strings.TrimSpace(id), s.LinksOf)
+}
+
+// LinksOf is Links for a ticket already loaded.
+func (s *Service) LinksOf(ctx context.Context, t *Ticket) (*LinkSet, error) {
+	if err := s.require(ctx, t.ProjectID, permissions.TicketsRead); err != nil {
+		return nil, fmt.Errorf("list links for ticket %s: %w", t.ID, err)
 	}
-	if _, err := s.load(ctx, id, permissions.TicketsRead); err != nil {
-		return nil, fmt.Errorf("list links for ticket %s: %w", id, err)
-	}
-	from, to, err := s.repo.ListLinkEnds(ctx, id)
+	from, to, err := s.repo.ListLinkEnds(ctx, t.ID)
 	if err != nil {
-		return nil, fmt.Errorf("list links for ticket %s: %w", id, err)
+		return nil, fmt.Errorf("list links for ticket %s: %w", t.ID, err)
 	}
 	if from, err = s.readableEnds(ctx, from); err != nil {
-		return nil, fmt.Errorf("list links for ticket %s: %w", id, err)
+		return nil, fmt.Errorf("list links for ticket %s: %w", t.ID, err)
 	}
 	if to, err = s.readableEnds(ctx, to); err != nil {
-		return nil, fmt.Errorf("list links for ticket %s: %w", id, err)
+		return nil, fmt.Errorf("list links for ticket %s: %w", t.ID, err)
 	}
 	return buildLinkSet(from, to), nil
 }

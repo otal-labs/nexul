@@ -220,10 +220,7 @@ func (s *Service) requireSeen(ctx context.Context, projectID string) error {
 
 // load fetches a ticket the caller may act on with action.
 func (s *Service) load(ctx context.Context, id string, action permissions.Action) (*Ticket, error) {
-	if strings.TrimSpace(id) == "" {
-		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
-	}
-	t, err := s.repo.GetByID(ctx, id)
+	t, err := s.stored(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -231,6 +228,24 @@ func (s *Service) load(ctx context.Context, id string, action permissions.Action
 		return nil, err
 	}
 	return t, nil
+}
+
+// stored loads the ticket id names and checks no access: what it is handed to does.
+func (s *Service) stored(ctx context.Context, id string) (*Ticket, error) {
+	if strings.TrimSpace(id) == "" {
+		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
+	}
+	return s.repo.GetByID(ctx, id)
+}
+
+// readOf is one of the reads that take a loaded ticket and check the caller's access to it, for a caller with only its id.
+func readOf[T any](ctx context.Context, s *Service, id string, read func(context.Context, *Ticket) (T, error)) (T, error) {
+	t, err := s.stored(ctx, id)
+	if err != nil {
+		var none T
+		return none, err
+	}
+	return read(ctx, t)
 }
 
 // readable keeps the tickets the caller may read.
@@ -1720,19 +1735,25 @@ func (s *Service) ListByPR(ctx context.Context, owner, repo string, number int) 
 
 // ListLinks returns the PR and branch links recorded against a ticket (development section).
 func (s *Service) ListLinks(ctx context.Context, id string) ([]PRLink, []BranchLink, error) {
-	if strings.TrimSpace(id) == "" {
-		return nil, nil, fmt.Errorf("%w: ticket id is required", apperrs.ErrInvalid)
-	}
-	if _, err := s.load(ctx, id, permissions.TicketsRead); err != nil {
-		return nil, nil, fmt.Errorf("list links for ticket %s: %w", id, err)
-	}
-	prs, err := s.repo.ListPRLinks(ctx, id)
+	t, err := s.stored(ctx, id)
 	if err != nil {
-		return nil, nil, fmt.Errorf("list pr links for ticket %s: %w", id, err)
+		return nil, nil, err
 	}
-	branches, err := s.repo.ListBranchLinks(ctx, id)
+	return s.ListLinksOf(ctx, t)
+}
+
+// ListLinksOf is ListLinks for a ticket already loaded.
+func (s *Service) ListLinksOf(ctx context.Context, t *Ticket) ([]PRLink, []BranchLink, error) {
+	if err := s.require(ctx, t.ProjectID, permissions.TicketsRead); err != nil {
+		return nil, nil, fmt.Errorf("list links for ticket %s: %w", t.ID, err)
+	}
+	prs, err := s.repo.ListPRLinks(ctx, t.ID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("list branch links for ticket %s: %w", id, err)
+		return nil, nil, fmt.Errorf("list pr links for ticket %s: %w", t.ID, err)
+	}
+	branches, err := s.repo.ListBranchLinks(ctx, t.ID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list branch links for ticket %s: %w", t.ID, err)
 	}
 	return prs, branches, nil
 }

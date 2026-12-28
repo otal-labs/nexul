@@ -190,7 +190,7 @@ func TestTrial_AGatewayProvisionedForAnExposureThatThenFailsIsStillRemoved(t *te
 func TestTrial_AnExposureAndTheGatewayItProvisionedAreOneTrialAndARestartedRevertStillNamesBoth(t *testing.T) {
 	store := openStore(t)
 	// The hostname's record is there already, so the create adopts it and the revert must say it left it.
-	before := dns.Record{ID: "rec-before", ZoneID: "z1", Type: dns.RecordA, Name: "app.example.com", Content: "deploy.example.com"}
+	before := dns.Record{ID: "rec-before", ZoneID: "z1", Type: dns.RecordCNAME, Name: "app.example.com", Content: "deploy.example.com"}
 	w, prov := &world{records: []dns.Record{before}}, &trialProvisioner{}
 	e, err := worldService(t, store, w, prov, trialStart).CreateExposure(asPerson(false), exposeOnTrial("app.example.com", ""))
 	require.NoError(t, err)

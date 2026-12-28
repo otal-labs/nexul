@@ -5,12 +5,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/url"
 	"time"
 
-	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
@@ -27,39 +25,19 @@ type NotificationDestinationsRepo struct {
 	encKey []byte
 }
 
-func (r *NotificationDestinationsRepo) seal(plain string) (string, error) {
-	if plain == "" {
-		return "", nil
-	}
-	sealed, err := crypto.Encrypt(r.encKey, []byte(plain))
-	if err != nil {
-		return "", fmt.Errorf("seal destination secret: %w", err)
-	}
-	return sealed, nil
-}
-
+// open reads one sealed under another auth secret, as after a restore without the old one, as none until it is entered again.
 func (r *NotificationDestinationsRepo) open(sealed, id string) (string, error) {
-	if sealed == "" {
-		return "", nil
-	}
-	// Sealed under another auth secret, as after a restore without the old one, it reads as none until it is entered again.
-	plain, err := crypto.Decrypt(r.encKey, sealed)
-	if err != nil && !errors.Is(err, crypto.ErrDecrypt) {
-		return "", fmt.Errorf("open destination secret: %w", err)
-	}
-	if err != nil {
-		warnLost(context.Background(), sealed, "a secret of notification destination "+id)
-	}
-	return string(plain), nil
+	plain, _, err := openOrLost(context.Background(), r.encKey, sealed, "a secret of notification destination "+id)
+	return plain, err
 }
 
 // CreateDestination inserts d with evts in the same transaction.
 func (r *NotificationDestinationsRepo) CreateDestination(ctx context.Context, d *workspace.Destination, evts ...eventbus.OutboxEvent) error {
-	sealedURL, err := r.seal(d.URL)
+	sealedURL, err := sealSetting(r.encKey, d.URL, "seal destination secret")
 	if err != nil {
 		return err
 	}
-	sealedSecret, err := r.seal(d.Secret)
+	sealedSecret, err := sealSetting(r.encKey, d.Secret, "seal destination secret")
 	if err != nil {
 		return err
 	}
@@ -107,11 +85,11 @@ func (r *NotificationDestinationsRepo) UpdateDestination(ctx context.Context, id
 
 // saveDestination saves d over stored; what d has none of could not be read, or was never set, and stays as it is stored.
 func (r *NotificationDestinationsRepo) saveDestination(ctx context.Context, q *sqlcgen.Queries, d *workspace.Destination, stored sqlcgen.NotificationDestination) error {
-	sealedURL, err := r.seal(d.URL)
+	sealedURL, err := sealSetting(r.encKey, d.URL, "seal destination secret")
 	if err != nil {
 		return err
 	}
-	sealedSecret, err := r.seal(d.Secret)
+	sealedSecret, err := sealSetting(r.encKey, d.Secret, "seal destination secret")
 	if err != nil {
 		return err
 	}
@@ -287,15 +265,7 @@ func (r *NotificationDestinationsRepo) DeleteFinishedBefore(ctx context.Context,
 }
 
 func (r *NotificationDestinationsRepo) toDestinations(rows []sqlcgen.NotificationDestination) ([]*workspace.Destination, error) {
-	out := make([]*workspace.Destination, 0, len(rows))
-	for _, row := range rows {
-		d, err := r.toDestination(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, d)
-	}
-	return out, nil
+	return each(rows, r.toDestination)
 }
 
 // readDestination is toDestination with its owner's account read: a closed one's destination is off whatever its row says,
@@ -316,11 +286,9 @@ func (r *NotificationDestinationsRepo) DestinationsOf(ctx context.Context, owner
 	if err != nil {
 		return nil, fmt.Errorf("list the destinations of %s: %w", ownerID, err)
 	}
-	out := make([]workspace.OwnedDestination, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, workspace.OwnedDestination(row))
-	}
-	return out, nil
+	return toAll(rows, func(row sqlcgen.ListDestinationsOfOwnerRow) workspace.OwnedDestination {
+		return workspace.OwnedDestination(row)
+	}), nil
 }
 
 func (r *NotificationDestinationsRepo) toDestination(row sqlcgen.NotificationDestination) (*workspace.Destination, error) {
@@ -349,11 +317,7 @@ func (r *NotificationDestinationsRepo) toDestination(row sqlcgen.NotificationDes
 }
 
 func toDestinationDeliveries(rows []sqlcgen.NotificationDelivery) []*workspace.Delivery {
-	out := make([]*workspace.Delivery, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toDestinationDelivery(row))
-	}
-	return out
+	return toAll(rows, toDestinationDelivery)
 }
 
 func toDestinationDelivery(row sqlcgen.NotificationDelivery) *workspace.Delivery {

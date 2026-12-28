@@ -70,22 +70,14 @@ func (r *MeetingsRepo) PageVisible(ctx context.Context, workspaceID, userID stri
 	if err != nil {
 		return nil, 0, fmt.Errorf("read meetings: %w", err)
 	}
-	byID := make(map[string]sqlcgen.Meeting, len(rows))
-	for _, row := range rows {
-		byID[row.ID] = row
-	}
-	ordered := make([]sqlcgen.Meeting, 0, len(ids))
-	for _, id := range ids {
-		if row, ok := byID[id]; ok {
-			ordered = append(ordered, row)
-		}
-	}
-	ms, err := withInvitees(ctx, r.q, ordered)
+	ms, err := withInvitees(ctx, r.q, inOrder(ids, rows, meetingRowID))
 	if err != nil {
 		return nil, 0, err
 	}
 	return ms, total, nil
 }
+
+func meetingRowID(row sqlcgen.Meeting) string { return row.ID }
 
 func (r *MeetingsRepo) Replacements(ctx context.Context, seriesIDs []string) ([]*calendar.Meeting, error) {
 	if len(seriesIDs) == 0 {
@@ -208,17 +200,7 @@ func (r *MeetingsRepo) FindVisible(ctx context.Context, workspaceID, userID stri
 	if err != nil {
 		return nil, fmt.Errorf("read found meetings: %w", err)
 	}
-	byID := make(map[string]sqlcgen.Meeting, len(found))
-	for _, row := range found {
-		byID[row.ID] = row
-	}
-	ordered := make([]sqlcgen.Meeting, 0, len(ids))
-	for _, id := range ids {
-		if row, ok := byID[id]; ok {
-			ordered = append(ordered, row)
-		}
-	}
-	return withInvitees(ctx, r.q, ordered)
+	return withInvitees(ctx, r.q, inOrder(ids, found, meetingRowID))
 }
 
 // meetingFindQuery selects the ids of the meetings in a workspace userID organises or is invited to whose title or
@@ -237,7 +219,6 @@ func meetingFindQuery(workspaceID, userID string, words []string, limit int) (st
 	return b.String(), append(args, limit)
 }
 
-// saveMeetings upserts each meeting with its invitees inside the caller's transaction, keeping a reply already stored.
 // refuseTakenSlot runs inside the write, so two people changing one occurrence at once never both split it off.
 func refuseTakenSlot(ctx context.Context, q *sqlcgen.Queries, m *calendar.Meeting) error {
 	if m.SeriesID == "" || m.ReplacesAt == nil {
@@ -253,6 +234,7 @@ func refuseTakenSlot(ctx context.Context, q *sqlcgen.Queries, m *calendar.Meetin
 	return nil
 }
 
+// saveMeetings upserts each meeting with its invitees inside the caller's transaction, keeping a reply already stored.
 func saveMeetings(ctx context.Context, q *sqlcgen.Queries, meetings []*calendar.Meeting) error {
 	for _, m := range meetings {
 		if err := refuseTakenSlot(ctx, q, m); err != nil {

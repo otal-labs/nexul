@@ -593,7 +593,7 @@ func reopen(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src string, at 
 	if err != nil || cell.Status != mv.ClosedIn {
 		return notFoundIfNoRows(err)
 	}
-	to, pos, err := reopenAt(ctx, tx, q, src, mv)
+	to, pos, err := reopenAt(ctx, tx, q, src, cell.CategoryID.String, mv)
 	if err != nil {
 		return err
 	}
@@ -605,7 +605,7 @@ func reopen(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src string, at 
 }
 
 // reopenAt is the column and position the duplicate reopens in; a column deleted since takes no ticket.
-func reopenAt(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src string, mv mergeMoved) (string, int64, error) {
+func reopenAt(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src, categoryID string, mv mergeMoved) (string, int64, error) {
 	projectID, err := ticketProject(ctx, q, src)
 	if err != nil {
 		return "", 0, err
@@ -621,11 +621,7 @@ func reopenAt(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src string, m
 	if err != nil {
 		return "", 0, notFoundIfNoRows(err)
 	}
-	row, err := q.GetTicketStatusAndCategory(ctx, src)
-	if err != nil {
-		return "", 0, notFoundIfNoRows(err)
-	}
-	pos, err := nextTicketPosition(ctx, tx, to, row.CategoryID.String)
+	pos, err := nextTicketPosition(ctx, tx, to, categoryID)
 	return to, int64(pos), err
 }
 

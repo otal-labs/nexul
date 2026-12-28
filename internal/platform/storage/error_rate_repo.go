@@ -82,9 +82,6 @@ func toErrorRateEpisode(row sqlcgen.ErrorRateEpisode) *deploy.ErrorRateEpisode {
 		Requests: row.Requests, Errors: row.Errors, LimitPercent: row.LimitPercent,
 		WindowMinutes: int(row.WindowMinutes), MinRequests: int(row.MinRequests),
 	}
-	if row.EndedAt.Valid {
-		end := time.Unix(row.EndedAt.Int64, 0).UTC()
-		e.EndedAt = &end
-	}
+	e.EndedAt = unixPtrFromNull(row.EndedAt)
 	return e
 }

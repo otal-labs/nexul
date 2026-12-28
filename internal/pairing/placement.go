@@ -759,7 +759,7 @@ func (s *Service) ReorderComputers(ctx context.Context, userID string, ids []str
 	if !slices.Equal(sorted, mine) {
 		return fmt.Errorf("%w: the order must name each computer in it once", apperrs.ErrInvalid)
 	}
-	if err := s.repo.ReorderComputers(ctx, userID, trimmed, s.now().UTC()); err != nil {
+	if err := s.repo.ReorderComputers(ctx, userID, trimmed); err != nil {
 		return err
 	}
 	s.placementChanged(ctx, userID)

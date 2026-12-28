@@ -832,9 +832,7 @@ func toMessage(row sqlcgen.Message) (*chat.Message, error) {
 		Anchor: row.Anchor.String, ReplyTo: row.ReplyTo.String, ResolvedBy: row.ResolvedBy.String,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 	}
-	if row.ResolvedAt.Valid {
-		m.ResolvedAt = atPtr(time.Unix(row.ResolvedAt.Int64, 0).UTC())
-	}
+	m.ResolvedAt = unixPtrFromNull(row.ResolvedAt)
 	if row.Embeds.Valid {
 		m.Embeds = json.RawMessage(row.Embeds.String)
 	}
@@ -851,31 +849,17 @@ func toMessage(row sqlcgen.Message) (*chat.Message, error) {
 			return nil, fmt.Errorf("unmarshal diff line of message %s: %w", m.ID, err)
 		}
 	}
-	if row.EditedAt.Valid {
-		m.EditedAt = atPtr(time.Unix(row.EditedAt.Int64, 0).UTC())
-	}
+	m.EditedAt = unixPtrFromNull(row.EditedAt)
 	if row.AskStatus.Valid {
 		m.Ask = &chat.Ask{TargetID: row.AskTargetID.String, Status: chat.AskStatus(row.AskStatus.String), ReplyMessageID: row.AskReplyID.String}
-		if row.AskDecidedAt.Valid {
-			m.Ask.DecidedAt = atPtr(time.Unix(row.AskDecidedAt.Int64, 0).UTC())
-		}
+		m.Ask.DecidedAt = unixPtrFromNull(row.AskDecidedAt)
 	}
-	if row.DeletedAt.Valid {
-		m.DeletedAt = atPtr(time.Unix(row.DeletedAt.Int64, 0).UTC())
-	}
+	m.DeletedAt = unixPtrFromNull(row.DeletedAt)
 	return m, nil
 }
 
 func toMessages(rows []sqlcgen.Message) ([]*chat.Message, error) {
-	out := make([]*chat.Message, 0, len(rows))
-	for _, row := range rows {
-		m, err := toMessage(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, m)
-	}
-	return out, nil
+	return each(rows, toMessage)
 }
 
 func (r *ChatRepo) DecideAsk(ctx context.Context, id, status string, at time.Time, evt func(*chat.Message) eventbus.OutboxEvent, request *chat.Message, requested ...eventbus.OutboxEvent) (*chat.Message, error) {

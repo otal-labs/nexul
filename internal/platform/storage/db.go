@@ -56,12 +56,34 @@ func nameFullDisk(path string, err error, freeOn func(string) (int64, error)) er
 	return fmt.Errorf("the disk that holds %s is full: free some space on it, then start again (%w)", dir, err)
 }
 
-// idsJSON renders ids as a JSON array, the form a query reads a runtime set in through json_each, so one static
-// statement serves any number of ids and may name the set twice.
+// idsJSON renders a string list as a JSON array, [] for none: how a list column is stored, and the form a query reads a
+// runtime set in through json_each, so one static statement serves any number of ids and may name the set twice.
 func idsJSON(ids []string) string {
 	if ids == nil {
 		ids = []string{}
 	}
 	b, _ := json.Marshal(ids) //nolint:errcheck // a []string always encodes
 	return string(b)
+}
+
+// each converts rows, or fails with the first that can't be read.
+func each[Row, T any](rows []Row, to func(Row) (T, error)) ([]T, error) {
+	out := make([]T, 0, len(rows))
+	for _, row := range rows {
+		v, err := to(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// toAll converts rows with a converter that can't fail.
+func toAll[Row, T any](rows []Row, to func(Row) T) []T {
+	out := make([]T, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, to(row))
+	}
+	return out
 }

@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -57,25 +56,13 @@ func (r *BotwebhooksRepo) List(ctx context.Context, conversationID string, delet
 	if err != nil {
 		return nil, fmt.Errorf("list bots of conversation %s: %w", conversationID, err)
 	}
-	out := make([]*botwebhook.Bot, 0, len(rows))
-	for _, row := range rows {
-		b, err := r.toBot(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, b)
-	}
-	return out, nil
+	return each(rows, r.toBot)
 }
 
 func (r *BotwebhooksRepo) Update(ctx context.Context, b *botwebhook.Bot, evts ...eventbus.OutboxEvent) error {
 	token, err := crypto.Encrypt(r.encKey, []byte(b.Token))
 	if err != nil {
 		return fmt.Errorf("seal token of bot %s: %w", b.ID, err)
-	}
-	var deletedAt sql.NullInt64
-	if b.DeletedAt != nil {
-		deletedAt = sql.NullInt64{Int64: b.DeletedAt.Unix(), Valid: true}
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		if b.Token == "" { // it could not be read, so what is stored stays for the old auth secret to open
@@ -86,7 +73,7 @@ func (r *BotwebhooksRepo) Update(ctx context.Context, b *botwebhook.Bot, evts ..
 			token = row.Token
 		}
 		n, err := r.q.WithTx(tx).UpdateBotwebhook(ctx, sqlcgen.UpdateBotwebhookParams{
-			Name: b.Name, Avatar: b.Avatar, Token: token, UpdatedAt: b.UpdatedAt.Unix(), DeletedAt: deletedAt, DeletedBy: b.DeletedBy,
+			Name: b.Name, Avatar: b.Avatar, Token: token, UpdatedAt: b.UpdatedAt.Unix(), DeletedAt: nullUnixPtr(b.DeletedAt), DeletedBy: b.DeletedBy,
 			MailToken: b.MailToken, MailSenders: strings.Join(b.Senders, "\n"), ID: b.ID,
 		})
 		if err := affectedOne(n, classifyWriteErr(err), "update bot %s", b.ID); err != nil {
@@ -99,12 +86,9 @@ func (r *BotwebhooksRepo) Update(ctx context.Context, b *botwebhook.Bot, evts ..
 func (r *BotwebhooksRepo) toBot(row sqlcgen.Botwebhook) (*botwebhook.Bot, error) {
 	// One sealed under another auth secret, as after a restore without the old one, reads as none: the bot has no URL
 	// until it gets a new one, and stays in its list.
-	token, err := crypto.Decrypt(r.encKey, row.Token)
-	if err != nil && !errors.Is(err, crypto.ErrDecrypt) {
-		return nil, fmt.Errorf("open token of bot %s: %w", row.ID, err)
-	}
+	token, _, err := openOrLost(context.Background(), r.encKey, row.Token, "the token of bot "+row.ID)
 	if err != nil {
-		warnLost(context.Background(), row.Token, "the token of bot "+row.ID)
+		return nil, err
 	}
 	// Learned on every read, so an address an agent lists after a restart is masked in its trail as it was when minted.
 	redact.Learn(row.MailToken)
@@ -112,7 +96,7 @@ func (r *BotwebhooksRepo) toBot(row sqlcgen.Botwebhook) (*botwebhook.Bot, error)
 		ID: row.ID, ConversationID: row.ConversationID, Name: row.Name, Avatar: row.Avatar, CreatedBy: row.CreatedBy,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 		LastPostAt: unixPtrFromNull(row.LastPostAt), PostCount: int(row.PostCount),
-		DeletedAt: unixPtrFromNull(row.DeletedAt), DeletedBy: row.DeletedBy, Token: string(token),
+		DeletedAt: unixPtrFromNull(row.DeletedAt), DeletedBy: row.DeletedBy, Token: token,
 		Kind: row.Kind, MailToken: row.MailToken, Senders: strings.Fields(row.MailSenders),
 		MailDropWindow: time.Unix(row.MailDropWindow, 0).UTC(), MailDropped: int(row.MailDropped),
 		MailFilesWindow: time.Unix(row.MailFilesWindow, 0).UTC(), MailFilesLeft: int(row.MailFilesLeft),

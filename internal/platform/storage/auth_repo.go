@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/auth"
-	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
@@ -653,14 +652,7 @@ func (r *SettingsRepo) SetProviderOAuth(ctx context.Context, provider auth.Provi
 }
 
 func (r *SettingsRepo) encryptSecret(provider, secret string) (string, error) {
-	if secret == "" {
-		return "", nil
-	}
-	enc, err := crypto.Encrypt(r.encKey, []byte(secret))
-	if err != nil {
-		return "", fmt.Errorf("encrypt %s oauth secret: %w", provider, err)
-	}
-	return enc, nil
+	return sealSetting(r.encKey, secret, "encrypt "+provider+" oauth secret")
 }
 
 // update runs one UPDATE against the singleton row and returns the resulting

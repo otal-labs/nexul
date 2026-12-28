@@ -65,16 +65,12 @@ func (r *ProjectExportsRepo) Live(ctx context.Context) ([]*exports.Export, error
 }
 
 func (r *ProjectExportsRepo) Move(ctx context.Context, e *exports.Export, from exports.State, evts ...eventbus.OutboxEvent) (bool, error) {
-	var expires sql.NullInt64
-	if e.ExpiresAt != nil {
-		expires = sql.NullInt64{Int64: e.ExpiresAt.Unix(), Valid: true}
-	}
 	moved := false
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).MoveProjectExport(ctx, sqlcgen.MoveProjectExportParams{
 			State: string(e.State), Tickets: int64(e.Counts.Tickets), Comments: int64(e.Counts.Comments),
 			Docs: int64(e.Counts.Docs), Files: int64(e.Counts.Files), Size: e.Size, Error: e.Error,
-			UpdatedAt: e.UpdatedAt.Unix(), ExpiresAt: expires, ID: e.ID, FromState: string(from),
+			UpdatedAt: e.UpdatedAt.Unix(), ExpiresAt: nullUnixPtr(e.ExpiresAt), ID: e.ID, FromState: string(from),
 		})
 		if err != nil {
 			return fmt.Errorf("move export %s to %s: %w", e.ID, e.State, classifyWriteErr(err))
@@ -272,11 +268,7 @@ func (r *ProjectExportsRepo) FileData(ctx context.Context, id string) ([]byte, e
 }
 
 func toExports(rows []sqlcgen.ProjectExport) []*exports.Export {
-	out := make([]*exports.Export, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toExport(row))
-	}
-	return out
+	return toAll(rows, toExport)
 }
 
 func toExport(row sqlcgen.ProjectExport) *exports.Export {
@@ -285,9 +277,6 @@ func toExport(row sqlcgen.ProjectExport) *exports.Export {
 		Counts: exports.Counts{Tickets: int(row.Tickets), Comments: int(row.Comments), Docs: int(row.Docs), Files: int(row.Files)},
 		Size:   row.Size, Error: row.Error, CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 	}
-	if row.ExpiresAt.Valid {
-		at := time.Unix(row.ExpiresAt.Int64, 0).UTC()
-		e.ExpiresAt = &at
-	}
+	e.ExpiresAt = unixPtrFromNull(row.ExpiresAt)
 	return e
 }

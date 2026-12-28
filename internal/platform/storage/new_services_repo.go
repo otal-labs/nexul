@@ -55,15 +55,7 @@ func (r *NewServicesRepo) ListUnfinished(ctx context.Context, projectID, userID 
 	if err != nil {
 		return nil, fmt.Errorf("list unfinished new services of project %s: %w", projectID, err)
 	}
-	out := make([]newservice.Run, 0, len(rows))
-	for _, row := range rows {
-		n, err := toNewService(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, n)
-	}
-	return out, nil
+	return each(rows, toNewService)
 }
 
 func (r *NewServicesRepo) Save(ctx context.Context, n newservice.Run, ev eventbus.OutboxEvent) error {

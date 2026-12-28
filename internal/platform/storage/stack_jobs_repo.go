@@ -135,14 +135,10 @@ func (r *StackJobsRepo) NextJobDue(ctx context.Context, now time.Time) (time.Tim
 }
 
 func (r *StackJobsRepo) FinishRun(ctx context.Context, run *deploy.JobRun, keepOutputs int, evts ...eventbus.OutboxEvent) error {
-	var exit sql.NullInt64
-	if run.ExitCode != nil {
-		exit = sql.NullInt64{Int64: int64(*run.ExitCode), Valid: true}
-	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		n, err := q.FinishStackJobRun(ctx, sqlcgen.FinishStackJobRunParams{
-			Status: string(run.Status), ExitCode: exit, Error: run.Error, Output: run.Output, DurationMs: run.DurationMS,
+			Status: string(run.Status), ExitCode: nullIntPtr(run.ExitCode), Error: run.Error, Output: run.Output, DurationMs: run.DurationMS,
 			EndedAt: nullUnixPtr(run.EndedAt), ID: run.ID,
 		})
 		if err != nil {
@@ -246,7 +242,7 @@ func toStackJob(row sqlcgen.StackJob) *deploy.StackJob {
 func toJobRun(row sqlcgen.ListStackJobRunsRow) *deploy.JobRun {
 	return &deploy.JobRun{
 		ID: row.ID, StackID: row.StackID, JobID: row.JobID, JobName: row.JobName, Service: row.Service,
-		Status: deploy.JobRunStatus(row.Status), ExitCode: optionalIntPtr(row.ExitCode), Error: row.Error, DurationMS: row.DurationMs,
+		Status: deploy.JobRunStatus(row.Status), ExitCode: nullableInt(row.ExitCode), Error: row.Error, DurationMS: row.DurationMs,
 		StartedAt: time.Unix(row.StartedAt, 0).UTC(), EndedAt: unixPtrFromNull(row.EndedAt),
 	}
 }

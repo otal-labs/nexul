@@ -33,10 +33,7 @@ func toStackSync(row sqlcgen.StackSync) stacksync.Sync {
 		ProjectID: row.ProjectID, Owner: row.Owner, Repo: row.Repo, Path: row.Path, Enabled: row.Enabled != 0, EnabledBy: row.EnabledBy,
 		UpdatedAt: time.UnixMilli(row.UpdatedAt).UTC(), Commit: row.CommitSha, Differences: int(row.Differences), Error: row.LastError, Asked: row.Asked,
 	}
-	if row.ComparedAt.Valid {
-		at := time.Unix(row.ComparedAt.Int64, 0).UTC()
-		s.ComparedAt = &at
-	}
+	s.ComparedAt = unixPtrFromNull(row.ComparedAt)
 	return s
 }
 
@@ -76,11 +73,7 @@ func (r *StackSyncsRepo) Waiting(ctx context.Context) ([]stacksync.Sync, error) 
 	if err != nil {
 		return nil, fmt.Errorf("list waiting stack syncs: %w", err)
 	}
-	out := make([]stacksync.Sync, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toStackSync(row))
-	}
-	return out, nil
+	return toAll(rows, toStackSync), nil
 }
 
 // Compared matches the settings s was read with: an outcome of a file since swapped for another says nothing of the new one,

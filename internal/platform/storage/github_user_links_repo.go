@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/auth"
-	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
@@ -42,23 +41,19 @@ func (r *GitHubUserLinksRepo) GetGitHubLink(ctx context.Context, userID string) 
 
 // SaveGitHubLink upserts l, encrypting its tokens before they reach SQL.
 func (r *GitHubUserLinksRepo) SaveGitHubLink(ctx context.Context, l auth.GitHubLink, events ...eventbus.OutboxEvent) error {
-	access, err := r.encrypt(l.AccessToken)
+	access, err := sealSetting(r.encKey, l.AccessToken, "encrypt github token of "+l.UserID)
 	if err != nil {
-		return fmt.Errorf("encrypt github token of %s: %w", l.UserID, err)
+		return err
 	}
-	refresh, err := r.encrypt(l.RefreshToken)
+	refresh, err := sealSetting(r.encKey, l.RefreshToken, "encrypt github refresh token of "+l.UserID)
 	if err != nil {
-		return fmt.Errorf("encrypt github refresh token of %s: %w", l.UserID, err)
-	}
-	reconnect := int64(0)
-	if l.NeedsReconnect {
-		reconnect = 1
+		return err
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).SaveGitHubUserLink(ctx, sqlcgen.SaveGitHubUserLinkParams{
 			UserID: l.UserID, AccessToken: access, RefreshToken: refresh,
 			ExpiresAt: secondsOrZero(l.ExpiresAt), RefreshExpiresAt: secondsOrZero(l.RefreshExpiresAt),
-			NeedsReconnect: reconnect, ConnectedAt: l.ConnectedAt.Unix(),
+			NeedsReconnect: boolToInt(l.NeedsReconnect), ConnectedAt: l.ConnectedAt.Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("save github link of %s: %w", l.UserID, classifyWriteErr(err))
@@ -75,13 +70,6 @@ func (r *GitHubUserLinksRepo) DeleteGitHubLink(ctx context.Context, userID strin
 		}
 		return insertOutboxRows(ctx, tx, events)
 	})
-}
-
-func (r *GitHubUserLinksRepo) encrypt(v string) (string, error) {
-	if v == "" {
-		return "", nil
-	}
-	return crypto.Encrypt(r.encKey, []byte(v))
 }
 
 func timeOrZero(sec int64) time.Time {
