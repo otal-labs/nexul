@@ -430,8 +430,7 @@ func (s *Service) requireHoldsRole(ctx context.Context, actorID, workspaceID, ro
 	return s.requireHolds(ctx, actorID, workspaceID, grant)
 }
 
-// InviteMember requires login to already be allowlisted; an unknown login is held pending until first sign-in, with
-// the one role a pending invite gives.
+// InviteMember adds the account an allowlisted login signs in with; anybody else needs an invitation link (ADR 0061).
 func (s *Service) InviteMember(ctx context.Context, actorID, workspaceID, login string, roleIDs ...string) error {
 	workspaceID = strings.TrimSpace(workspaceID)
 	login = strings.ToLower(strings.TrimSpace(login))
@@ -448,28 +447,20 @@ func (s *Service) InviteMember(ctx context.Context, actorID, workspaceID, login 
 	if err := s.RequireGivable(ctx, actorID, workspaceID, roleIDs); err != nil {
 		return err
 	}
-	allowed, err := s.allowlist.IsAllowlisted(ctx, login)
-	if err != nil {
-		return fmt.Errorf("check allowlist for %s: %w", login, err)
-	}
-	if !allowed {
-		return fmt.Errorf("%w: %s must be on the instance allowlist before they can be invited to a workspace", apperrs.ErrInvalid, login)
-	}
 	userID, found, err := s.users.UserIDForLogin(ctx, login)
 	if err != nil {
 		return fmt.Errorf("resolve user for %s: %w", login, err)
 	}
-	if found {
-		if err := s.join(ctx, actorID, userID, workspaceID, roleIDs...); err != nil {
-			return fmt.Errorf("add member %s to workspace %s: %w", userID, workspaceID, err)
-		}
-		return nil
+	allowed, err := s.allowlist.IsAllowlisted(ctx, login)
+	if err != nil {
+		return fmt.Errorf("check allowlist for %s: %w", login, err)
 	}
-	if len(roleIDs) > 1 {
-		return fmt.Errorf("%w: %s hasn't signed in yet, and a pending invite gives one role; give the others once they join", apperrs.ErrInvalid, login)
+	// One answer for both: whoever manages members may not be allowed to see who has an account.
+	if !found || !allowed {
+		return fmt.Errorf("%w: %s can't be added by username; send them an invitation link instead (POST /api/invitations)", apperrs.ErrInvalid, login)
 	}
-	if err := s.invites.Upsert(ctx, &Invite{WorkspaceID: workspaceID, Login: login, RoleID: roleIDs[0], InvitedBy: actorID, CreatedAt: s.now().UTC()}); err != nil {
-		return fmt.Errorf("upsert invite for %s to workspace %s: %w", login, workspaceID, err)
+	if err := s.join(ctx, actorID, userID, workspaceID, roleIDs...); err != nil {
+		return fmt.Errorf("add member %s to workspace %s: %w", userID, workspaceID, err)
 	}
 	return nil
 }

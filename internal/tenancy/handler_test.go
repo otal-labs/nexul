@@ -128,18 +128,14 @@ func TestHandler_Me(t *testing.T) {
 }
 
 func TestHandler_InviteMember(t *testing.T) {
-	t.Run("invites a login with no User yet, returns 204", func(t *testing.T) {
+	t.Run("a login nobody has signed in with is a 400", func(t *testing.T) {
 		f := newInviteFixture()
 		f.grantManageMembers("actor")
 		h := NewHandler(f.svc)
 
 		rec := do(t, h.Routes(), http.MethodPost, "/api/workspaces/ws-1/members", `{"login":"bob","role_id":"role-editor"}`, "actor")
-		assert.Equal(t, http.StatusNoContent, rec.Code)
-
-		pending, err := f.invites.ListByWorkspace(context.Background(), "ws-1")
-		require.NoError(t, err)
-		require.Len(t, pending, 1)
-		assert.Equal(t, "bob", pending[0].Login)
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Contains(t, rec.Body.String(), "invitation link")
 	})
 	t.Run("actor without members:write is forbidden", func(t *testing.T) {
 		f := newInviteFixture()
@@ -151,6 +147,7 @@ func TestHandler_InviteMember(t *testing.T) {
 	t.Run("login not allowlisted is a 400", func(t *testing.T) {
 		f := newInviteFixture()
 		f.grantManageMembers("actor")
+		f.users.register("bob", "u-bob")
 		f.allowlist.allowed["bob"] = false
 		h := NewHandler(f.svc)
 
@@ -190,7 +187,7 @@ func TestHandler_MemberRoutesTakeRoleIDs(t *testing.T) {
 		require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 		assert.Equal(t, []string{"role-editor", "role-viewer"}, heldBy(t, f, "u-bob"))
 	})
-	t.Run("post gives a signed-in login several roles, and holds a pending one to a single role", func(t *testing.T) {
+	t.Run("post gives a signed-in login several roles", func(t *testing.T) {
 		f := newInviteFixture()
 		f.grantManageMembers("actor")
 		f.users.register("bob", "u-bob")
@@ -199,10 +196,6 @@ func TestHandler_MemberRoutesTakeRoleIDs(t *testing.T) {
 		rec := do(t, h, http.MethodPost, "/api/workspaces/ws-1/members", `{"login":"bob","role_ids":["role-editor","role-viewer"]}`, "actor")
 		require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 		assert.Equal(t, []string{"role-editor", "role-viewer"}, heldBy(t, f, "u-bob"))
-
-		rec = do(t, h, http.MethodPost, "/api/workspaces/ws-1/members", `{"login":"carol","role_ids":["role-editor","role-viewer"]}`, "actor")
-		assert.Equal(t, http.StatusBadRequest, rec.Code)
-		assert.Contains(t, rec.Body.String(), "a pending invite gives one role")
 	})
 }
 
@@ -212,7 +205,7 @@ func TestHandler_ListMembers(t *testing.T) {
 		f.grantManageMembers("actor")
 		f.users.register("bob", "u-bob")
 		require.NoError(t, f.repo.AddMember(context.Background(), &Member{UserID: "u-bob", WorkspaceID: "ws-1", RoleID: "role-editor"}))
-		require.NoError(t, f.svc.InviteMember(context.Background(), "actor", "ws-1", "carol", "role-editor"))
+		f.pending(t, "ws-1", "carol", "role-editor")
 		h := NewHandler(f.svc)
 
 		rec := do(t, h.Routes(), http.MethodGet, "/api/workspaces/ws-1/members", "", "actor")

@@ -194,10 +194,11 @@ func TestLogin_OwnerBypassesAllowlist(t *testing.T) {
 }
 
 func TestIsLoginAllowlisted(t *testing.T) {
-	s, _, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "owner")})
+	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "owner")})
 	ownerToken, err := s.Login(context.Background(), "good-code")
 	require.NoError(t, err)
 	require.NoError(t, s.CompleteOwnerWizard(context.Background(), mustVerify(t, s, ownerToken), "https://deploy.example.com"))
+	signedIn(t, users, "bob")
 	require.NoError(t, s.AddMember(context.Background(), mustVerify(t, s, ownerToken), "Bob"))
 
 	allowed, err := s.IsLoginAllowlisted(context.Background(), "bob")
