@@ -14,6 +14,9 @@ import (
 	"github.com/coder/websocket/wsjson"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/containerlog"
+	"github.com/otal-labs/nexul/internal/platform/shelljob"
 )
 
 // shellFrames collects what one job sent.
@@ -205,22 +208,22 @@ func TestValidateShellRun(t *testing.T) {
 	}
 }
 
-// recordingSink is a ShellSink that keeps what reached it.
+// recordingSink is a shelljob.Sink that keeps what reached it.
 type recordingSink struct {
 	mu    sync.Mutex
-	lines []ContainerLogLine
-	done  chan ShellResult
+	lines []containerlog.Line
+	done  chan shelljob.End
 }
 
-func newRecordingSink() *recordingSink { return &recordingSink{done: make(chan ShellResult, 1)} }
+func newRecordingSink() *recordingSink { return &recordingSink{done: make(chan shelljob.End, 1)} }
 
-func (s *recordingSink) Output(lines []ContainerLogLine) {
+func (s *recordingSink) Output(lines []containerlog.Line) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.lines = append(s.lines, lines...)
 }
 
-func (s *recordingSink) Done(r ShellResult) { s.done <- r }
+func (s *recordingSink) Done(r shelljob.End) { s.done <- r }
 
 func TestHandler_RunShell(t *testing.T) {
 	t.Run("an old runner is refused before anything is sent", func(t *testing.T) {
@@ -230,7 +233,7 @@ func TestHandler_RunShell(t *testing.T) {
 		t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 		eventually(t, 2*time.Second, func() bool { return len(f.h.Runners()) == 1 })
 
-		require.ErrorIs(t, f.h.RunShell(t.Context(), "c-laptop", ShellRun{ID: "j1", Script: "ls", Timeout: time.Minute}, newRecordingSink()), ErrCannotRunShell)
+		require.ErrorIs(t, f.h.RunShell(t.Context(), "c-laptop", shelljob.Run{ID: "j1", Command: "ls", Timeout: time.Minute}, newRecordingSink()), ErrCannotRunShell)
 	})
 
 	t.Run("output and the result reach the sink; a disconnect ends a running job", func(t *testing.T) {
@@ -240,7 +243,7 @@ func TestHandler_RunShell(t *testing.T) {
 		eventually(t, 2*time.Second, func() bool { return len(f.h.Runners()) == 1 })
 
 		first := newRecordingSink()
-		require.NoError(t, f.h.RunShell(t.Context(), "c-laptop", ShellRun{ID: "j1", Script: "ls", Timeout: time.Minute}, first))
+		require.NoError(t, f.h.RunShell(t.Context(), "c-laptop", shelljob.Run{ID: "j1", Command: "ls", Timeout: time.Minute}, first))
 		var req Frame
 		for req.Type != FrameShellRun {
 			require.NoError(t, wsjson.Read(t.Context(), conn, &req))
@@ -248,11 +251,11 @@ func TestHandler_RunShell(t *testing.T) {
 		assert.Equal(t, 60, req.TimeoutSeconds)
 		require.NoError(t, wsjson.Write(t.Context(), conn, Frame{Type: FrameShellOutput, ID: "j1", Lines: []ContainerLogLine{{TS: "t", Stream: LogStreamStdout, Line: "a.txt"}}}))
 		require.NoError(t, wsjson.Write(t.Context(), conn, Frame{Type: FrameShellResult, ID: "j1", Status: ShellStatusSucceeded}))
-		assert.Equal(t, ShellResult{Status: ShellStatusSucceeded}, <-first.done)
+		assert.Equal(t, shelljob.End{Status: ShellStatusSucceeded}, <-first.done)
 		assert.Equal(t, "a.txt", first.lines[0].Line)
 
 		second := newRecordingSink()
-		require.NoError(t, f.h.RunShell(t.Context(), "c-laptop", ShellRun{ID: "j2", Script: "sleep 99", Timeout: time.Minute}, second))
+		require.NoError(t, f.h.RunShell(t.Context(), "c-laptop", shelljob.Run{ID: "j2", Command: "sleep 99", Timeout: time.Minute}, second))
 		_ = conn.CloseNow() //nolint:errcheck // a close error says nothing about what the test checks
 		got := <-second.done
 		assert.Equal(t, ShellStatusFailed, got.Status)

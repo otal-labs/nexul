@@ -81,22 +81,10 @@ type Service struct {
 	enrollDir string
 	// logs reads the instance's own logs; nil on a server that keeps none.
 	logs LogReader
-	// license reads the enterprise license instance_get shows; nil on a build that wires none.
-	license func(context.Context) (any, error)
+	// settings read what other domains keep and instance_get includes; a nil one is left out.
+	settings InstanceSettings
 	// oldRunMasking reads how far the masking of old runs is; nil on a build that wires none.
 	oldRunMasking func(context.Context) (*OldRunMasking, error)
-	// sso reads the single sign-on settings instance_get includes; nil on a build that wires none.
-	sso func(context.Context) (any, error)
-	// saml reads the SAML provider settings instance_get includes; nil on a build that wires none.
-	saml func(context.Context) (any, error)
-	// branding reads the instance branding instance_get includes; nil on a build that wires none.
-	branding func(context.Context) (any, error)
-	// audit reads the audit log settings instance_get includes; nil on a build that wires none.
-	audit func(context.Context) (any, error)
-	email func(context.Context) (any, error)
-	// backups reads the backup settings and newest backups instance_get includes; nil on a build that wires none.
-	backups     func(context.Context) (any, error)
-	searchIndex func(context.Context) (any, error)
 	// stylingGuide is how to write branding css, which instance_get returns when asked; empty on a build that wires none.
 	stylingGuide string
 	// shellJobs, shells and shellQueue run commands on machines' runners (ADR 0209); nil runs none.
@@ -610,18 +598,13 @@ func (s *Service) instanceURL(ctx context.Context) (string, error) {
 	return s.install.Settings.GetInstanceURL(ctx)
 }
 
-// InstallDownloadURL: the instance URL's scheme+host if set (same origin, unlike the WS port), else the request's.
-func InstallDownloadURL(instanceURL, requestHost string, requestTLS bool) string {
-	if instanceURL != "" {
-		if u, err := url.Parse(instanceURL); err == nil && u.Host != "" {
-			return u.Scheme + "://" + u.Host + "/api/runners/download"
-		}
+// installDownloadURL is where runners get their binary, on the instance URL's own scheme and host; false when it names none.
+func installDownloadURL(instanceURL string) (string, bool) {
+	u, err := url.Parse(instanceURL)
+	if err != nil || u.Host == "" {
+		return "", false
 	}
-	scheme := "http"
-	if requestTLS {
-		scheme = "https"
-	}
-	return scheme + "://" + requestHost + "/api/runners/download"
+	return u.Scheme + "://" + u.Host + "/api/runners/download", true
 }
 
 // upgradeResolveWindow bounds how long a pending/started record may sit unresolved before it fails; nothing confirms

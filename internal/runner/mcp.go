@@ -356,9 +356,9 @@ func (s *Service) readInstanceSettings(ctx context.Context, detail *instanceDeta
 		read func(context.Context) (any, error)
 		into *any
 	}{
-		{s.license, &detail.License}, {s.sso, &detail.SSO}, {s.saml, &detail.SAML}, {s.branding, &detail.Branding},
-		{s.audit, &detail.Audit}, {s.email, &detail.Email}, {s.backups, &detail.Backups},
-		{s.searchIndex, &detail.SearchIndex},
+		{s.settings.License, &detail.License}, {s.settings.SSO, &detail.SSO}, {s.settings.SAML, &detail.SAML}, {s.settings.Branding, &detail.Branding},
+		{s.settings.Audit, &detail.Audit}, {s.settings.Email, &detail.Email}, {s.settings.Backups, &detail.Backups},
+		{s.settings.SearchIndex, &detail.SearchIndex},
 	} {
 		if r.read == nil {
 			continue

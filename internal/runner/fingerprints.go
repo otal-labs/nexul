@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 )
 
 const (
@@ -132,12 +134,8 @@ func (f *Fingerprints) save(slug string, rec stackFingerprints) error {
 	if err := os.MkdirAll(f.dir, 0o700); err != nil {
 		return fmt.Errorf("create secret check directory: %w", err)
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+	if err := osfile.WriteFile(path, raw, 0o600); err != nil {
 		return fmt.Errorf("write fingerprints: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		return errors.Join(fmt.Errorf("replace fingerprints: %w", err), os.Remove(tmp))
 	}
 	return nil
 }

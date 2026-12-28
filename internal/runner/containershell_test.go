@@ -195,5 +195,5 @@ func TestHandler_ContainerShellsNeedARunnerThatKnowsThem(t *testing.T) {
 	_, err := h.OpenContainerTerminal(t.Context(), "a-old", "t1", shelljob.Container{Name: "web"}, shelljob.TerminalSize{Cols: 80, Rows: 24})
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 	assert.ErrorContains(t, err, "too old")
-	require.ErrorIs(t, h.RunContainerShell(t.Context(), "a-old", shelljob.Container{Name: "web"}, ShellRun{ID: "j1", Script: "id"}, newRecordingSink()), apperrs.ErrConflict)
+	require.ErrorIs(t, h.RunContainerShell(t.Context(), "a-old", shelljob.Container{Name: "web"}, shelljob.Run{ID: "j1", Command: "id"}, newRecordingSink()), apperrs.ErrConflict)
 }

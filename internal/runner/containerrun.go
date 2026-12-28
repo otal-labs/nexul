@@ -208,7 +208,7 @@ func (t *runTail) end() (pid int, lines []ContainerLogLine, dropped bool) {
 // RunInContainer sends run to a runner on machine, to run in in; sink gets its last lines and then its end, which a
 // dropped connection also ends. The machine's commands switch is not asked: this reaches only a container the caller
 // may already deploy.
-func (h *Handler) RunInContainer(ctx context.Context, in shelljob.Container, run ShellRun, sink ShellSink) error {
+func (h *Handler) RunInContainer(ctx context.Context, in shelljob.Container, run shelljob.Run, sink shelljob.Sink) error {
 	machine := in.Machine
 	c := h.connOnMachine(machine)
 	if c == nil {
@@ -218,6 +218,6 @@ func (h *Handler) RunInContainer(ctx context.Context, in shelljob.Container, run
 		return fmt.Errorf("%w: the runner on %s is too old to run jobs; it updates itself, then the next run goes through", apperrs.ErrConflict, machine)
 	}
 	return h.subscribeShell(ctx, c, Frame{
-		Type: FrameContainerRun, ID: run.ID, Container: in.Name, StackSlug: in.StackSlug, Script: run.Script, TimeoutSeconds: int(run.Timeout / time.Second),
+		Type: FrameContainerRun, ID: run.ID, Container: in.Name, StackSlug: in.StackSlug, Script: run.Command, TimeoutSeconds: int(run.Timeout / time.Second),
 	}, sink)
 }
