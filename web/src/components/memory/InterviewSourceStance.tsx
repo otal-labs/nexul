@@ -1,29 +1,25 @@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { SOURCE_STANCE_LABEL, SOURCE_STANCES, type SourceStance } from "@/models/InterviewSource";
-import { cn } from "@/lib/utils";
 
 interface InterviewSourceStanceProps {
-  // Names the group for a screen reader: "Stance for <label>".
-  label: string;
   value: SourceStance;
   onChange: (value: SourceStance) => void;
-  size?: "xs" | "sm";
 }
 
 // Follow | Question as a segmented pair.
-export const InterviewSourceStance = ({ label, value, onChange, size = "xs" }: InterviewSourceStanceProps) => (
+export const InterviewSourceStance = ({ value, onChange }: InterviewSourceStanceProps) => (
   <ToggleGroup
     type="single"
     variant="segmented"
     size="xs"
-    aria-label={`Stance for ${label}`}
+    aria-label="Stance for the new source"
     value={value}
     // Clicking the selected side reports it again, so a preselected default can be picked on purpose.
     onValueChange={(next) => onChange((next || value) as SourceStance)}
     className="shrink-0"
   >
     {SOURCE_STANCES.map((stance) => (
-      <ToggleGroupItem key={stance} value={stance} className={cn(size === "xs" && "h-6 px-2")}>
+      <ToggleGroupItem key={stance} value={stance}>
         {SOURCE_STANCE_LABEL[stance]}
       </ToggleGroupItem>
     ))}

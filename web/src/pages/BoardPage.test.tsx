@@ -110,13 +110,16 @@ const mockGet = (
   categoryList: typeof categories | (() => typeof categories) = categories,
   labels: string[] = [],
 ) => {
-  vi.mocked(api.get).mockImplementation(async (url: string) => {
+  vi.mocked(api.get).mockImplementation(async (url: string, config) => {
     if (url === "/api/projects") return { data: projectList };
     if (url === "/api/auth/me") return { data: { user: { login: "oscar" } } };
     if (url === "/api/workspaces/ws-1/me") return { data: { role_name: "Owner", permissions: ["projects:create", "projects:write", "stacks:write", "deploys:write", "tickets:write"] } };
     const projectMatch = /^\/api\/projects\/([^/]+)$/.exec(url);
     if (projectMatch) return { data: projectList.find((p) => p.id === projectMatch[1]) };
-    if (url.startsWith("/api/categories")) return { data: typeof categoryList === "function" ? categoryList() : categoryList };
+    if (url.startsWith("/api/categories")) {
+      const list = typeof categoryList === "function" ? categoryList() : categoryList;
+      return { data: list.filter((c) => c.project_id === (config?.params as { project_id?: string } | undefined)?.project_id) };
+    }
     if (url.startsWith("/api/statuses")) return { data: statuses };
     if (url.startsWith("/api/ticket-types")) return { data: ticketTypes };
     if (url.startsWith("/api/tickets/labels")) return { data: labels };

@@ -7,7 +7,7 @@ import { requires } from "@nexul/client-core/requires";
 import { api, errorMessage } from "@/api/client";
 import { getInterviewTemplateKey } from "@/hooks/MemoryHooks";
 import { getApplicablePlaysKey, getWorkspacePlaysKey } from "@/hooks/PlayHooks";
-import { getProjectTicketTypesKey, getTicketTypesKey } from "@/hooks/TicketTypeHooks";
+import { getProjectTicketTypesKey } from "@/hooks/TicketTypeHooks";
 import { getWorkspacesKey, myRoleQuery, useFetchWorkspaces } from "@/hooks/WorkspaceHooks";
 import type { Template, TemplateKind, TemplateLocation } from "@/models/Template";
 import type { Workspace } from "@/models/Workspace";
@@ -24,7 +24,6 @@ export const TEMPLATE_QUERY_KEYS = [
   getInterviewTemplateKey,
   getWorkspacePlaysKey,
   getApplicablePlaysKey,
-  getTicketTypesKey,
   getProjectTicketTypesKey,
 ];
 

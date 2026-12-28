@@ -1,7 +1,7 @@
 import { AccessGridLeadRow } from "@/components/accessgrid/AccessGridLeadRow";
 import { AccessGridRow, type AccessGridRowModel } from "@/components/accessgrid/AccessGridRow";
 import { RoleColumnHead } from "@/components/accessgrid/RoleColumnHead";
-import { fadeEndCell, fillerCell, headText, snapScroller, stickyCell } from "@/components/accessgrid/gridStyles";
+import { headText, snapScroller, stickyCell } from "@/components/accessgrid/gridStyles";
 import { ScrollEndFade } from "@/components/ScrollEndFade";
 import type { AccessGridRole } from "@/models/AccessGrid";
 import { cn } from "@/lib/utils";
@@ -17,7 +17,7 @@ interface AccessGridTableProps {
   onToggle: (rowId: string, roleId: string) => void;
   onSetAll: (roleId: string, on: boolean) => void;
   // A trailing column's head; the column takes the grid's spare width, so it starts beside the last role.
-  trailingHead?: string | undefined;
+  trailingHead: string;
   // Fills its card's height and scrolls both ways itself; otherwise a tall grid stops at 60vh.
   fill?: boolean;
 }
@@ -42,19 +42,15 @@ export const AccessGridTable = ({ label, leadLabel, rows, roles, marks, isOn, is
           {roles.map((role) => (
             <RoleColumnHead key={role.id} role={role} />
           ))}
-          {trailingHead !== undefined && (
-            <th scope="col" className={cn(headText, "grid-edge-end sticky top-0 right-0 z-20 min-w-44 border-b border-border bg-card pr-6 pb-2 pl-3 text-left align-top")}>
-              {trailingHead}
-            </th>
-          )}
-          {trailingHead === undefined && <th aria-hidden className={cn(fadeEndCell, "top-0 z-20 bg-card")} />}
-          {trailingHead === undefined && <th aria-hidden className={cn(fillerCell, "sticky top-0 z-20 bg-card")} />}
+          <th scope="col" className={cn(headText, "grid-edge-end sticky top-0 right-0 z-20 min-w-44 border-b border-border bg-card pr-6 pb-2 pl-3 text-left align-top")}>
+            {trailingHead}
+          </th>
         </tr>
       </thead>
       <tbody>
-        <AccessGridLeadRow label={leadLabel} roles={roles} rowIds={rows.map((row) => row.id)} marks={marks} isOn={isOn} onSetAll={onSetAll} trailing={trailingHead !== undefined} />
+        <AccessGridLeadRow label={leadLabel} roles={roles} rowIds={rows.map((row) => row.id)} marks={marks} isOn={isOn} onSetAll={onSetAll} />
         {rows.map((row) => (
-          <AccessGridRow key={row.id} row={row} roles={roles} marks={marks} isOn={isOn} isChanged={isChanged} onToggle={onToggle} trailing={trailingHead !== undefined} />
+          <AccessGridRow key={row.id} row={row} roles={roles} marks={marks} isOn={isOn} isChanged={isChanged} onToggle={onToggle} />
         ))}
       </tbody>
     </table>

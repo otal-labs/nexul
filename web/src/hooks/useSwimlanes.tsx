@@ -11,7 +11,6 @@ import type { Ticket } from "@/models/Ticket";
 const seedCategoryLanes = (categories: Category[], filters: BoardFilters): Map<string, Swimlane> => {
   const byName = new Map<string, Swimlane>();
   for (const category of categories) {
-    if (filters.projectIds.length > 0 && !filters.projectIds.includes(category.project_id)) continue;
     if (filters.categoryId === "uncategorized") continue;
     if (filters.categoryId === "current" && !isCurrentCycle(category)) continue;
     if (filters.categoryId && filters.categoryId !== "current" && filters.categoryId !== category.id) continue;
@@ -33,7 +32,7 @@ const assignTicketToLane = (byName: Map<string, Swimlane>, ticket: Ticket, categ
   byName.set(key, { key, label: name ?? "Uncategorized", categoryId: category?.id ?? null, ...(category ? { category } : {}), tickets: [ticket] });
 };
 
-// Groups tickets by category name; same-named lanes merge across selected projects, uncategorized gets its own.
+// Groups tickets by category name; same-named lanes merge, uncategorized gets its own.
 export const useSwimlanes = (
   filteredTickets: Ticket[],
   categories: Category[],

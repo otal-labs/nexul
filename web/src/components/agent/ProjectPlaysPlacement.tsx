@@ -46,9 +46,9 @@ interface PlacementSummaryProps {
   outside?: string[];
 }
 
-const clause = (names: string[], one: string, many = one) => (
+const clause = (names: string[], reason: string) => (
   <>
-    {joined(names)} {names.length > 1 ? "are" : "is"} {names.length > 1 ? many : one}
+    {joined(names)} {names.length > 1 ? "are" : "is"} {reason}
   </>
 );
 

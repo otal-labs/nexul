@@ -1,5 +1,5 @@
 import { AccessGridLeadCell } from "@/components/accessgrid/AccessGridLeadCell";
-import { fadeEndCell, leadStrip, pinnedStrip, stickyCell, stickyStrip } from "@/components/accessgrid/gridStyles";
+import { pinnedStrip, stickyCell, stickyStrip } from "@/components/accessgrid/gridStyles";
 import type { AccessGridRole } from "@/models/AccessGrid";
 import { cn } from "@/lib/utils";
 
@@ -10,11 +10,10 @@ interface AccessGridLeadRowProps {
   marks: "ticks" | "hidden";
   isOn: (rowId: string, roleId: string) => boolean;
   onSetAll: (roleId: string, on: boolean) => void;
-  trailing: boolean;
 }
 
 // "Every project": one cell per role that sets it on every row shown, with how many rows hold it.
-export const AccessGridLeadRow = ({ label, roles, rowIds, marks, isOn, onSetAll, trailing }: AccessGridLeadRowProps) => (
+export const AccessGridLeadRow = ({ label, roles, rowIds, marks, isOn, onSetAll }: AccessGridLeadRowProps) => (
   <tr>
     <th scope="row" className={cn(stickyCell, stickyStrip, "h-11 border-b border-border pr-3 pb-1 pl-6 text-left text-sm font-medium")}>
       {label}
@@ -29,8 +28,6 @@ export const AccessGridLeadRow = ({ label, roles, rowIds, marks, isOn, onSetAll,
         onSetAll={(on) => onSetAll(role.id, on)}
       />
     ))}
-    {trailing && <td className={pinnedStrip} />}
-    {!trailing && <td aria-hidden className={cn(fadeEndCell, "bg-card", stickyStrip)} />}
-    {!trailing && <td aria-hidden className={leadStrip} />}
+    <td className={pinnedStrip} />
   </tr>
 );

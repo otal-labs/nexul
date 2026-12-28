@@ -39,7 +39,7 @@ const Meta = ({ item, heads }: { item: EvidenceItem; heads: string[] }) => (
 
 // A history row leaves its screenshots to the thread, so a long history stays a list of lines.
 const TestRow = ({ ticketId, test, heads, history }: { ticketId: string; test: EvidenceItem; heads: string[]; history?: boolean }) => (
-  <Row icon={test.passed ? CircleCheck : CircleX} iconClass={test.passed ? "text-success" : "text-destructive"} stale={test.stale}>
+  <Row icon={test.passed ? CircleCheck : CircleX} iconClass={test.passed ? "text-success" : "text-destructive"}>
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <p className="text-sm">
         {test.passed ? "Test passed" : "Test failed"}
@@ -110,7 +110,7 @@ export const TicketEvidenceSection = ({ ticketId }: TicketEvidenceSectionProps) 
         ))}
         {data.test && <TestRow ticketId={ticketId} test={data.test} heads={data.heads} />}
         {data.note && (
-          <Row icon={FileText} iconClass="text-muted-foreground" stale={data.note.stale}>
+          <Row icon={FileText} iconClass="text-muted-foreground">
             <p dir="auto" className="line-clamp-2 text-sm">
               {data.note.summary}
             </p>

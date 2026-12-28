@@ -31,7 +31,6 @@ export const RolesCompareDetail = () => {
         <div className="overflow-hidden rounded-lg border border-border bg-card px-6 pb-6 shadow-card">
           <RoleMatrix
             stableGutter={false}
-            hideOwner
             roles={shownRoles(compared, hidden)}
             areaHead={<RolesShownMenu roles={compared} />}
             catalog={catalog}

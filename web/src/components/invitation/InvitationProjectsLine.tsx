@@ -13,19 +13,16 @@ export const InvitationProjectsLine = ({ projects }: { projects: InvitationProje
   return (
     <p className="flex items-start gap-2 border-t bg-surface-2/60 px-3.5 py-2.5 text-xs leading-5 text-muted-foreground">
       <FolderKanban aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-      {projects.length === 0 && <span>No projects yet</span>}
-      {projects.length > 0 && (
-        <span className="min-w-0 break-words">
-          <span className="text-foreground/85">{projects.length} {projects.length === 1 ? "project" : "projects"}:</span>{" "}
-          {shown.map((project) => project.name).join(", ")}
-          {hidden > 0 && " "}
-          {hidden > 0 && (
-            <button type="button" className="text-foreground/85 underline-offset-4 hover:underline" onClick={() => setOpen(true)}>
-              and {hidden} more
-            </button>
-          )}
-        </span>
-      )}
+      <span className="min-w-0 break-words">
+        <span className="text-foreground/85">{projects.length} {projects.length === 1 ? "project" : "projects"}:</span>{" "}
+        {shown.map((project) => project.name).join(", ")}
+        {hidden > 0 && " "}
+        {hidden > 0 && (
+          <button type="button" className="text-foreground/85 underline-offset-4 hover:underline" onClick={() => setOpen(true)}>
+            and {hidden} more
+          </button>
+        )}
+      </span>
     </p>
   );
 };

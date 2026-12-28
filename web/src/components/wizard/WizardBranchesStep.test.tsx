@@ -90,7 +90,6 @@ describe("WizardBranchesStep", () => {
         ],
       }),
     );
-    expect(useProjectWizardStore.getState().branchesSummary).toBe("main, feature/*");
   });
 
   it("labels a network without a gateway and disables the row's hostname on it", async () => {

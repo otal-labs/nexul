@@ -36,7 +36,7 @@ const membership = (workspace: string, held: string[] = ["client"]): TeamMembers
   const named = teamRoles(ws).filter((role) => held.some((id) => role.id === `${ws}-${id}`));
   return {
     workspace_id: `ws-${ws}`, workspace_name: workspace, role_id: named[0]?.id ?? "", role_name: named.map((r) => r.name).join(", "), roles: named,
-    is_owner: named.some((role) => role.is_owner), allow: [], deny: [], every_project: "role", projects: [],
+    is_owner: named.some((role) => role.is_owner), allow: [], deny: [],
   };
 };
 

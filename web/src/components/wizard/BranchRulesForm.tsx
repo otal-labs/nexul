@@ -10,7 +10,6 @@ import { WizardSkipLink } from "@/components/wizard/WizardSkipLink";
 import { BranchRuleRow } from "@/components/wizard/BranchRuleRow";
 import { DefaultBranchRow } from "@/components/wizard/DefaultBranchRow";
 import { useUpdateStack } from "@/hooks/StackHooks";
-import { useProjectWizardStore } from "@/stores/projectWizardStore";
 import { branchRowsFormSchema, ruleFromRow, rowFromRule, type BranchRowsFormData } from "@/models/BranchRow";
 import type { Exposure } from "@/models/DNS";
 import { defaultNetwork, type BranchDeployRule, type Stack } from "@/models/Stack";
@@ -28,7 +27,6 @@ interface BranchRulesFormProps {
 
 // Saving replaces the stack's rules with the rows, so reopening the rung edits the same set.
 export const BranchRulesForm = ({ stack, exposure, defaultPort, networks, onDone, onBack, onSkip }: BranchRulesFormProps) => {
-  const setBranchesSummary = useProjectWizardStore((s) => s.setBranchesSummary);
   const updateStack = useUpdateStack();
   const productionNetwork = defaultNetwork(stack);
   const defaultBranch = stack.build_source?.branch || "main";
@@ -69,7 +67,6 @@ export const BranchRulesForm = ({ stack, exposure, defaultPort, networks, onDone
     ];
     try {
       await updateStack.mutateAsync({ ...stack, branch_deploy_rules: next });
-      setBranchesSummary(next.length > 0 ? next.map((r) => r.pattern).join(", ") : "No branches deploy on push");
       onDone();
     } catch {
       // Errors surface through the hook's toast; saving the rules is retry-safe.

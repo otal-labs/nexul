@@ -103,7 +103,7 @@ describe("HostnameNode", () => {
   it("links out to the hostname", () => {
     renderNode(
       <HostnameNode
-        {...nodeProps<HostnameNodeType>("hostname", { hostname: "llmtested.example.com", kind: "tunnel" }, { draggable: false, selectable: false, deletable: false, isConnectable: false })}
+        {...nodeProps<HostnameNodeType>("hostname", { hostname: "llmtested.example.com" }, { draggable: false, selectable: false, deletable: false, isConnectable: false })}
       />,
     );
     const link = screen.getByRole("link", { name: "llmtested.example.com" });
@@ -126,8 +126,8 @@ describe("GatewayNode", () => {
             kind: "tunnel",
             networks: ["nexul_default"],
             routes: [
-              { id: "e1", hostname: "llmtested.example.com", service: "hello-api", port: 3000, address: "172.18.0.4" },
-              { id: "e2", hostname: "example.com", service: "web", port: 80 },
+              { id: "e1", service: "hello-api", port: 3000, address: "172.18.0.4" },
+              { id: "e2", service: "web", port: 80 },
             ],
           },
           { deletable: false },

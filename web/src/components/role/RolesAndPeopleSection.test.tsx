@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RolesAndPeopleSection } from "@/components/role/RolesAndPeopleSection";
 import type { Role } from "@/models/Role";
-import { AccountStatus, EveryProject, type Team, type TeamPerson } from "@/models/Team";
+import { AccountStatus, type Team, type TeamPerson } from "@/models/Team";
 import { useComparedRolesStore } from "@/stores/comparedRolesStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -66,8 +66,6 @@ const person = (id: string, name: string, roleIds: string[] | null): TeamPerson 
           is_owner: roleIds.includes("r-owner"),
           allow: [],
           deny: [],
-          every_project: EveryProject.Role,
-          projects: [],
         },
       ]
     : [],

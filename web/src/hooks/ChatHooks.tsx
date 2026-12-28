@@ -42,15 +42,10 @@ export const useFetchUnlistedConversation = (workspaceId: string | undefined, co
     staleTime: 0,
   });
 
-export const useFetchMessages = (conversationId: string | undefined, limit?: number) =>
+export const useFetchMessages = (conversationId: string | undefined) =>
   useQuery({
-    queryKey: [getChatMessagesKey, conversationId, limit],
-    queryFn: async () =>
-      (
-        await api.get<Message[]>(`/api/chat/conversations/${conversationId}/messages`, {
-          params: limit ? { limit } : undefined,
-        })
-      ).data,
+    queryKey: [getChatMessagesKey, conversationId],
+    queryFn: async () => (await api.get<Message[]>(`/api/chat/conversations/${conversationId}/messages`)).data,
     enabled: !!conversationId,
   });
 

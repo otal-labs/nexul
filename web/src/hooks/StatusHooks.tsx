@@ -10,7 +10,6 @@ import type { BoardStatus } from "@/models/Status";
 import { TicketStatus, type Ticket } from "@/models/Ticket";
 import { dropRow, replaceRow, type LiveFollower } from "@/lib/live";
 
-export const getStatusesKey = "getStatuses";
 export const getProjectStatusesKey = "getProjectStatuses";
 
 export const projectStatusesQuery = (projectId: string | undefined) =>
@@ -58,7 +57,7 @@ export const useCreateStatus = () =>
       kind: StatusKind;
       icon: string;
     }) => (await api.post<BoardStatus>("/api/statuses", { project_id, name, kind, icon })).data),
-    refresh: [[getStatusesKey], [getProjectStatusesKey]],
+    refresh: [[getProjectStatusesKey]],
     done: "Status column added",
   });
 
@@ -75,7 +74,7 @@ export const useRenameStatus = () =>
       kind: StatusKind;
       icon: string;
     }) => (await api.patch<BoardStatus>(`/api/statuses/${id}`, { name, kind, icon })).data),
-    refresh: [[getStatusesKey], [getProjectStatusesKey]],
+    refresh: [[getProjectStatusesKey]],
     done: "Status column updated",
   });
 
@@ -83,14 +82,14 @@ export const useReorderStatuses = () =>
   useChange({
     mutationFn: requires("projects:write", async ({ project_id, ids }: { project_id: string; ids: string[] }) =>
       api.post("/api/statuses/reorder", { project_id, ids })),
-    refresh: [[getStatusesKey], [getProjectStatusesKey]],
+    refresh: [[getProjectStatusesKey]],
     done: "Status order updated",
   });
 
 export const useDeleteStatus = () =>
   useChange({
     mutationFn: requires("projects:delete", async (id: string) => api.delete(`/api/statuses/${id}`)),
-    refresh: [[getStatusesKey], [getProjectStatusesKey]],
+    refresh: [[getProjectStatusesKey]],
     done: "Status column removed",
   });
 
