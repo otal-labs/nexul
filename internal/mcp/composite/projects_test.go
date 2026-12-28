@@ -133,6 +133,21 @@ func TestProjectUpdate_StopsAtTheFirstFailureAndSaysWhatApplied(t *testing.T) {
 	assert.Len(t, f.w.statuses.items, 5, "QA was created, nothing after the failure was")
 }
 
+// One entry may take several saves, so an agent that hears "nothing was changed" of a half-made one makes it twice.
+func TestProjectUpdate_AnEntryThatFailsHalfwaySaysWhatItSaved(t *testing.T) {
+	long := `["` + strings.Repeat("x", 1000) + `"]`
+	for args, want := range map[string]string{
+		`"doc_folders":{"update":[{"id":"f-main","name":"Episodes","parent_id":"f-none"}]}`:         "doc_folders.update[0].name",
+		`"ticket_types":{"update":[{"id":"tt-task","name":"chore","done_checklist":` + long + `}]}`: "ticket_types.update[0].name or color",
+	} {
+		f := newFixture(t)
+		_, err := call(t, asUser(t.Context()), f.projectTools(), "project_update", `{"id":"p-1",`+args+`}`)
+		require.Error(t, err, args)
+		assert.Contains(t, err.Error(), "already applied: "+want)
+		assert.NotContains(t, err.Error(), "nothing was changed")
+	}
+}
+
 func TestProjectUpdate_AnOmittedFieldKeepsItsValue(t *testing.T) {
 	f := newFixture(t)
 	got, err := call(t, asUser(t.Context()), f.projectTools(), "project_update", `{"id":"p-1",

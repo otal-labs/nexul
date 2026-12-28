@@ -1051,6 +1051,9 @@ func (d *docFolders) RenameFolder(_ context.Context, id, name string) (*docs.Fol
 }
 
 func (d *docFolders) MoveFolder(_ context.Context, id, parentID string) (*docs.Folder, error) {
+	if parentID != "" && !slices.ContainsFunc(d.items, func(f *docs.Folder) bool { return f.ID == parentID }) {
+		return nil, apperrs.ErrNotFound
+	}
 	for _, f := range d.items {
 		if f.ID == id {
 			f.ParentID = parentID

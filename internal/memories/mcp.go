@@ -307,22 +307,11 @@ func memoryUpdateTool(s *Service) mcptool.Tool {
 			"the sources fields change what it is pointed at, and drafts write or delete draft answers, which never count as answers.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in memoryUpdateIn) (any, error) {
-			// Edits sent without expected_version expect the version they were applied to; a save landing in between
-			// refuses that as a conflict, and the edits are applied again to its text instead of overwriting it.
-			for attempt := 1; ; attempt++ {
-				edited, err := overlayEdits(ctx, s, in)
-				if err != nil {
-					return nil, err
-				}
-				m, err := updateMemory(ctx, s, edited)
-				if err != nil && len(in.Edits) > 0 && in.ExpectedVersion == 0 && errors.Is(err, apperrs.ErrConflict) && attempt < editAttempts {
-					continue
-				}
-				if err != nil {
-					return nil, err
-				}
-				return memoryOut(ctx, s, m)
+			m, err := updateMemory(ctx, s, in)
+			if err != nil {
+				return nil, err
 			}
+			return memoryOut(ctx, s, m)
 		}).With(mcptool.Only("revert_to_version"))
 }
 
@@ -333,6 +322,10 @@ func updateMemory(ctx context.Context, s *Service, in memoryUpdateIn) (*Memory, 
 	if in.RevertToVersion != nil {
 		return s.Revert(ctx, in.ID, *in.RevertToVersion, viaMCP)
 	}
+	edited, err := overlayEdits(ctx, s, in) // before anything is saved, so an edit that matches nothing saves nothing
+	if err != nil {
+		return nil, err
+	}
 	m, err := s.SaveBase(ctx, in.ID)
 	if err != nil {
 		return nil, err
@@ -340,10 +333,28 @@ func updateMemory(ctx context.Context, s *Service, in memoryUpdateIn) (*Memory, 
 	if err := applyInterview(ctx, s, m, in); err != nil {
 		return nil, err
 	}
-	if in.Title == nil && in.WhenToUse == nil && in.Body == nil && in.AlwaysIncluded == nil && in.Footer == nil {
+	if edited.Title == nil && edited.WhenToUse == nil && edited.Body == nil && edited.AlwaysIncluded == nil && edited.Footer == nil {
 		return m, nil
 	}
-	return s.Patch(ctx, in.ID, Content{Title: in.Title, WhenToUse: in.WhenToUse, Body: in.Body, AlwaysIncluded: in.AlwaysIncluded, Footer: in.Footer}, viaMCP, in.ExpectedVersion)
+	saved, err := saveContent(ctx, s, in, edited)
+	if err != nil && in.hasInterview() {
+		return nil, fmt.Errorf("the memory itself, after its answers, sources, and drafts were saved: %w", err)
+	}
+	return saved, err
+}
+
+// saveContent saves the memory's own fields. Edits sent without expected_version expect the version they were applied to; a
+// save landing in between refuses that as a conflict, and the edits are applied again to its text instead of overwriting it.
+func saveContent(ctx context.Context, s *Service, in, edited memoryUpdateIn) (*Memory, error) {
+	for attempt := 1; ; attempt++ {
+		m, err := s.Patch(ctx, in.ID, Content{Title: edited.Title, WhenToUse: edited.WhenToUse, Body: edited.Body, AlwaysIncluded: edited.AlwaysIncluded, Footer: edited.Footer}, viaMCP, edited.ExpectedVersion)
+		if !errors.Is(err, apperrs.ErrConflict) || len(in.Edits) == 0 || in.ExpectedVersion != 0 || attempt == editAttempts {
+			return m, err
+		}
+		if edited, err = overlayEdits(ctx, s, in); err != nil {
+			return nil, err
+		}
+	}
 }
 
 // fenced puts text no person published between the markers, title and when-to-use line included: it reaches only
