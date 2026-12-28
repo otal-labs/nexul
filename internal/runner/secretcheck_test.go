@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 	"github.com/otal-labs/nexul/internal/platform/secretref/secretreftest"
 )
@@ -89,9 +91,36 @@ func TestFingerprints_AKeyFileLeftEmpty_IsMadeAgain(t *testing.T) {
 	again, err := NewFingerprints(dir).print("s3cret-pw")
 	require.NoError(t, err)
 	assert.Equal(t, first, again)
-	left, err := os.ReadDir(filepath.Dir(path))
-	require.NoError(t, err)
-	assert.Len(t, left, 1, "no half-made key stays beside it")
+}
+
+// Two runners of one directory both find no key, or an empty file, and the one a moment later must hash with the key the
+// other made, not take it away.
+func TestFingerprints_AnotherRunnerIsMakingTheKey_WaitsAndHashesWithIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "secret-check", "key")
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+		require.NoError(t, os.WriteFile(path, nil, 0o600))
+		other, err := osfile.Acquire(t.Context(), path+".lock", "another runner")
+		require.NoError(t, err)
+
+		var got string
+		var printErr error
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			got, printErr = NewFingerprints(dir).print("s3cret-pw")
+		}()
+		synctest.Wait()
+		require.NoError(t, os.WriteFile(path, []byte(strings.Repeat("ab", keyBytes)), 0o600))
+		require.NoError(t, other.Release())
+		<-done
+
+		require.NoError(t, printErr)
+		later, err := NewFingerprints(dir).print("s3cret-pw")
+		require.NoError(t, err)
+		assert.Equal(t, later, got)
+	})
 }
 
 // seedStack records a stack the way its healthy deploy would: each variable's reference and the fingerprint of the value.

@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -14,12 +15,16 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 )
 
 const (
 	fingerprintDir = "secret-check"
 	fingerprintKey = "key"
 	keyBytes       = 32
+	keyLockWait    = 10 * time.Second
 )
 
 // slugName is the shape of a stack slug, the only thing a file name here is made from.
@@ -66,8 +71,7 @@ func (f *Fingerprints) print(value string) (string, error) {
 	return hex.EncodeToString(mac.Sum(nil)), nil
 }
 
-// loadKey reads the machine's key, making it on first use. Two runners of one directory race on creation, and the
-// loser reads what the winner wrote.
+// loadKey reads the machine's key, making it on first use.
 func (f *Fingerprints) loadKey() ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -77,13 +81,9 @@ func (f *Fingerprints) loadKey() ([]byte, error) {
 	if err := os.MkdirAll(f.dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create secret check directory: %w", err)
 	}
-	path := filepath.Join(f.dir, fingerprintKey)
-	raw, err := os.ReadFile(path)
-	if err == nil && len(raw) == 0 { // an older runner stopped between creating the file and writing it
-		err = errors.Join(fs.ErrNotExist, os.Remove(path))
-	}
+	raw, err := f.readKey()
 	if errors.Is(err, fs.ErrNotExist) {
-		raw, err = f.makeKey(path)
+		raw, err = f.makeKey()
 	}
 	if err != nil {
 		return nil, fmt.Errorf("secret check key: %w", err)
@@ -96,26 +96,34 @@ func (f *Fingerprints) loadKey() ([]byte, error) {
 	return key, nil
 }
 
-func (f *Fingerprints) makeKey(path string) ([]byte, error) {
+// readKey reads an empty file as none: an older runner stopped between creating it and writing it.
+func (f *Fingerprints) readKey() ([]byte, error) {
+	raw, err := os.ReadFile(filepath.Join(f.dir, fingerprintKey))
+	if err == nil && len(raw) == 0 {
+		return nil, fs.ErrNotExist
+	}
+	return raw, err
+}
+
+// makeKey makes the key under a lock, since two runners of one directory may start at once and both must hash with the
+// one that stays. A file system that has no locks makes it without.
+func (f *Fingerprints) makeKey() ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), keyLockWait)
+	defer cancel()
+	lock, err := osfile.Acquire(ctx, filepath.Join(f.dir, fingerprintKey+".lock"), "a runner making the secret check key")
+	if held := (*osfile.HeldError)(nil); errors.As(err, &held) {
+		return nil, err
+	}
+	defer lock.Release() //nolint:errcheck // it ends with the process at the latest
+	if raw, err := f.readKey(); !errors.Is(err, fs.ErrNotExist) {
+		return raw, err
+	}
 	key := make([]byte, keyBytes)
 	if _, err := rand.Read(key); err != nil {
 		return nil, fmt.Errorf("generate key: %w", err)
 	}
-	file, err := os.CreateTemp(f.dir, fingerprintKey+"-*")
-	if err != nil {
-		return nil, err
-	}
-	defer os.Remove(file.Name()) //nolint:errcheck // a leftover holds no key anyone uses
 	text := []byte(hex.EncodeToString(key))
-	_, err = file.Write(text)
-	if err := errors.Join(err, file.Close()); err != nil {
-		return nil, err
-	}
-	err = os.Link(file.Name(), path)
-	if errors.Is(err, fs.ErrExist) {
-		return os.ReadFile(path)
-	}
-	return text, err
+	return text, osfile.WriteFile(filepath.Join(f.dir, fingerprintKey), text, 0o600)
 }
 
 func (f *Fingerprints) stackPath(slug string) (string, error) {

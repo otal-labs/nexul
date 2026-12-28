@@ -83,6 +83,22 @@ func TestCrashReportHandler_CutsAndRedactsEveryFieldOfACrash(t *testing.T) {
 	assert.Less(t, out.Len(), 1_500)
 }
 
+// A cut before the mask can leave a token too short to be known as one, so each field is masked at every place it may be cut.
+func TestCrashReportHandler_MasksAPolicyReportBeforeItIsCut(t *testing.T) {
+	token := "nxs_" + strings.Repeat("aB3", 15)
+	for lead := range 220 {
+		held := strings.Repeat("a", lead) + " " + token
+		var out bytes.Buffer
+		report, err := json.Marshal([]map[string]any{{"type": "csp-violation", "url": "https://nexul.example.com/" + held, "body": map[string]any{
+			"effectiveDirective": held, "blockedURL": held, "sourceFile": "https://nexul.example.com/" + held, "disposition": held,
+		}}})
+		require.NoError(t, err)
+		require.Equal(t, http.StatusNoContent, postCrashReports(CrashReportHandler(slog.New(slog.NewJSONHandler(&out, nil))), string(report)).Code)
+		require.Contains(t, out.String(), "page policy refused a load")
+		require.NotContains(t, out.String(), "nxs_a", "cut %d characters before the token", lead)
+	}
+}
+
 // An upload with more crashes than a page can have logs the first twenty and no more.
 func TestCrashReportHandler_LogsAtMostTwentyCrashesOfOneUpload(t *testing.T) {
 	var out bytes.Buffer

@@ -446,6 +446,12 @@ func maskTree(v any) (any, int) {
 	return v, n
 }
 
+// Tree masks a decoded JSON value in place as JSON does.
+func Tree(v any) any {
+	out, _ := maskTree(v)
+	return out
+}
+
 // Tokens is Secrets without the count, for a line that is only saved.
 func Tokens(s string) string {
 	out, _ := Secrets(s)

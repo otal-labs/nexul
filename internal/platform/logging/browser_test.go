@@ -68,12 +68,12 @@ func TestBrowserHandler_RejectsMalformedEmptyAndOversizedBatches(t *testing.T) {
 func TestBrowserHandler_RedactsTokensInMessageURLAndAttrs(t *testing.T) {
 	session := "ses_" + strings.Repeat("a", 43)
 	rec, out := postBrowserLogs(t, `{"records":[
-		{"level":"error","message":"ws connection error {\"url\":\"wss://n/ws/events?token=`+session+`\"}","url":"/chat?token=abc","attrs":{"socket":"wss://n/ws/x?token=nxr_1","line":3,"ctx":{"seen":["wss://n/ws/y?token=nxr_2"]}}}
+		{"level":"error","message":"ws connection error {\"url\":\"wss://n/ws/events?token=`+session+`\"}","url":"/chat?token=abc","attrs":{"socket":"wss://n/ws/x?token=nxr_1","line":3,"ctx":{"seen":["wss://n/ws/y?token=nxr_2"],"password":"hunter2"}}}
 	]}`)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	for _, leaked := range []string{session, "token=abc", "nxr_1", "nxr_2"} {
+	for _, leaked := range []string{session, "token=abc", "nxr_1", "nxr_2", "hunter2"} {
 		if strings.Contains(out, leaked) {
 			t.Fatalf("logged %s: %s", leaked, out)
 		}
