@@ -100,7 +100,7 @@ type HandlerConfig struct {
 	UpdateRetry time.Duration
 	// WriteTimeout bounds each frame write to a runner. Defaults to 10s.
 	WriteTimeout time.Duration
-	// ReadLimit caps a single inbound frame. Defaults to 64KiB.
+	// ReadLimit caps a single inbound frame. Defaults to maxListFrameBytes.
 	ReadLimit int64
 	// Now stamps the moment a job is assigned to a runner. Defaults to time.Now.
 	Now func() time.Time
@@ -234,7 +234,7 @@ func NewHandler(cfg HandlerConfig) *Handler {
 		cfg.WriteTimeout = 10 * time.Second
 	}
 	if cfg.ReadLimit <= 0 {
-		cfg.ReadLimit = 64 << 10
+		cfg.ReadLimit = maxListFrameBytes
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
