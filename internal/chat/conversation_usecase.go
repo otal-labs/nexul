@@ -28,7 +28,7 @@ func (s *Service) CreateDM(ctx context.Context, workspaceID, creatorUserID strin
 	if creatorUserID == "" {
 		return nil, fmt.Errorf("%w: creator id is required", apperrs.ErrInvalid)
 	}
-	participants := dedupeParticipants(creatorUserID, participantUserIDs)
+	participants := cleanIDs(append([]string{creatorUserID}, participantUserIDs...))
 	action, err := s.dmAction(ctx, workspaceID, participants[1:])
 	if err != nil {
 		return nil, err
@@ -387,21 +387,6 @@ func (s *Service) createConversation(ctx context.Context, c *Conversation, parti
 		return nil, fmt.Errorf("create %s conversation: %w", c.Kind, err)
 	}
 	return c, nil
-}
-
-// dedupeParticipants folds creatorUserID into participantUserIDs, trims blanks, and drops duplicates.
-func dedupeParticipants(creatorUserID string, participantUserIDs []string) []string {
-	seen := map[string]bool{creatorUserID: true}
-	out := []string{creatorUserID}
-	for _, id := range participantUserIDs {
-		id = strings.TrimSpace(id)
-		if id == "" || seen[id] {
-			continue
-		}
-		seen[id] = true
-		out = append(out, id)
-	}
-	return out
 }
 
 // HasTicketThreads batches the ticket-thread-exists check for the board's per-card indicator, leaving out threads

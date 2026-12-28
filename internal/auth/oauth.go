@@ -381,11 +381,8 @@ func (s *Service) ExchangeOAuthCode(ctx context.Context, clientID, code, redirec
 	if err != nil || !accountIsActive(user.AccountStatus) {
 		return nil, errOAuthBadGrant
 	}
-	tokens, pat, err := s.newGrantTokens()
-	if err != nil {
-		return nil, err
-	}
-	pat.ID = newUserID()
+	tokens, pat := s.newGrantTokens()
+	pat.ID = ids.New()
 	pat.UserID = grant.userID
 	pat.Name = client.Name
 	pat.OAuthClientID = clientID
@@ -429,13 +426,10 @@ func (s *Service) RefreshOAuth(ctx context.Context, clientID, refresh string) (*
 	if !strings.HasPrefix(refresh, oauthRefreshPrefix) {
 		return nil, errOAuthBadGrant
 	}
-	tokens, next, err := s.newGrantTokens()
-	if err != nil {
-		return nil, err
-	}
+	tokens, next := s.newGrantTokens()
 	// A grant's expires_at is its last rotation plus the access token's life.
 	expiresAfter := s.cfg.Now().Add(oauthAccessTTL - oauthRefreshIdle)
-	_, err = s.cfg.PATs.RotateByRefresh(ctx, crypto.Digest(refresh), clientID, expiresAfter, next)
+	_, err := s.cfg.PATs.RotateByRefresh(ctx, crypto.Digest(refresh), clientID, expiresAfter, next)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return nil, s.revokeReused(ctx, crypto.Digest(refresh))
 	}
@@ -457,7 +451,7 @@ func (s *Service) revokeReused(ctx context.Context, refreshHash string) error {
 }
 
 // newGrantTokens mints a grant's raw tokens and the row fields that hold their hashes.
-func (s *Service) newGrantTokens() (*OAuthTokens, PersonalAccessToken, error) {
+func (s *Service) newGrantTokens() (*OAuthTokens, PersonalAccessToken) {
 	access := newToken(patPrefix)
 	refresh := newToken(oauthRefreshPrefix)
 	expires := s.cfg.Now().Add(oauthAccessTTL)
@@ -465,5 +459,5 @@ func (s *Service) newGrantTokens() (*OAuthTokens, PersonalAccessToken, error) {
 		TokenHash: crypto.Digest(access), RefreshHash: crypto.Digest(refresh), Prefix: access[len(access)-6:], ExpiresAt: &expires,
 	}
 	tokens := &OAuthTokens{AccessToken: access, TokenType: "Bearer", ExpiresIn: int(oauthAccessTTL.Seconds()), RefreshToken: refresh}
-	return tokens, pat, nil
+	return tokens, pat
 }

@@ -39,7 +39,7 @@ type namedVersionRequest struct {
 // Routes returns the docs REST endpoints; literals outrank the {id} wildcard so they don't collide with a lookup.
 func (h *Handler) Routes() http.Handler {
 	mux := httpx.NewServeMux()
-	mux.HandleFunc("POST /api/docs/import", h.importDoc)
+	mux.HandleFunc("POST /api/docs/import", h.create)
 	mux.HandleFunc("POST /api/docs", h.create)
 	mux.HandleFunc("GET /api/docs", h.list)
 	mux.HandleFunc("GET /api/docs/search", h.search)
@@ -99,17 +99,6 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := h.svc.CreateInFolder(r.Context(), req.ProjectID, req.FolderID, req.Title, req.Body)
-	httpx.Reply(w, http.StatusCreated, d, err)
-}
-
-// importDoc creates a doc from a markdown body.
-func (h *Handler) importDoc(w http.ResponseWriter, r *http.Request) {
-	var req saveDocRequest
-	if err := httpx.DecodeJSON(r, &req); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	d, err := h.svc.ImportMarkdown(r.Context(), req.ProjectID, req.FolderID, req.Title, req.Body)
 	httpx.Reply(w, http.StatusCreated, d, err)
 }
 

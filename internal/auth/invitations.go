@@ -9,6 +9,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 )
 
 // StartInvitationOAuth validates a bearer invitation and creates a state-bound OAuth handoff.
@@ -49,16 +50,13 @@ func (s *Service) RestartInvitationOAuth(ctx context.Context, provider Provider,
 }
 
 func (s *Service) startInvitationHandoff(ctx context.Context, provider Provider, invitationID string) (*InvitationOAuthStart, error) {
-	state, err := s.NewState()
-	if err != nil {
-		return nil, err
-	}
+	state := s.NewState()
 	stateHash := crypto.Digest(state)
 	url, err := s.AuthorizeURLFor(ctx, provider, state)
 	if err != nil {
 		return nil, err
 	}
-	handoff := &OAuthHandoff{ID: newUserID(), InvitationID: invitationID, OAuthStateHash: stateHash, Provider: provider, CreatedAt: s.cfg.Now(), ExpiresAt: s.cfg.Now().Add(stateMaxAge)}
+	handoff := &OAuthHandoff{ID: ids.New(), InvitationID: invitationID, OAuthStateHash: stateHash, Provider: provider, CreatedAt: s.cfg.Now(), ExpiresAt: s.cfg.Now().Add(stateMaxAge)}
 	if err := s.cfg.OAuthHandoffs.StartOAuthHandoff(ctx, handoff); err != nil {
 		return nil, fmt.Errorf("start invitation OAuth: %w", err)
 	}
@@ -146,7 +144,7 @@ func (s *Service) RedeemInvitation(ctx context.Context, acceptance string) (Invi
 	if handoff.ProviderUserID == "" {
 		return InvitationRedeemResult{}, invalidInvitationError()
 	}
-	identity := InvitationIdentity{ID: newUserID(), Provider: handoff.Provider, ProviderUserID: handoff.ProviderUserID, Login: handoff.Login, Name: handoff.Name, AvatarURL: handoff.AvatarURL}
+	identity := InvitationIdentity{ID: ids.New(), Provider: handoff.Provider, ProviderUserID: handoff.ProviderUserID, Login: handoff.Login, Name: handoff.Name, AvatarURL: handoff.AvatarURL}
 	admission, err := s.cfg.Invitations.RedeemInvitation(ctx, crypto.Digest(acceptance), identity, s.cfg.Now())
 	if err != nil {
 		return InvitationRedeemResult{}, classifyInvitationError(err)

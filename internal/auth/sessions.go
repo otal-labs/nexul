@@ -98,7 +98,7 @@ func (s *Service) CreateSession(ctx context.Context, userID string) (string, err
 		d.Client = ClientBrowser
 	}
 	ses := &Session{
-		ID: newUserID(), UserID: userID, Client: d.Client, Platform: d.Platform, Label: d.Label, IP: d.IP,
+		ID: ids.New(), UserID: userID, Client: d.Client, Platform: d.Platform, Label: d.Label, IP: d.IP,
 		CreatedAt: now, LastActiveAt: now, ExpiresAt: now.Add(sessionTTL(d.Client)), TokenHash: crypto.Digest(raw), SSO: d.SSO,
 	}
 	if err := s.cfg.Sessions.CreateSession(ctx, ses, sessionEvent(TopicSessionCreated, *ses)); err != nil {

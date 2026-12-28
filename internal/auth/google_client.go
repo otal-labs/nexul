@@ -78,21 +78,29 @@ func exchangeCode(ctx context.Context, hc *http.Client, name, tokenURL, clientID
 	return body.AccessToken, nil
 }
 
-// FetchUser fetches the OpenID identity: sub is the stable key, lowercased email is what the allowlist matches.
-func (c *HTTPGoogleClient) FetchUser(ctx context.Context, accessToken string) (user *ProviderUser, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.userURL, nil)
+// fetchUser reads who accessToken signs in at a provider's user address into out.
+func fetchUser(ctx context.Context, client *http.Client, userURL, accessToken string, out any) (err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, userURL, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("Accept", "application/json")
-	resp, err := c.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("fetch user: %w", apperrs.Retryable(err))
+		return fmt.Errorf("fetch user: %w", apperrs.Retryable(err))
 	}
 	defer func() {
 		err = errors.Join(err, resp.Body.Close())
 	}()
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return fmt.Errorf("fetch user: %w", apperrs.Retryable(err))
+	}
+	return nil
+}
+
+// FetchUser fetches the OpenID identity: sub is the stable key, lowercased email is what the allowlist matches.
+func (c *HTTPGoogleClient) FetchUser(ctx context.Context, accessToken string) (*ProviderUser, error) {
 	var body struct {
 		Sub           string `json:"sub"`
 		Email         string `json:"email"`
@@ -100,8 +108,8 @@ func (c *HTTPGoogleClient) FetchUser(ctx context.Context, accessToken string) (u
 		Name          string `json:"name"`
 		Picture       string `json:"picture"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return nil, fmt.Errorf("fetch user: %w", apperrs.Retryable(err))
+	if err := fetchUser(ctx, c.client, c.userURL, accessToken, &body); err != nil {
+		return nil, err
 	}
 	if body.Sub == "" || body.Email == "" {
 		return nil, fmt.Errorf("%w: google returned an incomplete user", apperrs.ErrUnauthorized)

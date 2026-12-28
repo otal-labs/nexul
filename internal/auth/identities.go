@@ -58,10 +58,7 @@ func IsLinkState(state string) bool {
 }
 
 func (s *Service) signLinkState(ses *Session, provider Provider, returnTo string) (string, error) {
-	nonce, err := s.NewState()
-	if err != nil {
-		return "", err
-	}
+	nonce := s.NewState()
 	claims := linkStateClaims{UserID: ses.UserID, SessionID: ses.ID, Provider: provider, Nonce: nonce, Exp: s.cfg.Now().Add(stateMaxAge).Unix(), Return: returnTo}
 	payload, err := json.Marshal(claims)
 	if err != nil {
