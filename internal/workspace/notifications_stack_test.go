@@ -233,6 +233,14 @@ func TestHandleErrorRateCrossed(t *testing.T) {
 		assert.ErrorIs(t, HandleErrorRateCrossed(t.Context(), s, notifEvFor(t, "stack.error_rate_crossed", map[string]any{})), apperrs.ErrFatal)
 	})
 
+	t.Run("a failed opt-out read fails the delivery so it retries", func(t *testing.T) {
+		boom := errors.New("db down")
+		s := newStackNotifService(newFakeNotifRepo(), &fakeAccessChecker{}, &fakeStackUnwatchers{err: boom})
+
+		err := HandleErrorRateCrossed(t.Context(), s, notifEvFor(t, "stack.error_rate_crossed", errorRatePayload(nil)))
+
+		assert.ErrorIs(t, err, boom)
+	})
 }
 
 func TestHandleErrorRateRecovered(t *testing.T) {

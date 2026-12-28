@@ -221,6 +221,8 @@ func TestBoardEdits_NameTheirProjectAndTheNewOrder(t *testing.T) {
 	}
 	require.NoError(t, s.ReorderStatuses(ctx, "p-1", []string{"b", "a"}))
 	require.NoError(t, s.ReorderTicketTypes(ctx, "p-1", []string{"b", "a"}))
+	assert.Equal(t, []int{0, 1}, []int{statusRepo(s).statuses["b"].Position, statusRepo(s).statuses["a"].Position}, "the saved order of statuses")
+	assert.Equal(t, []int{0, 1}, []int{typeRepo(s).types["b"].Position, typeRepo(s).types["a"].Position}, "the saved order of ticket types")
 	require.NoError(t, s.DeleteCategory(ctx, "a"))
 	require.NoError(t, s.DeleteTicketType(ctx, "a"))
 	require.NoError(t, s.DeleteStatus(ctx, "a"))
