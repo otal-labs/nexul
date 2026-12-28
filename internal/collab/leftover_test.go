@@ -102,6 +102,18 @@ func TestLeftover_ARefusedSaveLeavesItForTheNextOpening(t *testing.T) {
 	assert.True(t, answer.Refused && answer.Leftover, "whoever reads it learns that it is not saved")
 }
 
+func TestLeftover_WithNoTextInItWritesNothing(t *testing.T) {
+	w := &fakeWriter{start: "saved"}
+	dave := newTestClient("dave")
+	s := crashedRoom(t, w, []storedRow{{"alice", KindSnapshot, 0}, {"alice", KindUpdate, 0}}, dave)
+	s.handleCommit(t.Context(), dave, ClientMsg{Type: msgCommit, Leftover: true, Update: "bWVyZ2Vk", BaseSeq: s.seq, Title: "Mine"})
+
+	assert.Empty(t, w.calls, "the saved text would be emptied")
+	replay, err := s.store.LoadReplay(t.Context(), "doc-1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"alice"}, unsavedTypers(replay, false))
+}
+
 // Somebody typing first saves the leftover in their own commit, so a leftover sent late must not put their words back.
 func TestLeftover_OnceSomebodyTypesTheirCommitHoldsItAndBothAreCredited(t *testing.T) {
 	w := &fakeWriter{}
