@@ -135,3 +135,25 @@ func TestCodeIn_AfterAListThousandsDeep_StillFindsTheCode(t *testing.T) {
 	require.Len(t, codeIn(md), 1)
 	assert.Equal(t, "@sam", md[codeIn(md)[0].Start:codeIn(md)[0].Stop])
 }
+
+// A document from a newer editor, or one sent over the API, may hold marks this version does not know. Reading it panicked,
+// so an agent got an internal error for every doc or ticket with one.
+func TestToMarkdown_AMarkItDoesNotKnow_LeavesTheTextAsItIs(t *testing.T) {
+	t.Parallel()
+	text := func(s string, marks ...string) Node {
+		n := Node{Type: "text", Text: s}
+		for _, m := range marks {
+			n.Marks = append(n.Marks, Mark{Type: m})
+		}
+		return n
+	}
+	for want, line := range map[string][]Node{
+		"plain marked":    {text("plain "), text("marked", "highlight")},
+		"plainmarked":     {text("plain"), text("marked", "highlight")},
+		"**bold.**&#97;b": {text("bold.", "bold"), text("ab", "highlight")},
+		"a **bold** b":    {text("a "), text("bold", "highlight", "bold"), text(" b", "highlight")},
+		"a `code`":        {text("a "), text("code", "highlight", "code")},
+	} {
+		assert.Equal(t, want, ToMarkdown(MarshalJSON(&Doc{Type: "doc", Content: []Node{{Type: "paragraph", Content: line}}})))
+	}
+}

@@ -416,10 +416,11 @@ func (w *inlineWriter) run(text string, marks []Mark) {
 	if text == "" {
 		return
 	}
-	outer := slices.DeleteFunc(slices.Clone(marks), func(m Mark) bool { return m.Type == "code" })
+	// Of the rest only marks markdown has: one from another version of the editor writes nothing around the text.
+	outer := slices.DeleteFunc(slices.Clone(marks), func(m Mark) bool { return m.Type == "code" || openingDelimiter(m) == "" })
 	w.close(sharedMarks(w.open, outer))
 	w.open = outer
-	w.text(runText(text, len(outer) < len(marks), hasMark(outer, "link")))
+	w.text(runText(text, hasMark(marks, "code"), hasMark(outer, "link")))
 }
 
 // close ends the open marks after the ones kept.
