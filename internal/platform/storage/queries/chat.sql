@@ -135,6 +135,10 @@ LIMIT 1;
 -- name: GetMessage :one
 SELECT * FROM messages WHERE id = ?;
 
+-- name: IsNoteOpen :one
+-- Asked before every keystroke of a note's live text, so it reads neither the message nor its reactions.
+SELECT CAST(deleted_at IS NULL AND attachment_id IS NOT NULL AND attachment_id <> '' AS INTEGER) AS open FROM messages WHERE id = ?;
+
 -- name: ListMessages :many
 -- Times keep whole seconds and a relayed message's id comes from its key, so rowid, the order rows were written, breaks a tie.
 SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?;

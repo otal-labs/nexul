@@ -591,6 +591,15 @@ func (r *ChatRepo) GetMessage(ctx context.Context, id string) (*chat.Message, er
 	return m, nil
 }
 
+// NoteOpen is whether the message is a note that is still there, read without its text.
+func (r *ChatRepo) NoteOpen(ctx context.Context, id string) (bool, error) {
+	open, err := r.q.IsNoteOpen(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("get message %s: %w", id, notFoundIfNoRows(err))
+	}
+	return open != 0, nil
+}
+
 func (r *ChatRepo) ListMessages(ctx context.Context, conversationID string, limit int) ([]*chat.Message, error) {
 	rows, err := r.q.ListMessages(ctx, sqlcgen.ListMessagesParams{ConversationID: conversationID, Limit: int64(limit)})
 	if err != nil {

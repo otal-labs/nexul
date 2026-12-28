@@ -98,6 +98,8 @@ type Repo interface {
 	// in one transaction; ErrNotFound once the bot is deleted.
 	CreateBotMessage(ctx context.Context, m *Message, audit string, evts ...eventbus.OutboxEvent) error
 	GetMessage(ctx context.Context, id string) (*Message, error)
+	// NoteOpen is whether the message has a file and is not deleted, for a check made on every keystroke.
+	NoteOpen(ctx context.Context, id string) (bool, error)
 	// ListMessages returns a conversation's messages oldest-first, capped at limit.
 	ListMessages(ctx context.Context, conversationID string, limit int) ([]*Message, error)
 	// PageLiveMessages returns one window of a conversation's messages that are not deleted, newest first, and how many
