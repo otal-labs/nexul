@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
 import { api } from "@/api/client";
+import { ApiError } from "@/api/errors";
 import { NowSection } from "@/components/plays/NowSection";
 import { QueuedRunRow } from "@/components/plays/QueuedRunRow";
 import { getMeKey } from "@/hooks/AuthHooks";
@@ -76,6 +77,19 @@ describe("QueuedRunRow", () => {
 test("Now lists a run queued on a play that has no auto play switched on", async () => {
   me = { ...me, permissions: ["plays:run", "autoplays:read"] };
   await show(<NowSection plays={[{ id: "pl-1", workspace_id: "ws-1", label: "Fix with AI", type: "ticket", running: 0, waiting: 0, auto_plays_on: 0 } as WorkspacePlay]} />);
+
+  expect(await screen.findByRole("button", { name: "Fix with AI, open its ticket" })).toBeTruthy();
+});
+
+test("Now still lists what waits when an older server refuses the workspace's queue", async () => {
+  me = { ...me, permissions: ["plays:run", "autoplays:read"] };
+  const answer = jest.mocked(api.get).getMockImplementation()!;
+  jest.mocked(api.get).mockImplementation(async (url: string) => {
+    if (url.startsWith("/api/plays/queued?workspace_id=")) throw new ApiError(400, { message: "play id is required" }, "refused");
+    if (url === "/api/plays/queued?play_id=pl-1") return [queued()];
+    return answer(url);
+  });
+  await show(<NowSection plays={[{ id: "pl-1", workspace_id: "ws-1", label: "Fix with AI", type: "ticket", running: 0, waiting: 1, auto_plays_on: 1 } as WorkspacePlay]} />);
 
   expect(await screen.findByRole("button", { name: "Fix with AI, open its ticket" })).toBeTruthy();
 });

@@ -33,7 +33,7 @@ const QueuedTicketRow = ({ item, first }: { item: PlayQueueItem; first: boolean 
 // What runs across the workspace now, auto plays' runs included, then what waits in the queue to start.
 export const NowSection = ({ plays }: { plays: WorkspacePlay[] }) => {
   const { runs, isPending } = useNowRuns(plays);
-  const { data: queued } = useFetchWorkspaceQueued();
+  const queued = useFetchWorkspaceQueued(plays);
   return (
     <View className="gap-5 px-4 pb-6">
       {!isPending && runs.length === 0 && (
@@ -49,7 +49,7 @@ export const NowSection = ({ plays }: { plays: WorkspacePlay[] }) => {
           ))}
         </SettingsCard>
       )}
-      {queued && queued.length > 0 && (
+      {queued.length > 0 && (
         <SettingsCard title="Queued">
           {queued.map((item, i) => (
             <QueuedTicketRow key={item.id} item={item} first={i === 0} />

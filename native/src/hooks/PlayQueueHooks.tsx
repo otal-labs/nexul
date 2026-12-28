@@ -1,13 +1,14 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { requires } from "@nexul/client-core/requires";
 import { isTrailActive } from "@nexul/client-core/trail";
 
 import { api } from "@/api/client";
+import { ApiError } from "@/api/errors";
 import { useActionState } from "@/hooks/useActionState";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
-import { isQueued, type PlayBreaker, type PlayQueue, type PlayQueueItem, type PlayType } from "@/models/Play";
+import { isQueued, type PlayBreaker, type PlayQueue, type PlayQueueItem, type PlayType, type WorkspacePlay } from "@/models/Play";
 import type { RunFrame } from "@/models/Trail";
 
 export const getPlayQueueKey = "getPlayQueue";
@@ -71,10 +72,18 @@ const workspaceQueuedQuery = defineQuery({
 
 const oldestFirst = (items: PlayQueueItem[]) => [...items].sort((a, b) => a.queued_at.localeCompare(b.queued_at));
 
-export const useFetchWorkspaceQueued = () => {
+// An older server refuses the workspace's list, so there the plays with an auto play on are asked one by one.
+export const useFetchWorkspaceQueued = (plays: WorkspacePlay[]): PlayQueueItem[] => {
   const workspaceId = useCurrentWorkspaceId();
   const canRead = useActionState({ permission: "autoplays:read" }).state === "live";
-  return useQuery({ ...workspaceQueuedQuery.options(workspaceId), enabled: !!workspaceId && canRead, select: oldestFirst });
+  const { data, error } = useQuery({ ...workspaceQueuedQuery.options(workspaceId), enabled: !!workspaceId && canRead });
+  const refused = error instanceof ApiError && error.status === 400;
+  const asked = refused ? plays.filter((play) => (play.auto_plays_on ?? 0) > 0) : [];
+  const perPlay = useQueries({
+    queries: asked.map((play) => playQueuedQuery.options(play.id)),
+    combine: (results) => results.flatMap((result) => result.data ?? []),
+  });
+  return oldestFirst(data ?? perPlay);
 };
 
 // Mirrors the play_labels of GET /api/plays/runs/active: the play running or queued on each ticket.
