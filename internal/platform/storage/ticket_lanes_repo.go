@@ -23,6 +23,10 @@ const starterIn = "tr.starter_id IN (SELECT id FROM users WHERE login = ?)"
 const activeRun = `SELECT 1 FROM play_trails tr WHERE tr.target_type = 'ticket' AND tr.target_id = t.id
 	AND tr.state IN ('starting', 'running', 'waiting')`
 
+// activeTargets are what any run is going on, found by idx_play_trails_computer_active alone, as in ListActiveRunTargets.
+const activeTargets = `SELECT r.target_id FROM play_trails r
+	WHERE r.rowid IN (SELECT a.rowid FROM play_trails a WHERE a.state IN ('starting', 'running', 'waiting'))`
+
 // waitingRun matches a run assigned to ticket t and waiting, or any run being dispatched there; an auto play's run held
 // for an offline computer is no deliberate hold, so it leaves the ticket free (ADR 0281).
 const waitingRun = `SELECT 1 FROM play_queue pq WHERE pq.target_type = 'ticket' AND pq.target_id = t.id
@@ -66,6 +70,8 @@ func laneReason(login string) (string, []any) {
 // laneCandidates narrows the page to login's open tickets: those whose next move is theirs, as waitingOn reads it, those
 // carrying a run they started, and those they claimed.
 func (q *pageQuery) laneCandidates(login string) {
+	// The conditions below imply this one: it reads no other table per ticket, so a stage is looked up only for tickets login is on.
+	q.where("(t.developer "+personIn+" OR t.tester "+personIn+" OR t.claimed_by = ? OR t.id IN ("+activeTargets+"))", login, login, login, login, login)
 	q.stillOpen()
 	q.where("((CASE "+ticketStage+" WHEN 'testing' THEN t.tester ELSE t.developer END) "+personIn+
 		" OR EXISTS ("+activeRun+" AND "+starterIn+") OR ("+claimedBy+"))", login, login, login, login)
