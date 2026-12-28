@@ -122,6 +122,8 @@ const ticketQuery = defineQuery({
     "ticket.claim_released": intoRecord,
     "ticket.claim_expired": intoRecord,
     "ticket.category_changed": { record: (p) => p.ticket_id },
+    // A drag moves updated_at, which the next tick sends as what it was made on.
+    "ticket.position_changed": { record: (p) => p.ticket_id },
     "ticket.labels_changed": intoRecord,
     "ticket.merged": bothMerged,
     "ticket.unmerged": bothMerged,
