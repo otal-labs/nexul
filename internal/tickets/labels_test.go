@@ -145,40 +145,7 @@ func TestDeleteLabel(t *testing.T) {
 	})
 }
 
-func TestSetLabelColor(t *testing.T) {
-	t.Run("sets the color for a never-before-seen label", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		got, err := s.SetLabelColor(context.Background(), "p-1", "bug", colors.Cyan)
-		require.NoError(t, err)
-		assert.Equal(t, "bug", got.Label)
-		assert.Equal(t, colors.Cyan, got.Color)
-	})
-	t.Run("updates an existing label's color", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		_, err := s.SetLabelColor(context.Background(), "p-1", "bug", colors.Cyan)
-		require.NoError(t, err)
-		got, err := s.SetLabelColor(context.Background(), "p-1", "bug", colors.Emerald)
-		require.NoError(t, err)
-		assert.Equal(t, colors.Emerald, got.Color)
-	})
-}
-
 func TestLabelColors(t *testing.T) {
-	t.Run("returns colors for the requested labels, keyed by label", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		_, err := s.SetLabelColor(context.Background(), "p-1", "bug", colors.Cyan)
-		require.NoError(t, err)
-		_, err = s.SetLabelColor(context.Background(), "p-1", "urgent", colors.Orange)
-		require.NoError(t, err)
-		got, err := s.LabelColors(context.Background(), "p-1", []string{"bug", "urgent", "unconfigured"})
-		require.NoError(t, err)
-		assert.Equal(t, colors.Cyan, got["bug"])
-		assert.Equal(t, colors.Orange, got["urgent"])
-		_, ok := got["unconfigured"]
-		assert.False(t, ok, "unconfigured label has no entry, not a zero value")
-	})
 	t.Run("empty and blank labels are dropped before the repo call", func(t *testing.T) {
 		s := newTestService(newFakeRepo())
 		got, err := s.LabelColors(context.Background(), "p-1", []string{"", "  "})

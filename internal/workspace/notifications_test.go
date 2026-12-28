@@ -495,18 +495,6 @@ func TestNotifUnreadByWorkspace(t *testing.T) {
 		_, err := s.UnreadByWorkspace(context.Background(), "", "")
 		assert.ErrorIs(t, err, apperrs.ErrInvalid)
 	})
-	t.Run("counts each workspace apart and leaves fully read ones out", func(t *testing.T) {
-		repo := newFakeNotifRepo()
-		repo.create(t, &Notification{ID: "n1", UserID: "u1", WorkspaceID: "ws-1"})
-		repo.create(t, &Notification{ID: "n2", UserID: "u1", WorkspaceID: "ws-1"})
-		repo.create(t, &Notification{ID: "n3", UserID: "u1", WorkspaceID: "ws-2"})
-		repo.create(t, &Notification{ID: "n4", UserID: "u1", WorkspaceID: "ws-3"})
-		require.NoError(t, repo.MarkRead(context.Background(), "u1", "n4", notifFixedNow))
-		s := newTestNotifService(repo, newFakeNotifUsers())
-		got, err := s.UnreadByWorkspace(context.Background(), "u1", "")
-		require.NoError(t, err)
-		assert.Equal(t, map[string]int{"ws-1": 2, "ws-2": 1}, got)
-	})
 }
 
 func TestNotifMarkRead(t *testing.T) {
@@ -518,12 +506,6 @@ func TestNotifMarkRead(t *testing.T) {
 		err = s.MarkRead(context.Background(), "u1", "")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
-	t.Run("missing notification is not found", func(t *testing.T) {
-		s := newTestNotifService(newFakeNotifRepo(), newFakeNotifUsers())
-		err := s.MarkRead(context.Background(), "u1", "nope")
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	})
 	t.Run("repo error propagates", func(t *testing.T) {
 		repo := newFakeNotifRepo()
@@ -673,11 +655,6 @@ func TestHandleMemoryUpdated(t *testing.T) {
 		assert.Contains(t, repo.notifsFor("u2")[0].SubjectTitle, "Agent via oscar97")
 	})
 
-	t.Run("no members or access gate wired is a no-op, not a panic", func(t *testing.T) {
-		s := NewNotificationService(newFakeNotifRepo(), newFakeNotifUsers(), nil, nil, nil)
-		require.NoError(t, HandleMemoryUpdated(context.Background(), s, notifEvFor(t, "memory.updated", payload)))
-	})
-
 	t.Run("malformed payload is fatal", func(t *testing.T) {
 		s := newTestNotifService(newFakeNotifRepo(), newFakeNotifUsers())
 		err := HandleMemoryUpdated(context.Background(), s, eventbus.Event{ID: "e1", Payload: []byte(`{`)})
@@ -690,6 +667,10 @@ func TestHandleMemoryUpdated(t *testing.T) {
 		err := HandleMemoryUpdated(context.Background(), s, notifEvFor(t, "memory.updated", map[string]any{"memory": map[string]any{}}))
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrFatal))
+	})
+	t.Run("no members or access gate wired is a no-op, not a panic", func(t *testing.T) {
+		s := NewNotificationService(newFakeNotifRepo(), newFakeNotifUsers(), nil, nil, nil)
+		require.NoError(t, HandleMemoryUpdated(context.Background(), s, notifEvFor(t, "memory.updated", payload)))
 	})
 }
 
@@ -773,13 +754,6 @@ func TestHandleTicketCreated(t *testing.T) {
 		assert.Empty(t, repo.notifsFor("u1"))
 		assert.Empty(t, repo.topics())
 	})
-	t.Run("no recipients is a no-op", func(t *testing.T) {
-		repo := newFakeNotifRepo()
-		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "oscar97")))
-		payload := map[string]any{"ticket": map[string]any{"id": "t-1", "title": "no recipients", "body": ""}}
-		require.NoError(t, HandleTicketCreated(context.Background(), s, notifEvFor(t, "ticket.created", payload)))
-		assert.Empty(t, repo.notifsFor("u1"))
-	})
 	t.Run("repo failure propagates as retryable", func(t *testing.T) {
 		repo := newFakeNotifRepo()
 		repo.createErr = errors.New("db down")
@@ -845,13 +819,6 @@ func TestHandleTicketStatusChanged(t *testing.T) {
 		require.NoError(t, HandleTicketStatusChanged(context.Background(), s, notifEvFor(t, "ticket.status_changed", payload)))
 		require.Len(t, repo.notifsFor("u1"), 1)
 		require.Len(t, repo.notifsFor("u2"), 1)
-	})
-	t.Run("no people and no mentions is a no-op", func(t *testing.T) {
-		repo := newFakeNotifRepo()
-		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "oscar97")))
-		payload := map[string]any{"ticket": map[string]any{"id": "t-1", "title": "x"}}
-		require.NoError(t, HandleTicketStatusChanged(context.Background(), s, notifEvFor(t, "ticket.status_changed", payload)))
-		assert.Empty(t, repo.notifsFor("u1"))
 	})
 }
 

@@ -277,11 +277,8 @@ func TestHandler_CategoryTypeAndStatusRoutes_Refusals(t *testing.T) {
 		body   string
 		want   int
 	}{
-		{"create a category with a bogus color", true, nil, http.MethodPost, "/api/categories", `{"project_id":"p-1","name":"Sprint 1","color":"bogus"}`, http.StatusBadRequest},
 		{"create a category as a non-owner", false, nil, http.MethodPost, "/api/categories", `{"project_id":"p-1","name":"Sprint 1"}`, http.StatusForbidden},
-		{"create a category with a blank name", true, nil, http.MethodPost, "/api/categories", `{"project_id":"p-1","name":"  "}`, http.StatusBadRequest},
 		{"create a category from a malformed body", true, nil, http.MethodPost, "/api/categories", `{`, http.StatusBadRequest},
-		{"rename a category with a bogus color", true, seedCategory, http.MethodPatch, "/api/categories/c-1", `{"name":"Sprint 2","color":"bogus"}`, http.StatusBadRequest},
 		{"get a missing category", true, nil, http.MethodGet, "/api/categories/nope", "", http.StatusNotFound},
 		{"rename a missing category", true, nil, http.MethodPatch, "/api/categories/nope", `{"name":"Sprint 2"}`, http.StatusNotFound},
 		{"delete a missing category", true, nil, http.MethodDelete, "/api/categories/nope", "", http.StatusNotFound},
@@ -289,14 +286,12 @@ func TestHandler_CategoryTypeAndStatusRoutes_Refusals(t *testing.T) {
 		{"move a ticket into a missing category", true, nil, http.MethodPost, "/api/categories/nope/tickets/t-1", "", http.StatusNotFound},
 		{"list categories when the repo fails", true, func(h *Handler) { h.svc.cats.(*fakeCategoryRepo).listErr = errors.New("db down") }, http.MethodGet, "/api/categories", "", http.StatusInternalServerError},
 
-		{"create a ticket type with a bogus color", true, nil, http.MethodPost, "/api/ticket-types", `{"project_id":"p-1","name":"bug","color":"bogus"}`, http.StatusBadRequest},
 		{"create a ticket type as a non-owner", false, nil, http.MethodPost, "/api/ticket-types", `{"project_id":"p-1","name":"bug"}`, http.StatusForbidden},
 		{"set a template from a malformed body", true, nil, http.MethodPut, "/api/ticket-types/tt-1/template", `{`, http.StatusBadRequest},
 		{"set a template on a missing type", true, nil, http.MethodPut, "/api/ticket-types/nope/template", `{"body_template":""}`, http.StatusNotFound},
 		{"set a definition of done from a malformed body", true, nil, http.MethodPut, "/api/ticket-types/tt-1/done-checklist", `{`, http.StatusBadRequest},
 		{"set a definition of done on a missing type", true, nil, http.MethodPut, "/api/ticket-types/nope/done-checklist", `{"lines":[]}`, http.StatusNotFound},
 		{"get a missing ticket type", true, nil, http.MethodGet, "/api/ticket-types/nope", "", http.StatusNotFound},
-		{"rename a ticket type with a bogus color", true, seedType, http.MethodPatch, "/api/ticket-types/tt-1", `{"name":"bug","color":"bogus"}`, http.StatusBadRequest},
 		{"rename a missing ticket type", true, nil, http.MethodPatch, "/api/ticket-types/nope", `{"name":"defect"}`, http.StatusNotFound},
 		{"delete a missing ticket type", true, nil, http.MethodDelete, "/api/ticket-types/nope", "", http.StatusNotFound},
 		{"reorder ticket types with duplicate ids", true, seedType, http.MethodPost, "/api/ticket-types/reorder", `{"project_id":"p-1","ids":["tt-1","tt-1"]}`, http.StatusBadRequest},

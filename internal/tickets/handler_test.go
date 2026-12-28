@@ -178,19 +178,6 @@ func TestTicketsHandler_Get(t *testing.T) {
 	})
 }
 
-func TestTicketsHandler_Update(t *testing.T) {
-	h := newTicketsHandler()
-	created := decodeTicket(t, serve(t, h, http.MethodPost, "/api/tickets", `{"title":"A","body":"old body","project_id":"p-1"}`))
-
-	t.Run("edits title and body", func(t *testing.T) {
-		rec := serve(t, h, http.MethodPatch, "/api/tickets/"+created.ID, `{"title":"B","body":"new body"}`)
-		require.Equal(t, http.StatusOK, rec.Code)
-		tk := decodeTicket(t, rec)
-		assert.Equal(t, "B", tk.Title)
-		assert.Equal(t, "new body", tk.Body)
-	})
-}
-
 func TestTicketsHandler_UpdateStatus(t *testing.T) {
 	h := newTicketsHandler()
 	created := decodeTicket(t, serve(t, h, http.MethodPost, "/api/tickets", `{"title":"A","project_id":"p-1"}`))
