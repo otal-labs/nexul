@@ -123,7 +123,7 @@ describe("MessageRow author_kind rendering", () => {
     expect(screen.queryByLabelText("Edit message")).not.toBeInTheDocument();
   });
 
-  it("renders an agent message as 'Agent' with an App badge and 'via <login>' attribution", () => {
+  it("renders an agent message as 'Agent' with an App badge and 'via <login>' attribution, and no edit or delete for the person it answered", () => {
     renderWithClient(
       <MessageRow
         message={message({ author_kind: "agent", author_id: "u1", body: "Here's the deploy status." })}
@@ -137,12 +137,6 @@ describe("MessageRow author_kind rendering", () => {
     expect(screen.getByText("App")).toBeInTheDocument();
     expect(screen.getByText("via oscar")).toBeInTheDocument();
     expect(screen.getByText("Here's the deploy status.")).toBeInTheDocument();
-  });
-
-  it("never shows edit/delete on an agent message, even when author_id matches the viewer", () => {
-    renderWithClient(
-      <MessageRow message={message({ author_kind: "agent", author_id: "u1" })} author={unknownPerson("oscar")} isOwn onEdit={noop} onDelete={noop} />,
-    );
     expect(screen.queryByLabelText("Edit message")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Delete message")).not.toBeInTheDocument();
   });

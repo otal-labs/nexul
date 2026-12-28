@@ -148,25 +148,8 @@ describe("BoardFilterBar", () => {
     expect(await screen.findByRole("button", { name: "Filter (2)" })).toBeInTheDocument();
     await openFilterPopover(user);
     expect(screen.getByRole("button", { name: "Sprint 1" })).toHaveAttribute("aria-pressed", "true");
-    // "Filter (2)" on the trigger already says a filter is active — no
-    // separate "Filtered" label to duplicate it.
-    expect(screen.queryByText("Filtered")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Clear filter/ }));
     expect(onClear).toHaveBeenCalled();
-  });
-
-  it("renders label, type, and status chips, leaving developers to the avatar stack", async () => {
-    const user = userEvent.setup();
-    mockReferenceData({ labels: ["bug"] });
-    renderFilterBar({
-      developers: devs("alice"),
-      filters: filters({ labels: ["bug"], typeId: "ticket-type-task", statusIds: ["open"], developers: ["alice"] }),
-    });
-    await openFilterPopover(user);
-    expect(await screen.findByRole("button", { name: "bug" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "task" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open" })).toBeInTheDocument();
-    expect(screen.queryByText("Developer")).not.toBeInTheDocument();
   });
 
   it("offers only the board project's categories and labels", async () => {

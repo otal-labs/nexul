@@ -5,8 +5,7 @@ import CodeBlockLowlight, { type CodeBlockLowlightOptions } from "@tiptap/extens
 import Image, { type ImageOptions } from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableCell, TableHeader } from "@tiptap/extension-table";
-import { ReactNodeViewRenderer, ReactRenderer } from "@tiptap/react";
-import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
+import { ReactNodeViewRenderer } from "@tiptap/react";
 import { mergeAttributes, type JSONContent } from "@tiptap/core";
 
 import { holdsImage } from "@nexul/client-core/ticketText";
@@ -23,13 +22,11 @@ import { codeBlockLowlight } from "@/components/doc/codeBlock/lowlight";
 import { PageSource } from "@/components/doc/codeBlock/pageSource";
 import { ResizableTable } from "@/components/doc/table/resizableTable";
 import { ResizableTableRow } from "@/components/doc/table/resizableTableRow";
-import {
-  MentionSuggestions,
-  type MentionSuggestionsRef,
-} from "@/components/doc/mention/MentionSuggestions";
+import { MentionSuggestions } from "@/components/doc/mention/MentionSuggestions";
 import { MentionNodeView } from "@/components/doc/mention/MentionNodeView";
 import { currentRecordRef, RecordLinkMentions } from "@/components/doc/mention/recordLinks";
 import { PlusMenuExtension, SlashCommandExtension } from "@/components/doc/slashCommand/slashCommandExtension";
+import { suggestionPopup } from "@/components/doc/suggestionPopup";
 import { searchMentions } from "@/hooks/MentionHooks";
 import type { MentionSearchResult } from "@/models/Mention";
 
@@ -73,25 +70,6 @@ export function extractMentionRefs(doc: JSONContent | null): MentionRef[] {
   visit(doc);
   return refs;
 }
-
-// Mounts the @-picker into the suggestion plugin's floating element; mount() owns positioning.
-const renderSuggestions = () => {
-  let component: ReactRenderer<MentionSuggestionsRef> | null = null;
-  let unmount: (() => void) | null = null;
-
-  return {
-    onStart: (props: SuggestionProps<MentionSearchResult>) => {
-      component = new ReactRenderer(MentionSuggestions, { props, editor: props.editor });
-      unmount = props.mount(component.element);
-    },
-    onUpdate: (props: SuggestionProps<MentionSearchResult>) => component?.updateProps(props),
-    onKeyDown: (props: SuggestionKeyDownProps) => component?.ref?.onKeyDown(props) ?? false,
-    onExit: () => {
-      unmount?.();
-      component?.destroy();
-    },
-  };
-};
 
 // Shared by the editor and markdown/HTML conversion so mention nodes behave identically everywhere.
 export interface EditorExtensionOptions {
@@ -240,7 +218,7 @@ export function buildEditorExtensions({
             .run();
           editor.view.dom.ownerDocument.defaultView?.getSelection()?.collapseToEnd();
         },
-        render: renderSuggestions,
+        render: suggestionPopup(MentionSuggestions),
       },
     }),
   ];

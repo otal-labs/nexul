@@ -117,7 +117,7 @@ export const findMentionTrigger = (textBeforeCaret: string): MentionTriggerState
 
 // The one line an uploaded image occupies in a message body, matching the doc editor's bodyToMarkdown shape.
 const attachmentMarkdown = (attachment: Attachment): string =>
-  `![${attachment.name}](${attachmentPath(attachment.id)})`;
+  `![${attachment.name.replace(/[\\[\]]/g, "\\$&")}](${attachmentPath(attachment.id)})`;
 
 export const composeMessageBody = (text: string, attachments: Attachment[]): string =>
   [text.trim(), ...attachments.map(attachmentMarkdown)].filter((line) => line !== "").join("\n");

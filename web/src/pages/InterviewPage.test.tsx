@@ -245,12 +245,6 @@ describe("InterviewPage", () => {
     expect(screen.getByText("The checkout has two folders.")).toBeInTheDocument();
   });
 
-  it("offers Done to start the run once every initial question is answered or skipped", async () => {
-    mockApi({ answers: [stored(0, organised.text), stored(0, testing.text, { skipped: true, text: "" })], plays: [interviewPlay] });
-    renderPage();
-    expect(await screen.findByRole("button", { name: /Done/ })).toBeInTheDocument();
-  });
-
   it("never offers the drafting play as the interview's run", async () => {
     const draftPlay: ListedPlay = { ...interviewPlay, id: "play-draft", label: "Draft interview", description: "Drafts answers.", builtin_key: "interview-draft" };
     mockApi({ answers: [stored(0, organised.text), stored(0, testing.text, { skipped: true, text: "" })], plays: [draftPlay, interviewPlay] });

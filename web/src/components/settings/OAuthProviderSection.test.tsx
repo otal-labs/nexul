@@ -54,7 +54,7 @@ describe("OAuthProviderSection", () => {
     renderSection("discord");
     expect(screen.getByText("https://deploy.example.com/auth/discord/callback")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /discord sign-in/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /disable discord sign-in/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Disable" })).not.toBeInTheDocument();
   });
 
   it("enables with client id + secret on the provider's route", async () => {

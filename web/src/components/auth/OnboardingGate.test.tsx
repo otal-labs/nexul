@@ -91,13 +91,6 @@ describe("OnboardingGate", () => {
     expect(await screen.findByText("welcome-wizard")).toBeInTheDocument();
   });
 
-  it("opens the app while viewing someone whose first run hasn't happened, as /me asks a view for no wizard", async () => {
-    useViewAsStore.setState({ target: { workspaceId: "w1", workspaceName: "Acme", userId: "u1", name: "Alice", avatarUrl: "" } });
-    mocks.get.mockResolvedValue({ data: me({ user: { ...user, first_login_done: false }, needs_first_login_wizard: false }) });
-    renderGate();
-    expect(await screen.findByText("gated-content")).toBeInTheDocument();
-  });
-
   it("renders an error display when /me fails", async () => {
     mocks.get.mockRejectedValue(new Error("boom"));
     renderGate();

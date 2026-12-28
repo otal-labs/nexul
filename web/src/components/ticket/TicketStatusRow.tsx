@@ -7,15 +7,16 @@ import { StatusTransitionButtons } from "@/components/ticket/StatusTransitionBut
 import { PropertyRowTrigger } from "@/components/ticket/PropertyRowTrigger";
 import { rowIconClass, rowLabelClass, rowValueClass } from "@/components/ticket/ticketPropertyRowStyle";
 import { useTicketStatus } from "@/hooks/StatusHooks";
+import { useUpdateTicketStatus } from "@/hooks/TicketHooks";
 import type { Ticket } from "@/models/Ticket";
 
 interface TicketStatusRowProps {
   ticket: Ticket;
-  onTransition: (statusId: string) => Promise<void> | void;
 }
 
-export const TicketStatusRow = ({ ticket, onTransition }: TicketStatusRowProps) => {
+export const TicketStatusRow = ({ ticket }: TicketStatusRowProps) => {
   const [open, setOpen] = useState(false);
+  const updateStatus = useUpdateTicketStatus();
   const { status, isPending } = useTicketStatus(ticket);
   const name = status?.name ?? (isPending ? "" : "Unknown status");
   const content = (
@@ -43,7 +44,7 @@ export const TicketStatusRow = ({ ticket, onTransition }: TicketStatusRowProps) 
           ticket={ticket}
           onTransition={(statusId) => {
             setOpen(false);
-            return onTransition(statusId);
+            updateStatus.mutate({ id: ticket.id, status: statusId });
           }}
         />
       </PopoverContent>

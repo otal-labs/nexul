@@ -5,6 +5,7 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
+import { recordQueries } from "@/lib/queryClient";
 import type { Deploy } from "@/models/Stack";
 
 export const getDeployKey = "getDeploy";
@@ -14,7 +15,15 @@ const getDeployLogTailKey = "getDeployLogTail";
 const deployQuery = defineQuery({
   key: getDeployKey,
   fetch: (id: string | undefined) => api.get<Deploy>(`/api/deploys/${id}`),
-  refreshes: { "deploy.updated": { record: (p) => p.id } },
+  refreshes: {
+    "deploy.updated": {
+      // A log batch leaves the deploy as it was: the server saves everything else on the record before a new status.
+      patch: (client, { id, status }) => {
+        if (id && client.getQueryData<Deploy>([getDeployKey, id])?.status === status) return;
+        void client.invalidateQueries(id ? recordQueries(getDeployKey, id) : { queryKey: [getDeployKey] });
+      },
+    },
+  },
 });
 
 export const useFetchDeploy = (id: string | undefined) => useQuery({ ...deployQuery.options(id), enabled: !!id });

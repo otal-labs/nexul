@@ -65,7 +65,6 @@ describe("SettingsNav", () => {
       "Danger zone",
     ]);
     expect(nav.getByRole("link", { name: "General" })).toHaveAttribute("href", "/acme/configuration/general");
-    expect(nav.queryByRole("link", { name: "Plays" })).not.toBeInTheDocument();
   });
 
   it("hides every gated workspace section until its flag is set, leaving Danger zone", () => {

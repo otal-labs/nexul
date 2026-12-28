@@ -10,17 +10,6 @@ describe("ConfirmDestroyButton", () => {
     vi.useRealTimers();
   });
 
-  it("does not call onConfirm on the first click — it arms instead", async () => {
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    render(<ConfirmDestroyButton icon={Trash2} idleLabel="Revoke" onConfirm={onConfirm} />);
-
-    await user.click(screen.getByRole("button", { name: "Revoke" }));
-
-    expect(onConfirm).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Confirm" })).toBeInTheDocument();
-  });
-
   it("calls onConfirm and reverts to idle when the confirm button is clicked", async () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();

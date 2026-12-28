@@ -174,7 +174,7 @@ func (r *Runner) RunQueue(ctx context.Context) {
 		r.log.Error("plays: recover the run queue", "error", err)
 	}
 	for {
-		wait, err := r.dispatch(ctx)
+		wait, err := r.dispatch(r.perPass(ctx))
 		if err != nil {
 			r.log.Error("plays: dispatch the run queue", "error", err)
 			wait = queueRetry

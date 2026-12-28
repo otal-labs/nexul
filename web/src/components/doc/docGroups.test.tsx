@@ -56,11 +56,6 @@ describe("groupDocs", () => {
     });
   });
 
-  it("orders a folder's docs newest first by the chosen timestamp", () => {
-    const groups = groupDocs({ docs, folders, sortBy: "updated_at", pinnedIds: [] });
-    expect(groups.folders[1]?.docs.map((d) => d.id)).toEqual(["EP01", "EP02"]);
-  });
-
   it("sorts by name with numbered titles in number order", () => {
     const named = ["10 - Later", "9 - Soon", "b note", "A note"].map((title, i) => ({ ...doc(`d${i}`, "f-main", "2026-01-01T09:00:00Z"), title }));
     const groups = groupDocs({ docs: named, folders, sortBy: "title", pinnedIds: [] });

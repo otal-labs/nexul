@@ -18,9 +18,8 @@ describe("HarnessReadinessLine", () => {
   it("renders nothing while readiness is still loading", () => {
     mocks.useHarnessReadiness.mockReturnValue(undefined);
     mocks.useListRunnableComputers.mockReturnValue({ data: undefined });
-    render(<HarnessReadinessLine />);
-    expect(screen.queryByText(/ready to run plays/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/harness/i)).not.toBeInTheDocument();
+    const { container } = render(<HarnessReadinessLine />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("names the computer when ready", () => {

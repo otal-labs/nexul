@@ -5,13 +5,7 @@ import { DetailErrorDisplay } from "@/components/DetailErrorDisplay";
 import { TicketPageBody } from "@/components/ticket/TicketPageBody";
 import { ticketPageLayout } from "@/components/ticket/ticketPageLayout";
 import { TicketSkeleton } from "@/components/ticket/TicketSkeleton";
-import {
-  useAddLabel,
-  useFetchTicket,
-  useRemoveLabel,
-  useSetTicketType,
-  useUpdateTicketStatus,
-} from "@/hooks/TicketHooks";
+import { useFetchTicket } from "@/hooks/TicketHooks";
 import { useTicketPageResolution } from "@/hooks/useTicketPageResolution";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { isMissing } from "@/utils/isMissing";
@@ -30,10 +24,6 @@ export const TicketPage = ({ ticketId: ticketIdProp }: TicketPageProps = {}) => 
   });
   const { data, error: ticketError, isPending } = useFetchTicket(ticketId);
   const error = keyError ?? ticketError;
-  const updateStatus = useUpdateTicketStatus();
-  const setType = useSetTicketType();
-  const addLabel = useAddLabel();
-  const removeLabel = useRemoveLabel();
 
   const embedded = ticketIdProp !== undefined;
   const project = data && projects.find((p) => p.id === data.project_id);
@@ -48,18 +38,6 @@ export const TicketPage = ({ ticketId: ticketIdProp }: TicketPageProps = {}) => 
           project={project || undefined}
           workspaceId={workspaceId}
           embedded={embedded}
-          onTransition={async (status) => {
-            await updateStatus.mutateAsync({ id: data.id, status });
-          }}
-          onSetType={async (id, typeId) => {
-            await setType.mutateAsync({ id, typeId });
-          }}
-          onAddLabel={async (id, label) => {
-            await addLabel.mutateAsync({ id, label });
-          }}
-          onRemoveLabel={async (id, label) => {
-            await removeLabel.mutateAsync({ id, label });
-          }}
         />
       )}
     </Container>

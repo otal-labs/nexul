@@ -5,10 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { SuggestionProps } from "@tiptap/suggestion";
 import type { EditorView } from "@tiptap/pm/view";
 
-import {
-  MentionSuggestions,
-  type MentionSuggestionsRef,
-} from "@/components/doc/mention/MentionSuggestions";
+import { MentionSuggestions } from "@/components/doc/mention/MentionSuggestions";
+import type { SuggestionListRef } from "@/components/doc/suggestionPopup";
 import type { MentionSearchResult } from "@/models/Mention";
 
 const items: MentionSearchResult[] = [
@@ -19,7 +17,7 @@ const items: MentionSearchResult[] = [
 const keyEvent = (key: string) => ({ event: { key } as KeyboardEvent, view: {} as EditorView, range: { from: 0, to: 0 } });
 
 const renderSuggestions = (props: Partial<SuggestionProps<MentionSearchResult>> = {}) => {
-  const ref = createRef<MentionSuggestionsRef>();
+  const ref = createRef<SuggestionListRef>();
   const command = vi.fn();
   render(
     <MentionSuggestions
@@ -37,12 +35,6 @@ const renderSuggestions = (props: Partial<SuggestionProps<MentionSearchResult>> 
 };
 
 describe("MentionSuggestions", () => {
-  it("selects an item on Enter via keyboard", () => {
-    const { ref, command } = renderSuggestions({});
-    ref.current?.onKeyDown(keyEvent("Enter"));
-    expect(command).toHaveBeenCalledWith(items[0]);
-  });
-
   it("moves the selection with arrow keys and selects the highlighted row", () => {
     const { ref, command } = renderSuggestions({});
     act(() => {

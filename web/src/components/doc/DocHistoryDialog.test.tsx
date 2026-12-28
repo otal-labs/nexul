@@ -81,7 +81,7 @@ describe("DocHistoryDialog", () => {
 
     expect((await screen.findByText("thirty minutes")).tagName).toBe("INS");
     expect(screen.getByText("an hour").tagName).toBe("DEL");
-    expect(screen.queryByRole("button", { name: "Restore" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Restore / })).not.toBeInTheDocument();
     expect(screen.getByText("This is the current version")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /Alice Moreau/ })).toHaveLength(3);
   });

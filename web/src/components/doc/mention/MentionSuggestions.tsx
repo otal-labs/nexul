@@ -1,15 +1,12 @@
-import { forwardRef, useImperativeHandle, useState } from "react";
+import { forwardRef } from "react";
 import { FileTextIcon, Loader2Icon, TicketIcon } from "lucide-react";
-import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
+import type { SuggestionProps } from "@tiptap/suggestion";
 
+import { useSuggestionKeys, type SuggestionListRef } from "@/components/doc/suggestionPopup";
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { cn, keepInView } from "@/lib/utils";
 import type { MentionSearchResult } from "@/models/Mention";
 import { loginHandle } from "@/models/User";
-
-export interface MentionSuggestionsRef {
-  onKeyDown: (props: SuggestionKeyDownProps) => boolean;
-}
 
 interface MentionSuggestionRowProps {
   item: MentionSearchResult;
@@ -54,36 +51,11 @@ const MentionSuggestionRow = ({ item, selected, onSelect }: MentionSuggestionRow
 
 // Own React root; items arrive pre-resolved from the suggestion plugin, not the app's query cache.
 export const MentionSuggestions = forwardRef<
-  MentionSuggestionsRef,
+  SuggestionListRef,
   SuggestionProps<MentionSearchResult>
 >(function MentionSuggestions(props, ref) {
   const items = props.items;
-  const [selection, setSelection] = useState({ items, index: 0 });
-  const selectedIndex = selection.items === items ? selection.index : 0;
-
-  const selectItem = (index: number) => {
-    const item = items[index];
-    if (item) props.command(item);
-  };
-
-  useImperativeHandle(ref, () => ({
-    onKeyDown: ({ event }) => {
-      if (items.length === 0) return false;
-      if (event.key === "ArrowUp") {
-        setSelection({ items, index: (selectedIndex + items.length - 1) % items.length });
-        return true;
-      }
-      if (event.key === "ArrowDown") {
-        setSelection({ items, index: (selectedIndex + 1) % items.length });
-        return true;
-      }
-      if (event.key === "Enter") {
-        selectItem(selectedIndex);
-        return true;
-      }
-      return false;
-    },
-  }));
+  const { selectedIndex, selectItem } = useSuggestionKeys(props, ref);
 
   return (
     <div

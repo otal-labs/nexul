@@ -38,7 +38,7 @@ type Chip struct {
 	ProjectNumber  int    `json:"project_number,omitempty"`
 	TypeLabel      string `json:"type_label,omitempty"`
 	DeveloperLabel string `json:"developer_label,omitempty"`
-	// DueLabel backs {ticket.Due}; always empty until tickets gain a due-date field, renders as "" not an error.
+	// DueLabel backs {ticket.Due}, such as Aug 30, with its year when that isn't this one; empty with no due date.
 	DueLabel string `json:"due_label,omitempty"`
 	// Login and AvatarURL are set on person chips only; Title is the person's display name.
 	Login     string `json:"login,omitempty"`
@@ -81,6 +81,8 @@ type Ticket struct {
 	ProjectID string
 	TypeID    string
 	Developer string
+	// DueOn is a YYYY-MM-DD day, empty for none.
+	DueOn     string
 	UpdatedAt time.Time
 }
 

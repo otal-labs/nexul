@@ -206,7 +206,8 @@ export type MessageBodySegment =
   | { kind: "code"; code: string; page?: true }
   | { kind: "file"; src: string; name: string };
 
-const imageLinePattern = /^!\[([^\]]*)\]\((.+)\)$/;
+// Its name may hold brackets, escaped with backslashes or in pairs, as in "shot [1].png".
+const imageLinePattern = /^!\[((?:\\.|[^[\]\\]|\[[^[\]]*\])*)\]\((\/api\/attachments\/[\w-]+)\)$/;
 // A whole line linking one attachment is a file to download, its name escaped with backslashes as a mailed post writes it.
 const fileLinePattern = /^\[(.*)\]\((\/api\/attachments\/[\w-]+)\)$/;
 const fence = "```";
@@ -313,9 +314,9 @@ export const splitMessageBody = (body: string): MessageBodySegment[] => {
       continue;
     }
     const match = line.match(imageLinePattern);
-    if (match?.[2] && isAttachmentPath(match[2])) {
+    if (match?.[2]) {
       flush();
-      segments.push({ kind: "image", src: match[2], alt: match[1] ?? "" });
+      segments.push({ kind: "image", src: match[2], alt: (match[1] ?? "").replace(/\\(.)/g, "$1") });
       continue;
     }
     const file = line.match(fileLinePattern);

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -392,7 +393,19 @@ func (s *Service) resolveTicket(ctx context.Context, workspaceID, id string) (Ch
 		ProjectNumber:  t.Number,
 		TypeLabel:      s.typeLabel(ctx, t.TypeID),
 		DeveloperLabel: t.Developer,
+		DueLabel:       dueLabel(t.DueOn, time.Now()),
 	}, nil
+}
+
+func dueLabel(day string, now time.Time) string {
+	due, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return ""
+	}
+	if due.Year() != now.Year() {
+		return due.Format("Jan 2, 2006")
+	}
+	return due.Format("Jan 2")
 }
 
 // ticketByRef reads a ticket by id, or by a key that names exactly one ticket in workspaceID.

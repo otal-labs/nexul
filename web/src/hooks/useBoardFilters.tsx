@@ -34,6 +34,8 @@ const EMPTY_FILTERS: BoardFilters = {
   priorities: [],
 };
 
+const toggled = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
+
 // A saved view keeps the filters that are ticket fields; the run toggles follow live runs and stay out (ADR 0222).
 export const toViewFilter = (filters: BoardFilters): TicketViewFilter => ({
   category_id: filters.categoryId === "uncategorized" ? "" : filters.categoryId,
@@ -181,31 +183,16 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
     }));
 
   const toggleLabel = (label: string) =>
-    setFilters((current) => ({
-      ...current,
-      labels: current.labels.includes(label)
-        ? current.labels.filter((l) => l !== label)
-        : [...current.labels, label],
-    }));
+    setFilters((current) => ({ ...current, labels: toggled(current.labels, label) }));
 
   const selectType = (typeId: string | null) =>
     setFilters((current) => ({ ...current, typeId: current.typeId === typeId ? null : typeId }));
 
   const toggleStatus = (statusId: string) =>
-    setFilters((current) => ({
-      ...current,
-      statusIds: current.statusIds.includes(statusId)
-        ? current.statusIds.filter((id) => id !== statusId)
-        : [...current.statusIds, statusId],
-    }));
+    setFilters((current) => ({ ...current, statusIds: toggled(current.statusIds, statusId) }));
 
   const toggleDeveloper = (developer: string) =>
-    setFilters((current) => ({
-      ...current,
-      developers: current.developers.includes(developer)
-        ? current.developers.filter((d) => d !== developer)
-        : [...current.developers, developer],
-    }));
+    setFilters((current) => ({ ...current, developers: toggled(current.developers, developer) }));
 
   const toggleWaitingForMeToTest = () =>
     setFilters((current) => ({ ...current, waitingForMeToTest: !current.waitingForMeToTest }));
@@ -219,12 +206,7 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
   const toggleUnblocked = () => setFilters((current) => ({ ...current, unblocked: !current.unblocked }));
 
   const togglePriority = (priority: TicketPriority) =>
-    setFilters((current) => ({
-      ...current,
-      priorities: current.priorities.includes(priority)
-        ? current.priorities.filter((p) => p !== priority)
-        : [...current.priorities, priority],
-    }));
+    setFilters((current) => ({ ...current, priorities: toggled(current.priorities, priority) }));
 
   const setSearch = (search: string) => setFilters((current) => ({ ...current, search }));
 

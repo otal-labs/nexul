@@ -1,30 +1,12 @@
 import { Extension, type Editor } from "@tiptap/core";
-import { ReactRenderer } from "@tiptap/react";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from "@tiptap/suggestion";
+import Suggestion from "@tiptap/suggestion";
 
 import { canUploadAttachments } from "@/components/doc/image/attachmentUpload";
-import { SlashCommandMenu, type SlashCommandMenuRef } from "@/components/doc/slashCommand/SlashCommandMenu";
+import { SlashCommandMenu } from "@/components/doc/slashCommand/SlashCommandMenu";
 import { filterSlashCommands, type SlashCommandItem } from "@/components/doc/slashCommand/slashCommands";
-
-const renderSlashMenu = () => {
-  let component: ReactRenderer<SlashCommandMenuRef> | null = null;
-  let unmount: (() => void) | null = null;
-
-  return {
-    onStart: (props: SuggestionProps<SlashCommandItem>) => {
-      component = new ReactRenderer(SlashCommandMenu, { props, editor: props.editor });
-      unmount = props.mount(component.element);
-    },
-    onUpdate: (props: SuggestionProps<SlashCommandItem>) => component?.updateProps(props),
-    onKeyDown: (props: SuggestionKeyDownProps) => component?.ref?.onKeyDown(props) ?? false,
-    onExit: () => {
-      unmount?.();
-      component?.destroy();
-    },
-  };
-};
+import { suggestionPopup } from "@/components/doc/suggestionPopup";
 
 // The menu at the caret: Image needs an upload owner, and Table is never offered in a cell, since markdown can't nest tables.
 export const slashItemsFor = (query: string, editor: Editor): SlashCommandItem[] =>
@@ -42,7 +24,7 @@ export const SlashCommandExtension = Extension.create({
         pluginKey: new PluginKey("slash-command"),
         items: ({ query, editor }) => slashItemsFor(query, editor),
         command: ({ editor, range, props }) => (props as SlashCommandItem).run(editor, range),
-        render: renderSlashMenu,
+        render: suggestionPopup(SlashCommandMenu),
       }),
     ];
   },

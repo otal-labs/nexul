@@ -14,7 +14,7 @@ import { withOwner } from "@/test/viewer";
 vi.mock("@/api/client", () => ({ api: { get: vi.fn(), patch: vi.fn() }, errorMessage: vi.fn() }));
 
 const bare = makeTicket({ id: "t-1", project_id: "p-1", developer: "alice", tester: "", due_on: "", labels: [], category_id: "" });
-const panel = (ticket: Ticket) => <TicketPropertiesPanel ticket={ticket} onTransition={vi.fn()} onSetType={vi.fn()} onAddLabel={vi.fn()} onRemoveLabel={vi.fn()} />;
+const panel = (ticket: Ticket) => <TicketPropertiesPanel ticket={ticket} />;
 const fold = () => screen.findByRole("button", { name: /empty propert/ });
 
 beforeEach(() => {

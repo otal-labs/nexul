@@ -13,14 +13,12 @@ import { useProjectWizardStore } from "@/stores/projectWizardStore";
 const isWizardStep = (value: string | undefined): value is WizardStepId =>
   !!value && (WizardSteps as readonly string[]).includes(value);
 
-// Door 2 ("Add service") arrives with ?project=<id> and starts at the repository step; this seeds the store
-// from it once so the project rung can render pre-completed without the owner re-entering anything.
-const useSeedPreselectedProject = () => {
-  const [searchParams] = useSearchParams();
-  const paramProjectId = searchParams.get("project") ?? undefined;
+// Door 2 ("Add service") arrives with ?project=<id> and door 3 with a stack of the project; this seeds the store from it once,
+// so the project rung can render pre-completed without the owner re-entering anything.
+const useSeedProject = (wanted: string | undefined) => {
   const projectId = useProjectWizardStore((s) => s.projectId);
   const setProjectId = useProjectWizardStore((s) => s.setProjectId);
-  const { data: project } = useFetchProject(paramProjectId && paramProjectId !== projectId ? paramProjectId : undefined);
+  const { data: project } = useFetchProject(wanted !== projectId ? wanted : undefined);
 
   useEffect(() => {
     if (project && project.id !== projectId) setProjectId(project.id, project.name, true);
@@ -33,14 +31,11 @@ const useSeedPreselectedProject = () => {
 const useSeedAttachStack = () => {
   const [searchParams] = useSearchParams();
   const paramStackId = searchParams.get("stack") ?? undefined;
-  const projectId = useProjectWizardStore((s) => s.projectId);
   const attachStackId = useProjectWizardStore((s) => s.attachStackId);
-  const setProjectId = useProjectWizardStore((s) => s.setProjectId);
   const setAttachStackId = useProjectWizardStore((s) => s.setAttachStackId);
   // Stays enabled on the stable param: the project fetch is chained off this data, and disabling the query
   // once attachStackId is set would drop the data to undefined before the chained fetch resolves.
   const { data: stack } = useFetchStack(paramStackId);
-  const { data: project } = useFetchProject(stack && stack.project_id !== projectId ? stack.project_id : undefined);
 
   // Reset only runs from the done rung, so an abandoned attach must not leak its stack into the next door.
   useEffect(() => {
@@ -48,14 +43,13 @@ const useSeedAttachStack = () => {
     if (stack && stack.id !== attachStackId) setAttachStackId(stack.id);
   }, [paramStackId, stack, attachStackId, setAttachStackId]);
 
-  useEffect(() => {
-    if (project && project.id !== projectId) setProjectId(project.id, project.name, true);
-  }, [project, projectId, setProjectId]);
+  useSeedProject(stack?.project_id);
 };
 
 export const ProjectWizardPage = () => {
   const { step } = useParams<{ step: string }>();
-  useSeedPreselectedProject();
+  const [searchParams] = useSearchParams();
+  useSeedProject(searchParams.get("project") ?? undefined);
   const wsPath = useWorkspacePath();
   useSeedAttachStack();
   useSeedScan();

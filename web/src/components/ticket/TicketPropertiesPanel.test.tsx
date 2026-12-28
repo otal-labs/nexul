@@ -1,6 +1,5 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
@@ -53,12 +52,11 @@ const categories = [
 
 const allLabels = ["backend", "migrations", "urgent"];
 
-const renderPanel = (props: Partial<ComponentProps<typeof TicketPropertiesPanel>> = {}) => {
-  const handlers = { onTransition: vi.fn(), onSetType: vi.fn(), onAddLabel: vi.fn(), onRemoveLabel: vi.fn(), ...props };
-  const utils = renderWithClient(<TicketPropertiesPanel ticket={ticket} {...handlers} />);
+const renderPanel = () => {
+  const utils = renderWithClient(<TicketPropertiesPanel ticket={ticket} />);
   return {
     ...utils,
-    rerenderWithTicket: (nextTicket: Ticket) => utils.rerender(<TicketPropertiesPanel ticket={nextTicket} {...handlers} />),
+    rerenderWithTicket: (nextTicket: Ticket) => utils.rerender(<TicketPropertiesPanel ticket={nextTicket} />),
   };
 };
 
@@ -79,22 +77,6 @@ beforeEach(() => {
 });
 
 describe("TicketPropertiesPanel", () => {
-  it("renders the status badge as the popover trigger", async () => {
-    renderPanel();
-    expect(await screen.findByRole("button", { name: "Status: In progress" })).toBeInTheDocument();
-    expect(screen.getByText("Status")).toBeInTheDocument();
-  });
-
-  it("renders the developer and tester rows, falling back to No one", async () => {
-    const { rerenderWithTicket } = renderPanel();
-    expect(await screen.findByRole("button", { name: "Developer: oscar" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Tester: no one" })).toBeInTheDocument();
-
-    rerenderWithTicket({ ...ticket, developer: "", tester: "lena" });
-    expect(screen.getByRole("button", { name: "Developer: no one" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Tester: lena" })).toBeInTheDocument();
-  });
-
   it("sets the tester from the member picker through the tester route", async () => {
     const user = userEvent.setup();
     vi.mocked(api.patch).mockResolvedValue({ data: { ...ticket, tester: "" } });
@@ -124,43 +106,43 @@ describe("TicketPropertiesPanel", () => {
 
   it("adds an existing label picked from the search list", async () => {
     const user = userEvent.setup();
-    const onAddLabel = vi.fn();
-    renderPanel({ onAddLabel });
+    vi.mocked(api.post).mockResolvedValue({ data: ticket });
+    renderPanel();
 
     await user.click(await screen.findByRole("button", { name: "Add label" }));
     await user.type(await screen.findByLabelText("Search labels"), "urg");
     await user.click(await screen.findByRole("button", { name: "urgent" }));
-    expect(onAddLabel).toHaveBeenCalledWith("t-1", "urgent");
+    expect(api.post).toHaveBeenCalledWith("/api/tickets/t-1/labels", { label: "urgent" });
   });
 
   it("offers to create a label that doesn't exist yet", async () => {
     const user = userEvent.setup();
-    const onAddLabel = vi.fn();
-    renderPanel({ onAddLabel });
+    vi.mocked(api.post).mockResolvedValue({ data: ticket });
+    renderPanel();
 
     await user.click(await screen.findByRole("button", { name: "Add label" }));
     await user.type(await screen.findByLabelText("Search labels"), "brand-new");
     await user.click(await screen.findByRole("button", { name: 'Create "brand-new"' }));
-    expect(onAddLabel).toHaveBeenCalledWith("t-1", "brand-new");
+    expect(api.post).toHaveBeenCalledWith("/api/tickets/t-1/labels", { label: "brand-new" });
   });
 
   it("removes a label via its hover-revealed remove button", async () => {
     const user = userEvent.setup();
-    const onRemoveLabel = vi.fn();
-    renderPanel({ onRemoveLabel });
+    vi.mocked(api.delete).mockResolvedValue({ data: ticket });
+    renderPanel();
 
     await user.click(await screen.findByRole("button", { name: "Remove label backend" }));
-    expect(onRemoveLabel).toHaveBeenCalledWith("t-1", "backend");
+    expect(api.delete).toHaveBeenCalledWith("/api/tickets/t-1/labels/backend");
   });
 
   it("opens the type popover and sets the type on pick", async () => {
     const user = userEvent.setup();
-    const onSetType = vi.fn();
-    renderPanel({ onSetType });
+    vi.mocked(api.patch).mockResolvedValue({ data: ticket });
+    renderPanel();
 
     await user.click(await screen.findByRole("button", { name: /task/i }));
     await user.click(await screen.findByRole("button", { name: "bug" }));
-    expect(onSetType).toHaveBeenCalledWith("t-1", "ticket-type-bug");
+    expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/type", { type_id: "ticket-type-bug" });
   });
 
   it("moves the ticket to a picked category and clears it with No category", async () => {

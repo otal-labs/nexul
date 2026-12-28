@@ -311,3 +311,82 @@ func TestMarks_ReadBackOnTheSameCharacters(t *testing.T) {
 		}
 	})
 }
+
+func written(s string, marks ...Mark) Node { return Node{Type: "text", Text: s, Marks: marks} }
+
+func genRun(t *rapid.T) Node {
+	return rapid.SampledFrom([]Node{
+		written("plain words"), written("[see] this"), written("1. not a list"), written("a_b *c* `d` | e"),
+		written("bold!", Mark{Type: "bold"}), written("two  spaces", Mark{Type: "code"}), written("a | b", Mark{Type: "code"}),
+		written("X", Mark{Type: "link", Attrs: map[string]any{"href": "https://x.com/acme"}}),
+	}).Draw(t, "run")
+}
+
+func genWritten(t *rapid.T) Node {
+	return Node{Type: "paragraph", Content: mergeAdjacentText(rapid.SliceOfN(rapid.Custom(genRun), 1, 3).Draw(t, "runs"))}
+}
+
+func genBlock(t *rapid.T, depth int) Node {
+	kinds := []string{"paragraph", "heading", "codeBlock", "table", "bulletList", "orderedList", "taskList", "blockquote"}
+	if depth == 0 {
+		kinds = kinds[:1]
+	}
+	n := Node{Type: rapid.SampledFrom(kinds).Draw(t, "kind")}
+	switch n.Type {
+	case "paragraph":
+		return genWritten(t)
+	case "heading":
+		n.Attrs, n.Content = map[string]any{"level": float64(2)}, genWritten(t).Content
+	case "codeBlock":
+		n.Attrs = map[string]any{"language": "go"}
+		n.Content = []Node{written(rapid.SampledFrom([]string{"a\n\n  b", "```\nc", "- [x](y)"}).Draw(t, "code"))}
+	case "table":
+		n.Content = []Node{
+			{Type: "tableRow", Content: []Node{{Type: "tableHeader", Content: []Node{genWritten(t)}}, {Type: "tableHeader", Content: []Node{genWritten(t)}}}},
+			{Type: "tableRow", Content: []Node{{Type: "tableCell", Content: []Node{genWritten(t)}}, {Type: "tableCell", Content: []Node{genWritten(t)}}}},
+		}
+	case "blockquote":
+		n.Content = []Node{genWritten(t), genBlock(t, depth-1)}
+	default:
+		for range rapid.IntRange(1, 2).Draw(t, "items") {
+			item := Node{Type: "listItem", Content: []Node{genWritten(t)}}
+			if n.Type == "taskList" {
+				item.Type, item.Attrs = "taskItem", map[string]any{"checked": rapid.Bool().Draw(t, "checked")}
+			}
+			if rapid.Bool().Draw(t, "more") {
+				item.Content = append(item.Content, genBlock(t, depth-1), genBlock(t, depth-1))
+			}
+			n.Content = append(n.Content, item)
+		}
+	}
+	return n
+}
+
+// TestAnyDoc_ReadsBackAsItself: an agent's edit writes the whole doc as markdown and reads it back, so whatever the trip
+// changes is changed in the parts the agent never touched.
+func TestAnyDoc_ReadsBackAsItself(t *testing.T) {
+	block := rapid.Custom(func(t *rapid.T) Node { return genBlock(t, 2) })
+	rapid.Check(t, func(t *rapid.T) {
+		want := MarshalJSON(&Doc{Type: "doc", Content: rapid.SliceOfN(block, 1, 4).Draw(t, "blocks")})
+		md := ToMarkdown(want)
+		if got := Normalize(md); got != want {
+			t.Fatalf("wrote %q\nwant %s\ngot  %s", md, want, got)
+		}
+	})
+}
+
+// TestMarkdownToDoc_ALinkInBracketsIsNoCheckbox: "- [X](https://x.com/acme)" became a ticked task with the address as its text.
+func TestMarkdownToDoc_ALinkInBracketsIsNoCheckbox(t *testing.T) {
+	for md, want := range map[string]string{
+		"- [X](https://x.com/acme)": "bulletList", "1. [x](https://x.com/acme)": "orderedList", "- [x]y": "bulletList",
+		"- [x] done": "taskList", "- [ ]": "taskList", "- [X]": "taskList", "- [ ]\n  - under it": "taskList",
+	} {
+		doc := MarkdownToDoc(md)
+		if doc.Content[0].Type != want {
+			t.Errorf("%q reads as a %s, want a %s", md, doc.Content[0].Type, want)
+		}
+		if strings.Contains(MarshalJSON(doc), `"("`) {
+			t.Errorf("%q lost its link", md)
+		}
+	}
+}

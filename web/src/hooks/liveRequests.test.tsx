@@ -224,7 +224,10 @@ describe("requests a live frame sends", () => {
     ]);
   });
 
-  it("refetches an open deploy and only the log lines after the newest it holds, not its stack's history, for a log batch", async () => {
+  it.each([
+    ["a log batch asks only for the log lines after the newest an open deploy holds", "healthy", ["/api/deploys/d-1/log?after=2"]],
+    ["a new status asks for the open deploy and its stack's newest one too", "failed", ["/api/deploys/d-1", "/api/deploys/d-1/log?after=2", "/api/stacks/s-1/deploys?limit=1"]],
+  ])("%s", async (_name, status, requests) => {
     const { requestsAfter } = await mountLive(
       view(() => {
         useFetchDeploy("d-1");
@@ -233,7 +236,7 @@ describe("requests a live frame sends", () => {
       }),
       respond,
     );
-    expect((await requestsAfter("deploy.updated", { id: "d-1", status: "healthy", stack_id: "s-1" })).sort()).toEqual(["/api/deploys/d-1", "/api/deploys/d-1/log?after=2"]);
+    expect((await requestsAfter("deploy.updated", { id: "d-1", status, stack_id: "s-1" })).sort()).toEqual(requests);
   });
 
   it.each(["deploy.build_progress", "deploy.deploy_progress"])("sends nothing on %s for a job the runners list already shows", async (topic) => {

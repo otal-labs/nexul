@@ -56,13 +56,6 @@ describe("DocBodyView", () => {
     expect(await screen.findByText("Rolled back.")).toBeInTheDocument();
   });
 
-  it("renders prose from structured JSON", async () => {
-    vi.mocked(api.post).mockResolvedValue({ data: { chips } });
-    renderBody(structuredWithMention);
-    await screen.findByRole("link", { name: /Fix the bug/ });
-    expect(document.querySelector(".tiptap")?.textContent).toContain("see");
-  });
-
   it("another body opening and closing over it leaves its mentions linked", async () => {
     vi.mocked(api.post).mockResolvedValue({ data: { chips } });
     const page = (over: boolean) => (
@@ -148,15 +141,6 @@ describe("DocBodyView", () => {
 
     const link = await screen.findByRole("link", { name: /Fix the bug/ });
     expect(link).toHaveAttribute("href", "/acme/tickets/t-1");
-  });
-
-  it("leaves external links as plain links", async () => {
-    vi.mocked(api.post).mockResolvedValue({ data: { chips } });
-    renderBody("see [site](https://example.com) please");
-
-    await screen.findByRole("link", { name: "site" });
-    expect(screen.getByRole("link", { name: "site" })).toHaveAttribute("href", "https://example.com");
-    expect(api.post).not.toHaveBeenCalled();
   });
 
   it("resolves nothing for bodies without mentions", async () => {

@@ -3,6 +3,11 @@ import { splitMessageBody } from "@nexul/client-core/chat";
 import { LOCK_MARK, readerMarkdown, richBodyToMarkdown, splitHtmlPages } from "@/models/Doc";
 
 describe("richBodyToMarkdown", () => {
+  test("keeps two numbered lists side by side apart, so the second starts at 1 again", () => {
+    const list = (text: string) => ({ type: "orderedList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text }] }] }] });
+    expect(richBodyToMarkdown(JSON.stringify({ type: "doc", content: [list("a"), list("b"), list("c")] }))).toBe("1. a\n\n1) b\n\n1. c");
+  });
+
   test("converts headings, lists, code blocks, links and mentions", () => {
     const body = JSON.stringify({
       type: "doc",
@@ -181,6 +186,11 @@ describe("readerMarkdown", () => {
   ])("loads no image from %s, held or not", (_name, body) => {
     expect(loads(richBodyToMarkdown(body))).toBe(false);
     expect(loads(readerMarkdown(body, true, "file:///lock.png"))).toBe(false);
+  });
+
+  test("shows an image whose file name holds a bracket", () => {
+    const body = doc({ type: "image", attrs: { src: "/api/attachments/a-1", alt: "my_shot 1].png" } });
+    expect(splitMessageBody(richBodyToMarkdown(body))).toEqual([{ kind: "image", src: "/api/attachments/a-1", alt: "my_shot 1].png" }]);
   });
 
   test("holds a stranger's image", () => {

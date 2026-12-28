@@ -5,10 +5,10 @@ import { z } from "zod";
 
 import { AdvancedFields } from "@/components/dns/AdvancedFields";
 import { TunnelRouteChecks } from "@/components/dns/TunnelRouteChecks";
+import { ZoneSelect } from "@/components/dns/ZoneSelect";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FormInput } from "@/components/FormInput";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { FormSelect } from "@/components/ticket/FormSelect";
 import { Button } from "@/components/ui/button";
 import { InWizardBar } from "@/components/wizard/InWizardBar";
 import { useFetchDnsZones, useRouteTunnelHostname, verifyTunnelCheck } from "@/hooks/DnsHooks";
@@ -59,7 +59,6 @@ const TunnelHostnameFields = ({ deployment, zones, onDone }: TunnelHostnameField
     resolver: zodResolver(TunnelHostnameSchema),
   });
 
-  const zoneName = (id: string) => zones.find((z) => z.id === id)?.name ?? "";
   const [subdomain, zone, service] = useWatch({ control: form.control, name: ["subdomain", "zone", "service"] });
   const hostname = fullHostname(subdomain, zone);
 
@@ -102,14 +101,7 @@ const TunnelHostnameFields = ({ deployment, zones, onDone }: TunnelHostnameField
     <form id={formId} onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
         <FormInput control={form.control} name="subdomain" label="Subdomain" placeholder="app" />
-        <FormSelect
-          control={form.control}
-          name="zone_id"
-          label="Zone"
-          placeholder="Choose a zone…"
-          options={zones.map((z) => ({ value: z.id, label: z.name }))}
-          onChangeValue={(value) => form.setValue("zone", zoneName(value), { shouldValidate: true })}
-        />
+        <ZoneSelect form={form} zones={zones} />
       </div>
       {hostname && (
         <p className="font-mono text-xs text-muted-foreground">

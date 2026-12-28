@@ -1,6 +1,7 @@
 package integrations_test
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -28,4 +29,23 @@ func TestPublishCatalog_OnAFreshDatabase_SeedsEveryTopicAsVersionOne(t *testing.
 		assert.Equal(t, "https://json-schema.org/draft/2020-12/schema", doc["$schema"])
 		assert.Equal(t, "object", doc["type"])
 	}
+}
+
+// countedSchemas counts the writes, each a transaction the start waits for.
+type countedSchemas struct {
+	integrations.SchemaStore
+	writes int
+}
+
+func (c *countedSchemas) Publish(ctx context.Context, entries ...integrations.SchemaEntry) error {
+	c.writes++
+	return c.SchemaStore.Publish(ctx, entries...)
+}
+
+func TestPublishCatalog_WritesOnce_AndNotAtAllWhenNothingChanged(t *testing.T) {
+	store := &countedSchemas{SchemaStore: migrated.Store(t).EventSchemas}
+	svc := integrations.NewService(integrations.Config{Schemas: store})
+	require.NoError(t, svc.PublishCatalog(t.Context(), eventcatalog.Schemas()))
+	require.NoError(t, svc.PublishCatalog(t.Context(), eventcatalog.Schemas()))
+	assert.Equal(t, 1, store.writes)
 }

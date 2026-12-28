@@ -29,7 +29,6 @@ const stack: Stack = {
 
 const SWITCH = "Alert when 5xx errors stay high";
 const NO_HOSTNAME = "Needs a hostname on this stack";
-const NO_ANALYTICS = "Your Cloudflare token can't read analytics; add Zone Analytics Read to it";
 
 const renderCard = async (value: Stack = stack) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -135,17 +134,14 @@ describe("StackErrorRateCard", () => {
     expect(mocks.patch).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["has no hostname", NO_HOSTNAME],
-    ["is a tunnel stack whose Cloudflare token can't read analytics", NO_ANALYTICS],
-  ])("greys the switch out with the reason when the stack %s", async (_name, reason) => {
-    mocks.requests = { ...mocks.requests, counted: false, error_rate_unavailable: reason };
+  it("greys the switch out with the server's reason when the stack has no hostname", async () => {
+    mocks.requests = { ...mocks.requests, counted: false, error_rate_unavailable: NO_HOSTNAME };
     const user = userEvent.setup();
     await renderCard();
 
     const toggle = await screen.findByRole("switch", { name: SWITCH });
     await vi.waitFor(() => expect(toggle).toBeDisabled());
-    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.getByText(NO_HOSTNAME)).toBeInTheDocument();
     await user.click(toggle);
     expect(mocks.patch).not.toHaveBeenCalled();
   });

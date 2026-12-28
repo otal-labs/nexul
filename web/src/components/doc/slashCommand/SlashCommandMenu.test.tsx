@@ -4,10 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SuggestionProps } from "@tiptap/suggestion";
 import type { EditorView } from "@tiptap/pm/view";
 
-import {
-  SlashCommandMenu,
-  type SlashCommandMenuRef,
-} from "@/components/doc/slashCommand/SlashCommandMenu";
+import { SlashCommandMenu } from "@/components/doc/slashCommand/SlashCommandMenu";
+import type { SuggestionListRef } from "@/components/doc/suggestionPopup";
 import { slashCommandItems } from "@/components/doc/slashCommand/slashCommands";
 
 const keyEvent = (key: string) => ({ event: { key } as KeyboardEvent, view: {} as EditorView, range: { from: 0, to: 0 } });
@@ -17,7 +15,7 @@ describe("SlashCommandMenu", () => {
 
   it("scrolls the newly selected option into view when the arrow keys move the selection", () => {
     const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
-    const ref = createRef<SlashCommandMenuRef>();
+    const ref = createRef<SuggestionListRef>();
     render(<SlashCommandMenu ref={ref} {...({ items: slashCommandItems, command: vi.fn() } as unknown as SuggestionProps<(typeof slashCommandItems)[number]>)} />);
     scrollIntoView.mockClear();
 

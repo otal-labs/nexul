@@ -7,17 +7,18 @@ import { PropertyRowTrigger } from "@/components/ticket/PropertyRowTrigger";
 import { menuItemClass } from "@/components/ticket/ticketFormPillStyles";
 import { rowIconClass, rowLabelClass, rowValueClass } from "@/components/ticket/ticketPropertyRowStyle";
 import { TicketTypeOption } from "@/components/ticket/TicketTypeOption";
+import { useSetTicketType } from "@/hooks/TicketHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import { cn } from "@/lib/utils";
 import type { Ticket } from "@/models/Ticket";
 
 interface TicketTypeRowProps {
   ticket: Ticket;
-  onSetType: (ticketId: string, typeId: string) => Promise<void> | void;
 }
 
-export const TicketTypeRow = ({ ticket, onSetType }: TicketTypeRowProps) => {
+export const TicketTypeRow = ({ ticket }: TicketTypeRowProps) => {
   const [open, setOpen] = useState(false);
+  const setType = useSetTicketType();
   const { data: ticketTypes } = useFetchProjectTicketTypes(ticket.project_id);
   const types = ticketTypes ?? [];
   const current = types.find((t) => t.id === ticket.type_id);
@@ -49,7 +50,7 @@ export const TicketTypeRow = ({ ticket, onSetType }: TicketTypeRowProps) => {
               style={hueStyle(type.color)}
               onClick={() => {
                 setOpen(false);
-                void onSetType(ticket.id, type.id);
+                setType.mutate({ id: ticket.id, typeId: type.id });
               }}
             >
               <TicketTypeOption name={type.name} selected={type.id === current?.id} iconClassName={ticketTypeColor(type.name, type.color)} />

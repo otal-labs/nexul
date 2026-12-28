@@ -18,6 +18,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { FormSelect } from "@/components/ticket/FormSelect";
+import { ZoneSelect } from "@/components/dns/ZoneSelect";
 import { useCreateGateway, useFetchDnsZones, useFetchTunnels } from "@/hooks/DnsHooks";
 import { CreateGatewayFormSchema, GatewayKinds, type CreateGatewayFormData, type Tunnel, type Zone } from "@/models/DNS";
 
@@ -34,7 +35,6 @@ interface CreateGatewayFormFieldsProps {
 // Kind picks what's provisioned: cloudflared (tunnel, references a dns tunnel) or Traefik (proxy, an address).
 // Either way the backing stack belongs to the instance, not to a project.
 const CreateGatewayFormFields = ({ form, kind, zones, tunnels }: CreateGatewayFormFieldsProps) => {
-  const zoneName = (id: string) => zones.find((z) => z.id === id)?.name ?? "";
   return (
     <>
       <FormSelect control={form.control} name="kind" label="Kind" options={KIND_OPTIONS} />
@@ -57,14 +57,7 @@ const CreateGatewayFormFields = ({ form, kind, zones, tunnels }: CreateGatewayFo
           className="text-base"
         />
       )}
-      <FormSelect
-        control={form.control}
-        name="zone_id"
-        label="Zone"
-        placeholder="Choose a zone…"
-        options={zones.map((z) => ({ value: z.id, label: z.name }))}
-        onChangeValue={(value) => form.setValue("zone", zoneName(value), { shouldValidate: true })}
-      />
+      <ZoneSelect form={form} zones={zones} />
       <MachinePicker control={form.control} name="target" />
     </>
   );

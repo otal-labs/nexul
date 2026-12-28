@@ -43,10 +43,7 @@ export type ServiceNodeData = {
   service_id: string;
   name: string;
   runtime?: string | undefined;
-  url?: string | undefined;
   status: ServiceStatus;
-  replicas?: number | undefined;
-  volume?: string | undefined;
   // The container's address on its docker network, reported by the runner when the service went healthy.
   address?: string | undefined;
 };

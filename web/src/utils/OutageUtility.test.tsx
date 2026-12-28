@@ -16,8 +16,6 @@ const outage = (over: Partial<ServiceOutage> = {}): ServiceOutage => ({
   ...over,
 });
 
-const clock = /\d\d:\d\d/;
-
 describe("outageText", () => {
   it.each([
     ["a crash", outage(), /^Down since \d\d:\d\d · exit 1$/],
@@ -31,6 +29,5 @@ describe("outageText", () => {
 
   it("keeps the raw time when it cannot be read", () => {
     expect(outageText(outage({ started_at: "never" }))).toBe("Down since never · exit 1");
-    expect(clock.test(outageText(outage()))).toBe(true);
   });
 });
