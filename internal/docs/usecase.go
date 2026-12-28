@@ -452,6 +452,15 @@ func (s *Service) CloseTo(ctx context.Context, workspaceID, query string, near *
 	return s.repo.CloseTo(ctx, DocFilter{WorkspaceID: workspaceID, Query: query}, scope, near)
 }
 
+// Matching returns workspaceID's best limit docs for query among those the caller may read, their ids and titles alone.
+func (s *Service) Matching(ctx context.Context, workspaceID, query string, limit int) ([]SearchResult, error) {
+	scope, err := s.listScope(ctx, true, "", permissions.DocsRead)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.Search(ctx, scope, workspaceID, query, limit)
+}
+
 // listAction is what a list needs on each doc it shows: reading it, or for the trash, deleting it.
 func listAction(f DocFilter) permissions.Action {
 	if f.Trash {
@@ -936,7 +945,7 @@ func (s *Service) Search(ctx context.Context, query string, limit int) ([]Search
 	if err != nil {
 		return nil, err
 	}
-	results, err := s.repo.Search(ctx, scope, query, min(limit, paging.MaxLimit))
+	results, err := s.repo.Search(ctx, scope, "", query, min(limit, paging.MaxLimit))
 	if err != nil {
 		return nil, fmt.Errorf("search docs: %w", err)
 	}

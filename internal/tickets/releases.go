@@ -61,6 +61,8 @@ type ReleaseRepo interface {
 	GetRelease(ctx context.Context, id string) (*Release, error)
 	// PageReleases returns one window of a project's live or archived releases, newest first, and how many there are.
 	PageReleases(ctx context.Context, projectID string, archived bool, w paging.Window) ([]*Release, int, error)
+	// SearchReleases returns the newest limit live releases whose name holds needle in workspaceID's projects scope keeps.
+	SearchReleases(ctx context.Context, scope TicketScope, workspaceID, needle string, limit int) ([]*Release, error)
 	// UpdateRelease applies change to the release as it is stored then, so two changes at once both land.
 	UpdateRelease(ctx context.Context, id string, change ReleaseChange) (*Release, error)
 	// TicketRelease is the id of the release a ticket is in, or "" for none.
@@ -140,6 +142,19 @@ func (s *Service) release(ctx context.Context, id string, action permissions.Act
 		return nil, err
 	}
 	return r, nil
+}
+
+// MatchingReleases returns the newest limit live releases whose name holds needle, in workspaceID's projects whose tickets
+// the caller may read.
+func (s *Service) MatchingReleases(ctx context.Context, workspaceID, needle string, limit int) ([]*Release, error) {
+	if s.releases == nil {
+		return nil, nil
+	}
+	scope, err := s.readScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.releases.SearchReleases(ctx, scope, workspaceID, needle, limit)
 }
 
 // CreateRelease adds a planned release to a project; it needs tickets:write there.

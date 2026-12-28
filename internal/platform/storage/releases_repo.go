@@ -130,10 +130,11 @@ func (r *TicketsRepo) SetTicketRelease(ctx context.Context, ticketID, releaseID 
 	})
 }
 
-// SearchReleases reads the newest live releases of a workspace whose name holds needle, for the search box to filter by
-// access.
-func (r *TicketsRepo) SearchReleases(ctx context.Context, workspaceID, needle string, limit int) ([]*tickets.Release, error) {
-	rows, err := r.q.SearchReleasesInWorkspace(ctx, sqlcgen.SearchReleasesInWorkspaceParams{WorkspaceID: workspaceID, Needle: strings.ToLower(needle), RowLimit: int64(limit)})
+// SearchReleases reads the newest live releases whose name holds needle in workspaceID's projects scope keeps.
+func (r *TicketsRepo) SearchReleases(ctx context.Context, scope tickets.TicketScope, workspaceID, needle string, limit int) ([]*tickets.Release, error) {
+	rows, err := r.q.SearchReleasesInWorkspace(ctx, sqlcgen.SearchReleasesInWorkspaceParams{
+		WorkspaceID: workspaceID, Needle: strings.ToLower(needle), AllProjects: scope.All, ProjectIds: idsJSON(scope.ProjectIDs), RowLimit: int64(limit),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("search releases in workspace %s: %w", workspaceID, err)
 	}

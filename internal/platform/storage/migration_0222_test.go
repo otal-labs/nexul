@@ -36,7 +36,7 @@ INSERT INTO tickets (id, title, body, status, project_id, created_at, updated_at
 	require.NoError(t, err)
 	assert.Equal(t, 2, total)
 	assert.Equal(t, "r-2", page[0].ID, "newest first")
-	found, err := s.Tickets.SearchReleases(ctx, "workspace-default", "2.4", 10)
+	found, err := s.Tickets.SearchReleases(ctx, tickets.TicketScope{All: true}, "workspace-default", "2.4", 10)
 	require.NoError(t, err)
 	require.Len(t, found, 1, "the search box finds a release by its name")
 	assert.Equal(t, "r-1", found[0].ID)

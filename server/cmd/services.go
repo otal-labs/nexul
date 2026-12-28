@@ -202,8 +202,8 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	}
 	ticketsSvc.SetReleases(store.Tickets, recordDocs)
 	mentionsSvc := mentions.New(mentions.Config{
-		Tickets:     mentionTicketSource{repo: store.Tickets},
-		Docs:        mentionDocSource{repo: store.Docs},
+		Tickets:     mentionTicketSource{repo: store.Tickets, svc: ticketsSvc},
+		Docs:        mentionDocSource{repo: store.Docs, svc: docsSvc},
 		Statuses:    mentionStatusSource{repo: store.Statuses},
 		Access:      accessSvc,
 		Projects:    mentionProjectSource{repo: store.Projects},
@@ -474,7 +474,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Summaries: transcriptSummaries{chat: chatSvc, plays: playsSvc, pairing: pairingSvc, tickets: store.Tickets, docs: store.Docs},
 	})
 	computers.notes.Store(transcriptsSvc)
-	mentionsSvc.SetNamed(searchSources(deploySvc, automationsSvc, chatSvc, memoriesSvc, calendarSvc, store, accessSvc))
+	mentionsSvc.SetNamed(searchSources(ticketsSvc, deploySvc, automationsSvc, chatSvc, memoriesSvc, calendarSvc))
 	// A note's file is its only stored state, so its live rooms keep theirs in memory; readers never join (ADR 0110).
 	notesHub := collab.NewHub(logger, collab.NewMemoryStore(), collabNoteRooms{chatSvc}, collabNoteRooms{chatSvc}, permissions.TicketsWrite, permissions.TicketsWrite)
 	chatSvc.SetNoteLive(notesHub)

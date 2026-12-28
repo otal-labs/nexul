@@ -71,7 +71,7 @@ GET /api/memories 0 1 # answers the project's memories
 GET /api/memories/interview-answers 0 1 # answers the project's interview answers
 GET /api/memories/interview-sources 0 1 # answers the project's interview sources
 GET /api/memories/{id}/history 0 1 # answers the memory's versions
-GET /api/mentions/search 0 8 # reads every account's sign-ins, every account, every member's roles and the workspace's members without answering them
+GET /api/mentions/search 0 10 # reads every account's sign-ins, every account, every member's roles and the workspace's members without answering them; reads the workspace's projects to find the ones the caller sees
 GET /api/notifications 0 6 # reads every member's roles and the workspace's members without answering them; reads the workspace's projects to find the ones the caller sees
 GET /api/notifications/unread-count 0 2 # reads the workspace's projects to find the ones the caller sees
 GET /api/pairing/computers 1 2 # answers the caller's computers; a statement per computer for its runner
@@ -204,7 +204,7 @@ tool machine_discover uncalled # asks another server
 tool machine_list 0 5 longer # answers the automation hosts, the machines and the runners
 tool meeting_list 0 6 longer # answers those meetings' invitees and the moved dates of repeating meetings
 tool memory_get 0 1 # reads the memory's versions without answering them
-tool mention_search 0 8 # reads every account's sign-ins, every account, every member's roles and the workspace's members without answering them
+tool mention_search 0 10 # reads every account's sign-ins, every account, every member's roles and the workspace's members without answering them; reads the workspace's projects to find the ones the caller sees
 tool notification_list 0 2 # reads the workspace's projects to find the ones the caller sees
 tool pipeline_list 0 3 # answers the workspace's pipelines, 100 at most; reads the workspace's plays to name their steps
 tool play_list 0 4 # pages in Go over the workspace's plays; reads the workspace's projects to find the ones the caller sees

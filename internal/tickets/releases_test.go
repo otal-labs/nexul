@@ -45,6 +45,10 @@ func (f *fakeReleases) GetRelease(_ context.Context, id string) (*Release, error
 	return &c, nil
 }
 
+func (f *fakeReleases) SearchReleases(context.Context, TicketScope, string, string, int) ([]*Release, error) {
+	return nil, nil
+}
+
 func (f *fakeReleases) PageReleases(_ context.Context, projectID string, archived bool, w paging.Window) ([]*Release, int, error) {
 	var out []*Release
 	for _, r := range f.releases {

@@ -81,7 +81,7 @@ func TestSearchDocs_MatchesWhatTheDocHolds(t *testing.T) {
 			d.Title, d.Body = tt.title, tt.body
 			require.NoError(t, s.Docs.Create(t.Context(), d))
 
-			got, err := s.Docs.Search(t.Context(), docs.DocScope{All: true}, tt.query, 10)
+			got, err := s.Docs.Search(t.Context(), docs.DocScope{All: true}, "", tt.query, 10)
 			require.NoError(t, err)
 			if !tt.found {
 				assert.Empty(t, got)
@@ -105,7 +105,7 @@ func TestSearchDocs_RanksByRelevance(t *testing.T) {
 		Version: 1, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}))
 
-	got, err := s.Docs.Search(context.Background(), docs.DocScope{All: true}, "storage", 10)
+	got, err := s.Docs.Search(context.Background(), docs.DocScope{All: true}, "", "storage", 10)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 	assert.Equal(t, "doc-dense", got[0].ID, "higher term frequency ranks first")
@@ -117,7 +117,7 @@ func TestSearchDocs_TracksDeletes(t *testing.T) {
 	require.NoError(t, s.Docs.Create(context.Background(), newTestDoc("doc-1")))
 	require.NoError(t, s.Docs.Delete(context.Background(), "doc-1"))
 
-	got, err := s.Docs.Search(context.Background(), docs.DocScope{All: true}, "sqlite", 10)
+	got, err := s.Docs.Search(context.Background(), docs.DocScope{All: true}, "", "sqlite", 10)
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
@@ -135,7 +135,7 @@ func TestSearchTickets_RanksByRelevance(t *testing.T) {
 		Status: tickets.StatusOpen, DocID: "doc-1", ProjectID: "project-general", CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}))
 
-	got, err := s.Tickets.Search(context.Background(), tickets.TicketScope{All: true}, "storage", 10)
+	got, err := s.Tickets.Search(context.Background(), tickets.TicketScope{All: true}, "", "storage", 10)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 	assert.Equal(t, "t-2", got[0].ID)
@@ -150,7 +150,7 @@ func TestSearchTickets_NoMatch_Empty(t *testing.T) {
 		DocID: "doc-1", ProjectID: "project-general", CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}))
 
-	got, err := s.Tickets.Search(context.Background(), tickets.TicketScope{All: true}, "nonexistenttermxyz", 10)
+	got, err := s.Tickets.Search(context.Background(), tickets.TicketScope{All: true}, "", "nonexistenttermxyz", 10)
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
@@ -174,7 +174,7 @@ func seedNoteThread(t *testing.T, s *Store, ticketID, title, body string) func(n
 
 func searchIDs(t *testing.T, s *Store, query string) []string {
 	t.Helper()
-	hits, err := s.Tickets.Search(context.Background(), tickets.TicketScope{All: true}, query, 10)
+	hits, err := s.Tickets.Search(context.Background(), tickets.TicketScope{All: true}, "", query, 10)
 	require.NoError(t, err)
 	ids := make([]string, 0, len(hits))
 	for _, h := range hits {
@@ -260,7 +260,7 @@ func TestSearch_FindsAnyPartOfTextWrittenWithoutSpaces(t *testing.T) {
 		"times login": {"en"},
 	} {
 		assert.ElementsMatch(t, want, searchIDs(t, s, query), "tickets: %s", query)
-		found, err := s.Docs.Search(t.Context(), docs.DocScope{All: true}, query, 10)
+		found, err := s.Docs.Search(t.Context(), docs.DocScope{All: true}, "", query, 10)
 		require.NoError(t, err)
 		var ids []string
 		for _, h := range found {
@@ -333,7 +333,7 @@ func TestSearchIndex_AMovedCard_WritesNothingToIt(t *testing.T) {
 	execSQL(t, s, `UPDATE docs SET title = '注销 logout'`)
 	for query, found := range map[string]int{"login": 0, "logout": 1, "登录": 0, "注销": 1} {
 		assert.Len(t, searchIDs(t, s, query), found, query)
-		hits, err := s.Docs.Search(t.Context(), docs.DocScope{All: true}, query, 10)
+		hits, err := s.Docs.Search(t.Context(), docs.DocScope{All: true}, "", query, 10)
 		require.NoError(t, err)
 		assert.Len(t, hits, found, query)
 	}
@@ -395,7 +395,7 @@ func TestTicketsRepo_Page_RanksAsSearchAndFiltersInSQL(t *testing.T) {
 		byID[tk.ID] = tk
 		ageOrder = append(ageOrder, tk.ID)
 	}
-	hits, err := s.Tickets.Search(t.Context(), tickets.TicketScope{All: true}, "login", 1000)
+	hits, err := s.Tickets.Search(t.Context(), tickets.TicketScope{All: true}, "", "login", 1000)
 	require.NoError(t, err)
 	var ranked []string
 	for _, h := range hits {
@@ -432,10 +432,10 @@ func TestTitleSearches_FindACapitalOutsideASCII(t *testing.T) {
 	meetings, err := s.Meetings.FindVisible(ctx, "workspace-default", "u-alice", []string{"übergabe"}, 10)
 	require.NoError(t, err)
 	assert.Len(t, meetings, 1)
-	releases, err := s.Tickets.SearchReleases(ctx, "workspace-default", "Übergabe", 10)
+	releases, err := s.Tickets.SearchReleases(ctx, tickets.TicketScope{All: true}, "workspace-default", "Übergabe", 10)
 	require.NoError(t, err)
 	assert.Len(t, releases, 1)
-	pulls, err := s.Tickets.SearchPRLinks(ctx, "workspace-default", "Übergabe", 10)
+	pulls, err := s.Tickets.SearchPRLinks(ctx, tickets.TicketScope{All: true}, "workspace-default", "Übergabe", 10)
 	require.NoError(t, err)
 	assert.Len(t, pulls, 1)
 	onBoard, _, err := s.Tickets.Page(ctx, tickets.TicketFilter{ProjectID: "project-general", View: tickets.ViewFilter{Search: "Übergabe"}}, tickets.TicketScope{All: true}, paging.Window{Limit: 10})
