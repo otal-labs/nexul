@@ -167,6 +167,42 @@ describe("PlaysMenu", () => {
     expect(screen.getByRole("button", { name: /To tickets via AI/ })).toBeDisabled();
   });
 
+  it("says under a play why its own model blocks it while the project can run", async () => {
+    const user = userEvent.setup();
+    mockApi({ plays: [{ ...docPlay, repository: "tests", model: { provider: "claude", model: "opus", options: [] } }] });
+    const base = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (...args: Parameters<typeof api.get>) => {
+      const params = (args[1] as { params?: Record<string, unknown> } | undefined)?.params;
+      if (args[0] !== "/api/pairing/resolve" || !params?.tests) return base(...args);
+      const text = params.model ? "Oscar's PC doesn't offer opus" : "Oscar's PC has no tests checkout";
+      return { data: { ok: false, passed_over: [{ computer_id: "c-1", name: "Oscar's PC", why: "no_model", text }] } };
+    });
+    renderMenu();
+
+    await user.click(await screen.findByRole("button", { name: /Plays/ }));
+    const row = await screen.findByRole("button", { name: /To tickets via AI/ });
+    const reason = "None of your computers can take a run right now. Oscar's PC doesn't offer opus.";
+    expect(await screen.findByText(reason)).toBeVisible();
+    expect(row).toBeDisabled();
+    expect(row).not.toHaveAttribute("title");
+    expect(row).toHaveAccessibleDescription(reason);
+    expect(screen.getByRole("link", { name: "Your computers" })).toBeInTheDocument();
+  });
+
+  it("says a row is checking, not blocked without a word, while readiness loads", async () => {
+    const user = userEvent.setup();
+    mockApi({});
+    const base = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (...args: Parameters<typeof api.get>) => {
+      if (args[0] === "/api/pairing/resolve") return new Promise(() => {});
+      return base(...args);
+    });
+    renderMenu();
+
+    await user.click(await screen.findByRole("button", { name: /Plays/ }));
+    expect(await screen.findByText("Checking where it can run…")).toBeVisible();
+  });
+
   it("shows 'a run is in progress' once while a trail is active, with no Stop row for another starter", async () => {
     const user = userEvent.setup();
     mockApi({ trails: [runningTrail("u-other")] });

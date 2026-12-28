@@ -1,5 +1,5 @@
 import { ChevronDown, LoaderCircle, Sparkles, Square } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -9,30 +9,50 @@ import { useFetchMe } from "@/hooks/AuthHooks";
 import { useFetchApplicablePlays } from "@/hooks/PlayHooks";
 import { useActiveTrail, useStopTrail } from "@/hooks/TrailHooks";
 import { useHasPermission } from "@/hooks/WorkspaceHooks";
-import { useRunBlock, useRunBlockedReason } from "@/hooks/PairingProjectHooks";
+import { useRunBlock } from "@/hooks/PairingProjectHooks";
 import { RELEASE_NOTES_KEY, RETROSPECTIVE_KEY, SUMMARISE_CALL_KEY, type Play } from "@/models/Play";
 
 interface PlayMenuRowProps {
   play: Play;
   projectId: string;
   running: boolean;
+  shownAbove: string;
   onChoose: (play: Play) => void;
 }
 
+type RunBlock = ReturnType<typeof useRunBlock>;
+
+// A touch screen shows no title, so a row's own reason is words under it, unless the line above the list already says it.
+const rowNote = (running: boolean, block: RunBlock, shownAbove: string): string => {
+  if (running) return "";
+  if (block === undefined) return "Checking where it can run…";
+  if (block.message === shownAbove) return "";
+  return block.message;
+};
+
 // One row in the Plays menu: label and description, disabled while a run is going or no computer can take this play's.
-const PlayMenuRow = ({ play, projectId, running, onChoose }: PlayMenuRowProps) => {
-  const blocked = useRunBlockedReason(projectId, play);
+const PlayMenuRow = ({ play, projectId, running, shownAbove, onChoose }: PlayMenuRowProps) => {
+  const block = useRunBlock(projectId, play);
+  const note = rowNote(running, block, shownAbove);
+  const noteId = useId();
   return (
-    <button
-      type="button"
-      disabled={running || blocked !== ""}
-      title={blocked || undefined}
-      onClick={() => onChoose(play)}
-      className="flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left transition-colors duration-150 ease-standard hover:bg-accent disabled:opacity-50"
-    >
-      <span className="text-sm font-medium">{play.label}</span>
-      {play.description !== "" && <span className="font-mono text-xs text-muted-foreground">{play.description}</span>}
-    </button>
+    <div>
+      <button
+        type="button"
+        disabled={running || block?.message !== ""}
+        aria-describedby={note !== "" ? noteId : undefined}
+        onClick={() => onChoose(play)}
+        className="flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left transition-colors duration-150 ease-standard hover:bg-accent disabled:text-muted-foreground"
+      >
+        <span className="text-sm font-medium">{play.label}</span>
+        {play.description !== "" && <span className="font-mono text-xs text-muted-foreground">{play.description}</span>}
+      </button>
+      {note !== "" && (
+        <p className="px-2 pb-1.5 font-mono text-xs text-muted-foreground">
+          <span id={noteId}>{note}</span> {block?.link && <ReadinessFixLink {...block.link} />}
+        </p>
+      )}
+    </div>
   );
 };
 
@@ -105,7 +125,7 @@ export const PlaysMenu = ({ workspaceId, projectId, docId }: PlaysMenuProps) => 
             </Button>
           )}
           {plays.map((play) => (
-            <PlayMenuRow key={play.id} play={play} projectId={projectId} running={running} onChoose={choose} />
+            <PlayMenuRow key={play.id} play={play} projectId={projectId} running={running} shownAbove={blocked ?? ""} onChoose={choose} />
           ))}
         </PopoverContent>
       </Popover>
